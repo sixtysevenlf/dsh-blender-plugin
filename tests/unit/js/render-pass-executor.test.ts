@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
+import { blenderPath } from '../../../runtime/config.js'
 import type { JobRecord } from '../../../runtime/core/queue/types.js'
 
 // Home resolves once per process: point it at a temp dir before any import runs.
@@ -81,7 +82,13 @@ describe('render passes: fixed executor entry (5.2)', () => {
     })
     expect(config.manifestVersion).toBeGreaterThanOrEqual(1)
     // -b --factory-startup <file> --python <fixed script> -- <config>
-    expect(built.args.slice(0, 3)).toEqual(['-b', '--factory-startup', 'C:/scenes/room.blend'])
+    // The scene path goes through the same host-to-Blender mapping as render
+    // jobs: on Windows that is a backslash form, on WSL a Windows path.
+    expect(built.args.slice(0, 3)).toEqual([
+      '-b',
+      '--factory-startup',
+      blenderPath('C:/scenes/room.blend'),
+    ])
     expect(built.args).toContain('--python')
     expect(built.args[built.args.indexOf('--python') + 1]).toBe(scriptPath)
     expect(built.args[built.args.indexOf('--python') + 2]).toBe('--')

@@ -7,12 +7,20 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { IS_WIN } from '../../config.js'
+import { IS_WIN, blenderPath } from '../../config.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
 import { BLENDER_EXE } from '../../paths.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from './render-passes-script.js'
-import { asString, frameRange, headlessArgs } from './job-args.js'
+import {
+  JobParamError,
+  asString,
+  frameRange,
+  headlessArgs,
+  planEngine,
+  type EnginePlan,
+} from './job-args.js'
+import { RenderOutputError, resolveRenderOutput } from './render-output.js'
 import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from './types.js'
 
 export interface SpawnExecutorOptions {
@@ -43,7 +51,7 @@ interface Prepared {
   outdir: string | null
 }
 
-function renderPrelude(params: Record<string, unknown>): string {
+function renderPrelude(params: Record<string, unknown>, engine: EnginePlan | null): string {
   const lines = ['import bpy, json, os', 's=bpy.context.scene']
   const res = params.resolution
   if (Array.isArray(res) && res.length === 2)
@@ -52,20 +60,18 @@ function renderPrelude(params: Record<string, unknown>): string {
       's.render.resolution_y=' + Number(res[1]),
       's.render.resolution_percentage=100',
     )
-  if (params.engine) lines.push('s.render.engine=' + JSON.stringify(asString(params.engine)))
+  if (engine) lines.push('s.render.engine=' + engine.expr)
   if (params.samples !== undefined) {
     const samples = Math.max(1, Number(params.samples) || 1)
-    const engine = asString(params.engine)
-    if (engine === 'CYCLES') lines.push('s.cycles.samples=' + samples)
-    else if (engine === 'BLENDER_EEVEE_NEXT' || engine === 'BLENDER_EEVEE')
-      lines.push('s.eevee.taa_render_samples=' + samples)
+    if (engine?.kind === 'cycles') lines.push('s.cycles.samples=' + samples)
+    else if (engine?.kind === 'eevee') lines.push('s.eevee.taa_render_samples=' + samples)
   }
   if (params.format)
     lines.push('s.render.image_settings.file_format=' + JSON.stringify(asString(params.format)))
   if (params.output) {
-    const out = asString(params.output)
-    const target = out.endsWith('/') || out.endsWith('\\') ? out : out + path.sep
-    lines.push('s.render.filepath=' + JSON.stringify(target))
+    // The resolution step already produced the exact string Blender must see
+    // (`//` template untouched, directory form with one separator).
+    lines.push('s.render.filepath=' + JSON.stringify(asString(params.output)))
   }
   if (params.camera !== undefined) {
     const camera = params.camera
@@ -80,13 +86,7 @@ function renderPrelude(params: Record<string, unknown>): string {
  * field keeps the legacy render path, while a present-but-empty or malformed
  * list is a rejected submission, not a silent fallback.
  */
-export class JobParamError extends Error {
-  readonly code = 'invalid_params'
-  constructor(message: string) {
-    super(message)
-    this.name = 'JobParamError'
-  }
-}
+export { JobParamError }
 
 export class PassConfigError extends Error {
   readonly code = 'render_config_invalid'
@@ -162,10 +162,10 @@ function writePassEntry(
 export function buildJobArgs(
   job: JobRecord,
   tempDir: string,
+  mapPath: (p: string) => string = blenderPath,
 ): { args: string[]; outdir: string | null } {
   const params = job.params
-  let outdir = asString(params.outdir) || null
-  if (outdir) ensureDir(outdir)
+  const outdir = asString(params.outdir) || null
   if (job.kind === 'render') {
     const file = asString(params.file)
     const passes = renderPasses(params)
@@ -176,28 +176,27 @@ export function buildJobArgs(
       ensureDir(passOutdir)
       const entry = writePassEntry(params, tempDir, passOutdir)
       const passArgs: string[] = ['-b', '--factory-startup']
-      if (file) passArgs.push(file)
+      if (file) passArgs.push(mapPath(file))
       // --python-exit-code: an uncaught Python error must fail the job instead of
       // exiting 0. --disable-autoexec: only the bundled entry may run.
       passArgs.push('--python-exit-code', '2', '--disable-autoexec')
       passArgs.push('--python', entry.scriptPath, '--', entry.configPath)
       return { args: passArgs, outdir: passOutdir }
     }
+    // issue #99: one resolution for both halves — the string Blender renders to
+    // and the host directory the collector walks (they must be one directory).
+    const plan = resolveRenderOutput({
+      file,
+      output: params.output,
+      outdir,
+      fallbackDir: path.join(workRoot(), 'renders', job.id),
+    })
     const args: string[] = []
-    if (file) args.push(file)
-    let output = asString(params.output)
-    // A render without an explicit output still needs a persistent, writable place:
-    // Blender's own fallback (C:/tmp on Windows) is not writable in every install.
-    if (!output) {
-      outdir = outdir || path.join(workRoot(), 'renders', job.id)
-      ensureDir(outdir)
-      output = outdir.endsWith('/') || outdir.endsWith('\\') ? outdir : outdir + path.sep
-    } else if (!outdir) {
-      const trimmed = output.replace(/[\\/]+$/, '')
-      outdir = path.dirname(trimmed)
-      ensureDir(outdir)
-    }
-    const renderParams = { ...params, output }
+    if (file) args.push(mapPath(file))
+    // An unknown engine is rejected before Blender starts; the aliases become a
+    // version gate so the same call works on 4.2-4.9 and 5.x.
+    const engine = planEngine(params.engine)
+    const renderParams = { ...params, output: plan.blenderOutput }
     // --python-exit-code: the fixed entry runs as --python-expr here too, so an
     // uncaught Python error (e.g. a bad parameter) must fail the job instead of
     // exiting 0 and reporting a render that produced no file.
@@ -207,7 +206,7 @@ export function buildJobArgs(
       '--python-exit-code',
       '2',
       '--python-expr',
-      renderPrelude(renderParams),
+      renderPrelude(renderParams, engine),
     )
     const frames = frameRange(params)
     if (!frames && params.frames !== undefined && params.frames !== null)
@@ -217,10 +216,10 @@ export function buildJobArgs(
           ' is invalid: pass N, "A-B", or [A, B] with A <= B',
       )
     if (frames) args.push('-s', String(frames.start), '-e', String(frames.end), '-a')
-    if (output && !output.endsWith('/') && !output.endsWith('\\')) ensureDir(path.dirname(output))
-    return { args, outdir }
+    return { args, outdir: plan.hostOutdir }
   }
-  return { args: headlessArgs(params, tempDir), outdir }
+  if (outdir) ensureDir(outdir)
+  return { args: headlessArgs(params, tempDir, mapPath), outdir }
 }
 
 function removeTempDir(dir: string | null): void {
@@ -264,6 +263,25 @@ function prepareFailure(e: unknown, blenderExe: string | null): JobExecutionResu
   }
 }
 
+/** A render output path that cannot be honoured is a configuration error, not a spawn failure. */
+function outputFailure(e: RenderOutputError): JobExecutionResult {
+  return {
+    exitCode: null,
+    signal: null,
+    stdout: '',
+    stderr: e.message,
+    error: {
+      ok: false,
+      code: e.code,
+      stage: 'config',
+      root_cause: e.message,
+      fix: e.fix,
+      fallback: { kind: 'unavailable', summary: 'correct the render output path and resubmit' },
+      evidence: { stage: 'config' },
+    },
+  }
+}
+
 /** A rejected frames/parameter value happens before Blender starts. */
 function paramFailure(e: JobParamError): JobExecutionResult {
   return {
@@ -276,9 +294,9 @@ function paramFailure(e: JobParamError): JobExecutionResult {
       code: e.code,
       stage: 'config',
       root_cause: e.message,
-      fix: 'Fix the job parameter (frames must be N, "A-B", or [A, B] with A <= B), then resubmit.',
+      fix: 'Correct the parameter named in root_cause, then resubmit.',
       fallback: { kind: 'unavailable', summary: 'correct the parameter and resubmit' },
-      evidence: { param: 'frames' },
+      evidence: { stage: 'config' },
     },
   }
 }
@@ -483,6 +501,8 @@ export class SpawnJobExecutor implements JobExecutor {
         return { pid: null, cancel: () => {}, done: Promise.resolve(paramFailure(e)) }
       if (e instanceof PassConfigError)
         return { pid: null, cancel: () => {}, done: Promise.resolve(configFailure(e)) }
+      if (e instanceof RenderOutputError)
+        return { pid: null, cancel: () => {}, done: Promise.resolve(outputFailure(e)) }
       return {
         pid: null,
         cancel: () => {},

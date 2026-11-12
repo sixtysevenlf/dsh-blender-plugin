@@ -433,6 +433,59 @@ describe('3.1 queue executor command shape', () => {
     expect(result.error?.stage).toBe('spawn')
     expect(result.error?.evidence.blenderExe).toBe(missing)
   })
+
+  // issue #99: `//render/frame_####` is Blender-relative. It must reach Blender
+  // untouched and the collector must walk <dir of the .blend>/render instead of
+  // running path.dirname("//render/frame_####") -> "/" -> EPERM on C:\.
+  it('resolves a // output against the .blend directory and passes it verbatim', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-rel-out-'))
+    const scene = path.join(dir, 'scene.blend')
+    const { args, outdir } = buildJobArgs(
+      record('render', { file: scene, output: '//render/frame_####' }),
+      os.tmpdir(),
+    )
+    expect(outdir).toBe(path.join(dir, 'render'))
+    expect(fs.existsSync(outdir!)).toBe(true)
+    const expr = args[args.indexOf('--python-expr') + 1]
+    expect(expr).toContain('s.render.filepath="//render/frame_####"')
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('maps the scene path into the Blender-side form but keeps the host form for collection', () => {
+    const toWin = (p: string): string => '\\\\wsl.localhost\\Ubuntu' + p.replace(/\//g, '\\')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-map-'))
+    const scene = path.join(dir, 'scene.blend')
+    const mapped = buildJobArgs(
+      record('render', { file: scene, frames: [1, 1] }),
+      os.tmpdir(),
+      toWin,
+    )
+    expect(mapped.args).toContain(toWin(scene))
+    const identity = buildJobArgs(
+      record('render', { file: scene, frames: [1, 1] }),
+      os.tmpdir(),
+      (p) => p,
+    )
+    expect(identity.args).toContain(scene)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('attributes an unusable output directory to stage config, not to the executable', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-bad-out-'))
+    const blocker = path.join(dir, 'blocker')
+    fs.writeFileSync(blocker, 'not a directory', 'utf8')
+    const executor = new SpawnJobExecutor({ blenderExe: 'blender' })
+    const handle = executor.start(
+      record('render', { output: path.join(blocker, 'sub', 'frame_####') }),
+    )
+    const result = await handle.done
+    expect(result.error?.code).toBe('render_output_invalid')
+    expect(result.error?.stage).toBe('config')
+    expect(String(result.error?.root_cause)).toContain(path.join(blocker, 'sub'))
+    expect(String(result.error?.root_cause)).toMatch(/ENOTDIR|EEXIST|EPERM|EACCES|ENOENT/)
+    expect(String(result.error?.fix)).not.toContain('DSH_BLENDER_EXE')
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
 })
 
 describe('3.1 job queue persistence', () => {
@@ -500,5 +553,70 @@ describe('3.1 job queue persistence', () => {
     store.save([job])
     expect(store.load()).toHaveLength(1)
     expect(store.load()[0].artifacts).toEqual(['out.png'])
+  })
+})
+
+describe('3.2 engine requests are resolved before Blender starts', () => {
+  const record = (params: Record<string, unknown>): JobRecord => ({
+    id: 'job-eng',
+    kind: 'render',
+    params,
+    state: 'running',
+    priority: 0,
+    slot: 'gpu',
+    owner: { hostId: 'h', dshSessionId: 'd', agentId: 'a' },
+    createdAt: 1,
+    updatedAt: 1,
+    assignedAt: 1,
+    startedAt: 1,
+    finishedAt: null,
+    pid: null,
+    decision: null,
+    result: null,
+    artifacts: [],
+    logs: { stdout: '', stderr: '' },
+    error: null,
+    events: [],
+  })
+  const exprOf = (params: Record<string, unknown>): string => {
+    const { args } = buildJobArgs(record(params), os.tmpdir())
+    return args[args.indexOf('--python-expr') + 1]
+  }
+
+  it.each(['eevee', 'BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT', 'blender_eevee_next'])(
+    'turns engine=%s into a version gate, never one literal',
+    (engine) => {
+      const expr = exprOf({ engine, samples: 8, frames: [1, 1] })
+      // 4.2-4.9 renamed the identifier, 5.0 renamed it back: a literal loses
+      // raytracing/samples on the other segment (PR #96 fixed three sites).
+      expect(expr).toContain(
+        's.render.engine=("BLENDER_EEVEE_NEXT" if (4, 2, 0) <= bpy.app.version',
+      )
+      expect(expr).not.toContain('s.render.engine="BLENDER_EEVEE_NEXT"')
+      expect(expr).toContain('s.eevee.taa_render_samples=8')
+    },
+  )
+
+  it.each([
+    ['CYCLES', 's.render.engine="CYCLES"'],
+    ['blender_workbench', 's.render.engine="BLENDER_WORKBENCH"'],
+  ])('passes engine=%s through as a literal', (engine, want) => {
+    const expr = exprOf({ engine, frames: [1, 1] })
+    expect(expr).toContain(want)
+    expect(expr).not.toContain('bpy.app.version')
+  })
+
+  it('keeps the scene engine when the field is absent', () => {
+    expect(exprOf({ frames: [1, 1] })).not.toContain('s.render.engine=')
+  })
+
+  it('rejects an unknown engine before spawning and lists what is accepted', async () => {
+    const executor = new SpawnJobExecutor({ blenderExe: 'blender' })
+    const handle = executor.start(record({ engine: 'VULKAN_RT', frames: [1, 1] }))
+    const result = await handle.done
+    expect(result.error?.code).toBe('invalid_params')
+    expect(result.error?.stage).toBe('config')
+    expect(String(result.error?.root_cause)).toContain('VULKAN_RT')
+    expect(String(result.error?.root_cause)).toContain('BLENDER_WORKBENCH')
   })
 })
