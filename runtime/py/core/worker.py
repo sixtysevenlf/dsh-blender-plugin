@@ -98,8 +98,31 @@ def _engine_setup(gpu_mode, engine="eevee"):
         info["after"] = {"engine": sc.render.engine}
         return info
     ee = getattr(sc, "eevee", None)
+    # 4.2–4.9 的标识是 BLENDER_EEVEE_NEXT，5.0 起又改回 BLENDER_EEVEE；名字不对时枚举
+    # setter 抛 TypeError/ValueError。旧代码把它吞进 except，光追与采样就静默没了。
+    # 版本门在前，被拒绝时换另一个名字再试，两个都不行才报错并点名两个。
+    if (4, 2, 0) <= bpy.app.version < (5, 0, 0):
+        order = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")
+    else:
+        order = ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
+    tried, eng_err, eng_ok = [], None, False
+    for name in order:
+        tried.append(name)
+        try:
+            sc.render.engine = name
+            eng_ok = True
+            break
+        except (TypeError, ValueError) as exc:
+            eng_err = exc
+    if not eng_ok:
+        info["ok"] = False
+        info["error"] = "EEVEE 标识都不被接受（%s）：%s" % (" / ".join(tried), eng_err)
+        info["engine_tried"] = tried
+        info["after"] = {"engine": sc.render.engine}
+        info["fell_back_to_cpu"] = False
+        return info
+    info["engine"] = sc.render.engine
     try:
-        sc.render.engine = "BLENDER_EEVEE_NEXT" if (4, 2, 0) <= bpy.app.version < (5, 0, 0) else "BLENDER_EEVEE"
         if ee is not None:
             if hasattr(ee, "use_raytracing"):
                 ee.use_raytracing = True

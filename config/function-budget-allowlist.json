@@ -4,6 +4,15 @@
   "generatedAt": "2026-11-12T17:46:07.583Z",
   "functions": [
     {
+      "file": "runtime/py/core/worker.py",
+      "name": "_engine_setup",
+      "lines": 90,
+      "classification": "linear-pipeline",
+      "reason": "bpy adapter: applies EEVEE engine identifier plus samples/raytracing/shadow settings, and now names both identifiers when the enum setter rejects each in turn.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "extension/dsh_blender_bridge/commands/core/bpy_lookup.py",
       "name": "bpy_api_lookup",
       "lines": 115,

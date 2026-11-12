@@ -67,10 +67,24 @@ def _set_engine(mode):
     before = sc.render.engine
     m = str(mode or "keep").lower()
     if m in ("eevee", "eevee_rt", "e"):
-        try:
-            sc.render.engine = "BLENDER_EEVEE"
-        except Exception:
-            sc.render.engine = "BLENDER_EEVEE_NEXT"
+        # 4.2–4.9 的标识是 BLENDER_EEVEE_NEXT，5.0 起又改回 BLENDER_EEVEE；名字不对时枚举
+        # setter 抛 TypeError/ValueError。旧代码把它吞进 except，光追与采样就静默没了。
+        # 版本门在前，被拒绝时换另一个名字再试，两个都不行才报错并点名两个。
+        if (4, 2, 0) <= bpy.app.version < (5, 0, 0):
+            order = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")
+        else:
+            order = ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
+        tried, eng_err, eng_ok = [], None, False
+        for name in order:
+            tried.append(name)
+            try:
+                sc.render.engine = name
+                eng_ok = True
+                break
+            except (TypeError, ValueError) as exc:
+                eng_err = exc
+        if not eng_ok:
+            raise RuntimeError("EEVEE 标识都不被接受（%s）：%s" % (" / ".join(tried), eng_err))
         ee = getattr(sc, "eevee", None)
         if ee is not None:
             for attr, val in (("use_raytracing", True), ("use_shadows", True)):
