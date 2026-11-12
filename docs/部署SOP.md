@@ -16,7 +16,7 @@ plan catalog 应能列出 **36 family / 239 op**。
 完成标准（**通用项 + 你选的路线**全部满足才算装好）：
 - **通用**：`blender_op(op="catalog")` 能列出 **36 family / 239 op**；
 - **通用**：`blender_inspect()` 能列出 addon **25 条命令**（18 常驻 + 7 集成门控；21 只读 + 4 内部）；
-- **通用**：`blender_run(action="tune", op="status")` 能返回 `engine` 字段（默认 `BLENDER_EEVEE`；QC/白模渲染用 Workbench）；
+- **通用**：`blender_run(action="tune", op="status")` 能返回 `engine` 字段（默认 EEVEE；QC/白模渲染用 Workbench）。EEVEE 的枚举标识随版本：4.2–4.9 是 `BLENDER_EEVEE_NEXT`，5.0+ 又回到 `BLENDER_EEVEE` —— 看到 `_NEXT` 不是装错；
 - **通用**：`blender_op(op="qc_self_check")` 返回 `iou_self = 1.0`；任一渲染类调用产出的 PNG **不是黑图**（可看 `qc_compare` 对照图）；
 - **GUI 路线**：`blender_session(action="doctor")` 返回 `kind=ok`（TCP + ping + bpy 往返三级都通）；
 - **纯无头路线**（不装 addon）：`blender_run(action="submit", kind="headless", script="print('ok')")` → `wait`/`collect` 能拿回产物即视为通道可用
@@ -30,7 +30,7 @@ plan catalog 应能列出 **36 family / 239 op**。
 | addon 实例 | `blender_session(action="status")` | Gateway 列出 ready 实例（addon 主动连接） |
 | 插件后端 | `blender_session(action="doctor")` | `kind=ok`；若 `blender-unreachable` 先确认 Blender 已打开并 Connect，或改用无头 |
 | 写作用域 | `blender_session(action="grants")` | 别的会话持有时写操作会被拒绝（只读 op 豁免） |
-| 引擎 | `blender_run(action="tune", op="status")` | 默认 `engine=BLENDER_EEVEE`；QC/白模用 Workbench |
+| 引擎 | `blender_run(action="tune", op="status")` | 默认 EEVEE（4.2–4.9 显示 `BLENDER_EEVEE_NEXT`，5.0+ 为 `BLENDER_EEVEE`）；QC/白模用 Workbench |
 
 ## 2. 安装插件
 

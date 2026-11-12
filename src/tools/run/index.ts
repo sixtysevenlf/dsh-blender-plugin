@@ -7,6 +7,12 @@ import { renderOne } from '../../ui/cards.js'
 import { executeRun } from './execute.js'
 
 const ACTIONS = ['submit', 'status', 'wait', 'collect', 'cancel', 'list', 'perf', 'tune', 'help']
+// issue #99：output 的两半（Blender 模板 / 宿主机目录）由 render-output.ts 一次解析，
+// 合法形态只有「绝对」与「// 相对 .blend」两种；描述单独成常量以免撑爆函数行预算。
+const OUTPUT_DESC =
+  'render：输出模板。合法形态只有两种 —— 绝对路径（目录式以 / 结尾，如 D:/out/frames/；文件模板如 D:/out/frame_####），或 //render/frame_####（相对 .blend 所在目录）；纯相对路径被拒绝'
+const OUTDIR_DESC =
+  'render/headless：输出目录。render 时只能“确认” output 解析出的目录（两者必须一致，否则拒绝）；headless 不受此限'
 
 function buildRunTool(ctx: HostContext, port: number) {
   return vTool({
@@ -40,8 +46,8 @@ function buildRunTool(ctx: HostContext, port: number) {
       },
       owner: { type: 'string', description: 'list：按 DSH session id 过滤' },
       file: { type: 'string', description: 'render：.blend 路径；headless：可选 .blend' },
-      output: { type: 'string', description: 'render：输出文件模板（如 //render/frame_####）' },
-      outdir: { type: 'string', description: 'render/headless：输出目录' },
+      output: { type: 'string', description: OUTPUT_DESC },
+      outdir: { type: 'string', description: OUTDIR_DESC },
       frames: {
         type: 'json',
         description: 'render：帧区间 [start,end]、"1-10" 或单帧 5；给了区间自动加 -a（相机动画）',
@@ -53,14 +59,15 @@ function buildRunTool(ctx: HostContext, port: number) {
       },
       engine: {
         type: 'string',
-        description: 'render/headless：渲染引擎（CYCLES / BLENDER_EEVEE_NEXT / BLENDER_WORKBENCH）',
+        description:
+          'render/headless：渲染引擎（eevee / BLENDER_EEVEE / BLENDER_EEVEE_NEXT / CYCLES / BLENDER_WORKBENCH）。三个 EEVEE 别名等价：实际标识按 Blender 版本选（4.2–4.9 为 BLENDER_EEVEE_NEXT，5.0+ 为 BLENDER_EEVEE），选错时在另一段自动回退；其他值在启动 Blender 前即被拒绝',
       },
       format: { type: 'string', description: 'render：图片格式（PNG/JPEG/OPEN_EXR…）' },
       camera: { type: 'string', description: 'render：camera=true 用场景相机，或相机对象名' },
       passes: {
         type: 'json',
         description:
-          'render：可选 pass 数组（beauty/depth/normal/object_index/alpha，非空不重复）；给出时每帧写 manifest 并启用缓存，不给时保持旧行为',
+          'render：可选 pass 数组（beauty/depth/normal/object_index/alpha，非空不重复）；给出时每帧写 manifest 并启用缓存，不给时保持旧行为。给了 passes 时 output 不生效 —— pass 入口自己管帧循环与产物目录（用 outdir 或内部 staging）',
       },
       script: { type: 'string', description: 'headless：Python 脚本内容（--python 临时文件）' },
       script_file: { type: 'string', description: 'headless：磁盘上的 .py 脚本路径' },
