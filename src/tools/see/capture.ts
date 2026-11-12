@@ -12,7 +12,7 @@ import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { publishNotice, publishView } from '../shared/session.js'
 import { vec3 } from './pose.js'
-import { appendEmptyFrameWarning, formatViewText, pngSize, type ViewLike } from './presenter.js'
+import { appendCaptureWarning, formatViewText, pngSize, type ViewLike } from './presenter.js'
 import type { FramePlan } from './validate.js'
 
 const DEFAULT_WIDTH = 1024
@@ -106,7 +106,7 @@ export async function captureCamera(
   const dims = { width, height }
   let t = formatViewText('camera', dims, fv as unknown as ViewLike, {})
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
-  const out: Record<string, unknown> = { text: appendEmptyFrameWarning(t, mt.warning) }
+  const out: Record<string, unknown> = { text: appendCaptureWarning(t, mt.warning) }
   if (!dedupe.dup) {
     const img = await attach(ctx, fv.png, 'see-camera-' + String(Date.now()) + '.png')
     if (img) out.image = img.ref
@@ -233,7 +233,7 @@ export async function captureView(
   const mt = asRecord(fv.meta)
   let t = formatViewText(plan.viewpoint, dims, fv as unknown as ViewLike, spec)
   if (dedupe.dup) t += dedupeNote(dedupe.repeats)
-  t = appendEmptyFrameWarning(t, mt.warning)
+  t = appendCaptureWarning(t, mt.warning)
   const out: Record<string, unknown> = { text: t }
   if (!dedupe.dup) {
     const img = await attach(

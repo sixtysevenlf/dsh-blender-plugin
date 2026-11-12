@@ -259,3 +259,168 @@ def test_pano_camera_is_rejected_before_any_capture(monkeypatch):
     with pytest.raises(RuntimeError) as exc:
         module._camera_matrices({}, _camera_scene(), _camera_fixture("PANO"))
     assert "PANO" in str(exc.value)
+
+
+# issue #98: a Windows/RTX driver readback returned stripes and a greyscale
+# palette while render.opengl and screen.screenshot were fine. The capture path
+# has to notice that its own readback is broken (a clear + read-back probe), and
+# then fall back to the same-session render path with the loss stated, instead of
+# shipping a plausible-looking broken frame.
+
+PROBE_GREEN = [25, 153, 51, 255]
+
+
+def _probe_colour(module):
+    return [int(c) for c in module._PROBE_COLOR]
+
+
+def _fake_readback(size, color=None):
+    px = bytes([25, 153, 51, 255])
+    return px * int(size[0]) * int(size[1])
+
+
+def test_readback_probe_accepts_the_clear_colour_and_reads_once(monkeypatch):
+    module = _load_view()
+    calls = []
+
+    def read(size, color=None):
+        calls.append(size)
+        return _fake_readback(size, color)
+
+    monkeypatch.setattr(module, "_probe_texture_readback", read)
+    first = module._readback_probe()
+    second = module._readback_probe()
+    assert first["ok"] is True
+    assert first["first_px"][:3] == _probe_colour(module)[:3]
+    assert second["ok"] is True
+    assert len(calls) == 1, "the probe must run once per process, not per capture"
+
+
+def test_readback_probe_flags_a_greyscale_readback(monkeypatch):
+    module = _load_view()
+
+    def grey(size, color=None):
+        return bytes([64, 64, 64, 255]) * int(size[0]) * int(size[1])
+
+    monkeypatch.setattr(module, "_probe_texture_readback", grey)
+    probe = module._readback_probe(force=True)
+    assert probe["ok"] is False
+    assert probe["first_px"][:3] == [64, 64, 64]
+    assert "读回" in probe["reason"]
+
+
+def test_readback_probe_reports_a_gpu_failure(monkeypatch):
+    module = _load_view()
+
+    def boom(size, color=None):
+        raise RuntimeError("no GL context")
+
+    monkeypatch.setattr(module, "_probe_texture_readback", boom)
+    probe = module._readback_probe(force=True)
+    assert probe["ok"] is False
+    assert "no GL context" in probe["reason"]
+
+
+def _good_probe():
+    return {"ok": True, "expected": list(PROBE_GREEN), "first_px": list(PROBE_GREEN), "reason": None}
+
+
+IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+
+
+def _stub_matrices(monkeypatch, module):
+    """The bpy stub's mathutils has no Vector.length; the receipt matrix is not under test."""
+    monkeypatch.setattr(module, "make_view_matrix", lambda frm, look_at: [list(r) for r in IDENTITY])
+    monkeypatch.setattr(module, "make_proj_matrix", lambda *a, **k: [list(r) for r in IDENTITY])
+
+
+def _png(tmp_path, name="frame.png"):
+    path = tmp_path / name
+    path.write_bytes(b"x" * 20000)
+    return path
+
+
+@pytest.mark.parametrize("mode", ["camera", "current", "viewport"])
+def test_capture_falls_back_to_render_with_a_warning(monkeypatch, tmp_path, mode):
+    module = _load_view()
+    module._j = lambda value: value
+    _stub_matrices(monkeypatch, module)
+    monkeypatch.setattr(module, "_readback_probe", lambda force=False: _good_probe())
+    monkeypatch.setattr(
+        module, "_capture_viewport", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no viewport"))
+    )
+    monkeypatch.setattr(module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
+    spec = {
+        "mode": mode,
+        "path": str(_png(tmp_path)),
+        "width": 64,
+        "height": 64,
+        "overlays": True,
+        "background": False,
+        "color_management": True,
+    }
+    if mode == "camera":
+        spec["camera"] = "Cam"
+        cam = types.SimpleNamespace(type="CAMERA")
+        monkeypatch.setattr(
+            module.bpy, "data", types.SimpleNamespace(objects=types.SimpleNamespace(get=lambda name: cam))
+        )
+        monkeypatch.setattr(module, "_camera_matrices", lambda s, scene, cam: (None, None, 64, 64, {}))
+    if mode == "current":
+        monkeypatch.setattr(module, "_find_view3d", lambda area=None: (None, None, None, None))
+        monkeypatch.setattr(
+            module,
+            "_current_matrices",
+            lambda space, reg, w, h: (_ for _ in ()).throw(RuntimeError("no frozen matrix")),
+        )
+    out = module.capture(spec)
+    assert out["ok"] is True
+    assert out["mode"] == "render"
+    assert out["fallback_from"]
+    assert "render.opengl" in out["warning"]
+    assert "overlays" in out["warning"]
+
+
+def test_capture_drops_a_viewport_frame_when_the_readback_is_broken(monkeypatch, tmp_path):
+    module = _load_view()
+    module._j = lambda value: value
+    _stub_matrices(monkeypatch, module)
+    monkeypatch.setattr(
+        module,
+        "_readback_probe",
+        lambda force=False: {
+            "ok": False,
+            "expected": list(PROBE_GREEN),
+            "first_px": [64, 64, 64, 255],
+            "reason": "GPU 读回与清屏色不符：期望 [25, 153, 51, 255]，得到 [64, 64, 64, 255]",
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "_capture_viewport",
+        lambda *a, **k: (bytes([255, 0, 0, 255]) * 64 * 64, {"method": "gpu_offscreen"}),
+    )
+    monkeypatch.setattr(module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
+    out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
+    assert out["mode"] == "render"
+    assert "读回" in out["fallback_from"]
+    assert out["warning"]
+
+
+def test_capture_keeps_the_viewport_frame_when_the_probe_passes(monkeypatch, tmp_path):
+    module = _load_view()
+    module._j = lambda value: value
+    _stub_matrices(monkeypatch, module)
+    monkeypatch.setattr(module, "_readback_probe", lambda force=False: _good_probe())
+    monkeypatch.setattr(
+        module,
+        "_capture_viewport",
+        lambda *a, **k: (bytes([255, 0, 0, 255]) * 64 * 64, {"method": "gpu_offscreen"}),
+    )
+    monkeypatch.setattr(
+        module, "_capture_render", lambda s: (_ for _ in ()).throw(AssertionError("must not render"))
+    )
+    monkeypatch.setattr(module, "write_png", lambda p, w, h, rgba: 20000)
+    out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
+    assert out["fallback_from"] is None
+    assert out["warning"] is None

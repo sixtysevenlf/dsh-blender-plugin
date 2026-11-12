@@ -288,6 +288,73 @@ def _texture_rgba(buf, width, height):
     )
 
 
+# ---------------------------------------------------------------- v3.2：读回探针（issue #98）
+# 现场：Win11 / RTX 4060 / 4.2.23 上 GPUOffScreen 的颜色读回退化成固定条纹噪点，
+# 且通道被压成灰度（clear(1,0,0) 读回只有 0/255），而 render.opengl 与
+# screen.screenshot 都正常。出图前先做一次「清已知色 → 读回 → 对比首像素」，
+# 读回不可信就走同会话渲染路径并在回执里写明，而不是交一张看着像图的坏帧。
+
+_PROBE_COLOR = (25, 153, 51, 255)   # 三个分量互不相同：灰度化、通道错位都会露馅
+_PROBE_SIZE, _PROBE_TOLERANCE = (8, 8), 3
+_PROBE_CACHE = {}
+
+
+def _judge_rgba(rgba, color=_PROBE_COLOR):
+    """读回字节流 vs 清屏色：容差 ±3（GPU 往返的定点误差），四通道都比。"""
+    expected = [int(c) for c in color]
+    first = [int(v) for v in rgba[:4]] if rgba is not None and len(rgba) >= 4 else None
+    ok = bool(first) and all(abs(first[i] - expected[i]) <= _PROBE_TOLERANCE for i in range(4))
+    reason = None if ok else ("GPU 读回与清屏色不符：期望 %s，得到 %s（驱动/后端可能把颜色压成灰度，"
+                              "或读回布局错位）" % (expected, first))
+    return {"ok": ok, "expected": expected, "first_px": first, "reason": reason}
+
+
+def _probe_texture_readback(size=_PROBE_SIZE, color=_PROBE_COLOR):
+    """真做一次 GPUOffScreen 清屏 + 读回；没有 GPU/窗口时抛异常（由调用方归类）。"""
+    import gpu
+    try:
+        gpu.init()  # 后台/未初始化时必需；GUI 下已初始化，抛错忽略
+    except Exception:
+        pass
+    w, h = int(size[0]), int(size[1])
+    off = gpu.types.GPUOffScreen(w, h)
+    try:
+        with off.bind():
+            fb = gpu.state.active_framebuffer_get()
+            fb.clear(color=(color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, 1.0), depth=1.0)
+            return _texture_rgba(off.texture_color.read(), w, h)
+    finally:
+        off.free()
+
+
+def _readback_probe(force=False):
+    """本进程读回是否可信（结论缓存一次：驱动/后端在进程内不会变）。"""
+    if not force and isinstance(_PROBE_CACHE.get("result"), dict):
+        return _PROBE_CACHE["result"]
+    try:
+        rgba = _probe_texture_readback(_PROBE_SIZE, _PROBE_COLOR)
+        result = _judge_rgba(rgba, _PROBE_COLOR)
+    except Exception as e:
+        result = {"ok": False, "expected": [int(c) for c in _PROBE_COLOR], "first_px": None,
+                  "reason": "GPU 读回探针失败：%s: %s" % (type(e).__name__, e)}
+    _PROBE_CACHE["result"] = result
+    return result
+
+
+def _fallback_note(s):
+    """走到 render.opengl 路径时，明确说出它不复现哪些视口设置。"""
+    flags = (("overlays", s.get("overlays")), ("background=false", s.get("background") is False),
+             ("color_management", s.get("color_management")))
+    lost = [name for name, on in flags if on]
+    return ("GPU 离屏读回不可用 → 已改用同会话 render.opengl 出图；它不复现 %s"
+            % (" / ".join(lost) if lost else "视口叠加与背景透明"))
+
+
+def _merge_warning(fallback, diagnostic):
+    parts = [p for p in (fallback, diagnostic) if p]
+    return "；".join(parts) if parts else None
+
+
 def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
     """GPUOffScreen 离屏绘制；vm/pm 省略时按 s 的相机参数自建（current/camera 模式传入现成矩阵）。"""
     import gpu
@@ -708,6 +775,8 @@ def capture(spec_json):
     meta = {}
     rgba = None
     mode = s["mode"].lower()
+    # 读回不可信时任何 GPUOffScreen 出来的帧都是坏的：先问一次（进程内只探一次）
+    probe = _readback_probe()
     err = None
     vm = pm = None
     extra = {}
@@ -728,7 +797,10 @@ def capture(spec_json):
             s["width"], s["height"] = w, h
             rgba, meta = _capture_viewport(s, vm, pm, w, h)
         except Exception as e:
-            return _j({"ok": False, "mode": mode, "error": "%s: %s" % (type(e).__name__, e)})
+            err = "%s: %s" % (type(e).__name__, e)
+            if vm is not None:
+                s["from"], s["look_at"] = _pose_from_view_matrix(vm)
+            mode = "render"  # 自动降级到同会话 render.opengl
     elif mode == "current":
         try:
             win, area, reg, space = _find_view3d(s.get("area"))
@@ -737,13 +809,21 @@ def capture(spec_json):
             s.update(pose)
             rgba, meta = _capture_viewport(s, vm, pm)
         except Exception as e:
-            return _j({"ok": False, "mode": mode, "error": "%s: %s" % (type(e).__name__, e)})
+            err = "%s: %s" % (type(e).__name__, e)
+            if vm is not None:
+                s["from"], s["look_at"] = _pose_from_view_matrix(vm)
+            mode = "render"
     elif mode == "viewport":
         try:
             rgba, meta = _capture_viewport(s)
         except Exception as e:
             err = "%s: %s" % (type(e).__name__, e)
             mode = "render"  # 自动降级（例如没有 3D 视口可用）
+    if rgba is not None and not probe.get("ok"):
+        # 视口那一步「成功」了，但读回的像素不可信（issue #98 的条纹/灰度帧）
+        err = err or str(probe.get("reason") or "GPU 读回不可信")
+        rgba = None
+        mode = "render"
     if rgba is None:
         rgba, meta2 = _capture_render(s)
         meta.update(meta2 or {})
@@ -757,7 +837,8 @@ def capture(spec_json):
                    "width": s["width"], "height": s["height"], "fallback_from": err,
                    "diagnostics": need_diag_r,
                    "coverage_estimate": None, "scene_bbox": bbox_r,
-                   "warning": (None if bbox_r else (_empty_frame_note(0.0, None, s) if need_diag_r else None)),
+                   "warning": _merge_warning(_fallback_note(s) if err else None,
+                                             None if bbox_r else (_empty_frame_note(0.0, None, s) if need_diag_r else None)),
                    "matrix": {"view": [[round(v, 6) for v in r] for r in make_view_matrix(s["from"], s["look_at"])],
                               "proj": [[round(v, 6) for v in r] for r in make_proj_matrix(
                                   s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
@@ -779,7 +860,8 @@ def capture(spec_json):
            "diagnostics": need_diag,
            "width": s["width"], "height": s["height"], "fallback_from": err,
            "coverage_estimate": (None if cov is None else round(float(cov), 6)), "scene_bbox": bbox,
-           "objects_in_frame": in_frame, "min_margin_px": margin_px, "warning": warn,
+           "objects_in_frame": in_frame, "min_margin_px": margin_px,
+           "warning": _merge_warning(_fallback_note(s) if err else None, warn),
            "matrix": {"view": [[round(v, 6) for v in r] for r in
                                (vm if vm is not None else make_view_matrix(s["from"], s["look_at"]))],
                       "proj": [[round(v, 6) for v in r] for r in
@@ -827,20 +909,19 @@ def selftest():
         bpy.data.objects.remove(cam, do_unlink=True)
         bpy.data.cameras.remove(cam_data)
     W, H = 96, 54
-    off = gpu.types.GPUOffScreen(W, H)
     try:
-        with off.bind():
-            fb = gpu.state.active_framebuffer_get()
-            fb.clear(color=(25 / 255.0, 153 / 255.0, 51 / 255.0, 1.0), depth=1.0)
-            rgba = _texture_rgba(off.texture_color.read(), W, H)
-    finally:
-        off.free()
+        rgba = _probe_texture_readback((W, H), _PROBE_COLOR)
+        judgement = _judge_rgba(rgba, _PROBE_COLOR)
+    except Exception as e:
+        rgba = b""
+        judgement = {"ok": False, "reason": "%s: %s" % (type(e).__name__, e)}
+    out["readback_probe"] = judgement
     p = os.path.join(os.path.dirname(WIN_DEFAULT), "dsh_view_selftest.png")
     out["png_bytes"] = write_png(p, W, H, rgba)
     out["png_path"] = p
     out["first_px"] = list(rgba[:4])
     out["ok"] = (out.get("proj_max_delta", 9) < 1e-5 and out.get("view_max_delta", 9) < 1e-5
-                 and out.get("ortho_max_delta", 9) < 1e-5 and out["first_px"] == [25, 153, 51, 255])
+                 and out.get("ortho_max_delta", 9) < 1e-5 and bool(judgement.get("ok")))
     return _j(out)
 
 

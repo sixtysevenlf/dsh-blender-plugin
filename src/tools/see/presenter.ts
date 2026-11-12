@@ -59,7 +59,14 @@ export function formatViewText(
   )
 }
 
-export function appendEmptyFrameWarning(t: string, raw: unknown): string {
+/**
+ * Attach whatever the backend said about the frame. Two shapes reach here:
+ * the structured `frame_looks_empty` note, and a plain sentence — the readback
+ * fallback (issue #98) and other capture-level notes are strings, and a string
+ * used to be dropped on the floor.
+ */
+export function appendCaptureWarning(t: string, raw: unknown): string {
+  if (typeof raw === 'string' && raw.trim()) return t + LF + '⚠ ' + raw.trim()
   const warning = asRecord(raw)
   if (warning.code !== 'frame_looks_empty') return t
   const sceneBbox = asRecord(warning.scene_bbox)
