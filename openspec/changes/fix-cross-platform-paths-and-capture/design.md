@@ -96,9 +96,23 @@ resolveRenderOutput({ output, outdir, file })
 
 **为什么不是「只在捕获结果可疑时探测」**：可疑判定（唯一色数 ≤2、通道均值相等）会把合法的单色/灰度场景误判为故障，误判后果是永久改用渲染路径、丢掉 overlays——比偶发花图更糟。探针是自证式的，误判面更小。
 
-### D5 — 三块改动的边界
+### D5 — 引擎标识与 `engine` 参数：运行期解析，失败要回退
 
-三块互不依赖，各自可独立回滚；共同点只有「如实上报」这一条原则。实现上必须保持既有契约计数不变（6 tools / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12），不新增 op/route，只改既有路径。
+main 上的 PR #96 已把三个调用点改成版本门（`runtime/py/core/worker.py:102`、`runtime/py/core/perf.py:397`、`runtime/paths.ts` 的 `GPU_PRELUDE`）。本 change 在此基础上补三件事：
+
+| 现状 | 改动 |
+| --- | --- |
+| `runtime/py/render/qc_render_impl/rig.py:67-72` 先试 `BLENDER_EEVEE` 再回退 `_NEXT`（与三处相反的顺序） | 改为同一形状：先版本门，失败再试另一个名字 |
+| 四处赋值失败都被 `except Exception` 收成 `ok:false`，不回退 | 版本门 → `except (TypeError, ValueError)` → 另一个名字；两个都失败才报错 |
+| `spawn-executor.ts:55` 把 `engine` 原样写进 `s.render.engine`；文档只写 `_NEXT` | 宿主侧别名归一：`eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` 都解析成版本门表达式，`CYCLES` / `BLENDER_WORKBENCH` 原样，其他值入队前 `invalid_params` |
+
+**为什么不抽共享 Python helper**：`worker.py` 是独立脚本（不 import `runtime.py.core.*`），`perf.py` / `rig.py` 走不同加载路径（`kit` 注入 / `_impl` 包）；抽一个 `engine_compat.py` 要给三种加载方式都补导入通路，还要同步 import-linter 契约与 pyright 纯逻辑作用域。本次只是修复，选「四处同形的六行两段式探测」：重复是显式的，但不需要新的边界声明，也不会把失败悄悄变成 import 错误。等 3.1 的 Python 域拆分稳定后再把四个调用点收成 helper。
+
+**为什么别名归一放在宿主**：宿主不需要知道 Blender 版本（那会多一次探测且可能过期），只需要把用户给的字符串映射成一段运行时表达式；Blender 自己知道该用哪个名字。未知引擎在入队前报错，比等 Blender 抛 enum 错误再冒泡成 `spawn` 失败更早、也更准。
+
+### D6 — 三块改动的边界
+
+三块互不依赖，各自可独立回滚；共同点只有「如实上报」与「不写死平台事实」两条原则。实现上必须保持既有契约计数不变（6 tools / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12），不新增 op/route，只改既有路径。
 
 ## Risks / Trade-offs
 
@@ -115,8 +129,9 @@ resolveRenderOutput({ output, outdir, file })
 1. 切片 1（#94）：`api.ts` 两处 + `paths.ts` 占位符 + 注入失败归因；测试先行（源码守卫 + 决策表），不需要配置迁移。回滚 = 单 commit revert。
 2. 切片 2（#99）：新增 `render-output.ts` + 接入 `buildJobArgs` + `file` 映射 + 错误码；测试先行（纯函数全表 + 现有 job-queue 用例）。回滚 = revert，非法输入的报错文案回落为 `blender_exe_missing`。
 3. 切片 3（#98）：`view.py` 探针 + 四 mode 降级 + 告警；宿主 `capture.ts` 透出校验。回滚 = revert，行为回到「viewport/custom 异常降级、camera/current 报错」。
-4. 文档与 CHANGELOG 随各自切片落地；三个切片都完成后跑一次 `npm test`、`npm run check:contract`、`check:python-static`、`check:function-budget` 作为集成验证。
-5. 发布：随 3.1.0-alpha.2，与 #97 的修复一起在 issue 里回复「feat 分支已修，alpha2 提供」。
+4. 切片 4（EEVEE 标识，承接 #96）：`rig.py` 并入版本门 + 四处失败回退 + 宿主 `engine` 别名归一；测试先行（别名表 + 两个名字都失败时的报错）。回滚 = revert，回到「一个名字 + `ok:false`」。
+5. 文档与 CHANGELOG 随各自切片落地；四个切片都完成后跑一次 `npm test`、`npm run check:contract`、`check:python-static`、`check:function-budget` 作为集成验证。
+6. 发布：随 3.1.0-alpha.2，与 #97 的修复一起在 issue 里回复「feat 分支已修，alpha2 提供」。
 
 ## Open Questions
 

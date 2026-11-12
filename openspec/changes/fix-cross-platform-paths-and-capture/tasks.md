@@ -25,14 +25,22 @@
 - [ ] 3.4 宿主透出：确认 `src/tools/see/capture.ts` 三个 viewpoint 都把 `meta.warning` 与 `fallback_from` 交给回执文本。验证：`npx vitest run tests/unit/js/see-pose.test.ts` 与新增的 capture 回执用例通过；手工在 Windows 本机用一次 `blender_see` 确认文案出现（记录到 PR）。
 - [ ] 3.5 文档与 CHANGELOG：`docs/操作教程.md` 的 see 小节写明「读回探针失败 ⇒ 自动改用同会话 render.opengl，回执带 fallback_from/warning」「`view` 的 `selftest` 可作为驱动自检」；`CHANGELOG.md` 记一条。验证：`npm run check:doc-paths`、`npm run lint` exit 0；文档描述的字段与 3.3 的单测断言一致。
 
-## 4. 集成验证与收尾
+## 4. 引擎标识与 `engine` 参数（承接 #96）
 
-- [ ] 4.1 跑门禁：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run format:check`、`npm run test:unit`、`npm run test:contract`、`PYTHON=.venv/Scripts/python.exe npm run test:python`、`npm run check:python-static`、`npm run check:function-budget`、`npm run check:structure`、`npm run check:doc-paths`。验证：全部 exit 0，日志摘要写进 PR 草稿。
-- [ ] 4.2 契约计数不变：确认 6 tools / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12 未变，`tests/fixtures/capability.lock.json` 未被修改。验证：`npm run check:contract` exit 0 且 `git diff --stat tests/fixtures/capability.lock.json` 为空。
-- [ ] 4.3 真机矩阵记录：Windows 本机（默认）+ WSL 宿主 + Windows Blender（`//` render 与 plan op 各一次）+ 无 GPU/软件 GL 环境（见探针降级）。验证：PR 里贴每条的 `blender_run collect` / `blender_see` 回执片段与耗时；WSL 组合不可用时显式写「未验证」而不是留空。
-- [ ] 4.4 提交与披露：三个切片各自可回滚的 commit（`fix(runtime): …` / `fix(queue): …` / `fix(render): …`），提交信息带 `AI-Assisted:` trailer，PR 用 `.github/PULL_REQUEST_TEMPLATE/bug_fix.md` 并填披露段。验证：`git log --format=%B` 含 trailer；`npm run check:git-hygiene` exit 0。
+- [ ] 4.1 先红：改写 `tests/unit/python/test_engine_compat.py`——删掉「测试内复制表达式」的 `_engine_identifier` 断言，改为（a）四处调用点（`runtime/py/core/worker.py`、`runtime/py/core/perf.py`、`runtime/py/render/qc_render_impl/rig.py`、`runtime/paths.ts` 的 `GPU_PRELUDE`）同时含版本门与回退分支的源码守卫；（b）两条行为用例：首选标识被枚举拒绝时回退到另一个名字并记录使用的名字、两个都被拒绝时结果点名两个标识（用桩替掉 `sc.render.engine` 的 setter）。验证：未改实现前新用例失败，改动后 `PYTHON=.venv/Scripts/python.exe npm run test:python` 该文件全过。
+- [ ] 4.2 统一 `rig.py` 的选择形状：`runtime/py/render/qc_render_impl/rig.py` 从「先试 `BLENDER_EEVEE` 再回退」改为「版本门在前、失败回退另一个名字」，与另外三处同形；在 4.2–4.9 上不再每次调用都走一次 `TypeError`。验证：4.1 的源码守卫通过；`tests/unit/python/test_qc_*.py`（存在则跑）不回归。
+- [ ] 4.3 四处赋值补回退：`worker.py:102`、`perf.py:397`、`GPU_PRELUDE`（`runtime/paths.ts`）、`rig.py` 都改成「版本门 → `except (TypeError, ValueError)` → 另一个名字」，两个都失败才返回失败，且失败结果里带尝试过的两个标识。验证：4.1 的行为用例通过；`worker.py` 回执新增的「使用的标识」字段在成功路径可见。
+- [ ] 4.4 宿主侧 `engine` 别名归一：新增纯函数（放 `runtime/core/queue/job-args.ts`，不新开模块）把 `eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` 映射成版本门表达式，`CYCLES` / `BLENDER_WORKBENCH` 原样，其他值抛 `JobParamError` 并列出接受集合；`spawn-executor.ts:55` 与 `:60` 的 samples 分支同步识别三个别名。验证：`tests/unit/js/job-queue.test.ts` 新增用例覆盖 5 个接受值与未知名（未知名不 spawn、`invalid_params` 带接受集合），并断言 emit 的 `s.render.engine=` 含版本门而非单一字面量。
+- [ ] 4.5 文档：`src/tools/run/index.ts` 的 `engine` 描述、`docs/操作教程.md:492`（引擎表）、`docs/部署SOP.md:19,33`（默认引擎不再写死一个名字）、`docs/EEVEE-工作要点.md`（标识选择 + 回退规则）、`CHANGELOG.md`（合并 #96 后的补完）。验证：`npm run check:doc-paths`、`npm run lint`、`npm run format:check` exit 0；文档描述的接受集合与 4.4 的单测一致。
+
+## 5. 集成验证与收尾
+
+- [ ] 5.1 跑门禁：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run format:check`、`npm run test:unit`、`npm run test:contract`、`PYTHON=.venv/Scripts/python.exe npm run test:python`、`npm run check:python-static`、`npm run check:function-budget`、`npm run check:structure`、`npm run check:doc-paths`。验证：全部 exit 0，日志摘要写进 PR 草稿。
+- [ ] 5.2 契约计数不变：确认 6 tools / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12 未变，`tests/fixtures/capability.lock.json` 未被修改。验证：`npm run check:contract` exit 0 且 `git diff --stat tests/fixtures/capability.lock.json` 为空。
+- [ ] 5.3 真机矩阵记录：Windows 本机（默认）+ WSL 宿主 + Windows Blender（`//` render 与 plan op 各一次）+ 无 GPU/软件 GL 环境（见探针降级）。验证：PR 里贴每条的 `blender_run collect` / `blender_see` 回执片段与耗时；WSL 组合不可用时显式写「未验证」而不是留空。
+- [ ] 5.4 提交与披露：四个切片各自可回滚的 commit（`fix(runtime): …` / `fix(queue): …` / `fix(render): …` / `fix(engine): …`），提交信息带 `AI-Assisted:` trailer，PR 用 `.github/PULL_REQUEST_TEMPLATE/bug_fix.md` 并填披露段。验证：`git log --format=%B` 含 trailer；`npm run check:git-hygiene` exit 0。
 
 ## Workflow follow-up
 
-- 归档：三个切片合并、4.1–4.3 全绿后，用 `openspec archive fix-cross-platform-paths-and-capture` 归档本 change（它同时把 `plan-op-dispatch`、`blender/sessions` 的 delta 与 `blender/job-queue` 的新增需求同步进 `openspec/specs/`；若 `gateway-topology-3-1` 先归档，本 change 只追加 job-queue 需求，不覆盖）。
+- 归档：四个切片合并、5.1–5.3 全绿后，用 `openspec archive fix-cross-platform-paths-and-capture` 归档本 change（它同时把 `plan-op-dispatch`、`blender/sessions` 的 delta 与 `blender/job-queue` 的新增需求同步进 `openspec/specs/`；若 `gateway-topology-3-1` 先归档，本 change 只追加 job-queue 需求，不覆盖）。
 - issue 回复：#94 / #99 修好后回复「feat 分支已修，3.1.0-alpha.2 提供」；#98 在 alpha2 发布后请报告人在其 4060 环境复测，并把 `fallback_from`/`warning` 作为复测证据。

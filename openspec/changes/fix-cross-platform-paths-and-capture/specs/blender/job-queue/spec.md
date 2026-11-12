@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义渲染作业的输出路径契约与作业准备阶段的失败归因：`output` 只能是宿主可解析的绝对路径或 `.blend` 相对模板，宿主收集产物的目录与交给 Blender 的模板必须同源；准备阶段的问题按真实阶段上报，不用「Blender 起不来」兜住配置错误。
+定义渲染作业的输出路径契约、作业准备阶段的失败归因与渲染引擎标识的解析：`output` 只能是宿主可解析的绝对路径或 `.blend` 相对模板，宿主收集产物的目录与交给 Blender 的模板必须同源；准备阶段的问题按真实阶段上报，不用「Blender 起不来」兜住配置错误；EEVEE 标识按运行中的 Blender 解析，不写死单一名字。
 
 ## ADDED Requirements
 
@@ -70,6 +70,44 @@ A failure while resolving or creating the output directory SHALL be reported as 
 
 - **WHEN** the resolved output directory cannot be created
 - **THEN** the job fails with a configuration-stage output error naming the directory and the OS error, and the response does not suggest changing the Blender executable
+
+### Requirement: A render engine request is resolved against the running Blender
+
+A render job's `engine` SHALL accept `eevee`, `BLENDER_EEVEE`, `BLENDER_EEVEE_NEXT`, `CYCLES`, and `BLENDER_WORKBENCH`. The EEVEE aliases MUST all select the identifier the running Blender exposes, and any other value MUST be rejected as an invalid parameter before Blender starts.
+
+#### Scenario: An alias selects the version’s EEVEE identifier
+
+- **WHEN** a render job requests any EEVEE alias on Blender 4.2–4.9 or on 5.0+
+- **THEN** the emitted setup selects `BLENDER_EEVEE_NEXT` on 4.2–4.9 and `BLENDER_EEVEE` on 5.0+, rather than writing one literal
+
+#### Scenario: Other engines pass through unchanged
+
+- **WHEN** a render job requests `CYCLES` or `BLENDER_WORKBENCH`
+- **THEN** that identifier is written unchanged and no version branch is added
+
+#### Scenario: An unknown engine is rejected before the job runs
+
+- **WHEN** a render job requests an engine string outside the accepted set
+- **THEN** the job is rejected as an invalid parameter naming the accepted set, and no Blender process is spawned
+
+### Requirement: EEVEE preparation reports what it applied
+
+Engine preparation (headless worker warmup, the GPU prelude, perf tuning, and QC render setup) SHALL select the EEVEE identifier the running build exposes. If the preferred identifier is rejected, it SHALL try the other supported identifier before reporting failure, and a failure MUST name the attempted identifiers instead of being dropped.
+
+#### Scenario: The preferred identifier is rejected
+
+- **WHEN** the version-derived identifier is not accepted by the running build
+- **THEN** the other identifier is tried, the settings are applied, and the result records which identifier was used
+
+#### Scenario: Both identifiers are rejected
+
+- **WHEN** neither identifier is accepted
+- **THEN** the result is a failure that names both attempted identifiers and the exception, and it is not reported as a successful preparation
+
+#### Scenario: Settings apply on every supported era
+
+- **WHEN** EEVEE preparation runs on 4.2–4.9 and on 5.0+
+- **THEN** raytracing, shadows, and render samples are applied in both cases
 
 ### Requirement: Render passes own their output directory
 
