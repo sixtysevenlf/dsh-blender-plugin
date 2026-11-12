@@ -450,7 +450,8 @@ export const PATH_HELPERS = PATH_HELPERS_TEMPLATE
   )
   .replace(/__DISTRO__/g, JSON.stringify(process.env.WSL_DISTRO_NAME || 'Ubuntu'))
   .replace(/__OUTDIR__/g, JSON.stringify(WIN_TMP))
-  .replace(/__RUNTIME_DIR__/g, JSON.stringify(HERE))
+  // issue #94：runtime 目录也要给 Blender 进程能打开的形态（WSL 宿主 + Windows Blender → UNC）
+  .replace(/__RUNTIME_DIR__/g, JSON.stringify(blenderPath(HERE)))
 /** act 包装：异常也回传 partial stdout/stderr/traceback（v0.7.0） */
 export const ACT_WRAPPER = (src: string): string =>
   [

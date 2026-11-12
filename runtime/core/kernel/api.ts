@@ -40,9 +40,10 @@ import {
   VIEW_PATH,
   VISUALREPORT_PATH,
   KIT_HASH,
+  PY_ROOT,
 } from '../../paths.js'
 import { slipFixPath } from '../output/index.js'
-import { winToWsl, wslToWin } from '../../config.js'
+import { blenderPath, wslPathShared, winToWsl, wslToWin } from '../../config.js'
 import { KERNEL_BOOTSTRAP } from './bootstrap.js'
 import type { AddonClient } from '../../transport/probes.js'
 
@@ -125,9 +126,16 @@ export function preloadChunk(name: unknown): string {
   const file = pyModuleFile(clean)
   const src = fs.readFileSync(file, 'utf8')
   const ns = '__dsh_ns_' + clean.replace(/[^A-Za-z0-9_]/g, '_')
+  // issue #94：__file__ 必须在 Blender 进程侧可打开（WSL 宿主 + Windows Blender 时是 UNC）。
+  const blenderFile = blenderPath(file)
   return [
     '# ---- preload ' + clean + '.py（独立命名空间：私有 helper 不互相覆写）----',
-    ns + ' = {"__name__": ' + JSON.stringify(clean) + ', "__file__": ' + JSON.stringify(file) + '}',
+    ns +
+      ' = {"__name__": ' +
+      JSON.stringify(clean) +
+      ', "__file__": ' +
+      JSON.stringify(blenderFile) +
+      '}',
     'exec(compile(' +
       JSON.stringify(src) +
       ', ' +
@@ -148,6 +156,32 @@ function moduleFingerprint(file: string): string {
   } catch (e) {
     return 'missing-k' + KIT_HASH
   }
+}
+
+/**
+ * issue #94：`No module named 'runtime'` 只可能是两件事 —— 注入的 `__file__` 形态不对，
+ * 或插件所在挂载对 Blender 进程不可见。两种都要能在报错里看见，否则所有人都会去查 Blender 安装。
+ */
+function injectionFailure(file: string, injectedFile: string): Error {
+  const share = wslPathShared(PY_ROOT)
+  const seen =
+    share.shared === true
+      ? '可见（' + share.why + '）'
+      : share.shared === false
+        ? '不可见（' + share.why + '）'
+        : '未知（' + share.why + '）'
+  return new Error(
+    path.basename(file) +
+      " 注入失败：Blender 找不到 runtime 包根（No module named 'runtime'）。" +
+      '注入的 __file__ = ' +
+      injectedFile +
+      '；插件根 ' +
+      PY_ROOT +
+      ' 对 Blender 进程' +
+      seen +
+      '。fix：把插件装在 /mnt/<盘符> 或发行版根文件系统（如 ~/…）下，' +
+      '或确认 blenderExe 指向预期的 Blender 进程；详见 docs/配置参考.md 的「宿主路径 → Blender 路径」。',
+  )
 }
 
 export async function injectModule(
@@ -193,6 +227,9 @@ export async function injectModule(
     /* 探测失败 → 走重新注入 */
   }
   const src = fs.readFileSync(file, 'utf8')
+  // issue #94：facade 用 __file__ 反解插件根再 import runtime.py._facade；
+  // 宿主 POSIX 路径交给 Windows Blender 会得到 No module named 'runtime'。
+  const injectedFile = blenderPath(file)
   const tail =
     '\nK.' +
     hashAttr +
@@ -209,7 +246,7 @@ export async function injectModule(
       code:
         KERNEL_BOOTSTRAP +
         '\n__file__ = ' +
-        JSON.stringify(file) +
+        JSON.stringify(injectedFile) +
         '\n' +
         (prelude ? prelude + '\n' : '') +
         src +
@@ -220,8 +257,10 @@ export async function injectModule(
   )
   const outRec = out !== null && typeof out === 'object' ? (out as Record<string, unknown>) : null
   const txt = outRec && typeof outRec.result === 'string' ? outRec.result : ''
-  if (!txt.includes(marker))
+  if (!txt.includes(marker)) {
+    if (txt.includes("No module named 'runtime'")) throw injectionFailure(file, injectedFile)
     throw new Error(path.basename(file) + ' 注入失败: ' + txt.slice(0, 200))
+  }
   deps.injected.add(key)
   return true
 }
