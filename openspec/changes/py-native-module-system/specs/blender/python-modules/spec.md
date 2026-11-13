@@ -1,0 +1,124 @@
+# Spec Delta
+
+## Purpose
+
+本 capability 定义 Blender 侧 Python 库如何被寻址、导入、重载与调用：宿主通过一次握手下发唯一的包根与会话策略，Blender 侧用 Python 自己的 import 系统加载模块，宿主、addon 与文档共享同一份地址、同一份默认值与同一份失败诊断。
+
+## ADDED Requirements
+
+### Requirement: The Blender-side library loads through Python's import system
+
+After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.py.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require any earlier host code execution in the same session.
+
+#### Scenario: Cold session first call imports the module
+
+- **WHEN** a Blender session connects and the first request is an op or a capture, with no prior code execution in that session
+- **THEN** the addon installs the announced package root on `sys.path`, imports the module through Python's normal import machinery, and the request returns a normal result
+
+#### Scenario: Import failure names the address and the root
+
+- **WHEN** the module cannot be imported (missing file, unreadable root, wrong path form)
+- **THEN** the error names the module address, the package root in the form Blender was given, the module file that was tried, and a `fix` naming the next step — it does not report a bare `ModuleNotFoundError`
+
+### Requirement: Module APIs are reached by address
+
+The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The nineteen per-module kernel attributes SHALL be removed; an unknown or not-yet-loaded address MUST produce an error naming the address and the address form, not a bare attribute error. Python modules MUST call each other through imports rather than kernel lookups.
+
+#### Scenario: Caller uses a removed attribute
+
+- **WHEN** a script or an op path reads a per-module kernel attribute that no longer exists
+- **THEN** the error names the requested attribute, the address form to use instead, and the modules that are available
+
+#### Scenario: Cross-module call is an import
+
+- **WHEN** one module needs another module's API
+- **THEN** it imports it, so the dependency is visible to static analysis and to import-linter, and a cycle fails at import time naming both modules
+
+### Requirement: `preload` names are module addresses
+
+Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` addresses, in the plan route table, the headless tool parameter, the presets and the documented recipes. A bare module name MUST be rejected with the address form named in the message. Headless runs MUST turn each address into a real import.
+
+#### Scenario: Address form works
+
+- **WHEN** a caller submits `preload="render.qc,render.qc_render"`
+- **THEN** both modules are imported before the op runs and the op returns a normal result
+
+#### Scenario: Bare name is rejected
+
+- **WHEN** a caller submits `preload="qc"`
+- **THEN** the request fails with a parameter error that names the value, the expected address form and an example, and nothing is imported
+
+### Requirement: Session settings arrive with the handshake
+
+The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served. The addon MUST report exactly one acknowledgement listing, per key, applied / ignored / failed / blocked-by. An unknown key MUST be ignored and reported rather than rejected. `protocol` MUST change only when the wire shape becomes incompatible — adding a session key is not such a change.
+
+#### Scenario: Unknown key is ignored and reported
+
+- **WHEN** the host sends a session key the addon does not implement
+- **THEN** the connection succeeds, the key appears in the acknowledgement's `ignored` list, and the addon's visible behaviour is unchanged
+
+#### Scenario: Root unreadable is reported before any capture
+
+- **WHEN** the addon cannot read the announced package root
+- **THEN** the acknowledgement reports `runtime` as failed with a code and a `fix`, `doctor` shows that instance as unusable for pause-safe capture, and no capture is attempted against a guessed path
+
+#### Scenario: Manifest mismatch refuses the tree
+
+- **WHEN** the package tree the addon can read does not match the manifest the host announced
+- **THEN** the addon refuses to import from it, reports `manifest_mismatch`, and no op or capture runs against the mismatched tree
+
+#### Scenario: Mid-session update applies a diff
+
+- **WHEN** the host sends a session update during a live session
+- **THEN** only the changed keys are re-applied, the acknowledgement reports the resulting values, and subsequent receipts carry the session revision they ran under
+
+### Requirement: Session-owned facts have one source
+
+Blender-side OS identity, distro, engine preference, capture defaults, timeouts, logging level, bytecode policy and diagnostics policy SHALL be owned by the session block. The system MUST NOT re-derive them from source-string placeholders or from per-call parameters that disagree with the session.
+
+#### Scenario: Engine preference resolves against the running Blender
+
+- **WHEN** the session asks for `eevee`
+- **THEN** the identifier the running Blender accepts is used first, the other EEVEE identifier is tried only after a rejection, and a failure names both
+
+#### Scenario: Pause-safe capture honours the same defaults
+
+- **WHEN** the addon captures while the session is paused
+- **THEN** it uses the session's capture defaults (overlays, background, color management, shading) — the same values the dispatcher path uses — and the receipt reports them
+
+### Requirement: Reload is explicit and complete
+
+Development reload SHALL be an explicit operation that reloads a named package subtree, including its submodules, and MUST NOT leave a mixture of old and new module objects serving calls. A reload MUST NOT be triggered implicitly by file timestamps.
+
+#### Scenario: Edited module is reloaded
+
+- **WHEN** a developer edits a submodule of a package and requests a reload of that package
+- **THEN** the next call runs the new code, and a module that was not reloaded keeps reporting its own version
+
+#### Scenario: Stale tree is visible
+
+- **WHEN** the loaded tree's versions differ from the manifest the host announced
+- **THEN** the mismatch is reported in the receipt or `doctor` output naming both versions
+
+### Requirement: No Python source is stored inside TypeScript
+
+Blender-side Python source SHALL live in `.py` files under the package root. TypeScript MUST NOT contain Python source as string constants for the purpose of installing modules or helpers.
+
+#### Scenario: Source constant is reintroduced
+
+- **WHEN** a change adds a Python source constant to `runtime/**/*.ts`
+- **THEN** the check fails and names the file, so the source moves back into the Python tree
+
+### Requirement: The read-only capture path works without a code channel
+
+The addon's pause-safe capture SHALL use the session package root directly, so it works in a session where the host has never executed code. When the root is unknown or unreadable, the addon MUST return a structured error naming the reason and the next step, and MUST NOT fall back to a guessed path.
+
+#### Scenario: Paused session still captures
+
+- **WHEN** the session is paused, the handshake has been applied, and the caller asks for a viewport capture
+- **THEN** the addon imports the capture module from the session root and returns a frame
+
+#### Scenario: Root unknown
+
+- **WHEN** the addon has no session root (handshake not applied)
+- **THEN** the addon returns `kernel_not_loaded` with a `fix` naming the step that establishes the root
