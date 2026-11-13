@@ -39,10 +39,10 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 - **WHEN** a script or an op path reads a per-module kernel attribute such as `K.dsh_qc_api`
 - **THEN** the attribute raises a migration error naming the attribute, the address form to use instead and an example, and it never silently resolves — the name is intercepted only to explain itself, not restored
 
-#### Scenario: Every module exposes the same table name
+#### Scenario: Every module with an op table exposes it under the same name
 
-- **WHEN** any module is imported through `K.api`
-- **THEN** it exposes its op table as a module-level `API`, the helper that builds tables returns it instead of writing a kernel attribute, and `K.api` returns that same object
+- **WHEN** a module that registers ops is imported through `K.api`
+- **THEN** it exposes its op table as a module-level `API`, the helper that builds tables returns it instead of writing a kernel attribute, and `K.api` returns that same object; helper modules with no op table (`core.kit`, `core.worker`, `core.offline_bootstrap`, `core.open3d_check`) are not required to export `API` and are not addresses
 
 #### Scenario: Cross-module call is an import
 
@@ -79,7 +79,7 @@ Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` add
 
 ### Requirement: Session settings arrive with the handshake
 
-The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served: keys that need no Blender state on the connection thread, keys that read Blender state on the main thread and reported as `pending` until applied. The addon MUST report exactly one acknowledgement listing, per key, applied / pending / ignored / failed / blocked-by, and an unknown key MUST be ignored and reported rather than rejected.
+The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served: keys that need no Blender state on the connection thread, keys that read Blender state on the main thread and reported as `pending` until applied. The addon MUST report exactly one acknowledgement per revision, listing per key applied / pending / ignored / failed / blocked-by, and an unknown key MUST be ignored and reported rather than rejected.
 
 #### Scenario: An added session key does not move the protocol
 
@@ -94,7 +94,7 @@ The handshake response SHALL carry a `session` block, and the addon SHALL apply 
 #### Scenario: The acknowledgement budget is not the handshake budget
 
 - **WHEN** the addon hashes the manifest over a slow path before acknowledging
-- **THEN** the gateway waits for its own measured acknowledgement timeout, keeps answering the addon's heartbeat on the same socket, and records `ack_timeout` — not `dead`, not a silent disconnect — when it expires
+- **THEN** the gateway waits for its own measured acknowledgement timeout, the addon keeps answering the gateway's ping on the same socket, and the gateway records `ack_timeout` — not `dead`, not a silent disconnect — when it expires
 
 #### Scenario: Unknown key is ignored and reported
 
