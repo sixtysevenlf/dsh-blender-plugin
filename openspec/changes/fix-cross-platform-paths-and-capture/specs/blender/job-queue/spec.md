@@ -8,7 +8,7 @@
 
 ### Requirement: Render output is an absolute path or a blend-relative template
 
-A render job's `output` SHALL be interpreted as either an absolute path or a `//`-prefixed template relative to the opened `.blend` file. A `//` template SHALL require `file`, and a plain relative path that is neither absolute nor `//` MUST be rejected as an invalid parameter.
+A render job's `output` SHALL be interpreted as either an absolute path or a `//`-prefixed template relative to the opened `.blend` file. A `//` template SHALL require `file`, and a plain relative path that is neither absolute nor `//` MUST be rejected with `render_output_invalid` (stage `config`).
 
 #### Scenario: A blend-relative template writes next to the scene file
 
@@ -18,12 +18,12 @@ A render job's `output` SHALL be interpreted as either an absolute path or a `//
 #### Scenario: A blend-relative template without a scene file is rejected
 
 - **WHEN** a render job is submitted with an `output` starting with `//` and no `file`
-- **THEN** the job is rejected as an invalid parameter before Blender starts, and the error names the missing scene file
+- **THEN** the job is rejected with `render_output_invalid` (stage `config`) before Blender starts, and the error names the missing scene file
 
 #### Scenario: A plain relative output is rejected
 
 - **WHEN** a render job is submitted with `output="render/frame_####"`
-- **THEN** the job is rejected as an invalid parameter with a fix that asks for an absolute path or a `//` template
+- **THEN** the job is rejected with `render_output_invalid` (stage `config`) and a fix that asks for an absolute path or a `//` template
 
 ### Requirement: One resolution serves both Blender and the collector
 
@@ -37,7 +37,7 @@ The directory the host collects artifacts from MUST be derived from the same val
 #### Scenario: outdir and output cannot disagree
 
 - **WHEN** a render job is submitted with both `outdir` and an `output` whose resolved directory differs from it
-- **THEN** the job is rejected as an invalid parameter naming both paths, instead of completing with no collected artifacts
+- **THEN** the job is rejected with `render_output_invalid` (stage `config`) naming both paths, instead of completing with no collected artifacts
 
 ### Requirement: Frame templates are passed to Blender unchanged
 

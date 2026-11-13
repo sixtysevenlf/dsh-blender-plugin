@@ -40,4 +40,4 @@ When an injected module cannot import its package root, the failure SHALL carry:
 #### Scenario: Ordinary import failure keeps its message
 
 - **WHEN** the injected module fails for any other reason
-- **THEN** the existing error text and stage are preserved, with the injected path added as evidence
+- **THEN** the existing error text and stage are preserved, with the injected `__file__` appended to the message

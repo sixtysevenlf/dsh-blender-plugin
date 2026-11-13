@@ -16,7 +16,7 @@
 
 - **注入给 Blender 的模块路径改为 Blender 侧形态**：`injectModule` 与 `preloadChunk` 写 `__file__` 时走宿主已有的 `blenderPath()`；`K.runtime_dir` 同步映射。这样 WSL+Windows（`\\wsl.localhost\…`）、Windows、macOS、原生 Linux、WSL+同 distro Linux Blender（identity）五种组合都由同一个纯函数判定，不再依赖 Python 侧 `__DSH_NATIVE_POSIX__` 的挂载点猜测。
 - **注入失败要能自解释**：facade 导入失败（`No module named 'runtime'`）时，错误里带上实际注入的 `__file__`、`wslPathShared(PY_ROOT)` 三态与 `fix`，不再退化成「Blender 有问题」。
-- **`output` 契约收口为「宿主形态 + `//` 是唯一的 Blender 相对形式」**：`//` 路径按 `.blend` 所在目录解析出宿主侧收集目录，`//` 原样交给 Blender；绝对路径先做宿主形态归一（`winToWsl`）再做 `dirname`/`mkdir`，交给 Blender 时用 `blenderPath`；纯相对路径、`//` 缺 `file`、`outdir` 与 `output` 冲突一律 `invalid_params` 结构化拒绝。
+- **`output` 契约收口为「宿主形态 + `//` 是唯一的 Blender 相对形式」**：`//` 路径按 `.blend` 所在目录解析出宿主侧收集目录，`//` 原样交给 Blender；绝对路径先做宿主形态归一（`winToWsl`）再做 `dirname`/`mkdir`，交给 Blender 时用 `blenderPath`；纯相对路径、`//` 缺 `file`、`outdir` 与 `output` 冲突一律 `render_output_invalid`（`stage=config`）结构化拒绝。
 - **帧模板不再被改写**：只有不含 `#` 的目录式模板才补尾分隔符，`frame_####` 保持原样（现在会被改成 `frame_####/`，产物落进字面量目录）。
 - **作业准备阶段的失败不再冒充 `blender_exe_missing`**：新增 `render_output_invalid`（`stage=config`）一类，携带解析出的宿主目录与原始异常；`blender_exe_missing` 只留给真的 spawn 失败。
 - **`file` 交给 Blender 时做路径映射**：文档一直声称「自动映射」，队列路径实际是原样透传；补上 `blenderPath(file)`（render 与 headless 两处）。

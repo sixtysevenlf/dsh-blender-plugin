@@ -162,6 +162,13 @@ function moduleFingerprint(file: string): string {
  * issue #94：`No module named 'runtime'` 只可能是两件事 —— 注入的 `__file__` 形态不对，
  * 或插件所在挂载对 Blender 进程不可见。两种都要能在报错里看见，否则所有人都会去查 Blender 安装。
  */
+/** 其他注入失败：保留原文与 stage，只补注入的 `__file__`（issue #94 的可诊断性）。 */
+function ordinaryInjectionFailure(file: string, injectedFile: string, txt: string): Error {
+  return new Error(
+    path.basename(file) + ' 注入失败（__file__=' + injectedFile + '）: ' + txt.slice(0, 200),
+  )
+}
+
 function injectionFailure(file: string, injectedFile: string): Error {
   const share = wslPathShared(PY_ROOT)
   const seen =
@@ -259,7 +266,7 @@ export async function injectModule(
   const txt = outRec && typeof outRec.result === 'string' ? outRec.result : ''
   if (!txt.includes(marker)) {
     if (txt.includes("No module named 'runtime'")) throw injectionFailure(file, injectedFile)
-    throw new Error(path.basename(file) + ' 注入失败: ' + txt.slice(0, 200))
+    throw ordinaryInjectionFailure(file, injectedFile, txt)
   }
   deps.injected.add(key)
   return true

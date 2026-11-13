@@ -40,6 +40,15 @@
 
 旧调用会得到 unknown command 或 `command_removed` 提示。当前命令面用 `blender_inspect` 查看（默认 help）；写命令已从命令面删除。addon 不再采集人工编辑事件、没有 telemetry 偏好、没有 Discord/Terms 推广入口；`get_activity_state` 的 human/agent/idle/both 判定只在内存中计算，不落盘、不外发。
 
+## 0.2b 3.1.0-alpha.2 渲染输入收紧（行为修正，非 breaking 的 API 变化）
+
+alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调用若依赖下面两种写法，需要改参数：
+
+- **`output` 不再接受纯相对路径**。合法形态只有两种：绝对路径（`D:/out/frame_####`、`/abs/out/`），或 `//` 前缀的 Blender 相对模板（`//render/frame_####`，相对 `.blend`）。`output="render/frame_####"` 以前会静默落进 `EPERM mkdir 'C:'` 并被报成 `blender_exe_missing`，现在是 `render_output_invalid`（`stage=config`），回执里带解析出的两个目录。`//` 模板必须同时给绝对 `file`；`outdir` 与 `output` 解析结果不一致也会被拒绝。
+- **`engine` 只接受 `eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` / `CYCLES` / `BLENDER_WORKBENCH`**（大小写不敏感）。以前任意字符串会被原样写进 `s.render.engine`，在 `-b` 里才炸出 enum 错误；现在集合之外在入队前就以 `invalid_params`（`stage=config`）拒绝，并点名 `engine` 字段。三个 EEVEE 别名等价，实际标识由运行中的 Blender 版本决定（4.2–4.9 用 `_NEXT`，5.0+ 用 `BLENDER_EEVEE`），不必再按文档写死 `_NEXT`。
+
+同时 `blender_see` 回执可能新增 `fallback_from` 与 `warning`（GPU 离屏读回不可信时自动改走 `render.opengl`）——附加字段，按需读取即可，不影响既有调用。
+
 ## 0.3 3.1 模型工具面：15 → 6（breaking）
 
 3.1 模型面从 15 个工具收口为 6 个：`blender_session`（会话/归属/权限/事务）、`blender_op`（catalog 与 loop/opt/preset）、`blender_py`（GUI 会话内执行 Python）、`blender_see`（GUI 视点截图与序列帧）、`blender_run`（唯一作业入口：render / headless）、`blender_inspect`（只读 addon 命令目录与执行）。旧名不再注册，调用旧名会得到迁移提示。

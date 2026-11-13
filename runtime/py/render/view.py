@@ -15,21 +15,15 @@
          这套与 Object.calc_matrix_camera() 输出逐元素一致。
   正交同理：p00 = 2/x_extent, p11 = 2/y_extent。
 
-四种模式：
-  viewport（默认）  GPUOffScreen.draw_view3d —— 指定机位（from/look_at）下的视口观感，零场景改动
-  current          取用户当前视口朝向/镜头，按目标宽高重算投影（保水平视野、不拉伸、不动视口）
-  camera           当前帧 evaluated 相机（含约束/驱动器）的视角；不改 scene.camera/帧/选择，输出渲染比例
-  render           临时相机 + bpy.ops.render.opengl（Workbench/EEVEE 快渲），用完彻底还原
+四种模式：viewport（默认，指定机位零场景改动）/ current（用户视口朝向，按目标宽高重算投影）/
+  camera（当前帧 evaluated 相机；不改 scene.camera/帧/选择；输出渲染比例）/ render（临时相机 + render.opengl）。
 """
 import bpy, json, time, os, struct, zlib, tempfile
 
 VIEW_VERSION = 3
 
-# 近空帧的 PNG 字节阈值（v0.9.4）：**低于它才自动**跑一次诊断三项。
-# 为什么要这个阈值：诊断（coverage / scene_bbox / objects_in_frame）实测 403 物体 560px 要 63 ms、
-# 1120px 137 ms、2240px 488 ms，而真正的绘制 + 显存读回只有 ~22 ms ⇒ 正常帧不该每次白付。
-# 但"瞄空"的告警不能丢：近空帧的 PNG 会压得极小（实测本机带网格线的一帧 560×315 = 37,908 B），
-# 所以用字节数当机械判据，近空帧自动补跑诊断 → frame_looks_empty 照旧触发。
+# 近空帧的 PNG 字节阈值（v0.9.4）：低于它才补跑诊断三项 —— 诊断实测 63–488 ms，绘制只有 ~22 ms，
+# 而"瞄空"的帧会压得极小（带网格线 560×315 = 37,908 B），所以用字节数当探针，frame_looks_empty 照旧触发。
 EMPTY_PNG_BYTES = 8000
 
 # 默认输出到 Blender 本机临时目录（分享版不假设固定路径；正常调用时引擎会传
@@ -289,14 +283,12 @@ def _texture_rgba(buf, width, height):
 
 
 # ---------------------------------------------------------------- v3.2：读回探针（issue #98）
-# 现场：Win11 / RTX 4060 / 4.2.23 上 GPUOffScreen 的颜色读回退化成固定条纹噪点，
-# 且通道被压成灰度（clear(1,0,0) 读回只有 0/255），而 render.opengl 与
-# screen.screenshot 都正常。出图前先做一次「清已知色 → 读回 → 对比首像素」，
-# 读回不可信就走同会话渲染路径并在回执里写明，而不是交一张看着像图的坏帧。
+# 现场：Win11 / RTX 4060 / 4.2.23 上读回退化成条纹噪点、通道压成灰度（clear(1,0,0) 只读到 0/255），
+# 而 render.opengl 正常。出图前先「清已知色 → 读回 → 比首像素」，不可信就走同会话渲染并在回执里写明。
 
 _PROBE_COLOR = (25, 153, 51, 255)   # 三个分量互不相同：灰度化、通道错位都会露馅
 _PROBE_SIZE, _PROBE_TOLERANCE = (8, 8), 3
-_PROBE_CACHE = {}
+_PROBE_CACHE = {}   # 没有内核时（单测直接加载本文件）的兜底缓存
 
 
 def _judge_rgba(rgba, color=_PROBE_COLOR):
@@ -309,13 +301,18 @@ def _judge_rgba(rgba, color=_PROBE_COLOR):
     return {"ok": ok, "expected": expected, "first_px": first, "reason": reason}
 
 
+def _gpu_init(gpu):
+    """后台/未初始化时先 init；GUI 下已初始化，抛错忽略。"""
+    try:
+        gpu.init()
+    except Exception:
+        pass
+
+
 def _probe_texture_readback(size=_PROBE_SIZE, color=_PROBE_COLOR):
     """真做一次 GPUOffScreen 清屏 + 读回；没有 GPU/窗口时抛异常（由调用方归类）。"""
     import gpu
-    try:
-        gpu.init()  # 后台/未初始化时必需；GUI 下已初始化，抛错忽略
-    except Exception:
-        pass
+    _gpu_init(gpu)
     w, h = int(size[0]), int(size[1])
     off = gpu.types.GPUOffScreen(w, h)
     try:
@@ -328,41 +325,46 @@ def _probe_texture_readback(size=_PROBE_SIZE, color=_PROBE_COLOR):
 
 
 def _readback_probe(force=False):
-    """本进程读回是否可信（结论缓存一次：驱动/后端在进程内不会变）。"""
-    if not force and isinstance(_PROBE_CACHE.get("result"), dict):
-        return _PROBE_CACHE["result"]
+    """本进程读回是否可信；结论挂在 K 上，注入重建后不必重探。"""
+    k = _kernel()
+    cache = getattr(k, "dsh_view_readback", None) if k is not None else None
+    if not isinstance(cache, dict):
+        cache = _PROBE_CACHE
+        if k is not None:
+            k.dsh_view_readback = cache
+    if not force and isinstance(cache.get("result"), dict):
+        return cache["result"]
     try:
         rgba = _probe_texture_readback(_PROBE_SIZE, _PROBE_COLOR)
         result = _judge_rgba(rgba, _PROBE_COLOR)
     except Exception as e:
         result = {"ok": False, "expected": [int(c) for c in _PROBE_COLOR], "first_px": None,
                   "reason": "GPU 读回探针失败：%s: %s" % (type(e).__name__, e)}
-    _PROBE_CACHE["result"] = result
+    cache["result"] = result
     return result
 
 
-def _fallback_note(s):
-    """走到 render.opengl 路径时，明确说出它不复现哪些视口设置。"""
+def _fallback_note(s, readback=None):
+    """说清是哪条路降级的（读回判据 vs 视口异常），以及 render 路不复现哪些设置。"""
     flags = (("overlays", s.get("overlays")), ("background=false", s.get("background") is False),
              ("color_management", s.get("color_management")))
-    lost = [name for name, on in flags if on]
-    return ("GPU 离屏读回不可用 → 已改用同会话 render.opengl 出图；它不复现 %s"
-            % (" / ".join(lost) if lost else "视口叠加与背景透明"))
+    lost = " / ".join([name for name, on in flags if on]) or "视口叠加与背景透明"
+    head = ("视口捕获失败 → 已改用同会话 render.opengl 出图（原因见 fallback_from）"
+            if readback is None else
+            "GPU 离屏读回不可信（期望 %s，得到 %s）→ 已改用同会话 render.opengl 出图"
+            % (readback.get("expected"), readback.get("first_px")))
+    return head + "；它不复现 " + lost
 
 
 def _merge_warning(fallback, diagnostic):
-    parts = [p for p in (fallback, diagnostic) if p]
-    return "；".join(parts) if parts else None
+    return "；".join([p for p in (fallback, diagnostic) if p]) or None
 
 
 def _capture_viewport(s, vm=None, pm=None, width=None, height=None):
     """GPUOffScreen 离屏绘制；vm/pm 省略时按 s 的相机参数自建（current/camera 模式传入现成矩阵）。"""
     import gpu
     win, area, reg, space = _find_view3d(s.get("area"))
-    try:
-        gpu.init()  # 后台/未初始化时必需；GUI 下已初始化，抛错忽略
-    except Exception:
-        pass
+    _gpu_init(gpu)
     w = int(width or s["width"]); h = int(height or s["height"])
     if vm is None:
         vm = make_view_matrix(s["from"], s["look_at"])
@@ -778,6 +780,7 @@ def capture(spec_json):
     # 读回不可信时任何 GPUOffScreen 出来的帧都是坏的：先问一次（进程内只探一次）
     probe = _readback_probe()
     err = None
+    readback = None   # 只有读回判据触发降级时才有值，异常降级不会误报成读回坏了
     vm = pm = None
     extra = {}
     if mode == "camera":
@@ -822,6 +825,7 @@ def capture(spec_json):
     if rgba is not None and not probe.get("ok"):
         # 视口那一步「成功」了，但读回的像素不可信（issue #98 的条纹/灰度帧）
         err = err or str(probe.get("reason") or "GPU 读回不可信")
+        readback = probe
         rgba = None
         mode = "render"
     if rgba is None:
@@ -837,7 +841,7 @@ def capture(spec_json):
                    "width": s["width"], "height": s["height"], "fallback_from": err,
                    "diagnostics": need_diag_r,
                    "coverage_estimate": None, "scene_bbox": bbox_r,
-                   "warning": _merge_warning(_fallback_note(s) if err else None,
+                   "warning": _merge_warning(_fallback_note(s, readback) if err else None,
                                              None if bbox_r else (_empty_frame_note(0.0, None, s) if need_diag_r else None)),
                    "matrix": {"view": [[round(v, 6) for v in r] for r in make_view_matrix(s["from"], s["look_at"])],
                               "proj": [[round(v, 6) for v in r] for r in make_proj_matrix(
@@ -861,7 +865,7 @@ def capture(spec_json):
            "width": s["width"], "height": s["height"], "fallback_from": err,
            "coverage_estimate": (None if cov is None else round(float(cov), 6)), "scene_bbox": bbox,
            "objects_in_frame": in_frame, "min_margin_px": margin_px,
-           "warning": _merge_warning(_fallback_note(s) if err else None, warn),
+           "warning": _merge_warning(_fallback_note(s, readback) if err else None, warn),
            "matrix": {"view": [[round(v, 6) for v in r] for r in
                                (vm if vm is not None else make_view_matrix(s["from"], s["look_at"]))],
                       "proj": [[round(v, 6) for v in r] for r in
@@ -936,8 +940,8 @@ def help():
             "width / height": "出图分辨率（16..4096）",
             "shading": "WIREFRAME/SOLID/MATERIAL/RENDERED —— 临时切换视口着色，出图后还原",
             "overlays": "true/false 临时开关覆盖物（网格/坐标轴/gizmo），出图后还原",
-            "mode": "viewport（默认，指定机位零场景改动）/ current（用户视口朝向，按目标宽高重算投影）"
-                    " / camera（当前帧 evaluated 相机；不改 scene.camera/帧/选择；输出渲染比例）/ render（临时相机 + render.opengl）",
+            "mode": "viewport（默认，指定机位零场景改动）/ current（用户视口朝向，按目标宽高重算投影）/ "
+                    "camera（当前帧 evaluated 相机；不改 scene.camera/帧/选择）/ render（临时相机 + render.opengl）",
             "camera": "mode=camera 时的相机：true=scene.camera，或对象名（data 必须是 CAMERA）",
             "max_size": "mode=camera 时最长边像素（默认 1024；按渲染比例算另一条边）",
             "color_management": "默认 true（出图带色彩管理，所见即所得）",
@@ -955,17 +959,15 @@ def help():
             "coverage_estimate": "画面里非底色像素占比（子采样）—— 用来判'自定义视角是不是瞄空了'",
             "scene_bbox": "当前场景可见 mesh 的世界 bbox（center/span）—— 瞄空时按它重设 look_at",
             "warning": "coverage ≤ 0.004 时给 {code:'frame_looks_empty', suggest:{from,look_at,lens}}，直接照它再出一次",
-            "when": "v0.9.4 起**默认不跑**（回执里 diagnostics=false 且三项为 null）；"
-                    "PNG < %d 字节（近空帧）自动补跑；spec.diagnostics=true 可强制每次都跑。"
-                    "实测省 45 ms（空场景）～488 ms（2240×1260）/次" % EMPTY_PNG_BYTES,
+            "when": "v0.9.4 起默认不跑（diagnostics=false 且三项为 null）；PNG < %d 字节（近空帧）自动补跑；"
+                    "spec.diagnostics=true 可强制每次都跑。实测每帧省 45～488 ms" % EMPTY_PNG_BYTES,
         },
         "notes": "viewport 模式完全不改场景（物体/相机/选择都不动）；render 模式临时加相机，结束即删并逐项还原渲染设置",
     })
 
 
 # ---------------------------------------------------------------- 宿主集成装载
-# 三条 /host/* 能力的实现已拆到 render/view_host_impl（单文件行预算）；
-# 这里绑定本文件已有的 JSON 编码、视口查找、GPU 读回与 PNG 直写，避免第二套实现。
+# 三条 /host/* 能力实现在 render/view_host_impl（单文件行预算）；这里只绑定本文件已有的原语。
 import importlib as _importlib
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if _ROOT not in _sys_kit.path:
@@ -973,14 +975,11 @@ if _ROOT not in _sys_kit.path:
 _HOST = _importlib.import_module("runtime.py.render.view_host_impl")
 _HOST.bind(dumps=_j, default_path=WIN_DEFAULT, find_view3d=_find_view3d,
            texture_rgba=_texture_rgba, write_png=write_png)
-host_capture = _HOST.host_capture
-host_pick = _HOST.host_pick
-host_scene_items = _HOST.host_scene_items
+host_capture, host_pick, host_scene_items = _HOST.host_capture, _HOST.host_pick, _HOST.host_scene_items
 HOST_PICK_RADIUS_PX = _HOST.HOST_PICK_RADIUS_PX
 
 
-import sys as _sys
-_K = _sys.modules.get("dsh_rt_kernel")
+_K = _sys_kit.modules.get("dsh_rt_kernel")
 if _K is not None:
     _K.dsh_view_api = _KIT.Api({"version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
                        "targets": targets, "selftest": selftest, "help": help,

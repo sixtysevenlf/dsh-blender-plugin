@@ -600,6 +600,8 @@ describe('3.2 engine requests are resolved before Blender starts', () => {
   it.each([
     ['CYCLES', 's.render.engine="CYCLES"'],
     ['blender_workbench', 's.render.engine="BLENDER_WORKBENCH"'],
+    ['BLENDER_WORKBENCH', 's.render.engine="BLENDER_WORKBENCH"'],
+    ['cycles', 's.render.engine="CYCLES"'],
   ])('passes engine=%s through as a literal', (engine, want) => {
     const expr = exprOf({ engine, frames: [1, 1] })
     expect(expr).toContain(want)
@@ -618,5 +620,18 @@ describe('3.2 engine requests are resolved before Blender starts', () => {
     expect(result.error?.stage).toBe('config')
     expect(String(result.error?.root_cause)).toContain('VULKAN_RT')
     expect(String(result.error?.root_cause)).toContain('BLENDER_WORKBENCH')
+    expect(result.error?.evidence).toMatchObject({ param: 'engine' })
+    expect(String(result.error?.fix)).toContain('engine')
+  })
+
+  it('still names frames when the frame range is the bad parameter', async () => {
+    const executor = new SpawnJobExecutor({ blenderExe: 'blender' })
+    const handle = executor.start(
+      record({ file: 'C:/tmp/s.blend', output: '//r/f_####', frames: 'x' }),
+    )
+    const result = await handle.done
+    expect(result.error?.code).toBe('invalid_params')
+    expect(result.error?.evidence).toMatchObject({ param: 'frames' })
+    expect(String(result.error?.fix)).toContain('frames')
   })
 })

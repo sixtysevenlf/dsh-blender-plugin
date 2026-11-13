@@ -49,9 +49,12 @@ export function asString(value: unknown): string {
 /** A rejected submission: the caller can fix these, Blender never starts. */
 export class JobParamError extends Error {
   readonly code = 'invalid_params'
-  constructor(message: string) {
+  /** The parameter to fix, so the receipt can name it instead of saying "a parameter". */
+  readonly field: string | null
+  constructor(message: string, field: string | null = null) {
     super(message)
     this.name = 'JobParamError'
+    this.field = field
   }
 }
 
@@ -86,15 +89,15 @@ export function planEngine(value: unknown): EnginePlan | null {
   const key = raw.toLowerCase()
   if (key === 'eevee' || key === 'blender_eevee' || key === 'blender_eevee_next')
     return { expr: EEVEE_ENGINE_EXPR, kind: 'eevee' }
-  if (key === 'cycles' || key === 'blender_cycles') return { expr: '"CYCLES"', kind: 'cycles' }
-  if (key === 'blender_workbench' || key === 'workbench')
-    return { expr: '"BLENDER_WORKBENCH"', kind: 'workbench' }
+  if (key === 'cycles') return { expr: '"CYCLES"', kind: 'cycles' }
+  if (key === 'blender_workbench') return { expr: '"BLENDER_WORKBENCH"', kind: 'workbench' }
   throw new JobParamError(
     'engine=' +
       JSON.stringify(raw) +
       ' is not a known engine. Pass ' +
       ENGINE_CHOICES.join(' / ') +
       ', or leave engine out to keep the scene engine.',
+    'engine',
   )
 }
 

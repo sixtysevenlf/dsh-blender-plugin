@@ -86,7 +86,6 @@ function renderPrelude(params: Record<string, unknown>, engine: EnginePlan | nul
  * field keeps the legacy render path, while a present-but-empty or malformed
  * list is a rejected submission, not a silent fallback.
  */
-export { JobParamError }
 
 export class PassConfigError extends Error {
   readonly code = 'render_config_invalid'
@@ -214,6 +213,7 @@ export function buildJobArgs(
         'frames=' +
           JSON.stringify(params.frames) +
           ' is invalid: pass N, "A-B", or [A, B] with A <= B',
+        'frames',
       )
     if (frames) args.push('-s', String(frames.start), '-e', String(frames.end), '-a')
     return { args, outdir: plan.hostOutdir }
@@ -294,9 +294,11 @@ function paramFailure(e: JobParamError): JobExecutionResult {
       code: e.code,
       stage: 'config',
       root_cause: e.message,
-      fix: 'Correct the parameter named in root_cause, then resubmit.',
+      fix: e.field
+        ? 'Fix ' + e.field + ' (see root_cause), then resubmit.'
+        : 'Correct the parameter named in root_cause, then resubmit.',
       fallback: { kind: 'unavailable', summary: 'correct the parameter and resubmit' },
-      evidence: { stage: 'config' },
+      evidence: { stage: 'config', param: e.field },
     },
   }
 }

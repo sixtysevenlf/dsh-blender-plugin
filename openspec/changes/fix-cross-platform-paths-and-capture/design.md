@@ -36,12 +36,12 @@
 
 `injectModule` 与 `preloadChunk` 写 `__file__` 时改成 `blenderPath(file)`；`runtime/paths.ts` 注入 `K.runtime_dir` 时用 `blenderPath(HERE)`。
 
-| 组合 | 结果 |
-| --- | --- |
-| Windows 宿主 + Windows Blender | 反斜杠化（等价 identity） |
-| macOS / 原生 Linux 宿主 + 同机 Blender | identity |
-| WSL 宿主 + Windows Blender | `/mnt/x` → `X:\`；其余 `/…` → `\\wsl.localhost\<distro>\…` |
-| WSL 宿主 + 同 distro Linux Blender | identity |
+| 组合                                   | 结果                                                       |
+| -------------------------------------- | ---------------------------------------------------------- |
+| Windows 宿主 + Windows Blender         | 反斜杠化（等价 identity）                                  |
+| macOS / 原生 Linux 宿主 + 同机 Blender | identity                                                   |
+| WSL 宿主 + Windows Blender             | `/mnt/x` → `X:\`；其余 `/…` → `\\wsl.localhost\<distro>\…` |
+| WSL 宿主 + 同 distro Linux Blender     | identity                                                   |
 
 **为什么不用 Python 侧 `K.win_path()`**：它读 `__DSH_NATIVE_POSIX__`，而该值是「有没有 `/mnt/c`」的代理，无法区分 WSL+Windows 与 WSL+Linux Blender；用它会在第五种组合上把路径反向映射成 UNC，让同机 Linux Blender 打不开。`blenderUsesWindowsPaths()` 是 3.1 为这件事新加的判据，且是纯函数、有决策表测试，宿主侧调用还能在 Node 里断言。
 
@@ -51,7 +51,7 @@
 
 ### D2 — 注入失败按「哪个根、能不能被看见」归因
 
-`injectModule` 的 catch 里：若错误文本含 `No module named 'runtime'`，用 `wslPathShared(PY_ROOT)`（三态）与注入值组装可诊断响应（`evidence.injected_file`、`evidence.plugin_root_shared`），`fix` 指向「把插件装在 `/mnt/<drive>` 或发行版根文件系统」或「确认 `blenderExe` 指向预期进程」。其他错误只追加 `evidence`，不改原有文案与 stage。
+`injectModule` 的 catch 里：若错误文本含 `No module named 'runtime'`，用 `wslPathShared(PY_ROOT)`（三态）与注入值组装可诊断响应，文案里同时给出注入的 `__file__`、插件根、可见性三态与 `fix`（`fix` 指向「把插件装在 `/mnt/<drive>` 或发行版根文件系统」或「确认 `blenderExe` 指向预期进程」）。这条路径的失败以文案返回（没有独立的 structured evidence 通道），所以路径写在文案里而不是伪装成字段；其他错误保留原文案与 stage，只补 `__file__=<注入值>`。
 
 **替代方案**：在每个 facade 里包 try/except 拼提示（15 处重复，且 facade 是 Python 侧最不该感知宿主平台的地方）——否决。
 
@@ -64,14 +64,14 @@ resolveRenderOutput({ output, outdir, file })
   -> { blenderOutput: string, hostOutdir: string }   // 失败抛 RenderOutputError
 ```
 
-| 输入 | 宿主侧 | 交给 Blender |
-| --- | --- | --- |
-| `//rel/tpl_####` + 绝对 `file` | `hostOutdir = resolve(dirname(hostForm(file)), dirname(rel))` | 原样 `//rel/tpl_####` |
-| `//…` 缺 `file` / `file` 是相对路径 | 拒绝 `invalid_params` | — |
-| 绝对路径（含目录式） | `hostOutdir = dirname(hostForm(output))` | `blenderPath(output)`，目录式补一个分隔符 |
-| 纯相对（非 `//`） | 拒绝 `invalid_params` | — |
-| 同时给 `outdir` 且解析结果不同 | 拒绝 `invalid_params`，列出两者 | — |
-| `output` 含 `#` | 不补分隔符 | 原样 |
+| 输入                                | 宿主侧                                                        | 交给 Blender                              |
+| ----------------------------------- | ------------------------------------------------------------- | ----------------------------------------- |
+| `//rel/tpl_####` + 绝对 `file`      | `hostOutdir = resolve(dirname(hostForm(file)), dirname(rel))` | 原样 `//rel/tpl_####`                     |
+| `//…` 缺 `file` / `file` 是相对路径 | 拒绝 `render_output_invalid`（stage `config`）                | —                                         |
+| 绝对路径（含目录式）                | `hostOutdir = dirname(hostForm(output))`                      | `blenderPath(output)`，目录式补一个分隔符 |
+| 纯相对（非 `//`）                   | 拒绝 `render_output_invalid`（stage `config`）                | —                                         |
+| 同时给 `outdir` 且解析结果不同      | 拒绝 `render_output_invalid`（stage `config`），列出两者      | —                                         |
+| `output` 含 `#`                     | 不补分隔符                                                    | 原样                                      |
 
 `hostForm(p) = IS_WIN ? p : winToWsl(p)`；两个方向都复用已有纯函数，不新增映射逻辑。
 
@@ -90,7 +90,7 @@ resolveRenderOutput({ output, outdir, file })
 - 新增 `_readback_probe()`：`GPUOffScreen(8,8)` → `clear(25/255,153/255,51/255,1)` → `_texture_rgba` → 首像素容差 ±3 比对。`selftest()` 改为调用它（矩阵对拍与 PNG 落盘保留在 selftest 内，仍然更严）。
 - 结果缓存在持久内核：`K.dsh_view_readback = {ok, first_px, error}`。缓存必须挂在 `K` 上——`injectModule` 按 size+mtime+KIT_HASH 指纹重新注入模块时，模块级全局会被重建，`K` 才是跨注入状态（与 `K.dsh_view_api` 同一约定）。
 - `capture()`：`mode` 四种都在使用 FBO 读回前检查探针；探针失败时统一走 `_capture_render(s)`（`s` 已含 `from/look_at/lens/ortho/shading/engine/path`，`camera` 额外有 `extra` 的 lens/ortho_scale）。不再需要报告人提的「从 pm 反算镜头」——`_pose_from_view_matrix(vm)` 已能给出一致的机位。
-- 回执：`fallback_from`（含 `readback_probe` 与首像素）与 `warning`，明确写出降级丢失 `overlays`、`background=false`、`color_management`。宿主侧三个 viewpoint 都要透出（`appendEmptyFrameWarning` 的既有通路）。
+- 回执：`fallback_from`（含 `readback_probe` 与首像素）与 `warning`，明确写出降级丢失 `overlays`、`background=false`、`color_management`。宿主侧三个 viewpoint 都要透出（`appendCaptureWarning` 的既有通路）。降级原因分开写：读回判据触发时给出期望/实际首像素，视口异常触发时写「视口捕获失败（原因见 fallback_from）」，不把后者也说成读回坏了。探针结论缓存在 `K.dsh_view_readback` 上（注入重建后不必重探）。
 
 **为什么不每次跑完整 selftest**：selftest 含相机矩阵对拍与 PNG 写盘，`blender_see` 是高频调用；8×8 探针是毫秒级，且每进程一次。
 
@@ -100,13 +100,15 @@ resolveRenderOutput({ output, outdir, file })
 
 main 上的 PR #96 已把三个调用点改成版本门（`runtime/py/core/worker.py:102`、`runtime/py/core/perf.py:397`、`runtime/paths.ts` 的 `GPU_PRELUDE`）。本 change 在此基础上补三件事：
 
-| 现状 | 改动 |
-| --- | --- |
-| `runtime/py/render/qc_render_impl/rig.py:67-72` 先试 `BLENDER_EEVEE` 再回退 `_NEXT`（与三处相反的顺序） | 改为同一形状：先版本门，失败再试另一个名字 |
-| 四处赋值失败都被 `except Exception` 收成 `ok:false`，不回退 | 版本门 → `except (TypeError, ValueError)` → 另一个名字；两个都失败才报错 |
-| `spawn-executor.ts:55` 把 `engine` 原样写进 `s.render.engine`；文档只写 `_NEXT` | 宿主侧别名归一：`eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` 都解析成版本门表达式，`CYCLES` / `BLENDER_WORKBENCH` 原样，其他值入队前 `invalid_params` |
+| 现状                                                                                                    | 改动                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime/py/render/qc_render_impl/rig.py:67-72` 先试 `BLENDER_EEVEE` 再回退 `_NEXT`（与三处相反的顺序） | 改为同一形状：先版本门，失败再试另一个名字                                                                                                                                                           |
+| 四处赋值失败都被 `except Exception` 收成 `ok:false`，不回退                                             | 版本门 → `except (TypeError, ValueError)` → 另一个名字；两个都失败才报错                                                                                                                             |
+| `spawn-executor.ts:55` 把 `engine` 原样写进 `s.render.engine`；文档只写 `_NEXT`                         | 宿主侧别名归一：`eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` 都解析成版本门表达式，`CYCLES` / `BLENDER_WORKBENCH` 原样（大小写不敏感），集合之外一律入队前 `invalid_params` 并点名 `engine` 字段 |
 
 **为什么不抽共享 Python helper**：`worker.py` 是独立脚本（不 import `runtime.py.core.*`），`perf.py` / `rig.py` 走不同加载路径（`kit` 注入 / `_impl` 包）；抽一个 `engine_compat.py` 要给三种加载方式都补导入通路，还要同步 import-linter 契约与 pyright 纯逻辑作用域。本次只是修复，选「四处同形的六行两段式探测」：重复是显式的，但不需要新的边界声明，也不会把失败悄悄变成 import 错误。等 3.1 的 Python 域拆分稳定后再把四个调用点收成 helper。
+
+**残留**：渲染作业的前导（`runtime/core/queue/spawn-executor.ts` 的 `renderPrelude`）只发版本门表达式，不带「换另一个标识再试」。它按运行版本取值，只有供应商分叉才会两边都不认；真发生时会以 Blender 的 `--python-exit-code 2` 失败并带 traceback，属于已知残留而不是静默。
 
 **为什么别名归一放在宿主**：宿主不需要知道 Blender 版本（那会多一次探测且可能过期），只需要把用户给的字符串映射成一段运行时表达式；Blender 自己知道该用哪个名字。未知引擎在入队前报错，比等 Blender 抛 enum 错误再冒泡成 `spawn` 失败更早、也更准。
 

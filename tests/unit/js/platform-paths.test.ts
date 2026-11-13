@@ -8,6 +8,7 @@ import {
   IS_MAC,
   IS_WSL,
   PATHS,
+  blenderPath,
   blenderUsesWindowsPaths,
   describeConfig,
   detectWsl,
@@ -269,15 +270,16 @@ describe('injection failure names the path it tried (issue #94)', () => {
     expect(msg).toContain('fix')
   })
 
-  it('leaves other failures unchanged', async () => {
+  it('keeps the original text and adds the injected path', async () => {
     const { injectModule } = await import('../../../runtime/core/kernel/api.js')
     const { PERF_PATH } = await import('../../../runtime/paths.js')
     const deps = {
       addon: { send: async () => ({ result: 'some other traceback' }) },
       injected: new Set<string>(),
     }
-    await expect(injectModule(deps as any, PERF_PATH, 'PERF_READY', '1')).rejects.toThrow(
-      '注入失败',
-    )
+    const err = await injectModule(deps as any, PERF_PATH, 'PERF_READY', '1').catch((e) => e)
+    expect(String(err.message)).toContain('注入失败')
+    expect(String(err.message)).toContain('some other traceback')
+    expect(String(err.message)).toContain(blenderPath(PERF_PATH))
   })
 })

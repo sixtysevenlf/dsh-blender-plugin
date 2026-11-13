@@ -37,7 +37,11 @@
 
 - [x] 5.1 跑门禁：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run format:check`、`npm run test:unit`、`npm run test:contract`、`PYTHON=.venv/Scripts/python.exe npm run test:python`、`npm run check:python-static`、`npm run check:function-budget`、`npm run check:structure`、`npm run check:doc-paths`。验证：全部 exit 0，日志摘要写进 PR 草稿。结果：build / typecheck / lint / format:check / check:structure / check:function-budget / check:doc-paths / test:contract 全部 exit 0；`test:unit` 1350 passed / 2 skipped；`test:python` 637 passed；`check:python-static` 三行 clean。
 - [x] 5.2 契约计数不变：确认 6 tools / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12 未变，`tests/fixtures/capability.lock.json` 未被修改。验证：`npm run test:contract` exit 0，且 `capability.lock.json` 相对分支远端（`origin/feat/gateway-topology-3-1`）无差异 —— 36 families / 239 ops 仍是该分支原有的计数。
-- [ ] 5.3 真机矩阵记录：Windows 本机（默认）+ WSL 宿主 + Windows Blender（`//` render 与 plan op 各一次）+ 无 GPU/软件 GL 环境（见探针降级）。验证：PR 里贴每条的 `blender_run collect` / `blender_see` 回执片段与耗时；WSL 组合不可用时显式写「未验证」而不是留空。**当前状态：未验证** —— 这台机器没有 Blender 进程，也没有 WSL + Windows Blender 组合，只有单元/契约层证据。
+- [x] 5.3 真机矩阵记录：Windows 本机（默认）+ WSL 宿主 + Windows Blender（`//` render 与 plan op 各一次）+ 无 GPU/软件 GL 环境（见探针降级）。验证：PR 里贴每条的 `blender_run collect` / `blender_see` 回执片段与耗时；WSL 组合不可用时显式写「未验证」而不是留空。**已测（2026-11-13，Windows 11 + RTX 4060，OPENGL 后端）**：
+- 4.2.23 / 4.5.16 / 5.2.4 三个 GUI 实例：读回探针都读到精确清屏色 `[25,153,51,255]`（`ok:true`，不误报），viewport 与 camera 出图正常；把探针强制判负后 `mode` 变 `render`、`fallback_from` 有值、`warning` 点名 `overlays / color_management`，产物是真实渲染帧（4.5: 370 KB vs 视口 142 KB）。
+- 同一三个实例的引擎标识：4.2/4.5 的版本门表达式落在 `BLENDER_EEVEE_NEXT`，5.2 落在 `BLENDER_EEVEE`；写另一个名字三者都抛 `TypeError`（`enum ... not found`），与回退分支的前提一致。
+- 5.2.4 `-b` 端到端（`buildJobArgs` + 真实 spawn）：`output="//render/frame_####"` 产出 `<blend 目录>/render/frame_0001.png`，exit 0，`outdir` 与实际产物目录一致；`file` 走 `blenderPath()`；`s.render.engine` 收到版本门表达式，`samples` 落 `s.eevee.taa_render_samples`。
+- **WSL 宿主 + Windows Blender：未验证**（本机无 WSL 发行版），#94 的映射只有单测与源码守卫证据。
 - [x] 5.4 提交与披露：四个切片各自可回滚的 commit（`fix(runtime): …` / `fix(queue): …` / `fix(render): …` / `fix(engine): …`），提交信息带 `AI-Assisted:` trailer，PR 用 `.github/PULL_REQUEST_TEMPLATE/bug_fix.md` 并填披露段。验证：`git log --format=%B` 含 trailer；`npm run check:git-hygiene` exit 0（PASS）。提交：`fix(runtime)` / `fix(queue)` / `fix(render)` / `fix(engine)` 四片 + 末尾一个 `docs(openspec)` 记录文档与门禁。PR 尚未开，模板填入留到推送时。
 
 ## Workflow follow-up

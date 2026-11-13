@@ -43,11 +43,6 @@ export interface RenderOutputPlan {
   hostOutdir: string
 }
 
-/** `#` is Blender's frame placeholder; such a template names files, not a directory. */
-export function isFrameTemplate(value: string): boolean {
-  return value.includes('#')
-}
-
 const str = (value: unknown): string => (value === undefined || value === null ? '' : String(value))
 const stripSep = (p: string): string => p.replace(/[\\/]+$/, '')
 const withSep = (p: string): string => blenderPath(p) + '/'
@@ -66,7 +61,12 @@ function ensureHostDir(dir: string): void {
   }
 }
 
-/** `//render/frame_####` → `<dir of the .blend>/render`, template left untouched. */
+/**
+ * `//render/frame_####` -> `<dir of the .blend>/render`; `//render/` -> `<dir of
+ * the .blend>/render`. The template is handed to Blender untouched either way.
+ * Only a trailing separator means "this is the directory itself" — anything
+ * else ends in a file-name prefix that Blender pads with the frame number.
+ */
 function relativePlan(output: string, file: string): RenderOutputPlan {
   if (!file.trim())
     throw new RenderOutputError(
@@ -84,11 +84,14 @@ function relativePlan(output: string, file: string): RenderOutputPlan {
         '"). Pass an absolute path to the .blend, or use an absolute output path.',
     )
   const blendDir = path.dirname(file)
+  const dirOnly = /[\\/]$/.test(output)
   const parts = output
     .slice(2)
     .split(/[\\/]+/)
     .filter(Boolean)
-  parts.pop()
+  // "//render/" already names the directory; "//render/frame_####" ends in a
+  // file-name prefix, so its last segment is not a directory level.
+  if (!dirOnly) parts.pop()
   return {
     blenderOutput: output,
     hostOutdir: parts.length ? path.join(blendDir, ...parts) : blendDir,
