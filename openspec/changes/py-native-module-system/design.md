@@ -118,6 +118,8 @@ Rules, enforced by contract tests:
 
 **Every declared key is applied in this change.** A key that is accepted and then does nothing is indistinguishable from a bug: the acknowledgement would have to report it `ignored` while the host believes it owns that fact. `logging` and `bytecode` are therefore implemented rather than reserved — both mechanisms already exist in CPython (`logging`, `sys.dont_write_bytecode`, `sys.pycache_prefix`, available since 3.8, so all supported Blenders), and the work is wiring plus one test per key.
 
+The manifest excludes `__pycache__/` and `*.pyc`, and applying a session never deletes anything under the package root. `bytecode.write=false` stops new caches; caches written by earlier versions stay, because CPython validates them against the source's mtime and size, so a cache can only be used when the source it describes is still the source on disk. No purge key is offered: recursive deletion inside a user's install directory (possibly shared by several Blender versions, possibly mid-upgrade) is not worth removing files that cannot cause stale code to run.
+
 Alternative kept on record: send only `runtime` today. Rejected because the same channel is needed for `engine`/`capture` (the pause-safe path cannot see per-call parameters) and because a second bump later costs every user another reinstall.
 
 Explicitly out of scope for the channel: per-call parameters (resolution, frames, camera, samples), host-only policy (ports, exe path, instance selection), anything that executes code or names a callable. The channel carries declared values with defaults, never commands.
@@ -165,5 +167,5 @@ Each slice is a separate commit and leaves the tree green; a slice may be revert
 ## Open Questions
 
 - UNC first-import latency on a real WSL host driving Windows Blender: no measurement yet. It only affects `timeouts.handshake_ms` defaults, not the design.
-- Whether the manifest should cover only the entry modules or every `.py` file. Entry modules are enough to detect a half-updated tree; hashing all files costs a full directory walk at connect.
+- Whether the manifest should cover only the entry modules or every `.py` file. Entry modules are enough to detect a half-updated tree; hashing all files costs a full directory walk at connect. Either way `__pycache__/` and `*.pyc` are excluded.
 - Whether `capture` defaults should also be overridable per call once the session owns them. Nothing in the spec depends on the answer; per-call override can be added additively.

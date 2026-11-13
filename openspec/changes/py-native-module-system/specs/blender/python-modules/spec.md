@@ -96,6 +96,11 @@ Blender-side OS identity, distro, engine preference, capture defaults, timeouts,
 - **WHEN** the session disables bytecode writing, or names a cache directory
 - **THEN** no `__pycache__` appears under the package root, and when a directory is named the caches are written there instead
 
+#### Scenario: Applying a session deletes nothing
+
+- **WHEN** any session block is applied, including the bytecode block
+- **THEN** no file or directory under the package root is removed; caches left by earlier versions stay in place and are excluded from the manifest
+
 ### Requirement: Reload is explicit and complete
 
 Development reload SHALL be an explicit operation that reloads a named package subtree, including its submodules, and MUST NOT leave a mixture of old and new module objects serving calls. A reload MUST NOT be triggered implicitly by file timestamps.
