@@ -8,7 +8,12 @@
 
 ### Requirement: The Blender-side library loads through Python's import system
 
-After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require any earlier host code execution in the same session. The directory inserted on `sys.path` MUST contain the package and nothing else.
+After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require earlier host code execution or a previously installed shared kernel. The directory inserted on `sys.path` MUST contain the package and nothing else.
+
+#### Scenario: Import works without the shared kernel
+
+- **WHEN** a module that used to read `sys.modules["dsh_rt_kernel"]` at module scope is imported in a session where no host code has run
+- **THEN** the import succeeds, and anything it needed from the kernel is either an ordinary import or an optional injection whose absence is tolerated
 
 #### Scenario: Cold session first call imports the module
 
@@ -60,7 +65,22 @@ Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` add
 
 ### Requirement: Session settings arrive with the handshake
 
-The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served. The addon MUST report exactly one acknowledgement listing, per key, applied / ignored / failed / blocked-by. An unknown key MUST be ignored and reported rather than rejected. `protocol` MUST change only when the wire shape becomes incompatible — adding a session key is not such a change.
+The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served: keys that need no Blender state on the connection thread, keys that read Blender state on the main thread and reported as `pending` until applied. The addon MUST report exactly one acknowledgement listing, per key, applied / pending / ignored / failed / blocked-by, and an unknown key MUST be ignored and reported rather than rejected.
+
+#### Scenario: An added session key does not move the protocol
+
+- **WHEN** a later change adds a session key and the addon ignores it
+- **THEN** the connection still succeeds, `protocol` is unchanged, and the key appears in `ignored`
+
+#### Scenario: Keys that need Blender state are applied on the main thread
+
+- **WHEN** the session carries `engine.default` or `capture.shading`
+- **THEN** the acknowledgement reports those keys as `pending`, the main thread applies them without touching `bpy` off-thread, and a follow-up acknowledgement reports them `applied`
+
+#### Scenario: The acknowledgement budget is not the handshake budget
+
+- **WHEN** the addon hashes the manifest over a slow path before acknowledging
+- **THEN** the gateway waits for its own measured acknowledgement timeout, keeps answering the addon's heartbeat on the same socket, and records `ack_timeout` — not `dead`, not a silent disconnect — when it expires
 
 #### Scenario: Unknown key is ignored and reported
 
@@ -89,7 +109,7 @@ The handshake response SHALL carry a `session` block, and the addon SHALL apply 
 
 ### Requirement: Session-owned facts have one source
 
-Blender-side OS identity, distro, engine preference, capture defaults, timeouts, logging level, bytecode policy and diagnostics policy SHALL be owned by the session block. The system MUST NOT re-derive them from source-string placeholders or from per-call parameters that disagree with the session.
+Blender-side OS identity, distro, engine preference, capture defaults and diagnostics policy SHALL be owned by the session block. The system MUST NOT re-derive them from source-string placeholders or from per-call parameters that disagree with the session.
 
 #### Scenario: Engine preference resolves against the running Blender
 
@@ -101,19 +121,9 @@ Blender-side OS identity, distro, engine preference, capture defaults, timeouts,
 - **WHEN** the addon captures while the session is paused
 - **THEN** it uses the session's capture defaults (overlays, background, color management, shading) — the same values the dispatcher path uses — and the receipt reports them
 
-#### Scenario: Logging level and filter take effect
-
-- **WHEN** the session sets `logging.level` and a module filter
-- **THEN** records at or above that level from the named module prefixes are kept, others are dropped, the effective level and filter appear in the acknowledgement and in `doctor`, and no record is written to the stdout that tool results carry
-
-#### Scenario: Bytecode policy is honoured
-
-- **WHEN** the session disables bytecode writing, or names a cache directory
-- **THEN** no `__pycache__` appears under the package root, and when a directory is named the caches are written there instead
-
 #### Scenario: Applying a session deletes nothing
 
-- **WHEN** any session block is applied, including the bytecode block
+- **WHEN** any session block is applied
 - **THEN** no file or directory under the package root is removed; caches left by earlier versions stay in place and are excluded from the manifest
 
 ### Requirement: Reload is explicit and complete

@@ -125,11 +125,17 @@ What a prefix purge does not do is replace objects that callers already hold: a 
 | `env` | `os`, `distro` | replaces `__DSH_NATIVE_POSIX__`/`__DISTRO__` |
 | `engine` | `default` (`eevee`/`cycles`/`workbench`) | preference only — the running Blender resolves the identifier |
 | `capture` | `overlays`, `background`, `color_management`, `shading` | the pause-safe path has no per-call parameters, so it must read session defaults; the dispatcher must use the same values |
-| `timeouts` | `command_ms`, `handshake_ms`, `pause_grace_ms` | currently hard-coded in the addon's availability schema |
-| `logging` | `level`, `modules` (dotted prefixes), `stderr` | the addon has no logging control today |
-| `bytecode` | `write` (default `false`), `dir` | `__pycache__` currently lands inside the plugin directory |
 | `diagnostics` | `readback_probe` (`once`/`always`), `timings` | probe cadence is a real user choice (#98); timings feed receipts |
 | `features` | `string[]` | negotiation so an older addon degrades instead of failing |
+
+Where the block is applied is part of the contract, because the addon has two threads and only one of them may touch `bpy`. `_gateway_loop` (`extension/dsh_blender_bridge/server.py:206-217`) owns the socket and calls `_await_handshake` (`:262-285`); the main-thread timer (`:385-415`) drains commands synchronously, so acknowledging from there would delay the ack by the whole running op. The split is therefore:
+
+| Half | Keys | Thread | Ack field |
+| --- | --- | --- | --- |
+| immediate | `runtime` (`sys.path` insert, manifest check), `env`, `diagnostics`, `features` | connection thread, before the socket returns to the read loop | `applied` |
+| pending | `engine`, `capture` (both read Blender state) | main thread, at its next tick | `pending`, then `applied` in one `session_update_ack` |
+
+The instance becomes routable when the immediate half reports `applied`; a `pending` key is reported in `doctor` and resolved on the main thread. Two consequences the tasks must spell out: the manifest hash runs **outside** the read loop or the loop keeps answering `OP_PING` meanwhile (`transport.py:319-330` is the only place pings are answered, and the gateway's `deadAfterMs` is 45 s while the heartbeat is 15 s), and the ack timeout is its own constant measured against a real `\\wsl$` run — `AVAILABILITY_BUDGETS_MS.handshake` is 3000 (`extension/dsh_blender_bridge/availability_schema.py:18`), which is shorter than a cold 43-file hash over UNC.
 
 Manifest: `modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`. Entry files are enough to detect a half-updated tree; hashing the whole tree would walk every `_impl` directory at connect. The host produces it — `scripts/gen-gateway-schema.mjs` and the session builder share one function so the hash set and the announced `versions` cannot disagree. `versions` needs `__version__` in every module, which is why that rollout is part of the same slice as the first block that sends it.
 
@@ -141,9 +147,16 @@ Rules, enforced by contract tests:
 4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"`, and the host does not dispatch Python-backed ops to an instance whose `runtime` block failed.
 5. Applying is idempotent; `session_update` sends a diff with the same ack shape; receipts carry `session_rev`.
 6. Precedence: `session` > the host-side `dsh-blender.config.json` > built-in default. The addon never writes back and never deletes anything under the package root.
-7. Logging goes to stderr or an in-memory ring that `doctor` reads — never stdout, which `execute_code` captures into the tool result.
+7. The `sys.path` entry is replaced, not appended to: the addon removes any earlier entry that ends in `/py` before inserting the announced one, and the ack asserts `dsh_runtime.__file__` resolves under the announced root. Without this, a reinstall at a new path keeps importing the old tree while the manifest check — which reads the disk — reports `applied`.
+8. The ack reports `loaded_versions` read from `sys.modules`, next to the manifest's on-disk hashes: Blender's "Reload Scripts" re-executes the addon but leaves `dsh_runtime.*` in `sys.modules`, so a disk-only report would claim a version the process is not running.
 
-**Every declared key is applied in this change.** A key that is accepted and does nothing is indistinguishable from a bug, so `logging` and `bytecode` are implemented rather than reserved: both mechanisms exist in CPython (`logging`, `sys.dont_write_bytecode`, `sys.pycache_prefix`, 3.8+, so all supported Blenders). No purge key is offered: recursive deletion inside a user's install directory is not worth removing caches that CPython validates against source mtime and size anyway.
+**Three blocks are deliberately not in this change.** `timeouts`, `logging` and `bytecode` each fail the "a declared key must do something" test with the code as it stands:
+
+- `timeouts`: `command_ms` and `pause_grace_ms` do not exist anywhere in the repository (the addon's real budgets are per stage in `availability_schema.py`, and `availability_budget_ms` in `availability.py:92` has no caller), and a `handshake_ms` carried *inside* the handshake cannot govern the handshake that delivers it — `HANDSHAKE_TIMEOUT_SECONDS = 5.0` is read at `server.py:212` and `:263` before the session arrives.
+- `logging`: `grep "^import logging"` finds **zero** hits in `runtime/py` and in the addon; the addon prints. A level and module filter would have nothing to filter until the hand-written prints become logger calls, which is a change of its own.
+- `bytecode`: `sys.dont_write_bytecode` and `sys.pycache_prefix` are process-global and take effect at the next import, so setting them after the tree is loaded acknowledges `applied` while doing nothing — the same false-report class this project has been chasing.
+
+A follow-up change can add all three once it has: named loggers with `propagate=False` (never the root logger), a teardown rule that says what happens to process-global flags on disconnect, and a `handshake_ms` that is read before the handshake starts. The block table above is the extension point; no wire change is needed to add them later (rule 1).
 
 Out of scope for the channel: per-call parameters (resolution, frames, camera, samples), host-only policy (ports, exe path, instance selection), anything that executes code or names a callable. It carries declared values with defaults, never commands.
 
@@ -153,7 +166,7 @@ Considered: bundle `py/` into `extension/dsh_blender_bridge.zip` so the addon is
 
 ### D11 — Protocol 13, bumped once, in slice 1
 
-`ADDON_PROTOCOL_VERSION` becomes 13 and the addon 2.1.0 **in the slice that first sends `session.runtime`**, not at the end of the work: a 2.0 addon must not silently receive a session block it cannot apply, and after this bump the remaining blocks (`env`, `engine`, `capture`, `timeouts`, `logging`, `bytecode`, `diagnostics`, `features`) arrive additively with no further bump.
+`ADDON_PROTOCOL_VERSION` becomes 13 and the addon 2.1.0 **in the slice that first sends `session.runtime`**, not at the end of the work: a 2.0 addon must not silently receive a session block it cannot apply, and after this bump the remaining blocks (`env`, `engine`, `capture`, `diagnostics`, `features`) arrive additively with no further bump.
 
 The literal 12 appears in more places than the constant: `scripts/gen-gateway-schema.mjs:47` (hard failure when it is not 12), `scripts/build-extension.mjs:117`, `scripts/build-extension.mjs:117` (hard fails when it is not 12), `scripts/check-behavior-matrix.mjs:378-379`, `scripts/install-smoke.mjs:133`, `tests/BEHAVIOR_MATRIX.md`, `tests/README.md:44`, `tests/e2e/addon_extension_install.mjs:274`, `tests/integration/js/gateway-addon-channel.test.ts:154`, `tests/integration/js/package-contract.test.ts:156` (pins addon `2.0.0`), `tests/helpers/fake-addon.mjs:17`, `tests/helpers/fake-ws-addon.mjs:15,69`, `tests/e2e/blender/package_check.py` (`manifest_version` and `protocol_version` at `:58,65`), the addon's `blender_manifest.toml:5` and `gateway_schema.py`, the upgrade hints in `runtime/transport/addon-handshake.ts:34,58,90`, `runtime/core/engine-api/doctor.ts:187,202`, `runtime/core/engine/lifecycle.ts:102`, `runtime/launch/resolve.ts:188`, five docs under `docs/`, `AGENTS.md`, and a rebuilt committed `extension/dsh_blender_bridge.zip` — one task, so the sweep is not partial.
 
@@ -163,7 +176,7 @@ The literal 12 appears in more places than the constant: `scripts/gen-gateway-sc
 2. `view.py` → `view/` package, registry schema/test, `view_host_impl` wiring removed.
 3. `PATH_HELPERS` → `_paths_live.py`, `KIT_SRC`/`GEO_SRC` spliced source removed, `env` block wired.
 4. Remaining 14 facades and 27 single-file modules converted; `_facade.py` deleted; import-linter and pyright scopes renamed.
-5. Remaining session blocks (`engine`, `capture`, `timeouts`, `logging`, `bytecode`, `diagnostics`, `features`), `session_update`, `doctor` rendering — additive, no protocol change.
+5. Remaining session blocks (`engine`, `capture`, `diagnostics`, `features`), `session_update`, `doctor` rendering — additive, no protocol change. `timeouts`, `logging` and `bytecode` are not part of this slice: see the deferral note in D9.
 
 Each slice is a commit and leaves the tree green; slices 2–5 can be reverted individually.
 
