@@ -6,7 +6,7 @@
 
 **Reason**: Modules are no longer injected. The package root is announced once in the handshake and the tree is imported with Python's own machinery, so there is no synthetic `__file__` for the host to map and no per-module load for a second path rule to serve.
 
-**Migration**: `K.dsh_*_api` callers use `K.api("<domain>.<module>")`; Python modules import each other; scripts that relied on the injected `__file__` import `dsh_runtime.py.<domain>.<module>` after the session handshake has installed the root.
+**Migration**: `K.dsh_*_api` callers use `K.api("<domain>.<module>")`; Python modules import each other; scripts that relied on the injected `__file__` import `dsh_runtime.<domain>.<module>` after the session handshake has installed the root.
 
 ### Requirement: A failed module injection names the path it tried
 

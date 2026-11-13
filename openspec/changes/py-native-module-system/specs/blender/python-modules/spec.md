@@ -8,7 +8,7 @@
 
 ### Requirement: The Blender-side library loads through Python's import system
 
-After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.py.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require any earlier host code execution in the same session.
+After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require any earlier host code execution in the same session. The directory inserted on `sys.path` MUST contain the package and nothing else.
 
 #### Scenario: Cold session first call imports the module
 

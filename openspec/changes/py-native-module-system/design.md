@@ -40,13 +40,30 @@ Adopt Python's import machinery; delete the injection layer.
 
 Alternatives: (a) keep injection and add a facade for `view.py` — keeps a third mechanism alive while `view.py:969-978` already reads from disk; (b) inject only a `sys.path` line and let `_facade.py` resolve the rest — keeps the shadow registry and `ready` markers. Both keep two sources of truth for "where is module X". The 14 facades already import from disk, so the "self-contained payload" property ended before this change started.
 
-### D2 — Rename the package and every path that names it
+### D2 — Move the tree to `py/dsh_runtime/` and rename the package
 
-`runtime` is generic and the tree is a namespace package, so any foreign `runtime` module earlier on `sys.path` shadows it. Rename to `dsh_runtime` in one step, including: Python imports, `modules.json`, `_facade.py` markers, the registry test, route table and preload values, headless imports, `PY_ROOT`, the KIT/GEO paths, `scripts/check-runtime-layout.mjs`, `runtime/py/core/offline_bootstrap.py`, `package.json` `files`, docs and examples.
+Two problems, one move. `runtime` is generic and the tree is a namespace package, so any foreign `runtime` module earlier on `sys.path` shadows it. And the entry currently placed on `sys.path` is the plugin root (or the shipped `runtime/`), so `docs/`, `tests/` and `skills/` share it with the package.
+
+Target layout, with the `sys.path` entry being `py/`:
+
+```
+<plugin>/                         sys.path gets  <plugin>/py
+  py/                             contains dsh_runtime and nothing else
+    dsh_runtime/
+      __init__.py
+      modules.json
+      core/  geometry/  render/  ...
+  runtime/                        TypeScript stays
+  docs/  tests/  skills/  src/  lib/
+```
+
+Invariant: the inserted entry has exactly one child, the package. A test asserts it. `PY_ROOT` becomes the directory that holds `dsh_runtime/`, `pyModuleFile` resolves `<PY_ROOT>/dsh_runtime/<domain>/<name>.py`, and `K.runtime_dir` (the announced kernel root) becomes `<plugin>/py`.
+
+Renamed in the same step: Python imports (`runtime.py.*` → `dsh_runtime.*`), `modules.json`, `_facade.py` markers, the registry test, route table and preload values, headless imports, `PY_ROOT`, the KIT/GEO paths, `scripts/check-runtime-layout.mjs`, `py/dsh_runtime/core/offline_bootstrap.py`, `package.json` `files` (append `py`, keep `runtime`), and every gate that names `runtime/py` — `check-python-static.mjs` `PYTHON_ROOTS`, `check-structure.mjs:322`'s budget walk, `check-doc-paths.mjs` `PATH_ROOTS`, `check-no-shims.mjs:103`, and `config/contracts.json`'s 32 `"file"` entries.
 
 Cost accepted: every `import runtime.py.*` breaks at once, so a stale snippet or `.pyc` fails loudly instead of resolving to a foreign package.
 
-Not renamed: the TypeScript root `runtime/`. Its element matrix (`eslint.config.mjs:222`) covers `runtime/*.ts` and does not need to move; moving both trees at once would make the diff unreviewable and the `package.json` `files` change ambiguous.
+Not renamed: the TypeScript root `runtime/`. Its element matrix (`eslint.config.mjs:222`) covers `runtime/*.ts` and does not need to move, and `runtime/vision/worker/*.py` ships through the same `files` entry — which is why `files` gains `py` instead of replacing `runtime`.
 
 ### D3 — One accessor plus a generated route table replace 38 attributes
 
@@ -70,7 +87,7 @@ Headless maps each address through `modules.json` to an import, so an unknown ad
 
 Files outside `runtime/py` (`tests/e2e/blender/native/*`, helpers) are converted in the same slice, because they read the same kernel attributes.
 
-### D6 — `view.py` becomes `runtime/py/render/view/`
+### D6 — `view.py` becomes `py/dsh_runtime/render/view/`
 
 Layout by responsibility: `__init__.py` (`__all__`, `__version__`, `API`), `capture.py`, `probe.py`, `matrices.py`, `png.py`, `gui.py`, `diagnostics.py`, `host.py` (absorbs `view_host_impl`). The registry entry changes shape (a package, not a file), and `test_modules_registry.py:24-39` changes with it — pinning "one file per module" would otherwise contradict the split.
 
@@ -78,7 +95,7 @@ Consequence: the 1000-line budget stops shaping edits and the next capture featu
 
 ### D7 — Source leaves the kernel bootstrap
 
-- `PATH_HELPERS` (135 lines of Python in a TS string) becomes `dsh_runtime/py/_paths_live.py` reading the session `env` record.
+- `PATH_HELPERS` (135 lines of Python in a TS string) becomes `py/dsh_runtime/_paths_live.py` reading the session `env` record.
 - `KIT_SRC` / `GEO_SRC` stop being `readFileSync` + splice into the bootstrap source (`bootstrap.ts:86`); `kit` and `geo` become ordinary imports wherever they are needed.
 - `__DSH_NATIVE_POSIX__` / `__DISTRO__` (`runtime/paths.ts:326-341`) are replaced by the session `env` block.
 
@@ -132,7 +149,7 @@ The literal 12 appears in more places than the constant: `scripts/gen-gateway-sc
 
 ### D12 — Five slices, each removing the old path
 
-1. **Foundation** — rename + packaging paths + the gate paths that name the old tree (`PYTHON_ROOTS`, import-linter `containers`, pyright includes, the function-budget and plan-id registries), all in the first task so no gate turns red mid-slice; protocol 13 and the version sweep as its own task (`build-extension.mjs:117` hard-fails on 12, and `package_check.py`/`package-contract.test.ts` pin `2.0.0`); `session.runtime` + host-side ack state + addon-side `sys.path` + cold-session capture; `K.api` + routing `api`/`ensure` rewrite + `contracts.json`; `preload` addresses; the four `preloadChunk` sites (dispatcher, headless GPU prelude, job scripts, workers) rewritten together, because headless and workers have no handshake and must insert the root themselves; delete injection, markers, fingerprints; e2e/helpers/docs migration. The slice is large because the route table, the accessor and the wire change together; splitting it would leave `check:python-static`, `check:routes` or the handshake failing in between.
+1. **Foundation** — `git mv runtime/py py/dsh_runtime` + packaging paths (`files` gains `py`, keeps `runtime`) + every gate path that names the old tree (`PYTHON_ROOTS`, import-linter `containers`, pyright includes, the function-budget and plan-id registries), all in the first task so no gate turns red mid-slice; protocol 13 and the version sweep as its own task (`build-extension.mjs:117` hard-fails on 12, and `package_check.py`/`package-contract.test.ts` pin `2.0.0`); `session.runtime` + host-side ack state + addon-side `sys.path` + cold-session capture; `K.api` + routing `api`/`ensure` rewrite + `contracts.json`; `preload` addresses; the four `preloadChunk` sites (dispatcher, headless GPU prelude, job scripts, workers) rewritten together, because headless and workers have no handshake and must insert the root themselves; delete injection, markers, fingerprints; e2e/helpers/docs migration. The slice is large because the route table, the accessor and the wire change together; splitting it would leave `check:python-static`, `check:routes` or the handshake failing in between.
 2. `view.py` → `view/` package, registry schema/test, `view_host_impl` wiring removed.
 3. `PATH_HELPERS` → `_paths_live.py`, `KIT_SRC`/`GEO_SRC` spliced source removed, `env` block wired.
 4. Remaining 14 facades and 27 single-file modules converted; `_facade.py` deleted; import-linter and pyright scopes renamed.
@@ -143,7 +160,7 @@ Each slice is a commit and leaves the tree green; slices 2–5 can be reverted i
 ## Risks / Trade-offs
 
 - **Published package loses the Python tree** → `package.json` `files` switches `runtime` → `dsh_runtime` in slice 1, and `npm pack --dry-run` is part of that slice's verification.
-- **`sys.path` at the plugin root makes `docs/`, `tests/`, `src/`, `skills/` importable** → the root that is inserted is the package root that contains `dsh_runtime/`, never the repository root; renaming only `runtime` fixes the collision that exists today, and a test asserts the inserted entry's basename.
+- **The `sys.path` entry makes neighbouring directories importable** → the entry is `py/`, whose only child is `dsh_runtime/`; a test asserts the entry's children are exactly `{dsh_runtime}`. Inserting the plugin root would put `docs/`, `tests/`, `skills/` on the path (namespace packages today, shadowing risk later), which is what the extra directory level buys.
 - **Session root is a code-execution path** → the host validates shape and the addon refuses a root whose manifest does not match; a hostile peer can still point at a different tree, which is out of scope for a loopback bridge, but the manifest makes accidental skew unmistakable.
 - **`offline_bootstrap.py` escape hatch breaks silently** → its `DSH_BLENDER_RUNTIME` default and the `PY_ROOT` constant move together in slice 1, with its own test.
 - **26 e2e scripts and the docs examples are not in CI** → convert them in slice 1 and run the native e2e suite once locally; a stale example is a doc bug that the address form makes greppable.
@@ -159,7 +176,7 @@ Each slice is a commit and leaves the tree green; slices 2–5 can be reverted i
 
 - Slice 1 lands the breaking surface (rename, accessor, `preload` form, protocol 13); slices 2–5 are additive or internal.
 - Rollback is per slice after slice 1; reverting slice 1 means restoring the old addon too, which is why it is one commit with its own release note.
-- Users: reinstall addon 2.1.0; `MIGRATIONS.md` lists `K.dsh_*_api` → `K.api(addr)`, `preload="qc"` → `preload="render.qc"`, `import runtime.py.*` → `import dsh_runtime.py.*`.
+- Users: reinstall addon 2.1.0; `MIGRATIONS.md` lists `K.dsh_*_api` → `K.api(addr)`, `preload="qc"` → `preload="render.qc"`, `import runtime.py.*` → `import dsh_runtime.*`, and the new `py/` root.
 - Ordering with `fix-cross-platform-paths-and-capture`: that change is implemented and must be archived **before** this one is applied, so its `plan-op-dispatch` requirements about injected `__file__` exist in the baseline and this change can retire them with a `REMOVED` delta. The wrong order does not fail loudly: OpenSpec reports a `REMOVED` header that matches nothing as a warning and archives successfully, so the two requirements would be silently dropped here and re-added later by the other change's archive. Check `openspec show plan-op-dispatch --type spec` still lists both before archiving.
 
 ## Open Questions
