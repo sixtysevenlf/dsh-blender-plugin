@@ -15,6 +15,11 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 - **WHEN** a Blender session connects and the first request is an op or a capture, with no prior code execution in that session
 - **THEN** the addon installs the announced package root on `sys.path`, imports the module through Python's normal import machinery, and the request returns a normal result
 
+#### Scenario: A process without a handshake installs the root itself
+
+- **WHEN** the caller is a headless run or a worker — no addon is loaded, so no handshake can arrive
+- **THEN** the launching host inserts the announced package root at the head of the script it generates, before the first `import dsh_runtime...`, and a missing or unreadable root fails with the same named diagnosis as the addon path
+
 #### Scenario: Import failure names the address and the root
 
 - **WHEN** the module cannot be imported (missing file, unreadable root, wrong path form)
@@ -26,8 +31,8 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 
 #### Scenario: Caller uses a removed attribute
 
-- **WHEN** a script or an op path reads a per-module kernel attribute that no longer exists
-- **THEN** the error names the requested attribute, the address form to use instead, and the modules that are available
+- **WHEN** a script or an op path reads a per-module kernel attribute such as `K.dsh_qc_api`
+- **THEN** the attribute raises a migration error naming the attribute, the address form to use instead and an example, and it never silently resolves — the name is intercepted only to explain itself, not restored
 
 #### Scenario: Cross-module call is an import
 
@@ -36,7 +41,7 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 
 ### Requirement: `preload` names are module addresses
 
-Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` addresses, in the plan route table, the headless tool parameter, the presets and the documented recipes. A bare module name MUST be rejected with the address form named in the message. Headless runs MUST turn each address into a real import.
+Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` addresses, in the plan route table, the headless tool parameter, the presets and the documented recipes. A bare module name MUST be rejected with the address form named in the message. Headless runs, job scripts and workers MUST turn each address into a real import after the package root has been installed by the process that launched them.
 
 #### Scenario: Address form works
 
