@@ -101,8 +101,8 @@ These files gain ruff, pyright and unit-test coverage for the first time, and a 
 | `engine` | `default` (`eevee`/`cycles`/`workbench`) | preference only — the running Blender resolves the identifier, so the version gate stays where the version is known |
 | `capture` | `overlays`, `background`, `color_management`, `shading` | the pause-safe path has no per-call parameters, so it must read the session's defaults; the dispatcher must use the same values or the two paths disagree |
 | `timeouts` | `command_ms`, `handshake_ms`, `pause_grace_ms` | today hard-coded in the addon's availability schema; a slow UNC root needs a longer handshake budget |
-| `logging` | `level`, `modules` | the addon has no logging control at all today |
-| `bytecode` | `write`, `dir` | `__pycache__` currently lands in the plugin directory |
+| `logging` | `level` (`error`/`warn`/`info`/`debug`), `modules` (dotted prefixes), `stderr` | the addon has no logging control at all today; the level governs the addon's own records and the `logging` logger tree under `dsh_runtime` |
+| `bytecode` | `write` (default `false`), `dir` (optional) | `__pycache__` currently lands inside the plugin directory; applied through `sys.dont_write_bytecode` and `sys.pycache_prefix` |
 | `diagnostics` | `readback_probe` (`once`/`always`), `timings` | probe cadence is a real user choice (#98: a flaky driver wants `always`); timings feed the receipt |
 | `features` | `string[]` | negotiation so an older addon degrades instead of failing |
 
@@ -114,6 +114,9 @@ Rules, enforced by contract tests:
 4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"` instead of applying against a tree the addon cannot read.
 5. Applying is idempotent; `session_update` sends a diff and gets the same ack shape; receipts carry the `session_rev` they ran under.
 6. Precedence: `session` > `dsh-blender.config.json` > built-in default. The addon never writes back.
+7. Logging never goes to stdout: `execute_code` returns captured stdout inside the result payload, so records go to stderr or to an in-memory ring that `doctor` reads.
+
+**Every declared key is applied in this change.** A key that is accepted and then does nothing is indistinguishable from a bug: the acknowledgement would have to report it `ignored` while the host believes it owns that fact. `logging` and `bytecode` are therefore implemented rather than reserved — both mechanisms already exist in CPython (`logging`, `sys.dont_write_bytecode`, `sys.pycache_prefix`, available since 3.8, so all supported Blenders), and the work is wiring plus one test per key.
 
 Alternative kept on record: send only `runtime` today. Rejected because the same channel is needed for `engine`/`capture` (the pause-safe path cannot see per-call parameters) and because a second bump later costs every user another reinstall.
 
@@ -149,6 +152,7 @@ Each slice is a separate commit and leaves the tree green; a slice may be revert
 - **Long first import over a UNC root (WSL + Windows Blender)** → the handshake reports the measured import time; `timeouts.handshake_ms` is session-owned. A slow root is visible at connect instead of appearing as a timeout during a capture.
 - **Import cycles that only appear at call time** → module-level graph must stay acyclic (`check:python-imports`); function-local imports are allowed with a comment, and a cycle still fails loudly naming both modules.
 - **The session channel grows into a second configuration system** → only declared values with defaults, host validates first, addon never writes back, no callables, and `doctor` prints applied/failed per key so an unread key is visible rather than silent.
+- **Python logging pollutes tool results** → the sink is stderr or an in-memory ring, never stdout, because `execute_code` captures stdout into the payload the model reads.
 - **Every user must reinstall the addon** → unavoidable and already the established mechanism; the handshake error carries the instruction, MIGRATIONS records it, and the change is one bump rather than one per feature.
 - **`K.api()` errors are less discoverable than attributes** → the message keeps the "which modules are available" list that made the current `__getattr__` useful, and a contract test pins that text.
 

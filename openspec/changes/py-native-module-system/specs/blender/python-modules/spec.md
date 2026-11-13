@@ -86,6 +86,16 @@ Blender-side OS identity, distro, engine preference, capture defaults, timeouts,
 - **WHEN** the addon captures while the session is paused
 - **THEN** it uses the session's capture defaults (overlays, background, color management, shading) — the same values the dispatcher path uses — and the receipt reports them
 
+#### Scenario: Logging level and filter take effect
+
+- **WHEN** the session sets `logging.level` and a module filter
+- **THEN** records at or above that level from the named module prefixes are kept, others are dropped, the effective level and filter appear in the acknowledgement and in `doctor`, and no record is written to the stdout that tool results carry
+
+#### Scenario: Bytecode policy is honoured
+
+- **WHEN** the session disables bytecode writing, or names a cache directory
+- **THEN** no `__pycache__` appears under the package root, and when a directory is named the caches are written there instead
+
 ### Requirement: Reload is explicit and complete
 
 Development reload SHALL be an explicit operation that reloads a named package subtree, including its submodules, and MUST NOT leave a mixture of old and new module objects serving calls. A reload MUST NOT be triggered implicitly by file timestamps.

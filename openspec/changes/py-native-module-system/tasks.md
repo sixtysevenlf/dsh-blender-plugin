@@ -40,10 +40,12 @@
 - [ ] 5.4 `env` 块接线：Python 侧读会话值而非占位符；验证：`platform-paths` 五种组合测试通过，实机 WSL 场景 `native_posix=false`。
 - [ ] 5.5 `engine.default` 接线：host 的 `planEngine` 以会话值为默认，四处 EEVEE 版本门读同一偏好；验证：`tests/unit/js/job-queue.test.ts` 与 `tests/unit/python/test_engine_compat.py` 全绿，且不再出现「偏好默认值」的第二个副本。
 - [ ] 5.6 `capture` 块接线：dispatcher 与 addon 暂停态路径读同一组默认值（overlays/background/color_management/shading）；验证：两路径产出的回执记录相同设置，实机暂停态截图与该设置一致。
-- [ ] 5.7 `timeouts`/`logging`/`bytecode`/`diagnostics` 应用并在 ack 中回显；验证：addon 单测断言 `bytecode.write=false` 时不产生 `__pycache__`，`diagnostics.readback_probe="always"` 时每次 capture 都探测。
-- [ ] 5.8 `session_update` 发送差量、只应用变化键，回执带 `session_rev`；验证：单测断言未变更键不重新应用，后续回执记录新 revision。
-- [ ] 5.9 `protocol` 升到 13、addon 升到 2.1.0、重建 `extension/dsh_blender_bridge.zip`，更新 `docs/宿主集成-接口契约-v2.3增补.md` 与 `AGENTS.md` 的协议计数；验证：`npm run check:extension` 与 `npm run test:contract` 通过，旧 addon 连接得到 `unsupported_protocol` 与重装提示。
-- [ ] 5.10 `doctor` 逐键呈现 applied/ignored/failed 与导入耗时；验证：`doctor` 单测覆盖三种状态，实机输出含 `python: ok … ms` 或失败码与 `fix`。
+- [ ] 5.7 `timeouts` 与 `diagnostics` 应用并在 ack 中回显：`command_ms`/`handshake_ms`/`pause_grace_ms` 生效，`readback_probe="always"` 时每次 capture 都探测；验证：addon 单测断言探针调用次数与超时预算来自会话值。
+- [ ] 5.8 `logging` 块实现：`level`、`modules`（点号前缀）与 `stderr` 接到 addon 自身记录与 `dsh_runtime` 的 `logging` 树，记录只去 stderr 或内存环形缓冲（`doctor` 可读），绝不进 stdout；验证：单测断言低于阈值的记录被丢弃、模块过滤生效、`execute_code` 结果里不出现日志行，`doctor` 显示生效级别。
+- [ ] 5.9 `bytecode` 块实现：`write=false` 设 `sys.dont_write_bytecode`，`dir` 设 `sys.pycache_prefix`；验证：实机导入后包根下无 `__pycache__`，指定 `dir` 时缓存落在该目录，关闭开关后恢复默认行为。
+- [ ] 5.10 `session_update` 发送差量、只应用变化键，回执带 `session_rev`；验证：单测断言未变更键不重新应用，后续回执记录新 revision。
+- [ ] 5.11 `protocol` 升到 13、addon 升到 2.1.0、重建 `extension/dsh_blender_bridge.zip`，更新 `docs/宿主集成-接口契约-v2.3增补.md` 与 `AGENTS.md` 的协议计数；验证：`npm run check:extension` 与 `npm run test:contract` 通过，旧 addon 连接得到 `unsupported_protocol` 与重装提示。
+- [ ] 5.12 `doctor` 逐键呈现 applied/ignored/failed 与导入耗时；验证：`doctor` 单测覆盖三种状态，实机输出含 `python: ok … ms`、生效日志级别或失败码与 `fix`。
 
 ## 6. 删除旧机制、门禁与收尾
 
