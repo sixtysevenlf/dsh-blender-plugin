@@ -30,14 +30,19 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 - **WHEN** the module cannot be imported (missing file, unreadable root, wrong path form)
 - **THEN** the error names the module address, the package root in the form Blender was given, the module file that was tried, and a `fix` naming the next step — it does not report a bare `ModuleNotFoundError`
 
+#### Scenario: The package directory is read-only
+
+- **WHEN** the package root lives on a read-only or network path, so CPython cannot write `__pycache__`
+- **THEN** the import still succeeds, the session writes nothing under the package root, and the acknowledgement records the first-import duration so the cost is visible in `doctor`
+
 ### Requirement: Module APIs are reached by address
 
-The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The per-module kernel attributes and their `ensure*` preload helpers SHALL be removed; an unknown or not-yet-loaded address MUST produce an error naming the address and the address form, not a bare attribute error. Python modules MUST call each other through imports rather than kernel lookups.
+The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The per-module kernel attributes and their `ensure*` preload helpers SHALL be removed, including the non-`_api` ones that carry module tables (`dsh_kit`, `dsh_measure`, `dsh_render_guard`); session state that is not a module table (`dsh_artifacts`) remains. An unknown address MUST name the address and its form, never a bare attribute error.
 
 #### Scenario: Caller uses a removed attribute
 
-- **WHEN** a script or an op path reads a per-module kernel attribute such as `K.dsh_qc_api`
-- **THEN** the attribute raises a migration error naming the attribute, the address form to use instead and an example, and it never silently resolves — the name is intercepted only to explain itself, not restored
+- **WHEN** a script or an op path reads a per-module kernel attribute such as `K.dsh_qc_api`, `K.dsh_kit` or `K.dsh_measure`
+- **THEN** the attribute raises a migration error that names the attribute, the replacement (`K.api(addr)`, the import, or the owning module's table) and an example, and it never silently resolves — the name is intercepted only to explain itself, not restored. The error MUST subclass `AttributeError`, so `hasattr` and `getattr(..., default)` keep working while callers migrate
 
 #### Scenario: Every module with an op table exposes it under the same name
 
@@ -67,6 +72,11 @@ A `<module>_impl` package is an implementation detail and SHALL NOT be reachable
 
 Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` addresses, in the plan route table, the headless tool parameter, the presets and the documented recipes. A bare module name MUST be rejected with the address form named in the message. Headless runs, job scripts and workers MUST turn each address into a real import after the package root has been installed by the process that launched them.
 
+#### Scenario: A registered helper module is not an address
+
+- **WHEN** a caller submits `preload="core.kit"` — a name the registry knows but that has no op table
+- **THEN** the request is rejected at the host with the address form and the accepted values, before Blender is contacted, and `K.api("core.kit")` rejects it with the same wording
+
 #### Scenario: Address form works
 
 - **WHEN** a caller submits `preload="render.qc,render.qc_render"`
@@ -79,7 +89,7 @@ Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` add
 
 ### Requirement: Session settings arrive with the handshake
 
-The handshake response SHALL carry a `session` block, and the addon SHALL apply it before the first request is served: keys that need no Blender state on the connection thread, keys that read Blender state on the main thread and reported as `pending` until applied. The addon MUST report exactly one acknowledgement per revision, listing per key applied / pending / ignored / failed / blocked-by, and an unknown key MUST be ignored and reported rather than rejected.
+The handshake response SHALL carry a `session` block. The addon SHALL apply each key before its value is first read — keys needing no Blender state on the connection thread, keys reading Blender state on the main thread and reported `pending` until applied — and MUST report exactly one acknowledgement per revision listing applied / pending / ignored / failed / blocked-by. An unknown key MUST be ignored and reported, not rejected.
 
 #### Scenario: An added session key does not move the protocol
 

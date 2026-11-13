@@ -75,17 +75,31 @@ Not renamed: the TypeScript root `runtime/`. Its element matrix (`eslint.config.
 
 Deleted in the same task: `MODULE_ATTR` (38 entries), the 37 `ensure*` functions, `preloadChunk`, `injectModule`, the fingerprint cache, the `ready` marker probes and `injectionFailure`.
 
+**The kernel carries five more attributes that are not `_api` tables**, and a sweep that only greps `_api` leaves them behind. They are part of the inventory, each with its own destination (paths below use the post-rename form; today they are `runtime/py/…`):
+
+| Attribute | Written by | Read by | Destination |
+| --- | --- | --- | --- |
+| `dsh_kit` | `py/dsh_runtime/core/kit.py:460` | 17 modules through `getattr(_K, "dsh_kit", None)` — `geometry/geo.py:47`, `core/pipeline.py:29`, `assembly/clearance.py:17` and 14 more (51 files mention it) | deleted: those modules `import dsh_runtime.core.kit` |
+| `dsh_measure` | `py/dsh_runtime/render/qc_impl/api.py:206` | **generated Python** in `runtime/core/plan/shape-search/search.ts:100,110` | folded into the `render.qc` API table; the shape-search generator imports the table instead of reading the kernel |
+| `dsh_render_guard` | `py/dsh_runtime/render/render_guard.py:233` | `runtime/core/kernel/api.ts:84` (`RENDER_GUARD_READY`) | intercepted with the `_api` names |
+| `dsh_artifacts` | `py/dsh_runtime/core/pipeline.py:36-39` (lazily) | `py/dsh_runtime/core/kit.py:185` | **stays** — it is session state (an artifact registry), not an address, and the spec says so |
+| `dsh_distro` | `runtime/paths.ts:436` | nothing in the tree today — a leftover of the `__DISTRO__` placeholder | moves into the `env` session block (`env.distro`, D9) |
+
+`dsh_measure` is the sharpest case: it is a TypeScript→Python contract (the host generates the code that reads it), so no Python-side grep sees it and no test fails when it disappears. Task 4.5 owns the generator and asserts the emitted snippet contains no `K.dsh_`.
+
 The route table loses both columns and gains addresses: `config/routing.json` routes carry `api: "render.qc"`-style addresses, `gen-routes.mjs` validates that form instead of `dsh_<name>_api`/`ensureXxx`, and every `plan-call.ts` site (`route.api` at `:94,123,134,158,183,210,248`, `route.ensure` at `:122,131,154,179,205,247`) calls `K.api(route.api)[op](...)` without a separate ensure step (importing is the preload). `config/contracts.json` `families.*.api` follows the same form; the parity test (`tests/unit/js/contract/catalog-dispatch-parity.test.ts:209` validates the `dsh_*_api` suffix) is updated in the same change.
 
 Alternative kept on record: keep the 38 attributes as lazy properties. Rejected — they are what hid the dependency graph, their names already drifted, and the route table would still need an `ensure` step that a plain import makes redundant.
 
-The PEP 562 help text (`bootstrap.ts:11-24`) moves into `K.api()`: an unknown address names the address, the root and the file tried, plus the available addresses. One narrow `__getattr__` stays on `K`, intercepting only names matching `dsh_*_api` **and `dsh_render_guard`** (the 38th `MODULE_ATTR` entry, `runtime/core/kernel/api.ts:84`, is the only one without the `_api` suffix — written by `runtime/py/render/render_guard.py:233`), raising a migration error that points at `K.api(addr)`; it restores nothing, it only replaces the bare `AttributeError` that cost four agents a debugging session. That is what keeps the spec's "removed attribute" scenario honest after the attributes are gone.
+The PEP 562 help text (`bootstrap.ts:11-24`) moves into `K.api()`: an unknown address names the address, the root and the file tried, plus the available addresses. One narrow `__getattr__` stays on `K`, intercepting only four name families — `dsh_*_api`, `dsh_render_guard` (the 38th `MODULE_ATTR` entry, `runtime/core/kernel/api.ts:84`, the only one without the `_api` suffix, written by `py/dsh_runtime/render/render_guard.py:233`), `dsh_kit` and `dsh_measure` — and raising a migration error that names the replacement (`K.api(addr)`, `import dsh_runtime.core.kit`, or the `render.qc` table). It restores nothing; it only replaces the bare `AttributeError` that cost four agents a debugging session, and it must subclass `AttributeError` so `hasattr`/`getattr` with a default keep working during migration. `dsh_artifacts` is deliberately **not** intercepted: it survives. That is what keeps the spec's "removed attribute" scenario honest after the attributes are gone.
 
 ### D4 — `preload` names become addresses
 
 Form: `<domain>.<module>`, comma-separated, in `config/routing.json`, the headless `preload` parameter (`src/tools/run/index.ts:74`), the `runner` preset (`src/tools/op/loop.ts:35`), `runtime/classes.ts:199` and every documented recipe. Bare names are rejected with the address form named. Domain qualification matches the import path, so one string works in `preload`, `K.api()` and `import`.
 
 Headless maps each address through `modules.json` to an import, so an unknown address fails before Blender starts.
+
+Validation runs against a **generated address list**, not raw `modules.json`: the registry also holds four modules that are not addresses (`core.kit`, `core.worker`, `core.offline_bootstrap`, `core.open3d_check` — helpers with no op table). Left as is, `preload="core.kit"` passes the host and then fails inside Blender at `K.api`, which is the "bare name fails late" failure in a different costume. So `modules.json` gains an `address` flag per module, the generator emits the address list (and fails the build when an address module's entry exposes no `API`), and both the host validator and `K.api` read that list. One list, two consumers, and the rejection names the address form.
 
 ### D5 — Python dependencies become imports
 
@@ -142,8 +156,10 @@ Where the block is applied is part of the contract, because the addon has two th
 
 | Half | Keys | Thread | Ack field |
 | --- | --- | --- | --- |
-| immediate | `runtime` (`sys.path` insert, manifest check), `env`, `diagnostics`, `features` | connection thread, before the socket returns to the read loop | `applied` |
+| immediate | `runtime` in slice 1 (`sys.path` replace, manifest check); `env`, `diagnostics`, `features` in the slices that consume them (3, 5, 5) | connection thread, before the socket returns to the read loop | `applied` |
 | pending | `engine`, `capture` (both read Blender state) | main thread, at its next tick | `pending`, then `applied` in one `session_update_ack` |
+
+**A key is only sent in a slice whose code reads it.** Slice 1 sends `session.runtime` alone: `env` is consumed by `_paths_live.py` (slice 3), `diagnostics` by the capture probe (slice 5), `features` by the degradation paths (slice 5) — acknowledging them in slice 1 would be the same "reports `applied` while doing nothing" defect that keeps `bytecode` out of this change. The block table above therefore reads as the target state, not as slice 1's payload.
 
 The instance becomes routable when the immediate half reports `applied`; a `pending` key is reported in `doctor` and resolved on the main thread, and each revision gets exactly one acknowledgement — the second one for a revision is a `session_update_ack` for its pending half, never a second `session_ack`. Two consequences the tasks must spell out: the manifest hash runs **outside** the read loop or the loop keeps answering `OP_PING` with `pong` meanwhile (the addon answers pings only while `recv_text` runs, `transport.py:314-316`; the gateway's `deadMs` is 45 s while its ping interval is 15 s), and the ack timeout is its own constant measured against a real `\\wsl$` run — `AVAILABILITY_BUDGETS_MS.handshake` is 3000 (`extension/dsh_blender_bridge/availability_schema.py:18`), which is shorter than a cold 43-file hash over UNC.
 
@@ -157,7 +173,7 @@ Rules, enforced by contract tests:
 4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"`, and the host does not dispatch Python-backed ops to an instance whose `runtime` block failed.
 5. Applying is idempotent; `session_update` sends a diff with the same ack shape; receipts carry `session_rev`.
 6. Precedence: `session` > the host-side `dsh-blender.config.json` > built-in default. The addon never writes back and never deletes anything under the package root.
-7. The `sys.path` entry is replaced, not appended to: the addon removes any earlier entry that ends in `/py` before inserting the announced one, and the ack asserts `dsh_runtime.__file__` resolves under the announced root. Without this, a reinstall at a new path keeps importing the old tree while the manifest check — which reads the disk — reports `applied`.
+7. The `sys.path` entry is replaced, not appended to: the addon removes any earlier entry whose **normalized basename** is `py` — `os.path.normcase(os.path.normpath(p))`, then `PurePath(p).name == 'py'` — before inserting the announced one, and the ack asserts `dsh_runtime.__file__` resolves under the announced root for all three `form` values. A suffix test on `/py` is POSIX-only: `blenderPath` (`runtime/config.ts:775-781`) hands the addon `D:\...\py` on Windows and `\\wsl.localhost\<distro>\...\py` over UNC, neither of which ends in `/py`, so the dedupe would silently do nothing and a reinstall at a new path would keep importing the old tree while the manifest check — which reads the disk — reports `applied`.
 8. The ack reports `loaded_versions` read from `sys.modules`, next to the manifest's on-disk hashes: Blender's "Reload Scripts" re-executes the addon but leaves `dsh_runtime.*` in `sys.modules`, so a disk-only report would claim a version the process is not running.
 
 **Three blocks are deliberately not in this change.** `timeouts`, `logging` and `bytecode` each fail the "a declared key must do something" test with the code as it stands:
@@ -176,7 +192,7 @@ Considered: bundle `py/` into `extension/dsh_blender_bridge.zip` so the addon is
 
 ### D11 — Protocol 13, bumped once, in slice 1
 
-`ADDON_PROTOCOL_VERSION` becomes 13 and the addon 2.1.0 **in the slice that first sends `session.runtime`**, not at the end of the work: a 2.0 addon must not silently receive a session block it cannot apply, and after this bump the remaining blocks (`env`, `engine`, `capture`, `diagnostics`, `features`) arrive additively with no further bump.
+`ADDON_PROTOCOL_VERSION` becomes 13 and the addon 2.1.0 **in the slice that first sends `session.runtime`**, not at the end of the work: a 2.0 addon must not silently receive a session block it cannot apply, and after this bump the remaining blocks (`env`, `engine`, `capture`, `diagnostics`, `features`) arrive additively with no further bump. Slice 1 therefore carries exactly one key — `runtime`; the others travel with the slices noted in D9, so "additive" describes the wire, not a batch of early no-ops.
 
 The literal 12 appears in more places than the constant: `scripts/gen-gateway-schema.mjs:47` (hard failure when it is not 12), `scripts/build-extension.mjs:117`, `scripts/build-extension.mjs:117` (hard fails when it is not 12), `scripts/check-behavior-matrix.mjs:378-379`, `scripts/install-smoke.mjs:133`, `tests/BEHAVIOR_MATRIX.md`, `tests/README.md:44`, `tests/e2e/addon_extension_install.mjs:274`, `tests/integration/js/gateway-addon-channel.test.ts:154`, `tests/integration/js/package-contract.test.ts:156` (pins addon `2.0.0`), `tests/helpers/fake-addon.mjs:17`, `tests/helpers/fake-ws-addon.mjs:15,69`, `tests/e2e/blender/package_check.py` (`manifest_version` and `protocol_version` at `:58,65`), the addon's `blender_manifest.toml:5` and `gateway_schema.py`, the upgrade hints in `runtime/transport/addon-handshake.ts:34,58,90`, `runtime/core/engine-api/doctor.ts:187,202`, `runtime/core/engine/lifecycle.ts:102`, `runtime/launch/resolve.ts:188`, five docs under `docs/`, `AGENTS.md`, and a rebuilt committed `extension/dsh_blender_bridge.zip` — one task, so the sweep is not partial.
 
@@ -186,7 +202,7 @@ The literal 12 appears in more places than the constant: `scripts/gen-gateway-sc
 1. **Foundation** — every gate path that names the old tree is already moved by slice 0, so this slice starts from a tree where the rename is green; protocol 13 and the version sweep as its own task (`build-extension.mjs:117` hard-fails on 12, and `package_check.py`/`package-contract.test.ts` pin `2.0.0`); `session.runtime` + host-side ack state + addon-side `sys.path` + cold-session capture; `K.api` + routing `api`/`ensure` rewrite + `contracts.json`; `preload` addresses; the four `preloadChunk` sites (dispatcher, headless GPU prelude, job scripts, workers) rewritten together, because headless and workers have no handshake and must insert the root themselves; delete injection, markers, fingerprints; e2e/helpers/docs migration. The slice is large because the route table, the accessor and the wire change together; splitting it would leave `check:python-static`, `check:routes` or the handshake failing in between.
 2. `view.py` → `view/` package, registry schema/test, `view_host_impl` wiring removed.
 3. `PATH_HELPERS` → `_paths_live.py`, `KIT_SRC`/`GEO_SRC` spliced source removed, `env` block wired.
-4. Remaining 14 facades and 27 single-file modules converted; `_facade.py` deleted; import-linter and pyright scopes renamed.
+4. Remaining 14 facades and 27 single-file modules converted; `_facade.py` deleted; import-linter and pyright scopes renamed; `docs/architecture.md` §4 rewritten (it describes the facade contract and names `_facade` as the only declared exception — a path rename does not touch that prose).
 5. Remaining session blocks (`engine`, `capture`, `diagnostics`, `features`), `session_update`, `doctor` rendering — additive, no protocol change. `timeouts`, `logging` and `bytecode` are not part of this slice: see the deferral note in D9.
 
 Each slice is a commit and leaves the tree green; slices 2–5 can be reverted individually.
@@ -219,4 +235,5 @@ Each slice is a commit and leaves the tree green; slices 2–5 can be reverted i
 ## Open Questions
 
 - UNC first-import latency on a real WSL host driving Windows Blender: unmeasured. It sets only the ack-timeout default in slice 1.
+- A read-only package directory (`<plugin>/py` on a locked or network path): CPython then skips `__pycache__` silently (PEP 3147) and recompiles on every process, which is slow but correct. Not a design question — the session must not try to write there — but the first-import timing in the ack should be recorded for this case too, since it is the worst one.
 - Whether `capture` defaults should also be overridable per call once the session owns them; nothing in the spec depends on the answer.
