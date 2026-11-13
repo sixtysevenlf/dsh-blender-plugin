@@ -67,7 +67,13 @@ Not renamed: the TypeScript root `runtime/`. Its element matrix (`eslint.config.
 
 ### D3 — One accessor plus a generated route table replace 38 attributes
 
-`K.api("<domain>.<module>")` imports on demand and returns the module's API table. Deleted: `MODULE_ATTR` (38 entries), the 37 `ensure*` functions, `preloadChunk`, `injectModule`, the fingerprint cache, the `ready` marker probes and `injectionFailure`.
+`K.api("<domain>.<module>")` imports on demand and returns the module's API table. The table has to come from somewhere: today **no module exports one** — 26 modules end with `_K.dsh_<x>_api = _KIT.Api(...)`, and the rest are registered by `KT.register`, which writes the attribute itself (`py/dsh_runtime/core/kit.py:174`). So the accessor lands with a convention:
+
+- every module (facade packages through their `__init__`, `_impl` packages through `load_impl`) exports a module-level `API` object, and its `__all__` already re-exports it;
+- `kit.register` **returns** the table instead of `setattr`-ing it onto the kernel;
+- `kit.kapi` (`:208-215`) and `install_kernel` (`:230`) are deleted — they are a second accessor and the spec allows one.
+
+Deleted in the same task: `MODULE_ATTR` (38 entries), the 37 `ensure*` functions, `preloadChunk`, `injectModule`, the fingerprint cache, the `ready` marker probes and `injectionFailure`.
 
 The route table loses both columns and gains addresses: `config/routing.json` routes carry `api: "render.qc"`-style addresses, `gen-routes.mjs` validates that form instead of `dsh_<name>_api`/`ensureXxx`, and every `plan-call.ts` site (`route.api` at `:94,123,134,158,183,210,248`, `route.ensure` at `:122,131,154,179,205,247`) calls `K.api(route.api)[op](...)` without a separate ensure step (importing is the preload). `config/contracts.json` `families.*.api` follows the same form; the parity test (`tests/unit/js/contract/catalog-dispatch-parity.test.ts:209` validates the `dsh_*_api` suffix) is updated in the same change.
 
@@ -97,13 +103,17 @@ Consequence: the 1000-line budget stops shaping edits and the next capture featu
 
 - `PATH_HELPERS` (135 lines of Python in a TS string) becomes `py/dsh_runtime/_paths_live.py` reading the session `env` record.
 - `KIT_SRC` / `GEO_SRC` stop being `readFileSync` + splice into the bootstrap source (`bootstrap.ts:86`); `kit` and `geo` become ordinary imports wherever they are needed.
-- `__DSH_NATIVE_POSIX__` / `__DISTRO__` (`runtime/paths.ts:326-341`) are replaced by the session `env` block.
+- `__DSH_NATIVE_POSIX__` / `__DISTRO__` (`runtime/paths.ts:326-341`) are replaced by the session `env` block. Headless runs and workers have no session, so they get the same record from the launching host (the `env` block is also written into the generated script header); there is one producer, not two.
+- Three separate path producers must move together or the move half-lands: `PY_ROOT` (`runtime/paths.ts:16-21`, including the packaged fallback), the two joins that append a `py` segment (`loadPyModuleManifest` `:52`, `pyModuleFile` `:88`), and `K.runtime_dir` (`:446`, whose value is `blenderPath(HERE)` at `:474`). A fourth, `kit.find_runtime_file` (`py/dsh_runtime/core/kit.py:54-64`), repeats the same `<root>/py/<domain>/<name>` shape in Python.
+- `py/dsh_runtime/core/offline_bootstrap.py` is a second loader and retires with the question of whether it survives at all: it hardcodes `<rt>/py/core/kit.py` (`:47-54`), a `basename == 'py'` check (`:57-60`), `<root>/py/modules.json` (`:63-70`) and `<root>/py/<domain>` (`:98`), and its `boot()`/`kapi()`/`_main` (`:151-215`) depend on the attributes that slice 4 removes. It becomes an import-based bootstrap or it is deleted in the same slice that removes the attributes — leaving it untouched would ship a path that cannot return an API.
 
 Nothing is duplicated afterwards: the files on disk are the only copies, so a change cannot drift from what Blender executes.
 
 ### D8 — Reload is an operation, not a timestamp check
 
 `K.reload("<domain>.<module>")` pops the address and its submodules from `sys.modules` and re-imports; without an argument it reloads the tree. Per-package `__version__` replaces the size+mtime fingerprint as the staleness signal, and a mismatch against the handshake manifest is reported in receipts and `doctor`. `importlib.reload` alone is rejected: it does not reload submodules, producing exactly the mixed tree the manifest check exists to catch.
+
+What a prefix purge does not do is replace objects that callers already hold: a module-level `from .helper import f` keeps the old `f`. That is a property of Python, not a bug to fix here, so the contract says it out loud — the receipt and `doctor` carry the loaded `__version__` next to the announced one, and the documented advice is to re-fetch through `K.api(addr)` after a reload. Pretending otherwise would put a requirement in the baseline that no implementation can meet.
 
 ### D9 — The session block: one channel, additive forever
 
@@ -121,13 +131,13 @@ Nothing is duplicated afterwards: the files on disk are the only copies, so a ch
 | `diagnostics` | `readback_probe` (`once`/`always`), `timings` | probe cadence is a real user choice (#98); timings feed receipts |
 | `features` | `string[]` | negotiation so an older addon degrades instead of failing |
 
-Manifest: `modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`. Entry files are enough to detect a half-updated tree; hashing the whole tree would walk every `_impl` directory at connect.
+Manifest: `modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`. Entry files are enough to detect a half-updated tree; hashing the whole tree would walk every `_impl` directory at connect. The host produces it — `scripts/gen-gateway-schema.mjs` and the session builder share one function so the hash set and the announced `versions` cannot disagree. `versions` needs `__version__` in every module, which is why that rollout is part of the same slice as the first block that sends it.
 
 Rules, enforced by contract tests:
 
 1. Adding, removing or renaming a session key never changes `protocol`; only an incompatible wire shape does.
 2. Unknown keys are ignored and reported in `ignored`.
-3. Values are validated by the **host** before sending; the addon does not depend on a schema library. This requires extending `scripts/gen-gateway-schema.mjs` — today it emits constants only (`:47` hardcodes protocol 12) and validates nothing. The generator gains a JSON Schema for `session` as a host-side artifact and a contract document; the addon applies keys one by one and reports the ones it cannot apply in `failed`. "Emitted to both sides" means both sides share the generator's field list and defaults, not that the addon ships a validator.
+3. Values are validated by the **host** before sending; the addon does not depend on a schema library. This requires extending `scripts/gen-gateway-schema.mjs` — today it emits constants only (`:47` hardcodes protocol 12) and validates nothing. The generator gains a JSON Schema for `session` as a host-side artifact and a contract document; the addon applies keys one by one and reports the ones it cannot apply in `failed`. "Emitted to both sides" means both sides share the generator's field list and defaults, not that the addon ships a validator. Two costs follow: `scripts/gen-gateway-schema.mjs` hardcodes a two-entry `GENERATED_FILES` and `validateGatewaySchema` requires `config/gateway.json`'s `generated` list to match it exactly, so a third artifact is added in three places; and `package.json` has no `dependencies`, so validation is hand-written in the `addon-handshake.ts` style rather than by adding a runtime schema library.
 4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"`, and the host does not dispatch Python-backed ops to an instance whose `runtime` block failed.
 5. Applying is idempotent; `session_update` sends a diff with the same ack shape; receipts carry `session_rev`.
 6. Precedence: `session` > the host-side `dsh-blender.config.json` > built-in default. The addon never writes back and never deletes anything under the package root.
@@ -169,6 +179,8 @@ Each slice is a commit and leaves the tree green; slices 2–5 can be reverted i
 - **The manifest only hashes entry files** → an edited `_impl/*` file under an unchanged entry file is invisible; the manifest detects half-updated trees, not tampering, and `doctor` prints the hashed set so the limit is visible.
 - **`sys.path` insertion has no removal path** → the entry is inserted once per session and stays if the bridge disconnects; documented, and the root basename test keeps the inserted entry narrow (`dsh_runtime` only, never the repository root).
 - **`K.api()` returns a fresh object after `K.reload()`** → callers must re-fetch after a reload; the reload receipt carries the new `__version__` so a stale reference is visible, and the addon capture path re-fetches on every call.
+- **A bare `preload` name fails inside Blender, not at the boundary** → `runtime/core/queue/job-args.ts:148-151` currently filters silently with a regex that `qc` passes; the host rejects a name without a dot and names the address form, and a test pins it.
+- **The "no Python source in TypeScript" gate would flag legitimate code** → `render-passes-py-setup.ts`, `render-passes-py-capture.ts` and `renderPrelude` are Python by design; the gate carries an explicit allowlist, and the requirement keeps its qualifier ("for the purpose of installing modules or helpers") so the gate and the spec say the same thing.
 - **The session channel grows into a second configuration system** → declared values only, host validates, addon never writes back, no callables, `doctor` prints applied/failed per key.
 - **Every user must reinstall the addon** → the established mechanism; the handshake error already carries the instruction, MIGRATIONS records it, and it happens once.
 

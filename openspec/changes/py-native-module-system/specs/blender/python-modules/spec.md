@@ -34,6 +34,11 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 - **WHEN** a script or an op path reads a per-module kernel attribute such as `K.dsh_qc_api`
 - **THEN** the attribute raises a migration error naming the attribute, the address form to use instead and an example, and it never silently resolves — the name is intercepted only to explain itself, not restored
 
+#### Scenario: Every module exposes the same table name
+
+- **WHEN** any module is imported through `K.api`
+- **THEN** it exposes its op table as a module-level `API`, the helper that builds tables returns it instead of writing a kernel attribute, and `K.api` returns that same object
+
 #### Scenario: Cross-module call is an import
 
 - **WHEN** one module needs another module's API
@@ -113,7 +118,7 @@ Blender-side OS identity, distro, engine preference, capture defaults, timeouts,
 
 ### Requirement: Reload is explicit and complete
 
-Development reload SHALL be an explicit operation that reloads a named package subtree, including its submodules, and MUST NOT leave a mixture of old and new module objects serving calls. A reload MUST NOT be triggered implicitly by file timestamps.
+Development reload SHALL be an explicit operation that reloads a named module subtree, including its submodules, and MUST NOT be triggered implicitly by file timestamps. Already-bound references to the old objects are not replaced by a reload; the receipt and `doctor` MUST report the reloaded version next to the announced one, and callers obtain the new objects through `K.api()`.
 
 #### Scenario: Edited module is reloaded
 
