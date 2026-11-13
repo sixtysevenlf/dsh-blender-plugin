@@ -33,7 +33,7 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 #### Scenario: The package directory is read-only
 
 - **WHEN** the package root lives on a read-only or network path, so CPython cannot write `__pycache__`
-- **THEN** the import still succeeds, the session writes nothing under the package root, and the acknowledgement records the first-import duration so the cost is visible in `doctor`
+- **THEN** the import still succeeds, the session writes nothing under the package root, and the acknowledgement records the first-import duration as `import_ms` so the cost is visible in `doctor`
 
 ### Requirement: Module APIs are reached by address
 
@@ -47,7 +47,7 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 #### Scenario: Every module with an op table exposes it under the same name
 
 - **WHEN** a module that registers ops is imported through `K.api`
-- **THEN** it exposes its op table as a module-level `API`, the helper that builds tables returns it instead of writing a kernel attribute, and `K.api` returns that same object; helper modules with no op table (`core.kit`, `core.worker`, `core.offline_bootstrap`, `core.open3d_check`) are not required to export `API` and are not addresses
+- **THEN** it exposes its op table as a module-level `API`, the helper that builds tables returns it instead of writing a kernel attribute, and `K.api` returns that same object; helper modules with no op table (`core.kit`, `core.worker`, `core.offline_bootstrap`, `export.open3d_check`) are not required to export `API` and are not addresses
 
 #### Scenario: Cross-module call is an import
 
@@ -75,7 +75,7 @@ Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` add
 #### Scenario: A registered helper module is not an address
 
 - **WHEN** a caller submits `preload="core.kit"` — a name the registry knows but that has no op table
-- **THEN** the request is rejected at the host with the address form and the accepted values, before Blender is contacted, and `K.api("core.kit")` rejects it with the same wording
+- **THEN** the request is rejected at the host with the address form and the accepted values, before Blender is contacted, and `K.api("core.kit")` rejects it with the same wording — both read the same `nonAddresses` list, so a module cannot be an address for one consumer and a helper for the other
 
 #### Scenario: Address form works
 

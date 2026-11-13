@@ -99,7 +99,7 @@ Form: `<domain>.<module>`, comma-separated, in `config/routing.json`, the headle
 
 Headless maps each address through `modules.json` to an import, so an unknown address fails before Blender starts.
 
-Validation runs against a **generated address list**, not raw `modules.json`: the registry also holds four modules that are not addresses (`core.kit`, `core.worker`, `core.offline_bootstrap`, `core.open3d_check` — helpers with no op table). Left as is, `preload="core.kit"` passes the host and then fails inside Blender at `K.api`, which is the "bare name fails late" failure in a different costume. So `modules.json` gains an `address` flag per module, the generator emits the address list (and fails the build when an address module's entry exposes no `API`), and both the host validator and `K.api` read that list. One list, two consumers, and the rejection names the address form.
+Validation runs against the registry plus a **non-address list**, not against assumptions: four modules are not addresses (`core.kit`, `core.worker`, `core.offline_bootstrap`, `export.open3d_check` — helpers with no op table; note `open3d_check` lives in the `export` domain, `runtime/py/modules.json:43`). Left as is, `preload="core.kit"` passes the host and then fails inside Blender at `K.api`, which is the "bare name fails late" failure in a different costume. So `modules.json` gains a **top-level** `nonAddresses` array (every other entry is an address by default), and both the host validator and `K.api` read `modules.json` directly — a generated build artifact does not exist inside Blender. A per-entry `address` field is rejected: `modules` is `Record<string, string>` (`runtime/paths.ts:45-49`) and `pyModuleFile` (`:88`) joins its value at module load, so an object there throws on `import runtime/paths.js` and the gateway never starts. The generator only does a **static** check (an address entry must contain a module-level `API =` binding; it cannot import `bpy`), and the real import check lives in `test_modules_registry.py`, which already runs under `bpy_stub`.
 
 ### D5 — Python dependencies become imports
 
@@ -145,7 +145,7 @@ What a prefix purge does not do is replace objects that callers already hold: a 
 
 | Block | Fields | Why it is a session fact |
 | --- | --- | --- |
-| `runtime` | `root` (already mapped), `form` (`posix`/`drive`/`unc`), `manifest`, `versions` | the only way the addon imports without prior code execution; the manifest makes a half-updated tree visible at connect |
+| `runtime` | `root` (already mapped), `form` (`posix`/`drive`/`unc`), `manifest`, `versions`, `import_ms` | the only way the addon imports without prior code execution; the manifest makes a half-updated tree visible at connect, and `import_ms` is the cost the read-only/UNC case has to show in `doctor` |
 | `env` | `os`, `distro` | replaces `__DSH_NATIVE_POSIX__`/`__DISTRO__` |
 | `engine` | `default` (`eevee`/`cycles`/`workbench`) | preference only — the running Blender resolves the identifier |
 | `capture` | `overlays`, `background`, `color_management`, `shading` | the pause-safe path has no per-call parameters, so it must read session defaults; the dispatcher must use the same values |
@@ -157,9 +157,9 @@ Where the block is applied is part of the contract, because the addon has two th
 | Half | Keys | Thread | Ack field |
 | --- | --- | --- | --- |
 | immediate | `runtime` in slice 1 (`sys.path` replace, manifest check); `env`, `diagnostics`, `features` in the slices that consume them (3, 5, 5) | connection thread, before the socket returns to the read loop | `applied` |
-| pending | `engine`, `capture` (both read Blender state) | main thread, at its next tick | `pending`, then `applied` in one `session_update_ack` |
+| pending | `engine`, `capture` (both read Blender state), in slice 5 | main thread, at its next tick | `pending`, then `applied` in one `session_update_ack` |
 
-**A key is only sent in a slice whose code reads it.** Slice 1 sends `session.runtime` alone: `env` is consumed by `_paths_live.py` (slice 3), `diagnostics` by the capture probe (slice 5), `features` by the degradation paths (slice 5) — acknowledging them in slice 1 would be the same "reports `applied` while doing nothing" defect that keeps `bytecode` out of this change. The block table above therefore reads as the target state, not as slice 1's payload.
+**A key is only sent in a slice whose code reads it.** Slice 1 sends `session.runtime` alone: `env` is consumed by `_paths_live.py` (slice 3), `diagnostics` by the capture probe (slice 5), `features` by the degradation paths (slice 5) — acknowledging them in slice 1 would be the same "reports `applied` while doing nothing" defect that keeps `bytecode` out of this change. The two pending keys follow the same rule: `capture` is read by the pause-safe path's defaults and `engine.default` by the render prelude, both first consumers in slice 5, so slice 1 sends `runtime` alone and its tests drive the pending half with a synthetic key. The block table above therefore reads as the target state, not as slice 1's payload.
 
 The instance becomes routable when the immediate half reports `applied`; a `pending` key is reported in `doctor` and resolved on the main thread, and each revision gets exactly one acknowledgement — the second one for a revision is a `session_update_ack` for its pending half, never a second `session_ack`. Two consequences the tasks must spell out: the manifest hash runs **outside** the read loop or the loop keeps answering `OP_PING` with `pong` meanwhile (the addon answers pings only while `recv_text` runs, `transport.py:314-316`; the gateway's `deadMs` is 45 s while its ping interval is 15 s), and the ack timeout is its own constant measured against a real `\\wsl$` run — `AVAILABILITY_BUDGETS_MS.handshake` is 3000 (`extension/dsh_blender_bridge/availability_schema.py:18`), which is shorter than a cold 43-file hash over UNC.
 
