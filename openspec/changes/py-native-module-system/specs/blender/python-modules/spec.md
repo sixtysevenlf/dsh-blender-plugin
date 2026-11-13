@@ -22,7 +22,7 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 
 ### Requirement: Module APIs are reached by address
 
-The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The nineteen per-module kernel attributes SHALL be removed; an unknown or not-yet-loaded address MUST produce an error naming the address and the address form, not a bare attribute error. Python modules MUST call each other through imports rather than kernel lookups.
+The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The per-module kernel attributes and their `ensure*` preload helpers SHALL be removed; an unknown or not-yet-loaded address MUST produce an error naming the address and the address form, not a bare attribute error. Python modules MUST call each other through imports rather than kernel lookups.
 
 #### Scenario: Caller uses a removed attribute
 
@@ -64,8 +64,13 @@ The handshake response SHALL carry a `session` block, and the addon SHALL apply 
 
 #### Scenario: Manifest mismatch refuses the tree
 
-- **WHEN** the package tree the addon can read does not match the manifest the host announced
-- **THEN** the addon refuses to import from it, reports `manifest_mismatch`, and no op or capture runs against the mismatched tree
+- **WHEN** the manifest announced by the host (`modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`) does not match what the addon reads
+- **THEN** the addon refuses to import from that tree, reports `manifest_mismatch`, and no op or capture runs against it
+
+#### Scenario: A failed runtime block stops dispatch
+
+- **WHEN** the `runtime` block fails to apply on an instance
+- **THEN** the host does not dispatch Python-backed ops or captures to that instance, and reports the acknowledgement's code and `fix` instead of a downstream import or timeout error
 
 #### Scenario: Mid-session update applies a diff
 

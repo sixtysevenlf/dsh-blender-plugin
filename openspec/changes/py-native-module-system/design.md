@@ -2,33 +2,35 @@
 
 ## Context
 
-See `proposal.md` — Why. Current state that shapes the approach:
+See `proposal.md` — Why. Current state that shapes the approach, verified against the tree:
 
-- `runtime/py/modules.json` declares **42** public modules; **14** are facade + `<name>_impl/` (`runtime/py/_facade.py`, facade wrappers of 19–20 lines), **28** are single files. Two loaders coexist with no rule for choosing between them: direct source injection (`runtime/core/kernel/api.ts:184-275`, fingerprints size+mtime and probes a `ready` marker) and `_facade.py` root discovery (`runtime/py/_facade.py:26-41`, markers `<root>/runtime/py/<domain>/<name>_impl/__init__.py`).
-- Module-to-module calls go through the kernel: **187** `K.dsh_<x>_api` lookups across **95** Python files, with names that already drifted from the modules they address (`dsh_img_api`/`imgtools`, `dsh_eval_api`/`evalharness`, `dsh_shape_api`/`shapesolve`, `dsh_print_api`/`printcheck`).
-- `runtime/core/kernel/api.ts:61-75` holds 19 kernel attributes; `:280-315` holds one `ensure*` per module; `runtime/core/kernel/bootstrap.ts:11-24` implements a PEP 562 `__getattr__` whose comment records that four agents were blocked by the bare `AttributeError`.
-- About **1460** lines of Python live as string constants in TypeScript: `PATH_HELPERS` (135 lines, `runtime/paths.ts:330-464`), `KIT_SRC` (`runtime/py/core/kit.py`, 465 lines) and `GEO_SRC` (`runtime/py/geometry/geo.py`, 861 lines) read at `runtime/paths.ts:507-522`. The two latter are plain `readFileSync` of real files, i.e. a second copy of a file that also exists on disk.
-- `runtime/py/render/view.py` is 998 lines against a 1000-line budget (`scripts/check-structure.mjs:257-259`, comment: "禁止继续膨胀"), 895 → 976 → 998 across three releases, and it already imports from disk: `runtime/py/render/view.py:970-975` derives `_ROOT` and calls `importlib.import_module("runtime.py.render.view_host_impl")`. The "no disk dependency" property is already gone.
-- The handshake is addon → Gateway with required fields `instanceId / kind / version / protocol / project / capabilities`, generated from `config/gateway.json` into `runtime/transport/gateway-schema.generated.ts:16` and `extension/dsh_blender_bridge/gateway_schema.py:18`. Validation (`runtime/transport/addon-handshake.ts:53-118`) checks presence and type only — unknown keys are already ignored — but `:71` requires exact protocol equality, so any change today costs a full addon reinstall.
-- Three entry points exist: dispatcher `runtime/core/dispatcher/plan-call.ts:190-199`, the pause-safe addon command `get_viewport_screenshot` (`extension/dsh_blender_bridge/commands/core/screenshot.py:22-27`, `kernel_not_loaded` at `:267-269`), and headless `blender -b` (`runtime/core/queue/job-args.ts:145-151` turns `preload` into `--python-expr "import <name>"`).
-- Package init files are already import-safe by design: `runtime/py/__init__.py` is 3 lines of `__all__`, `runtime/py/core/__init__.py` states "本包自身 import 安全", `runtime/py/render/__init__.py:12-19` implements lazy PEP 562 access. `runtime/__init__.py` does not exist, so the tree is a namespace package.
+- `runtime/py/modules.json` declares **42** modules; **14** are facade + `<name>_impl/` (`runtime/py/_facade.py`, wrappers of 19–20 lines), **28** are single files. Two loaders coexist with no rule for choosing between them: source injection (`runtime/core/kernel/api.ts:184-275`, fingerprints size+mtime, probes a `ready` marker) and `_facade.py` root discovery (`runtime/py/_facade.py:26-41`, marker `<root>/runtime/py/<domain>/<name>_impl/__init__.py`).
+- The kernel carries **38** `dsh_*_api` attributes (`runtime/core/kernel/api.ts:61-100`) and **37** `ensure*` functions (`:280-388`, export table `:417-453`) — not one per module: `kit`, `geo`, `worker`, `offline_bootstrap`, `open3d_check` have none, and some `ensure*` fan out into others (`ensureShape → ensureVehicle → ensureImg + ensureClearance → ensureGate`, `:345-369`), an implicit preload chain no caller sees.
+- Python calls those attributes **218** times across **98** tracked `.py` files (164 references in 72 files under `runtime/py`, the rest in `tests/e2e/blender/native/*` and helpers). Names have already drifted from the modules they address (`dsh_img_api`/`imgtools`, `dsh_eval_api`/`evalharness`, `dsh_shape_api`/`shapesolve`, `dsh_print_api`/`printcheck`).
+- The route table is the real coupling: all **42** routes in `config/routing.json` carry both `api` and `ensure`, generated into `runtime/transport/…`-adjacent `runtime/core/dispatcher/routes.generated.ts:80-86`; `scripts/gen-routes.mjs:31,80,91` hard-validates `/^dsh_[a-z0-9_]+_api$/` and `ensureXxx`; `runtime/core/dispatcher/plan-call.ts:182-188` builds `K.<route.api>[op](...)` and `:205` calls `E[route.ensure]()`. `config/contracts.json` repeats the same names in `families.*.api` and is cross-checked by the parity test. Any rename that skips these makes `check:routes` and parity fail.
+- Python genuinely written as TypeScript: `PATH_HELPERS`, **135** lines of Python source in a TS string (`runtime/paths.ts:330-464`). Two more are **not** string constants: `KIT_SRC` and `GEO_SRC` are `readFileSync` results (`runtime/paths.ts:507-522`) of real files (`runtime/py/core/kit.py` 465 lines, `runtime/py/geometry/geo.py` 861 lines, single copies) that are spliced into the injected bootstrap source (`runtime/core/kernel/bootstrap.ts:86`) and executed with the kernel. All three should be imports; the "duplicated source" argument only holds for `PATH_HELPERS`.
+- `runtime/py/render/view.py` is 998 lines against the 1000-line budget (`scripts/check-structure.mjs:253-259`), 895 → 976 → 998 across three releases, and it already imports from disk: `:969-978` derives `_ROOT` and calls `importlib.import_module("runtime.py.render.view_host_impl")`.
+- Packaging ties the rename to more than source: `package.json` `files` lists `runtime` (with `!runtime/**/*.ts`) and nothing else, so a renamed tree is left out of `npm pack`; `runtime/paths.ts:16-21` (`PY_ROOT`), `:52` and `:102-105` (KIT/GEO paths) point at `runtime/py`; `scripts/check-runtime-layout.mjs:8,23-26` and `runtime/py/core/offline_bootstrap.py:32-45` (which honours `DSH_BLENDER_RUNTIME=<plugin>/runtime`) encode the same path.
+- The module registry has its own contract: `tests/unit/python/test_modules_registry.py:24-39` pins `version == 1`, exactly 42 modules, and one file per module in the domain directory — a `view/` package fails it until the registry and that test change together.
+- Handshake facts: required fields `instanceId / kind / version / protocol / project / capabilities`, generated from `config/gateway.json`; validation (`runtime/transport/addon-handshake.ts:53-118`) checks presence and type only and already ignores unknown keys, but `:71` requires exact protocol equality. The reply is built in `runtime/transport/addon-ws.ts:471-477`; the addon's accepted message types are `{"handshake_ok", "handshake_error"}` (`extension/dsh_blender_bridge/server.py:52`). The generator emits **constants only** and hardcodes 12 (`scripts/gen-gateway-schema.mjs:47`); there is no schema and no value validation today.
+- Three entry points: dispatcher `plan-call.ts:190-199`, the pause-safe addon command `get_viewport_screenshot` (`extension/dsh_blender_bridge/commands/core/screenshot.py:22-27`, `kernel_not_loaded` at `:267-269`), and headless `blender -b` (`runtime/core/queue/job-args.ts:145-151` turns `preload` into `--python-expr "import <name>"`).
+- Package init files are import-safe: `runtime/py/__init__.py` is 3 lines of `__all__`, `runtime/py/core/__init__.py` states "本包自身 import 安全", `runtime/py/render/__init__.py:12-19` is a lazy PEP 562 accessor. `runtime/__init__.py` does not exist, so the tree is a namespace package.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- One way to reach Blender-side Python: import it. One root, announced once, verifiable at connect time.
+- One way to reach Blender-side Python: import it. One root, announced once, verified at connect time.
 - Make module dependencies visible to imports, import-linter and pyright instead of hiding them in string lookups.
-- Make the pause-safe capture path work in sessions where the host never ran code, and make "cannot work" visible before the first capture instead of during it.
-- Remove the Python-inside-TypeScript copies and the budgets they force onto the Python tree.
+- Make the pause-safe capture path work in sessions where the host never ran code, and make "cannot work" visible before the first capture.
+- Remove the Python source that TypeScript writes or splices into the kernel.
 
 **Non-Goals:**
 
-- No change to gateway topology, lease semantics, receipt convention (`code`/`stage`/`root_cause`/`fix`/`evidence`), three-state verdicts, catalog-as-truth or the addon command registry.
+- No change to gateway topology, lease semantics, receipt convention, three-state verdicts, catalog-as-truth or the addon command registry.
 - No new ops, families, tools, routes or addon commands: counts stay 6 / 36 / 239 / 25 / 29.
-- No bundling of the Python tree into the extension zip (see D10).
-- No `runtime` package shim, no dual-name window: old kernel attributes and bare `preload` names are removed in the same release they are replaced.
-- Session settings are not configuration for the user to hand-edit in Blender; they are facts the host owns (see D9).
+- No bundling of the Python tree into the extension zip (D10).
+- No `runtime` shim and no dual-name window: old attributes and bare `preload` names disappear in the release that replaces them.
 
 ## Decisions
 
@@ -36,136 +38,128 @@ See `proposal.md` — Why. Current state that shapes the approach:
 
 Adopt Python's import machinery; delete the injection layer.
 
-Alternatives: (a) keep injection and add a facade for `view.py` — the smallest change, but keeps a third mechanism alive while `view.py:970-975` already reads from disk; (b) inject only a `sys.path` line and let `_facade.py` resolve the rest — keeps the shadow registry and the `ready` markers. Rejected because both keep two sources of truth for "where is module X".
+Alternatives: (a) keep injection and add a facade for `view.py` — keeps a third mechanism alive while `view.py:969-978` already reads from disk; (b) inject only a `sys.path` line and let `_facade.py` resolve the rest — keeps the shadow registry and `ready` markers. Both keep two sources of truth for "where is module X". The 14 facades already import from disk, so the "self-contained payload" property ended before this change started.
 
-Evidence that (a)/(b) buy nothing: 14 facades already import from disk through `_ROOT`. Once one module reads the filesystem, the "self-contained payload" argument is over; leaving injection in place only preserves the machinery that #94 had to map paths for.
+### D2 — Rename the package and every path that names it
 
-### D2 — Rename the package root to `dsh_runtime`
+`runtime` is generic and the tree is a namespace package, so any foreign `runtime` module earlier on `sys.path` shadows it. Rename to `dsh_runtime` in one step, including: Python imports, `modules.json`, `_facade.py` markers, the registry test, route table and preload values, headless imports, `PY_ROOT`, the KIT/GEO paths, `scripts/check-runtime-layout.mjs`, `runtime/py/core/offline_bootstrap.py`, `package.json` `files`, docs and examples.
 
-`runtime` is a generic, top-level name and the tree is a namespace package (no `runtime/__init__.py`), so any other `runtime` module earlier on `sys.path` silently shadows the whole plugin. The rename is mechanical (Python imports, `modules.json`, route table, headless expression, tests, docs) and is done once, inside 3.1.0, with no alias.
+Cost accepted: every `import runtime.py.*` breaks at once, so a stale snippet or `.pyc` fails loudly instead of resolving to a foreign package.
 
-Cost accepted: every `import runtime.py.*` disappears at once, so a stale `.pyc` or an old doc snippet fails loudly rather than silently resolving to a foreign package — the failure mode we want.
+Not renamed: the TypeScript root `runtime/`. Its element matrix (`eslint.config.mjs:222`) covers `runtime/*.ts` and does not need to move; moving both trees at once would make the diff unreviewable and the `package.json` `files` change ambiguous.
 
-### D3 — One accessor replaces nineteen attributes
+### D3 — One accessor plus a generated route table replace 38 attributes
 
-`K.api("<domain>.<module>")` imports on demand and returns the module's `API` table. `MODULE_ATTR` (`runtime/core/kernel/api.ts:61-75`), the 19 `ensure*` functions (`:280-315`), `preloadChunk`, `injectModule`, the fingerprint cache, the `ready` marker probes and `injectionFailure` are deleted.
+`K.api("<domain>.<module>")` imports on demand and returns the module's API table. Deleted: `MODULE_ATTR` (38 entries), the 37 `ensure*` functions, `preloadChunk`, `injectModule`, the fingerprint cache, the `ready` marker probes and `injectionFailure`.
 
-Rationale: the host dispatcher needs one generic way to call into Python from a generated route table (`plan-call.ts:190-199`) — that is exactly one accessor, not nineteen attributes. Python callers no longer need the accessor at all (they import).
+The route table loses both columns and gains addresses: `config/routing.json` routes carry `api: "render.qc"`-style addresses, `gen-routes.mjs` validates that form instead of `dsh_<name>_api`/`ensureXxx`, and `plan-call.ts:182-188,205` calls `K.api(route.api)[op](...)` without a separate ensure step (importing is the preload). `config/contracts.json` `families.*.api` follows the same form; the parity test is updated in the same change.
 
-The PEP 562 help text (`bootstrap.ts:11-24`) moves into `K.api()`: an unknown address names the address, the root and the module file tried, keeping the diagnosis that four agents needed, attached to the new entry point.
+Alternative kept on record: keep the 38 attributes as lazy properties. Rejected — they are what hid the dependency graph, their names already drifted, and the route table would still need an `ensure` step that a plain import makes redundant.
 
-Alternative kept on record: keep the 19 attributes as lazy properties. Rejected — they are the thing that hid the dependency graph, and their names already drifted from the modules they address.
+The PEP 562 help text (`bootstrap.ts:11-24`) moves into `K.api()`: an unknown address names the address, the root and the file tried, plus the available addresses.
 
-### D4 — `preload` values become addresses
+### D4 — `preload` names become addresses
 
-Form: `<domain>.<module>`, comma-separated. Applies to `config/routing.json` route values (generated into `routes.generated.ts:84-297`), `plan-call.ts:86` (default `'qc,qc_render'` → `'render.qc,render.qc_render'`), the headless `preload` parameter (`src/tools/run/index.ts:74`), the `runner` preset (`src/tools/op/loop.ts:35`), the `classes.ts:199` help line and the documented recipes.
+Form: `<domain>.<module>`, comma-separated, in `config/routing.json`, the headless `preload` parameter (`src/tools/run/index.ts:74`), the `runner` preset (`src/tools/op/loop.ts:35`), `runtime/classes.ts:199` and every documented recipe. Bare names are rejected with the address form named. Domain qualification matches the import path, so one string works in `preload`, `K.api()` and `import`.
 
-Bare names are rejected with the address form named. Domain qualification is required because the module namespace is not unique across domains by construction, and because it matches the import path, so one string works in `preload`, in `K.api()` and in `import`.
+Headless maps each address through `modules.json` to an import, so an unknown address fails before Blender starts.
 
-Headless converts addresses to imports: `--python-expr "sys.path.insert(0, r'<mapped root>'); import dsh_runtime.py.render.qc"`, mapped through `modules.json` so an unknown address fails host-side before Blender starts.
+### D5 — Python dependencies become imports
 
-### D5 — Python dependencies become imports; cycles are a build error
+218 lookups in 98 files become imports. Where two modules would form a cycle, the import goes inside the function that needs it with a comment naming the cycle; the module-level graph stays acyclic and `npm run check:python-imports` enforces it (contracts renamed to `dsh_runtime.py`, `_facade` ignore removed). The old `ensure*` fan-out chain disappears with the attributes: a module that needs another imports it, so the chain becomes visible in the file that triggers it.
 
-187 lookups in 95 files become imports. Where two modules would form an import cycle, the import goes inside the function that needs it, with a comment naming the cycle; the module-level graph must stay acyclic.
-
-Verification: `npm run check:python-imports` (import-linter, `pyproject.toml:35-42`) keeps `containers=["dsh_runtime.py"]` + the six-domain layer contract, and a new contract forbids a module from importing a sibling domain outside the declared layers. A cycle that survives shows up as an `ImportError` at first call — accepted, because it is loud, names both modules, and cannot silently produce wrong geometry.
+Files outside `runtime/py` (`tests/e2e/blender/native/*`, helpers) are converted in the same slice, because they read the same kernel attributes.
 
 ### D6 — `view.py` becomes `runtime/py/render/view/`
 
-Layout by responsibility, not by line count: `__init__.py` (`__all__`, `__version__`, `API`), `capture.py`, `probe.py`, `matrices.py`, `png.py`, `gui.py`, `diagnostics.py`, `host.py` (absorbs `view_host_impl`). The `_ROOT` + `importlib` wiring at `view.py:970-975` disappears because `view/host.py` is a normal import.
+Layout by responsibility: `__init__.py` (`__all__`, `__version__`, `API`), `capture.py`, `probe.py`, `matrices.py`, `png.py`, `gui.py`, `diagnostics.py`, `host.py` (absorbs `view_host_impl`). The registry entry changes shape (a package, not a file), and `test_modules_registry.py:24-39` changes with it — pinning "one file per module" would otherwise contradict the split.
 
-Consequence: the 1000-line cap stops shaping edits, `config/exceptions.json` loses whatever entry the file needed, and the next capture feature adds a module rather than 40 lines to a monolith.
+Consequence: the 1000-line budget stops shaping edits and the next capture feature adds a module instead of lines.
 
-### D7 — Python source leaves TypeScript
+### D7 — Source leaves the kernel bootstrap
 
-`PATH_HELPERS` (135 lines) becomes `dsh_runtime/py/_paths_live.py` reading one injected environment record; `KIT_SRC` and `GEO_SRC` stop being duplicated strings and are imported from `dsh_runtime/py/core/kit.py` and `dsh_runtime/py/geometry/geo.py`.
+- `PATH_HELPERS` (135 lines of Python in a TS string) becomes `dsh_runtime/py/_paths_live.py` reading the session `env` record.
+- `KIT_SRC` / `GEO_SRC` stop being `readFileSync` + splice into the bootstrap source (`bootstrap.ts:86`); `kit` and `geo` become ordinary imports wherever they are needed.
+- `__DSH_NATIVE_POSIX__` / `__DISTRO__` (`runtime/paths.ts:326-341`) are replaced by the session `env` block.
 
-These files gain ruff, pyright and unit-test coverage for the first time, and a change to them can no longer drift from the file on disk (today two copies of `kit.py` and `geo.py` are kept identical by hand).
-
-`__DSH_NATIVE_POSIX__` and `__DISTRO__` (`runtime/paths.ts:326-341`) are replaced by the session block `env` (D9), so the Python side no longer parses source-substituted placeholders.
+Nothing is duplicated afterwards: the files on disk are the only copies, so a change cannot drift from what Blender executes.
 
 ### D8 — Reload is an operation, not a timestamp check
 
-`K.reload("<domain>.<module>")` pops the address prefix and its submodules from `sys.modules` and re-imports; without an argument it reloads the whole package tree. `__version__` per package replaces the size+mtime fingerprint as the staleness signal, and mismatch against the handshake manifest is reported in receipts and `doctor`.
-
-`importlib.reload` alone is rejected: it does not reload submodules, so a package split would reload `view/__init__.py` while leaving `view/capture.py` old — precisely the mixed-tree state D9's manifest check exists to prevent.
+`K.reload("<domain>.<module>")` pops the address and its submodules from `sys.modules` and re-imports; without an argument it reloads the tree. Per-package `__version__` replaces the size+mtime fingerprint as the staleness signal, and a mismatch against the handshake manifest is reported in receipts and `doctor`. `importlib.reload` alone is rejected: it does not reload submodules, producing exactly the mixed tree the manifest check exists to catch.
 
 ### D9 — The session block: one channel, additive forever
 
-`handshake_ok` gains `session`; the addon answers with exactly one `session_ack`.
+`handshake_ok` (built at `runtime/transport/addon-ws.ts:471-477`) gains `session`; the addon answers with one `session_ack`, which requires adding a message type next to `HANDSHAKE_MESSAGE_TYPES` (`extension/dsh_blender_bridge/server.py:52`) and a handler on the gateway side.
 
-| Block | Fields | Why it belongs to the session |
+| Block | Fields | Why it is a session fact |
 | --- | --- | --- |
-| `runtime` | `root` (already mapped), `form` (`posix`/`drive`/`unc`), `manifest`, `versions` | the only way the addon can import without a prior code execution; `manifest` makes a half-updated tree detectable at connect |
-| `env` | `os` (`windows`/`posix`), `distro` | replaces `__DSH_NATIVE_POSIX__`/`__DISTRO__` placeholders; one fact, one source |
-| `engine` | `default` (`eevee`/`cycles`/`workbench`) | preference only — the running Blender resolves the identifier, so the version gate stays where the version is known |
-| `capture` | `overlays`, `background`, `color_management`, `shading` | the pause-safe path has no per-call parameters, so it must read the session's defaults; the dispatcher must use the same values or the two paths disagree |
-| `timeouts` | `command_ms`, `handshake_ms`, `pause_grace_ms` | today hard-coded in the addon's availability schema; a slow UNC root needs a longer handshake budget |
-| `logging` | `level` (`error`/`warn`/`info`/`debug`), `modules` (dotted prefixes), `stderr` | the addon has no logging control at all today; the level governs the addon's own records and the `logging` logger tree under `dsh_runtime` |
-| `bytecode` | `write` (default `false`), `dir` (optional) | `__pycache__` currently lands inside the plugin directory; applied through `sys.dont_write_bytecode` and `sys.pycache_prefix` |
-| `diagnostics` | `readback_probe` (`once`/`always`), `timings` | probe cadence is a real user choice (#98: a flaky driver wants `always`); timings feed the receipt |
+| `runtime` | `root` (already mapped), `form` (`posix`/`drive`/`unc`), `manifest`, `versions` | the only way the addon imports without prior code execution; the manifest makes a half-updated tree visible at connect |
+| `env` | `os`, `distro` | replaces `__DSH_NATIVE_POSIX__`/`__DISTRO__` |
+| `engine` | `default` (`eevee`/`cycles`/`workbench`) | preference only — the running Blender resolves the identifier |
+| `capture` | `overlays`, `background`, `color_management`, `shading` | the pause-safe path has no per-call parameters, so it must read session defaults; the dispatcher must use the same values |
+| `timeouts` | `command_ms`, `handshake_ms`, `pause_grace_ms` | currently hard-coded in the addon's availability schema |
+| `logging` | `level`, `modules` (dotted prefixes), `stderr` | the addon has no logging control today |
+| `bytecode` | `write` (default `false`), `dir` | `__pycache__` currently lands inside the plugin directory |
+| `diagnostics` | `readback_probe` (`once`/`always`), `timings` | probe cadence is a real user choice (#98); timings feed receipts |
 | `features` | `string[]` | negotiation so an older addon degrades instead of failing |
+
+Manifest: `modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`. Entry files are enough to detect a half-updated tree; hashing the whole tree would walk every `_impl` directory at connect.
 
 Rules, enforced by contract tests:
 
-1. Adding, removing or renaming a *session key* never changes `protocol`. Only an incompatible wire shape does (field removal in the required set, semantic change of an existing field).
-2. Unknown keys are ignored and reported in `ignored`; they are never fatal.
-3. The host validates values before sending (JSON Schema generated from one source, the same way `config/gateway.json` already generates both sides); the addon only decides whether it can apply them.
-4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"` instead of applying against a tree the addon cannot read.
-5. Applying is idempotent; `session_update` sends a diff and gets the same ack shape; receipts carry the `session_rev` they ran under.
-6. Precedence: `session` > `dsh-blender.config.json` > built-in default. The addon never writes back.
-7. Logging never goes to stdout: `execute_code` returns captured stdout inside the result payload, so records go to stderr or to an in-memory ring that `doctor` reads.
+1. Adding, removing or renaming a session key never changes `protocol`; only an incompatible wire shape does.
+2. Unknown keys are ignored and reported in `ignored`.
+3. Values are validated by the host before sending. This requires extending `scripts/gen-gateway-schema.mjs` — today it emits constants only (`:47` hardcodes protocol 12) and validates nothing. The generator gains a JSON Schema for `session`, emitted to both sides, and the host validates against it.
+4. `runtime` is a prerequisite: dependent keys report `blocked_by: "runtime"`, and the host does not dispatch Python-backed ops to an instance whose `runtime` block failed.
+5. Applying is idempotent; `session_update` sends a diff with the same ack shape; receipts carry `session_rev`.
+6. Precedence: `session` > the host-side `dsh-blender.config.json` > built-in default. The addon never writes back and never deletes anything under the package root.
+7. Logging goes to stderr or an in-memory ring that `doctor` reads — never stdout, which `execute_code` captures into the tool result.
 
-**Every declared key is applied in this change.** A key that is accepted and then does nothing is indistinguishable from a bug: the acknowledgement would have to report it `ignored` while the host believes it owns that fact. `logging` and `bytecode` are therefore implemented rather than reserved — both mechanisms already exist in CPython (`logging`, `sys.dont_write_bytecode`, `sys.pycache_prefix`, available since 3.8, so all supported Blenders), and the work is wiring plus one test per key.
+**Every declared key is applied in this change.** A key that is accepted and does nothing is indistinguishable from a bug, so `logging` and `bytecode` are implemented rather than reserved: both mechanisms exist in CPython (`logging`, `sys.dont_write_bytecode`, `sys.pycache_prefix`, 3.8+, so all supported Blenders). No purge key is offered: recursive deletion inside a user's install directory is not worth removing caches that CPython validates against source mtime and size anyway.
 
-The manifest excludes `__pycache__/` and `*.pyc`, and applying a session never deletes anything under the package root. `bytecode.write=false` stops new caches; caches written by earlier versions stay, because CPython validates them against the source's mtime and size, so a cache can only be used when the source it describes is still the source on disk. No purge key is offered: recursive deletion inside a user's install directory (possibly shared by several Blender versions, possibly mid-upgrade) is not worth removing files that cannot cause stale code to run.
-
-Alternative kept on record: send only `runtime` today. Rejected because the same channel is needed for `engine`/`capture` (the pause-safe path cannot see per-call parameters) and because a second bump later costs every user another reinstall.
-
-Explicitly out of scope for the channel: per-call parameters (resolution, frames, camera, samples), host-only policy (ports, exe path, instance selection), anything that executes code or names a callable. The channel carries declared values with defaults, never commands.
+Out of scope for the channel: per-call parameters (resolution, frames, camera, samples), host-only policy (ports, exe path, instance selection), anything that executes code or names a callable. It carries declared values with defaults, never commands.
 
 ### D10 — The addon does not ship the Python tree
 
-Considered: bundle `py/` into `extension/dsh_blender_bridge.zip` so the addon is self-sufficient with no protocol change. Rejected: the tree's contract is with the **host** (239 ops, dispatch keys, receipt fields), so an addon-carried copy would lag behind the host's catalog while the host keeps its own copy for headless — two copies, two versions, and the older one serving the pause-safe path.
+Considered: bundle `py/` into `extension/dsh_blender_bridge.zip` so the addon is self-sufficient with no protocol change. Rejected — the tree's contract is with the host (239 ops, dispatch keys, receipt fields), so an addon-carried copy would lag the host's catalog while the host keeps its own copy for headless: two versions, the older one serving the pause-safe path. Considered too: an addon preference field for the root — turns an invariant into user configuration and leaves `doctor` unable to verify it.
 
-Considered: an addon preference field for the root. Rejected: turns a correctness invariant into user configuration and leaves `doctor` unable to verify it.
+### D11 — Protocol 13, bumped once, in slice 1
 
-### D11 — Protocol 13 policy
+`ADDON_PROTOCOL_VERSION` becomes 13 and the addon 2.1.0 **in the slice that first sends `session.runtime`**, not at the end of the work: a 2.0 addon must not silently receive a session block it cannot apply, and after this bump the remaining blocks (`env`, `engine`, `capture`, `timeouts`, `logging`, `bytecode`, `diagnostics`, `features`) arrive additively with no further bump.
 
-`ADDON_PROTOCOL_VERSION` becomes 13, addon 2.1.0. The host keeps rejecting a mismatched protocol (that is the mechanism that prevents a 2.0 addon from silently receiving a `session` block it cannot apply), and the existing `UPGRADE_FIX` already tells the user to reinstall.
-
-After this change, adding a session key or a capability is a code change on both sides with no version bump; the next bump is reserved for a genuine wire incompatibility.
+The literal 12 appears in more places than the constant: `scripts/gen-gateway-schema.mjs:47` (hard failure when it is not 12), `scripts/build-extension.mjs:117`, `scripts/check-behavior-matrix.mjs:378-379`, `scripts/install-smoke.mjs:133`, `tests/BEHAVIOR_MATRIX.md`, `tests/README.md:44`, `tests/e2e/addon_extension_install.mjs:274`, `tests/integration/js/gateway-addon-channel.test.ts:154`, `tests/helpers/fake-addon.mjs:17`, `tests/helpers/fake-ws-addon.mjs:15,69`, `tests/e2e/blender/package_check.py:58`, `AGENTS.md` — all in one task so the sweep is not partial.
 
 ### D12 — Five slices, each removing the old path
 
-1. Root handshake + import + `K.api` + `preload` addresses (validate on `render.view` only).
-2. `view.py` → `view/` package; delete the `view_host_impl` wiring.
-3. `kit` / `geo` / `_paths_live` out of the TypeScript strings; `env` block wired.
-4. Remaining 14 facades and 27 single-file modules converted; then delete `_facade.py`, the injection layer and `MODULE_ATTR`.
-5. Session channel breadth (`engine`, `capture`, `timeouts`, `logging`, `bytecode`, `diagnostics`) + protocol 13 + addon 2.1.0 + `doctor` rendering.
+1. **Foundation** — rename + packaging paths; protocol 13 + `session.runtime` + addon-side `sys.path` + cold-session capture; `K.api` + routing `api`/`ensure` rewrite + `contracts.json`; `preload` addresses; delete injection, markers, fingerprints; e2e/helpers/docs migration. The slice is large because the route table, the accessor and the wire change together; splitting it would leave `check:routes` or the handshake failing in between.
+2. `view.py` → `view/` package, registry schema/test, `view_host_impl` wiring removed.
+3. `PATH_HELPERS` → `_paths_live.py`, `KIT_SRC`/`GEO_SRC` spliced source removed, `env` block wired.
+4. Remaining 14 facades and 27 single-file modules converted; `_facade.py` deleted; import-linter and pyright scopes renamed.
+5. Remaining session blocks (`engine`, `capture`, `timeouts`, `logging`, `bytecode`, `diagnostics`, `features`), `session_update`, `doctor` rendering — additive, no protocol change.
 
-Each slice is a separate commit and leaves the tree green; a slice may be reverted without unpicking the previous one except where it shares a deleted file, which is why slice 4 (the deletion) comes last.
+Each slice is a commit and leaves the tree green; slices 2–5 can be reverted individually.
 
 ## Risks / Trade-offs
 
-- **`sys.path` pollution / shadowing** → the package is renamed to `dsh_runtime`, the root is inserted once per session and only if absent, and a contract test asserts a single insertion.
-- **Stale `sys.modules` after Blender's "Reload Scripts"** → `K.reload()` is the only supported path; the manifest/version comparison surfaces a mismatch instead of serving mixed modules.
-- **`__pycache__` written back into an installed plugin directory** → `bytecode.write=false` by default for installed trees, and the directory is already gitignored.
-- **Long first import over a UNC root (WSL + Windows Blender)** → the handshake reports the measured import time; `timeouts.handshake_ms` is session-owned. A slow root is visible at connect instead of appearing as a timeout during a capture.
-- **Import cycles that only appear at call time** → module-level graph must stay acyclic (`check:python-imports`); function-local imports are allowed with a comment, and a cycle still fails loudly naming both modules.
-- **The session channel grows into a second configuration system** → only declared values with defaults, host validates first, addon never writes back, no callables, and `doctor` prints applied/failed per key so an unread key is visible rather than silent.
-- **Python logging pollutes tool results** → the sink is stderr or an in-memory ring, never stdout, because `execute_code` captures stdout into the payload the model reads.
-- **Every user must reinstall the addon** → unavoidable and already the established mechanism; the handshake error carries the instruction, MIGRATIONS records it, and the change is one bump rather than one per feature.
-- **`K.api()` errors are less discoverable than attributes** → the message keeps the "which modules are available" list that made the current `__getattr__` useful, and a contract test pins that text.
+- **Published package loses the Python tree** → `package.json` `files` switches `runtime` → `dsh_runtime` in slice 1, and `npm pack --dry-run` is part of that slice's verification.
+- **`sys.path` at the plugin root makes `docs/`, `tests/`, `src/`, `skills/` importable** → the root that is inserted is the package root that contains `dsh_runtime/`, never the repository root; renaming only `runtime` fixes the collision that exists today, and a test asserts the inserted entry's basename.
+- **Session root is a code-execution path** → the host validates shape and the addon refuses a root whose manifest does not match; a hostile peer can still point at a different tree, which is out of scope for a loopback bridge, but the manifest makes accidental skew unmistakable.
+- **`offline_bootstrap.py` escape hatch breaks silently** → its `DSH_BLENDER_RUNTIME` default and the `PY_ROOT` constant move together in slice 1, with its own test.
+- **26 e2e scripts and the docs examples are not in CI** → convert them in slice 1 and run the native e2e suite once locally; a stale example is a doc bug that the address form makes greppable.
+- **Stale `sys.modules` after Blender's "Reload Scripts"** → `K.reload()` is the only supported path; manifest/version comparison surfaces mismatches.
+- **Import cycles that only appear at call time** → module-level graph acyclic (`check:python-imports`); function-local imports allowed with a comment; a cycle still fails loudly naming both modules.
+- **The session channel grows into a second configuration system** → declared values only, host validates, addon never writes back, no callables, `doctor` prints applied/failed per key.
+- **Every user must reinstall the addon** → the established mechanism; the handshake error already carries the instruction, MIGRATIONS records it, and it happens once.
 
 ## Migration Plan
 
-- Slices 1–5 land in order on the working branch, each with its own tests and gates; `tools/counts` stay constant except `protocol` and the addon version.
-- Rollback is per slice: slice 5 (protocol) can be reverted alone because slices 1–4 do not depend on the session block beyond `runtime`.
-- Users: reinstall the addon (2.1.0 / protocol 13); documents, recipes and MIGRATIONS list the renamed surfaces (`K.dsh_*_api` → `K.api(addr)`, `preload="qc"` → `preload="render.qc"`, `import runtime.py.*` → `import dsh_runtime.py.*`).
+- Slice 1 lands the breaking surface (rename, accessor, `preload` form, protocol 13); slices 2–5 are additive or internal.
+- Rollback is per slice after slice 1; reverting slice 1 means restoring the old addon too, which is why it is one commit with its own release note.
+- Users: reinstall addon 2.1.0; `MIGRATIONS.md` lists `K.dsh_*_api` → `K.api(addr)`, `preload="qc"` → `preload="render.qc"`, `import runtime.py.*` → `import dsh_runtime.py.*`.
+- Ordering with `fix-cross-platform-paths-and-capture`: that change is implemented and must be archived **before** this one is applied, so its `plan-op-dispatch` requirements about injected `__file__` exist in the baseline and this change can retire them with a `REMOVED` delta.
 
 ## Open Questions
 
-- UNC first-import latency on a real WSL host driving Windows Blender: no measurement yet. It only affects `timeouts.handshake_ms` defaults, not the design.
-- Whether the manifest should cover only the entry modules or every `.py` file. Entry modules are enough to detect a half-updated tree; hashing all files costs a full directory walk at connect. Either way `__pycache__/` and `*.pyc` are excluded.
-- Whether `capture` defaults should also be overridable per call once the session owns them. Nothing in the spec depends on the answer; per-call override can be added additively.
+- UNC first-import latency on a real WSL host driving Windows Blender: unmeasured. It only sets `timeouts.handshake_ms` defaults.
+- Whether `capture` defaults should also be overridable per call once the session owns them; nothing in the spec depends on the answer.
