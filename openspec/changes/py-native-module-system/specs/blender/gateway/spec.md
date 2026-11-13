@@ -25,3 +25,12 @@ On connect, the addon SHALL send a handshake containing `instanceId`, `kind`, `v
 
 - **WHEN** the acknowledgement reports `engine` and `capture` as `pending` and nothing as failed
 - **THEN** the instance becomes routable, `doctor` shows those two keys as pending until the follow-up acknowledgement arrives, and a failed `runtime` key still keeps it out of service
+
+### Requirement: Legacy addons are rejected
+
+Gateway SHALL reject legacy addons that use protocol 11 or the 9876 inbound model, and SHALL reject a 2.0.0 addon (protocol 12) once the session channel ships. A mixed 3.0.x and 3.1 deployment MUST NOT be supported.
+
+#### Scenario: Legacy addon cannot attach
+
+- **WHEN** a 3.0.x addon or a 2.0.0 addon (protocol 12) attempts to connect
+- **THEN** Gateway rejects it with an actionable upgrade message naming the version that must be installed, and does not fall back to the old topology

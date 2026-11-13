@@ -49,6 +49,20 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 - **WHEN** one module needs another module's API
 - **THEN** it imports it, so the dependency is visible to static analysis and to import-linter, and a cycle fails at import time naming both modules
 
+### Requirement: Implementation packages are not addresses
+
+A `<module>_impl` package is an implementation detail and SHALL NOT be reachable as an address. The route generator, `K.api` and the `preload` validator MUST all reject an address whose last segment ends in `_impl`, and the rejection MUST name the address form to use instead.
+
+#### Scenario: An implementation package cannot be addressed
+
+- **WHEN** a route, a `preload` value or a caller names `core.audit_impl` or `render.qc_impl`
+- **THEN** the value is rejected with the address of the public module and the form `<domain>.<module>`, and no table is returned for it
+
+#### Scenario: The public package still answers for the address
+
+- **WHEN** the same caller names the public address of that module
+- **THEN** it receives the same table the module exports, and `_impl` packages expose no `API` of their own
+
 ### Requirement: `preload` names are module addresses
 
 Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` addresses, in the plan route table, the headless tool parameter, the presets and the documented recipes. A bare module name MUST be rejected with the address form named in the message. Headless runs, job scripts and workers MUST turn each address into a real import after the package root has been installed by the process that launched them.
