@@ -13,7 +13,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 import json
 import os

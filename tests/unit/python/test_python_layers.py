@@ -62,7 +62,10 @@ def test_core_is_the_only_shared_layer():
     text = PYPROJECT.read_text(encoding="utf-8")
     assert 'name = "runtime app domains depend on core, never on each other"' in text
     assert 'layers = ["animation | assembly | export | geometry | render", "core"]' in text
-    assert 'exhaustive_ignores = ["_paths_live", "_migration"]' in text
+    assert (
+        'exhaustive_ignores = ["_paths_live", "_migration", "_kit", "_session"]'
+        in text
+    )
 
 
 def test_no_module_still_reads_the_retired_api_attributes():

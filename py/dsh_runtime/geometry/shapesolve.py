@@ -27,7 +27,7 @@ API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _K
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 import json
 import math
@@ -43,8 +43,8 @@ MASK_MODES = ("auto", "alpha", "otsu", "luma")
 
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("shapesolve.py 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "geometry.shapesolve")
 
 _j = _KIT.j
 

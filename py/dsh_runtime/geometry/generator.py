@@ -81,8 +81,8 @@ if CLEAN_SCENE and bpy is not None:
 POSTLUDE = """# ---- dsh generator postlude（运行器注入：产出回执）----
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("generator 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
 
 
 def _dsh_receipt():
@@ -115,8 +115,8 @@ _dsh_receipt()
 # 修：模块顶层直接用 _KIT，但此前**只有 POSTLUDE 字符串里**才有它的定义 ⇒ 纯 python 导入必炸
 # （Blender 侧靠 preload 命名空间串味掩盖了）。这里显式解析一次，缺失就明确报错。
 _KIT = getattr(sys.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("generator 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入；纯 python 路径由 tests 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
 
 _j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():

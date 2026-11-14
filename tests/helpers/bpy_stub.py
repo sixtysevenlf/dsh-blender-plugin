@@ -324,6 +324,22 @@ def install():
             def __truediv__(self, scalar):
                 return Vector(value / scalar for value in self.values)
 
+            def normalized(self):
+                length = sum(value * value for value in self.values) ** 0.5 or 1.0
+                return Vector(value / length for value in self.values)
+
+            @property
+            def length(self):
+                return sum(value * value for value in self.values) ** 0.5
+
+            def dot(self, other):
+                return sum(a * b for a, b in zip(self.values, other))
+
+            def cross(self, other):
+                a, b, c = self.values
+                x, y, z = other
+                return Vector((b * z - c * y, c * x - a * z, a * y - b * x))
+
             @property
             def x(self):
                 return self.values[0]
@@ -355,6 +371,49 @@ def install():
         mathutils.Matrix = type("Matrix", (), {})
         mathutils.Euler = type("Euler", (), {})
         sys.modules["mathutils"] = mathutils
+
+    if "mathutils.bvhtree" not in sys.modules:
+        # Importers touch `mathutils.bvhtree.BVHTree` at module import; the cold
+        # import sweep (3.1) only needs the symbol to exist.
+        bvhtree = types.ModuleType("mathutils.bvhtree")
+
+        class BVHTree:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+
+            @staticmethod
+            def FromPolygons(*args, **kwargs):
+                return BVHTree()
+
+        bvhtree.BVHTree = BVHTree
+        bvhtree.FromPolygons = BVHTree.FromPolygons
+        sys.modules["mathutils.bvhtree"] = bvhtree
+        setattr(sys.modules["mathutils"], "bvhtree", bvhtree)
+
+    if "bmesh" not in sys.modules:
+        # Same: `import bmesh` at module scope must not require Blender.
+        bmesh = types.ModuleType("bmesh")
+
+        class BMesh:
+            def __init__(self, *args, **kwargs):
+                self.verts = []
+                self.edges = []
+                self.faces = []
+
+            def from_mesh(self, *_args, **_kwargs):
+                return self
+
+            def to_mesh(self, *_args, **_kwargs):
+                return None
+
+            def free(self):
+                return None
+
+        bmesh.new = lambda: BMesh()
+        bmesh.from_edit_mesh = lambda mesh: BMesh()
+        bmesh.update_edit_mesh = lambda mesh, *args, **kwargs: None
+        bmesh.types = types.SimpleNamespace(BMVert=object, BMEdge=object, BMFace=object, BMesh=BMesh)
+        sys.modules["bmesh"] = bmesh
 
     return bpy
 

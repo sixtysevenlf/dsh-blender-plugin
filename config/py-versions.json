@@ -19,11 +19,11 @@
     },
     "calib": {
       "version": "2.1.0",
-      "sha256": "d8bf45be31c620b7000a924245bb3240ffe0f7c1834cfb0fe21887f0077e2d29"
+      "sha256": "8180cde7d6572814ff1449ec2eac3b812f36684318f8be1a97b9b316fc927fcb"
     },
     "clearance": {
-      "version": "2.0.0",
-      "sha256": "1254ecbf892bae40cc305365a69df13a85082c9aad4dab2f36c2e1f949866baa"
+      "version": "2.1.0",
+      "sha256": "4bf6b506f9506ab72453d07f3f46b2809cf130f3e2bbd08ea37d0ab86f775672"
     },
     "contract": {
       "version": "3.0.0",
@@ -38,12 +38,12 @@
       "sha256": "6dda56b70cb5b34afb1dd4f2d315cc4ce1e6f952b46952e94c34949f5e779cde"
     },
     "evalharness": {
-      "version": "2.0.0",
-      "sha256": "778d386acf5fa3ebe2a7cb5273c123ca68fc349b0310c54ec03258646d2ee9bc"
+      "version": "2.1.0",
+      "sha256": "b68fbb1870883308a9010d37b80608500d67624f6a427e276e893ca598b12e51"
     },
     "faceeval": {
       "version": "2.0.0",
-      "sha256": "df2b8faefcb64c0f02e2f6e0d23ce0232b8c13e0c347ddd70e76ef2174fb790a"
+      "sha256": "da4b5ad5fca9bcfad1a028943b11043a3f307ad03f1fdf28f1a742da84153513"
     },
     "gate": {
       "version": "3.0.0",
@@ -51,35 +51,35 @@
     },
     "generator": {
       "version": "2.0.0",
-      "sha256": "8657a528f390137f56a0872d7728d64a462be81569aab8616626d7dd1ed00da1"
+      "sha256": "6d809c281c14fa890becc036ecdae78e87b517f6cd27ea694310db8b7d8abb3c"
     },
     "geo": {
-      "version": "2.1.0",
-      "sha256": "f827214f4261d0258790dd07af533a298835aaa3c0d54c18e79d08762d32964e"
+      "version": "2.2.0",
+      "sha256": "6871821d3eb9f8cfabfec4a71da4c3a42a3c108186964ef3c5320952df440f6e"
     },
     "human": {
       "version": "2.0.0",
-      "sha256": "0d11741a153c75454a7ad760c22e63963cfb384ad053b9481a989f1d288f6134"
+      "sha256": "b601e837dfd8a0ae60625488d411e0207c9ac654235aef053580238a3003c62d"
     },
     "imgtools": {
       "version": "3.0.0",
       "sha256": "e8283d29821382a2ade353b7edb69955de221ef49ee36c00716ab3d63eb6d1b8"
     },
     "kit": {
-      "version": "1.0.0",
-      "sha256": "843ca59984570c0cab7266117644fe221c142c56ed6894122b435e15a2295603"
+      "version": "1.1.0",
+      "sha256": "3d545b8003bf7b014653129bb2498d5a924353df72c5ae5dd948e10979f842f1"
     },
     "material": {
       "version": "2.0.0",
-      "sha256": "730eb1caea20c5d66718a902adc0c1547f5e253148e288f2e5d0b937d7072c64"
+      "sha256": "ca391be7fe81f61235ec20fe0649f9d631f9b64f010653fce0656b2e4f36e289"
     },
     "mesh_fix": {
       "version": "2.0.0",
-      "sha256": "de1f6c69969608eef7d6c50866b62c3d7f89f8509f3781c8e6f019cd4748dfac"
+      "sha256": "8074248d9ff7783f6129d8a1156a7837157e9db56254654b8bb1a0e05590864d"
     },
     "montage": {
       "version": "2.1.0",
-      "sha256": "31eec25e6763bf57cdfeee223c1ca81ce7d735a2b947497ceeafd40a51376d95"
+      "sha256": "9ebd91b4306b3b50e21c60b68e1ee388067fa22b227cc943505039371836011d"
     },
     "motion": {
       "version": "3.0.0",
@@ -90,28 +90,28 @@
       "sha256": "5c1896ee06ec971e8c8b4bd5762a57aeff529642ca819d7e7d170cf46fc25cc3"
     },
     "open3d_check": {
-      "version": "1.0.0",
-      "sha256": "193bc1f305aa6d7d97bcfa429a4e6a532db60e40e7b3fe27796242a98f7369ed"
+      "version": "1.1.0",
+      "sha256": "112dd21ffc5f6186ee28e20bcd8adda6cefc2e7090558164422f14f489497458"
     },
     "perf": {
       "version": "2.1.0",
-      "sha256": "f80900cd65c4d7e87e2db6b5dfcacbd752cf22f06088c14dc91e00265d3b2d74"
+      "sha256": "7b0ca5af1e15e84732cd75b9541282fd6751fadcb14eb8387b5264c99514640a"
     },
     "pipeline": {
-      "version": "2.0.0",
-      "sha256": "496fb521cd491af5afcaaa97a47061e5ab2f69b5149ec2c391ed56ef9b012ba0"
+      "version": "2.1.0",
+      "sha256": "9a63f5a21b17c39956f01b7698d15650c1f2b397d6bf0c670bad6ef226a94ce6"
     },
     "planner": {
       "version": "2.1.0",
-      "sha256": "fd3717c9bd0cbf36fa25e570edc6f76cc51721ea2f7dab2fe278ff50e8458db1"
+      "sha256": "5279305ad5e370a74aa9e0312e100c6d29aac2b23f04604fafbae223b27387b5"
     },
     "presets": {
       "version": "2.1.0",
-      "sha256": "9237da806f45058618c5b623c43e190f1efc3efe1324607b91adb67bf616bcb5"
+      "sha256": "2a60927514b26822d3ebe3c03f3cb8702a4580f1d41cd07f69eee2bd27fb4d8d"
     },
     "printcheck": {
       "version": "2.0.0",
-      "sha256": "b2e38bb69268979cce94a5e41a0ed76650c2ba4b84df2d10b1217a27e58b7765"
+      "sha256": "8c1cdc1b1748b8e1e76cf6965dd0c221178e999c5c2ad0486f48498731a04767"
     },
     "qc": {
       "version": "3.0.0",
@@ -123,23 +123,23 @@
     },
     "render_guard": {
       "version": "2.0.0",
-      "sha256": "924c440886222ceac8a6cbd9d926394843f2f80110eadfa6166a381ac746dff7"
+      "sha256": "e16b42245799cadb631643287d4fa57dd022cac52291b1926dc5d6966cbe8204"
     },
     "runner": {
       "version": "2.0.0",
-      "sha256": "8cd1423d399f05b892165333b82bdef217a49a0777f85d9330c15fc8998f97ae"
+      "sha256": "abf0269ff9460fd7f4feba74277e4ff29baa531891adafe0bb75357ea4c644e2"
     },
     "sculpt": {
       "version": "2.0.0",
-      "sha256": "16c8ce39c3ec95b4e94ff92459a7a08093aef3e4894da7377debf8ecc554df50"
+      "sha256": "7ea0c43a28fee0575383e010f24db757193b0081271728f9be753b2136e550db"
     },
     "shapegen": {
       "version": "2.0.0",
-      "sha256": "e2689bae483665f5b9cd878d90cd84d63dba613dc519b07d9d2d9654ce977d68"
+      "sha256": "d0b3ea02dfe23d42f02bec1725a19eca92719b175dd70ed8575c3c9112e7ea4a"
     },
     "shapesolve": {
-      "version": "2.1.0",
-      "sha256": "ecbe765e6a147207f2ffd627f053bba0a77be6bfe7352e4fcfe242c3377f467a"
+      "version": "2.2.0",
+      "sha256": "402c749a0c886c2d6ee353a9ede5175e13b80ec2e4a0494419e15f995d80c0dd"
     },
     "surface": {
       "version": "3.0.0",
@@ -147,15 +147,15 @@
     },
     "sweep": {
       "version": "2.0.0",
-      "sha256": "1e13ffc392fb5c73348a158fb08290236ebc0176b09e46c0c1c4197f9daa1fc5"
+      "sha256": "a7450be53f53cbca0c5222cf3b7b3a249ffc09697ae8fdf6218593001d47a286"
     },
     "txn": {
       "version": "2.1.0",
-      "sha256": "6a520fadd2bc44b447f45891987dc04cf3286af9e0a8db69ecdc0c7f2cf83b62"
+      "sha256": "8c671a01f4189298e59a7a996b6a8e3d8f068537dbf9515f2d092533d6081bb0"
     },
     "uv_tools": {
       "version": "2.0.0",
-      "sha256": "e9b53de18afecec6a7b7a460c6b89f93b53d980c0d5c6f24add47cbe33b0b642"
+      "sha256": "f22cee45ca73b393a1e5c9d099f98499238f05ed04178c12480cfd7557412f57"
     },
     "vehicle": {
       "version": "3.0.0",
@@ -170,8 +170,8 @@
       "sha256": "01f29ad62012e6b493a775ba31382c38c1a0e361c045dba659f269e7567a4362"
     },
     "worker": {
-      "version": "1.0.0",
-      "sha256": "fb18c711387a4a483385032dead8845fb6772351f48681e69b5dbfa24ade4366"
+      "version": "1.1.0",
+      "sha256": "9b998a3dde3702e33aa512f02fe24175065f65fee3ee1bac9960cb56ce701cf1"
     }
   }
 }

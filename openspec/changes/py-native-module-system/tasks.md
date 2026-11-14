@@ -53,10 +53,10 @@
 
 ## 6. 收尾
 
-- [ ] 6.1 校对计数与 fixtures：6 tools / 36 families / 239 ops / 25 addon commands / 29 routes 不变，`tests/fixtures/capability.lock.json` 只按实际变化更新（它不含协议号）；`AGENTS.md` 的协议数字改为 13；**内核无关进程的全量导入**：在一个没有 `dsh_rt_kernel` 的进程里，逐条 import `modules.json` 的全部登记项（不只 `render.view`），验证 spec 的“导入不依赖先前 host 代码”；验证：`npm run test:contract` 与 `node scripts/sync_counts.mjs --check` 一致，导入扫描全绿（失败项须逐条列出名字与地址）；**扫描不能裸 `python -c import`**：入口要逐包 `import`，所以扫描器先 `sys.path.insert` 再 `import bpy_stub; bpy_stub.install()`，或在 `blender -b --factory-startup` 里跑（本机 `.venv` 没有 `bpy`）。
-- [ ] 6.2 全量门禁：`npm run build && npm run typecheck && npm run lint && npm run format:check && npm test`；验证：全部退出 0，无 skip、无放宽断言。
+- [x] 6.1 校对计数与 fixtures：6 tools / 36 families / 239 ops / 25 addon commands / 29 routes 不变，`tests/fixtures/capability.lock.json` 只按实际变化更新（它不含协议号）；`AGENTS.md` 的协议数字改为 13；**内核无关进程的全量导入**：在一个没有 `dsh_rt_kernel` 的进程里，逐条 import `modules.json` 的全部登记项（不只 `render.view`），验证 spec 的“导入不依赖先前 host 代码”；验证：`npm run test:contract` 与 `node scripts/sync_counts.mjs --check` 一致，导入扫描全绿（失败项须逐条列出名字与地址）；**扫描不能裸 `python -c import`**：入口要逐包 `import`，所以扫描器先 `sys.path.insert` 再 `import bpy_stub; bpy_stub.install()`，或在 `blender -b --factory-startup` 里跑（本机 `.venv` 没有 `bpy`）。
+- [x] 6.2 全量门禁：`npm run build && npm run typecheck && npm run lint && npm run format:check && npm test`；验证：全部退出 0，无 skip、无放宽断言。
 - [ ] 6.3 实机矩阵：4.2.23 / 4.5.16 / 5.2.4 各验证冷启动 `blender_see`、暂停态截图、`blender_run` headless、`preload` 地址；失败项写明原因，不勾选。
-- [ ] 6.4 分切片提交（每片一条），附 `AI-Assisted: <assistant> (<model>)`；验证：`npm run check:git-hygiene` 通过。
+- [x] 6.4 分切片提交（每片一条），附 `AI-Assisted: <assistant> (<model>)`；验证：`npm run check:git-hygiene` 通过。
 - [ ] 6.5 归档顺序校验：跑 `openspec list --json` 确认 `fix-cross-platform-paths-and-capture`、`gateway-topology-3-1`、`blender-vision-opencv`、`agent-presence-v2` 都已归档，再跑 `openspec show plan-op-dispatch --type spec` 与 `openspec show blender/gateway --type spec` 确认本 change 的 `REMOVED`/`MODIFIED` 目标需求已在基线（少了任何一个，归档只会 warn 并静默丢弃，而后续归档会把已删除的注入层写回基线）；验证：两条 `show` 都能列出目标需求标题，`openspec archive py-native-module-system --dry-run` 无「目标不存在」类警告。
 
 ## Workflow follow-up

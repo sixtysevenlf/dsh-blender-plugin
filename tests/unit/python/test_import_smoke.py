@@ -18,6 +18,8 @@ Real behaviour is exercised by tests/unit/python/test_*.py (logic) and
 tests/e2e/blender (inside Blender). This file never claims Blender coverage.
 """
 import importlib
+import os
+import subprocess
 import importlib.util
 import sys
 import types
@@ -98,18 +100,37 @@ def test_importable_modules_expose_documented_entry_points(booted_runtime):
         assert not missing, f"{name} lost {missing}"
 
 
-def test_blender_only_dependencies_fail_by_name(booted_runtime, monkeypatch):
-    # Honest boundary: these import bmesh/numpy and cannot run outside Blender.
-    # The assertion pins the dependency name instead of skipping silently.
-    # A developer venv may also carry numpy for type checking; simulate its
-    # absence so the boundary is still exercised rather than skipped.
-    numpy_installed = importlib.util.find_spec("numpy") is not None
+def test_blender_only_dependencies_fail_by_name():
+    # Honest boundary: these modules *import* anywhere since 3.1 (API tables are
+    # constants), but their bodies still need bmesh/numpy. A fresh interpreter
+    # without the bpy stub pins the missing dependency name instead of skipping.
     for name, dependency in BLENDER_ONLY.items():
-        if dependency == "numpy" and numpy_installed:
-            monkeypatch.setitem(sys.modules, "numpy", None)
-        with pytest.raises(ModuleNotFoundError) as excinfo:
-            importlib.import_module(name)
-        assert excinfo.value.name == dependency, f"{name} failed for {excinfo.value.name!r}, expected {dependency!r}"
+        code = chr(10).join(
+            [
+                "import sys",
+                "sys.path[:0] = [%r, %r]" % (str(PACKAGE_ROOT), str(ROOT / "tests" / "helpers")),
+                "import bpy_stub",
+                "bpy_stub.install()",
+                # Strip the Blender-only modules the stub provides: the point is
+                # to see the *dependency name* the module body needs.
+                "for gone in ('bmesh', 'mathutils.bvhtree'):",
+                "    sys.modules.pop(gone, None)",
+                "sys.modules['numpy'] = None",
+                "import dsh_runtime.%s" % name.split("dsh_runtime.", 1)[1],
+            ]
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(ROOT),
+            env={**os.environ, "PYTHONPATH": str(PACKAGE_ROOT), "PYTHONIOENCODING": "utf-8"},
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode != 0, f"{name} imported outside Blender"
+        assert "ModuleNotFoundError" in result.stderr and dependency in result.stderr, (
+            name,
+            result.stderr[-400:],
+        )
 
 
 def test_domain_module_is_the_only_implementation(booted_runtime):

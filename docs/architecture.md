@@ -297,7 +297,9 @@ domains may import it, and the application domains never import each other. Cros
 need a bpy scene or a delivery context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay
 runtime lookups through `K.api("<domain>.<module>")`, which is why those edges do not appear in the import
 graph. A module under `py/dsh_runtime` that is not listed in a layer fails `npm run check:python-imports`
-until its domain is declared; the package-root helpers `_paths_live` and `_migration` are the declared exceptions.
+until its domain is declared; the package-root helpers `_paths_live` (path facts), `_migration`
+(retired attributes), `_kit` (cold-import placeholder) and `_session` (session records) are the declared
+exceptions.
 
 ## 5. Blender addon (extension/dsh_blender_bridge/)
 
@@ -395,8 +397,9 @@ Python scope and import boundaries are enforced at three points:
   foundation layer: the five application domains (`geometry`, `assembly`, `render`, `export`, `animation`)
   may import it, and never import each other — cross-domain services stay `K.api("<domain>.<module>")`
   lookups. The layers contract is exhaustive: a module under `py/dsh_runtime` that is not listed fails the
-  contract, and the two package-root helpers `_paths_live` (path facts) and `_migration` (retired-attribute
-  hints) are the only declared exceptions. The two
+  contract; the only declared exceptions are the package-root helpers `_paths_live` (path facts),
+  `_migration` (retired-attribute hints), `_kit` (cold-import placeholder) and `_session` (session
+  records). The two
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means

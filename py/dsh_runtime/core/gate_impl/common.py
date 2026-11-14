@@ -68,8 +68,8 @@ import bpy as bpy
 
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("gate 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "core.gate")
 
 
 def _kernel():

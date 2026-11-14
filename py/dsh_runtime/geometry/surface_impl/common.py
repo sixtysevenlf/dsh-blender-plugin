@@ -50,8 +50,8 @@ PFX = "SURF_"
 
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("surface.py 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "geometry.surface")
 
 _j = _KIT.j
 

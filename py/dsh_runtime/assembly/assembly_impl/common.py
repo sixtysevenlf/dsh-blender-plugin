@@ -74,8 +74,8 @@ UNIT_MM_PER_UNIT = {"mm": 1000.0, "cm": 10.0, "m": 1.0}
 
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("assembly.py 需要共享内核 kit（由 KERNEL_BOOTSTRAP 注入）")
+from dsh_runtime import _kit  # noqa: E402  （冷导入占位）
+_KIT = _kit.or_placeholder(_KIT, "assembly.assembly")
 
 # 4.1：core 是底层域 —— assembly 直接 import，不走 K.api 服务定位。
 from dsh_runtime.core import audit as _core_audit  # noqa: E402
