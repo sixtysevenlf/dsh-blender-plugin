@@ -28,6 +28,8 @@ export interface HandshakeConnection {
   epoch: number
   instance: AddonHandshake | null
   lastSeen: number
+  /** Last `settings_update` revision sent on this connection (resets with the epoch). */
+  settingsRev?: number
 }
 
 export interface HandshakeHost<C extends HandshakeConnection> {
@@ -217,7 +219,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
       connectedAt: Date.now(),
       lastSeen: Date.now(),
       epoch: conn.epoch,
-      settings: settingsViewOf(ack),
+      settings: settingsViewOf(ack, conn.epoch),
     }
     // No second `handshake_ok`: the add-on already has the payload and starts
     // serving right after its ack. This call emits the readiness event.
@@ -234,14 +236,49 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     }
     const view = this.host.view(instanceId)
     if (!view || !view.settings) return
+    // A stale ack (older revision, or a previous connection's epoch) must not
+    // move the view backwards; a duplicate revision is a no-op, not an error.
+    if (parsed.ack.epoch && parsed.ack.epoch !== view.settings.epoch) return
+    // Revision 0 means "no ordering information" (an older add-on); apply it,
+    // otherwise the first update after a host restart would be silently lost.
+    if (parsed.ack.settings_rev > 0) {
+      if (parsed.ack.settings_rev < view.settings.settings_rev) return
+      if (parsed.ack.settings_rev === view.settings.settings_rev) return
+    }
     mergeSettings(view.settings, parsed.ack)
+    view.settings.settings_rev = Math.max(view.settings.settings_rev, parsed.ack.settings_rev)
     view.lastSeen = Date.now()
     this.host.event({
       type: 'settings_updated',
       instanceId,
       applied: parsed.ack.applied,
       failed: parsed.ack.failed,
+      settings_rev: parsed.ack.settings_rev,
     })
+  }
+
+  /**
+   * Send a diff as `settings_update`; returns the revision it was sent under or
+   * 0 when the instance cannot take one (not registered, no in-flight settings).
+   */
+  updateSettings(conn: C | null, settings: Record<string, unknown>): number {
+    if (!conn || !conn.instance) return 0
+    const view = this.host.view(conn.instance.instanceId)
+    if (!view || !view.settings) return 0
+    const rev = (conn.settingsRev || 0) + 1
+    conn.settingsRev = rev
+    this.host.sendFrame(conn, {
+      type: 'settings_update',
+      settings,
+      settings_rev: rev,
+      epoch: conn.epoch,
+    })
+    this.host.event({
+      type: 'settings_update_sent',
+      instanceId: conn.instance.instanceId,
+      settings_rev: rev,
+    })
+    return rev
   }
 
   // -- rejections --------------------------------------------------------
@@ -306,11 +343,14 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
 }
 
 /** Copy an ack into the view so later update-acks can merge into it. */
-export function settingsViewOf(ack: SettingsAck): AddonSettingsView {
+export function settingsViewOf(ack: SettingsAck, epoch = 0): AddonSettingsView {
   return {
+    settings_rev: 0,
+    epoch,
     root: ack.runtime.root,
     form: ack.runtime.form,
     manifest_mismatch: ack.runtime.manifest_mismatch,
+    stale_tree: (ack.runtime.stale_tree || []).slice(),
     manifest_ms: ack.runtime.manifest_ms,
     import_ms: ack.runtime.import_ms,
     applied: ack.applied.slice(),

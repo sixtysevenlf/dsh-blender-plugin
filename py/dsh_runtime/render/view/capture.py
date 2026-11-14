@@ -8,6 +8,7 @@ from .diagnostics import (
     _coverage,
     _empty_frame_note,
     _objects_in_frame,
+    _receipt_extras,
     _scene_bbox,
 )
 from .gui import _find_view3d
@@ -218,7 +219,7 @@ def capture(spec_json):
         # 近空帧/显式 diagnostics 才补跑诊断（原实现这里连调两次 _scene_bbox，403 物体 ~18 ms×2）。
         need_diag_r = bool(s.get("diagnostics")) or int(size) < EMPTY_PNG_BYTES
         bbox_r = _scene_bbox() if need_diag_r else None
-        return _j({"ok": True, "mode": mode, "path": path, "bytes": size,
+        early = {"ok": True, "mode": mode, "path": path, "bytes": size,
                    "width": s["width"], "height": s["height"], "fallback_from": err,
                    "diagnostics": need_diag_r,
                    "coverage_estimate": None, "scene_bbox": bbox_r,
@@ -228,7 +229,9 @@ def capture(spec_json):
                               "proj": [[round(v, 6) for v in r] for r in make_proj_matrix(
                                   s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
                                   s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])]},
-                   "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s})
+                 "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
+        early.update(_receipt_extras(s, readback, t0))
+        return _j(early)
     n = write_png(path, s["width"], s["height"], rgba)
     need_diag = bool(s.get("diagnostics")) or int(n) < EMPTY_PNG_BYTES
     if need_diag:
@@ -255,6 +258,7 @@ def capture(spec_json):
                                    s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"]))]},
            "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
     out.update(extra)
+    out.update(_receipt_extras(s, readback, t0))
     return _j(out)
 
 

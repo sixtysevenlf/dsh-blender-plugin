@@ -66,6 +66,7 @@ export async function startFakeWsAddon(options) {
 
   let closed = false
   const requests = []
+  const frames = []
   let readyResolve
   let readyReject
   const ready = new Promise((resolve, reject) => {
@@ -131,6 +132,7 @@ export async function startFakeWsAddon(options) {
       readyReject(new Error('handshake rejected: ' + JSON.stringify(msg)))
       return
     }
+    frames.push(msg)
     if (msg.type === 'protocol_error') return
     if (msg.type === 'heartbeat' || msg.type === 'pong') return
     if (typeof msg.requestId !== 'string') return
@@ -166,6 +168,7 @@ export async function startFakeWsAddon(options) {
   return {
     instanceId,
     requests,
+    frames,
     ready,
     /** Raw frame for main-thread settings updates and other post-handshake messages. */
     sendRaw(message) {

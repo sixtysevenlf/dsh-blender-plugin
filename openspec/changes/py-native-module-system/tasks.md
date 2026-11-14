@@ -42,14 +42,14 @@
 
 ## 5. 会话通道铺开（切片 5，全部增量、不再动协议号）
 
-- [ ] 5.1 `engine.default`：host 的 `planEngine` 以会话值为默认，四处 EEVEE 版本门读同一偏好；**本任务闭环该块**：`settings` schema 加 `engine` 键、host 发送、addon 主线程应用并在 `pending` 后补 `settings_update_ack`；验证：`job-queue.test.ts` 与 `test_engine_compat.py` 全绿，且「默认值」不再有第二份副本。
-- [ ] 5.2 `capture`：dispatcher 与 addon 暂停态路径读同一组默认值（overlays/background/color_management/shading）；**本任务闭环该块**：`settings` schema 加 `capture` 键、host 发送、addon 主线程应用并回 ack；验证：两路径回执记录相同设置，实机暂停态截图与该设置一致。
-- [ ] 5.3 `diagnostics`：`readback_probe="always"` 时每次 capture 都探测，`timings` 决定回执是否带分段耗时；**本任务闭环该块**：`settings` schema 加 `diagnostics` 键、host 发送、addon 连接线程应用并回 ack（该块不读 `bpy`）；验证：addon 单测断言探针调用次数与回执字段来自会话值。
-- [ ] 5.4 `features`：能力协商双向传播，未知能力只降级不上报为失败；**本任务闭环该块**：`settings` schema 加 `features` 键、host 发送、addon 连接线程应用并回 ack；验证：单测断言旧 addon 收到新键时 `ignored` 含该键且连接保持。
-- [ ] 5.5 `settings_update` 与 `settings_rev`：差量发送、只应用变化键、回执带 `epoch` 与 revision；`settings_rev` **以连接 `epoch` 为作用域**（`runtime/transport/addon-ws.ts:72,274,466`），新连接从 1 起，addon 对新 epoch 重开一组 revision（重复应用同值为 no-op，报 `applied`），否则 host 重启后的第一次更新会被单调守卫静默丢掉；验证：单测断言未变更键不重新应用，旧 host 写下的回执没有 `settings_rev` 时按 0 处理（不回退、不报错），且 epoch 递增后 rev 1 的更新会被应用。
-- [ ] 5.6 `doctor`：逐实例逐键显示 applied/pending/ignored/failed/blocked_by 与 `manifest_ms`/`import_ms`（整数毫秒），`runtime` 失败时该实例标为不可用于暂停态截图；验证：`doctor` 单测覆盖五种状态，实机输出含 `python: ok … ms` 或失败码与 `fix`。
+- [x] 5.1 `engine.default`：host 的 `planEngine` 以会话值为默认，四处 EEVEE 版本门读同一偏好；**本任务闭环该块**：`settings` schema 加 `engine` 键、host 发送、addon 主线程应用并在 `pending` 后补 `settings_update_ack`；验证：`job-queue.test.ts` 与 `test_engine_compat.py` 全绿，且「默认值」不再有第二份副本。
+- [x] 5.2 `capture`：dispatcher 与 addon 暂停态路径读同一组默认值（overlays/background/color_management/shading）；**本任务闭环该块**：`settings` schema 加 `capture` 键、host 发送、addon 主线程应用并回 ack；验证：两路径回执记录相同设置，实机暂停态截图与该设置一致。
+- [x] 5.3 `diagnostics`：`readback_probe="always"` 时每次 capture 都探测，`timings` 决定回执是否带分段耗时；**本任务闭环该块**：`settings` schema 加 `diagnostics` 键、host 发送、addon 连接线程应用并回 ack（该块不读 `bpy`）；验证：addon 单测断言探针调用次数与回执字段来自会话值。
+- [x] 5.4 `features`：能力协商双向传播，未知能力只降级不上报为失败；**本任务闭环该块**：`settings` schema 加 `features` 键、host 发送、addon 连接线程应用并回 ack；验证：单测断言旧 addon 收到新键时 `ignored` 含该键且连接保持。
+- [x] 5.5 `settings_update` 与 `settings_rev`：差量发送、只应用变化键、回执带 `epoch` 与 revision；`settings_rev` **以连接 `epoch` 为作用域**（`runtime/transport/addon-ws.ts:72,274,466`），新连接从 1 起，addon 对新 epoch 重开一组 revision（重复应用同值为 no-op，报 `applied`），否则 host 重启后的第一次更新会被单调守卫静默丢掉；验证：单测断言未变更键不重新应用，旧 host 写下的回执没有 `settings_rev` 时按 0 处理（不回退、不报错），且 epoch 递增后 rev 1 的更新会被应用。
+- [x] 5.6 `doctor`：逐实例逐键显示 applied/pending/ignored/failed/blocked_by 与 `manifest_ms`/`import_ms`（整数毫秒），`runtime` 失败时该实例标为不可用于暂停态截图；验证：`doctor` 单测覆盖五种状态，实机输出含 `python: ok … ms` 或失败码与 `fix`。
 
-- [ ] 5.7 重载：`K.reload("<domain>.<module>")` 按地址弹出该包前缀下的 `sys.modules` 条目后重新 import（不用 `importlib.reload`，它不重载子模块），回执带新 `__version__`；**哈希清单与 `versions` 是两件事**：前者证明磁盘完整，后者证明进程在跑哪一版；`versions` 与 `sys.modules` 里的 `loaded_versions` 不一致（改过代码但进程仍跑旧版）时写入回执并显示在 `doctor`；**磁盘与进程不一致的具体处置**：若手握手时 `manifest` 与 `sys.modules` 里的 `loaded_versions` 不同（用户就地替换了 `py/` 而 Blender 仍在跑旧代码），ack **不得报 `applied`**，回执写 `stale_tree` 并让 `doctor` 提示 `K.reload()`；已绑定的旧模块对象不会自动换成新的，**记入文档并让回执显示新版本**（这是前缀清理的固有边界，不是 bug）。验证：单测断言子模块被替换、未重载的包仍报自己的版本、重载后 `K.api()` 返回新对象；实机改一行源码重载后下一次调用运行新代码。
+- [x] 5.7 重载：`K.reload("<domain>.<module>")` 按地址弹出该包前缀下的 `sys.modules` 条目后重新 import（不用 `importlib.reload`，它不重载子模块），回执带新 `__version__`；**哈希清单与 `versions` 是两件事**：前者证明磁盘完整，后者证明进程在跑哪一版；`versions` 与 `sys.modules` 里的 `loaded_versions` 不一致（改过代码但进程仍跑旧版）时写入回执并显示在 `doctor`；**磁盘与进程不一致的具体处置**：若手握手时 `manifest` 与 `sys.modules` 里的 `loaded_versions` 不同（用户就地替换了 `py/` 而 Blender 仍在跑旧代码），ack **不得报 `applied`**，回执写 `stale_tree` 并让 `doctor` 提示 `K.reload()`；已绑定的旧模块对象不会自动换成新的，**记入文档并让回执显示新版本**（这是前缀清理的固有边界，不是 bug）。验证：单测断言子模块被替换、未重载的包仍报自己的版本、重载后 `K.api()` 返回新对象；实机改一行源码重载后下一次调用运行新代码。
 
 ## 6. 收尾
 

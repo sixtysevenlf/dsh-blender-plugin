@@ -5,7 +5,12 @@ import {
   gatewayInstances,
 } from '../../transport/addon-ws.js'
 import type { AddonHandshakeError, AddonInstanceView } from '../../transport/addon-ws.js'
-import { ambiguousDiagnosis, handshakeDiagnosis, noAddonDiagnosis } from './doctor-addon.js'
+import {
+  ambiguousDiagnosis,
+  handshakeDiagnosis,
+  noAddonDiagnosis,
+  settingsReport,
+} from './doctor-addon.js'
 import { FLAGS_CODE, REGION_CODE } from '../flags.js'
 import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
@@ -265,21 +270,7 @@ async function gatewayDoctor(
         protocol_from: 'gateway',
         fix: '无需处理',
         region: s.region,
-        settings: instance.settings
-          ? {
-              root: instance.settings.root,
-              form: instance.settings.form,
-              manifest_ms: instance.settings.manifest_ms,
-              import_ms: instance.settings.import_ms,
-              loaded_modules: Object.keys(instance.settings.loaded_versions).length,
-              applied: instance.settings.applied,
-              pending: instance.settings.pending,
-              ignored: instance.settings.ignored,
-              failed: instance.settings.failed,
-              blocked: instance.settings.blocked,
-              updated_at: instance.settings.updated_at,
-            }
-          : null,
+        settings: settingsReport(instance.settings),
       },
       readiness: s.readiness,
       metrics: metricsView(E),

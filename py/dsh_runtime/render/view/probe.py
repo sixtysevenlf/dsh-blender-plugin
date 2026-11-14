@@ -42,14 +42,22 @@ def _probe_texture_readback(size=_PROBE_SIZE, color=_PROBE_COLOR):
         off.free()
 
 
+def _probe_cadence():
+    """``settings.diagnostics.readback_probe``：``once`` 复用本次进程的结论，``always`` 每次重探。"""
+    from dsh_runtime import _session
+
+    return "always" if _session.value("diagnostics", "readback_probe", "once") == "always" else "once"
+
+
 def _readback_probe(force=False):
-    """本进程读回是否可信；结论挂在 K 上，注入重建后不必重探。"""
+    """本进程读回是否可信；``once`` 时结论挂在 K 上，注入重建后不必重探。"""
     k = _kernel()
     cache = getattr(k, "dsh_view_readback", None) if k is not None else None
     if not isinstance(cache, dict):
         cache = _PROBE_CACHE
         if k is not None:
             k.dsh_view_readback = cache
+    force = bool(force) or _probe_cadence() == "always"
     if not force and isinstance(cache.get("result"), dict):
         return cache["result"]
     try:

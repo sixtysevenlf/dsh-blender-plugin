@@ -130,6 +130,7 @@ export interface AddonSettingsView {
   form: 'posix' | 'drive' | 'unc'
   /** Keys whose bytes differed from the host manifest; non-empty rejects readiness. */
   manifest_mismatch: string[]
+  stale_tree: { key: string; disk: string; loaded: string }[]
   manifest_ms: number
   import_ms: number
   applied: string[]
@@ -141,6 +142,10 @@ export interface AddonSettingsView {
   loaded_versions: Record<string, string>
   /** When the last main-thread `settings_update_ack` landed (0 before one arrives). */
   updated_at: number
+  /** Last applied revision; scoped to `epoch` (决策 9 第 5 条) */
+  settings_rev: number
+  /** Connection epoch the revision belongs to. */
+  epoch: number
 }
 
 export interface AddonInstanceView {

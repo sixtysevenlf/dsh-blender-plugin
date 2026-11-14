@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
-import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
   CFG,
@@ -15,7 +14,7 @@ import {
   wslToWin,
 } from '../../../runtime/config.js'
 import { PATH_GUARD } from '../../../runtime/engine.js'
-import { PATH_HELPERS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
+import { ENV_SETTINGS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
 import { pkgPath } from '../../helpers/pkg'
 
 // issue #11 / #32 / #33: the plug-in was written for "WSL + Windows Blender".
@@ -155,7 +154,8 @@ describe('macOS branch (runs only on macOS)', () => {
     expect((CFG as any).workDirWin).toBe(wd)
     expect(describeConfig({}).distro).toBeNull()
     expect(PATH_GUARD).toBe('')
-    expect(PATH_HELPERS).toContain('if True: return str(p)')
+    // 3.1：路径事实走会话 settings（`_paths_live`），不再有 PATH_HELPERS 字符串。
+    expect(ENV_SETTINGS.os).toBe('macos')
     expect(WIN_TMP.startsWith('/')).toBe(true)
     expect(WSL_TMP.startsWith('/')).toBe(true)
     expect(blenderJoin(wd, 'frame.png').includes('\\')).toBe(false)
@@ -172,21 +172,16 @@ describe('macOS branch (runs only on macOS)', () => {
     // environment gaps must fail loudly (and be rerun), never become a
     // silent green. A macOS runner without python3/python is an environment error.
     const python = pythonAvailable()
-    expect(python, 'macOS PATH_HELPERS probe needs python3 or python on PATH').not.toBeNull()
-    const probe = path.join(os.tmpdir(), 'dsh_mac_paths_probe.py')
-    fs.writeFileSync(probe, PATH_HELPERS, 'utf8')
+    expect(python, 'macOS _paths_live probe needs python3 or python on PATH').not.toBeNull()
     const driver = [
       'import sys, types, json',
-      "bpy = types.ModuleType('bpy')",
-      "bpy.data = types.SimpleNamespace(filepath='/Users/someone/projects/scene.blend')",
-      "sys.modules['bpy'] = bpy",
-      'class KMod: pass',
-      'K = KMod()',
-      "ns = {'bpy': bpy, 'K': K}",
-      'exec(compile(open(' + JSON.stringify(probe) + ').read(), "ph.py", "exec"), ns)',
-      "wp, wl, bd = ns['_dsh_win_path'], ns['_dsh_wsl_path'], ns['_dsh_blend_path']",
+      'sys.path.insert(0, ' + JSON.stringify(pkgPath('py')) + ')',
+      'from dsh_runtime import _paths_live as P',
+      "P.configure({'os': 'macos', 'distro': 'macOS', 'home': '/Users/someone'})",
+      "K = types.ModuleType('dsh_rt_kernel')",
+      'P.install(K)',
       "cases = ['/Users/someone/projects/out.png', '/abs/x.py', 'rel/script.py']",
-      "print(json.dumps({'win': {c: wp(c) for c in cases}, 'wsl': {c: wl(c) for c in cases}, 'blend': bd('rel/script.py')}))",
+      "print(json.dumps({'win': {c: P.win_path(c) for c in cases}, 'wsl': {c: P.wsl_path(c) for c in cases}, 'blend': P.blend_path('rel/script.py')}))",
     ].join(NL)
     const r = spawnSync(python as string, ['-c', driver], { encoding: 'utf8', timeout: 30000 })
     expect(r.status, String(r.stderr)).toBe(0)

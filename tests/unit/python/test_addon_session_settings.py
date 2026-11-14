@@ -22,6 +22,7 @@ bpy_stub.install()
 settings_apply = importlib.import_module("extension.dsh_blender_bridge.settings_apply")
 settings_manifest = importlib.import_module("extension.dsh_blender_bridge.settings_manifest")
 server_module = importlib.import_module("extension.dsh_blender_bridge.server")
+settings_channel = importlib.import_module("extension.dsh_blender_bridge.settings_channel")
 
 
 @pytest.fixture(autouse=True)
@@ -326,7 +327,7 @@ def test_runtime_failure_blocks_the_other_keys(tmp_path):
     session = settings_apply.SettingsSession()
     payload = _payload(_make_package(tmp_path / "real"))
     payload["runtime"]["root"] = str(tmp_path / "absent")
-    payload["engine"] = {"executable": "C:/blender.exe"}
+    payload["engine"] = {"default": "eevee"}
     with _CleanSysModules():
         ack, pending = session.apply_payload(payload)
     assert ack["failed"][0]["key"] == "runtime"
@@ -338,22 +339,25 @@ def test_runtime_failure_blocks_the_other_keys(tmp_path):
 def test_main_thread_keys_are_deferred_and_applied_later(tmp_path, monkeypatch):
     root = _make_package(tmp_path)
     payload = _payload(root)
-    payload["engine"] = {"executable": "C:/blender.exe"}
-    payload["capture"] = {"mode": "view"}
+    payload["engine"] = {"default": "eevee"}
+    payload["capture"] = {"shading": "SOLID", "overlays": False}
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         ack, pending = session.apply_payload(payload)
         assert ack["pending"] == ["engine", "capture"]
         assert pending == {
-            "engine": {"executable": "C:/blender.exe"},
-            "capture": {"mode": "view"},
+            "engine": {"default": "eevee"},
+            "capture": {"shading": "SOLID", "overlays": False},
         }
         ok, error = session.apply_main("engine", pending["engine"])
         assert ok is True and error is None
-        assert session.engine == {"executable": "C:/blender.exe"}
+        assert session.engine == {"default": "eevee"}
         ok, error = session.apply_main("capture", pending["capture"])
         assert ok is True and error is None
-        assert session.capture == {"mode": "view"}
+        assert session.capture["shading"] == "SOLID"
+        assert session.capture["overlays"] is False
+        assert settings_apply.LAST_ENGINE == {"default": "eevee"}
+        assert settings_apply.LAST_CAPTURE["shading"] == "SOLID"
         ok, error = session.apply_main("nope", {})
         assert ok is False and "nope" in error
 
@@ -361,7 +365,7 @@ def test_main_thread_keys_are_deferred_and_applied_later(tmp_path, monkeypatch):
 def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
     root = _make_package(tmp_path)
     payload = _payload(root)
-    payload["engine"] = {"executable": "C:/blender.exe"}
+    payload["engine"] = {"default": "eevee"}
     server = server_module.DSHBlenderBridgeServer()
 
     class _Connection:
@@ -378,6 +382,9 @@ def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
         ack = connection.messages[0]["settings"]
         assert ack["applied"] == ["runtime"]
         assert ack["pending"] == ["engine"]
+        assert ack["ignored"] == [] or all(
+            item["key"] == "env" for item in ack["ignored"]
+        )
         assert server.settings.ack["runtime"]["root"] == str(root)
 
         server._flush_pending_settings(connection.send_text)
@@ -493,3 +500,58 @@ def test_install_creates_no_files_besides_bytecode(tmp_path):
     assert ack["applied"] == ["runtime"], ack
     assert not pending
     assert snapshot() == before
+
+
+def test_stale_tree_lists_modules_whose_disk_version_moved(tmp_path):
+    """改盘上源码却不 reload 时，ack 要指出哪些模块的已加载版本落后。"""
+    root = _make_package(tmp_path / "pkg")
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        first, _ = session.apply_payload(_payload(root))
+        importlib.import_module("dsh_runtime.core.one")
+        assert first["runtime"]["stale_tree"] == []
+        (root / "dsh_runtime" / "core" / "one.py").write_text(
+            '"""one.""""'"'"'\n__version__ = "1.1.0"\n'"'"'"', encoding="utf-8"
+        )
+        second, _ = session.apply_payload(_payload(root))
+    assert second["runtime"]["stale_tree"] == [
+        {"key": "core/one", "disk": "1.1.0", "loaded": "1.0.0"}
+    ]
+
+
+def test_note_update_reports_unchanged_keys_without_reapplying(tmp_path):
+    """差量发送的落点：同值只回 `applied`，不再进主线程队列。"""
+    root = _make_package(tmp_path / "pkg")
+    channel = settings_channel.SettingsChannel()
+    with _CleanSysModules():
+        assert channel.apply_handshake(_payload(root), lambda text: None)
+        accepted, changed = channel.note_update(7, 1, {"engine": {"default": "eevee"}})
+        assert accepted is True
+        assert changed == ["engine"]
+        channel.flush_pending(send=lambda text: None)
+        assert channel.ack["applied"].count("engine") == 1
+        assert channel.epoch == 7
+        assert channel.revision == 1
+
+        accepted, changed = channel.note_update(7, 2, {"engine": {"default": "eevee"}})
+        assert accepted is True
+        assert changed == []
+        channel.flush_pending(send=lambda text: None)
+        assert channel.ack["applied"].count("engine") == 1
+        assert channel.revision == 2
+
+
+def test_note_update_restarts_the_revision_series_on_a_new_epoch(tmp_path):
+    """host 重启后第一个更新是 rev 1 / 新 epoch，不能被单调守卫丢掉。"""
+    root = _make_package(tmp_path / "pkg")
+    channel = settings_channel.SettingsChannel()
+    with _CleanSysModules():
+        channel.apply_handshake(_payload(root), lambda text: None)
+        assert channel.note_update(7, 5, {"capture": {"shading": "SOLID"}})[0] is True
+        assert channel.revision == 5
+        # Same revision on a new epoch is a fresh connection, not a duplicate.
+        accepted, changed = channel.note_update(8, 1, {"capture": {"shading": "RENDERED"}})
+        assert accepted is True
+        assert changed == ["capture"]
+        assert channel.epoch == 8
+        assert channel.revision == 1

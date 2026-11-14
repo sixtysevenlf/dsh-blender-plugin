@@ -30,6 +30,15 @@ class SettingsChannel(object):
         self.ack = None
         self.error = ""
         self.pending = {}
+        # 决策 9 第 5 条：版本号只在连接 epoch 内递增；换 epoch 重新开始
+        # restarts the series at 1, so a host restart is never mistaken for a
+        # duplicate revision.
+        self.epoch = 0
+        self.revision = 0
+        #: 已生效的键值（握手 + 后续更新），用来把「同值」识别成 no-op。
+        self.applied_values = {}
+        #: 收到但值未变的键：回执仍报 applied，却不抛给主线程。
+        self.unchanged = []
 
     # -- connection thread ---------------------------------------------------
     def apply_handshake(self, payload, send):
@@ -40,6 +49,12 @@ class SettingsChannel(object):
         when the ack reached the Gateway.
         """
         self.pending = {}
+        self.epoch = 0
+        self.revision = 0
+        #: 已生效的键值（握手 + 后续更新），用来把「同值」识别成 no-op。
+        self.applied_values = {}
+        #: 收到但值未变的键：回执仍报 applied，却不抛给主线程。
+        self.unchanged = []
         try:
             ack, pending = self._session.apply_payload(payload)
         except settings_apply.SettingsApplyError as exc:
@@ -50,6 +65,8 @@ class SettingsChannel(object):
         else:
             self.ack = ack
             self.error = ""
+            self.applied_values = dict(payload)
+            self.applied_values.update({k: v for k, v in pending.items()})
             self.pending = dict(pending)
             runtime = ack.get("runtime") or {}
             print("DSH Blender Bridge: settings applied=%s pending=%s ignored=%s failed=%s"
@@ -66,11 +83,44 @@ class SettingsChannel(object):
             return False
         return True
 
+    def note_update(self, epoch, revision, settings):
+        """Queue one `settings_update`; duplicate revisions are ignored.
+
+        Returns ``(accepted, changed_keys)``. An identical value is still
+        reported ``applied`` (re-applying is a no-op, not a failure), but it is
+        not queued again — the main thread would otherwise flicker the same
+        scene state on every diff.
+        """
+        if not isinstance(settings, dict):
+            return False, []
+        epoch = int(epoch or 0)
+        revision = int(revision or 0)
+        if epoch and epoch != self.epoch:
+            self.epoch = epoch
+            self.revision = 0
+        if revision and revision <= self.revision:
+            return False, []
+        self.revision = max(self.revision, revision)
+        changed = []
+        unchanged = []
+        for key, value in settings.items():
+            if key not in settings_apply.CONNECTION_KEYS and key not in settings_apply.MAIN_KEYS:
+                continue
+            if self.applied_values.get(key) == value:
+                unchanged.append(key)
+                continue
+            self.pending[key] = value
+            self.applied_values[key] = value
+            changed.append(key)
+        self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
+        return True, changed
+
     # -- main thread ---------------------------------------------------------
     def flush_pending(self, send=None):
         """Apply deferred keys on the main thread and answer `settings_update_ack`."""
         pending, self.pending = self.pending, {}
-        if not pending:
+        unchanged, self.unchanged = self.unchanged, []
+        if not pending and not unchanged:
             return
         if send is None:
             send = self._send_provider() if self._send_provider else None
@@ -78,8 +128,9 @@ class SettingsChannel(object):
                 # Keep the keys for the next tick instead of dropping them: a
                 # dropped `engine` would leave doctor guessing at a stale value.
                 self.pending.update(pending)
+                self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
                 return
-        applied = []
+        applied = list(unchanged)
         failed = []
         for key, value in pending.items():
             ok, error = self._session.apply_main(key, value)
@@ -96,7 +147,13 @@ class SettingsChannel(object):
                 if not any(entry["key"] == item["key"] for entry in self.ack["failed"]):
                     self.ack["failed"].append(item)
             self.ack["loaded_versions"] = settings_manifest.loaded_versions()
-        body = {"type": "settings_update_ack", "applied": applied, "failed": failed}
+        body = {
+            "type": "settings_update_ack",
+            "applied": applied,
+            "failed": failed,
+            "settings_rev": self.revision,
+            "epoch": self.epoch,
+        }
         if self.ack is not None:
             body["loaded_versions"] = self.ack.get("loaded_versions") or {}
         try:

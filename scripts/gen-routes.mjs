@@ -110,9 +110,7 @@ export function validateRouting(config, manifest = { modules: {}, nonAddresses: 
           const [domain, name] = addr.split('.')
           if (name.endsWith('_impl'))
             add(
-              'preload entry ' +
-                addr +
-                ' points at an implementation package, not a public module',
+              'preload entry ' + addr + ' points at an implementation package, not a public module',
             )
           else if (manifest.modules[name] !== domain)
             add('preload entry ' + addr + ' is not an address in py/dsh_runtime/modules.json')

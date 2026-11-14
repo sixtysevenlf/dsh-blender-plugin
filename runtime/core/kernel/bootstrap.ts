@@ -82,7 +82,11 @@ export const KERNEL_BOOTSTRAP = [
   'from dsh_runtime import _paths_live',
   // 无会话（无头 / worker）时用启动方写入的同一份事实；有会话时 install() 优先会话记录。
   '_paths_live.install(K, env=' + JSON.stringify(ENV_SETTINGS) + ',',
-  '                    out_dir=' + JSON.stringify(WIN_TMP) + ', runtime_dir=' + JSON.stringify(blenderPath(PY_ROOT)) + ')',
+  '                    out_dir=' +
+    JSON.stringify(WIN_TMP) +
+    ', runtime_dir=' +
+    JSON.stringify(blenderPath(PY_ROOT)) +
+    ')',
   'DSH_OUT = K.out_dir',
   'DSH_WIN = K.win_path',
   'DSH_WSL = K.wsl_path',

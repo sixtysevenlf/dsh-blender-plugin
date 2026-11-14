@@ -11,6 +11,7 @@ import { IS_WIN, blenderPath } from '../../config.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
 import { BLENDER_EXE } from '../../paths.js'
+import { engineDefault } from '../../settings-values.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from './render-passes-script.js'
 import {
   JobParamError,
@@ -194,7 +195,7 @@ export function buildJobArgs(
     if (file) args.push(mapPath(file))
     // An unknown engine is rejected before Blender starts; the aliases become a
     // version gate so the same call works on 4.2-4.9 and 5.x.
-    const engine = planEngine(params.engine)
+    const engine = planEngine(params.engine, engineDefault())
     const renderParams = { ...params, output: plan.blenderOutput }
     // --python-exit-code: the fixed entry runs as --python-expr here too, so an
     // uncaught Python error (e.g. a bad parameter) must fail the job instead of

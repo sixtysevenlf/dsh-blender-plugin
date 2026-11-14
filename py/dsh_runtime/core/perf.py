@@ -21,6 +21,8 @@ PERF_VERSION = 1
 
 
 import sys as _sys_kit
+
+from dsh_runtime.core import engine as _engine
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 if _KIT is None:
     raise RuntimeError("perf 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
@@ -397,13 +399,9 @@ def _dsh_perf_apply_eevee(args=None):
     before = {"engine": sc.render.engine, "rt": getattr(ee, "use_raytracing", None),
               "samples": getattr(ee, "taa_render_samples", None)}
     applied = []
-    # 4.2–4.9 的标识是 BLENDER_EEVEE_NEXT，5.0 起又改回 BLENDER_EEVEE；名字不对时枚举
-    # setter 抛 TypeError/ValueError。旧代码把它吞进 except，光追与采样就静默没了。
-    # 版本门在前，被拒绝时换另一个名字再试，两个都不行才报错并点名两个。
-    if (4, 2, 0) <= bpy.app.version < (5, 0, 0):
-        order = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")
-    else:
-        order = ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
+    # EEVEE 标识只由 core.engine 解析（4.2–4.9 是 BLENDER_EEVEE_NEXT，5.0 起改回）；
+    # 名字不对时枚举 setter 抛 TypeError/ValueError，旧代码吞掉就静默丢了光追/采样。
+    order = _engine.eevee_order(bpy.app.version)
     tried, eng_err, eng_ok = [], None, False
     for name in order:
         tried.append(name)

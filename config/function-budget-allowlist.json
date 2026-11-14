@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-14T04:40:38.058Z",
+  "generatedAt": "2026-11-14T06:30:18.723Z",
   "functions": [
     {
       "file": "extension/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -483,7 +483,7 @@
     {
       "file": "py/dsh_runtime/core/worker.py",
       "name": "_engine_setup",
-      "lines": 93,
+      "lines": 88,
       "classification": "linear-pipeline",
       "reason": "bpy adapter: applies EEVEE engine identifier plus samples/raytracing/shadow settings, and now names both identifiers when the enum setter rejects each in turn.",
       "owner": "runtime",
@@ -751,21 +751,21 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "py/dsh_runtime/render/view/capture.py",
+      "name": "capture",
+      "lines": 112,
+      "classification": "dispatch-table",
+      "reason": "View capture entry: one branch per mode (viewport/current/camera/render) around a shared PNG/diagnostics tail.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "py/dsh_runtime/render/view/host.py",
       "name": "host_pick",
       "lines": 88,
       "classification": "integration-io",
       "reason": "Viewport raycast adapter: click deprojection plus bpy ray_cast and object fallback.",
       "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "py/dsh_runtime/render/view/capture.py",
-      "name": "capture",
-      "lines": 109,
-      "classification": "dispatch-table",
-      "reason": "View capture entry: one branch per mode (viewport/current/camera/render) around a shared PNG/diagnostics tail.",
-      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {

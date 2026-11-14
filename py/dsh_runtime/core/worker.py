@@ -101,13 +101,8 @@ def _engine_setup(gpu_mode, engine="eevee"):
         info["after"] = {"engine": sc.render.engine}
         return info
     ee = getattr(sc, "eevee", None)
-    # 4.2–4.9 的标识是 BLENDER_EEVEE_NEXT，5.0 起又改回 BLENDER_EEVEE；名字不对时枚举
-    # setter 抛 TypeError/ValueError。旧代码把它吞进 except，光追与采样就静默没了。
-    # 版本门在前，被拒绝时换另一个名字再试，两个都不行才报错并点名两个。
-    if (4, 2, 0) <= bpy.app.version < (5, 0, 0):
-        order = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")
-    else:
-        order = ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
+    # EEVEE 标识只由 core.engine 解析（4.2–4.9 是 BLENDER_EEVEE_NEXT，5.0 起改回）。
+    order = _engine.eevee_order(bpy.app.version)
     tried, eng_err, eng_ok = [], None, False
     for name in order:
         tried.append(name)

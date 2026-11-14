@@ -49,14 +49,12 @@ export const ALLOWED = new Map([
     'runtime/vision/installer.ts',
     'OpenCV 安装探针在 venv 里跑（pip / 版本检查），那时 dsh_runtime 还不可导入。',
   ],
-  [
-    'runtime/vision/python-detect.ts',
-    '解释器探测脚本在选 Python 之前执行，同理不能依赖包根。',
-  ],
+  ['runtime/vision/python-detect.ts', '解释器探测脚本在选 Python 之前执行，同理不能依赖包根。'],
 ])
 
 const SOURCE_LINE = /^'((?:\\.|[^'\\])*)',?$/
-const PYTHONISH = /^(\s*(def |class |import |from |print\(|for |if |elif |else:|try:|except |while |with |#)|[A-Za-z_][A-Za-z0-9_]*\s*=\s*)/
+const PYTHONISH =
+  /^(\s*(def |class |import |from |print\(|for |if |elif |else:|try:|except |while |with |#)|[A-Za-z_][A-Za-z0-9_]*\s*=\s*)/
 const JOIN = /\.join\(\s*['"`]\\n['"`]\s*\)/
 
 function walk(dir, out = []) {

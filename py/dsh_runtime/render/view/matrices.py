@@ -79,6 +79,30 @@ def _vec3(value, fallback=None):
         raise ValueError("坐标需要三个数：%r" % (value,))
 
 
+def _capture_default(name):
+    """会话默认值（``settings.capture``）；没有 add-on 时返回 None。"""
+    from dsh_runtime import _session
+
+    return _session.value("capture", name)
+
+
+def _engine_ident():
+    """``settings.engine.default`` → 渲染标识；空偏好保留场景引擎语义（None）。"""
+    from dsh_runtime import _session
+    from dsh_runtime.core import engine as _engine_mod
+
+    pref = _engine_mod.normalize(_session.value("engine", "default", ""))
+    if pref == "eevee":
+        import bpy
+
+        return _engine_mod.eevee_order(bpy.app.version)[0]
+    if pref == "cycles":
+        return "CYCLES"
+    if pref == "workbench":
+        return "BLENDER_WORKBENCH"
+    return None
+
+
 def _spec(spec):
     s = dict(spec or {})
     frm = s.get("from") or s.get("loc") or s.get("location")
@@ -102,11 +126,15 @@ def _spec(spec):
         "mode": str(s.get("mode", "viewport")),
         "camera": s.get("camera"),
         "max_size": int(s.get("max_size") or 0),
-        "engine": str(s.get("engine", "BLENDER_WORKBENCH")),
-        "shading": s.get("shading"),
-        "overlays": s.get("overlays"),
-        "color_management": bool(s.get("color_management", True)),
-        "background": bool(s.get("background", True)),
+        # 会话默认值只在调用方没写时才生效：暂停态路径没有 per-call 参数，
+        # dispatcher 的显式参数仍然优先（两条路径因此记录同一组生效值）。
+        "engine": str(s.get("engine") or _engine_ident() or "BLENDER_WORKBENCH"),
+        "shading": s.get("shading") or _capture_default("shading"),
+        "overlays": s["overlays"] if "overlays" in s else _capture_default("overlays"),
+        "color_management": bool(
+            s["color_management"] if "color_management" in s else _capture_default("color_management")
+        ),
+        "background": bool(s["background"] if "background" in s else _capture_default("background")),
         "path": str(s.get("path") or WIN_DEFAULT),
         "area": None if s.get("area") is None else int(s.get("area")),
         "clear": s.get("clear", [0.05, 0.05, 0.05, 1.0]),

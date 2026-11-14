@@ -447,6 +447,17 @@ class DSHBlenderBridgeServer(*command_mixins()):
             if fix:
                 print("DSH Blender Bridge: fix: %s" % fix)
             return
+        if message_type == "settings_update":
+            accepted, changed = self.settings.note_update(
+                message.get("epoch"), message.get("settings_rev"), message.get("settings")
+            )
+            if not accepted:
+                # 重复 revision（或 epoch 回退）：不重新应用，也不回 ack —— 首个 ack
+                # 已经覆盖它；回两个 ack 会让宿主把同一次更新记两遍。
+                print("DSH Blender Bridge: ignoring a duplicate settings_update")
+                return
+            print("DSH Blender Bridge: settings_update queued for %s" % changed)
+            return
         if message_type in HANDSHAKE_MESSAGE_TYPES:
             print("DSH Blender Bridge: ignoring a post-handshake %r message" % message_type)
             return

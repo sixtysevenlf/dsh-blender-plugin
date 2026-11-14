@@ -7,10 +7,9 @@ handshake carries the payload in ``handshake_ok`` and the add-on answers with
 
 * connection thread (no bpy): ``runtime`` — install the root, import
   ``dsh_runtime``, hash the tree and compare against the host manifest; ``env`` —
-  record the path facts ``_paths_live`` reads (``os`` / ``distro`` / ``home``).
-  ``diagnostics`` and ``features`` land with their consumers (slice 5); until
-  then they are reported ``ignored`` with a reason instead of acking a key
-  nobody reads.
+  record the path facts ``_paths_live`` reads (``os`` / ``distro`` / ``home``);
+  ``diagnostics`` and ``features`` — validated and recorded for the capture
+  probe and the degradation paths (both read them through ``_session``).
 * main thread (needs ``bpy.context``): ``engine`` and ``capture`` — queued and
   answered by ``settings_update_ack`` on the next timer tick.
 
@@ -30,18 +29,51 @@ from .gateway_schema import SETTINGS_SCHEMA
 
 CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features")
 MAIN_KEYS = ("engine", "capture")
-_UNWIRED = {
-    "diagnostics": "diagnostics 消费者在切片 5 才接入",
-    "features": "features 消费者在切片 5 才接入",
-}
-
-#: 最近一次应用到本进程的 ``settings.env``；``py/dsh_runtime/_paths_live.py`` 读它。
+#: 最近一次应用的值；``py/dsh_runtime/_session.py`` 从这里读（单向，只读）。
 LAST_ENV = None
+LAST_DIAGNOSTICS = None
+LAST_FEATURES = None
+LAST_ENGINE = None
+LAST_CAPTURE = None
+LAST_RUNTIME = None
+
+#: 本构建能提供的能力；``settings.features`` 里不在此集合的名字只降级。
+SUPPORTED_FEATURES = (
+    "settings.runtime",
+    "settings.engine",
+    "settings.capture",
+    "settings.diagnostics",
+    "reload",
+)
 
 
 def _env_facts(value):
     """Only the three facts ``_paths_live`` knows about, as plain strings."""
     return {key: str(value[key]) for key in ("os", "distro", "home") if value.get(key)}
+
+
+def _diagnostics_facts(value):
+    return {
+        "readback_probe": "always" if value.get("readback_probe") == "always" else "once",
+        "timings": bool(value.get("timings", False)),
+    }
+
+
+def _capture_facts(value):
+    shading = value.get("shading")
+    return {
+        "overlays": value.get("overlays") if isinstance(value.get("overlays"), bool) else None,
+        "background": bool(value.get("background", True)),
+        "color_management": bool(value.get("color_management", True)),
+        "shading": str(shading).upper() if isinstance(shading, str) and shading else None,
+    }
+
+
+def _feature_split(value):
+    requested = [str(item) for item in value or [] if str(item)]
+    known = [name for name in requested if name in SUPPORTED_FEATURES]
+    unknown = [name for name in requested if name not in SUPPORTED_FEATURES]
+    return known, unknown
 
 
 def _norm(path):
@@ -154,6 +186,7 @@ class SettingsSession(object):
             "blocked": [],
             "runtime": None,
             "loaded_versions": {},
+            "stale_tree": [],
         }
         pending = {}
         runtime = payload["runtime"]
@@ -176,12 +209,25 @@ class SettingsSession(object):
                 LAST_ENV = dict(self.env)
                 ack["applied"].append("env")
                 continue
+            if key == "diagnostics":
+                self.diagnostics = _diagnostics_facts(payload[key])
+                globals()["LAST_DIAGNOSTICS"] = dict(self.diagnostics)
+                ack["applied"].append("diagnostics")
+                continue
+            if key == "features":
+                known, unknown = _feature_split(payload[key])
+                self.features = known
+                globals()["LAST_FEATURES"] = list(known)
+                for name in unknown:
+                    ack["ignored"].append(
+                        {"key": "features." + name, "reason": "本构建不认识该能力，按降级处理"}
+                    )
+                if known:
+                    ack["applied"].append("features")
+                continue
             if key in MAIN_KEYS:
                 pending[key] = payload[key]
                 ack["pending"].append(key)
-                continue
-            if key in _UNWIRED:
-                ack["ignored"].append({"key": key, "reason": _UNWIRED[key]})
                 continue
             ack["ignored"].append({"key": key, "reason": "该构建没有 %s 的消费者" % key})
         if "env" not in payload:
@@ -189,18 +235,28 @@ class SettingsSession(object):
                 {"key": "env", "reason": "宿主未下发 env：路径辅助回退到启动方默认值"}
             )
         ack["loaded_versions"] = settings_manifest.loaded_versions()
+        global LAST_RUNTIME
+        LAST_RUNTIME = dict(ack["runtime"] or {})
         self.last_ack = ack
         return ack, pending
 
     def _install_runtime(self, runtime):
         root = runtime["root"]
-        local_manifest, _versions, manifest_ms = settings_manifest.build_manifest(root)
+        local_manifest, versions, manifest_ms = settings_manifest.build_manifest(root)
         import_ms = self._install_root(root)
         mismatch = settings_manifest.manifest_mismatch(runtime.get("manifest"), local_manifest)
+        loaded = settings_manifest.loaded_versions()
+        domains = settings_manifest.read_modules(root)
+        stale = [
+            {"key": "%s/%s" % (domains.get(name, "?"), name), "disk": version, "loaded": loaded[name]}
+            for name, version in sorted(versions.items())
+            if name in loaded and loaded[name] != version
+        ]
         return {
             "root": self.installed_root,
             "form": settings_manifest.form_of(root),
             "manifest_mismatch": mismatch,
+            "stale_tree": stale,
             "manifest_ms": manifest_ms,
             "import_ms": import_ms,
         }
@@ -251,9 +307,13 @@ class SettingsSession(object):
     def apply_main(self, key, value):
         """Apply one deferred key on Blender's main thread; returns (ok, error)."""
         if key == "engine":
-            self.engine = value
+            if not isinstance(value, dict) or "default" not in value:
+                return False, "engine 必须是含 default 的对象"
+            self.engine = {"default": str(value.get("default") or "")}
+            globals()["LAST_ENGINE"] = dict(self.engine)
             return True, None
         if key == "capture":
-            self.capture = value
+            self.capture = _capture_facts(value)
+            globals()["LAST_CAPTURE"] = dict(self.capture)
             return True, None
         return False, "no main-thread consumer for %s" % key

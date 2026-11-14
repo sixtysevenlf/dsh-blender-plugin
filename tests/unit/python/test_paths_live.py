@@ -174,6 +174,55 @@ def test_reload_modules_drops_user_modules_under_the_root(tmp_path):
         sys.modules.pop("user_pkg", None)
 
 
+def test_reload_address_drops_the_entry_and_its_impl(tmp_path):
+    """`K.reload("<domain>.<module>")` must drop the impl too — the package entry binds it."""
+    live = _load()
+    kernel = _kernel()
+    root = tmp_path / "pkg"
+    base = root / "dsh_runtime"
+    (base / "demo").mkdir(parents=True)
+    (base / "__init__.py").write_text('"""demo package."""\n', encoding="utf-8")
+    (base / "modules.json").write_text(
+        '{"version": 1, "domains": ["demo"], "modules": {"thing": "demo"}}', encoding="utf-8"
+    )
+    (base / "demo" / "__init__.py").write_text('"""demo."""\n', encoding="utf-8")
+    (base / "demo" / "thing").mkdir()
+    (base / "demo" / "thing" / "__init__.py").write_text(
+        '"""thing."""\n__version__ = "1.0.0"\nfrom .. import thing_impl\n', encoding="utf-8"
+    )
+    (base / "demo" / "thing_impl").mkdir()
+    (base / "demo" / "thing_impl" / "__init__.py").write_text('"""impl."""\n', encoding="utf-8")
+    sys.path.insert(0, str(root))
+    # 其它测试可能已导入真实的 dsh_runtime；包级缓存会让子模块解析到 repo 的 py/。
+    saved = {n: m for n, m in sys.modules.items() if n == "dsh_runtime" or n.startswith("dsh_runtime.")}
+    for name in saved:
+        sys.modules.pop(name, None)
+    try:
+        live.install(kernel, env={"os": "windows", "distro": "Ubuntu"}, runtime_dir=str(root))
+        assert importlib.import_module("dsh_runtime.demo.thing") is not None
+        (base / "demo" / "thing" / "__init__.py").write_text(
+            '"""thing."""\n__version__ = "1.1.0"\nfrom .. import thing_impl\n', encoding="utf-8"
+        )
+        assert live.reload_address("demo.thing") == "1.1.0"
+        assert "dsh_runtime.demo.thing_impl" not in sys.modules
+        assert importlib.import_module("dsh_runtime.demo.thing").__version__ == "1.1.0"
+    finally:
+        sys.path.remove(str(root))
+        for name in [n for n in sys.modules if n.startswith("dsh_runtime.demo")]:
+            sys.modules.pop(name, None)
+        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved)
+
+
+@pytest.mark.parametrize("addr", ["", "thing", "demo.thing.extra", "demo.thing_impl"])
+def test_reload_address_rejects_bad_addresses(addr):
+    live = _load()
+    live.install(_kernel(), env={"os": "windows", "distro": "Ubuntu"})
+    with pytest.raises(ValueError):
+        live.reload_address(addr)
+
+
 def test_progress_prints_one_line_json(capsys):
     live = _load()
     live.install(_kernel(), env={"os": "windows", "distro": "Ubuntu"})
@@ -187,3 +236,44 @@ def test_calling_helpers_before_install_is_explicit():
     live = _load()
     with pytest.raises(live.PathsNotInstalled):
         live.run("x.py")
+
+
+def test_reload_keeps_untouched_packages_and_returns_the_new_object(tmp_path):
+    """只有被点名的包前缀被弹出；`K.api()` 之后返回的是新导入的模块对象。"""
+    live = _load()
+    kernel = _kernel()
+    root = tmp_path / "pkg"
+    base = root / "dsh_runtime"
+    for name in ("one", "two"):
+        (base / "demo" / name).mkdir(parents=True)
+        (base / "demo" / name / "__init__.py").write_text(
+            '"""%s."""' % name + chr(10) + '__version__ = "1.0.0"' + chr(10) + 'API = {"name": "%s"}' % name + chr(10),
+            encoding="utf-8",
+        )
+    (base / "__init__.py").write_text('"""demo root."""' + chr(10), encoding="utf-8")
+    (base / "modules.json").write_text(
+        '{"version": 1, "domains": ["demo"], "modules": {"one": "demo", "two": "demo"}}',
+        encoding="utf-8",
+    )
+    sys.path.insert(0, str(root))
+    saved = {n: m for n, m in sys.modules.items() if n == "dsh_runtime" or n.startswith("dsh_runtime.")}
+    for name in saved:
+        sys.modules.pop(name, None)
+    try:
+        live.install(kernel, env={"os": "windows", "distro": "Ubuntu"}, runtime_dir=str(root))
+        kernel.api = lambda addr: importlib.import_module("dsh_runtime." + addr).API
+        first_one = kernel.api("demo.one")
+        first_two = kernel.api("demo.two")
+        (base / "demo" / "one" / "__init__.py").write_text(
+            '"""one."""' + chr(10) + '__version__ = "2.0.0"' + chr(10) + 'API = {"name": "one"}' + chr(10),
+            encoding="utf-8",
+        )
+        assert live.reload_address("demo.one") == "2.0.0"
+        assert kernel.api("demo.one") is not first_one
+        assert kernel.api("demo.two") is first_two
+        assert first_one["name"] == "one"
+    finally:
+        sys.path.remove(str(root))
+        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved)

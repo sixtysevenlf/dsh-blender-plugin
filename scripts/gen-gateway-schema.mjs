@@ -105,12 +105,40 @@ export function validateGatewaySchema(config) {
         if (!env || env.type !== 'object') {
           failures.push('settings.schema.properties.env must be an object')
         } else {
-          if (!Array.isArray(env.required) || !env.required.includes('os') || !env.required.includes('distro'))
+          if (
+            !Array.isArray(env.required) ||
+            !env.required.includes('os') ||
+            !env.required.includes('distro')
+          )
             failures.push('settings.schema.properties.env.required must include os and distro')
           const os = env.properties && env.properties.os
           if (!os || !Array.isArray(os.enum) || os.enum.join(',') !== 'windows,wsl,macos,linux')
             failures.push('settings.schema.properties.env.os.enum must be windows/wsl/macos/linux')
         }
+        const engine = schema.properties && schema.properties.engine
+        if (!engine || engine.type !== 'object' || engine.required?.join(',') !== 'default')
+          failures.push('settings.schema.properties.engine must require default')
+        else if (engine.properties?.default?.enum?.join(',') !== ',eevee,cycles,workbench')
+          failures.push(
+            "settings.schema.properties.engine.default.enum must be '',eevee,cycles,workbench",
+          )
+        const capture = schema.properties && schema.properties.capture
+        if (!capture || capture.type !== 'object' || capture.additionalProperties !== false)
+          failures.push('settings.schema.properties.capture must be a closed object')
+        else if (
+          capture.properties?.shading?.enum?.join(',') !== 'WIREFRAME,SOLID,MATERIAL,RENDERED'
+        )
+          failures.push('settings.schema.properties.capture.shading.enum is not the shading set')
+        const diagnostics = schema.properties && schema.properties.diagnostics
+        if (!diagnostics || diagnostics.additionalProperties !== false)
+          failures.push('settings.schema.properties.diagnostics must be a closed object')
+        else if (diagnostics.properties?.readback_probe?.enum?.join(',') !== 'once,always')
+          failures.push(
+            'settings.schema.properties.diagnostics.readback_probe.enum must be once/always',
+          )
+        const features = schema.properties && schema.properties.features
+        if (!features || features.type !== 'array')
+          failures.push('settings.schema.properties.features must be an array')
       }
     }
   }

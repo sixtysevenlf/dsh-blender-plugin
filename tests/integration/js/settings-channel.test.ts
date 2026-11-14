@@ -97,11 +97,17 @@ describe('settings channel (protocol 13)', () => {
         pending: ['engine'],
       }),
     })
-    await fake.ready
+    const ready = (await fake.ready) as { epoch: number }
     const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
     expect(view.settings?.pending).toEqual(['engine'])
 
-    fake.sendRaw({ type: 'settings_update_ack', applied: ['engine'], failed: [] })
+    fake.sendRaw({
+      type: 'settings_update_ack',
+      applied: ['engine'],
+      failed: [],
+      settings_rev: 1,
+      epoch: ready.epoch,
+    })
     const updated = await waitFor(() =>
       app.addonGateway.list().find((item) => item.settings?.updated_at),
     )
@@ -124,6 +130,107 @@ describe('settings channel (protocol 13)', () => {
       events.find((event) => event.type === 'settings_update_invalid'),
     )
     expect(String(invalid.error)).toContain('applied')
+    await fake.close()
+  })
+
+  it('pushes a settings_update whose revision is scoped to the connection epoch', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({ gatewayPort: port })
+    const ready = (await fake.ready) as { epoch: number }
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+
+    const rev = app.addonGateway.updateSettings(view.instanceId, { engine: { default: 'eevee' } })
+    expect(rev).toBe(1)
+    const sent = await waitFor(() =>
+      (fake.frames as Record<string, unknown>[]).find((frame) => frame.type === 'settings_update'),
+    )
+    expect(sent).toMatchObject({
+      settings_rev: 1,
+      epoch: ready.epoch,
+      settings: { engine: { default: 'eevee' } },
+    })
+
+    fake.sendRaw({
+      type: 'settings_update_ack',
+      applied: ['engine'],
+      failed: [],
+      settings_rev: 1,
+      epoch: ready.epoch,
+    })
+    const updated = await waitFor(() =>
+      app.addonGateway.list().find((item) => (item.settings?.settings_rev ?? 0) === 1),
+    )
+    expect(updated.settings?.applied).toContain('engine')
+    await fake.close()
+  })
+
+  it('ignores a stale or duplicated settings_update_ack', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({ gatewayPort: port })
+    const ready = (await fake.ready) as { epoch: number }
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    app.addonGateway.updateSettings(view.instanceId, { capture: { shading: 'SOLID' } })
+
+    const ack = {
+      type: 'settings_update_ack',
+      applied: ['capture'],
+      failed: [],
+      settings_rev: 1,
+      epoch: ready.epoch,
+    }
+    fake.sendRaw(ack)
+    const first = await waitFor(() =>
+      app.addonGateway.list().find((item) => (item.settings?.settings_rev ?? 0) === 1),
+    )
+    const updatedAt = first.settings?.updated_at
+
+    // Same revision again → duplicate; older revision on a new epoch → stale.
+    fake.sendRaw(ack)
+    fake.sendRaw({ ...ack, settings_rev: 0, epoch: ready.epoch + 1 })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const after = app.addonGateway.list()[0]
+    expect(after.settings?.settings_rev).toBe(1)
+    expect(after.settings?.updated_at).toBe(updatedAt)
+    expect(after.settings?.applied.filter((key) => key === 'capture')).toHaveLength(1)
+    await fake.close()
+  })
+
+  it('applies an ack without a revision as revision 0', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({ gatewayPort: port })
+    await fake.ready
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    app.addonGateway.updateSettings(view.instanceId, { engine: { default: 'workbench' } })
+
+    // An older add-on knows nothing about revisions; the update must still land.
+    fake.sendRaw({ type: 'settings_update_ack', applied: ['engine'], failed: [] })
+    const updated = await waitFor(() =>
+      app.addonGateway.list().find((item) => item.settings?.applied.includes('engine')),
+    )
+    expect(updated.settings?.settings_rev).toBe(0)
+    await fake.close()
+  })
+
+  it('carries stale_tree entries from the ack into the instance view', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({
+      gatewayPort: port,
+      settingsAck: (sent: SentSettings) => {
+        const ack = healthyAck(sent)
+        return {
+          ...ack,
+          runtime: {
+            ...(ack.runtime as Record<string, unknown>),
+            stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' }],
+          },
+        }
+      },
+    })
+    await fake.ready
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    expect(view.settings?.stale_tree).toEqual([
+      { key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' },
+    ])
     await fake.close()
   })
 

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   handshakeDiagnosis,
   handshakeHint,
+  settingsReport,
 } from '../../../../runtime/core/engine-api/doctor-addon.js'
 
 const rejection = (code: string) => ({
@@ -47,5 +48,60 @@ describe('doctor handshake diagnosis', () => {
     expect(view.upgrade_required).toBe(true)
     expect(String(view.summary)).toContain('addon 版本/协议不匹配')
     expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.1.0')
+  })
+})
+
+describe('doctor settings report', () => {
+  const view = (overrides: Record<string, unknown> = {}) => ({
+    root: 'D:/plugin/py',
+    form: 'drive' as const,
+    manifest_mismatch: [],
+    stale_tree: [],
+    manifest_ms: 22.4,
+    import_ms: 131.6,
+    settings_rev: 3,
+    epoch: 7,
+    applied: ['runtime', 'engine'],
+    pending: ['capture'],
+    ignored: [{ key: 'env', reason: '宿主未下发 env' }],
+    failed: [],
+    blocked: [],
+    loaded_versions: { one: '1.0.0', two: '1.0.0' },
+    updated_at: 42,
+    ...overrides,
+  })
+
+  it('reports every settings bucket and rounds the millisecond fields', () => {
+    const report = settingsReport(view() as never)
+    expect(report).toMatchObject({
+      present: true,
+      manifest_ms: 22,
+      import_ms: 132,
+      loaded_modules: 2,
+      applied: ['runtime', 'engine'],
+      pending: ['capture'],
+      settings_rev: 3,
+      epoch: 7,
+      paused_capture: true,
+    })
+    expect(report.ignored).toEqual([{ key: 'env', reason: '宿主未下发 env' }])
+  })
+
+  it('lists blocked keys with the key they depend on and stale modules', () => {
+    const report = settingsReport(
+      view({
+        blocked: [{ key: 'engine', by: 'runtime' }],
+        stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' }],
+        failed: [{ key: 'runtime', error: 'module file missing for core/x.py' }],
+      }) as never,
+    )
+    expect(report.blocked_by).toEqual({ engine: 'runtime' })
+    expect(report.stale_modules).toEqual(['core/audit'])
+    // A failed runtime means the tree never installed: no paused captures.
+    expect(report.paused_capture).toBe(false)
+  })
+
+  it('renders an instance without settings as absent, not as healthy', () => {
+    expect(settingsReport(null)).toEqual({ present: false })
   })
 })

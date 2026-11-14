@@ -69,3 +69,33 @@ export function ambiguousDiagnosis(ready: AddonInstanceView[]): Record<string, u
     error: 'ambiguous addon instance',
   }
 }
+
+/**
+ * Per-key settings view for one instance. doctor shows the five buckets as they
+ * are — a pending main-thread key is *not* applied, and a failed `runtime` means
+ * the tree never installed, so the instance cannot serve paused captures.
+ */
+export function settingsReport(settings: AddonInstanceView['settings']): Record<string, unknown> {
+  if (!settings) return { present: false }
+  const blockedBy = new Map(settings.blocked.map((row) => [row.key, row.by]))
+  return {
+    present: true,
+    root: settings.root,
+    form: settings.form,
+    settings_rev: settings.settings_rev,
+    epoch: settings.epoch,
+    manifest_ms: Math.round(settings.manifest_ms),
+    import_ms: Math.round(settings.import_ms),
+    loaded_modules: Object.keys(settings.loaded_versions).length,
+    stale_modules: settings.stale_tree.map((row) => row.key),
+    applied: settings.applied,
+    pending: settings.pending,
+    ignored: settings.ignored,
+    failed: settings.failed,
+    blocked: settings.blocked,
+    blocked_by: Object.fromEntries(blockedBy),
+    manifest_mismatch: settings.manifest_mismatch,
+    paused_capture: !settings.failed.some((row) => row.key === 'runtime'),
+    updated_at: settings.updated_at,
+  }
+}

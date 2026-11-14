@@ -85,6 +85,7 @@ def install(K, env=None, out_dir=None, runtime_dir=None):
     K.stage = stage
     K.progress = stage_emit
     K.reload_modules = reload_modules
+    K.reload = reload_address
     if out_dir is not None:
         K.out_dir = out_dir
     if runtime_dir is not None:
@@ -264,6 +265,59 @@ def reload_modules(prefixes=None, root=None):
             sys.modules.pop(name, None)
             purged.append(name)
     return {"purged": purged, "count": len(purged), "prefixes": pre, "root": root_abs}
+
+
+def _address_parts(addr):
+    text = str(addr or "").strip()
+    domain, _, name = text.partition(".")
+    if not domain or not name or "." in name:
+        raise ValueError('模块地址要写成 "<domain>.<module>"（例："render.qc"），收到 %r' % (addr,))
+    if name.endswith("_impl") or domain.endswith("_impl"):
+        raise ValueError("%s 是实现包，不是模块地址" % text)
+    return domain, name
+
+
+def _drop_bytecode(*paths):
+    """删掉这些模块目录下的 ``__pycache__``。
+
+    ``importlib.invalidate_caches()`` 只清目录列表，不清已写盘的 ``.pyc``；同一秒内
+    改源文件再 reload 会命中 mtime+size 相同的旧字节码（开发里的常见路径）。
+    """
+    import shutil
+
+    for path in paths:
+        base = os.path.dirname(os.path.abspath(path))
+        for root, dirs, _files in os.walk(base):
+            if "__pycache__" in dirs:
+                shutil.rmtree(os.path.join(root, "__pycache__"), ignore_errors=True)
+                dirs.remove("__pycache__")
+
+
+def reload_address(addr):
+    """``K.reload("<domain>.<module>")``：丢包前缀后重新导入，返回新模块的版本。
+
+    重新导入整条包前缀（``render.qc`` → ``dsh_runtime.render.qc`` +
+    ``dsh_runtime.render.qc_impl``），因为包入口 ``from ..qc_impl import …``
+    会把实现模块的名字绑进包命名空间；只清入口会拿到旧实现。
+    """
+    import importlib
+    import json
+
+    domain, name = _address_parts(addr)
+    prefixes = ("dsh_runtime.%s.%s" % (domain, name), "dsh_runtime.%s.%s_impl" % (domain, name))
+    purged = []
+    files = []
+    for module_name in list(sys.modules):
+        if any(module_name == p or module_name.startswith(p + ".") for p in prefixes):
+            files.append(getattr(sys.modules[module_name], "__file__", None))
+            sys.modules.pop(module_name, None)
+            purged.append(module_name)
+    _drop_bytecode(*[f for f in files if f])
+    importlib.invalidate_caches()
+    module = importlib.import_module("dsh_runtime.%s.%s" % (domain, name))
+    version = getattr(module, "__version__", None)
+    print("DSH_RELOAD " + json.dumps({"addr": str(addr), "purged": purged, "version": version}, ensure_ascii=False))
+    return version
 
 
 def stage_emit(name, **extra):

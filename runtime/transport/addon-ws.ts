@@ -79,6 +79,8 @@ interface Connection {
   fragmentBytes: number
   lastSeen: number
   closed: boolean
+  /** Last `settings_update` revision sent on this connection (0 before one). */
+  settingsRev?: number
 }
 
 export interface AddonGatewayOptions {
@@ -139,6 +141,15 @@ export class AddonGateway {
       heartbeatMs: this.heartbeatMs,
       settingsAckTimeoutMs: opts.settingsAckTimeoutMs,
     })
+  }
+
+  /**
+   * Push a settings diff to a connected instance (`settings_update`). The
+   * revision is scoped to the connection epoch, so a host restart cannot be
+   * mistaken for a duplicate revision. Returns the revision sent, or 0.
+   */
+  updateSettings(instanceId: string, settings: Record<string, unknown>): number {
+    return this.handshakeHost.updateSettings(this.connectionFor(instanceId), settings)
   }
 
   /** Attach the /addon WebSocket upgrade path to the Gateway HTTP server. */

@@ -7,6 +7,33 @@ from .matrices import make_proj_matrix, make_view_matrix
 EMPTY_PNG_BYTES = 8000
 
 
+def _receipt_extras(s, readback=None, started=None):
+    """回执里的会话事实：生效的 capture 设置、诊断开关、请求时附分段耗时。
+
+    暂停态路径没有 per-call 参数，回执必须记录“这次到底用了什么”，否则
+    dispatcher 与 add-on 两条路径无法对账。
+    """
+    from dsh_runtime import _session
+
+    out = {
+        "capture_settings": {
+            "shading": s.get("shading"),
+            "overlays": s.get("overlays"),
+            "background": bool(s.get("background")),
+            "color_management": bool(s.get("color_management")),
+            "engine": s.get("engine"),
+        },
+        "readback_probe": _session.value("diagnostics", "readback_probe", "once"),
+    }
+    if readback is not None:
+        out["readback"] = readback
+    if _session.value("diagnostics", "timings", False) and started is not None:
+        import time as _time
+
+        out["timings_ms"] = int((_time.perf_counter() - started) * 1000)
+    return out
+
+
 def _scene_bbox():
     """当前场景可见 mesh 的世界 bbox + 最长边（给"瞄空"自诊断建议用）。"""
     from mathutils import Vector

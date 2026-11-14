@@ -7,7 +7,10 @@
   "addon": {
     "protocol": 13,
     "version": "2.1.0",
-    "kinds": ["user-gui", "virtual-gui"],
+    "kinds": [
+      "user-gui",
+      "virtual-gui"
+    ],
     "wsPath": "/addon",
     "heartbeatMs": 15000,
     "deadMs": 45000,
@@ -17,7 +20,14 @@
     "defaultPort": 39877
   },
   "handshake": {
-    "requiredFields": ["instanceId", "kind", "version", "protocol", "project", "capabilities"],
+    "requiredFields": [
+      "instanceId",
+      "kind",
+      "version",
+      "protocol",
+      "project",
+      "capabilities"
+    ],
     "instanceId": "stable per Blender process",
     "project": "bpy.data.filepath or empty string"
   },
@@ -25,12 +35,20 @@
     "ackTimeoutMs": 20000,
     "schema": {
       "type": "object",
-      "required": ["runtime"],
+      "required": [
+        "runtime"
+      ],
       "additionalProperties": true,
       "properties": {
         "runtime": {
           "type": "object",
-          "required": ["root", "form", "manifest", "versions", "manifest_ms"],
+          "required": [
+            "root",
+            "form",
+            "manifest",
+            "versions",
+            "manifest_ms"
+          ],
           "additionalProperties": false,
           "properties": {
             "root": {
@@ -39,7 +57,11 @@
             },
             "form": {
               "type": "string",
-              "enum": ["posix", "drive", "unc"]
+              "enum": [
+                "posix",
+                "drive",
+                "unc"
+              ]
             },
             "manifest": {
               "type": "object",
@@ -73,25 +95,94 @@
         },
         "env": {
           "type": "object",
-          "required": ["os", "distro"],
+          "required": [
+            "os",
+            "distro"
+          ],
           "additionalProperties": false,
           "properties": {
-            "os": { "type": "string", "enum": ["windows", "wsl", "macos", "linux"] },
-            "distro": { "type": "string", "minLength": 1 },
-            "home": { "type": "string" }
+            "os": {
+              "type": "string",
+              "enum": [
+                "windows",
+                "wsl",
+                "macos",
+                "linux"
+              ]
+            },
+            "distro": {
+              "type": "string",
+              "minLength": 1
+            },
+            "home": {
+              "type": "string"
+            }
           }
         },
         "diagnostics": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "readback_probe": {
+              "type": "string",
+              "enum": [
+                "once",
+                "always"
+              ]
+            },
+            "timings": {
+              "type": "boolean"
+            }
+          }
         },
         "features": {
-          "type": "object"
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "engine": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "default"
+          ],
+          "properties": {
+            "default": {
+              "type": "string",
+              "enum": [
+                "",
+                "eevee",
+                "cycles",
+                "workbench"
+              ]
+            }
+          }
         },
         "capture": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "overlays": {
+              "type": "boolean"
+            },
+            "background": {
+              "type": "boolean"
+            },
+            "color_management": {
+              "type": "boolean"
+            },
+            "shading": {
+              "type": "string",
+              "enum": [
+                "WIREFRAME",
+                "SOLID",
+                "MATERIAL",
+                "RENDERED"
+              ]
+            }
+          }
         }
       }
     }

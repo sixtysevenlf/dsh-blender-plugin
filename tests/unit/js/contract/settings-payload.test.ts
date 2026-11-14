@@ -125,12 +125,12 @@ describe('buildSettings on the repository tree', () => {
     expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
     expect(runtime.manifest['modules.json']).toMatch(/^[0-9a-f]{64}$/)
     const moduleKeys = Object.keys(runtime.manifest).filter((key) => key !== 'modules.json')
-    expect(moduleKeys).toHaveLength(42)
+    expect(moduleKeys).toHaveLength(43)
     for (const key of moduleKeys) {
       expect(key).toMatch(/^[a-z]+\/[a-z0-9_]+(\.py|\/__init__\.py)$/)
       expect(runtime.manifest[key]).toMatch(/^[0-9a-f]{64}$/)
     }
-    expect(Object.keys(runtime.versions)).toHaveLength(42)
+    expect(Object.keys(runtime.versions)).toHaveLength(43)
     expect(runtime.manifest_ms).toBeGreaterThanOrEqual(0)
   })
 
@@ -247,6 +247,8 @@ describe('validateSettingsUpdateAck', () => {
       applied: ['engine'],
       failed: [],
       loaded_versions: { one: '1.0.0' },
+      settings_rev: 1,
+      epoch: 1,
     })
     expect(result).toMatchObject({ ok: true })
   })

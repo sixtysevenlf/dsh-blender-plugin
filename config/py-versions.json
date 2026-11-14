@@ -33,6 +33,10 @@
       "version": "3.0.0",
       "sha256": "abf1dabee966f4410b3e2e3a3e2da455bd5f8312ba2ea18ee5239070b332159d"
     },
+    "engine": {
+      "version": "1.0.0",
+      "sha256": "6dda56b70cb5b34afb1dd4f2d315cc4ce1e6f952b46952e94c34949f5e779cde"
+    },
     "evalharness": {
       "version": "2.0.0",
       "sha256": "778d386acf5fa3ebe2a7cb5273c123ca68fc349b0310c54ec03258646d2ee9bc"
@@ -91,7 +95,7 @@
     },
     "perf": {
       "version": "2.1.0",
-      "sha256": "8458e509fab5a897dc4bf57a70b435c55476b75001155e8b2a69b6006f18a312"
+      "sha256": "f80900cd65c4d7e87e2db6b5dfcacbd752cf22f06088c14dc91e00265d3b2d74"
     },
     "pipeline": {
       "version": "2.0.0",
@@ -159,7 +163,7 @@
     },
     "view": {
       "version": "2.2.0",
-      "sha256": "26b16428c93dc8a89f2627bac88b0b4550d9dcd0b730fee6a19d9b3f0a63c857"
+      "sha256": "88ecd5a7a12624fe9f0bb5cc260cd4d4efb818b3a57f00c8adfd88a49745b441"
     },
     "visualreport": {
       "version": "3.0.0",
@@ -167,7 +171,7 @@
     },
     "worker": {
       "version": "1.0.0",
-      "sha256": "1185cad0b82b28ed9c2e0ea2be0e62623b2455379074c6eeb9527c2260b7c7b9"
+      "sha256": "fb18c711387a4a483385032dead8845fb6772351f48681e69b5dbfa24ade4366"
     }
   }
 }

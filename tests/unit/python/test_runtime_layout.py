@@ -104,7 +104,8 @@ def test_package_init_is_lazy():
         alls = [n for n in body if isinstance(n, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)]
         assert len(alls) == 1
-        assert ast.literal_eval(alls[0].value) == names
+        # __all__ 的书写顺序按语义分组，注册表顺序按 modules.json；比集合。
+        assert sorted(ast.literal_eval(alls[0].value)) == sorted(names)
         assert any(isinstance(n, ast.FunctionDef) and n.name == "__getattr__" for n in body), dom
 
 
@@ -222,7 +223,7 @@ def test_modules_manifest_is_single_source():
     """modules.json 唯一清单，paths.ts / offline_bootstrap.py 都读它。"""
     assert MANIFEST["version"] >= 1
     assert MANIFEST["domains"] == ["core", "geometry", "assembly", "render", "export", "animation"]
-    assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 42
+    assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 43
     for name, dom in MANIFEST["modules"].items():
         assert dom in MANIFEST["domains"], (name, dom)
         assert _module_files(dom, name)

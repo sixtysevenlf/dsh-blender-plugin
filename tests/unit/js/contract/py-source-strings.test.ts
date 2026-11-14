@@ -23,7 +23,7 @@ const PY_BLOCK = [
   "  'import bpy',",
   "  'def probe():',",
   "  '    for area in bpy.context.screen.areas:',",
-  "  '        if area.type == \"VIEW_3D\":',",
+  '  \'        if area.type == "VIEW_3D":\',',
   "  '            return area',",
   "  '    return None',",
   "].join('\\n')",
@@ -33,12 +33,22 @@ const PY_BLOCK = [
 describe('findPythonBlocks', () => {
   it('counts a joined Python array and ignores a plain string table', () => {
     expect(findPythonBlocks(PY_BLOCK)).toEqual([{ line: 2, length: 6 }])
-    const table = ['export const OPS = [', "  'a_b',", "  'c_d',", "  'e_f',", "  'g_h',", "  'i_j',", "  'k_l',", "].join('\\n')", ''].join('\n')
+    const table = [
+      'export const OPS = [',
+      "  'a_b',",
+      "  'c_d',",
+      "  'e_f',",
+      "  'g_h',",
+      "  'i_j',",
+      "  'k_l',",
+      "].join('\\n')",
+      '',
+    ].join('\n')
     expect(findPythonBlocks(table)).toEqual([])
   })
 
   it('ignores short snippets', () => {
-    const short = ["const s = [", "  'import bpy',", "].join('\\n')", ''].join('\n')
+    const short = ['const s = [', "  'import bpy',", "].join('\\n')", ''].join('\n')
     expect(findPythonBlocks(short)).toEqual([])
   })
 })

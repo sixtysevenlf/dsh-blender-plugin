@@ -44,15 +44,20 @@ export interface EnginePlan {
   kind: 'eevee' | 'cycles' | 'workbench'
 }
 
-/** '' / null / undefined = keep the scene engine (no assignment emitted). */
-export function planEngine(value: unknown): EnginePlan | null {
-  const raw = asString(value).trim()
+/**
+ * '' / null / undefined = keep the scene engine (no assignment emitted), unless
+ * *fallback* names one: the session preference (`settings.engine.default`) is
+ * what makes "no engine= given" mean "the renderer the user configured".
+ */
+export function planEngine(value: unknown, fallback: unknown = ''): EnginePlan | null {
+  const raw = asString(value).trim() || asString(fallback).trim()
   if (!raw) return null
   const key = raw.toLowerCase()
   if (key === 'eevee' || key === 'blender_eevee' || key === 'blender_eevee_next')
     return { expr: EEVEE_ENGINE_EXPR, kind: 'eevee' }
   if (key === 'cycles') return { expr: '"CYCLES"', kind: 'cycles' }
-  if (key === 'blender_workbench') return { expr: '"BLENDER_WORKBENCH"', kind: 'workbench' }
+  if (key === 'workbench' || key === 'blender_workbench')
+    return { expr: '"BLENDER_WORKBENCH"', kind: 'workbench' }
   throw new JobParamError(
     'engine=' +
       JSON.stringify(raw) +

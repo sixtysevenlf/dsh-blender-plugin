@@ -13,6 +13,13 @@ import path from 'node:path'
 import { blenderPath } from '../config.js'
 import { ENV_SETTINGS, PY_ROOT } from '../paths.js'
 import type { EnvSettings } from '../paths.js'
+import {
+  captureDefaults,
+  diagnosticsDefaults,
+  engineDefault,
+  featuresList,
+} from '../settings-values.js'
+import type { CaptureDefaults, DiagnosticsDefaults } from '../settings-values.js'
 import { SETTINGS_SCHEMA } from './gateway-schema.generated.js'
 import type { SettingsForm } from './gateway-schema.generated.js'
 
@@ -39,10 +46,19 @@ export interface SettingsPayload {
   runtime: RuntimeSettings
   /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `_paths_live` 读它。 */
   env?: EnvSettings
-  diagnostics?: Record<string, unknown>
-  features?: Record<string, unknown>
-  engine?: Record<string, unknown>
-  capture?: Record<string, unknown>
+  /** 探针节奏与回执分段耗时（连接线程应用）。 */
+  diagnostics?: DiagnosticsDefaults
+  /** 能力协商：add-on 与自己的集合取交集，未知名字只降级。 */
+  features?: string[]
+  /** 渲染引擎偏好（主线程应用；标识仍由运行中的 Blender 解析）。 */
+  engine?: { default: string }
+  /** 暂停态截图默认值（主线程应用；dispatcher 与 addon 读同一组值）。 */
+  capture?: {
+    overlays?: boolean
+    background?: boolean
+    color_management?: boolean
+    shading?: string
+  }
   [key: string]: unknown
 }
 
@@ -73,6 +89,8 @@ export interface SettingsAck {
     form: SettingsForm
     /** Keys whose bytes differ from the sent manifest; empty means the tree matched. */
     manifest_mismatch: string[]
+    /** Disk version differs from the one already imported (stale session tree). */
+    stale_tree?: StaleEntry[]
     manifest_ms: number
     import_ms: number
   }
@@ -80,10 +98,20 @@ export interface SettingsAck {
   loaded_versions: Record<string, string>
 }
 
+/** 盘上版本与已导入版本不一致的模块（会话里换过源码、忘了重载）。 */
+export interface StaleEntry {
+  key: string
+  disk: string
+  loaded: string
+}
+
 /** Main-thread keys answered later by `settings_update_ack`. */
 export interface SettingsUpdateAck {
   applied: string[]
   failed: SettingsFailure[]
+  /** Revision this ack settles; scoped to `epoch` (决策 9 第 5 条) */
+  settings_rev: number
+  epoch: number
   loaded_versions?: Record<string, string>
 }
 
@@ -119,9 +147,9 @@ export interface BuiltManifest {
 /** Declared package modules (`packages`), straight from `<packageDir>/modules.json`. */
 function readPackages(packageDir: string): Set<string> {
   try {
-    const raw = JSON.parse(
-      fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8'),
-    ) as { packages?: unknown }
+    const raw = JSON.parse(fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8')) as {
+      packages?: unknown
+    }
     const names = Array.isArray(raw.packages) ? raw.packages : []
     return new Set(names.filter((item): item is string => typeof item === 'string'))
   } catch {
@@ -194,6 +222,16 @@ export interface SettingsBuild {
 }
 
 /** Build the slice-1 payload: `runtime` plus the path facts (3.1 `settings.env`). */
+/** Unset capture keys are omitted so the add-on keeps its own built-in default. */
+function compactCapture(value: CaptureDefaults): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (value.overlays !== null) out.overlays = value.overlays
+  if (value.shading !== null) out.shading = value.shading
+  out.background = value.background
+  out.color_management = value.color_management
+  return out
+}
+
 export function buildSettings(root: string = PY_ROOT): SettingsBuild {
   const built = buildManifest(path.join(root, 'dsh_runtime'))
   const mapped = blenderPath(root)
@@ -206,6 +244,10 @@ export function buildSettings(root: string = PY_ROOT): SettingsBuild {
       manifest_ms: built.manifest_ms,
     },
     env: ENV_SETTINGS,
+    engine: { default: engineDefault() },
+    capture: compactCapture(captureDefaults()),
+    diagnostics: diagnosticsDefaults(),
+    features: featuresList(),
   }
   return { settings, packageDir: root }
 }
@@ -259,7 +301,18 @@ function checkNode(schema: unknown, value: unknown, at: string): SchemaError | n
       return { path: at, message: at + ' 必须 ≥ ' + String(node.minimum) }
     return null
   }
-  if (Array.isArray(value)) return null
+  if (Array.isArray(value)) {
+    const items = node.items
+    if (typeof node.minItems === 'number' && value.length < node.minItems)
+      return { path: at, message: at + ' 至少要有 ' + String(node.minItems) + ' 项' }
+    if (items && typeof items === 'object') {
+      for (let i = 0; i < value.length; i += 1) {
+        const error = checkNode(items, value[i], at + '[' + String(i) + ']')
+        if (error) return error
+      }
+    }
+    return null
+  }
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
     const required = Array.isArray(node.required)
@@ -330,9 +383,34 @@ export function validateSettings(value: unknown): SettingsValidation {
   return { ok: true, settings: value as SettingsPayload }
 }
 
+/** Non-negative integer, or undefined when the field is absent/not a number. */
+function numberField(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
 function stringArray(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) return null
   return value.slice() as string[]
+}
+
+function staleEntries(value: unknown): StaleEntry[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) return null as unknown as StaleEntry[]
+  const out: StaleEntry[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null as unknown as StaleEntry[]
+    const row = item as Record<string, unknown>
+    if (
+      typeof row.key !== 'string' ||
+      typeof row.disk !== 'string' ||
+      typeof row.loaded !== 'string'
+    ) {
+      return null as unknown as StaleEntry[]
+    }
+    if (!row.key) return null as unknown as StaleEntry[]
+    out.push({ key: row.key, disk: row.disk, loaded: row.loaded })
+  }
+  return out
 }
 
 function recordOfStrings(value: unknown): Record<string, string> | null {
@@ -381,6 +459,10 @@ export function validateSettingsAck(
     return { ok: false, message: 'settings_ack.runtime.root 必须是非空字符串。' }
   if (rt.form !== 'posix' && rt.form !== 'drive' && rt.form !== 'unc')
     return { ok: false, message: 'settings_ack.runtime.form 必须是 posix / drive / unc。' }
+  const stale = staleEntries(rt.stale_tree)
+  if (stale === null) {
+    return { ok: false, message: 'settings_ack.runtime.stale_tree 必须是 {key,disk,loaded} 表。' }
+  }
   const mismatch = stringArray(rt.manifest_mismatch)
   if (!mismatch)
     return { ok: false, message: 'settings_ack.runtime.manifest_mismatch 必须是字符串数组。' }
@@ -418,6 +500,7 @@ export function validateSettingsAck(
         root: rt.root,
         form: rt.form,
         manifest_mismatch: mismatch,
+        ...(stale.length ? { stale_tree: stale } : {}),
         manifest_ms: rt.manifest_ms,
         import_ms: rt.import_ms,
       },
@@ -443,5 +526,18 @@ export function validateSettingsUpdateAck(
       return { ok: false, message: 'settings_update_ack.loaded_versions 必须是字符串表。' }
     loaded = parsed
   }
-  return { ok: true, ack: { applied, failed, ...(loaded ? { loaded_versions: loaded } : {}) } }
+  // An ack from an older add-on carries no revision/epoch; treat them as 0 so
+  // the update is still applied (task 5.5's compatibility rule) instead of lost.
+  const settingsRev = numberField(raw.settings_rev) ?? 0
+  const epoch = numberField(raw.epoch) ?? 0
+  return {
+    ok: true,
+    ack: {
+      applied,
+      failed,
+      settings_rev: settingsRev,
+      epoch,
+      ...(loaded ? { loaded_versions: loaded } : {}),
+    },
+  }
 }
