@@ -44,8 +44,8 @@ export function validateGatewaySchema(config) {
   if (!addon || typeof addon !== 'object') {
     failures.push('addon must be an object')
   } else {
-    if (addon.protocol !== 12)
-      failures.push('addon.protocol must be 12 (3.1 breaking wire protocol)')
+    if (addon.protocol !== 13)
+      failures.push('addon.protocol must be 13 (3.1 breaking wire protocol)')
     if (!isNonEmptyString(addon.version)) failures.push('addon.version must be a non-empty string')
     if (
       !Array.isArray(addon.kinds) ||

@@ -114,13 +114,13 @@ function readVersions() {
   if (JSON.stringify(schemaVersion) !== JSON.stringify(expectedVersion)) {
     fail('gateway_schema.ADDON_VERSION and config/gateway.json addon.version disagree')
   }
-  if (result.protocol_version !== config.addon.protocol || result.protocol_version !== 12) {
+  if (result.protocol_version !== config.addon.protocol || result.protocol_version !== 13) {
     fail(
       'gateway_schema protocol ' +
         result.protocol_version +
         ' must equal config/gateway.json (' +
         config.addon.protocol +
-        ') and the 12 wire protocol',
+        ') and the 13 wire protocol',
     )
   }
   return result

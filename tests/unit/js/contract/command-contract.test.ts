@@ -106,7 +106,7 @@ describe('addon command surface', () => {
   })
 
   it('pauses every non-read command and keeps read-only ones safe', () => {
-    expect(schemaSource).toContain('ADDON_PROTOCOL_VERSION = 12')
+    expect(schemaSource).toContain('ADDON_PROTOCOL_VERSION = 13')
     expect(protocolSource).toContain('is_pause_safe_command')
     expect(registrySource).toContain('PAUSE_SAFE_EXTRA')
     expect(registrySource).toContain('"ping"')
@@ -114,8 +114,8 @@ describe('addon command surface', () => {
     expect(serverSource).toContain('is_pause_safe_command')
   })
 
-  it('advertises protocol 12 with capabilities derived from the command registry', () => {
-    expect(schemaSource).toMatch(/ADDON_PROTOCOL_VERSION\s*=\s*12/)
+  it('advertises protocol 13 with capabilities derived from the command registry', () => {
+    expect(schemaSource).toMatch(/ADDON_PROTOCOL_VERSION\s*=\s*13/)
     expect(coreInfo).toContain('"protocol_version": ADDON_PROTOCOL_VERSION')
     // the handshake must not drift back to a hardcoded capability list.
     expect(coreInfo).toMatch(/"capabilities":\s*sorted\(COMMAND_NAMES\)/)
@@ -137,7 +137,7 @@ describe('addon client command round-trip', () => {
     addon = await startFakeAddon()
     client = new AddonClient({ host: '127.0.0.1', port: addon.port })
     const info = await client.send('get_addon_info', {}, 3000)
-    expect(info.protocol).toBe(12)
+    expect(info.protocol).toBe(13)
     const pong = await client.send('ping', {}, 3000)
     expect(pong).toMatchObject({ pong: true, server: 'fake-addon' })
   })

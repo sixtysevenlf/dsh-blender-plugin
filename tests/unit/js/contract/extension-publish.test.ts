@@ -20,7 +20,7 @@ describe('extension publish script', () => {
       'https://extensions.blender.org/api/v1/extensions/dsh_blender_bridge/versions/upload/',
     )
     expect(DEFAULT_EXTENSION_ID).toBe('dsh_blender_bridge')
-    expect(readManifestVersion(manifestPath)).toBe('2.0.0')
+    expect(readManifestVersion(manifestPath)).toBe('2.1.0')
   })
 
   it('dry run does not require a token or call the network', async () => {
@@ -37,8 +37,8 @@ describe('extension publish script', () => {
     expect(result).toMatchObject({
       published: false,
       dryRun: true,
-      submittedVersion: '2.0.0',
-      manifestVersion: '2.0.0',
+      submittedVersion: '2.1.0',
+      manifestVersion: '2.1.0',
       zipSha256,
     })
     expect(fetchImpl).not.toHaveBeenCalled()
@@ -58,7 +58,7 @@ describe('extension publish script', () => {
         token: 'secret-token',
         fetchImpl,
       }),
-    ).rejects.toThrow(/9\.9\.9 disagrees with blender_manifest version 2\.0\.0/)
+    ).rejects.toThrow(/9\.9\.9 disagrees with blender_manifest version 2\.1\.0/)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -75,7 +75,7 @@ describe('extension publish script', () => {
       return {
         ok: true,
         status: 200,
-        text: async () => JSON.stringify({ version: { version: '2.0.0' }, id: 7 }),
+        text: async () => JSON.stringify({ version: { version: '2.1.0' }, id: 7 }),
       } as Response
     })
     const result = await publishExtension({
@@ -89,8 +89,8 @@ describe('extension publish script', () => {
       published: true,
       dryRun: false,
       extensionId: 'dsh_blender_bridge',
-      submittedVersion: '2.0.0',
-      serverVersion: '2.0.0',
+      submittedVersion: '2.1.0',
+      serverVersion: '2.1.0',
       zipSha256,
     })
     expect(request).not.toBeNull()
@@ -120,7 +120,7 @@ describe('extension publish script', () => {
     })
     await expect(
       publishExtension({ zipPath, notes, manifestPath, token: 'secret-token', fetchImpl }),
-    ).rejects.toThrow(/recorded version 2\.0\.1, expected 2\.0\.0/)
+    ).rejects.toThrow(/recorded version 2\.0\.1, expected 2\.1\.0/)
   })
 
   it('throws on an HTTP rejection instead of reporting a version', async () => {

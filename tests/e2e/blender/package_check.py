@@ -55,14 +55,14 @@ def inspect_zip():
         "manifest_matches_package": names == expected,
         "package_root_init": PACKAGE_ROOT + "/__init__.py" in names,
         "manifest_present": PACKAGE_ROOT + "/blender_manifest.toml" in names,
-        "manifest_version": 'version = "2.0.0"' in manifest_source,
+        "manifest_version": 'version = "2.1.0"' in manifest_source,
         "manifest_id": 'id = "dsh_blender_bridge"' in manifest_source,
         "old_single_file_absent": PACKAGE_ROOT + ".py" not in names,
         "no_cache_files": not any(
             "__pycache__" in name or name.endswith(".pyc") for name in names
         ),
         "bl_info_absent": "bl_info" not in init_source,
-        "protocol_version": "ADDON_PROTOCOL_VERSION = 12" in schema_source,
+        "protocol_version": "ADDON_PROTOCOL_VERSION = 13" in schema_source,
     }
 
 

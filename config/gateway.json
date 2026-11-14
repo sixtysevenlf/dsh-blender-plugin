@@ -5,9 +5,12 @@
     "extension/dsh_blender_bridge/gateway_schema.py"
   ],
   "addon": {
-    "protocol": 12,
-    "version": "2.0.0",
-    "kinds": ["user-gui", "virtual-gui"],
+    "protocol": 13,
+    "version": "2.1.0",
+    "kinds": [
+      "user-gui",
+      "virtual-gui"
+    ],
     "wsPath": "/addon",
     "heartbeatMs": 15000,
     "deadMs": 45000,
@@ -17,7 +20,14 @@
     "defaultPort": 39877
   },
   "handshake": {
-    "requiredFields": ["instanceId", "kind", "version", "protocol", "project", "capabilities"],
+    "requiredFields": [
+      "instanceId",
+      "kind",
+      "version",
+      "protocol",
+      "project",
+      "capabilities"
+    ],
     "instanceId": "stable per Blender process",
     "project": "bpy.data.filepath or empty string"
   }

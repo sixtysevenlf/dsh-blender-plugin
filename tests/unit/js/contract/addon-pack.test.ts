@@ -21,9 +21,9 @@ describe('final-state addon pack invariants', () => {
     const init = read('extension/dsh_blender_bridge/__init__.py')
     expect(init).not.toContain('bl_info')
     const manifest = read('extension/dsh_blender_bridge/blender_manifest.toml')
-    expect(manifest).toContain('version = "2.0.0"')
+    expect(manifest).toContain('version = "2.1.0"')
     expect(read('extension/dsh_blender_bridge/gateway_schema.py')).toContain(
-      'ADDON_PROTOCOL_VERSION = 12',
+      'ADDON_PROTOCOL_VERSION = 13',
     )
   })
 

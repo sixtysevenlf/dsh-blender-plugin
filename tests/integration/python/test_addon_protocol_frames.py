@@ -48,7 +48,7 @@ class _FakeGateway:
                 self.send_text(json.dumps({
                     "type": "handshake_error",
                     "code": "unsupported_protocol",
-                    "message": "protocol 12 is required",
+                    "message": "protocol 13 is required",
                     "fix": "update the add-on",
                 }))
             else:
@@ -161,8 +161,8 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         handshake = gateway.handshake
         assert handshake["type"] == "handshake"
         assert handshake["kind"] == "user-gui"
-        assert handshake["version"] == "2.0.0"
-        assert handshake["protocol"] == 12
+        assert handshake["version"] == "2.1.0"
+        assert handshake["protocol"] == 13
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]
         assert handshake["project"] == ""
@@ -218,7 +218,7 @@ def test_response_is_one_json_document_per_command():
         gateway.send_text(json.dumps({"type": "get_addon_info", "params": {}}))
         decoded = _drain_and_read(gateway, server)
         assert decoded["status"] == "success"
-        assert decoded["result"]["protocol_version"] == 12
+        assert decoded["result"]["protocol_version"] == 13
         assert set(decoded) == {"status", "result"}
 
 
@@ -236,7 +236,7 @@ def test_a_handshake_error_is_recorded_and_keeps_the_connection_closed():
         deadline = time.time() + 2.0
         while not server.handshake_error and time.time() < deadline:
             time.sleep(0.01)
-        assert server.handshake_error == "protocol 12 is required"
+        assert server.handshake_error == "protocol 13 is required"
         assert server.connected is False
         assert server.running is True
 

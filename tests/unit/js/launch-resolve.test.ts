@@ -57,7 +57,7 @@ describe('addon name hints', () => {
     expect(LAUNCH_BOOT_PY).toContain('getattr(mod, "ADDON_VERSION", None)')
     expect(LAUNCH_BOOT_PY).toContain('bpy.context.preferences.addons.keys()')
     expect(LAUNCH_BOOT_PY).toContain('bl_ext.*.dsh_blender_bridge')
-    expect(LAUNCH_BOOT_PY).toContain('protocol == 12')
+    expect(LAUNCH_BOOT_PY).toContain('protocol == 13')
   })
 })
 

@@ -5,7 +5,7 @@ ws://127.0.0.1:<gatewayPort>/addon, so this module implements only the client
 half of RFC 6455. Standard library only - this file must stay importable
 without bpy so the transport unit tests run outside Blender.
 
-Wire contract owned by the Gateway (protocol 12):
+Wire contract owned by the Gateway (protocol 13):
   * one JSON document per text message,
   * client -> server frames are masked, server -> client frames are not,
   * ping/pong and close are handled here, never by the command dispatcher.

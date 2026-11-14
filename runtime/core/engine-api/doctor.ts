@@ -184,7 +184,7 @@ function handshakeDiagnosis(rejection: AddonHandshakeError): Record<string, unkn
       rejection.message +
       '这不是 addon 未启动，而是 addon 版本/协议不匹配。',
     fix: rejection.fix,
-    hint: '旧 addon 重连会持续被拒绝；升级到 2.0.0（protocol 12）并重启 Blender。',
+    hint: '旧 addon 重连会持续被拒绝；升级到 2.1.0（protocol 13）并重启 Blender。',
     error: rejection.message,
   }
 }
@@ -199,7 +199,7 @@ function noAddonDiagnosis(instances: AddonInstanceView[]): Record<string, unknow
     instances: instances.map((x) => x.instanceId),
     summary:
       'Gateway 在，但没有 Blender addon 连接到 Gateway —— Blender 未启动、DSH Blender Bridge 扩展未启用/未连接，或仍在握手。',
-    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.0.0（protocol 12），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
+    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.1.0（protocol 13），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
     hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 extension/bpy 可用。',
     error: 'no addon connected to Gateway',
   }
@@ -312,7 +312,7 @@ async function gatewayDoctor(
         roundTripMs: Date.now() - t0,
         summary: '通道健康：Gateway WebSocket + bpy 往返都通',
         protocol: ADDON_PROTOCOL_VERSION,
-        protocol_label: 'Gateway WebSocket (protocol 12)',
+        protocol_label: 'Gateway WebSocket (protocol 13)',
         protocol_from: 'gateway',
         fix: '无需处理',
         region: s.region,
@@ -482,7 +482,7 @@ export function createDoctorApi(E: EngineApiDeps) {
   return {
     async protocol() {
       return {
-        proto: { id: 'ws', label: 'Gateway WebSocket (protocol 12)', panelHint: '' },
+        proto: { id: 'ws', label: 'Gateway WebSocket (protocol 13)', panelHint: '' },
         from: 'gateway',
       }
     },

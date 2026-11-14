@@ -5,7 +5,7 @@ import type { AddonGateway } from './addon-ws.js'
 export class GatewayAddonClient {
   private readonly gateway: AddonGateway
   readonly protocolInfo = {
-    proto: { id: 'ws', label: 'Gateway WebSocket (protocol 12)', panelHint: '' },
+    proto: { id: 'ws', label: 'Gateway WebSocket (protocol 13)', panelHint: '' },
     from: 'gateway',
   }
   constructor(gateway: AddonGateway) {

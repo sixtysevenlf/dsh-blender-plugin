@@ -17,7 +17,7 @@ The Blender-side add-on for the [`dsh-blender-plugin`](../README.md) host plugin
 | Package / module | `dsh_blender_bridge.zip` (package root `dsh_blender_bridge/`, with `blender_manifest.toml`) / `dsh_blender_bridge` |
 | Source directory | `extension/dsh_blender_bridge/` (`__init__.py` is the entry; subpackages `commands/`, `recorders/`, `assets/`, `integrations/`, `ui/`) |
 | Display name | **DSH Blender Bridge** |
-| Version / protocol | extension **v2.0.0 / protocol 12** |
+| Version / protocol | extension **v2.1.0 / protocol 13** |
 | Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, five `dshbb_use_*` integration switches) |
 | Transport | Gateway `127.0.0.1:39877`; the extension dials the Gateway and never listens for inbound connections |
 | Command surface | 25 registered commands (18 always-on + 7 integration-gated); see MIGRATIONS for the 3.0 -> 3.1 breaking changes |
@@ -67,7 +67,7 @@ so the bytes are reproducible. The build also checks that the manifest, `gateway
 ## Verify
 
 ```bash
-blender_inspect(command="get_addon_info")     # addon_version should be [2, 0, 0], protocol_version 12
+blender_inspect(command="get_addon_info")     # addon_version should be [2, 1, 0], protocol_version 13
 blender_inspect(command="get_activity_state") # idle / human / agent / both
 ```
 

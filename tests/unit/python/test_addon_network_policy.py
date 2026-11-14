@@ -36,7 +36,7 @@ def test_network_commands_fail_closed_when_online_access_is_off(monkeypatch):
 
     local = server.execute_command({"type": "get_addon_info", "params": {}})
     assert local["status"] == "success"
-    assert local["result"]["protocol_version"] == 12
+    assert local["result"]["protocol_version"] == 13
 
 
 def test_network_commands_still_reach_handlers_when_online_access_is_on(monkeypatch):

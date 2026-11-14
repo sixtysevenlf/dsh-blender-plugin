@@ -27,7 +27,7 @@ There are three logical processes and one inbound endpoint:
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
 blender_run, blender_inspect), 36 planning families, 239 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
-protocol 12. These counts are facts, not goals; changing one requires updating the catalog, lock,
+protocol 13. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
 
 ## 2. Host plugin (src/)
@@ -294,7 +294,7 @@ The addon is a package, not a single file. Its modules cover protocol, command r
 recorders, assets, integrations, and UI. The release artifact is a deterministic zip built from that
 package.
 
-The addon version is 2.0.0 and protocol is 12; it installs only as a Blender extension. A
+The addon version is 2.1.0 and protocol is 13; it installs only as a Blender extension. A
 register/unregister round trip is part of the tests.
 `extension/dsh_blender_bridge/command_registry.py` is the only command truth: 25 registered commands
 plus the transport-only `ping` (26 wire commands). `get_addon_info` derives its handshake
@@ -347,7 +347,7 @@ all runtime Python is typed. There is no checked-in ruff baseline: every violati
 
 These are the rules that protect the architecture:
 
-- 6 tools / 7 capabilities / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 12 stay stable unless a
+- 6 tools / 7 capabilities / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by

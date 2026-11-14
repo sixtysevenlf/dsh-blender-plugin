@@ -1,6 +1,6 @@
 /**
  * Fake Blender addon for the 3.1 Gateway transport: dials ws://<gateway>/addon,
- * performs the protocol-12 handshake, then answers `{type,params,requestId}`
+ * performs the protocol-13 handshake, then answers `{type,params,requestId}`
  * requests with the legacy flat envelope `{status:'success'|'error', result|message, requestId}`.
  *
  * Node >= 24 ships a global WebSocket client, so the helper needs no `ws` dependency.
@@ -12,7 +12,7 @@ function defaultBehavior(type, params) {
   if (type === 'get_addon_info') {
     return {
       status: 'success',
-      result: { name: 'DSH Blender Bridge', version: '2.0.0', protocol: 12, paused: false },
+      result: { name: 'DSH Blender Bridge', version: '2.1.0', protocol: 13, paused: false },
     }
   }
   if (type === 'fail') return { status: 'error', message: 'fake addon failure' }
@@ -66,8 +66,8 @@ export async function startFakeWsAddon(options) {
         type: 'handshake',
         instanceId,
         kind: options.kind || 'user-gui',
-        version: options.version || '2.0.0',
-        protocol: options.protocol ?? 12,
+        version: options.version || '2.1.0',
+        protocol: options.protocol ?? 13,
         project: options.project || '',
         capabilities: options.capabilities || ['viewport.capture', 'blender.ops'],
       }),

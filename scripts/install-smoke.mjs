@@ -9,7 +9,7 @@
  *                               lib/runtime/gateway.js, then boot the packaged
  *                               lib/runtime/gateway.js, connect a packaged fake
  *                               WS addon, and assert /health, /status, and
- *                               /doctor agree on a ready protocol-12 instance.
+ *                               /doctor agree on a ready protocol-13 instance.
  *
  * All child npm calls run with npm_config_* stripped: under 'npm test' npm
  * exports both NPM_CONFIG_CACHE and npm_config_cache, and on Windows the
@@ -130,7 +130,7 @@ try {
   })
   if (!doctor.ok || !doctor.addon || doctor.addon.kind !== 'ok')
     throw new Error('doctor not ok')
-  if (doctor.addon.protocol !== 12) throw new Error('doctor protocol is not 12')
+  if (doctor.addon.protocol !== 13) throw new Error('doctor protocol is not 13')
   if (doctor.addon.connected !== true) throw new Error('doctor did not report a connected addon')
 } finally {
   if (addon) await addon.close()

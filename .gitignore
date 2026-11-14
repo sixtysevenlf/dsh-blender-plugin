@@ -6,6 +6,8 @@ __pycache__/
 .pytest_cache/
 .vitest/
 *.pyc
+# pytest basetemp（在仓库根跑 npm run test:python 时会生成）
+pytest-of-*/
 
 # 本地覆盖配置
 dsh-blender.config.json

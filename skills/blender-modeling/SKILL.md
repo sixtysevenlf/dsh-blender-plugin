@@ -6,7 +6,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 # Blender 建模流程
 
-> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.0.0 / protocol 12。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
+> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.0 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
 > 旧版按 v2/v3/v7 记录的“哪段是哪次实测加的”不再写在正文；需要追溯看 CHANGELOG。下面只写**当前有效口径**。
 
 先定形状，再走流程，改一步看一眼。**不要一口气写完整个模型再回来看**——每一步都要有画面或数字证据。

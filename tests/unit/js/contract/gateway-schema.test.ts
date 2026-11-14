@@ -34,7 +34,7 @@ describe('gateway handshake schema', () => {
     const result = checkGatewaySchema(root)
     expect(result.failures).toEqual([])
     expect(result.ok).toBe(true)
-    expect(result.protocol).toBe(12)
+    expect(result.protocol).toBe(13)
     expect(result.files).toEqual([
       'runtime/transport/gateway-schema.generated.ts',
       'extension/dsh_blender_bridge/gateway_schema.py',
@@ -44,7 +44,7 @@ describe('gateway handshake schema', () => {
   it('fails when the schema changes without regenerating', () => {
     const file = path.join(root, 'config', 'gateway.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
-    config.addon.version = '2.0.1'
+    config.addon.version = '2.1.1'
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
     const result = checkGatewaySchema(root)
     expect(result.ok).toBe(false)
@@ -69,6 +69,6 @@ describe('gateway handshake schema', () => {
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
     const result = checkGatewaySchema(root)
     expect(result.ok).toBe(false)
-    expect(result.failures.join('\n')).toContain('addon.protocol must be 12')
+    expect(result.failures.join('\n')).toContain('addon.protocol must be 13')
   })
 })

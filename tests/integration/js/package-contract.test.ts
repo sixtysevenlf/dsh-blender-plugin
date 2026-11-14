@@ -146,14 +146,14 @@ describe('npm package install contract', () => {
       path.join(installed, 'extension', 'dsh_blender_bridge', 'gateway_schema.py'),
       'utf8',
     )
-    expect(addonProtocol).toContain('ADDON_PROTOCOL_VERSION = 12')
+    expect(addonProtocol).toContain('ADDON_PROTOCOL_VERSION = 13')
     expect(addonInit).not.toContain('bl_info = {')
     expect(
       fs.readFileSync(
         path.join(installed, 'extension', 'dsh_blender_bridge', 'blender_manifest.toml'),
         'utf8',
       ),
-    ).toContain('version = "2.0.0"')
+    ).toContain('version = "2.1.0"')
     const addonDir = path.join(installed, 'extension')
     expect(fs.readdirSync(addonDir).filter((f) => f.endsWith('.py'))).toEqual([])
     expect(fs.statSync(path.join(addonDir, 'dsh_blender_bridge.zip')).size).toBeGreaterThan(100000)

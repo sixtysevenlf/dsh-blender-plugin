@@ -171,7 +171,7 @@ describe('footer against a real backend and a fake addon', () => {
         if (type === 'get_addon_info')
           return {
             status: 'success',
-            result: { name: 'fake', version: '2.0.0', protocol: 12, paused: paused },
+            result: { name: 'fake', version: '2.1.0', protocol: 13, paused: paused },
           }
         if (paused) return { status: 'error', message: 'AI 操作已暂停（fake addon）' }
         return { status: 'success', result: { type } }

@@ -90,12 +90,12 @@ function send(conn: Conn, msg: Record<string, unknown>): void {
   conn.socket.write(encodeText(JSON.stringify(msg), { mask: true }))
 }
 
-function handshake(instanceId: string, protocol = 12): Record<string, unknown> {
+function handshake(instanceId: string, protocol = 13): Record<string, unknown> {
   return {
     type: 'handshake',
     instanceId,
     kind: 'user-gui',
-    version: '2.0.0',
+    version: '2.1.0',
     protocol,
     project: 'demo.blend',
     capabilities: ['see', 'op'],
@@ -151,7 +151,7 @@ describe('Gateway addon WebSocket channel', () => {
     send(conn, handshake('inst-a'))
     expect(await nextMessage(conn)).toMatchObject({
       type: 'handshake_ok',
-      protocol: 12,
+      protocol: 13,
       instanceId: 'inst-a',
     })
     expect(app.addonGateway.list()).toHaveLength(1)
@@ -210,8 +210,8 @@ describe('Gateway addon WebSocket channel', () => {
     expect(before[0]).toMatchObject({
       instanceId: 'inst-a',
       kind: 'user-gui',
-      version: '2.0.0',
-      protocol: 12,
+      version: '2.1.0',
+      protocol: 13,
       project: 'demo.blend',
       capabilities: ['see', 'op'],
       ready: true,
@@ -238,7 +238,7 @@ describe('Gateway addon WebSocket channel', () => {
     const port = await listen(app)
 
     const missing = await dial(port)
-    send(missing, { type: 'handshake', instanceId: 'x', kind: 'user-gui', version: '2.0.0' })
+    send(missing, { type: 'handshake', instanceId: 'x', kind: 'user-gui', version: '2.1.0' })
     expect(await nextMessage(missing)).toMatchObject({
       type: 'handshake_error',
       stage: 'handshake',

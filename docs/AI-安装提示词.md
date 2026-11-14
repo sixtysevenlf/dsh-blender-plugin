@@ -4,7 +4,7 @@
 下面这段提示词把「**先读 → 再装 → 按判据验收**」写成硬要求，复制粘贴即可。
 
 > **当前版本口径（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> Blender 侧 addon **v2.0.0**（protocol **12**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站端口）。
+> Blender 侧 addon **v2.1.0**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站端口）。
 > **验收判据**：GUI 路线 = `doctor` 回 `kind=ok`；纯无头路线（不装 addon）= `blender_run(action="submit", kind="headless")` + `wait`/`collect` 拿到产物
 > （doctor 的 bpy 往返不可达属预期）。**GUI 不再是唯一门**：后台无头作业可独立建模。
 
@@ -18,7 +18,7 @@
 动手前的要求（必须遵守）：
 1. 先完整阅读仓库里的 docs/zh/README.md：前置条件、Quick start 的 npm 安装、常见故障，以及 AGENTS.md。
 2. 逐条核对 5 条前置条件；缺哪条先告诉我，不要跳过，也不要替我决定。
-   当前版本：插件 v3.1.0-alpha.1 / 6 个模型工具 / plan catalog 36 family 239 op / addon v2.0.0（protocol 12）。
+   当前版本：插件 v3.1.0-alpha.1 / 6 个模型工具 / plan catalog 36 family 239 op / addon v2.1.0（protocol 13）。
    注意：普通安装不需要 clone 或构建；npm 包自带 lib/。只有从源码开发才需要 npm ci --legacy-peer-deps && npm run build。
 3. 严格按 §3 的 5 步执行；配置项只从 docs/配置参考.md 里取，不要自己编路径 / 端口 / 配置名。
 4. 验收判据（按路线二选一，另一条不适用时说明原因）：
@@ -50,7 +50,7 @@
 · 曲面算法（v2.6.2 新增）：surface_loft/sweep/patch → tessellate → validate → export（M0–M2/M4；M3 fit、M5 blend/offset 未实现）；
 · 参考图量具 / 装配 / 白模与转台/refsheet / visualreport / shapesolve / eval_run / 强制门（详见 catalog）；
 · Blender 原生选中 → N 面板「发送选中到 DSH」仍可用（v2.3 起；addon 需 v2.0.0+）；
-· addon v2.0.0 起 N 面板有「暂停 AI 操作」（恢复只能人在 Blender 点）；
+· addon v2.1.0 起 N 面板有「暂停 AI 操作」（恢复只能人在 Blender 点）；
 · 不覆盖：landmark/人脸、OCR、DXF、Open3D/manifold3d/glTF-Validator（未安装）。
 并说明升级插件后必须重启 DSH、Blender 侧 addon 要 v2.0.0+（旧 MCP for Blender 自 v2.3 起不再支持）。
 ~~~
@@ -61,7 +61,7 @@
 blender_session(action="doctor")          # kind=ok ？（真跑一次 bpy 往返）
 blender_op(op="catalog")                  # 36 family / 239 op 能列出来？
 skill(name="blender-modeling")            # 随包 skill 能加载？（v2.2.0 起自动注册，无需另装）
-blender_inspect(command="get_addon_info")     # addon_version=[2,0,0] + protocol 12？
+blender_inspect(command="get_addon_info")     # addon_version=[2,1,0] + protocol 13？
 blender_inspect(command="get_activity_state") # 选中/activity 命令在不在？
 blender_inspect(command="get_collections")    # 集合模式的数据源在不在？
 
@@ -75,7 +75,7 @@ blender_run(action="wait", id="<jobId>")                               # 收日�
 > 这一节是给**安装插件的 AI** 看的硬要求：验收通过后，用你自己的话（中文优先）把下面几点告诉用户，不要省略。
 > 用户装插件通常只关心"能干什么"，不会去翻 CHANGELOG —— 所以由你转达。
 
-1. **版本口径**：插件 v3.1.0-alpha.1、6 个模型工具、plan catalog 36 family / 239 op、addon v2.0.0（protocol 12）；
+1. **版本口径**：插件 v3.1.0-alpha.1、6 个模型工具、plan catalog 36 family / 239 op、addon v2.1.0（protocol 13）；
    装完/升级后必须**重启 DSH**（插件是启动时装载的模块）。
 2. **GUI 交互 + 后台作业**：`blender_py` / `blender_see` 在已 attach 的 GUI 会话里做「改一步看一眼」；
    `blender_run` 是唯一作业提交面（render / headless，submit 立即回 jobId，`wait`/`collect` 收产物与日志）。
@@ -89,12 +89,12 @@ blender_run(action="wait", id="<jobId>")                               # 收日�
    `deliver_export(require_gate=true)`；固定机位序列帧用 `blender_see(mode="sequence")`。
 5. **选中入口仍在 Blender 侧**（v2.3 起）：原生选中 → `N` →「DSH Blender Bridge」→ **Selection → DSH**；
    多选 / 集合两种模式；编辑模式点/线/面、姿态骨骼、曲线/晶格点也会随选中一起发送；
-   activity 四态可查（`get_activity_state`）；该入口**只支持本仓 addon v2.0.0+**。
-6. **暂停 AI 操作**（addon v2.0.0）：N 面板顶部按钮，暂停后写操作被拒绝、只读仍可用；恢复只能由人在 Blender 里点。
+   activity 四态可查（`get_activity_state`）；该入口**只支持本仓 addon v2.1.0+**。
+6. **暂停 AI 操作**（addon v2.1.0）：N 面板顶部按钮，暂停后写操作被拒绝、只读仍可用；恢复只能由人在 Blender 里点。
 7. **不覆盖 / 未安装依赖（请如实告诉用户）**：landmark/人脸（无 cv2/MediaPipe）、OCR、DXF、
    Open3D / manifold3d / glTF-Validator 均未安装，相关能力不在本插件支持范围；catalog 的"不覆盖声明"也写明
    生物/有机造型、电影级布光/体积/合成、角色动画绑定不覆盖。
-8. **addon 兼容性（重要）**：v3.0 起只支持本仓 [`extension/dsh_blender_bridge.zip`](../extension/dsh_blender_bridge.zip)（Blender 扩展包，v2.0.0+ / protocol 12；在 Blender 里用 `Edit ▸ Preferences ▸ Extensions ▸ Install from Disk...` 安装）。
+8. **addon 兼容性（重要）**：v3.0 起只支持本仓 [`extension/dsh_blender_bridge.zip`](../extension/dsh_blender_bridge.zip)（Blender 扩展包，v2.1.0+ / protocol 13；在 Blender 里用 `Edit ▸ Preferences ▸ Extensions ▸ Install from Disk...` 安装）。
    若装的是旧单文件 `dsh_blender_bridge.py` 或旧 `MCP for Blender` / `blender_mcp`，先停用（旧单文件可移除；桥接类 addon 只需停用，不必卸载），再装 zip；否则「Selection → DSH」与模型工具都可能连不上。
    其他普通 addon 不受影响；不要卸载或停用用户的其他 addon（只需停用桥接类 addon）。
    —— 请把这条如实告诉用户，并给出迁移步骤（[MIGRATIONS.md](../MIGRATIONS.md)）。

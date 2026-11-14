@@ -156,7 +156,7 @@ describe('architecture guide', () => {
       '239 operations',
       '25 addon commands',
       '29 HTTP routes',
-      'protocol 12',
+      'protocol 13',
     ]) {
       expect(text).toContain(fact)
     }

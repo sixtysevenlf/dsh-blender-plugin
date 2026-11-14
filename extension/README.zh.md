@@ -17,7 +17,7 @@
 | 安装包 / 模块名 | `dsh_blender_bridge.zip`（包根 `dsh_blender_bridge/`，含 `blender_manifest.toml`） / `dsh_blender_bridge` |
 | 源码目录 | `extension/dsh_blender_bridge/`（`__init__.py` 为入口，子包 `commands/`、`recorders/`、`assets/`、`integrations/`、`ui/`） |
 | 显示名（Blender 插件列表里） | **DSH Blender Bridge** |
-| 版本 / 协议 | extension **v2.0.0 / protocol 12**；extension manifest v2.0.0 |
+| 版本 / 协议 | extension **v2.1.0 / protocol 13**；extension manifest v2.1.0 |
 | 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、5 个集成开关 `dshbb_use_*`） |
 | TCP 端口 | Gateway `127.0.0.1:39877`；addon 主动连接，不监听入站端口 |
 | 命令面 | 25 条（18 条常驻 + 7 条集成门控；其中 21 条只读、4 条内部传输；命令名、参数与返回结构向后不兼容，见 MIGRATIONS） |
@@ -62,7 +62,7 @@ zip 内只有一个包根 `dsh_blender_bridge/`，含 `blender_manifest.toml`、
 ## 验证
 
 ```bash
-blender_inspect(command="get_addon_info")     # addon_version 应为 [2, 0, 0]，protocol_version 应为 12
+blender_inspect(command="get_addon_info")     # addon_version 应为 [2, 1, 0]，protocol_version 应为 13
 blender_inspect(command="get_activity_state") # state 可能为 idle / human / agent / both
 ```
 
