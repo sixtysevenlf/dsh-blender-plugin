@@ -72,6 +72,28 @@ alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调
 
 `blender_rt_worker` 不再属于模型面：交互式「改一步看一眼」用 `blender_py` + `blender_see`（需要 ready 的 GUI 会话）；没有 GUI 时的脚本/渲染改用 `blender_run(action="submit", kind="headless")`，再 `wait`/`collect` 取产物。`session="auto"`、`preload="…worker…"`、worker see/watch 不再是对用户暴露的能力。
 
+## 0.4 3.1 Python 模块系统（breaking）
+
+3.1 把 Python 侧从「按属性注入」改成「按地址导入」。四处破坏：
+
+1. **`K.dsh_*_api` 全部删除**，唯一访问器是 `K.api("<domain>.<module>")`：它 import `dsh_runtime.<domain>.<module>` 并返回模块级 `API`。读 `K.dsh_*_api`、`K.dsh_render_guard`、`K.dsh_measure` 或 `K.dsh_kit.kapi(...)` 会得到迁移用的 `AttributeError`（错误里点名 `K.api`）。`K.dsh_artifacts` 仍保留；`K.dsh_kit` 仍在，但只剩 `j` / `Api` / `register` 等工具，没有 `kapi` / `install_kernel`。
+2. **`preload` 的值改成模块地址**：`preload="qc,qc_render"` → `preload="render.qc,render.qc_render"`。裸模块名与 `_impl` 地址在**宿主侧**就被拒绝（`invalid_params` / `stage=config`，含示例），不会再启动 Blender 后才报 `ModuleNotFoundError`。
+3. **`import runtime.py.*` → `import dsh_runtime.*`**：包根从 `<plugin>` 变成 `<plugin>/py`，`sys.path` 只加这一层。旧式 `from runtime.py.core.audit import …`、按 `runtime/<name>.py` 直接 exec、或拿 `$PLUGIN/runtime/py` 拼路径的脚本都要改。
+4. **Python 树迁到 `py/dsh_runtime/`**：`runtime/` 下不再有 Python 源码，只剩 TypeScript。按绝对路径指向旧 Python 目录的配置、脚本、书签要同步改。
+
+**addon 2.1.0（protocol 13）与宿主 3.1 必须一起升级**：
+
+- 新宿主 + 旧 addon（2.0.0 / protocol 12）→ 连上即拒，`doctor` 报 `unsupported_protocol` 并给出 `fix`（安装 `extension/dsh_blender_bridge.zip` 2.1.0）。清单与协议版本都在 `config/gateway.json` 里，改一侧不会静默兼容。
+- 旧宿主 + 新 addon → 旧宿主不认识 protocol 13，握手被拒；Blender N 面板只显示服务端记录的 detail 文本（`ui/panels/index.py` 只渲染 `server.handshake_error`，不渲染 `fix`），所以看到的是原因而不是修复步骤。这不是回归，是旧宿主的展示限制。
+
+**降级路径**：需要退回 2.0.0 addon 时，从发布 2.0.0 的 tag 取旧 zip —— 工作区里的 committed zip 已被 2.1.0 覆盖：
+
+```bash
+git show v3.1.0-alpha.1:extension/dsh_blender_bridge.zip > dsh_blender_bridge-2.0.0.zip
+```
+
+降级 addon 必须同时降级宿主；只降一侧会被协议校验拒绝（见上一条）。
+
 ## 1. Blender 侧 addon：必须换成 `DSH Blender Bridge` v2.1.0（Blender 4.2 extension）
 
 v2.3 的原生选中 / 集合 / activity 依赖本仓 addon 的 5 条命令与 N 面板入口，旧 addon 没有。
