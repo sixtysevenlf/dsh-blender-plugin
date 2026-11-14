@@ -12,7 +12,7 @@
 
 **Reason**: With injection gone there is no injection failure to attribute. The equivalent diagnosis lives in `K.api()` (unknown address names the address, the root and the file tried) and in the addon's `session_ack` (`root_unreadable`, `manifest_mismatch`), both of which report before the first capture rather than during it.
 
-**Migration**: Read the `session_ack` failure code and its `fix` in `doctor`; an op that fails on a missing package now reports the address and root instead of an injected path.
+**Migration**: Read the `settings_ack` failure code and its `fix` in `doctor`; an op that fails on a missing package now reports the address and root instead of an injected path.
 
 ## MODIFIED Requirements
 

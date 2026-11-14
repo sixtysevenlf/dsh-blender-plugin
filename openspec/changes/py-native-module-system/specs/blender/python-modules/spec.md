@@ -33,7 +33,21 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 #### Scenario: The package directory is read-only
 
 - **WHEN** the package root lives on a read-only or network path, so CPython cannot write `__pycache__`
-- **THEN** the import still succeeds, the session writes nothing under the package root, and the acknowledgement records the first-import duration as `import_ms` so the cost is visible in `doctor`
+- **THEN** the import still succeeds, the session writes nothing under the package root, and the acknowledgement records `manifest_ms` and `import_ms` (integer milliseconds) so both costs are visible in `doctor`
+
+### Requirement: The manifest digest is defined byte-for-byte
+
+Both sides SHALL compute the manifest digest over raw file bytes: sha256, lowercase full hex, keyed by `<domain>/<module>.py` or `<domain>/<module>/__init__.py` relative to the package root, separators always `/`, sorted by key, compared per key — never as serialized JSON.
+
+#### Scenario: A healthy tree matches on both sides
+
+- **WHEN** a healthy tree is hashed on the host and inside Blender in a WSL-host → Windows-Blender session
+- **THEN** every key matches and the session reports `applied`, and changing one file changes exactly that key
+
+#### Scenario: Separators and line endings do not break the comparison
+
+- **WHEN** the two sides see different path separators, or a file's line endings changed on disk
+- **THEN** the comparison still matches on separators because keys are `/`-separated, and the changed file is reported because the digest reads bytes
 
 ### Requirement: Module APIs are reached by address
 
@@ -89,7 +103,7 @@ Every `preload` value SHALL be a comma-separated list of `<domain>.<module>` add
 
 ### Requirement: Session settings arrive with the handshake
 
-The handshake response SHALL carry a `session` block. The addon SHALL apply each key before its value is first read — keys needing no Blender state on the connection thread, keys reading Blender state on the main thread and reported `pending` until applied — and MUST report exactly one acknowledgement per revision listing applied / pending / ignored / failed / blocked-by. An unknown key MUST be ignored and reported, not rejected.
+The handshake response SHALL carry a `settings` block. The addon SHALL apply each key before its value is first read — keys needing no Blender state on the connection thread, keys reading Blender state on the main thread and reported `pending` until applied — and MUST report exactly one acknowledgement per `(epoch, revision)` listing applied / pending / ignored / failed / blocked-by. An unknown key MUST be ignored and reported, not rejected.
 
 #### Scenario: An added session key does not move the protocol
 
@@ -98,7 +112,7 @@ The handshake response SHALL carry a `session` block. The addon SHALL apply each
 
 #### Scenario: Keys that need Blender state are applied on the main thread
 
-- **WHEN** the session carries `engine.default` or `capture.shading`
+- **WHEN** the `settings` block carries `engine.default` or `capture.shading`
 - **THEN** the acknowledgement reports those keys as `pending`, the main thread applies them without touching `bpy` off-thread, and a follow-up acknowledgement reports them `applied`
 
 #### Scenario: The acknowledgement budget is not the handshake budget
@@ -129,15 +143,15 @@ The handshake response SHALL carry a `session` block. The addon SHALL apply each
 #### Scenario: Mid-session update applies a diff
 
 - **WHEN** the host sends a session update during a live session
-- **THEN** only the changed keys are re-applied, the acknowledgement reports the resulting values, and subsequent receipts carry the session revision they ran under
+- **THEN** only the changed keys are re-applied, the acknowledgement reports the resulting values, and subsequent receipts carry the settings revision they ran under
 
 ### Requirement: Session-owned facts have one source
 
-Blender-side OS identity, distro, engine preference, capture defaults and diagnostics policy SHALL be owned by the session block. The system MUST NOT re-derive them from source-string placeholders or from per-call parameters that disagree with the session.
+Blender-side OS identity, distro, engine preference, capture defaults and diagnostics policy SHALL be owned by the `settings` block. The system MUST NOT re-derive them from source-string placeholders or from per-call parameters that disagree with the session.
 
 #### Scenario: Engine preference resolves against the running Blender
 
-- **WHEN** the session asks for `eevee`
+- **WHEN** the `settings` block asks for `eevee`
 - **THEN** the identifier the running Blender accepts is used first, the other EEVEE identifier is tried only after a rejection, and a failure names both
 
 #### Scenario: Pause-safe capture honours the same defaults
@@ -147,7 +161,7 @@ Blender-side OS identity, distro, engine preference, capture defaults and diagno
 
 #### Scenario: Applying a session deletes nothing
 
-- **WHEN** any session block is applied
+- **WHEN** any `settings` block is applied
 - **THEN** no file or directory under the package root is removed; caches left by earlier versions stay in place and are excluded from the manifest
 
 ### Requirement: Reload is explicit and complete
