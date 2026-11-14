@@ -194,15 +194,11 @@ def audit_dispatch(op, args=None):
         return _j(out)
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys
-_K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_audit_api = _DshApi({"version": AUDIT_VERSION, "dispatch": audit_dispatch, "mesh": audit_mesh,
-                                "scene": audit_scene, "duplicates": audit_duplicates,
-                                "purge_orphans": purge_orphans,
-                                "connectivity": audit_connectivity, "gate": audit_gate, "drift": audit_drift,
-                                "measure": audit_measure, "snap_floaters": audit_snap_floaters,
-                                "overlap": audit_overlap, "interference": audit_interference,
-                                "selftest": audit_selftest, "gate_selftest": audit_gate_selftest,
-                                "help": audit_help})
+API = _KIT.Api({"version": AUDIT_VERSION, "dispatch": audit_dispatch, "mesh": audit_mesh,
+                            "scene": audit_scene, "duplicates": audit_duplicates,
+                            "purge_orphans": purge_orphans,
+                            "connectivity": audit_connectivity, "gate": audit_gate, "drift": audit_drift,
+                            "measure": audit_measure, "snap_floaters": audit_snap_floaters,
+                            "overlap": audit_overlap, "interference": audit_interference,
+                            "selftest": audit_selftest, "gate_selftest": audit_gate_selftest,
+                            "help": audit_help})

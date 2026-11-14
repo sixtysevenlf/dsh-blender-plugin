@@ -33,7 +33,7 @@ plan 结构（JSON）：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import bpy, json, math, time
 
@@ -47,6 +47,8 @@ if _KIT is None:
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）
+from .contract import API as _contract_api  # noqa: E402  （同域引用，避免尾部再改 K 属性）
+
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")
@@ -319,9 +321,8 @@ def p_build(dry_run=True, replace=True):
     env_note = None
     if pl.get("envelope"):
         K = _kernel(); env = pl["envelope"]; scope = [o.name for o in objs.values()]
-        if hasattr(K, "dsh_contract_api"):
-            K.dsh_contract_api["register_envelope"]("plan_env", env["min"], env["max"], scope, "由 plan 编译时建")
-            env_note = json.loads(K.dsh_contract_api["check_envelope"]("plan_env"))["envelopes"][0]
+        _contract_api["register_envelope"]("plan_env", env["min"], env["max"], scope, "由 plan 编译时建")
+        env_note = json.loads(_contract_api["check_envelope"]("plan_env"))["envelopes"][0]
     return _j({"ok": True, "created_components": len(objs), "objects": sorted(o.name for o in objs.values()),
                "envelope_check": env_note, "note": "编译产物名字前缀 PLAN_；连接偏移已应用；特征已展开"})
 
@@ -438,23 +439,10 @@ def p_selftest():
 
 
 
-if _K is not None:
-    _K.dsh_plan_api = _KIT.Api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {"selftest": p_selftest}),
-                       "load": p_load, "diag": p_diag, "order": p_order,
-                       "build": p_build, "graph": p_graph, "status": p_status, "help": p_help,
-        "selftest": p_selftest})
-    # 给契约层补一个"规划器诊断"入口（与 联动）
-    if hasattr(_K, "dsh_contract_api"):
-        _K.dsh_contract_api["plan_diag"] = p_diag
+API = _KIT.Api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {"selftest": p_selftest}),
+                "load": p_load, "diag": p_diag, "order": p_order,
+                "build": p_build, "graph": p_graph, "status": p_status, "help": p_help,
+                "selftest": p_selftest})
+# 给契约层补一个"规划器诊断"入口（契约与规划器同属 core，直接引用，不再走 K.dsh_*_api）
+_contract_api["plan_diag"] = p_diag
 
-# ---- v0.9.1（93-B1/B2）：API 可调用化（换成 dict 子类实例，返回已解析对象）----
-# 背景：K.dsh_x_api 原来是普通 dict → 进程内 api(args) 报 TypeError: 'dict' object is not callable；
-# 且 dispatch 返回 JSON 字符串，调用方还得自己 json.loads。
-# 现在：api("op", {…}) 或 api({…}) → dict；api["dispatch"](op, json_str) 仍返回 str（引擎契约不变）。
-# 注意：dict 是静态类型，不能对已有实例做 __class__ 赋值（实测 TypeError），所以换成一个新实例。
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys_api
-_K_api = _sys_api.modules.get("dsh_rt_kernel")
-if _K_api is not None and isinstance(getattr(_K_api, "dsh_planner_api", None), dict) \
-        and not isinstance(getattr(_K_api, "dsh_planner_api", None), _DshApi):
-    _K_api.dsh_planner_api = _DshApi(_K_api.dsh_planner_api)

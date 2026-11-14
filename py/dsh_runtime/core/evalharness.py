@@ -4,10 +4,10 @@
 为什么有它：calib 只标定 gate；assembly/scan 与 imgtools 的缺陷-检出能力没有统一回放入口。
 本模块做三件事（**全部真机、全部可在无头里跑**）：
   1) 合成缺陷注入（assembly suite）：D1 浅穿模 / D3 完全包含 / D4 12mm 设计内隐藏交叠（allow）/
-     D5 面贴 / D7 浮块 / D8 反法线 → 调 K.dsh_assembly_api("scan"/"gate") → 逐例 caught/missed；
-  2) 合成参考图回放（reference suite）：矩形/圆环/斜线 PNG → K.dsh_img_api("digest"/"probe"/"measure")
+     D5 面贴 / D7 浮块 / D8 反法线 → 调 K.api("assembly.assembly")("scan"/"gate") → 逐例 caught/missed；
+  2) 合成参考图回放（reference suite）：矩形/圆环/斜线 PNG → K.api("render.imgtools")("digest"/"probe"/"measure")
      → 断言 bbox / px_per_mm / 可读性 / needs_scale；
-  3) 门基线（core suite）：K.dsh_calib_api("run") → capture_rate / baseline_pass。
+  3) 门基线（core suite）：K.api("render.calib")("run") → capture_rate / baseline_pass。
 输出 verdict 三态 + 每套件 cases + capture_rate / missed / false_positive / baseline_pass +
 out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装通过。**
 
@@ -22,7 +22,7 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import math
@@ -43,10 +43,12 @@ SUITE_DEPS = {
     "assembly": {"required": ("assembly",), "optional": ("audit", "contract", "clearance", "gate")},
     "reference": {"required": ("imgtools",), "optional": ()},
 }
-MODULE_ATTR = {"assembly": "dsh_assembly_api", "audit": "dsh_audit_api", "calib": "dsh_calib_api",
-               "imgtools": "dsh_img_api", "gate": "dsh_gate_api", "contract": "dsh_contract_api",
-               "clearance": "dsh_clearance_api", "mesh_fix": "dsh_fix_api",
-               "printcheck": "dsh_print_api", "txn": "dsh_txn_api", "shapesolve": "dsh_shapesolve_api"}
+# 3.1：短名 → modules.json 地址（K.api(addr) 取模块级 API，不再读 K.dsh_*_api）。
+MODULE_ATTR = {"assembly": "assembly.assembly", "audit": "core.audit", "calib": "render.calib",
+               "imgtools": "render.imgtools", "gate": "core.gate", "contract": "core.contract",
+               "clearance": "assembly.clearance", "mesh_fix": "geometry.mesh_fix",
+               "printcheck": "export.printcheck", "txn": "core.txn",
+               "shapesolve": "geometry.shapesolve"}
 
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
@@ -63,9 +65,13 @@ def _kernel():
 
 def _api(name):
     K = _kernel()
-    if K is None:
+    addr = MODULE_ATTR.get(name)
+    if K is None or addr is None:
         return None
-    return getattr(K, MODULE_ATTR.get(name, "dsh_%s_api" % name), None)
+    try:
+        return K.api(addr)
+    except Exception:
+        return None
 
 
 def _present():
@@ -79,7 +85,7 @@ def _call(name, op, args=None):
     """调 K.dsh_<name>_api 的子 op → (dict|None, 错误)。"""
     api = _api(name)
     if api is None:
-        return None, "K.%s 不存在（preload 里带 %s）" % (MODULE_ATTR.get(name, name), name)
+        return None, "K.api(\"%s\") 不可用（preload 里带 %s）" % (MODULE_ATTR.get(name, "?"), name)
     try:
         out = api(str(op), dict(args or {}))
     except Exception as e:
@@ -424,7 +430,7 @@ def _run_assembly(min_capture=0.8):
            "cases": [], "capture_rate": None, "missed": [], "false_positive": 0,
            "baseline_pass": None, "warnings": [], "errors": [], "evidence": {}}
     if not present.get("assembly"):
-        res["warnings"].append("K.dsh_assembly_api 不存在 —— assembly suite skipped（未安装/未 preload）")
+        res["warnings"].append("K.api(\"assembly.assembly\") 不可用 —— assembly suite skipped（未安装/未导入）")
         res["ms"] = int((time.perf_counter() - t0) * 1000)
         return res
     prev_scale = float(bpy.context.scene.unit_settings.scale_length)
@@ -623,7 +629,7 @@ def _run_reference(min_capture=0.8, keep=False):
            "cases": [], "capture_rate": None, "missed": [], "false_positive": 0,
            "baseline_pass": None, "warnings": [], "errors": [], "evidence": {}}
     if not present.get("imgtools"):
-        res["warnings"].append("K.dsh_img_api 不存在 —— reference suite skipped（未安装/未 preload）")
+        res["warnings"].append("K.api(\"render.imgtools\") 不可用 —— reference suite skipped（未安装/未导入）")
         res["ms"] = int((time.perf_counter() - t0) * 1000)
         return res
     tmp = None
@@ -673,7 +679,7 @@ def _run_core(min_capture=0.8):
            "cases": [], "capture_rate": None, "missed": [], "false_positive": 0,
            "baseline_pass": None, "warnings": [], "errors": [], "evidence": {}}
     if not present.get("calib"):
-        res["warnings"].append("K.dsh_calib_api 不存在 —— core suite skipped（未安装/未 preload）")
+        res["warnings"].append("K.api(\"render.calib\") 不可用 —— core suite skipped（未安装/未导入）")
         res["ms"] = int((time.perf_counter() - t0) * 1000)
         return res
     r, err = _call("calib", "run", {})
@@ -930,8 +936,5 @@ def evalharness_help():
 
 
 # 注册：模块名 evalharness（K.dsh_evalharness_api）+ 任务约定的入口别名 K.dsh_eval_api
-_API = _KIT.register("evalharness", EVALHARNESS_VERSION, {
-    "run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help})
-_KK = _kernel()
-if _KK is not None:
-    _KK.dsh_eval_api = _API
+API = _KIT.register("evalharness", EVALHARNESS_VERSION, {
+                                                         "run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help})

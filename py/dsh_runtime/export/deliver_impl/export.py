@@ -40,10 +40,13 @@ def _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec, gate_prese
         warn.append("gate_warning：require_gate=false —— 本次导出前未强制过门；流程化交付请用 gate_deliver 或 require_gate=true")
         return None, None
     K = _dv_kernel()
-    gapi = getattr(K, "dsh_gate_api", None) if K is not None else None
+    try:
+        gapi = K.api("core.gate") if K is not None else None
+    except Exception:
+        gapi = None
     if gapi is None:
-        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 K.dsh_gate_api 不存在",
-                      "hint": "headless 预热：preload=\"gate\"（或先跑 blender_op(op=\"gate_run\")）"}
+        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 K.api(\"core.gate\") 不可用",
+                      "hint": "headless 预热：preload=\"core.gate\"（或先跑 blender_op(op=\"gate_run\")）"}
     if force_gate and not str(gate_reason or "").strip():
         return None, {"ok": False, "blocked": True,
                       "error": "force_gate=true 必须给 gate_reason（写进回执）"}

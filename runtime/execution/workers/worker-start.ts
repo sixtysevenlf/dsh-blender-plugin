@@ -34,17 +34,17 @@ function prepareBootFile(
   w: WorkerRecord,
   opts: Record<string, unknown>,
 ): string | null {
-  // preload —— 把 KERNEL_BOOTSTRAP + 模块源码写成 boot 文件，worker 在 ready 前 exec。
+  // preload —— boot 文件 = KERNEL_BOOTSTRAP + 每个地址一行 import（模块自己取 K.api）。
   const preloadRaw = opts.preload === undefined || opts.preload === null ? [] : opts.preload
   const preloadList = (Array.isArray(preloadRaw) ? preloadRaw : String(preloadRaw).split(','))
-    .map((x) => String(x).trim().replace(/\.py$/, ''))
+    .map((x) => String(x).trim())
     .filter(Boolean)
   if (!preloadList.length) return null
   try {
     const bootWsl = path.join(winToWsl(WIN_TMP), 'worker_boot_' + workerKey(w.name) + '.py')
     fs.mkdirSync(path.dirname(bootWsl), { recursive: true })
     const bootSrc = [KERNEL_BOOTSTRAP]
-      .concat(preloadList.map((m) => ctx.preloadChunk(m)))
+      .concat(preloadList.map((m) => ctx.pyImportExpr(m)))
       .join(String.fromCharCode(10))
     fs.writeFileSync(bootWsl, bootSrc, 'utf8')
     return wslToWin(bootWsl)

@@ -36,7 +36,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import math
 import sys
@@ -861,5 +861,5 @@ OPS = {
 }
 
 # 注册：既挂 K.dsh_geo_api（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
-_KIT.register("geo", GEO_VERSION, ops=OPS,
-              extra={"get": lambda n: OPS.get(str(n)), "help_text": geo_help})
+API = _KIT.register("geo", GEO_VERSION, ops=OPS,
+                    extra={"get": lambda n: OPS.get(str(n)), "help_text": geo_help})

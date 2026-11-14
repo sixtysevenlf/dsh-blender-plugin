@@ -163,9 +163,10 @@ class Api(dict):
 
 
 def register(name, version, ops, dispatch=None, extra=None, default_op="help"):
-    """把 `K.dsh_<name>_api` 注册成标准 Api（模块尾部一行搞定，别再手写 _DshApi）。
+    """构建模块级 `API`（模块尾部一行搞定，别再手写 _DshApi）。
 
-    ops: {"op名": 可调用}  —— 同时成为 API 的键，便于 `K.dsh_x_api["op"](...)` 直接调。
+    ops: {"op名": 可调用}  —— 同时成为 API 的键，便于 `K.api("<domain>.<module>")["op"](...)` 直接调。
+    返回 Api，**不再写 K 属性**：3.1 起唯一的宿主入口是 K.api(addr) → module.API。
     """
     def _default_dispatch(op, args_json):
         return dispatch_table(ops, op, args_json)
@@ -173,9 +174,7 @@ def register(name, version, ops, dispatch=None, extra=None, default_op="help"):
     for k, v in (ops or {}).items():
         d[k] = v
     d.update(extra or {})
-    a = Api(d, default_op=default_op)
-    setattr(_kernel(), "dsh_%s_api" % name, a)
-    return a
+    return Api(d, default_op=default_op)
 
 
 def resolve_refs(value, skip_keys=("out", "steps")):
@@ -205,32 +204,6 @@ def resolve_refs(value, skip_keys=("out", "steps")):
         return v
 
     return _walk(value)
-
-
-def kapi(name):
-    """模块 API 一行式访问器（K.dsh_<name>_api）；找不到时列出已加载模块，别让人靠猜 preload 名。"""
-    K = _kernel()
-    api = getattr(K, "dsh_%s_api" % str(name), None)
-    if api is None:
-        have = sorted(k[len("dsh_"):-len("_api")] for k in dir(K) if k.startswith("dsh_") and k.endswith("_api"))
-        raise RuntimeError("内核里没有 K.dsh_%s_api（已加载：%s）—— 在线路径请把它加进 preload（例如 preload=%s）；离线路径用 py/dsh_runtime/core/offline_bootstrap.py" % (name, have, name))
-    return api
-
-
-def install_kernel(ns=None):
-    """把 K（与 kapi）装进命名空间；不给就装进调用方的 globals。
-
-    为什么需要它：K 只注入「被执行脚本的 globals」，而 `import` 进来的 lib/*.py 有自己的 globals
-    ⇒ 直接写 K.dsh_vehicle_api 会 NameError。官方推荐两选一：
-      * 文件顶部一行：`import sys; K = sys.modules["dsh_rt_kernel"]`
-      * 或调用：`K.dsh_kit.install_kernel()` / `K.dsh_kit.kapi("vehicle")`
-    """
-    K = _kernel()
-    target = ns if isinstance(ns, dict) else sys._getframe(1).f_globals
-    target["K"] = K
-    if getattr(K, "dsh_kit", None) is not None:
-        target["kapi"] = K.dsh_kit.kapi
-    return K
 
 
 def comp_tree(scene=None):
@@ -465,5 +438,5 @@ _K.dsh_kit = types.SimpleNamespace(
     Api=Api, register=register, flatten=flatten, dispatch_table=dispatch_table,
     objects=objects, world_tris=world_tris, bvh=bvh, iou=iou,
     find_runtime_file=find_runtime_file, RUNTIME_DOMAINS=RUNTIME_DOMAINS,
-    pairwise_clearance=pairwise_clearance, selftest=selftest, kernel=_kernel, wrap_dispatch=wrap_dispatch, resolve_refs=resolve_refs, kapi=kapi, install_kernel=install_kernel, comp_tree=comp_tree, BatchUpdates=BatchUpdates,
+    pairwise_clearance=pairwise_clearance, selftest=selftest, kernel=_kernel, wrap_dispatch=wrap_dispatch, resolve_refs=resolve_refs, comp_tree=comp_tree, BatchUpdates=BatchUpdates,
 )

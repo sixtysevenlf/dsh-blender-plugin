@@ -54,23 +54,11 @@ def motion_ops():
 
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_motion_api = _KIT.Api({"version": MOTION_VERSION, "dispatch": motion_dispatch,
-                         "joint": motion_joint, "joints": motion_joints,
-                         "infer_axis": motion_infer_axis, "measure": motion_measure,
-                         "export_urdf": motion_export_urdf, "export_usda": motion_export_usda,
-                         "status": motion_status, "help": motion_help,
-                         "selftest": motion_selftest, "reset": motion_reset,
-                         "ops": motion_ops})
+API = _KIT.Api({"version": MOTION_VERSION, "dispatch": motion_dispatch,
+                "joint": motion_joint, "joints": motion_joints,
+                "infer_axis": motion_infer_axis, "measure": motion_measure,
+                "export_urdf": motion_export_urdf, "export_usda": motion_export_usda,
+                "status": motion_status, "help": motion_help,
+                "selftest": motion_selftest, "reset": motion_reset,
+                "ops": motion_ops})
 
-# ---- v0.9.1（93-B1/B2）：API 可调用化（换成 dict 子类实例，返回已解析对象）----
-# 背景：K.dsh_x_api 原来是普通 dict → 进程内 api(args) 报 TypeError: 'dict' object is not callable；
-# 且 dispatch 返回 JSON 字符串，调用方还得自己 json.loads。
-# 现在：api("op", {…}) 或 api({…}) → dict；api["dispatch"](op, json_str) 仍返回 str（引擎契约不变）。
-# 注意：dict 是静态类型，不能对已有实例做 __class__ 赋值（实测 TypeError），所以换成一个新实例。
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys_api
-_K_api = _sys_api.modules.get("dsh_rt_kernel")
-if _K_api is not None and isinstance(getattr(_K_api, "dsh_motion_api", None), dict) \
-        and not isinstance(getattr(_K_api, "dsh_motion_api", None), _DshApi):
-    _K_api.dsh_motion_api = _DshApi(_K_api.dsh_motion_api)

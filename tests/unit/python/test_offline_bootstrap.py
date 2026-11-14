@@ -29,11 +29,14 @@ def _load_bootstrap():
     return module
 
 
-def test_boot_uses_one_namespace_per_module():
+def test_boot_imports_each_module_and_merges_public_names():
     with open(BOOTSTRAP, encoding="utf-8") as handle:
         source = handle.read()
-    assert "mod_ns = {" in source
-    assert 'if not k.startswith("_")' in source
+    # 3.1：boot 不再 exec 源码到共享 globals，而是把包根放上 sys.path 后正常 import。
+    assert "importlib.import_module(\"dsh_runtime.\" + addr)" in source
+    assert "ns.setdefault(key, value)" in source
+    assert "sys.path.insert(0, root)" in source
+    assert 'if not key.startswith("_")' in source
     # The old bug: modules were exec'd straight into the shared namespace.
     assert "_exec(p, ns, name)" not in source
 

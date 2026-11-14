@@ -44,11 +44,10 @@ describe('per-instance routing from the engine API', () => {
     })
   })
 
-  it('ensures the view module then captures through the read-only command', async () => {
+  it('captures through the read-only command and routes the instance', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-view-'))
     const png = path.join(dir, 'frame.png')
     fs.writeFileSync(png, Buffer.from([137, 80, 78, 71]))
-    const ensured: Array<string | undefined> = []
     const sends: SendCall[] = []
     const metrics = { views: 0, lastView: null as unknown }
     const api = createViewApi({
@@ -58,16 +57,12 @@ describe('per-instance routing from the engine API', () => {
           return { ok: true, ms: 1, mode: 'viewport', path: png }
         },
       },
-      ensureView: async (instanceId?: string) => {
-        ensured.push(instanceId)
-      },
       metrics,
     } as any)
 
     try {
       const out = await api.view({ width: 32, height: 32 }, 'inst-c')
       expect(out.png.length).toBe(4)
-      expect(ensured).toEqual(['inst-c'])
       expect(sends).toHaveLength(1)
       expect(sends[0].type).toBe('get_viewport_screenshot')
       const spec = (sends[0].params as { spec: Record<string, unknown> }).spec
@@ -80,7 +75,7 @@ describe('per-instance routing from the engine API', () => {
     }
   })
 
-  it('still captures during a human pause when execute_code is rejected', async () => {
+  it('captures during a human pause without any kernel round-trip', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-view-'))
     const png = path.join(dir, 'frame.png')
     fs.writeFileSync(png, Buffer.from([137, 80, 78, 71]))
@@ -91,9 +86,6 @@ describe('per-instance routing from the engine API', () => {
           sends.push({ type, params, timeoutMs, opts })
           return { ok: true, ms: 2, mode: 'camera', path: png }
         },
-      },
-      ensureView: async () => {
-        throw new Error('AI 操作已暂停：请在 Blender N 面板「活动状态」里点「继续 AI 操作」')
       },
       metrics: { views: 0, lastView: null as unknown },
     } as any)
@@ -109,7 +101,7 @@ describe('per-instance routing from the engine API', () => {
     }
   })
 
-  it('reports kernel_not_loaded with the resume hint instead of faking success', async () => {
+  it('reports kernel_not_loaded with the connect hint instead of faking success', async () => {
     const sends: SendCall[] = []
     const api = createViewApi({
       addon: {
@@ -122,14 +114,11 @@ describe('per-instance routing from the engine API', () => {
           }
         },
       },
-      ensureView: async () => {
-        throw new Error('AI 操作已暂停')
-      },
       metrics: { views: 0, lastView: null as unknown },
     } as any)
 
     await expect(api.view({ mode: 'camera' }, 'inst-p')).rejects.toThrow(
-      /kernel_not_loaded|恢复 AI 操作/,
+      /kernel_not_loaded|恢复|连接/,
     )
     expect(sends).toHaveLength(1)
   })

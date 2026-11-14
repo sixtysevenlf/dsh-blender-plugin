@@ -2,41 +2,9 @@
 export interface PlanCallDeps {
   SESSION_NAME: string
   addon: import('../../transport/probes.js').AddonClient
-  ensureAnimation: () => Promise<unknown>
-  ensureAssembly: () => Promise<unknown>
-  ensureAudit: () => Promise<unknown>
-  ensureBlockout: () => Promise<unknown>
-  ensureCalib: () => Promise<unknown>
-  ensureClearance: () => Promise<unknown>
-  ensureContract: () => Promise<unknown>
-  ensureDeliver: () => Promise<unknown>
-  ensureEvalharness: () => Promise<unknown>
-  ensureFace: () => Promise<unknown>
-  ensureFix: () => Promise<unknown>
-  ensureGate: () => Promise<unknown>
-  ensureGenerator: () => Promise<unknown>
-  ensureHuman: () => Promise<unknown>
-  ensureImg: () => Promise<unknown>
-  ensureMaterial: () => Promise<unknown>
-  ensureMontage: () => Promise<unknown>
-  ensureMotion: () => Promise<unknown>
-  ensurePipeline: () => Promise<unknown>
-  ensurePlanner: () => Promise<unknown>
-  ensurePrint: () => Promise<unknown>
-  ensureQc: () => Promise<unknown>
-  ensureQcRender: () => Promise<unknown>
-  ensureSculpt: () => Promise<unknown>
-  ensureShape: () => Promise<unknown>
-  ensureShapesolve: () => Promise<unknown>
-  ensureSurface: () => Promise<unknown>
-  ensureSweep: () => Promise<unknown>
-  ensureUv: () => Promise<unknown>
-  ensureVehicle: () => Promise<unknown>
-  ensureView: () => Promise<unknown>
-  ensureVisualReport: () => Promise<unknown>
   jobStart: (opts: Record<string, unknown>) => Record<string, unknown>
-  readModuleSource: (name: string) => string
-  preloadChunk: (name: string) => string
+  /** 地址 → 一行 `import sys;sys.path.insert(0,<包根>);import dsh_runtime.<d>.<m>`（作业/无头前导用）。 */
+  pyImportExpr: (addr: string) => string
 }
 
 import { prepareEvidencePayload, routeMainPlanOps, routeModulePlanOps } from './plan-call.js'

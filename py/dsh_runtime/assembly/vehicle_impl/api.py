@@ -20,9 +20,12 @@ def vehicle_selftest():
         r = json.loads(vehicle_base(spec=sp, name="__dsh_veh_selftest", stations=24, section_pts=14))
         ev["base"] = {k: r.get(k) for k in ("ok", "size_mm", "vertices", "polygons")}
         ev["wheels"] = len(r.get("wheels") or [])
-        # 零互穿：车壳 vs 四个轮，用 audit_clearance（同一进程里若已注入该模块）
-        aud = __import__("sys").modules.get("dsh_rt_kernel")
-        api = getattr(aud, "dsh_clearance_api", None) if aud is not None else None
+        # 零互穿：车壳 vs 四个轮，用 assembly.clearance（同一进程里若已导入该模块）
+        _K = __import__("sys").modules.get("dsh_rt_kernel")
+        try:
+            api = _K.api("assembly.clearance") if _K is not None else None
+        except Exception:
+            api = None
         if api is not None and r.get("wheel_objects"):
             cl = api("check", {"pairs": [{"id": "wheel_vs_shell", "a": [r["wheel_objects"][0]],
                                           "b": [r["object"]], "min_mm": 0.0}]})
@@ -30,7 +33,7 @@ def vehicle_selftest():
             ev["clearance"] = {"gap_mm": p0.get("gap_mm"), "interpenetrating": p0.get("interpenetrating"),
                                "why": p0.get("why")}
         else:
-            ev["clearance"] = "clearance 模块未注入（preload 里加 clearance 可一并验零互穿）"
+            ev["clearance"] = "assembly.clearance 未导入（preload 里加 assembly.clearance 可一并验零互穿）"
         size = r.get("size_mm") or {}
         ok = (pk.get("ok") is True and ev["bad_wbr"] and "wheel_to_body_ratio" in ev["bad_wbr"]
               and r.get("ok") is True and abs((size.get("len") or 0) - 4300.0) < 60.0
@@ -100,10 +103,6 @@ def vehicle_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys
-_K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_vehicle_api = _DshApi({"version": VEHICLE_VERSION, "dispatch": vehicle_dispatch, "spec": vehicle_spec,
-                                  "package": vehicle_package, "base": vehicle_base, "selftest": vehicle_selftest,
-                                  "help": vehicle_help})
+API = _KIT.Api({"version": VEHICLE_VERSION, "dispatch": vehicle_dispatch, "spec": vehicle_spec,
+                              "package": vehicle_package, "base": vehicle_base, "selftest": vehicle_selftest,
+                              "help": vehicle_help})

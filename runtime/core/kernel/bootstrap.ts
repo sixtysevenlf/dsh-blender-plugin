@@ -1,26 +1,32 @@
 // Blender 持久内核启动脚本
-import { GEO_SRC, KIT_SRC, PATH_HELPERS } from '../../paths.js'
+import { PATH_HELPERS } from '../../paths.js'
 
+/**
+ * 内核注入脚本。
+ *
+ * 3.1 起 Python 侧只有一种装载方式：包根（`<plugin>/py`）在 `sys.path` 上，
+ * `K.api("<domain>.<module>")` 按 `py/dsh_runtime/modules.json` 的地址 import 模块并取
+ * 模块级 `API`。不再有 `K.dsh_<name>_api`、`preloadChunk`、按需 exec 源码那一套。
+ */
 export const KERNEL_BOOTSTRAP = [
   'import sys as _sys, types as _types',
   'K = _sys.modules.get("dsh_rt_kernel")',
   'if K is None:',
   '    K = _types.ModuleType("dsh_rt_kernel")',
   '    _sys.modules["dsh_rt_kernel"] = K',
-  // v1.0.1（2026-09-30 实测反馈）：PRELOAD_MODULES（py/dsh_runtime/<domain>/<name>.py）的 API 挂在
-  // K.dsh_<name>_api 上，但**没 preload 的模块就是不存在** —— 裸的 AttributeError
-  // 不会告诉 agent"要用 preload"，实测 4 个 agent 独立在这一步卡过一轮。
-  // 给内核模块挂 PEP 562 的 __getattr__，把"缺模块"变成"告诉你怎么装 + 已装了什么"。
+  // 3.1 迁移提示：旧属性已删除。裸 AttributeError 不会告诉 agent 新写法（实测 4 个 agent
+  // 在 preload 那一步卡过一轮），所以把"属性没了"变成"给出新写法和地址表"。
   'if not hasattr(K, "__getattr__"):',
+  '    _DSH_REMOVED = ("dsh_render_guard", "dsh_measure")',
+  '    class _DshMigratedApi(AttributeError):',
+  '        pass',
   '    def _dsh_kernel_getattr(_name, _K=K):',
-  '        if _name.startswith("dsh_") and _name.endswith("_api"):',
-  '            _have = sorted(_k[4:-4] for _k in dir(_K)',
-  '                           if _k.startswith("dsh_") and _k.endswith("_api"))',
-  '            _base = _name[4:-4]',
-  '            raise AttributeError(',
-  '                "内核里没有 %s —— 模块 %r 没被加载。已加载：%s。"',
-  '                "headless 用 preload=%r 带上它；或 K.dsh_kit.kapi(%r) 查/取。"',
-  '                % (_name, _base, _have or "（只有 kit）", _base, _base))',
+  '        if (_name.startswith("dsh_") and _name.endswith("_api")) or _name in _DSH_REMOVED:',
+  '            raise _DshMigratedApi(',
+  '                "K.%s 已在 3.1 移除：模块 API 改成模块级 API + 访问器。"',
+  '                "改用 K.api(\\"<domain>.<module>\\")，地址见 py/dsh_runtime/modules.json；"',
+  '                "例如 K.api(\\"render.qc\\")[\\"dispatch\\"](op, args_json)。旧脚本迁移见 MIGRATIONS.md。"',
+  '                % _name)',
   '        raise AttributeError(_name)',
   '    K.__getattr__ = _dsh_kernel_getattr',
   'import bpy, math, mathutils',
@@ -78,16 +84,52 @@ export const KERNEL_BOOTSTRAP = [
   'K.route_collections = _dsh_route_collections',
   'Vector = mathutils.Vector',
   '# ---- 路径辅助（v0.7.0）：GUI 与无头两侧都能用，省掉手拼 UNC 与 chr(92)\n' + PATH_HELPERS,
-  '# ---- 共享内核 kit（唯一实现）：**按需执行** ----',
-  '# 实测：kit 10.7KB，每次 execute_code 都 exec 一遍要 8.4ms（= 往返 163ms 的 5%）。',
-  '# 改成条件执行：K 上已有 dsh_kit 就跳过（持久内核下只在第一次真跑）。',
-  '# 传输量不变（本地 socket 可忽略），换来零风险：任何路径都保证 kit 在。',
+  // ---- 包根入 sys.path：K.api(...) / import dsh_runtime.* 的前提 ----
+  // K.runtime_dir 由上面 PATH_HELPERS 写入（Blender 进程能打开的形态：Windows 盘符或 UNC）。
+  'if getattr(K, "runtime_dir", None) and K.runtime_dir not in _sys.path:',
+  '    _sys.path.insert(0, K.runtime_dir)',
+  // ---- 共享内核 kit：普通 import（sys.modules 命中，重复执行不再是成本）----
   'if getattr(K, "dsh_kit", None) is None:',
-  ...KIT_SRC.split('\n').map((l) => (l ? '    ' + l : l)),
-  // ---- 几何底座（geo · 机制层：布尔/开孔/开槽/镜像/阵列/拉伸/放样/倒角/自动平滑）----
-  // 与 kit 同等：**任何注入路径都保证在**。不做成"可选 preload"的理由是实测 ——
-  // 最大的失效模式不是报错，是"不知道有这个模块"（两个会话各手写一套 kit 的直接原因）。
-  // 代价：每次 execute_code 传输量 +GEO_SRC（本地 socket，可忽略）；exec 只在首轮（持久内核）。
-  'if getattr(K, "dsh_geo_api", None) is None:',
-  ...GEO_SRC.split('\n').map((l) => (l ? '    ' + l : l)),
+  '    import importlib as _dsh_il',
+  '    _dsh_il.import_module("dsh_runtime.core.kit")',
+  // ---- 模块地址访问器 ----
+  'def _dsh_api_index(_K=K):',
+  '    """读 py/dsh_runtime/modules.json（地址表 + nonAddresses），只读一次并缓存在 K 上。"""',
+  '    idx = getattr(_K, "_dsh_api_index", None)',
+  '    if idx is not None:',
+  '        return idx',
+  '    import json as _j, os as _os',
+  '    root = getattr(_K, "runtime_dir", None)',
+  '    if not root:',
+  '        raise RuntimeError("K.runtime_dir 未注入：无法定位 py/dsh_runtime/modules.json；重连或重启 Blender 后再试")',
+  '    path = _os.path.join(root, "dsh_runtime", "modules.json")',
+  '    try:',
+  '        with open(path, "r", encoding="utf-8") as f:',
+  '            man = _j.load(f)',
+  '    except OSError as e:',
+  '        raise RuntimeError("读不到模块地址表 %s：%s（确认 <plugin>/py/dsh_runtime 完整）" % (path, e))',
+  '    mods = dict(man.get("modules") or {})',
+  '    idx = (mods, tuple(man.get("nonAddresses") or ()), path)',
+  '    _K._dsh_api_index = idx',
+  '    return idx',
+  'def _dsh_kernel_api(addr, _K=K):',
+  '    """K.api("<domain>.<module>") → 该模块的模块级 API（import dsh_runtime.<d>.<m> 后取 API）。"""',
+  '    import importlib as _il',
+  '    s = str(addr or "").strip()',
+  '    if s.count(".") != 1 or not s.split(".")[0] or not s.split(".")[1]:',
+  '        raise ValueError("模块地址要写成 \\"<domain>.<module>\\"（例：\\"render.qc\\"），收到 %r" % (addr,))',
+  '    domain, name = s.split(".")',
+  '    mods, non, path = _dsh_api_index()',
+  '    if name.endswith("_impl"):',
+  '        raise AttributeError("%r 是实现包，不是模块地址：用它的公开名 %r（%s）" % (s, domain + "." + name[:-5], path))',
+  '    if mods.get(name) != domain:',
+  '        raise AttributeError("未知模块地址 %r；可用地址：%s（%s）" % (s, ", ".join(sorted("%s.%s" % (d, n) for n, d in mods.items())), path))',
+  '    if name in non:',
+  '        raise AttributeError("%r 在 nonAddresses 里：它是装载器/守护模块，没有模块级 API（%s）" % (s, path))',
+  '    mod = _il.import_module("dsh_runtime.%s.%s" % (domain, name))',
+  '    api = getattr(mod, "API", None)',
+  '    if api is None:',
+  '        raise AttributeError("模块 dsh_runtime.%s.%s 没有导出 API（应有一行模块级 API = ...；%s）" % (domain, name, path))',
+  '    return api',
+  'K.api = _dsh_kernel_api',
 ].join('\n')

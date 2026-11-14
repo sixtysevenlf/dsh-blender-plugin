@@ -57,4 +57,4 @@ def _asm_dispatch(op, args_json=None):
     return out if isinstance(out, str) else _j(out)
 
 
-_KIT.register("assembly", ASSEMBLY_VERSION, _OPS, dispatch=_asm_dispatch)
+API = _KIT.register("assembly", ASSEMBLY_VERSION, _OPS, dispatch=_asm_dispatch)

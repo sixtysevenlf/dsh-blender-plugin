@@ -46,15 +46,15 @@ animation_report = _structured(report_impl.animation_report)
 animation_selftest = _structured(selftest_impl.animation_selftest)
 animation_help = _structured(help_impl.animation_help)
 
-_KIT.register("animation", ANIMATION_VERSION,
-              {"report": animation_report, "selftest": animation_selftest, "help": animation_help},
-              extra={"units": dict(common.UNITS),
-                     "limits": {"objects": common.MAX_OBJECTS, "bones": common.MAX_BONES,
-                                "contact_bones": common.MAX_CONTACT_BONES,
-                                "intersection_objects": common.MAX_INTERSECTION_OBJECTS,
-                                "samples": common.MAX_SAMPLES,
-                                "contact_intervals": common.MAX_CONTACT_INTERVALS,
-                                "intersection_pairs": common.MAX_INTERSECTION_PAIRS,
-                                "reference_frames": common.MAX_REFERENCE_FRAMES,
-                                "triangle_budget_per_frame": common.TRIANGLE_BUDGET}},
-              default_op="report")
+API = _KIT.register("animation", ANIMATION_VERSION,
+                    {"report": animation_report, "selftest": animation_selftest, "help": animation_help},
+                    extra={"units": dict(common.UNITS),
+                    "limits": {"objects": common.MAX_OBJECTS, "bones": common.MAX_BONES,
+                    "contact_bones": common.MAX_CONTACT_BONES,
+                    "intersection_objects": common.MAX_INTERSECTION_OBJECTS,
+                    "samples": common.MAX_SAMPLES,
+                    "contact_intervals": common.MAX_CONTACT_INTERVALS,
+                    "intersection_pairs": common.MAX_INTERSECTION_PAIRS,
+                    "reference_frames": common.MAX_REFERENCE_FRAMES,
+                    "triangle_budget_per_frame": common.TRIANGLE_BUDGET}},
+                    default_op="report")

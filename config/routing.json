@@ -12,8 +12,7 @@
       "match": "prefix",
       "prefix": "plan_",
       "strip": 5,
-      "api": "dsh_plan_api",
-      "ensure": "ensurePlanner",
+      "addr": "core.planner",
       "timeoutMs": 300000
     },
     {
@@ -25,10 +24,9 @@
       "match": "prefix",
       "prefix": "qc_render",
       "strip": 3,
-      "api": "dsh_qc_render_api",
-      "ensure": "ensureQcRender",
+      "addr": "render.qc_render",
       "timeoutMs": 900000,
-      "preload": "qc,qc_render"
+      "preload": "render.qc,render.qc_render"
     },
     {
       "id": "qc",
@@ -39,10 +37,9 @@
       "match": "prefix",
       "prefix": "qc_",
       "strip": 3,
-      "api": "dsh_qc_api",
-      "ensure": "ensureQc",
+      "addr": "render.qc",
       "timeoutMs": 300000,
-      "preload": "qc,imgtools"
+      "preload": "render.qc,render.imgtools"
     },
     {
       "id": "audit-clash-all",
@@ -53,11 +50,10 @@
       "match": "exact",
       "op": "audit_clash_all",
       "strip": 0,
-      "sub": "scan",
-      "api": "dsh_assembly_api",
-      "ensure": "ensureAssembly",
+      "addr": "assembly.assembly",
       "timeoutMs": 900000,
-      "preload": "assembly,audit,contract,clearance,gate,mesh_fix,geo,txn"
+      "sub": "scan",
+      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
     },
     {
       "id": "audit-clash-all-prefix",
@@ -68,8 +64,7 @@
       "match": "prefix",
       "prefix": "audit_clash_all_",
       "strip": 0,
-      "api": "dsh_assembly_api",
-      "ensure": "ensureAssembly",
+      "addr": "assembly.assembly",
       "timeoutMs": 900000,
       "sub": "scan"
     },
@@ -82,10 +77,9 @@
       "match": "prefix",
       "prefix": "audit_",
       "strip": 6,
-      "api": "dsh_audit_api",
-      "ensure": "ensureAudit",
+      "addr": "core.audit",
       "timeoutMs": 600000,
-      "preload": "audit"
+      "preload": "core.audit"
     },
     {
       "id": "montage",
@@ -96,8 +90,7 @@
       "match": "prefix",
       "prefix": "montage",
       "strip": 0,
-      "api": "dsh_montage_api",
-      "ensure": "ensureMontage",
+      "addr": "render.montage",
       "timeoutMs": 300000
     },
     {
@@ -109,10 +102,9 @@
       "match": "prefix",
       "prefix": "motion_",
       "strip": 7,
-      "api": "dsh_motion_api",
-      "ensure": "ensureMotion",
+      "addr": "core.motion",
       "timeoutMs": 900000,
-      "preload": "motion"
+      "preload": "core.motion"
     },
     {
       "id": "animation",
@@ -123,10 +115,9 @@
       "match": "prefix",
       "prefix": "animation_",
       "strip": 10,
-      "api": "dsh_animation_api",
-      "ensure": "ensureAnimation",
+      "addr": "animation.animation",
       "timeoutMs": 300000,
-      "preload": "animation"
+      "preload": "animation.animation"
     },
     {
       "id": "deliver",
@@ -137,10 +128,9 @@
       "match": "prefix",
       "prefix": "deliver_",
       "strip": 8,
-      "api": "dsh_deliver_api",
-      "ensure": "ensureDeliver",
+      "addr": "export.deliver",
       "timeoutMs": 300000,
-      "preload": "deliver,gate"
+      "preload": "export.deliver,core.gate"
     },
     {
       "id": "generator",
@@ -151,10 +141,9 @@
       "match": "prefix",
       "prefix": "generator_",
       "strip": 10,
-      "api": "dsh_generator_api",
-      "ensure": "ensureGenerator",
+      "addr": "geometry.generator",
       "timeoutMs": 600000,
-      "preload": "generator"
+      "preload": "geometry.generator"
     },
     {
       "id": "fix-clash",
@@ -165,11 +154,10 @@
       "match": "exact",
       "op": "fix_clash",
       "strip": 0,
-      "sub": "repair",
-      "api": "dsh_assembly_api",
-      "ensure": "ensureAssembly",
+      "addr": "assembly.assembly",
       "timeoutMs": 900000,
-      "preload": "assembly,audit,contract,clearance,gate,mesh_fix,geo,txn"
+      "sub": "repair",
+      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
     },
     {
       "id": "fix-interference",
@@ -180,11 +168,10 @@
       "match": "exact",
       "op": "fix_interference",
       "strip": 0,
-      "sub": "fix_interference",
-      "api": "dsh_assembly_api",
-      "ensure": "ensureAssembly",
+      "addr": "assembly.assembly",
       "timeoutMs": 900000,
-      "preload": "assembly,audit,contract,clearance,gate,mesh_fix,geo,txn"
+      "sub": "fix_interference",
+      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
     },
     {
       "id": "qc-visual-report",
@@ -195,11 +182,10 @@
       "match": "exact",
       "op": "qc_visual_report",
       "strip": 0,
-      "sub": "report",
-      "api": "dsh_visualreport_api",
-      "ensure": "ensureVisualReport",
+      "addr": "render.visualreport",
       "timeoutMs": 600000,
-      "preload": "visualreport,qc,imgtools"
+      "sub": "report",
+      "preload": "render.visualreport,render.qc,render.imgtools"
     },
     {
       "id": "shape-solve",
@@ -210,11 +196,10 @@
       "match": "exact",
       "op": "shape_solve",
       "strip": 0,
-      "sub": "solve",
-      "api": "dsh_shapesolve_api",
-      "ensure": "ensureShapesolve",
+      "addr": "geometry.shapesolve",
       "timeoutMs": 900000,
-      "preload": "shapesolve,imgtools"
+      "sub": "solve",
+      "preload": "geometry.shapesolve,render.imgtools"
     },
     {
       "id": "model-preflight",
@@ -225,11 +210,10 @@
       "match": "exact",
       "op": "model_preflight",
       "strip": 0,
-      "sub": "preflight",
-      "api": "dsh_gate_api",
-      "ensure": "ensureGate",
+      "addr": "core.gate",
       "timeoutMs": 1800000,
-      "preload": "gate,audit"
+      "sub": "preflight",
+      "preload": "core.gate,core.audit"
     },
     {
       "id": "model-checkpoint",
@@ -240,11 +224,10 @@
       "match": "exact",
       "op": "model_checkpoint",
       "strip": 0,
-      "sub": "checkpoint",
-      "api": "dsh_gate_api",
-      "ensure": "ensureGate",
+      "addr": "core.gate",
       "timeoutMs": 1800000,
-      "preload": "gate,txn"
+      "sub": "checkpoint",
+      "preload": "core.gate,core.txn"
     },
     {
       "id": "model-deliver",
@@ -255,11 +238,10 @@
       "match": "exact",
       "op": "model_deliver",
       "strip": 0,
-      "sub": "deliver",
-      "api": "dsh_gate_api",
-      "ensure": "ensureGate",
+      "addr": "core.gate",
       "timeoutMs": 1800000,
-      "preload": "gate,audit,txn,deliver"
+      "sub": "deliver",
+      "preload": "core.gate,core.audit,core.txn,export.deliver"
     },
     {
       "id": "ext-gate",
@@ -270,10 +252,9 @@
       "match": "prefix",
       "prefix": "gate_",
       "strip": 5,
-      "api": "dsh_gate_api",
-      "ensure": "ensureGate",
+      "addr": "core.gate",
       "timeoutMs": 1800000,
-      "preload": "gate,audit"
+      "preload": "core.gate,core.audit"
     },
     {
       "id": "ext-img",
@@ -284,10 +265,9 @@
       "match": "prefix",
       "prefix": "img_",
       "strip": 4,
-      "api": "dsh_img_api",
-      "ensure": "ensureImg",
+      "addr": "render.imgtools",
       "timeoutMs": 300000,
-      "preload": "imgtools"
+      "preload": "render.imgtools"
     },
     {
       "id": "ext-face",
@@ -298,10 +278,9 @@
       "match": "prefix",
       "prefix": "face_",
       "strip": 5,
-      "api": "dsh_face_api",
-      "ensure": "ensureFace",
+      "addr": "geometry.faceeval",
       "timeoutMs": 300000,
-      "preload": "faceeval"
+      "preload": "geometry.faceeval"
     },
     {
       "id": "ext-human",
@@ -312,10 +291,9 @@
       "match": "prefix",
       "prefix": "human_",
       "strip": 6,
-      "api": "dsh_human_api",
-      "ensure": "ensureHuman",
+      "addr": "assembly.human",
       "timeoutMs": 900000,
-      "preload": "human,imgtools"
+      "preload": "assembly.human,render.imgtools"
     },
     {
       "id": "ext-clearance",
@@ -326,10 +304,9 @@
       "match": "prefix",
       "prefix": "clear_",
       "strip": 6,
-      "api": "dsh_clearance_api",
-      "ensure": "ensureClearance",
+      "addr": "assembly.clearance",
       "timeoutMs": 600000,
-      "preload": "clearance"
+      "preload": "assembly.clearance"
     },
     {
       "id": "ext-vehicle",
@@ -340,10 +317,9 @@
       "match": "prefix",
       "prefix": "vehicle_",
       "strip": 8,
-      "api": "dsh_vehicle_api",
-      "ensure": "ensureVehicle",
+      "addr": "assembly.vehicle",
       "timeoutMs": 900000,
-      "preload": "vehicle,audit,clearance,gate"
+      "preload": "assembly.vehicle,core.audit,assembly.clearance,core.gate"
     },
     {
       "id": "ext-shape",
@@ -354,10 +330,9 @@
       "match": "prefix",
       "prefix": "shape_",
       "strip": 6,
-      "api": "dsh_shape_api",
-      "ensure": "ensureShape",
+      "addr": "geometry.shapegen",
       "timeoutMs": 900000,
-      "preload": "shapegen,imgtools"
+      "preload": "geometry.shapegen,render.imgtools"
     },
     {
       "id": "ext-pipe",
@@ -368,8 +343,7 @@
       "match": "prefix",
       "prefix": "pipe_",
       "strip": 5,
-      "api": "dsh_pipe_api",
-      "ensure": "ensurePipeline",
+      "addr": "core.pipeline",
       "timeoutMs": 600000
     },
     {
@@ -381,10 +355,9 @@
       "match": "prefix",
       "prefix": "asm_",
       "strip": 4,
-      "api": "dsh_assembly_api",
-      "ensure": "ensureAssembly",
+      "addr": "assembly.assembly",
       "timeoutMs": 900000,
-      "preload": "assembly,audit,contract,clearance,gate,mesh_fix,geo,txn"
+      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
     },
     {
       "id": "ext-blockout",
@@ -395,10 +368,9 @@
       "match": "prefix",
       "prefix": "blockout_",
       "strip": 9,
-      "api": "dsh_blockout_api",
-      "ensure": "ensureBlockout",
+      "addr": "geometry.blockout",
       "timeoutMs": 900000,
-      "preload": "blockout,qc,qc_render,montage"
+      "preload": "geometry.blockout,render.qc,render.qc_render,render.montage"
     },
     {
       "id": "ext-visualreport",
@@ -409,10 +381,9 @@
       "match": "prefix",
       "prefix": "visualreport_",
       "strip": 13,
-      "api": "dsh_visualreport_api",
-      "ensure": "ensureVisualReport",
+      "addr": "render.visualreport",
       "timeoutMs": 600000,
-      "preload": "visualreport,qc,imgtools"
+      "preload": "render.visualreport,render.qc,render.imgtools"
     },
     {
       "id": "ext-shapesolve",
@@ -423,10 +394,9 @@
       "match": "prefix",
       "prefix": "shapesolve_",
       "strip": 11,
-      "api": "dsh_shapesolve_api",
-      "ensure": "ensureShapesolve",
+      "addr": "geometry.shapesolve",
       "timeoutMs": 900000,
-      "preload": "shapesolve,imgtools"
+      "preload": "geometry.shapesolve,render.imgtools"
     },
     {
       "id": "ext-eval",
@@ -437,10 +407,9 @@
       "match": "prefix",
       "prefix": "eval_",
       "strip": 5,
-      "api": "dsh_evalharness_api",
-      "ensure": "ensureEvalharness",
+      "addr": "core.evalharness",
       "timeoutMs": 900000,
-      "preload": "evalharness,assembly,audit,contract,clearance,gate,imgtools,calib,mesh_fix"
+      "preload": "core.evalharness,assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,render.imgtools,render.calib,geometry.mesh_fix"
     },
     {
       "id": "ext-surface",
@@ -451,10 +420,9 @@
       "match": "prefix",
       "prefix": "surface_",
       "strip": 8,
-      "api": "dsh_surface_api",
-      "ensure": "ensureSurface",
+      "addr": "geometry.surface",
       "timeoutMs": 900000,
-      "preload": "surface,audit"
+      "preload": "geometry.surface,core.audit"
     },
     {
       "id": "ext-calib",
@@ -465,8 +433,7 @@
       "match": "prefix",
       "prefix": "calib_",
       "strip": 6,
-      "api": "dsh_calib_api",
-      "ensure": "ensureCalib",
+      "addr": "render.calib",
       "timeoutMs": 1800000
     },
     {
@@ -478,10 +445,9 @@
       "match": "prefix",
       "prefix": "material_",
       "strip": 9,
-      "api": "dsh_material_api",
-      "ensure": "ensureMaterial",
+      "addr": "render.material",
       "timeoutMs": 900000,
-      "preload": "material"
+      "preload": "render.material"
     },
     {
       "id": "ext-sculpt",
@@ -492,10 +458,9 @@
       "match": "prefix",
       "prefix": "sculpt_",
       "strip": 7,
-      "api": "dsh_sculpt_api",
-      "ensure": "ensureSculpt",
+      "addr": "geometry.sculpt",
       "timeoutMs": 900000,
-      "preload": "sculpt"
+      "preload": "geometry.sculpt"
     },
     {
       "id": "ext-fix",
@@ -506,10 +471,9 @@
       "match": "prefix",
       "prefix": "fix_",
       "strip": 4,
-      "api": "dsh_fix_api",
-      "ensure": "ensureFix",
+      "addr": "geometry.mesh_fix",
       "timeoutMs": 600000,
-      "preload": "mesh_fix"
+      "preload": "geometry.mesh_fix"
     },
     {
       "id": "ext-uv",
@@ -520,10 +484,9 @@
       "match": "prefix",
       "prefix": "uv_",
       "strip": 3,
-      "api": "dsh_uv_api",
-      "ensure": "ensureUv",
+      "addr": "geometry.uv_tools",
       "timeoutMs": 600000,
-      "preload": "uv_tools"
+      "preload": "geometry.uv_tools"
     },
     {
       "id": "ext-print",
@@ -534,10 +497,9 @@
       "match": "prefix",
       "prefix": "print_",
       "strip": 6,
-      "api": "dsh_print_api",
-      "ensure": "ensurePrint",
+      "addr": "export.printcheck",
       "timeoutMs": 900000,
-      "preload": "printcheck"
+      "preload": "export.printcheck"
     },
     {
       "id": "ext-sweep",
@@ -548,10 +510,9 @@
       "match": "prefix",
       "prefix": "sweep_",
       "strip": 6,
-      "api": "dsh_sweep_api",
-      "ensure": "ensureSweep",
+      "addr": "core.sweep",
       "timeoutMs": 300000,
-      "preload": "sweep"
+      "preload": "core.sweep"
     },
     {
       "id": "ext-view",
@@ -562,8 +523,7 @@
       "match": "prefix",
       "prefix": "gui_",
       "strip": 4,
-      "api": "dsh_view_api",
-      "ensure": "ensureView",
+      "addr": "render.view",
       "timeoutMs": 120000
     },
     {
@@ -575,8 +535,7 @@
       "match": "prefix",
       "prefix": "render_",
       "strip": 7,
-      "api": "dsh_qc_render_api",
-      "ensure": "ensureQcRender",
+      "addr": "render.qc_render",
       "timeoutMs": 900000,
       "subAliases": {
         "lock_status": "status"
@@ -591,8 +550,7 @@
       "match": "prefix",
       "prefix": "",
       "strip": 0,
-      "api": "dsh_contract_api",
-      "ensure": "ensureContract",
+      "addr": "core.contract",
       "timeoutMs": 300000
     }
   ]

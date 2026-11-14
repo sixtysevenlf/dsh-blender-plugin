@@ -365,8 +365,8 @@ def surface_help():
 
 
 # 注册：K.dsh_surface_api（ops = loft/sweep/patch/tessellate/validate/blend/offset/selftest/help）
-_KIT.register("surface", SURFACE_VERSION, {
-    "loft": surface_loft, "sweep": surface_sweep, "patch": surface_patch,
-    "tessellate": surface_tessellate, "validate": surface_validate,
-    "blend": surface_blend, "offset": surface_offset, "export": surface_export,
-    "fit": surface_fit, "selftest": surface_selftest, "help": surface_help})
+API = _KIT.register("surface", SURFACE_VERSION, {
+                                                 "loft": surface_loft, "sweep": surface_sweep, "patch": surface_patch,
+                                                 "tessellate": surface_tessellate, "validate": surface_validate,
+                                                 "blend": surface_blend, "offset": surface_offset, "export": surface_export,
+                                                 "fit": surface_fit, "selftest": surface_selftest, "help": surface_help})

@@ -27,7 +27,7 @@ API 挂 K.dsh_shapesolve_api：solve / selftest / help（模块尾部 _KIT.regis
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import math
@@ -966,5 +966,5 @@ def shapesolve_help():
 
 
 # 注册：模块尾部一行（K.dsh_shapesolve_api；ops = solve / selftest / help）
-_KIT.register("shapesolve", SHAPESOLVE_VERSION, {
-    "solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help})
+API = _KIT.register("shapesolve", SHAPESOLVE_VERSION, {
+                                                       "solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help})

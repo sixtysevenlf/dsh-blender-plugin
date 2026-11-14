@@ -28,8 +28,7 @@ const SIDES = new Set(['gui'])
 const GROUPS = ['main', 'module', 'ext']
 const KINDS = ['dispatch', 'qc-render', 'montage', 'motion', 'deliver', 'view', 'render']
 const MATCHES = new Set(['prefix', 'exact'])
-const API_PATTERN = /^dsh_[a-z0-9_]+_api$/
-const ENSURE_PATTERN = /^ensure[A-Za-z0-9]+$/
+const ADDRESS_PATTERN = /^[a-z]+\.[a-z0-9_]+$/
 
 const fail = (message) => {
   console.error('gen-routes: ' + message)
@@ -47,7 +46,7 @@ function header(hash) {
   ].join('\n')
 }
 
-export function validateRouting(config) {
+export function validateRouting(config, manifest = { modules: {}, nonAddresses: [] }) {
   const failures = []
   if (!config || typeof config !== 'object') return ['top-level value must be an object']
   if (config.version !== 1) failures.push('version must be 1')
@@ -76,8 +75,15 @@ export function validateRouting(config) {
     if (!isNonEmptyString(row.family)) add('family must be a non-empty string')
     else if (hostSide.has(row.family))
       add('family ' + row.family + ' is declared host-side and cannot be routed')
-    if (!isNonEmptyString(row.api) || !API_PATTERN.test(row.api))
-      add('api must match dsh_<name>_api')
+    if (!isNonEmptyString(row.addr) || !ADDRESS_PATTERN.test(row.addr)) {
+      add('addr must look like <domain>.<module> (see py/dsh_runtime/modules.json)')
+    } else {
+      const [domain, name] = String(row.addr).split('.')
+      if (manifest.modules[name] !== domain)
+        add('addr ' + row.addr + ' is not an address in py/dsh_runtime/modules.json')
+      else if (manifest.nonAddresses.includes(name))
+        add('addr ' + row.addr + ' points at a non-address module (no module-level API)')
+    }
     if (!MATCHES.has(row.match)) add('match must be prefix|exact')
     if (!Number.isInteger(row.strip) || row.strip < 0) add('strip must be a non-negative integer')
     if (row.match === 'exact') {
@@ -87,14 +93,24 @@ export function validateRouting(config) {
     }
     if (GROUPS.indexOf(row.group) < 0) add('group must be main|module|ext')
     if (KINDS.indexOf(row.kind) < 0) add('kind must be one of ' + KINDS.join('|'))
-    if (!isNonEmptyString(row.ensure) || !ENSURE_PATTERN.test(row.ensure))
-      add('ensure must look like ensureXxx')
     if (!Number.isInteger(row.timeoutMs) || row.timeoutMs <= 0)
       add('timeoutMs must be a positive integer')
     if (row.kind === 'qc-render' && !isNonEmptyString(row.preload))
-      add('qc-render rows need the worker preload chunk list')
+      add('qc-render rows need the worker preload address list')
     if (row.preload !== undefined && !isNonEmptyString(row.preload))
       add('preload must be a non-empty string when present')
+    if (isNonEmptyString(row.preload)) {
+      for (const entry of row.preload.split(',')) {
+        const addr = entry.trim()
+        if (!ADDRESS_PATTERN.test(addr))
+          add('preload entry ' + JSON.stringify(addr) + ' must look like <domain>.<module>')
+        else {
+          const [domain, name] = addr.split('.')
+          if (manifest.modules[name] !== domain)
+            add('preload entry ' + addr + ' is not an address in py/dsh_runtime/modules.json')
+        }
+      }
+    }
     if (row.sub !== undefined && !isNonEmptyString(row.sub))
       add('sub must be a non-empty string when present')
     if (row.subAliases !== undefined) {
@@ -129,8 +145,7 @@ function guiRowLiteral(row) {
       'op: ' + (row.match === 'exact' ? JSON.stringify(row.op) : 'null'),
       'prefix: ' + JSON.stringify(row.prefix === undefined ? '' : row.prefix),
       'strip: ' + String(row.strip),
-      'api: ' + JSON.stringify(row.api),
-      'ensure: ' + JSON.stringify(row.ensure),
+      'addr: ' + JSON.stringify(row.addr),
       'timeoutMs: ' + String(row.timeoutMs),
       'sub: ' + (row.sub === undefined ? 'null' : JSON.stringify(row.sub)),
       'preload: ' + (row.preload === undefined ? 'null' : JSON.stringify(row.preload)),
@@ -142,7 +157,6 @@ function guiRowLiteral(row) {
 
 function renderGui(config, hash) {
   const guiRows = config.routes
-  const ensureNames = [...new Set(guiRows.map((row) => row.ensure))].sort()
   const groupArray = (name, group) => [
     'export const ' + name + ': readonly GuiRoute[] = [',
     ...guiRows.filter((row) => row.group === group).map((row) => '  ' + guiRowLiteral(row) + ','),
@@ -153,8 +167,6 @@ function renderGui(config, hash) {
     '',
     'export type GuiRouteKind = ' + KINDS.map((kind) => JSON.stringify(kind)).join(' | '),
     '',
-    'export type EnsureName =',
-    ensureNames.map((name) => '  | ' + JSON.stringify(name)).join('\n'),
     '',
     'export interface GuiRoute {',
     '  readonly id: string',
@@ -163,8 +175,7 @@ function renderGui(config, hash) {
     '  readonly op: string | null',
     '  readonly prefix: string',
     '  readonly strip: number',
-    '  readonly api: string',
-    '  readonly ensure: EnsureName',
+    '  readonly addr: string',
     '  readonly timeoutMs: number',
     '  readonly sub: string | null',
     '  readonly preload: string | null',
@@ -177,6 +188,26 @@ function renderGui(config, hash) {
     '',
     ...groupArray('EXT_ROUTES', 'ext'),
   ].join('\n')
+}
+
+/**
+ * py/dsh_runtime/modules.json is the single source for module addresses; routing
+ * rows must point at a real `<domain>.<module>` that exports a module-level API.
+ */
+function readPyManifest(root) {
+  const file = path.join(root, 'py', 'dsh_runtime', 'modules.json')
+  let raw
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(
+      'cannot read ' + file + ': ' + String(error && error.message ? error.message : error),
+      { cause: error },
+    )
+  }
+  const modules = raw && typeof raw.modules === 'object' && raw.modules ? raw.modules : {}
+  const nonAddresses = Array.isArray(raw && raw.nonAddresses) ? raw.nonAddresses.map(String) : []
+  return { modules, nonAddresses }
 }
 
 async function prettierOptions(root) {
@@ -210,7 +241,8 @@ export async function generateRoutes(root = DEFAULT_ROOT) {
       { cause: error },
     )
   }
-  const failures = validateRouting(config)
+  const manifest = readPyManifest(root)
+  const failures = validateRouting(config, manifest)
   if (failures.length) throw new Error(ROUTING_FILE + ' is invalid:\n- ' + failures.join('\n- '))
   const hash = crypto.createHash('sha256').update(source).digest('hex')
   const options = await prettierOptions(root)

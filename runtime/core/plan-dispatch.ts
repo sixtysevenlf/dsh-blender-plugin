@@ -12,11 +12,7 @@ export interface PlanDispatchDeps {
   RENDER_STALE_MS: number
   addon: AddonClient
   clearRenderFlag: () => boolean
-  ensurePerf: () => Promise<unknown>
-  ensureQc: () => Promise<unknown>
-  ensureRenderGuard: () => Promise<unknown>
-  ensureRunner: () => Promise<unknown>
-  ensureView: () => Promise<unknown>
+  RENDER_FLAG_WIN: string
   loopBoard: (top: number, withVariants: boolean) => Promise<unknown>
   loopExport: (spec: Record<string, unknown>) => Promise<unknown>
   loopStart: (spec: Record<string, unknown>) => Promise<unknown>
@@ -84,14 +80,10 @@ function visionUnavailable(o: string): Record<string, unknown> {
 export function createPlanDispatch(E: PlanDispatchDeps) {
   const {
     RENDER_FLAG_WSL,
+    RENDER_FLAG_WIN,
     RENDER_STALE_MS,
     addon,
     clearRenderFlag,
-    ensurePerf,
-    ensureQc,
-    ensureRenderGuard,
-    ensureRunner,
-    ensureView,
     loopBoard,
     loopExport,
     loopStart,
@@ -102,11 +94,10 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     visionOp,
   } = E
   async function perfCall(op: string, payload?: unknown): Promise<unknown> {
-    await ensurePerf()
     const body =
       'import json as _json' +
       '\n' +
-      'print("LOOP " + K.dsh_perf_api["dispatch"](' +
+      'print("LOOP " + K.api("core.perf")["dispatch"](' +
       JSON.stringify(op) +
       ', ' +
       JSON.stringify(JSON.stringify(payload === undefined ? {} : payload)) +
@@ -159,14 +150,11 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     RENDER_STALE_MS,
     addon,
     clearRenderFlag,
-    ensureRenderGuard,
+    RENDER_FLAG_WIN,
     readRenderFlag,
   })
   const shapeSearchOp = createShapeSearch({
     addon,
-    ensureQc,
-    ensureRunner,
-    ensureView,
     loopBoard,
     loopExport,
     loopStart,

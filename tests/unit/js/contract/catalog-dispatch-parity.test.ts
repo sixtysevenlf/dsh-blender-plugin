@@ -205,21 +205,23 @@ describe('catalog <-> Python dispatch parity', () => {
     for (const [name, family] of Object.entries(CONTRACTS.families) as [string, FamilyContract][]) {
       expect(family.catalogExtras, name + ' catalogExtras').toBeUndefined()
       if (family.host) continue
-      expect(typeof family.api, name).toBe('string')
-      expect(family.api, name).toMatch(/^dsh_[a-z0-9_]+_api$/)
+      expect(typeof family.addr, name).toBe('string')
+      expect(family.addr, name).toMatch(/^[a-z]+\.[a-z0-9_]+$/)
       expect(family.table, name + ' table').toBeTruthy()
       expect(CONTRACTS.pythonTables[family.table!], name + ' -> ' + family.table).toBeTruthy()
     }
   })
 
-  it('keeps config/routing.json pointed at the same per-family api and family set', () => {
+  it('keeps config/routing.json pointed at the same per-family address and family set', () => {
     const routingFamilies = new Set<string>()
     for (const route of ROUTING.routes as any[]) {
       routingFamilies.add(route.family)
       const family = CONTRACTS.families[route.family]
       expect(family, 'routing family ' + route.family).toBeTruthy()
       expect(family.host, 'host-side family must not have a route: ' + route.family).toBeUndefined()
-      expect(family.api, route.id).toBe(route.api)
+      // 3.1：路由只带模块地址；family 契约里的旧 api 属性名换成同一地址。
+      expect(route.api, 'routes no longer carry api attributes: ' + route.id).toBeUndefined()
+      expect(typeof route.addr, route.id).toBe('string')
     }
     const declared = [...routingFamilies, ...RoutingHostFamilies()].sort()
     expect(declared).toEqual(Object.keys(CONTRACTS.families).sort())

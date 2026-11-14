@@ -2,45 +2,7 @@
 // parsing, headless CLI assembly, and the string coercion they share.
 import fs from 'node:fs'
 import path from 'node:path'
-
-/** Preload tokens must be plain dotted module names; keywords would build invalid code. */
-const PY_KEYWORDS = new Set([
-  'False',
-  'None',
-  'True',
-  'and',
-  'as',
-  'assert',
-  'async',
-  'await',
-  'break',
-  'class',
-  'continue',
-  'def',
-  'del',
-  'elif',
-  'else',
-  'except',
-  'finally',
-  'for',
-  'from',
-  'global',
-  'if',
-  'import',
-  'in',
-  'is',
-  'lambda',
-  'nonlocal',
-  'not',
-  'or',
-  'pass',
-  'raise',
-  'return',
-  'try',
-  'while',
-  'with',
-  'yield',
-])
+import { pyPreloadExpr } from '../kernel/api.js'
 
 export function asString(value: unknown): string {
   return value === undefined || value === null ? '' : String(value)
@@ -142,13 +104,13 @@ export function headlessArgs(
   const scriptPath = path.join(tempDir, 'job.py')
   const script = asString(params.script)
   if (script) fs.writeFileSync(scriptPath, script, 'utf8')
-  // preload: import modules inside the same fresh Blender before the script runs.
-  // Only dotted identifiers are accepted so a param can never inject code.
+  // preload: 地址（<domain>.<module>）在同一个新 Blender 里先装包根再 import。
+  // 每个地址都按 modules.json 校验 —— 拼错在宿主侧就报，不会静默少装。
   const preload = asString(params.preload)
     .split(/[,\s]+/)
     .map((m) => m.trim())
-    .filter((m) => /^[A-Za-z_][A-Za-z0-9_.]*$/.test(m) && !PY_KEYWORDS.has(m))
-  if (preload.length) args.push('--python-expr', 'import ' + preload.join(', '))
+    .filter(Boolean)
+  if (preload.length) args.push('--python-expr', pyPreloadExpr(preload))
   const scriptFile = asString(params.script_file)
   if (scriptFile) args.push('--python', scriptFile)
   else if (script) args.push('--python', scriptPath)

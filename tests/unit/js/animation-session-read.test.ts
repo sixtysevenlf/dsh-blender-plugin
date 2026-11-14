@@ -187,14 +187,10 @@ describe('animation session-read ops', () => {
     const visionOp = vi.fn(async () => ({ ok: true }))
     const dispatch = createPlanDispatch({
       RENDER_FLAG_WSL: '',
+      RENDER_FLAG_WIN: 'D:/flags/render_state.json',
       RENDER_STALE_MS: 0,
       addon: { send: vi.fn() } as unknown as PlanDispatchDeps['addon'],
       clearRenderFlag: () => true,
-      ensurePerf: async () => undefined,
-      ensureQc: async () => undefined,
-      ensureRenderGuard: async () => undefined,
-      ensureRunner: async () => undefined,
-      ensureView: async () => undefined,
       loopBoard: async () => ({ best: null, board: [] }),
       loopExport: async () => ({ ok: true }),
       loopStart: async () => ({ ok: true }),

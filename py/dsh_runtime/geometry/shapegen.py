@@ -21,7 +21,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 
@@ -670,9 +670,8 @@ def shape_dispatch(op, args_json):
 _DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_shape_api = _DshApi({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
-                                "draft": shape_draft, "draft_check": shape_draft_check,
-                                "plan": shape_plan, "sections": shape_sections, "loft": shape_loft,
-                                "fit": shape_fit, "revolve": shape_revolve, "selftest": shape_selftest,
+API = _DshApi({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
+                            "draft": shape_draft, "draft_check": shape_draft_check,
+                            "plan": shape_plan, "sections": shape_sections, "loft": shape_loft,
+                            "fit": shape_fit, "revolve": shape_revolve, "selftest": shape_selftest,
                                 "help": shape_help})

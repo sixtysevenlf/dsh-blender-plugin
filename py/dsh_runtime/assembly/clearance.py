@@ -10,7 +10,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import sys
@@ -163,5 +163,5 @@ def clear_help():
 
 
 # 注册：一行搞定（原先手写 _j + _DshApi + dispatch + 注册约 50 行）
-_KIT.register("clearance", CLEAR_VERSION, {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
-              extra={"pairwise_clearance": _KIT.pairwise_clearance})
+API = _KIT.register("clearance", CLEAR_VERSION, {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
+                                                 extra={"pairwise_clearance": _KIT.pairwise_clearance})

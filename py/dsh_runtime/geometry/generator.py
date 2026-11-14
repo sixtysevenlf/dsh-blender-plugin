@@ -33,7 +33,7 @@ vs Manifold 1.77 s）。本插件是 bpy 原生路线，用户机器上两侧都
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import os
@@ -556,20 +556,8 @@ def generator_dispatch(op, args=None):
 
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_generator_api = _KIT.Api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
-                            "save": generator_save, "run": generator_run, "list": generator_list,
-                            "get": generator_get, "diff": generator_diff,
-                            "selftest": generator_selftest, "help": generator_help})
+API = _KIT.Api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
+                "save": generator_save, "run": generator_run, "list": generator_list,
+                "get": generator_get, "diff": generator_diff,
+                "selftest": generator_selftest, "help": generator_help})
 
-# ---- v0.9.1（93-B1/B2）：API 可调用化（换成 dict 子类实例，返回已解析对象）----
-# 背景：K.dsh_x_api 原来是普通 dict → 进程内 api(args) 报 TypeError: 'dict' object is not callable；
-# 且 dispatch 返回 JSON 字符串，调用方还得自己 json.loads。
-# 现在：api("op", {…}) 或 api({…}) → dict；api["dispatch"](op, json_str) 仍返回 str（引擎契约不变）。
-# 注意：dict 是静态类型，不能对已有实例做 __class__ 赋值（实测 TypeError），所以换成一个新实例。
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys_api
-_K_api = _sys_api.modules.get("dsh_rt_kernel")
-if _K_api is not None and isinstance(getattr(_K_api, "dsh_generator_api", None), dict) \
-        and not isinstance(getattr(_K_api, "dsh_generator_api", None), _DshApi):
-    _K_api.dsh_generator_api = _DshApi(_K_api.dsh_generator_api)

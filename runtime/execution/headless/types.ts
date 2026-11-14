@@ -36,7 +36,7 @@ export interface HeadlessDeps {
   jobStart: (opts?: Record<string, unknown>) => Record<string, unknown> & { id: string }
   ledgerAppend: (rec: Record<string, unknown>) => void
   metrics: { headlessRuns: number; lastHeadlessMs?: number; [k: string]: unknown }
-  preloadChunk: (name: string) => string
+  pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
   runs: Map<string, HeadlessRunRec>
 }

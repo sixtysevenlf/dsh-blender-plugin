@@ -4,12 +4,11 @@ import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import type { EngineApiDeps } from './index.js'
 
 export function createHostApi(E: EngineApiDeps) {
-  const { addon, clearWorkerReaper, ensureView, killWorkers } = E
+  const { addon, clearWorkerReaper, killWorkers } = E
   return {
     async hostSceneItems(spec: Record<string, unknown> = {}) {
-      await ensureView()
       const body =
-        'print("HOSTITEMS " + K.dsh_view_api["host_scene_items"](' +
+        'print("HOSTITEMS " + K.api("render.view")["host_scene_items"](' +
         JSON.stringify(JSON.stringify(spec)) +
         '))'
       const info = extractTag(

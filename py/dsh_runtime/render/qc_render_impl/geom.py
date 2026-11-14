@@ -273,26 +273,13 @@ def _db_counts():
 
 
 def _montage_api():
-    """拿 montage 模块（拼图）：K.dsh_montage_api → 否则现场加载 montage.py。
+    """拿 montage 模块（拼图）：K.api("render.montage")。
 
-    T8 起 montage.py 在 py/dsh_runtime/render/；用共享内核 find_runtime_file 兼容旧扁平布局。
+    3.1 起模块统一由包根 import，不再现场读源码 exec（那条路径绕过内核注入，
+    可能给出与 preload 版本不一致的结果 —— 静默的错值比明确失败更糟）。
     """
     K = _kernel()
-    api = getattr(K, "dsh_montage_api", None) if K is not None else None
-    if api:
-        return api
-    p = None
     try:
-        p = _KIT.find_runtime_file("montage.py")
+        return K.api("render.montage") if K is not None else None
     except Exception:
-        p = None
-    if not p:
-        d = getattr(K, "runtime_dir", None) if K is not None else None
-        if d:
-            p = os.path.join(str(d), "montage.py")
-    if p and os.path.isfile(p):
-        with open(p, encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": "dsh_montage", "__file__": p})
-        api = getattr(K, "dsh_montage_api", None)
-    return api
+        return None

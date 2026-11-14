@@ -4,7 +4,6 @@
  * 绝对/跨 OS 路径、临时目录、addon 侧命令目录、以及 KERNEL_BOOTSTRAP 用的 PATH_HELPERS。
  * engine.mjs 具名导入并原样重导出 ⇒ 对外面逐字节不变（tmp/snap.mjs / snap_norm.mjs 对拍）。
  */
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,6 +53,8 @@ interface PyModuleManifest {
   version: number
   domains: string[]
   modules: Record<string, string>
+  /** 登记在 modules.json 但不作为 `K.api` 地址的模块（装载器/守护/无模块级 API）。 */
+  nonAddresses: string[]
 }
 
 function loadPyModuleManifest(): PyModuleManifest {
@@ -73,12 +74,24 @@ function loadPyModuleManifest(): PyModuleManifest {
   if (!domains.length || !Object.keys(modules).length) {
     throw new Error('Python 模块清单格式错误：' + file)
   }
-  return { version: Number(parsed.version) || 0, domains, modules }
+  const declared = Array.isArray(parsed.nonAddresses) ? parsed.nonAddresses.map(String) : []
+  for (const name of declared) {
+    if (!Object.prototype.hasOwnProperty.call(modules, name))
+      throw new Error('Python 模块清单 nonAddresses 里有未登记模块：' + name + '（' + file + '）')
+  }
+  const nonAddresses = declared.sort()
+  return { version: Number(parsed.version) || 0, domains, modules, nonAddresses }
 }
 
 const PY_MANIFEST = loadPyModuleManifest()
 export const PY_DOMAINS: string[] = PY_MANIFEST.domains
-const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
+/** 有模块级 `API`、可作 `K.api("<domain>.<module>")` 地址的模块名（已排除 nonAddresses）。 */
+export const PY_ADDRESSES: string[] = Object.keys(PY_MANIFEST.modules)
+  .filter((n) => !PY_MANIFEST.nonAddresses.includes(n))
+  .sort()
+/** 登记了但没有模块级 API 的模块（kit / worker / offline_bootstrap / open3d_check）。 */
+export const PY_NON_ADDRESSES: string[] = PY_MANIFEST.nonAddresses
+export const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
 export interface PyModuleEntry {
   /** 相对 dsh_runtime/ 的清单键：<domain>/<name>.py 或 <domain>/<name>/__init__.py。 */
   key: string
@@ -531,21 +544,3 @@ export const ACT_WRAPPER = (src: string): string =>
     'else:',
     '    print("DSH_ACT_OK " + _dsh_json.dumps({"stdout": _dsh_o.getvalue()[-16000:], "stderr": _dsh_e.getvalue()[-8000:], "epoch": _dsh_epoch()}, ensure_ascii=False))',
   ].join('\n')
-
-// kit 的**内容指纹**：并入每个模块的失效判据 ⇒ 改 kit 会让所有模块在下次调用时自动重注
-export const KIT_SRC = (() => {
-  try {
-    return fs.readFileSync(KIT_PATH, 'utf8')
-  } catch (e) {
-    return ''
-  }
-})()
-export const KIT_HASH = createHash('sha256').update(KIT_SRC).digest('hex').slice(0, 12)
-export const GEO_SRC = (() => {
-  try {
-    return fs.readFileSync(GEO_PATH, 'utf8')
-  } catch (e) {
-    return ''
-  }
-})()
-export const GEO_HASH = createHash('sha256').update(GEO_SRC).digest('hex').slice(0, 12)

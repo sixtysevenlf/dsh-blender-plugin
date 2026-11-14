@@ -132,10 +132,12 @@ def _demote_if_drifted(conn, cid):
 # ---------------------------------------------------------------- 证据
 
 def c_evidence(label, view=None, note="", objects=None, scope=None):
+    # 证据截图走 render.view（K.api 按 modules.json 地址取）。
     K = _kernel()
-    api = getattr(K, "dsh_view_api", None)
-    if api is None:
-        return _j({"ok": False, "error": "需要 view.py：先 preload/注入 K.dsh_view_api（引擎里 ensureView）"})
+    try:
+        api = K.api("render.view")
+    except Exception as e:
+        return _j({"ok": False, "error": "需要 render.view：K.api(\"render.view\") 不可用（%s）" % str(e)[:160]})
     import hashlib, os
     spec = dict(view or {})
     path = spec.get("path")

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
+import { createJobsApi } from '../../../runtime/execution/jobs/index.js'
+import { createWorkersApi } from '../../../runtime/execution/workers/index.js'
 
 // deterministic behaviour tests for runtime/execution/jobs.ts and
 // runtime/execution/workers.ts.
@@ -138,9 +141,6 @@ vi.mock('../../../runtime/execution/ledger/index.js', () => ({
   createLedger: vi.fn(),
 }))
 
-import { createJobsApi } from '../../../runtime/execution/jobs/index.js'
-import { createWorkersApi } from '../../../runtime/execution/workers/index.js'
-
 const TMP_DIRS: string[] = []
 
 function mkTmp(prefix: string): string {
@@ -201,7 +201,7 @@ function makeJobs(overrides: Record<string, unknown> = {}): { api: any; ledger: 
     HERE: 'C:/here',
     SESSION_NAME: 'session-test',
     dumpResult: vi.fn(() => ({ path: 'C:/fake/result.json', bytes: 7 })),
-    preloadChunk: vi.fn((name: string) => '# preload ' + name),
+    pyImportExpr,
     readScriptPath: vi.fn((p: unknown) => ({ win: String(p), wsl: String(p) })),
     ledger,
   }
@@ -213,7 +213,7 @@ function makeJobs(overrides: Record<string, unknown> = {}): { api: any; ledger: 
 function makeWorkers(): any {
   return createWorkersApi({
     metrics: h.metrics,
-    preloadChunk: (name: string) => '# preload ' + name,
+    pyImportExpr,
   } as any)
 }
 
@@ -608,7 +608,7 @@ describe('jobs', () => {
     )
 
     const { api } = makeJobs()
-    expect(() => api.jobStart({ outdir, preload: ['nope'] })).toThrow(/preload 找不到模块/)
+    expect(() => api.jobStart({ outdir, preload: ['nope'] })).toThrow(/<domain>\.<module>/)
     expect(h.spawnCalls).toHaveLength(0)
   })
 })

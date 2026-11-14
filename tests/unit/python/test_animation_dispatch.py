@@ -18,7 +18,7 @@ def api(booted_runtime):
 
     assert hasattr(api_module, "ANIMATION_VERSION")
     kernel = __import__("sys").modules["dsh_rt_kernel"]
-    return kernel.dsh_animation_api
+    return kernel.api("animation.animation")
 
 
 def _call(api, op, args):

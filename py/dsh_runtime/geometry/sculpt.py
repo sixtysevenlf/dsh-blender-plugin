@@ -34,7 +34,7 @@ API 挂 K.dsh_sculpt_api；入口：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import math
@@ -787,8 +787,7 @@ def sculpt_dispatch(op, args_json):
 _DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_sculpt_api = _DshApi({"version": SCULPT_VERSION, "dispatch": sculpt_dispatch,
-                                 "scan": sculpt_scan, "setup": sculpt_setup, "apply": sculpt_apply,
-                                 "filter": sculpt_filter, "mask": sculpt_mask, "remesh": sculpt_remesh,
-                                 "selftest": sculpt_selftest, "help": sculpt_help})
+API = _DshApi({"version": SCULPT_VERSION, "dispatch": sculpt_dispatch,
+                             "scan": sculpt_scan, "setup": sculpt_setup, "apply": sculpt_apply,
+                             "filter": sculpt_filter, "mask": sculpt_mask, "remesh": sculpt_remesh,
+                             "selftest": sculpt_selftest, "help": sculpt_help})

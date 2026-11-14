@@ -252,9 +252,12 @@ def _qv_emit(st):
         ref_path = v.get("ref_path") or a.get("ref_path")
         if ref_path:
             K = _kernel()
-            qapi = getattr(K, "dsh_qc_api", None) if K is not None else None
+            try:
+                qapi = K.api("render.qc") if K is not None else None
+            except Exception:
+                qapi = None
             if qapi is None:
-                entry["ref"] = {"ok": False, "error": "需要先注入 qc.py（headless preload 里带上 qc，或引擎自动注入）"}
+                entry["ref"] = {"ok": False, "error": "需要 render.qc（headless preload 里带上 render.qc）"}
             else:
                 rb = v.get("ref_box", None)
                 if rb is None:

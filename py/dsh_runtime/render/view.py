@@ -20,7 +20,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import bpy, json, time, os, struct, zlib, tempfile
 
@@ -982,18 +982,18 @@ host_capture, host_pick, host_scene_items = _HOST.host_capture, _HOST.host_pick,
 HOST_PICK_RADIUS_PX = _HOST.HOST_PICK_RADIUS_PX
 
 
-_K = _sys_kit.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _table = {
-        "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
-        "targets": targets, "selftest": selftest, "help": help,
-        "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
-        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
-        "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
-        # v0.9.1 diagnostics / v0.9.4 阈值：私有名在 preload 隔离下不外泄，可复用项必须挂到 API 上
-        "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
-                        "objects_in_frame": _objects_in_frame,
-                        "empty_frame_note": _empty_frame_note,
-                        "empty_png_bytes": EMPTY_PNG_BYTES},
-    }
-    _K.dsh_view_api = _KIT.Api(_table) if _KIT is not None else _table
+# 模块级 API：宿主 K.api("render.view") 直接取。冷路径（kit 还没注入）退回普通 dict，
+# 这样 add-on 在暂停 / 未连接时也能 import 本模块拿 capture。
+_table = {
+    "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
+    "targets": targets, "selftest": selftest, "help": help,
+    "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+    # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+    "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+    # v0.9.1 diagnostics / v0.9.4 阈值：私有名在 preload 隔离下不外泄，可复用项必须挂到 API 上
+    "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
+                    "objects_in_frame": _objects_in_frame,
+                    "empty_frame_note": _empty_frame_note,
+                    "empty_png_bytes": EMPTY_PNG_BYTES},
+}
+API = _KIT.Api(_table) if _KIT is not None else _table

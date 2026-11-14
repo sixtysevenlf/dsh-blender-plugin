@@ -17,15 +17,14 @@
 后端据此：① 渲染中把主线程写命令**秒回 busy**（并建议渲染完再发 / 或改用 blender_run）；
 ② render_state/render_wait/render_reset 三个 op；③ 陈标记（默认 >15 min）自动判 stale 并放行。
 
-API 挂 K.dsh_render_guard；install() 幂等（重复调用不会重复注册 handler）。
+API 由 K.api("render.render_guard") 取；install() 幂等（重复调用不会重复注册 handler）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import os
-import sys
 import time
 
 import bpy
@@ -44,9 +43,22 @@ if _KIT is None:
 
 _j = _KIT.j  # 共享内核（原自带实现已删）
 def _flag_path():
-    """标记文件路径由插件注入（DSH_RENDER_FLAG_WIN，Windows 形式；Blender 就在 Windows 上跑）。
-    没注入时（无头/自检）退回 DSH_RENDER_FLAG 环境变量 → 临时目录，保证模块自洽可测。"""
-    p = globals().get("DSH_RENDER_FLAG_WIN")
+    """标记文件路径由引擎注入（K.dsh_render_flag_win，Windows 形式；Blender 就在 Windows 上跑）。
+
+    3.1 起模块不再由 preload 的 prelude 注入 globals，而是 `K.api("render.render_guard")`
+    import 后由引擎在同一次 execute_code 里给 K 挂路径；装了旧脚本时仍认 globals 里的
+    DSH_RENDER_FLAG_WIN。都没有时（无头/自检）退回 DSH_RENDER_FLAG 环境变量 → 临时目录。
+    """
+    import sys as _sys_reg
+    _K = _sys_reg.modules.get("dsh_rt_kernel")
+    p = None
+    if _K is not None:
+        try:
+            p = getattr(_K, "dsh_render_flag_win", None)
+        except AttributeError:
+            p = None
+    if not p:
+        p = globals().get("DSH_RENDER_FLAG_WIN")
     if p:
         return p
     env = os.environ.get("DSH_RENDER_FLAG")
@@ -173,7 +185,7 @@ def selftest():
         p = _flag_path()
         ev["flag_path"] = p
         if not p:
-            return _j({"ok": False, "evidence": ev, "error": "没有注入 DSH_RENDER_FLAG_WIN（引擎侧要给路径）"})
+            return _j({"ok": False, "evidence": ev, "error": "没有注入渲染标记路径（K.dsh_render_flag_win；引擎侧要给路径）"})
         if os.path.exists(p):
             os.remove(p)
         mark_rendering(note="selftest")
@@ -231,14 +243,12 @@ def dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-_K = sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_render_guard = _DshApi({"version": RG_VERSION, "dispatch": dispatch, "install": install,
-                                   "state": state, "mark": mark_rendering, "clear": mark_idle,
-                                   "selftest": selftest, "help": help_})
-    # 注入即注册：模块一到就挂 handler，免得"先渲染后安装"漏记
-    try:
-        install()
-    except Exception:
-        pass
+API = _KIT.Api({"version": RG_VERSION, "dispatch": dispatch, "install": install,
+                "state": state, "mark": mark_rendering, "clear": mark_idle,
+                "selftest": selftest, "help": help_})
+
+# 载入即注册：模块一到就挂 handler，免得"先渲染后安装"漏记
+try:
+    install()
+except Exception:
+    pass

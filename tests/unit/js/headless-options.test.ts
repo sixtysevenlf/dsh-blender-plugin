@@ -7,9 +7,9 @@ import {
 // split headless options into phases; these direct assertions pin the
 // engine/GPU prelude and the preload module assembly without spawning Blender.
 
-const deps = {
-  preloadChunk: (name: string) => '# preload ' + name,
-} as any
+import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
+
+const deps = { pyImportExpr } as any
 
 describe('buildEnginePrelude', () => {
   it('defaults to eevee with the GPU prelude', () => {
@@ -46,36 +46,43 @@ describe('buildEnginePrelude', () => {
 
 describe('buildHeadlessPreload', () => {
   it('normalizes an array, a comma string and an empty preload', () => {
-    expect(buildHeadlessPreload({ preload: ['view', 'perf'] } as any, deps).mods).toEqual([
-      'view',
-      'perf',
-    ])
-    const comma = buildHeadlessPreload({ preload: 'view.py, perf' } as any, deps)
-    // mods keeps the raw split values (legacy behavior); normalization only
-    // happens while rendering the preload chunk.
-    expect(comma.mods).toEqual(['view.py', ' perf'])
-    expect(comma.pre).toBe('# preload view\n# preload perf\n')
+    expect(
+      buildHeadlessPreload({ preload: ['render.view', 'core.perf'] } as any, deps).mods,
+    ).toEqual(['render.view', 'core.perf'])
+    const comma = buildHeadlessPreload({ preload: 'render.view, core.perf' } as any, deps)
+    // mods keeps the raw split values; trimming/validation happens while
+    // rendering the preload line.
+    expect(comma.mods).toEqual(['render.view', ' core.perf'])
+    expect(comma.pre).toBe(
+      pyImportExpr('render.view') +
+        String.fromCharCode(10) +
+        pyImportExpr('core.perf') +
+        String.fromCharCode(10),
+    )
     expect(buildHeadlessPreload({} as any, deps).mods).toEqual([])
   })
 
-  it('forces qc_render when shots carry views, exactly once', () => {
+  it('forces render.qc_render when shots carry views, exactly once', () => {
     const out = buildHeadlessPreload(
-      { preload: ['qc_render'], shots: [{ name: 'front' }] } as any,
+      { preload: ['render.qc_render'], shots: [{ name: 'front' }] } as any,
       deps,
     )
     expect(out.shotsWanted).toBe(true)
     expect(out.shotsSpec).toEqual({ views: [{ name: 'front' }] })
-    expect(out.mods.filter((m) => m === 'qc_render')).toHaveLength(1)
-    expect(out.pre).toContain('# preload qc_render')
+    expect(out.mods.filter((m) => m === 'render.qc_render')).toHaveLength(1)
+    expect(out.pre).toContain(pyImportExpr('render.qc_render'))
 
     const noShots = buildHeadlessPreload({ shots: { views: [] } } as any, deps)
     expect(noShots.shotsWanted).toBe(false)
     expect(noShots.mods).toEqual([])
   })
 
-  it('rejects a preload module outside the py/dsh_runtime manifest', () => {
-    expect(() => buildHeadlessPreload({ preload: ['no_such_module_xyz'] } as any, deps)).toThrow(
-      /未知的 runtime Python 模块：no_such_module_xyz/,
+  it('rejects a bare name or an unregistered address', () => {
+    expect(() => buildHeadlessPreload({ preload: ['view'] } as any, deps)).toThrow(
+      /<domain>\.<module>/,
     )
+    expect(() =>
+      buildHeadlessPreload({ preload: ['core.no_such_module_xyz'] } as any, deps),
+    ).toThrow(/未知的 Python 模块地址：core\.no_such_module_xyz/)
   })
 })

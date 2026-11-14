@@ -85,17 +85,39 @@ def _kernel():
     return sys.modules.get("dsh_rt_kernel")
 
 
+# 3.1 地址表：assembly 内部按短名引用的兄弟模块（modules.json 的 <domain>.<module>）。
+_ADDRS = {
+    "audit": "core.audit",
+    "clearance": "assembly.clearance",
+    "contract": "core.contract",
+    "gate": "core.gate",
+    "geo": "geometry.geo",
+    "imgtools": "render.imgtools",
+    "mesh_fix": "geometry.mesh_fix",
+    "printcheck": "export.printcheck",
+    "txn": "core.txn",
+    "vehicle": "assembly.vehicle",
+}
+
+
 def _api(name):
     K = _kernel()
-    return getattr(K, "dsh_%s_api" % str(name), None) if K is not None else None
+    addr = _ADDRS.get(str(name))
+    if K is None or addr is None:
+        return None
+    try:
+        return K.api(addr)
+    except Exception:
+        return None
 
 
 def _call_api(name, op, args=None):
     """调另一个模块的 API（Api 可调用 → 返回已解析 dict）；失败回 (None, 原因)，不抛。"""
     api = _api(name)
     if api is None:
-        return None, ("K.dsh_%s_api 不存在 —— 在线路径把 %s 加进 preload（例如 preload=\"assembly,"
-                      "audit,contract,clearance,gate\"）；离线见 py/dsh_runtime/core/offline_bootstrap.py" % (name, name))
+        return None, ("K.api(\"%s\") 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
+                      "preload=\"assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate\"）；"
+                      "离线见 py/dsh_runtime/core/offline_bootstrap.py" % (_ADDRS.get(str(name), "?"),))
     try:
         out = api(str(op), dict(args or {}))
     except Exception as e:

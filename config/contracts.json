@@ -182,31 +182,30 @@
   },
   "families": {
     "sculpt": {
-      "api": "dsh_sculpt_api",
-      "table": "sculpt"
+      "table": "sculpt",
+      "addr": "geometry.sculpt"
     },
     "fix": {
-      "api": "dsh_fix_api",
-      "table": "fix"
+      "table": "fix",
+      "addr": "geometry.mesh_fix"
     },
     "uv": {
-      "api": "dsh_uv_api",
-      "table": "uv"
+      "table": "uv",
+      "addr": "geometry.uv_tools"
     },
     "print": {
-      "api": "dsh_print_api",
-      "table": "print"
+      "table": "print",
+      "addr": "export.printcheck"
     },
     "sweep": {
-      "api": "dsh_sweep_api",
-      "table": "sweep"
+      "table": "sweep",
+      "addr": "core.sweep"
     },
     "audit": {
-      "api": "dsh_audit_api",
-      "table": "audit"
+      "table": "audit",
+      "addr": "core.audit"
     },
     "qc": {
-      "api": "dsh_qc_api",
       "table": "qc",
       "pythonExtras": [
         "iou",
@@ -218,10 +217,10 @@
         "render_views",
         "qc_render_views",
         "render_help"
-      ]
+      ],
+      "addr": "render.qc"
     },
     "qc_render": {
-      "api": "dsh_qc_render_api",
       "table": "qc_render",
       "pythonExtras": [
         "render_views",
@@ -241,45 +240,45 @@
         "qc_render_lock",
         "status",
         "render_status"
-      ]
+      ],
+      "addr": "render.qc_render"
     },
     "pipe": {
-      "api": "dsh_pipe_api",
-      "table": "pipe"
+      "table": "pipe",
+      "addr": "core.pipeline"
     },
     "shape": {
-      "api": "dsh_shape_api",
       "table": "shape",
       "hostOps": {
         "search": "Host-side op: runtime/core/plan-dispatch.ts shapeSearchOp handles shape_search before the dispatcher, so it is intentionally absent from shapegen dispatch."
-      }
+      },
+      "addr": "geometry.shapegen"
     },
     "vehicle": {
-      "api": "dsh_vehicle_api",
-      "table": "vehicle"
+      "table": "vehicle",
+      "addr": "assembly.vehicle"
     },
     "clearance": {
-      "api": "dsh_clearance_api",
-      "table": "clearance"
+      "table": "clearance",
+      "addr": "assembly.clearance"
     },
     "human": {
-      "api": "dsh_human_api",
-      "table": "human"
+      "table": "human",
+      "addr": "assembly.human"
     },
     "ext": {
       "host": "runtime/core/plan-dispatch.ts",
       "hostReason": "Host-side family: extCheckOp handles gltf_validate / ext_mesh_check before the dispatcher; there is no python dispatch table."
     },
     "face": {
-      "api": "dsh_face_api",
-      "table": "face"
+      "table": "face",
+      "addr": "geometry.faceeval"
     },
     "img": {
-      "api": "dsh_img_api",
-      "table": "img"
+      "table": "img",
+      "addr": "render.imgtools"
     },
     "assembly": {
-      "api": "dsh_assembly_api",
       "table": "assembly",
       "pythonExtras": [
         "audit_clash_all",
@@ -287,39 +286,40 @@
         "fix_clash",
         "fix_interference",
         "asm_export"
-      ]
+      ],
+      "addr": "assembly.assembly"
     },
     "blockout": {
-      "api": "dsh_blockout_api",
-      "table": "blockout"
+      "table": "blockout",
+      "addr": "geometry.blockout"
     },
     "eval": {
-      "api": "dsh_evalharness_api",
-      "table": "eval"
+      "table": "eval",
+      "addr": "core.evalharness"
     },
     "calib": {
-      "api": "dsh_calib_api",
-      "table": "calib"
+      "table": "calib",
+      "addr": "render.calib"
     },
     "visualreport": {
-      "api": "dsh_visualreport_api",
-      "table": "visualreport"
+      "table": "visualreport",
+      "addr": "render.visualreport"
     },
     "shapesolve": {
-      "api": "dsh_shapesolve_api",
-      "table": "shapesolve"
+      "table": "shapesolve",
+      "addr": "geometry.shapesolve"
     },
     "surface": {
-      "api": "dsh_surface_api",
-      "table": "surface"
+      "table": "surface",
+      "addr": "geometry.surface"
     },
     "gate": {
-      "api": "dsh_gate_api",
-      "table": "gate"
+      "table": "gate",
+      "addr": "core.gate"
     },
     "material": {
-      "api": "dsh_material_api",
-      "table": "material"
+      "table": "material",
+      "addr": "render.material"
     },
     "render_guard": {
       "host": "runtime/core/plan-dispatch.ts",
@@ -330,47 +330,47 @@
       "hostReason": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table."
     },
     "render": {
-      "api": "dsh_qc_render_api",
       "table": "qc_render",
       "mode": "subset",
       "aliases": {
         "lock": "render_lock",
         "status": "render_status",
         "help": "render_help"
-      }
+      },
+      "addr": "render.qc_render"
     },
     "deliver": {
-      "api": "dsh_deliver_api",
-      "table": "deliver"
+      "table": "deliver",
+      "addr": "export.deliver"
     },
     "motion": {
-      "api": "dsh_motion_api",
-      "table": "motion"
+      "table": "motion",
+      "addr": "core.motion"
     },
     "generator": {
-      "api": "dsh_generator_api",
-      "table": "generator"
+      "table": "generator",
+      "addr": "geometry.generator"
     },
     "plan": {
-      "api": "dsh_plan_api",
-      "table": "plan"
+      "table": "plan",
+      "addr": "core.planner"
     },
     "contract": {
-      "api": "dsh_contract_api",
       "table": "contract",
-      "pythonExtras": ["fingerprint"]
+      "pythonExtras": ["fingerprint"],
+      "addr": "core.contract"
     },
     "gui": {
-      "api": "dsh_view_api",
-      "table": "gui"
+      "table": "gui",
+      "addr": "render.view"
     },
     "montage": {
-      "api": "dsh_montage_api",
-      "table": "montage"
+      "table": "montage",
+      "addr": "render.montage"
     },
     "animation": {
-      "api": "dsh_animation_api",
-      "table": "animation"
+      "table": "animation",
+      "addr": "animation.animation"
     }
   }
 }

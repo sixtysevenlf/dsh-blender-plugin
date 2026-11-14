@@ -15,7 +15,7 @@ API 挂 K.dsh_montage_api；qc_render_views 的 args.sheet=N 会自动调用它�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import bpy
 import hashlib
@@ -284,7 +284,6 @@ def montage_selftest():
 
 
 
-if _K is not None:
-    _K.dsh_montage_api = _KIT.Api({
-        "dispatch": _KIT.wrap_dispatch(None, {"selftest": montage_selftest}),"version": MONTAGE_VERSION, "montage": montage, "help": montage_help,
-        "selftest": montage_selftest})
+API = _KIT.Api({
+                "dispatch": _KIT.wrap_dispatch(None, {"selftest": montage_selftest}),"version": MONTAGE_VERSION, "montage": montage, "help": montage_help,
+                "selftest": montage_selftest})

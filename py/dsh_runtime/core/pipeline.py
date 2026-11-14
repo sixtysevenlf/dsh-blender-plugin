@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import sys
@@ -237,6 +237,6 @@ def pipe_help():
     })
 
 
-_KIT.register("pipe", PIPE_VERSION,
-              {"run": pipe_run, "put": pipe_put, "get": pipe_get, "list": pipe_list,
-               "clear": pipe_clear, "selftest": pipe_selftest, "help": pipe_help})
+API = _KIT.register("pipe", PIPE_VERSION,
+                    {"run": pipe_run, "put": pipe_put, "get": pipe_get, "list": pipe_list,
+                    "clear": pipe_clear, "selftest": pipe_selftest, "help": pipe_help})

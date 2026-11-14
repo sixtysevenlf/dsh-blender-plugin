@@ -12,7 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import bpy, json, time
 from collections import defaultdict
@@ -341,7 +341,7 @@ def dsh_perf_selftest():
         ap_fn = _g.get("dsh_perf_apply")
         rv_fn = _g.get("dsh_perf_revert")
         ev["ops_present"] = all(callable(x) for x in (st_fn, ap_fn, rv_fn))
-        ev["api_registered_by_module"] = isinstance(getattr(_K, "dsh_perf_api", None), dict)  # 如实标注现状
+        ev["api_registered_by_module"] = bool(getattr(_K, "api", None))  # 如实标注现状（3.1：模块级 API 由 K.api 取）
         if callable(st_fn):
             ev["status_runs"] = isinstance(_d(st_fn()), dict)
         if callable(ap_fn) and callable(rv_fn):
@@ -461,13 +461,12 @@ def _dsh_perf_apply_eevee(args=None):
 #     AttributeError: module 'dsh_rt_kernel' has no attribute 'dsh_perf_api'
 # （内核里只剩引擎写的 dsh_perf_api_fp 内容指纹，看着像"注册过"，实际没有。）
 # 改为按 kit.py 的统一约定注册（与 qc / clearance / pipeline 同形）。
-if _K is not None:
-    _K.dsh_perf_api = _KIT.register("perf", PERF_VERSION, {
-        "status": dsh_perf_status,
-        "analyze": dsh_perf_analyze,
-        "apply": dsh_perf_apply,
-        "revert": dsh_perf_revert,
-        "help": dsh_perf_help,
-        "opt_analyze": dsh_opt_analyze,
-        "opt_join": dsh_opt_join,
-    }, extra={"selftest": dsh_perf_selftest})
+API = _KIT.register("perf", PERF_VERSION, {
+                                           "status": dsh_perf_status,
+                                           "analyze": dsh_perf_analyze,
+                                           "apply": dsh_perf_apply,
+                                           "revert": dsh_perf_revert,
+                                           "help": dsh_perf_help,
+                                           "opt_analyze": dsh_opt_analyze,
+                                           "opt_join": dsh_opt_join,
+                                           }, extra={"selftest": dsh_perf_selftest})

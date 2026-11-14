@@ -47,11 +47,12 @@ def gate_preflight():
 def gate_checkpoint(label=None, note=""):
     """拓扑改动前的文件级回退点（包装 txn.snapshot；对象级 mark 不防布尔/合并）。"""
     K = _kernel()
-    api = getattr(K, "dsh_txn_api", None) if K is not None else None
-    if api is None:
+    try:
+        api = K.api("core.txn")
+    except Exception as e:
         return _j({"ok": False, "op": "checkpoint",
-                   "error": "K.dsh_txn_api 不存在：preload 里加 txn（或先跑 blender_session）",
-                   "hint": "headless 预热：preload=\"txn\""})
+                   "error": "K.api(\"core.txn\") 不可用：%s" % str(e)[:160],
+                   "hint": "headless 预热：preload=\"core.txn\"（或先跑 blender_session）"})
     try:
         r = api("snapshot", {"label": label, "note": note})
         if isinstance(r, str):
@@ -91,11 +92,12 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
                    "gate": gr,
                    "error": "门未通过（verdict=%s）：不导出" % verdict,
                    "hint": "看 gate.failed/degraded/skipped；要降级交付显式 allow_degraded=true；真要强导必须 force=true+reason"})
-    K = _kernel()
-    api = getattr(K, "dsh_deliver_api", None) if K is not None else None
-    if api is None:
+    try:
+        api = K.api("export.deliver")
+    except Exception as e:
         return _j({"ok": False, "op": "deliver", "verdict": verdict,
-                   "error": "K.dsh_deliver_api 不存在：preload 里加 deliver"})
+                   "error": "K.api(\"export.deliver\") 不可用：%s" % str(e)[:160],
+                   "hint": "headless 预热：preload=\"export.deliver\""})
     try:
         dr = api("export", {"dir": dir, "objects": objects, "scope": scope, "name": name, "fmt": fmt,
                             "require_gate": False})
@@ -157,10 +159,6 @@ def gate_dispatch(op, args_json):
                    "help": gate_help() if op not in ("help",) else None})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys
-_K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_gate_api = _DshApi({"version": GATE_VERSION, "dispatch": gate_dispatch, "plan": gate_plan,
-                               "run": gate_run, "selftest": gate_selftest, "help": gate_help,
-                               "preflight": gate_preflight, "checkpoint": gate_checkpoint, "deliver": gate_deliver})
+API = _KIT.Api({"version": GATE_VERSION, "dispatch": gate_dispatch, "plan": gate_plan,
+                "run": gate_run, "selftest": gate_selftest, "help": gate_help,
+                "preflight": gate_preflight, "checkpoint": gate_checkpoint, "deliver": gate_deliver})

@@ -92,8 +92,8 @@ describe('plan op catalog contract', () => {
 
   it('dispatches every family through engine routing', () => {
     const prefixlessMarker: Record<string, string> = {
-      contract: 'dsh_contract_api',
-      render_guard: 'dsh_render_guard',
+      contract: 'core.contract',
+      render_guard: 'render.render_guard',
       ext: 'gltf_validate',
       montage: 'montage',
     }

@@ -8,7 +8,6 @@ import {
   IS_MAC,
   IS_WSL,
   PATHS,
-  blenderPath,
   blenderUsesWindowsPaths,
   describeConfig,
   detectWsl,
@@ -196,37 +195,29 @@ describe('macOS branch (runs only on macOS)', () => {
   })
 })
 
-// issue #94: the kernel injects `__file__` so the facades can walk up to the
-// package root and import `dsh_runtime._facade`. A host path handed to a Blender
-// process on another OS (WSL host + Windows Blender) makes that walk fail with
-// "No module named 'dsh_runtime'". Both injection sites must go through the same
-// host→Blender mapping the rest of the runtime uses.
-describe('kernel injection uses the Blender-side path form (issue #94)', () => {
-  it('emits the mapped form for injectModule and preloadChunk', async () => {
-    const { injectModule, preloadChunk } = await import('../../../runtime/core/kernel/api.js')
-    const { PERF_PATH, pyModuleFile } = await import('../../../runtime/paths.js')
+// issue #94: the Blender process may run on another OS than the host (WSL host +
+// Windows Blender). The one place a path crosses into Python is the package root
+// handed to `--python-expr`; it must be the same host→Blender mapping the rest of
+// the runtime uses, and a wrong address must fail on the host side.
+describe('module loading uses the Blender-side package root (issue #94)', () => {
+  it('emits sys.path + import with the mapped root for one or many addresses', async () => {
+    const { pyImportExpr, pyPreloadExpr } = await import('../../../runtime/core/kernel/api.js')
+    const { PY_ROOT } = await import('../../../runtime/paths.js')
     const { blenderPath } = await import('../../../runtime/config.js')
-    const sent: string[] = []
-    const deps = {
-      addon: {
-        send: async (_cmd: string, args: { code: string }) => {
-          sent.push(String(args.code))
-          return sent.length === 1 ? { result: '' } : { result: 'PERF_READY v1' }
-        },
-      },
-      injected: new Set<string>(),
-    }
-    await injectModule(deps as any, PERF_PATH, 'PERF_READY', '1')
-    const code = sent[sent.length - 1]
-    expect(code).toContain('__file__ = ' + JSON.stringify(blenderPath(PERF_PATH)))
-    const chunk = preloadChunk('perf')
-    expect(chunk).toContain('"__file__": ' + JSON.stringify(blenderPath(pyModuleFile('perf'))))
+    const expr = pyImportExpr('core.perf')
+    expect(expr).toContain('sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT)) + ')')
+    expect(expr).toContain('import dsh_runtime.core.perf')
+    expect(pyPreloadExpr(['render.qc', 'render.qc_render'])).toContain(
+      'import dsh_runtime.render.qc, dsh_runtime.render.qc_render',
+    )
   })
 
-  it('keeps no bare host path in the injection source', () => {
-    const api = read('runtime/core/kernel/api.ts')
-    // the only JSON.stringify(file) uses were the two __file__ injections
-    expect(api).not.toContain('JSON.stringify(file)')
+  it('rejects bare names and _impl addresses with the address table', async () => {
+    const { pyImportExpr } = await import('../../../runtime/core/kernel/api.js')
+    expect(() => pyImportExpr('qc')).toThrow(/<domain>\.<module>/)
+    expect(() => pyImportExpr('render.qc_impl')).toThrow(/实现包/)
+    expect(() => pyImportExpr('render.nope')).toThrow(/未知的 Python 模块地址/)
+    expect(() => pyImportExpr('core.kit')).toThrow(/不是地址模块/)
   })
 
   it('hands the Python package root to Python in the same form', async () => {
@@ -234,52 +225,8 @@ describe('kernel injection uses the Blender-side path form (issue #94)', () => {
     const { blenderPath } = await import('../../../runtime/config.js')
     const src = read('runtime/paths.ts')
     expect(src).toContain('JSON.stringify(blenderPath(PY_ROOT))')
-    const m = /K\.runtime_dir = ("[^\n]*")/.exec(PATH_HELPERS)
+    const m = /K\.runtime_dir = ("[^"]*")/.exec(PATH_HELPERS)
     expect(m, 'PATH_HELPERS must still publish K.runtime_dir').not.toBeNull()
     expect(JSON.parse((m as RegExpExecArray)[1])).toBe(blenderPath(PY_ROOT))
-  })
-})
-
-// A failure that says "No module named 'runtime'" is about where the plugin
-// lives, not about the Blender install; the message has to say which path was
-// injected and whether the Blender process can see that mount.
-describe('injection failure names the path it tried (issue #94)', () => {
-  it('reports the injected __file__ and the shared-mount state', async () => {
-    const { injectModule } = await import('../../../runtime/core/kernel/api.js')
-    const { PERF_PATH, PY_ROOT } = await import('../../../runtime/paths.js')
-    const { blenderPath, wslPathShared } = await import('../../../runtime/config.js')
-    const deps = {
-      addon: {
-        send: async () => ({
-          result:
-            "Traceback (most recent call last):\nModuleNotFoundError: No module named 'runtime'",
-        }),
-      },
-      injected: new Set<string>(),
-    }
-    const err = await injectModule(deps as any, PERF_PATH, 'PERF_READY', '1').then(
-      () => null,
-      (e: Error) => e,
-    )
-    expect(err).toBeInstanceOf(Error)
-    const msg = String(err && err.message)
-    expect(msg).toContain(blenderPath(PERF_PATH))
-    expect(msg).toContain(PY_ROOT)
-    const share = wslPathShared(PY_ROOT)
-    expect(msg).toContain(share.why)
-    expect(msg).toContain('fix')
-  })
-
-  it('keeps the original text and adds the injected path', async () => {
-    const { injectModule } = await import('../../../runtime/core/kernel/api.js')
-    const { PERF_PATH } = await import('../../../runtime/paths.js')
-    const deps = {
-      addon: { send: async () => ({ result: 'some other traceback' }) },
-      injected: new Set<string>(),
-    }
-    const err = await injectModule(deps as any, PERF_PATH, 'PERF_READY', '1').catch((e) => e)
-    expect(String(err.message)).toContain('注入失败')
-    expect(String(err.message)).toContain('some other traceback')
-    expect(String(err.message)).toContain(blenderPath(PERF_PATH))
   })
 })

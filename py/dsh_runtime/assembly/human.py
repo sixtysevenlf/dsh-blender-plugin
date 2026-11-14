@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 
@@ -550,10 +550,6 @@ def human_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
-import sys as _sys
-_K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_human_api = _DshApi({"version": HUMAN_VERSION, "dispatch": human_dispatch, "base": human_base, "head": head_base,
-                                "measure": human_measure, "spec": human_spec, "selftest": human_selftest,
-                                "help": human_help})
+API = _KIT.Api({"version": HUMAN_VERSION, "dispatch": human_dispatch, "base": human_base, "head": head_base,
+                            "measure": human_measure, "spec": human_spec, "selftest": human_selftest,
+                            "help": human_help})

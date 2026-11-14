@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-12T04:35:16.226Z",
+  "generatedAt": "2026-11-14T04:51:07.477Z",
   "mode": "warn",
   "totals": {
-    "all": 1389,
-    "exempt": 1389,
+    "all": 1388,
+    "exempt": 1388,
     "residual": 0
   },
   "byPrefix": {},
@@ -76,16 +76,6 @@
       "exempt": 1,
       "residual": 0
     },
-    "runtime/catalog/data.ts": {
-      "count": 7,
-      "exempt": 7,
-      "residual": 0
-    },
-    "runtime/classes.ts": {
-      "count": 7,
-      "exempt": 7,
-      "residual": 0
-    },
     "py/dsh_runtime/assembly/assembly_features.json": {
       "count": 16,
       "exempt": 16,
@@ -147,8 +137,8 @@
       "residual": 0
     },
     "py/dsh_runtime/render/qc_render_impl/geom.py": {
-      "count": 4,
-      "exempt": 4,
+      "count": 3,
+      "exempt": 3,
       "residual": 0
     },
     "py/dsh_runtime/render/qc_render_impl/lock.py": {
@@ -174,6 +164,16 @@
     "py/dsh_runtime/render/qc_render_impl/views_render.py": {
       "count": 18,
       "exempt": 18,
+      "residual": 0
+    },
+    "runtime/catalog/data.ts": {
+      "count": 7,
+      "exempt": 7,
+      "residual": 0
+    },
+    "runtime/classes.ts": {
+      "count": 7,
+      "exempt": 7,
       "residual": 0
     },
     "skills/blender-modeling/README.md": {

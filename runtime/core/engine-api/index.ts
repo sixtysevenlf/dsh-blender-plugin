@@ -36,8 +36,6 @@ export interface EngineApiDeps {
   TRAJ_OFF: boolean
   addon: AddonClient
   clearWorkerReaper: () => void
-  ensureRunner: () => Promise<unknown>
-  ensureView: (instanceId?: string) => Promise<unknown>
   jobSnapshot: (j: JobRecord) => Record<string, unknown>
   jobs: Map<string, JobRecord>
   killWorkers: () => void

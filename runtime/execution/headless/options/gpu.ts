@@ -1,6 +1,5 @@
 // headless 选项：preload 与 GPU/引擎前导
-import fs from 'node:fs'
-import { GPU_PRELUDE, pyModuleFile } from '../../../paths.js'
+import { GPU_PRELUDE } from '../../../paths.js'
 import type { HeadlessDeps, HeadlessOpts } from '../types.js'
 
 export interface HeadlessPreload {
@@ -24,16 +23,14 @@ export function buildHeadlessPreload(opts: HeadlessOpts, deps: HeadlessDeps): He
       ? Object.assign({}, opts.shots as Record<string, unknown>)
       : null
   const shotsWanted = !!(shotsSpec && Array.isArray(shotsSpec.views) && shotsSpec.views.length)
-  if (shotsWanted && !mods.some((m) => String(m).trim().replace(/\.py$/, '') === 'qc_render'))
-    mods.push('qc_render')
+  if (shotsWanted && !mods.some((m) => String(m).trim() === 'render.qc_render'))
+    mods.push('render.qc_render')
   let pre = ''
   for (const m of mods) {
-    const name = String(m).trim().replace(/\.py$/, '')
-    if (!name) continue
-    // 同作业层，取 py/dsh_runtime/<domain>/ 的真实文件（旧路径是 shim）。
-    const f = pyModuleFile(name)
-    if (!fs.existsSync(f)) throw new Error('preload 找不到模块：' + name + '（' + f + '）')
-    pre += deps.preloadChunk(name) + '\n'
+    const addr = String(m).trim()
+    if (!addr) continue
+    // 地址（"render.qc"）：按 modules.json 校验，生成 sys.path + import 一行
+    pre += deps.pyImportExpr(addr) + String.fromCharCode(10)
   }
   return { mods, pre, shotsSpec, shotsWanted }
 }

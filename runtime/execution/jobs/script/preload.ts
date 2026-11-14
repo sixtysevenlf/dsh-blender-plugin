@@ -1,6 +1,5 @@
 // 作业脚本前导/正文拼装
-import fs from 'node:fs'
-import { GPU_PRELUDE, pyModuleFile, pyModuleNames } from '../../../paths.js'
+import { GPU_PRELUDE } from '../../../paths.js'
 import { slipFixPath } from '../../../core/output/index.js'
 import {
   PATH_GUARD,
@@ -62,30 +61,13 @@ export function buildJobParts(
     Array.isArray(jobShotsSpec.views) &&
     jobShotsSpec.views.length
   )
-  if (jobShotsWanted && !jobMods.some((m) => String(m).trim().replace(/\.py$/, '') === 'qc_render'))
-    jobMods.push('qc_render')
+  if (jobShotsWanted && !jobMods.some((m) => String(m).trim() === 'render.qc_render'))
+    jobMods.push('render.qc_render')
   for (const m of jobMods) {
-    const name = String(m).trim().replace(/\.py$/, '')
-    if (!name) continue
-    // 模块真实文件在 py/dsh_runtime/<domain>/ 下（唯一清单 py/dsh_runtime/modules.json）；
-    // 注入通道必须是真实实现文件，否则 exec 出去的只是 import 语句。
-    let f: string | null
-    try {
-      f = pyModuleFile(name)
-    } catch (e2) {
-      f = null
-    }
-    if (!f || !fs.existsSync(f)) {
-      // 报错直接给可用模块名 —— 现场「要 preload=vehicle」只能靠试。
-      throw new Error(
-        'preload 找不到模块：' +
-          name +
-          '（可用模块名：' +
-          pyModuleNames().join(', ') +
-          '）—— preload 取模块名（py/dsh_runtime/<domain>/<name>.py，清单 py/dsh_runtime/modules.json），例如 preload="vehicle,audit"；离线（后端挂了）见 py/dsh_runtime/core/offline_bootstrap.py',
-      )
-    }
-    parts.push(E.preloadChunk(name))
+    const addr = String(m).trim()
+    if (!addr) continue
+    // 地址（"render.qc"）在这里校验：拼错直接给可用地址表，而不是到 Blender 里变 ImportError。
+    parts.push(E.pyImportExpr(addr))
   }
   parts.push('_dsh_stage_emit("preload-done")')
   if (opts.workdir) parts.push(workdirBlock(slipFixPath(String(opts.workdir), null)))

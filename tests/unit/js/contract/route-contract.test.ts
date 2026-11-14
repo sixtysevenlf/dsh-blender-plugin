@@ -24,6 +24,15 @@ const dispatchSource =
   readTree(pkgPath('runtime', 'core', 'dispatcher'), '.ts') +
   fs.readFileSync(pkgPath('runtime', 'core', 'plan-dispatch.ts'), 'utf8')
 
+// 3.1：路由表只带地址（addr），前缀来自 config/routing.json。家族前缀可能比路由前缀
+// 多一个下划线（qc_render_ / 路由 prefix "qc_render" + strip），所以按路由前缀结构判断。
+async function routePrefixes(): Promise<string[]> {
+  const mod = await import('../../../../runtime/core/dispatcher/routes.generated.js')
+  return [...mod.MAIN_ROUTES, ...mod.MODULE_ROUTES, ...mod.EXT_ROUTES].map(
+    (row: { prefix: string }) => row.prefix,
+  )
+}
+
 const REQUIRED = [
   '/health',
   '/status',
@@ -82,11 +91,20 @@ describe('backend route contract', () => {
     expect(serverSource).not.toContain("p === '/health'")
   })
 
-  it('routes every catalog family prefix through engine dispatch', () => {
+  it('routes every catalog family prefix through engine dispatch', async () => {
+    const prefixes = await routePrefixes()
     for (const family of PLAN_CATALOG) {
       if (!family.prefix) continue
-      expect(dispatchSource.includes(family.prefix), family.f + ' -> ' + family.prefix).toBe(true)
+      // 宿主本地家族（ext / render_guard / vision）不进 GUI 路由表，没有会话侧前缀。
+      if ((family as { requires_session?: boolean }).requires_session === false) continue
+      const hit = prefixes.some(
+        (p) =>
+          p !== '' &&
+          (family.prefix === p || family.prefix === p + '_' || family.prefix.startsWith(p)),
+      )
+      expect(hit, family.f + ' -> ' + family.prefix).toBe(true)
     }
+    expect(dispatchSource).toContain('route.addr')
   })
 
   it('keeps every family op name unique within its family', () => {

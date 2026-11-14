@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import math
@@ -336,7 +336,6 @@ def sweep_dispatch(op, args_json):
 _DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_sweep_api = _DshApi({"version": SWEEP_VERSION, "dispatch": sweep_dispatch,
-                                "analyze": sweep_analyze, "build": sweep_build,
-                                "selftest": sweep_selftest, "help": sweep_help})
+API = _DshApi({"version": SWEEP_VERSION, "dispatch": sweep_dispatch,
+                            "analyze": sweep_analyze, "build": sweep_build,
+                            "selftest": sweep_selftest, "help": sweep_help})

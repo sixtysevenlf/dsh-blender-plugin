@@ -1,17 +1,8 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-12T17:46:07.583Z",
+  "generatedAt": "2026-11-14T04:40:38.058Z",
   "functions": [
-    {
-      "file": "py/dsh_runtime/core/worker.py",
-      "name": "_engine_setup",
-      "lines": 90,
-      "classification": "linear-pipeline",
-      "reason": "bpy adapter: applies EEVEE engine identifier plus samples/raytracing/shadow settings, and now names both identifiers when the enum setter rejects each in turn.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
     {
       "file": "extension/dsh_blender_bridge/commands/core/bpy_lookup.py",
       "name": "bpy_api_lookup",
@@ -82,213 +73,6 @@
       "classification": "integration-io",
       "reason": "Sketchfab HTTP client adapter: request, pagination and preview selection.",
       "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/engine-api/doctor.ts",
-      "name": "createDoctorApi",
-      "lines": 96,
-      "classification": "dispatch-table",
-      "reason": "Gateway doctor/status API factory: one branch per reported surface (readiness, addon, bpy, virtualGui, sessions, diagnostics).",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/engine-api/doctor.ts",
-      "name": "visionDoctorView",
-      "lines": 83,
-      "classification": "formatting",
-      "reason": "Doctor vision view assembles the status/install/model report fields in a fixed order.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/engine-api/loop.ts",
-      "name": "createLoopApi",
-      "lines": 83,
-      "classification": "dispatch-table",
-      "reason": "Engine API factory: one handler per loop start/status/board/export op.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/engine/assemble.ts",
-      "name": "assembleEngine",
-      "lines": 114,
-      "classification": "orchestration",
-      "reason": "Engine assembly wires every api/route/queue piece together; length is the wiring surface.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/evidence.ts",
-      "name": "engineProvenance",
-      "lines": 99,
-      "classification": "orchestration",
-      "reason": "Provenance assembly across engine self, catalog fingerprint, plugin metadata and override options.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/plan-dispatch.ts",
-      "name": "createPlanDispatch",
-      "lines": 94,
-      "classification": "dispatch-table",
-      "reason": "Op dispatch table: one branch per planning op; length tracks the planning surface.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/plan/render-guard.ts",
-      "name": "createRenderGuardOp",
-      "lines": 104,
-      "classification": "dispatch-table",
-      "reason": "Render-guard op dispatcher (render_state/wait/reset plus install/selftest).",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/plan/shape-search/parse.ts",
-      "name": "validatePayload",
-      "lines": 81,
-      "classification": "validation",
-      "reason": "Shape-search payload validation: one rule block per optional field and range.",
-      "owner": "qa",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/queue/manager.ts",
-      "name": "submit",
-      "lines": 111,
-      "classification": "orchestration",
-      "reason": "Queue admission orchestration: kind/script validation, render-cache lookup, job record construction and queue push/pump span one submission; the cache-hit branch is an ordered stage.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/queue/spawn-executor.ts",
-      "name": "start",
-      "lines": 95,
-      "classification": "orchestration",
-      "reason": "Queue executor start: process spawn, log capture, timeout and settle lifecycle kept in one closure.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/headless/process.ts",
-      "name": "<anonymous>",
-      "lines": 90,
-      "classification": "orchestration",
-      "reason": "Promise executor owning the child-process lifecycle state; splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/headless/process.ts",
-      "name": "spawnHeadless",
-      "lines": 98,
-      "classification": "orchestration",
-      "reason": "Headless child-process lifecycle: spawn, stream capture, timeout and exit bookkeeping.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/headless/script.ts",
-      "name": "buildHeadlessScript",
-      "lines": 83,
-      "classification": "formatting",
-      "reason": "Python script assembly: ordered prelude/body/completion sections where order is the contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/jobs/script/preload.ts",
-      "name": "buildJobParts",
-      "lines": 86,
-      "classification": "formatting",
-      "reason": "Job script assembly: ordered prelude/body/completion sections where order is the contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/ledger/recover.ts",
-      "name": "recoverFromDisk",
-      "lines": 103,
-      "classification": "orchestration",
-      "reason": "Recovery orchestration across ledger, logs, artifacts and evidence.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/ledger/state.ts",
-      "name": "createLedgerStore",
-      "lines": 94,
-      "classification": "orchestration",
-      "reason": "Ledger store factory: JSONL IO, writable-workdir probing and metrics state in one closure.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/workers/index.ts",
-      "name": "createWorkersApi",
-      "lines": 96,
-      "classification": "dispatch-table",
-      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/gateway/app.ts",
-      "name": "createGatewayApp",
-      "lines": 97,
-      "classification": "dispatch-table",
-      "reason": "Gateway app factory: wires the HTTP dependency surface and route table for the whole process.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/host/scene-items.ts",
-      "name": "hostStateView",
-      "lines": 111,
-      "classification": "formatting",
-      "reason": "Host state view: assembles the /host/state payload block by block with conservative defaults.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/routes/health.ts",
-      "name": "createHealthRoutes",
-      "lines": 98,
-      "classification": "dispatch-table",
-      "reason": "HTTP route table: one handler per health/status endpoint.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/routes/session/api.ts",
-      "name": "runSessionAction",
-      "lines": 87,
-      "classification": "dispatch-table",
-      "reason": "Session action dispatcher: one case per wire action (attach, grant, presence, human-edit readback, host permission, virtual-gui start).",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/routes/worker.ts",
-      "name": "createWorkerRoutes",
-      "lines": 102,
-      "classification": "dispatch-table",
-      "reason": "HTTP route table for the worker endpoint.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/http/routes/worker.ts",
-      "name": "worker",
-      "lines": 97,
-      "classification": "dispatch-table",
-      "reason": "Worker route handler: payload parse, lease gate and op dispatch; length tracks the wire protocol surface.",
-      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
@@ -672,7 +456,7 @@
     {
       "file": "py/dsh_runtime/core/planner.py",
       "name": "p_build",
-      "lines": 99,
+      "lines": 98,
       "classification": "orchestration",
       "reason": "Plan builder: assembles draft plan stages from planner state.",
       "owner": "runtime",
@@ -693,6 +477,15 @@
       "lines": 90,
       "classification": "orchestration",
       "reason": "Transaction restore: resolves the snapshot, backs up and loads the scene into the target file.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "py/dsh_runtime/core/worker.py",
+      "name": "_engine_setup",
+      "lines": 93,
+      "classification": "linear-pipeline",
+      "reason": "bpy adapter: applies EEVEE engine identifier plus samples/raytracing/shadow settings, and now names both identifiers when the enum setter rejects each in turn.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -969,7 +762,7 @@
     {
       "file": "py/dsh_runtime/render/view.py",
       "name": "capture",
-      "lines": 92,
+      "lines": 109,
       "classification": "dispatch-table",
       "reason": "View capture entry: one branch per mode (viewport/current/camera/render) around a shared PNG/diagnostics tail.",
       "owner": "runtime",
@@ -991,6 +784,195 @@
       "classification": "formatting",
       "reason": "Visual report phase 2: defect rows and verdict formatting.",
       "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine-api/doctor.ts",
+      "name": "createDoctorApi",
+      "lines": 96,
+      "classification": "dispatch-table",
+      "reason": "Gateway doctor/status API factory: one branch per reported surface (readiness, addon, bpy, virtualGui, sessions, diagnostics).",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine-api/doctor.ts",
+      "name": "visionDoctorView",
+      "lines": 83,
+      "classification": "formatting",
+      "reason": "Doctor vision view assembles the status/install/model report fields in a fixed order.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/assemble.ts",
+      "name": "assembleEngine",
+      "lines": 114,
+      "classification": "orchestration",
+      "reason": "Engine assembly wires every api/route/queue piece together; length is the wiring surface.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/evidence.ts",
+      "name": "engineProvenance",
+      "lines": 99,
+      "classification": "orchestration",
+      "reason": "Provenance assembly across engine self, catalog fingerprint, plugin metadata and override options.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/plan-dispatch.ts",
+      "name": "createPlanDispatch",
+      "lines": 86,
+      "classification": "dispatch-table",
+      "reason": "Op dispatch table: one branch per planning op; length tracks the planning surface.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/plan/render-guard.ts",
+      "name": "createRenderGuardOp",
+      "lines": 106,
+      "classification": "dispatch-table",
+      "reason": "Render-guard op dispatcher (render_state/wait/reset plus install/selftest).",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/plan/shape-search/parse.ts",
+      "name": "validatePayload",
+      "lines": 81,
+      "classification": "validation",
+      "reason": "Shape-search payload validation: one rule block per optional field and range.",
+      "owner": "qa",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/queue/manager.ts",
+      "name": "submit",
+      "lines": 111,
+      "classification": "orchestration",
+      "reason": "Queue admission orchestration: kind/script validation, render-cache lookup, job record construction and queue push/pump span one submission; the cache-hit branch is an ordered stage.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/queue/spawn-executor.ts",
+      "name": "start",
+      "lines": 100,
+      "classification": "orchestration",
+      "reason": "Queue executor start: process spawn, log capture, timeout and settle lifecycle kept in one closure.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/process.ts",
+      "name": "<anonymous>",
+      "lines": 90,
+      "classification": "orchestration",
+      "reason": "Promise executor owning the child-process lifecycle state; splitting would leak mutable state across closures.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/process.ts",
+      "name": "spawnHeadless",
+      "lines": 98,
+      "classification": "orchestration",
+      "reason": "Headless child-process lifecycle: spawn, stream capture, timeout and exit bookkeeping.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/script.ts",
+      "name": "buildHeadlessScript",
+      "lines": 83,
+      "classification": "formatting",
+      "reason": "Python script assembly: ordered prelude/body/completion sections where order is the contract.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/ledger/recover.ts",
+      "name": "recoverFromDisk",
+      "lines": 103,
+      "classification": "orchestration",
+      "reason": "Recovery orchestration across ledger, logs, artifacts and evidence.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/ledger/state.ts",
+      "name": "createLedgerStore",
+      "lines": 94,
+      "classification": "orchestration",
+      "reason": "Ledger store factory: JSONL IO, writable-workdir probing and metrics state in one closure.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/index.ts",
+      "name": "createWorkersApi",
+      "lines": 96,
+      "classification": "dispatch-table",
+      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/gateway/app.ts",
+      "name": "createGatewayApp",
+      "lines": 97,
+      "classification": "dispatch-table",
+      "reason": "Gateway app factory: wires the HTTP dependency surface and route table for the whole process.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/host/scene-items.ts",
+      "name": "hostStateView",
+      "lines": 111,
+      "classification": "formatting",
+      "reason": "Host state view: assembles the /host/state payload block by block with conservative defaults.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/routes/health.ts",
+      "name": "createHealthRoutes",
+      "lines": 98,
+      "classification": "dispatch-table",
+      "reason": "HTTP route table: one handler per health/status endpoint.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/routes/session/api.ts",
+      "name": "runSessionAction",
+      "lines": 87,
+      "classification": "dispatch-table",
+      "reason": "Session action dispatcher: one case per wire action (attach, grant, presence, human-edit readback, host permission, virtual-gui start).",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/routes/worker.ts",
+      "name": "createWorkerRoutes",
+      "lines": 102,
+      "classification": "dispatch-table",
+      "reason": "HTTP route table for the worker endpoint.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/routes/worker.ts",
+      "name": "worker",
+      "lines": 97,
+      "classification": "dispatch-table",
+      "reason": "Worker route handler: payload parse, lease gate and op dispatch; length tracks the wire protocol surface.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {

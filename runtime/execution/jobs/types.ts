@@ -10,7 +10,7 @@ export interface JobsDeps {
     obj: unknown,
     runId?: string,
   ) => { path: string | null; bytes: number; error?: string }
-  preloadChunk: (name: string) => string
+  pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
   ledger?: LedgerApi
 }

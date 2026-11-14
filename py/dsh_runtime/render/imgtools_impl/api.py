@@ -313,8 +313,7 @@ def img_dispatch(op, args_json):
 _DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_img_api = _DshApi({"version": IMG_VERSION, "dispatch": img_dispatch, "scan": img_scan,
-                              "crop": img_crop, "annotate": img_annotate, "diff": img_diff,
-                              "digest": img_digest, "probe": img_probe, "measure": img_measure,
-                              "calib": img_calib, "selftest": img_selftest, "help": img_help})
+API = _DshApi({"version": IMG_VERSION, "dispatch": img_dispatch, "scan": img_scan,
+                          "crop": img_crop, "annotate": img_annotate, "diff": img_diff,
+                          "digest": img_digest, "probe": img_probe, "measure": img_measure,
+                          "calib": img_calib, "selftest": img_selftest, "help": img_help})

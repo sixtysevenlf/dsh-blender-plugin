@@ -13,7 +13,7 @@ export type { WorkerInfo } from './worker-start.js'
 export function createWorkersApi(E: WorkersDeps) {
   const ctx: WorkersCtx = {
     metrics: E.metrics,
-    preloadChunk: E.preloadChunk,
+    pyImportExpr: E.pyImportExpr,
     WORKERS: new Map<string, WorkerRecord>(),
     WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || CFG.workerPort || 9879,
   }

@@ -379,15 +379,20 @@ describe('3.1 queue executor command shape', () => {
     expect(fs.readFileSync(path.join(dir, 'job.py'), 'utf8')).toContain('HEADLESS')
   })
 
-  it('headless preload imports modules before the script and rejects injected tokens', () => {
+  it('headless preload imports addresses before the script and rejects bare names', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-queue-args-'))
     const { args } = buildJobArgs(
-      record('headless', { script: 'print(1)', preload: 'numpy, math, import os' }),
+      record('headless', { script: 'print(1)', preload: 'render.view, core.perf' }),
       dir,
     )
     const expr = args[args.indexOf('--python-expr') + 1]
-    expect(expr).toBe('import numpy, math, os')
+    expect(expr).toContain('sys.path.insert(0,')
+    expect(expr).toContain('import dsh_runtime.render.view, dsh_runtime.core.perf')
     expect(args.indexOf('--python-expr')).toBeLessThan(args.indexOf('--python'))
+    // A bare name (or an injection attempt) is rejected before Blender starts.
+    expect(() =>
+      buildJobArgs(record('headless', { script: 'print(1)', preload: 'numpy, os' }), dir),
+    ).toThrow(/<domain>\.<module>/)
   })
 
   it('headless out_json persists the HEADLESS marker instead of ignoring the param', async () => {
@@ -412,7 +417,7 @@ describe('3.1 queue executor command shape', () => {
       }) as any,
     })
     const handle = executor.start(
-      record('headless', { script: 'print(1)', out_json: outJson, preload: 'numpy' }),
+      record('headless', { script: 'print(1)', out_json: outJson, preload: 'render.view' }),
     )
     const result = await handle.done
     expect(spawnArgs).toContain('--python-expr')

@@ -3,25 +3,17 @@ import fs from 'node:fs'
 import { winToWsl } from '../../config.js'
 import { VIEW_PNG_WIN } from '../../paths.js'
 import type { EngineApiDeps } from './index.js'
-import { isPauseError } from './pause.js'
 
 export function createViewApi(E: EngineApiDeps) {
-  const { addon, ensureView, metrics } = E
+  const { addon, metrics } = E
   return {
     async view(spec: Record<string, unknown> = {}, instanceId = '') {
       metrics.views++
       // 未指定输出路径时用配置里的工作目录（保证 Blender 与宿主两端都能访问）
       const spec2 = Object.assign({}, spec || {})
       if (!spec2.path) spec2.path = VIEW_PNG_WIN
-      // While AI operations run, keep the shared kernel injected as before.
-      // During a human pause execute_code is rejected, so continue with the
-      // pause-safe read-only command; if the kernel was never injected the
-      // add-on returns kernel_not_loaded and we ask for one resume.
-      try {
-        await ensureView(instanceId || undefined)
-      } catch (error) {
-        if (!isPauseError(error)) throw error
-      }
+      // 3.1：view 的捕获在 add-on 侧按会话包根 import（冷路径也能出图），
+      // 不再需要先往目标实例注入内核。暂停时也直接走只读命令。
       const info = (await addon.send(
         'get_viewport_screenshot',
         { spec: spec2 },

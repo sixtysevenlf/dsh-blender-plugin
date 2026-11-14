@@ -69,18 +69,17 @@ def qc_render_dispatch(op, args=None):
 _DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-if _K is not None:
-    _K.dsh_qc_render_api = _DshApi({
-                            "version": QC_RENDER_VERSION, "dispatch": qc_render_dispatch,
-                            "render_views": qc_render_views, "help": qc_render_help,
-                            "selftest": qc_render_selftest,
-                            # v0.8.11 新增（只加不改）：
-                            "view_catalog": qc_render_view_catalog, "view_menu_text": view_menu_text,
-                            "view_menu": qc_render_view_menu, "resolve_view_names": resolve_view_names,
-                            "device_info": qc_render_device_info, "parts_palette": PARTS_PALETTE,
-                            # v0.9.1 新增（只加不改）：
-                            "render_lock": render_lock, "lock": render_lock,
-                            "view_menu_full_text": view_menu_full_text, "vt_options": _vt_options,
-                            "default_views_fallback": list(DEFAULT_VIEWS_FALLBACK),
-                            "default_views_legacy": list(DEFAULT_VIEWS_LEGACY)},
-                           default_op="render_views")
+API = _DshApi({
+                        "version": QC_RENDER_VERSION, "dispatch": qc_render_dispatch,
+                        "render_views": qc_render_views, "help": qc_render_help,
+                        "selftest": qc_render_selftest,
+                        # v0.8.11 新增（只加不改）：
+                        "view_catalog": qc_render_view_catalog, "view_menu_text": view_menu_text,
+                        "view_menu": qc_render_view_menu, "resolve_view_names": resolve_view_names,
+                        "device_info": qc_render_device_info, "parts_palette": PARTS_PALETTE,
+                        # v0.9.1 新增（只加不改）：
+                        "render_lock": render_lock, "lock": render_lock,
+                        "view_menu_full_text": view_menu_full_text, "vt_options": _vt_options,
+                        "default_views_fallback": list(DEFAULT_VIEWS_FALLBACK),
+                        "default_views_legacy": list(DEFAULT_VIEWS_LEGACY)},
+                       default_op="render_views")

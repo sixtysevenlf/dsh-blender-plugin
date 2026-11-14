@@ -21,7 +21,6 @@ export async function prepareEvidencePayload(
   payload: unknown,
 ): Promise<unknown> {
   if (o !== 'evidence') return payload
-  await E.ensureView()
   const { SESSION_NAME } = E
   const p: Record<string, unknown> =
     payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
@@ -36,20 +35,18 @@ export async function prepareEvidencePayload(
   return p
 }
 
-/** 通用：把 op 派给 Blender 侧内核模块的 dispatch(op, json) */
+/** 通用：把 op 派给 Blender 侧模块（地址来自 routing.json）的 dispatch(op, json) */
 export async function dispatchViaKernelModule(
   E: PlanCallDeps,
-  ensure: () => Promise<unknown>,
-  api: string,
+  addr: string,
   subOp: string,
   payload: unknown,
   timeoutMs: number,
 ): Promise<unknown> {
-  await ensure()
   const body =
-    'print("LOOP " + K.' +
-    api +
-    '["dispatch"](' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(addr) +
+    ')["dispatch"](' +
     JSON.stringify(subOp) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -82,17 +79,19 @@ async function handleQcRender(
   const p: Record<string, unknown> =
     payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
   if (p.asJob) {
-    const { preloadChunk, jobStart } = E
-    const mods = String(route.preload || 'qc,qc_render')
+    const { pyImportExpr, jobStart } = E
+    const mods = String(route.preload || 'render.qc,render.qc_render')
       .split(',')
-      .map(preloadChunk)
+      .map((addr) => String(addr).trim())
+      .filter(Boolean)
+      .map(pyImportExpr)
       .join(String.fromCharCode(10))
     const driver =
       'import json as _json' +
       String.fromCharCode(10) +
-      'print("HEADLESS " + K.' +
-      route.api +
-      '["render_views"](_json.loads(' +
+      'print("HEADLESS " + K.api(' +
+      JSON.stringify(route.addr) +
+      ')["render_views"](_json.loads(' +
       JSON.stringify(JSON.stringify(p)) +
       ')))'
     const j = jobStart({
@@ -117,22 +116,14 @@ async function handleQcRender(
         '") 跟进；产物与日志在 outdir/jobs/ 下',
     }
   }
-  return dispatchViaKernelModule(
-    E,
-    E[route.ensure],
-    route.api,
-    routeSubOp(route, o),
-    p,
-    route.timeoutMs,
-  )
+  return dispatchViaKernelModule(E, route.addr, routeSubOp(route, o), p, route.timeoutMs)
 }
 
 async function handleMontage(E: PlanCallDeps, route: GuiRoute, payload: unknown): Promise<unknown> {
-  await E[route.ensure]()
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '["montage"](_json.loads(' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')["montage"](_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
     ')))'
   return extractLoop(
@@ -151,11 +142,10 @@ async function handleModuleAlias(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const name = o.slice(route.strip)
   const body = [
     'import json as _json',
-    'A = K.' + route.api,
+    'A = K.api(' + JSON.stringify(route.addr) + ')',
     'P = _json.loads(' + JSON.stringify(JSON.stringify(payload || {})) + ')',
     'if isinstance(P, dict) and isinstance(P.get("args"), dict): P = P["args"]',
     'print("LOOP " + (A["dispatch"](' +
@@ -176,12 +166,11 @@ async function handleView(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const name = 'gui_' + o.slice(route.strip)
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '[' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')[' +
     JSON.stringify(name) +
     '](**_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -202,13 +191,12 @@ async function handleRender(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const rest = o.slice(route.strip)
   const sub = route.subAliases[rest] || rest
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '["dispatch"](' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')["dispatch"](' +
     JSON.stringify(sub) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -242,14 +230,7 @@ export async function handleRoute(
     case 'render':
       return handleRender(E, route, o, payload)
     default:
-      return dispatchViaKernelModule(
-        E,
-        E[route.ensure],
-        route.api,
-        routeSubOp(route, o),
-        payload,
-        route.timeoutMs,
-      )
+      return dispatchViaKernelModule(E, route.addr, routeSubOp(route, o), payload, route.timeoutMs)
   }
 }
 

@@ -15,14 +15,15 @@
     veh = ns["kapi"]("vehicle")                    # → 模块 API（dict，可直接调用）
     print(veh("spec", {"type": "sports"}))
 
-约定：模块名不变（preload 契约不变）；实现文件只按 py/dsh_runtime/modules.json 登记的
-      py/dsh_runtime/<领域>/<name>.py 查找（现在没有扁平 <name>.py 兜底）。
-      加载后 API 挂在 K.dsh_<name>_api 上，与在线路径**同一个契约**。
+约定：模块地址（<domain>.<module>，如 "assembly.vehicle"）与在线 preload 同一套语义；
+      boot 先把包根（<插件>/py）插进 sys.path，再按 modules.json 正常 import ——
+      模块级 `API` 由 `K.api(addr)` 取，与在线路径**同一个契约**（3.1 起没有 K.dsh_<name>_api）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
 __version__ = "1.0.0"
 
+import importlib
 import json
 import os
 import sys
@@ -125,24 +126,88 @@ def _exec(path, ns, label):
     exec(compile(src, path, "exec"), ns)
 
 
-def _install_kernel_getattr(K):
-    """给内核模块挂 PEP 562 的 `__getattr__`：把"该模块没 preload"的裸 AttributeError
-    变成可执行的指引（2026-09-30 实测反馈：4 个 agent 独立卡在 `K.dsh_audit_api` 不存在）。
+def _load_modules(rt):
+    """modules.json 的 {模块名: 领域}；缺失/损坏返回 None（调用方报可读错误）。"""
+    return _load_manifest(rt)
 
-    只接管 `dsh_*_api` 这一族名字，其余属性保持 Python 原生行为。
+
+def _non_addresses(rt):
+    path = _manifest_file(rt)
+    if path is None:
+        return set()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return set()
+    names = raw.get("nonAddresses") if isinstance(raw, dict) else None
+    return {str(n) for n in names} if isinstance(names, list) else set()
+
+
+def _resolve_address(name, rt):
+    """短名（"vehicle"）或地址（"assembly.vehicle"）→ 地址；未登记返回 None。"""
+    modules = _load_modules(rt) or {}
+    non = _non_addresses(rt)
+    raw = str(name or "").strip()
+    if not raw:
+        return None
+    if "." in raw:
+        domain, _, mod = raw.partition(".")
+        return raw if modules.get(mod) == domain and mod not in non else None
+    if raw in non:
+        return None
+    domain = modules.get(raw)
+    return domain + "." + raw if domain else None
+
+
+def _install_api(K):
+    """给内核挂 K.api(addr)：按 modules.json 校验地址并返回模块级 API（与 TS bootstrap 同口径）。"""
+    if getattr(K, "api", None) is not None:
+        return K.api
+
+    def _api(addr, _K=K):
+        modules = _load_modules(rt_for_kernel(_K)) or {}
+        non = _non_addresses(rt_for_kernel(_K))
+        text = str(addr or "").strip()
+        domain, _, mod = text.partition(".")
+        if not domain or not mod or "." in mod:
+            raise ValueError('模块地址要写成 "<domain>.<module>"（例："render.qc"），收到 %r' % (addr,))
+        if mod.endswith("_impl"):
+            raise AttributeError("%r 是实现包，不是模块地址；用 <domain>.<module> 的公开模块" % (text,))
+        if modules.get(mod) != domain:
+            available = sorted("%s.%s" % (modules[m], m) for m in modules)
+            raise AttributeError("未知模块地址 %r；可用地址：%s"
+                                 % (text, ", ".join(available) or "（清单为空）"))
+        if mod in non:
+            raise AttributeError("%r 在 nonAddresses 里：它是装载器/守护模块，没有模块级 API" % (text,))
+        module = importlib.import_module("dsh_runtime." + text)
+        api = getattr(module, "API", None)
+        if api is None:
+            raise AttributeError("模块 dsh_runtime.%s 没有导出 API" % (text,))
+        return api
+
+    K.api = _api
+    return _api
+
+
+def rt_for_kernel(K):
+    """K.runtime_dir 存的是包根（<插件>/py）；_load_modules 认包根或 core 目录。"""
+    return getattr(K, "runtime_dir", None) or RT
+
+
+def _install_migration_getattr(K):
+    """读旧属性（3.1 已删）时给可执行指引，而不是裸 AttributeError。
+
+    只接管 `dsh_*_api` 与 `dsh_render_guard` / `dsh_measure`；其余属性保持 Python 原生行为。
     """
     if hasattr(K, "__getattr__"):
         return K
 
     def _kernel_getattr(name, _K=K):
-        if name.startswith("dsh_") and name.endswith("_api"):
-            have = sorted(k[4:-4] for k in dir(_K)
-                          if k.startswith("dsh_") and k.endswith("_api"))
-            base = name[4:-4]
+        if name in ("dsh_render_guard", "dsh_measure") or (name.startswith("dsh_") and name.endswith("_api")):
             raise AttributeError(
-                "内核里没有 %s —— 模块 %r 没被加载。已加载：%s。"
-                "headless 用 preload=%r 带上它；或 K.dsh_kit.kapi(%r) 查/取。"
-                % (name, base, have or "（只有 kit）", base, base))
+                "内核里没有 %s —— 3.1 起模块 API 走 K.api(\"<domain>.<module>\")。"
+                "地址表见 py/dsh_runtime/modules.json；迁移说明见 MIGRATIONS.md。" % (name,))
         raise AttributeError(name)
 
     K.__getattr__ = _kernel_getattr
@@ -150,53 +215,54 @@ def _install_kernel_getattr(K):
 
 
 def boot(modules=(), runtime_dir=None):
-    """建内核 → 注入共享内核 kit → 按名加载模块；返回命名空间（含 K 与 kapi）。
+    """建内核 → 注入 kit → 把包根放上 sys.path → 按地址 import 模块。
 
-    modules 里的名字保持与 preload 契约一致（例如 "vehicle" / "qc"），不需要带路径；
-    runtime_dir 可传包根（<插件>/py）或 core 目录本身。
+    modules 里可以写地址（"assembly.vehicle"）或短名（"vehicle"），都会按
+    modules.json 校验；runtime_dir 可传包根（<插件>/py）或 core 目录本身。
+    返回命名空间（含 K、api 与每个模块的公开名）。
     """
     rt = runtime_dir or RT
+    root = _package_root(rt)
     K = sys.modules.get("dsh_rt_kernel")
     if K is None:
         K = types.ModuleType("dsh_rt_kernel")
         sys.modules["dsh_rt_kernel"] = K
-    _install_kernel_getattr(K)
-    # kit.find_runtime_file 依赖 K.runtime_dir（含 dsh_runtime/ 的包根）；old bootstrap 没设过。
-    setattr(K, "runtime_dir", _package_root(rt))
+    _install_migration_getattr(K)
+    setattr(K, "runtime_dir", root)
+    if root not in sys.path:
+        sys.path.insert(0, root)
     if getattr(K, "dsh_kit", None) is None:
-        _exec(_kit_file(rt), {"K": K, "__name__": "kit", "__file__": _kit_file(rt)}, "kit")
-    ns: dict[str, object] = {"K": K}
-    # v2.6.3（回归修复）：每个模块必须 exec 到自己的命名空间。
-    # 旧实现把所有模块塞进同一个 globals，而各模块都定义 _num/_r/_j/_path 等私有 helper，
-    # 后加载的模块会把前面的顶掉（实测 assembly 的 _num(v) 被 mesh_fix 的 _num(v,name,...) 覆盖，
-    # asm_export 直接报 TypeError: _num() missing 1 required positional argument: 'name'）。
-    # 与在线 kernel.preloadChunk 的约定一致：私有名不外泄，只把公开名合并回共享 ns（兼容旧脚本）。
+        importlib.import_module("dsh_runtime.core.kit")
+    _install_api(K)
+    ns: dict[str, object] = {"K": K, "api": K.api}
     for name in modules:
-        p = _find_module(name, rt)
-        if p is None:
-            raise RuntimeError("找不到模块 %r（查找目录：%s）—— 检查模块名或 runtime_dir"
-                               % (name, os.pathsep.join(_module_dirs(rt))))
-        mod_ns = {"K": K, "__name__": name, "__file__": p}
-        _exec(p, mod_ns, name)
-        ns.update({k: v for k, v in mod_ns.items() if not k.startswith("_")})
+        addr = _resolve_address(name, rt)
+        if addr is None:
+            raise RuntimeError("找不到模块 %r（可用地址：%s）—— 检查模块名或 runtime_dir=%r"
+                               % (name, ", ".join(sorted((_load_modules(rt) or {}).values())) or "（清单为空）", rt))
+        module = importlib.import_module("dsh_runtime." + addr)
+        ns[addr] = module
+        for key, value in vars(module).items():
+            if not key.startswith("_"):
+                ns.setdefault(key, value)
+        ns["".join(part.title() for part in addr.split("."))] = getattr(module, "API", None)
     ns["K"] = K
 
     def kapi(name):
-        api = getattr(K, "dsh_%s_api" % name, None)
-        if api is None:
-            have = sorted(k[len("dsh_"):-len("_api")] for k in dir(K) if k.startswith("dsh_") and k.endswith("_api"))
-            raise RuntimeError("模块 %s 没加载；已加载：%s（用 boot([...]) 带上它）" % (name, have))
-        return api
+        addr = _resolve_address(name, rt)
+        if addr is None:
+            raise RuntimeError("模块 %r 不在 modules.json 里（用 boot([...]) 带上它）" % (name,))
+        return K.api(addr)
 
     ns["kapi"] = kapi
     return ns
 
 
 def _main(argv):
-    # 只把"纯模块名"当模块（runner 可能把脚本自身路径塞进 argv）
+    # 只把"纯模块名/地址"当模块（runner 可能把脚本自身路径塞进 argv）
     names = [a for a in argv if not a.startswith("-") and "/" not in a and "\\" not in a and not a.endswith(".py")]
     ns = boot(names)
-    loaded = sorted(k[len("dsh_"):-len("_api")] for k in dir(ns["K"]) if k.startswith("dsh_") and k.endswith("_api"))
+    loaded = sorted(k for k in ns if "." in k and not k.startswith("_"))
     print("OFFLINE_BOOTSTRAP ok · 已加载：" + (", ".join(loaded) or "（只有 kit）"))
 
 

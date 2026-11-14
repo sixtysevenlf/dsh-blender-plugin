@@ -4,7 +4,8 @@ import type { ChildProcess } from 'node:child_process'
 
 export interface WorkersDeps {
   metrics: { workerStarts: number; workerExecs: number; [k: string]: unknown }
-  preloadChunk: (name: string) => string
+  /** 地址 → 一行 sys.path + import（worker boot 文件用）。 */
+  pyImportExpr: (addr: string) => string
 }
 
 export interface WorkerRecord {
@@ -25,7 +26,7 @@ export interface WorkerRecord {
 
 export interface WorkersCtx {
   metrics: WorkersDeps['metrics']
-  preloadChunk: (name: string) => string
+  pyImportExpr: (addr: string) => string
   WORKERS: Map<string, WorkerRecord>
   WORKER_PORT: number
 }

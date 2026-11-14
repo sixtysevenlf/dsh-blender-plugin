@@ -26,6 +26,7 @@ vi.mock('../../../runtime/staging.js', () => ({
   },
 }))
 
+import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
 
 class FakeChild extends EventEmitter {
@@ -60,7 +61,7 @@ function makeHarness(tmp: string): Harness {
     jobStart: vi.fn(() => ({ id: 'job-1', stdoutLog: 'job-out.log', stderrLog: 'job-err.log' })),
     ledgerAppend: (rec: Record<string, unknown>) => ledger.push(rec),
     metrics,
-    preloadChunk: (name: string) => '# preload ' + name,
+    pyImportExpr,
     readScriptPath: (p: unknown) => ({ win: String(p), wsl: String(p) }),
     runs,
   } as unknown as Parameters<typeof createHeadlessRun>[0]
@@ -173,7 +174,12 @@ describe('headless run: success and process contract', () => {
     const h = makeHarness(tmp)
     const r = await runHeadless(
       h,
-      { preload: ['view'], shots: { views: [{ view: 'front' }] }, engine: 'cycles', gpu: 'true' },
+      {
+        preload: ['render.view'],
+        shots: { views: [{ view: 'front' }] },
+        engine: 'cycles',
+        gpu: 'true',
+      },
       {
         stdout:
           'DSH_STAGE {"name":"render"}\n' +
@@ -189,8 +195,8 @@ describe('headless run: success and process contract', () => {
     expect((r.progressHistory as unknown[]).length).toBe(1)
     expect(r.engine).toBe('CYCLES')
     expect(r.shots).toMatchObject({ ok: true, count: 1 })
-    expect(H.captured).toContain('# preload view')
-    expect(H.captured).toContain('# preload qc_render')
+    expect(H.captured).toContain(pyImportExpr('render.view'))
+    expect(H.captured).toContain(pyImportExpr('render.qc_render'))
     expect(H.captured).toContain('DSH engine prelude')
     expect(H.captured).toContain('True')
   })
@@ -392,7 +398,10 @@ describe('headless run: artifacts, logs, input validation', () => {
     })
     const h = makeHarness(tmp)
     await expect(
-      createHeadlessRun(h.deps).headless({ script: 'print(1)', preload: ['definitely_missing'] }),
-    ).rejects.toThrow(/未知的 runtime Python 模块/)
+      createHeadlessRun(h.deps).headless({
+        script: 'print(1)',
+        preload: ['core.definitely_missing'],
+      }),
+    ).rejects.toThrow(/未知的 Python 模块地址：core\.definitely_missing/)
   })
 })

@@ -17,9 +17,12 @@ def m_aabb_err(obj_name, target_size):
 
 def _render_view(view_spec, label="measure"):
     K = _kernel()
-    api = getattr(K, "dsh_view_api", None) if K is not None else None
+    try:
+        api = K.api("render.view") if K is not None else None
+    except Exception:
+        api = None
     if api is None:
-        raise RuntimeError("需要 view.py（K.dsh_view_api）才能出图；插件里 preload='view' 或已由引擎注入")
+        raise RuntimeError("需要 render.view 才能出图；preload 里加 render.view（K.api(\"render.view\")）")
     spec = dict(view_spec or {})
     spec.setdefault("width", 480)
     spec.setdefault("height", 480)
@@ -61,7 +64,10 @@ def _load_qc_render():
     由 qc_render_views / qc_render_help 返回带 hint 的明确错误。
     """
     K = _kernel()
-    return getattr(K, "dsh_qc_render_api", None) if K is not None else None
+    try:
+        return K.api("render.qc_render") if K is not None else None
+    except Exception:
+        return None
 
 
 def qc_render_views(**kw):
@@ -192,16 +198,17 @@ def qc_selftest():
 
 
 
-if _K is not None:
-    _K.dsh_qc_api = _KIT.Api({"version": QC_VERSION, "dispatch": _KIT.wrap_dispatch(qc_dispatch, {"selftest": qc_selftest}), "compare": qc_compare_auto,
-                     "compare_basic": qc_compare, "mask_auto": qc_mask_auto, "metrics": qc_metrics,
-                     "self_check": qc_self_check, "mask_sweep": qc_mask_sweep, "load": qc_load, "crop": qc_crop, "mask": qc_mask,
-                     "iou": qc_iou, "profile": qc_profile, "profile_diff": qc_profile_diff,
-                     "compare_basic": qc_compare, "resize_mask": qc_resize_mask, "write_png": write_png,
-                     "render_views": qc_render_views, "align_search": _align_search, "iou_pair": _iou_pair,
-                     "align_rotate": qc_align_rotate, "rotate_mask": _rotate_mask,
-                     "gif_first_frame": _gif_first_frame, "gif_to_png": gif_to_png,
-                     "help": qc_help,
-        "selftest": qc_selftest})
-    _K.dsh_measure = {"aabb_err": m_aabb_err, "silhouette_iou": m_silhouette_iou,
-                      "profile_err": m_profile_err}
+API = _KIT.Api({
+    "version": QC_VERSION,
+    "dispatch": _KIT.wrap_dispatch(qc_dispatch, {"selftest": qc_selftest}),
+    "compare": qc_compare_auto, "compare_basic": qc_compare, "mask_auto": qc_mask_auto,
+    "metrics": qc_metrics, "self_check": qc_self_check, "mask_sweep": qc_mask_sweep,
+    "load": qc_load, "crop": qc_crop, "mask": qc_mask, "iou": qc_iou,
+    "profile": qc_profile, "profile_diff": qc_profile_diff, "resize_mask": qc_resize_mask,
+    "write_png": write_png, "render_views": qc_render_views, "align_search": _align_search,
+    "iou_pair": _iou_pair, "align_rotate": qc_align_rotate, "rotate_mask": _rotate_mask,
+    "gif_first_frame": _gif_first_frame, "gif_to_png": gif_to_png,
+    # 内环 measure 预置（原 K.dsh_measure；3.1 起挂在 qc API 的 measure 键下）
+    "measure": {"aabb_err": m_aabb_err, "silhouette_iou": m_silhouette_iou,
+                "profile_err": m_profile_err},
+    "help": qc_help, "selftest": qc_selftest})
