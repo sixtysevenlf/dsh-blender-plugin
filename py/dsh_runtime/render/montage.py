@@ -5,7 +5,7 @@
 但拼图**不省 token**（像素总量不变），省的是调用次数与注意力 —— 且超过 ~1700 px 宽会被 harness 二次缩放，
 小格细节先糊。所以默认 tile=420、总宽尽量 ≤1700（cols 自动收敛）。
 
-API 挂 K.dsh_montage_api；qc_render_views 的 args.sheet=N 会自动调用它。
+API 挂 K.api('render.montage')；qc_render_views 的 args.sheet=N 会自动调用它。
 
     montage(paths, cols=None, tile=420, out=None, labels=None, grid=None, scale_m=None)
       → {"ok":true, "path":…, "size":[w,h], "cols":…, "rows":…, "tile":…,
@@ -15,7 +15,7 @@ API 挂 K.dsh_montage_api；qc_render_views 的 args.sheet=N 会自动调用它�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import bpy
 import hashlib
@@ -244,7 +244,7 @@ def montage(paths, cols=None, tile=DEFAULT_TILE, out=None, labels=None, grid=Non
 
 
 def montage_help():
-    return _j({"version": MONTAGE_VERSION, "entry": "K.dsh_montage_api['montage'](paths, cols, tile, out, labels, grid, scale_m)",
+    return _j({"version": MONTAGE_VERSION, "entry": "K.api('render.montage')['montage'](paths, cols, tile, out, labels, grid, scale_m)",
                "returns": "{ok,path,size,cols,rows,tile,tiles:[{index,label,path,size,coverage,mean,bbox,md5}]}",
                "sweet_spot": "12–16 格 / tile 400–420 / 总宽 ≤1700 px（外部反馈实测）"})
 

@@ -10,7 +10,7 @@
 
   1) scan（别名 audit_clash_all）—— 全对全分类扫描（只读）
      便宜→贵的分层：求值网格预检 → AABB 全对全粗筛 → 精确 tri-tri（BVH.overlap）
-     → 深度/体积（优先复用 K.dsh_contract_api["interference_report"]，拿不到时自己用
+     → 深度/体积（优先复用 K.api('core.contract')["interference_report"]，拿不到时自己用
        BVH 最近点 + 射线奇偶内外 + 低差异采样体积）→ **补完全包含分支**（tri 不相交但 AABB 包含
        → 用小件表面点射线奇偶判 inside，必须报 contained/clash）。
      分类：clash / hidden_ok / contact / gap / float / contained / unresolved。
@@ -46,12 +46,12 @@
   * 诚实边界写在各回执的 honest_limits 里（采样式深度/体积是估计值；开网格/朝内法线的内外结论不作数）。
 
 入口（Python / preload 后）：
-    K.dsh_assembly_api("scan", {"objects": ["GEO-a","GEO-b"], "spec": {"allow": [...]}})
-    K.dsh_assembly_api("manifest", {"action": "init", "path": "...assembly.json", "assembly": "Aurora"})
-    K.dsh_assembly_api("merge", {"manifest": "...assembly.json", "dry_run": true})
-    K.dsh_assembly_api("gate", {"scope": ["COL_Geo"], "manifest": "...assembly.json"})
-    K.dsh_assembly_api("repair", {"objects": ["GEO-a", "GEO-b"], "dry_run": true, "policy": "safe"})
-    K.dsh_assembly_api("export", {"manifest": "...assembly.json", "out_dir": "D:/Blender/out",
+    K.api('assembly.assembly')("scan", {"objects": ["GEO-a","GEO-b"], "spec": {"allow": [...]}})
+    K.api('assembly.assembly')("manifest", {"action": "init", "path": "...assembly.json", "assembly": "Aurora"})
+    K.api('assembly.assembly')("merge", {"manifest": "...assembly.json", "dry_run": true})
+    K.api('assembly.assembly')("gate", {"scope": ["COL_Geo"], "manifest": "...assembly.json"})
+    K.api('assembly.assembly')("repair", {"objects": ["GEO-a", "GEO-b"], "dry_run": true, "policy": "safe"})
+    K.api('assembly.assembly')("export", {"manifest": "...assembly.json", "out_dir": "D:/Blender/out",
                                   "name": "assembly", "merge": true, "formats": ["glb", "fbx", "obj"]})
 """
 import hashlib

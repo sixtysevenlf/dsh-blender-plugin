@@ -216,7 +216,7 @@ def render_lock(args=None):
     """跨进程渲染锁原语（v0.9.1 E1）：action="acquire" | "release" | "status"。
 
     blender_op(op="qc_render_lock", args={"action": "acquire", "holder": "me"})   # 或 plan(op="render_lock")
-    K.dsh_qc_render_api("render_lock", {"action": "status"})
+    K.api('render.qc_render')("render_lock", {"action": "status"})
 
     参数：
       action  acquire（默认 status）| release | status

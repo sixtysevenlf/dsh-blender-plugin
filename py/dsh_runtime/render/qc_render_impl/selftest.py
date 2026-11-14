@@ -455,7 +455,7 @@ def _st_phase_v091c(a, res, samples, outdir, lock_dir, r4, sc, assertions, _chk)
     api_res = api_res2 = api_str = api_help = None
     api_err = None
     if _Kapi is None:
-        api_err = "K.dsh_qc_render_api 不存在（kernel 未注入？）"
+        api_err = "K.api('render.qc_render') 不存在（kernel 未注入？）"
     else:
         try:
             _unk = {"views": ["not_a_real_view_name"], "res": res, "outdir": outdir, "lock_dir": lock_dir}
@@ -688,7 +688,7 @@ def qc_render_selftest(args=None):
 
     **必须在无头隔离进程里跑**（会临时建对象、覆盖材质槽、出图；虽然全部还原，但你在看着的场景不该被碰）：
         blender_run(kind="headless", preload="qc,qc_render", engine="eevee", factory_startup=True, timeout_ms=300000,
-                            script="import json;print('HEADLESS ' + K.dsh_qc_render_api['selftest']())")
+                            script="import json;print('HEADLESS ' + K.api('render.qc_render')['selftest']())")
     GUI 里默认拒绝；确实要跑传 {"allow_gui": true}（自检自己建的对象会删干净，但你的场景会被渲几张）。
 
     args：{"outdir": 产物目录（默认 K.out_dir）, "res": 默认 [192,192], "samples": 默认 16,
@@ -731,7 +731,7 @@ def qc_render_selftest(args=None):
                    "error": "GUI 进程里默认不跑自检（会临时改当前场景的材质槽并渲几张）",
                    "hint": "无头隔离跑：blender_run(kind='headless', preload=\"qc,qc_render\", engine=\"eevee\", "
                            "factory_startup=True, timeout_ms=300000, "
-                           "script=\"import json;print('HEADLESS ' + K.dsh_qc_render_api['selftest']())\")；"
+                           "script=\"import json;print('HEADLESS ' + K.api('render.qc_render')['selftest']())\")；"
                            "确要在 GUI 跑就传 {\"allow_gui\": true}"})
     outdir = _win(a.get("outdir") or _out_dir())
     rv = a.get("res") or [192, 192]

@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """DSH 内置 QC（v0.7.0）—— 参考图 vs 渲染图的客观比对：掩膜 / IoU / 逐层宽度剖面 / 对照图。
 
-API 挂 K.dsh_qc_api；内环 measure 预置挂 K.dsh_measure。
+API 挂 K.api('render.qc')；内环 measure 预置挂 K.dsh_measure。
 原型来自 plush-build 会话自建的 7 个脚本（profile/sheet/ref_analysis/ref_measure，共 539 行），
 把"每项目重写"收敛成通用能力；阈值与填充逻辑沿用他们调好的默认值，全部参数化。
 
 只做**几何/轮廓类客观比对**；审美判断仍归人/模型（这条边界写进 help）。
 
 典型用法：
-    arr, alpha = K.dsh_qc_api["load"]("//ref/ref_all_views.png")      # 路径辅助来自 K
-    m = K.dsh_qc_api["mask"](arr)                                     # 前景掩膜
-    print(K.dsh_qc_api["iou"](m, m2))
-    r = K.dsh_qc_api["compare"](ref_path, [9,38,444,545], render_png, label="front")
+    arr, alpha = K.api('render.qc')["load"]("//ref/ref_all_views.png")      # 路径辅助来自 K
+    m = K.api('render.qc')["mask"](arr)                                     # 前景掩膜
+    print(K.api('render.qc')["iou"](m, m2))
+    r = K.api('render.qc')["compare"](ref_path, [9,38,444,545], render_png, label="front")
     # 内环里当目标函数（越小越好）：
     #   ns["score"] = K.dsh_measure["silhouette_iou"]({"from":[0,-6,1],"look_at":[0,0,0.5]}, ref_path, [9,38,444,545])
 """

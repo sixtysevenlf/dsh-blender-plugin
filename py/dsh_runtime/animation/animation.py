@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """动画评估 public facade（animation_report/selftest/help）。
 
-公开契约：headless preload 按文件名 animation 加载本文件，K.dsh_animation_api
+公开契约：headless preload 按文件名 animation 加载本文件，K.api('animation.animation')
 从本文件进入；实现在 py/dsh_runtime/animation/animation_impl/。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import importlib
 import os

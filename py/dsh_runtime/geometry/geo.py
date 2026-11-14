@@ -28,7 +28,7 @@
 
 ## 怎么拿到
   KERNEL_BOOTSTRAP 已注入（与 kit 同等：**任何注入路径都在**），公开名直接可用；
-  同时注册为 K.dsh_geo_api（可 dispatch）；也可显式 preload="geo"。
+  同时注册为 K.api('geometry.geo')（可 dispatch）；也可显式 preload="geo"。
   自检：geo_selftest()   速查：geo_help()
 
 单位：几何坐标用**当前场景单位**；要按 mm 建模就把 scene.unit_settings.scale_length 设成 0.001
@@ -36,7 +36,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import math
 import sys
@@ -690,7 +690,7 @@ def geo_help():
     return _j({
         "module": "geo.py", "version": GEO_VERSION,
         "what": "几何底座 —— 机制层：只给动词，不给名词（不含任何形状默认值）",
-        "where": "KERNEL_BOOTSTRAP 已注入（公开名直接可用）；也注册为 K.dsh_geo_api；或 preload=\"geo\"",
+        "where": "KERNEL_BOOTSTRAP 已注入（公开名直接可用）；也注册为 K.api('geometry.geo')；或 preload=\"geo\"",
         "A_env": ["principled", "mix_rgb", "apply_mods", "bevel", "shade_auto",
                   "shade_flat", "recalc_normals", "mesh_stats", "mm2u", "u2mm"],
         "B_verbs": ["solid", "box", "cyl", "tube", "prism", "loft", "stack",

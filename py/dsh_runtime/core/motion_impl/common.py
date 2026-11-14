@@ -19,11 +19,11 @@
       门板式的薄平板绕铰链轴**没有**旋转对称 → 会如实报 unresolved，绝不硬凑一个轴。
     * USDA 是**最小可用 ASCII**：结构可读（Xform / Mesh / 关节自定义属性），不是完整 UsdPhysics schema。
 
-状态放持久内核 K.dsh_motion（跨调用保留）；API 挂 K.dsh_motion_api。
+状态放持久内核 K.dsh_motion（跨调用保留）；API 挂 K.api('core.motion')。
 入口：
-    blender_run(kind="headless", engine="none", preload="motion", script="print(K.dsh_motion_api['selftest']())")
-    K.dsh_motion_api["dispatch"]("joint", {"jid": "hinge", "parent": "Base", "child": "Door"})
-    K.dsh_motion_api["dispatch"]("measure", {"jid": "hinge", "phases": 8, "sweep_deg": 60})
+    blender_run(kind="headless", engine="none", preload="motion", script="print(K.api('core.motion')['selftest']())")
+    K.api('core.motion')["dispatch"]("joint", {"jid": "hinge", "parent": "Base", "child": "Door"})
+    K.api('core.motion')["dispatch"]("measure", {"jid": "hinge", "phases": 8, "sweep_deg": 60})
 
 硬规则：空产出必须 ok=false；判定三态（supported / refuted / unresolved，证据不足就 unresolved）；
         数值带单位；扫掠结束**必须**把场景 transform 完整还原（逐对象对拍并报 mismatch）。

@@ -2,11 +2,11 @@
 """动作推理/测量/URDF/USDA 导出 public facade。
 
 公开契约不变：headless preload 仍按文件名加载本文件，平铺 runtime/motion.py shim、
-K.dsh_motion_api 仍从本文件进入。实现已拆到 py/dsh_runtime/core/motion_impl/，避免单文件继续膨胀。
+K.api('core.motion') 仍从本文件进入。实现已拆到 py/dsh_runtime/core/motion_impl/，避免单文件继续膨胀。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import importlib
 import os

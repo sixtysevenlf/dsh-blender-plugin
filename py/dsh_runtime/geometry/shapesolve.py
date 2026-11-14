@@ -20,14 +20,14 @@ GUI/timers/bpy.render 在 headless 里都不可靠。本模块给一条**纯计�
   * 优化：确定性（np.random.default_rng(seed)）；随机采样 + 逐坐标步进；iterations / budget_ms 双上限。
   * 敏感性：best ±1% 量程 单参数扰动 → 平均 IoU 下降；strong / weak / unidentifiable。
 
-API 挂 K.dsh_shapesolve_api：solve / selftest / help（模块尾部 _KIT.register 一行）。
+API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _KIT.register 一行）。
 纯 bpy + numpy，不引 PIL/scipy/cv2。
 
 无头跑法：tests/e2e/blender/native/shapesolve.py（由 tests/e2e/blender/native_runner.py 执行）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import json
 import math
@@ -701,7 +701,7 @@ def _ss_out(cfg, setup, best, final_score, final_rows, refs, sens, opt):
         "objective": cfg["obj"], "iterations": cfg["it"], "budget_ms": int(cfg["bud"]), "seed": cfg["sd"],
         "resolution": cfg["res"], "max_tris": cfg["mt"],
     }
-    repro_script = ('K.dsh_shapesolve_api("solve", '
+    repro_script = ('K.api("geometry.shapesolve")("solve", '
                     + json.dumps(repro_args, ensure_ascii=False) + ')')
     return {
         "ok": True, "version": SHAPESOLVE_VERSION,

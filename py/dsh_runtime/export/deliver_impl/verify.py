@@ -318,7 +318,7 @@ def deliver_verify(path_or_dir=None, manifest="auto"):
 def deliver_help():
     return _dv_j({
         "version": DELIVER_VERSION,
-        "api": "K.dsh_deliver_api",
+        "api": "K.api('export.deliver')",
         "ops": {
             "export": "export(dir, objects=None, scope=None, name='model', fmt='obj'|'stl', normalize=True, "
                       "target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False)",
@@ -326,8 +326,8 @@ def deliver_help():
                       "manifest='auto' 只认磁盘上的 *_manifest.json，manifest='memory' 才是拿最近一次导出的内存记录（较弱）",
             "help": "help() → 本速查",
         },
-        "typical": "K.dsh_deliver_api['export']({'dir': 'D:/Blender/house', 'scope': 'House', 'name': 'house'}) "
-                   "→ 然后 K.dsh_deliver_api['verify']('D:/Blender/house')",
+        "typical": "K.api('export.deliver')['export']({'dir': 'D:/Blender/house', 'scope': 'House', 'name': 'house'}) "
+                   "→ 然后 K.api('export.deliver')['verify']('D:/Blender/house')",
         "rules": ["空产出（挑不到对象 / 全是空网格）→ ok:false，不静默成功",
                   "归一化记录 scale/center/原 bbox → p_orig = p_out / scale + center（归档铁律）",
                   "OBJ：每对象一个 g + usemtl（共享材质也每对象一行；usemtl_unique 只记唯一材质数）；"

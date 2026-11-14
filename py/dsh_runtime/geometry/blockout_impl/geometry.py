@@ -446,7 +446,7 @@ def _render_views(objs, opt, tag):
         if opt["via"] in ("auto", "qc"):
             qc = _KIT.api("qc_render")
         if opt["via"] == "qc" and qc is None:
-            raise RuntimeError("via=qc 但内核里没有 K.dsh_qc_render_api —— preload 里加上 qc_render")
+            raise RuntimeError("via=qc 但内核里没有 K.api('render.qc_render') —— preload 里加上 qc_render")
         if qc is not None and opt["via"] in ("auto", "qc"):
             try:
                 rows = _render_qc(objs, opt["views"], opt["res"], outdir, opt["tag"], opt)

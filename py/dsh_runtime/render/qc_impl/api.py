@@ -54,7 +54,7 @@ def m_profile_err(view_spec, ref_path, ref_box, bins=24, sat=0.13, v=0.74):
 # ---------------------------------------------------------------- 渲染 harness 转接（v0.8.8）
 
 def _load_qc_render():
-    """拿 qc_render 模块注册到内核的 API —— 只认 K.dsh_qc_render_api。
+    """拿 qc_render 模块注册到内核的 API —— 只认 K.api('render.qc_render')。
 
     qc_render 模块由 preload 注入（config/routing.json 的 qc_render 路由固定
     preload="qc,qc_render"；手写 headless 脚本也要把它带上），注册时把 API
@@ -77,7 +77,7 @@ def qc_render_views(**kw):
     """
     api = _load_qc_render()
     if api is None:
-        return _j({"ok": False, "error": "qc_render 模块不可用：K.dsh_qc_render_api 缺失（qc_render 未注入内核）",
+        return _j({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
                    "hint": "headless 用 preload='qc,qc_render'；GUI 走 blender_op(op='qc_render_views')"})
     return api["render_views"](kw)
 
@@ -85,7 +85,7 @@ def qc_render_views(**kw):
 def qc_render_help():
     api = _load_qc_render()
     if api is None:
-        return _j({"ok": False, "error": "qc_render 模块不可用：K.dsh_qc_render_api 缺失（qc_render 未注入内核）",
+        return _j({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
                    "hint": "headless 用 preload='qc,qc_render'；GUI 走 blender_op(op='qc_render_views')"})
     return api["help"]()
 

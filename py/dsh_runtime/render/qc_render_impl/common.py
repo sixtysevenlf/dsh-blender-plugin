@@ -47,11 +47,11 @@ v0.9.1 来自上线项目 rifle-build《93 反馈》—— 两条 P0（A1/A2，�
         · qc_render_views 渲染前**自动 acquire**（lock_wait_s 默认 120s；lock=false 关掉），
           finally 里 release（异常也放；holder 匹配才删）；等不到锁 → ok:false（不静默渲一堆虚高的计时）；
         · 返回体与每行 jsonl 给 lock {holder, waited_ms, acquired, stale_broken, path} —— 计时口径可审计。
-  B1/B2. K.dsh_qc_render_api 是 **dict 子类**（_DshApi）：既能 api["render_views"]（老写法，返回 str），
+  B1/B2. K.api('render.qc_render') 是 **dict 子类**（_DshApi）：既能 api["render_views"]（老写法，返回 str），
       也能 api("render_views", {...}) / api({...})（返回**已解析的 dict**）；api["dispatch"](op, json_str)
       仍返回 **str**（引擎契约不变）。
 
-API 挂 K.dsh_qc_render_api。入口两条：
+API 挂 K.api('render.qc_render')。入口两条：
     blender_op(op="qc_render_views", args={...})                    # 走 qc_render 模块（engine 路由）
     blender_run(kind="headless", file=..., preload="qc,qc_render", script=...)    # 无头/作业层（长活、天然隔离）
 
@@ -100,7 +100,7 @@ v0.9.1 新增参数（老参数一个都没动）：
     lock        默认 true：渲染前自动取渲染锁（跨进程串行化，计时口径才可审计）；false/0/"off" = 关掉
     lock_wait_s 等锁上限秒数（默认 120）；等不到 → ok:false（不静默渲一批虚高的计时）
     lock_dir    锁的工作目录（默认 K.workdir / K.out_dir）→ 锁文件 <lock_dir>/locks/render.lock
-                锁原语也可直接调：K.dsh_qc_render_api("render_lock", {"action": "status"})
+                锁原语也可直接调：K.api('render.qc_render')("render_lock", {"action": "status"})
     lock_holder 持有者名（默认 DSH_SESSION → DSH_RUN_ID → pid-<pid>）；**同一会话里并发跑多个渲染进程时
                 必须显式给不同名字** —— 否则同名 holder 无法区分"谁持有"，极端情况（TTL 过期被打破后
                 原进程才回来放锁）会误删别人的锁

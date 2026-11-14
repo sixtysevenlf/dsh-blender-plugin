@@ -135,7 +135,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 | 不知道该用什么 | blender_op(op="catalog") | 36 个 family / 239 个 op；单族 family=... |
 | 基本体/分面硬表面 | bmesh / geo primitives + bevel | 分面件不要 SubSurf |
 | 光滑硬表面 | Bevel + Subdivision + shade smooth | Bevel 必须在 SubSurf 前 |
-| 布尔开孔/切割 | geo.boolean / K.dsh_geo_api | 先判连接/闭合；保留 cutter 副本 |
+| 布尔开孔/切割 | geo.boolean / K.api("geometry.geo") | 先判连接/闭合；保留 cutter 副本 |
 | 重复阵列 | Array / 参数化 generator_* | 节距/弦长写进 spec |
 | 曲线/管路/线缆 | sweep_build / shape_* | 先算弯折半径 |
 | 有机/雕刻 | sculpt_*（numpy 位移笔刷） | 不用 bpy.ops.sculpt.brush_stroke |
@@ -314,7 +314,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 | 有机/雕刻 | sculpt_scan/setup/apply | bmesh 位移 | audit_mesh + 图 |
 | 硬表面分面 | 基本体 + bevel/crease_lines | bmesh inset/extrude | 面感图 + audit_mesh |
 | 光滑硬表面 | Bevel + Subdivision（修改器） | bmesh 细分 | 面感图 + 法线 |
-| 布尔开孔/切割 | geo.boolean / K.dsh_geo_api | bpy.ops boolean | audit_mesh + 干涉 |
+| 布尔开孔/切割 | geo.boolean / K.api("geometry.geo") | bpy.ops boolean | audit_mesh + 干涉 |
 | 阵列/重复件 | generator_* / Array | bmesh 复制 | 计数/节距/bbox |
 | 管路/线缆/轨道 | sweep_analyze → sweep_build | 曲线+bevel | 弯折半径 + audit_mesh |
 | 参考图量尺寸 | img_digest → probe/measure/calib | numpy 读像素 | 标定误差 + 复算 |
@@ -1101,7 +1101,7 @@ ffmpeg -start_number 1 -framerate 10 -i seq_%04d.png \
 | `CyclesRenderSettings has no attribute 'use_persistent_data'` | 属性移到 `scene.render` | 见附录 A.6.5.4 |
 | `Scene.frame_set()` expected int, not float | 帧号必须整数 | `int(1 + round(t * fps))` |
 | GUI 里 `open_mainfile` 后见空网格 | 用的是"用户当前视口" | 传 `from=` / `look_at=` 走自定义视角 |
-| `module 'dsh_rt_kernel' has no attribute 'dsh_audit_api'` | 该模块**没被 preload 进内核** | `blender_run(kind="headless", preload="audit", ...)`；或查已加载：`K.dsh_kit.kapi("audit")`（找不到会列出可用模块名） |
+| `module 'dsh_rt_kernel' has no attribute 'dsh_audit_api'`（3.1 迁移错误：`K.dsh_*_api` 已删除） | 该模块**没被 preload 进内核**；访问器只剩 `K.api("<domain>.<module>")` | `blender_run(kind="headless", preload="core.audit", ...)`；或直接取：`K.api("core.audit")`（找不到会列出可用地址） |
 | `'Scene' object has no attribute 'node_tree'` | **5.0 起合成器改成节点组**（`scene.node_tree` 被移除） | `ng = bpy.data.node_groups.new("Comp","CompositorNodeTree"); scene.compositing_node_group = ng`；先 `ng.interface.new_socket(name="Image", in_out='OUTPUT', socket_type='NodeSocketColor')`，输出用 **`NodeGroupOutput`**（`CompositorNodeComposite` 已不存在） |
 | `AttributeError: type ... is read-only` / `glare_type` 无效 | 5.x 把 Glare 的 **Type/Quality 变成 MENU 输入插座**，参数也进了 inputs | `gl.inputs['Type'].default_value = 'Fog Glow'`、`gl.inputs['Quality'].default_value = 'High'`、`gl.inputs['Threshold'] / ['Size'] / ['Strength']`；不要写 `gl.glare_type` / `gl.threshold` |
 | `Error: Node type CompositorNodeMixRGB undefined`（同理 `CompositorNodeMath` / `CompositorNodeComposite`） | 5.x 合成器删掉了旧 Mix/Math/Composite | 合成器树里**改用着色器节点**：`ShaderNodeMix` / `ShaderNodeMath` / `ShaderNodeValToRGB` 仍可 `nodes.new`；叠加用 `CompositorNodeAlphaOver`，调色用 `CompositorNodeColorBalance` / `CompositorNodeCurveRGB` |

@@ -10,12 +10,12 @@
     ⇒ 捕获率 + 漏网清单 + 是谁抓住的（哪条门）
 
 **用法**：请在**无头干净场景**里跑（会临时建/删对象，dup 门需要干净场景）：
-    blender_run(kind="headless", preload="calib", script='print("HEADLESS " + K.dsh_calib_api("run", {}))')
+    blender_run(kind="headless", preload="calib", script='print("HEADLESS " + K.api('render.calib')("run", {}))')
 或 plan：blender_op(op="calib_run")   （会自己起无头进程）
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import json
 import time
@@ -441,7 +441,7 @@ def calib_help():
                  "回执 units.unit_ok=false 说明单位没管住，本次结论不可信" % CALIB_SCALE,
         "how": ["优先走 blender_op(op='calib_run')（插件自己起无头干净场景）",
                 "或 blender_run(kind='headless', preload='calib,gate,printcheck', "
-                "script='print(\"HEADLESS \" + K.dsh_calib_api(\"run\", {}))')"],
+                "script='print(\"HEADLESS \" + K.api('render.calib')(\"run\", {}))')"],
         "reading": ["baseline_pass=false ⇒ 本次标定无效（门在误报/门配置错/场景不干净）",
                     "missed 列表 = 你的门的盲区 = 下一步要补的门",
                     "gate_errors 非空 ⇒ 有门根本没跑起来，先修门再谈捕获率",

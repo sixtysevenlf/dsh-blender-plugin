@@ -1,6 +1,6 @@
 """DSH Blender 渲染性能助手 —— 本会话所有优化的固化版（perf + 对象精简）。
 
-通过 blender_run / blender_op 调用；API 挂在 K.dsh_perf_api。
+通过 blender_run / blender_op 调用；API 挂在 K.api('core.perf')。
 
 包含：
   dsh_perf_analyze()   实测 sync / 每采样 GPU 成本（1 spp 与 4 spp 差分）
@@ -12,7 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import bpy, json, time
 from collections import defaultdict

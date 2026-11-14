@@ -251,10 +251,11 @@ no cross-domain imports. `animation_report` samples the evaluated depsgraph fram
 keyframed object/armature and removes it in `finally`; `animation_help` exposes generic options only
 (no rig-profile examples or control/mechanism/DEF role inference).
 
-GUI routing lives in `config/routing.json` (`prefix: animation_`, `api: dsh_animation_api`,
-`ensure: ensureAnimation`, `preload: animation`); `scripts/gen-routes.mjs` renders it, and
-`runtime/core/kernel/api.ts` injects the facade through `ensureAnimation` after resolving
-`ANIMATION_PATH` (added in `runtime/paths.ts` from `modules.json`). Session semantics are
+GUI routing lives in `config/routing.json` (`prefix: animation_`, `addr: animation.animation`,
+`preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
+`py/dsh_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
+`dsh_runtime.animation.animation` and returns its module-level `API` (the facade re-exports it from
+`animation_impl/`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
 host still resolves a ready GUI session (even for `dry_run`) while the Gateway `/plan` route calls
 `leaseGate(payload, { readOnly: true })`; they never take the write lease or a scope grant and are not

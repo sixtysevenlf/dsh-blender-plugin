@@ -1,6 +1,6 @@
 """DSH Blender 自定义视角捕获 —— 不动物体、不动场景相机，按给定相机参数出图。
 
-通过 blender_see {from, look_at, ...} 调用；API 挂在 K.dsh_view_api。
+通过 blender_see {from, look_at, ...} 调用；API 挂在 K.api('render.view')。
 
 解决什么：
   get_viewport_screenshot 只能出"当前用户视口"那一个角度（要换角度就得改用户视口）。
@@ -20,7 +20,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import bpy, json, time, os, struct, zlib, tempfile
 

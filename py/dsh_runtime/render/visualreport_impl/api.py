@@ -69,7 +69,7 @@ def _visualreport_report_p1(st):
             save_img = _bool(save_images, "save_images", True)
             root = _root_outdir(out_dir)
         except ValueError as e:
-            return _err(e, hint="report 参数见 K.dsh_visualreport_api['help']()；ref/render 必须是存在的图片路径",
+            return _err(e, hint="report 参数见 K.api('render.visualreport')['help']()；ref/render 必须是存在的图片路径",
                         op="report")
         except Exception as e:
             return _err("%s: %s" % (type(e).__name__, str(e)), hint="参数校验失败（未读/写任何产物）", op="report")

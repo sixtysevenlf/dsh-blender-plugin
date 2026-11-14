@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DSH 规划器—— 对象图（Component / Connection / Feature）+ 编译到 bpy + 依赖诊断。
 
-API 挂在持久内核上：K.dsh_plan_api。设计口径（对应 issue #3 的"规划器"）：
+API 挂在持久内核上：K.api('core.planner')。设计口径（对应 issue #3 的"规划器"）：
     * Planner 只操作**通用对象**：Component（组件）/ Connection（连接）/ Feature（特征）；
     * 具体 Blender 操作由**对象图编译下来**（本模块的 build()）；
     * 后台按**对象契约**报错，像 IDE 一样给出诊断码：
@@ -33,7 +33,7 @@ plan 结构（JSON）：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import bpy, json, math, time
 

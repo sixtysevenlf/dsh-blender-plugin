@@ -260,7 +260,7 @@ def _dv_finish(out_dir, nm, f, files, objects_rec, counts, mats, norm, units, gu
     st["exports"].append({"t": _dv_now(), "dir": out_dir, "name": nm, "fmt": f, "objects": counts["objects"],
                           "triangles": counts["triangles"], "md5": {k: v.get("md5") for k, v in files.items()}})
     del st["exports"][:-50]
-    result["hint"] = "交付前先 K.dsh_deliver_api['verify'](%r) 逐项核对（md5 / 面数 / g 与 usemtl 行数）" % out_dir
+    result["hint"] = "交付前先 K.api('export.deliver')['verify'](%r) 逐项核对（md5 / 面数 / g 与 usemtl 行数）" % out_dir
     return result
 
 
@@ -270,7 +270,7 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
                    gate_overrides=None, force_gate=False, gate_reason=""):
     """把选中的 mesh 导出成可交付的 OBJ(+MTL) / STL，并写 manifest（含 md5 / 面数 / 单位 / 归一化记录）。
 
-    典型一行：K.dsh_deliver_api["export"]({"dir": "D:/Blender/house", "scope": "House", "name": "house"})
+    典型一行：K.api('export.deliver')["export"]({"dir": "D:/Blender/house", "scope": "House", "name": "house"})
     空产出（挑不到对象 / 全都没有三角面）→ ok:false，绝不静默成功。
     """
     t0 = time.perf_counter()
