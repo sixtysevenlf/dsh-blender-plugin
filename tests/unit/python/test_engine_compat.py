@@ -21,9 +21,9 @@ bpy_stub.install()
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 CALL_SITES = (
-    "runtime/py/core/worker.py",
-    "runtime/py/core/perf.py",
-    "runtime/py/render/qc_render_impl/rig.py",
+    "py/dsh_runtime/core/worker.py",
+    "py/dsh_runtime/core/perf.py",
+    "py/dsh_runtime/render/qc_render_impl/rig.py",
     "runtime/paths.ts",  # GPU_PRELUDE, the -b prelude injected as Python
 )
 BOUNDED_EXPRESSION = "(4, 2, 0) <= bpy.app.version < (5, 0, 0)"
@@ -65,7 +65,7 @@ def _load_perf():
     previous = sys.modules.get("dsh_rt_kernel")
     sys.modules["dsh_rt_kernel"] = kernel
     try:
-        path = ROOT / "runtime" / "py" / "core" / "perf.py"
+        path = ROOT / "py" / "dsh_runtime" / "core" / "perf.py"
         spec = importlib.util.spec_from_file_location("dsh_perf_under_test", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

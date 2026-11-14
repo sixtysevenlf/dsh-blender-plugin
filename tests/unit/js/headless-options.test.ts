@@ -73,7 +73,7 @@ describe('buildHeadlessPreload', () => {
     expect(noShots.mods).toEqual([])
   })
 
-  it('rejects a preload module outside the runtime/py manifest', () => {
+  it('rejects a preload module outside the py/dsh_runtime manifest', () => {
     expect(() => buildHeadlessPreload({ preload: ['no_such_module_xyz'] } as any, deps)).toThrow(
       /未知的 runtime Python 模块：no_such_module_xyz/,
     )

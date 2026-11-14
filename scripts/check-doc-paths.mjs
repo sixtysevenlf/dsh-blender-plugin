@@ -19,6 +19,7 @@ const EXTENDED_ROOT_DOCS = [...LEGACY_ROOT_DOCS, 'SECURITY.md']
 const ARCHIVE_PREFIX = 'docs/archive/'
 const PATH_ROOTS = [
   'src',
+  'py',
   'runtime',
   'scripts',
   'tests',

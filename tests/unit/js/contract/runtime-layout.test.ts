@@ -3,8 +3,10 @@ import fs from 'node:fs'
 import { pyModuleFile, pyModuleNames, PY_DOMAINS } from '../../../../runtime/paths.js'
 import { pkgPath } from '../../../helpers/pkg'
 
-// 唯一映射源 runtime/py/modules.json；这里不再维护第二份硬编码清单。
-const manifest = JSON.parse(fs.readFileSync(pkgPath('runtime', 'py', 'modules.json'), 'utf8')) as {
+// 唯一映射源 py/dsh_runtime/modules.json；这里不再维护第二份硬编码清单。
+const manifest = JSON.parse(
+  fs.readFileSync(pkgPath('py', 'dsh_runtime', 'modules.json'), 'utf8'),
+) as {
   version: number
   domains: string[]
   modules: Record<string, string>
@@ -21,8 +23,8 @@ describe('runtime domain package layout', () => {
   it('keeps the plan domain packages and their exact module sets', () => {
     expect(PY_DOMAINS).toEqual(['core', 'geometry', 'assembly', 'render', 'export', 'animation'])
     for (const [dom, names] of Object.entries(DOMAINS)) {
-      const dir = pkgPath('runtime', 'py', dom)
-      expect(fs.existsSync(pkgPath('runtime', 'py', dom, '__init__.py'))).toBe(true)
+      const dir = pkgPath('py', 'dsh_runtime', dom)
+      expect(fs.existsSync(pkgPath('py', 'dsh_runtime', dom, '__init__.py'))).toBe(true)
       const present = fs
         .readdirSync(dir)
         .filter((f) => f.endsWith('.py') && f !== '__init__.py')
@@ -30,7 +32,9 @@ describe('runtime domain package layout', () => {
         .sort()
       expect(present).toEqual([...names].sort())
     }
-    expect(fs.existsSync(pkgPath('runtime', 'py', 'assembly', 'assembly_features.json'))).toBe(true)
+    expect(fs.existsSync(pkgPath('py', 'dsh_runtime', 'assembly', 'assembly_features.json'))).toBe(
+      true,
+    )
     expect(fs.existsSync(pkgPath('runtime', 'ext', 'open3d_check.py'))).toBe(false)
   })
 
@@ -38,9 +42,9 @@ describe('runtime domain package layout', () => {
     expect(pyModuleNames().length).toBe(42)
     expect(pyModuleNames().sort()).toEqual(ALL.sort())
     for (const n of ALL) expect(fs.existsSync(pyModuleFile(n))).toBe(true)
-    expect(pyModuleFile('generator')).toBe(pkgPath('runtime', 'py', 'geometry', 'generator.py'))
-    expect(pyModuleFile('uv_tools')).toBe(pkgPath('runtime', 'py', 'geometry', 'uv_tools.py'))
-    expect(pyModuleFile('kit.py')).toBe(pkgPath('runtime', 'py', 'core', 'kit.py'))
+    expect(pyModuleFile('generator')).toBe(pkgPath('py', 'dsh_runtime', 'geometry', 'generator.py'))
+    expect(pyModuleFile('uv_tools')).toBe(pkgPath('py', 'dsh_runtime', 'geometry', 'uv_tools.py'))
+    expect(pyModuleFile('kit.py')).toBe(pkgPath('py', 'dsh_runtime', 'core', 'kit.py'))
   })
 
   it('has no flat runtime modules left', () => {
@@ -49,6 +53,7 @@ describe('runtime domain package layout', () => {
       .filter((f) => f.endsWith('.py'))
       .sort()
     expect(flat).toEqual([])
+    expect(fs.readdirSync(pkgPath('py'))).toEqual(['dsh_runtime'])
     expect(fs.readFileSync(pkgPath('runtime', 'paths.ts'), 'utf8')).not.toContain("d === '.'")
   })
 
@@ -57,7 +62,7 @@ describe('runtime domain package layout', () => {
     expect(kernel).toContain("fs.readFileSync(pyModuleFile(name), 'utf8')")
     const extCheck = fs.readFileSync(pkgPath('runtime', 'core', 'plan', 'ext-check.ts'), 'utf8')
     expect(extCheck).toContain('resolveExtPaths()')
-    expect(extCheck).toContain("path.join(PY_ROOT, 'py', 'export', 'open3d_check.py')")
+    expect(extCheck).toContain("path.join(PY_ROOT, 'dsh_runtime', 'export', 'open3d_check.py')")
     const evidence = fs.readFileSync(pkgPath('runtime', 'core', 'evidence.ts'), 'utf8')
     expect(evidence).toContain('pyModuleNames()')
     expect(evidence).toContain("pyModuleFile(name), name + '.py'")
@@ -83,7 +88,7 @@ describe('runtime domain package layout', () => {
       expect(fs.existsSync(pyModuleFile(n))).toBe(true)
     }
     const pathsSrc = fs.readFileSync(pkgPath('runtime', 'paths.ts'), 'utf8')
-    expect(pathsSrc).toContain("'py', 'modules.json'")
+    expect(pathsSrc).toContain("'dsh_runtime', 'modules.json'")
     expect(pathsSrc).not.toMatch(/PY_MODULE_DOMAIN: Record<string, string> = \{/)
   })
 })

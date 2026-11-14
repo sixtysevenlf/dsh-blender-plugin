@@ -63,11 +63,12 @@ def test_loopback_socket_roundtrip():
     assert not thread.is_alive(), "server thread did not stop"
 
 
-def test_runtime_package_is_importable_from_the_repo_root():
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    import runtime.py._facade as facade
+def test_runtime_package_is_importable_from_the_package_root():
+    package_root = ROOT / "py"
+    if str(package_root) not in sys.path:
+        sys.path.insert(0, str(package_root))
+    import dsh_runtime._facade as facade
 
     resolved = Path(facade.__file__).resolve()
-    assert ROOT in resolved.parents, (str(ROOT), str(resolved))
+    assert package_root in resolved.parents, (str(package_root), str(resolved))
     assert callable(facade.find_root) and callable(facade.load_impl)

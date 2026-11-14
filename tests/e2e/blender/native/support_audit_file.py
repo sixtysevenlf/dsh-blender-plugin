@@ -39,15 +39,15 @@ def bind(ctx: Any) -> None:
 
 
 def st_get_api() -> tuple[Any, str | None]:
-    """Return K.dsh_audit_api, or load runtime/py/core/audit.py as a fallback."""
+    """Return K.dsh_audit_api, or load py/dsh_runtime/core/audit.py as a fallback."""
     K = _sys.modules.get("dsh_rt_kernel")
     api = getattr(K, "dsh_audit_api", None) if K is not None else None
     if api is not None:
         return api, "K.dsh_audit_api"
     root = Path(__file__).resolve().parents[4]
-    cands = [str(root / "runtime" / "py" / "core" / "audit.py"),
-             "/home/sixtyseven67/DSH/dsh-blender-plugin/runtime/py/core/audit.py",
-             "dsh-blender-plugin/runtime/py/core/audit.py"]
+    cands = [str(root / "py" / "dsh_runtime" / "core" / "audit.py"),
+             "/home/sixtyseven67/DSH/dsh-blender-plugin/py/dsh_runtime/core/audit.py",
+             "dsh-blender-plugin/py/dsh_runtime/core/audit.py"]
     for p in cands:
         for q in (p, _os.path.abspath(p)):
             if _os.path.exists(q):

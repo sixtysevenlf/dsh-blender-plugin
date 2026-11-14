@@ -234,8 +234,8 @@ export async function injectModule(
     /* 探测失败 → 走重新注入 */
   }
   const src = fs.readFileSync(file, 'utf8')
-  // issue #94：facade 用 __file__ 反解插件根再 import runtime.py._facade；
-  // 宿主 POSIX 路径交给 Windows Blender 会得到 No module named 'runtime'。
+  // issue #94：facade 用 __file__ 反解包根再 import dsh_runtime._facade；
+  // 宿主 POSIX 路径交给 Windows Blender 会得到 No module named 'dsh_runtime'。
   const injectedFile = blenderPath(file)
   const tail =
     '\nK.' +

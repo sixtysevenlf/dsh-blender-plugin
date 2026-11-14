@@ -43,13 +43,13 @@ def _load_api():
         K = types.ModuleType("dsh_rt_kernel")
         sys.modules["dsh_rt_kernel"] = K
     if not hasattr(K, "dsh_kit"):
-        kit = os.path.join(_repo_root(), "runtime", "py", "core", "kit.py")
+        kit = os.path.join(_repo_root(), "py", "dsh_runtime", "core", "kit.py")
         with open(kit, encoding="utf-8") as fh:
             exec(compile(fh.read(), kit, "exec"), K.__dict__)
-    root = _repo_root()
+    root = os.path.join(_repo_root(), "py")
     if root not in sys.path:
         sys.path.insert(0, root)
-    importlib.import_module("runtime.py.animation.animation")
+    importlib.import_module("dsh_runtime.animation.animation")
     return K, K.dsh_animation_api
 
 
@@ -364,7 +364,7 @@ def test_animation(ctx):
                "frame": int(scene.frame_current), "subframe": float(scene.frame_subframe)})
 
         # ---- failure inside the sampling loop still restores frame + subframe
-        import runtime.py.animation.animation_impl.report as report_mod
+        import dsh_runtime.animation.animation_impl.report as report_mod
 
         def _boom(*_args, **_kwargs):
             raise RuntimeError("injected sampling failure")

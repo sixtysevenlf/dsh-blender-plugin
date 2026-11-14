@@ -5,7 +5,7 @@
  * declarative `render-config.json` next to it; no caller Python ever reaches the
  * process. Keeping the script in TypeScript modules means it ships with the package
  * build (like GPU_PRELUDE in runtime/paths.ts) without registering a new Python module
- * in runtime/py/modules.json or a new ruff root.
+ * in py/dsh_runtime/modules.json or a new ruff root.
  *
  * The Python program is split across two modules for the per-file line budget:
  * `render-passes-py-setup.ts` (scene + compositor) and `render-passes-py-capture.ts`

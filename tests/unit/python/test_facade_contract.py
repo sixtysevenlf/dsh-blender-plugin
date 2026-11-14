@@ -5,6 +5,10 @@ These checks are static and need no bpy / Blender. The marker historically used 
 literal backslash ("runtime\\py\\...") in 10 of 13 facades, which is a valid path
 separator on Windows but not on POSIX. The shared helper builds it with
 os.path.join, so both platforms use the same contract.
+
+The root the helper resolves is the **package root** (`<plugin>/py`): the directory
+whose only child is `dsh_runtime/`, and the entry Python needs on `sys.path` for
+`import dsh_runtime.<domain>.<module>`.
 """
 import ast
 import posixpath
@@ -16,8 +20,9 @@ import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-PY = ROOT / "runtime" / "py"
-FACADES = sorted(p for p in PY.glob("*/*.py") if "runtime.py._facade" in p.read_text(encoding="utf-8"))
+PACKAGE_ROOT = ROOT / "py"
+PY = PACKAGE_ROOT / "dsh_runtime"
+FACADES = sorted(p for p in PY.glob("*/*.py") if "dsh_runtime._facade" in p.read_text(encoding="utf-8"))
 
 
 def test_all_domain_facades_use_the_shared_helper():
@@ -25,7 +30,7 @@ def test_all_domain_facades_use_the_shared_helper():
     for path in FACADES:
         source = path.read_text(encoding="utf-8")
         assert "_dsh_root" not in source, path
-        assert "runtime.py._facade" in source, path
+        assert "dsh_runtime._facade" in source, path
         assert len(source.splitlines()) <= 40, (path, len(source.splitlines()))
         tree = ast.parse(source)
         names = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
@@ -34,16 +39,16 @@ def test_all_domain_facades_use_the_shared_helper():
 
 def test_helper_builds_marker_with_os_path_join():
     source = (PY / "_facade.py").read_text(encoding="utf-8")
-    assert "os.path.join(cand, \"runtime\", \"py\", domain, name + \"_impl\", \"__init__.py\")" in source
+    assert 'os.path.join(cand, "dsh_runtime", domain, name + "_impl", "__init__.py")' in source
     assert "runtime\\py" not in source
 
 
-def test_helper_finds_the_plugin_root():
-    sys.path.insert(0, str(ROOT))
-    import runtime.py._facade as facade
+def test_helper_finds_the_package_root():
+    sys.path.insert(0, str(PACKAGE_ROOT))
+    import dsh_runtime._facade as facade
 
-    assert facade.find_root("core", "contract") == str(ROOT)
-    assert facade.find_root("render", "qc_render") == str(ROOT)
+    assert facade.find_root("core", "contract") == str(PACKAGE_ROOT)
+    assert facade.find_root("render", "qc_render") == str(PACKAGE_ROOT)
     assert facade.find_root("core", "no_such_module_xyz") is None
 
 
@@ -52,8 +57,8 @@ def test_helper_finds_the_plugin_root():
 # hard-coded "runtime\py" marker would fail on Windows too.
 
 def _facade_module():
-    sys.path.insert(0, str(ROOT))
-    import runtime.py._facade as facade
+    sys.path.insert(0, str(PACKAGE_ROOT))
+    import dsh_runtime._facade as facade
 
     return facade
 
@@ -61,7 +66,7 @@ def _facade_module():
 def test_find_root_builds_the_marker_with_os_path_join(monkeypatch, tmp_path):
     facade = _facade_module()
     candidate = str(tmp_path)
-    expected = posixpath.join(candidate, "runtime", "py", "core", "contract_impl", "__init__.py")
+    expected = posixpath.join(candidate, "dsh_runtime", "core", "contract_impl", "__init__.py")
     seen = []
 
     class FakePath:
@@ -77,7 +82,7 @@ def test_find_root_builds_the_marker_with_os_path_join(monkeypatch, tmp_path):
 
     assert facade.find_root("core", "contract") == candidate
     assert seen == [expected]
-    assert "/runtime/py/core/contract_impl/__init__.py" in expected
+    assert "/dsh_runtime/core/contract_impl/__init__.py" in expected
 
 
 def test_load_impl_inserts_the_root_and_imports_the_public_module(monkeypatch, tmp_path):
@@ -93,7 +98,7 @@ def test_load_impl_inserts_the_root_and_imports_the_public_module(monkeypatch, t
 
     facade.load_impl("core", "contract")
 
-    assert imported == ["runtime.py.core.contract_impl"]
+    assert imported == ["dsh_runtime.core.contract_impl"]
     assert facade.sys.path == [str(tmp_path)]
 
 
@@ -101,5 +106,5 @@ def test_load_impl_raises_a_readable_error_when_the_root_is_missing(monkeypatch)
     facade = _facade_module()
     monkeypatch.setattr(facade, "find_root", lambda domain, name: None)
 
-    with pytest.raises(RuntimeError, match="contract facade cannot find plugin root"):
+    with pytest.raises(RuntimeError, match="contract facade cannot find the package root"):
         facade.load_impl("core", "contract")

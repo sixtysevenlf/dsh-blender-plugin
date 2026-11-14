@@ -3,15 +3,15 @@ import fs from 'node:fs'
 import { catalogPayload } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
 
-const surfaceImplDir = pkgPath('runtime', 'py', 'geometry', 'surface_impl')
+const surfaceImplDir = pkgPath('py', 'dsh_runtime', 'geometry', 'surface_impl')
 const surfacePy = [
-  fs.readFileSync(pkgPath('runtime', 'py', 'geometry', 'surface.py'), 'utf8'),
+  fs.readFileSync(pkgPath('py', 'dsh_runtime', 'geometry', 'surface.py'), 'utf8'),
   ...fs
     .readdirSync(surfaceImplDir)
     .filter((name) => name.endsWith('.py'))
     .sort()
     .map((name) =>
-      fs.readFileSync(pkgPath('runtime', 'py', 'geometry', 'surface_impl', name), 'utf8'),
+      fs.readFileSync(pkgPath('py', 'dsh_runtime', 'geometry', 'surface_impl', name), 'utf8'),
     ),
 ].join('\n')
 const lock = JSON.parse(

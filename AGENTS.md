@@ -30,7 +30,7 @@ Every other document links here instead of repeating commands.
 | Package contents check             | `npm pack --dry-run`                                                                                                        |
 | Refresh counts after catalog edits | `node scripts/sync_counts.mjs` then update `tests/fixtures/capability.lock.json` ([tests/MIGRATION.md](tests/MIGRATION.md)) |
 
-Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `runtime/py` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
+Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `py/dsh_runtime` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
 
 Node **24.9** is the minimum supported version; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON`
 (`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
@@ -46,7 +46,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Backend HTTP     | `runtime/http/*` — routes, lease, host views                                                                                                                                                                           |
 | Backend engine   | `runtime/core/*` (dispatch, kernel, scripts), `runtime/execution/*` (headless, jobs, workers), `runtime/transport/*`                                                                                                   |
 | Backend language | `runtime/**/*.ts` compiled to `lib/runtime/**/*.js`; `lib/` is never committed                                                                                                                                         |
-| Python domains   | `runtime/py/{core,geometry,assembly,render,export,animation}` (registry `runtime/py/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                                   |
+| Python domains   | `py/dsh_runtime/{core,geometry,assembly,render,export,animation}` (registry `py/dsh_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                                   |
 | Native helper    | `native/win-hidden-desktop/` — C++17 helper for Windows virtual-gui; `npm run build:win-helper` writes `native/win-hidden-desktop/out/` (gitignored), and releases stage the binary under `vendor/win-hidden-desktop/` |
 | Blender addon    | `extension/dsh_blender_bridge/` package and the committed `extension/dsh_blender_bridge.zip`                                                                                                                           |
 | Built output     | `lib/` built by `prepack`; source maps carry inline sources                                                                                                                                                            |
@@ -65,7 +65,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
-- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`runtime/py`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
+- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`py/dsh_runtime`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
 - **Workspace hygiene.** `local-workspace/` is the gitignored agent scratch area outside the repository;
   create it if missing and keep temp files, logs, and test helpers there — never at the repository root.
   Code uses the OS temp dir or resolved home (never `PKG_ROOT/tmp`); fix generators, don't hide junk in `.gitignore`.

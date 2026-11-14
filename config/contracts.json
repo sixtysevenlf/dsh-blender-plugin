@@ -4,179 +4,179 @@
   "pythonTables": {
     "sculpt": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/sculpt.py",
+      "file": "py/dsh_runtime/geometry/sculpt.py",
       "function": "sculpt_dispatch",
       "var": "ops"
     },
     "fix": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/mesh_fix.py",
+      "file": "py/dsh_runtime/geometry/mesh_fix.py",
       "function": "fix_dispatch",
       "var": "ops"
     },
     "uv": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/uv_tools.py",
+      "file": "py/dsh_runtime/geometry/uv_tools.py",
       "function": "uv_dispatch",
       "var": "ops"
     },
     "print": {
       "kind": "local-dict",
-      "file": "runtime/py/export/printcheck.py",
+      "file": "py/dsh_runtime/export/printcheck.py",
       "function": "print_dispatch",
       "var": "ops"
     },
     "sweep": {
       "kind": "local-dict",
-      "file": "runtime/py/core/sweep.py",
+      "file": "py/dsh_runtime/core/sweep.py",
       "function": "sweep_dispatch",
       "var": "ops"
     },
     "audit": {
       "kind": "local-dict",
-      "file": "runtime/py/core/audit_impl/api.py",
+      "file": "py/dsh_runtime/core/audit_impl/api.py",
       "function": "audit_dispatch",
       "var": "ops"
     },
     "qc": {
       "kind": "helper-dict",
-      "file": "runtime/py/render/qc_impl/api.py",
+      "file": "py/dsh_runtime/render/qc_impl/api.py",
       "function": "qc_ops"
     },
     "qc_render": {
       "kind": "local-dict",
-      "file": "runtime/py/render/qc_render_impl/dispatch.py",
+      "file": "py/dsh_runtime/render/qc_render_impl/dispatch.py",
       "function": "qc_render_dispatch",
       "var": "ops"
     },
     "pipe": {
       "kind": "register-ops",
-      "file": "runtime/py/core/pipeline.py",
+      "file": "py/dsh_runtime/core/pipeline.py",
       "name": "pipe"
     },
     "shape": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/shapegen.py",
+      "file": "py/dsh_runtime/geometry/shapegen.py",
       "function": "shape_dispatch",
       "var": "ops"
     },
     "vehicle": {
       "kind": "local-dict",
-      "file": "runtime/py/assembly/vehicle_impl/api.py",
+      "file": "py/dsh_runtime/assembly/vehicle_impl/api.py",
       "function": "vehicle_dispatch",
       "var": "ops"
     },
     "clearance": {
       "kind": "register-ops",
-      "file": "runtime/py/assembly/clearance.py",
+      "file": "py/dsh_runtime/assembly/clearance.py",
       "name": "clearance"
     },
     "human": {
       "kind": "local-dict",
-      "file": "runtime/py/assembly/human.py",
+      "file": "py/dsh_runtime/assembly/human.py",
       "function": "human_dispatch",
       "var": "ops"
     },
     "face": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/faceeval.py",
+      "file": "py/dsh_runtime/geometry/faceeval.py",
       "function": "face_dispatch",
       "var": "ops"
     },
     "img": {
       "kind": "local-dict",
-      "file": "runtime/py/render/imgtools_impl/api.py",
+      "file": "py/dsh_runtime/render/imgtools_impl/api.py",
       "function": "img_dispatch",
       "var": "ops"
     },
     "assembly": {
       "kind": "module-dict",
-      "file": "runtime/py/assembly/assembly_impl/dispatch.py",
+      "file": "py/dsh_runtime/assembly/assembly_impl/dispatch.py",
       "var": "_OPS"
     },
     "blockout": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/blockout_impl/api.py",
+      "file": "py/dsh_runtime/geometry/blockout_impl/api.py",
       "name": "blockout"
     },
     "eval": {
       "kind": "register-ops",
-      "file": "runtime/py/core/evalharness.py",
+      "file": "py/dsh_runtime/core/evalharness.py",
       "name": "evalharness"
     },
     "calib": {
       "kind": "local-dict",
-      "file": "runtime/py/render/calib.py",
+      "file": "py/dsh_runtime/render/calib.py",
       "function": "calib_dispatch",
       "var": "ops"
     },
     "visualreport": {
       "kind": "register-ops",
-      "file": "runtime/py/render/visualreport_impl/api.py",
+      "file": "py/dsh_runtime/render/visualreport_impl/api.py",
       "name": "visualreport"
     },
     "shapesolve": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/shapesolve.py",
+      "file": "py/dsh_runtime/geometry/shapesolve.py",
       "name": "shapesolve"
     },
     "surface": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/surface_impl/api.py",
+      "file": "py/dsh_runtime/geometry/surface_impl/api.py",
       "name": "surface"
     },
     "gate": {
       "kind": "local-dict",
-      "file": "runtime/py/core/gate_impl/api.py",
+      "file": "py/dsh_runtime/core/gate_impl/api.py",
       "function": "gate_dispatch",
       "var": "ops"
     },
     "material": {
       "kind": "local-dict",
-      "file": "runtime/py/render/material.py",
+      "file": "py/dsh_runtime/render/material.py",
       "function": "material_dispatch",
       "var": "ops"
     },
     "deliver": {
       "kind": "helper-dict",
-      "file": "runtime/py/export/deliver_impl/verify.py",
+      "file": "py/dsh_runtime/export/deliver_impl/verify.py",
       "function": "d_ops"
     },
     "motion": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/motion_impl/api/index.py",
+      "file": "py/dsh_runtime/core/motion_impl/api/index.py",
       "function": "motion_ops"
     },
     "generator": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/generator.py",
+      "file": "py/dsh_runtime/geometry/generator.py",
       "function": "generator_dispatch",
       "var": "ops"
     },
     "plan": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/planner.py",
+      "file": "py/dsh_runtime/core/planner.py",
       "function": "p_ops"
     },
     "contract": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/contract_impl/api.py",
+      "file": "py/dsh_runtime/core/contract_impl/api.py",
       "function": "c_ops"
     },
     "gui": {
       "kind": "function-names",
-      "file": "runtime/py/render/view.py",
+      "file": "py/dsh_runtime/render/view.py",
       "prefix": "gui_"
     },
     "montage": {
       "kind": "api-dict",
-      "file": "runtime/py/render/montage.py",
+      "file": "py/dsh_runtime/render/montage.py",
       "api": "dsh_montage_api",
       "ignore": ["version", "dispatch", "selftest"]
     },
     "animation": {
       "kind": "register-ops",
-      "file": "runtime/py/animation/animation_impl/api.py",
+      "file": "py/dsh_runtime/animation/animation_impl/api.py",
       "name": "animation"
     }
   },

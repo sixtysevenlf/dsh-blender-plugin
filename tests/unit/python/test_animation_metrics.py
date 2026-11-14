@@ -11,7 +11,7 @@ DT24 = 1.0 / 24.0
 
 @pytest.fixture(scope="module")
 def A(booted_runtime):
-    from runtime.py.animation.animation_impl import common, metrics
+    from dsh_runtime.animation.animation_impl import common, metrics
 
     class Mods:
         pass
@@ -217,7 +217,7 @@ def test_contact_truncation_recomputes_row_stats(A):
 # ── trajectory ───────────────────────────────────────────────────────────────
 
 def test_trajectory_matches_exact_frames_and_counts_missing_and_unused(A):
-    import runtime.py.animation.animation_impl.plan as plan
+    import dsh_runtime.animation.animation_impl.plan as plan
     ref = plan.validate_reference({"version": 1, "fps": 24.0, "frames": [
         {"frame": 1, "objects": {"Cube": [0.0, 0.0, 0.0]}},
         {"frame": 2, "objects": {"Cube": [0.1, 0.0, 0.0]}},
@@ -234,7 +234,7 @@ def test_trajectory_matches_exact_frames_and_counts_missing_and_unused(A):
 
 
 def test_trajectory_deviation_is_rmse_not_zero_filled(A):
-    import runtime.py.animation.animation_impl.plan as plan
+    import dsh_runtime.animation.animation_impl.plan as plan
     ref = plan.validate_reference({"version": 1, "fps": 24.0, "frames": [
         {"frame": 1, "objects": {"Cube": [0.1, 0.0, 0.0]}},
         {"frame": 2, "objects": {"Cube": [0.2, 0.0, 0.0]}},

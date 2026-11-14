@@ -10,7 +10,7 @@ import pytest
 
 @pytest.fixture(scope="module")
 def A(booted_runtime):
-    from runtime.py.animation.animation_impl import common, metrics, plan
+    from dsh_runtime.animation.animation_impl import common, metrics, plan
 
     class Mods:
         pass

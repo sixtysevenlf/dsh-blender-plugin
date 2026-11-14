@@ -159,7 +159,7 @@ function assertWorkerReady(
     )
     e.hint = exeMissing
       ? 'blenderExe 指向的文件不存在；设置 DSH_BLENDER_EXE 或 dsh-blender.config.json 的 blenderExe 为真实 blender.exe，改完重启 DSH，再 blender_run op=start 重试'
-      : '检查 blenderExe 配置与 runtime/py/core/worker.py 是否存在'
+      : '检查 blenderExe 配置与 py/dsh_runtime/core/worker.py 是否存在'
     if (exeMissing) {
       // 安全 fallback：spawn ENOENT 不是未知后端故障，而是可执行的配置错误。
       e.code = 'blender_exe_missing'
@@ -198,7 +198,7 @@ function assertWorkerReady(
     e.hint =
       'boot stderr 尾部：' +
       String(boot.stderr || '').slice(-500) +
-      '；检查 preload 模块名（runtime/py/<domain>/<name>.py）'
+      '；检查 preload 模块名（py/dsh_runtime/<domain>/<name>.py）'
     try {
       child.kill('SIGKILL')
     } catch (x) {}

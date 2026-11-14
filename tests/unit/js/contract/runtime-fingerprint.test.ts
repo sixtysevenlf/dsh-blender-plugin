@@ -5,9 +5,11 @@ import { RUNTIME_DIR, runtimeFingerprint, sha12 } from '../../../../runtime/core
 import { pyModuleFile, pyModuleNames } from '../../../../runtime/paths.js'
 
 // follow-up: runtimeFingerprint() must enumerate the Python module registry
-// (runtime/py/modules.json) instead of flat runtime/<name>.py shims. The keys stay
+// (py/dsh_runtime/modules.json) instead of flat runtime/<name>.py shims. The keys stay
 // stable (<name>.py) so receipts remain comparable with pre-F2.3 builds.
-const manifest = JSON.parse(fs.readFileSync(pkgPath('runtime', 'py', 'modules.json'), 'utf8')) as {
+const manifest = JSON.parse(
+  fs.readFileSync(pkgPath('py', 'dsh_runtime', 'modules.json'), 'utf8'),
+) as {
   modules: Record<string, string>
 }
 
@@ -43,7 +45,7 @@ describe('runtime fingerprint (registry-only Python sources)', () => {
     for (const name of ['generator', 'uv_tools']) {
       expect(manifest.modules[name]).toBe('geometry')
       const source = pyModuleFile(name).replace(/\\/g, '/')
-      expect(source).toMatch(/\/runtime\/py\/geometry\/[a-z_]+\.py$/)
+      expect(source).toMatch(/\/py\/dsh_runtime\/geometry\/[a-z_]+\.py$/)
       expect(fp[name + '.py']).toBe(sha12(fs.readFileSync(pyModuleFile(name))))
     }
   })
@@ -54,6 +56,7 @@ describe('runtime fingerprint (registry-only Python sources)', () => {
       .filter((f) => f.endsWith('.py'))
       .sort()
     expect(flat).toEqual([])
+    expect(fs.readdirSync(pkgPath('py'))).toEqual(['dsh_runtime'])
     const fp = runtimeFingerprint()
     for (const name of Object.keys(manifest.modules)) {
       expect(fp[name + '.py'], name).toBeTruthy()

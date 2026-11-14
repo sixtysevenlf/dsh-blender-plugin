@@ -12,12 +12,20 @@ import { CFG, PATHS, IS_WIN, IS_MAC, blenderPath } from './config.js'
 
 /** 与 engine.mjs 同目录（runtime/） */
 export const HERE = path.dirname(fileURLToPath(import.meta.url))
-/** Python 资产根：源码树里 = runtime/；构建产物里 = 包根 runtime/（lib/runtime/*.js 的上一层再上两层） */
+/**
+ * Python 包根：**含 `dsh_runtime/` 的目录**（`<plugin>/py`），也就是要放进 `sys.path`
+ * 的那一条。源码树里 = `<plugin>/py`；构建产物里 = 包根 `py/`（`lib/runtime/*.js` 往上两
+ * 层是包根）。找不到就抛错：静默回退会让 `loadPyModuleManifest()` 在 import 期读不到
+ * `modules.json`，错误会拖到第一次握手才出现。
+ */
 export const PY_ROOT = (() => {
-  if (fs.existsSync(path.join(HERE, 'py'))) return HERE
-  const built = path.resolve(HERE, '..', '..', 'runtime')
-  if (fs.existsSync(path.join(built, 'py'))) return built
-  return HERE
+  const fromSource = path.resolve(HERE, '..', 'py')
+  if (fs.existsSync(path.join(fromSource, 'dsh_runtime'))) return fromSource
+  const fromBuilt = path.resolve(HERE, '..', '..', 'py')
+  if (fs.existsSync(path.join(fromBuilt, 'dsh_runtime'))) return fromBuilt
+  throw new Error(
+    '找不到 Python 包根（应含 dsh_runtime/）：试过 ' + fromSource + ' 与 ' + fromBuilt,
+  )
 })()
 
 export const ADDRESS = { host: CFG.addonHost, port: CFG.addonPort }
@@ -35,11 +43,11 @@ export function blenderJoin(...parts: string[]): string {
   return blenderPath(path.join(...parts))
 }
 /**
- * Python 领域包布局。真实实现在 runtime/py/<domain>/，**公开模块名不变**
- * （preload / module 字段照旧）。当前布局不再有扁平 runtime/<name>.py shim：
- * 每个模块（含 generator / uv_tools）都必须登记领域并落在 runtime/py/<domain>/。
+ * Python 领域包布局。真实实现在 py/dsh_runtime/<domain>/，**公开模块名不变**
+ * （preload / module 字段照旧）。当前布局不再有扁平 <name>.py shim：
+ * 每个模块（含 generator / uv_tools）都必须登记领域并落在 py/dsh_runtime/<domain>/。
  *
- * 唯一映射源是 runtime/py/modules.json —— paths.ts / offline_bootstrap.py /
+ * 唯一映射源是 py/dsh_runtime/modules.json —— paths.ts / offline_bootstrap.py /
  * layout 契约测试都读同一份清单，这里不再维护第二份硬编码表。
  */
 interface PyModuleManifest {
@@ -49,7 +57,7 @@ interface PyModuleManifest {
 }
 
 function loadPyModuleManifest(): PyModuleManifest {
-  const file = path.join(PY_ROOT, 'py', 'modules.json')
+  const file = path.join(PY_ROOT, 'dsh_runtime', 'modules.json')
   let raw: unknown
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -71,7 +79,7 @@ function loadPyModuleManifest(): PyModuleManifest {
 const PY_MANIFEST = loadPyModuleManifest()
 export const PY_DOMAINS: string[] = PY_MANIFEST.domains
 const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
-/** 公开模块名 → runtime/py/<domain>/<name>.py（唯一登记源是 modules.json）。 */
+/** 公开模块名 → py/dsh_runtime/<domain>/<name>.py（唯一登记源是 modules.json）。 */
 export function pyModuleFile(name: unknown): string {
   const n = String(name == null ? '' : name)
     .trim()
@@ -85,7 +93,7 @@ export function pyModuleFile(name: unknown): string {
         pyModuleNames().join(', ') +
         '）',
     )
-  return path.join(PY_ROOT, 'py', d, n + '.py')
+  return path.join(PY_ROOT, 'dsh_runtime', d, n + '.py')
 }
 /** 全部公开模块名（preload 报错时列出用；不随文件系统变化）。 */
 export function pyModuleNames(): string[] {
@@ -471,7 +479,8 @@ export const PATH_HELPERS = PATH_HELPERS_TEMPLATE
   .replace(/__DISTRO__/g, JSON.stringify(process.env.WSL_DISTRO_NAME || 'Ubuntu'))
   .replace(/__OUTDIR__/g, JSON.stringify(WIN_TMP))
   // issue #94：runtime 目录也要给 Blender 进程能打开的形态（WSL 宿主 + Windows Blender → UNC）
-  .replace(/__RUNTIME_DIR__/g, JSON.stringify(blenderPath(HERE)))
+  // 包根（含 dsh_runtime/ 的目录）才是 Blender 侧要放进 sys.path 的那条路径。
+  .replace(/__RUNTIME_DIR__/g, JSON.stringify(blenderPath(PY_ROOT)))
 /** act 包装：异常也回传 partial stdout/stderr/traceback（v0.7.0） */
 export const ACT_WRAPPER = (src: string): string =>
   [

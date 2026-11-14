@@ -104,9 +104,9 @@ PR 门禁。大多数测试既不需要 Blender 也不需要 GUI；端到端层�
 
 ## 边界规则
 
-- 每个已入库的 Python 文件都必须落在静态根之一：`runtime/py`、`tests`、
+- 每个已入库的 Python 文件都必须落在静态根之一：`py/dsh_runtime`、`tests`、
   `extension/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
-  登记到 `runtime/py/modules.json` 和 `pyproject.toml` 的 import-linter layers 契约。
+  登记到 `py/dsh_runtime/modules.json` 和 `pyproject.toml` 的 import-linter layers 契约。
 - `npm run check:python-static` 会拒绝落在这些根之外的已入库文件，以及不存在的 pyright include。
   `npm run check:python-imports` 运行 import-linter 契约：runtime 五个域互相独立且穷尽检查，addon 已声明
   的边保持禁止。

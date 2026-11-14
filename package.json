@@ -26,6 +26,7 @@
   "files": [
     "extension",
     "lib",
+    "py",
     "runtime",
     "!runtime/ext/venv",
     "!runtime/ext/node_modules",

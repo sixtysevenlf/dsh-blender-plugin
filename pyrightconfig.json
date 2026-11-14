@@ -4,7 +4,7 @@
   "venv": ".venv",
   "include": ["extension/dsh_blender_bridge"],
   "exclude": ["**/__pycache__", "**/*.zip"],
-  "ignore": ["tests/e2e/blender/native", "runtime/py"],
+  "ignore": ["tests/e2e/blender/native", "py/dsh_runtime"],
   "typeCheckingMode": "basic",
   "reportMissingModuleSource": "none",
   "reportMissingTypeStubs": false,

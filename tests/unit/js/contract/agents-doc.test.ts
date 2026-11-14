@@ -95,7 +95,7 @@ describe('AGENTS.md contract', () => {
       'src/index.ts',
       'src/tools/*',
       'runtime/http/*',
-      'runtime/py/',
+      'py/dsh_runtime',
       'extension/dsh_blender_bridge/',
       'lib/',
     ]) {

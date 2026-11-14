@@ -5,23 +5,28 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const PY = path.join(ROOT, 'runtime', 'py')
+const PY = path.join(ROOT, 'py', 'dsh_runtime')
 const manifest = JSON.parse(readFileSync(path.join(PY, 'modules.json'), 'utf8'))
 const failures = []
 for (const [name, domain] of Object.entries(manifest.modules || {})) {
   if (!domain || domain === '.') failures.push(name + ': invalid domain ' + JSON.stringify(domain))
   const file = path.join(PY, String(domain), name + '.py')
   if (!existsSync(file)) failures.push(name + ': missing ' + path.relative(ROOT, file))
-  if (existsSync(path.join(ROOT, 'runtime', name + '.py')))
-    failures.push(name + ': flat shim still exists')
+  if (existsSync(path.join(PY, name + '.py'))) failures.push(name + ': flat shim still exists')
 }
 for (const domain of manifest.domains || []) {
   const dir = path.join(PY, domain)
   if (!existsSync(path.join(dir, '__init__.py')))
     failures.push('domain ' + domain + ': missing __init__.py')
 }
-const flat = readdirSync(path.join(ROOT, 'runtime')).filter((f) => f.endsWith('.py'))
-if (flat.length) failures.push('runtime/*.py not empty: ' + flat.join(', '))
+for (const dir of [path.join(ROOT, 'runtime'), path.join(ROOT, 'py')]) {
+  if (!existsSync(dir)) continue
+  const flat = readdirSync(dir).filter((f) => f.endsWith('.py'))
+  if (flat.length) failures.push(path.relative(ROOT, dir) + '/*.py not empty: ' + flat.join(', '))
+}
+const pkgSiblings = readdirSync(path.join(ROOT, 'py')).filter((f) => f !== 'dsh_runtime')
+if (pkgSiblings.length)
+  failures.push('py/ must contain only dsh_runtime/: ' + pkgSiblings.join(', '))
 if (!/modules\.json/.test(readFileSync(path.join(ROOT, 'runtime', 'paths.ts'), 'utf8'))) {
   failures.push('runtime/paths.ts does not reference modules.json')
 }

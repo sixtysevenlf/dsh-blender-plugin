@@ -49,7 +49,7 @@ def _st_checks(ctx: Any) -> None:
     D = _os.path.join(tmp, "D_far.blend")
     ST_BLENDS.update({"dir": tmp, "A": A, "B": B, "C": C, "D": D})
     print("== audit 文件级算子自检（C1/C2）；API 来自 %s ==" % ST_API_SRC)
-    st_check("api_present", ST_API is not None, "拿不到 K.dsh_audit_api，也无法从 runtime/py/core/audit.py 加载")
+    st_check("api_present", ST_API is not None, "拿不到 K.dsh_audit_api，也无法从 py/dsh_runtime/core/audit.py 加载")
 
     # ---- 合成四个 .blend（会话里留一份与 B 相同位置的参照件，供 ⑤ 会话侧对照）----
     st_clean_scene()

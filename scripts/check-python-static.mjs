@@ -5,7 +5,7 @@
  * Ruff is the authoritative "real error" check for every tracked Python file.
  * There is no checked-in baseline: every violation fails the gate. Pyright is
  * intentionally narrow: it checks only the pure-logic modules listed in
- * pyrightconfig.python.json. It is not a claim that runtime/py is fully typed.
+ * pyrightconfig.python.json. It is not a claim that py/dsh_runtime is fully typed.
  *
  * The scope itself is part of the gate: every tracked .py file must live under
  * one of PYTHON_ROOTS, and every pyright include must exist and be unique.
@@ -29,7 +29,7 @@ const PYTHON =
   (fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : process.platform === 'win32' ? 'python' : 'python3')
 
 export const PYTHON_ROOTS = [
-  'runtime/py',
+  'py/dsh_runtime',
   'runtime/vision/worker',
   'tests',
   'extension/dsh_blender_bridge',

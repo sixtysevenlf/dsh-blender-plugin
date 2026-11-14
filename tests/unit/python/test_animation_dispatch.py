@@ -11,10 +11,10 @@ import pytest
 
 @pytest.fixture(scope="module")
 def api(booted_runtime):
-    import runtime.py.animation as animation
+    import dsh_runtime.animation as animation
 
     assert hasattr(animation, "animation")
-    from runtime.py.animation.animation_impl import api as api_module
+    from dsh_runtime.animation.animation_impl import api as api_module
 
     assert hasattr(api_module, "ANIMATION_VERSION")
     kernel = __import__("sys").modules["dsh_rt_kernel"]

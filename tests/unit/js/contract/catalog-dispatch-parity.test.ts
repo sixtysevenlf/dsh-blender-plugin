@@ -7,7 +7,7 @@ import { catalogPayload } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 // parity gate: the human-readable catalog (runtime/catalog/data.ts) and the
-// literal Python dispatch tables (runtime/py/**) must stay in lockstep. The link
+// literal Python dispatch tables (py/dsh_runtime/**) must stay in lockstep. The link
 // layer is config/contracts.json (family -> python table + declared extras/
 // aliases); scripts/catalog_dispatch_keys.py collects the literal dict keys with
 // the Python ast module (no import, no bpy). Host-side families and both-side
@@ -290,7 +290,7 @@ describe('catalog <-> Python dispatch parity', () => {
     const root = fixtureContracts({
       ghost: {
         kind: 'local-dict',
-        file: 'runtime/py/does_not_exist.py',
+        file: 'py/dsh_runtime/does_not_exist.py',
         function: 'ghost_dispatch',
         var: 'ops',
       },
@@ -299,21 +299,21 @@ describe('catalog <-> Python dispatch parity', () => {
     expect(run.status).toBe(1)
     const parsed = JSON.parse(run.stdout) as Extraction
     expect(parsed.errors[0]).toContain('file not found')
-    expect(parsed.errors[0]).toContain('runtime/py/does_not_exist.py')
+    expect(parsed.errors[0]).toContain('py/dsh_runtime/does_not_exist.py')
   })
 
   it('rejects a table that is not a literal dict', () => {
     const root = fixtureContracts({
       ghost: {
         kind: 'local-dict',
-        file: 'runtime/py/ghost.py',
+        file: 'py/dsh_runtime/ghost.py',
         function: 'ghost_dispatch',
         var: 'not_ops',
       },
     })
-    fs.mkdirSync(path.join(root, 'runtime', 'py'), { recursive: true })
+    fs.mkdirSync(path.join(root, 'py', 'dsh_runtime'), { recursive: true })
     fs.writeFileSync(
-      path.join(root, 'runtime', 'py', 'ghost.py'),
+      path.join(root, 'py', 'dsh_runtime', 'ghost.py'),
       "def ghost_dispatch():\n    ops = {'a': 1}\n    return {}\n",
     )
     const run = runExtractor(root)

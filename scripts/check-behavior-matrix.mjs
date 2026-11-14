@@ -535,7 +535,7 @@ const SOURCE_PATH = new RegExp(
 const LINE_SUFFIX = /^\d+(?:-\d+)?$/
 const SYMBOL_SUFFIX = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 const ROOT_PATH =
-  /^(src|runtime|extension|tests|scripts|docs|config|package.json|AGENTS.md|MIGRATIONS.md|CHANGELOG.md|README.md|pyproject.toml)/
+  /^(src|runtime|py|extension|tests|scripts|docs|config|package.json|AGENTS.md|MIGRATIONS.md|CHANGELOG.md|README.md|pyproject.toml)/
 
 function checkSourceText(label, text) {
   const seen = new Set()

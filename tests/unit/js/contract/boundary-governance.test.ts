@@ -21,7 +21,7 @@ describe('python import boundary governance', () => {
   it('declares runtime domains, addon assets, and addon panels contracts', () => {
     const text = read(PYPROJECT)
     expect(text).toContain('[tool.importlinter]')
-    expect(text).toContain('root_packages = ["runtime.py", "dsh_blender_bridge"]')
+    expect(text).toContain('root_packages = ["dsh_runtime", "dsh_blender_bridge"]')
     expect(text).toContain('include_external_packages = true')
 
     const blocks = contracts(text)
@@ -30,7 +30,7 @@ describe('python import boundary governance', () => {
     const runtime = blocks.find((block) => block.includes('runtime domains are independent'))
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
-    expect(runtime).toContain('containers = ["runtime.py"]')
+    expect(runtime).toContain('containers = ["dsh_runtime"]')
     expect(runtime).toContain(
       'layers = ["core | geometry | assembly | render | export | animation"]',
     )

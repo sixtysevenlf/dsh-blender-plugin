@@ -9,7 +9,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SELFTEST = ROOT / "runtime" / "py" / "render" / "qc_render_impl" / "selftest.py"
+SELFTEST = ROOT / "py" / "dsh_runtime" / "render" / "qc_render_impl" / "selftest.py"
 
 
 def imported_names(tree):

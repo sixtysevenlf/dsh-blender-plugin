@@ -68,7 +68,7 @@ Layout:
 - runtime/gateway/: the Gateway process, addon WebSocket channel, ownership, and lifecycle;
 - runtime/transport/: frames, sockets, protocol helpers;
 - contract tables: `config/contracts.json` is the catalog <-> Python link layer (described in section 8); there is no separate runtime contract-table directory;
-- runtime/py/: the Blender-side Python library described below;
+- py/dsh_runtime/: the Blender-side Python library described below;
 - native/win-hidden-desktop/: the C++17 hidden-desktop helper used by Windows virtual-gui. `npm run build:win-helper` builds it into `native/win-hidden-desktop/out/` (gitignored); releases stage the binary under `vendor/win-hidden-desktop/`, so published packages contain the binary but not the C++ source.
 
 Runtime dependency directions are frozen in `eslint.config.mjs`: each runtime
@@ -161,7 +161,7 @@ behaviour (one beauty output, no manifest, no cache lookup).
 - Executor (`runtime/core/queue/spawn-executor.ts`): with passes, `buildJobArgs` writes two
   fixed files into the job temp dir — `render_passes.py` (the embedded script exported as
   `RENDER_PASSES_PY` by `runtime/core/queue/render-passes-script.ts`; it lives in TypeScript
-  because `runtime/py/*` is a registered Python domain with a frozen module list) and
+  because `py/dsh_runtime/*` is a registered Python domain with a frozen module list) and
   `render-config.json` (passes, frames, outdir, camera, resolution, samples, engine, format) —
   then launches `blender -b --factory-startup <file> --python render_passes.py -- <config>`.
   This branch forwards no caller Python and no `--python-expr`, and adds no `-s/-e/-a`.
@@ -241,9 +241,9 @@ a visible-coverage/median-depth approximation, reported as such, never a hidden-
 
 ### Animation analysis (animation family)
 
-`runtime/py/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation.py` facade
+`py/dsh_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation.py` facade
 (exports `ANIMATION_VERSION`) and the `animation_impl/` package (common, plan, metrics, report,
-selftest, help, api). `runtime/py/modules.json` registers the module and `pyproject.toml` adds
+selftest, help, api). `py/dsh_runtime/modules.json` registers the module and `pyproject.toml` adds
 `animation` to the exhaustive import-linter layer, so the domain is a sibling of the other five with
 no cross-domain imports. `animation_report` samples the evaluated depsgraph frame by frame
 (`Object.matrix_world`, `PoseBone.matrix`) — never `Action.fcurves` — and restores
@@ -263,7 +263,7 @@ the normal write gate. Limits (240 samples, 16 objects / 16 contact bones / 16 i
 64 bones / 64 contact intervals / 64 intersection pairs, 240 reference frames, 200k triangles per
 frame) and the metric definitions are documented in [docs/animation-analysis.md](animation-analysis.md).
 
-## 4. Python domain library (runtime/py/)
+## 4. Python domain library (py/dsh_runtime/)
 
 Python code is grouped by domain, not by a flat file list:
 
@@ -275,17 +275,17 @@ Python code is grouped by domain, not by a flat file list:
 - animation: animation_report, animation_selftest, animation_help (evaluated-depsgraph sampling,
   root motion, joints, contacts, intersections, reference trajectories).
 
-runtime/py/modules.json is the only module registry. It maps public module names to domain and
+py/dsh_runtime/modules.json is the only module registry. It maps public module names to domain and
 implementation paths. runtime/paths.ts, offline_bootstrap.py, and the layout tests read that registry;
 there is no second hand-written table and no flat runtime/<name>.py fallback.
 
-Public facade modules keep the stable name at runtime/py/<domain>/<name>.py. They are small: they use
-the shared runtime/py/_facade.py helper and re-export the implementation package. The implementation
+Public facade modules keep the stable name at py/dsh_runtime/<domain>/<name>.py. They are small: they use
+the shared py/dsh_runtime/_facade.py helper and re-export the implementation package. The implementation
 lives in the sibling <name>_impl/ package. The public path, preload name, and K.dsh_<name>_api entry are
 the contract; the facade is the stable entry, not a temporary shim.
 
 The six domains are independent siblings, and the layers contract is exhaustive: a module under
-`runtime/py` that is not listed there fails `npm run check:python-imports` until its domain is
+`py/dsh_runtime` that is not listed there fails `npm run check:python-imports` until its domain is
 declared. `_facade` is the only declared exception.
 
 ## 5. Blender addon (extension/dsh_blender_bridge/)
@@ -339,7 +339,7 @@ Three layers, with a different job each:
   resets the scene per test, writes JSON, and the host pytest launcher asserts the report.
 
 Python static checks are part of the same quality surface: ruff over every tracked Python root
-(`runtime/py`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
+(`py/dsh_runtime`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
 pyright scope over pure-logic runtime modules. The pyright scope is explicit; it is not a claim that
 all runtime Python is typed. There is no checked-in ruff baseline: every violation fails the gate.
 
@@ -362,7 +362,7 @@ These are the rules that protect the architecture:
   check:function-budget fails on an unregistered, unclassified, expired, or stale entry, and cannot
   waive a function over 120 lines; the classes are dispatch-table, linear-pipeline, generated-catalog,
   orchestration, formatting, validation, parsing, and integration-io (see [Exceptions](#exceptions)).
-- runtime/py implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
+- py/dsh_runtime implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
   size exceptions live in config/exceptions.json (kind=file-budget, with reason/owner/reviewBy) and are
   checked by npm run check:exceptions; the plan catalog data table runtime/catalog/data.ts is the
   single registered one.
@@ -375,19 +375,19 @@ These are the rules that protect the architecture:
 
 Python scope and import boundaries are enforced at three points:
 
-- `npm run check:python-static` runs ruff over every tracked Python root (`runtime/py`, `tests`,
+- `npm run check:python-static` runs ruff over every tracked Python root (`py/dsh_runtime`, `tests`,
   `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), asserts that every tracked `.py`
   lives under one of those roots, and asserts that every include in `pyrightconfig.python.json` and
   `pyrightconfig.extension.json` exists, is a file, and is unique. There is no ruff baseline and no
   per-file waiver.
 - `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. The six
   runtime domains (`core`, `geometry`, `assembly`, `render`, `export`, `animation`) are independent siblings,
-  and the layers contract is exhaustive: a module under `runtime/py` that is not listed fails the
+  and the layers contract is exhaustive: a module under `py/dsh_runtime` that is not listed fails the
   contract. `_facade` is the only declared exception because it resolves targets dynamically. The two
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means
-  registering it in `runtime/py/modules.json` and in the layers contract; the exhaustive check fails
+  registering it in `py/dsh_runtime/modules.json` and in the layers contract; the exhaustive check fails
   until both are updated. Do not add a per-file waiver: fix the import instead.
 
 TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:

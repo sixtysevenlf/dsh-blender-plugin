@@ -10,7 +10,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-API = ROOT / "runtime" / "py" / "render" / "qc_impl" / "api.py"
+API = ROOT / "py" / "dsh_runtime" / "render" / "qc_impl" / "api.py"
 
 
 def source():

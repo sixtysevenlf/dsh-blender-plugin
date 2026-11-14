@@ -113,9 +113,9 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 
 ## Boundary rules
 
-- Every tracked Python file must live under one of the static roots: `runtime/py`, `tests`,
+- Every tracked Python file must live under one of the static roots: `py/dsh_runtime`, `tests`,
   `extension/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
-  root and domain; a new domain must be registered in `runtime/py/modules.json` and in the import-linter
+  root and domain; a new domain must be registered in `py/dsh_runtime/modules.json` and in the import-linter
   layers contract in `pyproject.toml`.
 - `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that
   does not exist. `npm run check:python-imports` runs the import-linter contracts: runtime domains stay

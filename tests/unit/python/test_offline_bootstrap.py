@@ -9,7 +9,7 @@ _num(v, name, ...) and asm_export raised TypeError).
 Defect 2 (the flat runtime directory hosting the real uv_tools.py / generator.py
 was not on the module search path) was fixed by the manifest and is now
 moot: both modules now live in geometry and every flat file is gone, so the
-bootstrap resolves modules only through runtime/py/modules.json.
+bootstrap resolves modules only through py/dsh_runtime/modules.json.
 
 These tests are static / import-only; the real Blender run is covered by
 tests/e2e/blender and the E2E job.
@@ -18,8 +18,8 @@ import importlib.util
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-BOOTSTRAP = os.path.join(ROOT, "runtime", "py", "core", "offline_bootstrap.py")
-PY = os.path.join(ROOT, "runtime", "py")
+BOOTSTRAP = os.path.join(ROOT, "py", "dsh_runtime", "core", "offline_bootstrap.py")
+PY = os.path.join(ROOT, "py", "dsh_runtime")
 
 
 def _load_bootstrap():
@@ -48,7 +48,7 @@ def test_domain_lookup_is_registry_only():
     bootstrap = _load_bootstrap()
     found = bootstrap._find_module("assembly", bootstrap.RT)
     assert found is not None
-    assert found.replace(os.sep, "/").endswith("runtime/py/assembly/assembly.py")
+    assert found.replace(os.sep, "/").endswith("py/dsh_runtime/assembly/assembly.py")
     # Unknown names and unregistered flat paths are not guessed from directories.
     assert bootstrap._find_module("uv_tools_flat_xyz", bootstrap.RT) is None
     assert bootstrap._find_module("dry_run", bootstrap.RT) is None
@@ -61,7 +61,7 @@ def test_manifest_is_primary_registry():
     assert modules is not None
     assert modules["assembly"] == "assembly"
     assert modules["generator"] == "geometry"
-    root = bootstrap._runtime_root(bootstrap.RT)
+    root = bootstrap._package_root(bootstrap.RT)
     for name, dom in modules.items():
-        expected = os.path.join(root, "py", dom, name + ".py")
+        expected = os.path.join(root, "dsh_runtime", dom, name + ".py")
         assert bootstrap._find_module(name, bootstrap.RT) == expected, name

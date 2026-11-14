@@ -253,7 +253,7 @@ for (const c of cycles) failures.push('import 环: ' + c.join(' -> '))
 // src 与 runtime 的 TypeScript、addon 的 Python 单文件 ≤600 行；
 // 例外只来自 config/exceptions.json 的 kind=file-budget 条目（reason/owner/reviewBy
 // 由 check:exceptions 校验），脚本内不再维护内联白名单。runtime/ext 是第三方
-// 生成代码，不在本预算范围。runtime/py 的 Blender 侧脚本库
+// 生成代码，不在本预算范围。py/dsh_runtime 的 Blender 侧脚本库
 // 使用 1000 行预算（单体函数本身较宽），同样禁止继续膨胀。
 const LINE_BUDGET = 600
 const PY_LINE_BUDGET = 1000
@@ -319,7 +319,7 @@ const budgetReport = {
   violations: budgetViolations,
 }
 const pyBudgetFiles = []
-walkSource(path.join(ROOT, 'runtime', 'py'), pyBudgetFiles, ['.py'])
+walkSource(path.join(ROOT, 'py', 'dsh_runtime'), pyBudgetFiles, ['.py'])
 const pyBudgetViolations = []
 for (const file of pyBudgetFiles) {
   const key = rel(file)

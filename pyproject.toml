@@ -27,15 +27,15 @@ select = ["E9", "F63", "F7", "F82", "F401", "F811", "F821", "F823"]
 
 [tool.importlinter]
 # Python import boundaries are enforced by scripts/check-python-imports.mjs.
-# New domains under runtime/py must be listed in the layers contract or the
+# New domains under py/dsh_runtime must be listed in the layers contract or the
 # exhaustive check fails; there are no per-file waivers.
-root_packages = ["runtime.py", "dsh_blender_bridge"]
+root_packages = ["dsh_runtime", "dsh_blender_bridge"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "runtime domains are independent"
 type = "layers"
-containers = ["runtime.py"]
+containers = ["dsh_runtime"]
 layers = ["core | geometry | assembly | render | export | animation"]
 exhaustive = true
 # _facade resolves its targets dynamically, so the static graph cannot see them.

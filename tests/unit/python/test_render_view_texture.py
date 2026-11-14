@@ -18,7 +18,7 @@ import pytest
 bpy_stub.install()
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-VIEW_PATH = ROOT / "runtime" / "py" / "render" / "view.py"
+VIEW_PATH = ROOT / "py" / "dsh_runtime" / "render" / "view.py"
 
 
 def _load_view():

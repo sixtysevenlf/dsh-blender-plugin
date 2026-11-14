@@ -197,9 +197,9 @@ describe('macOS branch (runs only on macOS)', () => {
 })
 
 // issue #94: the kernel injects `__file__` so the facades can walk up to the
-// plugin root and import `runtime.py._facade`. A host path handed to a Blender
+// package root and import `dsh_runtime._facade`. A host path handed to a Blender
 // process on another OS (WSL host + Windows Blender) makes that walk fail with
-// "No module named 'runtime'". Both injection sites must go through the same
+// "No module named 'dsh_runtime'". Both injection sites must go through the same
 // host→Blender mapping the rest of the runtime uses.
 describe('kernel injection uses the Blender-side path form (issue #94)', () => {
   it('emits the mapped form for injectModule and preloadChunk', async () => {
@@ -229,14 +229,14 @@ describe('kernel injection uses the Blender-side path form (issue #94)', () => {
     expect(api).not.toContain('JSON.stringify(file)')
   })
 
-  it('hands the runtime dir to Python in the same form', async () => {
-    const { PATH_HELPERS, HERE } = await import('../../../runtime/paths.js')
+  it('hands the Python package root to Python in the same form', async () => {
+    const { PATH_HELPERS, PY_ROOT } = await import('../../../runtime/paths.js')
     const { blenderPath } = await import('../../../runtime/config.js')
     const src = read('runtime/paths.ts')
-    expect(src).toContain('JSON.stringify(blenderPath(HERE))')
+    expect(src).toContain('JSON.stringify(blenderPath(PY_ROOT))')
     const m = /K\.runtime_dir = ("[^\n]*")/.exec(PATH_HELPERS)
     expect(m, 'PATH_HELPERS must still publish K.runtime_dir').not.toBeNull()
-    expect(JSON.parse((m as RegExpExecArray)[1])).toBe(blenderPath(HERE))
+    expect(JSON.parse((m as RegExpExecArray)[1])).toBe(blenderPath(PY_ROOT))
   })
 })
 
