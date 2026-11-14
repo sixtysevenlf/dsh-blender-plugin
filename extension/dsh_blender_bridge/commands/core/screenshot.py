@@ -38,19 +38,23 @@ def _session_root(server=None):
 
 
 def _kernel_view_api():
-    """Return the kernel-installed view API, or None when it was never preloaded."""
+    """Return the kernel's view API (K.api("render.view")), or None when unavailable."""
     kernel = sys.modules.get("dsh_rt_kernel")
     if kernel is None:
         return None
-    return getattr(kernel, "dsh_view_api", None)
+    try:
+        api = kernel.api("render.view")
+    except Exception:
+        return None
+    return api if isinstance(api, dict) else None
 
 
 def _session_view_api(server=None):
     """Import the view module from the session root; no kernel required.
 
     Paused read-only captures run while no host code executes, so the capture must
-    not depend on ``K.dsh_view_api`` having been installed by a preload. When the
-    root is unknown, fall back to the kernel table (pre-settings sessions).
+    not depend on the kernel having installed a view table. When the root is
+    unknown, fall back to the kernel API (pre-settings sessions).
     """
     root = _session_root(server)
     if not root:

@@ -9,40 +9,16 @@ every _rec also reports through ctx.check.
 import hashlib
 import json
 import os
-import sys
-
-HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-RT = os.path.normpath(os.path.join(HERE, "..", "runtime"))
-LOAD_ORDER = ("kit.py", "assembly.py", "audit.py", "contract.py", "clearance.py", "gate.py",
-              "imgtools.py", "calib.py", "mesh_fix.py", "evalharness.py")
+from support_api import ensure_kernel  # 3.1：K.api 地址访问
 
 
 def _ensure_kernel():
-    """preload 已注入就用现成的；否则按依赖序自己 exec（独立跑也能自检）。"""
-    import types
-    K = sys.modules.get("dsh_rt_kernel")
-    if K is None:
-        K = types.ModuleType("dsh_rt_kernel")
-        sys.modules["dsh_rt_kernel"] = K
-    if getattr(K, "dsh_eval_api", None) is not None:
-        return K
-    for nm in LOAD_ORDER:
-        p = os.path.join(RT, nm)
-        if not os.path.isfile(p):
-            continue
-        try:
-            with open(p, "r", encoding="utf-8") as fh:
-                src = fh.read()
-            exec(compile(src, p, "exec"), {"__name__": nm[:-3], "__file__": p})
-        except Exception:
-            pass
-    return sys.modules["dsh_rt_kernel"]
+    """preload 已注入就用现成的；否则从包根自举（3.1：K.api 地址访问）。"""
+    return ensure_kernel(["core.evalharness"])
 
 
 K = _ensure_kernel()
-API = getattr(K, "dsh_eval_api", None)
-if API is None:
-    API = getattr(K, "dsh_evalharness_api", None)
+API = K.api("core.evalharness")
 
 
 def call(op, *args, **kw):
@@ -55,7 +31,7 @@ def call(op, *args, **kw):
 def _safe(op, *args, **kw):
     try:
         if not callable(API):
-            return {"ok": False, "error": "K.dsh_eval_api 不存在"}
+            return {"ok": False, "error": "dsh_runtime.core.evalharness 不存在"}
         return call(op, *args, **kw)
     except Exception as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300])}
@@ -112,7 +88,7 @@ def test_evalharness(ctx):
     global _CTX
     _CTX = ctx
     if API is None:
-        return {"ok": False, "error": "K.dsh_eval_api 不存在（preload 带 evalharness）", "evidence": EVID}
+        return {"ok": False, "error": "dsh_runtime.core.evalharness 不存在（preload 带 evalharness）", "evidence": EVID}
     user_before = _user_objects()
     h = _safe("help", {})
     _rec("api.version", h.get("version") == 1, version=h.get("version"))

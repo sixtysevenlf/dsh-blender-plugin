@@ -98,7 +98,7 @@ def test_read_only_capture_delegates_to_the_shared_kernel(monkeypatch):
         }
 
     kernel = types.ModuleType("dsh_rt_kernel")
-    kernel.dsh_view_api = {"capture": capture}
+    kernel.api = lambda addr: {"capture": capture} if addr == "render.view" else None
     monkeypatch.setitem(sys.modules, "dsh_rt_kernel", kernel)
     server = _server()
     response = server.execute_command({

@@ -14,6 +14,7 @@ import json
 import math
 import os
 import sys
+from support_api import api_of  # 3.1：K.api 地址访问
 
 FAILS = []
 OKS = []
@@ -36,8 +37,8 @@ def _repo_root():
 def _load_api():
     """Use the preloaded kernel API, else boot kit.py + import the facade in place."""
     K = sys.modules.get("dsh_rt_kernel")
-    if K is not None and hasattr(K, "dsh_animation_api"):
-        return K, K.dsh_animation_api
+    if K is not None and (api_of(K, "animation.animation") is not None):
+        return K, K.api("animation.animation")
     import types
     if K is None:
         K = types.ModuleType("dsh_rt_kernel")
@@ -50,7 +51,7 @@ def _load_api():
     if root not in sys.path:
         sys.path.insert(0, root)
     importlib.import_module("dsh_runtime.animation.animation")
-    return K, K.dsh_animation_api
+    return K, K.api("animation.animation")
 
 
 def _mk_box(name, size, loc):

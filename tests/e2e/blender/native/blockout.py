@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import time
+from support_api import api_of  # 3.1：K.api 地址访问
 
 OKS, FAILS = [], []
 _CTX = None
@@ -57,8 +58,8 @@ def test_blockout(ctx):
     _CTX = ctx
     K = ctx.K
     t_start = time.perf_counter()
-    api = getattr(K, "dsh_blockout_api", None)
-    check("K.dsh_blockout_api 已注册", api is not None, "preload 里要带 blockout")
+    api = api_of(K, "geometry.blockout")
+    check("dsh_runtime.geometry.blockout 已注册", api is not None, "preload 里要带 blockout")
     if api is None:
         return finish(t_start, api=None)
 
@@ -126,7 +127,7 @@ def test_blockout(ctx):
     rv = r.get("render") or {}
     check("B1 render ok:true", rv.get("ok") is True, rv.get("error"))
     via = rv.get("via")
-    qc_available = hasattr(K, "dsh_qc_render_api")
+    qc_available = (api_of(K, "render.qc_render") is not None)
     check("B2 via 合法（preload 有 qc_render 时必须走 qc_render）",
           via == "qc_render" if qc_available else via in ("qc_render", "internal"), via)
     views = rv.get("views") or []

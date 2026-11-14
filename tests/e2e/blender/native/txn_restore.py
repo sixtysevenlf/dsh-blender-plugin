@@ -33,19 +33,15 @@ def J(s):
         return {"_raw": str(s)}
 
 
-def _api(attr, modname):
+def _api(addr):
+    """模块 API：K.api(addr)（3.1 唯一入口）；未加载时返回 None，由调用方报可读错误。"""
     K = sys.modules.get("dsh_rt_kernel")
-    api = getattr(K, attr, None) if K is not None else None
-    if api:
-        return api, K
-    d = getattr(K, "runtime_dir", None) if K is not None else None
-    if d and os.path.isfile(os.path.join(str(d), modname + ".py")):
-        p = os.path.join(str(d), modname + ".py")
-        with open(p, encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": "dsh_" + modname, "__file__": p})
-        return getattr(K, attr, None), K
-    return None, K
+    if K is None:
+        return None, None
+    try:
+        return K.api(addr), K
+    except Exception:
+        return None, K
 
 
 def call(fn, *a, **kw):
@@ -86,10 +82,10 @@ def test_txn_restore(ctx):
     outdir = str(ctx.test_dir).replace("\\", "/")
     os.makedirs(outdir, exist_ok=True)
 
-    api, K = _api("dsh_txn_api", "txn")
+    api, K = _api("core.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-              "failures": [{"name": "load_txn_api", "detail": "K.dsh_txn_api 缺失"}],
+              "failures": [{"name": "load_txn_api", "detail": "dsh_runtime.core.txn 缺失"}],
               "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
 

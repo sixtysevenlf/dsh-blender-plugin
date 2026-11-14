@@ -17,10 +17,10 @@ from support import PREFIX, chk
 
 def t_rectify_and_polyline():
     """照片透视校正（四角单应）与折线族拟合（更强形状族 + K 扫描）。"""
-    img = getattr(U.K, "dsh_img_api", None)
-    v = getattr(U.K, "dsh_vehicle_api", None)
+    img = U.api("render.imgtools")
+    v = U.api("assembly.vehicle")
     if img is None or v is None:
-        raise RuntimeError("模块没注入：K.dsh_img_api / K.dsh_vehicle_api")
+        raise RuntimeError("模块没注入：render.imgtools / assembly.vehicle")
     prof = [(0, 400, 110, 600), (400, 430, 110, 780), (900, 470, 289, 900), (1400, 560, 110, 925),
             (1900, 760, 110, 900), (2400, 760, 110, 880), (2900, 560, 110, 900), (3400, 470, 289, 925),
             (3900, 430, 110, 780), (4300, 400, 110, 600)]
@@ -40,9 +40,9 @@ def t_rectify_and_polyline():
 
 def t_feature_lines():
     """特征线层：折痕落在指定高度/位置；凹陷按 A/B 量出真实收窄；横向线自动插站。"""
-    v = getattr(U.K, "dsh_vehicle_api", None)
+    v = U.api("assembly.vehicle")
     if v is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api")
+        raise RuntimeError("模块没注入：assembly.vehicle")
     prof = [(0, 400, 110, 600), (400, 430, 110, 780), (900, 470, 289, 900), (1400, 560, 110, 925),
             (1900, 760, 110, 900), (2400, 760, 110, 880), (2900, 560, 110, 900), (3400, 470, 289, 925),
             (3900, 430, 110, 780), (4300, 400, 110, 600)]
@@ -74,9 +74,9 @@ def t_feature_lines():
 
 def t_crease_radius():
     """圆角特征线：radius_mm 走 Bevel 权重 + Bevel 修改器（真半径圆弧，而非折痕权重近似）。"""
-    v = getattr(U.K, "dsh_vehicle_api", None)
+    v = U.api("assembly.vehicle")
     if v is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api")
+        raise RuntimeError("模块没注入：assembly.vehicle")
     prof = [(0, 400, 110, 600), (400, 430, 110, 780), (900, 470, 289, 900), (1400, 560, 110, 925),
             (1900, 760, 110, 900), (2400, 760, 110, 880), (2900, 560, 110, 900), (3400, 470, 289, 925),
             (3900, 430, 110, 780), (4300, 400, 110, 600)]
@@ -101,9 +101,9 @@ def t_crease_radius():
 
 def t_shape_layer():
     """通用还原方法层：类别协议齐全 + 旋转体通路 + 委托量具/放样仍可用。"""
-    sh = getattr(U.K, "dsh_shape_api", None)
+    sh = U.api("geometry.shapegen")
     if sh is None:
-        raise RuntimeError("模块没注入：K.dsh_shape_api（preload 里加 shapegen？）")
+        raise RuntimeError("模块没注入：geometry.shapegen（preload 里加 shapegen？）")
     st = sh("selftest", {})
     chk("shape 自检（类别协议无缺项 + 旋转体）", bool(st.get("ok")), (st.get("evidence") or {}).get("missing_fields"))
     chk("类别数 >= 8（vehicle/humanoid/furniture/hull/aircraft/rotational/weapon/generic…）",
@@ -134,10 +134,10 @@ def t_shape_layer():
 def t_shape_extensions():
     """通用还原扩展：自定义/非对称截面（翼型）· 圆角 G2 控制 · 旋转体多体量装配。"""
     import bpy  # noqa: F401
-    v = getattr(U.K, "dsh_vehicle_api", None)
-    sh = getattr(U.K, "dsh_shape_api", None)
+    v = U.api("assembly.vehicle")
+    sh = U.api("geometry.shapegen")
     if v is None or sh is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api / K.dsh_shape_api")
+        raise RuntimeError("模块没注入：assembly.vehicle / geometry.shapegen")
     prof = [(0, 400, 110, 600), (900, 470, 289, 900), (1900, 760, 110, 900), (2900, 560, 110, 900), (4300, 400, 110, 600)]
     sts = [{"x_mm": float(x), "z_top_mm": float(zt), "z_bottom_mm": float(zb), "half_w_mm": float(hw)}
            for (x, zt, zb, hw) in prof]

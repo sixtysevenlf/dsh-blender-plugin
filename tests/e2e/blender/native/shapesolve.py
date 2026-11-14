@@ -8,31 +8,17 @@ ctx.test_dir, and the archived main_safe/HEADLESS/sys.exit tail is gone.
 
 import json
 import os
-import sys
 import tempfile
-
-HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-RT = os.path.normpath(os.path.join(HERE, "..", "runtime"))
+from support_api import ensure_kernel  # 3.1：K.api 地址访问
 
 
 def _ensure_kernel():
-    import types
-    K = sys.modules.get("dsh_rt_kernel")
-    if K is None:
-        K = types.ModuleType("dsh_rt_kernel")
-        sys.modules["dsh_rt_kernel"] = K
-    if getattr(K, "dsh_shapesolve_api", None) is not None:
-        return K
-    for nm in ("kit.py", "shapesolve.py"):
-        p = os.path.join(RT, nm)
-        with open(p, "r", encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": nm[:-3], "__file__": p})
-    return sys.modules["dsh_rt_kernel"]
+    """preload 已注入就用现成的；否则从包根自举（3.1：K.api 地址访问）。"""
+    return ensure_kernel(["geometry.shapesolve"])
 
 
 K = _ensure_kernel()
-API = K.dsh_shapesolve_api
+API = K.api("geometry.shapesolve")
 
 
 def call(op, **kw):

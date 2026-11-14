@@ -18,6 +18,7 @@ from support_audit_review import (
     mesh_info,
     shell_of,
 )
+from support_api import api_of  # 3.1：K.api 地址访问
 
 
 # ------------------------------------------------------------------ A. 孤立点
@@ -326,15 +327,21 @@ def test_calib_capture_rule(ctx):
         all("error" in (x.get("why_missed") or "") for x in brows), [x.get("why_missed") for x in brows])
     # ② 模块直接抽掉（原始现场：print 没注入 ⇒ 旧代码仍报 8/8）
     kern = __import__("sys").modules.get("dsh_rt_kernel")
-    saved = getattr(kern, "dsh_print_api", None)
-    had = hasattr(kern, "dsh_print_api")
+    real_api = getattr(kern, "api", None) if kern is not None else None
+    had = api_of(kern, "export.printcheck") is not None
+
+    def _without_print(addr):
+        if addr == "export.printcheck":
+            raise AttributeError("simulated missing export.printcheck")
+        return real_api(addr)
+
     try:
         if had:
-            delattr(kern, "dsh_print_api")
+            kern.api = _without_print
         miss = c("run", {"ids": ["thin_wall"]})
     finally:
         if had:
-            kern.dsh_print_api = saved
+            kern.api = real_api
     mrow = (miss.get("defects") or [{}])[0]
     ctx.check("E 缺模块：print 模块不在 ⇒ thin_wall 不算被捕获（回归：旧口径报 8/8）",
         mrow.get("caught") is not True and mrow.get("naive_caught") is True, mrow)

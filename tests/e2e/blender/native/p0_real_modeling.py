@@ -50,7 +50,7 @@ def test_p0_real_modeling(ctx):
     sc.render.filepath = ref_path
     bpy.ops.render.render(write_still=True)
 
-    IMG = ctx.K.dsh_img_api
+    IMG = ctx.K.api("render.imgtools")
     d0 = IMG('digest', {'path': ref_path, 'out_dir': OUT + '/digest', 'attach': 1})
     rec('digest_noscale', {'ok': d0.get('ok'), 'verdict': d0.get('verdict'), 'bbox': (d0.get('silhouette') or {}).get('bbox_px'), 'aspect': (d0.get('silhouette') or {}).get('aspect_wh'), 'numbers_len': len(d0.get('numbers') or [])})
     bb = (d0.get('silhouette') or {}).get('bbox_px') or [0,0,1,1]
@@ -66,7 +66,7 @@ def test_p0_real_modeling(ctx):
         for jj in range(4):
             parts.append({'id': 'p%d%d' % (i,jj), 'prim': 'box', 'size_mm': [180, 120, 80], 'at_mm': [i*220-220, jj*160-240, 40]})
     t0 = time.time()
-    bo = ctx.K.dsh_blockout_api('base', {'name':'e2e12', 'units':'mm', 'parts': parts, 'collection':'BO_e2e12',
+    bo = ctx.K.api("geometry.blockout")('base', {'name':'e2e12', 'units':'mm', 'parts': parts, 'collection':'BO_e2e12',
         'render': {'engine':'workbench','res':[512,512],'views':'auto3','sheet':True,'via':'auto'},
         'export': {'glb': OUT + '/e2e12.glb'}, 'audit': True})
     rec('blockout', {'ok': bo.get('ok'), 'objects': len(bo.get('parts') or []), 'tris': bo.get('total_tris'), 'ms': bo.get('ms'), 'views': [(v.get('name'), v.get('ms'), v.get('bytes')) for v in ((bo.get('render') or {}).get('views') or [])], 'glb': bo.get('export'), 'wall_ms': int((time.time()-t0)*1000)})
@@ -76,11 +76,11 @@ def test_p0_real_modeling(ctx):
     base = add_cube('BASE', (3.0,1.2,0.1), (0,0,-0.05))
     a = add_cube('A', (1.0,1.0,1.0), (0,0,0.5))
     b = add_cube('B', (1.0,1.0,1.0), (0.998,0,0.5))
-    t0 = time.time(); s1 = ctx.K.dsh_assembly_api('scan', {'objects': ['A','B'], 'spec': {}, 'limit': 0, 'summary_only': False})
+    t0 = time.time(); s1 = ctx.K.api("assembly.assembly")('scan', {'objects': ['A','B'], 'spec': {}, 'limit': 0, 'summary_only': False})
     rec('scan_clash', {'ok': s1.get('ok'), 'verdict': s1.get('verdict'), 'counts': s1.get('counts'), 'pairs': [{k: p.get(k) for k in ('a','b','class','depth_mm','volume_mm3','declared')} for p in (s1.get('pairs') or [])][:4], 'ms': s1.get('ms'), 'wall_ms': int((time.time()-t0)*1000)})
     b.location.x = 1.01
     bpy.context.view_layer.update()
-    s2 = ctx.K.dsh_assembly_api('scan', {'objects': ['A','B'], 'spec': {}, 'limit': 0, 'summary_only': False})
+    s2 = ctx.K.api("assembly.assembly")('scan', {'objects': ['A','B'], 'spec': {}, 'limit': 0, 'summary_only': False})
     rec('scan_gap', {'ok': s2.get('ok'), 'verdict': s2.get('verdict'), 'counts': s2.get('counts'), 'ms': s2.get('ms')})
 
     ok = bool(d0.get('ok')) and bool(d1.get('ok')) and d1.get('verdict') == 'ready_for_spec' and bool(bo.get('ok')) \

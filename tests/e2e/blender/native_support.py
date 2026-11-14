@@ -27,6 +27,19 @@ import bpy
 _REPO = Path(__file__).resolve().parents[3]
 
 
+def _address_table():
+    """Short module name → "<domain>.<module>", straight from modules.json."""
+    manifest = _REPO / "py" / "dsh_runtime" / "modules.json"
+    try:
+        modules = json.loads(manifest.read_text(encoding="utf-8"))["modules"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    return {name: "%s.%s" % (domain, name) for name, domain in modules.items()}
+
+
+_ADDRESSES = _address_table()
+
+
 def reset_scene():
     """Factory-reset the scene and restore metric units.
 
@@ -89,11 +102,14 @@ class Context:
         return True
 
     def api(self, name):
-        attr = "dsh_%s_api" % name
-        api = getattr(self.K, attr, None)
-        if api is None:
-            raise AssertionError("kernel has no %s; preload %r" % (attr, name))
-        return api
+        """API for an address ("render.qc") or a short module name ("qc") — 3.1: K.api(addr)."""
+        addr = name if "." in name else _ADDRESSES.get(name)
+        if addr is None:
+            raise AssertionError("unknown module %r; register it in py/dsh_runtime/modules.json" % (name,))
+        try:
+            return self.K.api(addr)
+        except Exception as exc:
+            raise AssertionError("K.api(%r) 不可用：%s；preload 里要带这个地址" % (addr, exc)) from None
 
     @staticmethod
     def parse(raw):
@@ -109,19 +125,6 @@ class Context:
             raise AssertionError("API %r has no method %r" % (api, key))
         return self.parse(api[key](*args, **kwargs))
 
-    def load_flat(self, filename):
-        """Execute a runtime module file the way the old cases did.
-
-        This preserves the legacy cases that deliberately load module bodies
-        directly (geo_selftest, plan_selftest) instead of relying on preloads.
-        """
-        path = self.repo_root / "runtime" / filename
-        if not path.is_file():
-            raise AssertionError("runtime module missing: %s" % path)
-        namespace = {"K": self.K, "__name__": path.stem, "__file__": str(path)}
-        source = path.read_text(encoding="utf-8")
-        exec(compile(source, str(path), "exec"), namespace)
-        return namespace
 
     def scene_snapshot(self):
         return {
