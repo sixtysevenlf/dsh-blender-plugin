@@ -11,6 +11,10 @@
 
 约定：kit 只放"**每个模块都要写一遍**"的东西；领域逻辑一律留在各模块。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import os
 import sys

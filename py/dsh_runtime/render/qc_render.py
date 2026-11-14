@@ -5,6 +5,10 @@
 平铺 runtime/qc_render.py shim、K.dsh_qc_render_api 仍从本文件进入。原文件 3.4k 行，
 按视角/锁/投影/设备/逐部件/主流程/自检/dispatch 拆开，避免单文件继续膨胀。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import importlib
 import os
 import sys

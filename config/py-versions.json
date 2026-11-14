@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "modules": {
+    "animation": {
+      "version": "1.0.0",
+      "sha256": "0b5c6b9f5d821e4626b05108f78f497192bd2e9b0a34235a6012fd517a0e9733"
+    },
+    "assembly": {
+      "version": "1.0.0",
+      "sha256": "4d0f9c04111b6c0d9ae2fc2887d43d824ca859c5ef4544873f6bb48bc5b118df"
+    },
+    "audit": {
+      "version": "1.0.0",
+      "sha256": "55e41d884e6f266dffa526ea64ea87a9f5ab23d7e3e87861944717e2032e8f6b"
+    },
+    "blockout": {
+      "version": "1.0.0",
+      "sha256": "0f4adacf8168034a58d7c790e841883cb208f4d6f6e6915417bdb4164a12127f"
+    },
+    "calib": {
+      "version": "1.0.0",
+      "sha256": "b9497bcdf81870740520ea929535b1b2770de73513e9a533f8e61a49a8b98272"
+    },
+    "clearance": {
+      "version": "1.0.0",
+      "sha256": "383eca1f4ff2acc94f3bfc4c3fde31bd0b450426dcf6a3282370aac78219a296"
+    },
+    "contract": {
+      "version": "1.0.0",
+      "sha256": "ebc8350e55c16577733f140a09a5008bf611d1aa460cbc772de61b9f322d7879"
+    },
+    "deliver": {
+      "version": "1.0.0",
+      "sha256": "c1983a152802f159fd450a6454be0d3c74fe7d77267eb7edfd334f0de1d0157b"
+    },
+    "evalharness": {
+      "version": "1.0.0",
+      "sha256": "c5b80c43289ea252c3e90363bcaf145742089fea96c8db74821ea1db79eb1789"
+    },
+    "faceeval": {
+      "version": "1.0.0",
+      "sha256": "16032fccb424691345cc72f5348ef0f44b7bf2c572b3bb905bdd8baa4966c25f"
+    },
+    "gate": {
+      "version": "1.0.0",
+      "sha256": "982a24209015725b1455f241bdbdd209287e22c143405bd8c632adad893f4fb3"
+    },
+    "generator": {
+      "version": "1.0.0",
+      "sha256": "d216c09e731a177a797ffa8659f593636f96fd2f868e088def2e926dd174bba9"
+    },
+    "geo": {
+      "version": "1.0.0",
+      "sha256": "d494d346c57cbf3ad4471affb48c508080491af65757fa5484a119d688b43905"
+    },
+    "human": {
+      "version": "1.0.0",
+      "sha256": "6b1fbf6235d3e8e449f31dbc4febb1ef008ad4319f0c3022a989b0e023e7f1ff"
+    },
+    "imgtools": {
+      "version": "1.0.0",
+      "sha256": "7ee5eff54058320c013d16149a174df2e228a2922caef8c377ea5bd6446bf9bd"
+    },
+    "kit": {
+      "version": "1.0.0",
+      "sha256": "fcc86b65e633f5754a190e5d530e82dfd2df57c1a38267769ac8728763956a8d"
+    },
+    "material": {
+      "version": "1.0.0",
+      "sha256": "d86d30dbb6d741744bcb2e55436466e385f727004c1300af4342920459d8ce1f"
+    },
+    "mesh_fix": {
+      "version": "1.0.0",
+      "sha256": "c0775ba8aea3a59d49f9d30925f4c9df979c6ee916f13ffe7cf8b459a140c2ed"
+    },
+    "montage": {
+      "version": "1.0.0",
+      "sha256": "15d5f2fb3794fd64ed0eb7c7e41e876033c6c10ef5c76f27fc1ff95cad965aac"
+    },
+    "motion": {
+      "version": "1.0.0",
+      "sha256": "214f33c49fc176c6e5c9eb4aa376d4ea1755aeeb98ee24b14b178a44a725e1d2"
+    },
+    "offline_bootstrap": {
+      "version": "1.0.0",
+      "sha256": "ff870ad2455dc89890a8d8456be0934541e8e22f8e97c7ffc60595a996959ff1"
+    },
+    "open3d_check": {
+      "version": "1.0.0",
+      "sha256": "193bc1f305aa6d7d97bcfa429a4e6a532db60e40e7b3fe27796242a98f7369ed"
+    },
+    "perf": {
+      "version": "1.0.0",
+      "sha256": "b582b01faa336e520eefcd61e620d3301015b798e9d77eaa4db12279c4bed8ed"
+    },
+    "pipeline": {
+      "version": "1.0.0",
+      "sha256": "4d6cb64edc6128bd84307b4861e9a9fec55d522ab3a0f97109c6e3390f399293"
+    },
+    "planner": {
+      "version": "1.0.0",
+      "sha256": "fdb3fc343dceabb6d5807adcd5bcf12c865f163236212d8cfaa9e0322dd56ef0"
+    },
+    "presets": {
+      "version": "1.0.0",
+      "sha256": "5e4cf7f07d12762f13b4f85d699f2ae03f747305482d47fab72f20ec792f1887"
+    },
+    "printcheck": {
+      "version": "1.0.0",
+      "sha256": "db58333af6d133f5963530906a9f9326235baa4a75554490ef7449226094da17"
+    },
+    "qc": {
+      "version": "1.0.0",
+      "sha256": "a205d1bc260eb3beeb5f6213ec2f4c364fdd2469d08c778148924ea81914f340"
+    },
+    "qc_render": {
+      "version": "1.0.0",
+      "sha256": "b3a541cf477e5efde1500a16bd433360ec40a527a34f4adc2233dd7693ef57f5"
+    },
+    "render_guard": {
+      "version": "1.0.0",
+      "sha256": "87aa512bd471cc92626f513fed4f25b562828895d89a8674aedbb01f5446ee3e"
+    },
+    "runner": {
+      "version": "1.0.0",
+      "sha256": "cc5164f650e8eabe4da7a5af5998b903fb9c36ca1cc5350363d89ab79ea169fe"
+    },
+    "sculpt": {
+      "version": "1.0.0",
+      "sha256": "98ccf9dc3f49c0e3b296f4f8c8e062d0ac4e12f70b637d2d499ee40d5d1bd871"
+    },
+    "shapegen": {
+      "version": "1.0.0",
+      "sha256": "4b13a140d1ce4b1760d8cb4d20bd9c16f8dd295dce77078fa132d7352580b64d"
+    },
+    "shapesolve": {
+      "version": "1.0.0",
+      "sha256": "4438617503d46bbb1d685b74387a002ce79d20434dc90e88ebe5c00517eacdd8"
+    },
+    "surface": {
+      "version": "1.0.0",
+      "sha256": "d8682e3152ec10bb3cc3dd203200bc744f681747a749848a775ad884bc964679"
+    },
+    "sweep": {
+      "version": "1.0.0",
+      "sha256": "d87b4978f707209193c2bb7b380c0b78df55a90c787aaf43386aa0482c090d85"
+    },
+    "txn": {
+      "version": "1.0.0",
+      "sha256": "7f65022b0ff36a50bad46623a5bbb982e7151f2d4b94149daee7bd1b3e6ceb2a"
+    },
+    "uv_tools": {
+      "version": "1.0.0",
+      "sha256": "784a32168dc58b0735e52bed20281602e10afd22f0183fb2ce973df48917e5a1"
+    },
+    "vehicle": {
+      "version": "1.0.0",
+      "sha256": "cf348d9c08dae784bdc0bf2582dfbb69feccf21fccb7c3e03f9cecad9dec4f39"
+    },
+    "view": {
+      "version": "1.0.0",
+      "sha256": "2b8115e594bc0603374217cc5fb9da9f9f28c3d920c92d0d94e7dfd9e2196e8d"
+    },
+    "visualreport": {
+      "version": "1.0.0",
+      "sha256": "001d190ee17797284a08de47f1058f2ea176d424f8ee64909c5a2da753edd321"
+    },
+    "worker": {
+      "version": "1.0.0",
+      "sha256": "8df863d5776c61d6fbe935f8fab6a7ce6188cf9090bcea18971a90e48c3fd801"
+    }
+  }
+}

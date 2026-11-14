@@ -19,6 +19,10 @@ ops：
 ⚠ 适用边界（写进 shape_help）：凡"有明确外轮廓、能用正交视图描述"的物体都适用；
 不适用：没有外轮廓的（布料/毛发/流体/烟）、靠内部结构定义的（多孔晶格/拓扑优化件）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 
 SHAPE_VERSION = 2  # v2：新增 S0 草稿评估（shape_draft / shape_draft_check）

@@ -14,6 +14,9 @@
 串行语义：一次只处理一个请求；长代码会占住 worker（这是"热"的代价，也是安全的来源）。
 """
 
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import base64
 import io
 import json

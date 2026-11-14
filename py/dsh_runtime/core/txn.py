@@ -55,6 +55,10 @@ API 挂 K.dsh_txn_api。设计取舍（按外部反馈"没有事务/回滚"落�
     K.dsh_txn_api["edit_check"]("render", {"view": "iso", "note": "头进去了"})
     K.dsh_txn_api["edit_accept"]("iso 视角比对目标：榫头进 12mm，方向对，无脱离")
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy
 import json
 import os

@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 """Open3D 外部通路（位于 py/dsh_runtime/export/）：被引擎当脚本调用，也可 import 复用 main()。"""
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import sys
 

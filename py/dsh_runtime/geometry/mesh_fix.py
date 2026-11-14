@@ -14,6 +14,10 @@ ops：
 "前后缺陷计数"，且只有 nonmanifold_edges + degenerate_faces 明显下降才算 ok=true（否则 ok=false +
 说明为什么没修动）。改前要回退点请用 blender_session(action="txn", op="snapshot")（对象级 mark/revert 不含拓扑）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 

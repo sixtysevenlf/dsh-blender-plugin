@@ -19,6 +19,10 @@
       py/dsh_runtime/<领域>/<name>.py 查找（现在没有扁平 <name>.py 兜底）。
       加载后 API 挂在 K.dsh_<name>_api 上，与在线路径**同一个契约**。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import os
 import sys

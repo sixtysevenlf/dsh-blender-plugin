@@ -13,6 +13,10 @@ API 挂 K.dsh_preset_api；工具入口 blender_op。
         "SCENE"            → 套到 scene 属性
         省略 targets         → 只返回 dry_run 预览（不写）
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy
 import json
 import os

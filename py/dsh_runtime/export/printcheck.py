@@ -17,6 +17,10 @@ v1.0.5（issue #14）：悬垂默认**排除贴床面** —— 平底零件不�
     贴床面单列 bed_area_mm2；老口径（含贴床面）保留在 overhang_area_incl_bed_mm2，
     exclude_bed=False 可整体回退。判据见 print_overhang 的 docstring 与 print_help 的 bed_caliber。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 

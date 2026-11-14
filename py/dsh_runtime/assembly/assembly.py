@@ -5,6 +5,10 @@
 runtime/assembly.py shim、K.dsh_assembly_api 仍从本文件进入。实现包保持原函数顺序与
 全局名，避免把 4k 行单文件继续堆在领域包根。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import importlib
 import os
 import sys

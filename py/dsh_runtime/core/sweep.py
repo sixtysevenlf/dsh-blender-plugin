@@ -14,6 +14,10 @@ ops：
 **先算后建**：sweep_build 默认先跑 sweep_analyze；弯折半径 < 型材半宽 时直接拒（force=true 才硬做），
 因为"扫出来自交"在几何上不可修 —— 这和契约层的 destructive_guard 是同一套纪律。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 

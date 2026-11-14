@@ -31,6 +31,10 @@ vs Manifold 1.77 s）。本插件是 bpy 原生路线，用户机器上两侧都
       产出一份回执（对象数/名字/面数/包围盒），所以"脚本沉默"不会变成"没有证据"。
     * 退出码非 0 或抛异常 → 直接 ok:false 并把 stderr 尾巴带回来（不许静默成功）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import os
 import shutil

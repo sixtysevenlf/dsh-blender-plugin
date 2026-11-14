@@ -20,6 +20,10 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 跑法（native E2E）：tests/e2e/blender/native/evalharness.py 由
     tests/e2e/blender/native_runner.py 执行；host 入口 tests/e2e/blender/test_native_e2e.py。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 import os

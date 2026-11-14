@@ -14,6 +14,10 @@ ops：
 经典关节高度（头顶=0，脚底=7.5 头身，单位=头高）：
     下巴 1.0 · 肩 1.5 · 胸 2.0 · 腰 3.0 · 胯 3.75 · 膝 5.5 · 踝 7.3 · 脚底 7.5
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 
 import bpy

@@ -4,6 +4,10 @@
 公开契约：headless preload 按文件名 animation 加载本文件，K.dsh_animation_api
 从本文件进入；实现在 py/dsh_runtime/animation/animation_impl/。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import importlib
 import os
 import sys

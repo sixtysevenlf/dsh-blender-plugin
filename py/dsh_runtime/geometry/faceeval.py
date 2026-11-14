@@ -7,6 +7,10 @@ landmarks（像素坐标，上原点）由调用方给 —— 模型自己标，
 ops: face_ratios / face_compare / face_selftest / face_help
 ⚠ 经典比例是参考值：风格/年龄/种族不同要按项目在 spec 里覆盖 canon/tol。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 
 FACE_VERSION = 1

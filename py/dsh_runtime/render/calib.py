@@ -13,6 +13,10 @@
     blender_run(kind="headless", preload="calib", script='print("HEADLESS " + K.dsh_calib_api("run", {}))')
 或 plan：blender_op(op="calib_run")   （会自己起无头进程）
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import time
 

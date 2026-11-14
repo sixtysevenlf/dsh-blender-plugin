@@ -19,6 +19,10 @@ ops：
 **硬规则**：preset 名写错 ⇒ 回允许列表；参数名写错 ⇒ 回"不认识的参数"；bake 前没有 UV ⇒ ok=false
 并指路 uv_smart_project；bake 走 Cycles（会临时切引擎，结束还原）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 import os

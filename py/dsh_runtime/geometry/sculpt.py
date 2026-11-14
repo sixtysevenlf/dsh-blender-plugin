@@ -32,6 +32,10 @@ API 挂 K.dsh_sculpt_api；入口：
 （cells = Π(dim/v)，超 max_cells 就报错并给出可用尺寸，而不是让 Blender 卡到超时）。
 雕刻改拓扑后对象级 mark/revert 回不去 —— 要回退请用 blender_session(action="txn", op="snapshot")。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 import time

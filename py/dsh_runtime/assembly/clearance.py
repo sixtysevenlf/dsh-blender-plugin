@@ -8,6 +8,10 @@
 样板（JSON / API / dispatch / BVH / 采样 / 单位）**全部来自共享内核 kit**（K.dsh_kit）；
 本模块只留领域逻辑 —— 这是内核化转换的第一个样板（252 行 → 约 130 行，回执键与判定逐字节不变）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import sys
 

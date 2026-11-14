@@ -25,6 +25,10 @@ API 挂 K.dsh_shapesolve_api：solve / selftest / help（模块尾部 _KIT.regis
 
 无头跑法：tests/e2e/blender/native/shapesolve.py（由 tests/e2e/blender/native_runner.py 执行）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 import os

@@ -14,6 +14,10 @@ ops：
 "允许值 [..]"，而不是让 Blender 抛一句看不懂的错。
 **副作用**：UV 算子要进 EDIT 模式并全选面 —— 本模块在 finally 里恢复原对象/原模式/原选择。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import math
 

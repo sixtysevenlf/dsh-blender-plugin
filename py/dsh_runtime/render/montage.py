@@ -13,6 +13,10 @@ API 挂 K.dsh_montage_api；qc_render_views 的 args.sheet=N 会自动调用它�
 
 自带：网格线、每格编号（3×5 点阵字）、可选标尺（scale_m=每格宽度代表的米数）与每格指标表。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy
 import hashlib
 import json

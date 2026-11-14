@@ -19,6 +19,10 @@
 
 API 挂 K.dsh_render_guard；install() 幂等（重复调用不会重复注册 handler）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import os
 import sys

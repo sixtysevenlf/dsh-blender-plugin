@@ -19,6 +19,10 @@
 ⚠ 边界：@引用只在**本模块解析**（即可供 pipe_* 与走 pipe_run 的链使用）；
   单发 plan op 不会自动解引用 —— 那是引擎路由层的事，留待后续（避免动脆弱的写路径）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import json
 import sys
 import time

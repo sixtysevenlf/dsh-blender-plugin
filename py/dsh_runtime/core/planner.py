@@ -31,6 +31,10 @@ plan 结构（JSON）：
   ]
 }
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy, json, math, time
 
 PLAN_VERSION = 1

@@ -10,6 +10,10 @@
   dsh_opt_analyze()    对象合并候选分析（预计节省多少 ms/轮）
   dsh_opt_join()       按安全规则执行合并（dry_run 默认 True）
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy, json, time
 from collections import defaultdict
 

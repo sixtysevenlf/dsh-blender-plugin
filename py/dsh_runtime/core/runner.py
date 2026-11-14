@@ -23,6 +23,10 @@ measure 里可写：
     ns["violations"]  违规量 list 或 dict（>0 视为违规，供 penalize 用）
 namespace 预置：bpy / K / math / random / numpy(np) / i / frac / st / penalize / anneal / record
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy, json, math, random, time, traceback
 
 RUNNER_VERSION = 3
