@@ -8,7 +8,7 @@
 
 ### Requirement: The Blender-side library loads through Python's import system
 
-After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require earlier host code execution or a previously installed shared kernel. The directory inserted on `sys.path` MUST contain the package and nothing else.
+After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require earlier host code execution or a previously installed shared kernel. The directory inserted on `sys.path` MUST contain the package and nothing else: the shipped layout guarantees it, and the addon does not police a root announced by a peer.
 
 #### Scenario: Import works without the shared kernel
 
