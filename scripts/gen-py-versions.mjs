@@ -45,7 +45,9 @@ export function readModules(root = DEFAULT_ROOT) {
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (error) {
-    throw new Error('cannot read ' + PACKAGE_DIR + '/modules.json: ' + String(error), { cause: error })
+    throw new Error('cannot read ' + PACKAGE_DIR + '/modules.json: ' + String(error), {
+      cause: error,
+    })
   }
   const modules = parsed && typeof parsed.modules === 'object' ? parsed.modules : null
   if (!modules || Array.isArray(modules) || !Object.keys(modules).length) {
@@ -72,7 +74,14 @@ export function resolveEntry(root, domain, name) {
   }
   if (fs.existsSync(asPackage.file) && fs.statSync(asPackage.file).isFile()) return asPackage
   throw new Error(
-    'module ' + name + ' (' + domain + ') has no entry: tried ' + asFile.key + ' and ' + asPackage.key,
+    'module ' +
+      name +
+      ' (' +
+      domain +
+      ') has no entry: tried ' +
+      asFile.key +
+      ' and ' +
+      asPackage.key,
   )
 }
 
@@ -87,9 +96,9 @@ export function moduleEntries(root = DEFAULT_ROOT) {
       const resolved = resolveEntry(root, domain, name)
       return { name, domain, key: resolved.key, file: resolved.file }
     })
-  return [{ name: 'modules.json', domain: '', key: 'modules.json', file: path.join(pkg, 'modules.json') }].concat(
-    entries,
-  )
+  return [
+    { name: 'modules.json', domain: '', key: 'modules.json', file: path.join(pkg, 'modules.json') },
+  ].concat(entries)
 }
 
 export function readModuleVersion(file) {
@@ -151,7 +160,12 @@ export function checkVersions(root = DEFAULT_ROOT) {
     }
     if (old.version !== entry.version) {
       failures.push(
-        name + ': version changed ' + String(old.version) + ' -> ' + entry.version + ' — regenerate the freeze',
+        name +
+          ': version changed ' +
+          String(old.version) +
+          ' -> ' +
+          entry.version +
+          ' — regenerate the freeze',
       )
     } else if (old.sha256 !== entry.sha256) {
       failures.push(

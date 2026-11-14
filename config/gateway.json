@@ -7,10 +7,7 @@
   "addon": {
     "protocol": 13,
     "version": "2.1.0",
-    "kinds": [
-      "user-gui",
-      "virtual-gui"
-    ],
+    "kinds": ["user-gui", "virtual-gui"],
     "wsPath": "/addon",
     "heartbeatMs": 15000,
     "deadMs": 45000,
@@ -20,15 +17,76 @@
     "defaultPort": 39877
   },
   "handshake": {
-    "requiredFields": [
-      "instanceId",
-      "kind",
-      "version",
-      "protocol",
-      "project",
-      "capabilities"
-    ],
+    "requiredFields": ["instanceId", "kind", "version", "protocol", "project", "capabilities"],
     "instanceId": "stable per Blender process",
     "project": "bpy.data.filepath or empty string"
+  },
+  "settings": {
+    "ackTimeoutMs": 20000,
+    "schema": {
+      "type": "object",
+      "required": ["runtime"],
+      "additionalProperties": true,
+      "properties": {
+        "runtime": {
+          "type": "object",
+          "required": ["root", "form", "manifest", "versions", "manifest_ms"],
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "type": "string",
+              "enum": ["posix", "drive", "unc"]
+            },
+            "manifest": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^(modules\\.json|([a-z]+)/([a-z0-9_]+)\\.py|([a-z]+)/([a-z0-9_]+)/__init__\\.py)$": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            },
+            "versions": {
+              "type": "object",
+              "patternProperties": {
+                "^[a-z0-9_]+$": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "manifest_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "import_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "env": {
+          "type": "object"
+        },
+        "diagnostics": {
+          "type": "object"
+        },
+        "features": {
+          "type": "object"
+        },
+        "engine": {
+          "type": "object"
+        },
+        "capture": {
+          "type": "object"
+        }
+      }
+    }
   }
 }

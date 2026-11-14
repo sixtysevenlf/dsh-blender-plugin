@@ -69,6 +69,42 @@ export function validateGatewaySchema(config) {
   const gateway = config.gateway
   if (!gateway || typeof gateway !== 'object' || !isPositiveInteger(gateway.defaultPort))
     failures.push('gateway.defaultPort must be a positive integer')
+  const settings = config.settings
+  if (!settings || typeof settings !== 'object') {
+    failures.push('settings must be an object')
+  } else {
+    if (!isPositiveInteger(settings.ackTimeoutMs)) {
+      failures.push('settings.ackTimeoutMs must be a positive integer')
+    } else if (isPositiveInteger(addon && addon.deadMs) && settings.ackTimeoutMs >= addon.deadMs) {
+      failures.push('settings.ackTimeoutMs must be less than addon.deadMs')
+    }
+    const schema = settings.schema
+    if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+      failures.push('settings.schema must be an object')
+    } else {
+      if (schema.type !== 'object') failures.push("settings.schema.type must be 'object'")
+      if (!Array.isArray(schema.required) || !schema.required.includes('runtime'))
+        failures.push('settings.schema.required must include runtime')
+      const runtime = schema.properties && schema.properties.runtime
+      if (!runtime || typeof runtime !== 'object') {
+        failures.push('settings.schema.properties.runtime must be an object')
+      } else {
+        if (runtime.type !== 'object')
+          failures.push("settings.schema.properties.runtime.type must be 'object'")
+        const form = runtime.properties && runtime.properties.form
+        if (!form || !Array.isArray(form.enum) || form.enum.join(',') !== 'posix,drive,unc')
+          failures.push('settings.schema.properties.runtime.form.enum must be posix/drive/unc')
+        const manifest = runtime.properties && runtime.properties.manifest
+        if (
+          !manifest ||
+          !manifest.patternProperties ||
+          typeof manifest.additionalProperties !== 'boolean'
+        )
+          failures.push('settings.schema.properties.runtime.manifest must pin its key pattern')
+      }
+    }
+  }
+
   const handshake = config.handshake
   if (!handshake || typeof handshake !== 'object') {
     failures.push('handshake must be an object')
@@ -100,6 +136,27 @@ function header(hash) {
   ]
 }
 
+/** Render one JSON value as a Python literal (dicts, lists, strings, bools, numbers). */
+export function pyLiteral(value, indent = 0) {
+  const pad = ' '.repeat(indent)
+  const inner = ' '.repeat(indent + 4)
+  if (value === null) return 'None'
+  if (typeof value === 'boolean') return value ? 'True' : 'False'
+  if (typeof value === 'number') return String(value)
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]'
+    const items = value.map((item) => inner + pyLiteral(item, indent + 4))
+    return '[\n' + items.join(',\n') + ',\n' + pad + ']'
+  }
+  const entries = Object.entries(value)
+  if (entries.length === 0) return '{}'
+  const items = entries.map(
+    ([key, item]) => inner + JSON.stringify(key) + ': ' + pyLiteral(item, indent + 4),
+  )
+  return '{\n' + items.join(',\n') + ',\n' + pad + '}'
+}
+
 function renderTs(config, hash) {
   const addon = config.addon
   const fields = config.handshake.requiredFields
@@ -121,6 +178,15 @@ function renderTs(config, hash) {
     'export const HANDSHAKE_REQUIRED_FIELDS = [' +
       fields.map((field) => "'" + field + "'").join(', ') +
       '] as const',
+    'export const SETTINGS_ACK_TIMEOUT_MS = ' + config.settings.ackTimeoutMs,
+    'export const SETTINGS_SCHEMA = ' +
+      JSON.stringify(config.settings.schema, null, 2) +
+      ' as const',
+    '',
+    'export type SettingsForm = ' +
+      config.settings.schema.properties.runtime.properties.form.enum
+        .map((form) => "'" + form + "'")
+        .join(' | '),
     '',
   ].join('\n')
 }
@@ -151,6 +217,8 @@ function renderPy(config, hash) {
       fields.map(quote).join(', ') +
       (fields.length === 1 ? ',' : '') +
       ')',
+    'SETTINGS_ACK_TIMEOUT_MS = ' + config.settings.ackTimeoutMs,
+    'SETTINGS_SCHEMA = ' + pyLiteral(config.settings.schema),
     '',
   ].join('\n')
 }

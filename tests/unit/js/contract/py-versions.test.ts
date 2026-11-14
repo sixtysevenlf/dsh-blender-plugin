@@ -3,7 +3,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { checkVersions, writeVersions, VERSIONS_FILE } from '../../../../scripts/gen-py-versions.mjs'
+import {
+  checkVersions,
+  writeVersions,
+  VERSIONS_FILE,
+} from '../../../../scripts/gen-py-versions.mjs'
 
 const ROOT = path.resolve(__dirname, '../../../..')
 
@@ -15,7 +19,11 @@ function seedTree(): string {
   fs.mkdirSync(path.join(pkg, 'render', 'pkgmod'), { recursive: true })
   fs.writeFileSync(
     path.join(pkg, 'modules.json'),
-    JSON.stringify({ version: 1, domains: ['core', 'render'], modules: { one: 'core', pkgmod: 'render' } }),
+    JSON.stringify({
+      version: 1,
+      domains: ['core', 'render'],
+      modules: { one: 'core', pkgmod: 'render' },
+    }),
   )
   fs.writeFileSync(path.join(pkg, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
   fs.writeFileSync(path.join(pkg, 'render', 'pkgmod', '__init__.py'), '__version__ = "2.0.0"\n')
@@ -44,9 +52,11 @@ describe('config/py-versions.json freeze', () => {
     writeVersions(root)
     edit(path.join(root, 'py', 'dsh_runtime', 'core', 'one.py'), '"""one."""', '"""one changed."""')
     const failures = checkVersions(root)
-    expect(failures.some((line) => line.startsWith('one: content changed at __version__ = 1.0.0'))).toBe(
-      true,
-    )
+    expect(
+      failures.some((line: string) =>
+        line.startsWith('one: content changed at __version__ = 1.0.0'),
+      ),
+    ).toBe(true)
   })
 
   it('fails when the version is bumped without regenerating', () => {
@@ -54,18 +64,25 @@ describe('config/py-versions.json freeze', () => {
     writeVersions(root)
     edit(path.join(root, 'py', 'dsh_runtime', 'core', 'one.py'), '1.0.0', '1.0.1')
     const failures = checkVersions(root)
-    expect(failures.some((line) => line.startsWith('one: version changed 1.0.0 -> 1.0.1'))).toBe(true)
+    expect(
+      failures.some((line: string) => line.startsWith('one: version changed 1.0.0 -> 1.0.1')),
+    ).toBe(true)
   })
 
   it('fails when a module is added, removed, or loses __version__', () => {
     const root = seedTree()
     writeVersions(root)
-    fs.writeFileSync(path.join(root, 'py', 'dsh_runtime', 'core', 'two.py'), '__version__ = "1.0.0"\n')
+    fs.writeFileSync(
+      path.join(root, 'py', 'dsh_runtime', 'core', 'two.py'),
+      '__version__ = "1.0.0"\n',
+    )
     const modulesFile = path.join(root, 'py', 'dsh_runtime', 'modules.json')
     const manifest = JSON.parse(fs.readFileSync(modulesFile, 'utf8'))
     manifest.modules.two = 'core'
     fs.writeFileSync(modulesFile, JSON.stringify(manifest))
-    expect(checkVersions(root)).toContain('two: unregistered module — run `node scripts/gen-py-versions.mjs`')
+    expect(checkVersions(root)).toContain(
+      'two: unregistered module — run `node scripts/gen-py-versions.mjs`',
+    )
 
     writeVersions(root)
     edit(path.join(root, 'py', 'dsh_runtime', 'core', 'two.py'), '__version__ = "1.0.0"\n', '')
@@ -74,13 +91,21 @@ describe('config/py-versions.json freeze', () => {
 
   it('keeps the committed freeze consistent with modules.json', () => {
     const committed = JSON.parse(fs.readFileSync(path.join(ROOT, VERSIONS_FILE), 'utf8'))
-    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'py', 'dsh_runtime', 'modules.json'), 'utf8'))
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'py', 'dsh_runtime', 'modules.json'), 'utf8'),
+    )
     expect(Object.keys(committed.modules).sort()).toEqual(Object.keys(manifest.modules).sort())
-    for (const [name, entry] of Object.entries(committed.modules as Record<string, { sha256: string }>)) {
-      const file = fs.existsSync(path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py'))
+    for (const [name, entry] of Object.entries(
+      committed.modules as Record<string, { sha256: string }>,
+    )) {
+      const file = fs.existsSync(
+        path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py'),
+      )
         ? path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py')
         : path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name, '__init__.py')
-      expect(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')).toBe(entry.sha256)
+      expect(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')).toBe(
+        entry.sha256,
+      )
     }
   })
 })

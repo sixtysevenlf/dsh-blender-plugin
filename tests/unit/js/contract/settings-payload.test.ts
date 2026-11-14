@@ -1,0 +1,224 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import {
+  buildManifest,
+  buildSettings,
+  settingsFormOf,
+  validateSettings,
+  validateSettingsAck,
+  validateSettingsUpdateAck,
+} from '../../../../runtime/transport/settings.js'
+
+const roots: string[] = []
+
+function scratch(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-payload-'))
+  roots.push(dir)
+  return dir
+}
+
+afterAll(() => {
+  for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true })
+})
+
+function write(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text, 'utf8')
+}
+
+function seedPackage(): string {
+  const dir = scratch()
+  write(
+    path.join(dir, 'modules.json'),
+    JSON.stringify({ version: 1, domains: ['core'], modules: { one: 'core', pkg: 'core' } }),
+  )
+  write(path.join(dir, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
+  write(path.join(dir, 'core', 'pkg', '__init__.py'), '"""pkg."""\n__version__ = "2.0.0"\n')
+  return dir
+}
+
+function sha256(file: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+function runtimePayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    runtime: {
+      root: 'D:\\work\\py',
+      form: 'drive',
+      manifest: { 'modules.json': 'a'.repeat(64) },
+      versions: { one: '1.0.0' },
+      manifest_ms: 12,
+      ...overrides,
+    },
+  }
+}
+
+describe('settingsFormOf', () => {
+  it('classifies drive, unc and posix roots', () => {
+    expect(settingsFormOf('D:\\work\\py')).toBe('drive')
+    expect(settingsFormOf('d:/work/py')).toBe('drive')
+    expect(settingsFormOf('\\\\wsl.localhost\\Ubuntu\\work\\py')).toBe('unc')
+    expect(settingsFormOf('/mnt/d/work/py')).toBe('posix')
+    expect(settingsFormOf('relative/py')).toBe('posix')
+  })
+})
+
+describe('buildManifest', () => {
+  it('hashes modules.json plus both entry forms, with module versions', () => {
+    const dir = seedPackage()
+    const built = buildManifest(dir)
+    expect(Object.keys(built.manifest).sort()).toEqual([
+      'core/one.py',
+      'core/pkg/__init__.py',
+      'modules.json',
+    ])
+    expect(built.manifest['modules.json']).toBe(sha256(path.join(dir, 'modules.json')))
+    expect(built.manifest['core/one.py']).toBe(sha256(path.join(dir, 'core', 'one.py')))
+    expect(built.manifest['core/pkg/__init__.py']).toBe(
+      sha256(path.join(dir, 'core', 'pkg', '__init__.py')),
+    )
+    expect(built.versions).toEqual({ one: '1.0.0', pkg: '2.0.0' })
+    expect(built.manifest_ms).toBeGreaterThanOrEqual(0)
+  })
+
+  it('skips an entry whose file is missing instead of throwing', () => {
+    const dir = seedPackage()
+    fs.rmSync(path.join(dir, 'core', 'one.py'))
+    const built = buildManifest(dir)
+    expect(built.manifest['core/one.py']).toBeUndefined()
+    expect(built.manifest['core/pkg/__init__.py']).toBeDefined()
+  })
+
+  it('returns an empty manifest when modules.json is unreadable', () => {
+    const dir = scratch()
+    const built = buildManifest(dir)
+    expect(built.manifest).toEqual({})
+    expect(built.versions).toEqual({})
+  })
+})
+
+describe('buildSettings on the repository tree', () => {
+  it('covers modules.json and all 42 registered modules with 64-hex digests', () => {
+    const { settings } = buildSettings()
+    const runtime = settings.runtime
+    expect(runtime.root.endsWith('py')).toBe(true)
+    expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
+    expect(runtime.manifest['modules.json']).toMatch(/^[0-9a-f]{64}$/)
+    const moduleKeys = Object.keys(runtime.manifest).filter((key) => key !== 'modules.json')
+    expect(moduleKeys).toHaveLength(42)
+    for (const key of moduleKeys) {
+      expect(key).toMatch(/^[a-z]+\/[a-z0-9_]+(\.py|\/__init__\.py)$/)
+      expect(runtime.manifest[key]).toMatch(/^[0-9a-f]{64}$/)
+    }
+    expect(Object.keys(runtime.versions)).toHaveLength(42)
+    expect(runtime.manifest_ms).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('validateSettings', () => {
+  it('accepts the payload the host builds', () => {
+    expect(validateSettings(buildSettings().settings)).toMatchObject({ ok: true })
+  })
+
+  it('names the missing runtime block', () => {
+    const result = validateSettings({})
+    expect(result).toMatchObject({ ok: false, code: 'missing_field', key: 'settings.runtime' })
+  })
+
+  it('rejects an unknown path form and a non-hex digest', () => {
+    const form = validateSettings(runtimePayload({ form: 'windows' }))
+    expect(form.ok).toBe(false)
+    if (!form.ok) expect(form.message).toContain('posix / drive / unc')
+
+    const digest = validateSettings(runtimePayload({ manifest: { 'modules.json': 'XYZ' } }))
+    expect(digest.ok).toBe(false)
+    if (!digest.ok) expect(digest.key).toBe('settings.runtime.manifest.modules.json')
+  })
+
+  it('rejects a manifest key outside the layout contract', () => {
+    const result = validateSettings(
+      runtimePayload({ manifest: { 'core/one_impl/api.py': 'a'.repeat(64) } }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.message).toContain('不允许字段')
+  })
+
+  it('accepts an unknown top-level key so a newer host can add one', () => {
+    // Forward compatibility: the add-on reports unknown keys as `ignored` with a
+    // reason instead of refusing the whole handshake.
+    expect(validateSettings({ ...runtimePayload(), timeouts: {} })).toMatchObject({ ok: true })
+  })
+
+  it('rejects negative timings', () => {
+    const result = validateSettings(runtimePayload({ manifest_ms: -1 }))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.message).toContain('≥ 0')
+  })
+})
+
+describe('validateSettingsAck', () => {
+  const ack = {
+    applied: ['runtime'],
+    pending: [],
+    ignored: [],
+    failed: [],
+    blocked: [],
+    runtime: {
+      root: 'D:\\work\\py',
+      form: 'drive',
+      manifest_mismatch: [],
+      manifest_ms: 3,
+      import_ms: 4,
+    },
+    loaded_versions: { one: '1.0.0' },
+  }
+
+  it('accepts a well-formed ack and copies arrays', () => {
+    const result = validateSettingsAck(ack)
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.ack.runtime.form).toBe('drive')
+      expect(result.ack.applied).toEqual(['runtime'])
+    }
+  })
+
+  it('rejects a missing runtime block, a bad form and negative timings', () => {
+    expect(validateSettingsAck({ ...ack, runtime: undefined })).toMatchObject({ ok: false })
+    expect(
+      validateSettingsAck({ ...ack, runtime: { ...ack.runtime, form: 'windows' } }),
+    ).toMatchObject({
+      ok: false,
+    })
+    expect(
+      validateSettingsAck({ ...ack, runtime: { ...ack.runtime, manifest_ms: -1 } }),
+    ).toMatchObject({ ok: false })
+  })
+
+  it('rejects malformed bucket entries', () => {
+    expect(validateSettingsAck({ ...ack, failed: [{ key: 'runtime' }] })).toMatchObject({
+      ok: false,
+    })
+    expect(validateSettingsAck({ ...ack, blocked: [{ key: 'engine' }] })).toMatchObject({
+      ok: false,
+    })
+  })
+})
+
+describe('validateSettingsUpdateAck', () => {
+  it('accepts applied keys with optional loaded versions', () => {
+    const result = validateSettingsUpdateAck({
+      applied: ['engine'],
+      failed: [],
+      loaded_versions: { one: '1.0.0' },
+    })
+    expect(result).toMatchObject({ ok: true })
+  })
+
+  it('rejects a missing applied array', () => {
+    expect(validateSettingsUpdateAck({ failed: [] })).toMatchObject({ ok: false })
+  })
+})

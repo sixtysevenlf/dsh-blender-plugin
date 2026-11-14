@@ -102,6 +102,55 @@ function handshake(instanceId: string, protocol = 13): Record<string, unknown> {
   }
 }
 
+/**
+ * Protocol 13 handshake + settings ack. The Gateway registers an instance only
+ * after `settings_ack`, so every test that wants a ready instance goes through
+ * this helper instead of sending a bare handshake.
+ */
+async function handshakeAndAck(
+  app: GatewayApp,
+  conn: Conn,
+  instanceId: string,
+  protocol = 13,
+): Promise<Record<string, unknown>> {
+  send(conn, handshake(instanceId, protocol))
+  const msg = await nextMessage(conn)
+  if (msg.type !== 'handshake_ok') return msg
+  const runtime = (msg.settings as { runtime?: Record<string, unknown> } | undefined)?.runtime || {}
+  send(conn, {
+    type: 'settings_ack',
+    settings: {
+      applied: ['runtime'],
+      pending: [],
+      ignored: [],
+      failed: [],
+      blocked: [],
+      runtime: {
+        root: String(runtime.root || ''),
+        form: String(runtime.form || 'posix'),
+        manifest_mismatch: [],
+        manifest_ms: 1,
+        import_ms: 1,
+      },
+      loaded_versions: (runtime.versions as Record<string, string> | undefined) || {},
+    },
+  })
+  // The host registers the instance when the ack lands; wait for that exact
+  // epoch, otherwise a superseded connection (same instanceId) would pass.
+  const epoch = msg.epoch
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    const ready = app.addonGateway
+      .list()
+      .some((item) => item.instanceId === instanceId && item.ready && item.epoch === epoch)
+    if (ready) return msg
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(
+    'settings_ack was not processed for ' + instanceId + ' (epoch ' + String(epoch) + ')',
+  )
+}
+
 /** Raw upgrade request so the test controls the Origin header. */
 function upgradeStatus(port: number, origin: string): Promise<string> {
   const CRLF = String.fromCharCode(13, 10)
@@ -148,8 +197,7 @@ describe('Gateway addon WebSocket channel', () => {
     const body = (await res.json()) as Record<string, unknown>
     expect(body.ok).toBe(true)
     const conn = await dial(port)
-    send(conn, handshake('inst-a'))
-    expect(await nextMessage(conn)).toMatchObject({
+    expect(await handshakeAndAck(app, conn, 'inst-a')).toMatchObject({
       type: 'handshake_ok',
       protocol: 13,
       instanceId: 'inst-a',
@@ -178,10 +226,8 @@ describe('Gateway addon WebSocket channel', () => {
     const port = await listen(app)
     const a = await dial(port)
     const b = await dial(port)
-    send(a, handshake('inst-a'))
-    await nextMessage(a)
-    send(b, handshake('inst-b'))
-    await nextMessage(b)
+    await handshakeAndAck(app, a, 'inst-a')
+    await handshakeAndAck(app, b, 'inst-b')
 
     await expect(app.addonGateway.send('ping', {})).rejects.toMatchObject({
       code: 'ambiguous_instance',
@@ -202,8 +248,7 @@ describe('Gateway addon WebSocket channel', () => {
     apps.push(app)
     const port = await listen(app)
     const conn = await dial(port)
-    send(conn, handshake('inst-a'))
-    await nextMessage(conn)
+    await handshakeAndAck(app, conn, 'inst-a')
 
     const before = app.addonGateway.list()
     expect(before).toHaveLength(1)
@@ -263,8 +308,7 @@ describe('Gateway addon WebSocket channel', () => {
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
     await new Promise((resolve) => setTimeout(resolve, 120))
 
     const pending = app.addonGateway.send('ping', {}, 5000, { instanceId: 'inst-a' })
@@ -273,8 +317,7 @@ describe('Gateway addon WebSocket channel', () => {
       message: 'instance reconnected',
     })
     const second = await dial(port)
-    send(second, handshake('inst-a'))
-    await nextMessage(second)
+    await handshakeAndAck(app, second, 'inst-a')
     await pendingAssert
     await new Promise((resolve) => setTimeout(resolve, 120))
     expect(first.socket.destroyed).toBe(true)
@@ -286,8 +329,7 @@ describe('Gateway addon WebSocket channel', () => {
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
     const second = await dial(port)
     send(second, handshake('inst-a'))
     // The new socket gets an explicit refusal instead of seizing the instance.
@@ -305,12 +347,10 @@ describe('Gateway addon WebSocket channel', () => {
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
     await new Promise((resolve) => setTimeout(resolve, 120))
     const second = await dial(port)
-    send(second, handshake('inst-a'))
-    await nextMessage(second)
+    await handshakeAndAck(app, second, 'inst-a')
     expect(app.addonGateway.list()).toHaveLength(1)
     expect(app.addonGateway.list()[0].epoch).toBeGreaterThan(1)
     // The new connection receives the next request; the old epoch is gone.
@@ -330,13 +370,11 @@ describe('Gateway addon WebSocket channel', () => {
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
     await new Promise((resolve) => setTimeout(resolve, 120))
 
     const second = await dial(port)
-    send(second, handshake('inst-a'))
-    await nextMessage(second)
+    await handshakeAndAck(app, second, 'inst-a')
     await new Promise((resolve) => setTimeout(resolve, 80))
 
     expect(app.addonGateway.list()).toHaveLength(1)

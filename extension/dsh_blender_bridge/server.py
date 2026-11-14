@@ -18,7 +18,7 @@ import time
 import traceback
 import uuid
 
-from . import transport
+from . import settings_channel, transport
 from .command_registry import (
     COMMAND_NAMES,
     WIRE_SPECS,
@@ -95,6 +95,12 @@ class DSHBlenderBridgeServer(*command_mixins()):
         self._connection_lock = threading.Lock()
         self._project = ""
         self._reported_pause = False
+        # Settings channel (protocol 13): the handshake carries the payload, the
+        # connection thread applies `runtime` and answers `settings_ack`, and the
+        # main-thread timer answers `engine`/`capture` with `settings_update_ack`.
+        self.settings = settings_channel.SettingsChannel(
+            lambda: self._connection_send())
+        self._settings_thread = None
 
     # Credentials live in exactly one place: add-on preferences, with the
     # DSHBB_*/BLENDERMCP_* environment variables as fallback
@@ -184,6 +190,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
             pass
 
         stop_runtime_handlers()
+        self.settings.pending = {}
 
         # Drop any requests that will never be serviced now.
         while True:
@@ -213,7 +220,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
                 with self._connection_lock:
                     self._connection = connection
                 self._send_handshake(connection)
-                self._await_handshake(connection)
+                settings_payload = self._await_handshake(connection)
 
                 self.connected = True
                 self.handshake_error = ""
@@ -223,6 +230,19 @@ class DSHBlenderBridgeServer(*command_mixins()):
                 self._reported_pause = None
                 backoff = RETRY_MIN_SECONDS
                 print("DSH Blender Bridge connected to the DSH Gateway (instance %s)" % _INSTANCE_ID)
+                # Applying the settings (hashing the tree) must not block the read
+                # loop: the Gateway pings every 15 s and drops an add-on silent for
+                # 45 s, and a cold \wsl$ tree can take far longer than that. The
+                # worker answers with `settings_ack`; until it lands the host does
+                # not register the instance, so no command can arrive meanwhile.
+                if isinstance(settings_payload, dict):
+                    self._settings_thread = threading.Thread(
+                        target=self._apply_handshake_settings_async,
+                        args=(settings_payload, connection),
+                        name="dsh-settings-apply",
+                        daemon=True,
+                    )
+                    self._settings_thread.start()
                 self._serve(connection)
             except transport.WebSocketError as exc:
                 print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
@@ -259,7 +279,24 @@ class DSHBlenderBridgeServer(*command_mixins()):
         }
         connection.send_text(json.dumps(handshake, ensure_ascii=False))
 
+    def _apply_handshake_settings_async(self, payload, connection):
+        """Apply the payload off the read loop, then answer `settings_ack`."""
+        try:
+            sent = self._apply_handshake_settings(payload, connection.send_text)
+        except Exception as exc:  # never kill the process from a worker thread
+            traceback.print_exc()
+            print("DSH Blender Bridge: applying handshake settings failed: %s" % str(exc))
+            sent = False
+        if not sent:
+            # The host waits for the ack; without it the instance can never be
+            # registered, so drop the link and let the loop redial.
+            try:
+                connection.close()
+            except Exception:
+                pass
+
     def _await_handshake(self, connection):
+        """Read the Gateway's first frame; return the settings payload, if any."""
         raw = connection.recv_text(timeout=HANDSHAKE_TIMEOUT_SECONDS)
         if raw is None:
             raise transport.WebSocketError("Gateway closed the connection before the handshake reply")
@@ -272,7 +309,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
             raise transport.WebSocketError("Gateway handshake reply must be a JSON object")
         message_type = message.get("type")
         if message_type == "handshake_ok":
-            return
+            # The host ships its settings payload with the ok. It is applied by a
+            # worker thread (see _gateway_loop): hashing here would block the read
+            # loop and starve the Gateway's ping/pong.
+            settings_payload = message.get("settings")
+            if not isinstance(settings_payload, dict):
+                print("DSH Blender Bridge: handshake_ok carried no settings payload")
+                return None
+            return settings_payload
         if message_type == "handshake_error":
             detail = message.get("message") or message.get("code") or "unknown handshake error"
             fix = message.get("fix") or ""
@@ -283,6 +327,22 @@ class DSHBlenderBridgeServer(*command_mixins()):
             raise transport.WebSocketError("Gateway rejected the handshake: %s" % str(detail))
         raise transport.WebSocketError(
             "Gateway sent an unexpected handshake reply type: %r" % message_type)
+
+    def _connection_send(self):
+        """The live connection's writer, or None when there is nothing to write to."""
+        with self._connection_lock:
+            connection = self._connection
+        if connection is None or not self.connected:
+            return None
+        return connection.send_text
+
+    def _apply_handshake_settings(self, payload, send):
+        """Delegate to the settings channel (returns True when the ack went out)."""
+        return self.settings.apply_handshake(payload, send)
+
+    def _flush_pending_settings(self, send=None):
+        """Apply deferred settings keys on the main thread."""
+        self.settings.flush_pending(send)
 
     def _serve(self, connection):
         while self.running:
@@ -376,6 +436,17 @@ class DSHBlenderBridgeServer(*command_mixins()):
             print("DSH Blender Bridge: ignoring a non-object Gateway message")
             return
         message_type = message.get("type")
+        if message_type == "handshake_error":
+            # The Gateway can reject the settings ack after `handshake_ok`
+            # (manifest mismatch, failed runtime install). Keep the reason so the
+            # N panel shows it instead of a bare disconnect.
+            detail = str(message.get("message") or message.get("code") or "unknown handshake error")
+            fix = str(message.get("fix") or "")
+            self.handshake_error = detail
+            print("DSH Blender Bridge: Gateway rejected the handshake settings: %s" % detail)
+            if fix:
+                print("DSH Blender Bridge: fix: %s" % fix)
+            return
         if message_type in HANDSHAKE_MESSAGE_TYPES:
             print("DSH Blender Bridge: ignoring a post-handshake %r message" % message_type)
             return
@@ -398,6 +469,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
             pass
         self._report_pause_change()
         self._report_human_edits()
+        self._flush_pending_settings()
 
         while True:
             try:

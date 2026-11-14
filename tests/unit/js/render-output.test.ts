@@ -29,7 +29,11 @@ const blend = (dir: string): string => path.join(dir, 'scene.blend')
 describe('resolveRenderOutput', () => {
   it('treats //render/ as the directory itself, not as a file prefix', () => {
     const dir = scratch()
-    const plan = resolveRenderOutput({ file: blend(dir), output: '//render/' })
+    const plan = resolveRenderOutput({
+      file: blend(dir),
+      output: '//render/',
+      fallbackDir: path.join(dir, 'fallback'),
+    })
     expect(plan.blenderOutput).toBe('//render/')
     expect(plan.hostOutdir).toBe(path.join(path.dirname(blend(dir)), 'render'))
     expect(fs.existsSync(plan.hostOutdir)).toBe(true)

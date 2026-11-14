@@ -25,7 +25,9 @@ import {
   HEARTBEAT_MS,
   MAX_MESSAGE_BYTES,
 } from './gateway-schema.generated.js'
-import { checkUpgrade, validateHandshake } from './addon-handshake.js'
+import { checkUpgrade } from './addon-handshake.js'
+import { AddonHandshakeHost } from './addon-handshake-host.js'
+import type { HandshakeHost } from './addon-handshake-host.js'
 
 import type { AddonHandshake, AddonHandshakeError, AddonInstanceView } from './addon-handshake.js'
 
@@ -84,6 +86,8 @@ export interface AddonGatewayOptions {
   heartbeatMs?: number
   deadAfterMs?: number
   maxMessageBytes?: number
+  /** How long to wait for `settings_ack`; tests shorten it, production uses the schema value. */
+  settingsAckTimeoutMs?: number
   onEvent?: (event: Record<string, unknown>) => void
 }
 
@@ -102,6 +106,7 @@ export class AddonGateway {
   private readonly deadAfterMs: number
   private readonly maxMessageBytes: number
   private readonly onEvent?: (event: Record<string, unknown>) => void
+  private readonly handshakeHost: AddonHandshakeHost<Connection>
   private heartbeat: NodeJS.Timeout | null = null
   private nextEpoch = 1
   private closed = false
@@ -112,6 +117,28 @@ export class AddonGateway {
     this.deadAfterMs = opts.deadAfterMs || HEARTBEAT_DEAD_MS
     this.maxMessageBytes = opts.maxMessageBytes || MAX_MESSAGE_BYTES
     this.onEvent = opts.onEvent
+    // Identity validation, the duplicate guards and the settings exchange live in
+    // their own module; every side effect comes back through this host interface.
+    // A literal of closures (not `this`) keeps the API object acyclic: the
+    // engine's trajectory wrapper walks it recursively and would loop on a
+    // gateway → host → gateway cycle.
+    const host: HandshakeHost<Connection> = {
+      gatewayId: this.gatewayId,
+      sendFrame: (conn, msg) => this.sendJson(conn, msg),
+      destroy: (conn, code, reason) => this.destroyConnection(conn, code, reason),
+      failPending: (instanceId, message) => this.failPending(instanceId, message),
+      holder: (instanceId) => this.connectionFor(instanceId),
+      view: (instanceId) => this.instances.get(instanceId) || null,
+      register: (view, superseded) => this.registerInstance(view, superseded),
+      error: (error) => {
+        this.lastHandshakeError = error
+      },
+      event: (event) => this.onEvent?.(event),
+    }
+    this.handshakeHost = new AddonHandshakeHost(host, {
+      heartbeatMs: this.heartbeatMs,
+      settingsAckTimeoutMs: opts.settingsAckTimeoutMs,
+    })
   }
 
   /** Attach the /addon WebSocket upgrade path to the Gateway HTTP server. */
@@ -362,8 +389,8 @@ export class AddonGateway {
       })
       return
     }
-    if (msg.type === 'handshake') {
-      this.handleHandshake(conn, msg)
+    if (AddonHandshakeHost.handles(msg.type)) {
+      this.handshakeHost.onMessage(conn, msg)
       return
     }
     if (msg.type === 'heartbeat' || msg.type === 'pong') {
@@ -385,99 +412,17 @@ export class AddonGateway {
     this.sendJson(conn, { type: 'protocol_error', message: '未知消息类型：' + String(msg.type) })
   }
 
-  /** One socket owns one instance: switching instanceId would orphan the first. */
-  private rejectRebind(conn: Connection, hs: { instanceId: string }): void {
-    const message =
-      '该连接已绑定实例 ' +
-      String(conn.instance?.instanceId) +
-      '，不能在同一连接上切换 instanceId。'
-    this.sendJson(conn, {
-      type: 'handshake_error',
-      stage: 'handshake',
-      code: 'invalid_field',
-      message,
-      fix: '为新的 instanceId 建立新的 WebSocket 连接。',
-    })
-    this.onEvent?.({ type: 'handshake_rejected', code: 'invalid_field', epoch: conn.epoch })
-    void hs
-  }
-
-  /** A live holder keeps its channel; only a heartbeat-silent one may be replaced. */
-  private rejectLiveDuplicate(conn: Connection, hs: { instanceId: string }): void {
-    this.sendJson(conn, {
-      type: 'error',
-      code: 'instance_in_use',
-      message: '实例 ' + hs.instanceId + ' 已有活动连接；旧连接会先被心跳回收，之后才能重连。',
-    })
-    this.onEvent?.({ type: 'handshake_rejected', code: 'instance_in_use', epoch: conn.epoch })
-    conn.instance = null
-    this.destroyConnection(conn, 4009, 'instance in use')
-  }
-
-  private handleHandshake(conn: Connection, msg: Record<string, unknown>): void {
-    const value = (
-      msg.handshake && typeof msg.handshake === 'object' ? msg.handshake : msg
-    ) as unknown
-    const result = validateHandshake(value)
-    if (!result.ok) {
-      this.lastHandshakeError = { ...result, at: Date.now() }
-      this.sendJson(conn, {
-        type: 'handshake_error',
-        stage: result.stage,
-        code: result.code,
-        message: result.message,
-        fix: result.fix,
-        ...(result.upgrade_required ? { upgrade_required: true } : {}),
-      })
-      this.onEvent?.({ type: 'handshake_rejected', code: result.code, epoch: conn.epoch })
-      setTimeout(() => this.destroyConnection(conn, 1008, result.message), 20)
-      return
-    }
-    const hs = result.handshake
-    // One socket owns exactly one instance. Re-handshaking the same socket with a
-    // different instanceId would leave the first instance with no connection.
-    if (conn.instance && conn.instance.instanceId !== hs.instanceId) {
-      this.rejectRebind(conn, hs)
-      return
-    }
-    // Register the replacement BEFORE tearing down the old connection: a
-    // superseded drop must not be reported as a real disconnect (that event makes
-    // the session registry reap a virtual-gui it should keep).
-    const previous = this.connectionFor(hs.instanceId)
-    // A connection that is still answering heartbeats is not replaced: otherwise
-    // any local process (or a page that guessed the instanceId) could take over a
-    // running Blender's control channel. A silent connection may be superseded —
-    // that is what an addon restart or a dropped link looks like.
-    if (previous && previous !== conn && Date.now() - previous.lastSeen <= this.heartbeatMs) {
-      this.rejectLiveDuplicate(conn, hs)
-      return
-    }
-    conn.instance = hs
-    const view: AddonInstanceView = {
-      instanceId: hs.instanceId,
-      kind: hs.kind,
-      version: hs.version,
-      protocol: hs.protocol,
-      project: hs.project,
-      capabilities: hs.capabilities.slice(),
-      ready: true,
-      connectedAt: Date.now(),
-      lastSeen: Date.now(),
-      epoch: conn.epoch,
-    }
-    this.instances.set(hs.instanceId, view)
+  /** Register a ready instance and retire the connection it replaced. */
+  registerInstance(view: AddonInstanceView, superseded: Connection | null): void {
+    this.instances.set(view.instanceId, view)
     this.lastHandshakeError = null
-    if (previous && previous !== conn) this.failPending(hs.instanceId, 'instance reconnected')
-    this.sendJson(conn, {
-      type: 'handshake_ok',
-      gatewayId: this.gatewayId,
-      protocol: ADDON_PROTOCOL_VERSION,
-      instanceId: hs.instanceId,
-      epoch: conn.epoch,
-    })
-    this.onEvent?.({ type: 'handshake_ok', instanceId: hs.instanceId, epoch: conn.epoch })
-    if (previous && previous !== conn)
-      this.destroyConnection(previous, 4001, 'instance reconnected')
+    // No second `handshake_ok` frame: the add-on already has the payload and
+    // starts serving right after its ack. This event is the readiness signal the
+    // session registry listens to.
+    this.onEvent?.({ type: 'handshake_ok', instanceId: view.instanceId, epoch: view.epoch })
+    // Close the silent connection only now: closing it before registration would
+    // emit connection_closed and reap the session the new connection keeps.
+    if (superseded) this.destroyConnection(superseded, 4001, 'instance reconnected')
   }
 
   private handleResponse(msg: Record<string, unknown>): void {
@@ -526,6 +471,7 @@ export class AddonGateway {
   private dropConnection(conn: Connection): void {
     if (conn.closed) return
     conn.closed = true
+    this.handshakeHost.forget(conn)
     this.sockets.delete(conn)
     try {
       conn.socket.destroy()
@@ -572,7 +518,8 @@ export class AddonGateway {
     }, 50)
   }
 
-  private failPending(instanceId: string, message: string): void {
+  /** Exposed for AddonHandshakeHost: a reconnect invalidates in-flight requests. */
+  failPending(instanceId: string, message: string): void {
     for (const [id, p] of this.pending) {
       if (p.instanceId !== instanceId) continue
       clearTimeout(p.timer)

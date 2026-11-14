@@ -79,8 +79,19 @@ function loadPyModuleManifest(): PyModuleManifest {
 const PY_MANIFEST = loadPyModuleManifest()
 export const PY_DOMAINS: string[] = PY_MANIFEST.domains
 const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
-/** 公开模块名 → py/dsh_runtime/<domain>/<name>.py（唯一登记源是 modules.json）。 */
-export function pyModuleFile(name: unknown): string {
+export interface PyModuleEntry {
+  /** 相对 dsh_runtime/ 的清单键：<domain>/<name>.py 或 <domain>/<name>/__init__.py。 */
+  key: string
+  /** 绝对路径（文件形式）。 */
+  file: string
+}
+
+/**
+ * 公开模块名 → 包内入口。唯一登记源是 modules.json；入口**两种形态都接受**：
+ * 单文件 `<domain>/<name>.py`，或包 `<domain>/<name>/__init__.py`。
+ * 握手 manifest、versions 与 preload 共用这一条解析，避免第二份布局规则。
+ */
+export function pyModuleEntry(name: unknown): PyModuleEntry {
   const n = String(name == null ? '' : name)
     .trim()
     .replace(/\.py$/, '')
@@ -93,7 +104,16 @@ export function pyModuleFile(name: unknown): string {
         pyModuleNames().join(', ') +
         '）',
     )
-  return path.join(PY_ROOT, 'dsh_runtime', d, n + '.py')
+  const dir = path.join(PY_ROOT, 'dsh_runtime', d)
+  const fileForm = path.join(dir, n + '.py')
+  if (fs.existsSync(fileForm)) return { key: d + '/' + n + '.py', file: fileForm }
+  const packageForm = path.join(dir, n, '__init__.py')
+  return { key: d + '/' + n + '/__init__.py', file: packageForm }
+}
+
+/** 公开模块名 → py/dsh_runtime/<domain>/<name>.py（包模块返回其 __init__.py）。 */
+export function pyModuleFile(name: unknown): string {
+  return pyModuleEntry(name).file
 }
 /** 全部公开模块名（preload 报错时列出用；不随文件系统变化）。 */
 export function pyModuleNames(): string[] {

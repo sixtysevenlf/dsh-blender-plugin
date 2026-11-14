@@ -24,13 +24,12 @@ KERNEL_CODES = ("kernel_not_loaded", "capture_failed", "invalid_spec")
 def _session_root(server=None):
     """Package root (<plugin>/py) for this session, or None before a handshake.
 
-    The handshake records the root in ``server._settings``; older sessions kept it
-    on the kernel (``K.runtime_dir``). Both are read here so a paused capture
-    works before and after the settings handshake lands.
+    The handshake records the root in the server's settings channel; older
+    sessions kept it on the kernel (``K.runtime_dir``). Both are read here so a
+    paused capture works before and after the settings handshake lands.
     """
-    settings = getattr(server, "_settings", None)
-    runtime = settings.get("runtime") if isinstance(settings, dict) else None
-    root = runtime.get("root") if isinstance(runtime, dict) else None
+    channel = getattr(server, "settings", None)
+    root = getattr(channel, "runtime_root", None)
     if isinstance(root, str) and root.strip():
         return root
     kernel = sys.modules.get("dsh_rt_kernel")

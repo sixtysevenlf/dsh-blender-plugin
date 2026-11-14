@@ -1,0 +1,429 @@
+// Settings channel: the host builds one object, the add-on applies it and answers
+// with `settings_ack`. Everything here is shared contract — the schema literal is
+// generated from config/gateway.json so host and add-on cannot drift.
+//
+// Two rules that the rest of the transport relies on:
+//   * the manifest describes the *layout* (`<domain>/<module>.py` or
+//     `<domain>/<module>/__init__.py`, hashed over raw bytes) — it is not an
+//     authentication mechanism;
+//   * a settings ack that did not apply `runtime` never becomes ready.
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { blenderPath } from '../config.js'
+import { PY_ROOT } from '../paths.js'
+import { SETTINGS_SCHEMA } from './gateway-schema.generated.js'
+import type { SettingsForm } from './gateway-schema.generated.js'
+
+/** `<plugin>/py/dsh_runtime` — manifest keys are relative to this directory. */
+export const PY_PACKAGE_DIR = path.join(PY_ROOT, 'dsh_runtime')
+/** `modules.json` itself is part of the manifest (the layout contract). */
+export const MANIFEST_ROOT_KEY = 'modules.json'
+
+export type { SettingsForm }
+
+export interface RuntimeSettings {
+  /** Package root (`<plugin>/py`) as seen by the Blender process. */
+  root: string
+  form: SettingsForm
+  /** Relative entry key → sha256 of the raw bytes (lowercase hex). */
+  manifest: Record<string, string>
+  /** Module name → module-level `__version__` on disk. */
+  versions: Record<string, string>
+  manifest_ms: number
+  import_ms?: number
+}
+
+export interface SettingsPayload {
+  runtime: RuntimeSettings
+  env?: Record<string, unknown>
+  diagnostics?: Record<string, unknown>
+  features?: Record<string, unknown>
+  engine?: Record<string, unknown>
+  capture?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export interface SettingsIgnored {
+  key: string
+  reason: string
+}
+
+export interface SettingsFailure {
+  key: string
+  error: string
+}
+
+export interface SettingsBlocked {
+  key: string
+  by: string
+}
+
+/** What the add-on reports back after applying (or refusing) the payload. */
+export interface SettingsAck {
+  applied: string[]
+  pending: string[]
+  ignored: SettingsIgnored[]
+  failed: SettingsFailure[]
+  blocked: SettingsBlocked[]
+  runtime: {
+    root: string
+    form: SettingsForm
+    /** Keys whose bytes differ from the sent manifest; empty means the tree matched. */
+    manifest_mismatch: string[]
+    manifest_ms: number
+    import_ms: number
+  }
+  /** Module name → `__version__` of the module objects currently in sys.modules. */
+  loaded_versions: Record<string, string>
+}
+
+/** Main-thread keys answered later by `settings_update_ack`. */
+export interface SettingsUpdateAck {
+  applied: string[]
+  failed: SettingsFailure[]
+  loaded_versions?: Record<string, string>
+}
+
+export function settingsFormOf(root: string): SettingsForm {
+  if (/^[A-Za-z]:[\\/]/.test(root)) return 'drive'
+  if (root.startsWith('\\\\')) return 'unc'
+  return 'posix'
+}
+
+const VERSION_RE = /^__version__\s*=\s*["']([^"'\s]+)["']\s*$/m
+
+function readVersion(file: string): string {
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
+  const match = VERSION_RE.exec(text)
+  return match ? match[1] : ''
+}
+
+function hashFile(file: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+export interface BuiltManifest {
+  manifest: Record<string, string>
+  versions: Record<string, string>
+  manifest_ms: number
+}
+
+/** Registered module → domain, straight from `<packageDir>/modules.json`. */
+function readDomains(packageDir: string): Record<string, string> {
+  const raw = JSON.parse(fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8')) as {
+    modules?: unknown
+  }
+  const modules =
+    raw.modules && typeof raw.modules === 'object' && !Array.isArray(raw.modules)
+      ? (raw.modules as Record<string, unknown>)
+      : {}
+  const out: Record<string, string> = {}
+  for (const [name, domain] of Object.entries(modules)) out[name] = String(domain)
+  return out
+}
+
+/**
+ * Walk `modules.json` and hash each entry. Both entry forms are accepted so a
+ * module can become a package without touching this walker. `_impl` files are
+ * never part of the set: they are implementation detail, not addressable modules.
+ *
+ * Resolved from `packageDir` (not from the global PY_ROOT manifest) so the host
+ * and the add-on can hash the same tree the handshake names.
+ */
+export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifest {
+  const started = Date.now()
+  const manifest: Record<string, string> = {}
+  const versions: Record<string, string> = {}
+  let domains: Record<string, string>
+  try {
+    manifest[MANIFEST_ROOT_KEY] = hashFile(path.join(packageDir, MANIFEST_ROOT_KEY))
+    domains = readDomains(packageDir)
+  } catch {
+    // A missing modules.json is reported as an empty manifest entry set; the
+    // add-on side then reports the mismatch instead of failing the handshake.
+    return { manifest, versions, manifest_ms: Date.now() - started }
+  }
+  for (const [name, domain] of Object.entries(domains)) {
+    const dir = path.join(packageDir, domain)
+    const fileForm = path.join(dir, name + '.py')
+    const packageForm = path.join(dir, name, '__init__.py')
+    const key = fs.existsSync(fileForm)
+      ? domain + '/' + name + '.py'
+      : domain + '/' + name + '/__init__.py'
+    const file = fs.existsSync(fileForm) ? fileForm : packageForm
+    let hash: string
+    try {
+      hash = hashFile(file)
+    } catch {
+      continue
+    }
+    manifest[key] = hash
+    const version = readVersion(file)
+    if (version) versions[name] = version
+  }
+  return { manifest, versions, manifest_ms: Date.now() - started }
+}
+
+export interface SettingsBuild {
+  settings: SettingsPayload
+  /** Host-side package root (not the mapped one) for diagnostics. */
+  packageDir: string
+}
+
+/** Build the slice-1 payload: only `runtime` is produced today. */
+export function buildSettings(root: string = PY_ROOT): SettingsBuild {
+  const built = buildManifest(path.join(root, 'dsh_runtime'))
+  const mapped = blenderPath(root)
+  const settings: SettingsPayload = {
+    runtime: {
+      root: mapped,
+      form: settingsFormOf(mapped),
+      manifest: built.manifest,
+      versions: built.versions,
+      manifest_ms: built.manifest_ms,
+    },
+  }
+  return { settings, packageDir: root }
+}
+
+type SchemaNode = Record<string, unknown>
+
+function typeOf(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  return typeof value
+}
+
+function nodeOf(schema: unknown): SchemaNode {
+  return schema && typeof schema === 'object' && !Array.isArray(schema)
+    ? (schema as SchemaNode)
+    : {}
+}
+
+function matchesPattern(pattern: unknown, value: string): boolean {
+  if (typeof pattern !== 'string') return true
+  try {
+    return new RegExp(pattern).test(value)
+  } catch {
+    return false
+  }
+}
+
+interface SchemaError {
+  /** Dotted path of the offending value (`settings.runtime.form`). */
+  path: string
+  message: string
+}
+
+/** Minimal JSON-Schema walker for the subset config/gateway.json uses. */
+function checkNode(schema: unknown, value: unknown, at: string): SchemaError | null {
+  const node = nodeOf(schema)
+  const type = node.type
+  if (typeof type === 'string' && typeOf(value) !== type)
+    return { path: at, message: at + ' 必须是 ' + type + '（收到 ' + typeOf(value) + '）' }
+  if (Array.isArray(node.enum) && !node.enum.some((item) => item === value))
+    return { path: at, message: at + ' 必须是 ' + node.enum.map(String).join(' / ') + ' 之一' }
+  if (typeof value === 'string') {
+    if (typeof node.minLength === 'number' && value.length < node.minLength)
+      return { path: at, message: at + ' 长度必须 ≥ ' + String(node.minLength) }
+    if (!matchesPattern(node.pattern, value))
+      return { path: at, message: at + ' 不匹配 ' + String(node.pattern) }
+    return null
+  }
+  if (typeof value === 'number') {
+    if (typeof node.minimum === 'number' && value < node.minimum)
+      return { path: at, message: at + ' 必须 ≥ ' + String(node.minimum) }
+    return null
+  }
+  if (Array.isArray(value)) return null
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    const required = Array.isArray(node.required)
+      ? node.required.filter((k) => typeof k === 'string')
+      : []
+    for (const key of required) {
+      if (!Object.prototype.hasOwnProperty.call(record, key))
+        return { path: at + '.' + key, message: at + ' 缺少字段 ' + key }
+    }
+    const properties = nodeOf(node.properties)
+    const patternProperties = nodeOf(node.patternProperties)
+    const additional = node.additionalProperties
+    for (const [key, item] of Object.entries(record)) {
+      const declared = Object.prototype.hasOwnProperty.call(properties, key)
+        ? properties[key]
+        : null
+      if (declared !== null) {
+        const error = checkNode(declared, item, at + '.' + key)
+        if (error) return error
+        continue
+      }
+      const patterns = Object.keys(patternProperties)
+      if (patterns.length) {
+        const matching = patterns.filter((pattern) => matchesPattern(pattern, key))
+        if (matching.length) {
+          for (const pattern of matching) {
+            const error = checkNode(patternProperties[pattern], item, at + '.' + key)
+            if (error) return error
+          }
+          continue
+        }
+      }
+      if (additional === false) return { path: at + '.' + key, message: at + ' 不允许字段 ' + key }
+      if (additional && typeof additional === 'object') {
+        const error = checkNode(additional, item, at + '.' + key)
+        if (error) return error
+      }
+    }
+  }
+  return null
+}
+
+export type SettingsValidation =
+  | { ok: true; settings: SettingsPayload }
+  | {
+      ok: false
+      code: 'missing_field' | 'invalid_field'
+      key: string
+      message: string
+      fix: string
+    }
+
+const SETTINGS_FIX =
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.0（protocol 13），或在 config/gateway.json 修正 settings.schema 后重新生成。'
+
+/** Validate an outgoing payload (and a handshake that claims to be one). */
+export function validateSettings(value: unknown): SettingsValidation {
+  const error = checkNode(SETTINGS_SCHEMA, value, 'settings')
+  if (error) {
+    return {
+      ok: false,
+      code: error.message.includes('缺少字段') ? 'missing_field' : 'invalid_field',
+      key: error.path,
+      message: error.message,
+      fix: SETTINGS_FIX,
+    }
+  }
+  return { ok: true, settings: value as SettingsPayload }
+}
+
+function stringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) return null
+  return value.slice() as string[]
+}
+
+function recordOfStrings(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const out: Record<string, string> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof item !== 'string') return null
+    out[key] = item
+  }
+  return out
+}
+
+function failuresOf(value: unknown): SettingsFailure[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) return null
+  const out: SettingsFailure[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null
+    const record = item as Record<string, unknown>
+    if (typeof record.key !== 'string' || typeof record.error !== 'string') return null
+    out.push({ key: record.key, error: record.error })
+  }
+  return out
+}
+
+/** Validate a `settings_ack`; the add-on is the only producer and may be buggy. */
+export function validateSettingsAck(
+  value: unknown,
+): { ok: true; ack: SettingsAck } | { ok: false; message: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return { ok: false, message: 'settings_ack 必须是 JSON 对象。' }
+  const raw = value as Record<string, unknown>
+  const applied = stringArray(raw.applied)
+  const pending = stringArray(raw.pending)
+  const loaded = recordOfStrings(raw.loaded_versions)
+  const failed = failuresOf(raw.failed)
+  const runtime = raw.runtime
+  if (!applied) return { ok: false, message: 'settings_ack.applied 必须是字符串数组。' }
+  if (!pending) return { ok: false, message: 'settings_ack.pending 必须是字符串数组。' }
+  if (!loaded) return { ok: false, message: 'settings_ack.loaded_versions 必须是字符串表。' }
+  if (!failed) return { ok: false, message: 'settings_ack.failed 必须是 {key,error} 数组。' }
+  if (!runtime || typeof runtime !== 'object' || Array.isArray(runtime))
+    return { ok: false, message: 'settings_ack.runtime 必须是对象。' }
+  const rt = runtime as Record<string, unknown>
+  if (typeof rt.root !== 'string' || rt.root.trim() === '')
+    return { ok: false, message: 'settings_ack.runtime.root 必须是非空字符串。' }
+  if (rt.form !== 'posix' && rt.form !== 'drive' && rt.form !== 'unc')
+    return { ok: false, message: 'settings_ack.runtime.form 必须是 posix / drive / unc。' }
+  const mismatch = stringArray(rt.manifest_mismatch)
+  if (!mismatch)
+    return { ok: false, message: 'settings_ack.runtime.manifest_mismatch 必须是字符串数组。' }
+  if (typeof rt.manifest_ms !== 'number' || rt.manifest_ms < 0)
+    return { ok: false, message: 'settings_ack.runtime.manifest_ms 必须是 ≥ 0 的数字。' }
+  if (typeof rt.import_ms !== 'number' || rt.import_ms < 0)
+    return { ok: false, message: 'settings_ack.runtime.import_ms 必须是 ≥ 0 的数字。' }
+  const ignoredRaw = raw.ignored === undefined ? [] : raw.ignored
+  const blockedRaw = raw.blocked === undefined ? [] : raw.blocked
+  if (!Array.isArray(ignoredRaw)) return { ok: false, message: 'settings_ack.ignored 必须是数组。' }
+  if (!Array.isArray(blockedRaw)) return { ok: false, message: 'settings_ack.blocked 必须是数组。' }
+  const ignored: SettingsIgnored[] = []
+  for (const item of ignoredRaw) {
+    const record = item as Record<string, unknown> | null
+    if (!record || typeof record.key !== 'string' || typeof record.reason !== 'string')
+      return { ok: false, message: 'settings_ack.ignored 项必须是 {key,reason}。' }
+    ignored.push({ key: record.key, reason: record.reason })
+  }
+  const blocked: SettingsBlocked[] = []
+  for (const item of blockedRaw) {
+    const record = item as Record<string, unknown> | null
+    if (!record || typeof record.key !== 'string' || typeof record.by !== 'string')
+      return { ok: false, message: 'settings_ack.blocked 项必须是 {key,by}。' }
+    blocked.push({ key: record.key, by: record.by })
+  }
+  return {
+    ok: true,
+    ack: {
+      applied,
+      pending,
+      ignored,
+      failed,
+      blocked,
+      runtime: {
+        root: rt.root,
+        form: rt.form,
+        manifest_mismatch: mismatch,
+        manifest_ms: rt.manifest_ms,
+        import_ms: rt.import_ms,
+      },
+      loaded_versions: loaded,
+    },
+  }
+}
+
+export function validateSettingsUpdateAck(
+  value: unknown,
+): { ok: true; ack: SettingsUpdateAck } | { ok: false; message: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return { ok: false, message: 'settings_update_ack 必须是 JSON 对象。' }
+  const raw = value as Record<string, unknown>
+  const applied = stringArray(raw.applied)
+  if (!applied) return { ok: false, message: 'settings_update_ack.applied 必须是字符串数组。' }
+  const failed = failuresOf(raw.failed)
+  if (!failed) return { ok: false, message: 'settings_update_ack.failed 必须是 {key,error} 数组。' }
+  let loaded: Record<string, string> | undefined
+  if (raw.loaded_versions !== undefined) {
+    const parsed = recordOfStrings(raw.loaded_versions)
+    if (!parsed)
+      return { ok: false, message: 'settings_update_ack.loaded_versions 必须是字符串表。' }
+    loaded = parsed
+  }
+  return { ok: true, ack: { applied, failed, ...(loaded ? { loaded_versions: loaded } : {}) } }
+}

@@ -123,6 +123,26 @@ export interface AddonHandshakeError {
   at: number
 }
 
+/** What the add-on applied from the handshake (slice 1: only `runtime` is produced). */
+export interface AddonSettingsView {
+  /** Package root (`<plugin>/py`) as the add-on installed it (its own path form). */
+  root: string
+  form: 'posix' | 'drive' | 'unc'
+  /** Keys whose bytes differed from the host manifest; non-empty rejects readiness. */
+  manifest_mismatch: string[]
+  manifest_ms: number
+  import_ms: number
+  applied: string[]
+  pending: string[]
+  ignored: { key: string; reason: string }[]
+  failed: { key: string; error: string }[]
+  blocked: { key: string; by: string }[]
+  /** Module name → `__version__` of the objects actually imported by the add-on. */
+  loaded_versions: Record<string, string>
+  /** When the last main-thread `settings_update_ack` landed (0 before one arrives). */
+  updated_at: number
+}
+
 export interface AddonInstanceView {
   instanceId: string
   kind: AddonKind
@@ -134,6 +154,8 @@ export interface AddonInstanceView {
   connectedAt: number
   lastSeen: number
   epoch: number
+  /** Present once the add-on acknowledged the handshake settings. */
+  settings?: AddonSettingsView | null
 }
 
 /** Return the instance registry when `addon` is a Gateway client (3.1), null for the legacy TCP client. */

@@ -1,0 +1,226 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { createGatewayApp } from '../../../runtime/gateway/app.js'
+import type { GatewayApp } from '../../../runtime/gateway/app.js'
+import { startFakeWsAddon } from '../../../tests/helpers/fake-ws-addon.mjs'
+
+const apps: GatewayApp[] = []
+
+afterEach(() => {
+  for (const app of apps.splice(0)) app.close()
+})
+
+function listen(app: GatewayApp): Promise<number> {
+  return new Promise((resolve, reject) => {
+    app.server.once('error', reject)
+    app.server.listen(0, '127.0.0.1', () => {
+      const addr = app.server.address()
+      if (!addr || typeof addr === 'string') reject(new Error('no address'))
+      else resolve(addr.port)
+    })
+  })
+}
+
+async function waitFor<T>(probe: () => T | undefined, timeoutMs = 2000): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const value = probe()
+    // `null` is the "nothing happened yet" value of lastHandshakeError.
+    if (value !== undefined && value !== null) return value
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('condition did not become true')
+}
+
+/** The settings the host sent with `handshake_ok`. */
+interface SentSettings {
+  runtime: {
+    root: string
+    form: string
+    versions: Record<string, string>
+    manifest: Record<string, string>
+  }
+}
+
+function healthyAck(sent: SentSettings): Record<string, unknown> {
+  return {
+    applied: ['runtime'],
+    pending: [],
+    ignored: [],
+    failed: [],
+    blocked: [],
+    runtime: {
+      root: sent.runtime.root,
+      form: sent.runtime.form,
+      manifest_mismatch: [],
+      manifest_ms: 2,
+      import_ms: 3,
+    },
+    loaded_versions: sent.runtime.versions,
+  }
+}
+
+async function gateway(
+  options: Record<string, unknown> = {},
+): Promise<{ app: GatewayApp; port: number }> {
+  const app = createGatewayApp({ port: 0, heartbeatMs: 60000, ...options })
+  apps.push(app)
+  const port = await listen(app)
+  return { app, port }
+}
+
+describe('settings channel (protocol 13)', () => {
+  it('registers an instance only after the add-on acks the payload', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({ gatewayPort: port })
+    const ready = (await fake.ready) as { epoch: number; settings: SentSettings }
+    expect(ready.settings.runtime.root).toBeTruthy()
+    expect(ready.settings.runtime.form).toMatch(/^(posix|drive|unc)$/)
+    expect(Object.keys(ready.settings.runtime.manifest).length).toBeGreaterThan(1)
+
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    expect(view.settings).toMatchObject({ form: ready.settings.runtime.form, import_ms: 1 })
+    expect(view.settings?.applied).toEqual(['runtime'])
+    expect(view.settings?.manifest_mismatch).toEqual([])
+    expect(Object.keys(view.settings?.loaded_versions ?? {}).length).toBe(
+      Object.keys(ready.settings.runtime.versions).length,
+    )
+    await fake.close()
+  })
+
+  it('merges a main-thread settings_update_ack into the live view', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({
+      gatewayPort: port,
+      settingsAck: (sent: SentSettings) => ({
+        ...healthyAck(sent),
+        applied: ['runtime'],
+        pending: ['engine'],
+      }),
+    })
+    await fake.ready
+    const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    expect(view.settings?.pending).toEqual(['engine'])
+
+    fake.sendRaw({ type: 'settings_update_ack', applied: ['engine'], failed: [] })
+    const updated = await waitFor(() =>
+      app.addonGateway.list().find((item) => item.settings?.updated_at),
+    )
+    expect(updated.settings?.applied).toEqual(['runtime', 'engine'])
+    expect(updated.settings?.pending).toEqual([])
+    expect(updated.settings?.updated_at).toBeGreaterThan(0)
+    await fake.close()
+  })
+
+  it('reports an invalid settings_update_ack instead of crashing the read loop', async () => {
+    const events: Record<string, unknown>[] = []
+    const { app, port } = await gateway({
+      onEvent: (event: Record<string, unknown>) => events.push(event),
+    })
+    const fake = await startFakeWsAddon({ gatewayPort: port })
+    await fake.ready
+    await waitFor(() => app.addonGateway.list().find((item) => item.ready))
+    fake.sendRaw({ type: 'settings_update_ack', applied: 'nope' })
+    const invalid = await waitFor(() =>
+      events.find((event) => event.type === 'settings_update_invalid'),
+    )
+    expect(String(invalid.error)).toContain('applied')
+    await fake.close()
+  })
+
+  it('times out an add-on that never acks and records ack_timeout for doctor', async () => {
+    const { app, port } = await gateway({ settingsAckTimeoutMs: 60 })
+    const fake = await startFakeWsAddon({ gatewayPort: port, settingsAck: 'none' })
+    fake.ready.catch(() => {})
+    await waitFor(() => app.addonGateway.lastHandshakeError, 2000)
+    const error = app.addonGateway.lastHandshakeError
+    expect(error).toMatchObject({ stage: 'handshake', code: 'ack_timeout' })
+    expect(String(error?.message)).toContain('60 ms')
+    expect(String(error?.fix)).toContain('Blender')
+    expect(app.addonGateway.list()).toEqual([])
+    await fake.close()
+  })
+
+  it('refuses to register an instance whose runtime block failed', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({
+      gatewayPort: port,
+      settingsAck: (sent: SentSettings) => ({
+        ...healthyAck(sent),
+        applied: [],
+        failed: [{ key: 'runtime', error: 'root_not_installed' }],
+      }),
+    })
+    fake.ready.catch(() => {})
+    await waitFor(() => app.addonGateway.lastHandshakeError)
+    expect(app.addonGateway.lastHandshakeError).toMatchObject({ code: 'settings_failed' })
+    expect(String(app.addonGateway.lastHandshakeError?.message)).toContain('root_not_installed')
+    expect(app.addonGateway.list()).toEqual([])
+    await fake.close()
+  })
+
+  it('refuses an instance whose tree does not match the host manifest', async () => {
+    const { app, port } = await gateway()
+    const fake = await startFakeWsAddon({
+      gatewayPort: port,
+      settingsAck: (sent: SentSettings) => ({
+        ...healthyAck(sent),
+        runtime: {
+          root: sent.runtime.root,
+          form: sent.runtime.form,
+          manifest_mismatch: ['core/kit.py (changed)'],
+          manifest_ms: 2,
+          import_ms: 3,
+        },
+      }),
+    })
+    fake.ready.catch(() => {})
+    await waitFor(() => app.addonGateway.lastHandshakeError)
+    expect(app.addonGateway.lastHandshakeError).toMatchObject({ code: 'manifest_mismatch' })
+    expect(String(app.addonGateway.lastHandshakeError?.message)).toContain('core/kit.py')
+    expect(app.addonGateway.list()).toEqual([])
+    await fake.close()
+  })
+
+  it('rejects a malformed ack with a structured handshake_error', async () => {
+    const { app, port } = await gateway()
+    const raw = new WebSocket('ws://127.0.0.1:' + String(port) + '/addon')
+    const messages: Record<string, unknown>[] = []
+    raw.addEventListener('message', (event: MessageEvent) => {
+      messages.push(JSON.parse(String(event.data)) as Record<string, unknown>)
+    })
+    await new Promise<void>((resolve) => raw.addEventListener('open', () => resolve()))
+    raw.send(
+      JSON.stringify({
+        type: 'handshake',
+        instanceId: 'bad-ack',
+        kind: 'user-gui',
+        version: '2.1.0',
+        protocol: 13,
+        project: '',
+        capabilities: [],
+      }),
+    )
+    await waitFor(() => messages.find((msg) => msg.type === 'handshake_ok'))
+    raw.send(JSON.stringify({ type: 'settings_ack', settings: { applied: 'nope' } }))
+    const rejection = await waitFor(() => messages.find((msg) => msg.type === 'handshake_error'))
+    expect(rejection).toMatchObject({ stage: 'handshake', code: 'invalid_field' })
+    expect(String(rejection.message)).toContain('settings_ack')
+    expect(app.addonGateway.list()).toEqual([])
+    raw.close()
+  })
+
+  it('answers protocol_error for settings_ack before any handshake', async () => {
+    const { app, port } = await gateway()
+    const raw = new WebSocket('ws://127.0.0.1:' + String(port) + '/addon')
+    const messages: Record<string, unknown>[] = []
+    raw.addEventListener('message', (event: MessageEvent) => {
+      messages.push(JSON.parse(String(event.data)) as Record<string, unknown>)
+    })
+    await new Promise<void>((resolve) => raw.addEventListener('open', () => resolve()))
+    raw.send(JSON.stringify({ type: 'settings_ack', settings: {} }))
+    const error = await waitFor(() => messages.find((msg) => msg.type === 'protocol_error'))
+    expect(String(error.message)).toContain('settings_ack')
+    expect(app.addonGateway.list()).toEqual([])
+    raw.close()
+  })
+})

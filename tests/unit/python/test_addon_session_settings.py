@@ -1,0 +1,377 @@
+"""Handshake settings: the add-on applies the host payload on two threads.
+
+The immediate half (connection thread) installs the package root and verifies a
+manifest; the pending half (main thread) answers `settings_update_ack`. These
+tests run on a synthetic package so the real ``py/dsh_runtime`` tree is never
+imported into a foreign sys.path.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import sys
+
+import bpy_stub
+import pytest
+
+bpy_stub.install()
+
+settings_apply = importlib.import_module("extension.dsh_blender_bridge.settings_apply")
+settings_manifest = importlib.import_module("extension.dsh_blender_bridge.settings_manifest")
+server_module = importlib.import_module("extension.dsh_blender_bridge.server")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_import_state():
+    """Restore sys.path and drop synthetic dsh_runtime modules after each test."""
+    saved_path = list(sys.path)
+    saved_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "dsh_runtime" or name.startswith("dsh_runtime.")
+    }
+    yield
+    sys.path[:] = saved_path
+    for name in [
+        n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")
+    ]:
+        sys.modules.pop(name, None)
+    sys.modules.update(saved_modules)
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _make_package(root, one_version="1.0.0", pkg_version="2.0.0"):
+    """A minimal ``<root>/dsh_runtime`` tree with both entry forms."""
+    base = root / "dsh_runtime"
+    _write(base / "__init__.py", '"""synthetic dsh_runtime."""\n__version__ = "0.0.0"\n')
+    _write(
+        base / "modules.json",
+        json.dumps(
+            {
+                "version": 1,
+                "domains": ["core"],
+                "modules": {"one": "core", "pkg": "core"},
+            }
+        ),
+    )
+    _write(base / "core" / "one.py", '"""one."""\n__version__ = "%s"\n' % one_version)
+    _write(base / "core" / "pkg" / "__init__.py", '"""pkg."""\n__version__ = "%s"\n' % pkg_version)
+    return root
+
+
+def _payload(root, manifest=None, **extra):
+    local, versions, manifest_ms = settings_manifest.build_manifest(str(root))
+    runtime = {
+        "root": str(root),
+        "form": settings_manifest.form_of(str(root)),
+        "manifest": local if manifest is None else manifest,
+        "versions": versions,
+        "manifest_ms": manifest_ms,
+    }
+    runtime.update(extra)
+    return {"runtime": runtime}
+
+
+class _CleanSysModules:
+    """Drop ``dsh_runtime*`` before and after a test; restore what was there."""
+
+    def __enter__(self):
+        self.saved = {
+            name: module
+            for name, module in sys.modules.items()
+            if name == "dsh_runtime" or name.startswith("dsh_runtime.")
+        }
+        for name in list(self.saved):
+            sys.modules.pop(name, None)
+        return self
+
+    def __exit__(self, *exc_info):
+        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+            sys.modules.pop(name, None)
+        sys.modules.update(self.saved)
+        return False
+
+
+def test_apply_installs_the_root_and_reports_the_manifest(tmp_path):
+    root = _make_package(tmp_path)
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(_payload(root))
+    assert ack["applied"] == ["runtime"]
+    assert ack["failed"] == []
+    assert ack["blocked"] == []
+    assert pending == {}
+    runtime = ack["runtime"]
+    assert runtime["root"] == str(root)
+    assert runtime["manifest_mismatch"] == []
+    assert runtime["manifest_ms"] >= 0
+    assert runtime["import_ms"] >= 0
+    # The imported package really came from the declared root.
+    assert settings_manifest.form_of(runtime["root"]) == runtime["form"]
+    assert os.path.normcase(os.path.abspath(sys.path[0])) == os.path.normcase(str(root))
+
+
+def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
+    root = _make_package(tmp_path)
+    local, _versions, _ms = settings_manifest.build_manifest(str(root))
+    assert set(local) == {"modules.json", "core/one.py", "core/pkg/__init__.py"}
+    for key in local:
+        assert "\\" not in key
+        assert len(local[key]) == 64
+    assert settings_manifest.manifest_mismatch(local, local) == []
+    # A Windows-form root produces the same keys and digests (only the root text
+    # differs, never the relative entry keys).
+    uppercase = str(root).replace("/", "\\")
+    assert settings_manifest.form_of(uppercase) == "drive"
+    local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
+    assert local_again == local
+
+
+def test_manifest_mismatch_names_changed_and_missing_entries(tmp_path):
+    root = _make_package(tmp_path)
+    local, versions, ms = settings_manifest.build_manifest(str(root))
+    sent = dict(local)
+    sent["core/one.py"] = "0" * 64
+    sent["core/gone.py"] = "1" * 64
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, _pending = session.apply_payload(
+            {
+                "runtime": {
+                    "root": str(root),
+                    "form": "posix",
+                    "manifest": sent,
+                    "versions": versions,
+                    "manifest_ms": ms,
+                }
+            }
+        )
+    mismatch = ack["runtime"]["manifest_mismatch"]
+    assert "core/one.py (changed)" in mismatch
+    assert "core/gone.py (missing)" in mismatch
+    # A mismatch is reported, not hidden: the runtime still counts as applied so
+    # the host can decide (it refuses readiness on a non-empty list).
+    assert ack["applied"] == ["runtime"]
+
+
+def test_loaded_versions_come_from_sys_modules(tmp_path):
+    root = _make_package(tmp_path)
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        session.apply_payload(_payload(root))
+        importlib.import_module("dsh_runtime.core.one")
+        ack, _pending = session.apply_payload(_payload(root))
+    assert ack["loaded_versions"] == {"one": "1.0.0"}
+    # Disk still reports both modules; the ack keeps the two sides distinct.
+    assert ack["runtime"]["manifest_mismatch"] == []
+
+
+def test_sys_path_dedupe_is_normalised(tmp_path):
+    root = _make_package(tmp_path)
+    stale = tmp_path / "stale" / "py"
+    _make_package(stale)
+    with _CleanSysModules():
+        sys.path.insert(0, str(stale))
+        sys.path.insert(0, str(stale) + os.sep)
+        session = settings_apply.SettingsSession()
+        session.apply_payload(_payload(root))
+        installed = [
+            entry
+            for entry in sys.path
+            if os.path.normcase(os.path.normpath(entry)) == os.path.normcase(str(root))
+        ]
+        stale_entries = [
+            entry
+            for entry in sys.path
+            if os.path.normcase(os.path.normpath(entry)) == os.path.normcase(str(stale))
+        ]
+        blocked_entries = [
+            entry
+            for entry in sys.path
+            if os.path.normcase(os.path.normpath(entry)) == os.path.normcase(str(stale) + os.sep)
+        ]
+    assert len(installed) == 1
+    assert stale_entries == []
+    assert blocked_entries == []
+    assert os.path.normcase(os.path.normpath(sys.path[0])) == os.path.normcase(os.path.normpath(str(root)))
+
+
+def test_install_fails_when_the_root_has_no_package(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        payload = _payload(_make_package(tmp_path / "real"))
+        payload["runtime"]["root"] = str(empty)
+        ack, _pending = session.apply_payload(payload)
+    assert ack["applied"] == []
+    failed = ack["failed"]
+    assert [item["key"] for item in failed] == ["runtime"]
+    assert "modules.json" in failed[0]["error"]
+
+
+def test_bad_payload_is_rejected_wholesale(tmp_path):
+    session = settings_apply.SettingsSession()
+    try:
+        session.apply_payload({"runtime": {"root": str(tmp_path)}})
+    except settings_apply.SettingsApplyError as exc:
+        assert "settings.runtime" in str(exc)
+    else:  # pragma: no cover - the assertion above is the contract
+        raise AssertionError("a malformed payload must not be applied")
+
+
+def test_unwired_and_unknown_keys_are_reported_as_ignored(tmp_path):
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    payload["env"] = {"os": "windows"}
+    payload["mystery"] = {"x": 1}
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(payload)
+    assert ack["applied"] == ["runtime"]
+    ignored = {item["key"]: item["reason"] for item in ack["ignored"]}
+    assert "env" in ignored and "切片 3" in ignored["env"]
+    assert "切片 5" in ignored["mystery"] or "消费者" in ignored["mystery"]
+    assert pending == {}
+
+
+def test_runtime_failure_blocks_the_other_keys(tmp_path):
+    session = settings_apply.SettingsSession()
+    payload = _payload(_make_package(tmp_path / "real"))
+    payload["runtime"]["root"] = str(tmp_path / "absent")
+    payload["engine"] = {"executable": "C:/blender.exe"}
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(payload)
+    assert ack["failed"][0]["key"] == "runtime"
+    assert ack["blocked"] == [{"key": "engine", "by": "runtime"}]
+    assert pending == {}
+    assert ack["applied"] == []
+
+
+def test_main_thread_keys_are_deferred_and_applied_later(tmp_path, monkeypatch):
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    payload["engine"] = {"executable": "C:/blender.exe"}
+    payload["capture"] = {"mode": "view"}
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(payload)
+        assert ack["pending"] == ["engine", "capture"]
+        assert pending == {
+            "engine": {"executable": "C:/blender.exe"},
+            "capture": {"mode": "view"},
+        }
+        ok, error = session.apply_main("engine", pending["engine"])
+        assert ok is True and error is None
+        assert session.engine == {"executable": "C:/blender.exe"}
+        ok, error = session.apply_main("capture", pending["capture"])
+        assert ok is True and error is None
+        assert session.capture == {"mode": "view"}
+        ok, error = session.apply_main("nope", {})
+        assert ok is False and "nope" in error
+
+
+def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    payload["engine"] = {"executable": "C:/blender.exe"}
+    server = server_module.DSHBlenderBridgeServer()
+
+    class _Connection:
+        def __init__(self):
+            self.messages = []
+
+        def send_text(self, text):
+            self.messages.append(json.loads(text))
+
+    connection = _Connection()
+    with _CleanSysModules():
+        server._apply_handshake_settings(payload, connection.send_text)
+        assert connection.messages[0]["type"] == "settings_ack"
+        ack = connection.messages[0]["settings"]
+        assert ack["applied"] == ["runtime"]
+        assert ack["pending"] == ["engine"]
+        assert server.settings.ack["runtime"]["root"] == str(root)
+
+        server._flush_pending_settings(connection.send_text)
+        update = connection.messages[-1]
+        assert update["type"] == "settings_update_ack"
+        assert update["applied"] == ["engine"]
+        assert update["failed"] == []
+        assert server.settings.ack["applied"] == ["runtime", "engine"]
+        assert server.settings.ack["pending"] == []
+
+
+def test_server_reports_a_rejected_payload_as_settings_error(tmp_path):
+    server = server_module.DSHBlenderBridgeServer()
+    messages = []
+
+    def send(text):
+        messages.append(json.loads(text))
+
+    with _CleanSysModules():
+        server._apply_handshake_settings({"runtime": {"root": str(tmp_path)}}, send)
+    assert messages[0]["type"] == "settings_ack"
+    assert "settings.runtime" in messages[0]["error"]
+    assert server.settings.ack is None
+
+
+def test_await_handshake_returns_the_payload_without_applying_it(tmp_path):
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    server = server_module.DSHBlenderBridgeServer()
+    frame = json.dumps({"type": "handshake_ok", "settings": payload})
+
+    class _Connection:
+        def __init__(self):
+            self.sent = []
+
+        def recv_text(self, timeout=None):
+            return frame
+
+        def send_text(self, text):
+            self.sent.append(json.loads(text))
+
+        def close(self):
+            pass
+
+    connection = _Connection()
+    with _CleanSysModules():
+        assert server._await_handshake(connection) == payload
+        # The hashing must not run on the connection thread: a cold \wsl$ tree
+        # would leave the Gateway's pings unanswered past deadMs.
+        assert server.settings.ack is None
+        assert connection.sent == []
+
+        server._apply_handshake_settings_async(payload, connection)
+
+    assert connection.sent[0]["type"] == "settings_ack"
+    assert connection.sent[0]["settings"]["applied"] == ["runtime"]
+    assert server.settings.ack["runtime"]["root"] == str(root)
+
+
+def test_apply_handshake_settings_async_closes_a_broken_connection(tmp_path):
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    server = server_module.DSHBlenderBridgeServer()
+
+    class _Connection:
+        def __init__(self):
+            self.closed = False
+
+        def send_text(self, text):
+            raise OSError("pipe closed")
+
+        def close(self):
+            self.closed = True
+
+    connection = _Connection()
+    with _CleanSysModules():
+        server._apply_handshake_settings_async(payload, connection)
+    assert connection.closed is True

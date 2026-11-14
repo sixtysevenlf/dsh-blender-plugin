@@ -5,6 +5,7 @@ import {
   gatewayInstances,
 } from '../../transport/addon-ws.js'
 import type { AddonHandshakeError, AddonInstanceView } from '../../transport/addon-ws.js'
+import { ambiguousDiagnosis, handshakeDiagnosis, noAddonDiagnosis } from './doctor-addon.js'
 import { FLAGS_CODE, REGION_CODE } from '../flags.js'
 import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
@@ -170,58 +171,6 @@ export function addonErrorDiagnosis(error: string): Record<string, unknown> {
   }
 }
 
-function handshakeDiagnosis(rejection: AddonHandshakeError): Record<string, unknown> {
-  return {
-    kind: 'addon-handshake-rejected',
-    stage: 'handshake',
-    connected: false,
-    tcp: true,
-    ready_instances: 0,
-    code: rejection.code,
-    upgrade_required: rejection.upgrade_required === true,
-    summary:
-      'Gateway 在，但 addon 握手被拒绝：' +
-      rejection.message +
-      '这不是 addon 未启动，而是 addon 版本/协议不匹配。',
-    fix: rejection.fix,
-    hint: '旧 addon 重连会持续被拒绝；升级到 2.1.0（protocol 13）并重启 Blender。',
-    error: rejection.message,
-  }
-}
-
-function noAddonDiagnosis(instances: AddonInstanceView[]): Record<string, unknown> {
-  return {
-    kind: 'addon-unreachable',
-    stage: 'transport',
-    connected: false,
-    tcp: false,
-    ready_instances: 0,
-    instances: instances.map((x) => x.instanceId),
-    summary:
-      'Gateway 在，但没有 Blender addon 连接到 Gateway —— Blender 未启动、DSH Blender Bridge 扩展未启用/未连接，或仍在握手。',
-    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.1.0（protocol 13），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
-    hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 extension/bpy 可用。',
-    error: 'no addon connected to Gateway',
-  }
-}
-
-function ambiguousDiagnosis(ready: AddonInstanceView[]): Record<string, unknown> {
-  return {
-    kind: 'ambiguous-instance',
-    stage: 'transport',
-    connected: true,
-    tcp: true,
-    ready_instances: ready.length,
-    instances: ready.map((x) => x.instanceId),
-    summary:
-      'Gateway 有多个 Blender 实例连接，doctor 不能替你选一个：' +
-      ready.map((x) => x.instanceId).join(' / '),
-    fix: '在调用里显式传 instanceId（或先停掉多余实例），再重试 doctor。',
-    hint: '多实例时任何省略 instanceId 的路由都必须报 ambiguity，不能静默选第一个。',
-    error: 'ambiguous addon instance',
-  }
-}
-
 function gatewayFailure(
   E: EngineApiDeps,
   e: unknown,
@@ -316,6 +265,21 @@ async function gatewayDoctor(
         protocol_from: 'gateway',
         fix: '无需处理',
         region: s.region,
+        settings: instance.settings
+          ? {
+              root: instance.settings.root,
+              form: instance.settings.form,
+              manifest_ms: instance.settings.manifest_ms,
+              import_ms: instance.settings.import_ms,
+              loaded_modules: Object.keys(instance.settings.loaded_versions).length,
+              applied: instance.settings.applied,
+              pending: instance.settings.pending,
+              ignored: instance.settings.ignored,
+              failed: instance.settings.failed,
+              blocked: instance.settings.blocked,
+              updated_at: instance.settings.updated_at,
+            }
+          : null,
       },
       readiness: s.readiness,
       metrics: metricsView(E),

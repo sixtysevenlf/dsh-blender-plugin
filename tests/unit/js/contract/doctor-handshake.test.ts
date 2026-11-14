@@ -1,0 +1,51 @@
+/**
+ * doctor rendering for the two settings-stage rejections (protocol 13).
+ *
+ * `ack_timeout` and `manifest_mismatch` are not version problems: the add-on is
+ * the right version but could not apply/verify the tree. doctor must say that,
+ * otherwise the fix text sends people to reinstall a matching add-on.
+ */
+import { describe, expect, it } from 'vitest'
+
+import {
+  handshakeDiagnosis,
+  handshakeHint,
+} from '../../../../runtime/core/engine-api/doctor-addon.js'
+
+const rejection = (code: string) => ({
+  stage: 'handshake' as const,
+  code,
+  message: 'host says ' + code,
+  fix: 'fix: reinstall the add-on',
+  upgrade_required: false,
+  at: 1,
+})
+
+describe('doctor handshake diagnosis', () => {
+  it('explains an ack timeout as a stalled import, not a version mismatch', () => {
+    const view = handshakeDiagnosis(rejection('ack_timeout'))
+    expect(view.kind).toBe('addon-handshake-rejected')
+    expect(view.code).toBe('ack_timeout')
+    expect(String(view.summary)).toContain('握手设置没能落地')
+    expect(String(view.hint)).toContain('确认握手设置')
+    expect(String(view.hint)).toContain('import dsh_runtime')
+    // The version advice must not be the first thing someone reads.
+    expect(String(view.hint)).not.toContain('升级到 2.1.0')
+  })
+
+  it('attributes a manifest mismatch to a second copy of the tree', () => {
+    const view = handshakeDiagnosis(rejection('manifest_mismatch'))
+    expect(String(view.summary)).toContain('握手设置没能落地')
+    expect(String(view.hint)).toContain('另一份 py/dsh_runtime')
+  })
+
+  it('keeps the upgrade advice for an actual version/protocol rejection', () => {
+    const view = handshakeDiagnosis({
+      ...rejection('unsupported_protocol'),
+      upgrade_required: true,
+    })
+    expect(view.upgrade_required).toBe(true)
+    expect(String(view.summary)).toContain('addon 版本/协议不匹配')
+    expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.1.0')
+  })
+})

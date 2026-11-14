@@ -7,6 +7,27 @@
  */
 const DEFAULT_DELAY_MS = 250
 
+/** A healthy tree: applied runtime, no mismatch, versions echoed from the payload. */
+function defaultSettingsAck(settings) {
+  const runtime = (settings && settings.runtime) || {}
+  return {
+    applied: ['runtime'],
+    pending: [],
+    ignored: [],
+    failed: [],
+    blocked: [],
+    runtime: {
+      root: String(runtime.root || ''),
+      form: String(runtime.form || 'posix'),
+      manifest_mismatch: [],
+      manifest_ms: 1,
+      import_ms: 1,
+    },
+    loaded_versions:
+      runtime.versions && typeof runtime.versions === 'object' ? runtime.versions : {},
+  }
+}
+
 function defaultBehavior(type, params) {
   if (type === 'ping') return { status: 'success', result: { pong: true, server: 'fake-ws-addon' } }
   if (type === 'get_addon_info') {
@@ -31,6 +52,8 @@ function defaultBehavior(type, params) {
  *   project?: string,
  *   capabilities?: string[],
  *   behavior?: (type: string, params: object) => object | Promise<object>,
+ *   settingsAck?: object | ((settings: object) => object) | 'none',
+ *   settingsDelayMs?: number,
  * }} options
  */
 export async function startFakeWsAddon(options) {
@@ -81,7 +104,27 @@ export async function startFakeWsAddon(options) {
       return
     }
     if (msg.type === 'handshake_ok') {
-      readyResolve({ instanceId, epoch: msg.epoch })
+      // Protocol 13: the host ships its settings payload with the ok and only
+      // registers the instance after `settings_ack`. A fake that resolves here
+      // without acking would leave the Gateway permanently waiting.
+      if (options.settingsAck !== 'none' && msg.settings !== undefined) {
+        const ack =
+          typeof options.settingsAck === 'function'
+            ? options.settingsAck(msg.settings)
+            : options.settingsAck || defaultSettingsAck(msg.settings)
+        const sendAck = () => {
+          try {
+            ws.send(JSON.stringify({ type: 'settings_ack', settings: ack }))
+          } catch (e) {
+            /* socket closed */
+          }
+          readyResolve({ instanceId, epoch: msg.epoch, settings: msg.settings })
+        }
+        if (options.settingsDelayMs) setTimeout(sendAck, options.settingsDelayMs)
+        else sendAck()
+        return
+      }
+      readyResolve({ instanceId, epoch: msg.epoch, settings: msg.settings })
       return
     }
     if (msg.type === 'handshake_error') {
@@ -124,6 +167,11 @@ export async function startFakeWsAddon(options) {
     instanceId,
     requests,
     ready,
+    /** Raw frame for main-thread settings updates and other post-handshake messages. */
+    sendRaw(message) {
+      if (ws.readyState !== WebSocket.OPEN) throw new Error('fake ws addon is not connected')
+      ws.send(JSON.stringify(message))
+    },
     sendEvent(name, payload = {}) {
       if (ws.readyState !== WebSocket.OPEN) throw new Error('fake ws addon is not connected')
       ws.send(JSON.stringify({ type: 'event', name, ...payload }))
