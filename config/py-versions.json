@@ -2,20 +2,20 @@
   "version": 1,
   "modules": {
     "animation": {
-      "version": "2.1.0",
-      "sha256": "814533fbff8475153bcf580e307718011f5d00d060c7348b51e7301727ba82da"
+      "version": "3.0.0",
+      "sha256": "33bc07db796566e0763c883c03a3083af8a3d9531be5bf957cf20c1298af09dc"
     },
     "assembly": {
-      "version": "2.1.0",
-      "sha256": "b9ac9719896c981170e1d61e1657deb702b5a0099e0d5677f2d997d9334dac6e"
+      "version": "3.0.0",
+      "sha256": "90d77a7ad0a35cc8f5181895a97e02cda2ada52336b5e8f26c18d7b637afb71b"
     },
     "audit": {
-      "version": "2.1.0",
-      "sha256": "19177a0bc87ac67ce7d94010e1a4a0cc0e5d24fcad5ecc169aafeda653ce377b"
+      "version": "3.0.0",
+      "sha256": "e0c860975abde73c605608a0f2203072fa09b068963d34483dc13a24ac8ce3f9"
     },
     "blockout": {
-      "version": "2.1.0",
-      "sha256": "4a485801d33c1bf7c3f180647e5bf90f9865e5087716b808fe7ac2e09d5d6e39"
+      "version": "3.0.0",
+      "sha256": "bfaad34e4e53a94c94ccc521cb3102e714a45cfec8b315973ddafc29e61e8f14"
     },
     "calib": {
       "version": "2.1.0",
@@ -26,12 +26,12 @@
       "sha256": "1254ecbf892bae40cc305365a69df13a85082c9aad4dab2f36c2e1f949866baa"
     },
     "contract": {
-      "version": "2.1.0",
-      "sha256": "c786209e796809fb2b6b18947aa24be65e7a535283ead6a4c5f0e63f52f85928"
+      "version": "3.0.0",
+      "sha256": "7ed2117b350d0248fbbbe873ca50b62e731def670a6efea30c3195d97fa264d1"
     },
     "deliver": {
-      "version": "2.1.0",
-      "sha256": "060cf984aa7df850e2d922f0900d2eedab4642d23e8664240e4ff0a7a763667c"
+      "version": "3.0.0",
+      "sha256": "abf1dabee966f4410b3e2e3a3e2da455bd5f8312ba2ea18ee5239070b332159d"
     },
     "evalharness": {
       "version": "2.0.0",
@@ -42,8 +42,8 @@
       "sha256": "df2b8faefcb64c0f02e2f6e0d23ce0232b8c13e0c347ddd70e76ef2174fb790a"
     },
     "gate": {
-      "version": "2.1.0",
-      "sha256": "5b7af1ce9e262f1f698598b419b07bdd43ac048fde7016cdaad2caae54e44e90"
+      "version": "3.0.0",
+      "sha256": "4edeb82595f3ba03f51f8f614a183fe838b832bec50435dcb265aff516ec6485"
     },
     "generator": {
       "version": "2.0.0",
@@ -58,8 +58,8 @@
       "sha256": "0d11741a153c75454a7ad760c22e63963cfb384ad053b9481a989f1d288f6134"
     },
     "imgtools": {
-      "version": "2.0.0",
-      "sha256": "efb14ce44063ff0499d7c19961156f1a3c7b92fd9f9a3e96c55b26344e2afc94"
+      "version": "3.0.0",
+      "sha256": "e8283d29821382a2ade353b7edb69955de221ef49ee36c00716ab3d63eb6d1b8"
     },
     "kit": {
       "version": "1.0.0",
@@ -78,12 +78,12 @@
       "sha256": "31eec25e6763bf57cdfeee223c1ca81ce7d735a2b947497ceeafd40a51376d95"
     },
     "motion": {
-      "version": "2.1.0",
-      "sha256": "69a4e0bc1d447ebc0b039205ae7ef166840858024bd585e3144c806b805278c0"
+      "version": "3.0.0",
+      "sha256": "132ccf2cbf29a07e3e954221f0214d16858c7980cf95e2fd87d5f46a9e196757"
     },
     "offline_bootstrap": {
       "version": "1.0.0",
-      "sha256": "2aa66b52f801d3f72e38c28e728ddafca1c15dabadd0e699d207ae958b908e7b"
+      "sha256": "5c1896ee06ec971e8c8b4bd5762a57aeff529642ca819d7e7d170cf46fc25cc3"
     },
     "open3d_check": {
       "version": "1.0.0",
@@ -110,12 +110,12 @@
       "sha256": "b2e38bb69268979cce94a5e41a0ed76650c2ba4b84df2d10b1217a27e58b7765"
     },
     "qc": {
-      "version": "2.1.0",
-      "sha256": "ee7d667871a15a986bece806e54e2dd552bda6068571cd0b806a2c5ceb504dc6"
+      "version": "3.0.0",
+      "sha256": "4c6995cf63fbce47a46e5927b8e6591565ebb0f00af68c505ae0bacd38863bf9"
     },
     "qc_render": {
-      "version": "2.1.0",
-      "sha256": "69357a78e45eb71864dafc13d60e47ef117c909ffefa73eb6b96ee4d6cd57381"
+      "version": "3.0.0",
+      "sha256": "fab053ae87fa1a800a49abebc43a5ccd66fd7f9c52932122b40e3ad7d5734584"
     },
     "render_guard": {
       "version": "2.0.0",
@@ -138,8 +138,8 @@
       "sha256": "ecbe765e6a147207f2ffd627f053bba0a77be6bfe7352e4fcfe242c3377f467a"
     },
     "surface": {
-      "version": "2.1.0",
-      "sha256": "06486898a4ecfedbdd38d67abed6d579180cddbf1103e097840c731fedb17045"
+      "version": "3.0.0",
+      "sha256": "7bc185ebc146e2d2372b713632838181133d7598e043b0dc6db6347edc59d376"
     },
     "sweep": {
       "version": "2.0.0",
@@ -154,16 +154,16 @@
       "sha256": "e9b53de18afecec6a7b7a460c6b89f93b53d980c0d5c6f24add47cbe33b0b642"
     },
     "vehicle": {
-      "version": "2.1.0",
-      "sha256": "8088991e4e55ac8fdfadbfae18e3094cfc834700d5027f8be8a016889b85b6ae"
+      "version": "3.0.0",
+      "sha256": "c3f491c9d2cfeed9276366b95e6dd740b8e2fd355538a15b6fd878cd3fe7946e"
     },
     "view": {
       "version": "2.2.0",
       "sha256": "26b16428c93dc8a89f2627bac88b0b4550d9dcd0b730fee6a19d9b3f0a63c857"
     },
     "visualreport": {
-      "version": "2.1.0",
-      "sha256": "111f945f8ba6aab65bcd8dc956d8f8854d6642f185dfc99f05e24e310ff4288e"
+      "version": "3.0.0",
+      "sha256": "01f29ad62012e6b493a775ba31382c38c1a0e361c045dba659f269e7567a4362"
     },
     "worker": {
       "version": "1.0.0",

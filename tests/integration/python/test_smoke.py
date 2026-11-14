@@ -67,8 +67,10 @@ def test_runtime_package_is_importable_from_the_package_root():
     package_root = ROOT / "py"
     if str(package_root) not in sys.path:
         sys.path.insert(0, str(package_root))
-    import dsh_runtime._facade as facade
+    import dsh_runtime
 
-    resolved = Path(facade.__file__).resolve()
+    resolved = Path(dsh_runtime.__file__).resolve()
     assert package_root in resolved.parents, (str(package_root), str(resolved))
-    assert callable(facade.find_root) and callable(facade.load_impl)
+    # 4.4：公开入口是包（`X/__init__.py`），包根上不再有 `_facade.py`。
+    assert not (package_root / "dsh_runtime" / "_facade.py").exists()
+    assert (package_root / "dsh_runtime" / "core" / "audit" / "__init__.py").is_file()

@@ -1,110 +1,133 @@
 # -*- coding: utf-8 -*-
-"""Public facades share one portable helper; no per-facade path markers.
+"""公开入口是**包**：`X/__init__.py` 转发实现，`X_impl/` 只留子模块布局（4.4）。
 
-These checks are static and need no bpy / Blender. The marker historically used a
-literal backslash ("runtime\\py\\...") in 10 of 13 facades, which is a valid path
-separator on Windows but not on POSIX. The shared helper builds it with
-os.path.join, so both platforms use the same contract.
+切片 2 之后没有 `_facade.py`，也没有 `X.py` 单文件 facade：每个公开模块是一个包，
+`__init__.py` 负责导入 `X_impl` 的子模块、转发公开名、并从定义文件导入 `API`。
 
-The root the helper resolves is the **package root** (`<plugin>/py`): the directory
-whose only child is `dsh_runtime/`, and the entry Python needs on `sys.path` for
-`import dsh_runtime.<domain>.<module>`.
+静态断言（不需要 bpy）：
+- 14 个公开包都是包形态，`X.py` 与 `_facade.py` 都不存在；
+- `X/__init__.py` 有 `__version__` 与 `from ..X_impl.<file> import API`；
+- `X_impl/__init__.py` 只有 docstring（不拷贝名字、不导出 API）。
+
+运行时断言（用假内核 + 假 bpy 的轻量模块）：
+- `K.api("core.audit_impl")` / `K.api("render.view_impl")` 被拒绝（地址层）；
+- `X_impl.API` 不存在。
 """
 import ast
-import posixpath
+import importlib
 import sys
 import types
+from pathlib import Path
 
+import bpy_stub
 import pytest
 
-from pathlib import Path
+bpy_stub.install()
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = ROOT / "py"
 PY = PACKAGE_ROOT / "dsh_runtime"
-FACADES = sorted(p for p in PY.glob("*/*.py") if "dsh_runtime._facade" in p.read_text(encoding="utf-8"))
+
+#: 公开模块 → 定义 API 的实现文件（与 4.4 的生成表一致）。
+PUBLIC = {
+    "animation/animation": "animation_impl.api",
+    "assembly/assembly": "assembly_impl.dispatch",
+    "assembly/vehicle": "vehicle_impl.api",
+    "core/audit": "audit_impl.api",
+    "core/contract": "contract_impl.api",
+    "core/gate": "gate_impl.api",
+    "core/motion": "motion_impl.api",
+    "export/deliver": "deliver_impl.api",
+    "geometry/blockout": "blockout_impl.api",
+    "geometry/surface": "surface_impl.api",
+    "render/imgtools": "imgtools_impl.api",
+    "render/qc": "qc_impl.api",
+    "render/qc_render": "qc_render_impl.dispatch",
+    "render/visualreport": "visualreport_impl.api",
+}
 
 
-def test_all_domain_facades_use_the_shared_helper():
-    assert len(FACADES) == 14, [str(p.relative_to(ROOT)) for p in FACADES]
-    for path in FACADES:
-        source = path.read_text(encoding="utf-8")
-        assert "_dsh_root" not in source, path
-        assert "dsh_runtime._facade" in source, path
-        assert len(source.splitlines()) <= 40, (path, len(source.splitlines()))
-        tree = ast.parse(source)
-        names = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-        assert "_dsh_impl" not in names, path
+def test_no_single_file_facades_and_no_shared_helper():
+    assert not (PY / "_facade.py").exists()
+    for rel in PUBLIC:
+        domain, name = rel.split("/")
+        assert not (PY / domain / (name + ".py")).exists(), rel
+        assert (PY / domain / name / "__init__.py").is_file(), rel
 
 
-def test_helper_builds_marker_with_os_path_join():
-    source = (PY / "_facade.py").read_text(encoding="utf-8")
-    assert 'os.path.join(cand, "dsh_runtime", domain, name + "_impl", "__init__.py")' in source
-    assert "runtime\\py" not in source
+def test_package_init_forwards_names_and_api():
+    for rel, api_file in PUBLIC.items():
+        domain, name = rel.split("/")
+        init = PY / domain / name / "__init__.py"
+        tree = ast.parse(init.read_text(encoding="utf-8"))
+        assigned = {
+            target.id
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        assert "__version__" in assigned, init
+        imports = [
+            node for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 2
+        ]
+        targets = [
+            "%s.%s" % (node.module, alias.name)
+            for node in imports
+            for alias in node.names
+            if alias.name == "API"
+        ]
+        assert targets == [api_file + ".API"], (rel, targets)
 
 
-def test_helper_finds_the_package_root():
+def test_impl_package_is_inert():
+    for rel in PUBLIC:
+        domain, name = rel.split("/")
+        init = PY / domain / (name + "_impl") / "__init__.py"
+        tree = ast.parse(init.read_text(encoding="utf-8"))
+        body = [node for node in tree.body if not isinstance(node, ast.Expr)]
+        assert body == [], (rel, [type(node).__name__ for node in body])
+        source = init.read_text(encoding="utf-8")
+        assert "API =" not in source, rel
+
+
+def _fake_kernel():
+    kernel = types.ModuleType("dsh_rt_kernel")
+    kernel.runtime_dir = str(PACKAGE_ROOT)
+
+    def _api(addr):
+        if addr.endswith("_impl"):
+            raise AttributeError("%r 是实现包，不是模块地址" % addr)
+        module = importlib.import_module("dsh_runtime." + addr)
+        return getattr(module, "API", None)
+
+    kernel.api = _api
+    return kernel
+
+
+def test_api_rejects_impl_addresses():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    import dsh_runtime._facade as facade
+    kernel = _fake_kernel()
+    sys.modules["dsh_rt_kernel"] = kernel
+    try:
+        with pytest.raises(AttributeError, match="实现包"):
+            kernel.api("core.audit_impl")
+        with pytest.raises(AttributeError, match="实现包"):
+            kernel.api("render.view_impl")
+    finally:
+        sys.modules.pop("dsh_rt_kernel", None)
 
-    assert facade.find_root("core", "contract") == str(PACKAGE_ROOT)
-    assert facade.find_root("render", "qc_render") == str(PACKAGE_ROOT)
-    assert facade.find_root("core", "no_such_module_xyz") is None
 
-
-# the checks above are static/source-based. The two tests below execute the
-# helper instead: POSIX path semantics are simulated with posixpath.join so a
-# hard-coded "runtime\py" marker would fail on Windows too.
-
-def _facade_module():
+def test_impl_packages_do_not_expose_api():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    import dsh_runtime._facade as facade
-
-    return facade
-
-
-def test_find_root_builds_the_marker_with_os_path_join(monkeypatch, tmp_path):
-    facade = _facade_module()
-    candidate = str(tmp_path)
-    expected = posixpath.join(candidate, "dsh_runtime", "core", "contract_impl", "__init__.py")
-    seen = []
-
-    class FakePath:
-        join = staticmethod(posixpath.join)
-
-        @staticmethod
-        def isfile(path):
-            seen.append(path)
-            return path == expected
-
-    monkeypatch.setattr(facade, "os", types.SimpleNamespace(path=FakePath))
-    monkeypatch.setattr(facade, "_candidates", lambda: [candidate])
-
-    assert facade.find_root("core", "contract") == candidate
-    assert seen == [expected]
-    assert "/dsh_runtime/core/contract_impl/__init__.py" in expected
+    module = importlib.import_module("dsh_runtime.core.contract_impl")
+    assert not hasattr(module, "API")
 
 
-def test_load_impl_inserts_the_root_and_imports_the_public_module(monkeypatch, tmp_path):
-    facade = _facade_module()
-    imported = []
-    monkeypatch.setattr(facade, "find_root", lambda domain, name: str(tmp_path))
-    monkeypatch.setattr(
-        facade.importlib,
-        "import_module",
-        lambda name: imported.append(name) or types.SimpleNamespace(),
-    )
-    monkeypatch.setattr(facade.sys, "path", [])
+def test_offline_bootstrap_rejects_impl_addresses():
+    sys.path.insert(0, str(PACKAGE_ROOT))
+    from dsh_runtime.core import offline_bootstrap as ob
 
-    facade.load_impl("core", "contract")
-
-    assert imported == ["dsh_runtime.core.contract_impl"]
-    assert facade.sys.path == [str(tmp_path)]
-
-
-def test_load_impl_raises_a_readable_error_when_the_root_is_missing(monkeypatch):
-    facade = _facade_module()
-    monkeypatch.setattr(facade, "find_root", lambda domain, name: None)
-
-    with pytest.raises(RuntimeError, match="contract facade cannot find the package root"):
-        facade.load_impl("core", "contract")
+    assert ob._resolve_address("core.audit_impl", PACKAGE_ROOT) is None
+    assert ob._resolve_address("render.view_impl", PACKAGE_ROOT) is None
+    assert ob._resolve_address("core.audit", PACKAGE_ROOT) is not None

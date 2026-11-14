@@ -1,13 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Implementation package for assembly.py; public facade keeps the original module path."""
-from . import common, manifest, scan, gate, merge, repair, export, selftest, dispatch
+"""Implementation package for ``assembly/assembly``.
 
-__all__ = []
-for _module in (common, manifest, scan, gate, merge, repair, export, selftest, dispatch,):
-    for _name, _value in vars(_module).items():
-        if _name.startswith("__"):
-            continue
-        globals()[_name] = _value
-        if _name not in __all__:
-            __all__.append(_name)
-del _module, _name, _value
+The public surface is re-exported by ``assembly/assembly/__init__.py``; this package keeps only
+the submodule layout. There is no ``API`` here on purpose — ``K.api("assembly.assembly")``
+returns the table from ``assembly_impl.dispatch``, and ``K.api("assembly.assembly_impl")`` is rejected.
+"""

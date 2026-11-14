@@ -1,8 +1,36 @@
 {
   "version": 1,
-  "domains": ["core", "geometry", "assembly", "render", "export", "animation"],
-  "nonAddresses": ["kit", "worker", "offline_bootstrap", "open3d_check"],
-  "packages": ["view"],
+  "domains": [
+    "core",
+    "geometry",
+    "assembly",
+    "render",
+    "export",
+    "animation"
+  ],
+  "nonAddresses": [
+    "kit",
+    "worker",
+    "offline_bootstrap",
+    "open3d_check"
+  ],
+  "packages": [
+    "animation",
+    "assembly",
+    "audit",
+    "blockout",
+    "contract",
+    "deliver",
+    "gate",
+    "imgtools",
+    "motion",
+    "qc",
+    "qc_render",
+    "surface",
+    "vehicle",
+    "view",
+    "visualreport"
+  ],
   "modules": {
     "kit": "core",
     "contract": "core",

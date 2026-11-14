@@ -34,7 +34,12 @@ function seedPackage(): string {
   const dir = scratch()
   write(
     path.join(dir, 'modules.json'),
-    JSON.stringify({ version: 1, domains: ['core'], modules: { one: 'core', pkg: 'core' } }),
+    JSON.stringify({
+      version: 1,
+      domains: ['core'],
+      packages: ['pkg'],
+      modules: { one: 'core', pkg: 'core' },
+    }),
   )
   write(path.join(dir, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
   write(path.join(dir, 'core', 'pkg', '__init__.py'), '"""pkg."""\n__version__ = "2.0.0"\n')
@@ -84,6 +89,16 @@ describe('buildManifest', () => {
     )
     expect(built.versions).toEqual({ one: '1.0.0', pkg: '2.0.0' })
     expect(built.manifest_ms).toBeGreaterThanOrEqual(0)
+  })
+
+  it('follows the declared package form even when a file remains', () => {
+    // 4.4：声明成包就只认 <name>/__init__.py；残留的 <name>.py 不参与 manifest。
+    const dir = seedPackage()
+    write(path.join(dir, 'core', 'pkg.py'), 'stale\n__version__ = "9.9.9"\n')
+    const built = buildManifest(dir)
+    expect(built.manifest['core/pkg/__init__.py']).toBeDefined()
+    expect(built.manifest['core/pkg.py']).toBeUndefined()
+    expect(built.versions.pkg).toBe('2.0.0')
   })
 
   it('skips an entry whose file is missing instead of throwing', () => {

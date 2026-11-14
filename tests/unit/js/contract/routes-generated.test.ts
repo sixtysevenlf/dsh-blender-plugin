@@ -114,6 +114,19 @@ describe('generated route tables', () => {
     expect(String(result.report?.failures)).toContain('kind')
   })
 
+  it('rejects implementation addresses and names the route', () => {
+    const root = fixture()
+    const routing = readRouting(root)
+    const rows = routing.routes as Array<Record<string, unknown>>
+    rows[0].addr = 'render.qc_impl'
+    writeRouting(root, routing)
+    const result = check(root)
+    expect(result.status).toBe(1)
+    const failures = String(result.report?.failures)
+    expect(failures).toContain('implementation package')
+    expect(failures).toContain(String(rows[0].id))
+  })
+
   it('rejects unknown CLI arguments with exit 2', () => {
     const result = spawnSync(process.execPath, [CHECK, '--nonsense'], {
       cwd: PACKAGE,

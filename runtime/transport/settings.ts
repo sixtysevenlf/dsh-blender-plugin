@@ -116,6 +116,19 @@ export interface BuiltManifest {
   manifest_ms: number
 }
 
+/** Declared package modules (`packages`), straight from `<packageDir>/modules.json`. */
+function readPackages(packageDir: string): Set<string> {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8'),
+    ) as { packages?: unknown }
+    const names = Array.isArray(raw.packages) ? raw.packages : []
+    return new Set(names.filter((item): item is string => typeof item === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
 /** Registered module → domain, straight from `<packageDir>/modules.json`. */
 function readDomains(packageDir: string): Record<string, string> {
   const raw = JSON.parse(fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8')) as {
@@ -151,14 +164,16 @@ export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifes
     // add-on side then reports the mismatch instead of failing the handshake.
     return { manifest, versions, manifest_ms: Date.now() - started }
   }
+  const packages = readPackages(packageDir)
   for (const [name, domain] of Object.entries(domains)) {
     const dir = path.join(packageDir, domain)
+    const packaged = packages.has(name)
     const fileForm = path.join(dir, name + '.py')
     const packageForm = path.join(dir, name, '__init__.py')
-    const key = fs.existsSync(fileForm)
-      ? domain + '/' + name + '.py'
-      : domain + '/' + name + '/__init__.py'
-    const file = fs.existsSync(fileForm) ? fileForm : packageForm
+    // The declared form wins: a package without __init__.py must fail the
+    // manifest comparison instead of silently hashing the file that is left.
+    const key = packaged ? domain + '/' + name + '/__init__.py' : domain + '/' + name + '.py'
+    const file = packaged ? packageForm : fileForm
     let hash: string
     try {
       hash = hashFile(file)

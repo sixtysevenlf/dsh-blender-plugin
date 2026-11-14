@@ -17,19 +17,9 @@ export const KERNEL_BOOTSTRAP = [
   '    _sys.modules["dsh_rt_kernel"] = K',
   // 3.1 迁移提示：旧属性已删除。裸 AttributeError 不会告诉 agent 新写法（实测 4 个 agent
   // 在 preload 那一步卡过一轮），所以把"属性没了"变成"给出新写法和地址表"。
-  'if not hasattr(K, "__getattr__"):',
-  '    _DSH_REMOVED = ("dsh_render_guard", "dsh_measure")',
-  '    class _DshMigratedApi(AttributeError):',
-  '        pass',
-  '    def _dsh_kernel_getattr(_name, _K=K):',
-  '        if (_name.startswith("dsh_") and _name.endswith("_api")) or _name in _DSH_REMOVED:',
-  '            raise _DshMigratedApi(',
-  '                "K.%s 已在 3.1 移除：模块 API 改成模块级 API + 访问器。"',
-  '                "改用 K.api(\\"<domain>.<module>\\")，地址见 py/dsh_runtime/modules.json；"',
-  '                "例如 K.api(\\"render.qc\\")[\\"dispatch\\"](op, args_json)。旧脚本迁移见 MIGRATIONS.md。"',
-  '                % _name)',
-  '        raise AttributeError(_name)',
-  '    K.__getattr__ = _dsh_kernel_getattr',
+  // 提示文本在 py/dsh_runtime/_migration.py（Python 侧可单测），这里只 import 并安装。
+  'from dsh_runtime import _migration',
+  '_migration.install(K)',
   'import bpy, math, mathutils',
   // ---- v2.6（本轮反馈 #3/#7）：多灯卫生 + 对象归属路由（任何通道都在）----
   'def _dsh_light_hygiene(apply=False, max_shadow=4):',

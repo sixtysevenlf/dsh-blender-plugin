@@ -1,13 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Implementation package for deliver.py; public facade keeps the original module path."""
-from . import common, materials, export, verify, api
+"""Implementation package for ``export/deliver``.
 
-__all__ = []
-for _module in (common, materials, export, verify, api,):
-    for _name, _value in vars(_module).items():
-        if _name.startswith("__"):
-            continue
-        globals()[_name] = _value
-        if _name not in __all__:
-            __all__.append(_name)
-del _module, _name, _value
+The public surface is re-exported by ``export/deliver/__init__.py``; this package keeps only
+the submodule layout. There is no ``API`` here on purpose — ``K.api("export.deliver")``
+returns the table from ``deliver_impl.api``, and ``K.api("export.deliver_impl")`` is rejected.
+"""

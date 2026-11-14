@@ -146,7 +146,9 @@ def test_find_runtime_file_reaches_sibling_packages():
         K.runtime_dir = PACKAGE_ROOT
         got = kitmod.find_runtime_file("assembly_features.json")
         assert got == os.path.join(PY, "assembly", "assembly_features.json")
-        assert kitmod.find_runtime_file("qc_render.py") == os.path.join(PY, "render", "qc_render.py")
+        assert kitmod.find_runtime_file(os.path.join("qc_render", "__init__.py")) == os.path.join(
+            PY, "render", "qc_render", "__init__.py"
+        )
         assert kitmod.find_runtime_file("generator.py") == os.path.join(PY, "geometry", "generator.py")
         assert kitmod.find_runtime_file("uv_tools.py") == os.path.join(PY, "geometry", "uv_tools.py")
         assert kitmod.find_runtime_file("no_such_module_xyz.py") is None

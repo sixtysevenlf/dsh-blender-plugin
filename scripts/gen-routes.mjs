@@ -79,7 +79,9 @@ export function validateRouting(config, manifest = { modules: {}, nonAddresses: 
       add('addr must look like <domain>.<module> (see py/dsh_runtime/modules.json)')
     } else {
       const [domain, name] = String(row.addr).split('.')
-      if (manifest.modules[name] !== domain)
+      if (name.endsWith('_impl'))
+        add('addr ' + row.addr + ' points at an implementation package, not a public module')
+      else if (manifest.modules[name] !== domain)
         add('addr ' + row.addr + ' is not an address in py/dsh_runtime/modules.json')
       else if (manifest.nonAddresses.includes(name))
         add('addr ' + row.addr + ' points at a non-address module (no module-level API)')
@@ -106,7 +108,13 @@ export function validateRouting(config, manifest = { modules: {}, nonAddresses: 
           add('preload entry ' + JSON.stringify(addr) + ' must look like <domain>.<module>')
         else {
           const [domain, name] = addr.split('.')
-          if (manifest.modules[name] !== domain)
+          if (name.endsWith('_impl'))
+            add(
+              'preload entry ' +
+                addr +
+                ' points at an implementation package, not a public module',
+            )
+          else if (manifest.modules[name] !== domain)
             add('preload entry ' + addr + ' is not an address in py/dsh_runtime/modules.json')
         }
       }

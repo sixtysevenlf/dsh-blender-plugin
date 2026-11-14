@@ -2,7 +2,6 @@
   "venvPath": ".",
   "venv": ".venv",
   "include": [
-    "py/dsh_runtime/_facade.py",
     "py/dsh_runtime/core/offline_bootstrap.py",
     "py/dsh_runtime/geometry/faceeval.py",
     "py/dsh_runtime/render/imgtools_impl/cache.py",

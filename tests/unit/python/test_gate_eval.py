@@ -24,7 +24,8 @@ import types
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-GATE = os.path.join(ROOT, "py", "dsh_runtime", "core", "gate.py")
+GATE = os.path.join(ROOT, "py", "dsh_runtime", "core", "gate", "__init__.py")
+PY_ROOT = os.path.join(ROOT, "py")
 
 
 class _Kit:
@@ -50,9 +51,9 @@ def gate_module():
     kernel.dsh_kit = _Kit()
     sys.modules["dsh_rt_kernel"] = kernel
     try:
-        spec = importlib.util.spec_from_file_location("gate_under_test", GATE)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        if PY_ROOT not in sys.path:
+            sys.path.insert(0, PY_ROOT)
+        module = importlib.import_module("dsh_runtime.core.gate")
         yield module
     finally:
         for name, value in saved.items():

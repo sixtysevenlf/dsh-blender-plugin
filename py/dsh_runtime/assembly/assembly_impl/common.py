@@ -75,7 +75,20 @@ UNIT_MM_PER_UNIT = {"mm": 1000.0, "cm": 10.0, "m": 1.0}
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
 if _KIT is None:
-    raise RuntimeError("assembly.py 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
+    raise RuntimeError("assembly.py 需要共享内核 kit（由 KERNEL_BOOTSTRAP 注入）")
+
+# 4.1：core 是底层域 —— assembly 直接 import，不走 K.api 服务定位。
+from dsh_runtime.core import audit as _core_audit  # noqa: E402
+from dsh_runtime.core import contract as _core_contract  # noqa: E402
+from dsh_runtime.core import gate as _core_gate  # noqa: E402
+from dsh_runtime.core import txn as _core_txn  # noqa: E402
+
+_IMPORTED = {
+    "audit": _core_audit,
+    "contract": _core_contract,
+    "gate": _core_gate,
+    "txn": _core_txn,
+}
 
 _j = _KIT.j
 
@@ -85,22 +98,23 @@ def _kernel():
     return sys.modules.get("dsh_rt_kernel")
 
 
-# 3.1 地址表：assembly 内部按短名引用的兄弟模块（modules.json 的 <domain>.<module>）。
+# 同域兄弟模块走 K.api 地址（域内环：assembly → assembly）；core 的四张表已直接 import。
 _ADDRS = {
-    "audit": "core.audit",
     "clearance": "assembly.clearance",
-    "contract": "core.contract",
-    "gate": "core.gate",
+    "vehicle": "assembly.vehicle",
+    # 跨域服务（4.1 决策）：geometry/render/export 是上层服务，import 会反向依赖，
+    # 保持 K.api 运行时查找 —— 它们需要 bpy 场景或交付上下文，不属于 core 的纯函数。
     "geo": "geometry.geo",
     "imgtools": "render.imgtools",
     "mesh_fix": "geometry.mesh_fix",
     "printcheck": "export.printcheck",
-    "txn": "core.txn",
-    "vehicle": "assembly.vehicle",
 }
 
 
 def _api(name):
+    mod = _IMPORTED.get(str(name))
+    if mod is not None:
+        return getattr(mod, "API", None)
     K = _kernel()
     addr = _ADDRS.get(str(name))
     if K is None or addr is None:
@@ -115,20 +129,21 @@ def _call_api(name, op, args=None):
     """调另一个模块的 API（Api 可调用 → 返回已解析 dict）；失败回 (None, 原因)，不抛。"""
     api = _api(name)
     if api is None:
-        return None, ("K.api(\"%s\") 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
+        where = _ADDRS.get(str(name)) or ("core." + str(name))
+        return None, ("%s 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
                       "preload=\"assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate\"）；"
-                      "离线见 py/dsh_runtime/core/offline_bootstrap.py" % (_ADDRS.get(str(name), "?"),))
+                      "离线见 py/dsh_runtime/core/offline_bootstrap.py" % where)
     try:
         out = api(str(op), dict(args or {}))
     except Exception as e:
-        return None, "K.dsh_%s_api.%s 调用失败: %s: %s" % (name, op, type(e).__name__, str(e)[:180])
+        return None, "%s.%s 调用失败: %s: %s" % (name, op, type(e).__name__, str(e)[:180])
     if isinstance(out, str):
         try:
             out = json.loads(out)
         except Exception:
-            return None, "K.dsh_%s_api.%s 返回不是 JSON" % (name, op)
+            return None, "%s.%s 返回不是 JSON" % (name, op)
     if not isinstance(out, dict):
-        return None, "K.dsh_%s_api.%s 返回类型异常: %s" % (name, op, type(out).__name__)
+        return None, "%s.%s 返回类型异常: %s" % (name, op, type(out).__name__)
     return out, None
 
 

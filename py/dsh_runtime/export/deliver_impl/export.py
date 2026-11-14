@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """Split from deliver.py; behavior preserved by the facade."""
 from .common import *  # noqa: F401,F403
+
+# 4.3：core 是底层域 —— 交付门直接 import（core.gate 对 delivery 的引用是运行时 K.api，
+# 不构成 import 环：gate_deliver 在调用时才解析 export.deliver）。
+from dsh_runtime.core import gate as _core_gate  # noqa: E402
 from .materials import _dv_bbox, _dv_eval_part, _dv_grey_seed, _dv_mat_ref, _dv_material_of, _dv_units_info, _dv_write_mtl, _dv_write_obj, _dv_write_stl, _dv_write_text
 
 
@@ -39,14 +43,10 @@ def _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec, gate_prese
     if not require_gate:
         warn.append("gate_warning：require_gate=false —— 本次导出前未强制过门；流程化交付请用 gate_deliver 或 require_gate=true")
         return None, None
-    K = _dv_kernel()
-    try:
-        gapi = K.api("core.gate") if K is not None else None
-    except Exception:
-        gapi = None
+    gapi = getattr(_core_gate, "API", None)
     if gapi is None:
-        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 K.api(\"core.gate\") 不可用",
-                      "hint": "headless 预热：preload=\"core.gate\"（或先跑 blender_op(op=\"gate_run\")）"}
+        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 core.gate 没有导出 API",
+                      "hint": "确认 py/dsh_runtime/core/gate 完整（包根在 sys.path 上）"}
     if force_gate and not str(gate_reason or "").strip():
         return None, {"ok": False, "blocked": True,
                       "error": "force_gate=true 必须给 gate_reason（写进回执）"}

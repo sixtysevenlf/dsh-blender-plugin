@@ -216,20 +216,11 @@ def rt_for_kernel(K):
 def _install_migration_getattr(K):
     """读旧属性（3.1 已删）时给可执行指引，而不是裸 AttributeError。
 
-    只接管 `dsh_*_api` 与 `dsh_render_guard` / `dsh_measure`；其余属性保持 Python 原生行为。
+    实现只有一份（``py/dsh_runtime/_migration.py``，内核启动也用它），这里转调。
     """
-    if hasattr(K, "__getattr__"):
-        return K
+    from dsh_runtime import _migration
 
-    def _kernel_getattr(name, _K=K):
-        if name in ("dsh_render_guard", "dsh_measure") or (name.startswith("dsh_") and name.endswith("_api")):
-            raise AttributeError(
-                "内核里没有 %s —— 3.1 起模块 API 走 K.api(\"<domain>.<module>\")。"
-                "地址表见 py/dsh_runtime/modules.json；迁移说明见 MIGRATIONS.md。" % (name,))
-        raise AttributeError(name)
-
-    K.__getattr__ = _kernel_getattr
-    return K
+    return _migration.install(K)
 
 
 def boot(modules=(), runtime_dir=None):

@@ -51,7 +51,7 @@ def test_domain_lookup_is_registry_only():
     bootstrap = _load_bootstrap()
     found = bootstrap._find_module("assembly", bootstrap.RT)
     assert found is not None
-    assert found.replace(os.sep, "/").endswith("py/dsh_runtime/assembly/assembly.py")
+    assert found.replace(os.sep, "/").endswith("py/dsh_runtime/assembly/assembly/__init__.py")
     # Unknown names and unregistered flat paths are not guessed from directories.
     assert bootstrap._find_module("uv_tools_flat_xyz", bootstrap.RT) is None
     assert bootstrap._find_module("dry_run", bootstrap.RT) is None

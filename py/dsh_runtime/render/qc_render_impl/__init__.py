@@ -1,13 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Implementation package for qc_render.py; public facade keeps the original module path."""
-from . import common, lock, geom, rig, parts, main, help, selftest, dispatch
+"""Implementation package for ``render/qc_render``.
 
-__all__ = []
-for _module in (common, lock, geom, rig, parts, main, help, selftest, dispatch,):
-    for _name, _value in vars(_module).items():
-        if _name.startswith("__"):
-            continue
-        globals()[_name] = _value
-        if _name not in __all__:
-            __all__.append(_name)
-del _module, _name, _value
+The public surface is re-exported by ``render/qc_render/__init__.py``; this package keeps only
+the submodule layout. There is no ``API`` here on purpose — ``K.api("render.qc_render")``
+returns the table from ``qc_render_impl.dispatch``, and ``K.api("render.qc_render_impl")`` is rejected.
+"""

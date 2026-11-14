@@ -27,15 +27,18 @@ describe('python import boundary governance', () => {
     const blocks = contracts(text)
     expect(blocks).toHaveLength(3)
 
-    const runtime = blocks.find((block) => block.includes('runtime domains are independent'))
+    const runtime = blocks.find((block) =>
+      block.includes('runtime app domains depend on core, never on each other'),
+    )
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_runtime"]')
+    // 4.1：core 是底层，五个应用域可以 import core，但应用域之间互不 import。
     expect(runtime).toContain(
-      'layers = ["core | geometry | assembly | render | export | animation"]',
+      'layers = ["animation | assembly | export | geometry | render", "core"]',
     )
     expect(runtime).toContain('exhaustive = true')
-    expect(runtime).toContain('exhaustive_ignores = ["_facade"]')
+    expect(runtime).toContain('exhaustive_ignores = ["_paths_live", "_migration"]')
 
     const assets = blocks.find((block) => block.includes('addon assets must not import commands'))
     expect(assets).toBeTruthy()

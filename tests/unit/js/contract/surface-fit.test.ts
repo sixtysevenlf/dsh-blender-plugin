@@ -5,7 +5,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const surfaceImplDir = pkgPath('py', 'dsh_runtime', 'geometry', 'surface_impl')
 const surfacePy = [
-  fs.readFileSync(pkgPath('py', 'dsh_runtime', 'geometry', 'surface.py'), 'utf8'),
+  fs.readFileSync(pkgPath('py', 'dsh_runtime', 'geometry', 'surface', '__init__.py'), 'utf8'),
   ...fs
     .readdirSync(surfaceImplDir)
     .filter((name) => name.endsWith('.py'))

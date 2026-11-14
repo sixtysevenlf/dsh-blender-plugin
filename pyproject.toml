@@ -33,13 +33,17 @@ root_packages = ["dsh_runtime", "dsh_blender_bridge"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "runtime domains are independent"
+name = "runtime app domains depend on core, never on each other"
 type = "layers"
 containers = ["dsh_runtime"]
-layers = ["core | geometry | assembly | render | export | animation"]
+# core 是底层（纯函数 / 契约 / txn / audit）；五个应用域可以 import core，
+# 但应用域之间互不 import —— 跨域服务走 K.api("<domain>.<module>") 运行时查找
+# （需要 bpy 场景或交付上下文的服务不属于 core 的纯函数，见 docs/architecture.md §4）。
+layers = ["animation | assembly | export | geometry | render", "core"]
 exhaustive = true
-# _facade resolves its targets dynamically, so the static graph cannot see them.
-exhaustive_ignores = ["_facade"]
+# 包根上的路径辅助（由 KERNEL_BOOTSTRAP 直接 import），不属于任何域。
+# 包根上的两个装载期辅助模块：_paths_live 是路径事实，_migration 是旧属性提示。
+exhaustive_ignores = ["_paths_live", "_migration"]
 
 [[tool.importlinter.contracts]]
 name = "addon assets must not import commands"

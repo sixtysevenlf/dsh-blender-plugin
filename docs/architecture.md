@@ -241,9 +241,9 @@ a visible-coverage/median-depth approximation, reported as such, never a hidden-
 
 ### Animation analysis (animation family)
 
-`py/dsh_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation.py` facade
-(exports `ANIMATION_VERSION`) and the `animation_impl/` package (common, plan, metrics, report,
-selftest, help, api). `py/dsh_runtime/modules.json` registers the module and `pyproject.toml` adds
+`py/dsh_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation/` package
+entry (`animation/__init__.py` exports `ANIMATION_VERSION`) and the `animation_impl/` package (common,
+plan, metrics, report, selftest, help, api). `py/dsh_runtime/modules.json` registers the module and `pyproject.toml` adds
 `animation` to the exhaustive import-linter layer, so the domain is a sibling of the other five with
 no cross-domain imports. `animation_report` samples the evaluated depsgraph frame by frame
 (`Object.matrix_world`, `PoseBone.matrix`) — never `Action.fcurves` — and restores
@@ -254,8 +254,8 @@ keyframed object/armature and removes it in `finally`; `animation_help` exposes 
 GUI routing lives in `config/routing.json` (`prefix: animation_`, `addr: animation.animation`,
 `preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
 `py/dsh_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
-`dsh_runtime.animation.animation` and returns its module-level `API` (the facade re-exports it from
-`animation_impl/`). Session semantics are
+`dsh_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
+it from `animation_impl/api.py`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
 host still resolves a ready GUI session (even for `dry_run`) while the Gateway `/plan` route calls
 `leaseGate(payload, { readOnly: true })`; they never take the write lease or a scope grant and are not
@@ -283,15 +283,21 @@ declares two exceptions by name: `nonAddresses` (loaders/guards with no module-l
 hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
 module with a package on disk (or the reverse) fails `npm run check:runtime-layout`.
 
-A public module keeps the stable name at `py/dsh_runtime/<domain>/<name>.py` (or `.../<name>/`). It exports a
-module-level `API` and `__version__`; `K.api("<domain>.<name>")` imports the module and returns `API`, and
-`preload` values use the same address. Facade modules are small: they use the shared
-`py/dsh_runtime/_facade.py` helper, re-export the implementation package (`<name>_impl/`), and finish with
-`API = getattr(_impl, "API", None)`. The facade is the stable entry, not a temporary shim.
+A public module keeps the stable name at `py/dsh_runtime/<domain>/<name>/__init__.py` (the 14 original
+facades are packages; single-file modules such as `core/planner` or `geometry/generator` keep the
+`<name>.py` form). It exports a module-level `API` and `__version__`; `K.api("<domain>.<name>")` imports
+the package and returns `API`, and `preload` values use the same address. The package `__init__` is a
+thin forwarder: it imports the implementation submodules, re-exports the public names, and imports `API`
+from its defining file (`from ..<name>_impl.<file> import API`). The implementation package
+`<name>_impl/` stays internal — its `__init__.py` has no executable body, so `X_impl.API` does not exist
+and `K.api("<domain>.<name>_impl")` is rejected at the address layer. There is no `_facade.py` helper.
 
-The six domains are independent siblings, and the layers contract is exhaustive: a module under
-`py/dsh_runtime` that is not listed there fails `npm run check:python-imports` until its domain is
-declared. `_facade` is the only declared exception.
+The layers contract is exhaustive and directional: `core` is the foundation, the five application
+domains may import it, and the application domains never import each other. Cross-domain services that
+need a bpy scene or a delivery context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay
+runtime lookups through `K.api("<domain>.<module>")`, which is why those edges do not appear in the import
+graph. A module under `py/dsh_runtime` that is not listed in a layer fails `npm run check:python-imports`
+until its domain is declared; the package-root helpers `_paths_live` and `_migration` are the declared exceptions.
 
 ## 5. Blender addon (extension/dsh_blender_bridge/)
 
@@ -385,10 +391,12 @@ Python scope and import boundaries are enforced at three points:
   lives under one of those roots, and asserts that every include in `pyrightconfig.python.json` and
   `pyrightconfig.extension.json` exists, is a file, and is unique. There is no ruff baseline and no
   per-file waiver.
-- `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. The six
-  runtime domains (`core`, `geometry`, `assembly`, `render`, `export`, `animation`) are independent siblings,
-  and the layers contract is exhaustive: a module under `py/dsh_runtime` that is not listed fails the
-  contract. `_facade` is the only declared exception because it resolves targets dynamically. The two
+- `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. `core` is the
+  foundation layer: the five application domains (`geometry`, `assembly`, `render`, `export`, `animation`)
+  may import it, and never import each other — cross-domain services stay `K.api("<domain>.<module>")`
+  lookups. The layers contract is exhaustive: a module under `py/dsh_runtime` that is not listed fails the
+  contract, and the two package-root helpers `_paths_live` (path facts) and `_migration` (retired-attribute
+  hints) are the only declared exceptions. The two
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means

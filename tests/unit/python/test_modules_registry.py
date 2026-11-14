@@ -98,6 +98,9 @@ def test_every_module_exports_version_and_api():
                 assigned.update(t.id for t in node.targets if isinstance(t, ast.Name))
             elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                 assigned.add(node.target.id)
+            elif isinstance(node, ast.ImportFrom):
+                # 包形态：`from ..<name>_impl.<file> import API`（4.4 之后 facade 是一层包）。
+                assigned.update(a.asname or a.name for a in node.names)
         assert "__version__" in assigned, entry
         if name not in MANIFEST["nonAddresses"]:
             assert "API" in assigned, entry
@@ -123,7 +126,7 @@ def test_offline_bootstrap_prefers_manifest():
     modules = ob._load_manifest(PACKAGE_ROOT)
     assert modules == MANIFEST["modules"]
     for name, dom in list(modules.items())[:8]:
-        expected = os.path.join(PY, dom, name + ".py")
+        expected = _entry(name, dom)
         assert ob._find_module(name, PACKAGE_ROOT) == expected
     for name in ("generator", "uv_tools"):
         assert ob._find_module(name, PACKAGE_ROOT) == os.path.join(PY, "geometry", name + ".py")
