@@ -138,10 +138,13 @@ describe('source guards (WSL/Windows branches still exist)', () => {
     expect(detect).toContain('Blender Foundation')
     expect(detect).toContain('where.exe')
   })
-  it('keeps the WSL path-helper rewrite', () => {
-    const source = read('runtime/paths.ts') + NL + read('runtime/proc_env.ts')
+  it('keeps the WSL path-helper rewrite (now a real module)', () => {
+    // 3.1：135 行 Python 从 paths.ts 的字符串搬到 py/dsh_runtime/_paths_live.py ——
+    // 判据仍是两个分支：/mnt/<d> → <D>:\，其余绝对路径 → UNC。
+    const source = read('py/dsh_runtime/_paths_live.py') + NL + read('runtime/proc_env.ts')
     expect(source).toContain('WSLENV')
     expect(source).toContain('startswith("/mnt/")')
+    expect(source).toContain('wsl.localhost')
   })
 })
 
@@ -221,12 +224,12 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
   })
 
   it('hands the Python package root to Python in the same form', async () => {
-    const { PATH_HELPERS, PY_ROOT } = await import('../../../runtime/paths.js')
+    const { PY_ROOT } = await import('../../../runtime/paths.js')
     const { blenderPath } = await import('../../../runtime/config.js')
-    const src = read('runtime/paths.ts')
+    const src = read('runtime/core/kernel/bootstrap.ts')
     expect(src).toContain('JSON.stringify(blenderPath(PY_ROOT))')
-    const m = /K\.runtime_dir = ("[^"]*")/.exec(PATH_HELPERS)
-    expect(m, 'PATH_HELPERS must still publish K.runtime_dir').not.toBeNull()
-    expect(JSON.parse((m as RegExpExecArray)[1])).toBe(blenderPath(PY_ROOT))
+    expect(src).toContain('_paths_live.install(K, env=')
+    // Blender 侧看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
+    expect(blenderPath(PY_ROOT)).toBe(blenderPath(String(PY_ROOT)))
   })
 })

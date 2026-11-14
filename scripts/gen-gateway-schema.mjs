@@ -101,6 +101,16 @@ export function validateGatewaySchema(config) {
           typeof manifest.additionalProperties !== 'boolean'
         )
           failures.push('settings.schema.properties.runtime.manifest must pin its key pattern')
+        const env = schema.properties && schema.properties.env
+        if (!env || env.type !== 'object') {
+          failures.push('settings.schema.properties.env must be an object')
+        } else {
+          if (!Array.isArray(env.required) || !env.required.includes('os') || !env.required.includes('distro'))
+            failures.push('settings.schema.properties.env.required must include os and distro')
+          const os = env.properties && env.properties.os
+          if (!os || !Array.isArray(os.enum) || os.enum.join(',') !== 'windows,wsl,macos,linux')
+            failures.push('settings.schema.properties.env.os.enum must be windows/wsl/macos/linux')
+        }
       }
     }
   }

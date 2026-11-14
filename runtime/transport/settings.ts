@@ -11,7 +11,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { blenderPath } from '../config.js'
-import { PY_ROOT } from '../paths.js'
+import { ENV_SETTINGS, PY_ROOT } from '../paths.js'
+import type { EnvSettings } from '../paths.js'
 import { SETTINGS_SCHEMA } from './gateway-schema.generated.js'
 import type { SettingsForm } from './gateway-schema.generated.js'
 
@@ -36,7 +37,8 @@ export interface RuntimeSettings {
 
 export interface SettingsPayload {
   runtime: RuntimeSettings
-  env?: Record<string, unknown>
+  /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `_paths_live` 读它。 */
+  env?: EnvSettings
   diagnostics?: Record<string, unknown>
   features?: Record<string, unknown>
   engine?: Record<string, unknown>
@@ -176,7 +178,7 @@ export interface SettingsBuild {
   packageDir: string
 }
 
-/** Build the slice-1 payload: only `runtime` is produced today. */
+/** Build the slice-1 payload: `runtime` plus the path facts (3.1 `settings.env`). */
 export function buildSettings(root: string = PY_ROOT): SettingsBuild {
   const built = buildManifest(path.join(root, 'dsh_runtime'))
   const mapped = blenderPath(root)
@@ -188,6 +190,7 @@ export function buildSettings(root: string = PY_ROOT): SettingsBuild {
       versions: built.versions,
       manifest_ms: built.manifest_ms,
     },
+    env: ENV_SETTINGS,
   }
   return { settings, packageDir: root }
 }

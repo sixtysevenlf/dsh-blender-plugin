@@ -1,5 +1,6 @@
 // Blender 持久内核启动脚本
-import { PATH_HELPERS } from '../../paths.js'
+import { ENV_SETTINGS, PY_ROOT, WIN_TMP } from '../../paths.js'
+import { blenderPath } from '../../config.js'
 
 /**
  * 内核注入脚本。
@@ -83,11 +84,18 @@ export const KERNEL_BOOTSTRAP = [
   '    return res',
   'K.route_collections = _dsh_route_collections',
   'Vector = mathutils.Vector',
-  '# ---- 路径辅助（v0.7.0）：GUI 与无头两侧都能用，省掉手拼 UNC 与 chr(92)\n' + PATH_HELPERS,
   // ---- 包根入 sys.path：K.api(...) / import dsh_runtime.* 的前提 ----
-  // K.runtime_dir 由上面 PATH_HELPERS 写入（Blender 进程能打开的形态：Windows 盘符或 UNC）。
-  'if getattr(K, "runtime_dir", None) and K.runtime_dir not in _sys.path:',
-  '    _sys.path.insert(0, K.runtime_dir)',
+  // 路径辅助已是真实模块（py/dsh_runtime/_paths_live.py），不再拼 135 行宿主源码。
+  // Blender 进程看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
+  'if ' + JSON.stringify(blenderPath(PY_ROOT)) + ' not in _sys.path:',
+  '    _sys.path.insert(0, ' + JSON.stringify(blenderPath(PY_ROOT)) + ')',
+  'from dsh_runtime import _paths_live',
+  // 无会话（无头 / worker）时用启动方写入的同一份事实；有会话时 install() 优先会话记录。
+  '_paths_live.install(K, env=' + JSON.stringify(ENV_SETTINGS) + ',',
+  '                    out_dir=' + JSON.stringify(WIN_TMP) + ', runtime_dir=' + JSON.stringify(blenderPath(PY_ROOT)) + ')',
+  'DSH_OUT = K.out_dir',
+  'DSH_WIN = K.win_path',
+  'DSH_WSL = K.wsl_path',
   // ---- 共享内核 kit：普通 import（sys.modules 命中，重复执行不再是成本）----
   'if getattr(K, "dsh_kit", None) is None:',
   '    import importlib as _dsh_il',

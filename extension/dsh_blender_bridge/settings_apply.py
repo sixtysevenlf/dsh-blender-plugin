@@ -6,9 +6,10 @@ handshake carries the payload in ``handshake_ok`` and the add-on answers with
 ``settings_ack``. The work is split by what the key touches:
 
 * connection thread (no bpy): ``runtime`` — install the root, import
-  ``dsh_runtime``, hash the tree and compare against the host manifest. ``env``,
-  ``diagnostics`` and ``features`` land with their consumers (slices 3 and 5);
-  until then they are reported ``ignored`` with a reason instead of acking a key
+  ``dsh_runtime``, hash the tree and compare against the host manifest; ``env`` —
+  record the path facts ``_paths_live`` reads (``os`` / ``distro`` / ``home``).
+  ``diagnostics`` and ``features`` land with their consumers (slice 5); until
+  then they are reported ``ignored`` with a reason instead of acking a key
   nobody reads.
 * main thread (needs ``bpy.context``): ``engine`` and ``capture`` — queued and
   answered by ``settings_update_ack`` on the next timer tick.
@@ -30,10 +31,17 @@ from .gateway_schema import SETTINGS_SCHEMA
 CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features")
 MAIN_KEYS = ("engine", "capture")
 _UNWIRED = {
-    "env": "env 消费者在切片 3 才接入",
     "diagnostics": "diagnostics 消费者在切片 5 才接入",
     "features": "features 消费者在切片 5 才接入",
 }
+
+#: 最近一次应用到本进程的 ``settings.env``；``py/dsh_runtime/_paths_live.py`` 读它。
+LAST_ENV = None
+
+
+def _env_facts(value):
+    """Only the three facts ``_paths_live`` knows about, as plain strings."""
+    return {key: str(value[key]) for key in ("os", "distro", "home") if value.get(key)}
 
 
 def _norm(path):
@@ -121,6 +129,7 @@ class SettingsSession(object):
 
     def __init__(self):
         self.payload = None
+        self.env = None
         self.installed_root = None
         self.engine = None
         self.capture = None
@@ -161,6 +170,12 @@ class SettingsSession(object):
             if not runtime_ok:
                 ack["blocked"].append({"key": key, "by": "runtime"})
                 continue
+            if key == "env":
+                self.env = _env_facts(payload[key])
+                global LAST_ENV
+                LAST_ENV = dict(self.env)
+                ack["applied"].append("env")
+                continue
             if key in MAIN_KEYS:
                 pending[key] = payload[key]
                 ack["pending"].append(key)
@@ -169,6 +184,10 @@ class SettingsSession(object):
                 ack["ignored"].append({"key": key, "reason": _UNWIRED[key]})
                 continue
             ack["ignored"].append({"key": key, "reason": "该构建没有 %s 的消费者" % key})
+        if "env" not in payload:
+            ack["ignored"].append(
+                {"key": "env", "reason": "宿主未下发 env：路径辅助回退到启动方默认值"}
+            )
         ack["loaded_versions"] = settings_manifest.loaded_versions()
         self.last_ack = ack
         return ack, pending

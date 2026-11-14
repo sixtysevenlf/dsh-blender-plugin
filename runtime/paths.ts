@@ -1,7 +1,7 @@
 /**
  * 路径与常量（从 engine.mjs 外移）
  *
- * 绝对/跨 OS 路径、临时目录、addon 侧命令目录、以及 KERNEL_BOOTSTRAP 用的 PATH_HELPERS。
+ * 绝对/跨 OS 路径、临时目录、addon 侧命令目录，以及路径辅助依赖的 `ENV_SETTINGS`（3.1 起）。
  * engine.mjs 具名导入并原样重导出 ⇒ 对外面逐字节不变（tmp/snap.mjs / snap_norm.mjs 对拍）。
  */
 import fs from 'node:fs'
@@ -401,152 +401,27 @@ export { PKG_ROOT } from './config.js'
  *   print(K.x + 1)  # 下次调用仍能读到
  * 同时预置 bpy / math / mathutils，省掉每次重复 import。
  */
-const PATH_HELPERS_TEMPLATE = [
-  'def _dsh_slashes(p):',
-  '    # macOS / Linux 用正斜杠；只有 Windows 才需要反转',
-  '    if __DSH_NATIVE_POSIX__: return str(p)',
-  '    return str(p).replace("/", chr(92))',
-  'def _dsh_blend_path(p):',
-  '    """相对路径 → 相对当前 .blend 的绝对路径（Windows 形式）"""',
-  '    import os as _os',
-  '    s = str(p).strip()',
-  '    fp = bpy.data.filepath',
-  '    base = _os.path.dirname(_dsh_slashes(fp)) if fp else ""',
-  '    if s.startswith("//"): s = s[2:]',
-  '    if s.startswith("./"): s = s[2:]',
-  '    if not s or s == ".": return base',
-  '    if _os.path.isabs(s) or (len(s) > 1 and s[1] == ":"): return _dsh_slashes(s)',
-  '    return _dsh_slashes(_os.path.join(base, s)) if base else s',
-  'def _dsh_win_path(p):',
-  '    """任何路径 → Blender 进程侧可用形式（/mnt/d/x → D:/x；WSL 内部 → UNC；macOS/Linux 原生 → 原样）"""',
-  '    if __DSH_NATIVE_POSIX__: return _dsh_blend_path(p)',
-  '    s = str(p).strip(); b = chr(92)',
-  '    if len(s) > 1 and s[1] == ":": return _dsh_slashes(s)',
-  '    if s.startswith("/mnt/") and len(s) > 6: return s[5].upper() + ":" + b + s[7:].replace("/", b)',
-  '    if s.startswith(b + b + "wsl"): return _dsh_slashes(s)',
-  '    # v0.8.4：正斜杠 UNC（//wsl.localhost/…）在 Blender 里会被当成「相对 .blend」而读不到 → 归一化',
-  '    if s.startswith("//wsl") or s.startswith("//WSL"): return b + _dsh_slashes(s[1:])',
-  '    if s.startswith("//") or s.startswith("./") or (s and not s.startswith("/")): return _dsh_blend_path(s)',
-  '    if s.startswith("/"): return b + b + "wsl.localhost" + b + __DISTRO__ + s.replace("/", b)',
-  '    return s',
-  'def _dsh_wsl_path(p):',
-  '    """Windows / UNC 路径 → WSL 侧可用形式（D:/x → /mnt/d/x；UNC → /...）；原生 POSIX 原样返回"""',
-  '    if __DSH_NATIVE_POSIX__: return _dsh_blend_path(p)',
-  '    s = str(p).strip(); b = chr(92)',
-  '    if len(s) > 1 and s[1] == ":": return "/mnt/" + s[0].lower() + "/" + s[2:].replace(b, "/").lstrip("/")',
-  '    if s.startswith(b + b + "wsl.localhost" + b):',
-  '        parts = s.split(b, 4)',
-  '        return "/" + (parts[4].replace(b, "/") if len(parts) > 4 else "")',
-  '    if s.startswith("/mnt/"): return s',
-  '    if s.startswith("//") or s.startswith("./") or (s and not s.startswith("/")): return _dsh_win_path(s)',
-  '    return s',
-  'def _dsh_run(path, reload_modules=True):',
-  '    """跑一个 .py 文件（WSL / Windows / 相对 .blend 三种路径都收）；可选重载同目录模块"""',
-  '    import os as _os',
-  '    p = _dsh_win_path(path)',
-  '    if not _os.path.isfile(p):',
-  '        alt = _dsh_wsl_path(p)',
-  '        if _os.path.isfile(alt): p = alt',
-  '        else: raise FileNotFoundError("找不到脚本: %s（也试过 %s）" % (path, alt))',
-  '    if reload_modules:',
-  '        import importlib as _il, sys as _sy',
-  '        d = _os.path.dirname(_os.path.abspath(p))',
-  '        _il.invalidate_caches()',
-  '        if d not in _sy.path: _sy.path.insert(0, d)',
-  '        for _n, _m in list(_sy.modules.items()):',
-  '            _f = getattr(_m, "__file__", None)',
-  '            if _f and _os.path.dirname(_os.path.abspath(_f)) == d:',
-  '                try: _il.reload(_m)',
-  '                except Exception: pass',
-  '    _g = globals(); _g["__file__"] = p',
-  '    with open(p, encoding="utf-8") as _fh: _src = _fh.read()',
-  '    exec(compile(_src, p, "exec"), _g)',
-  '    return p',
-  'def _dsh_stage(path, sub="stage"):',
-  '    """把文件复制到 Blender 一定读得到的本地路径（UNC/中文路径兜底）。返回 {ok, src, staged, bytes, reason}。"""',
-  '    import os as _os, shutil as _sh',
-  '    src = _dsh_win_path(path)',
-  '    info = {"src": src, "staged": src}',
-  '    if not _os.path.isfile(src):',
-  '        info["ok"] = False; info["reason"] = "源文件不存在"; return info',
-  '    try:',
-  '        if src.startswith(chr(92) * 2):',
-  '            base = str(getattr(K, "out_dir", "") or "")',
-  '            d = _os.path.join(base, str(sub))',
-  '            _os.makedirs(d, exist_ok=True)',
-  '            dst = _os.path.join(d, _os.path.basename(src))',
-  '            _sh.copyfile(src, dst)',
-  '            info["staged"] = dst; info["bytes"] = _os.path.getsize(dst); info["was_unc"] = True',
-  '    except Exception as _e:',
-  '        info["ok"] = False; info["reason"] = str(_e)[:120]; return info',
-  '    info["ok"] = True; return info',
-  'def _dsh_reload_modules(prefixes=None, root=None):',
-  '    """热重载：清掉指定前缀/目录下的用户模块（热会话里普通 import 会命中 sys.modules 旧代码）。"""',
-  '    import sys as _sys, importlib as _il, os as _os',
-  '    _il.invalidate_caches()',
-  '    pre = [str(p) for p in (prefixes or []) if str(p)]',
-  '    root_abs = _os.path.abspath(root) if root else None',
-  '    purged = []',
-  '    for _n, _m in list(_sys.modules.items()):',
-  '        _f = getattr(_m, "__file__", None)',
-  '        _hit = bool(pre) and any(_n == p or _n.startswith(p + ".") for p in pre)',
-  '        if not _hit and root_abs and _f:',
-  '            try:',
-  '                _hit = _os.path.abspath(_f).startswith(root_abs)',
-  '            except Exception:',
-  '                _hit = False',
-  '        if _hit and not _n.startswith("bpy"):',
-  '            _sys.modules.pop(_n, None); purged.append(_n)',
-  '    return {"purged": purged, "count": len(purged), "prefixes": pre, "root": root_abs}',
-  'def _dsh_stage_emit(name, **extra):',
-  '    """v0.9.3：阶段心跳 —— print("DSH_STAGE {单行 JSON}") 且 flush=True。',
-  '    插件侧在 blender_run(action=""status").stage / stdout 日志里读最后一条。',
-  '    用法：dsh_stage("building") / K.progress("render", i=3, total=12)。"""',
-  '    import json as _stj, time as _stt, os as _sto',
-  '    _d = {"name": str(name), "t": round(_stt.time(), 3), "run": _sto.environ.get("DSH_RUN_ID")}',
-  '    _d.update({str(k): v for k, v in extra.items()})',
-  '    print("DSH_STAGE " + _stj.dumps(_d, ensure_ascii=False), flush=True)',
-  'dsh_stage = _dsh_stage_emit',
-  'K.dsh_distro = __DISTRO__',
-  'K.win_path = _dsh_win_path',
-  'K.wsl_path = _dsh_wsl_path',
-  'K.blend_path = _dsh_blend_path',
-  'K.run = _dsh_run',
-  'K.stage = _dsh_stage',
-  'K.progress = _dsh_stage_emit',
-  'K.reload_modules = _dsh_reload_modules',
-  'K.out_dir = __OUTDIR__',
-  '# v0.8.8：runtime 目录也注入（qc.py 据此现场加载同目录模块，如 qc_render.py）',
-  'K.runtime_dir = __RUNTIME_DIR__',
-  'K.workdir = K.out_dir',
-  // v0.9.1（93-B4）：参数/环境契约 —— 子进程里 K.args / K.env / K.run_id 直接可读，
-  // 不必再靠"把参数挤进 argv"或全局变量传参（headless 注入了 DSH_ARGS/DSH_OUTDIR/DSH_RUN_ID/DSH_SESSION）。
-  'try:',
-  '    import os as _os_env, json as _json_env',
-  '    K.env = _os_env.environ',
-  '    K.run_id = _os_env.environ.get("DSH_RUN_ID")',
-  '    K.session = _os_env.environ.get("DSH_SESSION")',
-  '    K.outdir_env = _os_env.environ.get("DSH_OUTDIR")',
-  '    K.args = _json_env.loads(_os_env.environ.get("DSH_ARGS") or "[]")',
-  'except Exception:',
-  '    K.env = {}; K.args = []; K.run_id = None; K.session = None; K.outdir_env = None',
-  '# v0.8.7：路径常量也注入脚本命名空间（独立模块 + exec(open()) 写法同样可用）',
-  'DSH_OUT = K.out_dir',
-  'DSH_WIN = _dsh_win_path',
-  'DSH_WSL = _dsh_wsl_path',
-].join('\n')
-export const PATH_HELPERS = PATH_HELPERS_TEMPLATE
-  // macOS 与「非 WSL 的原生 POSIX」都不需要跨 OS 路径改写（Blender 与宿主同机）。
-  // WSL 判据沿用工程里已有的 /mnt/c 探测，不依赖可能未导出的 WSL_DISTRO_NAME。
-  .replace(
-    /__DSH_NATIVE_POSIX__/g,
-    IS_MAC || (!IS_WIN && !fs.existsSync('/mnt/c')) ? 'True' : 'False',
-  )
-  .replace(/__DISTRO__/g, JSON.stringify(process.env.WSL_DISTRO_NAME || 'Ubuntu'))
-  .replace(/__OUTDIR__/g, JSON.stringify(WIN_TMP))
-  // issue #94：runtime 目录也要给 Blender 进程能打开的形态（WSL 宿主 + Windows Blender → UNC）
-  // 包根（含 dsh_runtime/ 的目录）才是 Blender 侧要放进 sys.path 的那条路径。
-  .replace(/__RUNTIME_DIR__/g, JSON.stringify(blenderPath(PY_ROOT)))
+export interface EnvSettings {
+  /** 宿主侧 OS：WSL 里跑宿主、Blender 是 Windows 进程时是 `wsl`。 */
+  os: 'windows' | 'wsl' | 'macos' | 'linux'
+  /** WSL 发行版名（映射 UNC 时用）。 */
+  distro: string
+  /** 宿主 home（Windows 反斜杠形式在 Python 侧再归一）。 */
+  home: string
+}
+/**
+ * 路径事实：`py/dsh_runtime/_paths_live.py` 读的就是这份（`K.win_path` / `K.wsl_path` /
+ * `K.blend_path` / `K.run` / `K.stage` 的 `os` 与 `distro`）。
+ *
+ * 3.1 起不再把 135 行 Python 拼进 `KERNEL_BOOTSTRAP`：`settings.env` 走握手通道，
+ * add-on 应用后写进会话记录；无会话（无头 / worker / 作业）时由启动方把同一份字段
+ * 写进脚本头。`macos` / 非 WSL 的 `linux` 是原生 POSIX —— 不做跨 OS 改写。
+ */
+export const ENV_SETTINGS: EnvSettings = {
+  os: IS_WIN ? 'windows' : IS_MAC ? 'macos' : fs.existsSync('/mnt/c') ? 'wsl' : 'linux',
+  distro: process.env.WSL_DISTRO_NAME || 'Ubuntu',
+  home: process.env.HOME || process.env.USERPROFILE || '',
+}
 /** act 包装：异常也回传 partial stdout/stderr/traceback（v0.7.0） */
 export const ACT_WRAPPER = (src: string): string =>
   [

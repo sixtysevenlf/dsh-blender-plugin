@@ -75,6 +75,20 @@ def _manifest_file(rt):
     return None
 
 
+def _load_packages(rt):
+    """modules.json 的 packages：以包形态落盘的模块名；缺失时按单文件处理。"""
+    path = _manifest_file(rt)
+    if path is None:
+        return []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    names = raw.get("packages") if isinstance(raw, dict) else None
+    return [str(n) for n in names] if isinstance(names, list) else []
+
+
 def _load_manifest(rt):
     """读模块清单；没有清单或清单损坏时返回 None（现在不再回退扁平目录扫描）。"""
     path = _manifest_file(rt)
@@ -98,7 +112,7 @@ def _module_dirs(rt):
 
 
 def _find_module(name, rt):
-    """按模块名找 .py：只查 py/dsh_runtime/modules.json 唯一清单（现在无扁平兜底）。
+    """按模块名找入口：单文件 `<name>.py` 或包 `<name>/__init__.py`，只查 modules.json。
 
     清单把模块名映射到领域名（core/geometry/...）；未登记、领域非法或文件缺失都返回
     None，由调用方报出带模块目录的可读错误。
@@ -112,7 +126,11 @@ def _find_module(name, rt):
     domain = manifest[n]
     if domain not in _DOMAINS:
         return None
-    declared = os.path.join(_package_root(rt), "dsh_runtime", domain, n + ".py")
+    base = os.path.join(_package_root(rt), "dsh_runtime", domain)
+    if n in _load_packages(rt):
+        packaged = os.path.join(base, n, "__init__.py")
+        return packaged if os.path.isfile(packaged) else None
+    declared = os.path.join(base, n + ".py")
     return declared if os.path.isfile(declared) else None
 
 

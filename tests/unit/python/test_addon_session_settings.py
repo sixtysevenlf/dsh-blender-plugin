@@ -257,16 +257,69 @@ def test_bad_payload_is_rejected_wholesale(tmp_path):
 def test_unwired_and_unknown_keys_are_reported_as_ignored(tmp_path):
     root = _make_package(tmp_path)
     payload = _payload(root)
-    payload["env"] = {"os": "windows"}
+    payload["env"] = {"os": "wsl", "distro": "Ubuntu-24.04", "home": "/home/u"}
     payload["mystery"] = {"x": 1}
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         ack, pending = session.apply_payload(payload)
-    assert ack["applied"] == ["runtime"]
+    assert ack["applied"] == ["runtime", "env"]
+    assert session.env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": "/home/u"}
     ignored = {item["key"]: item["reason"] for item in ack["ignored"]}
-    assert "env" in ignored and "切片 3" in ignored["env"]
     assert "切片 5" in ignored["mystery"] or "消费者" in ignored["mystery"]
     assert pending == {}
+
+
+@pytest.fixture(autouse=True)
+def _restore_last_env():
+    """`LAST_ENV` 是模块级会话记录；别让一个用例的 env 泄漏给后面的用例。"""
+    saved = settings_apply.LAST_ENV
+    settings_apply.LAST_ENV = None
+    yield
+    settings_apply.LAST_ENV = saved
+
+
+def _load_paths_live():
+    """Load the real ``_paths_live`` file (the fake package above has no helpers)."""
+    import importlib.util
+    from pathlib import Path
+
+    file = Path(__file__).resolve().parents[3] / "py" / "dsh_runtime" / "_paths_live.py"
+    spec = importlib.util.spec_from_file_location("paths_live_under_test", file)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_missing_env_is_reported_ignored_with_a_reason(tmp_path):
+    root = _make_package(tmp_path)
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, _pending = session.apply_payload(_payload(root))
+    ignored = {item["key"]: item["reason"] for item in ack["ignored"]}
+    assert "env" in ignored and "宿主未下发 env" in ignored["env"]
+    assert session.env is None
+
+
+def test_settings_env_reaches_the_paths_module(tmp_path):
+    """`_paths_live` 读会话记录：装完之后 `K.win_path("/mnt/d/x")` 用会话里的 distro。"""
+    root = _make_package(tmp_path)
+    payload = _payload(root)
+    payload["env"] = {"os": "wsl", "distro": "Ubuntu-24.04"}
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, _pending = session.apply_payload(payload)
+        assert "env" in ack["applied"]
+        assert settings_apply.LAST_ENV == {"os": "wsl", "distro": "Ubuntu-24.04"}
+        paths_live = _load_paths_live()
+
+        kernel = types.SimpleNamespace()
+        paths_live.install(kernel, env={"os": "windows", "distro": "Wrong"})
+        assert kernel.dsh_env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
+        assert kernel.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
+        assert kernel.win_path("/home/u/x").endswith(
+            chr(92) * 2 + "wsl.localhost" + chr(92) + "Ubuntu-24.04" + chr(92) + "home" + chr(92) + "u" + chr(92) + "x"
+        )
 
 
 def test_runtime_failure_blocks_the_other_keys(tmp_path):

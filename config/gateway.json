@@ -72,7 +72,14 @@
           }
         },
         "env": {
-          "type": "object"
+          "type": "object",
+          "required": ["os", "distro"],
+          "additionalProperties": false,
+          "properties": {
+            "os": { "type": "string", "enum": ["windows", "wsl", "macos", "linux"] },
+            "distro": { "type": "string", "minLength": 1 },
+            "home": { "type": "string" }
+          }
         },
         "diagnostics": {
           "type": "object"

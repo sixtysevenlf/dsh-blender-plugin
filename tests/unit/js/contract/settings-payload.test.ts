@@ -11,6 +11,7 @@ import {
   validateSettingsAck,
   validateSettingsUpdateAck,
 } from '../../../../runtime/transport/settings.js'
+import { ENV_SETTINGS } from '../../../../runtime/paths.js'
 
 const roots: string[] = []
 
@@ -117,6 +118,13 @@ describe('buildSettings on the repository tree', () => {
     expect(Object.keys(runtime.versions)).toHaveLength(42)
     expect(runtime.manifest_ms).toBeGreaterThanOrEqual(0)
   })
+
+  it('carries the path facts `_paths_live` reads', () => {
+    const { settings } = buildSettings()
+    expect(settings.env).toEqual(ENV_SETTINGS)
+    expect(['windows', 'wsl', 'macos', 'linux']).toContain(settings.env?.os)
+    expect(settings.env?.distro).toBeTruthy()
+  })
 })
 
 describe('validateSettings', () => {
@@ -151,6 +159,16 @@ describe('validateSettings', () => {
     // Forward compatibility: the add-on reports unknown keys as `ignored` with a
     // reason instead of refusing the whole handshake.
     expect(validateSettings({ ...runtimePayload(), timeouts: {} })).toMatchObject({ ok: true })
+  })
+
+  it('rejects path facts outside the contract', () => {
+    const bad = validateSettings({ ...runtimePayload(), env: { os: 'plan9', distro: 'x' } })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.message).toContain('windows / wsl / macos / linux')
+
+    const missing = validateSettings({ ...runtimePayload(), env: { os: 'windows' } })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.key).toBe('settings.env.distro')
   })
 
   it('rejects negative timings', () => {

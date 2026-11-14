@@ -57,6 +57,7 @@ jobs:
           npm run check:build
           npm run check:git-hygiene
           npm run check:finalization
+          npm run check:py-source-strings
       - name: Unit and integration tests
         run: |
           npm run test:unit
