@@ -18,6 +18,10 @@
 四种模式：viewport（默认，指定机位零场景改动）/ current（用户视口朝向，按目标宽高重算投影）/
   camera（当前帧 evaluated 相机；不改 scene.camera/帧/选择；输出渲染比例）/ render（临时相机 + render.opengl）。
 """
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.0.0"
+
 import bpy, json, time, os, struct, zlib, tempfile
 
 VIEW_VERSION = 3
@@ -33,14 +37,15 @@ WIN_DEFAULT = os.path.join(tempfile.gettempdir(), "dsh_view_capture.png")
 
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-if _KIT is None:
-    raise RuntimeError("view 需要共享内核 K.dsh_kit（由 KERNEL_BOOTSTRAP 注入）")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
+def _j(obj):
+    """与本模块其余部分一致的 JSON 序列化（不依赖共享内核）。"""
+    return json.dumps(obj, ensure_ascii=False, default=str)
+
+
 def _kernel():
-    import sys
-    return sys.modules.get("dsh_rt_kernel")
+    return _sys_kit.modules.get("dsh_rt_kernel")
 
 
 # ---------------------------------------------------------------- 矩阵
@@ -968,10 +973,8 @@ def help():
 
 # ---------------------------------------------------------------- 宿主集成装载
 # 三条 /host/* 能力实现在 render/view_host_impl（单文件行预算）；这里只绑定本文件已有的原语。
+# 包根已在 sys.path 上（握手安装 / KERNEL_BOOTSTRAP），这里不再自己算 _ROOT。
 import importlib as _importlib
-_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-if _ROOT not in _sys_kit.path:
-    _sys_kit.path.insert(0, _ROOT)
 _HOST = _importlib.import_module("dsh_runtime.render.view_host_impl")
 _HOST.bind(dumps=_j, default_path=WIN_DEFAULT, find_view3d=_find_view3d,
            texture_rgba=_texture_rgba, write_png=write_png)
@@ -981,18 +984,16 @@ HOST_PICK_RADIUS_PX = _HOST.HOST_PICK_RADIUS_PX
 
 _K = _sys_kit.modules.get("dsh_rt_kernel")
 if _K is not None:
-    _K.dsh_view_api = _KIT.Api({"version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
-                       "targets": targets, "selftest": selftest, "help": help,
-                       "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open,
-                       "gui_help": gui_help,
-                       # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
-                       "host_capture": host_capture, "host_pick": host_pick,
-                       "host_scene_items": host_scene_items,
-                       # v0.9.1：诊断原语正式暴露（私有名在 preload 的命名空间隔离下不外泄，
-                       # 所以"能被复用/被自检调用"的东西必须挂到 API 上）
-                       "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
-                                       "objects_in_frame": _objects_in_frame,
-                                       "empty_frame_note": _empty_frame_note,
-                                       # v0.9.4：把"什么时候会自动跑诊断"的阈值一并暴露，
-                                       # 自检才能对"diagnostics 标志 == (显式要求 or 字节数 < 阈值)"做机械断言
-                                       "empty_png_bytes": EMPTY_PNG_BYTES}})
+    _table = {
+        "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
+        "targets": targets, "selftest": selftest, "help": help,
+        "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+        "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+        # v0.9.1 diagnostics / v0.9.4 阈值：私有名在 preload 隔离下不外泄，可复用项必须挂到 API 上
+        "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
+                        "objects_in_frame": _objects_in_frame,
+                        "empty_frame_note": _empty_frame_note,
+                        "empty_png_bytes": EMPTY_PNG_BYTES},
+    }
+    _K.dsh_view_api = _KIT.Api(_table) if _KIT is not None else _table

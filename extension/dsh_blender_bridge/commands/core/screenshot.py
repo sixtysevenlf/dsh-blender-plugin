@@ -11,7 +11,9 @@ Keeping them on a command that already starts with `get_` leaves the command
 count unchanged and never re-opens arbitrary execute_code during a pause.
 """
 
+import importlib
 import json
+import os
 import sys
 
 import bpy
@@ -19,12 +21,51 @@ import bpy
 KERNEL_CODES = ("kernel_not_loaded", "capture_failed", "invalid_spec")
 
 
+def _session_root(server=None):
+    """Package root (<plugin>/py) for this session, or None before a handshake.
+
+    The handshake records the root in ``server._settings``; older sessions kept it
+    on the kernel (``K.runtime_dir``). Both are read here so a paused capture
+    works before and after the settings handshake lands.
+    """
+    settings = getattr(server, "_settings", None)
+    runtime = settings.get("runtime") if isinstance(settings, dict) else None
+    root = runtime.get("root") if isinstance(runtime, dict) else None
+    if isinstance(root, str) and root.strip():
+        return root
+    kernel = sys.modules.get("dsh_rt_kernel")
+    root = getattr(kernel, "runtime_dir", None) if kernel is not None else None
+    return root if isinstance(root, str) and root.strip() else None
+
+
 def _kernel_view_api():
-    """Return the shared kernel view API, or None when the kernel is not loaded."""
+    """Return the kernel-installed view API, or None when it was never preloaded."""
     kernel = sys.modules.get("dsh_rt_kernel")
     if kernel is None:
         return None
     return getattr(kernel, "dsh_view_api", None)
+
+
+def _session_view_api(server=None):
+    """Import the view module from the session root; no kernel required.
+
+    Paused read-only captures run while no host code executes, so the capture must
+    not depend on ``K.dsh_view_api`` having been installed by a preload. When the
+    root is unknown, fall back to the kernel table (pre-settings sessions).
+    """
+    root = _session_root(server)
+    if not root:
+        return _kernel_view_api()
+    normalized = os.path.normcase(os.path.abspath(root))
+    if not any(os.path.normcase(os.path.abspath(p)) == normalized for p in sys.path):
+        sys.path.insert(0, root)
+    view = importlib.import_module("dsh_runtime.render.view")
+
+    api = getattr(view, "API", None)
+    if isinstance(api, dict):
+        return api
+    capture = getattr(view, "capture", None)
+    return {"capture": capture} if callable(capture) else None
 
 
 def _payload(value):
@@ -264,10 +305,11 @@ class ScreenshotCommands:
         if payload is None:
             return {"ok": False, "code": "invalid_spec",
                     "error": "capture spec must be a JSON object"}
-        api = _kernel_view_api()
+        api = _session_view_api(self)
         if api is None:
             return {"ok": False, "code": "kernel_not_loaded",
-                    "error": "view capture needs the shared kernel; resume AI operations once and retry"}
+                    "error": "view capture needs the session package root; connect the add-on once and retry",
+                    "fix": "在 N 面板 Connect（或重启 DSH）让握手下发包根；不要直接卸载 dsh_runtime"}
         try:
             return api["capture"](json.dumps(payload))
         except Exception as exc:

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
+import subprocess
 import sys
 import types
 
@@ -118,6 +120,7 @@ def test_read_only_capture_without_a_kernel_is_an_explicit_error(monkeypatch):
     assert response["status"] == "success"
     assert response["result"]["ok"] is False
     assert response["result"]["code"] == "kernel_not_loaded"
+    assert "fix" in response["result"]
 
 
 def test_invalid_capture_spec_is_rejected():
@@ -128,3 +131,63 @@ def test_invalid_capture_spec_is_rejected():
     })
     assert response["result"]["ok"] is False
     assert response["result"]["code"] == "invalid_spec"
+
+
+def test_view_module_imports_without_a_kernel_in_a_cold_process():
+    """view.py must not require K.dsh_kit at import time (paused capture path)."""
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [os.path.join(root, "py"), os.path.join(root, "tests", "helpers")]
+    )
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    code = chr(10).join(
+        [
+            "import bpy_stub; bpy_stub.install()",
+            "import sys",
+            "assert 'dsh_rt_kernel' not in sys.modules",
+            "import dsh_runtime.render.view as view",
+            "assert callable(view.capture)",
+            "print('cold-import-ok')",
+        ]
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120
+    )
+    assert result.returncode == 0, result.stderr
+    assert "cold-import-ok" in result.stdout
+
+
+def test_paused_capture_prefers_the_session_root_over_the_kernel(monkeypatch, tmp_path):
+    """The handshake root is authoritative; the kernel table is only a fallback."""
+    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    monkeypatch.syspath_prepend(os.path.join(repo, "py"))
+    spec = {"mode": "camera", "max_size": 320, "path": str(tmp_path / "frame.png")}
+    seen = {}
+
+    def capture(spec_json):
+        seen.update(json.loads(spec_json))
+        return {"ok": True, "path": spec["path"], "width": 320, "height": 180, "ms": 1}
+
+    fake = types.ModuleType("dsh_runtime.render.view")
+    fake.API = {"capture": capture}
+    monkeypatch.setitem(sys.modules, "dsh_runtime.render.view", fake)
+    monkeypatch.delitem(sys.modules, "dsh_rt_kernel", raising=False)
+
+    server = _server()
+    server._settings = {"runtime": {"root": str(tmp_path)}}
+    bpy.context.scene.dshbb_ai_paused = True
+    try:
+        response = server.execute_command({
+            "type": "get_viewport_screenshot",
+            "params": {"spec": spec},
+        })
+    finally:
+        bpy.context.scene.dshbb_ai_paused = False
+
+    assert response["status"] == "success", response
+    assert response["result"]["ok"] is True
+    assert seen == spec
+    assert os.path.normcase(os.path.abspath(str(tmp_path))) in {
+        os.path.normcase(os.path.abspath(entry)) for entry in sys.path if entry
+    }
