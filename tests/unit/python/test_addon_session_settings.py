@@ -12,6 +12,7 @@ import importlib
 import json
 import os
 import sys
+import types
 
 import bpy_stub
 import pytest
@@ -103,6 +104,10 @@ def test_apply_installs_the_root_and_reports_the_manifest(tmp_path):
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         ack, pending = session.apply_payload(_payload(root))
+        imported = sys.modules["dsh_runtime"]
+        assert os.path.normcase(os.path.abspath(imported.__file__)).startswith(
+            os.path.normcase(str(root)) + os.sep
+        )
     assert ack["applied"] == ["runtime"]
     assert ack["failed"] == []
     assert ack["blocked"] == []
@@ -115,6 +120,29 @@ def test_apply_installs_the_root_and_reports_the_manifest(tmp_path):
     # The imported package really came from the declared root.
     assert settings_manifest.form_of(runtime["root"]) == runtime["form"]
     assert os.path.normcase(os.path.abspath(sys.path[0])) == os.path.normcase(str(root))
+
+
+def test_imported_package_must_live_under_the_declared_root(tmp_path):
+    """A stale ``dsh_runtime`` from another install must fail loudly, not half-work."""
+    root = _make_package(tmp_path / "real")
+    other = _make_package(tmp_path / "other")
+    fake = types.ModuleType("dsh_runtime")
+    fake.__file__ = str(other / "dsh_runtime" / "__init__.py")
+    fake.__path__ = [str(other / "dsh_runtime")]
+    saved = sys.modules.get("dsh_runtime")
+    sys.modules["dsh_runtime"] = fake
+    try:
+        session = settings_apply.SettingsSession()
+        ack, pending = session.apply_payload(_payload(root))
+        assert ack["applied"] == []
+        assert ack["failed"][0]["key"] == "runtime"
+        assert "not from the declared root" in ack["failed"][0]["error"]
+        assert pending == {}
+    finally:
+        if saved is None:
+            sys.modules.pop("dsh_runtime", None)
+        else:
+            sys.modules["dsh_runtime"] = saved
 
 
 def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
@@ -375,3 +403,40 @@ def test_apply_handshake_settings_async_closes_a_broken_connection(tmp_path):
     with _CleanSysModules():
         server._apply_handshake_settings_async(payload, connection)
     assert connection.closed is True
+
+
+def test_form_of_classifies_posix_drive_and_unc():
+    assert settings_manifest.form_of("/home/u/plugin/py") == "posix"
+    assert settings_manifest.form_of("D:/work/plugin/py") == "drive"
+    assert settings_manifest.form_of(r"D:\work\plugin\py") == "drive"
+    assert settings_manifest.form_of("\\\\wsl$\\Ubuntu\\plugin\\py") == "unc"
+
+
+def test_slash_and_backslash_roots_hash_the_same_tree(tmp_path):
+    """A healthy session compares by key, never by the separator style of the root."""
+    root = _make_package(tmp_path / "pkg")
+    forward, _, _ = settings_manifest.build_manifest(str(root).replace("\\", "/"))
+    backward, _, _ = settings_manifest.build_manifest(str(root).replace("/", "\\"))
+    assert forward == backward
+    assert all("/" in key or key == "modules.json" for key in forward)
+    assert not any("\\" in key for key in forward)
+
+
+def test_install_creates_no_files_besides_bytecode(tmp_path):
+    """The handshake installs a code root; it must not write into the tree."""
+    root = _make_package(tmp_path / "pkg")
+
+    def snapshot():
+        return {
+            str(p.relative_to(root))
+            for p in root.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+        }
+
+    before = snapshot()
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        ack, pending = session.apply_payload(_payload(root))
+    assert ack["applied"] == ["runtime"], ack
+    assert not pending
+    assert snapshot() == before
