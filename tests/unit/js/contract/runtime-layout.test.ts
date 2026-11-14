@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import path from 'node:path'
 import { pyModuleFile, pyModuleNames, PY_DOMAINS } from '../../../../runtime/paths.js'
 import { pkgPath } from '../../../helpers/pkg'
 
@@ -26,9 +27,15 @@ describe('runtime domain package layout', () => {
       const dir = pkgPath('py', 'dsh_runtime', dom)
       expect(fs.existsSync(pkgPath('py', 'dsh_runtime', dom, '__init__.py'))).toBe(true)
       const present = fs
-        .readdirSync(dir)
-        .filter((f) => f.endsWith('.py') && f !== '__init__.py')
-        .map((f) => f.slice(0, -3))
+        .readdirSync(dir, { withFileTypes: true })
+        .filter(
+          (entry) =>
+            (entry.isFile() && entry.name.endsWith('.py') && entry.name !== '__init__.py') ||
+            (entry.isDirectory() &&
+              !entry.name.endsWith('_impl') &&
+              fs.existsSync(path.join(dir, entry.name, '__init__.py'))),
+        )
+        .map((entry) => (entry.name.endsWith('.py') ? entry.name.slice(0, -3) : entry.name))
         .sort()
       expect(present).toEqual([...names].sort())
     }

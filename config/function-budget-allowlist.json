@@ -751,7 +751,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/view_host_impl/__init__.py",
+      "file": "py/dsh_runtime/render/view/host.py",
       "name": "host_pick",
       "lines": 88,
       "classification": "integration-io",
@@ -760,7 +760,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/view.py",
+      "file": "py/dsh_runtime/render/view/capture.py",
       "name": "capture",
       "lines": 109,
       "classification": "dispatch-table",

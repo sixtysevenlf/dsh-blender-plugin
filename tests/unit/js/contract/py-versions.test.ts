@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
   checkVersions,
+  entryDigest,
   writeVersions,
   VERSIONS_FILE,
 } from '../../../../scripts/gen-py-versions.mjs'
@@ -23,6 +23,7 @@ function seedTree(): string {
       version: 1,
       domains: ['core', 'render'],
       modules: { one: 'core', pkgmod: 'render' },
+      packages: ['pkgmod'],
     }),
   )
   fs.writeFileSync(path.join(pkg, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
@@ -103,9 +104,7 @@ describe('config/py-versions.json freeze', () => {
       )
         ? path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py')
         : path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name, '__init__.py')
-      expect(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')).toBe(
-        entry.sha256,
-      )
+      expect(entryDigest(file)).toBe(entry.sha256)
     }
   })
 })

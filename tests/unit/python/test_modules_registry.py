@@ -7,6 +7,7 @@ table may survive; every entry must point at a real file under
 py/dsh_runtime/<domain>/. The flat runtime/*.py fallback is gone.
 """
 import hashlib
+import ast
 import json
 import os
 import re
@@ -23,11 +24,31 @@ with open(os.path.join(PY, "modules.json"), encoding="utf-8") as _fh:
 VERSION_RE = re.compile(r"^__version__\s*=\s*[\"']([^\"'\s]+)[\"']\s*$", re.MULTILINE)
 
 
+def _entry_digest(path):
+    """Mirror scripts/gen-py-versions.mjs: package entries digest every .py file."""
+    if os.path.basename(path) != "__init__.py":
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    base = os.path.dirname(path)
+    files = []
+    for root, dirs, names in os.walk(base):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        files.extend(os.path.join(root, n) for n in names if n.endswith(".py"))
+    files.sort(key=lambda p: os.path.relpath(p, base).replace(os.sep, "/"))
+    digest = hashlib.sha256()
+    for full in files:
+        rel = os.path.relpath(full, base).replace(os.sep, "/")
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(open(full, "rb").read())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
 def _entry(name, dom):
-    as_file = os.path.join(PY, dom, name + ".py")
-    if os.path.isfile(as_file):
-        return as_file
-    return os.path.join(PY, dom, name, "__init__.py")
+    """modules.json declares the form: `packages` are `<name>/__init__.py`, the rest are files."""
+    if name in MANIFEST.get("packages", []):
+        return os.path.join(PY, dom, name, "__init__.py")
+    return os.path.join(PY, dom, name + ".py")
 
 
 def test_schema_and_domains():
@@ -38,6 +59,9 @@ def test_schema_and_domains():
     for name, dom in modules.items():
         assert name.isidentifier(), name
         assert dom in MANIFEST["domains"], (name, dom)
+    packages = MANIFEST.get("packages", [])
+    assert packages == sorted(packages)
+    assert set(packages) <= set(modules)
     assert "generator" in modules and "uv_tools" in modules
     assert modules["generator"] == modules["uv_tools"] == "geometry"
 
@@ -45,17 +69,43 @@ def test_schema_and_domains():
 def test_registry_matches_domain_directories():
     for dom in MANIFEST["domains"]:
         expected = {n for n, d in MANIFEST["modules"].items() if d == dom}
-        present = {f[:-3] for f in os.listdir(os.path.join(PY, dom))
-                   if f.endswith(".py") and f != "__init__.py"}
+        present = set()
+        for entry in os.listdir(os.path.join(PY, dom)):
+            full = os.path.join(PY, dom, entry)
+            if entry.endswith(".py") and entry != "__init__.py":
+                present.add(entry[:-3])
+            elif (
+                os.path.isdir(full)
+                and not entry.endswith("_impl")
+                and os.path.isfile(os.path.join(full, "__init__.py"))
+            ):
+                present.add(entry)
         assert present == expected, dom
     for base in (RT, PACKAGE_ROOT):
         flat = sorted(p for p in os.listdir(base) if p.endswith(".py"))
         assert flat == [], "%s/*.py flat modules must be gone: %r" % (base, flat)
 
 
+def test_every_module_exports_version_and_api():
+    """A module (file or package) owns a `__version__` and a module-level `API`."""
+    for name, dom in MANIFEST["modules"].items():
+        entry = _entry(name, dom)
+        with open(entry, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        assigned = set()
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                assigned.update(t.id for t in node.targets if isinstance(t, ast.Name))
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                assigned.add(node.target.id)
+        assert "__version__" in assigned, entry
+        if name not in MANIFEST["nonAddresses"]:
+            assert "API" in assigned, entry
+
+
 def test_every_registered_module_file_exists():
     for name, dom in MANIFEST["modules"].items():
-        p = os.path.join(PY, dom, name + ".py")
+        p = _entry(name, dom)
         assert os.path.isfile(p), p
 
 
@@ -94,5 +144,6 @@ def test_every_registered_module_declares_a_frozen_version():
         assert match, "%s has no module-level __version__" % entry
         recorded = frozen["modules"][name]
         assert recorded["version"] == match.group(1), (name, recorded["version"], match.group(1))
-        digest = hashlib.sha256(open(entry, "rb").read()).hexdigest()
-        assert recorded["sha256"] == digest, "%s: bump __version__ and regenerate the freeze" % name
+        assert recorded["sha256"] == _entry_digest(entry), (
+            "%s: bump __version__ and regenerate the freeze" % name
+        )

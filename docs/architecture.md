@@ -276,14 +276,18 @@ Python code is grouped by domain, not by a flat file list:
 - animation: animation_report, animation_selftest, animation_help (evaluated-depsgraph sampling,
   root motion, joints, contacts, intersections, reference trajectories).
 
-py/dsh_runtime/modules.json is the only module registry. It maps public module names to domain and
-implementation paths. runtime/paths.ts, offline_bootstrap.py, and the layout tests read that registry;
-there is no second hand-written table and no flat runtime/<name>.py fallback.
+`py/dsh_runtime/modules.json` is the only module registry. It maps public module names to a domain and
+declares two exceptions by name: `nonAddresses` (loaders/guards with no module-level API) and `packages`
+(modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths.ts`,
+`offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
+hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
+module with a package on disk (or the reverse) fails `npm run check:runtime-layout`.
 
-Public facade modules keep the stable name at py/dsh_runtime/<domain>/<name>.py. They are small: they use
-the shared py/dsh_runtime/_facade.py helper and re-export the implementation package. The implementation
-lives in the sibling <name>_impl/ package. The public path, preload name, and K.dsh_<name>_api entry are
-the contract; the facade is the stable entry, not a temporary shim.
+A public module keeps the stable name at `py/dsh_runtime/<domain>/<name>.py` (or `.../<name>/`). It exports a
+module-level `API` and `__version__`; `K.api("<domain>.<name>")` imports the module and returns `API`, and
+`preload` values use the same address. Facade modules are small: they use the shared
+`py/dsh_runtime/_facade.py` helper, re-export the implementation package (`<name>_impl/`), and finish with
+`API = getattr(_impl, "API", None)`. The facade is the stable entry, not a temporary shim.
 
 The six domains are independent siblings, and the layers contract is exhaustive: a module under
 `py/dsh_runtime` that is not listed there fails `npm run check:python-imports` until its domain is

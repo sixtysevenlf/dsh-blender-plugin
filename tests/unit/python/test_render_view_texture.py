@@ -7,7 +7,7 @@ Covers the two shapes that used to break cross-version:
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import pathlib
 import sys
 import types
@@ -17,11 +17,14 @@ import pytest
 
 bpy_stub.install()
 
+import bpy  # noqa: E402  （bpy_stub 装好之后才能导入）
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-VIEW_PATH = ROOT / "py" / "dsh_runtime" / "render" / "view.py"
+PY_ROOT = ROOT / "py"
 
 
 def _load_view():
+    """Import the real package with a stub kernel so no bpy is needed."""
     kernel = types.ModuleType("dsh_rt_kernel")
     kernel.dsh_kit = types.SimpleNamespace(
         j=lambda value: value if isinstance(value, str) else str(value),
@@ -29,16 +32,31 @@ def _load_view():
     )
     previous = sys.modules.get("dsh_rt_kernel")
     sys.modules["dsh_rt_kernel"] = kernel
+    for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+        sys.modules.pop(name, None)
+    sys.path.insert(0, str(PY_ROOT))
     try:
-        spec = importlib.util.spec_from_file_location("dsh_render_view_under_test", VIEW_PATH)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = importlib.import_module("dsh_runtime.render.view")
         return module
     finally:
+        sys.path.remove(str(PY_ROOT))
         if previous is None:
             sys.modules.pop("dsh_rt_kernel", None)
         else:
             sys.modules["dsh_rt_kernel"] = previous
+
+
+
+def _view_modules(module):
+    """The package itself plus every already-imported submodule."""
+    names = [n for n in sys.modules if n.startswith("dsh_runtime.render.view.")]
+    return [module] + [sys.modules[n] for n in names]
+
+
+def _patch(monkeypatch, module, name, value):
+    """Patch every copy of `name` (imports bind per module, so patch them all)."""
+    for target in _view_modules(module):
+        monkeypatch.setattr(target, name, value, raising=False)
 
 
 RED = bytes([255, 0, 0, 255])
@@ -216,7 +234,7 @@ def _camera_scene():
 
 def test_camera_capture_publishes_evaluated_ortho_metadata(monkeypatch):
     module = _load_view()
-    monkeypatch.setattr(module.bpy, "context", types.SimpleNamespace(
+    monkeypatch.setattr(bpy, "context", types.SimpleNamespace(
         evaluated_depsgraph_get=lambda: "depsgraph"))
     spec = {"max_size": 544}
 
@@ -245,7 +263,7 @@ def test_camera_capture_publishes_evaluated_ortho_metadata(monkeypatch):
 @pytest.mark.parametrize("bad", [600, 1000, "big"])
 def test_camera_max_size_only_accepts_the_documented_tiers(monkeypatch, bad):
     module = _load_view()
-    monkeypatch.setattr(module.bpy, "context", types.SimpleNamespace(
+    monkeypatch.setattr(bpy, "context", types.SimpleNamespace(
         evaluated_depsgraph_get=lambda: "depsgraph"))
     with pytest.raises(RuntimeError) as exc:
         module._camera_matrices({"max_size": bad}, _camera_scene(), _camera_fixture())
@@ -254,7 +272,7 @@ def test_camera_max_size_only_accepts_the_documented_tiers(monkeypatch, bad):
 
 def test_pano_camera_is_rejected_before_any_capture(monkeypatch):
     module = _load_view()
-    monkeypatch.setattr(module.bpy, "context", types.SimpleNamespace(
+    monkeypatch.setattr(bpy, "context", types.SimpleNamespace(
         evaluated_depsgraph_get=lambda: "depsgraph"))
     with pytest.raises(RuntimeError) as exc:
         module._camera_matrices({}, _camera_scene(), _camera_fixture("PANO"))
@@ -287,7 +305,7 @@ def test_readback_probe_accepts_the_clear_colour_and_reads_once(monkeypatch):
         calls.append(size)
         return _fake_readback(size, color)
 
-    monkeypatch.setattr(module, "_probe_texture_readback", read)
+    _patch(monkeypatch, module, "_probe_texture_readback", read)
     first = module._readback_probe()
     second = module._readback_probe()
     assert first["ok"] is True
@@ -302,7 +320,7 @@ def test_readback_probe_flags_a_greyscale_readback(monkeypatch):
     def grey(size, color=None):
         return bytes([64, 64, 64, 255]) * int(size[0]) * int(size[1])
 
-    monkeypatch.setattr(module, "_probe_texture_readback", grey)
+    _patch(monkeypatch, module, "_probe_texture_readback", grey)
     probe = module._readback_probe(force=True)
     assert probe["ok"] is False
     assert probe["first_px"][:3] == [64, 64, 64]
@@ -315,7 +333,7 @@ def test_readback_probe_reports_a_gpu_failure(monkeypatch):
     def boom(size, color=None):
         raise RuntimeError("no GL context")
 
-    monkeypatch.setattr(module, "_probe_texture_readback", boom)
+    _patch(monkeypatch, module, "_probe_texture_readback", boom)
     probe = module._readback_probe(force=True)
     assert probe["ok"] is False
     assert "no GL context" in probe["reason"]
@@ -330,8 +348,8 @@ IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
 
 def _stub_matrices(monkeypatch, module):
     """The bpy stub's mathutils has no Vector.length; the receipt matrix is not under test."""
-    monkeypatch.setattr(module, "make_view_matrix", lambda frm, look_at: [list(r) for r in IDENTITY])
-    monkeypatch.setattr(module, "make_proj_matrix", lambda *a, **k: [list(r) for r in IDENTITY])
+    _patch(monkeypatch, module, "make_view_matrix", lambda frm, look_at: [list(r) for r in IDENTITY])
+    _patch(monkeypatch, module, "make_proj_matrix", lambda *a, **k: [list(r) for r in IDENTITY])
 
 
 def _png(tmp_path, name="frame.png"):
@@ -343,13 +361,14 @@ def _png(tmp_path, name="frame.png"):
 @pytest.mark.parametrize("mode", ["camera", "current", "viewport"])
 def test_capture_falls_back_to_render_with_a_warning(monkeypatch, tmp_path, mode):
     module = _load_view()
-    module._j = lambda value: value
+    _patch(monkeypatch, module, "_j", lambda value: value)
     _stub_matrices(monkeypatch, module)
-    monkeypatch.setattr(module, "_readback_probe", lambda force=False: _good_probe())
-    monkeypatch.setattr(
-        module, "_capture_viewport", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no viewport"))
+    _patch(monkeypatch, module, "_readback_probe", lambda force=False: _good_probe())
+    _patch(
+            monkeypatch,
+            module, "_capture_viewport", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no viewport"))
     )
-    monkeypatch.setattr(module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
+    _patch(monkeypatch, module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
     spec = {
         "mode": mode,
         "path": str(_png(tmp_path)),
@@ -363,12 +382,13 @@ def test_capture_falls_back_to_render_with_a_warning(monkeypatch, tmp_path, mode
         spec["camera"] = "Cam"
         cam = types.SimpleNamespace(type="CAMERA")
         monkeypatch.setattr(
-            module.bpy, "data", types.SimpleNamespace(objects=types.SimpleNamespace(get=lambda name: cam))
+            bpy, "data", types.SimpleNamespace(objects=types.SimpleNamespace(get=lambda name: cam))
         )
-        monkeypatch.setattr(module, "_camera_matrices", lambda s, scene, cam: (None, None, 64, 64, {}))
+        _patch(monkeypatch, module, "_camera_matrices", lambda s, scene, cam: (None, None, 64, 64, {}))
     if mode == "current":
-        monkeypatch.setattr(module, "_find_view3d", lambda area=None: (None, None, None, None))
-        monkeypatch.setattr(
+        _patch(monkeypatch, module, "_find_view3d", lambda area=None: (None, None, None, None))
+        _patch(
+            monkeypatch,
             module,
             "_current_matrices",
             lambda space, reg, w, h: (_ for _ in ()).throw(RuntimeError("no frozen matrix")),
@@ -383,10 +403,11 @@ def test_capture_falls_back_to_render_with_a_warning(monkeypatch, tmp_path, mode
 
 def test_capture_drops_a_viewport_frame_when_the_readback_is_broken(monkeypatch, tmp_path):
     module = _load_view()
-    module._j = lambda value: value
+    _patch(monkeypatch, module, "_j", lambda value: value)
     _stub_matrices(monkeypatch, module)
-    monkeypatch.setattr(
-        module,
+    _patch(
+            monkeypatch,
+            module,
         "_readback_probe",
         lambda force=False: {
             "ok": False,
@@ -395,12 +416,13 @@ def test_capture_drops_a_viewport_frame_when_the_readback_is_broken(monkeypatch,
             "reason": "GPU 读回与清屏色不符：期望 [25, 153, 51, 255]，得到 [64, 64, 64, 255]",
         },
     )
-    monkeypatch.setattr(
-        module,
+    _patch(
+            monkeypatch,
+            module,
         "_capture_viewport",
         lambda *a, **k: (bytes([255, 0, 0, 255]) * 64 * 64, {"method": "gpu_offscreen"}),
     )
-    monkeypatch.setattr(module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
+    _patch(monkeypatch, module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
     out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
     assert out["mode"] == "render"
     assert "读回" in out["fallback_from"]
@@ -409,18 +431,20 @@ def test_capture_drops_a_viewport_frame_when_the_readback_is_broken(monkeypatch,
 
 def test_capture_keeps_the_viewport_frame_when_the_probe_passes(monkeypatch, tmp_path):
     module = _load_view()
-    module._j = lambda value: value
+    _patch(monkeypatch, module, "_j", lambda value: value)
     _stub_matrices(monkeypatch, module)
-    monkeypatch.setattr(module, "_readback_probe", lambda force=False: _good_probe())
-    monkeypatch.setattr(
-        module,
+    _patch(monkeypatch, module, "_readback_probe", lambda force=False: _good_probe())
+    _patch(
+            monkeypatch,
+            module,
         "_capture_viewport",
         lambda *a, **k: (bytes([255, 0, 0, 255]) * 64 * 64, {"method": "gpu_offscreen"}),
     )
-    monkeypatch.setattr(
-        module, "_capture_render", lambda s: (_ for _ in ()).throw(AssertionError("must not render"))
+    _patch(
+            monkeypatch,
+            module, "_capture_render", lambda s: (_ for _ in ()).throw(AssertionError("must not render"))
     )
-    monkeypatch.setattr(module, "write_png", lambda p, w, h, rgba: 20000)
+    _patch(monkeypatch, module, "write_png", lambda p, w, h, rgba: 20000)
     out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
     assert out["fallback_from"] is None
     assert out["warning"] is None

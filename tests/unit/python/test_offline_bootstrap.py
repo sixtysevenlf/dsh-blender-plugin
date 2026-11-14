@@ -66,5 +66,7 @@ def test_manifest_is_primary_registry():
     assert modules["generator"] == "geometry"
     root = bootstrap._package_root(bootstrap.RT)
     for name, dom in modules.items():
-        expected = os.path.join(root, "dsh_runtime", dom, name + ".py")
+        as_file = os.path.join(root, "dsh_runtime", dom, name + ".py")
+        as_pkg = os.path.join(root, "dsh_runtime", dom, name, "__init__.py")
+        expected = as_file if os.path.isfile(as_file) else as_pkg
         assert bootstrap._find_module(name, bootstrap.RT) == expected, name

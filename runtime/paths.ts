@@ -55,6 +55,8 @@ interface PyModuleManifest {
   modules: Record<string, string>
   /** 登记在 modules.json 但不作为 `K.api` 地址的模块（装载器/守护/无模块级 API）。 */
   nonAddresses: string[]
+  /** 以包形态（`<domain>/<name>/__init__.py`）落盘的模块；其余都是单文件。 */
+  packages: string[]
 }
 
 function loadPyModuleManifest(): PyModuleManifest {
@@ -80,7 +82,18 @@ function loadPyModuleManifest(): PyModuleManifest {
       throw new Error('Python 模块清单 nonAddresses 里有未登记模块：' + name + '（' + file + '）')
   }
   const nonAddresses = declared.sort()
-  return { version: Number(parsed.version) || 0, domains, modules, nonAddresses }
+  const packaged = Array.isArray(parsed.packages) ? parsed.packages.map(String) : []
+  for (const name of packaged) {
+    if (!Object.prototype.hasOwnProperty.call(modules, name))
+      throw new Error('Python 模块清单 packages 里有未登记模块：' + name + '（' + file + '）')
+  }
+  return {
+    version: Number(parsed.version) || 0,
+    domains,
+    modules,
+    nonAddresses,
+    packages: packaged.sort(),
+  }
 }
 
 const PY_MANIFEST = loadPyModuleManifest()
@@ -92,6 +105,8 @@ export const PY_ADDRESSES: string[] = Object.keys(PY_MANIFEST.modules)
 /** 登记了但没有模块级 API 的模块（kit / worker / offline_bootstrap / open3d_check）。 */
 export const PY_NON_ADDRESSES: string[] = PY_MANIFEST.nonAddresses
 export const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
+/** modules.json 声明的包形态模块（`<domain>/<name>/__init__.py`）。 */
+export const PY_PACKAGES: string[] = PY_MANIFEST.packages
 export interface PyModuleEntry {
   /** 相对 dsh_runtime/ 的清单键：<domain>/<name>.py 或 <domain>/<name>/__init__.py。 */
   key: string
@@ -118,10 +133,28 @@ export function pyModuleEntry(name: unknown): PyModuleEntry {
         '）',
     )
   const dir = path.join(PY_ROOT, 'dsh_runtime', d)
+  if (PY_PACKAGES.includes(n)) {
+    const packaged = path.join(dir, n, '__init__.py')
+    if (!fs.existsSync(packaged))
+      throw new Error(
+        'Python 模块 ' +
+          n +
+          ' 在 modules.json 里声明为包，但缺少 ' +
+          packaged +
+          '（应含入口 __init__.py）',
+      )
+    return { key: d + '/' + n + '/__init__.py', file: packaged }
+  }
   const fileForm = path.join(dir, n + '.py')
-  if (fs.existsSync(fileForm)) return { key: d + '/' + n + '.py', file: fileForm }
-  const packageForm = path.join(dir, n, '__init__.py')
-  return { key: d + '/' + n + '/__init__.py', file: packageForm }
+  if (!fs.existsSync(fileForm))
+    throw new Error(
+      'Python 模块 ' +
+        n +
+        ' 缺少入口 ' +
+        fileForm +
+        '（包形态须在 modules.json 的 packages 里声明）',
+    )
+  return { key: d + '/' + n + '.py', file: fileForm }
 }
 
 /** 公开模块名 → py/dsh_runtime/<domain>/<name>.py（包模块返回其 __init__.py）。 */

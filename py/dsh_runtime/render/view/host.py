@@ -1,48 +1,19 @@
-# -*- coding: utf-8 -*-
-"""Host-integration primitives (/host/*) split out of view.py.
+"""宿主集成（/host/*）：抓当前 GUI 视口帧、点击反投影、@ 提及数据源。
 
-These three are user-side capabilities (a click in the viewport becomes part of
-the user's own message), not model tools: they are absent from the /plan op
-catalog and do not change the add-on contract. The math reuses the same
-make_view_matrix / make_proj_matrix / write_png paths as view.py, bound once by
-view.py so this module never grows a second implementation.
+这些是用户侧能力（视口里的一次点击会进入用户自己的消息），不在 /plan 的 op 目录里，
+也不改 add-on 契约。数学复用本包的 `make_view_matrix` / `make_proj_matrix` / `write_png`，
+不再有第二份实现，也不再需要 bind 注入口。
 """
 
 import json
 import os
 import time
 
-# 点击兜底半径（按**出图**像素算）：灯光/相机/空物体没有可命中的表面，
-# ray_cast 打不到，只能按"它在画面上的位置离点击点多近"兜底（对齐上游 addon.py 的 _PICK_RADIUS_PX）。
+from .gui import _find_view3d
+from .matrices import WIN_DEFAULT, _j
+from .png import _texture_rgba, write_png
+
 HOST_PICK_RADIUS_PX = 22.0
-
-_DEPS = {}
-
-
-def bind(**deps):
-    """Wire the helpers view.py owns; called once when view.py loads."""
-    _DEPS.update(deps)
-
-
-def _dumps(value):
-    return _DEPS["dumps"](value)
-
-
-def _default_path():
-    return _DEPS["default_path"]
-
-
-def _find_view3d(area):
-    return _DEPS["find_view3d"](area)
-
-
-def _texture_rgba(buffer, width, height):
-    return _DEPS["texture_rgba"](buffer, width, height)
-
-
-def _write_png(path, width, height, rgba):
-    return _DEPS["write_png"](path, width, height, rgba)
-
 
 def _host_obj_brief(o):
     """pick 命中回执里的对象摘要。键固定 name/type/detail/location（契约 §1.5 的示例形状）。"""
@@ -75,7 +46,7 @@ def host_capture(spec_json):
     except Exception:
         max_size = 1000
     max_size = max(200, min(2000, max_size))
-    path = str(s.get("path") or _default_path())
+    path = str(s.get("path") or WIN_DEFAULT)
     d = os.path.dirname(path)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -83,7 +54,7 @@ def host_capture(spec_json):
     win, area, reg, space = _find_view3d(s.get("area"))
     r3d = getattr(space, "region_3d", None)
     if r3d is None:
-        return _dumps({"ok": False, "error": "视口没有 region_3d：拿不到相机矩阵，不能假装能点选"})
+        return _j({"ok": False, "error": "视口没有 region_3d：拿不到相机矩阵，不能假装能点选"})
     src_w, src_h = int(reg.width), int(reg.height)
     if max(src_w, src_h) > max_size:
         k = float(max_size) / float(max(src_w, src_h))
@@ -111,8 +82,8 @@ def host_capture(spec_json):
             off.free()
         except Exception:
             pass
-    n = _write_png(path, w, h, rgba)
-    return _dumps({"ok": True, "path": path, "bytes": int(n), "width": int(w), "height": int(h),
+    n = write_png(path, w, h, rgba)
+    return _j({"ok": True, "path": path, "bytes": int(n), "width": int(w), "height": int(h),
                    "view_matrix": [[round(float(v), 9) for v in row] for row in vm],
                    "window_matrix": [[round(float(v), 9) for v in row] for row in pm],
                    "file": str(bpy.data.filepath or ""), "scene": str(bpy.context.scene.name),
@@ -142,40 +113,40 @@ def host_pick(spec_json):
     cur_file = str(bpy.data.filepath or "")
     cur_scene = str(bpy.context.scene.name)
     if exp_file != cur_file:
-        return _dumps({"ok": False, "error": "file_mismatch",
+        return _j({"ok": False, "error": "file_mismatch",
                        "expected": (exp_file or None), "current": (cur_file or None)})
     if exp_scene != cur_scene:
-        return _dumps({"ok": False, "error": "scene_mismatch",
+        return _j({"ok": False, "error": "scene_mismatch",
                        "expected": (exp_scene or None), "current": (cur_scene or None)})
     try:
         vm = Matrix([[float(v) for v in row] for row in s["view_matrix"]])
         pm = Matrix([[float(v) for v in row] for row in s["window_matrix"]])
     except Exception as e:
-        return _dumps({"ok": False, "error": "unknown_seq", "why": "矩阵不可用: %s" % str(e)[:120]})
+        return _j({"ok": False, "error": "unknown_seq", "why": "矩阵不可用: %s" % str(e)[:120]})
     try:
         w = float(s.get("width") or 0.0)
         h = float(s.get("height") or 0.0)
     except Exception:
         w = h = 0.0
     if w <= 0 or h <= 0:
-        return _dumps({"ok": False, "error": "unknown_seq", "why": "缺 width/height"})
+        return _j({"ok": False, "error": "unknown_seq", "why": "缺 width/height"})
     vpm = pm @ vm
     try:
         inv = vpm.inverted()
     except Exception:
-        return _dumps({"ok": False, "error": "unknown_seq", "why": "view@proj 不可逆"})
+        return _j({"ok": False, "error": "unknown_seq", "why": "view@proj 不可逆"})
     ndc_x = 2.0 * x - 1.0
     ndc_y = 1.0 - 2.0 * y              # 图像 y 向下 → NDC y 向上
     p0 = inv @ Vector((ndc_x, ndc_y, -1.0, 1.0))
     p1 = inv @ Vector((ndc_x, ndc_y, 1.0, 1.0))
     if abs(p0.w) < 1e-12 or abs(p1.w) < 1e-12:
-        return _dumps({"ok": False, "error": "unknown_seq", "why": "齐次 w≈0"})
+        return _j({"ok": False, "error": "unknown_seq", "why": "齐次 w≈0"})
     p0 = p0 / p0.w
     p1 = p1 / p1.w
     origin = Vector((p0.x, p0.y, p0.z))
     direction = Vector((p1.x - p0.x, p1.y - p0.y, p1.z - p0.z))
     if direction.length < 1e-12:
-        return _dumps({"ok": False, "error": "unknown_seq", "why": "射线方向退化"})
+        return _j({"ok": False, "error": "unknown_seq", "why": "射线方向退化"})
     direction.normalize()
     scene = bpy.context.scene
     dg = bpy.context.evaluated_depsgraph_get()
@@ -187,7 +158,7 @@ def host_pick(spec_json):
         except Exception:
             pass
     if obj is not None:
-        return _dumps({"ok": True, "object": _host_obj_brief(obj)})
+        return _j({"ok": True, "object": _host_obj_brief(obj)})
     # 兜底：灯光/相机/空物体没有表面可命中，按屏幕距离取最近的一个
     best, best_d = None, None
     for o in scene.objects:
@@ -208,8 +179,8 @@ def host_pick(spec_json):
         if dd <= HOST_PICK_RADIUS_PX and (best_d is None or dd < best_d):
             best, best_d = o, dd
     if best is not None:
-        return _dumps({"ok": True, "object": _host_obj_brief(best)})
-    return _dumps({"ok": True, "object": None})
+        return _j({"ok": True, "object": _host_obj_brief(best)})
+    return _j({"ok": True, "object": None})
 
 
 def host_scene_items(spec_json):
@@ -243,4 +214,5 @@ def host_scene_items(spec_json):
                        key=lambda r: r["name"])[:limit]
     collections = sorted([{"name": str(c.name)} for c in bpy.data.collections if hit(c.name)],
                          key=lambda r: r["name"])[:limit]
-    return _dumps({"ok": True, "objects": objects, "materials": materials, "collections": collections})
+    return _j({"ok": True, "objects": objects, "materials": materials, "collections": collections})
+

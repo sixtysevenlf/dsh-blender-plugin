@@ -165,13 +165,12 @@
     },
     "gui": {
       "kind": "function-names",
-      "file": "py/dsh_runtime/render/view.py",
+      "file": "py/dsh_runtime/render/view/gui.py",
       "prefix": "gui_"
     },
     "montage": {
       "kind": "api-dict",
       "file": "py/dsh_runtime/render/montage.py",
-      "api": "dsh_montage_api",
       "ignore": ["version", "dispatch", "selftest"]
     },
     "animation": {

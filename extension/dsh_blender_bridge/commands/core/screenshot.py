@@ -3,7 +3,7 @@
 The same wire command also carries the two pause-safe read-only payloads that
 must keep working while the human has paused AI operations:
 
-* `spec`     - run the shared-kernel view capture (py/dsh_runtime/render/view.py)
+* `spec`     - run the shared-kernel view capture (py/dsh_runtime/render/view/)
                 without executing arbitrary code;
 * `presence` - install one presence snapshot (presence_draw.set_presence).
 

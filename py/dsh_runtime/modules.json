@@ -2,6 +2,7 @@
   "version": 1,
   "domains": ["core", "geometry", "assembly", "render", "export", "animation"],
   "nonAddresses": ["kit", "worker", "offline_bootstrap", "open3d_check"],
+  "packages": ["view"],
   "modules": {
     "kit": "core",
     "contract": "core",

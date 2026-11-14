@@ -25,6 +25,21 @@ ALL_MODULES = [n for names in DOMAINS.values() for n in names]
 DOMAIN_NAMES = tuple(MANIFEST["domains"])
 
 
+def _module_files(dom, name):
+    """A module is one file or a package: return every .py that defines it."""
+    base = os.path.join(PY, dom, name)
+    as_file = base + ".py"
+    if os.path.isfile(as_file):
+        return [as_file]
+    assert os.path.isfile(os.path.join(base, "__init__.py")), base
+    return sorted(
+        os.path.join(root, f)
+        for root, _dirs, files in os.walk(base)
+        for f in files
+        if f.endswith(".py")
+    )
+
+
 def _parse(path):
     with open(path, encoding="utf-8") as fh:
         return ast.parse(fh.read())
@@ -62,7 +77,18 @@ def test_domain_packages_and_real_files():
         d = os.path.join(PY, dom)
         assert os.path.isdir(d), d
         assert os.path.isfile(os.path.join(d, "__init__.py")), d
-        present = sorted(f[:-3] for f in os.listdir(d) if f.endswith(".py") and f != "__init__.py")
+        present = set()
+        for entry in os.listdir(d):
+            full = os.path.join(d, entry)
+            if entry.endswith(".py") and entry != "__init__.py":
+                present.add(entry[:-3])
+            elif (
+                os.path.isdir(full)
+                and not entry.endswith("_impl")
+                and os.path.isfile(os.path.join(full, "__init__.py"))
+            ):
+                present.add(entry)
+        present = sorted(present)
         assert present == sorted(names), (dom, present)
     assert os.path.isfile(os.path.join(PY, "assembly", "assembly_features.json"))
     assert not os.path.exists(os.path.join(RT, "ext", "open3d_check.py"))
@@ -86,7 +112,7 @@ def test_no_top_level_scene_side_effects():
     # 顶层只允许 import/def/class/文档字符串/纯注册；bpy/bmesh/numpy 一律只在函数内出现。
     for dom, names in DOMAINS.items():
         for name in names:
-            p = os.path.join(PY, dom, name + ".py")
+          for p in _module_files(dom, name):
             tree = _parse(p)
             for node in _docstring_skipped(tree.body):
                 if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef,
@@ -197,8 +223,7 @@ def test_modules_manifest_is_single_source():
     assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 42
     for name, dom in MANIFEST["modules"].items():
         assert dom in MANIFEST["domains"], (name, dom)
-        p = os.path.join(PY, dom, name + ".py")
-        assert os.path.isfile(p), p
+        assert _module_files(dom, name)
     paths_ts = open(os.path.join(RT, "paths.ts"), encoding="utf-8").read()
     assert "'dsh_runtime', 'modules.json'" in paths_ts
     assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in paths_ts

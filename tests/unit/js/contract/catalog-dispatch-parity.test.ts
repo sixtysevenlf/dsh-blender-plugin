@@ -102,6 +102,7 @@ afterAll(() => {
 })
 
 interface FamilyContract {
+  addr?: string
   api?: string
   table?: string
   host?: string[]
