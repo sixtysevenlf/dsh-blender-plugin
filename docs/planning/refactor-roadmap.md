@@ -38,7 +38,7 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Active plan:** `openspec/changes/alpha-2a-foundation/` (proposal, specs, design, tasks).
 - **Parked plans:** `openspec/future/alpha-2b-runtime/`, `alpha-2c-execution/`, `alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while A-D are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary.
-- **C+ registry draft:** `local-workspace/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
+- **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
 
 ## How to activate a parked change
 
