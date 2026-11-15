@@ -110,6 +110,14 @@ Within the owning DSH session, a mutating operation SHALL declare a scope: `excl
 - **WHEN** an agent reads, captures see, or queries presence while another agent holds a grant
 - **THEN** the read succeeds without acquiring a grant
 
+#### Scenario: A detached agent cannot write
+- **WHEN** an agent detaches and then calls a mutating operation on the same session
+- **THEN** it receives `session_in_use` telling it to attach first, and the grants it held are released immediately rather than at their TTL
+
+#### Scenario: A session without an owner stays readable
+- **WHEN** the owner's heartbeat expires or the user-gui instance disconnects
+- **THEN** the agents that were attached can still read the session and its presence, while a caller that never attached receives `session_in_use`
+
 ### Requirement: py execution is exclusive
 
 `py` SHALL always acquire an `exclusive` grant and MUST NOT accept a narrower scope. A second `py` call SHALL fail with `py_busy` naming the holder and retry delay, unless it requests a bounded `wait_ms` of at most 5 seconds.
@@ -142,9 +150,13 @@ Mutating `session` operations, including txn `restore`, `mark`, and `revert`, SH
 - **WHEN** an agent calls txn restore without an exclusive grant
 - **THEN** the call fails with scope_conflict and executes nothing
 
+#### Scenario: txn write ignores a narrower declared scope
+- **WHEN** an agent holding only a collection grant calls txn restore and declares that same scope
+- **THEN** the call is gated as exclusive and fails with scope_conflict
+
 ### Requirement: Human edits take priority
 
-In the Blender UI, the human is not a DSH caller and MUST NOT be modeled as an agent or scope holder. The human SHALL always be able to edit the scene. The addon SHALL provide pause/resume; pause blocks all agent writes but not reads, `see`, or presence. When the human modifies data covered by an agent's grant, the next agent write SHALL fail with `human_modified` and require a re-read; 3.1 MUST NOT merge concurrent edits or provide per-actor undo.
+In the Blender UI, the human is not a DSH caller and MUST NOT be modeled as an agent or scope holder. The human SHALL always be able to edit the scene. The addon SHALL provide pause/resume; pause blocks all agent writes but not reads, `see`, or presence. When the human modifies data covered by an agent's grant, the next agent write SHALL fail with `human_modified` and require a re-read. 3.1 MUST NOT merge concurrent edits or provide per-actor undo.
 
 #### Scenario: Human can always edit
 - **WHEN** agents hold scopes over objects that the human edits in the Blender UI
@@ -161,6 +173,10 @@ In the Blender UI, the human is not a DSH caller and MUST NOT be modeled as an a
 #### Scenario: Human-modified scope requires re-read
 - **WHEN** an agent writes to an object that the human changed after the grant was acquired
 - **THEN** the write fails with human_modified and the agent must re-read before retrying
+
+#### Scenario: Only the blocked agent clears the conflict
+- **WHEN** an agent that never wrote calls `mark_read` for a scope whose edit blocked another agent
+- **THEN** nothing is cleared, and only the agent whose write failed with human_modified can clear it
 
 ### Requirement: Scope grants have bounded lifetime and conflict handling
 
@@ -196,7 +212,7 @@ For a user-gui session, Gateway SHALL track each attached caller's display name,
 
 ### Requirement: virtual-gui is Gateway-managed and user-invisible
 
-A `virtual-gui` session SHALL be started and stopped by Gateway through a DisplayProvider. It SHALL be owned by the DSH session that requested it, and only that session's agents MAY attach. The Blender process MUST run as a real GUI process with `bpy.app.background == False` and MUST NOT create a user-visible top-level window. The session MUST have a bounded instance limit and MUST be cleaned up when stopped or when its owner disconnects.
+A `virtual-gui` session SHALL be started and stopped by Gateway through a DisplayProvider. It SHALL be owned by the DSH session that requested it, and only that session's agents MAY attach. The Blender process MUST run as a real GUI process with `bpy.app.background == False` and MUST NOT create a user-visible top-level window. The session MUST have a bounded instance limit and MUST be cleaned up when stopped or when its owner disconnects. The capacity check MUST count starts already in flight.
 
 #### Scenario: Gateway starts an invisible GUI
 - **WHEN** a virtual-gui session is requested and a provider is available
@@ -211,8 +227,12 @@ A `virtual-gui` session SHALL be started and stopped by Gateway through a Displa
 - **THEN** it is rejected with session_in_use and the owner's agents remain attached
 
 #### Scenario: Limit is enforced
-- **WHEN** the configured virtual-gui limit is reached
+- **WHEN** the configured virtual-gui limit is reached, or a start is still in flight
 - **THEN** a new request fails with a structured capacity error and does not start an extra process
+
+#### Scenario: An ownerless virtual-gui is stopped
+- **WHEN** a virtual-gui owner's lease lapses and the reclaim grace passes
+- **THEN** Gateway stops the display provider and removes the session instead of leaving an orphan that holds a GPU slot
 
 ### Requirement: see belongs to GUI sessions
 
@@ -312,7 +332,7 @@ A camera-view frame SHALL use the evaluated render resolution ratio as its outpu
 
 ### Requirement: see preserves the user viewport and publishes presence
 
-When `see` uses `from`/`look_at` or `viewpoint=camera`, it SHALL capture offscreen and MUST NOT move the user viewport, camera, selection, or current frame. A successful custom capture SHALL publish the caller pose; a successful camera capture SHALL publish the evaluated view matrix and camera name; a viewport capture SHALL mark the caller as following the user view. Presence publication MUST NOT require a write scope grant.
+When `see` uses `from`/`look_at` or `viewpoint=camera`, it SHALL capture offscreen without moving the user viewport, camera, selection, or current frame. Custom and camera captures publish their evaluated pose, projection, dimensions and camera name; a viewport capture publishes the frozen pose and does not follow later user movement. A full-window screenshot leaves the pose unchanged and publishes a transient notice. Presence publication requires no write grant.
 
 #### Scenario: Custom sequence leaves the user viewport unchanged
 - **WHEN** see is called with mode=sequence and from/look_at
@@ -320,11 +340,11 @@ When `see` uses `from`/`look_at` or `viewpoint=camera`, it SHALL capture offscre
 
 #### Scenario: Presence records the custom pose
 - **WHEN** a custom-view see succeeds
-- **THEN** the caller presence view pose is updated and the user can see the agent frustum
+- **THEN** the caller presence pose includes the projection and pixel dimensions and the user can see the agent frustum
 
 #### Scenario: Viewport observation pose
-- **WHEN** see is called without from/look_at
-- **THEN** presence marks the caller as following the user view and does not draw an independent frustum
+- **WHEN** see is called without from/look_at and the user later changes the viewport
+- **THEN** the caller presence pose remains the captured view matrix and projection, and the user can see a stationary agent frustum
 
 #### Scenario: Camera preview leaves the scene unchanged
 - **WHEN** see is called with viewpoint=camera on a keyframed camera
@@ -332,7 +352,11 @@ When `see` uses `from`/`look_at` or `viewpoint=camera`, it SHALL capture offscre
 
 #### Scenario: Presence records the camera view
 - **WHEN** a camera-view see succeeds
-- **THEN** the caller presence view matrix and camera name are updated and the user can see the agent frustum
+- **THEN** the caller presence row is updated with the view matrix, projection, dimensions, and camera name
+
+#### Scenario: Full-window screenshot leaves the pose alone
+- **WHEN** see is called with full=true
+- **THEN** no pose is created or replaced and the user receives a transient status notice about the capture
 
 ### Requirement: see preview size is a fixed enum
 
@@ -379,8 +403,9 @@ For `viewpoint=viewport` and `viewpoint=custom`, every option SHALL have at leas
 
 #### Scenario: Full screenshots use a fixed bound
 
-- **WHEN** see is called with `full=true`
-- **THEN** the screenshot keeps its captured ratio and its longest edge is 1024 pixels
+- **WHEN** see is called with `full=true` and no `area`
+- **THEN** the whole Blender window is captured (`screen.screenshot`) with a 1024-pixel longest edge, and the receipt names the method
+- **AND** with an explicit `area` the named editor is captured instead, `invalid_area` is returned for an out-of-range index, and a missing `area` never falls back to `areas[0]` (usually PROPERTIES) but to the 3D viewport
 
 ### Requirement: see supports three aspect presets
 
@@ -412,3 +437,73 @@ Instances SHALL NOT share Python state, scene files, session ownership, or scope
 #### Scenario: Execution does not cross instances
 - **WHEN** a mutating operation is addressed to one session
 - **THEN** the operation is executed only by that instance and its result references the same instanceId
+
+### Requirement: see probes GPU readback once per process
+
+The see capability SHALL establish whether offscreen GPU readback is usable before relying on it, and SHALL reuse that verdict for the lifetime of the Blender process. The probe MUST be a self-contained clear-and-read with an expected pixel within tolerance, and it MUST NOT run the full selftest for every capture.
+
+#### Scenario: A working readback keeps the viewport path
+
+- **WHEN** the probe reads back the expected color and a capture is requested
+- **THEN** the capture is produced by the viewport readback path and no fallback is reported
+
+#### Scenario: A broken readback switches every viewpoint to the session render path
+
+- **WHEN** the probe reads back a color that does not match the cleared color and a capture is requested for `viewport`, `custom`, `camera`, or the current view
+- **THEN** the capture is produced by the same session's `render.opengl` path instead of the offscreen readback, for all four modes
+
+#### Scenario: The verdict is not recomputed per capture
+
+- **WHEN** two captures are requested in the same Blender process
+- **THEN** the probe runs at most once and the second capture reuses the first verdict
+
+### Requirement: A readback-driven fallback is reported, never silent
+
+When a capture is served by the fallback path because readback is unusable, the response SHALL report the fallback source and a warning that names what the fallback does not preserve (viewport overlays, the background toggle, color management). The response MUST NOT present the fallback image as an unchanged viewport capture, and the fallback MUST NOT leave the GUI session: it MUST NOT spawn or delegate to a headless render.
+
+#### Scenario: A degraded camera capture says so
+
+- **WHEN** the probe has failed and `see viewpoint=camera` is served by the render path
+- **THEN** the response carries the fallback source and a warning listing the lost viewport features
+
+#### Scenario: A degraded viewport capture says so
+
+- **WHEN** the probe has failed and `see viewpoint=viewport` or `viewpoint=custom` is served by the render path
+- **THEN** the response carries the same fallback source and warning instead of silently returning the image
+
+#### Scenario: No fallback field when nothing fell back
+
+- **WHEN** a capture succeeds through the normal path
+- **THEN** the response contains no fallback source
+
+### Requirement: Presence entries expose stable identity and activity
+
+Each presence entry SHALL expose a stable opaque identifier derived from the caller identity, a short human-facing identifier unique among attached agents, a display name, a color, the current observation pose, the selected object identifiers, and a timestamp plus a short label for the most recent activity. Identity and short identifier MUST remain stable while the caller stays attached and MUST NOT change when the agent observes, selects, or pauses.
+
+#### Scenario: Identity survives repeated activity
+- **WHEN** an attached agent performs several observations and selections
+- **THEN** its opaque identifier and short identifier remain unchanged and its last activity timestamp advances
+
+#### Scenario: Short identifiers are unique per session
+- **WHEN** two or more agents are attached to one session
+- **THEN** each has a distinct short identifier assigned in attach order
+
+### Requirement: Presence publication can show a transient notice
+
+A user-gui session SHALL accept a transient presence notice independent of observation poses. The addon SHALL show the notice in Blender's status bar for a bounded lifetime and SHALL NOT draw it as a frustum or persist it after it expires.
+
+#### Scenario: Notice appears and expires
+- **WHEN** a full-window capture publishes a notice
+- **THEN** the status bar shows the notice briefly and later redraws do not show it again
+
+### Requirement: Attached owner agents keep write access after lease expiry
+
+The session registry SHALL treat an attached caller as a legitimate writer when the owning DSH session's lease has expired. It MUST reclaim ownership for that caller on the next write instead of returning `session_in_use`; a caller that is not attached MUST still be rejected.
+
+#### Scenario: Attached caller reclaims writes after TTL
+- **WHEN** the owner lease has expired but the caller is still in the session's agent set
+- **THEN** its write acquires ownership and proceeds without `session_in_use`
+
+#### Scenario: Unattached caller is still rejected
+- **WHEN** the owner lease has expired and the caller is not in the session's agent set
+- **THEN** the write fails with `session_in_use`

@@ -44,31 +44,59 @@ Gateway SHALL be owned by exactly one DSH host process. A second DSH host MUST N
 
 ### Requirement: Addon handshake identifies an instance
 
-On connect, the addon SHALL send a handshake containing `instanceId`, `kind`, `version`, `protocol`, `project`, and `capabilities`. Gateway SHALL reject a handshake with a missing field or an unsupported protocol version.
+On connect, the addon SHALL send `instanceId`, `kind`, `version`, `protocol`, `project`, and `capabilities`; Gateway SHALL reject a missing field or unsupported protocol. The reply carries a `settings` block, and the instance MUST NOT become routable until the addon acknowledges it within a bounded timeout. Immediate keys release it; `pending` keys are applied on Blender's main thread and acknowledged later without blocking routing.
 
 #### Scenario: Valid handshake is registered
-- **WHEN** an addon sends a complete handshake with protocol 12
-- **THEN** Gateway registers the instance and makes it routable
+
+- **WHEN** an addon sends a complete handshake with protocol 13
+- **THEN** Gateway registers the instance, sends the settings block, and makes it routable once the acknowledgement arrives
 
 #### Scenario: Protocol mismatch is rejected
-- **WHEN** an addon sends protocol 11
-- **THEN** Gateway rejects the connection with a structured protocol mismatch error and never routes requests to it
+
+- **WHEN** an addon sends protocol 12 or 11
+- **THEN** Gateway rejects the connection with a structured protocol mismatch error naming the addon version that must be installed, and never routes requests to it
+
+#### Scenario: Missing acknowledgement keeps the instance out of service
+
+- **WHEN** an addon connects with the right protocol but never acknowledges the settings block
+- **THEN** the instance is not routable, the handshake error carries `ack_timeout`, and `doctor` shows the instance as connected-but-unusable
+
+#### Scenario: Pending keys do not hold the instance back
+
+- **WHEN** the acknowledgement reports `engine` and `capture` as `pending` and nothing as failed
+- **THEN** the instance becomes routable, `doctor` shows those two keys as pending until the follow-up acknowledgement arrives, and a failed `runtime` key still keeps it out of service
 
 ### Requirement: Gateway routes by instance identity
 
-Gateway SHALL route a request to the addon instance identified by `instanceId`. If multiple instances are connected, an operation without an explicit instance MUST fail with an ambiguity error instead of choosing one silently.
+Gateway SHALL route a request to the addon instance identified by `instanceId`. If multiple instances are connected, an operation without an explicit instance MUST fail with an ambiguity error instead of choosing one silently. Work execution, view capture, frame capture, and other operations bound to a user-gui session SHALL carry that session's instance identity from the host through the HTTP route and engine to the transport, so they do not become ambiguous while the session remains attached.
 
 #### Scenario: Two instances are routed independently
 - **WHEN** two addons with different instanceIds are connected
 - **THEN** a request targeting one instance is delivered only to that instance
 
 #### Scenario: Ambiguous target is rejected
-- **WHEN** two instances are connected and a session operation omits the instance
+- **WHEN** two instances are connected and an operation omits the instance
 - **THEN** Gateway returns a structured ambiguity error listing the available instanceIds
+
+#### Scenario: Session-bound operations use the session instance
+- **WHEN** two instances are connected and a request is bound to a session attached to one of them
+- **THEN** execution, view, and frame requests are delivered to that session's instance without an ambiguity error
+
+#### Scenario: Missing session instance still fails closed
+- **WHEN** a session-bound request has no resolvable instance and more than one instance is connected
+- **THEN** Gateway returns a structured ambiguity error and does not guess
 
 ### Requirement: Reconnect replaces a stale connection
 
-Gateway SHALL mark an instance offline when its control connection closes. A later handshake with the same `instanceId` SHALL replace the stale registration after validation, and requests in flight on the old connection MUST fail rather than being silently replayed.
+Gateway SHALL mark an instance offline when its control connection closes. A later handshake with the same `instanceId` MAY replace a stale registration after validation, and requests in flight on the old connection MUST fail rather than being silently replayed. A connection that is still answering heartbeats MUST NOT be replaced.
+
+#### Scenario: A live instance is not taken over
+- **WHEN** a second connection handshakes with the `instanceId` of a connection that is still answering heartbeats
+- **THEN** the newcomer is closed with `instance_in_use`, the first connection keeps its epoch and routing, and no request is lost
+
+#### Scenario: A browser page cannot upgrade
+- **WHEN** a WebSocket upgrade to `/addon` carries an `Origin` that is not loopback or `dsh-app://app`
+- **THEN** Gateway refuses the upgrade and no addon channel is created
 
 #### Scenario: Addon reconnects after a network drop
 - **WHEN** an addon loses its connection and reconnects with the same instanceId
@@ -80,8 +108,21 @@ Gateway SHALL mark an instance offline when its control connection closes. A lat
 
 ### Requirement: Legacy addons are rejected
 
-Gateway SHALL reject legacy addons that use protocol 11 or the 9876 inbound model. A mixed 3.0.x and 3.1 deployment MUST NOT be supported.
+Gateway SHALL reject legacy addons that use protocol 11 or the 9876 inbound model, and SHALL reject a 2.0.0 addon (protocol 12) once the settings channel ships. A mixed 3.0.x and 3.1 deployment MUST NOT be supported.
 
 #### Scenario: Legacy addon cannot attach
-- **WHEN** a 3.0.x addon attempts to connect
-- **THEN** Gateway rejects it with an actionable upgrade message and does not fall back to the old topology
+
+- **WHEN** a 3.0.x addon or a 2.0.0 addon (protocol 12) attempts to connect
+- **THEN** Gateway rejects it with an actionable upgrade message naming the version that must be installed, and does not fall back to the old topology
+
+### Requirement: Injected runtime modules are tracked per instance
+
+When Gateway injects a runtime module into an addon instance, it SHALL remember the injection for that instance only. A module already present in one instance MUST NOT cause injection to be skipped for another instance.
+
+#### Scenario: Second instance receives its own injection
+- **WHEN** a view module is injected into instance A and a view request targets instance B
+- **THEN** Gateway injects the module into instance B before serving the request
+
+#### Scenario: Repeat request does not re-inject
+- **WHEN** two consecutive view requests target the same instance after a successful injection
+- **THEN** the module is not injected a second time for that instance

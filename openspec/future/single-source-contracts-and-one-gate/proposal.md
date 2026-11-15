@@ -1,5 +1,9 @@
 # Proposal
 
+> Superseded future work (2026-11-15). This is not an active OpenSpec change and must not be implemented from `openspec/future/`.
+> The alpha 2 architecture change absorbs its P0 `kit.api` fix and its contract/gate direction, but replaces the
+> narrower `contracts/` + one-gate scope with the full host/runtime/Python/addon layering plan.
+
 ## Why
 
 同一件事实在太多地方各写一份，而门禁没有一条能覆盖它们。

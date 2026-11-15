@@ -1,5 +1,9 @@
 # Proposal
 
+> Parked future work (2026-11-15). This is not an active OpenSpec change and must not be implemented from `openspec/future/`.
+> It was designed against the alpha 1 `runtime/py` + `dsh_*_api`/`ensure*` surface, which the alpha 2 redesign replaces;
+> re-plan the module addresses, catalog metadata and contract sources before moving it back to `openspec/changes/`.
+
 ## Why
 
 Blender 的 Asset Browser 能浏览、拖入资产，但当前插件没有一条稳定链路把资产保存成可复用文件，也没有让模型在 `blender_op` 里查询、导入这些资产。用户与 agent 只能重复建模或手工找文件；3.1 的六工具面、Gateway 和扩展面板已经就位，资产库是 `gateway-topology-3-1` 留下的后续能力，现在适合先固定 v1 的行为与边界。
