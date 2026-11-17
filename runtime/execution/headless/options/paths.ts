@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { winToWsl, wslToWin } from '../../../config.js'
 import { WIN_TMP } from '../../../paths.js'
-import { describeMissingInput, validateFileOpt } from '../../../file_guard.js'
+import { describeMissingInput, validateFileOpt } from '#shared/platform/file-guard.js'
 import { fileFingerprint } from '../../../core/scripts.js'
 import { errorMessage } from '../../../core/json.js'
 import { slipFixPath } from '../../../core/output/index.js'

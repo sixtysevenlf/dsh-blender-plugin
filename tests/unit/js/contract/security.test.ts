@@ -9,7 +9,7 @@ import {
   headlessLogNames,
   noInputFileWarning,
   validateFileOpt,
-} from '../../../../runtime/file_guard.js'
+} from '../../../../shared/platform/file-guard.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 function readTree(dir: string, ext: string): string {

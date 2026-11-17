@@ -18,14 +18,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "id": "EXC-SINGLE-LINE-REEXPORT-RUNTIME-BRIDGE",
-      "kind": "single-line-reexport",
-      "path": "src/host/runtime-bridge.ts",
-      "reason": "The single documented src/ -> lib/runtime boundary: host-side code imports the built runtime entry points through this one file instead of scattering lib/ paths. Keeping the bridge as one re-export file is the boundary convention recorded in docs/architecture.md.",
-      "owner": "s2-facade",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "id": "EXC-SINGLE-LINE-REEXPORT-HEADLESS-RECEIPTS",
       "kind": "single-line-reexport",
       "path": "src/headless/receipts/index.ts",

@@ -112,7 +112,7 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 - TypeScript 边界在 `eslint.config.mjs`：每个 `src` / `runtime` 目录和根级文件类别都登记为
   element 或 file category，`boundaries/dependencies` 默认拒绝。新增目录、根级文件或跨 element 的 import，
   必须在同一次改动里补声明和矩阵策略；`npm run gate` 强制执行，`src/client/**/*.js` 有独立配置块。
-- `src` 不得直接 import `lib/runtime` 内部模块；只有 `src/host/runtime-bridge.ts` 例外。
+- `src` 与 `runtime` 不得直接 import `lib/` 内部模块；跨进程原语放在 `shared/`，通过 `#shared` 导入。
 - 不提供按文件豁免。边界挡住某个 import 时，改 import 或登记真实允许的边；不要为单个文件加白名单。
 
 ## 修改 catalog

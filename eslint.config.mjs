@@ -18,7 +18,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-const TS_FILES = ['src/**/*.ts', 'runtime/**/*.ts', 'tests/**/*.ts']
+const TS_FILES = ['src/**/*.ts', 'runtime/**/*.ts', 'shared/**/*.ts', 'tests/**/*.ts']
 const JS_FILES = ['scripts/**/*.mjs', '*.mjs']
 
 const noUnused = [
@@ -339,6 +339,41 @@ export default defineConfig([
     },
   },
   {
+    // Shared cross-process primitives: node built-ins and shared-internal
+    // relative imports only. Neither src/ nor runtime/ may be imported back.
+    files: ['shared/**/*.ts'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/elements': [{ type: 'shared', pattern: 'shared' }],
+      'boundaries/ignore': ['lib/**'],
+      'import/resolver': { typescript: { project: './shared/tsconfig.json' } },
+    },
+    rules: {
+      'boundaries/dependencies': ['error', { default: 'disallow', policies: [] }],
+      'boundaries/no-unknown-files': ['error'],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // src/client is a browser bundle source (CommonJS, no TypeScript project).
     // It still gets lint and the same default-deny boundary check.
     files: ['src/client/**/*.js'],
@@ -359,8 +394,8 @@ export default defineConfig([
     },
   },
   {
-    // Only src/host/runtime-bridge.ts may reach into the built runtime; every
-    // other src file goes through host/backend or a contract.
+    // src never reaches into lib/: cross-process primitives come from shared/
+    // and the rest goes through host/backend or a contract.
     files: ['src/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -374,17 +409,11 @@ export default defineConfig([
                 '../../lib/runtime/**',
                 '../../../lib/runtime/**',
               ],
-              message: 'src 不得直接 import lib/runtime：只允许 src/host/runtime-bridge.ts。',
+              message: 'src 不得直接 import lib：只允许通过 #shared 或源码模块。',
             },
           ],
         },
       ],
-    },
-  },
-  {
-    files: ['src/host/runtime-bridge.ts'],
-    rules: {
-      'no-restricted-imports': 'off',
     },
   },
 ])

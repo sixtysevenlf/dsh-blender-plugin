@@ -1,6 +1,6 @@
 // 3.1 Gateway process entry: the only HTTP/WebSocket server in the topology.
 // The addon dials this process; host tools keep talking to the 29 HTTP routes.
-import { parsePortArg } from './ports.js'
+import { parsePortArg } from '#shared/platform/ports.js'
 import { CFG } from './config.js'
 import { portConflict } from './gateway/lifecycle.js'
 

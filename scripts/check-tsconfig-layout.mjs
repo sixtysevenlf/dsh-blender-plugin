@@ -33,6 +33,7 @@ const ROOT = rootIndex >= 0 ? path.resolve(argv[rootIndex + 1]) : DEFAULT_ROOT
 
 const PROJECTS = [
   { name: 'host', config: 'tsconfig.json' },
+  { name: 'shared', config: 'shared/tsconfig.json' },
   { name: 'runtime', config: 'runtime/tsconfig.json' },
   { name: 'tests', config: 'tests/tsconfig.json' },
   { name: 'scripts', config: 'scripts/tsconfig.json' },
@@ -115,9 +116,31 @@ function loadProject(project) {
 // R2 — projects exist and the root is clean.
 const projects = PROJECTS.map(loadProject)
 const strayRootConfigs = fs.readdirSync(ROOT).filter(function (name) {
-  return /^tsconfig\..+\.json$/.test(name)
+  return /^tsconfig\..+\.json$/.test(name) && name !== 'tsconfig.build.json'
 })
 for (const name of strayRootConfigs) fail('R2', 'root-level project config is not allowed: ' + name)
+const solutionConfig = readText('tsconfig.build.json')
+if (solutionConfig) {
+  let solution = null
+  try {
+    solution = JSON.parse(solutionConfig)
+  } catch (error) {
+    fail('R2', 'tsconfig.build.json is not valid JSON: ' + String(error.message || error))
+  }
+  if (solution) {
+    if (!Array.isArray(solution.files) || solution.files.length !== 0) {
+      fail('R2', 'tsconfig.build.json must be a solution with files: []')
+    }
+    const refs = Array.isArray(solution.references) ? solution.references : []
+    const paths = refs.map((entry) => path.normalize(String((entry && entry.path) || ''))).sort()
+    const expected = ['./runtime', './shared', './tsconfig.json']
+      .map((entry) => path.normalize(entry))
+      .sort()
+    if (JSON.stringify(paths) !== JSON.stringify(expected)) {
+      fail('R2', 'tsconfig.build.json references must be shared, runtime, and tsconfig.json')
+    }
+  }
+}
 
 // R1 — every source file has exactly one project.
 const sourceFiles = []
@@ -149,6 +172,7 @@ function addReferences(text, owner, pattern) {
 }
 const buildScript = readText('scripts/build.mjs')
 addReferences(buildScript, 'scripts/build.mjs', /config:\s*'([^']+\.json)'/g)
+addReferences(solutionConfig, 'tsconfig.build.json', /"path":\s*"([^"]+\.json)"/g)
 const packageText = readText('package.json')
 if (packageText) {
   let pkg = null

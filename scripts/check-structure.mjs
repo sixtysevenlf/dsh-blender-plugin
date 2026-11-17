@@ -127,6 +127,10 @@ if (!fs.existsSync(path.join(TOOLS_DIR, 'index.ts')))
 // ---------- ③ 目标文件地图 ----------
 const TARGET_FILES = [
   'src/index.ts',
+  'shared/platform/http-probe.ts',
+  'shared/platform/win-proc.ts',
+  'shared/platform/file-guard.ts',
+  'shared/platform/ports.ts',
   'src/constants.ts',
   'src/host/exec-context.ts',
   'src/contracts/lossless.ts',
@@ -134,7 +138,6 @@ const TARGET_FILES = [
   'src/host/backend/index.ts',
   'src/host/backend/spawn.ts',
   'src/host/backend/process-scan.ts',
-  'src/host/runtime-bridge.ts',
   'src/host/http.ts',
   'src/utils/frame-cache.ts',
   'src/utils/image.ts',
@@ -289,6 +292,7 @@ function walkSource(dir, out, exts) {
 const rawBudgetFiles = []
 walkSource(path.join(ROOT, 'src'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'runtime'), rawBudgetFiles, ['.ts'])
+walkSource(path.join(ROOT, 'shared'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'extension'), rawBudgetFiles, ['.py'])
 // 生成文件（头行声明 AUTO-GENERATED）是 config/routing.json 的派生产物，由
 // routes gate row 校验新鲜度；它们不是手工生产源码，不参与行预算，否则每次扩表

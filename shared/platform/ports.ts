@@ -1,7 +1,7 @@
 // Port and process-owner primitives. Shared by the HTTP lifecycle,
 // the host process scan and tests; the Windows branch delegates to win_proc.
 import fs from 'node:fs'
-import { winKillPids, winPortListenerPids, winSamePortHolders } from './win_proc.js'
+import { winKillPids, winPortListenerPids, winSamePortHolders } from './win-proc.js'
 
 export interface ProcRow {
   pid: number

@@ -1,6 +1,13 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
+const ROOT = path.dirname(fileURLToPath(import.meta.url))
+
 export default defineConfig({
+  resolve: {
+    alias: { '#shared': path.join(ROOT, 'shared') },
+  },
   test: {
     include: [
       'tests/unit/**/*.test.ts',
@@ -18,7 +25,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/**/*.ts', 'runtime/**/*.ts'],
+      include: ['src/**/*.ts', 'runtime/**/*.ts', 'shared/**/*.ts'],
       exclude: ['lib/**', 'tests/**', 'runtime/**/*.py', 'runtime/**/*.d.ts'],
     },
   },

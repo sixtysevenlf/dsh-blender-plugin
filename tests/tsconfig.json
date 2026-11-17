@@ -6,7 +6,8 @@
     "rootDir": "..",
     "noEmit": true,
     "declaration": true,
-    "sourceMap": false
+    "sourceMap": false,
+    "composite": false
   },
   "include": ["**/*.ts", "**/*.d.ts"]
 }

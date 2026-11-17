@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({
   killHolders: vi.fn(() => [4242]),
 }))
 
-vi.mock('../../../runtime/ports.js', () => ({
+vi.mock('../../../shared/platform/ports.js', () => ({
   holderResponsive: h.holderResponsive,
   killHolders: h.killHolders,
 }))

@@ -124,7 +124,7 @@
     "check:win-helper": "node scripts/check-win-helper.mjs",
     "check:extension": "node scripts/build-extension.mjs --check",
     "publish:extension": "node scripts/publish-extension.mjs",
-    "typecheck": "node scripts/typecheck.mjs -p runtime/tsconfig.json && node scripts/build.mjs runtime && node scripts/typecheck.mjs && node scripts/typecheck.mjs -p tests/tsconfig.json",
+    "typecheck": "node scripts/typecheck.mjs -b tsconfig.build.json && node scripts/typecheck.mjs -p tests/tsconfig.json",
     "typecheck:src": "node scripts/build.mjs runtime && node scripts/typecheck.mjs",
     "typecheck:test": "node scripts/typecheck.mjs -p tests/tsconfig.json",
     "gate": "node scripts/gate.mjs",
@@ -174,5 +174,11 @@
       "default": "./lib/client.js"
     },
     "./package.json": "./package.json"
+  },
+  "imports": {
+    "#shared/*.js": {
+      "types": "./lib/types/shared/*.d.ts",
+      "default": "./lib/shared/*.js"
+    }
   }
 }

@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, openSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { GATEWAY_PATH } from '../../constants.js'
-import { winKillPids } from '../runtime-bridge.js'
+import { winKillPids } from '#shared/platform/win-proc.js'
 import { hostIdentity } from './host-id.js'
 
 let child: ChildProcess | null = null

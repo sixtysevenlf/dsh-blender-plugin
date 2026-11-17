@@ -97,8 +97,8 @@ describe('typescript boundary governance', () => {
     }
 
     expect(text).toContain("files: ['src/client/**/*.js']")
-    expect(text).toContain("files: ['src/host/runtime-bridge.ts']")
-    expect(text).toContain("'no-restricted-imports': 'off'")
+    expect(text).not.toContain('runtime-bridge')
+    expect(text).toContain("type: 'shared'")
     expect(text).not.toContain('src/index.ts 是 entry-only')
     expect(text).not.toContain('src/ui 是叶子层')
     expect(text).not.toContain('基础层不得依赖')

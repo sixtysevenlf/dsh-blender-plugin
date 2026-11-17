@@ -2,12 +2,12 @@
 /**
  * Explicit-any gate.
  *
- * Scans production TypeScript (src/ + runtime/, excluding generated/vendored
+ * Scans production TypeScript (src/ + runtime/ + shared/, excluding generated/vendored
  * trees) for the explicit `any` keyword using the TypeScript AST. This is an
  * AST check, not a regex: comments and string literals never match, and
  * `unknown` / `never` are unaffected.
  *
- * Production code (src/ and runtime/) must stay at zero explicit any.
+ * Production code (src/, runtime/ and shared/) must stay at zero explicit any.
  * Tests may use any for host doubles.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ import path from 'node:path'
 import ts from 'typescript'
 
 const ROOT = process.cwd()
-const ROOTS = ['src', 'runtime']
+const ROOTS = ['src', 'runtime', 'shared']
 const IGNORED_DIRS = new Set([
   // Generated, vendored or non-TS trees only. runtime/ext is tracked source
   // (gltf_validate_runner.ts) and must be scanned.
@@ -89,7 +89,7 @@ if (!total) {
   console.log(
     'explicit-any gate PASS — ' +
       String(files.length) +
-      ' files, 0 explicit any in src/ and runtime/',
+      ' files, 0 explicit any in src/, runtime/ and shared/',
   )
   process.exit(0)
 }

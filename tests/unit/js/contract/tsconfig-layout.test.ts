@@ -9,6 +9,7 @@ const CHECKER = path.join(ROOT, 'scripts', 'check-tsconfig-layout.mjs')
 
 const EMPTY_PROJECTS: Record<string, string> = {
   'tsconfig.json': JSON.stringify({ files: [] }),
+  'shared/tsconfig.json': JSON.stringify({ files: [] }),
   'runtime/tsconfig.json': JSON.stringify({ files: [] }),
   'tests/tsconfig.json': JSON.stringify({ files: [] }),
   'scripts/tsconfig.json': JSON.stringify({ files: [] }),

@@ -6,7 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { decideStart, probeTcp, probeHttp, waitHttp } from '../../../../runtime/backend_probe.js'
+import {
+  decideStart,
+  probeTcp,
+  probeHttp,
+  waitHttp,
+} from '../../../../shared/platform/http-probe.js'
 import { CFG, describeConfig } from '../../../../runtime/config.js'
 import { closedPort, startFakeBackend } from '../../../helpers/fake-backend.mjs'
 import { createFakeContext } from '../../../helpers/fake-context'

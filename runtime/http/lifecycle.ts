@@ -4,7 +4,7 @@ import type { Server } from 'node:http'
 import fs from 'node:fs'
 import { homePath } from '../home.js'
 import { errorMessage } from '../core/json.js'
-import { holderResponsive, killHolders } from '../ports.js'
+import { holderResponsive, killHolders } from '#shared/platform/ports.js'
 
 // 永远排不上队、看护每 15 s 重生一个实例却撞 EADDRINUSE 退出 ⇒ 无限循环，只能人工 kill -9。
 // 两层兜底：① 信号处理不再可能被"吞"（强制退出定时器）；② EADDRINUSE 时先判定占用者是死是活，

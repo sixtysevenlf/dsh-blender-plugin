@@ -67,18 +67,35 @@ let tmp = null
 if (!failures.length) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-build-check-'))
   const cfg = {
-    extends: path.join(ROOT, 'tsconfig.json'),
     compilerOptions: {
+      target: 'ES2023',
+      lib: ['ES2023'],
+      module: 'NodeNext',
+      moduleResolution: 'NodeNext',
+      strict: true,
+      types: ['node'],
+      declaration: true,
       outDir: path.join(tmp, 'lib'),
       declarationDir: path.join(tmp, 'lib', 'types'),
+      rootDir: path.join(ROOT, 'src'),
+      skipLibCheck: true,
+      esModuleInterop: true,
+      forceConsistentCasingInFileNames: true,
       sourceMap: false,
+      composite: false,
       incremental: false,
       typeRoots: [path.join(ROOT, 'node_modules', '@types')],
     },
+    include: [
+      path
+        .relative(tmp, path.join(ROOT, 'src', '**', '*.ts'))
+        .split(path.sep)
+        .join('/'),
+    ],
   }
   const cfgPath = path.join(tmp, 'tsconfig.json')
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
-  run('tsc-emit', process.execPath, [tsc, '-p', cfgPath])
+  run('tsc-emit', process.execPath, [tsc, '-b', cfgPath])
   if (!failures.length) {
     const required = [
       'lib/index.js',

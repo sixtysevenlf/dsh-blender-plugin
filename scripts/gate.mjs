@@ -41,9 +41,7 @@ export const ROWS = [
     id: 'typecheck',
     title: 'TypeScript typecheck',
     commands: [
-      ['node', 'scripts/typecheck.mjs', '-p', 'runtime/tsconfig.json'],
-      ['node', 'scripts/build.mjs', 'runtime'],
-      ['node', 'scripts/typecheck.mjs'],
+      ['node', 'scripts/typecheck.mjs', '-b', 'tsconfig.build.json'],
       ['node', 'scripts/typecheck.mjs', '-p', 'tests/tsconfig.json'],
     ],
     layer: 'static',
@@ -112,7 +110,7 @@ export const ROWS = [
         'node',
         'node_modules/prettier/bin/prettier.cjs',
         '--check',
-        '{src,tests,scripts,runtime}/**/*.{ts,mts,cts,js,mjs,cjs,json}',
+        '{src,tests,scripts,runtime,shared}/**/*.{ts,mts,cts,js,mjs,cjs,json}',
         '*.{ts,json,yml,yaml}',
         '*.mjs',
         '.prettierrc.json',
@@ -257,7 +255,7 @@ export const ROWS = [
     network: false,
     timeoutMs: 600000,
     requires: [],
-    needs: [],
+    needs: ['build'],
     writes: [],
   },
   {
@@ -270,7 +268,7 @@ export const ROWS = [
     network: false,
     timeoutMs: 600000,
     requires: [],
-    needs: [],
+    needs: ['build'],
     writes: [],
   },
   {
@@ -286,7 +284,7 @@ export const ROWS = [
     network: false,
     timeoutMs: 600000,
     requires: ['venv'],
-    needs: [],
+    needs: ['build'],
     writes: [],
   },
   {
@@ -501,7 +499,7 @@ export const ROWS = [
     network: false,
     timeoutMs: 900000,
     requires: [],
-    needs: [],
+    needs: ['build'],
     writes: ['coverage/'],
   },
   {

@@ -31,7 +31,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, spawn: h.spawn }
 })
-vi.mock('../../../src/host/runtime-bridge.js', () => ({
+vi.mock('#shared/platform/win-proc.js', () => ({
   winKillPids: vi.fn((pids: number[]) => pids.map(String)),
 }))
 
@@ -43,7 +43,7 @@ import {
   spawnChild,
 } from '../../../src/host/backend/spawn.js'
 import { hostIdentity } from '../../../src/host/backend/host-id.js'
-import { winKillPids } from '../../../src/host/runtime-bridge.js'
+import { winKillPids } from '#shared/platform/win-proc.js'
 
 function emit(ev: string): void {
   for (const fn of h.listeners[ev] || []) fn(new Error('spawn EPERM'))

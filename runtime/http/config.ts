@@ -1,6 +1,6 @@
 // HTTP 服务配置与请求统计。PORT/HOST 在模块加载时解析一次，保持与拆分前一致。
 import { CFG } from '../config.js'
-import { parsePortArg } from '../ports.js'
+import { parsePortArg } from '#shared/platform/ports.js'
 
 const argv = process.argv.slice(2)
 export const PORT = parsePortArg(argv) ?? Number(process.env.VIEWPORT_PORT || CFG.httpPort)

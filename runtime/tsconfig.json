@@ -14,8 +14,15 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "noEmitOnError": true,
-    "inlineSources": true
+    "inlineSources": true,
+    "composite": true,
+    "tsBuildInfoFile": "../lib/runtime/tsconfig.tsbuildinfo"
   },
   "include": ["**/*.ts"],
-  "exclude": ["**/*.d.ts", "ext/venv/**", "ext/node_modules/**"]
+  "exclude": ["**/*.d.ts", "ext/venv/**", "ext/node_modules/**"],
+  "references": [
+    {
+      "path": "../shared"
+    }
+  ]
 }

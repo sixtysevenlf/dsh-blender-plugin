@@ -5,7 +5,7 @@ import path from 'node:path'
 import { ABORT_HINT, HERE, HOSTNAME } from '../../constants.js'
 import { asRecord } from '../../contracts/dynamic.js'
 import { callerHeaders, execSignal } from '../exec-context.js'
-import { decideStart, probeHttp } from '../runtime-bridge.js'
+import { decideStart, probeHttp } from '#shared/platform/http-probe.js'
 import { childAlive, killStaleChild, spawnChild } from './spawn.js'
 import { hostIdentity } from './host-id.js'
 

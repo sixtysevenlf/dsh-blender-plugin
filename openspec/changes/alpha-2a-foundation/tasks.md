@@ -383,7 +383,7 @@
 
 ## 2. A1-A3 结构迁移
 
-- [ ] 2.1 建 shared 与 project references，搬平台模块，删 runtime-bridge
+- [x] 2.1 建 shared 与 project references，搬平台模块，删 runtime-bridge
 
   Goal: shared 成为跨进程原语归属；src/runtime 不再 import lib；TypeScript 从 clean 树可 tsc -b；#shared 在 2.1 就配好 ESLint。
 

@@ -124,7 +124,7 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
   category is registered as an element or file category, and `boundaries/dependencies` defaults to
   disallow. A new directory, root file, or cross-element import needs a declaration and a matrix
   policy in the same change. `npm run gate` enforces it; `src/client/**/*.js` has its own block.
-- `src` may not import `lib/runtime` internals; only `src/host/runtime-bridge.ts` is exempt.
+- `src` and `runtime` may not import `lib/` internals; cross-process primitives come from `shared/` via `#shared`.
 - There are no per-file waivers. If a boundary blocks an import, change the import or register a real
   allowed edge; do not add an allowlist entry for one file.
 

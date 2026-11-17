@@ -424,8 +424,8 @@ TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:
   `.js` specifiers to `.ts` before classification, so the matrix sees real targets.
 - `src/client/**/*.js` has its own lint block (browser globals, CommonJS, client element). It is not
   part of the TypeScript project.
-- `src` may not import `lib/runtime` internals except through `src/host/runtime-bridge.ts`, enforced by
-  `no-restricted-imports` with a one-file override.
+- `src` and `runtime` may not import `lib/` directly; cross-process primitives live in `shared/` and
+  are imported through `#shared`. The removed bridge exception is not coming back.
 - Adding a TypeScript directory or root file means registering it; adding a cross-element import means
   updating the matrix. There are no per-file waivers; the previous ad-hoc boundary checker is retired.
 
@@ -472,10 +472,9 @@ Each entry has `id`, `kind`, `path`, `reason`, `owner`, and `reviewBy`; the exce
 rejects an unknown kind, a missing path, a duplicate id,
 a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-budget`,
 `function-budget`, `python-static`, `single-line-reexport`, `facade-export`, `doc-path`,
-`matrix-row`, `python-private-import`. Twelve entries exist today: the `file-budget` one for
-`runtime/catalog/data.ts`; `single-line-reexport` for `runtime/catalog/index.ts`,
-`src/host/runtime-bridge.ts`, and `src/headless/receipts/index.ts` (the documented src-to-lib
-bridge and two barrels); and eight `python-private-import` entries for the addon command modules
+`matrix-row`, `python-private-import`. Eleven entries exist today: the `file-budget` one for
+`runtime/catalog/data.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
+`src/headless/receipts/index.ts` (two barrels); and eight `python-private-import` entries for the addon command modules
 that reuse private `_polyhaven_*` / `_polypizza_*` helpers from `integrations/*_client.py`.
 `tests/unit/python/test_private_import_contract.py` scans the addon with `ast` for every
 `_`-prefixed name imported from `integrations/*_client.py`, derives the expected count from

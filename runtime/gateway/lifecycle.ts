@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import type { GatewayApp } from './app.js'
 import { gatewayHostId, readGatewayOwner, removeGatewayOwner, writeGatewayOwner } from './owner.js'
 import type { GatewayOwner } from './owner.js'
-import { portListenerPids } from '../ports.js'
-import { tasklistImageName } from '../win_proc.js'
+import { portListenerPids } from '#shared/platform/ports.js'
+import { tasklistImageName } from '#shared/platform/win-proc.js'
 
 export interface GatewayLifecycleOptions {
   /** Bind process signal handlers; tests/assets can run without owning process exit. */
