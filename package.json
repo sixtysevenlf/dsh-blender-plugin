@@ -42,6 +42,7 @@
     "skills",
     "docs",
     "tests",
+    "!tests/fixtures/addon/*.zip",
     "vendor",
     "!**/__pycache__",
     "!**/*.pyc",

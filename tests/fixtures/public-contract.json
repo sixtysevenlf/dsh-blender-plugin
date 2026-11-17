@@ -1,0 +1,48 @@
+{
+  "tools": 6,
+  "toolNames": [
+    "blender_inspect",
+    "blender_op",
+    "blender_py",
+    "blender_run",
+    "blender_see",
+    "blender_session"
+  ],
+  "toolActions": {
+    "blender_inspect": [],
+    "blender_op": ["plan", "loop", "opt", "preset", "help"],
+    "blender_py": [],
+    "blender_run": ["submit", "status", "wait", "collect", "cancel", "list", "perf", "tune", "help"],
+    "blender_see": [],
+    "blender_session": [
+      "list",
+      "status",
+      "doctor",
+      "attach",
+      "claim",
+      "detach",
+      "release",
+      "grant",
+      "revoke",
+      "grants",
+      "pause",
+      "resume",
+      "mark_read",
+      "presence",
+      "heartbeat",
+      "start",
+      "stop",
+      "txn",
+      "help"
+    ]
+  },
+  "routes": 29,
+  "routeDefs": 23,
+  "families": 36,
+  "ops": 239,
+  "commands": 25,
+  "wireCommands": 26,
+  "protocol": 13,
+  "addon": "2.1.0",
+  "addonTarget": "2.1.1"
+}

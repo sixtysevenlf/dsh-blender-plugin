@@ -5,8 +5,7 @@ import { ANY_SCHEMA } from '../schema-diagnostic.js'
 import { T } from '../../constants.js'
 import { renderOne } from '../../ui/cards.js'
 import { executeOp } from './execute.js'
-
-const ACTIONS = ['plan', 'loop', 'opt', 'preset', 'help']
+import { TOOL_ACTION_SETS } from '../action-sets.js'
 
 function buildOpTool(ctx: HostContext, port: number) {
   return vTool({
@@ -17,7 +16,10 @@ function buildOpTool(ctx: HostContext, port: number) {
       '旧工具迁移：blender_rt_plan → action=plan；blender_rt_loop → action=loop；blender_rt_opt → action=opt；blender_rt_preset → action=preset。' +
       '写文件/改场景的算子按 write scope 申请 grant；写类操作需要人类未暂停。',
     parameters: {
-      action: { type: 'string', description: ACTIONS.join(' | ') + '（默认 plan）' },
+      action: {
+        type: 'string',
+        description: TOOL_ACTION_SETS.blender_op.join(' | ') + '（默认 plan）',
+      },
       op: {
         type: 'string',
         description:

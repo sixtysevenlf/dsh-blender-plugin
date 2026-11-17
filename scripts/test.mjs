@@ -18,6 +18,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { LAYERS } from './checks/test-layers.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG = path.resolve(HERE, '..')
 const rawArgs = process.argv.slice(2)
@@ -69,9 +71,12 @@ function runJs() {
   const vitest = path.join(PKG, 'node_modules', 'vitest', 'vitest.mjs')
   if (!fs.existsSync(vitest)) fail('vitest not installed; run npm install first')
   const args = [vitest, 'run']
-  if (mode === 'unit') args.push('tests/unit')
-  if (mode === 'integration') args.push('tests/integration')
-  if (mode === 'contract') args.push('tests/contract', 'tests/unit/js/contract')
+  if (mode === 'unit') {
+    args.push(...LAYERS.unit.vitest)
+    LAYERS.unit.vitestExclude.forEach((pattern) => args.push('--exclude', pattern))
+  }
+  if (mode === 'integration') args.push(...LAYERS.integration.vitest)
+  if (mode === 'contract') args.push(...LAYERS.contract.vitest)
   args.push(...filters)
   run(process.execPath, args, 'Vitest (' + (mode === 'all' ? 'unit + integration' : mode) + ')')
 }
@@ -101,7 +106,7 @@ function runPythonContract() {
   if (probe.status !== 0) {
     fail('pytest is not available via "' + py + ' -m pytest"; install -r requirements-dev.txt')
   }
-  run(py, ['-m', 'pytest', 'tests/contract/python'], 'pytest (Python contract tests)')
+  run(py, ['-m', 'pytest', ...LAYERS.contract.python], 'pytest (Python contract tests)')
 }
 
 function runPython() {

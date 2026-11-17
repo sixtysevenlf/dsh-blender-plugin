@@ -5,28 +5,7 @@ import { ANY_SCHEMA } from '../schema-diagnostic.js'
 import { T } from '../../constants.js'
 import { renderOne } from '../../ui/cards.js'
 import { executeSession } from './execute.js'
-
-const ACTIONS = [
-  'list',
-  'status',
-  'doctor',
-  'attach',
-  'claim',
-  'detach',
-  'release',
-  'grant',
-  'revoke',
-  'grants',
-  'pause',
-  'resume',
-  'mark_read',
-  'presence',
-  'heartbeat',
-  'start',
-  'stop',
-  'txn',
-  'help',
-]
+import { TOOL_ACTION_SETS } from '../action-sets.js'
 
 function buildSessionTool(ctx: HostContext, port: number) {
   return vTool({
@@ -37,7 +16,11 @@ function buildSessionTool(ctx: HostContext, port: number) {
       'txn 子面：snapshot/restore/list/prune/mark/revert/marks/drop（restore/mark/revert 属写操作，需要 exclusive grant + 人类未暂停）。' +
       'Gateway 进程与 launch 运维不在模型面：Gateway 由宿主管理。旧 blender_viewport 的会话/健康动作迁移到这里；旧 blender_rt_txn 迁移到 action=txn。',
     parameters: {
-      action: { type: 'string', required: true, description: ACTIONS.join(' | ') },
+      action: {
+        type: 'string',
+        required: true,
+        description: TOOL_ACTION_SETS.blender_session.join(' | '),
+      },
       session_id: { type: 'string', description: '会话 id（大多数会话级动作必填）' },
       instance_id: {
         type: 'string',

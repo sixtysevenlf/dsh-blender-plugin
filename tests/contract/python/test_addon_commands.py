@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Contract: the add-on command registry is pure data and stable at 25/26."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -50,6 +51,9 @@ def test_command_registry_counts_names_and_handlers():
         handlers = [spec.handler for spec in registry.REGISTERED_COMMANDS]
         assert all(isinstance(handler, str) and handler for handler in handlers)
         assert len(handlers) == len(set(handlers))
+
+        gateway = json.loads((ROOT / "config" / "gateway.json").read_text(encoding="utf-8"))
+        assert gateway["addon"]["protocol"] == 13
     finally:
         sys.modules.pop("command_registry", None)
         sys.path.remove(str(ADDON_ROOT))

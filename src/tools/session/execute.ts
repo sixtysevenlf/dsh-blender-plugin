@@ -18,6 +18,9 @@ import {
   sessionHelp,
 } from './presenter.js'
 import { executeTxn } from './txn.js'
+import { TOOL_ACTION_SETS } from '../action-sets.js'
+
+const ACTIONS = new Set(TOOL_ACTION_SETS.blender_session)
 
 const CAMEL: Record<string, string> = {
   session_id: 'sessionId',
@@ -68,31 +71,6 @@ function payloadFor(action: string, args: Record<string, unknown>): Record<strin
   }
   return p
 }
-
-/** Model-callable actions only. Internal host actions (update_*,
- * presence_notice) are deliberately absent: accepting an arbitrary action here
- * bypassed the host-side checks. */
-const ACTIONS = new Set([
-  'list',
-  'status',
-  'doctor',
-  'attach',
-  'claim',
-  'detach',
-  'release',
-  'grant',
-  'revoke',
-  'grants',
-  'pause',
-  'resume',
-  'mark_read',
-  'presence',
-  'heartbeat',
-  'start',
-  'stop',
-  'txn',
-  'help',
-])
 
 const NEED_SESSION = [
   'detach',

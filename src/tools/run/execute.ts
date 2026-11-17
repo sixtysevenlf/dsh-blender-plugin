@@ -20,6 +20,7 @@ import {
   formatWait,
   runHelp,
 } from './presenter.js'
+import { TOOL_ACTION_SETS } from '../action-sets.js'
 
 const RENDER_KEYS = [
   'file',
@@ -53,7 +54,6 @@ const HEADLESS_KEYS = [
   'gpu',
   'run_id',
 ]
-const ACTIONS = ['submit', 'status', 'wait', 'collect', 'cancel', 'list', 'perf', 'tune', 'help']
 
 /** Render passes accepted by blender_run(kind=render); order is the documented order. */
 export const RENDER_PASSES = ['beauty', 'depth', 'normal', 'object_index', 'alpha'] as const
@@ -188,11 +188,11 @@ async function tune(port: number, args: Record<string, unknown>): Promise<unknow
 export async function executeRun(port: number, args: Record<string, unknown>): Promise<unknown> {
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() }
-  if (!ACTIONS.includes(action))
+  if (!TOOL_ACTION_SETS.blender_run.includes(action))
     return toolError(
       'invalid_params',
       '未知 blender_run action：' + action,
-      '可用：' + ACTIONS.join(' | '),
+      '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
     )
   if (!(await ensureBackend(port)))
     return toolError(

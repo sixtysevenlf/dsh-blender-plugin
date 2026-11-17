@@ -19,6 +19,7 @@
     "gate.mjs",
     "checks/release-consistency.mjs",
     "checks/workflow-coverage.mjs",
+    "checks/test-layers.mjs",
     "check-blender-extension.mjs",
     "stage-win-helper.mjs"
   ]

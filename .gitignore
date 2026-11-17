@@ -16,6 +16,7 @@ dsh-blender.config.json
 *.tgz
 *.zip
 !extension/dsh_blender_bridge.zip
+!tests/fixtures/addon/*.zip
 
 # 本地日志与桌面系统文件
 *.log

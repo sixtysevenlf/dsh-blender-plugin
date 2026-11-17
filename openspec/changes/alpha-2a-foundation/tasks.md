@@ -44,7 +44,7 @@
 
   Acceptance: --list 恰好 31 行 id 唯一；--self-test 对六类坏表分别 exit 2，且对状态映射、blocked 选择与 writes 清理断言通过；check-plan-ids --enforce 与 check-doc-paths --enforce 在 docs/planning、docs/adr、MIGRATIONS 的历史文档存在时 exit 0，且 check-doc-paths 输出 24 extended / 0 orphan / 5 missing；npm run gate 无 failed（本机无 MSVC 时 win-helper-build/e2e/check 三行 blocked、exit 3，其余 local:true passed，fix log 记录该环境差异；有 MSVC 时必须全 passed）；--only contract 只跑 contract 及其 needs；win-helper-e2e 与 linux-preview 两条平台行的 writes 都在 local-workspace/audit 下且 git check-ignore 命中，仓库根不出现 e2e JSON；release-consistency 在 VERSION 正确时打印 VERSION OK、缺失/为空/不等时 exit 1；win_hidden_desktop.mjs 默认 helper 指向 native/win-hidden-desktop/out；表中不存在 npm run lint 或 npm run check:finalization。
 
-- [ ] 1.2 接线 contract 两个 runner，提升 booted_runtime
+- [x] 1.2 接线 contract 两个 runner，提升 booted_runtime
 
   Goal: tests/contract 与 tests/contract/python 被 runner 收集；Python contract 可 import 包而不拉起 bpy；tests/conftest.py 提供全仓共享的 booted_runtime。
 
@@ -105,7 +105,7 @@
 
   Acceptance: 两个 workflow 中没有被 workflow-coverage 判为越界的命令；PR 触发器为 pull_request、workflow_dispatch、push: main，且全部只调 gate-only job，release 只有 workflow_dispatch；所有 uses 是 40 位 SHA；两个已删测试不在 tests/unit/js/contract；gate --list 的 lint 行包含 workflow-coverage；workflow-coverage 对故意新增的 npm run build 报 file:line；验证后按“改写正确版本 → git add -A → 追加故意违规 → 运行 workflow-coverage → git restore --worktree -- .github/workflows”的顺序从 index 还原；不得在未暂存正确版本时 restore；workflow-coverage --self-test exit 0；正常模式在 workflow 的 --only 引用不存在的 gate row id 时 exit 1（用内存/临时夹具验证，不删除真实 gate 表）；publish 缺 --provenance、publish 缺 id-token: write 或 prerelease 选 latest tag 时自测失败 exit 1；workflow 含 `git fetch --no-tags origin main:refs/remotes/origin/main` 时必须通过，缺少 `--no-tags` 或 refspec 不同时必须 exit 1。
 
-- [ ] 1.4 固定 action 集合，创建 public-contract.json 临时形状
+- [x] 1.4 固定 action 集合，创建 public-contract.json 临时形状
 
   Goal: 六工具、action、families/ops 从公开导出与 fixture 固定，不再读源码文本。
 
@@ -136,7 +136,7 @@
 
   Acceptance: public-surface 通过且不出现 fs.readFileSync 源文本；把 TOOL_ACTION_SETS 某个数组加一项后 public-surface 与 execute.ts 的运行时校验同时变化（不得只改一边）；capability.lock 工具名/计数与 fixture 对拍通过；git diff 只涉及 action-sets.ts、op/run/session 三个 index.ts、run/execute.ts、session/execute.ts、check-structure.mjs、public-surface.test.ts 与 public-contract.json。
 
-- [ ] 1.5 固定 routes 与 RouteDefs
+- [x] 1.5 固定 routes 与 RouteDefs
 
   Goal: 29 条契约路径与 23 个 RouteDef 由公开导出固定，routeDefs 进入 fixture。
 
@@ -156,7 +156,7 @@
 
   Acceptance: routes 通过；把 createRoutes 的一个 RouteDef 删除后测试失败并打印缺失路径；fixture 的 routeDefs 缺失时失败。
 
-- [ ] 1.6 固定 ops、addon 命令与 Python API
+- [x] 1.6 固定 ops、addon 命令与 Python API
 
   Goal: 36/239 与 25/26 由公开导出固定；Python 域地址可枚举；已知失败只有一套 expected-fail。
 
@@ -180,7 +180,7 @@
 
   Acceptance: ops 与 capability.lock 明细一致；addon 命令在无 bpy 下通过且 handler 断言只检查非空字符串；test_python_api 只报 expected-fail 中的 behavior 条目，这些条目的 owner 只能是 alpha-2d-blender；仓库 tests/ 下无 KNOWN_FAILURES（阴性断言）。
 
-- [ ] 1.7 建 availability corpus 并在 runtime 上固定
+- [x] 1.7 建 availability corpus 并在 runtime 上固定
 
   Goal: availability 的 canonical 行为由 runtime 的公开入口固定；host 的重复 stage 消息不写成通过，也不进 expected-fail，留给 2.2 合并后断言。
 
@@ -202,7 +202,7 @@
 
   Acceptance: runtime 全部 corpus 通过；没有 host 重复消息的 expected-fail 条目；availability.test.ts 显式断言 corpus 的 case id 集合与 fixture 一致；本任务不使用 1.9 的 expected-fail 来检查 corpus。
 
-- [ ] 1.8 完成 fixture，新增 2.1.0 legacy addon fixture
+- [x] 1.8 完成 fixture，新增 2.1.0 legacy addon fixture
 
   Goal: 临时 fixture 有 addonTarget 2.1.1；2.1.0 zip 作为负向 fixture 被跟踪；fixture 与 capability.lock 的重叠字段全部对拍。
 
@@ -226,7 +226,7 @@
 
   Acceptance: git add 成功（被忽略会拒绝）且 ls-files 命中；fixture manifest 2.1.0、非空；addon-fixture 通过且不声称单根；capability.lock 重叠字段对拍通过；npm pack --dry-run 的 tarball 中 zip 只有 extension/dsh_blender_bridge.zip 一个（fixture 被 files 否定规则排除）。
 
-- [ ] 1.9 建 test-layers 与 expected-fail，处置 A-touched 测试
+- [x] 1.9 建 test-layers 与 expected-fail，处置 A-touched 测试
 
   Goal: 四层由 runner 判定，AST 规则可执行；现有违规有完整基线；A 自己造成的违规在本任务修复/删除/expected-fail。
 

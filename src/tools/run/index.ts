@@ -5,8 +5,7 @@ import { ANY_SCHEMA } from '../schema-diagnostic.js'
 import { T } from '../../constants.js'
 import { renderOne } from '../../ui/cards.js'
 import { executeRun } from './execute.js'
-
-const ACTIONS = ['submit', 'status', 'wait', 'collect', 'cancel', 'list', 'perf', 'tune', 'help']
+import { TOOL_ACTION_SETS } from '../action-sets.js'
 // issue #99：output 的两半（Blender 模板 / 宿主机目录）由 render-output.ts 一次解析，
 // 合法形态只有「绝对」与「// 相对 .blend」两种；描述单独成常量以免撑爆函数行预算。
 const OUTPUT_DESC =
@@ -26,7 +25,8 @@ function buildRunTool(ctx: HostContext, port: number) {
     parameters: {
       action: {
         type: 'string',
-        description: ACTIONS.join(' | ') + '（默认：带 kind 则 submit，否则 list）',
+        description:
+          TOOL_ACTION_SETS.blender_run.join(' | ') + '（默认：带 kind 则 submit，否则 list）',
       },
       kind: { type: 'string', description: 'submit：render（声明式渲染）| headless（跑脚本）' },
       id: { type: 'string', description: 'status/wait/collect/cancel 的 jobId' },

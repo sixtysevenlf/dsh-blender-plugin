@@ -142,6 +142,7 @@ const TARGET_FILES = [
   'src/headless/receipts/index.ts',
   'src/headless/receipts/envelope.ts',
   'src/headless/receipts/human-text.ts',
+  'src/tools/action-sets.ts',
   'src/tools/schema-diagnostic.ts',
   'src/tools/migration.ts',
   'src/plugin.ts',

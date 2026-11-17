@@ -168,7 +168,9 @@ describe('check-doc-paths', () => {
     write(root, 'docs/refs.md', '# refs\nSee `runtime/missing.ts`\n')
     expect(run(root, ['--write-baseline']).status).toBe(0)
     const baselinePath = path.join(root, 'config', 'doc-links-baseline.json')
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as Record<string, unknown>
+    const baseline = JSON.parse(
+      fs.readFileSync(path.join(root, 'config', 'doc-links-baseline.json'), 'utf8'),
+    ) as Record<string, unknown>
     baseline.review = { owner: 'docs-owner', reviewBy: '2099-01-01', reason: 'frozen legacy ref' }
     fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n')
     write(root, 'docs/refs.md', '# refs\n\nSee `runtime/missing.ts`\n')
@@ -187,7 +189,9 @@ describe('check-doc-paths', () => {
     expect(missingReview.status).toBe(1)
     expect(missingReview.report!.legacy.failures.join('\n')).toContain('必须提供 review')
 
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as Record<string, unknown>
+    const baseline = JSON.parse(
+      fs.readFileSync(path.join(root, 'config', 'doc-links-baseline.json'), 'utf8'),
+    ) as Record<string, unknown>
     baseline.review = { owner: '', reviewBy: '2000-01-01', reason: '   ' }
     fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n')
     const invalid = run(root, ['--enforce'])

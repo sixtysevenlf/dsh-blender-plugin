@@ -1,0 +1,93 @@
+# -*- coding: utf-8 -*-
+"""Contract: every modules.json address imports and answers help/selftest.
+
+Known failures live only in tests/expected-fail.json (kind:"behavior", owner
+fixed to alpha-2d-blender). This file keeps no second exemption list.
+"""
+
+import importlib
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+PACKAGE_ROOT = ROOT / "py"
+RUNTIME = PACKAGE_ROOT / "dsh_runtime"
+EXPIRES = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+BEHAVIOR_OWNER = "alpha-2d-blender"
+
+
+def _load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _behavior_entries():
+    fixture = _load_json(ROOT / "tests" / "expected-fail.json")
+    assert fixture.get("version") == 1
+    entries = [entry for entry in fixture["entries"] if entry.get("kind") == "behavior"]
+    for entry in entries:
+        assert entry.get("id"), entry
+        assert entry.get("address"), entry
+        assert entry.get("owner") == BEHAVIOR_OWNER, entry
+        assert EXPIRES.match(str(entry.get("expires"))), entry
+        assert entry.get("reason"), entry
+    assert len({entry["id"] for entry in entries}) == len(entries)
+    assert len({entry["address"] for entry in entries}) == len(entries)
+    return {entry["address"]: entry for entry in entries}
+
+
+def _call(api, op):
+    """Return None when the call satisfies the contract, else a failure string."""
+    try:
+        result = api(op)
+    except Exception as error:  # noqa: BLE001 - the failure text is the assertion detail
+        return "%s: %s: %s" % (op, type(error).__name__, error)
+    if not isinstance(result, dict):
+        return "%s: returned %s, expected a dict" % (op, type(result).__name__)
+    if op == "__invalid_op__":
+        if result.get("ok") is not False:
+            return "%s: failure envelope must contain ok:false" % op
+        if not result.get("error"):
+            return "%s: failure envelope must contain error" % op
+    return None
+
+
+def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path):
+    import sys
+
+    # Preset and report helpers resolve K.out_dir; keep test writes in tmp_path.
+    sys.modules["dsh_rt_kernel"].out_dir = str(tmp_path)
+
+    manifest = _load_json(RUNTIME / "modules.json")
+    non_addresses = set(manifest.get("nonAddresses") or [])
+    expected = _behavior_entries()
+
+    registered_addresses = {
+        "%s.%s" % (domain, module) for module, domain in manifest["modules"].items()
+    }
+    assert set(expected) <= registered_addresses, sorted(set(expected) - registered_addresses)
+    assert not (set(expected) & non_addresses), sorted(set(expected) & non_addresses)
+
+    unregistered = []
+    stale = []
+    for module_name, domain in manifest["modules"].items():
+        if module_name in non_addresses:
+            continue
+        address = "%s.%s" % (domain, module_name)
+        imported = importlib.import_module("dsh_runtime." + address)
+        api = getattr(imported, "API", None)
+        assert api is not None, "%s must export API" % address
+
+        failures = [
+            failure
+            for failure in (_call(api, "help"), _call(api, "selftest"), _call(api, "__invalid_op__"))
+            if failure
+        ]
+        if address in expected:
+            if not failures:
+                stale.append(address)
+        elif failures:
+            unregistered.append("%s (%s)" % (address, "; ".join(failures)))
+
+    assert not unregistered, "unregistered Python API failures:\n" + "\n".join(unregistered)
+    assert not stale, "expected-fail behavior entries no longer fail: " + ", ".join(stale)
