@@ -124,8 +124,8 @@ writeFileSync(
   ].join('\r\n'),
 )
 
-const build = run('cmd.exe', ['/d', '/s', '/c', bat], {
-  cwd: root,
+const build = run('cmd.exe', ['/d', '/s', '/c', 'build.bat'], {
+  cwd: outDir,
   timeout: 300000,
   maxBuffer: 16 * 1024 * 1024,
 })

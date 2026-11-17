@@ -20,7 +20,10 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG = path.resolve(HERE, '..')
-const mode = (process.argv[2] || 'all').toLowerCase()
+const rawArgs = process.argv.slice(2)
+const mode = (rawArgs[0] || 'all').toLowerCase()
+const separator = rawArgs.indexOf('--')
+const filters = separator >= 0 ? rawArgs.slice(separator + 1) : []
 const VALID = new Set([
   'all',
   'js',
@@ -28,13 +31,21 @@ const VALID = new Set([
   'unit',
   'integration',
   'contract',
+  'python-contract',
   'extension-unit',
   'python-static',
   'e2e',
   'e2e:gui',
 ])
+const VITEST_MODES = new Set(['all', 'js', 'unit', 'integration', 'contract'])
 if (!VALID.has(mode)) {
   console.error('test: unknown mode "' + mode + '"; expected one of ' + [...VALID].join(', '))
+  process.exit(2)
+}
+if (filters.length > 0 && !VITEST_MODES.has(mode)) {
+  console.error(
+    'test: `--` filters are only supported for Vitest modes (`' + mode + '` rejects them)',
+  )
   process.exit(2)
 }
 
@@ -60,7 +71,8 @@ function runJs() {
   const args = [vitest, 'run']
   if (mode === 'unit') args.push('tests/unit')
   if (mode === 'integration') args.push('tests/integration')
-  if (mode === 'contract') args.push('tests/unit/js/contract')
+  if (mode === 'contract') args.push('tests/contract', 'tests/unit/js/contract')
+  args.push(...filters)
   run(process.execPath, args, 'Vitest (' + (mode === 'all' ? 'unit + integration' : mode) + ')')
 }
 
@@ -81,6 +93,15 @@ function runPythonStatic() {
     [path.join(PKG, 'scripts', 'check-python-static.mjs')],
     'Python static (ruff + pure-logic pyright)',
   )
+}
+
+function runPythonContract() {
+  const py = python()
+  const probe = spawnSync(py, ['-m', 'pytest', '--version'], { cwd: PKG, encoding: 'utf8' })
+  if (probe.status !== 0) {
+    fail('pytest is not available via "' + py + ' -m pytest"; install -r requirements-dev.txt')
+  }
+  run(py, ['-m', 'pytest', 'tests/contract/python'], 'pytest (Python contract tests)')
 }
 
 function runPython() {
@@ -127,4 +148,6 @@ if (mode === 'all') {
   runJs()
 } else if (mode === 'python-static') {
   runPythonStatic()
+} else if (mode === 'python-contract') {
+  runPythonContract()
 } else runPython()

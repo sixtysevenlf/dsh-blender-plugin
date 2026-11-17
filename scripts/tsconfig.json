@@ -12,5 +12,14 @@
     "strict": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["check-coverage.mjs", "check-structure.mjs", "check-behavior-matrix.mjs"]
+  "include": [
+    "check-coverage.mjs",
+    "check-structure.mjs",
+    "check-behavior-matrix.mjs",
+    "gate.mjs",
+    "checks/release-consistency.mjs",
+    "checks/workflow-coverage.mjs",
+    "check-blender-extension.mjs",
+    "stage-win-helper.mjs"
+  ]
 }

@@ -1,8 +1,12 @@
 name: Manual CD
 
-# Manual release pipeline. workflow_dispatch only; the button requires this file on
-# the repository's default branch. dry_run=true is the default; actual releases
-# create a draft GitHub Release and never push main or a tag.
+# Manual release pipeline. workflow_dispatch only; the button requires this file
+# on the repository's default branch. dry_run=true is the default; actual
+# releases create a draft GitHub Release and never push main or a tag.
+#
+# Verification is the same gate table as PR plus the release-only rows. The
+# package, draft-release, extension upload and npm publish steps are an
+# explicit post-gate allowlist; workflow-coverage.mjs enforces that split.
 #
 # The extension upload is opt-in (publish_extension, default false). The first
 # version is submitted manually at https://extensions.blender.org/ with a
@@ -56,13 +60,13 @@ jobs:
     name: Verify release gates
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      PYTHON: .venv/bin/python
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Fetch the main ref for the coverage base
+        run: git fetch --no-tags origin main:refs/remotes/origin/main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -73,76 +77,30 @@ jobs:
           cache: pip
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
-      - name: Validate version and release settings
+      - name: Cache Blender 4.2.10 LTS
+        id: blender-cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: .cache/blender-4.2.10
+          key: blender-4.2.10-linux-x64
+      - name: Download Blender 4.2.10 LTS
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .cache
+          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.10-linux-x64.tar.xz -o /tmp/blender-4.2.10.tar.xz
+          echo "7b888b36cf5bd7e35d495eb9717f7a9b645ea5f2fb4fe9850991800b8f08d531  /tmp/blender-4.2.10.tar.xz" | sha256sum -c -
+          mkdir -p .cache/blender-4.2.10
+          tar -xJf /tmp/blender-4.2.10.tar.xz -C .cache/blender-4.2.10 --strip-components=1
+      - name: Run the gate
         env:
           VERSION: ${{ inputs.version }}
+          BLENDER_BIN: ${{ github.workspace }}/.cache/blender-4.2.10/blender
+          DSH_BLENDER_EXE: ${{ github.workspace }}/.cache/blender-4.2.10/blender
         run: |
-          node <<'NODE'
-          const fs = require('node:fs')
-          const version = process.env.VERSION
-          if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-            throw new Error('invalid version: ' + version)
-          }
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-          const constants = fs.readFileSync('src/constants.ts', 'utf8')
-          const protocolSource = fs.readFileSync('extension/dsh_blender_bridge/gateway_schema.py', 'utf8')
-          const manifest = fs.readFileSync('extension/dsh_blender_bridge/blender_manifest.toml', 'utf8')
-          const gateway = JSON.parse(fs.readFileSync('config/gateway.json', 'utf8'))
-          if (pkg.version !== version) {
-            throw new Error('package.json is ' + pkg.version + ', input is ' + version)
-          }
-          if (!constants.includes("PLUGIN_VERSION = '" + version + "'")) {
-            throw new Error('PLUGIN_VERSION in src/constants.ts is not ' + version)
-          }
-          const protocol = protocolSource.match(/ADDON_PROTOCOL_VERSION\s*=\s*(\d+)/)
-          const addonVersion = manifest.match(/^version\s*=\s*"([^"]+)"/m)
-          if (!protocol || !addonVersion) {
-            throw new Error('addon manifest/protocol constants are missing')
-          }
-          if (Number(protocol[1]) !== gateway.addon.protocol) {
-            throw new Error('addon gateway_schema.py and config/gateway.json disagree')
-          }
-          if (addonVersion[1] !== gateway.addon.version) {
-            throw new Error('blender_manifest.toml and config/gateway.json disagree')
-          }
-          console.log('VERSION OK ' + version + ' (addon ' + addonVersion[1] + ', protocol ' + protocol[1] + ')')
-          NODE
-      - name: Static checks
-        run: |
-          npm run typecheck
-          npm run lint
-          npm run format:check
-          npm run build
-          git diff --exit-code
-          npm run check:build
-          npm run check:git-hygiene
-          npm run check:structure
-          npm run check:finalization
-          npm run test:parity
-      - name: Unit, integration, contract and addon tests
-        run: |
-          npm run test:unit
-          npm run test:integration
-          npm run test:contract
-          npm run test:python
-          npm run test:extension-unit
-          npm run typecheck:extension
-      - name: Behavior matrix release gate
-        run: npm run test:matrix
-      - name: Coverage ratchet
-        run: |
-          npm run test:coverage
-          .venv/bin/python -m pytest tests/unit/python tests/integration/python --cov=extension --cov-branch --cov-report=json:coverage/python-coverage.json --cov-report=term
-          git rev-parse --verify v2.6.2
-          .venv/bin/diff-cover coverage/lcov.info --compare-branch=v2.6.2 --json-report=coverage/diff-cover.json
-          npm run check:coverage
+          npm run gate
+          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python
       - name: Clean-install smoke
         run: npm run smoke:install
-      - name: Upload coverage report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: coverage/
 
   windows-helper:
     name: Build the Windows hidden-desktop helper
@@ -158,16 +116,12 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
-      - name: Build and self-test the helper
-        run: npm run build:win-helper
-      - name: Run the helper end-to-end checks
-        run: node tests/e2e/win_hidden_desktop.mjs --json win-helper-e2e.json
+      - name: Set up development environment
+        run: node scripts/setup-dev.mjs
+      - name: Run the Windows helper rows
+        run: npm run gate -- --only win-helper-build,win-helper-e2e
       - name: Stage the helper as the packaged resource
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force vendor/win-hidden-desktop | Out-Null
-          Copy-Item tools/win-hidden-desktop/out/dsh-blender-hidden-desktop.exe vendor/win-hidden-desktop/
-          Copy-Item tools/win-hidden-desktop/out/build.json vendor/win-hidden-desktop/build.json
+        run: node scripts/stage-win-helper.mjs
       - name: Verify version, source, and tarball inclusion
         run: npm run check:win-helper -- --packed
       - name: Upload the packaged helper
@@ -194,18 +148,17 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
+      - name: Set up development environment
+        run: node scripts/setup-dev.mjs
       - name: Download the Windows hidden-desktop helper
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: win-hidden-desktop
           path: vendor/win-hidden-desktop
+      - name: Run the package row
+        run: npm run gate -- --only package
       - name: Verify the packaged helper
         run: npm run check:win-helper
-      - name: Build and verify extension zip
-        run: |
-          npm run build:extension
-          git diff --exit-code
-          npm run check:extension
       - name: Pack npm tarball and checksums
         run: |
           mkdir -p release-assets
@@ -224,7 +177,9 @@ jobs:
 
   draft-release:
     name: Create draft GitHub Release
-    needs: package
+    needs:
+      - verify
+      - package
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -276,7 +231,9 @@ jobs:
 
   publish-extension:
     name: Publish Blender extension
-    needs: package
+    needs:
+      - verify
+      - package
     if: ${{ !inputs.dry_run && inputs.publish_extension }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -324,6 +281,7 @@ jobs:
   publish-npm:
     name: Publish npm package
     needs:
+      - verify
       - package
       - draft-release
     if: ${{ !inputs.dry_run && inputs.publish_npm }}
@@ -349,7 +307,6 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          ls -l release
           if [[ "${VERSION}" == *-* ]]; then
             NPM_TAG=alpha
           else

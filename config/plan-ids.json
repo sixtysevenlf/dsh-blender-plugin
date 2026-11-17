@@ -27,6 +27,8 @@
       "local-workspace",
       ".review-tmp",
       "openspec",
+      "docs/planning",
+      "docs/adr",
       "runtime/ext",
       ".dsh-ops"
     ],

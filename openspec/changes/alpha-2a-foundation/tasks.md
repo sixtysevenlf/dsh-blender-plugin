@@ -6,7 +6,7 @@
 
 ## 1. A0 冻结与单一 gate
 
-- [ ] 1.1 建 gate 表与 release-consistency，31 行基线可跑
+- [x] 1.1 建 gate 表与 release-consistency，31 行基线可跑
 
   Goal: scripts/gate.mjs 成为唯一 row 声明；release.yml:76-109 的版本一致性变成可本地执行的一行；npm run gate 可用。
 
@@ -72,7 +72,7 @@
 
   Acceptance: contract 输出包含 tests/contract 与 tests/unit/js/contract；gate 的 contract 行同时含两个 test.mjs 模式；python-contract 只跑 tests/contract/python；python 模式不收集 tests/contract/python；test_addon_commands 在没有 bpy 的 venv 里通过且只断言 handler 字符串；test_python_api 的创建与行为测试留给 1.6。
 
-- [ ] 1.3 重写两个 workflow，新增 workflow-coverage，删除两个 workflow 测试
+- [x] 1.3 重写两个 workflow，新增 workflow-coverage，删除两个 workflow 测试
 
   Goal: CI 只跑 setup + gate；workflow 的策略由 scripts/checks/workflow-coverage.mjs 断言，不再由读 YAML 的 vitest 断言。
 

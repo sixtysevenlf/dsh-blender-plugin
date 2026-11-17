@@ -17,6 +17,15 @@ const DEFAULT_BASELINE = 'config/doc-links-baseline.json'
 const LEGACY_ROOT_DOCS = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'MIGRATIONS.md']
 const EXTENDED_ROOT_DOCS = [...LEGACY_ROOT_DOCS, 'SECURITY.md']
 const ARCHIVE_PREFIX = 'docs/archive/'
+// Historical ledgers keep their original text: exclude them from the extended
+// doc graph (inbound/orphan and ghost-path checks) instead of rewriting history.
+const HISTORICAL_DOC_REFS = ['MIGRATIONS.md', 'docs/planning/**', 'docs/adr/**']
+
+function isHistoricalDoc(relPath) {
+  return HISTORICAL_DOC_REFS.some((pattern) =>
+    pattern.endsWith('/**') ? relPath.startsWith(pattern.slice(0, -2)) : relPath === pattern,
+  )
+}
 const PATH_ROOTS = [
   'src',
   'py',
@@ -102,6 +111,7 @@ if (existsSync(docsDir) && statSync(docsDir).isDirectory()) {
 }
 
 for (const relPath of legacyDocs) {
+  if (isHistoricalDoc(relPath)) continue
   const file = path.join(ROOT, relPath)
   if (!existsSync(file)) continue
   const text = stripCode(readFileSync(file, 'utf8'))
@@ -145,6 +155,7 @@ allDocs.sort()
 // 归档文档不算"必须被链接"的目标，但它可以作为入链来源（历史文档里的互链也是链接）。
 const extendedDocs = rootDocs
   .concat(allDocs.filter((relPath) => !relPath.startsWith(ARCHIVE_PREFIX)))
+  .filter((relPath) => !isHistoricalDoc(relPath))
   .sort()
 const extendedSet = new Set(extendedDocs)
 // 入链来源：所有文档（含归档），目标是上面的非归档集合。

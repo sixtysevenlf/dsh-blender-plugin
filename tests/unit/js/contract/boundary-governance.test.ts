@@ -65,11 +65,7 @@ describe('python import boundary governance', () => {
     )
 
     const workflow = read(WORKFLOW)
-    expect(workflow).toContain('Python import boundaries')
-    expect(workflow).toContain('npm run check:python-imports')
-    expect(workflow.indexOf('npm run check:python-imports')).toBeGreaterThan(
-      workflow.indexOf('npm run lint'),
-    )
+    expect(workflow).toContain('npm run gate')
 
     expect(read(AGENTS)).toContain('npm run check:python-imports')
     expect(read(SCRIPTS_README)).toContain('check-python-imports.mjs')
