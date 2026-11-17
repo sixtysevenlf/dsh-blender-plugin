@@ -24,7 +24,7 @@ Every other document links here instead of repeating commands.
 | Contract tests                     | `npm run test:contract`                                                                                                     |
 | Full suite (Vitest + pytest)       | `npm test`                                                                                                                  |
 | Python tests only                  | `npm run test:python` with `PYTHON=/path/to/venv/python`                                                                    |
-| Lint / format gate                 | `npm run lint` / `npm run format:check`                                                                                     |
+| Full gate / format check           | `npm run gate` / `npm run format:check`                                                                                     |
 | Python static gate                 | `npm run check:python-static` (ruff + scope admission + pure-logic pyright; no allowlist)                                   |
 | Python import boundaries           | `npm run check:python-imports` (import-linter; contracts in `pyproject.toml`)                                               |
 | Package contents check             | `npm pack --dry-run`                                                                                                        |
@@ -46,7 +46,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Backend HTTP     | `runtime/http/*` — routes, lease, host views                                                                                                                                                                           |
 | Backend engine   | `runtime/core/*` (dispatch, kernel, scripts), `runtime/execution/*` (headless, jobs, workers), `runtime/transport/*`                                                                                                   |
 | Backend language | `runtime/**/*.ts` compiled to `lib/runtime/**/*.js`; `lib/` is never committed                                                                                                                                         |
-| Python domains   | `py/dsh_runtime/{core,geometry,assembly,render,export,animation}` (registry `py/dsh_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                                   |
+| Python domains   | `py/dsh_runtime/{core,geometry,assembly,render,export,animation}` (registry `py/dsh_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                           |
 | Native helper    | `native/win-hidden-desktop/` — C++17 helper for Windows virtual-gui; `npm run build:win-helper` writes `native/win-hidden-desktop/out/` (gitignored), and releases stage the binary under `vendor/win-hidden-desktop/` |
 | Blender addon    | `extension/dsh_blender_bridge/` package and the committed `extension/dsh_blender_bridge.zip`                                                                                                                           |
 | Built output     | `lib/` built by `prepack`; source maps carry inline sources                                                                                                                                                            |

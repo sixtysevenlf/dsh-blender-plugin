@@ -294,7 +294,7 @@
 
   Acceptance: 无 COVERAGE_BASE_REF 且无 origin/main 时默认 exit 0，--require exit 1；COVERAGE_BASE_REF=HEAD 打印 HEAD commit；coverage-diff 的 diff_cover 参数为 coverage/cobertura-coverage.xml（由 CI 的 coverage-js 行生成；本地不要求该文件存在）；pr coverage-gate 通过 npm run gate -- --only coverage-js,coverage-python,coverage-check 调用，release verify 通过 npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check 调用，workflow 中没有裸 node scripts/coverage-diff.mjs；在 .github/config/scripts 范围内，v2.6.2 只出现在 config/coverage-move-manifest.json 的历史字段且被扫描排除；check-coverage.mjs 不出现 git/merge-base/COVERAGE_BASE_REF，且不再 spawn check-behavior-matrix。
 
-- [ ] 1.11 删除组合 npm 别名，gate 只走 row
+- [x] 1.11 删除组合 npm 别名，gate 只走 row
 
   Goal: gate 不再依赖 lint/check:finalization 组合别名；原有 16 个 unique check 命令全部由 row 直接执行；workflow-coverage 与 test-layers 也直接挂在 row。lint 与 check:exceptions 因文档引用暂留到 1.13。
 

@@ -50,12 +50,12 @@ describe('AGENTS.md contract', () => {
     expect(AGENTS).toContain('single source')
   })
 
-  it('documents build, typecheck, test, lint, and pack', () => {
+  it('documents build, typecheck, test, gate, and pack', () => {
     for (const command of [
       'npm run build',
       'npm run typecheck',
       'npm run test',
-      'npm run lint',
+      'npm run gate',
       'npm pack',
     ]) {
       expect(AGENTS).toContain(command)
@@ -73,12 +73,6 @@ describe('AGENTS.md contract', () => {
       if (/planned/i.test(line)) continue
       expect(scripts, 'npm run ' + name + ' must exist in package.json').toHaveProperty([name])
     }
-  })
-
-  it('claims lint only when package.json defines the script', () => {
-    const lintLine = AGENTS.split('\n').find((line) => line.includes('npm run lint')) ?? ''
-    expect(lintLine).not.toMatch(/planned/i)
-    expect(scripts).toHaveProperty('lint')
   })
 
   it('names only files and scripts that exist on disk', () => {

@@ -128,6 +128,5 @@ describe('typescript boundary governance', () => {
     expect(fs.existsSync(path.join(PKG_ROOT, 'scripts', 'check-import-boundaries.mjs'))).toBe(false)
     const packageJson = JSON.parse(read(PACKAGE)) as { scripts?: Record<string, string> }
     expect(packageJson.scripts?.['check:import-boundaries']).toBeUndefined()
-    expect(packageJson.scripts?.['check:finalization']).not.toContain('check:import-boundaries')
   })
 })
