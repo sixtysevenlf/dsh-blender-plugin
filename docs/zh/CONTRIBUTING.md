@@ -87,7 +87,9 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 |---|---|
 | `src/` | 插件宿主侧的 TypeScript 源码，按 tools、host、plan、contracts 拆分 |
 | `lib/` | 构建产物——生成物，3.0.0 起不入库，不要手改 |
-| `runtime/` | 后端：engine、server、catalog、worker、无头 runner、Python 领域包 |
+| `runtime/` | Gateway 后端：engine、server、catalog、worker、无头 runner、vision worker |
+| `shared/` | 宿主与 Gateway 共用的内部 platform / protocol 库 |
+| `blender/python/` | Blender 侧 Python 领域库（`dsh_blender_runtime`） |
 | `blender/addon/` | Blender addon 包——唯一受支持的 addon |
 | `skills/` | 随包的 `blender-modeling` skill，自动注册 |
 | `tests/` | 单元、契约、集成、端到端四层；见 [tests/README.md](../../tests/README.md) |

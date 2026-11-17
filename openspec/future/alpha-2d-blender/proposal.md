@@ -31,7 +31,7 @@ The addon side still has a 566-line `server.py` with six responsibilities, three
 - Make presence an independent `presence_update` message, not a parameter of `get_viewport_screenshot`; send it only when the addon advertises the capability.
 - Bound the command queue with a declared capacity and return a structured `busy` Failure on overflow; never drop in-flight requests silently on `stop()`.
 - Move pause/termination classification to `Failure.code`; delete the localized `/AI_PAUSED|AI 操作已暂停/` regex and the duplicated handshake/settings vocabularies.
-- Complete the 2.1.1 identity: generated settings schema, new manifest/digest, zip rebuilt, 2.1.0 fixture retained as negative. The strict `>=2.1.1` host gate and 2.1.0 rejection belong to `alpha-2e-host-release` (ADR-0013); D only makes the 2.1.1 artifact that gate accepts.
+- Complete the 2.1.1 identity: generated settings schema, new manifest/digest, zip rebuilt, 2.1.0 fixture retained as negative. The strict `>=2.1.1` host gate, and refusal of the 2.1.0 artifact, belong to `alpha-2e-host-release` (ADR-0013); D only makes the 2.1.1 artifact that gate accepts.
 
 ## Dependencies
 
@@ -53,6 +53,6 @@ Depends on `alpha-2a-foundation` (directory move, package rename, 2.1.1 identity
 ## Impact
 
 - **Code:** `blender/python/dsh_blender_runtime/**`, `blender/addon/dsh_blender_bridge/**`, `contracts/source/python.json`, `contracts/derived/{ops,addresses,commands}.json`, generated Python/TS projections, `runtime/core/kernel/*` callers, routing/catalog/preload, tests and docs.
-- **Behavior:** 239 op and 25/26 command names stay; the addon artifact becomes 2.1.1; the strict host gate and 2.1.0 rejection land in `alpha-2e-host-release`. No protocol version change.
+- **Behavior:** 239 op and 25/26 command names stay; the addon artifact becomes 2.1.1; the strict host gate and refusal of the 2.1.0 artifact land in `alpha-2e-host-release`. No protocol version change.
 - **Risk:** Python address migration touches 178 `K.api` call sites; do it domain by domain, with parity tests and one commit per domain. The addon settings/manifest/schema change is atomic with the 2.1.1 review.
 - **Out of scope:** Gateway jobs/vision (alpha-2c), host supervisor/tools/package release (alpha-2e).

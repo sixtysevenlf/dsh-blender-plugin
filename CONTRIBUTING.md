@@ -94,7 +94,9 @@ a frame (headless-only route).
 |---|---|
 | `src/` | TypeScript source for the plugin host side, split into tools, host, plan, and contracts |
 | `lib/` | Build output — generated, never committed after 3.0.0, never hand-edited |
-| `runtime/` | Backend: engine, server, catalog, worker, headless runner, Python domains |
+| `runtime/` | Gateway backend: engine, server, catalog, worker, headless runner, vision worker |
+| `shared/` | Internal platform and protocol libraries shared by the host and Gateway |
+| `blender/python/` | The Blender-side Python domain library (`dsh_blender_runtime`) |
 | `blender/addon/` | The Blender addon package — the only supported addon |
 | `skills/` | The bundled `blender-modeling` skill, registered automatically |
 | `tests/` | Unit, contract, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |

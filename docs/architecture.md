@@ -24,6 +24,12 @@ There are three logical processes and one inbound endpoint:
 - the Gateway owns jobs, leases, sessions, receipts, and routing;
 - the host owns the model-facing tools and the headless/fallback policy.
 
+Ownership is reflected in the top-level layout: `src/` is the host unit, `runtime/` is the Gateway
+unit, `blender/python/dsh_blender_runtime/` is the Python domain unit, and
+`blender/addon/dsh_blender_bridge/` is the addon unit. `shared/` is an internal library used by the
+host and Gateway only; it is not a fifth unit and is never published as a standalone package. The
+durable rationale for this split is [ADR-0001](adr/0001-ownership-directories.md).
+
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
 blender_run, blender_inspect), 36 planning families, 239 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
@@ -59,6 +65,12 @@ the remaining type-debt ledger must have an owner, reason, and expiry.
 
 The backend is strict TypeScript under runtime/. It is compiled with runtime/tsconfig.json into
 lib/runtime/**/*.js. Published packages contain built JavaScript, not backend TypeScript sources.
+
+`shared/` is the internal code the host and Gateway share: `shared/platform/` owns platform
+primitives (HTTP probing, Windows process control, file guards, ports) and `shared/protocol/` owns
+wire-shape helpers and the availability envelope. It is a composite project below `runtime/` in the
+build graph and must not import `src/` or `runtime/` implementation modules. The rationale is
+[ADR-0009](adr/0009-build-project-references.md).
 
 Layout:
 
@@ -328,9 +340,11 @@ rendering a second editor.
 
 ## 6. Build, package, and release
 
-- npm run build regenerates the route tables from config/routing.json, then compiles runtime, host,
-  and client.
-- lib/ is generated and is not committed.
+- npm run build regenerates the route tables from config/routing.json, then runs one
+  `tsc -b tsconfig.build.json` over the `shared`, `runtime`, and `src` composite projects and builds
+  the client bundle.
+- lib/ is generated and is not committed; source code imports source or `#shared`, never `lib/`.
+- The build graph is `shared -> runtime -> src`; `tsc -b` owns ordering and `lib/` is only an output.
 - prepack builds lib/; the build-check gate row verifies the artifact.
 - CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
 - npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
@@ -344,7 +358,7 @@ or a venv/node_modules tree.
 
 ## 7. Test layers
 
-Three layers, with a different job each:
+Four layers, with a different job each:
 
 - Unit: Vitest and pytest under `tests/unit`, excluding the contract directories; no Blender, no
   network, no real display. Host uses fake DSH/addon; Python uses fake bpy stubs for pure logic.
@@ -545,16 +559,39 @@ policy; a floor must not be lowered without a documented policy change in this g
 
 ## 9. Key choices and consequences
 
-| Choice | Consequence |
-|---|---|
-| Strict TypeScript runtime compiled to lib/ | Type errors fail before tests; package ships JS, not backend TS; build is required before backend/E2E |
-| Vitest + pytest + real-Blender harness | Fast inner loop; E2E stays on-demand/release because it needs Blender |
-| Addon is a package plus a deterministic zip | Reviewable modules and stable install artifact; users must remove the old single-file addon |
-| lib/ is generated, not committed | Review diffs stay clean; check:build and install smoke must verify the artifact |
-| Python domains plus one modules.json registry | One place to add a module; no flat shims or duplicate path maps |
-| Two registered public facades plus implementation packages | Stable host and runtime entry imports; every export needs a registered consumer, and an unregistered export fails the no-shims row |
-| File, function, and coverage budgets | Reviewable size and measured debt; exceptions need owner, reason, and expiry |
-| One routing table plus codegen; one catalog <-> Python link table | GUI and worker routes cannot drift from config/routing.json; the routes row rejects stale generated tables, and the parity test rejects undeclared dispatch drift |
+The durable rationale now lives in the [ADR index](adr/README.md); later changes cite an ADR instead
+of re-opening these decisions. The former snapshot table is retained only as pointers:
+
+- Strict TypeScript compiled to `lib/`, with source never importing the build output — Superseded by
+  [ADR-0009](adr/0009-build-project-references.md).
+- One test-layer model and one gate table — Superseded by
+  [ADR-0010](adr/0010-test-layers-single-gate.md).
+- Ownership directories instead of technical layers — Superseded by
+  [ADR-0001](adr/0001-ownership-directories.md).
+- Contracts split into source, derived, and generated — Superseded by
+  [ADR-0002](adr/0002-contracts-source-derived-generated.md).
+- Composition root and side-effect-free imports — Superseded by
+  [ADR-0003](adr/0003-composition-root.md).
+- One RequestContext, declarative gate, and Failure — Superseded by
+  [ADR-0004](adr/0004-request-context-gate-failure.md).
+- One job owner and one process supervisor — Superseded by
+  [ADR-0005](adr/0005-jobs-single-owner.md).
+- Python kernel, workflow, and domains — Superseded by
+  [ADR-0006](adr/0006-python-kernel-workflow-domains.md).
+- Addon connection, session, dispatch, and command layers — Superseded by
+  [ADR-0007](adr/0007-addon-layers.md).
+- Host supervisor and one Gateway client — Superseded by
+  [ADR-0008](adr/0008-host-supervisor-client.md).
+- Declarations do not enter runtime — Superseded by
+  [ADR-0011](adr/0011-declarations-not-runtime.md).
+- One boundary per migration slice — Superseded by
+  [ADR-0012](adr/0012-migration-one-boundary.md).
+- Version and compatibility policy — Superseded by
+  [ADR-0013](adr/0013-version-and-compatibility.md).
+- Language boundaries pass messages, not source — Superseded by
+  [ADR-0014](adr/0014-language-boundary-messages.md).
+- Blender layout and package name — Superseded by
+  [ADR-0015](adr/0015-blender-layout-package-name.md).
 
 ## 10. How to change safely
 

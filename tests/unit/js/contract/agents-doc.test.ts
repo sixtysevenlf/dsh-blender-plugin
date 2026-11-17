@@ -122,9 +122,34 @@ describe('AGENTS.md contract', () => {
 describe('architecture guide', () => {
   const ARCH = 'docs/architecture.md'
 
-  it('is the only architecture document; the old ADR directory is gone', () => {
+  it('is the only architecture guide and links the ADR index', () => {
     expect(fs.existsSync(repoPath(ARCH))).toBe(true)
-    expect(fs.existsSync(repoPath('docs/adr'))).toBe(false)
+    expect(fs.existsSync(repoPath('docs/architecture'))).toBe(false)
+    const adrIndex = repoPath('docs/adr/README.md')
+    expect(fs.existsSync(adrIndex)).toBe(true)
+    const adrSlugs = [
+      '0001-ownership-directories',
+      '0002-contracts-source-derived-generated',
+      '0003-composition-root',
+      '0004-request-context-gate-failure',
+      '0005-jobs-single-owner',
+      '0006-python-kernel-workflow-domains',
+      '0007-addon-layers',
+      '0008-host-supervisor-client',
+      '0009-build-project-references',
+      '0010-test-layers-single-gate',
+      '0011-declarations-not-runtime',
+      '0012-migration-one-boundary',
+      '0013-version-and-compatibility',
+      '0014-language-boundary-messages',
+      '0015-blender-layout-package-name',
+    ]
+    const index = readText('docs/adr/README.md')
+    for (const slug of adrSlugs) {
+      expect(fs.existsSync(repoPath('docs/adr/' + slug + '.md')), slug).toBe(true)
+      expect(index, 'docs/adr/README.md must link ' + slug).toContain(slug)
+    }
+    expect(readText(ARCH)).toContain('adr/README.md')
     expect(readText('README.md')).toContain('docs/architecture.md')
   })
 

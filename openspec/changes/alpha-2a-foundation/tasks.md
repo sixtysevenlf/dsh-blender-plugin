@@ -554,7 +554,7 @@
 
   Acceptance: checkpoint commit/tag 存在且 2.5 的 diff 只含本任务；根文档 README/CONTRIBUTING 与 docs/zh 的 license 链接不含 extension/；old-paths --blocking 为 0（allowlist 外）；两个 zip 未被忽略且被跟踪；config/availability.json 的两项 generated 与 py-versions/gateway generated 均绿；manifest/identity 2.1.1；2.1.0 fixture sha 匹配；zip 单根 2.1.1（构建脚本检查）；pack 含 blender 路径且不含 py/、extension/；无裸 py/、extension.dsh_blender_bridge、dsh_runtime import；openspec/specs 无旧包名；check-structure 空 walk root 负例 exit 1；本地 gate 的 local:true 行除本机缺少 MSVC 导致 win-helper-build/e2e/check 三行 blocked 外全 passed；release-consistency 在 ubuntu 与 windows 的 --only 显式运行都必须 passed（纯 Node，无 Blender/venv 依赖）；parity/blender-validate/coverage-python 三条 local:false 行在 Windows 上因 runsOn 不匹配只允许 blocked，在 Linux 上缺 Blender/venv 时也只允许 blocked，不允许 failed，并由 ubuntu CI 覆盖；完整 gate 无 failed，允许这三行 blocked（exit 3）以及按需 --only 选中的 local:false 行 blocked。
 
-- [ ] 2.6 固化 D1-D15 ADR，更新 roadmap/docs/future tasks
+- [x] 2.6 固化 D1-D15 ADR，更新 roadmap/docs/future tasks
 
   Goal: 后续 change 只引用 ADR；D13 明确 A+E 双 owner；roadmap 的 strict host gate 归 E；future tasks 中已被 A 覆盖的标 superseded。
 

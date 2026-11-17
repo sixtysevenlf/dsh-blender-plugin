@@ -17,7 +17,7 @@ Every other document links here instead of repeating commands.
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Full gate / format check           | `npm run gate` (exit 0/1/3; `--list`; `--only id[,id]`) / `npm run format:check`                                             |
 | Install dependencies               | `npm run setup:dev` (npm ci + fake-bpy stubs + venv; bare `npm ci --legacy-peer-deps` is the CI minimal path)               |
-| Build `runtime/` + `src/` → `lib/` | `npm run build` (optional `DSH_CHECKOUT` links DSH host packages)                                                           |
+| Build `shared/` + `runtime/` + `src/` → `lib/` | `npm run build` (optional `DSH_CHECKOUT` links DSH host packages)                                                           |
 | Build / verify the addon extension | `npm run build:extension` / `npm run check:extension`                                                                       |
 | Typecheck                          | `npm run typecheck`; addon typed-core `npm run typecheck:extension`                                                         |
 | Unit tests                         | `npm run test:unit`; addon unit `npm run test:extension-unit`                                                               |
