@@ -1,5 +1,7 @@
 {
   "version": 2,
+  "owner": "alpha-2c-execution",
+  "expires": "2026-12-31",
   "commit": "8299acfd9e40d9c497e118782b3110f2f263cceb",
   "date": "2026-11-01",
   "measuredAt": "2026-11-01T22:33:00+08:00",
@@ -14,7 +16,7 @@
     "lines": 67.698,
     "total": 7724,
     "missing": 2495,
-    "against": "v2.6.2"
+    "against": "merge-base"
   },
   "criticalModules": {
     "runtime/catalog/data.ts": {

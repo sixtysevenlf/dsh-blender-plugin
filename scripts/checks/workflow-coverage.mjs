@@ -690,8 +690,10 @@ export function checkPr(workflow) {
     }
   }
   const coverage = workflow.jobs.find((job) => job.name === 'coverage-gate')
-  if (coverage && !hasGateCommand(coverage, ['coverage-js', 'coverage-python'])) {
-    errors.push(workflow.file + ': coverage-gate must run coverage-js,coverage-python')
+  if (coverage && !hasGateCommand(coverage, ['coverage-js', 'coverage-python', 'coverage-check'])) {
+    errors.push(
+      workflow.file + ': coverage-gate must run coverage-js,coverage-python,coverage-check',
+    )
   }
   return errors
 }
@@ -797,6 +799,7 @@ export function checkRelease(workflow) {
       'blender-validate',
       'coverage-js',
       'coverage-python',
+      'coverage-check',
     ]
     if (!hasGateCommand(verify, requiredRows)) {
       errors.push(
@@ -996,7 +999,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Gate
-        run: npm run gate -- --only coverage-js,coverage-python
+        run: npm run gate -- --only coverage-js,coverage-python,coverage-check
 `
 }
 
@@ -1038,7 +1041,7 @@ jobs:
           VERSION: \${{ inputs.version }}
         run: |
           npm run gate
-          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python
+          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check
       - name: Clean-install smoke
         run: npm run smoke:install
   windows-helper:

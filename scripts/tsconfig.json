@@ -14,6 +14,8 @@
   },
   "include": [
     "check-coverage.mjs",
+    "coverage-base.mjs",
+    "coverage-diff.mjs",
     "check-structure.mjs",
     "check-behavior-matrix.mjs",
     "gate.mjs",

@@ -127,4 +127,4 @@ jobs:
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
       - name: Run the coverage rows
-        run: npm run gate -- --only coverage-js,coverage-python
+        run: npm run gate -- --only coverage-js,coverage-python,coverage-check

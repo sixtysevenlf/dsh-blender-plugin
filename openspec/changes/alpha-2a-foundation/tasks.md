@@ -264,7 +264,7 @@
 
   Acceptance: --check 绿；新增一个读 runtime/paths.ts 的 unit 测试后 --check 报 file:rule；新增一个有源文本读取的 contract 测试中 expect(...).toHaveLength(29) 报 no-literal-count；A_REPAIRED_FILES 中的 addon-pack.test.ts 不出现在 expected-fail；route-contract、boundary-governance、command-contract 各恰有两条 owner alpha-2b-runtime（no-source-text 与 no-literal-count）；上述 10 个既有 check-spawn 测试各恰有一条 no-gate-spawn 条目、owner alpha-2e-host-release；addon-pack 除 generated gateway_schema.py 外不再读 .py 源文本（command_registry.py/__init__.py/runner.py 已删除）。
 
-- [ ] 1.10 coverage base 单一解析器，移除 v2.6.2
+- [x] 1.10 coverage base 单一解析器，移除 v2.6.2
 
   Goal: 只有 scripts/coverage-base.mjs 解析 base；pr/release 通过它调用 diff-cover；check-coverage 不解析 base。
 

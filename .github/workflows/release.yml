@@ -98,7 +98,7 @@ jobs:
           DSH_BLENDER_EXE: ${{ github.workspace }}/.cache/blender-4.2.10/blender
         run: |
           npm run gate
-          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python
+          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check
       - name: Clean-install smoke
         run: npm run smoke:install
 
