@@ -441,7 +441,7 @@
 
   Acceptance: GENERATED_FILES 恰两项且与 config 同序；旧的两份 TS generated 文件不存在；Python 生成物仍在 extension（2.5 再移动）；corpus 每个缺失字段一条消息；host 与 runtime 两个入口都只报一条；expected-fail 中没有 availability 条目且 --check 绿。
 
-- [ ] 2.3 收敛 build/typecheck，删除旁路脚本
+- [x] 2.3 收敛 build/typecheck，删除旁路脚本
 
   Goal: build.mjs all 只做 tsc -b + build-client，不构建 extension；typecheck 用 -b 且不追加 --noEmit；旁路脚本删除；tests/tsconfig 复核为 composite:false；scripts tsconfig 包含新脚本。
 

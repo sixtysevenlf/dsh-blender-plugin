@@ -75,7 +75,9 @@ describe('tsconfig layout checker', () => {
   it('rejects a build reference that points at a missing file', () => {
     const root = fixture({
       ...EMPTY_PROJECTS,
-      'scripts/build.mjs': "const TARGETS = { runtime: { config: 'missing/tsconfig.json' } }\n",
+      'package.json': JSON.stringify({
+        scripts: { typecheck: 'tsc -p missing/tsconfig.json' },
+      }),
     })
     const result = run(root)
     expect(result.status).not.toBe(0)

@@ -7,8 +7,8 @@
  *                  Whitelist: root vitest.config.ts, a fixed-location tool entry that imports
  *                  vitest/config and deliberately belongs to no runtime or test project.
  *   R2 existence  the four projects exist and parse; the repository root has no tsconfig.*.json.
- *   R3 references build.mjs TARGETS.*.config, package.json typecheck -p targets, ensure-build
- *                  WATCH_FILES and check-doc-paths ROOT_FILES point at files that exist.
+ *   R3 references package.json -p targets, ensure-build WATCH_FILES and check-doc-paths
+ *                  ROOT_FILES point at files that exist.
  *   R4 old names  live files do not mention tsconfig.runtime.json / tsconfig.test.json /
  *                  tsconfig.scripts.json. CHANGELOG.md, MIGRATIONS.md, openspec/** and this
  *                  checker itself (the rule table lives here) are exempt as history.
@@ -170,8 +170,6 @@ function addReferences(text, owner, pattern) {
   if (!text) return
   for (const match of text.matchAll(pattern)) references.push({ file: match[1], owner: owner })
 }
-const buildScript = readText('scripts/build.mjs')
-addReferences(buildScript, 'scripts/build.mjs', /config:\s*'([^']+\.json)'/g)
 addReferences(solutionConfig, 'tsconfig.build.json', /"path":\s*"([^"]+\.json)"/g)
 const packageText = readText('package.json')
 if (packageText) {

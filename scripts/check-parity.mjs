@@ -7,7 +7,7 @@
  * commit. This script imports BOTH sides in the same process tree:
  *
  *   base:    git worktree at DSH_PARITY_BASE (default b8778c8) -> runtime/engine.mjs
- *   current: lib/runtime/engine.js (built by `npm run build:runtime`)
+ *   current: lib/runtime/engine.js (built by `npm run build`)
  *
  * and compares the stable, observable surface: export set (minus the declared
  * engine removals below), catalog fingerprint,

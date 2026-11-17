@@ -3,8 +3,9 @@
  * scripts/check-build.mjs —— CI 的构建检查。
  *
  * 不写仓库里的 lib/（那是发布产物，由 scripts/build.mjs / npm run build 在发版时重建），而是：
- *   ① 用与 npm run typecheck 同一个 tsc（scripts/typecheck.mjs --print）把 src 编译到临时目录；
- *   ② 断言入口 / 15 工具 / 类型声明确实产出，且 src 里没有 @ts-nocheck；
+ *   ① 用与 npm run typecheck 同一个 tsc（scripts/typecheck.mjs --print）把 src 编译到临时目录，
+ *      再用一份独立的 noEmit 配置做类型检查；
+ *   ② 断言入口 / 6 工具 / 类型声明确实产出，且 src 里没有 @ts-nocheck；
  *   ③ 运行 scripts/check-structure.mjs（入口行数、文件地图、15 handler、无环）；
  *   ④ 运行 scripts/build-client.mjs --check（lib/client.js 是否与 src/client 同步）。
  *
@@ -31,23 +32,6 @@ function run(label, file, args) {
   if (r.error) failures.push(label + ': 执行失败 ' + String(r.error.message || r.error))
   else if (r.status !== 0) failures.push(label + ': 退出码 ' + String(r.status))
   return r
-}
-
-// ⓪ runtime 构建：下面 host 的临时编译遇到 src→lib/runtime 边界 import，需要 lib/runtime/*.d.ts 已存在。
-run('build-runtime', process.execPath, [path.join(HERE, 'build.mjs'), 'runtime'])
-if (!failures.length) {
-  const runtimeArtifacts = [
-    'lib/runtime/gateway.js',
-    'lib/runtime/engine.js',
-    'lib/runtime/catalog/index.js',
-  ]
-  const missingRuntime = runtimeArtifacts.filter((rel) => !fs.existsSync(path.join(ROOT, rel)))
-  for (const rel of missingRuntime) failures.push('runtime 构建产物缺失: ' + rel)
-  steps.push({
-    step: 'runtime-artifacts',
-    exit: missingRuntime.length ? 1 : 0,
-    output: runtimeArtifacts.join(', '),
-  })
 }
 
 // ① tsc 解析
@@ -82,6 +66,7 @@ if (!failures.length) {
       esModuleInterop: true,
       forceConsistentCasingInFileNames: true,
       sourceMap: false,
+      noEmit: false,
       composite: false,
       incremental: false,
       typeRoots: [path.join(ROOT, 'node_modules', '@types')],
@@ -96,6 +81,21 @@ if (!failures.length) {
   const cfgPath = path.join(tmp, 'tsconfig.json')
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
   run('tsc-emit', process.execPath, [tsc, '-b', cfgPath])
+  const noEmitCfg = {
+    compilerOptions: {
+      ...cfg.compilerOptions,
+      declaration: false,
+      declarationDir: undefined,
+      outDir: undefined,
+      noEmit: true,
+      composite: false,
+      incremental: false,
+    },
+    include: cfg.include,
+  }
+  const noEmitPath = path.join(tmp, 'tsconfig.noemit.json')
+  fs.writeFileSync(noEmitPath, JSON.stringify(noEmitCfg, null, 2))
+  run('tsc-noemit', process.execPath, [tsc, '-p', noEmitPath])
   if (!failures.length) {
     const required = [
       'lib/index.js',
