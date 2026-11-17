@@ -201,9 +201,7 @@ export function renderHandoff(): string {
     '造 box/cyl/tube/prism/loft/stack ｜ 切 boolean（**带退化守卫**）、hole_cut/slots_cut（批量一次布尔） ｜ 组 mirror/linear_array/join ｜ 收边 bevel/shade_auto（**自动平滑不改拓扑**）｜ 量 mesh_stats/tri_count/bbox_all ｜ 看 quick_views ｜ 登记 own(ob,coll,owner)（COL_/dsh.owner）',
   )
   L.push('**只给动词不给名词**：齿距/站表/截面/坐标一律由 spec.py 给。')
-  L.push(
-    '速查：K.api("geometry.geo") 的 help/selftest；分层见 py/dsh_runtime/geometry/geo.py 头注释。',
-  )
+  L.push('速查：K.api("geometry.geo") 的 help/selftest；分层见同目录模块头注释。')
   L.push('')
   L.push('## 通道纪律')
   L.push(

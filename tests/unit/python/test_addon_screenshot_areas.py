@@ -7,7 +7,7 @@ from pathlib import Path
 import bpy_stub
 
 ROOT = Path(__file__).resolve().parents[3]
-SCREENSHOT = ROOT / "extension" / "dsh_blender_bridge" / "commands" / "core" / "screenshot.py"
+SCREENSHOT = ROOT / "blender" / "addon" / "dsh_blender_bridge" / "commands" / "core" / "screenshot.py"
 
 
 def load():

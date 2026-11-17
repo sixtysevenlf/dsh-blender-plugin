@@ -4,7 +4,7 @@
   "generatedAt": "2026-11-14T06:30:18.723Z",
   "functions": [
     {
-      "file": "extension/dsh_blender_bridge/commands/core/bpy_lookup.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
       "name": "bpy_api_lookup",
       "lines": 115,
       "classification": "integration-io",
@@ -13,7 +13,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/core/describe.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/core/describe.py",
       "name": "describe_node_type",
       "lines": 119,
       "classification": "integration-io",
@@ -22,7 +22,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/core/screenshot.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/core/screenshot.py",
       "name": "get_viewport_screenshot",
       "lines": 104,
       "classification": "integration-io",
@@ -31,7 +31,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/material.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/material.py",
       "name": "set_texture",
       "lines": 86,
       "classification": "integration-io",
@@ -40,7 +40,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/polyhaven/hdri.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/polyhaven/hdri.py",
       "name": "_polyhaven_import_hdri",
       "lines": 88,
       "classification": "integration-io",
@@ -49,7 +49,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/polyhaven/material.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/polyhaven/material.py",
       "name": "_polyhaven_build_material",
       "lines": 84,
       "classification": "integration-io",
@@ -58,7 +58,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/polyhaven/model.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/polyhaven/model.py",
       "name": "_polyhaven_import_model",
       "lines": 107,
       "classification": "integration-io",
@@ -67,7 +67,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "extension/dsh_blender_bridge/commands/sketchfab/client.py",
+      "file": "blender/addon/dsh_blender_bridge/commands/sketchfab/client.py",
       "name": "get_sketchfab_model_preview",
       "lines": 82,
       "classification": "integration-io",
@@ -76,7 +76,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/animation/animation_impl/plan.py",
+      "file": "blender/python/dsh_blender_runtime/animation/animation_impl/plan.py",
       "name": "validate_report_args",
       "lines": 90,
       "classification": "validation",
@@ -85,7 +85,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/animation/animation_impl/report.py",
+      "file": "blender/python/dsh_blender_runtime/animation/animation_impl/report.py",
       "name": "animation_report",
       "lines": 100,
       "classification": "linear-pipeline",
@@ -94,7 +94,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/animation/animation_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/animation/animation_impl/selftest.py",
       "name": "animation_selftest",
       "lines": 92,
       "classification": "validation",
@@ -103,7 +103,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/common.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/common.py",
       "name": "_load_file_objects",
       "lines": 98,
       "classification": "integration-io",
@@ -112,7 +112,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/gate.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/gate.py",
       "name": "_asm_gate_p3",
       "lines": 97,
       "classification": "validation",
@@ -121,7 +121,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/gate.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/gate.py",
       "name": "_measure_gate",
       "lines": 91,
       "classification": "validation",
@@ -130,7 +130,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/manifest.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/manifest.py",
       "name": "_asm_manifest_p1",
       "lines": 82,
       "classification": "linear-pipeline",
@@ -139,7 +139,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/manifest.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/manifest.py",
       "name": "_asm_manifest_p2",
       "lines": 93,
       "classification": "linear-pipeline",
@@ -148,7 +148,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/manifest.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/manifest.py",
       "name": "_manifest_validate_p3",
       "lines": 91,
       "classification": "validation",
@@ -157,7 +157,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/merge.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/merge.py",
       "name": "_asm_merge_p1",
       "lines": 90,
       "classification": "linear-pipeline",
@@ -166,7 +166,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/merge.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/merge.py",
       "name": "_asm_merge_p3",
       "lines": 106,
       "classification": "linear-pipeline",
@@ -175,7 +175,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/repair.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/repair.py",
       "name": "_apply_repair_action",
       "lines": 97,
       "classification": "linear-pipeline",
@@ -184,7 +184,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/repair.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/repair.py",
       "name": "_repair_plan_all",
       "lines": 110,
       "classification": "linear-pipeline",
@@ -193,7 +193,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/scan.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/scan.py",
       "name": "_manifest_float",
       "lines": 89,
       "classification": "validation",
@@ -202,7 +202,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/scan.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/scan.py",
       "name": "_scan_core_p2",
       "lines": 101,
       "classification": "linear-pipeline",
@@ -211,7 +211,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/scan.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/scan.py",
       "name": "_scan_core_p3",
       "lines": 90,
       "classification": "linear-pipeline",
@@ -220,7 +220,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/assembly_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/selftest.py",
       "name": "asm_help",
       "lines": 87,
       "classification": "formatting",
@@ -229,7 +229,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/human.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/human.py",
       "name": "head_base",
       "lines": 107,
       "classification": "linear-pipeline",
@@ -238,7 +238,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/assembly/vehicle_impl/loft.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/vehicle_impl/loft.py",
       "name": "_vehicle_loft_p2",
       "lines": 85,
       "classification": "linear-pipeline",
@@ -247,7 +247,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/api.py",
       "name": "audit_gate_selftest",
       "lines": 96,
       "classification": "validation",
@@ -256,7 +256,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/conn_helpers.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/conn_helpers.py",
       "name": "__load_file_objects_p2",
       "lines": 90,
       "classification": "integration-io",
@@ -265,7 +265,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/conn_helpers.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/conn_helpers.py",
       "name": "cleanup",
       "lines": 82,
       "classification": "integration-io",
@@ -274,7 +274,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/connectivity.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/connectivity.py",
       "name": "audit_connectivity",
       "lines": 103,
       "classification": "validation",
@@ -283,7 +283,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/measure.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/measure.py",
       "name": "audit_measure",
       "lines": 102,
       "classification": "validation",
@@ -292,7 +292,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/measure.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/measure.py",
       "name": "audit_snap_floaters",
       "lines": 106,
       "classification": "validation",
@@ -301,7 +301,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/overlap.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/overlap.py",
       "name": "_audit_body_p1",
       "lines": 94,
       "classification": "linear-pipeline",
@@ -310,7 +310,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/audit_impl/overlap.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/overlap.py",
       "name": "audit_overlap",
       "lines": 115,
       "classification": "validation",
@@ -319,7 +319,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/contract_impl/fit.py",
+      "file": "blender/python/dsh_blender_runtime/core/contract_impl/fit.py",
       "name": "_c_interference_report_p2",
       "lines": 102,
       "classification": "validation",
@@ -328,7 +328,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/contract_impl/mate.py",
+      "file": "blender/python/dsh_blender_runtime/core/contract_impl/mate.py",
       "name": "_c_mate_check_p1",
       "lines": 82,
       "classification": "validation",
@@ -337,7 +337,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/contract_impl/mate.py",
+      "file": "blender/python/dsh_blender_runtime/core/contract_impl/mate.py",
       "name": "_c_mate_check_p2",
       "lines": 91,
       "classification": "validation",
@@ -346,7 +346,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/contract_impl/mate.py",
+      "file": "blender/python/dsh_blender_runtime/core/contract_impl/mate.py",
       "name": "_mate_measure",
       "lines": 81,
       "classification": "validation",
@@ -355,7 +355,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/evalharness.py",
+      "file": "blender/python/dsh_blender_runtime/core/evalharness.py",
       "name": "evalharness_run",
       "lines": 91,
       "classification": "orchestration",
@@ -364,7 +364,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/gate_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/core/gate_impl/selftest.py",
       "name": "_gate_selftest_p2b",
       "lines": 95,
       "classification": "validation",
@@ -373,7 +373,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/infer.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/infer.py",
       "name": "_motion_infer_axis_p1",
       "lines": 88,
       "classification": "linear-pipeline",
@@ -382,7 +382,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/infer.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/infer.py",
       "name": "_motion_infer_axis_p3",
       "lines": 106,
       "classification": "linear-pipeline",
@@ -391,7 +391,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/infer.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/infer.py",
       "name": "motion_joint",
       "lines": 117,
       "classification": "orchestration",
@@ -400,7 +400,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/measure.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/measure.py",
       "name": "__measure_one_p2",
       "lines": 81,
       "classification": "linear-pipeline",
@@ -409,7 +409,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/transforms.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/transforms.py",
       "name": "_restore_transforms",
       "lines": 85,
       "classification": "integration-io",
@@ -418,7 +418,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/urdf.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/urdf.py",
       "name": "_build_tree",
       "lines": 84,
       "classification": "parsing",
@@ -427,7 +427,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/urdf.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/urdf.py",
       "name": "_motion_export_urdf_p1",
       "lines": 93,
       "classification": "linear-pipeline",
@@ -436,7 +436,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/urdf.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/urdf.py",
       "name": "_motion_export_urdf_p2",
       "lines": 96,
       "classification": "linear-pipeline",
@@ -445,7 +445,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/motion_impl/usda.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/usda.py",
       "name": "_motion_export_usda_p2",
       "lines": 94,
       "classification": "linear-pipeline",
@@ -454,7 +454,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/planner.py",
+      "file": "blender/python/dsh_blender_runtime/core/planner.py",
       "name": "p_build",
       "lines": 98,
       "classification": "orchestration",
@@ -463,7 +463,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/presets.py",
+      "file": "blender/python/dsh_blender_runtime/core/presets.py",
       "name": "preset_glass",
       "lines": 94,
       "classification": "integration-io",
@@ -472,7 +472,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/txn.py",
+      "file": "blender/python/dsh_blender_runtime/core/txn.py",
       "name": "t_restore",
       "lines": 90,
       "classification": "orchestration",
@@ -481,7 +481,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/worker.py",
+      "file": "blender/python/dsh_blender_runtime/core/worker.py",
       "name": "_engine_setup",
       "lines": 88,
       "classification": "linear-pipeline",
@@ -490,7 +490,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/worker.py",
+      "file": "blender/python/dsh_blender_runtime/core/worker.py",
       "name": "_see",
       "lines": 111,
       "classification": "linear-pipeline",
@@ -499,7 +499,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/core/worker.py",
+      "file": "blender/python/dsh_blender_runtime/core/worker.py",
       "name": "_watch",
       "lines": 94,
       "classification": "linear-pipeline",
@@ -508,7 +508,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/export/deliver_impl/verify.py",
+      "file": "blender/python/dsh_blender_runtime/export/deliver_impl/verify.py",
       "name": "_deliver_verify_p1",
       "lines": 91,
       "classification": "validation",
@@ -517,7 +517,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/export/deliver_impl/verify.py",
+      "file": "blender/python/dsh_blender_runtime/export/deliver_impl/verify.py",
       "name": "_deliver_verify_p2",
       "lines": 101,
       "classification": "validation",
@@ -526,7 +526,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/export/printcheck.py",
+      "file": "blender/python/dsh_blender_runtime/export/printcheck.py",
       "name": "print_walls",
       "lines": 95,
       "classification": "validation",
@@ -535,7 +535,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/blockout_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/blockout_impl/api.py",
       "name": "blockout_selftest",
       "lines": 93,
       "classification": "validation",
@@ -544,7 +544,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/blockout_impl/geometry.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/blockout_impl/geometry.py",
       "name": "_render_views",
       "lines": 111,
       "classification": "linear-pipeline",
@@ -553,7 +553,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/generator.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/generator.py",
       "name": "generator_run",
       "lines": 99,
       "classification": "orchestration",
@@ -562,7 +562,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/shapegen.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/shapegen.py",
       "name": "shape_draft_check",
       "lines": 94,
       "classification": "validation",
@@ -571,7 +571,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/shapesolve.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/shapesolve.py",
       "name": "shapesolve_selftest",
       "lines": 93,
       "classification": "validation",
@@ -580,7 +580,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/surface_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/api.py",
       "name": "_surface_selftest_p1",
       "lines": 90,
       "classification": "validation",
@@ -589,7 +589,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/surface_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/api.py",
       "name": "_surface_selftest_p2",
       "lines": 85,
       "classification": "validation",
@@ -598,7 +598,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/surface_impl/common.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/common.py",
       "name": "surface_spec_normalize",
       "lines": 84,
       "classification": "parsing",
@@ -607,7 +607,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/geometry/surface_impl/validate.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/validate.py",
       "name": "_surface_validate_p2",
       "lines": 98,
       "classification": "validation",
@@ -616,7 +616,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/imgtools_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/imgtools_impl/api.py",
       "name": "_img_calib_p1",
       "lines": 91,
       "classification": "linear-pipeline",
@@ -625,7 +625,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/imgtools_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/imgtools_impl/api.py",
       "name": "_img_calib_p2",
       "lines": 93,
       "classification": "linear-pipeline",
@@ -634,7 +634,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/material.py",
+      "file": "blender/python/dsh_blender_runtime/render/material.py",
       "name": "material_bake",
       "lines": 116,
       "classification": "linear-pipeline",
@@ -643,7 +643,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/montage.py",
+      "file": "blender/python/dsh_blender_runtime/render/montage.py",
       "name": "montage",
       "lines": 88,
       "classification": "formatting",
@@ -652,7 +652,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_impl/metrics.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_impl/metrics.py",
       "name": "qc_compare_auto",
       "lines": 117,
       "classification": "linear-pipeline",
@@ -661,7 +661,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
       "name": "_st_batch_parts_color",
       "lines": 102,
       "classification": "validation",
@@ -670,7 +670,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
       "name": "_st_phase_lock",
       "lines": 93,
       "classification": "validation",
@@ -679,7 +679,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
       "name": "_st_report",
       "lines": 82,
       "classification": "formatting",
@@ -688,7 +688,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/selftest.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
       "name": "qc_render_selftest",
       "lines": 91,
       "classification": "validation",
@@ -697,7 +697,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views_render.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
       "name": "_qv_finish_out",
       "lines": 82,
       "classification": "linear-pipeline",
@@ -706,7 +706,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views_render.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
       "name": "_qv_post",
       "lines": 84,
       "classification": "linear-pipeline",
@@ -715,7 +715,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views_render.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
       "name": "_qv_restore",
       "lines": 108,
       "classification": "linear-pipeline",
@@ -724,7 +724,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views_render.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
       "name": "_qv_scene",
       "lines": 85,
       "classification": "linear-pipeline",
@@ -733,7 +733,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views.py",
       "name": "_qv_setup",
       "lines": 120,
       "classification": "linear-pipeline",
@@ -742,7 +742,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/qc_render_impl/views.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views.py",
       "name": "_qv_vlist",
       "lines": 89,
       "classification": "parsing",
@@ -751,7 +751,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/view/capture.py",
+      "file": "blender/python/dsh_blender_runtime/render/view/capture.py",
       "name": "capture",
       "lines": 112,
       "classification": "dispatch-table",
@@ -760,7 +760,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/view/host.py",
+      "file": "blender/python/dsh_blender_runtime/render/view/host.py",
       "name": "host_pick",
       "lines": 88,
       "classification": "integration-io",
@@ -769,7 +769,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/visualreport_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/visualreport_impl/api.py",
       "name": "_visualreport_report_p1",
       "lines": 94,
       "classification": "formatting",
@@ -778,7 +778,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "py/dsh_runtime/render/visualreport_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/visualreport_impl/api.py",
       "name": "_visualreport_report_p2",
       "lines": 92,
       "classification": "formatting",

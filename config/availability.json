@@ -2,7 +2,7 @@
   "version": 1,
   "generated": [
     "shared/protocol/availability.generated.ts",
-    "extension/dsh_blender_bridge/availability_schema.py"
+    "blender/addon/dsh_blender_bridge/availability_schema.py"
   ],
   "stages": [
     "config",
@@ -15,8 +15,17 @@
     "queue",
     "render"
   ],
-  "requiredFields": ["stage", "root_cause", "fix", "fallback", "evidence"],
-  "fallbackKinds": ["unavailable", "degraded"],
+  "requiredFields": [
+    "stage",
+    "root_cause",
+    "fix",
+    "fallback",
+    "evidence"
+  ],
+  "fallbackKinds": [
+    "unavailable",
+    "degraded"
+  ],
   "budgetsMs": {
     "config": 100,
     "session": 100,

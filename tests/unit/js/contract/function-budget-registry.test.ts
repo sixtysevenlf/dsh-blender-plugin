@@ -36,6 +36,8 @@ type Report = {
 
 function tmpRoot(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-fn-budget-'))
+  fs.mkdirSync(path.join(dir, 'blender', 'python', 'dsh_blender_runtime'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'blender', 'addon'), { recursive: true })
   tmpDirs.push(dir)
   return dir
 }

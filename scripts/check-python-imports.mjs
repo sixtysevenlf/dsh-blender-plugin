@@ -3,15 +3,15 @@
  * Python import boundaries.
  *
  * Runs import-linter against the contracts declared in pyproject.toml. The
- * contracts are the single authority for Python import boundaries: py/dsh_runtime
+ * contracts are the single authority for Python import boundaries: blender/python/dsh_blender_runtime
  * domains stay independent (with admission via the exhaustive layers check),
  * and the two addon edges remain forbidden. There are no per-file waivers.
  *
  * The interpreter is resolved the same way as check-python-static.mjs:
  * PYTHON -> .venv -> python/python3. lint-imports is taken from the
  * interpreter's own directory first (venv Scripts/bin, or the CI setup-python
- * bin), then from PATH. PYTHONPATH includes py/ (the dsh_runtime package root)
- * and extension/ (for dsh_blender_bridge).
+ * bin), then from PATH. PYTHONPATH includes blender/python (the dsh_blender_runtime package root)
+ * and blender/addon/ (for dsh_blender_bridge).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -41,7 +41,7 @@ function findLintImports() {
 }
 
 function pythonPath() {
-  const entries = [path.join(PKG, 'py'), path.join(PKG, 'extension')]
+  const entries = [path.join(PKG, 'blender', 'python'), path.join(PKG, 'blender', 'addon')]
   const existing = process.env.PYTHONPATH
   if (existing) entries.push(existing)
   return entries.join(path.delimiter)

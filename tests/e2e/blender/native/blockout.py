@@ -59,7 +59,7 @@ def test_blockout(ctx):
     K = ctx.K
     t_start = time.perf_counter()
     api = api_of(K, "geometry.blockout")
-    check("dsh_runtime.geometry.blockout 已注册", api is not None, "preload 里要带 blockout")
+    check("dsh_blender_runtime.geometry.blockout 已注册", api is not None, "preload 里要带 blockout")
     if api is None:
         return finish(t_start, api=None)
 

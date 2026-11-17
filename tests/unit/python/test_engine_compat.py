@@ -22,9 +22,9 @@ bpy_stub.install()
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 #: 3.1 起版本门只有一处实现（``core/engine.py``）；调用点只调用它。
 CALL_SITES = (
-    "py/dsh_runtime/core/worker.py",
-    "py/dsh_runtime/core/perf.py",
-    "py/dsh_runtime/render/qc_render_impl/rig.py",
+    "blender/python/dsh_blender_runtime/core/worker.py",
+    "blender/python/dsh_blender_runtime/core/perf.py",
+    "blender/python/dsh_blender_runtime/render/qc_render_impl/rig.py",
 )
 BOUNDED_EXPRESSION = "(4, 2, 0) <= bpy.app.version < (5, 0, 0)"
 FALLBACK_BRANCH = "except (TypeError, ValueError)"
@@ -43,7 +43,7 @@ def test_every_call_site_uses_the_shared_order_and_falls_back(relative):
 
 
 def test_the_version_gate_lives_in_one_place():
-    engine = _source("py/dsh_runtime/core/engine.py")
+    engine = _source("blender/python/dsh_blender_runtime/core/engine.py")
     assert "(4, 2, 0) <= v < (5, 0, 0)" in engine
     assert "BLENDER_EEVEE_NEXT" in engine and "BLENDER_EEVEE" in engine
 
@@ -53,7 +53,7 @@ def test_the_standalone_gpu_prelude_agrees_with_the_shared_order():
     这段测试执行两边、逐版本对拍，防止两份规则漂移。"""
     prelude = _source("runtime/paths.ts")
     assert BOUNDED_EXPRESSION in prelude
-    path = ROOT / "py" / "dsh_runtime" / "core" / "engine.py"
+    path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "core" / "engine.py"
     spec = importlib.util.spec_from_file_location("dsh_engine_under_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -87,11 +87,11 @@ def _load_perf():
     )
     previous = sys.modules.get("dsh_rt_kernel")
     sys.modules["dsh_rt_kernel"] = kernel
-    root = str(ROOT / "py")
+    root = str(ROOT / "blender" / "python")
     if root not in sys.path:
         sys.path.insert(0, root)
     try:
-        path = ROOT / "py" / "dsh_runtime" / "core" / "perf.py"
+        path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "core" / "perf.py"
         spec = importlib.util.spec_from_file_location("dsh_perf_under_test", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

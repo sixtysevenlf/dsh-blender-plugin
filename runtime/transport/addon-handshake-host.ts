@@ -133,7 +133,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
           conn,
           'ack_timeout',
           'addon 在 ' + String(this.ackTimeoutMs) + ' ms 内没有确认握手设置。',
-          '检查 Blender 控制台是否卡在导入 dsh_runtime；确认 addon 与宿主版本一致后重连。',
+          '检查 Blender 控制台是否卡在导入 dsh_blender_runtime；确认 addon 与宿主版本一致后重连。',
         )
       }, this.ackTimeoutMs),
       superseded: previous && previous !== conn ? previous : null,
@@ -181,7 +181,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
         conn,
         'invalid_field',
         'settings_ack 格式错误：' + parsed.message,
-        '升级 addon 到 2.1.0 后重连。',
+        '升级 addon 到 2.1.1 后重连。',
       )
       return
     }
@@ -201,7 +201,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
         conn,
         'manifest_mismatch',
         'addon 读到的文件与宿主清单不一致：' + ack.runtime.manifest_mismatch.slice(0, 3).join(', '),
-        '确认 addon 与宿主指向同一份 py/dsh_runtime（重装插件或重启 Blender 后重连）。',
+        '确认 addon 与宿主指向同一份 blender/python/dsh_blender_runtime（重装插件或重启 Blender 后重连）。',
       )
       return
     }

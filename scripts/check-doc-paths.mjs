@@ -28,14 +28,12 @@ function isHistoricalDoc(relPath) {
 }
 const PATH_ROOTS = [
   'src',
-  'py',
   'blender',
   'runtime',
   'scripts',
   'tests',
   'config',
   'docs',
-  'extension',
   'skills',
   'coverage',
   'lib',

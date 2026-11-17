@@ -18,9 +18,9 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-transport = importlib.import_module("extension.dsh_blender_bridge.transport")
-command_registry = importlib.import_module("extension.dsh_blender_bridge.command_registry")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+transport = importlib.import_module("blender.addon.dsh_blender_bridge.transport")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
 
 
 class _FakeGateway:
@@ -161,7 +161,7 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         handshake = gateway.handshake
         assert handshake["type"] == "handshake"
         assert handshake["kind"] == "user-gui"
-        assert handshake["version"] == "2.1.0"
+        assert handshake["version"] == "2.1.1"
         assert handshake["protocol"] == 13
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]

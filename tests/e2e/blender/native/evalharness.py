@@ -31,7 +31,7 @@ def call(op, *args, **kw):
 def _safe(op, *args, **kw):
     try:
         if not callable(API):
-            return {"ok": False, "error": "dsh_runtime.core.evalharness 不存在"}
+            return {"ok": False, "error": "dsh_blender_runtime.core.evalharness 不存在"}
         return call(op, *args, **kw)
     except Exception as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300])}
@@ -88,7 +88,7 @@ def test_evalharness(ctx):
     global _CTX
     _CTX = ctx
     if API is None:
-        return {"ok": False, "error": "dsh_runtime.core.evalharness 不存在（preload 带 evalharness）", "evidence": EVID}
+        return {"ok": False, "error": "dsh_blender_runtime.core.evalharness 不存在（preload 带 evalharness）", "evidence": EVID}
     user_before = _user_objects()
     h = _safe("help", {})
     _rec("api.version", h.get("version") == 1, version=h.get("version"))

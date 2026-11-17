@@ -22,8 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 export const PATHS = {
   packageJson: 'package.json',
   constants: 'src/constants.ts',
-  gatewaySchema: 'extension/dsh_blender_bridge/gateway_schema.py',
-  manifest: 'extension/dsh_blender_bridge/blender_manifest.toml',
+  gatewaySchema: 'blender/addon/dsh_blender_bridge/gateway_schema.py',
+  manifest: 'blender/addon/dsh_blender_bridge/blender_manifest.toml',
   gatewayConfig: 'config/gateway.json',
 }
 

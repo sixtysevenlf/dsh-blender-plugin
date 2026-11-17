@@ -7,10 +7,10 @@ import type { AddonHandshakeError, AddonInstanceView } from '../../transport/add
 /** 握手后设置阶段的失败有自己的归因：版本对不上和"卡在导入"不能混成一句。 */
 export function handshakeHint(code: string): string {
   if (code === 'ack_timeout')
-    return 'addon 连上了但没在时限内确认握手设置：看 Blender 控制台是否卡在 import dsh_runtime（盘符映射/权限），修好后重连。'
+    return 'addon 连上了但没在时限内确认握手设置：看 Blender 控制台是否卡在 import dsh_blender_runtime（盘符映射/权限），修好后重连。'
   if (code === 'manifest_mismatch' || code === 'settings_failed')
-    return 'addon 读到的是另一份 py/dsh_runtime（旧副本或路径映射错误）：重装插件、重启 Blender 后重连。'
-  return '旧 addon 重连会持续被拒绝；升级到 2.1.0（protocol 13）并重启 Blender。'
+    return 'addon 读到的是另一份 blender/python/dsh_blender_runtime（旧副本或路径映射错误）：重装插件、重启 Blender 后重连。'
+  return '旧 addon 重连会持续被拒绝；升级到 2.1.1（protocol 13）并重启 Blender。'
 }
 
 export function handshakeDiagnosis(rejection: AddonHandshakeError): Record<string, unknown> {
@@ -47,8 +47,8 @@ export function noAddonDiagnosis(instances: AddonInstanceView[]): Record<string,
     instances: instances.map((x) => x.instanceId),
     summary:
       'Gateway 在，但没有 Blender addon 连接到 Gateway —— Blender 未启动、DSH Blender Bridge 扩展未启用/未连接，或仍在握手。',
-    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.1.0（protocol 13），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
-    hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 extension/bpy 可用。',
+    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.1.1（protocol 13），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
+    hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 blender/addon/bpy 可用。',
     error: 'no addon connected to Gateway',
   }
 }

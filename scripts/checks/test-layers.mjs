@@ -70,7 +70,6 @@ const SOURCE_ROOTS = [
   'src',
   'runtime',
   'blender',
-  'extension',
   'config',
   '.github',
   'docs',
@@ -100,9 +99,7 @@ function normalize(value) {
 function isGenerated(file) {
   return (
     file.endsWith('.generated.ts') ||
-    /^(?:blender\/addon|extension)\/dsh_blender_bridge\/(?:gateway|availability)_schema\.py$/.test(
-      file,
-    ) ||
+    /^blender\/addon\/dsh_blender_bridge\/(?:gateway|availability)_schema\.py$/.test(file) ||
     file === 'config/py-versions.json'
   )
 }
@@ -572,7 +569,7 @@ function suggestOwner(entry) {
     return 'alpha-2b-runtime'
   }
   if (
-    /(?:^|\/)(?:tests\/(?:unit|contract)\/python|blender|extension)/.test(entry.file) &&
+    /(?:^|\/)(?:tests\/(?:unit|contract)\/python|blender)/.test(entry.file) &&
     /addon|blender/.test(entry.file)
   ) {
     return 'alpha-2d-blender'

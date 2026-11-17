@@ -8,7 +8,7 @@
  * version, handshake fields, instance kinds and WebSocket path. This generator
  * renders both sides from the single JSON source:
  *   - runtime/transport/gateway-schema.generated.ts
- *   - extension/dsh_blender_bridge/gateway_schema.py
+ *   - blender/addon/dsh_blender_bridge/gateway_schema.py
  *
  * scripts/check-gateway-schema.mjs (`node scripts/check-gateway-schema.mjs`) fails when a
  * generated file is missing, stale, or hand-edited.
@@ -23,7 +23,7 @@ export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const SCHEMA_FILE = 'config/gateway.json'
 export const GENERATED_FILES = [
   'runtime/transport/gateway-schema.generated.ts',
-  'extension/dsh_blender_bridge/gateway_schema.py',
+  'blender/addon/dsh_blender_bridge/gateway_schema.py',
 ]
 
 const fail = (message) => {

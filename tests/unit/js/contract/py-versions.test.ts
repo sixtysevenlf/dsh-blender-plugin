@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '../../../..')
 /** A minimal package root: modules.json + one module + one package module. */
 function seedTree(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-versions-'))
-  const pkg = path.join(dir, 'py', 'dsh_runtime')
+  const pkg = path.join(dir, 'blender', 'python', 'dsh_blender_runtime')
   fs.mkdirSync(path.join(pkg, 'core'), { recursive: true })
   fs.mkdirSync(path.join(pkg, 'render', 'pkgmod'), { recursive: true })
   fs.writeFileSync(
@@ -51,7 +51,11 @@ describe('config/py-versions.json freeze', () => {
   it('fails when content changes without a version bump', () => {
     const root = seedTree()
     writeVersions(root)
-    edit(path.join(root, 'py', 'dsh_runtime', 'core', 'one.py'), '"""one."""', '"""one changed."""')
+    edit(
+      path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'core', 'one.py'),
+      '"""one."""',
+      '"""one changed."""',
+    )
     const failures = checkVersions(root)
     expect(
       failures.some((line: string) =>
@@ -63,7 +67,11 @@ describe('config/py-versions.json freeze', () => {
   it('fails when the version is bumped without regenerating', () => {
     const root = seedTree()
     writeVersions(root)
-    edit(path.join(root, 'py', 'dsh_runtime', 'core', 'one.py'), '1.0.0', '1.0.1')
+    edit(
+      path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'core', 'one.py'),
+      '1.0.0',
+      '1.0.1',
+    )
     const failures = checkVersions(root)
     expect(
       failures.some((line: string) => line.startsWith('one: version changed 1.0.0 -> 1.0.1')),
@@ -74,10 +82,10 @@ describe('config/py-versions.json freeze', () => {
     const root = seedTree()
     writeVersions(root)
     fs.writeFileSync(
-      path.join(root, 'py', 'dsh_runtime', 'core', 'two.py'),
+      path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'core', 'two.py'),
       '__version__ = "1.0.0"\n',
     )
-    const modulesFile = path.join(root, 'py', 'dsh_runtime', 'modules.json')
+    const modulesFile = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'modules.json')
     const manifest = JSON.parse(fs.readFileSync(modulesFile, 'utf8'))
     manifest.modules.two = 'core'
     fs.writeFileSync(modulesFile, JSON.stringify(manifest))
@@ -86,24 +94,53 @@ describe('config/py-versions.json freeze', () => {
     )
 
     writeVersions(root)
-    edit(path.join(root, 'py', 'dsh_runtime', 'core', 'two.py'), '__version__ = "1.0.0"\n', '')
+    edit(
+      path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'core', 'two.py'),
+      '__version__ = "1.0.0"\n',
+      '',
+    )
     expect(() => checkVersions(root)).toThrow(/core\/two.py has no module-level __version__/)
   })
 
   it('keeps the committed freeze consistent with modules.json', () => {
     const committed = JSON.parse(fs.readFileSync(path.join(ROOT, VERSIONS_FILE), 'utf8'))
     const manifest = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'py', 'dsh_runtime', 'modules.json'), 'utf8'),
+      fs.readFileSync(
+        path.join(ROOT, 'blender', 'python', 'dsh_blender_runtime', 'modules.json'),
+        'utf8',
+      ),
     )
     expect(Object.keys(committed.modules).sort()).toEqual(Object.keys(manifest.modules).sort())
     for (const [name, entry] of Object.entries(
       committed.modules as Record<string, { sha256: string }>,
     )) {
       const file = fs.existsSync(
-        path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py'),
+        path.join(
+          ROOT,
+          'blender',
+          'python',
+          'dsh_blender_runtime',
+          manifest.modules[name],
+          name + '.py',
+        ),
       )
-        ? path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name + '.py')
-        : path.join(ROOT, 'py', 'dsh_runtime', manifest.modules[name], name, '__init__.py')
+        ? path.join(
+            ROOT,
+            'blender',
+            'python',
+            'dsh_blender_runtime',
+            manifest.modules[name],
+            name + '.py',
+          )
+        : path.join(
+            ROOT,
+            'blender',
+            'python',
+            'dsh_blender_runtime',
+            manifest.modules[name],
+            name,
+            '__init__.py',
+          )
       expect(entryDigest(file)).toBe(entry.sha256)
     }
   })

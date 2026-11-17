@@ -6,7 +6,7 @@ import { blenderPath } from '../../config.js'
  * 内核注入脚本。
  *
  * 3.1 起 Python 侧只有一种装载方式：包根（`<plugin>/py`）在 `sys.path` 上，
- * `K.api("<domain>.<module>")` 按 `py/dsh_runtime/modules.json` 的地址 import 模块并取
+ * `K.api("<domain>.<module>")` 按 `blender/python/dsh_blender_runtime/modules.json` 的地址 import 模块并取
  * 模块级 `API`。不再有 `K.dsh_<name>_api`、`preloadChunk`、按需 exec 源码那一套。
  */
 export const KERNEL_BOOTSTRAP = [
@@ -17,8 +17,8 @@ export const KERNEL_BOOTSTRAP = [
   '    _sys.modules["dsh_rt_kernel"] = K',
   // 3.1 迁移提示：旧属性已删除。裸 AttributeError 不会告诉 agent 新写法（实测 4 个 agent
   // 在 preload 那一步卡过一轮），所以把"属性没了"变成"给出新写法和地址表"。
-  // 提示文本在 py/dsh_runtime/_migration.py（Python 侧可单测），这里只 import 并安装。
-  'from dsh_runtime import _migration',
+  // 提示文本在 blender/python/dsh_blender_runtime/_migration.py（Python 侧可单测），这里只 import 并安装。
+  'from dsh_blender_runtime import _migration',
   '_migration.install(K)',
   'import bpy, math, mathutils',
   // ---- v2.6（本轮反馈 #3/#7）：多灯卫生 + 对象归属路由（任何通道都在）----
@@ -74,12 +74,12 @@ export const KERNEL_BOOTSTRAP = [
   '    return res',
   'K.route_collections = _dsh_route_collections',
   'Vector = mathutils.Vector',
-  // ---- 包根入 sys.path：K.api(...) / import dsh_runtime.* 的前提 ----
-  // 路径辅助已是真实模块（py/dsh_runtime/_paths_live.py），不再拼 135 行宿主源码。
+  // ---- 包根入 sys.path：K.api(...) / import dsh_blender_runtime.* 的前提 ----
+  // 路径辅助已是真实模块（blender/python/dsh_blender_runtime/_paths_live.py），不再拼 135 行宿主源码。
   // Blender 进程看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
   'if ' + JSON.stringify(blenderPath(PY_ROOT)) + ' not in _sys.path:',
   '    _sys.path.insert(0, ' + JSON.stringify(blenderPath(PY_ROOT)) + ')',
-  'from dsh_runtime import _paths_live',
+  'from dsh_blender_runtime import _paths_live',
   // 无会话（无头 / worker）时用启动方写入的同一份事实；有会话时 install() 优先会话记录。
   '_paths_live.install(K, env=' + JSON.stringify(ENV_SETTINGS) + ',',
   '                    out_dir=' +
@@ -93,29 +93,29 @@ export const KERNEL_BOOTSTRAP = [
   // ---- 共享内核 kit：普通 import（sys.modules 命中，重复执行不再是成本）----
   'if getattr(K, "dsh_kit", None) is None:',
   '    import importlib as _dsh_il',
-  '    _dsh_il.import_module("dsh_runtime.core.kit")',
+  '    _dsh_il.import_module("dsh_blender_runtime.core.kit")',
   // ---- 模块地址访问器 ----
   'def _dsh_api_index(_K=K):',
-  '    """读 py/dsh_runtime/modules.json（地址表 + nonAddresses），只读一次并缓存在 K 上。"""',
+  '    """读 blender/python/dsh_blender_runtime/modules.json（地址表 + nonAddresses），只读一次并缓存在 K 上。"""',
   '    idx = getattr(_K, "_dsh_api_index", None)',
   '    if idx is not None:',
   '        return idx',
   '    import json as _j, os as _os',
   '    root = getattr(_K, "runtime_dir", None)',
   '    if not root:',
-  '        raise RuntimeError("K.runtime_dir 未注入：无法定位 py/dsh_runtime/modules.json；重连或重启 Blender 后再试")',
-  '    path = _os.path.join(root, "dsh_runtime", "modules.json")',
+  '        raise RuntimeError("K.runtime_dir 未注入：无法定位 blender/python/dsh_blender_runtime/modules.json；重连或重启 Blender 后再试")',
+  '    path = _os.path.join(root, "dsh_blender_runtime", "modules.json")',
   '    try:',
   '        with open(path, "r", encoding="utf-8") as f:',
   '            man = _j.load(f)',
   '    except OSError as e:',
-  '        raise RuntimeError("读不到模块地址表 %s：%s（确认 <plugin>/py/dsh_runtime 完整）" % (path, e))',
+  '        raise RuntimeError("读不到模块地址表 %s：%s（确认 <plugin>/blender/python/dsh_blender_runtime 完整）" % (path, e))',
   '    mods = dict(man.get("modules") or {})',
   '    idx = (mods, tuple(man.get("nonAddresses") or ()), path)',
   '    _K._dsh_api_index = idx',
   '    return idx',
   'def _dsh_kernel_api(addr, _K=K):',
-  '    """K.api("<domain>.<module>") → 该模块的模块级 API（import dsh_runtime.<d>.<m> 后取 API）。"""',
+  '    """K.api("<domain>.<module>") → 该模块的模块级 API（import dsh_blender_runtime.<d>.<m> 后取 API）。"""',
   '    import importlib as _il',
   '    s = str(addr or "").strip()',
   '    if s.count(".") != 1 or not s.split(".")[0] or not s.split(".")[1]:',
@@ -128,10 +128,10 @@ export const KERNEL_BOOTSTRAP = [
   '        raise AttributeError("未知模块地址 %r；可用地址：%s（%s）" % (s, ", ".join(sorted("%s.%s" % (d, n) for n, d in mods.items())), path))',
   '    if name in non:',
   '        raise AttributeError("%r 在 nonAddresses 里：它是装载器/守护模块，没有模块级 API（%s）" % (s, path))',
-  '    mod = _il.import_module("dsh_runtime.%s.%s" % (domain, name))',
+  '    mod = _il.import_module("dsh_blender_runtime.%s.%s" % (domain, name))',
   '    api = getattr(mod, "API", None)',
   '    if api is None:',
-  '        raise AttributeError("模块 dsh_runtime.%s.%s 没有导出 API（应有一行模块级 API = ...；%s）" % (domain, name, path))',
+  '        raise AttributeError("模块 dsh_blender_runtime.%s.%s 没有导出 API（应有一行模块级 API = ...；%s）" % (domain, name, path))',
   '    return api',
   'K.api = _dsh_kernel_api',
 ].join('\n')

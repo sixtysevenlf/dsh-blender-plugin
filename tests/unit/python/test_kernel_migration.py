@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "py"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "blender" / "python"))
 
-from dsh_runtime import _migration  # noqa: E402  （包根在 sys.path 上之后才可 import）
+from dsh_blender_runtime import _migration  # noqa: E402  （包根在 sys.path 上之后才可 import）
 
 
 def _kernel():

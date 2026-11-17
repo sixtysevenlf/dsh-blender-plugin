@@ -147,7 +147,7 @@ def test_txn(ctx):
     api, K = _api("core.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-                                        "failures": [{"name": "load_txn_api", "detail": "dsh_runtime.core.txn 缺失且 runtime_dir 下没有 txn.py"}],
+                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.core.txn 缺失且 runtime_dir 下没有 txn.py"}],
                                         "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
     print("TXN_SELFTEST version=%s outdir=%s blender=%s" % (api.get("version"), outdir, bpy.app.version_string))
@@ -312,7 +312,7 @@ def test_txn(ctx):
         print("== §交叉断言：deliver_export / deliver_verify（#13） ==")
         dapi, _ = _api("export.deliver")
         if dapi is None:
-            skip("交叉⑦⑧⑨ 交付导出校验", "dsh_runtime.export.deliver 缺失且 runtime_dir 下没有 deliver.py（用 preload='txn,deliver'）")
+            skip("交叉⑦⑧⑨ 交付导出校验", "dsh_blender_runtime.export.deliver 缺失且 runtime_dir 下没有 deliver.py（用 preload='txn,deliver'）")
         else:
             dd = os.path.join(outdir, "deliver_txn_selftest")
             ex = J(dapi["export"](dd, [OBJ, OBJ2], None, "xmodel", "obj", True, 1.0, True, True, True, False))

@@ -9,8 +9,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPERS = Path(__file__).resolve().parent / "helpers"
-PACKAGE_ROOT = ROOT / "py"
-RUNTIME = PACKAGE_ROOT / "dsh_runtime"
+PACKAGE_ROOT = ROOT / "blender" / "python"
+RUNTIME = PACKAGE_ROOT / "dsh_blender_runtime"
 
 for path in (str(HELPERS), str(ROOT)):
     if path not in sys.path:
@@ -31,7 +31,7 @@ def booted_runtime():
     kit_path = RUNTIME / "core" / "kit.py"
     exec(compile(kit_path.read_text(encoding="utf-8"), str(kit_path), "exec"), {})
     # 3.1：宿主入口是 K.api(addr)；测试内核用离线引导里同一份实现（modules.json 校验 +
-    # import dsh_runtime.<domain>.<module> → module.API），避免测试自己造一套语义。
+    # import dsh_blender_runtime.<domain>.<module> → module.API），避免测试自己造一套语义。
     spec = importlib.util.spec_from_file_location(
         "offline_bootstrap_for_tests", RUNTIME / "core" / "offline_bootstrap.py"
     )

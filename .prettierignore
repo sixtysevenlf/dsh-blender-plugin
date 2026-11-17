@@ -8,7 +8,7 @@ runtime/transport/gateway-schema.generated.ts
 shared/protocol/availability.generated.ts
 
 # Vendored / generated assets
-extension/
+blender/addon/
 skills/
 tests/fixtures/
 tests/capability.lock.json

@@ -6,7 +6,7 @@
 
 This repository is the **DSH × Blender plugin** (v3.1.0-alpha.1): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
-**36 families / 239 ops**; Blender addon **v2.1.0 / protocol 13** (Blender extension install); Gateway `127.0.0.1:39877`, addon dials the Gateway (no inbound port).
+**36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:39877`, addon dials the Gateway (no inbound port).
 Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 ## 1. Commands (single source)
@@ -30,7 +30,7 @@ Every other document links here instead of repeating commands.
 | Package contents check             | `npm pack --dry-run`                                                                                                        |
 | Refresh counts after catalog edits | `node scripts/sync_counts.mjs` then update `tests/fixtures/capability.lock.json` ([tests/MIGRATION.md](tests/MIGRATION.md)) |
 
-Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `py/dsh_runtime` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
+Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `blender/python/dsh_blender_runtime` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
 
 Node **24.9** is the minimum supported version; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON`
 (`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
@@ -46,16 +46,16 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Backend HTTP     | `runtime/http/*` — routes, lease, host views                                                                                                                                                                           |
 | Backend engine   | `runtime/core/*` (dispatch, kernel, scripts), `runtime/execution/*` (headless, jobs, workers), `runtime/transport/*`                                                                                                   |
 | Backend language | `runtime/**/*.ts` compiled to `lib/runtime/**/*.js`; `lib/` is never committed                                                                                                                                         |
-| Python domains   | `py/dsh_runtime/{core,geometry,assembly,render,export,animation}` (registry `py/dsh_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                           |
+| Python domains   | `blender/python/dsh_blender_runtime/{core,geometry,assembly,render,export,animation}` (registry `blender/python/dsh_blender_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                           |
 | Native helper    | `native/win-hidden-desktop/` — C++17 helper for Windows virtual-gui; `npm run build:win-helper` writes `native/win-hidden-desktop/out/` (gitignored), and releases stage the binary under `vendor/win-hidden-desktop/` |
-| Blender addon    | `extension/dsh_blender_bridge/` package and the committed `extension/dsh_blender_bridge.zip`                                                                                                                           |
+| Blender addon    | `blender/addon/dsh_blender_bridge/` package and the committed `blender/addon/dsh_blender_bridge.zip`                                                                                                                           |
 | Built output     | `lib/` built by `prepack`; source maps carry inline sources                                                                                                                                                            |
 
 ## 3. Hard rules
 
 - **Installed means verified.** GUI: `doctor` returns `kind=ok`; headless: `blender_run(kind="headless")` submit + `wait`/`collect` returns outputs. Never report success otherwise.
 - **Install, config, and troubleshooting facts** live in [docs/操作教程.md](docs/操作教程.md) and [docs/配置参考.md](docs/配置参考.md); read them before advising.
-- **Only the bundled addon is supported** (`extension/dsh_blender_bridge.zip`, v2.1.0 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
+- **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.1.1 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
 - **Tool and op names come from the catalog**: `blender_op(op="catalog")`; fix from `did_you_mean`.
 - **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF,
   Open3D / manifold3d / glTF-Validator. Never document them as supported.
@@ -65,7 +65,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
-- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`py/dsh_runtime`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
+- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
 - **Workspace hygiene.** `local-workspace/` is the gitignored agent scratch area outside the repository;
   create it if missing and keep temp files, logs, and test helpers there — never at the repository root.
   Code uses the OS temp dir or resolved home (never `PKG_ROOT/tmp`); fix generators, don't hide junk in `.gitignore`.
@@ -79,7 +79,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Use the plugin or model a scene          | [skills/blender-modeling/SKILL.md](skills/blender-modeling/SKILL.md) → [docs/操作教程.md](docs/操作教程.md)            |
 | Host side (`src/`)                       | [src/index.ts](src/index.ts) → [tests/README.md](tests/README.md) → [architecture](docs/architecture.md)               |
 | Backend (`runtime/`)                     | [runtime/engine.ts](runtime/engine.ts) · [runtime/gateway.ts](runtime/gateway.ts) → [tests/README.md](tests/README.md) |
-| Blender addon                            | [extension/README.md](extension/README.md) → [docs/宿主集成-接口契约-v2.3增补.md](docs/宿主集成-接口契约-v2.3增补.md)  |
+| Blender addon                            | [blender/addon/README.md](blender/addon/README.md) → [docs/宿主集成-接口契约-v2.3增补.md](docs/宿主集成-接口契约-v2.3增补.md)  |
 | Catalog, op, or route change             | section 1 count-sync commands → [tests/README.md](tests/README.md) contract tests                                      |
 | Tests, CI, coverage                      | [tests/README.md](tests/README.md)                                                                                     |
 | Architecture and invariants              | [docs/architecture.md](docs/architecture.md): read the relevant section first                                          |
@@ -89,7 +89,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 36 families /
   239 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
   The addon count is 25 **registered** commands; the transport-only `ping` makes 26 wire commands.
-  The single truth is `extension/dsh_blender_bridge/command_registry.py` (see architecture §5).
+  The single truth is `blender/addon/dsh_blender_bridge/command_registry.py` (see architecture §5).
 - New behavior has a failing test first. No `skip`, no retry, and no relaxed assertion to hide a failure.
 - Boundary declarations move with the code: Python scope/import-linter contracts and the ESLint element matrix are updated in the same change.
 - Docs are updated in the same change, and both language versions stay in sync.

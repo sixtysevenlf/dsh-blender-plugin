@@ -30,7 +30,8 @@ interface PublicContract {
   wireCommands: number
   protocol: number
   addon: string
-  addonTarget: string
+  legacyAddon: string
+  legacyAddonSha256: string
 }
 
 interface CapabilityLock {

@@ -12,18 +12,17 @@ import { CFG, PATHS, IS_WIN, IS_MAC, blenderPath } from './config.js'
 /** 与 engine.mjs 同目录（runtime/） */
 export const HERE = path.dirname(fileURLToPath(import.meta.url))
 /**
- * Python 包根：**含 `dsh_runtime/` 的目录**（`<plugin>/py`），也就是要放进 `sys.path`
- * 的那一条。源码树里 = `<plugin>/py`；构建产物里 = 包根 `py/`（`lib/runtime/*.js` 往上两
- * 层是包根）。找不到就抛错：静默回退会让 `loadPyModuleManifest()` 在 import 期读不到
+ * Python 包根：**含 `dsh_blender_runtime/` 的目录**（`<plugin>/blender/python`），也就是要放进
+ * `sys.path` 的那一条。源码树与构建产物都指向 `<plugin>/blender/python`；找不到就抛错：静默回退会让 `loadPyModuleManifest()` 在 import 期读不到
  * `modules.json`，错误会拖到第一次握手才出现。
  */
 export const PY_ROOT = (() => {
-  const fromSource = path.resolve(HERE, '..', 'py')
-  if (fs.existsSync(path.join(fromSource, 'dsh_runtime'))) return fromSource
-  const fromBuilt = path.resolve(HERE, '..', '..', 'py')
-  if (fs.existsSync(path.join(fromBuilt, 'dsh_runtime'))) return fromBuilt
+  const fromSource = path.resolve(HERE, '..', 'blender', 'python')
+  if (fs.existsSync(path.join(fromSource, 'dsh_blender_runtime'))) return fromSource
+  const fromBuilt = path.resolve(HERE, '..', '..', 'blender', 'python')
+  if (fs.existsSync(path.join(fromBuilt, 'dsh_blender_runtime'))) return fromBuilt
   throw new Error(
-    '找不到 Python 包根（应含 dsh_runtime/）：试过 ' + fromSource + ' 与 ' + fromBuilt,
+    '找不到 Python 包根（应含 dsh_blender_runtime/）：试过 ' + fromSource + ' 与 ' + fromBuilt,
   )
 })()
 
@@ -42,11 +41,11 @@ export function blenderJoin(...parts: string[]): string {
   return blenderPath(path.join(...parts))
 }
 /**
- * Python 领域包布局。真实实现在 py/dsh_runtime/<domain>/，**公开模块名不变**
+ * Python 领域包布局。真实实现在 blender/python/dsh_blender_runtime/<domain>/，**公开模块名不变**
  * （preload / module 字段照旧）。当前布局不再有扁平 <name>.py shim：
- * 每个模块（含 generator / uv_tools）都必须登记领域并落在 py/dsh_runtime/<domain>/。
+ * 每个模块（含 generator / uv_tools）都必须登记领域并落在 blender/python/dsh_blender_runtime/<domain>/。
  *
- * 唯一映射源是 py/dsh_runtime/modules.json —— paths.ts / offline_bootstrap.py /
+ * 唯一映射源是 blender/python/dsh_blender_runtime/modules.json —— paths.ts / offline_bootstrap.py /
  * layout 契约测试都读同一份清单，这里不再维护第二份硬编码表。
  */
 interface PyModuleManifest {
@@ -60,7 +59,7 @@ interface PyModuleManifest {
 }
 
 function loadPyModuleManifest(): PyModuleManifest {
-  const file = path.join(PY_ROOT, 'dsh_runtime', 'modules.json')
+  const file = path.join(PY_ROOT, 'dsh_blender_runtime', 'modules.json')
   let raw: unknown
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -108,7 +107,7 @@ export const PY_MODULE_DOMAIN: Record<string, string> = PY_MANIFEST.modules
 /** modules.json 声明的包形态模块（`<domain>/<name>/__init__.py`）。 */
 export const PY_PACKAGES: string[] = PY_MANIFEST.packages
 export interface PyModuleEntry {
-  /** 相对 dsh_runtime/ 的清单键：<domain>/<name>.py 或 <domain>/<name>/__init__.py。 */
+  /** 相对 dsh_blender_runtime/ 的清单键：<domain>/<name>.py 或 <domain>/<name>/__init__.py。 */
   key: string
   /** 绝对路径（文件形式）。 */
   file: string
@@ -132,7 +131,7 @@ export function pyModuleEntry(name: unknown): PyModuleEntry {
         pyModuleNames().join(', ') +
         '）',
     )
-  const dir = path.join(PY_ROOT, 'dsh_runtime', d)
+  const dir = path.join(PY_ROOT, 'dsh_blender_runtime', d)
   if (PY_PACKAGES.includes(n)) {
     const packaged = path.join(dir, n, '__init__.py')
     if (!fs.existsSync(packaged))
@@ -157,7 +156,7 @@ export function pyModuleEntry(name: unknown): PyModuleEntry {
   return { key: d + '/' + n + '.py', file: fileForm }
 }
 
-/** 公开模块名 → py/dsh_runtime/<domain>/<name>.py（包模块返回其 __init__.py）。 */
+/** 公开模块名 → blender/python/dsh_blender_runtime/<domain>/<name>.py（包模块返回其 __init__.py）。 */
 export function pyModuleFile(name: unknown): string {
   return pyModuleEntry(name).file
 }
@@ -410,7 +409,7 @@ export interface EnvSettings {
   home: string
 }
 /**
- * 路径事实：`py/dsh_runtime/_paths_live.py` 读的就是这份（`K.win_path` / `K.wsl_path` /
+ * 路径事实：`blender/python/dsh_blender_runtime/_paths_live.py` 读的就是这份（`K.win_path` / `K.wsl_path` /
  * `K.blend_path` / `K.run` / `K.stage` 的 `os` 与 `distro`）。
  *
  * 3.1 起不再把 135 行 Python 拼进 `KERNEL_BOOTSTRAP`：`settings.env` 走握手通道，

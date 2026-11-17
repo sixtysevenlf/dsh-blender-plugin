@@ -10,9 +10,25 @@
   ],
   "toolActions": {
     "blender_inspect": [],
-    "blender_op": ["plan", "loop", "opt", "preset", "help"],
+    "blender_op": [
+      "plan",
+      "loop",
+      "opt",
+      "preset",
+      "help"
+    ],
     "blender_py": [],
-    "blender_run": ["submit", "status", "wait", "collect", "cancel", "list", "perf", "tune", "help"],
+    "blender_run": [
+      "submit",
+      "status",
+      "wait",
+      "collect",
+      "cancel",
+      "list",
+      "perf",
+      "tune",
+      "help"
+    ],
     "blender_see": [],
     "blender_session": [
       "list",
@@ -43,6 +59,7 @@
   "commands": 25,
   "wireCommands": 26,
   "protocol": 13,
-  "addon": "2.1.0",
-  "addonTarget": "2.1.1"
+  "addon": "2.1.1",
+  "legacyAddon": "2.1.0",
+  "legacyAddonSha256": "bb8536952409c07a145caa95d2388602c91becab488dbfbfbc05128c2be46017"
 }

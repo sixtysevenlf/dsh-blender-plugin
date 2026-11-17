@@ -33,7 +33,7 @@ function defaultBehavior(type, params) {
   if (type === 'get_addon_info') {
     return {
       status: 'success',
-      result: { name: 'DSH Blender Bridge', version: '2.1.0', protocol: 13, paused: false },
+      result: { name: 'DSH Blender Bridge', version: '2.1.1', protocol: 13, paused: false },
     }
   }
   if (type === 'fail') return { status: 'error', message: 'fake addon failure' }
@@ -90,7 +90,7 @@ export async function startFakeWsAddon(options) {
         type: 'handshake',
         instanceId,
         kind: options.kind || 'user-gui',
-        version: options.version || '2.1.0',
+        version: options.version || '2.1.1',
         protocol: options.protocol ?? 13,
         project: options.project || '',
         capabilities: options.capabilities || ['viewport.capture', 'blender.ops'],

@@ -27,15 +27,15 @@ select = ["E9", "F63", "F7", "F82", "F401", "F811", "F821", "F823"]
 
 [tool.importlinter]
 # Python import boundaries are enforced by scripts/check-python-imports.mjs.
-# New domains under py/dsh_runtime must be listed in the layers contract or the
+# New domains under blender/python/dsh_blender_runtime must be listed in the layers contract or the
 # exhaustive check fails; there are no per-file waivers.
-root_packages = ["dsh_runtime", "dsh_blender_bridge"]
+root_packages = ["dsh_blender_runtime", "dsh_blender_bridge"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "runtime app domains depend on core, never on each other"
 type = "layers"
-containers = ["dsh_runtime"]
+containers = ["dsh_blender_runtime"]
 # core 是底层（纯函数 / 契约 / txn / audit）；五个应用域可以 import core，
 # 但应用域之间互不 import —— 跨域服务走 K.api("<domain>.<module>") 运行时查找
 # （需要 bpy 场景或交付上下文的服务不属于 core 的纯函数，见 docs/architecture.md §4）。

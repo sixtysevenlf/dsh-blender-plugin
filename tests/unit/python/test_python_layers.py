@@ -15,7 +15,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-PY = ROOT / "py" / "dsh_runtime"
+PY = ROOT / "blender" / "python" / "dsh_blender_runtime"
 PYPROJECT = ROOT / "pyproject.toml"
 APPS = ("geometry", "assembly", "render", "export", "animation")
 
@@ -44,7 +44,7 @@ def test_app_domains_never_import_each_other():
             continue
         for module in _absolute_imports(tree):
             parts = module.split(".")
-            if len(parts) > 1 and parts[0] == "dsh_runtime" and parts[1] in APPS:
+            if len(parts) > 1 and parts[0] == "dsh_blender_runtime" and parts[1] in APPS:
                 if parts[1] != domain:
                     bad.append((str(path.relative_to(ROOT)), module))
     assert bad == [], "应用域之间不得静态 import：%r" % (bad,)
@@ -53,9 +53,9 @@ def test_app_domains_never_import_each_other():
 def test_moved_edges_are_real_imports():
     assembly = (PY / "assembly" / "assembly_impl" / "common.py").read_text(encoding="utf-8")
     for name in ("audit", "contract", "gate", "txn"):
-        assert "from dsh_runtime.core import %s as _core_%s" % (name, name) in assembly
+        assert "from dsh_blender_runtime.core import %s as _core_%s" % (name, name) in assembly
     deliver = (PY / "export" / "deliver_impl" / "export.py").read_text(encoding="utf-8")
-    assert "from dsh_runtime.core import gate as _core_gate" in deliver
+    assert "from dsh_blender_runtime.core import gate as _core_gate" in deliver
 
 
 def test_core_is_the_only_shared_layer():

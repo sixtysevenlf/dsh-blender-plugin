@@ -221,7 +221,7 @@ describe('settings channel (protocol 13)', () => {
           ...ack,
           runtime: {
             ...(ack.runtime as Record<string, unknown>),
-            stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' }],
+            stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.1' }],
           },
         }
       },
@@ -229,7 +229,7 @@ describe('settings channel (protocol 13)', () => {
     await fake.ready
     const view = await waitFor(() => app.addonGateway.list().find((item) => item.ready))
     expect(view.settings?.stale_tree).toEqual([
-      { key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' },
+      { key: 'core/audit', disk: '2.2.0', loaded: '2.1.1' },
     ])
     await fake.close()
   })
@@ -301,7 +301,7 @@ describe('settings channel (protocol 13)', () => {
         type: 'handshake',
         instanceId: 'bad-ack',
         kind: 'user-gui',
-        version: '2.1.0',
+        version: '2.1.1',
         protocol: 13,
         project: '',
         capabilities: [],

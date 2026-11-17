@@ -16,11 +16,11 @@ describe('ext external-validator paths', () => {
     expect(p.gltfRunnerExists).toBe(true)
   })
 
-  it('resolves the open3d checker under py/dsh_runtime/export', () => {
+  it('resolves the open3d checker under blender/python/dsh_blender_runtime/export', () => {
     const p = resolveExtPaths()
     expect(path.basename(p.open3dRunner)).toBe('open3d_check.py')
     expect(p.open3dRunner.replace(/\\/g, '/')).toMatch(
-      /\/py\/dsh_runtime\/export\/open3d_check\.py$/,
+      /\/blender\/python\/dsh_blender_runtime\/export\/open3d_check\.py$/,
     )
     expect(fs.existsSync(p.open3dRunner)).toBe(true)
     expect(p.open3dRunnerExists).toBe(true)

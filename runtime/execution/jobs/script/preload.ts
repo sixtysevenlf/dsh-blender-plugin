@@ -44,7 +44,7 @@ export function buildJobParts(
         "'" + (a.engineMode === 'cycles' ? 'cycles' : 'eevee') + "'",
       ).replace(/__DSH_GPU_MANUAL__/g, 'False'),
     )
-  // v0.8.9：作业层也支持 preload（与 headless 同一套：把 py/dsh_runtime/<domain>/<name>.py 源码拼到脚本开头）
+  // v0.8.9：作业层也支持 preload（与 headless 同一套：把 blender/python/dsh_blender_runtime/<domain>/<name>.py 源码拼到脚本开头）
   const jobMods = Array.isArray(opts.preload)
     ? opts.preload
     : opts.preload

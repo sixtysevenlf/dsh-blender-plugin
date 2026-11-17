@@ -23,8 +23,8 @@ import type { CaptureDefaults, DiagnosticsDefaults } from '../settings-values.js
 import { SETTINGS_SCHEMA } from './gateway-schema.generated.js'
 import type { SettingsForm } from './gateway-schema.generated.js'
 
-/** `<plugin>/py/dsh_runtime` — manifest keys are relative to this directory. */
-export const PY_PACKAGE_DIR = path.join(PY_ROOT, 'dsh_runtime')
+/** `<plugin>/blender/python/dsh_blender_runtime` — manifest keys are relative to this directory. */
+export const PY_PACKAGE_DIR = path.join(PY_ROOT, 'dsh_blender_runtime')
 /** `modules.json` itself is part of the manifest (the layout contract). */
 export const MANIFEST_ROOT_KEY = 'modules.json'
 
@@ -233,7 +233,7 @@ function compactCapture(value: CaptureDefaults): Record<string, unknown> {
 }
 
 export function buildSettings(root: string = PY_ROOT): SettingsBuild {
-  const built = buildManifest(path.join(root, 'dsh_runtime'))
+  const built = buildManifest(path.join(root, 'dsh_blender_runtime'))
   const mapped = blenderPath(root)
   const settings: SettingsPayload = {
     runtime: {
@@ -366,7 +366,7 @@ export type SettingsValidation =
     }
 
 const SETTINGS_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.0（protocol 13），或在 config/gateway.json 修正 settings.schema 后重新生成。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），或在 config/gateway.json 修正 settings.schema 后重新生成。'
 
 /** Validate an outgoing payload (and a handshake that claims to be one). */
 export function validateSettings(value: unknown): SettingsValidation {

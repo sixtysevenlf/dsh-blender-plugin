@@ -32,11 +32,11 @@ function copyRuntime(src: string, dest: string) {
 const md5 = (p: string) => createHash('md5').update(fs.readFileSync(p)).digest('hex')
 
 beforeAll(async () => {
-  // The shipped layout is lib/runtime/*.js plus the Python package root py/ (whose only
-  // child is dsh_runtime/); PY_ROOT resolves from lib/runtime up two levels to py/.
+  // The shipped layout is lib/runtime/*.js plus the Python package root blender/python (whose only
+  // child is dsh_blender_runtime/); PY_ROOT resolves from lib/runtime up two levels to blender/python.
   copyRuntime(pkgPath('lib', 'runtime'), COPY_RT)
   copyRuntime(pkgPath('lib', 'shared'), path.join(TMP, 'lib', 'shared'))
-  copyRuntime(pkgPath('py'), path.join(TMP, 'py'))
+  copyRuntime(pkgPath('blender', 'python'), path.join(TMP, 'blender', 'python'))
   fs.copyFileSync(pkgPath('package.json'), path.join(TMP, 'package.json'))
   mod = await import(pathToFileURL(ENGINE).href + '?probe=' + String(Date.now()))
   origEngine = fs.readFileSync(ENGINE, 'utf8')

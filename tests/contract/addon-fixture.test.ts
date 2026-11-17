@@ -7,6 +7,7 @@
  * not repeated here. It also compares the public-contract fixture with
  * capability.lock on their overlapping fields.
  */
+import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { inflateRawSync } from 'node:zlib'
@@ -22,8 +23,8 @@ interface PublicContract {
   families: number
   ops: number
   addon: string
-  addonTarget: string
-  legacyAddon?: string
+  legacyAddon: string
+  legacyAddonSha256: string
 }
 
 interface CapabilityLock {
@@ -86,10 +87,11 @@ describe('legacy addon fixture', () => {
     expect(/(^|\n)version = "2\.1\.0"(\n|$)/.test(text), zipPath + ' manifest version').toBe(true)
   })
 
-  it('keeps the temporary fixture shape before the 2.5 migration', () => {
-    expect(contract.addon, contractPath + '.addon').toBe('2.1.0')
-    expect(contract.addonTarget, contractPath + '.addonTarget').toBe('2.1.1')
-    expect(contract.legacyAddon, contractPath + '.legacyAddon').toBeUndefined()
+  it('pins the legacy fixture and the current add-on identity', () => {
+    expect(contract.addon, contractPath + '.addon').toBe('2.1.1')
+    expect(contract.legacyAddon, contractPath + '.legacyAddon').toBe('2.1.0')
+    const sha256 = createHash('sha256').update(readFileSync(zipPath)).digest('hex')
+    expect(contract.legacyAddonSha256, contractPath + '.legacyAddonSha256').toBe(sha256)
   })
 
   it('matches capability.lock on every overlapping field', () => {

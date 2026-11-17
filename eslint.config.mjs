@@ -38,7 +38,7 @@ export default defineConfig([
     'runtime/ext/**',
     'skills/**',
     'docs/**',
-    'extension/**',
+    'blender/addon/**',
     '**/*.d.ts',
   ]),
   {

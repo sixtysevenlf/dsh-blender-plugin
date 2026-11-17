@@ -12,8 +12,8 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ADDON_DIR = REPO_ROOT / "extension" / "dsh_blender_bridge"
-ZIP_PATH = REPO_ROOT / "extension" / "dsh_blender_bridge.zip"
+ADDON_DIR = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge"
+ZIP_PATH = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge.zip"
 PACKAGE_ROOT = "dsh_blender_bridge"
 
 
@@ -95,7 +95,7 @@ def test_zip_manifest_has_package_root_and_all_python_files():
         manifest = archive.read(PACKAGE_ROOT + "/blender_manifest.toml").decode("utf-8")
         assert 'schema_version = "1.0.0"' in manifest
         assert 'id = "dsh_blender_bridge"' in manifest
-        assert 'version = "2.1.0"' in manifest
+        assert 'version = "2.1.1"' in manifest
         assert 'license = ["SPDX:GPL-3.0-or-later"]' in manifest
         assert "GNU GENERAL PUBLIC LICENSE" in archive.read(PACKAGE_ROOT + "/LICENSE").decode("utf-8")
         notice = archive.read(PACKAGE_ROOT + "/NOTICE").decode("utf-8")
@@ -118,7 +118,7 @@ def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatc
     package = importlib.import_module(PACKAGE_ROOT)
     try:
         assert Path(package.__file__).resolve() == package_init.resolve()
-        assert package.ADDON_VERSION == (2, 1, 0)
+        assert package.ADDON_VERSION == (2, 1, 1)
         assert not hasattr(package, "bl_info")
         assert package.ADDON_PROTOCOL_VERSION == 13
 

@@ -19,11 +19,11 @@ import pytest
 bpy_stub.install()
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "py"))
+sys.path.insert(0, str(ROOT / "blender" / "python"))
 
-probe = __import__("dsh_runtime.render.view.probe", fromlist=["probe"])
-diagnostics = __import__("dsh_runtime.render.view.diagnostics", fromlist=["diagnostics"])
-matrices = __import__("dsh_runtime.render.view.matrices", fromlist=["matrices"])
+probe = __import__("dsh_blender_runtime.render.view.probe", fromlist=["probe"])
+diagnostics = __import__("dsh_blender_runtime.render.view.diagnostics", fromlist=["diagnostics"])
+matrices = __import__("dsh_blender_runtime.render.view.matrices", fromlist=["matrices"])
 
 
 _RECORDS = ("LAST_CAPTURE", "LAST_ENGINE", "LAST_DIAGNOSTICS", "LAST_FEATURES", "LAST_ENV")

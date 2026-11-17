@@ -29,15 +29,15 @@ describe('doctor handshake diagnosis', () => {
     expect(view.code).toBe('ack_timeout')
     expect(String(view.summary)).toContain('握手设置没能落地')
     expect(String(view.hint)).toContain('确认握手设置')
-    expect(String(view.hint)).toContain('import dsh_runtime')
+    expect(String(view.hint)).toContain('import dsh_blender_runtime')
     // The version advice must not be the first thing someone reads.
-    expect(String(view.hint)).not.toContain('升级到 2.1.0')
+    expect(String(view.hint)).not.toContain('升级到 2.1.1')
   })
 
   it('attributes a manifest mismatch to a second copy of the tree', () => {
     const view = handshakeDiagnosis(rejection('manifest_mismatch'))
     expect(String(view.summary)).toContain('握手设置没能落地')
-    expect(String(view.hint)).toContain('另一份 py/dsh_runtime')
+    expect(String(view.hint)).toContain('另一份 blender/python/dsh_blender_runtime')
   })
 
   it('keeps the upgrade advice for an actual version/protocol rejection', () => {
@@ -47,7 +47,7 @@ describe('doctor handshake diagnosis', () => {
     })
     expect(view.upgrade_required).toBe(true)
     expect(String(view.summary)).toContain('addon 版本/协议不匹配')
-    expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.1.0')
+    expect(handshakeHint('unsupported_protocol')).toContain('升级到 2.1.1')
   })
 })
 
@@ -91,7 +91,7 @@ describe('doctor settings report', () => {
     const report = settingsReport(
       view({
         blocked: [{ key: 'engine', by: 'runtime' }],
-        stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.0' }],
+        stale_tree: [{ key: 'core/audit', disk: '2.2.0', loaded: '2.1.1' }],
         failed: [{ key: 'runtime', error: 'module file missing for core/x.py' }],
       }) as never,
     )

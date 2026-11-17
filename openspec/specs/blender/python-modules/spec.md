@@ -7,7 +7,7 @@
 
 ### Requirement: The Blender-side library loads through Python's import system
 
-After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require earlier host code execution or a previously installed shared kernel. The directory inserted on `sys.path` MUST contain the package and nothing else: the shipped layout guarantees it, and the addon does not police a root announced by a peer.
+After one session handshake the system SHALL make every shipped Blender-side Python module importable as `dsh_blender_runtime.<domain>.<module>`, and SHALL NOT load module source by sending code strings to Blender. Importing MUST NOT require earlier host code execution or a previously installed shared kernel. The directory inserted on `sys.path` MUST contain the package and nothing else: the shipped layout guarantees it, and the addon does not police a root announced by a peer.
 
 #### Scenario: Import works without the shared kernel
 
@@ -22,7 +22,7 @@ After one session handshake the system SHALL make every shipped Blender-side Pyt
 #### Scenario: A process without a handshake installs the root itself
 
 - **WHEN** the caller is a headless run or a worker — no addon is loaded, so no handshake can arrive
-- **THEN** the launching host inserts the announced package root at the head of the script it generates, before the first `import dsh_runtime...`, and a missing or unreadable root fails with the same named diagnosis as the addon path
+- **THEN** the launching host inserts the announced package root at the head of the script it generates, before the first `import dsh_blender_runtime...`, and a missing or unreadable root fails with the same named diagnosis as the addon path
 
 #### Scenario: Import failure names the address and the root
 

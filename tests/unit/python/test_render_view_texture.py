@@ -20,7 +20,7 @@ bpy_stub.install()
 import bpy  # noqa: E402  （bpy_stub 装好之后才能导入）
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-PY_ROOT = ROOT / "py"
+PY_ROOT = ROOT / "blender" / "python"
 
 
 def _load_view():
@@ -32,11 +32,11 @@ def _load_view():
     )
     previous = sys.modules.get("dsh_rt_kernel")
     sys.modules["dsh_rt_kernel"] = kernel
-    for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+    for name in [n for n in sys.modules if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")]:
         sys.modules.pop(name, None)
     sys.path.insert(0, str(PY_ROOT))
     try:
-        module = importlib.import_module("dsh_runtime.render.view")
+        module = importlib.import_module("dsh_blender_runtime.render.view")
         return module
     finally:
         sys.path.remove(str(PY_ROOT))
@@ -49,7 +49,7 @@ def _load_view():
 
 def _view_modules(module):
     """The package itself plus every already-imported submodule."""
-    names = [n for n in sys.modules if n.startswith("dsh_runtime.render.view.")]
+    names = [n for n in sys.modules if n.startswith("dsh_blender_runtime.render.view.")]
     return [module] + [sys.modules[n] for n in names]
 
 

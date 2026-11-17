@@ -68,7 +68,7 @@ Layout:
 - runtime/gateway/: the Gateway process, addon WebSocket channel, ownership, and lifecycle;
 - runtime/transport/: frames, sockets, protocol helpers;
 - contract tables: `config/contracts.json` is the catalog <-> Python link layer (described in section 8); there is no separate runtime contract-table directory;
-- py/dsh_runtime/: the Blender-side Python library described below;
+- blender/python/dsh_blender_runtime/: the Blender-side Python library described below;
 - native/win-hidden-desktop/: the C++17 hidden-desktop helper used by Windows virtual-gui. `npm run build:win-helper` builds it into `native/win-hidden-desktop/out/` (gitignored); releases stage the binary under `vendor/win-hidden-desktop/`, so published packages contain the binary but not the C++ source.
 
 Runtime dependency directions are frozen in `eslint.config.mjs`: each runtime
@@ -118,7 +118,7 @@ data: it disappears on release or Gateway restart and is rebuilt from addon hand
 Presence rows hold each caller's display name, colour, stable id and short id, last activity,
 view pose, selected `session_uid`s, activity, and held scopes. On every view/selection update the
 Gateway pushes the current snapshot to the add-on over the existing internal `execute_code`
-transport. `extension/dsh_blender_bridge/presence_draw.py` installs `SpaceView3D`
+transport. `blender/addon/dsh_blender_bridge/presence_draw.py` installs `SpaceView3D`
 POST_VIEW/POST_PIXEL draw handlers that draw frusta, short-id labels, and selection boxes; it
 never writes scene data, selection, the camera, or the frame, and it does not move the user's view.
 
@@ -161,7 +161,7 @@ behaviour (one beauty output, no manifest, no cache lookup).
 - Executor (`runtime/core/queue/spawn-executor.ts`): with passes, `buildJobArgs` writes two
   fixed files into the job temp dir — `render_passes.py` (the embedded script exported as
   `RENDER_PASSES_PY` by `runtime/core/queue/render-passes-script.ts`; it lives in TypeScript
-  because `py/dsh_runtime/*` is a registered Python domain with a frozen module list) and
+  because `blender/python/dsh_blender_runtime/*` is a registered Python domain with a frozen module list) and
   `render-config.json` (passes, frames, outdir, camera, resolution, samples, engine, format) —
   then launches `blender -b --factory-startup <file> --python render_passes.py -- <config>`.
   This branch forwards no caller Python and no `--python-expr`, and adds no `-s/-e/-a`.
@@ -241,9 +241,9 @@ a visible-coverage/median-depth approximation, reported as such, never a hidden-
 
 ### Animation analysis (animation family)
 
-`py/dsh_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation/` package
+`blender/python/dsh_blender_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation/` package
 entry (`animation/__init__.py` exports `ANIMATION_VERSION`) and the `animation_impl/` package (common,
-plan, metrics, report, selftest, help, api). `py/dsh_runtime/modules.json` registers the module and `pyproject.toml` adds
+plan, metrics, report, selftest, help, api). `blender/python/dsh_blender_runtime/modules.json` registers the module and `pyproject.toml` adds
 `animation` to the exhaustive import-linter layer, so the domain is a sibling of the other five with
 no cross-domain imports. `animation_report` samples the evaluated depsgraph frame by frame
 (`Object.matrix_world`, `PoseBone.matrix`) — never `Action.fcurves` — and restores
@@ -253,8 +253,8 @@ keyframed object/armature and removes it in `finally`; `animation_help` exposes 
 
 GUI routing lives in `config/routing.json` (`prefix: animation_`, `addr: animation.animation`,
 `preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
-`py/dsh_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
-`dsh_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
+`blender/python/dsh_blender_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
+`dsh_blender_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
 it from `animation_impl/api.py`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
 host still resolves a ready GUI session (even for `dry_run`) while the Gateway `/plan` route calls
@@ -264,7 +264,7 @@ the normal write gate. Limits (240 samples, 16 objects / 16 contact bones / 16 i
 64 bones / 64 contact intervals / 64 intersection pairs, 240 reference frames, 200k triangles per
 frame) and the metric definitions are documented in [docs/animation-analysis.md](animation-analysis.md).
 
-## 4. Python domain library (py/dsh_runtime/)
+## 4. Python domain library (blender/python/dsh_blender_runtime/)
 
 Python code is grouped by domain, not by a flat file list:
 
@@ -276,14 +276,14 @@ Python code is grouped by domain, not by a flat file list:
 - animation: animation_report, animation_selftest, animation_help (evaluated-depsgraph sampling,
   root motion, joints, contacts, intersections, reference trajectories).
 
-`py/dsh_runtime/modules.json` is the only module registry. It maps public module names to a domain and
+`blender/python/dsh_blender_runtime/modules.json` is the only module registry. It maps public module names to a domain and
 declares two exceptions by name: `nonAddresses` (loaders/guards with no module-level API) and `packages`
 (modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths.ts`,
 `offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
 hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
 module with a package on disk (or the reverse) fails the runtime-layout gate row.
 
-A public module keeps the stable name at `py/dsh_runtime/<domain>/<name>/__init__.py` (the 14 original
+A public module keeps the stable name at `blender/python/dsh_blender_runtime/<domain>/<name>/__init__.py` (the 14 original
 facades are packages; single-file modules such as `core/planner` or `geometry/generator` keep the
 `<name>.py` form). It exports a module-level `API` and `__version__`; `K.api("<domain>.<name>")` imports
 the package and returns `API`, and `preload` values use the same address. The package `__init__` is a
@@ -296,20 +296,20 @@ The layers contract is exhaustive and directional: `core` is the foundation, the
 domains may import it, and the application domains never import each other. Cross-domain services that
 need a bpy scene or a delivery context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay
 runtime lookups through `K.api("<domain>.<module>")`, which is why those edges do not appear in the import
-graph. A module under `py/dsh_runtime` that is not listed in a layer fails `npm run check:python-imports`
+graph. A module under `blender/python/dsh_blender_runtime` that is not listed in a layer fails `npm run check:python-imports`
 until its domain is declared; the package-root helpers `_paths_live` (path facts), `_migration`
 (retired attributes), `_kit` (cold-import placeholder) and `_session` (session records) are the declared
 exceptions.
 
-## 5. Blender addon (extension/dsh_blender_bridge/)
+## 5. Blender addon (blender/addon/dsh_blender_bridge/)
 
 The addon is a package, not a single file. Its modules cover protocol, command registration, selection,
 recorders, assets, integrations, and UI. The release artifact is a deterministic zip built from that
 package.
 
-The addon version is 2.1.0 and protocol is 13; it installs only as a Blender extension. A
+The addon version is 2.1.1 and protocol is 13; it installs only as a Blender extension. A
 register/unregister round trip is part of the tests.
-`extension/dsh_blender_bridge/command_registry.py` is the only command truth: 25 registered commands
+`blender/addon/dsh_blender_bridge/command_registry.py` is the only command truth: 25 registered commands
 plus the transport-only `ping` (26 wire commands). `get_addon_info` derives its handshake
 capabilities from `command_registry.COMMAND_NAMES`, and the host catalog
 (`runtime/catalog/commands.ts`) is parity-checked in both directions against it.
@@ -334,7 +334,7 @@ rendering a second editor.
 - prepack builds lib/; the build-check gate row verifies the artifact.
 - CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
 - npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
-- The extension zip is built from extension/dsh_blender_bridge/ and attached to the release.
+- The extension zip is built from blender/addon/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
   the Gateway starts from lib/runtime/gateway.js, and doctor returns kind=ok.
 - Release is a separate, human-owned gate: the foundation can be complete before release is approved.
@@ -361,7 +361,7 @@ and an expiry, `--write` preserves them, and `--check` fails on a new violation,
 expired entry, or an unowned entry. `tests/README.md` documents the schema and lifecycle.
 
 Python static checks are part of the same quality surface: ruff over every tracked Python root
-(`py/dsh_runtime`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
+(`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
 pyright scope over pure-logic runtime modules. The pyright scope is explicit; it is not a claim that
 all runtime Python is typed. There is no checked-in ruff baseline: every violation fails the gate.
 
@@ -384,7 +384,7 @@ These are the rules that protect the architecture:
   gate row fails on an unregistered, unclassified, expired, or stale entry, and cannot
   waive a function over 120 lines; the classes are dispatch-table, linear-pipeline, generated-catalog,
   orchestration, formatting, validation, parsing, and integration-io (see [Exceptions](#exceptions)).
-- py/dsh_runtime implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
+- blender/python/dsh_blender_runtime implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
   size exceptions live in config/exceptions.json (kind=file-budget, with reason/owner/reviewBy) and are
   checked by the exceptions gate row; the plan catalog data table runtime/catalog/data.ts is the
   single registered one.
@@ -397,22 +397,22 @@ These are the rules that protect the architecture:
 
 Python scope and import boundaries are enforced at three points:
 
-- `npm run check:python-static` runs ruff over every tracked Python root (`py/dsh_runtime`, `tests`,
-  `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), asserts that every tracked `.py`
+- `npm run check:python-static` runs ruff over every tracked Python root (`blender/python/dsh_blender_runtime`, `tests`,
+  `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`), asserts that every tracked `.py`
   lives under one of those roots, and asserts that every include in `pyrightconfig.python.json` and
   `pyrightconfig.extension.json` exists, is a file, and is unique. There is no ruff baseline and no
   per-file waiver.
 - `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. `core` is the
   foundation layer: the five application domains (`geometry`, `assembly`, `render`, `export`, `animation`)
   may import it, and never import each other — cross-domain services stay `K.api("<domain>.<module>")`
-  lookups. The layers contract is exhaustive: a module under `py/dsh_runtime` that is not listed fails the
+  lookups. The layers contract is exhaustive: a module under `blender/python/dsh_blender_runtime` that is not listed fails the
   contract; the only declared exceptions are the package-root helpers `_paths_live` (path facts),
   `_migration` (retired-attribute hints), `_kit` (cold-import placeholder) and `_session` (session
   records). The two
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means
-  registering it in `py/dsh_runtime/modules.json` and in the layers contract; the exhaustive check fails
+  registering it in `blender/python/dsh_blender_runtime/modules.json` and in the layers contract; the exhaustive check fails
   until both are updated. Do not add a per-file waiver: fix the import instead.
 
 TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:

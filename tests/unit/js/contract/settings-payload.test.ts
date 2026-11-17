@@ -121,7 +121,7 @@ describe('buildSettings on the repository tree', () => {
   it('covers modules.json and all 42 registered modules with 64-hex digests', () => {
     const { settings } = buildSettings()
     const runtime = settings.runtime
-    expect(runtime.root.endsWith('py')).toBe(true)
+    expect(runtime.root.replace(/\\/g, '/').endsWith('blender/python')).toBe(true)
     expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
     expect(runtime.manifest['modules.json']).toMatch(/^[0-9a-f]{64}$/)
     const moduleKeys = Object.keys(runtime.manifest).filter((key) => key !== 'modules.json')

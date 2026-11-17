@@ -9,7 +9,7 @@ stays true.
 
 from pathlib import Path
 
-PANEL = Path(__file__).resolve().parents[3] / "extension" / "dsh_blender_bridge" / "ui" / "panels" / "index.py"
+PANEL = Path(__file__).resolve().parents[3] / "blender" / "addon" / "dsh_blender_bridge" / "ui" / "panels" / "index.py"
 
 
 def test_panel_renders_the_handshake_detail_but_not_the_fix():

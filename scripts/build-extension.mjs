@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build the Blender extension package extension/dsh_blender_bridge.zip.
+ * Build the Blender extension package blender/addon/dsh_blender_bridge.zip.
  *
  * The zip has a single package root (dsh_blender_bridge/) containing
  * blender_manifest.toml, the license/notice files and every .py module, so
@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const EXTENSION_DIR = join(ROOT, 'extension')
+const EXTENSION_DIR = join(ROOT, 'blender', 'addon')
 const PACKAGE_DIR = join(EXTENSION_DIR, 'dsh_blender_bridge')
 const ZIP_PATH = join(EXTENSION_DIR, 'dsh_blender_bridge.zip')
 const PACKAGE_ROOT = 'dsh_blender_bridge'

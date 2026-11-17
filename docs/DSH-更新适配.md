@@ -4,7 +4,7 @@
 > 结论依据：2026-09-23 对宿主 0.1.6-alpha.1 ↔ 0.1.7-alpha.2 的逐包 diff + 版本矩阵实测（**历史快照**）。
 >
 > **当前口径（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon **v2.1.0 / protocol 13**；验收仍以 `doctor` 回 `kind=ok` 为准。DSH 升级适配结论（§0–§4）不变，
+> addon **v2.1.1 / protocol 13**；验收仍以 `doctor` 回 `kind=ok` 为准。DSH 升级适配结论（§0–§4）不变，
 > 具体工具数 / 目录数以当前仓库与 `blender_op(op="catalog")` 为准。
 
 ## 0. 一句话

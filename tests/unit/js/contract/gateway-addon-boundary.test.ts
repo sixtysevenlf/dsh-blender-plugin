@@ -5,7 +5,7 @@ const root = new URL('../../../../', import.meta.url)
 const handshake = {
   instanceId: 'inst-1',
   kind: 'user-gui',
-  version: '2.1.0',
+  version: '2.1.1',
   protocol: 13,
   project: 'demo.blend',
   capabilities: ['see', 'op'],
@@ -13,7 +13,10 @@ const handshake = {
 
 describe('3.1 addon Gateway boundary', () => {
   it('keeps the addon free of inbound listeners', async () => {
-    const source = await readFile(new URL('extension/dsh_blender_bridge/server.py', root), 'utf8')
+    const source = await readFile(
+      new URL('blender/addon/dsh_blender_bridge/server.py', root),
+      'utf8',
+    )
     expect(source).not.toMatch(/\bsocket\.socket\s*\(/)
     expect(source).not.toMatch(/\.bind\s*\(/)
     expect(source).not.toMatch(/\.listen\s*\(/)

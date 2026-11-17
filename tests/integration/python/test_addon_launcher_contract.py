@@ -17,8 +17,8 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-protocol = importlib.import_module("extension.dsh_blender_bridge.protocol")
-pkg = importlib.import_module("extension.dsh_blender_bridge")
+protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
+pkg = importlib.import_module("blender.addon.dsh_blender_bridge")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LAUNCH_SOURCE = (REPO_ROOT / "runtime" / "launch" / "resolve.ts").read_text(encoding="utf-8")
@@ -41,7 +41,7 @@ def test_launcher_requires_protocol_13_and_version_at_least_2_1():
 
 
 def test_real_addon_satisfies_the_launcher_contract():
-    assert pkg.ADDON_VERSION == protocol.ADDON_VERSION == (2, 1, 0)
+    assert pkg.ADDON_VERSION == protocol.ADDON_VERSION == (2, 1, 1)
     assert pkg.ADDON_PROTOCOL_VERSION == protocol.ADDON_PROTOCOL_VERSION == 13
     assert tuple(pkg.ADDON_VERSION) >= (2, 1)
     assert pkg.ADDON_PROTOCOL_VERSION == 13

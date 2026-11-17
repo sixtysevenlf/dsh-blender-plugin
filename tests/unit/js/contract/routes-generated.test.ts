@@ -19,9 +19,12 @@ function fixture(): string {
   fs.copyFileSync(path.join(PACKAGE, ROUTING), path.join(root, ROUTING))
   fs.copyFileSync(path.join(PACKAGE, '.prettierrc.json'), path.join(root, '.prettierrc.json'))
   // Every addr/preload value is validated against the Python module manifest.
-  const manifest = path.join(root, 'py', 'dsh_runtime', 'modules.json')
+  const manifest = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'modules.json')
   fs.mkdirSync(path.dirname(manifest), { recursive: true })
-  fs.copyFileSync(path.join(PACKAGE, 'py', 'dsh_runtime', 'modules.json'), manifest)
+  fs.copyFileSync(
+    path.join(PACKAGE, 'blender', 'python', 'dsh_blender_runtime', 'modules.json'),
+    manifest,
+  )
   for (const file of GENERATED) {
     fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true })
     fs.copyFileSync(path.join(PACKAGE, file), path.join(root, file))

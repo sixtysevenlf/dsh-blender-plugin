@@ -16,7 +16,7 @@ commands live.
 - **Documentation**: both READMEs, `docs/`, the architecture guide, and the bundled skill under
   `skills/blender-modeling/`. The Chinese user guides stay Chinese; AI-facing docs stay English.
 - **Tests**: a failing test that reproduces a real bug is more valuable than a fix without one.
-- **Code**: `src/` (TypeScript host), `runtime/` (backend), `extension/` (Blender side).
+- **Code**: `src/` (TypeScript host), `runtime/` (backend), `blender/addon/` (Blender side).
 
 ## Before you open an issue
 
@@ -95,7 +95,7 @@ a frame (headless-only route).
 | `src/` | TypeScript source for the plugin host side, split into tools, host, plan, and contracts |
 | `lib/` | Build output — generated, never committed after 3.0.0, never hand-edited |
 | `runtime/` | Backend: engine, server, catalog, worker, headless runner, Python domains |
-| `extension/` | The Blender addon package — the only supported addon |
+| `blender/addon/` | The Blender addon package — the only supported addon |
 | `skills/` | The bundled `blender-modeling` skill, registered automatically |
 | `tests/` | Unit, contract, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |
 | `scripts/` | Developer build/check/test tooling; see [scripts/README.md](scripts/README.md) |
@@ -113,9 +113,9 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 
 ## Boundary rules
 
-- Every tracked Python file must live under one of the static roots: `py/dsh_runtime`, `tests`,
-  `extension/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
-  root and domain; a new domain must be registered in `py/dsh_runtime/modules.json` and in the import-linter
+- Every tracked Python file must live under one of the static roots: `blender/python/dsh_blender_runtime`, `tests`,
+  `blender/addon/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
+  root and domain; a new domain must be registered in `blender/python/dsh_blender_runtime/modules.json` and in the import-linter
   layers contract in `pyproject.toml`.
 - `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that
   does not exist. `npm run check:python-imports` runs the import-linter contracts: runtime domains stay
@@ -175,7 +175,7 @@ required reviewers and protect `v*` tags. npm publishing uses trusted publishing
 ## License
 
 The host plugin and repository code are [BSD-3-Clause](LICENSE). The bundled Blender extension under
-[`extension/`](extension/) is GPL-3.0-or-later (see [extension/LICENSE](extension/LICENSE)) because it is a
-derivative of an MIT-licensed upstream (attribution in [extension/NOTICE](extension/NOTICE)). By contributing
+[`blender/addon/`](blender/addon/) is GPL-3.0-or-later (see [blender/addon/LICENSE](blender/addon/LICENSE)) because it is a
+derivative of an MIT-licensed upstream (attribution in [blender/addon/NOTICE](blender/addon/NOTICE)). By contributing
 you agree that your contribution is licensed under the license of the component you modify. Be respectful and
 assume good faith; disagreements about design are fine, personal attacks are not.

@@ -30,10 +30,10 @@ def ensure_kernel(addrs):
     kernel = sys.modules.get("dsh_rt_kernel")
     if kernel is not None and all(api_of(kernel, addr) is not None for addr in wanted):
         return kernel
-    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "py"))
+    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "blender", "python"))
     if root not in sys.path:
         sys.path.insert(0, root)
-    boot = importlib.import_module("dsh_runtime.core.offline_bootstrap")
+    boot = importlib.import_module("dsh_blender_runtime.core.offline_bootstrap")
     return boot.boot(wanted, runtime_dir=root)["K"]
 
 

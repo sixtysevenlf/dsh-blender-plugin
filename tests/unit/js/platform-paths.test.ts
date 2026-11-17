@@ -138,9 +138,10 @@ describe('source guards (WSL/Windows branches still exist)', () => {
     expect(detect).toContain('where.exe')
   })
   it('keeps the WSL path-helper rewrite (now a real module)', () => {
-    // 3.1：135 行 Python 从 paths.ts 的字符串搬到 py/dsh_runtime/_paths_live.py ——
+    // 3.1：135 行 Python 从 paths.ts 的字符串搬到 blender/python/dsh_blender_runtime/_paths_live.py ——
     // 判据仍是两个分支：/mnt/<d> → <D>:\，其余绝对路径 → UNC。
-    const source = read('py/dsh_runtime/_paths_live.py') + NL + read('runtime/proc_env.ts')
+    const source =
+      read('blender/python/dsh_blender_runtime/_paths_live.py') + NL + read('runtime/proc_env.ts')
     expect(source).toContain('WSLENV')
     expect(source).toContain('startswith("/mnt/")')
     expect(source).toContain('wsl.localhost')
@@ -176,7 +177,7 @@ describe('macOS branch (runs only on macOS)', () => {
     const driver = [
       'import sys, types, json',
       'sys.path.insert(0, ' + JSON.stringify(pkgPath('py')) + ')',
-      'from dsh_runtime import _paths_live as P',
+      'from dsh_blender_runtime import _paths_live as P',
       "P.configure({'os': 'macos', 'distro': 'macOS', 'home': '/Users/someone'})",
       "K = types.ModuleType('dsh_rt_kernel')",
       'P.install(K)',
@@ -204,9 +205,9 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
     const { blenderPath } = await import('../../../runtime/config.js')
     const expr = pyImportExpr('core.perf')
     expect(expr).toContain('sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT)) + ')')
-    expect(expr).toContain('import dsh_runtime.core.perf')
+    expect(expr).toContain('import dsh_blender_runtime.core.perf')
     expect(pyPreloadExpr(['render.qc', 'render.qc_render'])).toContain(
-      'import dsh_runtime.render.qc, dsh_runtime.render.qc_render',
+      'import dsh_blender_runtime.render.qc, dsh_blender_runtime.render.qc_render',
     )
   })
 

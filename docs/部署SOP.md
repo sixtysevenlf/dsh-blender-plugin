@@ -4,7 +4,7 @@
 > 原则：**先探测，别猜**；每一步都要有可验证的判据；失败给出明确的下一步而不是笼统报错。
 
 > **当前版本口径（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon **v2.1.0**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接（无入站端口）。
+> addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接（无入站端口）。
 > 验收判据：**GUI 路线 = `doctor` 回 `kind=ok`**；**纯无头路线**（不装 addon）= `blender_run(action="submit", kind="headless")` 出产物自证
 > （doctor 的 bpy 往返不可达属预期）。**默认先开 GUI**；无 GUI 时用后台无头作业独立建模，它是备用路径。
 
@@ -46,7 +46,7 @@ dsh --profile <profile> --dump-config | grep -A3 dsh-blender-plugin
 
 ## 3. 连接 Blender addon（人工一步）
 
-1. Blender 里 `Edit ▸ Preferences ▸ Extensions ▸ Install from Disk...` 选 `extension/dsh_blender_bridge.zip`，安装并启用本仓 **DSH Blender Bridge** addon（**v2.1.0+** / protocol 13）。旧单文件 `dsh_blender_bridge.py` 与旧 `MCP for Blender` 均不再支持，如已安装请先停用并移除（见 [../MIGRATIONS.md](../MIGRATIONS.md)）；
+1. Blender 里 `Edit ▸ Preferences ▸ Extensions ▸ Install from Disk...` 选 `blender/addon/dsh_blender_bridge.zip`，安装并启用本仓 **DSH Blender Bridge** addon（**v2.1.1+** / protocol 13）。旧单文件 `dsh_blender_bridge.py` 与旧 `MCP for Blender` 均不再支持，如已安装请先停用并移除（见 [../MIGRATIONS.md](../MIGRATIONS.md)）；
 2. 3D 视口按 `N` → **DSH Blender Bridge** 面板 → **Connect**（addon 主动连接 Gateway，默认 39877）；
 3. 回到 DSH 跑 `blender_session(action="doctor")` 复核；
 4. Gateway 由 DSH 宿主启动；模型面没有 launch/restart 工具，Blender 由用户自己打开并 Connect。

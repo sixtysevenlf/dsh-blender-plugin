@@ -71,7 +71,7 @@ def test_imgtools(ctx):
     _CTX = ctx
     API = api_of(ctx.K, "render.imgtools")
     if API is None:
-        raise AssertionError("dsh_runtime.render.imgtools 不存在；preload 里要带 imgtools")
+        raise AssertionError("dsh_blender_runtime.render.imgtools 不存在；preload 里要带 imgtools")
     EV = {}
     FAIL = []
     TMP = tempfile.mkdtemp(prefix="dsh_img_digest_", dir=str(ctx.test_dir))

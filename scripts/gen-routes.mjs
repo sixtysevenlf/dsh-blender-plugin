@@ -76,13 +76,19 @@ export function validateRouting(config, manifest = { modules: {}, nonAddresses: 
     else if (hostSide.has(row.family))
       add('family ' + row.family + ' is declared host-side and cannot be routed')
     if (!isNonEmptyString(row.addr) || !ADDRESS_PATTERN.test(row.addr)) {
-      add('addr must look like <domain>.<module> (see py/dsh_runtime/modules.json)')
+      add(
+        'addr must look like <domain>.<module> (see blender/python/dsh_blender_runtime/modules.json)',
+      )
     } else {
       const [domain, name] = String(row.addr).split('.')
       if (name.endsWith('_impl'))
         add('addr ' + row.addr + ' points at an implementation package, not a public module')
       else if (manifest.modules[name] !== domain)
-        add('addr ' + row.addr + ' is not an address in py/dsh_runtime/modules.json')
+        add(
+          'addr ' +
+            row.addr +
+            ' is not an address in blender/python/dsh_blender_runtime/modules.json',
+        )
       else if (manifest.nonAddresses.includes(name))
         add('addr ' + row.addr + ' points at a non-address module (no module-level API)')
     }
@@ -113,7 +119,11 @@ export function validateRouting(config, manifest = { modules: {}, nonAddresses: 
               'preload entry ' + addr + ' points at an implementation package, not a public module',
             )
           else if (manifest.modules[name] !== domain)
-            add('preload entry ' + addr + ' is not an address in py/dsh_runtime/modules.json')
+            add(
+              'preload entry ' +
+                addr +
+                ' is not an address in blender/python/dsh_blender_runtime/modules.json',
+            )
         }
       }
     }
@@ -197,11 +207,11 @@ function renderGui(config, hash) {
 }
 
 /**
- * py/dsh_runtime/modules.json is the single source for module addresses; routing
+ * blender/python/dsh_blender_runtime/modules.json is the single source for module addresses; routing
  * rows must point at a real `<domain>.<module>` that exports a module-level API.
  */
 function readPyManifest(root) {
-  const file = path.join(root, 'py', 'dsh_runtime', 'modules.json')
+  const file = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'modules.json')
   let raw
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8'))

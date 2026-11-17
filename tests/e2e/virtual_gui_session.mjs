@@ -25,7 +25,7 @@ const option = (name) => {
   const index = argv.indexOf(name)
   return index >= 0 ? argv[index + 1] : ''
 }
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const exe = path.resolve(
   option('--blender') ||
     process.env.DSH_BLENDER_EXE ||

@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE_ROOT = ROOT / "py"
-RUNTIME = PACKAGE_ROOT / "dsh_runtime"
+PACKAGE_ROOT = ROOT / "blender" / "python"
+RUNTIME = PACKAGE_ROOT / "dsh_blender_runtime"
 EXPIRES = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BEHAVIOR_OWNER = "alpha-2d-blender"
 
@@ -74,7 +74,7 @@ def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path):
         if module_name in non_addresses:
             continue
         address = "%s.%s" % (domain, module_name)
-        imported = importlib.import_module("dsh_runtime." + address)
+        imported = importlib.import_module("dsh_blender_runtime." + address)
         api = getattr(imported, "API", None)
         assert api is not None, "%s must export API" % address
 

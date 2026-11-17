@@ -37,14 +37,14 @@ describe('gateway handshake schema', () => {
     expect(result.protocol).toBe(13)
     expect(result.files).toEqual([
       'runtime/transport/gateway-schema.generated.ts',
-      'extension/dsh_blender_bridge/gateway_schema.py',
+      'blender/addon/dsh_blender_bridge/gateway_schema.py',
     ])
   })
 
   it('fails when the schema changes without regenerating', () => {
     const file = path.join(root, 'config', 'gateway.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
-    config.addon.version = '2.1.1'
+    config.addon.version = '2.1.2'
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
     const result = checkGatewaySchema(root)
     expect(result.ok).toBe(false)
@@ -52,7 +52,7 @@ describe('gateway handshake schema', () => {
   })
 
   it('fails when a generated file is missing or hand-edited', () => {
-    fs.rmSync(path.join(root, 'extension/dsh_blender_bridge/gateway_schema.py'))
+    fs.rmSync(path.join(root, 'blender/addon/dsh_blender_bridge/gateway_schema.py'))
     expect(checkGatewaySchema(root).failures.join('\n')).toContain('is missing')
 
     const ts = path.join(root, 'runtime/transport/gateway-schema.generated.ts')

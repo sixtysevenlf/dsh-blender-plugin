@@ -29,7 +29,7 @@ _REPO = Path(__file__).resolve().parents[3]
 
 def _address_table():
     """Short module name → "<domain>.<module>", straight from modules.json."""
-    manifest = _REPO / "py" / "dsh_runtime" / "modules.json"
+    manifest = _REPO / "blender" / "python" / "dsh_blender_runtime" / "modules.json"
     try:
         modules = json.loads(manifest.read_text(encoding="utf-8"))["modules"]
     except (OSError, ValueError, KeyError):
@@ -105,7 +105,7 @@ class Context:
         """API for an address ("render.qc") or a short module name ("qc") — 3.1: K.api(addr)."""
         addr = name if "." in name else _ADDRESSES.get(name)
         if addr is None:
-            raise AssertionError("unknown module %r; register it in py/dsh_runtime/modules.json" % (name,))
+            raise AssertionError("unknown module %r; register it in blender/python/dsh_blender_runtime/modules.json" % (name,))
         try:
             return self.K.api(addr)
         except Exception as exc:

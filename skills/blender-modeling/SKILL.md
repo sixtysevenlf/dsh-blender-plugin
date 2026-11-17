@@ -6,7 +6,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 # Blender 建模流程
 
-> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.0 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
+> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.1 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
 > 旧版按 v2/v3/v7 记录的“哪段是哪次实测加的”不再写在正文；需要追溯看 CHANGELOG。下面只写**当前有效口径**。
 
 先定形状，再走流程，改一步看一眼。**不要一口气写完整个模型再回来看**——每一步都要有画面或数字证据。
@@ -364,7 +364,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 
 ### Recipe 5.1 GUI 交互式建模（有人看着画面）
 
-    # 1) 一次 attach 到 GUI 会话（后续 py/see 复用同一个会话）
+    # 1) 一次 attach 到 GUI 会话（后续 blender_py/blender_see 复用同一个会话）
     blender_session(action="attach", instance_id="<gui-instance>")
     # 2) 改一步，同步看一步（图片直接回模型；不是异步 job）
     blender_py(code="...bpy/bmesh 代码...", see=true, max_size=560)

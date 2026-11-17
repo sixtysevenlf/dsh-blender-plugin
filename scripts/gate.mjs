@@ -140,7 +140,7 @@ export const ROWS = [
         '--',
         'runtime/core/dispatcher/routes.generated.ts',
         'runtime/transport/gateway-schema.generated.ts',
-        'extension/dsh_blender_bridge/gateway_schema.py',
+        'blender/addon/dsh_blender_bridge/gateway_schema.py',
       ],
     ],
     layer: 'static',
@@ -154,7 +154,7 @@ export const ROWS = [
       'lib/',
       'runtime/core/dispatcher/routes.generated.ts',
       'runtime/transport/gateway-schema.generated.ts',
-      'extension/dsh_blender_bridge/gateway_schema.py',
+      'blender/addon/dsh_blender_bridge/gateway_schema.py',
     ],
   },
   {
@@ -173,7 +173,7 @@ export const ROWS = [
   {
     id: 'old-paths',
     title: 'Old path and package guard',
-    commands: [['node', 'scripts/checks/old-paths.mjs', '--report']],
+    commands: [['node', 'scripts/checks/old-paths.mjs', '--blocking']],
     layer: 'static',
     local: true,
     runsOn: ['ubuntu', 'windows'],
@@ -371,7 +371,7 @@ export const ROWS = [
     title: 'Rebuild extension zip',
     commands: [
       ['node', 'scripts/build-extension.mjs'],
-      ['git', 'diff', '--exit-code', '--', 'extension/dsh_blender_bridge.zip'],
+      ['git', 'diff', '--exit-code', '--', 'blender/addon/dsh_blender_bridge.zip'],
     ],
     layer: 'package',
     local: true,
@@ -380,7 +380,7 @@ export const ROWS = [
     timeoutMs: 300000,
     requires: [],
     needs: [],
-    writes: ['extension/dsh_blender_bridge.zip'],
+    writes: ['blender/addon/dsh_blender_bridge.zip'],
   },
   {
     id: 'package',
@@ -512,7 +512,7 @@ export const ROWS = [
         'pytest',
         'tests/unit/python',
         'tests/integration/python',
-        '--cov=extension',
+        '--cov=blender/addon',
         '--cov-branch',
         '--cov-report=json:coverage/python-coverage.json',
         '--cov-report=term',

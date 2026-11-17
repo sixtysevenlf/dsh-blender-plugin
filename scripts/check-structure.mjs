@@ -21,8 +21,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = path.resolve(HERE, '..')
 const argv = process.argv.slice(2)
+const rootIdx = argv.indexOf('--root')
+if (rootIdx >= 0 && (!argv[rootIdx + 1] || argv[rootIdx + 1].startsWith('--'))) {
+  console.error('check-structure: --root 需要一个目录参数')
+  process.exit(2)
+}
+const ROOT = rootIdx >= 0 ? path.resolve(argv[rootIdx + 1]) : path.resolve(HERE, '..')
 const jsonOnly = argv.includes('--json')
 const outIdx = argv.indexOf('--out')
 const outPath = outIdx >= 0 ? argv[outIdx + 1] : null
@@ -260,7 +265,7 @@ for (const c of cycles) failures.push('import 环: ' + c.join(' -> '))
 // src 与 runtime 的 TypeScript、addon 的 Python 单文件 ≤600 行；
 // 例外只来自 config/exceptions.json 的 kind=file-budget 条目（reason/owner/reviewBy
 // 由 exceptions gate row 校验），脚本内不再维护内联白名单。runtime/ext 是第三方
-// 生成代码，不在本预算范围。py/dsh_runtime 的 Blender 侧脚本库
+// 生成代码，不在本预算范围。blender/python/dsh_blender_runtime 的 Blender 侧脚本库
 // 使用 1000 行预算（单体函数本身较宽），同样禁止继续膨胀。
 const LINE_BUDGET = 600
 const PY_LINE_BUDGET = 1000
@@ -296,7 +301,9 @@ const rawBudgetFiles = []
 walkSource(path.join(ROOT, 'src'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'runtime'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'shared'), rawBudgetFiles, ['.ts'])
-walkSource(path.join(ROOT, 'extension'), rawBudgetFiles, ['.py'])
+walkSource(path.join(ROOT, 'blender', 'addon'), rawBudgetFiles, ['.py'])
+const addonBudgetFiles = rawBudgetFiles.filter((file) => rel(file).startsWith('blender/addon/'))
+if (addonBudgetFiles.length === 0) failures.push('blender/addon 未扫描到任何 .py 文件')
 // 生成文件（头行声明 AUTO-GENERATED）是 config/routing.json 的派生产物，由
 // routes gate row 校验新鲜度；它们不是手工生产源码，不参与行预算，否则每次扩表
 // 都要改一次脚本白名单。
@@ -327,7 +334,9 @@ const budgetReport = {
   violations: budgetViolations,
 }
 const pyBudgetFiles = []
-walkSource(path.join(ROOT, 'py', 'dsh_runtime'), pyBudgetFiles, ['.py'])
+walkSource(path.join(ROOT, 'blender', 'python', 'dsh_blender_runtime'), pyBudgetFiles, ['.py'])
+if (pyBudgetFiles.length === 0)
+  failures.push('blender/python/dsh_blender_runtime 未扫描到任何 .py 文件')
 const pyBudgetViolations = []
 for (const file of pyBudgetFiles) {
   const key = rel(file)

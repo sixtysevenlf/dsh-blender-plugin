@@ -31,7 +31,7 @@ export type HandshakeResult =
 
 const REQUIRED = HANDSHAKE_REQUIRED_FIELDS
 const UPGRADE_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.0（protocol 13），然后重启 Blender；3.1 不支持旧 addon。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），然后重启 Blender；3.1 不支持旧 addon。'
 
 function fail(
   code: Extract<HandshakeResult, { ok: false }>['code'],
@@ -55,7 +55,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'invalid_field',
       '握手必须是 JSON 对象。',
-      '升级 addon 到 2.1.0 后重连 Gateway。',
+      '升级 addon 到 2.1.1 后重连 Gateway。',
       true,
     )
   }
@@ -87,7 +87,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'unknown_kind',
       '未知的 addon kind：' + String(raw.kind) + '（允许 ' + ADDON_KINDS.join(' / ') + '）。',
-      'Blender 侧 addon 需要升级到 2.1.0 并重新连接 Gateway。',
+      'Blender 侧 addon 需要升级到 2.1.1 并重新连接 Gateway。',
       true,
     )
   }

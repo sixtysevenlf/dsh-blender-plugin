@@ -19,8 +19,8 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-protocol = importlib.import_module("extension.dsh_blender_bridge.protocol")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
 
 
 def _server():
@@ -138,7 +138,7 @@ def test_view_module_imports_without_a_kernel_in_a_cold_process():
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
-        [os.path.join(root, "py"), os.path.join(root, "tests", "helpers")]
+        [os.path.join(root, "blender", "python"), os.path.join(root, "tests", "helpers")]
     )
     env.setdefault("PYTHONIOENCODING", "utf-8")
     code = chr(10).join(
@@ -146,7 +146,7 @@ def test_view_module_imports_without_a_kernel_in_a_cold_process():
             "import bpy_stub; bpy_stub.install()",
             "import sys",
             "assert 'dsh_rt_kernel' not in sys.modules",
-            "import dsh_runtime.render.view as view",
+            "import dsh_blender_runtime.render.view as view",
             "assert callable(view.capture)",
             "print('cold-import-ok')",
         ]
@@ -161,7 +161,7 @@ def test_view_module_imports_without_a_kernel_in_a_cold_process():
 def test_paused_capture_prefers_the_session_root_over_the_kernel(monkeypatch, tmp_path):
     """The handshake root is authoritative; the kernel table is only a fallback."""
     repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    monkeypatch.syspath_prepend(os.path.join(repo, "py"))
+    monkeypatch.syspath_prepend(os.path.join(repo, "blender", "python"))
     spec = {"mode": "camera", "max_size": 320, "path": str(tmp_path / "frame.png")}
     seen = {}
 
@@ -169,9 +169,9 @@ def test_paused_capture_prefers_the_session_root_over_the_kernel(monkeypatch, tm
         seen.update(json.loads(spec_json))
         return {"ok": True, "path": spec["path"], "width": 320, "height": 180, "ms": 1}
 
-    fake = types.ModuleType("dsh_runtime.render.view")
+    fake = types.ModuleType("dsh_blender_runtime.render.view")
     fake.API = {"capture": capture}
-    monkeypatch.setitem(sys.modules, "dsh_runtime.render.view", fake)
+    monkeypatch.setitem(sys.modules, "dsh_blender_runtime.render.view", fake)
     monkeypatch.delitem(sys.modules, "dsh_rt_kernel", raising=False)
 
     server = _server()

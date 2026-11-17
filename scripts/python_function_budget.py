@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Emit function line counts for py/dsh_runtime and extension (JSON on stdout)."""
+"""Emit function line counts for the Python runtime and the add-on (JSON on stdout)."""
 import ast
 import json
 import os
@@ -9,9 +9,13 @@ import sys
 def main():
     root = sys.argv[1]
     out = []
-    for base in (os.path.join(root, "py", "dsh_runtime"), os.path.join(root, "extension")):
+    for base in (
+        os.path.join(root, "blender", "python", "dsh_blender_runtime"),
+        os.path.join(root, "blender", "addon"),
+    ):
         if not os.path.isdir(base):
-            continue
+            sys.stderr.write("missing scan root: %s\n" % base)
+            return 1
         for dirpath, dirnames, filenames in os.walk(base):
             dirnames[:] = [d for d in dirnames if d not in ("__pycache__",)]
             for name in sorted(filenames):
@@ -38,4 +42,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

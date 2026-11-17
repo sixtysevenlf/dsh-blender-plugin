@@ -484,7 +484,7 @@ export class SessionRegistry {
     if (!ownerMatches(session.owner, c) || (!attached && !ownerAgent)) {
       // The owner heartbeat expires on a long idle gap (OWNER_TTL_MS). A caller
       // already attached to this session may reclaim the free write lease
-      // instead of failing the first py/op call after the gap.
+      // instead of failing the first Python op call after the gap.
       if (!session.owner && c.role === 'main' && session.agents.has(callerKey(c))) {
         session.owner = ownerOf(c)
         touchAgent(session, c)

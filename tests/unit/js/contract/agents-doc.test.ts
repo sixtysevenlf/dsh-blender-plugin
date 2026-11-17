@@ -89,8 +89,8 @@ describe('AGENTS.md contract', () => {
       'src/index.ts',
       'src/tools/*',
       'runtime/http/*',
-      'py/dsh_runtime',
-      'extension/dsh_blender_bridge/',
+      'blender/python/dsh_blender_runtime',
+      'blender/addon/dsh_blender_bridge/',
       'lib/',
     ]) {
       expect(AGENTS).toContain(marker)

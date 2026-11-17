@@ -11,7 +11,7 @@ import {
 import { gltfResult, open3dResult } from './ext-check-result.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const PACKAGE_ROOT = path.dirname(PY_ROOT)
+const PACKAGE_ROOT = path.dirname(path.dirname(PY_ROOT))
 
 export interface ExtPaths {
   extDir: string
@@ -27,7 +27,7 @@ export function resolveExtPaths(): ExtPaths {
   const builtRunner = path.join(RUNTIME_DIR, 'ext', 'gltf_validate_runner.js')
   const sourceRunner = path.join(extDir, 'gltf_validate_runner.ts')
   const gltfRunner = fs.existsSync(builtRunner) ? builtRunner : sourceRunner
-  const open3dRunner = path.join(PY_ROOT, 'dsh_runtime', 'export', 'open3d_check.py')
+  const open3dRunner = path.join(PY_ROOT, 'dsh_blender_runtime', 'export', 'open3d_check.py')
   return {
     extDir,
     gltfRunner,
@@ -44,7 +44,7 @@ export async function extCheckOp(op: string, payload?: unknown): Promise<unknown
   const { extDir, gltfRunner, open3dRunner } = resolveExtPaths()
   const winPath = String(p.path || '')
   const wslPath = toWslPath(winPath)
-  // open3d_check.py 已随导出域移入 py/dsh_runtime/export/；ext/ 只留 venv 与 gltf_validate_runner.mjs。
+  // open3d_check.py 已随导出域移入 blender/python/dsh_blender_runtime/export/；ext/ 只留 venv 与 gltf_validate_runner.mjs。
   const runner = op === 'gltf_validate' ? gltfRunner : open3dRunner
   const isWin = process.platform === 'win32'
   const cands = extCandidates({ op, extDir, runner, winPath, wslPath, isWin })

@@ -9,7 +9,7 @@
  * diagnostic budgets. This generator renders all three from the single JSON
  * source:
  *   - shared/protocol/availability.generated.ts
- *   - extension/dsh_blender_bridge/availability_schema.py
+ *   - blender/addon/dsh_blender_bridge/availability_schema.py
  *
  * scripts/check-availability-schema.mjs (`node scripts/check-availability-schema.mjs`) fails when
  * a generated file is missing, stale, or hand-edited.
@@ -24,7 +24,7 @@ export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const SCHEMA_FILE = 'config/availability.json'
 export const GENERATED_FILES = [
   'shared/protocol/availability.generated.ts',
-  'extension/dsh_blender_bridge/availability_schema.py',
+  'blender/addon/dsh_blender_bridge/availability_schema.py',
 ]
 
 const EXPECTED_STAGES = [

@@ -19,7 +19,7 @@ bpy_stub.install()
 import bpy  # noqa: E402  （bpy_stub 装好之后才能导入）
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-FILE = ROOT / "py" / "dsh_runtime" / "_paths_live.py"
+FILE = ROOT / "blender" / "python" / "dsh_blender_runtime" / "_paths_live.py"
 
 
 @pytest.fixture(autouse=True)
@@ -179,7 +179,7 @@ def test_reload_address_drops_the_entry_and_its_impl(tmp_path):
     live = _load()
     kernel = _kernel()
     root = tmp_path / "pkg"
-    base = root / "dsh_runtime"
+    base = root / "dsh_blender_runtime"
     (base / "demo").mkdir(parents=True)
     (base / "__init__.py").write_text('"""demo package."""\n', encoding="utf-8")
     (base / "modules.json").write_text(
@@ -193,24 +193,24 @@ def test_reload_address_drops_the_entry_and_its_impl(tmp_path):
     (base / "demo" / "thing_impl").mkdir()
     (base / "demo" / "thing_impl" / "__init__.py").write_text('"""impl."""\n', encoding="utf-8")
     sys.path.insert(0, str(root))
-    # 其它测试可能已导入真实的 dsh_runtime；包级缓存会让子模块解析到 repo 的 py/。
-    saved = {n: m for n, m in sys.modules.items() if n == "dsh_runtime" or n.startswith("dsh_runtime.")}
+    # 其它测试可能已导入真实的 dsh_blender_runtime；包级缓存会让子模块解析到 repo 的 blender/python。
+    saved = {n: m for n, m in sys.modules.items() if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")}
     for name in saved:
         sys.modules.pop(name, None)
     try:
         live.install(kernel, env={"os": "windows", "distro": "Ubuntu"}, runtime_dir=str(root))
-        assert importlib.import_module("dsh_runtime.demo.thing") is not None
+        assert importlib.import_module("dsh_blender_runtime.demo.thing") is not None
         (base / "demo" / "thing" / "__init__.py").write_text(
             '"""thing."""\n__version__ = "1.1.0"\nfrom .. import thing_impl\n', encoding="utf-8"
         )
         assert live.reload_address("demo.thing") == "1.1.0"
-        assert "dsh_runtime.demo.thing_impl" not in sys.modules
-        assert importlib.import_module("dsh_runtime.demo.thing").__version__ == "1.1.0"
+        assert "dsh_blender_runtime.demo.thing_impl" not in sys.modules
+        assert importlib.import_module("dsh_blender_runtime.demo.thing").__version__ == "1.1.0"
     finally:
         sys.path.remove(str(root))
-        for name in [n for n in sys.modules if n.startswith("dsh_runtime.demo")]:
+        for name in [n for n in sys.modules if n.startswith("dsh_blender_runtime.demo")]:
             sys.modules.pop(name, None)
-        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+        for name in [n for n in sys.modules if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")]:
             sys.modules.pop(name, None)
         sys.modules.update(saved)
 
@@ -243,7 +243,7 @@ def test_reload_keeps_untouched_packages_and_returns_the_new_object(tmp_path):
     live = _load()
     kernel = _kernel()
     root = tmp_path / "pkg"
-    base = root / "dsh_runtime"
+    base = root / "dsh_blender_runtime"
     for name in ("one", "two"):
         (base / "demo" / name).mkdir(parents=True)
         (base / "demo" / name / "__init__.py").write_text(
@@ -256,12 +256,12 @@ def test_reload_keeps_untouched_packages_and_returns_the_new_object(tmp_path):
         encoding="utf-8",
     )
     sys.path.insert(0, str(root))
-    saved = {n: m for n, m in sys.modules.items() if n == "dsh_runtime" or n.startswith("dsh_runtime.")}
+    saved = {n: m for n, m in sys.modules.items() if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")}
     for name in saved:
         sys.modules.pop(name, None)
     try:
         live.install(kernel, env={"os": "windows", "distro": "Ubuntu"}, runtime_dir=str(root))
-        kernel.api = lambda addr: importlib.import_module("dsh_runtime." + addr).API
+        kernel.api = lambda addr: importlib.import_module("dsh_blender_runtime." + addr).API
         first_one = kernel.api("demo.one")
         first_two = kernel.api("demo.two")
         (base / "demo" / "one" / "__init__.py").write_text(
@@ -274,6 +274,6 @@ def test_reload_keeps_untouched_packages_and_returns_the_new_object(tmp_path):
         assert first_one["name"] == "one"
     finally:
         sys.path.remove(str(root))
-        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+        for name in [n for n in sys.modules if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")]:
             sys.modules.pop(name, None)
         sys.modules.update(saved)

@@ -42,8 +42,8 @@ const ALLOW_FILES = [
 
 const IDENTITY_FILES = new Set([
   'config/gateway.json',
-  'extension/dsh_blender_bridge/blender_manifest.toml',
-  'extension/dsh_blender_bridge/gateway_schema.py',
+  'blender/addon/dsh_blender_bridge/blender_manifest.toml',
+  'blender/addon/dsh_blender_bridge/gateway_schema.py',
   'runtime/transport/gateway-schema.generated.ts',
   'runtime/classes.ts',
   'runtime/launch/resolve.ts',
@@ -55,7 +55,7 @@ const IDENTITY_FILES = new Set([
   'AGENTS.md',
   'llms.txt',
   'SECURITY.md',
-  'extension/README.md',
+  'blender/addon/README.md',
   'docs/操作教程.md',
   'docs/配置参考.md',
   'docs/部署SOP.md',
@@ -71,14 +71,14 @@ const IDENTITY_FILES = new Set([
   'runtime/core/sessions/virtual-gui.ts',
   'runtime/transport/settings.ts',
   'skills/blender-modeling/SKILL.md',
-  'extension/README.zh.md',
+  'blender/addon/README.zh.md',
 ])
 
-const PY_ROOT_RUNTIME = /(?<![A-Za-z0-9_./-])py\/dsh_runtime\b/g
-const BARE_PY_ROOT = /(?<![A-Za-z0-9_.-])py\//g
+const PY_ROOT_RUNTIME = /(?<![A-Za-z0-9_./-])py\/dsh_runtime(?![A-Za-z0-9_])/g
+const BARE_PY_ROOT = /(?<![A-Za-z0-9_.:/_-])py\//g
 const EXTENSION_ADDON = /extension\/dsh_blender_bridge(?![A-Za-z0-9_])/g
 const DOTTED_ADDON = /(?<![A-Za-z0-9_])extension\.dsh_blender_bridge(?![A-Za-z0-9_])/g
-const DSH_RUNTIME = /(?<![A-Za-z0-9_])dsh_runtime\b/g
+const DSH_RUNTIME = /(?<![A-Za-z0-9_])dsh_runtime(?![A-Za-z0-9_])/g
 const ADDON_VERSION = /\b2\.1\.0\b/g
 const SEGMENT_CONSTRUCT =
   /path\.(?:join|resolve)|Path\s*\(|pathlib|execFileSync|git['"\s,]+show|legacyZip/
@@ -103,11 +103,12 @@ function isHistoricalTagLine(file, line) {
 }
 
 function isScopedSettingsLine(file, line) {
-  if (file !== 'extension/dsh_blender_bridge/settings_apply.py') return false
+  if (file !== 'blender/addon/dsh_blender_bridge/settings_apply.py') return false
   return (
     /stale/i.test(line) ||
-    /importlib\.import_module\(["']dsh_runtime["']\)/.test(line) ||
-    /(?:cannot|imported)\s+(?:import\s+)?dsh_runtime\s+from/.test(line)
+    /os\.path\.isdir\(os\.path\.join\(entry, "dsh_runtime"\)\)/.test(line) ||
+    /importlib\.import_module\(["']dsh_blender_runtime["']\)/.test(line) ||
+    /(?:cannot|imported)\s+(?:import\s+)?dsh_blender_runtime\s+from/.test(line)
   )
 }
 
@@ -129,7 +130,9 @@ export function classifyLine(file, line) {
   if (DSH_RUNTIME.test(line)) found.push('dsh-runtime')
   DSH_RUNTIME.lastIndex = 0
   const zipSegments = /\bextension\b/.test(line) && /dsh_blender_bridge\.zip/.test(line)
-  const pySegments = /\bpy\b/.test(line) && /\bdsh_runtime\b/.test(line)
+  const pySegments =
+    (/['"]py['"]/.test(line) || /\bpy\s*\/\s*['"]/.test(line)) &&
+    /\bdsh_blender_runtime\b/.test(line)
   if (SEGMENT_CONSTRUCT.test(line) && (zipSegments || pySegments)) found.push('segmented-old-path')
   if (IDENTITY_FILES.has(file) && ADDON_VERSION.test(line)) found.push('addon-version-2.1.0')
   ADDON_VERSION.lastIndex = 0
@@ -187,17 +190,17 @@ function selfTest() {
     ['tests/unit/example.test.ts', 'import extension.dsh_blender_bridge', ['dotted-addon']],
     ['tests/unit/example.test.ts', 'from dsh_runtime import core', ['dsh-runtime']],
     [
-      'extension/dsh_blender_bridge/blender_manifest.toml',
+      'blender/addon/dsh_blender_bridge/blender_manifest.toml',
       'version = "2.1.0"',
       ['addon-version-2.1.0'],
     ],
     [
       'tests/unit/example.test.ts',
-      "path.join(root, 'extension', 'dsh_blender_bridge.zip')",
+      "path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')",
       ['segmented-old-path'],
     ],
     ['docs/architecture.md', 'old layout, Superseded by ADR-0005', []],
-    ['docs/architecture.md', 'py/dsh_runtime is current', ['py-root-runtime', 'dsh-runtime']],
+    ['docs/architecture.md', 'blender/python/dsh_blender_runtime is current', []],
     [
       'tests/e2e/addon_extension_install.mjs',
       "execFileSync('git', ['show', tag + ':extension/dsh_blender_bridge.zip'])",
@@ -208,15 +211,15 @@ function selfTest() {
       "legacyZip: hasLegacy ? 'v3.0.6:extension/dsh_blender_bridge.zip' : null",
       [],
     ],
-    ['docs/adr/0001.md', 'py/dsh_runtime', []],
-    ['openspec/specs/repo-gates/spec.md', 'py/dsh_runtime', []],
+    ['docs/adr/0001.md', 'blender/python/dsh_blender_runtime', []],
+    ['openspec/specs/repo-gates/spec.md', 'blender/python/dsh_blender_runtime', []],
     [
       'openspec/specs/old-path-probe/probe.md',
       'py/dsh_runtime',
       ['py-root-runtime', 'dsh-runtime'],
     ],
     [
-      'extension/dsh_blender_bridge/settings_apply.py',
+      'blender/addon/dsh_blender_bridge/settings_apply.py',
       'drop stale sys.path entries before import dsh_runtime',
       [],
     ],

@@ -64,13 +64,13 @@ def test_loopback_socket_roundtrip():
 
 
 def test_runtime_package_is_importable_from_the_package_root():
-    package_root = ROOT / "py"
+    package_root = ROOT / "blender" / "python"
     if str(package_root) not in sys.path:
         sys.path.insert(0, str(package_root))
-    import dsh_runtime
+    import dsh_blender_runtime
 
-    resolved = Path(dsh_runtime.__file__).resolve()
+    resolved = Path(dsh_blender_runtime.__file__).resolve()
     assert package_root in resolved.parents, (str(package_root), str(resolved))
     # 4.4：公开入口是包（`X/__init__.py`），包根上不再有 `_facade.py`。
-    assert not (package_root / "dsh_runtime" / "_facade.py").exists()
-    assert (package_root / "dsh_runtime" / "core" / "audit" / "__init__.py").is_file()
+    assert not (package_root / "dsh_blender_runtime" / "_facade.py").exists()
+    assert (package_root / "dsh_blender_runtime" / "core" / "audit" / "__init__.py").is_file()

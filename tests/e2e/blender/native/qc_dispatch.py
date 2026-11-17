@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Native E2E: qc_compare_auto / qc_align_iou are really dispatchable.
 
-The catalog has advertised both ops for a long time, but dsh_runtime.render.qc had no
+The catalog has advertised both ops for a long time, but dsh_blender_runtime.render.qc had no
 literal dispatch key for them, so the plan route answered "unknown qc op".
-This case drives the real dsh_runtime.render.qc["dispatch"] path with synthetic PNGs.
+This case drives the real dsh_blender_runtime.render.qc["dispatch"] path with synthetic PNGs.
 """
 from __future__ import annotations
 

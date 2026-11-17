@@ -387,7 +387,7 @@ describe('3.1 queue executor command shape', () => {
     )
     const expr = args[args.indexOf('--python-expr') + 1]
     expect(expr).toContain('sys.path.insert(0,')
-    expect(expr).toContain('import dsh_runtime.render.view, dsh_runtime.core.perf')
+    expect(expr).toContain('import dsh_blender_runtime.render.view, dsh_blender_runtime.core.perf')
     expect(args.indexOf('--python-expr')).toBeLessThan(args.indexOf('--python'))
     // A bare name (or an injection attempt) is rejected before Blender starts.
     expect(() =>

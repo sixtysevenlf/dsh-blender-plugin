@@ -25,8 +25,8 @@ import pytest
 bpy_stub.install()
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE_ROOT = ROOT / "py"
-PY = PACKAGE_ROOT / "dsh_runtime"
+PACKAGE_ROOT = ROOT / "blender" / "python"
+PY = PACKAGE_ROOT / "dsh_blender_runtime"
 
 #: 公开模块 → 定义 API 的实现文件（与 4.4 的生成表一致）。
 PUBLIC = {
@@ -98,7 +98,7 @@ def _fake_kernel():
     def _api(addr):
         if addr.endswith("_impl"):
             raise AttributeError("%r 是实现包，不是模块地址" % addr)
-        module = importlib.import_module("dsh_runtime." + addr)
+        module = importlib.import_module("dsh_blender_runtime." + addr)
         return getattr(module, "API", None)
 
     kernel.api = _api
@@ -120,13 +120,13 @@ def test_api_rejects_impl_addresses():
 
 def test_impl_packages_do_not_expose_api():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    module = importlib.import_module("dsh_runtime.core.contract_impl")
+    module = importlib.import_module("dsh_blender_runtime.core.contract_impl")
     assert not hasattr(module, "API")
 
 
 def test_offline_bootstrap_rejects_impl_addresses():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    from dsh_runtime.core import offline_bootstrap as ob
+    from dsh_blender_runtime.core import offline_bootstrap as ob
 
     assert ob._resolve_address("core.audit_impl", PACKAGE_ROOT) is None
     assert ob._resolve_address("render.view_impl", PACKAGE_ROOT) is None

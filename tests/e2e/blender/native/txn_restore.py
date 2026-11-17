@@ -85,7 +85,7 @@ def test_txn_restore(ctx):
     api, K = _api("core.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-              "failures": [{"name": "load_txn_api", "detail": "dsh_runtime.core.txn 缺失"}],
+              "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.core.txn 缺失"}],
               "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
 

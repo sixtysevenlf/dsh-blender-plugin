@@ -473,7 +473,7 @@ const SETUP = [
 const PACKAGE_FRAGMENTS = [
   ['mkdir', '-p', 'release-assets'],
   ['npm', 'pack', '--json', '--pack-destination'],
-  ['cp', 'extension/dsh_blender_bridge.zip', 'release-assets/'],
+  ['cp', 'blender/addon/dsh_blender_bridge.zip', 'release-assets/'],
   ['cd', 'release-assets'],
   ['sha256sum'],
   ['printf'],
@@ -1073,7 +1073,7 @@ jobs:
         run: |
           mkdir -p release-assets
           npm pack --json --pack-destination release-assets
-          cp extension/dsh_blender_bridge.zip release-assets/
+          cp blender/addon/dsh_blender_bridge.zip release-assets/
           (cd release-assets && sha256sum * > SHA256SUMS)
           printf 'Release %s.\\n' "\${{ inputs.version }}" > release-assets/extension-release-notes.md
           tar -tzf release-assets/*.tgz | grep -E '^package/vendor/win-hidden-desktop/dsh-blender-hidden-desktop\\.exe$'

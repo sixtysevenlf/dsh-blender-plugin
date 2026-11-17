@@ -1,6 +1,6 @@
 """Static contract for the honest surface_fit receipt.
 
-This test never imports bpy: it parses py/dsh_runtime/geometry/surface/__init__.py plus
+This test never imports bpy: it parses blender/python/dsh_blender_runtime/geometry/surface/__init__.py plus
 its surface_impl package and asserts the catalog-declared `fit` op is actually
 registered with an explicit M3 refusal.
 """
@@ -9,8 +9,8 @@ import json
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SURFACE = ROOT / "py" / "dsh_runtime" / "geometry" / "surface" / "__init__.py"
-SURFACE_IMPL = ROOT / "py" / "dsh_runtime" / "geometry" / "surface_impl"
+SURFACE = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface" / "__init__.py"
+SURFACE_IMPL = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface_impl"
 LOCK = ROOT / "tests" / "fixtures" / "capability.lock.json"
 
 

@@ -15,28 +15,28 @@ describe('final-state addon pack invariants', () => {
     const pkg = JSON.parse(read('package.json')) as { version: string; engines?: { node?: string } }
     expect(pkg.version).toBe('3.1.0-alpha.1')
     expect(pkg.engines?.node).toBe('>=24.9.0')
-    const manifest = read('extension/dsh_blender_bridge/blender_manifest.toml')
-    expect(manifest).toContain('version = "2.1.0"')
-    expect(read('extension/dsh_blender_bridge/gateway_schema.py')).toContain(
+    const manifest = read('blender/addon/dsh_blender_bridge/blender_manifest.toml')
+    expect(manifest).toContain('version = "2.1.1"')
+    expect(read('blender/addon/dsh_blender_bridge/gateway_schema.py')).toContain(
       'ADDON_PROTOCOL_VERSION = 13',
     )
   })
 
   it('ships the zip package and no legacy single-file addon entry', () => {
-    const zip = repoPath('extension', 'dsh_blender_bridge.zip')
+    const zip = repoPath('blender', 'addon', 'dsh_blender_bridge.zip')
     expect(fs.existsSync(zip)).toBe(true)
     expect(fs.statSync(zip).size).toBeGreaterThan(1000)
-    expect(fs.existsSync(repoPath('extension', 'dsh_blender_bridge.py'))).toBe(false)
+    expect(fs.existsSync(repoPath('blender', 'addon', 'dsh_blender_bridge.py'))).toBe(false)
   })
 
   it('ships exactly one Blender extension package and no legacy single-file entry', () => {
     const zips = fs
-      .readdirSync(repoPath('extension'))
+      .readdirSync(repoPath('blender', 'addon'))
       .filter((name) => name.endsWith('.zip'))
       .sort()
     expect(zips).toEqual(['dsh_blender_bridge.zip'])
-    expect(fs.existsSync(repoPath('extension', 'dsh_blender_bridge.py'))).toBe(false)
-    const manifest = read('extension/dsh_blender_bridge/blender_manifest.toml')
+    expect(fs.existsSync(repoPath('blender', 'addon', 'dsh_blender_bridge.py'))).toBe(false)
+    const manifest = read('blender/addon/dsh_blender_bridge/blender_manifest.toml')
     expect(manifest).toContain('type = "add-on"')
     expect(manifest).toContain('blender_version_min = "4.2.0"')
   })
@@ -45,7 +45,7 @@ describe('final-state addon pack invariants', () => {
     const installDocs: Array<[string, string]> = [
       ['README.md', read('README.md')],
       ['docs/zh/README.md', read('docs/zh/README.md')],
-      ['extension/README.md', read('extension/README.md')],
+      ['blender/addon/README.md', read('blender/addon/README.md')],
       ['docs/操作教程.md', read('docs/操作教程.md')],
       ['docs/给第三方的安装清单.md', read('docs/给第三方的安装清单.md')],
       ['docs/部署SOP.md', read('docs/部署SOP.md')],

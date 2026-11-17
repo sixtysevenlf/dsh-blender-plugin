@@ -16,15 +16,15 @@ ROOT = Path(sys.argv[1]).resolve()
 LAYER = sys.argv[2]
 FILES = json.loads(sys.argv[3])
 
-SOURCE_ROOTS = ("src", "runtime", "blender", "extension", "config", ".github", "docs")
+SOURCE_ROOTS = ("src", "runtime", "blender", "config", ".github", "docs")
 FORBIDDEN_EXT = {".ts", ".mts", ".cts", ".py", ".yml", ".yaml"}
 SAFE_EXT = {".json", ".toml", ".md", ".txt", ".mjs", ".js", ".cjs", ".zip"}
 GENERATED = (
     ".generated.ts",
     "blender/addon/dsh_blender_bridge/gateway_schema.py",
     "blender/addon/dsh_blender_bridge/availability_schema.py",
-    "extension/dsh_blender_bridge/gateway_schema.py",
-    "extension/dsh_blender_bridge/availability_schema.py",
+    "blender/addon/dsh_blender_bridge/gateway_schema.py",
+    "blender/addon/dsh_blender_bridge/availability_schema.py",
     "config/py-versions.json",
 )
 

@@ -8,7 +8,7 @@ const sha256 = (buffer: Buffer): string => createHash('sha256').update(buffer).d
 
 describe('extension archive freshness', () => {
   it('rebuilds the committed zip byte for byte from the current extension sources', () => {
-    const committed = fs.readFileSync(repoPath('extension', 'dsh_blender_bridge.zip'))
+    const committed = fs.readFileSync(repoPath('blender', 'addon', 'dsh_blender_bridge.zip'))
     const expected = buildExpectedZip() as Buffer
     expect(expected.readUInt32LE(0)).toBe(0x04034b50)
     expect(expected.length).toBeGreaterThan(100000)

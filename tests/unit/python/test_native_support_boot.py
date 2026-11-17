@@ -2,7 +2,7 @@
 """The native E2E helpers boot the package root without a handshake.
 
 Native scripts run under `blender -b --python native_runner.py`; the runner
-loads `py/dsh_runtime/core/offline_bootstrap.py` and `support_api.ensure_kernel`
+loads `blender/python/dsh_blender_runtime/core/offline_bootstrap.py` and `support_api.ensure_kernel`
 covers the case where a script is executed on its own.  Both paths must produce
 a kernel whose `K.api("<domain>.<module>")` works — the 3.1 contract has no
 `K.dsh_*_api` fallback.
@@ -20,7 +20,7 @@ NATIVE = BLENDER / "native"
 
 def _run(code: str) -> str:
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "py"), str(ROOT / "tests" / "helpers"), str(NATIVE), str(BLENDER)])
+    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "blender" / "python"), str(ROOT / "tests" / "helpers"), str(NATIVE), str(BLENDER)])
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
     proc = subprocess.run(
@@ -61,7 +61,7 @@ def test_native_context_maps_short_names_to_manifest_addresses():
                 "import json, pathlib",
                 f"root = pathlib.Path({str(ROOT)!r})",
                 "import native_support",
-                "modules = json.loads((root / 'py' / 'dsh_runtime' / 'modules.json').read_text(encoding='utf-8'))['modules']",
+                "modules = json.loads((root / 'blender' / 'python' / 'dsh_blender_runtime' / 'modules.json').read_text(encoding='utf-8'))['modules']",
                 "expected = {'%s.%s' % (domain, name) for name, domain in modules.items()}",
                 "assert set(native_support._ADDRESSES.values()) == expected",
                 'assert native_support._ADDRESSES["audit"] == "core.audit"',

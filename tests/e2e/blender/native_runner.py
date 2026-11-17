@@ -46,13 +46,13 @@ def _split_argv(argv):
 
 def _boot(repo_root, preloads):
     repo = Path(repo_root)
-    sys.path.insert(0, str(repo / "py"))
-    bootstrap_path = repo / "py" / "dsh_runtime" / "core" / "offline_bootstrap.py"
+    sys.path.insert(0, str(repo / "blender" / "python"))
+    bootstrap_path = repo / "blender" / "python" / "dsh_blender_runtime" / "core" / "offline_bootstrap.py"
     spec = importlib.util.spec_from_file_location("offline_bootstrap", str(bootstrap_path))
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
-    return module.boot(list(preloads), runtime_dir=repo / "py")
+    return module.boot(list(preloads), runtime_dir=repo / "blender" / "python")
 
 
 def _load_module(module_path, module_id):

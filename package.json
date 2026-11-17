@@ -24,9 +24,8 @@
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
   "files": [
-    "extension",
+    "blender",
     "lib",
-    "py",
     "runtime",
     "!runtime/ext/venv",
     "!runtime/ext/node_modules",

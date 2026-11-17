@@ -2,7 +2,7 @@
 
 The immediate half (connection thread) installs the package root and verifies a
 manifest; the pending half (main thread) answers `settings_update_ack`. These
-tests run on a synthetic package so the real ``py/dsh_runtime`` tree is never
+tests run on a synthetic package so the real ``blender/python/dsh_blender_runtime`` tree is never
 imported into a foreign sys.path.
 """
 
@@ -19,25 +19,25 @@ import pytest
 
 bpy_stub.install()
 
-settings_apply = importlib.import_module("extension.dsh_blender_bridge.settings_apply")
-settings_manifest = importlib.import_module("extension.dsh_blender_bridge.settings_manifest")
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-settings_channel = importlib.import_module("extension.dsh_blender_bridge.settings_channel")
+settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.settings_apply")
+settings_manifest = importlib.import_module("blender.addon.dsh_blender_bridge.settings_manifest")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+settings_channel = importlib.import_module("blender.addon.dsh_blender_bridge.settings_channel")
 
 
 @pytest.fixture(autouse=True)
 def _isolate_import_state():
-    """Restore sys.path and drop synthetic dsh_runtime modules after each test."""
+    """Restore sys.path and drop synthetic dsh_blender_runtime modules after each test."""
     saved_path = list(sys.path)
     saved_modules = {
         name: module
         for name, module in sys.modules.items()
-        if name == "dsh_runtime" or name.startswith("dsh_runtime.")
+        if name == "dsh_blender_runtime" or name.startswith("dsh_blender_runtime.")
     }
     yield
     sys.path[:] = saved_path
     for name in [
-        n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")
+        n for n in sys.modules if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")
     ]:
         sys.modules.pop(name, None)
     sys.modules.update(saved_modules)
@@ -49,9 +49,9 @@ def _write(path, text):
 
 
 def _make_package(root, one_version="1.0.0", pkg_version="2.0.0"):
-    """A minimal ``<root>/dsh_runtime`` tree with both entry forms."""
-    base = root / "dsh_runtime"
-    _write(base / "__init__.py", '"""synthetic dsh_runtime."""\n__version__ = "0.0.0"\n')
+    """A minimal ``<root>/dsh_blender_runtime`` tree with both entry forms."""
+    base = root / "dsh_blender_runtime"
+    _write(base / "__init__.py", '"""synthetic dsh_blender_runtime."""\n__version__ = "0.0.0"\n')
     _write(
         base / "modules.json",
         json.dumps(
@@ -81,20 +81,20 @@ def _payload(root, manifest=None, **extra):
 
 
 class _CleanSysModules:
-    """Drop ``dsh_runtime*`` before and after a test; restore what was there."""
+    """Drop ``dsh_blender_runtime*`` before and after a test; restore what was there."""
 
     def __enter__(self):
         self.saved = {
             name: module
             for name, module in sys.modules.items()
-            if name == "dsh_runtime" or name.startswith("dsh_runtime.")
+            if name == "dsh_blender_runtime" or name.startswith("dsh_blender_runtime.")
         }
         for name in list(self.saved):
             sys.modules.pop(name, None)
         return self
 
     def __exit__(self, *exc_info):
-        for name in [n for n in sys.modules if n == "dsh_runtime" or n.startswith("dsh_runtime.")]:
+        for name in [n for n in sys.modules if n == "dsh_blender_runtime" or n.startswith("dsh_blender_runtime.")]:
             sys.modules.pop(name, None)
         sys.modules.update(self.saved)
         return False
@@ -105,7 +105,7 @@ def test_apply_installs_the_root_and_reports_the_manifest(tmp_path):
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         ack, pending = session.apply_payload(_payload(root))
-        imported = sys.modules["dsh_runtime"]
+        imported = sys.modules["dsh_blender_runtime"]
         assert os.path.normcase(os.path.abspath(imported.__file__)).startswith(
             os.path.normcase(str(root)) + os.sep
         )
@@ -124,14 +124,14 @@ def test_apply_installs_the_root_and_reports_the_manifest(tmp_path):
 
 
 def test_imported_package_must_live_under_the_declared_root(tmp_path):
-    """A stale ``dsh_runtime`` from another install must fail loudly, not half-work."""
+    """A stale ``dsh_blender_runtime`` from another install must fail loudly, not half-work."""
     root = _make_package(tmp_path / "real")
     other = _make_package(tmp_path / "other")
-    fake = types.ModuleType("dsh_runtime")
-    fake.__file__ = str(other / "dsh_runtime" / "__init__.py")
-    fake.__path__ = [str(other / "dsh_runtime")]
-    saved = sys.modules.get("dsh_runtime")
-    sys.modules["dsh_runtime"] = fake
+    fake = types.ModuleType("dsh_blender_runtime")
+    fake.__file__ = str(other / "dsh_blender_runtime" / "__init__.py")
+    fake.__path__ = [str(other / "dsh_blender_runtime")]
+    saved = sys.modules.get("dsh_blender_runtime")
+    sys.modules["dsh_blender_runtime"] = fake
     try:
         session = settings_apply.SettingsSession()
         ack, pending = session.apply_payload(_payload(root))
@@ -141,9 +141,9 @@ def test_imported_package_must_live_under_the_declared_root(tmp_path):
         assert pending == {}
     finally:
         if saved is None:
-            sys.modules.pop("dsh_runtime", None)
+            sys.modules.pop("dsh_blender_runtime", None)
         else:
-            sys.modules["dsh_runtime"] = saved
+            sys.modules["dsh_blender_runtime"] = saved
 
 
 def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
@@ -194,7 +194,7 @@ def test_loaded_versions_come_from_sys_modules(tmp_path):
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         session.apply_payload(_payload(root))
-        importlib.import_module("dsh_runtime.core.one")
+        importlib.import_module("dsh_blender_runtime.core.one")
         ack, _pending = session.apply_payload(_payload(root))
     assert ack["loaded_versions"] == {"one": "1.0.0"}
     # Disk still reports both modules; the ack keeps the two sides distinct.
@@ -229,6 +229,24 @@ def test_sys_path_dedupe_is_normalised(tmp_path):
     assert stale_entries == []
     assert blocked_entries == []
     assert os.path.normcase(os.path.normpath(sys.path[0])) == os.path.normcase(os.path.normpath(str(root)))
+
+
+def test_cleanup_removes_stale_package_roots(tmp_path):
+    """Old and new package roots are both stale once *current* is installed."""
+    current = _make_package(tmp_path / "current")
+    old_root = _make_package(tmp_path / "old" / "py")
+    new_root = _make_package(tmp_path / "new" / "python")
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    with _CleanSysModules():
+        sys.path[:0] = [str(old_root), str(new_root), str(unrelated), str(current)]
+        session = settings_apply.SettingsSession()
+        session.apply_payload(_payload(current))
+        normalized = [os.path.normcase(os.path.normpath(entry)) for entry in sys.path]
+        for stale in (old_root, new_root):
+            assert os.path.normcase(os.path.normpath(str(stale))) not in normalized
+        assert os.path.normcase(os.path.normpath(str(current))) in normalized
+        assert os.path.normcase(os.path.normpath(str(unrelated))) in normalized
 
 
 def test_install_fails_when_the_root_has_no_package(tmp_path):
@@ -284,7 +302,7 @@ def _load_paths_live():
     import importlib.util
     from pathlib import Path
 
-    file = Path(__file__).resolve().parents[3] / "py" / "dsh_runtime" / "_paths_live.py"
+    file = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime" / "_paths_live.py"
     spec = importlib.util.spec_from_file_location("paths_live_under_test", file)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -508,9 +526,9 @@ def test_stale_tree_lists_modules_whose_disk_version_moved(tmp_path):
     session = settings_apply.SettingsSession()
     with _CleanSysModules():
         first, _ = session.apply_payload(_payload(root))
-        importlib.import_module("dsh_runtime.core.one")
+        importlib.import_module("dsh_blender_runtime.core.one")
         assert first["runtime"]["stale_tree"] == []
-        (root / "dsh_runtime" / "core" / "one.py").write_text(
+        (root / "dsh_blender_runtime" / "core" / "one.py").write_text(
             '"""one.""""'"'"'\n__version__ = "1.1.0"\n'"'"'"', encoding="utf-8"
         )
         second, _ = session.apply_payload(_payload(root))

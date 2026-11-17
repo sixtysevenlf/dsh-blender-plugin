@@ -2,11 +2,11 @@
   "version": 1,
   "generated": [
     "runtime/transport/gateway-schema.generated.ts",
-    "extension/dsh_blender_bridge/gateway_schema.py"
+    "blender/addon/dsh_blender_bridge/gateway_schema.py"
   ],
   "addon": {
     "protocol": 13,
-    "version": "2.1.0",
+    "version": "2.1.1",
     "kinds": [
       "user-gui",
       "virtual-gui"

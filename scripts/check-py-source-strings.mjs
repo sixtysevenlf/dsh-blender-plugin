@@ -4,7 +4,7 @@
 // 3.1/3.2 之前 `runtime/paths.ts` 用 135 行字符串拼 `PATH_HELPERS`，改一行 Python 要动
 // TS、没有语法检查、也没法单测。搬走之后这条门禁防止同类退化：任何 `.ts` 里出现
 // ≥ MIN_LINES 行的单引号字符串数组、且内容像 Python（`def` / `import` / `print(` /
-// `for ` / `if ` / 注释），又紧跟 `.join('\n')`，就要求迁到 `py/dsh_runtime/` 下的真实模块。
+// `for ` / `if ` / 注释），又紧跟 `.join('\n')`，就要求迁到 `blender/python/dsh_blender_runtime/` 下的真实模块。
 //
 // 例外是真正「必须被注入到别的进程」的引导/预置脚本（内核引导、渲染通道探针），
 // 它们在 ALLOWED 里列名并写明理由。
@@ -47,7 +47,7 @@ export const ALLOWED = new Map([
   ],
   [
     'runtime/vision/installer.ts',
-    'OpenCV 安装探针在 venv 里跑（pip / 版本检查），那时 dsh_runtime 还不可导入。',
+    'OpenCV 安装探针在 venv 里跑（pip / 版本检查），那时 dsh_blender_runtime 还不可导入。',
   ],
   ['runtime/vision/python-detect.ts', '解释器探测脚本在选 Python 之前执行，同理不能依赖包根。'],
 ])
@@ -118,7 +118,7 @@ export function check(root = ROOT) {
     for (const block of blocks) {
       failures.push(
         `${rel}:${block.line} 有 ${block.length} 行 Python 源码字符串（.join('\\n') 拼接）——` +
-          '迁到 py/dsh_runtime/ 下的真实模块，或在 scripts/check-py-source-strings.mjs 的 ALLOWED 里写明理由',
+          '迁到 blender/python/dsh_blender_runtime/ 下的真实模块，或在 scripts/check-py-source-strings.mjs 的 ALLOWED 里写明理由',
       )
     }
   }

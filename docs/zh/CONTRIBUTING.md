@@ -14,7 +14,7 @@ AGENTS.md 说明各层怎么拼在一起、什么算“装好了”，以及命�
 - **文档**：两个 README、`docs/`、架构说明，以及 `skills/blender-modeling/` 下的随包 skill。面向用户的
   中文指南保持中文；面向 AI 的文档保持英文。
 - **测试**：能复现真实 bug 的失败测试，比没有测试的修复更有价值。
-- **代码**：`src/`（TypeScript 宿主侧）、`runtime/`（后端）、`extension/`（Blender 侧）。
+- **代码**：`src/`（TypeScript 宿主侧）、`runtime/`（后端）、`blender/addon/`（Blender 侧）。
 
 ## 开 issue 之前
 
@@ -88,7 +88,7 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 | `src/` | 插件宿主侧的 TypeScript 源码，按 tools、host、plan、contracts 拆分 |
 | `lib/` | 构建产物——生成物，3.0.0 起不入库，不要手改 |
 | `runtime/` | 后端：engine、server、catalog、worker、无头 runner、Python 领域包 |
-| `extension/` | Blender addon 包——唯一受支持的 addon |
+| `blender/addon/` | Blender addon 包——唯一受支持的 addon |
 | `skills/` | 随包的 `blender-modeling` skill，自动注册 |
 | `tests/` | 单元、契约、集成、端到端四层；见 [tests/README.md](../../tests/README.md) |
 | `docs/` | 用户指南（中文）、架构说明、重构规格与证据包 |
@@ -103,9 +103,9 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 
 ## 边界规则
 
-- 每个已入库的 Python 文件都必须落在静态根之一：`py/dsh_runtime`、`tests`、
-  `extension/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
-  登记到 `py/dsh_runtime/modules.json` 和 `pyproject.toml` 的 import-linter layers 契约。
+- 每个已入库的 Python 文件都必须落在静态根之一：`blender/python/dsh_blender_runtime`、`tests`、
+  `blender/addon/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
+  登记到 `blender/python/dsh_blender_runtime/modules.json` 和 `pyproject.toml` 的 import-linter layers 契约。
 - `npm run check:python-static` 会拒绝落在这些根之外的已入库文件，以及不存在的 pyright include。
   `npm run check:python-imports` 运行 import-linter 契约：runtime 五个域互相独立且穷尽检查，addon 已声明
   的边保持禁止。
@@ -158,7 +158,7 @@ environment 配置 required reviewers，保护 `v*` tag。npm 发布使用 trust
 
 ## 许可
 
-宿主插件与仓库代码使用 [BSD-3-Clause](../../LICENSE)。随包的 Blender 扩展位于 [`extension/`](../../extension/)，
-按 GPL-3.0-or-later 分发（见 [extension/LICENSE](../../extension/LICENSE)）；它是 MIT 上游的衍生版本，
-归属声明见 [extension/NOTICE](../../extension/NOTICE)。提交贡献即表示你同意按所修改组件的许可证授权。
+宿主插件与仓库代码使用 [BSD-3-Clause](../../LICENSE)。随包的 Blender 扩展位于 [`blender/addon/`](../../blender/addon/)，
+按 GPL-3.0-or-later 分发（见 [blender/addon/LICENSE](../../blender/addon/LICENSE)）；它是 MIT 上游的衍生版本，
+归属声明见 [blender/addon/NOTICE](../../blender/addon/NOTICE)。提交贡献即表示你同意按所修改组件的许可证授权。
 请保持尊重、假定善意；设计分歧没问题，人身攻击不行。

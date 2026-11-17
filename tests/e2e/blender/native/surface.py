@@ -30,7 +30,7 @@ def call(op, *args, **kw):
 def _safe(op, *args, **kw):
     try:
         if API is None:
-            return {"ok": False, "error": "dsh_runtime.geometry.surface 不存在"}
+            return {"ok": False, "error": "dsh_blender_runtime.geometry.surface 不存在"}
         return call(op, *args, **kw)
     except Exception as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300])}
@@ -108,7 +108,7 @@ def test_surface(ctx):
     global _CTX
     _CTX = ctx
     if API is None:
-        return {"ok": False, "error": "dsh_runtime.geometry.surface 不存在（preload 带 surface）", "evidence": EVID}
+        return {"ok": False, "error": "dsh_blender_runtime.geometry.surface 不存在（preload 带 surface）", "evidence": EVID}
     user_before = sorted(str(o.name) for o in bpy.data.objects
                          if not str(o.name).startswith("__surface_eval_"))
     prev_scale = float(bpy.context.scene.unit_settings.scale_length)

@@ -15,7 +15,7 @@ dsh-blender.config.json
 # 本地打包产物（已提交的扩展 zip 除外）
 *.tgz
 *.zip
-!extension/dsh_blender_bridge.zip
+!blender/addon/dsh_blender_bridge.zip
 !tests/fixtures/addon/*.zip
 
 # 本地日志与桌面系统文件

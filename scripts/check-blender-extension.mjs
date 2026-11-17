@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ZIP = path.join(ROOT, 'extension', 'dsh_blender_bridge.zip')
+const ZIP = path.join(ROOT, 'blender', 'addon', 'dsh_blender_bridge.zip')
 
 function fail(message) {
   console.error('check-blender-extension: ' + message)

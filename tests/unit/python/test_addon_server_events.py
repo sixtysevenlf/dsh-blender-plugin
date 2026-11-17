@@ -13,7 +13,7 @@ import bpy_stub
 
 bpy_stub.install()
 
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 
 
 class _Connection:

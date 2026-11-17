@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const PY = path.join(ROOT, 'py', 'dsh_runtime')
+const PY = path.join(ROOT, 'blender', 'python', 'dsh_blender_runtime')
 const manifest = JSON.parse(readFileSync(path.join(PY, 'modules.json'), 'utf8'))
 const failures = []
 const packaged = new Set((manifest.packages || []).map(String))
@@ -28,14 +28,16 @@ for (const domain of manifest.domains || []) {
   if (!existsSync(path.join(dir, '__init__.py')))
     failures.push('domain ' + domain + ': missing __init__.py')
 }
-for (const dir of [path.join(ROOT, 'runtime'), path.join(ROOT, 'py')]) {
+for (const dir of [path.join(ROOT, 'runtime'), path.join(ROOT, 'blender', 'python')]) {
   if (!existsSync(dir)) continue
   const flat = readdirSync(dir).filter((f) => f.endsWith('.py'))
   if (flat.length) failures.push(path.relative(ROOT, dir) + '/*.py not empty: ' + flat.join(', '))
 }
-const pkgSiblings = readdirSync(path.join(ROOT, 'py')).filter((f) => f !== 'dsh_runtime')
+const pkgSiblings = readdirSync(path.join(ROOT, 'blender', 'python')).filter(
+  (f) => f !== 'dsh_blender_runtime',
+)
 if (pkgSiblings.length)
-  failures.push('py/ must contain only dsh_runtime/: ' + pkgSiblings.join(', '))
+  failures.push('blender/python/ must contain only dsh_blender_runtime/: ' + pkgSiblings.join(', '))
 if (!/modules\.json/.test(readFileSync(path.join(ROOT, 'runtime', 'paths.ts'), 'utf8'))) {
   failures.push('runtime/paths.ts does not reference modules.json')
 }

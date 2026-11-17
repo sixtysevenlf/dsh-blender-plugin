@@ -85,7 +85,7 @@ def test_visualreport(ctx):
     K = ctx.K
     t_start = time.perf_counter()
     api = api_of(K, "render.visualreport")
-    check("dsh_runtime.render.visualreport 已注册", api is not None, "preload 要带 visualreport")
+    check("dsh_blender_runtime.render.visualreport 已注册", api is not None, "preload 要带 visualreport")
     if api is None:
         return finish(t_start)
     qc_on = (api_of(K, "render.qc") is not None)

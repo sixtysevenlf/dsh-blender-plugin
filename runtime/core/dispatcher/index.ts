@@ -3,7 +3,7 @@ export interface PlanCallDeps {
   SESSION_NAME: string
   addon: import('../../transport/probes.js').AddonClient
   jobStart: (opts: Record<string, unknown>) => Record<string, unknown>
-  /** 地址 → 一行 `import sys;sys.path.insert(0,<包根>);import dsh_runtime.<d>.<m>`（作业/无头前导用）。 */
+  /** 地址 → 一行 `import sys;sys.path.insert(0,<包根>);import dsh_blender_runtime.<d>.<m>`（作业/无头前导用）。 */
   pyImportExpr: (addr: string) => string
 }
 

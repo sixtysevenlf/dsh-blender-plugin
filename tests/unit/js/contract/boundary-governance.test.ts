@@ -21,7 +21,7 @@ describe('python import boundary governance', () => {
   it('declares runtime domains, addon assets, and addon panels contracts', () => {
     const text = read(PYPROJECT)
     expect(text).toContain('[tool.importlinter]')
-    expect(text).toContain('root_packages = ["dsh_runtime", "dsh_blender_bridge"]')
+    expect(text).toContain('root_packages = ["dsh_blender_runtime", "dsh_blender_bridge"]')
     expect(text).toContain('include_external_packages = true')
 
     const blocks = contracts(text)
@@ -32,7 +32,7 @@ describe('python import boundary governance', () => {
     )
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
-    expect(runtime).toContain('containers = ["dsh_runtime"]')
+    expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
     // 4.1：core 是底层，五个应用域可以 import core，但应用域之间互不 import。
     expect(runtime).toContain(
       'layers = ["animation | assembly | export | geometry | render", "core"]',

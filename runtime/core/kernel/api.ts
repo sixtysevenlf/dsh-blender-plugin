@@ -6,7 +6,7 @@ import type { AddonClient } from '../../transport/probes.js'
 
 /**
  * 3.1 起 Python 模块只有一条装载通路：包根在 `sys.path` 上，`K.api("<domain>.<module>")`
- * 按 `py/dsh_runtime/modules.json` import 模块、取模块级 `API`。
+ * 按 `blender/python/dsh_blender_runtime/modules.json` import 模块、取模块级 `API`。
  * 这里只留下与「内核会话」相关、但**不注入源码**的三件事：读源码（示例/诊断用）、
  * 解析脚本路径、取场景 epoch。
  */
@@ -17,7 +17,7 @@ export interface KernelDeps {
 
 export type KernelIoDeps = KernelDeps
 
-/** 读 py/dsh_runtime 下的模块源码（诊断、示例、证据用；不再用于注入）。 */
+/** 读 blender/python/dsh_blender_runtime 下的模块源码（诊断、示例、证据用；不再用于注入）。 */
 export function readModuleSource(name: string): string {
   return fs.readFileSync(pyModuleFile(name), 'utf8')
 }
@@ -61,12 +61,12 @@ export function pyModuleNameOf(addr: unknown): string {
           .join(', ') +
         '）',
     )
-  return 'dsh_runtime.' + domain + '.' + name
+  return 'dsh_blender_runtime.' + domain + '.' + name
 }
 
 /**
  * 非握手进程（headless / 子进程 / worker）自装包根用的一行 Python：
- * `--python-expr "import sys;sys.path.insert(0,<包根>);import dsh_runtime.<d>.<m>"`。
+ * `--python-expr "import sys;sys.path.insert(0,<包根>);import dsh_blender_runtime.<d>.<m>"`。
  * 包根按 Blender 进程侧的形态给（Windows 盘符或 UNC），字符串用 JSON 转义（对 Python 也合法）。
  * 地址先按 modules.json 校验：拼错的 preload 在宿主侧就报，而不是在 Blender 里变成
  * ImportError 或（更糟）静默少装一个模块。

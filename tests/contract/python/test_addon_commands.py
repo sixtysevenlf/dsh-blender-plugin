@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-ADDON_ROOT = ROOT / "extension" / "dsh_blender_bridge"
+ADDON_ROOT = ROOT / "blender" / "addon" / "dsh_blender_bridge"
 
 EXPECTED_COMMANDS = {
     "get_scene_info",

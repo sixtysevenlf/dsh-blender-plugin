@@ -65,7 +65,7 @@ describe('check', () => {
     const result = check(root)
     expect(result.failures).toHaveLength(1)
     expect(result.failures[0]).toContain('runtime/core/new_probe.ts:2')
-    expect(result.failures[0]).toContain('py/dsh_runtime/')
+    expect(result.failures[0]).toContain('blender/python/dsh_blender_runtime/')
   })
 
   it('lets a registered file through', () => {

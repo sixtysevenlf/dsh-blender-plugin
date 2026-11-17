@@ -9,8 +9,8 @@ import bpy_stub
 
 bpy_stub.install()
 
-presence_draw = importlib.import_module("extension.dsh_blender_bridge.presence_draw")
-presence_frustum = importlib.import_module("extension.dsh_blender_bridge.presence_frustum")
+presence_draw = importlib.import_module("blender.addon.dsh_blender_bridge.presence_draw")
+presence_frustum = importlib.import_module("blender.addon.dsh_blender_bridge.presence_frustum")
 
 
 def tearDown_function():

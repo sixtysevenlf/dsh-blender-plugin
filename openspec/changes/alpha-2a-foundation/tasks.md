@@ -493,7 +493,7 @@
 
   Acceptance: 注入 import "../../lib/runtime/x.js" 后 eslint 报错；bridge 例外不存在且 `git grep runtime-bridge -- eslint.config.mjs` 无命中；shared 不能被 src/runtime 反向 import；lint 绿。
 
-- [ ] 2.5 原子迁移 blender/、改包名、升 2.1.1、重建 zip
+- [x] 2.5 原子迁移 blender/、改包名、升 2.1.1、重建 zip
 
   Goal: blender/python 与 blender/addon 成为唯一布局；包名 dsh_blender_runtime；addon 身份 2.1.1；2.1.0 只作为 legacy fixture；所有消费者同批更新。
 
