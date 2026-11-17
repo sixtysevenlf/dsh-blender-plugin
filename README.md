@@ -207,7 +207,7 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 - Python tests need a virtualenv with `pytest` (created by `npm run setup:dev`). Tests auto-detect
   `.venv`; point `PYTHON` at another interpreter when needed (`PYTHONIOENCODING=utf-8` and
   `PYTHONUTF8=1` on Windows); tests import the TypeScript sources directly.
-- The canonical command table — build, typecheck, test, lint, pack — is
+- The complete signal is `npm run gate` (exit 0 pass, 1 fail, 3 blocked). The canonical command table — build, typecheck, test, lint, pack — is
   [`AGENTS.md` §1](AGENTS.md#1-commands-single-source). `lib/` is rebuilt from `runtime/` and `src/`; never hand-edit it.
 - Test layers, fixtures, and per-layer commands: [`tests/README.md`](tests/README.md).
 - Contribution workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/zh/CONTRIBUTING.md`](docs/zh/CONTRIBUTING.md).

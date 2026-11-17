@@ -90,13 +90,12 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 | `runtime/` | 后端：engine、server、catalog、worker、无头 runner、Python 领域包 |
 | `extension/` | Blender addon 包——唯一受支持的 addon |
 | `skills/` | 随包的 `blender-modeling` skill，自动注册 |
-| `tests/` | 单元、集成、端到端三层；见 [tests/README.md](../../tests/README.md) |
+| `tests/` | 单元、契约、集成、端到端四层；见 [tests/README.md](../../tests/README.md) |
 | `docs/` | 用户指南（中文）、架构说明、重构规格与证据包 |
 
 ## 测试
 
-分层和各层命令见 [tests/README.md](../../tests/README.md)。迭代时跑与改动对应的那一层，开 PR 前跑完整的
-PR 门禁。大多数测试既不需要 Blender 也不需要 GUI；端到端层需要，且只在打标签和发布候选时跑，不进入
+分层（Unit、Contract、Integration、End-to-end）与各层命令见 [tests/README.md](../../tests/README.md)。迭代时跑与改动对应的那一层，开 PR 前跑 `npm run gate`（完整的 PR 门禁）。大多数测试既不需要 Blender 也不需要 GUI；端到端层需要，且只在打标签和发布候选时跑，不进入
 每次 PR。
 
 测试失败是信息。不要用 skip、重试或放宽断言让它变绿；修因，或者报告。flaky 测试要有 issue、owner
@@ -112,7 +111,7 @@ PR 门禁。大多数测试既不需要 Blender 也不需要 GUI；端到端层�
   的边保持禁止。
 - TypeScript 边界在 `eslint.config.mjs`：每个 `src` / `runtime` 目录和根级文件类别都登记为
   element 或 file category，`boundaries/dependencies` 默认拒绝。新增目录、根级文件或跨 element 的 import，
-  必须在同一次改动里补声明和矩阵策略；`npm run lint` 强制执行，`src/client/**/*.js` 有独立配置块。
+  必须在同一次改动里补声明和矩阵策略；`npm run gate` 强制执行，`src/client/**/*.js` 有独立配置块。
 - `src` 不得直接 import `lib/runtime` 内部模块；只有 `src/host/runtime-bridge.ts` 例外。
 - 不提供按文件豁免。边界挡住某个 import 时，改 import 或登记真实允许的边；不要为单个文件加白名单。
 

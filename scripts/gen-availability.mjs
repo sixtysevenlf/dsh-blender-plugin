@@ -12,7 +12,7 @@
  *   - runtime/core/availability-schema.generated.ts
  *   - py/dsh_runtime/core/availability_schema.py
  *
- * scripts/check-availability-schema.mjs (npm run check:availability) fails when
+ * scripts/check-availability-schema.mjs (`node scripts/check-availability-schema.mjs`) fails when
  * a generated file is missing, stale, or hand-edited.
  */
 import crypto from 'node:crypto'

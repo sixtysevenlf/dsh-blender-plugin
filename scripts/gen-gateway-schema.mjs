@@ -10,7 +10,7 @@
  *   - runtime/transport/gateway-schema.generated.ts
  *   - extension/dsh_blender_bridge/gateway_schema.py
  *
- * scripts/check-gateway-schema.mjs (npm run check:gateway-schema) fails when a
+ * scripts/check-gateway-schema.mjs (`node scripts/check-gateway-schema.mjs`) fails when a
  * generated file is missing, stale, or hand-edited.
  */
 import crypto from 'node:crypto'

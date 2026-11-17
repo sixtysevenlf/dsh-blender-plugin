@@ -97,14 +97,14 @@ a frame (headless-only route).
 | `runtime/` | Backend: engine, server, catalog, worker, headless runner, Python domains |
 | `extension/` | The Blender addon package — the only supported addon |
 | `skills/` | The bundled `blender-modeling` skill, registered automatically |
-| `tests/` | Unit, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |
+| `tests/` | Unit, contract, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |
 | `scripts/` | Developer build/check/test tooling; see [scripts/README.md](scripts/README.md) |
 | `docs/` | User guides (Chinese), the architecture guide, the refactor specification, and evidence packs |
 
 ## Tests
 
 The layers and their commands are described in [tests/README.md](tests/README.md). Run the layer that
-matches your change while iterating, and the full pull-request gate before opening a pull request. Most
+matches your change while iterating, and `npm run gate` (the full pull-request gate) before opening a pull request. Most
 tests need neither Blender nor a GUI; the end-to-end layer does, and it runs on labels and release
 candidates rather than on every pull request.
 
@@ -123,7 +123,7 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 - TypeScript boundaries live in `eslint.config.mjs`: every `src` / `runtime` directory and root-file
   category is registered as an element or file category, and `boundaries/dependencies` defaults to
   disallow. A new directory, root file, or cross-element import needs a declaration and a matrix
-  policy in the same change. `npm run lint` enforces it; `src/client/**/*.js` has its own block.
+  policy in the same change. `npm run gate` enforces it; `src/client/**/*.js` has its own block.
 - `src` may not import `lib/runtime` internals; only `src/host/runtime-bridge.ts` is exempt.
 - There are no per-file waivers. If a boundary blocks an import, change the import or register a real
   allowed edge; do not add an allowlist entry for one file.

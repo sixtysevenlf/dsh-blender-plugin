@@ -253,7 +253,7 @@ for (const c of cycles) failures.push('import 环: ' + c.join(' -> '))
 // ---------- ⑤ 生产源码单文件行预算 ----------
 // src 与 runtime 的 TypeScript、addon 的 Python 单文件 ≤600 行；
 // 例外只来自 config/exceptions.json 的 kind=file-budget 条目（reason/owner/reviewBy
-// 由 check:exceptions 校验），脚本内不再维护内联白名单。runtime/ext 是第三方
+// 由 exceptions gate row 校验），脚本内不再维护内联白名单。runtime/ext 是第三方
 // 生成代码，不在本预算范围。py/dsh_runtime 的 Blender 侧脚本库
 // 使用 1000 行预算（单体函数本身较宽），同样禁止继续膨胀。
 const LINE_BUDGET = 600
@@ -291,7 +291,7 @@ walkSource(path.join(ROOT, 'src'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'runtime'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'extension'), rawBudgetFiles, ['.py'])
 // 生成文件（头行声明 AUTO-GENERATED）是 config/routing.json 的派生产物，由
-// check:routes 校验新鲜度；它们不是手工生产源码，不参与行预算，否则每次扩表
+// routes gate row 校验新鲜度；它们不是手工生产源码，不参与行预算，否则每次扩表
 // 都要改一次脚本白名单。
 const GENERATED_HEADER = '// AUTO-GENERATED FILE'
 const isGeneratedSource = (file) => {

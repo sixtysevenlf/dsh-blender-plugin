@@ -349,7 +349,7 @@
 
   Acceptance: --report 在当前树 exit 0 并列出命中的历史文件；--blocking 对一份临时含 extension.dsh_blender_bridge 的文本 exit 1；分段 path.join 写法也能命中；裸 py/ 能命中 py/dsh_runtime 但不误报 copy/；docs/adr 下的旧 token 被 allowlist，docs/architecture.md 只有含 “Superseded by ADR-” 的行被放行，归档后的 openspec/specs/repo-gates 与 repo-architecture 两个主 spec 被 allowlist；tests/e2e/addon_extension_install.mjs 的两类历史 tag 行被放行；openspec/specs 下两个 repo spec 路径被放行，而其他 spec 路径的临时文件仍 exit 1（不是整目录放行）；check-doc-paths 对同一组 historical docs 也跳过幽灵路径；gate 有 old-paths 行。1.12 结束时 --blocking 仍为 1 是预期，不得为让它变绿而提前把 gate 行改成 --blocking；模式切换只在 2.5 Step 7。
 
-- [ ] 1.13 文档：gate、四层、coverage、fixture
+- [x] 1.13 文档：gate、四层、coverage、fixture
 
   Goal: 人类与后续 agent 只读制品即可执行 gate 与测试，不再从 workflow 猜命令。
 

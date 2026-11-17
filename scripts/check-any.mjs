@@ -87,13 +87,19 @@ for (const file of files) {
 
 if (!total) {
   console.log(
-    'check:any PASS — ' + String(files.length) + ' files, 0 explicit any in src/ and runtime/',
+    'explicit-any gate PASS — ' +
+      String(files.length) +
+      ' files, 0 explicit any in src/ and runtime/',
   )
   process.exit(0)
 }
 
 console.error(
-  'check:any FAIL — ' + String(total) + ' explicit any in ' + String(results.length) + ' files:',
+  'explicit-any gate FAIL — ' +
+    String(total) +
+    ' explicit any in ' +
+    String(results.length) +
+    ' files:',
 )
 for (const { file, hits } of results) {
   console.error('  ' + file)

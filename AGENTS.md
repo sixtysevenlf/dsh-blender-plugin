@@ -15,6 +15,7 @@ Every other document links here instead of repeating commands.
 
 | Task                               | Command                                                                                                                     |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Full gate / format check           | `npm run gate` (exit 0/1/3; `--list`; `--only id[,id]`) / `npm run format:check`                                             |
 | Install dependencies               | `npm run setup:dev` (npm ci + fake-bpy stubs + venv; bare `npm ci --legacy-peer-deps` is the CI minimal path)               |
 | Build `runtime/` + `src/` → `lib/` | `npm run build` (optional `DSH_CHECKOUT` links DSH host packages)                                                           |
 | Build / verify the addon extension | `npm run build:extension` / `npm run check:extension`                                                                       |
@@ -24,7 +25,6 @@ Every other document links here instead of repeating commands.
 | Contract tests                     | `npm run test:contract`                                                                                                     |
 | Full suite (Vitest + pytest)       | `npm test`                                                                                                                  |
 | Python tests only                  | `npm run test:python` with `PYTHON=/path/to/venv/python`                                                                    |
-| Full gate / format check           | `npm run gate` / `npm run format:check`                                                                                     |
 | Python static gate                 | `npm run check:python-static` (ruff + scope admission + pure-logic pyright; no allowlist)                                   |
 | Python import boundaries           | `npm run check:python-imports` (import-linter; contracts in `pyproject.toml`)                                               |
 | Package contents check             | `npm pack --dry-run`                                                                                                        |

@@ -34,7 +34,7 @@ tests, and migration notes in the same change.
 
 src/index.ts is entry-only. It exports the plugin API (from src/plugin.ts) and the frame cache
 helpers, and wires the host modules; it must not grow feature logic. Its export set is registered in
-`config/facades.json` and enforced by `npm run check:no-shims` (see
+`config/facades.json` and enforced by the no-shims gate row (see
 [Public facades and the dual entry](#public-facades-and-the-dual-entry)). The rest of the tree is
 split by responsibility:
 
@@ -94,7 +94,7 @@ The build has exactly two public facades, one per entry:
   is dead code and is removed in the same change.
 
 `config/facades.json` is the checked-in machine-readable inventory: each facade file, its exports, and
-for each export the consumer files that use it. `npm run check:no-shims` enforces the registry: the
+for each export the consumer files that use it. The no-shims gate row enforces the registry: the
 facade set is exactly the two files, every export is registered with at least one consumer file that
 mentions it, an unregistered export fails the gate, a stale registration fails, wildcard exports are
 rejected, and the retired list cannot come back. Curation is a review step, not script-generated:
@@ -281,7 +281,7 @@ declares two exceptions by name: `nonAddresses` (loaders/guards with no module-l
 (modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths.ts`,
 `offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
 hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
-module with a package on disk (or the reverse) fails `npm run check:runtime-layout`.
+module with a package on disk (or the reverse) fails the runtime-layout gate row.
 
 A public module keeps the stable name at `py/dsh_runtime/<domain>/<name>/__init__.py` (the 14 original
 facades are packages; single-file modules such as `core/planner` or `geometry/generator` keep the
@@ -331,7 +331,8 @@ rendering a second editor.
 - npm run build regenerates the route tables from config/routing.json, then compiles runtime, host,
   and client.
 - lib/ is generated and is not committed.
-- prepack builds lib/; CI's check:build verifies the artifact.
+- prepack builds lib/; the build-check gate row verifies the artifact.
+- CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
 - npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
 - The extension zip is built from extension/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
@@ -345,11 +346,19 @@ or a venv/node_modules tree.
 
 Three layers, with a different job each:
 
-- Unit: Vitest and pytest, no Blender, no network, no real display. Host uses fake DSH/addon; Python
-  uses fake bpy stubs for type checking and pure logic only.
-- Integration: real backend HTTP and in-memory or fake addon; route, lease, job, and contract behavior.
+- Unit: Vitest and pytest under `tests/unit`, excluding the contract directories; no Blender, no
+  network, no real display. Host uses fake DSH/addon; Python uses fake bpy stubs for pure logic.
+- Contract: `tests/contract`, `tests/unit/js/contract`, and `tests/contract/python`. These freeze the
+  public surface from fixtures (`capability.lock.json`, `public-contract.json`) and may not read
+  hand-written source; generated-file reads are whitelisted by the scanner.
+- Integration: real backend HTTP and in-memory or fake addon; route, lease, job, and server behavior.
 - End-to-end: real Blender 4.2 LTS headless and GUI. The native runner loads modules inside Blender,
   resets the scene per test, writes JSON, and the host pytest launcher asserts the report.
+
+`scripts/checks/test-layers.mjs` owns the collection ranges and enforces the layer rules;
+`tests/expected-fail.json` is the owned ledger for existing violations. Every entry carries an owner
+and an expiry, `--write` preserves them, and `--check` fails on a new violation, a stale entry, an
+expired entry, or an unowned entry. `tests/README.md` documents the schema and lifecycle.
 
 Python static checks are part of the same quality surface: ruff over every tracked Python root
 (`py/dsh_runtime`, `tests`, `extension/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
@@ -363,25 +372,25 @@ These are the rules that protect the architecture:
 - 6 tools / 7 capabilities / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
-- src/index.ts stays entry-only; production files stay under the line budgets enforced by
-  check:structure.
+- src/index.ts stays entry-only; production files stay under the line budgets enforced by the
+  structure gate row.
 - The public surface is two registered facades (`src/index.ts`, `runtime/engine.ts`) whose exports and
-  consumers are inventoried in `config/facades.json`. `npm run check:no-shims` fails on an
+  consumers are inventoried in `config/facades.json`. The no-shims gate row fails on an
   unregistered facade export, a stale registration, a wildcard export, or a retired file that
   reappears; other multi-statement re-export barrels need a `kind=single-line-reexport` exception.
 - Functions target <=80 lines and never exceed 120. The 80-120 soft band is a registered debt
   ledger, not a warning: every band function has an entry in config/function-budget-allowlist.json
-  with a classification, a real reason, the class owner, and a future reviewBy. npm run
-  check:function-budget fails on an unregistered, unclassified, expired, or stale entry, and cannot
+  with a classification, a real reason, the class owner, and a future reviewBy. The function-budget
+  gate row fails on an unregistered, unclassified, expired, or stale entry, and cannot
   waive a function over 120 lines; the classes are dispatch-table, linear-pipeline, generated-catalog,
   orchestration, formatting, validation, parsing, and integration-io (see [Exceptions](#exceptions)).
 - py/dsh_runtime implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
   size exceptions live in config/exceptions.json (kind=file-budget, with reason/owner/reviewBy) and are
-  checked by npm run check:exceptions; the plan catalog data table runtime/catalog/data.ts is the
+  checked by the exceptions gate row; the plan catalog data table runtime/catalog/data.ts is the
   single registered one.
 - Every Python module is in modules.json; there are no flat shims and no second registry.
 - No explicit any in foundation host/runtime files; type debt is a ledger, not a whole-file exemption.
-- Coverage floors are enforced by check:coverage; E2E scenario coverage is separate from line coverage.
+- Coverage floors are enforced by the coverage-check gate row; E2E scenario coverage is separate from line coverage.
 - Every behavioral change needs a failing test first and evidence in the pull request.
 
 ### Static scope and import boundaries
@@ -443,8 +452,8 @@ The op surface has two derived data sources; neither is hand-maintained inside t
   `runtime/core/dispatcher/routes.generated.ts`, which starts with an AUTO-GENERATED header plus the
   source sha256. The host-side worker table was removed with the 3.1 worker plan channel: headless
   work belongs to `blender_run(kind="headless")`. `npm run build` regenerates the table and
-  `npm run check:routes` fails when a generated file is missing, stale, or hand-edited. Generated
-  tables are excluded from the size scanners and validated by `check:routes`.
+  the routes gate row fails when a generated file is missing, stale, or hand-edited. Generated
+  tables are excluded from the size scanners and validated by that row.
 - `config/contracts.json` is the catalog <-> Python link layer: family -> python api -> declared
   extraction of the literal dispatch table. `scripts/catalog_dispatch_keys.py` parses those tables
   with the Python ast module (no import, no bpy), and
@@ -459,8 +468,8 @@ The op surface has two derived data sources; neither is hand-maintained inside t
 Exceptions are owned at two levels; an unowned, expired, or stale entry fails a gate.
 
 `config/exceptions.json` is the path-level registry behind every known file exception in this guide.
-Each entry has `id`, `kind`, `path`, `reason`, `owner`, and `reviewBy`; `npm run
-check:exceptions` (part of `npm run lint`) rejects an unknown kind, a missing path, a duplicate id,
+Each entry has `id`, `kind`, `path`, `reason`, `owner`, and `reviewBy`; the exceptions gate row
+rejects an unknown kind, a missing path, a duplicate id,
 a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-budget`,
 `function-budget`, `python-static`, `single-line-reexport`, `facade-export`, `doc-path`,
 `matrix-row`, `python-private-import`. Twelve entries exist today: the `file-budget` one for
@@ -476,9 +485,9 @@ the source tree cannot drift apart.
 static-check waivers but currently has no entries because the static gate has no checked-in baseline.
 No `function-budget` entries are used: function-level debt is registered at the second level instead.
 
-`config/doc-links-baseline.json` is the document-side exception list: it freezes seven historical
+`config/doc-links-baseline.json` is the document-side exception list: it freezes five historical
 missing path refs (v2.3 host-contract and MIGRATIONS targets). While it accepts missing refs it must
-carry `review: {owner, reviewBy, reason}`; `npm run check:doc-paths -- --enforce` fails on a missing,
+carry `review: {owner, reviewBy, reason}`; the doc-path gate row runs with `--enforce` and fails on a missing,
 empty, or expired review, so the frozen links stay owned instead of becoming a silent allowlist.
 
 `config/function-budget-allowlist.json` is the function-level registry for the 80-120 line soft band.
@@ -486,7 +495,7 @@ Every band function has one entry keyed `file::name` with a `classification`, `r
 `owner`, and future `reviewBy` (current ledger: 2027-06-30). Classes and their owners:
 `dispatch-table` (runtime), `linear-pipeline` (runtime), `generated-catalog` (catalog),
 `orchestration` (runtime), `formatting` (host), `validation` (qa), `parsing` (host),
-`integration-io` (addon). `npm run check:function-budget` (also run by `npm run test:unit` and
+`integration-io` (addon). The function-budget gate row (also run by `npm run test:unit` and
 `npm run test:contract`) fails when a band function is unregistered, its classification is unknown,
 its owner differs from the class owner, its `reviewBy` has expired, or its entry went stale
 (registered but no longer in the band). Functions over 120 lines always fail and cannot be waived.
@@ -524,7 +533,7 @@ the measurement scale on the same tree (branch points 3934 -> 6567, executable l
 so the previous 73.2/68.7/70.4 floors were no longer comparable. Canonical CI run
 [41315467806](https://github.com/sixtysevenlf/dsh-blender-plugin/actions/runs/41315467806) at commit
 `8299acf` measured JS 71.91% lines / 55.99% branches / 69.5% functions and 67.698 changed lines
-against v2.6.2 (7724 changed / 2495 missing). Applying the unchanged rule (round down to 0.1pp,
+against the prior release tag (7724 changed / 2495 missing). Applying the unchanged rule (round down to 0.1pp,
 subtract 1.5pp) gives the current floors: lines 70.4, branches 54.4, functions 68, changed lines 66.1.
 This is a documented policy change required by the measurement-tool upgrade; no tests or modules were
 removed, and the previous "never below the prior floor" rule does not apply across a provider change.
@@ -542,9 +551,9 @@ policy; a floor must not be lowered without a documented policy change in this g
 | Addon is a package plus a deterministic zip | Reviewable modules and stable install artifact; users must remove the old single-file addon |
 | lib/ is generated, not committed | Review diffs stay clean; check:build and install smoke must verify the artifact |
 | Python domains plus one modules.json registry | One place to add a module; no flat shims or duplicate path maps |
-| Two registered public facades plus implementation packages | Stable host and runtime entry imports; every export needs a registered consumer, and an unregistered export fails check:no-shims |
+| Two registered public facades plus implementation packages | Stable host and runtime entry imports; every export needs a registered consumer, and an unregistered export fails the no-shims row |
 | File, function, and coverage budgets | Reviewable size and measured debt; exceptions need owner, reason, and expiry |
-| One routing table plus codegen; one catalog <-> Python link table | GUI and worker routes cannot drift from config/routing.json; check:routes rejects stale generated tables, and the parity test rejects undeclared dispatch drift |
+| One routing table plus codegen; one catalog <-> Python link table | GUI and worker routes cannot drift from config/routing.json; the routes row rejects stale generated tables, and the parity test rejects undeclared dispatch drift |
 
 ## 10. How to change safely
 

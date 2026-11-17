@@ -206,10 +206,11 @@ describe('pull request templates', () => {
 })
 
 describe('tests README', () => {
-  it('stays within the 80-line budget and describes three layers', () => {
-    expect(lineCount(TESTS_README)).toBeLessThanOrEqual(80)
-    for (const layer of ['Unit', 'Integration', 'End-to-end']) expect(TESTS_README).toContain(layer)
-    expect(TESTS_README).toContain('not** a fourth layer')
+  it('stays within the 120-line budget and describes four layers', () => {
+    expect(lineCount(TESTS_README)).toBeLessThanOrEqual(120)
+    for (const layer of ['Unit', 'Contract', 'Integration', 'End-to-end']) {
+      expect(TESTS_README).toContain(layer)
+    }
   })
 
   it('has no broken relative link', () => {

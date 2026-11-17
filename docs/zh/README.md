@@ -203,7 +203,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 - Python 测试需要装有 `pytest` 的虚拟环境（virtualenv，由 `npm run setup:dev` 创建）。测试会自动探测
   `.venv`；需要换解释器时用 `PYTHON` 指向别处（Windows 另设 `PYTHONIOENCODING=utf-8`、
   `PYTHONUTF8=1`）；测试直接导入 TypeScript 源码。
-- 命令的唯一事实源（构建、typecheck、测试、lint、打包）见
+- 完整门禁是 `npm run gate`（exit 0 通过、1 失败、3 阻塞）。命令的唯一事实源（构建、typecheck、测试、lint、打包）见
   [`AGENTS.md` §1](../../AGENTS.md#1-commands-single-source)；`lib/` 由 `src/` 重新构建，不要手改。
 - 测试分层、fixture 与各层命令：[`tests/README.md`](../../tests/README.md)。
 - 贡献流程：[English CONTRIBUTING](../../CONTRIBUTING.md) · [中文 CONTRIBUTING](./CONTRIBUTING.md)。

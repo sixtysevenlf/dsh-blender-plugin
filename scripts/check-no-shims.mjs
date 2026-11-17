@@ -13,7 +13,7 @@
  *     再导出 barrel 必须在 config/exceptions.json 里登记 kind='single-line-reexport'
  *     （不再维护脚本内联白名单）。已退役文件登记在 config/facades.json 的 retired。
  *
- * 用法：node scripts/check-no-shims.mjs（npm run check:no-shims）
+ * 用法：node scripts/check-no-shims.mjs（gate: finalization）
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'

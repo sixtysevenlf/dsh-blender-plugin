@@ -52,24 +52,24 @@ the npm package. They require a real Blender session.
 
 | Script                      | Purpose                                                                      | Main caller                                  | Writes                                   |
 | --------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------- |
-| check-any.mjs               | Explicit-any AST gate                                                        | npm run lint / check:any                     | stdout only                              |
+| check-any.mjs               | Explicit-any AST gate                                                        | gate: lint                                   | stdout only                              |
 | check-behavior-matrix.mjs   | Validate the behavior coverage matrix against live catalogs (tools, routes, addon commands, plan ops) | npm run test:matrix | coverage/matrix artifacts when requested |
 | check-build.mjs             | Verify lib/ is current and entry/client are synchronized                     | npm run check:build                          | stdout only                              |
 | check-coverage.mjs          | Single coverage gate: JS global/changed, critical/execution, Python, E2E     | npm run check:coverage                       | stdout only                              |
-| check-doc-paths.mjs         | Check doc links, commands, inbound links and nonexistent path refs; --enforce ratchets against config/doc-links-baseline.json (orphan list intentionally empty) | npm run check:doc-paths / check:finalization | stdout only |
-| check-exceptions.mjs        | Validate config/exceptions.json: kind enum, path exists, owned and unexpired | npm run lint / check:exceptions              | stdout only                              |
-| check-plan-ids.mjs          | Inventory plan-ID-shaped tokens; warn by default, --enforce ratchets against config/plan-id-baseline.json | npm run check:plan-ids | stdout only |
-| check-ports.mjs             | Reject the legacy 9877 Gateway default in current docs/config; tests, archives and migration history are exempt | npm run lint | stdout only |
-| check-routes.mjs            | Assert the generated route tables match config/routing.json byte for byte    | npm run check:routes / check:finalization    | stdout only                              |
-| check-function-budget.mjs   | File and function line budgets; 80-120 line functions register in config/function-budget-allowlist.json | check:function-budget / check:finalization | stdout only |
+| check-doc-paths.mjs         | Check doc links, commands, inbound links and nonexistent path refs; --enforce ratchets against config/doc-links-baseline.json (orphan list intentionally empty) | gate: lint                                   | stdout only |
+| check-exceptions.mjs        | Validate config/exceptions.json: kind enum, path exists, owned and unexpired | gate: lint                                   | stdout only                              |
+| check-plan-ids.mjs          | Inventory plan-ID-shaped tokens; warn by default, --enforce ratchets against config/plan-id-baseline.json | gate: lint                                   | stdout only |
+| check-ports.mjs             | Reject the legacy 9877 Gateway default in current docs/config; tests, archives and migration history are exempt | gate: lint                                   | stdout only |
+| check-routes.mjs            | Assert the generated route tables match config/routing.json byte for byte    | gate: finalization                           | stdout only                              |
+| check-function-budget.mjs   | File and function line budgets; 80-120 line functions register in config/function-budget-allowlist.json | gate: finalization                           | stdout only |
 | check-git-hygiene.mjs       | Ensure lib/ is untracked; requires a git checkout                            | npm run check:git-hygiene / CI               | stdout only                              |
-| check-no-shims.mjs          | No flat compatibility shims or retired dual-entry files; config/facades.json lists registered public facades | check:finalization | stdout only |
+| check-no-shims.mjs          | No flat compatibility shims or retired dual-entry files; config/facades.json lists registered public facades | gate: finalization                           | stdout only |
 | check-parity.mjs            | Contract/catalog/package parity snapshot                                     | npm run test:parity                          | stdout only                              |
 | check-python-imports.mjs    | import-linter contracts from pyproject.toml: runtime domains exhaustive, addon forbidden edges | npm run check:python-imports | stdout only |
 | check-python-static.mjs     | Ruff over every tracked Python root, scope admission, plus pure-logic pyright | npm run check:python-static                  | stdout only                              |
-| check-runtime-layout.mjs    | modules.json is the only Python module map; every module resolves            | check:finalization                           | stdout only                              |
-| check-structure.mjs         | Entry/file map, module budgets and import cycles                             | npm run check:structure / check:finalization | stdout only                              |
-| check-tsconfig-layout.mjs   | Every .ts file belongs to one project; four projects exist; references resolve; no retired config names | npm run lint | stdout only |
+| check-runtime-layout.mjs    | modules.json is the only Python module map; every module resolves            | gate: finalization                           | stdout only                              |
+| check-structure.mjs         | Entry/file map, module budgets and import cycles                             | gate: finalization                           | stdout only                              |
+| check-tsconfig-layout.mjs   | Every .ts file belongs to one project; four projects exist; references resolve; no retired config names | gate: lint                                   | stdout only |
 | engine-probe.sh             | Manual engine/HTTP probe; not part of the pytest or npm gate                 | manual                                       | none                                     |
 
 ### Typecheck and development utilities
@@ -83,7 +83,7 @@ the npm package. They require a real Blender session.
 
 ## Checked scripts and type coverage
 
-The following scripts are included in scripts/tsconfig.json and run through npm run typecheck:scripts:
+The following scripts are included in scripts/tsconfig.json and run through the typecheck-scripts gate row:
 
 - check-behavior-matrix.mjs
 - check-coverage.mjs
@@ -97,7 +97,7 @@ Build/test bootstrap scripts intentionally stay out of this config.
 
 ### TypeScript project layout
 
-`check-tsconfig-layout.mjs` runs from `npm run lint` and enforces four rules:
+`check-tsconfig-layout.mjs` runs from the lint gate row and enforces four rules:
 R1 every tracked `.ts`/`.mts`/`.cts` file (except `.d.ts`) belongs to exactly one project;
 R2 the four projects exist and the repository root has no `tsconfig.*.json`;
 R3 the config targets referenced by `scripts/build.mjs`, `package.json`, `scripts/ensure-build.mjs`
