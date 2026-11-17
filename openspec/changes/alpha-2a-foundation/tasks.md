@@ -471,7 +471,7 @@
 
   Acceptance: build 只执行一次 tsc -b + client；typecheck 的 -b 步骤无 --noEmit；四个旁路 script 不存在；tests/tsconfig composite:false；scripts tsconfig 覆盖新脚本；check-build 的产物断言临时 tsconfig 显式声明 target/module/moduleResolution/strict/types 与 outDir/declarationDir，composite:false 且 noEmit:false，不 extends 根 composite；类型检查的 noEmit 配置单独存在；check-build 与 layout 绿；gate 绿。
 
-- [ ] 2.4 ESLint 边界收敛到 lib/**
+- [x] 2.4 ESLint 边界收敛到 lib/**
 
   Goal: src/runtime 不得 import 任何 lib/ 路径；shared 元素、#shared 与 bridge 文件例外的删除已在 2.1 完成，本任务只把 lib 禁止范围扩到 lib/**。
 

@@ -394,9 +394,9 @@ export default defineConfig([
     },
   },
   {
-    // src never reaches into lib/: cross-process primitives come from shared/
-    // and the rest goes through host/backend or a contract.
-    files: ['src/**/*.ts'],
+    // src/runtime never reaches into lib/: cross-process primitives come from
+    // shared/ and the rest goes through a source module or a contract.
+    files: ['src/**/*.ts', 'runtime/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -404,12 +404,14 @@ export default defineConfig([
           patterns: [
             {
               group: [
-                'lib/runtime/**',
-                '../lib/runtime/**',
-                '../../lib/runtime/**',
-                '../../../lib/runtime/**',
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
               ],
-              message: 'src 不得直接 import lib：只允许通过 #shared 或源码模块。',
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
             },
           ],
         },

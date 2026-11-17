@@ -424,8 +424,10 @@ TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:
   `.js` specifiers to `.ts` before classification, so the matrix sees real targets.
 - `src/client/**/*.js` has its own lint block (browser globals, CommonJS, client element). It is not
   part of the TypeScript project.
-- `src` and `runtime` may not import `lib/` directly; cross-process primitives live in `shared/` and
-  are imported through `#shared`. The removed bridge exception is not coming back.
+- `src` and `runtime` may not import any `lib/` path directly; cross-process primitives live in
+  `shared/` and are imported through `#shared`. The `shared/` block is the mirror rule: it may import
+  node built-ins and shared-internal files, never `src/`, `runtime/`, or `lib/`. The removed bridge
+  exception is not coming back.
 - Adding a TypeScript directory or root file means registering it; adding a cross-element import means
   updating the matrix. There are no per-file waivers; the previous ad-hoc boundary checker is retired.
 
