@@ -407,7 +407,7 @@ blender/
 
 - **Codegen 成为新的单点。** 生成器 bug 会让所有消费者同时错 → 每个生成器有 golden 测试、`--check` 字节对拍、声明保持小 schema，不写 DSL；生成失败必须 fail closed。
 - **Python AST 注册表脆弱。** 只允许一种 `API = api({...})` 字面形态，生成器遇到未知形态报文件名与行号；characterization 覆盖 239 op；不允许“跳过并降级”。
-- **地址重命名波及 152 处 `K.api` 调用。** 先做 5a（解析器与生成器），再按 domain 迁移；每个 domain 一个提交；parity 与 preload 生成器同步；不接受 shim。
+- **地址重命名波及 178 处 `K.api` 调用。** 先做 5a（解析器与生成器），再按 domain 迁移；每个 domain 一个提交；parity 与 preload 生成器同步；不接受 shim。
 - **M4 作业竞态。** cancel 与 promote 的顺序问题按代码推断、未在真机复现 → 先写 characterization 固定现状，再改状态机；每步跑竞态测试。
 - **addon 线程与 zip 交付。** fake-bpy 只能证明纯逻辑；真实 bpy 行为在 e2e。命令声明与 handler 签名的校验在 addon 启动时做一次，失败即拒绝启动。
 - **esbuild 依赖。** 本机 npm registry 可达但默认 cache 在沙箱外 → `npm_config_cache` 指向 workspace；CI 已有网络；若安装失败，gate 失败而不是提交未验证 bundle。

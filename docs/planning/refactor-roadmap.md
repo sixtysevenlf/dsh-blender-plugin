@@ -22,13 +22,13 @@ Each change must be independently gate-green and revertable. A is deliberately b
 
 | Change | Scope | Capabilities | Size | Exit condition |
 |---|---|---|---|---|
-| `alpha-2a-foundation` | one gate table + workflow coverage; characterization; test-layer expected-fail; coverage/budget base; `shared/protocol` + `shared/platform`; project references; `py/dsh_runtime` -> `blender/python/dsh_blender_runtime`; `extension` -> `blender/addon`; addon 2.1.1 identity and 2.1.0 fixture; ADR D1-D15 | new `repo-gates`, `repo-architecture` | 19 tasks | local `npm run gate` equals CI; no source imports a `lib/` path; old Blender paths grep to zero; 2.1.1 zip committed |
+| `alpha-2a-foundation` | one gate table + workflow coverage; characterization; test-layer expected-fail; coverage/budget base; `shared/protocol` + `shared/platform`; project references; `py/dsh_runtime` -> `blender/python/dsh_blender_runtime`; `extension` -> `blender/addon`; addon 2.1.1 identity and 2.1.0 fixture; ADR D1-D15 | new `repo-gates`, `repo-architecture` | 19 tasks | local `npm run gate` equals CI; no source imports a `lib/` path; the old-path checker blocks; 2.1.1 zip committed |
 | `alpha-2b-runtime` | composition root `runtime/app.ts`; pure config; stores; RequestContext; `contracts/source|derived|generated`; generated routes/errors/settings/policy; one gate middleware; one Failure; generated settings interpreter; derived counts | new `repo-contracts`; modified `repo-architecture`, `blender/sessions`, `blender/availability`, `plan-op-dispatch` | 19 tasks | two apps in one process are isolated; import has no I/O; one route declaration updates runtime and client; one Failure code table in TS/Python |
 | `alpha-2c-execution` | one JobStore/state machine; merge queue/headless/jobs/ledger; one `/job` without `surface`; awaitable cancel; bounded logs/retention; ProcessSupervisor for nine spawn sites; vision single owner, bounded admission, `vision_busy` | modified `blender/job-queue`, `blender/vision`, `repo-architecture` | 9 tasks | cancel/promote race regression green; one job id; no orphan process; vision disposed once |
-| `alpha-2d-blender` | Python kernel/workflow/five domains; one dispatch/Result/address resolver; SessionFacts; implementation-wide digest; registry-derived ops/addresses; addon connection/session/dispatch/commands/state/ui; bounded queue; generated command table; presence message; code-based pause; 2.1.1 settings/manifest + strict host gate; retire `modules.json` | new `blender/addon-bridge`; modified `blender/python-modules`, `blender/addon-extension`, `blender/animation-analysis`, `plan-op-dispatch` | ~25 tasks | one dispatch; `_j`/`import *`/`_impl` gone; 25/26 commands unchanged; 2.1.0 rejected with reinstall fix; 2.1.1 accepted |
-| `alpha-2e-host-release` | host supervisor + gateway-client; typed tool schema/execute/present; generated action/output schema; web surface TS + single-file bundle; TUI shared core; DNN feature; package allowlist; docs/reference; plugin 3.1.0-alpha.2; clean-install smoke; e2e | new `repo-packaging`; modified `blender/tool-surface`, `blender/gateway`, `blender/plugin-home`, `blender/agent-presence-ui` | 16 tasks | one HTTP client; tool output validated; `npm pack` allowlist only; clean install loads entry/client; real-Blender e2e green |
+| `alpha-2d-blender` | Python kernel/workflow/five domains; one dispatch/Result/address resolver; SessionFacts; implementation-wide digest; registry-derived ops/addresses; addon connection/session/dispatch/commands/state/ui; bounded queue; generated command table; presence message; code-based pause; 2.1.1 settings/manifest behavior; retire `modules.json` | new `blender/addon-bridge`; modified `blender/python-modules`, `blender/addon-extension`, `blender/animation-analysis`, `plan-op-dispatch` | ~25 tasks | one dispatch; `_j`/`import *`/`_impl` gone; 25/26 commands unchanged; 2.1.1 settings/manifest accepted |
+| `alpha-2e-host-release` | host supervisor + gateway-client; typed tool schema/execute/present; generated action/output schema; web surface TS + single-file bundle; TUI shared core; DNN feature; package allowlist; docs/reference; plugin 3.1.0-alpha.2; strict >=2.1.1 host gate; clean-install smoke; e2e | new `repo-packaging`; modified `blender/tool-surface`, `blender/gateway`, `blender/plugin-home`, `blender/agent-presence-ui` | 16 tasks | one HTTP client; tool output validated; `npm pack` allowlist only; clean install loads entry/client; real-Blender e2e green |
 
-Task counts are planning estimates; each change's `tasks.md` is authoritative once activated. The 2.1.1 addon identity is established in A; D completes the strict host gate and settings/manifest behavior. This split is intentional: A cannot leave the rebuilt zip labeled 2.1.0 while changing its import contract, and D cannot write a schema for a package that does not exist yet.
+Task counts are planning estimates; each change's `tasks.md` is authoritative once activated. The 2.1.1 addon identity is established in A; D completes settings/manifest behavior, and E completes the strict >=2.1.1 host gate. This split is intentional: A cannot leave the rebuilt zip labeled 2.1.0 while changing its import contract, D cannot write a schema for a package that does not exist yet, and E owns the plugin 3.1.0-alpha.2 release where 2.1.0 is rejected.
 
 ## Where the designs live
 
@@ -50,7 +50,7 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 
 ## Migration artifact cleanup
 
-A records the current mirror tests and migration shims; it does not delete them. The later change that lands the replacement deletes the old test, table or shim in the same change. E is the hard stop: its final gate fails on a non-empty `tests/expected-fail.json`.
+A records the mirror tests and migration shims it does not touch and does not delete those; tests broken only by A's own move, rename, version or fixture change are A-owned mechanical repairs and are fixed or deleted in A. The later change that lands the replacement deletes the old test, table or shim in the same change. E is the hard stop: its final gate fails on a non-empty `tests/expected-fail.json`.
 
 | Artifact | Left by | Replaced by | Removed in |
 |---|---|---|---|
@@ -59,6 +59,8 @@ A records the current mirror tests and migration shims; it does not delete them.
 | `tests/expected-fail.json` entries for Python registry/API/command-parameter mirrors | A | D generated ops/addresses/commands/manifest | `alpha-2d` |
 | `modules.json` transitional projection and its readers | A move | D generated manifest spec | `alpha-2d`, the 6.9 atomic unit |
 | Hand-coded counts in `tests/fixtures/public-contract.json` | A | B derived counts | `alpha-2b` |
+| Availability re-export shells in `src/contracts/availability.ts` and `runtime/core/availability.ts` | A 2.2 | B single shared implementation and generated schema | `alpha-2b` |
+| `isRecord`/`text` re-export in `src/contracts/dynamic.ts` | A 2.2 | B imports `shared/protocol/json-util.ts` directly and deletes the re-export | `alpha-2b` |
 | `tests/expected-fail.json` entries for host/package/doc mirrors and test-spawn check scripts | A | E supervisor, typed tools, package allowlist and docs | `alpha-2e` |
 | Old host HTTP/client/browser-bundle files and package/tests/docs assertions | current tree / B | E gateway-client, surfaces and package allowlist | `alpha-2e` |
 | `tests/expected-fail.json` and its exemption code | A | none | `alpha-2e`, after the list is empty |
@@ -71,9 +73,20 @@ An entry may move to an earlier change only by updating this table and the ownin
 
 - Do not start B before A's gate is green and the 2.1.1 zip/fixture are committed.
 - Do not start C/D/E in parallel, and do not split one of them into "half a boundary" just to reduce PR size; split by boundary, not by file count.
-- Do not delete the roughly 150 source-reading/gate-mirror tests before the generated artifact or public entry that replaces them exists. A records them as expected-fail; B/D/E remove them in the change that owns the replacement.
+- Do not delete the roughly 150 source-reading/gate-mirror tests before the generated artifact or public entry that replaces them exists. A records the untouched ones as expected-fail; B/C/D/E remove them in the change that owns the replacement. The A-touched files listed in A3 are the exception: A repairs or deletes their facts immediately and does not enter those failures in expected-fail. The only A-caused expected-fail entries are route-contract's two rules; boundary-governance and command-contract retain their pre-existing two rules each.
 - Do not fold C+ back into A or B. The registry, manifest and addon settings changes are D's atomic 2.1.1 unit.
 - Do not bump the plugin version before E. A-D are internal alpha changes; E is the release finish.
+
+## Global-optimum guardrails
+
+Every A-E change is judged against these rules, not only against its own exit condition. A change that passes its gate but violates one of these rules is not done.
+
+1. **One root cause, one final owner.** A transitional mechanism is allowed only when the target owner and the replacing change are named. Two permanent mechanisms for the same fact are a regression even when both pass tests.
+2. **No permanent second source.** A transitional projection MUST be generated from the target source, read-only, unused by new code, and deleted together with its readers. A hand-written second table is not a transition.
+3. **Design decisions close implementation choices.** A boundary decision names the mechanism, owner, inputs/outputs, failure behavior and acceptance. "The implementer decides" is acceptable only for local naming or formatting, never for ownership, contract shape, version/compatibility or migration order.
+4. **Tasks are executable without the author.** Every task names exact paths, commands, expected output and dependencies. No step may depend on an unstated decision or on a fact inherited from an older proposal.
+5. **Each slice is gate-green and revertable.** If a slice cannot be reverted without breaking the next one, the split is wrong. Do not start a later change until the previous change is archived and its gate is green.
+6. **Facts are verified before activation.** Paths, counts, commands, versions and test-collection rules are checked against the current tree. A stale fact is a P0 planning defect, not a documentation nit.
 
 ## Status
 

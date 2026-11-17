@@ -6,9 +6,9 @@
 
 alpha-2a moves the Blender-side directories and renames the Python package, but the internals are unchanged. The Python side still has:
 
-- 25 hand-written `*_dispatch` functions and 691 `_j(` calls with 357 success shapes; 12 bare `{"error"}` returns; `core/kit.py:133-135` `api(name)` returns `None` at runtime, and six consumers treat that as "optional dependency not injected" (the pipeline self-test records `skip`).
+- 25 hand-written `*_dispatch` functions and 744 `_j(` calls with 357 success shapes; 12 bare `{"error"}` returns; `core/kit.py:133-135` `api(name)` returns `None` at runtime, and six consumers treat that as "optional dependency not injected" (the pipeline self-test records `skip`).
 - 15 facades plus 98 `import *`, 32,837 lines of `_impl` that the manifest digest does not cover; `backend_digest` freezes 1,654 facade lines while the implementation can change underneath.
-- `_kit.py` placeholder, `K.dsh_kit`, `_session.py` scanning `sys.modules` for settings, and `_paths_live.py` reverse-injecting 20 attributes; `import-linter` forbids cross-domain imports, so 152 call sites use `K.api("core.x")` strings and in-process JSON round trips.
+- `_kit.py` placeholder, `K.dsh_kit`, `_session.py` scanning `sys.modules` for settings, and `_paths_live.py` reverse-injecting 20 attributes; `import-linter` forbids cross-domain imports, so 178 call sites use `K.api("core.x")` strings and in-process JSON round trips.
 
 The addon side still has a 566-line `server.py` with six responsibilities, three threads sharing `self` without a lock, an unbounded `command_queue`, three settings stores, a `handler(**params)` dispatch with no parameter validation, a presence flag hidden inside `get_viewport_screenshot`, and four copies of the command parameter table. A 2.1.0 addon cannot import the renamed package; the strict host gate and final settings schema are not complete.
 
@@ -31,7 +31,7 @@ The addon side still has a 566-line `server.py` with six responsibilities, three
 - Make presence an independent `presence_update` message, not a parameter of `get_viewport_screenshot`; send it only when the addon advertises the capability.
 - Bound the command queue with a declared capacity and return a structured `busy` Failure on overflow; never drop in-flight requests silently on `stop()`.
 - Move pause/termination classification to `Failure.code`; delete the localized `/AI_PAUSED|AI 操作已暂停/` regex and the duplicated handshake/settings vocabularies.
-- Complete 2.1.1: generated settings schema, new manifest/digest, strict `>=2.1.1` host gate, 2.1.0 rejected with a reinstall fix, zip rebuilt, 2.1.0 fixture retained as negative. This is the 6.9 atomic release unit from the C+ draft.
+- Complete the 2.1.1 identity: generated settings schema, new manifest/digest, zip rebuilt, 2.1.0 fixture retained as negative. The strict `>=2.1.1` host gate and 2.1.0 rejection belong to `alpha-2e-host-release` (ADR-0013); D only makes the 2.1.1 artifact that gate accepts.
 
 ## Dependencies
 
@@ -53,6 +53,6 @@ Depends on `alpha-2a-foundation` (directory move, package rename, 2.1.1 identity
 ## Impact
 
 - **Code:** `blender/python/dsh_blender_runtime/**`, `blender/addon/dsh_blender_bridge/**`, `contracts/source/python.json`, `contracts/derived/{ops,addresses,commands}.json`, generated Python/TS projections, `runtime/core/kernel/*` callers, routing/catalog/preload, tests and docs.
-- **Behavior:** 239 op and 25/26 command names stay; addon 2.1.1 is required; 2.1.0 is rejected with a reinstall fix. No protocol version change.
-- **Risk:** Python address migration touches 152 `K.api` call sites; do it domain by domain, with parity tests and one commit per domain. The addon settings/manifest/schema change is atomic with the 2.1.1 review.
+- **Behavior:** 239 op and 25/26 command names stay; the addon artifact becomes 2.1.1; the strict host gate and 2.1.0 rejection land in `alpha-2e-host-release`. No protocol version change.
+- **Risk:** Python address migration touches 178 `K.api` call sites; do it domain by domain, with parity tests and one commit per domain. The addon settings/manifest/schema change is atomic with the 2.1.1 review.
 - **Out of scope:** Gateway jobs/vision (alpha-2c), host supervisor/tools/package release (alpha-2e).
