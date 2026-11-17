@@ -6,11 +6,9 @@
  * These helpers keep that boundary explicit (unknown in, checked value out)
  * instead of spreading any through the call sites.
  */
-export type UnknownRecord = Record<string, unknown>
+import { isRecord, text, type UnknownRecord } from '#shared/protocol/json-util.js'
 
-export function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+export { isRecord, text, type UnknownRecord }
 
 /** A record view of a dynamic value; non-objects become an empty record. */
 export function asRecord(value: unknown): UnknownRecord {
@@ -25,11 +23,6 @@ export function get(value: unknown, key: string): unknown {
 /** An array view of a dynamic value; non-arrays become an empty array. */
 export function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
-}
-
-/** String coercion that keeps the historical String(v ?? '') call-site behaviour. */
-export function text(value: unknown): string {
-  return value === undefined || value === null ? '' : String(value)
 }
 
 /** String coercion with a null result for missing values (for lossless envelopes). */

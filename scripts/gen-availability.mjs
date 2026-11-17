@@ -8,9 +8,8 @@
  * the four-question envelope fields, the fallback kinds and the per-stage
  * diagnostic budgets. This generator renders all three from the single JSON
  * source:
- *   - src/contracts/availability.generated.ts
- *   - runtime/core/availability-schema.generated.ts
- *   - py/dsh_runtime/core/availability_schema.py
+ *   - shared/protocol/availability.generated.ts
+ *   - extension/dsh_blender_bridge/availability_schema.py
  *
  * scripts/check-availability-schema.mjs (`node scripts/check-availability-schema.mjs`) fails when
  * a generated file is missing, stale, or hand-edited.
@@ -24,8 +23,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const SCHEMA_FILE = 'config/availability.json'
 export const GENERATED_FILES = [
-  'src/contracts/availability.generated.ts',
-  'runtime/core/availability-schema.generated.ts',
+  'shared/protocol/availability.generated.ts',
   'extension/dsh_blender_bridge/availability_schema.py',
 ]
 
@@ -181,7 +179,7 @@ export function generateAvailabilitySchema(root = DEFAULT_ROOT) {
   const failures = validateAvailabilitySchema(config)
   if (failures.length) throw new Error('invalid ' + SCHEMA_FILE + ': ' + failures.join('; '))
   const hash = crypto.createHash('sha256').update(source).digest('hex')
-  const contents = [renderTs(config, hash), renderTs(config, hash), renderPy(config, hash)]
+  const contents = [renderTs(config, hash), renderPy(config, hash)]
   return {
     hash,
     config,

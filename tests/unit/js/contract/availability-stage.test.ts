@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import {
   normalizeAvailability,
   stageForFailureCode,
-} from '../../../../runtime/core/availability.js'
+} from '../../../../shared/protocol/availability.js'
 
 describe('failure stage attribution', () => {
   it.each([

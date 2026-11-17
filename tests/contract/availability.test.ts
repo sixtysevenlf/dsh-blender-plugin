@@ -1,15 +1,16 @@
 /**
  * Availability contract corpus.
  *
- * The corpus pins the canonical failure envelope produced by the runtime
- * (Gateway) entry. The host's duplicated stage messages are intentionally not
- * exercised here; that divergence is handled when the two entries merge.
+ * The corpus pins the canonical failure envelope produced by both entries.
+ * They must share one implementation: the host and the runtime (Gateway) copy
+ * are thin re-exports of shared/protocol/availability.ts.
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import * as hostAvailability from '../../src/contracts/availability'
 import {
   availabilityFailure,
   normalizeAvailability,
@@ -76,9 +77,19 @@ describe('availability corpus', () => {
         expect(actual, detail(testCase, testCase.expected.envelope, actual)).toEqual(
           testCase.expected.envelope,
         )
+        expect(
+          hostAvailability.availabilityFailure(
+            testCase.input as unknown as Parameters<typeof hostAvailability.availabilityFailure>[0],
+          ),
+          detail(testCase, testCase.expected.envelope, 'host entry'),
+        ).toEqual(testCase.expected.envelope)
         expect(validateAvailabilityEnvelope(actual), detail(testCase, [], actual)).toEqual(
           testCase.expected.messages,
         )
+        expect(
+          hostAvailability.validateAvailabilityEnvelope(actual),
+          detail(testCase, testCase.expected.messages, 'host entry'),
+        ).toEqual(testCase.expected.messages)
         return
       }
       if (testCase.operation === 'validate') {
@@ -86,6 +97,10 @@ describe('availability corpus', () => {
         expect(actual, detail(testCase, testCase.expected.messages, actual)).toEqual(
           testCase.expected.messages,
         )
+        expect(
+          hostAvailability.validateAvailabilityEnvelope(testCase.input),
+          detail(testCase, testCase.expected.messages, 'host entry'),
+        ).toEqual(testCase.expected.messages)
         expect(testCase.input.ok, detail(testCase, testCase.expected.ok, testCase.input.ok)).toBe(
           testCase.expected.ok,
         )
@@ -95,9 +110,40 @@ describe('availability corpus', () => {
       expect(actual, detail(testCase, testCase.expected.normalized, actual)).toMatchObject(
         testCase.expected.normalized ?? {},
       )
+      expect(
+        hostAvailability.normalizeAvailability(testCase.input),
+        detail(testCase, testCase.expected.normalized, 'host entry'),
+      ).toMatchObject(testCase.expected.normalized ?? {})
       expect(validateAvailabilityEnvelope(actual), detail(testCase, [], actual)).toEqual(
         testCase.expected.messages,
       )
+      expect(
+        hostAvailability.validateAvailabilityEnvelope(actual),
+        detail(testCase, testCase.expected.messages, 'host entry'),
+      ).toEqual(testCase.expected.messages)
     })
   }
+
+  it('reports each missing required field once from both entries', () => {
+    const base: Record<string, unknown> = {
+      stage: 'addon',
+      root_cause: 'no reply',
+      fix: 'restart Blender',
+      fallback: { kind: 'unavailable', summary: 'not usable' },
+      evidence: {},
+    }
+    const expected: Record<string, string> = {
+      stage: 'stage is missing',
+      root_cause: 'root_cause must be a non-empty string',
+      fix: 'fix must be a non-empty string',
+      fallback: 'fallback must be an object',
+      evidence: 'evidence must be an object',
+    }
+    for (const [field, message] of Object.entries(expected)) {
+      const value = { ...base }
+      delete value[field]
+      expect(validateAvailabilityEnvelope(value), field).toEqual([message])
+      expect(hostAvailability.validateAvailabilityEnvelope(value), field).toEqual([message])
+    }
+  })
 })

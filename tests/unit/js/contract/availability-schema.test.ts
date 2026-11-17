@@ -10,9 +10,11 @@ import {
   AVAILABILITY_FALLBACK_KINDS,
   AVAILABILITY_REQUIRED_FIELDS,
   AVAILABILITY_STAGES,
+} from '../../../../shared/protocol/availability.generated.js'
+import {
   availabilityFailure,
   validateAvailabilityEnvelope,
-} from '../../../../src/contracts/availability'
+} from '../../../../shared/protocol/availability.js'
 import { normalizeAvailability } from '../../../../runtime/core/availability.js'
 
 const ROOT = path.resolve(__dirname, '../../../..')

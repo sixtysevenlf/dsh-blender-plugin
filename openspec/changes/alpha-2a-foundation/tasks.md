@@ -415,7 +415,7 @@
 
   Acceptance: clean lib 后 tsc -b 成功，且 lib/ 之外没有 tsbuildinfo 或未跟踪的 .d.ts 产物（用 node 遍历断言，因为 lib/ 被 gitignore，git ls-files --others 看不到；不要求整树 git status 为空，因为 task 改动按约定已暂存）；ensure-build 的 artifactsExist() 在构建后为 true；bridge 文件与 import 无命中；#shared 在 eslint 与 tsc 都解析；unit 绿；shared 中无 src import；2.1 结束时 npm run gate 绿。
 
-- [ ] 2.2 合并 availability，生成物改为两项
+- [x] 2.2 合并 availability，生成物改为两项
 
   Goal: availability 只有一份实现；generated 目标固定为 shared 的 TS 与 addon 的 Python；host 的重复 stage 消息消失。
 
