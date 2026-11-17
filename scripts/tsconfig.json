@@ -22,6 +22,7 @@
     "checks/release-consistency.mjs",
     "checks/workflow-coverage.mjs",
     "checks/test-layers.mjs",
+    "checks/old-paths.mjs",
     "check-blender-extension.mjs",
     "stage-win-helper.mjs"
   ]

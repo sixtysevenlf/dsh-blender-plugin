@@ -319,7 +319,7 @@
 
   Acceptance: check:finalization 与 13 个原子别名不存在；lint 与 check:exceptions 暂时保留（1.13 删除）；8 个保留调试入口（含 test:parity）加暂留的 lint/check:exceptions 仍在 package.json；16 个原 check 命令都由 gate row 的 node 脚本直接执行（package 行的 npm pack 不是 check 命令，不在“全是 node 脚本”之列）；CI 无 npm run lint/check:finalization；AGENTS 不再引用已删别名；agents-doc 通过；gate 绿。
 
-- [ ] 1.12 新增 old-paths row，覆盖裸 py/ 与点号 import
+- [x] 1.12 新增 old-paths row，覆盖裸 py/ 与点号 import
 
   Goal: 2.5 的目录移动有一个可执行、跨平台的旧路径检查器。
 

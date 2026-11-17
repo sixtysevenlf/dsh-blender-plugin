@@ -29,6 +29,7 @@ function isHistoricalDoc(relPath) {
 const PATH_ROOTS = [
   'src',
   'py',
+  'blender',
   'runtime',
   'scripts',
   'tests',
@@ -259,6 +260,7 @@ for (const doc of extendedDocs) {
   const lines = analyzedText(text).split(/\r?\n/)
   const seen = new Set()
   lines.forEach((line, index) => {
+    if (doc === 'docs/architecture.md' && line.includes('Superseded by ADR-')) return
     const tokens = []
     for (const match of line.matchAll(refRootPattern)) {
       const next = line[match.index + match[0].length] || ''
