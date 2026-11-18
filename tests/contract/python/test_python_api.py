@@ -8,6 +8,7 @@ fixed to alpha-2d-blender). This file keeps no second exemption list.
 import importlib
 import json
 import re
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -52,11 +53,15 @@ def _call(api, op):
     return None
 
 
-def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path):
+def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path, monkeypatch):
     import sys
 
     # Preset and report helpers resolve K.out_dir; keep test writes in tmp_path.
     sys.modules["dsh_rt_kernel"].out_dir = str(tmp_path)
+    # generator_selftest uses tempfile.mkdtemp. On hosts where the system temp dir
+    # is not writable Python falls back to the current directory (the repo root),
+    # so pin tempfile to pytest managed tmp_path instead of leaking directories.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
     manifest = _load_json(RUNTIME / "modules.json")
     non_addresses = set(manifest.get("nonAddresses") or [])
@@ -91,3 +96,6 @@ def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path):
 
     assert not unregistered, "unregistered Python API failures:\n" + "\n".join(unregistered)
     assert not stale, "expected-fail behavior entries no longer fail: " + ", ".join(stale)
+
+    leaked = sorted(path.name for path in ROOT.glob("dsh_gen_selftest_*"))
+    assert not leaked, "generator selftest leaked into the repository root: " + ", ".join(leaked)

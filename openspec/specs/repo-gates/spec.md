@@ -1,0 +1,555 @@
+# repo-gates Specification
+
+## Purpose
+The merge-blocking gate table, its rows and statuses, and the checkers that enforce repository layout and release consistency.
+
+## Requirements
+
+### Requirement: One gate table declares merge-blocking steps
+
+The repository SHALL expose one ordered gate table at scripts/gate.mjs. npm run gate MUST execute that table. No workflow, package script, or test may declare a second merge-blocking chain.
+
+#### Scenario: Gate is the only chain
+
+- **WHEN** the operator inspects .github/workflows and package.json
+- **THEN** every build, test, check, package, coverage, and validation command is reached through the gate, not through a parallel npm alias chain
+
+### Requirement: Gate rows have fixed fields
+
+Every row MUST contain exactly id, title, commands, layer, local, runsOn, network, timeoutMs, requires, needs, writes. commands MUST be argv arrays executed without a shell. layer MUST be static, test, package, or platform. runsOn MUST list valid platforms. network MUST be false on local rows. timeoutMs MUST be a positive integer. requires MUST use only venv, blender, or msvc; VERSION is validated by release-consistency, not by requires.
+
+#### Scenario: Row shape is machine readable
+
+- **WHEN** npm run gate -- --list runs
+- **THEN** every row contains all eleven fields with the declared types
+
+### Requirement: Gate table validation rejects invalid rows
+
+The gate MUST validate duplicate ids, unknown needs or requires, dependency cycles, local:true with network:true, absolute or escaping writes, and a tracked write without a matching git diff --exit-code in the same row. Any violation MUST exit 2 before running a row and MUST print every error.
+
+#### Scenario: Invalid row stops before execution
+
+- **WHEN** a row has a dependency cycle or an unknown needs id
+- **THEN** the gate exits 2 and no row runs
+
+### Requirement: Gate statuses map to fixed exit codes
+
+Rows SHALL have exactly passed, failed, and blocked statuses, mapped to exit codes 0, 1, and 3. The gate MUST exit 0 only when every selected row passed, 1 when any row failed, and 3 when no row failed and at least one row was blocked.
+
+#### Scenario: Status codes are stable
+
+- **WHEN** a selected row fails
+- **THEN** the row reports failed and the gate exits 1
+
+### Requirement: Failure stops and blocked continues independently
+
+A failed row MUST stop all subsequent rows. A row whose needs include a failed or blocked row MUST be blocked and MUST NOT run. Rows with no dependency on a blocked row MUST still run. A missing requires token MUST be blocked, and an explicitly selected --only row with a runsOn mismatch MUST be blocked; default platform-mismatched rows are skipped.
+
+#### Scenario: Blocked does not stop independent work
+
+- **WHEN** a row is blocked by a missing venv and unit has no dependency on it
+- **THEN** unit still runs and the gate exits 3 if nothing failed
+
+### Requirement: Gate CLI supports selection and inspection
+
+npm run gate SHALL select local:true rows whose runsOn includes the current platform; local rows for other platforms MUST be skipped by default, not reported blocked. --only MUST accept id[,id] and --only=id[,id], MAY repeat, and MUST run the transitive needs closure in table order. --list MUST print JSON {version:1, rows:[...]} and exit 0. Every need MUST run before its dependent; table order is only the tie-breaker.
+
+#### Scenario: Only runs needs
+
+- **WHEN** npm run gate -- --only contract runs
+- **THEN** only contract and its needs closure execute, in table order
+
+### Requirement: Selected writes are cleaned and tracked writes are diffed
+
+Before the first row of any run (default or --only), the gate MUST delete untracked or ignored paths listed in selected rows' writes exactly once, and MUST NOT clean between rows; a row that consumes an earlier row's write declares a needs edge. A tracked path in writes MUST be paired with git diff --exit-code in the same row.
+
+#### Scenario: Untracked write is removable
+
+- **WHEN** a selected row lists lib/ in writes and lib/ is untracked
+- **THEN** the gate removes lib/ before the row runs
+
+### Requirement: Platform and dependency selection is explicit
+
+An explicitly selected --only row whose runsOn excludes the current platform or whose requires is missing MUST be blocked; a default run skips local rows for other platforms instead.
+
+#### Scenario: Default run skips a foreign row
+
+- **WHEN** npm run gate runs on Windows and a local:true row has runsOn ubuntu only
+- **THEN** the row is skipped, not reported blocked
+
+#### Scenario: Only run refuses a foreign row
+
+- **WHEN** npm run gate -- --only linux-preview runs on Windows
+- **THEN** the row is reported blocked and the gate exits 3 if nothing failed
+
+### Requirement: Static baseline rows cover generation, lint, and finalization
+
+The static baseline SHALL contain typecheck, typecheck-scripts, lint, python-imports, format, build, structure, build-check, parity, git-hygiene, and finalization. lint MUST run eslint plus its six policy checks, workflow-coverage, and test-layers. finalization MUST run the eight checks fixed in design.md A1.
+
+#### Scenario: Static rows are present
+
+- **WHEN** npm run gate -- --list runs after 1.12
+- **THEN** the final static rows above are present with the declared commands; 1.1/1.2 stage without workflow-coverage/test-layers is the documented transition
+
+### Requirement: Test baseline rows cover every runner
+
+The test baseline SHALL contain unit, integration, contract, python, matrix, extension-unit, extension-typecheck, and python-static. contract MUST run both the Vitest suites and the Python contract suite.
+
+#### Scenario: Test rows use runners
+
+- **WHEN** the test rows execute
+- **THEN** each row invokes scripts/test.mjs with its mode or the declared typecheck/matrix command
+
+### Requirement: Package and platform rows cover packaging and release checks
+
+The package/platform baseline SHALL contain package, extension-check, extension-build, blender-validate, win-helper-build, win-helper-e2e, win-helper-check, linux-preview, coverage-js, coverage-python, coverage-check, and release-consistency. The final table MUST contain 32 rows after old-paths is added; before 1.12 the baseline has 31 rows.
+
+#### Scenario: Package rows are ordered
+
+- **WHEN** the full gate runs
+- **THEN** extension-check precedes extension-build by table order; when package is selected with --only package, its needs build and extension-build execute first and extension-check is not selected
+
+### Requirement: Doc paths runs once and check-build is independent
+
+check-doc-paths MUST appear only in lint, not in finalization. check-build and git-hygiene MUST be independent rows and MUST NOT be counted among the sixteen commands moved out of lint and finalization.
+
+#### Scenario: No duplicate doc-paths
+
+- **WHEN** the gate runs
+- **THEN** check-doc-paths executes exactly once
+
+### Requirement: Release consistency reproduces the whole version step
+
+release-consistency.mjs MUST reproduce the whole former release.yml:76-109 behavior, including VERSION regex, package.json equality, PLUGIN_VERSION, ADDON_PROTOCOL_VERSION, manifest version, and config/gateway.json equality. It MUST print VERSION OK on success and exit 1 when VERSION is missing, empty, or mismatched.
+
+#### Scenario: Missing VERSION fails
+
+- **WHEN** release-consistency.mjs runs without VERSION
+- **THEN** it exits 1 and names the missing input
+
+### Requirement: Workflows contain only setup and gate
+
+The PR and release workflows SHALL invoke the gate for all build, test, check, package, coverage, and validation work. Every other run command MUST be an allowlisted setup, documented post-gate check, or release publish/upload command. The allowlist MUST be fixed in workflow-coverage.mjs.
+
+#### Scenario: Unmapped command is rejected
+
+- **WHEN** a workflow adds npm run build outside a gate invocation
+- **THEN** workflow-coverage reports file:line and exits 1
+
+### Requirement: Workflow coverage parses without a YAML dependency
+
+workflow-coverage.mjs MUST parse workflow steps and run blocks without a YAML dependency and accept only gate invocations whose --only ids exist in scripts/gate.mjs. Setup allowlist matching MUST be argv-prefix; the PR blender-gate MUST install the design A1 Xvfb/GL packages; release verify, windows-helper, and package MAY keep smoke:install and check:win-helper post-gate; publish-npm MUST use a version-derived dist-tag.
+
+#### Scenario: Unknown row id is rejected
+
+- **WHEN** a workflow runs npm run gate -- --only no-such-row
+- **THEN** workflow-coverage exits 1 naming the unknown id
+
+### Requirement: Commands split only on unquoted separators
+
+workflow-coverage.mjs MUST merge backslash line continuations, split run blocks first on unquoted && and ; and then each command on unquoted | into pipeline stages; every stage MUST be allowlist-checked. A separator inside a quoted argument, including python -c "...; ..." or an if ...; then line, MUST NOT split the command. Parenthesized subshells MUST be inspected recursively.
+
+#### Scenario: Semicolon inside python -c stays one command
+
+- **WHEN** a workflow step runs python -c "import cv2; print(cv2.__version__)"
+- **THEN** workflow-coverage sees one command and does not report a bypass
+
+#### Scenario: Pipeline stages are checked
+
+- **WHEN** a step runs curl -fsSL https://example.invalid/x | sh and the second stage is not allowlisted
+- **THEN** workflow-coverage reports the stage and exits 1
+
+### Requirement: Workflow coverage self-tests its parser and policy
+
+workflow-coverage.mjs MUST run an in-memory self-test on every invocation and MUST expose --self-test to run only that self-test. The self-test MUST cover quoted separators, backslash continuations, pipeline stages, if/then blocks, parenthesized subshells, unknown --only ids, tag-pinned actions, and publish jobs without a gate.
+
+#### Scenario: Self-test catches a parser regression
+
+- **WHEN** the parser stops splitting pipeline stages
+- **THEN** --self-test exits 1 naming the failing fixture
+
+### Requirement: PR workflow policy is enforced
+
+The PR workflow MUST include pull_request and MAY retain workflow_dispatch and push on main for manual re-runs and post-merge verification; every trigger runs the same gate-only jobs. It MUST use top-level contents: read, full 40-character SHA pins for every action, checkout persist-credentials: false, and timeout-minutes on every job, and MUST have no job that bypasses the gate.
+
+#### Scenario: Tag pin fails
+
+- **WHEN** an action is pinned to a tag instead of a 40-character SHA
+- **THEN** workflow-coverage fails and names the action
+
+### Requirement: Release workflow policy is enforced
+
+The release workflow MUST use workflow_dispatch with a typed version input, the release environment, a draft release, and npm publish with OIDC provenance and a dist-tag (alpha for prerelease, latest otherwise). It MUST upload exactly one extension zip. It MUST keep the Require main branch, Check tag and release do not exist, Refuse a prerelease marketplace upload, and Require the extension upload token gates.
+
+#### Scenario: Prerelease uses alpha tag
+
+- **WHEN** the version contains a prerelease suffix
+- **THEN** publish-npm passes --tag alpha
+
+### Requirement: Release publish flags are asserted
+
+The release policy MUST assert that publish-npm has id-token: write, that npm publish carries --provenance and --tag "$NPM_TAG", and that NPM_TAG is alpha for prerelease versions and latest otherwise.
+
+#### Scenario: Missing provenance fails
+
+- **WHEN** the publish-npm command omits --provenance
+- **THEN** workflow-coverage exits 1 and names the step
+
+#### Scenario: Publish job lacks OIDC fails
+
+- **WHEN** the publish-npm job omits id-token: write
+- **THEN** workflow-coverage exits 1 and names the job
+
+### Requirement: Release post-gate checks are allowlisted
+
+Publish and upload steps MUST be only in jobs whose needs include a gate job. The verify job MAY keep npm run smoke:install as an allowlisted post-gate check; the windows-helper and package jobs MAY keep npm run check:win-helper as an allowlisted post-gate check.
+
+#### Scenario: Publish without gate fails
+
+- **WHEN** a publish step is in a job that does not need the gate job
+- **THEN** workflow-coverage exits 1
+
+### Requirement: Public fixture declares the public surface
+
+tests/fixtures/public-contract.json SHALL declare tools, toolNames, toolActions, routes, routeDefs, families, ops, commands, wireCommands, protocol, addon, and addonTarget. The temporary shape MUST use tools 6, routes 29, routeDefs 23, families 36, ops 239, commands 25, wireCommands 26, protocol 13, addon 2.1.0, addonTarget 2.1.1.
+
+#### Scenario: Fixture is complete
+
+- **WHEN** a characterization test reads the fixture
+- **THEN** toolNames, toolActions, and routeDefs exist and equal the public exports
+
+### Requirement: Legacy fixture shape replaces addonTarget
+
+After the move the fixture MUST set addon 2.1.1, add legacyAddon 2.1.0 and legacyAddonSha256, and remove addonTarget. The hash MUST equal the tracked tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip.
+
+#### Scenario: Legacy hash is checked
+
+- **WHEN** the addon fixture test runs after 2.5
+- **THEN** the zip sha256 equals legacyAddonSha256 and addonTarget no longer exists
+
+### Requirement: Catalog detail fixture is cross-checked
+
+tests/fixtures/capability.lock.json SHALL remain the catalog detail fixture. Tests MUST cross-check tools and toolNames with public-contract.json, and family name set plus per-family op counts with capability.lock.json; public-contract.json SHALL carry only family/op totals, not family detail. Tests MUST NOT claim public-contract.json is the only count declaration.
+
+#### Scenario: Disagreement fails
+
+- **WHEN** the two fixtures disagree on family count or op sum
+- **THEN** the test fails and prints both paths and both values
+
+### Requirement: Contract suites are collected by both runners
+
+Vitest contract SHALL collect tests/contract and tests/unit/js/contract. scripts/test.mjs MUST expose contract and python-contract modes, and package.json MUST provide test:python-contract. pytest python-contract MUST collect tests/contract/python.
+
+#### Scenario: Both runners execute
+
+- **WHEN** the contract row runs
+- **THEN** Vitest runs its two directories and pytest runs tests/contract/python
+
+### Requirement: Python contract is not duplicated by testpaths
+
+tests/contract/python MUST NOT be added to pyproject.toml testpaths. booted_runtime MUST live in tests/conftest.py with ROOT=parents[1] and provide bpy stubs, kit loading, and offline bootstrap; package paths come from the installed package __file__ (dsh_runtime before 2.5, dsh_blender_runtime after), not fixture values. Fake bpy MUST install only when a test requests booted_runtime: no autouse, no import-time install; tests/e2e keeps real Blender.
+
+#### Scenario: test:python stays scoped
+
+- **WHEN** npm run test:python runs
+- **THEN** pytest collects only the configured unit and integration testpaths
+
+### Requirement: Behavior tests use public entries
+
+Characterization tests SHALL import public exports, not source text. src/tools/action-sets.ts MUST export TOOL_NAMES as a readonly tuple and TOOL_ACTION_SETS as Record<ToolName, readonly string[]>. Routes tests MUST import CONTRACT_ROUTES and createRoutes. Ops tests MUST import the public PLAN_CATALOG re-export.
+
+#### Scenario: Action sets are exported
+
+- **WHEN** public-surface.test.ts runs
+- **THEN** it imports TOOL_NAMES and TOOL_ACTION_SETS and compares them with the fixture
+
+### Requirement: Addon commands load without bpy
+
+test_addon_commands.py MUST add the addon package directory to sys.path and import the top-level command_registry module directly. It MUST NOT import the package __init__ or bpy, and it MUST remove command_registry from sys.modules after the test. Because server.py imports bpy, it MUST assert every handler is a non-empty unique attribute-name string, not resolve the handler.
+
+#### Scenario: Commands load in a bare venv
+
+- **WHEN** test_addon_commands.py runs without bpy installed
+- **THEN** it reads 25 registered and 26 wire commands and checks every handler is a non-empty unique attribute-name string without resolving it
+
+### Requirement: Availability corpus defines canonical messages
+
+tests/fixtures/availability-corpus.json SHALL cover all configured stages, missing stage/root_cause/fix/fallback/evidence, unknown fallback kinds, and the execute_code and execute-code aliases. The canonical expectation MUST be one message per missing field, including stage.
+
+#### Scenario: Stage missing yields one message
+
+- **WHEN** the corpus case omits stage
+- **THEN** the runtime corpus expects exactly one stage message; 2.2 asserts the same single message from both former call sites and no expected-fail entry exists
+
+### Requirement: Test layers are derived from runners
+
+The four layers SHALL be unit, contract, integration, and e2e. unit MUST be Vitest tests/unit excluding tests/unit/js/contract plus pytest tests/unit/python. contract MUST be Vitest tests/contract plus tests/unit/js/contract and pytest tests/contract/python. integration MUST be Vitest tests/integration plus pytest tests/integration/python. e2e MUST be pytest tests/e2e. The tests/e2e/*.mjs platform scripts MUST pass node --check; they are run by platform rows and are not pytest collection items.
+
+#### Scenario: Runner mapping is shared
+
+- **WHEN** scripts/test.mjs and scripts/checks/test-layers.mjs are inspected
+- **THEN** both import the same LAYERS mapping
+
+### Requirement: Python layers stay on the python row
+
+The LAYERS sets MUST define test-layers scans only. scripts/test.mjs unit and integration modes MUST stay Vitest-only; pytest tests/unit/python and tests/integration/python MUST be executed by the python row, not duplicated in the unit/integration rows.
+
+#### Scenario: unit mode does not run pytest
+
+- **WHEN** npm run gate -- --only unit runs
+- **THEN** Vitest tests/unit runs and the python row remains the only executor of pytest tests/unit/python
+
+### Requirement: Layer rules ban targets, not node:fs
+
+unit MAY use node:fs for temp files but MUST NOT read repository source, workflow, or config text, import lib/**, or spawn gate/check scripts. contract MUST NOT read .ts/.mts/.cts/.py/.yml/.yaml source text, assert literal count numbers, or spawn gate/check scripts. Detection MUST use the TypeScript AST and Python ast.
+
+#### Scenario: Unit source read fails
+
+- **WHEN** a unit test reads runtime/paths.ts
+- **THEN** test-layers --check fails with unit/no-repo-source and the file path
+
+### Requirement: Contract source reads are detected conservatively
+
+For contract tests, a file read whose resolved path cannot be proven to be .json/.toml/.md/.txt/.mjs or under tests/fixtures MUST count as source text. Resolution covers literals, non-interpolated templates, path.join/path.resolve arguments, top-level const, and local helper calls at call sites. pkgPath(...), readTree(...), read(file), and path.join(variable, ...) MUST be reported.
+
+#### Scenario: Helper-mediated source read is caught
+
+- **WHEN** route-contract.test.ts calls pkgPath(...) and then fs.readFileSync with the result
+- **THEN** test-layers reports contract/no-source-text for that line
+
+#### Scenario: Existing expected-fail files stay detectable
+
+- **WHEN** test-layers scans boundary-governance.test.ts and command-contract.test.ts
+- **THEN** their read(file) and path.join(addonDir, ...) calls are detected, so the two entries created in 1.9 for their existing violations are not stale
+
+### Requirement: Generated whitelist precedes extension checks
+
+For a contract read, the generated whitelist MUST be checked before the extension rule. The whitelist is *.generated.ts, blender/addon/dsh_blender_bridge/{gateway,availability}_schema.py (extension/ before 2.5), and config/py-versions.json. addon-pack's read(relative) is exempt when every call resolves to the generated gateway_schema.py or to .json/.toml/.md/.txt/.mjs; any call resolving to another .py/.ts/.yml MUST be reported.
+
+#### Scenario: addon-pack generated read is allowed
+
+- **WHEN** addon-pack's read(relative) resolves to gateway_schema.py
+- **THEN** test-layers does not report contract/no-source-text for that call
+
+### Requirement: Literal counts are checked per file
+
+no-literal-count MUST be file-level: a file with at least one resolved source-text read may not contain toHaveLength(<integer>), expect(<expr>.length).toBe(<integer>), or expect(<expr>).toBe(<integer>). Files without a source-text read are not checked, so fixture counts are allowed there.
+
+#### Scenario: Literal count in a source-reading file fails
+
+- **WHEN** a contract test reads runtime source and asserts expect(routes).toHaveLength(29)
+- **THEN** test-layers --check fails with contract/no-literal-count
+
+### Requirement: Expected-fail is one complete owned file
+
+tests/expected-fail.json SHALL have version 1 and entries of kind layer or behavior. Every entry MUST have id, kind, owner, expires, and reason; layer entries MUST have file and rule; behavior entries MUST have address (no rule, no case field). The owner MUST be one of alpha-2b-runtime, alpha-2c-execution, alpha-2d-blender, alpha-2e-host-release; expires MUST be YYYY-MM-DD and is expired before the current day.
+
+#### Scenario: Incomplete entry fails
+
+- **WHEN** a layer entry has no owner or a behavior entry has a rule field
+- **THEN** test-layers --check exits 1 and names the entry
+
+### Requirement: Expected-fail is checked for staleness and ownership
+
+test-layers --write MUST generate a complete baseline and test-layers --check MUST fail on new, stale, expired, unassigned, illegal-owner, and A_REPAIRED_FILES entries. route-contract is the sole new A-caused source-text exception; boundary-governance and command-contract MUST have exactly two source-text entries each, created in 1.9 for their existing violations, subject to stale and expiry checks.
+
+#### Scenario: Stale entry fails
+
+- **WHEN** an exempted behavior no longer fails
+- **THEN** test-layers --check exits 1 and names the stale id
+
+### Requirement: No-gate-spawn baseline is explicit
+
+The ten existing tests named in tasks 1.9 that spawn checker or gate scripts MUST have exactly one no-gate-spawn expected-fail entry each, owner alpha-2e-host-release. These entries are not source-text exceptions and MUST NOT change route-contract's sole-source-text-exception rule.
+
+#### Scenario: Checker tests are enumerated
+
+- **WHEN** test-layers --check runs after 1.9
+- **THEN** each named test has exactly one no-gate-spawn entry with owner alpha-2e-host-release
+
+### Requirement: No second Python failure list exists
+
+tests/unit/python MUST NOT introduce a KNOWN_FAILURES list or any second exemption mechanism; tests/ currently has no KNOWN_FAILURES. Python API failures MUST use expected-fail.json behavior entries; availability uses its corpus and no expected-fail entry.
+
+#### Scenario: Known failures has one home
+
+- **WHEN** tests/ is searched for KNOWN_FAILURES
+- **THEN** no match exists; planning and historical change artifacts are not searched
+
+### Requirement: Workflow gate-mirror tests are replaced
+
+ci-workflow.test.ts and release-workflow.test.ts MUST be deleted after their 20 cases are mapped to gate rows or scripts.
+
+#### Scenario: Workflow tests are not exempted
+
+- **WHEN** the two workflow tests are deleted
+- **THEN** their 20 cases have named destinations and neither file appears in expected-fail.json
+
+### Requirement: A-touched surface tests are repaired without new exemptions
+
+route-contract.test.ts is the only new A-caused layer source-text exemption, owned by alpha-2b-runtime. extension-publish.test.ts MUST NOT change in 1.9; 2.5 changes only its version/path assertions.
+
+#### Scenario: route-contract is the only A-caused exemption
+
+- **WHEN** test-layers --check runs after 1.9
+- **THEN** route-contract has exactly two expected-fail entries, boundary-governance and command-contract each have exactly two source-text entries created in 1.9, and no other A-caused file has a source-text exemption; the ten named checker tests have only their no-gate-spawn entries
+
+### Requirement: addon-pack keeps behavior without Python source reads
+
+addon-pack.test.ts MUST keep package version/engines, protocol 13, manifest, zip, and the install-doc .md plus addon_reverse_connect.mjs assertions, remove only the tests/e2e/blender/runner.py array element, and not read command_registry.py, __init__.py, or tests/e2e/blender/runner.py source text. The runner.py legacy-installer source assertion is removed as a test-harness static constraint; the e2e install test covers installation.
+
+#### Scenario: addon-pack reads no Python source
+
+- **WHEN** test-layers --check runs after 1.9
+- **THEN** addon-pack has no contract/no-source-text entry and the e2e install test covers the extension installation behavior
+
+### Requirement: Pre-existing source-text exemptions keep their owner
+
+boundary-governance.test.ts and command-contract.test.ts MUST have exactly two contract expected-fail entries each, created in 1.9 for their existing violations: contract/no-source-text and contract/no-literal-count, owner alpha-2b-runtime, while A repairs their path/version assertions. A MUST NOT add a new exemption for either file.
+
+#### Scenario: Existing exemption is not renewed by A
+
+- **WHEN** test-layers --check runs after 1.9
+- **THEN** both files appear exactly twice, once per rule, with owner alpha-2b-runtime, not as A_REPAIRED_FILES entries
+
+### Requirement: Coverage base has one resolver
+
+scripts/coverage-base.mjs SHALL be the only code resolving the coverage base. It MUST use COVERAGE_BASE_REF when set, otherwise git merge-base origin/main HEAD, and MUST validate with git rev-parse --verify REF^{commit}. scripts/coverage-diff.mjs SHALL call coverage-base.mjs --require and pass its output to diff-cover.
+
+#### Scenario: Base is resolved once
+
+- **WHEN** coverage-base.mjs runs with COVERAGE_BASE_REF=HEAD
+- **THEN** it prints the HEAD commit and exits 0
+
+### Requirement: Workflows run coverage only through the gate
+
+In 1.3, pr.yml MUST invoke npm run gate -- --only coverage-js,coverage-python and release.yml MUST invoke npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python. After 1.10 creates coverage-diff.mjs, both MUST add coverage-check to that --only list. Neither workflow may call diff-cover directly or set a release tag as base.
+
+#### Scenario: Workflow does not call diff-cover directly
+
+- **WHEN** workflow-coverage scans a coverage step that runs diff-cover outside the gate
+- **THEN** it reports file:line and exits 1
+
+### Requirement: Missing coverage base is non-blocking by default
+
+coverage-base.mjs MUST print a diagnostic and exit 0 without a base. With --require it MUST exit 1. scripts/check-coverage.mjs MUST NOT resolve a base or run merge-base; it MUST read coverage/coverage-summary.json, coverage/diff-cover.json, coverage/python-coverage.json, and the policy inputs config/coverage-thresholds.json and config/coverage-baseline.json. It MUST NOT spawn check-behavior-matrix.
+
+#### Scenario: Local no-base run succeeds
+
+- **WHEN** COVERAGE_BASE_REF is unset, origin/main is unavailable, and coverage-base.mjs runs without --require
+- **THEN** it exits 0 with a diagnostic
+
+#### Scenario: CI no-base run fails
+
+- **WHEN** coverage-base.mjs --require runs without a base
+- **THEN** it exits 1
+
+### Requirement: Coverage config has no release tag
+
+config/coverage-thresholds.json and config/coverage-baseline.json MUST NOT contain v2.6.2. Both MUST carry owner alpha-2c-execution and expires 2026-12-31. Every function-budget allowlist entry MUST retain owner and reviewBy, and the checker MUST fail when the date passes.
+
+#### Scenario: Tag is gone
+
+- **WHEN** the repository is searched for v2.6.2
+- **THEN** no maintained coverage config, workflow, or script contains it; config/coverage-move-manifest.json keeps it only as a historical generatedFrom value and its note says the baseline was re-measured against the prior release tag
+
+### Requirement: Old paths are detected by a Node checker
+
+scripts/checks/old-paths.mjs SHALL provide --report (exit 0) and --blocking (exit 1 on a hit). It MUST detect py/dsh_runtime as a word-boundary path, bare py/ without a preceding identifier character, extension/dsh_blender_bridge, the dotted extension.dsh_blender_bridge, and dsh_runtime as a word-boundary identifier.
+
+#### Scenario: Dotted import is detected
+
+- **WHEN** a tracked Python file contains from extension.dsh_blender_bridge import x
+- **THEN** old-paths --blocking prints file:line:pattern and exits 1
+
+#### Scenario: Bare py is not a false positive
+
+- **WHEN** a file contains a directory named copy/ but no bare py/ path
+- **THEN** the checker does not report the file
+
+### Requirement: Old-path checker has an in-memory self-test
+
+scripts/checks/old-paths.mjs SHALL provide --self-test. It MUST exercise all six patterns, the segmented path rule, docs/architecture Superseded and non-Superseded lines, both historical tag lines, and the docs/adr and docs/planning allowlists without reading git, and exit 0 on success.
+
+#### Scenario: Self-test is independent of the worktree
+
+- **WHEN** old-paths --self-test runs on a clean checkout
+- **THEN** it uses in-memory fixtures, exits 0, and does not require any temporary tracked file
+
+### Requirement: Old-path scan set is all tracked text
+
+scripts/checks/old-paths.mjs MUST scan every tracked text file returned by `git ls-files`, excluding binaries and the node_modules, .git, lib, and coverage directories. No path root may narrow the set; only the fixed allowlist or the scoped exemptions defined below may exempt content.
+
+#### Scenario: Spec tree is scanned
+
+- **WHEN** a tracked file under openspec/specs contains an old path outside the allowlist
+- **THEN** old-paths --blocking reports it and exits 1
+
+### Requirement: Old-path scan scope is fixed
+
+The 2.1.0 scan MUST be limited to the addon identity files and the explicit addon-copy list in design.md A6 (a fixed array in the script, not a directory walk). It MUST exclude config/py-versions.json, tests/fixtures/addon/**, CHANGELOG.md, and MIGRATIONS.md. The row MUST be report-only in 1.12 and blocking in 2.5.
+
+#### Scenario: Version scan skips module versions
+
+- **WHEN** the 2.1.0 scan runs
+- **THEN** config/py-versions.json is excluded and no module __version__ is reported
+
+### Requirement: Old-path allowlist is fixed
+
+The allowlist MUST contain CHANGELOG.md, MIGRATIONS.md, openspec/future/**, openspec/changes/**, openspec/specs/repo-gates/**, openspec/specs/repo-architecture/**, docs/planning/**, docs/adr/**, tests/fixtures/addon/**, blender/addon/dsh_blender_bridge.zip (binary skipped), and the two historical tag lines in tests/e2e/addon_extension_install.mjs. Checker and test-layer sources that must name the old patterns are exempted by the separate tooling requirement below.
+
+#### Scenario: Normative spec text does not block
+
+- **WHEN** old-paths --blocking scans repo-gates or repo-architecture spec content that names the old paths to define the ban
+- **THEN** those two spec paths are allowlisted and the command exits 0
+
+#### Scenario: Historical ADR paths do not block
+
+- **WHEN** old-paths --blocking runs over docs/adr content that quotes old paths
+- **THEN** those lines are allowlisted and the command exits 0
+
+#### Scenario: Historical tag lines do not block
+
+- **WHEN** old-paths --blocking scans `execFileSync('git', ['show', tag + ':extension/dsh_blender_bridge.zip', ...])` or `legacyZip: hasLegacy ? 'v3.0.6:extension/dsh_blender_bridge.zip' : null`
+- **THEN** both lines are allowlisted in either quote style, including their trailing `, {` or `,`
+
+### Requirement: Checker sources are allowlisted
+
+scripts/checks/old-paths.mjs MUST be exempt for its own pattern definitions; scripts/checks/test-layers.mjs and scripts/checks/test_layers_py.py MUST be exempt when they contain both the pre-move and post-move patterns.
+
+#### Scenario: Checker literal does not block itself
+
+- **WHEN** old-paths --blocking scans its own source
+- **THEN** its pattern literals are allowlisted and the command does not fail on them
+
+### Requirement: Segmented old paths are quote-insensitive
+
+The segmented rule MUST report a line that contains both `extension` and `dsh_blender_bridge.zip`, or both `py` and `dsh_runtime`, inside a path.join/path.resolve/Path/pathlib `/` expression/execFileSync/git show/`legacyZip:` string argument. Single and double quotes, and segment concatenation through variables or ternaries, MUST be treated the same. A prose line that merely mentions both segments MUST NOT be reported.
+
+#### Scenario: Single-quoted path.join is caught
+
+- **WHEN** old-paths --blocking scans `path.join(root, 'extension', 'dsh_blender_bridge.zip')`
+- **THEN** it reports segmented-old-path for that line
+
+#### Scenario: The two historical tag lines stay exempt
+
+- **WHEN** old-paths --blocking scans the execFileSync or legacyZip line in tests/e2e/addon_extension_install.mjs
+- **THEN** neither line is reported
+
+### Requirement: Scoped old-path exemptions are narrow
+
+settings_apply.py MUST allow `dsh_runtime` only in the stale-root cleanup condition, not as a whole-file exemption; 1.12 uses extension/dsh_blender_bridge/settings_apply.py and 2.5 flips it to blender/addon/dsh_blender_bridge/settings_apply.py. docs/architecture.md MUST allow only lines that also contain `Superseded by ADR-`.
+
+#### Scenario: Scoped exemptions do not hide other lines
+
+- **WHEN** old-paths --blocking scans settings_apply.py and docs/architecture.md
+- **THEN** only the stale-root condition and the Superseded lines are exempt; every other old-path line still fails
+
+### Requirement: Addon identity version is 2.1.1
+
+The addon identity SHALL be 2.1.1 in config/gateway.json, blender_manifest.toml, gateway_schema.py, the protocol.py re-export, and runtime/transport/gateway-schema.generated.ts. __init__.py MUST NOT gain a bl_info version literal. config/py-versions.json MUST keep its nine module __version__ values at 2.1.0 and MUST be excluded from the addon version scan.
+
+#### Scenario: Identity is consistent
+
+- **WHEN** release-consistency runs after the move
+- **THEN** the manifest and config both report 2.1.1 and py-versions is not treated as addon identity
