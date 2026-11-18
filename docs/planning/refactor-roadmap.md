@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15. The active change is `alpha-2a-foundation`. This document is the map for the four parked changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-11-18. The active change is `alpha-2b-runtime`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -23,7 +23,7 @@ Each change must be independently gate-green and revertable. A is deliberately b
 | Change | Scope | Capabilities | Size | Exit condition |
 |---|---|---|---|---|
 | `alpha-2a-foundation` | one gate table + workflow coverage; characterization; test-layer expected-fail; coverage/budget base; `shared/protocol` + `shared/platform`; project references; `py/dsh_runtime` -> `blender/python/dsh_blender_runtime`; `extension` -> `blender/addon`; addon 2.1.1 identity and 2.1.0 fixture; ADR D1-D15 | new `repo-gates`, `repo-architecture` | 19 tasks | local `npm run gate` equals CI; no source imports a `lib/` path; the old-path checker blocks; 2.1.1 zip committed |
-| `alpha-2b-runtime` | composition root `runtime/app.ts`; pure config; stores; RequestContext; `contracts/source|derived|generated`; generated routes/errors/settings/policy; one gate middleware; one Failure; generated settings interpreter; derived counts | new `repo-contracts`; modified `repo-architecture`, `blender/sessions`, `blender/availability`, `plan-op-dispatch` | 19 tasks | two apps in one process are isolated; import has no I/O; one route declaration updates runtime and client; one Failure code table in TS/Python |
+| `alpha-2b-runtime` | composition root `runtime/app.ts`; pure config; stores; RequestContext; `contracts/source|derived|generated`; generated routes/errors/settings/policy; one gate middleware; one Failure; generated settings interpreter; derived counts | new `repo-contracts`; modified `repo-architecture`, `blender/sessions`, `blender/availability`, `plan-op-dispatch` | 21 tasks | two apps in one process are isolated; import has no I/O; one route declaration updates runtime and client; one Failure code table in TS/Python |
 | `alpha-2c-execution` | one JobStore/state machine; merge queue/headless/jobs/ledger; one `/job` without `surface`; awaitable cancel; bounded logs/retention; ProcessSupervisor for nine spawn sites; vision single owner, bounded admission, `vision_busy` | modified `blender/job-queue`, `blender/vision`, `repo-architecture` | 9 tasks | cancel/promote race regression green; one job id; no orphan process; vision disposed once |
 | `alpha-2d-blender` | Python kernel/workflow/five domains; one dispatch/Result/address resolver; SessionFacts; implementation-wide digest; registry-derived ops/addresses; addon connection/session/dispatch/commands/state/ui; bounded queue; generated command table; presence message; code-based pause; 2.1.1 settings/manifest behavior; retire `modules.json` | new `blender/addon-bridge`; modified `blender/python-modules`, `blender/addon-extension`, `blender/animation-analysis`, `plan-op-dispatch` | ~25 tasks | one dispatch; `_j`/`import *`/`_impl` gone; 25/26 commands unchanged; 2.1.1 settings/manifest accepted |
 | `alpha-2e-host-release` | host supervisor + gateway-client; typed tool schema/execute/present; generated action/output schema; web surface TS + single-file bundle; TUI shared core; DNN feature; package allowlist; docs/reference; plugin 3.1.0-alpha.2; strict >=2.1.1 host gate; clean-install smoke; e2e | new `repo-packaging`; modified `blender/tool-surface`, `blender/gateway`, `blender/plugin-home`, `blender/agent-presence-ui` | 16 tasks | one HTTP client; tool output validated; `npm pack` allowlist only; clean install loads entry/client; real-Blender e2e green |
@@ -35,8 +35,8 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Durable decisions:** `docs/adr/0001-...` to `0015-...`. A creates all fifteen ADRs with `Status: Accepted`, names the implementation owner change in each (A, B, C, D, E), and later changes cite the ADR rather than re-litigating D1-D15 in prose.
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
-- **Active plan:** `openspec/changes/alpha-2a-foundation/` (proposal, specs, design, tasks).
-- **Parked plans:** `openspec/future/alpha-2b-runtime/`, `alpha-2c-execution/`, `alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while A-D are still moving.
+- **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks).
+- **Parked plans:** `openspec/future/alpha-2c-execution/`, `alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
 
@@ -92,8 +92,8 @@ Every A-E change is judged against these rules, not only against its own exit co
 
 | Change | State | Location |
 |---|---|---|
-| `alpha-2a-foundation` | planning complete, not applied | `openspec/changes/alpha-2a-foundation/` |
-| `alpha-2b-runtime` | parked, proposal only | `openspec/future/alpha-2b-runtime/` |
+| `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
+| `alpha-2b-runtime` | active, planning complete, not applied | `openspec/changes/alpha-2b-runtime/` |
 | `alpha-2c-execution` | parked, proposal only | `openspec/future/alpha-2c-execution/` |
 | `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
