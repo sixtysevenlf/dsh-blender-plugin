@@ -227,7 +227,7 @@ op-policy.json 保存：
 - scripts/gen.mjs 按固定顺序：protocol -> availability -> dispatch -> catalog -> routes -> op-policy -> tools -> errors -> counts -> fixture。每一步是纯 render(root) -> {path, content}，写文件由 gen 统一做。
 - 现有 gen-routes.mjs、gen-gateway-schema.mjs、gen-availability.mjs 改成导出 render/generate，不再各自作为 gate 入口；scripts/gate.mjs 的 build 行只调 node scripts/gen.mjs。
 - 每个生成物带 source-sha256；--check 逐字节比较，失败列出文件。生成器拒绝重复 key、未知 handler、未覆盖的 contractPath、未声明的 gate、policy 指向未知 op。
-- scripts/checks/contracts.mjs 检查：生成物 sha、手写名单字面量（CONTRACT_ROUTES/MAIN_ROUTES/MODULE_ROUTES/EXT_ROUTES/PLAN_READ_ONLY_OPS/PLAN_HOST_LOCAL_OPS/PLAN_SESSION_READ_OPS/REQUIRED 路由列表）、每个 route 有 gate、counts fixture 与 derived 一致。
+- scripts/checks/contracts.mjs 检查：生成物 sha、手写名单字面量（CONTRACT_ROUTES/MAIN_ROUTES/MODULE_ROUTES/EXT_ROUTES/PLAN_READ_ONLY_OPS/PLAN_HOST_LOCAL_OPS/PLAN_SESSION_READ_OPS/REQUIRED 路由列表）、每个 route 有 gate、counts fixture 与 derived 一致。跨语言投影一致性由 scripts/gen.mjs --check 的重生成逐字节比对保证，contracts.mjs 不重复检查。
 
 ### D8: catalog 和 dispatch 是声明，不是第二份 Python 实现
 
@@ -247,7 +247,7 @@ scripts/gen-counts.mjs 从 contracts/source/{tools,catalog,routes,dispatch,proto
 ### D10: settings 仍是 protocol.json#settings.schema，不新建 settings.json
 
 - config/gateway.json 的 settings.schema 随协议迁入 contracts/source/protocol.json；现有 TS/Py 生成物继续从同一源生成。
-- 新增 tests/fixtures/settings-corpus.json 与 tests/contract/settings-corpus.test.ts / 对应 Python 测试，覆盖 null/boolean/number/string/object/array、min/max/minItems/maxItems、enum、required、unknown key。
+- 新增 tests/fixtures/settings-corpus.json 与 tests/contract/settings-corpus.test.ts / 对应 Python 测试，覆盖 null/boolean/number/string/object/array、min/max/minItems（maxItems 不在当前解释器子集，不纳入 corpus）、enum、required、unknown key。
 - 修 addon settings_apply.py:98 的 _check_node 缺少 array/minItems 分支，使 Python 解释器与 TS 一致；只改解释器，不改 schema、协议版本或 addon 版本。重建 zip，更新受影响的 fixture。
 - 如果 corpus 暴露语义冲突而不是实现差异，B 只记录并交给 D，不在 B 改 settings 语义。
 

@@ -20,7 +20,7 @@
 
 ### Requirement: 生成物留在消费方并从唯一入口生成
 
-每个生成物 MUST 位于其消费方目录，文件名以 `.generated.ts` 或 `.generated.py` 结尾，头部包含源文件路径与 source-sha256；生成 MUST 由 `scripts/gen.mjs` 按固定顺序一次完成。生成器 MUST 支持 `--check`，逐字节比对且不写文件。
+每个生成物 MUST 位于其消费方目录，文件名以 `.generated.ts` 或 `.generated.py` 结尾，头部包含源文件路径与 source-sha256；生成 MUST 由 `scripts/gen.mjs` 按固定顺序一次完成。生成器 MUST 支持 `--check`，逐字节比对且不写文件。生成物的 payload MUST 只由声明内容决定；provenance 行（源路径、生成入口、source-sha256）MUST NOT 影响 payload。
 
 #### Scenario: 生成物可验证
 - **WHEN** 运行 `node scripts/gen.mjs --check`
@@ -29,6 +29,10 @@
 #### Scenario: 手改生成物被拒绝
 - **WHEN** 有人直接修改一个 `*.generated.ts` 而不改源 JSON
 - **THEN** `--check` 报告不一致并以非零退出，gate 失败
+
+#### Scenario: 只移动或格式化声明文件不改变投影
+- **WHEN** 一个声明文件只改变路径或格式化、解析后的字段不变
+- **THEN** 重新生成的 payload 逐字节不变，只有 provenance 行变化
 
 ### Requirement: 路由声明同时覆盖契约路径与分派路由
 
@@ -72,7 +76,7 @@
 
 ### Requirement: 生成器与检查器是唯一入口
 
-`scripts/gen.mjs` MUST 是唯一生成入口；`scripts/checks/contracts.mjs` MUST 检查生成物新鲜度、源文件 schema、跨语言投影一致性和“不得手写生成事实”的名单。现有 `gen-routes.mjs`、`gen-gateway-schema.mjs`、`gen-availability.mjs` MUST 变成 `gen.mjs` 的实现细节或被删除，不得继续作为独立入口被 gate 调用。
+`scripts/gen.mjs` MUST 是唯一生成入口；`scripts/gen.mjs --check` MUST 从单一源重生成两侧产物并逐字节比对，以此保证跨语言投影一致性。`scripts/checks/contracts.mjs` MUST 检查生成物新鲜度、源文件 schema 和“不得手写生成事实”的名单；它不重复检查跨语言一致性。现有 `gen-routes.mjs`、`gen-gateway-schema.mjs`、`gen-availability.mjs` MUST 变成 `gen.mjs` 的实现细节或被删除，不得继续作为独立入口被 gate 调用。
 
 #### Scenario: 旧入口不再被调用
 - **WHEN** 检查 `scripts/gate.mjs` 的 build 行
