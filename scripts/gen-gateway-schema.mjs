@@ -261,7 +261,7 @@ function renderPy(config, hash) {
   ].join('\n')
 }
 
-export function generateGatewaySchema(root = DEFAULT_ROOT) {
+export function render(root = DEFAULT_ROOT) {
   const sourcePath = path.join(root, SCHEMA_FILE)
   const source = fs.readFileSync(sourcePath, 'utf8')
   let config
@@ -286,8 +286,10 @@ export function generateGatewaySchema(root = DEFAULT_ROOT) {
   }
 }
 
+export const generateGatewaySchema = render
+
 export function writeGatewaySchema(root = DEFAULT_ROOT) {
-  const generated = generateGatewaySchema(root)
+  const generated = render(root)
   for (const file of generated.files) {
     const target = path.join(root, file.file)
     fs.mkdirSync(path.dirname(target), { recursive: true })

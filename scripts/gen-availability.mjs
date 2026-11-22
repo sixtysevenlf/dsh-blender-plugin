@@ -164,7 +164,7 @@ function renderPy(config, hash) {
   ].join('\n')
 }
 
-export function generateAvailabilitySchema(root = DEFAULT_ROOT) {
+export function render(root = DEFAULT_ROOT) {
   const sourcePath = path.join(root, SCHEMA_FILE)
   const source = fs.readFileSync(sourcePath, 'utf8')
   let config
@@ -189,6 +189,8 @@ export function generateAvailabilitySchema(root = DEFAULT_ROOT) {
   }
 }
 
+export const generateAvailabilitySchema = render
+
 function main() {
   const args = process.argv.slice(2)
   let check = false
@@ -196,7 +198,7 @@ function main() {
     if (arg === '--check') check = true
     else fail('unknown argument ' + arg)
   }
-  const generated = generateAvailabilitySchema()
+  const generated = render()
   let stale = 0
   for (const file of generated.files) {
     const target = path.join(DEFAULT_ROOT, file.file)

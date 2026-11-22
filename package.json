@@ -117,7 +117,7 @@
   },
   "scripts": {
     "setup:dev": "node scripts/setup-dev.mjs",
-    "build": "node scripts/gen-routes.mjs && node scripts/gen-gateway-schema.mjs && node scripts/build.mjs all",
+    "build": "node scripts/gen.mjs && node scripts/build.mjs all",
     "build:extension": "node scripts/build-extension.mjs",
     "build:win-helper": "node scripts/build-win-helper.mjs",
     "check:win-helper": "node scripts/check-win-helper.mjs",

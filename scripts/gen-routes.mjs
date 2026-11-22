@@ -235,7 +235,7 @@ async function prettierOptions(root) {
   }
 }
 
-export async function generateRoutes(root = DEFAULT_ROOT) {
+export async function render(root = DEFAULT_ROOT) {
   const routingPath = path.join(root, ROUTING_FILE)
   let source
   try {
@@ -276,9 +276,11 @@ export async function generateRoutes(root = DEFAULT_ROOT) {
   return { hash, routes: config.routes.length, files }
 }
 
+export const generateRoutes = render
+
 async function main() {
   try {
-    const generated = await generateRoutes(DEFAULT_ROOT)
+    const generated = await render(DEFAULT_ROOT)
     for (const file of generated.files) {
       const target = path.join(DEFAULT_ROOT, file.file)
       fs.mkdirSync(path.dirname(target), { recursive: true })

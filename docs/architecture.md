@@ -263,7 +263,7 @@ no cross-domain imports. `animation_report` samples the evaluated depsgraph fram
 keyframed object/armature and removes it in `finally`; `animation_help` exposes generic options only
 (no rig-profile examples or control/mechanism/DEF role inference).
 
-GUI routing lives in `config/routing.json` (`prefix: animation_`, `addr: animation.animation`,
+GUI routing lives in `contracts/source/dispatch.json` (`prefix: animation_`, `addr: animation.animation`,
 `preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
 `blender/python/dsh_blender_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
 `dsh_blender_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
@@ -340,7 +340,7 @@ rendering a second editor.
 
 ## 6. Build, package, and release
 
-- npm run build regenerates the route tables from config/routing.json, then runs one
+- npm run build regenerates the route tables from contracts/source/dispatch.json, then runs one
   `tsc -b tsconfig.build.json` over the `shared`, `runtime`, and `src` composite projects and builds
   the client bundle.
 - lib/ is generated and is not committed; source code imports source or `#shared`, never `lib/`.
@@ -463,7 +463,7 @@ history.
 
 The op surface has two derived data sources; neither is hand-maintained inside the dispatch code:
 
-- `config/routing.json` is the single GUI routing table (op prefix or exact alias, strip length,
+- `contracts/source/dispatch.json` is the single GUI routing table (op prefix or exact alias, strip length,
   python api, preload, timeout, ensure hook). `scripts/gen-routes.mjs` renders
   `runtime/core/dispatcher/routes.generated.ts`, which starts with an AUTO-GENERATED header plus the
   source sha256. The host-side worker table was removed with the 3.1 worker plan channel: headless
@@ -597,7 +597,7 @@ of re-opening these decisions. The former snapshot table is retained only as poi
 
 1. Read AGENTS.md for commands and hard rules.
 2. For a boundary or contract change, update the code, the catalog/lock, the contract tests, and the
-   migration notes together. Routing changes start in config/routing.json and regenerate through
+   migration notes together. Routing changes start in contracts/source/dispatch.json and regenerate through
    node scripts/gen-routes.mjs; catalog op changes must also update config/contracts.json.
 3. Add or update a failing test before the behavior change. Keep unit tests free of Blender, display,
    network, and user profile dependencies.
