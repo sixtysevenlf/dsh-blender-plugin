@@ -174,6 +174,11 @@
       "reason": "catalog 数据表：S/D/M/P 是建模阶段、缺陷类型、里程碑与优先级等用户可见词汇；F1.1 来源注记仍计入残留。"
     },
     {
+      "path": "contracts/source/catalog.json",
+      "prefixes": ["S", "D", "M", "P"],
+      "reason": "catalog 声明源：与 runtime/catalog/data.ts 相同的建模阶段、缺陷类型、里程碑与优先级词汇，迁移时随数据移动。"
+    },
+    {
       "path": "runtime/classes.ts",
       "prefixes": ["S"],
       "reason": "建模类型指引：S0/S3/S6 是建模阶段/步骤标签，属于用户方法词汇。"
