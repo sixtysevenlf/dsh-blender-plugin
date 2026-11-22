@@ -23,6 +23,11 @@ import { fileURLToPath } from 'node:url'
 import { render as renderProtocol } from './gen-gateway-schema.mjs'
 import { render as renderAvailability } from './gen-availability.mjs'
 import { render as renderDispatch } from './gen-routes.mjs'
+import { render as renderCatalog } from './gen/catalog.mjs'
+import { render as renderHttpRoutes } from './gen/http-routes.mjs'
+import { render as renderOpPolicy } from './gen/op-policy.mjs'
+import { render as renderTools } from './gen/tools.mjs'
+import { render as renderErrors } from './gen/errors.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -34,12 +39,22 @@ export const GENERATED = [
   'shared/protocol/availability.generated.ts',
   'blender/addon/dsh_blender_bridge/availability_schema.py',
   'runtime/core/dispatcher/routes.generated.ts',
+  'runtime/catalog/data.generated.ts',
+  'runtime/http/routes.generated.ts',
+  'shared/protocol/op-policy.generated.ts',
+  'shared/protocol/tool-surface.generated.ts',
+  'shared/protocol/failure-codes.generated.ts',
 ]
 
 const STEPS = [
   { id: 'protocol', render: renderProtocol },
   { id: 'availability', render: renderAvailability },
   { id: 'dispatch', render: renderDispatch },
+  { id: 'catalog', render: renderCatalog },
+  { id: 'routes', render: renderHttpRoutes },
+  { id: 'op-policy', render: renderOpPolicy },
+  { id: 'tools', render: renderTools },
+  { id: 'errors', render: renderErrors },
 ]
 
 const fail = (message) => {
