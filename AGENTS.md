@@ -65,6 +65,10 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
+- **One task, one commit, one scope.** Execute plan tasks one at a time. A commit's changed paths
+  must be a subset of the task's declared scope in `tasks.md`; generated baselines, counts, binaries,
+  docs and unrelated fixes belong to their own task. If a check changes a file outside the scope,
+  revert it and stop.
 - **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
 - **Workspace hygiene.** `local-workspace/` is the gitignored agent scratch area outside the repository;
   create it if missing and keep temp files, logs, and test helpers there — never at the repository root.
