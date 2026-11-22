@@ -64,7 +64,9 @@ function readVersions() {
   const init = readFileSync(join(PACKAGE_DIR, '__init__.py'), 'utf8')
   const manifest = readFileSync(join(PACKAGE_DIR, 'blender_manifest.toml'), 'utf8')
   const schema = readFileSync(join(PACKAGE_DIR, 'gateway_schema.py'), 'utf8')
-  const config = JSON.parse(readFileSync(join(ROOT, 'config', 'gateway.json'), 'utf8'))
+  const config = JSON.parse(
+    readFileSync(join(ROOT, 'contracts', 'source', 'protocol.json'), 'utf8'),
+  )
   const manifestVersion = manifest.match(/^version\s*=\s*"([^"]+)"/m)
   const manifestId = manifest.match(/^id\s*=\s*"([^"]+)"/m)
   const manifestSchema = manifest.match(/^schema_version\s*=\s*"([^"]+)"/m)
@@ -112,13 +114,13 @@ function readVersions() {
     fail('blender_manifest.version and gateway_schema.ADDON_VERSION disagree')
   }
   if (JSON.stringify(schemaVersion) !== JSON.stringify(expectedVersion)) {
-    fail('gateway_schema.ADDON_VERSION and config/gateway.json addon.version disagree')
+    fail('gateway_schema.ADDON_VERSION and contracts/source/protocol.json addon.version disagree')
   }
   if (result.protocol_version !== config.addon.protocol || result.protocol_version !== 13) {
     fail(
       'gateway_schema protocol ' +
         result.protocol_version +
-        ' must equal config/gateway.json (' +
+        ' must equal contracts/source/protocol.json (' +
         config.addon.protocol +
         ') and the 13 wire protocol',
     )

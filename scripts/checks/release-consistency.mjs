@@ -5,7 +5,7 @@
  * This is the former release.yml version-validation step as data: the plugin
  * VERSION (from the environment), package.json, PLUGIN_VERSION, the addon
  * protocol constant in the generated gateway schema, the addon manifest and
- * config/gateway.json must all agree. A missing or empty VERSION is a
+ * contracts/source/protocol.json must all agree. A missing or empty VERSION is a
  * failure, not a skip.
  *
  * Usage: VERSION=3.1.0-alpha.1 node scripts/checks/release-consistency.mjs
@@ -24,7 +24,7 @@ export const PATHS = {
   constants: 'src/constants.ts',
   gatewaySchema: 'blender/addon/dsh_blender_bridge/gateway_schema.py',
   manifest: 'blender/addon/dsh_blender_bridge/blender_manifest.toml',
-  gatewayConfig: 'config/gateway.json',
+  gatewayConfig: 'contracts/source/protocol.json',
 }
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -70,7 +70,7 @@ export function checkRelease(input) {
   const addonVersion = manifestMatch ? manifestMatch[1] : null
   const gateway = input.gateway || {}
   if (!gateway.addon || typeof gateway.addon !== 'object') {
-    errors.push('config/gateway.json: addon section is missing')
+    errors.push('contracts/source/protocol.json: addon section is missing')
   } else {
     if (protocol !== null && protocol !== gateway.addon.protocol) {
       field(errors, 'ADDON_PROTOCOL_VERSION', gateway.addon.protocol, protocol)

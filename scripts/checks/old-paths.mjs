@@ -41,7 +41,7 @@ const ALLOW_FILES = [
 ]
 
 const IDENTITY_FILES = new Set([
-  'config/gateway.json',
+  'contracts/source/protocol.json',
   'blender/addon/dsh_blender_bridge/blender_manifest.toml',
   'blender/addon/dsh_blender_bridge/gateway_schema.py',
   'runtime/transport/gateway-schema.generated.ts',

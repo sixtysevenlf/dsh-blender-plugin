@@ -3,7 +3,7 @@
 /**
  * scripts/check-routes.mjs — verify the generated route tables are fresh .
  *
- * config/routing.json is the single routing source; scripts/gen-routes.mjs renders
+ * contracts/source/dispatch.json is the single routing source; scripts/gen-routes.mjs renders
  * the two generated tables. This gate fails when a generated file is missing,
  * stale after a routing edit, or was hand-edited (the header hash no longer matches).
  */
@@ -59,7 +59,7 @@ const payload = {
   ok: failures.length === 0,
   tool: 'check-routes',
   root,
-  source: 'config/routing.json',
+  source: 'contracts/source/dispatch.json',
   hash: generated ? generated.hash : null,
   routes: generated ? generated.routes : 0,
   files: generated ? generated.files.map((file) => file.file) : [],
