@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "tools": 6,
+  "families": 36,
+  "ops": 239,
+  "contractPaths": 29,
+  "routeDefs": 23,
+  "commands": 25,
+  "wireCommands": 26,
+  "protocol": 13,
+  "addonVersion": "2.1.1",
+  "legacyAddonVersion": "2.1.0",
+  "legacyAddonSha256": "bb8536952409c07a145caa95d2388602c91becab488dbfbfbc05128c2be46017"
+}

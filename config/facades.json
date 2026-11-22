@@ -139,7 +139,6 @@
           "name": "catalogPayload",
           "consumers": [
             "scripts/check-parity.mjs",
-            "scripts/sync_counts.mjs",
             "tests/unit/js/contract/catalog.test.ts",
             "tests/unit/js/contract/catalog-dispatch-parity.test.ts",
             "tests/unit/js/contract/description-budget.test.ts",
