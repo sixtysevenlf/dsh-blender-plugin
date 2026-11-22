@@ -6,7 +6,7 @@
 
 > **S1 执行方式（本片所有任务）**
 >
-> S1 按五个检查点逐段执行，每个检查点单独完成、验证、提交，不一次跑完整个 S1：
+> S1 按五个检查点逐段执行，每个检查点单独完成、验证；每个编号任务单独提交，不一次跑完整个 S1：
 >
 > - **S1-a**：1.1
 > - **S1-b**：1.2 + 1.3
@@ -14,12 +14,26 @@
 > - **S1-d**：1.4b + 1.4c
 > - **S1-e**：1.5 + 1.6 + 1.7
 >
-> 每个任务执行后先跑该任务的验证命令，再跑 `git diff --name-only` 与 Scope 比对；只要有路径不在 Scope 内，立即停止：`git restore --staged --worktree .`，写出「越界文件 + 越界原因」，不再继续后续任务。通过后才提交，提交信息引用任务号；一个任务一个提交，不把后续任务的改动混入当前提交。1.4 拆成 1.4a（生成）/1.4b（切消费者）/1.4c（删旧源）三步，分别验证、分别提交。勾选 `tasks.md` 自身复选框不算越界；其余提交路径必须在 Scope 内。
+> 每个编号任务执行后先跑该任务的验证命令，再跑 `git diff --name-only` 与 Scope 比对；只要有路径不在 Scope 内，立即停止：`git restore --staged --worktree .`，写出「越界文件 + 越界原因」，不再继续后续任务。通过后才提交，提交信息引用任务号；一个任务一个提交，不把后续任务的改动混入当前提交。1.4 拆成 1.4a（生成）/1.4b（切消费者）/1.4c（删旧源）三步，分别验证、分别提交。勾选 `tasks.md` 自身复选框不算越界；其余提交路径必须在 Scope 内。`Scope` 是外层上限；当前任务的提交只能碰该任务正文点名的文件，不能因为落在 checkpoint 的并集里就放行。
+
+> **S1 结构目标（1.7 后必须全部满足；中间任务按 Out 允许过渡）**
+>
+> 测试通过只证明行为没坏，不证明重构完成。S1 结束时还必须满足：
+>
+> - **一事实一源**：routes/errors/op-policy/catalog/tools/availability/protocol/dispatch 的事实只在 `contracts/source/*`；运行时只 import 生成投影，不再保留同名手写字面量。
+> - **一入口**：生成只经 `scripts/gen.mjs`；`package.json`/`scripts/gate.mjs` 不再直接调旧 gen 脚本；旧 `generate*` 别名和 CLI 入口在 1.6 删除。
+> - **同片删旧**：被替代的源文件在替代物落地的同一片删除；不留 alias/shim。
+>
+> 每个任务还必须满足：
+>
+> - **不加逃生口**：S1 不新增 `as unknown as`、`any`、`@ts-ignore`、`eslint-disable`、空 `catch`、新 exception、新 expected-fail；不新增读源码/镜像 gate 的测试。
+> - **不扩大结构债**：不新增手写计数、手写路由表、手写策略列表；不给生成物再包一层手写适配器。
+> - **提交边界**：一个编号任务一个提交；checkpoint 是验证门。`Scope` 是外层上限，当前任务的提交只能碰该任务正文点名的文件；越界即停。
 
 > **S1-a Scope**：`config/gateway.json`、`config/availability.json`、`config/routing.json`、`contracts/source/protocol.json`、`contracts/source/availability.json`、`contracts/source/dispatch.json`、`scripts/gen-gateway-schema.mjs`、`scripts/gen-availability.mjs`、`scripts/gen-routes.mjs`、`scripts/build-extension.mjs`、`scripts/check-routes.mjs`、`scripts/checks/release-consistency.mjs`、`scripts/checks/old-paths.mjs`、`runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/gateway_schema.py`、`shared/protocol/availability.generated.ts`、`blender/addon/dsh_blender_bridge/availability_schema.py`、`runtime/core/dispatcher/routes.generated.ts`。
 > **S1-a Out**：不创建 `scripts/gen.mjs`、不改 `scripts/gate.mjs`、不生成 1.4/1.5 的投影、不切消费者、不删 `runtime/catalog/data.ts`、不动 `package.json`/coverage/plan-ids/exceptions。
 
-- [ ] 1.1 建立 `contracts/source/` 并迁移三个旧源：`config/gateway.json` → `protocol.json`、`config/availability.json` → `availability.json`（`stages` 末尾与 `budgetsMs` 增加 `internal`，其余字段逐项不变）、`config/routing.json` → `dispatch.json`，删除这三个旧文件；把 `scripts/gen-gateway-schema.mjs`、`scripts/gen-availability.mjs`、`scripts/gen-routes.mjs` 的输入改为新路径。验证：迁移前先备份五个产物（`runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/gateway_schema.py`、`shared/protocol/availability.generated.ts`、`blender/addon/dsh_blender_bridge/availability_schema.py`、`runtime/core/dispatcher/routes.generated.ts`）；校验必须剥离 provenance 头（源路径、生成入口、`source-sha256`）后比较 payload：`protocol.json` 与 `dispatch.json` 两组迁移后重新生成的 payload 必须与备份逐字节一致，源 JSON 解析后逐字段相等（源文件格式化导致的 `source-sha256` 变化允许）；`availability` 的 payload diff 只允许 `stages` 与 `budgetsMs` 中的 `internal` 一项，源 JSON 也只允许这两个字段增加 `internal`；可用一次性脚本剥离 provenance 后复核；同步修改 `scripts/gen-availability.mjs` 的 `EXPECTED_STAGES` 与 `EXPECTED_BUDGET_CEILINGS`（否则 `sameOrder`/预算校验失败）；生成器与 build/check 脚本里作为输入的旧路径零命中（`rg "config/(gateway|routing|availability)\\.json" scripts/gen-*.mjs scripts/check-routes.mjs scripts/checks/release-consistency.mjs scripts/checks/old-paths.mjs`），生产代码中的说明文字、用户可见错误消息、测试与文档留到 1.6；`npm run typecheck` 绿。
+- [ ] 1.1 建立 `contracts/source/` 并迁移三个旧源：`config/gateway.json` → `protocol.json`、`config/availability.json` → `availability.json`（`stages` 末尾与 `budgetsMs` 增加 `internal`，其余字段逐项不变）、`config/routing.json` → `dispatch.json`，删除这三个旧文件；把 `scripts/gen-gateway-schema.mjs`、`scripts/gen-availability.mjs`、`scripts/gen-routes.mjs` 的输入改为新路径。验证：迁移前先备份五个产物（`runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/gateway_schema.py`、`shared/protocol/availability.generated.ts`、`blender/addon/dsh_blender_bridge/availability_schema.py`、`runtime/core/dispatcher/routes.generated.ts`）；校验必须剥离 provenance 头（源路径、生成入口、`source-sha256`）后比较 payload：`protocol.json` 与 `dispatch.json` 两组迁移后重新生成的 payload 必须与备份逐字节一致，源 JSON 解析后逐字段相等（源文件格式化导致的 `source-sha256` 变化允许）；`availability` 的 payload diff 只允许 `stages` 与 `budgetsMs` 中的 `internal` 一项，源 JSON 也只允许这两个字段增加 `internal`；可用一次性脚本剥离 provenance 后复核（脚本放 `local-workspace/`，不提交）；最终 `git diff --name-only` 只能包含本任务 Scope 内路径，生成物只允许 `internal` 与 provenance 头变化；同步修改 `scripts/gen-availability.mjs` 的 `EXPECTED_STAGES` 与 `EXPECTED_BUDGET_CEILINGS`（否则 `sameOrder`/预算校验失败）；生成器与 build/check 脚本里作为输入的旧路径零命中（`rg "config/(gateway|routing|availability)\\.json" scripts/gen-*.mjs scripts/check-routes.mjs scripts/checks/release-consistency.mjs scripts/checks/old-paths.mjs`），生产代码中的说明文字、用户可见错误消息、测试与文档留到 1.6；`npm run typecheck` 绿。
 > 1.1 补充（`budgetsMs.internal` 与 addon 输入）：`config/availability.json` 迁移为 `contracts/source/availability.json` 时，`budgetsMs.internal` 固定为 `3000`（与 `transport`/`handshake`/`addon`/`bpy`/`queue`/`render` 一致；1.1 不做实测、不调整）。`gen-availability.mjs` 的 `EXPECTED_BUDGET_CEILINGS` 同步加 `internal: 3000`；`scripts/build-extension.mjs` 里读旧 `config/gateway.json` 的代码改为读 `contracts/source/protocol.json`，并把它加入本任务的 `rg` 输入路径字符串。
 
 > **S1-b Scope**：`contracts/source/**`、`scripts/gen.mjs`、`scripts/gen-gateway-schema.mjs`、`scripts/gen-availability.mjs`、`scripts/gen-routes.mjs`、`scripts/gate.mjs`、`package.json`。
@@ -31,7 +45,7 @@
 > **S1-c Scope**：`runtime/http/routes.generated.ts`、`runtime/catalog/data.generated.ts`、`runtime/core/dispatcher/routes.generated.ts`、`shared/protocol/{op-policy,tool-surface,failure-codes}.generated.ts`、`scripts/gen.mjs`、`scripts/gen/{catalog,http-routes,op-policy,tools,errors}.mjs`。
 > **S1-c Out**：不切消费者（`runtime/http/lease.ts`、`src/tools/op/*`、`runtime/vision/dispatch.ts` 不动）、不删 `runtime/catalog/data.ts`、不动 `package.json`/coverage/plan-ids/exceptions/addon zip。
 
-- [ ] 1.4a 生成新投影（不切消费者、不删旧源）：`runtime/http/routes.generated.ts`（`CONTRACT_PATHS`/`ROUTE_SPECS`，S1 只生成，接线留给 S4）、`runtime/catalog/data.generated.ts`（由 `contracts/source/catalog.json` 生成，保留 `PlanFamily`、顺序与 `catalogHash`；此步不删除 `runtime/catalog/data.ts`）、`runtime/core/dispatcher/routes.generated.ts`（它们已是生成物；此步只把源换成 `contracts/source/dispatch.json` 并并入 `gen.mjs`）、`shared/protocol/{op-policy,tool-surface,failure-codes}.generated.ts`；在 `scripts/gen.mjs` 里注册 catalog → routes → op-policy → tools → errors。验证：42 条 GUI 路由与 7/11/24 分族计数逐项一致；`catalogHash` 不变；`npm run typecheck` 绿。
+- [ ] 1.4a 生成新投影（不切消费者、不删旧源）：`runtime/http/routes.generated.ts`（`CONTRACT_PATHS`/`ROUTE_SPECS`，S1 只生成，接线留给 S4）、`runtime/catalog/data.generated.ts`（由 `contracts/source/catalog.json` 生成，保留 `PlanFamily`、顺序与 `catalogHash`；此步不删除 `runtime/catalog/data.ts`）、`runtime/core/dispatcher/routes.generated.ts`（它们已是生成物；此步只把源换成 `contracts/source/dispatch.json` 并并入 `gen.mjs`）、`shared/protocol/{op-policy,tool-surface,failure-codes}.generated.ts`；生成器实现放 `scripts/gen/{catalog,http-routes,op-policy,tools,errors}.mjs`，`scripts/gen.mjs` 只做注册和写文件，不要把五个生成器全塞进 `gen.mjs`；在 `gen.mjs` 里注册 catalog → routes → op-policy → tools → errors。验证：42 条 GUI 路由与 7/11/24 分族计数逐项一致；`catalogHash` 不变；`npm run typecheck` 绿。
 
 > **S1-d Scope**：`runtime/http/lease.ts`、`src/tools/op/read-only.ts`、`src/tools/op/session-read.ts`、`src/tools/action-sets.ts`、`runtime/vision/dispatch.ts`、`runtime/catalog/data.ts`、`config/exceptions.json`、`tests/unit/js/contract/gateway-schema.test.ts`、`tests/unit/js/contract/op-contract.test.ts`、`tests/unit/js/contract/routes-generated.test.ts`、`tests/unit/js/contract/single-source.test.ts`、`tests/unit/js/contract/catalog-dispatch-parity.test.ts`。
 > **S1-d Out**：不改生成器、不改生成物内容、不动 `package.json`/coverage/plan-ids/addon zip、不接线 `ROUTE_SPECS`。
@@ -44,9 +58,20 @@
 > **S1-e Out**：不改 `contracts/source/*`、不改 1.4 生成物内容、不动 `package.json`/coverage/plan-ids/exceptions/addon zip、不接线 routes。
 
 - [ ] 1.5 派生计数：`scripts/gen-counts.mjs` 从 `contracts/source/*`、`command_registry.py` 的 `REGISTERED_COMMAND_COUNT`/`WIRE_COMMAND_COUNT`、`tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip` 的 sha256 生成 `contracts/derived/counts.json`，并由它生成 `tests/fixtures/public-contract.json`；`scripts/sync_counts.mjs` 改为读 `counts.json`，不再自己数 `lib/runtime/engine.js`。验证：连续两次生成字节一致；计数为 6 tools / 36 families / 239 ops / 29 contractPaths / 23 RouteDef / 25 commands / 26 wireCommands / protocol 13 / addon 2.1.1 / legacy 2.1.0；`npm run gate --only contract` 绿。
-- [ ] 1.6 S1 的测试与文档：新增 `tests/unit/js/contracts-generated.test.ts`（生成物 sha、contractPaths 被 routes 覆盖、手写名单缺失、未知 handler/policy 报错）与 `tests/contract/route-gate.test.ts` 的声明部分（每条 route 有 gate、未声明 gate 生成失败），同片移除已有替代物的 alpha-2b expected-fail 条目并显式重派其余 owner；更新 `docs/architecture.md` 的契约与生成器小节。验证：`node scripts/checks/test-layers.mjs --check` 无新增；`npm run gate --only unit,contract,structure` 绿。
+- [ ] 1.6 S1 的测试与文档：新增 `tests/unit/js/contracts-generated.test.ts`（生成物 sha、contractPaths 被 routes 覆盖、手写名单缺失、未知 handler/policy 报错）与 `tests/contract/route-gate.test.ts` 的声明部分（每条 route 有 gate、未声明 gate 生成失败），同片按 `design.md:353` 的 Expected-Fail Disposition 处理 30 条：只移除已有替代物的条目，其余用 `node scripts/checks/test-layers.mjs --write` 显式重派 C/D/E；不删除、不新增、不放宽。删除 1.3 保留的 `generateGatewaySchema`/`generateAvailabilitySchema`/`generateRoutes` 别名和旧 CLI 入口，三个旧 gen 脚本只导出 `render()`，由 `gen.mjs` 调用；更新 `docs/architecture.md` 的契约与生成器小节。验证：`node scripts/checks/test-layers.mjs --check` 无新增；`npm run gate --only unit,contract,structure` 绿。
 
 - [ ] 1.7 新建 `scripts/checks/contracts.mjs` 并接入 lint 行：检查生成物 `source-sha256` 新鲜度、源 JSON 结构、“不得手写生成事实”的名单（`CONTRACT_ROUTES`、`MAIN_ROUTES`/`MODULE_ROUTES`/`EXT_ROUTES`、`PLAN_READ_ONLY_OPS`/`PLAN_HOST_LOCAL_OPS`/`PLAN_SESSION_READ_OPS`、`runtime/vision/dispatch.ts` 里的 `vision_*` 字面量名单、`REQUIRED` 路由列表），以及 counts fixture 与 `contracts/derived/counts.json` 一致；跨语言投影一致性由 `node scripts/gen.mjs --check` 负责，本任务不重复检查；`scripts/gate.mjs` 的 lint 行改为调用它，`ROWS` 仍为 32。验证：手改任一 `*.generated.ts` 后 `npm run gate --only lint` 失败并指出文件；在 `runtime/vision/dispatch.ts` 里临时加一条 `vision_*` 字面量后 lint 失败；`npm run gate -- --list` 仍为 32 行。
+
+> **S1 退出检查（1.7 后执行）**
+>
+> - `rg "config/(gateway|routing|availability)\.json" scripts runtime src tests` 无命中
+> - `rg "runtime/catalog/data\.ts" runtime src tests` 无命中
+> - `rg "scripts/gen-(gateway-schema|availability|routes)\.mjs" package.json scripts/gate.mjs tests` 无命中
+> - `rg "generate(GatewaySchema|AvailabilitySchema|Routes)" scripts tests` 无命中
+> - `rg "PLAN_READ_ONLY_OPS|MAIN_ROUTES|MODULE_ROUTES|EXT_ROUTES" runtime src tests scripts` 只命中生成物与 `scripts/checks/contracts.mjs`
+> - `rg "EXC-FILE-BUDGET-CATALOG-DATA" config` 无命中
+> - `node scripts/checks/test-layers.mjs --check` 无 alpha-2b-runtime；`tests/expected-fail.json` 中 `owner=alpha-2b-runtime` 为 0
+> - counts 6/36/239/29/23/25/26/13/2.1.1 不变；`npm run gate` 32 行绿
 
 ## 2. S2 配置边界
 
