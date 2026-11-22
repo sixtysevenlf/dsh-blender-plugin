@@ -24,6 +24,7 @@ describe('first-call diagnosis budgets', () => {
       bpy: 3000,
       queue: 3000,
       render: 3000,
+      internal: 3000,
     })
   })
 

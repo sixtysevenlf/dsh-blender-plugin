@@ -18,7 +18,9 @@ import {
 import { normalizeAvailability } from '../../../../runtime/core/availability.js'
 
 const ROOT = path.resolve(__dirname, '../../../..')
-const CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'availability.json'), 'utf8'))
+const CONFIG = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'contracts', 'source', 'availability.json'), 'utf8'),
+)
 
 describe('availability contract', () => {
   it('keeps the generated constants in step with config/availability.json', () => {

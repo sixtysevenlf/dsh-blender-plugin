@@ -6,12 +6,12 @@ import { generateGatewaySchema } from '../../../../scripts/gen-gateway-schema.mj
 import { checkGatewaySchema } from '../../../../scripts/check-gateway-schema.mjs'
 
 const ROOT = path.resolve(__dirname, '../../../..')
-const SOURCE = path.join(ROOT, 'config', 'gateway.json')
+const SOURCE = path.join(ROOT, 'contracts', 'source', 'protocol.json')
 
 function seed(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gateway-schema-'))
-  fs.mkdirSync(path.join(dir, 'config'), { recursive: true })
-  fs.copyFileSync(SOURCE, path.join(dir, 'config', 'gateway.json'))
+  fs.mkdirSync(path.join(dir, 'contracts', 'source'), { recursive: true })
+  fs.copyFileSync(SOURCE, path.join(dir, 'contracts', 'source', 'protocol.json'))
   const generated = generateGatewaySchema(dir)
   for (const file of generated.files) {
     const target = path.join(dir, file.file)
@@ -42,7 +42,7 @@ describe('gateway handshake schema', () => {
   })
 
   it('fails when the schema changes without regenerating', () => {
-    const file = path.join(root, 'config', 'gateway.json')
+    const file = path.join(root, 'contracts', 'source', 'protocol.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
     config.addon.version = '2.1.2'
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
@@ -63,7 +63,7 @@ describe('gateway handshake schema', () => {
   })
 
   it('rejects a protocol bump that skips the breaking-change contract', () => {
-    const file = path.join(root, 'config', 'gateway.json')
+    const file = path.join(root, 'contracts', 'source', 'protocol.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
     config.addon.protocol = 11
     fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')

@@ -8,14 +8,14 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const PACKAGE = pkgPath()
 const CHECK = path.join(PACKAGE, 'scripts', 'check-routes.mjs')
-const ROUTING = 'config/routing.json'
+const ROUTING = 'contracts/source/dispatch.json'
 const GENERATED = ['runtime/core/dispatcher/routes.generated.ts']
 const tmpRoots: string[] = []
 
 function fixture(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-routes-'))
   tmpRoots.push(root)
-  fs.mkdirSync(path.join(root, 'config'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'contracts', 'source'), { recursive: true })
   fs.copyFileSync(path.join(PACKAGE, ROUTING), path.join(root, ROUTING))
   fs.copyFileSync(path.join(PACKAGE, '.prettierrc.json'), path.join(root, '.prettierrc.json'))
   // Every addr/preload value is validated against the Python module manifest.

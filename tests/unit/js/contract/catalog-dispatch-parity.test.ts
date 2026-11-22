@@ -15,7 +15,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const SCRIPT = pkgPath('scripts', 'catalog_dispatch_keys.py')
 const CONTRACTS = JSON.parse(fs.readFileSync(pkgPath('config', 'contracts.json'), 'utf8'))
-const ROUTING = JSON.parse(fs.readFileSync(pkgPath('config', 'routing.json'), 'utf8'))
+const ROUTING = JSON.parse(fs.readFileSync(pkgPath('contracts', 'source', 'dispatch.json'), 'utf8'))
 const PAYLOAD = catalogPayload({ full: true }) as any
 
 interface Extraction {

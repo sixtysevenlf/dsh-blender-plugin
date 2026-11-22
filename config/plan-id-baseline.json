@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-14T04:51:07.477Z",
+  "generatedAt": "2026-11-22T17:46:09.749Z",
   "mode": "warn",
   "totals": {
-    "all": 1388,
-    "exempt": 1388,
+    "all": 1394,
+    "exempt": 1394,
     "residual": 0
   },
   "byPrefix": {},
@@ -17,56 +17,6 @@
       "residual": 0
     },
     "MIGRATIONS.md": {
-      "count": 5,
-      "exempt": 5,
-      "residual": 0
-    },
-    "docs/AI-安装提示词.md": {
-      "count": 8,
-      "exempt": 8,
-      "residual": 0
-    },
-    "docs/Procedura-融合分析.md": {
-      "count": 3,
-      "exempt": 3,
-      "residual": 0
-    },
-    "docs/architecture.md": {
-      "count": 7,
-      "exempt": 7,
-      "residual": 0
-    },
-    "docs/archive/headless优先-路线决定.md": {
-      "count": 4,
-      "exempt": 4,
-      "residual": 0
-    },
-    "docs/archive/v2.6.0-更新说明.md": {
-      "count": 3,
-      "exempt": 3,
-      "residual": 0
-    },
-    "docs/archive/插件与技能优化验收.md": {
-      "count": 78,
-      "exempt": 78,
-      "residual": 0
-    },
-    "docs/假设驱动建模-cookbook.md": {
-      "count": 8,
-      "exempt": 8,
-      "residual": 0
-    },
-    "docs/宿主集成-接口契约-v2.3增补.md": {
-      "count": 53,
-      "exempt": 53,
-      "residual": 0
-    },
-    "docs/操作教程.md": {
-      "count": 15,
-      "exempt": 15,
-      "residual": 0
-    },
-    "docs/证据分级与读图纪律.md": {
       "count": 5,
       "exempt": 5,
       "residual": 0
@@ -164,6 +114,61 @@
     "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py": {
       "count": 18,
       "exempt": 18,
+      "residual": 0
+    },
+    "contracts/source/catalog.json": {
+      "count": 6,
+      "exempt": 6,
+      "residual": 0
+    },
+    "docs/AI-安装提示词.md": {
+      "count": 8,
+      "exempt": 8,
+      "residual": 0
+    },
+    "docs/Procedura-融合分析.md": {
+      "count": 3,
+      "exempt": 3,
+      "residual": 0
+    },
+    "docs/architecture.md": {
+      "count": 7,
+      "exempt": 7,
+      "residual": 0
+    },
+    "docs/archive/headless优先-路线决定.md": {
+      "count": 4,
+      "exempt": 4,
+      "residual": 0
+    },
+    "docs/archive/v2.6.0-更新说明.md": {
+      "count": 3,
+      "exempt": 3,
+      "residual": 0
+    },
+    "docs/archive/插件与技能优化验收.md": {
+      "count": 78,
+      "exempt": 78,
+      "residual": 0
+    },
+    "docs/假设驱动建模-cookbook.md": {
+      "count": 8,
+      "exempt": 8,
+      "residual": 0
+    },
+    "docs/宿主集成-接口契约-v2.3增补.md": {
+      "count": 53,
+      "exempt": 53,
+      "residual": 0
+    },
+    "docs/操作教程.md": {
+      "count": 15,
+      "exempt": 15,
+      "residual": 0
+    },
+    "docs/证据分级与读图纪律.md": {
+      "count": 5,
+      "exempt": 5,
       "residual": 0
     },
     "runtime/catalog/data.ts": {

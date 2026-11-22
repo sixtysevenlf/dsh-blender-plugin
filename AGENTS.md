@@ -6,8 +6,7 @@
 
 This repository is the **DSH × Blender plugin** (v3.1.0-alpha.1): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
-**36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:39877`, addon dials the Gateway (no inbound port).
-Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
+**36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:39877`, addon dials the Gateway (no inbound port). Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 ## 1. Commands (single source)
 
@@ -32,8 +31,7 @@ Every other document links here instead of repeating commands.
 
 Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `blender/python/dsh_blender_runtime` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
 
-Node **24.9** is the minimum supported version; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON`
-(`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
+Node **24.9** is the minimum supported version; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON` (`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
 
 ## 2. Architecture map
 
@@ -57,12 +55,9 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - **Install, config, and troubleshooting facts** live in [docs/操作教程.md](docs/操作教程.md) and [docs/配置参考.md](docs/配置参考.md); read them before advising.
 - **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.1.1 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
 - **Tool and op names come from the catalog**: `blender_op(op="catalog")`; fix from `did_you_mean`.
-- **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF,
-  Open3D / manifold3d / glTF-Validator. Never document them as supported.
-- **GUI first, headless jobs.** Work over one minute goes to `blender_run(action="submit", kind=render|headless)`;
-  poll by job id — a client timeout is not a failed job.
-- **Verdicts are three-state** (`pass` / `fail` / `degraded`); `degraded` is not a pass; delivery gates
-  use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
+- **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF, Open3D / manifold3d / glTF-Validator. Never document them as supported.
+- **GUI first, headless jobs.** Work over one minute goes to `blender_run(action="submit", kind=render|headless)`; poll by job id — a client timeout is not a failed job.
+- **Verdicts are three-state** (`pass` / `fail` / `degraded`); `degraded` is not a pass; delivery gates use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
 - **One task, one commit, one scope.** Execute plan tasks one at a time. A commit's changed paths
