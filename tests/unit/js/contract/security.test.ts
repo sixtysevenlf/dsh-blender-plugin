@@ -167,7 +167,9 @@ describe('archive and lease security boundaries', () => {
     expect(serverSource).toMatch(
       /const gate = readOnly\s*\?\s*null\s*:\s*leaseGate\(payload, sessionRead \? \{ readOnly: true \} : undefined\)/,
     )
-    expect(serverSource).toContain("'/plan': PLAN_READ_ONLY_OPS")
+    // The read-only lists are generated once; the lease must consume the projection.
+    expect(serverSource).toContain("'#shared/protocol/op-policy.generated.js'")
+    expect(serverSource).not.toContain("'/plan': PLAN_READ_ONLY_OPS")
   })
 
   it('does not use a shell for backend process control', () => {

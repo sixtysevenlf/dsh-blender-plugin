@@ -3,13 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   PLAN_CATALOG,
-  PLAN_READ_ONLY,
-  PLAN_READ_ONLY_OPS,
   catalogFingerprint,
   planOpCrossChannelHint,
   planOpNames,
   planOpSuggestion,
 } from '../../../../runtime/catalog/index.js'
+import {
+  PLAN_READ_ONLY,
+  PLAN_READ_ONLY_OPS,
+} from '../../../../shared/protocol/op-policy.generated.js'
 import { catalogPayload } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
 

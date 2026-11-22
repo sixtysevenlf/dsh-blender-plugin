@@ -34,18 +34,11 @@ import {
   checkUnitFloat,
 } from './args.js'
 import { runVisionPassAsync } from './pass.js'
+import { PLAN_HOST_LOCAL_OPS } from '#shared/protocol/op-policy.generated.js'
 
-/** 8 个 host-local op 的全名（catalog 家族与 host 只读名单都以此为准）。 */
-export const VISION_OPS = [
-  'vision_status',
-  'vision_analyze',
-  'vision_compare',
-  'vision_detect',
-  'vision_track',
-  'vision_pass',
-  'vision_selftest',
-  'vision_help',
-] as const
+/** 8 个 host-local op 的全名（catalog 家族与 host 只读名单都以此为准）。
+ * 生成投影本身是 const tuple，VisionOp 联合类型因此保持不变；对导入绑定不能再用 as const。 */
+export const VISION_OPS = PLAN_HOST_LOCAL_OPS
 export type VisionOp = (typeof VISION_OPS)[number]
 
 export const VISION_DOCS_URL =

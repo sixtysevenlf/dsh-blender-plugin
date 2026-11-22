@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-22T17:46:09.749Z",
+  "generatedAt": "2026-11-22T17:52:07.359Z",
   "mode": "warn",
   "totals": {
-    "all": 1394,
-    "exempt": 1394,
+    "all": 1400,
+    "exempt": 1400,
     "residual": 0
   },
   "byPrefix": {},
@@ -169,6 +169,11 @@
     "docs/证据分级与读图纪律.md": {
       "count": 5,
       "exempt": 5,
+      "residual": 0
+    },
+    "runtime/catalog/data.generated.ts": {
+      "count": 6,
+      "exempt": 6,
       "residual": 0
     },
     "runtime/catalog/data.ts": {

@@ -1,12 +1,14 @@
 /**
  * Session-read ops: they need a ready GUI session but never a write grant.
  *
- * The catalog's PLAN_SESSION_READ_OPS is the source of truth (animation_report,
- * animation_help): blender_op must resolve a session even for dry_run, while the
- * Gateway /plan route sends them through sessionReadGate (leaseGate readOnly).
- * The contract test animation-session-read.test.ts fails when the two lists drift.
+ * The list lives once in contracts/source/op-policy.json and is projected to
+ * shared/protocol/op-policy.generated.ts (animation_report, animation_help):
+ * blender_op must resolve a session even for dry_run, while the Gateway /plan
+ * route sends them through sessionReadGate (leaseGate readOnly).
  */
-export const SESSION_READ_OPS: string[] = ['animation_report', 'animation_help']
+import { PLAN_SESSION_READ_OPS } from '#shared/protocol/op-policy.generated.js'
+
+export const SESSION_READ_OPS: string[] = [...PLAN_SESSION_READ_OPS]
 export const SESSION_READ = new Set<string>(SESSION_READ_OPS)
 
 export function isSessionRead(op: unknown): boolean {

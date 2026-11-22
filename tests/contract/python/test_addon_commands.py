@@ -52,7 +52,9 @@ def test_command_registry_counts_names_and_handlers():
         assert all(isinstance(handler, str) and handler for handler in handlers)
         assert len(handlers) == len(set(handlers))
 
-        gateway = json.loads((ROOT / "config" / "gateway.json").read_text(encoding="utf-8"))
+        gateway = json.loads(
+            (ROOT / "contracts" / "source" / "protocol.json").read_text(encoding="utf-8")
+        )
         assert gateway["addon"]["protocol"] == 13
     finally:
         sys.modules.pop("command_registry", None)

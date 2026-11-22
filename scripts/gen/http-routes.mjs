@@ -5,7 +5,7 @@
  *
  * The projection carries the ordered 29 contract paths and the 23 dispatch
  * route specs with their declared gate and op policy. scripts/gen.mjs owns
- * writing and --check; the router starts consuming ROUTE_SPECS in S4.
+ * writing and --check; the app slice wires ROUTE_SPECS into the router.
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'

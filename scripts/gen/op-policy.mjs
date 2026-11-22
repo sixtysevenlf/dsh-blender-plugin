@@ -15,7 +15,6 @@ import * as prettier from 'prettier'
 
 export const SOURCE = 'contracts/source/op-policy.json'
 export const OUTPUT = 'shared/protocol/op-policy.generated.ts'
-const CATALOG_SOURCE = 'contracts/source/catalog.json'
 
 const fail = (message) => {
   throw new Error('op-policy: ' + message)
@@ -103,9 +102,9 @@ const quote = (value) => JSON.stringify(value)
 
 function listLiteral(name, values) {
   return [
-    'export const ' + name + ': readonly string[] = [',
+    'export const ' + name + ' = [',
     ...values.map((value) => '  ' + quote(value) + ','),
-    ']',
+    '] as const',
   ].join('\n')
 }
 
@@ -199,7 +198,6 @@ function renderCode(config, hash) {
     '/** /txn always asks for the exclusive scope, regardless of a narrower body scope. */',
     "export function txnWriteScope(): 'exclusive' {",
     "  return ROUTE_POLICIES.txn?.writeScope ?? 'exclusive'",
-    ,
     '}',
     '',
     '/** /act with waitMs>0 leaves the py lock to beginPy so the wait can happen. */',

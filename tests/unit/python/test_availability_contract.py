@@ -61,6 +61,8 @@ def test_schema_matches_the_generated_constants():
         "bpy",
         "queue",
         "render",
+        "internal",
     )
     assert schema.AVAILABILITY_BUDGETS_MS["config"] == 100
     assert schema.AVAILABILITY_BUDGETS_MS["render"] == 3000
+    assert schema.AVAILABILITY_BUDGETS_MS["internal"] == 3000

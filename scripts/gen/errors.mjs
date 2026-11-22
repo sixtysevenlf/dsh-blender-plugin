@@ -4,7 +4,7 @@
  * contracts/source/errors.json.
  *
  * One code table for transport/gate/router/handler failures: stage, HTTP status,
- * retryable and the default fix. S5 builds failure() on top of this projection.
+ * retryable and the default fix. The final slice builds failure() on top of this projection.
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'

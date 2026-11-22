@@ -3,7 +3,7 @@
 // Regenerate: node scripts/gen.mjs
 // source-sha256: d95585aed0464e80cac0a9895672de49f04adeb274f98ad269264d06b606cc11
 
-export const PLAN_READ_ONLY_OPS: readonly string[] = [
+export const PLAN_READ_ONLY_OPS = [
   'status',
   'help',
   'ledger',
@@ -102,11 +102,11 @@ export const PLAN_READ_ONLY_OPS: readonly string[] = [
   'fix_interference',
   'blockout_help',
   'blockout_selftest',
-]
+] as const
 
 export const PLAN_READ_ONLY: ReadonlySet<string> = new Set(PLAN_READ_ONLY_OPS)
 
-export const PLAN_HOST_LOCAL_OPS: readonly string[] = [
+export const PLAN_HOST_LOCAL_OPS = [
   'vision_status',
   'vision_analyze',
   'vision_compare',
@@ -115,11 +115,11 @@ export const PLAN_HOST_LOCAL_OPS: readonly string[] = [
   'vision_pass',
   'vision_selftest',
   'vision_help',
-]
+] as const
 
 export const PLAN_HOST_LOCAL: ReadonlySet<string> = new Set(PLAN_HOST_LOCAL_OPS)
 
-export const PLAN_SESSION_READ_OPS: readonly string[] = ['animation_report', 'animation_help']
+export const PLAN_SESSION_READ_OPS = ['animation_report', 'animation_help'] as const
 
 export const PLAN_SESSION_READ: ReadonlySet<string> = new Set(PLAN_SESSION_READ_OPS)
 
