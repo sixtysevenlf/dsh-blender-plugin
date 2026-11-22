@@ -15,13 +15,9 @@ context: |
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
