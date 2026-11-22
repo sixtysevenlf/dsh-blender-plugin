@@ -5,7 +5,11 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, spawnSync: vi.fn() }
 })
 
-import { PLAN_READ_ONLY_OPS, PLAN_SESSION_READ_OPS } from '../../../runtime/catalog/index.js'
+import {
+  PLAN_READ_ONLY,
+  PLAN_READ_ONLY_OPS,
+  PLAN_SESSION_READ_OPS,
+} from '../../../runtime/catalog/index.js'
 import { createPlanDispatch, type PlanDispatchDeps } from '../../../runtime/core/plan-dispatch.js'
 import { READ_ONLY_OPS } from '../../../src/tools/op/read-only.js'
 import { SESSION_READ_OPS, isSessionRead, opGateMode } from '../../../src/tools/op/session-read.js'
@@ -128,8 +132,7 @@ describe('animation session-read ops', () => {
         calls.push({ op: String(payload?.op || ''), opts })
         return null
       },
-      isReadOnly: (path: string, op: unknown) =>
-        path === '/plan' && PLAN_READ_ONLY_OPS.includes(String(op)),
+      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
       pushRtt: () => {},
       stats: {},
     } as any)
@@ -151,8 +154,7 @@ describe('animation session-read ops', () => {
         calls.push({ op: String(payload?.op || ''), opts })
         return null
       },
-      isReadOnly: (path: string, op: unknown) =>
-        path === '/plan' && PLAN_READ_ONLY_OPS.includes(String(op)),
+      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
       pushRtt: () => {},
       stats: {},
     } as any).plan
@@ -171,8 +173,7 @@ describe('animation session-read ops', () => {
         calls.push({ op: String(payload?.op || ''), opts })
         return null
       },
-      isReadOnly: (path: string, op: unknown) =>
-        path === '/plan' && PLAN_READ_ONLY_OPS.includes(String(op)),
+      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
       pushRtt: () => {},
       stats: {},
     } as any).plan

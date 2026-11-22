@@ -19,7 +19,7 @@
     "against": "merge-base"
   },
   "criticalModules": {
-    "runtime/catalog/data.ts": {
+    "runtime/catalog/data.generated.ts": {
       "lines": 100,
       "branches": 100
     },

@@ -169,11 +169,6 @@
       "reason": "证据分级文档：E1/E2 是文中定义的读图规则编号。"
     },
     {
-      "path": "runtime/catalog/data.ts",
-      "prefixes": ["S", "D", "M", "P"],
-      "reason": "catalog 数据表：S/D/M/P 是建模阶段、缺陷类型、里程碑与优先级等用户可见词汇；F1.1 来源注记仍计入残留。"
-    },
-    {
       "path": "runtime/catalog/data.generated.ts",
       "prefixes": ["S", "D", "M", "P"],
       "reason": "catalog 生成投影：与 contracts/source/catalog.json 相同的建模阶段、缺陷类型、里程碑与优先级词汇，payload 不得手改。"
@@ -181,7 +176,7 @@
     {
       "path": "contracts/source/catalog.json",
       "prefixes": ["S", "D", "M", "P"],
-      "reason": "catalog 声明源：与 runtime/catalog/data.ts 相同的建模阶段、缺陷类型、里程碑与优先级词汇，迁移时随数据移动。"
+      "reason": "catalog 声明源：S/D/M/P 是建模阶段、缺陷类型、里程碑与优先级等用户可见词汇。"
     },
     {
       "path": "runtime/classes.ts",
@@ -215,7 +210,7 @@
     {
       "path": "tests/unit/js/contract/catalog.test.ts",
       "prefixes": ["M"],
-      "reason": "catalog 详情断言：surface 族的 M3 是拟合阶段领域词（与 runtime/catalog/data.ts 一致）。"
+      "reason": "catalog 详情断言：surface 族的 M3 是拟合阶段领域词（与 catalog 声明源一致）。"
     },
     {
       "path": "tests/integration/js/tui-commands.test.ts",

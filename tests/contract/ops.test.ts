@@ -2,7 +2,7 @@
  * Catalog surface contract.
  *
  * PLAN_CATALOG comes from the public runtime/engine re-export, not from
- * catalog/data.ts source text. capability.lock.json stays the catalog-detail
+ * catalog/data.generated.ts source text. capability.lock.json stays the catalog-detail
  * fixture; public-contract.json only carries the op total, so the two are
  * compared on the fields they share.
  */

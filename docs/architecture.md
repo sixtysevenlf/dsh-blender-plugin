@@ -233,7 +233,7 @@ gate order for worker-backed calls (`dnn_disabled` â†’ `dnn_config_switching` â†
 `runtime/core/plan-dispatch.ts` short-circuits the same eight names before any session resolution, so a
 `vision_*` call never becomes `stage=session`, never starts Blender and never reaches `execute_code`.
 The `/plan` route treats them as host-local read-only ops: `PLAN_HOST_LOCAL_OPS` in
-`runtime/catalog/data.ts` is consumed by `runtime/http/lease.ts`, so they take no lease, need no
+`runtime/catalog/data.generated.ts` is consumed by `runtime/http/lease.ts`, so they take no lease, need no
 session, and require no `write_scope` grant.
 Worker-backed Python op modules (`analyze.py`, `compare.py`, `detect.py`, `track.py`, `selftest.py`) live
 under `runtime/vision/worker/` next to the protocol/models/inference modules; each exposes
@@ -400,7 +400,7 @@ These are the rules that protect the architecture:
   orchestration, formatting, validation, parsing, and integration-io (see [Exceptions](#exceptions)).
 - blender/python/dsh_blender_runtime implementation files stay <=1,000 lines; TS and addon files stay <=600 lines. Path-level
   size exceptions live in config/exceptions.json (kind=file-budget, with reason/owner/reviewBy) and are
-  checked by the exceptions gate row; the plan catalog data table runtime/catalog/data.ts is the
+  checked by the exceptions gate row; the plan catalog data table runtime/catalog/data.generated.ts is the
   single registered one.
 - Every Python module is in modules.json; there are no flat shims and no second registry.
 - No explicit any in foundation host/runtime files; type debt is a ledger, not a whole-file exemption.
@@ -489,7 +489,7 @@ rejects an unknown kind, a missing path, a duplicate id,
 a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-budget`,
 `function-budget`, `python-static`, `single-line-reexport`, `facade-export`, `doc-path`,
 `matrix-row`, `python-private-import`. Eleven entries exist today: the `file-budget` one for
-`runtime/catalog/data.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
+`runtime/catalog/data.generated.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
 `src/headless/receipts/index.ts` (two barrels); and eight `python-private-import` entries for the addon command modules
 that reuse private `_polyhaven_*` / `_polypizza_*` helpers from `integrations/*_client.py`.
 `tests/unit/python/test_private_import_contract.py` scans the addon with `ast` for every

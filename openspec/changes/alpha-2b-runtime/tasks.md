@@ -52,7 +52,7 @@
 
 - [x] 1.4b 切换消费者（保留旧源供回滚）：`runtime/http/lease.ts:158-173`、`src/tools/op/read-only.ts`、`src/tools/op/session-read.ts`、`src/tools/action-sets.ts`、`runtime/vision/dispatch.ts` 改为 import 生成投影并删除字面量（`VISION_OPS` 指向 `HOST_LOCAL_OPS`，沿用 `as const` 以保留 `VisionOp` 联合类型）；`gateway-schema`、`op-contract`、`routes-generated`、`single-source`、`catalog-dispatch-parity` 对应测试改为 import 生成投影；`runtime/catalog/data.ts` 暂时保留（1.4c 再删）。验证：`rg "PLAN_READ_ONLY_OPS|MAIN_ROUTES|MODULE_ROUTES|EXT_ROUTES"` 只命中生成物（`scripts/checks/contracts.mjs` 在 1.7 才创建）；`rg "vision_(status|analyze|compare|detect|track|pass|selftest|help)" runtime/vision/dispatch.ts` 无命中；`npm run gate --only unit,contract` 绿。
 
-- [ ] 1.4c 删除旧源：删除 `runtime/catalog/data.ts`，删除 `config/exceptions.json` 的 `EXC-FILE-BUDGET-CATALOG-DATA` 例外（若该例外存在）；清理仍 import `runtime/catalog/data.ts` 的测试。验证：`rg "runtime/catalog/data\.ts"` 在 `runtime/`、`src/`、`tests/` 无命中；`npm run typecheck` 绿；`npm run gate --only unit,contract,structure` 绿。
+- [x] 1.4c 删除旧源：删除 `runtime/catalog/data.ts`，删除 `config/exceptions.json` 的 `EXC-FILE-BUDGET-CATALOG-DATA` 例外（若该例外存在）；清理仍 import `runtime/catalog/data.ts` 的测试。验证：`rg "runtime/catalog/data\.ts"` 在 `runtime/`、`src/`、`tests/` 无命中；`npm run typecheck` 绿；`npm run gate --only unit,contract,structure` 绿。
 
 > **S1-e Scope**：`contracts/derived/counts.json`、`tests/fixtures/public-contract.json`、`scripts/gen-counts.mjs`、`scripts/sync_counts.mjs`、`scripts/gen.mjs`、`scripts/checks/contracts.mjs`、`scripts/gate.mjs`、`tests/unit/js/contracts-generated.test.ts`、`tests/contract/route-gate.test.ts`、`tests/expected-fail.json`、`docs/architecture.md`。
 > **S1-e Out**：不改 `contracts/source/*`、不改 1.4 生成物内容、不动 `package.json`/coverage/plan-ids/exceptions/addon zip、不接线 routes。

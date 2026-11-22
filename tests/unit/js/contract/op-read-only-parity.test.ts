@@ -4,7 +4,8 @@
  *
  * src/tools/op/read-only.ts is a host-side copy of the Gateway whitelist so
  * blender_op can skip the session gate before talking to the Gateway.
- * runtime/catalog/data.ts is the source of truth: /plan reads are allowed for
+ * contracts/source/op-policy.json (projected to shared/protocol/op-policy.generated.ts)
+ * is the source of truth: /plan reads are allowed for
  * PLAN_READ_ONLY_OPS ∪ PLAN_HOST_LOCAL_OPS, and this test fails when either side
  * drifts.
  */
@@ -13,7 +14,7 @@ import {
   PLAN_CATALOG,
   PLAN_HOST_LOCAL_OPS,
   PLAN_READ_ONLY_OPS,
-} from '../../../../runtime/catalog/data.js'
+} from '../../../../runtime/catalog/index.js'
 import { isReadOnly } from '../../../../runtime/http/lease.js'
 import { VISION_OPS } from '../../../../runtime/vision/dispatch.js'
 import { READ_ONLY_OPS } from '../../../../src/tools/op/read-only.js'

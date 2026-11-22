@@ -1113,7 +1113,7 @@ async function main() {
       tools: 'src/**/*.ts vTool registrations',
       commands:
         'blender/addon/dsh_blender_bridge/command_registry.py + runtime/catalog/commands.ts',
-      ops: 'runtime/catalog/data.ts PLAN_CATALOG',
+      ops: 'runtime/catalog/data.generated.ts PLAN_CATALOG',
       routes: 'runtime/http/routes/index.ts CONTRACT_ROUTES',
     },
     counts: {

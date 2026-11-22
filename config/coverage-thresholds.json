@@ -20,7 +20,7 @@
     },
     "criticalModules": [
       {
-        "module": "runtime/catalog/data.ts",
+        "module": "runtime/catalog/data.generated.ts",
         "lines": 90,
         "branches": 75
       },

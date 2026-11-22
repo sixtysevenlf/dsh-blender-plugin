@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
 import { errorMessage, errorField } from '../../core/json.js'
-import { PLAN_SESSION_READ_OPS } from '../../catalog/index.js'
+import { PLAN_SESSION_READ } from '../../catalog/index.js'
 // HTTP 路由 /plan：契约层/规划器/catalog
 export function createPlanRoutes(E: HttpRouteDeps) {
   const { engine, isReadOnly, json, leaseGate, pushRtt, readBody, stats } = E
@@ -23,7 +23,7 @@ export function createPlanRoutes(E: HttpRouteDeps) {
       // requires_session=false") makes it a read-only surface, so it never takes
       // the write gate and never needs a session.
       const argsRec = (payload.args || {}) as Record<string, unknown>
-      const sessionReadOp = PLAN_SESSION_READ_OPS.includes(op)
+      const sessionReadOp = PLAN_SESSION_READ.has(op)
       // animation_report / animation_help read the live scene, so they keep
       // needing a session even for dry_run (docs/操作教程.md 「session-read 例外」).
       const dryRun = argsRec.dry_run === true && !sessionReadOp

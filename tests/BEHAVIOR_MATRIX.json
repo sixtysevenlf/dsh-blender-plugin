@@ -1,7 +1,7 @@
 {
   "schema": "dsh-behavior-matrix/1",
-  "generatedAt": "2026-11-08T01:52:52.775Z",
-  "node": "v24.18.0",
+  "generatedAt": "2026-11-22T18:06:02.490Z",
+  "node": "v24.14.0",
   "pluginVersion": "3.1.0-alpha.1",
   "generatedBy": "node scripts/check-behavior-matrix.mjs --generate",
   "generators": {
@@ -77,7 +77,7 @@
         "tool": "blender_see",
         "aspect": "success",
         "status": "PASS",
-        "evidence": "SEE viewport · 1024x576 · 15ms · 70B · hash 3766854d · 场景与用户视口均未改动"
+        "evidence": "SEE viewport · 1024x576 · 3ms · 70B · hash 3766854d · 场景与用户视口均未改动"
       },
       {
         "tool": "blender_run",
@@ -89,7 +89,7 @@
         "tool": "blender_inspect",
         "aspect": "success",
         "status": "PASS",
-        "evidence": "INSPECT help · 2 个可执行只读命令（另有 1 个内部传输命令不列出、不可执行） · 场景 Scene"
+        "evidence": "INSPECT help · 1 个可执行只读命令 · 1 个被 gate 关闭（另有 1 个内部传输命令不列出、不可执行） · 场景 Scene"
       },
       {
         "tool": "blender_session",
@@ -131,13 +131,13 @@
         "tool": "blender_session",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: 后端不可用（127.0.0.1:13253）"
+        "evidence": "resolve: 后端不可用（127.0.0.1:55186）"
       },
       {
         "tool": "blender_op",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13255）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55189）"
       },
       {
         "tool": "blender_py",
@@ -149,19 +149,19 @@
         "tool": "blender_see",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Blender 未附着：没有 ready 的 GUI 会话（不会自动启动 Blender 或转 headless）"
+        "evidence": "resolve: session list 失败 · Gateway 不可达 · TypeError: fetch failed"
       },
       {
         "tool": "blender_run",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13261）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55196）"
       },
       {
         "tool": "blender_inspect",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13263）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55199）"
       },
       {
         "tool": "blender_session",
@@ -386,7 +386,7 @@
         "route": "/health",
         "aspect": "normal",
         "status": "PASS",
-        "evidence": "200 application/json · ok=true lease.active=false backend.pid=43856"
+        "evidence": "200 application/json · ok=true lease.active=false backend.pid=31592"
       },
       {
         "route": "/status",
@@ -398,7 +398,7 @@
         "route": "/doctor",
         "aspect": "normal",
         "status": "PASS",
-        "evidence": "200 application/json · ok=true config.http=127.0.0.1:13272"
+        "evidence": "200 application/json · ok=true config.http=127.0.0.1:57061"
       },
       {
         "route": "/launch",

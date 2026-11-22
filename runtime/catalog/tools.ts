@@ -1,5 +1,6 @@
 // 模型工具参数细节文本（3.1：恰好 6 个工具）
-import { PLAN_CATALOG, planOpNames } from './data.js'
+import { PLAN_CATALOG } from './data.generated.js'
+import { planOpNames } from './meta.js'
 
 const LF = String.fromCharCode(10)
 

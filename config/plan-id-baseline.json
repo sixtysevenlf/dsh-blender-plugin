@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-22T17:52:07.359Z",
+  "generatedAt": "2026-11-22T18:12:07.780Z",
   "mode": "warn",
   "totals": {
-    "all": 1400,
-    "exempt": 1400,
+    "all": 1393,
+    "exempt": 1393,
     "residual": 0
   },
   "byPrefix": {},
@@ -174,11 +174,6 @@
     "runtime/catalog/data.generated.ts": {
       "count": 6,
       "exempt": 6,
-      "residual": 0
-    },
-    "runtime/catalog/data.ts": {
-      "count": 7,
-      "exempt": 7,
       "residual": 0
     },
     "runtime/classes.ts": {
