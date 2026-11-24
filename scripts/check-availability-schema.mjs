@@ -12,13 +12,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_ROOT, generateAvailabilitySchema, SCHEMA_FILE } from './gen-availability.mjs'
+import { DEFAULT_ROOT, render, SCHEMA_FILE } from './gen-availability.mjs'
 
 export function checkAvailabilitySchema(root = DEFAULT_ROOT) {
   const failures = []
   let generated = null
   try {
-    generated = generateAvailabilitySchema(root)
+    generated = render(root)
   } catch (error) {
     failures.push(String(error && error.message ? error.message : error))
   }
@@ -29,11 +29,10 @@ export function checkAvailabilitySchema(root = DEFAULT_ROOT) {
       try {
         actual = fs.readFileSync(target, 'utf8')
       } catch {
-        failures.push(file.file + ' is missing: run node scripts/gen-availability.mjs')
+        failures.push(file.file + ' is missing: run node scripts/gen.mjs')
         continue
       }
-      if (actual !== file.content)
-        failures.push(file.file + ' is stale: run node scripts/gen-availability.mjs')
+      if (actual !== file.content) failures.push(file.file + ' is stale: run node scripts/gen.mjs')
     }
   }
   return {

@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_ROOT, generateRoutes } from './gen-routes.mjs'
+import { DEFAULT_ROOT, render } from './gen-routes.mjs'
 
 const args = process.argv.slice(2)
 let root = DEFAULT_ROOT
@@ -35,7 +35,7 @@ for (let index = 0; index < args.length; index += 1) {
 const failures = []
 let generated = null
 try {
-  generated = await generateRoutes(root)
+  generated = await render(root)
 } catch (error) {
   failures.push(String(error && error.message ? error.message : error))
 }
@@ -46,11 +46,11 @@ if (generated) {
     try {
       actual = fs.readFileSync(target, 'utf8')
     } catch {
-      failures.push(file.file + ' is missing: run node scripts/gen-routes.mjs')
+      failures.push(file.file + ' is missing: run node scripts/gen.mjs')
       continue
     }
     if (actual !== file.content) {
-      failures.push(file.file + ' is stale: run node scripts/gen-routes.mjs')
+      failures.push(file.file + ' is stale: run node scripts/gen.mjs')
     }
   }
 }

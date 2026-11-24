@@ -129,8 +129,6 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"{src,tests,scripts,runtime}/**/*.{ts,mts,cts,js,mjs,cjs,json}\" \"*.{ts,json,yml,yaml}\" \"*.mjs\" \".prettierrc.json\" \".github/**/*.{yml,yaml}\"",
     "format:check": "prettier --check \"{src,tests,scripts,runtime}/**/*.{ts,mts,cts,js,mjs,cjs,json}\" \"*.{ts,json,yml,yaml}\" \"*.mjs\" \".prettierrc.json\" \".github/**/*.{yml,yaml}\"",
-    "gen:gateway-schema": "node scripts/gen-gateway-schema.mjs",
-    "gen:availability": "node scripts/gen-availability.mjs",
     "gen:py-versions": "node scripts/gen-py-versions.mjs",
     "check:build": "node scripts/check-build.mjs",
     "check:git-hygiene": "node scripts/check-git-hygiene.mjs",

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { generateGatewaySchema } from '../../../../scripts/gen-gateway-schema.mjs'
+import { render } from '../../../../scripts/gen-gateway-schema.mjs'
 import { checkGatewaySchema } from '../../../../scripts/check-gateway-schema.mjs'
 
 const ROOT = path.resolve(__dirname, '../../../..')
@@ -12,7 +12,7 @@ function seed(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gateway-schema-'))
   fs.mkdirSync(path.join(dir, 'contracts', 'source'), { recursive: true })
   fs.copyFileSync(SOURCE, path.join(dir, 'contracts', 'source', 'protocol.json'))
-  const generated = generateGatewaySchema(dir)
+  const generated = render(dir)
   for (const file of generated.files) {
     const target = path.join(dir, file.file)
     fs.mkdirSync(path.dirname(target), { recursive: true })
