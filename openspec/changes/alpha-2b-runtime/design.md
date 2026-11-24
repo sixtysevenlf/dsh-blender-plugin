@@ -227,7 +227,7 @@ op-policy.json 保存：
 - scripts/gen.mjs 按固定顺序：protocol -> availability -> dispatch -> catalog -> routes -> op-policy -> tools -> errors -> counts -> fixture。每一步是纯 render(root) -> {path, content}，写文件由 gen 统一做。
 - 现有 gen-routes.mjs、gen-gateway-schema.mjs、gen-availability.mjs 改成导出 render/generate，不再各自作为 gate 入口；scripts/gate.mjs 的 build 行只调 node scripts/gen.mjs。
 - 每个生成物带 source-sha256；--check 逐字节比较，失败列出文件。生成器拒绝重复 key、未覆盖的 contractPath、未声明的 gate、policy 指向未知 op；handler 名缺失由 S4 的映射表与生成表双向比对覆盖（见 D4）。
-- scripts/checks/contracts.mjs 检查：生成物 sha、手写名单字面量（CONTRACT_ROUTES/MAIN_ROUTES/MODULE_ROUTES/EXT_ROUTES/PLAN_READ_ONLY_OPS/PLAN_HOST_LOCAL_OPS/PLAN_SESSION_READ_OPS/REQUIRED 路由列表）、每个 route 有 gate、counts fixture 与 derived 一致。跨语言投影一致性由 scripts/gen.mjs --check 的重生成逐字节比对保证，contracts.mjs 不重复检查。
+- scripts/checks/contracts.mjs 检查：生成物 sha、手写名单的**定义**（`export const <名字>`/`const <名字> = [`，不匹配 import 与引用，生成物除外）：MAIN_ROUTES/MODULE_ROUTES/EXT_ROUTES、PLAN_READ_ONLY_OPS/PLAN_HOST_LOCAL_OPS/PLAN_SESSION_READ_OPS、vision_* 字面量；CONTRACT_ROUTES 与 REQUIRED 在 S4 4.4 删除/改写后加入扫描。每个 route 有 gate、counts fixture 与 derived 一致。跨语言投影一致性由 scripts/gen.mjs --check 的重生成逐字节比对保证，contracts.mjs 不重复检查。
 
 ### D8: catalog 和 dispatch 是声明，不是第二份 Python 实现
 
@@ -336,11 +336,11 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 ### S4: app + RequestContext + route gate（一个边界：请求入口与授权）
 
-范围：runtime/app.ts、app-context.ts、http/{context,middleware,route-handlers,routes.generated,state,lease-store}.ts；router 按 RouteSpec；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller；/job queue 修复；删 gateway/app.ts、createGatewayApp、http/routes/index.ts；gateway.ts 改顺序；lifecycle 去信号；7 个 createGatewayApp 调用点迁移；route-matrix 改 createApp；two-app-isolation；route-gate。
+范围：runtime/app.ts、app-context.ts、http/{context,middleware,route-handlers,routes.generated,state,lease-store}.ts；router 按 RouteSpec；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller；/job queue 修复；删 gateway/app.ts、createGatewayApp、http/routes/index.ts；gateway.ts 改顺序；lifecycle 去信号；7 个 createGatewayApp 调用点迁移；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
 
 行为中性（除安全修复）：29 条 contractPaths、23 条 RouteDef、请求/响应形状、租约语义、session 授权语义保持；/job queue 未授权从“绕过”变 409（安全修复，characterization 记录）。
 
-验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；无 currentCaller/全局 REGISTRY/LEASE；route-matrix 29×5 通过（先旧断言，后新断言）；gate 绿。
+验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；无 currentCaller/全局 REGISTRY/LEASE；route-matrix 29×5 通过（先旧断言，后新断言）；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
 
 ### S5: Failure + settings parity（一个边界：失败语义）
 
