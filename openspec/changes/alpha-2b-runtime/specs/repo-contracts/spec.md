@@ -36,7 +36,7 @@
 
 ### Requirement: 路由声明同时覆盖契约路径与分派路由
 
-`contracts/source/routes.json` MUST 声明 `contractPaths`（对外 29 条路径的有序集合）和 `routes`（实际分派的 23 条 `RouteDef`）。每条路由 MUST 声明 `id`、`handler`、`gate`，并可用 `method`、`paths`、`exact`、`prefix` 描述匹配。生成器 MUST 拒绝重复 id、未知 handler、未覆盖的契约路径、未被任何路由覆盖的路径，以及没有 gate 声明的路由。
+`contracts/source/routes.json` MUST 声明 `contractPaths`（对外 29 条路径的有序集合）和 `routes`（实际分派的 23 条 `RouteDef`）。每条路由 MUST 声明 `id`、`handler`、`gate`，并可用 `method`、`paths`、`exact`、`prefix` 描述匹配。生成器 MUST 拒绝重复 id、未覆盖的契约路径、未被任何路由覆盖的路径，以及没有 gate 声明的路由。每个 `handler` 名 MUST 在实现映射中有且只有一个条目，映射也不得出现未被任何路由声明的名字；不一致 MUST 使校验失败，而不是在运行时返回 404 或 500。
 
 #### Scenario: 契约路径未被覆盖
 - **WHEN** `contractPaths` 增加一条没有对应 `RouteDef` 的路径
@@ -45,6 +45,10 @@
 #### Scenario: 路由缺少 gate
 - **WHEN** 一条 `routes` 条目没有 `gate` 字段
 - **THEN** 生成器报错，不允许默认放行
+
+#### Scenario: handler 名与实现不一致
+- **WHEN** `routes.json` 的某个 `handler` 在 `ROUTE_HANDLERS` 中没有条目，或映射多出一条没有路由声明的名字
+- **THEN** `tests/contract/route-gate.test.ts` 失败并指出该名字，不进入运行时
 
 #### Scenario: 29 与 23 的计数可验证
 - **WHEN** 生成器运行成功

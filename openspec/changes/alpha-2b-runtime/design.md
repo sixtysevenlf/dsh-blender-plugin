@@ -96,7 +96,7 @@ Non-Goals:
       http/
         context.ts             # RequestContext 类型与 createContext
         middleware.ts          # context -> body -> gate -> metrics -> handler -> envelope
-        route-handlers.ts      # handler 名到现有 handler 工厂的手写映射；生成器校验名字存在
+        route-handlers.ts      # handler 名到现有 handler 工厂的手写映射（导出静态可枚举的 ROUTE_HANDLERS）；S4 契约测试校验名字全覆盖
         routes.generated.ts    # CONTRACT_PATHS/ROUTE_SPECS；由 contracts/source/routes.json 生成
         state.ts               # HttpState：stats/RTT/reqCounts，每 App 一份
         lease-store.ts         # LeaseStore：每 App 一份；原 lease.ts 的纯逻辑
@@ -184,7 +184,7 @@ contracts/source/routes.json：
 
 - contractPaths：有序 29 条，包含 7 条 /host/*；生成 CONTRACT_PATHS。
 - routes：23 条，每条 { id, handler, gate, opPolicy?, method, exact?, prefix?, paths[] }。host 是 method:null + exact:/host + prefix:/host/；gone 是 method:null + paths 列表；其余是 GET/POST。
-- gate 取值 none|read|write|policy；policy 必须在 op-policy.json 中有同名条目。生成器校验：contractPaths 被 routes 覆盖、handler 名存在于 route-handlers.ts、gate 非空、policy 名存在。
+- gate 取值 none|read|write|policy；policy 必须在 op-policy.json 中有同名条目。生成器校验：contractPaths 被 routes 覆盖、gate 非空、policy 名存在（这三项在 S1 即可成立）；handler 名与实现的一致性改由 S4 的 `tests/contract/route-gate.test.ts` 双向比对 `ROUTE_HANDLERS` 键集与 `ROUTE_SPECS` 的 `handler` 集，生成器不读 TypeScript 源码。
 
 router 固定顺序：resolve route -> read body once -> build RequestContext（id/caller/route/body/query/signal/deadline）-> run gate -> metrics -> handler(ctx) -> envelope。handler 不再 import leaseGate/currentCaller，也不再自己解析 body。
 
@@ -226,7 +226,7 @@ op-policy.json 保存：
 - contracts/source 是手写声明；contracts/derived 是语言中立派生数据；生成物在消费者旁边。
 - scripts/gen.mjs 按固定顺序：protocol -> availability -> dispatch -> catalog -> routes -> op-policy -> tools -> errors -> counts -> fixture。每一步是纯 render(root) -> {path, content}，写文件由 gen 统一做。
 - 现有 gen-routes.mjs、gen-gateway-schema.mjs、gen-availability.mjs 改成导出 render/generate，不再各自作为 gate 入口；scripts/gate.mjs 的 build 行只调 node scripts/gen.mjs。
-- 每个生成物带 source-sha256；--check 逐字节比较，失败列出文件。生成器拒绝重复 key、未知 handler、未覆盖的 contractPath、未声明的 gate、policy 指向未知 op。
+- 每个生成物带 source-sha256；--check 逐字节比较，失败列出文件。生成器拒绝重复 key、未覆盖的 contractPath、未声明的 gate、policy 指向未知 op；handler 名缺失由 S4 的映射表与生成表双向比对覆盖（见 D4）。
 - scripts/checks/contracts.mjs 检查：生成物 sha、手写名单字面量（CONTRACT_ROUTES/MAIN_ROUTES/MODULE_ROUTES/EXT_ROUTES/PLAN_READ_ONLY_OPS/PLAN_HOST_LOCAL_OPS/PLAN_SESSION_READ_OPS/REQUIRED 路由列表）、每个 route 有 gate、counts fixture 与 derived 一致。跨语言投影一致性由 scripts/gen.mjs --check 的重生成逐字节比对保证，contracts.mjs 不重复检查。
 
 ### D8: catalog 和 dispatch 是声明，不是第二份 Python 实现
@@ -340,7 +340,7 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 行为中性（除安全修复）：29 条 contractPaths、23 条 RouteDef、请求/响应形状、租约语义、session 授权语义保持；/job queue 未授权从“绕过”变 409（安全修复，characterization 记录）。
 
-验收：每条 route 有 gate；未声明 gate 生成失败；两个 App 的 lease/stats/registry/presence 不共享；无 currentCaller/全局 REGISTRY/LEASE；route-matrix 29×5 通过（先旧断言，后新断言）；gate 绿。
+验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；无 currentCaller/全局 REGISTRY/LEASE；route-matrix 29×5 通过（先旧断言，后新断言）；gate 绿。
 
 ### S5: Failure + settings parity（一个边界：失败语义）
 
