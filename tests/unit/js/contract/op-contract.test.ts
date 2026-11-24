@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
-import path from 'node:path'
 import {
   PLAN_CATALOG,
   catalogFingerprint,
@@ -12,32 +11,21 @@ import {
   PLAN_READ_ONLY,
   PLAN_READ_ONLY_OPS,
 } from '../../../../shared/protocol/op-policy.generated.js'
+import {
+  EXT_ROUTES,
+  MAIN_ROUTES,
+  MODULE_ROUTES,
+} from '../../../../runtime/core/dispatcher/routes.generated.js'
 import { catalogPayload } from '../../../../runtime/engine.js'
-import { pkgPath } from '../../../helpers/pkg'
 
-const baseline = JSON.parse(
-  fs.readFileSync(pkgPath('tests', 'fixtures', 'plan_readonly.baseline.json'), 'utf8'),
-)
-function readTree(dir: string, ext: string): string {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .map((entry) => {
-      const full = path.join(dir, entry.name)
-      return entry.isDirectory()
-        ? readTree(full, ext)
-        : entry.name.endsWith(ext)
-          ? fs.readFileSync(full, 'utf8')
-          : ''
-    })
-    .join('\n')
+const baseline = JSON.parse(fs.readFileSync('tests/fixtures/plan_readonly.baseline.json', 'utf8'))
+const counts = JSON.parse(fs.readFileSync('tests/fixtures/public-contract.json', 'utf8'))
+const GUI_ROUTES = [...MAIN_ROUTES, ...MODULE_ROUTES, ...EXT_ROUTES]
+const HOST_SIDE_FAMILIES = new Set(['ext', 'render_guard', 'vision'])
+const PREFIXLESS_ADDR: Record<string, string> = {
+  contract: 'core.contract',
+  montage: 'render.montage',
 }
-const engineSource = [
-  readTree(pkgPath('runtime', 'core', 'dispatcher'), '.ts'),
-  fs.readFileSync(pkgPath('runtime', 'core', 'plan-dispatch.ts'), 'utf8'),
-  fs.readFileSync(pkgPath('runtime', 'core', 'plan', 'ext-check.ts'), 'utf8'),
-  fs.readFileSync(pkgPath('runtime', 'core', 'plan', 'render-guard.ts'), 'utf8'),
-  readTree(pkgPath('runtime', 'core', 'plan', 'shape-search'), '.ts'),
-].join('\n')
 
 function opsLine(family: string): string[] {
   const text = String(catalogPayload({ family }).text || '')
@@ -50,11 +38,11 @@ function opsLine(family: string): string[] {
 }
 
 describe('plan op catalog contract', () => {
-  it('keeps 36 families and 239 op entries with one documented duplicate', () => {
-    expect(PLAN_CATALOG).toHaveLength(36)
+  it('keeps the declared family and op counts with one documented duplicate', () => {
+    expect(PLAN_CATALOG).toHaveLength(counts.families)
     const names = planOpNames()
-    expect(names).toHaveLength(239)
-    expect(new Set(names).size).toBe(238)
+    expect(names).toHaveLength(counts.ops)
+    expect(new Set(names).size).toBe(counts.ops - 1)
     const dup = names.filter((n: any) => n === 'help')
     expect(dup).toHaveLength(2)
     expect(
@@ -79,7 +67,7 @@ describe('plan op catalog contract', () => {
     expect(local.map((f: any) => f.f).sort()).toEqual(['ext', 'render_guard', 'vision'])
     expect(local.every((f: any) => f.write_scope === 'none')).toBe(true)
     const gui = PLAN_CATALOG.filter((f: any) => f.requires_session)
-    expect(gui).toHaveLength(33)
+    expect(gui).toHaveLength(PLAN_CATALOG.length - local.length)
     expect(gui.every((f: any) => f.write_scope === 'exclusive')).toBe(true)
     expect(PLAN_CATALOG.every((f: any) => f.requires_session === (f.write_scope !== 'none'))).toBe(
       true,
@@ -92,26 +80,43 @@ describe('plan op catalog contract', () => {
     }
   })
 
-  it('dispatches every family through engine routing', () => {
-    const prefixlessMarker: Record<string, string> = {
-      contract: 'core.contract',
-      render_guard: 'render.render_guard',
-      ext: 'gltf_validate',
-      montage: 'montage',
-    }
+  it('routes every non-host-side family through the generated dispatch tables', () => {
     for (const family of PLAN_CATALOG) {
-      if (family.prefix) expect(engineSource.includes(family.prefix), family.f).toBe(true)
-      else expect(engineSource.includes(prefixlessMarker[family.f]!), family.f).toBe(true)
+      if (HOST_SIDE_FAMILIES.has(family.f)) {
+        expect(
+          GUI_ROUTES.some((route) => route.addr.startsWith(family.f + '.')),
+          family.f,
+        ).toBe(false)
+        continue
+      }
+      if (family.prefix) {
+        expect(
+          GUI_ROUTES.some(
+            (route) =>
+              route.prefix.startsWith(family.prefix!) || family.prefix!.startsWith(route.prefix),
+          ),
+          family.f,
+        ).toBe(true)
+      } else {
+        expect(
+          GUI_ROUTES.some((route) => route.addr === PREFIXLESS_ADDR[family.f]),
+          family.f,
+        ).toBe(true)
+      }
     }
   })
 
-  it('freezes the 98-name read-only whitelist and gates 148 write entries', () => {
+  it('keeps the read-only whitelist equal to the frozen baseline', () => {
     expect([...PLAN_READ_ONLY_OPS].sort()).toEqual([...baseline].sort())
-    expect(PLAN_READ_ONLY_OPS).toHaveLength(98)
     const names = planOpNames()
-    expect(names.filter((name: any) => PLAN_READ_ONLY.has(name))).toHaveLength(91)
+    const catalogReadOnly = [
+      ...new Set(names.filter((name: any) => PLAN_READ_ONLY.has(name))),
+    ].sort()
+    const declared = [...new Set(baseline.filter((name: string) => names.includes(name)))].sort()
+    expect(catalogReadOnly).toEqual(declared)
+    const readOnlyEntries = names.filter((name: any) => PLAN_READ_ONLY.has(name))
     const writes = names.filter((name: any) => !PLAN_READ_ONLY.has(name))
-    expect(writes).toHaveLength(148)
+    expect(writes).toHaveLength(names.length - readOnlyEntries.length)
     expect(PLAN_READ_ONLY.has('catalog')).toBe(true)
     expect(PLAN_READ_ONLY.has('execute_code')).toBe(false)
   })
@@ -132,9 +137,9 @@ describe('plan op catalog contract', () => {
 
   it('reports one coherent fingerprint for the same catalog', () => {
     const fp = catalogFingerprint()
-    expect(fp.families).toBe(36)
-    expect(fp.opsCount).toBe(239)
-    expect(fp.commandCatalogKeys).toBe(25)
+    expect(fp.families).toBe(counts.families)
+    expect(fp.opsCount).toBe(counts.ops)
+    expect(fp.commandCatalogKeys).toBe(counts.commands)
     expect(fp.catalogHash).toMatch(/^[0-9a-f]{12}$/)
   })
 })

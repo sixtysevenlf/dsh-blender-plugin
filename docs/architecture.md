@@ -461,15 +461,28 @@ history.
 
 ### Contract and routing sources
 
-The op surface has two derived data sources; neither is hand-maintained inside the dispatch code:
+Cross-process, cross-language and cross-layer facts live in `contracts/source/`: `protocol.json`,
+`availability.json`, `dispatch.json`, `catalog.json`, `routes.json`, `op-policy.json`, `tools.json`
+and `errors.json`. `contracts/derived/counts.json` is computed from those sources, the addon command
+registry and the 2.1.0 fixture; `tests/fixtures/public-contract.json` is rendered from it.
+`scripts/gen.mjs` is the only generation entry: it reads the sources in a fixed order, writes each
+projection next to its consumer with an AUTO-GENERATED header naming the source and its sha256, and
+`--check` compares every projection byte for byte without writing. `npm run build` regenerates and
+the build row fails on any missing, stale or hand-edited projection; generated tables are excluded
+from the size scanners and validated by that row.
 
-- `contracts/source/dispatch.json` is the single GUI routing table (op prefix or exact alias, strip length,
-  python api, preload, timeout, ensure hook). `scripts/gen-routes.mjs` renders
-  `runtime/core/dispatcher/routes.generated.ts`, which starts with an AUTO-GENERATED header plus the
-  source sha256. The host-side worker table was removed with the 3.1 worker plan channel: headless
-  work belongs to `blender_run(kind="headless")`. `npm run build` regenerates the table and
-  the routes gate row fails when a generated file is missing, stale, or hand-edited. Generated
-  tables are excluded from the size scanners and validated by that row.
+- `dispatch.json` is the single GUI routing table (op prefix or exact alias, strip length, python api,
+  preload, timeout, ensure hook) and renders `runtime/core/dispatcher/routes.generated.ts`. The
+  host-side worker table was removed with the 3.1 worker plan channel: headless work belongs to
+  `blender_run(kind="headless")`.
+- `catalog.json` renders `runtime/catalog/data.generated.ts`; `routes.json` renders
+  `runtime/http/routes.generated.ts` (29 contract paths plus 23 RouteSpec entries with their gate);
+  `op-policy.json` renders `shared/protocol/op-policy.generated.ts`; `tools.json` and `errors.json`
+  render their `shared/protocol/*.generated.ts` projections; `protocol.json` and `availability.json`
+  render both the TypeScript projection and the addon's Python schema.
+
+Python-side parity keeps one more declaration outside `contracts/source/`:
+
 - `config/contracts.json` is the catalog <-> Python link layer: family -> python api -> declared
   extraction of the literal dispatch table. `scripts/catalog_dispatch_keys.py` parses those tables
   with the Python ast module (no import, no bpy), and

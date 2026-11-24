@@ -42,10 +42,15 @@ describe('gateway handshake schema', () => {
   })
 
   it('fails when the schema changes without regenerating', () => {
-    const file = path.join(root, 'contracts', 'source', 'protocol.json')
-    const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const config = JSON.parse(
+      fs.readFileSync(path.join(root, 'contracts', 'source', 'protocol.json'), 'utf8'),
+    )
     config.addon.version = '2.1.2'
-    fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
+    fs.writeFileSync(
+      path.join(root, 'contracts', 'source', 'protocol.json'),
+      JSON.stringify(config, null, 2) + '\n',
+      'utf8',
+    )
     const result = checkGatewaySchema(root)
     expect(result.ok).toBe(false)
     expect(result.failures.join('\n')).toContain('is stale')
@@ -55,18 +60,26 @@ describe('gateway handshake schema', () => {
     fs.rmSync(path.join(root, 'blender/addon/dsh_blender_bridge/gateway_schema.py'))
     expect(checkGatewaySchema(root).failures.join('\n')).toContain('is missing')
 
-    const ts = path.join(root, 'runtime/transport/gateway-schema.generated.ts')
-    fs.writeFileSync(ts, fs.readFileSync(ts, 'utf8') + '\n// hand edit\n', 'utf8')
+    fs.appendFileSync(
+      path.join(root, 'runtime/transport/gateway-schema.generated.ts'),
+      '\n// hand edit\n',
+      'utf8',
+    )
     expect(checkGatewaySchema(root).failures.join('\n')).toContain(
       'runtime/transport/gateway-schema.generated.ts is stale',
     )
   })
 
   it('rejects a protocol bump that skips the breaking-change contract', () => {
-    const file = path.join(root, 'contracts', 'source', 'protocol.json')
-    const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const config = JSON.parse(
+      fs.readFileSync(path.join(root, 'contracts', 'source', 'protocol.json'), 'utf8'),
+    )
     config.addon.protocol = 11
-    fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', 'utf8')
+    fs.writeFileSync(
+      path.join(root, 'contracts', 'source', 'protocol.json'),
+      JSON.stringify(config, null, 2) + '\n',
+      'utf8',
+    )
     const result = checkGatewaySchema(root)
     expect(result.ok).toBe(false)
     expect(result.failures.join('\n')).toContain('addon.protocol must be 13')

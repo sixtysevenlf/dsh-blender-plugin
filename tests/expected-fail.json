@@ -60,9 +60,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/boundary-governance.test.ts",
       "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "literal count 3",
+      "reason": "literal count 3; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [28]
     },
     {
@@ -70,9 +70,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/boundary-governance.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [67]
     },
     {
@@ -80,9 +80,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/command-contract.test.ts",
       "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "literal count 25",
+      "reason": "literal count 25; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [43, 46, 47, 49, 98, 104, 140]
     },
     {
@@ -90,9 +90,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/command-contract.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [23, 29, 30, 31, 32, 33]
     },
     {
@@ -100,9 +100,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/description-budget.test.ts",
       "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "literal count 6",
+      "reason": "literal count 6; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [81, 82]
     },
     {
@@ -110,9 +110,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/description-budget.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [54, 88, 98]
     },
     {
@@ -150,30 +150,10 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/gateway-addon-boundary.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [16]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/gateway-schema.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 13",
-      "lines": [37]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/gateway-schema.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read",
-      "lines": [46, 59, 67]
     },
     {
       "kind": "layer",
@@ -182,7 +162,7 @@
       "rule": "contract/no-literal-count",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "literal count 9876",
+      "reason": "literal count 9876; the config slice replaces runtime/config.ts with loadConfig(); assert values through the loader instead of source text",
       "lines": [79, 80, 81, 82, 83, 87, 88, 110, 111, 210, 214]
     },
     {
@@ -192,28 +172,8 @@
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; the config slice replaces runtime/config.ts with loadConfig(); assert values through the loader instead of source text",
       "lines": [28]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/op-contract.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 36",
-      "lines": [52, 54, 55, 57, 80, 108, 110, 112, 121, 133, 134, 135]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/op-contract.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read",
-      "lines": [27, 34, 35, 36]
     },
     {
       "kind": "layer",
@@ -230,9 +190,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
       "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "literal count 0",
+      "reason": "literal count 0; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [
         120, 127, 134, 136, 143, 145, 147, 151, 153, 167, 186, 211, 218, 222, 225, 233, 241, 243
       ]
@@ -242,9 +202,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [235]
     },
     {
@@ -262,9 +222,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/py-versions.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [54, 70, 89, 97, 106]
     },
     {
@@ -282,9 +242,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/python-static-scope.test.ts",
       "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "literal count 0",
+      "reason": "literal count 0; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [21, 27]
     },
     {
@@ -292,9 +252,9 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/python-static-scope.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
       "lines": [34]
     },
     {
@@ -304,7 +264,7 @@
       "rule": "contract/no-literal-count",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "literal count 29",
+      "reason": "literal count 29; the app slice wires ROUTE_SPECS into the router; assertions move to the generated RouteSpec and route-gate tests",
       "lines": [62, 63, 114, 115]
     },
     {
@@ -314,7 +274,7 @@
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "reads source text runtime/gateway/app.ts",
+      "reason": "reads source text runtime/gateway/app.ts; the app slice wires ROUTE_SPECS into the router; assertions move to the generated RouteSpec and route-gate tests",
       "lines": [8, 9, 18, 25]
     },
     {
@@ -325,36 +285,16 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-routes.mjs --json --root D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin utf8",
-      "lines": [36, 134]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/routes-generated.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 0",
-      "lines": [64, 88, 97, 105, 116, 127, 138]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/routes-generated.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read",
-      "lines": [74]
+      "lines": [36, 132]
     },
     {
       "kind": "layer",
       "layer": "contract",
       "file": "tests/unit/js/contract/runtime-fingerprint.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [49, 64]
     },
     {
@@ -364,7 +304,7 @@
       "rule": "contract/no-literal-count",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "literal count 43",
+      "reason": "literal count 43; the paths slice replaces runtime/paths.ts with createPaths(); assert RuntimePaths fields instead of source text",
       "lines": [53]
     },
     {
@@ -374,7 +314,7 @@
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "reads source text runtime/paths.ts",
+      "reason": "reads source text runtime/paths.ts; the paths slice replaces runtime/paths.ts with createPaths(); assert RuntimePaths fields instead of source text",
       "lines": [74, 78, 80, 85, 89, 109]
     },
     {
@@ -384,7 +324,7 @@
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; rule 4: the app slice replaces per-handler leaseGate with the router gate; lease assertions move to tests/contract/route-gate.test.ts",
       "lines": [23, 144, 146]
     },
     {
@@ -394,7 +334,7 @@
       "rule": "contract/no-literal-count",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "literal count 43",
+      "reason": "literal count 43; the settings slice settings corpus parity replaces source-text reads",
       "lines": [128, 133]
     },
     {
@@ -404,27 +344,17 @@
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
       "expires": "2027-06-30",
-      "reason": "unresolved source read",
+      "reason": "unresolved source read; the settings slice settings corpus parity replaces source-text reads",
       "lines": [85, 86, 88]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/single-source.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "reads source text runtime/http/lease.ts",
-      "lines": [30, 36, 49]
     },
     {
       "kind": "layer",
       "layer": "contract",
       "file": "tests/unit/js/contract/surface-fit.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "reads source text blender/python/dsh_blender_runtime/geometry/surface/__init__.py",
+      "reason": "reads source text blender/python/dsh_blender_runtime/geometry/surface/__init__.py; owned by alpha-2e-host-release per design disposition rule 3",
       "lines": [14, 23]
     },
     {
