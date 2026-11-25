@@ -464,7 +464,7 @@ history.
 Cross-process, cross-language and cross-layer facts live in `contracts/source/`: `protocol.json`,
 `availability.json`, `dispatch.json`, `catalog.json`, `routes.json`, `op-policy.json`, `tools.json`
 and `errors.json`. `contracts/derived/counts.json` is computed from those sources, the addon command
-registry and the 2.1.0 fixture; `tests/fixtures/public-contract.json` is rendered from it.
+registry and the committed legacy add-on fixture; `tests/fixtures/public-contract.json` is rendered from it.
 `scripts/gen.mjs` is the only generation entry: it reads the sources in a fixed order, writes each
 projection next to its consumer with an AUTO-GENERATED header naming the source and its sha256, and
 `--check` compares every projection byte for byte without writing. `npm run build` regenerates and
