@@ -6,7 +6,6 @@ import {
   CFG,
   IS_MAC,
   IS_WSL,
-  PATHS,
   blenderUsesWindowsPaths,
   describeConfig,
   detectWsl,
@@ -14,7 +13,7 @@ import {
   wslToWin,
 } from '../../../runtime/config.js'
 import { PATH_GUARD } from '../../../runtime/engine.js'
-import { ENV_SETTINGS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
+import { ENV_SETTINGS, PATHS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
 import { pkgPath } from '../../helpers/pkg'
 
 // issue #11 / #32 / #33: the plug-in was written for "WSL + Windows Blender".
@@ -125,10 +124,10 @@ describe('current platform branch', () => {
 
 describe('source guards (WSL/Windows branches still exist)', () => {
   it('keeps the UNC and /mnt mappings and the WSL detection fallback', () => {
-    const config = read('runtime/config.ts')
+    const config = read('runtime/config/platform.ts')
     expect(config).toContain('wsl.localhost')
     expect(config).toContain('^\\/mnt\\/([a-z])\\/')
-    expect(/if\s*\(!IS_WSL\)\s*return\s*s\b/.test(config)).toBe(true)
+    expect(/if\s*\(!isWsl\(\)\)\s*return\s*s\b/.test(config)).toBe(true)
     expect(config).toContain('WSL_INTEROP')
     expect(config).toContain('/proc/version')
     // v3.0.6：Windows/PATH 探测整段拆到 runtime/blender-detect.ts（4.6 起

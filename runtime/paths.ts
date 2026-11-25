@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CFG, PATHS, IS_WIN, IS_MAC, blenderPath } from './config.js'
+import { CFG, IS_WIN, IS_MAC, blenderPath } from './config.js'
 
 /** 与 engine.mjs 同目录（runtime/） */
 export const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -25,6 +25,17 @@ export const PY_ROOT = (() => {
     '找不到 Python 包根（应含 dsh_blender_runtime/）：试过 ' + fromSource + ' 与 ' + fromBuilt,
   )
 })()
+
+/**
+ * Paired live/view PNG paths: the Blender-side form follows the configured
+ * Blender executable (Windows host, WSL + Windows Blender, or same-OS Linux).
+ */
+export const PATHS = {
+  livePngWin: blenderPath(path.join(CFG.workDirWsl, 'dsh_live_viewport.png')),
+  livePngWsl: path.join(CFG.workDirWsl, 'dsh_live_viewport.png'),
+  viewPngWin: blenderPath(path.join(CFG.workDirWsl, 'dsh_view_capture.png')),
+  viewPngWsl: path.join(CFG.workDirWsl, 'dsh_view_capture.png'),
+}
 
 export const ADDRESS = { host: CFG.addonHost, port: CFG.addonPort }
 export const WIN_TMP = CFG.workDirWin
