@@ -178,12 +178,21 @@ config 管“值从哪里来、优先级如何、默认值是什么”；paths �
 
 具体规则：
 - 2.1/2.2 只新增纯模块，旧文件留作薄门面（config.ts 内部改为调用 loadConfig、paths.ts 内部改为调用 createPaths/loadPyManifest，导出名与值不变），消费者零改动、gate 绿。
-- 2.3 一次性迁移全部 import 期消费者：54 个 config importer、21 个 paths 别名消费者、13 个 KERNEL_BOOTSTRAP 文件。注入点是入口构造的 RuntimeEnv = { config, paths }（类型放 runtime/app-context.ts，S4 在其上补 AppContext），由 runtime/gateway.ts 计算并传给 createGatewayApp({port, runtime?})；runtime/gateway/app.ts 在 2.3-4.4 之间用一个“缺省 RuntimeEnv”，由 app-context.ts 的 createRuntimeEnv() 统一提供（默认参数在调用时求值，不做 import 期 I/O；与 gateway.ts 同一实现），测试与 e2e 的 19 个调用点因此不动，4.4 删除该文件时一并消失。
+- 2.3a-d 分批迁移全部 import 期消费者（契约见本节末）：54 个 config importer、21 个 paths 别名消费者、13 个 KERNEL_BOOTSTRAP 文件。注入点是入口构造的 RuntimeEnv = { config, paths }（类型放 runtime/app-context.ts，S4 在其上补 AppContext），由 runtime/gateway.ts 计算并传给 createGatewayApp({port, runtime?})；runtime/gateway/app.ts 在 2.3-4.4 之间用一个“缺省 RuntimeEnv”，由 app-context.ts 的 createRuntimeEnv() 统一提供（默认参数在调用时求值，不做 import 期 I/O；与 gateway.ts 同一实现），测试与 e2e 的 19 个调用点因此不动，4.4 删除该文件时一并消失。
 - 2.4 删 config.ts；2.5 迁剩余 2 个 paths importer；2.6 删 paths.ts。
 - 五文件拆分之外的 6 个导出按职责落位：PKG_ROOT 改为纯函数 resolvePkgRoot(here) 放 config/defaults.ts（入口调用）；homeLayout、wslPathShared、legacyWorkDirs 放 config/probe.ts（只在入口调用，接收 home/env）；configSource、describeConfig 放 config/load.ts，接收 config 参数，不再读模块级状态。
 - RuntimeEnv 是 config+paths 的唯一组合形状：S4 的 AppDeps 必须 extends RuntimeEnv（追加 engine/jobQueue/stores），不得平行定义第二份；
 - 删除 CFG/PATHS/FILE_CONFIG/CONFIG_WARNINGS 导出；54 个 config importer 里 36 个纯函数消费者直接改 import config/platform.ts；17 个状态消费者（另 paths.ts 自身）、21 个别名消费者、13 个 bootstrap 文件改为从 RuntimeEnv 或参数读取。
 - 删除 config/exceptions.json 的 file-budget 例外；config/function-budget-allowlist.json 实测没有 runtime/config.ts 条目，2.4 只登记“确认无条目”，不做假修改；删除 check-runtime-layout.mjs:41-43 对 runtime/paths.ts 的硬编码，改查 paths/manifest.ts。
+
+2.3 拆成四个提交，注入契约如下（每个提交单独编译、`npm run gate` 绿）：
+
+- **2.3a Python 源码与路径映射**：`RuntimePaths` 增加 `toBlenderPath(p: string): string`（闭包持有 `config.blenderExe` 与 `isWsl`）；`kernel/python-source.ts` 提供 `createPySource({pyRoot,blenderExe,isWsl}) -> {pyImportExpr,pyPreloadExpr}`，由 `assemble` 绑定进 `E`；`kernel/api.ts` 不再在模块级拼 `PY_ROOT`（`pyModuleNameOf` 仍留模块级：它只用 modules.json 派生的 `PY_MODULE_DOMAIN`/`PY_NON_ADDRESSES`，与 config 无关）；`job-args.headlessArgs` 的 preload 表达式改为显式参数；`spawn-executor` 的 `mapPath`、`render-output` 的路径映射改为显式参数，默认不读 CFG；`SpawnJobExecutor` 在 `gateway/app.ts` 构造时传入 `runtime.paths.toBlenderPath`。
+- **2.3b settings 与 display**：`settings-values.ts` 的默认值函数改为 `(config: Config)`；`buildSettings(runtime)`；`AddonWs`/`AddonHandshakeHost` 的 runtime 由 `gateway/app.ts` 传入；三个 display provider 的 options 增加必填 `config`（features/blenderExe/gatewayPort/source），删除 `CFG` fallback；`selectDisplayProvider({config, ...})`，`SessionRegistry` 由 app 构造时绑定 provider。
+- **2.3c http 配置来源**：`http/config.ts` 的 `PORT/HOST` 改为 `resolveHttpConfig({argv,env,httpPort})`，`gateway/app.ts` 用 `runtime.config.httpPort`；`lease.ts` 的 `LEASE.ttlMs` 初始用 `DEFAULT_LEASE_TTL_MS`，`createGatewayApp` 启动前调用一次 `configureLease(runtime.config.leaseTtlMs)`（过渡机制，owner 是 S4 的 LeaseStore）。本提交只改来源，不改 29 条路由、不改租约语义；2.3 的 Out“不动 app/http”修正为“不新建 S4 的 context/middleware/route-handlers”。
+- **2.3d bootstrap 与别名收尾**：24 处 `KERNEL_BOOTSTRAP` 改用 `E.kernelBootstrap` 或各模块 opts；`paths.ts` 删除 10 个 config 派生导出与 `PKG_ROOT` re-export。
+
+硬约束：2.3a-d 中任何调用链拿不到 `RuntimeEnv` 时，只能继续向上传参或加显式派生函数；不得保留模块级 env/CFG fallback，也不得把某个文件留到 2.4。
 
 ### D4: 路由声明 + 中间件 gate，而不是每个 handler 自己 gate
 
@@ -272,11 +281,11 @@ scripts/gen-counts.mjs 从 contracts/source/{tools,catalog,routes,dispatch,proto
 B 不拆成多个 change：用户已批准 A-E 串行，拆 B 会改 roadmap 字母和依赖。B 内部分五个边界切片，每个切片一个 gate 绿、可 revert、同片删旧文件：
 
 S1 contracts/codegen（repo-contracts、plan-op-dispatch 的声明部分）
-S2+S3 配置与路径（repo-architecture 的配置与路径边界；六个检查点 2.1-2.6）
+S2+S3 配置与路径（repo-architecture 的配置与路径边界；2.1-2.6，2.3 分 a-d 四个提交）
 S4 app/RequestContext/route gate（repo-architecture、blender/sessions）
 S5 Failure（blender/availability）与 settings corpus
 
-S1 -> (2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6) -> S4 -> S5。S2/S3 合并的原因见 D3：config 的删除被 paths.ts 与 kernel/bootstrap.ts 的 import 期引用卡住，任何“先删 config 再迁 paths”或反向的顺序都会让中途某一提交不可编译；六个检查点每个都可单独绿、单独 revert。S1 的生成路由表可以先生成、由 S4 接线；S4 之前旧 createGatewayApp 仍可使用旧手写表，行为中性。S4 删除 gateway/app.ts 与 createGatewayApp，迁移 8 个文件 / 19 处调用（4 个测试文件 15 处（11+1+1+2）、3 个 e2e 各 1 处、入口 1 处）。S5 最后切换响应归一化，避免 S4 的 gate 失败体在中间态被双重归一化。
+S1 -> (2.1 → 2.2 → 2.3a → 2.3b → 2.3c → 2.3d → 2.4 → 2.5 → 2.6) -> S4 -> S5。S2/S3 合并的原因见 D3：config 的删除被 paths.ts 与 kernel/bootstrap.ts 的 import 期引用卡住，任何“先删 config 再迁 paths”或反向的顺序都会让中途某一提交不可编译；六个检查点每个都可单独绿、单独 revert。S1 的生成路由表可以先生成、由 S4 接线；S4 之前旧 createGatewayApp 仍可使用旧手写表，行为中性。S4 删除 gateway/app.ts 与 createGatewayApp，迁移 8 个文件 / 19 处调用（4 个测试文件 15 处（11+1+1+2）、3 个 e2e 各 1 处、入口 1 处）。S5 最后切换响应归一化，避免 S4 的 gate 失败体在中间态被双重归一化。
 
 ## Runtime Flows
 
@@ -324,15 +333,21 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 验收：gen --check 绿；build 行生成 + diff 绿；extension-build 行绿（zip 与两个 Python 投影逐字节一致）；所有生成物 sha 正确；counts 6/36/239/29/23/25/26/13/2.1.1 不变；catalogHash 不变；42 条 GUI 路由逐项一致；settings corpus 通过；B 的 gateway-schema/op-contract 类 expected-fail 条目有替代物后移除；旧路径文本零命中（`rg "config/(gateway|routing|availability)\.json" scripts runtime src tests`）。
 
-### S2+S3: config 与 paths（两个事实边界，六个检查点）
+### S2+S3: config 与 paths（两个事实边界，六个检查点 / 九个提交）
 
 **2.1 config 纯模块（不删旧）**：新建 runtime/config/{types,defaults,platform,load,probe}.ts；loadConfig({env,home,pkgRoot,readFile}) 纯函数，loadConfigLayers / mergeConfigLayers / pluginSettingsFromEnv / configSource / describeConfig 归 load，detectBlenderExe / probeWritable / resolveWorkDir / homeLayout / wslPathShared / legacyWorkDirs 归 probe，IS_WIN / IS_MAC / detectWsl / winToWsl / wslToWin / blenderPath / blenderUsesWindowsPaths 归 platform，resolvePkgRoot 归 defaults。config.ts 改为薄门面，导出名与值不变；其 PATHS 导出（:792-799，只被 paths.ts 消费）同片迁入 paths.ts，config.ts 不再包含任何路径派生。行为中性。
 
 **2.2 paths 纯模块 + python-source（不删旧）**：新建 runtime/paths/manifest.ts（loadPyManifest(json) 纯解析 + PY_DOMAINS/ADDRESSES/NON_ADDRESSES/MODULE_DOMAIN/PACKAGES）、runtime/paths/create.ts（createPaths({pkgRoot,pyRoot,config,env,platform,isWsl,distro,manifest}) 返回 RuntimePaths）、runtime/kernel/python-source.ts（kernelBootstrap({winTmp,pyRoot,envSettings}) 工厂 + GPU_PRELUDE/ACT_WRAPPER 字符串）。paths.ts 改为薄门面（内部调用 createPaths/loadPyManifest，导出名与值不变），避免出现第二份路径推导。行为中性：characterization 断言 createPaths 与迁移前 paths.ts 导出逐字段相等、kernelBootstrap 输出与 KERNEL_BOOTSTRAP 逐字节相等。
 
-**2.3 注入**：runtime/app-context.ts 新增 RuntimeEnv/RuntimePaths 类型；runtime/gateway.ts 调用 loadConfig + createPaths + loadPyManifest 并传 createGatewayApp({port, runtime})；gateway/app.ts 的缺省 RuntimeEnv 由 createRuntimeEnv() 提供（与 gateway.ts 同一实现、调用时求值；测试/e2e 的 19 个调用点不动，4.4 删除）；createEngine({addonClient, runtime}) 把 winTmp、envSettings、kernelBootstrap 放进 E；24 处 KERNEL_BOOTSTRAP 改用 E.kernelBootstrap 或各模块 opts；21 个别名消费者改从 RuntimeEnv 取；17 个状态消费者改参数注入；paths.ts 删除 10 个 config 派生导出（含死导出）与 PKG_ROOT re-export。
+**2.3a Python 源码与路径映射**：`RuntimePaths` 增加 `toBlenderPath`；`createPySource` 工厂 + `E.pyImportExpr/pyPreloadExpr` 绑定（`pyModuleNameOf` 留在模块级，只用 manifest 派生数据）；`job-args/spawn-executor/render-output` 的 preload 与路径映射改为显式参数（默认 identity，不读 CFG）；`gateway/app.ts` 构造 `SpawnJobExecutor` 时传入 `runtime.paths.toBlenderPath`。验收：`rg "blenderPath\("` 无单参调用、`pyPreloadExpr` 无零参调用；更新 paths-characterization 的键集；typecheck + `gate --only unit` 绿。
 
-**2.4 删 config.ts**：删除文件与 EXC-FILE-BUDGET-RUNTIME-CONFIG；7 个测试文件改 import（config-layers、smoke、plugin-settings、lifecycle-config、render-output、render-pass-executor、workdir；platform-paths 已在 2.3 处理）；lifecycle-config 改写为 loadConfig(env) 断言并移除 2 条 expected-fail；更新 docs/architecture.md 配置小节。
+**2.3b settings 与 display**：`settings-values` 改 `(config: Config)`；`buildSettings(runtime)`；`AddonWs/AddonHandshakeHost` 由 app 传 runtime；三个 display provider 的 options 必填 `config`，删 `CFG` fallback；`selectDisplayProvider({config})` 与 `SessionRegistry` 由 app 绑定。验收：`rg "FILE_CONFIG" runtime` 为 0；`rg "\bCFG\b" runtime/display runtime/transport runtime/settings-values.ts` 为 0；settings-payload 改传 runtime fixture 后绿。
+
+**2.3c http 配置来源**：`resolveHttpConfig({argv,env,httpPort})`、`configureLease(runtime.config.leaseTtlMs)`；只改来源，不改 29 条路由与租约语义（Out 同步修正为“不新建 S4 的 context/middleware/route-handlers”）。验收：`rg "\bCFG\b" runtime/http` 为 0；route-matrix 29×5 绿；lease TTL characterization（默认值 + 显式 TTL）不变。
+
+**2.3d bootstrap 与别名收尾**：24 处 `KERNEL_BOOTSTRAP` 改用 `E.kernelBootstrap` 或 opts；`paths.ts` 删除 10 个 config 派生导出与 `PKG_ROOT` re-export。验收：`rg "KERNEL_BOOTSTRAP" runtime` 只剩定义与绑定；除被删文件外 CFG/别名零命中；gate 全绿。
+
+**2.4 删 config.ts**：删除文件与 EXC-FILE-BUDGET-RUNTIME-CONFIG；7 个测试文件改 import（config-layers、smoke、plugin-settings、lifecycle-config、render-output、render-pass-executor、workdir；platform-paths 已在 2.1/2.2 处理）；lifecycle-config 改写为 loadConfig(env) 断言并移除 2 条 expected-fail；更新 docs/architecture.md 配置小节。
 
 **2.5 迁剩余 paths importer**：2 个 runtime 文件（core/plan/ext-check.ts、execution/headless/options/gpu.ts）与 3 个测试（settings-payload、runtime-layout、runtime-fingerprint）改为消费 createPaths / pyModuleEntry / kernelBootstrap；补 Windows/WSL 双形态 fixture。
 
@@ -372,6 +387,8 @@ B 的 30 条按以下规则处理，不按文件名猜：
 - S2/S3 的 importer 迁移面大（54+29 个 runtime 文件），且 21 个 paths 别名消费者与 24 处 KERNEL_BOOTSTRAP 交叉。缓解：2.1/2.2 先把新模块与 characterization 落下，2.3 一次性迁移；每改一个目录跑 typecheck；不对 engine/job/vision 做顺手重构。
 - KERNEL_BOOTSTRAP 从常量改工厂可能改变发给 addon 的 Python 源码字节。缓解：2.2 先做字节对拍（同一 RuntimeEnv 下 sha256 相等），2.3 再切换调用点；现有 scene-hygiene 只做 toContain，不能替代。
 - E 上新增 kernelBootstrap 字段是过渡机制，由 alpha-2c 的 explicit engine context 接管；B 不删除可变 E（roadmap:59）。
+- 2.3a/b/c 改变了若干公共函数签名（py 源码表达式、路径映射、settings/display/http 的配置来源）。缓解：按 a→b→c→d 顺序提交，每个提交先 typecheck 再跑对应 gate 行；禁止“先删默认值、后补调用方”的两步拆分，拿不到 RuntimeEnv 就继续向上传参。
+- `configureLease` 是 2.3c 引入的唯一可变配置入口，owner S4：`LeaseStore` 落地时删除；它只设置 TTL，不改租约判定逻辑。
 - createApp 纯构造需要把 ledger/JobQueue/render-cache/vision 的 I/O 留在入口。若某个构造器仍偷偷写盘，two-app/import-purity 会暴露；修复方式是把 I/O 上移到 gateway.ts，不在 app.ts 加条件分支。
 - /job queue 修复会改变未授权请求的结果（从成功到 409）。这是安全修复，必须 characterization 记录，不能当成行为回归。
 - Failure 收敛可能改变错误体字段。缓解：先固定 characterization（现有 7 个生产点的响应 corpus），再让新构造器逐项匹配；op 级结果不进入 Failure。
