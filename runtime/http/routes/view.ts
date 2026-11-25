@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
+import { legacyPayload } from '../middleware.js'
 import { errorMessage, errorField } from '../../core/json.js'
 export function viewHeader(meta: Record<string, unknown>): string {
   const spec = objArg(meta.spec)
@@ -74,21 +76,16 @@ export function viewHeader(meta: Record<string, unknown>): string {
 
 // HTTP 路由 /view：自定义视角
 export function createViewRoutes(E: HttpRouteDeps) {
-  const { engine, json, leaseGate, pushRtt, readBody, stats } = E
+  const { engine, json, pushRtt, stats } = E
   return {
-    async view(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
-      const raw = await readBody(req)
-      let payload: Record<string, unknown>
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
-      const gate = leaseGate(payload, { readOnly: true })
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
+    async view(
+      req: IncomingMessage,
+      res: ServerResponse,
+      _url: URL,
+      _p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
+      const payload = ctx ? ctx.payload : await legacyPayload(req)
       const t0 = Date.now()
       try {
         const out = objArg(

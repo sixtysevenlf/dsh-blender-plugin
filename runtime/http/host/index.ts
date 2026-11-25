@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { EngineSurface } from '../../core/engine/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
 import { handleHost } from './routes.js'
+import type { RequestContext } from '../context.js'
 
 export interface SelectionStoreView {
   put: (payload: unknown) => Record<string, unknown>
@@ -19,9 +20,15 @@ export interface HostRoutesDeps {
 
 export function createHostRoutes(E: HostRoutesDeps) {
   return {
-    async host(req: IncomingMessage, res: ServerResponse, url: URL, p: string): Promise<void> {
+    async host(
+      req: IncomingMessage,
+      res: ServerResponse,
+      url: URL,
+      p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
       try {
-        await handleHost(E, req, res, url, p)
+        await handleHost(E, req, res, url, p, ctx)
       } catch (e) {
         try {
           E.hostJson(res, 500, { ok: false, error: E.hostErrText(e) }, req.headers.origin || null)

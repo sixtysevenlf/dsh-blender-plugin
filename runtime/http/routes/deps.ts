@@ -15,10 +15,6 @@ export type StreamJsonFn = (
   hbMs?: number,
 ) => Promise<unknown>
 export type ReadBodyFn = (req: IncomingMessage, limit?: number) => Promise<string>
-export type LeaseGateFn = (
-  payload?: Record<string, unknown> | null,
-  opts?: { readOnly?: boolean; pyLock?: boolean },
-) => Record<string, unknown> | null
 export type IsReadOnlyFn = (path: string, op: unknown) => boolean
 export type LeaseAcquireFn = (
   holder: unknown,
@@ -28,7 +24,7 @@ export type LeaseAcquireFn = (
 ) =>
   { denied: true; holder: string | null; expiresInMs: number } | { granted: true; lease: LeaseView }
 
-/** 路由工厂共同依赖（gateway/app.ts 组装的 E 对象）。 */
+/** 路由工厂共同依赖（gateway/assembly.ts 组装的 E 对象）。 */
 export interface HttpRouteDeps {
   [k: string]: unknown
   engine: EngineSurface
@@ -40,7 +36,6 @@ export interface HttpRouteDeps {
   hostErrText: (e: unknown) => string
   streamJson: StreamJsonFn
   readBody: ReadBodyFn
-  leaseGate: LeaseGateFn
   isReadOnly: IsReadOnlyFn
   leaseView: () => LeaseView
   leaseAcquire: LeaseAcquireFn

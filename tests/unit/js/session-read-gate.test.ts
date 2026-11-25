@@ -3,7 +3,7 @@ import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
 import { runWithCaller } from '../../../runtime/http/caller.js'
 import { LEASE, leaseGate } from '../../../runtime/http/lease.js'
-import { setSessionRegistry } from '../../../runtime/http/session-gate.js'
+import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
 import { readOnlyCommand } from '../../../runtime/http/routes/commands.js'
 
 const main = (over: Partial<CallerIdentity> = {}): CallerIdentity => ({

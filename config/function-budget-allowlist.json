@@ -922,9 +922,9 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/gateway/app.ts",
-      "name": "createGatewayApp",
-      "lines": 97,
+      "file": "runtime/gateway/assembly.ts",
+      "name": "buildGateway",
+      "lines": 119,
       "classification": "dispatch-table",
       "reason": "Gateway app factory: wires the HTTP dependency surface and route table for the whole process.",
       "owner": "runtime",

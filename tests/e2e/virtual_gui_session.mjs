@@ -166,7 +166,7 @@ process.env.TMP = tempDir
 ensureBuild()
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { buildGateway } = await import('../../lib/runtime/gateway/assembly.js')
 const { SessionRegistry } = await import('../../lib/runtime/core/sessions/registry.js')
 const { WinHiddenDesktopProvider } = await import('../../lib/runtime/display/win-hidden-desktop.js')
 
@@ -176,7 +176,7 @@ record(
   String(port) + ' / ' + String(CFG.gatewayPort),
 )
 
-const app = createGatewayApp({ port })
+const app = buildGateway({ port })
 const caller = {
   hostId: 'e2e-host',
   dshSessionId: 'e2e-dsh-session',

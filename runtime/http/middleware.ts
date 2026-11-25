@@ -5,6 +5,8 @@ import { readBody } from './response.js'
 import type { LeaseStore } from './lease-store.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 import { isReadOnlyRouteOp } from '#shared/protocol/op-policy.generated.js'
+import { COMMAND_CATALOG } from '../catalog/commands.js'
+import { PLAN_SESSION_READ_OPS } from '#shared/protocol/op-policy.generated.js'
 import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
 
@@ -17,6 +19,10 @@ export async function readRequestBody(req: IncomingMessage): Promise<string> {
     if (e instanceof Error && /too large|limit/i.test(e.message)) throw new BodyTooLarge(e.message)
     throw e
   }
+}
+
+export async function legacyPayload(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return payloadOf(await readBody(req))
 }
 
 export function payloadOf(body: string): Record<string, unknown> {
@@ -41,14 +47,43 @@ export function createRouteGate(deps: {
   leases: LeaseStore
   sessions: SessionRegistry
 }): (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null {
+  const sessionRead = new Set<string>(PLAN_SESSION_READ_OPS)
   return (spec, ctx) => {
     if (spec.gate === 'none') return null
-    const payload = ctx.payload
+    let payload = ctx.payload
+    if (spec.id === 'frame') {
+      const sessionId = ctx.query.get('sessionId') || ''
+      const instanceId = ctx.query.get('instanceId') || ''
+      payload = {
+        ...(sessionId ? { sessionId } : {}),
+        ...(instanceId ? { instanceId } : {}),
+      }
+    }
+    const op = spec.id === 'cmd' ? String(payload.name || '') : opOf(payload)
+    if (spec.opPolicy === 'plan') {
+      const args = (payload.args || {}) as Record<string, unknown>
+      const sessionReadOp = sessionRead.has(op)
+      if (args.dry_run === true && !sessionReadOp) return null
+      if (sessionReadOp)
+        return deps.leases.gate(ctx.caller, deps.sessions, payload, { readOnly: true })
+    }
+    if (spec.opPolicy === 'job' && payload.surface === 'queue') {
+      if (ctx.caller) return null
+      return { ok: false, error: 'caller_identity_required', hint: 'send X-DSH-* headers' }
+    }
+    if (spec.opPolicy === 'worker' && payload.isolated === true) {
+      return deps.leases.gate(ctx.caller, deps.sessions, payload, { readOnly: true })
+    }
     const readOnly =
-      spec.gate === 'read' || (spec.gate === 'policy' && isReadOnlyRouteOp(spec.id, opOf(payload)))
+      spec.gate === 'read' ||
+      (spec.gate === 'policy' &&
+        (spec.opPolicy === 'cmd'
+          ? op === 'ping' || COMMAND_CATALOG[op]?.access === 'read'
+          : isReadOnlyRouteOp(spec.opPolicy || spec.id, op)))
+    if (spec.opPolicy === 'txn' && !readOnly) payload = { ...payload, write_scope: 'exclusive' }
     return deps.leases.gate(ctx.caller, deps.sessions, payload, {
       readOnly,
-      pyLock: payload.py === true,
+      pyLock: payload.py === true && !(Number(payload.waitMs) > 0),
     })
   }
 }

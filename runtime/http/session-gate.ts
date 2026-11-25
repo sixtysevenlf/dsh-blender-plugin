@@ -5,22 +5,11 @@
 // grant. Legacy clients without headers keep the 3.0 lease behaviour until the
 // six-tool surface replaces them (slice 7).
 
-import { currentCaller } from './caller.js'
 import { availabilityFailure } from '../core/availability.js'
 import type { AvailabilityFailure } from '../core/availability.js'
 import type { CallerIdentity } from '../core/sessions/types.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 import { OWNER_TTL_MS, callerKey, fail, ownerMatches } from '../core/sessions/types.js'
-
-let REGISTRY: SessionRegistry | null = null
-
-export function setSessionRegistry(registry: SessionRegistry): void {
-  REGISTRY = registry
-}
-
-export function sessionRegistry(): SessionRegistry | null {
-  return REGISTRY
-}
 
 function scopePayload(payload: Record<string, unknown>): unknown {
   return payload.write_scope ?? payload.write_scopes ?? payload.scope
@@ -105,20 +94,6 @@ export function sessionReadGateFor(
       },
     )
   return null
-}
-
-export function sessionWriteGate(
-  payload: Record<string, unknown> | null | undefined,
-  fallbackScope: unknown = 'exclusive',
-  opts: { pyLock?: boolean } = {},
-): AvailabilityFailure | null {
-  return sessionWriteGateFor(currentCaller(), REGISTRY, payload, fallbackScope, opts)
-}
-
-export function sessionReadGate(
-  payload: Record<string, unknown> | null | undefined,
-): AvailabilityFailure | null {
-  return sessionReadGateFor(currentCaller(), REGISTRY, payload)
 }
 
 export function gateResponse(failure: AvailabilityFailure): Record<string, unknown> {

@@ -1,7 +1,8 @@
 // /host 路由处理器
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { stats } from '../config.js'
-import { hostCorsHeaders, readBody } from '../response.js'
+import { hostCorsHeaders } from '../response.js'
+import type { RequestContext } from '../context.js'
 import { trimJob, clampIntParam } from '../jobs.js'
 import { handleSceneItems, hostStateView } from './scene-items.js'
 import type { HostRoutesDeps } from './index.js'
@@ -75,10 +76,10 @@ async function handleHostJobsLog(
   )
 }
 
-async function readJsonPayload(req: IncomingMessage): Promise<unknown> {
-  const raw = await readBody(req)
+function readJsonPayload(ctx?: RequestContext): unknown {
+  if (!ctx || !ctx.body) return null
   try {
-    return JSON.parse(raw)
+    return JSON.parse(ctx.body)
   } catch (e) {
     return null
   }
@@ -89,9 +90,10 @@ async function handleSelectionPost(
   req: IncomingMessage,
   res: ServerResponse,
   origin: unknown,
+  ctx?: RequestContext,
 ): Promise<void> {
   const { selectionStore, hostJson } = E
-  const payload = await readJsonPayload(req)
+  const payload = readJsonPayload(ctx)
   const t0 = Date.now()
   const stored = selectionStore.put(payload)
   if (!stored.ok) {
@@ -109,6 +111,7 @@ export async function handleHost(
   res: ServerResponse,
   url: URL,
   p: string,
+  ctx?: RequestContext,
 ): Promise<void> {
   const { selectionStore, hostJson } = E
   const origin: unknown = req.headers.origin || null
@@ -138,7 +141,7 @@ export async function handleHost(
     return
   }
   if (req.method === 'POST' && p === '/host/selection') {
-    await handleSelectionPost(E, req, res, origin)
+    await handleSelectionPost(E, req, res, origin, ctx)
     return
   }
   if (req.method === 'GET' && p === '/host/selection/latest') {
@@ -146,7 +149,7 @@ export async function handleHost(
     return
   }
   if (req.method === 'POST' && p === '/host/selection/consume') {
-    const payload = await readJsonPayload(req)
+    const payload = readJsonPayload(ctx)
     const payloadRec: Record<string, unknown> =
       payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
     const consumed = selectionStore.consume(payloadRec.seq, payloadRec)

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createGatewayApp } from '../../../runtime/gateway/app.js'
-import type { GatewayApp } from '../../../runtime/gateway/app.js'
+import { buildGateway } from '../../../runtime/gateway/assembly.js'
+import type { GatewayApp } from '../../../runtime/gateway/assembly.js'
 import { startFakeWsAddon } from '../../../tests/helpers/fake-ws-addon.mjs'
 
 const apps: GatewayApp[] = []
@@ -62,7 +62,7 @@ function healthyAck(sent: SentSettings): Record<string, unknown> {
 async function gateway(
   options: Record<string, unknown> = {},
 ): Promise<{ app: GatewayApp; port: number }> {
-  const app = createGatewayApp({ port: 0, heartbeatMs: 60000, ...options })
+  const app = buildGateway({ port: 0, heartbeatMs: 60000, ...options })
   apps.push(app)
   const port = await listen(app)
   return { app, port }

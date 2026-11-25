@@ -4,7 +4,8 @@ import { DEFAULT_LEASE_TTL_MS } from '../config/defaults.js'
 import { isReadOnlyRouteOp, PLAN_READ_ONLY_OPS } from '#shared/protocol/op-policy.generated.js'
 import { stats } from './config.js'
 import { errorCode } from '../core/json.js'
-import { gateResponse, sessionReadGate, sessionWriteGate } from './session-gate.js'
+import { gateResponse } from './session-gate.js'
+import { legacySessionReadGate, legacySessionWriteGate } from './legacy-auth.js'
 
 /**
  * 写权限租约：多 agent / 多会话同时驱动一个 Blender 时，靠它避免互相踩。
@@ -177,10 +178,10 @@ function leaseGate(
   // Read-only commands only need session visibility/ownership, never a write
   // grant: the legacy lease exists to serialize mutations, not reads.
   if (opts.readOnly) {
-    const readFailure = sessionReadGate(payloadRec)
+    const readFailure = legacySessionReadGate(payloadRec)
     return readFailure ? gateResponse(readFailure) : null
   }
-  const sessionFailure = sessionWriteGate(payloadRec, 'exclusive', { pyLock: opts.pyLock })
+  const sessionFailure = legacySessionWriteGate(payloadRec, 'exclusive', { pyLock: opts.pyLock })
   if (sessionFailure) return gateResponse(sessionFailure)
   const h = String(payloadRec.holder || payloadRec.lease || '')
   const force = !!payloadRec.force

@@ -5,7 +5,6 @@
 // without inventing a parallel transport.
 
 import type { ServerResponse } from 'node:http'
-import { currentCaller } from '../../caller.js'
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import type { SessionRegistry } from '../../../core/sessions/registry.js'
 import type { CallerIdentity, SessionResult, ViewPose } from '../../../core/sessions/types.js'
@@ -33,10 +32,10 @@ export interface SessionApiResult {
 
 export async function dispatchSessionAction(
   registry: SessionRegistry,
+  caller: CallerIdentity | null,
   action: string,
   payload: Record<string, unknown>,
 ): Promise<SessionApiResult> {
-  const caller = currentCaller()
   if (!caller) {
     return {
       status: 400,
@@ -144,7 +143,8 @@ async function runSessionAction(
 export async function sessionAction(
   res: ServerResponse,
   registry: SessionRegistry,
+  caller: CallerIdentity | null,
   payload: Record<string, unknown>,
 ): Promise<SessionApiResult> {
-  return dispatchSessionAction(registry, String(payload.action || ''), payload)
+  return dispatchSessionAction(registry, caller, String(payload.action || ''), payload)
 }

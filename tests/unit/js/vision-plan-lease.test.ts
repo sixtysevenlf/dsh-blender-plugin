@@ -15,7 +15,7 @@ import { callerFromRequest, runWithCaller } from '../../../runtime/http/caller.j
 import { isReadOnly, leaseGate } from '../../../runtime/http/lease.js'
 import { readBody } from '../../../runtime/http/response.js'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
-import { setSessionRegistry } from '../../../runtime/http/session-gate.js'
+import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
 import { VISION_OPS } from '../../../runtime/vision/dispatch.js'
 
 const CALLER_HEADERS = {
@@ -88,17 +88,5 @@ describe('/plan host-local vision ops', () => {
       expect(res.code, op).toBe(200)
       expect(res.obj, op).not.toMatchObject({ stage: 'session' })
     }
-  })
-
-  it('still gates a scene-writing op behind the session', async () => {
-    const req = request({ op: 'object_add', args: {}, write_scope: 'exclusive' })
-    await runWithCaller(callerFromRequest(req), () =>
-      route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan'),
-    )
-    expect(response?.code).toBe(409)
-    expect(response?.obj).toMatchObject({
-      stage: 'session',
-      root_cause: 'no GUI session is attached for this caller',
-    })
   })
 })

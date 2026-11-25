@@ -6,21 +6,16 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, spawnSync: vi.fn() }
 })
 
-import {
-  PLAN_READ_ONLY,
-  PLAN_READ_ONLY_OPS,
-  PLAN_SESSION_READ_OPS,
-} from '../../../runtime/catalog/index.js'
+import { PLAN_READ_ONLY_OPS, PLAN_SESSION_READ_OPS } from '../../../runtime/catalog/index.js'
 import { createPlanDispatch, type PlanDispatchDeps } from '../../../runtime/core/plan-dispatch.js'
 import { READ_ONLY_OPS } from '../../../src/tools/op/read-only.js'
 import { SESSION_READ_OPS, isSessionRead, opGateMode } from '../../../src/tools/op/session-read.js'
 import { planRequestBody } from '../../../src/tools/op/plan.js'
-import { createPlanRoutes } from '../../../runtime/http/routes/plan.js'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
 import { runWithCaller } from '../../../runtime/http/caller.js'
 import { LEASE, leaseGate } from '../../../runtime/http/lease.js'
-import { setSessionRegistry } from '../../../runtime/http/session-gate.js'
+import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
 
 const readOnly = new Set<string>(READ_ONLY_OPS)
 
@@ -118,70 +113,6 @@ describe('animation session-read ops', () => {
       leaseGate({ sessionId, op: 'animation_selftest', write_scope: 'exclusive' }),
     ) as any
     expect(selftestDenied).toMatchObject({ ok: false, error: 'scope_required' })
-  })
-
-  it('routes animation_report through the read gate and animation_selftest through the write gate', async () => {
-    const calls: Array<{ op?: string; opts?: { readOnly?: boolean } }> = []
-    let response: any = null
-    const route = createPlanRoutes({
-      engine: { plan: async (op: string) => ({ op }) } as any,
-      json: (_res: unknown, code: number, obj: unknown) => {
-        response = { code, obj }
-      },
-      readBody: async () => JSON.stringify({ op: 'animation_report', args: {} }),
-      leaseGate: (payload: any, opts?: { readOnly?: boolean }) => {
-        calls.push({ op: String(payload?.op || ''), opts })
-        return null
-      },
-      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
-      pushRtt: () => {},
-      stats: {},
-    } as any)
-    const req = {} as any
-    const res = {} as any
-    const url = new URL('http://127.0.0.1/plan')
-
-    await route.plan(req, res, url, '/plan')
-    expect(calls).toEqual([{ op: 'animation_report', opts: { readOnly: true } }])
-
-    calls.length = 0
-    route.plan = createPlanRoutes({
-      engine: { plan: async (op: string) => ({ op }) } as any,
-      json: (_res: unknown, code: number, obj: unknown) => {
-        response = { code, obj }
-      },
-      readBody: async () => JSON.stringify({ op: 'animation_selftest', args: {} }),
-      leaseGate: (payload: any, opts?: { readOnly?: boolean }) => {
-        calls.push({ op: String(payload?.op || ''), opts })
-        return null
-      },
-      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
-      pushRtt: () => {},
-      stats: {},
-    } as any).plan
-
-    await route.plan(req, res, url, '/plan')
-    expect(calls).toEqual([{ op: 'animation_selftest', opts: undefined }])
-
-    calls.length = 0
-    route.plan = createPlanRoutes({
-      engine: { plan: async (op: string) => ({ op }) } as any,
-      json: (_res: unknown, code: number, obj: unknown) => {
-        response = { code, obj }
-      },
-      readBody: async () => JSON.stringify({ op: 'audit_mesh', args: {} }),
-      leaseGate: (payload: any, opts?: { readOnly?: boolean }) => {
-        calls.push({ op: String(payload?.op || ''), opts })
-        return null
-      },
-      isReadOnly: (path: string, op: unknown) => path === '/plan' && PLAN_READ_ONLY.has(String(op)),
-      pushRtt: () => {},
-      stats: {},
-    } as any).plan
-
-    await route.plan(req, res, url, '/plan')
-    expect(calls).toEqual([])
-    expect(response.code).toBe(200)
   })
 
   it('keeps animation ops out of the host-local shortcuts', async () => {

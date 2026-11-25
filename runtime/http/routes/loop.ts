@@ -1,24 +1,21 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
+import { legacyPayload } from '../middleware.js'
 import { errorMessage, errorField } from '../../core/json.js'
 // HTTP 路由 /loop：内环
 export function createLoopRoutes(E: HttpRouteDeps) {
-  const { engine, isReadOnly, json, leaseGate, readBody, stats } = E
+  const { engine, json, stats } = E
   return {
-    async loop(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
-      const raw = await readBody(req)
-      let payload: Record<string, unknown>
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
+    async loop(
+      req: IncomingMessage,
+      res: ServerResponse,
+      _url: URL,
+      _p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
+      const payload = ctx ? ctx.payload : await legacyPayload(req)
       const op = String(payload.op || 'status')
-      const gate = isReadOnly('/loop', op) ? null : leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
       stats.loops++
       try {
         let out: unknown

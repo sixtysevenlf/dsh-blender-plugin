@@ -225,7 +225,7 @@ process.env.TMP = tempDir
 ensureBuild()
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { buildGateway } = await import('../../lib/runtime/gateway/assembly.js')
 
 const caller = (suffix) => ({
   hostId: 'ga-host',
@@ -235,7 +235,7 @@ const caller = (suffix) => ({
   displayName: 'GA ' + suffix,
 })
 const callers = [caller('a'), caller('b')]
-const app = createGatewayApp({ port })
+const app = buildGateway({ port })
 const started = []
 const gpu = []
 let done = false

@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
+import { legacyPayload } from '../middleware.js'
 import { COMMAND_CATALOG } from '../../catalog/commands.js'
 import { errorMessage, errorField } from '../../core/json.js'
 
@@ -10,7 +12,7 @@ export function readOnlyCommand(name: string): boolean {
 }
 // HTTP 路由 /commands：命令清单 / 透传
 export function createCommandsRoutes(E: HttpRouteDeps) {
-  const { engine, json, leaseGate, readBody, stats } = E
+  const { engine, json, stats } = E
   return {
     async commands(
       req: IncomingMessage,
@@ -30,22 +32,15 @@ export function createCommandsRoutes(E: HttpRouteDeps) {
       }
       return
     },
-    async cmd(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
-      const raw = await readBody(req)
-      let payload: Record<string, unknown>
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
+    async cmd(
+      req: IncomingMessage,
+      res: ServerResponse,
+      _url: URL,
+      _p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
+      const payload = ctx ? ctx.payload : await legacyPayload(req)
       const name = String(payload.name || '')
-      const gate = readOnlyCommand(name)
-        ? leaseGate(payload, { readOnly: true })
-        : leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
       const t0 = Date.now()
       stats.cmds++
       try {

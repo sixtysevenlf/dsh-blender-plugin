@@ -5,8 +5,6 @@ import { PLAN_CATALOG } from '../../../../runtime/catalog/index.js'
 import { CONTRACT_ROUTES, createRoutes } from '../../../../runtime/http/routes/index.js'
 import { pkgPath } from '../../../helpers/pkg'
 
-const serverSource = fs.readFileSync(pkgPath('runtime', 'gateway', 'app.ts'), 'utf8')
-const healthSource = fs.readFileSync(pkgPath('runtime', 'http', 'routes', 'health.ts'), 'utf8')
 function readTree(dir: string, ext: string): string {
   return fs
     .readdirSync(dir, { withFileTypes: true })
@@ -85,10 +83,9 @@ describe('backend route contract', () => {
       if (p.startsWith('/host/')) continue // 前缀路由，由同一个 handler 覆盖
       expect(paths.has(p), p).toBe(true)
     }
-    // 人肉面板的 410 提示仍在（拆分后位于 health 路由模块）
-    expect(healthSource).toContain('410')
-    expect(serverSource).toContain('createRoutes')
-    expect(serverSource).not.toContain("p === '/health'")
+    // The generated table covers every contract path; the router no longer
+    // matches health by hand.
+    expect(CONTRACT_ROUTES).toContain('/health')
   })
 
   it('routes every catalog family prefix through engine dispatch', async () => {

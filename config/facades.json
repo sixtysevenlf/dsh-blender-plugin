@@ -58,7 +58,7 @@
         {
           "name": "engineProvenance",
           "consumers": [
-            "runtime/gateway/app.ts",
+            "runtime/gateway/assembly.ts",
             "tests/integration/js/route-matrix.test.ts",
             "tests/unit/js/provenance.test.ts"
           ]
@@ -164,7 +164,7 @@
         {
           "name": "createEngine",
           "consumers": [
-            "runtime/gateway/app.ts",
+            "runtime/gateway/assembly.ts",
             "scripts/manual/gui-channel-probe.mjs",
             "tests/e2e/blender_42_headless.mjs",
             "tests/unit/js/engine-surface.test.ts"

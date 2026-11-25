@@ -114,7 +114,7 @@ grep the consumers, update the registry and the facade together.
 
 Two entry paths share the same engine core. External scripts, tools, and tests import
 `lib/runtime/engine.js` (check-parity, install-smoke, sync_counts, GUI probes, unit and integration
-tests); `runtime/gateway/app.ts` imports the created engine and `engineProvenance` from source;
+tests); `runtime/gateway/assembly.ts` imports the created engine and `engineProvenance` from source;
 `runtime/catalog/logic.ts` runs the built facade in a child process to fingerprint it.
 `engineProvenance` hashes the facade file on disk, so facade edits are observable, and `check:build` /
 `ensure-build` keep `lib/runtime/engine.js` as a required artifact. check-parity declares public

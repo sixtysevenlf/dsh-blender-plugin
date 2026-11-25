@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
+import { legacyPayload } from '../middleware.js'
 import { errorCode, errorMessage, errorField } from '../../core/json.js'
 import { JobSurface, callerFromHeaders } from '../../core/queue/handler.js'
 
@@ -22,24 +24,19 @@ async function handleQueueSurface(
 
 // HTTP 路由 /job：作业层
 export function createJobRoutes(E: HttpRouteDeps) {
-  const { engine, isReadOnly, json, leaseGate, pushRtt, readBody, stats, streamJson } = E
+  const { engine, json, pushRtt, stats, streamJson } = E
   return {
-    async job(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
+    async job(
+      req: IncomingMessage,
+      res: ServerResponse,
+      _url: URL,
+      _p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
       // 作业层：start / status / collect / kill / list（长任务后台化，渲染一整晚）
-      const raw = await readBody(req)
-      let payload: Record<string, unknown> = {}
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
+      const payload = ctx ? ctx.payload : await legacyPayload(req)
       const op = String(payload.op || 'list')
       if (await handleQueueSurface(E, req, res, payload, op)) return
-      const gate = isReadOnly('/job', op) ? null : leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
       stats.job = (stats.job || 0) + 1
       // v0.9.3：op=wait 会阻塞到终态/超时 → 走流式回执（每 15 s 一行心跳，客户端不会被判超时）
       if (op === 'wait') {

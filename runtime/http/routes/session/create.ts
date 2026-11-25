@@ -2,23 +2,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from '../deps.js'
 import type { HttpRouteDeps } from '../deps.js'
+import type { RequestContext } from '../../context.js'
+import { legacyPayload } from '../../middleware.js'
 import { errorMessage } from '../../../core/json.js'
 
 export function createLaunchHandler(E: HttpRouteDeps) {
-  const { engine, json, readBody, stats } = E
+  const { engine, json, stats } = E
   return async function launch(
     req: IncomingMessage,
     res: ServerResponse,
     _url: URL,
     _p: string,
+    ctx?: RequestContext,
   ): Promise<void> {
-    const raw = await readBody(req)
-    let payload: Record<string, unknown>
-    try {
-      payload = JSON.parse(raw)
-    } catch (e) {
-      payload = {}
-    }
+    const payload = ctx ? ctx.payload : await legacyPayload(req)
     const t0 = Date.now()
     try {
       const out = objArg(await engine.launchBlender(payload))

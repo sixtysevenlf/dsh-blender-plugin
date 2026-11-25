@@ -16,9 +16,9 @@ if (conflict) {
   console.error(JSON.stringify(conflict))
   process.exit(1)
 }
-const { createGatewayApp } = await import('./gateway/app.js')
+const { buildGateway } = await import('./gateway/assembly.js')
 const { startGateway } = await import('./gateway/lifecycle.js')
-const app = createGatewayApp({ port, runtime })
+const app = buildGateway({ port, runtime })
 const result = await startGateway(app)
 if (!result.ok) {
   console.error(JSON.stringify(result.error))

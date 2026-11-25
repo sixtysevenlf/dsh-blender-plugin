@@ -1,26 +1,23 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
+import { legacyPayload } from '../middleware.js'
 import { errorMessage, errorField } from '../../core/json.js'
 // HTTP 路由 /preset：配方库
 export function createPresetRoutes(E: HttpRouteDeps) {
-  const { engine, isReadOnly, json, leaseGate, readBody, stats, streamJson } = E
+  const { engine, stats, streamJson } = E
   return {
-    async preset(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
+    async preset(
+      req: IncomingMessage,
+      res: ServerResponse,
+      _url: URL,
+      _p: string,
+      ctx?: RequestContext,
+    ): Promise<void> {
       // 配方库：save / list / get / delete / apply / export / import / help
-      const raw = await readBody(req)
-      let payload: Record<string, unknown> = {}
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
+      const payload = ctx ? ctx.payload : await legacyPayload(req)
       const op = String(payload.op || 'list')
-      const gate = isReadOnly('/preset', op) ? null : leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
       stats.preset = (stats.preset || 0) + 1
       await streamJson(res, async () => {
         try {

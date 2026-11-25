@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createGatewayApp } from '../../../runtime/gateway/app.js'
+import { buildGateway } from '../../../runtime/gateway/assembly.js'
 import { JobQueue, QueueError } from '../../../runtime/core/queue/manager.js'
 import { JsonJobStore, MemoryJobStore } from '../../../runtime/core/queue/store.js'
 import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/core/queue/types.js'
@@ -99,7 +99,7 @@ afterEach(() => {
 
 describe('virtual-gui GPU reservation is wired into the Gateway app', () => {
   it('derives the reserved GPU slots from the live session registry', () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGateway({ port: 0, heartbeatMs: 60000 })
     try {
       const reserved = (): unknown =>
         (app.jobQueue.perf() as { slots: { gpu: { reserved: number } } }).slots.gpu.reserved
@@ -114,7 +114,7 @@ describe('virtual-gui GPU reservation is wired into the Gateway app', () => {
   })
 
   it('Gateway close() shuts the queue down', () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGateway({ port: 0, heartbeatMs: 60000 })
     const close = vi.spyOn(app.jobQueue, 'close')
     try {
       app.close()

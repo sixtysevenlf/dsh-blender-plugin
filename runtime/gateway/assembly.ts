@@ -11,17 +11,8 @@ import { createRuntimeEnv } from '../app-context.js'
 import { engineDefault } from '../settings-values.js'
 import type { Config } from '../config/types.js'
 import type { RuntimeEnv } from '../app-context.js'
-import { resolveHttpConfig, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
+import { resolveHttpConfig } from '../http/config.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../http/response.js'
-import {
-  LEASE,
-  leaseView,
-  releaseStaleLease,
-  leaseAcquire,
-  leaseGate,
-  isReadOnly,
-  configureLease,
-} from '../http/lease.js'
 import { trimJob, clampIntParam } from '../http/jobs.js'
 import { SessionRegistry } from '../core/sessions/registry.js'
 import { JobQueue } from '../core/queue/manager.js'
@@ -29,11 +20,16 @@ import { SpawnJobExecutor } from '../core/queue/spawn-executor.js'
 import { createRenderCache } from '../core/queue/render-cache.js'
 import type { RenderCache } from '../core/queue/render-cache.js'
 import type { JobExecutor } from '../core/queue/types.js'
-import { setSessionRegistry } from '../http/session-gate.js'
+import { setSessionRegistry } from '../http/legacy-auth.js'
+import { isReadOnly } from '../http/lease.js'
 import { installPresencePublisher } from './presence-push.js'
 import { gatewayInstances } from '../transport/addon-handshake.js'
-import { createRouter } from '../http/router.js'
-import { createRoutes, CONTRACT_ROUTES } from '../http/routes/index.js'
+import { createSpecRouter } from '../http/spec-router.js'
+import { createRouteTable } from '../http/route-handlers.js'
+import { createRouteGate } from '../http/middleware.js'
+import { CONTRACT_ROUTES } from '../http/routes/index.js'
+import { LeaseStore } from '../http/lease-store.js'
+import { createHttpState } from '../http/state.js'
 import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { EngineSurface } from '../core/engine/index.js'
 import type { AddonClient } from '../transport/probes.js'
@@ -114,7 +110,7 @@ export function createGatewayJobQueue(
 }
 
 /** Build the Gateway app without listening; tests and the process entry share it. */
-export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
+export function buildGateway(opts: GatewayAppOptions = {}): GatewayApp {
   const runtime = opts.runtime ?? createRuntimeEnv()
   const httpCfg = resolveHttpConfig({
     argv: process.argv.slice(2),
@@ -123,7 +119,8 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
   })
   const port = opts.port ?? httpCfg.PORT
   const host = opts.host ?? httpCfg.HOST
-  configureLease(runtime.config.leaseTtlMs)
+  const httpState = createHttpState()
+  const leases = new LeaseStore(runtime.config.leaseTtlMs, httpState.stats)
   // Create the persistent layout before any writer exists. A read-only home is
   // reported (doctor reads config.home.layout) and write-heavy subsystems are
   // skipped, but the read-only HTTP surface stays available.
@@ -171,19 +168,18 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
     selectionStore,
     PORT: port,
     HOST: host,
-    stats,
+    stats: httpState.stats,
     json,
     streamJson,
     readBody,
-    pushRtt,
-    rttView,
-    reqCounts,
-    bump,
-    LEASE,
-    leaseView,
-    releaseStaleLease,
-    leaseAcquire,
-    leaseGate,
+    pushRtt: httpState.pushRtt,
+    rttView: httpState.rttView,
+    reqCounts: httpState.reqCounts,
+    bump: httpState.bump,
+    LEASE: leases.rec,
+    leaseView: () => leases.view(),
+    releaseStaleLease: (why) => leases.releaseStale(why),
+    leaseAcquire: (holder, ttl, force, scope) => leases.acquire(holder, ttl, force, scope),
     isReadOnly,
     trimJob,
     clampIntParam,
@@ -192,8 +188,11 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
     hostJson,
     hostErrText,
   }
-  const routes = createRoutes(E)
-  const server = http.createServer(createRouter({ HOST: host, PORT: port, bump, routes }))
+  const table = createRouteTable(E)
+  const gate = createRouteGate({ leases, sessions: sessionRegistry })
+  const server = http.createServer(
+    createSpecRouter({ HOST: host, PORT: port, table, state: httpState, gate }),
+  )
   addonGateway.attach(server)
   const app: GatewayApp = {
     server,

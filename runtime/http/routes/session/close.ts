@@ -1,26 +1,27 @@
 // /session 路由：lease / release（拆分）
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from '../deps.js'
-import { currentCaller } from '../../caller.js'
+import type { RequestContext } from '../../context.js'
+import { legacyPayload } from '../../middleware.js'
 import { dispatchSessionAction } from './api.js'
 
 export function createLeaseHandler(E: HttpRouteDeps) {
-  const { json, leaseAcquire, leaseView, readBody, releaseStaleLease, sessionRegistry } = E
+  const { json, leaseAcquire, leaseView, releaseStaleLease, sessionRegistry } = E
   return async function lease(
     req: IncomingMessage,
     res: ServerResponse,
     _url: URL,
     _p: string,
+    ctx?: RequestContext,
   ): Promise<void> {
-    const raw = await readBody(req)
-    let payload: Record<string, unknown>
-    try {
-      payload = JSON.parse(raw)
-    } catch (e) {
-      payload = {}
-    }
+    const payload = ctx ? ctx.payload : await legacyPayload(req)
     if (typeof payload.action === 'string' && payload.action) {
-      const result = await dispatchSessionAction(sessionRegistry, payload.action, payload)
+      const result = await dispatchSessionAction(
+        sessionRegistry,
+        ctx?.caller ?? null,
+        payload.action,
+        payload,
+      )
       json(res, result.status, result.body)
       return
     }
@@ -63,21 +64,16 @@ export function createLeaseHandler(E: HttpRouteDeps) {
 }
 
 export function createReleaseHandler(E: HttpRouteDeps) {
-  const { LEASE, json, leaseView, readBody, sessionRegistry } = E
+  const { LEASE, json, leaseView, sessionRegistry } = E
   return async function release(
     req: IncomingMessage,
     res: ServerResponse,
     _url: URL,
     _p: string,
+    ctx?: RequestContext,
   ): Promise<void> {
-    const raw = await readBody(req)
-    let payload: Record<string, unknown>
-    try {
-      payload = JSON.parse(raw)
-    } catch (e) {
-      payload = {}
-    }
-    const caller = currentCaller()
+    const payload = ctx ? ctx.payload : await legacyPayload(req)
+    const caller = ctx?.caller ?? null
     if (caller) {
       const result = sessionRegistry.release(
         caller,

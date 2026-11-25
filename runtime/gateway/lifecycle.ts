@@ -1,7 +1,7 @@
 // Gateway process lifecycle: fail closed on port conflict, single owner state
 // file, bounded shutdown. This replaces the 3.0.x reclaim-and-steal listener.
 import fs from 'node:fs'
-import type { GatewayApp } from './app.js'
+import type { GatewayApp } from './assembly.js'
 import { gatewayHostId, readGatewayOwner, removeGatewayOwner, writeGatewayOwner } from './owner.js'
 import type { GatewayOwner } from './owner.js'
 import { portListenerPids } from '#shared/platform/ports.js'

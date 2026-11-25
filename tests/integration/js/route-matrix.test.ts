@@ -291,7 +291,6 @@ beforeAll(async () => {
     leaseView,
     releaseStaleLease,
     leaseAcquire,
-    leaseGate,
     isReadOnly,
     trimJob,
     clampIntParam,
@@ -301,7 +300,9 @@ beforeAll(async () => {
     hostErrText,
   }
   const routes = createRoutes(E)
-  server = http.createServer(createRouter({ HOST, PORT: port, bump, routes }))
+  server = http.createServer(
+    createRouter({ HOST, PORT: port, bump, routes, leaseGate, isReadOnly }),
+  )
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', () => resolve()))
   base = 'http://127.0.0.1:' + String(port)
 })

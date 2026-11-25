@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createGatewayApp } from '../../../runtime/gateway/app.js'
-import type { GatewayApp } from '../../../runtime/gateway/app.js'
+import { buildGateway } from '../../../runtime/gateway/assembly.js'
+import type { GatewayApp } from '../../../runtime/gateway/assembly.js'
 import { startGateway, stopGateway } from '../../../runtime/gateway/lifecycle.js'
 import {
   gatewayStatePath,
@@ -13,7 +13,7 @@ import {
 const apps: GatewayApp[] = []
 
 function make(port = 0): GatewayApp {
-  const app = createGatewayApp({ port })
+  const app = buildGateway({ port })
   apps.push(app)
   return app
 }

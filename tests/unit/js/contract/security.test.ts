@@ -35,7 +35,6 @@ function listTree(dir: string, ext: string): string[] {
   })
 }
 const addonFiles = listTree(addonRoot, '.py')
-const serverSource = readTree(pkgPath('runtime', 'http'), '.ts')
 const indexSource = readTree(pkgPath('src'), '.ts')
 
 describe('file= parameter guard', () => {
@@ -150,26 +149,16 @@ describe('archive and lease security boundaries', () => {
   })
 
   it('keeps write routes behind the lease gate while read-only ops bypass it', () => {
-    expect(serverSource).toContain('function leaseGate(')
-    expect(serverSource).toContain("error: 'leased'")
-    expect(serverSource).toContain('? leaseGate(payload, { readOnly: true })')
-    expect(serverSource).toContain('readOnlyCommand(name)')
-    expect(serverSource).toContain(
-      "const gate = isReadOnly('/loop', op) ? null : leaseGate(payload)",
-    )
-    // 3.1 session-read: /plan animates its gate by catalog list
-    // (read-only bypass, session-read = read gate, everything else = write gate).
-    expect(serverSource).toContain('const sessionReadOp = PLAN_SESSION_READ.has(op)')
-    // dry-run is read-only, except for the session-read ops that must see the scene.
-    expect(serverSource).toContain('const dryRun = argsRec.dry_run === true && !sessionReadOp')
-    expect(serverSource).toContain('const readOnly = dryRun || isReadOnly(')
-    expect(serverSource).toContain('const sessionRead = !readOnly && sessionReadOp')
-    expect(serverSource).toMatch(
-      /const gate = readOnly\s*\?\s*null\s*:\s*leaseGate\(payload, sessionRead \? \{ readOnly: true \} : undefined\)/,
-    )
-    // The read-only lists are generated once; the lease must consume the projection.
-    expect(serverSource).toContain("'#shared/protocol/op-policy.generated.js'")
-    expect(serverSource).not.toContain("'/plan': PLAN_READ_ONLY_OPS")
+    const middleware = fs.readFileSync(pkgPath('runtime', 'http', 'middleware.ts'), 'utf8')
+    const leaseStore = fs.readFileSync(pkgPath('runtime', 'http', 'lease-store.ts'), 'utf8')
+    expect(leaseStore).toContain("error: 'leased'")
+    expect(middleware).toContain('PLAN_SESSION_READ_OPS')
+    expect(middleware).toContain("spec.opPolicy === 'cmd'")
+    expect(middleware).toContain('COMMAND_CATALOG[op]?.access')
+    expect(middleware).toContain('args.dry_run === true')
+    expect(middleware).toContain('readOnly,')
+    expect(middleware).toContain('payload.isolated === true')
+    // Handlers no longer carry their own gate or caller lookup.
   })
 
   it('does not use a shell for backend process control', () => {

@@ -272,7 +272,7 @@ process.env.TMPDIR = tempDir
 ensureBuild()
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { buildGateway } = await import('../../lib/runtime/gateway/assembly.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
 
 record(
@@ -305,7 +305,7 @@ function seeContext(store) {
   }
 }
 
-const app = createGatewayApp({ port })
+const app = buildGateway({ port })
 const caller = {
   hostId: 'e2e-linux-host',
   dshSessionId: 'e2e-linux-session',
