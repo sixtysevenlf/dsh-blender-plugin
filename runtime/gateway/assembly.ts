@@ -27,7 +27,7 @@ import { gatewayInstances } from '../transport/addon-handshake.js'
 import { createSpecRouter } from '../http/spec-router.js'
 import { createRouteTable } from '../http/route-handlers.js'
 import { createRouteGate } from '../http/middleware.js'
-import { CONTRACT_ROUTES } from '../http/routes/index.js'
+import { CONTRACT_PATHS } from '../http/routes.generated.js'
 import { LeaseStore } from '../http/lease-store.js'
 import { createHttpState } from '../http/state.js'
 import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
@@ -52,7 +52,7 @@ export interface GatewayApp {
   addonClient: GatewayAddonClient
   port: number
   host: string
-  routes: string[]
+  routes: readonly string[]
   owner: GatewayOwner | null
   /** Result of the idempotent home layout probe done at Gateway startup. */
   homeLayout: HomeLayoutResult
@@ -203,7 +203,7 @@ export function buildGateway(opts: GatewayAppOptions = {}): GatewayApp {
     addonClient,
     port,
     host,
-    routes: CONTRACT_ROUTES,
+    routes: CONTRACT_PATHS,
     owner: null,
     homeLayout,
     close: () => {

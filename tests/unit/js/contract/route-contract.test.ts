@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PLAN_CATALOG } from '../../../../runtime/catalog/index.js'
-import { CONTRACT_ROUTES, createRoutes } from '../../../../runtime/http/routes/index.js'
+import { createRoutes } from '../../../../runtime/http/route-handlers.js'
+import { CONTRACT_PATHS } from '../../../../runtime/http/routes.generated.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 function readTree(dir: string, ext: string): string {
@@ -31,7 +32,7 @@ async function routePrefixes(): Promise<string[]> {
   )
 }
 
-const REQUIRED = [
+const REQUIRED_PATHS = [
   '/health',
   '/status',
   '/doctor',
@@ -57,16 +58,16 @@ const REQUIRED = [
 
 describe('backend route contract', () => {
   it('keeps the stable HTTP route set (29 paths)', () => {
-    expect(CONTRACT_ROUTES).toHaveLength(29)
-    expect(new Set(CONTRACT_ROUTES).size).toBe(29)
-    for (const required of REQUIRED) expect(CONTRACT_ROUTES, required).toContain(required)
-    expect(CONTRACT_ROUTES).toContain('/frame')
-    expect(CONTRACT_ROUTES).toContain('/frame.png')
-    expect(CONTRACT_ROUTES).toContain('/launch')
-    expect(CONTRACT_ROUTES).toContain('/who')
-    expect(CONTRACT_ROUTES).toContain('/lease')
-    expect(CONTRACT_ROUTES).toContain('/release')
-    expect(CONTRACT_ROUTES).toContain('/view')
+    expect(CONTRACT_PATHS).toHaveLength(29)
+    expect(new Set(CONTRACT_PATHS).size).toBe(29)
+    for (const required of REQUIRED_PATHS) expect(CONTRACT_PATHS, required).toContain(required)
+    expect(CONTRACT_PATHS).toContain('/frame')
+    expect(CONTRACT_PATHS).toContain('/frame.png')
+    expect(CONTRACT_PATHS).toContain('/launch')
+    expect(CONTRACT_PATHS).toContain('/who')
+    expect(CONTRACT_PATHS).toContain('/lease')
+    expect(CONTRACT_PATHS).toContain('/release')
+    expect(CONTRACT_PATHS).toContain('/view')
   })
 
   it('registers a handler for every contract route', () => {
@@ -79,13 +80,13 @@ describe('backend route contract', () => {
       if (r.prefix === '/host/') hostPrefix = true
     }
     expect(hostPrefix).toBe(true)
-    for (const p of CONTRACT_ROUTES) {
+    for (const p of CONTRACT_PATHS) {
       if (p.startsWith('/host/')) continue // 前缀路由，由同一个 handler 覆盖
       expect(paths.has(p), p).toBe(true)
     }
     // The generated table covers every contract path; the router no longer
     // matches health by hand.
-    expect(CONTRACT_ROUTES).toContain('/health')
+    expect(CONTRACT_PATHS).toContain('/health')
   })
 
   it('routes every catalog family prefix through engine dispatch', async () => {

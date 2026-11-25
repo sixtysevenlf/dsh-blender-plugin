@@ -6,6 +6,8 @@ import { createSpecRouter } from '../../runtime/http/spec-router.js'
 import { createHttpState } from '../../runtime/http/state.js'
 import type { RouteTableEntry } from '../../runtime/http/route-handlers.js'
 import type { RouteSpec } from '../../runtime/http/routes.generated.js'
+import { createRouteGate } from '../../runtime/http/middleware.js'
+import type { LeaseStore } from '../../runtime/http/lease-store.js'
 
 const servers: http.Server[] = []
 
@@ -38,6 +40,43 @@ async function serve(
 }
 
 describe('generated route gates', () => {
+  function spec(id: string): RouteSpec {
+    const found = ROUTE_SPECS.find((s) => s.id === id)
+    if (!found) throw new Error('missing spec ' + id)
+    return found
+  }
+  function ctxFor(specRow: RouteSpec, payload: Record<string, unknown>, query = ''): never {
+    return {
+      id: 1,
+      caller: null,
+      route: specRow,
+      body: JSON.stringify(payload),
+      payload,
+      query: new URLSearchParams(query),
+      signal: null,
+      deadline: 0,
+      req: {},
+      res: {},
+      url: new URL('http://localhost/'),
+      path: '/',
+    } as never
+  }
+  function spyStore() {
+    const calls: Array<{ payload: Record<string, unknown>; opts: { readOnly?: boolean } }> = []
+    const store = {
+      gate: (
+        _caller: unknown,
+        _sessions: unknown,
+        payload: Record<string, unknown>,
+        opts: { readOnly?: boolean },
+      ) => {
+        calls.push({ payload, opts })
+        return null
+      },
+    } as unknown as LeaseStore
+    return { store, calls }
+  }
+
   it('declares one valid gate for every route spec', () => {
     expect(ROUTE_SPECS).toHaveLength(23)
     for (const spec of ROUTE_SPECS) {
@@ -65,6 +104,28 @@ describe('generated route gates', () => {
     })
     expect(handler).not.toHaveBeenCalled()
     expect(state.reqCounts.get('/act')).toBe(1)
+  })
+
+  it('routes dry-run, isolated workers, txn scope and frame reads', () => {
+    const { store, calls } = spyStore()
+    const gate = createRouteGate({ leases: store, sessions: {} as never })
+    expect(
+      gate(
+        spec('plan'),
+        ctxFor(spec('plan'), {
+          op: 'object_add',
+          args: { dry_run: true },
+          write_scope: 'exclusive',
+        }),
+      ),
+    ).toBeNull()
+    gate(spec('worker'), ctxFor(spec('worker'), { op: 'exec', isolated: true }))
+    gate(spec('txn'), ctxFor(spec('txn'), { op: 'restore', write_scope: 'collection:rig' }))
+    gate(spec('frame'), ctxFor(spec('frame'), {}, 'sessionId=s1&instanceId=inst'))
+    expect(calls[0].opts.readOnly).toBe(true)
+    expect(calls[1].payload.write_scope).toBe('exclusive')
+    expect(calls[2].opts.readOnly).toBe(true)
+    expect(calls[2].payload.sessionId).toBe('s1')
   })
 
   it('answers 405 for a known path with the wrong method and 404 otherwise', async () => {

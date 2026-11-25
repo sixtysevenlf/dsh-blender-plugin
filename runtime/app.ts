@@ -6,7 +6,7 @@ import type { Server } from 'node:http'
 import { createSpecRouter } from './http/spec-router.js'
 import { createRouteTable } from './http/route-handlers.js'
 import { createRouteGate } from './http/middleware.js'
-import { CONTRACT_ROUTES } from './http/routes/index.js'
+import { CONTRACT_PATHS } from './http/routes.generated.js'
 import { isReadOnlyRouteOp } from '#shared/protocol/op-policy.generated.js'
 import { createHttpState } from './http/state.js'
 import { LeaseStore } from './http/lease-store.js'
@@ -199,7 +199,7 @@ export function createApp(deps: CreateAppDeps): App {
   const app: App = {
     server,
     context,
-    routes: CONTRACT_ROUTES,
+    routes: CONTRACT_PATHS,
     owner: null,
     homeLayout: deps.homeLayout,
     port: context.port,

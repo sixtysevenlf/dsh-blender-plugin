@@ -18,7 +18,7 @@
  *   - addon commands: blender/addon/dsh_blender_bridge/command_registry.py (25 registered + ping
  *     = 26 wire) and lib/runtime/catalog/index.js COMMAND_CATALOG (25 model-facing entries)
  *   - plan ops: lib/runtime/catalog/index.js PLAN_CATALOG (one row per op entry)
- *   - HTTP routes: CONTRACT_ROUTES from lib/runtime/http/routes/index.js
+ *   - HTTP routes: CONTRACT_PATHS from lib/runtime/http/routes.generated.js
  *
  * Runtime sources are TypeScript, so this script imports the built lib/runtime JS
  * artifact and calls scripts/ensure-build.mjs first.
@@ -223,10 +223,11 @@ async function loadCatalogs() {
   }
 
   const routesModule = await import(
-    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes', 'index.js')).href
+    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes.generated.js')).href
   )
-  const routes = Array.isArray(routesModule.CONTRACT_ROUTES) ? routesModule.CONTRACT_ROUTES : []
-  if (routes.length === 0) fail('cannot find CONTRACT_ROUTES in lib/runtime/http/routes/index.js')
+  const routes = Array.isArray(routesModule.CONTRACT_PATHS) ? routesModule.CONTRACT_PATHS : []
+  if (routes.length === 0)
+    fail('cannot find CONTRACT_PATHS in lib/runtime/http/routes.generated.js')
 
   const addonSource = readTree('blender/addon/dsh_blender_bridge', '.py')
     .map((full) => readFileSync(full, 'utf8'))
@@ -870,7 +871,7 @@ function validateMatrixJson(json, catalogs, rows, counts, matrixPath) {
       declared.length !== expected.length ||
       declared.some((route, index) => route !== expected[index])
     ) {
-      fail('BEHAVIOR_MATRIX.json routes.contractRoutes does not match CONTRACT_ROUTES')
+      fail('BEHAVIOR_MATRIX.json routes.contractRoutes does not match CONTRACT_PATHS')
     }
   } else if (json.routes) {
     fail('BEHAVIOR_MATRIX.json routes.contractRoutes is missing')
@@ -1114,7 +1115,7 @@ async function main() {
       commands:
         'blender/addon/dsh_blender_bridge/command_registry.py + runtime/catalog/commands.ts',
       ops: 'runtime/catalog/data.generated.ts PLAN_CATALOG',
-      routes: 'runtime/http/routes/index.ts CONTRACT_ROUTES',
+      routes: 'runtime/http/routes.generated.ts CONTRACT_PATHS',
     },
     counts: {
       tools: catalogs.toolNames.length,

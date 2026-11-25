@@ -1,7 +1,7 @@
 /**
  * Route surface contract.
  *
- * CONTRACT_ROUTES is the stable 29-path surface; createRoutes returns the 23
+ * CONTRACT_PATHS is the stable 29-path surface; createRoutes returns the 23
  * RouteDef objects that implement it. Counts come from the public fixture, not
  * from literals in this file. Handler and gate metadata stay with the runtime
  * owner; this test checks path coverage and RouteDef shape only.
@@ -11,7 +11,8 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { CONTRACT_ROUTES, createRoutes } from '../../runtime/http/routes/index'
+import { createRoutes } from '../../runtime/http/route-handlers.js'
+import { CONTRACT_PATHS } from '../../runtime/http/routes.generated.js'
 import type { HttpRouteDeps } from '../../runtime/http/routes/deps'
 import type { RouteDef } from '../../runtime/http/router'
 import { PKG_ROOT } from '../helpers/pkg'
@@ -30,7 +31,7 @@ function coveredPaths(def: RouteDef): string[] {
   const covered = [...(def.paths ?? [])]
   if (def.exact) covered.push(def.exact)
   if (def.prefix) {
-    for (const route of CONTRACT_ROUTES) {
+    for (const route of CONTRACT_PATHS) {
       if (route.startsWith(def.prefix)) covered.push(route)
     }
   }
@@ -38,12 +39,12 @@ function coveredPaths(def: RouteDef): string[] {
 }
 
 describe('route surface', () => {
-  it('keeps CONTRACT_ROUTES a unique path set matching the fixture', () => {
-    expect(CONTRACT_ROUTES, 'CONTRACT_ROUTES').toHaveLength(contract.routes)
-    expect(new Set(CONTRACT_ROUTES).size, 'CONTRACT_ROUTES must be unique').toBe(
-      CONTRACT_ROUTES.length,
+  it('keeps CONTRACT_PATHS a unique path set matching the fixture', () => {
+    expect(CONTRACT_PATHS, 'CONTRACT_PATHS').toHaveLength(contract.routes)
+    expect(new Set(CONTRACT_PATHS).size, 'CONTRACT_PATHS must be unique').toBe(
+      CONTRACT_PATHS.length,
     )
-    for (const route of CONTRACT_ROUTES) {
+    for (const route of CONTRACT_PATHS) {
       expect(route.startsWith('/'), 'route must start with /: ' + route).toBe(true)
     }
   })
@@ -65,7 +66,7 @@ describe('route surface', () => {
     for (const def of defs) {
       for (const route of coveredPaths(def)) covered.add(route)
     }
-    const missing = CONTRACT_ROUTES.filter((route) => !covered.has(route))
-    expect(missing, 'uncovered CONTRACT_ROUTES paths: ' + missing.join(', ')).toEqual([])
+    const missing = CONTRACT_PATHS.filter((route) => !covered.has(route))
+    expect(missing, 'uncovered CONTRACT_PATHS paths: ' + missing.join(', ')).toEqual([])
   })
 })

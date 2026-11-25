@@ -3,7 +3,7 @@
  *
  * 为什么用 in-process 真实路由 + fake engine：
  *   - 被测对象是 runtime/http 的**路由契约层**：真实 createRouter / createRoutes /
- *     CONTRACT_ROUTES / lease / response / selectionStore 全部是生产代码；
+ *     CONTRACT_PATHS / lease / response / selectionStore 全部是生产代码；
  *   - 只有 engine（Blender 通道）是可控 stub —— 否则 /act、/cmd 等必须启动真实 Blender，
  *     路由契约测试会退化成 E2E 且无法稳定注入"下游失败"；
  *   - 真实 server 进程启动、29 条启动日志、/health 等 smoke 由
@@ -18,7 +18,8 @@ import http from 'node:http'
 import net from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createRouter } from '../../../runtime/http/router'
-import { createRoutes, CONTRACT_ROUTES } from '../../../runtime/http/routes/index'
+import { createRoutes } from '../../../runtime/http/route-handlers.js'
+import { CONTRACT_PATHS } from '../../../runtime/http/routes.generated.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../../../runtime/http/response'
 import {
   LEASE,
@@ -319,9 +320,9 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()))
 
   // ── 矩阵自检 ──
-  expect(CONTRACT_ROUTES.length).toBe(29)
-  expect(new Set(CONTRACT_ROUTES).size).toBe(29)
-  expect(ROUTE_PATHS.slice().sort()).toEqual(CONTRACT_ROUTES.slice().sort())
+  expect(CONTRACT_PATHS.length).toBe(29)
+  expect(new Set(CONTRACT_PATHS).size).toBe(29)
+  expect(ROUTE_PATHS.slice().sort()).toEqual(CONTRACT_PATHS.slice().sort())
   for (const path of ROUTE_PATHS) {
     for (const aspect of ASPECTS) {
       const hits = rows.filter((r) => r.route === path && r.aspect === aspect.id)
@@ -341,7 +342,7 @@ afterAll(async () => {
       generatedAt: new Date().toISOString(),
       node: process.version,
       routes: ROUTE_PATHS.length,
-      contractRoutes: CONTRACT_ROUTES,
+      contractRoutes: CONTRACT_PATHS,
       aspects: ASPECTS.map((a) => ({ id: a.id, title: a.title, description: a.description })),
       summary: {
         total: rows.length,
@@ -357,7 +358,7 @@ afterAll(async () => {
   }
 })
 
-const ROUTE_PATHS = CONTRACT_ROUTES.slice()
+const ROUTE_PATHS = CONTRACT_PATHS.slice()
 
 // ───────────────────────────── normal ─────────────────────────────
 const NORMAL: Array<[string, () => Promise<string>]> = [
@@ -668,10 +669,10 @@ const NORMAL: Array<[string, () => Promise<string>]> = [
 
 describe('normal：29 条路由的正常请求', () => {
   it('contract route table has exactly the 29 advertised routes', () => {
-    expect(CONTRACT_ROUTES).toHaveLength(29)
-    expect(new Set(CONTRACT_ROUTES).size).toBe(29)
-    expect(CONTRACT_ROUTES).toContain('/host/selection/consume')
-    expect(CONTRACT_ROUTES).not.toContain('/stream.mjpg')
+    expect(CONTRACT_PATHS).toHaveLength(29)
+    expect(new Set(CONTRACT_PATHS).size).toBe(29)
+    expect(CONTRACT_PATHS).toContain('/host/selection/consume')
+    expect(CONTRACT_PATHS).not.toContain('/stream.mjpg')
   })
 
   it.each(NORMAL)('%s normal', async (path, fn) => {

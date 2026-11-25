@@ -279,7 +279,7 @@ try {
   )
   const curEngine = await import(pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'engine.js')).href)
   const curRoutes = await import(
-    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes', 'index.js')).href
+    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes.generated.js')).href
   )
 
   // 1. Public export set must be identical after the declared engine removals.
@@ -409,8 +409,8 @@ try {
   }
 
   // 5. Route contract (29 routes).
-  eq('routes', 'CONTRACT_ROUTES', baseRoutes.CONTRACT_ROUTES, curRoutes.CONTRACT_ROUTES)
-  ok('routes-count', 'CONTRACT_ROUTES routes', curRoutes.CONTRACT_ROUTES.length)
+  eq('routes', 'CONTRACT_PATHS', baseRoutes.CONTRACT_PATHS, curRoutes.CONTRACT_PATHS)
+  ok('routes-count', 'CONTRACT_PATHS routes', curRoutes.CONTRACT_PATHS.length)
 
   // 6. Pure helpers called by tooling / matrix.
   eq('plan-op-names', 'planOpNames()', baseEngine.planOpNames(), curEngine.planOpNames())
@@ -480,7 +480,7 @@ try {
       ops: bFp.opsCount,
       commands: bFp.commandCatalogKeys,
       toolDetailKeys: cFp.toolDetailKeys,
-      routes: curRoutes.CONTRACT_ROUTES.length,
+      routes: curRoutes.CONTRACT_PATHS.length,
     },
     parity: 'PASS',
   }
