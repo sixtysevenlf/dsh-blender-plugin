@@ -6,6 +6,7 @@ import {
   leaseAcquire,
   leaseGate,
   leaseView,
+  configureLease,
   normalizeScope,
   releaseStaleLease,
 } from '../../../runtime/http/lease.js'
@@ -22,6 +23,15 @@ function resetLease() {
 afterEach(resetLease)
 
 describe('http lease module', () => {
+  it('starts at the default TTL and accepts the composition-root TTL', () => {
+    configureLease(undefined)
+    expect(LEASE.ttlMs).toBe(600000)
+    configureLease(1234)
+    expect(LEASE.ttlMs).toBe(1234)
+    leaseAcquire('ttl-holder', null, false)
+    expect(leaseView().ttlMs).toBe(1234)
+    configureLease(600000)
+  })
   it('normalizes collection and prefix scopes', () => {
     expect(normalizeScope('collection:COL_Lights, prefix:LGT-')).toEqual([
       { kind: 'collection', value: 'COL_Lights' },

@@ -102,7 +102,7 @@
 **2.3c Scope**：`runtime/http/config.ts`、`runtime/http/lease.ts`、`runtime/gateway/app.ts`、`tests/integration/js/route-matrix.test.ts`、lease 相关单测。
 **2.3c Out**：不新建 S4 的 context/middleware/route-handlers；不改 29 条路由、不改租约判定；不删 config.ts/paths.ts。
 
-- [ ] 2.3c http 配置来源：`http/config.ts` 改为 `resolveHttpConfig({argv,env,httpPort})`（app 用 `runtime.config.httpPort`）；`LEASE.ttlMs` 初始用 `DEFAULT_LEASE_TTL_MS`，app 启动前调用一次 `configureLease(runtime.config.leaseTtlMs)`（过渡机制，owner S4）。验证：`rg "\bCFG\b" runtime/http` 为 0；route-matrix 29×5 与 lease TTL characterization（默认值 + 显式 TTL）绿。
+- [x] 2.3c http 配置来源：`http/config.ts` 改为 `resolveHttpConfig({argv,env,httpPort})`（app 用 `runtime.config.httpPort`）；`LEASE.ttlMs` 初始用 `DEFAULT_LEASE_TTL_MS`，app 启动前调用一次 `configureLease(runtime.config.leaseTtlMs)`（过渡机制，owner S4）。验证：`rg "\bCFG\b" runtime/http` 为 0；route-matrix 29×5 与 lease TTL characterization（默认值 + 显式 TTL）绿。
 
 **2.3d Scope**：`runtime/paths.ts`、附录 C 的 13 个 KERNEL_BOOTSTRAP 文件、`runtime/core/engine/assemble.ts`、对应测试。
 **2.3d Out**：不改 2.3a-c 已定的签名；不动 S4。

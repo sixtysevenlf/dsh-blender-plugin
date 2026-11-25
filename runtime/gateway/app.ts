@@ -10,7 +10,7 @@ import { describeConfig } from '../config/load.js'
 import { createRuntimeEnv } from '../app-context.js'
 import { engineDefault } from '../settings-values.js'
 import type { RuntimeEnv } from '../app-context.js'
-import { HOST, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
+import { resolveHttpConfig, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../http/response.js'
 import {
   LEASE,
@@ -19,6 +19,7 @@ import {
   leaseAcquire,
   leaseGate,
   isReadOnly,
+  configureLease,
 } from '../http/lease.js'
 import { trimJob, clampIntParam } from '../http/jobs.js'
 import { SessionRegistry } from '../core/sessions/registry.js'
@@ -32,7 +33,7 @@ import { installPresencePublisher } from './presence-push.js'
 import { gatewayInstances } from '../transport/addon-handshake.js'
 import { createRouter } from '../http/router.js'
 import { createRoutes, CONTRACT_ROUTES } from '../http/routes/index.js'
-import { AddonGateway, GatewayAddonClient, GATEWAY_DEFAULT_PORT } from '../transport/addon-ws.js'
+import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { EngineSurface } from '../core/engine/index.js'
 import type { AddonClient } from '../transport/probes.js'
 import type { HttpRouteDeps } from '../http/routes/deps.js'
@@ -112,8 +113,14 @@ export function createGatewayJobQueue(
 /** Build the Gateway app without listening; tests and the process entry share it. */
 export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
   const runtime = opts.runtime ?? createRuntimeEnv()
-  const port = opts.port ?? GATEWAY_DEFAULT_PORT
-  const host = opts.host ?? HOST
+  const httpCfg = resolveHttpConfig({
+    argv: process.argv.slice(2),
+    env: process.env,
+    httpPort: runtime.config.httpPort,
+  })
+  const port = opts.port ?? httpCfg.PORT
+  const host = opts.host ?? httpCfg.HOST
+  configureLease(runtime.config.leaseTtlMs)
   // Create the persistent layout before any writer exists. A read-only home is
   // reported (doctor reads config.home.layout) and write-heavy subsystems are
   // skipped, but the read-only HTTP surface stays available.

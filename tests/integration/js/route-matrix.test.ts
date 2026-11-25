@@ -29,7 +29,7 @@ import {
   isReadOnly,
 } from '../../../runtime/http/lease'
 import { trimJob, clampIntParam } from '../../../runtime/http/jobs'
-import { HOST, stats, pushRtt, rttView, reqCounts, bump } from '../../../runtime/http/config'
+import { stats, pushRtt, rttView, reqCounts, bump } from '../../../runtime/http/config'
 import { describeConfig } from '../../../runtime/config'
 import { engineProvenance } from '../../../runtime/engine'
 import { createSelectionStore } from '../../../runtime/selectionstore'
@@ -41,6 +41,8 @@ type Row = {
   evidence: string
   reason?: string
 }
+
+const HOST = '127.0.0.1'
 
 const ASPECTS = [
   {

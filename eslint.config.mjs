@@ -307,6 +307,10 @@ export default defineConfig([
               allow: { to: { element: { types: ['runtime-config'] } } },
             },
             {
+              from: { element: { type: 'runtime-http' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
               from: { element: { type: 'runtime-catalog' } },
               allow: { to: { element: { types: ['runtime-core'] } } },
             },

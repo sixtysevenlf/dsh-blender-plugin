@@ -1,6 +1,6 @@
 // 写权限租约：多 agent / 多会话同时驱动一个 Blender 时，靠它避免互相踩。
 // 语义与拆分前逐字一致：不持租约不拦；显式持租约后别人的写操作 409；TTL 过期自动失效。
-import { CFG } from '../config.js'
+import { DEFAULT_LEASE_TTL_MS } from '../config/defaults.js'
 import { isReadOnlyRouteOp, PLAN_READ_ONLY_OPS } from '#shared/protocol/op-policy.generated.js'
 import { stats } from './config.js'
 import { errorCode } from '../core/json.js'
@@ -35,12 +35,18 @@ export interface LeaseView {
   scope: ScopeEntry[] | null
   staleReclaimed: number
 }
+/** Transitional owner until the route-context lease store lands: the composition root sets the TTL once. */
+export function configureLease(ttlMs: unknown): void {
+  const value = Number(ttlMs)
+  if (Number.isFinite(value) && value > 0) LEASE.ttlMs = value
+}
+
 const LEASE: LeaseRec = {
   holder: null,
   token: null,
   acquiredAt: null,
   expiresAt: null,
-  ttlMs: CFG.leaseTtlMs,
+  ttlMs: DEFAULT_LEASE_TTL_MS,
   renewals: 0,
   // v2.6（本轮反馈 #7）：写作用域的**第二维** —— 不只有"谁在写"，还有"写到哪"。
   scope: null,

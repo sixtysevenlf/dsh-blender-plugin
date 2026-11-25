@@ -1,10 +1,16 @@
-// HTTP 服务配置与请求统计。PORT/HOST 在模块加载时解析一次，保持与拆分前一致。
-import { CFG } from '../config.js'
+// HTTP 请求统计；端口由组合根解析（resolveHttpConfig），模块加载不读配置。
 import { parsePortArg } from '#shared/platform/ports.js'
 
-const argv = process.argv.slice(2)
-export const PORT = parsePortArg(argv) ?? Number(process.env.VIEWPORT_PORT || CFG.httpPort)
-export const HOST = '127.0.0.1'
+export function resolveHttpConfig(input: {
+  argv: readonly string[]
+  env: NodeJS.ProcessEnv
+  httpPort: number
+}): { PORT: number; HOST: string } {
+  return {
+    PORT: parsePortArg([...input.argv]) ?? Number(input.env.VIEWPORT_PORT || input.httpPort),
+    HOST: '127.0.0.1',
+  }
+}
 
 export interface HttpStats {
   [k: string]: unknown
