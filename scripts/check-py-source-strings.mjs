@@ -18,8 +18,8 @@ const MIN_LINES = 6
 /** file → 为什么它必须留成字符串（写进报错信息，逼后续改动做同样的判断）。 */
 export const ALLOWED = new Map([
   [
-    'runtime/core/kernel/bootstrap.ts',
-    'KERNEL_BOOTSTRAP 是注入到 Blender 持久内核里的引导程序，必须在宿主尚未装入包根时就能跑。',
+    'runtime/kernel/python-source.ts',
+    'KERNEL_BOOTSTRAP 的宿主侧构造器：引导程序必须在 Blender 尚未装入包根时就能跑，不能依赖 .py 文件。',
   ],
   [
     'runtime/core/queue/render-passes-py-setup.ts',
@@ -41,10 +41,7 @@ export const ALLOWED = new Map([
     'runtime/core/scripts.ts',
     'ACT_WRAPPER / epoch / 引擎探针是「包在任意用户源码外面」的包装器，源码由宿主拼装，不能预先落盘。',
   ],
-  [
-    'runtime/paths.ts',
-    'GPU_PRELUDE 与 ACT_WRAPPER 的宿主侧副本：渲染前导必须先于 bpy 场景操作执行，且要在无会话时可用。',
-  ],
+
   [
     'runtime/vision/installer.ts',
     'OpenCV 安装探针在 venv 里跑（pip / 版本检查），那时 dsh_blender_runtime 还不可导入。',

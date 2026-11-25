@@ -51,7 +51,7 @@ def test_the_version_gate_lives_in_one_place():
 def test_the_standalone_gpu_prelude_agrees_with_the_shared_order():
     """``runtime/paths.ts`` 的 GPU 前奏在包根装上之前运行，保留一份内联规则；
     这段测试执行两边、逐版本对拍，防止两份规则漂移。"""
-    prelude = _source("runtime/paths.ts")
+    prelude = _source("runtime/kernel/python-source.ts")
     assert BOUNDED_EXPRESSION in prelude
     path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "core" / "engine.py"
     spec = importlib.util.spec_from_file_location("dsh_engine_under_test", path)

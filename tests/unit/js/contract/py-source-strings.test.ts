@@ -69,7 +69,7 @@ describe('check', () => {
   })
 
   it('lets a registered file through', () => {
-    const root = seed({ 'runtime/core/kernel/bootstrap.ts': PY_BLOCK })
+    const root = seed({ 'runtime/kernel/python-source.ts': PY_BLOCK })
     expect(check(root).failures).toEqual([])
   })
 })
