@@ -1,7 +1,6 @@
 // engine API：自定义视角捕获
 import fs from 'node:fs'
 import { winToWsl } from '../../config.js'
-import { VIEW_PNG_WIN } from '../../paths.js'
 import type { EngineApiDeps } from './index.js'
 
 export function createViewApi(E: EngineApiDeps) {
@@ -11,7 +10,7 @@ export function createViewApi(E: EngineApiDeps) {
       metrics.views++
       // 未指定输出路径时用配置里的工作目录（保证 Blender 与宿主两端都能访问）
       const spec2 = Object.assign({}, spec || {})
-      if (!spec2.path) spec2.path = VIEW_PNG_WIN
+      if (!spec2.path) spec2.path = E.paths.VIEW_PNG_WIN
       // 3.1：view 的捕获在 add-on 侧按会话包根 import（冷路径也能出图），
       // 不再需要先往目标实例注入内核。暂停时也直接走只读命令。
       const info = (await addon.send(

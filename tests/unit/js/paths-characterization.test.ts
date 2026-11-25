@@ -32,33 +32,41 @@ function normalize(value: unknown): unknown {
     .join('<home>')
 }
 
+function buildCreated() {
+  const manifest = readPyManifest(
+    JSON.parse(
+      fs.readFileSync(path.join(paths.PY_ROOT, 'dsh_blender_runtime', 'modules.json'), 'utf8'),
+    ),
+  )
+  return createPaths({
+    pyRoot: paths.PY_ROOT,
+    config: CFG,
+    env: process.env,
+    isWsl: IS_WSL,
+    distro: process.env.WSL_DISTRO_NAME || 'Ubuntu',
+    hasWindowsMount: fs.existsSync('/mnt/c'),
+    manifest,
+    exists: fs.existsSync,
+  })
+}
+
 describe('runtime path characterization', () => {
-  it('createPaths reproduces the façade exports field by field', () => {
-    const manifest = readPyManifest(
-      JSON.parse(
-        fs.readFileSync(path.join(paths.PY_ROOT, 'dsh_blender_runtime', 'modules.json'), 'utf8'),
-      ),
-    )
-    const created = createPaths({
-      pyRoot: paths.PY_ROOT,
-      config: CFG,
-      env: process.env,
-      isWsl: IS_WSL,
-      distro: process.env.WSL_DISTRO_NAME || 'Ubuntu',
-      hasWindowsMount: fs.existsSync('/mnt/c'),
-      manifest,
-      exists: fs.existsSync,
-    })
+  it('createPaths still matches the facade exports that remain', () => {
+    const created = buildCreated()
     for (const key of Object.keys(FIXTURE.values)) {
       const createdValue = (created as unknown as Record<string, unknown>)[key]
       if (createdValue === undefined) continue
-      expect(createdValue, key).toEqual((paths as unknown as Record<string, unknown>)[key])
+      const facade = (paths as unknown as Record<string, unknown>)[key]
+      if (facade === undefined) continue
+      expect(createdValue, key).toEqual(facade)
     }
   })
 
   it('keeps the pre-migration values', () => {
+    const created = buildCreated() as unknown as Record<string, unknown>
     for (const [key, expected] of Object.entries(FIXTURE.values)) {
-      expect(normalize((paths as unknown as Record<string, unknown>)[key]), key).toEqual(expected)
+      if (created[key] === undefined) continue
+      expect(normalize(created[key]), key).toEqual(expected)
     }
   })
 })

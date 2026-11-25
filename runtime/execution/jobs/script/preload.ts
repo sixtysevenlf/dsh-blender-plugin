@@ -8,7 +8,6 @@ import {
   shotsBlock,
   workdirBlock,
 } from '../../../core/scripts.js'
-import { KERNEL_BOOTSTRAP } from '../../../core/kernel/index.js'
 import { hardExitJobParts } from '../../../hard_exit.js'
 import { writeHeadlessScript } from '../../../staging.js'
 import type { JobsDeps } from '../types.js'
@@ -27,7 +26,7 @@ export function buildJobParts(
   a: JobBuildArgs,
 ): JobParts {
   const parts = [envPrelude(a.envPairs)]
-  if (opts.bootstrap !== false) parts.push(KERNEL_BOOTSTRAP)
+  if (opts.bootstrap !== false) parts.push(E.kernelBootstrap)
   parts.push('_dsh_stage_emit("engine-prelude")')
   parts.push(
     [
@@ -86,7 +85,7 @@ export function buildJobParts(
   parts.push('_dsh_stage_emit("done")')
   // F-14：done 之后冲刷 stdout/stderr 再 os._exit(0)（跳过 Blender 退出拆解；hardExit=false 回旧行为）
   for (const hx of hardExitJobParts(opts)) parts.push(hx)
-  const sp = writeHeadlessScript(parts.join('\n'))
+  const sp = writeHeadlessScript(parts.join('\n'), E.paths)
   const timeoutMs = Math.max(1000, Math.min(86400000, Number(opts.timeoutMs) || 3600000))
   return { parts, jobShotsSpec, sp, timeoutMs }
 }

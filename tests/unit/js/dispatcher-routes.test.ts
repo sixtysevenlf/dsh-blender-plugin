@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { createPlanCallInner, type PlanCallDeps } from '../../../runtime/core/dispatcher/index.js'
 import {
   prepareEvidencePayload,
@@ -13,6 +14,8 @@ function makeDeps() {
   })
   const pyImportExpr = vi.fn((addr: string) => '# import ' + addr)
   const deps = {
+    kernelBootstrap: 'K = 1',
+    paths: createRuntimeEnv().paths,
     SESSION_NAME: 'unit-test',
     addon: { send } as unknown as PlanCallDeps['addon'],
     jobStart: vi.fn(() => ({ id: 'j1' })),

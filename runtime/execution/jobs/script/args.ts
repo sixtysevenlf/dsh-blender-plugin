@@ -1,7 +1,6 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { winToWsl, wslToWin } from '../../../config.js'
-import { WIN_TMP } from '../../../paths.js'
 import { PLUGIN_VERSION } from '../../../core/evidence.js'
 import { slipFixPath } from '../../../core/output/index.js'
 import { describeMissingInput, validateFileOpt } from '#shared/platform/file-guard.js'
@@ -38,8 +37,8 @@ export interface JobBuildArgs {
 export function prepareJobArgs(E: JobsDeps, opts: Record<string, unknown> = {}): JobBuildArgs {
   const id = 'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   const outdirArg = opts.outdir ? slipFixPath(String(opts.outdir), null) : null
-  const outdirWsl = outdirArg ? winToWsl(outdirArg) : winToWsl(WIN_TMP)
-  const outdirWin = outdirArg ? wslToWin(outdirArg) : WIN_TMP
+  const outdirWsl = outdirArg ? winToWsl(outdirArg) : winToWsl(E.paths.WIN_TMP)
+  const outdirWin = outdirArg ? wslToWin(outdirArg) : E.paths.WIN_TMP
   const dir = jobDir(id, outdirWsl)
   const outPath = path.join(dir, 'stdout.log'),
     errPath = path.join(dir, 'stderr.log')

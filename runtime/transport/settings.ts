@@ -10,9 +10,10 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { ENV_SETTINGS, PY_ROOT } from '../paths.js'
+import { fileURLToPath } from 'node:url'
 import type { RuntimeEnv } from '../app-context.js'
-import type { EnvSettings } from '../paths.js'
+import type { EnvSettings } from '../paths/create.js'
+import { resolvePkgRoot, resolvePyRoot } from '../config/defaults.js'
 import {
   captureDefaults,
   diagnosticsDefaults,
@@ -24,7 +25,10 @@ import { SETTINGS_SCHEMA } from './gateway-schema.generated.js'
 import type { SettingsForm } from './gateway-schema.generated.js'
 
 /** `<plugin>/blender/python/dsh_blender_runtime` — manifest keys are relative to this directory. */
-export const PY_PACKAGE_DIR = path.join(PY_ROOT, 'dsh_blender_runtime')
+const PKG_ROOT = resolvePkgRoot(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
+)
+export const PY_PACKAGE_DIR = path.join(resolvePyRoot(PKG_ROOT), 'dsh_blender_runtime')
 /** `modules.json` itself is part of the manifest (the layout contract). */
 export const MANIFEST_ROOT_KEY = 'modules.json'
 
@@ -244,7 +248,7 @@ export function buildSettings(runtime: RuntimeEnv): SettingsBuild {
       versions: built.versions,
       manifest_ms: built.manifest_ms,
     },
-    env: ENV_SETTINGS,
+    env: runtime.paths.ENV_SETTINGS,
     engine: { default: engineDefault(runtime.config) },
     capture: compactCapture(captureDefaults(runtime.config)),
     diagnostics: diagnosticsDefaults(runtime.config),

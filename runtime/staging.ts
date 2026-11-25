@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { wslPathShared, wslToWin } from './config.js'
-import { WIN_TMP, WSL_TMP, blenderJoin } from './paths.js'
+import type { RuntimePaths } from './app-context.js'
 import { errorMessage } from './core/json.js'
 
 /**
@@ -74,16 +74,23 @@ function stagingNote(
   )
 }
 
-export function writeHeadlessScript(code: string): {
+export function writeHeadlessScript(
+  code: string,
+  paths: RuntimePaths,
+): {
   wsl: string
   win: string
   staging: StagingInfo
 } {
   const name = headlessScriptName()
-  const requested = WSL_TMP
+  const requested = paths.WSL_TMP
   const reqShared = wslPathShared(requested)
   // 候选：请求的 workDir（判为不可共享时降级）→ 用户 home（发行版根文件系统，Windows 可见）→ OS 临时目录
-  const wanted = { dir: requested, win: blenderJoin(WIN_TMP, name), label: 'workDir' }
+  const wanted = {
+    dir: requested,
+    win: paths.blenderJoin(paths.WIN_TMP, name),
+    label: 'workDir',
+  }
   const homeTmp = {
     dir: path.join(os.homedir(), '.dsh', 'dsh-blender-rt'),
     win: null,

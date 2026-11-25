@@ -5,14 +5,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { winToWsl, wslToWin } from '../../config.js'
 import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
-import {
-  BLENDER_EXE,
-  USER_CONFIG_WIN,
-  USER_SCRIPTS_WIN,
-  WIN_TMP,
-  WORKER_PATH,
-} from '../../paths.js'
-import { KERNEL_BOOTSTRAP } from '../../core/kernel/index.js'
+import { WORKER_PATH } from '../../paths.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
 import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
@@ -34,16 +27,19 @@ function prepareBootFile(
   w: WorkerRecord,
   opts: Record<string, unknown>,
 ): string | null {
-  // preload —— boot 文件 = KERNEL_BOOTSTRAP + 每个地址一行 import（模块自己取 K.api）。
+  // preload —— boot 文件 = ctx.kernelBootstrap + 每个地址一行 import（模块自己取 K.api）。
   const preloadRaw = opts.preload === undefined || opts.preload === null ? [] : opts.preload
   const preloadList = (Array.isArray(preloadRaw) ? preloadRaw : String(preloadRaw).split(','))
     .map((x) => String(x).trim())
     .filter(Boolean)
   if (!preloadList.length) return null
   try {
-    const bootWsl = path.join(winToWsl(WIN_TMP), 'worker_boot_' + workerKey(w.name) + '.py')
+    const bootWsl = path.join(
+      winToWsl(ctx.paths.WIN_TMP),
+      'worker_boot_' + workerKey(w.name) + '.py',
+    )
     fs.mkdirSync(path.dirname(bootWsl), { recursive: true })
-    const bootSrc = [KERNEL_BOOTSTRAP]
+    const bootSrc = [ctx.kernelBootstrap]
       .concat(preloadList.map((m) => ctx.pyImportExpr(m)))
       .join(String.fromCharCode(10))
     fs.writeFileSync(bootWsl, bootSrc, 'utf8')
@@ -58,6 +54,7 @@ function prepareBootFile(
 }
 
 function buildWorkerArgs(
+  ctx: WorkersCtx,
   port: number,
   gpuMode: string,
   engineMode: string,
@@ -76,20 +73,20 @@ function buildWorkerArgs(
     '--engine',
     engineMode,
     '--frame-dir',
-    String(WIN_TMP),
+    String(ctx.paths.WIN_TMP),
   ]
   if (bootWin) args.push('--boot', bootWin)
   return args
 }
 
-function buildWorkerEnv(opts: Record<string, unknown>): NodeJS.ProcessEnv {
+function buildWorkerEnv(ctx: WorkersCtx, opts: Record<string, unknown>): NodeJS.ProcessEnv {
   const childEnv: NodeJS.ProcessEnv = Object.assign({}, process.env, {
     PYTHONIOENCODING: 'utf-8',
-    DSH_WORKER_FRAME_DIR: String(WIN_TMP),
+    DSH_WORKER_FRAME_DIR: String(ctx.paths.WIN_TMP),
   })
   if (opts.useUserConfig) {
-    if (USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = USER_CONFIG_WIN
-    if (USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = USER_SCRIPTS_WIN
+    if (ctx.paths.USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = ctx.paths.USER_CONFIG_WIN
+    if (ctx.paths.USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = ctx.paths.USER_SCRIPTS_WIN
   }
   return childEnv
 }
@@ -137,6 +134,7 @@ function waitWorkerReady(
 }
 
 function assertWorkerReady(
+  ctx: WorkersCtx,
   w: WorkerRecord,
   child: ChildProcess,
   info: WorkerInfo,
@@ -153,7 +151,7 @@ function assertWorkerReady(
       evidence?: Record<string, unknown>
     } = new Error(
       'worker 起不来（' +
-        String(BLENDER_EXE) +
+        String(ctx.blenderExe) +
         '）：' +
         String((info.spawnErr && info.spawnErr.message) || info.spawnErr),
     )
@@ -170,7 +168,7 @@ function assertWorkerReady(
         summary: '没有可执行的 Blender 时无法启动无头 worker；不会启动可见 GUI 或伪造渲染。',
       }
       e.evidence = {
-        blenderExe: String(BLENDER_EXE || ''),
+        blenderExe: String(ctx.blenderExe || ''),
         spawnError: String(spawnErr.code || ''),
       }
     }
@@ -229,7 +227,7 @@ export async function workerStart(
   const w = workerState(ctx, nameArg !== undefined ? nameArg : opts.name)
   if (workerAlive(w) && w.ready) return workerSnapshot(w)
   // 预检必须在 prepareBootFile 写盘与 spawn 之前：exe 为空时不再触发 Node 原始 TypeError。
-  assertBlenderExe(BLENDER_EXE, blenderExeSource())
+  assertBlenderExe(ctx.blenderExe, blenderExeSource(ctx.config))
   if (w.child) {
     try {
       w.child.kill('SIGKILL')
@@ -242,13 +240,13 @@ export async function workerStart(
     opts.engine === undefined || opts.engine === null ? 'eevee' : opts.engine,
   )
   const bootWin = prepareBootFile(ctx, w, opts)
-  const args = buildWorkerArgs(port, gpuMode, engineMode, bootWin)
+  const args = buildWorkerArgs(ctx, port, gpuMode, engineMode, bootWin)
   const spawnOpts: SpawnOptions = {
-    env: buildWorkerEnv(opts),
+    env: buildWorkerEnv(ctx, opts),
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   }
-  const child: ChildProcess = spawn(BLENDER_EXE as string, args, spawnOpts)
+  const child: ChildProcess = spawn(ctx.blenderExe as string, args, spawnOpts)
   w.child = child
   w.port = port
   w.ready = false
@@ -259,7 +257,7 @@ export async function workerStart(
   w.stdoutTail = ''
   w.stderrTail = ''
   const info = await waitWorkerReady(w, child, opts)
-  const okRec = assertWorkerReady(w, child, info)
+  const okRec = assertWorkerReady(ctx, w, child, info)
   const okPid = typeof okRec.pid === 'number' ? okRec.pid : null
   w.ready = true
   w.gpu = okRec.gpu || null

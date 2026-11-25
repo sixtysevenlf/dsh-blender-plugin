@@ -7,14 +7,19 @@ export interface FailureContext {
   hint: string | null
 }
 
-export function extractFailureContext(stderr: string, script: string): FailureContext {
+export function extractFailureContext(
+  stderr: string,
+  script: string,
+  wslTmp: string,
+): FailureContext {
   let traceback: string | null = null
   let lastException: string | null = null
   let hint: string | null = null
   const tbIdx = stderr.lastIndexOf('Traceback (most recent call last)')
   if (tbIdx >= 0) traceback = stderr.slice(tbIdx, tbIdx + 3000)
   const em = stderr.match(/^[\w.]*(?:Error|Exception|Warning)\b.*$/gm)
-  if (em && em.length) lastException = enrichError(em[em.length - 1].slice(0, 300), traceback)
+  if (em && em.length)
+    lastException = enrichError(em[em.length - 1].slice(0, 300), traceback, wslTmp)
   if (
     lastException &&
     /line continuation character|invalid syntax/i.test(lastException) &&

@@ -1,3 +1,4 @@
+import type { RuntimePaths } from '../../app-context.js'
 import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
@@ -26,6 +27,9 @@ export interface HeadlessRunRec extends StageRecord {
 }
 
 export interface HeadlessDeps {
+  kernelBootstrap: string
+  paths: RuntimePaths
+  blenderExe: string | null
   HERE: string
   LEDGER: string
   SESSION_NAME: string
@@ -49,6 +53,9 @@ export interface ScriptFileInfo {
 }
 
 export interface PreparedHeadless {
+  kernelBootstrap: string
+  paths: RuntimePaths
+  blenderExe: string | null
   opts: HeadlessOpts
   outdirArg: string | null
   outdirWsl: string | null

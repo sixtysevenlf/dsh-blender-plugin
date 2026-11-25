@@ -1,10 +1,10 @@
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import { extractLoop } from '../output/index.js'
 import { wslToWin } from '../../config.js'
 import { errorMessage } from '../json.js'
 import type { AddonClient } from '../../transport/probes.js'
 
 export interface RenderGuardDeps {
+  kernelBootstrap: string
   RENDER_FLAG_WSL: string
   RENDER_STALE_MS: number
   addon: AddonClient
@@ -45,7 +45,7 @@ export function createRenderGuardOp(
     return extractLoop(
       await addon.send(
         'execute_code',
-        { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+        { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
         120000,
       ),
     )

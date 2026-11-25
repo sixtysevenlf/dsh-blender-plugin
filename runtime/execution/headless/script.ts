@@ -5,7 +5,6 @@ import {
   shotsBlock,
   workdirBlock,
 } from '../../core/scripts.js'
-import { KERNEL_BOOTSTRAP } from '../../core/kernel/index.js'
 import { hardExitSyncTail } from '../../hard_exit.js'
 import { writeHeadlessScript } from '../../staging.js'
 import { slipFixPath } from '../../core/output/index.js'
@@ -28,7 +27,7 @@ export function buildHeadlessScript(p: PreparedHeadless): BuiltHeadlessScript {
   // ---- v0.9.1（93-B4）：env 注入必须在 K 内核之前 —— PATH_HELPERS 里的 K.args/K.run_id 是从 os.environ 读的，
   // 而 WSL→Windows 的 env 跨界不可靠（实测 DSH_* 会被吃掉）→ 直接在脚本里 setdefault 一遍。
   headParts.push(envPrelude(p.envPairs))
-  if (opts.bootstrap !== false) headParts.push(KERNEL_BOOTSTRAP)
+  if (opts.bootstrap !== false) headParts.push(p.kernelBootstrap)
   headParts.push('_dsh_stage_emit("engine-prelude")')
   // 基线：记下进入脚本前的 render.filepath（--factory-startup 的默认值本身就是 '/tmp\\' 这类
   // POSIX 串）—— 只有**脚本把它改成了 POSIX 绝对路径**才值得报警，否则全是假阳性。
@@ -97,7 +96,7 @@ export function buildHeadlessScript(p: PreparedHeadless): BuiltHeadlessScript {
   if (opts.factoryStartup !== false) args.push('--factory-startup')
   let sp: ReturnType<typeof writeHeadlessScript> | null = null
   if (body) {
-    sp = writeHeadlessScript(body)
+    sp = writeHeadlessScript(body, p.paths)
     args.push('--python', sp.win)
   }
   args.push('--')

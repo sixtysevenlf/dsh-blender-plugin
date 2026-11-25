@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadConfig } from './config/load.js'
-import { linuxDistroName } from './config/probe.js'
 import { resolvePkgRoot, resolvePyRoot } from './config/defaults.js'
 import { isWsl } from './config/platform.js'
 import { getHome } from './home.js'
@@ -43,7 +42,7 @@ export function createRuntimeEnv(): RuntimeEnv {
     config: loaded.config,
     env,
     isWsl: isWsl(),
-    distro: linuxDistroName(),
+    distro: env.WSL_DISTRO_NAME || 'Ubuntu',
     hasWindowsMount: fs.existsSync('/mnt/c'),
     manifest,
     exists: fs.existsSync,

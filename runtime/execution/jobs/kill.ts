@@ -15,7 +15,7 @@ export function jobKill(ctx: JobsCtx, id: unknown): Record<string, unknown> {
         /* 可能已退出 */
       }
     }
-    return jobSnapshot(j)
+    return jobSnapshot(j, ctx.E.paths.WIN_TMP)
   }
   const r = ctx.ledger.runs.get(key) as JobRecord | undefined
   if (r) {

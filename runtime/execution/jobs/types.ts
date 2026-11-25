@@ -4,6 +4,10 @@ import type { PathWarning } from '../../core/evidence.js'
 import type { LedgerApi } from '../ledger/index.js'
 
 export interface JobsDeps {
+  kernelBootstrap: string
+  paths: import('../../app-context.js').RuntimePaths
+  blenderExe: string | null
+  config: import('../../config/types.js').Config
   HERE: string
   SESSION_NAME: string
   dumpResult: (

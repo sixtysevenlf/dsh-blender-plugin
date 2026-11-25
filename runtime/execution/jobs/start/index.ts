@@ -41,5 +41,5 @@ export function startJob(
     j.status = 'failed'
     j.lastException = errorMessage(e)
   })
-  return jobSnapshot(j)
+  return jobSnapshot(j, d.E.paths.WIN_TMP)
 }

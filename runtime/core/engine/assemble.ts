@@ -71,6 +71,7 @@ export function createEngineContext(opts: EngineOptions = {}): EngineContext {
     RESULTS_DIR,
     config,
     paths,
+    blenderExe: config.blenderExe,
     winTmp: paths.WIN_TMP,
     envSettings: paths.ENV_SETTINGS,
     kernelBootstrap: kernelBootstrap({
@@ -188,6 +189,8 @@ export function assembleEngine(ctx: EngineContext): {
     },
     launchBlender: (o?: unknown) =>
       launchBlender((o || {}) as Parameters<typeof launchBlender>[0], {
+        paths: runtime.paths,
+        config: runtime.config,
         instanceCount: () =>
           (gatewayInstances(addon) || []).filter((instance) => instance.ready).length,
       }),

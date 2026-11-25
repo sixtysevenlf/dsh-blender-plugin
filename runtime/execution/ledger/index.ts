@@ -4,9 +4,9 @@ import { createLedgerRecover } from './recover.js'
 
 export type { WorkdirProbe, LedgerWarn, LedgerApi } from './state.js'
 
-export function createLedger(_E?: unknown) {
+export function createLedger(E?: { paths?: { WIN_TMP?: string } }) {
   const store = createLedgerStore()
-  const recover = createLedgerRecover()
+  const recover = createLedgerRecover(E?.paths?.WIN_TMP || '')
   const api: import('./state.js').LedgerApi = {
     runs: store.runs,
     LEDGER: store.LEDGER,

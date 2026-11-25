@@ -47,7 +47,10 @@ describe('job spawn exe guard', () => {
     let err: any = null
     try {
       spawnJobChild(
-        { jobs: new Map() } as any,
+        {
+          jobs: new Map(),
+          E: { blenderExe: null, config: { source: { blenderExe: 'not-found' } } },
+        } as any,
         {} as any,
         { args: ['-b'], envPairs: [] } as any,
         {} as any,

@@ -30,6 +30,8 @@ export interface EngineVisionDeps {
 import type { Config } from '../../config/types.js'
 
 export interface EngineApiDeps {
+  paths: import('../../app-context.js').RuntimePaths
+  kernelBootstrap: string
   config: Config
   LEDGER: string
   RESULTS_DIR: string

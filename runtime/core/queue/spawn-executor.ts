@@ -8,7 +8,6 @@ import path from 'node:path'
 import { IS_WIN } from '../../config.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
-import { BLENDER_EXE } from '../../paths.js'
 import type { EngineDefault } from '../../settings-values.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from './render-passes-script.js'
 import {
@@ -379,7 +378,7 @@ function killTree(child: ChildProcess): void {
 }
 
 function spawnBlender(opts: SpawnExecutorOptions, prepared: Prepared, jobId: string): ChildProcess {
-  return (opts.spawnImpl || spawn)(opts.blenderExe || (BLENDER_EXE as string), prepared.args, {
+  return (opts.spawnImpl || spawn)(opts.blenderExe as string, prepared.args, {
     env: { ...process.env, DSH_JOB_ID: jobId },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -510,7 +509,7 @@ export class SpawnJobExecutor implements JobExecutor {
       return {
         pid: null,
         cancel: () => {},
-        done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || BLENDER_EXE)),
+        done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || '')),
       }
     }
     let child: ChildProcess
@@ -521,7 +520,7 @@ export class SpawnJobExecutor implements JobExecutor {
       return {
         pid: null,
         cancel: () => {},
-        done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || BLENDER_EXE)),
+        done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || '')),
       }
     }
     const started = (this.opts.now || Date.now)()
@@ -585,7 +584,7 @@ export class SpawnJobExecutor implements JobExecutor {
       child.once('error', (e) => {
         clearTimeout(timer)
         settled = true
-        resolve(prepareFailure(e, this.opts.blenderExe || BLENDER_EXE))
+        resolve(prepareFailure(e, this.opts.blenderExe || ''))
       })
       child.once('close', (code, signal) => finish(code, signal ? String(signal) : null))
     })

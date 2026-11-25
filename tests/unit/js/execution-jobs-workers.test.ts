@@ -3,7 +3,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createPySource } from '../../../runtime/kernel/python-source.js'
+import { testConfig } from '../../helpers/config.js'
 
+const TEST_PATHS = {
+  WIN_TMP: 'C:/fake/tmp',
+  WSL_TMP: 'C:/fake/tmp',
+  USER_CONFIG_WIN: 'C:/fake/user-config',
+  USER_SCRIPTS_WIN: 'C:/fake/user-scripts',
+  blenderJoin: (...parts: string[]) => parts.join('/'),
+} as any
 const { pyImportExpr } = createPySource({
   pyRoot: path.resolve('blender/python'),
   blenderExe: null,
@@ -204,6 +212,10 @@ function makeLedger(): any {
 function makeJobs(overrides: Record<string, unknown> = {}): { api: any; ledger: any } {
   const ledger = (overrides.ledger as any) || makeLedger()
   const deps: Record<string, unknown> = {
+    kernelBootstrap: 'K = 1',
+    paths: TEST_PATHS,
+    blenderExe: 'C:/fake/blender.exe',
+    config: testConfig(),
     HERE: 'C:/here',
     SESSION_NAME: 'session-test',
     dumpResult: vi.fn(() => ({ path: 'C:/fake/result.json', bytes: 7 })),
@@ -218,6 +230,10 @@ function makeJobs(overrides: Record<string, unknown> = {}): { api: any; ledger: 
 
 function makeWorkers(): any {
   return createWorkersApi({
+    kernelBootstrap: 'K = 1',
+    paths: TEST_PATHS,
+    blenderExe: 'C:/fake/blender.exe',
+    config: testConfig(),
     metrics: h.metrics,
     pyImportExpr,
   } as any)

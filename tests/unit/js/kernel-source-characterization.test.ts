@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { KERNEL_BOOTSTRAP } from '../../../runtime/core/kernel/bootstrap.js'
+import { kernelBootstrap } from '../../../runtime/kernel/python-source.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+import { isWsl } from '../../../runtime/config/platform.js'
+
+const RUNTIME = createRuntimeEnv()
+const KERNEL_BOOTSTRAP = kernelBootstrap({
+  winTmp: RUNTIME.paths.WIN_TMP,
+  pyRoot: RUNTIME.paths.PY_ROOT,
+  envSettings: RUNTIME.paths.ENV_SETTINGS,
+  blenderExe: RUNTIME.config.blenderExe,
+  isWsl: isWsl(),
+})
 
 const FIXTURE = JSON.parse(fs.readFileSync('tests/fixtures/paths-characterization.json', 'utf8'))
 

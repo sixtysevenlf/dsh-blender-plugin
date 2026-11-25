@@ -38,6 +38,9 @@ export function prepareHeadlessOptions(opts: HeadlessOpts, deps: HeadlessDeps): 
     opts.expect && typeof opts.expect === 'object' ? (opts.expect as Record<string, unknown>) : null
   const timeoutMs = Math.max(1000, Math.min(1800000, Number(opts.timeoutMs) || 180000))
   return {
+    kernelBootstrap: deps.kernelBootstrap,
+    paths: deps.paths,
+    blenderExe: deps.blenderExe,
     opts,
     outdirArg,
     outdirWsl,

@@ -1,8 +1,9 @@
 //拉起 GUI Blender（组装：解析 → 代理/干跑 → spawn → 等 Gateway 实例）
 import path from 'node:path'
 import fs from 'node:fs'
-import { CFG, winToWsl, wslToWin } from '../config.js'
-import { WIN_TMP, BLENDER_EXE } from '../paths.js'
+import { winToWsl, wslToWin } from '../config.js'
+import type { RuntimePaths } from '../app-context.js'
+import type { Config } from '../config/types.js'
 import { readJsonSafe } from '../proc_env.js'
 import { tryLaunchAgent } from './resolve.js'
 import type { LaunchOpts } from './resolve.js'
@@ -15,6 +16,8 @@ export { ADDON_NAME_HINTS, LAUNCH_BOOT_PY, addonNameHit } from './resolve.js'
 /** 3.1 launch deps: readiness is a Gateway instance count, never an addon TCP port. */
 export interface LaunchDeps {
   instanceCount?: () => number
+  paths: RuntimePaths
+  config: Config
 }
 
 interface LaunchContext {
@@ -33,15 +36,15 @@ function resolveLaunchContext(opts: LaunchOpts, deps: LaunchDeps): LaunchContext
     2000,
     Math.min(600000, Number(opts.waitMs || process.env.DSH_BLENDER_LAUNCH_WAIT_MS) || 90000),
   )
-  const exe = String(opts.exe || BLENDER_EXE || '')
+  const exe = String(opts.exe || deps.paths.BLENDER_EXE || '')
   const steps: string[] = []
-  const statusWsl = path.join(winToWsl(WIN_TMP), 'launch-status.json')
+  const statusWsl = path.join(winToWsl(deps.paths.WIN_TMP), 'launch-status.json')
   const base = {
     exe: exe || null,
     waitMs: waitMs,
     statusFile: statusWsl,
     statusFileWin: wslToWin(statusWsl),
-    configFrom: CFG.source ? CFG.source.blenderExe : null,
+    configFrom: deps.config.source.blenderExe,
   }
   return { started, waitMs, exe, steps, statusWsl, base, instanceCount: deps.instanceCount }
 }
@@ -236,15 +239,15 @@ async function runSpawnedBlender(
 
 export async function launchBlender(
   opts: LaunchOpts = {},
-  deps: LaunchDeps = {},
+  deps: LaunchDeps,
 ): Promise<Record<string, unknown>> {
   const ctx = resolveLaunchContext(opts, deps)
   const already = alreadyLaunchedResult(ctx)
   if (already) return already
-  const agentRes = await tryLaunchAgent(opts, ctx.steps, ctx.base)
+  const agentRes = await tryLaunchAgent(opts, ctx.steps, ctx.base, deps.config)
   if (agentRes) return agentLaunchResult(ctx, agentRes)
   if (!ctx.exe) return missingExeResult(ctx)
-  const plan = buildLaunchPlan(opts, ctx.statusWsl)
+  const plan = buildLaunchPlan(opts, ctx.statusWsl, deps.paths)
   if (opts.dryRun) return dryRunResult(ctx, plan)
   // 先做一次能做的存在性检查（/mnt/... 这类 WSL 可见路径；Windows 原生路径查不了，交给下面的异步 error）
   if (ctx.exe.charAt(0) === '/' && !fs.existsSync(ctx.exe))

@@ -12,7 +12,7 @@
 // Index and entry writes are atomic.
 import fs from 'node:fs'
 import path from 'node:path'
-import { CFG } from '../../config.js'
+import type { Config } from '../../config/types.js'
 import { getHome } from '../../home.js'
 import {
   RENDER_CACHE_DEFAULTS,
@@ -567,12 +567,16 @@ export class RenderCache {
 
 /** Default production cache: home/cache/render with cache.render.* limits. */
 export function createRenderCache(
-  options: { home?: string; rawLimits?: unknown; now?: () => number } = {},
+  options: {
+    home?: string
+    rawLimits?: unknown
+    config?: Config
+    now?: () => number
+  } = {},
 ): { cache: RenderCache; issues: RenderCacheLimitIssue[] } | null {
   try {
     const home = options.home || getHome()
-    const raw =
-      options.rawLimits ?? (CFG as unknown as { cache?: { render?: unknown } }).cache?.render
+    const raw = options.rawLimits ?? options.config?.cache.render
     const resolved = normalizeRenderCacheLimits(raw)
     return {
       cache: new RenderCache({ home, limits: resolved.limits, now: options.now }),

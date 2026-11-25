@@ -1,7 +1,6 @@
 import { finished } from 'node:stream/promises'
 import type { WriteStream } from 'node:fs'
 import { IS_MAC, IS_WIN } from '../../config.js'
-import { BLENDER_EXE } from '../../paths.js'
 import { spawnHeadless } from './process.js'
 import type { HeadlessLogStreams } from './process.js'
 import type { BuiltHeadlessScript } from './script.js'
@@ -42,14 +41,21 @@ export async function executeHeadless(input: {
   t0: number
 }): Promise<ExecutionOutcome> {
   const { p, built, childEnv, runRec, logStreams, t0 } = input
-  const res = await spawnHeadless(built.args, childEnv, p.timeoutMs, runRec, logStreams)
+  const res = await spawnHeadless(
+    built.args,
+    childEnv,
+    p.timeoutMs,
+    runRec,
+    logStreams,
+    p.blenderExe,
+  )
   const logsClosed = closeHeadlessLogStreams(logStreams)
   const ms = Date.now() - t0
   if (res.spawnErr) {
     await logsClosed
     const msg =
       '起不来 Blender 进程（' +
-      BLENDER_EXE +
+      String(p.blenderExe || '') +
       '）：' +
       String((res.spawnErr && res.spawnErr.message) || res.spawnErr)
     const hint =

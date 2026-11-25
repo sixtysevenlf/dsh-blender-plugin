@@ -9,6 +9,7 @@ import { createSelectionStore } from '../selectionstore.js'
 import { describeConfig } from '../config/load.js'
 import { createRuntimeEnv } from '../app-context.js'
 import { engineDefault } from '../settings-values.js'
+import type { Config } from '../config/types.js'
 import type { RuntimeEnv } from '../app-context.js'
 import { resolveHttpConfig, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../http/response.js'
@@ -99,10 +100,12 @@ export function createGatewayJobQueue(
   sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
   executor: JobExecutor = new SpawnJobExecutor(),
   renderCache?: RenderCache | null,
+  config?: Config,
 ): JobQueue {
   // Cache limits are read once here (cache.render.*), so a settings change only
   // takes effect at the next Gateway start, never mid-flight.
-  const cache = renderCache === undefined ? (createRenderCache()?.cache ?? null) : renderCache
+  const cache =
+    renderCache === undefined ? (createRenderCache({ config })?.cache ?? null) : renderCache
   return new JobQueue({
     executor,
     reservedGpu: () => sessions.virtualGuiCount(),
@@ -158,6 +161,7 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
       engineDefault: engineDefault(runtime.config),
     }),
     homeLayout.ok ? undefined : null,
+    runtime.config,
   )
   const E: HttpRouteDeps = {
     sessionRegistry,

@@ -2,7 +2,6 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { winToWsl, wslToWin } from '../../config.js'
 import { homePath } from '../../home.js'
-import { WIN_TMP } from '../../paths.js'
 import { pidAlive } from '../../core/evidence.js'
 import type { JobRecord } from './types.js'
 
@@ -43,7 +42,7 @@ export function jobArtifacts(
   }
 }
 
-export function jobSnapshot(j: JobRecord): Record<string, unknown> {
+export function jobSnapshot(j: JobRecord, winTmp: string): Record<string, unknown> {
   // v0.8.9：作业结束后 ms 必须冻结（旧版用 Date.now()，done 的作业放一会儿再看会显示成分钟级）
   const now = Date.now()
   const running = j.status === 'running'
@@ -65,7 +64,7 @@ export function jobSnapshot(j: JobRecord): Record<string, unknown> {
     pidAlive: running ? pidAlive(j.pid) : false,
     ms: (j.finishedAt || now) - j.startedAt,
     timeoutMs: j.timeoutMs,
-    outdir: j.outdir || WIN_TMP,
+    outdir: j.outdir || winTmp,
     outdirWsl: outWsl,
     logDir: wslToWin(j.dir),
     logDirWsl: j.dir,

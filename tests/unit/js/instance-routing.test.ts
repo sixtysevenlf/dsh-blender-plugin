@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createActApi } from '../../../runtime/core/engine-api/act.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { createViewApi } from '../../../runtime/core/engine-api/view.js'
 
 interface SendCall {
@@ -20,6 +21,8 @@ describe('per-instance routing from the engine API', () => {
   it('forwards the caller instance on act and cmd', async () => {
     const calls: SendCall[] = []
     const api = createActApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           calls.push({ type, params, timeoutMs, opts })
@@ -51,6 +54,8 @@ describe('per-instance routing from the engine API', () => {
     const sends: SendCall[] = []
     const metrics = { views: 0, lastView: null as unknown }
     const api = createViewApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           sends.push({ type, params, timeoutMs, opts })
@@ -81,6 +86,8 @@ describe('per-instance routing from the engine API', () => {
     fs.writeFileSync(png, Buffer.from([137, 80, 78, 71]))
     const sends: SendCall[] = []
     const api = createViewApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           sends.push({ type, params, timeoutMs, opts })
@@ -104,6 +111,8 @@ describe('per-instance routing from the engine API', () => {
   it('reports kernel_not_loaded with the connect hint instead of faking success', async () => {
     const sends: SendCall[] = []
     const api = createViewApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           sends.push({ type, params, timeoutMs, opts })

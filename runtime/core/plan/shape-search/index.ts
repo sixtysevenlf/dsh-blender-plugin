@@ -14,6 +14,7 @@ import {
 import { applyBestParams, buildNextSteps, buildSearchResult } from './rank.js'
 
 export interface ShapeSearchDeps {
+  kernelBootstrap: string
   addon: AddonClient
   loopBoard: (top: number, withVariants: boolean) => Promise<unknown>
   loopExport: (spec: Record<string, unknown>) => Promise<unknown>

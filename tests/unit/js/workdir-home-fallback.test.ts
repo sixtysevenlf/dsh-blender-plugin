@@ -58,7 +58,11 @@ describe('workDir fallback stays out of the package root', () => {
 
   it('stages headless scripts outside the package root', async () => {
     const staging = await import('../../../runtime/staging.js')
-    const staged = staging.writeHeadlessScript('print("probe")')
+    const staged = staging.writeHeadlessScript('print("probe")', {
+      WIN_TMP: '',
+      WSL_TMP: os.tmpdir(),
+      blenderJoin: (...parts: string[]) => parts.join('/'),
+    } as never)
     try {
       expect(underPackageRoot(staged.staging.used)).toBe(false)
       expect(underPackageRoot(staged.wsl)).toBe(false)

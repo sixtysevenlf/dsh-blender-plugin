@@ -1,9 +1,9 @@
 // 事务 API 调用
 // @imports
 import { extractLoop } from '../core/output/index.js'
-import { KERNEL_BOOTSTRAP } from '../core/kernel/index.js'
 
 export interface TxnDeps {
+  kernelBootstrap: string
   addon: import('../transport/probes.js').AddonClient
   /** 3.1：不再需要预注入；脚本里用 K.api("core.txn")。 */
 }
@@ -21,7 +21,7 @@ export function createTxnApi(E: TxnDeps) {
     return extractLoop(
       await addon.send(
         'execute_code',
-        { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+        { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
         300000,
       ),
     )

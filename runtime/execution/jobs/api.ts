@@ -28,7 +28,7 @@ export function jobStatus(ctx: JobsCtx, id: unknown): Record<string, unknown> {
   const key = String(id)
   const j = ctx.jobs.get(key)
   if (j) {
-    const s = jobSnapshot(j)
+    const s = jobSnapshot(j, ctx.E.paths.WIN_TMP)
     s.stale = false
     return s
   }
@@ -55,7 +55,7 @@ export function jobCollect(ctx: JobsCtx, id: unknown, tail = 4000): Record<strin
   const key = String(id)
   const j = ctx.jobs.get(key)
   if (j) {
-    const snap = jobSnapshot(j)
+    const snap = jobSnapshot(j, ctx.E.paths.WIN_TMP)
     const so = tailFile(path.join(j.dir, 'stdout.log'), tail)
     const se = tailFile(path.join(j.dir, 'stderr.log'), tail)
     if (so !== null) snap.stdoutTail = so
@@ -118,7 +118,7 @@ export async function jobWait(
 }
 export function jobList(ctx: JobsCtx): Array<Record<string, unknown>> {
   const mem = Array.from(ctx.jobs.values())
-    .map(jobSnapshot)
+    .map((j) => jobSnapshot(j, ctx.E.paths.WIN_TMP))
     .concat(
       Array.from(ctx.ledger.runs.values()).map((r) =>
         ctx.ledger.runSnapshot(r as Record<string, unknown>),

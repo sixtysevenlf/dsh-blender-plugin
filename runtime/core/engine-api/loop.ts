@@ -1,6 +1,5 @@
 // engine API：内环 loop_*
 import { extractLoop } from '../output/index.js'
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import type { EngineApiDeps } from './index.js'
 
 export function createLoopApi(E: EngineApiDeps) {
@@ -15,27 +14,27 @@ export function createLoopApi(E: EngineApiDeps) {
         JSON.stringify(j) +
         ')))'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     async loopStatus(history = 8) {
       const body =
         'print("LOOP " + K.api("core.runner")["status"](' + String(Number(history) || 8) + '))'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     async loopStop() {
       const body = 'print("LOOP " + K.api("core.runner")["stop"]())'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     async loopBench(iterations = 2000) {
       const body =
         'print("LOOP " + K.api("core.runner")["bench"](' + String(Number(iterations) || 2000) + '))'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     /** 候选表：top_k / 分组（跨对象批量）结果 */
@@ -47,7 +46,7 @@ export function createLoopApi(E: EngineApiDeps) {
         (groups === false ? 'False' : 'True') +
         '))'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     /** 导出可复用脚本（内嵌 setup 源码 + 最优参数） */
@@ -67,14 +66,14 @@ export function createLoopApi(E: EngineApiDeps) {
         note +
         '))'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 120000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 120000),
       )
     },
     /** 内环契约速查（spec 字段 + ns 预置 + 辅助函数） */
     async loopHelp() {
       const body = 'print("LOOP " + K.api("core.runner")["help"]())'
       return extractLoop(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000),
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     /** 整窗口/区域截图（screenshot_area 路径，保留原 CLI 通道的 screenshot_area 能力） */

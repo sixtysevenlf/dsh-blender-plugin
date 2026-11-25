@@ -1,7 +1,5 @@
 // plan/qc/audit 前缀路由（由 contracts/source/dispatch.json 生成表驱动）
-import { WIN_TMP, blenderJoin } from '../../paths.js'
 import { extractLoop } from '../output/index.js'
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import type { PlanCallDeps } from './index.js'
 import { MAIN_ROUTES, MODULE_ROUTES } from './routes.generated.js'
 import type { GuiRoute } from './routes.generated.js'
@@ -27,8 +25,8 @@ export async function prepareEvidencePayload(
   const viewRec: Record<string, unknown> =
     p.view !== null && typeof p.view === 'object' ? (p.view as Record<string, unknown>) : {}
   if (!viewRec.path)
-    viewRec.path = blenderJoin(
-      WIN_TMP,
+    viewRec.path = E.paths.blenderJoin(
+      E.paths.WIN_TMP,
       'dsh_evidence_' + SESSION_NAME.replace(/[^A-Za-z0-9_.-]/g, '_') + '.png',
     )
   p.view = viewRec
@@ -54,7 +52,7 @@ export async function dispatchViaKernelModule(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       timeoutMs,
     ),
   )
@@ -96,7 +94,7 @@ async function handleQcRender(
       ')))'
     const j = jobStart({
       file: p.file,
-      outdir: p.outdir || WIN_TMP,
+      outdir: p.outdir || E.paths.WIN_TMP,
       engine: p.engine && String(p.engine) !== 'keep' ? String(p.engine) : 'eevee',
       timeoutMs: Number(p.timeoutMs) || 3600000,
       script: mods + String.fromCharCode(10) + driver,
@@ -108,7 +106,7 @@ async function handleQcRender(
       ms: 0,
       outdir: j.outdir,
       logDir: j.logDir,
-      jsonl: blenderJoin(String(p.outdir || WIN_TMP), 'render_views.jsonl'),
+      jsonl: E.paths.blenderJoin(String(p.outdir || E.paths.WIN_TMP), 'render_views.jsonl'),
       job: j,
       hint:
         '长活已转作业层：blender_run(action=""status"/"collect", id="' +
@@ -129,7 +127,7 @@ async function handleMontage(E: PlanCallDeps, route: GuiRoute, payload: unknown)
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )
@@ -155,7 +153,7 @@ async function handleModuleAlias(
       '](**P)))',
   ].join(String.fromCharCode(10))
   return extractLoop(
-    await E.addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, route.timeoutMs),
+    await E.addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, route.timeoutMs),
   )
 }
 
@@ -178,7 +176,7 @@ async function handleView(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )
@@ -204,7 +202,7 @@ async function handleRender(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )

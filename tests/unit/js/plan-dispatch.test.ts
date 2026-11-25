@@ -16,6 +16,7 @@ const rec = (value: unknown): Record<string, unknown> => value as Record<string,
 function makeDeps(over: Partial<PlanDispatchDeps> = {}) {
   const addonSend = vi.fn(async (..._args: unknown[]) => loop({ ok: true }))
   const deps: PlanDispatchDeps = {
+    kernelBootstrap: 'K = 1',
     RENDER_FLAG_WSL: 'D:/flags/render.flag',
     RENDER_FLAG_WIN: 'D:/flags/render_state.json',
     RENDER_STALE_MS: 120000,

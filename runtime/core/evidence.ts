@@ -1,7 +1,8 @@
 // 版本/指纹自证、路径审计、场景卫生审计。ENGINE_SELF 指向 runtime/engine.ts 门面。
 // @imports
 import fs from 'node:fs'
-import { IS_MAC, PKG_ROOT } from '../config.js'
+import { IS_MAC } from '../config/platform.js'
+import { resolvePkgRoot } from '../config/defaults.js'
 import { createHash } from 'node:crypto'
 import { catalogFingerprint, probeDiskCatalog } from '../catalog/index.js'
 import type { DiskCatalog } from '../catalog/index.js'
@@ -14,7 +15,10 @@ import { errorMessage, errorCode } from './json.js'
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PLUGIN_VERSION: string | null = (() => {
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8')) as {
+    const pkgRoot = resolvePkgRoot(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
+    )
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8')) as {
       version?: string
     }
     return typeof pkg.version === 'string' ? pkg.version : null

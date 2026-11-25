@@ -13,7 +13,11 @@ import {
   wslToWin,
 } from '../../../runtime/config.js'
 import { PATH_GUARD } from '../../../runtime/engine.js'
-import { ENV_SETTINGS, PATHS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+
+const RUNTIME_PATHS = createRuntimeEnv().paths
+const { ENV_SETTINGS, PATHS, WIN_TMP, WSL_TMP } = RUNTIME_PATHS
+const blenderJoin = RUNTIME_PATHS.blenderJoin
 import { pkgPath } from '../../helpers/pkg'
 
 // issue #11 / #32 / #33: the plug-in was written for "WSL + Windows Blender".

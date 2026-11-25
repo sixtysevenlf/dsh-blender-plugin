@@ -7,7 +7,8 @@
 // a different build being used.
 import fs from 'node:fs'
 import path from 'node:path'
-import { PKG_ROOT } from '../config.js'
+import { resolvePkgRoot } from '../config/defaults.js'
+import { fileURLToPath } from 'node:url'
 
 export const HELPER_EXE = 'dsh-blender-hidden-desktop.exe'
 
@@ -33,7 +34,9 @@ export function isHelperFile(file: string): boolean {
 
 export function resolveHiddenDesktopHelper(options: HelperResolveOptions = {}): HelperResolution {
   const env = options.env || process.env
-  const root = options.pkgRoot || PKG_ROOT
+  const root =
+    options.pkgRoot ||
+    resolvePkgRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))
   const checked: string[] = []
   const override = String(env.DSH_HIDDEN_DESKTOP_HELPER || '').trim()
   if (override) {

@@ -2,7 +2,6 @@
 // second DSH host enough identity to fail closed with GATEWAY_IN_USE.
 import fs from 'node:fs'
 import path from 'node:path'
-import { CFG } from '../config.js'
 import { homePath } from '../home.js'
 
 export interface GatewayOwner {
@@ -69,6 +68,6 @@ export function readGatewayOwner(port: number): GatewayOwner | null {
   }
 }
 
-export function gatewayHostId(): string {
-  return String(process.env.DSH_HOST_ID || CFG.holder || 'host-pid-' + String(process.pid))
+export function gatewayHostId(holder?: string): string {
+  return String(process.env.DSH_HOST_ID || holder || 'host-pid-' + String(process.pid))
 }

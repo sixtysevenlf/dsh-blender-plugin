@@ -1,5 +1,5 @@
 // 启动解析：Windows 代理 / addon 名字提示 / 注入脚本
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { errorMessage } from '../core/json.js'
 
 export interface LaunchOpts {
@@ -18,8 +18,9 @@ export async function tryLaunchAgent(
   opts: LaunchOpts,
   steps: string[],
   base: Record<string, unknown>,
+  config: Config,
 ): Promise<Record<string, unknown> | null> {
-  const url = String(CFG.launchAgentUrl || '')
+  const url = String(config.launchAgentUrl || '')
   if (!url || url.toLowerCase() === 'off') return null
   if (opts.interop === true) return null
   try {

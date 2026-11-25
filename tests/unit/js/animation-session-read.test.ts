@@ -187,6 +187,7 @@ describe('animation session-read ops', () => {
     const planCallInner = vi.fn(async () => ({ ok: true }))
     const visionOp = vi.fn(async () => ({ ok: true }))
     const dispatch = createPlanDispatch({
+      kernelBootstrap: 'K = 1',
       RENDER_FLAG_WSL: '',
       RENDER_FLAG_WIN: 'D:/flags/render_state.json',
       RENDER_STALE_MS: 0,

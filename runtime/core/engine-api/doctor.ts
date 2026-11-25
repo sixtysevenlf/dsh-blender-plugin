@@ -14,7 +14,7 @@ import {
 import { FLAGS_CODE, REGION_CODE } from '../flags.js'
 import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
-import { CFG, wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import type { Config } from '../../config/types.js'
 import { normalizeRenderCacheLimits } from '../queue/render-cache-key.js'
 import type { RenderCacheLimitIssue, RenderCacheLimits } from '../queue/render-cache-key.js'
@@ -371,10 +371,10 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     worker = { error: errorMessage(e).slice(0, 300) }
   }
   const cacheRender = renderCacheDoctorView(
-    (CFG as unknown as { cache?: { render?: unknown } }).cache?.render,
+    (E.config as unknown as { cache?: { render?: unknown } }).cache?.render,
   )
   const sources = Object.fromEntries(
-    Object.entries(CFG.source.configSources).filter(
+    Object.entries(E.config.source.configSources).filter(
       ([key]) => key === 'features.dnn' || key.startsWith('vision.'),
     ),
   )
@@ -382,20 +382,20 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     experimental: true,
     docs: ['docs/vision-custom-backend.md', '<home>/vision/models/GPU-DIY.md'],
     features: {
-      dnn: CFG.features.dnn,
-      source: CFG.features.dnnSource,
+      dnn: E.config.features.dnn,
+      source: E.config.features.dnnSource,
       /** DSH_BLENDER_DNN 存在时锁死 features.dnn（host apply 返回 dnn_env_locked）。 */
-      locked: CFG.features.dnnLocked,
+      locked: E.config.features.dnnLocked,
     },
     config: {
-      home: CFG.source.home,
-      layers: CFG.source.configLayers.map((layer) => ({
+      home: E.config.source.home,
+      layers: E.config.source.configLayers.map((layer) => ({
         id: layer.id,
         label: layer.label,
         path: layer.path,
       })),
       sources,
-      warnings: CFG.source.warnings,
+      warnings: E.config.source.warnings,
     },
     runtime: dnn,
     // 宿主配置卡从 /doctor.dnn 读 envLocked / configuredModels / config 状态；

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import { wslToWin } from '../config.js'
-import { USER_CONFIG_WIN, USER_SCRIPTS_WIN } from '../paths.js'
+import type { RuntimePaths } from '../app-context.js'
 import { writeHeadlessScript } from '../staging.js'
 import { baseChildEnv, withWslEnv } from '../proc_env.js'
 import { LAUNCH_BOOT_PY } from './resolve.js'
@@ -16,13 +16,17 @@ export interface LaunchPlan {
 }
 
 /** 写启动脚本、拼参数与子进程环境（dryRun 也要先拿到这些） */
-export function buildLaunchPlan(opts: LaunchOpts, statusWsl: string): LaunchPlan {
-  const sp = writeHeadlessScript(LAUNCH_BOOT_PY)
+export function buildLaunchPlan(
+  opts: LaunchOpts,
+  statusWsl: string,
+  paths: RuntimePaths,
+): LaunchPlan {
+  const sp = writeHeadlessScript(LAUNCH_BOOT_PY, paths)
   const args = ['--python', sp.win]
   if (opts.file) args.push(wslToWin(String(opts.file)))
   const childEnv = withWslEnv(baseChildEnv({})) as Record<string, string | undefined>
-  if (USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = USER_SCRIPTS_WIN
-  if (USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = USER_CONFIG_WIN
+  if (paths.USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = paths.USER_SCRIPTS_WIN
+  if (paths.USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = paths.USER_CONFIG_WIN
   if (opts.addonFile) childEnv.DSH_BLENDER_ADDON_FILE = String(opts.addonFile)
   if (opts.addonModule) childEnv.DSH_BLENDER_ADDON_MODULE = String(opts.addonModule)
   childEnv.DSH_BLENDER_LAUNCH_STATUS = wslToWin(statusWsl)

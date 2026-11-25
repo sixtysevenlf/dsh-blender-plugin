@@ -31,6 +31,7 @@ import { PY_ROOT } from '../../../runtime/paths.js'
 
 const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
 class FakeChild extends EventEmitter {
   pid = 4242
@@ -57,6 +58,9 @@ function makeHarness(tmp: string): Harness {
   const runs = new Map<string, Record<string, unknown>>()
   const metrics: { headlessRuns: number; lastHeadlessMs?: number } = { headlessRuns: 0 }
   const deps = {
+    kernelBootstrap: 'K = 1',
+    paths: createRuntimeEnv().paths,
+    blenderExe: 'C:/fake/blender.exe',
     HERE: tmp,
     LEDGER: path.join(tmp, 'ledger.jsonl'),
     SESSION_NAME: 'test-session',

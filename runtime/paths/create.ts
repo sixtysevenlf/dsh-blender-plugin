@@ -40,6 +40,8 @@ export interface RuntimePaths {
   ADDRESS: { host: string; port: number }
   /** Host path -> the form the Blender process sees (drive letter or UNC). */
   toBlenderPath(p: string): string
+  /** Join host parts, then map the result to the Blender process form. */
+  blenderJoin(...parts: string[]): string
   WIN_TMP: string
   WSL_TMP: string
   LIVE_PNG_WIN: string
@@ -230,6 +232,9 @@ export function createPaths(input: {
     PY_PACKAGES: input.manifest.packages,
     PATHS: paths,
     ADDRESS: { host: input.config.addonHost, port: input.config.addonPort },
+    toBlenderPath: (p: string): string => blenderPath(p, input.config.blenderExe, input.isWsl),
+    blenderJoin: (...parts: string[]): string =>
+      blenderPath(path.join(...parts), input.config.blenderExe, input.isWsl),
     WIN_TMP: input.config.workDirWin,
     WSL_TMP: input.config.workDirWsl,
     LIVE_PNG_WIN: paths.livePngWin,

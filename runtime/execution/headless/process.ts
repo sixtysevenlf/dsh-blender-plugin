@@ -6,7 +6,6 @@ import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config.js'
 import { makeStageScanner } from '../../core/progress.js'
 import { errorMessage } from '../../core/json.js'
-import { BLENDER_EXE } from '../../paths.js'
 import type { HeadlessRunRec, SpawnResult } from './types.js'
 
 export interface HeadlessLogStreams {
@@ -58,6 +57,7 @@ export async function spawnHeadless(
   timeoutMs: number,
   runRec: HeadlessRunRec,
   streams: HeadlessLogStreams,
+  blenderExe: string | null,
 ): Promise<SpawnResult> {
   return new Promise<SpawnResult>((resolve) => {
     let so = '',
@@ -70,7 +70,7 @@ export async function spawnHeadless(
     let child: ChildProcess | null
     const { soStream, seStream } = streams
     try {
-      child = spawn(BLENDER_EXE as string, args, {
+      child = spawn(blenderExe as string, args, {
         env: childEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,

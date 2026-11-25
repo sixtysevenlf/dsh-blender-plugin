@@ -311,6 +311,18 @@ export default defineConfig([
               allow: { to: { element: { types: ['runtime-config'] } } },
             },
             {
+              from: { element: { type: 'runtime-launch' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-execution' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-transport' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
+            },
+            {
               from: { element: { type: 'runtime-catalog' } },
               allow: { to: { element: { types: ['runtime-core'] } } },
             },

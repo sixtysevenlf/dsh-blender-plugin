@@ -12,7 +12,6 @@ import { CFG, IS_WSL, blenderPath } from './config.js'
 import { readPyManifest } from './paths/manifest.js'
 import { createPaths } from './paths/create.js'
 
-export { PKG_ROOT } from './config.js'
 export type { EnvSettings, PyModuleEntry } from './paths/create.js'
 export { ACT_WRAPPER, GPU_PRELUDE } from './kernel/python-source.js'
 
@@ -56,11 +55,9 @@ const CREATED = createPaths({
 })
 
 export const {
-  ADDRESS,
   ANIMATION_PATH,
   ASSEMBLY_PATH,
   AUDIT_PATH,
-  BLENDER_EXE,
   BLOCKOUT_PATH,
   CALIB_PATH,
   CLEARANCE_PATH,
@@ -76,8 +73,6 @@ export const {
   HUMAN_PATH,
   IMG_PATH,
   KIT_PATH,
-  LIVE_PNG_WIN,
-  LIVE_PNG_WSL,
   MATERIAL_PATH,
   MONTAGE_PATH,
   MOTION_PATH,
@@ -105,14 +100,8 @@ export const {
   UV_PATH,
   VEHICLE_PATH,
   VIEW_PATH,
-  VIEW_PNG_WIN,
-  VIEW_PNG_WSL,
-  USER_CONFIG_WIN,
-  USER_SCRIPTS_WIN,
   VISUALREPORT_PATH,
-  WIN_TMP,
   WORKER_PATH,
-  WSL_TMP,
 } = CREATED
 
 export const pyModuleEntry = CREATED.pyModuleEntry

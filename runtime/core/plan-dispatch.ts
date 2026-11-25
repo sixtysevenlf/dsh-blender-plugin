@@ -1,6 +1,5 @@
 import { catalogPayload, extractLoop } from './output/index.js'
 import { VISION_OPS } from '../vision/dispatch.js'
-import { KERNEL_BOOTSTRAP } from './kernel/index.js'
 import { planOpSuggestion } from '../catalog/index.js'
 import { extCheckOp } from './plan/ext-check.js'
 import { createRenderGuardOp } from './plan/render-guard.js'
@@ -8,6 +7,7 @@ import { createShapeSearch } from './plan/shape-search/index.js'
 import type { AddonClient } from '../transport/probes.js'
 
 export interface PlanDispatchDeps {
+  kernelBootstrap: string
   RENDER_FLAG_WSL: string
   RENDER_STALE_MS: number
   addon: AddonClient
@@ -103,7 +103,7 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
       JSON.stringify(JSON.stringify(payload === undefined ? {} : payload)) +
       '))'
     return extractLoop(
-      await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 300000),
+      await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 300000),
     )
   }
 
@@ -146,6 +146,7 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
   }
 
   const renderGuardOp = createRenderGuardOp({
+    kernelBootstrap: E.kernelBootstrap,
     RENDER_FLAG_WSL,
     RENDER_STALE_MS,
     addon,
@@ -154,6 +155,7 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     readRenderFlag,
   })
   const shapeSearchOp = createShapeSearch({
+    kernelBootstrap: E.kernelBootstrap,
     addon,
     loopBoard,
     loopExport,

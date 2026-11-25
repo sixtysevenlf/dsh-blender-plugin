@@ -1,5 +1,4 @@
 // 热无头 worker 会话池入口（拆分）
-import { CFG } from '../../config.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord } from './api.js'
 import { workerAlive, workerCall, workerList, workerSnapshot, workerState } from './api.js'
@@ -12,10 +11,14 @@ export type { WorkerInfo } from './worker-start.js'
 
 export function createWorkersApi(E: WorkersDeps) {
   const ctx: WorkersCtx = {
+    kernelBootstrap: E.kernelBootstrap,
+    paths: E.paths,
+    blenderExe: E.blenderExe,
+    config: E.config,
     metrics: E.metrics,
     pyImportExpr: E.pyImportExpr,
     WORKERS: new Map<string, WorkerRecord>(),
-    WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || CFG.workerPort || 9879,
+    WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || E.config.workerPort || 9879,
   }
   const { metrics } = ctx
   const start = (opts: Record<string, unknown> = {}, nameArg?: unknown) =>

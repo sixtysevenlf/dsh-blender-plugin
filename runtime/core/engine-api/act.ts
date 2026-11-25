@@ -1,6 +1,5 @@
 // engine API：Python 执行/命令透传
 import { ACT_WRAPPER } from '../../paths.js'
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import { enrichError } from '../errors.js'
 import { planOpCrossChannelHint } from '../../catalog/index.js'
 import type { EngineApiDeps } from './index.js'
@@ -14,7 +13,7 @@ export function createActApi(E: EngineApiDeps) {
         : code === undefined || code === null
           ? ''
           : String(code)
-      const wrapped = KERNEL_BOOTSTRAP + '\n' + ACT_WRAPPER(src)
+      const wrapped = E.kernelBootstrap + '\n' + ACT_WRAPPER(src)
       const t0 = Date.now()
       const res = await addon.send(
         'execute_code',
@@ -48,7 +47,7 @@ export function createActApi(E: EngineApiDeps) {
           mainThreadMs: ms,
           stdout: p.stdout || '',
           stderr: p.stderr || '',
-          error: p.error ? enrichError(p.error, p.traceback) : null,
+          error: p.error ? enrichError(p.error, p.traceback, E.paths.WSL_TMP) : null,
           traceback: p.traceback || null,
           sceneEpoch: p.epoch || null,
           file: file || null,

@@ -3,6 +3,10 @@ import net from 'node:net'
 import type { ChildProcess } from 'node:child_process'
 
 export interface WorkersDeps {
+  kernelBootstrap: string
+  paths: import('../../app-context.js').RuntimePaths
+  blenderExe: string | null
+  config: import('../../config/types.js').Config
   metrics: { workerStarts: number; workerExecs: number; [k: string]: unknown }
   /** 地址 → 一行 sys.path + import（worker boot 文件用）。 */
   pyImportExpr: (addr: string) => string
@@ -25,6 +29,10 @@ export interface WorkerRecord {
 }
 
 export interface WorkersCtx {
+  kernelBootstrap: string
+  paths: WorkersDeps['paths']
+  blenderExe: string | null
+  config: WorkersDeps['config']
   metrics: WorkersDeps['metrics']
   pyImportExpr: (addr: string) => string
   WORKERS: Map<string, WorkerRecord>

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
 // createHeadlessRun().headless() is split into stages; these tests
 // exercise the stage seams directly (setup/job branch/ledger completion/warnings);
@@ -26,6 +27,9 @@ let live: RunSetup[] = []
 function makeDeps(dir: string): HeadlessDeps {
   const metrics = { headlessRuns: 0, lastHeadlessMs: undefined as number | undefined }
   return {
+    kernelBootstrap: 'K = 1',
+    paths: createRuntimeEnv().paths,
+    blenderExe: 'C:/fake/blender.exe',
     HERE: dir,
     LEDGER: path.join(dir, 'ledger.jsonl'),
     SESSION_NAME: 'test-session',

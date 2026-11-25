@@ -16,8 +16,9 @@ type Staged = { staging?: any; win?: string; wsl?: string; exists?: boolean; err
 function stageWith(workdirPath: string): Staged {
   const code = [
     "import { writeHeadlessScript } from './lib/runtime/staging.js';",
+    "import { createRuntimeEnv } from './lib/runtime/app-context.js';",
     "import fs from 'node:fs';",
-    'const r = writeHeadlessScript(\'print("probe")\');',
+    'const r = writeHeadlessScript(\'print("probe")\', createRuntimeEnv().paths);',
     'console.log(JSON.stringify({ staging: r.staging, win: r.win, wsl: r.wsl, exists: fs.existsSync(r.wsl) }));',
   ].join(String.fromCharCode(10))
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {

@@ -107,7 +107,7 @@
 **2.3d Scope**：`runtime/paths.ts`、附录 C 的 13 个 KERNEL_BOOTSTRAP 文件、`runtime/core/engine/assemble.ts`、对应测试。
 **2.3d Out**：不改 2.3a-c 已定的签名；不动 S4。
 
-- [ ] 2.3d bootstrap 与别名收尾：24 处 `KERNEL_BOOTSTRAP` 改用 `E.kernelBootstrap` 或各模块 opts；`paths.ts` 删除 10 个 config 派生导出与 `PKG_ROOT` re-export（此时已无消费者）。验证：`rg "KERNEL_BOOTSTRAP" runtime` 只剩 `kernel/bootstrap.ts` 定义与 assemble/app-context 绑定；`rg "\b(CFG|FILE_CONFIG|WIN_TMP|WSL_TMP|BLENDER_EXE|USER_CONFIG_WIN|USER_SCRIPTS_WIN|LIVE_PNG_|VIEW_PNG_|ADDRESS)\b" runtime` 只剩被删文件；`npm run gate` 全绿。
+- [x] 2.3d bootstrap 与别名收尾：24 处 `KERNEL_BOOTSTRAP` 改用 `E.kernelBootstrap` 或各模块 opts；`paths.ts` 删除 10 个 config 派生导出与 `PKG_ROOT` re-export（此时已无消费者）。验证：`rg "KERNEL_BOOTSTRAP" runtime` 只剩 `kernel/bootstrap.ts` 定义与 assemble/app-context 绑定；`rg "\b(CFG|FILE_CONFIG|WIN_TMP|WSL_TMP|BLENDER_EXE|USER_CONFIG_WIN|USER_SCRIPTS_WIN|LIVE_PNG_|VIEW_PNG_|ADDRESS)\b" runtime` 只剩被删文件；`npm run gate` 全绿。
 
 **2.4 Scope**：`runtime/config.ts`（删除）、`config/exceptions.json`、`tests/unit/js/{config-layers,plugin-settings,render-output,render-pass-executor,workdir}.test.ts`、`tests/integration/js/smoke.test.ts`、`tests/unit/js/contract/lifecycle-config.test.ts`、`tests/expected-fail.json`、`docs/architecture.md`。
 **2.4 Out**：不删 paths.ts、不动 paths 消费者、不动 S4。

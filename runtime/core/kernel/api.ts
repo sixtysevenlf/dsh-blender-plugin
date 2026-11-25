@@ -12,6 +12,7 @@ import type { AddonClient } from '../../transport/probes.js'
  * 解析脚本路径、取场景 epoch。
  */
 export interface KernelDeps {
+  kernelBootstrap: string
   addon: AddonClient
   injected: Set<string>
 }
@@ -49,11 +50,10 @@ export function pyModuleNameOf(addr: unknown): string {
 }
 
 export async function sceneEpoch(deps: KernelIoDeps): Promise<unknown> {
-  const { KERNEL_BOOTSTRAP } = await import('./bootstrap.js')
   try {
     const out = await deps.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nprint("EPOCH " + _dsh_epoch_json())' },
+      { code: deps.kernelBootstrap + '\nprint("EPOCH " + _dsh_epoch_json())' },
       20000,
     )
     const outRec = out !== null && typeof out === 'object' ? (out as Record<string, unknown>) : null
@@ -66,7 +66,11 @@ export async function sceneEpoch(deps: KernelIoDeps): Promise<unknown> {
 }
 
 export function createKernelInternals(E: KernelDeps) {
-  const d: KernelIoDeps = { addon: E.addon, injected: E.injected }
+  const d: KernelIoDeps = {
+    addon: E.addon,
+    injected: E.injected,
+    kernelBootstrap: E.kernelBootstrap,
+  }
   return {
     readModuleSource,
     readScriptPath,

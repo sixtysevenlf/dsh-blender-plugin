@@ -1,7 +1,7 @@
 // engine API：截图/渲染性能/对象精简
 import fs from 'node:fs'
-import { LIVE_PNG_WIN, LIVE_PNG_WSL } from '../../paths.js'
 import type { EngineApiDeps } from './index.js'
+import type { RuntimePaths } from '../../app-context.js'
 
 let captureSeq = 0
 
@@ -10,11 +10,11 @@ let captureSeq = 0
  * racing a sequence step) must not overwrite each other's PNG between the write
  * and the read. The fixed live path stays reserved for legacy readers.
  */
-function captureFiles(): { win: string; wsl: string } {
+function captureFiles(paths: RuntimePaths): { win: string; wsl: string } {
   const suffix = '.' + String(process.pid) + '-' + String(++captureSeq) + '-png'
   return {
-    win: LIVE_PNG_WIN.replace(/\.png$/i, suffix + '.png'),
-    wsl: LIVE_PNG_WSL.replace(/\.png$/i, suffix + '.png'),
+    win: paths.LIVE_PNG_WIN.replace(/\.png$/i, suffix + '.png'),
+    wsl: paths.LIVE_PNG_WSL.replace(/\.png$/i, suffix + '.png'),
   }
 }
 
@@ -36,7 +36,7 @@ export function createFrameApi(E: EngineApiDeps) {
       // command as well: execute_code is rejected while a human pauses AI.
       // max_size is the fixed longest edge the see spec requires; without it the
       // addon returned the raw window framebuffer (often 1500px+).
-      const files = captureFiles()
+      const files = captureFiles(E.paths)
       const res = (await addon.send(
         'get_viewport_screenshot',
         {
@@ -56,7 +56,7 @@ export function createFrameApi(E: EngineApiDeps) {
     // 4.4 收口到 core/engine/assemble.ts 的 surface 装配处（本文件只保留 frame/frameArea）。
     /** 取一帧视口 PNG（覆盖写固定文件） */
     async frame(maxSize = 560, instanceId = '') {
-      const files = captureFiles()
+      const files = captureFiles(E.paths)
       const res = await addon.send(
         'get_viewport_screenshot',
         {

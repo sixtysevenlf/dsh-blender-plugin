@@ -81,6 +81,15 @@ async function loadWorkerStart(
 
 function workCtx(): any {
   return {
+    kernelBootstrap: '# kernel bootstrap',
+    blenderExe: h.exe,
+    config: { source: { blenderExe: h.source } },
+    paths: {
+      WIN_TMP: 'C:/fake/tmp',
+      USER_CONFIG_WIN: null,
+      USER_SCRIPTS_WIN: null,
+      blenderJoin: (...parts: string[]) => parts.join('/'),
+    },
     metrics: { workerStarts: 0, workerExecs: 0 },
     preloadChunk: (name: string) => '# preload ' + name,
     WORKERS: new Map(),
@@ -178,9 +187,10 @@ describe('workerStart exe guard', () => {
     const src = fs.readFileSync(pkgPath('runtime/execution/workers/worker-start.ts'), 'utf8')
     const earlyReturn =
       /if\s*\(\s*workerAlive\(w\)\s*&&\s*w\.ready\s*\)\s*return\s+workerSnapshot\(w\)/.exec(src)
-    const guard = /assertBlenderExe\(\s*BLENDER_EXE\s*,\s*blenderExeSource\(\)\s*\)/.exec(src)
+    const guard =
+      /assertBlenderExe\(\s*ctx\.blenderExe\s*,\s*blenderExeSource\(ctx\.config\)\s*\)/.exec(src)
     const bootFile = /const\s+bootWin\s*=\s*prepareBootFile\(/.exec(src)
-    const spawn = /spawn\(\s*BLENDER_EXE\s+as\s+string/.exec(src)
+    const spawn = /spawn\(\s*ctx\.blenderExe\s+as\s+string/.exec(src)
     for (const m of [earlyReturn, guard, bootFile, spawn]) expect(m).toBeTruthy()
     expect(guard!.index).toBeGreaterThan(earlyReturn!.index)
     expect(bootFile!.index).toBeGreaterThan(guard!.index)

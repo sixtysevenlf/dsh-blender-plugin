@@ -1,6 +1,5 @@
 // engine API：宿主集成数据源 / start / stop
 import { extractTag } from '../output/index.js'
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import type { EngineApiDeps } from './index.js'
 
 export function createHostApi(E: EngineApiDeps) {
@@ -12,7 +11,7 @@ export function createHostApi(E: EngineApiDeps) {
         JSON.stringify(JSON.stringify(spec)) +
         '))'
       const info = extractTag(
-        await addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, 60000, {
+        await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000, {
           noMark: true,
         }),
         'HOSTITEMS',
