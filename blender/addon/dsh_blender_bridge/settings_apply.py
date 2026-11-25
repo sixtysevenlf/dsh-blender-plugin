@@ -117,6 +117,14 @@ def _check_node(schema, value, at):
         minimum = schema.get("minimum")
         if isinstance(minimum, (int, float)) and value < minimum:
             return "%s must be >= %s" % (at, minimum)
+        maximum = schema.get("maximum")
+        if isinstance(maximum, (int, float)) and value > maximum:
+            return "%s must be <= %s" % (at, maximum)
+        return None
+    if isinstance(value, list):
+        min_items = schema.get("minItems")
+        if isinstance(min_items, int) and len(value) < min_items:
+            return "%s must have at least %d items" % (at, min_items)
         return None
     if isinstance(value, dict):
         for key in schema.get("required") or []:
