@@ -211,6 +211,8 @@ export default defineConfig([
       'boundaries/elements': [
         { type: 'runtime-catalog', pattern: 'runtime/catalog' },
         { type: 'runtime-config', pattern: 'runtime/config' },
+        { type: 'runtime-kernel', pattern: 'runtime/kernel' },
+        { type: 'runtime-paths', pattern: 'runtime/paths' },
         { type: 'runtime-core', pattern: 'runtime/core' },
         { type: 'runtime-display', pattern: 'runtime/display' },
         { type: 'runtime-execution', pattern: 'runtime/execution' },
@@ -271,6 +273,26 @@ export default defineConfig([
             {
               from: { file: { categories: 'runtime-root' } },
               allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { file: { categories: 'runtime-root' } },
+              allow: { to: { element: { types: ['runtime-kernel', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-paths' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-paths' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-kernel' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { element: { types: ['runtime-kernel'] } } },
             },
             {
               from: { element: { type: 'runtime-catalog' } },

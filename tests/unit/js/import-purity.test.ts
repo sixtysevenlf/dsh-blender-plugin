@@ -26,6 +26,8 @@ describe('config module import purity', () => {
     vi.resetModules()
     await import('../../../runtime/config/load.js')
     await import('../../../runtime/config/platform.js')
+    await import('../../../runtime/paths/create.js')
+    await import('../../../runtime/paths/manifest.js')
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 })

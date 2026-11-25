@@ -221,8 +221,8 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
   it('hands the Python package root to Python in the same form', async () => {
     const { PY_ROOT } = await import('../../../runtime/paths.js')
     const { blenderPath } = await import('../../../runtime/config.js')
-    const src = read('runtime/core/kernel/bootstrap.ts')
-    expect(src).toContain('JSON.stringify(blenderPath(PY_ROOT))')
+    const src = read('runtime/kernel/python-source.ts')
+    expect(src).toContain('JSON.stringify(runtimeDir)')
     expect(src).toContain('_paths_live.install(K, env=')
     // Blender 侧看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
     expect(blenderPath(PY_ROOT)).toBe(blenderPath(String(PY_ROOT)))
