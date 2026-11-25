@@ -50,7 +50,7 @@ export interface HandshakeHost<C extends HandshakeConnection> {
 
 export interface HandshakeHostOptions {
   heartbeatMs: number
-  /** Test override; production uses the value generated from config/gateway.json. */
+  /** Test override; production uses the value generated from contracts/source/protocol.json. */
   settingsAckTimeoutMs?: number
 }
 

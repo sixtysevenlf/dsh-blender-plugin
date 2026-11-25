@@ -150,7 +150,7 @@
       "expected": {
         "ok": false,
         "messages": [
-          "fallback.kind is not in config/availability.json: broken"
+          "fallback.kind is not in contracts/source/availability.json: broken"
         ]
       }
     },

@@ -1,6 +1,6 @@
 """Shared availability failure envelope (spec: every failure answers four questions).
 
-config/availability.json is the single source for the stage enum, the required
+contracts/source/availability.json is the single source for the stage enum, the required
 fields, the fallback kinds and the diagnostic budgets; availability_schema.py is
 generated from it. The Gateway is TypeScript, but the add-on and Python-side
 dispatch also need to emit and validate the same shape.
@@ -65,7 +65,7 @@ def validate_availability_envelope(value: Any) -> list[str]:
     if not isinstance(stage, str) or not stage.strip():
         violations.append("stage is missing")
     elif stage not in AVAILABILITY_STAGES:
-        violations.append(f"stage is not in config/availability.json: {stage}")
+        violations.append(f"stage is not in contracts/source/availability.json: {stage}")
     for field in AVAILABILITY_REQUIRED_FIELDS:
         if field in ("fallback", "evidence"):
             continue
@@ -80,7 +80,7 @@ def validate_availability_envelope(value: Any) -> list[str]:
         if not isinstance(kind, str) or not kind.strip():
             violations.append("fallback.kind is missing")
         elif kind not in AVAILABILITY_FALLBACK_KINDS:
-            violations.append(f"fallback.kind is not in config/availability.json: {kind}")
+            violations.append(f"fallback.kind is not in contracts/source/availability.json: {kind}")
         summary = fallback.get("summary")
         if not isinstance(summary, str) or not summary.strip():
             violations.append("fallback.summary is missing")

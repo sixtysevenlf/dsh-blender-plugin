@@ -45,7 +45,7 @@ def test_missing_field_and_unknown_stage_are_rejected():
     ]
 
     unknown = availability.availability_failure("nope", "root", "fix", "unavailable fallback")
-    assert "stage is not in config/availability.json: nope" in (
+    assert "stage is not in contracts/source/availability.json: nope" in (
         availability.validate_availability_envelope(unknown)
     )
 

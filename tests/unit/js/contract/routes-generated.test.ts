@@ -59,7 +59,7 @@ afterAll(() => {
 })
 
 describe('generated route tables', () => {
-  it('keeps the checked-in tables fresh against config/routing.json', () => {
+  it('keeps the checked-in tables fresh against contracts/source/dispatch.json', () => {
     const result = check(PACKAGE)
     expect(result.status).toBe(0)
     expect(result.report?.ok).toBe(true)

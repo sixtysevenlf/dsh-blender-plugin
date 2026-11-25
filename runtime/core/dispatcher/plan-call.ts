@@ -1,4 +1,4 @@
-// plan/qc/audit 前缀路由（由 config/routing.json 生成表驱动）
+// plan/qc/audit 前缀路由（由 contracts/source/dispatch.json 生成表驱动）
 import { WIN_TMP, blenderJoin } from '../../paths.js'
 import { extractLoop } from '../output/index.js'
 import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
@@ -210,7 +210,7 @@ async function handleRender(
   )
 }
 
-/** 按生成行的 kind 选择调用形态；api/strip/sub/preload/timeout 一律来自 config/routing.json。 */
+/** 按生成行的 kind 选择调用形态；api/strip/sub/preload/timeout 一律来自 contracts/source/dispatch.json。 */
 export async function handleRoute(
   E: PlanCallDeps,
   route: GuiRoute,

@@ -1,6 +1,6 @@
 // Settings channel: the host builds one object, the add-on applies it and answers
 // with `settings_ack`. Everything here is shared contract — the schema literal is
-// generated from config/gateway.json so host and add-on cannot drift.
+// generated from contracts/source/protocol.json so host and add-on cannot drift.
 //
 // Two rules that the rest of the transport relies on:
 //   * the manifest describes the *layout* (`<domain>/<module>.py` or
@@ -281,7 +281,7 @@ interface SchemaError {
   message: string
 }
 
-/** Minimal JSON-Schema walker for the subset config/gateway.json uses. */
+/** Minimal JSON-Schema walker for the subset contracts/source/protocol.json uses. */
 function checkNode(schema: unknown, value: unknown, at: string): SchemaError | null {
   const node = nodeOf(schema)
   const type = node.type
@@ -366,7 +366,7 @@ export type SettingsValidation =
     }
 
 const SETTINGS_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），或在 config/gateway.json 修正 settings.schema 后重新生成。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），或在 contracts/source/protocol.json 修正 settings.schema 后重新生成。'
 
 /** Validate an outgoing payload (and a handshake that claims to be one). */
 export function validateSettings(value: unknown): SettingsValidation {

@@ -2,9 +2,9 @@
 // @ts-check
 /**
  * scripts/check-availability-schema.mjs — verify the generated availability
- * constants match config/availability.json.
+ * constants match contracts/source/availability.json.
  *
- * config/availability.json is the single source for stages, envelope fields,
+ * contracts/source/availability.json is the single source for stages, envelope fields,
  * fallback kinds and diagnostic budgets. scripts/gen-availability.mjs renders
  * the TypeScript and Python constants; this gate fails when a generated file is
  * missing, stale, or hand-edited.

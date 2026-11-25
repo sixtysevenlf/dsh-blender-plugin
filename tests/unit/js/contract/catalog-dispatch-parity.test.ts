@@ -213,7 +213,7 @@ describe('catalog <-> Python dispatch parity', () => {
     }
   })
 
-  it('keeps config/routing.json pointed at the same per-family address and family set', () => {
+  it('keeps contracts/source/dispatch.json pointed at the same per-family address and family set', () => {
     const routingFamilies = new Set<string>()
     for (const route of ROUTING.routes as any[]) {
       routingFamilies.add(route.family)

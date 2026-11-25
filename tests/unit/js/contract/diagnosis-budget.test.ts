@@ -13,7 +13,7 @@ import {
 } from '../../../../runtime/core/engine-api/doctor.js'
 
 describe('first-call diagnosis budgets', () => {
-  it('locks the config/availability.json budgets', () => {
+  it('locks the contracts/source/availability.json budgets', () => {
     expect(AVAILABILITY_BUDGETS_MS).toEqual({
       config: 100,
       session: 100,

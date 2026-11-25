@@ -23,7 +23,7 @@ const CONFIG = JSON.parse(
 )
 
 describe('availability contract', () => {
-  it('keeps the generated constants in step with config/availability.json', () => {
+  it('keeps the generated constants in step with contracts/source/availability.json', () => {
     expect(AVAILABILITY_STAGES).toEqual(CONFIG.stages)
     expect(AVAILABILITY_REQUIRED_FIELDS).toEqual(CONFIG.requiredFields)
     expect(AVAILABILITY_FALLBACK_KINDS).toEqual(CONFIG.fallbackKinds)
@@ -64,7 +64,7 @@ describe('availability contract', () => {
         fallback: { kind: 'unavailable', summary: 'z' },
         evidence: {},
       }),
-    ).toContain('stage is not in config/availability.json: unknown')
+    ).toContain('stage is not in contracts/source/availability.json: unknown')
   })
 
   it('normalizes a legacy route failure into the same envelope', () => {
@@ -98,6 +98,6 @@ describe('availability contract', () => {
         fallback: { kind: 'guess', summary: 'z' },
         evidence: {},
       }),
-    ).toContain('fallback.kind is not in config/availability.json: guess')
+    ).toContain('fallback.kind is not in contracts/source/availability.json: guess')
   })
 })

@@ -3,7 +3,7 @@
 /**
  * scripts/check-gateway-schema.mjs — verify the generated Gateway constants are fresh.
  *
- * config/gateway.json is the single handshake source; scripts/gen-gateway-schema.mjs
+ * contracts/source/protocol.json is the single handshake source; scripts/gen-gateway-schema.mjs
  * renders the TypeScript and Python constants. This gate fails when a generated
  * file is missing, stale after a schema edit, or hand-edited.
  */

@@ -11,7 +11,7 @@ module (no import, no bpy) and prints the key set of each python table as JSON:
 
 Exit code 0 only when every table resolved to a literal key list. The JS parity
 test (tests/unit/js/contract/catalog-dispatch-parity.test.ts) consumes this output
-and diffs it against runtime/catalog/data.generated.ts and config/routing.json.
+and diffs it against runtime/catalog/data.generated.ts and contracts/source/dispatch.json.
 
 Usage: python scripts/catalog_dispatch_keys.py [repo-root]
 """

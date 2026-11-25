@@ -24,7 +24,7 @@ const dispatchSource =
   readTree(pkgPath('runtime', 'core', 'dispatcher'), '.ts') +
   fs.readFileSync(pkgPath('runtime', 'core', 'plan-dispatch.ts'), 'utf8')
 
-// 3.1：路由表只带地址（addr），前缀来自 config/routing.json。家族前缀可能比路由前缀
+// 3.1：路由表只带地址（addr），前缀来自 contracts/source/dispatch.json。家族前缀可能比路由前缀
 // 多一个下划线（qc_render_ / 路由 prefix "qc_render" + strip），所以按路由前缀结构判断。
 async function routePrefixes(): Promise<string[]> {
   const mod = await import('../../../../runtime/core/dispatcher/routes.generated.js')

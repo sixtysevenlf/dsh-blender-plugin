@@ -304,7 +304,7 @@ walkSource(path.join(ROOT, 'shared'), rawBudgetFiles, ['.ts'])
 walkSource(path.join(ROOT, 'blender', 'addon'), rawBudgetFiles, ['.py'])
 const addonBudgetFiles = rawBudgetFiles.filter((file) => rel(file).startsWith('blender/addon/'))
 if (addonBudgetFiles.length === 0) failures.push('blender/addon 未扫描到任何 .py 文件')
-// 生成文件（头行声明 AUTO-GENERATED）是 config/routing.json 的派生产物，由
+// 生成文件（头行声明 AUTO-GENERATED）是 contracts/source/dispatch.json 的派生产物，由
 // routes gate row 校验新鲜度；它们不是手工生产源码，不参与行预算，否则每次扩表
 // 都要改一次脚本白名单。
 const GENERATED_HEADER = '// AUTO-GENERATED FILE'

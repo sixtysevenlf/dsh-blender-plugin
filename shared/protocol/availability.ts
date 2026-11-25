@@ -1,7 +1,7 @@
 /**
  * Failure envelope shared by every model-facing tool and Gateway route.
  *
- * config/availability.json is the single source for the stage enum, required
+ * contracts/source/availability.json is the single source for the stage enum, required
  * fields, fallback kinds and diagnostic budgets; the generated constants are
  * rendered next to this file by scripts/gen-availability.mjs.
  */
@@ -94,7 +94,7 @@ export function validateAvailabilityEnvelope(value: unknown): string[] {
   const stage = value.stage
   if (!isNonEmptyString(stage)) violations.push('stage is missing')
   else if (!(AVAILABILITY_STAGES as readonly string[]).includes(stage))
-    violations.push('stage is not in config/availability.json: ' + stage)
+    violations.push('stage is not in contracts/source/availability.json: ' + stage)
   for (const field of AVAILABILITY_REQUIRED_FIELDS) {
     if (field === 'stage' || field === 'fallback' || field === 'evidence') continue
     if (!isNonEmptyString(value[field])) violations.push(field + ' must be a non-empty string')
@@ -106,14 +106,14 @@ export function validateAvailabilityEnvelope(value: unknown): string[] {
     const kind = fallback.kind
     if (!isNonEmptyString(kind)) violations.push('fallback.kind is missing')
     else if (!(AVAILABILITY_FALLBACK_KINDS as readonly string[]).includes(kind))
-      violations.push('fallback.kind is not in config/availability.json: ' + kind)
+      violations.push('fallback.kind is not in contracts/source/availability.json: ' + kind)
     if (!isNonEmptyString(fallback.summary)) violations.push('fallback.summary is missing')
   }
   if (!isRecord(value.evidence)) violations.push('evidence must be an object')
   return violations
 }
 
-/** Budget for one diagnostic stage; config/availability.json is the source. */
+/** Budget for one diagnostic stage; contracts/source/availability.json is the source. */
 export function availabilityBudgetMs(stage: AvailabilityStage): number {
   return AVAILABILITY_BUDGETS_MS[stage]
 }
