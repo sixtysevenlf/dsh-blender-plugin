@@ -91,8 +91,12 @@ export function legacyWorkDirs(): string[] {
   return probeLegacyWorkDirs()
 }
 
-export function blenderPath(p: unknown, blenderExe: unknown = CFG.blenderExe): string {
-  return platformBlenderPath(p, blenderExe)
+export function blenderPath(
+  p: unknown,
+  blenderExe: unknown = CFG.blenderExe,
+  wsl: boolean = IS_WSL,
+): string {
+  return platformBlenderPath(p, blenderExe, wsl)
 }
 
 export function describeConfig(over: { httpPort?: number | string } = {}) {

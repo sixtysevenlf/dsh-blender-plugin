@@ -10,7 +10,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { blenderPath } from '../config.js'
+import { CFG, IS_WSL, blenderPath } from '../config.js'
 import { ENV_SETTINGS, PY_ROOT } from '../paths.js'
 import type { EnvSettings } from '../paths.js'
 import {
@@ -234,7 +234,7 @@ function compactCapture(value: CaptureDefaults): Record<string, unknown> {
 
 export function buildSettings(root: string = PY_ROOT): SettingsBuild {
   const built = buildManifest(path.join(root, 'dsh_blender_runtime'))
-  const mapped = blenderPath(root)
+  const mapped = blenderPath(root, CFG.blenderExe, IS_WSL)
   const settings: SettingsPayload = {
     runtime: {
       root: mapped,

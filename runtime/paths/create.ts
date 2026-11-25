@@ -38,6 +38,8 @@ export interface RuntimePaths {
     viewPngWsl: string
   }
   ADDRESS: { host: string; port: number }
+  /** Host path -> the form the Blender process sees (drive letter or UNC). */
+  toBlenderPath(p: string): string
   WIN_TMP: string
   WSL_TMP: string
   LIVE_PNG_WIN: string

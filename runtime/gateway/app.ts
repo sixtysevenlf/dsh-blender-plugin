@@ -137,7 +137,11 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
   // disabled (queue rows still serve renders, just uncached).
   const jobQueue = createGatewayJobQueue(
     sessionRegistry,
-    undefined,
+    new SpawnJobExecutor({
+      blenderExe: runtime.config.blenderExe || undefined,
+      mapPath: runtime.paths.toBlenderPath,
+      pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
+    }),
     homeLayout.ok ? undefined : null,
   )
   const E: HttpRouteDeps = {

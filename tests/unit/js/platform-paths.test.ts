@@ -199,9 +199,14 @@ describe('macOS branch (runs only on macOS)', () => {
 // the runtime uses, and a wrong address must fail on the host side.
 describe('module loading uses the Blender-side package root (issue #94)', () => {
   it('emits sys.path + import with the mapped root for one or many addresses', async () => {
-    const { pyImportExpr, pyPreloadExpr } = await import('../../../runtime/core/kernel/api.js')
+    const { createPySource } = await import('../../../runtime/kernel/python-source.js')
     const { PY_ROOT } = await import('../../../runtime/paths.js')
     const { blenderPath } = await import('../../../runtime/config.js')
+    const { pyImportExpr, pyPreloadExpr } = createPySource({
+      pyRoot: PY_ROOT,
+      blenderExe: null,
+      isWsl: false,
+    })
     const expr = pyImportExpr('core.perf')
     expect(expr).toContain('sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT)) + ')')
     expect(expr).toContain('import dsh_blender_runtime.core.perf')
@@ -211,7 +216,9 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
   })
 
   it('rejects bare names and _impl addresses with the address table', async () => {
-    const { pyImportExpr } = await import('../../../runtime/core/kernel/api.js')
+    const { createPySource } = await import('../../../runtime/kernel/python-source.js')
+    const { PY_ROOT } = await import('../../../runtime/paths.js')
+    const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
     expect(() => pyImportExpr('qc')).toThrow(/<domain>\.<module>/)
     expect(() => pyImportExpr('render.qc_impl')).toThrow(/实现包/)
     expect(() => pyImportExpr('render.nope')).toThrow(/未知的 Python 模块地址/)

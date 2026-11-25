@@ -5,7 +5,7 @@ import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import { winToWsl } from '../../config/platform.js'
 import { createRuntimeEnv } from '../../app-context.js'
 import type { RuntimeEnv } from '../../app-context.js'
-import { kernelBootstrap } from '../../kernel/python-source.js'
+import { createPySource, kernelBootstrap } from '../../kernel/python-source.js'
 import { isWsl } from '../../config/platform.js'
 import { launchBlender } from '../../launch/index.js'
 import { gatewayInstances } from '../../transport/addon-ws.js'
@@ -81,6 +81,13 @@ export function createEngineContext(opts: EngineOptions = {}): EngineContext {
       isWsl: isWsl(),
     }),
   }
+  const pySource = createPySource({
+    pyRoot: paths.PY_ROOT,
+    blenderExe: config.blenderExe,
+    isWsl: isWsl(),
+  })
+  E.pyImportExpr = pySource.pyImportExpr
+  E.pyPreloadExpr = pySource.pyPreloadExpr
   return { addon, E, metrics, readRenderFlag, runtime }
 }
 

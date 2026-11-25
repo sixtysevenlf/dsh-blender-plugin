@@ -296,7 +296,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-core' } },
-              allow: { to: { element: { types: ['runtime-config'] } } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
             },
             {
               from: { element: { type: 'runtime-gateway' } },

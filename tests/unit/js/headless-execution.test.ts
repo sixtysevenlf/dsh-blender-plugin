@@ -26,7 +26,10 @@ vi.mock('../../../runtime/staging.js', () => ({
   },
 }))
 
-import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
+import { createPySource } from '../../../runtime/kernel/python-source.js'
+import { PY_ROOT } from '../../../runtime/paths.js'
+
+const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
 
 class FakeChild extends EventEmitter {

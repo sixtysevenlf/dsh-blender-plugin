@@ -9,6 +9,10 @@ import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/core/qu
 import { JobSurface, callerFromHeaders } from '../../../runtime/core/queue/handler.js'
 import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
+import { createPySource } from '../../../runtime/kernel/python-source.js'
+import { PY_ROOT } from '../../../runtime/paths.js'
+
+const { pyPreloadExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 
 const main = (over: Partial<CallerIdentity> = {}): CallerIdentity => ({
   hostId: 'host-a',
@@ -384,6 +388,8 @@ describe('3.1 queue executor command shape', () => {
     const { args } = buildJobArgs(
       record('headless', { script: 'print(1)', preload: 'render.view, core.perf' }),
       dir,
+      undefined,
+      pyPreloadExpr,
     )
     const expr = args[args.indexOf('--python-expr') + 1]
     expect(expr).toContain('sys.path.insert(0,')
@@ -391,7 +397,12 @@ describe('3.1 queue executor command shape', () => {
     expect(args.indexOf('--python-expr')).toBeLessThan(args.indexOf('--python'))
     // A bare name (or an injection attempt) is rejected before Blender starts.
     expect(() =>
-      buildJobArgs(record('headless', { script: 'print(1)', preload: 'numpy, os' }), dir),
+      buildJobArgs(
+        record('headless', { script: 'print(1)', preload: 'numpy, os' }),
+        dir,
+        undefined,
+        pyPreloadExpr,
+      ),
     ).toThrow(/<domain>\.<module>/)
   })
 
@@ -407,6 +418,7 @@ describe('3.1 queue executor command shape', () => {
     const executor = new SpawnJobExecutor({
       blenderExe: 'blender',
       tempRoot: root,
+      pyPreloadExpr,
       spawnImpl: ((_exe: string, args: string[]) => {
         spawnArgs = args
         process.nextTick(() => {

@@ -62,6 +62,7 @@ describe('render passes: fixed executor entry (5.2)', () => {
         outdir,
       }),
       dir,
+      blenderPath,
     )
     const scriptPath = path.join(dir, 'render_passes.py')
     const configPath = path.join(dir, 'render-config.json')

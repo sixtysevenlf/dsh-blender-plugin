@@ -92,7 +92,7 @@
 **2.3a Scope**：`runtime/paths/create.ts`（新增 `toBlenderPath`）、`runtime/kernel/{api,python-source}.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/queue/{job-args,spawn-executor,render-output}.ts`、`runtime/execution/{jobs,headless,workers}` 中传入表达式/映射函数的调用点、`runtime/gateway/app.ts`（构造 `SpawnJobExecutor` 时传 `runtime.paths.toBlenderPath`）、`tests/unit/js/paths-characterization.test.ts`。
 **2.3a Out**：不改 settings/display/http；不删 config.ts/paths.ts 的导出。
 
-- [ ] 2.3a Python 源码与路径映射：`createPySource({pyRoot,blenderExe,isWsl})` 返回 `pyImportExpr`/`pyPreloadExpr`，由 `assemble` 绑定进 `E`；`RuntimePaths.toBlenderPath` 由 `createPaths` 提供；`headlessArgs` 的 preload 表达式改为显式参数；`spawn-executor` 的 `mapPath` 默认 identity；`render-output` 接收映射函数。验证：`rg "blenderPath\(" runtime --glob '!runtime/config/**'` 无单参调用；`rg "pyPreloadExpr\(\[" runtime` 只命中绑定处；paths-characterization 键集更新后相等；`npm run typecheck`、`npm run gate --only unit` 绿。
+- [x] 2.3a Python 源码与路径映射：`createPySource({pyRoot,blenderExe,isWsl})` 返回 `pyImportExpr`/`pyPreloadExpr`，由 `assemble` 绑定进 `E`；`RuntimePaths.toBlenderPath` 由 `createPaths` 提供；`headlessArgs` 的 preload 表达式改为显式参数；`spawn-executor` 的 `mapPath` 默认 identity；`render-output` 接收映射函数。验证：`rg "blenderPath\(" runtime --glob '!runtime/config/**'` 无单参调用；`rg "pyPreloadExpr\(\[" runtime` 只命中绑定处；paths-characterization 键集更新后相等；`npm run typecheck`、`npm run gate --only unit` 绿。
 
 **2.3b Scope**：`runtime/settings-values.ts`、`runtime/transport/{settings,addon-ws,addon-handshake-host}.ts`、`runtime/display/{provider,prerequisites,win-hidden-desktop,linux-xvfb-virtualgl}.ts`、`runtime/core/sessions/registry.ts`、`runtime/gateway/app.ts`、`tests/unit/js/contract/settings-payload.test.ts`、display 相关单测。
 **2.3b Out**：不改 http、不改路由、不改租约；不删 config.ts/paths.ts。

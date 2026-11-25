@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { IS_WIN, blenderPath } from '../../config.js'
+import { IS_WIN } from '../../config.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
 import { BLENDER_EXE } from '../../paths.js'
@@ -23,14 +23,14 @@ import {
 } from './job-args.js'
 import { RenderOutputError, resolveRenderOutput } from './render-output.js'
 import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from './types.js'
-
 export interface SpawnExecutorOptions {
   blenderExe?: string
   now?: () => number
   tempRoot?: string
   spawnImpl?: typeof spawn
+  mapPath?: (p: string) => string
+  pyPreloadExpr?: (addrs: readonly unknown[]) => string
 }
-
 const MAX_LOG = 262144
 const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 
@@ -157,12 +157,12 @@ function writePassEntry(
   return { scriptPath, configPath }
 }
 
-/** Headless: one fresh `blender -b` per job, the caller's script is the only entry. */
-/** Exported for contract tests: render and headless use one fixed internal entry. */
+/** Headless: one fresh `blender -b`; exported for contract tests. */
 export function buildJobArgs(
   job: JobRecord,
   tempDir: string,
-  mapPath: (p: string) => string = blenderPath,
+  mapPath: (p: string) => string = (p: string): string => p,
+  pyPreloadExpr?: (addrs: readonly unknown[]) => string,
 ): { args: string[]; outdir: string | null } {
   const params = job.params
   const outdir = asString(params.outdir) || null
@@ -190,6 +190,7 @@ export function buildJobArgs(
       output: params.output,
       outdir,
       fallbackDir: path.join(workRoot(), 'renders', job.id),
+      mapPath,
     })
     const args: string[] = []
     if (file) args.push(mapPath(file))
@@ -220,7 +221,7 @@ export function buildJobArgs(
     return { args, outdir: plan.hostOutdir }
   }
   if (outdir) ensureDir(outdir)
-  return { args: headlessArgs(params, tempDir, mapPath), outdir }
+  return { args: headlessArgs(params, tempDir, mapPath, pyPreloadExpr), outdir }
 }
 
 function removeTempDir(dir: string | null): void {
@@ -237,7 +238,7 @@ function prepare(job: JobRecord, spawnOptions: SpawnExecutorOptions): Prepared {
   ensureDir(tempRoot)
   const tempDir = fs.mkdtempSync(path.join(tempRoot, 'dsh-job-'))
   try {
-    const built = buildJobArgs(job, tempDir)
+    const built = buildJobArgs(job, tempDir, spawnOptions.mapPath, spawnOptions.pyPreloadExpr)
     return { ...built, tempDir }
   } catch (e) {
     // A rejected submission must not leave a dsh-job-* directory behind.

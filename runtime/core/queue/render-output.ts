@@ -11,7 +11,7 @@
 // combinations where those two cannot be the same directory.
 import fs from 'node:fs'
 import path from 'node:path'
-import { IS_WIN, blenderPath } from '../../config.js'
+import { IS_WIN } from '../../config.js'
 
 const CONTRACT_FIX =
   'Pass output as an absolute host path (D:/out/frame_####) or as "//relative/to/the.blend" (//render/frame_####), and leave outdir unset or equal to that directory.'
@@ -34,6 +34,8 @@ export interface RenderOutputRequest {
   outdir?: unknown
   /** Where a job without an explicit output writes: a persistent, host-side directory. */
   fallbackDir: string
+  /** Host path -> Blender-visible path (defaults to identity). */
+  mapPath?: (p: string) => string
 }
 
 export interface RenderOutputPlan {
@@ -45,7 +47,7 @@ export interface RenderOutputPlan {
 
 const str = (value: unknown): string => (value === undefined || value === null ? '' : String(value))
 const stripSep = (p: string): string => p.replace(/[\\/]+$/, '')
-const withSep = (p: string): string => blenderPath(p) + '/'
+const withSep = (p: string, mapPath: (p: string) => string): string => mapPath(p) + '/'
 const isAbsoluteHost = (p: string): boolean =>
   path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p) || p.slice(0, 2) === '\\\\'
 
@@ -98,7 +100,7 @@ function relativePlan(output: string, file: string): RenderOutputPlan {
   }
 }
 
-function absolutePlan(output: string): RenderOutputPlan {
+function absolutePlan(output: string, mapPath: (p: string) => string): RenderOutputPlan {
   if (!isAbsoluteHost(output))
     throw new RenderOutputError(
       'output="' +
@@ -110,9 +112,9 @@ function absolutePlan(output: string): RenderOutputPlan {
   // (frame_####, frame-, frame) is a file prefix: Blender appends the frame
   // number, so the collector walks its parent directory — never the prefix.
   if (!/[\\/]$/.test(output))
-    return { blenderOutput: blenderPath(output), hostOutdir: path.dirname(output) }
+    return { blenderOutput: mapPath(output), hostOutdir: path.dirname(output) }
   const dir = stripSep(output)
-  return { blenderOutput: withSep(dir), hostOutdir: dir }
+  return { blenderOutput: withSep(dir, mapPath), hostOutdir: dir }
 }
 
 function sameDir(a: string, b: string): boolean {
@@ -139,16 +141,17 @@ function reconcile(plan: RenderOutputPlan, outdir: string): RenderOutputPlan {
 }
 
 export function resolveRenderOutput(req: RenderOutputRequest): RenderOutputPlan {
+  const mapPath = req.mapPath || ((p: string): string => p)
   const output = str(req.output).trim()
   const outdir = str(req.outdir).trim()
   const plan = !output
     ? {
-        blenderOutput: withSep(stripSep(outdir) || req.fallbackDir),
+        blenderOutput: withSep(stripSep(outdir) || req.fallbackDir, mapPath),
         hostOutdir: stripSep(outdir) || req.fallbackDir,
       }
     : output.startsWith('//')
       ? relativePlan(output, str(req.file))
-      : absolutePlan(output)
+      : absolutePlan(output, mapPath)
   const resolved = reconcile(plan, outdir)
   ensureHostDir(resolved.hostOutdir)
   return resolved

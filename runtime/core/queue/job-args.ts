@@ -2,7 +2,6 @@
 // parsing, headless CLI assembly, and the string coercion they share.
 import fs from 'node:fs'
 import path from 'node:path'
-import { pyPreloadExpr } from '../kernel/api.js'
 
 export function asString(value: unknown): string {
   return value === undefined || value === null ? '' : String(value)
@@ -98,6 +97,7 @@ export function headlessArgs(
   params: Record<string, unknown>,
   tempDir: string,
   mapPath: (p: string) => string = (p: string): string => p,
+  preloadExpr?: (addrs: readonly unknown[]) => string,
 ): string[] {
   const args: string[] = []
   const file = asString(params.file)
@@ -115,7 +115,11 @@ export function headlessArgs(
     .split(/[,\s]+/)
     .map((m) => m.trim())
     .filter(Boolean)
-  if (preload.length) args.push('--python-expr', pyPreloadExpr(preload))
+  if (preload.length) {
+    if (!preloadExpr)
+      throw new JobParamError('preload requires a runtime preload expression', 'preload')
+    args.push('--python-expr', preloadExpr(preload))
+  }
   const scriptFile = asString(params.script_file)
   if (scriptFile) args.push('--python', scriptFile)
   else if (script) args.push('--python', scriptPath)

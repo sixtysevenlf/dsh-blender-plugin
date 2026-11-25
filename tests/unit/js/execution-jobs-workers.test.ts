@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
+import { createPySource } from '../../../runtime/kernel/python-source.js'
+
+const { pyImportExpr } = createPySource({
+  pyRoot: path.resolve('blender/python'),
+  blenderExe: null,
+  isWsl: false,
+})
 import { createJobsApi } from '../../../runtime/execution/jobs/index.js'
 import { createWorkersApi } from '../../../runtime/execution/workers/index.js'
 

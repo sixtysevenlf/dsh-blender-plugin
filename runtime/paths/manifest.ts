@@ -47,3 +47,34 @@ export function pyAddressNames(manifest: PyModuleManifest): string[] {
 export function pyModuleNames(manifest: PyModuleManifest): string[] {
   return Object.keys(manifest.modules).sort()
 }
+
+/** `<domain>.<module>` address -> full module name; unknown/invalid addresses throw. */
+export function moduleNameOf(manifest: PyModuleManifest, addr: unknown): string {
+  const s = String(addr ?? '').trim()
+  const parts = s.split('.')
+  if (parts.length !== 2 || !parts[0] || !parts[1])
+    throw new Error(
+      'Python 模块地址要写成 "<domain>.<module>"（例："render.qc"），收到：' + JSON.stringify(addr),
+    )
+  const [domain, name] = parts
+  if (name.endsWith('_impl')) throw new Error('Python 模块地址不能指向实现包：' + s)
+  if (manifest.nonAddresses.includes(name))
+    throw new Error(
+      'Python 模块 ' +
+        s +
+        ' 不是地址模块（modules.json nonAddresses）：它没有模块级 API，不能 K.api/preload。',
+    )
+  if (manifest.modules[name] !== domain)
+    throw new Error(
+      '未知的 Python 模块地址：' +
+        s +
+        '（modules.json 未登记；可用：' +
+        Object.keys(manifest.modules)
+          .filter((n) => !n.endsWith('_impl'))
+          .sort()
+          .map((n) => manifest.modules[n] + '.' + n)
+          .join(', ') +
+        '）',
+    )
+  return 'dsh_blender_runtime.' + domain + '.' + name
+}

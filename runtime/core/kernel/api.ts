@@ -1,7 +1,8 @@
 import fs from 'node:fs'
-import { PY_MODULE_DOMAIN, PY_NON_ADDRESSES, PY_ROOT, pyModuleFile } from '../../paths.js'
+import { PY_MODULE_DOMAIN, PY_NON_ADDRESSES, pyModuleFile } from '../../paths.js'
+import { moduleNameOf } from '../../paths/manifest.js'
 import { slipFixPath } from '../output/index.js'
-import { blenderPath, winToWsl, wslToWin } from '../../config.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
 import type { AddonClient } from '../../transport/probes.js'
 
 /**
@@ -35,56 +36,16 @@ export function readScriptPath(p: unknown): { win: string; wsl: string } {
 
 /** 模块地址（`<domain>.<module>`）→ 完整模块名；未知/非法地址直接报错。 */
 export function pyModuleNameOf(addr: unknown): string {
-  const s = String(addr ?? '').trim()
-  const parts = s.split('.')
-  if (parts.length !== 2 || !parts[0] || !parts[1])
-    throw new Error(
-      'Python 模块地址要写成 "<domain>.<module>"（例："render.qc"），收到：' + JSON.stringify(addr),
-    )
-  const [domain, name] = parts
-  if (name.endsWith('_impl')) throw new Error('Python 模块地址不能指向实现包：' + s)
-  if (PY_NON_ADDRESSES.includes(name))
-    throw new Error(
-      'Python 模块 ' +
-        s +
-        ' 不是地址模块（modules.json nonAddresses）：它没有模块级 API，不能 K.api/preload。',
-    )
-  if (PY_MODULE_DOMAIN[name] !== domain)
-    throw new Error(
-      '未知的 Python 模块地址：' +
-        s +
-        '（modules.json 未登记；可用：' +
-        Object.keys(PY_MODULE_DOMAIN)
-          .filter((n) => !n.endsWith('_impl'))
-          .sort()
-          .map((n) => PY_MODULE_DOMAIN[n] + '.' + n)
-          .join(', ') +
-        '）',
-    )
-  return 'dsh_blender_runtime.' + domain + '.' + name
-}
-
-/**
- * 非握手进程（headless / 子进程 / worker）自装包根用的一行 Python：
- * `--python-expr "import sys;sys.path.insert(0,<包根>);import dsh_blender_runtime.<d>.<m>"`。
- * 包根按 Blender 进程侧的形态给（Windows 盘符或 UNC），字符串用 JSON 转义（对 Python 也合法）。
- * 地址先按 modules.json 校验：拼错的 preload 在宿主侧就报，而不是在 Blender 里变成
- * ImportError 或（更糟）静默少装一个模块。
- */
-export function pyPreloadExpr(addrs: readonly unknown[]): string {
-  const names = addrs.map((a) => pyModuleNameOf(a))
-  if (!names.length) throw new Error('preload 列表为空')
-  return (
-    'import sys;sys.path.insert(0,' +
-    JSON.stringify(blenderPath(PY_ROOT)) +
-    ');import ' +
-    names.join(', ')
+  return moduleNameOf(
+    {
+      version: 0,
+      domains: [],
+      modules: PY_MODULE_DOMAIN,
+      nonAddresses: PY_NON_ADDRESSES,
+      packages: [],
+    },
+    addr,
   )
-}
-
-/** 单个地址版本（作业/ worker 前导最常用）。 */
-export function pyImportExpr(addr: unknown): string {
-  return pyPreloadExpr([addr])
 }
 
 export async function sceneEpoch(deps: KernelIoDeps): Promise<unknown> {
@@ -110,8 +71,6 @@ export function createKernelInternals(E: KernelDeps) {
     readModuleSource,
     readScriptPath,
     pyModuleNameOf,
-    pyImportExpr,
-    pyPreloadExpr,
     sceneEpoch: () => sceneEpoch(d),
   }
 }

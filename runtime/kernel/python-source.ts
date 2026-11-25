@@ -1,8 +1,41 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { blenderPath } from '../config/platform.js'
+import { moduleNameOf, readPyManifest } from '../paths/manifest.js'
+
+export interface PySource {
+  pyImportExpr(addr: unknown): string
+  pyPreloadExpr(addrs: readonly unknown[]): string
+}
+
+/** Build the two preload expressions once the runtime paths are known. */
+export function createPySource(input: {
+  pyRoot: string
+  blenderExe: string | null
+  isWsl: boolean
+}): PySource {
+  const manifest = readPyManifest(
+    JSON.parse(
+      fs.readFileSync(path.join(input.pyRoot, 'dsh_blender_runtime', 'modules.json'), 'utf8'),
+    ),
+  )
+  const preload = (addrs: readonly unknown[]): string => {
+    const names = addrs.map((a) => moduleNameOf(manifest, a))
+    if (!names.length) throw new Error('preload 列表为空')
+    return (
+      'import sys;sys.path.insert(0,' +
+      JSON.stringify(blenderPath(input.pyRoot, input.blenderExe, input.isWsl)) +
+      ');import ' +
+      names.join(', ')
+    )
+  }
+  return { pyImportExpr: (addr) => preload([addr]), pyPreloadExpr: preload }
+}
+
 /**
  * Python source builders: the persistent kernel bootstrap, the GPU prelude and
  * the act wrapper. The bootstrap receives its paths from the caller.
  */
-import { blenderPath } from '../config/platform.js'
 import type { EnvSettings } from '../paths/create.js'
 
 export type { EnvSettings }

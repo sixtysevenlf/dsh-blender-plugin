@@ -125,5 +125,5 @@ export const pyModuleExists = CREATED.pyModuleExists
  * WSL: wslToWin; macOS and native Linux: identity.
  */
 export function blenderJoin(...parts: string[]): string {
-  return blenderPath(path.join(...parts))
+  return blenderPath(path.join(...parts), CFG.blenderExe, IS_WSL)
 }

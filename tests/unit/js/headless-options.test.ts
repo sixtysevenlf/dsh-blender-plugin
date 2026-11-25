@@ -7,7 +7,10 @@ import {
 // split headless options into phases; these direct assertions pin the
 // engine/GPU prelude and the preload module assembly without spawning Blender.
 
-import { pyImportExpr } from '../../../runtime/core/kernel/api.js'
+import { createPySource } from '../../../runtime/kernel/python-source.js'
+import { PY_ROOT } from '../../../runtime/paths.js'
+
+const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 
 const deps = { pyImportExpr } as any
 
