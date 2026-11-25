@@ -122,7 +122,7 @@
 **2.6 Scope**：`runtime/paths.ts`（删除）、`scripts/check-runtime-layout.mjs`、`tests/expected-fail.json`、`docs/architecture.md`。
 **2.6 Out**：不动 S4/S5；不改公开计数。
 
-- [ ] 2.6 删除 runtime/paths.ts 并收尾路径侧：`check-runtime-layout.mjs:41-43` 的 runtime/paths.ts 硬编码改为 `paths/manifest.ts`；移除 runtime-layout 的 2 条 expected-fail；更新 `docs/architecture.md` 路径小节。验证：解析器确认指向 paths.ts 的 import 为 0；`rg "export const (PATHS|WIN_TMP|BLENDER_EXE)"` 无命中；`npm run gate` 绿；`node scripts/checks/test-layers.mjs --check` 无新增。
+- [x] 2.6 删除 runtime/paths.ts 并收尾路径侧：`check-runtime-layout.mjs:41-43` 的 runtime/paths.ts 硬编码改为 `paths/manifest.ts`；移除 runtime-layout 的 2 条 expected-fail；更新 `docs/architecture.md` 路径小节。验证：解析器确认指向 paths.ts 的 import 为 0；`rg "export const (PATHS|WIN_TMP|BLENDER_EXE)"` 无命中；`npm run gate` 绿；`node scripts/checks/test-layers.mjs --check` 无新增。
 
 ## 3. S3 路径边界（已并入 §2 的 2.2/2.5/2.6）
 

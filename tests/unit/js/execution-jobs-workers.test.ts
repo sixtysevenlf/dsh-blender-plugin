@@ -11,6 +11,7 @@ const TEST_PATHS = {
   USER_CONFIG_WIN: 'C:/fake/user-config',
   USER_SCRIPTS_WIN: 'C:/fake/user-scripts',
   blenderJoin: (...parts: string[]) => parts.join('/'),
+  pyModuleEntry: () => ({ file: 'C:/fake/worker.py' }),
 } as any
 const { pyImportExpr } = createPySource({
   pyRoot: path.resolve('blender/python'),
@@ -81,17 +82,6 @@ vi.mock('../../../runtime/config/platform.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../runtime/config/platform.js')>()
   return { ...actual, winToWsl: (p: unknown) => String(p), wslToWin: (p: unknown) => String(p) }
 })
-
-vi.mock('../../../runtime/paths.js', () => ({
-  BLENDER_EXE: 'C:/fake/blender.exe',
-  GPU_PRELUDE: '# gpu __DSH_ENGINE__ __DSH_GPU_MANUAL__',
-  WIN_TMP: 'C:/fake/tmp',
-  pyModuleFile: () => null,
-  pyModuleNames: () => ['vehicle', 'audit'],
-  WORKER_PATH: 'C:/fake/worker.py',
-  USER_CONFIG_WIN: 'C:/fake/user-config',
-  USER_SCRIPTS_WIN: 'C:/fake/user-scripts',
-}))
 
 vi.mock('../../../runtime/core/evidence.js', () => ({
   PLUGIN_VERSION: '3.0.0-test',

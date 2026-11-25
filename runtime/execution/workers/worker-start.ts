@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { winToWsl, wslToWin } from '../../config/platform.js'
 import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
-import { WORKER_PATH } from '../../paths.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
 import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
@@ -64,7 +63,7 @@ function buildWorkerArgs(
     '-b',
     '--factory-startup',
     '--python',
-    wslToWin(WORKER_PATH),
+    wslToWin(ctx.paths.pyModuleEntry('worker').file),
     '--',
     '--port',
     String(port),

@@ -10,7 +10,8 @@ import { JobSurface, callerFromHeaders } from '../../../runtime/core/queue/handl
 import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
 import { createPySource } from '../../../runtime/kernel/python-source.js'
-import { PY_ROOT } from '../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
 
 const { pyPreloadExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 

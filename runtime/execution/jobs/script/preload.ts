@@ -1,5 +1,5 @@
 // 作业脚本前导/正文拼装
-import { GPU_PRELUDE } from '../../../paths.js'
+import { GPU_PRELUDE } from '../../../kernel/python-source.js'
 import { slipFixPath } from '../../../core/output/index.js'
 import {
   PATH_GUARD,

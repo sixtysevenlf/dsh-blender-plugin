@@ -83,6 +83,7 @@ function workCtx(): any {
       USER_CONFIG_WIN: null,
       USER_SCRIPTS_WIN: null,
       blenderJoin: (...parts: string[]) => parts.join('/'),
+      pyModuleEntry: () => ({ file: 'C:/fake/worker.py' }),
     },
     metrics: { workerStarts: 0, workerExecs: 0 },
     preloadChunk: (name: string) => '# preload ' + name,

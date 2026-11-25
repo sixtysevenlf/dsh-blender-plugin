@@ -27,11 +27,11 @@ vi.mock('../../../runtime/staging.js', () => ({
 }))
 
 import { createPySource } from '../../../runtime/kernel/python-source.js'
-import { PY_ROOT } from '../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
 
 const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
-import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
 class FakeChild extends EventEmitter {
   pid = 4242

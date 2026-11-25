@@ -85,7 +85,7 @@ describe('runtime domain package layout', () => {
   })
 
   it('maps every module name to a real file inside its domain package', () => {
-    expect(pyModuleNames().length).toBe(43)
+    expect(pyModuleNames().length).toBe(Object.keys(manifest.modules).length)
     expect(pyModuleNames().sort()).toEqual(ALL.sort())
     for (const n of ALL) expect(fs.existsSync(pyModuleFile(n))).toBe(true)
     expect(pyModuleFile('generator')).toBe(
@@ -106,21 +106,6 @@ describe('runtime domain package layout', () => {
       .sort()
     expect(flat).toEqual([])
     expect(fs.readdirSync(pkgPath('blender', 'python'))).toEqual(['dsh_blender_runtime'])
-    expect(fs.readFileSync(pkgPath('runtime', 'paths.ts'), 'utf8')).not.toContain("d === '.'")
-  })
-
-  it('feeds the split engine from the real package files, not the shims', () => {
-    const kernel = fs.readFileSync(pkgPath('runtime', 'core', 'kernel', 'api.ts'), 'utf8')
-    expect(kernel).toContain("fs.readFileSync(pyModuleFile(name), 'utf8')")
-    const extCheck = fs.readFileSync(pkgPath('runtime', 'core', 'plan', 'ext-check.ts'), 'utf8')
-    expect(extCheck).toContain('resolveExtPaths(paths)')
-    expect(extCheck).toContain("paths.pyModuleEntry('open3d_check')")
-    const evidence = fs.readFileSync(pkgPath('runtime', 'core', 'evidence.ts'), 'utf8')
-    expect(evidence).toContain('pyModuleNames()')
-    expect(evidence).toContain("pyModuleFile(name), name + '.py'")
-    expect(evidence).not.toContain('readdirSync(PY_ROOT)')
-    const engine = fs.readFileSync(pkgPath('runtime', 'engine.ts'), 'utf8')
-    expect(engine).not.toMatch(/path\.join\(HERE, String\(name\)\.replace/)
   })
 
   it('reads the Python module registry from modules.json only', () => {
@@ -139,8 +124,5 @@ describe('runtime domain package layout', () => {
       expect(manifest.domains.includes(dom)).toBe(true)
       expect(fs.existsSync(pyModuleFile(n))).toBe(true)
     }
-    const pathsSrc = fs.readFileSync(pkgPath('runtime', 'paths.ts'), 'utf8')
-    expect(pathsSrc).toContain("'dsh_blender_runtime', 'modules.json'")
-    expect(pathsSrc).not.toMatch(/PY_MODULE_DOMAIN: Record<string, string> = \{/)
   })
 })

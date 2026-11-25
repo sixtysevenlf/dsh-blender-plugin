@@ -1,5 +1,5 @@
 // engine API：Python 执行/命令透传
-import { ACT_WRAPPER } from '../../paths.js'
+import { ACT_WRAPPER } from '../../kernel/python-source.js'
 import { enrichError } from '../errors.js'
 import { planOpCrossChannelHint } from '../../catalog/index.js'
 import type { EngineApiDeps } from './index.js'

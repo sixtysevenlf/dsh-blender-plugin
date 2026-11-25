@@ -227,7 +227,7 @@ def test_modules_manifest_is_single_source():
     for name, dom in MANIFEST["modules"].items():
         assert dom in MANIFEST["domains"], (name, dom)
         assert _module_files(dom, name)
-    paths_ts = open(os.path.join(RT, "paths.ts"), encoding="utf-8").read()
+    paths_ts = open(os.path.join(RT, "app-context.ts"), encoding="utf-8").read()
     assert "'dsh_blender_runtime', 'modules.json'" in paths_ts
     assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in paths_ts
     assert "d === '.'" not in paths_ts

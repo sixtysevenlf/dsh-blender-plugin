@@ -113,7 +113,7 @@ def test_every_registered_module_file_exists():
 
 
 def test_paths_ts_has_no_second_table():
-    with open(os.path.join(RT, "paths.ts"), encoding="utf-8") as fh:
+    with open(os.path.join(RT, "app-context.ts"), encoding="utf-8") as fh:
         src = fh.read()
     assert "'dsh_blender_runtime', 'modules.json'" in src
     assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in src

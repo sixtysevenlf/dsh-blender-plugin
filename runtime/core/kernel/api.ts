@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import { PY_MODULE_DOMAIN, PY_NON_ADDRESSES, pyModuleFile } from '../../paths.js'
 import { moduleNameOf } from '../../paths/manifest.js'
 import { slipFixPath } from '../output/index.js'
 import { winToWsl, wslToWin } from '../../config/platform.js'
 import type { AddonClient } from '../../transport/probes.js'
+import type { RuntimePaths } from '../../app-context.js'
 
 /**
  * 3.1 起 Python 模块只有一条装载通路：包根在 `sys.path` 上，`K.api("<domain>.<module>")`
@@ -13,6 +13,7 @@ import type { AddonClient } from '../../transport/probes.js'
  */
 export interface KernelDeps {
   kernelBootstrap: string
+  paths: RuntimePaths
   addon: AddonClient
   injected: Set<string>
 }
@@ -20,8 +21,8 @@ export interface KernelDeps {
 export type KernelIoDeps = KernelDeps
 
 /** 读 blender/python/dsh_blender_runtime 下的模块源码（诊断、示例、证据用；不再用于注入）。 */
-export function readModuleSource(name: string): string {
-  return fs.readFileSync(pyModuleFile(name), 'utf8')
+export function readModuleSource(paths: RuntimePaths, name: string): string {
+  return fs.readFileSync(paths.pyModuleFile(name), 'utf8')
 }
 
 /**
@@ -36,13 +37,13 @@ export function readScriptPath(p: unknown): { win: string; wsl: string } {
 }
 
 /** 模块地址（`<domain>.<module>`）→ 完整模块名；未知/非法地址直接报错。 */
-export function pyModuleNameOf(addr: unknown): string {
+export function pyModuleNameOf(paths: RuntimePaths, addr: unknown): string {
   return moduleNameOf(
     {
       version: 0,
       domains: [],
-      modules: PY_MODULE_DOMAIN,
-      nonAddresses: PY_NON_ADDRESSES,
+      modules: paths.PY_MODULE_DOMAIN,
+      nonAddresses: paths.PY_NON_ADDRESSES,
       packages: [],
     },
     addr,
@@ -70,11 +71,12 @@ export function createKernelInternals(E: KernelDeps) {
     addon: E.addon,
     injected: E.injected,
     kernelBootstrap: E.kernelBootstrap,
+    paths: E.paths,
   }
   return {
-    readModuleSource,
+    readModuleSource: (name: string) => readModuleSource(E.paths, name),
     readScriptPath,
-    pyModuleNameOf,
+    pyModuleNameOf: (addr: unknown) => pyModuleNameOf(E.paths, addr),
     sceneEpoch: () => sceneEpoch(d),
   }
 }

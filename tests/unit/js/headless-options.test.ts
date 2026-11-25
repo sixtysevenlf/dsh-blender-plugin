@@ -8,7 +8,8 @@ import {
 // engine/GPU prelude and the preload module assembly without spawning Blender.
 
 import { createPySource } from '../../../runtime/kernel/python-source.js'
-import { PY_ROOT } from '../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
 
 const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 

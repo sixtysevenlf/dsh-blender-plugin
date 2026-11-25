@@ -205,7 +205,7 @@ describe('macOS branch (runs only on macOS)', () => {
 describe('module loading uses the Blender-side package root (issue #94)', () => {
   it('emits sys.path + import with the mapped root for one or many addresses', async () => {
     const { createPySource } = await import('../../../runtime/kernel/python-source.js')
-    const { PY_ROOT } = await import('../../../runtime/paths.js')
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
     const { blenderPath } = await import('../../../runtime/config/platform.js')
     const { pyImportExpr, pyPreloadExpr } = createPySource({
       pyRoot: PY_ROOT,
@@ -224,7 +224,7 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
 
   it('rejects bare names and _impl addresses with the address table', async () => {
     const { createPySource } = await import('../../../runtime/kernel/python-source.js')
-    const { PY_ROOT } = await import('../../../runtime/paths.js')
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
     const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
     expect(() => pyImportExpr('qc')).toThrow(/<domain>\.<module>/)
     expect(() => pyImportExpr('render.qc_impl')).toThrow(/实现包/)
@@ -233,7 +233,7 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
   })
 
   it('hands the Python package root to Python in the same form', async () => {
-    const { PY_ROOT } = await import('../../../runtime/paths.js')
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
     const { blenderPath } = await import('../../../runtime/config/platform.js')
     const src = read('runtime/kernel/python-source.ts')
     expect(src).toContain('JSON.stringify(runtimeDir)')

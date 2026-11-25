@@ -101,7 +101,7 @@ The build has exactly two public facades, one per entry:
 - `runtime/engine.ts` is the backend runtime entry, compiled to `lib/runtime/engine.js`. It exposes
   only the consumed surface: `createEngine` plus the catalog tables and helpers, the class-guide
   helpers, flags, `PATH_GUARD`, `PLUGIN_VERSION`, and `engineProvenance`. Internal runtime, src, and
-  test code imports implementation modules directly (`runtime/paths.ts`,
+  test code imports implementation modules directly (`runtime/app-context.ts`,
   `runtime/core/evidence.ts`, `runtime/transport/probes.ts`, ...); a facade copy that insulates nobody
   is dead code and is removed in the same change.
 
@@ -290,7 +290,7 @@ Python code is grouped by domain, not by a flat file list:
 
 `blender/python/dsh_blender_runtime/modules.json` is the only module registry. It maps public module names to a domain and
 declares two exceptions by name: `nonAddresses` (loaders/guards with no module-level API) and `packages`
-(modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths.ts`,
+(modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths/manifest.ts`,
 `offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
 hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
 module with a package on disk (or the reverse) fails the runtime-layout gate row.

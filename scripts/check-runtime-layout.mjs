@@ -38,8 +38,10 @@ const pkgSiblings = readdirSync(path.join(ROOT, 'blender', 'python')).filter(
 )
 if (pkgSiblings.length)
   failures.push('blender/python/ must contain only dsh_blender_runtime/: ' + pkgSiblings.join(', '))
-if (!/modules\.json/.test(readFileSync(path.join(ROOT, 'runtime', 'paths.ts'), 'utf8'))) {
-  failures.push('runtime/paths.ts does not reference modules.json')
+if (
+  !/modules\.json/.test(readFileSync(path.join(ROOT, 'runtime', 'paths', 'manifest.ts'), 'utf8'))
+) {
+  failures.push('runtime/paths/manifest.ts does not reference modules.json')
 }
 if (failures.length) {
   console.error('check-runtime-layout: FAIL')

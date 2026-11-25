@@ -280,26 +280,6 @@
     {
       "kind": "layer",
       "layer": "contract",
-      "file": "tests/unit/js/contract/runtime-layout.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 43; the paths slice replaces runtime/paths.ts with createPaths(); assert RuntimePaths fields instead of source text",
-      "lines": [53]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/runtime-layout.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "reads source text runtime/paths.ts; the paths slice replaces runtime/paths.ts with createPaths(); assert RuntimePaths fields instead of source text",
-      "lines": [74, 78, 80, 85, 89, 109]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
       "file": "tests/unit/js/contract/security.test.ts",
       "rule": "contract/no-source-text",
       "owner": "alpha-2b-runtime",
