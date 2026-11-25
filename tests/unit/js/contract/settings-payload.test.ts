@@ -11,7 +11,9 @@ import {
   validateSettingsAck,
   validateSettingsUpdateAck,
 } from '../../../../runtime/transport/settings.js'
-import { ENV_SETTINGS } from '../../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+
+const RUNTIME = createRuntimeEnv()
 
 const roots: string[] = []
 
@@ -119,7 +121,7 @@ describe('buildManifest', () => {
 
 describe('buildSettings on the repository tree', () => {
   it('covers modules.json and all 42 registered modules with 64-hex digests', () => {
-    const { settings } = buildSettings()
+    const { settings } = buildSettings(RUNTIME)
     const runtime = settings.runtime
     expect(runtime.root.replace(/\\/g, '/').endsWith('blender/python')).toBe(true)
     expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
@@ -135,8 +137,8 @@ describe('buildSettings on the repository tree', () => {
   })
 
   it('carries the path facts `_paths_live` reads', () => {
-    const { settings } = buildSettings()
-    expect(settings.env).toEqual(ENV_SETTINGS)
+    const { settings } = buildSettings(RUNTIME)
+    expect(settings.env).toEqual(RUNTIME.paths.ENV_SETTINGS)
     expect(['windows', 'wsl', 'macos', 'linux']).toContain(settings.env?.os)
     expect(settings.env?.distro).toBeTruthy()
   })
@@ -144,7 +146,7 @@ describe('buildSettings on the repository tree', () => {
 
 describe('validateSettings', () => {
   it('accepts the payload the host builds', () => {
-    expect(validateSettings(buildSettings().settings)).toMatchObject({ ok: true })
+    expect(validateSettings(buildSettings(RUNTIME).settings)).toMatchObject({ ok: true })
   })
 
   it('names the missing runtime block', () => {

@@ -1,3 +1,5 @@
+import type { spawn } from 'node:child_process'
+import type { EngineDefault } from '../../settings-values.js'
 // Job-queue types: one bounded queue for render and headless work.
 //
 // The queue is deliberately independent from the legacy synchronous headless
@@ -141,4 +143,14 @@ export const DEFAULT_CAPACITY: QueueCapacity = { pending: 64, gpu: 1, cpu: 2, ow
 export interface SubmitInput extends Record<string, unknown> {
   kind?: JobKind | string
   priority?: number
+}
+
+export interface SpawnExecutorOptions {
+  blenderExe?: string
+  now?: () => number
+  tempRoot?: string
+  spawnImpl?: typeof spawn
+  mapPath?: (p: string) => string
+  pyPreloadExpr?: (addrs: readonly unknown[]) => string
+  engineDefault?: EngineDefault
 }

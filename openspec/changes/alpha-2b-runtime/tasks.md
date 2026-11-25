@@ -97,7 +97,7 @@
 **2.3b Scope**：`runtime/settings-values.ts`、`runtime/transport/{settings,addon-ws,addon-handshake-host}.ts`、`runtime/display/{provider,prerequisites,win-hidden-desktop,linux-xvfb-virtualgl}.ts`、`runtime/core/sessions/registry.ts`、`runtime/gateway/app.ts`、`tests/unit/js/contract/settings-payload.test.ts`、display 相关单测。
 **2.3b Out**：不改 http、不改路由、不改租约；不删 config.ts/paths.ts。
 
-- [ ] 2.3b settings 与 display 去默认：`settings-values.ts` 四个函数改 `(config: Config)`；`buildSettings(runtime)` 与 `AddonWs`/`AddonHandshakeHost` 的 runtime 由 app 传入；三个 display provider 的 options 增加必填 `config`（features/blenderExe/gatewayPort/source）并删除 `CFG` fallback；`selectDisplayProvider({config})`，`SessionRegistry` 由 app 构造时绑定 provider。验证：`rg "\bFILE_CONFIG\b" runtime` 为 0；`rg "\bCFG\b" runtime/display runtime/transport runtime/settings-values.ts` 为 0；settings-payload 与 display 单测绿。
+- [x] 2.3b settings 与 display 去默认：`settings-values.ts` 四个函数改 `(config: Config)`；`buildSettings(runtime)` 与 `AddonWs`/`AddonHandshakeHost` 的 runtime 由 app 传入；三个 display provider 的 options 增加必填 `config`（features/blenderExe/gatewayPort/source）并删除 `CFG` fallback；`selectDisplayProvider({config})`，`SessionRegistry` 由 app 构造时绑定 provider。验证：`rg "\bFILE_CONFIG\b" runtime` 为 0；`rg "\bCFG\b" runtime/display runtime/transport runtime/settings-values.ts` 为 0；settings-payload 与 display 单测绿。
 
 **2.3c Scope**：`runtime/http/config.ts`、`runtime/http/lease.ts`、`runtime/gateway/app.ts`、`tests/integration/js/route-matrix.test.ts`、lease 相关单测。
 **2.3c Out**：不新建 S4 的 context/middleware/route-handlers；不改 29 条路由、不改租约判定；不删 config.ts/paths.ts。

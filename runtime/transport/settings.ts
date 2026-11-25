@@ -10,8 +10,8 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { CFG, IS_WSL, blenderPath } from '../config.js'
 import { ENV_SETTINGS, PY_ROOT } from '../paths.js'
+import type { RuntimeEnv } from '../app-context.js'
 import type { EnvSettings } from '../paths.js'
 import {
   captureDefaults,
@@ -232,9 +232,10 @@ function compactCapture(value: CaptureDefaults): Record<string, unknown> {
   return out
 }
 
-export function buildSettings(root: string = PY_ROOT): SettingsBuild {
+export function buildSettings(runtime: RuntimeEnv): SettingsBuild {
+  const root = runtime.paths.PY_ROOT
   const built = buildManifest(path.join(root, 'dsh_blender_runtime'))
-  const mapped = blenderPath(root, CFG.blenderExe, IS_WSL)
+  const mapped = runtime.paths.toBlenderPath(root)
   const settings: SettingsPayload = {
     runtime: {
       root: mapped,
@@ -244,10 +245,10 @@ export function buildSettings(root: string = PY_ROOT): SettingsBuild {
       manifest_ms: built.manifest_ms,
     },
     env: ENV_SETTINGS,
-    engine: { default: engineDefault() },
-    capture: compactCapture(captureDefaults()),
-    diagnostics: diagnosticsDefaults(),
-    features: featuresList(),
+    engine: { default: engineDefault(runtime.config) },
+    capture: compactCapture(captureDefaults(runtime.config)),
+    diagnostics: diagnosticsDefaults(runtime.config),
+    features: featuresList(runtime.config),
   }
   return { settings, packageDir: root }
 }

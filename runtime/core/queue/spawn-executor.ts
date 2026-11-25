@@ -1,8 +1,6 @@
-// Default queue executor: spawn one fresh Blender process per job.
-//
-// The queue never executes job work in the Gateway process. This module only
-// turns declarative parameters into Blender CLI arguments, captures the logs,
-// and terminates the exact process tree on cancel or timeout.
+// Default queue executor: one fresh Blender process per job. It only turns
+// declarative parameters into CLI arguments, captures logs, and terminates the
+// process tree; job work never runs in the Gateway process.
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,7 +9,7 @@ import { IS_WIN } from '../../config.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
 import { BLENDER_EXE } from '../../paths.js'
-import { engineDefault } from '../../settings-values.js'
+import type { EngineDefault } from '../../settings-values.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from './render-passes-script.js'
 import {
   JobParamError,
@@ -22,22 +20,17 @@ import {
   type EnginePlan,
 } from './job-args.js'
 import { RenderOutputError, resolveRenderOutput } from './render-output.js'
-import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from './types.js'
-export interface SpawnExecutorOptions {
-  blenderExe?: string
-  now?: () => number
-  tempRoot?: string
-  spawnImpl?: typeof spawn
-  mapPath?: (p: string) => string
-  pyPreloadExpr?: (addrs: readonly unknown[]) => string
-}
+import type {
+  JobExecutionResult,
+  JobExecutor,
+  JobHandle,
+  JobRecord,
+  SpawnExecutorOptions,
+} from './types.js'
 const MAX_LOG = 262144
 const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 
-/**
- * Job temp files live under the plug-in home (queue/staging). The home layout is
- * created at activation; never rely on %TEMP% for job files.
- */
+/** Job temp files live under the plug-in home (queue/staging), never %TEMP%. */
 function workRoot(): string {
   return homePath('queue', 'staging')
 }
@@ -163,6 +156,7 @@ export function buildJobArgs(
   tempDir: string,
   mapPath: (p: string) => string = (p: string): string => p,
   pyPreloadExpr?: (addrs: readonly unknown[]) => string,
+  engineDefaultChoice: EngineDefault = '',
 ): { args: string[]; outdir: string | null } {
   const params = job.params
   const outdir = asString(params.outdir) || null
@@ -196,7 +190,7 @@ export function buildJobArgs(
     if (file) args.push(mapPath(file))
     // An unknown engine is rejected before Blender starts; the aliases become a
     // version gate so the same call works on 4.2-4.9 and 5.x.
-    const engine = planEngine(params.engine, engineDefault())
+    const engine = planEngine(params.engine, engineDefaultChoice || '')
     const renderParams = { ...params, output: plan.blenderOutput }
     // --python-exit-code: the fixed entry runs as --python-expr here too, so an
     // uncaught Python error (e.g. a bad parameter) must fail the job instead of
@@ -238,7 +232,13 @@ function prepare(job: JobRecord, spawnOptions: SpawnExecutorOptions): Prepared {
   ensureDir(tempRoot)
   const tempDir = fs.mkdtempSync(path.join(tempRoot, 'dsh-job-'))
   try {
-    const built = buildJobArgs(job, tempDir, spawnOptions.mapPath, spawnOptions.pyPreloadExpr)
+    const built = buildJobArgs(
+      job,
+      tempDir,
+      spawnOptions.mapPath,
+      spawnOptions.pyPreloadExpr,
+      spawnOptions.engineDefault,
+    )
     return { ...built, tempDir }
   } catch (e) {
     // A rejected submission must not leave a dsh-job-* directory behind.

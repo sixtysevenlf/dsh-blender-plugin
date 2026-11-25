@@ -53,7 +53,6 @@ const LOADED = loadConfig({
   readFile: (file) => fs.readFileSync(file, 'utf8'),
 })
 export const CFG: Config = LOADED.config
-export const FILE_CONFIG: Record<string, unknown> = LOADED.fileConfig
 export const CONFIG_WARNINGS: ConfigWarning[] = LOADED.warnings
 
 export function configLayerFiles(env: NodeJS.ProcessEnv = process.env) {

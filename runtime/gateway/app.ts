@@ -8,6 +8,7 @@ import type { HomeLayoutResult } from '../home.js'
 import { createSelectionStore } from '../selectionstore.js'
 import { describeConfig } from '../config/load.js'
 import { createRuntimeEnv } from '../app-context.js'
+import { engineDefault } from '../settings-values.js'
 import type { RuntimeEnv } from '../app-context.js'
 import { HOST, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../http/response.js'
@@ -118,18 +119,24 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
   // skipped, but the read-only HTTP surface stays available.
   const homeLayout = ensureHomeLayout()
   const registryRef: { current: SessionRegistry | null } = { current: null }
-  const addonGateway = new AddonGateway({ ...opts, onEvent: addonEventSink(opts, registryRef) })
+  const addonGateway = new AddonGateway({
+    ...opts,
+    runtime,
+    onEvent: addonEventSink(opts, registryRef),
+  })
   const addonClient = new GatewayAddonClient(addonGateway)
   installPresencePublisher(addonClient)
   const engine = createEngine({ addonClient: addonClient as unknown as AddonClient, runtime })
   const selectionStore = createSelectionStore()
-  const sessionRegistry = new SessionRegistry(() =>
-    (gatewayInstances(addonClient) || []).map((x) => ({
-      instanceId: x.instanceId,
-      kind: x.kind,
-      ready: x.ready,
-      project: x.project,
-    })),
+  const sessionRegistry = new SessionRegistry(
+    () =>
+      (gatewayInstances(addonClient) || []).map((x) => ({
+        instanceId: x.instanceId,
+        kind: x.kind,
+        ready: x.ready,
+        project: x.project,
+      })),
+    { config: runtime.config },
   )
   registryRef.current = sessionRegistry
   setSessionRegistry(sessionRegistry)
@@ -141,6 +148,7 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
       blenderExe: runtime.config.blenderExe || undefined,
       mapPath: runtime.paths.toBlenderPath,
       pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
+      engineDefault: engineDefault(runtime.config),
     }),
     homeLayout.ok ? undefined : null,
   )

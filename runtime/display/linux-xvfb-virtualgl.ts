@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
 import { resolveVirtualGuiFeature } from './feature.js'
 import { buildDisplayCapabilities, canReadLinuxGpu, onPath } from './prerequisites.js'
@@ -62,6 +62,7 @@ interface ResolvedPrograms {
 }
 
 export interface LinuxXvfbVirtualGlProviderOptions {
+  config: Config
   env?: NodeJS.ProcessEnv
   /** Test seam; production uses process.platform. */
   platform?: string
@@ -76,7 +77,7 @@ export interface LinuxXvfbVirtualGlProviderOptions {
   gpuReadable?: () => boolean
   signalGroup?: (child: ChildProcess, signal: NodeJS.Signals) => void
   checks?: Record<string, boolean>
-  /** Test seam for the feature gate; production reads CFG. */
+  /** Test seam for the feature gate; production reads options.config. */
   feature?: string
   featureSource?: string
   displayBase?: number
@@ -195,7 +196,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
   private readonly usedDisplays = new Set<number>()
   private counter = 0
 
-  constructor(options: LinuxXvfbVirtualGlProviderOptions = {}) {
+  constructor(options: LinuxXvfbVirtualGlProviderOptions) {
     this.options = options
   }
 
@@ -211,9 +212,13 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     return buildDisplayCapabilities({
       platform: 'linux',
       configured:
-        this.options.feature === undefined ? CFG.features.virtualGui : this.options.feature,
+        this.options.feature === undefined
+          ? this.options.config.features.virtualGui
+          : this.options.feature,
       source:
-        this.options.featureSource === undefined ? CFG.features.source : this.options.featureSource,
+        this.options.featureSource === undefined
+          ? this.options.config.features.source
+          : this.options.featureSource,
       env: this.options.env,
       checks: this.options.checks,
       blenderExe: this.options.blenderExe,
@@ -270,9 +275,13 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     const feature = resolveVirtualGuiFeature({
       platform: 'linux',
       configured:
-        this.options.feature === undefined ? CFG.features.virtualGui : this.options.feature,
+        this.options.feature === undefined
+          ? this.options.config.features.virtualGui
+          : this.options.feature,
       source:
-        this.options.featureSource === undefined ? CFG.features.source : this.options.featureSource,
+        this.options.featureSource === undefined
+          ? this.options.config.features.source
+          : this.options.featureSource,
       v0Released: true,
     })
     if (feature.value !== 'on') {
@@ -295,7 +304,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
         path: String(env.PATH || ''),
       })
     }
-    const blender = String(this.options.blenderExe || CFG.blenderExe || '')
+    const blender = String(this.options.blenderExe || this.options.config.blenderExe || '')
     if (!blender || !runnable(blender, (f) => this.exists(f))) {
       throw new DisplayProviderError(
         'config',
@@ -304,7 +313,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
           ? 'blender executable does not exist: ' + blender
           : 'blender executable not configured',
         BLENDER_FIX,
-        { blenderExe: blender || null, source: CFG.source.blenderExe },
+        { blenderExe: blender || null, source: this.options.config.source.blenderExe },
       )
     }
     const vglrun =
@@ -323,7 +332,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
       DISPLAY: display,
       XDG_SESSION_TYPE: 'x11',
       GDK_BACKEND: 'x11',
-      DSHBB_GATEWAY_PORT: String(CFG.gatewayPort),
+      DSHBB_GATEWAY_PORT: String(this.options.config.gatewayPort),
       DSHBB_SESSION_KIND: 'virtual-gui',
     }
     // WSLg inherits Wayland; Blender must never pick it (5.19 exit-139 crash).

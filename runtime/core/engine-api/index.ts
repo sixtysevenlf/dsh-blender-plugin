@@ -27,7 +27,10 @@ export interface EngineVisionDeps {
   dispose: () => Promise<void>
 }
 
+import type { Config } from '../../config/types.js'
+
 export interface EngineApiDeps {
+  config: Config
   LEDGER: string
   RESULTS_DIR: string
   SESSION_NAME: string

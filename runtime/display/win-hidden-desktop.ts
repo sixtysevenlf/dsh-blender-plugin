@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'
@@ -38,6 +38,7 @@ export type SpawnHelper = (
 ) => ChildProcess
 
 export interface WinHiddenDesktopProviderOptions {
+  config: Config
   env?: NodeJS.ProcessEnv
   blenderExe?: string
   workDir?: string
@@ -155,15 +156,15 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
   private readonly records = new Map<string, ProviderRecord>()
   private counter = 0
 
-  constructor(options: WinHiddenDesktopProviderOptions = {}) {
+  constructor(options: WinHiddenDesktopProviderOptions) {
     this.options = options
   }
 
   capabilities(): DisplayCapabilities {
     return buildDisplayCapabilities({
       platform: 'win32',
-      configured: CFG.features.virtualGui,
-      source: CFG.features.source,
+      configured: this.options.config.features.virtualGui,
+      source: this.options.config.features.source,
       env: this.options.env,
       providerImplemented: true,
       blenderExe: this.options.blenderExe,
@@ -207,7 +208,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
         checked: helper.checked,
       })
     }
-    const blender = String(this.options.blenderExe || CFG.blenderExe || '')
+    const blender = String(this.options.blenderExe || this.options.config.blenderExe || '')
     if (!blender || !runnableFile(blender)) {
       throw new DisplayProviderError(
         'config',
@@ -216,7 +217,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
           ? 'blender executable does not exist: ' + blender
           : 'blender executable not configured',
         BLENDER_FIX,
-        { blenderExe: blender || null, source: CFG.source.blenderExe },
+        { blenderExe: blender || null, source: this.options.config.source.blenderExe },
       )
     }
     const desktop = desktopName(request.sessionId, this.counter + 1)
@@ -237,7 +238,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
   /** Blender inherits these: the addon dials this Gateway and reuses the expected identity. */
   private spawnEnv(request: DisplayStartRequest): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, ...(this.options.env || {}) }
-    env.DSHBB_GATEWAY_PORT = String(CFG.gatewayPort)
+    env.DSHBB_GATEWAY_PORT = String(this.options.config.gatewayPort)
     // The add-on reports this in its handshake: a provider-launched Blender is a
     // virtual-gui instance, not a window the human opened.
     env.DSHBB_SESSION_KIND = 'virtual-gui'

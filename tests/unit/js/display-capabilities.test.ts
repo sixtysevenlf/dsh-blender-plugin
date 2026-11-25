@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { testConfig } from '../../helpers/config.js'
 import {
   buildDisplayCapabilities,
   prerequisiteTable,
@@ -36,6 +37,7 @@ describe('provider selection order', () => {
       providerImplemented: true,
     })
     const selected = selectDisplayProvider({
+      config: testConfig(),
       platform: 'win32',
       capabilities: ready,
       helperPath: 'C:/dsh/dsh-blender-hidden-desktop.exe',
@@ -49,7 +51,11 @@ describe('provider selection order', () => {
       checks: WIN_CHECKS,
       providerImplemented: true,
     })
-    const none = selectDisplayProvider({ platform: 'win32', capabilities: disabled })
+    const none = selectDisplayProvider({
+      config: testConfig(),
+      platform: 'win32',
+      capabilities: disabled,
+    })
     expect(none.provider).toBeNull()
     expect(none.reason).toContain('feature_disabled')
   })
@@ -64,7 +70,11 @@ describe('provider selection order', () => {
     })
     expect(linux.ready).toBe(true)
     expect(linux.hardware_gl).toBe(false)
-    const selected = selectDisplayProvider({ platform: 'linux', capabilities: linux })
+    const selected = selectDisplayProvider({
+      config: testConfig(),
+      platform: 'linux',
+      capabilities: linux,
+    })
     expect(selected.provider?.kind).toBe('linux-xvfb-virtualgl')
     expect(selected.reason).toBeNull()
 
@@ -84,13 +94,20 @@ describe('provider selection order', () => {
       configured: 'on',
       providerImplemented: false,
     })
-    expect(selectDisplayProvider({ platform: 'darwin', capabilities: mac }).provider).toBeNull()
+    expect(
+      selectDisplayProvider({
+        config: testConfig(),
+        platform: 'darwin',
+        capabilities: mac,
+      }).provider,
+    ).toBeNull()
   })
 })
 
 describe('status surface', () => {
   it('exposes virtualGui capabilities even when the addon is unreachable', async () => {
     const E = {
+      config: testConfig(),
       addon: {
         send: async () => {
           throw new Error('addon unreachable')
@@ -114,6 +131,7 @@ describe('status surface', () => {
 
   it('shares the same install plans through doctor regardless of the addon state', async () => {
     const E = {
+      config: testConfig(),
       addon: { instances: [], send: async () => ({}) },
       jobs: new Map(),
       runs: new Map(),

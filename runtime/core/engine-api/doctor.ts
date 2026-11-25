@@ -15,6 +15,7 @@ import { FLAGS_CODE, REGION_CODE } from '../flags.js'
 import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
 import { CFG, wslToWin } from '../../config.js'
+import type { Config } from '../../config/types.js'
 import { normalizeRenderCacheLimits } from '../queue/render-cache-key.js'
 import type { RenderCacheLimitIssue, RenderCacheLimits } from '../queue/render-cache-key.js'
 import { listConfiguredModelIds } from '../../vision/models.js'
@@ -108,7 +109,7 @@ export async function statusView(
   return {
     region: region,
     addonError: addonError,
-    virtualGui: virtualGuiView(),
+    virtualGui: virtualGuiView(E.config as Config),
     readiness: readinessView(gatewayInstances(addon), addonError, gatewayHandshakeError(addon)),
     plugin: {
       version: PLUGIN_VERSION,
@@ -329,8 +330,8 @@ async function integrationStatus(E: EngineApiDeps): Promise<Record<string, unkno
 }
 
 /** Capabilities plus the guided-install plans shared by doctor --fix and the add-on button. */
-function virtualGuiView(): Record<string, unknown> {
-  const capabilities = displayCapabilities()
+function virtualGuiView(config: Config): Record<string, unknown> {
+  const capabilities = displayCapabilities({ config })
   return { ...capabilities, installPlans: buildInstallPlans(capabilities) }
 }
 
@@ -455,7 +456,7 @@ export function createDoctorApi(E: EngineApiDeps) {
             summary: 'engine 需要 Gateway addon client；3.1 不再直连 addon TCP 端口。',
             fix: '用 lib/runtime/gateway.js 启动 Gateway，并让 host/tools 只连 Gateway。',
           },
-          virtualGui: virtualGuiView(),
+          virtualGui: virtualGuiView(E.config as Config),
           vision,
           // 顶层别名：设计/配置卡按 /doctor.dnn 读；真实数据仍在 vision.dnn。
           dnn: vision.dnn,
@@ -464,7 +465,12 @@ export function createDoctorApi(E: EngineApiDeps) {
         }
       }
       const result = await gatewayDoctor(E, gateway)
-      return { ...result, virtualGui: virtualGuiView(), vision, dnn: vision.dnn }
+      return {
+        ...result,
+        virtualGui: virtualGuiView(E.config as Config),
+        vision,
+        dnn: vision.dnn,
+      }
     },
     /** 3D 视口区域 rect / 窗口尺寸 / 着色模式 */
     status() {

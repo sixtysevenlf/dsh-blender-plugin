@@ -2,7 +2,7 @@
 // Detection is local and side-effect free (no package manager, no sudo).
 import fs from 'node:fs'
 import path from 'node:path'
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { resolveVirtualGuiFeature, VIRTUAL_GUI_V0_RELEASED } from './feature.js'
 import { resolveHiddenDesktopHelper } from './helper-path.js'
 import type {
@@ -118,7 +118,7 @@ function probeOne(
   if (Object.prototype.hasOwnProperty.call(overrides, spec.id))
     return { ...spec, ok: overrides[spec.id] === true, detail: 'test override' }
   if (spec.id === 'blender') {
-    const exe = String(blenderExe || CFG.blenderExe || '')
+    const exe = String(blenderExe || '')
     const ok = Boolean(exe) && fs.existsSync(exe)
     return { ...spec, ok, detail: ok ? exe : 'blender executable not found' }
   }
@@ -243,15 +243,18 @@ export function buildDisplayCapabilities(
 export interface DisplayCapabilitiesQuery {
   platform?: string
   env?: NodeJS.ProcessEnv
+  config: Config
 }
 
-export function displayCapabilities(options: DisplayCapabilitiesQuery = {}): DisplayCapabilities {
+export function displayCapabilities(options: DisplayCapabilitiesQuery): DisplayCapabilities {
   const platform = options.platform || process.platform
+  const config = options.config
   return buildDisplayCapabilities({
     platform,
-    configured: CFG.features.virtualGui,
-    source: CFG.features.source,
+    configured: config.features.virtualGui,
+    source: config.features.source,
     env: options.env,
+    blenderExe: config.blenderExe || undefined,
     // The Windows W1 and Linux L1 implementations ship in the bundle;
     // prerequisites decide whether this machine can actually use them.
     providerImplemented: platform === 'win32' || platform === 'linux',

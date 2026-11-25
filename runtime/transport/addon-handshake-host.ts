@@ -21,6 +21,7 @@ import type {
   AddonSettingsView,
   HandshakeResult,
 } from './addon-handshake.js'
+import type { RuntimeEnv } from '../app-context.js'
 import type { SettingsAck, SettingsUpdateAck } from './settings.js'
 
 /** The connection fields this module reads; the gateway's Connection satisfies it. */
@@ -52,6 +53,7 @@ export interface HandshakeHostOptions {
   heartbeatMs: number
   /** Test override; production uses the value generated from contracts/source/protocol.json. */
   settingsAckTimeoutMs?: number
+  runtime: RuntimeEnv
 }
 
 interface InFlight<C> {
@@ -64,6 +66,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
   private readonly host: HandshakeHost<C>
   private readonly heartbeatMs: number
   private readonly ackTimeoutMs: number
+  private readonly runtime: RuntimeEnv
   private readonly inFlight = new Map<C, InFlight<C>>()
 
   constructor(host: HandshakeHost<C>, options: HandshakeHostOptions) {
@@ -72,6 +75,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     // Measured: cold UNC hashing of the 43 manifest entries takes a few seconds.
     // The schema value stays independent of the 3 s handshake budget.
     this.ackTimeoutMs = options.settingsAckTimeoutMs || SETTINGS_ACK_TIMEOUT_MS
+    this.runtime = options.runtime
   }
 
   /** True when the message type belongs to this module. */
@@ -118,7 +122,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
     // The host owns the payload: only it can map PY_ROOT into the Blender path
     // form. `handshake_ok` ships it; the add-on applies it and answers
     // `settings_ack`. The instance is not registered until that ack lands.
-    const built = buildSettings()
+    const built = buildSettings(this.runtime)
     const check = validateSettings(built.settings)
     if (!check.ok) {
       this.fail(conn, check.code, check.message, check.fix)

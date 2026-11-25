@@ -27,6 +27,7 @@ import {
 } from './gateway-schema.generated.js'
 import { checkUpgrade } from './addon-handshake.js'
 import { AddonHandshakeHost } from './addon-handshake-host.js'
+import type { RuntimeEnv } from '../app-context.js'
 import type { HandshakeHost } from './addon-handshake-host.js'
 
 import type { AddonHandshake, AddonHandshakeError, AddonInstanceView } from './addon-handshake.js'
@@ -91,6 +92,7 @@ export interface AddonGatewayOptions {
   /** How long to wait for `settings_ack`; tests shorten it, production uses the schema value. */
   settingsAckTimeoutMs?: number
   onEvent?: (event: Record<string, unknown>) => void
+  runtime?: RuntimeEnv
 }
 
 /**
@@ -137,9 +139,11 @@ export class AddonGateway {
       },
       event: (event) => this.onEvent?.(event),
     }
+    if (!opts.runtime) throw new Error('AddonGateway requires the Gateway runtime')
     this.handshakeHost = new AddonHandshakeHost(host, {
       heartbeatMs: this.heartbeatMs,
       settingsAckTimeoutMs: opts.settingsAckTimeoutMs,
+      runtime: opts.runtime,
     })
   }
 

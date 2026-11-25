@@ -1,5 +1,5 @@
 import { claimExisting, createSession, pickInstance } from './attach.js'
-import { CFG } from '../../config.js'
+import type { Config } from '../../config/types.js'
 import { selectDisplayProvider } from '../../display/provider.js'
 import { systemVirtualGuiLimits } from '../../display/limits.js'
 import type { VirtualGuiLimits } from '../../display/limits.js'
@@ -20,7 +20,7 @@ import { pyTimeoutFailure, waitForPyLock } from './py-lock.js'
 import { grantTo, listGrants, revokeFrom } from './grant-ops.js'
 import type { GrantOpsHost } from './grant-ops.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
-import type { DisplayCapabilities, DisplayProvider } from '../../display/types.js'
+import type { DisplayCapabilities } from '../../display/types.js'
 import { authorizeMainWrite, coveringGrant, evaluateWriteGate } from './write-gate.js'
 import {
   callerKey,
@@ -55,15 +55,17 @@ import type {
   ViewPose,
 } from './types.js'
 
+function requireConfig(config: Config | undefined): Config {
+  if (!config) throw new Error('SessionRegistry display selection requires config')
+  return config
+}
+
 export interface SessionRegistryOptions {
   display?: () => DisplayCapabilities
   selectProvider?: ProviderSelector
+  config?: Config
   waitForInstance?: (instanceId: string, timeoutMs: number) => Promise<boolean>
   limits?: () => VirtualGuiLimits
-}
-
-function defaultProviderSelector(capabilities: DisplayCapabilities): DisplayProvider | null {
-  return selectDisplayProvider({ capabilities }).provider
 }
 
 export class SessionRegistry {
@@ -77,28 +79,30 @@ export class SessionRegistry {
   ) {
     const opts = typeof options === 'function' ? { display: options } : options
     this.listInstances = instances
-    this.displayFn = opts.display || displayCapabilities
-    this.limitsFn = opts.limits || (() => systemVirtualGuiLimits(CFG.features.virtualGuiMax))
+    this.displayFn =
+      opts.display || (() => displayCapabilities({ config: requireConfig(opts.config) }))
+    this.limitsFn =
+      opts.limits || (() => systemVirtualGuiLimits(opts.config?.features.virtualGuiMax ?? 0))
     this.waitForInstanceFn =
       opts.waitForInstance ||
       ((instanceId, timeoutMs) =>
         waitForAddonInstance(() => this.listInstances(), instanceId, timeoutMs))
-    this.lifecycle = new VirtualGuiLifecycle(this, opts.selectProvider || defaultProviderSelector)
+    this.lifecycle = new VirtualGuiLifecycle(
+      this,
+      opts.selectProvider ||
+        ((capabilities) =>
+          selectDisplayProvider({ capabilities, config: requireConfig(opts.config) }).provider),
+    )
   }
   private listInstances: () => InstanceRef[]
   private readonly displayFn: () => DisplayCapabilities
   private readonly limitsFn: () => VirtualGuiLimits
   private readonly waitForInstanceFn: (instanceId: string, timeoutMs: number) => Promise<boolean>
   private readonly lifecycle: VirtualGuiLifecycle
-
-  display(): DisplayCapabilities {
-    return this.displayFn()
-  }
-
-  refreshInstances(next: InstanceRef[]): void {
+  display = (): DisplayCapabilities => this.displayFn()
+  refreshInstances = (next: InstanceRef[]): void => {
     this.instances = next
   }
-
   guiConnectionCounts(): { total: number; userGui: number; virtualGui: number } {
     this.prune()
     const ready = this.instances.filter((instance) => instance.ready)

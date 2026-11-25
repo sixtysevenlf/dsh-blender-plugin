@@ -303,6 +303,10 @@ export default defineConfig([
               allow: { to: { element: { types: ['runtime-config'] } } },
             },
             {
+              from: { element: { type: 'runtime-display' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
               from: { element: { type: 'runtime-catalog' } },
               allow: { to: { element: { types: ['runtime-core'] } } },
             },

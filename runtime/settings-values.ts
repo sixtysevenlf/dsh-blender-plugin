@@ -4,7 +4,7 @@
 // 优先级). These helpers are the *host* half: they read the merged config and produce
 // the values that travel in `handshake_ok.settings`. The add-on applies them
 // without a schema library, so every value is validated here first.
-import { FILE_CONFIG } from './config.js'
+import type { Config as RuntimeConfig } from './config/types.js'
 
 /** Render engines the host accepts; `''` means "keep the scene engine". */
 export const ENGINE_DEFAULT_CHOICES = ['', 'eevee', 'cycles', 'workbench'] as const
@@ -34,10 +34,10 @@ function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
-type Config = Record<string, unknown>
-
 /** `engine.default`: preference only — the running Blender resolves the identifier. */
-export function engineDefaultFrom(config: Config): EngineDefault {
+type FileConfig = Record<string, unknown>
+
+export function engineDefaultFrom(config: FileConfig): EngineDefault {
   const raw = record(config.engine).default ?? config.engineDefault
   const text = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
   const alias = text === 'blender_eevee' || text === 'blender_eevee_next' ? 'eevee' : text
@@ -47,7 +47,7 @@ export function engineDefaultFrom(config: Config): EngineDefault {
 }
 
 /** Pause-safe capture defaults; the add-on and the dispatcher must agree on them. */
-export function captureDefaultsFrom(config: Config): CaptureDefaults {
+export function captureDefaultsFrom(config: FileConfig): CaptureDefaults {
   const raw = record(config.capture)
   const shadingText = typeof raw.shading === 'string' ? raw.shading.trim().toUpperCase() : ''
   const shading = SHADING_CHOICES.includes(shadingText) ? shadingText : null
@@ -60,7 +60,7 @@ export function captureDefaultsFrom(config: Config): CaptureDefaults {
   }
 }
 
-export function diagnosticsDefaultsFrom(config: Config): DiagnosticsDefaults {
+export function diagnosticsDefaultsFrom(config: FileConfig): DiagnosticsDefaults {
   const raw = record(config.diagnostics)
   const probe = raw.readbackProbe ?? raw.readback_probe
   return {
@@ -82,30 +82,32 @@ export const HOST_FEATURES = [
   'reload',
 ] as const
 
-export function featuresListFrom(config: Config): string[] {
+export function featuresListFrom(config: FileConfig): string[] {
   const raw = config.features
   const extra = Array.isArray(raw)
     ? raw.filter((item): item is string => typeof item === 'string')
-    : typeof raw === 'object' && raw && Array.isArray((raw as Record<string, unknown>).supported)
-      ? ((raw as Record<string, unknown>).supported as unknown[]).filter(
+    : typeof raw === 'object' &&
+        raw &&
+        Array.isArray((raw as unknown as Record<string, unknown>).supported)
+      ? ((raw as unknown as Record<string, unknown>).supported as unknown[]).filter(
           (item): item is string => typeof item === 'string',
         )
       : []
   return [...new Set([...HOST_FEATURES, ...extra])].sort()
 }
 
-export function engineDefault(): EngineDefault {
-  return engineDefaultFrom(FILE_CONFIG as Config)
+export function engineDefault(config: RuntimeConfig): EngineDefault {
+  return engineDefaultFrom(config.fileConfig)
 }
 
-export function captureDefaults(): CaptureDefaults {
-  return captureDefaultsFrom(FILE_CONFIG as Config)
+export function captureDefaults(config: RuntimeConfig): CaptureDefaults {
+  return captureDefaultsFrom(config.fileConfig)
 }
 
-export function diagnosticsDefaults(): DiagnosticsDefaults {
-  return diagnosticsDefaultsFrom(FILE_CONFIG as Config)
+export function diagnosticsDefaults(config: RuntimeConfig): DiagnosticsDefaults {
+  return diagnosticsDefaultsFrom(config.fileConfig)
 }
 
-export function featuresList(): string[] {
-  return featuresListFrom(FILE_CONFIG as Config)
+export function featuresList(config: RuntimeConfig): string[] {
+  return featuresListFrom(config.fileConfig)
 }

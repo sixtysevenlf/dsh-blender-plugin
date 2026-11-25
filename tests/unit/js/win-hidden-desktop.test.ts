@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
 import { WinHiddenDesktopProvider } from '../../../runtime/display/win-hidden-desktop.js'
 import { resolveHiddenDesktopHelper } from '../../../runtime/display/helper-path.js'
@@ -65,6 +66,7 @@ function helperProvider(
   const calls: SpawnCall[] = []
   const blender = tempFile('blender.exe')
   const provider = new WinHiddenDesktopProvider({
+    config: testConfig(),
     helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
     blenderExe: blender,
     spawnImpl: fakeSpawn(child, calls),
@@ -166,6 +168,7 @@ describe('WinHiddenDesktopProvider pre-spawn gates', () => {
     const child = new FakeChild()
     const calls: SpawnCall[] = []
     const provider = new WinHiddenDesktopProvider({
+      config: testConfig(),
       helperPath: null,
       blenderExe: tempFile('blender.exe'),
       spawnImpl: fakeSpawn(child, calls),
@@ -181,6 +184,7 @@ describe('WinHiddenDesktopProvider pre-spawn gates', () => {
     const child = new FakeChild()
     const calls: SpawnCall[] = []
     const provider = new WinHiddenDesktopProvider({
+      config: testConfig(),
       helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
       blenderExe: join(tempDir('dsh-missing-blender-'), 'blender.exe'),
       spawnImpl: fakeSpawn(child, calls),

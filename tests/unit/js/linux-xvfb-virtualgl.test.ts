@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
+import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
 import { LinuxXvfbVirtualGlProvider } from '../../../runtime/display/linux-xvfb-virtualgl.js'
 
@@ -52,6 +53,7 @@ function providerWith(
 ): { provider: LinuxXvfbVirtualGlProvider; calls: SpawnCall[] } {
   const calls: SpawnCall[] = []
   const provider = new LinuxXvfbVirtualGlProvider({
+    config: testConfig(),
     platform: 'linux',
     env: { PATH: '/usr/bin' },
     feature: 'on',
