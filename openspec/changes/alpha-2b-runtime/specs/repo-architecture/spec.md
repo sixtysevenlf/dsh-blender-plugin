@@ -24,7 +24,7 @@ Gateway MUST 有一个进程入口 `runtime/gateway.ts` 和一个纯组合根 `r
 
 #### Scenario: 配置按参数传递
 - **WHEN** 一个 runtime 模块需要端口、workDir、Python 路径或 lease TTL
-- **THEN** 它从注入的 `RuntimeContext` 读取，而不是 import 一个全局常量
+- **THEN** 它从注入的 `RuntimeEnv`（`config`/`paths`）读取，而不是 import 一个全局常量
 
 ### Requirement: 运行时状态由 App 实例拥有
 

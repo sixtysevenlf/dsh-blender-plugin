@@ -1,6 +1,6 @@
 # Tasks
 
-> 五个切片 S1→S5 严格串行，每片一个边界、行为中性、同片删旧文件、`npm run gate` 绿、可 revert（ADR-0012）。切片范围与验收见 `design.md` 的 Slices 与 Acceptance；需求见 `specs/`。
+> S1 → S2/S3（2.1-2.6，一条 import 期环境链、六个检查点）→ S4 → S5。每个检查点一个边界、行为中性、同片删旧、`npm run gate` 绿、可 LIFO revert（ADR-0012）。S2 与 S3 的事实边界不变，但交付合并：见 `design.md` D3/D12。切片范围与验收见 `design.md` 的 Slices 与 Acceptance；需求见 `specs/`。
 
 ## 1. S1 契约声明与代码生成
 
@@ -72,29 +72,67 @@
 > - `rg "generate(GatewaySchema|AvailabilitySchema|Routes)" scripts tests` 无命中
 > - `rg "export const (MAIN_ROUTES|MODULE_ROUTES|EXT_ROUTES|PLAN_READ_ONLY_OPS|PLAN_HOST_LOCAL_OPS|PLAN_SESSION_READ_OPS)\b" runtime shared src tests` 只命中生成物（`runtime/core/dispatcher/routes.generated.ts`、`shared/protocol/op-policy.generated.ts`）
 > - `rg "EXC-FILE-BUDGET-CATALOG-DATA" config` 无命中
-> - `node scripts/checks/test-layers.mjs --check` 无新增；`tests/expected-fail.json` 中 `owner=alpha-2b-runtime` 保持 9 条（S2 lifecycle-config 2、S3 runtime-layout 2、S4 route-contract 2 + security 1、S5 settings-payload 2），S5 结束时清零（design.md:362）
+> - `node scripts/checks/test-layers.mjs --check` 无新增；`tests/expected-fail.json` 中 `owner=alpha-2b-runtime` 保持 9 条（2.x lifecycle-config 2、2.x/2.6 runtime-layout 2、4.x route-contract 2 + security 1、5.x settings-payload 2），S5 结束时清零（design.md:362）
 > - counts 6/36/239/29/23/25/26/13/2.1.1 不变；`npm run gate` 32 行绿
 
-## 2. S2 配置边界
+## 2. S2/S3 配置与路径（六个检查点）
 
-- [ ] 2.1 拆 `runtime/config/{types,defaults,platform,load,probe}.ts` 并删除 `runtime/config.ts`：`load.ts` 提供 `loadConfig({env,home,pkgRoot,readFile})`（含 `loadConfigLayers`/`mergeConfigLayers`/`pluginSettingsFromEnv`），`probe.ts` 只保留 `detectBlenderExe`/`probeWritable`/`resolveWorkDir`，`platform.ts` 只放 `IS_WIN`/`IS_MAC`/`detectWsl`/`winToWsl`/`wslToWin`/`blenderPath` 等纯函数；删除模块级 `CFG`/`FILE_CONFIG`/`CONFIG_WARNINGS` 导出与 import 期探测。验证：新增 `tests/unit/js/import-purity.test.ts` 动态 import `config/load.ts` 与 `config/platform.ts` 时 spy 的 fs/child_process 零调用；characterization 测试在同一 env 下逐字段比对 `loadConfig` 与迁移前的 `CFG`。
-- [ ] 2.2 迁移 54 个 config importer：36 个只用平台纯函数的直接改 import `runtime/config/platform.ts`，18 个使用 `CFG`/`FILE_CONFIG` 的改为从注入的 `RuntimeEnv` 或函数参数读取；另有 10 个测试文件 import `config.ts`，同片改；`runtime/gateway.ts` 成为唯一调用 `loadConfig`/`ensureHomeLayout` 的位置。验证：`rg "runtime/config\.ts"` 在 `runtime/` 与 `src/` 无命中，`rg "\bCFG\b"` 在 `runtime/` 无命中（`runtime/config/platform.ts` 自身除外）；`npm run typecheck` 与 `npm run gate --only unit` 绿；两个不同 `home` 的 Config 可在同进程共存（characterization 测试）。
-- [ ] 2.3 清理配置侧旧机制并补文档：删除 `config/exceptions.json` 的 `EXC-FILE-BUDGET-RUNTIME-CONFIG` 例外，更新 `config/facades.json` 与 `config/function-budget-allowlist.json` 里 `runtime/config.ts` 的条目，把 lifecycle-config 测试改为 `loadConfig(env)` 断言；更新 `docs/architecture.md` 的配置小节（值从哪来、优先级、入口唯一写盘点）。验证：`npm run gate --only structure,finalization` 绿；lifecycle-config 与 config 相关的 alpha-2b expected-fail 条目在本片移除且测试本身通过。
+> 2.1 → 2.6 串行；每个检查点一个提交、`npm run gate` 绿、可 LIFO revert。2.1/2.2 只新增纯模块并让旧文件变门面，2.3 首次切消费者，2.4/2.6 删旧文件。过渡机制的 owner 与删除时点见 `design.md` D3。
 
-## 3. S3 路径边界
+**2.1 Scope**：`runtime/config/{types,defaults,platform,load,probe}.ts`、`runtime/config.ts`、`runtime/paths.ts`（只迁入 PATHS 的 4 个 png 值）、`tests/unit/js/import-purity.test.ts`、`tests/unit/js/config-characterization.test.ts`。
+**2.1 Out**：不改任何 importer、不改 paths.ts 的导出名与消费者（只把 config.ts 的 PATHS 迁入 paths.ts 内部计算）、不动 exceptions/facades/budget、不动 package.json、不删 config.ts。
 
-- [ ] 3.1 拆 `runtime/paths/{manifest,create}.ts` 并删除 `runtime/paths.ts`：`manifest.ts` 只解析 `blender/python/dsh_blender_runtime/modules.json` 并导出 `PY_DOMAINS`/`ADDRESSES`/`NON_ADDRESSES`/`MODULE_DOMAIN`/`PACKAGES`，`create.ts` 提供纯函数 `createPaths({pkgRoot,pyRoot,config,env,platform,isWsl,distro,manifest})`；`KERNEL_BOOTSTRAP`/`ACT_WRAPPER`/`GPU_PRELUDE` 移到 `runtime/kernel/python-source.ts`；把 `scripts/check-runtime-layout.mjs:41-43` 对 `runtime/paths.ts` 的硬编码改为检查 `runtime/paths/manifest.ts`。验证：import-purity 对 `paths/create.ts`、`paths/manifest.ts` 零 I/O；`RuntimePaths` 逐字段 characterization 相等；`npm run gate --only structure,unit,finalization` 绿。
-- [ ] 3.2 迁移 29 个 runtime paths importer 与 4 个测试文件并补双形态测试：`livePngWin`/`livePngWsl`、`blenderPath`、py module 路径与 `ENV_SETTINGS`（`isWsl`/`distro` 由 `createPaths` 显式接收）逐字段断言；更新 `docs/architecture.md` 的路径小节。验证：`rg "\bPATHS\b|existsSync" runtime/paths` 无命中；Windows 与 WSL 两套路径 fixture 通过；`npm run typecheck` 绿。
+- [ ] 2.1 建 config 纯模块并让 config.ts 变薄门面：按 design D3 的职责表落五个文件（load 含 loadConfig/loadConfigLayers/mergeConfigLayers/pluginSettingsFromEnv/configSource/describeConfig；probe 含 detectBlenderExe/probeWritable/resolveWorkDir/homeLayout/wslPathShared/legacyWorkDirs；platform 含 IS_WIN/IS_MAC/detectWsl/winToWsl/wslToWin/blenderPath/blenderUsesWindowsPaths；defaults 含 resolvePkgRoot 与默认值；types 含 Config/ConfigLayer/MergedConfig/ConfigWarning/PathShare/DnnEnvLock）。config.ts 改为：`const config = loadConfig({env: process.env, home: getHome(), pkgRoot: resolvePkgRoot(HERE), readFile: fs.readFileSync})`；导出名与值不变；其 PATHS 导出（:792-799，只被 paths.ts 消费）同片迁入 paths.ts，用 blenderPath 直接算 4 个 png 值，config.ts 不再含路径派生。验证：新增 characterization 用同一 env 逐字段比对 loadConfig 与迁移前 CFG（先抓旧值写入 fixture）；import-purity 动态 import `config/load.ts` 与 `config/platform.ts` 时 spy fs/child_process 零调用；`npm run gate --only unit,structure` 绿。
+
+**2.2 Scope**：`runtime/paths/manifest.ts`、`runtime/paths/create.ts`、`runtime/paths.ts`（内部改为门面，导出名与值不变）、`runtime/kernel/python-source.ts`、`runtime/core/kernel/bootstrap.ts`、`tests/unit/js/paths-characterization.test.ts`、`tests/unit/js/kernel-source-characterization.test.ts`。
+**2.2 Out**：不改 paths.ts 的导出名与消费者（只改其内部实现为调用新模块）、不改 24 处 KERNEL_BOOTSTRAP 调用点、不动 check-runtime-layout.mjs、不删 paths.ts。
+
+- [ ] 2.2 建 paths 纯模块与 python-source 工厂：`paths/manifest.ts` 只做 loadPyManifest(json) 纯解析与 PY_* 派生；`paths/create.ts` 只做 createPaths({pkgRoot,pyRoot,config,env,platform,isWsl,distro,manifest}) -> RuntimePaths；`kernel/python-source.ts` 提供 kernelBootstrap({winTmp,pyRoot,envSettings})、GPU_PRELUDE、ACT_WRAPPER。core/kernel/bootstrap.ts 改为 `export const KERNEL_BOOTSTRAP = kernelBootstrap({winTmp: WIN_TMP, pyRoot: PY_ROOT, envSettings: ENV_SETTINGS})`（仍从 paths 取，零调用点改动）；paths.ts 改为薄门面：内部调用 createPaths/loadPyManifest 计算，再按原导出名 re-export，导出名与值不变。验证：改前用 node 打印 KERNEL_BOOTSTRAP 的 sha256 写入 characterization，改后相等；createPaths 与 paths.ts 现有导出逐字段相等；import-purity 对 `paths/create.ts`、`paths/manifest.ts` 零 I/O；`gate --only unit,structure` 绿。
+
+**2.3 Scope**：附录 A ∪ B ∪ C 的 66 个 runtime 文件（54 个 config importer、21 个 paths 别名消费者、13 个 KERNEL_BOOTSTRAP 文件，去重）、`runtime/app-context.ts`、`runtime/gateway.ts`、`runtime/gateway/app.ts`、`tests/unit/js/platform-paths.test.ts`、`tests/unit/js/worker-exe-guard.test.ts`、`tests/unit/js/execution-jobs-workers.test.ts`。
+**2.3 Out**：不删 config.ts/paths.ts、不改 19 个 createGatewayApp 调用点、不动 check-runtime-layout/exceptions/docs、不动 S4 的 app/http；不对 engine/job/vision 做顺手重构。
+
+- [ ] 2.3 注入 RuntimeEnv：新增 `runtime/app-context.ts` 的 `RuntimeEnv={config,paths}` 与 `RuntimePaths` 类型；`runtime/gateway.ts` 调用 loadConfig + createPaths + loadPyManifest，并把 runtime 传给 createGatewayApp({port, runtime?})；`gateway/app.ts` 增加可选 runtime 参数，缺省值由 app-context.ts 的 createRuntimeEnv() 提供（同一实现、调用时求值，4.4 删除该文件），19 个测试/e2e 调用点不动；createEngine({addonClient, runtime}) -> createEngineContext 把 winTmp/envSettings/kernelBootstrap 放进 E；13 个文件的 24 处 KERNEL_BOOTSTRAP 改用 E.kernelBootstrap 或各模块 opts 传入；21 个别名消费者改从 RuntimeEnv 取值；17 个状态消费者改参数注入；paths.ts 删除 10 个 config 派生导出与 PKG_ROOT re-export（此时已无消费者）。验证：解析器确认除 config.ts/paths.ts 自身外无对 config.ts 的 import；`rg "\b(CFG|FILE_CONFIG|WIN_TMP|WSL_TMP|BLENDER_EXE|USER_CONFIG_WIN|USER_SCRIPTS_WIN|LIVE_PNG_|VIEW_PNG_|ADDRESS)\b" runtime` 只剩被删文件与 app-context 类型注释；KERNEL_BOOTSTRAP 只剩 python-source/bootstrap 定义；`npm run gate` 全绿。
+
+**2.4 Scope**：`runtime/config.ts`（删除）、`config/exceptions.json`、`tests/unit/js/{config-layers,plugin-settings,render-output,render-pass-executor,workdir}.test.ts`、`tests/integration/js/smoke.test.ts`、`tests/unit/js/contract/lifecycle-config.test.ts`、`tests/expected-fail.json`、`docs/architecture.md`。
+**2.4 Out**：不删 paths.ts、不动 paths 消费者、不动 S4。
+
+- [ ] 2.4 删除 runtime/config.ts：删除文件与 EXC-FILE-BUDGET-RUNTIME-CONFIG（`config/exceptions.json:95`）；7 个测试文件改 import（config-layers、smoke、plugin-settings、render-output、render-pass-executor、workdir、lifecycle-config）；lifecycle-config 改为 `loadConfig(env)` 断言并移除 2 条 alpha-2b expected-fail；确认 `config/function-budget-allowlist.json` 无 `runtime/config.ts` 条目（实测无，只登记不改）；更新 `docs/architecture.md` 配置小节。验证：解析器确认 runtime/src 指向 config.ts 的 import 为 0；`rg "export const (CFG|FILE_CONFIG|CONFIG_WARNINGS)"` 无命中；`npm run gate --only structure,unit,contract` 绿。
+
+**2.5 Scope**：`runtime/core/plan/ext-check.ts`、`runtime/execution/headless/options/gpu.ts`、`tests/unit/js/contract/{settings-payload,runtime-layout,runtime-fingerprint}.test.ts`。
+**2.5 Out**：不删 paths.ts、不删 expected-fail、不动 S4。
+
+- [ ] 2.5 迁移最后两个 paths 消费者并补双形态测试：ext-check 改消费 pyModuleEntry；gpu 改 import python-source 的 GPU_PRELUDE；三个测试改为构造 createPaths（Windows 与 WSL 各一套 fixture），断言 livePng/viewPng/blenderPath/py 模块路径逐字段。验证：`npm run typecheck`；`npm run gate --only unit,contract` 绿。
+
+**2.6 Scope**：`runtime/paths.ts`（删除）、`scripts/check-runtime-layout.mjs`、`tests/expected-fail.json`、`docs/architecture.md`。
+**2.6 Out**：不动 S4/S5；不改公开计数。
+
+- [ ] 2.6 删除 runtime/paths.ts 并收尾路径侧：`check-runtime-layout.mjs:41-43` 的 runtime/paths.ts 硬编码改为 `paths/manifest.ts`；移除 runtime-layout 的 2 条 expected-fail；更新 `docs/architecture.md` 路径小节。验证：解析器确认指向 paths.ts 的 import 为 0；`rg "export const (PATHS|WIN_TMP|BLENDER_EXE)"` 无命中；`npm run gate` 绿；`node scripts/checks/test-layers.mjs --check` 无新增。
+
+## 3. S3 路径边界（已并入 §2 的 2.2/2.5/2.6）
+
+本切片不再有独立任务：路径事实由 2.2（纯模块）、2.5（最后两个消费者）、2.6（删旧 + 收尾）交付。保留本节是为了让 `design.md`、`tests/expected-fail.json` 的 S3 引用与 runtime-layout 归口仍有着落。
 
 ## 4. S4 组合根与请求授权
 
-- [ ] 4.1 新增 `runtime/app.ts` 的 `createApp(deps) -> { start, stop, context }` 与 `runtime/app-context.ts`（`AppContext`/`RuntimeEnv` 类型）：构造期只 new `SessionRegistry`、`LeaseStore`、`HttpState`、`SelectionStore`、router/handler map，不 listen、不 attach、不 mkdir、不写 owner、不建 interval；`start()` 才 listen/attach/写 owner/发布 presence 并在失败时逆序回滚；`stop()` 幂等。验证：新增 `tests/integration/js/two-app-isolation.test.ts` 断言两个 App 的 lease/stats/registry/presence 互不可见且 `port:0` 可用；构造期 spy fs/net/child_process 零调用。
+**4.1 Scope**：`runtime/app.ts`、`runtime/app-context.ts`、`tests/integration/js/two-app-isolation.test.ts`。Out：不改路由表、不改 gate。
+**4.2 Scope**：`runtime/http/{context,middleware,route-handlers,state,lease-store,router}.ts`、`runtime/http/routes.generated.ts`、`tests/contract/route-gate.test.ts`。Out：不改 handler 内部业务、不改 response.ts（S5）。
+**4.3 Scope**：`runtime/http/session-gate.ts`、`runtime/http/routes/*.ts`、`runtime/http/routes/job.ts`。Out：不改路由声明（routes.json）、不改生成器。
+**4.4 Scope**：`runtime/gateway.ts`、`runtime/gateway/app.ts`（删除）、`runtime/gateway/lifecycle.ts`、`runtime/http/routes/index.ts`（删除）、8 个文件 19 处 createGatewayApp 调用点、`tests/integration/js/route-matrix.test.ts`、`tests/contract/routes.test.ts`、`tests/unit/js/contract/route-contract.test.ts`、`scripts/check-behavior-matrix.mjs`、`scripts/check-parity.mjs`、`scripts/checks/contracts.mjs`、`docs/architecture.md`。Out：不改 createApp 语义、不改计数。
+**4.5 Scope**：`tests/contract/route-gate.test.ts`、`tests/integration/js/*gate*`（新增用例）。Out：不改生产代码。
+
+- [ ] 4.1 新增 `runtime/app.ts` 的 `createApp(deps) -> { start, stop, context }` 与 `runtime/app-context.ts`（`AppContext extends RuntimeEnv`；`RuntimeEnv` 已在 2.3 定义）：构造期只 new `SessionRegistry`、`LeaseStore`、`HttpState`、`SelectionStore`、router/handler map，不 listen、不 attach、不 mkdir、不写 owner、不建 interval；`start()` 才 listen/attach/写 owner/发布 presence 并在失败时逆序回滚；`stop()` 幂等。验证：新增 `tests/integration/js/two-app-isolation.test.ts` 断言两个 App 的 lease/stats/registry/presence 互不可见且 `port:0` 可用；构造期 spy fs/net/child_process 零调用。
 - [ ] 4.2 新增 `runtime/http/{context,middleware,route-handlers,state,lease-store}.ts`，router 按 `ROUTE_SPECS` 匹配：固定顺序 resolve route → read body once（4 MiB 上限，超限 413）→ `RequestContext`（id/caller/route/body/query/signal/deadline）→ gate 执行一次 → metrics → handler(ctx) → envelope；未命中 404、方法不允许 405、gate 拒绝 409。验证：`tests/contract/route-gate.test.ts` 覆盖 23 条 route 的 gate 声明与拒绝体（含 `ok:false`、`error`、`hint`、`code`）；被拒绝的请求仍计入 `HttpState` 统计。
 - [ ] 4.3 handler 去全局授权：`runtime/http/session-gate.ts` 改为接收 ctx，删除全局 `REGISTRY`/`currentCaller()` 与七个 setter；14 个 handler 不再 import `leaseGate`/`currentCaller`、不再自行解析 body；修复 `/job` 的 `surface=queue` 在 `runtime/http/routes/job.ts` 早返回绕过 gate 的问题（未授权 409，成功响应形状不变）。验证：`rg "leaseGate|currentCaller|setSessionRegistry|setPresencePublisher" runtime/http/routes runtime/http/session-gate.ts` 无命中；`/job` queue 未授权 409 由 characterization 测试固定。
 - [ ] 4.4 删除旧装配并迁移调用点：删除 `runtime/gateway/app.ts`、`createGatewayApp`、`runtime/http/routes/index.ts`；`runtime/gateway.ts` 只做顺序编排（parsePortArg → loadConfig → ensureHomeLayout → probeWritable → createPaths → portConflict → createEngine → createGatewayJobQueue → createApp → startGateway）并在最后注册一次 SIGINT/SIGTERM；`runtime/gateway/lifecycle.ts` 只保留 `portConflict`/`ownerOf`/`writeOwner`/`removeOwner`；迁移 8 处 / 19 个 `createGatewayApp` 调用点（4 个测试文件 15 处：`gateway-addon-channel` 11、`gateway-lifecycle` 1、`settings-channel` 1、`queue-lifecycle-fixes` 2；3 个 e2e 脚本各 1 处；`runtime/gateway.ts:19` 1 处）；`tests/integration/js/route-matrix.test.ts` 改为 `createApp`（先保留旧断言；拆分归 `alpha-2c-execution`，见其 proposal）；同片改写 `tests/contract/routes.test.ts` 与 `tests/unit/js/contract/route-contract.test.ts`（`CONTRACT_ROUTES`/`REQUIRED` 的读者），把 `scripts/check-behavior-matrix.mjs`、`scripts/check-parity.mjs` 对 lib 版 `CONTRACT_ROUTES` 的消费改为 `ROUTE_SPECS`/`CONTRACT_PATHS`，并在 `scripts/checks/contracts.mjs` 的扫描名单加入 `CONTRACT_ROUTES`/`REQUIRED`。验证：`rg "createGatewayApp"` 全仓无生产/测试命中；`route-matrix` 29×5 绿；e2e 仍按 `src/constants.ts:40` 的 `GATEWAY_PATH=lib/runtime/gateway.js` 启动；更新 `docs/architecture.md` 的入口、组合根与路由小节；`rg "export const CONTRACT_ROUTES|const REQUIRED = \[" runtime tests` 无命中；`npm run gate --only lint` 绿。
 - [ ] 4.5 补 request context 的兼容与隔离测试：`session gate` 的 legacy 无 caller 分支、两个并发请求的 caller 不串值、`/txn` 强制 exclusive、`/worker` `isolated:true` 旁路全局写租约但仍做 session 归属、`/plan` `dry_run` 走只读、`/frame.png` 只做 session read gate。验证：上述每个场景各有一条 contract 测试并通过；`rg "AsyncLocalStorage|currentCaller" runtime/http` 无命中。
 
 ## 5. S5 失败契约与 settings 对拍
+
+**5.1 Scope**：`contracts/source/errors.json`、`shared/protocol/failure.ts`、`shared/protocol/failure-codes.generated.ts`（生成）、`tests/contract/errors.test.ts`、`scripts/gen/errors.mjs`。Out：不改路由/网关成功响应。
+**5.2 Scope**：`runtime/http/response.ts`、`runtime/http/legacy-envelope.ts`、`shared/protocol/legacy.ts`、`runtime/http/router.ts`、`runtime/http/middleware.ts`、`contracts/derived/corpus` 或 `tests/fixtures/*failure*`、`tests/contract/errors.test.ts`。Out：不改 op 级结果。
+**5.3 Scope**：`tests/fixtures/settings-corpus.json`、`tests/contract/settings-corpus.test.ts`、`tests/unit/python/test_settings_corpus.py`、`blender/addon/dsh_blender_bridge/settings_apply.py`、`blender/addon/dsh_blender_bridge.zip`、`tests/fixtures/addon/*`（如需）。Out：不改 schema/协议版本。
+**5.4 Scope**：`docs/architecture.md`、`docs/planning/refactor-roadmap.md`、`tests/expected-fail.json`。Out：不改代码。
 
 - [ ] 5.1 补全 `contracts/source/errors.json` 与失败构造器：`shared/protocol/failure.ts` 提供 `Failure` 类型、`failure(code, details, opts?)`、`failureFromUnknown()`，由 code 决定 `stage/http/retryable/fix` 默认值；`failureFromUnknown` 一律 `internal_error`/`stage=internal`，不按文案正则猜 stage；未登记的 code 返回契约错误。验证：`tests/contract/errors.test.ts` 逐 code 断言 `stage/http/retryable/fix`；未知 code 与无 code 异常两个负向用例通过。
 - [ ] 5.2 收敛序列化与 legacy 边界：`runtime/http/response.ts` 的 `json`/`stream` 原样序列化 `Failure`，不再对所有 `ok:false` 跑 `normalizeAvailability`；`normalizeAvailability` 移入 `shared/protocol/legacy.ts`，只由 `runtime/http/legacy-envelope.ts` 调用并带 corpus；gate/session 拒绝用 `failure(..., {legacyAliases:true})` 同时输出 `error`/`hint`/`code`；`hostJson` 保持 host 专用。验证：现有 7 个失败生产点的响应 corpus 逐字节不变；`/plan` 的 op 级 `ok:false` 不被包装；`rg "normalizeAvailability|stageForFailureCode"` 只命中 legacy 边界与测试。
@@ -105,3 +143,14 @@
 
 - 每片完成后单独提交（提交信息带 `AI-Assisted: DeepSeek Harness (deepseek-flash)` trailer），并在 PR 模板的披露小节写明由哪个模型完成了哪些部分。
 - 全部切片绿后运行 `openspec verify` 与 `npm run gate`，再执行 `openspec archive alpha-2b-runtime`；归档后确认 `openspec list` 为空并更新 `openspec/future/README.md`。
+
+## Appendix: 2.3 的 66 个 runtime 文件
+
+三个列表按“谁 import 了谁”原样抓取，未去重；2.3 的 Scope 是三者并集（去重后 66 个）。`runtime/config.ts` 与 `runtime/paths.ts` 自身的改动分别归 2.1/2.2/2.4/2.6，不在 2.3 的 66 个消费者里。
+
+**A. 54 个 config importer**（36 个纯函数消费者只改 import 到 `config/platform.ts`；17 个状态消费者改为从 `RuntimeEnv` 或参数读取，第 18 个是 `paths.ts` 自身）：`runtime/core/output/index.ts`、`runtime/core/render-state.ts`、`runtime/core/scripts.ts`、`runtime/execution/headless/index.ts`、`runtime/execution/headless/run-stages.ts`、`runtime/execution/headless/script.ts`、`runtime/execution/trajectory/index.ts`、`runtime/launch/spawn.ts`、`runtime/proc_env.ts`、`runtime/core/errors.ts`、`runtime/execution/headless/execute.ts`、`runtime/execution/jobs/api.ts`、`runtime/execution/jobs/start/spawn.ts`、`runtime/execution/ledger/recover.ts`、`runtime/display/helper-path.ts`、`runtime/execution/ledger/state.ts`、`runtime/execution/jobs/snapshot.ts`、`runtime/gateway/app.ts`、`runtime/core/output/parse.ts`、`runtime/core/queue/store.ts`、`runtime/staging.ts`、`runtime/core/queue/render-output.ts`、`runtime/core/engine-api/view.ts`、`runtime/core/plan/render-guard.ts`、`runtime/core/queue/spawn-executor.ts`、`runtime/execution/headless/logs.ts`、`runtime/execution/headless/process.ts`、`runtime/execution/headless/result.ts`、`runtime/execution/headless/options/paths.ts`、`runtime/execution/jobs/script/args.ts`、`runtime/execution/jobs/start/args.ts`、`runtime/core/evidence.ts`、`runtime/core/kernel/api.ts`、`runtime/core/kernel/bootstrap.ts`、`runtime/execution/workers/worker-start.ts`、`runtime/transport/settings.ts`、`runtime/_probe_tools.ts`、`runtime/display/prerequisites.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/execution/exe-guard.ts`、`runtime/launch/index.ts`、`runtime/display/linux-xvfb-virtualgl.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/queue/render-cache.ts`、`runtime/gateway/owner.ts`、`runtime/execution/workers/index.ts`、`runtime/settings-values.ts`、`runtime/gateway.ts`、`runtime/http/config.ts`、`runtime/core/engine-api/doctor.ts`、`runtime/core/sessions/registry.ts`、`runtime/launch/resolve.ts`、`runtime/paths.ts`、`runtime/http/lease.ts`
+
+**B. 21 个 paths 别名消费者**（改从 `RuntimeEnv` 取；2.3 同时删除 `paths.ts` 的 10 个派生导出与 `PKG_ROOT` re-export）：`runtime/execution/headless/child-env.ts`、`runtime/core/render-state.ts`、`runtime/execution/headless/run-stages.ts`、`runtime/execution/trajectory/index.ts`、`runtime/launch/spawn.ts`、`runtime/core/errors.ts`、`runtime/execution/headless/execute.ts`、`runtime/execution/jobs/start/spawn.ts`、`runtime/execution/ledger/recover.ts`、`runtime/launch/index.ts`、`runtime/execution/jobs/snapshot.ts`、`runtime/core/engine/assemble.ts`、`runtime/staging.ts`、`runtime/core/engine-api/frame.ts`、`runtime/core/engine-api/view.ts`、`runtime/core/queue/spawn-executor.ts`、`runtime/execution/headless/process.ts`、`runtime/execution/headless/options/paths.ts`、`runtime/execution/jobs/script/args.ts`、`runtime/core/kernel/bootstrap.ts`、`runtime/execution/workers/worker-start.ts`、`runtime/paths.ts`、`runtime/core/dispatcher/plan-call.ts`
+
+**C. 13 个 KERNEL_BOOTSTRAP 文件**（24 处；改用 `E.kernelBootstrap` 或各模块 opts）：`runtime/execution/headless/script.ts`、`runtime/core/plan/shape-search/rank.ts`、`runtime/core/engine-api/act.ts`、`runtime/execution/preset.ts`、`runtime/execution/txn.ts`、`runtime/core/engine-api/host.ts`、`runtime/core/plan/render-guard.ts`、`runtime/core/plan-dispatch.ts`、`runtime/core/engine-api/loop.ts`、`runtime/core/kernel/api.ts`、`runtime/execution/jobs/script/preload.ts`、`runtime/execution/workers/worker-start.ts`、`runtime/paths.ts`、`runtime/core/dispatcher/plan-call.ts`
+
