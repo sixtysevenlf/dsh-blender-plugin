@@ -77,6 +77,7 @@ export const ROWS = [
       ['node', 'scripts/check-doc-paths.mjs', '--enforce'],
       ['node', 'scripts/check-ports.mjs'],
       ['node', 'scripts/check-tsconfig-layout.mjs'],
+      ['node', 'scripts/checks/contracts.mjs'],
       ['node', 'scripts/checks/workflow-coverage.mjs'],
       ['node', 'scripts/checks/test-layers.mjs', '--check'],
     ],
