@@ -312,11 +312,11 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 ### S1: contracts + codegen（一个边界：声明与生成）
 
-范围：contracts/source/{protocol,availability,dispatch,catalog,routes,op-policy,tools,errors}.json、contracts/derived/counts.json、scripts/gen.mjs、scripts/checks/contracts.mjs、生成物（含 routes.generated.ts、data.generated.ts、op-policy/tool-surface/failure-codes、gateway/availability 双语言）、tests/fixtures/public-contract.json、settings corpus、以及随 gateway/availability Python 投影重建的 `blender/addon/dsh_blender_bridge.zip`。
+范围：contracts/source/{protocol,availability,dispatch,catalog,routes,op-policy,tools,errors}.json、contracts/derived/counts.json、scripts/gen.mjs、scripts/checks/contracts.mjs、生成物（含 routes.generated.ts、data.generated.ts、op-policy/tool-surface/failure-codes、gateway/availability 双语言）、tests/fixtures/public-contract.json、settings corpus、以及随 gateway/availability Python 投影重建的 `blender/addon/dsh_blender_bridge.zip`；旧路径（config/*.json）的说明文字、用户可见消息与测试文案在 1.6c 改为 contracts/source/*，addon 侧 availability.py 的校验消息同片修改并重建 zip。
 
 行为中性：旧 createGatewayApp 和旧手写路由仍可运行；S1 只让生成物存在并被测试/部分消费者使用。data.ts 在 S1 删除并由 data.generated.ts 替代（catalog 是纯数据，行为中性）；dispatch 手写表同片替换（纯数据）。routes.generated.ts 生成但 createRoutes 仍用手写表，直到 S4；contractPaths 的 CONTRACT_ROUTES 可以切到生成物（纯常量）。
 
-验收：gen --check 绿；build 行生成 + diff 绿；extension-build 行绿（zip 与两个 Python 投影逐字节一致）；所有生成物 sha 正确；counts 6/36/239/29/23/25/26/13/2.1.1 不变；catalogHash 不变；42 条 GUI 路由逐项一致；settings corpus 通过；B 的 gateway-schema/op-contract 类 expected-fail 条目有替代物后移除。
+验收：gen --check 绿；build 行生成 + diff 绿；extension-build 行绿（zip 与两个 Python 投影逐字节一致）；所有生成物 sha 正确；counts 6/36/239/29/23/25/26/13/2.1.1 不变；catalogHash 不变；42 条 GUI 路由逐项一致；settings corpus 通过；B 的 gateway-schema/op-contract 类 expected-fail 条目有替代物后移除；旧路径文本零命中（`rg "config/(gateway|routing|availability)\.json" scripts runtime src tests`）。
 
 ### S2: config（一个边界：配置值）
 
