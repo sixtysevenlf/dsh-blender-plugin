@@ -20,6 +20,32 @@ export interface RuntimeEnv {
 
 export type { RuntimePaths }
 
+import type { EngineSurface } from './core/engine/index.js'
+import type { JobQueue } from './core/queue/manager.js'
+import type { AddonGateway, GatewayAddonClient } from './transport/addon-ws.js'
+import type { SessionRegistry } from './core/sessions/registry.js'
+import type { LeaseStore } from './http/lease-store.js'
+import type { HttpState } from './http/state.js'
+import type { SelectionStoreView } from './http/host/index.js'
+import type { HomeLayoutResult } from './home.js'
+
+/** Read-only view handed to the App and its handlers. */
+export interface AppContext extends RuntimeEnv {
+  engine: EngineSurface
+  jobQueue: JobQueue
+  addonGateway: AddonGateway
+  addonClient: GatewayAddonClient
+  sessions: SessionRegistry
+  leases: LeaseStore
+  httpState: HttpState
+  selectionStore: SelectionStoreView
+  clock: () => number
+  logger: (line: string) => void
+  port: number
+  host: string
+  homeLayout: HomeLayoutResult
+}
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 export function createRuntimeEnv(): RuntimeEnv {
