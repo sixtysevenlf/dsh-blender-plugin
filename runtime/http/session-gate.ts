@@ -8,6 +8,7 @@
 import { currentCaller } from './caller.js'
 import { availabilityFailure } from '../core/availability.js'
 import type { AvailabilityFailure } from '../core/availability.js'
+import type { CallerIdentity } from '../core/sessions/types.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 import { OWNER_TTL_MS, callerKey, fail, ownerMatches } from '../core/sessions/types.js'
 
@@ -31,13 +32,13 @@ export function writeScopesFor(payload: Record<string, unknown>, fallback: unkno
   return declared === undefined ? fallback : declared
 }
 
-export function sessionWriteGate(
+export function sessionWriteGateFor(
+  caller: CallerIdentity | null,
+  registry: SessionRegistry | null,
   payload: Record<string, unknown> | null | undefined,
   fallbackScope: unknown = 'exclusive',
   opts: { pyLock?: boolean } = {},
 ): AvailabilityFailure | null {
-  const caller = currentCaller()
-  const registry = REGISTRY
   if (!caller || !registry) return null
   const body = (payload || {}) as Record<string, unknown>
   const sessionId = body.sessionId === undefined ? undefined : String(body.sessionId)
@@ -57,11 +58,11 @@ export function sessionWriteGate(
  * DSH session's GUI. Owner and attached agents pass; a foreign DSH session gets
  * session_in_use naming the owner and its remaining lease.
  */
-export function sessionReadGate(
+export function sessionReadGateFor(
+  caller: CallerIdentity | null,
+  registry: SessionRegistry | null,
   payload: Record<string, unknown> | null | undefined,
 ): AvailabilityFailure | null {
-  const caller = currentCaller()
-  const registry = REGISTRY
   if (!caller || !registry) return null
   const body = (payload || {}) as Record<string, unknown>
   const requested = body.sessionId === undefined ? '' : String(body.sessionId)
@@ -104,6 +105,20 @@ export function sessionReadGate(
       },
     )
   return null
+}
+
+export function sessionWriteGate(
+  payload: Record<string, unknown> | null | undefined,
+  fallbackScope: unknown = 'exclusive',
+  opts: { pyLock?: boolean } = {},
+): AvailabilityFailure | null {
+  return sessionWriteGateFor(currentCaller(), REGISTRY, payload, fallbackScope, opts)
+}
+
+export function sessionReadGate(
+  payload: Record<string, unknown> | null | undefined,
+): AvailabilityFailure | null {
+  return sessionReadGateFor(currentCaller(), REGISTRY, payload)
 }
 
 export function gateResponse(failure: AvailabilityFailure): Record<string, unknown> {
