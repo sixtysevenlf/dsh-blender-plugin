@@ -1,11 +1,13 @@
 // 3.1 Gateway process entry: the only HTTP/WebSocket server in the topology.
 // The addon dials this process; host tools keep talking to the 29 HTTP routes.
 import { parsePortArg } from '#shared/platform/ports.js'
-import { CFG } from './config.js'
+import { createRuntimeEnv } from './app-context.js'
 import { portConflict } from './gateway/lifecycle.js'
 
 const argv = process.argv.slice(2)
-const port = parsePortArg(argv) ?? Number(process.env.DSH_BLENDER_GATEWAY_PORT || CFG.gatewayPort)
+const runtime = createRuntimeEnv()
+const port =
+  parsePortArg(argv) ?? Number(process.env.DSH_BLENDER_GATEWAY_PORT || runtime.config.gatewayPort)
 // Fail closed before loading the app: building the engine/catalog on a bound port
 // burned seconds and pushed the exit past the port-conflict budget. The app
 // modules stay dynamic so this check runs on a bare process.
@@ -16,7 +18,7 @@ if (conflict) {
 }
 const { createGatewayApp } = await import('./gateway/app.js')
 const { startGateway } = await import('./gateway/lifecycle.js')
-const app = createGatewayApp({ port })
+const app = createGatewayApp({ port, runtime })
 const result = await startGateway(app)
 if (!result.ok) {
   console.error(JSON.stringify(result.error))

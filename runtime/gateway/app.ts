@@ -6,7 +6,9 @@ import { createEngine, engineProvenance } from '../engine.js'
 import { ensureHomeLayout } from '../home.js'
 import type { HomeLayoutResult } from '../home.js'
 import { createSelectionStore } from '../selectionstore.js'
-import { describeConfig } from '../config.js'
+import { describeConfig } from '../config/load.js'
+import { createRuntimeEnv } from '../app-context.js'
+import type { RuntimeEnv } from '../app-context.js'
 import { HOST, stats, pushRtt, rttView, reqCounts, bump } from '../http/config.js'
 import { json, streamJson, readBody, hostJson, hostErrText } from '../http/response.js'
 import {
@@ -39,6 +41,7 @@ import type { GatewayOwner } from './owner.js'
 export interface GatewayAppOptions extends AddonGatewayOptions {
   port?: number
   host?: string
+  runtime?: RuntimeEnv
 }
 
 export interface GatewayApp {
@@ -107,6 +110,7 @@ export function createGatewayJobQueue(
 
 /** Build the Gateway app without listening; tests and the process entry share it. */
 export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
+  const runtime = opts.runtime ?? createRuntimeEnv()
   const port = opts.port ?? GATEWAY_DEFAULT_PORT
   const host = opts.host ?? HOST
   // Create the persistent layout before any writer exists. A read-only home is
@@ -117,7 +121,7 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
   const addonGateway = new AddonGateway({ ...opts, onEvent: addonEventSink(opts, registryRef) })
   const addonClient = new GatewayAddonClient(addonGateway)
   installPresencePublisher(addonClient)
-  const engine = createEngine({ addonClient: addonClient as unknown as AddonClient })
+  const engine = createEngine({ addonClient: addonClient as unknown as AddonClient, runtime })
   const selectionStore = createSelectionStore()
   const sessionRegistry = new SessionRegistry(() =>
     (gatewayInstances(addonClient) || []).map((x) => ({
@@ -160,7 +164,7 @@ export function createGatewayApp(opts: GatewayAppOptions = {}): GatewayApp {
     isReadOnly,
     trimJob,
     clampIntParam,
-    describeConfig,
+    describeConfig: (over) => describeConfig(runtime.config, over),
     engineProvenance,
     hostJson,
     hostErrText,

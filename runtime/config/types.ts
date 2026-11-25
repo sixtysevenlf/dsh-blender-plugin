@@ -98,6 +98,8 @@ export interface Config {
   workerPort: number
   features: ConfigFeatures
   cache: { render: unknown }
+  /** Merged file layer (package/home/explicit), for subsystems that read raw keys. */
+  fileConfig: Record<string, unknown>
   source: ConfigSource
 }
 

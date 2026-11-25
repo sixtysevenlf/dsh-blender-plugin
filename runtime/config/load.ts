@@ -258,6 +258,7 @@ function assembleConfig(input: {
         ? (fileCfg.cache as Record<string, unknown>).render
         : undefined,
     },
+    fileConfig: fileCfg,
     source: {
       configFile: merged.from,
       configLayers: merged.layers,

@@ -4,6 +4,7 @@
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createJobsApi } from '../../execution/jobs/index.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
+import type { RuntimeEnv } from '../../app-context.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -57,6 +58,8 @@ export interface WorkerView {
 export interface EngineOptions {
   /** 3.1 Gateway: the only supported addon client; there is no direct TCP fallback. */
   addonClient?: AddonClientType
+  /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
+  runtime?: RuntimeEnv
   [k: string]: unknown
 }
 

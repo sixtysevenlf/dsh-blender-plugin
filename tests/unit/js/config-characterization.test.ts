@@ -64,7 +64,11 @@ describe('loadConfig characterization', () => {
         pkgRoot: PKG_ROOT,
         readFile: (file) => fs.readFileSync(file, 'utf8'),
       })
-      expect(normalize(loaded.config, root)).toEqual(FIXTURE)
+      // fileConfig is a new composition field; the fixture pins the pre-split CFG shape.
+      const config: Record<string, unknown> = { ...loaded.config }
+      delete config.fileConfig
+      expect(normalize(config, root)).toEqual(FIXTURE)
+      expect(loaded.config.fileConfig.addonPort).toBe(9999)
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

@@ -295,6 +295,14 @@ export default defineConfig([
               allow: { to: { element: { types: ['runtime-kernel'] } } },
             },
             {
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-gateway' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
               from: { element: { type: 'runtime-catalog' } },
               allow: { to: { element: { types: ['runtime-core'] } } },
             },

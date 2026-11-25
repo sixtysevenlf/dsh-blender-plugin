@@ -20,3 +20,12 @@ export function resolvePkgRoot(here: string): string {
   if (fs.existsSync(path.join(parent, 'package.json'))) return parent
   return path.resolve(here, '..', '..')
 }
+
+/** Python package root; missing is a hard error (the wheel build would be broken too). */
+export function resolvePyRoot(pkgRoot: string): string {
+  const pyRoot = path.join(pkgRoot, 'blender', 'python')
+  if (!fs.existsSync(pyRoot)) {
+    throw new Error('blender/python 不存在：' + pyRoot)
+  }
+  return pyRoot
+}

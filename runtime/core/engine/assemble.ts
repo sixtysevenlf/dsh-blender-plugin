@@ -2,8 +2,11 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
-import { WIN_TMP } from '../../paths.js'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
+import { createRuntimeEnv } from '../../app-context.js'
+import type { RuntimeEnv } from '../../app-context.js'
+import { kernelBootstrap } from '../../kernel/python-source.js'
+import { isWsl } from '../../config/platform.js'
 import { launchBlender } from '../../launch/index.js'
 import { gatewayInstances } from '../../transport/addon-ws.js'
 import { createKernel } from '../kernel/index.js'
@@ -22,7 +25,7 @@ import { createHeadlessRun } from '../../execution/headless/index.js'
 import type { EngineMetrics, EngineOptions, EngineSurface } from './index.js'
 import { createEngineMetrics, installAddonSend } from './lifecycle.js'
 import { getHome } from '../../home.js'
-import { FILE_CONFIG, pluginSettingsFromEnv } from '../../config.js'
+import { pluginSettingsFromEnv } from '../../config/load.js'
 import { createRuntimeConfigStore } from '../../vision/runtime-config.js'
 import { createVisionManager } from '../../vision/manager.js'
 import { createVisionDispatch } from '../../vision/dispatch.js'
@@ -35,6 +38,7 @@ export interface EngineContext {
   E: Record<string, unknown>
   metrics: EngineMetrics
   readRenderFlag: () => unknown
+  runtime: RuntimeEnv
 }
 
 export function createEngineContext(opts: EngineOptions = {}): EngineContext {
@@ -42,15 +46,17 @@ export function createEngineContext(opts: EngineOptions = {}): EngineContext {
   if (!addon) {
     throw new Error('createEngine requires a Gateway addon client (3.1): no direct addon TCP path')
   }
+  const runtime = opts.runtime || createRuntimeEnv()
+  const { paths, config } = runtime
   const { RENDER_FLAG_WSL, RENDER_FLAG_WIN, RENDER_STALE_MS, readRenderFlag, clearRenderFlag } =
-    createRenderState({})
+    createRenderState(paths)
   // 需要 Blender 主线程的命令（ping 不在内：它走 addon 服务器线程，渲染中照样可用）
 
   const injected = new Set<string>()
   const metrics = createEngineMetrics()
   installAddonSend(addon, metrics, readRenderFlag)
   const SESSION_NAME = String(process.env.DSH_SESSION || 'plugin-pid-' + process.pid)
-  const RESULTS_DIR = path.join(winToWsl(WIN_TMP), 'results')
+  const RESULTS_DIR = path.join(winToWsl(paths.WIN_TMP), 'results')
   const E: Record<string, unknown> = {
     addon,
     injected,
@@ -63,15 +69,26 @@ export function createEngineContext(opts: EngineOptions = {}): EngineContext {
     HERE: RUNTIME_DIR,
     SESSION_NAME,
     RESULTS_DIR,
+    config,
+    paths,
+    winTmp: paths.WIN_TMP,
+    envSettings: paths.ENV_SETTINGS,
+    kernelBootstrap: kernelBootstrap({
+      winTmp: paths.WIN_TMP,
+      pyRoot: paths.PY_ROOT,
+      envSettings: paths.ENV_SETTINGS,
+      blenderExe: config.blenderExe,
+      isWsl: isWsl(),
+    }),
   }
-  return { addon, E, metrics, readRenderFlag }
+  return { addon, E, metrics, readRenderFlag, runtime }
 }
 
 export function assembleEngine(ctx: EngineContext): {
   surface: EngineSurface
   trajectory: ReturnType<typeof createTrajectory>
 } {
-  const { E, addon, readRenderFlag } = ctx
+  const { E, addon, readRenderFlag, runtime } = ctx
   const kernel = createKernel(E as unknown as Parameters<typeof createKernel>[0])
   Object.assign(E, kernel)
   E.dumpResult = createDumpResult(E as unknown as Parameters<typeof createDumpResult>[0]).dumpResult
@@ -95,7 +112,7 @@ export function assembleEngine(ctx: EngineContext): {
   const pluginLayer = pluginSettingsFromEnv(process.env.DSH_BLENDER_PLUGIN_CONFIG).cfg
   const visionStore = createRuntimeConfigStore({
     homeDir: visionHome,
-    fileConfig: FILE_CONFIG,
+    fileConfig: runtime.config.fileConfig,
     pluginConfig: pluginLayer,
   })
   const visionManager = createVisionManager({ homeDir: visionHome, store: visionStore })
