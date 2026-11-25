@@ -1,5 +1,5 @@
 // headless 选项：preload 与 GPU/引擎前导
-import { GPU_PRELUDE } from '../../../paths.js'
+import { GPU_PRELUDE } from '../../../kernel/python-source.js'
 import type { HeadlessDeps, HeadlessOpts } from '../types.js'
 
 export interface HeadlessPreload {

@@ -117,7 +117,7 @@
 **2.5 Scope**：`runtime/core/plan/ext-check.ts`、`runtime/execution/headless/options/gpu.ts`、`tests/unit/js/contract/{settings-payload,runtime-layout,runtime-fingerprint}.test.ts`。
 **2.5 Out**：不删 paths.ts、不删 expected-fail、不动 S4。
 
-- [ ] 2.5 迁移最后两个 paths 消费者并补双形态测试：ext-check 改消费 pyModuleEntry；gpu 改 import python-source 的 GPU_PRELUDE；三个测试改为构造 createPaths（Windows 与 WSL 各一套 fixture），断言 livePng/viewPng/blenderPath/py 模块路径逐字段。验证：`npm run typecheck`；`npm run gate --only unit,contract` 绿。
+- [x] 2.5 迁移最后两个 paths 消费者并补双形态测试：ext-check 改消费 pyModuleEntry；gpu 改 import python-source 的 GPU_PRELUDE；三个测试改为构造 createPaths（Windows 与 WSL 各一套 fixture），断言 livePng/viewPng/blenderPath/py 模块路径逐字段。验证：`npm run typecheck`；`npm run gate --only unit,contract` 绿。
 
 **2.6 Scope**：`runtime/paths.ts`（删除）、`scripts/check-runtime-layout.mjs`、`tests/expected-fail.json`、`docs/architecture.md`。
 **2.6 Out**：不动 S4/S5；不改公开计数。

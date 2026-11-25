@@ -6,7 +6,7 @@ import { resolvePkgRoot } from '../config/defaults.js'
 import { createHash } from 'node:crypto'
 import { catalogFingerprint, probeDiskCatalog } from '../catalog/index.js'
 import type { DiskCatalog } from '../catalog/index.js'
-import { pyModuleFile, pyModuleNames } from '../paths.js'
+import type { RuntimePaths } from '../app-context.js'
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -118,7 +118,7 @@ const ENGINE_SELF: EngineSelf = (() => {
  * 也在 geometry 领域包），不会随目录里有没有 shim 而漂移。
  */
 const _fpCache = new Map<string, { key: string; hash: string }>()
-function runtimeFingerprint(): Record<string, string> {
+function runtimeFingerprint(paths: RuntimePaths): Record<string, string> {
   const out: Record<string, string> = {}
   const add = (p: string, key: string): void => {
     const st = fs.statSync(p)
@@ -137,7 +137,7 @@ function runtimeFingerprint(): Record<string, string> {
       add(path.join(RUNTIME_DIR, f), f)
     }
     // Python 实现：唯一清单 blender/python/dsh_blender_runtime/modules.json；键名沿用模块名（<name>.py）。
-    for (const name of pyModuleNames()) add(pyModuleFile(name), name + '.py')
+    for (const name of paths.pyModuleNames()) add(paths.pyModuleFile(name), name + '.py')
   } catch (e) {
     /* ignore */
   }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { createPlanDispatch, type PlanDispatchDeps } from '../../../runtime/core/plan-dispatch.js'
 
 const { spawnSyncMock } = vi.hoisted(() => ({ spawnSyncMock: vi.fn() }))
@@ -17,6 +18,7 @@ function makeDeps(over: Partial<PlanDispatchDeps> = {}) {
   const addonSend = vi.fn(async (..._args: unknown[]) => loop({ ok: true }))
   const deps: PlanDispatchDeps = {
     kernelBootstrap: 'K = 1',
+    paths: createRuntimeEnv().paths,
     RENDER_FLAG_WSL: 'D:/flags/render.flag',
     RENDER_FLAG_WIN: 'D:/flags/render_state.json',
     RENDER_STALE_MS: 120000,

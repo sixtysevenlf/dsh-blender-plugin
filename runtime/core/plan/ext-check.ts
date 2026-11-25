@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PY_ROOT } from '../../paths.js'
+import type { RuntimePaths } from '../../app-context.js'
 import {
   extCandidates,
   extInstallHint,
@@ -11,7 +11,6 @@ import {
 import { gltfResult, open3dResult } from './ext-check-result.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const PACKAGE_ROOT = path.dirname(path.dirname(PY_ROOT))
 
 export interface ExtPaths {
   extDir: string
@@ -22,12 +21,13 @@ export interface ExtPaths {
 }
 
 /** Resolve both source and built layouts without hard-coding .mjs / lib paths. */
-export function resolveExtPaths(): ExtPaths {
-  const extDir = path.join(PACKAGE_ROOT, 'runtime', 'ext')
+export function resolveExtPaths(paths: RuntimePaths): ExtPaths {
+  const packageRoot = path.dirname(path.dirname(paths.PY_ROOT))
+  const extDir = path.join(packageRoot, 'runtime', 'ext')
   const builtRunner = path.join(RUNTIME_DIR, 'ext', 'gltf_validate_runner.js')
   const sourceRunner = path.join(extDir, 'gltf_validate_runner.ts')
   const gltfRunner = fs.existsSync(builtRunner) ? builtRunner : sourceRunner
-  const open3dRunner = path.join(PY_ROOT, 'dsh_blender_runtime', 'export', 'open3d_check.py')
+  const open3dRunner = paths.pyModuleEntry('open3d_check').file
   return {
     extDir,
     gltfRunner,
@@ -38,10 +38,14 @@ export function resolveExtPaths(): ExtPaths {
 }
 
 /** External validators (glTF-Validator / open3d) run locally and never take a Blender round-trip. */
-export async function extCheckOp(op: string, payload?: unknown): Promise<unknown> {
+export async function extCheckOp(
+  op: string,
+  payload: unknown,
+  paths: RuntimePaths,
+): Promise<unknown> {
   const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
   const cp = await import('node:child_process')
-  const { extDir, gltfRunner, open3dRunner } = resolveExtPaths()
+  const { extDir, gltfRunner, open3dRunner } = resolveExtPaths(paths)
   const winPath = String(p.path || '')
   const wslPath = toWslPath(winPath)
   // open3d_check.py 已随导出域移入 blender/python/dsh_blender_runtime/export/；ext/ 只留 venv 与 gltf_validate_runner.mjs。

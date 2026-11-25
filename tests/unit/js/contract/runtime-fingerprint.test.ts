@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import { pkgPath } from '../../../helpers/pkg'
 import { RUNTIME_DIR, runtimeFingerprint, sha12 } from '../../../../runtime/core/evidence.js'
-import { pyModuleFile, pyModuleNames } from '../../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../../runtime/app-context.js'
 
-// follow-up: runtimeFingerprint() must enumerate the Python module registry
+const RUNTIME = createRuntimeEnv()
+const { pyModuleFile, pyModuleNames } = RUNTIME.paths
+
+// follow-up: runtimeFingerprint(RUNTIME.paths) must enumerate the Python module registry
 // (blender/python/dsh_blender_runtime/modules.json) instead of flat runtime/<name>.py shims. The keys stay
 // stable (<name>.py) so receipts remain comparable with pre-F2.3 builds.
 const manifest = JSON.parse(
@@ -22,7 +25,7 @@ function nonPythonRuntimeFiles(): string[] {
 
 describe('runtime fingerprint (registry-only Python sources)', () => {
   it('keys every modules.json module plus non-Python runtime files', () => {
-    const fp = runtimeFingerprint()
+    const fp = runtimeFingerprint(RUNTIME.paths)
     expect(
       Object.keys(fp)
         .filter((k) => k.endsWith('.py'))
@@ -41,7 +44,7 @@ describe('runtime fingerprint (registry-only Python sources)', () => {
   })
 
   it('hashes generator / uv_tools from their geometry implementation', () => {
-    const fp = runtimeFingerprint()
+    const fp = runtimeFingerprint(RUNTIME.paths)
     for (const name of ['generator', 'uv_tools']) {
       expect(manifest.modules[name]).toBe('geometry')
       const source = pyModuleFile(name).replace(/\\/g, '/')
@@ -57,7 +60,7 @@ describe('runtime fingerprint (registry-only Python sources)', () => {
       .sort()
     expect(flat).toEqual([])
     expect(fs.readdirSync(pkgPath('blender', 'python'))).toEqual(['dsh_blender_runtime'])
-    const fp = runtimeFingerprint()
+    const fp = runtimeFingerprint(RUNTIME.paths)
     for (const name of Object.keys(manifest.modules)) {
       expect(fp[name + '.py'], name).toBeTruthy()
     }

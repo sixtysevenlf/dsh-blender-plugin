@@ -1,13 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { pyModuleFile, pyModuleNames, PY_DOMAINS } from '../../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+import { testConfig } from '../../../helpers/config.js'
+import { createPaths } from '../../../../runtime/paths/create.js'
+import { readPyManifest } from '../../../../runtime/paths/manifest.js'
+
+const RUNTIME = createRuntimeEnv()
+const { pyModuleFile, pyModuleNames, PY_DOMAINS } = RUNTIME.paths
+
+function shaped(isWsl: boolean, platform: NodeJS.Platform) {
+  const manifest = readPyManifest(manifestJson)
+  return createPaths({
+    pyRoot: RUNTIME.paths.PY_ROOT,
+    config: testConfig({
+      workDirWin: 'C:/work',
+      workDirWsl: '/home/me/work',
+      blenderExe: 'C:/Blender/blender.exe',
+    }),
+    env: process.env,
+    platform,
+    isWsl,
+    distro: 'Ubuntu',
+    manifest,
+    exists: fs.existsSync,
+  })
+}
 import { pkgPath } from '../../../helpers/pkg'
 
 // 唯一映射源 blender/python/dsh_blender_runtime/modules.json；这里不再维护第二份硬编码清单。
-const manifest = JSON.parse(
+const manifestJson = JSON.parse(
   fs.readFileSync(pkgPath('blender', 'python', 'dsh_blender_runtime', 'modules.json'), 'utf8'),
-) as {
+)
+const manifest = manifestJson as {
   version: number
   domains: string[]
   modules: Record<string, string>
@@ -21,6 +46,16 @@ const DOMAINS: Record<string, string[]> = Object.fromEntries(
 const ALL = Object.values(DOMAINS).flat()
 
 describe('runtime domain package layout', () => {
+  it('shapes the same paths on Windows and WSL', () => {
+    const win = shaped(false, 'win32')
+    const wsl = shaped(true, 'linux')
+    expect(win.PATHS.livePngWin).toMatch(/\\/)
+    expect(wsl.PATHS.livePngWsl).toContain('home')
+    expect(win.toBlenderPath('D:/x.blend')).toContain('D:')
+    expect(wsl.toBlenderPath('/home/me/x.blend')).toContain('home')
+    expect(win.pyModuleEntry('kit').file).toBe(wsl.pyModuleEntry('kit').file)
+  })
+
   it('keeps the plan domain packages and their exact module sets', () => {
     expect(PY_DOMAINS).toEqual(['core', 'geometry', 'assembly', 'render', 'export', 'animation'])
     for (const [dom, names] of Object.entries(DOMAINS)) {
@@ -78,10 +113,8 @@ describe('runtime domain package layout', () => {
     const kernel = fs.readFileSync(pkgPath('runtime', 'core', 'kernel', 'api.ts'), 'utf8')
     expect(kernel).toContain("fs.readFileSync(pyModuleFile(name), 'utf8')")
     const extCheck = fs.readFileSync(pkgPath('runtime', 'core', 'plan', 'ext-check.ts'), 'utf8')
-    expect(extCheck).toContain('resolveExtPaths()')
-    expect(extCheck).toContain(
-      "path.join(PY_ROOT, 'dsh_blender_runtime', 'export', 'open3d_check.py')",
-    )
+    expect(extCheck).toContain('resolveExtPaths(paths)')
+    expect(extCheck).toContain("paths.pyModuleEntry('open3d_check')")
     const evidence = fs.readFileSync(pkgPath('runtime', 'core', 'evidence.ts'), 'utf8')
     expect(evidence).toContain('pyModuleNames()')
     expect(evidence).toContain("pyModuleFile(name), name + '.py'")

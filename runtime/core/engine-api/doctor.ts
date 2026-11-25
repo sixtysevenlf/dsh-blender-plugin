@@ -114,7 +114,7 @@ export async function statusView(
     plugin: {
       version: PLUGIN_VERSION,
       runtimeDir: wslToWin(RUNTIME_DIR),
-      runtime: runtimeFingerprint(),
+      runtime: runtimeFingerprint(E.paths),
       provenance: engineProvenance({}),
     },
     session: SESSION_NAME,

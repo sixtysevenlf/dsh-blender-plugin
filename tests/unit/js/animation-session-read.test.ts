@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()
@@ -188,6 +189,7 @@ describe('animation session-read ops', () => {
     const visionOp = vi.fn(async () => ({ ok: true }))
     const dispatch = createPlanDispatch({
       kernelBootstrap: 'K = 1',
+      paths: createRuntimeEnv().paths,
       RENDER_FLAG_WSL: '',
       RENDER_FLAG_WIN: 'D:/flags/render_state.json',
       RENDER_STALE_MS: 0,
