@@ -11,7 +11,7 @@ export const DEFAULT_VIRTUAL_GUI_MAX = VIRTUAL_GUI_DEFAULT_MAX
 
 /**
  * Package root — source and build layouts both must find package.json:
- * - source: <pkg>/runtime/config.ts -> parent of HERE is the package root
+ * - source: <pkg>/runtime/config/load.ts -> parent of HERE is the package root
  * - build:  <pkg>/lib/runtime/config.js -> two levels up (lib/ in between)
  */
 export function resolvePkgRoot(here: string): string {

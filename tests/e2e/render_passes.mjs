@@ -32,7 +32,8 @@ const { JobQueue } = await import('../../lib/runtime/core/queue/manager.js')
 const { SpawnJobExecutor } = await import('../../lib/runtime/core/queue/spawn-executor.js')
 const { JsonJobStore } = await import('../../lib/runtime/core/queue/store.js')
 const { createRenderCache } = await import('../../lib/runtime/core/queue/render-cache.js')
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {

@@ -1,7 +1,7 @@
 // Queue persistence: one JSON file, atomic replacement, corrupt-file quarantine.
 import fs from 'node:fs'
 import path from 'node:path'
-import { legacyWorkDirs } from '../../config.js'
+import { legacyWorkDirs } from '../../config/probe.js'
 import { homePath } from '../../home.js'
 import type { LegacyMigration } from '../../home.js'
 import { migrateLegacyFile } from '../../home.js'

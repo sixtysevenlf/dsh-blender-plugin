@@ -6,7 +6,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { wslPathShared, wslToWin } from './config.js'
+import { wslPathShared } from './config/probe.js'
+import { wslToWin } from './config/platform.js'
 import type { RuntimePaths } from './app-context.js'
 import { errorMessage } from './core/json.js'
 

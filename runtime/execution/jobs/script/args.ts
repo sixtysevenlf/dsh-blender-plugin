@@ -1,6 +1,6 @@
 import path from 'node:path'
 import fs from 'node:fs'
-import { winToWsl, wslToWin } from '../../../config.js'
+import { winToWsl, wslToWin } from '../../../config/platform.js'
 import { PLUGIN_VERSION } from '../../../core/evidence.js'
 import { slipFixPath } from '../../../core/output/index.js'
 import { describeMissingInput, validateFileOpt } from '#shared/platform/file-guard.js'

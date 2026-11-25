@@ -1,5 +1,5 @@
 import { extractLoop } from '../output/index.js'
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import { errorMessage } from '../json.js'
 import type { AddonClient } from '../../transport/probes.js'
 

@@ -1,4 +1,4 @@
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import { isJobMode } from './job-mode.js'
 import {
   buildRunReceipt,

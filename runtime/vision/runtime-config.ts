@@ -275,7 +275,7 @@ export type MergeResult =
   | { ok: true; values: DnnConfigValues; envLocked: boolean; source: DnnConfigSource }
   | { ok: false; error: ConfigError }
 
-// Same grammar as runtime/config.ts::parseDnnEnvLock: only on/true/1 and off/false/0 lock the
+// Same grammar as runtime/config/load.ts::parseDnnEnvLock: only on/true/1 and off/false/0 lock the
 // feature. Anything else is ignored (the config layer reports it as dnn_env_invalid), so the
 // Gateway store and the host cannot disagree about whether DSH_BLENDER_DNN is a lock.
 const ENV_ON = new Set(['on', '1', 'true'])

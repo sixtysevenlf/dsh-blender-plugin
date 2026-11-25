@@ -9,9 +9,6 @@ vi.mock('../../../shared/platform/ports.js', () => ({
   holderResponsive: h.holderResponsive,
   killHolders: h.killHolders,
 }))
-vi.mock('../../../runtime/config.js', () => ({
-  CFG: { workDirWsl: 'D:/tmp/f4-wiring' },
-}))
 
 import { startServer } from '../../../runtime/http/lifecycle.js'
 

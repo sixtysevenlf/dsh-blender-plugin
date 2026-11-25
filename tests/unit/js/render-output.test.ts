@@ -6,7 +6,7 @@ import {
   RenderOutputError,
   resolveRenderOutput,
 } from '../../../runtime/core/queue/render-output.js'
-import { blenderPath } from '../../../runtime/config.js'
+import { blenderPath } from '../../../runtime/config/platform.js'
 
 // issue #99: one parameter served two file systems. `//render/frame_####` is a
 // Blender-relative template, but the executor ran path.dirname() on it and then
@@ -103,7 +103,7 @@ describe('resolveRenderOutput', () => {
     const out = path.join(dir, 'out')
     const plan = resolveRenderOutput({ file: blend(dir), output: out + '/', fallbackDir: dir })
     expect(plan.hostOutdir).toBe(out)
-    expect(plan.blenderOutput).toBe(blenderPath(out) + '/')
+    expect(plan.blenderOutput).toBe(blenderPath(out, null, false) + '/')
     expect(fs.statSync(out).isDirectory()).toBe(true)
   })
 
@@ -112,7 +112,7 @@ describe('resolveRenderOutput', () => {
     const template = path.join(dir, 'out', 'frame_####')
     const plan = resolveRenderOutput({ file: blend(dir), output: template, fallbackDir: dir })
     expect(plan.hostOutdir).toBe(path.join(dir, 'out'))
-    expect(plan.blenderOutput).toBe(blenderPath(template))
+    expect(plan.blenderOutput).toBe(blenderPath(template, null, false))
   })
 
   it('rejects an outdir that contradicts the output directory, naming both', () => {
@@ -153,7 +153,7 @@ describe('resolveRenderOutput', () => {
     const fallback = path.join(dir, 'renders', 'job1')
     const plan = resolveRenderOutput({ file: blend(dir), fallbackDir: fallback })
     expect(plan.hostOutdir).toBe(fallback)
-    expect(plan.blenderOutput).toBe(blenderPath(fallback) + '/')
+    expect(plan.blenderOutput).toBe(blenderPath(fallback, null, false) + '/')
     expect(fs.statSync(fallback).isDirectory()).toBe(true)
   })
 

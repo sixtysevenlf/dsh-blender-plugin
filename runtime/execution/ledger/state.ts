@@ -1,6 +1,7 @@
 // 运行台账（内存 runs + 磁盘 JSONL + 可写性自证）
 import path from 'node:path'
-import { legacyWorkDirs, wslToWin } from '../../config.js'
+import { legacyWorkDirs } from '../../config/probe.js'
+import { wslToWin } from '../../config/platform.js'
 import { homePath, migrateLegacyFile } from '../../home.js'
 import fs from 'node:fs'
 import { errorCode, errorMessage } from '../../core/json.js'

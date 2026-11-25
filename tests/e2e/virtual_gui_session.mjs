@@ -164,7 +164,8 @@ process.env.TEMP = tempDir
 process.env.TMP = tempDir
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
 const { SessionRegistry } = await import('../../lib/runtime/core/sessions/registry.js')
 const { WinHiddenDesktopProvider } = await import('../../lib/runtime/display/win-hidden-desktop.js')

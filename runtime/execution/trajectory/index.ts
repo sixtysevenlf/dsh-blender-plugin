@@ -1,6 +1,6 @@
 // 轨迹 JSONL（拆分入口）
 import path from 'node:path'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 import type { TrajWriteDeps } from './record.js'
 import { createTrajectoryWrapper } from './read.js'
 

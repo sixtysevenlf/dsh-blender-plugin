@@ -11,7 +11,7 @@
 // 设计约束：日志可能有几百 MB —— 只读尾部 256 KB；只在 pid 已死的罕见路径上调用。
 import fs from 'node:fs'
 import path from 'node:path'
-import { winToWsl, wslToWin } from '../../config.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
 import { PLUGIN_VERSION, pidAlive } from '../../core/evidence.js'
 import { errorMessage } from '../../core/json.js'
 

@@ -158,26 +158,6 @@
     {
       "kind": "layer",
       "layer": "contract",
-      "file": "tests/unit/js/contract/lifecycle-config.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 9876; the config slice replaces runtime/config.ts with loadConfig(); assert values through the loader instead of source text",
-      "lines": [79, 80, 81, 82, 83, 87, 88, 110, 111, 210, 214]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/lifecycle-config.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read; the config slice replaces runtime/config.ts with loadConfig(); assert values through the loader instead of source text",
-      "lines": [28]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
       "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
       "rule": "contract/no-gate-spawn",
       "owner": "alpha-2e-host-release",

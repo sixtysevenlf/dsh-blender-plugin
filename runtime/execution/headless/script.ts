@@ -8,7 +8,7 @@ import {
 import { hardExitSyncTail } from '../../hard_exit.js'
 import { writeHeadlessScript } from '../../staging.js'
 import { slipFixPath } from '../../core/output/index.js'
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import type { PreparedHeadless } from './types.js'
 
 export interface BuiltHeadlessScript {

@@ -8,7 +8,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CFG, IS_WSL, blenderPath } from './config.js'
+import { loadConfig } from './config/load.js'
+import { isWsl, blenderPath } from './config/platform.js'
+import { resolvePkgRoot } from './config/defaults.js'
+import { getHome } from './home.js'
 import { readPyManifest } from './paths/manifest.js'
 import { createPaths } from './paths/create.js'
 
@@ -17,6 +20,13 @@ export { ACT_WRAPPER, GPU_PRELUDE } from './kernel/python-source.js'
 
 /** Same directory as engine.ts (runtime/). */
 export const HERE = path.dirname(fileURLToPath(import.meta.url))
+const CFG = loadConfig({
+  env: process.env,
+  home: getHome(),
+  pkgRoot: resolvePkgRoot(HERE),
+  readFile: (p) => fs.readFileSync(p, 'utf8'),
+}).config
+const IS_WSL = isWsl()
 
 /**
  * Python package root: the directory that contains dsh_blender_runtime/ and

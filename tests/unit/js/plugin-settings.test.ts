@@ -5,7 +5,8 @@ import path from 'node:path'
 import { createFakeContext } from '../../helpers/fake-context'
 import * as plugin from '../../../src/index.js'
 import { resetHomeCache } from '../../../runtime/home.js'
-import { loadConfigLayers, mergeConfigLayers } from '../../../runtime/config.js'
+import { loadConfigLayers, mergeConfigLayers } from '../../../runtime/config/load.js'
+import { getHome } from '../../../runtime/home.js'
 import { resetDnnHomeCache } from '../../../src/host/dnn-home.js'
 import {
   DEFAULT_PLUGIN_SETTINGS,
@@ -294,7 +295,14 @@ describe('plugin settings layer end to end', () => {
       plugin.apply(f.ctx, { autoStart: false, tui: false, port: 9899 })
       // No defaults are serialized, so nothing shadows the home layer.
       expect(JSON.parse(process.env.DSH_BLENDER_PLUGIN_CONFIG || '{}')).toEqual({})
-      const merged = mergeConfigLayers(loadConfigLayers())
+      const merged = mergeConfigLayers(
+        loadConfigLayers({
+          env: process.env,
+          home: getHome(),
+          pkgRoot: path.resolve('.'),
+          readFile: (p) => fs.readFileSync(p, 'utf8'),
+        }),
+      )
       const features = merged.cfg.features as { dnn?: boolean }
       const vision = merged.cfg.vision as { model?: string }
       expect(features.dnn).toBe(true)
@@ -321,7 +329,14 @@ describe('plugin settings layer end to end', () => {
       expect(JSON.parse(process.env.DSH_BLENDER_PLUGIN_CONFIG || '{}')).toEqual({
         vision: { model: 'yolov5x' },
       })
-      const merged = mergeConfigLayers(loadConfigLayers())
+      const merged = mergeConfigLayers(
+        loadConfigLayers({
+          env: process.env,
+          home: getHome(),
+          pkgRoot: path.resolve('.'),
+          readFile: (p) => fs.readFileSync(p, 'utf8'),
+        }),
+      )
       const features = merged.cfg.features as { dnn?: boolean }
       const vision = merged.cfg.vision as { model?: string }
       expect(vision.model).toBe('yolov5x')

@@ -1,7 +1,7 @@
 // 作业记录/产物/落盘
 import path from 'node:path'
 import fs from 'node:fs'
-import { winToWsl } from '../../../config.js'
+import { winToWsl } from '../../../config/platform.js'
 import { PLUGIN_VERSION, pathAudit, sceneHygieneAudit } from '../../../core/evidence.js'
 import { noInputFileWarning } from '#shared/platform/file-guard.js'
 import { workdirStagingWarning } from '../../../proc_env.js'

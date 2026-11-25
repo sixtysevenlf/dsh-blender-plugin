@@ -112,7 +112,7 @@
 **2.4 Scope**：`runtime/config.ts`（删除）、`config/exceptions.json`、`tests/unit/js/{config-layers,plugin-settings,render-output,render-pass-executor,workdir}.test.ts`、`tests/integration/js/smoke.test.ts`、`tests/unit/js/contract/lifecycle-config.test.ts`、`tests/expected-fail.json`、`docs/architecture.md`。
 **2.4 Out**：不删 paths.ts、不动 paths 消费者、不动 S4。
 
-- [ ] 2.4 删除 runtime/config.ts：删除文件与 EXC-FILE-BUDGET-RUNTIME-CONFIG（`config/exceptions.json:95`）；7 个测试文件改 import（config-layers、smoke、plugin-settings、render-output、render-pass-executor、workdir、lifecycle-config）；lifecycle-config 改为 `loadConfig(env)` 断言并移除 2 条 alpha-2b expected-fail；确认 `config/function-budget-allowlist.json` 无 `runtime/config.ts` 条目（实测无，只登记不改）；更新 `docs/architecture.md` 配置小节。验证：解析器确认 runtime/src 指向 config.ts 的 import 为 0；`rg "export const (CFG|FILE_CONFIG|CONFIG_WARNINGS)"` 无命中；`npm run gate --only structure,unit,contract` 绿。
+- [x] 2.4 删除 runtime/config.ts：删除文件与 EXC-FILE-BUDGET-RUNTIME-CONFIG（`config/exceptions.json:95`）；7 个测试文件改 import（config-layers、smoke、plugin-settings、render-output、render-pass-executor、workdir、lifecycle-config）；lifecycle-config 改为 `loadConfig(env)` 断言并移除 2 条 alpha-2b expected-fail；确认 `config/function-budget-allowlist.json` 无 `runtime/config.ts` 条目（实测无，只登记不改）；更新 `docs/architecture.md` 配置小节。验证：解析器确认 runtime/src 指向 config.ts 的 import 为 0；`rg "export const (CFG|FILE_CONFIG|CONFIG_WARNINGS)"` 无命中；`npm run gate --only structure,unit,contract` 绿。
 
 **2.5 Scope**：`runtime/core/plan/ext-check.ts`、`runtime/execution/headless/options/gpu.ts`、`tests/unit/js/contract/{settings-payload,runtime-layout,runtime-fingerprint}.test.ts`。
 **2.5 Out**：不删 paths.ts、不删 expected-fail、不动 S4。

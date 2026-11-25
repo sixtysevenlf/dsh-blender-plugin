@@ -1,6 +1,6 @@
 // stdout 标记解析 / 路径改写
 import fs from 'node:fs'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 
 function extractTag(out: unknown, tag: string): unknown {
   const rec = out && typeof out === 'object' ? (out as Record<string, unknown>) : null

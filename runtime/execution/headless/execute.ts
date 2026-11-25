@@ -1,6 +1,6 @@
 import { finished } from 'node:stream/promises'
 import type { WriteStream } from 'node:fs'
-import { IS_MAC, IS_WIN } from '../../config.js'
+import { IS_MAC, IS_WIN } from '../../config/platform.js'
 import { spawnHeadless } from './process.js'
 import type { HeadlessLogStreams } from './process.js'
 import type { BuiltHeadlessScript } from './script.js'

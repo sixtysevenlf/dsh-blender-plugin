@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import { headlessLogNames } from '#shared/platform/file-guard.js'
 import type { HeadlessRunRec } from './types.js'
 

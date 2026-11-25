@@ -11,7 +11,7 @@
 // combinations where those two cannot be the same directory.
 import fs from 'node:fs'
 import path from 'node:path'
-import { IS_WIN } from '../../config.js'
+import { IS_WIN } from '../../config/platform.js'
 
 const CONTRACT_FIX =
   'Pass output as an absolute host path (D:/out/frame_####) or as "//relative/to/the.blend" (//render/frame_####), and leave outdir unset or equal to that directory.'

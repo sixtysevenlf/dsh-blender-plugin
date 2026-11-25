@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
-import { wslToWin } from '../config.js'
+import { wslToWin } from '../config/platform.js'
 import type { RuntimePaths } from '../app-context.js'
 import { writeHeadlessScript } from '../staging.js'
 import { baseChildEnv, withWslEnv } from '../proc_env.js'

@@ -25,15 +25,6 @@ vi.mock('../../../runtime/paths.js', () => ({
   },
 }))
 
-vi.mock('../../../runtime/config.js', () => ({
-  CFG: {
-    get source() {
-      return { blenderExe: h.source }
-    },
-  },
-  wslToWin: (p: unknown) => String(p),
-}))
-
 import { spawnJobChild } from '../../../runtime/execution/jobs/start/spawn.js'
 
 afterEach(() => {

@@ -270,7 +270,8 @@ process.env.BLENDER_USER_CONFIG = userConfig
 process.env.TMPDIR = tempDir
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
 

@@ -1,7 +1,7 @@
 //拉起 GUI Blender（组装：解析 → 代理/干跑 → spawn → 等 Gateway 实例）
 import path from 'node:path'
 import fs from 'node:fs'
-import { winToWsl, wslToWin } from '../config.js'
+import { winToWsl, wslToWin } from '../config/platform.js'
 import type { RuntimePaths } from '../app-context.js'
 import type { Config } from '../config/types.js'
 import { readJsonSafe } from '../proc_env.js'

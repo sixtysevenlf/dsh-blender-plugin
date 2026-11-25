@@ -1,6 +1,6 @@
 // Blender 侧常见报错的补充提示
 // @imports
-import { wslPathShared } from '../config.js'
+import { wslPathShared } from '../config/probe.js'
 
 /** v0.8.7：把 Blender 侧常见坑的报错补一句可执行提示（外部反馈 #4 的） */
 export function enrichError(msg: unknown, tb: unknown, wslTmp: string): string {

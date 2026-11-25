@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
-import { blenderPath } from '../../../runtime/config.js'
+import { blenderPath } from '../../../runtime/config/platform.js'
 import type { JobRecord } from '../../../runtime/core/queue/types.js'
 
 // Home resolves once per process: point it at a temp dir before any import runs.
@@ -62,7 +62,7 @@ describe('render passes: fixed executor entry (5.2)', () => {
         outdir,
       }),
       dir,
-      blenderPath,
+      (p) => blenderPath(p, null, false),
     )
     const scriptPath = path.join(dir, 'render_passes.py')
     const configPath = path.join(dir, 'render-config.json')
@@ -88,7 +88,7 @@ describe('render passes: fixed executor entry (5.2)', () => {
     expect(built.args.slice(0, 3)).toEqual([
       '-b',
       '--factory-startup',
-      blenderPath('C:/scenes/room.blend'),
+      blenderPath('C:/scenes/room.blend', null, false),
     ])
     expect(built.args).toContain('--python')
     expect(built.args[built.args.indexOf('--python') + 1]).toBe(scriptPath)

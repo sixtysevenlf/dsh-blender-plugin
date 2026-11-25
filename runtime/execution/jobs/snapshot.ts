@@ -1,6 +1,6 @@
 import path from 'node:path'
 import fs from 'node:fs'
-import { winToWsl, wslToWin } from '../../config.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
 import { homePath } from '../../home.js'
 import { pidAlive } from '../../core/evidence.js'
 import type { JobRecord } from './types.js'

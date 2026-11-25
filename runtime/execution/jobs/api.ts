@@ -1,6 +1,6 @@
 // 作业查询面
 import path from 'node:path'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 import type { JobsDeps, JobRecord } from './types.js'
 import type { LedgerApi } from '../ledger/index.js'
 import { jobSnapshot, tailFile } from './snapshot.js'

@@ -43,16 +43,10 @@ vi.mock('node:child_process', async () => {
   return { spawn, default: { spawn } }
 })
 
-vi.mock('../../../runtime/config.js', () => ({
-  CFG: {
-    workerPort: 9879,
-    get source() {
-      return { blenderExe: h.source }
-    },
-  },
-  winToWsl: (p: unknown) => String(p),
-  wslToWin: (p: unknown) => String(p),
-}))
+vi.mock('../../../runtime/config/platform.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../runtime/config/platform.js')>()
+  return { ...actual, winToWsl: (p: unknown) => String(p), wslToWin: (p: unknown) => String(p) }
+})
 
 vi.mock('../../../runtime/paths.js', () => ({
   get BLENDER_EXE() {

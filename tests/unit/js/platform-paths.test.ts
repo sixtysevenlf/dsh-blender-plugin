@@ -3,18 +3,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import {
-  CFG,
   IS_MAC,
-  IS_WSL,
   blenderUsesWindowsPaths,
-  describeConfig,
   detectWsl,
+  isWsl,
   winToWsl,
   wslToWin,
-} from '../../../runtime/config.js'
+} from '../../../runtime/config/platform.js'
+import { describeConfig } from '../../../runtime/config/load.js'
 import { PATH_GUARD } from '../../../runtime/engine.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
+const CONFIG = createRuntimeEnv().config
+const IS_WSL = isWsl()
 const RUNTIME_PATHS = createRuntimeEnv().paths
 const { ENV_SETTINGS, PATHS, WIN_TMP, WSL_TMP } = RUNTIME_PATHS
 const blenderJoin = RUNTIME_PATHS.blenderJoin
@@ -111,7 +112,7 @@ describe('current platform branch', () => {
   } else if (IS_WSL) {
     it('keeps UNC and /mnt drive mapping on WSL', () => {
       expect(wslToWin('/home/x/f.png')).toBe(
-        '\\\\wsl.localhost\\' + String((CFG as any).distro) + '\\home\\x\\f.png',
+        '\\\\wsl.localhost\\' + String((CONFIG as any).distro) + '\\home\\x\\f.png',
       )
       expect(wslToWin('/mnt/d/a/b.py')).toBe('D:\\a\\b.py')
     })
@@ -153,10 +154,10 @@ describe('source guards (WSL/Windows branches still exist)', () => {
 
 describe('macOS branch (runs only on macOS)', () => {
   it.skipIf(!IS_MAC)('keeps workDir persistent and disables PATH_GUARD', () => {
-    const wd = String((CFG as any).workDirWsl)
+    const wd = String((CONFIG as any).workDirWsl)
     expect(wd.startsWith(os.tmpdir())).toBe(false)
-    expect((CFG as any).workDirWin).toBe(wd)
-    expect(describeConfig({}).distro).toBeNull()
+    expect((CONFIG as any).workDirWin).toBe(wd)
+    expect(describeConfig(CONFIG, {}).distro).toBeNull()
     expect(PATH_GUARD).toBe('')
     // 3.1：路径事实走会话 settings（`_paths_live`），不再有 PATH_HELPERS 字符串。
     expect(ENV_SETTINGS.os).toBe('macos')
@@ -205,14 +206,16 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
   it('emits sys.path + import with the mapped root for one or many addresses', async () => {
     const { createPySource } = await import('../../../runtime/kernel/python-source.js')
     const { PY_ROOT } = await import('../../../runtime/paths.js')
-    const { blenderPath } = await import('../../../runtime/config.js')
+    const { blenderPath } = await import('../../../runtime/config/platform.js')
     const { pyImportExpr, pyPreloadExpr } = createPySource({
       pyRoot: PY_ROOT,
       blenderExe: null,
       isWsl: false,
     })
     const expr = pyImportExpr('core.perf')
-    expect(expr).toContain('sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT)) + ')')
+    expect(expr).toContain(
+      'sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT, null, false)) + ')',
+    )
     expect(expr).toContain('import dsh_blender_runtime.core.perf')
     expect(pyPreloadExpr(['render.qc', 'render.qc_render'])).toContain(
       'import dsh_blender_runtime.render.qc, dsh_blender_runtime.render.qc_render',
@@ -231,11 +234,11 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
 
   it('hands the Python package root to Python in the same form', async () => {
     const { PY_ROOT } = await import('../../../runtime/paths.js')
-    const { blenderPath } = await import('../../../runtime/config.js')
+    const { blenderPath } = await import('../../../runtime/config/platform.js')
     const src = read('runtime/kernel/python-source.ts')
     expect(src).toContain('JSON.stringify(runtimeDir)')
     expect(src).toContain('_paths_live.install(K, env=')
     // Blender 侧看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
-    expect(blenderPath(PY_ROOT)).toBe(blenderPath(String(PY_ROOT)))
+    expect(blenderPath(PY_ROOT, null, false)).toBe(blenderPath(String(PY_ROOT), null, false))
   })
 })

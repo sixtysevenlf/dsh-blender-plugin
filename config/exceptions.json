@@ -90,14 +90,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "id": "EXC-FILE-BUDGET-RUNTIME-CONFIG",
-      "kind": "file-budget",
-      "path": "runtime/config.ts",
-      "reason": "Layered configuration (built-in default -> package -> home -> DSH_BLENDER_CONFIG -> DSH_BLENDER_PLUGIN_CONFIG -> per-item env -> auto-detection) keeps every layer, source label, warning and derived CFG field in one module so the resolution order is auditable in a single place. Splitting would scatter the precedence chain that doctor and tests assert on.",
-      "owner": "vision",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "id": "EXC-FILE-BUDGET-QUEUE-MANAGER",
       "kind": "file-budget",
       "path": "runtime/core/queue/manager.ts",

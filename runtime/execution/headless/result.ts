@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 import { errorMessage } from '../../core/json.js'
 import { noInputFileWarning } from '#shared/platform/file-guard.js'
 import { workdirStagingWarning } from '../../proc_env.js'

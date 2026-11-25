@@ -77,11 +77,10 @@ vi.mock('node:net', async () => {
   return { default: { connect }, connect }
 })
 
-vi.mock('../../../runtime/config.js', () => ({
-  winToWsl: (p: unknown) => String(p),
-  wslToWin: (p: unknown) => String(p),
-  CFG: { workerPort: 9879 },
-}))
+vi.mock('../../../runtime/config/platform.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../runtime/config/platform.js')>()
+  return { ...actual, winToWsl: (p: unknown) => String(p), wslToWin: (p: unknown) => String(p) }
+})
 
 vi.mock('../../../runtime/paths.js', () => ({
   BLENDER_EXE: 'C:/fake/blender.exe',

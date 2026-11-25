@@ -30,7 +30,8 @@ import {
 } from '../../../runtime/http/lease'
 import { trimJob, clampIntParam } from '../../../runtime/http/jobs'
 import { stats, pushRtt, rttView, reqCounts, bump } from '../../../runtime/http/config'
-import { describeConfig } from '../../../runtime/config'
+import { createRuntimeEnv } from '../../../runtime/app-context'
+import { describeConfig as describeConfigBase } from '../../../runtime/config/load'
 import { engineProvenance } from '../../../runtime/engine'
 import { createSelectionStore } from '../../../runtime/selectionstore'
 
@@ -43,6 +44,9 @@ type Row = {
 }
 
 const HOST = '127.0.0.1'
+const RUNTIME = createRuntimeEnv()
+const describeConfig = (over: { httpPort?: number | string } = {}) =>
+  describeConfigBase(RUNTIME.config, over, process.env)
 
 const ASPECTS = [
   {

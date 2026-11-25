@@ -4,7 +4,10 @@ import path from 'node:path'
 import * as paths from '../../../runtime/paths.js'
 import { createPaths } from '../../../runtime/paths/create.js'
 import { readPyManifest } from '../../../runtime/paths/manifest.js'
-import { CFG, IS_WSL } from '../../../runtime/config.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+import { isWsl } from '../../../runtime/config/platform.js'
+
+const CONFIG = createRuntimeEnv().config
 
 const FIXTURE = JSON.parse(fs.readFileSync('tests/fixtures/paths-characterization.json', 'utf8'))
 
@@ -40,9 +43,9 @@ function buildCreated() {
   )
   return createPaths({
     pyRoot: paths.PY_ROOT,
-    config: CFG,
+    config: CONFIG,
     env: process.env,
-    isWsl: IS_WSL,
+    isWsl: isWsl(),
     distro: process.env.WSL_DISTRO_NAME || 'Ubuntu',
     hasWindowsMount: fs.existsSync('/mnt/c'),
     manifest,

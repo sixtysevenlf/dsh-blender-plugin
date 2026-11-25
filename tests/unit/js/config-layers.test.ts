@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  type ConfigLayer,
   configLayerFiles,
   describeConfig,
   mergeConfigLayers,
   parseDnnEnvLock,
   pluginSettingsFromEnv,
-} from '../../../runtime/config.js'
+} from '../../../runtime/config/load.js'
+import type { ConfigLayer } from '../../../runtime/config/types.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { normalizeRenderCacheLimits } from '../../../runtime/core/queue/render-cache-key.js'
 import { pluginSettingsEnvPayload } from '../../../src/host/plugin-settings.js'
 
@@ -81,7 +82,11 @@ describe('pluginSettingsFromEnv', () => {
 
 describe('configLayerFiles', () => {
   it('puts the explicit DSH_BLENDER_CONFIG on top of the home config', () => {
-    const files = configLayerFiles({ DSH_BLENDER_CONFIG: '/explicit/cfg.json' })
+    const files = configLayerFiles({
+      env: { DSH_BLENDER_CONFIG: '/explicit/cfg.json' } as NodeJS.ProcessEnv,
+      home: '/tmp/home',
+      pkgRoot: '/tmp/pkg',
+    })
     expect(files.explicit).toBe('/explicit/cfg.json')
     expect(files.home.endsWith('dsh-blender.config.json')).toBe(true)
     expect(files.home).toContain('dsh-blender')
@@ -89,13 +94,19 @@ describe('configLayerFiles', () => {
   })
 
   it('leaves explicit null when the variable is blank', () => {
-    expect(configLayerFiles({ DSH_BLENDER_CONFIG: '  ' }).explicit).toBeNull()
+    expect(
+      configLayerFiles({
+        env: { DSH_BLENDER_CONFIG: '  ' } as NodeJS.ProcessEnv,
+        home: '/tmp/home',
+        pkgRoot: '/tmp/pkg',
+      }).explicit,
+    ).toBeNull()
   })
 })
 
 describe('describeConfig diagnostics (v3.2)', () => {
   it('reports home, layer sources and feature flags without secrets', () => {
-    const cfg = describeConfig({})
+    const cfg = describeConfig(createRuntimeEnv().config, {})
     expect(cfg.home).toMatchObject({
       path: expect.any(String),
       source: expect.any(String),
@@ -114,7 +125,7 @@ describe('describeConfig diagnostics (v3.2)', () => {
   })
 
   it('keeps the legacy workDir contract for doctor consumers', () => {
-    const cfg = describeConfig({})
+    const cfg = describeConfig(createRuntimeEnv().config, {})
     expect(cfg.workDir).toMatchObject({
       win: expect.any(String),
       wsl: expect.any(String),

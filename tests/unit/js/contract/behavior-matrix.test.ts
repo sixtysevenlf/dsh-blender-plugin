@@ -76,18 +76,24 @@ describe('behavior matrix release gate', () => {
   })
 
   it('exits nonzero when a contract source symbol is missing', () => {
-    const failure = runGateOnCorruptedMatrix('runtime/config.ts:CFG', 'runtime/config.ts:CFG_TYPO')
+    const failure = runGateOnCorruptedMatrix(
+      'runtime/config/load.ts:loadConfig',
+      'runtime/config/load.ts:loadConfig_TYPO',
+    )
     expect(failure).not.toBeNull()
     expect(failure?.status).toBe(1)
     expect(String(failure?.stderr)).toContain('contract source symbol is missing')
-    expect(String(failure?.stderr)).toContain('runtime/config.ts:CFG_TYPO')
+    expect(String(failure?.stderr)).toContain('runtime/config/load.ts:loadConfig_TYPO')
   })
 
   it('rejects drifting contract source line numbers', () => {
-    const failure = runGateOnCorruptedMatrix('runtime/config.ts:CFG', 'runtime/config.ts:379')
+    const failure = runGateOnCorruptedMatrix(
+      'runtime/config/load.ts:loadConfig',
+      'runtime/config/load.ts:379',
+    )
     expect(failure).not.toBeNull()
     expect(failure?.status).toBe(1)
     expect(String(failure?.stderr)).toContain('contract source uses a drifting line number')
-    expect(String(failure?.stderr)).toContain('runtime/config.ts:379')
+    expect(String(failure?.stderr)).toContain('runtime/config/load.ts:379')
   })
 })

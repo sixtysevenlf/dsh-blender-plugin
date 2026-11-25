@@ -1,6 +1,6 @@
 // headless 选项：路径/脚本/输入文件解析
 import fs from 'node:fs'
-import { winToWsl, wslToWin } from '../../../config.js'
+import { winToWsl, wslToWin } from '../../../config/platform.js'
 import { describeMissingInput, validateFileOpt } from '#shared/platform/file-guard.js'
 import { fileFingerprint } from '../../../core/scripts.js'
 import { errorMessage } from '../../../core/json.js'

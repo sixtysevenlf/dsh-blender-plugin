@@ -47,8 +47,13 @@ describe('workDir fallback stays out of the package root', () => {
   })
 
   it('falls back to the OS temp directory when the configured home is unwritable', async () => {
-    const cfg = await import('../../../runtime/config.js')
-    const described = cfg.describeConfig({})
+    const cfg = await import('../../../runtime/config/load.js')
+    const runtimeCfg = cfg.loadConfig({
+      env: process.env,
+      home: process.env.DSH_BLENDER_HOME!,
+      pkgRoot: process.cwd(),
+    }).config
+    const described = cfg.describeConfig(runtimeCfg, {}, process.env)
     const fallback = described.workDir.fallback
     if (!fallback) throw new Error('expected a workDir fallback')
     expect(fallback.usedFrom).toBe('fallback:tmpdir')

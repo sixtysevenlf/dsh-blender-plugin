@@ -1,6 +1,6 @@
 // engine API：自定义视角捕获
 import fs from 'node:fs'
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 import type { EngineApiDeps } from './index.js'
 
 export function createViewApi(E: EngineApiDeps) {
