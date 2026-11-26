@@ -13,9 +13,8 @@ import { SESSION_READ_OPS, isSessionRead, opGateMode } from '../../../src/tools/
 import { planRequestBody } from '../../../src/tools/op/plan.js'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
-import { runWithCaller } from '../../../runtime/http/caller.js'
-import { LEASE, leaseGate } from '../../../runtime/http/lease.js'
-import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
+import { LeaseStore } from '../../../runtime/http/lease-store.js'
+import { createHttpState } from '../../../runtime/http/state.js'
 
 const readOnly = new Set<string>(READ_ONLY_OPS)
 
@@ -43,8 +42,7 @@ const otherSession = (over: Partial<CallerIdentity> = {}): CallerIdentity => ({
 })
 
 function setup() {
-  LEASE.holder = null
-  LEASE.expiresAt = null
+  const leaseStore = new LeaseStore(600000, createHttpState().stats)
   const registry = new SessionRegistry(() => [{ instanceId: 'inst-1', ready: true }])
   const attached = registry.attach(main())
   if (!attached.ok) throw new Error('main attach failed: ' + attached.code)
@@ -52,8 +50,7 @@ function setup() {
   if (!session) throw new Error('missing session')
   const joined = registry.attach(sub(), { instanceId: 'inst-1' })
   if (!joined.ok) throw new Error('sub attach failed: ' + joined.code)
-  setSessionRegistry(registry)
-  return { session, sessionId: session.id }
+  return { registry, leaseStore, session, sessionId: session.id }
 }
 
 describe('animation session-read ops', () => {
@@ -101,17 +98,25 @@ describe('animation session-read ops', () => {
   })
 
   it('passes the session-read gate without a write grant and refuses a foreign session', () => {
-    const { sessionId } = setup()
-    expect(runWithCaller(main(), () => leaseGate({ sessionId }, { readOnly: true }))).toBeNull()
-    expect(runWithCaller(sub(), () => leaseGate({ sessionId }, { readOnly: true }))).toBeNull()
-    const foreign = runWithCaller(otherSession(), () =>
-      leaseGate({ sessionId, op: 'animation_report' }, { readOnly: true }),
+    const { sessionId, registry, leaseStore } = setup()
+    expect(leaseStore.gate(main(), registry, { sessionId }, { readOnly: true })).toBeNull()
+    expect(leaseStore.gate(sub(), registry, { sessionId }, { readOnly: true })).toBeNull()
+    const foreign = leaseStore.gate(
+      otherSession(),
+      registry,
+      {
+        sessionId,
+        op: 'animation_report',
+      },
+      { readOnly: true },
     ) as any
     expect(foreign).toMatchObject({ ok: false, error: 'session_in_use' })
     expect(foreign.evidence.owner).toMatchObject({ dshSessionId: 'dsh-1' })
-    const selftestDenied = runWithCaller(sub(), () =>
-      leaseGate({ sessionId, op: 'animation_selftest', write_scope: 'exclusive' }),
-    ) as any
+    const selftestDenied = leaseStore.gate(sub(), registry, {
+      sessionId,
+      op: 'animation_selftest',
+      write_scope: 'exclusive',
+    }) as any
     expect(selftestDenied).toMatchObject({ ok: false, error: 'scope_required' })
   })
 

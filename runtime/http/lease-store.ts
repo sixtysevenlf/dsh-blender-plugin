@@ -56,7 +56,7 @@ export function normalizeScope(scope: unknown): ScopeEntry[] | null {
   return out.length ? out : null
 }
 
-function holderAlive(holder: unknown): boolean | null {
+export function holderAlive(holder: unknown): boolean | null {
   const m = /^plugin-pid-(\d+)$/.exec(String(holder || ''))
   if (!m) return null
   const pid = Number(m[1])
@@ -155,6 +155,17 @@ export class LeaseStore {
     if (scope !== undefined) L.scope = normalizeScope(scope)
     L.expiresAt = now + L.ttlMs
     return { granted: true, lease: this.view() }
+  }
+
+  release(holder: string): string | null {
+    const L = this.rec
+    if (!L.holder || (holder && L.holder !== holder)) return null
+    const released = L.holder
+    L.holder = null
+    L.token = null
+    L.expiresAt = null
+    L.acquiredAt = null
+    return released
   }
 
   gate(

@@ -1,12 +1,15 @@
-// Legacy route dispatcher kept for the route-matrix harness until it moves to
-// createApp. It now builds the same RequestContext and applies the same gate,
-// so handlers never re-read the body or re-authorize per route.
+// Generated router: resolve RouteSpec -> read body once -> RequestContext ->
+// one gate -> handler. Matching order is ROUTE_SPECS order.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json } from './response.js'
 import { errorDetail } from '../core/json.js'
 import { callerFromRequest } from './caller.js'
-import { payloadOf, readRequestBody } from './middleware.js'
+import { BodyTooLarge, payloadOf, readRequestBody } from './middleware.js'
 import type { RequestContext } from './context.js'
+import type { RouteSpec } from './routes.generated.js'
+import type { RouteTableEntry } from './route-handlers.js'
+import type { HttpState } from './state.js'
+
 export interface RouteDef {
   method?: string | null
   paths?: string[]
@@ -24,87 +27,77 @@ export interface RouteDef {
 export interface RouterDeps {
   HOST: string
   PORT: number
-  bump: (p: string) => void
-  routes: RouteDef[]
-  leaseGate?: (
-    payload: Record<string, unknown>,
-    opts?: { readOnly?: boolean; pyLock?: boolean },
-  ) => Record<string, unknown> | null
-  isReadOnly?: (path: string, op: unknown) => boolean
+  table: readonly RouteTableEntry[]
+  state: HttpState
+  gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null
 }
 
-const GATED = new Set([
-  '/act',
-  '/cmd',
-  '/loop',
-  '/perf',
-  '/opt',
-  '/headless',
-  '/plan',
-  '/worker',
-  '/txn',
-  '/preset',
-  '/job',
-  '/view',
-  '/frame',
-  '/frame.png',
-])
-
-function readOnlyFor(path: string, payload: Record<string, unknown>, deps: RouterDeps): boolean {
-  if (path === '/frame' || path === '/frame.png' || path === '/view') return true
-  if (path === '/cmd') return payload.name === 'ping'
-  const op = payload.op ?? payload.action ?? payload.command
-  return Boolean(deps.isReadOnly && deps.isReadOnly(path, op === undefined ? '' : op))
+function matches(spec: RouteSpec, req: IncomingMessage, path: string): boolean {
+  if (spec.method && req.method !== spec.method) return false
+  if (spec.paths) return spec.paths.includes(path)
+  return path === spec.exact || Boolean(spec.prefix && path.startsWith(spec.prefix))
 }
 
-export function createRouter(E: RouterDeps) {
-  const routes = E.routes
+function methodAllowed(spec: RouteSpec, path: string): boolean {
+  if (spec.paths) return spec.paths.includes(path)
+  return path === spec.exact || Boolean(spec.prefix && path.startsWith(spec.prefix))
+}
+
+export function createRouter(deps: RouterDeps) {
   let seq = 0
   return async function router(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url || '/', 'http://' + E.HOST + ':' + String(E.PORT))
-    const p = url.pathname
-    E.bump(p)
-    try {
-      for (const r of routes) {
-        if (r.method && req.method !== r.method) continue
-        const matched = r.paths
-          ? r.paths.indexOf(p) >= 0
-          : p === r.exact || (r.prefix && p.startsWith(r.prefix))
-        if (!matched) continue
-        const body = req.method === 'GET' || req.method === 'HEAD' ? '' : await readRequestBody(req)
-        const payload = payloadOf(body)
-        seq += 1
-        const ctx: RequestContext = {
-          id: seq,
-          caller: callerFromRequest(req),
-          route: { id: p, handler: p, gate: 'none', method: null } as never,
-          body,
-          payload,
-          query: url.searchParams,
-          signal: null,
-          deadline: Date.now() + 30000,
-          req,
-          res,
-          url,
-          path: p,
-        }
-        const gate =
-          E.leaseGate && GATED.has(p)
-            ? E.leaseGate(payload, {
-                readOnly: readOnlyFor(p, payload, E),
-                pyLock: payload.py === true && !(Number(payload.waitMs) > 0),
-              })
-            : null
-        if (gate) {
-          json(res, 409, gate)
+    const url = new URL(req.url || '/', 'http://' + deps.HOST + ':' + String(deps.PORT))
+    const path = url.pathname
+    deps.state.bump(path)
+    let pathMatched = false
+    for (const entry of deps.table) {
+      const spec = entry.spec
+      if (!methodAllowed(spec, path)) continue
+      pathMatched = true
+      if (!matches(spec, req, path)) continue
+      let body = ''
+      try {
+        if (req.method !== 'GET' && req.method !== 'HEAD') body = await readRequestBody(req)
+      } catch (e) {
+        if (e instanceof BodyTooLarge) {
+          json(res, 413, { ok: false, error: 'payload too large' })
           return
         }
-        await r.fn(req, res, url, p, ctx)
+        json(res, 400, { ok: false, error: errorDetail(e) })
         return
       }
-      json(res, 404, { ok: false, error: 'not found', path: p })
-    } catch (e) {
-      json(res, 500, { ok: false, error: errorDetail(e) })
+      const payload = payloadOf(body)
+      seq += 1
+      const ctx: RequestContext = {
+        id: seq,
+        caller: callerFromRequest(req),
+        route: spec,
+        body,
+        payload,
+        query: url.searchParams,
+        signal: null,
+        deadline: Date.now() + 30000,
+        req,
+        res,
+        url,
+        path,
+      }
+      try {
+        const failure = deps.gate(spec, ctx)
+        if (failure) {
+          json(res, 409, failure)
+          return
+        }
+        await entry.fn(req, res, url, path, ctx)
+      } catch (e) {
+        json(res, 500, { ok: false, error: errorDetail(e) })
+      }
+      return
     }
+    if (pathMatched) {
+      json(res, 405, { ok: false, error: 'method not allowed', path })
+      return
+    }
+    json(res, 404, { ok: false, error: 'not found', path })
   }
 }

@@ -12,10 +12,8 @@ import type { IncomingMessage } from 'node:http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPlanRoutes } from '../../../runtime/http/routes/plan.js'
 import { callerFromRequest, runWithCaller } from '../../../runtime/http/caller.js'
-import { isReadOnly, leaseGate } from '../../../runtime/http/lease.js'
 import { readBody } from '../../../runtime/http/response.js'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
-import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
 import { VISION_OPS } from '../../../runtime/vision/dispatch.js'
 
 const CALLER_HEADERS = {
@@ -35,15 +33,12 @@ function request(body: unknown): IncomingMessage {
 function setup() {
   // A registry with no GUI session attached: the exact reported precondition.
   const registry = new SessionRegistry(() => [])
-  setSessionRegistry(registry)
   return { registry }
 }
 
 function route() {
   return createPlanRoutes({
     engine: { plan: async (op: string) => ({ op, host_local: true }) } as never,
-    isReadOnly,
-    leaseGate,
     readBody,
     json: (_res: unknown, code: number, obj: unknown) => {
       response = { code, obj }

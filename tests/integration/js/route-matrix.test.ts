@@ -2,7 +2,7 @@
  * 29 条 HTTP 路由 × 5 个方面的可执行矩阵（逐路由真实发 HTTP 请求）。
  *
  * 为什么用 in-process 真实路由 + fake engine：
- *   - 被测对象是 runtime/http 的**路由契约层**：真实 createRouter / createRoutes /
+ *   - 被测对象是 runtime/http 的**路由契约层**：真实 createApp / createRoutes /
  *     CONTRACT_PATHS / lease / response / selectionStore 全部是生产代码；
  *   - 只有 engine（Blender 通道）是可控 stub —— 否则 /act、/cmd 等必须启动真实 Blender，
  *     路由契约测试会退化成 E2E 且无法稳定注入"下游失败"；
@@ -14,27 +14,10 @@
  *       非法输入不得产生 500）。
  */
 import fs from 'node:fs'
-import http from 'node:http'
-import net from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createRouter } from '../../../runtime/http/router'
-import { createRoutes } from '../../../runtime/http/route-handlers.js'
+import { createApp } from '../../../runtime/app.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { CONTRACT_PATHS } from '../../../runtime/http/routes.generated.js'
-import { json, streamJson, readBody, hostJson, hostErrText } from '../../../runtime/http/response'
-import {
-  LEASE,
-  leaseView,
-  releaseStaleLease,
-  leaseAcquire,
-  leaseGate,
-  isReadOnly,
-} from '../../../runtime/http/lease'
-import { trimJob, clampIntParam } from '../../../runtime/http/jobs'
-import { stats, pushRtt, rttView, reqCounts, bump } from '../../../runtime/http/config'
-import { createRuntimeEnv } from '../../../runtime/app-context'
-import { describeConfig as describeConfigBase } from '../../../runtime/config/load'
-import { engineProvenance } from '../../../runtime/engine'
-import { createSelectionStore } from '../../../runtime/selectionstore'
 
 type Row = {
   route: string
@@ -45,9 +28,6 @@ type Row = {
 }
 
 const HOST = '127.0.0.1'
-const RUNTIME = createRuntimeEnv()
-const describeConfig = (over: { httpPort?: number | string } = {}) =>
-  describeConfigBase(RUNTIME.config, over, process.env)
 
 const ASPECTS = [
   {
@@ -196,20 +176,9 @@ const engine: any = {
   protocol: async () => ok('protocol', { ok: true }),
 }
 
-let server: http.Server
+let matrixApp: ReturnType<typeof createApp>
 let port: number
 let base: string
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer()
-    s.once('error', reject)
-    s.listen(0, '127.0.0.1', () => {
-      const p = (s.address() as net.AddressInfo).port
-      s.close(() => resolve(p))
-    })
-  })
-}
 
 type Resp = { status: number; headers: Headers; text: string; json: any }
 async function call(
@@ -273,38 +242,20 @@ async function releaseLease(): Promise<void> {
 }
 
 beforeAll(async () => {
-  port = await freePort()
-  const store = createSelectionStore()
-  const E: any = {
+  const app = createApp({
+    runtimeEnv: createRuntimeEnv(),
     engine,
-    selectionStore: store,
-    PORT: port,
-    HOST,
-    stats,
-    json,
-    streamJson,
-    readBody,
-    pushRtt,
-    rttView,
-    reqCounts,
-    bump,
-    LEASE,
-    leaseView,
-    releaseStaleLease,
-    leaseAcquire,
-    isReadOnly,
-    trimJob,
-    clampIntParam,
-    describeConfig,
-    engineProvenance,
-    hostJson,
-    hostErrText,
-  }
-  const routes = createRoutes(E)
-  server = http.createServer(
-    createRouter({ HOST, PORT: port, bump, routes, leaseGate, isReadOnly }),
-  )
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', () => resolve()))
+    jobQueue: { close: () => {} } as never,
+    addonGateway: { gatewayId: 'gw-matrix', attach: () => {}, close: () => {} } as never,
+    addonClient: { instances: [], send: async () => ({}), onEvent: () => {} } as never,
+    port: 0,
+    host: HOST,
+    homeLayout: { ok: true } as never,
+  })
+  matrixApp = app
+  const started = await app.start()
+  if (!started.ok) throw new Error('matrix app failed to start')
+  port = app.port
   base = 'http://127.0.0.1:' + String(port)
 })
 
@@ -316,8 +267,7 @@ beforeEach(async () => {
 afterAll(async () => {
   faults.clear()
   await releaseLease()
-  server.closeAllConnections?.()
-  await new Promise<void>((resolve) => server.close(() => resolve()))
+  matrixApp.stop()
 
   // ── 矩阵自检 ──
   expect(CONTRACT_PATHS.length).toBe(29)
@@ -689,24 +639,24 @@ const INVALID: Array<[string, () => Promise<string>]> = [
       const bad = await call('/health?size=abc&unknown=1')
       expectJson(bad, 200)
       const wrong = await call('/health', { method: 'POST', body: {} })
-      expectJson(wrong, 404)
-      return '非法 query 忽略→200；方法不匹配→404 application/json（均非 500）'
+      expectJson(wrong, 405)
+      return '非法 query 忽略→200；方法不匹配→405 application/json（均非 500）'
     },
   ],
   [
     '/status',
     async () => {
       expectJson(await call('/status?x=%zz'), 200)
-      expectJson(await call('/status', { method: 'POST' }), 404)
-      return '非法 query→200；方法不匹配→404（非 500）'
+      expectJson(await call('/status', { method: 'POST' }), 405)
+      return '非法 query→200；方法不匹配→405（非 500）'
     },
   ],
   [
     '/doctor',
     async () => {
       expectJson(await call('/doctor?area=abc'), 200)
-      expectJson(await call('/doctor', { method: 'PUT' }), 404)
-      return '非法 query→200；方法不匹配→404（非 500）'
+      expectJson(await call('/doctor', { method: 'PUT' }), 405)
+      return '非法 query→200；方法不匹配→405（非 500）'
     },
   ],
   [
@@ -714,7 +664,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     async () => {
       const bad = await call('/launch', { method: 'POST', raw: '{not-json' })
       expectJson(bad, 200) // JSON parse 失败 ⇒ payload {}，按正常流程
-      expectJson(await call('/launch'), 404)
+      expectJson(await call('/launch'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -722,8 +672,8 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/who',
     async () => {
       expectJson(await call('/who?zone=abc'), 200)
-      expectJson(await call('/who', { method: 'POST' }), 404)
-      return '非法 query→200；方法不匹配→404（非 500）'
+      expectJson(await call('/who', { method: 'POST' }), 405)
+      return '非法 query→200；方法不匹配→405（非 500）'
     },
   ],
   [
@@ -731,7 +681,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     async () => {
       expectJson(await call('/lease', { method: 'POST', raw: 'not-json' }), 200) // payload {} → anonymous
       await releaseLease()
-      expectJson(await call('/lease'), 404)
+      expectJson(await call('/lease'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -739,7 +689,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/release',
     async () => {
       expectJson(await call('/release', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/release'), 404)
+      expectJson(await call('/release'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -755,7 +705,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/frame.png',
     async () => {
       expectPng(await call('/frame.png?size=abc&area=zzz'))
-      expectJson(await call('/frame.png', { method: 'POST' }), 404)
+      expectJson(await call('/frame.png', { method: 'POST' }), 405)
       return '非法 query→200 image/png（size=NaN 被引擎兜底）；POST→404（非 500）'
     },
   ],
@@ -764,7 +714,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     async () => {
       const bad = await call('/act', { method: 'POST', raw: 'not-json' })
       expectJson(bad, 200)
-      expectJson(await call('/act'), 404)
+      expectJson(await call('/act'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -772,15 +722,15 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/commands',
     async () => {
       expectJson(await call('/commands?x=1'), 200)
-      expectJson(await call('/commands', { method: 'POST' }), 404)
-      return '非法 query→200；方法不匹配→404（非 500）'
+      expectJson(await call('/commands', { method: 'POST' }), 405)
+      return '非法 query→200；方法不匹配→405（非 500）'
     },
   ],
   [
     '/cmd',
     async () => {
       expectJson(await call('/cmd', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/cmd'), 404)
+      expectJson(await call('/cmd'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -788,7 +738,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/loop',
     async () => {
       expectJson(await call('/loop', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/loop'), 404)
+      expectJson(await call('/loop'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -796,7 +746,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/perf',
     async () => {
       expectJson(await call('/perf', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/perf'), 404)
+      expectJson(await call('/perf'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -804,7 +754,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/opt',
     async () => {
       expectJson(await call('/opt', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/opt'), 404)
+      expectJson(await call('/opt'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -812,7 +762,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/view',
     async () => {
       expectPng(await call('/view', { method: 'POST', raw: 'not-json' }))
-      expectJson(await call('/view'), 404)
+      expectJson(await call('/view'), 405)
       return 'malformed JSON→200 image/png；GET→404（非 500）'
     },
   ],
@@ -820,7 +770,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/headless',
     async () => {
       expectNdjson(await call('/headless', { method: 'POST', raw: 'not-json' }))
-      expectJson(await call('/headless'), 404)
+      expectJson(await call('/headless'), 405)
       return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
     },
   ],
@@ -828,7 +778,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/plan',
     async () => {
       expectJson(await call('/plan', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/plan'), 404)
+      expectJson(await call('/plan'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -836,7 +786,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/worker',
     async () => {
       expectNdjson(await call('/worker', { method: 'POST', raw: 'not-json' }))
-      expectJson(await call('/worker'), 404)
+      expectJson(await call('/worker'), 405)
       return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
     },
   ],
@@ -844,7 +794,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/txn',
     async () => {
       expectNdjson(await call('/txn', { method: 'POST', raw: 'not-json' }))
-      expectJson(await call('/txn'), 404)
+      expectJson(await call('/txn'), 405)
       return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
     },
   ],
@@ -852,7 +802,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/preset',
     async () => {
       expectNdjson(await call('/preset', { method: 'POST', raw: 'not-json' }))
-      expectJson(await call('/preset'), 404)
+      expectJson(await call('/preset'), 405)
       return 'malformed JSON→200 x-ndjson；GET→404（非 500）'
     },
   ],
@@ -860,7 +810,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     '/job',
     async () => {
       expectJson(await call('/job', { method: 'POST', raw: 'not-json' }), 200)
-      expectJson(await call('/job'), 404)
+      expectJson(await call('/job'), 405)
       return 'malformed JSON→200 json；GET→404（非 500）'
     },
   ],
@@ -913,7 +863,7 @@ const INVALID: Array<[string, () => Promise<string>]> = [
     async () => {
       expectJson(await call('/host/selection/latest'), 200)
       expectJson(await call('/host/selection/latest', { method: 'DELETE' }), 404)
-      return '正常 GET→200；DELETE→404（非 500）'
+      return '正常 GET→200；DELETE→405（非 500）'
     },
   ],
   [

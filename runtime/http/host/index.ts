@@ -16,6 +16,7 @@ export interface HostRoutesDeps {
   hostJson: (res: ServerResponse, code: number, obj: unknown, origin?: unknown) => void
   hostErrText: (e: unknown) => string
   sessionRegistry?: SessionRegistry
+  leaseView?: () => unknown
 }
 
 export function createHostRoutes(E: HostRoutesDeps) {

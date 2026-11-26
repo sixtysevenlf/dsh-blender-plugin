@@ -15,7 +15,7 @@ import {
   PLAN_HOST_LOCAL_OPS,
   PLAN_READ_ONLY_OPS,
 } from '../../../../runtime/catalog/index.js'
-import { isReadOnly } from '../../../../runtime/http/lease.js'
+import { isReadOnly } from '../../../../runtime/http/read-only.js'
 import { VISION_OPS } from '../../../../runtime/vision/dispatch.js'
 import { READ_ONLY_OPS } from '../../../../src/tools/op/read-only.js'
 

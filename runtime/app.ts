@@ -3,7 +3,7 @@
 // start() performs those steps in order and rolls back on failure.
 import http from 'node:http'
 import type { Server } from 'node:http'
-import { createSpecRouter } from './http/spec-router.js'
+import { createRouter } from './http/router.js'
 import { createRouteTable } from './http/route-handlers.js'
 import { createRouteGate } from './http/middleware.js'
 import { CONTRACT_PATHS } from './http/routes.generated.js'
@@ -18,6 +18,13 @@ import { trimJob, clampIntParam } from './http/jobs.js'
 import { describeConfig } from './config/load.js'
 import { engineProvenance } from './engine.js'
 import { installPresencePublisher } from './gateway/presence-push.js'
+import { conflictError } from './gateway/lifecycle.js'
+import {
+  gatewayHostId,
+  readGatewayOwner,
+  removeGatewayOwner,
+  writeGatewayOwner,
+} from './gateway/owner.js'
 import type { RuntimeEnv } from './app-context.js'
 import type { AppContext } from './app-context.js'
 import type { EngineSurface } from './core/engine/index.js'
@@ -35,6 +42,7 @@ export interface CreateAppDeps {
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
   selectionStore?: SelectionStoreView
+  sessions?: SessionRegistry
   port: number
   host: string
   homeLayout: AppContext['homeLayout']
@@ -53,6 +61,11 @@ export interface App {
   homeLayout: AppContext['homeLayout']
   port: number
   host: string
+  engine: EngineSurface
+  sessionRegistry: SessionRegistry
+  jobQueue: JobQueue
+  addonGateway: AddonGateway
+  addonClient: GatewayAddonClient
 }
 
 function routeDeps(
@@ -61,15 +74,19 @@ function routeDeps(
   leases: LeaseStore,
   sessions: SessionRegistry,
   selectionStore: SelectionStoreView,
+  portRef: { value: number },
+  ownerRef: { current: GatewayOwner | null },
 ): HttpRouteDeps {
-  const { runtimeEnv, engine, jobQueue, port, host } = deps
+  const { runtimeEnv, engine, jobQueue, host } = deps
   return {
     sessionRegistry: sessions,
     jobQueue,
-    gatewayOwner: () => null,
+    gatewayOwner: () => ownerRef.current,
     engine,
     selectionStore,
-    PORT: port,
+    get PORT() {
+      return portRef.value
+    },
     HOST: host,
     stats: state.stats,
     json,
@@ -79,7 +96,7 @@ function routeDeps(
     rttView: state.rttView,
     reqCounts: state.reqCounts,
     bump: state.bump,
-    LEASE: leases.rec,
+    leaseRelease: (holder) => leases.release(holder),
     leaseView: () => leases.view(),
     releaseStaleLease: (why) => leases.releaseStale(why),
     leaseAcquire: (holder, ttl, force, scope) => leases.acquire(holder, ttl, force, scope),
@@ -98,23 +115,46 @@ async function startApp(
   context: AppContext,
   addonGateway: AddonGateway,
   server: Server,
+  portRef: { value: number },
+  ownerRef: { current: GatewayOwner | null },
   markStarted: () => void,
 ): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }> {
   addonGateway.attach(server)
   installPresencePublisher(context.addonClient)
   const result = await new Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>(
     (resolve) => {
-      server.once('error', (e) =>
+      server.once('error', (e: NodeJS.ErrnoException) => {
         resolve({
           ok: false,
           port: context.port,
-          error: { code: 'listen_failed', error: String(e) },
-        }),
-      )
+          error:
+            e && e.code === 'EADDRINUSE'
+              ? conflictError(context.port, readGatewayOwner(context.port), {
+                  port: context.port,
+                  pid: null,
+                  process: null,
+                })
+              : { code: 'listen_failed', error: String(e) },
+        })
+      })
       server.listen(context.port, context.host, () => {
         const address = server.address()
-        if (address && typeof address === 'object' && address.port) context.port = address.port
+        if (address && typeof address === 'object' && address.port) {
+          context.port = address.port
+          portRef.value = address.port
+        }
         app.port = context.port
+        const owner = {
+          gatewayId: context.addonGateway.gatewayId,
+          hostId: gatewayHostId(),
+          pid: process.pid,
+          endpoint: 'ws://' + context.host + ':' + String(context.port) + '/addon',
+          startedAt: Date.now(),
+          port: context.port,
+        }
+        app.owner = owner
+        ownerRef.current = owner
+        writeGatewayOwner(owner)
         markStarted()
         resolve({ ok: true, port: context.port })
       })
@@ -137,6 +177,8 @@ async function startApp(
 
 function stopApp(
   stopped: { value: boolean },
+  port: number,
+  ownerRef: { current: GatewayOwner | null },
   jobQueue: JobQueue,
   engine: EngineSurface,
   addonGateway: AddonGateway,
@@ -144,6 +186,8 @@ function stopApp(
 ): void {
   if (stopped.value) return
   stopped.value = true
+  removeGatewayOwner(port)
+  ownerRef.current = null
   for (const close of [
     () => jobQueue.close(),
     () => engine.stop(),
@@ -163,21 +207,25 @@ export function createApp(deps: CreateAppDeps): App {
   const httpState = createHttpState()
   const leases = new LeaseStore(runtimeEnv.config.leaseTtlMs, httpState.stats)
   const selectionStore = deps.selectionStore ?? createSelectionStore()
-  const sessions = new SessionRegistry(
-    () =>
-      (gatewayInstances(addonClient) || []).map((x) => ({
-        instanceId: x.instanceId,
-        kind: x.kind,
-        ready: x.ready,
-        project: x.project,
-      })),
-    { config: runtimeEnv.config },
-  )
-  const E = routeDeps(deps, httpState, leases, sessions, selectionStore)
+  const sessions =
+    deps.sessions ??
+    new SessionRegistry(
+      () =>
+        (gatewayInstances(addonClient) || []).map((x) => ({
+          instanceId: x.instanceId,
+          kind: x.kind,
+          ready: x.ready,
+          project: x.project,
+        })),
+      { config: runtimeEnv.config },
+    )
+  const portRef = { value: port }
+  const ownerRef: { current: GatewayOwner | null } = { current: null }
+  const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
   const table = createRouteTable(E)
   const gate = createRouteGate({ leases, sessions })
   const server = http.createServer(
-    createSpecRouter({ HOST: host, PORT: port, table, state: httpState, gate }),
+    createRouter({ HOST: host, PORT: port, table, state: httpState, gate }),
   )
   const context: AppContext = {
     ...runtimeEnv,
@@ -204,8 +252,13 @@ export function createApp(deps: CreateAppDeps): App {
     homeLayout: deps.homeLayout,
     port: context.port,
     host: context.host,
-    start: () => startApp(app, context, addonGateway, server, () => {}),
-    stop: () => stopApp(stoppedRef, jobQueue, engine, addonGateway, server),
+    engine,
+    sessionRegistry: sessions,
+    jobQueue,
+    addonGateway,
+    addonClient,
+    start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
+    stop: () => stopApp(stoppedRef, context.port, ownerRef, jobQueue, engine, addonGateway, server),
     close: () => app.stop(),
   }
   return app

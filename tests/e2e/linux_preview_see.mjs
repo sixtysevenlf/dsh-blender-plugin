@@ -272,7 +272,8 @@ process.env.TMPDIR = tempDir
 ensureBuild()
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
-const { buildGateway } = await import('../../lib/runtime/gateway/assembly.js')
+const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
+const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
 
 record(
@@ -305,7 +306,12 @@ function seeContext(store) {
   }
 }
 
-const app = buildGateway({ port })
+const app = buildGatewayApp({
+  runtime: createRuntimeEnv(),
+  port,
+  host: '127.0.0.1',
+  homeLayout: ensureHomeLayout(),
+})
 const caller = {
   hostId: 'e2e-linux-host',
   dshSessionId: 'e2e-linux-session',
@@ -317,10 +323,8 @@ let session = null
 let stopped = false
 const startedAt = Date.now()
 try {
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(port, '127.0.0.1', () => resolve(true))
-  })
+  const startResult = await app.start()
+  if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const registry = app.sessionRegistry
   const capability = registry.display()

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { catalogPayload, PLAN_READ_ONLY_OPS, TOOL_DETAIL } from '../../../../runtime/engine.js'
-import { isReadOnly } from '../../../../runtime/http/lease.js'
+import { isReadOnly } from '../../../../runtime/http/read-only.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 interface CatalogView {

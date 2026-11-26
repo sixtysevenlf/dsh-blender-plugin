@@ -1,6 +1,5 @@
 // /host 状态视图 + @ 提及数据源
 import { stats } from '../config.js'
-import { leaseView } from '../lease.js'
 import { clampItemsLimit } from '../response.js'
 import type { HostRoutesDeps } from './index.js'
 
@@ -113,7 +112,7 @@ export function hostStateView(E: HostRoutesDeps): Record<string, unknown> {
           : null,
       aiPaused: !!m.aiPausedAt,
     },
-    lease: leaseView(),
+    lease: E.leaseView ? E.leaseView() : null,
     render: render,
     jobs: { running: running },
     backend: { pid: process.pid, uptimeMs: now - stats.startedAt },

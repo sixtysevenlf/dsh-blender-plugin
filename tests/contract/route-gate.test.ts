@@ -2,7 +2,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ROUTE_SPECS } from '../../runtime/http/routes.generated.js'
-import { createSpecRouter } from '../../runtime/http/spec-router.js'
+import { createRouter } from '../../runtime/http/router.js'
 import { createHttpState } from '../../runtime/http/state.js'
 import type { RouteTableEntry } from '../../runtime/http/route-handlers.js'
 import type { RouteSpec } from '../../runtime/http/routes.generated.js'
@@ -25,12 +25,12 @@ async function serve(
     fn: handler as never,
   }))
   const server = http.createServer(
-    createSpecRouter({
+    createRouter({
       HOST: '127.0.0.1',
       PORT: 0,
       table,
       state,
-      gate: (spec) => gate(spec),
+      gate: (spec: RouteSpec) => gate(spec),
     }),
   )
   servers.push(server)
@@ -126,6 +126,59 @@ describe('generated route gates', () => {
     expect(calls[1].payload.write_scope).toBe('exclusive')
     expect(calls[2].opts.readOnly).toBe(true)
     expect(calls[2].payload.sessionId).toBe('s1')
+  })
+
+  it('keeps the legacy no-caller path and isolates concurrent callers', async () => {
+    const seen: Array<string | null> = []
+    const state = createHttpState()
+    const table: RouteTableEntry[] = ROUTE_SPECS.map((specRow) => ({
+      spec: specRow,
+      fn: async (_req, res, _url, _path, ctx) => {
+        seen.push(ctx?.caller?.agentId ?? null)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        res.end('{"ok":true}')
+      },
+    }))
+    const server = http.createServer(
+      createRouter({
+        HOST: '127.0.0.1',
+        PORT: 0,
+        table,
+        state,
+        gate: (specRow, ctx) =>
+          specRow.id === 'act' && !ctx.caller && ctx.payload.holder !== 'legacy'
+            ? { ok: false, error: 'session_unavailable' }
+            : null,
+      }),
+    )
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const headers = (agent: string) => ({
+      'x-dsh-host-id': 'h',
+      'x-dsh-session-id': 's',
+      'x-dsh-agent-id': agent,
+      'x-dsh-agent-role': 'main',
+    })
+    await fetch('http://127.0.0.1:' + String(port) + '/act', {
+      method: 'POST',
+      body: '{"holder":"legacy"}',
+    })
+    expect(seen).toEqual([null])
+    seen.length = 0
+    await Promise.all([
+      fetch('http://127.0.0.1:' + String(port) + '/act', {
+        method: 'POST',
+        headers: headers('agent-a'),
+        body: '{}',
+      }),
+      fetch('http://127.0.0.1:' + String(port) + '/act', {
+        method: 'POST',
+        headers: headers('agent-b'),
+        body: '{}',
+      }),
+    ])
+    expect(seen.sort()).toEqual(['agent-a', 'agent-b'])
   })
 
   it('answers 405 for a known path with the wrong method and 404 otherwise', async () => {

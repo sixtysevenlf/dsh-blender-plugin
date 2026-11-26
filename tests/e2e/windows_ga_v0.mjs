@@ -225,7 +225,8 @@ process.env.TMP = tempDir
 ensureBuild()
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
-const { buildGateway } = await import('../../lib/runtime/gateway/assembly.js')
+const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
+const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 
 const caller = (suffix) => ({
   hostId: 'ga-host',
@@ -235,7 +236,12 @@ const caller = (suffix) => ({
   displayName: 'GA ' + suffix,
 })
 const callers = [caller('a'), caller('b')]
-const app = buildGateway({ port })
+const app = buildGatewayApp({
+  runtime: createRuntimeEnv(),
+  port,
+  host: '127.0.0.1',
+  homeLayout: ensureHomeLayout(),
+})
 const started = []
 const gpu = []
 let done = false
@@ -330,10 +336,8 @@ const tagged = (text, tag) => {
 }
 
 try {
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(port, '127.0.0.1', () => resolve(true))
-  })
+  const startResult = await app.start()
+  if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const capability = app.sessionRegistry.display()
   record(

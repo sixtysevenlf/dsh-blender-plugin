@@ -4,17 +4,7 @@ import type { HttpRouteDeps } from './deps.js'
 import { errorMessage, errorField } from '../../core/json.js'
 // HTTP 路由 /health：健康/状态/医生 + 已移除面板 410
 export function createHealthRoutes(E: HttpRouteDeps) {
-  const {
-    PORT,
-    describeConfig,
-    engine,
-    engineProvenance,
-    json,
-    leaseView,
-    reqCounts,
-    rttView,
-    stats,
-  } = E
+  const { describeConfig, engine, engineProvenance, json, leaseView, reqCounts, rttView, stats } = E
   return {
     async health(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
       json(res, 200, {
@@ -90,7 +80,7 @@ export function createHealthRoutes(E: HttpRouteDeps) {
         json(res, 200, {
           ok: true,
           ...d,
-          config: describeConfig({ httpPort: PORT }),
+          config: describeConfig({ httpPort: E.PORT }),
           metrics: engine.metrics(),
           stats: stats,
         })

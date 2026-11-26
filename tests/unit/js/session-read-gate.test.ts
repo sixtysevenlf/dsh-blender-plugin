@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
-import { runWithCaller } from '../../../runtime/http/caller.js'
-import { LEASE, leaseGate } from '../../../runtime/http/lease.js'
-import { setSessionRegistry } from '../../../runtime/http/legacy-auth.js'
+import { LeaseStore } from '../../../runtime/http/lease-store.js'
+import { createHttpState } from '../../../runtime/http/state.js'
 import { readOnlyCommand } from '../../../runtime/http/routes/commands.js'
 
 const main = (over: Partial<CallerIdentity> = {}): CallerIdentity => ({
@@ -30,8 +29,7 @@ const otherSession = (over: Partial<CallerIdentity> = {}): CallerIdentity => ({
 })
 
 function setup() {
-  LEASE.holder = null
-  LEASE.expiresAt = null
+  const leaseStore = new LeaseStore(600000, createHttpState().stats)
   const registry = new SessionRegistry(() => [{ instanceId: 'inst-1', ready: true }])
   const attached = registry.attach(main())
   if (!attached.ok) throw new Error('main attach failed: ' + attached.code)
@@ -39,52 +37,55 @@ function setup() {
   if (!session) throw new Error('missing session')
   const joined = registry.attach(sub(), { instanceId: 'inst-1' })
   if (!joined.ok) throw new Error('sub attach failed: ' + joined.code)
-  setSessionRegistry(registry)
-  return { registry, session, sessionId: session.id }
+  return { registry, leaseStore, session, sessionId: session.id }
 }
 
 describe('3.1 session read gate for read-only /cmd', () => {
   it('lets the owner and an attached subagent run a read command without a grant', () => {
-    const { sessionId } = setup()
-    expect(runWithCaller(main(), () => leaseGate({ sessionId }, { readOnly: true }))).toBeNull()
-    expect(runWithCaller(sub(), () => leaseGate({ sessionId }, { readOnly: true }))).toBeNull()
+    const { sessionId, registry, leaseStore } = setup()
+    expect(leaseStore.gate(main(), registry, { sessionId }, { readOnly: true })).toBeNull()
+    expect(leaseStore.gate(sub(), registry, { sessionId }, { readOnly: true })).toBeNull()
   })
 
   it('keeps reads available while a human paused writes', () => {
-    const { session, sessionId } = setup()
+    const { session, sessionId, registry, leaseStore } = setup()
     session.paused = true
-    expect(runWithCaller(sub(), () => leaseGate({ sessionId }, { readOnly: true }))).toBeNull()
-    const write = runWithCaller(sub(), () => leaseGate({ sessionId })) as any
+    expect(leaseStore.gate(sub(), registry, { sessionId }, { readOnly: true })).toBeNull()
+    const write = leaseStore.gate(sub(), registry, { sessionId }) as any
     expect(write).toMatchObject({ ok: false, error: 'human_paused' })
   })
 
   it('does not treat a read as a write that needs an exclusive scope', () => {
-    const { sessionId } = setup()
-    const write = runWithCaller(sub(), () => leaseGate({ sessionId })) as any
+    const { sessionId, registry, leaseStore } = setup()
+    const write = leaseStore.gate(sub(), registry, { sessionId }) as any
     expect(write).toMatchObject({ ok: false, error: 'scope_required' })
   })
 
   it('still refuses a foreign DSH session and names the owner', () => {
-    const { sessionId } = setup()
-    const out = runWithCaller(otherSession(), () =>
-      leaseGate({ sessionId }, { readOnly: true }),
-    ) as any
+    const { sessionId, registry, leaseStore } = setup()
+    const out = leaseStore.gate(otherSession(), registry, { sessionId }, { readOnly: true }) as any
     expect(out).toMatchObject({ ok: false, error: 'session_in_use' })
     expect(out.evidence.owner).toMatchObject({ dshSessionId: 'dsh-1' })
   })
 
   it('resolves a read gate by instanceId when no sessionId is sent', () => {
-    setup()
-    const out = runWithCaller(otherSession(), () =>
-      leaseGate({ instanceId: 'inst-1' }, { readOnly: true }),
+    const { registry, leaseStore } = setup()
+    const out = leaseStore.gate(
+      otherSession(),
+      registry,
+      { instanceId: 'inst-1' },
+      { readOnly: true },
     ) as any
     expect(out).toMatchObject({ ok: false, error: 'session_in_use' })
   })
 
   it('requires a session for a read command from an unattached caller', () => {
-    setup()
-    const out = runWithCaller(otherSession({ dshSessionId: 'dsh-3' }), () =>
-      leaseGate({}, { readOnly: true }),
+    const { registry, leaseStore } = setup()
+    const out = leaseStore.gate(
+      otherSession({ dshSessionId: 'dsh-3' }),
+      registry,
+      {},
+      { readOnly: true },
     ) as any
     expect(out).toMatchObject({ ok: false, error: 'session_unavailable' })
   })

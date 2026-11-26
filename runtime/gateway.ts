@@ -2,6 +2,7 @@
 // The addon dials this process; host tools keep talking to the 29 HTTP routes.
 import { parsePortArg } from '#shared/platform/ports.js'
 import { createRuntimeEnv } from './app-context.js'
+import { ensureHomeLayout } from './home.js'
 import { portConflict } from './gateway/lifecycle.js'
 
 const argv = process.argv.slice(2)
@@ -16,14 +17,20 @@ if (conflict) {
   console.error(JSON.stringify(conflict))
   process.exit(1)
 }
-const { buildGateway } = await import('./gateway/assembly.js')
-const { startGateway } = await import('./gateway/lifecycle.js')
-const app = buildGateway({ port, runtime })
-const result = await startGateway(app)
-if (!result.ok) {
-  console.error(JSON.stringify(result.error))
+const homeLayout = ensureHomeLayout()
+const { buildGatewayApp } = await import('./gateway/build.js')
+const app = buildGatewayApp({ runtime, port, host: '127.0.0.1', homeLayout })
+const started = await app.start()
+if (!started.ok) {
+  console.error(JSON.stringify(started.error))
   process.exit(1)
 }
+const shutdown = (): void => {
+  app.stop()
+  setTimeout(() => process.exit(0), 200)
+}
+process.once('SIGINT', shutdown)
+process.once('SIGTERM', shutdown)
 // 首次安装（下载解释器/venv/pip）只在 Gateway 起来后后台跑：不阻塞监听，也不影响其他工具。
 void (app.engine.vision?.ensureInstalled?.() ?? Promise.resolve()).catch((e: unknown) => {
   console.error(

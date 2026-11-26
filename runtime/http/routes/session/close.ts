@@ -64,7 +64,7 @@ export function createLeaseHandler(E: HttpRouteDeps) {
 }
 
 export function createReleaseHandler(E: HttpRouteDeps) {
-  const { LEASE, json, leaseView, sessionRegistry } = E
+  const { json, leaseView, leaseRelease, sessionRegistry } = E
   return async function release(
     req: IncomingMessage,
     res: ServerResponse,
@@ -83,14 +83,7 @@ export function createReleaseHandler(E: HttpRouteDeps) {
       return
     }
     const want = String(payload.holder || '')
-    let released: string | null = null
-    if (LEASE.holder && (!want || LEASE.holder === want)) {
-      released = LEASE.holder
-      LEASE.holder = null
-      LEASE.token = null
-      LEASE.expiresAt = null
-      LEASE.acquiredAt = null
-    }
+    const released = leaseRelease(want)
     json(res, 200, { ok: true, released: released, lease: leaseView() })
     return
   }

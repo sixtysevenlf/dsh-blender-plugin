@@ -114,7 +114,7 @@ grep the consumers, update the registry and the facade together.
 
 Two entry paths share the same engine core. External scripts, tools, and tests import
 `lib/runtime/engine.js` (check-parity, install-smoke, sync_counts, GUI probes, unit and integration
-tests); `runtime/gateway/assembly.ts` imports the created engine and `engineProvenance` from source;
+tests); `runtime/gateway/build.ts` imports the created engine and `engineProvenance` from source;
 `runtime/catalog/logic.ts` runs the built facade in a child process to fingerprint it.
 `engineProvenance` hashes the facade file on disk, so facade edits are observable, and `check:build` /
 `ensure-build` keep `lib/runtime/engine.js` as a required artifact. check-parity declares public
@@ -233,7 +233,7 @@ gate order for worker-backed calls (`dnn_disabled` â†’ `dnn_config_switching` â†
 `runtime/core/plan-dispatch.ts` short-circuits the same eight names before any session resolution, so a
 `vision_*` call never becomes `stage=session`, never starts Blender and never reaches `execute_code`.
 The `/plan` route treats them as host-local read-only ops: `PLAN_HOST_LOCAL_OPS` in
-`runtime/catalog/data.generated.ts` is consumed by `runtime/http/lease.ts`, so they take no lease, need no
+`runtime/catalog/data.generated.ts` is consumed by `runtime/http/lease-store.ts`, so they take no lease, need no
 session, and require no `write_scope` grant.
 Worker-backed Python op modules (`analyze.py`, `compare.py`, `detect.py`, `track.py`, `selftest.py`) live
 under `runtime/vision/worker/` next to the protocol/models/inference modules; each exposes

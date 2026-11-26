@@ -1,22 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildGateway } from '../../../runtime/gateway/assembly.js'
-import type { GatewayApp } from '../../../runtime/gateway/assembly.js'
+import { buildGatewayApp } from '../../../runtime/gateway/build.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+import { ensureHomeLayout } from '../../../runtime/home.js'
+import type { App } from '../../../runtime/app.js'
 import { startFakeWsAddon } from '../../../tests/helpers/fake-ws-addon.mjs'
 
-const apps: GatewayApp[] = []
+const apps: App[] = []
 
 afterEach(() => {
   for (const app of apps.splice(0)) app.close()
 })
 
-function listen(app: GatewayApp): Promise<number> {
-  return new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(0, '127.0.0.1', () => {
-      const addr = app.server.address()
-      if (!addr || typeof addr === 'string') reject(new Error('no address'))
-      else resolve(addr.port)
-    })
+function listen(app: App): Promise<number> {
+  return app.start().then((r) => {
+    if (!r.ok) throw new Error(JSON.stringify(r.error))
+    return app.port
   })
 }
 
@@ -59,10 +57,15 @@ function healthyAck(sent: SentSettings): Record<string, unknown> {
   }
 }
 
-async function gateway(
-  options: Record<string, unknown> = {},
-): Promise<{ app: GatewayApp; port: number }> {
-  const app = buildGateway({ port: 0, heartbeatMs: 60000, ...options })
+async function gateway(options: Record<string, unknown> = {}): Promise<{ app: App; port: number }> {
+  const app = buildGatewayApp({
+    runtime: createRuntimeEnv(),
+    host: '127.0.0.1',
+    homeLayout: ensureHomeLayout(),
+    port: 0,
+    heartbeatMs: 60000,
+    ...options,
+  })
   apps.push(app)
   const port = await listen(app)
   return { app, port }
