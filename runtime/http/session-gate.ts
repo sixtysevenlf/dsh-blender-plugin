@@ -8,6 +8,7 @@
 import { availabilityFailure } from '../core/availability.js'
 import type { AvailabilityFailure } from '../core/availability.js'
 import type { CallerIdentity } from '../core/sessions/types.js'
+import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 import { OWNER_TTL_MS, callerKey, fail, ownerMatches } from '../core/sessions/types.js'
 
@@ -96,11 +97,22 @@ export function sessionReadGateFor(
   return null
 }
 
-export function gateResponse(failure: AvailabilityFailure): Record<string, unknown> {
+export function gateResponse(result: AvailabilityFailure): Record<string, unknown> {
+  if (isFailureCode(result.code)) {
+    return failure(
+      result.code,
+      {
+        ...(result as unknown as Record<string, unknown>),
+        error: result.code,
+        hint: result.fix,
+      },
+      { legacyAliases: true },
+    )
+  }
   return {
-    ...(failure as unknown as Record<string, unknown>),
-    error: failure.code,
-    hint: failure.fix,
+    ...(result as unknown as Record<string, unknown>),
+    error: result.code,
+    hint: result.fix,
   }
 }
 

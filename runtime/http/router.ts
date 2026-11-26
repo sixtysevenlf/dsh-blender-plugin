@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json } from './response.js'
 import { errorDetail } from '../core/json.js'
 import { callerFromRequest } from './caller.js'
+import { legacyEnvelope } from './legacy-envelope.js'
 import { BodyTooLarge, payloadOf, readRequestBody } from './middleware.js'
 import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
@@ -60,10 +61,10 @@ export function createRouter(deps: RouterDeps) {
         if (req.method !== 'GET' && req.method !== 'HEAD') body = await readRequestBody(req)
       } catch (e) {
         if (e instanceof BodyTooLarge) {
-          json(res, 413, { ok: false, error: 'payload too large' })
+          json(res, 413, legacyEnvelope({ ok: false, error: 'payload too large' }))
           return
         }
-        json(res, 400, { ok: false, error: errorDetail(e) })
+        json(res, 400, legacyEnvelope({ ok: false, error: errorDetail(e) }))
         return
       }
       const payload = payloadOf(body)
@@ -90,14 +91,14 @@ export function createRouter(deps: RouterDeps) {
         }
         await entry.fn(req, res, url, path, ctx)
       } catch (e) {
-        json(res, 500, { ok: false, error: errorDetail(e) })
+        json(res, 500, legacyEnvelope({ ok: false, error: errorDetail(e) }))
       }
       return
     }
     if (pathMatched) {
-      json(res, 405, { ok: false, error: 'method not allowed', path })
+      json(res, 405, legacyEnvelope({ ok: false, error: 'method not allowed', path }))
       return
     }
-    json(res, 404, { ok: false, error: 'not found', path })
+    json(res, 404, legacyEnvelope({ ok: false, error: 'not found', path }))
   }
 }

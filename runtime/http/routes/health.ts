@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
 import { errorMessage, errorField } from '../../core/json.js'
+import { legacyEnvelope } from '../legacy-envelope.js'
 // HTTP 路由 /health：健康/状态/医生 + 已移除面板 410
 export function createHealthRoutes(E: HttpRouteDeps) {
   const { describeConfig, engine, engineProvenance, json, leaseView, reqCounts, rttView, stats } = E
@@ -77,15 +78,23 @@ export function createHealthRoutes(E: HttpRouteDeps) {
     async doctor(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
       try {
         const d = objArg(await engine.doctor())
-        json(res, 200, {
-          ok: true,
-          ...d,
-          config: describeConfig({ httpPort: E.PORT }),
-          metrics: engine.metrics(),
-          stats: stats,
-        })
+        json(
+          res,
+          200,
+          legacyEnvelope({
+            ok: true,
+            ...d,
+            config: describeConfig({ httpPort: E.PORT }),
+            metrics: engine.metrics(),
+            stats: stats,
+          }),
+        )
       } catch (e) {
-        json(res, 200, { ok: false, error: errorMessage(e), metrics: engine.metrics() })
+        json(
+          res,
+          200,
+          legacyEnvelope({ ok: false, error: errorMessage(e), metrics: engine.metrics() }),
+        )
       }
       return
     },

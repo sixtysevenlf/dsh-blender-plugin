@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import errors from '../../contracts/source/errors.json'
+import corpus from '../fixtures/failure-corpus.json'
 import { FAILURE_CODES } from '../../shared/protocol/failure-codes.generated.js'
 import { failure, failureFromUnknown, isFailureCode } from '../../shared/protocol/failure.js'
+import { legacyEnvelope } from '../../runtime/http/legacy-envelope.js'
 
 describe('failure contract', () => {
   it('derives every registered code from errors.json', () => {
@@ -48,5 +50,11 @@ describe('failure contract', () => {
       cause: 'boom',
     })
     expect(failureFromUnknown(42)).toMatchObject({ code: 'internal_error', cause: '42' })
+  })
+
+  it('keeps the legacy envelope corpus byte-identical', () => {
+    for (const testCase of corpus.cases) {
+      expect(legacyEnvelope(testCase.input), testCase.id).toEqual(testCase.expected)
+    }
   })
 })

@@ -3,6 +3,7 @@
 import { DEFAULT_LEASE_TTL_MS } from '../config/defaults.js'
 import type { HttpStats } from './config.js'
 import { gateResponse, sessionReadGateFor, sessionWriteGateFor } from './session-gate.js'
+import { failure } from '#shared/protocol/failure.js'
 import type { CallerIdentity } from '../core/sessions/types.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 
@@ -187,29 +188,30 @@ export class LeaseStore {
     this.releaseStale('写请求到达时按 plugin-pid-<pid> 探活发现进程不存在')
     const v = this.view()
     if (v.active && v.holder !== h && !force) {
-      return {
-        ok: false,
-        error: 'leased',
-        holder: v.holder,
-        expiresInMs: v.expiresInMs,
-        holderAlive: v.holderAlive,
-        holderScope: v.scope || null,
-        hint:
-          '另一个会话正在驱动这个 Blender。要么等它（剩余 ' +
-          Math.round(v.expiresInMs / 1000) +
-          's），要么 body 加 force:true 抢占，或 blender_session op=lease force=true',
-      }
+      return failure(
+        'leased',
+        {
+          holder: v.holder,
+          expiresInMs: v.expiresInMs,
+          holderAlive: v.holderAlive,
+          holderScope: v.scope || null,
+          error: 'leased',
+          hint:
+            '另一个会话正在驱动这个 Blender。要么等它（剩余 ' +
+            Math.round(v.expiresInMs / 1000) +
+            's），要么 body 加 force:true 抢占，或 blender_session op=lease force=true',
+        },
+        { legacyAliases: true },
+      )
     }
     if (!h) return null
     const r = this.acquire(h, null, force)
     if ('denied' in r) {
-      return {
-        ok: false,
-        error: 'leased',
-        holder: r.holder,
-        expiresInMs: r.expiresInMs,
-        hint: '租约已被占用',
-      }
+      return failure(
+        'leased',
+        { holder: r.holder, expiresInMs: r.expiresInMs, error: 'leased', hint: '租约已被占用' },
+        { legacyAliases: true },
+      )
     }
     return null
   }

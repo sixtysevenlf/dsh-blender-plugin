@@ -125,11 +125,17 @@ def _check_node(schema, value, at):
         min_items = schema.get("minItems")
         if isinstance(min_items, int) and len(value) < min_items:
             return "%s must have at least %d items" % (at, min_items)
+        items = schema.get("items")
+        if isinstance(items, dict):
+            for index, item in enumerate(value):
+                error = _check_node(items, item, "%s[%d]" % (at, index))
+                if error:
+                    return error
         return None
     if isinstance(value, dict):
         for key in schema.get("required") or []:
             if key not in value:
-                return "%s missing field %s" % (at, key)
+                return "%s.%s missing field %s" % (at, key, key)
         properties = schema.get("properties") or {}
         patterns = schema.get("patternProperties") or {}
         additional = schema.get("additionalProperties")
@@ -147,7 +153,7 @@ def _check_node(schema, value, at):
                         return error
                 continue
             if additional is False:
-                return "%s does not allow field %s" % (at, key)
+                return "%s.%s does not allow field %s" % (at, key, key)
             if isinstance(additional, dict):
                 error = _check_node(additional, item, at + "." + key)
                 if error:

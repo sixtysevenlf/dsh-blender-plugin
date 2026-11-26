@@ -5,8 +5,6 @@ export {
   AVAILABILITY_STAGES,
   availabilityBudgetMs,
   availabilityFailure,
-  normalizeAvailability,
-  stageForFailureCode,
   validateAvailabilityEnvelope,
   type AvailabilityFailure,
   type AvailabilityFallback,

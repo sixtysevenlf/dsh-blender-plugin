@@ -5,6 +5,7 @@ import type { RequestContext } from '../context.js'
 import { legacyPayload } from '../middleware.js'
 import { COMMAND_CATALOG } from '../../catalog/commands.js'
 import { errorMessage, errorField } from '../../core/json.js'
+import { legacyEnvelope } from '../legacy-envelope.js'
 
 /** /cmd names that are safe to run without a write grant (read + wire ping). */
 export function readOnlyCommand(name: string): boolean {
@@ -24,11 +25,15 @@ export function createCommandsRoutes(E: HttpRouteDeps) {
         const c = objArg(await engine.commands())
         json(res, 200, { ok: true, ...c })
       } catch (e) {
-        json(res, 200, {
-          ok: false,
-          error: errorMessage(e),
-          diagnosis: errorField(e, 'diagnosis') || null,
-        })
+        json(
+          res,
+          200,
+          legacyEnvelope({
+            ok: false,
+            error: errorMessage(e),
+            diagnosis: errorField(e, 'diagnosis') || null,
+          }),
+        )
       }
       return
     },

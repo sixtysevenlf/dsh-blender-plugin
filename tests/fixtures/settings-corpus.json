@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "valid_base",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        }
+      },
+      "valid": true
+    },
+    {
+      "id": "root_null",
+      "payload": {
+        "runtime": null
+      },
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "root_boolean",
+      "payload": {
+        "runtime": true
+      },
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "root_number",
+      "payload": {
+        "runtime": 3
+      },
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "root_string",
+      "payload": {
+        "runtime": "x"
+      },
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "root_array",
+      "payload": {
+        "runtime": []
+      },
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "missing_runtime",
+      "payload": {},
+      "valid": false,
+      "path": "settings.runtime"
+    },
+    {
+      "id": "unknown_runtime_key",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0,
+          "extra": 1
+        }
+      },
+      "valid": false,
+      "path": "settings.runtime.extra"
+    },
+    {
+      "id": "bad_form_enum",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "zip",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        }
+      },
+      "valid": false,
+      "path": "settings.runtime.form"
+    },
+    {
+      "id": "negative_manifest_ms",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": -1
+        }
+      },
+      "valid": false,
+      "path": "settings.runtime.manifest_ms"
+    },
+    {
+      "id": "manifest_bad_hash",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {
+            "modules.json": "nope"
+          },
+          "versions": {},
+          "manifest_ms": 0
+        }
+      },
+      "valid": false,
+      "path": "settings.runtime.manifest.modules.json"
+    },
+    {
+      "id": "versions_bad_value",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {
+            "kit": ""
+          },
+          "manifest_ms": 0
+        }
+      },
+      "valid": false,
+      "path": "settings.runtime.versions.kit"
+    },
+    {
+      "id": "features_not_array",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        },
+        "features": "x"
+      },
+      "valid": false,
+      "path": "settings.features"
+    },
+    {
+      "id": "features_item_number",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        },
+        "features": [
+          1
+        ]
+      },
+      "valid": false,
+      "path": "settings.features[0]"
+    },
+    {
+      "id": "env_missing_distro",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        },
+        "env": {
+          "os": "linux"
+        }
+      },
+      "valid": false,
+      "path": "settings.env.distro"
+    },
+    {
+      "id": "diagnostics_timings_string",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        },
+        "diagnostics": {
+          "timings": "yes"
+        }
+      },
+      "valid": false,
+      "path": "settings.diagnostics.timings"
+    },
+    {
+      "id": "unknown_top_level",
+      "payload": {
+        "runtime": {
+          "root": "/opt/dsh",
+          "form": "posix",
+          "manifest": {},
+          "versions": {},
+          "manifest_ms": 0
+        },
+        "future": 1
+      },
+      "valid": true
+    }
+  ]
+}

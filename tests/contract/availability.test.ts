@@ -11,11 +11,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import * as hostAvailability from '../../src/contracts/availability'
-import {
-  availabilityFailure,
-  normalizeAvailability,
-  validateAvailabilityEnvelope,
-} from '../../runtime/core/availability'
+import { availabilityFailure, validateAvailabilityEnvelope } from '../../runtime/core/availability'
+import { normalizeAvailability } from '../../shared/protocol/legacy.js'
 import { PKG_ROOT } from '../helpers/pkg'
 
 interface CorpusCase {
@@ -111,7 +108,7 @@ describe('availability corpus', () => {
         testCase.expected.normalized ?? {},
       )
       expect(
-        hostAvailability.normalizeAvailability(testCase.input),
+        normalizeAvailability(testCase.input),
         detail(testCase, testCase.expected.normalized, 'host entry'),
       ).toMatchObject(testCase.expected.normalized ?? {})
       expect(validateAvailabilityEnvelope(actual), detail(testCase, [], actual)).toEqual(

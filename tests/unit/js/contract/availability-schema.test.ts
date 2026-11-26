@@ -15,7 +15,7 @@ import {
   availabilityFailure,
   validateAvailabilityEnvelope,
 } from '../../../../shared/protocol/availability.js'
-import { normalizeAvailability } from '../../../../runtime/core/availability.js'
+import { normalizeAvailability } from '../../../../shared/protocol/legacy.js'
 
 const ROOT = path.resolve(__dirname, '../../../..')
 const CONFIG = JSON.parse(
