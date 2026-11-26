@@ -491,4 +491,42 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Route handlers receive RequestContext only; the router owns req/res and
+    // types them in deps.ts. Responses go through ctx.json/stream/raw so a
+    // handler cannot bypass the envelope or write headers directly. This block
+    // is last so its rule override keeps the lib/ ban as well.
+    files: ['runtime/http/routes/**/*.ts'],
+    ignores: ['runtime/http/routes/deps.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'node:http',
+                'node:http/*',
+                '../response.js',
+                '../../response.js',
+                '../../../response.js',
+              ],
+              message: 'handler 只接收 RequestContext，响应走 ctx.json/stream/raw',
+            },
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

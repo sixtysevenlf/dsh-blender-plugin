@@ -144,7 +144,7 @@
 
 **4.6 Scope**：`eslint.config.mjs`。Out：不改 handler/route 代码、不新增 gate 行、不改公开计数。
 
-- [ ] 4.6 常驻检查 handler 边界：在 `eslint.config.mjs` 为 `runtime/http/routes/**/*.ts`（`deps.ts` 除外）加 `no-restricted-imports`，禁止 `node:http`、`node:http/*` 以及 `../response.js`/`../../response.js`/`../../../response.js`；命中时给出“handler 只接收 RequestContext，响应走 ctx.json/stream/raw”的消息。验证：`npm run gate -- --only lint` 绿；临时在 `runtime/http/routes/plan.ts` 顶部加 `import type { IncomingMessage } from 'node:http'` 后同一命令必须因该规则失败，删除后恢复绿；`rg "from 'node:http'" runtime/http/routes --glob '!deps.ts'` 零。
+- [x] 4.6 常驻检查 handler 边界：在 `eslint.config.mjs` 为 `runtime/http/routes/**/*.ts`（`deps.ts` 除外）加 `no-restricted-imports`，禁止 `node:http`、`node:http/*` 以及 `../response.js`/`../../response.js`/`../../../response.js`；命中时给出“handler 只接收 RequestContext，响应走 ctx.json/stream/raw”的消息。验证：`npm run gate -- --only lint` 绿；临时在 `runtime/http/routes/plan.ts` 顶部加 `import type { IncomingMessage } from 'node:http'` 后同一命令必须因该规则失败，删除后恢复绿；`rg "from 'node:http'" runtime/http/routes --glob '!deps.ts'` 零。
 
 ## 5. S5 失败契约与 settings 对拍
 
