@@ -80,8 +80,9 @@ Non-Goals:
       failure.ts               # Failure 类型 + failure()/failureFromUnknown()；不依赖 runtime
       legacy.ts                # normalizeAvailability 的 legacy 适配器实现
     runtime/
-      gateway.ts               # 唯一进程入口：argv/env、loadConfig、ensureHomeLayout、createPaths、portConflict、createApp、start、信号
-      app.ts                   # createApp(deps) -> { start, stop, context }；纯构造
+      gateway.ts               # 唯一进程入口：parsePortArg、createRuntimeEnv、ensureHomeLayout、portConflict、buildGatewayApp、app.start、信号
+      gateway/build.ts         # 图构建器（impure）：addon/engine/sessions/jobQueue → createApp；不建 server/路由/owner
+      app.ts                   # createApp(deps) -> { start, stop, context }；start/stop 负责 listen/attach/presence/owner
       app-context.ts           # RuntimeEnv={config,paths}/RuntimePaths 类型 + createRuntimeEnv()；S4 补 AppContext
       gateway/app.ts           # 2.3-4.4 临时：缺省 RuntimeEnv；4.4 删除
       config/
@@ -159,7 +160,7 @@ Non-Goals:
 
 - runtime/gateway.ts 允许在模块求值/顶层 main() 中做 argv/env/fs/probe/signals；它是唯一的 import-time I/O 例外。
 - runtime/app.ts、runtime/config/*、runtime/paths/* 必须 import-pure；import-purity 测试动态 import 它们并 spy fs/spawn/net，断言零调用。
-- gateway.ts 只做顺序编排，不承载业务：parsePortArg -> loadConfig -> ensureHomeLayout -> probeWritable -> createPaths -> portConflict -> createEngine -> createGatewayJobQueue -> createAddonGateway/Client -> createApp -> startGateway -> 注册一次 SIGINT/SIGTERM。
+- gateway.ts 只做顺序编排，不承载业务：parsePortArg -> createRuntimeEnv -> ensureHomeLayout -> portConflict -> buildGatewayApp -> app.start -> 注册一次 SIGINT/SIGTERM；engine/jobQueue/addon 的构图在 gateway/build.ts。
 
 ### D2: createApp 只构造，start 才产生副作用
 
@@ -178,7 +179,7 @@ config 管“值从哪里来、优先级如何、默认值是什么”；paths �
 
 具体规则：
 - 2.1/2.2 只新增纯模块，旧文件留作薄门面（config.ts 内部改为调用 loadConfig、paths.ts 内部改为调用 createPaths/loadPyManifest，导出名与值不变），消费者零改动、gate 绿。
-- 2.3a-d 分批迁移全部 import 期消费者（契约见本节末）：54 个 config importer、21 个 paths 别名消费者、13 个 KERNEL_BOOTSTRAP 文件。注入点是入口构造的 RuntimeEnv = { config, paths }（类型放 runtime/app-context.ts，S4 在其上补 AppContext），由 runtime/gateway.ts 计算并传给 createGatewayApp({port, runtime?})；runtime/gateway/app.ts 在 2.3-4.4 之间用一个“缺省 RuntimeEnv”，由 app-context.ts 的 createRuntimeEnv() 统一提供（默认参数在调用时求值，不做 import 期 I/O；与 gateway.ts 同一实现），测试与 e2e 的 19 个调用点因此不动，4.4 删除该文件时一并消失。
+- 2.3a-d 分批迁移全部 import 期消费者（契约见本节末）：54 个 config importer、21 个 paths 别名消费者、13 个 KERNEL_BOOTSTRAP 文件。注入点是入口构造的 RuntimeEnv = { config, paths }（类型放 runtime/app-context.ts，S4 在其上补 AppContext），由 runtime/gateway.ts 计算并传给入口构造；入口构造在 2.3-4.4 之间允许一个“缺省 RuntimeEnv”，由 app-context.ts 的 createRuntimeEnv() 统一提供（默认参数在调用时求值，不做 import 期 I/O；与 gateway.ts 同一实现），测试与 e2e 的 19 个调用点因此不动，4.4 收敛到 App 后一并消失。
 - 2.4 删 config.ts；2.5 迁剩余 2 个 paths importer；2.6 删 paths.ts。
 - 五文件拆分之外的 6 个导出按职责落位：PKG_ROOT 改为纯函数 resolvePkgRoot(here) 放 config/defaults.ts（入口调用）；homeLayout、wslPathShared、legacyWorkDirs 放 config/probe.ts（只在入口调用，接收 home/env）；configSource、describeConfig 放 config/load.ts，接收 config 参数，不再读模块级状态。
 - RuntimeEnv 是 config+paths 的唯一组合形状：S4 的 AppDeps 必须 extends RuntimeEnv（追加 engine/jobQueue/stores），不得平行定义第二份；
@@ -187,9 +188,9 @@ config 管“值从哪里来、优先级如何、默认值是什么”；paths �
 
 2.3 拆成四个提交，注入契约如下（每个提交单独编译、`npm run gate` 绿）：
 
-- **2.3a Python 源码与路径映射**：`RuntimePaths` 增加 `toBlenderPath(p: string): string`（闭包持有 `config.blenderExe` 与 `isWsl`）；`kernel/python-source.ts` 提供 `createPySource({pyRoot,blenderExe,isWsl}) -> {pyImportExpr,pyPreloadExpr}`，由 `assemble` 绑定进 `E`；`kernel/api.ts` 不再在模块级拼 `PY_ROOT`（`pyModuleNameOf` 仍留模块级：它只用 modules.json 派生的 `PY_MODULE_DOMAIN`/`PY_NON_ADDRESSES`，与 config 无关）；`job-args.headlessArgs` 的 preload 表达式改为显式参数；`spawn-executor` 的 `mapPath`、`render-output` 的路径映射改为显式参数，默认不读 CFG；`SpawnJobExecutor` 在 `gateway/app.ts` 构造时传入 `runtime.paths.toBlenderPath`。
-- **2.3b settings 与 display**：`settings-values.ts` 的默认值函数改为 `(config: Config)`；`buildSettings(runtime)`；`AddonWs`/`AddonHandshakeHost` 的 runtime 由 `gateway/app.ts` 传入；三个 display provider 的 options 增加必填 `config`（features/blenderExe/gatewayPort/source），删除 `CFG` fallback；`selectDisplayProvider({config, ...})`，`SessionRegistry` 由 app 构造时绑定 provider。
-- **2.3c http 配置来源**：`http/config.ts` 的 `PORT/HOST` 改为 `resolveHttpConfig({argv,env,httpPort})`，`gateway/app.ts` 用 `runtime.config.httpPort`；`lease.ts` 的 `LEASE.ttlMs` 初始用 `DEFAULT_LEASE_TTL_MS`，`createGatewayApp` 启动前调用一次 `configureLease(runtime.config.leaseTtlMs)`（过渡机制，owner 是 S4 的 LeaseStore）。本提交只改来源，不改 29 条路由、不改租约语义；2.3 的 Out“不动 app/http”修正为“不新建 S4 的 context/middleware/route-handlers”。
+- **2.3a Python 源码与路径映射**：`RuntimePaths` 增加 `toBlenderPath(p: string): string`（闭包持有 `config.blenderExe` 与 `isWsl`）；`kernel/python-source.ts` 提供 `createPySource({pyRoot,blenderExe,isWsl}) -> {pyImportExpr,pyPreloadExpr}`，由 `assemble` 绑定进 `E`；`kernel/api.ts` 不再在模块级拼 `PY_ROOT`（`pyModuleNameOf` 仍留模块级：它只用 modules.json 派生的 `PY_MODULE_DOMAIN`/`PY_NON_ADDRESSES`，与 config 无关）；`job-args.headlessArgs` 的 preload 表达式改为显式参数；`spawn-executor` 的 `mapPath`、`render-output` 的路径映射改为显式参数，默认不读 CFG；`SpawnJobExecutor` 在入口构图时（现 `gateway/build.ts`）传入 `runtime.paths.toBlenderPath`。
+- **2.3b settings 与 display**：`settings-values.ts` 的默认值函数改为 `(config: Config)`；`buildSettings(runtime)`；`AddonWs`/`AddonHandshakeHost` 的 runtime 由入口构图传入；三个 display provider 的 options 增加必填 `config`（features/blenderExe/gatewayPort/source），删除 `CFG` fallback；`selectDisplayProvider({config, ...})`，`SessionRegistry` 由 app 构造时绑定 provider。
+- **2.3c http 配置来源**：`http/config.ts` 的 `PORT/HOST` 改为 `resolveHttpConfig({argv,env,httpPort})`，入口构图用 `runtime.config.httpPort`；`lease.ts` 的 `LEASE.ttlMs` 初始用 `DEFAULT_LEASE_TTL_MS`，入口启动前调用一次 `configureLease(runtime.config.leaseTtlMs)`（过渡机制，owner 是 S4 的 LeaseStore）。本提交只改来源，不改 29 条路由、不改租约语义；2.3 的 Out“不动 app/http”修正为“不新建 S4 的 context/middleware/route-handlers”。
 - **2.3d bootstrap 与别名收尾**：24 处 `KERNEL_BOOTSTRAP` 改用 `E.kernelBootstrap` 或各模块 opts；`paths.ts` 删除 10 个 config 派生导出与 `PKG_ROOT` re-export。
 
 硬约束：2.3a-d 中任何调用链拿不到 `RuntimeEnv` 时，只能继续向上传参或加显式派生函数；不得保留模块级 env/CFG fallback，也不得把某个文件留到 2.4。
@@ -285,7 +286,7 @@ S2+S3 配置与路径（repo-architecture 的配置与路径边界；2.1-2.6，2
 S4 app/RequestContext/route gate（repo-architecture、blender/sessions）
 S5 Failure（blender/availability）与 settings corpus
 
-S1 -> (2.1 → 2.2 → 2.3a → 2.3b → 2.3c → 2.3d → 2.4 → 2.5 → 2.6) -> S4 -> S5。S2/S3 合并的原因见 D3：config 的删除被 paths.ts 与 kernel/bootstrap.ts 的 import 期引用卡住，任何“先删 config 再迁 paths”或反向的顺序都会让中途某一提交不可编译；六个检查点每个都可单独绿、单独 revert。S1 的生成路由表可以先生成、由 S4 接线；S4 之前旧 createGatewayApp 仍可使用旧手写表，行为中性。S4 删除 gateway/app.ts 与 createGatewayApp，迁移 8 个文件 / 19 处调用（4 个测试文件 15 处（11+1+1+2）、3 个 e2e 各 1 处、入口 1 处）。S5 最后切换响应归一化，避免 S4 的 gate 失败体在中间态被双重归一化。
+S1 -> (2.1 → 2.2 → 2.3a → 2.3b → 2.3c → 2.3d → 2.4 → 2.5 → 2.6) -> S4 -> S5。S2/S3 合并的原因见 D3：config 的删除被 paths.ts 与 kernel/bootstrap.ts 的 import 期引用卡住，任何“先删 config 再迁 paths”或反向的顺序都会让中途某一提交不可编译；六个检查点每个都可单独绿、单独 revert。S1 的生成路由表可以先生成、由 S4 接线；S4 之前旧 createGatewayApp 仍可使用旧手写表，行为中性。S4 删除 gateway/app.ts、gateway/assembly.ts、createGatewayApp 与 startGateway/stopGateway，迁移 8 个文件 / 19 处调用（4 个测试文件 15 处（11+1+1+2）、3 个 e2e 各 1 处、入口 1 处），App.start/stop 收口 listen/attach/presence/owner。S5 最后切换响应归一化，避免 S4 的 gate 失败体在中间态被双重归一化。
 
 ## Runtime Flows
 
@@ -298,11 +299,8 @@ S1 -> (2.1 → 2.2 → 2.3a → 2.3b → 2.3c → 2.3d → 2.4 → 2.5 → 2.6) 
       probeWritable(workDir) -> workDir（只在这里写探针）
       createPaths({pkgRoot, pyRoot, config, env, platform, isWsl, distro, manifest})
       portConflict(port) -> ownerOf
-      createEngine({config, paths, homeLayout, logger, ...})
-      createGatewayJobQueue({config, paths, homeLayout, logger})
-      new AddonGateway / GatewayAddonClient
-      createApp({runtimeEnv, engine, jobQueue, addonGateway, addonClient, selectionStore, port, host, clock, logger})
-      startGateway(app, {home, port, host}) -> app.start() + owner 文件
+      gateway/build.ts: engine → sessions → createGatewayJobQueue → createApp({runtimeEnv, engine, jobQueue, sessions?, addonGateway, addonClient, selectionStore, port, host, clock, logger})
+      app.start() -> attach/presence/listen + 写 owner 文件；app.stop() -> removeOwner + 逆序关闭
       process.once(SIGINT/SIGTERM) -> app.stop() + removeOwner
       vision.ensureInstalled() 后台（保持现有行为，失败只记日志）
 
@@ -357,11 +355,11 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 ### S4: app + RequestContext + route gate（一个边界：请求入口与授权）
 
-范围：runtime/app.ts、app-context.ts、http/{context,middleware,route-handlers,routes.generated,state,lease-store}.ts；router 按 RouteSpec；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller；/job queue 修复；删 gateway/app.ts、createGatewayApp、http/routes/index.ts；gateway.ts 改顺序；lifecycle 去信号；7 个 createGatewayApp 调用点迁移；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
+范围：runtime/app.ts、app-context.ts、gateway/build.ts（新增图构建器）、http/{context,middleware,route-handlers,router,routes.generated,state,lease-store}.ts；router 按 RouteSpec（spec-router 并入 router.ts）；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller；/job queue 修复；删 gateway/app.ts、gateway/assembly.ts、createGatewayApp、startGateway/stopGateway、http/routes/index.ts；App.start/stop 收口 listen/attach/presence/owner；gateway.ts 改顺序并注册信号；8 文件 19 处调用改 createApp；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
 
 行为中性（除安全修复）：29 条 contractPaths、23 条 RouteDef、请求/响应形状、租约语义、session 授权语义保持；/job queue 未授权从“绕过”变 409（安全修复，characterization 记录）。
 
-验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；无 currentCaller/全局 REGISTRY/LEASE；route-matrix 29×5 通过（先旧断言，后新断言）；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
+验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；`buildGateway`/`createSpecRouter`/`startGateway`/`stopGateway` 零命中；入口与 3 个 e2e 不再 import `gateway/assembly` 或手写 `server.listen`；route-matrix 29×5 走 `createApp + app.start`；owner 写入/删除只在 app.ts 调用；`lease.ts`/`legacy-auth.ts` 在 4.5 后删除，S4 结束无全局 LEASE/REGISTRY；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
 
 ### S5: Failure + settings parity（一个边界：失败语义）
 
