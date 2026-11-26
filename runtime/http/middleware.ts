@@ -21,10 +21,6 @@ export async function readRequestBody(req: IncomingMessage): Promise<string> {
   }
 }
 
-export async function legacyPayload(req: IncomingMessage): Promise<Record<string, unknown>> {
-  return payloadOf(await readBody(req))
-}
-
 export function payloadOf(body: string): Record<string, unknown> {
   if (!body) return {}
   try {

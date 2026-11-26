@@ -1,28 +1,21 @@
 // /session 路由：lease / release（拆分）
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from '../deps.js'
 import type { RequestContext } from '../../context.js'
-import { legacyPayload } from '../../middleware.js'
 import { dispatchSessionAction } from './api.js'
 
 export function createLeaseHandler(E: HttpRouteDeps) {
-  const { json, leaseAcquire, leaseView, releaseStaleLease, sessionRegistry } = E
-  return async function lease(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-    ctx?: RequestContext,
-  ): Promise<void> {
-    const payload = ctx ? ctx.payload : await legacyPayload(req)
+  const { leaseAcquire, leaseView, releaseStaleLease, sessionRegistry } = E
+  return async function lease(ctx: RequestContext): Promise<void> {
+    const payload = ctx.payload
     if (typeof payload.action === 'string' && payload.action) {
       const result = await dispatchSessionAction(
         sessionRegistry,
-        ctx?.caller ?? null,
+        ctx.caller,
         payload.action,
         payload,
       )
-      json(res, result.status, result.body)
+      const { status, body } = result
+      ctx.json(status, body)
       return
     }
     const holder = String(payload.holder || 'anonymous')
@@ -32,16 +25,16 @@ export function createLeaseHandler(E: HttpRouteDeps) {
       const v = leaseView()
       if (v.active && v.holder === holder) {
         const rr = leaseAcquire(holder, payload.ttlMs, false, payload.scope)
-        json(res, 200, { ok: true, lease: 'lease' in rr ? rr.lease : null, renewed: true })
+        ctx.json(200, { ok: true, lease: 'lease' in rr ? rr.lease : null, renewed: true })
       } else {
-        json(res, 200, { ok: true, lease: v, renewed: false })
+        ctx.json(200, { ok: true, lease: v, renewed: false })
       }
       return
     }
     const r = leaseAcquire(holder, payload.ttlMs, !!payload.force, payload.scope)
     if ('denied' in r) {
       const otherScope = leaseView().scope || null
-      json(res, 409, {
+      ctx.json(409, {
         ok: false,
         error: 'leased',
         holder: r.holder,
@@ -54,7 +47,7 @@ export function createLeaseHandler(E: HttpRouteDeps) {
       })
       return
     }
-    json(res, 200, {
+    ctx.json(200, {
       ok: true,
       lease: 'lease' in r ? r.lease : null,
       renewed: !!payload.renewOnly,
@@ -64,27 +57,22 @@ export function createLeaseHandler(E: HttpRouteDeps) {
 }
 
 export function createReleaseHandler(E: HttpRouteDeps) {
-  const { json, leaseView, leaseRelease, sessionRegistry } = E
-  return async function release(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-    ctx?: RequestContext,
-  ): Promise<void> {
-    const payload = ctx ? ctx.payload : await legacyPayload(req)
-    const caller = ctx?.caller ?? null
+  const { leaseView, leaseRelease, sessionRegistry } = E
+  return async function release(ctx: RequestContext): Promise<void> {
+    const payload = ctx.payload
+    const caller = ctx.caller
     if (caller) {
       const result = sessionRegistry.release(
         caller,
         payload.sessionId === undefined ? undefined : String(payload.sessionId),
       )
-      json(res, result.ok ? 200 : 409, result as unknown as Record<string, unknown>)
+      const status = result.ok ? 200 : 409
+      ctx.json(status, result as unknown as Record<string, unknown>)
       return
     }
     const want = String(payload.holder || '')
     const released = leaseRelease(want)
-    json(res, 200, { ok: true, released: released, lease: leaseView() })
+    ctx.json(200, { ok: true, released: released, lease: leaseView() })
     return
   }
 }

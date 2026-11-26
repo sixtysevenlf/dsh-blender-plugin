@@ -1,14 +1,14 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
 import { errorMessage, errorField } from '../../core/json.js'
 import { legacyEnvelope } from '../legacy-envelope.js'
 // HTTP 路由 /health：健康/状态/医生 + 已移除面板 410
 export function createHealthRoutes(E: HttpRouteDeps) {
-  const { describeConfig, engine, engineProvenance, json, leaseView, reqCounts, rttView, stats } = E
+  const { describeConfig, engine, engineProvenance, leaseView, reqCounts, rttView, stats } = E
   return {
-    async health(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
-      json(res, 200, {
+    async health(ctx: RequestContext): Promise<void> {
+      ctx.json(200, {
         ok: true,
         stats: stats,
         lease: leaseView(),
@@ -34,8 +34,8 @@ export function createHealthRoutes(E: HttpRouteDeps) {
       })
       return
     },
-    async gone(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
-      json(res, 410, {
+    async gone(ctx: RequestContext): Promise<void> {
+      ctx.json(410, {
         ok: false,
         error: 'gone',
         reason: '人肉视口面板（网页 UI + MJPEG 直播 + 输入注入）已移除',
@@ -44,11 +44,11 @@ export function createHealthRoutes(E: HttpRouteDeps) {
       })
       return
     },
-    async status(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
+    async status(ctx: RequestContext): Promise<void> {
       try {
         const s = objArg(await engine.status())
         const m = objArg(engine.metrics())
-        json(res, 200, {
+        ctx.json(200, {
           ok: true,
           region: s.region,
           // statusView 已经把 addon 失败收进 addonError；路由必须透出，否则
@@ -65,7 +65,7 @@ export function createHealthRoutes(E: HttpRouteDeps) {
         })
       } catch (e) {
         const m2 = objArg(engine.metrics())
-        json(res, 200, {
+        ctx.json(200, {
           ok: false,
           error: errorMessage(e),
           stats: stats,
@@ -75,11 +75,10 @@ export function createHealthRoutes(E: HttpRouteDeps) {
       }
       return
     },
-    async doctor(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
+    async doctor(ctx: RequestContext): Promise<void> {
       try {
         const d = objArg(await engine.doctor())
-        json(
-          res,
+        ctx.json(
           200,
           legacyEnvelope({
             ok: true,
@@ -90,8 +89,7 @@ export function createHealthRoutes(E: HttpRouteDeps) {
           }),
         )
       } catch (e) {
-        json(
-          res,
+        ctx.json(
           200,
           legacyEnvelope({ ok: false, error: errorMessage(e), metrics: engine.metrics() }),
         )

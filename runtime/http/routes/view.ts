@@ -1,8 +1,6 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
 import type { RequestContext } from '../context.js'
-import { legacyPayload } from '../middleware.js'
 import { errorMessage, errorField } from '../../core/json.js'
 export function viewHeader(meta: Record<string, unknown>): string {
   const spec = objArg(meta.spec)
@@ -76,16 +74,10 @@ export function viewHeader(meta: Record<string, unknown>): string {
 
 // HTTP 路由 /view：自定义视角
 export function createViewRoutes(E: HttpRouteDeps) {
-  const { engine, json, pushRtt, stats } = E
+  const { engine, pushRtt, stats } = E
   return {
-    async view(
-      req: IncomingMessage,
-      res: ServerResponse,
-      _url: URL,
-      _p: string,
-      ctx?: RequestContext,
-    ): Promise<void> {
-      const payload = ctx ? ctx.payload : await legacyPayload(req)
+    async view(ctx: RequestContext): Promise<void> {
+      const payload = ctx.payload
       const t0 = Date.now()
       try {
         const out = objArg(
@@ -100,21 +92,24 @@ export function createViewRoutes(E: HttpRouteDeps) {
         pushRtt('view', stats.lastViewMs)
         stats.lastError = null
         if (payload.asJson) {
-          json(res, 200, { ok: true, ms: Date.now() - t0, meta: out.meta })
+          ctx.json(200, { ok: true, ms: Date.now() - t0, meta: out.meta })
           return
         }
-        res.writeHead(200, {
-          'content-type': 'image/png',
-          'cache-control': 'no-store',
-          // ⚠ 实测坑（v0.9.1）：HTTP 头值不能含非 ASCII —— warning 里有中文，直接塞会 502 "Invalid character in header content"。
-          // 所以整段 URL 编码后再放头里（客户端 decodeURIComponent 还原）。
-          'x-dsh-view': viewHeader(meta),
-        })
         const png = out.png
-        res.end(typeof png === 'string' || Buffer.isBuffer(png) ? png : undefined)
+        ctx.raw(
+          200,
+          {
+            'content-type': 'image/png',
+            'cache-control': 'no-store',
+            // ⚠ 实测坑（v0.9.1）：HTTP 头值不能含非 ASCII —— warning 里有中文，直接塞会 502 "Invalid character in header content"。
+            // 所以整段 URL 编码后再放头里（客户端 decodeURIComponent 还原）。
+            'x-dsh-view': viewHeader(meta),
+          },
+          typeof png === 'string' || Buffer.isBuffer(png) ? png : undefined,
+        )
       } catch (e) {
         stats.lastError = errorMessage(e)
-        json(res, 502, {
+        ctx.json(502, {
           ok: false,
           error: stats.lastError,
           diagnosis: errorField(e, 'diagnosis') || null,

@@ -1,20 +1,12 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
 import type { RequestContext } from '../context.js'
-import { legacyPayload } from '../middleware.js'
 import { errorMessage, errorField } from '../../core/json.js'
 // HTTP 路由 /loop：内环
 export function createLoopRoutes(E: HttpRouteDeps) {
-  const { engine, json, stats } = E
+  const { engine, stats } = E
   return {
-    async loop(
-      req: IncomingMessage,
-      res: ServerResponse,
-      _url: URL,
-      _p: string,
-      ctx?: RequestContext,
-    ): Promise<void> {
-      const payload = ctx ? ctx.payload : await legacyPayload(req)
+    async loop(ctx: RequestContext): Promise<void> {
+      const payload = ctx.payload
       const op = String(payload.op || 'status')
       stats.loops++
       try {
@@ -33,9 +25,9 @@ export function createLoopRoutes(E: HttpRouteDeps) {
           })
         else if (op === 'help') out = await engine.loopHelp()
         else out = await engine.loopStatus(Number(payload.history) || 8)
-        json(res, 200, { ok: true, op: op, result: out })
+        ctx.json(200, { ok: true, op: op, result: out })
       } catch (e) {
-        json(res, 200, {
+        ctx.json(200, {
           ok: false,
           op: op,
           error: errorMessage(e),

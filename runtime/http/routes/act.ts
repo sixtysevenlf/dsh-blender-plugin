@@ -1,4 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
 import { errorMessage, errorField } from '../../core/json.js'
@@ -48,33 +47,18 @@ function actReply(o: Record<string, unknown>, t0: number): Record<string, unknow
 
 // HTTP 路由 /act：Python 执行
 export function createActRoutes(E: HttpRouteDeps) {
-  const { engine, json, pushRtt, readBody, stats } = E
+  const { engine, pushRtt, stats } = E
   return {
-    async act(
-      req: IncomingMessage,
-      res: ServerResponse,
-      _url: URL,
-      _p: string,
-      ctx?: RequestContext,
-    ): Promise<void> {
-      let payload: Record<string, unknown>
-      if (ctx) payload = ctx.payload
-      else {
-        const raw = await readBody(req)
-        try {
-          payload = JSON.parse(raw)
-        } catch (e) {
-          payload = { code: raw }
-        }
-      }
+    async act(ctx: RequestContext): Promise<void> {
+      const payload = ctx.payload
       const isPy = payload.py === true
-      const caller = isPy ? (ctx?.caller ?? null) : null
+      const caller = isPy ? ctx.caller : null
       const registry = caller ? E.sessionRegistry : null
       // Ownership, pause, scope and the legacy lease live here. With wait_ms the
       // py mutex is left to beginPy (pyLock:false) so the wait can actually
       // happen; without it the gate answers py_busy before the scope checks.
       const lock = await takePyLock(payload, caller, registry)
-      if (lock.gate) return json(res, 409, lock.gate)
+      if (lock.gate) return ctx.json(409, lock.gate)
       let pyHeld = lock.held
       const t0 = Date.now()
       try {
@@ -90,7 +74,7 @@ export function createActRoutes(E: HttpRouteDeps) {
         stats.lastActMs = Date.now() - t0
         pushRtt('act', stats.lastActMs)
         stats.lastError = null
-        json(res, 200, actReply(out || {}, t0))
+        ctx.json(200, actReply(out || {}, t0))
       } catch (e) {
         stats.acts++
         stats.lastError = errorMessage(e)
@@ -102,9 +86,9 @@ export function createActRoutes(E: HttpRouteDeps) {
         if (pyHeld && timedOut) {
           const still = pyTimeoutBody(payload, caller, registry)
           pyHeld = false
-          if (still) return json(res, 409, still)
+          if (still) return ctx.json(409, still)
         }
-        json(res, 200, {
+        ctx.json(200, {
           ok: false,
           ms: Date.now() - t0,
           error: stats.lastError,

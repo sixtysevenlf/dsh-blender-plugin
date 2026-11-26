@@ -1,5 +1,5 @@
 // 宿主集成路由入口（拆分）
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { ServerResponse } from 'node:http'
 import type { EngineSurface } from '../../core/engine/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
 import { handleHost } from './routes.js'
@@ -21,27 +21,8 @@ export interface HostRoutesDeps {
 
 export function createHostRoutes(E: HostRoutesDeps) {
   return {
-    async host(
-      req: IncomingMessage,
-      res: ServerResponse,
-      url: URL,
-      p: string,
-      ctx?: RequestContext,
-    ): Promise<void> {
-      try {
-        await handleHost(E, req, res, url, p, ctx)
-      } catch (e) {
-        try {
-          E.hostJson(res, 500, { ok: false, error: E.hostErrText(e) }, req.headers.origin || null)
-        } catch (e2) {
-          try {
-            res.end()
-          } catch (e3) {
-            /* 已经断了就算了 */
-          }
-        }
-      }
-      return
+    async host(ctx: RequestContext): Promise<void> {
+      await handleHost(E, ctx)
     },
   }
 }

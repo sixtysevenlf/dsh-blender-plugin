@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json } from './response.js'
 import { errorDetail } from '../core/json.js'
 import { callerFromRequest } from './caller.js'
+import { createContext } from './context.js'
 import { legacyEnvelope } from './legacy-envelope.js'
 import { BodyTooLarge, payloadOf, readRequestBody } from './middleware.js'
 import type { RequestContext } from './context.js'
@@ -16,13 +17,7 @@ export interface RouteDef {
   paths?: string[]
   exact?: string
   prefix?: string
-  fn: (
-    req: IncomingMessage,
-    res: ServerResponse,
-    url: URL,
-    p: string,
-    ctx?: RequestContext,
-  ) => Promise<unknown> | unknown
+  fn: (ctx: RequestContext) => Promise<unknown> | unknown
 }
 
 export interface RouterDeps {
@@ -69,7 +64,7 @@ export function createRouter(deps: RouterDeps) {
       }
       const payload = payloadOf(body)
       seq += 1
-      const ctx: RequestContext = {
+      const ctx = createContext(req, res, {
         id: seq,
         caller: callerFromRequest(req),
         route: spec,
@@ -78,18 +73,16 @@ export function createRouter(deps: RouterDeps) {
         query: url.searchParams,
         signal: null,
         deadline: Date.now() + 30000,
-        req,
-        res,
         url,
         path,
-      }
+      })
       try {
         const failure = deps.gate(spec, ctx)
         if (failure) {
           json(res, 409, failure)
           return
         }
-        await entry.fn(req, res, url, path, ctx)
+        await entry.fn(ctx)
       } catch (e) {
         json(res, 500, legacyEnvelope({ ok: false, error: errorDetail(e) }))
       }

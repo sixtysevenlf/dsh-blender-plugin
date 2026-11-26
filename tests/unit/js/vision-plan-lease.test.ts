@@ -2,44 +2,17 @@
  * Regression: /plan must not demand a GUI session for host-local vision ops.
  *
  * The router gate is covered by tests/contract/route-gate.test.ts; this file
- * pins the handler contract for a registry with no attached session, which is
- * the precondition behind the original session_unavailable 409.
+ * pins the handler contract for a context whose caller has no attached session,
+ * which is the precondition behind the original session_unavailable 409.
  */
-import { Readable } from 'node:stream'
-import type { IncomingMessage } from 'node:http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPlanRoutes } from '../../../runtime/http/routes/plan.js'
-import { readBody } from '../../../runtime/http/response.js'
-import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
+import type { RequestContext } from '../../../runtime/http/context.js'
 import { VISION_OPS } from '../../../runtime/vision/dispatch.js'
-
-const CALLER_HEADERS = {
-  'x-dsh-host-id': 'host-a',
-  'x-dsh-session-id': 'dsh-1',
-  'x-dsh-agent-id': 'agent-main',
-  'x-dsh-agent-role': 'main',
-  'content-type': 'application/json',
-}
-
-function request(body: unknown): IncomingMessage {
-  const req = Readable.from([Buffer.from(JSON.stringify(body))]) as unknown as IncomingMessage
-  ;(req as IncomingMessage & { headers: Record<string, string> }).headers = { ...CALLER_HEADERS }
-  return req
-}
-
-function setup() {
-  // A registry with no GUI session attached: the exact reported precondition.
-  const registry = new SessionRegistry(() => [])
-  return { registry }
-}
 
 function route() {
   return createPlanRoutes({
     engine: { plan: async (op: string) => ({ op, host_local: true }) } as never,
-    readBody,
-    json: (_res: unknown, code: number, obj: unknown) => {
-      response = { code, obj }
-    },
     pushRtt: () => {},
     stats: {},
   } as never)
@@ -52,15 +25,24 @@ function lastResponse(): { code: number; obj: unknown } {
   return response
 }
 
+function context(payload: Record<string, unknown>): RequestContext {
+  return {
+    payload,
+    body: JSON.stringify(payload),
+    caller: null,
+    json: (code: number, obj: unknown) => {
+      response = { code, obj }
+    },
+  } as RequestContext
+}
+
 describe('/plan host-local vision ops', () => {
   beforeEach(() => {
     response = null
-    setup()
   })
 
   it('serves vision_status without a session or a lease', async () => {
-    const req = request({ op: 'vision_status', args: {}, write_scope: 'exclusive' })
-    await route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan')
+    await route().plan(context({ op: 'vision_status', args: {}, write_scope: 'exclusive' }))
     expect(response?.code).toBe(200)
     expect(response?.obj).toMatchObject({ ok: true, op: 'vision_status' })
     expect(response?.obj).not.toMatchObject({ stage: 'session' })
@@ -70,8 +52,7 @@ describe('/plan host-local vision ops', () => {
   it('serves every host-local vision op without a session', async () => {
     for (const op of VISION_OPS) {
       response = null
-      const req = request({ op, args: {}, write_scope: 'exclusive' })
-      await route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan')
+      await route().plan(context({ op, args: {}, write_scope: 'exclusive' }))
       const res = lastResponse()
       expect(res.code, op).toBe(200)
       expect(res.obj, op).not.toMatchObject({ stage: 'session' })

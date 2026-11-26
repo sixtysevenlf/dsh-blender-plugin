@@ -20,16 +20,9 @@ import type { RouteSpec } from './routes.generated.js'
 import { ROUTE_SPECS } from './routes.generated.js'
 import type { RouteDef } from './router.js'
 import type { HttpRouteDeps } from './routes/deps.js'
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { RequestContext } from './context.js'
 
-export type RouteHandler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: URL,
-  path: string,
-  ctx: RequestContext,
-) => Promise<unknown> | unknown
+export type RouteHandler = (ctx: RequestContext) => Promise<unknown> | unknown
 
 export interface RouteTableEntry {
   spec: RouteSpec
@@ -99,6 +92,6 @@ export function createRouteTable(E: HttpRouteDeps): RouteTableEntry[] {
   }
   return defs.map((def, i) => ({
     spec: ROUTE_SPECS[i],
-    fn: def.fn as RouteHandler,
+    fn: def.fn,
   }))
 }

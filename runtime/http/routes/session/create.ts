@@ -1,21 +1,13 @@
 // /session 路由：launch（拆分）
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { objArg } from '../deps.js'
 import type { HttpRouteDeps } from '../deps.js'
 import type { RequestContext } from '../../context.js'
-import { legacyPayload } from '../../middleware.js'
 import { errorMessage } from '../../../core/json.js'
 
 export function createLaunchHandler(E: HttpRouteDeps) {
-  const { engine, json, stats } = E
-  return async function launch(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-    ctx?: RequestContext,
-  ): Promise<void> {
-    const payload = ctx ? ctx.payload : await legacyPayload(req)
+  const { engine, stats } = E
+  return async function launch(ctx: RequestContext): Promise<void> {
+    const payload = ctx.payload
     const t0 = Date.now()
     try {
       const out = objArg(await engine.launchBlender(payload))
@@ -23,15 +15,14 @@ export function createLaunchHandler(E: HttpRouteDeps) {
       stats.lastLaunchMs = Date.now() - t0
       const doc =
         out.ok && (out.launched || out.already) ? await engine.doctor().catch(() => null) : null
-      json(
-        res,
+      ctx.json(
         out.ok ? 200 : 200,
         Object.assign({ ok: !!out.ok, ms: Date.now() - t0, launches: stats.launches }, out, {
           doctor: doc,
         }),
       )
     } catch (e) {
-      json(res, 500, {
+      ctx.json(500, {
         ok: false,
         ms: Date.now() - t0,
         error: errorMessage(e),

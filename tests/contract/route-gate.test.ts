@@ -18,7 +18,9 @@ afterEach(() => {
 
 async function serve(
   gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null,
-  handler = vi.fn((_req, res: http.ServerResponse) => res.end('{"ok":true}')),
+  handler: (ctx: RequestContext) => unknown = vi.fn((ctx: RequestContext) =>
+    ctx.raw(200, { 'content-type': 'application/json' }, '{"ok":true}'),
+  ),
 ): Promise<{ url: string; state: ReturnType<typeof createHttpState>; handler: typeof handler }> {
   const state = createHttpState()
   const table: RouteTableEntry[] = ROUTE_SPECS.map((spec) => ({
@@ -144,6 +146,32 @@ describe('generated route gates', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('streams heartbeat lines and the final envelope through ctx.stream', async () => {
+    const { url } = await serve(
+      () => null,
+      async (ctx) => {
+        await ctx.stream(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 35))
+          return { ok: true, op: 'wait' }
+        }, 10)
+      },
+    )
+    const res = await fetch(url + '/job', {
+      method: 'POST',
+      body: JSON.stringify({ op: 'wait', id: 'job-1' }),
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/x-ndjson; charset=utf-8')
+    expect(res.headers.get('x-dsh-stream')).toBe('1')
+    const lines = (await res.text())
+      .trim()
+      .split(String.fromCharCode(10))
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+    expect(lines.some((line) => line.heartbeat === true)).toBe(true)
+    expect(lines.at(-1)).toEqual({ ok: true, op: 'wait' })
+  })
+
   it('routes dry-run, isolated workers, txn scope and frame reads', () => {
     const { store, calls } = spyStore()
     const gate = createRouteGate({ leases: store, sessions: {} as never })
@@ -171,10 +199,10 @@ describe('generated route gates', () => {
     const state = createHttpState()
     const table: RouteTableEntry[] = ROUTE_SPECS.map((specRow) => ({
       spec: specRow,
-      fn: async (_req, res, _url, _path, ctx) => {
-        seen.push(ctx?.caller?.agentId ?? null)
+      fn: async (ctx) => {
+        seen.push(ctx.caller?.agentId ?? null)
         await new Promise((resolve) => setTimeout(resolve, 5))
-        res.end('{"ok":true}')
+        ctx.raw(200, { 'content-type': 'application/json' }, '{"ok":true}')
       },
     }))
     const server = http.createServer(

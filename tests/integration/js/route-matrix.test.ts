@@ -208,6 +208,23 @@ async function call(
   return { status: res.status, headers: res.headers, text, json }
 }
 
+async function callBytes(
+  path: string,
+  init: { method?: string; body?: unknown; raw?: string; headers?: Record<string, string> } = {},
+): Promise<{ status: number; headers: Headers; bytes: Buffer }> {
+  const headers: Record<string, string> = { ...(init.headers || {}) }
+  let body: string | undefined
+  if (init.raw !== undefined) body = init.raw
+  else if (init.body !== undefined) body = JSON.stringify(init.body)
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const res = await fetch(base + path, { method: init.method || 'GET', headers, body })
+  return {
+    status: res.status,
+    headers: res.headers,
+    bytes: Buffer.from(await res.arrayBuffer()),
+  }
+}
+
 function expectJson(r: Resp, status: number): any {
   expect(r.status, r.text.slice(0, 200)).toBe(status)
   expect(r.headers.get('content-type')).toBe('application/json; charset=utf-8')
@@ -223,7 +240,7 @@ function expectNdjson(r: Resp, status = 200): any {
   expect(lines.length).toBeGreaterThan(0)
   return JSON.parse(lines[lines.length - 1])
 }
-function expectPng(r: Resp, status = 200): void {
+function expectPng(r: { status: number; headers: Headers }, status = 200): void {
   expect(r.status).toBe(status)
   expect(r.headers.get('content-type')).toBe('image/png')
   expect(r.headers.get('cache-control')).toBe('no-store')
@@ -398,8 +415,10 @@ const NORMAL: Array<[string, () => Promise<string>]> = [
   [
     '/frame.png',
     async () => {
-      expectPng(await call('/frame.png?size=320'))
-      return '200 image/png · cache-control=no-store'
+      const r = await callBytes('/frame.png?size=320')
+      expectPng(r)
+      expect(r.bytes.equals(TINY_PNG)).toBe(true)
+      return '200 image/png · cache-control=no-store · 字节等于 TINY_PNG'
     },
   ],
   [
@@ -522,7 +541,11 @@ const NORMAL: Array<[string, () => Promise<string>]> = [
       expect(j.ok).toBe(true)
       expect(j.op).toBe('list')
       expect(Array.isArray(j.jobs)).toBe(true)
-      return '200 application/json · ok=true op=list jobs 数组'
+      const w = expectNdjson(
+        await call('/job', { method: 'POST', body: { op: 'wait', id: 'job-1' } }),
+      )
+      expect(w).toMatchObject({ ok: true, op: 'wait' })
+      return '200 application/json · ok=true op=list jobs 数组；wait→ndjson 尾行 ok=true'
     },
   ],
   [
@@ -761,9 +784,12 @@ const INVALID: Array<[string, () => Promise<string>]> = [
   [
     '/view',
     async () => {
-      expectPng(await call('/view', { method: 'POST', raw: 'not-json' }))
+      const png = await callBytes('/view', { method: 'POST', raw: 'not-json' })
+      expectPng(png)
+      expect(png.bytes.equals(TINY_PNG)).toBe(true)
+      expect(png.headers.get('x-dsh-view')).toBeTruthy()
       expectJson(await call('/view'), 405)
-      return 'malformed JSON→200 image/png；GET→404（非 500）'
+      return 'malformed JSON→200 image/png（字节等于 TINY_PNG）；GET→404（非 500）'
     },
   ],
   [

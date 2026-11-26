@@ -4,7 +4,6 @@
 // route table keeps its frozen 29 entries; section 7 can expose the family
 // without inventing a parallel transport.
 
-import type { ServerResponse } from 'node:http'
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import type { SessionRegistry } from '../../../core/sessions/registry.js'
 import type { CallerIdentity, SessionResult, ViewPose } from '../../../core/sessions/types.js'
@@ -138,13 +137,4 @@ async function runSessionAction(
         evidence: { action },
       }
   }
-}
-
-export async function sessionAction(
-  res: ServerResponse,
-  registry: SessionRegistry,
-  caller: CallerIdentity | null,
-  payload: Record<string, unknown>,
-): Promise<SessionApiResult> {
-  return dispatchSessionAction(registry, caller, String(payload.action || ''), payload)
 }

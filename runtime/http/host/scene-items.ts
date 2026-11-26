@@ -122,31 +122,25 @@ export function hostStateView(E: HostRoutesDeps): Record<string, unknown> {
 /** 契约 §1.6 @ 提及数据源（GET /host/scene-items） */
 export async function handleSceneItems(
   E: HostRoutesDeps,
-  url: URL,
-  res: import('node:http').ServerResponse,
-  origin: unknown,
+  ctx: import('../context.js').RequestContext,
+  respond: (code: number, obj: unknown) => void,
 ): Promise<void> {
-  const { engine, hostJson, hostErrText } = E
+  const { engine, hostErrText } = E
   let out: Record<string, unknown>
   try {
     out = (await engine.hostSceneItems({
-      q: url.searchParams.get('q') || '',
-      limit: clampItemsLimit(url.searchParams.get('limit')),
+      q: ctx.url.searchParams.get('q') || '',
+      limit: clampItemsLimit(ctx.url.searchParams.get('limit')),
     })) as Record<string, unknown>
   } catch (e) {
     stats.lastError = hostErrText(e)
-    hostJson(res, 502, { ok: false, error: hostErrText(e) }, origin)
+    respond(502, { ok: false, error: hostErrText(e) })
     return
   }
-  hostJson(
-    res,
-    200,
-    {
-      ok: true,
-      objects: out.objects || [],
-      materials: out.materials || [],
-      collections: out.collections || [],
-    },
-    origin,
-  )
+  respond(200, {
+    ok: true,
+    objects: out.objects || [],
+    materials: out.materials || [],
+    collections: out.collections || [],
+  })
 }
