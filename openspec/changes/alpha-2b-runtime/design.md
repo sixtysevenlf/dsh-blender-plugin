@@ -311,8 +311,8 @@ S1 -> (2.1 → 2.2 → 2.3a → 2.3b → 2.3c → 2.3d → 2.4 → 2.5 → 2.6) 
     RequestContext { id, caller, route, body, query, signal, deadline }
     gate: none | read | write | policy(spec.opPolicy) -> Failure | null
     metrics.start/end
-    handler(ctx) -> Result | Failure
-    envelope: Failure -> json with status; Result -> existing shape
+    handler(ctx)  // 通过 ctx.json/stream/raw 写响应
+    envelope: gate 失败/异常 -> Failure json；成功响应由 handler 经 ctx 写出
 
 AppContext（只读视图）：
 
@@ -355,11 +355,11 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 ### S4: app + RequestContext + route gate（一个边界：请求入口与授权）
 
-范围：runtime/app.ts、app-context.ts、gateway/build.ts（新增图构建器）、http/{context,middleware,route-handlers,router,routes.generated,state,lease-store}.ts；router 按 RouteSpec（spec-router 并入 router.ts）；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller；/job queue 修复；删 gateway/app.ts、gateway/assembly.ts、createGatewayApp、startGateway/stopGateway、http/routes/index.ts；App.start/stop 收口 listen/attach/presence/owner；gateway.ts 改顺序并注册信号；8 文件 19 处调用改 createApp；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
+范围：runtime/app.ts、app-context.ts、gateway/build.ts（新增图构建器）、http/{context,middleware,route-handlers,router,routes.generated,state,lease-store}.ts；router 按 RouteSpec（spec-router 并入 router.ts）；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller，并改为只接收 ctx、响应走 ctx.json/stream/raw；/job queue 修复；删 gateway/app.ts、gateway/assembly.ts、createGatewayApp、startGateway/stopGateway、http/routes/index.ts；App.start/stop 收口 listen/attach/presence/owner；gateway.ts 改顺序并注册信号；8 文件 19 处调用改 createApp；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
 
 行为中性（除安全修复）：29 条 contractPaths、23 条 RouteDef、请求/响应形状、租约语义、session 授权语义保持；/job queue 未授权从“绕过”变 409（安全修复，characterization 记录）。
 
-验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；`buildGateway`/`createSpecRouter`/`startGateway`/`stopGateway` 零命中；入口与 3 个 e2e 不再 import `gateway/assembly` 或手写 `server.listen`；route-matrix 29×5 走 `createApp + app.start`；owner 写入/删除只在 app.ts 调用；`lease.ts`/`legacy-auth.ts` 在 4.5 后删除，S4 结束无全局 LEASE/REGISTRY；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
+验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；`buildGateway`/`createSpecRouter`/`startGateway`/`stopGateway` 零命中；入口与 3 个 e2e 不再 import `gateway/assembly` 或手写 `server.listen`；route-matrix 29×5 走 `createApp + app.start`；owner 写入/删除只在 app.ts 调用；handler 只接收 ctx；响应只经 ctx.json/stream/raw；routes 内无 legacyPayload/callerFromHeaders 直读；`lease.ts`/`legacy-auth.ts` 在 4.5 后删除，S4 结束无全局 LEASE/REGISTRY；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
 
 ### S5: Failure + settings parity（一个边界：失败语义）
 

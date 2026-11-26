@@ -36,8 +36,10 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
 - **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks). Implementation is
-  complete through S5: S1 contracts/codegen, S2/S3 config+paths, S4 App/RequestContext/gate, and S5
-  Failure/settings parity are green. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
+  complete through S5 except the S4 handler ctx-only migration (4.3 reopened): S1 contracts/codegen,
+  S2/S3 config+paths, and S5 Failure/settings parity are green, and S4's app/gate work is in place,
+  but 4.3 remains open until every handler receives RequestContext and responses go through
+  ctx.json/stream/raw. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
   remaining route-contract/settings-payload entries were removed because the generated routes and
   settings corpus replace them, and the addon scan entry is reassigned to `alpha-2d-blender` with its
   file and rule recorded.
@@ -63,6 +65,7 @@ A records the mirror tests and migration shims it does not touch and does not de
 | Old job/queue/vision tests and the temporary compatibility branch | current tree / B | C JobStore, ProcessSupervisor and vision service | `alpha-2c` |
 | `runtime/core/engine/assemble.ts` mutable `E` and its 11 write points | current tree; B design defers it to C | explicit engine context, no `Record<string, unknown>` bag | `alpha-2c` |
 | `tests/integration/js/route-matrix.test.ts` 1,350-line HTTP baseline | current tree; B only moves it to `createApp` | contract-level route/gate/success tests | `alpha-2c` |
+| `callerFromHeaders` in `runtime/core/queue/handler.ts` (last reader `routes/job.ts`) | B; 4.3 removes the route reader and leaves the core export | C one job HTTP surface and `ctx.caller` | `alpha-2c` |
 | `tests/expected-fail.json` entries for Python registry/API/command-parameter mirrors | A | D generated ops/addresses/commands/manifest | `alpha-2d` |
 | `modules.json` transitional projection and its readers | A move | D generated manifest spec | `alpha-2d`, the 6.9 atomic unit |
 | Hand-coded counts in `tests/fixtures/public-contract.json` | A | B derived counts | `alpha-2b` |
