@@ -269,12 +269,25 @@ GUI routing lives in `contracts/source/dispatch.json` (`prefix: animation_`, `ad
 `dsh_blender_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
 it from `animation_impl/api.py`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
-host still resolves a ready GUI session (even for `dry_run`) while the Gateway `/plan` route calls
-`leaseGate(payload, { readOnly: true })`; they never take the write lease or a scope grant and are not
+host still resolves a ready GUI session (even for `dry_run`) while the route gate runs
+`LeaseStore.gate(..., { readOnly: true })`; they never take the write lease or a scope grant and are not
 in `READ_ONLY_OPS` or `PLAN_READ_ONLY_OPS`. `animation_selftest` mutates the scene and stays behind
 the normal write gate. Limits (240 samples, 16 objects / 16 contact bones / 16 intersection objects,
 64 bones / 64 contact intervals / 64 intersection pairs, 240 reference frames, 200k triangles per
 frame) and the metric definitions are documented in [docs/animation-analysis.md](animation-analysis.md).
+
+### Failure semantics
+
+`shared/protocol/failure.ts` is the constructor for new failures: `failure(code, details, opts)`
+looks the code up in `contracts/source/errors.json` (stage, HTTP status, retryability, fix) and
+`failureFromUnknown()` always maps an exception to `internal_error`/`stage=internal`; it never guesses
+a stage from message text. `runtime/http/response.ts` serializes the object it is given. Legacy
+addon/route shapes are normalized exactly once, in `runtime/http/legacy-envelope.ts`, by
+`normalizeAvailability` from `shared/protocol/legacy.ts`; the seven shapes are pinned in
+`tests/fixtures/failure-corpus.json`. Gate and session rejections use
+`failure(..., { legacyAliases: true })` so the typed envelope still carries `error`, `hint`, and
+`code` for 3.0 clients. Op-level `ok:false` results from `/plan` and `/job` are never rewritten by the
+HTTP edge.
 
 ## 4. Python domain library (blender/python/dsh_blender_runtime/)
 

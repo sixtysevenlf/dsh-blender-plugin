@@ -32,6 +32,19 @@ function write(file: string, text: string): void {
   fs.writeFileSync(file, text, 'utf8')
 }
 
+const MODULES_JSON = JSON.stringify({
+  version: 1,
+  domains: ['core'],
+  packages: ['pkg'],
+  modules: { one: 'core', pkg: 'core' },
+})
+const ONE_PY = `"""one."""
+__version__ = "1.0.0"
+`
+const PKG_INIT = `"""pkg."""
+__version__ = "2.0.0"
+`
+
 function seedPackage(): string {
   const dir = scratch()
   write(
@@ -48,8 +61,8 @@ function seedPackage(): string {
   return dir
 }
 
-function sha256(file: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+function hashText(text: string): string {
+  return crypto.createHash('sha256').update(text).digest('hex')
 }
 
 function runtimePayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -84,11 +97,9 @@ describe('buildManifest', () => {
       'core/pkg/__init__.py',
       'modules.json',
     ])
-    expect(built.manifest['modules.json']).toBe(sha256(path.join(dir, 'modules.json')))
-    expect(built.manifest['core/one.py']).toBe(sha256(path.join(dir, 'core', 'one.py')))
-    expect(built.manifest['core/pkg/__init__.py']).toBe(
-      sha256(path.join(dir, 'core', 'pkg', '__init__.py')),
-    )
+    expect(built.manifest['modules.json']).toBe(hashText(MODULES_JSON))
+    expect(built.manifest['core/one.py']).toBe(hashText(ONE_PY))
+    expect(built.manifest['core/pkg/__init__.py']).toBe(hashText(PKG_INIT))
     expect(built.versions).toEqual({ one: '1.0.0', pkg: '2.0.0' })
     expect(built.manifest_ms).toBeGreaterThanOrEqual(0)
   })
@@ -127,12 +138,12 @@ describe('buildSettings on the repository tree', () => {
     expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
     expect(runtime.manifest['modules.json']).toMatch(/^[0-9a-f]{64}$/)
     const moduleKeys = Object.keys(runtime.manifest).filter((key) => key !== 'modules.json')
-    expect(moduleKeys).toHaveLength(43)
+    expect(moduleKeys).toHaveLength(Object.keys(runtime.versions).length)
     for (const key of moduleKeys) {
       expect(key).toMatch(/^[a-z]+\/[a-z0-9_]+(\.py|\/__init__\.py)$/)
       expect(runtime.manifest[key]).toMatch(/^[0-9a-f]{64}$/)
     }
-    expect(Object.keys(runtime.versions)).toHaveLength(43)
+    expect(Object.keys(runtime.versions).length).toBe(moduleKeys.length)
     expect(runtime.manifest_ms).toBeGreaterThanOrEqual(0)
   })
 

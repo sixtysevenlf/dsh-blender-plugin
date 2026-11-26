@@ -1,27 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
 import { PLAN_CATALOG } from '../../../../runtime/catalog/index.js'
 import { createRoutes } from '../../../../runtime/http/route-handlers.js'
 import { CONTRACT_PATHS } from '../../../../runtime/http/routes.generated.js'
-import { pkgPath } from '../../../helpers/pkg'
-
-function readTree(dir: string, ext: string): string {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .map((entry) => {
-      const full = path.join(dir, entry.name)
-      return entry.isDirectory()
-        ? readTree(full, ext)
-        : entry.name.endsWith(ext)
-          ? fs.readFileSync(full, 'utf8')
-          : ''
-    })
-    .join('\n')
-}
-const dispatchSource =
-  readTree(pkgPath('runtime', 'core', 'dispatcher'), '.ts') +
-  fs.readFileSync(pkgPath('runtime', 'core', 'plan-dispatch.ts'), 'utf8')
+import counts from '../../../../contracts/derived/counts.json'
 
 // 3.1：路由表只带地址（addr），前缀来自 contracts/source/dispatch.json。家族前缀可能比路由前缀
 // 多一个下划线（qc_render_ / 路由 prefix "qc_render" + strip），所以按路由前缀结构判断。
@@ -57,9 +38,9 @@ const REQUIRED_PATHS = [
 ]
 
 describe('backend route contract', () => {
-  it('keeps the stable HTTP route set (29 paths)', () => {
-    expect(CONTRACT_PATHS).toHaveLength(29)
-    expect(new Set(CONTRACT_PATHS).size).toBe(29)
+  it('keeps the stable HTTP route set', () => {
+    expect(CONTRACT_PATHS).toHaveLength(counts.contractPaths)
+    expect(new Set(CONTRACT_PATHS).size).toBe(counts.contractPaths)
     for (const required of REQUIRED_PATHS) expect(CONTRACT_PATHS, required).toContain(required)
     expect(CONTRACT_PATHS).toContain('/frame')
     expect(CONTRACT_PATHS).toContain('/frame.png')
@@ -102,14 +83,13 @@ describe('backend route contract', () => {
       )
       expect(hit, family.f + ' -> ' + family.prefix).toBe(true)
     }
-    expect(dispatchSource).toContain('route.addr')
   })
 
   it('keeps every family op name unique within its family', () => {
     for (const family of PLAN_CATALOG) {
       expect(new Set(family.ops).size, family.f).toBe(family.ops.length)
     }
-    expect(PLAN_CATALOG).toHaveLength(36)
+    expect(PLAN_CATALOG).toHaveLength(counts.families)
     expect(PLAN_CATALOG.reduce((n: any, f: any) => n + f.ops.length, 0)).toBe(239)
   })
 })

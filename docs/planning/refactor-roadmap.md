@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15; state lines updated 2026-11-18. The active change is `alpha-2b-runtime`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-11-26. The active change is `alpha-2b-runtime`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -35,7 +35,12 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Durable decisions:** `docs/adr/0001-...` to `0015-...`. A creates all fifteen ADRs with `Status: Accepted`, names the implementation owner change in each (A, B, C, D, E), and later changes cite the ADR rather than re-litigating D1-D15 in prose.
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
-- **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks).
+- **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks). Implementation is
+  complete through S5: S1 contracts/codegen, S2/S3 config+paths, S4 App/RequestContext/gate, and S5
+  Failure/settings parity are green. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
+  remaining route-contract/settings-payload entries were removed because the generated routes and
+  settings corpus replace them, and the addon scan entry is reassigned to `alpha-2d-blender` with its
+  file and rule recorded.
 - **Parked plans:** `openspec/future/alpha-2c-execution/`, `alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.

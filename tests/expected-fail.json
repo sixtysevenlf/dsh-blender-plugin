@@ -240,26 +240,6 @@
     {
       "kind": "layer",
       "layer": "contract",
-      "file": "tests/unit/js/contract/route-contract.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 29; the app slice wires ROUTE_SPECS into the router; assertions move to the generated RouteSpec and route-gate tests",
-      "lines": [62, 63, 114, 115]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/route-contract.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "reads source text runtime/gateway/app.ts; the app slice wires ROUTE_SPECS into the router; assertions move to the generated RouteSpec and route-gate tests",
-      "lines": [8, 9, 18, 25]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
       "file": "tests/unit/js/contract/routes-generated.test.ts",
       "rule": "contract/no-gate-spawn",
       "owner": "alpha-2e-host-release",
@@ -282,30 +262,10 @@
       "layer": "contract",
       "file": "tests/unit/js/contract/security.test.ts",
       "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
+      "owner": "alpha-2d-blender",
       "expires": "2027-06-30",
-      "reason": "unresolved source read; rule 4: the app slice replaces per-handler leaseGate with the router gate; lease assertions move to tests/contract/route-gate.test.ts",
+      "reason": "still matches tests/unit/js/contract/security.test.ts [contract/no-source-text] lines 23,144,146: the test scans addon ui/install.py for subprocess/shell usage; the B app slice removed the leaseGate assertion but this addon scan remains, owned by alpha-2d-blender per design disposition rule 4",
       "lines": [23, 144, 146]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/settings-payload.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "literal count 43; the settings slice settings corpus parity replaces source-text reads",
-      "lines": [128, 133]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/settings-payload.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2b-runtime",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read; the settings slice settings corpus parity replaces source-text reads",
-      "lines": [85, 86, 88]
     },
     {
       "kind": "layer",
