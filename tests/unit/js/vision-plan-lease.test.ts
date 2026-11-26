@@ -1,17 +1,14 @@
 /**
  * Regression: /plan must not demand a GUI session for host-local vision ops.
  *
- * The real Gateway path (caller headers present) used to 409 with
- * session_unavailable / stage=session for `{op:'vision_status'}` because the
- * /plan read-only list only covered PLAN_READ_ONLY_OPS. This test drives the
- * real createPlanRoutes with the real isReadOnly/leaseGate and a registry that
- * has no attached session, which is exactly the reported failure.
+ * The router gate is covered by tests/contract/route-gate.test.ts; this file
+ * pins the handler contract for a registry with no attached session, which is
+ * the precondition behind the original session_unavailable 409.
  */
 import { Readable } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPlanRoutes } from '../../../runtime/http/routes/plan.js'
-import { callerFromRequest, runWithCaller } from '../../../runtime/http/caller.js'
 import { readBody } from '../../../runtime/http/response.js'
 import { SessionRegistry } from '../../../runtime/core/sessions/registry.js'
 import { VISION_OPS } from '../../../runtime/vision/dispatch.js'
@@ -63,9 +60,7 @@ describe('/plan host-local vision ops', () => {
 
   it('serves vision_status without a session or a lease', async () => {
     const req = request({ op: 'vision_status', args: {}, write_scope: 'exclusive' })
-    await runWithCaller(callerFromRequest(req), () =>
-      route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan'),
-    )
+    await route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan')
     expect(response?.code).toBe(200)
     expect(response?.obj).toMatchObject({ ok: true, op: 'vision_status' })
     expect(response?.obj).not.toMatchObject({ stage: 'session' })
@@ -76,9 +71,7 @@ describe('/plan host-local vision ops', () => {
     for (const op of VISION_OPS) {
       response = null
       const req = request({ op, args: {}, write_scope: 'exclusive' })
-      await runWithCaller(callerFromRequest(req), () =>
-        route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan'),
-      )
+      await route().plan(req, {} as never, new URL('http://127.0.0.1/plan'), '/plan')
       const res = lastResponse()
       expect(res.code, op).toBe(200)
       expect(res.obj, op).not.toMatchObject({ stage: 'session' })

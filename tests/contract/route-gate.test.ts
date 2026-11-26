@@ -6,6 +6,7 @@ import { createRouter } from '../../runtime/http/router.js'
 import { createHttpState } from '../../runtime/http/state.js'
 import type { RouteTableEntry } from '../../runtime/http/route-handlers.js'
 import type { RouteSpec } from '../../runtime/http/routes.generated.js'
+import type { RequestContext } from '../../runtime/http/context.js'
 import { createRouteGate } from '../../runtime/http/middleware.js'
 import type { LeaseStore } from '../../runtime/http/lease-store.js'
 
@@ -16,7 +17,7 @@ afterEach(() => {
 })
 
 async function serve(
-  gate: (spec: RouteSpec) => Record<string, unknown> | null,
+  gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null,
   handler = vi.fn((_req, res: http.ServerResponse) => res.end('{"ok":true}')),
 ): Promise<{ url: string; state: ReturnType<typeof createHttpState>; handler: typeof handler }> {
   const state = createHttpState()
@@ -30,7 +31,7 @@ async function serve(
       PORT: 0,
       table,
       state,
-      gate: (spec: RouteSpec) => gate(spec),
+      gate: (spec: RouteSpec, ctx: RequestContext) => gate(spec, ctx),
     }),
   )
   servers.push(server)
@@ -104,6 +105,43 @@ describe('generated route gates', () => {
     })
     expect(handler).not.toHaveBeenCalled()
     expect(state.reqCounts.get('/act')).toBe(1)
+  })
+
+  it('requires caller identity for the internal queue surface', async () => {
+    const calls: unknown[] = []
+    const store = {
+      gate: (...args: unknown[]) => {
+        calls.push(args)
+        return null
+      },
+    } as unknown as LeaseStore
+    const { url, handler } = await serve((specRow, ctx) =>
+      createRouteGate({ leases: store, sessions: {} as never })(specRow, ctx),
+    )
+    const body = JSON.stringify({ surface: 'queue', op: 'list' })
+    const denied = await fetch(url + '/job', { method: 'POST', body })
+    expect(denied.status).toBe(409)
+    expect(await denied.json()).toMatchObject({
+      ok: false,
+      error: 'caller_identity_required',
+      hint: 'send X-DSH-* headers',
+    })
+    expect(handler).not.toHaveBeenCalled()
+
+    const accepted = await fetch(url + '/job', {
+      method: 'POST',
+      body,
+      headers: {
+        'x-dsh-host-id': 'host-a',
+        'x-dsh-session-id': 'dsh-1',
+        'x-dsh-agent-id': 'agent-main',
+        'x-dsh-agent-role': 'main',
+      },
+    })
+    expect(accepted.status).toBe(200)
+    expect(await accepted.json()).toEqual({ ok: true })
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(calls).toHaveLength(0)
   })
 
   it('routes dry-run, isolated workers, txn scope and frame reads', () => {
