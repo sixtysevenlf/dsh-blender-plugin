@@ -1,5 +1,4 @@
 // 宿主集成路由入口（拆分）
-import type { ServerResponse } from 'node:http'
 import type { EngineSurface } from '../../core/engine/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
 import { handleHost } from './routes.js'
@@ -13,7 +12,6 @@ export interface SelectionStoreView {
 export interface HostRoutesDeps {
   engine: EngineSurface
   selectionStore: SelectionStoreView
-  hostJson: (res: ServerResponse, code: number, obj: unknown, origin?: unknown) => void
   hostErrText: (e: unknown) => string
   sessionRegistry?: SessionRegistry
   leaseView?: () => unknown

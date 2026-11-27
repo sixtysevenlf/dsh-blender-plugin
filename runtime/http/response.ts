@@ -85,16 +85,6 @@ function hostCorsHeaders(origin: unknown): Record<string, string> {
     h['Access-Control-Allow-Origin'] = String(origin)
   return h
 }
-function hostJson(res: ServerResponse, code: number, obj: unknown, origin?: unknown): void {
-  res.writeHead(
-    code,
-    Object.assign(
-      { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-      hostCorsHeaders(origin),
-    ),
-  )
-  res.end(JSON.stringify(obj))
-}
 function hostErrText(e: unknown): string {
   return errorMessage(e)
 }
@@ -108,13 +98,4 @@ function hostNormEmpty(v: unknown): unknown {
   return v === '' || v == null ? null : v
 }
 
-export {
-  json,
-  streamJson,
-  readBody,
-  hostCorsHeaders,
-  hostJson,
-  hostErrText,
-  clampItemsLimit,
-  hostNormEmpty,
-}
+export { json, streamJson, readBody, hostCorsHeaders, hostErrText, clampItemsLimit, hostNormEmpty }

@@ -13,7 +13,7 @@ import { LeaseStore } from './http/lease-store.js'
 import { SessionRegistry } from './core/sessions/registry.js'
 import { createSelectionStore } from './selectionstore.js'
 import { gatewayInstances } from './transport/addon-handshake.js'
-import { json, streamJson, readBody, hostJson, hostErrText } from './http/response.js'
+import { json, streamJson, readBody, hostErrText } from './http/response.js'
 import { trimJob, clampIntParam } from './http/jobs.js'
 import { describeConfig } from './config/load.js'
 import { engineProvenance } from './engine.js'
@@ -105,7 +105,6 @@ function routeDeps(
     clampIntParam,
     describeConfig: (over) => describeConfig(runtimeEnv.config, over),
     engineProvenance,
-    hostJson,
     hostErrText,
   }
 }

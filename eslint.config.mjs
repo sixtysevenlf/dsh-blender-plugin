@@ -529,4 +529,48 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Host handlers write through ctx.raw only. hostCorsHeaders/clampItemsLimit
+    // remain available from response.js; only the generic json/stream helpers
+    // are barred so CORS and host-specific envelopes cannot be bypassed.
+    files: ['runtime/http/host/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '../response.js',
+              importNames: ['json', 'streamJson'],
+              message:
+                'host 响应只走 ctx.raw；hostCorsHeaders/clampItemsLimit 仍可从 response.js 取',
+            },
+            {
+              name: '../../response.js',
+              importNames: ['json', 'streamJson'],
+              message:
+                'host 响应只走 ctx.raw；hostCorsHeaders/clampItemsLimit 仍可从 response.js 取',
+            },
+          ],
+          patterns: [
+            {
+              group: ['node:http', 'node:http/*'],
+              message: 'host handler 只接收 RequestContext，响应走 ctx.raw',
+            },
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

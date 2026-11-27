@@ -8,7 +8,6 @@ import type { SessionRegistry } from '../../core/sessions/registry.js'
 import type { JobQueue } from '../../core/queue/manager.js'
 
 export type JsonFn = (res: ServerResponse, code: number, obj: unknown) => void
-export type HostJsonFn = (res: ServerResponse, code: number, obj: unknown, origin?: unknown) => void
 export type StreamJsonFn = (
   res: ServerResponse,
   producer: () => Promise<unknown>,
@@ -32,7 +31,6 @@ export interface HttpRouteDeps {
   sessionRegistry: SessionRegistry
   jobQueue: JobQueue
   json: JsonFn
-  hostJson: HostJsonFn
   hostErrText: (e: unknown) => string
   streamJson: StreamJsonFn
   readBody: ReadBodyFn
