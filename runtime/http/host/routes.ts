@@ -1,5 +1,4 @@
 // /host 路由处理器
-import { stats } from '../config.js'
 import { hostCorsHeaders } from '../response.js'
 import type { RequestContext } from '../context.js'
 import { trimJob, clampIntParam } from '../jobs.js'
@@ -91,8 +90,8 @@ async function handleSelectionPost(E: HostRoutesDeps, ctx: RequestContext): Prom
     hostJson(ctx, 400, { ok: false, error: stored.error || 'invalid_payload' })
     return
   }
-  stats.selections = (stats.selections || 0) + 1
-  stats.lastSelectionMs = Date.now() - t0
+  E.stats.selections = (E.stats.selections || 0) + 1
+  E.stats.lastSelectionMs = Date.now() - t0
   hostJson(ctx, 200, stored)
 }
 

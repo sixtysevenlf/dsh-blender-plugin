@@ -3,6 +3,7 @@ import type { EngineSurface } from '../../core/engine/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
 import { handleHost } from './routes.js'
 import type { RequestContext } from '../context.js'
+import type { HttpStats } from '../config.js'
 
 export interface SelectionStoreView {
   put: (payload: unknown) => Record<string, unknown>
@@ -13,6 +14,7 @@ export interface HostRoutesDeps {
   engine: EngineSurface
   selectionStore: SelectionStoreView
   hostErrText: (e: unknown) => string
+  stats: HttpStats
   sessionRegistry?: SessionRegistry
   leaseView?: () => unknown
 }

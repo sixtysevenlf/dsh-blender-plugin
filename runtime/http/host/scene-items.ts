@@ -1,5 +1,4 @@
 // /host 状态视图 + @ 提及数据源
-import { stats } from '../config.js'
 import { clampItemsLimit } from '../response.js'
 import type { HostRoutesDeps } from './index.js'
 
@@ -8,7 +7,7 @@ import type { HostRoutesDeps } from './index.js'
  * 「AI 已暂停」只能在 addon 拒掉一条命令之后才知道（后端不为它轮询 Blender），成功一次就清空。
  */
 export function hostStateView(E: HostRoutesDeps): Record<string, unknown> {
-  const { engine } = E
+  const { engine, stats } = E
   const now = Date.now()
   const age = (t: unknown): number | null => (typeof t === 'number' && t ? now - t : null)
   let m: Record<string, unknown>
@@ -133,7 +132,7 @@ export async function handleSceneItems(
       limit: clampItemsLimit(ctx.url.searchParams.get('limit')),
     })) as Record<string, unknown>
   } catch (e) {
-    stats.lastError = hostErrText(e)
+    E.stats.lastError = hostErrText(e)
     respond(502, { ok: false, error: hostErrText(e) })
     return
   }

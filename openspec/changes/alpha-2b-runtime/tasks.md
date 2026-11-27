@@ -158,7 +158,7 @@
 
 **4.9 Scope**：`runtime/http/config.ts`、`runtime/http/host/{index,routes,scene-items}.ts`、`runtime/http/route-handlers.ts`、`tests/integration/js/two-app-isolation.test.ts`。Out：不改路由声明、响应形状、公开计数；不改 per-App HttpState 的字段。
 
-- [ ] 4.9 host 统计归 App：删除 `runtime/http/config.ts` 的模块级 `stats`/`RTT`/`reqCounts`（保留 `HttpStats` 类型与 `resolveHttpConfig`）；`HostRoutesDeps` 增加 `stats`，`/host/selection` 与 `/host/state` 只读写 `E.stats`，不再 import 全局 `stats`；two-app 测试经真实 host 请求断言 A/B 的 `selections`/`startedAt`/`lastError` 不共享。验证：`rg "import \{ stats \}|import \{ RTT \}|import \{ reqCounts \}" runtime/http/host` 零；`rg "export const (stats|RTT|reqCounts)" runtime/http/config.ts` 零；host 只允许 `import type { HttpStats }`；两个 App 经真实 host 请求后的 `selections`/`startedAt`/`lastError` 各自变化；`npm run gate` 绿。
+- [x] 4.9 host 统计归 App：删除 `runtime/http/config.ts` 的模块级 `stats`/`RTT`/`reqCounts`（保留 `HttpStats` 类型与 `resolveHttpConfig`）；`HostRoutesDeps` 增加 `stats`，`/host/selection` 与 `/host/state` 只读写 `E.stats`，不再 import 全局 `stats`；two-app 测试经真实 host 请求断言 A/B 的 `selections`/`startedAt`/`lastError` 不共享。验证：`rg "import \{ stats \}|import \{ RTT \}|import \{ reqCounts \}" runtime/http/host` 零；`rg "export const (stats|RTT|reqCounts)" runtime/http/config.ts` 零；host 只允许 `import type { HttpStats }`；两个 App 经真实 host 请求后的 `selections`/`startedAt`/`lastError` 各自变化；`npm run gate` 绿。
 
 
 **4.10 Scope**：`tests/contract/route-gate.test.ts`。Out：不改生产代码、不改 4.8 的断言目标、不改路由/响应形状。

@@ -49,6 +49,13 @@ function fakeApp(client = fakeClient().client) {
   return app
 }
 
+const marker = {
+  source: 'blender-addon',
+  sent_at: 1710000000000,
+  selection: { kind: 'objects', names: ['Cube'], active: 'Cube', mode: 'OBJECT' },
+  scene: { name: 'Scene', file: '/tmp/marker.blend' },
+}
+
 const caller = (session: string) => ({
   hostId: 'host-test',
   dshSessionId: session,
@@ -102,6 +109,26 @@ describe('two Apps in one process', () => {
     a.context.httpState.bump('/health')
     expect(a.context.httpState.reqCounts.get('/health')).toBe(1)
     expect(b.context.httpState.reqCounts.get('/health')).toBeUndefined()
+
+    const hostA = 'http://127.0.0.1:' + String(a.port)
+    const hostB = 'http://127.0.0.1:' + String(b.port)
+    expect((await fetch(hostA + '/host/state')).status).toBe(200)
+    expect((await fetch(hostB + '/host/state')).status).toBe(200)
+    const selected = await fetch(hostA + '/host/selection', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(marker),
+    })
+    expect(selected.status).toBe(200)
+    expect(a.context.httpState.stats.selections).toBe(1)
+    expect(b.context.httpState.stats.selections).toBe(0)
+    expect(a.context.httpState.stats.startedAt).not.toBe(b.context.httpState.stats.startedAt)
+
+    // The fake engine has no hostSceneItems: the host edge records the error
+    // only on A, never on B.
+    expect((await fetch(hostA + '/host/scene-items')).status).toBe(502)
+    expect(a.context.httpState.stats.lastError).toBeTruthy()
+    expect(b.context.httpState.stats.lastError).toBeNull()
 
     const callerA = caller('dsh-a')
     const callerB = caller('dsh-b')
