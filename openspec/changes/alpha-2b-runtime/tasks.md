@@ -160,6 +160,11 @@
 
 - [ ] 4.9 host 统计归 App：删除 `runtime/http/config.ts` 的模块级 `stats`/`RTT`/`reqCounts`（保留 `HttpStats` 类型与 `resolveHttpConfig`）；`HostRoutesDeps` 增加 `stats`，`/host/selection` 与 `/host/state` 只读写 `E.stats`，不再 import 全局 `stats`；two-app 测试经真实 host 请求断言 A/B 的 `selections`/`startedAt`/`lastError` 不共享。验证：`rg "from '../config.js'" runtime/http/host` 零；`rg "export const (stats|RTT|reqCounts)" runtime/http/config.ts` 零；两个 App 经真实 host 请求后的 `selections`/`startedAt`/`lastError` 各自变化；`npm run gate` 绿。
 
+
+**4.10 Scope**：`tests/contract/route-gate.test.ts`。Out：不改生产代码、不改 4.8 的断言目标、不改路由/响应形状。
+
+- [ ] 4.10 收窄 4.8 的 heartbeat spy：现有测试把全局 `setInterval` 的所有调用都压到 5 ms；改为只把默认 15000 ms 的 heartbeat 间隔压到 5 ms，其它 interval 原样透传。保持 engine/queue 两条 wait 分支断言不变。验证：4.8 的 contract tests 绿；spy 对非 15000 ms 的调用走 `realSetInterval(fn, ms, ...args)`；不改生产代码；`npm run gate` 绿。
+
 ## 5. S5 失败契约与 settings 对拍
 
 **5.1 Scope**：`contracts/source/errors.json`、`shared/protocol/failure.ts`、`shared/protocol/failure-codes.generated.ts`（生成）、`tests/contract/errors.test.ts`、`scripts/gen/errors.mjs`。Out：不改路由/网关成功响应。

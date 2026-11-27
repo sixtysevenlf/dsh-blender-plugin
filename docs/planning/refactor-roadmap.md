@@ -39,8 +39,9 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
   complete through S5 except the S4 App-state follow-up: S1 contracts/codegen,
   S2/S3 config+paths, and S5 Failure/settings parity are green; S4's app/gate work is in place
   and 4.3/4.7/4.8 landed, but 4.1 was reopened because the presence publisher and host HTTP
-  stats are still module-global, and 4.9 now owns the host-stats fix. B is complete only after
-  both, with every handler receiving RequestContext and per-App presence/stats. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
+  stats are still module-global, and 4.9 now owns the host-stats fix; 4.10 is a test-only
+  narrowing of the 4.8 heartbeat spy. B is complete only after 4.1/4.9/4.10, with every
+  handler receiving RequestContext and per-App presence/stats. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
   remaining route-contract/settings-payload entries were removed because the generated routes and
   settings corpus replace them, and the addon scan entry is reassigned to `alpha-2d-blender` with its
   file and rule recorded.
