@@ -163,7 +163,7 @@
 
 **4.10 Scope**：`tests/contract/route-gate.test.ts`。Out：不改生产代码、不改 4.8 的断言目标、不改路由/响应形状。
 
-- [ ] 4.10 收窄 4.8 的 heartbeat spy：现有测试把全局 `setInterval` 的所有调用都压到 5 ms；改为只把默认 15000 ms 的 heartbeat 间隔压到 5 ms，其它 interval 原样透传。保持 engine/queue 两条 wait 分支断言不变。验证：4.8 的 contract tests 绿；spy 对非 15000 ms 的调用走 `realSetInterval(fn, ms, ...args)`；不改生产代码；`npm run gate` 绿。
+- [x] 4.10 收窄 4.8 的 heartbeat spy：现有测试把全局 `setInterval` 的所有调用都压到 5 ms；改为只把默认 15000 ms 的 heartbeat 间隔压到 5 ms，其它 interval 原样透传。保持 engine/queue 两条 wait 分支断言不变。验证：4.8 的 contract tests 绿；spy 对非 15000 ms 的调用走 `realSetInterval(fn, ms, ...args)`；不改生产代码；`npm run gate` 绿。
 
 ## 5. S5 失败契约与 settings 对拍
 

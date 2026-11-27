@@ -208,8 +208,8 @@ describe('generated route gates', () => {
     const realSetInterval = globalThis.setInterval
     const intervalSpy = vi
       .spyOn(globalThis, 'setInterval')
-      .mockImplementation((fn: (...args: never[]) => void, _ms?: number, ...args: never[]) =>
-        realSetInterval(fn, 5, ...args),
+      .mockImplementation((fn: (...args: never[]) => void, ms?: number, ...args: never[]) =>
+        realSetInterval(fn, ms === 15000 ? 5 : ms, ...args),
       )
 
     async function lines(response: Response): Promise<Array<Record<string, unknown>>> {
