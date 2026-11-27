@@ -17,7 +17,7 @@ import { json, streamJson, readBody, hostErrText } from './http/response.js'
 import { trimJob, clampIntParam } from './http/jobs.js'
 import { describeConfig } from './config/load.js'
 import { engineProvenance } from './engine.js'
-import { installPresencePublisher } from './gateway/presence-push.js'
+import { createPresencePublisher } from './gateway/presence-push.js'
 import { conflictError } from './gateway/lifecycle.js'
 import {
   gatewayHostId,
@@ -119,7 +119,9 @@ async function startApp(
   markStarted: () => void,
 ): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }> {
   addonGateway.attach(server)
-  installPresencePublisher(context.addonClient)
+  const presence = createPresencePublisher(context.addonClient)
+  context.presence = presence
+  context.sessions.bindPresence(presence)
   const result = await new Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>(
     (resolve) => {
       server.once('error', (e: NodeJS.ErrnoException) => {
@@ -160,6 +162,8 @@ async function startApp(
     },
   )
   if (!result.ok) {
+    context.presence = null
+    context.sessions.bindPresence(null)
     try {
       addonGateway.close()
     } catch (e) {
@@ -236,6 +240,7 @@ export function createApp(deps: CreateAppDeps): App {
     leases,
     httpState,
     selectionStore,
+    presence: null,
     clock: deps.clock ?? Date.now,
     logger: deps.logger ?? ((line) => console.log(line)),
     port,
@@ -257,7 +262,11 @@ export function createApp(deps: CreateAppDeps): App {
     addonGateway,
     addonClient,
     start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
-    stop: () => stopApp(stoppedRef, context.port, ownerRef, jobQueue, engine, addonGateway, server),
+    stop: () => {
+      context.presence = null
+      sessions.bindPresence(null)
+      stopApp(stoppedRef, context.port, ownerRef, jobQueue, engine, addonGateway, server)
+    },
     close: () => app.stop(),
   }
   return app

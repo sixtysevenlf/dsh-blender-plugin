@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { publishPresence } from './presence-publish.js'
+import type { PresencePublisher } from './presence-publish.js'
 import type { AgentPresence, CallerIdentity, SessionRecord, ViewPose } from './types.js'
 import { callerKey, callerView, colourFor } from './types.js'
 
@@ -65,6 +66,7 @@ export function setView(
   s: SessionRecord,
   c: CallerIdentity,
   view: Omit<ViewPose, 'updatedAt'>,
+  publisher: PresencePublisher | null,
 ): Record<string, unknown>[] {
   const agent = touchAgent(s, c)
   agent.view = { ...view, updatedAt: Date.now() }
@@ -72,7 +74,7 @@ export function setView(
   agent.lastActivityAt = agent.view.updatedAt
   agent.lastActivity = agent.activity
   const rows = presenceRows(s)
-  publishPresence(s, rows)
+  publishPresence(publisher, s, rows)
   return rows
 }
 
@@ -80,7 +82,8 @@ export function setSelection(
   s: SessionRecord,
   c: CallerIdentity,
   selected: string[],
-  activity?: string,
+  activity: string | undefined,
+  publisher: PresencePublisher | null,
 ): Record<string, unknown>[] {
   const agent = touchAgent(s, c)
   agent.selected = selected.map(String).slice(0, 256)
@@ -88,16 +91,20 @@ export function setSelection(
   agent.lastActivityAt = Date.now()
   agent.lastActivity = agent.activity
   const rows = presenceRows(s)
-  publishPresence(s, rows)
+  publishPresence(publisher, s, rows)
   return rows
 }
 
-export function setNotice(s: SessionRecord, text: string): Record<string, unknown>[] {
+export function setNotice(
+  s: SessionRecord,
+  text: string,
+  publisher: PresencePublisher | null,
+): Record<string, unknown>[] {
   const at = Date.now()
   s.notice = { seq: (s.notice?.seq || 0) + 1, text: String(text).slice(0, 200), at }
   s.lastActivityAt = at
   const rows = presenceRows(s)
-  publishPresence(s, rows)
+  publishPresence(publisher, s, rows)
   return rows
 }
 

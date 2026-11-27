@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import childProcess from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import { createApp } from '../../../runtime/app.js'
@@ -8,7 +9,28 @@ const opened: Array<{ stop: () => void }> = []
 
 const runtimeEnv = createRuntimeEnv()
 
-function fakeApp() {
+interface SendCall {
+  type: string
+  params: Record<string, unknown>
+  timeoutMs?: number
+  opts?: unknown
+}
+
+function fakeClient(instances: Array<Record<string, unknown>> = []) {
+  const calls: SendCall[] = []
+  const client = {
+    gatewayId: 'gw-test',
+    instances,
+    send: async (type: string, params: unknown, timeoutMs?: number, opts?: unknown) => {
+      calls.push({ type, params: params as Record<string, unknown>, timeoutMs, opts })
+      return {}
+    },
+    onEvent: () => {},
+  }
+  return { client, calls }
+}
+
+function fakeApp(client = fakeClient().client) {
   const app = createApp({
     runtimeEnv,
     engine: { stop: () => {} } as never,
@@ -18,11 +40,7 @@ function fakeApp() {
       attach: () => {},
       close: () => {},
     } as never,
-    addonClient: {
-      send: async () => ({}),
-      onEvent: () => {},
-      gatewayId: 'gw-test',
-    } as never,
+    addonClient: client as never,
     port: 0,
     host: '127.0.0.1',
     homeLayout: { ok: true } as never,
@@ -31,25 +49,46 @@ function fakeApp() {
   return app
 }
 
+const caller = (session: string) => ({
+  hostId: 'host-test',
+  dshSessionId: session,
+  agentId: 'agent-main',
+  role: 'main' as const,
+})
+
 afterEach(() => {
   while (opened.length) opened.pop()?.stop()
   vi.restoreAllMocks()
 })
 
 describe('two Apps in one process', () => {
-  it('constructs without filesystem, network or child-process calls', () => {
-    const fsSpy = vi.spyOn(fs, 'readFileSync')
-    const existsSpy = vi.spyOn(fs, 'existsSync')
-    const netSpy = vi.spyOn(net, 'createServer')
+  it('constructs without filesystem, network, child-process or timer calls', () => {
+    const fsRead = vi.spyOn(fs, 'readFileSync')
+    const fsExists = vi.spyOn(fs, 'existsSync')
+    const netServer = vi.spyOn(net, 'createServer')
+    const spawn = vi.spyOn(childProcess, 'spawn')
+    const execFile = vi.spyOn(childProcess, 'execFile')
+    const interval = vi.spyOn(globalThis, 'setInterval')
+    const timeout = vi.spyOn(globalThis, 'setTimeout')
+
     fakeApp()
-    expect(fsSpy).not.toHaveBeenCalled()
-    expect(existsSpy).not.toHaveBeenCalled()
-    expect(netSpy).not.toHaveBeenCalled()
+
+    expect(fsRead).not.toHaveBeenCalled()
+    expect(fsExists).not.toHaveBeenCalled()
+    expect(netServer).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
+    expect(execFile).not.toHaveBeenCalled()
+    expect(interval).not.toHaveBeenCalled()
+    expect(timeout).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
   })
 
-  it('keeps leases and HTTP counters per App and binds port 0', async () => {
-    const a = fakeApp()
-    const b = fakeApp()
+  it('keeps leases, host stats and presence per App', async () => {
+    const aClient = fakeClient([{ instanceId: 'inst-a', kind: 'user-gui', ready: true }])
+    const bClient = fakeClient([{ instanceId: 'inst-b', kind: 'user-gui', ready: true }])
+    const a = fakeApp(aClient.client)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const b = fakeApp(bClient.client)
     expect((await a.start()).ok).toBe(true)
     expect((await b.start()).ok).toBe(true)
     expect(a.port).toBeGreaterThan(0)
@@ -63,5 +102,28 @@ describe('two Apps in one process', () => {
     a.context.httpState.bump('/health')
     expect(a.context.httpState.reqCounts.get('/health')).toBe(1)
     expect(b.context.httpState.reqCounts.get('/health')).toBeUndefined()
+
+    const callerA = caller('dsh-a')
+    const callerB = caller('dsh-b')
+    expect(a.context.sessions.attach(callerA, { instanceId: 'inst-a' }).ok).toBe(true)
+    expect(b.context.sessions.attach(callerB, { instanceId: 'inst-b' }).ok).toBe(true)
+    const sessionA = a.context.sessions.findForCaller(callerA)
+    const sessionB = b.context.sessions.findForCaller(callerB)
+    if (!sessionA || !sessionB) throw new Error('sessions were not attached')
+
+    expect(a.context.sessions.updateSelection(callerA, sessionA.id, ['Cube']).ok).toBe(true)
+    expect(aClient.calls).toHaveLength(1)
+    expect(bClient.calls).toHaveLength(0)
+    expect(JSON.parse(String(aClient.calls[0].params.presence))).toMatchObject({
+      instanceId: 'inst-a',
+      agents: [{ displayName: 'agent-main' }],
+    })
+
+    expect(b.context.sessions.updateSelection(callerB, sessionB.id, ['Lamp']).ok).toBe(true)
+    expect(aClient.calls).toHaveLength(1)
+    expect(bClient.calls).toHaveLength(1)
+    expect(JSON.parse(String(bClient.calls[0].params.presence))).toMatchObject({
+      instanceId: 'inst-b',
+    })
   })
 })

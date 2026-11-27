@@ -1,12 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import {
-  publishPresence,
-  setPresencePublisher,
-} from '../../../runtime/core/sessions/presence-publish.js'
-import { installPresencePublisher } from '../../../runtime/gateway/presence-push.js'
+import { describe, expect, it } from 'vitest'
+import { publishPresence } from '../../../runtime/core/sessions/presence-publish.js'
+import { createPresencePublisher } from '../../../runtime/gateway/presence-push.js'
 import type { SessionRecord } from '../../../runtime/core/sessions/types.js'
-
-afterEach(() => setPresencePublisher(null))
 
 const session = (over: Record<string, unknown> = {}): SessionRecord =>
   ({ kind: 'user-gui', instanceId: 'inst-1', paused: false, ...over }) as unknown as SessionRecord
@@ -18,23 +13,26 @@ interface SendCall {
   opts: unknown
 }
 
-function installFakeClient(impl?: (call: SendCall) => Promise<unknown>): SendCall[] {
+function fakeClient(impl?: (call: SendCall) => Promise<unknown>): {
+  calls: SendCall[]
+  publisher: ReturnType<typeof createPresencePublisher>
+} {
   const calls: SendCall[] = []
-  installPresencePublisher({
+  const client = {
     async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
       const call = { type, params: params as Record<string, unknown>, timeoutMs, opts }
       calls.push(call)
       return impl ? impl(call) : null
     },
-  } as never)
-  return calls
+  }
+  return { calls, publisher: createPresencePublisher(client as never) }
 }
 
 describe('3.1 presence delivery', () => {
   it('delivers the snapshot through the pause-safe internal command', () => {
-    const calls = installFakeClient()
+    const { calls, publisher } = fakeClient()
 
-    publishPresence(session({ paused: true }), [
+    publishPresence(publisher, session({ paused: true }), [
       { displayName: 'agent-main', view: { viewpoint: 'viewport' } },
     ])
 
@@ -50,9 +48,10 @@ describe('3.1 presence delivery', () => {
   })
 
   it('forwards a transient notice when the snapshot has one', () => {
-    const calls = installFakeClient()
+    const { calls, publisher } = fakeClient()
 
     publishPresence(
+      publisher,
       session({ notice: { seq: 7, text: 'SEE full · 整窗口截图，未记录观察位姿', at: 1 } }),
       [],
     )
@@ -63,10 +62,10 @@ describe('3.1 presence delivery', () => {
   })
 
   it('publishes user-gui snapshots and ignores headless sessions', () => {
-    const calls = installFakeClient()
+    const { calls, publisher } = fakeClient()
 
-    publishPresence(session({ paused: true }), [{ displayName: 'agent-main' }])
-    publishPresence(session({ kind: 'headless' }), [{ displayName: 'agent-main' }])
+    publishPresence(publisher, session({ paused: true }), [{ displayName: 'agent-main' }])
+    publishPresence(publisher, session({ kind: 'headless' }), [{ displayName: 'agent-main' }])
 
     expect(calls).toHaveLength(1)
     expect(JSON.parse(String(calls[0].params.presence))).toMatchObject({
@@ -75,15 +74,15 @@ describe('3.1 presence delivery', () => {
     })
   })
 
-  it('does not publish before the Gateway installs a transport', () => {
-    expect(() => publishPresence(session(), [])).not.toThrow()
+  it('does not publish when the App has no bound publisher', () => {
+    expect(() => publishPresence(null, session(), [])).not.toThrow()
   })
 
   it('swallows add-on delivery failures instead of failing the session', async () => {
-    installFakeClient(async () => {
+    const { publisher } = fakeClient(async () => {
       throw new Error('AI 操作已暂停')
     })
-    publishPresence(session(), [])
+    publishPresence(publisher, session(), [])
     await Promise.resolve()
   })
 })

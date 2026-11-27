@@ -2,6 +2,7 @@
 // registry class stays inside its module budget. These are observational: they
 // never authorize a scene write and never require a grant.
 import { presenceRows, setNotice, setSelection, setView } from './presence.js'
+import type { PresencePublisher } from './presence-publish.js'
 import { callerKey, callerView, fail, sessionView } from './types.js'
 import type { CallerIdentity, SessionRecord, SessionResult, ViewPose } from './types.js'
 
@@ -35,10 +36,11 @@ export function updateViewFor(
   c: CallerIdentity,
   sessionId: string,
   view: Omit<ViewPose, 'updatedAt'>,
+  publisher: PresencePublisher | null,
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setView(r.session, c, view) }
+  return { ok: true, presence: setView(r.session, c, view, publisher) }
 }
 
 export function noticeFor(
@@ -46,10 +48,11 @@ export function noticeFor(
   c: CallerIdentity,
   sessionId: string,
   text: string,
+  publisher: PresencePublisher | null,
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setNotice(r.session, text) }
+  return { ok: true, presence: setNotice(r.session, text, publisher) }
 }
 
 export function updateSelectionFor(
@@ -57,11 +60,12 @@ export function updateSelectionFor(
   c: CallerIdentity,
   sessionId: string,
   selected: string[],
-  activity?: string,
+  activity: string | undefined,
+  publisher: PresencePublisher | null,
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setSelection(r.session, c, selected, activity) }
+  return { ok: true, presence: setSelection(r.session, c, selected, activity, publisher) }
 }
 
 export function doctorFor(

@@ -8,6 +8,7 @@ import { applyHumanEditsToSessions, markHumanRead } from './human-edits.js'
 import type { HumanEditInput } from './human-edits.js'
 import { presenceRows, touchAgent } from './presence.js'
 import { publishPresence } from './presence-publish.js'
+import type { PresencePublisher } from './presence-publish.js'
 import {
   doctorFor,
   noticeFor,
@@ -72,6 +73,7 @@ export class SessionRegistry {
   private sessions = new Map<string, SessionRecord>()
   private instances: InstanceRef[] = []
   private humanPaused = new Map<string, boolean>()
+  private presencePublisher: PresencePublisher | null = null
 
   constructor(
     instances: () => InstanceRef[],
@@ -100,6 +102,9 @@ export class SessionRegistry {
   private readonly waitForInstanceFn: (instanceId: string, timeoutMs: number) => Promise<boolean>
   private readonly lifecycle: VirtualGuiLifecycle
   display = (): DisplayCapabilities => this.displayFn()
+  bindPresence(next: PresencePublisher | null): void {
+    this.presencePublisher = next
+  }
   refreshInstances = (next: InstanceRef[]): void => {
     this.instances = next
   }
@@ -165,9 +170,6 @@ export class SessionRegistry {
         { instanceId: picked.instance.instanceId },
       )
     }
-    // A virtual-gui instance is owned by the DSH session that started it: if its
-    // session record is gone (release window or a reconnect raced the reap), it
-    // must not be re-created as a user-gui session that anyone can drive.
     if (picked.instance.kind === 'virtual-gui')
       return fail(
         'session_unavailable',
@@ -263,11 +265,9 @@ export class SessionRegistry {
       return { ok: true, released: true }
     }
     session.agents.delete(callerKey(c))
-    // A detached agent must not keep write grants: they would block other agents
-    // for the whole grant TTL after the agent that owned them is gone.
     for (const [id, grant] of session.grants)
       if (callerKey(grant.holder) === callerKey(c)) session.grants.delete(id)
-    publishPresence(session, presenceRows(session))
+    publishPresence(this.presencePublisher, session, presenceRows(session))
     return { ok: true, released: false }
   }
 
@@ -290,7 +290,7 @@ export class SessionRegistry {
   }
 
   releaseSession(s: SessionRecord): void {
-    if (s.agents.size > 0) publishPresence(s, [])
+    if (s.agents.size > 0) publishPresence(this.presencePublisher, s, [])
     s.owner = null
     s.agents.clear()
     s.grants.clear()
@@ -301,8 +301,6 @@ export class SessionRegistry {
     s.humanModifiedAt = null
     s.status = 'stopped'
     if (s.kind === 'virtual-gui') {
-      // Releasing the owner tears the provider down too; stop() awaits the same
-      // dispose path, while detach/release can stay synchronous at the API edge.
       this.sessions.delete(s.id)
       disposeInBackground(this.lifecycle, s)
     }
@@ -321,7 +319,7 @@ export class SessionRegistry {
   }
 
   removeSession(sessionId: string): void {
-    removeSession(this.sessions, sessionId)
+    removeSession(this.sessions, sessionId, this.presencePublisher)
   }
 
   /** The addon socket dropped: a virtual-gui session for it cannot outlive it. */
@@ -438,7 +436,7 @@ export class SessionRegistry {
     sessionId: string,
     view: Omit<ViewPose, 'updatedAt'>,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    return updateViewFor(this.observableHost(), c, sessionId, view)
+    return updateViewFor(this.observableHost(), c, sessionId, view, this.presencePublisher)
   }
 
   notice(
@@ -446,7 +444,7 @@ export class SessionRegistry {
     sessionId: string,
     text: string,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    return noticeFor(this.observableHost(), c, sessionId, text)
+    return noticeFor(this.observableHost(), c, sessionId, text, this.presencePublisher)
   }
 
   updateSelection(
@@ -455,7 +453,14 @@ export class SessionRegistry {
     selected: string[],
     activity?: string,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    return updateSelectionFor(this.observableHost(), c, sessionId, selected, activity)
+    return updateSelectionFor(
+      this.observableHost(),
+      c,
+      sessionId,
+      selected,
+      activity,
+      this.presencePublisher,
+    )
   }
 
   private observableHost(): ObservableHost {
@@ -480,15 +485,10 @@ export class SessionRegistry {
         {},
       )
     }
-    // Attached, not merely same-DSH-session: a detached agent must not write even
-    // though it shares hostId/dshSessionId with the owner.
     const attached = session.agents.has(callerKey(c))
     const ownerAgent =
       !!session.owner && ownerMatches(session.owner, c) && session.owner.agentId === c.agentId
     if (!ownerMatches(session.owner, c) || (!attached && !ownerAgent)) {
-      // The owner heartbeat expires on a long idle gap (OWNER_TTL_MS). A caller
-      // already attached to this session may reclaim the free write lease
-      // instead of failing the first Python op call after the gap.
       if (!session.owner && c.role === 'main' && session.agents.has(callerKey(c))) {
         session.owner = ownerOf(c)
         touchAgent(session, c)

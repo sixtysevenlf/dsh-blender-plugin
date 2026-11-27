@@ -2,6 +2,7 @@
 // visibility, the cross-session refusal, provider teardown, and the virtual-gui
 // orphan sweep. None of them owns state; they read or mutate one SessionRecord.
 import { publishPresence } from './presence-publish.js'
+import type { PresencePublisher } from './presence-publish.js'
 import type { VirtualGuiLifecycle } from './virtual-gui.js'
 import { callerKey, ownerMatches } from './types.js'
 import type { CallerIdentity, SessionRecord, SessionResult } from './types.js'
@@ -91,8 +92,12 @@ export function handleInstanceGone(
 }
 
 /** Drop the session's presence rows before forgetting it. */
-export function removeSession(sessions: Map<string, SessionRecord>, sessionId: string): void {
+export function removeSession(
+  sessions: Map<string, SessionRecord>,
+  sessionId: string,
+  publisher: PresencePublisher | null,
+): void {
   const session = sessions.get(String(sessionId))
-  if (session && session.agents.size > 0) publishPresence(session, [])
+  if (session && session.agents.size > 0) publishPresence(publisher, session, [])
   sessions.delete(sessionId)
 }
