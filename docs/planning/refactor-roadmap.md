@@ -36,10 +36,11 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
 - **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks). Implementation is
-  complete through S5 except the S4 handler ctx-only migration (4.3 reopened): S1 contracts/codegen,
-  S2/S3 config+paths, and S5 Failure/settings parity are green, and S4's app/gate work is in place,
-  but 4.3 remains open until every handler receives RequestContext and responses go through
-  ctx.json/stream/raw. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
+  complete through S5 except the S4 handler ctx-only follow-up: S1 contracts/codegen,
+  S2/S3 config+paths, and S5 Failure/settings parity are green; S4's app/gate work is in place
+  and 4.3's ctx-only implementation landed, but 4.7 (host response cleanup) and 4.8 (real
+  /job wait characterization) remain open. B is complete only after both, with every handler
+  receiving RequestContext and responses going through ctx.json/stream/raw. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
   remaining route-contract/settings-payload entries were removed because the generated routes and
   settings corpus replace them, and the addon scan entry is reassigned to `alpha-2d-blender` with its
   file and rule recorded.

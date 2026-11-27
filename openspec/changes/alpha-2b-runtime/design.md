@@ -14,7 +14,7 @@ B 开始时的事实（按代码，不按文档）：
 - 构造期 I/O 不只在 app.ts:115：ledger state.ts:42-45 做迁移，JobQueue core/queue/manager.ts:189-210 做 restore/persist，store.ts:146,14-19 使用默认文件，render-cache.ts:573-578 创建默认缓存，assemble.ts:94-100 创建 vision store。B 的 createApp 要纯，必须把这些 I/O 留在入口。
 - RequestContext 只覆盖 caller：router.ts:34 只调用 runWithCaller，currentCaller 有 6 个调用点（session-gate.ts:39,63、act.ts:62、session/api.ts:39、close.ts:80、list.ts:14）；没有 requestId、deadline、signal、body/query。
 - 路由有 29 条 CONTRACT_ROUTES（routes/index.ts:23-53）和 23 条 createRoutes（:55-100）。RouteDef 只有 method/paths/exact/prefix/fn（router.ts:8-14），没有 gate。14 个 handler 自己调用 leaseGate，router 不做 gate；/job 的 queue surface 在 job.ts:14 先 return，早于 :38 的 leaseGate。
-- 失败信封至少有 7 个生产/翻译点：shared/protocol/availability.ts:70、http/response.ts:6/:42、session-gate.ts:109、lease.ts:205-228、router.ts:37/:39、src/tools/errors.ts:67、src/tools/shared/session.ts:53；hostJson（response.ts:89）完全绕过归一化。normalizeAvailability 在 shared/protocol/availability.ts:161-217 用多级 || 链从 error/diagnosis/addon 十余个字段猜 stage/root_cause/fix；未知 code 在同文件 :121-143 一律归为 config。
+- 失败信封至少有 7 个生产/翻译点：shared/protocol/availability.ts:70、http/response.ts:6/:42、session-gate.ts:109、lease.ts:205-228、router.ts:37/:39、src/tools/errors.ts:67、src/tools/shared/session.ts:53；host 的 hostJson 包装（经 ctx.raw）完全绕过归一化；旧 response.ts:89 的 res 版本由 4.7 删除。normalizeAvailability 在 shared/protocol/availability.ts:161-217 用多级 || 链从 error/diagnosis/addon 十余个字段猜 stage/root_cause/fix；未知 code 在同文件 :121-143 一律归为 config。
 - 只读/write 策略分散在 runtime/catalog/data.ts:574-674（98 条）、:682-691、:697-698、http/lease.ts:158-169、src/tools/op/read-only.ts、src/tools/op/session-read.ts、runtime/vision/dispatch.ts。data.ts:677-681 注释自认：不并入 PLAN_READ_ONLY_OPS 是因为后者长度被契约测试钉死（98）——测试反过来塑造了设计。
 - 现有生成器可用但只覆盖常量：3 个源（config/gateway.json、config/routing.json、config/availability.json）生成 5 个产物（gateway-schema TS/Py、availability TS/Py、dispatcher routes.generated.ts）。HTTP 路由、错误码、op policy、catalog 和 tool surface 仍是手写镜像。
 - 测试现状：约 1,975 个单测/集成用例；tests/expected-fail.json 57 条，其中 owner=alpha-2b-runtime 30 条、涉及 18 个文件；route-matrix.test.ts 1,350 行、29×5，是唯一 HTTP 基线，直接使用模块全局；33 个测试/helper 和 8 个 e2e 耦合 config/paths/lease/createGatewayApp。约 150 条 contract 测试读源码或镜像 gate。
@@ -105,7 +105,7 @@ Non-Goals:
         lease-store.ts         # LeaseStore：每 App 一份；原 lease.ts 的纯逻辑
         legacy-envelope.ts     # 只在旧 addon/旧路由边界调用 normalizeAvailability
         router.ts              # 按 ROUTE_SPECS 匹配；未命中/异常返回 Failure
-        response.ts            # json/stream 原样序列化 Failure；hostJson 保持 host 专用
+        response.ts            # json/stream 原样序列化 Failure；host JSON 在 host 路由内经 ctx.raw 包装，保持 host 专用
         session-gate.ts        # 接收 ctx 的 gate 函数；无全局 REGISTRY/currentCaller
         routes/index.ts        # 删除；被 routes.generated.ts + route-handlers.ts 取代
       gateway/
@@ -223,7 +223,7 @@ Failure 只表示 transport/gate/router/handler 级失败，不表示 op 级业�
 - gate/session 拒绝用 failure(..., { legacyAliases:true })，额外输出 error=code、hint=fix，保留现有客户端契约；其它 Failure 也带 error/hint 作为加法字段。
 - json/stream 原样序列化 Failure；不再对所有 ok:false 跑 normalizeAvailability。
 - legacy.ts 的 normalizeAvailability 只处理旧 addon/旧路由显式字段；http/legacy-envelope.ts 是唯一调用点，输入输出有 corpus；新 handler 不调用。
-- hostJson 保持 host 专用，不做归一化；host 路由 gate=none，CORS 已限制来源。
+- host JSON 由 host 路由的本地 hostJson 包装经 ctx.raw 发出，保持 host 专用、不做归一化；HostRoutesDeps 不再暴露 res 型 hostJson；host 路由 gate=none，CORS 已限制来源。
 
 HTTP 状态：gate 拒绝 409；body 超限 413；未知路由 404；方法不允许 405；未预期异常 500。op 级失败维持 200（现有 /plan /job 行为），由 characterization 固定。
 
@@ -355,11 +355,11 @@ App.start() 只 listen/attach/write owner；App.stop() 只逆序关闭。
 
 ### S4: app + RequestContext + route gate（一个边界：请求入口与授权）
 
-范围：runtime/app.ts、app-context.ts、gateway/build.ts（新增图构建器）、http/{context,middleware,route-handlers,router,routes.generated,state,lease-store}.ts；router 按 RouteSpec（spec-router 并入 router.ts）；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller，并改为只接收 ctx、响应走 ctx.json/stream/raw；/job queue 修复；删 gateway/app.ts、gateway/assembly.ts、createGatewayApp、startGateway/stopGateway、http/routes/index.ts；App.start/stop 收口 listen/attach/presence/owner；gateway.ts 改顺序并注册信号；8 文件 19 处调用改 createApp；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED。
+范围：runtime/app.ts、app-context.ts、gateway/build.ts（新增图构建器）、http/{context,middleware,route-handlers,router,routes.generated,state,lease-store}.ts；router 按 RouteSpec（spec-router 并入 router.ts）；session-gate 改 ctx；14 个 handler 去掉 leaseGate/currentCaller，并改为只接收 ctx、响应走 ctx.json/stream/raw；/job queue 修复；删 gateway/app.ts、gateway/assembly.ts、createGatewayApp、startGateway/stopGateway、http/routes/index.ts；App.start/stop 收口 listen/attach/presence/owner；gateway.ts 改顺序并注册信号；8 文件 19 处调用改 createApp；route-matrix 改 createApp；two-app-isolation；route-gate；迁移 routes.test/route-contract 与 check-behavior-matrix/check-parity 的 CONTRACT_ROUTES 消费；contracts.mjs 扫描加入 CONTRACT_ROUTES/REQUIRED；host/** 同步改 ctx（4.3）；4.7 清理 HostRoutesDeps.hostJson/response.ts 旧 hostJson；4.8 补真实 /job wait 心跳用例。
 
 行为中性（除安全修复）：29 条 contractPaths、23 条 RouteDef、请求/响应形状、租约语义、session 授权语义保持；/job queue 未授权从“绕过”变 409（安全修复，characterization 记录）。
 
-验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；`buildGateway`/`createSpecRouter`/`startGateway`/`stopGateway` 零命中；入口与 3 个 e2e 不再 import `gateway/assembly` 或手写 `server.listen`；route-matrix 29×5 走 `createApp + app.start`；owner 写入/删除只在 app.ts 调用；handler 只接收 ctx；响应只经 ctx.json/stream/raw；routes 内无 legacyPayload/callerFromHeaders 直读；`lease.ts`/`legacy-auth.ts` 在 4.5 后删除，S4 结束无全局 LEASE/REGISTRY；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
+验收：每条 route 有 gate；未声明 gate 生成失败；`ROUTE_HANDLERS` 覆盖 `ROUTE_SPECS` 的全部 handler 名且没有多余条目；两个 App 的 lease/stats/registry/presence 不共享；`buildGateway`/`createSpecRouter`/`startGateway`/`stopGateway` 零命中；入口与 3 个 e2e 不再 import `gateway/assembly` 或手写 `server.listen`；route-matrix 29×5 走 `createApp + app.start`；owner 写入/删除只在 app.ts 调用；handler 只接收 ctx；响应只经 ctx.json/stream/raw；host 无 HostRoutesDeps.hostJson/ServerResponse（4.7）；真实 /job wait 心跳用例绿（4.8）；routes 内无 legacyPayload/callerFromHeaders 直读；`lease.ts`/`legacy-auth.ts` 在 4.5 后删除，S4 结束无全局 LEASE/REGISTRY；contracts.mjs 覆盖 CONTRACT_ROUTES/REQUIRED（无手写定义）；gate 绿。
 
 ### S5: Failure + settings parity（一个边界：失败语义）
 
