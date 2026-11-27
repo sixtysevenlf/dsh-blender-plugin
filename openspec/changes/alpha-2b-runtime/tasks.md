@@ -153,7 +153,7 @@
 
 **4.8 Scope**：`tests/contract/route-gate.test.ts`。Out：不改生产代码、不改路由/响应形状、不改 4.6/4.7 的 lint 规则。
 
-- [ ] 4.8 真实 `/job` wait 的流式 characterization：现有新增用例只经自定义 handler 验证 `ctx.stream` 原语，未走 `createJobRoutes` 的 wait 分支。用 fake `engine.job.wait`（延迟大于 heartbeat）构造 `/job` 的单条 route table，经 `createRouter` 发 `POST /job {op:"wait",id:"job-1"}`，断言 `application/x-ndjson`、至少一行 `heartbeat:true`、最后一行为最终 envelope；`surface:"queue",op:"wait"` 分支同样覆盖，若不在本任务覆盖必须在正文写明理由。验证：该用例在 `job.ts` 的 wait 分支被改坏时能失败（可临时把 `ctx.stream` 改成 `ctx.json` 验证）；`npm run gate` 绿。
+- [x] 4.8 真实 `/job` wait 的流式 characterization：现有新增用例只经自定义 handler 验证 `ctx.stream` 原语，未走 `createJobRoutes` 的 wait 分支。用 fake `engine.job.wait`（延迟大于 heartbeat）构造 `/job` 的单条 route table，经 `createRouter` 发 `POST /job {op:"wait",id:"job-1"}`，断言 `application/x-ndjson`、至少一行 `heartbeat:true`、最后一行为最终 envelope；`surface:"queue",op:"wait"` 分支同样覆盖，若不在本任务覆盖必须在正文写明理由。验证：该用例在 `job.ts` 的 wait 分支被改坏时能失败（可临时把 `ctx.stream` 改成 `ctx.json` 验证）；`npm run gate` 绿。
 
 ## 5. S5 失败契约与 settings 对拍
 

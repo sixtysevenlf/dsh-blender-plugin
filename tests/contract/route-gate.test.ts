@@ -8,6 +8,8 @@ import type { RouteTableEntry } from '../../runtime/http/route-handlers.js'
 import type { RouteSpec } from '../../runtime/http/routes.generated.js'
 import type { RequestContext } from '../../runtime/http/context.js'
 import { createRouteGate } from '../../runtime/http/middleware.js'
+import { createJobRoutes } from '../../runtime/http/routes/job.js'
+import type { HttpRouteDeps } from '../../runtime/http/routes/deps.js'
 import type { LeaseStore } from '../../runtime/http/lease-store.js'
 
 const servers: http.Server[] = []
@@ -171,6 +173,93 @@ describe('generated route gates', () => {
     expect(lines.some((line) => line.heartbeat === true)).toBe(true)
     expect(lines.at(-1)).toEqual({ ok: true, op: 'wait' })
   })
+
+  it('streams real /job wait heartbeats for the engine and queue surfaces', async () => {
+    const wait = () =>
+      new Promise((resolve) => setTimeout(() => resolve({ id: 'job-1', status: 'done' }), 30))
+    const deps = {
+      engine: { job: { wait } },
+      jobQueue: {
+        wait: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30))
+          return { job: { id: 'job-1', state: 'done' } }
+        },
+      },
+      stats: {},
+      pushRtt: () => {},
+    } as unknown as HttpRouteDeps
+    const jobSpec = ROUTE_SPECS.find((row) => row.id === 'job')
+    if (!jobSpec) throw new Error('missing job spec')
+    const state = createHttpState()
+    const server = http.createServer(
+      createRouter({
+        HOST: '127.0.0.1',
+        PORT: 0,
+        state,
+        table: [{ spec: jobSpec, fn: createJobRoutes(deps).job }],
+        gate: () => null,
+      }),
+    )
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const base = 'http://127.0.0.1:' + String(port)
+
+    const realSetInterval = globalThis.setInterval
+    const intervalSpy = vi
+      .spyOn(globalThis, 'setInterval')
+      .mockImplementation((fn: (...args: never[]) => void, _ms?: number, ...args: never[]) =>
+        realSetInterval(fn, 5, ...args),
+      )
+
+    async function lines(response: Response): Promise<Array<Record<string, unknown>>> {
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('application/x-ndjson; charset=utf-8')
+      expect(response.headers.get('x-dsh-stream')).toBe('1')
+      return (await response.text())
+        .trim()
+        .split(String.fromCharCode(10))
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+    }
+
+    try {
+      const engineLines = await lines(
+        await fetch(base + '/job', {
+          method: 'POST',
+          body: JSON.stringify({ op: 'wait', id: 'job-1' }),
+        }),
+      )
+      expect(engineLines.some((line) => line.heartbeat === true)).toBe(true)
+      expect(engineLines.at(-1)).toEqual({
+        ok: true,
+        op: 'wait',
+        job: { id: 'job-1', status: 'done' },
+      })
+
+      const queueLines = await lines(
+        await fetch(base + '/job', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-dsh-host-id': 'host-a',
+            'x-dsh-session-id': 'dsh-1',
+            'x-dsh-agent-id': 'agent-main',
+            'x-dsh-agent-role': 'main',
+          },
+          body: JSON.stringify({ surface: 'queue', op: 'wait', id: 'job-1' }),
+        }),
+      )
+      expect(queueLines.some((line) => line.heartbeat === true)).toBe(true)
+      expect(queueLines.at(-1)).toMatchObject({
+        ok: true,
+        op: 'wait',
+        job: { id: 'job-1', state: 'done' },
+      })
+    } finally {
+      intervalSpy.mockRestore()
+    }
+  }, 10000)
 
   it('routes dry-run, isolated workers, txn scope and frame reads', () => {
     const { store, calls } = spyStore()
