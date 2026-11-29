@@ -90,8 +90,6 @@ export async function statusView(
     TRAJ_FULL,
     TRAJ_OFF,
     addon,
-    jobSnapshot,
-    jobs,
     jobQueue,
     ledgerList,
     ledgerState,
@@ -129,9 +127,7 @@ export async function statusView(
     runs: Array.from(runs.values())
       .slice(-5)
       .map((r) => runSnapshot(r as Record<string, unknown>)),
-    jobs: (jobQueue ? jobQueue.snapshot() : jobs ? Array.from(jobs.values()) : [])
-      .slice(-5)
-      .map((j) => (jobSnapshot ? jobSnapshot(j) : j)),
+    jobs: (jobQueue ? jobQueue.snapshot() : []).slice(-5),
     ledger: Object.assign(
       {
         path: wslToWin(LEDGER),

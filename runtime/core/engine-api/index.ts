@@ -41,9 +41,7 @@ export interface EngineApiDeps {
   TRAJ_OFF: boolean
   addon: AddonClient
   clearWorkerReaper: () => void
-  jobSnapshot?: (j: JobRecord) => Record<string, unknown>
-  jobs?: Map<string, JobRecord>
-  /** New single owner; present once the App wires its JobQueue into the engine. */
+  /** One read view over the App's JobStore; no second jobs map. */
   jobQueue?: { snapshot: () => JobRecord[] }
   killWorkers: () => void
   ledgerList: (limit?: number) => Array<Record<string, unknown>>

@@ -17,6 +17,8 @@ import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js
 import { createVisionService } from '../../vision/service.js'
 import type { VisionService } from '../../vision/service.js'
 import type { Config } from '../../config/types.js'
+import type { JobRecord } from '../../services/jobs/model.js'
+import type { RenderFlagInfo } from '../render-state.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -29,7 +31,7 @@ export interface EngineDepsInput {
   vision?: VisionService
   ledger?: unknown
   jobs?: unknown
-  jobQueue?: unknown
+  jobQueue?: { snapshot: () => JobRecord[] }
   workers?: unknown
   txn?: unknown
   preset?: unknown
@@ -47,7 +49,20 @@ export interface EngineContext {
   paths: RuntimeEnv['paths']
   config: Config
   metrics: EngineMetrics
-  readRenderFlag: () => unknown
+  injected: Set<string>
+  SESSION_NAME: string
+  RESULTS_DIR: string
+  HERE: string
+  blenderExe: string | null
+  winTmp: string
+  envSettings: RuntimeEnv['paths']['ENV_SETTINGS']
+  pyImportExpr: ReturnType<typeof createPySource>['pyImportExpr']
+  pyPreloadExpr: ReturnType<typeof createPySource>['pyPreloadExpr']
+  RENDER_FLAG_WSL: string
+  RENDER_FLAG_WIN: string
+  RENDER_STALE_MS: number
+  clearRenderFlag: () => boolean
+  readRenderFlag: () => RenderFlagInfo
   supervisor: ProcessSupervisor
   vision: VisionService
   flags: {
@@ -60,7 +75,7 @@ export interface EngineContext {
   pySource: ReturnType<typeof createPySource>
   ledger?: unknown
   jobs?: unknown
-  jobQueue?: unknown
+  jobQueue?: { snapshot: () => JobRecord[] }
   workers?: unknown
   txn?: unknown
   preset?: unknown
@@ -69,8 +84,6 @@ export interface EngineContext {
   planDispatch?: unknown
   perfCall?: unknown
   headless?: unknown
-  /** Transitional assembler bag; removed by 6.2. */
-  E: Record<string, unknown>
 }
 
 export function createEngineContext(input: EngineDepsInput = {}): EngineContext {
@@ -102,28 +115,6 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
   const supervisor = input.supervisor || createProcessSupervisor({ homeDir: getHome() })
   const vision =
     input.vision || createVisionService({ homeDir: getHome(), config, supervisor })
-  const E: Record<string, unknown> = {
-    addon,
-    injected,
-    metrics,
-    RENDER_FLAG_WIN,
-    RENDER_FLAG_WSL,
-    RENDER_STALE_MS,
-    readRenderFlag,
-    clearRenderFlag,
-    HERE: RUNTIME_DIR,
-    SESSION_NAME,
-    RESULTS_DIR,
-    config,
-    paths,
-    blenderExe: config.blenderExe,
-    winTmp: paths.WIN_TMP,
-    envSettings: paths.ENV_SETTINGS,
-    kernelBootstrap: kernel,
-    pyImportExpr: pySource.pyImportExpr,
-    pyPreloadExpr: pySource.pyPreloadExpr,
-    supervisor,
-  }
   return {
     addon,
     runtime,
@@ -133,6 +124,19 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     readRenderFlag,
     supervisor,
     vision,
+    injected,
+    SESSION_NAME,
+    RESULTS_DIR,
+    HERE: RUNTIME_DIR,
+    blenderExe: config.blenderExe,
+    winTmp: paths.WIN_TMP,
+    envSettings: paths.ENV_SETTINGS,
+    pyImportExpr: pySource.pyImportExpr,
+    pyPreloadExpr: pySource.pyPreloadExpr,
+    RENDER_FLAG_WSL,
+    RENDER_FLAG_WIN,
+    RENDER_STALE_MS,
+    clearRenderFlag,
     flags: { RENDER_FLAG_WSL, RENDER_FLAG_WIN, RENDER_STALE_MS, clearRenderFlag },
     kernelBootstrap: kernel,
     pySource,
@@ -147,6 +151,5 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     planDispatch: input.planDispatch,
     perfCall: input.perfCall,
     headless: input.headless,
-    E,
   }
 }

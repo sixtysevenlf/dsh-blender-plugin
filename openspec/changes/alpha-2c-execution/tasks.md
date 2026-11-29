@@ -155,7 +155,7 @@
   Out: 不改工厂行为
   Verify: `npm run typecheck` 退出 0。
 
-- [ ] 6.2 重写 `runtime/core/engine/assemble.ts`：删除 `E: Record<string, unknown>`、5 个 `Object.assign`、8 个直接赋值、11 处 `E as unknown as`，工厂改为具名 deps；`runtime/core/engine/index.ts` 直接构造 `EngineContext`；`runtime/core/engine-api/{index,doctor}.ts` 的 `EngineApiDeps` 改为 store/ledger 读视图，保留 `/status` 的 jobs/runs 形状（`jobSnapshot`/`runSnapshot` 等价物），`doctor.ts` 同步迁移。
+- [x] 6.2 重写 `runtime/core/engine/assemble.ts`：删除 `E: Record<string, unknown>`、5 个 `Object.assign`、8 个直接赋值、11 处 `E as unknown as`，工厂改为具名 deps；`runtime/core/engine/index.ts` 直接构造 `EngineContext`；`runtime/core/engine-api/{index,doctor}.ts` 的 `EngineApiDeps` 改为 store/ledger 读视图，保留 `/status` 的 jobs/runs 形状（`jobSnapshot`/`runSnapshot` 等价物），`doctor.ts` 同步迁移。
   Scope: `runtime/core/engine/assemble.ts`、`runtime/core/engine/index.ts`、`runtime/core/engine-api/index.ts`、`runtime/core/engine-api/doctor.ts`、相关工厂 deps 类型
   Out: 不改路由/HTTP
   Verify: `rg "E as unknown as|Object.assign\(E" runtime/core/engine/assemble.ts` 无结果；`npm run typecheck` 退出 0；`node scripts/test.mjs integration -- tests/integration/js/engine-surface.test.ts` 退出 0；`/status` 仍返回 jobs/runs。

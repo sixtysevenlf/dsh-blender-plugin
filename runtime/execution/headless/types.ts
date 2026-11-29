@@ -40,7 +40,7 @@ export interface HeadlessDeps {
   ) => { path: string | null; bytes: number; error?: string }
   jobStart: (opts?: Record<string, unknown>) => Record<string, unknown> & { id: string }
   ledgerAppend: (rec: Record<string, unknown>) => void
-  metrics: { headlessRuns: number; lastHeadlessMs?: number; [k: string]: unknown }
+  metrics: { headlessRuns: number; lastHeadlessMs?: number | null; [k: string]: unknown }
   pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
   runs: Map<string, HeadlessRunRec>
