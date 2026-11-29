@@ -346,6 +346,38 @@ export class JobQueue {
   }
 
   submit(caller: CallerIdentity, input: Record<string, unknown>): JobRecord {
+    const kind = this.validateSubmit(input)
+    const id = this.store.newId()
+    const now = this.now()
+    const cached = this.cacheFor(id, kind, input, caller, now)
+    if (cached.hit) {
+      this.store.put(cached.hit)
+      this.pump()
+      return this.store.get(id) as JobRecord
+    }
+    if (pendingCount(this.store.snapshot()) >= this.capacity.pending) {
+      throw new QueueError(
+        queueFailure(
+          'QUEUE_FULL',
+          'The job queue is full.',
+          'Wait for a running job to finish, or raise the documented pending limit.',
+          { pending: pendingCount(this.store.snapshot()), limit: this.capacity.pending },
+        ),
+      )
+    }
+    const job = this.newQueuedJob(id, kind, input, caller, now)
+    if (cached.state) {
+      job.cache = cached.state
+      job.params.outdir = cached.state.stagingDir
+    } else if (cached.skip) {
+      this.cacheSkips.set(job.id, cached.skip)
+    }
+    this.store.put(job)
+    this.pump()
+    return this.store.get(id) as JobRecord
+  }
+
+  private validateSubmit(input: Record<string, unknown>): JobKind {
     if (this.closed)
       throw new QueueError(
         queueFailure(
@@ -371,54 +403,62 @@ export class JobQueue {
           'Use kind=headless for a script.',
         ),
       )
-    const id = this.store.newId()
-    const now = this.now()
-    let cachePlan: RenderCachePlan | null = null
-    let cacheSkip: string | null = null
-    if (this.renderCache && kind === 'render') {
-      const planned = planRenderCacheWithReason({ ...input })
-      cachePlan = planned.plan
-      if (!cachePlan) cacheSkip = planned.skipped
-    }
-    let cacheState: JobCacheState | null = null
-    if (cachePlan && this.renderCache) {
-      const cached = this.renderCache.lookupAll(cachePlan.inputs)
-      if (cached.hit) {
-        const hitJob = this.buildCacheHitJob(
+    return kind
+  }
+
+  private cacheFor(
+    id: string,
+    kind: JobKind,
+    input: Record<string, unknown>,
+    caller: CallerIdentity,
+    now: number,
+  ): { hit: JobRecord | null; state: JobCacheState | null; skip: string | null } {
+    if (!this.renderCache || kind !== 'render')
+      return { hit: null, state: null, skip: null }
+    const planned = planRenderCacheWithReason({ ...input })
+    if (!planned.plan) return { hit: null, state: null, skip: planned.skipped }
+    const cache = this.renderCache
+    const looks = cache.lookupAll(planned.plan.inputs)
+    if (looks.hit) {
+      return {
+        hit: this.buildCacheHitJob(
           id,
           kind,
           input,
-          cachePlan,
-          cached.entries,
+          planned.plan,
+          looks.entries,
           caller,
-          this.renderCache,
+          cache,
           now,
-        )
-        this.store.put(hitJob)
-        this.pump()
-        return this.store.get(id) as JobRecord
-      }
-      cacheState = {
-        keys: cachePlan.keys,
-        frames: cachePlan.frames,
-        scene: cachePlan.scene,
-        stagingDir: this.renderCache.stagingDir(id),
-        userOutdir: typeof input.outdir === 'string' && input.outdir.trim() ? String(input.outdir) : null,
-        hit: false,
-        corrupt: cached.corrupt,
-      }
-    }
-    if (pendingCount(this.store.snapshot()) >= this.capacity.pending) {
-      throw new QueueError(
-        queueFailure(
-          'QUEUE_FULL',
-          'The job queue is full.',
-          'Wait for a running job to finish, or raise the documented pending limit.',
-          { pending: pendingCount(this.store.snapshot()), limit: this.capacity.pending },
         ),
-      )
+        state: null,
+        skip: null,
+      }
     }
-    const job: JobRecord = {
+    return {
+      hit: null,
+      state: {
+        keys: planned.plan.keys,
+        frames: planned.plan.frames,
+        scene: planned.plan.scene,
+        stagingDir: cache.stagingDir(id),
+        userOutdir:
+          typeof input.outdir === 'string' && input.outdir.trim() ? String(input.outdir) : null,
+        hit: false,
+        corrupt: looks.corrupt,
+      },
+      skip: null,
+    }
+  }
+
+  private newQueuedJob(
+    id: string,
+    kind: JobKind,
+    input: Record<string, unknown>,
+    caller: CallerIdentity,
+    now: number,
+  ): JobRecord {
+    return {
       id,
       kind,
       params: { ...input, kind },
@@ -439,15 +479,6 @@ export class JobQueue {
       error: null,
       events: [{ at: now, from: null, to: 'queued', slot: null, pid: null, reason: 'submitted' }],
     }
-    if (cacheState) {
-      job.cache = cacheState
-      job.params.outdir = cacheState.stagingDir
-    } else if (cacheSkip) {
-      this.cacheSkips.set(job.id, cacheSkip)
-    }
-    this.store.put(job)
-    this.pump()
-    return this.store.get(id) as JobRecord
   }
 
   private buildCacheHitJob(
