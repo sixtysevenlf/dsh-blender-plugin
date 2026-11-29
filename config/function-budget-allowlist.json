@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-14T06:30:18.723Z",
+  "generatedAt": "2026-11-29T16:23:17.495Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -787,9 +787,18 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "runtime/capabilities/process-supervisor.ts",
+      "name": "spawnRun",
+      "lines": 81,
+      "classification": "integration-io",
+      "reason": "Spawn adapter: preflight result, child creation, pid table registration and spawn-failure handoff in one place.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "runtime/core/engine-api/doctor.ts",
       "name": "createDoctorApi",
-      "lines": 96,
+      "lines": 101,
       "classification": "dispatch-table",
       "reason": "Gateway doctor/status API factory: one branch per reported surface (readiness, addon, bpy, virtualGui, sessions, diagnostics).",
       "owner": "runtime",
@@ -807,7 +816,7 @@
     {
       "file": "runtime/core/engine/assemble.ts",
       "name": "assembleEngine",
-      "lines": 114,
+      "lines": 117,
       "classification": "orchestration",
       "reason": "Engine assembly wires every api/route/queue piece together; length is the wiring surface.",
       "owner": "runtime",
@@ -825,7 +834,7 @@
     {
       "file": "runtime/core/plan-dispatch.ts",
       "name": "createPlanDispatch",
-      "lines": 86,
+      "lines": 89,
       "classification": "dispatch-table",
       "reason": "Op dispatch table: one branch per planning op; length tracks the planning surface.",
       "owner": "runtime",
@@ -861,27 +870,18 @@
     {
       "file": "runtime/core/queue/spawn-executor.ts",
       "name": "start",
-      "lines": 100,
+      "lines": 102,
       "classification": "orchestration",
       "reason": "Queue executor start: process spawn, log capture, timeout and settle lifecycle kept in one closure.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/headless/process.ts",
-      "name": "<anonymous>",
-      "lines": 90,
+      "file": "runtime/display/linux-xvfb-virtualgl.ts",
+      "name": "start",
+      "lines": 92,
       "classification": "orchestration",
-      "reason": "Promise executor owning the child-process lifecycle state; splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/headless/process.ts",
-      "name": "spawnHeadless",
-      "lines": 98,
-      "classification": "orchestration",
-      "reason": "Headless child-process lifecycle: spawn, stream capture, timeout and exit bookkeeping.",
+      "reason": "Linux display startup orchestration: Xvfb spawn, readiness probe, Blender spawn and cleanup on each failure path.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -915,13 +915,12 @@
     {
       "file": "runtime/execution/workers/index.ts",
       "name": "createWorkersApi",
-      "lines": 96,
+      "lines": 101,
       "classification": "dispatch-table",
       "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
-
     {
       "file": "runtime/http/host/scene-items.ts",
       "name": "hostStateView",
@@ -934,7 +933,7 @@
     {
       "file": "runtime/http/routes/health.ts",
       "name": "createHealthRoutes",
-      "lines": 98,
+      "lines": 94,
       "classification": "dispatch-table",
       "reason": "HTTP route table: one handler per health/status endpoint.",
       "owner": "runtime",
@@ -952,7 +951,7 @@
     {
       "file": "runtime/http/routes/worker.ts",
       "name": "createWorkerRoutes",
-      "lines": 102,
+      "lines": 91,
       "classification": "dispatch-table",
       "reason": "HTTP route table for the worker endpoint.",
       "owner": "runtime",
@@ -961,7 +960,7 @@
     {
       "file": "runtime/http/routes/worker.ts",
       "name": "worker",
-      "lines": 97,
+      "lines": 86,
       "classification": "dispatch-table",
       "reason": "Worker route handler: payload parse, lease gate and op dispatch; length tracks the wire protocol surface.",
       "owner": "runtime",
@@ -988,7 +987,7 @@
     {
       "file": "runtime/vision/manager.ts",
       "name": "startWorker",
-      "lines": 113,
+      "lines": 114,
       "classification": "orchestration",
       "reason": "Vision worker startup spans spawn, handshake, self-test and failure classification.",
       "owner": "runtime",
