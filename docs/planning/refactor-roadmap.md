@@ -36,9 +36,10 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
 - **Active plan:** `openspec/changes/alpha-2c-execution/` (proposal, four spec deltas, design, tasks).
-  Activated 2026-11-29 after B archived; planning complete, implementation not started. C owns the
-  execution boundary: one JobStore/id/surface, one ProcessSupervisor, app-owned vision with bounded
-  admission, explicit typed engine context, and the route-matrix split. Its proposal and design use
+  Activated 2026-11-29 after B archived. C owns the execution boundary: one JobStore/id/surface,
+  one ProcessSupervisor, app-owned vision with bounded admission, explicit typed engine context,
+  and the route-matrix split. The jobs/process/vision/context slices are implemented; the
+  route-matrix split and final coverage/docs closeout remain active. Its proposal and design use
   the current tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
 - **Parked plans:** `openspec/future/alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.
