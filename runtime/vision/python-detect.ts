@@ -7,9 +7,11 @@
  * import venv. Every subprocess goes through an injected CommandRunner so the
  * state machine can be tested without spawning.
  */
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import { getHome } from '../home.js'
 
 import { VisionError } from './protocol.js'
 
@@ -352,46 +354,28 @@ export async function discoverPython(options: PythonDetectOptions): Promise<Pyth
   })
 }
 
-/** Production runner: no shell, bounded output, windowsHide. */
+/** Production runner: no shell, bounded output, windowsHide; one supervisor owns the spawn. */
 export function createProcessRunner(): CommandRunner {
-  return (command, args, options) =>
-    new Promise((resolve) => {
-      const child = spawn(command, args, {
-        cwd: options.cwd,
-        env: options.env,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      let stdout = ''
-      let stderr = ''
-      let settled = false
-      const finish = (code: number | null): void => {
-        if (settled) return
-        settled = true
-        resolve({ code, stdout, stderr })
-      }
-      const timer = setTimeout(() => {
-        try {
-          child.kill()
-        } catch {
-          /* already gone */
-        }
-        finish(null)
-      }, options.timeoutMs ?? DISCOVERY_TIMEOUT_MS)
-      child.stdout?.on('data', (chunk: Buffer) => {
-        if (stdout.length < 64_000) stdout += chunk.toString('utf8')
-      })
-      child.stderr?.on('data', (chunk: Buffer) => {
-        if (stderr.length < 64_000) stderr += chunk.toString('utf8')
-      })
-      child.on('error', (error: Error) => {
-        clearTimeout(timer)
-        stderr += error.message
-        finish(null)
-      })
-      child.on('close', (code: number | null) => {
-        clearTimeout(timer)
-        finish(code)
-      })
+  const supervisor = createProcessSupervisor({ homeDir: getHome() })
+  return async (command, args, options) => {
+    let stdout = ''
+    let stderr = ''
+    const handle = supervisor.start({
+      command,
+      args,
+      cwd: options.cwd,
+      env: options.env,
+      timeoutMs: options.timeoutMs ?? DISCOVERY_TIMEOUT_MS,
+      logCap: 64_000,
+      onStdout: (text) => {
+        if (stdout.length < 64_000) stdout += text
+      },
+      onStderr: (text) => {
+        if (stderr.length < 64_000) stderr += text
+      },
     })
+    const result = await handle.done
+    if (result.failure && !result.timedOut) stderr += result.failure.root_cause
+    return { code: result.code, stdout, stderr }
+  }
 }

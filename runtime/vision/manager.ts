@@ -12,11 +12,13 @@
  * 这一层不做 DNN feature gate（那在 dispatch 的 op 层）、不解析 models.yml（worker 侧）、
  * 不探测 Python 安装（installer.ts）。它只负责「谁来跑、什么时候换、失败怎么报」。
  */
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { errorMessage, isNumber, isRecord } from '../core/json.js'
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessHandle } from '../capabilities/process-supervisor.js'
+import { getHome } from '../home.js'
 import {
   IDLE_REAP_MS,
   JsonLinesDecoder,
@@ -63,6 +65,8 @@ export interface VisionChildProcess {
   stderr: NodeJS.ReadableStream | null
   kill(signal?: NodeJS.Signals | number): boolean
   on(event: string, listener: (...args: unknown[]) => void): unknown
+  /** Present on production children; cancel() kills the whole tree via the supervisor. */
+  handle?: ProcessHandle
 }
 
 export type VisionSpawn = (
@@ -77,14 +81,26 @@ export function nodeSpawnVisionWorker(
   args: string[],
   options: Record<string, unknown>,
 ): VisionChildProcess {
-  const child = spawn(command, args, {
-    ...options,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true,
+  const supervisor = createProcessSupervisor({
+    homeDir: String(options.homeDir || getHome()),
+  })
+  const handle = supervisor.start({
+    command,
+    args,
+    cwd: options.cwd as string | undefined,
+    env: options.env as NodeJS.ProcessEnv | undefined,
+    timeoutMs: 0, // the manager owns request/idle/shutdown timeouts
+    stdio: 'pipe-all',
     detached: process.platform !== 'win32',
     // windowsHide: console-subsystem 的 python.exe 在宿主无控制台时会被新配控制台（issue #43）。
   })
-  return child as unknown as VisionChildProcess
+  const child = handle.child as VisionChildProcess | undefined
+  if (!child) {
+    // Preflight failed before spawn (ENOENT/EACCES); the manager turns this into a start error.
+    throw new Error('vision worker executable not found: ' + command)
+  }
+  child.handle = handle
+  return child
 }
 
 export interface VisionLaunch {
@@ -439,40 +455,17 @@ function rejectAllPending(
   }
 }
 
-function forceKillTree(ctx: VisionManagerContext, child: VisionChildProcess): void {
-  const pid = typeof child.pid === 'number' && child.pid > 0 ? child.pid : null
-  if (pid === null) {
-    try {
-      child.kill('SIGKILL')
-    } catch {
-      /* already gone */
-    }
+function forceKillTree(_ctx: VisionManagerContext, child: VisionChildProcess): void {
+  // Production children carry the supervisor handle: cancel() is the tree kill.
+  if (child.handle) {
+    void child.handle.cancel().catch(() => undefined)
     return
   }
-  if (process.platform === 'win32') {
-    try {
-      const killer = ctx.spawnFn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-        stdio: 'ignore',
-        windowsHide: true,
-      })
-      killer.on('error', () => {})
-    } catch {
-      try {
-        child.kill('SIGKILL')
-      } catch {
-        /* already gone */
-      }
-    }
-    return
-  }
+  // Test doubles (and legacy callers) get a best-effort root kill.
   try {
-    process.kill(-pid, 'SIGKILL')
+    child.kill('SIGKILL')
   } catch {
-    try {
-      child.kill('SIGKILL')
-    } catch {
-      /* already gone */
-    }
+    /* already gone */
   }
 }
 
@@ -742,6 +735,7 @@ async function startWorker(ctx: VisionManagerContext): Promise<WorkerSession> {
       cwd: launch.cwd,
       env: launch.env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      homeDir: ctx.homeDir,
     })
   } catch (e) {
     const err = workerUnavailable(

@@ -7,11 +7,13 @@
 // capabilities() keeps the hardware prerequisites in view, and start records the
 // chosen GL transport in the handle evidence. X11 is forced explicitly so the
 // provider cannot inherit WSLg/Wayland and hit the Blender Wayland exit crash.
-import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessSupervisorOptions } from '../capabilities/process-supervisor.js'
+import { getHome } from '../home.js'
 import { resolveVirtualGuiFeature } from './feature.js'
 import { buildDisplayCapabilities, canReadLinuxGpu, onPath } from './prerequisites.js'
 import type {
@@ -435,13 +437,35 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
 
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
-    const spawnFn: SpawnDisplayChild =
-      this.options.spawnImpl || ((command, args, options) => spawn(command, args, options))
+    const supervisor = createProcessSupervisor({
+      homeDir: getHome(),
+      spawnImpl: this.options.spawnImpl as unknown as ProcessSupervisorOptions['spawnImpl'],
+      preflight: !this.options.spawnImpl,
+    })
+    const spawn = (child: SpawnSpec): ChildProcess => {
+      const handle = supervisor.start({
+        command: child.command,
+        args: child.args,
+        cwd: child.options.cwd as string | undefined,
+        env: child.options.env as NodeJS.ProcessEnv | undefined,
+        timeoutMs: 0, // the provider owns ready/stop timeouts
+        stdio: 'pipe',
+      })
+      if (!handle.child) {
+        throw new DisplayProviderError(
+          'spawn',
+          'provider_spawn_failed',
+          'the display provider could not spawn ' + child.command,
+          'install xvfb and Blender, or set xvfbPath / blenderExe to real executables',
+        )
+      }
+      return handle.child
+    }
     const stdout: string[] = []
     const stderr: string[] = []
     let xvfb: ChildProcess
     try {
-      xvfb = spawnFn(spec.xvfb.command, spec.xvfb.args, spec.xvfb.options)
+      xvfb = spawn(spec.xvfb)
     } catch (error) {
       this.releaseDisplay(Number(spec.display.slice(1)))
       throw error
@@ -459,7 +483,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     }
     let blender: ChildProcess
     try {
-      blender = spawnFn(spec.blender.command, spec.blender.args, spec.blender.options)
+      blender = spawn(spec.blender)
     } catch (error) {
       signalTree(xvfb, 'SIGKILL', this.options.signalGroup)
       this.releaseDisplay(Number(spec.display.slice(1)))

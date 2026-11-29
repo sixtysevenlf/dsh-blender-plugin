@@ -6,11 +6,18 @@
 // session, parses the ready/error line, keeps the relayed stdout/stderr tail,
 // and fails closed with a structured provider error. It never retries on the
 // default desktop: a helper that cannot create the private desktop is an error.
-import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
+import {
+  createProcessSupervisor,
+} from '../capabilities/process-supervisor.js'
+import type {
+  ProcessHandle,
+  ProcessSupervisorOptions,
+} from '../capabilities/process-supervisor.js'
+import { getHome } from '../home.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'
 import { buildDisplayCapabilities } from './prerequisites.js'
@@ -54,6 +61,7 @@ export interface WinHiddenDesktopProviderOptions {
 interface ProviderRecord {
   handle: DisplayInstance
   child: ChildProcess
+  process: ProcessHandle
   desktop: string
   blenderPid: number | null
   stdout: string[]
@@ -349,14 +357,35 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
 
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
-    const spawnFn: SpawnHelper =
-      this.options.spawnImpl || ((command, args, options) => spawn(command, args, options))
-    const child = spawnFn(spec.command, spec.args, spec.options)
+    // Tests inject a fake spawn; production uses the one process boundary.
+    const supervisor = createProcessSupervisor({
+      homeDir: getHome(),
+      spawnImpl: this.options.spawnImpl as unknown as ProcessSupervisorOptions['spawnImpl'],
+      preflight: !this.options.spawnImpl,
+    })
+    const process = supervisor.start({
+      command: spec.command,
+      args: spec.args,
+      cwd: spec.options.cwd as string | undefined,
+      env: spec.options.env as NodeJS.ProcessEnv | undefined,
+      timeoutMs: 0, // the provider owns ready/stop timeouts
+      stdio: 'pipe',
+    })
+    const child = process.child
+    if (!child) {
+      throw new DisplayProviderError(
+        'spawn',
+        'helper_spawn_failed',
+        'the hidden-desktop helper could not be spawned',
+        HELPER_FIX,
+      )
+    }
     let ready: ReadyInfo
     try {
       ready = await this.waitForReady(child)
     } catch (error) {
       this.terminate(child)
+      void process.cancel().catch(() => undefined)
       throw error
     }
     const id = 'display_' + ++this.counter
@@ -369,6 +398,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     const record: ProviderRecord = {
       handle,
       child,
+      process,
       desktop: ready.display,
       blenderPid: ready.blenderPid,
       stdout: ready.stdout,
@@ -408,26 +438,9 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     })
   }
 
-  private killTree(child: ChildProcess): void {
-    const pid = child.pid
-    if (!pid) return
-    try {
-      if (process.platform === 'win32') {
-        const killer = spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-          windowsHide: true,
-          stdio: 'ignore',
-        })
-        killer.on('error', () => {})
-        return
-      }
-      process.kill(-pid, 'SIGKILL')
-    } catch (e) {
-      try {
-        child.kill('SIGKILL')
-      } catch (ignored) {
-        /* already gone */
-      }
-    }
+  private killTree(record: ProviderRecord): void {
+    // cancel() is the supervisor's tree kill (taskkill /T /F on Windows).
+    void record.process.cancel().catch(() => undefined)
   }
 
   /** Release the helper and therefore Blender (job object kill-on-close). */
@@ -437,7 +450,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     this.records.delete(instance.id)
     this.terminate(record.child)
     const exited = await this.waitExit(record.child, this.options.stopTimeoutMs ?? STOP_TIMEOUT_MS)
-    if (!exited) this.killTree(record.child)
+    if (!exited) this.killTree(record)
   }
 
   async health(instance: DisplayInstance): Promise<DisplayHealth> {

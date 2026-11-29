@@ -64,7 +64,7 @@
   Out: 不改 vision/display/installer
   Verify: `node scripts/test.mjs unit` 与 `node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 vision/display/installer 条目。
 
-- [ ] 3.3 迁移 vision 与 display 四个启动点：`runtime/vision/python-detect.ts`、`runtime/vision/manager.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`；`taskkill` 调用改走 supervisor 的 kill tree。
+- [x] 3.3 迁移 vision 与 display 四个启动点：`runtime/vision/python-detect.ts`、`runtime/vision/manager.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`；`taskkill` 调用改走 supervisor 的 kill tree。
   Scope: 上述四个文件 + 相关现有测试
   Out: 不改 installer
   Verify: vision/display 相关 unit + integration 通过；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor。
