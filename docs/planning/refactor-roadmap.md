@@ -60,10 +60,6 @@ A records the mirror tests and migration shims it does not touch and does not de
 | Artifact | Left by | Replaced by | Removed in |
 |---|---|---|---|
 | `tests/expected-fail.json` entries for TypeScript route/gate/count mirrors | A | B generated routes/errors/counts and gate coverage | `alpha-2b` |
-| Old job/queue/vision tests and the temporary compatibility branch | current tree / B | C JobStore, ProcessSupervisor and vision service | `alpha-2c` |
-| `runtime/core/engine/assemble.ts` mutable `E` and its 11 write points | current tree; B design defers it to C | explicit engine context, no `Record<string, unknown>` bag | `alpha-2c` |
-| `tests/integration/js/route-matrix.test.ts` 1,298-line HTTP baseline | current tree; B only moves it to `createApp` | contract-level route/gate/success tests | `alpha-2c` |
-| `callerFromHeaders` in `runtime/core/queue/handler.ts` (last reader `routes/job.ts`) | B; 4.3 removes the route reader and leaves the core export | C one job HTTP surface and `ctx.caller` | `alpha-2c` |
 | C `/job` input aliases `submit`/`kill` in `runtime/http/routes/job.ts` | C; canonical ops are `start`/`cancel` | Host tools use canonical ops; aliases and response echo removed | `alpha-2e` |
 | Legacy `home/jobs/index.jsonl` importer and `.legacy-import-v1` marker | C | One-time read-only import into JobStore; no new writes | `alpha-2e` |
 | Legacy `home/queue/queue.json` schema v1 importer and `.legacy-queue-v1` marker | C | One-time schema v1 import; `DSH_QUEUE_STATE`/`legacyWorkDirs()` preserved | `alpha-2e` |
@@ -105,7 +101,7 @@ Every A-E change is judged against these rules, not only against its own exit co
 |---|---|---|
 | `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
 | `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
-| `alpha-2c-execution` | active, planning complete, not applied | `openspec/changes/alpha-2c-execution/` |
+| `alpha-2c-execution` | active, implementation complete pending final gate | `openspec/changes/alpha-2c-execution/` |
 | `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |

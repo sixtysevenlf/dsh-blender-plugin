@@ -194,7 +194,7 @@
   Out: 不降门槛、不删测试
   Verify: `npm run test:coverage` 退出 0；`node scripts/check-coverage.mjs`（或 gate 中对应行）退出 0；两个 JSON 不再含 `alpha-2c-execution`。
 
-- [ ] 8.2 更新文档：`docs/architecture.md` 增加 jobs/process/vision 三段并说明 `/job` 单表面；`MIGRATIONS.md` 记录旧 `run-` id、旧 `queue.json` schema v1 导入与新 `job-` id；`docs/planning/refactor-roadmap.md` 更新 B archived、C active、状态表与 active-plan 段。
+- [x] 8.2 更新文档：`docs/architecture.md` 增加 jobs/process/vision 三段并说明 `/job` 单表面；`MIGRATIONS.md` 记录旧 `run-` id、旧 `queue.json` schema v1 导入与新 `job-` id；`docs/planning/refactor-roadmap.md` 更新 B archived、C active、状态表与 active-plan 段。
   Scope: `docs/architecture.md`、`MIGRATIONS.md`、`docs/planning/refactor-roadmap.md`
   Out: 不改 README/操作教程
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0；三处文档不再出现“B 是 active change”的过期表述。
