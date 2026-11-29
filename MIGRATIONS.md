@@ -49,6 +49,13 @@ alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调
 
 同时 `blender_see` 回执可能新增 `fallback_from` 与 `warning`（GPU 离屏读回不可信时自动改走 `render.opengl`）——附加字段，按需读取即可，不影响既有调用。
 
+## 0.2c 3.1.0-alpha.2 作业队列、id 与旧记录（兼容迁移）
+
+- **唯一队列**：作业状态改由 `home/queue/queue.json` 的 `JobStore` 持有；旧 `queue.json` 与 `home/jobs/index.jsonl` 只在启动时导入一次，原文件不改写、不删除。
+- **新 id**：新提交使用 `job-<uuid>`。旧 `run-<time><rand>` 行保留原 id，可继续 `status` / `collect` / `list`，但属于只读导入记录，`cancel` 会返回 `job_read_only`。
+- **旧 running 行**：导入前按 pid / 磁盘证据对账；证明已死的标为 `failed(gateway_restart)`，仍存活的保留 `running` 且只读。
+- **`/job` 输入**：`submit` 归一为 `start`、`kill` 归一为 `cancel`，回执的 `op` 仍回显调用方输入；`surface` 字段被忽略，调用方身份仍由 `X-DSH-*` 头提供。
+
 ## 0.3 3.1 模型工具面：15 → 6（breaking）
 
 3.1 模型面从 15 个工具收口为 6 个：`blender_session`（会话/归属/权限/事务）、`blender_op`（catalog 与 loop/opt/preset）、`blender_py`（GUI 会话内执行 Python）、`blender_see`（GUI 视点截图与序列帧）、`blender_run`（唯一作业入口：render / headless）、`blender_inspect`（只读 addon 命令目录与执行）。旧名不再注册，调用旧名会得到迁移提示。

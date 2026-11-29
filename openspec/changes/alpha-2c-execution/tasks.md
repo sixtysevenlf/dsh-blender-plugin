@@ -111,7 +111,7 @@
   Out: 不删 `runtime/execution/headless` 的同步执行能力
   Verify: `npm run typecheck` 与 `npm run gate -- --only typecheck,lint,structure` 退出 0。
 
-- [ ] 4.6 删除 `DSH_JOBS_STORE` flag 与旧路径残留，更新 `docs/architecture.md` 的 jobs 段与 `MIGRATIONS.md` 的作业 id/队列说明。
+- [x] 4.6 删除 `DSH_JOBS_STORE` flag 与旧路径残留，更新 `docs/architecture.md` 的 jobs 段与 `MIGRATIONS.md` 的作业 id/队列说明。
   Scope: `runtime/gateway/build.ts`、`runtime/services/jobs/*`、`docs/architecture.md`、`MIGRATIONS.md`
   Out: 不改 vision/host
   Verify: `rg "DSH_JOBS_STORE" runtime src tests docs` 无结果；`node scripts/check-doc-paths.mjs --enforce` 退出 0。

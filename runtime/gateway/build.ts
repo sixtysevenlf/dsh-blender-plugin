@@ -31,11 +31,6 @@ export interface BuildGatewayOptions extends AddonGatewayOptions {
   homeLayout: HomeLayoutResult
 }
 
-/** One JobStore per App; the flag selects the implementation during the migration. */
-export function jobsStoreMode(): 'legacy' | 'next' {
-  return process.env.DSH_JOBS_STORE === 'next' ? 'next' : 'legacy'
-}
-
 function createAppJobQueue(
   sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
   runtime: RuntimeEnv,
