@@ -42,7 +42,7 @@
   Out: 不接 HTTP/queue
   Verify: `node scripts/test.mjs unit -- tests/unit/js/jobs-store.test.ts` 退出 0。
 
-- [ ] 2.3 新建 `runtime/services/jobs/queue.ts`、`cache.ts` 与 `index.ts`：从 `runtime/core/queue/manager.ts` 与 `render-cache*.ts` 迁移容量 64/1/2、ownerQuota 8、priority/FIFO、`list` 的 `state/kind/owner`（owner 为 `dshSessionId`）、render cache plan/hit/promote；`index.ts` 只 re-export model/store/queue/cache 的公开接口，作为 coverage/package 入口；新增 `tests/unit/js/jobs-queue.test.ts` 与 `jobs-cache.test.ts`。
+- [x] 2.3 新建 `runtime/services/jobs/queue.ts`、`cache.ts` 与 `index.ts`：从 `runtime/core/queue/manager.ts` 与 `render-cache*.ts` 迁移容量 64/1/2、ownerQuota 8、priority/FIFO、`list` 的 `state/kind/owner`（owner 为 `dshSessionId`）、render cache plan/hit/promote；`index.ts` 只 re-export model/store/queue/cache 的公开接口，作为 coverage/package 入口；新增 `tests/unit/js/jobs-queue.test.ts` 与 `jobs-cache.test.ts`。
   Scope: `runtime/services/jobs/queue.ts`、`runtime/services/jobs/cache.ts`、`runtime/services/jobs/index.ts`、`tests/unit/js/jobs-queue.test.ts`、`tests/unit/js/jobs-cache.test.ts`
   Out: 不删旧 queue，不接路由
   Verify: 两个 `node scripts/test.mjs unit -- ...` 命令退出 0，容量/配额/FIFO 断言与旧 `job-queue.test.ts` 等价；`npm run typecheck` 退出 0。
