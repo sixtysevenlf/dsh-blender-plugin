@@ -1,5 +1,4 @@
 // engine 装配：deps 上下文 + 各能力接线
-import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import { launchBlender } from '../../launch/index.js'
 import { gatewayInstances } from '../../transport/addon-ws.js'
 import { createKernel } from '../kernel/index.js'
