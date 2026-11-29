@@ -47,7 +47,7 @@
   Out: 不删旧 queue，不接路由
   Verify: 两个 `node scripts/test.mjs unit -- ...` 命令退出 0，容量/配额/FIFO 断言与旧 `job-queue.test.ts` 等价；`npm run typecheck` 退出 0。
 
-- [ ] 2.4 完善 `JobStore.cancel` 并实现 `JobQueue.cancel`/cancel-promotion 终态：`JobHandle`（`runtime/services/jobs/model.ts`）的 `cancel: () => Promise<void>`、`JobStore.cancel`/`JobQueue.cancel`、`CANCEL_TIMEOUT_MS=5000`；queued/assigned 无 handle 直接 canceled；running 先调 `handle.cancel()`，确认进程树消失后才写 `canceled`；超时强制 kill tree 并继续等待，确认消失但杀异常写 `failed(job_execution_failed, evidence cancel_timeout)`；仍无法确认消失则抛 `job_execution_failed`，job 保持 `running`，不得伪造终态；`finish`/`promote` 先 `JobStore.applyTransition`，返回 `null` 时丢弃 late result；把 `job-cancel-race.test.ts` 改为导入新 queue，去掉 `it.fails`，增加 queued/assigned/timeout/无法确认场景。
+- [x] 2.4 完善 `JobStore.cancel` 并实现 `JobQueue.cancel`/cancel-promotion 终态：`JobHandle`（`runtime/services/jobs/model.ts`）的 `cancel: () => Promise<void>`、`JobStore.cancel`/`JobQueue.cancel`、`CANCEL_TIMEOUT_MS=5000`；queued/assigned 无 handle 直接 canceled；running 先调 `handle.cancel()`，确认进程树消失后才写 `canceled`；超时强制 kill tree 并继续等待，确认消失但杀异常写 `failed(job_execution_failed, evidence cancel_timeout)`；仍无法确认消失则抛 `job_execution_failed`，job 保持 `running`，不得伪造终态；`finish`/`promote` 先 `JobStore.applyTransition`，返回 `null` 时丢弃 late result；把 `job-cancel-race.test.ts` 改为导入新 queue，去掉 `it.fails`，增加 queued/assigned/timeout/无法确认场景。
   Scope: `runtime/services/jobs/model.ts`、`runtime/services/jobs/store.ts`、`runtime/services/jobs/queue.ts`、`tests/unit/js/job-cancel-race.test.ts`
   Out: 不改旧 `runtime/core/queue/*`；旧路径由 4.5 删除
   Verify: `node scripts/test.mjs unit -- tests/unit/js/job-cancel-race.test.ts` 退出 0；7 个场景执行；`rg "it.fails" tests/unit/js/job-cancel-race.test.ts` 无结果；`npm run typecheck` 退出 0。

@@ -107,6 +107,17 @@ export function failureForRestart(): AvailabilityFailure {
   })
 }
 
+export function failureForCancelTimeout(detail: string): AvailabilityFailure {
+  return availabilityFailure({
+    stage: 'queue',
+    code: 'job_execution_failed',
+    rootCause: 'The process tree was gone but terminating it raised an error: ' + detail,
+    fix: 'Read the job logs and the supervisor evidence, then resubmit the job.',
+    fallback: { kind: 'unavailable', summary: 'resubmit the job' },
+    evidence: { reason: 'cancel_timeout', error: detail },
+  })
+}
+
 export function failureForShutdown(): AvailabilityFailure {
   return availabilityFailure({
     stage: 'queue',
@@ -322,7 +333,7 @@ export class JobStore implements JobStoreApi {
   private readonly maxJobs: number
   private readonly maxEventsPerJob: number
   private readonly eventsMaxBytes: number
-  private readonly cancelRunning?: (record: JobRecord) => Promise<RunningCancelOutcome>
+  private cancelRunning?: (record: JobRecord) => Promise<RunningCancelOutcome>
   private readonly records = new Map<string, JobRecord>()
   private loaded = false
   private closed = false
@@ -346,6 +357,11 @@ export class JobStore implements JobStoreApi {
 
   newId(): string {
     return this.newIdFactory()
+  }
+
+  /** Internal wiring: the queue owns process handles, the store owns state. */
+  setCancelHandler(handler: (record: JobRecord) => Promise<RunningCancelOutcome>): void {
+    this.cancelRunning = handler
   }
 
   load(): Promise<void> {
@@ -444,23 +460,31 @@ export class JobStore implements JobStoreApi {
     if (!decision.allowed)
       throw new Error('job_ownership_denied: cannot cancel job ' + id)
     if (isTerminalState(current.state)) return snapshot(current)
+    let killError: string | null = null
     if (current.state === 'running') {
       if (!this.cancelRunning)
         throw new Error('job_execution_failed: cannot confirm the process tree is gone')
       const outcome = await this.cancelRunning(snapshot(current))
-      if (outcome.status !== 'gone' && outcome.status !== 'kill-failed') {
-        throw new Error('job_execution_failed: cannot confirm the process tree is gone')
-      }
-      // The hook resolves only after the tree is gone. A kill error still lets
-      // us record the terminal state; it is evidence, not a live process.
+      if (outcome.status === 'kill-failed') killError = outcome.error
+      // The hook resolves only after the tree is gone; a thrown error means it
+      // could not confirm that, so the record must stay running.
     }
-    const canceled = this.applyTransition(
+    this.update(id, (record) => ({ ...record, tempDir: null, pid: null, slot: null }))
+    const terminal = this.applyTransition(
       id,
-      'canceled',
-      { reason: 'cancel requested by caller', slot: null, pid: null },
+      killError ? 'failed' : 'canceled',
+      {
+        reason: killError ? 'cancel_timeout' : 'cancel requested by caller',
+        slot: null,
+        pid: null,
+      },
     )
-    if (!canceled) return this.get(id) as JobRecord
-    return canceled
+    if (!terminal) return this.get(id) as JobRecord
+    if (killError) {
+      this.update(id, (record) => ({ ...record, error: failureForCancelTimeout(killError) }))
+      return this.get(id) as JobRecord
+    }
+    return terminal
   }
 
   close(): Promise<void> {
