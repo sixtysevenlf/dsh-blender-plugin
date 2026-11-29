@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-29T16:28:39.331Z",
+  "generatedAt": "2026-11-29T16:38:45.948Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -816,7 +816,7 @@
     {
       "file": "runtime/core/engine/assemble.ts",
       "name": "assembleEngine",
-      "lines": 117,
+      "lines": 107,
       "classification": "orchestration",
       "reason": "Engine assembly wires every api/route/queue piece together; length is the wiring surface.",
       "owner": "runtime",
@@ -859,24 +859,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/core/queue/manager.ts",
-      "name": "submit",
-      "lines": 111,
-      "classification": "orchestration",
-      "reason": "Queue admission orchestration: kind/script validation, render-cache lookup, job record construction and queue push/pump span one submission; the cache-hit branch is an ordered stage.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/queue/spawn-executor.ts",
-      "name": "start",
-      "lines": 102,
-      "classification": "orchestration",
-      "reason": "Queue executor start: process spawn, log capture, timeout and settle lifecycle kept in one closure.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/display/linux-xvfb-virtualgl.ts",
       "name": "start",
       "lines": 92,
@@ -900,15 +882,6 @@
       "lines": 103,
       "classification": "orchestration",
       "reason": "Recovery orchestration across ledger, logs, artifacts and evidence.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/execution/ledger/state.ts",
-      "name": "createLedgerStore",
-      "lines": 94,
-      "classification": "orchestration",
-      "reason": "Ledger store factory: JSONL IO, writable-workdir probing and metrics state in one closure.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },

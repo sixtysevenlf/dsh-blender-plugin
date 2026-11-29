@@ -11,7 +11,7 @@ import {
   planRenderCacheWithReason,
   renderCacheKey,
   sceneIdentity,
-} from '../../../runtime/core/queue/render-cache.js'
+} from '../../../runtime/services/jobs/render-cache.js'
 
 const roots: string[] = []
 

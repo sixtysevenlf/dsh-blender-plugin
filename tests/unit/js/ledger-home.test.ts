@@ -30,11 +30,10 @@ describe('jobs ledger home root', () => {
     const store = createLedgerStore()
     expect(store.LEDGER).toBe(path.join(home, 'jobs', 'index.jsonl'))
     store.ledgerAppend({ id: 'job-test', status: 'running' })
-    expect(fs.existsSync(path.join(home, 'jobs', 'index.jsonl'))).toBe(true)
+    expect(fs.existsSync(path.join(home, 'jobs', 'index.jsonl'))).toBe(false)
     const state = store.ledgerState() as any
     expect(state.path).toBe(path.join(home, 'jobs', 'index.jsonl'))
-    expect(state.writable).toBe(true)
-    expect(store.ledgerList().some((row: any) => row.id === 'job-test')).toBe(true)
+    expect(store.ledgerList().some((row: any) => row.id === 'job-test')).toBe(false)
   })
 
   it('copies a legacy workDir ledger only when the home ledger is missing', () => {

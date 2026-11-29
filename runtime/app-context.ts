@@ -21,7 +21,7 @@ export interface RuntimeEnv {
 export type { RuntimePaths }
 
 import type { EngineSurface } from './core/engine/index.js'
-import type { JobQueue } from './core/queue/manager.js'
+import type { JobQueue } from './services/jobs/queue.js'
 import type { AddonGateway, GatewayAddonClient } from './transport/addon-ws.js'
 import type { SessionRegistry } from './core/sessions/registry.js'
 import type { LeaseStore } from './http/lease-store.js'

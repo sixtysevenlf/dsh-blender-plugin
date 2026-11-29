@@ -8,7 +8,7 @@ import {
 } from '../../../runtime/config/load.js'
 import type { ConfigLayer } from '../../../runtime/config/types.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
-import { normalizeRenderCacheLimits } from '../../../runtime/core/queue/render-cache-key.js'
+import { normalizeRenderCacheLimits } from '../../../runtime/services/jobs/render-cache-key.js'
 import { pluginSettingsEnvPayload } from '../../../src/host/plugin-settings.js'
 
 const layer = (

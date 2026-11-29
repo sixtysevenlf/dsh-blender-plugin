@@ -177,7 +177,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-// ── admission policy (moved from core/queue/scheduler.ts) ─────────────────────
+// ── admission policy ──────────────────────────────────────────────────────────
 export function slotFor(kind: JobKind, params: Record<string, unknown>): JobSlot {
   if (kind === 'render') return 'gpu'
   return params.gpu === true ? 'gpu' : 'cpu'

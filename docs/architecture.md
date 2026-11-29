@@ -170,9 +170,9 @@ behaviour (one beauty output, no manifest, no cache lookup).
   (`beauty`/`depth`/`normal`/`object_index`/`alpha`); empty arrays, duplicates and unknown
   names are rejected before the job is posted, and `passes` is accepted only for `render`
   (a `render` job still takes no script).
-- Executor (`runtime/core/queue/spawn-executor.ts`): with passes, `buildJobArgs` writes two
+- Executor (`runtime/services/jobs/executors/spawn.ts`): with passes, `buildJobArgs` writes two
   fixed files into the job temp dir — `render_passes.py` (the embedded script exported as
-  `RENDER_PASSES_PY` by `runtime/core/queue/render-passes-script.ts`; it lives in TypeScript
+  `RENDER_PASSES_PY` by `runtime/services/jobs/render-passes-script.ts`; it lives in TypeScript
   because `blender/python/dsh_blender_runtime/*` is a registered Python domain with a frozen module list) and
   `render-config.json` (passes, frames, outdir, camera, resolution, samples, engine, format) —
   then launches `blender -b --factory-startup <file> --python render_passes.py -- <config>`.
@@ -200,8 +200,8 @@ behaviour (one beauty output, no manifest, no cache lookup).
 - The manifest is the only decoding contract (`manifestVersion`, per-pass dtype/range/
   colorspace/encoding, depth near/far + formula, normal coordinate space, object-index map);
   receipts carry paths, sizes and digests only — never pixel arrays or base64.
-- Cache (`runtime/core/queue/render-cache-key.ts` + `render-cache.ts`, wired in
-  `runtime/core/queue/manager.ts`): the key is sha256 over canonical JSON of the scene
+- Cache (`runtime/services/jobs/render-cache-key.ts` + `render-cache.ts`, wired in
+  `runtime/services/jobs/queue.ts`): the key is sha256 over canonical JSON of the scene
   identity (path, size, mtime), frame, camera, resolution, samples, engine, sorted pass set and
   manifest version. A hit creates a `completed` job with `result.cache.hit` and artifacts
   pointing at the cache, without admission and without spawning Blender. A miss renders into

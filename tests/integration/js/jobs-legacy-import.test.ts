@@ -25,7 +25,7 @@ function writeLedger(root: string, rows: Record<string, unknown>[]): string {
 }
 
 const executor: JobExecutor = {
-  start(job: JobRecord): JobHandle {
+  start(_job: JobRecord): JobHandle {
     return { pid: null, cancel: async () => {}, done: new Promise(() => {}) }
   },
 }

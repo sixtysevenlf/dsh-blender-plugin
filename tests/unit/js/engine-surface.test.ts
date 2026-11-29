@@ -11,7 +11,7 @@ afterAll(() => engine.stop())
 
 describe('engine assembly', () => {
   it('exposes the frozen public surface', () => {
-    expect(Object.keys(engine)).toHaveLength(33)
+    expect(Object.keys(engine)).toHaveLength(32)
     expect(engine.addon).toBeTruthy()
     expect(engine.vision).toBeTruthy()
     expect(typeof engine.vision.statusReport).toBe('function')
@@ -59,14 +59,6 @@ describe('engine assembly', () => {
       'status',
       'stop',
       'watch',
-    ])
-    expect(Object.keys(engine.job).sort()).toEqual([
-      'collect',
-      'kill',
-      'list',
-      'start',
-      'status',
-      'wait',
     ])
   })
 

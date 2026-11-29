@@ -6,7 +6,7 @@ import {
   engineDefaultFrom,
   featuresListFrom,
 } from '../../../runtime/settings-values.js'
-import { planEngine } from '../../../runtime/core/queue/job-args.js'
+import { planEngine } from '../../../runtime/services/jobs/executors/args.js'
 
 describe('session preferences (settings > config > built-in)', () => {
   it('normalises engine aliases and rejects unknown names', () => {

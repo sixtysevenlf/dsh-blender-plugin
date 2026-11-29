@@ -9,12 +9,15 @@
  *
  * The assertions record the current receipt shapes, not a target shape.
  */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../../runtime/app.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
-import { JobQueue } from '../../../runtime/core/queue/manager.js'
-import { MemoryJobStore } from '../../../runtime/core/queue/store.js'
-import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/core/queue/types.js'
+import { JobQueue } from '../../../runtime/services/jobs/queue.js'
+import { JobStore } from '../../../runtime/services/jobs/store.js'
+import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/services/jobs/model.js'
 
 const HOST = '127.0.0.1'
 
@@ -27,11 +30,26 @@ const main = {
 
 const queueExecutor: JobExecutor = {
   start(job: JobRecord): JobHandle {
+    let finish!: (result: {
+      exitCode: null
+      signal: null
+      stdout: string
+      stderr: string
+    }) => void
+    const done = new Promise<{
+      exitCode: null
+      signal: null
+      stdout: string
+      stderr: string
+    }>((resolve) => {
+      finish = resolve
+    })
     return {
       pid: 9000,
-      done: new Promise(() => {}),
+      done,
       cancel: async () => {
         void job
+        finish({ exitCode: null, signal: null, stdout: '', stderr: '' })
       },
     }
   },
@@ -124,8 +142,13 @@ function lastNdjson(raw: string): any {
 }
 
 beforeAll(async () => {
-  const store = new MemoryJobStore()
-  queue = new JobQueue({ executor: queueExecutor, store, id: () => 'job-surface-1' })
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-job-surface-'))
+  const store = new JobStore({
+    homeDir: home,
+    queueFile: path.join(home, 'queue', 'queue.json'),
+    id: () => 'job-surface-1',
+  })
+  queue = new JobQueue({ executor: queueExecutor, store })
   app = createApp({
     runtimeEnv: createRuntimeEnv(),
     engine: engine as never,

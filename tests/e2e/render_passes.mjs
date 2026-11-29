@@ -28,10 +28,10 @@ rmSync(workDir, { recursive: true, force: true })
 mkdirSync(path.join(workDir, 'queue'), { recursive: true })
 
 ensureBuild()
-const { JobQueue } = await import('../../lib/runtime/core/queue/manager.js')
-const { SpawnJobExecutor } = await import('../../lib/runtime/core/queue/spawn-executor.js')
-const { JsonJobStore } = await import('../../lib/runtime/core/queue/store.js')
-const { createRenderCache } = await import('../../lib/runtime/core/queue/render-cache.js')
+const { JobQueue } = await import('../../lib/runtime/services/jobs/queue.js')
+const { SpawnJobExecutor } = await import('../../lib/runtime/services/jobs/executors/index.js')
+const { JobStore } = await import('../../lib/runtime/services/jobs/store.js')
+const { createRenderCache } = await import('../../lib/runtime/services/jobs/render-cache.js')
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
 const CFG = createRuntimeEnv().config
 
@@ -59,6 +59,11 @@ let spawnStarts = 0
 // Keep the cache inside the E2E work dir so the run never touches the real home.
 const cache = createRenderCache({ home: path.join(workDir, 'home') })?.cache ?? null
 check('render cache is available', cache !== null, cache ? 'ok' : 'createRenderCache returned null')
+const store = new JobStore({
+  homeDir: workDir,
+  queueFile: path.join(workDir, 'queue', 'queue.json'),
+})
+await store.load()
 const queue = new JobQueue({
   executor: (() => {
     const executor = new SpawnJobExecutor({ blenderExe: exe })

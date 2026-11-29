@@ -47,7 +47,7 @@ export function createLedgerStore() {
 
   // ---- v0.9.3（同源）：持久目录可写性 —— 旧版台账/日志写失败是**静默**的
   // （实测：目录落在只读挂载上时，磁盘台账一条都写不进去，而 op=list/status 只会说"没有记录"）。
-  let ledgerWarn: LedgerWarn | null = null
+  const ledgerWarn: LedgerWarn | null = null
   let workdirProbeCache: WorkdirProbe | null = null
   function workdirProbe(): WorkdirProbe {
     if (workdirProbeCache) return workdirProbeCache

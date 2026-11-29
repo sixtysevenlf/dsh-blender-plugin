@@ -5,7 +5,7 @@ import path from 'node:path'
 import {
   RenderOutputError,
   resolveRenderOutput,
-} from '../../../runtime/core/queue/render-output.js'
+} from '../../../runtime/services/jobs/executors/render-output.js'
 import { blenderPath } from '../../../runtime/config/platform.js'
 
 // issue #99: one parameter served two file systems. `//render/frame_####` is a

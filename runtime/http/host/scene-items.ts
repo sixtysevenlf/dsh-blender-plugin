@@ -39,7 +39,7 @@ export function hostStateView(E: HostRoutesDeps): Record<string, unknown> {
   }
   let running: number
   try {
-    running = (engine.job.list() || []).filter((j) => j && j.status === 'running').length
+    running = E.jobQueue.list().filter((j) => j && j.state === 'running').length
   } catch (e) {
     running = 0
   }

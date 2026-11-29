@@ -90,7 +90,7 @@ function readString(value: unknown, fallback: string): string {
 
 /**
  * One rejected cache.render.* value, structurally identical to the Gateway's
- * RenderCacheLimitIssue (runtime/core/queue/render-cache-key.ts) so doctor and
+ * RenderCacheLimitIssue (runtime/services/jobs/render-cache-key.ts) so doctor and
  * the host report the same field/value/range/default tuple. src/ and runtime/
  * are separate builds, so the shape is mirrored here instead of imported.
  */

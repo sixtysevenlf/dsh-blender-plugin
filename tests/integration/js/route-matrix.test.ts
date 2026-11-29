@@ -191,7 +191,17 @@ async function call(
     headers?: Record<string, string>
   } = {},
 ): Promise<Resp> {
-  const headers: Record<string, string> = { ...(init.headers || {}) }
+  const headers: Record<string, string> = {
+    ...(path === '/job'
+      ? {
+          'x-dsh-host-id': 'host-matrix',
+          'x-dsh-session-id': 'dsh-matrix',
+          'x-dsh-agent-id': 'agent-main',
+          'x-dsh-agent-role': 'main',
+        }
+      : {}),
+    ...(init.headers || {}),
+  }
   let body: string | undefined
   if (init.raw !== undefined) body = init.raw
   else if (init.body !== undefined) body = JSON.stringify(init.body)
@@ -262,7 +272,51 @@ beforeAll(async () => {
   const app = createApp({
     runtimeEnv: createRuntimeEnv(),
     engine,
-    jobQueue: { close: () => {} } as never,
+    jobQueue: {
+      close: () => {},
+      list: () => {
+        if (faults.has('jobList')) fault('jobList')
+        return [
+        {
+          id: 'job-1',
+          kind: 'headless',
+          state: 'completed',
+          params: {},
+          logs: { stdout: 'out', stderr: 'err' },
+          result: { ms: 7 },
+          updatedAt: 1,
+          readOnly: false,
+        },
+        ]
+      },
+      status: (id: string) => {
+        if (faults.has('jobCollect')) fault('jobCollect')
+        return id === 'job-1'
+          ? {
+              id,
+              kind: 'headless',
+              state: 'completed',
+              params: {},
+              logs: { stdout: 'out', stderr: 'err' },
+              result: { ms: 7 },
+              updatedAt: 1,
+            }
+          : null
+      },
+      submit: () => ({ id: 'job-1', state: 'running', params: {}, logs: { stdout: '', stderr: '' } }),
+      wait: async () => ({
+        job: { id: 'job-1', state: 'completed' },
+        waitedMs: 1,
+        waitTimedOut: false,
+      }),
+      collect: () => ({ job: { id: 'job-1', logs: { stdout: 'out', stderr: 'err' } } }),
+      cancel: async () => ({
+        job: { id: 'job-1', state: 'canceled' },
+        canceled: true,
+        alreadyFinished: false,
+      }),
+      perf: () => ({ capacity: { pending: 64 } }),
+    } as never,
     addonGateway: { gatewayId: 'gw-matrix', attach: () => {}, close: () => {} } as never,
     addonClient: { instances: [], send: async () => ({}), onEvent: () => {} } as never,
     port: 0,
@@ -1168,7 +1222,7 @@ const LEASE_SPECS: Record<string, LeaseSpec> = {
   '/worker': { kind: 'gated', write: { op: 'exec', code: 'x = 1' }, read: { op: 'status' } },
   '/txn': { kind: 'gated', write: { op: 'snapshot' }, read: { op: 'list' } },
   '/preset': { kind: 'gated', write: { op: 'save' }, read: { op: 'list' } },
-  '/job': { kind: 'gated', write: { op: 'start' }, read: { op: 'list' } },
+  '/job': { kind: 'exempt', method: 'POST', body: { op: 'list' }, expected: 200 },
   '/host/scene-items': { kind: 'exempt', method: 'GET', expected: 200 },
   '/host/jobs': { kind: 'exempt', method: 'GET', expected: 200 },
   '/host/jobs/log': { kind: 'exempt', method: 'GET', expected: 200 },

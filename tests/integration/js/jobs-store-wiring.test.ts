@@ -3,8 +3,6 @@
  * must still answer /job start/status while the route migration is in flight.
  */
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildGatewayApp } from '../../../runtime/gateway/build.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'

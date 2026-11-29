@@ -90,14 +90,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "id": "EXC-FILE-BUDGET-QUEUE-MANAGER",
-      "kind": "file-budget",
-      "path": "runtime/core/queue/manager.ts",
-      "reason": "The queue manager owns submission, lease/slot accounting, cache hit handling, staging promotion and job lifecycle in one state machine; the render-pass cache additions need the same state transitions, and a split would duplicate that transaction boundary.",
-      "owner": "vision",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "id": "EXC-FILE-BUDGET-VISION-DISPATCH",
       "kind": "file-budget",
       "path": "runtime/vision/dispatch.ts",
@@ -151,6 +143,38 @@
       "path": "src/host/dnn-probe.ts",
       "reason": "DNN probe is a one-shot availability probe whose lifecycle (candidate normalization, interpreter resolution, spawn/timer/stdio/close handling, result assembly) stays in one module so the 10 s timeout, 1 MiB stdout cap, exit-code handling and check merging share one transaction boundary; splitting the probe process state machine from candidate/interpreter resolution would duplicate the invariants the probe tests assert on.",
       "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-JOBS-QUEUE",
+      "kind": "file-budget",
+      "path": "runtime/services/jobs/queue.ts",
+      "reason": "The single jobs queue owns admission, slot/owner accounting, cache promotion and cancel/finish transitions in one transaction boundary; splitting would duplicate that state machine.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-JOBS-STORE",
+      "kind": "file-budget",
+      "path": "runtime/services/jobs/store.ts",
+      "reason": "One JobStore owns the snapshot, event log, retention, legacy import and cancel confirmation; the pieces share one atomic write contract.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-PROCESS-SUPERVISOR",
+      "kind": "file-budget",
+      "path": "runtime/capabilities/process-supervisor.ts",
+      "reason": "The process boundary keeps preflight, spawn, timeout, pid table, tree kill and orphan cleanup together so every caller shares one lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-LINUX-DISPLAY",
+      "kind": "file-budget",
+      "path": "runtime/display/linux-xvfb-virtualgl.ts",
+      "reason": "The Linux provider keeps Xvfb/Blender startup, readiness probes, GL transport selection and cleanup in one file because the failure paths share the reserved display state.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     }
   ]

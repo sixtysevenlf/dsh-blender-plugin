@@ -350,6 +350,7 @@ export default defineConfig([
                       'runtime-launch',
                       'runtime-transport',
                       'runtime-vision',
+                      'runtime-services',
                       'runtime-capabilities',
                     ],
                   },

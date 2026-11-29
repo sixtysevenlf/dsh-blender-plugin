@@ -106,7 +106,7 @@
   Out: 不改 headless 业务
   Verify: `node scripts/test.mjs integration -- tests/integration/js/jobs-legacy-import.test.ts` 退出 0；旧 running 无证据为 `failed(gateway_restart)`，有存活证据保持 `running` 且只读。
 
-- [ ] 4.5 删除旧 owner：删除 `runtime/core/queue/*`、`runtime/execution/jobs/*`、`runtime/execution/headless/run-state.ts` 的 jobs/runs 写路径，更新所有 import；确认 `rg "runtime/core/queue|execution/jobs|callerFromHeaders" runtime src tests` 无残留，且 `rg "runtime/core/queue/types" runtime/services` 无结果。
+- [x] 4.5 删除旧 owner：删除 `runtime/core/queue/*`、`runtime/execution/jobs/*`、`runtime/execution/headless/run-state.ts` 的 jobs/runs 写路径，更新所有 import；确认 `rg "runtime/core/queue|execution/jobs|callerFromHeaders" runtime src tests` 无残留，且 `rg "runtime/core/queue/types" runtime/services` 无结果。
   Scope: `runtime/core/queue/*`、`runtime/execution/jobs/*`、`runtime/execution/headless/*`、相关测试
   Out: 不删 `runtime/execution/headless` 的同步执行能力
   Verify: `npm run typecheck` 与 `npm run gate -- --only typecheck,lint,structure` 退出 0。

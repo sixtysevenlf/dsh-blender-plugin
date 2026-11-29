@@ -9,7 +9,7 @@ import { createProcessSupervisor } from '../../../capabilities/process-superviso
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import { homePath } from '../../../home.js'
 import type { EngineDefault } from '../../../settings-values.js'
-import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from '../../../core/queue/render-passes-script.js'
+import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from '../render-passes-script.js'
 import {
   JobParamError,
   asString,
@@ -17,8 +17,8 @@ import {
   headlessArgs,
   planEngine,
   type EnginePlan,
-} from '../../../core/queue/job-args.js'
-import { RenderOutputError, resolveRenderOutput } from '../../../core/queue/render-output.js'
+} from './args.js'
+import { RenderOutputError, resolveRenderOutput } from './render-output.js'
 import type {
   JobExecutionResult,
   JobExecutor,

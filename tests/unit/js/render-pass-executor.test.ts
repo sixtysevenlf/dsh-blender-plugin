@@ -2,9 +2,10 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
+import { SpawnJobExecutor } from '../../../runtime/services/jobs/executors/index.js'
+import { buildJobArgs } from '../../../runtime/services/jobs/executors/spawn.js'
 import { blenderPath } from '../../../runtime/config/platform.js'
-import type { JobRecord } from '../../../runtime/core/queue/types.js'
+import type { JobRecord } from '../../../runtime/services/jobs/model.js'
 
 // Home resolves once per process: point it at a temp dir before any import runs.
 const HOME_DIR = vi.hoisted(() => {

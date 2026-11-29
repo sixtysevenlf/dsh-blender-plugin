@@ -5,7 +5,7 @@ import type { HttpStats } from '../config.js'
 import type { LeaseView } from '../lease-store.js'
 import type { SelectionStoreView } from '../host/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
-import type { JobQueue } from '../../core/queue/manager.js'
+import type { JobQueue } from '../../services/jobs/queue.js'
 
 export type JsonFn = (res: ServerResponse, code: number, obj: unknown) => void
 export type StreamJsonFn = (

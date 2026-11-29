@@ -5,16 +5,10 @@ import { createApp } from '../app.js'
 import type { App } from '../app.js'
 import { engineDefault } from '../settings-values.js'
 import { createSelectionStore } from '../selectionstore.js'
-import type { Config } from '../config/types.js'
 import type { EngineSurface } from '../core/engine/index.js'
 import type { RuntimeEnv } from '../app-context.js'
 import type { HomeLayoutResult } from '../home.js'
 import { SessionRegistry } from '../core/sessions/registry.js'
-import { JobQueue } from '../core/queue/manager.js'
-import { SpawnJobExecutor } from '../core/queue/spawn-executor.js'
-import { createRenderCache } from '../core/queue/render-cache.js'
-import type { RenderCache } from '../core/queue/render-cache.js'
-import type { JobExecutor } from '../core/queue/types.js'
 import { gatewayInstances } from '../transport/addon-handshake.js'
 import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { AddonClient } from '../transport/probes.js'
@@ -22,12 +16,13 @@ import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { getHome } from '../home.js'
 import {
-  JobQueue as NextJobQueue,
-  JobStore as NextJobStore,
-  createRenderCache as createNextRenderCache,
+  JobQueue,
+  JobStore,
+  createRenderCache,
 } from '../services/jobs/index.js'
+import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
-import { SpawnJobExecutor as NextSpawnJobExecutor } from '../services/jobs/executors/index.js'
+import { SpawnJobExecutor } from '../services/jobs/executors/index.js'
 
 export interface BuildGatewayOptions extends AddonGatewayOptions {
   runtime: RuntimeEnv
@@ -41,40 +36,29 @@ export function jobsStoreMode(): 'legacy' | 'next' {
   return process.env.DSH_JOBS_STORE === 'next' ? 'next' : 'legacy'
 }
 
-function createNextJobQueue(
+function createAppJobQueue(
   sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
   runtime: RuntimeEnv,
   engine: EngineSurface,
   renderCache: RenderCache | null | undefined,
-): NextJobQueue {
-  const store: JobStoreApi = new NextJobStore({ homeDir: getHome() })
-  return new NextJobQueue({
+): JobQueue {
+  const store: JobStoreApi = new JobStore({ homeDir: getHome() })
+  return new JobQueue({
     store,
-    executor: new NextSpawnJobExecutor({
+    executor: new SpawnJobExecutor({
       blenderExe: runtime.config.blenderExe || undefined,
       mapPath: runtime.paths.toBlenderPath,
       pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
       engineDefault: engineDefault(runtime.config),
     }),
     reservedGpu: () => sessions.virtualGuiCount(),
-    renderCache: renderCache === undefined ? (createNextRenderCache({ config: runtime.config })?.cache ?? null) : renderCache,
+    renderCache:
+      renderCache === undefined
+        ? (createRenderCache({ config: runtime.config })?.cache ?? null)
+        : renderCache,
   })
 }
 
-export function createGatewayJobQueue(
-  sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
-  executor: JobExecutor = new SpawnJobExecutor(),
-  renderCache?: RenderCache | null,
-  config?: Config,
-): JobQueue {
-  const cache =
-    renderCache === undefined ? (createRenderCache({ config })?.cache ?? null) : renderCache
-  return new JobQueue({
-    executor,
-    reservedGpu: () => sessions.virtualGuiCount(),
-    renderCache: cache,
-  })
-}
 
 function addonEventSink(
   opts: BuildGatewayOptions,
@@ -133,22 +117,10 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  const legacyQueue = (): JobQueue =>
-    createGatewayJobQueue(
-      sessions,
-      new SpawnJobExecutor({
-        blenderExe: runtime.config.blenderExe || undefined,
-        mapPath: runtime.paths.toBlenderPath,
-        pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
-        engineDefault: engineDefault(runtime.config),
-      }),
-      cache,
-      runtime.config,
-    )
-  const jobQueue =
-    jobsStoreMode() === 'next'
-      ? (createNextJobQueue(sessions, runtime, engine, cache) as unknown as JobQueue)
-      : legacyQueue()
+  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache)
+  // 6.1 will inject this through EngineContext; until then the status/doctor view
+  // reads the same store instance instead of a second map.
+  ;(engine as unknown as { jobQueue?: unknown }).jobQueue = jobQueue
   return createApp({
     runtimeEnv: runtime,
     engine,

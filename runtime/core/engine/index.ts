@@ -2,7 +2,6 @@
 // createEngine 只把各工厂接到同一个 deps 对象上；业务实现位于 core/*、execution/*、transport/*。
 // 对外 surface 覆盖工具 / 路由 / 指标 / 租约相关回执。
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
-import type { createJobsApi } from '../../execution/jobs/index.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
@@ -28,18 +27,7 @@ export interface EngineMetrics {
   aiPausedAt: number | null
 }
 
-export type JobApi = ReturnType<typeof createJobsApi>
 export type WorkerApi = ReturnType<typeof createWorkersApi>
-
-/** 引擎 surface 上的作业视图（方法名与 server.mjs 兼容面一致）。 */
-export interface JobView {
-  start: JobApi['jobStart']
-  status: JobApi['jobStatus']
-  collect: JobApi['jobCollect']
-  kill: JobApi['jobKill']
-  list: JobApi['jobList']
-  wait: JobApi['jobWait']
-}
 
 /** 引擎 surface 上的 worker 视图。 */
 export interface WorkerView {
@@ -74,7 +62,6 @@ export interface EngineSurface {
   txn: (op: string, payload?: unknown) => Promise<unknown>
   preset: (op: string, payload?: unknown) => Promise<unknown>
   worker: WorkerView
-  job: JobView
   launchBlender: (o?: unknown) => unknown
   sceneEpoch: () => Promise<unknown>
   renderFlag: () => unknown

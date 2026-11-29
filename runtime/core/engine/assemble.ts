@@ -14,7 +14,6 @@ import { createRenderState } from '../render-state.js'
 import { createDumpResult } from '../output/index.js'
 import { createLedger } from '../../execution/ledger/index.js'
 import { createTrajectory } from '../../execution/trajectory/index.js'
-import { createJobsApi } from '../../execution/jobs/index.js'
 import { createWorkersApi } from '../../execution/workers/index.js'
 import { createTxnApi } from '../../execution/txn.js'
 import { createPresetApi } from '../../execution/preset.js'
@@ -112,8 +111,6 @@ export function assembleEngine(ctx: EngineContext): {
   Object.assign(E, ledger)
   const trajectory = createTrajectory(E as unknown as Parameters<typeof createTrajectory>[0])
   Object.assign(E, trajectory)
-  const jobsApi = createJobsApi(E as unknown as Parameters<typeof createJobsApi>[0])
-  Object.assign(E, jobsApi)
   const workersApi = createWorkersApi(E as unknown as Parameters<typeof createWorkersApi>[0])
   Object.assign(E, workersApi)
   const txnApi = createTxnApi(E as unknown as Parameters<typeof createTxnApi>[0])
@@ -185,14 +182,6 @@ export function assembleEngine(ctx: EngineContext): {
       list: workersApi.workerList,
       snapshot: workersApi.workerSnapshot,
       state: workersApi.workerState,
-    },
-    job: {
-      start: jobsApi.jobStart,
-      status: jobsApi.jobStatus,
-      collect: jobsApi.jobCollect,
-      kill: jobsApi.jobKill,
-      list: jobsApi.jobList,
-      wait: jobsApi.jobWait,
     },
     launchBlender: (o?: unknown) =>
       launchBlender((o || {}) as Parameters<typeof launchBlender>[0], {

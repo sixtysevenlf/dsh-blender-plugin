@@ -1,6 +1,6 @@
 // engine API 入口（server-compat 更名并拆分）
 import type { AddonClient } from '../../transport/probes.js'
-import type { JobRecord } from '../../execution/jobs/index.js'
+import type { JobRecord } from '../../services/jobs/model.js'
 import { createMetricsApi } from './metrics.js'
 import { createDoctorApi } from './doctor.js'
 import { createActApi } from './act.js'
@@ -41,8 +41,10 @@ export interface EngineApiDeps {
   TRAJ_OFF: boolean
   addon: AddonClient
   clearWorkerReaper: () => void
-  jobSnapshot: (j: JobRecord) => Record<string, unknown>
-  jobs: Map<string, JobRecord>
+  jobSnapshot?: (j: JobRecord) => Record<string, unknown>
+  jobs?: Map<string, JobRecord>
+  /** New single owner; present once the App wires its JobQueue into the engine. */
+  jobQueue?: { snapshot: () => JobRecord[] }
   killWorkers: () => void
   ledgerList: (limit?: number) => Array<Record<string, unknown>>
   ledgerState: () => Record<string, unknown>

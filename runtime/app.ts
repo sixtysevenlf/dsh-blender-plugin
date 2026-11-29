@@ -28,7 +28,7 @@ import {
 import type { RuntimeEnv } from './app-context.js'
 import type { AppContext } from './app-context.js'
 import type { EngineSurface } from './core/engine/index.js'
-import type { JobQueue } from './core/queue/manager.js'
+import type { JobQueue } from './services/jobs/queue.js'
 import type { AddonGateway, GatewayAddonClient } from './transport/addon-ws.js'
 import type { SelectionStoreView } from './http/host/index.js'
 import type { HttpRouteDeps } from './http/routes/deps.js'

@@ -7,7 +7,7 @@ import {
   RENDER_CACHE_MAX_ENTRY_BYTES,
   RenderCache,
   planRenderCache,
-} from '../../../runtime/core/queue/render-cache.js'
+} from '../../../runtime/services/jobs/render-cache.js'
 
 const roots: string[] = []
 

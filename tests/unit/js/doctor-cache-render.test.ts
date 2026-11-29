@@ -3,7 +3,7 @@ import { renderCacheDoctorView } from '../../../runtime/core/engine-api/doctor.j
 import {
   RENDER_CACHE_DEFAULTS,
   RENDER_CACHE_LIMIT_RANGES,
-} from '../../../runtime/core/queue/render-cache-key.js'
+} from '../../../runtime/services/jobs/render-cache-key.js'
 
 describe('doctor cache.render view', () => {
   it('reports field, raw value, range and the default actually used for every invalid value', () => {

@@ -16,8 +16,8 @@ import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
 import { wslToWin } from '../../config/platform.js'
 import type { Config } from '../../config/types.js'
-import { normalizeRenderCacheLimits } from '../queue/render-cache-key.js'
-import type { RenderCacheLimitIssue, RenderCacheLimits } from '../queue/render-cache-key.js'
+import { normalizeRenderCacheLimits } from '../../services/jobs/render-cache-key.js'
+import type { RenderCacheLimitIssue, RenderCacheLimits } from '../../services/jobs/render-cache-key.js'
 import { listConfiguredModelIds } from '../../vision/models.js'
 import { getHome } from '../../home.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
@@ -92,6 +92,7 @@ export async function statusView(
     addon,
     jobSnapshot,
     jobs,
+    jobQueue,
     ledgerList,
     ledgerState,
     runSnapshot,
@@ -128,9 +129,9 @@ export async function statusView(
     runs: Array.from(runs.values())
       .slice(-5)
       .map((r) => runSnapshot(r as Record<string, unknown>)),
-    jobs: Array.from(jobs.values())
+    jobs: (jobQueue ? jobQueue.snapshot() : jobs ? Array.from(jobs.values()) : [])
       .slice(-5)
-      .map((j) => jobSnapshot(j)),
+      .map((j) => (jobSnapshot ? jobSnapshot(j) : j)),
     ledger: Object.assign(
       {
         path: wslToWin(LEDGER),
