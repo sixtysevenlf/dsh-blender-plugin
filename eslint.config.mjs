@@ -350,6 +350,7 @@ export default defineConfig([
                       'runtime-launch',
                       'runtime-transport',
                       'runtime-vision',
+                      'runtime-capabilities',
                     ],
                   },
                 },
@@ -361,11 +362,21 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-display' } },
+              allow: {
+                to: { element: { types: ['runtime-capabilities'] } },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-display' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
             {
               from: { element: { type: 'runtime-execution' } },
-              allow: { to: { element: { types: ['runtime-core', 'runtime-transport'] } } },
+              allow: {
+                to: {
+                  element: { types: ['runtime-core', 'runtime-transport', 'runtime-capabilities'] },
+                },
+              },
             },
             {
               from: { element: { type: 'runtime-execution' } },
@@ -374,7 +385,16 @@ export default defineConfig([
             {
               from: { element: { type: 'runtime-gateway' } },
               allow: {
-                to: { element: { types: ['runtime-core', 'runtime-http', 'runtime-transport'] } },
+                to: {
+                  element: {
+                    types: [
+                      'runtime-core',
+                      'runtime-http',
+                      'runtime-transport',
+                      'runtime-capabilities',
+                    ],
+                  },
+                },
               },
             },
             {
@@ -391,7 +411,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-launch' } },
-              allow: { to: { element: { types: ['runtime-core'] } } },
+              allow: { to: { element: { types: ['runtime-core', 'runtime-capabilities'] } } },
             },
             {
               from: { element: { type: 'runtime-launch' } },
@@ -403,7 +423,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-vision' } },
-              allow: { to: { element: { types: ['runtime-core'] } } },
+              allow: { to: { element: { types: ['runtime-core', 'runtime-capabilities'] } } },
             },
             {
               from: { element: { type: 'runtime-vision' } },
