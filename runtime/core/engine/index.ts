@@ -100,7 +100,8 @@ export interface EngineSurface {
   vision?: EngineVisionDeps
 }
 
-import { assembleEngine, createEngineContext } from './assemble.js'
+import { createEngineContext } from './context.js'
+import { assembleEngine } from './assemble.js'
 import type { EngineVisionDeps } from '../engine-api/index.js'
 
 /**

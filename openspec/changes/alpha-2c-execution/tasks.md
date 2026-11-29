@@ -150,7 +150,7 @@
 
 ## 6. 显式 engine context
 
-- [ ] 6.1 新建 `runtime/core/engine/context.ts`：定义 `EngineContext` 与 `createEngineContext(input: EngineDepsInput)`；`EngineDepsInput` 接收 app 注入的 ledger/jobs/jobQueue/supervisor/vision 与配置，`EngineOptions` 只保留 addon/runtime 兜底；字段覆盖 addon/metrics/runtime/paths/config/flags/kernelBootstrap/pySource/ledger/jobs/workers/txn/preset/engineApi/dispatch/planDispatch/perfCall/vision/headless/supervisor。
+- [x] 6.1 新建 `runtime/core/engine/context.ts`：定义 `EngineContext` 与 `createEngineContext(input: EngineDepsInput)`；`EngineDepsInput` 接收 app 注入的 ledger/jobs/jobQueue/supervisor/vision 与配置，`EngineOptions` 只保留 addon/runtime 兜底；字段覆盖 addon/metrics/runtime/paths/config/flags/kernelBootstrap/pySource/ledger/jobs/workers/txn/preset/engineApi/dispatch/planDispatch/perfCall/vision/headless/supervisor。
   Scope: `runtime/core/engine/context.ts`、`runtime/core/engine/index.ts`
   Out: 不改工厂行为
   Verify: `npm run typecheck` 退出 0。

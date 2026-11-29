@@ -1,17 +1,8 @@
 // engine 装配：deps 上下文 + 各能力接线
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
-import { winToWsl } from '../../config/platform.js'
-import { createRuntimeEnv } from '../../app-context.js'
-import { getHome } from '../../home.js'
-import type { RuntimeEnv } from '../../app-context.js'
-import { createPySource, kernelBootstrap } from '../../kernel/python-source.js'
-import { isWsl } from '../../config/platform.js'
 import { launchBlender } from '../../launch/index.js'
 import { gatewayInstances } from '../../transport/addon-ws.js'
 import { createKernel } from '../kernel/index.js'
-import { createRenderState } from '../render-state.js'
 import { createDumpResult } from '../output/index.js'
 import { createLedger } from '../../execution/ledger/index.js'
 import { createTrajectory } from '../../execution/trajectory/index.js'
@@ -22,82 +13,8 @@ import { createEngineApi } from '../engine-api/index.js'
 import { createPlanCallInner } from '../dispatcher/index.js'
 import { createPlanDispatch } from '../plan-dispatch.js'
 import { createHeadlessRun } from '../../execution/headless/index.js'
-import type { EngineMetrics, EngineOptions, EngineSurface } from './index.js'
-import { createEngineMetrics, installAddonSend } from './lifecycle.js'
-import { createProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import { createVisionService } from '../../vision/service.js'
-import type { VisionService } from '../../vision/service.js'
-
-const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-export interface EngineContext {
-  addon: AddonClientType
-  E: Record<string, unknown>
-  metrics: EngineMetrics
-  readRenderFlag: () => unknown
-  runtime: RuntimeEnv
-  supervisor: ProcessSupervisor
-  vision: VisionService
-}
-
-export function createEngineContext(opts: EngineOptions = {}): EngineContext {
-  const addon = opts.addonClient
-  if (!addon) {
-    throw new Error('createEngine requires a Gateway addon client (3.1): no direct addon TCP path')
-  }
-  const runtime = opts.runtime || createRuntimeEnv()
-  const { paths, config } = runtime
-  const { RENDER_FLAG_WSL, RENDER_FLAG_WIN, RENDER_STALE_MS, readRenderFlag, clearRenderFlag } =
-    createRenderState(paths)
-  // 需要 Blender 主线程的命令（ping 不在内：它走 addon 服务器线程，渲染中照样可用）
-
-  const injected = new Set<string>()
-  const metrics = createEngineMetrics()
-  installAddonSend(addon, metrics, readRenderFlag)
-  const SESSION_NAME = String(process.env.DSH_SESSION || 'plugin-pid-' + process.pid)
-  const RESULTS_DIR = path.join(winToWsl(paths.WIN_TMP), 'results')
-  const E: Record<string, unknown> = {
-    addon,
-    injected,
-    metrics,
-    RENDER_FLAG_WIN,
-    RENDER_FLAG_WSL,
-    RENDER_STALE_MS,
-    readRenderFlag,
-    clearRenderFlag,
-    HERE: RUNTIME_DIR,
-    SESSION_NAME,
-    RESULTS_DIR,
-    config,
-    paths,
-    blenderExe: config.blenderExe,
-    winTmp: paths.WIN_TMP,
-    envSettings: paths.ENV_SETTINGS,
-    kernelBootstrap: kernelBootstrap({
-      winTmp: paths.WIN_TMP,
-      pyRoot: paths.PY_ROOT,
-      envSettings: paths.ENV_SETTINGS,
-      blenderExe: config.blenderExe,
-      isWsl: isWsl(),
-    }),
-  }
-  const pySource = createPySource({
-    pyRoot: paths.PY_ROOT,
-    blenderExe: config.blenderExe,
-    isWsl: isWsl(),
-  })
-  E.pyImportExpr = pySource.pyImportExpr
-  E.pyPreloadExpr = pySource.pyPreloadExpr
-  // One supervisor per engine (one engine per App). The Gateway builder injects
-  // the same instance into AppDeps; direct engine tests get their own instance.
-  const supervisor = opts.supervisor || createProcessSupervisor({ homeDir: getHome() })
-  const vision =
-    opts.vision ||
-    createVisionService({ homeDir: getHome(), config, supervisor })
-  E.supervisor = supervisor
-  return { addon, E, metrics, readRenderFlag, runtime, supervisor, vision }
-}
+import type { EngineSurface } from './index.js'
+import type { EngineContext } from './context.js'
 
 export function assembleEngine(ctx: EngineContext): {
   surface: EngineSurface
