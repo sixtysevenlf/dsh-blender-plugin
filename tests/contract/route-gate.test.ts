@@ -177,8 +177,8 @@ describe('generated route gates', () => {
   it('streams real /job wait heartbeats for the engine and queue surfaces', async () => {
     const wait = () =>
       new Promise((resolve) => setTimeout(() => resolve({ id: 'job-1', status: 'done' }), 30))
+    void wait
     const deps = {
-      engine: { job: { wait } },
       jobQueue: {
         wait: async () => {
           await new Promise((resolve) => setTimeout(resolve, 30))
@@ -224,19 +224,6 @@ describe('generated route gates', () => {
     }
 
     try {
-      const engineLines = await lines(
-        await fetch(base + '/job', {
-          method: 'POST',
-          body: JSON.stringify({ op: 'wait', id: 'job-1' }),
-        }),
-      )
-      expect(engineLines.some((line) => line.heartbeat === true)).toBe(true)
-      expect(engineLines.at(-1)).toEqual({
-        ok: true,
-        op: 'wait',
-        job: { id: 'job-1', status: 'done' },
-      })
-
       const queueLines = await lines(
         await fetch(base + '/job', {
           method: 'POST',

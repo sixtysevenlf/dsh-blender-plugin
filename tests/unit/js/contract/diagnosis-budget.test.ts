@@ -23,6 +23,7 @@ describe('first-call diagnosis budgets', () => {
       addon: 3000,
       bpy: 3000,
       queue: 3000,
+      vision: 3000,
       render: 3000,
       internal: 3000,
     })

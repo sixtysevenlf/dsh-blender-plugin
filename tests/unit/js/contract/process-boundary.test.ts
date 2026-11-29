@@ -89,10 +89,7 @@ describe('process-boundary scanner', () => {
     const report = scan(root)
     expect(report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status).toBe('allowed')
     expect(report.exemptions.map((x) => x.rel).sort()).toEqual([...probes].sort())
-    const names = report.violations.map((x) => x.rel)
-    // This list shrinks task by task; 3.1 only lists the unmigrated sites.
-    expect(names).toContain('runtime/launch/spawn.ts')
-    expect(names).toContain('runtime/vision/manager.ts')
-    expect(names).not.toContain('runtime/capabilities/process-supervisor.ts')
+    expect(report.violations).toEqual([])
+    expect(report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status).toBe('allowed')
   })
 })

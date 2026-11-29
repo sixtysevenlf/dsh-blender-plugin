@@ -82,7 +82,10 @@ describe('jobs executors', () => {
     const handle = executorApi.start(job('render', { outdir, file: 'C:/scene.blend' }))
     expect(handle.pid).toBe(8101)
     child.stdout.write('PASSES_DONE {"ok":true,"frames":1}\n')
-    fs.writeFileSync(path.join(outdir, 'frame_0001.png'), 'png')
+    const frame = path.join(outdir, 'frame_0001.png')
+    fs.writeFileSync(frame, 'png')
+    const future = new Date(Date.now() + 1000)
+    fs.utimesSync(frame, future, future)
     child.emit('close', 0, null)
     const result = await handle.done
     expect(result.exitCode).toBe(0)

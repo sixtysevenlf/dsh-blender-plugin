@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-29T16:57:56.623Z",
+  "generatedAt": "2026-11-29T17:29:52.525Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -811,6 +811,15 @@
       "classification": "formatting",
       "reason": "Doctor vision view assembles the status/install/model report fields in a fixed order.",
       "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/engine/assemble.ts",
+      "name": "assembleEngine",
+      "lines": 83,
+      "classification": "orchestration",
+      "reason": "Wires named engine factories from one explicit context; no business logic.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
