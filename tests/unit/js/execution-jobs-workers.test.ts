@@ -20,6 +20,7 @@ const { pyImportExpr } = createPySource({
 })
 import { createJobsApi } from '../../../runtime/execution/jobs/index.js'
 import { createWorkersApi } from '../../../runtime/execution/workers/index.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 // deterministic behaviour tests for runtime/execution/jobs.ts and
 // runtime/execution/workers.ts.
@@ -176,6 +177,21 @@ async function answerSocket(payload: Record<string, unknown> = {}): Promise<any>
   return req
 }
 
+/** A supervisor over the fake spawn: no real executable preflight, kill = fake close. */
+function testSupervisor(): any {
+  return createProcessSupervisor({
+    homeDir: mkTmp('supervisor'),
+    preflight: false,
+    killTreeImpl: async (pid: number) => {
+      const child = h.spawnCalls.find((c) => c.pid === pid)
+      if (!child) return
+      child.kill('SIGKILL')
+      child.signalCode = 'SIGKILL'
+      child.emit('close', null, 'SIGKILL')
+    },
+  })
+}
+
 function makeLedger(): any {
   const appended: any[] = []
   const runs = new Map<string, any>()
@@ -211,6 +227,7 @@ function makeJobs(overrides: Record<string, unknown> = {}): { api: any; ledger: 
     pyImportExpr,
     readScriptPath: vi.fn((p: unknown) => ({ win: String(p), wsl: String(p) })),
     ledger,
+    supervisor: testSupervisor(),
   }
   Object.assign(deps, overrides)
   const api: any = createJobsApi(deps as any)
@@ -225,6 +242,7 @@ function makeWorkers(): any {
     config: testConfig(),
     metrics: h.metrics,
     pyImportExpr,
+    supervisor: testSupervisor(),
   } as any)
 }
 
@@ -420,13 +438,14 @@ describe('jobs', () => {
     expect(r.fromLedger).toBe(false)
   })
 
-  it('job timeout kills the child (deterministic fake timers, no sleep)', () => {
+  it('job timeout kills the child (deterministic fake timers, no sleep)', async () => {
     vi.useFakeTimers()
     const { api } = makeJobs()
     const outdir = mkTmp('timeout')
     const snap: any = api.jobStart({ outdir, timeoutMs: 1000 })
     const child = lastSpawn()
-    vi.advanceTimersByTime(1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
     expect((api.jobStatus(snap.id) as any).status).toBe('killed')
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
   })
@@ -766,6 +785,7 @@ describe('workers', () => {
     const crashed = lastSpawn()
     crashed.exitCode = 1
     crashed.emit('close', 1, null)
+    await flush()
 
     const running: Promise<any> = api.workerExec('print(1)', 5000, null, 'default')
     await flush()

@@ -63,5 +63,6 @@ export function prepareHeadlessOptions(opts: HeadlessOpts, deps: HeadlessDeps): 
     pre,
     gpuPre,
     timeoutMs,
+    supervisor: deps.supervisor,
   }
 }

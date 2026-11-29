@@ -32,6 +32,7 @@ const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
 
 const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 class FakeChild extends EventEmitter {
   pid = 4242
@@ -71,6 +72,14 @@ function makeHarness(tmp: string): Harness {
     pyImportExpr,
     readScriptPath: (p: unknown) => ({ win: String(p), wsl: String(p) }),
     runs,
+    supervisor: createProcessSupervisor({
+      homeDir: tmp,
+      preflight: false,
+      killTreeImpl: async () => {
+        const child = H.spawn.mock.results.at(-1)?.value as FakeChild | undefined
+        child?.kill('SIGKILL')
+      },
+    }),
   } as unknown as Parameters<typeof createHeadlessRun>[0]
   return { deps, ledger, metrics, runs }
 }

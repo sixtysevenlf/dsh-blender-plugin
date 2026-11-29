@@ -30,6 +30,8 @@ import { createRuntimeConfigStore } from '../../vision/runtime-config.js'
 import { createVisionManager } from '../../vision/manager.js'
 import { createVisionDispatch } from '../../vision/dispatch.js'
 import { DEFAULT_INSTALL_TIMEOUTS, createVisionInstaller } from '../../vision/installer.js'
+import { createProcessSupervisor } from '../../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -39,6 +41,7 @@ export interface EngineContext {
   metrics: EngineMetrics
   readRenderFlag: () => unknown
   runtime: RuntimeEnv
+  supervisor: ProcessSupervisor
 }
 
 export function createEngineContext(opts: EngineOptions = {}): EngineContext {
@@ -89,7 +92,11 @@ export function createEngineContext(opts: EngineOptions = {}): EngineContext {
   })
   E.pyImportExpr = pySource.pyImportExpr
   E.pyPreloadExpr = pySource.pyPreloadExpr
-  return { addon, E, metrics, readRenderFlag, runtime }
+  // One supervisor per engine (one engine per App). The Gateway builder injects
+  // the same instance into AppDeps; direct engine tests get their own instance.
+  const supervisor = opts.supervisor || createProcessSupervisor({ homeDir: getHome() })
+  E.supervisor = supervisor
+  return { addon, E, metrics, readRenderFlag, runtime, supervisor }
 }
 
 export function assembleEngine(ctx: EngineContext): {
@@ -191,6 +198,7 @@ export function assembleEngine(ctx: EngineContext): {
       launchBlender((o || {}) as Parameters<typeof launchBlender>[0], {
         paths: runtime.paths,
         config: runtime.config,
+        supervisor: ctx.supervisor,
         instanceCount: () =>
           (gatewayInstances(addon) || []).filter((instance) => instance.ready).length,
       }),

@@ -18,6 +18,8 @@ import { gatewayInstances } from '../transport/addon-handshake.js'
 import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { AddonClient } from '../transport/probes.js'
 import type { AddonGatewayOptions } from '../transport/addon-ws.js'
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import { getHome } from '../home.js'
 
 export interface BuildGatewayOptions extends AddonGatewayOptions {
   runtime: RuntimeEnv
@@ -77,7 +79,15 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     onEvent: addonEventSink(opts, registryRef),
   })
   const addonClient = new GatewayAddonClient(addonGateway)
-  const engine = createEngine({ addonClient: addonClient as unknown as AddonClient, runtime })
+  // One supervisor per App: it owns this App's children and pid table. Startup
+  // reaps only children left by a previous Gateway that used the same home.
+  const supervisor = createProcessSupervisor({ homeDir: getHome() })
+  void supervisor.reapOrphans().catch(() => undefined)
+  const engine = createEngine({
+    addonClient: addonClient as unknown as AddonClient,
+    runtime,
+    supervisor,
+  })
   const sessions = new SessionRegistry(
     () =>
       (gatewayInstances(addonClient) || []).map((x) => ({
@@ -104,6 +114,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     runtimeEnv: runtime,
     engine,
     jobQueue,
+    supervisor,
     addonGateway,
     addonClient,
     sessions,

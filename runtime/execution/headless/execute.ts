@@ -48,10 +48,13 @@ export async function executeHeadless(input: {
     runRec,
     logStreams,
     p.blenderExe,
+    p.supervisor,
   )
   const logsClosed = closeHeadlessLogStreams(logStreams)
   const ms = Date.now() - t0
-  if (res.spawnErr) {
+  // A timeout is a normal terminal result, not a missing executable: classifyFailure()
+  // turns it into status=timeout. Only a spawn-level failure without a timeout is config.
+  if (res.spawnErr && !res.timedOut) {
     await logsClosed
     const msg =
       '起不来 Blender 进程（' +

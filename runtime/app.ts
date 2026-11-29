@@ -34,6 +34,7 @@ import type { SelectionStoreView } from './http/host/index.js'
 import type { HttpRouteDeps } from './http/routes/deps.js'
 import type { HttpState } from './http/state.js'
 import type { GatewayOwner } from './gateway/owner.js'
+import type { ProcessSupervisor } from './capabilities/process-supervisor.js'
 
 export interface CreateAppDeps {
   runtimeEnv: RuntimeEnv
@@ -43,6 +44,8 @@ export interface CreateAppDeps {
   addonClient: GatewayAddonClient
   selectionStore?: SelectionStoreView
   sessions?: SessionRegistry
+  /** One supervisor per App; owns child processes and the per-instance pid table. */
+  supervisor?: ProcessSupervisor
   port: number
   host: string
   homeLayout: AppContext['homeLayout']
@@ -64,6 +67,7 @@ export interface App {
   engine: EngineSurface
   sessionRegistry: SessionRegistry
   jobQueue: JobQueue
+  supervisor?: ProcessSupervisor
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
 }
@@ -259,6 +263,7 @@ export function createApp(deps: CreateAppDeps): App {
     engine,
     sessionRegistry: sessions,
     jobQueue,
+    supervisor: deps.supervisor,
     addonGateway,
     addonClient,
     start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),

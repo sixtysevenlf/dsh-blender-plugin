@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { availabilityFailure } from '#shared/protocol/availability.js'
 import type { AvailabilityFailure } from '#shared/protocol/availability.js'
@@ -27,8 +28,8 @@ export interface ProcessSpec {
   detached?: boolean
   /** Unref a detached GUI process so the Gateway can exit. */
   unref?: boolean
-  /** `ignore` keeps stdout/stderr empty (GUI launch). */
-  stdio?: 'pipe' | 'ignore'
+  /** `ignore` keeps stdout/stderr empty (GUI launch); `pipe-all` also pipes stdin. */
+  stdio?: 'pipe' | 'ignore' | 'pipe-all'
 }
 
 export interface ProcessResult {
@@ -45,6 +46,14 @@ export interface ProcessHandle {
   pid: number | null
   done: Promise<ProcessResult>
   cancel: () => Promise<void>
+  /**
+   * Resolves with the spawn failure (ENOENT/EACCES/preflight) or null once the
+   * child was spawned. Lets a detached launch report an async 'error' without
+   * waiting for the process to exit.
+   */
+  spawnFailure: Promise<AvailabilityFailure | null>
+  /** Raw child for callers that own a stream protocol (vision/display); kill via cancel. */
+  child?: ChildProcess
 }
 
 export interface ProcessSupervisor {
@@ -63,6 +72,8 @@ export interface ProcessSupervisorOptions {
   platform?: NodeJS.Platform
   now?: () => number
   supervisorId?: string
+  /** Skip executable preflight (tests that inject a fake spawn). */
+  preflight?: boolean
 }
 
 type SpawnLike = (
@@ -99,6 +110,8 @@ interface RunState {
   spawnError: unknown
   timer: NodeJS.Timeout | null
   resolveDone: (result: ProcessResult) => void
+  resolveSpawn: (failure: AvailabilityFailure | null) => void
+  spawnResolved: boolean
 }
 
 function failure(
@@ -184,6 +197,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
   private readonly platform: NodeJS.Platform
   private readonly now: () => number
   private readonly pidFile: string
+  private readonly checkPreflight: boolean
   private readonly pids = new Map<number, PidEntry>()
   private readonly handles = new Set<ProcessHandle>()
   private closed = false
@@ -195,6 +209,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
     this.platform = opts.platform || process.platform
     this.now = opts.now || (() => Date.now())
     this.supervisorId = opts.supervisorId || randomUUID()
+    this.checkPreflight = opts.preflight !== false
     this.pidFile = path.join(
       this.homeDir,
       'state',
@@ -207,7 +222,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
 
   start(spec: ProcessSpec): ProcessHandle {
     if (this.closed) return this.failedHandle('supervisor_closed', 'The supervisor is disposed.')
-    const preflightFailure = preflight(spec.command, spec.cwd)
+    const preflightFailure = this.checkPreflight ? preflight(spec.command, spec.cwd) : null
     if (preflightFailure) {
       const result: ProcessResult = {
         code: null,
@@ -218,7 +233,12 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
         stderr: '',
         failure: preflightFailure,
       }
-      return { pid: null, done: Promise.resolve(result), cancel: async () => {} }
+      return {
+        pid: null,
+        done: Promise.resolve(result),
+        cancel: async () => {},
+        spawnFailure: Promise.resolve(preflightFailure),
+      }
     }
     const state = this.spawnRun(spec)
     if (!state.settled) this.attachRun(state)
@@ -228,8 +248,12 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
   /** Spawn, register the pid and build the cancel handle. No listeners yet. */
   private spawnRun(spec: ProcessSpec): RunState {
     let resolveDone!: (result: ProcessResult) => void
+    let resolveSpawn!: (failure: AvailabilityFailure | null) => void
     const done = new Promise<ProcessResult>((resolve) => {
       resolveDone = resolve
+    })
+    const spawnFailure = new Promise<AvailabilityFailure | null>((resolve) => {
+      resolveSpawn = resolve
     })
     const state: RunState = {
       spec,
@@ -244,10 +268,13 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       spawnError: null,
       timer: null,
       resolveDone,
+      resolveSpawn,
+      spawnResolved: false,
     }
     const handle: ProcessHandle = {
       pid: null,
       done,
+      spawnFailure,
       cancel: async () => {
         if (state.settled) return
         state.canceled = true
@@ -271,7 +298,12 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       state.child = this.spawnImpl(spec.command, spec.args, {
         cwd: spec.cwd,
         env: spec.env,
-        stdio: spec.stdio === 'ignore' ? 'ignore' : ['ignore', 'pipe', 'pipe'],
+        stdio:
+          spec.stdio === 'ignore'
+            ? 'ignore'
+            : spec.stdio === 'pipe-all'
+              ? ['pipe', 'pipe', 'pipe']
+              : ['ignore', 'pipe', 'pipe'],
         detached: spec.detached === undefined ? this.platform !== 'win32' : spec.detached,
         windowsHide: true,
       })
@@ -281,6 +313,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       return state
     }
     handle.pid = state.child.pid ?? null
+    handle.child = state.child as unknown as ChildProcess
     if (handle.pid !== null) {
       this.pids.set(handle.pid, {
         pid: handle.pid,
@@ -290,6 +323,8 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       this.writePidFile()
     }
     this.handles.add(handle)
+    state.spawnResolved = true
+    state.resolveSpawn(null)
     return state
   }
 
@@ -316,8 +351,9 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
     })
     child.on('error', (e: unknown) => {
       state.spawnError = e
-      // 'close' normally follows 'error'; if it does not, do not leak the timer.
-      if (child.pid === undefined || child.pid === null) this.finishRun(state, null, null)
+      // 'close' normally follows 'error', but it is not guaranteed (and a test double may
+      // only emit 'error'). The error is terminal for the run; a later close is ignored.
+      this.finishRun(state, null, null)
     })
     child.on('close', (...args: unknown[]) => {
       const code = typeof args[0] === 'number' ? args[0] : null
@@ -391,6 +427,10 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
               { command: state.spec.command, code: codeName || 'ENOENT' },
             )
     }
+    if (!state.spawnResolved) {
+      state.spawnResolved = true
+      state.resolveSpawn(resultFailure)
+    }
     state.resolveDone({
       code,
       signal,
@@ -449,7 +489,12 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       stderr: '',
       failure: failure(code, message, 'Fix the supervisor/configuration error, then retry.'),
     }
-    return { pid: null, done: Promise.resolve(result), cancel: async () => {} }
+    return {
+      pid: null,
+      done: Promise.resolve(result),
+      cancel: async () => {},
+      spawnFailure: Promise.resolve(result.failure),
+    }
   }
 
   private defaultKillTree(pid: number): Promise<void> {
@@ -529,4 +574,29 @@ function spawnLike(
 
 export function createProcessSupervisor(opts: ProcessSupervisorOptions): ProcessSupervisor {
   return new LocalProcessSupervisor(opts)
+}
+
+/**
+ * Compatibility view for records that still type a child as ChildProcess
+ * (job/worker/headless kill and liveness). `kill` delegates to cancel; the
+ * exit fields settle with the supervised result.
+ */
+export function processChildShim(handle: ProcessHandle): ChildProcess {
+  const shim: Record<string, unknown> = {
+    pid: handle.pid,
+    exitCode: null,
+    signalCode: null,
+    kill: () => {
+      void handle.cancel().catch(() => undefined)
+      return true
+    },
+    on: () => shim,
+    once: () => shim,
+    removeListener: () => shim,
+  }
+  void handle.done.then((result) => {
+    shim.exitCode = result.code
+    shim.signalCode = result.signal
+  })
+  return shim as unknown as ChildProcess
 }

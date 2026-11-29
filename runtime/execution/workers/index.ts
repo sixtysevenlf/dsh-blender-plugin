@@ -19,6 +19,7 @@ export function createWorkersApi(E: WorkersDeps) {
     pyImportExpr: E.pyImportExpr,
     WORKERS: new Map<string, WorkerRecord>(),
     WORKER_PORT: Number(process.env.DSH_BLENDER_WORKER_PORT) || E.config.workerPort || 9879,
+    supervisor: E.supervisor,
   }
   const { metrics } = ctx
   const start = (opts: Record<string, unknown> = {}, nameArg?: unknown) =>

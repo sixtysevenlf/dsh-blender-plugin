@@ -26,20 +26,24 @@ export function startJob(
   so.on('error', () => {})
   se.on('error', () => {})
   const j = buildJobRecord(p)
-  const { child, stopHb } = spawnJobChild(d, j, p, so, se, opts)
-  child.on('close', (code, sig) => {
+  const { handle, stopHb } = spawnJobChild(d, j, p, so, se, opts)
+  void handle.done.then((result) => {
     if (j.timer) clearTimeout(j.timer)
     stopHb()
-    j.exitCode = code
-    j.signal = sig
+    j.exitCode = result.code
+    j.signal = result.signal
     j.finishedAt = Date.now()
-    if (j.status !== 'killed') j.status = code === 0 ? 'done' : 'failed'
+    if (result.timedOut) {
+      j.status = 'killed'
+    } else {
+      if (result.failure) {
+        j.status = 'failed'
+        j.lastException = result.failure.root_cause
+      }
+      if (j.status !== 'failed') j.status = result.code === 0 ? 'done' : 'failed'
+    }
     collectJobOutputs(j, p)
     persistJobResult(d, j, p, opts)
-  })
-  child.on('error', (e) => {
-    j.status = 'failed'
-    j.lastException = errorMessage(e)
   })
   return jobSnapshot(j, d.E.paths.WIN_TMP)
 }

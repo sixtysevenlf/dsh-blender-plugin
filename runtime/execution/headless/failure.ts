@@ -45,10 +45,11 @@ export function classifyFailure(
   lastException: string | null,
 ): FailureClass {
   // ---- v0.9.1（93-A4）：失败语义分档 —— "客户端超时"不等于"任务失败"，且要能按 runId 回收
-  return res.spawnErr
-    ? 'blender_exe_missing'
-    : res.timedOut
-      ? 'timeout'
+  // A supervisor timeout carries a failure object too; timeout must win over spawnErr.
+  return res.timedOut
+    ? 'timeout'
+    : res.spawnErr
+      ? 'blender_exe_missing'
       : gpuFailed
         ? 'gpu_required_missing'
         : res.exitCode !== 0

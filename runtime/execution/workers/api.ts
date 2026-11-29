@@ -1,6 +1,7 @@
 // worker 登记与单次请求
 import net from 'node:net'
 import type { ChildProcess } from 'node:child_process'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 export interface WorkersDeps {
   kernelBootstrap: string
@@ -10,6 +11,7 @@ export interface WorkersDeps {
   metrics: { workerStarts: number; workerExecs: number; [k: string]: unknown }
   /** 地址 → 一行 sys.path + import（worker boot 文件用）。 */
   pyImportExpr: (addr: string) => string
+  supervisor?: ProcessSupervisor
 }
 
 export interface WorkerRecord {
@@ -37,6 +39,7 @@ export interface WorkersCtx {
   pyImportExpr: (addr: string) => string
   WORKERS: Map<string, WorkerRecord>
   WORKER_PORT: number
+  supervisor?: ProcessSupervisor
 }
 
 export function workerKey(n: unknown): string {

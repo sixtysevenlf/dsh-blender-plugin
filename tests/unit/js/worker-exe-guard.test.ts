@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pkgPath } from '../../helpers/pkg'
 
@@ -102,6 +104,13 @@ afterEach(() => {
   h.spawnCalls.length = 0
 })
 
+/** The supervisor preflights the executable, so the configured path must exist. */
+function fakeBlenderExe(): string {
+  const file = path.join(os.tmpdir(), 'dsh-fake-blender-' + String(process.pid) + '.exe')
+  fs.writeFileSync(file, '')
+  return file
+}
+
 describe('assertBlenderExe precheck', () => {
   it('rejects a null exe with blender_exe_missing and an executable hint', async () => {
     const { assertBlenderExe } = await loadWorkerStart(null, 'not-found')
@@ -153,12 +162,13 @@ describe('workerStart exe guard', () => {
   })
 
   it('still spawns normally when BLENDER_EXE is configured', async () => {
-    const { workerStart } = await loadWorkerStart('C:/fake/blender.exe', 'config')
+    const exe = fakeBlenderExe()
+    const { workerStart } = await loadWorkerStart(exe, 'config')
     const ctx = workCtx()
     const started: Promise<any> = workerStart(ctx, { warmup: false })
     expect(h.spawnCalls).toHaveLength(1)
     const child = h.spawnCalls[0]
-    expect(child.exe).toBe('C:/fake/blender.exe')
+    expect(child.exe).toBe(exe)
     expect(child.args).toEqual(
       expect.arrayContaining([
         '-b',
@@ -185,7 +195,7 @@ describe('workerStart exe guard', () => {
     const guard =
       /assertBlenderExe\(\s*ctx\.blenderExe\s*,\s*blenderExeSource\(ctx\.config\)\s*\)/.exec(src)
     const bootFile = /const\s+bootWin\s*=\s*prepareBootFile\(/.exec(src)
-    const spawn = /spawn\(\s*ctx\.blenderExe\s+as\s+string/.exec(src)
+    const spawn = /startWorkerProcess\(ctx,\s*w,\s*args/.exec(src)
     for (const m of [earlyReturn, guard, bootFile, spawn]) expect(m).toBeTruthy()
     expect(guard!.index).toBeGreaterThan(earlyReturn!.index)
     expect(bootFile!.index).toBeGreaterThan(guard!.index)

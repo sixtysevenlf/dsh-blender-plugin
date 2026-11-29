@@ -3,6 +3,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { winToWsl, wslToWin } from '../config/platform.js'
 import type { RuntimePaths } from '../app-context.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { Config } from '../config/types.js'
 import { readJsonSafe } from '../proc_env.js'
 import { tryLaunchAgent } from './resolve.js'
@@ -18,6 +19,7 @@ export interface LaunchDeps {
   instanceCount?: () => number
   paths: RuntimePaths
   config: Config
+  supervisor: ProcessSupervisor
 }
 
 interface LaunchContext {
@@ -180,12 +182,16 @@ async function runSpawnedBlender(
   ctx: LaunchContext,
   plan: LaunchPlan,
   exe: string,
+  supervisor: ProcessSupervisor,
 ): Promise<Record<string, unknown>> {
-  const { child, spawnErrRef } = spawnDetachedBlender(exe, plan.args, plan.childEnv)
-  let spawnErr = spawnErrRef.value
+  const { handle, spawnFailure } = spawnDetachedBlender(
+    exe,
+    plan.args,
+    plan.childEnv,
+    supervisor,
+  )
+  const spawnErr = await spawnFailure
   const listening = spawnErr ? false : await waitForGatewayInstance(ctx)
-  // spawn 的异步 'error' 可能在等待期间才到
-  if (!spawnErr) spawnErr = spawnErrRef.value
   if (spawnErr) {
     return Object.assign({}, ctx.base, {
       ok: false,
@@ -193,13 +199,13 @@ async function runSpawnedBlender(
       already: false,
       waitedMs: Date.now() - ctx.started,
       steps: ctx.steps,
-      pid: child ? child.pid : null,
+      pid: handle.pid,
       error: '起不来 Blender 进程（' + exe + '）：' + spawnErrorText(spawnErr),
       hint: '可能是路径不存在 / 不可执行 / 不是 Windows 可执行文件。设 DSH_BLENDER_EXE 指到真的 blender.exe（WSL 形如 /mnt/d/.../blender.exe）',
     })
   }
   ctx.steps.push(
-    '已 spawn ' + exe + ' pid=' + String(child ? child.pid : null) + '（detached，与后端进程解耦）',
+    '已 spawn ' + exe + ' pid=' + String(handle.pid) + '（detached，与后端进程解耦）',
   )
   const boot = readJsonSafe(ctx.statusWsl)
   const addonIssue = bootAddonIssue(boot)
@@ -217,7 +223,7 @@ async function runSpawnedBlender(
     already: false,
     listening: listening,
     instances: readyInstanceCount(ctx),
-    pid: child ? child.pid : null,
+    pid: handle.pid,
     waitedMs: Date.now() - ctx.started,
     steps: ctx.steps,
     boot: boot,
@@ -252,5 +258,5 @@ export async function launchBlender(
   // 先做一次能做的存在性检查（/mnt/... 这类 WSL 可见路径；Windows 原生路径查不了，交给下面的异步 error）
   if (ctx.exe.charAt(0) === '/' && !fs.existsSync(ctx.exe))
     return missingBlenderPathResult(ctx, ctx.exe)
-  return runSpawnedBlender(ctx, plan, ctx.exe)
+  return runSpawnedBlender(ctx, plan, ctx.exe, deps.supervisor)
 }

@@ -1,7 +1,6 @@
 // 作业子进程 spawn 与输出接线
 import fs from 'node:fs'
-import { spawn } from 'node:child_process'
-import type { ChildProcess, SpawnOptions } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { assertBlenderExe, blenderExeSource } from '../../exe-guard.js'
 import { makeStageScanner, startHeartbeat } from '../../../core/progress.js'
 import { baseChildEnv, withWslEnv } from '../../../proc_env.js'
@@ -9,6 +8,12 @@ import { wslToWin } from '../../../config/platform.js'
 import type { JobRecord } from '../types.js'
 import type { PreparedJob } from '../script/index.js'
 import type { JobStartDeps } from './index.js'
+import {
+  createProcessSupervisor,
+  processChildShim,
+} from '../../../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../../../capabilities/process-supervisor.js'
+import { getHome } from '../../../home.js'
 
 export function spawnJobChild(
   d: JobStartDeps,
@@ -17,45 +22,45 @@ export function spawnJobChild(
   so: fs.WriteStream,
   se: fs.WriteStream,
   opts: Record<string, unknown>,
-): { child: ChildProcess; stopHb: () => void } {
+): { handle: ReturnType<ProcessSupervisor['start']>; child: ChildProcess; stopHb: () => void } {
   const jobs = d.jobs
   // job 与 worker 共用预检；为空时立即抛 blender_exe_missing，
   // 不再让 spawn(null) 抛 Node 的原始 TypeError（路由/工具层拿不到可执行指引）。
   assertBlenderExe(d.E.blenderExe, blenderExeSource(d.E.config), 'blender_run op=start')
-  const spawnOpts: SpawnOptions = {
-    env: withWslEnv(
-      baseChildEnv(Object.assign({}, p.envPairs)),
-      opts.env as Record<string, unknown> | undefined,
-    ),
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: false,
-    windowsHide: true,
-  }
-  const child: ChildProcess = spawn(d.E.blenderExe as string, p.args, spawnOpts)
-  j.child = child
-  j.pid = child.pid
+  const supervisor =
+    d.E.supervisor || createProcessSupervisor({ homeDir: getHome() })
   // v0.9.3：stage 扫描 + 行数/字节计数（stdout 仍然 pipe 到日志文件）
   const scanOut = makeStageScanner(j),
     scanErr = makeStageScanner(j)
-  if (child.stdout)
-    child.stdout.on('data', (d: Buffer) => {
+  const handle = supervisor.start({
+    command: d.E.blenderExe as string,
+    args: p.args,
+    env: withWslEnv(
+      baseChildEnv(Object.assign({}, p.envPairs)),
+      opts.env as Record<string, unknown> | undefined,
+    ) as NodeJS.ProcessEnv,
+    timeoutMs: p.timeoutMs,
+    logCap: 262144,
+    onStdout: (text) => {
       try {
-        j.logBytes = (j.logBytes || 0) + d.length
-        scanOut(d.toString('utf8'))
+        j.logBytes = (j.logBytes || 0) + Buffer.byteLength(text)
+        scanOut(text)
+        so.write(text)
       } catch (e) {
         /* ignore */
       }
-    })
-  if (child.stderr)
-    child.stderr.on('data', (d: Buffer) => {
+    },
+    onStderr: (text) => {
       try {
-        scanErr(d.toString('utf8'))
+        scanErr(text)
+        se.write(text)
       } catch (e) {
         /* ignore */
       }
-    })
-  if (child.stdout) child.stdout.pipe(so)
-  if (child.stderr) child.stderr.pipe(se)
+    },
+  })
+  j.child = processChildShim(handle)
+  j.pid = handle.pid
   jobs.set(p.id, j)
   if (jobs.size > 20) {
     const k = jobs.keys().next().value
@@ -78,12 +83,9 @@ export function spawnJobChild(
     stdoutLog: wslToWin(p.outPath),
     stderrLog: wslToWin(p.errPath),
   })
-  j.timer = setTimeout(() => {
-    j.status = 'killed'
-    try {
-      child.kill('SIGKILL')
-    } catch (e) {}
-  }, p.timeoutMs)
+  // The supervisor owns the timeout kill tree; the job status is set from
+  // handle.done in start/index.ts (timedOut -> killed, preserving the old view).
+  j.timer = null
   const stopHb = startHeartbeat(j, p.dir)
-  return { child, stopHb }
+  return { handle, child: j.child, stopHb }
 }

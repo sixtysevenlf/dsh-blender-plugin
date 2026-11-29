@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { PathWarning } from '../../core/evidence.js'
 import type { LedgerApi } from '../ledger/index.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 export interface JobsDeps {
   kernelBootstrap: string
@@ -17,6 +18,8 @@ export interface JobsDeps {
   pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
   ledger?: LedgerApi
+  /** App supervisor; a direct engine test may omit it and get a local instance. */
+  supervisor?: ProcessSupervisor
 }
 
 export interface JobRecord extends StageRecord {

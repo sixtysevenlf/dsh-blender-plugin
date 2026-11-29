@@ -2,6 +2,7 @@ import type { RuntimePaths } from '../../app-context.js'
 import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 export interface HeadlessOpts {
   [k: string]: unknown
@@ -43,6 +44,7 @@ export interface HeadlessDeps {
   pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
   runs: Map<string, HeadlessRunRec>
+  supervisor?: ProcessSupervisor
 }
 
 export interface ScriptFileInfo {
@@ -78,4 +80,5 @@ export interface PreparedHeadless {
   pre: string
   gpuPre: string
   timeoutMs: number
+  supervisor?: ProcessSupervisor
 }

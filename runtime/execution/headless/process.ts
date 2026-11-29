@@ -1,12 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
 import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config/platform.js'
 import { makeStageScanner } from '../../core/progress.js'
 import { errorMessage } from '../../core/json.js'
 import type { HeadlessRunRec, SpawnResult } from './types.js'
+import {
+  createProcessSupervisor,
+  processChildShim,
+} from '../../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
+import { getHome } from '../../home.js'
 
 export interface HeadlessLogStreams {
   logs: HeadlessRunRec['logs']
@@ -58,95 +62,59 @@ export async function spawnHeadless(
   runRec: HeadlessRunRec,
   streams: HeadlessLogStreams,
   blenderExe: string | null,
+  supervisorArg?: ProcessSupervisor,
 ): Promise<SpawnResult> {
-  return new Promise<SpawnResult>((resolve) => {
-    let so = '',
-      se = ''
-    let exitCode: number | null = null
-    let signal: NodeJS.Signals | null = null
-    let spawnErr: Error | null = null
-    let timedOut = false
-    const CAP = 262144
-    let child: ChildProcess | null
-    const { soStream, seStream } = streams
-    try {
-      child = spawn(blenderExe as string, args, {
-        env: childEnv,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
-      runRec.child = child
-      runRec.pid = child.pid
-    } catch (e) {
-      return resolve({
-        so: so,
-        se: se,
-        exitCode: null,
-        signal: null,
-        spawnErr: e instanceof Error ? e : new Error(errorMessage(e)),
-        timedOut: false,
-      })
-    }
-    // v0.9.3：stage 心跳扫描 + 增量落盘（run 运行期间 op=status.stage / 日志就有内容）
-    const scanOut = makeStageScanner(runRec),
-      scanErr = makeStageScanner(runRec)
-    const push = (buf: Buffer, which: string): void => {
-      const t = buf.toString('utf8')
-      if (which === 'o') {
-        so += t
-        if (so.length > CAP) so = so.slice(-CAP)
-        scanOut(t)
-        try {
-          if (soStream) soStream.write(t)
-        } catch (e) {
-          /* ignore */
-        }
-      } else {
-        se += t
-        if (se.length > CAP) se = se.slice(-CAP)
-        scanErr(t)
-        try {
-          if (seStream) seStream.write(t)
-        } catch (e) {
-          /* ignore */
-        }
-      }
-    }
-    const proc = child
-    if (!proc)
-      return resolve({
-        so: so,
-        se: se,
-        exitCode: null,
-        signal: null,
-        spawnErr: new Error('spawn 未返回进程'),
-        timedOut: false,
-      })
-    proc.stdout?.on('data', (d: Buffer) => push(d, 'o'))
-    proc.stderr?.on('data', (d: Buffer) => push(d, 'e'))
-    proc.on('error', (e) => {
-      spawnErr = e
-    })
-    const timer = setTimeout(() => {
-      timedOut = true
+  let so = '',
+    se = ''
+  const CAP = 262144
+  const { soStream, seStream } = streams
+  // v0.9.3：stage 心跳扫描 + 增量落盘（run 运行期间 op=status.stage / 日志就有内容）
+  const scanOut = makeStageScanner(runRec),
+    scanErr = makeStageScanner(runRec)
+  const push = (text: string, which: 'o' | 'e'): void => {
+    if (which === 'o') {
+      so = (so + text).slice(-CAP)
+      scanOut(text)
       try {
-        proc.kill('SIGKILL')
+        if (soStream) soStream.write(text)
       } catch (e) {
         /* ignore */
       }
-    }, timeoutMs)
-    proc.on('close', (code, sig) => {
-      clearTimeout(timer)
-      exitCode = code
-      signal = sig
-      resolve({
-        so: so,
-        se: se,
-        exitCode: exitCode,
-        signal: signal,
-        spawnErr: spawnErr,
-        timedOut: timedOut,
-      })
-    })
+    } else {
+      se = (se + text).slice(-CAP)
+      scanErr(text)
+      try {
+        if (seStream) seStream.write(text)
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }
+  const supervisor = supervisorArg || createProcessSupervisor({ homeDir: getHome() })
+  const handle = supervisor.start({
+    command: blenderExe as string,
+    args,
+    env: childEnv,
+    timeoutMs,
+    logCap: CAP,
+    onStdout: (text) => push(text, 'o'),
+    onStderr: (text) => push(text, 'e'),
   })
+  runRec.child = processChildShim(handle)
+  runRec.pid = handle.pid
+  const result = await handle.done
+  let spawnErr: Error | null = null
+  if (result.failure) {
+    spawnErr = new Error(result.failure.root_cause) as Error & { code?: string }
+    const code = result.failure.evidence.code
+    if (typeof code === 'string') (spawnErr as Error & { code?: string }).code = code
+  }
+  return {
+    so,
+    se,
+    exitCode: result.code,
+    signal: result.signal,
+    spawnErr,
+    timedOut: result.timedOut,
+  }
 }

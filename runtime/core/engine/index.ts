@@ -5,6 +5,7 @@ import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createJobsApi } from '../../execution/jobs/index.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -60,6 +61,8 @@ export interface EngineOptions {
   addonClient?: AddonClientType
   /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
   runtime?: RuntimeEnv
+  /** One supervisor per App; created by the Gateway builder and shared by launch/worker/job/headless. */
+  supervisor?: ProcessSupervisor
   [k: string]: unknown
 }
 
