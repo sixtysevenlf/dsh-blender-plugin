@@ -177,7 +177,7 @@
   Out: 不删旧矩阵
   Verify: `node scripts/test.mjs integration -- tests/integration/js/routes/declaration.test.ts` 退出 0，声明行数 29。
 
-- [ ] 7.2 新增 `gate.test.ts`（lease/session/caller/CORS）与 `success.test.ts`（normal/invalid input/error mapping），覆盖 success 87 + gate 58 = 145 行；declaration 的 29 条 metadata 另算，不再写 116。每行的断言从旧文件逐条搬，不放宽。
+- [x] 7.2 新增 `gate.test.ts`（lease/session/caller/CORS）与 `success.test.ts`（normal/invalid input/error mapping），覆盖 success 87 + gate 58 = 145 行；declaration 的 29 条 metadata 另算，不再写 116。每行的断言从旧文件逐条搬，不放宽。
   Scope: `tests/integration/js/routes/gate.test.ts`、`tests/integration/js/routes/success.test.ts`
   Out: 不删旧矩阵
   Verify: `node scripts/test.mjs integration -- tests/integration/js/routes` 退出 0；行集合与 fixture 的 145 行完全一致。
