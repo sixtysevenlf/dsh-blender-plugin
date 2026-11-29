@@ -616,6 +616,14 @@ export class JobQueue {
         ),
       )
     this.authorize(caller, before, 'cancel')
+    if (before.readOnly)
+      throw new QueueError(
+        queueFailure(
+          'job_read_only',
+          'Job ' + id + ' came from the legacy ledger and is read-only.',
+          'Use status, collect, or list; legacy rows cannot be canceled.',
+        ),
+      )
     if (terminalOf(before.state))
       return { job: before, canceled: false, alreadyFinished: true }
     this.canceling.add(id)

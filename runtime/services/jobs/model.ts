@@ -105,6 +105,8 @@ export interface JobRecord {
   tempDir?: string | null
   /** Render-pass cache state; absent when the job is not cacheable. */
   cache?: JobCacheState
+  /** Imported legacy ledger row: queryable, never enters cancel/promote writes. */
+  readOnly?: boolean
 }
 
 export interface JobExecutionResult {

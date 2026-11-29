@@ -101,7 +101,7 @@
   Out: 不改 `src/tools/run/execute.ts`（E 删除 `surface` 与 `submit`/`kill` 别名）
   Verify: `node scripts/test.mjs integration -- tests/integration/js/job-surface-next.test.ts` 退出 0；测试覆盖 `start`/`submit`、`cancel`/`kill`、`list` 的 `state/kind/owner` 过滤和未知 op 的 `queue_unknown_op`。
 
-- [ ] 4.4 ledger 只读 adapter 与旧行导入：`runtime/execution/ledger/*` 缩成 store 视图，`home/jobs/index.jsonl` 只读；导入前对旧 `running` 行用 `reconcileLedger` 证据判定，不能证明存活的标 `failed(gateway_restart)`，能证明的保留只读；导入行保留原 id 及 owner/logs/artifacts 映射，且全部只读。新增 `tests/integration/js/jobs-legacy-import.test.ts` 断言旧 `run-` id 可 status/collect、重复启动不重复导入、ledger 文件不被写。
+- [x] 4.4 ledger 只读 adapter 与旧行导入：`runtime/execution/ledger/*` 缩成 store 视图，`home/jobs/index.jsonl` 只读；导入前对旧 `running` 行用 `reconcileLedger` 证据判定，不能证明存活的标 `failed(gateway_restart)`，能证明的保留只读；导入行保留原 id 及 owner/logs/artifacts 映射，且全部只读。新增 `tests/integration/js/jobs-legacy-import.test.ts` 断言旧 `run-` id 可 status/collect、重复启动不重复导入、ledger 文件不被写。
   Scope: `runtime/execution/ledger/*`、`runtime/services/jobs/store.ts`、`tests/integration/js/jobs-legacy-import.test.ts`
   Out: 不改 headless 业务
   Verify: `node scripts/test.mjs integration -- tests/integration/js/jobs-legacy-import.test.ts` 退出 0；旧 running 无证据为 `failed(gateway_restart)`，有存活证据保持 `running` 且只读。

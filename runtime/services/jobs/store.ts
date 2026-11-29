@@ -8,6 +8,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { legacyWorkDirs } from '../../config/probe.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
+import { pidAlive } from '../../core/evidence.js'
+import { reconcileLedger } from '../../execution/ledger/recover.js'
 import { homePath } from '../../home.js'
 import type { LegacyMigration } from '../../home.js'
 import { migrateLegacyFile } from '../../home.js'
@@ -224,6 +227,7 @@ function sanitizeRow(value: unknown): JobRecord | null {
   return {
     id,
     kind,
+    ...(value.readOnly === true ? { readOnly: true } : {}),
     params,
     state: state as JobState,
     priority: Math.max(-100, Math.min(100, Math.trunc(num(value.priority)))),
@@ -290,6 +294,7 @@ function ledgerRecord(row: Record<string, unknown>): JobRecord | null {
   return {
     id,
     kind,
+    readOnly: true,
     params: isRecord(row.params) ? row.params : { kind },
     state,
     priority: Math.max(-100, Math.min(100, Math.trunc(num(row.priority)))),
@@ -300,7 +305,7 @@ function ledgerRecord(row: Record<string, unknown>): JobRecord | null {
     assignedAt: numOrNull(row.assignedAt ?? row.startedAt),
     startedAt: numOrNull(row.startedAt),
     finishedAt: numOrNull(row.finishedAt) ?? (state === 'running' ? null : numOrNull(row.at)),
-    pid: null,
+    pid: state === 'running' ? numOrNull(row.pid) : null,
     decision: null,
     result: resultShape,
     artifacts: Array.isArray(row.artifacts)
@@ -582,8 +587,14 @@ export class JobStore implements JobStoreApi {
       }
     }
     for (const row of byId.values()) {
-      const record = ledgerRecord(row)
+      const reconciled =
+        reconcileLedger(row, { winToWsl, wslToWin }, pidAlive) || row
+      const record = ledgerRecord(reconciled)
       if (!record || this.records.has(record.id)) continue
+      if (String(reconciled.status || '') === 'stale') {
+        record.error = failureForRestart()
+        record.finishedAt = this.now()
+      }
       this.records.set(record.id, this.normalize(record))
     }
     this.touch(this.ledgerMarker)

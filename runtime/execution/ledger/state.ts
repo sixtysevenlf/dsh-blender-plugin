@@ -5,7 +5,6 @@ import { wslToWin } from '../../config/platform.js'
 import { homePath, migrateLegacyFile } from '../../home.js'
 import fs from 'node:fs'
 import { errorCode, errorMessage } from '../../core/json.js'
-import { PLUGIN_VERSION } from '../../core/evidence.js'
 
 export interface WorkdirProbe {
   wsl: string
@@ -71,24 +70,9 @@ export function createLedgerStore() {
     return out
   }
 
-  function ledgerAppend(rec: Record<string, unknown>): void {
-    try {
-      fs.mkdirSync(path.dirname(LEDGER), { recursive: true })
-      fs.appendFileSync(
-        LEDGER,
-        JSON.stringify(Object.assign({ pluginVersion: PLUGIN_VERSION, at: Date.now() }, rec)) +
-          String.fromCharCode(10),
-        'utf8',
-      )
-      ledgerWarn = null
-    } catch (e) {
-      // 静默失败是这一版要消灭的东西：记下来，让 /status 与 op=list 能说出来
-      ledgerWarn = {
-        path: LEDGER,
-        error: errorCode(e) || errorMessage(e).slice(0, 200),
-        hint: 'workDir 不可写 → 磁盘台账/日志落不下去（内存台账与产物不受影响）。改 dsh-blender.config.json 的 workDir 或 DSH_BLENDER_WORKDIR 到一个两端都可写的目录（WSL 路径也可，如 /home/<user>/dsh-blender-work）。',
-      }
-    }
+  function ledgerAppend(_rec: Record<string, unknown>): void {
+    // The legacy ledger is read-only: the JobStore snapshot owns all writes.
+    void _rec
   }
   function ledgerState(): Record<string, unknown> {
     const p = workdirProbe()
