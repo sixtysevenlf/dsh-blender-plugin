@@ -182,7 +182,7 @@
   Out: 不删旧矩阵
   Verify: `node scripts/test.mjs integration -- tests/integration/js/routes` 退出 0；行集合与 fixture 的 145 行完全一致。
 
-- [ ] 7.3 删除 `tests/integration/js/route-matrix.test.ts`，更新 `tests/README.md` 的 integration 说明与 `tests/expected-fail.json`（如新增规则命中，按 `test-layers --write` 归属，不手工加豁免）。
+- [x] 7.3 删除 `tests/integration/js/route-matrix.test.ts`，更新 `tests/README.md` 的 integration 说明与 `tests/expected-fail.json`（如新增规则命中，按 `test-layers --write` 归属，不手工加豁免）。
   Scope: `tests/integration/js/route-matrix.test.ts`、`tests/README.md`、`tests/expected-fail.json`
   Out: 不改生产代码
   Verify: `node scripts/test.mjs integration` 退出 0；`node scripts/checks/test-layers.mjs --check` 退出 0；`npm run gate -- --only integration` 退出 0。
