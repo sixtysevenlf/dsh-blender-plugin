@@ -188,6 +188,7 @@ def command_mixins():
     from .commands.core import CoreCommands
     from .commands.hunyuan import HunyuanCommands
     from .commands.hyper3d import Hyper3DCommands
+    from .commands.meshy import MeshyCommands
     from .commands.polypizza import PolypizzaCommands
     from .commands.sketchfab import SketchfabCommands
     from .commands.material import MaterialCommands
@@ -205,6 +206,7 @@ def command_mixins():
         PolypizzaCommands,
         Hyper3DCommands,
         HunyuanCommands,
+        MeshyCommands,
     )
 
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新集成（Meshy 3D 生成）：addon 新增 Meshy（https://docs.meshy.ai）作为模型生成服务，与 Hyper3D Rodin / Hunyuan3D 并列。key 存 add-on preferences（`meshy_api_key`，密码字段），环境变量 `DSHBB_MESHY_API_KEY` 为后备；「模型生成」面板新增 `dshbb_use_meshy` 开关与默认模型（`latest` / `meshy-6` / `meshy-6-lite`）。server 新增 `get_meshy_status` / `create_meshy_job` / `poll_meshy_job_status` / `import_generated_asset_meshy`，覆盖 Text to 3D（preview → refine）、Image to 3D、Multi-Image to 3D；结果 GLB 下载不带 API key，导入沿用 `clean_imported_glb`。与 Hyper3D / Hunyuan3D 的生成一样不注册 wire 命令，经 `blender_py` 调用；命令计数（25 registered / 26 wire）、protocol 12 与 6 tools 不变。扩展 zip 重建为 78 entries。回归：`tests/unit/python/test_addon_meshy.py`（假 HTTP：提交 → 轮询 → GLB 导入、失败信息透出、下载不带 key、开关与 online access 门控）。
+
 - 行为修复（EEVEE 引擎标识）：无头 worker、perf 助手与 GPU 前导不再硬编码 `BLENDER_EEVEE`。Blender 4.2–4.9 该标识改为 `BLENDER_EEVEE_NEXT`（旧名赋值抛 `TypeError`），而 5.0 起又改回 `BLENDER_EEVEE`。现按 `(4, 2, 0) <= bpy.app.version < (5, 0, 0)` 选择标识（4.2–4.9 用 `BLENDER_EEVEE_NEXT`，5.0+ 用 `BLENDER_EEVEE`）；回归 `tests/unit/python/test_engine_compat.py`（修复前基线 2 例失败，修复后 Python 单测 249 例全过），并以 Blender 4.5.2 `-b` 实测：旧赋值报 enum 错误、新表达式落到 `BLENDER_EEVEE_NEXT`。
 
 ## v3.1.0-alpha.1（2026-11-09）

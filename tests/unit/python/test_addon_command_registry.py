@@ -187,8 +187,8 @@ def test_fixed_parameter_lists_match_handler_signatures():
 
 def test_mixin_composition_is_complete_and_acyclic():
     mixins = registry.command_mixins()
-    assert len(mixins) == 10
-    assert len(set(mixins)) == 10
+    assert len(mixins) == 11
+    assert len(set(mixins)) == 11
     assert all(inspect.isclass(mixin) for mixin in mixins)
     for mixin in mixins:
         assert mixin.__mro__[-1] is object

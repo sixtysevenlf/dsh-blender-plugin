@@ -106,6 +106,24 @@ def _register_polyhaven_hyper3d_properties():
     )
 
 
+def _register_meshy_properties():
+    bpy.types.Scene.dshbb_use_meshy = bpy.props.BoolProperty(
+        name="Use Meshy",
+        description="Enable Meshy 3D generation integration",
+        default=False
+    )
+
+    bpy.types.Scene.dshbb_meshy_ai_model = bpy.props.EnumProperty(
+        name="Meshy Model",
+        description="Default Meshy model for new generation jobs",
+        items=[
+            ("latest", "latest", "Meshy's current flagship model"),
+            ("meshy-6", "meshy-6", "meshy-6"),
+            ("meshy-6-lite", "meshy-6-lite", "Fast, low-cost drafts"),
+        ],
+        default="latest"
+    )
+
 
 def _register_hunyuan_properties():
     bpy.types.Scene.dshbb_use_hunyuan3d = bpy.props.BoolProperty(
@@ -180,6 +198,7 @@ def _register_sketchfab_polypizza_properties():
 def _register_integration_properties():
     _register_polyhaven_hyper3d_properties()
     _register_hunyuan_properties()
+    _register_meshy_properties()
     _register_sketchfab_polypizza_properties()
 
 
@@ -271,6 +290,8 @@ def unregister():
     del bpy.types.Scene.dshbb_use_polyhaven
     del bpy.types.Scene.dshbb_use_hyper3d
     del bpy.types.Scene.dshbb_hyper3d_mode
+    del bpy.types.Scene.dshbb_use_meshy
+    del bpy.types.Scene.dshbb_meshy_ai_model
     del bpy.types.Scene.dshbb_use_sketchfab
     del bpy.types.Scene.dshbb_use_polypizza
     del bpy.types.Scene.dshbb_use_hunyuan3d

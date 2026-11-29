@@ -24,6 +24,12 @@ class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
         description="Persistent Hyper3D API Key",
         default=""
     )
+    meshy_api_key: bpy.props.StringProperty(
+        name="Meshy API Key",
+        subtype="PASSWORD",
+        description="Persistent Meshy API Key",
+        default=""
+    )
     sketchfab_api_key: bpy.props.StringProperty(
         name="Sketchfab API Key",
         subtype="PASSWORD",
@@ -87,6 +93,10 @@ class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
         col.operator("wm.url_open", text="Tencent Cloud keys", icon='URL').url = \
             "https://console.cloud.tencent.com/cam/capi"
         col.prop(self, "hunyuan3d_api_url", text="Hunyuan3D API URL")
+        col.separator()
+        col.prop(self, "meshy_api_key", text="Meshy API Key")
+        col.operator("wm.url_open", text="Meshy API keys", icon='URL').url = \
+            "https://www.meshy.ai/settings/api"
 
         layout.separator()
         layout.label(text="Persistent API Credentials:", icon='LOCKED')

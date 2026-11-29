@@ -26,7 +26,7 @@ EXPECTED_PACKAGE_FILES = [
     "commands/hunyuan/__init__.py", "commands/hunyuan/client.py", "commands/hunyuan/importing.py",
     "commands/hunyuan/poll.py", "commands/hunyuan/submit.py", "commands/hyper3d/__init__.py",
     "commands/hyper3d/client.py", "commands/hyper3d/importing.py", "commands/hyper3d/poll.py",
-    "commands/hyper3d/submit.py", "commands/material.py", "commands/polyhaven/__init__.py",
+    "commands/hyper3d/submit.py", "commands/material.py", "commands/meshy.py", "commands/polyhaven/__init__.py",
     "commands/polyhaven/download.py", "commands/polyhaven/hdri.py", "commands/polyhaven/material.py",
     "commands/polyhaven/model.py", "commands/polypizza/__init__.py", "commands/polypizza/client.py",
     "commands/polypizza/download.py", "commands/polypizza/importer.py", "commands/scene/__init__.py",
@@ -34,7 +34,7 @@ EXPECTED_PACKAGE_FILES = [
     "commands/sketchfab/__init__.py", "commands/sketchfab/client.py", "commands/sketchfab/download.py",
     "commands/sketchfab/importer.py", "compat.py",
     "config.py", "gateway_schema.py", "integrations/__init__.py", "integrations/hunyuan_client.py",
-    "integrations/hyper3d_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
+    "integrations/hyper3d_client.py", "integrations/meshy_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
     "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol.py",
     "presence_draw.py", "recorders/__init__.py", "recorders/activity.py",
     "recorders/user_edit.py", "registration.py", "selection/__init__.py",
@@ -79,7 +79,7 @@ def test_package_layout_is_exactly_the_two_level_split():
     root = Path(pkg.__file__).resolve().parent
     actual = sorted(path.relative_to(root).as_posix() for path in root.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 73
+    assert len(actual) == 75
     assert not (root.parent / "dsh_blender_bridge.py").exists(), "single-file install entry must be gone"
     assert not (root / "__pycache__").exists() or (root / "__pycache__").is_dir()
 
