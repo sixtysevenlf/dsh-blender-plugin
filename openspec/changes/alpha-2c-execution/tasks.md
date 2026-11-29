@@ -2,27 +2,27 @@
 
 ## 1. 基线与表征（不改生产代码）
 
-- [ ] 1.1 固定 cancel/promote 竞态：新增 `tests/unit/js/job-cancel-race.test.ts`，用可控 executor 依次覆盖 cancel 先到、promote 先到、cancel 在 promote 中三种顺序；当前代码的已知缺陷用 `it.fails` 固定，2.4 完成后改为 `it`。
+- [x] 1.1 固定 cancel/promote 竞态：新增 `tests/unit/js/job-cancel-race.test.ts`，用可控 executor 依次覆盖 cancel 先到、promote 先到、cancel 在 promote 中三种顺序；当前代码的已知缺陷用 `it.fails` 固定，2.4 完成后改为 `it`。
   Scope: `tests/unit/js/job-cancel-race.test.ts`
   Out: 不改 `runtime/core/queue/*`
   Verify: `node scripts/test.mjs unit -- tests/unit/js/job-cancel-race.test.ts` 退出 0，且 3 个场景都被执行。
 
-- [ ] 1.2 固定重启恢复：新增 `tests/unit/js/job-restore.test.ts`，断言 queued 保留、assigned/running 变 `gateway_restart`、pid/slot/tempDir 清空、快照重写一次。
+- [x] 1.2 固定重启恢复：新增 `tests/unit/js/job-restore.test.ts`，断言 queued 保留、assigned/running 变 `gateway_restart`、pid/slot/tempDir 清空、快照重写一次。
   Scope: `tests/unit/js/job-restore.test.ts`
   Out: 不改 restore 实现
   Verify: `node scripts/test.mjs unit -- tests/unit/js/job-restore.test.ts` 退出 0。
 
-- [ ] 1.3 固定 `/job` 两条旧路径：新增 `tests/integration/js/job-surface.test.ts`，覆盖 `surface: 'queue'` 与 `engine.job.*` 的 start/status/cancel/list/wait，记录当前回执形状。
+- [x] 1.3 固定 `/job` 两条旧路径：新增 `tests/integration/js/job-surface.test.ts`，覆盖 `surface: 'queue'` 与 `engine.job.*` 的 start/status/cancel/list/wait，记录当前回执形状。
   Scope: `tests/integration/js/job-surface.test.ts`
   Out: 不改路由
   Verify: `node scripts/test.mjs integration -- tests/integration/js/job-surface.test.ts` 退出 0。
 
-- [ ] 1.4 固定 engine surface：新增 `tests/integration/js/engine-surface.test.ts`，用 fake addon 断言 surface 键、`/status`、`/doctor`、一次 plan 调用的形状。
+- [x] 1.4 固定 engine surface：新增 `tests/integration/js/engine-surface.test.ts`，用 fake addon 断言 surface 键、`/status`、`/doctor`、一次 plan 调用的形状。
   Scope: `tests/integration/js/engine-surface.test.ts`
   Out: 不改 `runtime/core/engine/*`
   Verify: `node scripts/test.mjs integration -- tests/integration/js/engine-surface.test.ts` 退出 0。
 
-- [ ] 1.5 保存 29×5 行基线：用 `A5_MATRIX_OUT` 跑旧矩阵，产出 `tests/fixtures/route-matrix.rows.json`，并确认行数为 145。
+- [x] 1.5 保存 29×5 行基线：用 `A5_MATRIX_OUT` 跑旧矩阵，产出 `tests/fixtures/route-matrix.rows.json`，并确认行数为 145。
   Scope: `tests/fixtures/route-matrix.rows.json`
   Out: 不改矩阵测试；不新增快照脚本
   Verify（在仓库根目录按当前平台二选一）:

@@ -1,0 +1,971 @@
+{
+  "generatedAt": "2026-11-29T15:57:03.474Z",
+  "node": "v24.14.0",
+  "routes": 29,
+  "contractRoutes": [
+    "/health",
+    "/status",
+    "/doctor",
+    "/launch",
+    "/who",
+    "/lease",
+    "/release",
+    "/frame",
+    "/frame.png",
+    "/act",
+    "/commands",
+    "/cmd",
+    "/loop",
+    "/perf",
+    "/opt",
+    "/view",
+    "/headless",
+    "/plan",
+    "/worker",
+    "/txn",
+    "/preset",
+    "/job",
+    "/host/scene-items",
+    "/host/jobs",
+    "/host/jobs/log",
+    "/host/state",
+    "/host/selection",
+    "/host/selection/latest",
+    "/host/selection/consume"
+  ],
+  "aspects": [
+    {
+      "id": "normal",
+      "title": "正常请求",
+      "description": "正确方法+最小合法输入 → 契约状态码与 content-type"
+    },
+    {
+      "id": "invalidInput",
+      "title": "非法输入",
+      "description": "malformed JSON / 非法 query / 方法不匹配 → 不产生 500，按契约返回"
+    },
+    {
+      "id": "errorMapping",
+      "title": "错误码/content-type",
+      "description": "注入 engine 下游失败 → 按契约映射状态码（200 ok:false / 502 / 500）与媒体类型"
+    },
+    {
+      "id": "lease",
+      "title": "lease 写保护",
+      "description": "他人持租约时写操作 409、只读操作与只读路由放行"
+    },
+    {
+      "id": "cors",
+      "title": "CORS",
+      "description": "/host/* 的 Origin 白名单与预检（非 host 路由按契约无 CORS）"
+    }
+  ],
+  "summary": {
+    "total": 145,
+    "pass": 116,
+    "notApplicable": 29,
+    "invalidRequests": 29,
+    "invalidRequestsProducing500": 0
+  },
+  "rows": [
+    {
+      "route": "/health",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true lease.active=false backend.pid=6084"
+    },
+    {
+      "route": "/status",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true plugin.version=3.1.0-alpha.1"
+    },
+    {
+      "route": "/doctor",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true config.http=127.0.0.1:58796"
+    },
+    {
+      "route": "/launch",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true（stub already=true）"
+    },
+    {
+      "route": "/who",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true lease/metrics 均存在"
+    },
+    {
+      "route": "/lease",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · acquire→active=true，release→released=matrix-holder"
+    },
+    {
+      "route": "/release",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true（无租约时 released=null）"
+    },
+    {
+      "route": "/frame",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "410 application/json · error=gone（已移除的人肉面板）"
+    },
+    {
+      "route": "/frame.png",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 image/png · cache-control=no-store · 字节等于 TINY_PNG"
+    },
+    {
+      "route": "/act",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true executed=true"
+    },
+    {
+      "route": "/commands",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true total=25"
+    },
+    {
+      "route": "/cmd",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true result.pong=true"
+    },
+    {
+      "route": "/loop",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true op=status"
+    },
+    {
+      "route": "/perf",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true op=status"
+    },
+    {
+      "route": "/opt",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true op=opt_analyze"
+    },
+    {
+      "route": "/view",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true meta 存在（asJson 分支）"
+    },
+    {
+      "route": "/headless",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/x-ndjson · x-dsh-stream=1 · ok=true"
+    },
+    {
+      "route": "/plan",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true op=catalog"
+    },
+    {
+      "route": "/worker",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/x-ndjson · x-dsh-stream=1 · ok=true op=status"
+    },
+    {
+      "route": "/txn",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/x-ndjson · x-dsh-stream=1 · ok=true op=list"
+    },
+    {
+      "route": "/preset",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/x-ndjson · x-dsh-stream=1 · ok=true op=list"
+    },
+    {
+      "route": "/job",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true op=list jobs 数组；wait→ndjson 尾行 ok=true"
+    },
+    {
+      "route": "/host/scene-items",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true objects 数组（limit 夹取生效）"
+    },
+    {
+      "route": "/host/jobs",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true jobs/total 存在"
+    },
+    {
+      "route": "/host/jobs/log",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true id=job-1 stdout 存在"
+    },
+    {
+      "route": "/host/state",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true channel/jobs 存在（纯内存视图）"
+    },
+    {
+      "route": "/host/selection",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true seq=1"
+    },
+    {
+      "route": "/host/selection/latest",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true seq=2 unconsumed=true"
+    },
+    {
+      "route": "/host/selection/consume",
+      "aspect": "normal",
+      "status": "PASS",
+      "evidence": "200 application/json · ok=true consumed_seq=3"
+    },
+    {
+      "route": "/health",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query 忽略→200；方法不匹配→405 application/json（均非 500）；补探状态=200"
+    },
+    {
+      "route": "/status",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query→200；方法不匹配→405（非 500）；补探状态=200"
+    },
+    {
+      "route": "/doctor",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query→200；方法不匹配→405（非 500）；补探状态=200"
+    },
+    {
+      "route": "/launch",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/who",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query→200；方法不匹配→405（非 500）；补探状态=200"
+    },
+    {
+      "route": "/lease",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/release",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/frame",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "任意方法/参数恒 410 application/json（非 500）；补探状态=410"
+    },
+    {
+      "route": "/frame.png",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query→200 image/png（size=NaN 被引擎兜底）；POST→404（非 500）；补探状态=200"
+    },
+    {
+      "route": "/act",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/commands",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 query→200；方法不匹配→405（非 500）；补探状态=200"
+    },
+    {
+      "route": "/cmd",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/loop",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/perf",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/opt",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/view",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 image/png（字节等于 TINY_PNG）；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/headless",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 x-ndjson；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/plan",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/worker",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 x-ndjson；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/txn",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 x-ndjson；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/preset",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 x-ndjson；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/job",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→200 json；GET→404（非 500）；补探状态=405"
+    },
+    {
+      "route": "/host/scene-items",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 limit→200 json；DELETE→404 hostJson（非 500）；补探状态=200"
+    },
+    {
+      "route": "/host/jobs",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 limit→200 json（夹取默认）；PUT→404（非 500）；补探状态=200"
+    },
+    {
+      "route": "/host/jobs/log",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "空 id/非法 tail→200 json ok=false unknown_job；POST→404（非 500）；补探状态=200"
+    },
+    {
+      "route": "/host/state",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "正常 GET→200；DELETE→404 hostJson（非 500）；补探状态=200"
+    },
+    {
+      "route": "/host/selection",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "malformed JSON→400 json invalid_payload；GET→404（非 500）；补探状态=404"
+    },
+    {
+      "route": "/host/selection/latest",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "正常 GET→200；DELETE→405（非 500）；补探状态=200"
+    },
+    {
+      "route": "/host/selection/consume",
+      "aspect": "invalidInput",
+      "status": "PASS",
+      "evidence": "非法 seq→400 json invalid_seq；malformed JSON→400（非 500）；补探状态=404"
+    },
+    {
+      "route": "/status",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.status 抛错→200 application/json ok=false（路由内 catch）"
+    },
+    {
+      "route": "/doctor",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.doctor 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/launch",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.launchBlender 抛错→500 application/json（router catch）"
+    },
+    {
+      "route": "/who",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.metrics 抛错→500 application/json（router catch）"
+    },
+    {
+      "route": "/frame.png",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.frame 抛错→502 application/json"
+    },
+    {
+      "route": "/act",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.act 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/commands",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.commands 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/cmd",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.cmd 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/loop",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.loopStatus 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/perf",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.perf 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/opt",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.opt 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/view",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.view 抛错→502 application/json"
+    },
+    {
+      "route": "/headless",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.headless 抛错→200 x-ndjson ok=false（流式回执尾部）"
+    },
+    {
+      "route": "/plan",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.plan 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/worker",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.worker.status 抛错→200 x-ndjson ok=false"
+    },
+    {
+      "route": "/txn",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.txn 抛错→200 x-ndjson ok=false"
+    },
+    {
+      "route": "/preset",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.preset 抛错→200 x-ndjson ok=false"
+    },
+    {
+      "route": "/job",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.job.list 抛错→200 application/json ok=false"
+    },
+    {
+      "route": "/host/scene-items",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.hostSceneItems 抛错→502 application/json"
+    },
+    {
+      "route": "/host/jobs",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.job.list 抛错→200 application/json ok=true jobs=[]（只读视图降级）"
+    },
+    {
+      "route": "/host/jobs/log",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.job.collect 抛错→200 application/json ok=false unknown_job"
+    },
+    {
+      "route": "/host/state",
+      "aspect": "errorMapping",
+      "status": "PASS",
+      "evidence": "engine.renderFlag 抛错→200 application/json ok=true（视图块保守降级）"
+    },
+    {
+      "route": "/health",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "不调用 engine（provenance 自身 try/catch）"
+    },
+    {
+      "route": "/lease",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "纯租约状态机，无 engine 依赖"
+    },
+    {
+      "route": "/release",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "纯租约状态机，无 engine 依赖"
+    },
+    {
+      "route": "/frame",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "已移除路由，恒 410"
+    },
+    {
+      "route": "/host/selection",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "纯内存 selectionStore.put，无 engine 依赖"
+    },
+    {
+      "route": "/host/selection/latest",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "纯内存 selectionStore.snapshot，无 engine 依赖"
+    },
+    {
+      "route": "/host/selection/consume",
+      "aspect": "errorMapping",
+      "status": "N/A",
+      "evidence": "无 engine 调用点，错误路径不适用",
+      "reason": "纯内存 selectionStore.consume，无 engine 依赖"
+    },
+    {
+      "route": "/health",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/status",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/doctor",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/launch",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/who",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/lease",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人持租约时再次 acquire→409 application/json error=leased"
+    },
+    {
+      "route": "/release",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "非持有者 release→released=null；持有者 release→released=matrix-A，租约清空"
+    },
+    {
+      "route": "/frame",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→410（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/frame.png",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（image/png）"
+    },
+    {
+      "route": "/act",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A"
+    },
+    {
+      "route": "/commands",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/cmd",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A"
+    },
+    {
+      "route": "/loop",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"status\"}）→200 ok=true"
+    },
+    {
+      "route": "/perf",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"status\"}）→200 ok=true"
+    },
+    {
+      "route": "/opt",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"opt_analyze\"}）→200 ok=true"
+    },
+    {
+      "route": "/view",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/headless",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A"
+    },
+    {
+      "route": "/plan",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"catalog\"}）→200 ok=true"
+    },
+    {
+      "route": "/worker",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"status\"}）→200 ok=true"
+    },
+    {
+      "route": "/txn",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"list\"}）→200 ok=true"
+    },
+    {
+      "route": "/preset",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"list\"}）→200 ok=true"
+    },
+    {
+      "route": "/job",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "他人 holder 写操作→409 application/json error=leased holder=matrix-A；只读 op（{\"op\":\"list\"}）→200 ok=true"
+    },
+    {
+      "route": "/host/scene-items",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/jobs",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/jobs/log",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/state",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/selection",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/selection/latest",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/selection/consume",
+      "aspect": "lease",
+      "status": "PASS",
+      "evidence": "租约被他人持有仍放行→200（application/json; charset=utf-8）"
+    },
+    {
+      "route": "/host/scene-items",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/jobs",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/jobs/log",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/state",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/selection",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/selection/latest",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/host/selection/consume",
+      "aspect": "cors",
+      "status": "PASS",
+      "evidence": "OPTIONS→204 + ACAO 白名单；GET 本机 origin 回显；evil origin 无 ACAO"
+    },
+    {
+      "route": "/health",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/status",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/doctor",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/launch",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/who",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/lease",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/release",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/frame",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：410）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/frame.png",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/act",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/commands",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：200）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/cmd",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/loop",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/perf",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/opt",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/view",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/headless",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/plan",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/worker",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/txn",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/preset",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    },
+    {
+      "route": "/job",
+      "aspect": "cors",
+      "status": "N/A",
+      "evidence": "已断言响应无 access-control-allow-origin（非 500：405）",
+      "reason": "CORS 头只属于 /host/* 宿主集成契约（docs/宿主集成-接口契约-v2.3增补.md）：非 host 路由按设计不设 CORS"
+    }
+  ]
+}
