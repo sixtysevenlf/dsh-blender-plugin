@@ -91,7 +91,7 @@
   Out: 不接 HTTP
   Verify: `node scripts/test.mjs unit -- tests/unit/js/jobs-executors.test.ts` 退出 0。
 
-- [ ] 4.2 接线新 store：`runtime/gateway/build.ts` 与 `runtime/app.ts` 构造 `JobStore`/`JobQueue`，加 `DSH_JOBS_STORE=legacy|next` 开关；新增 `tests/integration/js/jobs-store-wiring.test.ts` 断言两个 App 实例互不共享 store。
+- [x] 4.2 接线新 store：`runtime/gateway/build.ts` 与 `runtime/app.ts` 构造 `JobStore`/`JobQueue`，加 `DSH_JOBS_STORE=legacy|next` 开关；新增 `tests/integration/js/jobs-store-wiring.test.ts` 断言两个 App 实例互不共享 store。
   Scope: `runtime/gateway/build.ts`、`runtime/app.ts`、`tests/integration/js/jobs-store-wiring.test.ts`
   Out: 不切路由
   Verify: `node scripts/test.mjs integration -- tests/integration/js/jobs-store-wiring.test.ts` 退出 0；两种 flag 下 `/job` 都能 start/status。

@@ -6,6 +6,7 @@ import type { App } from '../app.js'
 import { engineDefault } from '../settings-values.js'
 import { createSelectionStore } from '../selectionstore.js'
 import type { Config } from '../config/types.js'
+import type { EngineSurface } from '../core/engine/index.js'
 import type { RuntimeEnv } from '../app-context.js'
 import type { HomeLayoutResult } from '../home.js'
 import { SessionRegistry } from '../core/sessions/registry.js'
@@ -20,12 +21,44 @@ import type { AddonClient } from '../transport/probes.js'
 import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { getHome } from '../home.js'
+import {
+  JobQueue as NextJobQueue,
+  JobStore as NextJobStore,
+  createRenderCache as createNextRenderCache,
+} from '../services/jobs/index.js'
+import type { JobStoreApi } from '../services/jobs/index.js'
+import { SpawnJobExecutor as NextSpawnJobExecutor } from '../services/jobs/executors/index.js'
 
 export interface BuildGatewayOptions extends AddonGatewayOptions {
   runtime: RuntimeEnv
   port: number
   host: string
   homeLayout: HomeLayoutResult
+}
+
+/** One JobStore per App; the flag selects the implementation during the migration. */
+export function jobsStoreMode(): 'legacy' | 'next' {
+  return process.env.DSH_JOBS_STORE === 'next' ? 'next' : 'legacy'
+}
+
+function createNextJobQueue(
+  sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
+  runtime: RuntimeEnv,
+  engine: EngineSurface,
+  renderCache: RenderCache | null | undefined,
+): NextJobQueue {
+  const store: JobStoreApi = new NextJobStore({ homeDir: getHome() })
+  return new NextJobQueue({
+    store,
+    executor: new NextSpawnJobExecutor({
+      blenderExe: runtime.config.blenderExe || undefined,
+      mapPath: runtime.paths.toBlenderPath,
+      pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
+      engineDefault: engineDefault(runtime.config),
+    }),
+    reservedGpu: () => sessions.virtualGuiCount(),
+    renderCache: renderCache === undefined ? (createNextRenderCache({ config: runtime.config })?.cache ?? null) : renderCache,
+  })
 }
 
 export function createGatewayJobQueue(
@@ -99,17 +132,23 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     { config: runtime.config },
   )
   registryRef.current = sessions
-  const jobQueue = createGatewayJobQueue(
-    sessions,
-    new SpawnJobExecutor({
-      blenderExe: runtime.config.blenderExe || undefined,
-      mapPath: runtime.paths.toBlenderPath,
-      pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
-      engineDefault: engineDefault(runtime.config),
-    }),
-    homeLayout.ok ? undefined : null,
-    runtime.config,
-  )
+  const cache = homeLayout.ok ? undefined : null
+  const legacyQueue = (): JobQueue =>
+    createGatewayJobQueue(
+      sessions,
+      new SpawnJobExecutor({
+        blenderExe: runtime.config.blenderExe || undefined,
+        mapPath: runtime.paths.toBlenderPath,
+        pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
+        engineDefault: engineDefault(runtime.config),
+      }),
+      cache,
+      runtime.config,
+    )
+  const jobQueue =
+    jobsStoreMode() === 'next'
+      ? (createNextJobQueue(sessions, runtime, engine, cache) as unknown as JobQueue)
+      : legacyQueue()
   return createApp({
     runtimeEnv: runtime,
     engine,
