@@ -1,5 +1,5 @@
 /**
- * alpha-2c S0 characterization: engine surface shape with a fake addon.
+ * Baseline characterization: engine surface shape with a fake addon.
  *
  * This pins the public surface, the `/status` and `/doctor` views, and the
  * catalog plan call before the explicit EngineContext refactor. It must keep

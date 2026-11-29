@@ -391,6 +391,7 @@ export default defineConfig([
                       'runtime-core',
                       'runtime-http',
                       'runtime-transport',
+                      'runtime-services',
                       'runtime-capabilities',
                     ],
                   },
@@ -403,7 +404,9 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-http' } },
-              allow: { to: { element: { types: ['runtime-catalog', 'runtime-core'] } } },
+              allow: {
+                to: { element: { types: ['runtime-catalog', 'runtime-core', 'runtime-services'] } },
+              },
             },
             {
               from: { element: { type: 'runtime-http' } },
@@ -438,7 +441,7 @@ export default defineConfig([
                       'runtime-core',
                       'runtime-execution',
                       'runtime-capabilities',
-                      // JobStore keeps the legacy workDir copy path (D3).
+                      // JobStore keeps the legacy workDir copy path.
                       'runtime-config',
                     ],
                   },

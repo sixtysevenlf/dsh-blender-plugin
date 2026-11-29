@@ -1,5 +1,5 @@
 /**
- * alpha-2c S0 characterization: restart recovery of persisted queue rows.
+ * Baseline characterization: restart recovery of persisted queue rows.
  *
  * Current behavior (runtime/core/queue/manager.ts `restore()`):
  *   - `queued` rows come back as queued and are never replayed on their own;
@@ -16,12 +16,6 @@ import { JobQueue } from '../../../runtime/core/queue/manager.js'
 import { MemoryJobStore } from '../../../runtime/core/queue/store.js'
 import type { JobExecutor, JobRecord } from '../../../runtime/core/queue/types.js'
 
-const caller = {
-  hostId: 'host-restore',
-  dshSessionId: 'dsh-restore',
-  agentId: 'agent-main',
-  role: 'main' as const,
-}
 
 const neverExecutor: JobExecutor = {
   start: () => ({ pid: null, done: new Promise(() => {}), cancel: () => {} }),

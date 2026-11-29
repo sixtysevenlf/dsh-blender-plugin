@@ -3,7 +3,6 @@ import path from 'node:path'
 import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config/platform.js'
 import { makeStageScanner } from '../../core/progress.js'
-import { errorMessage } from '../../core/json.js'
 import type { HeadlessRunRec, SpawnResult } from './types.js'
 import {
   createProcessSupervisor,

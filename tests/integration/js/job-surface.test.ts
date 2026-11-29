@@ -1,5 +1,5 @@
 /**
- * alpha-2c S0 characterization: the two /job surfaces that exist before the
+ * Baseline characterization: the two /job surfaces that exist before the
  * single-surface change.
  *
  *   - `surface: 'queue'` is served by `JobSurface` (submit/status/wait/collect/
@@ -101,7 +101,7 @@ async function post(
     body: JSON.stringify(body),
   })
   const raw = await response.text()
-  let json: any = null
+  let json: any
   try {
     json = JSON.parse(raw)
   } catch {

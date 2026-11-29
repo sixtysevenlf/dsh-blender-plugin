@@ -74,7 +74,7 @@
   Out: 不改 job 业务逻辑
   Verify: 相关 unit 通过；`node scripts/check-process-boundary.mjs --report` 输出 0 个未迁移条目。
 
-- [ ] 3.5 接入边界 gate 与 services ESLint 边：3.1 创建的 `scripts/check-process-boundary.mjs` 已存在（允许 supervisor、type-only `ChildProcess`、5 个同步探针 exemption）；在 `scripts/gate.mjs` 增加 `process-boundary` 行，并在此任务完成 3.2–3.4 后确认 `--blocking` 为 0；在 `eslint.config.mjs` 补齐 `runtime-http -> runtime-services`、`runtime-gateway -> runtime-services` 边（element 与 capabilities 边已由 2.1/3.1 注册）。
+- [x] 3.5 接入边界 gate 与 services ESLint 边：3.1 创建的 `scripts/check-process-boundary.mjs` 已存在（允许 supervisor、type-only `ChildProcess`、5 个同步探针 exemption）；在 `scripts/gate.mjs` 增加 `process-boundary` 行，并在此任务完成 3.2–3.4 后确认 `--blocking` 为 0；在 `eslint.config.mjs` 补齐 `runtime-http -> runtime-services`、`runtime-gateway -> runtime-services` 边（element 与 capabilities 边已由 2.1/3.1 注册）。
   Scope: `scripts/gate.mjs`、`eslint.config.mjs`
   Out: 不改 runtime 调用点，不重建边界脚本
   Verify: `node scripts/check-process-boundary.mjs --blocking` 退出 0；`npm run gate -- --only process-boundary,lint` 退出 0。
