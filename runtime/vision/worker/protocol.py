@@ -16,19 +16,20 @@ from __future__ import annotations
 import json
 from typing import Any, BinaryIO, Iterator
 
-PROTOCOL_VERSION = 1
-
-# One frame (including the trailing newline) must fit in 8 MiB.
-MAX_FRAME_BYTES = 8 * 1024 * 1024
-
-# Stages used by every vision failure payload.
-STAGES = frozenset({"config", "vision", "input"})
-
-# Ops served by main.py itself; the remaining ops are delegated to a flat
-# module of the same name in the worker directory.
-BUILTIN_OPS = frozenset({"hello", "status", "shutdown"})
-VISION_OPS = frozenset({"analyze", "compare", "detect", "track", "selftest"})
-ALL_OPS = BUILTIN_OPS | VISION_OPS
+from protocol_generated import (  # noqa: E402
+    ALL_OPS,
+    BUILTIN_OPS,
+    IDLE_REAP_MS,
+    MAX_FRAME_BYTES,
+    MAX_RESTARTS_PER_WINDOW,
+    PROTOCOL_VERSION,
+    REQUEST_TIMEOUT_MS,
+    RESTART_WINDOW_MS,
+    SHUTDOWN_GRACE_MS,
+    STAGES,
+    VISION_ERROR_CODES,
+    VISION_OPS,
+)
 
 
 class VisionError(Exception):

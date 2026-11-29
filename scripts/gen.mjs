@@ -28,6 +28,7 @@ import { render as renderHttpRoutes } from './gen/http-routes.mjs'
 import { render as renderOpPolicy } from './gen/op-policy.mjs'
 import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
+import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -45,6 +46,8 @@ export const GENERATED = [
   'shared/protocol/op-policy.generated.ts',
   'shared/protocol/tool-surface.generated.ts',
   'shared/protocol/failure-codes.generated.ts',
+  'runtime/vision/protocol.generated.ts',
+  'runtime/vision/worker/protocol_generated.py',
   'contracts/derived/counts.json',
   'tests/fixtures/public-contract.json',
 ]
@@ -58,6 +61,7 @@ const STEPS = [
   { id: 'op-policy', render: renderOpPolicy },
   { id: 'tools', render: renderTools },
   { id: 'errors', render: renderErrors },
+  { id: 'vision', render: renderVision },
   { id: 'counts', render: renderCounts },
 ]
 

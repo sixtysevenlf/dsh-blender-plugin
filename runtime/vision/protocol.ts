@@ -18,23 +18,37 @@
  */
 import { errorMessage, isRecord } from '../core/json.js'
 
-/** worker 协议版本；握手时两侧必须一致。 */
-export const PROTOCOL_VERSION = 1
-/** 单帧字节上限（8 MiB）。 */
-export const MAX_FRAME_BYTES = 8 * 1024 * 1024
-/** 单次请求超时（30 秒）。 */
-export const REQUEST_TIMEOUT_MS = 30_000
-/** 空闲回收窗口（10 分钟）。 */
-export const IDLE_REAP_MS = 10 * 60_000
-/** 换 worker 时优雅关闭的等待窗口（2 秒；超时杀进程树）。 */
-export const SHUTDOWN_GRACE_MS = 2_000
-/** 崩溃/超时后的重启预算：5 分钟内最多 3 次。 */
-export const RESTART_WINDOW_MS = 5 * 60_000
-export const MAX_RESTARTS_PER_WINDOW = 3
+import {
+  ALL_OPS,
+  BUILTIN_OPS,
+  IDLE_REAP_MS,
+  MAX_FRAME_BYTES,
+  MAX_RESTARTS_PER_WINDOW,
+  PROTOCOL_VERSION,
+  REQUEST_TIMEOUT_MS,
+  RESTART_WINDOW_MS,
+  SHUTDOWN_GRACE_MS,
+  STAGES,
+  VISION_ERROR_CODES,
+  VISION_OPS,
+} from './protocol.generated.js'
+import type { VisionStage } from './protocol.generated.js'
 
-const STAGES = ['config', 'vision', 'input'] as const
-/** 失败阶段：安装/设置（config）、worker 协议/崩溃（vision）、调用输入（input）。 */
-export type VisionStage = (typeof STAGES)[number]
+export {
+  ALL_OPS,
+  BUILTIN_OPS,
+  IDLE_REAP_MS,
+  MAX_FRAME_BYTES,
+  MAX_RESTARTS_PER_WINDOW,
+  PROTOCOL_VERSION,
+  REQUEST_TIMEOUT_MS,
+  RESTART_WINDOW_MS,
+  SHUTDOWN_GRACE_MS,
+  STAGES,
+  VISION_ERROR_CODES,
+  VISION_OPS,
+}
+export type { VisionStage }
 
 export interface VisionErrorPayload {
   code: string

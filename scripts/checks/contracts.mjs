@@ -37,6 +37,7 @@ const REQUIRED = {
   'op-policy': ['version', 'readOnlyOps', 'hostLocalOps', 'sessionReadOps', 'routePolicies'],
   tools: ['version', 'tools'],
   errors: ['version', 'codes'],
+  vision: ['version', 'frame', 'stages', 'builtinOps', 'visionOps'],
 }
 const GATES = new Set(['none', 'read', 'write', 'policy'])
 
@@ -314,7 +315,7 @@ async function main() {
     for (const failure of failures) console.error('contracts: ' + failure)
     process.exit(1)
   }
-  console.log('contracts: OK (' + GENERATED.length + ' generated files, 8 sources)')
+  console.log('contracts: OK (' + GENERATED.length + ' generated files, ' + Object.keys(REQUIRED).length + ' sources)')
 }
 
 main()

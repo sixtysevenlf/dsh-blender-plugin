@@ -138,12 +138,12 @@
   Out: 不改 manager 的 DNN 状态机
   Verify: `node scripts/test.mjs unit -- tests/unit/js/vision-writer.test.ts` 退出 0。
 
-- [ ] 5.5 协议单一声明：新增 `contracts/source/vision.json`（version/builtinOps/visionOps/workerBackedOps），新增 `scripts/gen-vision.mjs` 生成 `runtime/vision/protocol.generated.ts` 与 `runtime/vision/worker/protocol_generated.py`，`scripts/gen.mjs` 串联，`scripts/checks/contracts.mjs` 的 source 计数改为 9；新增 `tests/contract/vision-protocol.test.ts` 对拍 TS/Python。
+- [x] 5.5 协议单一声明：新增 `contracts/source/vision.json`（version/builtinOps/visionOps/workerBackedOps），新增 `scripts/gen-vision.mjs` 生成 `runtime/vision/protocol.generated.ts` 与 `runtime/vision/worker/protocol_generated.py`，`scripts/gen.mjs` 串联，`scripts/checks/contracts.mjs` 的 source 计数改为 9；新增 `tests/contract/vision-protocol.test.ts` 对拍 TS/Python。
   Scope: `contracts/source/vision.json`、`scripts/gen-vision.mjs`、`scripts/gen.mjs`、`scripts/checks/contracts.mjs`、`runtime/vision/protocol.generated.ts`、`runtime/vision/worker/protocol_generated.py`、`tests/contract/vision-protocol.test.ts`
   Out: 不改 worker op 实现
   Verify: `npm run build` 退出 0；`node scripts/test.mjs contract -- tests/contract/vision-protocol.test.ts` 退出 0。
 
-- [ ] 5.6 删除手写副本：`runtime/vision/protocol.ts` 与 `runtime/vision/worker/protocol.py` 只 re-export generated 常量，`dispatch.ts`/`manager.ts` 使用 generated op 集合；确认 `rg "PROTOCOL_VERSION = 1" runtime/vision` 只剩 generated 文件。
+- [x] 5.6 删除手写副本：`runtime/vision/protocol.ts` 与 `runtime/vision/worker/protocol.py` 只 re-export generated 常量，`dispatch.ts`/`manager.ts` 使用 generated op 集合；确认 `rg "PROTOCOL_VERSION = 1" runtime/vision` 只剩 generated 文件。
   Scope: `runtime/vision/protocol.ts`、`runtime/vision/worker/protocol.py`、`runtime/vision/dispatch.ts`、`runtime/vision/manager.ts`
   Out: 不改 vision 行为
   Verify: `npm run typecheck` 与 `npm run test:extension-unit` 退出 0。
