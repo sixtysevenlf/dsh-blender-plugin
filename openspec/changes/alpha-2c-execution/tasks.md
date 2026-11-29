@@ -165,7 +165,7 @@
   Out: 不改其他文档
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0。
 
-- [ ] 6.4 删除 `EngineSurface.job`：删除 `runtime/core/engine/index.ts` 的 `JobView`/`job` 字段与 `runtime/core/engine/assemble.ts` 的装配；给 `HostRoutesDeps` 注入同一个 `JobStore`（`runtime/gateway/build.ts` 传入），`runtime/http/host/routes.ts` 与 `scene-items.ts` 改读 `JobStore.list/collect`；更新 `tests/unit/js/engine-surface.test.ts`，并删除/改写 `tests/integration/js/job-surface.test.ts` 里对 `engine.job.*` 的表征。
+- [x] 6.4 删除 `EngineSurface.job`：删除 `runtime/core/engine/index.ts` 的 `JobView`/`job` 字段与 `runtime/core/engine/assemble.ts` 的装配；给 `HostRoutesDeps` 注入同一个 `JobStore`（`runtime/gateway/build.ts` 传入），`runtime/http/host/routes.ts` 与 `scene-items.ts` 改读 `JobStore.list/collect`；更新 `tests/unit/js/engine-surface.test.ts`，并删除/改写 `tests/integration/js/job-surface.test.ts` 里对 `engine.job.*` 的表征。
   Scope: `runtime/core/engine/index.ts`、`runtime/core/engine/assemble.ts`、`runtime/http/host/index.ts`、`runtime/http/host/routes.ts`、`runtime/http/host/scene-items.ts`、`runtime/gateway/build.ts`、`tests/unit/js/engine-surface.test.ts`、`tests/integration/js/job-surface.test.ts`
   Out: 不改 `/job` 路由行为，不新增第二个 store
   Verify: `rg "JobView|engine\.job\." runtime src` 无结果；`node scripts/test.mjs unit -- tests/unit/js/engine-surface.test.ts` 退出 0；`node scripts/test.mjs integration -- tests/integration/js/route-matrix.test.ts` 退出 0。
