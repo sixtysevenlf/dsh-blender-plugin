@@ -56,7 +56,11 @@ function supervisor(
   home: string,
   over: {
     id?: string
-    spawnImpl?: (command: string, args: readonly string[], options: Record<string, unknown>) => FakeChild
+    spawnImpl?: (
+      command: string,
+      args: readonly string[],
+      options: Record<string, unknown>,
+    ) => FakeChild
     killTreeImpl?: (pid: number) => Promise<void>
   } = {},
 ) {

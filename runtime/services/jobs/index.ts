@@ -47,12 +47,7 @@ export {
   snapshot,
   tailText,
 } from './store.js'
-export type {
-  JobListFilter,
-  JobStoreApi,
-  JobStoreOptions,
-  RunningCancelOutcome,
-} from './store.js'
+export type { JobListFilter, JobStoreApi, JobStoreOptions, RunningCancelOutcome } from './store.js'
 export {
   CANCEL_TIMEOUT_MS,
   JobQueue,

@@ -315,7 +315,13 @@ async function main() {
     for (const failure of failures) console.error('contracts: ' + failure)
     process.exit(1)
   }
-  console.log('contracts: OK (' + GENERATED.length + ' generated files, ' + Object.keys(REQUIRED).length + ' sources)')
+  console.log(
+    'contracts: OK (' +
+      GENERATED.length +
+      ' generated files, ' +
+      Object.keys(REQUIRED).length +
+      ' sources)',
+  )
 }
 
 main()

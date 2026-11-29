@@ -155,11 +155,7 @@ describe('JobStore bounds', () => {
     const events = path.join(path.dirname(queueFile), 'events.jsonl')
     expect(fs.existsSync(events)).toBe(true)
     expect(fs.existsSync(events + '.1')).toBe(true)
-    const lines = fs
-      .readFileSync(events, 'utf8')
-      .trim()
-      .split('\n')
-      .filter(Boolean)
+    const lines = fs.readFileSync(events, 'utf8').trim().split('\n').filter(Boolean)
     for (const line of lines) expect(JSON.parse(line)).toMatchObject({ jobId: 'job-1' })
     expect(EVENTS_MAX_BYTES).toBe(8 * 1024 * 1024)
   })

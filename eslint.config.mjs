@@ -428,7 +428,9 @@ export default defineConfig([
             {
               from: { element: { type: 'runtime-vision' } },
               allow: {
-                to: { element: { types: ['runtime-core', 'runtime-capabilities', 'runtime-config'] } },
+                to: {
+                  element: { types: ['runtime-core', 'runtime-capabilities', 'runtime-config'] },
+                },
               },
             },
             {

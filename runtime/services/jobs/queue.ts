@@ -8,15 +8,13 @@ import fs from 'node:fs'
 import { availabilityFailure } from '../../core/availability.js'
 import type { AvailabilityFailure } from '../../core/availability.js'
 import type { CallerIdentity } from '../../core/sessions/types.js'
-import { canManageJob, jobOwnerFromCaller, jobPermissionFailure } from '../../core/sessions/job-owner.js'
-import type { JobManageAction } from '../../core/sessions/job-owner.js'
 import {
-  JobStore,
-  failureForRestart,
-  failureForShutdown,
-  snapshot,
-  tailText,
-} from './store.js'
+  canManageJob,
+  jobOwnerFromCaller,
+  jobPermissionFailure,
+} from '../../core/sessions/job-owner.js'
+import type { JobManageAction } from '../../core/sessions/job-owner.js'
+import { JobStore, failureForRestart, failureForShutdown, snapshot, tailText } from './store.js'
 import type { JobListFilter, JobStoreApi } from './store.js'
 import { isTerminalState } from './model.js'
 import type {
@@ -32,12 +30,7 @@ import type {
 } from './model.js'
 import { DEFAULT_CAPACITY } from './model.js'
 import { planRenderCacheWithReason, RENDER_PASSES_MANIFEST_VERSION } from './cache.js'
-import type {
-  PromoteFrame,
-  RenderCache,
-  RenderCacheEntry,
-  RenderCachePlan,
-} from './cache.js'
+import type { PromoteFrame, RenderCache, RenderCacheEntry, RenderCachePlan } from './cache.js'
 
 const WAIT_DEFAULT_MS = 120000
 const WAIT_MAX_MS = 600000
@@ -162,10 +155,7 @@ async function within<T>(promise: Promise<T>, ms: number): Promise<Within<T>> {
     timer = setTimeout(() => resolve({ ok: false, timeout: true }), ms)
   })
   try {
-    return await Promise.race([
-      promise.then((value): Within<T> => ({ ok: true, value })),
-      timeout,
-    ])
+    return await Promise.race([promise.then((value): Within<T> => ({ ok: true, value })), timeout])
   } catch (error) {
     return { ok: false, timeout: false, error }
   } finally {
@@ -413,8 +403,7 @@ export class JobQueue {
     caller: CallerIdentity,
     now: number,
   ): { hit: JobRecord | null; state: JobCacheState | null; skip: string | null } {
-    if (!this.renderCache || kind !== 'render')
-      return { hit: null, state: null, skip: null }
+    if (!this.renderCache || kind !== 'render') return { hit: null, state: null, skip: null }
     const planned = planRenderCacheWithReason({ ...input })
     if (!planned.plan) return { hit: null, state: null, skip: planned.skipped }
     const cache = this.renderCache
@@ -575,10 +564,8 @@ export class JobQueue {
           ),
         )
       this.authorize(caller, job, 'status')
-      if (terminalOf(job.state))
-        return { job, waitedMs: Date.now() - t0, waitTimedOut: false }
-      if (Date.now() - t0 >= budget)
-        return { job, waitedMs: Date.now() - t0, waitTimedOut: true }
+      if (terminalOf(job.state)) return { job, waitedMs: Date.now() - t0, waitTimedOut: false }
+      if (Date.now() - t0 >= budget) return { job, waitedMs: Date.now() - t0, waitTimedOut: true }
       await new Promise<void>((resolve) => setTimeout(resolve, 100))
     }
   }
@@ -624,8 +611,7 @@ export class JobQueue {
           'Use status, collect, or list; legacy rows cannot be canceled.',
         ),
       )
-    if (terminalOf(before.state))
-      return { job: before, canceled: false, alreadyFinished: true }
+    if (terminalOf(before.state)) return { job: before, canceled: false, alreadyFinished: true }
     this.canceling.add(id)
     try {
       const job = await this.store.cancel(id, caller)
@@ -883,7 +869,13 @@ export class JobQueue {
   private failWith(id: string, failure: AvailabilityFailure, reason: string): void {
     const record = this.store.get(id)
     if (!record || terminalOf(record.state) || this.canceling.has(id)) return
-    this.store.update(id, (job) => ({ ...job, error: failure, pid: null, slot: null, tempDir: null }))
+    this.store.update(id, (job) => ({
+      ...job,
+      error: failure,
+      pid: null,
+      slot: null,
+      tempDir: null,
+    }))
     this.attachCacheFailure(record)
     const failed = this.store.applyTransition(id, 'failed', { reason, slot: null, pid: null })
     if (!failed) return
@@ -969,9 +961,9 @@ export class JobQueue {
     })
   }
 
-  private async cancelProcess(record: JobRecord): Promise<
-    { status: 'gone' } | { status: 'kill-failed'; error: string }
-  > {
+  private async cancelProcess(
+    record: JobRecord,
+  ): Promise<{ status: 'gone' } | { status: 'kill-failed'; error: string }> {
     const handle = this.handles.get(record.id)
     if (!handle) return { status: 'gone' }
     let killError: string | null = null

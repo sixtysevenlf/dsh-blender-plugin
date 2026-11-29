@@ -19,12 +19,7 @@ import {
   type EnginePlan,
 } from './args.js'
 import { RenderOutputError, resolveRenderOutput } from './render-output.js'
-import type {
-  JobExecutionResult,
-  JobExecutor,
-  JobHandle,
-  JobRecord,
-} from '../model.js'
+import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from '../model.js'
 import type { SpawnExecutorOptions } from './types.js'
 const MAX_LOG = 262144
 const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
@@ -499,8 +494,7 @@ export class SupervisedJobExecutor implements JobExecutor {
             ? parsePassesDone(logs.stdout)
             : undefined
       const failed = job.kind === 'render' ? passesFailure(logs.stdout) : null
-      const writeFailure =
-        job.kind === 'headless' ? writeOutJson(job, parsed, result.code) : null
+      const writeFailure = job.kind === 'headless' ? writeOutJson(job, parsed, result.code) : null
       return {
         exitCode: result.code,
         signal: result.signal ? String(result.signal) : null,

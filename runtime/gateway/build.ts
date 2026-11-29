@@ -16,11 +16,7 @@ import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
 import { getHome } from '../home.js'
-import {
-  JobQueue,
-  JobStore,
-  createRenderCache,
-} from '../services/jobs/index.js'
+import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
 import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
 import { SpawnJobExecutor } from '../services/jobs/executors/index.js'
@@ -54,7 +50,6 @@ function createAppJobQueue(
         : renderCache,
   })
 }
-
 
 function addonEventSink(
   opts: BuildGatewayOptions,

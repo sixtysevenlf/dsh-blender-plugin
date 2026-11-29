@@ -184,12 +184,7 @@ async function runSpawnedBlender(
   exe: string,
   supervisor: ProcessSupervisor,
 ): Promise<Record<string, unknown>> {
-  const { handle, spawnFailure } = spawnDetachedBlender(
-    exe,
-    plan.args,
-    plan.childEnv,
-    supervisor,
-  )
+  const { handle, spawnFailure } = spawnDetachedBlender(exe, plan.args, plan.childEnv, supervisor)
   const spawnErr = await spawnFailure
   const listening = spawnErr ? false : await waitForGatewayInstance(ctx)
   if (spawnErr) {
@@ -204,9 +199,7 @@ async function runSpawnedBlender(
       hint: '可能是路径不存在 / 不可执行 / 不是 Windows 可执行文件。设 DSH_BLENDER_EXE 指到真的 blender.exe（WSL 形如 /mnt/d/.../blender.exe）',
     })
   }
-  ctx.steps.push(
-    '已 spawn ' + exe + ' pid=' + String(handle.pid) + '（detached，与后端进程解耦）',
-  )
+  ctx.steps.push('已 spawn ' + exe + ' pid=' + String(handle.pid) + '（detached，与后端进程解耦）')
   const boot = readJsonSafe(ctx.statusWsl)
   const addonIssue = bootAddonIssue(boot)
   if (listening)

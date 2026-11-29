@@ -6,14 +6,8 @@ import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
 import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
-import {
-  createProcessSupervisor,
-  processChildShim,
-} from '../../capabilities/process-supervisor.js'
-import type {
-  ProcessHandle,
-  ProcessSupervisor,
-} from '../../capabilities/process-supervisor.js'
+import { createProcessSupervisor, processChildShim } from '../../capabilities/process-supervisor.js'
+import type { ProcessHandle, ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import { getHome } from '../../home.js'
 
 // assertBlenderExe 提到 runtime/execution/exe-guard.ts（job 通道共用），这里保持旧导出名兼容。
@@ -144,10 +138,13 @@ function startWorkerProcess(
   })
   w.child = processChildShim(handle)
   w.pid = handle.pid
-  timer = setTimeout(() => {
-    settle({ timedOut: true })
-    void handle.cancel().catch(() => undefined)
-  }, Math.max(20000, Number(opts.startTimeoutMs) || 90000))
+  timer = setTimeout(
+    () => {
+      settle({ timedOut: true })
+      void handle.cancel().catch(() => undefined)
+    },
+    Math.max(20000, Number(opts.startTimeoutMs) || 90000),
+  )
   void handle.done.then((result) => {
     if (settled) return
     if (result.failure) {

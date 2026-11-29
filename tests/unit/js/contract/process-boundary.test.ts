@@ -9,10 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  scanProcessBoundary,
-  SYNC_PROBES,
-} from '../../../../scripts/check-process-boundary.mjs'
+import { scanProcessBoundary, SYNC_PROBES } from '../../../../scripts/check-process-boundary.mjs'
 
 type BoundaryEntry = {
   rel: string
@@ -63,7 +60,12 @@ describe('process-boundary scanner', () => {
     const report = scan(root)
     expect(report.violations).toEqual([])
     expect(report.entries).toEqual([
-      { rel: 'runtime/capabilities/process-supervisor.ts', status: 'allowed', names: ['spawn'], dynamic: false },
+      {
+        rel: 'runtime/capabilities/process-supervisor.ts',
+        status: 'allowed',
+        names: ['spawn'],
+        dynamic: false,
+      },
     ])
   })
 
@@ -79,7 +81,11 @@ describe('process-boundary scanner', () => {
     const report = scan(root)
     expect(report.violations.map((x) => x.rel)).toEqual(['runtime/other.ts'])
     expect(report.exemptions.map((x) => x.rel).sort()).toEqual(
-      ['runtime/blender-detect.ts', 'runtime/core/plan/ext-check-candidates.ts', 'runtime/core/plan/ext-check.ts'].sort(),
+      [
+        'runtime/blender-detect.ts',
+        'runtime/core/plan/ext-check-candidates.ts',
+        'runtime/core/plan/ext-check.ts',
+      ].sort(),
     )
     expect(probes).toHaveLength(5)
   })
@@ -87,9 +93,13 @@ describe('process-boundary scanner', () => {
   it('reports the current repository violations and the allowed supervisor', () => {
     const root = path.resolve(__dirname, '..', '..', '..', '..')
     const report = scan(root)
-    expect(report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status).toBe('allowed')
+    expect(
+      report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status,
+    ).toBe('allowed')
     expect(report.exemptions.map((x) => x.rel).sort()).toEqual([...probes].sort())
     expect(report.violations).toEqual([])
-    expect(report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status).toBe('allowed')
+    expect(
+      report.entries.find((x) => x.rel === 'runtime/capabilities/process-supervisor.ts')?.status,
+    ).toBe('allowed')
   })
 })

@@ -60,6 +60,7 @@ def test_schema_matches_the_generated_constants():
         "addon",
         "bpy",
         "queue",
+        "vision",
         "render",
         "internal",
     )

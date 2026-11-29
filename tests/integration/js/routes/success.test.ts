@@ -255,15 +255,6 @@ function expectPng(r: { status: number; headers: Headers }, status = 200): void 
   expect(r.headers.get('content-type')).toBe('image/png')
   expect(r.headers.get('cache-control')).toBe('no-store')
 }
-function parseAny(r: Resp): any {
-  const ct = r.headers.get('content-type') || ''
-  if (ct.includes('application/x-ndjson')) {
-    const lines = r.text.trim().split('\n').filter(Boolean)
-    return JSON.parse(lines[lines.length - 1])
-  }
-  return r.json
-}
-
 async function releaseLease(): Promise<void> {
   await call('/release', { method: 'POST', body: { holder: '' } })
 }
@@ -277,16 +268,16 @@ beforeAll(async () => {
       list: () => {
         if (faults.has('jobList')) fault('jobList')
         return [
-        {
-          id: 'job-1',
-          kind: 'headless',
-          state: 'completed',
-          params: {},
-          logs: { stdout: 'out', stderr: 'err' },
-          result: { ms: 7 },
-          updatedAt: 1,
-          readOnly: false,
-        },
+          {
+            id: 'job-1',
+            kind: 'headless',
+            state: 'completed',
+            params: {},
+            logs: { stdout: 'out', stderr: 'err' },
+            result: { ms: 7 },
+            updatedAt: 1,
+            readOnly: false,
+          },
         ]
       },
       status: (id: string) => {
@@ -303,7 +294,12 @@ beforeAll(async () => {
             }
           : null
       },
-      submit: () => ({ id: 'job-1', state: 'running', params: {}, logs: { stdout: '', stderr: '' } }),
+      submit: () => ({
+        id: 'job-1',
+        state: 'running',
+        params: {},
+        logs: { stdout: '', stderr: '' },
+      }),
       wait: async () => ({
         job: { id: 'job-1', state: 'completed' },
         waitedMs: 1,
@@ -1194,51 +1190,3 @@ describe('errorMapping：下游失败的错误码与 content-type', () => {
 })
 
 // ───────────────────────────── lease ─────────────────────────────
-type LeaseSpec =
-  | { kind: 'gated'; write: Record<string, unknown>; read?: Record<string, unknown> }
-  | { kind: 'exempt'; method: 'GET' | 'POST'; body?: Record<string, unknown>; expected: number }
-  | { kind: 'leaseEndpoint' }
-
-const LEASE_SPECS: Record<string, LeaseSpec> = {
-  '/health': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/status': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/doctor': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/launch': { kind: 'exempt', method: 'POST', body: {}, expected: 200 },
-  '/who': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/lease': { kind: 'leaseEndpoint' },
-  '/release': { kind: 'leaseEndpoint' },
-  '/frame': { kind: 'exempt', method: 'GET', expected: 410 },
-  '/frame.png': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/act': { kind: 'gated', write: { code: 'x = 1' } },
-  '/commands': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/cmd': { kind: 'gated', write: { name: 'execute_code' } },
-  '/loop': { kind: 'gated', write: { op: 'start' }, read: { op: 'status' } },
-  '/perf': { kind: 'gated', write: { op: 'bench' }, read: { op: 'status' } },
-  '/opt': { kind: 'gated', write: { op: 'join' }, read: { op: 'opt_analyze' } },
-  '/view': { kind: 'exempt', method: 'POST', body: { asJson: true }, expected: 200 },
-  '/headless': { kind: 'gated', write: { script: 'print(1)' } },
-  '/plan': { kind: 'gated', write: { op: 'dispatch' }, read: { op: 'catalog' } },
-  '/worker': { kind: 'gated', write: { op: 'exec', code: 'x = 1' }, read: { op: 'status' } },
-  '/txn': { kind: 'gated', write: { op: 'snapshot' }, read: { op: 'list' } },
-  '/preset': { kind: 'gated', write: { op: 'save' }, read: { op: 'list' } },
-  '/job': { kind: 'exempt', method: 'POST', body: { op: 'list' }, expected: 200 },
-  '/host/scene-items': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/host/jobs': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/host/jobs/log': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/host/state': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/host/selection': {
-    kind: 'exempt',
-    method: 'POST',
-    body: { selection: { names: ['Cube'], count: 1 } },
-    expected: 200,
-  },
-  '/host/selection/latest': { kind: 'exempt', method: 'GET', expected: 200 },
-  '/host/selection/consume': { kind: 'exempt', method: 'POST', expected: 200 },
-}
-
-async function acquire(holder: string): Promise<void> {
-  expectJson(await call('/lease', { method: 'POST', body: { holder } }), 200)
-}
-
-const LEASE_ROUTES: Array<[string, LeaseSpec]> = ROUTE_PATHS.map((p) => [p, LEASE_SPECS[p]])
-

@@ -43,7 +43,8 @@ class DeferredExecutor implements JobExecutor {
   start(job: JobRecord): JobHandle {
     let resolve!: (code: number | null) => void
     const done = new Promise<Awaited<JobHandle['done']>>((r) => {
-      resolve = (code) => r({ exitCode: code, signal: code === null ? 'SIGKILL' : null, stdout: '', stderr: '' })
+      resolve = (code) =>
+        r({ exitCode: code, signal: code === null ? 'SIGKILL' : null, stdout: '', stderr: '' })
     })
     const cancel = vi.fn(async () => {
       if (this.cancelImpl) await this.cancelImpl()
@@ -65,7 +66,8 @@ function setup(over: { cache?: boolean } = {}) {
     now: () => 1000 + id,
   })
   let cache: RenderCache | null = null
-  let promote: { promise: Promise<PromoteResult>; resolve: (r: PromoteResult) => void } | null = null
+  let promote: { promise: Promise<PromoteResult>; resolve: (r: PromoteResult) => void } | null =
+    null
   if (over.cache) {
     cache = new RenderCache({ home })
     let resolvePromote!: (r: PromoteResult) => void

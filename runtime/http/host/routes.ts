@@ -45,10 +45,7 @@ async function handleHostJobsLog(E: HostRoutesDeps, ctx: RequestContext): Promis
   const tail = clampIntParam(ctx.url.searchParams.get('tail'), 8000, 1, 200000)
   let snap: Record<string, unknown> | null
   try {
-    snap = legacyJobLog(
-      E.jobQueue.status(id) as unknown as Record<string, unknown> | null,
-      tail,
-    )
+    snap = legacyJobLog(E.jobQueue.status(id) as unknown as Record<string, unknown> | null, tail)
   } catch (e) {
     snap = null
   }

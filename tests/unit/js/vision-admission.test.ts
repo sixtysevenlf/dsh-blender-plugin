@@ -34,7 +34,8 @@ describe('vision admission', () => {
       if (frame.op === 'analyze') harness.child().reply({ id: frame.id, ok: true, result: {} })
     }
     await Promise.all(pending)
-    harness.behavior.ops.analyze = (frame, c) => c.reply({ id: frame.id, ok: true, result: { ok: 1 } })
+    harness.behavior.ops.analyze = (frame, c) =>
+      c.reply({ id: frame.id, ok: true, result: { ok: 1 } })
     await expect(harness.manager.request('analyze', {})).resolves.toEqual({ ok: 1 })
     await harness.manager.dispose()
   })

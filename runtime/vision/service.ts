@@ -66,7 +66,8 @@ export function createVisionService(deps: VisionServiceDeps): VisionService {
     dnnStatus: () => manager.dnnStatus() as unknown as Record<string, unknown>,
     reconcile: () => manager.reconcile() as unknown as Promise<Record<string, unknown>>,
     statusReport: () => dispatch.handle('vision_status') as Promise<Record<string, unknown>>,
-    ensureInstalled: () => installer.ensureInstalled() as unknown as Promise<Record<string, unknown>>,
+    ensureInstalled: () =>
+      installer.ensureInstalled() as unknown as Promise<Record<string, unknown>>,
     installStatus: () => installer.status() as unknown as Record<string, unknown>,
     dispose,
     op: (op, payload) => dispatch.handle(op, payload),

@@ -113,8 +113,7 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     isWsl: isWsl(),
   })
   const supervisor = input.supervisor || createProcessSupervisor({ homeDir: getHome() })
-  const vision =
-    input.vision || createVisionService({ homeDir: getHome(), config, supervisor })
+  const vision = input.vision || createVisionService({ homeDir: getHome(), config, supervisor })
   return {
     addon,
     runtime,

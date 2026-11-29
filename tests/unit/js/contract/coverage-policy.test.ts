@@ -53,7 +53,9 @@ describe('coverage policy', () => {
   it('tracks execution-engine modules with measured ratchet floors', () => {
     expect(Array.isArray(thresholds.javascript.executionModules)).toBe(true)
     expect(thresholds.javascript.executionModules).toHaveLength(9)
-    expect(Object.keys(baseline.executionModules)).toHaveLength(13)
+    expect(Object.keys(baseline.executionModules)).toHaveLength(12)
+    expect(baseline.executionModules['runtime/services/jobs/index.ts']).toBeDefined()
+    expect(baseline.executionModules['runtime/execution/jobs/index.ts']).toBeUndefined()
     for (const mod of thresholds.javascript.executionModules) {
       const measured = baseline.executionModules[mod.module]
       expect(measured, mod.module).toBeDefined()

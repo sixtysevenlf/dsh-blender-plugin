@@ -218,42 +218,12 @@ async function call(
   return { status: res.status, headers: res.headers, text, json }
 }
 
-async function callBytes(
-  path: string,
-  init: { method?: string; body?: unknown; raw?: string; headers?: Record<string, string> } = {},
-): Promise<{ status: number; headers: Headers; bytes: Buffer }> {
-  const headers: Record<string, string> = { ...(init.headers || {}) }
-  let body: string | undefined
-  if (init.raw !== undefined) body = init.raw
-  else if (init.body !== undefined) body = JSON.stringify(init.body)
-  if (body !== undefined) headers['content-type'] = 'application/json'
-  const res = await fetch(base + path, { method: init.method || 'GET', headers, body })
-  return {
-    status: res.status,
-    headers: res.headers,
-    bytes: Buffer.from(await res.arrayBuffer()),
-  }
-}
-
 function expectJson(r: Resp, status: number): any {
   expect(r.status, r.text.slice(0, 200)).toBe(status)
   expect(r.headers.get('content-type')).toBe('application/json; charset=utf-8')
   expect(r.headers.get('cache-control')).toBe('no-store')
   expect(r.json).toBeTruthy()
   return r.json
-}
-function expectNdjson(r: Resp, status = 200): any {
-  expect(r.status).toBe(status)
-  expect(r.headers.get('content-type')).toBe('application/x-ndjson; charset=utf-8')
-  expect(r.headers.get('x-dsh-stream')).toBe('1')
-  const lines = r.text.trim().split('\n').filter(Boolean)
-  expect(lines.length).toBeGreaterThan(0)
-  return JSON.parse(lines[lines.length - 1])
-}
-function expectPng(r: { status: number; headers: Headers }, status = 200): void {
-  expect(r.status).toBe(status)
-  expect(r.headers.get('content-type')).toBe('image/png')
-  expect(r.headers.get('cache-control')).toBe('no-store')
 }
 function parseAny(r: Resp): any {
   const ct = r.headers.get('content-type') || ''
@@ -277,16 +247,16 @@ beforeAll(async () => {
       list: () => {
         if (faults.has('jobList')) fault('jobList')
         return [
-        {
-          id: 'job-1',
-          kind: 'headless',
-          state: 'completed',
-          params: {},
-          logs: { stdout: 'out', stderr: 'err' },
-          result: { ms: 7 },
-          updatedAt: 1,
-          readOnly: false,
-        },
+          {
+            id: 'job-1',
+            kind: 'headless',
+            state: 'completed',
+            params: {},
+            logs: { stdout: 'out', stderr: 'err' },
+            result: { ms: 7 },
+            updatedAt: 1,
+            readOnly: false,
+          },
         ]
       },
       status: (id: string) => {
@@ -303,7 +273,12 @@ beforeAll(async () => {
             }
           : null
       },
-      submit: () => ({ id: 'job-1', state: 'running', params: {}, logs: { stdout: '', stderr: '' } }),
+      submit: () => ({
+        id: 'job-1',
+        state: 'running',
+        params: {},
+        logs: { stdout: '', stderr: '' },
+      }),
       wait: async () => ({
         job: { id: 'job-1', state: 'completed' },
         waitedMs: 1,
@@ -425,7 +400,6 @@ async function acquire(holder: string): Promise<void> {
 }
 
 const LEASE_ROUTES: Array<[string, LeaseSpec]> = ROUTE_PATHS.map((p) => [p, LEASE_SPECS[p]])
-
 
 describe('lease：他人持租约时的写保护/只读放行', () => {
   it.each(LEASE_ROUTES)('%s lease semantics', async (path, spec) => {

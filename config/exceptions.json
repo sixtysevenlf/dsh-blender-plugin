@@ -176,6 +176,22 @@
       "reason": "The Linux provider keeps Xvfb/Blender startup, readiness probes, GL transport selection and cleanup in one file because the failure paths share the reserved display state.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-SINGLE-LINE-REEXPORT-JOBS-CACHE",
+      "kind": "single-line-reexport",
+      "path": "runtime/services/jobs/cache.ts",
+      "reason": "Cache barrel keeps the render-cache implementation (render-cache/render-cache-io/render-cache-key) behind one jobs-owned import surface; callers and tests import cache.js while unit tests target the files directly.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-SINGLE-LINE-REEXPORT-JOBS-INDEX",
+      "kind": "single-line-reexport",
+      "path": "runtime/services/jobs/index.ts",
+      "reason": "Jobs service barrel exposes model/store/queue/cache/surface as one domain import path; the files keep the implementation and tests target them directly.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

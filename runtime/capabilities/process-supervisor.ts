@@ -387,11 +387,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
     })
   }
 
-  private finishRun(
-    state: RunState,
-    code: number | null,
-    signal: NodeJS.Signals | null,
-  ): void {
+  private finishRun(state: RunState, code: number | null, signal: NodeJS.Signals | null): void {
     if (state.settled) return
     state.settled = true
     if (state.timer) clearTimeout(state.timer)
@@ -500,11 +496,8 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
   private defaultKillTree(pid: number): Promise<void> {
     if (this.platform === 'win32') {
       return new Promise<void>((resolve) => {
-        execFile(
-          'taskkill.exe',
-          ['/PID', String(pid), '/T', '/F'],
-          { windowsHide: true },
-          () => resolve(),
+        execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () =>
+          resolve(),
         )
       })
     }

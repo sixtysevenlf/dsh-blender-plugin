@@ -17,7 +17,10 @@ import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } fro
 import { wslToWin } from '../../config/platform.js'
 import type { Config } from '../../config/types.js'
 import { normalizeRenderCacheLimits } from '../../services/jobs/render-cache-key.js'
-import type { RenderCacheLimitIssue, RenderCacheLimits } from '../../services/jobs/render-cache-key.js'
+import type {
+  RenderCacheLimitIssue,
+  RenderCacheLimits,
+} from '../../services/jobs/render-cache-key.js'
 import { listConfiguredModelIds } from '../../vision/models.js'
 import { getHome } from '../../home.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'

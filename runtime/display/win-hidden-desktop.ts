@@ -10,13 +10,8 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
-import {
-  createProcessSupervisor,
-} from '../capabilities/process-supervisor.js'
-import type {
-  ProcessHandle,
-  ProcessSupervisorOptions,
-} from '../capabilities/process-supervisor.js'
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessHandle, ProcessSupervisorOptions } from '../capabilities/process-supervisor.js'
 import { getHome } from '../home.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'

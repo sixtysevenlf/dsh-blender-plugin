@@ -63,9 +63,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function setup(
-  over: { capacity?: Record<string, number>; reserved?: number } = {},
-): { queue: JobQueue; executor: FakeExecutor; store: JobStore; queueFile: string } {
+function setup(over: { capacity?: Record<string, number>; reserved?: number } = {}): {
+  queue: JobQueue
+  executor: FakeExecutor
+  store: JobStore
+  queueFile: string
+} {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-jobs-queue-'))
   roots.push(home)
   const queueFile = path.join(home, 'queue', 'queue.json')

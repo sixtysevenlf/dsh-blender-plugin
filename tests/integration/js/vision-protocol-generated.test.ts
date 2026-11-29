@@ -15,7 +15,10 @@ describe('vision generated protocol copies', () => {
     expect(py).toContain('PROTOCOL_VERSION = ' + String(source.version))
     expect(py).toContain('MAX_FRAME_BYTES = ' + String(source.frame.maxBytes))
     for (const op of source.visionOps) expect(py).toContain(JSON.stringify(op))
-    const protocol = fs.readFileSync(path.join(PKG_ROOT, 'runtime/vision/worker/protocol.py'), 'utf8')
+    const protocol = fs.readFileSync(
+      path.join(PKG_ROOT, 'runtime/vision/worker/protocol.py'),
+      'utf8',
+    )
     expect(protocol).toContain('from protocol_generated import')
     expect(protocol).not.toContain('PROTOCOL_VERSION = 1')
     const ts = fs.readFileSync(path.join(PKG_ROOT, 'runtime/vision/protocol.ts'), 'utf8')

@@ -109,7 +109,12 @@ describe('job state machine', () => {
 
   it('uses meta slot/pid, including explicit clears', () => {
     const base = record({ state: 'running', slot: 'gpu', pid: 77 })
-    const moved = transition(base, 'completed', { reason: 'done', slot: null, pid: null }, { at: 9 })
+    const moved = transition(
+      base,
+      'completed',
+      { reason: 'done', slot: null, pid: null },
+      { at: 9 },
+    )
     expect(moved?.record.slot).toBeNull()
     expect(moved?.record.pid).toBeNull()
     expect(moved?.event.slot).toBeNull()

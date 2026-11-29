@@ -21,7 +21,9 @@ describe('vision writer backpressure', () => {
     }
     const pending = harness.manager.request('analyze', {})
     const rejected = expect(pending).rejects.toMatchObject({ code: 'vision_worker_timeout' })
-    await vi.waitFor(() => expect(harness.child().frames.some((f) => f.op === 'analyze')).toBe(true))
+    await vi.waitFor(() =>
+      expect(harness.child().frames.some((f) => f.op === 'analyze')).toBe(true),
+    )
     await vi.advanceTimersByTimeAsync(5_000)
     await rejected
     await harness.manager.dispose()

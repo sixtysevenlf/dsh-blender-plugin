@@ -55,7 +55,10 @@ export class FakeChild extends EventEmitter implements VisionChildProcess {
 export interface VisionHarness {
   home: string
   manager: VisionManager
-  behavior: { ops: Record<string, Handler>; onHello?: (f: Record<string, unknown>, c: FakeChild) => boolean }
+  behavior: {
+    ops: Record<string, Handler>
+    onHello?: (f: Record<string, unknown>, c: FakeChild) => boolean
+  }
   child(): FakeChild
 }
 

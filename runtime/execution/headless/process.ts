@@ -4,10 +4,7 @@ import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config/platform.js'
 import { makeStageScanner } from '../../core/progress.js'
 import type { HeadlessRunRec, SpawnResult } from './types.js'
-import {
-  createProcessSupervisor,
-  processChildShim,
-} from '../../capabilities/process-supervisor.js'
+import { createProcessSupervisor, processChildShim } from '../../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import { getHome } from '../../home.js'
 

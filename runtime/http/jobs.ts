@@ -65,16 +65,23 @@ export function legacyJobRow(job: Record<string, unknown>): Record<string, unkno
     id: job.id,
     kind: job.kind,
     status: job.state,
-    runId: job.params && typeof job.params === 'object' ? (job.params as Record<string, unknown>).runId : null,
+    runId:
+      job.params && typeof job.params === 'object'
+        ? (job.params as Record<string, unknown>).runId
+        : null,
     pid: job.pid,
     pidAlive: false,
     ms: Number(result.ms) || 0,
     timeoutMs:
       job.params && typeof job.params === 'object'
-        ? ((job.params as Record<string, unknown>).timeoutMs ?? (job.params as Record<string, unknown>).timeout_ms ?? null)
+        ? ((job.params as Record<string, unknown>).timeoutMs ??
+          (job.params as Record<string, unknown>).timeout_ms ??
+          null)
         : null,
     outdir:
-      job.params && typeof job.params === 'object' ? ((job.params as Record<string, unknown>).outdir ?? null) : null,
+      job.params && typeof job.params === 'object'
+        ? ((job.params as Record<string, unknown>).outdir ?? null)
+        : null,
     logDir: null,
     exitCode: result.exitCode ?? null,
     signal: result.signal ?? null,

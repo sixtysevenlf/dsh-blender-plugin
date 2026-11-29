@@ -30,12 +30,7 @@ const main = {
 
 const queueExecutor: JobExecutor = {
   start(job: JobRecord): JobHandle {
-    let finish!: (result: {
-      exitCode: null
-      signal: null
-      stdout: string
-      stderr: string
-    }) => void
+    let finish!: (result: { exitCode: null; signal: null; stdout: string; stderr: string }) => void
     const done = new Promise<{
       exitCode: null
       signal: null
@@ -134,10 +129,7 @@ async function post(
 }
 
 function lastNdjson(raw: string): any {
-  const lines = raw
-    .trim()
-    .split('\n')
-    .filter(Boolean)
+  const lines = raw.trim().split('\n').filter(Boolean)
   return JSON.parse(lines[lines.length - 1])
 }
 
@@ -191,11 +183,7 @@ describe('queue surface (/job with surface: queue)', () => {
       'running',
     ])
 
-    const status = await post(
-      '/job',
-      { surface: 'queue', op: 'status', id: 'job-surface-1' },
-      main,
-    )
+    const status = await post('/job', { surface: 'queue', op: 'status', id: 'job-surface-1' }, main)
     expect(status.json).toMatchObject({ ok: true, op: 'status', job: { id: 'job-surface-1' } })
 
     const list = await post('/job', { surface: 'queue', op: 'list' }, main)

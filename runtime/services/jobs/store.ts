@@ -18,11 +18,7 @@ import { availabilityFailure } from '../../core/availability.js'
 import type { AvailabilityFailure } from '../../core/availability.js'
 import { canManageJob } from '../../core/sessions/job-owner.js'
 import type { CallerIdentity } from '../../core/sessions/types.js'
-import {
-  TERMINAL_STATES,
-  isTerminalState,
-  transition,
-} from './model.js'
+import { TERMINAL_STATES, isTerminalState, transition } from './model.js'
 import type {
   JobEvent,
   JobKind,
@@ -405,8 +401,7 @@ export class JobStore implements JobStoreApi {
 
   put(record: JobRecord): void {
     if (this.closed) throw new Error('job store is closed')
-    if (this.records.has(record.id))
-      throw new Error('job store already has id ' + record.id)
+    if (this.records.has(record.id)) throw new Error('job store already has id ' + record.id)
     const next = this.normalize({ ...record, events: [...record.events] })
     this.records.set(next.id, next)
     this.trim()
@@ -462,8 +457,7 @@ export class JobStore implements JobStoreApi {
     const current = this.records.get(id)
     if (!current) throw new Error('unknown job id ' + id)
     const decision = canManageJob(caller, current.owner)
-    if (!decision.allowed)
-      throw new Error('job_ownership_denied: cannot cancel job ' + id)
+    if (!decision.allowed) throw new Error('job_ownership_denied: cannot cancel job ' + id)
     if (isTerminalState(current.state)) return snapshot(current)
     let killError: string | null = null
     if (current.state === 'running') {
@@ -475,15 +469,11 @@ export class JobStore implements JobStoreApi {
       // could not confirm that, so the record must stay running.
     }
     this.update(id, (record) => ({ ...record, tempDir: null, pid: null, slot: null }))
-    const terminal = this.applyTransition(
-      id,
-      killError ? 'failed' : 'canceled',
-      {
-        reason: killError ? 'cancel_timeout' : 'cancel requested by caller',
-        slot: null,
-        pid: null,
-      },
-    )
+    const terminal = this.applyTransition(id, killError ? 'failed' : 'canceled', {
+      reason: killError ? 'cancel_timeout' : 'cancel requested by caller',
+      slot: null,
+      pid: null,
+    })
     if (!terminal) return this.get(id) as JobRecord
     if (killError) {
       this.update(id, (record) => ({ ...record, error: failureForCancelTimeout(killError) }))
@@ -587,8 +577,7 @@ export class JobStore implements JobStoreApi {
       }
     }
     for (const row of byId.values()) {
-      const reconciled =
-        reconcileLedger(row, { winToWsl, wslToWin }, pidAlive) || row
+      const reconciled = reconcileLedger(row, { winToWsl, wslToWin }, pidAlive) || row
       const record = ledgerRecord(reconciled)
       if (!record || this.records.has(record.id)) continue
       if (String(reconciled.status || '') === 'stale') {
@@ -639,8 +628,7 @@ export class JobStore implements JobStoreApi {
     const dir = path.dirname(this.queueFile)
     fs.mkdirSync(dir, { recursive: true })
     const tmp = this.queueFile + '.tmp-' + String(process.pid) + '-' + randomUUID()
-    const body =
-      JSON.stringify({ schema: SNAPSHOT_SCHEMA, jobs: this.snapshot() }, null, 2) + '\n'
+    const body = JSON.stringify({ schema: SNAPSHOT_SCHEMA, jobs: this.snapshot() }, null, 2) + '\n'
     try {
       fs.writeFileSync(tmp, body, 'utf8')
       fs.renameSync(tmp, this.queueFile)

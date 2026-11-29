@@ -199,7 +199,7 @@
   Out: 不改 README/操作教程
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0；三处文档不再出现“B 是 active change”的过期表述。
 
-- [ ] 8.3 最终验证：删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变。
+- [x] 8.3 最终验证：删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变。
   Scope: `runtime/services/jobs/*`、`runtime/gateway/build.ts`、生成物
   Out: 不新增第二套豁免
   Verify: `npm run gate` 26/26 行通过；`openspec validate alpha-2c-execution --strict` 输出 valid；`git diff --stat` 不含意外生成物或计数变化。

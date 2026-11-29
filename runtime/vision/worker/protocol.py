@@ -31,6 +31,21 @@ from protocol_generated import (  # noqa: E402
     VISION_OPS,
 )
 
+__all__ = (
+    "ALL_OPS",
+    "BUILTIN_OPS",
+    "IDLE_REAP_MS",
+    "MAX_FRAME_BYTES",
+    "MAX_RESTARTS_PER_WINDOW",
+    "PROTOCOL_VERSION",
+    "REQUEST_TIMEOUT_MS",
+    "RESTART_WINDOW_MS",
+    "SHUTDOWN_GRACE_MS",
+    "STAGES",
+    "VISION_ERROR_CODES",
+    "VISION_OPS",
+)
+
 
 class VisionError(Exception):
     """Structured worker failure.

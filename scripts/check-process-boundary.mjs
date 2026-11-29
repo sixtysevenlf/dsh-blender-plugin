@@ -87,8 +87,7 @@ export function childProcessImports(text) {
       (match.index || 0) + match[0].length + 40,
     )
     const member = /^\s*\.\s*([A-Za-z_$][\w$]*)/.exec(tail)
-    if (member && (SYNC_NAMES.has(member[1]) || ASYNC_NAMES.has(member[1])))
-      names.add(member[1])
+    if (member && (SYNC_NAMES.has(member[1]) || ASYNC_NAMES.has(member[1]))) names.add(member[1])
   }
   return { names: Array.from(names), dynamic }
 }
@@ -100,8 +99,7 @@ function entryFor(root, file) {
   if (rel === SUPERVISOR) return { rel, status: 'allowed', names, dynamic }
   if (names.length === 0 && !dynamic) return null
   const onlySync = names.length > 0 && names.every((name) => SYNC_NAMES.has(name))
-  if (onlySync && SYNC_PROBES.includes(rel))
-    return { rel, status: 'exempt', names, dynamic }
+  if (onlySync && SYNC_PROBES.includes(rel)) return { rel, status: 'exempt', names, dynamic }
   if (dynamic && SYNC_PROBES.includes(rel)) {
     // A bounded probe may load the namespace inside an async op and still only
     // call the sync family (ext-check.ts does this); async calls stay illegal.

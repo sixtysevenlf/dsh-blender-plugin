@@ -8,11 +8,7 @@ import type { JobRecord } from './model.js'
 export interface JobQueueLike {
   submit(caller: CallerIdentity, input: Record<string, unknown>): JobRecord
   status(caller: CallerIdentity, id: string): JobRecord | null
-  wait(
-    caller: CallerIdentity,
-    id: string,
-    timeoutMs?: number,
-  ): Promise<Record<string, unknown>>
+  wait(caller: CallerIdentity, id: string, timeoutMs?: number): Promise<Record<string, unknown>>
   collect(caller: CallerIdentity, id: string, tail?: number): Record<string, unknown>
   cancel(caller: CallerIdentity, id: string): Record<string, unknown> | Promise<unknown>
   list(caller: CallerIdentity, filter?: Record<string, unknown>): JobRecord[]
@@ -55,7 +51,9 @@ export class JobSurface {
       }
       if (op === 'status') {
         const job = this.queue.status(caller, String(payload.id || ''))
-        return job ? { ok: true, op: echoed, job } : { ok: false, op: echoed, code: 'queue_unknown_job' }
+        return job
+          ? { ok: true, op: echoed, job }
+          : { ok: false, op: echoed, code: 'queue_unknown_job' }
       }
       if (op === 'wait')
         return {
@@ -71,11 +69,7 @@ export class JobSurface {
         return {
           ok: true,
           op: echoed,
-          ...this.queue.collect(
-            caller,
-            String(payload.id || ''),
-            Number(payload.tail) || 4000,
-          ),
+          ...this.queue.collect(caller, String(payload.id || ''), Number(payload.tail) || 4000),
         }
       if (op === 'cancel') {
         const result = (await this.queue.cancel(caller, String(payload.id || ''))) as Record<

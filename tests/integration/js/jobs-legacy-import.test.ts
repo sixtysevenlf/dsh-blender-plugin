@@ -70,11 +70,12 @@ describe('legacy ledger import', () => {
     // A second store sees the same ids without duplicating the import.
     const again = new JobStore({ homeDir: root, queueFile: path.join(root, 'queue', 'queue.json') })
     await again.load()
-    expect(again.list().map((row) => row.id).sort()).toEqual([
-      'run-dead',
-      'run-done',
-      'run-live',
-    ])
+    expect(
+      again
+        .list()
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual(['run-dead', 'run-done', 'run-live'])
     expect(fs.readFileSync(ledger, 'utf8')).toBe(before)
     await store.close()
     await queue.close()

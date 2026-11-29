@@ -85,7 +85,8 @@ function renderTs(config, hash) {
 }
 
 function renderPy(config, hash) {
-  const list = (name, values) => name + ' = (' + values.map((v) => JSON.stringify(v)).join(', ') + ')'
+  const list = (name, values) =>
+    name + ' = (' + values.map((v) => JSON.stringify(v)).join(', ') + ')'
   const frozenset = (name, values) =>
     name + ' = frozenset({' + values.map((v) => JSON.stringify(v)).join(', ') + '})'
   return [
