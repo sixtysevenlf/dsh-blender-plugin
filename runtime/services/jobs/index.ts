@@ -75,6 +75,8 @@ export {
   planRenderCacheWithReason,
   renderCacheKey,
 } from './cache.js'
+export { JobSurface } from './surface.js'
+export type { JobQueueLike, JobSurfacePayload } from './surface.js'
 export type {
   PromoteFrame,
   PromoteResult,

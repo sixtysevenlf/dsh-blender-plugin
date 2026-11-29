@@ -55,6 +55,16 @@ export function createRouteGate(deps: {
         ...(instanceId ? { instanceId } : {}),
       }
     }
+    if (spec.id === 'job') {
+      const raw = String(ctx.payload.op || '')
+      if (raw === 'submit' || raw === 'kill') {
+        ctx.payload.inputOp = raw
+        ctx.payload.op = raw === 'submit' ? 'start' : 'cancel'
+      }
+      // /job is caller-only; ownership is enforced by JobSurface on every op.
+      if (ctx.caller) return null
+      return { ok: false, error: 'caller_identity_required', hint: 'send X-DSH-* headers' }
+    }
     const op = spec.id === 'cmd' ? String(payload.name || '') : opOf(payload)
     if (spec.opPolicy === 'plan') {
       const args = (payload.args || {}) as Record<string, unknown>
@@ -62,10 +72,6 @@ export function createRouteGate(deps: {
       if (args.dry_run === true && !sessionReadOp) return null
       if (sessionReadOp)
         return deps.leases.gate(ctx.caller, deps.sessions, payload, { readOnly: true })
-    }
-    if (spec.opPolicy === 'job' && payload.surface === 'queue') {
-      if (ctx.caller) return null
-      return { ok: false, error: 'caller_identity_required', hint: 'send X-DSH-* headers' }
     }
     if (spec.opPolicy === 'worker' && payload.isolated === true) {
       return deps.leases.gate(ctx.caller, deps.sessions, payload, { readOnly: true })

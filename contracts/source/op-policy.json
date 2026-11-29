@@ -122,7 +122,7 @@
       "readOnlyCommandAccess": "read"
     },
     "job": {
-      "readOnlyOps": ["status", "collect", "list", "wait", "kill"]
+      "readOnlyOps": ["status", "collect", "list", "wait", "perf"]
     },
     "loop": {
       "readOnlyOps": ["status", "board", "help"]

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JobQueue, QueueError } from '../../../runtime/core/queue/manager.js'
 import { MemoryJobStore, JsonJobStore } from '../../../runtime/core/queue/store.js'
 import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/core/queue/types.js'
-import { JobSurface, callerFromHeaders } from '../../../runtime/core/queue/handler.js'
+import { JobSurface } from '../../../runtime/core/queue/handler.js'
 import { SpawnJobExecutor, buildJobArgs } from '../../../runtime/core/queue/spawn-executor.js'
 import type { CallerIdentity } from '../../../runtime/core/sessions/types.js'
 import { createPySource } from '../../../runtime/kernel/python-source.js'
@@ -256,19 +256,13 @@ describe('3.1 internal queue surface', () => {
     expect(denied.stage).toBe('queue')
   })
 
-  it('reads caller identity from the DSH headers and rejects an unknown op', async () => {
-    const caller = callerFromHeaders({
-      'x-dsh-host-id': 'host-a',
-      'x-dsh-session-id': 'dsh-1',
-      'x-dsh-agent-id': 'agent-main',
-      'x-dsh-agent-role': 'main',
-    })
-    expect(caller).toEqual({
+  it('rejects an unknown op', async () => {
+    const caller = {
       hostId: 'host-a',
       dshSessionId: 'dsh-1',
       agentId: 'agent-main',
-      role: 'main',
-    })
+      role: 'main' as const,
+    }
     const { queue } = setup()
     const result = await new JobSurface(queue).handle(caller, { op: 'nope' })
     expect(result.ok).toBe(false)

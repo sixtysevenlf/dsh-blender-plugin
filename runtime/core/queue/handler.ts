@@ -2,7 +2,6 @@
 //
 // Section 6 exposes this to the Gateway and tests only; section 7 maps the same
 // operations to blender_run without adding a second submission path.
-import type { IncomingHttpHeaders } from 'node:http'
 import type { CallerIdentity } from '../sessions/types.js'
 import { JobQueue, QueueError } from './manager.js'
 
@@ -17,20 +16,6 @@ export interface QueuePayload extends Record<string, unknown> {
   owner?: string
 }
 
-export function callerFromHeaders(headers: IncomingHttpHeaders): CallerIdentity {
-  const text = (name: string): string => {
-    const value = headers[name]
-    return Array.isArray(value) ? String(value[0] || '') : String(value || '')
-  }
-  const role = text('x-dsh-agent-role')
-  return {
-    hostId: text('x-dsh-host-id') || 'unknown-host',
-    dshSessionId: text('x-dsh-session-id') || 'unknown-session',
-    agentId: text('x-dsh-agent-id') || 'unknown-agent',
-    ...(text('x-dsh-parent-agent-id') ? { parentAgentId: text('x-dsh-parent-agent-id') } : {}),
-    ...(role === 'main' || role === 'subagent' ? { role } : {}),
-  }
-}
 
 function failureResult(error: QueueError): Record<string, unknown> {
   return { ...error.failure, error: error.failure }
