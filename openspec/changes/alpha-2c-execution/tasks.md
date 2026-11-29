@@ -32,7 +32,7 @@
 
 ## 2. JobModel 与 JobStore
 
-- [ ] 2.1 新建 `runtime/services/jobs/model.ts`：拥有 `JobState`、`JobRecord`、`JobEvent`、`JobHandle`、`JobExecutionResult`（从 `runtime/core/queue/types.ts` 迁入，字段形状不变），transition table、纯函数 `transition(record,to,meta,ctx)`（合法返回 `{record,event}`，非法返回 `null`；`ctx.restore` 仅用于启动恢复并清 `slot/pid/tempDir`）、event 形状；不另设 `restoreTransition()`。在 `eslint.config.mjs` 注册 `runtime-services`/`runtime-capabilities` element 和 `runtime-services -> runtime-core, runtime-execution, runtime-capabilities` 边；新增 `tests/unit/js/jobs-model.test.ts` 覆盖全部合法边、非法边、终态吸收、restore 例外。
+- [x] 2.1 新建 `runtime/services/jobs/model.ts`：拥有 `JobState`、`JobRecord`、`JobEvent`、`JobHandle`、`JobExecutionResult`（从 `runtime/core/queue/types.ts` 迁入，字段形状不变），transition table、纯函数 `transition(record,to,meta,ctx)`（合法返回 `{record,event}`，非法返回 `null`；`ctx.restore` 仅用于启动恢复并清 `slot/pid/tempDir`）、event 形状；不另设 `restoreTransition()`。在 `eslint.config.mjs` 注册 `runtime-services`/`runtime-capabilities` element 和 `runtime-services -> runtime-core, runtime-execution, runtime-capabilities` 边；新增 `tests/unit/js/jobs-model.test.ts` 覆盖全部合法边、非法边、终态吸收、restore 例外。
   Scope: `runtime/services/jobs/model.ts`、`eslint.config.mjs`、`tests/unit/js/jobs-model.test.ts`
   Out: 不接 store/queue/http
   Verify: `node scripts/test.mjs unit -- tests/unit/js/jobs-model.test.ts` 退出 0。

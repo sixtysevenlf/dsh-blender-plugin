@@ -221,6 +221,8 @@ export default defineConfig([
         { type: 'runtime-launch', pattern: 'runtime/launch' },
         { type: 'runtime-transport', pattern: 'runtime/transport' },
         { type: 'runtime-vision', pattern: 'runtime/vision' },
+        { type: 'runtime-services', pattern: 'runtime/services' },
+        { type: 'runtime-capabilities', pattern: 'runtime/capabilities' },
       ],
       'boundaries/files': [{ pattern: 'runtime/*.ts', category: 'runtime-root' }],
       'boundaries/ignore': ['lib/**'],
@@ -247,6 +249,8 @@ export default defineConfig([
                       'runtime-launch',
                       'runtime-transport',
                       'runtime-vision',
+                      'runtime-services',
+                      'runtime-capabilities',
                     ],
                   },
                 },
@@ -403,6 +407,20 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-vision' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-services' } },
+              allow: {
+                to: {
+                  element: {
+                    types: ['runtime-core', 'runtime-execution', 'runtime-capabilities'],
+                  },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-services' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
           ],
