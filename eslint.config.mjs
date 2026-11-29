@@ -414,7 +414,13 @@ export default defineConfig([
               allow: {
                 to: {
                   element: {
-                    types: ['runtime-core', 'runtime-execution', 'runtime-capabilities'],
+                    types: [
+                      'runtime-core',
+                      'runtime-execution',
+                      'runtime-capabilities',
+                      // JobStore keeps the legacy workDir copy path (D3).
+                      'runtime-config',
+                    ],
                   },
                 },
               },
