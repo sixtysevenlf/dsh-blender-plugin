@@ -19,14 +19,9 @@ rules:
   tasks:
     - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - "If a task's Scope, Verify, or a required file conflicts with the plan, stop before editing and report the task id, the conflicting path, and the options. Do not invent a contract or silently expand Scope."
+
+# Apply guidance is injected as operationGuidance by `openspec instructions apply`.

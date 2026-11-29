@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15; state lines updated 2026-11-26. The active change is `alpha-2b-runtime`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-11-29. The active change is `alpha-2c-execution`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -24,9 +24,9 @@ Each change must be independently gate-green and revertable. A is deliberately b
 |---|---|---|---|---|
 | `alpha-2a-foundation` | one gate table + workflow coverage; characterization; test-layer expected-fail; coverage/budget base; `shared/protocol` + `shared/platform`; project references; `py/dsh_runtime` -> `blender/python/dsh_blender_runtime`; `extension` -> `blender/addon`; addon 2.1.1 identity and 2.1.0 fixture; ADR D1-D15 | new `repo-gates`, `repo-architecture` | 19 tasks | local `npm run gate` equals CI; no source imports a `lib/` path; the old-path checker blocks; 2.1.1 zip committed |
 | `alpha-2b-runtime` | composition root `runtime/app.ts`; pure config; stores; RequestContext; `contracts/source|derived|generated`; generated routes/errors/settings/policy; one gate middleware; one Failure; generated settings interpreter; derived counts | new `repo-contracts`; modified `repo-architecture`, `blender/sessions`, `blender/availability`, `plan-op-dispatch` | 23 tasks | two apps in one process are isolated; import has no I/O; one route declaration updates runtime and client; one Failure code table in TS/Python |
-| `alpha-2c-execution` | one JobStore/state machine; merge queue/headless/jobs/ledger; one `/job` without `surface`; awaitable cancel; bounded logs/retention; ProcessSupervisor for nine spawn sites; vision single owner, bounded admission, `vision_busy`; explicit engine context (retire the mutable `E`); split the 1,350-line `route-matrix` baseline | modified `blender/job-queue`, `blender/vision`, `repo-architecture` | 9 tasks | cancel/promote race regression green; one job id; no orphan process; vision disposed once; no mutable `E`; `route-matrix` split into contract tests |
+| `alpha-2c-execution` | one JobStore/state machine; merge queue/headless/jobs/ledger; one `/job` without `surface`, with `submit`/`kill` as input-only aliases; delete `EngineSurface.job`; import legacy `queue.json` v1 once; awaitable cancel; bounded logs/retention; ProcessSupervisor for 11 spawn sites with per-supervisor pid files; vision single owner, bounded admission, `vision_busy`; explicit engine context (retire the mutable `E`); split the 1,298-line `route-matrix` baseline | modified `blender/job-queue`, `blender/vision`, `repo-architecture` | 37 tasks | cancel/promote race regression green; one job id; no orphan process; vision disposed once; no mutable `E`; no `EngineSurface.job`; `route-matrix` split into contract tests |
 | `alpha-2d-blender` | Python kernel/workflow/five domains; one dispatch/Result/address resolver; SessionFacts; implementation-wide digest; registry-derived ops/addresses; addon connection/session/dispatch/commands/state/ui; bounded queue; generated command table; presence message; code-based pause; 2.1.1 settings/manifest behavior; retire `modules.json` | new `blender/addon-bridge`; modified `blender/python-modules`, `blender/addon-extension`, `blender/animation-analysis`, `plan-op-dispatch` | ~25 tasks | one dispatch; `_j`/`import *`/`_impl` gone; 25/26 commands unchanged; 2.1.1 settings/manifest accepted |
-| `alpha-2e-host-release` | host supervisor + gateway-client; typed tool schema/execute/present; generated action/output schema; web surface TS + single-file bundle; TUI shared core; DNN feature; package allowlist; docs/reference; plugin 3.1.0-alpha.2; strict >=2.1.1 host gate; clean-install smoke; e2e | new `repo-packaging`; modified `blender/tool-surface`, `blender/gateway`, `blender/plugin-home`, `blender/agent-presence-ui` | 16 tasks | one HTTP client; tool output validated; `npm pack` allowlist only; clean install loads entry/client; real-Blender e2e green |
+| `alpha-2e-host-release` | host supervisor + gateway-client; typed tool schema/execute/present; generated action/output schema; web surface TS + single-file bundle; TUI shared core; DNN feature; package allowlist; docs/reference; plugin 3.1.0-alpha.2; strict >=2.1.1 host gate; clean-install smoke; delete C legacy job importer and `/job` input aliases; e2e | new `repo-packaging`; modified `blender/tool-surface`, `blender/gateway`, `blender/plugin-home`, `blender/agent-presence-ui` | 16 tasks | one HTTP client; tool output validated; `npm pack` allowlist only; clean install loads entry/client; no C transitional job importer/aliases; real-Blender e2e green |
 
 Task counts are planning estimates; each change's `tasks.md` is authoritative once activated. The 2.1.1 addon identity is established in A; `alpha-2e-host-release` completes the strict >=2.1.1 host gate, and the Blender change completes settings/manifest behavior. This split is intentional: A cannot leave the rebuilt zip labeled 2.1.0 while changing its import contract, the Blender change cannot write a schema for a package that does not exist yet, and E owns the plugin 3.1.0-alpha.2 release where the 2.1.0 artifact is refused.
 
@@ -35,18 +35,13 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Durable decisions:** `docs/adr/0001-...` to `0015-...`. A creates all fifteen ADRs with `Status: Accepted`, names the implementation owner change in each (A, B, C, D, E), and later changes cite the ADR rather than re-litigating D1-D15 in prose.
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
-- **Active plan:** `openspec/changes/alpha-2b-runtime/` (proposal, specs, design, tasks). Implementation is
-  complete through S5 except the S4 App-state follow-up: S1 contracts/codegen,
-  S2/S3 config+paths, and S5 Failure/settings parity are green; S4's app/gate work is in place
-  and 4.3/4.7/4.8 landed, but 4.1 was reopened because the presence publisher and host HTTP
-  stats are still module-global, and 4.9 now owns the host-stats fix; 4.10 is a test-only
-  narrowing of the 4.8 heartbeat spy. B is complete only after 4.1/4.9/4.10, with every
-  handler receiving RequestContext and per-App presence/stats. The ledger has 42 entries and zero `alpha-2b-runtime` owners; the
-  remaining route-contract/settings-payload entries were removed because the generated routes and
-  settings corpus replace them, and the addon scan entry is reassigned to `alpha-2d-blender` with its
-  file and rule recorded.
-- **Parked plans:** `openspec/future/alpha-2c-execution/`, `alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
-- **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary.
+- **Active plan:** `openspec/changes/alpha-2c-execution/` (proposal, four spec deltas, design, tasks).
+  Activated 2026-11-29 after B archived; planning complete, implementation not started. C owns the
+  execution boundary: one JobStore/id/surface, one ProcessSupervisor, app-owned vision with bounded
+  admission, explicit typed engine context, and the route-matrix split. Its proposal and design use
+  the current tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
+- **Parked plans:** `openspec/future/alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
+- **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
 
 ## How to activate a parked change
@@ -66,8 +61,11 @@ A records the mirror tests and migration shims it does not touch and does not de
 | `tests/expected-fail.json` entries for TypeScript route/gate/count mirrors | A | B generated routes/errors/counts and gate coverage | `alpha-2b` |
 | Old job/queue/vision tests and the temporary compatibility branch | current tree / B | C JobStore, ProcessSupervisor and vision service | `alpha-2c` |
 | `runtime/core/engine/assemble.ts` mutable `E` and its 11 write points | current tree; B design defers it to C | explicit engine context, no `Record<string, unknown>` bag | `alpha-2c` |
-| `tests/integration/js/route-matrix.test.ts` 1,350-line HTTP baseline | current tree; B only moves it to `createApp` | contract-level route/gate/success tests | `alpha-2c` |
+| `tests/integration/js/route-matrix.test.ts` 1,298-line HTTP baseline | current tree; B only moves it to `createApp` | contract-level route/gate/success tests | `alpha-2c` |
 | `callerFromHeaders` in `runtime/core/queue/handler.ts` (last reader `routes/job.ts`) | B; 4.3 removes the route reader and leaves the core export | C one job HTTP surface and `ctx.caller` | `alpha-2c` |
+| C `/job` input aliases `submit`/`kill` in `runtime/http/routes/job.ts` | C; canonical ops are `start`/`cancel` | Host tools use canonical ops; aliases and response echo removed | `alpha-2e` |
+| Legacy `home/jobs/index.jsonl` importer and `.legacy-import-v1` marker | C | One-time read-only import into JobStore; no new writes | `alpha-2e` |
+| Legacy `home/queue/queue.json` schema v1 importer and `.legacy-queue-v1` marker | C | One-time schema v1 import; `DSH_QUEUE_STATE`/`legacyWorkDirs()` preserved | `alpha-2e` |
 | `tests/expected-fail.json` entries for Python registry/API/command-parameter mirrors | A | D generated ops/addresses/commands/manifest | `alpha-2d` |
 | `modules.json` transitional projection and its readers | A move | D generated manifest spec | `alpha-2d`, the 6.9 atomic unit |
 | Hand-coded counts in `tests/fixtures/public-contract.json` | A | B derived counts | `alpha-2b` |
@@ -105,8 +103,8 @@ Every A-E change is judged against these rules, not only against its own exit co
 | Change | State | Location |
 |---|---|---|
 | `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
-| `alpha-2b-runtime` | active, planning complete, not applied | `openspec/changes/alpha-2b-runtime/` |
-| `alpha-2c-execution` | parked, proposal only | `openspec/future/alpha-2c-execution/` |
+| `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
+| `alpha-2c-execution` | active, planning complete, not applied | `openspec/changes/alpha-2c-execution/` |
 | `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |
