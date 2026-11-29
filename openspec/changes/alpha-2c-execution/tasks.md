@@ -69,7 +69,7 @@
   Out: 不改 installer
   Verify: vision/display 相关 unit + integration 通过；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor。
 
-- [ ] 3.4 迁移 queue executor 与两个 installer：`runtime/core/queue/spawn-executor.ts`、`runtime/display/install.ts`、`runtime/vision/installer.ts`；installer 使用 30 分钟级 timeout，日志环保持有界。
+- [x] 3.4 迁移 queue executor 与两个 installer：`runtime/core/queue/spawn-executor.ts`、`runtime/display/install.ts`、`runtime/vision/installer.ts`；installer 使用 30 分钟级 timeout，日志环保持有界。
   Scope: 上述三个文件 + 相关现有测试
   Out: 不改 job 业务逻辑
   Verify: 相关 unit 通过；`node scripts/check-process-boundary.mjs --report` 输出 0 个未迁移条目。

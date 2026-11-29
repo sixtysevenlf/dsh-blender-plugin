@@ -204,7 +204,7 @@ describe('install plans', () => {
       process.nextTick(() => {
         child.stderr.write('E: Unable to locate package xvfb')
         child.stdout.write('Reading package lists')
-        child.emit('exit', 1)
+        child.emit('close', 1, null)
       })
       return child
     }) as unknown as typeof import('node:child_process').spawn

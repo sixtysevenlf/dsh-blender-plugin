@@ -1,11 +1,11 @@
 // Default queue executor: one fresh Blender process per job. It only turns
 // declarative parameters into CLI arguments, captures logs, and terminates the
 // process tree; job work never runs in the Gateway process.
-import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { IS_WIN } from '../../config/platform.js'
+import { createProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import type { AvailabilityFailure } from '../availability.js'
 import { homePath } from '../../home.js'
 import type { EngineDefault } from '../../settings-values.js'
@@ -352,63 +352,6 @@ function artifactsIn(outdir: string | null, since: number): string[] {
   return found
 }
 
-function killTree(child: ChildProcess): void {
-  const pid = child.pid
-  if (!pid) return
-  if (IS_WIN) {
-    try {
-      spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-        windowsHide: true,
-        stdio: 'ignore',
-      })
-    } catch {
-      child.kill('SIGKILL')
-    }
-    return
-  }
-  try {
-    process.kill(-pid, 'SIGKILL')
-  } catch {
-    try {
-      child.kill('SIGKILL')
-    } catch {
-      /* already exited */
-    }
-  }
-}
-
-function spawnBlender(opts: SpawnExecutorOptions, prepared: Prepared, jobId: string): ChildProcess {
-  return (opts.spawnImpl || spawn)(opts.blenderExe as string, prepared.args, {
-    env: { ...process.env, DSH_JOB_ID: jobId },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-    detached: !IS_WIN,
-  })
-}
-
-function captureLogs(child: ChildProcess): { stdout: string; stderr: string } {
-  const logs = { stdout: '', stderr: '' }
-  child.stdout?.on('data', (buf: Buffer) => {
-    logs.stdout = (logs.stdout + buf.toString('utf8')).slice(-MAX_LOG)
-  })
-  child.stderr?.on('data', (buf: Buffer) => {
-    logs.stderr = (logs.stderr + buf.toString('utf8')).slice(-MAX_LOG)
-  })
-  return logs
-}
-
-function armTimeout(child: ChildProcess, timeoutMs: number, onTimeout: () => void): NodeJS.Timeout {
-  const timer = setTimeout(
-    () => {
-      onTimeout()
-      killTree(child)
-    },
-    Math.max(1000, timeoutMs),
-  )
-  timer.unref?.()
-  return timer
-}
-
 function markerJson(text: string, marker: string): unknown {
   const matches = text.match(new RegExp('^' + marker + ' (\\{.*\\})$', 'gm'))
   if (!matches || matches.length === 0) return undefined
@@ -512,85 +455,87 @@ export class SpawnJobExecutor implements JobExecutor {
         done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || '')),
       }
     }
-    let child: ChildProcess
-    try {
-      child = spawnBlender(this.opts, prepared, job.id)
-    } catch (e) {
-      removeTempDir(prepared.tempDir)
-      return {
-        pid: null,
-        cancel: () => {},
-        done: Promise.resolve(prepareFailure(e, this.opts.blenderExe || '')),
-      }
-    }
-    const started = (this.opts.now || Date.now)()
-    const logs = captureLogs(child)
-    let timedOut = false
     const timeoutMs = Number(job.params.timeout_ms) || DEFAULT_TIMEOUT_MS
-    const timer = armTimeout(child, timeoutMs, () => {
-      timedOut = true
-    })
-    const done = new Promise<JobExecutionResult>((resolve) => {
-      let settled = false
-      const finish = (exitCode: number | null, signal: string | null): void => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        if (prepared.tempDir) {
-          try {
-            fs.rmSync(prepared.tempDir, { recursive: true, force: true })
-          } catch {
-            /* temp cleanup is best effort */
+    let spawnedChild: ChildProcess | null = null
+    const supervisor = createProcessSupervisor({
+      homeDir: homePath('queue'),
+      spawnImpl: this.opts.spawnImpl as unknown as Parameters<
+        typeof createProcessSupervisor
+      >[0]['spawnImpl'],
+      preflight: !this.opts.spawnImpl,
+      killTreeImpl: this.opts.spawnImpl
+        ? async () => {
+            spawnedChild?.kill('SIGKILL')
           }
+        : undefined,
+    })
+    const handle = supervisor.start({
+      command: this.opts.blenderExe as string,
+      args: prepared.args,
+      env: { ...process.env, DSH_JOB_ID: job.id },
+      timeoutMs,
+      logCap: MAX_LOG,
+      stdio: 'pipe',
+      detached: !IS_WIN,
+    })
+    spawnedChild = handle.child || null
+    const started = (this.opts.now || Date.now)()
+    const done = handle.done.then((result): JobExecutionResult => {
+      if (prepared.tempDir) {
+        try {
+          fs.rmSync(prepared.tempDir, { recursive: true, force: true })
+        } catch {
+          /* temp cleanup is best effort */
         }
-        const parsed =
-          job.kind === 'headless'
-            ? parseHeadless(logs.stdout)
-            : job.kind === 'render'
-              ? parsePassesDone(logs.stdout)
-              : undefined
-        const failed = job.kind === 'render' ? passesFailure(logs.stdout) : null
-        const writeFailure = job.kind === 'headless' ? writeOutJson(job, parsed, exitCode) : null
-        resolve({
-          exitCode,
-          signal,
-          stdout: logs.stdout,
-          stderr: logs.stderr,
-          artifacts: artifactsIn(prepared.outdir, started),
-          ...(parsed === undefined ? {} : { parsed }),
-          ...(writeFailure
-            ? { error: writeFailure }
-            : failed && exitCode !== 0
-              ? { error: failed }
-              : {}),
-          ...(timedOut
-            ? {
-                error: {
-                  ok: false,
-                  code: 'job_timeout',
-                  stage: 'render' as const,
-                  root_cause: 'The job exceeded its timeout.',
-                  fix: 'Raise timeout_ms or reduce the workload, then resubmit.',
-                  fallback: {
-                    kind: 'unavailable' as const,
-                    summary: 'resubmit with a larger timeout',
-                  },
-                  evidence: { timeoutMs },
-                },
-              }
-            : {}),
-        })
       }
-      child.once('error', (e) => {
-        clearTimeout(timer)
-        settled = true
-        resolve(prepareFailure(e, this.opts.blenderExe || ''))
-      })
-      child.once('close', (code, signal) => finish(code, signal ? String(signal) : null))
+      if (result.failure && !result.timedOut && !result.canceled && result.code === null) {
+        return prepareFailure(new Error(result.failure.root_cause), this.opts.blenderExe || '')
+      }
+      const logs = { stdout: result.stdout, stderr: result.stderr }
+      const parsed =
+        job.kind === 'headless'
+          ? parseHeadless(logs.stdout)
+          : job.kind === 'render'
+            ? parsePassesDone(logs.stdout)
+            : undefined
+      const failed = job.kind === 'render' ? passesFailure(logs.stdout) : null
+      const writeFailure =
+        job.kind === 'headless' ? writeOutJson(job, parsed, result.code) : null
+      return {
+        exitCode: result.code,
+        signal: result.signal ? String(result.signal) : null,
+        stdout: logs.stdout,
+        stderr: logs.stderr,
+        artifacts: artifactsIn(prepared.outdir, started),
+        ...(parsed === undefined ? {} : { parsed }),
+        ...(writeFailure
+          ? { error: writeFailure }
+          : failed && result.code !== 0
+            ? { error: failed }
+            : {}),
+        ...(result.timedOut
+          ? {
+              error: {
+                ok: false,
+                code: 'job_timeout',
+                stage: 'render' as const,
+                root_cause: 'The job exceeded its timeout.',
+                fix: 'Raise timeout_ms or reduce the workload, then resubmit.',
+                fallback: {
+                  kind: 'unavailable' as const,
+                  summary: 'resubmit with a larger timeout',
+                },
+                evidence: { timeoutMs },
+              },
+            }
+          : {}),
+      }
     })
     return {
-      pid: child.pid ?? null,
-      cancel: () => killTree(child),
+      pid: handle.pid,
+      cancel: () => {
+        void handle.cancel().catch(() => undefined)
+      },
       done,
       tempDir: prepared.tempDir,
     }
