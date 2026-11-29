@@ -187,7 +187,7 @@ export interface ProcessSupervisor {
 
 ### D8 显式 engine context
 
-- 新建 `runtime/core/engine/context.ts`，定义 `EngineContext`：`addon`、`metrics`、`runtime`、`paths`、`config`、`flags`、`kernelBootstrap`、`pySource`、`ledger`、`jobs`、`workers`、`txn`、`preset`、`engineApi`、`dispatch`、`planDispatch`、`perfCall`、`vision`、`headless`。
+- 新建 `runtime/core/engine/context.ts`，定义 `EngineContext`：`addon`、`metrics`、`runtime`、`paths`、`config`、`flags`、`kernelBootstrap`、`pySource`、`ledger`、`jobs`、`workers`、`txn`、`preset`、`engineApi`、`dispatch`、`planDispatch`、`perfCall`、`vision`、`headless`、`supervisor`。
 - `createEngineContext(input: EngineDepsInput)` 接收 app 注入的 `ledger/jobs/jobQueue/supervisor/vision` 及配置；`EngineOptions` 只保留 addon/runtime 兜底，不作为这些依赖的载体。`assembleEngine(ctx)` 只调用工厂，不做 `Object.assign`。
 - `EngineApiDeps` 的读视图必须覆盖 doctor 的 jobs/runs 展示：`jobs`/`jobSnapshot` 从 `JobStore` 的 snapshot 读，`runs`/`runSnapshot` 从 ledger 读；`doctor.ts` 的 `statusView` 形状不变。不要只给 `get/list` 却删掉 snapshot 函数。
 - 13 个写点（5 个 `Object.assign` + 8 个直接赋值）全部消失；不再有 `Record<string, unknown>` 的 `E`。
