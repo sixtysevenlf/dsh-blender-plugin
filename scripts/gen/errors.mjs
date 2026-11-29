@@ -22,6 +22,7 @@ const STAGES = new Set([
   'addon',
   'bpy',
   'queue',
+  'vision',
   'render',
   'internal',
 ])

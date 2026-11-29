@@ -304,7 +304,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-gateway' } },
-              allow: { to: { element: { types: ['runtime-config'] } } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-vision'] } } },
             },
             {
               from: { element: { type: 'runtime-display' } },
@@ -427,7 +427,9 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-vision' } },
-              allow: { to: { element: { types: ['runtime-core', 'runtime-capabilities'] } } },
+              allow: {
+                to: { element: { types: ['runtime-core', 'runtime-capabilities', 'runtime-config'] } },
+              },
             },
             {
               from: { element: { type: 'runtime-vision' } },

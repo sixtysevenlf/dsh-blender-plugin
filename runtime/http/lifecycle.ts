@@ -13,13 +13,13 @@ const sleepMs = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, 
 
 export interface StartServerOpts {
   server: Server
-  engine: { stop: () => unknown }
+  stop: () => Promise<void>
   port: number
   host: string
   routes: string[]
 }
 
-export function startServer({ server, engine, port, host, routes }: StartServerOpts): void {
+export function startServer({ server, stop, port, host, routes }: StartServerOpts): void {
   const onListening = () =>
     console.log(
       '[blender-rt] http://' + host + ':' + String(port) + '/  (routes: ' + routes.join(' ') + ')',
@@ -75,18 +75,22 @@ export function startServer({ server, engine, port, host, routes }: StartServerO
     process.exit(1)
   })
   server.listen(port, host, onListening)
-  const shutdown = () => {
-    try {
-      engine.stop()
-    } catch (e) {
-      /* 忽略 */
-    }
-    try {
-      server.close()
-    } catch (e) {
-      /* 忽略 */
-    }
-    setTimeout(() => process.exit(0), 400)
+  let stopping = false
+  const shutdown = (): void => {
+    if (stopping) return
+    stopping = true
+    const cap = setTimeout(() => process.exit(1), 5000)
+    void stop()
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(cap)
+        try {
+          server.close()
+        } catch (e) {
+          /* ignore */
+        }
+        process.exit(0)
+      })
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)

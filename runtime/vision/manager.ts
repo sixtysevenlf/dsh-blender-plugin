@@ -46,6 +46,8 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const HANDSHAKE_TIMEOUT_MS = 10_000
+export const MAX_PENDING_VISION = 8
+export const WRITE_DRAIN_TIMEOUT_MS = 5_000
 const WORKER_LOG_MAX_BYTES = 256 * 1024
 const WORKER_LOG_COMPACT_AT = 2 * WORKER_LOG_MAX_BYTES
 
@@ -352,10 +354,11 @@ function iso(ms: number): string {
 
 function shutdownError(): VisionError {
   return new VisionError({
-    code: 'vision_worker_shutdown',
+    code: 'rpc_unavailable',
     stage: 'vision',
     message: 'Gateway 正在关闭，vision 请求已取消',
     retryable: true,
+    details: { reason: 'shutdown' },
   })
 }
 
@@ -430,16 +433,43 @@ function appendStderr(ctx: VisionManagerContext, text: string): void {
   }
 }
 
-function writeFrame(
+async function writeFrame(
   ctx: VisionManagerContext,
   target: WorkerSession,
   frame: Record<string, unknown>,
-): void {
+): Promise<void> {
   const stdin = target.child.stdin
   if (!stdin || target.exited) {
     throw workerUnavailable('vision worker stdin 已关闭', '重启 Gateway 后重试')
   }
-  stdin.write(encodeFrame(frame))
+  if (stdin.write(encodeFrame(frame))) return
+  await new Promise<void>((resolve, reject) => {
+    let done = false
+    const finish = (error?: unknown): void => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      stdin.removeListener?.('drain', onDrain)
+      stdin.removeListener?.('error', onError)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onDrain = (): void => finish()
+    const onError = (e: unknown): void => finish(e)
+    const timer = setTimeout(() => {
+      finish(
+        new VisionError({
+          code: 'vision_worker_timeout',
+          stage: 'vision',
+          message: 'vision worker stdin 背压超时',
+          fix: '检查 worker 是否卡住；必要时重启 Gateway',
+          retryable: true,
+        }),
+      )
+    }, WRITE_DRAIN_TIMEOUT_MS)
+    stdin.once?.('drain', onDrain)
+    stdin.once?.('error', onError)
+  })
 }
 
 function rejectAllPending(
@@ -628,7 +658,11 @@ async function stopSession(
   if (ctx.session === target) ctx.state = 'stopping'
   const exited = waitExit(target, graceMs)
   try {
-    writeFrame(ctx, target, { id: 'shutdown-' + String(++ctx.sequence), op: 'shutdown', args: {} })
+    void writeFrame(ctx, target, {
+      id: 'shutdown-' + String(++ctx.sequence),
+      op: 'shutdown',
+      args: {},
+    }).catch(() => undefined)
   } catch {
     /* stdin 可能已关闭；直接走强杀 */
   }
@@ -704,7 +738,11 @@ function send(
         frame.configRevision = config.revision
         frame.config = config
       }
-      writeFrame(ctx, target, frame)
+      void writeFrame(ctx, target, frame).catch((e) => {
+        ctx.pending.delete(id)
+        clearTimeout(timer)
+        reject(VisionError.from(e))
+      })
     } catch (e) {
       ctx.pending.delete(id)
       clearTimeout(timer)
@@ -1008,6 +1046,16 @@ async function managerRequest(
   args: Record<string, unknown> = {},
   opts: VisionRequestOptions = {},
 ): Promise<unknown> {
+  if (ctx.inFlight.size >= MAX_PENDING_VISION) {
+    throw new VisionError({
+      code: 'vision_busy',
+      stage: 'vision',
+      message: 'vision 请求队列已满（上限 ' + MAX_PENDING_VISION + '）',
+      fix: '等待在途请求完成后再试，或减少并发',
+      retryable: true,
+      details: { pending: ctx.inFlight.size, limit: MAX_PENDING_VISION },
+    })
+  }
   const outcome = await managerReconcile(ctx)
   if (ctx.disposed) throw shutdownError()
   const blocked = configBlockError(ctx)

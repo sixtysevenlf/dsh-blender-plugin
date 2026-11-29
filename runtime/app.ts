@@ -35,6 +35,7 @@ import type { HttpRouteDeps } from './http/routes/deps.js'
 import type { HttpState } from './http/state.js'
 import type { GatewayOwner } from './gateway/owner.js'
 import type { ProcessSupervisor } from './capabilities/process-supervisor.js'
+import type { VisionService } from './vision/service.js'
 
 export interface CreateAppDeps {
   runtimeEnv: RuntimeEnv
@@ -46,6 +47,8 @@ export interface CreateAppDeps {
   sessions?: SessionRegistry
   /** One supervisor per App; owns child processes and the per-instance pid table. */
   supervisor?: ProcessSupervisor
+  /** One vision owner per App; disposed exactly once by stop(). */
+  vision?: VisionService
   port: number
   host: string
   homeLayout: AppContext['homeLayout']
@@ -55,8 +58,8 @@ export interface CreateAppDeps {
 
 export interface App {
   start(): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>
-  stop(): void
-  close(): void
+  stop(): Promise<void>
+  close(): Promise<void>
   context: AppContext
   server: Server
   routes: readonly string[]
@@ -68,6 +71,7 @@ export interface App {
   sessionRegistry: SessionRegistry
   jobQueue: JobQueue
   supervisor?: ProcessSupervisor
+  vision?: VisionService
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
 }
@@ -182,7 +186,7 @@ async function startApp(
   return result
 }
 
-function stopApp(
+async function stopApp(
   stopped: { value: boolean },
   port: number,
   ownerRef: { current: GatewayOwner | null },
@@ -190,23 +194,43 @@ function stopApp(
   engine: EngineSurface,
   addonGateway: AddonGateway,
   server: Server,
-): void {
+  vision?: VisionService,
+  supervisor?: ProcessSupervisor,
+): Promise<void> {
   if (stopped.value) return
   stopped.value = true
   removeGatewayOwner(port)
   ownerRef.current = null
-  for (const close of [
-    () => jobQueue.close(),
-    () => engine.stop(),
-    () => addonGateway.close(),
-    () => server.close(),
-  ]) {
+  // Vision first: its worker must stop before the shared supervisor is disposed.
+  try {
+    await vision?.dispose()
+  } catch (e) {
+    /* shutdown is best effort */
+  }
+  try {
+    await supervisor?.dispose()
+  } catch (e) {
+    /* shutdown is best effort */
+  }
+  try {
+    await jobQueue.close()
+  } catch (e) {
+    /* shutdown is best effort */
+  }
+  for (const close of [() => engine.stop(), () => addonGateway.close()]) {
     try {
       close()
     } catch (e) {
       /* ignore */
     }
   }
+  await new Promise<void>((resolve) => {
+    try {
+      server.close(() => resolve())
+    } catch (e) {
+      resolve()
+    }
+  })
 }
 
 export function createApp(deps: CreateAppDeps): App {
@@ -264,13 +288,24 @@ export function createApp(deps: CreateAppDeps): App {
     sessionRegistry: sessions,
     jobQueue,
     supervisor: deps.supervisor,
+    vision: deps.vision,
     addonGateway,
     addonClient,
     start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
     stop: () => {
       context.presence = null
       sessions.bindPresence(null)
-      stopApp(stoppedRef, context.port, ownerRef, jobQueue, engine, addonGateway, server)
+      return stopApp(
+        stoppedRef,
+        context.port,
+        ownerRef,
+        jobQueue,
+        engine,
+        addonGateway,
+        server,
+        deps.vision,
+        deps.supervisor,
+      )
     },
     close: () => app.stop(),
   }

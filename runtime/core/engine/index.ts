@@ -5,6 +5,7 @@ import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
+import type { VisionService } from '../../vision/service.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -51,6 +52,8 @@ export interface EngineOptions {
   runtime?: RuntimeEnv
   /** One supervisor per App; created by the Gateway builder and shared by launch/worker/job/headless. */
   supervisor?: ProcessSupervisor
+  /** One vision owner per App; defaults to a service built in the engine context. */
+  vision?: VisionService
   [k: string]: unknown
 }
 

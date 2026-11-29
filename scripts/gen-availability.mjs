@@ -36,6 +36,7 @@ const EXPECTED_STAGES = [
   'addon',
   'bpy',
   'queue',
+  'vision',
   'render',
   'internal',
 ]

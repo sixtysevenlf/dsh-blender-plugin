@@ -14,6 +14,7 @@ import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { AddonClient } from '../transport/probes.js'
 import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import { createVisionService } from '../vision/service.js'
 import { getHome } from '../home.js'
 import {
   JobQueue,
@@ -95,10 +96,12 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   // reaps only children left by a previous Gateway that used the same home.
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
   void supervisor.reapOrphans().catch(() => undefined)
+  const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
   const engine = createEngine({
     addonClient: addonClient as unknown as AddonClient,
     runtime,
     supervisor,
+    vision,
   })
   const sessions = new SessionRegistry(
     () =>
@@ -123,6 +126,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     supervisor,
     addonGateway,
     addonClient,
+    vision,
     sessions,
     selectionStore: createSelectionStore(),
     port,

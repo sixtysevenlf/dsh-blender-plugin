@@ -31,7 +31,7 @@ describe('http lifecycle port wiring', () => {
 
     startServer({
       server: server as never,
-      engine: { stop: vi.fn() },
+      stop: async () => {},
       port: 19877,
       host: '127.0.0.1',
       routes: ['/health'],

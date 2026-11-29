@@ -434,6 +434,13 @@
       "http": 409,
       "retryable": false,
       "fix": "install the bundled addon version that matches protocol 13"
+    },
+    {
+      "code": "vision_busy",
+      "stage": "vision",
+      "http": 503,
+      "retryable": true,
+      "fix": "wait for in-flight vision requests to finish, then retry"
     }
   ]
 }

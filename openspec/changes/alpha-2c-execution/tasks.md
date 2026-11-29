@@ -118,22 +118,22 @@
 
 ## 5. Vision 单所有者、admission 与协议
 
-- [ ] 5.1 新建 `runtime/vision/service.ts` 并在 `runtime/gateway/build.ts` 构造：`createVisionService({ homeDir, config, store, supervisor })` 返回 `VisionService extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`；`runtime/app.ts` 的 `AppDeps` 接收 service，`App.stop` 改为 `Promise<void>`，依次 `await vision.dispose()`、`await supervisor.dispose()`；`runtime/core/engine/assemble.ts` 删除 vision 构造/释放，`engine-api/host.ts` 删除 dispose；新增 `tests/integration/js/vision-lifecycle.test.ts` 断言只 dispose 一次。
+- [x] 5.1 新建 `runtime/vision/service.ts` 并在 `runtime/gateway/build.ts` 构造：`createVisionService({ homeDir, config, store, supervisor })` 返回 `VisionService extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`；`runtime/app.ts` 的 `AppDeps` 接收 service，`App.stop` 改为 `Promise<void>`，依次 `await vision.dispose()`、`await supervisor.dispose()`；`runtime/core/engine/assemble.ts` 删除 vision 构造/释放，`engine-api/host.ts` 删除 dispose；新增 `tests/integration/js/vision-lifecycle.test.ts` 断言只 dispose 一次。
   Scope: `runtime/vision/service.ts`、`runtime/gateway/build.ts`、`runtime/app.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/engine-api/host.ts`、`tests/integration/js/vision-lifecycle.test.ts`
   Out: 不改 vision 算法
   Verify: `node scripts/test.mjs integration -- tests/integration/js/vision-lifecycle.test.ts` 退出 0；destroy 计数为 1。
 
-- [ ] 5.2 传播 async stop：`runtime/http/lifecycle.ts` 的 `StartServerOpts` 用 `stop: () => Promise<void>` 取代 `engine` 依赖，`runtime/gateway.ts` 传 `() => app.stop()`；lifecycle 不再直接调 `engine.stop()`，shutdown await `stop()` 并设 5 秒上限后退出；新增 `tests/integration/js/vision-shutdown.test.ts` 断言在途请求得到终态失败。
+- [x] 5.2 传播 async stop：`runtime/http/lifecycle.ts` 的 `StartServerOpts` 用 `stop: () => Promise<void>` 取代 `engine` 依赖，`runtime/gateway.ts` 传 `() => app.stop()`；lifecycle 不再直接调 `engine.stop()`，shutdown await `stop()` 并设 5 秒上限后退出；新增 `tests/integration/js/vision-shutdown.test.ts` 断言在途请求得到终态失败。
   Scope: `runtime/gateway.ts`、`runtime/http/lifecycle.ts`、`tests/integration/js/vision-shutdown.test.ts`
   Out: 不改 HTTP 路由
   Verify: 测试退出 0；进程退出码为 0 且无悬挂 worker。
 
-- [ ] 5.3 admission cap：在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `MAX_PENDING_VISION = 8`；`dispatch` 只做 op 路由；`contracts/source/errors.json` 增加 `vision_busy`（stage `vision`、HTTP 503、retryable true）；新增 `tests/unit/js/vision-admission.test.ts` 断言 cap 前不写 stdin、drain 后重试成功。
+- [x] 5.3 admission cap：在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `MAX_PENDING_VISION = 8`；`dispatch` 只做 op 路由；`contracts/source/errors.json` 增加 `vision_busy`（stage `vision`、HTTP 503、retryable true）；新增 `tests/unit/js/vision-admission.test.ts` 断言 cap 前不写 stdin、drain 后重试成功。
   Scope: `runtime/vision/manager.ts`、`contracts/source/errors.json`、`tests/unit/js/vision-admission.test.ts`
   Out: 不改 worker 算法
   Verify: `node scripts/test.mjs unit -- tests/unit/js/vision-admission.test.ts` 退出 0；`npm run build` 后生成失败码表包含 `vision_busy`。
 
-- [ ] 5.4 背压与关闭：`runtime/vision/manager.ts` 的 `writeFrame` 在 `stdin.write` 返回 false 时 await `drain`（带超时）；`service.dispose()` 拒绝全部 pending（`rpc_unavailable`，evidence `{reason:'shutdown'}`）后 supervisor kill tree；`protocol.ts` 只保留编码器；新增 `tests/unit/js/vision-writer.test.ts`。
+- [x] 5.4 背压与关闭：`runtime/vision/manager.ts` 的 `writeFrame` 在 `stdin.write` 返回 false 时 await `drain`（带超时）；`service.dispose()` 拒绝全部 pending（`rpc_unavailable`，evidence `{reason:'shutdown'}`）后 supervisor kill tree；`protocol.ts` 只保留编码器；新增 `tests/unit/js/vision-writer.test.ts`。
   Scope: `runtime/vision/manager.ts`、`runtime/vision/service.ts`、`runtime/vision/protocol.ts`、`tests/unit/js/vision-writer.test.ts`
   Out: 不改 manager 的 DNN 状态机
   Verify: `node scripts/test.mjs unit -- tests/unit/js/vision-writer.test.ts` 退出 0。
