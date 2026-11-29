@@ -86,7 +86,7 @@
 
 ## 4. JobQueue、executors、HTTP 与旧路径删除
 
-- [ ] 4.1 新建 `runtime/services/jobs/executors/render.ts` 与 `headless.ts`：render 用 supervisor 启动 Blender，headless 同步/异步共用同一 executor，映射 `ProcessResult.code -> JobExecutionResult.exitCode`、`failure -> error`，保留 exit/timeout/log/artifact 语义；新增 `tests/unit/js/jobs-executors.test.ts`。
+- [x] 4.1 新建 `runtime/services/jobs/executors/render.ts` 与 `headless.ts`：render 用 supervisor 启动 Blender，headless 同步/异步共用同一 executor，映射 `ProcessResult.code -> JobExecutionResult.exitCode`、`failure -> error`，保留 exit/timeout/log/artifact 语义；新增 `tests/unit/js/jobs-executors.test.ts`。
   Scope: `runtime/services/jobs/executors/*`、`tests/unit/js/jobs-executors.test.ts`
   Out: 不接 HTTP
   Verify: `node scripts/test.mjs unit -- tests/unit/js/jobs-executors.test.ts` 退出 0。

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-29T16:23:17.495Z",
+  "generatedAt": "2026-11-29T16:28:39.331Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -963,6 +963,15 @@
       "lines": 86,
       "classification": "dispatch-table",
       "reason": "Worker route handler: payload parse, lease gate and op dispatch; length tracks the wire protocol surface.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/services/jobs/executors/spawn.ts",
+      "name": "start",
+      "lines": 100,
+      "classification": "orchestration",
+      "reason": "Executor start: prepare args, spawn via the supervisor, then map ProcessResult to the job receipt.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
