@@ -172,7 +172,7 @@
 
 ## 7. route-matrix 拆分
 
-- [ ] 7.1 新增 `tests/integration/js/routes/helpers.ts` 与 `declaration.test.ts`：覆盖 `CONTRACT_PATHS` 的 29 条路径、method、handler、gate；用 `tests/fixtures/route-matrix.rows.json` 做行集合对照。
+- [x] 7.1 新增 `tests/integration/js/routes/helpers.ts` 与 `declaration.test.ts`：覆盖 `CONTRACT_PATHS` 的 29 条路径、method、handler、gate；用 `tests/fixtures/route-matrix.rows.json` 做行集合对照。
   Scope: `tests/integration/js/routes/helpers.ts`、`tests/integration/js/routes/declaration.test.ts`
   Out: 不删旧矩阵
   Verify: `node scripts/test.mjs integration -- tests/integration/js/routes/declaration.test.ts` 退出 0，声明行数 29。
