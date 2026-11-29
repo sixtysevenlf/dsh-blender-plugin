@@ -356,7 +356,7 @@ describe('createVisionManager lifecycle', () => {
     const pending = h.manager.request('analyze', {})
     await vi.waitFor(() => expect(h.manager.status().inFlight).toBe(1))
     await h.manager.shutdown()
-    await expect(pending).rejects.toMatchObject({ code: 'vision_worker_shutdown' })
+    await expect(pending).rejects.toMatchObject({ code: 'rpc_unavailable' })
     expect(h.manager.status().worker.alive).toBe(false)
   })
 
@@ -366,7 +366,7 @@ describe('createVisionManager lifecycle', () => {
     await h.manager.request('analyze', {})
     await h.manager.shutdown()
     await expect(h.manager.request('analyze', {})).rejects.toMatchObject({
-      code: 'vision_worker_shutdown',
+      code: 'rpc_unavailable',
     })
     expect(h.workerSpawnCount()).toBe(1)
   })
@@ -377,7 +377,7 @@ describe('createVisionManager lifecycle', () => {
     const pending = h.manager.request('analyze', {})
     await vi.waitFor(() => expect(h.workerSpawnCount()).toBe(1))
     await h.manager.shutdown()
-    await expect(pending).rejects.toMatchObject({ code: 'vision_worker_shutdown' })
+    await expect(pending).rejects.toMatchObject({ code: 'rpc_unavailable' })
     expect(h.workerSpawnCount()).toBe(1)
     expect(h.manager.status().worker.state).toBe('stopped')
   })
