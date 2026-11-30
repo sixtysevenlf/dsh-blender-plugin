@@ -95,7 +95,8 @@ export const CONFIG_FILES: string[] = [
 
 function readJson(p: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'))
+    // Windows PowerShell 5.1 写 UTF-8 时带 BOM，JSON.parse 不认
+    return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''))
   } catch (e) {
     return null
   }

@@ -26,7 +26,7 @@ export function resolveHttpPort(): number {
   ].filter((p): p is string => Boolean(p))
   for (const p of cands) {
     try {
-      const j = asRecord(JSON.parse(readFileSync(p, 'utf8')))
+      const j = asRecord(JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, '')))
       const n = Number(j.gatewayPort ?? j.httpPort)
       if (Number.isFinite(n) && n > 0) return n
     } catch {
