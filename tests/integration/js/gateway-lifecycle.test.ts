@@ -10,6 +10,9 @@ import {
   readGatewayOwner,
   writeGatewayOwner,
 } from '../../../runtime/gateway/owner.js'
+import { useIsolatedHome } from '../../helpers/isolated-home'
+
+useIsolatedHome('dsh-gateway-lifecycle-')
 
 const apps: App[] = []
 

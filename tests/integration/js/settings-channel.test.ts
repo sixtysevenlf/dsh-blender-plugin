@@ -4,6 +4,9 @@ import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { ensureHomeLayout } from '../../../runtime/home.js'
 import type { App } from '../../../runtime/app.js'
 import { startFakeWsAddon } from '../../../tests/helpers/fake-ws-addon.mjs'
+import { useIsolatedHome } from '../../helpers/isolated-home'
+
+useIsolatedHome('dsh-settings-channel-')
 
 const apps: App[] = []
 
