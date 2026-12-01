@@ -10,6 +10,7 @@ import {
   SpawnJobExecutor,
 } from '../../../runtime/services/jobs/executors/index.js'
 import type { JobRecord } from '../../../runtime/services/jobs/model.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 const HOME_DIR = vi.hoisted(() => {
   const raw = String(process.env.TEMP || process.env.TMPDIR || '.')
@@ -70,7 +71,19 @@ function job(kind: 'render' | 'headless', params: Record<string, unknown> = {}):
 
 function executor(kind: 'render' | 'headless', child: FakeChild) {
   const spawnImpl = (() => child) as unknown as typeof import('node:child_process').spawn
-  const opts = { blenderExe: 'C:/fake/blender.exe', spawnImpl, tempRoot: tempDir() }
+  const opts = {
+    blenderExe: 'C:/fake/blender.exe',
+    spawnImpl,
+    tempRoot: tempDir(),
+    supervisor: createProcessSupervisor({
+      homeDir: tempDir(),
+      spawnImpl,
+      preflight: false,
+      killTreeImpl: async () => {
+        child.kill()
+      },
+    }),
+  }
   return kind === 'render' ? new RenderJobExecutor(opts) : new HeadlessJobExecutor(opts)
 }
 
@@ -122,10 +135,19 @@ describe('jobs executors', () => {
 
   it('dispatches by kind and rejects a job given to the wrong executor', () => {
     const child = new FakeChild(8104)
+    const spawnImpl = (() => child) as unknown as typeof import('node:child_process').spawn
     const composite = new SpawnJobExecutor({
       blenderExe: 'C:/fake/blender.exe',
-      spawnImpl: (() => child) as unknown as typeof import('node:child_process').spawn,
+      spawnImpl,
       tempRoot: tempDir(),
+      supervisor: createProcessSupervisor({
+        homeDir: tempDir(),
+        spawnImpl,
+        preflight: false,
+        killTreeImpl: async () => {
+          child.kill()
+        },
+      }),
     })
     expect(() => composite.start(job('render', { outdir: tempDir() }))).not.toThrow()
     expect(() => executor('render', child).start(job('headless'))).toThrow(/render jobs/)

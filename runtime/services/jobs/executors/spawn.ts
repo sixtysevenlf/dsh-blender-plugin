@@ -5,7 +5,6 @@ import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { IS_WIN } from '../../../config/platform.js'
-import { createProcessSupervisor } from '../../../capabilities/process-supervisor.js'
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import { homePath } from '../../../home.js'
 import type { EngineDefault } from '../../../settings-values.js'
@@ -452,18 +451,8 @@ export class SupervisedJobExecutor implements JobExecutor {
     }
     const timeoutMs = Number(job.params.timeout_ms) || DEFAULT_TIMEOUT_MS
     let spawnedChild: ChildProcess | null = null
-    const supervisor = createProcessSupervisor({
-      homeDir: homePath('queue'),
-      spawnImpl: this.opts.spawnImpl as unknown as Parameters<
-        typeof createProcessSupervisor
-      >[0]['spawnImpl'],
-      preflight: !this.opts.spawnImpl,
-      killTreeImpl: this.opts.spawnImpl
-        ? async () => {
-            spawnedChild?.kill('SIGKILL')
-          }
-        : undefined,
-    })
+    const supervisor = this.opts.supervisor
+    if (!supervisor) throw new Error('job executor requires the App ProcessSupervisor')
     const handle = supervisor.start({
       command: this.opts.blenderExe as string,
       args: prepared.args,
