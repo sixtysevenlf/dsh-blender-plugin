@@ -192,17 +192,22 @@
 - [x] 8.1 重测 coverage：执行 `npm run test:coverage`，与 `config/coverage-baseline.json` 对比；floor 只上调，不因移动代码下调；把 `coverage-thresholds.executionModules` 与 baseline 旧 key（`runtime/execution/jobs/index.ts`、`runtime/execution/jobs.ts`）迁到 `runtime/services/jobs/index.ts`；更新 `policy` 文本，记录**本次实际测量日期与 post-change tree/commit**，删除 `owner`/`expires`。本任务只改两个 coverage JSON，不改测试、不改 addon/package。
   Scope: `config/coverage-thresholds.json`、`config/coverage-baseline.json`
   Out: 不降门槛、不删测试
-  Verify: `npm run test:coverage` 退出 0；`node scripts/check-coverage.mjs`（或 gate 中对应行）退出 0；两个 JSON 不再含 `alpha-2c-execution`，policy 文本含本次日期与 tree/commit；本任务 commit 的 changed paths 只有这两个 JSON。
+  Verify: 两个 JSON 的 `baselineCommit`/`commit`、`baselineDate`/`date` 一致；都不含 `owner`/`expires`；policy 文本含本次测量日期与 tree/commit；本任务 commit 的 changed paths 只有这两个 JSON。
 
 - [x] 8.2 更新文档：`docs/architecture.md` 增加 jobs/process/vision 三段并说明 `/job` 单表面；`MIGRATIONS.md` 记录旧 `run-` id、旧 `queue.json` schema v1 导入与新 `job-` id；`docs/planning/refactor-roadmap.md` 更新 B archived、C active、状态表与 active-plan 段；`CHANGELOG.md` 在下一个版本标题下记录 job id/queue、supervisor、vision 生命周期的变更。
   Scope: `docs/architecture.md`、`MIGRATIONS.md`、`docs/planning/refactor-roadmap.md`、`CHANGELOG.md`
   Out: 不改 README/操作教程
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0；architecture/MIGRATIONS/roadmap 不再出现“B 是 active change”的过期表述；`CHANGELOG.md` 下一个版本标题下出现 job id/queue、supervisor、vision 生命周期条目。
 
-- [ ] 8.3 最终验证：确认所有重新打开的 task 已按各自 Scope/Verify 完成；删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；清理 8.1 带入的测试改动/死代码（`tests/contract/route-gate.test.ts` 的 `void wait`）；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变；确认没有 addon zip/生成物/测试被意外带入。
+- [ ] 8.4 coverage 收口：补 worker facade 与 router 错误分支测试；修 `coverage-policy.test.ts` 的旧 floors 与 move manifest 断言；重测 coverage，更新 `coverage-thresholds.json` 与 `coverage-baseline.json`。
+  Scope: `config/coverage-thresholds.json`、`config/coverage-baseline.json`、`tests/unit/js/execution-workers-api.test.ts`、`tests/contract/route-gate.test.ts`、`tests/unit/js/contract/coverage-policy.test.ts`
+  Out: 不降 floor；不改 `config/coverage-move-manifest.json` 的 `generatedFrom`；不改 addon/package；若测试暴露生产缺陷，停止并报告，另开任务
+  Verify: `node scripts/test.mjs unit -- tests/unit/js/execution-workers-api.test.ts` 退出 0；`node scripts/test.mjs contract -- tests/contract/route-gate.test.ts` 退出 0；`node scripts/test.mjs contract -- tests/unit/js/contract/coverage-policy.test.ts` 退出 0；随后本地依次运行 `npm run test:coverage`、`.venv\Scripts\python.exe -m pytest tests/unit/python tests/integration/python --cov=blender/addon --cov-branch --cov-report=json:coverage/python-coverage.json`、`node scripts/coverage-diff.mjs`，三者都退出 0。CI coverage-gate 属于 8.5，不作为本任务验收。
+
+- [ ] 8.5 最终验证（8.4 完成后）：确认所有重新打开的 task 已按各自 Scope/Verify 完成；删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；清理 `tests/contract/route-gate.test.ts` 的 `void wait` 死代码；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变；确认没有 addon zip/生成物/测试被意外带入。
   Scope: `runtime/services/jobs/*`、`runtime/gateway/build.ts`、`tests/contract/route-gate.test.ts`、生成物
   Out: 不新增第二套豁免
-  Verify: `npm run gate` 26/26 行通过；`openspec validate alpha-2c-execution --strict` 输出 valid；`git diff --stat` 不含意外生成物、addon zip、测试或计数变化；`git show --name-only --format= HEAD` 的 paths 均在本任务 Scope 内；`rg "void wait" tests/contract/route-gate.test.ts` 无结果，测试标题不再声称覆盖已删除的 engine surface。
+  Verify: `npm run gate` 26/26 行通过；draft PR 的 CI coverage-gate 通过；`openspec validate alpha-2c-execution --strict` 输出 valid；`git diff --stat` 不含意外生成物、addon zip、测试或计数变化；`git show --name-only --format= HEAD` 的 paths 均在本任务 Scope 内；`rg "void wait" tests/contract/route-gate.test.ts` 无结果，测试标题不再声称覆盖已删除的 engine surface。
 
 ## Workflow follow-up
 
