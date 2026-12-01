@@ -121,13 +121,15 @@ tests); `runtime/gateway/build.ts` imports the created engine and `engineProvena
 surface removals in `DECLARED_ENGINE_REMOVALS`: a declared name that is still present in the current
 facade fails, which is what makes the shrink auditable against the base commit.
 
-Engine assembly is explicit: `runtime/core/engine/context.ts` builds one `EngineContext`
-from `EngineDepsInput` (addon, runtime/config, supervisor, vision, ledger/jobs/jobQueue) and
-`assemble.ts` composes the kernel, ledger, trajectory, workers, txn, preset, dispatch, engine
-API and headless APIs from that typed context. The mutable `E: Record<string, unknown>` bag and
-its `Object.assign`/cast write points are gone; each factory receives named dependencies, and
-`createEngine` only wires the context to the assembler. `/status` reads jobs from the single
-`JobQueue` snapshot and runs from the ledger view.
+Engine assembly is explicit: `runtime/gateway/build.ts` constructs the App `JobStore`, the
+`JobQueue` and `jobStart` first, then calls `createEngine(options, deps)` with the supervisor,
+vision owner, store, queue view and job entry point. `EngineOptions` keeps only `addonClient`
+and `runtime`; `EngineDepsInput` carries every App-owned dependency. `context.ts` builds one
+typed `EngineContext` and `assemble.ts` composes the kernel, ledger, trajectory, workers, txn,
+preset, dispatch, engine API and headless APIs from it. The mutable `E` bag and its
+`Object.assign`/cast write points are gone, and no factory falls back to constructing a second
+supervisor or vision owner. `/status` reads jobs from the same `JobQueue`/`JobStore` instance
+that serves `/job`; synchronous headless runs publish and transition a job row there too.
 
 ### GUI sessions and presence
 

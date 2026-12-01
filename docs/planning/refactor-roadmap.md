@@ -38,8 +38,9 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Active plan:** `openspec/changes/alpha-2c-execution/` (proposal, four spec deltas, design, tasks).
   Activated 2026-11-29 after B archived. C owns the execution boundary: one JobStore/id/surface,
   one ProcessSupervisor, app-owned vision with bounded admission, explicit typed engine context,
-  and the route-matrix split. The jobs/process/vision/context slices are implemented; the
-  route-matrix split and final coverage/docs closeout remain active. Its proposal and design use
+  and the route-matrix split. The jobs/process/vision/context slices use constructor injection: build creates the App
+  store/queue/supervisor/vision before the engine, and factories receive them by name. The
+  route-matrix split is complete; final coverage/docs closeout remains active. Its proposal and design use
   the current tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
 - **Parked plans:** `openspec/future/alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.

@@ -160,7 +160,7 @@
   Out: 不改路由/HTTP 行为
   Verify: `rg "as unknown as|Object.assign|engine as unknown" runtime/core/engine runtime/gateway/build.ts` 无结果；`npm run typecheck` 退出 0；`node scripts/test.mjs integration -- tests/integration/js/engine-surface.test.ts` 退出 0；`/status.jobs` 至少包含一个已提交 job。
 
-- [ ] 6.3 更新 `docs/architecture.md` 的 engine 装配段与 `docs/planning/refactor-roadmap.md` 的 C 状态，说明 `E`/`as unknown as` 已删除、jobQueue/jobStart 在构造时注入、工厂接收显式 deps。
+- [x] 6.3 更新 `docs/architecture.md` 的 engine 装配段与 `docs/planning/refactor-roadmap.md` 的 C 状态，说明 `E`/`as unknown as` 已删除、jobQueue/jobStart 在构造时注入、工厂接收显式 deps。
   Scope: `docs/architecture.md`、`docs/planning/refactor-roadmap.md`
   Out: 不改其他文档
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0。
