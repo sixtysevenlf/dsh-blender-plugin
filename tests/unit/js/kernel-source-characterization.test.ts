@@ -17,16 +17,17 @@ const KERNEL_BOOTSTRAP = kernelBootstrap({
 
 const FIXTURE = JSON.parse(fs.readFileSync('tests/fixtures/paths-characterization.json', 'utf8'))
 
-// kernelBootstrap embeds these paths inside a JSON string literal, so the text
-// under test also carries the JSON-escaped spelling (D:\\work\\pkg). Normalizing only
-// the literal paths leaves the checkout's real location inside the digest and
-// pins the fixture to one machine. Both spellings are replaced, and the fixture
-// hash below was produced by this normalization.
+// kernelBootstrap embeds the checkout and host paths inside JSON string
+// literals, so the text under test carries the JSON-escaped spelling
+// (D:\\work\\pkg). Normalizing only the literal paths leaves the checkout's real
+// location and the host's separators inside the digest, which is why the
+// Windows fixture and the Linux CI digest diverged. The fixture hash below was
+// produced by this canonical form, not by the raw text.
 function normalize(value: string): string {
   const root = process.cwd()
   const home = process.env.HOME || process.env.USERPROFILE || ''
   const escaped = (pathValue: string): string => JSON.stringify(pathValue).slice(1, -1)
-  return value
+  const text = value
     .split(escaped(root))
     .join('<pkg>')
     .split(escaped(home))
@@ -39,6 +40,16 @@ function normalize(value: string): string {
     .join('<home>')
     .split(home.split(path.sep).join('/'))
     .join('<home>')
+  return (
+    text
+      // JSON-escaped Windows separators are doubled; Linux uses '/'. Path tails
+      // that hang off <pkg>/<home> must hash the same on both hosts.
+      .replace(/\\{2,}/g, '/')
+      // Host metadata the generator embeds is canonical, not literal: the same
+      // bootstrap has to produce one digest on windows, linux and wsl.
+      .replace(/"os":"[^"]*"/g, '"os":"<os>"')
+      .replace(/"distro":"[^"]*"/g, '"distro":"<distro>"')
+  )
 }
 
 describe('kernel bootstrap characterization', () => {

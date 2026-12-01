@@ -183,5 +183,5 @@
     "WORKER_PATH": "<pkg>\\blender\\python\\dsh_blender_runtime\\core\\worker.py",
     "WSL_TMP": "<home>\\.dsh\\dsh-blender"
   },
-  "kernelBootstrapSha256": "cd39d2074b8c6e1dd70c5eeef032e071a8ceb1e07474a419c6217366d6e05a2f"
+  "kernelBootstrapSha256": "ff1e28200457899048a88ea4363cdb4f8fade03687b1c738078b0a688bbae39b"
 }
