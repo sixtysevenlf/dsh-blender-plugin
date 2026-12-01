@@ -9,9 +9,7 @@
 import fs from 'node:fs'
 import type { spawn } from 'node:child_process'
 import { onPath } from './prerequisites.js'
-import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
-import type { ProcessSupervisorOptions } from '../capabilities/process-supervisor.js'
-import { getHome } from '../home.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { DisplayCapabilities, DisplayPrerequisiteStatus } from './types.js'
 
 export interface InstallStep {
@@ -256,7 +254,7 @@ function tail(text: string): string {
 /** Run a supported one-click plan and return the raw result; never retries. */
 export async function runInstallPlan(
   plan: InstallPlan,
-  opts: { spawnImpl?: typeof spawn; timeoutMs?: number } = {},
+  opts: { spawnImpl?: typeof spawn; supervisor?: ProcessSupervisor; timeoutMs?: number } = {},
 ): Promise<InstallRunResult> {
   if (!plan.oneClick || plan.oneClick.length === 0) {
     return {
@@ -268,11 +266,8 @@ export async function runInstallPlan(
     }
   }
   const [command, ...args] = plan.oneClick
-  const supervisor = createProcessSupervisor({
-    homeDir: getHome(),
-    spawnImpl: opts.spawnImpl as unknown as ProcessSupervisorOptions['spawnImpl'],
-    preflight: !opts.spawnImpl,
-  })
+  const supervisor = opts.supervisor
+  if (!supervisor) throw new Error('install runs require the App ProcessSupervisor')
   const handle = supervisor.start({
     command: command as string,
     args,

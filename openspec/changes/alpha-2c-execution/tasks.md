@@ -69,7 +69,7 @@
   Out: 不改 installer
   Verify: `node scripts/test.mjs unit` 退出 0；`node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor；`rg "createProcessSupervisor" runtime/vision runtime/display` 无结果（测试替身除外）。
 
-- [ ] 3.4 迁移 queue executor 与两个 installer：`runtime/core/queue/spawn-executor.ts`、`runtime/display/install.ts`、`runtime/vision/installer.ts`；installer 使用 30 分钟级 timeout，日志环保持有界。生产调用必须接收 App 注入的 supervisor，不得在安装函数内新建实例。
+- [x] 3.4 迁移 queue executor 与两个 installer：`runtime/core/queue/spawn-executor.ts`、`runtime/display/install.ts`、`runtime/vision/installer.ts`；installer 使用 30 分钟级 timeout，日志环保持有界。生产调用必须接收 App 注入的 supervisor，不得在安装函数内新建实例。
   Scope: 上述三个文件 + 相关现有测试
   Out: 不改 job 业务逻辑
   Verify: `node scripts/test.mjs unit` 退出 0；`node scripts/check-process-boundary.mjs --report` 输出 0 个未迁移条目；`rg "createProcessSupervisor" runtime/display runtime/vision/installer.ts` 无结果（测试替身除外）。

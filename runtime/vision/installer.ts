@@ -1,3 +1,4 @@
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 /**
  * Managed Python/OpenCV environment for the vision worker (installer design).
  *
@@ -125,6 +126,8 @@ export interface VisionInstallerOptions {
   timeoutMs?: number
   /** 覆盖安装阶段预算（未给的阶段用 DEFAULT_INSTALL_TIMEOUTS）。 */
   timeouts?: Partial<VisionInstallTimeouts>
+  /** App-owned process boundary; production must inject it. */
+  supervisor?: ProcessSupervisor
 }
 
 export interface VisionInstaller {
@@ -1175,7 +1178,7 @@ export function createVisionInstaller(options: VisionInstallerOptions): VisionIn
     arch: options.arch ?? process.arch,
     env: installEnv(options.env ?? process.env),
     now: options.now ?? Date.now,
-    run: options.run ?? createProcessRunner(),
+    run: options.run ?? createProcessRunner(options.supervisor),
     download: options.download ?? defaultDownload,
     values: () => options.values?.() ?? { python: '', venv: '', backend: 'opencv' },
     timeoutMs: options.timeoutMs,

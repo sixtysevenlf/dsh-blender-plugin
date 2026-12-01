@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 import {
   buildInstallPlans,
   detectDistro,
@@ -219,7 +223,14 @@ describe('install plans', () => {
         command: 'pkexec apt-get install -y xvfb',
         steps: [],
       },
-      { spawnImpl },
+      {
+        spawnImpl,
+        supervisor: createProcessSupervisor({
+          homeDir: mkdtempSync(join(tmpdir(), 'dsh-install-sup-')),
+          spawnImpl,
+          preflight: false,
+        }),
+      },
     )
     expect(calls).toEqual([{ command: 'pkexec', args: ['apt-get', 'install', '-y', 'xvfb'] }])
     expect(result.ok).toBe(false)
