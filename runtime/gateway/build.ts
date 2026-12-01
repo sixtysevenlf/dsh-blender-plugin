@@ -20,6 +20,7 @@ import { getHome } from '../home.js'
 import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
 import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
+import type { CallerIdentity } from '../core/sessions/types.js'
 import { SpawnJobExecutor } from '../services/jobs/executors/index.js'
 
 export interface BuildGatewayOptions extends AddonGatewayOptions {
@@ -95,9 +96,22 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
   const supervisorReady = supervisor.reapOrphans()
   const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
+  let jobQueue: JobQueue | null = null
+  const jobStart = (opts?: object): { id: string } => {
+    if (!jobQueue) throw new Error('job queue is not ready')
+    const input = (opts ?? {}) as Record<string, unknown>
+    const caller = input.caller as CallerIdentity | undefined
+    if (!caller) throw new Error('jobStart requires a caller identity')
+    return { id: jobQueue.submit(caller, input).id }
+  }
   const engine = createEngine(
-    { addonClient: addonClient as unknown as AddonClient, runtime },
-    { supervisor, vision },
+    { addonClient, runtime },
+    {
+      supervisor,
+      vision,
+      jobStart,
+      jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
+    },
   )
   const sessions = new SessionRegistry(
     () =>
@@ -111,10 +125,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor)
-  // 6.1 will inject this through EngineContext; until then the status/doctor view
-  // reads the same store instance instead of a second map.
-  ;(engine as unknown as { jobQueue?: unknown }).jobQueue = jobQueue
+  jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor)
   return createApp({
     runtimeEnv: runtime,
     engine,

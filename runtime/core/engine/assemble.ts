@@ -35,10 +35,15 @@ export function assembleEngine(ctx: EngineContext): {
     ...workersApi,
     dumpResult,
   }
-  const jobStart = (): Record<string, unknown> & { id: string } => {
-    throw new Error('headless job mode requires the App JobQueue')
-  }
-  const dispatchApi = createPlanCallInner({ ...shared, jobStart })
+  const jobStart =
+    ctx.jobStart ??
+    ((): Record<string, unknown> & { id: string } => {
+      throw new Error('headless job mode requires the App JobQueue')
+    })
+  const dispatchApi = createPlanCallInner({
+    ...shared,
+    jobStart: jobStart as (opts: Record<string, unknown>) => Record<string, unknown>,
+  })
   const visionOp = (op: string, payload?: unknown) => vision.op(op, payload)
   const loopApi = createEngineApi({
     ...shared,
@@ -59,7 +64,8 @@ export function assembleEngine(ctx: EngineContext): {
     ...engineApi,
     metrics: ctx.metrics,
     jobStart,
-  } as unknown as Parameters<typeof createHeadlessRun>[0])
+    runs: new Map(),
+  })
   const surface: EngineSurface = {
     ...engineApi,
     addon,

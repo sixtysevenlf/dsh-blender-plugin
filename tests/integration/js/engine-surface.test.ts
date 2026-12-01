@@ -17,6 +17,9 @@ let engine: any
 
 beforeAll(async () => {
   const { createEngine } = await import('../../../runtime/engine.js')
+  const { createProcessSupervisor } = await import(
+    '../../../runtime/capabilities/process-supervisor.js'
+  )
   const fakeAddon = {
     send: async () => {
       throw new Error('no addon in engine-surface characterization')
@@ -24,7 +27,19 @@ beforeAll(async () => {
     close: () => {},
     instances: [],
   }
-  engine = createEngine({ addonClient: fakeAddon as never })
+  const supervisor = createProcessSupervisor({
+    homeDir: path.join(home, 'supervisor'),
+    preflight: false,
+  })
+  const vision = {
+    statusReport: async () => ({}),
+    ensureInstalled: async () => ({}),
+    op: async () => ({}),
+  }
+  engine = createEngine(
+    { addonClient: fakeAddon as never },
+    { supervisor, vision: vision as never },
+  )
 })
 
 afterAll(async () => {

@@ -155,7 +155,7 @@
   Out: 不改工厂行为；不得把 supervisor/vision 的构造留在 engine 内
   Verify: `npm run typecheck` 退出 0；`rg "unknown" runtime/core/engine/context.ts` 无结果；未注入 supervisor/vision 时构造失败而不是静默新建。
 
-- [ ] 6.2 重写 `runtime/core/engine/assemble.ts`：删除 `E: Record<string, unknown>`、5 个 `Object.assign`、8 个直接赋值、全部 `as unknown as`，工厂改为具名 deps；`runtime/core/engine/index.ts` 直接构造 `EngineContext`；`runtime/gateway/build.ts` 在构造 engine 前注入同一个 `jobQueue`/`jobStart`，删除 `engine as unknown as { jobQueue }` 的创建后补字段；`runtime/core/engine-api/{index,doctor}.ts` 的 `EngineApiDeps` 改为 store/ledger 读视图，`/status.jobs` 必须返回已提交 job；`doctor.ts` 同步迁移。
+- [x] 6.2 重写 `runtime/core/engine/assemble.ts`：删除 `E: Record<string, unknown>`、5 个 `Object.assign`、8 个直接赋值、全部 `as unknown as`，工厂改为具名 deps；`runtime/core/engine/index.ts` 直接构造 `EngineContext`；`runtime/gateway/build.ts` 在构造 engine 前注入同一个 `jobQueue`/`jobStart`，删除 `engine as unknown as { jobQueue }` 的创建后补字段；`runtime/core/engine-api/{index,doctor}.ts` 的 `EngineApiDeps` 改为 store/ledger 读视图，`/status.jobs` 必须返回已提交 job；`doctor.ts` 同步迁移。
   Scope: `runtime/core/engine/assemble.ts`、`runtime/core/engine/index.ts`、`runtime/core/engine-api/index.ts`、`runtime/core/engine-api/doctor.ts`、`runtime/gateway/build.ts`、`tests/integration/js/engine-surface.test.ts`、相关工厂 deps 类型
   Out: 不改路由/HTTP 行为
   Verify: `rg "as unknown as|Object.assign|engine as unknown" runtime/core/engine runtime/gateway/build.ts` 无结果；`npm run typecheck` 退出 0；`node scripts/test.mjs integration -- tests/integration/js/engine-surface.test.ts` 退出 0；`/status.jobs` 至少包含一个已提交 job。
