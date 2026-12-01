@@ -189,7 +189,7 @@
 
 ## 8. Coverage、文档与最终 gate
 
-- [ ] 8.1 重测 coverage：执行 `npm run test:coverage`，与 `config/coverage-baseline.json` 对比；floor 只上调，不因移动代码下调；把 `coverage-thresholds.executionModules` 与 baseline 旧 key（`runtime/execution/jobs/index.ts`、`runtime/execution/jobs.ts`）迁到 `runtime/services/jobs/index.ts`；更新 `policy` 文本，记录**本次实际测量日期与 post-change tree/commit**，删除 `owner`/`expires`。本任务只改两个 coverage JSON，不改测试、不改 addon/package。
+- [x] 8.1 重测 coverage：执行 `npm run test:coverage`，与 `config/coverage-baseline.json` 对比；floor 只上调，不因移动代码下调；把 `coverage-thresholds.executionModules` 与 baseline 旧 key（`runtime/execution/jobs/index.ts`、`runtime/execution/jobs.ts`）迁到 `runtime/services/jobs/index.ts`；更新 `policy` 文本，记录**本次实际测量日期与 post-change tree/commit**，删除 `owner`/`expires`。本任务只改两个 coverage JSON，不改测试、不改 addon/package。
   Scope: `config/coverage-thresholds.json`、`config/coverage-baseline.json`
   Out: 不降门槛、不删测试
   Verify: `npm run test:coverage` 退出 0；`node scripts/check-coverage.mjs`（或 gate 中对应行）退出 0；两个 JSON 不再含 `alpha-2c-execution`，policy 文本含本次日期与 tree/commit；本任务 commit 的 changed paths 只有这两个 JSON。

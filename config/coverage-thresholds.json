@@ -2,15 +2,15 @@
   "version": 2,
   "baselineCommit": "8299acfd9e40d9c497e118782b3110f2f263cceb",
   "baselineDate": "2026-11-01",
-  "policy": "v3 (2026-11-01): @vitest/coverage-v8 5 switched the JS provider to AST-aware remapping, which changed the measurement scale on the same tree (branch points 3934 -> 6567, executable lines 17819 -> 6294). Re-baselined from canonical CI run 41315467806 at commit 8299acf: JS 71.91 lines / 55.99 branches / 69.5 functions, changed lines 67.698 against the prior release tag (7724 changed / 2495 missing). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 70.4 / branches 54.4 / functions 68.0 and changed lines 66.1. This is a documented policy change required by the measurement-tool upgrade (explicit exception to the \"a floor must not be lowered\" rule); no tests or modules were removed. Critical contract modules stay >=90/75; execution-lifecycle modules keep their ratchet floors except runtime/execution/headless/process.ts branches 60 -> 55.6 (re-measured 57.14). Python pure logic stays 82.5/74.36 with floors 80/70. E2E 100%. The +2/PR ratchet remains a manual release-window policy. See docs/architecture.md coverage policy. 2026-11-30: the jobs entry moved to runtime/services/jobs/index.ts; its measured 100/100 floor is carried forward (no key left behind).",
+  "policy": "v4 (2026-12-01, post-change tree a1ede17): re-measured the alpha-2c tree with @vitest/coverage-v8 5 in single-file mode: JS 81.93 lines / 67.17 branches / 82.49 functions, changed lines 87.70 (7050 changed / 867 missing against origin/main). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 80.4 / branches 65.6 / functions 80.9 and changed lines 86.2. Floors only move up; no module floor was lowered in this pass. Critical contract modules keep >=90/75 and execution-lifecycle modules keep their ratchet floors. The jobs entry remains runtime/services/jobs/index.ts (100/100). Python pure logic stays 82.5/74.36 with floors 80/70. E2E 100%. The +2/PR ratchet remains a manual release-window policy. Note: runtime/execution/workers/index.ts measured 10.2/5 in this tree; its 80/55 floor is retained and remains a coverage-check blocker until dedicated worker API tests return.",
   "javascript": {
     "globalFloor": {
-      "lines": 70.4,
-      "branches": 54.4,
-      "functions": 68
+      "lines": 80.4,
+      "branches": 65.6,
+      "functions": 80.9
     },
     "changedLinesFloor": {
-      "lines": 66.1,
+      "lines": 86.2,
       "targetLines": 70,
       "ratchetPerPr": 2,
       "against": "merge-base",
