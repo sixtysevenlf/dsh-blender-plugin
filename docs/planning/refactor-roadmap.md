@@ -102,7 +102,7 @@ Every A-E change is judged against these rules, not only against its own exit co
 |---|---|---|
 | `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
 | `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
-| `alpha-2c-execution` | active, 36/38; 8.4 coverage reconciliation and 8.5 final verification open; not archive-ready | `openspec/changes/alpha-2c-execution/` |
+| `alpha-2c-execution` | active, 36/38; 8.3 coverage reconciliation and 8.4 final verification open; not archive-ready | `openspec/changes/alpha-2c-execution/` |
 | `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |
