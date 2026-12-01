@@ -1,12 +1,25 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createEngine } from '../../../runtime/engine.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const fakeAddon = {
   send: async () => ({}),
   close: () => {},
   instances: [],
 }
-const engine = createEngine({ addonClient: fakeAddon as any }) as any
+const supervisor = createProcessSupervisor({
+  homeDir: mkdtempSync(join(tmpdir(), 'dsh-engine-surface-')),
+  preflight: false,
+})
+const vision = {
+  statusReport: async () => ({}),
+  ensureInstalled: async () => ({}),
+  op: async () => ({}),
+} as any
+const engine = createEngine({ addonClient: fakeAddon as any }, { supervisor, vision }) as any
 afterAll(() => engine.stop())
 
 describe('engine assembly', () => {

@@ -150,7 +150,7 @@
 
 ## 6. 显式 engine context
 
-- [ ] 6.1 新建 `runtime/core/engine/context.ts`：定义 `EngineContext` 与 `createEngineContext(input: EngineDepsInput)`；`EngineDepsInput` 接收 app 注入的 ledger/jobs/jobQueue/supervisor/vision/jobStart 与配置，`EngineOptions` 只保留 addon/runtime 兜底；字段覆盖 addon/metrics/runtime/paths/config/flags/kernelBootstrap/pySource/ledger/jobs/workers/txn/preset/engineApi/dispatch/planDispatch/perfCall/vision/headless/supervisor/jobStart；依赖字段必须有具体类型，禁止 `unknown` 或 `[k: string]: unknown` 作为注入面。
+- [x] 6.1 新建 `runtime/core/engine/context.ts`：定义 `EngineContext` 与 `createEngineContext(input: EngineDepsInput)`；`EngineDepsInput` 接收 app 注入的 ledger/jobs/jobQueue/supervisor/vision/jobStart 与配置，`EngineOptions` 只保留 addon/runtime 兜底；字段覆盖 addon/metrics/runtime/paths/config/flags/kernelBootstrap/pySource/ledger/jobs/workers/txn/preset/engineApi/dispatch/planDispatch/perfCall/vision/headless/supervisor/jobStart；依赖字段必须有具体类型，禁止 `unknown` 或 `[k: string]: unknown` 作为注入面。
   Scope: `runtime/core/engine/context.ts`、`runtime/core/engine/index.ts`、`tests/unit/js/engine-context.test.ts`
   Out: 不改工厂行为；不得把 supervisor/vision 的构造留在 engine 内
   Verify: `npm run typecheck` 退出 0；`rg "unknown" runtime/core/engine/context.ts` 无结果；未注入 supervisor/vision 时构造失败而不是静默新建。

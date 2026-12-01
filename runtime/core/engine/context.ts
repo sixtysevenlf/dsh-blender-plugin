@@ -5,19 +5,18 @@ import { fileURLToPath } from 'node:url'
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import { winToWsl } from '../../config/platform.js'
 import { createRuntimeEnv } from '../../app-context.js'
-import { getHome } from '../../home.js'
 import type { RuntimeEnv } from '../../app-context.js'
 import { createPySource, kernelBootstrap } from '../../kernel/python-source.js'
 import { isWsl } from '../../config/platform.js'
 import { createRenderState } from '../render-state.js'
 import type { EngineMetrics } from './index.js'
 import { createEngineMetrics, installAddonSend } from './lifecycle.js'
-import { createProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import { createVisionService } from '../../vision/service.js'
 import type { VisionService } from '../../vision/service.js'
 import type { Config } from '../../config/types.js'
 import type { JobRecord } from '../../services/jobs/model.js'
+import type { LedgerApi } from '../../execution/ledger/state.js'
+import type { JobStoreApi } from '../../services/jobs/store.js'
 import type { RenderFlagInfo } from '../render-state.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -29,17 +28,18 @@ export interface EngineDepsInput {
   config?: Config
   supervisor?: ProcessSupervisor
   vision?: VisionService
-  ledger?: unknown
-  jobs?: unknown
+  ledger?: LedgerApi
+  jobs?: JobStoreApi
   jobQueue?: { snapshot: () => JobRecord[] }
-  workers?: unknown
-  txn?: unknown
-  preset?: unknown
-  engineApi?: unknown
-  dispatch?: unknown
-  planDispatch?: unknown
-  perfCall?: unknown
-  headless?: unknown
+  jobStart?: (opts?: Record<string, string | number | boolean | null>) => { id: string }
+  workers?: Record<string, (...args: never[]) => string | number | boolean | null>
+  txn?: (...args: never[]) => string | number | boolean | null
+  preset?: (...args: never[]) => string | number | boolean | null
+  engineApi?: Record<string, (...args: never[]) => string | number | boolean | null>
+  dispatch?: (...args: never[]) => string | number | boolean | null
+  planDispatch?: Record<string, (...args: never[]) => string | number | boolean | null>
+  perfCall?: (op: string, payload?: object) => Promise<string | number | boolean | null>
+  headless?: (opts?: object) => Promise<Record<string, string | number | boolean | null>>
 }
 
 /** Everything a factory may need; optional slots are filled by the assembler in 6.2. */
@@ -69,21 +69,22 @@ export interface EngineContext {
     RENDER_FLAG_WSL: string
     RENDER_FLAG_WIN: string
     RENDER_STALE_MS: number
-    clearRenderFlag: () => unknown
+    clearRenderFlag: () => boolean
   }
   kernelBootstrap: string
   pySource: ReturnType<typeof createPySource>
-  ledger?: unknown
-  jobs?: unknown
+  ledger?: LedgerApi
+  jobs?: JobStoreApi
   jobQueue?: { snapshot: () => JobRecord[] }
-  workers?: unknown
-  txn?: unknown
-  preset?: unknown
-  engineApi?: unknown
-  dispatch?: unknown
-  planDispatch?: unknown
-  perfCall?: unknown
-  headless?: unknown
+  jobStart?: (opts?: Record<string, string | number | boolean | null>) => { id: string }
+  workers?: Record<string, (...args: never[]) => string | number | boolean | null>
+  txn?: (...args: never[]) => string | number | boolean | null
+  preset?: (...args: never[]) => string | number | boolean | null
+  engineApi?: Record<string, (...args: never[]) => string | number | boolean | null>
+  dispatch?: (...args: never[]) => string | number | boolean | null
+  planDispatch?: Record<string, (...args: never[]) => string | number | boolean | null>
+  perfCall?: (op: string, payload?: object) => Promise<string | number | boolean | null>
+  headless?: (opts?: object) => Promise<Record<string, string | number | boolean | null>>
 }
 
 export function createEngineContext(input: EngineDepsInput = {}): EngineContext {
@@ -112,8 +113,10 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     blenderExe: config.blenderExe,
     isWsl: isWsl(),
   })
-  const supervisor = input.supervisor || createProcessSupervisor({ homeDir: getHome() })
-  const vision = input.vision || createVisionService({ homeDir: getHome(), config, supervisor })
+  const supervisor = input.supervisor
+  const vision = input.vision
+  if (!supervisor) throw new Error('createEngine requires the App ProcessSupervisor')
+  if (!vision) throw new Error('createEngine requires the App VisionService')
   return {
     addon,
     runtime,
@@ -142,6 +145,7 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     ledger: input.ledger,
     jobs: input.jobs,
     jobQueue: input.jobQueue,
+    jobStart: input.jobStart,
     workers: input.workers,
     txn: input.txn,
     preset: input.preset,

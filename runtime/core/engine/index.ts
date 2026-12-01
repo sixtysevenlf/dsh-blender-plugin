@@ -4,8 +4,6 @@
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
-import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import type { VisionService } from '../../vision/service.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -50,11 +48,6 @@ export interface EngineOptions {
   addonClient?: AddonClientType
   /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
   runtime?: RuntimeEnv
-  /** One supervisor per App; created by the Gateway builder and shared by launch/worker/job/headless. */
-  supervisor?: ProcessSupervisor
-  /** One vision owner per App; defaults to a service built in the engine context. */
-  vision?: VisionService
-  [k: string]: unknown
 }
 
 /** 引擎公开面：http 层与脚本按能力名取用；多余字段经 index signature 保留 */
@@ -102,6 +95,7 @@ export interface EngineSurface {
 
 import { createEngineContext } from './context.js'
 import { assembleEngine } from './assemble.js'
+import type { EngineDepsInput } from './context.js'
 import type { EngineVisionDeps } from '../engine-api/index.js'
 
 /**
@@ -110,8 +104,8 @@ import type { EngineVisionDeps } from '../engine-api/index.js'
  * 保证闭包共享同一份 addon / metrics / ledger / jobs。
  */
 
-export function createEngine(opts: EngineOptions = {}): EngineSurface {
-  const ctx = createEngineContext(opts)
+export function createEngine(opts: EngineOptions = {}, deps: EngineDepsInput = {}): EngineSurface {
+  const ctx = createEngineContext({ ...opts, ...deps })
   const { surface, trajectory } = assembleEngine(ctx)
   return trajectory.withTrajectory(surface) as EngineSurface
 }
