@@ -118,7 +118,7 @@
 
 ## 5. Vision 单所有者、admission 与协议
 
-- [ ] 5.1 新建 `runtime/vision/service.ts` 并在 `runtime/gateway/build.ts` 构造：`createVisionService({ homeDir, config, store, supervisor })` 返回 `VisionService extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`；`supervisor` 必填并传给 manager/installer，manager、python-detect、installer 不再自建 supervisor（迁移在 3.3/3.4）；`runtime/app.ts` 的 `AppDeps` 接收 service，`App.stop` 改为 `Promise<void>`，依次 `await vision.dispose()`、`await supervisor.dispose()`；`runtime/core/engine/assemble.ts` 删除 vision 构造/释放，`engine-api/host.ts` 删除 dispose；新增 `tests/integration/js/vision-lifecycle.test.ts` 断言只 dispose 一次。
+- [x] 5.1 新建 `runtime/vision/service.ts` 并在 `runtime/gateway/build.ts` 构造：`createVisionService({ homeDir, config, store, supervisor })` 返回 `VisionService extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`；`supervisor` 必填并传给 manager/installer，manager、python-detect、installer 不再自建 supervisor（迁移在 3.3/3.4）；`runtime/app.ts` 的 `AppDeps` 接收 service，`App.stop` 改为 `Promise<void>`，依次 `await vision.dispose()`、`await supervisor.dispose()`；`runtime/core/engine/assemble.ts` 删除 vision 构造/释放，`engine-api/host.ts` 删除 dispose；新增 `tests/integration/js/vision-lifecycle.test.ts` 断言只 dispose 一次。
   Scope: `runtime/vision/service.ts`、`runtime/gateway/build.ts`、`runtime/app.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/engine-api/host.ts`、`tests/integration/js/vision-lifecycle.test.ts`
   Out: 不改 vision 算法
   Verify: `node scripts/test.mjs integration -- tests/integration/js/vision-lifecycle.test.ts` 退出 0；destroy 计数为 1；`rg "createProcessSupervisor" runtime/vision` 无结果；service 使用注入的 supervisor。

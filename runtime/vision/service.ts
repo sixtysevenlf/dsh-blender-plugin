@@ -13,7 +13,7 @@ import { DEFAULT_INSTALL_TIMEOUTS, createVisionInstaller } from './installer.js'
 export interface VisionServiceDeps {
   homeDir: string
   config: Config
-  supervisor?: ProcessSupervisor
+  supervisor: ProcessSupervisor
 }
 
 export interface VisionService {
@@ -35,9 +35,14 @@ export function createVisionService(deps: VisionServiceDeps): VisionService {
     fileConfig: deps.config.fileConfig,
     pluginConfig: pluginSettingsFromEnv(process.env.DSH_BLENDER_PLUGIN_CONFIG).cfg,
   })
-  const manager = createVisionManager({ homeDir: deps.homeDir, store })
+  const manager = createVisionManager({
+    homeDir: deps.homeDir,
+    store,
+    supervisor: deps.supervisor,
+  })
   const installer = createVisionInstaller({
     homeDir: deps.homeDir,
+    supervisor: deps.supervisor,
     timeouts: DEFAULT_INSTALL_TIMEOUTS,
     values: () => {
       const active = store.getState().active?.values
