@@ -11,6 +11,11 @@ Integration tests that construct a Gateway or write job state MUST use a unique 
 - **WHEN** both files persist job state
 - **THEN** each file writes under its own temporary home, and no worker renames the same `queue.json`
 
+#### Scenario: A Gateway-only test is isolated
+- **GIVEN** an integration test builds a Gateway without submitting a job
+- **WHEN** it calls `ensureHomeLayout()` or constructs its `JobStore`
+- **THEN** it uses a temporary home and does not read or create state under `~/.dsh/dsh-blender`
+
 #### Scenario: A test file leaves no real-home state
 - **GIVEN** an integration test file uses the isolation helper
 - **WHEN** the file finishes
