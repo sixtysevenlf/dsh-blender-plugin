@@ -4,9 +4,8 @@ import { headlessLogNames } from '#shared/platform/file-guard.js'
 import { wslToWin } from '../../config/platform.js'
 import { makeStageScanner } from '../../core/progress.js'
 import type { HeadlessRunRec, SpawnResult } from './types.js'
-import { createProcessSupervisor, processChildShim } from '../../capabilities/process-supervisor.js'
+import { processChildShim } from '../../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import { getHome } from '../../home.js'
 
 export interface HeadlessLogStreams {
   logs: HeadlessRunRec['logs']
@@ -86,7 +85,8 @@ export async function spawnHeadless(
       }
     }
   }
-  const supervisor = supervisorArg || createProcessSupervisor({ homeDir: getHome() })
+  const supervisor = supervisorArg
+  if (!supervisor) throw new Error('headless spawn requires the App ProcessSupervisor')
   const handle = supervisor.start({
     command: blenderExe as string,
     args,

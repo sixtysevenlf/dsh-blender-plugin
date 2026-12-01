@@ -59,7 +59,7 @@
   Out: 不迁移调用点，不接 gate 行
   Verify: `node scripts/test.mjs unit -- tests/unit/js/process-supervisor.test.ts` 退出 0；`node scripts/check-process-boundary.mjs --report` 退出 0（此时只报告未迁移项，不阻塞）。
 
-- [ ] 3.2 迁移 launch/worker/jobs/headless 四个启动点：`runtime/launch/spawn.ts`、`runtime/execution/workers/worker-start.ts`、`runtime/execution/jobs/start/spawn.ts`、`runtime/execution/headless/process.ts` 改为 supervisor；生产路径接收 App 注入实例，不得保留 createProcessSupervisor fallback；保留现有 timeout/日志/取消语义。
+- [x] 3.2 迁移 launch/worker/jobs/headless 四个启动点：`runtime/launch/spawn.ts`、`runtime/execution/workers/worker-start.ts`、`runtime/execution/jobs/start/spawn.ts`、`runtime/execution/headless/process.ts` 改为 supervisor；生产路径接收 App 注入实例，不得保留 createProcessSupervisor fallback；保留现有 timeout/日志/取消语义。
   Scope: 上述四个文件 + 相关现有测试
   Out: 不改 vision/display/installer
   Verify: `node scripts/test.mjs unit` 与 `node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 vision/display/installer 条目；`rg "createProcessSupervisor" runtime/launch runtime/execution/workers runtime/execution/headless` 无结果（测试替身除外）。

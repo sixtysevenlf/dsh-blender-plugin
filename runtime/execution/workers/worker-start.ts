@@ -6,9 +6,8 @@ import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
 import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
-import { createProcessSupervisor, processChildShim } from '../../capabilities/process-supervisor.js'
+import { processChildShim } from '../../capabilities/process-supervisor.js'
 import type { ProcessHandle, ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import { getHome } from '../../home.js'
 
 // assertBlenderExe 提到 runtime/execution/exe-guard.ts（job 通道共用），这里保持旧导出名兼容。
 export { assertBlenderExe } from '../exe-guard.js'
@@ -262,7 +261,8 @@ export async function workerStart(
   )
   const bootWin = prepareBootFile(ctx, w, opts)
   const args = buildWorkerArgs(ctx, port, gpuMode, engineMode, bootWin)
-  const supervisor = ctx.supervisor || createProcessSupervisor({ homeDir: getHome() })
+  const supervisor = ctx.supervisor
+  if (!supervisor) throw new Error('worker start requires the App ProcessSupervisor')
   w.port = port
   w.ready = false
   w.startedAt = Date.now()

@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pkgPath } from '../../helpers/pkg'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 // regression: spawn(null, ...) throws Node's
 // `The "file" argument must be of type string. Received null` synchronously,
@@ -91,6 +92,10 @@ function workCtx(): any {
     preloadChunk: (name: string) => '# preload ' + name,
     WORKERS: new Map(),
     WORKER_PORT: 9879,
+    supervisor: createProcessSupervisor({
+      homeDir: fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-worker-sup-')),
+      preflight: false,
+    }),
   }
 }
 
