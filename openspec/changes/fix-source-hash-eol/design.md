@@ -11,14 +11,15 @@
 - 让 `source-sha256` 对 `CRLF`、`LF` 和单独的 `CR` 产生相同结果。
 - 生成器与检查器共享同一套 hash 规则，避免两处逻辑再次分叉。
 - 重新生成现有生成物，使 Windows 本地 gate 和 Linux CI 的 `git diff --exit-code` 都通过。
-- 保持所有生成 payload、生成入口、gate 行数和公开计数不变。
+- 让 `config/py-versions.json` 的模块 hash 同样与 checkout 换行无关。
+- 保持所有生成 payload、`__version__`、生成入口、gate 行数和公开计数不变。
 
 **Non-Goals:**
 
 - 不修改契约 JSON 的字段或语义。
 - 不把 CI checkout 改成 CRLF，也不通过 `.gitattributes` 掩盖问题。
 - 不手改 `*.generated.ts` / `*.generated.py` 的 hash，不放宽 `git diff --exit-code`。
-- 不把本修复塞进 alpha-2c 的 8.4；C 在修复合入后 rebase 并重跑 8.4。
+- 不把本修复塞进 alpha-2c 的 8.4；本 PR stack 在 C 上，合入 C 后由 C 的 PR #118 重跑 8.4。
 
 ## Decisions
 
@@ -81,6 +82,12 @@
 
 修复方式是在测试的归一化中同时替换 `JSON.stringify(root).slice(1, -1)` 和 `JSON.stringify(home).slice(1, -1)`，再用修复后的归一化重算并更新 `tests/fixtures/paths-characterization.json` 的 `kernelBootstrapSha256`。这是测试夹具修复，不改变 kernel 生成逻辑；替代方案“接受 25/26”或“只在父检出跑 gate”都会掩盖问题。
 
+### D7：Python 版本冻结也使用归一化文本
+
+`scripts/gen-py-versions.mjs` 有两处原始字节 hash：`sha256(file)` 和 `entryDigest()` 中逐文件 `fs.readFileSync(f)` 的拼接。前者用于包入口，后者用于 `__init__.py` 的多文件摘要。两处都必须改为先按 UTF-8 解码并归一化换行；`entryDigest` 的相对路径和 `\0` 分隔保持不变，只替换文件内容的换行。
+
+修改后运行 `node scripts/gen-py-versions.mjs` 重算 `config/py-versions.json`。预期只改变 engine/view 等 CRLF 入口的 `sha256` 字段，`version`、模块集合和 Python 源码不变；不得通过 bump `__version__` 或删除模块来消除差异。
+
 ## Risks / Trade-offs
 
 - **漏改某个生成器** → 用 `rg "source-sha256" scripts` 和 `sourceSha256` 的双向核对；所有计算点必须只剩 helper。
@@ -91,7 +98,7 @@
 ## Migration Plan
 
 1. 从 alpha-2c 的 HEAD 切出独立 fix 分支，保留 C 的 229 个 commit；不要从落后的 main 切。
-2. 在独立分支实现 helper、接入所有生成器和检查器、补回归测试。
+2. 在独立分支实现 helper、接入所有生成器和检查器、接入版本冻结器、补回归测试。
 3. 运行生成器并提交生成物；确认 payload 未变。
 4. 本地 `npm run gate` 通过后提交 PR，PR base 为 `feat/gateway-topology-3-1`；这是 stacked PR，不是 main PR。
 5. 合入 C 分支后，PR #118 的 CI 会重跑；8.4 继续保持 open，等 CI 绿后再收口。
