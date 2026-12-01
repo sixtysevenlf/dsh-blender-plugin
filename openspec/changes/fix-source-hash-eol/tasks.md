@@ -19,14 +19,14 @@
   Out: 不改 kernel 生成逻辑、不改其他 characterization 值、不放宽或删除断言
   Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/kernel-source-characterization.test.ts` 在当前嵌套 worktree 退出 0；测试文档说明新 fixture hash 是由修复后的归一化得到的。
 
-- [ ] 2.3 把 `scripts/gen-py-versions.mjs` 的 `sha256(file)` 和 `entryDigest()` 改为使用归一化文本 hash（需要时从 `scripts/gen/source-hash.mjs` 导出归一化 helper）；运行 `node scripts/gen-py-versions.mjs` 重算 `config/py-versions.json`，只接受 `sha256` 字段变化。
+- [x] 2.3 把 `scripts/gen-py-versions.mjs` 的 `sha256(file)` 和 `entryDigest()` 改为使用归一化文本 hash（需要时从 `scripts/gen/source-hash.mjs` 导出归一化 helper）；运行 `node scripts/gen-py-versions.mjs` 重算 `config/py-versions.json`，只接受 `sha256` 字段变化。
   Scope: `scripts/gen/source-hash.mjs`、`scripts/gen-py-versions.mjs`、`config/py-versions.json`
   Out: 不改 `__version__`、不改 Python 源码、不改其他 config、不删除模块、不放宽 `--check`
   Verify: `node scripts/gen-py-versions.mjs --check` 退出 0；`npm run gate -- --only finalization` 退出 0；`git diff -- config/py-versions.json` 只出现 `sha256` 值变化，`version` 与模块集合不变。
 
 ## 3. 完整验证
 
-- [ ] 3.1 在 Windows CRLF 工作区运行完整 gate，并确认生成物与源文件在 Windows/Linux 两种换行下都有相同的 provenance。
+- [x] 3.1 在 Windows CRLF 工作区运行完整 gate，并确认生成物与源文件在 Windows/Linux 两种换行下都有相同的 provenance。
   Scope: `openspec/changes/fix-source-hash-eol/tasks.md`
   Out: 不改代码、生成物、gate 表或 CI；不修 alpha-2c 的 8.4
   Verify: `npm run gate` 26/26 行通过；`openspec validate fix-source-hash-eol --strict` 输出 valid；`git status --short` 为空；`node scripts/gen.mjs --check` 退出 0。
