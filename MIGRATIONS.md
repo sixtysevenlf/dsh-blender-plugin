@@ -55,6 +55,7 @@ alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调
 - **新 id**：新提交使用 `job-<uuid>`。旧 `run-<time><rand>` 行保留原 id，可继续 `status` / `collect` / `list`，但属于只读导入记录，`cancel` 会返回 `job_read_only`。
 - **旧 running 行**：导入前按 pid / 磁盘证据对账；证明已死的标为 `failed(gateway_restart)`，仍存活的保留 `running` 且只读。
 - **`/job` 输入**：`submit` 归一为 `start`、`kill` 归一为 `cancel`，回执的 `op` 仍回显调用方输入；`surface` 字段被忽略，调用方身份仍由 `X-DSH-*` 头提供。
+- **同步 headless**：`blender_run(kind="headless")` 也写同一条 `JobStore` 记录（`job-` id），结束后是 `completed`/`failed`；旧 `run-` 行只从历史台账导入，新的同步 run 不再生成 `run-` id。
 
 ## 0.3 3.1 模型工具面：15 → 6（breaking）
 
