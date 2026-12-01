@@ -35,12 +35,32 @@ The supervisor SHALL own executable preflight, timeout, log ring, process-tree t
 `runtime/core/engine/assemble.ts` SHALL expose an explicit engine context whose fields are typed at the construction site. The `E: Record<string, unknown>` bag, the `Object.assign` patching, and `as unknown as` factory casts MUST NOT remain. Factories MUST receive named dependencies, and the assembled surface MUST behave exactly as before.
 
 #### Scenario: Unregistered field fails typecheck
-- **WHEN** a factory is given a context without a required field
+- **WHEN** a factory is given a context without a required field, or `EngineOptions` is given an unregistered dependency
 - **THEN** TypeScript fails at the construction site instead of at runtime
+
+#### Scenario: Dependencies are injected before assembly
+- **WHEN** the engine is constructed
+- **THEN** `jobQueue`/`jobStart` and the other dependencies are supplied before assembly; no code patches them onto the constructed engine, and `/status.jobs` reads the injected store
 
 #### Scenario: Behavior is unchanged
 - **WHEN** the characterization suite runs before and after the replacement
 - **THEN** status, doctor, plan dispatch, and vision dispatch return the same shapes
+
+### Requirement: ProcessSupervisor lifetime is per App
+
+The Gateway SHALL construct exactly one `ProcessSupervisor` per App and pass that instance to launch, worker, headless, job executors, vision, display, and installer consumers. Production modules outside the supervisor MUST NOT construct another instance; test doubles may. Startup orphan cleanup MUST complete before the App accepts work.
+
+#### Scenario: Job executor uses the App supervisor
+- **WHEN** a render job is submitted
+- **THEN** its child process is started by the same supervisor instance the App disposes on stop, and no second pid table is created
+
+#### Scenario: Vision uses the App supervisor
+- **WHEN** the vision worker or installer starts
+- **THEN** it uses the injected App supervisor, not a locally constructed one
+
+#### Scenario: Startup cleanup is awaited
+- **WHEN** the Gateway starts on a home with orphan pid entries
+- **THEN** `reapOrphans()` completes before the listener accepts work
 
 ### Requirement: New runtime directories declare owner and edges
 

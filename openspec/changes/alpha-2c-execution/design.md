@@ -105,7 +105,7 @@ export interface JobStore {
 - **id**：新记录统一 `job-<uuid>`，由 `JobStore.newId()` 分配。旧的 `run-<time><rand>` 行在启动时从 `home/jobs/index.jsonl` 导入一次，保留原 id；导入后 `home/jobs/index.jsonl` 只读，不再 append。导入用 `home/queue/.legacy-import-v1` 标记保证幂等。导入器与标记是只读过渡：新代码只读 store，`home/jobs/index.jsonl` 不再被写；`alpha-2e` 在发布清理时删除导入器与标记，C 不删除（升级用户可能跨版本）。
 - **旧 running 行**：导入前先用 `reconcileLedger` 的 pid/startedAt 证据判定；能证明仍存活的保留 `running`，但只读、不进入新的 promote/cancel 写路径；不能证明的映射为 `failed(gateway_restart)`。导入行保留原 id 及 owner/logs/artifacts 映射，且全部只读、不进入新的 promote/cancel 写路径；`alpha-2e` 删除 importer 和 `.legacy-import-v1` 标记后，启动只读新 store。
 - **旧 queue 快照**：把 `defaultQueueFile()`/`migrateLegacyQueueState()` 的路径逻辑迁到 `runtime/services/jobs/store.ts`（或 `runtime/home.ts`），**不 import 将被 4.5 删除的 `runtime/core/queue/store.ts`**；保留 `legacyWorkDirs()` 复制和 `DSH_QUEUE_STATE` override；若 `queue.json` 没有 `schema: 2`，按旧 `sanitizeRow` 解析：`queued` 保留，`assigned`/`running` 按 `transition(..., { restore: 'gateway_restart' })` 变 `failed(gateway_restart)`，终态保留；写新 schema 后创建 `home/queue/.legacy-queue-v1`，旧 schema 读取一次后不再按旧 schema 解析。`alpha-2e` 删除 queue importer 和标记，C 不删除。
-- **同步 headless**：不再写 `ledger.runs`；它创建一条 `kind: 'headless'`、`mode: 'sync'` 的记录，状态从 `running` 到终态，不占队列 slot。这样 `run-` id 仍可 `status/collect`。
+- **同步 headless**：不再写 `ledger.runs`，也不再维护 `runs` Map；它通过 `JobStore` 创建一条 `kind: 'headless'`、`mode: 'sync'` 的记录，状态从 `running` 到终态，不占队列 slot，id 统一 `job-<uuid>`。`run-` 只作为旧 ledger 导入 id 保留，新同步 run 不生成 `run-`；新记录必须能通过同一 `/job status`/`collect` 查询。
 - **ledger 视图**：`runtime/execution/ledger` 缩成 store 的只读 adapter（`ledgerState`/`ledgerList`/`runSnapshot` 保留签名），doctor 和 tests 不必同时改。旧 `ledgerAppend` 删除。
 - **flag**：`DSH_JOBS_STORE=legacy|next`，默认 `next`；S1/S3 期间 `legacy` 保留旧路径；4.5 删除旧路径，4.6 删除 flag。`legacy` 是回滚路径，只保证 start/status 兼容，不承诺本 change 的 awaitable cancel。
 
@@ -171,26 +171,26 @@ export interface ProcessSupervisor {
 - 迁移清单：`launch/spawn.ts`、`execution/workers/worker-start.ts`、`execution/jobs/start/spawn.ts`、`execution/headless/process.ts`、`vision/python-detect.ts`、`vision/manager.ts`、`display/win-hidden-desktop.ts`、`display/linux-xvfb-virtualgl.ts`、`core/queue/spawn-executor.ts`、`display/install.ts`、`vision/installer.ts`。
 - `taskkill`、POSIX 负 pid、`ENOENT/EACCES` 分类都收进 supervisor；Windows 用 `taskkill /PID <pid> /T /F`，POSIX 用 detached group + `process.kill(-pid, 'SIGKILL')`。
 - 同步探针明确排除：`blender-detect.ts`、`config/probe.ts`、`catalog/logic.ts`、`core/plan/ext-check.ts`、`core/plan/ext-check-candidates.ts`。它们继续用 `execFileSync`/`spawnSync`，由边界检查列成 exemption。
-- 构造：`createProcessSupervisor({ homeDir, logCap })` 返回实例；`runtime/gateway/build.ts` 为每个 App 构造一次并注入该 App 的 `AppDeps`/executors。不导出全局 singleton，不跨 App 共享。
+- 构造：`createProcessSupervisor({ homeDir, logCap })` 返回实例；`runtime/gateway/build.ts` 为每个 App 构造一次，`await reapOrphans()` 后才 listen，并把同一实例注入该 App 的 `AppDeps`、launch/worker/headless、job executors、vision manager/installer、display helpers/installers。生产路径不得再局部 `createProcessSupervisor`（测试替身除外）。不导出全局 singleton，不跨 App 共享。
 - 孤儿清理：每个 supervisor 实例维护 `home/state/supervisor/pids/<supervisorId>.json`（pid + startedAt），`supervisorId` 是随机 UUID，不用 gatewayPid；启动时 `reapOrphans()` 只处理本实例文件，退出时删自己的文件。两个 App 同进程/同 home 不共享或互删 pid 表；现有 `killWorkers`/`clearWorkerReaper` 改为调用各自实例，不保留第二份全局 pid 表。
 - `dispose()` 标记 closed，取消并等待本实例所有 live handles，删除自己的 pids 文件；幂等。`App.stop` 在 `vision.dispose()` 之后调用 `supervisor.dispose()`，关闭路径不再保留第二套 kill 逻辑。
 - 边界检查：3.1 创建 `scripts/check-process-boundary.mjs`，扫描 `runtime/**/*.ts` 的值导入与 `spawn(/execFile(/exec(` 调用；允许 `runtime/capabilities/process-supervisor.ts`，允许 type-only `ChildProcess`，允许 exemption 表里的同步探针。3.5 把它作为 gate 新行 `process-boundary` 插入 `lint` 之后。
 
 ### D7 Vision 单所有者、admission 与协议
 
-- 新增 `runtime/vision/service.ts`：`createVisionService({ homeDir, config, store, supervisor })` 构造 manager/installer/dispatch，返回 `VisionService`——它 `extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`，不是只给 `{op,status,dispose}`。`runtime/gateway/build.ts` 为每个 App 构造一次；`createApp(deps)` 接收 `vision`；`createEngine({ vision })` 把 service 注入 `EngineSurface.vision`，`assemble.ts` 不再 import `vision/manager/installer/dispatch`。
+- 新增 `runtime/vision/service.ts`：`createVisionService({ homeDir, config, store, supervisor })` 构造 manager/installer/dispatch，返回 `VisionService`——它 `extends EngineVisionDeps`（7 个方法）并额外提供 `op/status`，不是只给 `{op,status,dispose}`。`supervisor` 必填，并传给 manager/installer；manager、python-detect、installer 不得自建 supervisor。`runtime/gateway/build.ts` 为每个 App 构造一次；`createApp(deps)` 接收 `vision`；`createEngine({ vision })` 把 service 注入 `EngineSurface.vision`，`assemble.ts` 不再 import `vision/manager/installer/dispatch`。
 - `AppDeps` 增加 `vision` 与 `supervisor`；`App.stop` 改为 `Promise<void>`，`stopApp` 依次 `await vision.dispose()`、`await supervisor.dispose()`，再 close 其他资源；`stopApp` 用同一个 promise 做幂等。`gateway.ts` 和 `http/lifecycle.ts` 的 shutdown 都 await 这个 stop。`StartServerOpts` 用 `stop: () => Promise<void>` 取代 `engine` 依赖；`gateway.ts` 传 `() => app.stop()`，lifecycle 不再直接调 `engine.stop()`。
-- admission cap：`MAX_PENDING_VISION = 8`，在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `pending.size`；超限返回 `failure('vision_busy', ...)`。`dispatch` 只做 op 路由，不维护第二份 cap。`vision_busy` 写入 `contracts/source/errors.json`：stage `vision`、HTTP 503、retryable true、fix“等 in-flight 请求结束后重试”。
+- admission cap：`MAX_PENDING_VISION = 8`，在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查并**预留** admission 槽；槽必须在第一个 await 前占用，并发冷启动也只能放行 cap 个，超限返回 `failure('vision_busy', ...)`。`dispatch` 只做 op 路由，不维护第二份 cap。`vision_busy` 写入 `contracts/source/errors.json`：stage `vision`、HTTP 503、retryable true、fix“等 in-flight 请求结束后重试”；`contracts/source/availability.json` 增加 `vision` stage/budget 并生成投影，但 C 不重建 addon zip。
 - 背压：`runtime/vision/manager.ts` 的 `writeFrame` 在 `stdin.write` 返回 false 时 await `drain`（带超时）；超时按 `rpc_unavailable` 处理并重启 worker；`protocol.ts` 只保留编码器职责，不承担 writer。不得无界 buffer。
 - 关闭：`service.dispose()` 先 mark closed，把所有 pending 以 `rpc_unavailable`（retryable，evidence `{reason: 'shutdown'}`）拒绝并清空，再走 2 秒优雅关闭 + supervisor kill tree；dispose 本身幂等。
 - 协议单一声明：新增 `contracts/source/vision.json`（`version`、`builtinOps`、`visionOps`、`workerBackedOps`），`scripts/gen-vision.mjs` 生成 `runtime/vision/protocol.generated.ts` 与 `runtime/vision/worker/protocol_generated.py`；`protocol.ts`/`protocol.py` 只做 re-export。`scripts/gen.mjs` 增加一次生成，`scripts/checks/contracts.mjs` 的 source 计数从 8 改 9；新增 `tests/contract/vision-protocol.test.ts` 对拍 TS/Python。
 
 ### D8 显式 engine context
 
-- 新建 `runtime/core/engine/context.ts`，定义 `EngineContext`：`addon`、`metrics`、`runtime`、`paths`、`config`、`flags`、`kernelBootstrap`、`pySource`、`ledger`、`jobs`、`workers`、`txn`、`preset`、`engineApi`、`dispatch`、`planDispatch`、`perfCall`、`vision`、`headless`、`supervisor`。
-- `createEngineContext(input: EngineDepsInput)` 接收 app 注入的 `ledger/jobs/jobQueue/supervisor/vision` 及配置；`EngineOptions` 只保留 addon/runtime 兜底，不作为这些依赖的载体。`assembleEngine(ctx)` 只调用工厂，不做 `Object.assign`。
+- 新建 `runtime/core/engine/context.ts`，定义 `EngineContext`：`addon`、`metrics`、`runtime`、`paths`、`config`、`flags`、`kernelBootstrap`、`pySource`、`ledger`、`jobs`、`jobQueue`、`jobStart`、`workers`、`txn`、`preset`、`engineApi`、`dispatch`、`planDispatch`、`perfCall`、`vision`、`headless`、`supervisor`。
+- `createEngineContext(input: EngineDepsInput)` 接收 app 注入的 `ledger/jobs/jobQueue/jobStart/supervisor/vision` 及配置；`EngineOptions` 只保留 addon/runtime 兜底，不接受未注册字段（禁止 `[k: string]: unknown`），也不作为这些依赖的载体。`jobQueue`/`jobStart` 必须在构造时注入，禁止创建后给 engine 补字段。`assembleEngine(ctx)` 只调用工厂，不做 `Object.assign`。
 - `EngineApiDeps` 的读视图必须覆盖 doctor 的 jobs/runs 展示：`jobs`/`jobSnapshot` 从 `JobStore` 的 snapshot 读，`runs`/`runSnapshot` 从 ledger 读；`doctor.ts` 的 `statusView` 形状不变。不要只给 `get/list` 却删掉 snapshot 函数。
-- 13 个写点（5 个 `Object.assign` + 8 个直接赋值）全部消失；不再有 `Record<string, unknown>` 的 `E`。
+- 13 个写点（5 个 `Object.assign` + 8 个直接赋值）全部消失；不再有 `Record<string, unknown>` 的 `E`，也不再保留任何 `as unknown as`/创建后补字段。`/status.jobs` 必须读构造时注入的同一个 store，不能因 engine 创建后再补 `jobQueue` 而为空。
 - characterization：新增 `tests/integration/js/engine-surface.test.ts`，用 fake addon 断言 surface 键、`/status`、`/doctor`、一次 `plan` 调用的形状；改动前后各跑一次。
 
 ### D9 route-matrix 拆分
@@ -207,8 +207,8 @@ export interface ProcessSupervisor {
 ### D10 Coverage 与文档
 
 - 所有 slice 完成后跑 `npm run test:coverage`，与 `config/coverage-baseline.json` 对比；floor 只能上调，不能因为移动代码下调。若触及模块低于 floor，补测试而不是降门槛。
-- 更新 `config/coverage-thresholds.json`/`coverage-baseline.json` 的 `policy` 文本（记录测量日期与 tree），删除 `owner`/`expires` 字段；`repo-gates` delta 已描述该行为。
-- 更新 `docs/architecture.md` 的 `3. Backend runtime`（jobs/vision/process 三段）、`MIGRATIONS.md` 的作业 id/队列说明、`docs/planning/refactor-roadmap.md` 的状态表与 active-plan 段。
+- 更新 `config/coverage-thresholds.json`/`coverage-baseline.json` 的 `policy` 文本（记录本次实际测量日期与 post-change tree/commit），删除 `owner`/`expires` 字段；任务 commit 只含这两个 JSON，不改测试、不改 addon zip。`repo-gates` delta 已描述该行为。
+- 更新 `docs/architecture.md` 的 `3. Backend runtime`（jobs/vision/process 三段）、`MIGRATIONS.md` 的作业 id/队列说明、`docs/planning/refactor-roadmap.md` 的状态表与 active-plan 段，以及 `CHANGELOG.md` 的下一个版本条目。
 
 ## Risks / Trade-offs
 

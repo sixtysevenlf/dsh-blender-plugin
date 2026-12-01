@@ -23,7 +23,7 @@ C 是执行层唯一 owner；D/E 只应消费一个 job id 和一个进程 super
 - **One explicit engine context.** 替换 `runtime/core/engine/assemble.ts` 的 `E: Record<string, unknown>`：当前有 5 个 `Object.assign` + 8 个直接赋值（共 13 个写点）和 11 处 `as unknown as`；改为在构造点定型的显式 context，工厂接收具名 `EngineDepsInput`，`EngineApiDeps` 保留 `/status` 的 jobs/runs 读视图，行为不变。characterization 先行。
 - **Split the HTTP baseline.** `tests/integration/js/route-matrix.test.ts` 当前 1,298 行，29 路由 × 5 方面；按 route declaration / gate / success shape 拆成小文件，先加替代断言，覆盖 29×5 后在同一 change 删除旧文件，不放宽断言。
 - **Restart and cancellation semantics.** 保留已实现的 `restore()` 行为（queued 恢复、assigned/running 标 `gateway_restart`），补 characterization；终态吸收与取消等待是新行为。
-- **Contracts, coverage, docs and migrations.** `contracts/source/errors.json` 增加 `vision_busy`；`contracts/source/vision.json` 成为协议版本/op 集合的唯一来源；C 归档前重测 coverage floors 并清除 `config/coverage-*` 上的 `owner: alpha-2c-execution` 临时期限标记；更新 `docs/architecture.md`、`MIGRATIONS.md` 和 roadmap。
+- **Contracts, coverage, docs and migrations.** `contracts/source/errors.json` 增加 `vision_busy`，`contracts/source/availability.json` 增加 `vision` stage/budget 并生成 TS/Python/addon 投影（不提交 addon zip；package release 留给 alpha-2e）；`contracts/source/vision.json` 成为协议版本/op 集合的唯一来源；C 归档前重测 coverage floors 并清除 `config/coverage-*` 上的 `owner: alpha-2c-execution` 临时期限标记；更新 `docs/architecture.md`、`MIGRATIONS.md`、roadmap 和 `CHANGELOG.md`。
 
 ## Dependencies
 
@@ -40,7 +40,7 @@ C 是执行层唯一 owner；D/E 只应消费一个 job id 和一个进程 super
 
 ## Impact
 
-- **Code:** `runtime/services/jobs/*`、`runtime/capabilities/process-supervisor.ts`、`runtime/core/queue/*`（删除）、`runtime/execution/jobs/*`（合并/删除）、`runtime/execution/ledger/*`（只读导入）、`runtime/core/engine/{index,assemble}.ts`、`runtime/core/engine-api/{index,doctor}.ts`、`runtime/vision/*`、`runtime/gateway/build.ts`、`runtime/app.ts`、`runtime/http/*`、`runtime/http/host/*`、`runtime/display/*`、`contracts/source/{errors,vision}.json`、生成投影、`eslint.config.mjs`、`tests/integration/js/route-matrix.test.ts`。
+- **Code:** `runtime/services/jobs/*`、`runtime/capabilities/process-supervisor.ts`、`runtime/core/queue/*`（删除）、`runtime/execution/jobs/*`（合并/删除）、`runtime/execution/ledger/*`（只读导入）、`runtime/core/engine/{index,assemble}.ts`、`runtime/core/engine-api/{index,doctor}.ts`、`runtime/vision/*`、`runtime/gateway/build.ts`、`runtime/app.ts`、`runtime/http/*`、`runtime/http/host/*`、`runtime/display/*`、`contracts/source/{errors,vision,availability}.json`、生成投影、`eslint.config.mjs`、`tests/integration/js/route-matrix.test.ts`。生成的 addon `availability_schema.py` 是契约投影；`blender/addon/dsh_blender_bridge.zip` 不在 C 内重建或提交。
 - **Behavior:** 容量与 render/headless 输出不变；id 一个命名空间；终态不可覆写；cancel 可等待；vision 只释放一次。engine 装配与 HTTP 回执行为中性；route-matrix 拆分只移动断言，不放宽。工具/op/命令/协议计数不变。
 - **Risk:** cancel/promote 竞态与重启恢复要 characterization 先行；新旧 store 可在一个 PR 内用 feature flag 共存，随后同一 change 删除旧路径/测试；11 个 spawn 点机械但面广；`E` 跨多个调用点，需要重新盘点；route-matrix 拆分必须在删除旧文件前保持 29×5 全绿。
 - **Out of scope:** Python domain split 与 addon layering（alpha-2d）、host supervisor/tools（alpha-2e）、package release、把 `runtime/vision` 搬到 `runtime/capabilities`（目录移动不改变所有权事实，deferred）。

@@ -26,6 +26,10 @@ The service SHALL declare a maximum number of pending worker-backed requests. A 
 - **WHEN** an in-flight request completes and the caller retries
 - **THEN** admission succeeds and the request reaches the worker
 
+#### Scenario: Concurrent cold start respects the cap
+- **WHEN** more than the cap of worker-backed requests arrive before a worker exists
+- **THEN** each request reserves its admission slot before `ensureWorker`, only the admitted requests start the worker, and the excess returns `vision_busy`
+
 ### Requirement: The vision worker protocol has one declaration
 
 The worker protocol version and the worker op set SHALL have one declaration. The TypeScript host and the Python worker MUST consume generated projections of that declaration; a hand-written second copy MUST NOT remain. A drift between the declaration and either side MUST fail a contract test.

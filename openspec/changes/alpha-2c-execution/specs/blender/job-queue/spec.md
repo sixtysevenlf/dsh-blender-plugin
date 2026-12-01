@@ -64,6 +64,10 @@ Every job id SHALL resolve through one JobStore for status, wait, collect, cance
 - **WHEN** the Gateway starts on a home that still has pre-change `home/jobs/index.jsonl` rows
 - **THEN** those ids are readable through the store and the ledger file is not written again
 
+#### Scenario: Synchronous headless is stored
+- **WHEN** synchronous headless execution creates a run
+- **THEN** it creates one `job-` record in the JobStore, writes no `runs` map entry, generates no new `run-` id, and resolves through the same status/collect path
+
 ### Requirement: Job retention and logs are bounded
 
 The store SHALL bound retained jobs, per-job events, and captured stdout/stderr. Queued, assigned, and running jobs MUST NOT be evicted; when a bound is exceeded the oldest terminal job SHALL be evicted first. The same bounds MUST apply to the in-memory store and the persisted snapshot.
