@@ -5,9 +5,9 @@
  * Provenance must describe the source text, not the checkout's line endings:
  * the index stores LF (`.gitattributes`: `* text=auto eol=lf`), a Windows
  * worktree may hold CRLF, and CI checks out LF. Hashing raw bytes therefore
- * produced a different header per platform. Every generator and
- * scripts/checks/contracts.mjs must come through here, so the writer and the
- * freshness check cannot drift apart again.
+ * produced a different header per platform. Every generator,
+ * scripts/gen-py-versions.mjs and scripts/checks/contracts.mjs must come through
+ * here, so the writer and the freshness check cannot drift apart again.
  */
 import { createHash } from 'node:crypto'
 
@@ -16,7 +16,8 @@ import { createHash } from 'node:crypto'
  * @param {string} text UTF-8 decoded source text
  * @returns {string} text with LF line endings
  */
-function normalizeEol(text) {
+export function normalizeSourceText(text) {
+  if (typeof text !== 'string') throw new TypeError('normalizeSourceText: text must be a string')
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
 }
 
@@ -26,6 +27,5 @@ function normalizeEol(text) {
  * @returns {string} 64 lowercase hex characters
  */
 export function sourceSha256(text) {
-  if (typeof text !== 'string') throw new TypeError('sourceSha256: text must be a string')
-  return createHash('sha256').update(normalizeEol(text), 'utf8').digest('hex')
+  return createHash('sha256').update(normalizeSourceText(text), 'utf8').digest('hex')
 }

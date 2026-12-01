@@ -35,7 +35,7 @@
     },
     "engine": {
       "version": "1.0.0",
-      "sha256": "6dda56b70cb5b34afb1dd4f2d315cc4ce1e6f952b46952e94c34949f5e779cde"
+      "sha256": "0bfaa977dde4362fd3cc79f995ed7deb5feeef2b116671f380c50ba9c70b8ddf"
     },
     "evalharness": {
       "version": "2.1.0",
@@ -163,7 +163,7 @@
     },
     "view": {
       "version": "2.2.0",
-      "sha256": "cb6b3f2be896f858574de48d4a38ecf4e56b9104f49d5a143576e7e2c871da13"
+      "sha256": "66c91265f69d32f10de39e0baea420e0c4a5c607723288d7084a653f62dafeff"
     },
     "visualreport": {
       "version": "3.0.0",
