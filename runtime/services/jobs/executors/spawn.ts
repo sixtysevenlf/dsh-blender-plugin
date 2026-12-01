@@ -1,7 +1,6 @@
 // Default queue executor: one fresh Blender process per job. It only turns
 // declarative parameters into CLI arguments, captures logs, and terminates the
 // process tree; job work never runs in the Gateway process.
-import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { IS_WIN } from '../../../config/platform.js'
@@ -450,7 +449,6 @@ export class SupervisedJobExecutor implements JobExecutor {
       }
     }
     const timeoutMs = Number(job.params.timeout_ms) || DEFAULT_TIMEOUT_MS
-    let spawnedChild: ChildProcess | null = null
     const supervisor = this.opts.supervisor
     if (!supervisor) throw new Error('job executor requires the App ProcessSupervisor')
     const handle = supervisor.start({
@@ -462,7 +460,6 @@ export class SupervisedJobExecutor implements JobExecutor {
       stdio: 'pipe',
       detached: !IS_WIN,
     })
-    spawnedChild = handle.child || null
     const started = (this.opts.now || Date.now)()
     const done = handle.done.then((result): JobExecutionResult => {
       if (prepared.tempDir) {

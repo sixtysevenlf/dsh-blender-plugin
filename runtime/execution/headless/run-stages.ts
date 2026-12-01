@@ -268,11 +268,10 @@ export function recordCompletedRun(input: RecordInput): void {
       artifacts: runRec.artifacts.slice(0, 8),
       expectOk: expectEval ? expectEval.ok : null,
     })
-    input.jobStore?.applyTransition(
-      p.runId,
-      runRec.status === 'done' ? 'completed' : 'failed',
-      { reason: res.timedOut ? 'headless_timeout' : 'headless_' + runRec.status, pid: runRec.pid },
-    )
+    input.jobStore?.applyTransition(p.runId, runRec.status === 'done' ? 'completed' : 'failed', {
+      reason: res.timedOut ? 'headless_timeout' : 'headless_' + runRec.status,
+      pid: runRec.pid,
+    })
   } catch (e) {
     /* ignore */
   }

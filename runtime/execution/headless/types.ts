@@ -3,10 +3,15 @@ import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
-import type { JobStoreApi } from '../../services/jobs/store.js'
 
 export interface HeadlessOpts {
   [k: string]: unknown
+}
+
+export interface HeadlessJobStore {
+  newId(): string
+  put(record: object): void
+  applyTransition(id: string, to: 'completed' | 'failed', meta: object): unknown
 }
 
 export interface SpawnResult {
@@ -44,7 +49,8 @@ export interface HeadlessDeps {
   metrics: { headlessRuns: number; lastHeadlessMs?: number | null; [k: string]: unknown }
   pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
-  jobStore?: JobStoreApi
+  /** Minimal JobStore view; keeps the execution layer free of a services import. */
+  jobStore?: HeadlessJobStore
   supervisor?: ProcessSupervisor
 }
 

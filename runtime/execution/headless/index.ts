@@ -11,15 +11,7 @@ import {
 import type { HeadlessDeps, HeadlessOpts } from './types.js'
 
 export function createHeadlessRun(E: HeadlessDeps) {
-  const {
-    LEDGER,
-    SESSION_NAME,
-    dumpResult,
-    jobStart,
-    ledgerAppend,
-    metrics,
-    readScriptPath,
-  } = E
+  const { LEDGER, SESSION_NAME, dumpResult, jobStart, ledgerAppend, metrics, readScriptPath } = E
   return {
     async headless(opts: HeadlessOpts = {}): Promise<Record<string, unknown>> {
       const run = prepareRun(opts, E)

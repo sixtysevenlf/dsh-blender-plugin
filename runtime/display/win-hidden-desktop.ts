@@ -12,7 +12,6 @@ import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { ProcessHandle } from '../capabilities/process-supervisor.js'
-import { getHome } from '../home.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'
 import { buildDisplayCapabilities } from './prerequisites.js'
@@ -356,7 +355,13 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     const spec = this.commandSpec(request)
     // Tests inject a fake spawn; production uses the one process boundary.
     const supervisor = this.options.supervisor
-    if (!supervisor) throw new DisplayProviderError('config', 'spawn_failed', 'display provider requires the App ProcessSupervisor', 'restart the Gateway')
+    if (!supervisor)
+      throw new DisplayProviderError(
+        'config',
+        'spawn_failed',
+        'display provider requires the App ProcessSupervisor',
+        'restart the Gateway',
+      )
     const process = supervisor.start({
       command: spec.command,
       args: spec.args,

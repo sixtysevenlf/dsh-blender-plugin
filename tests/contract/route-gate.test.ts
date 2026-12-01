@@ -175,9 +175,6 @@ describe('generated route gates', () => {
   })
 
   it('streams real /job wait heartbeats for the engine and queue surfaces', async () => {
-    const wait = () =>
-      new Promise((resolve) => setTimeout(() => resolve({ id: 'job-1', status: 'done' }), 30))
-    void wait
     const deps = {
       jobQueue: {
         wait: async () => {

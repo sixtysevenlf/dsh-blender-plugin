@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import { MAX_PENDING_VISION } from '../../../runtime/vision/manager.js'
 import { makeVisionHarness } from '../../helpers/vision-manager-harness.js'
+import type { FakeChild } from '../../helpers/vision-manager-harness.js'
 
 const h = vi.hoisted(() => ({ home: '' }))
 afterEach(async () => {
@@ -13,7 +14,7 @@ describe('vision admission', () => {
   it('rejects the 9th cold-start request while the worker handshake is held', async () => {
     const harness = makeVisionHarness()
     h.home = harness.home
-    let held: ReturnType<typeof harness.child> | null = null
+    let held: FakeChild | null = null
     harness.behavior.onHello = (frame, child) => {
       held = child
       ;(child as unknown as { heldFrame?: unknown }).heldFrame = frame
@@ -25,16 +26,13 @@ describe('vision admission', () => {
       harness.manager.request('analyze', { i }),
     )
     await vi.waitFor(() => expect(held).not.toBeNull())
+    const child = held as unknown as FakeChild
     await expect(harness.manager.request('analyze', { extra: true })).rejects.toMatchObject({
       code: 'vision_busy',
     })
-    expect(held.frames).toHaveLength(1)
-    const frame = (held as unknown as { heldFrame: Record<string, unknown> }).heldFrame
-    ;(held as ReturnType<typeof harness.child>).reply({
-      id: frame.id,
-      ok: true,
-      result: { protocolVersion: 1 },
-    })
+    expect(child.frames).toHaveLength(1)
+    const frame = (child as unknown as { heldFrame: Record<string, unknown> }).heldFrame
+    child.reply({ id: frame.id, ok: true, result: { protocolVersion: 1 } })
     await Promise.all(pending)
     await harness.manager.dispose()
   })

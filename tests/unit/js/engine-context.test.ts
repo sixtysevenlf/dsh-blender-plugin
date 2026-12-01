@@ -19,16 +19,14 @@ function tempHome(): string {
 
 describe('createEngineContext', () => {
   it('requires the App supervisor', () => {
-    expect(() =>
-      createEngineContext({ addonClient: addon, vision: {} as VisionService }),
-    ).toThrow(/ProcessSupervisor/)
+    expect(() => createEngineContext({ addonClient: addon, vision: {} as VisionService })).toThrow(
+      /ProcessSupervisor/,
+    )
   })
 
   it('requires the App vision owner', () => {
     const supervisor = createProcessSupervisor({ homeDir: tempHome(), preflight: false })
-    expect(() => createEngineContext({ addonClient: addon, supervisor })).toThrow(
-      /VisionService/,
-    )
+    expect(() => createEngineContext({ addonClient: addon, supervisor })).toThrow(/VisionService/)
   })
 
   it('keeps the injected supervisor and vision instance', () => {

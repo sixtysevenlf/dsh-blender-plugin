@@ -12,7 +12,6 @@ import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
-import { getHome } from '../home.js'
 import { resolveVirtualGuiFeature } from './feature.js'
 import { buildDisplayCapabilities, canReadLinuxGpu, onPath } from './prerequisites.js'
 import type {
@@ -439,7 +438,13 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
     const supervisor = this.options.supervisor
-    if (!supervisor) throw new DisplayProviderError('config', 'spawn_failed', 'display provider requires the App ProcessSupervisor', 'restart the Gateway')
+    if (!supervisor)
+      throw new DisplayProviderError(
+        'config',
+        'spawn_failed',
+        'display provider requires the App ProcessSupervisor',
+        'restart the Gateway',
+      )
     const spawn = (child: SpawnSpec): ChildProcess => {
       const handle = supervisor.start({
         command: child.command,

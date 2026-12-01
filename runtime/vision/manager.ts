@@ -1065,7 +1065,6 @@ async function managerRequest(
     if (err) throw err
   }
   ctx.admissions++
-  let reserved = true
   let target: WorkerSession
   try {
     target = await ensureWorker(ctx)
@@ -1074,7 +1073,6 @@ async function managerRequest(
     if (blockedAfterStart) throw blockedAfterStart
   } catch (e) {
     ctx.admissions--
-    reserved = false
     throw e
   }
   const id = 'r' + String(++ctx.sequence)
@@ -1082,10 +1080,7 @@ async function managerRequest(
   const rec: InFlightRequest = { op, startedAt: started, requestId: id }
   const tracked = isWorkerBackedOp(op)
   if (tracked) ctx.inFlight.set(id, rec)
-  if (reserved) {
-    ctx.admissions--
-    reserved = false
-  }
+  ctx.admissions--
   try {
     const active = ctx.store.getState().active
     const values = active?.values ?? DEFAULT_DNN_VALUES
