@@ -111,6 +111,94 @@ describe('generated route gates', () => {
     expect(state.reqCounts.get('/act')).toBe(1)
   })
 
+  it('returns 413 for a body over the 4 MiB limit', async () => {
+    const { EventEmitter } = await import('node:events')
+    const spec = ROUTE_SPECS.find((row) => row.id === 'act')
+    if (!spec) throw new Error('missing act spec')
+    let status = 0
+    let body = ''
+    const res = {
+      writeHead: (code: number) => {
+        status = code
+      },
+      end: (payload: string) => {
+        body = payload
+      },
+    }
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      url: '/act',
+      headers: {},
+      destroy: () => {},
+    })
+    const router = createRouter({
+      HOST: '127.0.0.1',
+      PORT: 0,
+      state: createHttpState(),
+      table: [{ spec, fn: vi.fn() }],
+      gate: () => null,
+    })
+    const pending = router(req as never, res as never)
+    req.emit('data', Buffer.alloc((4 << 20) + 1))
+    await pending
+    expect(status).toBe(413)
+    expect(JSON.parse(body)).toMatchObject({ ok: false, error: 'payload too large' })
+  })
+
+  it('returns 400 when the request body stream fails', async () => {
+    const { EventEmitter } = await import('node:events')
+    const spec = ROUTE_SPECS.find((row) => row.id === 'act')
+    if (!spec) throw new Error('missing act spec')
+    let status = 0
+    let body = ''
+    const res = {
+      writeHead: (code: number) => {
+        status = code
+      },
+      end: (payload: string) => {
+        body = payload
+      },
+    }
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      url: '/act',
+      headers: {},
+    })
+    const router = createRouter({
+      HOST: '127.0.0.1',
+      PORT: 0,
+      state: createHttpState(),
+      table: [{ spec, fn: vi.fn() }],
+      gate: () => null,
+    })
+    const pending = router(req as never, res as never)
+    req.emit('error', new Error('socket hang up'))
+    await pending
+    expect(status).toBe(400)
+    expect(JSON.parse(body)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('socket hang up'),
+    })
+  })
+
+  it('returns 500 when a matched handler throws', async () => {
+    const { url } = await serve(
+      () => null,
+      async () => {
+        throw new Error('handler boom')
+      },
+    )
+    const res = await fetch(url + '/act', {
+      method: 'POST',
+      body: JSON.stringify({ op: 'move' }),
+    })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('handler boom'),
+    })
+  })
+
   it('requires caller identity for the internal queue surface', async () => {
     const calls: unknown[] = []
     const store = {

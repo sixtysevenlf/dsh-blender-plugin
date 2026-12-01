@@ -1,16 +1,16 @@
 {
   "version": 2,
-  "baselineCommit": "a1ede17",
+  "baselineCommit": "e9ba5b5",
   "baselineDate": "2026-12-01",
-  "policy": "v4 (2026-12-01, post-change tree a1ede17): re-measured the alpha-2c tree with @vitest/coverage-v8 5 in single-file mode: JS 81.93 lines / 67.17 branches / 82.49 functions, changed lines 87.70 (7050 changed / 867 missing against origin/main). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 80.4 / branches 65.6 / functions 80.9 and changed lines 86.2. Floors only move up; no module floor was lowered in this pass. Critical contract modules keep >=90/75 and execution-lifecycle modules keep their ratchet floors. The jobs entry remains runtime/services/jobs/index.ts (100/100). Python pure logic stays 82.5/74.36 with floors 80/70. E2E 100%. The +2/PR ratchet remains a manual release-window policy. Note: runtime/execution/workers/index.ts measured 10.2/5 in this tree; its 80/55 floor is retained and remains a coverage-check blocker until dedicated worker API tests return.",
+  "policy": "v5 (2026-12-01, post-change tree e9ba5b5 + task 8.3): re-measured with @vitest/coverage-v8 5 in single-file mode: JS 82.93 lines / 67.91 branches / 83.60 functions, changed lines 87.92 (7047 changed / 851 missing against origin/main). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 81.4 / branches 66.4 / functions 82.1 and changed lines 86.4. Floors only move up; no module floor was lowered. The worker facade and router error branches are covered by tests/unit/js/execution-workers-api.test.ts and tests/contract/route-gate.test.ts. Critical contract modules keep >=90/75 and execution-lifecycle modules keep their ratchet floors. The jobs entry remains runtime/services/jobs/index.ts (100/100). Python pure logic stays 82.5/74.36 with floors 80/70. E2E 100%. The +2/PR ratchet remains a manual release-window policy.",
   "javascript": {
     "globalFloor": {
-      "lines": 80.4,
-      "branches": 65.6,
-      "functions": 80.9
+      "lines": 81.4,
+      "branches": 66.4,
+      "functions": 82.1
     },
     "changedLinesFloor": {
-      "lines": 86.2,
+      "lines": 86.4,
       "targetLines": 70,
       "ratchetPerPr": 2,
       "against": "merge-base",
@@ -33,7 +33,7 @@
         "branches": 75
       },
       {
-        "module": "runtime/http/lease.ts",
+        "module": "runtime/http/lease-store.ts",
         "lines": 90,
         "branches": 75
       },

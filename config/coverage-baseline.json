@@ -1,19 +1,19 @@
 {
   "version": 2,
-  "commit": "a1ede17",
+  "commit": "e9ba5b5",
   "date": "2026-12-01",
-  "measuredAt": "2026-12-01T21:11:00+08:00",
+  "measuredAt": "2026-12-01T22:42:00+08:00",
   "javascript": {
-    "statements": 78.79,
-    "branches": 67.17,
-    "functions": 82.49,
-    "lines": 81.93,
+    "statements": 79.77,
+    "branches": 67.91,
+    "functions": 83.6,
+    "lines": 82.93,
     "mode": "single-file (no-file-parallelism)"
   },
   "changedLines": {
-    "lines": 87.7,
-    "total": 7050,
-    "missing": 867,
+    "lines": 87.92,
+    "total": 7047,
+    "missing": 851,
     "against": "merge-base"
   },
   "criticalModules": {
@@ -26,16 +26,16 @@
       "branches": 90.9
     },
     "runtime/http/router.ts": {
-      "lines": 87.17,
-      "branches": 90.62
-    },
-    "runtime/http/lease.ts": {
-      "lines": 98.55,
-      "branches": 88.5
+      "lines": 100,
+      "branches": 96.87
     },
     "src/tools/index.ts": {
       "lines": 100,
       "branches": 100
+    },
+    "runtime/http/lease-store.ts": {
+      "lines": 98.82,
+      "branches": 89.81
     }
   },
   "python": {
@@ -66,8 +66,8 @@
       "branches": 100
     },
     "runtime/execution/workers/index.ts": {
-      "lines": 10.2,
-      "branches": 5
+      "lines": 81.63,
+      "branches": 77.5
     },
     "runtime/execution/headless/index.ts": {
       "lines": 100,
@@ -102,6 +102,6 @@
       "branches": 100
     }
   },
-  "executionModulesMeasuredAt": "2026-12-01T21:11:00+08:00 (alpha-2c reopen re-measure)",
+  "executionModulesMeasuredAt": "2026-12-01T22:42:00+08:00 (task 8.3 re-measure)",
   "rebaselinedAt": "2026-11-01"
 }

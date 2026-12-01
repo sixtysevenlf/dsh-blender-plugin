@@ -66,11 +66,11 @@ describe('coverage policy', () => {
 
   it('applies the coverage-v8 5 re-baselined floors from the canonical CI run', () => {
     expect(thresholds.javascript.globalFloor).toEqual({
-      lines: 70.4,
-      branches: 54.4,
-      functions: 68,
+      lines: 81.4,
+      branches: 66.4,
+      functions: 82.1,
     })
-    expect(thresholds.javascript.changedLinesFloor.lines).toBe(66.1)
+    expect(thresholds.javascript.changedLinesFloor.lines).toBe(86.4)
     expect(thresholds.javascript.globalFloor.lines).toBeLessThan(baseline.javascript.lines)
     expect(thresholds.javascript.changedLinesFloor.lines).toBeLessThan(baseline.changedLines.lines)
   })
@@ -81,7 +81,7 @@ describe('coverage policy', () => {
     expect((e2e.covered / (e2e.behaviorMatrixRows - e2e.exempt)) * 100).toBeGreaterThanOrEqual(
       thresholds.e2e.scenarioCoverage,
     )
-    expect(moveManifest.generatedFrom).toMatch(new RegExp(baseline.commit.slice(0, 7) + '$'))
+    expect(moveManifest.generatedFrom).toBe('v2.6.2..8299acf')
     expect(Array.isArray(moveManifest.entries)).toBe(true)
   })
 })

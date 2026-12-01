@@ -199,7 +199,7 @@
   Out: 不改 README/操作教程
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0；architecture/MIGRATIONS/roadmap 不再出现“B 是 active change”的过期表述；`CHANGELOG.md` 下一个版本标题下出现 job id/queue、supervisor、vision 生命周期条目。
 
-- [ ] 8.3 coverage 收口：补 worker facade 与 router 错误分支测试；修 `coverage-policy.test.ts` 的旧 floors 与 move manifest 断言；重测 coverage，更新 `coverage-thresholds.json` 与 `coverage-baseline.json`。
+- [x] 8.3 coverage 收口：补 worker facade 与 router 错误分支测试；修 `coverage-policy.test.ts` 的旧 floors 与 move manifest 断言；重测 coverage，更新 `coverage-thresholds.json` 与 `coverage-baseline.json`。
   Scope: `config/coverage-thresholds.json`、`config/coverage-baseline.json`、`tests/unit/js/execution-workers-api.test.ts`、`tests/contract/route-gate.test.ts`、`tests/unit/js/contract/coverage-policy.test.ts`
   Out: 不降 floor；不改 `config/coverage-move-manifest.json` 的 `generatedFrom`；不改 addon/package；若测试暴露生产缺陷，停止并报告，另开任务
   Verify: `node scripts/test.mjs unit -- tests/unit/js/execution-workers-api.test.ts` 退出 0；`node scripts/test.mjs contract -- tests/contract/route-gate.test.ts` 退出 0；`node scripts/test.mjs contract -- tests/unit/js/contract/coverage-policy.test.ts` 退出 0；随后本地依次运行 `npm run test:coverage`、`.venv\Scripts\python.exe -m pytest tests/unit/python tests/integration/python --cov=blender/addon --cov-branch --cov-report=json:coverage/python-coverage.json`、`node scripts/coverage-diff.mjs`，三者都退出 0。CI coverage-gate 属于 8.4，不作为本任务验收。
