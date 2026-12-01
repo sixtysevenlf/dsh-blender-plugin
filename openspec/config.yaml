@@ -18,7 +18,7 @@ context: |
 rules:
   tasks:
     - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
-    - "Every tracked task MUST have a `Verify:` line naming the exact check (test path, command, observable step, or artifact) and the expected result (exit code, output, file, or observed state). Only a task whose deliverable is an investigation or decision may use the exploratory exception; a task that changes production code is not exploratory. For such an exploratory task, state the evidence or decision artifact that ends it instead of a predicted outcome. A bare 'tests pass' or 'works' is not sufficient; do not add a test the task does not need."
+    - "Every tracked task MUST have a `Verify:` line naming the exact check (test path, command, observable step, or artifact) and the expected result (exit code, output, file, or observed state). A bare 'tests pass' or 'works' is not sufficient; do not add a test the task does not need."
 
 operations:
   apply:
