@@ -6,6 +6,9 @@ import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { ensureHomeLayout } from '../../../runtime/home.js'
 import type { App } from '../../../runtime/app.js'
 import { encodeText, parseFrames } from '../../../runtime/transport/ws.js'
+import { useIsolatedHome } from '../../helpers/isolated-home'
+
+useIsolatedHome('dsh-gateway-addon-')
 
 const apps: App[] = []
 const sockets: net.Socket[] = []

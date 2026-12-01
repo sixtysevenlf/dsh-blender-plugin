@@ -1,25 +1,14 @@
 /**
  * JobStore wiring: one store per App, and /job answers start/status.
  */
-import fs from 'node:fs'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildGatewayApp } from '../../../runtime/gateway/build.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { ensureHomeLayout } from '../../../runtime/home.js'
 import type { App } from '../../../runtime/app.js'
+import { useIsolatedHome } from '../../helpers/isolated-home'
 
-const HOME_DIR = vi.hoisted(() => {
-  const raw = String(process.env.TEMP || process.env.TMPDIR || '/tmp')
-  const base = raw.endsWith('/') || raw.endsWith(String.fromCharCode(92)) ? raw.slice(0, -1) : raw
-  const dir = base + '/dsh-jobs-wiring-' + String(process.pid)
-  process.env.DSH_BLENDER_HOME = dir
-  return dir
-})
-
-beforeAll(() => {
-  fs.rmSync(HOME_DIR, { recursive: true, force: true })
-  fs.mkdirSync(HOME_DIR, { recursive: true })
-})
+useIsolatedHome('dsh-jobs-wiring-')
 
 const apps: App[] = []
 
