@@ -7,7 +7,7 @@
   Out: 不改 `runtime/core/queue/*`
   Verify: `node scripts/test.mjs unit -- tests/unit/js/job-cancel-race.test.ts` 退出 0，且 3 个场景都被执行。
 
-- [ ] 1.2 固定重启恢复：新增 `tests/unit/js/job-restore.test.ts`，断言 queued 保留、assigned/running 变 `gateway_restart`、pid/slot/tempDir 清空、快照重写一次。该文件必须存在于 HEAD；若 4.5 迁移删除旧实现，先在 4.5 补等价的 JobStore restore 测试并同步本任务 Scope/Verify，不能只保留勾选。
+- [x] 1.2 固定重启恢复：新增 `tests/unit/js/job-restore.test.ts`，断言 queued 保留、assigned/running 变 `gateway_restart`、pid/slot/tempDir 清空、快照重写一次。该文件必须存在于 HEAD；若 4.5 迁移删除旧实现，先在 4.5 补等价的 JobStore restore 测试并同步本任务 Scope/Verify，不能只保留勾选。
   Scope: `tests/unit/js/job-restore.test.ts`
   Out: 不改 restore 实现
   Verify: `node scripts/test.mjs unit -- tests/unit/js/job-restore.test.ts` 退出 0，且测试文件存在。
