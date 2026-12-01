@@ -22,6 +22,7 @@ import { grantTo, listGrants, revokeFrom } from './grant-ops.js'
 import type { GrantOpsHost } from './grant-ops.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
 import type { DisplayCapabilities } from '../../display/types.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import { authorizeMainWrite, coveringGrant, evaluateWriteGate } from './write-gate.js'
 import {
   callerKey,
@@ -67,6 +68,8 @@ export interface SessionRegistryOptions {
   config?: Config
   waitForInstance?: (instanceId: string, timeoutMs: number) => Promise<boolean>
   limits?: () => VirtualGuiLimits
+  /** App-owned process boundary for real display providers. */
+  supervisor?: ProcessSupervisor
 }
 
 export class SessionRegistry {
@@ -93,7 +96,11 @@ export class SessionRegistry {
       this,
       opts.selectProvider ||
         ((capabilities) =>
-          selectDisplayProvider({ capabilities, config: requireConfig(opts.config) }).provider),
+          selectDisplayProvider({
+            capabilities,
+            config: requireConfig(opts.config),
+            supervisor: opts.supervisor,
+          }).provider),
     )
   }
   private listInstances: () => InstanceRef[]

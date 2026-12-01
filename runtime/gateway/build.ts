@@ -14,6 +14,7 @@ import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
 import type { AddonClient } from '../transport/probes.js'
 import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
 import { getHome } from '../home.js'
 import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
@@ -33,6 +34,7 @@ function createAppJobQueue(
   runtime: RuntimeEnv,
   engine: EngineSurface,
   renderCache: RenderCache | null | undefined,
+  supervisor: ProcessSupervisor,
 ): JobQueue {
   const store: JobStoreApi = new JobStore({ homeDir: getHome() })
   return new JobQueue({
@@ -42,6 +44,7 @@ function createAppJobQueue(
       mapPath: runtime.paths.toBlenderPath,
       pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
       engineDefault: engineDefault(runtime.config),
+      supervisor,
     }),
     reservedGpu: () => sessions.virtualGuiCount(),
     renderCache:
@@ -90,14 +93,12 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   // One supervisor per App: it owns this App's children and pid table. Startup
   // reaps only children left by a previous Gateway that used the same home.
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
-  void supervisor.reapOrphans().catch(() => undefined)
+  const supervisorReady = supervisor.reapOrphans()
   const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
-  const engine = createEngine({
-    addonClient: addonClient as unknown as AddonClient,
-    runtime,
-    supervisor,
-    vision,
-  })
+  const engine = createEngine(
+    { addonClient: addonClient as unknown as AddonClient, runtime },
+    { supervisor, vision },
+  )
   const sessions = new SessionRegistry(
     () =>
       (gatewayInstances(addonClient) || []).map((x) => ({
@@ -106,11 +107,11 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
         ready: x.ready,
         project: x.project,
       })),
-    { config: runtime.config },
+    { config: runtime.config, supervisor },
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache)
+  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor)
   // 6.1 will inject this through EngineContext; until then the status/doctor view
   // reads the same store instance instead of a second map.
   ;(engine as unknown as { jobQueue?: unknown }).jobQueue = jobQueue
@@ -119,6 +120,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     engine,
     jobQueue,
     supervisor,
+    supervisorReady,
     addonGateway,
     addonClient,
     vision,

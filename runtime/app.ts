@@ -47,6 +47,8 @@ export interface CreateAppDeps {
   sessions?: SessionRegistry
   /** One supervisor per App; owns child processes and the per-instance pid table. */
   supervisor?: ProcessSupervisor
+  /** Resolves after orphan reaping; start waits before listen. */
+  supervisorReady?: Promise<unknown>
   /** One vision owner per App; disposed exactly once by stop(). */
   vision?: VisionService
   port: number
@@ -71,6 +73,8 @@ export interface App {
   sessionRegistry: SessionRegistry
   jobQueue: JobQueue
   supervisor?: ProcessSupervisor
+  /** Resolves after orphan reaping; start waits before listen. */
+  supervisorReady?: Promise<unknown>
   vision?: VisionService
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
@@ -126,6 +130,7 @@ async function startApp(
   ownerRef: { current: GatewayOwner | null },
   markStarted: () => void,
 ): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }> {
+  await app.supervisorReady
   addonGateway.attach(server)
   const presence = createPresencePublisher(context.addonClient)
   context.presence = presence
@@ -288,6 +293,7 @@ export function createApp(deps: CreateAppDeps): App {
     sessionRegistry: sessions,
     jobQueue,
     supervisor: deps.supervisor,
+    supervisorReady: deps.supervisorReady,
     vision: deps.vision,
     addonGateway,
     addonClient,

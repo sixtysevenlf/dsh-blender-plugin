@@ -79,7 +79,7 @@
   Out: 不改 runtime 调用点，不重建边界脚本
   Verify: `node scripts/check-process-boundary.mjs --blocking` 退出 0；`npm run gate -- --only process-boundary,lint` 退出 0。
 
-- [ ] 3.6 接入每 App 的 supervisor 与孤儿清理：`runtime/gateway/build.ts` 为每个 App 构造一个 `ProcessSupervisor`，启动时调用该实例的 `reapOrphans()`，并把实例放进该 App 的 `AppDeps`（`App.stop` 的 `dispose()` 接线在 5.1）；同一实例还要注入 job executor/vision/display/installer，生产路径不得再 createProcessSupervisor；`await reapOrphans()` 必须在 listen 前完成。新增测试断言两个 App 的 pid 表互不清理、`dispose()` 后删除自己的条目。
+- [x] 3.6 接入每 App 的 supervisor 与孤儿清理：`runtime/gateway/build.ts` 为每个 App 构造一个 `ProcessSupervisor`，启动时调用该实例的 `reapOrphans()`，并把实例放进该 App 的 `AppDeps`（`App.stop` 的 `dispose()` 接线在 5.1）；同一实例还要注入 job executor/vision/display/installer，生产路径不得再 createProcessSupervisor；`await reapOrphans()` 必须在 listen 前完成。新增测试断言两个 App 的 pid 表互不清理、`dispose()` 后删除自己的条目。
   Scope: `runtime/gateway/build.ts`、`runtime/app.ts`、`tests/integration/js/process-orphans.test.ts`
   Out: 不改 worker reaper 的公开 API，不改 App.stop 顺序（5.1）
   Verify: `node scripts/test.mjs integration -- tests/integration/js/process-orphans.test.ts` 退出 0；`rg "createProcessSupervisor" runtime` 只命中 supervisor 定义与 build（测试替身除外）；`reapOrphans()` 在 listen 前 await。

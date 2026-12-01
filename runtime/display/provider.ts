@@ -5,6 +5,7 @@
 // the session layer fails closed instead of faking readiness.
 import type { DisplayCapabilities, DisplayProvider } from './types.js'
 import type { Config } from '../config/types.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { displayCapabilities } from './prerequisites.js'
 import { LinuxXvfbVirtualGlProvider } from './linux-xvfb-virtualgl.js'
 import { WinHiddenDesktopProvider } from './win-hidden-desktop.js'
@@ -30,6 +31,7 @@ export interface SelectProviderOptions {
   helperPath?: string | null
   /** Capabilities to select against; defaults to the live machine capabilities. */
   capabilities?: DisplayCapabilities
+  supervisor?: ProcessSupervisor
 }
 
 /** Ordered fallback list; the first implemented candidate wins. */
@@ -67,6 +69,7 @@ export function selectDisplayProvider(options: SelectProviderOptions): ProviderS
         config: options.config,
         env: options.env,
         helperPath: options.helperPath,
+        supervisor: options.supervisor,
       }),
       candidates,
       capabilities,
@@ -75,7 +78,11 @@ export function selectDisplayProvider(options: SelectProviderOptions): ProviderS
   }
   if (chosen && chosen.kind === 'linux-xvfb-virtualgl') {
     return {
-      provider: new LinuxXvfbVirtualGlProvider({ config: options.config, env: options.env }),
+      provider: new LinuxXvfbVirtualGlProvider({
+        config: options.config,
+        env: options.env,
+        supervisor: options.supervisor,
+      }),
       candidates,
       capabilities,
       reason: null,
