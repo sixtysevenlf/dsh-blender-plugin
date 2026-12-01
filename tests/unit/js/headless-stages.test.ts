@@ -56,7 +56,10 @@ async function cleanup(run: RunSetup): Promise<void> {
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-headless-stages-'))
   ledger = []
-  store = new JobStore({ homeDir: tmp })
+  store = new JobStore({
+    homeDir: tmp,
+    queueFile: path.join(tmp, 'queue', 'queue.json'),
+  })
   live = []
   deps = makeDeps(tmp)
 })

@@ -57,7 +57,10 @@ interface Harness {
 
 function makeHarness(tmp: string): Harness {
   const ledger: Array<Record<string, unknown>> = []
-  const store = new JobStore({ homeDir: tmp })
+  const store = new JobStore({
+    homeDir: tmp,
+    queueFile: path.join(tmp, 'queue', 'queue.json'),
+  })
   const metrics: { headlessRuns: number; lastHeadlessMs?: number } = { headlessRuns: 0 }
   const deps = {
     kernelBootstrap: 'K = 1',
