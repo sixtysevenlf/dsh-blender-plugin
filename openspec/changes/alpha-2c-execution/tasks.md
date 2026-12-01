@@ -199,10 +199,10 @@
   Out: 不改 README/操作教程
   Verify: `node scripts/check-doc-paths.mjs --enforce` 退出 0；architecture/MIGRATIONS/roadmap 不再出现“B 是 active change”的过期表述；`CHANGELOG.md` 下一个版本标题下出现 job id/queue、supervisor、vision 生命周期条目。
 
-- [ ] 8.3 最终验证：确认所有重新打开的 task 已按各自 Scope/Verify 完成；删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变；确认没有 addon zip/生成物/测试被意外带入。
-  Scope: `runtime/services/jobs/*`、`runtime/gateway/build.ts`、生成物
+- [ ] 8.3 最终验证：确认所有重新打开的 task 已按各自 Scope/Verify 完成；删除 `DSH_JOBS_STORE` flag 和旧路径残留，保留 E-owned `submit`/`kill` 输入别名；清理 8.1 带入的测试改动/死代码（`tests/contract/route-gate.test.ts` 的 `void wait`）；跑全量 gate；跑 `openspec validate alpha-2c-execution --strict` 与 `openspec status --change alpha-2c-execution`；确认公开计数 6/36/239/25/29/13 未变；确认没有 addon zip/生成物/测试被意外带入。
+  Scope: `runtime/services/jobs/*`、`runtime/gateway/build.ts`、`tests/contract/route-gate.test.ts`、生成物
   Out: 不新增第二套豁免
-  Verify: `npm run gate` 26/26 行通过；`openspec validate alpha-2c-execution --strict` 输出 valid；`git diff --stat` 不含意外生成物、addon zip、测试或计数变化；`git show --name-only --format= HEAD` 的 paths 均在本任务 Scope 内。
+  Verify: `npm run gate` 26/26 行通过；`openspec validate alpha-2c-execution --strict` 输出 valid；`git diff --stat` 不含意外生成物、addon zip、测试或计数变化；`git show --name-only --format= HEAD` 的 paths 均在本任务 Scope 内；`rg "void wait" tests/contract/route-gate.test.ts` 无结果，测试标题不再声称覆盖已删除的 engine surface。
 
 ## Workflow follow-up
 
