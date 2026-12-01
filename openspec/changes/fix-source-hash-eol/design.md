@@ -76,11 +76,11 @@
 
 本地完整跑 `node scripts/gen.mjs --check`、`npm run gate`，确认 Windows CRLF 工作区通过；CI 的 `Gate (coverage)` 和 `Gate (ubuntu)` 必须在 Linux LF checkout 上通过。C 的 8.4 不修改本 change 的文件；本 change 合入后再 rebase C。
 
-### D6：修正 characterization fixture 的 Windows 路径归一化
+### D6：修正 characterization 的跨平台路径归一化
 
-`tests/unit/js/kernel-source-characterization.test.ts` 的 `normalize` 只替换单反斜杠的 `process.cwd()` 和 home，但 `kernelBootstrap` 用 `JSON.stringify` 嵌入路径，Windows 上实际是双反斜杠。结果是 fixture 的 hash 绑定父检出路径，独立 worktree 必然失败；浅路径测试也失败，说明不是路径深度问题。
+`tests/unit/js/kernel-source-characterization.test.ts` 的 `normalize` 先只替换了单反斜杠的 `process.cwd()` 和 home；`kernelBootstrap` 用 `JSON.stringify` 嵌入路径，Windows 上实际是双反斜杠，所以 fixture 的 hash 绑定父检出路径。补上 JSON 转义形式后，独立 worktree 通过，但 Linux CI 仍算出 `c5198869...`，而 Windows fixture 是 `cd39d207...`：说明 bootstrap 里还有不随 root/home 替换的平台路径或分隔符。
 
-修复方式是在测试的归一化中同时替换 `JSON.stringify(root).slice(1, -1)` 和 `JSON.stringify(home).slice(1, -1)`，再用修复后的归一化重算并更新 `tests/fixtures/paths-characterization.json` 的 `kernelBootstrapSha256`。这是测试夹具修复，不改变 kernel 生成逻辑；替代方案“接受 25/26”或“只在父检出跑 gate”都会掩盖问题。
+修复方式是在测试的归一化中把 checkout root/home 及其 JSON 转义形式都替换，并统一/替换 bootstrap 中嵌入的平台路径与分隔符，形成同一份 canonical 文本；再用该 canonical 文本重算 `tests/fixtures/paths-characterization.json` 的 `kernelBootstrapSha256`。这是测试夹具修复，不改变 kernel 生成逻辑；不得按平台分支、跳过断言，或用“只在 Windows 跑”掩盖问题。
 
 ### D7：Python 版本冻结也使用归一化文本
 
@@ -100,6 +100,7 @@
 1. 从 alpha-2c 的 HEAD 切出独立 fix 分支，保留 C 的 229 个 commit；不要从落后的 main 切。
 2. 在独立分支实现 helper、接入所有生成器和检查器、接入版本冻结器、补回归测试。
 3. 运行生成器并提交生成物；确认 payload 未变。
-4. 本地 `npm run gate` 通过后提交 PR，PR base 为 `feat/gateway-topology-3-1`；这是 stacked PR，不是 main PR。
-5. 合入 C 分支后，PR #118 的 CI 会重跑；8.4 继续保持 open，等 CI 绿后再收口。
-6. 若本修复本身失败，回滚整个独立 commit；不回滚 C 的 8.3。
+4. 修正 kernel-source-characterization 的平台路径归一化（2.4），更新同一 PR #119。
+5. 本地 `npm run gate` 通过后推送，等待 CI；3.1 只在 kernel 失败消失后勾选。
+6. 合入 C 分支后，PR #118 的 CI 会重跑；8.4 继续保持 open，等 CI 绿后再收口。
+7. 若本修复本身失败，回滚整个独立 commit；不回滚 C 的 8.3。

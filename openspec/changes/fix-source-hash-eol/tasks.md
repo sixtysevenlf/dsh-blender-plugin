@@ -24,16 +24,22 @@
   Out: 不改 `__version__`、不改 Python 源码、不改其他 config、不删除模块、不放宽 `--check`
   Verify: `node scripts/gen-py-versions.mjs --check` 退出 0；`npm run gate -- --only finalization` 退出 0；`git diff -- config/py-versions.json` 只出现 `sha256` 值变化，`version` 与模块集合不变。
 
+- [ ] 2.4 修正 `kernel-source-characterization` 的跨平台归一化：当前 Windows fixture 是 `cd39d207...`，Linux CI 实际算出 `c5198869...`。在 `normalize` 中统一 checkout root/home 之外嵌入的平台路径和分隔符（或等价的 canonical 文本），重算 fixture；不得按平台分支、跳过断言或改 kernel 生成逻辑。
+  Scope: `tests/unit/js/kernel-source-characterization.test.ts`、`tests/fixtures/paths-characterization.json`
+  Out: 不改 kernel 生成逻辑、不改其他 characterization 值、不按平台分支/跳过、不放宽断言、不改 gate/CI
+  Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/kernel-source-characterization.test.ts` 退出 0；`npm run gate` 26/26；推送后 CI `Gate (ubuntu)` 和 `Gate (coverage)` 不再因该测试的 hash 断言失败。
+
 ## 3. 完整验证
 
-- [x] 3.1 在 Windows CRLF 工作区运行完整 gate，并确认生成物与源文件在 Windows/Linux 两种换行下都有相同的 provenance。
+- [ ] 3.1 在本 PR 的 CI 上完成最终验证：确认 Windows/Linux 的 provenance 一致，且 kernel characterization 不再跨平台分叉。
   Scope: `openspec/changes/fix-source-hash-eol/tasks.md`
-  Out: 不改代码、生成物、gate 表或 CI；不修 alpha-2c 的 8.4
-  Verify: `npm run gate` 26/26 行通过；`openspec validate fix-source-hash-eol --strict` 输出 valid；`git status --short` 为空；`node scripts/gen.mjs --check` 退出 0。
+  Out: 不改代码、生成物、gate 表或 CI；不修 alpha-2c 的既有失败或其他 characterization 失败
+  Verify: `npm run gate` 26/26 行通过；`node scripts/gen.mjs --check` 退出 0；`openspec validate fix-source-hash-eol --strict` 输出 valid；`git status --short` 为空；推送后 CI `Gate (ubuntu)` 和 `Gate (coverage)` 中不再出现本 change 范围的失败（其他 C 既有失败不计入本任务）。
 
 ## Workflow follow-up
 
 - fix 分支必须从 alpha-2c 的 HEAD `1810d12` 切出，保留 C 的 229 个 commit；不要从落后的 `main` 切，也不要把 fix 直接合入 main。
-- 开 draft PR，base 为 `feat/gateway-topology-3-1`（stacked PR），确认 Linux 的 `Gate (coverage)` 与 `Gate (ubuntu)` 都通过；若仍失败，停止并报告，不改生成物 hash 或放宽检查。
+- PR #119 已存在（draft，base `feat/gateway-topology-3-1`）；2.4 完成后更新同一个 PR，不要另开 PR。
+- 2.4 单独提交 test/fixture；3.1 必须在 CI 确认 kernel 失败消失后再勾选。`Gate (ubuntu)` 和 `Gate (coverage)` 中的其他失败是 C 的既有基线，不在本 change 处理。
 - 合入 C 分支后，PR #118 的 CI 会重跑；8.4 仍保持 open 直到 CI 绿，之后再归档 alpha-2c。
-- 本 fix 只处理文本 hash / characterization fixture 的跨平台确定性；issue #116 的 BOM、coverage 阈值和 C 的语义改动均不在本 change。
+- 本 fix 只处理文本 hash / characterization fixture 的跨平台确定性；issue #116 的 BOM、coverage 阈值、linux-preview 和 C 的语义改动均不在本 change。

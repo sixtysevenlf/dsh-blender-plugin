@@ -10,7 +10,7 @@
 - 所有输出 `source-sha256` 的生成器统一使用该 helper；`scripts/checks/contracts.mjs` 的新鲜度检查也使用同一规则，避免生成器与检查器再次分叉。
 - 重新生成受影响的生成物（至少 `shared/protocol/availability.generated.ts`、`failure-codes.generated.ts`、`op-policy.generated.ts` 和 `blender/addon/dsh_blender_bridge/availability_schema.py`），并重建包含该 schema 的 `blender/addon/dsh_blender_bridge.zip`。
 - 增加一个跨换行的回归测试：同一份源文本以 LF 和 CRLF 输入时得到相同 hash；不得通过修改生成物、放宽 `git diff --exit-code` 或改变 CI checkout 来绕过。
-- 修正 `kernel-source-characterization` 对 Windows JSON 转义路径的归一化；否则该 characterization 只在父检出路径下通过，独立 worktree 的完整 gate 无法成立。
+- 修正 `kernel-source-characterization` 的平台路径归一化：Windows fixture 与 Linux CI 目前得到不同 hash；必须统一嵌入路径/分隔符并重算 fixture，不能按平台跳过。
 - 把 `scripts/gen-py-versions.mjs` 的模块入口 hash 也切到归一化文本，并重算 `config/py-versions.json`；否则 Linux CI 的 finalization 行仍会因 engine/view 的 CRLF->LF 差异失败。
 
 ## Capabilities
