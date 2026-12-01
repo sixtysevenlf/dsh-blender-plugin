@@ -17,10 +17,20 @@ const KERNEL_BOOTSTRAP = kernelBootstrap({
 
 const FIXTURE = JSON.parse(fs.readFileSync('tests/fixtures/paths-characterization.json', 'utf8'))
 
+// kernelBootstrap embeds these paths inside a JSON string literal, so the text
+// under test also carries the JSON-escaped spelling (D:\\work\\pkg). Normalizing only
+// the literal paths leaves the checkout's real location inside the digest and
+// pins the fixture to one machine. Both spellings are replaced, and the fixture
+// hash below was produced by this normalization.
 function normalize(value: string): string {
   const root = process.cwd()
   const home = process.env.HOME || process.env.USERPROFILE || ''
+  const escaped = (pathValue: string): string => JSON.stringify(pathValue).slice(1, -1)
   return value
+    .split(escaped(root))
+    .join('<pkg>')
+    .split(escaped(home))
+    .join('<home>')
     .split(root)
     .join('<pkg>')
     .split(root.split(path.sep).join('/'))
