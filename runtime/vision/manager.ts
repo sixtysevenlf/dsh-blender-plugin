@@ -340,6 +340,8 @@ interface VisionManagerContext {
   idleTimer: NodeJS.Timeout | null
   pending: Map<string, PendingRequest>
   inFlight: Map<string, InFlightRequest>
+  /** Slots reserved before ensureWorker; prevents cold-start oversubscription. */
+  admissions: number
   /** shutdown/dispose 后置位：迟到的定时器与请求不得再碰已关闭的 manager。 */
   disposed: boolean
   /** start/stop 串行队列：空闲回收与懒启动不会交错出两个 child。 */
@@ -1044,14 +1046,14 @@ async function managerRequest(
   args: Record<string, unknown> = {},
   opts: VisionRequestOptions = {},
 ): Promise<unknown> {
-  if (ctx.inFlight.size >= MAX_PENDING_VISION) {
+  if (ctx.inFlight.size + ctx.admissions >= MAX_PENDING_VISION) {
     throw new VisionError({
       code: 'vision_busy',
       stage: 'vision',
       message: 'vision 请求队列已满（上限 ' + MAX_PENDING_VISION + '）',
       fix: '等待在途请求完成后再试，或减少并发',
       retryable: true,
-      details: { pending: ctx.inFlight.size, limit: MAX_PENDING_VISION },
+      details: { pending: ctx.inFlight.size + ctx.admissions, limit: MAX_PENDING_VISION },
     })
   }
   const outcome = await managerReconcile(ctx)
@@ -1062,15 +1064,28 @@ async function managerRequest(
     const err = configBlockError(ctx)
     if (err) throw err
   }
-  const target = await ensureWorker(ctx)
-  // 握手期间可能刚登记了 pending：这一请求不能用旧配置发出去。
-  const blockedAfterStart = configBlockError(ctx)
-  if (blockedAfterStart) throw blockedAfterStart
+  ctx.admissions++
+  let reserved = true
+  let target: WorkerSession
+  try {
+    target = await ensureWorker(ctx)
+    // 握手期间可能刚登记了 pending：这一请求不能用旧配置发出去。
+    const blockedAfterStart = configBlockError(ctx)
+    if (blockedAfterStart) throw blockedAfterStart
+  } catch (e) {
+    ctx.admissions--
+    reserved = false
+    throw e
+  }
   const id = 'r' + String(++ctx.sequence)
   const started = iso(ctx.now())
   const rec: InFlightRequest = { op, startedAt: started, requestId: id }
   const tracked = isWorkerBackedOp(op)
   if (tracked) ctx.inFlight.set(id, rec)
+  if (reserved) {
+    ctx.admissions--
+    reserved = false
+  }
   try {
     const active = ctx.store.getState().active
     const values = active?.values ?? DEFAULT_DNN_VALUES
@@ -1156,6 +1171,7 @@ export function createVisionManager(deps: VisionManagerDeps): VisionManager {
     idleTimer: null,
     pending: new Map(),
     inFlight: new Map(),
+    admissions: 0,
     disposed: false,
     lifecycle: Promise.resolve(),
   }

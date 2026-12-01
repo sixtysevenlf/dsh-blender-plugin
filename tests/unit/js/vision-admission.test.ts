@@ -10,6 +10,35 @@ afterEach(async () => {
 })
 
 describe('vision admission', () => {
+  it('rejects the 9th cold-start request while the worker handshake is held', async () => {
+    const harness = makeVisionHarness()
+    h.home = harness.home
+    let held: ReturnType<typeof harness.child> | null = null
+    harness.behavior.onHello = (frame, child) => {
+      held = child
+      ;(child as unknown as { heldFrame?: unknown }).heldFrame = frame
+      return true
+    }
+    harness.behavior.ops.analyze = (frame, c) =>
+      c.reply({ id: frame.id, ok: true, result: { ok: 1 } })
+    const pending = Array.from({ length: MAX_PENDING_VISION }, (_, i) =>
+      harness.manager.request('analyze', { i }),
+    )
+    await vi.waitFor(() => expect(held).not.toBeNull())
+    await expect(harness.manager.request('analyze', { extra: true })).rejects.toMatchObject({
+      code: 'vision_busy',
+    })
+    expect(held.frames).toHaveLength(1)
+    const frame = (held as unknown as { heldFrame: Record<string, unknown> }).heldFrame
+    ;(held as ReturnType<typeof harness.child>).reply({
+      id: frame.id,
+      ok: true,
+      result: { protocolVersion: 1 },
+    })
+    await Promise.all(pending)
+    await harness.manager.dispose()
+  })
+
   it('rejects the 9th in-flight request before writing stdin and recovers after drain', async () => {
     const harness = makeVisionHarness()
     h.home = harness.home

@@ -128,7 +128,7 @@
   Out: 不改 HTTP 路由
   Verify: `node scripts/test.mjs integration -- tests/integration/js/vision-shutdown.test.ts` 退出 0；进程退出码为 0 且无悬挂 worker。
 
-- [ ] 5.3 admission cap：在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `MAX_PENDING_VISION = 8`，且必须在第一个 await 前预留 admission 槽（并发冷启动也只能放行 cap 个）；`dispatch` 只做 op 路由；`contracts/source/errors.json` 增加 `vision_busy`（stage `vision`、HTTP 503、retryable true）；`contracts/source/availability.json` 增加 `vision` stage/budget 并生成 TS/Python 投影（不重建 addon zip，package 留给 alpha-2e）；新增 `tests/unit/js/vision-admission.test.ts` 断言 cap 前不写 stdin、并发冷启动不超限、drain 后重试成功。
+- [x] 5.3 admission cap：在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `MAX_PENDING_VISION = 8`，且必须在第一个 await 前预留 admission 槽（并发冷启动也只能放行 cap 个）；`dispatch` 只做 op 路由；`contracts/source/errors.json` 增加 `vision_busy`（stage `vision`、HTTP 503、retryable true）；`contracts/source/availability.json` 增加 `vision` stage/budget 并生成 TS/Python 投影（不重建 addon zip，package 留给 alpha-2e）；新增 `tests/unit/js/vision-admission.test.ts` 断言 cap 前不写 stdin、并发冷启动不超限、drain 后重试成功。
   Scope: `runtime/vision/manager.ts`、`contracts/source/errors.json`、`contracts/source/availability.json`、`scripts/gen-availability.mjs`、`shared/protocol/availability.generated.ts`、`shared/protocol/failure-codes.generated.ts`、`blender/addon/dsh_blender_bridge/availability_schema.py`、`tests/unit/js/vision-admission.test.ts`、`tests/unit/python/test_availability_contract.py`
   Out: 不改 worker 算法；不重建或提交 `blender/addon/dsh_blender_bridge.zip`（package 留给 alpha-2e）
   Verify: `node scripts/test.mjs unit -- tests/unit/js/vision-admission.test.ts` 退出 0；`npm run build` 后生成失败码表包含 `vision_busy`。
