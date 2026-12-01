@@ -1,8 +1,7 @@
 import { claimExisting, createSession, pickInstance } from './attach.js'
 import type { Config } from '../../config/types.js'
 import { selectDisplayProvider } from '../../display/provider.js'
-import { systemVirtualGuiLimits } from '../../display/limits.js'
-import type { VirtualGuiLimits } from '../../display/limits.js'
+import { systemVirtualGuiLimits, type VirtualGuiLimits } from '../../display/limits.js'
 import { applyHumanPause } from './human.js'
 import { applyHumanEditsToSessions, markHumanRead } from './human-edits.js'
 import type { HumanEditInput } from './human-edits.js'
@@ -22,7 +21,6 @@ import { grantTo, listGrants, revokeFrom } from './grant-ops.js'
 import type { GrantOpsHost } from './grant-ops.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
 import type { DisplayCapabilities } from '../../display/types.js'
-import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 import { authorizeMainWrite, coveringGrant, evaluateWriteGate } from './write-gate.js'
 import {
   callerKey,
@@ -56,12 +54,10 @@ import type {
   SessionResult,
   ViewPose,
 } from './types.js'
-
 function requireConfig(config: Config | undefined): Config {
   if (!config) throw new Error('SessionRegistry display selection requires config')
   return config
 }
-
 export interface SessionRegistryOptions {
   display?: () => DisplayCapabilities
   selectProvider?: ProviderSelector
@@ -69,15 +65,13 @@ export interface SessionRegistryOptions {
   waitForInstance?: (instanceId: string, timeoutMs: number) => Promise<boolean>
   limits?: () => VirtualGuiLimits
   /** App-owned process boundary for real display providers. */
-  supervisor?: ProcessSupervisor
+  supervisor?: import('../../capabilities/process-supervisor.js').ProcessSupervisor
 }
-
 export class SessionRegistry {
   private sessions = new Map<string, SessionRecord>()
   private instances: InstanceRef[] = []
   private humanPaused = new Map<string, boolean>()
   private presencePublisher: PresencePublisher | null = null
-
   constructor(
     instances: () => InstanceRef[],
     options: (() => DisplayCapabilities) | SessionRegistryOptions = {},
@@ -122,7 +116,6 @@ export class SessionRegistry {
     const virtualGui = ready.filter((instance) => instance.kind === 'virtual-gui').length
     return { total: ready.length, userGui, virtualGui }
   }
-
   guiConnections(): number {
     return this.guiConnectionCounts().total
   }
