@@ -7,10 +7,10 @@
  * route specs with their declared gate and op policy. scripts/gen.mjs owns
  * writing and --check; the app slice wires ROUTE_SPECS into the router.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as prettier from 'prettier'
+import { sourceSha256 } from './source-hash.mjs'
 
 export const SOURCE = 'contracts/source/routes.json'
 export const OUTPUT = 'runtime/http/routes.generated.ts'
@@ -164,7 +164,7 @@ export async function render(root) {
   const { raw, config } = readJson(root, SOURCE)
   const policies = readJson(root, POLICY_SOURCE).config
   validate(config, policies)
-  const hash = crypto.createHash('sha256').update(raw).digest('hex')
+  const hash = sourceSha256(raw)
   const options = await prettierOptions(root)
   const content = await prettier.format(renderCode(config, hash), {
     ...options,

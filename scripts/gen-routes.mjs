@@ -13,11 +13,11 @@
  * `node scripts/check-routes.mjs` (gate: finalization) fails when the checked-in
  * generated file no longer matches the source (or was hand-edited).
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as prettier from 'prettier'
+import { sourceSha256 } from './gen/source-hash.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -255,7 +255,7 @@ export async function render(root = DEFAULT_ROOT) {
   const manifest = readPyManifest(root)
   const failures = validateRouting(config, manifest)
   if (failures.length) throw new Error(ROUTING_FILE + ' is invalid:\n- ' + failures.join('\n- '))
-  const hash = crypto.createHash('sha256').update(source).digest('hex')
+  const hash = sourceSha256(source)
   const options = await prettierOptions(root)
   const rendered = [{ file: GENERATED_FILES[0], code: renderGui(config, hash) }]
   const files = []

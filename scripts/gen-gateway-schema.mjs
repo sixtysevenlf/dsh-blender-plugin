@@ -13,10 +13,10 @@
  * scripts/check-gateway-schema.mjs (`node scripts/check-gateway-schema.mjs`) fails when a
  * generated file is missing, stale, or hand-edited.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sourceSha256 } from './gen/source-hash.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -272,7 +272,7 @@ export function render(root = DEFAULT_ROOT) {
   }
   const failures = validateGatewaySchema(config)
   if (failures.length) throw new Error('invalid ' + SCHEMA_FILE + ': ' + failures.join('; '))
-  const hash = crypto.createHash('sha256').update(source).digest('hex')
+  const hash = sourceSha256(source)
   const contents = [renderTs(config, hash), renderPy(config, hash)]
   return {
     hash,

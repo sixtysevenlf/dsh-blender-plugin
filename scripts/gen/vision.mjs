@@ -1,9 +1,9 @@
 // @ts-check
 /** Render the vision worker wire constants for TypeScript and Python. */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as prettier from 'prettier'
+import { sourceSha256 } from './source-hash.mjs'
 
 export const SOURCE = 'contracts/source/vision.json'
 export const TS_OUTPUT = 'runtime/vision/protocol.generated.ts'
@@ -123,7 +123,7 @@ async function prettierOptions(root) {
 export async function render(root) {
   const { raw, config } = readSource(root)
   validate(config)
-  const hash = crypto.createHash('sha256').update(raw).digest('hex')
+  const hash = sourceSha256(raw)
   const options = await prettierOptions(root)
   const ts = await prettier.format(renderTs(config, hash), {
     ...options,

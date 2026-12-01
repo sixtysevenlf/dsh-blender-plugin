@@ -8,12 +8,12 @@
  * of a local literal, and that the public counts fixture equals the derived one.
  * Cross-language projection equality stays in `node scripts/gen.mjs --check`.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { GENERATED, generate } from '../gen.mjs'
+import { sourceSha256 } from '../gen/source-hash.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
@@ -78,10 +78,7 @@ async function checkFreshness(root, failures) {
     }
     let actual
     try {
-      actual = crypto
-        .createHash('sha256')
-        .update(fs.readFileSync(path.join(root, source[1])))
-        .digest('hex')
+      actual = sourceSha256(fs.readFileSync(path.join(root, source[1]), 'utf8'))
     } catch {
       failures.push(file + ' names a missing source: ' + source[1])
       continue

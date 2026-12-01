@@ -8,10 +8,10 @@
  * policies. The generated module also carries the single pure evaluator so no
  * consumer re-implements the decision.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as prettier from 'prettier'
+import { sourceSha256 } from './source-hash.mjs'
 
 export const SOURCE = 'contracts/source/op-policy.json'
 export const OUTPUT = 'shared/protocol/op-policy.generated.ts'
@@ -219,7 +219,7 @@ async function prettierOptions(root) {
 export async function render(root) {
   const { raw, config } = readJson(root, SOURCE)
   validate(config)
-  const hash = crypto.createHash('sha256').update(raw).digest('hex')
+  const hash = sourceSha256(raw)
   const options = await prettierOptions(root)
   const content = await prettier.format(renderCode(config, hash), {
     ...options,
