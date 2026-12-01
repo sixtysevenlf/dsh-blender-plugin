@@ -64,7 +64,7 @@
   Out: 不改 vision/display/installer
   Verify: `node scripts/test.mjs unit` 与 `node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 vision/display/installer 条目；`rg "createProcessSupervisor" runtime/launch runtime/execution/workers runtime/execution/headless` 无结果（测试替身除外）。
 
-- [ ] 3.3 迁移 vision 与 display 四个启动点：`runtime/vision/python-detect.ts`、`runtime/vision/manager.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`；`taskkill` 调用改走 supervisor 的 kill tree。生产调用必须接收 App 注入的 supervisor，模块内不得再 createProcessSupervisor（测试替身除外）。
+- [x] 3.3 迁移 vision 与 display 四个启动点：`runtime/vision/python-detect.ts`、`runtime/vision/manager.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`；`taskkill` 调用改走 supervisor 的 kill tree。生产调用必须接收 App 注入的 supervisor，模块内不得再 createProcessSupervisor（测试替身除外）。
   Scope: 上述四个文件 + 相关现有测试
   Out: 不改 installer
   Verify: `node scripts/test.mjs unit` 退出 0；`node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor；`rg "createProcessSupervisor" runtime/vision runtime/display` 无结果（测试替身除外）。

@@ -9,6 +9,7 @@ import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
 import { WinHiddenDesktopProvider } from '../../../runtime/display/win-hidden-desktop.js'
 import { resolveHiddenDesktopHelper } from '../../../runtime/display/helper-path.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 class FakeChild extends EventEmitter {
   pid = 4242
@@ -70,6 +71,11 @@ function helperProvider(
     helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
     blenderExe: blender,
     spawnImpl: fakeSpawn(child, calls),
+    supervisor: createProcessSupervisor({
+      homeDir: tempDir('dsh-win-sup-'),
+      spawnImpl: fakeSpawn(child, calls) as never,
+      preflight: false,
+    }),
     readyTimeoutMs: 500,
     stopTimeoutMs: 500,
     ...overrides,

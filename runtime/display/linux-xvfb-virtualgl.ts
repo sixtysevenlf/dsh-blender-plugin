@@ -11,8 +11,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
-import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
-import type { ProcessSupervisorOptions } from '../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { getHome } from '../home.js'
 import { resolveVirtualGuiFeature } from './feature.js'
 import { buildDisplayCapabilities, canReadLinuxGpu, onPath } from './prerequisites.js'
@@ -73,6 +72,8 @@ export interface LinuxXvfbVirtualGlProviderOptions {
   /** Explicit vglrun path; null disables the hardware transport. */
   vglrunPath?: string | null
   spawnImpl?: SpawnDisplayChild
+  /** App-owned process boundary; required in production, tests may inject a fake. */
+  supervisor?: ProcessSupervisor
   /** Test seam for the X socket / prerequisite probes. */
   fileExists?: (file: string) => boolean
   displayReady?: (display: string, xvfb: ChildProcess) => Promise<boolean>
@@ -437,11 +438,8 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
 
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
-    const supervisor = createProcessSupervisor({
-      homeDir: getHome(),
-      spawnImpl: this.options.spawnImpl as unknown as ProcessSupervisorOptions['spawnImpl'],
-      preflight: !this.options.spawnImpl,
-    })
+    const supervisor = this.options.supervisor
+    if (!supervisor) throw new DisplayProviderError('config', 'spawn_failed', 'display provider requires the App ProcessSupervisor', 'restart the Gateway')
     const spawn = (child: SpawnSpec): ChildProcess => {
       const handle = supervisor.start({
         command: child.command,

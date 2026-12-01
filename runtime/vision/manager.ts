@@ -16,9 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { errorMessage, isNumber, isRecord } from '../core/json.js'
-import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
-import type { ProcessHandle } from '../capabilities/process-supervisor.js'
-import { getHome } from '../home.js'
+import type { ProcessHandle, ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import {
   IDLE_REAP_MS,
   JsonLinesDecoder,
@@ -82,10 +80,8 @@ export function nodeSpawnVisionWorker(
   command: string,
   args: string[],
   options: Record<string, unknown>,
+  supervisor: ProcessSupervisor,
 ): VisionChildProcess {
-  const supervisor = createProcessSupervisor({
-    homeDir: String(options.homeDir || getHome()),
-  })
   const handle = supervisor.start({
     command,
     args,
@@ -268,6 +264,8 @@ export interface VisionManagerDeps {
   idleReapMs?: number
   shutdownGraceMs?: number
   forceKillWaitMs?: number
+  /** App-owned process boundary; required unless a test supplies `spawn`. */
+  supervisor?: ProcessSupervisor
 }
 
 interface WorkerSession {
@@ -1134,7 +1132,12 @@ export function createVisionManager(deps: VisionManagerDeps): VisionManager {
     homeDir: deps.homeDir,
     store: deps.store,
     now: deps.now ?? Date.now,
-    spawnFn: deps.spawn ?? nodeSpawnVisionWorker,
+    spawnFn:
+      deps.spawn ??
+      ((command, args, options) => {
+        if (!deps.supervisor) throw new Error('vision manager requires the App ProcessSupervisor')
+        return nodeSpawnVisionWorker(command, args, options, deps.supervisor)
+      }),
     launch: deps.launch,
     idleReapMs: deps.idleReapMs ?? IDLE_REAP_MS,
     shutdownGraceMs: deps.shutdownGraceMs ?? SHUTDOWN_GRACE_MS,

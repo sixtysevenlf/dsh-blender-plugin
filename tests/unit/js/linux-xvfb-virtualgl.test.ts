@@ -1,9 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 import { LinuxXvfbVirtualGlProvider } from '../../../runtime/display/linux-xvfb-virtualgl.js'
 
 class FakeChild extends EventEmitter {
@@ -70,6 +74,11 @@ function providerWith(
       void signal
     },
     spawnImpl: spawnQueue(children, calls),
+    supervisor: createProcessSupervisor({
+      homeDir: mkdtempSync(join(tmpdir(), 'dsh-linux-sup-')),
+      spawnImpl: spawnQueue(children, calls) as never,
+      preflight: false,
+    }),
     ...overrides,
   })
   return { provider, calls }

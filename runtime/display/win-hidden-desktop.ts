@@ -10,8 +10,8 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
-import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
-import type { ProcessHandle, ProcessSupervisorOptions } from '../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessHandle } from '../capabilities/process-supervisor.js'
 import { getHome } from '../home.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'
@@ -47,6 +47,8 @@ export interface WinHiddenDesktopProviderOptions {
   /** Explicit helper path (tests); undefined resolves the bundled helper. */
   helperPath?: string | null
   spawnImpl?: SpawnHelper
+  /** App-owned process boundary; required in production, tests may inject a fake. */
+  supervisor?: ProcessSupervisor
   readyTimeoutMs?: number
   stopTimeoutMs?: number
   onOutput?: (line: string, stream: 'stdout' | 'stderr') => void
@@ -353,11 +355,8 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
     // Tests inject a fake spawn; production uses the one process boundary.
-    const supervisor = createProcessSupervisor({
-      homeDir: getHome(),
-      spawnImpl: this.options.spawnImpl as unknown as ProcessSupervisorOptions['spawnImpl'],
-      preflight: !this.options.spawnImpl,
-    })
+    const supervisor = this.options.supervisor
+    if (!supervisor) throw new DisplayProviderError('config', 'spawn_failed', 'display provider requires the App ProcessSupervisor', 'restart the Gateway')
     const process = supervisor.start({
       command: spec.command,
       args: spec.args,

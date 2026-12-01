@@ -10,8 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
-import { getHome } from '../home.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 
 import { VisionError } from './protocol.js'
 
@@ -355,9 +354,9 @@ export async function discoverPython(options: PythonDetectOptions): Promise<Pyth
 }
 
 /** Production runner: no shell, bounded output, windowsHide; one supervisor owns the spawn. */
-export function createProcessRunner(): CommandRunner {
-  const supervisor = createProcessSupervisor({ homeDir: getHome() })
+export function createProcessRunner(supervisor?: ProcessSupervisor): CommandRunner {
   return async (command, args, options) => {
+    if (!supervisor) throw new Error('python probe requires the App ProcessSupervisor')
     let stdout = ''
     let stderr = ''
     const handle = supervisor.start({
