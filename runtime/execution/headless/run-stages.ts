@@ -70,7 +70,7 @@ export function prepareRun(opts: HeadlessOpts, deps: HeadlessDeps): RunSetup {
     t0,
     logDirWsl,
     logs: logStreams.logs,
-    runs: deps.runs,
+    jobStore: deps.jobStore,
     ledgerAppend: deps.ledgerAppend,
   })
   return { t0, p, built, logDirWsl, logStreams, runRec, stopRunHb }
@@ -105,7 +105,7 @@ export interface JobModeInput {
   p: PreparedHeadless
   t0: number
   logStreams: HeadlessLogStreams
-  runs: HeadlessDeps['runs']
+  jobStore: HeadlessDeps['jobStore']
   jobStart: HeadlessDeps['jobStart']
 }
 
@@ -113,9 +113,8 @@ export interface JobModeInput {
 export async function headlessJobReceipt(
   input: JobModeInput,
 ): Promise<Record<string, unknown> | null> {
-  const { opts, p, t0, logStreams, runs, jobStart } = input
+  const { opts, p, t0, logStreams, jobStart } = input
   if (!isJobMode(opts, p)) return null
-  runs.delete(p.runId) // 转作业后这次 run 不存在了，别留一个假 running
   try {
     const j = jobStart(
       Object.assign({}, opts, { timeoutMs: Math.max(p.timeoutMs, 3600000), runId: p.runId }),
@@ -225,6 +224,7 @@ export interface RecordInput {
   pathWarnings: unknown[]
   shotsSummary: ShotsSummary | null
   ledgerAppend: HeadlessDeps['ledgerAppend']
+  jobStore: HeadlessDeps['jobStore']
 }
 
 /** Write the terminal state on runRec and append the done ledger row (failures ignored). */
@@ -268,6 +268,11 @@ export function recordCompletedRun(input: RecordInput): void {
       artifacts: runRec.artifacts.slice(0, 8),
       expectOk: expectEval ? expectEval.ok : null,
     })
+    input.jobStore?.applyTransition(
+      p.runId,
+      runRec.status === 'done' ? 'completed' : 'failed',
+      { reason: res.timedOut ? 'headless_timeout' : 'headless_' + runRec.status, pid: runRec.pid },
+    )
   } catch (e) {
     /* ignore */
   }

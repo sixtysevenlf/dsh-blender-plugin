@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-11-29T17:29:52.525Z",
+  "generatedAt": "2026-12-01T13:00:05.438Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -816,7 +816,7 @@
     {
       "file": "runtime/core/engine/assemble.ts",
       "name": "assembleEngine",
-      "lines": 83,
+      "lines": 88,
       "classification": "orchestration",
       "reason": "Wires named engine factories from one explicit context; no business logic.",
       "owner": "runtime",
@@ -861,9 +861,18 @@
     {
       "file": "runtime/display/linux-xvfb-virtualgl.ts",
       "name": "start",
-      "lines": 92,
+      "lines": 89,
       "classification": "orchestration",
       "reason": "Linux display startup orchestration: Xvfb spawn, readiness probe, Blender spawn and cleanup on each failure path.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/run-state.ts",
+      "name": "createRunState",
+      "lines": 83,
+      "classification": "orchestration",
+      "reason": "Builds the run record, starts its heartbeat and publishes the JobStore row.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -942,7 +951,7 @@
     {
       "file": "runtime/services/jobs/executors/spawn.ts",
       "name": "start",
-      "lines": 100,
+      "lines": 89,
       "classification": "orchestration",
       "reason": "Executor start: prepare args, spawn via the supervisor, then map ProcessResult to the job receipt.",
       "owner": "runtime",
@@ -989,7 +998,7 @@
       "name": "loadPassImage",
       "lines": 108,
       "classification": "linear-pipeline",
-      "reason": "Linear stat→size-cap→read→PNG-decode pipeline for one pass frame; the length is the fixed decode sequence, not nested branching.",
+      "reason": "Linear stat\u2192size-cap\u2192read\u2192PNG-decode pipeline for one pass frame; the length is the fixed decode sequence, not nested branching.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },

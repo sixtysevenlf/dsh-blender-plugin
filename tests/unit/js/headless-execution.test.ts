@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { JobStore } from '../../../runtime/services/jobs/store.js'
 
 const H = vi.hoisted(() => ({
   spawn: vi.fn(),
@@ -51,12 +52,12 @@ interface Harness {
   deps: Parameters<typeof createHeadlessRun>[0]
   ledger: Array<Record<string, unknown>>
   metrics: { headlessRuns: number; lastHeadlessMs?: number }
-  runs: Map<string, Record<string, unknown>>
+  store: JobStore
 }
 
 function makeHarness(tmp: string): Harness {
   const ledger: Array<Record<string, unknown>> = []
-  const runs = new Map<string, Record<string, unknown>>()
+  const store = new JobStore({ homeDir: tmp })
   const metrics: { headlessRuns: number; lastHeadlessMs?: number } = { headlessRuns: 0 }
   const deps = {
     kernelBootstrap: 'K = 1',
@@ -71,7 +72,7 @@ function makeHarness(tmp: string): Harness {
     metrics,
     pyImportExpr,
     readScriptPath: (p: unknown) => ({ win: String(p), wsl: String(p) }),
-    runs,
+    jobStore: store,
     supervisor: createProcessSupervisor({
       homeDir: tmp,
       preflight: false,
@@ -81,7 +82,7 @@ function makeHarness(tmp: string): Harness {
       },
     }),
   } as unknown as Parameters<typeof createHeadlessRun>[0]
-  return { deps, ledger, metrics, runs }
+  return { deps, ledger, metrics, store }
 }
 
 function lastChild(): FakeChild {
@@ -160,7 +161,7 @@ describe('headless run: success and process contract', () => {
     expect(h.metrics.headlessRuns).toBe(1)
     expect(h.metrics.lastHeadlessMs).toBeGreaterThanOrEqual(0)
     expect(h.ledger.map((x) => x.status)).toEqual(['running', 'done'])
-    expect(h.runs.get('run-test-1')?.status).toBe('done')
+    expect(h.store.get('run-test-1')?.state).toBe('completed')
   })
 
   it('builds the script and spawn arguments from options', async () => {

@@ -36,8 +36,8 @@ function createAppJobQueue(
   engine: EngineSurface,
   renderCache: RenderCache | null | undefined,
   supervisor: ProcessSupervisor,
+  store: JobStoreApi,
 ): JobQueue {
-  const store: JobStoreApi = new JobStore({ homeDir: getHome() })
   return new JobQueue({
     store,
     executor: new SpawnJobExecutor({
@@ -96,6 +96,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
   const supervisorReady = supervisor.reapOrphans()
   const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
+  const jobStore = new JobStore({ homeDir: getHome() })
   let jobQueue: JobQueue | null = null
   const jobStart = (opts?: object): { id: string } => {
     if (!jobQueue) throw new Error('job queue is not ready')
@@ -109,6 +110,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     {
       supervisor,
       vision,
+      jobStore,
       jobStart,
       jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
     },
@@ -125,7 +127,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor)
+  jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
   return createApp({
     runtimeEnv: runtime,
     engine,

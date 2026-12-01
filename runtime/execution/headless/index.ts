@@ -19,7 +19,6 @@ export function createHeadlessRun(E: HeadlessDeps) {
     ledgerAppend,
     metrics,
     readScriptPath,
-    runs,
   } = E
   return {
     async headless(opts: HeadlessOpts = {}): Promise<Record<string, unknown>> {
@@ -33,7 +32,7 @@ export function createHeadlessRun(E: HeadlessDeps) {
           p: run.p,
           t0: run.t0,
           logStreams: run.logStreams,
-          runs,
+          jobStore: E.jobStore,
           jobStart,
         })
         if (job) return job
@@ -67,6 +66,7 @@ export function createHeadlessRun(E: HeadlessDeps) {
         pathWarnings: outcome.pathWarnings,
         shotsSummary: outcome.shotsSummary,
         ledgerAppend,
+        jobStore: E.jobStore,
       })
       finishRunRecord({
         runRec: run.runRec,

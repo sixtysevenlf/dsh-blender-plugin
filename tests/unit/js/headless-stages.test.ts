@@ -17,10 +17,11 @@ import {
 import { closeHeadlessLogStreams } from '../../../runtime/execution/headless/execute.js'
 import type { HeadlessDeps, HeadlessRunRec } from '../../../runtime/execution/headless/types.js'
 import type { RunSetup } from '../../../runtime/execution/headless/run-stages.js'
+import { JobStore } from '../../../runtime/services/jobs/store.js'
 
 let tmp = ''
 let ledger: Array<Record<string, unknown>> = []
-let runs: Map<string, HeadlessRunRec> = new Map()
+let store: JobStore
 let deps: HeadlessDeps
 let live: RunSetup[] = []
 
@@ -39,7 +40,7 @@ function makeDeps(dir: string): HeadlessDeps {
     metrics,
     preloadChunk: (name: string) => '# preload ' + name,
     readScriptPath: (p: unknown) => ({ win: String(p), wsl: String(p) }),
-    runs,
+    jobStore: store,
   } as unknown as HeadlessDeps
 }
 
@@ -55,7 +56,7 @@ async function cleanup(run: RunSetup): Promise<void> {
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-headless-stages-'))
   ledger = []
-  runs = new Map()
+  store = new JobStore({ homeDir: tmp })
   live = []
   deps = makeDeps(tmp)
 })
@@ -76,7 +77,7 @@ describe('prepareRun stage', () => {
     expect(run.logStreams.logs).not.toBeNull()
     expect(String(run.logStreams.logs?.stdout)).toContain(tmp.replace(/\\/g, path.sep))
     expect(deps.metrics.headlessRuns).toBe(1)
-    expect(runs.get('run-stage-1')).toBe(run.runRec)
+    expect(store.get('run-stage-1')).toMatchObject({ state: 'running' })
     expect(run.runRec.status).toBe('running')
     expect(run.runRec.id).toBe('run-stage-1')
     expect(ledger).toHaveLength(1)
@@ -98,27 +99,27 @@ describe('headlessJobReceipt stage', () => {
       p: run.p,
       t0: run.t0,
       logStreams: run.logStreams,
-      runs,
+      jobStore: store,
       jobStart: deps.jobStart,
     })
     expect(job).toBeNull()
-    expect(runs.has('run-sync')).toBe(true)
+    expect(store.get('run-sync')).toBeTruthy()
     expect(deps.jobStart).not.toHaveBeenCalled()
   })
 
-  it('deletes the fake running record and returns the job receipt in job mode', async () => {
+  it('keeps the record and returns the job receipt in job mode', async () => {
     const run = prepareRun({ script: 'print(1)', outdir: tmp, asJob: true }, deps)
-    expect(runs.has(run.p.runId)).toBe(true)
+    expect(store.get(run.p.runId)).toBeTruthy()
     const job = (await headlessJobReceipt({
       opts: { asJob: true },
       p: run.p,
       t0: run.t0,
       logStreams: run.logStreams,
-      runs,
+      jobStore: store,
       jobStart: deps.jobStart,
     })) as Record<string, unknown>
     expect(job).toMatchObject({ ok: true, mode: 'job', kind: 'job', jobId: 'job-1' })
-    expect(runs.has(run.p.runId)).toBe(false)
+    expect(store.get(run.p.runId)).toBeTruthy()
     const jobArgs = vi.mocked(deps.jobStart).mock.calls[0][0] as Record<string, unknown>
     expect(jobArgs.runId).toBe(run.p.runId)
     expect(jobArgs.timeoutMs).toBeGreaterThanOrEqual(3600000)

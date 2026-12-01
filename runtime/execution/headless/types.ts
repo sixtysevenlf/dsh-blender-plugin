@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
 import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
+import type { JobStoreApi } from '../../services/jobs/store.js'
 
 export interface HeadlessOpts {
   [k: string]: unknown
@@ -43,7 +44,7 @@ export interface HeadlessDeps {
   metrics: { headlessRuns: number; lastHeadlessMs?: number | null; [k: string]: unknown }
   pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
-  runs: Map<string, HeadlessRunRec>
+  jobStore?: JobStoreApi
   supervisor?: ProcessSupervisor
 }
 

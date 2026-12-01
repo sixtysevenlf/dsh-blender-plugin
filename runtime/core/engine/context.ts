@@ -30,8 +30,9 @@ export interface EngineDepsInput {
   vision?: VisionService
   ledger?: LedgerApi
   jobs?: JobStoreApi
+  jobStore?: JobStoreApi
   jobQueue?: { snapshot: () => JobRecord[] }
-  jobStart?: (opts?: Record<string, string | number | boolean | null>) => { id: string }
+  jobStart?: (opts?: object) => { id: string }
   workers?: Record<string, (...args: never[]) => string | number | boolean | null>
   txn?: (...args: never[]) => string | number | boolean | null
   preset?: (...args: never[]) => string | number | boolean | null
@@ -75,8 +76,9 @@ export interface EngineContext {
   pySource: ReturnType<typeof createPySource>
   ledger?: LedgerApi
   jobs?: JobStoreApi
+  jobStore?: JobStoreApi
   jobQueue?: { snapshot: () => JobRecord[] }
-  jobStart?: (opts?: Record<string, string | number | boolean | null>) => { id: string }
+  jobStart?: (opts?: object) => { id: string }
   workers?: Record<string, (...args: never[]) => string | number | boolean | null>
   txn?: (...args: never[]) => string | number | boolean | null
   preset?: (...args: never[]) => string | number | boolean | null
@@ -144,6 +146,7 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     pySource,
     ledger: input.ledger,
     jobs: input.jobs,
+    jobStore: input.jobStore,
     jobQueue: input.jobQueue,
     jobStart: input.jobStart,
     workers: input.workers,

@@ -15,7 +15,7 @@ export function createRunState(input: {
   t0: number
   logDirWsl: string
   logs: HeadlessRunRec['logs']
-  runs: HeadlessDeps['runs']
+  jobStore: HeadlessDeps['jobStore']
   ledgerAppend: HeadlessDeps['ledgerAppend']
 }): RunState {
   const { p, built, t0, logs } = input
@@ -50,11 +50,31 @@ export function createRunState(input: {
     const w = workdirStagingWarning(runRec.scriptStaging)
     if (w) runRec.pathWarnings.push(w)
   }
-  input.runs.set(p.runId, runRec)
   const stopRunHb = startHeartbeat(runRec, input.logDirWsl)
-  if (input.runs.size > 20) {
-    const k = input.runs.keys().next().value
-    if (k !== undefined && k !== p.runId) input.runs.delete(k)
+  try {
+    input.jobStore?.put({
+      id: p.runId,
+      kind: 'headless',
+      params: { kind: 'headless', ...p.opts },
+      state: 'running',
+      priority: 0,
+      slot: null,
+      owner: { hostId: 'local', dshSessionId: 'headless', agentId: 'headless' },
+      createdAt: t0,
+      updatedAt: t0,
+      assignedAt: t0,
+      startedAt: t0,
+      finishedAt: null,
+      pid: null,
+      decision: null,
+      result: null,
+      artifacts: [],
+      logs: { stdout: '', stderr: '' },
+      error: null,
+      events: [],
+    })
+  } catch {
+    // A client-supplied id may already exist; the run still returns its receipt.
   }
   input.ledgerAppend({
     id: p.runId,

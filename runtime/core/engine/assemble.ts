@@ -64,7 +64,6 @@ export function assembleEngine(ctx: EngineContext): {
     ...engineApi,
     metrics: ctx.metrics,
     jobStart,
-    runs: new Map(),
   })
   const surface: EngineSurface = {
     ...engineApi,

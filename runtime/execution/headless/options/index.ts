@@ -21,7 +21,8 @@ export function prepareHeadlessOptions(opts: HeadlessOpts, deps: HeadlessDeps): 
   // "用这个 id 去 collect"，所以 id 必须在发请求前就存在，不能等服务端生成完再回传。
   const runId = /^[A-Za-z0-9_-]{1,64}$/.test(String(opts.runId || ''))
     ? String(opts.runId)
-    : 'run-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+    : (deps.jobStore?.newId() ??
+      'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))
   const envPairs: Record<string, string | null> = {
     DSH_RUN_ID: runId,
     DSH_OUTDIR: outdirWin,
