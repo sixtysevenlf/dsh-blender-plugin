@@ -18,10 +18,15 @@ context: |
 rules:
   tasks:
     - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
+    - "Every task MUST include a Verify that can fail; it must not be satisfiable by a command narrower than the design/spec scenario it implements."
 
 operations:
   apply:
     guidance:
+      - "Read the current proposal/design/specs/tasks before each task. The unchecked boxes are the authoritative work list; a previous completion report or commit message is not evidence."
+      - "A task is complete only when its Scope/Out are respected, its Verify actually runs, and the matching design/spec scenario holds. A narrower command or a normalized grep is not sufficient."
+      - "One task is one commit; changed paths must be a subset of that task's Scope. Never include the addon zip, unrelated tests, or generated artifacts outside Scope."
+      - "Do not archive until every task is checked and the final gate task reports a real pass. If a Verify cannot run, leave the task open and report the exact blocker."
       - "If a task's Scope, Verify, or a required file conflicts with the plan, stop before editing and report the task id, the conflicting path, and the options. Do not invent a contract or silently expand Scope."
 
 # Apply guidance is injected as operationGuidance by `openspec instructions apply`.

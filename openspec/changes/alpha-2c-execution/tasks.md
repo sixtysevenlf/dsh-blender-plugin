@@ -1,5 +1,7 @@
 # Tasks
 
+> Review status (2026-12-01): a review reopened the unchecked items below. The checkboxes are the authoritative work list; the earlier “37/37 complete” report is not evidence. A task is complete only when its `Scope`/`Out` are respected, its `Verify` actually runs, and the corresponding design/spec scenario holds. Do not satisfy a task with a narrower command than its spec, and leave it open if verification cannot run.
+
 ## 1. 基线与表征（不改生产代码）
 
 - [x] 1.1 固定 cancel/promote 竞态：新增 `tests/unit/js/job-cancel-race.test.ts`，用可控 executor 依次覆盖 cancel 先到、promote 先到、cancel 在 promote 中三种顺序；当前代码的已知缺陷用 `it.fails` 固定，2.4 完成后改为 `it`。
@@ -207,6 +209,8 @@
 ## Workflow follow-up
 
 - 重新打开的 task 各自一个 commit；不得把多个 task、无关测试或生成物打包进同一个 commit。每个 commit 的 changed paths 必须是该 task Scope 的子集。
+- 每个 task 开始前读对应 design/spec；Verify 通过不等于完成，必须同时满足对应 scenario。
+- 所有 task 勾选且 8.3 真实跑完全量 gate 前，不归档、不进入 archive/verify。
 - 不回填已经越界的 addon zip；`blender/addon/dsh_blender_bridge.zip` 留给 alpha-2e。
 - 按仓库 review 要求完成 review 后归档 change，并确认归档后的 main specs 与 `docs/architecture.md` 一致。
 - 归档前重跑一次 `npm run gate`，确认 integration 的 readiness-agreement 端口竞争 flake 未复现；若复现，单独修 `tests/helpers/backend.ts`，不折进本 change。
