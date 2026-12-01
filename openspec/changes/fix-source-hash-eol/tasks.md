@@ -24,14 +24,14 @@
   Out: 不改 `__version__`、不改 Python 源码、不改其他 config、不删除模块、不放宽 `--check`
   Verify: `node scripts/gen-py-versions.mjs --check` 退出 0；`npm run gate -- --only finalization` 退出 0；`git diff -- config/py-versions.json` 只出现 `sha256` 值变化，`version` 与模块集合不变。
 
-- [ ] 2.4 修正 `kernel-source-characterization` 的跨平台归一化：当前 Windows fixture 是 `cd39d207...`，Linux CI 实际算出 `c5198869...`。在 `normalize` 中统一 checkout root/home 之外嵌入的平台路径和分隔符（或等价的 canonical 文本），重算 fixture；不得按平台分支、跳过断言或改 kernel 生成逻辑。
+- [x] 2.4 修正 `kernel-source-characterization` 的跨平台归一化：当前 Windows fixture 是 `cd39d207...`，Linux CI 实际算出 `c5198869...`。在 `normalize` 中统一 checkout root/home 之外嵌入的平台路径和分隔符（或等价的 canonical 文本），重算 fixture；不得按平台分支、跳过断言或改 kernel 生成逻辑。
   Scope: `tests/unit/js/kernel-source-characterization.test.ts`、`tests/fixtures/paths-characterization.json`
   Out: 不改 kernel 生成逻辑、不改其他 characterization 值、不按平台分支/跳过、不放宽断言、不改 gate/CI
   Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/kernel-source-characterization.test.ts` 退出 0；`npm run gate` 26/26；推送后 CI `Gate (ubuntu)` 和 `Gate (coverage)` 不再因该测试的 hash 断言失败。
 
 ## 3. 完整验证
 
-- [ ] 3.1 在本 PR 的 CI 上完成最终验证：确认 Windows/Linux 的 provenance 一致，且 kernel characterization 不再跨平台分叉。
+- [x] 3.1 在本 PR 的 CI 上完成最终验证：确认 Windows/Linux 的 provenance 一致，且 kernel characterization 不再跨平台分叉。
   Scope: `openspec/changes/fix-source-hash-eol/tasks.md`
   Out: 不改代码、生成物、gate 表或 CI；不修 alpha-2c 的既有失败或其他 characterization 失败
   Verify: `npm run gate` 26/26 行通过；`node scripts/gen.mjs --check` 退出 0；`openspec validate fix-source-hash-eol --strict` 输出 valid；`git status --short` 为空；推送后 CI `Gate (ubuntu)` 和 `Gate (coverage)` 中不再出现本 change 范围的失败（其他 C 既有失败不计入本任务）。
