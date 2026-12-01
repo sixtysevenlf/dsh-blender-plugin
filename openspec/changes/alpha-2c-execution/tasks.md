@@ -45,7 +45,7 @@
 - [x] 2.3 新建 `runtime/services/jobs/queue.ts`、`cache.ts` 与 `index.ts`：从 `runtime/core/queue/manager.ts` 与 `render-cache*.ts` 迁移容量 64/1/2、ownerQuota 8、priority/FIFO、`list` 的 `state/kind/owner`（owner 为 `dshSessionId`）、render cache plan/hit/promote；`index.ts` 只 re-export model/store/queue/cache 的公开接口，作为 coverage/package 入口；新增 `tests/unit/js/jobs-queue.test.ts` 与 `jobs-cache.test.ts`。
   Scope: `runtime/services/jobs/queue.ts`、`runtime/services/jobs/cache.ts`、`runtime/services/jobs/index.ts`、`tests/unit/js/jobs-queue.test.ts`、`tests/unit/js/jobs-cache.test.ts`
   Out: 不删旧 queue，不接路由
-  Verify: 两个 `node scripts/test.mjs unit -- ...` 命令退出 0，容量/配额/FIFO 断言与旧 `job-queue.test.ts` 等价；`npm run typecheck` 退出 0。
+  Verify: `node scripts/test.mjs unit -- tests/unit/js/jobs-queue.test.ts` 退出 0；`node scripts/test.mjs unit -- tests/unit/js/jobs-cache.test.ts` 退出 0；容量/配额/FIFO 断言与旧 `job-queue.test.ts` 等价；`npm run typecheck` 退出 0。
 
 - [x] 2.4 完善 `JobStore.cancel` 并实现 `JobQueue.cancel`/cancel-promotion 终态：`JobHandle`（`runtime/services/jobs/model.ts`）的 `cancel: () => Promise<void>`、`JobStore.cancel`/`JobQueue.cancel`、`CANCEL_TIMEOUT_MS=5000`；queued/assigned 无 handle 直接 canceled；running 先调 `handle.cancel()`，确认进程树消失后才写 `canceled`；超时强制 kill tree 并继续等待，确认消失但杀异常写 `failed(job_execution_failed, evidence cancel_timeout)`；仍无法确认消失则抛 `job_execution_failed`，job 保持 `running`，不得伪造终态；`finish`/`promote` 先 `JobStore.applyTransition`，返回 `null` 时丢弃 late result；把 `job-cancel-race.test.ts` 改为导入新 queue，去掉 `it.fails`，增加 queued/assigned/timeout/无法确认场景。
   Scope: `runtime/services/jobs/model.ts`、`runtime/services/jobs/store.ts`、`runtime/services/jobs/queue.ts`、`tests/unit/js/job-cancel-race.test.ts`
@@ -67,12 +67,12 @@
 - [ ] 3.3 迁移 vision 与 display 四个启动点：`runtime/vision/python-detect.ts`、`runtime/vision/manager.ts`、`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`；`taskkill` 调用改走 supervisor 的 kill tree。生产调用必须接收 App 注入的 supervisor，模块内不得再 createProcessSupervisor（测试替身除外）。
   Scope: 上述四个文件 + 相关现有测试
   Out: 不改 installer
-  Verify: vision/display 相关 unit + integration 通过；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor；`rg "createProcessSupervisor" runtime/vision runtime/display` 无结果（测试替身除外）。
+  Verify: `node scripts/test.mjs unit` 退出 0；`node scripts/test.mjs integration` 退出 0；`node scripts/check-process-boundary.mjs --report` 只剩 installer 与 queue executor；`rg "createProcessSupervisor" runtime/vision runtime/display` 无结果（测试替身除外）。
 
 - [ ] 3.4 迁移 queue executor 与两个 installer：`runtime/core/queue/spawn-executor.ts`、`runtime/display/install.ts`、`runtime/vision/installer.ts`；installer 使用 30 分钟级 timeout，日志环保持有界。生产调用必须接收 App 注入的 supervisor，不得在安装函数内新建实例。
   Scope: 上述三个文件 + 相关现有测试
   Out: 不改 job 业务逻辑
-  Verify: 相关 unit 通过；`node scripts/check-process-boundary.mjs --report` 输出 0 个未迁移条目；`rg "createProcessSupervisor" runtime/display runtime/vision/installer.ts` 无结果（测试替身除外）。
+  Verify: `node scripts/test.mjs unit` 退出 0；`node scripts/check-process-boundary.mjs --report` 输出 0 个未迁移条目；`rg "createProcessSupervisor" runtime/display runtime/vision/installer.ts` 无结果（测试替身除外）。
 
 - [x] 3.5 接入边界 gate 与 services ESLint 边：3.1 创建的 `scripts/check-process-boundary.mjs` 已存在（允许 supervisor、type-only `ChildProcess`、5 个同步探针 exemption）；在 `scripts/gate.mjs` 增加 `process-boundary` 行，并在此任务完成 3.2–3.4 后确认 `--blocking` 为 0；在 `eslint.config.mjs` 补齐 `runtime-http -> runtime-services`、`runtime-gateway -> runtime-services` 边（element 与 capabilities 边已由 2.1/3.1 注册）。
   Scope: `scripts/gate.mjs`、`eslint.config.mjs`
@@ -126,7 +126,7 @@
 - [x] 5.2 传播 async stop：`runtime/http/lifecycle.ts` 的 `StartServerOpts` 用 `stop: () => Promise<void>` 取代 `engine` 依赖，`runtime/gateway.ts` 传 `() => app.stop()`；lifecycle 不再直接调 `engine.stop()`，shutdown await `stop()` 并设 5 秒上限后退出；新增 `tests/integration/js/vision-shutdown.test.ts` 断言在途请求得到终态失败。
   Scope: `runtime/gateway.ts`、`runtime/http/lifecycle.ts`、`tests/integration/js/vision-shutdown.test.ts`
   Out: 不改 HTTP 路由
-  Verify: 测试退出 0；进程退出码为 0 且无悬挂 worker。
+  Verify: `node scripts/test.mjs integration -- tests/integration/js/vision-shutdown.test.ts` 退出 0；进程退出码为 0 且无悬挂 worker。
 
 - [ ] 5.3 admission cap：在 `runtime/vision/manager.ts` 的 `request` 入口、`ensureWorker()`/`send()` 之前检查 `MAX_PENDING_VISION = 8`，且必须在第一个 await 前预留 admission 槽（并发冷启动也只能放行 cap 个）；`dispatch` 只做 op 路由；`contracts/source/errors.json` 增加 `vision_busy`（stage `vision`、HTTP 503、retryable true）；`contracts/source/availability.json` 增加 `vision` stage/budget 并生成 TS/Python 投影（不重建 addon zip，package 留给 alpha-2e）；新增 `tests/unit/js/vision-admission.test.ts` 断言 cap 前不写 stdin、并发冷启动不超限、drain 后重试成功。
   Scope: `runtime/vision/manager.ts`、`contracts/source/errors.json`、`contracts/source/availability.json`、`scripts/gen-availability.mjs`、`shared/protocol/availability.generated.ts`、`shared/protocol/failure-codes.generated.ts`、`blender/addon/dsh_blender_bridge/availability_schema.py`、`tests/unit/js/vision-admission.test.ts`、`tests/unit/python/test_availability_contract.py`

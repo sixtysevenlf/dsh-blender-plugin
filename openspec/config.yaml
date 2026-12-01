@@ -18,10 +18,12 @@ context: |
 rules:
   tasks:
     - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
+    - "Every tracked task MUST have a `Verify:` line naming the exact check (test path, command, observable step, or artifact) and the expected result (exit code, output, file, or observed state). Only a task whose deliverable is an investigation or decision may use the exploratory exception; a task that changes production code is not exploratory. For such an exploratory task, state the evidence or decision artifact that ends it instead of a predicted outcome. A bare 'tests pass' or 'works' is not sufficient; do not add a test the task does not need."
 
 operations:
   apply:
     guidance:
+      - "One task, one commit, one scope: execute plan tasks one at a time; a commit's changed paths must be a subset of that task's declared `Scope`. Generated baselines, counts, binaries, docs, and unrelated fixes belong to their own task. If a check changes a file outside the `Scope`, revert it and stop."
       - "Before editing, if the task declares `Scope:`/`Out:` and the work would require a path outside `Scope:` or inside `Out:`, if its declared verification cannot run as written, or if `design.md`/`specs` explicitly contradicts the task, stop and report the task id, the exact path or command at issue, and the options. Do not widen Scope, invent an interface, or invent a requirement to make the check pass."
 
 # Apply guidance is injected as operationGuidance by `openspec instructions apply`.
