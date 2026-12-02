@@ -60,8 +60,8 @@ jobs:
         run: npm ci --legacy-peer-deps
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
-      - name: Run the Windows helper rows
-        run: npm run gate -- --only win-helper-build,win-helper-e2e,win-helper-check
+      - name: Run the Windows gate rows
+        run: npm run gate -- --only win-helper-build,win-helper-e2e,win-helper-check,unit,integration,contract,python
 
   blender-gate:
     name: Gate (Blender rows)
