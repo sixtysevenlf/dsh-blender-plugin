@@ -1,4 +1,7 @@
-import { afterAll, describe, expect, it, vi } from 'vitest'
+// First import: sets DSH_BLENDER_HOME before the runtime modules below load.
+import { PASS_HOME as HOME_DIR } from '../../helpers/pass-home'
+
+import { afterAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -6,14 +9,6 @@ import { SpawnJobExecutor } from '../../../runtime/services/jobs/executors/index
 import { buildJobArgs } from '../../../runtime/services/jobs/executors/spawn.js'
 import { blenderPath } from '../../../runtime/config/platform.js'
 import type { JobRecord } from '../../../runtime/services/jobs/model.js'
-
-// Home resolves once per process: point it at a temp dir before any import runs.
-const HOME_DIR = vi.hoisted(() => {
-  const base = process.env.TEMP || process.env.TMPDIR || os.tmpdir()
-  const dir = String(base).replace(/[\\/]+$/, '') + '/dsh-pass-home-test'
-  process.env.DSH_BLENDER_HOME = dir
-  return dir
-})
 
 afterAll(() => {
   fs.rmSync(HOME_DIR, { recursive: true, force: true })
