@@ -8,6 +8,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
 - [功能](#功能)
 - [快速开始](#快速开始)
+- [命令行](#命令行claude-codecodex-和其他代理)
 - [工具](#工具)
 - [文档](#文档)
 - [常见问题](#常见问题)
@@ -34,8 +35,8 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
 ### 前置条件
 
-- 已安装并可用的 DSH（DeepSeek Harness）。
-- 从 npm 安装时不需要单独安装 Node.js；只有从源码构建才需要 Node.js **24.9** 或更高版本。Node.js **24.9** 是最低支持版本，CI 使用 Node 24。
+- 在 DeepSeek Harness 内使用插件需要可用的 DSH 安装。
+- 命令行和源码构建需要 Node.js **24.9** 或更高版本。DSH 使用其内置运行时。CI 使用 Node 24。
 - Blender **4.2 LTS** 是已验证版本；4.x 可能可用，5.x 尚未验证。GUI 模式必须先安装随包 addon；无头模式只需要能找到 Blender 可执行文件。
 - addon 兼容性：随包 addon 是唯一需要、也是唯一支持的 agent 桥。其他 addon 与之不冲突；旧的 `MCP for Blender` / `blender_mcp` 不受支持（仍可能占用 127.0.0.1:9876），停用即可，不必卸载。
 - 可选：如果你想重新构建插件，需要 DSH 源码 checkout。
@@ -143,6 +144,25 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
         blender_run(action="wait", id="<jobId>")
 
     作业返回且产物里带脚本日志，就说明无头通路正常。此时 doctor 的 bpy 往返不可达是预期现象。
+
+## 命令行（Claude Code、Codex 和其他代理）
+
+使用 Node.js 24.9 或更高版本，运行 `npm i -g dsh-blender-plugin` 全局安装。单次调用用 `npx --package=dsh-blender-plugin dsh-blender help`。项目已安装该包时也可以用 `npx dsh-blender help`。
+
+```sh
+dsh-blender session --action status
+dsh-blender help see
+dsh-blender op --op audit_mesh --args '{"name":"Cube"}'
+dsh-blender run --action submit --kind headless --script "print('ok')"
+dsh-blender run --action wait --id <job-id>
+dsh-blender py --input args.json --no-see --json
+```
+
+六个工具都支持简称和完整名（如 `blender_py`）。参数沿用工具的 snake_case 名称，支持 `--key value` 和 `--key=value`。布尔参数可写成 `--see`、`--no-see` 或 `--see=false`。为避免 shell 转义，可将完整参数对象写入 UTF-8 JSON 文件，或通过管道传给 `--input -`。命令行参数覆盖 JSON 中的同名键。
+
+调用工具时会按需启动 Gateway；`--no-start` 要求已有 Gateway。`dsh-blender gateway start`、`gateway status`、`gateway stop` 分别启动、查看健康信息、停止本宿主拥有的 Gateway。CLI 和 DSH 使用相同的机器与用户身份。跨终端复用调用身份可设 `DSH_BLENDER_CLI_AGENT`（默认 `user`，自动加 `cli:` 前缀）和 `DSH_BLENDER_CLI_SESSION`（默认 `cli-<父进程 PID>`）。实时工具需要已连接的 addon；无头作业可在启动 Gateway 前设置 `DSH_BLENDER_EXE`。
+
+文本结果末尾每行 `IMAGE <绝对路径>` 对应一张 PNG。保存位置依次取 `--out-dir`、`DSH_BLENDER_CLI_OUT`、系统临时目录下的 `dsh-blender-cli`。`--json` 在标准输出写一个对象，包含 `ok`、`tool`、`text`、`images`、`error` 和工具清理后的原始 `result`。退出码 **0** 成功，**1** 工具错误，**2** 用法或参数错误，**3** Gateway 不可用或由其他宿主拥有。
 
 ## 工具
 

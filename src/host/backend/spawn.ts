@@ -32,19 +32,19 @@ export function childAlive(): boolean {
   return !!(child && child.exitCode === null && child.signalCode === null && child.pid)
 }
 
-export function spawnChild(port: number): string {
+function launchGateway(port: number, detached: boolean): ChildProcess {
   // issue #51（win32 宿主）：三处都必须显式给，不能靠环境继承。
   //   ① ELECTRON_RUN_AS_NODE：host 跑在 Electron 里时 process.execPath 是 **GUI 可执行体**，
   //      不带这个变量会另起一个 GUI 实例（或直接被单实例锁吞掉），而不是 node 子进程；
   //   ② windowsHide：console-subsystem 可执行体在"宿主无控制台"时会新配一个控制台（#38/#43 同族）；
-  //   ③ detached=false：Gateway 生命周期归 host/plugin；不 detach、不 unref，host 退出由插件清理。
+  //   ③ DSH 宿主保留子进程句柄并负责清理；一次性 CLI 调用 detach 后让 Gateway 继续运行。
   const logFd = openGatewayLog()
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOST_ID: hostIdentity() },
     stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
-    detached: false,
+    detached,
     windowsHide: true,
   })
   if (logFd !== null) {
@@ -54,6 +54,21 @@ export function spawnChild(port: number): string {
       /* the child keeps its inherited handle */
     }
   }
+  return spawned
+}
+
+/** CLI owns only startup. After the spawn event, the Gateway outlives the caller. */
+export async function spawnDetachedGateway(port: number): Promise<void> {
+  const spawned = launchGateway(port, true)
+  await new Promise<void>((resolve, reject) => {
+    spawned.once('error', reject)
+    spawned.once('spawn', resolve)
+  })
+  spawned.unref()
+}
+
+export function spawnChild(port: number): string {
+  const spawned = launchGateway(port, false)
   child = spawned
   // ★ 必须挂监听：spawn 的失败（EPERM / EACCES / ENOENT）是**异步 'error' 事件**。
   //   没有监听时它会冒到宿主的 uncaughtException —— 现场（#51）表现为 dsh-desktop-host 每 15 s

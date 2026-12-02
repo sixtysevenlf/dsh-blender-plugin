@@ -4,7 +4,7 @@
  * Behavior coverage matrix checker.
  *
  * Two matrices, one source of truth:
- *   tests/BEHAVIOR_MATRIX.md   human-readable behavior rows (335 rows: model tools,
+ *   tests/BEHAVIOR_MATRIX.md   human-readable behavior rows (model tools, CLI entries,
  *                              model-facing addon commands, plan ops, HTTP routes and
  *                              fixed protocol/lifecycle/config/install/security/env rows).
  *   tests/BEHAVIOR_MATRIX.json machine-readable aspect matrices generated from the
@@ -83,6 +83,7 @@ const TOOL_ASPECT_IDS = [
 const ROUTE_ASPECT_IDS = ['normal', 'invalidInput', 'errorMapping', 'lease', 'cors']
 
 const FIXED = {
+  cli: ['CLI-ONESHOT'],
   protocol: [
     'PROTO-HANDSHAKE',
     'PROTO-VERSION-MISMATCH',
@@ -1136,6 +1137,7 @@ async function main() {
       ops: catalogs.ops.length,
       routes: catalogs.routes.length,
       protocol: catalogs.protocol,
+      cliRows: FIXED.cli.length,
       protocolRows: FIXED.protocol.length,
       lifecycle: FIXED.lifecycle.length,
       config: FIXED.config.length,

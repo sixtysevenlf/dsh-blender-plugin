@@ -52,5 +52,22 @@ const r = spawnSync(process.execPath, [tsc, '-b', path.join(ROOT, 'tsconfig.buil
 if (r.status !== 0) process.exit(typeof r.status === 'number' ? r.status : 1)
 const clientCode = buildClient()
 if (clientCode !== 0) process.exit(clientCode)
+// One local-code bundle avoids resolving the entire host tool graph on every CLI
+// invocation. Keep npm peers external so defineTool uses the installed SDK.
+const { build } = await import('vite')
+await build({
+  root: ROOT,
+  configFile: false,
+  publicDir: false,
+  build: {
+    ssr: path.join(ROOT, 'src/cli/command.ts'),
+    target: 'node24',
+    outDir: path.join(ROOT, 'lib'),
+    emptyOutDir: false,
+    minify: false,
+    sourcemap: true,
+    rolldownOptions: { output: { entryFileNames: 'cli.js', codeSplitting: false } },
+  },
+})
 console.log('build: all targets OK')
 process.exit(0)

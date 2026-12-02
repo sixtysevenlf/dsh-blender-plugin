@@ -140,6 +140,7 @@ const TARGET_FILES = [
   'shared/protocol/json-util.ts',
   'shared/protocol/availability.generated.ts',
   'src/constants.ts',
+  'src/cli/main.ts',
   'src/host/exec-context.ts',
   'src/contracts/lossless.ts',
   'src/contracts/tool.ts',

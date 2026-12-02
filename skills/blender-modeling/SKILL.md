@@ -31,6 +31,19 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 4. **数字必须可复算**：尺寸、px_per_mm、bbox、md5、IoU 要带来源；没有标定就不许把像素当毫米。
 5. **headless 里优先 bpy.data/bmesh，慎用 bpy.ops**：依赖 screen/context 的 GUI 型 ops 在无头会话可能失败；必须用时先小步验证。
 
+#### Claude Code / Codex 命令行
+
+| 工具调用 | shell 调用 |
+|---|---|
+| `blender_session(action="status")` | `dsh-blender session --action status` |
+| `blender_op(op="catalog")` | `dsh-blender op --op catalog` |
+| `blender_py(file="scene.py", see=false)` | `dsh-blender py --file scene.py --no-see` |
+| `blender_see(viewpoint="viewport")` | `dsh-blender see --viewpoint viewport` |
+| `blender_run(action="list")` | `dsh-blender run --action list` |
+| `blender_inspect(command="get_scene_info")` | `dsh-blender inspect --command get_scene_info` |
+
+复杂参数可将原工具参数对象传给 `--input <文件>` 或 `--input -`；加 `--json` 可从 `images` 读取截图的绝对路径。
+
 ### 0.2 GUI 优先（默认）：交互回路 + 后台作业
 
 - **GUI 回路**（人在 Blender 前）：blender_py / blender_see 走 addon，~50–100 ms/步；blender_see(mode="sequence") 看动画有没有动。
