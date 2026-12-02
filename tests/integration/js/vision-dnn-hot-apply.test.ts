@@ -7,6 +7,10 @@ import type { AddressInfo } from 'node:net'
 import { handleDnnRpc, readRuntimeSnapshot } from '../../../src/host/dnn-config.js'
 
 const OWNER = { principal: { kind: 'owner' } }
+// The candidate validator uses the host's path.isAbsolute; build the fixture
+// paths on the host so Windows and POSIX both get a real absolute path.
+const BLENDER_ONNX_VENV = path.resolve(os.tmpdir(), 'blender-onnx')
+const MISSING_VENV = path.resolve(os.tmpdir(), 'missing-venv')
 const homes: string[] = []
 const servers: http.Server[] = []
 
@@ -93,7 +97,7 @@ function candidate(overrides: Record<string, unknown> = {}): Record<string, unkn
     features: { dnn: true },
     vision: {
       python: '',
-      venv: 'C:\\venvs\\blender-onnx',
+      venv: BLENDER_ONNX_VENV,
       model: 'yolov5n',
       dnn: { backend: 'onnxruntime', device: 'cpu' },
       ...overrides,
@@ -132,7 +136,7 @@ describe('DNN hot apply through a fake Gateway (3.12)', () => {
     expect(snapshot.revision).toBe(5000)
     expect(snapshot.features.dnn).toBe(true)
     expect(snapshot.vision.dnn.backend).toBe('onnxruntime')
-    expect(snapshot.vision.venv).toBe('C:\\venvs\\blender-onnx')
+    expect(snapshot.vision.venv).toBe(BLENDER_ONNX_VENV)
 
     // Same Gateway process keeps serving; a second apply is monotonic and still applied.
     const second = await call(
@@ -261,7 +265,7 @@ describe('DNN hot apply through a fake Gateway (3.12)', () => {
         values: {
           dnn: true,
           python: '',
-          venv: 'C:\\missing-venv',
+          venv: MISSING_VENV,
           model: 'yolov5n',
           backend: 'onnxruntime',
           device: 'gpu',
@@ -276,7 +280,7 @@ describe('DNN hot apply through a fake Gateway (3.12)', () => {
     )
 
     const failed = await call(
-      { op: 'apply', candidate: candidate({ venv: 'C:\\missing-venv' }) },
+      { op: 'apply', candidate: candidate({ venv: MISSING_VENV }) },
       gateway.port,
       home,
       { now: () => 8002 },

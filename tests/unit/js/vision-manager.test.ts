@@ -189,7 +189,7 @@ describe('resolveVisionWorkerLaunch', () => {
   it('prefers an explicit venv, then vision.python, then the managed venv', () => {
     const venvLaunch = resolveVisionWorkerLaunch(
       home,
-      values({ venv: 'C:/tools/vision-venv' }),
+      values({ venv: path.resolve(os.tmpdir(), 'vision-venv') }),
       {},
       'win32',
     )
