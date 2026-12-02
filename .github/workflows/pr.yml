@@ -127,4 +127,8 @@ jobs:
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
       - name: Run the coverage rows
+        env:
+          # On a push to main the merge-base with origin/main is HEAD; use the
+          # previous main tip so the ratchet measures the pushed merge.
+          COVERAGE_BASE_REF: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: npm run gate -- --only coverage-js,coverage-python,coverage-check

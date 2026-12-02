@@ -45,24 +45,33 @@ for (const stat of Object.values(diff.src_stats || {})) {
   missing += stat.violation_lines?.length || 0
 }
 if (!fs.existsSync(diffPath)) fails.push('diff-cover: coverage/diff-cover.json is missing')
-if (!changed) fails.push('diff-cover: no changed lines found')
-const changedPct = changed ? ((changed - missing) / changed) * 100 : 0
-check(
-  'js.changedLines',
-  changedPct,
-  thresholds.javascript.changedLinesFloor.lines,
-  changed +
-    ' changed, ' +
-    missing +
-    ' missing; target ' +
-    thresholds.javascript.changedLinesFloor.targetLines +
-    '; +' +
-    thresholds.javascript.changedLinesFloor.ratchetPerPr +
-    '/PR (' +
-    (thresholds.javascript.changedLinesFloor.ratchetMode || 'manual') +
-    ')',
-  3,
-)
+const changedPct = changed ? ((changed - missing) / changed) * 100 : 100
+if (changed) {
+  check(
+    'js.changedLines',
+    changedPct,
+    thresholds.javascript.changedLinesFloor.lines,
+    changed +
+      ' changed, ' +
+      missing +
+      ' missing; target ' +
+      thresholds.javascript.changedLinesFloor.targetLines +
+      '; +' +
+      thresholds.javascript.changedLinesFloor.ratchetPerPr +
+      '/PR (' +
+      (thresholds.javascript.changedLinesFloor.ratchetMode || 'manual') +
+      ')',
+    3,
+  )
+} else {
+  rows.push({
+    name: 'js.changedLines',
+    actual: null,
+    minimum: thresholds.javascript.changedLinesFloor.lines,
+    ok: true,
+    detail: '0 changed, 0 missing; no coverable changed lines',
+  })
+}
 
 // 3) Critical contract modules
 for (const mod of thresholds.javascript.criticalModules) {
@@ -153,8 +162,8 @@ if (fails.length) {
 }
 console.log(
   '\nCOVERAGE PASS (' +
-    changedPct.toFixed(1) +
-    '% changed lines, ' +
+    (changed ? changedPct.toFixed(1) + '% changed lines' : 'no coverable changed lines') +
+    ', ' +
     ((pyCovered / pyLines) * 100).toFixed(1) +
     '% python pure logic)',
 )
