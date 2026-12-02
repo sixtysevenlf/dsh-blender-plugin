@@ -10,7 +10,11 @@ import { isWsl } from '../../../runtime/config/platform.js'
 const RUNTIME = createRuntimeEnv()
 const CONFIG = RUNTIME.config
 
-const FIXTURE = JSON.parse(fs.readFileSync('tests/fixtures/paths-characterization.json', 'utf8'))
+// Linux records path separators as `/`; keep the Windows fixture byte-for-byte
+// and select per platform instead of normalizing separators away.
+const FIXTURE_FILE =
+  process.platform === 'linux' ? 'paths-characterization.linux.json' : 'paths-characterization.json'
+const FIXTURE = JSON.parse(fs.readFileSync(`tests/fixtures/${FIXTURE_FILE}`, 'utf8'))
 
 function normalize(value: unknown): unknown {
   const root = process.cwd()

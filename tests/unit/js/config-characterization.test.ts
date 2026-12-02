@@ -5,9 +5,13 @@ import path from 'node:path'
 import { loadConfig } from '../../../runtime/config/load.js'
 import { PKG_ROOT, pkgPath } from '../../helpers/pkg'
 
-const FIXTURE = JSON.parse(
-  fs.readFileSync(pkgPath('tests', 'fixtures', 'config-characterization.json'), 'utf8'),
-)
+// Linux records path separators as `/`; keep the Windows fixture byte-for-byte
+// and select per platform instead of normalizing separators away.
+const FIXTURE_FILE =
+  process.platform === 'linux'
+    ? 'config-characterization.linux.json'
+    : 'config-characterization.json'
+const FIXTURE = JSON.parse(fs.readFileSync(pkgPath('tests', 'fixtures', FIXTURE_FILE), 'utf8'))
 
 function normalize(value: unknown, root: string): unknown {
   if (Array.isArray(value)) return value.map((entry) => normalize(entry, root))
