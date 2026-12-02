@@ -180,6 +180,8 @@ def test_manifest_equivalence_from_a_windows_root(tmp_path):
     assert settings_manifest.form_of(uppercase) == "drive"
     local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
     assert local_again == local
+    backward, _versions, _ms = settings_manifest.build_manifest(str(root).replace("/", "\\"))
+    assert backward == local
 
 
 def test_manifest_mismatch_names_changed_and_missing_entries(tmp_path):
@@ -513,11 +515,12 @@ def test_form_of_classifies_posix_drive_and_unc():
 def test_slash_and_backslash_roots_hash_the_same_tree(tmp_path):
     """A healthy session compares by key, never by the separator style of the root."""
     root = _make_package(tmp_path / "pkg")
-    forward, _, _ = settings_manifest.build_manifest(str(root).replace("\\", "/"))
-    backward, _, _ = settings_manifest.build_manifest(str(root).replace("/", "\\"))
-    assert forward == backward
-    assert all("/" in key or key == "modules.json" for key in forward)
-    assert not any("\\" in key for key in forward)
+    base, _, _ = settings_manifest.build_manifest(str(root))
+    for variant in (str(root) + "/", str(root) + "//", os.path.join(str(root), ".")):
+        other, _, _ = settings_manifest.build_manifest(variant)
+        assert other == base
+    assert all("/" in key or key == "modules.json" for key in base)
+    assert not any("\\" in key for key in base)
 
 
 def test_install_creates_no_files_besides_bytecode(tmp_path):
