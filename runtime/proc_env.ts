@@ -2,7 +2,7 @@
  * 子进程环境与安全 JSON 读取（从 engine.mjs 外移）—— launch.mjs 需要它们（搬移时漏了依赖）。
  */
 import fs from 'node:fs'
-import { IS_MAC, IS_WIN } from './config.js'
+import { IS_MAC, IS_WIN } from './config/platform.js'
 
 /**
  * v0.9.3（外部反馈 2026-09-24）：子进程基础环境 —— 三处 spawn 统一走它。

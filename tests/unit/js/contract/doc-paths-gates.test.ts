@@ -70,16 +70,16 @@ describe('check-doc-paths', () => {
     expect(report).not.toBeNull()
     expect(report!.mode).toBe('warn')
     expect(report!.legacy.failures).toEqual([])
-    expect(report!.docs.extendedCount).toBe(22)
+    expect(report!.docs.extendedCount).toBe(24)
     expect(report!.findings.orphanDocs).toHaveLength(0)
-    expect(report!.findings.missingRefs).toHaveLength(7)
+    expect(report!.findings.missingRefs).toHaveLength(5)
     expect(report!.baseline.present).toBe(true)
     expect(report!.baseline.review).not.toBeNull()
     expect(report!.baseline.review!.owner).toBeTruthy()
     expect(report!.baseline.review!.reason).toBeTruthy()
     expect(report!.baseline.review!.reviewBy).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(report!.baseline.acceptedOrphans).toBe(0)
-    expect(report!.baseline.acceptedMissingRefs).toBe(7)
+    expect(report!.baseline.acceptedMissingRefs).toBe(5)
     expect(report!.baseline.matches).toBe(true)
     expect(report!.findings.missingRefs.map((entry) => entry.doc + ' -> ' + entry.target)).toEqual([
       'docs/宿主集成-接口契约-v2.3增补.md -> tests/selection_store_selftest.mjs',
@@ -87,8 +87,6 @@ describe('check-doc-paths', () => {
       'docs/宿主集成-接口契约-v2.3增补.md -> tests/client_bundle_selftest.mjs',
       'docs/宿主集成-接口契约-v2.3增补.md -> tests/tui_host_selftest.mjs',
       'docs/宿主集成-接口契约-v2.3增补.md -> runtime/selectionstore.mjs',
-      'MIGRATIONS.md -> docs/宿主集成-接口契约.md',
-      'MIGRATIONS.md -> scripts/addons/dsh_blender_bridge/',
     ])
   })
 
@@ -170,7 +168,9 @@ describe('check-doc-paths', () => {
     write(root, 'docs/refs.md', '# refs\nSee `runtime/missing.ts`\n')
     expect(run(root, ['--write-baseline']).status).toBe(0)
     const baselinePath = path.join(root, 'config', 'doc-links-baseline.json')
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as Record<string, unknown>
+    const baseline = JSON.parse(
+      fs.readFileSync(path.join(root, 'config', 'doc-links-baseline.json'), 'utf8'),
+    ) as Record<string, unknown>
     baseline.review = { owner: 'docs-owner', reviewBy: '2099-01-01', reason: 'frozen legacy ref' }
     fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n')
     write(root, 'docs/refs.md', '# refs\n\nSee `runtime/missing.ts`\n')
@@ -189,7 +189,9 @@ describe('check-doc-paths', () => {
     expect(missingReview.status).toBe(1)
     expect(missingReview.report!.legacy.failures.join('\n')).toContain('必须提供 review')
 
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as Record<string, unknown>
+    const baseline = JSON.parse(
+      fs.readFileSync(path.join(root, 'config', 'doc-links-baseline.json'), 'utf8'),
+    ) as Record<string, unknown>
     baseline.review = { owner: '', reviewBy: '2000-01-01', reason: '   ' }
     fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n')
     const invalid = run(root, ['--enforce'])

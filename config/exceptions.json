@@ -2,26 +2,10 @@
   "version": 1,
   "entries": [
     {
-      "id": "EXC-FILE-BUDGET-CATALOG-DATA",
-      "kind": "file-budget",
-      "path": "runtime/catalog/data.ts",
-      "reason": "Plan catalog data table (34 families / 228 ops) is pure data, not logic: it keeps the when/not/sk metadata and op lists human-readable in one file, so it carries the documented 600-line budget exemption. This replaces the removed runtime/catalog.ts ghost entry; the budget gate reads this registry instead of an inline allowlist.",
-      "owner": "catalog",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "id": "EXC-SINGLE-LINE-REEXPORT-CATALOG-BARREL",
       "kind": "single-line-reexport",
       "path": "runtime/catalog/index.ts",
       "reason": "Aggregation barrel for the catalog domain (data / tools / commands / logic). runtime/engine.ts and runtime/ internal callers need one stable import path per domain; the barrel holds no logic of its own, and the public facade registry (config/facades.json) records the four exports actually consumed through it.",
-      "owner": "s2-facade",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "id": "EXC-SINGLE-LINE-REEXPORT-RUNTIME-BRIDGE",
-      "kind": "single-line-reexport",
-      "path": "src/host/runtime-bridge.ts",
-      "reason": "The single documented src/ -> lib/runtime boundary: host-side code imports the built runtime entry points through this one file instead of scattering lib/ paths. Keeping the bridge as one re-export file is the boundary convention recorded in docs/architecture.md.",
       "owner": "s2-facade",
       "reviewBy": "2027-06-30"
     },
@@ -36,7 +20,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-ASSETS",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/assets_polyhaven.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/assets_polyhaven.py",
       "detail": "from ..integrations.polyhaven_client import _polyhaven_api_get, _polyhaven_keyword_match, _polyhaven_search, _polyhaven_summarize_asset, _polyhaven_taxonomy",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -45,7 +29,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-MATERIAL-COMMANDS",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/material.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/material.py",
       "detail": "from ..integrations.polyhaven_client import _polyhaven_asset_url, _polyhaven_authors, _polyhaven_dimensions_mm, _polyhaven_mapping_node, _polyhaven_resolution_rank, _polyhaven_tag, _polyhaven_valid_slug",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -54,7 +38,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-DOWNLOAD",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polyhaven/download.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polyhaven/download.py",
       "detail": "from ...integrations.polyhaven_client import _polyhaven_api_get, _polyhaven_valid_slug",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -63,7 +47,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-HDRI",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polyhaven/hdri.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polyhaven/hdri.py",
       "detail": "from ...integrations.polyhaven_client import _polyhaven_asset_url, _polyhaven_authors, _polyhaven_available, _polyhaven_download, _polyhaven_tag",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -72,7 +56,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-MATERIAL",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polyhaven/material.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polyhaven/material.py",
       "detail": "from ...integrations.polyhaven_client import _polyhaven_asset_url, _polyhaven_authors, _polyhaven_available, _polyhaven_dimensions_mm, _polyhaven_download, _polyhaven_mapping_node, _polyhaven_select_texture_maps, _polyhaven_set_colorspace, _polyhaven_tag",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -81,7 +65,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYHAVEN-MODEL",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polyhaven/model.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polyhaven/model.py",
       "detail": "from ...integrations.polyhaven_client import _polyhaven_asset_url, _polyhaven_authors, _polyhaven_available, _polyhaven_blend_version, _polyhaven_download, _polyhaven_tag",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -90,7 +74,7 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYPIZZA-CLIENT",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polypizza/client.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polypizza/client.py",
       "detail": "from ...integrations.polypizza_client import _polypizza_filter_params, _polypizza_summarize_model",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
@@ -99,10 +83,114 @@
     {
       "id": "EXC-PRIVATE-IMPORT-POLYPIZZA-DOWNLOAD",
       "kind": "python-private-import",
-      "path": "extension/dsh_blender_bridge/commands/polypizza/download.py",
+      "path": "blender/addon/dsh_blender_bridge/commands/polypizza/download.py",
       "detail": "from ...integrations.polypizza_client import _polypizza_cdn_error",
       "reason": "Cross-package reuse of private helpers from integrations/*_client.py predates the addon package split. The names stay private until those modules are next touched; the pytest private-import contract ties this registry entry to the real import graph so the entry cannot go stale.",
       "owner": "addon-integrations",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-DISPATCH",
+      "kind": "file-budget",
+      "path": "runtime/vision/dispatch.ts",
+      "reason": "Host-local vision dispatch keeps the eight op validators, the DNN gate order, model checks and structured error mapping together so the error precedence is readable and testable as one table.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-INSTALLER",
+      "kind": "file-budget",
+      "path": "runtime/vision/installer.ts",
+      "reason": "The managed Python/OpenCV installer is one state machine (discover -> create venv -> lock -> pip -> verify -> state.json) and a split would spread the lock/retry/atomic-rename invariants across files.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-MANAGER",
+      "kind": "file-budget",
+      "path": "runtime/vision/manager.ts",
+      "reason": "The vision worker manager keeps protocol framing, idle reaping, crash restart and the two-phase DNN hot-apply switch in one owner; the in-flight/pending revision bookkeeping must stay atomic in one module.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-PASS",
+      "kind": "file-budget",
+      "path": "runtime/vision/pass.ts",
+      "reason": "vision_pass is a self-contained manifest reader/decoder (depth/normal/object_index/alpha, per-frame and aggregate metrics, bounded outputs); keeping the decode and aggregation rules together keeps the units and formulas reviewable against render-pass-script.ts.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-RUNTIME-CONFIG",
+      "kind": "file-budget",
+      "path": "runtime/vision/runtime-config.ts",
+      "reason": "The runtime.json snapshot schema, revision monotonicity, env lock and runtime-state.json transition writer form one config state machine consumed by both the host RPC and the Gateway reconciler; splitting would separate the schema from the atomic write.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-DNN-CONFIG",
+      "kind": "file-budget",
+      "path": "src/host/dnn-config.ts",
+      "reason": "The owner-only /dsh-blender dnn RPC keeps apply/status/cancel-pending/rollback/download/probe in one handler so the runtime.json write, monotonic revision, forced reconcile and gateway_unreachable fallback share one transaction boundary; splitting would duplicate the write ordering the integration tests assert on.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-DNN-PROBE",
+      "kind": "file-budget",
+      "path": "src/host/dnn-probe.ts",
+      "reason": "DNN probe is a one-shot availability probe whose lifecycle (candidate normalization, interpreter resolution, spawn/timer/stdio/close handling, result assembly) stays in one module so the 10 s timeout, 1 MiB stdout cap, exit-code handling and check merging share one transaction boundary; splitting the probe process state machine from candidate/interpreter resolution would duplicate the invariants the probe tests assert on.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-JOBS-QUEUE",
+      "kind": "file-budget",
+      "path": "runtime/services/jobs/queue.ts",
+      "reason": "The single jobs queue owns admission, slot/owner accounting, cache promotion and cancel/finish transitions in one transaction boundary; splitting would duplicate that state machine.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-JOBS-STORE",
+      "kind": "file-budget",
+      "path": "runtime/services/jobs/store.ts",
+      "reason": "One JobStore owns the snapshot, event log, retention, legacy import and cancel confirmation; the pieces share one atomic write contract.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-PROCESS-SUPERVISOR",
+      "kind": "file-budget",
+      "path": "runtime/capabilities/process-supervisor.ts",
+      "reason": "The process boundary keeps preflight, spawn, timeout, pid table, tree kill and orphan cleanup together so every caller shares one lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-LINUX-DISPLAY",
+      "kind": "file-budget",
+      "path": "runtime/display/linux-xvfb-virtualgl.ts",
+      "reason": "The Linux provider keeps Xvfb/Blender startup, readiness probes, GL transport selection and cleanup in one file because the failure paths share the reserved display state.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-SINGLE-LINE-REEXPORT-JOBS-CACHE",
+      "kind": "single-line-reexport",
+      "path": "runtime/services/jobs/cache.ts",
+      "reason": "Cache barrel keeps the render-cache implementation (render-cache/render-cache-io/render-cache-key) behind one jobs-owned import surface; callers and tests import cache.js while unit tests target the files directly.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-SINGLE-LINE-REEXPORT-JOBS-INDEX",
+      "kind": "single-line-reexport",
+      "path": "runtime/services/jobs/index.ts",
+      "reason": "Jobs service barrel exposes model/store/queue/cache/surface as one domain import path; the files keep the implementation and tests target them directly.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     }
   ]

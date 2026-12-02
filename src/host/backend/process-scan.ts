@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { IS_WIN } from '../../constants.js'
-import { serverPidsFromProcRows, winKillPids, winSamePortHolders } from '../runtime-bridge.js'
+import { serverPidsFromProcRows } from '#shared/platform/ports.js'
+import { winKillPids, winSamePortHolders } from '#shared/platform/win-proc.js'
 
 /**
  * 按 /proc 扫出"本插件历史代次拉起的后端"，按 signal 停掉（默认 SIGTERM）。

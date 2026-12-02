@@ -13,11 +13,12 @@
  *     scripts/check-structure.mjs.
  */
 import js from '@eslint/js'
+import boundaries from 'eslint-plugin-boundaries'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-const TS_FILES = ['src/**/*.ts', 'runtime/**/*.ts', 'tests/**/*.ts']
+const TS_FILES = ['src/**/*.ts', 'runtime/**/*.ts', 'shared/**/*.ts', 'tests/**/*.ts']
 const JS_FILES = ['scripts/**/*.mjs', '*.mjs']
 
 const noUnused = [
@@ -37,7 +38,7 @@ export default defineConfig([
     'runtime/ext/**',
     'skills/**',
     'docs/**',
-    'extension/**',
+    'blender/addon/**',
     '**/*.d.ts',
   ]),
   {
@@ -77,8 +78,450 @@ export default defineConfig([
     },
   },
   {
-    // Entry layer: only re-export plugin and the frame-cache public surface.
-    files: ['src/index.ts'],
+    // Host-layer boundaries: frozen, explicitly allowed edges only. New files
+    // and directories must be registered here; new cross-element edges must be
+    // added to the policy list, never waived per file.
+    files: ['src/**/*.ts'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/elements': [
+        { type: 'tools', pattern: 'src/tools' },
+        { type: 'host', pattern: 'src/host' },
+        { type: 'contracts', pattern: 'src/contracts' },
+        { type: 'ui', pattern: 'src/ui' },
+        { type: 'tui', pattern: 'src/tui' },
+        { type: 'headless', pattern: 'src/headless' },
+        { type: 'client', pattern: 'src/client' },
+        { type: 'utils', pattern: 'src/utils' },
+      ],
+      'boundaries/files': [
+        { pattern: 'src/index.ts', category: 'entry' },
+        { pattern: 'src/constants.ts', category: 'constants' },
+        { pattern: 'src/plugin*.ts', category: 'plugin' },
+      ],
+      'boundaries/ignore': ['lib/**'],
+      'import/resolver': { typescript: { project: './tsconfig.json' } },
+    },
+    rules: {
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'disallow',
+          policies: [
+            {
+              from: { file: { categories: 'entry' } },
+              allow: { to: { file: { categories: 'plugin' } } },
+            },
+            {
+              from: { file: { categories: 'entry' } },
+              allow: { to: { element: { types: ['utils'] } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: {
+                to: { element: { types: ['constants', 'contracts', 'host', 'ui', 'utils'] } },
+              },
+            },
+            {
+              from: { element: { type: 'headless' } },
+              allow: {
+                to: { element: { types: ['constants', 'contracts', 'host', 'tools', 'ui'] } },
+              },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { element: { types: ['constants', 'contracts', 'tui'] } } },
+            },
+            {
+              from: { element: { type: 'contracts' } },
+              allow: { to: { element: { types: ['constants', 'host', 'ui'] } } },
+            },
+            {
+              from: { element: { type: 'ui' } },
+              allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { element: { type: 'tui' } },
+              allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { element: { type: 'utils' } },
+              allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { file: { categories: 'constants' } },
+              allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: {
+                to: {
+                  element: {
+                    types: [
+                      'constants',
+                      'contracts',
+                      'headless',
+                      'host',
+                      'tools',
+                      'tui',
+                      'ui',
+                      'utils',
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { file: { categories: 'plugin' } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'headless' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'contracts' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+          ],
+        },
+      ],
+      'boundaries/no-unknown-files': ['error'],
+    },
+  },
+  {
+    // Runtime (backend) boundaries: directory elements plus one category for
+    // the loose root modules. Every directory may import the root modules;
+    // cross-directory edges are frozen to the measured matrix.
+    files: ['runtime/**/*.ts'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/elements': [
+        { type: 'runtime-catalog', pattern: 'runtime/catalog' },
+        { type: 'runtime-config', pattern: 'runtime/config' },
+        { type: 'runtime-kernel', pattern: 'runtime/kernel' },
+        { type: 'runtime-paths', pattern: 'runtime/paths' },
+        { type: 'runtime-core', pattern: 'runtime/core' },
+        { type: 'runtime-display', pattern: 'runtime/display' },
+        { type: 'runtime-execution', pattern: 'runtime/execution' },
+        { type: 'runtime-gateway', pattern: 'runtime/gateway' },
+        { type: 'runtime-http', pattern: 'runtime/http' },
+        { type: 'runtime-launch', pattern: 'runtime/launch' },
+        { type: 'runtime-transport', pattern: 'runtime/transport' },
+        { type: 'runtime-vision', pattern: 'runtime/vision' },
+        { type: 'runtime-services', pattern: 'runtime/services' },
+        { type: 'runtime-capabilities', pattern: 'runtime/capabilities' },
+      ],
+      'boundaries/files': [{ pattern: 'runtime/*.ts', category: 'runtime-root' }],
+      'boundaries/ignore': ['lib/**'],
+      'import/resolver': { typescript: { project: './runtime/tsconfig.json' } },
+    },
+    rules: {
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'disallow',
+          policies: [
+            {
+              from: { file: { categories: 'runtime-root' } },
+              allow: {
+                to: {
+                  element: {
+                    types: [
+                      'runtime-catalog',
+                      'runtime-core',
+                      'runtime-display',
+                      'runtime-execution',
+                      'runtime-gateway',
+                      'runtime-http',
+                      'runtime-launch',
+                      'runtime-transport',
+                      'runtime-vision',
+                      'runtime-services',
+                      'runtime-capabilities',
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              from: { file: { categories: 'runtime-root' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-config' } },
+              allow: {
+                to: {
+                  element: {
+                    types: ['runtime-core', 'runtime-display', 'runtime-transport'],
+                  },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-config' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { file: { categories: 'runtime-root' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { file: { categories: 'runtime-root' } },
+              allow: { to: { element: { types: ['runtime-kernel', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-paths' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-paths' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-kernel' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { element: { types: ['runtime-kernel'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-gateway' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-vision'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-display' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-http' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-launch' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-execution' } },
+              allow: { to: { element: { types: ['runtime-config'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-execution' } },
+              allow: { to: { element: { types: ['runtime-kernel'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-transport' } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-catalog' } },
+              allow: { to: { element: { types: ['runtime-core'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-catalog' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-core' } },
+              allow: {
+                to: {
+                  element: {
+                    types: [
+                      'runtime-catalog',
+                      'runtime-display',
+                      'runtime-execution',
+                      'runtime-launch',
+                      'runtime-transport',
+                      'runtime-vision',
+                      'runtime-services',
+                      'runtime-capabilities',
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-display' } },
+              allow: {
+                to: { element: { types: ['runtime-capabilities'] } },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-display' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-execution' } },
+              allow: {
+                to: {
+                  element: { types: ['runtime-core', 'runtime-transport', 'runtime-capabilities'] },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-execution' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-gateway' } },
+              allow: {
+                to: {
+                  element: {
+                    types: [
+                      'runtime-core',
+                      'runtime-http',
+                      'runtime-transport',
+                      'runtime-services',
+                      'runtime-capabilities',
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-gateway' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-http' } },
+              allow: {
+                to: { element: { types: ['runtime-catalog', 'runtime-core', 'runtime-services'] } },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-http' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-launch' } },
+              allow: { to: { element: { types: ['runtime-core', 'runtime-capabilities'] } } },
+            },
+            {
+              from: { element: { type: 'runtime-launch' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-transport' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-vision' } },
+              allow: {
+                to: {
+                  element: { types: ['runtime-core', 'runtime-capabilities', 'runtime-config'] },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-vision' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+            {
+              from: { element: { type: 'runtime-services' } },
+              allow: {
+                to: {
+                  element: {
+                    types: [
+                      'runtime-core',
+                      'runtime-execution',
+                      'runtime-capabilities',
+                      // JobStore keeps the legacy workDir copy path.
+                      'runtime-config',
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'runtime-services' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
+          ],
+        },
+      ],
+      'boundaries/no-unknown-files': ['error'],
+    },
+  },
+  {
+    // Shared cross-process primitives: node built-ins and shared-internal
+    // relative imports only. Neither src/ nor runtime/ may be imported back.
+    files: ['shared/**/*.ts'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/elements': [{ type: 'shared', pattern: 'shared' }],
+      'boundaries/ignore': ['lib/**'],
+      'import/resolver': { typescript: { project: './shared/tsconfig.json' } },
+    },
+    rules: {
+      'boundaries/dependencies': ['error', { default: 'disallow', policies: [] }],
+      'boundaries/no-unknown-files': ['error'],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // src/client is a browser bundle source (CommonJS, no TypeScript project).
+    // It still gets lint and the same default-deny boundary check.
+    files: ['src/client/**/*.js'],
+    extends: [js.configs.recommended],
+    plugins: { boundaries },
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+      globals: { ...globals.browser, require: 'readonly' },
+    },
+    settings: {
+      'boundaries/elements': [{ type: 'client', pattern: 'src/client' }],
+    },
+    rules: {
+      'no-unused-vars': noUnused,
+      'boundaries/dependencies': ['error', { default: 'disallow', policies: [] }],
+      'boundaries/no-unknown-files': ['error'],
+    },
+  },
+  {
+    // src/runtime never reaches into lib/: cross-process primitives come from
+    // shared/ and the rest goes through a source module or a contract.
+    files: ['src/**/*.ts', 'runtime/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -86,16 +529,14 @@ export default defineConfig([
           patterns: [
             {
               group: [
-                './tools/*',
-                './host/*',
-                './plan/*',
-                './headless/*',
-                './ui/*',
-                './contracts/*',
-                './constants.js',
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
               ],
               message:
-                'src/index.ts 是 entry-only：实现请下沉，入口只 re-export plugin 与 utils/frame-cache。',
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
             },
           ],
         },
@@ -103,25 +544,12 @@ export default defineConfig([
     },
   },
   {
-    // ui is a leaf rendering layer and must not depend on business modules.
-    files: ['src/ui/**/*.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['../tools/*', '../plugin.js', '../headless/*', '../plan/*', '../host/*'],
-              message: 'src/ui 是叶子层：只允许依赖 utils / contracts。',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    // Base contract layer must not depend on registration/dispatch layers.
-    files: ['src/constants.ts', 'src/contracts/**/*.ts', 'src/host/exec-context.ts'],
+    // Route handlers receive RequestContext only; the router owns req/res and
+    // types them in deps.ts. Responses go through ctx.json/stream/raw so a
+    // handler cannot bypass the envelope or write headers directly. This block
+    // is last so its rule override keeps the lib/ ban as well.
+    files: ['runtime/http/routes/**/*.ts'],
+    ignores: ['runtime/http/routes/deps.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -129,14 +557,68 @@ export default defineConfig([
           patterns: [
             {
               group: [
-                '../tools/*',
-                '../plugin.js',
-                '../headless/*',
-                '../plan/*',
-                '../../tools/*',
-                '../../plugin.js',
+                'node:http',
+                'node:http/*',
+                '../response.js',
+                '../../response.js',
+                '../../../response.js',
               ],
-              message: '基础层不得依赖 tools / plugin / plan / headless。',
+              message: 'handler 只接收 RequestContext，响应走 ctx.json/stream/raw',
+            },
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Host handlers write through ctx.raw only. hostCorsHeaders/clampItemsLimit
+    // remain available from response.js; only the generic json/stream helpers
+    // are barred so CORS and host-specific envelopes cannot be bypassed.
+    files: ['runtime/http/host/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '../response.js',
+              importNames: ['json', 'streamJson'],
+              message:
+                'host 响应只走 ctx.raw；hostCorsHeaders/clampItemsLimit 仍可从 response.js 取',
+            },
+            {
+              name: '../../response.js',
+              importNames: ['json', 'streamJson'],
+              message:
+                'host 响应只走 ctx.raw；hostCorsHeaders/clampItemsLimit 仍可从 response.js 取',
+            },
+          ],
+          patterns: [
+            {
+              group: ['node:http', 'node:http/*'],
+              message: 'host handler 只接收 RequestContext，响应走 ctx.raw',
+            },
+            {
+              group: [
+                'lib/**',
+                '../lib/**',
+                '../../lib/**',
+                '../../../lib/**',
+                '../../../../lib/**',
+              ],
+              message:
+                'src/runtime 不得 import lib/：构建产物只能由 Node 运行时加载，源码用 #shared 或相对源码',
             },
           ],
         },

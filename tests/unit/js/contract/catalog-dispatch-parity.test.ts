@@ -6,8 +6,8 @@ import path from 'node:path'
 import { catalogPayload } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
 
-// parity gate: the human-readable catalog (runtime/catalog/data.ts) and the
-// literal Python dispatch tables (runtime/py/**) must stay in lockstep. The link
+// parity gate: the human-readable catalog (runtime/catalog/data.generated.ts) and the
+// literal Python dispatch tables (blender/python/dsh_blender_runtime/**) must stay in lockstep. The link
 // layer is config/contracts.json (family -> python table + declared extras/
 // aliases); scripts/catalog_dispatch_keys.py collects the literal dict keys with
 // the Python ast module (no import, no bpy). Host-side families and both-side
@@ -15,7 +15,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const SCRIPT = pkgPath('scripts', 'catalog_dispatch_keys.py')
 const CONTRACTS = JSON.parse(fs.readFileSync(pkgPath('config', 'contracts.json'), 'utf8'))
-const ROUTING = JSON.parse(fs.readFileSync(pkgPath('config', 'routing.json'), 'utf8'))
+const ROUTING = JSON.parse(fs.readFileSync(pkgPath('contracts', 'source', 'dispatch.json'), 'utf8'))
 const PAYLOAD = catalogPayload({ full: true }) as any
 
 interface Extraction {
@@ -102,6 +102,7 @@ afterAll(() => {
 })
 
 interface FamilyContract {
+  addr?: string
   api?: string
   table?: string
   host?: string[]
@@ -205,21 +206,23 @@ describe('catalog <-> Python dispatch parity', () => {
     for (const [name, family] of Object.entries(CONTRACTS.families) as [string, FamilyContract][]) {
       expect(family.catalogExtras, name + ' catalogExtras').toBeUndefined()
       if (family.host) continue
-      expect(typeof family.api, name).toBe('string')
-      expect(family.api, name).toMatch(/^dsh_[a-z0-9_]+_api$/)
+      expect(typeof family.addr, name).toBe('string')
+      expect(family.addr, name).toMatch(/^[a-z]+\.[a-z0-9_]+$/)
       expect(family.table, name + ' table').toBeTruthy()
       expect(CONTRACTS.pythonTables[family.table!], name + ' -> ' + family.table).toBeTruthy()
     }
   })
 
-  it('keeps config/routing.json pointed at the same per-family api and family set', () => {
+  it('keeps contracts/source/dispatch.json pointed at the same per-family address and family set', () => {
     const routingFamilies = new Set<string>()
     for (const route of ROUTING.routes as any[]) {
       routingFamilies.add(route.family)
       const family = CONTRACTS.families[route.family]
       expect(family, 'routing family ' + route.family).toBeTruthy()
       expect(family.host, 'host-side family must not have a route: ' + route.family).toBeUndefined()
-      expect(family.api, route.id).toBe(route.api)
+      // 3.1：路由只带模块地址；family 契约里的旧 api 属性名换成同一地址。
+      expect(route.api, 'routes no longer carry api attributes: ' + route.id).toBeUndefined()
+      expect(typeof route.addr, route.id).toBe('string')
     }
     const declared = [...routingFamilies, ...RoutingHostFamilies()].sort()
     expect(declared).toEqual(Object.keys(CONTRACTS.families).sort())
@@ -290,7 +293,7 @@ describe('catalog <-> Python dispatch parity', () => {
     const root = fixtureContracts({
       ghost: {
         kind: 'local-dict',
-        file: 'runtime/py/does_not_exist.py',
+        file: 'blender/python/dsh_blender_runtime/does_not_exist.py',
         function: 'ghost_dispatch',
         var: 'ops',
       },
@@ -299,21 +302,21 @@ describe('catalog <-> Python dispatch parity', () => {
     expect(run.status).toBe(1)
     const parsed = JSON.parse(run.stdout) as Extraction
     expect(parsed.errors[0]).toContain('file not found')
-    expect(parsed.errors[0]).toContain('runtime/py/does_not_exist.py')
+    expect(parsed.errors[0]).toContain('blender/python/dsh_blender_runtime/does_not_exist.py')
   })
 
   it('rejects a table that is not a literal dict', () => {
     const root = fixtureContracts({
       ghost: {
         kind: 'local-dict',
-        file: 'runtime/py/ghost.py',
+        file: 'blender/python/dsh_blender_runtime/ghost.py',
         function: 'ghost_dispatch',
         var: 'not_ops',
       },
     })
-    fs.mkdirSync(path.join(root, 'runtime', 'py'), { recursive: true })
+    fs.mkdirSync(path.join(root, 'blender', 'python', 'dsh_blender_runtime'), { recursive: true })
     fs.writeFileSync(
-      path.join(root, 'runtime', 'py', 'ghost.py'),
+      path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'ghost.py'),
       "def ghost_dispatch():\n    ops = {'a': 1}\n    return {}\n",
     )
     const run = runExtractor(root)

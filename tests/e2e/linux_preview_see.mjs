@@ -32,7 +32,7 @@ const option = (name) => {
   const index = argv.indexOf(name)
   return index >= 0 ? argv[index + 1] : ''
 }
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const exe = path.resolve(
   option('--blender') || process.env.DSH_BLENDER_EXE || '/opt/blender/blender',
 )
@@ -270,8 +270,10 @@ process.env.BLENDER_USER_CONFIG = userConfig
 process.env.TMPDIR = tempDir
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
+const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
+const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
 
 record(
@@ -304,7 +306,18 @@ function seeContext(store) {
   }
 }
 
-const app = createGatewayApp({ port })
+// The production spawn path injects DSH_HOST_ID (src/host/backend/spawn.ts).
+// This in-process Gateway needs the same identity so ensureBackend() recognises
+// its /health.gateway.hostId as the current host instead of GATEWAY_IN_USE.
+const { hostIdentity } = await import('../../lib/host/backend/host-id.js')
+process.env.DSH_HOST_ID = hostIdentity()
+
+const app = buildGatewayApp({
+  runtime: createRuntimeEnv(),
+  port,
+  host: '127.0.0.1',
+  homeLayout: ensureHomeLayout(),
+})
 const caller = {
   hostId: 'e2e-linux-host',
   dshSessionId: 'e2e-linux-session',
@@ -316,10 +329,8 @@ let session = null
 let stopped = false
 const startedAt = Date.now()
 try {
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(port, '127.0.0.1', () => resolve(true))
-  })
+  const startResult = await app.start()
+  if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const registry = app.sessionRegistry
   const capability = registry.display()
@@ -332,14 +343,7 @@ try {
       JSON.stringify(capability.missing),
   )
 
-  const noConsent = await registry.start(caller)
-  record(
-    'start without a consent token is refused before spawning',
-    noConsent.ok === false && noConsent.code === 'consent_required',
-    String(noConsent.code || ''),
-  )
-  const consent = registry.issueConsent(caller)
-  const started = await registry.start(caller, { consentToken: consent.consentToken })
+  const started = await registry.start(caller)
   record(
     'virtual-gui start returned a ready Linux session',
     started.ok === true && !!started.session,
@@ -398,6 +402,14 @@ try {
 
   const pngs = []
   const see = await executeSee(seeContext(pngs), port, { aspect: '16:9', max_size: 1024 }, session)
+  // Temporary failure diagnostics: the Gateway ownership and the last backend
+  // failure explain whether a failed see is transport or view-path related.
+  const healthDiag = await fetch('http://127.0.0.1:' + String(port) + '/health')
+    .then((r) => r.json())
+    .catch((e) => ({ error: String(e) }))
+  const { getLastBackendFailure } = await import('../../lib/host/backend/index.js')
+  console.log('DSH_DIAG health.gateway=' + JSON.stringify(healthDiag.gateway))
+  console.log('DSH_DIAG lastBackendFailure=' + JSON.stringify(getLastBackendFailure()))
   record(
     'blender_see returned a GUI PNG through the Gateway',
     pngs.length === 1 && pngs[0].length > 1000 && !!see.image,

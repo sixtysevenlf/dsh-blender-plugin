@@ -420,7 +420,7 @@ describe('lossless：成功回执无损', () => {
 
 // ───────────────────────────── session 门 ─────────────────────────────
 // fake backend 默认返回一个 ready user-gui 会话；这里显式把 /lease list 改成空，
-// 验证 py/see 在没有 ready 会话时给出决策请求，而不是启动 Blender 或转 headless。
+// 验证 blender_py/blender_see 在没有 ready 会话时给出决策请求，而不是启动 Blender 或转 headless。
 const NO_SESSION_HANDLER = () => ({
   status: 200,
   headers: { 'content-type': 'application/json' },

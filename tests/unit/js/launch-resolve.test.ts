@@ -1,3 +1,4 @@
+import { testConfig } from '../../helpers/config.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // split launch.ts into launch/resolve.ts. These tests exercise the
@@ -7,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   cfg: { launchAgentUrl: '' } as Record<string, unknown>,
 }))
-vi.mock('../../../runtime/config.js', () => ({ CFG: h.cfg, winToWsl: (p: string) => p }))
 
 import {
   ADDON_NAME_HINTS,
@@ -57,7 +57,7 @@ describe('addon name hints', () => {
     expect(LAUNCH_BOOT_PY).toContain('getattr(mod, "ADDON_VERSION", None)')
     expect(LAUNCH_BOOT_PY).toContain('bpy.context.preferences.addons.keys()')
     expect(LAUNCH_BOOT_PY).toContain('bl_ext.*.dsh_blender_bridge')
-    expect(LAUNCH_BOOT_PY).toContain('protocol == 12')
+    expect(LAUNCH_BOOT_PY).toContain('protocol == 13')
   })
 })
 
@@ -66,9 +66,23 @@ describe('tryLaunchAgent (windows launch agent handshake)', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const steps: string[] = []
-    await expect(tryLaunchAgent({}, steps, base)).resolves.toBeNull()
+    await expect(
+      tryLaunchAgent(
+        {},
+        steps,
+        base,
+        testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+      ),
+    ).resolves.toBeNull()
     h.cfg.launchAgentUrl = 'off'
-    await expect(tryLaunchAgent({}, steps, base)).resolves.toBeNull()
+    await expect(
+      tryLaunchAgent(
+        {},
+        steps,
+        base,
+        testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+      ),
+    ).resolves.toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(steps).toEqual([])
   })
@@ -78,7 +92,14 @@ describe('tryLaunchAgent (windows launch agent handshake)', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const steps: string[] = []
-    await expect(tryLaunchAgent({ interop: true }, steps, base)).resolves.toBeNull()
+    await expect(
+      tryLaunchAgent(
+        { interop: true },
+        steps,
+        base,
+        testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+      ),
+    ).resolves.toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -89,14 +110,28 @@ describe('tryLaunchAgent (windows launch agent handshake)', () => {
       'fetch',
       vi.fn(async () => jsonResponse({}, false)),
     )
-    await expect(tryLaunchAgent({}, steps, base)).resolves.toBeNull()
+    await expect(
+      tryLaunchAgent(
+        {},
+        steps,
+        base,
+        testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+      ),
+    ).resolves.toBeNull()
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
         throw new Error('ECONNREFUSED')
       }),
     )
-    await expect(tryLaunchAgent({}, steps, base)).resolves.toBeNull()
+    await expect(
+      tryLaunchAgent(
+        {},
+        steps,
+        base,
+        testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+      ),
+    ).resolves.toBeNull()
     expect(steps).toEqual([])
   })
 
@@ -117,6 +152,7 @@ describe('tryLaunchAgent (windows launch agent handshake)', () => {
       { file: 'D:/x.blend', force: 1, exe: 'D:/blender.exe' },
       steps,
       base,
+      testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
     )
     expect(out).toMatchObject({
       ok: true,
@@ -148,7 +184,12 @@ describe('tryLaunchAgent (windows launch agent handshake)', () => {
       }),
     )
     const steps: string[] = []
-    const out = await tryLaunchAgent({ file: null }, steps, base)
+    const out = await tryLaunchAgent(
+      { file: null },
+      steps,
+      base,
+      testConfig({ launchAgentUrl: String(h.cfg.launchAgentUrl || '') }),
+    )
     expect(out).toMatchObject({
       ok: false,
       dispatched: true,

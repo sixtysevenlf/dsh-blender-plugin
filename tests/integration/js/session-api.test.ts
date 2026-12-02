@@ -75,13 +75,12 @@ describe('Gateway session API', () => {
     expect((who.json.sessions as unknown[]).length).toBe(1)
   })
 
-  it('issues a one-time consent token through the internal session action', async () => {
+  it('rejects the removed consent action as unknown', async () => {
     const { backend } = await setup()
     const consent = await backend.post('/lease', { action: 'consent' }, main)
-    expect(consent.status).toBe(200)
-    expect(typeof consent.json.consentToken).toBe('string')
-    expect(String(consent.json.consentToken).length).toBeGreaterThan(20)
-    expect(Number(consent.json.expiresAt)).toBeGreaterThan(Date.now())
+    expect(consent.status).toBe(400)
+    expect(consent.json.code).toBe('invalid_params')
+    expect(consent.json.consentToken).toBeUndefined()
   })
 
   it('refuses an unnamed attach when two instances are ready', async () => {
@@ -209,6 +208,41 @@ describe('Gateway session API', () => {
     expect(allowed.status).toBe(200)
   })
 
+  it('only lets the blocked agent clear its human_modified conflict', async () => {
+    const { backend, addons } = await setup()
+    const attached = await backend.post('/lease', { action: 'attach' }, main)
+    const sessionId = String(attached.json.session.id)
+    await backend.post('/lease', { action: 'attach' }, sub)
+    addons[0]!.sendEvent('human_edit', {
+      instanceId: 'inst-1',
+      objects: [{ kind: 'object', name: 'Cube', revision: 2 }],
+      collections: [],
+    })
+    await waitFor(async () => {
+      const who = await backend.get('/who', main)
+      return who.json.sessions?.[0]?.humanModified?.objects?.[0]?.name === 'Cube'
+    })
+    const blocked = await backend.post(
+      '/act',
+      { code: 'print(1)', write_scope: 'object:Cube', sessionId },
+      main,
+    )
+    expect(blocked.json.code).toBe('human_modified')
+    // A bystander from the same DSH session must not clear the writer's conflict.
+    const bystander = await backend.post(
+      '/lease',
+      { action: 'mark_read', sessionId, scopes: ['object:Cube'] },
+      sub,
+    )
+    expect(bystander.json.cleared).toBe(0)
+    const own = await backend.post(
+      '/lease',
+      { action: 'mark_read', sessionId, scopes: ['object:Cube'] },
+      main,
+    )
+    expect(own.json.cleared).toBe(1)
+  })
+
   it('records presence views without changing the scene', async () => {
     const { backend } = await setup()
     await backend.post('/lease', { action: 'attach' }, main)
@@ -242,12 +276,15 @@ describe('Gateway session API', () => {
     await waitFor(async () =>
       addons[0]!.requests.some(
         (request) =>
-          request.type === 'execute_code' &&
-          String(request.params.code || '').includes('set_presence'),
+          request.type === 'get_viewport_screenshot' && typeof request.params.presence === 'string',
       ),
     )
-    const push = addons[0]!.requests.find((request) => request.type === 'execute_code')!
-    expect(String(push.params.code)).toContain('presence_draw')
+    const pushes = addons[0]!.requests.filter(
+      (request) =>
+        request.type === 'get_viewport_screenshot' && typeof request.params.presence === 'string',
+    )
+    const snapshot = JSON.parse(String(pushes[pushes.length - 1]!.params.presence))
+    expect(snapshot.agents[0].selected).toContain('object:Cube')
   })
 
   it('4.8 holds the Python lock for the holder and reports py_busy to other agents', async () => {
@@ -271,6 +308,7 @@ describe('Gateway session API', () => {
     await addon.ready
     closers.push(() => addon.close())
     expect((await backend.post('/lease', { action: 'attach' }, main)).status).toBe(200)
+    expect((await backend.post('/lease', { action: 'attach' }, sub)).status).toBe(200)
 
     const first = backend.post('/act', { code: 'print(1)', py: true }, main)
     await waitFor(async () =>
@@ -297,6 +335,7 @@ describe('Gateway session API', () => {
     const { backend, addons } = await setup()
     const attached = await backend.post('/lease', { action: 'attach' }, main)
     const sessionId = String(attached.json.session.id)
+    expect((await backend.post('/lease', { action: 'attach' }, sub)).status).toBe(200)
     expect((await backend.post('/txn', { op: 'list' }, sub)).status).toBe(200)
 
     const denied = await backend.post('/txn', { op: 'restore', args: { label: 's' } }, sub)
@@ -326,14 +365,7 @@ describe('Gateway session API', () => {
   it('5.15 keeps virtual-gui off when the feature gate is closed, without spawning anything', async () => {
     const { backend } = await setup(undefined, { DSH_BLENDER_VIRTUAL_GUI: 'off' })
     const before = await backend.get('/status')
-    const consent = await backend.post('/lease', { action: 'consent' }, main)
-    expect(consent.status).toBe(200)
-    const token = String(consent.json.consentToken)
-    const started = await backend.post(
-      '/lease',
-      { action: 'start', kind: 'virtual-gui', consentToken: token },
-      main,
-    )
+    const started = await backend.post('/lease', { action: 'start', kind: 'virtual-gui' }, main)
     expect(started.status).toBeGreaterThanOrEqual(400)
     expect(started.json.code).toBe('feature_disabled')
     expect(started.json.stage).toBe('config')

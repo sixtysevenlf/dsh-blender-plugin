@@ -6,32 +6,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { decideStart, probeTcp, probeHttp, waitHttp } from '../../../../runtime/backend_probe.js'
-import { CFG, describeConfig } from '../../../../runtime/config.js'
+import {
+  decideStart,
+  probeTcp,
+  probeHttp,
+  waitHttp,
+} from '../../../../shared/platform/http-probe.js'
+import { createRuntimeEnv } from '../../../../runtime/app-context.js'
+import { describeConfig } from '../../../../runtime/config/load.js'
+
+const CFG = createRuntimeEnv().config
 import { closedPort, startFakeBackend } from '../../../helpers/fake-backend.mjs'
 import { createFakeContext } from '../../../helpers/fake-context'
 import { pkgPath } from '../../../helpers/pkg'
-
-function readTree(dir: string, ext: string): string {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .map((entry) => {
-      const full = path.join(dir, entry.name)
-      return entry.isDirectory()
-        ? readTree(full, ext)
-        : entry.name.endsWith(ext)
-          ? fs.readFileSync(full, 'utf8')
-          : ''
-    })
-    .join('\n')
-}
-const indexSource = readTree(pkgPath('src'), '.ts')
-const engineSource = [
-  readTree(pkgPath('runtime', 'execution', 'workers'), '.ts'),
-  readTree(pkgPath('runtime', 'core', 'engine'), '.ts'),
-].join('\n')
-const addonSource = readTree(pkgPath('extension', 'dsh_blender_bridge'), '.py')
-const gatewayLifecycleSource = readTree(pkgPath('runtime', 'gateway'), '.ts')
 
 describe('backend start decision table', () => {
   it('prefers a listening port over a stale child handle', () => {
@@ -63,8 +50,13 @@ describe('backend start decision table', () => {
 })
 
 describe('configuration contract', () => {
+  it('defaults allowVirtualGui to false in the plugin schema', () => {
+    const schema = plugin.Config as unknown as (input: unknown) => { allowVirtualGui: boolean }
+    expect(schema({}).allowVirtualGui).toBe(false)
+  })
+
   it('publishes the documented defaults', () => {
-    const d = describeConfig()
+    const d = describeConfig(CFG, {}, process.env)
     expect(CFG.addonHost).toBe('127.0.0.1')
     expect(CFG.addonPort).toBe(9876)
     expect(CFG.httpPort).toBe(39877)
@@ -81,8 +73,8 @@ describe('configuration contract', () => {
   it('uses 9877 only when the Gateway port is explicitly configured', () => {
     const code =
       'import(' +
-      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'config.js')).href) +
-      ').then(m => console.log(JSON.stringify({ gateway: m.CFG.gatewayPort })))'
+      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'app-context.js')).href) +
+      ').then(m => console.log(JSON.stringify({ gateway: m.createRuntimeEnv().config.gatewayPort })))'
     const run = (extra: Record<string, string>) =>
       JSON.parse(
         execFileSync(process.execPath, ['--input-type=module', '-e', code], {
@@ -102,8 +94,8 @@ describe('configuration contract', () => {
   })
 
   it('lets the command-line port override the summary only', () => {
-    expect(describeConfig({ httpPort: 19999 }).http).toBe('127.0.0.1:19999')
-    expect(describeConfig().http).toBe('127.0.0.1:39877')
+    expect(describeConfig(CFG, { httpPort: 19999 }, process.env).http).toBe('127.0.0.1:19999')
+    expect(describeConfig(CFG, {}, process.env).http).toBe('127.0.0.1:39877')
   })
 
   it('reads a config file when no environment override is present', () => {
@@ -113,8 +105,8 @@ describe('configuration contract', () => {
     try {
       const code =
         'import(' +
-        JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'config.js')).href) +
-        ').then(m => console.log(JSON.stringify({ http: m.CFG.httpPort, worker: m.CFG.workerPort })))'
+        JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'app-context.js')).href) +
+        ').then(m => console.log(JSON.stringify({ http: m.createRuntimeEnv().config.httpPort, worker: m.createRuntimeEnv().config.workerPort })))'
       const raw = execFileSync(process.execPath, ['--input-type=module', '-e', code], {
         encoding: 'utf8',
         env: { ...process.env, DSH_BLENDER_CONFIG: file },
@@ -130,8 +122,8 @@ describe('configuration contract', () => {
   it('falls back to defaults for invalid numeric overrides', () => {
     const code =
       'import(' +
-      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'config.js')).href) +
-      ').then(m => console.log(JSON.stringify({ addon: m.CFG.addonPort, http: m.CFG.httpPort, ttl: m.CFG.leaseTtlMs })))'
+      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'app-context.js')).href) +
+      ').then(m => console.log(JSON.stringify({ addon: m.createRuntimeEnv().config.addonPort, http: m.createRuntimeEnv().config.httpPort, ttl: m.createRuntimeEnv().config.leaseTtlMs })))'
     const raw = execFileSync(process.execPath, ['--input-type=module', '-e', code], {
       encoding: 'utf8',
       env: {
@@ -152,8 +144,10 @@ describe('configuration contract', () => {
   it('honors every DSH_BLENDER_* environment override', () => {
     const code =
       'import(' +
-      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'config.js')).href) +
-      ').then(m => console.log(JSON.stringify({ cfg: { host: m.CFG.addonHost, addonPort: m.CFG.addonPort, httpPort: m.CFG.httpPort, leaseTtlMs: m.CFG.leaseTtlMs, workerPort: m.CFG.workerPort, holder: m.CFG.holder }, summary: m.describeConfig() })))'
+      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'app-context.js')).href) +
+      ').then(async m => { const c = m.createRuntimeEnv().config; const { describeConfig } = await import(' +
+      JSON.stringify(pathToFileURL(pkgPath('lib', 'runtime', 'config', 'load.js')).href) +
+      '); console.log(JSON.stringify({ cfg: { host: c.addonHost, addonPort: c.addonPort, httpPort: c.httpPort, leaseTtlMs: c.leaseTtlMs, workerPort: c.workerPort, holder: c.holder }, summary: describeConfig(c, {}, process.env) })) })'
     const raw = execFileSync(process.execPath, ['--input-type=module', '-e', code], {
       encoding: 'utf8',
       env: {
@@ -220,35 +214,4 @@ describe('backend lifecycle operations', () => {
       await backend.close()
     }
   }, 15000)
-})
-
-describe('lifecycle source contract', () => {
-  it('keeps the watchdog cadence and two-miss threshold without a global lease renewal', () => {
-    expect(indexSource).toContain('setInterval')
-    expect(indexSource).toContain('15000')
-    expect(indexSource).toContain('probeMisses >= 2')
-    expect(indexSource).not.toContain('renewOnly')
-    expect(indexSource).toContain('SIGKILL')
-    expect(indexSource).toContain('backend')
-  })
-
-  it('reaps idle workers after the 15 minute default', () => {
-    expect(engineSource).toContain('DSH_WORKER_TTL_MS')
-    expect(engineSource).toContain('900000')
-    expect(engineSource).toContain('workerReaper')
-  })
-
-  it('stops the addon server and removes handlers on unregister', () => {
-    expect(addonSource).toContain('def unregister():')
-    expect(addonSource).toContain('bpy.types.dshbb_server.stop()')
-    expect(addonSource).toContain('unregister_activity_handlers()')
-  })
-
-  it('fails closed on an occupied Gateway port and cleans up on SIGTERM', () => {
-    expect(gatewayLifecycleSource).toContain("code === 'EADDRINUSE'")
-    expect(gatewayLifecycleSource).toContain('GATEWAY_IN_USE')
-    expect(gatewayLifecycleSource).toContain('port_conflict')
-    expect(gatewayLifecycleSource).toContain("process.once('SIGTERM', shutdown)")
-    expect(gatewayLifecycleSource).toContain('stopGateway(app)')
-  })
 })

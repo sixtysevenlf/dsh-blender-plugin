@@ -26,11 +26,11 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - **视觉验收与交付门。** 同机位对比渲染与参考图，输出带裁剪和量测的缺陷报告，跑缺陷注入评估；门不是 pass 就拦住交付。
 - **自动化与长任务。** `blender_run` 提交渲染或无头作业后立即返回 job id；参数搜索与批量校验在 GUI 会话里通过 `blender_op` 执行。两者都不会全程占用 GUI。
 - **原生选中。** 在 Blender 里选中物体或集合，一键送进当前 DSH 草稿。
-- **dsh-TUI 里也能用。** 在 dsh-TUI 里，Blender 选中会以上下文 chip 的形式挂到下一条消息上；页脚显示 Blender 通道状态（连接 / AI 暂停 / 渲染 / 作业）；`@` 可以提及场景里的对象、材质和集合；`/blender status|doctor|jobs` 不经过模型直接查状态。这些都要 dsh-TUI 提供对应接缝，没有就自动不启用。
+- **dsh-TUI 里也能用。** 在 dsh-TUI 里，Blender 选中会以上下文 chip 的形式挂到下一条消息上；页脚显示 Blender 通道状态（连接 / AI 暂停 / 渲染 / 作业）；`@` 可以提及场景里的对象、材质和集合；`/blender status|doctor|jobs|presence` 不经过模型直接查状态或列出哪些 agent 观察过 Blender。这些都要 dsh-TUI 提供对应接缝，没有就自动不启用。
 
 ## 快速开始
 
-**先做这一步：安装随包 addon。** 用本仓库提供的 **extension/dsh_blender_bridge.zip**，它必须是你唯一的 Blender 侧 agent 桥：不要安装或启用 `MCP for Blender`、`blender_mcp` 或任何自带 socket 服务的同类 addon（旧 MCP 桥仍监听 127.0.0.1:9876；3.1 本仓 addon 只主动外连，不占入站端口，但两个 Blender 侧 agent 桥会互相干扰）。无关的普通 addon（建模、材质、渲染、资产库）不受影响。请先在 Blender 里安装并启用它，再做后面的步骤。如果按下面安装后仍然用不了，先回来检查是不是这个 addon、有没有启用、有没有 Connect。
+**先做这一步：安装随包 addon。** 用本仓库提供的 **blender/addon/dsh_blender_bridge.zip**，它必须是你唯一的 Blender 侧 agent 桥：不要安装或启用 `MCP for Blender`、`blender_mcp` 或任何自带 socket 服务的同类 addon（旧 MCP 桥仍监听 127.0.0.1:9876；3.1 本仓 addon 只主动外连，不占入站端口，但两个 Blender 侧 agent 桥会互相干扰）。无关的普通 addon（建模、材质、渲染、资产库）不受影响。请先在 Blender 里安装并启用它，再做后面的步骤。如果按下面安装后仍然用不了，先回来检查是不是这个 addon、有没有启用、有没有 Connect。
 
 ### 前置条件
 
@@ -94,7 +94,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 1. **先安装随包 addon。**
 
-   从本仓库的 extension/ 目录下载 **extension/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:39877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
+   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:39877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
 
    只能用这个 addon 作为 agent 桥。若已启用 `MCP for Blender` / `blender_mcp`（或其他 Blender 侧 agent 桥），停用它即可，不必卸载；其他 addon 可以留着。如果后面的安装用不了，先回来检查这一步。
 
@@ -146,12 +146,12 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 ## 工具
 
-插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（34 family / 228 op）里，所以工具面保持很小。
+插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（36 family / 239 op）里，所以工具面保持很小。
 
 | 工具 | 它能给你什么 |
 |---|---|
 | blender_session | GUI 会话生命周期与归属：list/status/doctor、attach、claim/release、写作用域 grant/revoke、暂停状态、presence，以及 `action=txn` 快照/标记回滚。Blender 与 Gateway 由宿主管理。 |
-| blender_op | 能力目录（`op="catalog"`，34 family / 228 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
+| blender_op | 能力目录（`op="catalog"`，36 family / 239 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
 | blender_py | 在已 attach 的 GUI 会话里执行 Python，内核跨调用保留；`see=true` 顺带回一帧。仅 GUI，没有无头回退。 |
 | blender_see | 仅用于 GUI 取帧：`viewpoint=viewport|camera|custom`、`mode=frame|sequence`，固定宽高比分档。相机动画与批量渲染走 `blender_run(kind="render")`。 |
 | blender_run | 唯一作业入口：`action=submit` 配 `kind=render|headless` 立即返回 job id；`status/wait/collect/cancel/list` 管理作业；`action=tune` 管渲染性能。 |
@@ -159,9 +159,15 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 3.0 的旧工具名不再注册；迁移表见 [MIGRATIONS.md](../../MIGRATIONS.md) §0.3.
 
+## Agent 观察视锥
+
+每次 `blender_see` 成功后，Gateway 会把这次观察的位姿、投影矩阵和宽高冻结进 presence；用户之后移动视口，视锥仍停在 agent 当时看的位置。Blender 视口里画蓝色视锥和短号标签（默认用 A 加数字的短号），N 面板的 Agent Presence 区域可以改颜色、切换按 agent 配色、显示/隐藏短号，并逐行隐藏某个视锥。短号只用于显示，后端身份是稳定哈希。
+
+DSH Web 客户端在右侧栏提供 Blender Presence 标签页（右侧栏引导页也有入口），列出每个 agent 的短号、最近活动和观察方式；在输入框执行 `/blender-presence` 可打开该标签页，不会提交消息。`full=true` 的整窗口截图没有独立观察位姿，只在 Blender 状态栏短暂提示，不覆盖上一次视锥。
+
 ## 虚拟显示（virtual-gui）
 
-Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI。Windows 在 V0 验收后默认 `auto`；Linux 是需要显式开启的 preview。缺依赖时绝不静默启动：`blender_session start kind=virtual-gui` 返回 `stage=config` 和确切安装命令，`/blender doctor --fix`（或 addon 偏好设置按钮）只执行同一份安装计划。一键安装仅限 Ubuntu 22.04/24.04 与 Debian 12 的 `xvfb`（走 `pkexec`）；VirtualGL 必须来自官方仓库，GPU 驱动只检测不安装，不支持的平台给手动命令。详见 [配置参考 §5.7](../配置参考.md)。
+Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI。Windows 在 V0 验收后默认 `auto`；Linux 是需要显式开启的 preview。agent 启动仍默认被拒绝：插件配置 `allowVirtualGui` 默认 `false`，人类需在 DSH Blender Presence 标签页打开开关（开关只在当前 DSH 进程生效，重载后回到配置值）；该标签页同时显示已连接的 user-gui Blender 数量。缺依赖时绝不静默启动：`blender_session start kind=virtual-gui` 返回 `stage=config` 和确切安装命令，`/blender doctor --fix`（或 addon 偏好设置按钮）只执行同一份安装计划。一键安装仅限 Ubuntu 22.04/24.04 与 Debian 12 的 `xvfb`（走 `pkexec`）；VirtualGL 必须来自官方仓库，GPU 驱动只检测不安装，不支持的平台给手动命令。详见 [配置参考 §5.7](../配置参考.md)。
 
 ## 文档
 
@@ -185,7 +191,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 | 另一个会话正在写同一个场景 | 用 `blender_session(action="grant", scopes=...)` 声明写作用域，或 attach 另一个 GUI 会话；并行作业走 `blender_run` 即可。 |
 | 还在启用旧 MCP for Blender / blender_mcp | 停用它（不必卸载），改用随包的 DSH Blender Bridge addon；3.1 桥主动外连不占端口，但两个 agent 桥会互相干扰；旧 MCP 桥仍监听 127.0.0.1:9876。 |
 | 图生成了但没附上 | 升级到最新构建（已包含 Windows 路径修复）；仍不行就直接打开返回的路径。 |
-| 按下面步骤装完还是用不了 | 先检查 addon：只支持 extension/dsh_blender_bridge.zip，并且必须启用、必须 Connect。 |
+| 按下面步骤装完还是用不了 | 先检查 addon：只支持 blender/addon/dsh_blender_bridge.zip，并且必须启用、必须 Connect。 |
 
 ## 开发
 
@@ -197,7 +203,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 - Python 测试需要装有 `pytest` 的虚拟环境（virtualenv，由 `npm run setup:dev` 创建）。测试会自动探测
   `.venv`；需要换解释器时用 `PYTHON` 指向别处（Windows 另设 `PYTHONIOENCODING=utf-8`、
   `PYTHONUTF8=1`）；测试直接导入 TypeScript 源码。
-- 命令的唯一事实源（构建、typecheck、测试、lint、打包）见
+- 完整门禁是 `npm run gate`（exit 0 通过、1 失败、3 阻塞）。命令的唯一事实源（构建、typecheck、测试、lint、打包）见
   [`AGENTS.md` §1](../../AGENTS.md#1-commands-single-source)；`lib/` 由 `src/` 重新构建，不要手改。
 - 测试分层、fixture 与各层命令：[`tests/README.md`](../../tests/README.md)。
 - 贡献流程：[English CONTRIBUTING](../../CONTRIBUTING.md) · [中文 CONTRIBUTING](./CONTRIBUTING.md)。
@@ -210,7 +216,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 ## 许可
 
 DSH 宿主插件本体为 BSD-3-Clause（见仓库根 [LICENSE](../../LICENSE)）。随包的 Blender 扩展位于
-[`extension/`](../../extension/)，按 GPL-3.0-or-later 分发（见 [extension/LICENSE](../../extension/LICENSE)），
+[`blender/addon/`](../../blender/addon/)，按 GPL-3.0-or-later 分发（见 [blender/addon/LICENSE](../../blender/addon/LICENSE)），
 并包含源自 [ahujasid/blender-mcp](https://github.com/ahujasid/blender-mcp) 的 MIT 代码；其版权与 MIT 声明保留在
-[extension/NOTICE](../../extension/NOTICE)。随包建模 skill 为 MIT；见 skills/blender-modeling/LICENSE 与 NOTICE.md。
+[blender/addon/NOTICE](../../blender/addon/NOTICE)。随包建模 skill 为 MIT；见 skills/blender-modeling/LICENSE 与 NOTICE.md。
 Blender 是 Blender Foundation 的商标。

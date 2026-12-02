@@ -1,7 +1,7 @@
 {
   "schema": "dsh-behavior-matrix/1",
-  "generatedAt": "2026-11-08T01:52:52.775Z",
-  "node": "v24.18.0",
+  "generatedAt": "2026-11-22T18:06:02.490Z",
+  "node": "v24.14.0",
   "pluginVersion": "3.1.0-alpha.1",
   "generatedBy": "node scripts/check-behavior-matrix.mjs --generate",
   "generators": {
@@ -77,7 +77,7 @@
         "tool": "blender_see",
         "aspect": "success",
         "status": "PASS",
-        "evidence": "SEE viewport · 1024x576 · 15ms · 70B · hash 3766854d · 场景与用户视口均未改动"
+        "evidence": "SEE viewport · 1024x576 · 3ms · 70B · hash 3766854d · 场景与用户视口均未改动"
       },
       {
         "tool": "blender_run",
@@ -89,7 +89,7 @@
         "tool": "blender_inspect",
         "aspect": "success",
         "status": "PASS",
-        "evidence": "INSPECT help · 2 个可执行只读命令（另有 1 个内部传输命令不列出、不可执行） · 场景 Scene"
+        "evidence": "INSPECT help · 1 个可执行只读命令 · 1 个被 gate 关闭（另有 1 个内部传输命令不列出、不可执行） · 场景 Scene"
       },
       {
         "tool": "blender_session",
@@ -131,13 +131,13 @@
         "tool": "blender_session",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: 后端不可用（127.0.0.1:13253）"
+        "evidence": "resolve: 后端不可用（127.0.0.1:55186）"
       },
       {
         "tool": "blender_op",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13255）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55189）"
       },
       {
         "tool": "blender_py",
@@ -149,19 +149,19 @@
         "tool": "blender_see",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Blender 未附着：没有 ready 的 GUI 会话（不会自动启动 Blender 或转 headless）"
+        "evidence": "resolve: session list 失败 · Gateway 不可达 · TypeError: fetch failed"
       },
       {
         "tool": "blender_run",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13261）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55196）"
       },
       {
         "tool": "blender_inspect",
         "aspect": "backendUnreachable",
         "status": "PASS",
-        "evidence": "resolve: Gateway 不可用（127.0.0.1:13263）"
+        "evidence": "resolve: Gateway 不可用（127.0.0.1:55199）"
       },
       {
         "tool": "blender_session",
@@ -386,7 +386,7 @@
         "route": "/health",
         "aspect": "normal",
         "status": "PASS",
-        "evidence": "200 application/json · ok=true lease.active=false backend.pid=43856"
+        "evidence": "200 application/json · ok=true lease.active=false backend.pid=31592"
       },
       {
         "route": "/status",
@@ -398,7 +398,7 @@
         "route": "/doctor",
         "aspect": "normal",
         "status": "PASS",
-        "evidence": "200 application/json · ok=true config.http=127.0.0.1:13272"
+        "evidence": "200 application/json · ok=true config.http=127.0.0.1:57061"
       },
       {
         "route": "/launch",
@@ -1325,7 +1325,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.CoreCommands.get_scene_info",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.CoreCommands.get_scene_info",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1335,7 +1335,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.scene.world.WorldSnapshotCommands.get_world_state_snapshot",
+        "handler": "blender.addon.dsh_blender_bridge.commands.scene.world.WorldSnapshotCommands.get_world_state_snapshot",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1345,7 +1345,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.CoreCommands.get_addon_info",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.CoreCommands.get_addon_info",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1357,7 +1357,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.CoreCommands.get_object_info",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.CoreCommands.get_object_info",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1370,7 +1370,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.screenshot.ScreenshotCommands.get_viewport_screenshot",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.screenshot.ScreenshotCommands.get_viewport_screenshot",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1382,7 +1382,7 @@
         "gate": null,
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.CoreCommands.execute_code",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.CoreCommands.execute_code",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1394,7 +1394,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.describe.DescribeCommands.describe_node_type",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.describe.DescribeCommands.describe_node_type",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1406,7 +1406,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.core.bpy_lookup.BpyApiLookupCommands.bpy_api_lookup",
+        "handler": "blender.addon.dsh_blender_bridge.commands.core.bpy_lookup.BpyApiLookupCommands.bpy_api_lookup",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1416,7 +1416,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.activity.ActivityCommands.get_activity_state",
+        "handler": "blender.addon.dsh_blender_bridge.commands.activity.ActivityCommands.get_activity_state",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1426,7 +1426,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.selection.SelectionCommands.get_selection",
+        "handler": "blender.addon.dsh_blender_bridge.commands.selection.SelectionCommands.get_selection",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1438,7 +1438,7 @@
         "gate": null,
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.selection.SelectionCommands.send_selection_to_dsh",
+        "handler": "blender.addon.dsh_blender_bridge.commands.selection.SelectionCommands.send_selection_to_dsh",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1450,7 +1450,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.selection.SelectionCommands.get_collections",
+        "handler": "blender.addon.dsh_blender_bridge.commands.selection.SelectionCommands.get_collections",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1463,7 +1463,7 @@
         "gate": null,
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.selection.SelectionCommands.send_collection_to_dsh",
+        "handler": "blender.addon.dsh_blender_bridge.commands.selection.SelectionCommands.send_collection_to_dsh",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1473,7 +1473,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.get_polyhaven_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.get_polyhaven_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1483,7 +1483,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.hyper3d.client.Hyper3DClientMixin.get_hyper3d_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.hyper3d.client.Hyper3DClientMixin.get_hyper3d_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1493,7 +1493,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.get_sketchfab_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.get_sketchfab_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1503,7 +1503,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.polypizza.client.PolypizzaClientMixin.get_polypizza_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.polypizza.client.PolypizzaClientMixin.get_polypizza_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1513,7 +1513,7 @@
         "gate": null,
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.hunyuan.client.HunyuanClientMixin.get_hunyuan3d_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.hunyuan.client.HunyuanClientMixin.get_hunyuan3d_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1525,7 +1525,7 @@
         "gate": "dshbb_use_polyhaven",
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.get_polyhaven_categories",
+        "handler": "blender.addon.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.get_polyhaven_categories",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1537,7 +1537,7 @@
         "gate": "dshbb_use_polyhaven",
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.search_polyhaven_assets",
+        "handler": "blender.addon.dsh_blender_bridge.commands.assets_polyhaven.PolyHavenCommands.search_polyhaven_assets",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1549,7 +1549,7 @@
         "gate": "dshbb_use_hyper3d",
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.hyper3d.poll.Hyper3DPollCommands.poll_rodin_job_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.hyper3d.poll.Hyper3DPollCommands.poll_rodin_job_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1561,7 +1561,7 @@
         "gate": "dshbb_use_sketchfab",
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.search_sketchfab_models",
+        "handler": "blender.addon.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.search_sketchfab_models",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1573,7 +1573,7 @@
         "gate": "dshbb_use_sketchfab",
         "pause_safe": true,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.get_sketchfab_model_preview",
+        "handler": "blender.addon.dsh_blender_bridge.commands.sketchfab.client.SketchfabClientMixin.get_sketchfab_model_preview",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1585,7 +1585,7 @@
         "gate": "dshbb_use_polypizza",
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.polypizza.client.PolypizzaClientMixin.search_polypizza_models",
+        "handler": "blender.addon.dsh_blender_bridge.commands.polypizza.client.PolypizzaClientMixin.search_polypizza_models",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       },
       {
@@ -1597,14 +1597,14 @@
         "gate": "dshbb_use_hunyuan3d",
         "pause_safe": false,
         "catalog": "catalog",
-        "handler": "extension.dsh_blender_bridge.commands.hunyuan.poll.HunyuanPollCommands.poll_hunyuan_job_status",
+        "handler": "blender.addon.dsh_blender_bridge.commands.hunyuan.poll.HunyuanPollCommands.poll_hunyuan_job_status",
         "envelope": "flat success {status:success,result} / error {status:error,message}"
       }
     ]
   },
   "behaviorMatrix": {
-    "total": 324,
-    "covered": 322,
+    "total": 335,
+    "covered": 333,
     "planned": 0,
     "exempt": 2
   }

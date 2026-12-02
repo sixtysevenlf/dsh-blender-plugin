@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { createPlanDispatch, type PlanDispatchDeps } from '../../../runtime/core/plan-dispatch.js'
 
 const { spawnSyncMock } = vi.hoisted(() => ({ spawnSyncMock: vi.fn() }))
@@ -16,15 +17,13 @@ const rec = (value: unknown): Record<string, unknown> => value as Record<string,
 function makeDeps(over: Partial<PlanDispatchDeps> = {}) {
   const addonSend = vi.fn(async (..._args: unknown[]) => loop({ ok: true }))
   const deps: PlanDispatchDeps = {
+    kernelBootstrap: 'K = 1',
+    paths: createRuntimeEnv().paths,
     RENDER_FLAG_WSL: 'D:/flags/render.flag',
+    RENDER_FLAG_WIN: 'D:/flags/render_state.json',
     RENDER_STALE_MS: 120000,
     addon: { send: addonSend } as unknown as PlanDispatchDeps['addon'],
     clearRenderFlag: vi.fn(() => true),
-    ensurePerf: vi.fn(async () => undefined),
-    ensureQc: vi.fn(async () => undefined),
-    ensureRenderGuard: vi.fn(async () => undefined),
-    ensureRunner: vi.fn(async () => undefined),
-    ensureView: vi.fn(async () => undefined),
     loopBoard: vi.fn(async () => ({ best: null, board: [] })),
     loopExport: vi.fn(async () => ({ ok: true })),
     loopStart: vi.fn(async () => ({ ok: true })),
@@ -86,7 +85,6 @@ describe('planCall local routing', () => {
     expect(String(out.flagPath)).toContain('render.flag')
     expect(deps.planCallInner).not.toHaveBeenCalled()
     expect(addonSend).not.toHaveBeenCalled()
-    expect(deps.ensureRenderGuard).not.toHaveBeenCalled()
   })
 
   it('defaults a missing op to status and delegates it', async () => {
@@ -163,17 +161,16 @@ describe('ext check lanes', () => {
 
 describe('render guard ops', () => {
   it('render_state probe reports the Blender-side payload', async () => {
-    const { deps, addonSend, dispatch } = makeDeps({
+    const { addonSend, dispatch } = makeDeps({
       readRenderFlag: vi.fn(() => ({ present: false, stale: true, ageMs: 5, info: { x: 1 } })),
     })
     addonSend.mockResolvedValue(loop({ ok: true, flag: { present: false } }))
     const out = rec(await dispatch.planCall('render_state', { probe: true }))
     expect(out).toMatchObject({ ok: true, busy: false, stale: true })
     expect(rec(out.blender)).toEqual({ ok: true, flag: { present: false } })
-    expect(deps.ensureRenderGuard).toHaveBeenCalledTimes(1)
     expect(addonSend).toHaveBeenCalledWith(
       'execute_code',
-      expect.objectContaining({ code: expect.stringContaining('dsh_render_guard') }),
+      expect.objectContaining({ code: expect.stringContaining('K.api("render.render_guard")') }),
       120000,
     )
   })
@@ -259,13 +256,60 @@ describe('render guard ops', () => {
   })
 })
 
+describe('vision ops', () => {
+  it('routes all 8 vision ops to the injected dispatcher without a Blender round-trip', async () => {
+    const visionOp = vi.fn(async (op: string) => ({ ok: true, op }))
+    const { deps, addonSend, dispatch } = makeDeps({ visionOp })
+    for (const op of [
+      'vision_status',
+      'vision_analyze',
+      'vision_compare',
+      'vision_detect',
+      'vision_track',
+      'vision_pass',
+      'vision_selftest',
+      'vision_help',
+    ]) {
+      const out = rec(await dispatch.planCall(op, { probe: true }))
+      expect(out).toEqual({ ok: true, op })
+    }
+    expect(visionOp).toHaveBeenCalledTimes(8)
+    expect(deps.planCallInner).not.toHaveBeenCalled()
+    expect(addonSend).not.toHaveBeenCalled()
+  })
+
+  it('returns a structured vision_unavailable when no dispatcher is wired', async () => {
+    const { deps, addonSend, dispatch } = makeDeps()
+    const out = rec(await dispatch.planCall('vision_analyze', { path: 'D:/shots/a.png' }))
+    expect(out).toMatchObject({
+      ok: false,
+      op: 'vision_analyze',
+      stage: 'vision',
+      code: 'vision_unavailable',
+      retryable: true,
+    })
+    expect(String(out.fix)).toContain('Gateway')
+    expect(rec(out.fallback)).toMatchObject({ kind: 'unavailable' })
+    expect(deps.planCallInner).not.toHaveBeenCalled()
+    expect(addonSend).not.toHaveBeenCalled()
+  })
+
+  it('leaves unknown vision_-prefixed names on the normal addon path', async () => {
+    const { deps, addonSend, dispatch } = makeDeps()
+    vi.mocked(deps.planCallInner).mockResolvedValue({ ok: false, error: 'unknown op: vision_nope' })
+    const out = rec(await dispatch.planCall('vision_nope'))
+    expect(deps.planCallInner).toHaveBeenCalledWith('vision_nope', undefined)
+    expect(addonSend).not.toHaveBeenCalled()
+    expect(out.ok).toBe(false)
+  })
+})
+
 describe('perf delegation', () => {
   it('sends a kernel perf dispatch and parses the LOOP marker', async () => {
-    const { deps, addonSend, dispatch } = makeDeps()
+    const { addonSend, dispatch } = makeDeps()
     addonSend.mockResolvedValue(loop({ ok: true, ops: 2 }))
     const out = await dispatch.perfCall('summary', { a: 1 })
     expect(out).toEqual({ ok: true, ops: 2 })
-    expect(deps.ensurePerf).toHaveBeenCalledTimes(1)
     expect(addonSend).toHaveBeenCalledTimes(1)
     const [cmd, args, timeout] = addonSend.mock.calls[0] as unknown as [
       string,
@@ -274,7 +318,7 @@ describe('perf delegation', () => {
     ]
     expect(cmd).toBe('execute_code')
     expect(timeout).toBe(300000)
-    expect(args.code).toContain('dsh_perf_api')
+    expect(args.code).toContain('K.api("core.perf")')
     expect(args.code).toContain('"summary"')
     expect(args.code).toContain('a')
   })
@@ -450,9 +494,6 @@ describe('shape_search loop delegation', () => {
     expect(out.board).toEqual([{ params: { dy: 5 }, score: 0.9 }])
     expect(out.applied).toMatchObject({ ok: true, params: { dy: 5 } })
     expect(out.exported).toMatchObject({ ok: true, path: 'D:/out.py' })
-    expect(deps.ensureRunner).toHaveBeenCalledTimes(1)
-    expect(deps.ensureQc).toHaveBeenCalledTimes(1)
-    expect(deps.ensureView).toHaveBeenCalledTimes(1)
     expect(deps.loopStart).toHaveBeenCalledTimes(1)
     const spec = vi.mocked(deps.loopStart).mock.calls[0][0] as Record<string, unknown>
     expect(spec).toMatchObject({
@@ -494,15 +535,7 @@ describe('shape_search loop delegation', () => {
     expect(addonSend).not.toHaveBeenCalled()
   })
 
-  it('reports preload and start failures as stage envelopes', async () => {
-    const preload = makeDeps()
-    vi.mocked(preload.deps.ensureRunner).mockRejectedValue(new Error('runner missing'))
-    const preloadOut = rec(await preload.dispatch.planCall('shape_search', BASE_SEARCH))
-    expect(preloadOut).toMatchObject({ ok: false, stage: 'preload' })
-    expect(String(preloadOut.error)).toContain('runner missing')
-    expect(preload.deps.loopStart).not.toHaveBeenCalled()
-    expect(preload.addonSend).not.toHaveBeenCalled()
-
+  it('reports start failures as stage envelopes', async () => {
     const start = makeDeps()
     vi.mocked(start.deps.loopStart).mockResolvedValue({ ok: false, error: 'loop already running' })
     const startOut = rec(await start.dispatch.planCall('shape_search', BASE_SEARCH))

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDisplayCapabilities } from '../../../runtime/display/prerequisites.js'
 import {
   clampVirtualGuiLimit,
@@ -75,10 +75,12 @@ function makeRegistry(opts: {
 }
 
 async function startWithConsent(reg: SessionRegistry, caller = MAIN) {
-  const consent = reg.issueConsent(caller)
-  if (!consent.ok) throw new Error('consent failed')
-  return reg.start(caller, { consentToken: consent.consentToken })
+  return reg.start(caller)
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('virtual-gui lifecycle', () => {
   it('registers a ready session only after the addon handshake', async () => {
@@ -115,6 +117,52 @@ describe('virtual-gui lifecycle', () => {
     expect(result.stage).toBe('handshake')
     expect(stopped).toHaveLength(1)
     expect(reg.listFor(MAIN)).toEqual([])
+  })
+
+  it('does not let two concurrent starts exceed the limit', async () => {
+    const { provider, started } = fakeProvider()
+    const gate: { release?: () => void } = {}
+    const slow: DisplayProvider = {
+      ...provider,
+      async start(request) {
+        await new Promise<void>((resolve) => {
+          gate.release = resolve
+        })
+        return provider.start(request)
+      },
+    }
+    const reg = makeRegistry({ provider: slow, max: 1 })
+    const first = reg.start(MAIN)
+    const second = reg.start({ ...MAIN, agentId: 'b' })
+    await Promise.resolve()
+    gate.release?.()
+    const results = await Promise.all([first, second])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    const rejected = results.find((r) => !r.ok)
+    expect(rejected && !rejected.ok ? rejected.code : '').toBe('capacity')
+    expect(started).toHaveLength(1)
+    expect(reg.virtualGuiCount()).toBe(1)
+  })
+
+  it('stops a virtual-gui whose owner lease lapsed and frees the slot', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { provider, stopped } = fakeProvider()
+    const reg = makeRegistry({ provider, max: 1 })
+    const started = await reg.start(MAIN)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    // 121s lapses the owner lease; the grace window must pass before the reaper
+    // stops the display, so the creator can still reclaim it in between.
+    vi.advanceTimersByTime(121_000)
+    expect(reg.listFor(MAIN)).toHaveLength(1)
+    vi.advanceTimersByTime(61_000)
+    // Any registry call prunes: the ownerless, unattached virtual-gui must go.
+    expect(reg.listFor(MAIN)).toEqual([])
+    await Promise.resolve()
+    expect(stopped).toHaveLength(1)
+    const again = await reg.start(MAIN)
+    expect(again.ok).toBe(true)
   })
 
   it('passes a structured provider error through without leaving a session', async () => {
@@ -176,6 +224,22 @@ describe('virtual-gui lifecycle', () => {
     expect(reg.getSession(id)).toBeNull()
     const again = await reg.stop(MAIN, id)
     expect(again).toEqual({ ok: true, stopped: false })
+  })
+
+  it('keeps the creator attached so it can write and stop after the owner TTL', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { provider } = fakeProvider()
+    const reg = makeRegistry({ provider })
+    const started = await startWithConsent(reg)
+    if (!started.ok) throw new Error('start failed')
+    const id = String(started.session.id)
+    vi.advanceTimersByTime(121_000)
+    const write = reg.authorizeWrite(MAIN, id, ['exclusive'])
+    expect(write.ok).toBe(true)
+    const stopped = await reg.stop(MAIN, id)
+    expect(stopped).toMatchObject({ ok: true, stopped: true })
+    expect(reg.getSession(id)).toBeNull()
   })
 
   it('refuses an attach from another DSH session on a virtual instance', async () => {

@@ -71,11 +71,11 @@ describe('npm package install contract', () => {
     expect(files).toContain('lib/index.js')
     expect(files).toContain('lib/runtime/gateway.js')
     expect(files).toContain('lib/runtime/catalog/index.js')
-    expect(files).toContain('extension/dsh_blender_bridge.zip')
+    expect(files).toContain('blender/addon/dsh_blender_bridge.zip')
     expect(files.filter((f: string) => f.endsWith('.zip'))).toEqual([
-      'extension/dsh_blender_bridge.zip',
+      'blender/addon/dsh_blender_bridge.zip',
     ])
-    expect(files).toContain('extension/dsh_blender_bridge/__init__.py')
+    expect(files).toContain('blender/addon/dsh_blender_bridge/__init__.py')
     expect(files).toContain('package.json')
     expect(files.some((f: string) => f.startsWith('skills/'))).toBe(true)
     expect(files.some((f: string) => f.startsWith('docs/'))).toBe(true)
@@ -123,13 +123,15 @@ describe('npm package install contract', () => {
     expect(fs.existsSync(path.join(installed, 'lib', 'index.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'runtime', 'gateway.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'runtime', 'server.mjs'))).toBe(false)
-    expect(fs.existsSync(path.join(installed, 'extension', 'dsh_blender_bridge.zip'))).toBe(true)
+    expect(fs.existsSync(path.join(installed, 'blender', 'addon', 'dsh_blender_bridge.zip'))).toBe(
+      true,
+    )
     expect(
-      fs.existsSync(path.join(installed, 'extension', 'dsh_blender_bridge', '__init__.py')),
+      fs.existsSync(path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', '__init__.py')),
     ).toBe(true)
     expect(
       fs.existsSync(
-        path.join(installed, 'extension', 'dsh_blender_bridge', 'blender_manifest.toml'),
+        path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'blender_manifest.toml'),
       ),
     ).toBe(true)
     expect(fs.existsSync(path.join(installed, 'skills', 'blender-modeling', 'SKILL.md'))).toBe(true)
@@ -139,22 +141,22 @@ describe('npm package install contract', () => {
     })
 
     const addonInit = fs.readFileSync(
-      path.join(installed, 'extension', 'dsh_blender_bridge', '__init__.py'),
+      path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', '__init__.py'),
       'utf8',
     )
     const addonProtocol = fs.readFileSync(
-      path.join(installed, 'extension', 'dsh_blender_bridge', 'gateway_schema.py'),
+      path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'gateway_schema.py'),
       'utf8',
     )
-    expect(addonProtocol).toContain('ADDON_PROTOCOL_VERSION = 12')
+    expect(addonProtocol).toContain('ADDON_PROTOCOL_VERSION = 13')
     expect(addonInit).not.toContain('bl_info = {')
     expect(
       fs.readFileSync(
-        path.join(installed, 'extension', 'dsh_blender_bridge', 'blender_manifest.toml'),
+        path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'blender_manifest.toml'),
         'utf8',
       ),
-    ).toContain('version = "2.0.0"')
-    const addonDir = path.join(installed, 'extension')
+    ).toContain('version = "2.1.1"')
+    const addonDir = path.join(installed, 'blender', 'addon')
     expect(fs.readdirSync(addonDir).filter((f) => f.endsWith('.py'))).toEqual([])
     expect(fs.statSync(path.join(addonDir, 'dsh_blender_bridge.zip')).size).toBeGreaterThan(100000)
   }, 120000)

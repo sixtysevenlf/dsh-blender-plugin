@@ -13,6 +13,7 @@ from __future__ import annotations
 
 
 import bpy
+from support_api import api_of  # 3.1：K.api 地址访问
 
 
 def box(name, size, loc):
@@ -135,4 +136,4 @@ def test_contract_core(ctx):
 
     # Headless contract must not silently acquire the GUI evidence path.
     ctx.check("headless core 没有 view API（证据检查留给 GUI 模块）",
-              not hasattr(ctx.K, "dsh_view_api"))
+              not (api_of(ctx.K, "render.view") is not None))

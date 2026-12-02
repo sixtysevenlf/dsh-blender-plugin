@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "normal",
+      "operation": "construct",
+      "input": {
+        "stage": "config",
+        "code": "blender_exe_missing",
+        "rootCause": "BLENDER_BIN is not set",
+        "fix": "Set BLENDER_BIN to an existing Blender executable",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "Blender-dependent actions cannot run"
+        },
+        "evidence": {
+          "env": "BLENDER_BIN"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "messages": [],
+        "envelope": {
+          "ok": false,
+          "code": "blender_exe_missing",
+          "stage": "config",
+          "root_cause": "BLENDER_BIN is not set",
+          "fix": "Set BLENDER_BIN to an existing Blender executable",
+          "fallback": {
+            "kind": "unavailable",
+            "summary": "Blender-dependent actions cannot run"
+          },
+          "evidence": {
+            "env": "BLENDER_BIN"
+          }
+        }
+      }
+    },
+    {
+      "id": "stage-missing",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "root_cause": "no stage",
+        "fix": "add a stage",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "cannot diagnose"
+        },
+        "evidence": {}
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "stage is missing"
+        ]
+      }
+    },
+    {
+      "id": "root-cause-missing",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "stage": "config",
+        "fix": "add a root cause",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "cannot diagnose"
+        },
+        "evidence": {}
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "root_cause must be a non-empty string"
+        ]
+      }
+    },
+    {
+      "id": "fix-missing",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "stage": "config",
+        "root_cause": "missing fix",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "cannot diagnose"
+        },
+        "evidence": {}
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "fix must be a non-empty string"
+        ]
+      }
+    },
+    {
+      "id": "fallback-missing",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "stage": "config",
+        "root_cause": "missing fallback",
+        "fix": "add a fallback",
+        "evidence": {}
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "fallback must be an object"
+        ]
+      }
+    },
+    {
+      "id": "evidence-missing",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "stage": "config",
+        "root_cause": "missing evidence",
+        "fix": "add evidence",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "cannot diagnose"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "evidence must be an object"
+        ]
+      }
+    },
+    {
+      "id": "unknown-fallback-kind",
+      "operation": "validate",
+      "input": {
+        "ok": false,
+        "stage": "config",
+        "root_cause": "bad fallback kind",
+        "fix": "use unavailable or degraded",
+        "fallback": {
+          "kind": "broken",
+          "summary": "cannot diagnose"
+        },
+        "evidence": {}
+      },
+      "expected": {
+        "ok": false,
+        "messages": [
+          "fallback.kind is not in contracts/source/availability.json: broken"
+        ]
+      }
+    },
+    {
+      "id": "legacy-execute-code",
+      "operation": "normalize",
+      "input": {
+        "ok": false,
+        "error": {
+          "stage": "execute_code",
+          "message": "execute_code failed"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "messages": [],
+        "normalized": {
+          "stage": "addon",
+          "root_cause": "execute_code failed",
+          "fix": "inspect the evidence, apply the documented configuration, then retry",
+          "fallback": {
+            "kind": "unavailable",
+            "summary": "operation unavailable"
+          },
+          "evidence": {
+            "code": null
+          }
+        }
+      }
+    },
+    {
+      "id": "legacy-execute-code-dash",
+      "operation": "normalize",
+      "input": {
+        "ok": false,
+        "error": {
+          "stage": "execute-code",
+          "message": "execute-code failed"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "messages": [],
+        "normalized": {
+          "stage": "addon",
+          "root_cause": "execute-code failed",
+          "fix": "inspect the evidence, apply the documented configuration, then retry",
+          "fallback": {
+            "kind": "unavailable",
+            "summary": "operation unavailable"
+          },
+          "evidence": {
+            "code": null
+          }
+        }
+      }
+    }
+  ]
+}

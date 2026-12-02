@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "generated": [
+    "shared/protocol/availability.generated.ts",
+    "blender/addon/dsh_blender_bridge/availability_schema.py"
+  ],
+  "stages": [
+    "config",
+    "session",
+    "spawn",
+    "transport",
+    "handshake",
+    "addon",
+    "bpy",
+    "queue",
+    "vision",
+    "render",
+    "internal"
+  ],
+  "requiredFields": [
+    "stage",
+    "root_cause",
+    "fix",
+    "fallback",
+    "evidence"
+  ],
+  "fallbackKinds": [
+    "unavailable",
+    "degraded"
+  ],
+  "budgetsMs": {
+    "config": 100,
+    "session": 100,
+    "spawn": 250,
+    "transport": 3000,
+    "handshake": 3000,
+    "addon": 3000,
+    "bpy": 3000,
+    "queue": 3000,
+    "vision": 3000,
+    "render": 3000,
+    "internal": 3000
+  }
+}

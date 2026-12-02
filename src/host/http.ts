@@ -194,16 +194,26 @@ export function leasedText(r: unknown): string | undefined {
   )
 }
 
-/** 拉一帧 PNG 字节（含耗时）；full=true 走 screenshot_area（整窗口/区域） */
+/** 拉一帧 PNG 字节（含耗时）；full=true 走整窗 screenshot，给了 area 才抓单个编辑器 */
 export async function fetchFrame(
   port: number,
   size: number,
   full = false,
-  area = 0,
+  area: number | null = 0,
+  instanceId = '',
+  sessionId = '',
 ): Promise<FrameResult> {
   const t0 = Date.now()
+  const suffix =
+    (instanceId ? '&instanceId=' + encodeURIComponent(instanceId) : '') +
+    (sessionId ? '&sessionId=' + encodeURIComponent(sessionId) : '')
   const url =
-    base(port) + '/frame.png?' + (full ? 'full=1&area=' + String(area) : 'size=' + String(size))
+    base(port) +
+    '/frame.png?' +
+    (full
+      ? 'full=1' + (area === null ? '' : '&area=' + String(area)) + '&size=' + String(size)
+      : 'size=' + String(size)) +
+    suffix
   const r = await withTimeout(url, {}, 60000)
   if (!r.ok) throw new Error('frame http ' + String(r.status))
   const buf = new Uint8Array(await r.arrayBuffer())
@@ -219,14 +229,21 @@ export async function fetchView(
   port: number,
   spec: unknown,
   timeoutMs = 180000,
+  instanceId = '',
+  sessionId = '',
 ): Promise<ViewResult> {
   const t0 = Date.now()
+  const body = {
+    ...asRecord(spec),
+    ...(instanceId ? { instanceId } : {}),
+    ...(sessionId ? { sessionId } : {}),
+  }
   const r = await withTimeout(
     base(port) + '/view',
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(asRecord(spec)),
+      body: JSON.stringify(body),
     },
     timeoutMs,
   )

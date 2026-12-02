@@ -11,10 +11,10 @@ import type { ScopeSpec } from './scopes.js'
 import type { DisplayInstance, DisplayProvider } from '../../display/types.js'
 
 export const OWNER_TTL_MS = 120_000
-export const OWNER_HEARTBEAT_MS = 30_000
 export const GRANT_TTL_MS = 30_000
-export const GRANT_HEARTBEAT_MS = 10_000
 export const PY_WAIT_MAX_MS = 5_000
+/** A status notice is a transient hint, never durable presence state. */
+export const NOTICE_TTL_MS = 15_000
 
 export type SessionKind = 'user-gui' | 'virtual-gui'
 export type SessionStatus = 'starting' | 'ready' | 'stopping' | 'stopped' | 'failed'
@@ -47,20 +47,34 @@ export interface ViewPose {
   orthoScale?: number
   camera?: string
   frame?: number
-  viewMatrix?: number[]
+  viewMatrix?: number[] | number[][]
+  projection?: number[] | number[][]
+  width?: number
+  height?: number
   followUser?: boolean
   updatedAt: number
 }
 
 export interface AgentPresence {
   caller: CallerIdentity
+  id: string
+  shortId: string
   attachedAt: number
   lastSeen: number
   view: ViewPose | null
   selected: string[]
   activity: string
+  lastActivityAt: number
+  lastActivity: string
   color: string
   displayName: string
+}
+
+/** A short-lived status hint, independent of observation poses. */
+export interface PresenceNotice {
+  seq: number
+  text: string
+  at: number
 }
 
 /** One object/collection the human changed since the last mark_read. */
@@ -69,6 +83,8 @@ export interface HumanEdit {
   name: string
   revision: number
   at: number
+  /** Agents whose write this edit blocked; only they may clear it with mark_read. */
+  editors?: string[]
 }
 
 export interface GrantRecord {
@@ -97,12 +113,17 @@ export interface SessionRecord {
   status: SessionStatus
   owner: Owner | null
   agents: Map<string, AgentPresence>
+  /** Every caller that ever attached: read-only visibility after ownership lapses. */
+  claimants: Set<string>
   grants: Map<string, GrantRecord>
   paused: boolean
   pausedAt: number | null
   activePy: { caller: CallerIdentity; startedAt: number } | null
   humanEdits: Map<string, HumanEdit>
   humanModifiedAt: number | null
+  /** When the owner lease lapsed; a virtual-gui with no owner and no agents is reaped. */
+  orphanedAt: number | null
+  notice: PresenceNotice | null
   /** Set for virtual-gui: the provider handle and the provider that owns it. */
   display: DisplayInstance | null
   provider: DisplayProvider | null
@@ -112,7 +133,7 @@ export interface SessionRecord {
 
 export type SessionResult<T> = ({ ok: true } & T) | AvailabilityFailure
 
-export const COLORS = ['#4C8DFF', '#FF6B6B', '#2FBF71', '#F5A623', '#9B59B6', '#20B2AA']
+export const COLORS = ['#4C8DFF', '#2F7FF9', '#5AA9FF', '#7B61FF', '#00A6ED', '#2FBF71']
 
 export function fail(
   code: string,
@@ -150,7 +171,25 @@ export function ownerMatches(owner: Owner | null, c: CallerIdentity): boolean {
 }
 
 export function isMain(session: SessionRecord, c: CallerIdentity): boolean {
-  return !!session.owner && session.owner.agentId === c.agentId && ownerMatches(session.owner, c)
+  // Role is host-injected (never a model parameter). A subagent must not become
+  // the main writer merely by claiming first or by inheriting the owner agentId.
+  return (
+    c.role === 'main' &&
+    !!session.owner &&
+    session.owner.agentId === c.agentId &&
+    ownerMatches(session.owner, c)
+  )
+}
+
+/** Refresh ownership only for a call from the owning main agent. */
+export function heartbeatOwner(
+  session: SessionRecord,
+  c: CallerIdentity,
+  now = Date.now(),
+): boolean {
+  if (!isMain(session, c)) return false
+  if (session.owner) session.owner.heartbeatAt = now
+  return true
 }
 
 export function colourFor(key: string): string {
@@ -201,12 +240,16 @@ export function sessionView(s: SessionRecord): Record<string, unknown> {
     agents: [...s.agents.values()].map((a) => ({
       agent: callerView(a.caller),
       displayName: a.displayName,
+      id: a.id,
+      shortId: a.shortId,
       color: a.color,
       attachedAt: a.attachedAt,
       lastSeen: a.lastSeen,
       view: a.view,
       selected: a.selected,
       activity: a.activity,
+      lastActivityAt: a.lastActivityAt,
+      lastActivity: a.lastActivity,
     })),
     grants: [...s.grants.values()].map(grantView),
     activePy: s.activePy
@@ -231,6 +274,7 @@ export function sessionView(s: SessionRecord): Record<string, unknown> {
             .map((edit) => ({ name: edit.name, revision: edit.revision })),
         }
       : null,
+    notice: s.notice,
     createdAt: s.createdAt,
     lastActivityAt: s.lastActivityAt,
   }

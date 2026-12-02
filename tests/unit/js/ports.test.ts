@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-//runtime/ports.ts is the EADDRINUSE holder cleanup used by the
+//shared/platform/ports.ts is the EADDRINUSE holder cleanup used by the
 // HTTP lifecycle. These tests inject fake /proc rows and force the win32 probe
 // module, so the parsers, the kill signal and the Windows fallback are proven
 // without touching the real process table (no taskkill/netstat side effects).
@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   winSamePortHolders: vi.fn((_port: number) => [] as number[]),
   winPortListenerPids: vi.fn((_port: number) => [] as number[]),
 }))
-vi.mock('../../../runtime/win_proc.js', () => ({
+vi.mock('../../../shared/platform/win-proc.js', () => ({
   winKillPids: h.winKillPids,
   winSamePortHolders: h.winSamePortHolders,
   winPortListenerPids: h.winPortListenerPids,
@@ -25,7 +25,7 @@ import {
   readProcRows,
   samePortHolders,
   serverPidsFromProcRows,
-} from '../../../runtime/ports.js'
+} from '../../../shared/platform/ports.js'
 
 type ProcMap = Record<string, string[]>
 

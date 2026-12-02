@@ -19,6 +19,9 @@ import {
 } from '../../../runtime/core/plan/ext-check-candidates.js'
 import { gltfResult, open3dResult } from '../../../runtime/core/plan/ext-check-result.js'
 import { extCheckOp, resolveExtPaths } from '../../../runtime/core/plan/ext-check.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+
+const runExt = (op: string, payload?: unknown) => extCheckOp(op, payload, createRuntimeEnv().paths)
 
 beforeEach(() => H.spawnSync.mockReset())
 afterEach(() => vi.restoreAllMocks())
@@ -235,10 +238,7 @@ describe('extCheckOp public behavior (mocked child_process)', () => {
       status: 0,
       error: null,
     })
-    const out = (await extCheckOp('gltf_validate', { path: 'D:\\x.glb' })) as Record<
-      string,
-      unknown
-    >
+    const out = (await runExt('gltf_validate', { path: 'D:\\x.glb' })) as Record<string, unknown>
     expect(out).toMatchObject({
       ok: true,
       tool: 'gltf-validator',
@@ -257,7 +257,7 @@ describe('extCheckOp public behavior (mocked child_process)', () => {
       status: 0,
       error: null,
     })
-    const out = (await extCheckOp('open3d_check', { path: '/home/me/x.glb' })) as Record<
+    const out = (await runExt('open3d_check', { path: '/home/me/x.glb' })) as Record<
       string,
       unknown
     >
@@ -267,13 +267,12 @@ describe('extCheckOp public behavior (mocked child_process)', () => {
 
   it('returns the install hint when every candidate fails', async () => {
     H.spawnSync.mockReturnValue({ stdout: 'nope', stderr: '', status: 1, error: null })
-    const out = (await extCheckOp('gltf_validate', { path: 'D:\\x.glb' })) as Record<
-      string,
-      unknown
-    >
+    const out = (await runExt('gltf_validate', { path: 'D:\\x.glb' })) as Record<string, unknown>
     expect(out.ok).toBe(false)
     expect(out.installed).toBe(false)
     expect(out.tried).toHaveLength(3)
-    expect(String(out.install)).toContain(path.resolve(resolveExtPaths().extDir))
+    expect(String(out.install)).toContain(
+      path.resolve(resolveExtPaths(createRuntimeEnv().paths).extDir),
+    )
   })
 })

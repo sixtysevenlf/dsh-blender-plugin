@@ -1,21 +1,13 @@
 // worker 启动与就绪
 import path from 'node:path'
 import fs from 'node:fs'
-import { spawn } from 'node:child_process'
-import type { ChildProcess, SpawnOptions } from 'node:child_process'
-import { winToWsl, wslToWin } from '../../config.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
 import { assertBlenderExe, blenderExeSource } from '../exe-guard.js'
-import {
-  BLENDER_EXE,
-  USER_CONFIG_WIN,
-  USER_SCRIPTS_WIN,
-  WIN_TMP,
-  WORKER_PATH,
-} from '../../paths.js'
-import { KERNEL_BOOTSTRAP } from '../../core/kernel/index.js'
 import { errorMessage } from '../../core/json.js'
 import type { WorkerRecord, WorkersCtx } from './api.js'
 import { workerAlive, workerCall, workerSnapshot, workerState, workerKey } from './api.js'
+import { processChildShim } from '../../capabilities/process-supervisor.js'
+import type { ProcessHandle, ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 // assertBlenderExe 提到 runtime/execution/exe-guard.ts（job 通道共用），这里保持旧导出名兼容。
 export { assertBlenderExe } from '../exe-guard.js'
@@ -34,17 +26,20 @@ function prepareBootFile(
   w: WorkerRecord,
   opts: Record<string, unknown>,
 ): string | null {
-  // preload —— 把 KERNEL_BOOTSTRAP + 模块源码写成 boot 文件，worker 在 ready 前 exec。
+  // preload —— boot 文件 = ctx.kernelBootstrap + 每个地址一行 import（模块自己取 K.api）。
   const preloadRaw = opts.preload === undefined || opts.preload === null ? [] : opts.preload
   const preloadList = (Array.isArray(preloadRaw) ? preloadRaw : String(preloadRaw).split(','))
-    .map((x) => String(x).trim().replace(/\.py$/, ''))
+    .map((x) => String(x).trim())
     .filter(Boolean)
   if (!preloadList.length) return null
   try {
-    const bootWsl = path.join(winToWsl(WIN_TMP), 'worker_boot_' + workerKey(w.name) + '.py')
+    const bootWsl = path.join(
+      winToWsl(ctx.paths.WIN_TMP),
+      'worker_boot_' + workerKey(w.name) + '.py',
+    )
     fs.mkdirSync(path.dirname(bootWsl), { recursive: true })
-    const bootSrc = [KERNEL_BOOTSTRAP]
-      .concat(preloadList.map((m) => ctx.preloadChunk(m)))
+    const bootSrc = [ctx.kernelBootstrap]
+      .concat(preloadList.map((m) => ctx.pyImportExpr(m)))
       .join(String.fromCharCode(10))
     fs.writeFileSync(bootWsl, bootSrc, 'utf8')
     return wslToWin(bootWsl)
@@ -58,6 +53,7 @@ function prepareBootFile(
 }
 
 function buildWorkerArgs(
+  ctx: WorkersCtx,
   port: number,
   gpuMode: string,
   engineMode: string,
@@ -67,7 +63,7 @@ function buildWorkerArgs(
     '-b',
     '--factory-startup',
     '--python',
-    wslToWin(WORKER_PATH),
+    wslToWin(ctx.paths.pyModuleEntry('worker').file),
     '--',
     '--port',
     String(port),
@@ -76,69 +72,95 @@ function buildWorkerArgs(
     '--engine',
     engineMode,
     '--frame-dir',
-    String(WIN_TMP),
+    String(ctx.paths.WIN_TMP),
   ]
   if (bootWin) args.push('--boot', bootWin)
   return args
 }
 
-function buildWorkerEnv(opts: Record<string, unknown>): NodeJS.ProcessEnv {
+function buildWorkerEnv(ctx: WorkersCtx, opts: Record<string, unknown>): NodeJS.ProcessEnv {
   const childEnv: NodeJS.ProcessEnv = Object.assign({}, process.env, {
     PYTHONIOENCODING: 'utf-8',
-    DSH_WORKER_FRAME_DIR: String(WIN_TMP),
+    DSH_WORKER_FRAME_DIR: String(ctx.paths.WIN_TMP),
   })
   if (opts.useUserConfig) {
-    if (USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = USER_CONFIG_WIN
-    if (USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = USER_SCRIPTS_WIN
+    if (ctx.paths.USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = ctx.paths.USER_CONFIG_WIN
+    if (ctx.paths.USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = ctx.paths.USER_SCRIPTS_WIN
   }
   return childEnv
 }
 
-function waitWorkerReady(
+/** Start through the supervisor and resolve readiness from its output/exit streams. */
+function startWorkerProcess(
+  ctx: WorkersCtx,
   w: WorkerRecord,
-  child: ChildProcess,
+  args: string[],
+  env: NodeJS.ProcessEnv,
   opts: Record<string, unknown>,
-): Promise<WorkerInfo> {
-  return new Promise<WorkerInfo>((resolve) => {
-    let so = '',
-      se = ''
-    const t = setTimeout(
-      () => resolve({ timedOut: true }),
-      Math.max(20000, Number(opts.startTimeoutMs) || 90000),
-    )
-    if (child.stdout)
-      child.stdout.on('data', (d: Buffer) => {
-        so += d.toString('utf8')
-        w.stdoutTail = so.slice(-4000)
-        const m = so.match(/DSH_WORKER (\{[\s\S]*?\})\s*(\r?\n|$)/)
-        if (m) {
-          try {
-            clearTimeout(t)
-            resolve({ ok: JSON.parse(m[1]) as Record<string, unknown> })
-          } catch (e) {
-            /* 继续攒 */
-          }
-        }
-      })
-    if (child.stderr)
-      child.stderr.on('data', (d: Buffer) => {
-        se += d.toString('utf8')
-        w.stderrTail = se.slice(-4000)
-      })
-    child.on('close', (code, sig) => {
-      clearTimeout(t)
-      resolve({ exited: true, code: code, signal: sig })
-    })
-    child.on('error', (e) => {
-      clearTimeout(t)
-      resolve({ spawnErr: e })
-    })
+  supervisor: ProcessSupervisor,
+): { handle: ProcessHandle; info: Promise<WorkerInfo> } {
+  let resolveInfo!: (info: WorkerInfo) => void
+  const info = new Promise<WorkerInfo>((resolve) => {
+    resolveInfo = resolve
   })
+  let settled = false
+  let timer: NodeJS.Timeout | null = null
+  let so = '',
+    se = ''
+  const settle = (value: WorkerInfo): void => {
+    if (settled) return
+    settled = true
+    if (timer) clearTimeout(timer)
+    resolveInfo(value)
+  }
+  const handle = supervisor.start({
+    command: ctx.blenderExe as string,
+    args,
+    env,
+    timeoutMs: 0, // readiness timeout is owned here; a ready worker must not be killed later
+    logCap: 4000,
+    onStdout: (text) => {
+      so += text
+      w.stdoutTail = so.slice(-4000)
+      const m = so.match(/DSH_WORKER (\{[\s\S]*?\})\s*(\r?\n|$)/)
+      if (!m) return
+      try {
+        settle({ ok: JSON.parse(m[1]) as Record<string, unknown> })
+      } catch (e) {
+        /* 继续攒 */
+      }
+    },
+    onStderr: (text) => {
+      se += text
+      w.stderrTail = se.slice(-4000)
+    },
+  })
+  w.child = processChildShim(handle)
+  w.pid = handle.pid
+  timer = setTimeout(
+    () => {
+      settle({ timedOut: true })
+      void handle.cancel().catch(() => undefined)
+    },
+    Math.max(20000, Number(opts.startTimeoutMs) || 90000),
+  )
+  void handle.done.then((result) => {
+    if (settled) return
+    if (result.failure) {
+      const error = new Error(result.failure.root_cause) as NodeJS.ErrnoException
+      error.code = String(result.failure.evidence.code || '')
+      settle({ spawnErr: error })
+      return
+    }
+    settle({ exited: true, code: result.code, signal: result.signal })
+  })
+  return { handle, info }
 }
 
 function assertWorkerReady(
+  ctx: WorkersCtx,
   w: WorkerRecord,
-  child: ChildProcess,
+  handle: ProcessHandle,
   info: WorkerInfo,
 ): Record<string, unknown> {
   if (info.spawnErr) {
@@ -153,13 +175,13 @@ function assertWorkerReady(
       evidence?: Record<string, unknown>
     } = new Error(
       'worker 起不来（' +
-        String(BLENDER_EXE) +
+        String(ctx.blenderExe) +
         '）：' +
         String((info.spawnErr && info.spawnErr.message) || info.spawnErr),
     )
     e.hint = exeMissing
       ? 'blenderExe 指向的文件不存在；设置 DSH_BLENDER_EXE 或 dsh-blender.config.json 的 blenderExe 为真实 blender.exe，改完重启 DSH，再 blender_run op=start 重试'
-      : '检查 blenderExe 配置与 runtime/py/core/worker.py 是否存在'
+      : '检查 blenderExe 配置与 blender/python/dsh_blender_runtime/core/worker.py 是否存在'
     if (exeMissing) {
       // 安全 fallback：spawn ENOENT 不是未知后端故障，而是可执行的配置错误。
       e.code = 'blender_exe_missing'
@@ -170,7 +192,7 @@ function assertWorkerReady(
         summary: '没有可执行的 Blender 时无法启动无头 worker；不会启动可见 GUI 或伪造渲染。',
       }
       e.evidence = {
-        blenderExe: String(BLENDER_EXE || ''),
+        blenderExe: String(ctx.blenderExe || ''),
         spawnError: String(spawnErr.code || ''),
       }
     }
@@ -181,9 +203,7 @@ function assertWorkerReady(
       'worker 未就绪：' + JSON.stringify(info).slice(0, 200),
     )
     e.hint = 'worker stderr 尾部：' + String(w.stderrTail || '').slice(-500)
-    try {
-      child.kill('SIGKILL')
-    } catch (x) {}
+    void handle.cancel().catch(() => undefined)
     throw e
   }
   const boot = (info.ok.boot || null) as {
@@ -198,10 +218,8 @@ function assertWorkerReady(
     e.hint =
       'boot stderr 尾部：' +
       String(boot.stderr || '').slice(-500) +
-      '；检查 preload 模块名（runtime/py/<domain>/<name>.py）'
-    try {
-      child.kill('SIGKILL')
-    } catch (x) {}
+      '；检查 preload 模块名（blender/python/dsh_blender_runtime/<domain>/<name>.py）'
+    void handle.cancel().catch(() => undefined)
     throw e
   }
   return info.ok
@@ -229,7 +247,7 @@ export async function workerStart(
   const w = workerState(ctx, nameArg !== undefined ? nameArg : opts.name)
   if (workerAlive(w) && w.ready) return workerSnapshot(w)
   // 预检必须在 prepareBootFile 写盘与 spawn 之前：exe 为空时不再触发 Node 原始 TypeError。
-  assertBlenderExe(BLENDER_EXE, blenderExeSource())
+  assertBlenderExe(ctx.blenderExe, blenderExeSource(ctx.config))
   if (w.child) {
     try {
       w.child.kill('SIGKILL')
@@ -242,28 +260,24 @@ export async function workerStart(
     opts.engine === undefined || opts.engine === null ? 'eevee' : opts.engine,
   )
   const bootWin = prepareBootFile(ctx, w, opts)
-  const args = buildWorkerArgs(port, gpuMode, engineMode, bootWin)
-  const spawnOpts: SpawnOptions = {
-    env: buildWorkerEnv(opts),
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  }
-  const child: ChildProcess = spawn(BLENDER_EXE as string, args, spawnOpts)
-  w.child = child
+  const args = buildWorkerArgs(ctx, port, gpuMode, engineMode, bootWin)
+  const supervisor = ctx.supervisor
+  if (!supervisor) throw new Error('worker start requires the App ProcessSupervisor')
   w.port = port
   w.ready = false
   w.startedAt = Date.now()
   w.gpu = null
-  w.pid = child.pid ?? null
+  w.pid = null
   w.lastError = null
   w.stdoutTail = ''
   w.stderrTail = ''
-  const info = await waitWorkerReady(w, child, opts)
-  const okRec = assertWorkerReady(w, child, info)
+  const started = startWorkerProcess(ctx, w, args, buildWorkerEnv(ctx, opts), opts, supervisor)
+  const info = await started.info
+  const okRec = assertWorkerReady(ctx, w, started.handle, info)
   const okPid = typeof okRec.pid === 'number' ? okRec.pid : null
   w.ready = true
   w.gpu = okRec.gpu || null
-  w.pid = okPid || child.pid || null
+  w.pid = okPid || started.handle.pid
   w.boot = (info.ok && info.ok.boot) || null
   w.lastUsed = Date.now()
   ctx.metrics.workerStarts++

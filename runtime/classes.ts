@@ -173,7 +173,7 @@ export function renderHandoff(): string {
   L.push('# Blender 工具指路（子代理必读 · 30 秒）')
   L.push('')
   L.push(
-    '**别猜工具**：先 `blender_op(action="plan", op="catalog")` 看 34 个能力族；按建模类型查 `args={classes:true}`（或单类 `args={class:"recon"}`）。',
+    '**别猜工具**：先 `blender_op(action="plan", op="catalog")` 看 34 个能力族；按建模类型查 `args={classes:true}`（或 `args={class:"recon"}`）。',
   )
   L.push('模型侧 ' + String(MODEL_FACING_TOOLS.length) + ' 个工具：' + MODEL_FACING_TOOLS.join(' '))
   L.push('')
@@ -196,12 +196,12 @@ export function renderHandoff(): string {
   L.push('')
   L.push('## 几何底座 geo（常驻，别自己写一套）')
   L.push('')
-  L.push('KERNEL_BOOTSTRAP 已注入 geo（无需 preload）：')
+  L.push('geo 按需载入（K.api("geometry.geo")）：')
   L.push(
     '造 box/cyl/tube/prism/loft/stack ｜ 切 boolean（**带退化守卫**）、hole_cut/slots_cut（批量一次布尔） ｜ 组 mirror/linear_array/join ｜ 收边 bevel/shade_auto（**自动平滑不改拓扑**）｜ 量 mesh_stats/tri_count/bbox_all ｜ 看 quick_views ｜ 登记 own(ob,coll,owner)（COL_/dsh.owner）',
   )
   L.push('**只给动词不给名词**：齿距/站表/截面/坐标一律由 spec.py 给。')
-  L.push('速查：K.dsh_geo_api 的 help/selftest；分层见 runtime/py/geometry/geo.py 头注释。')
+  L.push('速查：K.api("geometry.geo") 的 help/selftest；分层见同目录模块头注释。')
   L.push('')
   L.push('## 通道纪律')
   L.push(

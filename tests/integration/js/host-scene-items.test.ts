@@ -18,7 +18,7 @@ beforeAll(async () => {
       if (type === 'get_addon_info')
         return {
           status: 'success',
-          result: { name: 'fake', version: '2.0.0', protocol: 12, paused: false },
+          result: { name: 'fake', version: '2.1.1', protocol: 13, paused: false },
         }
       if (type === 'execute_code') return { status: 'error', message: 'scene items unavailable' }
       return { status: 'success', result: { type } }

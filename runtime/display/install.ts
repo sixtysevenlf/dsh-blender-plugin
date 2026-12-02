@@ -6,10 +6,10 @@
 // process, and only for a supported one-click path (currently apt-get xvfb on
 // Ubuntu 22.04/24.04 and Debian 12 with pkexec). Everything else returns the
 // exact command for the user to run; nothing is installed silently.
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
+import type { spawn } from 'node:child_process'
 import { onPath } from './prerequisites.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { DisplayCapabilities, DisplayPrerequisiteStatus } from './types.js'
 
 export interface InstallStep {
@@ -55,7 +55,7 @@ export interface InstallRunResult {
 }
 
 const OUTPUT_LIMIT = 8192
-const INSTALL_TIMEOUT_MS = 10 * 60 * 1000
+const INSTALL_TIMEOUT_MS = 30 * 60 * 1000
 const UBUNTU_ONE_CLICK = new Set(['22.04', '24.04'])
 const DEBIAN_ONE_CLICK = new Set(['12'])
 
@@ -252,78 +252,38 @@ function tail(text: string): string {
 }
 
 /** Run a supported one-click plan and return the raw result; never retries. */
-export function runInstallPlan(
+export async function runInstallPlan(
   plan: InstallPlan,
-  opts: { spawnImpl?: typeof spawn; timeoutMs?: number } = {},
+  opts: { spawnImpl?: typeof spawn; supervisor?: ProcessSupervisor; timeoutMs?: number } = {},
 ): Promise<InstallRunResult> {
-  return new Promise((resolve) => {
-    if (!plan.oneClick || plan.oneClick.length === 0) {
-      resolve({
-        ok: false,
-        code: null,
-        stdout: '',
-        stderr: '',
-        error: 'no one-click install command for ' + plan.id,
-      })
-      return
+  if (!plan.oneClick || plan.oneClick.length === 0) {
+    return {
+      ok: false,
+      code: null,
+      stdout: '',
+      stderr: '',
+      error: 'no one-click install command for ' + plan.id,
     }
-    const [command, ...args] = plan.oneClick
-    let settled = false
-    let child: ChildProcess
-    try {
-      child = (opts.spawnImpl || spawn)(command as string, args, {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: process.env,
-      })
-    } catch (e) {
-      resolve({
-        ok: false,
-        code: null,
-        stdout: '',
-        stderr: '',
-        error: (e as Error).message,
-      })
-      return
-    }
-    let stdout = ''
-    let stderr = ''
-    const finish = (result: InstallRunResult) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      resolve(result)
-    }
-    const timer = setTimeout(() => {
-      try {
-        child.kill('SIGKILL')
-      } catch {
-        /* already gone */
-      }
-      finish({
-        ok: false,
-        code: null,
-        stdout: tail(stdout),
-        stderr: tail(stderr),
-        error: 'install timed out',
-      })
-    }, opts.timeoutMs || INSTALL_TIMEOUT_MS)
-    child.stdout?.on('data', (chunk) => {
-      stdout = tail(stdout + chunk.toString())
-    })
-    child.stderr?.on('data', (chunk) => {
-      stderr = tail(stderr + chunk.toString())
-    })
-    child.on('error', (e) => {
-      finish({
-        ok: false,
-        code: null,
-        stdout: tail(stdout),
-        stderr: tail(stderr),
-        error: e.message,
-      })
-    })
-    child.on('exit', (code) => {
-      finish({ ok: code === 0, code, stdout: tail(stdout), stderr: tail(stderr) })
-    })
+  }
+  const [command, ...args] = plan.oneClick
+  const supervisor = opts.supervisor
+  if (!supervisor) throw new Error('install runs require the App ProcessSupervisor')
+  const handle = supervisor.start({
+    command: command as string,
+    args,
+    env: process.env,
+    timeoutMs: opts.timeoutMs || INSTALL_TIMEOUT_MS,
+    logCap: OUTPUT_LIMIT,
+    stdio: 'pipe',
   })
+  const result = await handle.done
+  const stdout = tail(result.stdout)
+  const stderr = tail(result.stderr)
+  if (result.timedOut) {
+    return { ok: false, code: null, stdout, stderr, error: 'install timed out' }
+  }
+  if (result.failure && result.code === null) {
+    return { ok: false, code: null, stdout, stderr, error: result.failure.root_cause }
+  }
+  return { ok: result.code === 0, code: result.code, stdout, stderr }
 }

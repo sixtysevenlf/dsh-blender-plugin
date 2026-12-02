@@ -4,6 +4,8 @@
 // no provider. Selection returns a provider only once capabilities are ready, so
 // the session layer fails closed instead of faking readiness.
 import type { DisplayCapabilities, DisplayProvider } from './types.js'
+import type { Config } from '../config/types.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { displayCapabilities } from './prerequisites.js'
 import { LinuxXvfbVirtualGlProvider } from './linux-xvfb-virtualgl.js'
 import { WinHiddenDesktopProvider } from './win-hidden-desktop.js'
@@ -22,12 +24,14 @@ export interface ProviderSelection {
 }
 
 export interface SelectProviderOptions {
+  config: Config
   platform?: NodeJS.Platform | string
   env?: NodeJS.ProcessEnv
   /** Explicit helper path for tests; forwarded to the Windows provider. */
   helperPath?: string | null
   /** Capabilities to select against; defaults to the live machine capabilities. */
   capabilities?: DisplayCapabilities
+  supervisor?: ProcessSupervisor
 }
 
 /** Ordered fallback list; the first implemented candidate wins. */
@@ -46,9 +50,9 @@ export function providerCandidates(
   return [{ kind: 'macos-provider', preview: false, implemented: false }]
 }
 
-export function selectDisplayProvider(options: SelectProviderOptions = {}): ProviderSelection {
+export function selectDisplayProvider(options: SelectProviderOptions): ProviderSelection {
   const platform = options.platform || process.platform
-  const capabilities = options.capabilities || displayCapabilities()
+  const capabilities = options.capabilities || displayCapabilities({ config: options.config })
   const candidates = providerCandidates(platform)
   const chosen = candidates.find((candidate) => candidate.implemented)
   if (!capabilities.ready) {
@@ -62,8 +66,10 @@ export function selectDisplayProvider(options: SelectProviderOptions = {}): Prov
   if (chosen && chosen.kind === 'win-hidden-desktop') {
     return {
       provider: new WinHiddenDesktopProvider({
+        config: options.config,
         env: options.env,
         helperPath: options.helperPath,
+        supervisor: options.supervisor,
       }),
       candidates,
       capabilities,
@@ -72,7 +78,11 @@ export function selectDisplayProvider(options: SelectProviderOptions = {}): Prov
   }
   if (chosen && chosen.kind === 'linux-xvfb-virtualgl') {
     return {
-      provider: new LinuxXvfbVirtualGlProvider({ env: options.env }),
+      provider: new LinuxXvfbVirtualGlProvider({
+        config: options.config,
+        env: options.env,
+        supervisor: options.supervisor,
+      }),
       candidates,
       capabilities,
       reason: null,

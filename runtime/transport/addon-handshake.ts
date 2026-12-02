@@ -1,8 +1,10 @@
-// Addon handshake contract (protocol 12) shared by the Gateway endpoint and callers.
+// Addon handshake contract (protocol 13) shared by the Gateway endpoint and callers.
 // The addon dials the Gateway; Gateway validates and registers the instance.
+import type { IncomingMessage } from 'node:http'
 import {
   ADDON_KINDS,
   ADDON_PROTOCOL_VERSION,
+  ADDON_WS_PATH,
   HANDSHAKE_REQUIRED_FIELDS,
 } from './gateway-schema.generated.js'
 import type { AddonKind } from './gateway-schema.generated.js'
@@ -29,7 +31,7 @@ export type HandshakeResult =
 
 const REQUIRED = HANDSHAKE_REQUIRED_FIELDS
 const UPGRADE_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.0.0（protocol 12），然后重启 Blender；3.1 不支持旧 addon。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），然后重启 Blender；3.1 不支持旧 addon。'
 
 function fail(
   code: Extract<HandshakeResult, { ok: false }>['code'],
@@ -53,7 +55,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'invalid_field',
       '握手必须是 JSON 对象。',
-      '升级 addon 到 2.0.0 后重连 Gateway。',
+      '升级 addon 到 2.1.1 后重连 Gateway。',
       true,
     )
   }
@@ -85,7 +87,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     return fail(
       'unknown_kind',
       '未知的 addon kind：' + String(raw.kind) + '（允许 ' + ADDON_KINDS.join(' / ') + '）。',
-      'Blender 侧 addon 需要升级到 2.0.0 并重新连接 Gateway。',
+      'Blender 侧 addon 需要升级到 2.1.1 并重新连接 Gateway。',
       true,
     )
   }
@@ -121,6 +123,31 @@ export interface AddonHandshakeError {
   at: number
 }
 
+/** What the add-on applied from the handshake (slice 1: only `runtime` is produced). */
+export interface AddonSettingsView {
+  /** Package root (`<plugin>/py`) as the add-on installed it (its own path form). */
+  root: string
+  form: 'posix' | 'drive' | 'unc'
+  /** Keys whose bytes differed from the host manifest; non-empty rejects readiness. */
+  manifest_mismatch: string[]
+  stale_tree: { key: string; disk: string; loaded: string }[]
+  manifest_ms: number
+  import_ms: number
+  applied: string[]
+  pending: string[]
+  ignored: { key: string; reason: string }[]
+  failed: { key: string; error: string }[]
+  blocked: { key: string; by: string }[]
+  /** Module name → `__version__` of the objects actually imported by the add-on. */
+  loaded_versions: Record<string, string>
+  /** When the last main-thread `settings_update_ack` landed (0 before one arrives). */
+  updated_at: number
+  /** Last applied revision; scoped to `epoch` (决策 9 第 5 条) */
+  settings_rev: number
+  /** Connection epoch the revision belongs to. */
+  epoch: number
+}
+
 export interface AddonInstanceView {
   instanceId: string
   kind: AddonKind
@@ -132,6 +159,8 @@ export interface AddonInstanceView {
   connectedAt: number
   lastSeen: number
   epoch: number
+  /** Present once the add-on acknowledged the handshake settings. */
+  settings?: AddonSettingsView | null
 }
 
 /** Return the instance registry when `addon` is a Gateway client (3.1), null for the legacy TCP client. */
@@ -145,4 +174,36 @@ export function gatewayHandshakeError(addon: unknown): AddonHandshakeError | nul
   const value = (addon as { lastHandshakeError?: unknown } | null | undefined)?.lastHandshakeError
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   return value as AddonHandshakeError
+}
+
+/** Origins allowed to open the addon channel; an absent Origin (native client) is allowed. */
+const ORIGIN_RE = /^(http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|dsh-app:\/\/app)$/
+
+export interface UpgradeCheck {
+  /** null means the upgrade is acceptable. */
+  reject: { status: number; text: string; reason: string } | null
+  key: string
+}
+
+/**
+ * Validate an /addon WebSocket upgrade before the 101 is written. Browsers always
+ * send Origin, native clients (the addon, DSH) do not, so a page origin is refused
+ * to keep a random website from taking over the control channel.
+ */
+export function checkUpgrade(req: IncomingMessage): UpgradeCheck {
+  const key = String(req.headers['sec-websocket-key'] || '')
+  const path = String(req.url || '').split('?')[0]
+  if (path !== ADDON_WS_PATH)
+    return { reject: { status: 404, text: 'Not Found', reason: 'not the addon path' }, key }
+  const origin = String(req.headers.origin || '')
+  if (origin && !ORIGIN_RE.test(origin))
+    return { reject: { status: 403, text: 'Forbidden', reason: 'origin not allowed' }, key }
+  const upgrade = String(req.headers.upgrade || '').toLowerCase()
+  if (
+    upgrade !== 'websocket' ||
+    !key ||
+    String(req.headers['sec-websocket-version'] || '') !== '13'
+  )
+    return { reject: { status: 400, text: 'Bad Request', reason: 'not a websocket upgrade' }, key }
+  return { reject: null, key }
 }

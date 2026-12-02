@@ -1,42 +1,97 @@
-// HTTP 路由分发：注册表匹配 → 处理器；未命中 404，处理器抛错 500。
-// 匹配顺序由 routes/index.mjs 的数组顺序决定（与拆分前 if 链顺序一致）。
+// Generated router: resolve RouteSpec -> read body once -> RequestContext ->
+// one gate -> handler. Matching order is ROUTE_SPECS order.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json } from './response.js'
 import { errorDetail } from '../core/json.js'
-import { callerFromRequest, runWithCaller } from './caller.js'
+import { callerFromRequest } from './caller.js'
+import { createContext } from './context.js'
+import { legacyEnvelope } from './legacy-envelope.js'
+import { BodyTooLarge, payloadOf, readRequestBody } from './middleware.js'
+import type { RequestContext } from './context.js'
+import type { RouteSpec } from './routes.generated.js'
+import type { RouteTableEntry } from './route-handlers.js'
+import type { HttpState } from './state.js'
 
 export interface RouteDef {
   method?: string | null
   paths?: string[]
   exact?: string
   prefix?: string
-  fn: (req: IncomingMessage, res: ServerResponse, url: URL, p: string) => Promise<unknown> | unknown
+  fn: (ctx: RequestContext) => Promise<unknown> | unknown
 }
+
 export interface RouterDeps {
   HOST: string
   PORT: number
-  bump: (p: string) => void
-  routes: RouteDef[]
+  table: readonly RouteTableEntry[]
+  state: HttpState
+  gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null
 }
-export function createRouter(E: RouterDeps) {
-  const routes = E.routes
+
+function matches(spec: RouteSpec, req: IncomingMessage, path: string): boolean {
+  if (spec.method && req.method !== spec.method) return false
+  if (spec.paths) return spec.paths.includes(path)
+  return path === spec.exact || Boolean(spec.prefix && path.startsWith(spec.prefix))
+}
+
+function methodAllowed(spec: RouteSpec, path: string): boolean {
+  if (spec.paths) return spec.paths.includes(path)
+  return path === spec.exact || Boolean(spec.prefix && path.startsWith(spec.prefix))
+}
+
+export function createRouter(deps: RouterDeps) {
+  let seq = 0
   return async function router(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url || '/', 'http://' + E.HOST + ':' + String(E.PORT))
-    const p = url.pathname
-    E.bump(p)
-    try {
-      for (const r of routes) {
-        if (r.method && req.method !== r.method) continue
-        const matched = r.paths
-          ? r.paths.indexOf(p) >= 0
-          : p === r.exact || (r.prefix && p.startsWith(r.prefix))
-        if (!matched) continue
-        await runWithCaller(callerFromRequest(req), () => r.fn(req, res, url, p))
+    const url = new URL(req.url || '/', 'http://' + deps.HOST + ':' + String(deps.PORT))
+    const path = url.pathname
+    deps.state.bump(path)
+    let pathMatched = false
+    for (const entry of deps.table) {
+      const spec = entry.spec
+      if (!methodAllowed(spec, path)) continue
+      pathMatched = true
+      if (!matches(spec, req, path)) continue
+      let body = ''
+      try {
+        if (req.method !== 'GET' && req.method !== 'HEAD') body = await readRequestBody(req)
+      } catch (e) {
+        if (e instanceof BodyTooLarge) {
+          json(res, 413, legacyEnvelope({ ok: false, error: 'payload too large' }))
+          return
+        }
+        json(res, 400, legacyEnvelope({ ok: false, error: errorDetail(e) }))
         return
       }
-      json(res, 404, { ok: false, error: 'not found', path: p })
-    } catch (e) {
-      json(res, 500, { ok: false, error: errorDetail(e) })
+      const payload = payloadOf(body)
+      seq += 1
+      const ctx = createContext(req, res, {
+        id: seq,
+        caller: callerFromRequest(req),
+        route: spec,
+        body,
+        payload,
+        query: url.searchParams,
+        signal: null,
+        deadline: Date.now() + 30000,
+        url,
+        path,
+      })
+      try {
+        const failure = deps.gate(spec, ctx)
+        if (failure) {
+          json(res, 409, failure)
+          return
+        }
+        await entry.fn(ctx)
+      } catch (e) {
+        json(res, 500, legacyEnvelope({ ok: false, error: errorDetail(e) }))
+      }
+      return
     }
+    if (pathMatched) {
+      json(res, 405, legacyEnvelope({ ok: false, error: 'method not allowed', path }))
+      return
+    }
+    json(res, 404, legacyEnvelope({ ok: false, error: 'not found', path }))
   }
 }

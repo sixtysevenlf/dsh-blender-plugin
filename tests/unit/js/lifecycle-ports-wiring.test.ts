@@ -5,12 +5,9 @@ const h = vi.hoisted(() => ({
   killHolders: vi.fn(() => [4242]),
 }))
 
-vi.mock('../../../runtime/ports.js', () => ({
+vi.mock('../../../shared/platform/ports.js', () => ({
   holderResponsive: h.holderResponsive,
   killHolders: h.killHolders,
-}))
-vi.mock('../../../runtime/config.js', () => ({
-  CFG: { workDirWsl: 'D:/tmp/f4-wiring' },
 }))
 
 import { startServer } from '../../../runtime/http/lifecycle.js'
@@ -34,7 +31,7 @@ describe('http lifecycle port wiring', () => {
 
     startServer({
       server: server as never,
-      engine: { stop: vi.fn() },
+      stop: async () => {},
       port: 19877,
       host: '127.0.0.1',
       routes: ['/health'],

@@ -16,7 +16,7 @@ commands live.
 - **Documentation**: both READMEs, `docs/`, the architecture guide, and the bundled skill under
   `skills/blender-modeling/`. The Chinese user guides stay Chinese; AI-facing docs stay English.
 - **Tests**: a failing test that reproduces a real bug is more valuable than a fix without one.
-- **Code**: `src/` (TypeScript host), `runtime/` (backend), `extension/` (Blender side).
+- **Code**: `src/` (TypeScript host), `runtime/` (backend), `blender/addon/` (Blender side).
 
 ## Before you open an issue
 
@@ -56,6 +56,34 @@ The build, typecheck, test, lint, and package commands are defined once in
 [AGENTS.md §1](AGENTS.md#1-commands-single-source). Use those commands; do not copy variants from older
 documents. A normal clone no longer ships `lib/`: build it before running the backend locally.
 
+### Editor and TypeScript project configuration
+
+Editors discover TypeScript projects by the file name `tsconfig.json`, so every scope that should be
+type-checked in the editor has one next to its sources: the root `tsconfig.json` covers `src/`,
+`runtime/tsconfig.json` covers the backend, `tests/tsconfig.json` extends the root host configuration
+for the test sources, and `scripts/tsconfig.json` covers the checked helper scripts. The build and CI
+read the same files directly; there is no separate editor-only configuration to keep in sync.
+
+`npm run setup:dev` offers a one-time editor bootstrap. It creates `.vscode/settings.json` when the file
+does not exist; when the file exists, it adds only the missing keys and leaves existing values and
+comments intact where the JSONC is simple enough to edit safely. It writes:
+
+```json
+{
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode"
+}
+```
+
+The first two keys make VS Code offer **Use Workspace Version**; the formatter key makes Prettier the
+default formatter, matching `npm run format:check` (install the Prettier extension). The file is
+gitignored and belongs to you: existing keys are never overwritten (not even with `--force`), and a
+file the script cannot edit safely is left untouched with a snippet to paste. `--check` only reports.
+
+Then run **TypeScript: Select TypeScript Version...** → **Use Workspace Version** in VS Code; the editor
+uses the same compiler version as `npm run typecheck`. This is a convenience, not a repository
+guarantee: other editors, or a skipped prompt, still fall back to the editor's bundled TypeScript.
 Blender side: install the addon package from the release zip, enable it, and click **Connect**. The
 installation is good only when `doctor` returns `kind=ok` (GUI route), or the worker plus `see` returns
 a frame (headless-only route).
@@ -66,22 +94,41 @@ a frame (headless-only route).
 |---|---|
 | `src/` | TypeScript source for the plugin host side, split into tools, host, plan, and contracts |
 | `lib/` | Build output — generated, never committed after 3.0.0, never hand-edited |
-| `runtime/` | Backend: engine, server, catalog, worker, headless runner, Python domains |
-| `extension/` | The Blender addon package — the only supported addon |
+| `runtime/` | Gateway backend: engine, server, catalog, worker, headless runner, vision worker |
+| `shared/` | Internal platform and protocol libraries shared by the host and Gateway |
+| `blender/python/` | The Blender-side Python domain library (`dsh_blender_runtime`) |
+| `blender/addon/` | The Blender addon package — the only supported addon |
 | `skills/` | The bundled `blender-modeling` skill, registered automatically |
-| `tests/` | Unit, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |
+| `tests/` | Unit, contract, integration, and end-to-end layers; see [tests/README.md](tests/README.md) |
 | `scripts/` | Developer build/check/test tooling; see [scripts/README.md](scripts/README.md) |
 | `docs/` | User guides (Chinese), the architecture guide, the refactor specification, and evidence packs |
 
 ## Tests
 
 The layers and their commands are described in [tests/README.md](tests/README.md). Run the layer that
-matches your change while iterating, and the full pull-request gate before opening a pull request. Most
+matches your change while iterating, and `npm run gate` (the full pull-request gate) before opening a pull request. Most
 tests need neither Blender nor a GUI; the end-to-end layer does, and it runs on labels and release
 candidates rather than on every pull request.
 
 A test that fails is information. Do not add a skip, a retry, or a looser assertion to make it pass; fix
 the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
+
+## Boundary rules
+
+- Every tracked Python file must live under one of the static roots: `blender/python/dsh_blender_runtime`, `tests`,
+  `blender/addon/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
+  root and domain; a new domain must be registered in `blender/python/dsh_blender_runtime/modules.json` and in the import-linter
+  layers contract in `pyproject.toml`.
+- `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that
+  does not exist. `npm run check:python-imports` runs the import-linter contracts: runtime domains stay
+  independent and exhaustive, and the declared addon edges stay forbidden.
+- TypeScript boundaries live in `eslint.config.mjs`: every `src` / `runtime` directory and root-file
+  category is registered as an element or file category, and `boundaries/dependencies` defaults to
+  disallow. A new directory, root file, or cross-element import needs a declaration and a matrix
+  policy in the same change. `npm run gate` enforces it; `src/client/**/*.js` has its own block.
+- `src` and `runtime` may not import `lib/` internals; cross-process primitives come from `shared/` via `#shared`.
+- There are no per-file waivers. If a boundary blocks an import, change the import or register a real
+  allowed edge; do not add an allowlist entry for one file.
 
 ## Changing the catalog
 
@@ -130,7 +177,7 @@ required reviewers and protect `v*` tags. npm publishing uses trusted publishing
 ## License
 
 The host plugin and repository code are [BSD-3-Clause](LICENSE). The bundled Blender extension under
-[`extension/`](extension/) is GPL-3.0-or-later (see [extension/LICENSE](extension/LICENSE)) because it is a
-derivative of an MIT-licensed upstream (attribution in [extension/NOTICE](extension/NOTICE)). By contributing
+[`blender/addon/`](blender/addon/) is GPL-3.0-or-later (see [blender/addon/LICENSE](blender/addon/LICENSE)) because it is a
+derivative of an MIT-licensed upstream (attribution in [blender/addon/NOTICE](blender/addon/NOTICE)). By contributing
 you agree that your contribution is licensed under the license of the component you modify. Be respectful and
 assume good faith; disagreements about design are fine, personal attacks are not.

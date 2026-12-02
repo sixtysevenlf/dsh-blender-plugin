@@ -25,7 +25,7 @@ const option = (name) => {
   const index = argv.indexOf(name)
   return index >= 0 ? argv[index + 1] : ''
 }
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const exe = path.resolve(
   option('--blender') ||
     process.env.DSH_BLENDER_EXE ||
@@ -164,8 +164,10 @@ process.env.TEMP = tempDir
 process.env.TMP = tempDir
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
+const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
+const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { SessionRegistry } = await import('../../lib/runtime/core/sessions/registry.js')
 const { WinHiddenDesktopProvider } = await import('../../lib/runtime/display/win-hidden-desktop.js')
 
@@ -175,7 +177,12 @@ record(
   String(port) + ' / ' + String(CFG.gatewayPort),
 )
 
-const app = createGatewayApp({ port })
+const app = buildGatewayApp({
+  runtime: createRuntimeEnv(),
+  port,
+  host: '127.0.0.1',
+  homeLayout: ensureHomeLayout(),
+})
 const caller = {
   hostId: 'e2e-host',
   dshSessionId: 'e2e-dsh-session',
@@ -187,10 +194,8 @@ let session = null
 let stopped = false
 const startedAt = Date.now()
 try {
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(port, '127.0.0.1', () => resolve(true))
-  })
+  const startResult = await app.start()
+  if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const registry = app.sessionRegistry
   const capability = registry.display()
@@ -200,21 +205,7 @@ try {
     'provider=' + String(capability.provider) + ' missing=' + JSON.stringify(capability.missing),
   )
 
-  const noConsent = await registry.start(caller)
-  record(
-    'start without a consent token is refused before spawning',
-    noConsent.ok === false && noConsent.code === 'consent_required',
-    String(noConsent.code || ''),
-  )
-
-  const consent = registry.issueConsent(caller)
-  record(
-    'the Gateway issued a one-time consent token',
-    consent.ok === true,
-    String(consent.expiresAt || ''),
-  )
-
-  const started = await registry.start(caller, { consentToken: consent.consentToken })
+  const started = await registry.start(caller)
   record(
     'virtual-gui start returned a ready session',
     started.ok === true && !!started.session,
@@ -297,8 +288,7 @@ try {
       free_mem_bytes: 0,
     }),
   })
-  const badConsent = badRegistry.issueConsent(caller)
-  const badStart = await badRegistry.start(caller, { consentToken: badConsent.consentToken })
+  const badStart = await badRegistry.start(caller)
   record(
     'a missing helper fails closed as helper_missing',
     badStart.ok === false && String(badStart.code) === 'helper_missing',

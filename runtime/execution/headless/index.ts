@@ -1,4 +1,4 @@
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import { isJobMode } from './job-mode.js'
 import {
   buildRunReceipt,
@@ -11,16 +11,7 @@ import {
 import type { HeadlessDeps, HeadlessOpts } from './types.js'
 
 export function createHeadlessRun(E: HeadlessDeps) {
-  const {
-    LEDGER,
-    SESSION_NAME,
-    dumpResult,
-    jobStart,
-    ledgerAppend,
-    metrics,
-    readScriptPath,
-    runs,
-  } = E
+  const { LEDGER, SESSION_NAME, dumpResult, jobStart, ledgerAppend, metrics, readScriptPath } = E
   return {
     async headless(opts: HeadlessOpts = {}): Promise<Record<string, unknown>> {
       const run = prepareRun(opts, E)
@@ -33,7 +24,7 @@ export function createHeadlessRun(E: HeadlessDeps) {
           p: run.p,
           t0: run.t0,
           logStreams: run.logStreams,
-          runs,
+          jobStore: E.jobStore,
           jobStart,
         })
         if (job) return job
@@ -67,6 +58,7 @@ export function createHeadlessRun(E: HeadlessDeps) {
         pathWarnings: outcome.pathWarnings,
         shotsSummary: outcome.shotsSummary,
         ledgerAppend,
+        jobStore: E.jobStore,
       })
       finishRunRecord({
         runRec: run.runRec,

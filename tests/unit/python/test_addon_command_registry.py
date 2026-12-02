@@ -14,9 +14,9 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-registry = importlib.import_module("extension.dsh_blender_bridge.command_registry")
-protocol = importlib.import_module("extension.dsh_blender_bridge.protocol")
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
+registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 
 
 def test_command_counts_are_frozen():
@@ -72,6 +72,7 @@ def test_protocol_no_longer_reexports_the_command_registry():
 
 def test_network_commands_are_declared_with_their_policy():
     expected = {
+        "get_polyhaven_categories",
         "search_polyhaven_assets",
         "poll_rodin_job_status",
         "search_sketchfab_models",

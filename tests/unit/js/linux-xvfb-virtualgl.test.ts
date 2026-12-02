@@ -1,8 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
+import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 import { LinuxXvfbVirtualGlProvider } from '../../../runtime/display/linux-xvfb-virtualgl.js'
 
 class FakeChild extends EventEmitter {
@@ -52,6 +57,7 @@ function providerWith(
 ): { provider: LinuxXvfbVirtualGlProvider; calls: SpawnCall[] } {
   const calls: SpawnCall[] = []
   const provider = new LinuxXvfbVirtualGlProvider({
+    config: testConfig(),
     platform: 'linux',
     env: { PATH: '/usr/bin' },
     feature: 'on',
@@ -68,6 +74,11 @@ function providerWith(
       void signal
     },
     spawnImpl: spawnQueue(children, calls),
+    supervisor: createProcessSupervisor({
+      homeDir: mkdtempSync(join(tmpdir(), 'dsh-linux-sup-')),
+      spawnImpl: spawnQueue(children, calls) as never,
+      preflight: false,
+    }),
     ...overrides,
   })
   return { provider, calls }
@@ -179,6 +190,7 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
       gl_transport: 'xvfb software GL (preview-only)',
     })
     expect((await provider.health(instance)).ok).toBe(true)
+    await provider.stop(instance)
   })
 
   it('uses vglrun -d egl when VirtualGL and the GPU node are present', async () => {
@@ -195,6 +207,7 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
       hardware_gl: true,
       gl_transport: 'vglrun -d egl',
     })
+    await provider.stop(instance)
   })
 
   it('gives every instance its own display and reuses numbers after stop', async () => {
@@ -228,5 +241,40 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
     expect(provider.output(instance)).toBeNull()
     expect((await provider.health(instance)).ok).toBe(false)
     await provider.stop(instance)
+  })
+
+  it('reserves a distinct display for concurrent provider instances', async () => {
+    const children = [
+      new FakeChild(4150),
+      new FakeChild(4151),
+      new FakeChild(4152),
+      new FakeChild(4153),
+    ]
+    const first = providerWith(children.slice(0, 2), { displayBase: 140 })
+    const second = providerWith(children.slice(2, 4), { displayBase: 140 })
+    const [a, b] = await Promise.all([
+      first.provider.start({ sessionId: 's1' }),
+      second.provider.start({ sessionId: 's2' }),
+    ])
+    expect(a.display).toBe(':140')
+    expect(b.display).toBe(':141')
+    await Promise.all([first.provider.stop(a), second.provider.stop(b)])
+  })
+
+  it('releases the reservation when startup fails before the display is ready', async () => {
+    const children = [new FakeChild(4160), new FakeChild(4161), new FakeChild(4162)]
+    const failing = providerWith(children.slice(0, 1), {
+      displayBase: 150,
+      displayReady: async () => {
+        throw new Error('display readiness failed')
+      },
+    })
+    await expect(failing.provider.start({ sessionId: 's1' })).rejects.toThrow(
+      'display readiness failed',
+    )
+    const retry = providerWith(children.slice(1), { displayBase: 150 })
+    const instance = await retry.provider.start({ sessionId: 's2' })
+    expect(instance.display).toBe(':150')
+    await retry.provider.stop(instance)
   })
 })

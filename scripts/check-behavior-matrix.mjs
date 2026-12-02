@@ -4,21 +4,21 @@
  * Behavior coverage matrix checker.
  *
  * Two matrices, one source of truth:
- *   tests/BEHAVIOR_MATRIX.md   human-readable behavior rows (346 rows: model tools,
+ *   tests/BEHAVIOR_MATRIX.md   human-readable behavior rows (335 rows: model tools,
  *                              model-facing addon commands, plan ops, HTTP routes and
  *                              fixed protocol/lifecycle/config/install/security/env rows).
  *   tests/BEHAVIOR_MATRIX.json machine-readable aspect matrices generated from the
- *                              executable gates: tool matrix (15 tools x 7 aspects),
+ *                              executable gates: tool matrix (6 tools x 7 aspects),
  *                              route matrix (29 routes x 5 aspects) and the addon
  *                              command matrix (25 registered commands + ping = 26 wire).
  *
  * Live source of truth compared against both matrices:
  *   - model tools: every vTool registration under src (the schema-diagnostic duplicate
  *     is not a model-facing tool and is skipped)
- *   - addon commands: extension/dsh_blender_bridge/command_registry.py (25 registered + ping
+ *   - addon commands: blender/addon/dsh_blender_bridge/command_registry.py (25 registered + ping
  *     = 26 wire) and lib/runtime/catalog/index.js COMMAND_CATALOG (25 model-facing entries)
  *   - plan ops: lib/runtime/catalog/index.js PLAN_CATALOG (one row per op entry)
- *   - HTTP routes: CONTRACT_ROUTES from lib/runtime/http/routes/index.js
+ *   - HTTP routes: CONTRACT_PATHS from lib/runtime/http/routes.generated.js
  *
  * Runtime sources are TypeScript, so this script imports the built lib/runtime JS
  * artifact and calls scripts/ensure-build.mjs first.
@@ -154,7 +154,7 @@ function loadMatrix(matrixPath = MATRIX) {
     return []
   }
   const lines = readFileSync(matrixPath, 'utf8').replace(/\r\n/g, '\n').split('\n')
-  const headerIndex = lines.findIndex((line) => line.trim().startsWith('| id |'))
+  const headerIndex = lines.findIndex((line) => /^\|\s*id\s*\|/.test(line.trim()))
   if (headerIndex < 0) {
     fail('matrix has no "| id |" table header')
     return []
@@ -223,12 +223,13 @@ async function loadCatalogs() {
   }
 
   const routesModule = await import(
-    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes', 'index.js')).href
+    pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'http', 'routes.generated.js')).href
   )
-  const routes = Array.isArray(routesModule.CONTRACT_ROUTES) ? routesModule.CONTRACT_ROUTES : []
-  if (routes.length === 0) fail('cannot find CONTRACT_ROUTES in lib/runtime/http/routes/index.js')
+  const routes = Array.isArray(routesModule.CONTRACT_PATHS) ? routesModule.CONTRACT_PATHS : []
+  if (routes.length === 0)
+    fail('cannot find CONTRACT_PATHS in lib/runtime/http/routes.generated.js')
 
-  const addonSource = readTree('extension/dsh_blender_bridge', '.py')
+  const addonSource = readTree('blender/addon/dsh_blender_bridge', '.py')
     .map((full) => readFileSync(full, 'utf8'))
     .join('\n')
   const protocolMatch = addonSource.match(/ADDON_PROTOCOL_VERSION\s*=\s*(\d+)/)
@@ -369,14 +370,16 @@ function checkAddonCommands(catalogs) {
   // _command("name" entries instead of the old server-side dict literals.
   for (const name of Object.keys(catalogs.commandCatalog)) {
     if (!catalogs.addonSource.includes('_command("' + name + '"')) {
-      fail('COMMAND_CATALOG command ' + name + ' has no handler in extension/dsh_blender_bridge/')
+      fail(
+        'COMMAND_CATALOG command ' + name + ' has no handler in blender/addon/dsh_blender_bridge/',
+      )
     }
   }
   if (!catalogs.addonSource.includes('_command("ping"')) {
     fail('addon ping command is missing from command_registry.py')
   }
-  if (catalogs.protocol !== 12) {
-    fail('addon protocol version is ' + String(catalogs.protocol) + ', expected 12')
+  if (catalogs.protocol !== 13) {
+    fail('addon protocol version is ' + String(catalogs.protocol) + ', expected 13')
   }
   const registry = catalogs.addonRegistry
   if (registry.registeredCount === null) {
@@ -535,7 +538,7 @@ const SOURCE_PATH = new RegExp(
 const LINE_SUFFIX = /^\d+(?:-\d+)?$/
 const SYMBOL_SUFFIX = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 const ROOT_PATH =
-  /^(src|runtime|extension|tests|scripts|docs|config|package.json|AGENTS.md|MIGRATIONS.md|CHANGELOG.md|README.md|pyproject.toml)/
+  /^(src|runtime|shared|blender|tests|scripts|docs|config|package.json|AGENTS.md|MIGRATIONS.md|CHANGELOG.md|README.md|pyproject.toml)/
 
 function checkSourceText(label, text) {
   const seen = new Set()
@@ -812,7 +815,7 @@ function checkCommandMatrix(section, catalogs) {
     }
     if (
       typeof row.handler !== 'string' ||
-      !row.handler.startsWith('extension.dsh_blender_bridge.')
+      !row.handler.startsWith('blender.addon.dsh_blender_bridge.')
     ) {
       fail(label + ' row needs an addon handler path: ' + String(row.command))
     }
@@ -868,7 +871,7 @@ function validateMatrixJson(json, catalogs, rows, counts, matrixPath) {
       declared.length !== expected.length ||
       declared.some((route, index) => route !== expected[index])
     ) {
-      fail('BEHAVIOR_MATRIX.json routes.contractRoutes does not match CONTRACT_ROUTES')
+      fail('BEHAVIOR_MATRIX.json routes.contractRoutes does not match CONTRACT_PATHS')
     }
   } else if (json.routes) {
     fail('BEHAVIOR_MATRIX.json routes.contractRoutes is missing')
@@ -1109,9 +1112,10 @@ async function main() {
     schema: MATRIX_JSON_SCHEMA,
     sources: {
       tools: 'src/**/*.ts vTool registrations',
-      commands: 'extension/dsh_blender_bridge/command_registry.py + runtime/catalog/commands.ts',
-      ops: 'runtime/catalog/data.ts PLAN_CATALOG',
-      routes: 'runtime/http/routes/index.ts CONTRACT_ROUTES',
+      commands:
+        'blender/addon/dsh_blender_bridge/command_registry.py + runtime/catalog/commands.ts',
+      ops: 'runtime/catalog/data.generated.ts PLAN_CATALOG',
+      routes: 'runtime/http/routes.generated.ts CONTRACT_PATHS',
     },
     counts: {
       tools: catalogs.toolNames.length,

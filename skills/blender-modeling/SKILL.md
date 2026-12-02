@@ -6,7 +6,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 # Blender 建模流程
 
-> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 34 个 family / 228 个 op，addon v2.0.0 / protocol 12。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
+> **v3.1.0-alpha.1 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.1 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
 > 旧版按 v2/v3/v7 记录的“哪段是哪次实测加的”不再写在正文；需要追溯看 CHANGELOG。下面只写**当前有效口径**。
 
 先定形状，再走流程，改一步看一眼。**不要一口气写完整个模型再回来看**——每一步都要有画面或数字证据。
@@ -18,7 +18,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 | 工具 | 什么时候用 | 关键点 |
 |---|---|---|
 | blender_session | 会话与通道运维 | list/status/doctor/attach/claim/release/grant/revoke/pause/mark_read/presence；action=txn 回滚；Blender/Gateway 生命周期由宿主管理 |
-| blender_op | 契约层 + 判定/验收/导出/造型 | op=catalog 先查 34 个 family / 228 个 op；执行 op 需要 ready 的 GUI 会话（catalog/dry-run 本地只读、无需会话）；action=loop/opt/preset |
+| blender_op | 契约层 + 判定/验收/导出/造型 | op=catalog 先查 36 个 family / 239 个 op；执行 op 需要 ready 的 GUI 会话（catalog/dry-run 本地只读、无需会话）；action=loop/opt/preset |
 | blender_py | 改一步看一眼 | 在已 attach 的 GUI 会话里跑 Python，持久内核 K；see=true 回一帧；仅 GUI，重活转 blender_run |
 | blender_see | 看一眼画面 | 仅 GUI 取帧：viewpoint=viewport/camera/custom、mode=frame/sequence，固定分档；不动用户视口 |
 | blender_run | 批处理/长活 | 唯一作业入口：submit kind=render|headless 立即回 job id；status/wait/collect/cancel/list；action=tune 管渲染性能；超时不等于失败 |
@@ -132,10 +132,10 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 | 我要做什么 | 首选 | 备注 |
 |---|---|---|
-| 不知道该用什么 | blender_op(op="catalog") | 34 个 family / 228 个 op；单族 family=... |
+| 不知道该用什么 | blender_op(op="catalog") | 36 个 family / 239 个 op；单族 family=... |
 | 基本体/分面硬表面 | bmesh / geo primitives + bevel | 分面件不要 SubSurf |
 | 光滑硬表面 | Bevel + Subdivision + shade smooth | Bevel 必须在 SubSurf 前 |
-| 布尔开孔/切割 | geo.boolean / K.dsh_geo_api | 先判连接/闭合；保留 cutter 副本 |
+| 布尔开孔/切割 | geo.boolean / K.api("geometry.geo") | 先判连接/闭合；保留 cutter 副本 |
 | 重复阵列 | Array / 参数化 generator_* | 节距/弦长写进 spec |
 | 曲线/管路/线缆 | sweep_build / shape_* | 先算弯折半径 |
 | 有机/雕刻 | sculpt_*（numpy 位移笔刷） | 不用 bpy.ops.sculpt.brush_stroke |
@@ -314,7 +314,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 | 有机/雕刻 | sculpt_scan/setup/apply | bmesh 位移 | audit_mesh + 图 |
 | 硬表面分面 | 基本体 + bevel/crease_lines | bmesh inset/extrude | 面感图 + audit_mesh |
 | 光滑硬表面 | Bevel + Subdivision（修改器） | bmesh 细分 | 面感图 + 法线 |
-| 布尔开孔/切割 | geo.boolean / K.dsh_geo_api | bpy.ops boolean | audit_mesh + 干涉 |
+| 布尔开孔/切割 | geo.boolean / K.api("geometry.geo") | bpy.ops boolean | audit_mesh + 干涉 |
 | 阵列/重复件 | generator_* / Array | bmesh 复制 | 计数/节距/bbox |
 | 管路/线缆/轨道 | sweep_analyze → sweep_build | 曲线+bevel | 弯折半径 + audit_mesh |
 | 参考图量尺寸 | img_digest → probe/measure/calib | numpy 读像素 | 标定误差 + 复算 |
@@ -330,7 +330,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 
 **判据**：能用第一选择就不用第二选择；第二选择必须在回执里写明“为什么不用插件 op”。
 
-## 4. 当前 plan 通道速查（v3.1.0-alpha.1 · 34 个 family / 228 个 op）
+## 4. 当前 plan 通道速查（v3.1.0-alpha.1 · 36 个 family / 239 个 op）
 
 先 blender_op(op="catalog") 看“什么时候用 / 别用 / 最小骨架”，再单族展开。常用家族：
 
@@ -364,7 +364,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 
 ### Recipe 5.1 GUI 交互式建模（有人看着画面）
 
-    # 1) 一次 attach 到 GUI 会话（后续 py/see 复用同一个会话）
+    # 1) 一次 attach 到 GUI 会话（后续 blender_py/blender_see 复用同一个会话）
     blender_session(action="attach", instance_id="<gui-instance>")
     # 2) 改一步，同步看一步（图片直接回模型；不是异步 job）
     blender_py(code="...bpy/bmesh 代码...", see=true, max_size=560)
@@ -1101,7 +1101,7 @@ ffmpeg -start_number 1 -framerate 10 -i seq_%04d.png \
 | `CyclesRenderSettings has no attribute 'use_persistent_data'` | 属性移到 `scene.render` | 见附录 A.6.5.4 |
 | `Scene.frame_set()` expected int, not float | 帧号必须整数 | `int(1 + round(t * fps))` |
 | GUI 里 `open_mainfile` 后见空网格 | 用的是"用户当前视口" | 传 `from=` / `look_at=` 走自定义视角 |
-| `module 'dsh_rt_kernel' has no attribute 'dsh_audit_api'` | 该模块**没被 preload 进内核** | `blender_run(kind="headless", preload="audit", ...)`；或查已加载：`K.dsh_kit.kapi("audit")`（找不到会列出可用模块名） |
+| `module 'dsh_rt_kernel' has no attribute 'dsh_audit_api'`（3.1 迁移错误：`K.dsh_*_api` 已删除） | 该模块**没被 preload 进内核**；访问器只剩 `K.api("<domain>.<module>")` | `blender_run(kind="headless", preload="core.audit", ...)`；或直接取：`K.api("core.audit")`（找不到会列出可用地址） |
 | `'Scene' object has no attribute 'node_tree'` | **5.0 起合成器改成节点组**（`scene.node_tree` 被移除） | `ng = bpy.data.node_groups.new("Comp","CompositorNodeTree"); scene.compositing_node_group = ng`；先 `ng.interface.new_socket(name="Image", in_out='OUTPUT', socket_type='NodeSocketColor')`，输出用 **`NodeGroupOutput`**（`CompositorNodeComposite` 已不存在） |
 | `AttributeError: type ... is read-only` / `glare_type` 无效 | 5.x 把 Glare 的 **Type/Quality 变成 MENU 输入插座**，参数也进了 inputs | `gl.inputs['Type'].default_value = 'Fog Glow'`、`gl.inputs['Quality'].default_value = 'High'`、`gl.inputs['Threshold'] / ['Size'] / ['Strength']`；不要写 `gl.glare_type` / `gl.threshold` |
 | `Error: Node type CompositorNodeMixRGB undefined`（同理 `CompositorNodeMath` / `CompositorNodeComposite`） | 5.x 合成器删掉了旧 Mix/Math/Composite | 合成器树里**改用着色器节点**：`ShaderNodeMix` / `ShaderNodeMath` / `ShaderNodeValToRGB` 仍可 `nodes.new`；叠加用 `CompositorNodeAlphaOver`，调色用 `CompositorNodeColorBalance` / `CompositorNodeCurveRGB` |

@@ -3,20 +3,20 @@
 /**
  * scripts/check-gateway-schema.mjs — verify the generated Gateway constants are fresh.
  *
- * config/gateway.json is the single handshake source; scripts/gen-gateway-schema.mjs
+ * contracts/source/protocol.json is the single handshake source; scripts/gen-gateway-schema.mjs
  * renders the TypeScript and Python constants. This gate fails when a generated
  * file is missing, stale after a schema edit, or hand-edited.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_ROOT, generateGatewaySchema, SCHEMA_FILE } from './gen-gateway-schema.mjs'
+import { DEFAULT_ROOT, render, SCHEMA_FILE } from './gen-gateway-schema.mjs'
 
 export function checkGatewaySchema(root = DEFAULT_ROOT) {
   const failures = []
   let generated = null
   try {
-    generated = generateGatewaySchema(root)
+    generated = render(root)
   } catch (error) {
     failures.push(String(error && error.message ? error.message : error))
   }
@@ -27,11 +27,11 @@ export function checkGatewaySchema(root = DEFAULT_ROOT) {
       try {
         actual = fs.readFileSync(target, 'utf8')
       } catch {
-        failures.push(file.file + ' is missing: run node scripts/gen-gateway-schema.mjs')
+        failures.push(file.file + ' is missing: run node scripts/gen.mjs')
         continue
       }
       if (actual !== file.content) {
-        failures.push(file.file + ' is stale: run node scripts/gen-gateway-schema.mjs')
+        failures.push(file.file + ' is stale: run node scripts/gen.mjs')
       }
     }
   }

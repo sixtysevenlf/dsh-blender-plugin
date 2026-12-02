@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "readOnlyOps": [
+    "status",
+    "help",
+    "ledger",
+    "check_envelope",
+    "check_interference",
+    "check_interface",
+    "plan_status",
+    "plan_validate",
+    "plan_diag",
+    "plan_order",
+    "plan_graph",
+    "audit_mesh",
+    "audit_scene",
+    "audit_duplicates",
+    "audit_help",
+    "audit_connectivity",
+    "audit_drift",
+    "audit_measure",
+    "audit_gate",
+    "montage",
+    "motion_status",
+    "motion_help",
+    "motion_joints",
+    "deliver_help",
+    "deliver_verify",
+    "generator_list",
+    "generator_get",
+    "generator_diff",
+    "generator_help",
+    "catalog",
+    "catalog_help",
+    "help_all",
+    "material_scan",
+    "material_help",
+    "gate_plan",
+    "gate_help",
+    "img_scan",
+    "img_help",
+    "calib_help",
+    "face_ratios",
+    "face_compare",
+    "face_help",
+    "gltf_validate",
+    "clear_check",
+    "clear_help",
+    "vehicle_package",
+    "vehicle_spec",
+    "vehicle_help",
+    "shape_draft",
+    "shape_draft_check",
+    "shape_plan",
+    "shape_help",
+    "shape_sections",
+    "shape_revolve",
+    "render_state",
+    "render_wait",
+    "sculpt_scan",
+    "sculpt_help",
+    "fix_help",
+    "uv_stats",
+    "uv_help",
+    "print_walls",
+    "print_overhang",
+    "print_report",
+    "print_help",
+    "sweep_analyze",
+    "sweep_help",
+    "gui_frame",
+    "gui_shading",
+    "gui_help",
+    "render_status",
+    "render_lock_status",
+    "gate_preflight",
+    "gate_checkpoint",
+    "model_preflight",
+    "model_checkpoint",
+    "visualreport_report",
+    "visualreport_help",
+    "qc_visual_report",
+    "shapesolve_help",
+    "eval_help",
+    "surface_help",
+    "img_digest",
+    "img_probe",
+    "img_measure",
+    "img_calib",
+    "audit_interference",
+    "audit_overlap",
+    "audit_snap_floaters",
+    "interference_report",
+    "asm_scan",
+    "asm_manifest",
+    "asm_gate",
+    "asm_selftest",
+    "asm_help",
+    "fix_interference",
+    "blockout_help",
+    "blockout_selftest"
+  ],
+  "hostLocalOps": [
+    "vision_status",
+    "vision_analyze",
+    "vision_compare",
+    "vision_detect",
+    "vision_track",
+    "vision_pass",
+    "vision_selftest",
+    "vision_help"
+  ],
+  "sessionReadOps": ["animation_report", "animation_help"],
+  "routePolicies": {
+    "act": {
+      "pyLock": {
+        "skipWhen": "waitMs>0"
+      }
+    },
+    "cmd": {
+      "readOnlyCommands": ["ping"],
+      "readOnlyCommandAccess": "read"
+    },
+    "job": {
+      "readOnlyOps": ["status", "collect", "list", "wait", "perf"]
+    },
+    "loop": {
+      "readOnlyOps": ["status", "board", "help"]
+    },
+    "opt": {
+      "readOnlyOps": ["opt_analyze", "analyze", "help"]
+    },
+    "perf": {
+      "readOnlyOps": ["status", "help"]
+    },
+    "plan": {
+      "readOnlyOpsRef": "readOnlyOps",
+      "hostLocalOpsRef": "hostLocalOps",
+      "sessionReadOpsRef": "sessionReadOps",
+      "dryRun": {
+        "readOnly": true,
+        "sessionReadStillNeedsSession": true
+      }
+    },
+    "preset": {
+      "readOnlyOps": ["list", "get", "help"]
+    },
+    "txn": {
+      "readOnlyOps": ["list", "marks", "help", "edit_status"],
+      "writeScope": "exclusive"
+    },
+    "worker": {
+      "readOnlyOps": ["status", "list", "see", "ping"],
+      "isolatedBypass": true
+    }
+  }
+}

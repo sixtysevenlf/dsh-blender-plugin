@@ -1,10 +1,11 @@
 // Gateway 命令面探针（3.1）：只连 Gateway HTTP，不直连 addon 端口。
 // 用法：node lib/runtime/_probe_tools.js
-import { CFG } from './config.js'
+import { createRuntimeEnv } from './app-context.js'
 import { GATE_FLAGS } from './core/flags.js'
 import { errorMessage } from './core/json.js'
 
-const base = 'http://127.0.0.1:' + String(CFG.gatewayPort)
+const runtime = createRuntimeEnv()
+const base = 'http://127.0.0.1:' + String(runtime.config.gatewayPort)
 const out: Record<string, { ok: boolean; ms: number; r?: string; err?: string }> = {}
 
 async function probe(

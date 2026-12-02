@@ -5,9 +5,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { testConfig } from '../../helpers/config.js'
 import { DisplayProviderError } from '../../../runtime/display/errors.js'
 import { WinHiddenDesktopProvider } from '../../../runtime/display/win-hidden-desktop.js'
 import { resolveHiddenDesktopHelper } from '../../../runtime/display/helper-path.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 class FakeChild extends EventEmitter {
   pid = 4242
@@ -65,9 +67,15 @@ function helperProvider(
   const calls: SpawnCall[] = []
   const blender = tempFile('blender.exe')
   const provider = new WinHiddenDesktopProvider({
+    config: testConfig(),
     helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
     blenderExe: blender,
     spawnImpl: fakeSpawn(child, calls),
+    supervisor: createProcessSupervisor({
+      homeDir: tempDir('dsh-win-sup-'),
+      spawnImpl: fakeSpawn(child, calls) as never,
+      preflight: false,
+    }),
     readyTimeoutMs: 500,
     stopTimeoutMs: 500,
     ...overrides,
@@ -166,6 +174,7 @@ describe('WinHiddenDesktopProvider pre-spawn gates', () => {
     const child = new FakeChild()
     const calls: SpawnCall[] = []
     const provider = new WinHiddenDesktopProvider({
+      config: testConfig(),
       helperPath: null,
       blenderExe: tempFile('blender.exe'),
       spawnImpl: fakeSpawn(child, calls),
@@ -181,6 +190,7 @@ describe('WinHiddenDesktopProvider pre-spawn gates', () => {
     const child = new FakeChild()
     const calls: SpawnCall[] = []
     const provider = new WinHiddenDesktopProvider({
+      config: testConfig(),
       helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
       blenderExe: join(tempDir('dsh-missing-blender-'), 'blender.exe'),
       spawnImpl: fakeSpawn(child, calls),
@@ -248,18 +258,18 @@ describe('resolveHiddenDesktopHelper', () => {
     expect(missing.detail).toContain('missing file')
   })
 
-  it('falls back to vendor before tools and reports every checked path', () => {
+  it('falls back to vendor before the native build output and reports every checked path', () => {
     const root = tempDir('dsh-helper-root-')
-    const toolsDir = join(root, 'tools', 'win-hidden-desktop', 'out')
-    mkdirSync(toolsDir, { recursive: true })
-    const tools = join(toolsDir, 'dsh-blender-hidden-desktop.exe')
-    writeFileSync(tools, 'fake')
-    const toolsFound = resolveHiddenDesktopHelper({ env: {}, pkgRoot: root })
-    expect(toolsFound).toMatchObject({
-      path: tools,
-      source: 'tools/win-hidden-desktop/out',
+    const nativeDir = join(root, 'native', 'win-hidden-desktop', 'out')
+    mkdirSync(nativeDir, { recursive: true })
+    const nativeBinary = join(nativeDir, 'dsh-blender-hidden-desktop.exe')
+    writeFileSync(nativeBinary, 'fake')
+    const nativeFound = resolveHiddenDesktopHelper({ env: {}, pkgRoot: root })
+    expect(nativeFound).toMatchObject({
+      path: nativeBinary,
+      source: 'native/win-hidden-desktop/out',
     })
-    expect(toolsFound.checked).toHaveLength(2)
+    expect(nativeFound.checked).toHaveLength(2)
     const vendorDir = join(root, 'vendor', 'win-hidden-desktop')
     mkdirSync(vendorDir, { recursive: true })
     const vendor = join(vendorDir, 'dsh-blender-hidden-desktop.exe')

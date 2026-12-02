@@ -1,8 +1,8 @@
 // render_guard 标记文件读写（零 Blender 往返）
 // @imports
 import path from 'node:path'
-import { winToWsl } from '../config.js'
-import { WIN_TMP } from '../paths.js'
+import { winToWsl } from '../config/platform.js'
+import type { RuntimePaths } from '../app-context.js'
 import fs from 'node:fs'
 
 export interface RenderFlagInfo {
@@ -12,7 +12,7 @@ export interface RenderFlagInfo {
   info: Record<string, unknown> | null
 }
 
-export function createRenderState(_E?: unknown): {
+export function createRenderState(paths: RuntimePaths): {
   readRenderFlag(): RenderFlagInfo
   clearRenderFlag(): boolean
   RENDER_FLAG_WSL: string
@@ -20,8 +20,8 @@ export function createRenderState(_E?: unknown): {
   RENDER_STALE_MS: number
 } {
   // deps: none
-  const RENDER_FLAG_WSL = path.join(winToWsl(WIN_TMP), 'renders', 'render_state.json')
-  const RENDER_FLAG_WIN = path.win32.join(WIN_TMP, 'renders', 'render_state.json')
+  const RENDER_FLAG_WSL = path.join(winToWsl(paths.WIN_TMP), 'renders', 'render_state.json')
+  const RENDER_FLAG_WIN = path.win32.join(paths.WIN_TMP, 'renders', 'render_state.json')
   const RENDER_STALE_MS = Number(process.env.DSH_RENDER_STALE_MS || 15 * 60 * 1000)
   function readRenderFlag(): RenderFlagInfo {
     try {

@@ -1,0 +1,145 @@
+// Graph builder: addon/engine/session/job wiring only. It does not create the
+// HTTP server, routes, owner file or signals; createApp/App.start own those.
+import { createEngine } from '../engine.js'
+import { createApp } from '../app.js'
+import type { App } from '../app.js'
+import { engineDefault } from '../settings-values.js'
+import { createSelectionStore } from '../selectionstore.js'
+import type { EngineSurface } from '../core/engine/index.js'
+import type { RuntimeEnv } from '../app-context.js'
+import type { HomeLayoutResult } from '../home.js'
+import { SessionRegistry } from '../core/sessions/registry.js'
+import { gatewayInstances } from '../transport/addon-handshake.js'
+import { AddonGateway, GatewayAddonClient } from '../transport/addon-ws.js'
+import type { AddonGatewayOptions } from '../transport/addon-ws.js'
+import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
+import { createVisionService } from '../vision/service.js'
+import { getHome } from '../home.js'
+import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
+import type { RenderCache } from '../services/jobs/index.js'
+import type { JobStoreApi } from '../services/jobs/index.js'
+import type { CallerIdentity } from '../core/sessions/types.js'
+import { SpawnJobExecutor } from '../services/jobs/executors/index.js'
+
+export interface BuildGatewayOptions extends AddonGatewayOptions {
+  runtime: RuntimeEnv
+  port: number
+  host: string
+  homeLayout: HomeLayoutResult
+}
+
+function createAppJobQueue(
+  sessions: Pick<SessionRegistry, 'virtualGuiCount'>,
+  runtime: RuntimeEnv,
+  engine: EngineSurface,
+  renderCache: RenderCache | null | undefined,
+  supervisor: ProcessSupervisor,
+  store: JobStoreApi,
+): JobQueue {
+  return new JobQueue({
+    store,
+    executor: new SpawnJobExecutor({
+      blenderExe: runtime.config.blenderExe || undefined,
+      mapPath: runtime.paths.toBlenderPath,
+      pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
+      engineDefault: engineDefault(runtime.config),
+      supervisor,
+    }),
+    reservedGpu: () => sessions.virtualGuiCount(),
+    renderCache:
+      renderCache === undefined
+        ? (createRenderCache({ config: runtime.config })?.cache ?? null)
+        : renderCache,
+  })
+}
+
+function addonEventSink(
+  opts: BuildGatewayOptions,
+  registryRef: { current: SessionRegistry | null },
+): (event: Record<string, unknown>) => void {
+  return (event) => {
+    if (event.type === 'event' && event.name === 'pause' && registryRef.current) {
+      registryRef.current.applyHumanPause(
+        event.instanceId === null ? undefined : String(event.instanceId),
+        event.paused === true,
+      )
+    }
+    if (event.type === 'connection_closed' && registryRef.current) {
+      registryRef.current.handleInstanceGone(String(event.instanceId || ''))
+    }
+    if (event.type === 'event' && event.name === 'human_edit' && registryRef.current) {
+      registryRef.current.applyHumanEdits(
+        event.instanceId === null ? undefined : String(event.instanceId),
+        [
+          ...(Array.isArray(event.objects) ? event.objects : []),
+          ...(Array.isArray(event.collections) ? event.collections : []),
+        ] as Record<string, unknown>[],
+      )
+    }
+    opts.onEvent?.(event)
+  }
+}
+
+export function buildGatewayApp(opts: BuildGatewayOptions): App {
+  const { runtime, port, host, homeLayout } = opts
+  const registryRef: { current: SessionRegistry | null } = { current: null }
+  const addonGateway = new AddonGateway({
+    ...opts,
+    runtime,
+    onEvent: addonEventSink(opts, registryRef),
+  })
+  const addonClient = new GatewayAddonClient(addonGateway)
+  // One supervisor per App: it owns this App's children and pid table. Startup
+  // reaps only children left by a previous Gateway that used the same home.
+  const supervisor = createProcessSupervisor({ homeDir: getHome() })
+  const supervisorReady = supervisor.reapOrphans()
+  const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
+  const jobStore = new JobStore({ homeDir: getHome() })
+  let jobQueue: JobQueue | null = null
+  const jobStart = (opts?: object): { id: string } => {
+    if (!jobQueue) throw new Error('job queue is not ready')
+    const input = (opts ?? {}) as Record<string, unknown>
+    const caller = input.caller as CallerIdentity | undefined
+    if (!caller) throw new Error('jobStart requires a caller identity')
+    return { id: jobQueue.submit(caller, input).id }
+  }
+  const engine = createEngine(
+    { addonClient, runtime },
+    {
+      supervisor,
+      vision,
+      jobStore,
+      jobStart,
+      jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
+    },
+  )
+  const sessions = new SessionRegistry(
+    () =>
+      (gatewayInstances(addonClient) || []).map((x) => ({
+        instanceId: x.instanceId,
+        kind: x.kind,
+        ready: x.ready,
+        project: x.project,
+      })),
+    { config: runtime.config, supervisor },
+  )
+  registryRef.current = sessions
+  const cache = homeLayout.ok ? undefined : null
+  jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
+  return createApp({
+    runtimeEnv: runtime,
+    engine,
+    jobQueue,
+    supervisor,
+    supervisorReady,
+    addonGateway,
+    addonClient,
+    vision,
+    sessions,
+    selectionStore: createSelectionStore(),
+    port,
+    host,
+    homeLayout,
+  })
+}

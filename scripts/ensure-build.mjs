@@ -30,11 +30,21 @@ const NEED = [
   'lib/runtime/engine.js',
   'lib/runtime/catalog/index.js',
   'lib/runtime/config.js',
-  'lib/runtime/file_guard.js',
-  'lib/runtime/backend_probe.js',
+  'lib/shared/platform/http-probe.js',
+  'lib/shared/platform/win-proc.js',
+  'lib/shared/platform/file-guard.js',
+  'lib/shared/platform/ports.js',
 ]
-const WATCH_DIRS = ['src', 'runtime', 'scripts', 'tests/helpers']
-const WATCH_FILES = ['package.json', 'tsconfig.json', 'tsconfig.runtime.json', 'tsconfig.test.json']
+const WATCH_DIRS = ['src', 'runtime', 'shared', 'scripts', 'tests/helpers']
+const WATCH_FILES = [
+  'package.json',
+  'tsconfig.json',
+  'tsconfig.build.json',
+  'shared/tsconfig.json',
+  'runtime/tsconfig.json',
+  'tests/tsconfig.json',
+  'scripts/tsconfig.json',
+]
 
 function collectTimes(dir, out) {
   if (!fs.existsSync(dir)) return

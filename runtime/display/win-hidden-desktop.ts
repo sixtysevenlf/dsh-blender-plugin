@@ -6,11 +6,12 @@
 // session, parses the ready/error line, keeps the relayed stdout/stderr tail,
 // and fails closed with a structured provider error. It never retries on the
 // default desktop: a helper that cannot create the private desktop is an error.
-import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { ProcessHandle } from '../capabilities/process-supervisor.js'
 import { isHelperFile, resolveHiddenDesktopHelper } from './helper-path.js'
 import type { HelperResolution } from './helper-path.js'
 import { buildDisplayCapabilities } from './prerequisites.js'
@@ -38,12 +39,15 @@ export type SpawnHelper = (
 ) => ChildProcess
 
 export interface WinHiddenDesktopProviderOptions {
+  config: Config
   env?: NodeJS.ProcessEnv
   blenderExe?: string
   workDir?: string
   /** Explicit helper path (tests); undefined resolves the bundled helper. */
   helperPath?: string | null
   spawnImpl?: SpawnHelper
+  /** App-owned process boundary; required in production, tests may inject a fake. */
+  supervisor?: ProcessSupervisor
   readyTimeoutMs?: number
   stopTimeoutMs?: number
   onOutput?: (line: string, stream: 'stdout' | 'stderr') => void
@@ -53,6 +57,7 @@ export interface WinHiddenDesktopProviderOptions {
 interface ProviderRecord {
   handle: DisplayInstance
   child: ChildProcess
+  process: ProcessHandle
   desktop: string
   blenderPid: number | null
   stdout: string[]
@@ -155,15 +160,15 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
   private readonly records = new Map<string, ProviderRecord>()
   private counter = 0
 
-  constructor(options: WinHiddenDesktopProviderOptions = {}) {
+  constructor(options: WinHiddenDesktopProviderOptions) {
     this.options = options
   }
 
   capabilities(): DisplayCapabilities {
     return buildDisplayCapabilities({
       platform: 'win32',
-      configured: CFG.features.virtualGui,
-      source: CFG.features.source,
+      configured: this.options.config.features.virtualGui,
+      source: this.options.config.features.source,
       env: this.options.env,
       providerImplemented: true,
       blenderExe: this.options.blenderExe,
@@ -207,7 +212,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
         checked: helper.checked,
       })
     }
-    const blender = String(this.options.blenderExe || CFG.blenderExe || '')
+    const blender = String(this.options.blenderExe || this.options.config.blenderExe || '')
     if (!blender || !runnableFile(blender)) {
       throw new DisplayProviderError(
         'config',
@@ -216,7 +221,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
           ? 'blender executable does not exist: ' + blender
           : 'blender executable not configured',
         BLENDER_FIX,
-        { blenderExe: blender || null, source: CFG.source.blenderExe },
+        { blenderExe: blender || null, source: this.options.config.source.blenderExe },
       )
     }
     const desktop = desktopName(request.sessionId, this.counter + 1)
@@ -237,7 +242,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
   /** Blender inherits these: the addon dials this Gateway and reuses the expected identity. */
   private spawnEnv(request: DisplayStartRequest): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, ...(this.options.env || {}) }
-    env.DSHBB_GATEWAY_PORT = String(CFG.gatewayPort)
+    env.DSHBB_GATEWAY_PORT = String(this.options.config.gatewayPort)
     // The add-on reports this in its handshake: a provider-launched Blender is a
     // virtual-gui instance, not a window the human opened.
     env.DSHBB_SESSION_KIND = 'virtual-gui'
@@ -348,14 +353,38 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
 
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
-    const spawnFn: SpawnHelper =
-      this.options.spawnImpl || ((command, args, options) => spawn(command, args, options))
-    const child = spawnFn(spec.command, spec.args, spec.options)
+    // Tests inject a fake spawn; production uses the one process boundary.
+    const supervisor = this.options.supervisor
+    if (!supervisor)
+      throw new DisplayProviderError(
+        'config',
+        'spawn_failed',
+        'display provider requires the App ProcessSupervisor',
+        'restart the Gateway',
+      )
+    const process = supervisor.start({
+      command: spec.command,
+      args: spec.args,
+      cwd: spec.options.cwd as string | undefined,
+      env: spec.options.env as NodeJS.ProcessEnv | undefined,
+      timeoutMs: 0, // the provider owns ready/stop timeouts
+      stdio: 'pipe',
+    })
+    const child = process.child
+    if (!child) {
+      throw new DisplayProviderError(
+        'spawn',
+        'helper_spawn_failed',
+        'the hidden-desktop helper could not be spawned',
+        HELPER_FIX,
+      )
+    }
     let ready: ReadyInfo
     try {
       ready = await this.waitForReady(child)
     } catch (error) {
       this.terminate(child)
+      void process.cancel().catch(() => undefined)
       throw error
     }
     const id = 'display_' + ++this.counter
@@ -368,6 +397,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     const record: ProviderRecord = {
       handle,
       child,
+      process,
       desktop: ready.display,
       blenderPid: ready.blenderPid,
       stdout: ready.stdout,
@@ -407,26 +437,9 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     })
   }
 
-  private killTree(child: ChildProcess): void {
-    const pid = child.pid
-    if (!pid) return
-    try {
-      if (process.platform === 'win32') {
-        const killer = spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-          windowsHide: true,
-          stdio: 'ignore',
-        })
-        killer.on('error', () => {})
-        return
-      }
-      process.kill(-pid, 'SIGKILL')
-    } catch (e) {
-      try {
-        child.kill('SIGKILL')
-      } catch (ignored) {
-        /* already gone */
-      }
-    }
+  private killTree(record: ProviderRecord): void {
+    // cancel() is the supervisor's tree kill (taskkill /T /F on Windows).
+    void record.process.cancel().catch(() => undefined)
   }
 
   /** Release the helper and therefore Blender (job object kill-on-close). */
@@ -436,7 +449,7 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     this.records.delete(instance.id)
     this.terminate(record.child)
     const exited = await this.waitExit(record.child, this.options.stopTimeoutMs ?? STOP_TIMEOUT_MS)
-    if (!exited) this.killTree(record.child)
+    if (!exited) this.killTree(record)
   }
 
   async health(instance: DisplayInstance): Promise<DisplayHealth> {

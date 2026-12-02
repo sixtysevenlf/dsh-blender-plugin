@@ -18,9 +18,9 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-transport = importlib.import_module("extension.dsh_blender_bridge.transport")
-command_registry = importlib.import_module("extension.dsh_blender_bridge.command_registry")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+transport = importlib.import_module("blender.addon.dsh_blender_bridge.transport")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
 
 
 class _FakeGateway:
@@ -48,7 +48,7 @@ class _FakeGateway:
                 self.send_text(json.dumps({
                     "type": "handshake_error",
                     "code": "unsupported_protocol",
-                    "message": "protocol 12 is required",
+                    "message": "protocol 13 is required",
                     "fix": "update the add-on",
                 }))
             else:
@@ -146,8 +146,13 @@ def _wait_for_command(server, timeout=3.0):
 
 def _drain_and_read(gateway, server):
     _wait_for_command(server)
-    server._drain_command_queue()
-    return gateway.read_json()
+    while True:
+        server._drain_command_queue()
+        message = gateway.read_json()
+        # The first tick after a (re)connect also publishes the pause snapshot
+        # Gateway needs; tests read the command response, so skip events.
+        if message.get("type") != "event":
+            return message
 
 
 def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
@@ -156,8 +161,8 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         handshake = gateway.handshake
         assert handshake["type"] == "handshake"
         assert handshake["kind"] == "user-gui"
-        assert handshake["version"] == "2.0.0"
-        assert handshake["protocol"] == 12
+        assert handshake["version"] == "2.1.1"
+        assert handshake["protocol"] == 13
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]
         assert handshake["project"] == ""
@@ -213,7 +218,7 @@ def test_response_is_one_json_document_per_command():
         gateway.send_text(json.dumps({"type": "get_addon_info", "params": {}}))
         decoded = _drain_and_read(gateway, server)
         assert decoded["status"] == "success"
-        assert decoded["result"]["protocol_version"] == 12
+        assert decoded["result"]["protocol_version"] == 13
         assert set(decoded) == {"status", "result"}
 
 
@@ -231,7 +236,7 @@ def test_a_handshake_error_is_recorded_and_keeps_the_connection_closed():
         deadline = time.time() + 2.0
         while not server.handshake_error and time.time() < deadline:
             time.sleep(0.01)
-        assert server.handshake_error == "protocol 12 is required"
+        assert server.handshake_error == "protocol 13 is required"
         assert server.connected is False
         assert server.running is True
 

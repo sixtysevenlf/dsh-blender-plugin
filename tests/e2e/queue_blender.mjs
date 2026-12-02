@@ -22,10 +22,11 @@ rmSync(workDir, { recursive: true, force: true })
 mkdirSync(path.join(workDir, 'queue'), { recursive: true })
 
 ensureBuild()
-const { JobQueue } = await import('../../lib/runtime/core/queue/manager.js')
-const { SpawnJobExecutor } = await import('../../lib/runtime/core/queue/spawn-executor.js')
-const { JsonJobStore } = await import('../../lib/runtime/core/queue/store.js')
-const { CFG } = await import('../../lib/runtime/config.js')
+const { JobQueue } = await import('../../lib/runtime/services/jobs/queue.js')
+const { SpawnJobExecutor } = await import('../../lib/runtime/services/jobs/executors/index.js')
+const { JobStore } = await import('../../lib/runtime/services/jobs/store.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {
   console.log('SKIP queue Blender E2E: no DSH_BLENDER_EXE / discovered blender executable')
@@ -33,9 +34,14 @@ if (!exe || !existsSync(exe)) {
 }
 
 const caller = { hostId: 'e2e', dshSessionId: 'e2e', agentId: 'e2e-main', role: 'main' }
+const store = new JobStore({
+  homeDir: workDir,
+  queueFile: path.join(workDir, 'queue', 'queue.json'),
+})
+await store.load()
 const queue = new JobQueue({
   executor: new SpawnJobExecutor({ blenderExe: exe }),
-  store: new JsonJobStore(path.join(workDir, 'queue', 'state.json')),
+  store,
 })
 const checks = []
 const check = (name, ok, detail) => {

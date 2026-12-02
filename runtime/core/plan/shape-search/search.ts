@@ -97,7 +97,7 @@ export function buildMeasureSrc(
   if (applyBody) lines.push('apply(ns["params"])')
   if (objective === 'aabb_err') {
     lines.push(
-      'ns["score"] = K.dsh_measure["aabb_err"](' +
+      'ns["score"] = K.api("render.qc")["measure"]["aabb_err"](' +
         JSON.stringify(target) +
         ', ' +
         pyLit(targetSize) +
@@ -107,7 +107,7 @@ export function buildMeasureSrc(
     const fn = objective === 'profile_err' ? 'profile_err' : 'silhouette_iou'
     const extra = fn === 'profile_err' ? ', ' + String(bins) : ''
     const call = (viewLit: string) =>
-      'K.dsh_measure[' +
+      'K.api("render.qc")["measure"][' +
       JSON.stringify(fn) +
       '](' +
       viewLit +
@@ -178,28 +178,6 @@ export function buildSpecEcho(
     ref: ref || null,
     target: target || null,
     restore: String(p.restore || 'best'),
-  }
-}
-
-export async function preloadForSearch(
-  E: ShapeSearchDeps,
-  renderObjective: boolean,
-): Promise<Record<string, unknown> | null> {
-  try {
-    await E.ensureRunner()
-    if (renderObjective) {
-      await E.ensureQc()
-      await E.ensureView()
-    }
-    return null
-  } catch (e) {
-    return {
-      ok: false,
-      op: 'shape_search',
-      stage: 'preload',
-      error: '注入 runner/qc/view 失败：' + errorMessage(e).slice(0, 240),
-      hint: 'GUI Blender 连着吗？本 op 只在 GUI 会话有效（无头下 bpy.app.timers 不触发）',
-    }
   }
 }
 

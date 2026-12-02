@@ -1,27 +1,21 @@
 // /session 路由：lease / release（拆分）
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from '../deps.js'
-import { currentCaller } from '../../caller.js'
+import type { RequestContext } from '../../context.js'
 import { dispatchSessionAction } from './api.js'
 
 export function createLeaseHandler(E: HttpRouteDeps) {
-  const { json, leaseAcquire, leaseView, readBody, releaseStaleLease, sessionRegistry } = E
-  return async function lease(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-  ): Promise<void> {
-    const raw = await readBody(req)
-    let payload: Record<string, unknown>
-    try {
-      payload = JSON.parse(raw)
-    } catch (e) {
-      payload = {}
-    }
+  const { leaseAcquire, leaseView, releaseStaleLease, sessionRegistry } = E
+  return async function lease(ctx: RequestContext): Promise<void> {
+    const payload = ctx.payload
     if (typeof payload.action === 'string' && payload.action) {
-      const result = await dispatchSessionAction(sessionRegistry, payload.action, payload)
-      json(res, result.status, result.body)
+      const result = await dispatchSessionAction(
+        sessionRegistry,
+        ctx.caller,
+        payload.action,
+        payload,
+      )
+      const { status, body } = result
+      ctx.json(status, body)
       return
     }
     const holder = String(payload.holder || 'anonymous')
@@ -31,16 +25,16 @@ export function createLeaseHandler(E: HttpRouteDeps) {
       const v = leaseView()
       if (v.active && v.holder === holder) {
         const rr = leaseAcquire(holder, payload.ttlMs, false, payload.scope)
-        json(res, 200, { ok: true, lease: 'lease' in rr ? rr.lease : null, renewed: true })
+        ctx.json(200, { ok: true, lease: 'lease' in rr ? rr.lease : null, renewed: true })
       } else {
-        json(res, 200, { ok: true, lease: v, renewed: false })
+        ctx.json(200, { ok: true, lease: v, renewed: false })
       }
       return
     }
     const r = leaseAcquire(holder, payload.ttlMs, !!payload.force, payload.scope)
     if ('denied' in r) {
       const otherScope = leaseView().scope || null
-      json(res, 409, {
+      ctx.json(409, {
         ok: false,
         error: 'leased',
         holder: r.holder,
@@ -53,7 +47,7 @@ export function createLeaseHandler(E: HttpRouteDeps) {
       })
       return
     }
-    json(res, 200, {
+    ctx.json(200, {
       ok: true,
       lease: 'lease' in r ? r.lease : null,
       renewed: !!payload.renewOnly,
@@ -63,39 +57,22 @@ export function createLeaseHandler(E: HttpRouteDeps) {
 }
 
 export function createReleaseHandler(E: HttpRouteDeps) {
-  const { LEASE, json, leaseView, readBody, sessionRegistry } = E
-  return async function release(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-  ): Promise<void> {
-    const raw = await readBody(req)
-    let payload: Record<string, unknown>
-    try {
-      payload = JSON.parse(raw)
-    } catch (e) {
-      payload = {}
-    }
-    const caller = currentCaller()
+  const { leaseView, leaseRelease, sessionRegistry } = E
+  return async function release(ctx: RequestContext): Promise<void> {
+    const payload = ctx.payload
+    const caller = ctx.caller
     if (caller) {
       const result = sessionRegistry.release(
         caller,
         payload.sessionId === undefined ? undefined : String(payload.sessionId),
       )
-      json(res, result.ok ? 200 : 409, result as unknown as Record<string, unknown>)
+      const status = result.ok ? 200 : 409
+      ctx.json(status, result as unknown as Record<string, unknown>)
       return
     }
     const want = String(payload.holder || '')
-    let released: string | null = null
-    if (LEASE.holder && (!want || LEASE.holder === want)) {
-      released = LEASE.holder
-      LEASE.holder = null
-      LEASE.token = null
-      LEASE.expiresAt = null
-      LEASE.acquiredAt = null
-    }
-    json(res, 200, { ok: true, released: released, lease: leaseView() })
+    const released = leaseRelease(want)
+    ctx.json(200, { ok: true, released: released, lease: leaseView() })
     return
   }
 }

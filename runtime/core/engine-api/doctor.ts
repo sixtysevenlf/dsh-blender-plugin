@@ -5,10 +5,24 @@ import {
   gatewayInstances,
 } from '../../transport/addon-ws.js'
 import type { AddonHandshakeError, AddonInstanceView } from '../../transport/addon-ws.js'
+import {
+  ambiguousDiagnosis,
+  handshakeDiagnosis,
+  noAddonDiagnosis,
+  settingsReport,
+} from './doctor-addon.js'
 import { FLAGS_CODE, REGION_CODE } from '../flags.js'
 import { jsonFromStdout } from '../output/index.js'
 import { PLUGIN_VERSION, RUNTIME_DIR, engineProvenance, runtimeFingerprint } from '../evidence.js'
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
+import type { Config } from '../../config/types.js'
+import { normalizeRenderCacheLimits } from '../../services/jobs/render-cache-key.js'
+import type {
+  RenderCacheLimitIssue,
+  RenderCacheLimits,
+} from '../../services/jobs/render-cache-key.js'
+import { listConfiguredModelIds } from '../../vision/models.js'
+import { getHome } from '../../home.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
 import { errorMessage } from '../json.js'
 import type { EngineApiDeps } from './index.js'
@@ -23,13 +37,14 @@ import { buildInstallPlans } from '../../display/install.js'
 /**
  * /status 的 bpy 往返（REGION_CODE）预算：2.5s。
  *
- * extension/bpy 的硬超时 <=3s，首调失败的第 95 百分位 <=3s；Gateway 路径的传输诊断是
- * 同步的实例表判定（不再串 legacy 9876 的 ~2.5s diagnose），所以半开 addon 的
- * /status 稳态 = 2.5s + 路由开销，落在预算内。
+ * blender/addon/bpy 的硬超时 <=3s，首调失败的第 95 百分位 <=3s；Gateway 路径的传输诊断是
+ * 同步的实例表判定（不再串 legacy 9876 的 diagnose），所以半开 addon 的
+ * /status 稳态 = 2s + 路由开销，落在预算内。2.5s 只给路由留 0.5s，负载下实测
+ * 会顶到 3.055s，因此探针收到 2s。
  */
-export const ADDON_STATUS_TIMEOUT_MS = 2500
-/** /doctor 的 status 阶段预算：2.5s；复用 statusView 的同源 readiness，不重复探测。 */
-export const ADDON_DOCTOR_STATUS_TIMEOUT_MS = 2500
+export const ADDON_STATUS_TIMEOUT_MS = 2000
+/** /doctor 的 status 阶段预算：2s；复用 statusView 的同源 readiness，不重复探测。 */
+export const ADDON_DOCTOR_STATUS_TIMEOUT_MS = 2000
 /** /commands 的 FLAGS 预算：2s（单层硬超时；commands 断连的 socket closed 不再叠加重试）。 */
 export const ADDON_FLAGS_TIMEOUT_MS = 2000
 /** /commands 单个集成 status 预算：1.5s；五个集成并行，总代价不随数量线性增长。 */
@@ -37,7 +52,7 @@ export const ADDON_INTEGRATION_TIMEOUT_MS = 1500
 
 const TIMEOUT_RE = /timeout|timed out|aborted|abort/i
 
-/** 是否"等不到 addon 回包"类错误（超时/被 abort）：把失败归因到 extension/bpy 而不是后端进程。 */
+/** 是否"等不到 addon 回包"类错误（超时/被 abort）：把失败归因到 blender/addon/bpy 而不是后端进程。 */
 export function isAddonTimeout(e: unknown): boolean {
   return TIMEOUT_RE.test(errorMessage(e))
 }
@@ -78,8 +93,7 @@ export async function statusView(
     TRAJ_FULL,
     TRAJ_OFF,
     addon,
-    jobSnapshot,
-    jobs,
+    jobQueue,
     ledgerList,
     ledgerState,
     runSnapshot,
@@ -97,12 +111,12 @@ export async function statusView(
   return {
     region: region,
     addonError: addonError,
-    virtualGui: virtualGuiView(),
+    virtualGui: virtualGuiView(E.config as Config),
     readiness: readinessView(gatewayInstances(addon), addonError, gatewayHandshakeError(addon)),
     plugin: {
       version: PLUGIN_VERSION,
       runtimeDir: wslToWin(RUNTIME_DIR),
-      runtime: runtimeFingerprint(),
+      runtime: runtimeFingerprint(E.paths),
       provenance: engineProvenance({}),
     },
     session: SESSION_NAME,
@@ -116,9 +130,7 @@ export async function statusView(
     runs: Array.from(runs.values())
       .slice(-5)
       .map((r) => runSnapshot(r as Record<string, unknown>)),
-    jobs: Array.from(jobs.values())
-      .slice(-5)
-      .map((j) => jobSnapshot(j)),
+    jobs: (jobQueue ? jobQueue.snapshot() : []).slice(-5),
     ledger: Object.assign(
       {
         path: wslToWin(LEDGER),
@@ -165,58 +177,6 @@ export function addonErrorDiagnosis(error: string): Record<string, unknown> {
   }
 }
 
-function handshakeDiagnosis(rejection: AddonHandshakeError): Record<string, unknown> {
-  return {
-    kind: 'addon-handshake-rejected',
-    stage: 'handshake',
-    connected: false,
-    tcp: true,
-    ready_instances: 0,
-    code: rejection.code,
-    upgrade_required: rejection.upgrade_required === true,
-    summary:
-      'Gateway 在，但 addon 握手被拒绝：' +
-      rejection.message +
-      '这不是 addon 未启动，而是 addon 版本/协议不匹配。',
-    fix: rejection.fix,
-    hint: '旧 addon 重连会持续被拒绝；升级到 2.0.0（protocol 12）并重启 Blender。',
-    error: rejection.message,
-  }
-}
-
-function noAddonDiagnosis(instances: AddonInstanceView[]): Record<string, unknown> {
-  return {
-    kind: 'addon-unreachable',
-    stage: 'transport',
-    connected: false,
-    tcp: false,
-    ready_instances: 0,
-    instances: instances.map((x) => x.instanceId),
-    summary:
-      'Gateway 在，但没有 Blender addon 连接到 Gateway —— Blender 未启动、DSH Blender Bridge 扩展未启用/未连接，或仍在握手。',
-    fix: '启动 Blender 4.2.10 LTS，在 3D 视图 N 面板启用「DSH Blender Bridge」2.0.0（protocol 12），确认扩展显示已连接 Gateway；纯渲染/批处理改用 blender_run。',
-    hint: 'Gateway /health 只证明 Gateway 进程存活，不代表 extension/bpy 可用。',
-    error: 'no addon connected to Gateway',
-  }
-}
-
-function ambiguousDiagnosis(ready: AddonInstanceView[]): Record<string, unknown> {
-  return {
-    kind: 'ambiguous-instance',
-    stage: 'transport',
-    connected: true,
-    tcp: true,
-    ready_instances: ready.length,
-    instances: ready.map((x) => x.instanceId),
-    summary:
-      'Gateway 有多个 Blender 实例连接，doctor 不能替你选一个：' +
-      ready.map((x) => x.instanceId).join(' / '),
-    fix: '在调用里显式传 instanceId（或先停掉多余实例），再重试 doctor。',
-    hint: '多实例时任何省略 instanceId 的路由都必须报 ambiguity，不能静默选第一个。',
-    error: 'ambiguous addon instance',
-  }
-}
-
 function gatewayFailure(
   E: EngineApiDeps,
   e: unknown,
@@ -248,7 +208,7 @@ function gatewayFailure(
         String(ADDON_DOCTOR_STATUS_TIMEOUT_MS) +
         'ms 内没回 bpy 往返（execute_code 超时）—— addon 线程卡住 / Blender 主线程被占。',
       fix: '先确认 Blender 在运行且「DSH Blender Bridge」已 Connect；再把 Blender 从渲染/模态操作里放出来，必要时重载 addon（N 面板 Disconnect → Connect）。op=start 只管 Gateway 进程，不修这条通道。',
-      hint: 'addon 控制连接通 + Gateway 在，但 bpy 往返超时 → 问题在 extension/bpy，不在 Gateway 进程。',
+      hint: 'addon 控制连接通 + Gateway 在，但 bpy 往返超时 → 问题在 blender/addon/bpy，不在 Gateway 进程。',
     },
     metrics: metricsView(E),
     error: err,
@@ -307,10 +267,11 @@ async function gatewayDoctor(
         roundTripMs: Date.now() - t0,
         summary: '通道健康：Gateway WebSocket + bpy 往返都通',
         protocol: ADDON_PROTOCOL_VERSION,
-        protocol_label: 'Gateway WebSocket (protocol 12)',
+        protocol_label: 'Gateway WebSocket (protocol 13)',
         protocol_from: 'gateway',
         fix: '无需处理',
         region: s.region,
+        settings: settingsReport(instance.settings),
       },
       readiness: s.readiness,
       metrics: metricsView(E),
@@ -369,9 +330,107 @@ async function integrationStatus(E: EngineApiDeps): Promise<Record<string, unkno
 }
 
 /** Capabilities plus the guided-install plans shared by doctor --fix and the add-on button. */
-function virtualGuiView(): Record<string, unknown> {
-  const capabilities = displayCapabilities()
+function virtualGuiView(config: Config): Record<string, unknown> {
+  const capabilities = displayCapabilities({ config })
   return { ...capabilities, installPlans: buildInstallPlans(capabilities) }
+}
+
+/**
+ * vision / DNN 的 doctor 块（vision/DNN 设计）：配置来源、生效 revision、worker、模型目录、
+ * 安装/许可状态（由 vision_status 提供）与 render cache 的非法值，都在这里可见。
+ * 只读：reconcile 不会启动 worker，也不会写入 runtime.json。
+ */
+async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknown>> {
+  const vision = E.vision
+  let reconcileError: string | null = null
+  if (vision) {
+    try {
+      await vision.reconcile()
+    } catch (e) {
+      reconcileError = errorMessage(e).slice(0, 300)
+    }
+  }
+  let report: unknown = null
+  if (vision) {
+    try {
+      report = await vision.statusReport()
+    } catch (e) {
+      report = { ok: false, error: errorMessage(e).slice(0, 300) }
+    }
+  }
+  let dnn: Record<string, unknown> | null
+  try {
+    dnn = vision ? vision.dnnStatus() : null
+  } catch (e) {
+    dnn = { error: errorMessage(e).slice(0, 300) }
+  }
+  let worker: Record<string, unknown> | null
+  try {
+    worker = vision ? vision.workerStatus() : null
+  } catch (e) {
+    worker = { error: errorMessage(e).slice(0, 300) }
+  }
+  const cacheRender = renderCacheDoctorView(
+    (E.config as unknown as { cache?: { render?: unknown } }).cache?.render,
+  )
+  const sources = Object.fromEntries(
+    Object.entries(E.config.source.configSources).filter(
+      ([key]) => key === 'features.dnn' || key.startsWith('vision.'),
+    ),
+  )
+  return {
+    experimental: true,
+    docs: ['docs/vision-custom-backend.md', '<home>/vision/models/GPU-DIY.md'],
+    features: {
+      dnn: E.config.features.dnn,
+      source: E.config.features.dnnSource,
+      /** DSH_BLENDER_DNN 存在时锁死 features.dnn（host apply 返回 dnn_env_locked）。 */
+      locked: E.config.features.dnnLocked,
+    },
+    config: {
+      home: E.config.source.home,
+      layers: E.config.source.configLayers.map((layer) => ({
+        id: layer.id,
+        label: layer.label,
+        path: layer.path,
+      })),
+      sources,
+      warnings: E.config.source.warnings,
+    },
+    runtime: dnn,
+    // 宿主配置卡从 /doctor.dnn 读 envLocked / configuredModels / config 状态；
+    // runtime 保留 manager 的原始 dnnStatus（vision_status 也用它）。
+    dnn: dnn
+      ? {
+          features: dnn.features ?? null,
+          envLocked: dnn.envLocked === true,
+          configuredModels: listConfiguredModelIds(getHome()),
+          config: {
+            activeRevision: dnn.activeRevision ?? null,
+            pendingRevision: dnn.pendingRevision ?? null,
+            phase: dnn.phase ?? null,
+            waitingFor: dnn.waitingFor ?? null,
+            lastSwitchError: dnn.lastSwitchError ?? null,
+            previous: dnn.previous ?? null,
+            active: dnn.active ?? null,
+            pending: dnn.pending ?? null,
+          },
+        }
+      : null,
+    worker,
+    reconcileError,
+    vision: report,
+    cache: { render: cacheRender },
+  }
+}
+
+/** doctor 的 cache.render 视图：非法值按默认值生效，但字段/范围/原值都报出来，且不抛。 */
+export function renderCacheDoctorView(raw: unknown): {
+  limits: RenderCacheLimits
+  issues: RenderCacheLimitIssue[]
+} {
+  const parsed = normalizeRenderCacheLimits(raw)
+  return { limits: parsed.limits, issues: parsed.issues }
 }
 
 export function createDoctorApi(E: EngineApiDeps) {
@@ -379,13 +438,15 @@ export function createDoctorApi(E: EngineApiDeps) {
   return {
     async protocol() {
       return {
-        proto: { id: 'ws', label: 'Gateway WebSocket (protocol 12)', panelHint: '' },
+        proto: { id: 'ws', label: 'Gateway WebSocket (protocol 13)', panelHint: '' },
         from: 'gateway',
       }
     },
     /** 现场体检：真跑一次 Gateway → addon → bpy 往返（status），通了才算 ok。 */
     async doctor() {
       const gateway = gatewayInstances(E.addon)
+      // vision/DNN 是 host-local 能力：无论 addon 是否在线都要报告（vision/DNN 设计）。
+      const vision = await visionDoctorView(E)
       if (!gateway) {
         return {
           ok: false,
@@ -395,13 +456,21 @@ export function createDoctorApi(E: EngineApiDeps) {
             summary: 'engine 需要 Gateway addon client；3.1 不再直连 addon TCP 端口。',
             fix: '用 lib/runtime/gateway.js 启动 Gateway，并让 host/tools 只连 Gateway。',
           },
-          virtualGui: virtualGuiView(),
+          virtualGui: virtualGuiView(E.config as Config),
+          vision,
+          // 顶层别名：设计/配置卡按 /doctor.dnn 读；真实数据仍在 vision.dnn。
+          dnn: vision.dnn,
           metrics: metricsView(E),
           error: 'gateway addon client required',
         }
       }
       const result = await gatewayDoctor(E, gateway)
-      return { ...result, virtualGui: displayCapabilities() }
+      return {
+        ...result,
+        virtualGui: virtualGuiView(E.config as Config),
+        vision,
+        dnn: vision.dnn,
+      }
     },
     /** 3D 视口区域 rect / 窗口尺寸 / 着色模式 */
     status() {

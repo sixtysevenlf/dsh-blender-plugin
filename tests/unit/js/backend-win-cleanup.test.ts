@@ -14,9 +14,11 @@ vi.mock('../../../src/constants.js', () => ({
   IS_WIN: true,
   GATEWAY_PATH: 'D:/fake/lib/runtime/gateway.js',
 }))
-vi.mock('../../../src/host/runtime-bridge.js', () => ({
+vi.mock('#shared/platform/win-proc.js', () => ({
   winKillPids: h.winKillPids,
   winSamePortHolders: h.winSamePortHolders,
+}))
+vi.mock('#shared/platform/ports.js', () => ({
   serverPidsFromProcRows: h.serverPidsFromProcRows,
 }))
 

@@ -1,13 +1,11 @@
 # -*- coding: utf-8 -*-
 """Shared audit_file fixtures and soft assertions for audit_file native E2E."""
 
-import os as _os
-import sys as _sys
-from pathlib import Path
 from typing import Any
 
 import bmesh as _bmesh
 import bpy as _bpy
+from support_api import api_of, ensure_kernel  # 3.1：K.api 地址访问
 
 
 ST_CTX = "DSH_SELFTEST_CUBE"
@@ -39,22 +37,13 @@ def bind(ctx: Any) -> None:
 
 
 def st_get_api() -> tuple[Any, str | None]:
-    """Return K.dsh_audit_api, or load runtime/py/core/audit.py as a fallback."""
-    K = _sys.modules.get("dsh_rt_kernel")
-    api = getattr(K, "dsh_audit_api", None) if K is not None else None
-    if api is not None:
-        return api, "K.dsh_audit_api"
-    root = Path(__file__).resolve().parents[4]
-    cands = [str(root / "runtime" / "py" / "core" / "audit.py"),
-             "/home/sixtyseven67/DSH/dsh-blender-plugin/runtime/py/core/audit.py",
-             "dsh-blender-plugin/runtime/py/core/audit.py"]
-    for p in cands:
-        for q in (p, _os.path.abspath(p)):
-            if _os.path.exists(q):
-                ns = {"__name__": "dsh_audit_selftest_inline"}
-                exec(compile(open(q, encoding="utf-8").read(), q, "exec"), ns)
-                return ns, q
-    return None, None
+    """Audit module API (3.1: K.api("core.audit")); boots the package root when standalone."""
+    try:
+        kernel = ensure_kernel(["core.audit"])
+    except Exception:
+        return None, None
+    api = api_of(kernel, "core.audit")
+    return (api, "core.audit") if api is not None else (None, None)
 
 
 def st_clean_scene():

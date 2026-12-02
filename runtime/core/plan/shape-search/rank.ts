@@ -1,5 +1,4 @@
 // shape-search 结果判定/恢复/建议
-import { KERNEL_BOOTSTRAP } from '../../kernel/index.js'
 import { errorMessage } from '../../json.js'
 import { pyIndent, pyLit } from './axes.js'
 import type { ShapeSearchDeps } from './index.js'
@@ -41,7 +40,7 @@ export async function applyBestParams(
         '    print("SEARCH_APPLIED " + _json.dumps({"ok": False, "error": str(_e)[:200]}))\n'
       const out = await E.addon.send(
         'execute_code',
-        { code: KERNEL_BOOTSTRAP + '\n' + body },
+        { code: E.kernelBootstrap + '\n' + body },
         60000,
       )
       const outRec = (out || null) as Record<string, unknown> | null

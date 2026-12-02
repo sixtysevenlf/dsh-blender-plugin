@@ -5,19 +5,21 @@ import { ANY_SCHEMA } from '../schema-diagnostic.js'
 import { T } from '../../constants.js'
 import { renderOne } from '../../ui/cards.js'
 import { executeOp } from './execute.js'
-
-const ACTIONS = ['plan', 'loop', 'opt', 'preset', 'help']
+import { TOOL_ACTION_SETS } from '../action-sets.js'
 
 function buildOpTool(ctx: HostContext, port: number) {
   return vTool({
     name: 'blender_op',
     description:
-      '【算子】执行 catalog 的 plan 算子（34 family / 228 op；op=catalog 看目录），以及参数搜索 loop、对象精简 opt、配方库 preset。' +
+      '【算子】执行 catalog 的 plan 算子（36 family / 239 op；op=catalog 看目录），以及参数搜索 loop、对象精简 opt、配方库 preset。' +
       '执行型 op 需要 ready 的 GUI 会话；catalog / 只读 op / args.dry_run=true 不需要会话，也不会启动 Blender。' +
       '旧工具迁移：blender_rt_plan → action=plan；blender_rt_loop → action=loop；blender_rt_opt → action=opt；blender_rt_preset → action=preset。' +
       '写文件/改场景的算子按 write scope 申请 grant；写类操作需要人类未暂停。',
     parameters: {
-      action: { type: 'string', description: ACTIONS.join(' | ') + '（默认 plan）' },
+      action: {
+        type: 'string',
+        description: TOOL_ACTION_SETS.blender_op.join(' | ') + '（默认 plan）',
+      },
       op: {
         type: 'string',
         description:
@@ -62,10 +64,19 @@ function buildOpTool(ctx: HostContext, port: number) {
       targets: { type: 'string', description: 'preset apply：MAT:名 / OBJ:名 / SCENE（逗号分隔）' },
       data: { type: 'json', description: 'preset save：点路径 JSON，如 {"inputs.Roughness":0.4}' },
       overwrite: { type: 'boolean', description: 'preset save/import：是否覆盖同名（默认 true）' },
+      session_id: {
+        type: 'string',
+        description: '目标 GUI 会话 id；多实例必填',
+      },
+      write_scope: {
+        type: 'string',
+        description:
+          'exclusive（默认）| collection:<名> | prefix:<前缀> | object:<名>；只读 op 不需要',
+      },
     },
     output: { schema: ANY_SCHEMA, render: renderOne },
     isConcurrencySafe: () => false,
-    timeoutMs: T.plan,
+    timeoutMs: T.opt,
     async execute(args: Record<string, unknown>) {
       return executeOp(ctx, port, args)
     },

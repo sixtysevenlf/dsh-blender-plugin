@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import net from 'node:net'
 import crypto from 'node:crypto'
-import { createGatewayApp } from '../../../runtime/gateway/app.js'
-import type { GatewayApp } from '../../../runtime/gateway/app.js'
+import { buildGatewayApp } from '../../../runtime/gateway/build.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+import { ensureHomeLayout } from '../../../runtime/home.js'
+import type { App } from '../../../runtime/app.js'
 import { encodeText, parseFrames } from '../../../runtime/transport/ws.js'
+import { useIsolatedHome } from '../../helpers/isolated-home'
 
-const apps: GatewayApp[] = []
+useIsolatedHome('dsh-gateway-addon-')
+
+const apps: App[] = []
 const sockets: net.Socket[] = []
 
 afterEach(async () => {
@@ -20,14 +25,10 @@ afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 20))
 })
 
-function listen(app: GatewayApp): Promise<number> {
-  return new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(0, '127.0.0.1', () => {
-      const addr = app.server.address()
-      if (!addr || typeof addr === 'string') return reject(new Error('no address'))
-      resolve(addr.port)
-    })
+function listen(app: App): Promise<number> {
+  return app.start().then((r) => {
+    if (!r.ok) throw new Error(JSON.stringify(r.error))
+    return app.port
   })
 }
 
@@ -90,21 +91,118 @@ function send(conn: Conn, msg: Record<string, unknown>): void {
   conn.socket.write(encodeText(JSON.stringify(msg), { mask: true }))
 }
 
-function handshake(instanceId: string, protocol = 12): Record<string, unknown> {
+function handshake(instanceId: string, protocol = 13): Record<string, unknown> {
   return {
     type: 'handshake',
     instanceId,
     kind: 'user-gui',
-    version: '2.0.0',
+    version: '2.1.1',
     protocol,
     project: 'demo.blend',
     capabilities: ['see', 'op'],
   }
 }
 
+/**
+ * Protocol 13 handshake + settings ack. The Gateway registers an instance only
+ * after `settings_ack`, so every test that wants a ready instance goes through
+ * this helper instead of sending a bare handshake.
+ */
+async function handshakeAndAck(
+  app: App,
+  conn: Conn,
+  instanceId: string,
+  protocol = 13,
+): Promise<Record<string, unknown>> {
+  send(conn, handshake(instanceId, protocol))
+  const msg = await nextMessage(conn)
+  if (msg.type !== 'handshake_ok') return msg
+  const runtime = (msg.settings as { runtime?: Record<string, unknown> } | undefined)?.runtime || {}
+  send(conn, {
+    type: 'settings_ack',
+    settings: {
+      applied: ['runtime'],
+      pending: [],
+      ignored: [],
+      failed: [],
+      blocked: [],
+      runtime: {
+        root: String(runtime.root || ''),
+        form: String(runtime.form || 'posix'),
+        manifest_mismatch: [],
+        manifest_ms: 1,
+        import_ms: 1,
+      },
+      loaded_versions: (runtime.versions as Record<string, string> | undefined) || {},
+    },
+  })
+  // The host registers the instance when the ack lands; wait for that exact
+  // epoch, otherwise a superseded connection (same instanceId) would pass.
+  const epoch = msg.epoch
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    const ready = app.addonGateway
+      .list()
+      .some((item) => item.instanceId === instanceId && item.ready && item.epoch === epoch)
+    if (ready) return msg
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(
+    'settings_ack was not processed for ' + instanceId + ' (epoch ' + String(epoch) + ')',
+  )
+}
+
+/** Raw upgrade request so the test controls the Origin header. */
+function upgradeStatus(port: number, origin: string): Promise<string> {
+  const CRLF = String.fromCharCode(13, 10)
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: '127.0.0.1', port })
+    sockets.push(socket)
+    let buf = ''
+    socket.once('connect', () => {
+      const lines = [
+        'GET /addon HTTP/1.1',
+        'Host: 127.0.0.1',
+        'Upgrade: websocket',
+        'Connection: Upgrade',
+        'Sec-WebSocket-Key: ' + crypto.randomBytes(16).toString('base64'),
+        'Sec-WebSocket-Version: 13',
+      ]
+      if (origin) lines.push('Origin: ' + origin)
+      socket.write(lines.join(CRLF) + CRLF + CRLF)
+    })
+    socket.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8')
+      if (buf.includes(CRLF)) resolve(buf.split(CRLF)[0])
+    })
+    socket.once('error', reject)
+  })
+}
+
 describe('Gateway addon WebSocket channel', () => {
+  it('rejects a browser page origin and keeps the native (no Origin) channel', async () => {
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
+    apps.push(app)
+    const port = await listen(app)
+    expect(await upgradeStatus(port, 'http://evil.example')).toContain('403')
+    expect(await upgradeStatus(port, 'http://127.0.0.1:3000')).toContain('101')
+    expect(await upgradeStatus(port, '')).toContain('101')
+  })
+
   it('serves /health and upgrades /addon on the same port', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
     const res = await fetch('http://127.0.0.1:' + port + '/health')
@@ -112,17 +210,22 @@ describe('Gateway addon WebSocket channel', () => {
     const body = (await res.json()) as Record<string, unknown>
     expect(body.ok).toBe(true)
     const conn = await dial(port)
-    send(conn, handshake('inst-a'))
-    expect(await nextMessage(conn)).toMatchObject({
+    expect(await handshakeAndAck(app, conn, 'inst-a')).toMatchObject({
       type: 'handshake_ok',
-      protocol: 12,
+      protocol: 13,
       instanceId: 'inst-a',
     })
     expect(app.addonGateway.list()).toHaveLength(1)
   })
 
   it('rejects protocol 11 with a structured handshake error', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
     const conn = await dial(port)
@@ -137,15 +240,19 @@ describe('Gateway addon WebSocket channel', () => {
   })
 
   it('routes requests by instanceId and rejects ambiguity', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
     const a = await dial(port)
     const b = await dial(port)
-    send(a, handshake('inst-a'))
-    await nextMessage(a)
-    send(b, handshake('inst-b'))
-    await nextMessage(b)
+    await handshakeAndAck(app, a, 'inst-a')
+    await handshakeAndAck(app, b, 'inst-b')
 
     await expect(app.addonGateway.send('ping', {})).rejects.toMatchObject({
       code: 'ambiguous_instance',
@@ -162,20 +269,25 @@ describe('Gateway addon WebSocket channel', () => {
   })
 
   it('keeps the last identity after a disconnect and lists registry fields', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
     const conn = await dial(port)
-    send(conn, handshake('inst-a'))
-    await nextMessage(conn)
+    await handshakeAndAck(app, conn, 'inst-a')
 
     const before = app.addonGateway.list()
     expect(before).toHaveLength(1)
     expect(before[0]).toMatchObject({
       instanceId: 'inst-a',
       kind: 'user-gui',
-      version: '2.0.0',
-      protocol: 12,
+      version: '2.1.1',
+      protocol: 13,
       project: 'demo.blend',
       capabilities: ['see', 'op'],
       ready: true,
@@ -197,12 +309,18 @@ describe('Gateway addon WebSocket channel', () => {
   })
 
   it('rejects missing handshake fields and unknown kinds with the same structured stage', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
 
     const missing = await dial(port)
-    send(missing, { type: 'handshake', instanceId: 'x', kind: 'user-gui', version: '2.0.0' })
+    send(missing, { type: 'handshake', instanceId: 'x', kind: 'user-gui', version: '2.1.1' })
     expect(await nextMessage(missing)).toMatchObject({
       type: 'handshake_error',
       stage: 'handshake',
@@ -220,39 +338,74 @@ describe('Gateway addon WebSocket channel', () => {
     expect(app.addonGateway.list()).toHaveLength(0)
   })
 
-  it('fails in-flight requests on reconnect and never replays them', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+  it('fails in-flight requests on a silent-instance reconnect and never replays them', async () => {
+    // heartbeatMs also bounds how long a live connection may block a takeover, so
+    // a short value makes the old connection look silent without waiting 15s.
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60,
+    })
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
+    await new Promise((resolve) => setTimeout(resolve, 120))
 
     const pending = app.addonGateway.send('ping', {}, 5000, { instanceId: 'inst-a' })
     const pendingAssert = expect(pending).rejects.toMatchObject({
       code: 'instance_disconnected',
       message: 'instance reconnected',
     })
-    await nextMessage(first)
     const second = await dial(port)
-    send(second, handshake('inst-a'))
-    await nextMessage(second)
+    await handshakeAndAck(app, second, 'inst-a')
     await pendingAssert
     await new Promise((resolve) => setTimeout(resolve, 120))
     expect(first.socket.destroyed).toBe(true)
     expect(app.addonGateway.list()[0].epoch).toBeGreaterThan(1)
   })
 
-  it('replaces a stale connection for the same instanceId', async () => {
-    const app = createGatewayApp({ port: 0, heartbeatMs: 60000 })
+  it('refuses to replace a connection that is still answering, and keeps it routable', async () => {
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60000,
+    })
     apps.push(app)
     const port = await listen(app)
     const first = await dial(port)
-    send(first, handshake('inst-a'))
-    await nextMessage(first)
+    await handshakeAndAck(app, first, 'inst-a')
     const second = await dial(port)
     send(second, handshake('inst-a'))
-    await nextMessage(second)
+    // The new socket gets an explicit refusal instead of seizing the instance.
+    expect(await nextMessage(second)).toMatchObject({ type: 'error', code: 'instance_in_use' })
+    expect(app.addonGateway.list()).toHaveLength(1)
+    expect(app.addonGateway.list()[0].epoch).toBe(1)
+    const pending = app.addonGateway.send('ping', {}, 2000, { instanceId: 'inst-a' })
+    const req = await nextMessage(first)
+    send(first, { status: 'success', result: { ok: 1 }, requestId: req.requestId })
+    await expect(pending).resolves.toEqual({ ok: 1 })
+  })
+
+  it('replaces a silent connection for the same instanceId', async () => {
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60,
+    })
+    apps.push(app)
+    const port = await listen(app)
+    const first = await dial(port)
+    await handshakeAndAck(app, first, 'inst-a')
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    const second = await dial(port)
+    await handshakeAndAck(app, second, 'inst-a')
     expect(app.addonGateway.list()).toHaveLength(1)
     expect(app.addonGateway.list()[0].epoch).toBeGreaterThan(1)
     // The new connection receives the next request; the old epoch is gone.
@@ -262,8 +415,48 @@ describe('Gateway addon WebSocket channel', () => {
     await expect(pending).resolves.toEqual({ ok: 1 })
   })
 
+  it('replaces a silent instanceId without emitting connection_closed', async () => {
+    const events: Record<string, unknown>[] = []
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+      heartbeatMs: 60,
+      onEvent: (event) => events.push(event),
+    })
+    apps.push(app)
+    const port = await listen(app)
+    const first = await dial(port)
+    await handshakeAndAck(app, first, 'inst-a')
+    await new Promise((resolve) => setTimeout(resolve, 120))
+
+    const second = await dial(port)
+    await handshakeAndAck(app, second, 'inst-a')
+    await new Promise((resolve) => setTimeout(resolve, 80))
+
+    expect(app.addonGateway.list()).toHaveLength(1)
+    expect(app.addonGateway.list()[0]).toMatchObject({ instanceId: 'inst-a', ready: true })
+    // A superseded connection must not look like a real disconnect: the session
+    // registry maps connection_closed -> handleInstanceGone (virtual-gui stop).
+    expect(events.filter((e) => e.type === 'connection_closed')).toHaveLength(0)
+    expect(events.filter((e) => e.type === 'handshake_ok')).toHaveLength(2)
+
+    await new Promise<void>((resolve) => {
+      second.socket.once('close', () => resolve())
+      second.socket.end()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(events.filter((e) => e.type === 'connection_closed')).toHaveLength(1)
+  })
+
   it('rejects a plain HTTP request to /addon with 400', async () => {
-    const app = createGatewayApp({ port: 0 })
+    const app = buildGatewayApp({
+      runtime: createRuntimeEnv(),
+      host: '127.0.0.1',
+      homeLayout: ensureHomeLayout(),
+      port: 0,
+    })
     apps.push(app)
     const port = await listen(app)
     const raw = await new Promise<string>((resolve, reject) => {

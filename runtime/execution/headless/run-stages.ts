@@ -1,9 +1,8 @@
 // Headless run stages: job hand-off, process result collection, ledger
 // completion and receipt assembly. Extracted verbatim from createHeadlessRun().headless()
 // with behavior frozen; index.ts only sequences these stages.
-import { winToWsl } from '../../config.js'
+import { winToWsl } from '../../config/platform.js'
 import { PLUGIN_VERSION, pathAudit, sceneHygieneAudit } from '../../core/evidence.js'
-import { BLENDER_EXE, WIN_TMP } from '../../paths.js'
 import { buildChildEnv } from './child-env.js'
 import { buildHeadlessScript } from './script.js'
 import { createHeadlessLogStreams } from './process.js'
@@ -63,7 +62,7 @@ export function prepareRun(opts: HeadlessOpts, deps: HeadlessDeps): RunSetup {
   const built = buildHeadlessScript(p)
   deps.metrics.headlessRuns++
   // ---- v0.9.3：日志**边跑边写** + 运行台账登记（id 与作业同空间：op=status/collect id=run-…）
-  const logDirWsl = p.outdirWsl || winToWsl(WIN_TMP)
+  const logDirWsl = p.outdirWsl || winToWsl(p.paths.WIN_TMP)
   const logStreams = createHeadlessLogStreams(logDirWsl, t0, p.runId)
   const { runRec, stopRunHb } = createRunState({
     p,
@@ -71,7 +70,7 @@ export function prepareRun(opts: HeadlessOpts, deps: HeadlessDeps): RunSetup {
     t0,
     logDirWsl,
     logs: logStreams.logs,
-    runs: deps.runs,
+    jobStore: deps.jobStore,
     ledgerAppend: deps.ledgerAppend,
   })
   return { t0, p, built, logDirWsl, logStreams, runRec, stopRunHb }
@@ -106,7 +105,7 @@ export interface JobModeInput {
   p: PreparedHeadless
   t0: number
   logStreams: HeadlessLogStreams
-  runs: HeadlessDeps['runs']
+  jobStore: HeadlessDeps['jobStore']
   jobStart: HeadlessDeps['jobStart']
 }
 
@@ -114,9 +113,8 @@ export interface JobModeInput {
 export async function headlessJobReceipt(
   input: JobModeInput,
 ): Promise<Record<string, unknown> | null> {
-  const { opts, p, t0, logStreams, runs, jobStart } = input
+  const { opts, p, t0, logStreams, jobStart } = input
   if (!isJobMode(opts, p)) return null
-  runs.delete(p.runId) // 转作业后这次 run 不存在了，别留一个假 running
   try {
     const j = jobStart(
       Object.assign({}, opts, { timeoutMs: Math.max(p.timeoutMs, 3600000), runId: p.runId }),
@@ -167,7 +165,7 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
     logs = writeFallbackLogs(logDirWsl, logStreams.stamp, p.runId, stdout, stderr)
   }
   runRec.logs = logs
-  const failure = extractFailureContext(stderr, p.script)
+  const failure = extractFailureContext(stderr, p.script, p.paths.WSL_TMP)
   const artifacts = collectArtifacts(p.outdirWsl, t0, opts.includeNoise)
   const gpuFailed = p.gpuManual && parsedOut.gpu && parsedOut.gpu.ok === false
   const expectEval = evaluateExpect(p.exp, stdout)
@@ -226,6 +224,7 @@ export interface RecordInput {
   pathWarnings: unknown[]
   shotsSummary: ShotsSummary | null
   ledgerAppend: HeadlessDeps['ledgerAppend']
+  jobStore: HeadlessDeps['jobStore']
 }
 
 /** Write the terminal state on runRec and append the done ledger row (failures ignored). */
@@ -268,6 +267,10 @@ export function recordCompletedRun(input: RecordInput): void {
       stageMs: typeof runRec.stageAt === 'number' ? runRec.stageAt - runRec.startedAt : null,
       artifacts: runRec.artifacts.slice(0, 8),
       expectOk: expectEval ? expectEval.ok : null,
+    })
+    input.jobStore?.applyTransition(p.runId, runRec.status === 'done' ? 'completed' : 'failed', {
+      reason: res.timedOut ? 'headless_timeout' : 'headless_' + runRec.status,
+      pid: runRec.pid,
     })
   } catch (e) {
     /* ignore */
@@ -339,7 +342,7 @@ export function buildRunReceipt(input: ReceiptInput): Record<string, unknown> {
     failure: outcome.failure,
     artifacts: outcome.artifacts,
     noiseFiltered: outcome.artifacts.noiseFiltered,
-    blenderExe: BLENDER_EXE,
+    blenderExe: p.blenderExe,
     built: outcome.built,
     preload: p.mods.length ? p.mods : undefined,
     gpu: outcome.parsedOut.gpu,

@@ -1,6 +1,9 @@
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pkgPath } from '../../helpers/pkg'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 // regression: spawn(null, ...) throws Node's
 // `The "file" argument must be of type string. Received null` synchronously,
@@ -43,16 +46,10 @@ vi.mock('node:child_process', async () => {
   return { spawn, default: { spawn } }
 })
 
-vi.mock('../../../runtime/config.js', () => ({
-  CFG: {
-    workerPort: 9879,
-    get source() {
-      return { blenderExe: h.source }
-    },
-  },
-  winToWsl: (p: unknown) => String(p),
-  wslToWin: (p: unknown) => String(p),
-}))
+vi.mock('../../../runtime/config/platform.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../runtime/config/platform.js')>()
+  return { ...actual, winToWsl: (p: unknown) => String(p), wslToWin: (p: unknown) => String(p) }
+})
 
 vi.mock('../../../runtime/paths.js', () => ({
   get BLENDER_EXE() {
@@ -81,10 +78,24 @@ async function loadWorkerStart(
 
 function workCtx(): any {
   return {
+    kernelBootstrap: '# kernel bootstrap',
+    blenderExe: h.exe,
+    config: { source: { blenderExe: h.source } },
+    paths: {
+      WIN_TMP: 'C:/fake/tmp',
+      USER_CONFIG_WIN: null,
+      USER_SCRIPTS_WIN: null,
+      blenderJoin: (...parts: string[]) => parts.join('/'),
+      pyModuleEntry: () => ({ file: 'C:/fake/worker.py' }),
+    },
     metrics: { workerStarts: 0, workerExecs: 0 },
     preloadChunk: (name: string) => '# preload ' + name,
     WORKERS: new Map(),
     WORKER_PORT: 9879,
+    supervisor: createProcessSupervisor({
+      homeDir: fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-worker-sup-')),
+      preflight: false,
+    }),
   }
 }
 
@@ -97,6 +108,13 @@ afterEach(() => {
   h.source = 'not-found'
   h.spawnCalls.length = 0
 })
+
+/** The supervisor preflights the executable, so the configured path must exist. */
+function fakeBlenderExe(): string {
+  const file = path.join(os.tmpdir(), 'dsh-fake-blender-' + String(process.pid) + '.exe')
+  fs.writeFileSync(file, '')
+  return file
+}
 
 describe('assertBlenderExe precheck', () => {
   it('rejects a null exe with blender_exe_missing and an executable hint', async () => {
@@ -149,12 +167,13 @@ describe('workerStart exe guard', () => {
   })
 
   it('still spawns normally when BLENDER_EXE is configured', async () => {
-    const { workerStart } = await loadWorkerStart('C:/fake/blender.exe', 'config')
+    const exe = fakeBlenderExe()
+    const { workerStart } = await loadWorkerStart(exe, 'config')
     const ctx = workCtx()
     const started: Promise<any> = workerStart(ctx, { warmup: false })
     expect(h.spawnCalls).toHaveLength(1)
     const child = h.spawnCalls[0]
-    expect(child.exe).toBe('C:/fake/blender.exe')
+    expect(child.exe).toBe(exe)
     expect(child.args).toEqual(
       expect.arrayContaining([
         '-b',
@@ -178,9 +197,10 @@ describe('workerStart exe guard', () => {
     const src = fs.readFileSync(pkgPath('runtime/execution/workers/worker-start.ts'), 'utf8')
     const earlyReturn =
       /if\s*\(\s*workerAlive\(w\)\s*&&\s*w\.ready\s*\)\s*return\s+workerSnapshot\(w\)/.exec(src)
-    const guard = /assertBlenderExe\(\s*BLENDER_EXE\s*,\s*blenderExeSource\(\)\s*\)/.exec(src)
+    const guard =
+      /assertBlenderExe\(\s*ctx\.blenderExe\s*,\s*blenderExeSource\(ctx\.config\)\s*\)/.exec(src)
     const bootFile = /const\s+bootWin\s*=\s*prepareBootFile\(/.exec(src)
-    const spawn = /spawn\(\s*BLENDER_EXE\s+as\s+string/.exec(src)
+    const spawn = /startWorkerProcess\(ctx,\s*w,\s*args/.exec(src)
     for (const m of [earlyReturn, guard, bootFile, spawn]) expect(m).toBeTruthy()
     expect(guard!.index).toBeGreaterThan(earlyReturn!.index)
     expect(bootFile!.index).toBeGreaterThan(guard!.index)

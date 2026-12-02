@@ -1,7 +1,6 @@
 // 共享的 blender.exe 预检（首调 job 通道）：
 // worker 与 job 两条 spawn 路径都必须在 spawn 前失败，否则 Node 会同步抛 TypeError，
 // child.on('error') / 就绪判断里的 hint 根本走不到。
-import { CFG } from '../config.js'
 
 /**
  * blenderExe 为空/空白时抛结构化 blender_exe_missing（code + 可执行的配置 hint）。
@@ -29,10 +28,9 @@ export function assertBlenderExe(
   throw err
 }
 
-export function blenderExeSource(): string {
+export function blenderExeSource(config?: { source?: { blenderExe?: unknown } }): string {
   try {
-    const cfg = CFG as unknown as { source?: { blenderExe?: unknown } }
-    const from = cfg.source ? cfg.source.blenderExe : undefined
+    const from = config && config.source ? config.source.blenderExe : undefined
     if (from !== undefined && from !== null && String(from).trim()) return String(from)
   } catch (e) {}
   return 'unknown'

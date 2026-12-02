@@ -11,8 +11,7 @@
 // 设计约束：日志可能有几百 MB —— 只读尾部 256 KB；只在 pid 已死的罕见路径上调用。
 import fs from 'node:fs'
 import path from 'node:path'
-import { winToWsl, wslToWin } from '../../config.js'
-import { WIN_TMP } from '../../paths.js'
+import { winToWsl, wslToWin } from '../../config/platform.js'
 import { PLUGIN_VERSION, pidAlive } from '../../core/evidence.js'
 import { errorMessage } from '../../core/json.js'
 
@@ -301,7 +300,7 @@ export function reconcileLedger(
  * v0.9.3：run（blender_run 的同步执行）与 job 同一份结构化回执形状 ——
  * collect/status 收 run-… 与 job-… 都是同一套字段，调用方不必分辨两者。
  */
-function runSnapshot(r: Record<string, unknown>): Record<string, unknown> {
+function runSnapshot(r: Record<string, unknown>, winTmp: string): Record<string, unknown> {
   const now = Date.now()
   const running = r.status === 'running'
   const rLogs = r.logs as { stdoutWsl?: string } | null
@@ -314,7 +313,7 @@ function runSnapshot(r: Record<string, unknown>): Record<string, unknown> {
     pidAlive: running ? pidAlive(r.pid) : false,
     ms: (Number(r.finishedAt) || now) - Number(r.startedAt),
     timeoutMs: r.timeoutMs || null,
-    outdir: r.outdir || WIN_TMP,
+    outdir: r.outdir || winTmp,
     outdirWsl: r.outdirWsl || null,
     logs: r.logs || null,
     script: r.script || null,
@@ -383,6 +382,9 @@ function reconcileLedgerRecord(
   return reconcileLedger(rec, { winToWsl: winToWsl, wslToWin: wslToWin }, pidAlive)
 }
 
-export function createLedgerRecover() {
-  return { runSnapshot, reconcileLedger: reconcileLedgerRecord }
+export function createLedgerRecover(winTmp = '') {
+  return {
+    runSnapshot: (r: Record<string, unknown>) => runSnapshot(r, winTmp),
+    reconcileLedger: reconcileLedgerRecord,
+  }
 }

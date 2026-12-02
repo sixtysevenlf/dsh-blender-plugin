@@ -7,15 +7,15 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
-const cat = (
-  await import(pathToFileURL(path.join(ROOT, 'lib', 'runtime', 'engine.js')).href)
-).catalogPayload({})
-const fams = cat.families.length
-const ops = cat.ops_count
+const counts = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'contracts', 'derived', 'counts.json'), 'utf8'),
+)
+const fams = counts.families
+const ops = counts.ops
 const dry = process.argv.includes('--dry')
 
 const targets = [

@@ -13,7 +13,7 @@ import { pkgPath } from '../../helpers/pkg'
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-prov-stale-'))
 const COPY_RT = path.join(TMP, 'lib', 'runtime')
 const ENGINE = path.join(COPY_RT, 'engine.js')
-const CATALOG = path.join(COPY_RT, 'catalog', 'data.js')
+const CATALOG = path.join(COPY_RT, 'catalog', 'data.generated.js')
 let mod: any
 let origEngine = ''
 let origMd5 = ''
@@ -32,9 +32,11 @@ function copyRuntime(src: string, dest: string) {
 const md5 = (p: string) => createHash('md5').update(fs.readFileSync(p)).digest('hex')
 
 beforeAll(async () => {
-  // the shipped runtime is built JS under lib/runtime; Python assets stay in package runtime/.
+  // The shipped layout is lib/runtime/*.js plus the Python package root blender/python (whose only
+  // child is dsh_blender_runtime/); PY_ROOT resolves from lib/runtime up two levels to blender/python.
   copyRuntime(pkgPath('lib', 'runtime'), COPY_RT)
-  copyRuntime(pkgPath('runtime'), path.join(TMP, 'runtime'))
+  copyRuntime(pkgPath('lib', 'shared'), path.join(TMP, 'lib', 'shared'))
+  copyRuntime(pkgPath('blender', 'python'), path.join(TMP, 'blender', 'python'))
   fs.copyFileSync(pkgPath('package.json'), path.join(TMP, 'package.json'))
   mod = await import(pathToFileURL(ENGINE).href + '?probe=' + String(Date.now()))
   origEngine = fs.readFileSync(ENGINE, 'utf8')

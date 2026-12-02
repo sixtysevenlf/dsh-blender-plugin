@@ -12,9 +12,50 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ADDON_DIR = REPO_ROOT / "extension" / "dsh_blender_bridge"
-ZIP_PATH = REPO_ROOT / "extension" / "dsh_blender_bridge.zip"
+ADDON_DIR = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge"
+ZIP_PATH = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge.zip"
 PACKAGE_ROOT = "dsh_blender_bridge"
+
+
+EXPECTED_PACKAGE_FILES = [
+    "__init__.py", "assets/__init__.py", "assets/geometry.py",
+    "assets/io.py", "availability.py", "availability_schema.py", "command_registry.py", "commands/__init__.py",
+    "settings_apply.py", "settings_channel.py", "settings_manifest.py",
+    "commands/activity.py", "commands/assets_polyhaven.py", "commands/core/__init__.py",
+    "commands/core/bpy_lookup.py", "commands/core/describe.py", "commands/core/screenshot.py",
+    "commands/hunyuan/__init__.py", "commands/hunyuan/client.py", "commands/hunyuan/importing.py",
+    "commands/hunyuan/poll.py", "commands/hunyuan/submit.py", "commands/hyper3d/__init__.py",
+    "commands/hyper3d/client.py", "commands/hyper3d/importing.py", "commands/hyper3d/poll.py",
+    "commands/hyper3d/submit.py", "commands/material.py", "commands/polyhaven/__init__.py",
+    "commands/polyhaven/download.py", "commands/polyhaven/hdri.py", "commands/polyhaven/material.py",
+    "commands/polyhaven/model.py", "commands/polypizza/__init__.py", "commands/polypizza/client.py",
+    "commands/polypizza/download.py", "commands/polypizza/importer.py", "commands/scene/__init__.py",
+    "commands/scene/export.py", "commands/scene/world.py", "commands/selection.py",
+    "commands/sketchfab/__init__.py", "commands/sketchfab/client.py", "commands/sketchfab/download.py",
+    "commands/sketchfab/importer.py", "compat.py",
+    "config.py", "gateway_schema.py", "integrations/__init__.py", "integrations/hunyuan_client.py",
+    "integrations/hyper3d_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
+    "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol.py",
+    "presence_draw.py", "presence_frustum.py", "recorders/__init__.py", "recorders/activity.py",
+    "recorders/user_edit.py", "registration.py", "selection/__init__.py",
+    "selection/caps.py", "selection/payload.py", "server.py",
+    "transport.py", "ui/__init__.py", "ui/install.py", "ui/lists.py", "ui/operators.py",
+    "ui/panels/__init__.py", "ui/panels/api.py", "ui/panels/env.py",
+    "ui/panels/index.py", "ui/panels/model.py", "ui/preferences.py",
+]
+
+
+def test_package_layout_is_exactly_the_two_level_split():
+    actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
+    assert actual == sorted(EXPECTED_PACKAGE_FILES)
+    assert len(actual) == 77
+    assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
+
+
+def test_every_module_stays_below_the_line_budget():
+    for path in ADDON_DIR.rglob("*.py"):
+        lines = len(path.read_text(encoding="utf-8").splitlines())
+        assert lines <= 1000, f"{path.relative_to(ADDON_DIR)} has {lines} lines"
 
 
 def _package_python_files():
@@ -50,11 +91,11 @@ def test_zip_manifest_has_package_root_and_all_python_files():
         assert names == _package_entries()
         init_source = archive.read(PACKAGE_ROOT + "/__init__.py").decode("utf-8")
         assert "bl_info" not in init_source
-        assert archive.read(PACKAGE_ROOT + "/gateway_schema.py").decode("utf-8").find("ADDON_PROTOCOL_VERSION = 12") != -1
+        assert archive.read(PACKAGE_ROOT + "/gateway_schema.py").decode("utf-8").find("ADDON_PROTOCOL_VERSION = 13") != -1
         manifest = archive.read(PACKAGE_ROOT + "/blender_manifest.toml").decode("utf-8")
         assert 'schema_version = "1.0.0"' in manifest
         assert 'id = "dsh_blender_bridge"' in manifest
-        assert 'version = "2.0.0"' in manifest
+        assert 'version = "2.1.1"' in manifest
         assert 'license = ["SPDX:GPL-3.0-or-later"]' in manifest
         assert "GNU GENERAL PUBLIC LICENSE" in archive.read(PACKAGE_ROOT + "/LICENSE").decode("utf-8")
         notice = archive.read(PACKAGE_ROOT + "/NOTICE").decode("utf-8")
@@ -77,9 +118,9 @@ def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatc
     package = importlib.import_module(PACKAGE_ROOT)
     try:
         assert Path(package.__file__).resolve() == package_init.resolve()
-        assert package.ADDON_VERSION == (2, 0, 0)
+        assert package.ADDON_VERSION == (2, 1, 1)
         assert not hasattr(package, "bl_info")
-        assert package.ADDON_PROTOCOL_VERSION == 12
+        assert package.ADDON_PROTOCOL_VERSION == 13
 
         package.register()
         assert bpy.utils.registered, "register() did not register any classes"
@@ -112,7 +153,7 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 76
+    assert len(expected) == 80
     assert names == expected
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names

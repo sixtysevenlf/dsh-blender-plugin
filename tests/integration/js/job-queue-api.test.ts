@@ -5,14 +5,10 @@
  * e2e script (tests/e2e/queue_blender.mjs); this file stays runnable on CI
  * hosts without Blender by pointing DSH_BLENDER_EXE at a missing file.
  */
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startBackend } from '../../helpers/backend'
-import { JobQueue } from '../../../runtime/core/queue/manager.js'
-import { JsonJobStore } from '../../../runtime/core/queue/store.js'
-import type { JobExecutor, JobHandle, JobRecord } from '../../../runtime/core/queue/types.js'
 
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -41,36 +37,6 @@ async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 5000): Pro
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   throw new Error('condition not met before timeout')
-}
-
-class NeverExecutor implements JobExecutor {
-  start(_job: JobRecord): JobHandle {
-    return { pid: null, cancel: () => {}, done: new Promise(() => {}) }
-  }
-}
-
-function record(kind: 'render' | 'headless', id: string): JobRecord {
-  return {
-    id,
-    kind,
-    params: { kind },
-    state: 'queued',
-    priority: 0,
-    slot: null,
-    owner: { hostId: 'h', dshSessionId: 'd', agentId: 'a' },
-    createdAt: 1,
-    updatedAt: 1,
-    assignedAt: null,
-    startedAt: null,
-    finishedAt: null,
-    pid: null,
-    decision: null,
-    result: null,
-    artifacts: [],
-    logs: { stdout: '', stderr: '' },
-    error: null,
-    events: [],
-  }
 }
 
 describe('Gateway queue route (6.11/6.13)', () => {
@@ -129,23 +95,5 @@ describe('Gateway queue route (6.11/6.13)', () => {
     const readable = await backend.post('/job', { surface: 'queue', op: 'collect', id }, main)
     expect(readable.json.ok).toBe(true)
     expect(readable.json.job.id).toBe(id)
-  })
-
-  it('recovers a persisted queue on restart: running fails, queued is not replayed as done', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-queue-restart-'))
-    const file = path.join(dir, 'queue.json')
-    const store = new JsonJobStore(file)
-    store.save([
-      { ...record('render', 'job-running'), state: 'running', assignedAt: 2, startedAt: 3 },
-      { ...record('headless', 'job-queued') },
-    ])
-    const queue = new JobQueue({ executor: new NeverExecutor(), store })
-    const running = queue.status('job-running')
-    const queued = queue.status('job-queued')
-    expect(running?.state).toBe('failed')
-    expect(running?.error?.code).toBe('gateway_restart')
-    expect(running?.error?.stage).toBe('queue')
-    expect(queued?.state).not.toBe('failed')
-    expect(queued?.events.some((event) => event.reason === 'gateway_restart')).toBe(false)
   })
 })

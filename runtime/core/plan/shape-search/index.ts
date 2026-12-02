@@ -9,16 +9,13 @@ import {
   buildStepSrc,
   fetchBoardAndExport,
   pollSearchLoop,
-  preloadForSearch,
   startSearchLoop,
 } from './search.js'
 import { applyBestParams, buildNextSteps, buildSearchResult } from './rank.js'
 
 export interface ShapeSearchDeps {
+  kernelBootstrap: string
   addon: AddonClient
-  ensureQc: () => Promise<unknown>
-  ensureRunner: () => Promise<unknown>
-  ensureView: () => Promise<unknown>
   loopBoard: (top: number, withVariants: boolean) => Promise<unknown>
   loopExport: (spec: Record<string, unknown>) => Promise<unknown>
   loopStart: (spec: Record<string, unknown>) => Promise<unknown>
@@ -76,8 +73,6 @@ async function shapeSearchOp(
       note: 'dry_run：只校验并回 spec，没有启动内环（想手跑就把它喂给 blender_op(op="start", spec=…)）',
     }
   }
-  const preloadError = await preloadForSearch(E, targets.renderObjective)
-  if (preloadError) return preloadError
   const startError = await startSearchLoop(E, spec, specEcho)
   if (startError) return startError
   const waitCap = Math.max(5000, Math.min(600000, Number(p.wait_ms) || limits.budgetMs + 20000))

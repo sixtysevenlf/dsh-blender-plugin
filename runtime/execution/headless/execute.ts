@@ -1,7 +1,6 @@
 import { finished } from 'node:stream/promises'
 import type { WriteStream } from 'node:fs'
-import { IS_MAC, IS_WIN } from '../../config.js'
-import { BLENDER_EXE } from '../../paths.js'
+import { IS_MAC, IS_WIN } from '../../config/platform.js'
 import { spawnHeadless } from './process.js'
 import type { HeadlessLogStreams } from './process.js'
 import type { BuiltHeadlessScript } from './script.js'
@@ -42,14 +41,24 @@ export async function executeHeadless(input: {
   t0: number
 }): Promise<ExecutionOutcome> {
   const { p, built, childEnv, runRec, logStreams, t0 } = input
-  const res = await spawnHeadless(built.args, childEnv, p.timeoutMs, runRec, logStreams)
+  const res = await spawnHeadless(
+    built.args,
+    childEnv,
+    p.timeoutMs,
+    runRec,
+    logStreams,
+    p.blenderExe,
+    p.supervisor,
+  )
   const logsClosed = closeHeadlessLogStreams(logStreams)
   const ms = Date.now() - t0
-  if (res.spawnErr) {
+  // A timeout is a normal terminal result, not a missing executable: classifyFailure()
+  // turns it into status=timeout. Only a spawn-level failure without a timeout is config.
+  if (res.spawnErr && !res.timedOut) {
     await logsClosed
     const msg =
       '起不来 Blender 进程（' +
-      BLENDER_EXE +
+      String(p.blenderExe || '') +
       '）：' +
       String((res.spawnErr && res.spawnErr.message) || res.spawnErr)
     const hint =

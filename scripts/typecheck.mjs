@@ -221,7 +221,11 @@ if (!fs.existsSync(TSCONFIG)) {
 const hasProject = tscArgs.some(
   (a) => a === '-p' || a === '--project' || String(a).indexOf('--project=') === 0,
 )
-const base = hasProject ? ['--noEmit'] : ['-p', TSCONFIG, '--noEmit']
+const hasBuild = tscArgs.some(
+  (a) => a === '-b' || a === '--build' || String(a).indexOf('--build=') === 0,
+)
+// `-b` is a build, not a typecheck of one project; never add --noEmit to it.
+const base = hasBuild ? [] : hasProject ? ['--noEmit'] : ['-p', TSCONFIG, '--noEmit']
 console.error('typecheck: 用 ' + resolved.tsc + '（来源 ' + resolved.from + '）')
 const r = spawnTsc(resolved.tsc, base.concat(tscArgs))
 if (r.error) {

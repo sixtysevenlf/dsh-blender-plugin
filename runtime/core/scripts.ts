@@ -1,6 +1,6 @@
 // Python 脚本前导/收尾：workdir、script-file 上下文、env、PATH_GUARD、shots、文件指纹
 // @imports
-import { IS_MAC, IS_WIN, IS_WSL } from '../config.js'
+import { IS_MAC, IS_WIN, isWsl } from '../config/platform.js'
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import { errorMessage } from './json.js'
@@ -78,7 +78,7 @@ function envPrelude(envPairs: unknown): string {
  * 都回一条 `render_filepath_posix` 假警告，还把人往"改成 Windows 形式"的错方向引（issue #11）。
  */
 export const PATH_GUARD =
-  IS_MAC || IS_WIN || !IS_WSL
+  IS_MAC || IS_WIN || !isWsl()
     ? ''
     : [
         '# ---- DSH 路径体检（v0.9.3）----',

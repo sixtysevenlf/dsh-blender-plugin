@@ -1,10 +1,9 @@
 // Blender 侧常见报错的补充提示
 // @imports
-import { wslPathShared } from '../config.js'
-import { WSL_TMP } from '../paths.js'
+import { wslPathShared } from '../config/probe.js'
 
 /** v0.8.7：把 Blender 侧常见坑的报错补一句可执行提示（外部反馈 #4 的） */
-export function enrichError(msg: unknown, tb: unknown): string {
+export function enrichError(msg: unknown, tb: unknown, wslTmp: string): string {
   const s = String(msg || '')
   const t = String(tb || '')
   const both = s + ' ' + t
@@ -48,12 +47,12 @@ export function enrichError(msg: unknown, tb: unknown): string {
   ) {
     // v0.9.6：这条以前被误诊成"UNC 形态问题"。真正常见的根因是**挂载不共享**：
     // Node 写得进（在 WSL 命名空间里），Windows 的 Blender 看不见那个挂载点。
-    const sh = wslPathShared(WSL_TMP)
+    const sh = wslPathShared(wslTmp)
     return (
       s +
       '  ← 提示：路径是 \\\\wsl.localhost\\<distro>\\…，但那个位置 Windows 侧的 Blender 看不到。' +
       '当前 workDir=' +
-      WSL_TMP +
+      wslTmp +
       '（shared=' +
       String(sh.shared) +
       '，' +

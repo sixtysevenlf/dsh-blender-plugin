@@ -22,7 +22,7 @@ const root = path.resolve(import.meta.dirname, '..', '..')
 const workDir =
   process.env.DSH_BLENDER_WORKDIR ||
   path.join(os.tmpdir(), 'dsh-presence-draw-e2e-' + String(process.pid))
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const userScripts = path.join(workDir, 'user_scripts')
 const userExtensions = path.join(workDir, 'user_extensions')
 const userConfig = path.join(workDir, 'user_config')
@@ -35,7 +35,8 @@ for (const dir of [userScripts, userExtensions, userConfig, tempDir]) {
 }
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {
   console.log('SKIP presence E2E: no DSH_BLENDER_EXE / discovered blender executable')
@@ -338,6 +339,38 @@ check(
   'the main agent selection is visible in the presence snapshot',
   !!mainAgent && mainAgent.selected.includes('object:Cube'),
   JSON.stringify(mainAgent ? mainAgent.selected : null),
+)
+
+// A camera see publishes a 4x4 world->view matrix and no explicit from/lookAt;
+// the add-on must keep that matrix so it can rebuild the frustum from it.
+const cameraPose = [
+  [0.685921, 0.727676, 0.0, -7.358],
+  [-0.306434, 0.288765, -0.90691, 4.958],
+  [-0.659908, 0.621801, 0.42101, -6.29],
+  [0.0, 0.0, 0.0, 1.0],
+]
+const cameraView = await post(
+  '/lease',
+  {
+    action: 'update_view',
+    sessionId,
+    view: { viewpoint: 'camera', camera: 'Camera', frame: 1, viewMatrix: cameraPose },
+  },
+  subHeaders,
+)
+const withCamera = await waitFor(async () => {
+  const state = await readAddonState()
+  const agent = state.agents.find((row) => row.view && row.view.viewpoint === 'camera')
+  return agent ? state : null
+}, 10000)
+const cameraAgent = withCamera.agents.find((row) => row.view && row.view.viewpoint === 'camera')
+check(
+  'a camera view pose keeps its 4x4 view matrix for the frustum',
+  cameraView.status === 200 &&
+    !!cameraAgent &&
+    Array.isArray(cameraAgent.view.viewMatrix) &&
+    cameraAgent.view.viewMatrix.length === 4,
+  JSON.stringify(cameraAgent ? cameraAgent.view : null),
 )
 
 const cleared = await post(

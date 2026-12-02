@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "lease_held",
+      "input": {
+        "ok": false,
+        "error": "leased",
+        "holder": "plugin-a",
+        "expiresInMs": 1000,
+        "hint": "wait"
+      },
+      "expected": {
+        "ok": false,
+        "error": "leased",
+        "holder": "plugin-a",
+        "expiresInMs": 1000,
+        "hint": "wait",
+        "stage": "config",
+        "root_cause": "leased",
+        "fix": "wait",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        },
+        "evidence": {
+          "code": null
+        }
+      }
+    },
+    {
+      "id": "session_unavailable",
+      "input": {
+        "ok": false,
+        "error": "session_unavailable",
+        "diagnosis": {
+          "stage": "session"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "session_unavailable",
+        "diagnosis": {
+          "stage": "session"
+        },
+        "stage": "session",
+        "root_cause": "session_unavailable",
+        "fix": "inspect the evidence, apply the documented configuration, then retry",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        },
+        "evidence": {
+          "code": null
+        }
+      }
+    },
+    {
+      "id": "human_paused",
+      "input": {
+        "ok": false,
+        "error": "human_paused",
+        "stage": "session"
+      },
+      "expected": {
+        "ok": false,
+        "error": "human_paused",
+        "stage": "session"
+      }
+    },
+    {
+      "id": "scope_required",
+      "input": {
+        "ok": false,
+        "error": "scope_required",
+        "hint": "grant"
+      },
+      "expected": {
+        "ok": false,
+        "error": "scope_required",
+        "hint": "grant",
+        "stage": "config",
+        "root_cause": "scope_required",
+        "fix": "grant",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        },
+        "evidence": {
+          "code": null
+        }
+      }
+    },
+    {
+      "id": "not_found",
+      "input": {
+        "ok": false,
+        "error": "not found",
+        "path": "/nope"
+      },
+      "expected": {
+        "ok": false,
+        "error": "not found",
+        "path": "/nope",
+        "stage": "config",
+        "root_cause": "not found",
+        "fix": "inspect the evidence, apply the documented configuration, then retry",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        },
+        "evidence": {
+          "code": null
+        }
+      }
+    },
+    {
+      "id": "addon_timeout",
+      "input": {
+        "ok": false,
+        "error": "addon_timeout",
+        "diagnosis": {
+          "stage": "addon",
+          "summary": "slow"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "addon_timeout",
+        "diagnosis": {
+          "stage": "addon",
+          "summary": "slow"
+        },
+        "stage": "addon",
+        "root_cause": "slow",
+        "fix": "inspect the evidence, apply the documented configuration, then retry",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        },
+        "evidence": {
+          "code": null
+        }
+      }
+    },
+    {
+      "id": "port_conflict",
+      "input": {
+        "ok": false,
+        "error": "port_conflict",
+        "evidence": {
+          "port": 39877
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "port_conflict",
+        "evidence": {
+          "port": 39877
+        },
+        "stage": "config",
+        "root_cause": "port_conflict",
+        "fix": "inspect the evidence, apply the documented configuration, then retry",
+        "fallback": {
+          "kind": "unavailable",
+          "summary": "operation unavailable"
+        }
+      }
+    }
+  ]
+}

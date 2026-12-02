@@ -272,7 +272,7 @@ ref, box = '//ref/ref_all_views.png', [9, 38, 444, 545]
 spec = {
   'setup':   'K.best = None',
   'step':    'ns[cam] = 逐次扰动相机（位置/焦距）',
-  'measure': 'ns[score] = K.dsh_measure[silhouette_iou](ns[cam], ref, box)',
+  'measure': 'ns[score] = K.api("render.qc")["measure"]["silhouette_iou"](ns[cam], ref, box)',
   'iterations': 200, 'budget_ms': 60000, 'top_k': 5,
 }
 # blender_op(action="loop", op="start", spec=spec) → op="board" 取最优 → op="export" 导出脚本
@@ -291,7 +291,7 @@ spec = {
 
 ## 附：blender_op(action="loop") 建模用 measure 模板（外部反馈 #4 的第二项建议）
 
-目标：把「结构相似度」变成可标量化的 score，从而让内环能自动搜参数。现成 measure（`K.dsh_measure`）：
+目标：把「结构相似度」变成可标量化的 score，从而让内环能自动搜参数。现成 measure（`K.api("render.qc")["measure"]`）：
 
 | measure | 入参 | 返回 |
 |---|---|---|
@@ -303,7 +303,7 @@ spec = {
 
 ```python
 REF, BOX = "//ref/ref_all_views.png", [9, 38, 444, 545]
-measure = "ns['score'] = K.dsh_measure['silhouette_iou']({'from':[0,-6,1],'look_at':[0,0,0.5]}, REF, BOX)"
+measure = "ns['score'] = K.api('render.qc')['measure']['silhouette_iou']({'from':[0,-6,1],'look_at':[0,0,0.5]}, REF, BOX)"
 spec = {
   "setup":   "REF, BOX = %r, %r" % (REF, BOX),
   "step":    "逐次扰动参数（尺寸/角度/位置）",

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { catalogPayload, PLAN_READ_ONLY_OPS } from '../../../../runtime/engine.js'
+import path from 'node:path'
+import { catalogPayload, PLAN_READ_ONLY_OPS, TOOL_DETAIL } from '../../../../runtime/engine.js'
+import { isReadOnly } from '../../../../runtime/http/read-only.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 interface CatalogView {
@@ -26,34 +28,33 @@ describe('single source of truth', () => {
     expect([...derived].sort()).toEqual([...baseline].sort())
   })
 
-  it('server consumes the derived constant instead of a hand copy', () => {
-    const lease = fs.readFileSync(pkgPath('runtime', 'http', 'lease.ts'), 'utf8')
-    expect(lease).toContain("'/plan': PLAN_READ_ONLY_OPS")
+  it('server consumes the generated policy instead of a hand copy', () => {
+    expect(isReadOnly('/plan', 'status')).toBe(true)
+    expect(isReadOnly('/plan', 'vision_status')).toBe(true)
+    expect(isReadOnly('/plan', 'sculpt_apply')).toBe(false)
   })
 
   it('keeps the op tool description counts equal to the catalog', () => {
     const catalog = payload({})
-    const source = fs.readFileSync(pkgPath('src', 'tools', 'op', 'index.ts'), 'utf8')
-    const match = source.match(/(\d+) family \/ (\d+) op/)
-    expect(match).not.toBeNull()
-    expect(Number(match![1])).toBe(catalog.families.length)
-    expect(Number(match![2])).toBe(catalog.ops_count)
+    expect(TOOL_DETAIL.op).toContain(
+      String(catalog.families.length) + ' family / ' + String(catalog.ops_count) + ' op',
+    )
   })
 
   it('keeps the repository AGENTS.md counts equal to the catalog', () => {
     // this used to resolve pkgPath('..', 'AGENTS.md') (the parent directory,
     // where no AGENTS.md exists) and silently return. Assert existence and match
-    // the real "34 families / 228 ops" wording used in the repo guide.
-    const agents = pkgPath('AGENTS.md')
+    // the real "36 families / 239 ops" wording used in the repo guide.
+    const agents = path.join(pkgPath(), 'AGENTS.md')
     expect(fs.existsSync(agents)).toBe(true)
-    const text = fs.readFileSync(agents, 'utf8')
+    const text = fs.readFileSync(path.join(pkgPath(), 'AGENTS.md'), 'utf8')
     const match = text.match(/(\d+) families \/ (\d+) ops/)
     const catalog = payload({})
     expect(match).not.toBeNull()
     expect(Number(match![1])).toBe(catalog.families.length)
     expect(Number(match![2])).toBe(catalog.ops_count)
     // The remaining contract counts in the guide must stay advertised as well.
-    expect(text).toMatch(/25 addon commands\s*\/\s*29 routes\s*\/\s*protocol 12/)
+    expect(text).toMatch(/25 addon commands\s*\/\s*29 routes\s*\/\s*protocol 13/)
   })
 
   it('keeps the count sync script runnable against the built runtime', () => {

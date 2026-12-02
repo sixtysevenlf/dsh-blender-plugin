@@ -21,12 +21,15 @@ import {
 import type { WsFrame } from './ws.js'
 import {
   ADDON_PROTOCOL_VERSION,
-  ADDON_WS_PATH,
   HEARTBEAT_DEAD_MS,
   HEARTBEAT_MS,
   MAX_MESSAGE_BYTES,
 } from './gateway-schema.generated.js'
-import { validateHandshake } from './addon-handshake.js'
+import { checkUpgrade } from './addon-handshake.js'
+import { AddonHandshakeHost } from './addon-handshake-host.js'
+import type { RuntimeEnv } from '../app-context.js'
+import type { HandshakeHost } from './addon-handshake-host.js'
+
 import type { AddonHandshake, AddonHandshakeError, AddonInstanceView } from './addon-handshake.js'
 
 export { validateHandshake, gatewayInstances, gatewayHandshakeError } from './addon-handshake.js'
@@ -77,6 +80,8 @@ interface Connection {
   fragmentBytes: number
   lastSeen: number
   closed: boolean
+  /** Last `settings_update` revision sent on this connection (0 before one). */
+  settingsRev?: number
 }
 
 export interface AddonGatewayOptions {
@@ -84,7 +89,10 @@ export interface AddonGatewayOptions {
   heartbeatMs?: number
   deadAfterMs?: number
   maxMessageBytes?: number
+  /** How long to wait for `settings_ack`; tests shorten it, production uses the schema value. */
+  settingsAckTimeoutMs?: number
   onEvent?: (event: Record<string, unknown>) => void
+  runtime?: RuntimeEnv
 }
 
 /**
@@ -102,6 +110,7 @@ export class AddonGateway {
   private readonly deadAfterMs: number
   private readonly maxMessageBytes: number
   private readonly onEvent?: (event: Record<string, unknown>) => void
+  private readonly handshakeHost: AddonHandshakeHost<Connection>
   private heartbeat: NodeJS.Timeout | null = null
   private nextEpoch = 1
   private closed = false
@@ -112,6 +121,39 @@ export class AddonGateway {
     this.deadAfterMs = opts.deadAfterMs || HEARTBEAT_DEAD_MS
     this.maxMessageBytes = opts.maxMessageBytes || MAX_MESSAGE_BYTES
     this.onEvent = opts.onEvent
+    // Identity validation, the duplicate guards and the settings exchange live in
+    // their own module; every side effect comes back through this host interface.
+    // A literal of closures (not `this`) keeps the API object acyclic: the
+    // engine's trajectory wrapper walks it recursively and would loop on a
+    // gateway → host → gateway cycle.
+    const host: HandshakeHost<Connection> = {
+      gatewayId: this.gatewayId,
+      sendFrame: (conn, msg) => this.sendJson(conn, msg),
+      destroy: (conn, code, reason) => this.destroyConnection(conn, code, reason),
+      failPending: (instanceId, message) => this.failPending(instanceId, message),
+      holder: (instanceId) => this.connectionFor(instanceId),
+      view: (instanceId) => this.instances.get(instanceId) || null,
+      register: (view, superseded) => this.registerInstance(view, superseded),
+      error: (error) => {
+        this.lastHandshakeError = error
+      },
+      event: (event) => this.onEvent?.(event),
+    }
+    if (!opts.runtime) throw new Error('AddonGateway requires the Gateway runtime')
+    this.handshakeHost = new AddonHandshakeHost(host, {
+      heartbeatMs: this.heartbeatMs,
+      settingsAckTimeoutMs: opts.settingsAckTimeoutMs,
+      runtime: opts.runtime,
+    })
+  }
+
+  /**
+   * Push a settings diff to a connected instance (`settings_update`). The
+   * revision is scoped to the connection epoch, so a host restart cannot be
+   * mistaken for a duplicate revision. Returns the revision sent, or 0.
+   */
+  updateSettings(instanceId: string, settings: Record<string, unknown>): number {
+    return this.handshakeHost.updateSettings(this.connectionFor(instanceId), settings)
   }
 
   /** Attach the /addon WebSocket upgrade path to the Gateway HTTP server. */
@@ -226,7 +268,16 @@ export class AddonGateway {
       )
     }
     const only = ready[0]
-    return { instance: only, connection: this.connectionFor(only.instanceId) as Connection }
+    const conn = this.connectionFor(only.instanceId)
+    if (!conn) {
+      throw new GatewayChannelError(
+        'transport',
+        'instance_not_found',
+        '没有可路由的 Blender 实例：' + only.instanceId,
+        this.list().map((x) => x.instanceId),
+      )
+    }
+    return { instance: only, connection: conn }
   }
 
   private connectionFor(instanceId: string): Connection | null {
@@ -241,20 +292,12 @@ export class AddonGateway {
       socket.destroy()
       return
     }
-    const path = String(req.url || '').split('?')[0]
-    if (path !== ADDON_WS_PATH) {
-      socket.write('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')
-      socket.destroy()
-      return
-    }
-    const key = String(req.headers['sec-websocket-key'] || '')
-    const upgrade = String(req.headers.upgrade || '').toLowerCase()
-    if (
-      upgrade !== 'websocket' ||
-      !key ||
-      String(req.headers['sec-websocket-version'] || '') !== '13'
-    ) {
-      socket.write('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n')
+    const { reject, key } = checkUpgrade(req)
+    if (reject) {
+      // Built from parts: a literal newline in the source would send LF-only.
+      const head = 'HTTP/1.1 ' + String(reject.status) + ' ' + reject.text
+      const crlf = String.fromCharCode(13, 10)
+      socket.write(head + crlf + 'Content-Length: 0' + crlf + crlf)
       socket.destroy()
       return
     }
@@ -361,8 +404,8 @@ export class AddonGateway {
       })
       return
     }
-    if (msg.type === 'handshake') {
-      this.handleHandshake(conn, msg)
+    if (AddonHandshakeHost.handles(msg.type)) {
+      this.handshakeHost.onMessage(conn, msg)
       return
     }
     if (msg.type === 'heartbeat' || msg.type === 'pong') {
@@ -384,54 +427,17 @@ export class AddonGateway {
     this.sendJson(conn, { type: 'protocol_error', message: '未知消息类型：' + String(msg.type) })
   }
 
-  private handleHandshake(conn: Connection, msg: Record<string, unknown>): void {
-    const value = (
-      msg.handshake && typeof msg.handshake === 'object' ? msg.handshake : msg
-    ) as unknown
-    const result = validateHandshake(value)
-    if (!result.ok) {
-      this.lastHandshakeError = { ...result, at: Date.now() }
-      this.sendJson(conn, {
-        type: 'handshake_error',
-        stage: result.stage,
-        code: result.code,
-        message: result.message,
-        fix: result.fix,
-        ...(result.upgrade_required ? { upgrade_required: true } : {}),
-      })
-      this.onEvent?.({ type: 'handshake_rejected', code: result.code, epoch: conn.epoch })
-      setTimeout(() => this.destroyConnection(conn, 1008, result.message), 20)
-      return
-    }
-    const hs = result.handshake
-    const previous = this.connectionFor(hs.instanceId)
-    if (previous && previous !== conn) {
-      this.failPending(previous.instance?.instanceId || hs.instanceId, 'instance reconnected')
-      this.destroyConnection(previous, 4001, 'instance reconnected')
-    }
-    conn.instance = hs
-    const view: AddonInstanceView = {
-      instanceId: hs.instanceId,
-      kind: hs.kind,
-      version: hs.version,
-      protocol: hs.protocol,
-      project: hs.project,
-      capabilities: hs.capabilities.slice(),
-      ready: true,
-      connectedAt: Date.now(),
-      lastSeen: Date.now(),
-      epoch: conn.epoch,
-    }
-    this.instances.set(hs.instanceId, view)
+  /** Register a ready instance and retire the connection it replaced. */
+  registerInstance(view: AddonInstanceView, superseded: Connection | null): void {
+    this.instances.set(view.instanceId, view)
     this.lastHandshakeError = null
-    this.sendJson(conn, {
-      type: 'handshake_ok',
-      gatewayId: this.gatewayId,
-      protocol: ADDON_PROTOCOL_VERSION,
-      instanceId: hs.instanceId,
-      epoch: conn.epoch,
-    })
-    this.onEvent?.({ type: 'handshake_ok', instanceId: hs.instanceId, epoch: conn.epoch })
+    // No second `handshake_ok` frame: the add-on already has the payload and
+    // starts serving right after its ack. This event is the readiness signal the
+    // session registry listens to.
+    this.onEvent?.({ type: 'handshake_ok', instanceId: view.instanceId, epoch: view.epoch })
+    // Close the silent connection only now: closing it before registration would
+    // emit connection_closed and reap the session the new connection keeps.
+    if (superseded) this.destroyConnection(superseded, 4001, 'instance reconnected')
   }
 
   private handleResponse(msg: Record<string, unknown>): void {
@@ -480,6 +486,7 @@ export class AddonGateway {
   private dropConnection(conn: Connection): void {
     if (conn.closed) return
     conn.closed = true
+    this.handshakeHost.forget(conn)
     this.sockets.delete(conn)
     try {
       conn.socket.destroy()
@@ -488,16 +495,19 @@ export class AddonGateway {
     }
     if (conn.instance) {
       const current = this.instances.get(conn.instance.instanceId)
-      if (current && current.epoch === conn.epoch) {
+      // Only the epoch that currently owns the instance speaks for it. A
+      // superseded connection (instanceId reconnected) and a Gateway shutdown
+      // must not emit connection_closed: that event reaps the live session.
+      if (!this.closed && current && current.epoch === conn.epoch) {
         current.ready = false
         current.lastSeen = Date.now()
+        this.failPending(conn.instance.instanceId, 'addon 连接已断开：' + conn.instance.instanceId)
+        this.onEvent?.({
+          type: 'connection_closed',
+          instanceId: conn.instance.instanceId,
+          epoch: conn.epoch,
+        })
       }
-      this.failPending(conn.instance.instanceId, 'addon 连接已断开：' + conn.instance.instanceId)
-      this.onEvent?.({
-        type: 'connection_closed',
-        instanceId: conn.instance.instanceId,
-        epoch: conn.epoch,
-      })
     }
   }
 
@@ -523,7 +533,8 @@ export class AddonGateway {
     }, 50)
   }
 
-  private failPending(instanceId: string, message: string): void {
+  /** Exposed for AddonHandshakeHost: a reconnect invalidates in-flight requests. */
+  failPending(instanceId: string, message: string): void {
     for (const [id, p] of this.pending) {
       if (p.instanceId !== instanceId) continue
       clearTimeout(p.timer)
@@ -541,37 +552,4 @@ export class AddonGateway {
   }
 }
 
-/** AddonClient-compatible facade used by the engine. */
-export class GatewayAddonClient {
-  private readonly gateway: AddonGateway
-  readonly protocolInfo = {
-    proto: { id: 'ws', label: 'Gateway WebSocket (protocol 12)', panelHint: '' },
-    from: 'gateway',
-  }
-  constructor(gateway: AddonGateway) {
-    this.gateway = gateway
-  }
-  async ensure(): Promise<void> {
-    await this.gateway.ensure()
-  }
-  async protocol(): Promise<typeof this.protocolInfo> {
-    return this.protocolInfo
-  }
-  send(
-    type: string,
-    params: Record<string, unknown> = {},
-    timeoutMs = 120000,
-    opts: { instanceId?: string; noMark?: boolean } = {},
-  ): Promise<unknown> {
-    return this.gateway.send(type, params, timeoutMs, { instanceId: opts.instanceId })
-  }
-  close(): void {
-    this.gateway.close()
-  }
-  get instances(): AddonInstanceView[] {
-    return this.gateway.list()
-  }
-  get lastHandshakeError(): AddonHandshakeError | null {
-    return this.gateway.lastHandshakeError
-  }
-}
+export { GatewayAddonClient } from './gateway-addon-client.js'

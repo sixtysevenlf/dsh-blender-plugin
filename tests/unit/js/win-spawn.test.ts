@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { serverPidsFromProcRows } from '../../../runtime/ports.js'
+import { serverPidsFromProcRows } from '../../../shared/platform/ports.js'
 import {
   parseNetstatListeners,
   parseTasklistImage,
   winKillPids,
   winSamePortHolders,
-} from '../../../runtime/win_proc.js'
+} from '../../../shared/platform/win-proc.js'
 
 const ROOT = process.cwd()
 
@@ -90,7 +90,7 @@ describe('issue #51 static invariants', () => {
   // backend-win-cleanup.test.ts. What remains here are artifacts that can
   // only be checked as source: the generated catalog probe and cross-platform guards.
   const catalog = read('runtime/catalog/logic.ts')
-  const winProc = read('runtime/win_proc.ts')
+  const winProc = read('shared/platform/win-proc.ts')
 
   it('catalog probe runs in node mode when the host is Electron', () => {
     expect(catalog).toContain('ELECTRON_RUN_AS_NODE')

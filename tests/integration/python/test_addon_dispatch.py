@@ -13,9 +13,9 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-protocol = importlib.import_module("extension.dsh_blender_bridge.protocol")
-command_registry = importlib.import_module("extension.dsh_blender_bridge.command_registry")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
 
 BASE_COMMANDS = [
     "get_scene_info", "get_world_state_snapshot", "get_addon_info", "get_object_info",
@@ -48,8 +48,8 @@ def test_real_get_addon_info_contract():
     server = server_module.DSHBlenderBridgeServer()
     info = server.get_addon_info()
     assert info["name"] == "DSH Blender Bridge"
-    assert info["addon_version"] == [2, 0, 0]
-    assert info["protocol_version"] == 12
+    assert info["addon_version"] == [2, 1, 1]
+    assert info["protocol_version"] == 13
     assert info["blender_version"] == "4.2.10"
     # the handshake derives capabilities from the registry, so it is the full
     # registered command set (25) instead of the old hardcoded 16-name subset.

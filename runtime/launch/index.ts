@@ -1,8 +1,10 @@
 //拉起 GUI Blender（组装：解析 → 代理/干跑 → spawn → 等 Gateway 实例）
 import path from 'node:path'
 import fs from 'node:fs'
-import { CFG, winToWsl, wslToWin } from '../config.js'
-import { WIN_TMP, BLENDER_EXE } from '../paths.js'
+import { winToWsl, wslToWin } from '../config/platform.js'
+import type { RuntimePaths } from '../app-context.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
+import type { Config } from '../config/types.js'
 import { readJsonSafe } from '../proc_env.js'
 import { tryLaunchAgent } from './resolve.js'
 import type { LaunchOpts } from './resolve.js'
@@ -15,6 +17,9 @@ export { ADDON_NAME_HINTS, LAUNCH_BOOT_PY, addonNameHit } from './resolve.js'
 /** 3.1 launch deps: readiness is a Gateway instance count, never an addon TCP port. */
 export interface LaunchDeps {
   instanceCount?: () => number
+  paths: RuntimePaths
+  config: Config
+  supervisor: ProcessSupervisor
 }
 
 interface LaunchContext {
@@ -33,15 +38,15 @@ function resolveLaunchContext(opts: LaunchOpts, deps: LaunchDeps): LaunchContext
     2000,
     Math.min(600000, Number(opts.waitMs || process.env.DSH_BLENDER_LAUNCH_WAIT_MS) || 90000),
   )
-  const exe = String(opts.exe || BLENDER_EXE || '')
+  const exe = String(opts.exe || deps.paths.BLENDER_EXE || '')
   const steps: string[] = []
-  const statusWsl = path.join(winToWsl(WIN_TMP), 'launch-status.json')
+  const statusWsl = path.join(winToWsl(deps.paths.WIN_TMP), 'launch-status.json')
   const base = {
     exe: exe || null,
     waitMs: waitMs,
     statusFile: statusWsl,
     statusFileWin: wslToWin(statusWsl),
-    configFrom: CFG.source ? CFG.source.blenderExe : null,
+    configFrom: deps.config.source.blenderExe,
   }
   return { started, waitMs, exe, steps, statusWsl, base, instanceCount: deps.instanceCount }
 }
@@ -177,12 +182,11 @@ async function runSpawnedBlender(
   ctx: LaunchContext,
   plan: LaunchPlan,
   exe: string,
+  supervisor: ProcessSupervisor,
 ): Promise<Record<string, unknown>> {
-  const { child, spawnErrRef } = spawnDetachedBlender(exe, plan.args, plan.childEnv)
-  let spawnErr = spawnErrRef.value
+  const { handle, spawnFailure } = spawnDetachedBlender(exe, plan.args, plan.childEnv, supervisor)
+  const spawnErr = await spawnFailure
   const listening = spawnErr ? false : await waitForGatewayInstance(ctx)
-  // spawn 的异步 'error' 可能在等待期间才到
-  if (!spawnErr) spawnErr = spawnErrRef.value
   if (spawnErr) {
     return Object.assign({}, ctx.base, {
       ok: false,
@@ -190,14 +194,12 @@ async function runSpawnedBlender(
       already: false,
       waitedMs: Date.now() - ctx.started,
       steps: ctx.steps,
-      pid: child ? child.pid : null,
+      pid: handle.pid,
       error: '起不来 Blender 进程（' + exe + '）：' + spawnErrorText(spawnErr),
       hint: '可能是路径不存在 / 不可执行 / 不是 Windows 可执行文件。设 DSH_BLENDER_EXE 指到真的 blender.exe（WSL 形如 /mnt/d/.../blender.exe）',
     })
   }
-  ctx.steps.push(
-    '已 spawn ' + exe + ' pid=' + String(child ? child.pid : null) + '（detached，与后端进程解耦）',
-  )
+  ctx.steps.push('已 spawn ' + exe + ' pid=' + String(handle.pid) + '（detached，与后端进程解耦）')
   const boot = readJsonSafe(ctx.statusWsl)
   const addonIssue = bootAddonIssue(boot)
   if (listening)
@@ -214,7 +216,7 @@ async function runSpawnedBlender(
     already: false,
     listening: listening,
     instances: readyInstanceCount(ctx),
-    pid: child ? child.pid : null,
+    pid: handle.pid,
     waitedMs: Date.now() - ctx.started,
     steps: ctx.steps,
     boot: boot,
@@ -236,18 +238,18 @@ async function runSpawnedBlender(
 
 export async function launchBlender(
   opts: LaunchOpts = {},
-  deps: LaunchDeps = {},
+  deps: LaunchDeps,
 ): Promise<Record<string, unknown>> {
   const ctx = resolveLaunchContext(opts, deps)
   const already = alreadyLaunchedResult(ctx)
   if (already) return already
-  const agentRes = await tryLaunchAgent(opts, ctx.steps, ctx.base)
+  const agentRes = await tryLaunchAgent(opts, ctx.steps, ctx.base, deps.config)
   if (agentRes) return agentLaunchResult(ctx, agentRes)
   if (!ctx.exe) return missingExeResult(ctx)
-  const plan = buildLaunchPlan(opts, ctx.statusWsl)
+  const plan = buildLaunchPlan(opts, ctx.statusWsl, deps.paths)
   if (opts.dryRun) return dryRunResult(ctx, plan)
   // 先做一次能做的存在性检查（/mnt/... 这类 WSL 可见路径；Windows 原生路径查不了，交给下面的异步 error）
   if (ctx.exe.charAt(0) === '/' && !fs.existsSync(ctx.exe))
     return missingBlenderPathResult(ctx, ctx.exe)
-  return runSpawnedBlender(ctx, plan, ctx.exe)
+  return runSpawnedBlender(ctx, plan, ctx.exe, deps.supervisor)
 }

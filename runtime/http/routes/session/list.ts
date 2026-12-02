@@ -1,24 +1,14 @@
 // /session 路由：who（拆分）
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from '../deps.js'
-import { currentCaller } from '../../caller.js'
-
+import type { RequestContext } from '../../context.js'
 export function createWhoHandler(E: HttpRouteDeps) {
-  const { PORT, describeConfig, engine, json, leaseView, reqCounts, sessionRegistry, stats } = E
-  return async function who(
-    req: IncomingMessage,
-    res: ServerResponse,
-    _url: URL,
-    _p: string,
-  ): Promise<void> {
-    const caller = currentCaller()
-    json(res, 200, {
+  const { PORT, describeConfig, engine, leaseView, reqCounts, sessionRegistry, stats } = E
+  return async function who(ctx: RequestContext): Promise<void> {
+    const caller = ctx.caller
+    ctx.json(200, {
       ok: true,
-      sessions: !sessionRegistry
-        ? []
-        : caller
-          ? sessionRegistry.listFor(caller)
-          : sessionRegistry.list(),
+      // No caller header means no identity: never fall back to every session.
+      sessions: !sessionRegistry || !caller ? [] : sessionRegistry.listFor(caller),
       lease: leaseView(),
       metrics: engine.metrics(),
       stats: stats,
