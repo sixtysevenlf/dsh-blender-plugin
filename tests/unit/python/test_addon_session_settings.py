@@ -146,6 +146,14 @@ def test_imported_package_must_live_under_the_declared_root(tmp_path):
             sys.modules["dsh_blender_runtime"] = saved
 
 
+def test_form_of_classifies_path_families():
+    assert settings_manifest.form_of("C:\\x") == "drive"
+    assert settings_manifest.form_of("C:/x") == "drive"
+    assert settings_manifest.form_of("\\\\srv\\share") == "unc"
+    assert settings_manifest.form_of("/x") == "posix"
+    assert settings_manifest.form_of("\\tmp\\x") == "posix"
+
+
 def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
     root = _make_package(tmp_path)
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
@@ -154,6 +162,18 @@ def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
         assert "\\" not in key
         assert len(local[key]) == 64
     assert settings_manifest.manifest_mismatch(local, local) == []
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("win"),
+    reason=(
+        "needs a real Windows filesystem (需要真实 Windows 文件系统); "
+        "runs on the Windows local gate only"
+    ),
+)
+def test_manifest_equivalence_from_a_windows_root(tmp_path):
+    root = _make_package(tmp_path)
+    local, _versions, _ms = settings_manifest.build_manifest(str(root))
     # A Windows-form root produces the same keys and digests (only the root text
     # differs, never the relative entry keys).
     uppercase = str(root).replace("/", "\\")
