@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import ntpath
 import os
 import sys
 
@@ -65,6 +66,11 @@ def configure(env):
 
 def native_posix(env=None):
     return bool((env or _ENV).get("os") in ("macos", "linux"))
+
+
+def _blender_paths():
+    """Path module for Blender-side strings: POSIX host -> os.path, else ntpath."""
+    return os.path if native_posix() else ntpath
 
 
 def install(K, env=None, out_dir=None, runtime_dir=None):
@@ -128,16 +134,17 @@ def blend_path(p):
 
     s = str(p).strip()
     fp = bpy.data.filepath
-    base = os.path.dirname(slashes(fp)) if fp else ""
+    pathmod = _blender_paths()
+    base = pathmod.dirname(slashes(fp)) if fp else ""
     if s.startswith("//"):
         s = s[2:]
     if s.startswith("./"):
         s = s[2:]
     if not s or s == ".":
         return base
-    if os.path.isabs(s) or (len(s) > 1 and s[1] == ":"):
+    if pathmod.isabs(s) or (len(s) > 1 and s[1] == ":"):
         return slashes(s)
-    return slashes(os.path.join(base, s)) if base else s
+    return slashes(pathmod.join(base, s)) if base else s
 
 
 def win_path(p):
