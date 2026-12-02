@@ -306,6 +306,12 @@ function seeContext(store) {
   }
 }
 
+// The production spawn path injects DSH_HOST_ID (src/host/backend/spawn.ts).
+// This in-process Gateway needs the same identity so ensureBackend() recognises
+// its /health.gateway.hostId as the current host instead of GATEWAY_IN_USE.
+const { hostIdentity } = await import('../../lib/host/backend/host-id.js')
+process.env.DSH_HOST_ID = hostIdentity()
+
 const app = buildGatewayApp({
   runtime: createRuntimeEnv(),
   port,
