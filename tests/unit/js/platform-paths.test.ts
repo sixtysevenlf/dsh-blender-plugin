@@ -132,7 +132,9 @@ describe('source guards (WSL/Windows branches still exist)', () => {
     const config = read('runtime/config/platform.ts')
     expect(config).toContain('wsl.localhost')
     expect(config).toContain('^\\/mnt\\/([a-z])\\/')
-    expect(/if\s*\(!isWsl\(\)\)\s*return\s*s\b/.test(config)).toBe(true)
+    // `wsl` is now an injectable parameter (default isWsl()); the early return
+    // still guards the non-WSL path.
+    expect(/if\s*\(!(?:isWsl\(\)|wsl)\)\s*return\s*s\b/.test(config)).toBe(true)
     expect(config).toContain('WSL_INTEROP')
     expect(config).toContain('/proc/version')
     // v3.0.6：Windows/PATH 探测整段拆到 runtime/blender-detect.ts（4.6 起

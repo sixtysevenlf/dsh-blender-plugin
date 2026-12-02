@@ -215,7 +215,8 @@ export function createPaths(input: {
     }
   }
 
-  const toBlender = (p: string): string => blenderPath(p, input.config.blenderExe, input.isWsl)
+  const toBlender = (p: string): string =>
+    blenderPath(p, input.config.blenderExe, input.isWsl, platform)
   const workDir = input.config.workDirWsl
   const paths = {
     livePngWin: toBlender(path.join(workDir, 'dsh_live_viewport.png')),
@@ -232,9 +233,10 @@ export function createPaths(input: {
     PY_PACKAGES: input.manifest.packages,
     PATHS: paths,
     ADDRESS: { host: input.config.addonHost, port: input.config.addonPort },
-    toBlenderPath: (p: string): string => blenderPath(p, input.config.blenderExe, input.isWsl),
+    toBlenderPath: (p: string): string =>
+      blenderPath(p, input.config.blenderExe, input.isWsl, platform),
     blenderJoin: (...parts: string[]): string =>
-      blenderPath(path.join(...parts), input.config.blenderExe, input.isWsl),
+      blenderPath(path.join(...parts), input.config.blenderExe, input.isWsl, platform),
     WIN_TMP: input.config.workDirWin,
     WSL_TMP: input.config.workDirWsl,
     LIVE_PNG_WIN: paths.livePngWin,

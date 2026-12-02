@@ -59,11 +59,15 @@ export function winToWsl(p: unknown): string {
  * Windows: backslashes; WSL: /mnt/x -> X:\..., internal -> \\wsl.localhost\<distro>\...;
  * native Linux and macOS: identity.
  */
-export function wslToWin(p: unknown): string {
+export function wslToWin(
+  p: unknown,
+  platform: NodeJS.Platform = process.platform,
+  wsl: boolean = isWsl(),
+): string {
   const s = String(p || '')
-  if (IS_MAC) return s
-  if (IS_WIN) return s.replace(/\//g, '\\')
-  if (!isWsl()) return s
+  if (platform === 'darwin') return s
+  if (platform === 'win32') return s.replace(/\//g, '\\')
+  if (!wsl) return s
   const m = s.match(/^\/mnt\/([a-z])\/(.*)$/i)
   if (m) return m[1].toUpperCase() + ':' + '\\' + m[2].replace(/\//g, '\\')
   if (s.startsWith('/')) return '\\\\wsl.localhost\\' + DISTRO + s.replace(/\//g, '\\')
@@ -83,10 +87,15 @@ export function blenderUsesWindowsPaths(
 }
 
 /** Host path -> Blender-side path, driven by the detected Blender executable. */
-export function blenderPath(p: unknown, blenderExe: unknown, wsl: boolean = isWsl()): string {
+export function blenderPath(
+  p: unknown,
+  blenderExe: unknown,
+  wsl: boolean = isWsl(),
+  platform: NodeJS.Platform = process.platform,
+): string {
   const s = String(p || '')
-  if (blenderUsesWindowsPaths(process.platform, wsl, blenderExe)) {
-    return IS_WIN ? s.replace(/\//g, '\\') : wslToWin(s)
+  if (blenderUsesWindowsPaths(platform, wsl, blenderExe)) {
+    return wslToWin(s, platform, wsl)
   }
   return s
 }
