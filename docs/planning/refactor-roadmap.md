@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15; state lines updated 2026-11-29. The active change is `alpha-2c-execution`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-12-02. No change is active; `alpha-2d-blender` is the next parked change. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -35,13 +35,13 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
 - **Durable decisions:** `docs/adr/0001-...` to `0015-...`. A creates all fifteen ADRs with `Status: Accepted`, names the implementation owner change in each (A, B, C, D, E), and later changes cite the ADR rather than re-litigating D1-D15 in prose.
 - **Current state:** `docs/architecture.md` remains the living architecture guide. It is updated in place for each change; it links to the ADRs for rationale and keeps current structure, invariants and how-to-change guidance. It is not migrated wholesale into ADRs.
 - **Planning record:** `docs/planning/refactor-roadmap.md` (this file) describes how the changes are sequenced and where docs live. It is not an ADR; archive it after E rather than converting it. `docs/architecture/` is intentionally absent: `docs/architecture.md` is the only architecture guide, so there is no directory that differs from it by one slash.
-- **Active plan:** `openspec/changes/alpha-2c-execution/` (proposal, four spec deltas, design, tasks).
-  Activated 2026-11-29 after B archived. C owns the execution boundary: one JobStore/id/surface,
+- **Archived plan:** `openspec/changes/archive/2026-12-02-alpha-2c-execution/` (proposal, four spec deltas, design, tasks).
+  Activated 2026-11-29 after B archived and archived 2026-12-02 after the four CI rows
+  (ubuntu, windows, coverage, Blender rows) passed. C owns the execution boundary: one JobStore/id/surface,
   one ProcessSupervisor, app-owned vision with bounded admission, explicit typed engine context,
   and the route-matrix split. The jobs/process/vision/context slices use constructor injection: build creates the App
-  store/queue/supervisor/vision before the engine, and factories receive them by name. The
-  route-matrix split is complete; final coverage/docs closeout remains active. Its proposal and design use
-  the current tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
+  store/queue/supervisor/vision before the engine, and factories receive them by name. Its proposal and design use
+  the tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
 - **Parked plans:** `openspec/future/alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
@@ -102,7 +102,7 @@ Every A-E change is judged against these rules, not only against its own exit co
 |---|---|---|
 | `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
 | `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
-| `alpha-2c-execution` | active, 36/38; 8.3 coverage reconciliation and 8.4 final verification open; not archive-ready | `openspec/changes/alpha-2c-execution/` |
+| `alpha-2c-execution` | archived 2026-12-02 | `openspec/changes/archive/2026-12-02-alpha-2c-execution/` |
 | `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |
