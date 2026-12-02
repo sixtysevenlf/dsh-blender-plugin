@@ -65,8 +65,12 @@ describe('runtime path characterization', () => {
   it('keeps the pre-migration values', () => {
     const created = buildCreated() as unknown as Record<string, unknown>
     for (const [key, expected] of Object.entries(FIXTURE.values)) {
+      // BLENDER_EXE is a config input (the machine's Blender install), not a
+      // computed path; config-characterization pins the input/output pair.
+      if (key === 'BLENDER_EXE') continue
       if (created[key] === undefined) continue
       expect(normalize(created[key]), key).toEqual(expected)
     }
+    expect(created.BLENDER_EXE).toBe(CONFIG.blenderExe)
   })
 })

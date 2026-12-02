@@ -7,7 +7,6 @@
     "ANIMATION_PATH": "<pkg>/blender/python/dsh_blender_runtime/animation/animation/__init__.py",
     "ASSEMBLY_PATH": "<pkg>/blender/python/dsh_blender_runtime/assembly/assembly/__init__.py",
     "AUDIT_PATH": "<pkg>/blender/python/dsh_blender_runtime/core/audit/__init__.py",
-    "BLENDER_EXE": null,
     "BLOCKOUT_PATH": "<pkg>/blender/python/dsh_blender_runtime/geometry/blockout/__init__.py",
     "CALIB_PATH": "<pkg>/blender/python/dsh_blender_runtime/render/calib.py",
     "CLEARANCE_PATH": "<pkg>/blender/python/dsh_blender_runtime/assembly/clearance.py",
