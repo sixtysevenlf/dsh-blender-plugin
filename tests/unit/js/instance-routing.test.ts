@@ -108,6 +108,52 @@ describe('per-instance routing from the engine API', () => {
     }
   })
 
+  it('decodes the JSON string returned by the capture kernel', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-view-json-'))
+    const png = path.join(dir, 'frame.png')
+    fs.writeFileSync(png, Buffer.from([137, 80, 78, 71]))
+    const api = createViewApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
+      addon: {
+        async send() {
+          return JSON.stringify({ ok: true, ms: 3, mode: 'viewport', path: png })
+        },
+      },
+      metrics: { views: 0, lastView: null as unknown },
+    } as any)
+
+    try {
+      const out = await api.view({ width: 16, height: 16 })
+      expect(out.png.length).toBe(4)
+      expect(out.meta.path).toBe(png)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a capture without a path instead of reading "undefined"', async () => {
+    const api = createViewApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
+      addon: {
+        async send() {
+          return { ok: true, ms: 1, mode: 'viewport' }
+        },
+      },
+      metrics: { views: 0, lastView: null as unknown },
+    } as any)
+
+    let message = ''
+    try {
+      await api.view({})
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+    expect(message).toContain('缺少 path')
+    expect(message).not.toContain('undefined')
+  })
+
   it('reports kernel_not_loaded with the connect hint instead of faking success', async () => {
     const sends: SendCall[] = []
     const api = createViewApi({

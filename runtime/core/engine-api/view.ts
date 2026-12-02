@@ -3,6 +3,22 @@ import fs from 'node:fs'
 import { winToWsl } from '../../config/platform.js'
 import type { EngineApiDeps } from './index.js'
 
+/**
+ * The add-on's capture kernel returns its payload as a JSON string (see
+ * render/view/capture.py and matrices.py::_j). Other callers already decode it;
+ * the view API must do the same before it reads `info.path`.
+ */
+function parseViewInfo(raw: unknown): Record<string, unknown> | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'string') return raw as Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed === null ? null : (parsed as Record<string, unknown>)
+  } catch {
+    throw new Error('view 失败：捕获结果不是合法 JSON')
+  }
+}
+
 export function createViewApi(E: EngineApiDeps) {
   const { addon, metrics } = E
   return {
@@ -13,12 +29,14 @@ export function createViewApi(E: EngineApiDeps) {
       if (!spec2.path) spec2.path = E.paths.VIEW_PNG_WIN
       // 3.1：view 的捕获在 add-on 侧按会话包根 import（冷路径也能出图），
       // 不再需要先往目标实例注入内核。暂停时也直接走只读命令。
-      const info = (await addon.send(
-        'get_viewport_screenshot',
-        { spec: spec2 },
-        Math.max(30000, Number(spec.timeoutMs) || 120000),
-        instanceId ? { instanceId } : {},
-      )) as Record<string, unknown> | null
+      const info = parseViewInfo(
+        await addon.send(
+          'get_viewport_screenshot',
+          { spec: spec2 },
+          Math.max(30000, Number(spec.timeoutMs) || 120000),
+          instanceId ? { instanceId } : {},
+        ),
+      )
       if (!info || info.ok === false) {
         if (info && info.code === 'kernel_not_loaded')
           throw new Error(
@@ -26,8 +44,13 @@ export function createViewApi(E: EngineApiDeps) {
           )
         throw new Error('view 失败: ' + JSON.stringify(info).slice(0, 300))
       }
+      if (typeof info.path !== 'string' || !info.path) {
+        throw new Error(
+          `view 失败：捕获结果缺少 path（keys=${Object.keys(info).join(',') || 'none'}）`,
+        )
+      }
       metrics.lastView = { at: Date.now(), ms: info.ms, mode: info.mode, path: info.path }
-      return { png: fs.readFileSync(winToWsl(String(info.path))), meta: info }
+      return { png: fs.readFileSync(winToWsl(info.path)), meta: info }
     },
   }
 }
