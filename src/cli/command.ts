@@ -2,9 +2,10 @@ import { PLUGIN_VERSION } from '../constants.js'
 import { errorMessage } from '../contracts/dynamic.js'
 import { resolveHttpPort, setPaused } from '../host/backend/index.js'
 import { globalOptions, parseToolArgs, resolveTool, toolHelp } from './arguments.js'
-import { GatewayError, readyGateway, stopGateway } from './gateway.js'
+import { readyGateway, stopGateway } from './gateway.js'
 import { cliExec, cliTools } from './host.js'
-import { renderOutput, toolExitCode, toolOutput } from './output.js'
+import { serveMcp } from './mcp-stdio.js'
+import { failureOutput, renderOutput, toolExitCode, toolOutput } from './output.js'
 
 interface Invocation {
   tool: string
@@ -17,6 +18,7 @@ function helpText(tools: ReturnType<typeof cliTools>, name?: string): string {
     'dsh-blender <tool> [--input file|-] [--json] [--out-dir dir] [--no-start]',
     ...tools.keys(),
     'dsh-blender gateway start|status|stop',
+    'dsh-blender mcp [--out-dir dir] [--no-start] [--images inline|path]',
     'dsh-blender help <tool>',
   ].join('\n')
 }
@@ -30,6 +32,11 @@ async function dispatch(argv: string[], call: Invocation) {
       output: json ? JSON.stringify({ version: PLUGIN_VERSION }) : PLUGIN_VERSION,
     }
   const port = resolveHttpPort()
+  if (name === 'mcp') {
+    if (json) throw new Error('mcp uses JSON-RPC on stdout')
+    await serveMcp(port, outDir, noStart, flags)
+    return { exitCode: 0, output: '', sessionEnded: true }
+  }
   if (name === 'gateway') {
     call.tool = name
     const [action] = flags
@@ -62,28 +69,13 @@ async function dispatch(argv: string[], call: Invocation) {
 export async function runCli(argv: string[]) {
   const call = { tool: '', failureExit: 2 }
   try {
-    const { exitCode, output } = await dispatch(argv, call)
-    return { exitCode, stdout: output + '\n', stderr: '' }
+    const { exitCode, output, sessionEnded } = await dispatch(argv, call)
+    return { exitCode, stdout: sessionEnded ? '' : output + '\n', stderr: '', sessionEnded }
   } catch (error) {
     const exitCode = call.failureExit
     const message = errorMessage(error)
     if (!argv.includes('--json')) return { exitCode, stdout: '', stderr: message + '\n' }
-    const code =
-      error instanceof GatewayError ? error.code : exitCode === 2 ? 'INVALID_ARGS' : 'tool_error'
-    const fix =
-      error instanceof GatewayError
-        ? error.fix
-        : exitCode === 2
-          ? 'Run dsh-blender help <tool>.'
-          : 'Check the tool arguments and Gateway.'
-    const output = {
-      ok: false,
-      tool: call.tool,
-      text: message,
-      images: [],
-      error: { code, message, fix },
-      result: null,
-    }
+    const output = failureOutput(call.tool, error, exitCode)
     return { exitCode, stdout: JSON.stringify(output) + '\n', stderr: '' }
   }
 }

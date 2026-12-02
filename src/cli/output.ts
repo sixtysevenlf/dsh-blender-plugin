@@ -1,4 +1,5 @@
-import { asRecord, asArray } from '../contracts/dynamic.js'
+import { GatewayError } from './gateway.js'
+import { asRecord, asArray, errorMessage } from '../contracts/dynamic.js'
 
 export function toolOutput(tool: string, result: unknown) {
   const raw = asRecord(result),
@@ -24,4 +25,24 @@ export function toolExitCode(output: ReturnType<typeof toolOutput>): number {
   return ['gateway_unreachable', 'backend_unreachable', 'GATEWAY_IN_USE'].includes(String(code))
     ? 3
     : 1
+}
+
+export function failureOutput(tool: string, error: unknown, exitCode: number) {
+  const message = errorMessage(error)
+  const code =
+    error instanceof GatewayError ? error.code : exitCode === 2 ? 'INVALID_ARGS' : 'tool_error'
+  const fix =
+    error instanceof GatewayError
+      ? error.fix
+      : exitCode === 2
+        ? 'Run dsh-blender help <tool>.'
+        : 'Check the tool arguments and Gateway.'
+  return {
+    ok: false,
+    tool,
+    text: message,
+    images: [],
+    error: { code, message, fix },
+    result: null,
+  }
 }

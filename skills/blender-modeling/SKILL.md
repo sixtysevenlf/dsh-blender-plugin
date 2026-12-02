@@ -33,6 +33,8 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 #### Claude Code / Codex 命令行
 
+使用 `dsh-blender mcp` 常驻模式时，工具名与 DSH 完全相同，本技能的调用示例可直接使用。
+
 | 工具调用 | shell 调用 |
 |---|---|
 | `blender_session(action="status")` | `dsh-blender session --action status` |

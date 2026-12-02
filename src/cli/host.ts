@@ -44,11 +44,15 @@ export function cliTools(port: number, directory?: string) {
 }
 
 export function cliExec(): ToolRunContext {
+  return toolExec(
+    'cli:' + (process.env.DSH_BLENDER_CLI_AGENT || 'user'),
+    process.env.DSH_BLENDER_CLI_SESSION || 'cli-' + String(process.ppid),
+  )
+}
+
+export function toolExec(id: string, sessionId: string, signal?: AbortSignal): ToolRunContext {
   return {
-    agent: {
-      id: 'cli:' + (process.env.DSH_BLENDER_CLI_AGENT || 'user'),
-      role: 'main',
-      session: { id: process.env.DSH_BLENDER_CLI_SESSION || 'cli-' + String(process.ppid) },
-    },
+    agent: { id, role: 'main', session: { id: sessionId } },
+    signal,
   } as unknown as ToolRunContext
 }

@@ -38,6 +38,38 @@ export async function readyGateway(port: number, start: boolean) {
   return health
 }
 
+// Startup and recovery share one in-flight spawn. Tools still perform their
+// native ownership checks. A live Gateway PID avoids an extra HTTP round trip.
+export function residentGateway(port: number, start: boolean) {
+  let pid: number | undefined
+  let pending: Promise<unknown> | undefined
+  function check() {
+    if (pid) {
+      try {
+        process.kill(pid, 0)
+        return Promise.resolve()
+      } catch {
+        pid = undefined
+      }
+    }
+    return (pending ??= readyGateway(port, start)
+      .then((health) => {
+        const ownerPid = asRecord(health.gateway).pid
+        if (typeof ownerPid === 'number' && Number.isSafeInteger(ownerPid) && ownerPid > 1)
+          pid = ownerPid
+      })
+      .finally(() => {
+        pending = undefined
+      }))
+  }
+  return {
+    check,
+    invalidate() {
+      pid = undefined
+    },
+  }
+}
+
 export async function stopGateway(port: number, health: Record<string, unknown>) {
   const owner = asRecord(health.gateway)
   const pid = owner.pid

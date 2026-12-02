@@ -164,6 +164,30 @@ dsh-blender py --input args.json --no-see --json
 
 文本结果末尾每行 `IMAGE <绝对路径>` 对应一张 PNG。保存位置依次取 `--out-dir`、`DSH_BLENDER_CLI_OUT`、系统临时目录下的 `dsh-blender-cli`。`--json` 在标准输出写一个对象，包含 `ok`、`tool`、`text`、`images`、`error` 和工具清理后的原始 `result`。退出码 **0** 成功，**1** 工具错误，**2** 用法或参数错误，**3** Gateway 不可用或由其他宿主拥有。
 
+### Claude Code 和 Codex 常驻模式（MCP over stdio）
+
+连续调用时，让客户端在整个会话中保持一个 `dsh-blender mcp` 进程。它注册插件自己的六个工具，连接共享 Gateway。GUI 工作仍由随包 addon 执行，headless 作业直接使用 Blender。旧的 `MCP for Blender` 桥接仍应禁用。
+
+把可执行文件加入 PATH 后，Claude Code 可这样注册：
+
+```sh
+claude mcp add dsh-blender -- dsh-blender mcp
+```
+
+Codex 在 `~/.codex/config.toml` 中加入：
+
+```toml
+[mcp_servers.dsh-blender]
+command = "dsh-blender"
+args = ["mcp"]
+```
+
+Windows 客户端若要求可执行文件，将 `command` 设为 `node.exe` 的绝对路径，`args` 设为 `["C:/path/to/dsh-blender-plugin/lib/cli/main.js", "mcp"]`。使用 npx 时，设 `command = "cmd.exe"` 和 `args = ["/d", "/c", "npx", "--yes", "--package=dsh-blender-plugin", "dsh-blender", "mcp"]`。Claude Code 命令的 `--` 后也可使用相同程序和参数。
+
+`--no-start` 要求 Gateway 已在运行。关闭客户端后，共享 Gateway 继续工作。默认同时返回内嵌 PNG 和绝对路径，`--images path` 仅返回路径。`--out-dir` 优先于 `DSH_BLENDER_CLI_OUT`。主代理 ID 为 `mcp:<名称>`，依次取 `DSH_BLENDER_CLI_AGENT`、MCP 客户端名称、`client`。会话 ID 取 `DSH_BLENDER_CLI_SESSION`，默认每个服务进程生成一个 `mcp-<UUID>`。
+
+Windows 预热 Gateway 后，`session status` / `inspect` 的常驻 stdio 中位数为 **6.36 / 2.84 ms**，直接 HTTP 为 **5.20 / 1.12 ms**（各 30 次）。前一轮每次启动 Node 的单次 CLI 中位数为 **133.57 / 133.10 ms**（各 20 次）。
+
 ## 工具
 
 插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（36 family / 239 op）里，所以工具面保持很小。

@@ -169,6 +169,30 @@ Tool calls start the Gateway on demand. Use `--no-start` to require an existing 
 
 Text output ends with an `IMAGE <absolute path>` line for each attached PNG. Set `--out-dir` or `DSH_BLENDER_CLI_OUT` to choose the directory. The default is `dsh-blender-cli` under the OS temporary directory. With `--json`, stdout contains one object with `ok`, `tool`, `text`, `images`, `error`, and the original sanitized `result`. Exit codes are **0** for success, **1** for a tool error, **2** for invalid usage, and **3** for an unavailable or foreign Gateway.
 
+### Resident mode (MCP over stdio) for Claude Code and Codex
+
+For repeated calls, let the client keep `dsh-blender mcp` running. One process registers the six plugin tools for the session and connects to the shared Gateway. The Blender side uses the bundled addon for GUI work or Blender itself for headless jobs. Keep the old `MCP for Blender` bridge disabled.
+
+With the executable on PATH, register it in Claude Code:
+
+```sh
+claude mcp add dsh-blender -- dsh-blender mcp
+```
+
+For Codex, add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.dsh-blender]
+command = "dsh-blender"
+args = ["mcp"]
+```
+
+On Windows, clients that require an executable can launch Node directly. Set `command` to the absolute path to `node.exe` and `args` to `["C:/path/to/dsh-blender-plugin/lib/cli/main.js", "mcp"]`. For npx, use `command = "cmd.exe"` and `args = ["/d", "/c", "npx", "--yes", "--package=dsh-blender-plugin", "dsh-blender", "mcp"]`. The same command and arguments work after the `--` in the Claude Code example.
+
+Use `--no-start` to require an existing Gateway. Closing the client leaves the shared Gateway running. Images default to inline PNGs plus an absolute file path. Pass `--images path` to receive file paths only. `--out-dir` overrides `DSH_BLENDER_CLI_OUT`. The main agent is `mcp:<name>`, with the name taken from `DSH_BLENDER_CLI_AGENT`, the MCP client name, or `client`, in that order. The session is `DSH_BLENDER_CLI_SESSION` or a fresh `mcp-<UUID>` per server.
+
+On Windows with a warm Gateway, median `session status` / `inspect` times were **6.36 / 2.84 ms** over stdio and **5.20 / 1.12 ms** using direct HTTP (30 calls each). Starting Node for each one-shot CLI call measured **133.57 / 133.10 ms** in the earlier 20-call benchmark.
+
 ## Tools
 
 The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (36 families / 239 ops), so the surface stays small.

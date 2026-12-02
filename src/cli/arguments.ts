@@ -117,9 +117,15 @@ export async function parseToolArgs(tool: ToolDefinition, argv: string[], read =
     inputFile === undefined ? {} : JSON.parse((await read(inputFile)).replace(/^\uFEFF/, ''))
   const args: unknown =
     input && typeof input === 'object' && !Array.isArray(input) ? { ...input, ...flags } : input
-  // defineTool leaves the implicit root open. CLI flag names and file keys both
-  // use its declared properties, with the SDK's own validation diagnostics.
-  const violations = validateJsonSchemaValue({ ...schema, additionalProperties: false }, args, '')
+  return validateToolArgs(tool, args)
+}
+
+export function toolInputSchema(tool: ToolDefinition): JsonSchemaNode {
+  return { ...tool.parameters, additionalProperties: false }
+}
+
+export function validateToolArgs(tool: ToolDefinition, args: unknown) {
+  const violations = validateJsonSchemaValue(toolInputSchema(tool), args, '')
   if (violations.length) throw new ToolArgsError(violations)
   return args
 }

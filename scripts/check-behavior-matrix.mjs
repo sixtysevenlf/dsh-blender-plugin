@@ -83,7 +83,7 @@ const TOOL_ASPECT_IDS = [
 const ROUTE_ASPECT_IDS = ['normal', 'invalidInput', 'errorMapping', 'lease', 'cors']
 
 const FIXED = {
-  cli: ['CLI-ONESHOT'],
+  cli: ['CLI-ONESHOT', 'CLI-MCP-STDIO'],
   protocol: [
     'PROTO-HANDSHAKE',
     'PROTO-VERSION-MISMATCH',

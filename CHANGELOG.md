@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增 `dsh-blender mcp` 常驻 stdio 模式，供 Claude Code 和 Codex 在同一进程内调用六个插件工具，支持取消、工具超时和 PNG 内嵌或路径输出。
+
 - 新增 `dsh-blender` 命令行。Claude Code、Codex 和 shell 用户可调用六个现有工具，共用本机 Gateway，读取 JSON 回执并将截图保存到磁盘。
 
 - 工程（alpha-2c 执行边界收口）：作业状态统一到 `runtime/services/jobs` 的单个 `JobStore` 与状态机，新 id 为 `job-<uuid>`；`/job` 只保留 `start/status/wait/collect/cancel/list/perf`，`submit`/`kill` 仅作输入别名。同步 headless 也写 JobStore 并在 `/job` 可查；旧 `queue.json` v1 与 `home/jobs/index.jsonl` 启动时只导入一次，旧 `run-` 行只读且可查询。所有子进程（launch、job、headless、worker、vision、display、installer）改由 App 级 `ProcessSupervisor` 拥有，Gateway 启动先回收孤儿并在 listen 前等待。Vision 由 App 单实例持有，8 槽 admission 在首个 await 前预留，超限返回 `vision_busy`；协议/错误/可用性由 `contracts/source` 生成。Engine 改为 `createEngine(options, deps)` 构造器注入，`EngineOptions` 仅保留 addon/runtime，删除可变 `E` bag 与 `Object.assign` 装配。回归：unit 103 文件/903 通过，integration 45/349，coverage 81.93/67.17/82.49；最终 gate 结果见任务 8.3。
