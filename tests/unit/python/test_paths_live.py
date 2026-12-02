@@ -133,7 +133,8 @@ def test_run_executes_in_the_kernel_namespace(tmp_path):
 def test_stage_keeps_a_local_file_in_place(tmp_path):
     live = _load()
     kernel = _kernel()
-    live.install(kernel, env={"os": "windows", "distro": "Ubuntu"}, out_dir=str(tmp_path))
+    host_os = "windows" if sys.platform.startswith("win") else "linux"
+    live.install(kernel, env={"os": host_os, "distro": "Ubuntu"}, out_dir=str(tmp_path))
     src = tmp_path / "in.png"
     src.write_bytes(b"png")
     info = live.stage(src)
