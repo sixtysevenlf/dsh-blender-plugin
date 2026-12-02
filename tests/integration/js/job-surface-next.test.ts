@@ -74,7 +74,7 @@ beforeAll(async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-job-next-'))
   dirs.push(home)
   const queue = new JobQueue({
-    store: new JobStore({ homeDir: home }),
+    store: new JobStore({ homeDir: home, queueFile: path.join(home, 'queue', 'queue.json') }),
     executor,
     reservedGpu: () => 0,
   })
