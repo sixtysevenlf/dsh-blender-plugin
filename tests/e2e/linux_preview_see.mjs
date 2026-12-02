@@ -402,6 +402,14 @@ try {
 
   const pngs = []
   const see = await executeSee(seeContext(pngs), port, { aspect: '16:9', max_size: 1024 }, session)
+  // Temporary failure diagnostics: the Gateway ownership and the last backend
+  // failure explain whether a failed see is transport or view-path related.
+  const healthDiag = await fetch('http://127.0.0.1:' + String(port) + '/health')
+    .then((r) => r.json())
+    .catch((e) => ({ error: String(e) }))
+  const { getLastBackendFailure } = await import('../../lib/host/backend/index.js')
+  console.log('DSH_DIAG health.gateway=' + JSON.stringify(healthDiag.gateway))
+  console.log('DSH_DIAG lastBackendFailure=' + JSON.stringify(getLastBackendFailure()))
   record(
     'blender_see returned a GUI PNG through the Gateway',
     pngs.length === 1 && pngs[0].length > 1000 && !!see.image,
