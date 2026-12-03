@@ -28,6 +28,8 @@ The addon side still has a 566-line `server.py` with six responsibilities, three
 - Make manifest digest cover every `.py` in the package (including nested implementation files), and remove the duplicate `_otsu` implementations, the 38 zero-consumer path constants and the private cross-module helpers.
 - Apply the address migration table (core.txn/gate/... -> workflow.*, core.motion -> animation.motion, core.sweep -> geometry.sweep, core.perf -> render.perf, core.kit/worker/... -> kernel.*); update routing, catalog, preload and docs from the generated table.
 
+S0 characterization is captured at a recorded baseline commit and reuses the permanent suite; migration-only fixtures cover only the interface layers the existing tests do not pin. The 12 legacy bare-error paths are the only allowed failure-shape delta; every success field stays equal to the S0 fixture. The existing animation native e2e is promoted to a permanent PR gate row, so animation numeric behavior is checked before the refactor.
+
 ### Addon
 
 - Split `server.py` into `connection/` (socket, framing, backoff, send mutex; no bpy), `session/` (bounded command queue, one settings store with one lock and snapshots, main-thread dispatcher), `dispatch/` (command lookup, generated parameter validation, Failure envelope, pause/gate decision), `commands/` (pure command handlers with explicit ctx), `state/` (scene/pause/presence), `ui/` (read-only session model) and `protocol/` (wire constants and command declaration).
