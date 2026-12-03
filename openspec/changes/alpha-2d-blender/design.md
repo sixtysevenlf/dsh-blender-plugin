@@ -163,7 +163,7 @@ The generator emits the migration table into derived/addresses.json; old address
 - Public invariants: 6 tools, 36 families, 239 ops, 25 registered / 26 wire commands, 29 routes, protocol 13, addon 2.1.1.
 - Op names, parameter names, output fields and error codes remain compatible; behavior changes are limited to addon queue overflow, Failure codes and presence transport, each covered by a failing test first.
 - The addon 2.1.0 artifact is a negative fixture; the strict host gate and rejection message remain in alpha-2e.
-- Every slice runs the gate rows for its layer; final verification runs the full npm run gate on Windows and Ubuntu and the Blender rows against the archived C baseline.
+- Every slice runs the gate rows for its layer; local finalization runs the full Windows gate, and the draft PR runs the four CI jobs (ubuntu, windows, coverage, Blender rows).
 - Manifest digest and settings apply are measured (manifest_ms) so the full-tree hash does not silently exceed the acknowledgement budget.
 
 ## 9. Risks and rollback
