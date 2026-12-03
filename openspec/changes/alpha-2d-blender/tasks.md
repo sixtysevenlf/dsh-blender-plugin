@@ -159,11 +159,16 @@
   Verify: 239-op parity; old address rejection test; npm run gen -- --check exits 0.
 
 - [ ] 9.2 Retire modules.json in one atomic unit: stop --compat generation, switch the addon manifest and host to generated/registry.py, delete modules.json, its readers and the D-owned expected-fail entries in the same commit. First add a test that no reader exists.
-  Scope: blender/python/dsh_blender_runtime/modules.json, blender/python/dsh_blender_runtime/generated/registry.py, blender/python/dsh_blender_runtime/settings_manifest.py, tests/expected-fail.json, scripts/gen/python-registry.mjs
+  Scope: blender/python/dsh_blender_runtime/modules.json, blender/python/dsh_blender_runtime/generated/registry.py, blender/addon/dsh_blender_bridge/settings_manifest.py, tests/expected-fail.json, scripts/gen/python-registry.mjs
   Out: no later cleanup commit
   Verify: no modules.json file or reader; manifest digest still matches; npm run gate -- --only python,lint exits 0.
 
-- [ ] 9.3 Final verification: run the full gate on Windows and Ubuntu, the Blender rows against the archived C baseline, and the addon smoke; update docs/architecture.md, docs/planning/refactor-roadmap.md, openspec specs and tasks. No production behavior change in this task.
-  Scope: docs/architecture.md, docs/planning/refactor-roadmap.md, openspec/changes/alpha-2d-blender/**, openspec/specs/**
-  Out: no code changes
-  Verify: npm run gate exits 0 on both platforms; Blender rows exit 0; openspec validate --change alpha-2d-blender --strict exits 0; git status --short is empty.
+- [ ] 9.3 Local finalization: update docs/architecture.md for the kernel/workflow/domain split, addon layers, generated registry and full-tree digest; sync docs/planning/refactor-roadmap.md, openspec specs and this tasks file. Run the full local Windows gate and strict OpenSpec validation. No production behavior change in this task.
+  Scope: docs/architecture.md, docs/planning/refactor-roadmap.md, openspec/changes/alpha-2d-blender/tasks.md, openspec/specs/**
+  Out: no code changes; no claim that Linux or Blender rows ran locally
+  Verify: npm run gate exits 0 on Windows; openspec validate alpha-2d-blender --strict exits 0; openspec status --change alpha-2d-blender reports 4/4; git status --short is empty.
+
+- [ ] 9.4 Draft PR and CI verification: open a draft PR from the branch that carries D (dev for this plan) to main; wait for the four PR jobs: Gate (ubuntu), Gate (windows), Gate (coverage) and Gate (Blender rows). Keep the PR in draft; do not merge or archive. If a job fails, stop, report the job and log, and fix only failures within this change's scope in a separate task; never relax tests or coverage.
+  Scope: openspec/changes/alpha-2d-blender/tasks.md
+  Out: no merge, no archive, no production code in this task, no threshold relaxation
+  Verify: gh pr view --json isDraft,statusCheckRollup shows isDraft=true and the four rows green; gh pr checks exits 0; openspec validate alpha-2d-blender --strict exits 0; git status --short is empty.
