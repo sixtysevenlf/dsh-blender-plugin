@@ -1,0 +1,9 @@
+# 构建产物与本机缓存
+dist/
+_stage/
+vendor/
+node_modules/
+*.log
+
+# 本机配置（不要提交机器路径）
+dsh-blender.config.json
