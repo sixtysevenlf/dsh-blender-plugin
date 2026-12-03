@@ -5,16 +5,19 @@
 - [ ] 1.1 Capture the current Python op surface: add characterization tests for K.api addresses, 239 op dispatch results, and the 12 bare-error paths using fixtures; tests must pass on the current tree before any refactor.
   Scope: tests/unit/python/test_op_characterization.py, tests/fixtures/alpha-2d/op-surface.json
   Out: no production code
+  Lifecycle: migration oracle only; removed in 9.3.
   Verify: node scripts/test.mjs unit -- tests/unit/python/test_op_characterization.py exits 0; fixture contains 36 families and 239 ops.
 
-- [ ] 1.2 Capture the current addon surface: fake-gateway tests for command receipts, settings acknowledgement, pause, presence and queue behavior; record the pre-change shapes as fixtures.
-  Scope: tests/integration/python/test_addon_baseline.py, tests/fixtures/alpha-2d/addon-surface.json
-  Out: no addon code
-  Verify: node scripts/test.mjs integration -- tests/integration/python/test_addon_baseline.py exits 0; fixture records 25 registered / 26 wire commands.
+- [ ] 1.2 Capture the current addon surface by extending the existing fake Gateway: cover settings acknowledgement, pause, presence, FIFO queue behavior and representative command receipts; record the pre-change shapes as a fixture. The existing 25-command matrix stays the command-parameter oracle; do not duplicate it.
+  Scope: tests/integration/python/test_addon_protocol_frames.py, tests/fixtures/alpha-2d/addon-surface.json
+  Out: no addon code; no second 25-command execution suite
+  Lifecycle: fake-gateway tests permanent; 6.2/6.6 replace the queue/presence assertions they intentionally change; addon-surface.json migration-only, updated only by those behavior tasks, removed in 9.3.
+  Verify: node scripts/test.mjs integration -- tests/integration/python/test_addon_protocol_frames.py exits 0; fixture records 25 registered / 26 wire commands plus settings_ack, pause, presence and queue shapes.
 
 - [ ] 1.3 Add contracts/source/python.json with 7 domains, nonAddresses and package-root rules; add scripts/gen/python-registry.mjs with a --compat mode that derives the existing modules.json and a --shadow check that compares it with the current file. Do not switch runtime readers yet.
   Scope: contracts/source/python.json, scripts/gen/python-registry.mjs, tests/unit/js/contract/python-registry.test.ts
   Out: no runtime or addon reader changes
+  Lifecycle: contracts/source/python.json and the generated registry are permanent; --compat and --shadow are migration-only, removed in 9.2.
   Verify: node scripts/gen/python-registry.mjs --shadow exits 0 and reports no diff; node scripts/gen/python-registry.mjs --compat produces a modules.json byte-identical to HEAD.
 
 ## 2. Kernel and workflow split
@@ -68,10 +71,10 @@
   Out: no _session/_paths_live deletion
   Verify: node scripts/test.mjs unit -- tests/unit/python/test_session_facts.py exits 0.
 
-- [ ] 4.2 Migrate all K.win_path/K.wsl_path/K.blend_path/K.run/K.stage/K.progress call sites to K.paths.* and apply SessionFacts at kernel boot; delete _session.py and _paths_live.py and their sys.modules scan/reverse injection. Add a test proving no sys.modules scan remains.
-  Scope: blender/python/dsh_blender_runtime/**, tests/unit/python/test_session_facts.py, tests/unit/python/test_paths_migration.py
+- [ ] 4.2 Migrate all K.win_path/K.wsl_path/K.blend_path/K.run/K.stage/K.progress call sites to K.paths.* and apply SessionFacts at kernel boot; delete _session.py and _paths_live.py, their sys.modules scan/reverse injection, and the test_paths_live.py that pins the deleted module. Add a test proving no sys.modules scan remains.
+  Scope: blender/python/dsh_blender_runtime/**, tests/unit/python/test_session_facts.py, tests/unit/python/test_paths_migration.py, tests/unit/python/test_paths_live.py
   Out: no addon changes
-  Verify: characterization path fixtures pass; grep for _session.py/_paths_live.py or "settings_apply" scan in runtime returns no hit; node scripts/check-python-imports.mjs exits 0.
+  Verify: node scripts/test.mjs unit -- tests/unit/python/test_session_facts.py exits 0; node scripts/test.mjs unit -- tests/unit/python/test_paths_migration.py exits 0; grep for _session.py/_paths_live.py or "settings_apply" scan in runtime returns no hit; node scripts/check-python-imports.mjs exits 0.
 
 ## 5. Facade and _impl merge
 
@@ -85,10 +88,10 @@
   Out: no geometry/assembly changes
   Verify: API tables equal S0; grep for import * in render returns no hit; boundary tests pass.
 
-- [ ] 5.3 Merge the remaining geometry, assembly, export and animation facades and _impl packages; delete all _impl directories and import * lines. Add a repository check that fails if any _impl directory or import * returns.
+- [ ] 5.3 Merge the remaining geometry, assembly, export and animation facades and _impl packages; delete all _impl directories and import * lines. Add a repository check that fails if any _impl directory or import * returns. Rewrite test_facade_contract.py so it no longer asserts _impl or facade files and keeps public API equality.
   Scope: blender/python/dsh_blender_runtime/{geometry,assembly,export,animation}/**, scripts/check-python-imports.mjs, tests/unit/python/test_facade_contract.py
   Out: no addon changes
-  Verify: grep -r "import \*" blender/python/dsh_blender_runtime returns no hit; find *_impl directories returns none; boundary tests pass.
+  Verify: grep -r "import \*" blender/python/dsh_blender_runtime returns no hit; find *_impl directories returns none; test_facade_contract.py asserts public API equality without _impl; boundary tests pass.
 
 ## 6. Addon layers
 
@@ -124,10 +127,10 @@
 
 ## 7. Generated commands and settings
 
-- [ ] 7.1 Add protocol/commands.py as the single command declaration and scripts/gen/commands.mjs to emit generated/commands.py and runtime/catalog/commands.generated.ts; delete the hand-written command_registry.py table and runtime/catalog/commands.ts. First add contract tests for 25/26 counts, names, params, gates and pause-safe flags.
-  Scope: blender/addon/dsh_blender_bridge/protocol/commands.py, blender/addon/dsh_blender_bridge/generated/commands.py, runtime/catalog/commands.generated.ts, scripts/gen/commands.mjs, tests/unit/js/contract/command-contract.test.ts
+- [ ] 7.1 Add protocol/commands.py as the single command declaration and scripts/gen/commands.mjs to emit generated/commands.py and runtime/catalog/commands.generated.ts; delete the hand-written command_registry.py table and runtime/catalog/commands.ts. First add contract tests for 25/26 counts, names, params, gates and pause-safe flags. Rewrite test_addon_command_registry.py against the generated commands and point test_addon_command_matrix.py at commands.generated.ts; keep their count, gate and pause assertions.
+  Scope: blender/addon/dsh_blender_bridge/protocol/commands.py, blender/addon/dsh_blender_bridge/generated/commands.py, runtime/catalog/commands.generated.ts, scripts/gen/commands.mjs, tests/unit/js/contract/command-contract.test.ts, tests/unit/python/test_addon_command_registry.py, tests/integration/python/test_addon_command_matrix.py
   Out: no settings schema change
-  Verify: npm run gen -- --check exits 0; 25 registered / 26 wire; no hand-written command table remains.
+  Verify: npm run gen -- --check exits 0; 25 registered / 26 wire; no hand-written command table remains; node scripts/test.mjs unit -- tests/unit/python/test_addon_command_registry.py exits 0; node scripts/test.mjs integration -- tests/integration/python/test_addon_command_matrix.py exits 0.
 
 - [ ] 7.2 Generate the addon settings validator from protocol.json.settings.schema into generated/settings_schema.py; replace the hand-written _check_node/validate_payload in settings_apply.py with it and delete duplicate validators. First add tests for every key, unknown keys and one wrong type.
   Scope: blender/addon/dsh_blender_bridge/generated/settings_schema.py, blender/addon/dsh_blender_bridge/session/settings.py, scripts/gen-gateway-schema.mjs, tests/unit/python/test_addon_settings_schema.py
@@ -158,15 +161,15 @@
   Out: no modules.json deletion yet
   Verify: 239-op parity; old address rejection test; npm run gen -- --check exits 0.
 
-- [ ] 9.2 Retire modules.json in one atomic unit: stop --compat generation, switch the addon manifest and host to generated/registry.py, delete modules.json, its readers and the D-owned expected-fail entries in the same commit. First add a test that no reader exists.
-  Scope: blender/python/dsh_blender_runtime/modules.json, blender/python/dsh_blender_runtime/generated/registry.py, blender/addon/dsh_blender_bridge/settings_manifest.py, tests/expected-fail.json, scripts/gen/python-registry.mjs
-  Out: no later cleanup commit
-  Verify: no modules.json file or reader; manifest digest still matches; npm run gate -- --only python,lint exits 0.
+- [ ] 9.2 Retire modules.json in one atomic unit: stop --compat and --shadow, drop the shadow cases from python-registry.test.ts, switch the addon manifest and host to generated/registry.py, delete modules.json, its readers, test_modules_registry.py and the D-owned expected-fail entries in the same commit; add tests/unit/python/test_generated_registry.py with the same module ownership, API and version assertions as the retired registry test, and update test_addon_session_settings.py to stop writing a synthetic modules.json. First add a test that no reader exists.
+  Scope: blender/python/dsh_blender_runtime/modules.json, blender/python/dsh_blender_runtime/generated/registry.py, blender/addon/dsh_blender_bridge/settings_manifest.py, tests/expected-fail.json, scripts/gen/python-registry.mjs, tests/unit/js/contract/python-registry.test.ts, tests/unit/python/test_modules_registry.py, tests/unit/python/test_generated_registry.py, tests/unit/python/test_addon_session_settings.py
+  Out: no later cleanup commit; no --compat or --shadow mode remains
+  Verify: no modules.json file or reader; no --compat/--shadow mode or shadow test; generated registry test passes; node scripts/test.mjs unit -- tests/unit/python/test_addon_session_settings.py exits 0; manifest digest still matches; npm run gate -- --only python,lint exits 0.
 
-- [ ] 9.3 Local finalization: update docs/architecture.md for the kernel/workflow/domain split, addon layers, generated registry and full-tree digest; sync docs/planning/refactor-roadmap.md, openspec specs and this tasks file. Run the full local Windows gate and strict OpenSpec validation. No production behavior change in this task.
-  Scope: docs/architecture.md, docs/planning/refactor-roadmap.md, openspec/changes/alpha-2d-blender/tasks.md, openspec/specs/**
-  Out: no code changes; no claim that Linux or Blender rows ran locally
-  Verify: npm run gate exits 0 on Windows; openspec validate alpha-2d-blender --strict exits 0; openspec status --change alpha-2d-blender reports 4/4; git status --short is empty.
+- [ ] 9.3 Local finalization and migration-fixture retirement: after the full gate passes with the S0 oracles, delete test_op_characterization.py, op-surface.json and addon-surface.json; update docs/architecture.md for the kernel/workflow/domain split, addon layers, generated registry and full-tree digest; sync docs/planning/refactor-roadmap.md, openspec specs and this tasks file. No production behavior change in this task.
+  Scope: tests/unit/python/test_op_characterization.py, tests/fixtures/alpha-2d/op-surface.json, tests/fixtures/alpha-2d/addon-surface.json, docs/architecture.md, docs/planning/refactor-roadmap.md, openspec/changes/alpha-2d-blender/tasks.md, openspec/specs/**
+  Out: no production code; migration-only tests and fixtures are removed
+  Verify: npm run gate exits 0 on Windows with the S0 oracles present; test_op_characterization.py, op-surface.json and addon-surface.json are absent; openspec validate alpha-2d-blender --strict exits 0; openspec status --change alpha-2d-blender reports 4/4; git status --short is empty.
 
 - [ ] 9.4 Draft PR and CI verification: open a draft PR from the branch that carries D (dev for this plan) to main; wait for the four PR jobs: Gate (ubuntu), Gate (windows), Gate (coverage) and Gate (Blender rows). Keep the PR in draft; do not merge or archive. If a job fails, stop, report the job and log, and fix only failures within this change's scope in a separate task; never relax tests or coverage.
   Scope: openspec/changes/alpha-2d-blender/tasks.md

@@ -125,7 +125,7 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 
 ### 5.6 modules.json retirement
 
-modules.json is a transitional projection, not a source. scripts/gen/python-registry.mjs --compat derives it from python.json during the migration so old readers keep working; no one hand-edits it. The final atomic unit stops --compat, switches the addon manifest and host to the generated registry, deletes modules.json, its readers and the D-owned expected-fail entries.
+modules.json is a transitional projection, not a source. scripts/gen/python-registry.mjs --compat derives it from python.json during the migration so old readers keep working; no one hand-edits it. The final atomic unit (9.2) stops --compat and --shadow, switches the addon manifest and host to the generated registry, deletes modules.json, its readers, test_modules_registry.py and the D-owned expected-fail entries.
 
 ## 6. Migration slices and TDD gates
 
@@ -133,16 +133,16 @@ Each slice is independently gate-green and revertable. Moving code does not chan
 
 | Slice | Change | Test-first evidence |
 |---|---|---|
-| S0 Characterization | Capture current behavior: catalog, command matrix, 239 op dispatch, addon command receipts, settings ack, pause. No production code. | fixtures committed; tests pass on the current tree |
+| S0 Characterization | Capture current behavior: catalog, command matrix, 239 op dispatch, fake-gateway addon receipts, settings ack, pause, presence and queue. No production code. | fixtures committed; tests pass on the current tree; snapshots are migration-only |
 | S1 Registry groundwork | Add python.json, scripts/gen/python-registry.mjs --compat, shadow compare against modules.json; no runtime switch. | shadow file equals modules.json; generator --check |
 | S2 Kernel/workflow skeleton | Create packages and move kernel/workflow modules; update import-linter layers and modules.json via generator. | imports, boundary tests and unit suite green; no behavior diff |
 | S3 Dispatch/Result | Add kernel/dispatch.py, result.py, errors.py; migrate _j and bare errors one domain at a time. | characterization outputs unchanged; _j count reaches 0 |
-| S4 SessionFacts | Add facts.py, paths.py; migrate path helpers and delete _session.py/_paths_live.py. | settings/path fixtures unchanged; no sys.modules scan |
+| S4 SessionFacts | Add facts.py, paths.py; migrate path helpers and delete _session.py/_paths_live.py. | settings fixtures unchanged; session-facts and paths-migration tests pass; no sys.modules scan |
 | S5 Facade merge | Merge _impl into public packages one facade group at a time; delete import * and facade loops. | public API/table equality; boundary tests green |
 | S6 Addon layers | Extract connection/session/dispatch/state; add bounded queue and code-based pause. | fake gateway tests for overflow, stop, pause, thread ownership |
 | S7 Generated commands/settings | Replace hand-written command and settings tables with generated projections. | 25/26 counts, parameter errors, settings ack parity |
 | S8 Manifest/2.1.1 | Full-tree digest, generated settings schema, rebuilt zip, 2.1.0 fixture. | mismatch tests; extension validator; artifact hash |
-| S9 Address migration | Apply the address table, update routing/catalog/preload, retire modules.json. | 239-op parity; old address rejection; full gate |
+| S9 Address migration | Apply the address table, update routing/catalog/preload, retire modules.json and both generator modes. | 239-op parity; old address rejection; full gate |
 
 The slice order follows ADR-0012: one boundary per slice, no behavior change while moving. S6/S7 touch the addon; S2-S5 touch Python. They may be developed in parallel only after S1 and S0 are green, but each lands as its own gate-green slice.
 
@@ -182,7 +182,8 @@ Rollback is per slice: each commit is a gate-green unit; reverting it restores t
 
 ## 10. Test strategy
 
-- Characterization first (S0): capture current op outputs, command receipts, settings acknowledgements and pause behavior as fixtures. These tests pass before any refactor and become the regression oracle.
+- Characterization first (S0): capture current op outputs, fake-gateway addon receipts, settings acknowledgements, pause, presence and queue behavior as fixtures. These tests pass before any refactor. The snapshots are migration oracles, retired in 9.3; permanent regression stays in the existing unit/integration tests and the fake-gateway tests added in 1.2.
+- Fixture lifecycle: a fixture is either a permanent contract snapshot or migration-only. Migration-only fixtures and modes (op-surface.json, addon-surface.json, --compat, --shadow) must name the task that removes them; a permanent fixture changes only in a task that declares the behavior change.
 - Unit: import only the module under test; fake bpy, sockets and timers. Test queue capacity, failure codes, address rejection and settings diffing.
 - Contract: generated ops/addresses/commands/counts; catalog parity; command matrix; manifest key shape; 25/26 counts.
 - Integration: fake Gateway/addon channel; one in-process addon session; verify thread ownership and acknowledgement ordering.

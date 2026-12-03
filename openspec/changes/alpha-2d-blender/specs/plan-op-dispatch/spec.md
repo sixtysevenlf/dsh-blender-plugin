@@ -58,12 +58,12 @@
 
 ### Requirement: modules.json retirement is one atomic unit
 
-`blender/python/dsh_blender_runtime/modules.json` 及其所有读取器 MUST 在同一个原子单元内退役：生成器先产出 `ops.json`、`addresses.json` 和 `generated/registry.py`，addon 2.1.1 与 manifest 切换完成，然后删除 `modules.json`、过渡投影和 D-owned expected-fail 条目。删除后 MUST NOT 有 runtime、addon 或测试再读取该文件。
+`blender/python/dsh_blender_runtime/modules.json` 及其所有读取器 MUST 在同一个原子单元内退役：生成器先产出 `ops.json`、`addresses.json` 和 `generated/registry.py`，addon 2.1.1 与 manifest 切换完成，然后删除 `modules.json`、`--compat`/`--shadow` 生成模式、过渡投影和 D-owned expected-fail 条目。删除后 MUST NOT 有 runtime、addon 或测试再读取该文件。
 
 #### Scenario: Retirement unit is green
 
 - **WHEN** 原子单元完成后运行完整 gate
-- **THEN** 没有 `modules.json` 文件或读取器，7 域 registry 与 2.1.1 addon 的 manifest 一致
+- **THEN** 没有 `modules.json` 文件或读取器，没有 `--compat`/`--shadow` 模式，7 域 registry 与 2.1.1 addon 的 manifest 一致
 
 #### Scenario: Partial retirement fails
 

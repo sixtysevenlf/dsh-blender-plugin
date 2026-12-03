@@ -134,7 +134,7 @@ The kernel SHALL provide one `dispatch(addr, op, args)` entry and one Result sha
 #### Scenario: Success shape is unchanged
 
 - **WHEN** an existing op succeeds after the migration
-- **THEN** its payload fields match the pre-change characterization fixture
+- **THEN** its payload fields match the S0 characterization fixture while the migration is active; the fixture is removed in 9.3
 
 #### Scenario: Failure shape is one envelope
 
