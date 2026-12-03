@@ -79,7 +79,7 @@ addon 的所有命令失败必须（SHALL）使用同一个 Failure 信封：`ok
 
 ### Requirement: Presence is an independent additive message
 
-addon 必须（SHALL）通过独立的 `presence_update` 消息发布 presence，且只在握手协商到该 capability 时发送。presence 不得（MUST NOT）再作为 `get_viewport_screenshot` 的参数；未协商 capability 的旧 host 不得收到该消息，旧行为保持不变。
+addon 必须（SHALL）通过独立的 `presence_update` 消息发布 presence，且只在握手协商到该 capability 时发送。presence 状态必须（MUST）只来自 `presence_update`。过渡期内旧 host 仍可能在 `get_viewport_screenshot` 中携带旧 `presence` 参数：addon 必须（MUST）接受但忽略该参数，不得用它推导 presence；该参数只保留到旧 host 支持结束，之后必须（MUST）删除。未协商 capability 的旧 host 不得收到该消息，旧行为保持不变。
 
 #### Scenario: Capability negotiated
 
@@ -90,6 +90,11 @@ addon 必须（SHALL）通过独立的 `presence_update` 消息发布 presence�
 
 - **WHEN** host 未声明 presence capability
 - **THEN** addon 不发送 `presence_update`，截图与旧 host 兼容
+
+#### Scenario: Legacy presence parameter is accepted and ignored
+
+- **WHEN** 旧 host 在 `get_viewport_screenshot` 中携带 `presence` 参数
+- **THEN** addon 接受该参数但不改变 presence 状态，presence 仍只由 `presence_update` 发布；该参数在旧 host 支持结束后删除
 
 ### Requirement: Settings have one store and one acknowledgement
 
