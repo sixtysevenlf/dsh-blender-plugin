@@ -19,6 +19,9 @@ alpha-2d-blender is the Blender-side refactor after A (layout/identity), B (cont
 | Commands | 25 registered / 26 wire, protocol 13, addon 2.1.1 |
 | Contracts | 9 contracts/source/*.json; contracts/derived has only counts.json |
 | modules.json | 6 domains, 5 nonAddresses, still read by runtime and addon |
+| API declarations | 38: `_DshApi` 10, `_KIT.Api` 17, `_KIT.register` 11; literal `API = api({...})` 0 |
+| modules.json functional readers | runtime/app-context.ts, runtime/kernel/python-source.ts, runtime/paths/manifest.ts, runtime/transport/settings.ts, scripts/gen-routes.mjs, kernel/offline_bootstrap.py (currently core/offline_bootstrap.py) |
+| Host manifest walker | runtime/transport/settings.ts::buildManifest hashes modules.json entry files only; MANIFEST_ROOT_KEY is modules.json |
 
 The target is consistent with ADR-0006 (kernel/workflow/domains), ADR-0007 (addon layers), ADR-0011 (declarations never enter runtime), ADR-0013 (2.1.1 identity, strict host gate in E) and ADR-0014 (one Python invoker, boot source in Python).
 
@@ -64,8 +67,13 @@ Non-goals:
 
     contracts/
       source/python.json      # 7 domains, nonAddresses, package-root rules
+      source/catalog.json     # family and link metadata; replaces the retired config/contracts.json
       derived/ops.json        # generated from Python API declarations
       derived/addresses.json  # generated from the same declarations
+
+    shared/protocol/
+      addresses.generated.ts  # generated from contracts/derived/addresses.json
+      boot.generated.ts       # path + sha256 for kernel/boot.py and kernel/act.py
 
 The addon artifact keeps the existing extension layout; only Python module structure and generated files change.
 
@@ -75,6 +83,9 @@ The addon artifact keeps the existing extension layout; only Python module struc
 |---|---|---|---|
 | Python domains, non-addresses, package root | contracts/source/python.json | generator, boundary checks | generated Python registry |
 | Op names, signatures, addresses | API = api({...}) in Python modules | derived/ops.json, addresses.json, catalog, routing | generated JSON |
+| Host address table | contracts/derived/addresses.json | runtime/app-context.ts, runtime/kernel/python-source.ts, runtime/paths/manifest.ts, scripts/gen-routes.mjs | generated TS under shared/protocol/ |
+| Catalog op existence | Python API declarations -> ops.json | scripts/gen/catalog.mjs, catalog parity | generated JSON |
+| Boot/act source | kernel/boot.py and kernel/act.py | PythonInvoker, headless | Python file + path/hash |
 | Result / Failure shape | kernel/result.py | every Python module, invoker, addon receipt | one envelope |
 | Session facts | kernel/facts.py | kernel, workflow, domains | explicit object |
 | Manifest digest | host + addon, same algorithm | handshake, settings ack, diagnostics | full-tree sha256 |
@@ -82,7 +93,7 @@ The addon artifact keeps the existing extension layout; only Python module struc
 | Settings schema | contracts/source/protocol.json | host, addon, generated validators | generated schema |
 | Queue capacity and settings | session/ constants and store | addon dispatcher, tests | bounded runtime state |
 
-Dependency direction: domains -> workflow -> kernel. Domains never import each other. Kernel does not import bpy at module import time. Addon commands depend on state and dispatch, never on connection or UI. No runtime code reads contracts/; it reads generated projections under generated/.
+Dependency direction: domains -> workflow -> kernel. Domains never import each other. Kernel does not import bpy at module import time. Addon commands depend on state and dispatch, never on connection or UI. Runtime and addon code read generated projections under generated/ or shared/protocol/, never contracts/.
 
 ## 5. Key designs
 
@@ -93,6 +104,9 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 - kernel/dispatch.py exposes dispatch(addr, op, args). It resolves the address through the same registry, gets the module's API, and calls the op. Unknown address, non-address, _impl address or unknown op returns a Failure naming the accepted form.
 - kernel/result.py defines the success and failure constructors. kernel/errors.py owns stable codes and fixes. The 744 _j calls and 12 bare errors migrate domain by domain to these constructors.
 - Public modules declare one literal API = api({...}); the generator reads that form and the function signatures without importing bpy. A module without API is a helper, not an address.
+- The only declaration form is API = api({...}); the api factory lives in kernel/kit.py. Task 2.6 normalizes the 38 declarations before the generator reads them.
+- _KIT.Api, _KIT.register and _DshApi are migration-only and are removed in 2.6.
+- The generator rejects the old forms; it does not support two permanent syntaxes.
 
 ### 5.2 SessionFacts and paths
 
@@ -107,6 +121,8 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 - contracts/source/protocol.json updates settings.schema.runtime.manifest so nested paths are valid, not only <domain>/<module>.py entry files.
 - The addon's session/settings.py applies keys through the generated schema; unknown keys are ignored and reported. The three current settings modules collapse into one store with epoch/revision and one snapshot lock.
 - settings_manifest.py walks the tree instead of reading modules.json; addon and host compare per-key digests and refuse a mismatch.
+- runtime/transport/settings.ts::buildManifest is the host walker: it walks the package root, hashes every .py raw byte, excludes __pycache__ and *.pyc, keys with /, and has no modules.json root key. settings_manifest.py uses the same algorithm.
+- protocol.json accepts nested keys. Tests: tests/unit/js/contract/settings-payload.test.ts plus the addon Python test cover a nested file, EOL, cache exclusion and manifest_ms.
 
 ### 5.4 Addon layering and failure semantics
 
@@ -125,7 +141,38 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 
 ### 5.6 modules.json retirement
 
-modules.json is a transitional projection, not a source. scripts/gen/python-registry.mjs --compat derives it from python.json during the migration so old readers keep working; no one hand-edits it. The final atomic unit (9.2) stops --compat and --shadow, switches the addon manifest and host to the generated registry, deletes modules.json, its readers, test_modules_registry.py and the D-owned expected-fail entries.
+modules.json is a transitional projection, not a source. scripts/gen/python-registry.mjs --compat derives it from python.json during the migration so old readers keep working; no one hand-edits it.
+
+The final atomic unit (9.2) stops --compat and --shadow and switches every reader:
+
+- Python and the addon read generated/registry.py.
+- The host reads shared/protocol/addresses.generated.ts, generated by scripts/gen.mjs from contracts/derived/addresses.json.
+- scripts/gen-routes.mjs and check-routes.mjs read contracts/derived/addresses.json at build time.
+- modules.json, runtime/paths/manifest.ts, the readPyManifest/moduleNameOf readers, the runtime/transport/settings.ts manifest dependency, and the --compat/--shadow modes are deleted.
+- kernel/offline_bootstrap.py uses generated/registry.py; the runtime/paths/create.ts error text is updated.
+- scripts/check-runtime-layout.mjs reads contracts/derived/addresses.json and contracts/source/python.json instead of modules.json, so the finalization gate still checks that every module resolves on disk.
+- test_modules_registry.py and the D-owned expected-fail entries are deleted with it.
+
+Acceptance: rg "modules\.json" runtime blender scripts returns only historical comments, no functional reader.
+
+### 5.7 Boot source and invoker
+
+- kernel/boot.py is the persistent kernel bootstrap entry, including the engine prelude; kernel/act.py is the act wrapper; kernel/offline_bootstrap.py remains an offline/headless helper, not a second bootstrap source.
+- scripts/gen.mjs emits shared/protocol/boot.generated.ts with the relative paths and sha256 values for kernel/boot.py and kernel/act.py.
+- PythonInvoker uses one fixed prefix (install package root, import kernel, call invoke) plus a JSON payload and parses one JSON Result; all stdout marker parsing lives there.
+- kernelBootstrap, GPU_PRELUDE and ACT_WRAPPER are deleted from runtime/kernel/python-source.ts; runtime/core/engine/context.ts, runtime/core/engine-api/act.ts, runtime/execution/headless/script.ts and runtime/execution/headless/options/gpu.ts consume the generated boot projection instead of embedded source.
+- tests/unit/js/kernel-source-characterization.test.ts is rewritten against the .py source, and tests/fixtures/paths-characterization.json is updated.
+- Acceptance: no Python source constant in runtime/**/*.ts; headless boot starts from kernel/boot.py; one JSON Result.
+
+### 5.8 Catalog op source
+
+- contracts/source/catalog.json keeps family metadata (f, prefix, requires_session, write_scope, when, not, sk, key) and the non-derivable link metadata (mode, aliases, hostOps, pythonExtras, host reasons).
+- contracts/source/catalog.json loses its ops arrays; config/contracts.json is retired, and its pythonTables/table/addr fields are replaced by ops.json/addresses.json.
+- scripts/gen/catalog.mjs merges the catalog metadata with ops.json and derives short names from prefix.
+- config/contracts.json, scripts/catalog_dispatch_keys.py and tests/unit/js/contract/catalog-dispatch-parity.test.ts are retired.
+- ops.json contains one row per op: family, op, full name, address, signature. addresses.json maps address to module/API.
+- Tests: adding an op makes the catalog include it; removing an op fails the generator/parity test; 239 ops are unchanged.
+- No new source file.
 
 ## 6. Migration slices and TDD gates
 
@@ -136,13 +183,16 @@ Each slice is independently gate-green and revertable. Moving code does not chan
 | S0 Characterization | Capture current behavior: catalog, command matrix, 239 op dispatch, fake-gateway addon receipts, settings ack, pause, presence and queue. No production code. | fixtures committed; tests pass on the current tree; snapshots are migration-only |
 | S1 Registry groundwork | Add python.json, scripts/gen/python-registry.mjs --compat, shadow compare against modules.json; no runtime switch. | shadow file equals modules.json; generator --check |
 | S2 Kernel/workflow skeleton | Create packages and move kernel/workflow modules; update import-linter layers and modules.json via generator. | imports, boundary tests and unit suite green; no behavior diff |
+| S2.5 Boot/invoker | Move the embedded Python source into kernel/boot.py and kernel/act.py; switch to one PythonInvoker with a fixed prefix plus JSON payload and one JSON Result; reference path/hash from a generated projection. | no Python source constant in runtime/**/*.ts; headless boot from the .py entry; one JSON Result |
+| S2.6 API declaration normalization | Normalize the 38 module API declarations to the literal API = api({...}) form; add the api factory to kernel/kit.py. | 38 literal declarations; old forms rejected; API tables equal S0 |
 | S3 Dispatch/Result | Add kernel/dispatch.py, result.py, errors.py; migrate _j and bare errors one domain at a time. | characterization outputs unchanged; _j count reaches 0 |
+| S3.5 Catalog op source | Make contracts/derived/ops.json the only op-existence source; strip ops and pythonTables/table/addr fields; retire config/contracts.json and the catalog-dispatch parity mirror. | add/remove-op tests; no config/contracts.json or parity mirror; 239 ops |
 | S4 SessionFacts | Add facts.py, paths.py; migrate path helpers and delete _session.py/_paths_live.py. | settings fixtures unchanged; session-facts and paths-migration tests pass; no sys.modules scan |
 | S5 Facade merge | Merge _impl into public packages one facade group at a time; delete import * and facade loops. | public API/table equality; boundary tests green |
 | S6 Addon layers | Extract connection/session/dispatch/state; add bounded queue and code-based pause. | fake gateway tests for overflow, stop, pause, thread ownership |
 | S7 Generated commands/settings | Replace hand-written command and settings tables with generated projections. | 25/26 counts, parameter errors, settings ack parity |
-| S8 Manifest/2.1.1 | Full-tree digest, generated settings schema, rebuilt zip, 2.1.0 fixture. | mismatch tests; extension validator; artifact hash |
-| S9 Address migration | Apply the address table, update routing/catalog/preload, retire modules.json and both generator modes. | 239-op parity; old address rejection; full gate |
+| S8 Manifest/2.1.1 | Full-tree digest, generated settings schema, rebuilt zip, 2.1.0 fixture. | host and addon full-tree digests agree; nested file, EOL and cache exclusion; no modules.json root key; extension validator; artifact hash |
+| S9 Address migration | Apply the address table, update routing/catalog/preload, retire modules.json and both generator modes. | 239-op parity; 42 GUI routes (7/11/24) field-by-field equal; no modules.json reader; old address rejection; full gate |
 
 The slice order follows ADR-0012: one boundary per slice, no behavior change while moving. S6/S7 touch the addon; S2-S5 touch Python. They may be developed in parallel only after S1 and S0 are green, but each lands as its own gate-green slice.
 
@@ -161,8 +211,9 @@ The generator emits the migration table into derived/addresses.json; old address
 ## 8. Compatibility and verification
 
 - Public invariants: 6 tools, 36 families, 239 ops, 25 registered / 26 wire commands, 29 routes, protocol 13, addon 2.1.1.
+- Permanent contract checks: host and addon manifest digests agree on the full tree; catalog op existence comes from ops.json; boot has one source; there is no second command table; the 42 GUI route fields equal contracts/source/dispatch.json.
 - Op names, parameter names, output fields and error codes remain compatible; behavior changes are limited to addon queue overflow, Failure codes and presence transport, each covered by a failing test first.
-- The addon 2.1.0 artifact is a negative fixture; the strict host gate and rejection message remain in alpha-2e.
+- The addon 2.1.0 artifact is a negative fixture; the strict host gate and rejection message remain in alpha-2e. The "Old addon is rejected" scenario is verified by alpha-2e-host-release, not by D; D only keeps the 2.1.0 fixture and ships the 2.1.1 artifact.
 - Every slice runs the gate rows for its layer; local finalization runs the full Windows gate, and the draft PR runs the four CI jobs (ubuntu, windows, coverage, Blender rows).
 - Manifest digest and settings apply are measured (manifest_ms) so the full-tree hash does not silently exceed the acknowledgement budget.
 
@@ -177,13 +228,18 @@ The generator emits the migration table into derived/addresses.json; old address
 | Digest cost on UNC/read-only roots | measure manifest_ms; exclude caches; no writes under root |
 | modules.json window | generator --compat keeps one derived projection until the atomic retirement |
 | 2.1.0 compatibility drift | fixture negative test; no dual stack; strict gate owned by E |
+| Host projection becomes a hand-written source | generated from addresses.json by scripts/gen.mjs; npm run gen -- --check; runtime never imports contracts/ |
+| Catalog metadata and ops drift apart | one generator merge; add/remove-op parity tests; 239 ops stay the count |
+| boot .py lands before the TS switch | one atomic slice (2.5): add boot.py, switch the invoker, delete the embedded source |
+| 38 API declaration forms coexist | 2.6 normalizes all 38 before 3.2; the generator rejects old forms; API equality against S0 |
 
 Rollback is per slice: each commit is a gate-green unit; reverting it restores the previous tree without changing the public contract.
 
 ## 10. Test strategy
 
 - Characterization first (S0): capture current op outputs, fake-gateway addon receipts, settings acknowledgements, pause, presence and queue behavior as fixtures. These tests pass before any refactor. The snapshots are migration oracles, retired in 9.3; permanent regression stays in the existing unit/integration tests and the fake-gateway tests added in 1.2.
-- Fixture lifecycle: a fixture is either a permanent contract snapshot or migration-only. Migration-only fixtures and modes (op-surface.json, addon-surface.json, --compat, --shadow) must name the task that removes them; a permanent fixture changes only in a task that declares the behavior change.
+- Fixture lifecycle: a fixture is either a permanent contract snapshot or migration-only. Migration-only fixtures and modes (op-surface.json, addon-surface.json, animation-surface.json, --compat, --shadow) must name the task that removes them; a permanent fixture changes only in a task that declares the behavior change.
+- The animation numeric fixture (tests/fixtures/alpha-2d/animation-surface.json) is migration-only and is removed in 9.3; do not create a permanent floating-point snapshot. The 42-route/field contract test is permanent.
 - Unit: import only the module under test; fake bpy, sockets and timers. Test queue capacity, failure codes, address rejection and settings diffing.
 - Contract: generated ops/addresses/commands/counts; catalog parity; command matrix; manifest key shape; 25/26 counts.
 - Integration: fake Gateway/addon channel; one in-process addon session; verify thread ownership and acknowledgement ordering.

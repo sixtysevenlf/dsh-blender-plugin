@@ -17,10 +17,14 @@ The addon side still has a 566-line `server.py` with six responsibilities, three
 ### Python runtime
 
 - Create `blender/python/dsh_blender_runtime/kernel/` (kit, dispatch, result, errors, paths, env, facts, engine, runner, worker, offline_bootstrap, boot, act) and `workflow/` (txn, artifacts, gate, audit, contract, plan, presets, pipeline, evalharness). Five business domains keep their implementations; `_impl` merges into the public package and facades/star imports are deleted.
+- Move the kernel bootstrap and act wrapper to `kernel/boot.py` and `kernel/act.py`; the host references their path and sha256 and uses one invoker with a fixed prefix plus a JSON payload.
 - Make `K.api(address)` the only resolver: import on demand, reject unknown addresses with the accepted form, never return `None` or a placeholder. Delete `_kit` and `K.dsh_kit`.
+- Normalize the 38 module API declarations to `API = api({...})` and generate `ops.json`/`addresses.json` from that single form.
 - Add one `dispatch(addr, op, args)`, one `Result`/`Failure` envelope and one parameter error code; delete `_j`, the 12 bare errors and the duplicated serializers.
 - Replace the `sys.modules` scan and reverse injection with one explicit `SessionFacts` object applied at kernel boot.
 - Export one op registry per module; generate `contracts/derived/ops.json` and `contracts/derived/addresses.json` from code. One `contracts/source/python.json` owns domains, non-addresses and package-root rules; `modules.json` is retired in the 9.2 atomic unit, after the generated manifest spec and the 2.1.1 addon ship together; delete the transitional projection, the `--compat`/`--shadow` generator modes, its readers and the D-owned expected-fail entries in that same unit.
+- Generate a host-readable address projection from `addresses.json` and delete `modules.json` and its readers.
+- Make catalog op existence derive from `ops.json`; retire `config/contracts.json` and the catalog-dispatch parity mirror.
 - Make manifest digest cover every `.py` in the package (including nested implementation files), and remove the duplicate `_otsu` implementations, the 38 zero-consumer path constants and the private cross-module helpers.
 - Apply the address migration table (core.txn/gate/... -> workflow.*, core.motion -> animation.motion, core.sweep -> geometry.sweep, core.perf -> render.perf, core.kit/worker/... -> kernel.*); update routing, catalog, preload and docs from the generated table.
 
@@ -52,7 +56,7 @@ Depends on `alpha-2a-foundation` (directory move, package rename, 2.1.1 identity
 
 ## Impact
 
-- **Code:** `blender/python/dsh_blender_runtime/**`, `blender/addon/dsh_blender_bridge/**`, `contracts/source/python.json`, `contracts/derived/{ops,addresses,commands}.json`, generated Python/TS projections, `runtime/core/kernel/*` callers, routing/catalog/preload, tests and docs.
+- **Code:** `blender/python/dsh_blender_runtime/**`, `blender/addon/dsh_blender_bridge/**`, `contracts/source/python.json`, `contracts/derived/{ops,addresses,commands}.json`, `shared/protocol/{addresses,boot}.generated.ts`, `runtime/kernel/python-source.ts`, `runtime/transport/settings.ts`, `config/contracts.json`, `scripts/gen/catalog.mjs`, generated Python/TS projections, `runtime/core/kernel/*` callers, routing/catalog/preload, tests and docs.
 - **Behavior:** 239 op and 25/26 command names stay; the addon artifact becomes 2.1.1; the strict host gate and refusal of the 2.1.0 artifact land in `alpha-2e-host-release`. No protocol version change.
-- **Risk:** Python address migration touches 178 `K.api` call sites; do it domain by domain, with parity tests and one commit per domain. The addon settings/manifest/schema change is atomic with the 2.1.1 review.
+- **Risk:** Python address migration touches 178 `K.api` call sites; do it domain by domain, with parity tests and one commit per domain. The addon settings/manifest/schema change is atomic with the 2.1.1 review. The boot source move and the host/catalog projections are the highest-risk boundaries; each must land as one atomic slice with no second source.
 - **Out of scope:** Gateway jobs/vision (alpha-2c), host supervisor/tools/package release (alpha-2e).
