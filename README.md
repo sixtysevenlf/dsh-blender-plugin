@@ -4,8 +4,7 @@
 
 上游：<https://github.com/sixtysevenlf/dsh-blender-plugin>（tag `v3.0.6`，commit `59f68b4`）· npm `dsh-blender-plugin@3.0.6`。
 
-发布位置：本适配层以 `mcode-adapter` 分支发布在上游仓库，与上游 `main` 无共同历史（只含适配层，
-不含上游运行时）；如需并回 `main` 请用 `git merge --allow-unrelated-histories`。
+发布位置：本适配层位于上游仓库的 `mcode-adapter/` 目录（已并入 `main`），只含适配层，不含上游运行时。
 
 上游插件原本只能在 DeepSeek Harness（DSH）里跑：它的 15 个模型工具通过 Cordis 注册进 DSH 宿主，
 工具执行时用 HTTP 打到本机后端进程（`lib/runtime/server.js`，默认 `127.0.0.1:9877`），
