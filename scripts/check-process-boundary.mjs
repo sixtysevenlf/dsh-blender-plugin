@@ -116,7 +116,7 @@ function entryFor(root, file) {
 export function scanProcessBoundary(root) {
   const runtime = path.join(root, 'runtime')
   const entries = []
-  for (const file of walk(runtime)) {
+  for (const file of [...walk(runtime), ...walk(path.join(root, 'src/cli'))]) {
     const entry = entryFor(root, file)
     if (entry) entries.push(entry)
   }

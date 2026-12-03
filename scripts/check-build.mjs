@@ -99,6 +99,7 @@ if (!failures.length) {
   if (!failures.length) {
     const required = [
       'lib/index.js',
+      'lib/cli/main.js',
       'lib/plugin.js',
       'lib/tools/index.js',
       'lib/tools/session/index.js',

@@ -25,6 +25,8 @@ const MARKER = path.join(LIB, '.build-ok')
 const LOCK = path.join(LIB, '.build.lock')
 const NEED = [
   'lib/index.js',
+  'lib/cli/main.js',
+  'lib/cli.js',
   'lib/client.js',
   'lib/runtime/gateway.js',
   'lib/runtime/engine.js',

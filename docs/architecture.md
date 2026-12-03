@@ -46,6 +46,10 @@ split by responsibility:
 
 - src/tools/: one model-facing tool per directory (registration, execution, presenter/receipt
   pieces) plus a shared session helper;
+- `src/cli/` registers those same definitions for one shell invocation and saves returned images
+  to disk. Its Node entry calls the local tool bundle built as `lib/cli.js` beside the host
+  entry so package-relative asset paths resolve identically. The CLI starts a detached Gateway
+  when needed and shares the host identity and ownership checks with DSH.
 - src/host/: backend lifecycle and HTTP client;
 - src/contracts/: typed contracts and schema helpers;
 - src/ui/ and src/tui/: DSH UI cards and terminal behavior;

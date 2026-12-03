@@ -85,6 +85,7 @@ export default defineConfig([
     plugins: { boundaries },
     settings: {
       'boundaries/elements': [
+        { type: 'cli', pattern: 'src/cli' },
         { type: 'tools', pattern: 'src/tools' },
         { type: 'host', pattern: 'src/host' },
         { type: 'contracts', pattern: 'src/contracts' },
@@ -115,6 +116,10 @@ export default defineConfig([
             {
               from: { file: { categories: 'entry' } },
               allow: { to: { element: { types: ['utils'] } } },
+            },
+            {
+              from: { element: { type: 'cli' } },
+              allow: { to: { element: { types: ['contracts', 'host', 'tools'] } } },
             },
             {
               from: { element: { type: 'tools' } },
@@ -180,7 +185,7 @@ export default defineConfig([
               allow: { to: { file: { categories: 'constants' } } },
             },
             {
-              from: { element: { type: 'tools' } },
+              from: { element: { types: ['cli', 'tools'] } },
               allow: { to: { file: { categories: 'constants' } } },
             },
             {

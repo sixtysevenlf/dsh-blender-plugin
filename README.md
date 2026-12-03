@@ -8,6 +8,7 @@ DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspe
 
 - [Features](#features)
 - [Quick start](#quick-start)
+- [Command line](#command-line-claude-code-codex-other-agents)
 - [Tools](#tools)
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
@@ -34,8 +35,8 @@ DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspe
 
 ### Requirements
 
-- DSH (DeepSeek Harness) installed and working.
-- Node.js 24.9 or newer is needed only for source builds; installing from npm uses the runtime bundled with DSH. Node.js 24.9 is the minimum supported version; CI runs on Node 24.
+- Using the plugin inside DeepSeek Harness requires a working DSH installation.
+- The command line and source builds require Node.js 24.9 or newer. DSH uses its bundled runtime. CI runs on Node 24.
 - Blender 4.2 LTS is the tested version. Blender 4.x may work; Blender 5.x is not yet validated. GUI mode requires the bundled addon (install it first); headless mode only needs the Blender executable.
 - Addon compatibility: the bundled addon is the only required addon and the only supported agent bridge. Other addons do not conflict; an old `MCP for Blender` / `blender_mcp` is unsupported (it still listens on 127.0.0.1:9876) — disable it, no need to uninstall.
 - Optional: a DSH source checkout when rebuilding the host side; otherwise the build links against this repository's installed dependencies.
@@ -146,6 +147,51 @@ Install the standalone modeling skill (only needed for hosts that do not load th
         blender_run(action="wait", id="<jobId>")
 
    A returned job whose outputs include the script log means the headless path is working. The doctor bpy round-trip is expected to be unreachable in this mode.
+
+## Command line (Claude Code, Codex, other agents)
+
+With Node.js 24.9 or later, install the package with `npm i -g dsh-blender-plugin`.
+For a one-off call use `npx --package=dsh-blender-plugin dsh-blender help`.
+In a project that already has the package installed, use `npx dsh-blender help`.
+
+```sh
+dsh-blender session --action status
+dsh-blender help see
+dsh-blender op --op audit_mesh --args '{"name":"Cube"}'
+dsh-blender run --action submit --kind headless --script "print('ok')"
+dsh-blender run --action wait --id <job-id>
+dsh-blender py --input args.json --no-see --json
+```
+
+Use the short name or the full tool name (such as `blender_py`). Flags use the tool’s snake_case parameters. Both `--key value` and `--key=value` work. Pass booleans as `--see`, `--no-see`, or `--see=false`. To avoid quoting JSON in a shell, put the argument object in a UTF-8 file or pipe it to `--input -`. Individual flags override keys in that object.
+
+Tool calls start the Gateway on demand. Use `--no-start` to require an existing Gateway. Use `dsh-blender gateway start`, `gateway status`, and `gateway stop` to start it, read its health, and stop the Gateway owned by this host. CLI and DSH use the same machine/user identity. Set `DSH_BLENDER_CLI_AGENT` (default `user`, prefixed with `cli:`) and `DSH_BLENDER_CLI_SESSION` (default `cli-<parent PID>`) for a stable identity across shells. Live tools require a connected addon. For headless jobs, set `DSH_BLENDER_EXE` before starting the Gateway.
+
+Text output ends with an `IMAGE <absolute path>` line for each attached PNG. Set `--out-dir` or `DSH_BLENDER_CLI_OUT` to choose the directory. The default is `dsh-blender-cli` under the OS temporary directory. With `--json`, stdout contains one object with `ok`, `tool`, `text`, `images`, `error`, and the original sanitized `result`. Exit codes are **0** for success, **1** for a tool error, **2** for invalid usage, and **3** for an unavailable or foreign Gateway.
+
+### Resident mode (MCP over stdio) for Claude Code and Codex
+
+For repeated calls, let the client keep `dsh-blender mcp` running. One process registers the six plugin tools for the session and connects to the shared Gateway. The Blender side uses the bundled addon for GUI work or Blender itself for headless jobs. Keep the old `MCP for Blender` bridge disabled.
+
+With the executable on PATH, register it in Claude Code:
+
+```sh
+claude mcp add dsh-blender -- dsh-blender mcp
+```
+
+For Codex, add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.dsh-blender]
+command = "dsh-blender"
+args = ["mcp"]
+```
+
+On Windows, clients that require an executable can launch Node directly. Set `command` to the absolute path to `node.exe` and `args` to `["C:/path/to/dsh-blender-plugin/lib/cli/main.js", "mcp"]`. For npx, use `command = "cmd.exe"` and `args = ["/d", "/c", "npx", "--yes", "--package=dsh-blender-plugin", "dsh-blender", "mcp"]`. The same command and arguments work after the `--` in the Claude Code example.
+
+Use `--no-start` to require an existing Gateway. Closing the client leaves the shared Gateway running. Images default to inline PNGs plus an absolute file path. Pass `--images path` to receive file paths only. `--out-dir` overrides `DSH_BLENDER_CLI_OUT`. The main agent is `mcp:<name>`, with the name taken from `DSH_BLENDER_CLI_AGENT`, the MCP client name, or `client`, in that order. The session is `DSH_BLENDER_CLI_SESSION` or a fresh `mcp-<UUID>` per server.
+
+On Windows with a warm Gateway, median `session status` / `inspect` times were **6.36 / 2.84 ms** over stdio and **5.20 / 1.12 ms** using direct HTTP (30 calls each). Starting Node for each one-shot CLI call measured **133.57 / 133.10 ms** in the earlier 20-call benchmark.
 
 ## Tools
 
