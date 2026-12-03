@@ -1,0 +1,657 @@
+{
+  "_meta": {
+    "baseline_sha": "fb05257e273fce19ed9d0621447b2552ab9c5fd3",
+    "capture_command": "ALPHA2D_CAPTURE=1 python tests/integration/python/test_op_characterization.py",
+    "modules": 38,
+    "legacy_address_source": "blender/python/dsh_blender_runtime/modules.json"
+  },
+  "modules": [
+    {
+      "module": "animation",
+      "legacy_address": "animation.animation",
+      "version": 1,
+      "ops": [
+        "help",
+        "limits",
+        "report",
+        "selftest",
+        "units"
+      ],
+      "default_op": "report"
+    },
+    {
+      "module": "assembly",
+      "legacy_address": "assembly.assembly",
+      "version": 1,
+      "ops": [
+        "asm_export",
+        "audit_clash_all",
+        "export",
+        "fix_clash",
+        "fix_interference",
+        "gate",
+        "help",
+        "manifest",
+        "merge",
+        "merge_gate",
+        "repair",
+        "scan",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "audit",
+      "legacy_address": "core.audit",
+      "version": 3,
+      "ops": [
+        "connectivity",
+        "drift",
+        "duplicates",
+        "gate",
+        "gate_selftest",
+        "help",
+        "interference",
+        "measure",
+        "mesh",
+        "overlap",
+        "purge_orphans",
+        "scene",
+        "selftest",
+        "snap_floaters"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "blockout",
+      "legacy_address": "geometry.blockout",
+      "version": 1,
+      "ops": [
+        "base",
+        "batch",
+        "export",
+        "help",
+        "prims",
+        "ref_views",
+        "refsheet",
+        "selftest",
+        "templates",
+        "turntable",
+        "turntable_fmt",
+        "view_auto3"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "calib",
+      "legacy_address": "render.calib",
+      "version": 2,
+      "ops": [
+        "help",
+        "run",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "clearance",
+      "legacy_address": "assembly.clearance",
+      "version": 2,
+      "ops": [
+        "check",
+        "help",
+        "pairwise_clearance",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "contract",
+      "legacy_address": "core.contract",
+      "version": 3,
+      "ops": [
+        "advance",
+        "check_envelope",
+        "check_interface",
+        "check_interference",
+        "destructive_guard",
+        "evidence",
+        "fingerprint",
+        "fit_help",
+        "flip",
+        "help",
+        "interference_report",
+        "ledger",
+        "mate_check",
+        "plan_diag",
+        "register_component",
+        "register_connection",
+        "register_envelope",
+        "report",
+        "reset",
+        "selftest",
+        "status",
+        "verify"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "deliver",
+      "legacy_address": "export.deliver",
+      "version": 1,
+      "ops": [
+        "export",
+        "help",
+        "selftest",
+        "verify"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "evalharness",
+      "legacy_address": "core.evalharness",
+      "version": 1,
+      "ops": [
+        "help",
+        "run",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "faceeval",
+      "legacy_address": "geometry.faceeval",
+      "version": 1,
+      "ops": [
+        "compare",
+        "help",
+        "ratios",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "gate",
+      "legacy_address": "core.gate",
+      "version": 3,
+      "ops": [
+        "checkpoint",
+        "deliver",
+        "help",
+        "plan",
+        "preflight",
+        "run",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "generator",
+      "legacy_address": "geometry.generator",
+      "version": 1,
+      "ops": [
+        "diff",
+        "get",
+        "help",
+        "list",
+        "run",
+        "save",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "geo",
+      "legacy_address": "geometry.geo",
+      "version": 1,
+      "ops": [
+        "apply_mods",
+        "assign",
+        "assign_all",
+        "bbox_all",
+        "bevel",
+        "boolean",
+        "box",
+        "clear_scene",
+        "collection",
+        "cyl",
+        "get",
+        "help",
+        "help_text",
+        "hole_cut",
+        "join",
+        "linear_array",
+        "loft",
+        "mesh_stats",
+        "mirror",
+        "mix_rgb",
+        "mm2u",
+        "own",
+        "principled",
+        "prism",
+        "quick_views",
+        "recalc_normals",
+        "selftest",
+        "shade_auto",
+        "shade_flat",
+        "slots_cut",
+        "solid",
+        "stack",
+        "tri_count",
+        "tube",
+        "u2mm"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "human",
+      "legacy_address": "assembly.human",
+      "version": 2,
+      "ops": [
+        "base",
+        "head",
+        "help",
+        "measure",
+        "selftest",
+        "spec"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "imgtools",
+      "legacy_address": "render.imgtools",
+      "version": 2,
+      "ops": [
+        "annotate",
+        "calib",
+        "crop",
+        "diff",
+        "digest",
+        "help",
+        "measure",
+        "probe",
+        "scan",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "material",
+      "legacy_address": "render.material",
+      "version": 1,
+      "ops": [
+        "apply",
+        "bake",
+        "build",
+        "help",
+        "scan",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "mesh_fix",
+      "legacy_address": "geometry.mesh_fix",
+      "version": 1,
+      "ops": [
+        "decimate",
+        "help",
+        "repair",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "montage",
+      "legacy_address": "render.montage",
+      "version": 1,
+      "ops": [
+        "help",
+        "montage",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "motion",
+      "legacy_address": "core.motion",
+      "version": 1,
+      "ops": [
+        "export_urdf",
+        "export_usda",
+        "help",
+        "infer_axis",
+        "joint",
+        "joints",
+        "measure",
+        "ops",
+        "reset",
+        "selftest",
+        "status"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "perf",
+      "legacy_address": "core.perf",
+      "version": 1,
+      "ops": [
+        "analyze",
+        "apply",
+        "help",
+        "opt_analyze",
+        "opt_join",
+        "revert",
+        "selftest",
+        "status"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "pipeline",
+      "legacy_address": "core.pipeline",
+      "version": 1,
+      "ops": [
+        "clear",
+        "get",
+        "help",
+        "list",
+        "put",
+        "run",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "planner",
+      "legacy_address": "core.planner",
+      "version": 1,
+      "ops": [
+        "build",
+        "diag",
+        "graph",
+        "help",
+        "load",
+        "order",
+        "selftest",
+        "status"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "presets",
+      "legacy_address": "core.presets",
+      "version": 1,
+      "ops": [
+        "apply",
+        "delete",
+        "export",
+        "get",
+        "glass",
+        "help",
+        "import",
+        "list",
+        "save",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "printcheck",
+      "legacy_address": "export.printcheck",
+      "version": 2,
+      "ops": [
+        "help",
+        "overhang",
+        "report",
+        "selftest",
+        "walls"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "qc",
+      "legacy_address": "render.qc",
+      "version": 5,
+      "ops": [
+        "align_rotate",
+        "align_search",
+        "compare",
+        "compare_basic",
+        "crop",
+        "gif_first_frame",
+        "gif_to_png",
+        "help",
+        "iou",
+        "iou_pair",
+        "load",
+        "mask",
+        "mask_auto",
+        "mask_sweep",
+        "measure",
+        "metrics",
+        "profile",
+        "profile_diff",
+        "render_views",
+        "resize_mask",
+        "rotate_mask",
+        "self_check",
+        "selftest",
+        "write_png"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "qc_render",
+      "legacy_address": "render.qc_render",
+      "version": 3,
+      "ops": [
+        "default_views_fallback",
+        "default_views_legacy",
+        "device_info",
+        "help",
+        "lock",
+        "parts_palette",
+        "render_lock",
+        "render_views",
+        "resolve_view_names",
+        "selftest",
+        "view_catalog",
+        "view_menu",
+        "view_menu_full_text",
+        "view_menu_text",
+        "vt_options"
+      ],
+      "default_op": "render_views"
+    },
+    {
+      "module": "render_guard",
+      "legacy_address": "render.render_guard",
+      "version": 1,
+      "ops": [
+        "clear",
+        "help",
+        "install",
+        "mark",
+        "selftest",
+        "state"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "runner",
+      "legacy_address": "core.runner",
+      "version": 3,
+      "ops": [
+        "bench",
+        "board",
+        "export",
+        "help",
+        "selftest",
+        "start",
+        "status",
+        "stop",
+        "sync"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "sculpt",
+      "legacy_address": "geometry.sculpt",
+      "version": 1,
+      "ops": [
+        "apply",
+        "filter",
+        "help",
+        "mask",
+        "remesh",
+        "scan",
+        "selftest",
+        "setup"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "shapegen",
+      "legacy_address": "geometry.shapegen",
+      "version": 2,
+      "ops": [
+        "draft",
+        "draft_check",
+        "fit",
+        "help",
+        "loft",
+        "plan",
+        "revolve",
+        "sections",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "shapesolve",
+      "legacy_address": "geometry.shapesolve",
+      "version": 1,
+      "ops": [
+        "help",
+        "selftest",
+        "solve"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "surface",
+      "legacy_address": "geometry.surface",
+      "version": 1,
+      "ops": [
+        "blend",
+        "export",
+        "fit",
+        "help",
+        "loft",
+        "offset",
+        "patch",
+        "selftest",
+        "sweep",
+        "tessellate",
+        "validate"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "sweep",
+      "legacy_address": "core.sweep",
+      "version": 1,
+      "ops": [
+        "analyze",
+        "build",
+        "help",
+        "selftest"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "txn",
+      "legacy_address": "core.txn",
+      "version": 4,
+      "ops": [
+        "drop",
+        "edit_accept",
+        "edit_begin",
+        "edit_check",
+        "edit_revert",
+        "edit_status",
+        "help",
+        "list",
+        "mark",
+        "marks",
+        "prune",
+        "restore",
+        "revert",
+        "selftest",
+        "snapshot"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "uv_tools",
+      "legacy_address": "geometry.uv_tools",
+      "version": 1,
+      "ops": [
+        "help",
+        "pack",
+        "project",
+        "selftest",
+        "smart_project",
+        "stats",
+        "unwrap"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "vehicle",
+      "legacy_address": "assembly.vehicle",
+      "version": 1,
+      "ops": [
+        "base",
+        "help",
+        "package",
+        "selftest",
+        "spec"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "view",
+      "legacy_address": "render.view",
+      "version": 3,
+      "ops": [
+        "capture",
+        "diagnostics",
+        "gui_frame",
+        "gui_help",
+        "gui_open",
+        "gui_shading",
+        "help",
+        "host_capture",
+        "host_pick",
+        "host_scene_items",
+        "matrices",
+        "selftest",
+        "targets"
+      ],
+      "default_op": "help"
+    },
+    {
+      "module": "visualreport",
+      "legacy_address": "render.visualreport",
+      "version": 1,
+      "ops": [
+        "help",
+        "report",
+        "selftest"
+      ],
+      "default_op": "help"
+    }
+  ]
+}

@@ -221,6 +221,10 @@
       "path": "blender/addon/dsh_blender_bridge/presence_draw.py",
       "prefixes": ["F"],
       "reason": "GPU 绘制：F32 是 Blender gpu.types.GPUVertFormat 的顶点分量类型常量，不是计划 feature ID。"
+    },
+    {
+      "path": "tests/fixtures/alpha-2d/op-surface.json",
+      "reason": "raw op 结果里的 S0/S1/T1 是建模阶段/草稿表业务数据，不是 plan ID。"
     }
   ]
 }

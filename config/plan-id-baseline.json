@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-22T18:12:07.780Z",
+  "generatedAt": "2026-12-04T17:18:46.263Z",
   "mode": "warn",
   "totals": {
-    "all": 1393,
-    "exempt": 1393,
+    "all": 1442,
+    "exempt": 1442,
     "residual": 0
   },
   "byPrefix": {},
@@ -449,6 +449,11 @@
     "tests/fixtures/README.md": {
       "count": 2,
       "exempt": 2,
+      "residual": 0
+    },
+    "tests/fixtures/alpha-2d/op-surface.json": {
+      "count": 49,
+      "exempt": 49,
       "residual": 0
     },
     "tests/integration/js/tui-commands.test.ts": {
