@@ -7,7 +7,8 @@
  * survive the DSH lossless-JSON gate (vTool sanitizes every return value).
  */
 import { isRecord } from '../contracts/dynamic.js'
-import { availabilityFailure, stageForFailureCode } from '../contracts/availability.js'
+import { availabilityFailure } from '../contracts/availability.js'
+import { FAILURE_CODES } from '#shared/protocol/failure-codes.generated.js'
 import type { AvailabilityFailure, AvailabilityStage } from '../contracts/availability.js'
 
 export interface ToolFailure {
@@ -76,7 +77,7 @@ export function toolError(
     String(nextAction || '').trim() ||
     'blender_session action=status / action=doctor 查看 Gateway 与环境'
   const availability = availabilityFailure({
-    stage: stage || stageForFailureCode(code),
+    stage: stage || FAILURE_CODES[code as keyof typeof FAILURE_CODES]?.stage || 'config',
     code,
     rootCause: msg,
     fix: next,

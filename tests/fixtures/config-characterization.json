@@ -1,0 +1,63 @@
+{
+  "addonHost": "127.0.0.1",
+  "addonPort": 9999,
+  "httpPort": 40123,
+  "gatewayPort": 40124,
+  "launchAgentUrl": "http://127.0.0.1:9878",
+  "holder": "fixed-holder",
+  "leaseTtlMs": 1234,
+  "workDirWin": "<root>\\work",
+  "workDirWsl": "<root>\\work",
+  "workDirFallback": null,
+  "workDirWritable": true,
+  "blenderExe": "C:/Fake/Blender/blender.exe",
+  "blenderUserConfig": null,
+  "blenderUserScripts": null,
+  "workerPort": 9879,
+  "features": {
+    "virtualGui": "off",
+    "source": "config:file:<root>\\explicit.json",
+    "virtualGuiMax": 4,
+    "virtualGuiMaxSource": "default",
+    "dnn": false,
+    "dnnSource": "config:file:<root>\\explicit.json",
+    "dnnLocked": false,
+    "dnnWarning": null
+  },
+  "cache": {},
+  "source": {
+    "configFile": "<root>\\explicit.json",
+    "configLayers": [
+      {
+        "id": "home",
+        "path": "<root>\\home\\dsh-blender.config.json",
+        "label": "home:<root>\\home\\dsh-blender.config.json"
+      },
+      {
+        "id": "file",
+        "path": "<root>\\explicit.json",
+        "label": "file:<root>\\explicit.json"
+      }
+    ],
+    "configSources": {
+      "addonPort": "home:<root>\\home\\dsh-blender.config.json",
+      "httpPort": "file:<root>\\explicit.json",
+      "gatewayPort": "file:<root>\\explicit.json",
+      "leaseTtlMs": "file:<root>\\explicit.json",
+      "features.virtualGui": "file:<root>\\explicit.json",
+      "features.dnn": "file:<root>\\explicit.json",
+      "workDir": "file:<root>\\explicit.json"
+    },
+    "workDir": "config:workDir(file:<root>\\explicit.json)",
+    "blenderExe": "config",
+    "home": {
+      "home": "<root>\\home",
+      "source": "env",
+      "requestedFrom": "DSH_BLENDER_HOME=<root>\\home",
+      "layout": {
+        "ok": true
+      }
+    },
+    "warnings": []
+  }
+}

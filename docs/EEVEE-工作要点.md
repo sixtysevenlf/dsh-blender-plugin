@@ -18,7 +18,9 @@
 | EEVEE+RT 的可复现性 | 同一装置连渲两张：RGB 最大差 1/255（0 像素 >1/255），**alpha 通道完全相同**；换进程/换会话后差值 ≤5/255（0.05% 像素，集中在轮廓与阴影边缘）→ **几何判定看 alpha，像素级 md5 不能当判据** |
 
 **引擎标识随版本变化**：`BLENDER_EEVEE` 在 Blender 4.2–4.9 为 `BLENDER_EEVEE_NEXT`，5.0 起又改回 `BLENDER_EEVEE`。
-worker 预热、`perf` 助手与 GPU 前导按 `(4, 2, 0) <= bpy.app.version < (5, 0, 0)` 选择；不要写死单一名字——选错名字时赋值会抛 `TypeError` 并被吞掉，光追/采样设置静默丢失（worker 仍 ready，只有 EEVEE 配置不生效）。
+worker 预热、`perf` 助手、GPU 前导与 `qc_render` 的 `_set_engine` 都按 `(4, 2, 0) <= bpy.app.version < (5, 0, 0)` 选择；不要写死单一名字——选错名字时赋值会抛 `TypeError`。从前那个 `try/except` 会把它吞掉，光追/采样设置静默丢失（worker 仍 ready，只有 EEVEE 配置不生效）。现在四处都会在版本门选中的名字被拒时**换另一个标识再试**，两个都被拒才失败，并且失败信息同时列出两个名字和枚举的报错（`test_engine_compat.py` 用真实 setter 行为复现这两种情况）。
+
+宿主侧 `blender_run` / `blender_op(op="render")` 的 `engine` 参数接受三个 EEVEE 别名（`eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT`），把它们统一改写成按版本门求值的表达式再交给 Blender；`CYCLES` / `BLENDER_WORKBENCH` 原样下发；其他值在启动 Blender 之前就以 `invalid_params`（`stage=config`）拒绝，不再等 Blender 在 `-b` 里报 enum 错误。
 
 ## 2. EEVEE 的硬限制与对策（社区实测，直接用）
 

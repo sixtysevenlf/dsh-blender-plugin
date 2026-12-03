@@ -18,10 +18,10 @@ r"""椅子靠背接缝实验 —— 外部证据不足 + 探针判别（示例�
 运行（无头，约 3 s）：
     blender -b --factory-startup --python <本文件> -- <outdir>
 或用插件：
-    blender_run(action="submit", kind="headless", preload="view", script="exec(open(<本文件>).read())", outdir="D:...")
+    blender_run(action="submit", kind="headless", preload="render.view", script="exec(open(<本文件>).read())", outdir="D:...")
     （submit 立即返回 jobId，再 action=wait id=<jobId> 收结果）
 
-依赖：Blender 5.x（离屏绘制需 gpu.init()）+ numpy。preload="view" 时用 K.dsh_view_api 出图，否则走内置兜底。
+依赖：Blender 5.x（离屏绘制需 gpu.init()）+ numpy。preload="render.view" 时用 K.api("render.view") 出图，否则走内置兜底。
 """
 import bpy, json, math, os, struct, sys, time, zlib
 import numpy as np

@@ -1,6 +1,6 @@
 // engine API 入口（server-compat 更名并拆分）
 import type { AddonClient } from '../../transport/probes.js'
-import type { JobRecord } from '../../execution/jobs/index.js'
+import type { JobRecord } from '../../services/jobs/model.js'
 import { createMetricsApi } from './metrics.js'
 import { createDoctorApi } from './doctor.js'
 import { createActApi } from './act.js'
@@ -15,7 +15,24 @@ export interface EngineApiMetrics {
   views: number
 }
 
+/** vision worker 的装配面（assemble.ts 注入；测试构造 deps 时可省略）。 */
+export interface EngineVisionDeps {
+  workerStatus: () => Record<string, unknown>
+  dnnStatus: () => Record<string, unknown>
+  reconcile: () => Promise<unknown>
+  statusReport: () => Promise<unknown>
+  /** Gateway 启动后后台触发一次；并发调用共享同一个 promise。 */
+  ensureInstalled: () => Promise<unknown>
+  installStatus: () => unknown
+  dispose: () => Promise<void>
+}
+
+import type { Config } from '../../config/types.js'
+
 export interface EngineApiDeps {
+  paths: import('../../app-context.js').RuntimePaths
+  kernelBootstrap: string
+  config: Config
   LEDGER: string
   RESULTS_DIR: string
   SESSION_NAME: string
@@ -24,10 +41,8 @@ export interface EngineApiDeps {
   TRAJ_OFF: boolean
   addon: AddonClient
   clearWorkerReaper: () => void
-  ensureRunner: () => Promise<unknown>
-  ensureView: () => Promise<unknown>
-  jobSnapshot: (j: JobRecord) => Record<string, unknown>
-  jobs: Map<string, JobRecord>
+  /** One read view over the App's JobStore; no second jobs map. */
+  jobQueue?: { snapshot: () => JobRecord[] }
   killWorkers: () => void
   ledgerList: (limit?: number) => Array<Record<string, unknown>>
   ledgerState: () => Record<string, unknown>
@@ -35,6 +50,8 @@ export interface EngineApiDeps {
   perfCall: (op: string, payload?: unknown) => Promise<unknown>
   runSnapshot: (r: Record<string, unknown>) => Record<string, unknown>
   runs: Map<string, unknown>
+  /** vision manager/dispatcher（可选：纯 addon 测试不装配）。 */
+  vision?: EngineVisionDeps
 }
 
 export function createEngineApi(E: EngineApiDeps) {

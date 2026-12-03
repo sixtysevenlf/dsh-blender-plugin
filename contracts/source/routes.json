@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "contractPaths": [
+    "/health",
+    "/status",
+    "/doctor",
+    "/launch",
+    "/who",
+    "/lease",
+    "/release",
+    "/frame",
+    "/frame.png",
+    "/act",
+    "/commands",
+    "/cmd",
+    "/loop",
+    "/perf",
+    "/opt",
+    "/view",
+    "/headless",
+    "/plan",
+    "/worker",
+    "/txn",
+    "/preset",
+    "/job",
+    "/host/scene-items",
+    "/host/jobs",
+    "/host/jobs/log",
+    "/host/state",
+    "/host/selection",
+    "/host/selection/latest",
+    "/host/selection/consume"
+  ],
+  "routes": [
+    {
+      "id": "host",
+      "handler": "host",
+      "gate": "none",
+      "method": null,
+      "exact": "/host",
+      "prefix": "/host/"
+    },
+    {
+      "id": "health",
+      "handler": "health",
+      "gate": "none",
+      "method": "GET",
+      "paths": ["/health"]
+    },
+    {
+      "id": "gone",
+      "handler": "gone",
+      "gate": "none",
+      "method": null,
+      "paths": ["/", "/index.html", "/stream.mjpg", "/input", "/frame"]
+    },
+    {
+      "id": "status",
+      "handler": "status",
+      "gate": "none",
+      "method": "GET",
+      "paths": ["/status"]
+    },
+    {
+      "id": "doctor",
+      "handler": "doctor",
+      "gate": "none",
+      "method": "GET",
+      "paths": ["/doctor"]
+    },
+    {
+      "id": "launch",
+      "handler": "launch",
+      "gate": "none",
+      "method": "POST",
+      "paths": ["/launch"]
+    },
+    {
+      "id": "frame",
+      "handler": "frame",
+      "gate": "read",
+      "method": "GET",
+      "paths": ["/frame.png"]
+    },
+    {
+      "id": "act",
+      "handler": "act",
+      "gate": "write",
+      "method": "POST",
+      "paths": ["/act"]
+    },
+    {
+      "id": "commands",
+      "handler": "commands",
+      "gate": "none",
+      "method": "GET",
+      "paths": ["/commands"]
+    },
+    {
+      "id": "cmd",
+      "handler": "cmd",
+      "gate": "policy",
+      "opPolicy": "cmd",
+      "method": "POST",
+      "paths": ["/cmd"]
+    },
+    {
+      "id": "loop",
+      "handler": "loop",
+      "gate": "policy",
+      "opPolicy": "loop",
+      "method": "POST",
+      "paths": ["/loop"]
+    },
+    {
+      "id": "perf",
+      "handler": "perf",
+      "gate": "policy",
+      "opPolicy": "perf",
+      "method": "POST",
+      "paths": ["/perf"]
+    },
+    {
+      "id": "opt",
+      "handler": "opt",
+      "gate": "policy",
+      "opPolicy": "opt",
+      "method": "POST",
+      "paths": ["/opt"]
+    },
+    {
+      "id": "who",
+      "handler": "who",
+      "gate": "none",
+      "method": "GET",
+      "paths": ["/who"]
+    },
+    {
+      "id": "lease",
+      "handler": "lease",
+      "gate": "none",
+      "method": "POST",
+      "paths": ["/lease"]
+    },
+    {
+      "id": "release",
+      "handler": "release",
+      "gate": "none",
+      "method": "POST",
+      "paths": ["/release"]
+    },
+    {
+      "id": "view",
+      "handler": "view",
+      "gate": "read",
+      "method": "POST",
+      "paths": ["/view"]
+    },
+    {
+      "id": "headless",
+      "handler": "headless",
+      "gate": "write",
+      "method": "POST",
+      "paths": ["/headless"]
+    },
+    {
+      "id": "plan",
+      "handler": "plan",
+      "gate": "policy",
+      "opPolicy": "plan",
+      "method": "POST",
+      "paths": ["/plan"]
+    },
+    {
+      "id": "worker",
+      "handler": "worker",
+      "gate": "policy",
+      "opPolicy": "worker",
+      "method": "POST",
+      "paths": ["/worker"]
+    },
+    {
+      "id": "txn",
+      "handler": "txn",
+      "gate": "policy",
+      "opPolicy": "txn",
+      "method": "POST",
+      "paths": ["/txn"]
+    },
+    {
+      "id": "preset",
+      "handler": "preset",
+      "gate": "policy",
+      "opPolicy": "preset",
+      "method": "POST",
+      "paths": ["/preset"]
+    },
+    {
+      "id": "job",
+      "handler": "job",
+      "gate": "policy",
+      "opPolicy": "job",
+      "method": "POST",
+      "paths": ["/job"]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "frame": { "maxBytes": 8388608 },
+  "timeouts": {
+    "requestMs": 30000,
+    "idleReapMs": 600000,
+    "shutdownGraceMs": 2000,
+    "restartWindowMs": 300000,
+    "maxRestartsPerWindow": 3
+  },
+  "stages": ["config", "vision", "input"],
+  "builtinOps": ["hello", "status", "shutdown"],
+  "visionOps": ["analyze", "compare", "detect", "track", "selftest"],
+  "errorCodes": [
+    "vision_protocol_error",
+    "vision_worker_failed",
+    "vision_worker_timeout",
+    "vision_worker_crashed",
+    "rpc_unavailable",
+    "vision_busy",
+    "dnn_config_invalid"
+  ]
+}

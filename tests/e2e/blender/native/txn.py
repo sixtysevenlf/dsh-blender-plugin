@@ -32,23 +32,15 @@ def J(s):
     return json.loads(s)
 
 
-def _api(attr, modname):
-    """拿模块 API：优先 K.<attr>（preload 已注入），其次从 K.runtime_dir 现场加载同目录 <modname>.py。
-
-    与 qc.py 的 _load_qc_render / contract_selftest 的兜底同一套写法（headless 只 preload 了一个模块时也够用）。
-    """
+def _api(addr):
+    """模块 API：K.api(addr)（3.1 唯一入口）；未加载时返回 None，由调用方报可读错误。"""
     K = sys.modules.get("dsh_rt_kernel")
-    api = getattr(K, attr, None) if K is not None else None
-    if api:
-        return api, K
-    d = getattr(K, "runtime_dir", None) if K is not None else None
-    if d and os.path.isfile(os.path.join(str(d), modname + ".py")):
-        p = os.path.join(str(d), modname + ".py")
-        with open(p, encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": "dsh_" + modname, "__file__": p})
-        return getattr(K, attr, None), K
-    return None, K
+    if K is None:
+        return None, None
+    try:
+        return K.api(addr), K
+    except Exception:
+        return None, K
 
 
 # ---------------------------------------------------------------- 合成场景
@@ -152,10 +144,10 @@ def test_txn(ctx):
     outdir = str(ctx.test_dir).replace("\\", "/")
     os.makedirs(outdir, exist_ok=True)
 
-    api, K = _api("dsh_txn_api", "txn")
+    api, K = _api("core.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-                                        "failures": [{"name": "load_txn_api", "detail": "K.dsh_txn_api 缺失且 runtime_dir 下没有 txn.py"}],
+                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.core.txn 缺失且 runtime_dir 下没有 txn.py"}],
                                         "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
     print("TXN_SELFTEST version=%s outdir=%s blender=%s" % (api.get("version"), outdir, bpy.app.version_string))
@@ -318,9 +310,9 @@ def test_txn(ctx):
 
         # ============================================================ §交叉 ⑦⑧⑨（交付导出 + 读回校验）
         print("== §交叉断言：deliver_export / deliver_verify（#13） ==")
-        dapi, _ = _api("dsh_deliver_api", "deliver")
+        dapi, _ = _api("export.deliver")
         if dapi is None:
-            skip("交叉⑦⑧⑨ 交付导出校验", "K.dsh_deliver_api 缺失且 runtime_dir 下没有 deliver.py（用 preload='txn,deliver'）")
+            skip("交叉⑦⑧⑨ 交付导出校验", "dsh_blender_runtime.export.deliver 缺失且 runtime_dir 下没有 deliver.py（用 preload='txn,deliver'）")
         else:
             dd = os.path.join(outdir, "deliver_txn_selftest")
             ex = J(dapi["export"](dd, [OBJ, OBJ2], None, "xmodel", "obj", True, 1.0, True, True, True, False))

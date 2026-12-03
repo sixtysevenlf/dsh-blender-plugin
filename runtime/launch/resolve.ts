@@ -1,5 +1,5 @@
 // 启动解析：Windows 代理 / addon 名字提示 / 注入脚本
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { errorMessage } from '../core/json.js'
 
 export interface LaunchOpts {
@@ -18,8 +18,9 @@ export async function tryLaunchAgent(
   opts: LaunchOpts,
   steps: string[],
   base: Record<string, unknown>,
+  config: Config,
 ): Promise<Record<string, unknown> | null> {
-  const url = String(CFG.launchAgentUrl || '')
+  const url = String(config.launchAgentUrl || '')
   if (!url || url.toLowerCase() === 'off') return null
   if (opts.interop === true) return null
   try {
@@ -163,11 +164,11 @@ export const LAUNCH_BOOT_PY = [
   '            _set_issue("addon_disabled", "addon package is installed but not loaded: " + ", ".join(installed), "Open Edit > Preferences > Add-ons, enable DSH Blender Bridge, then relaunch GUI Blender.")',
   '            _res["errors"].append("addon disabled: installed but not loaded (" + ", ".join(installed) + ")")',
   '        else:',
-  '            _set_issue("addon_not_installed", "no dsh_blender_bridge / bl_ext.*.dsh_blender_bridge module loaded", "Install extension/dsh_blender_bridge.zip via Blender 4.2 > Edit > Preferences > Extensions > Install from Disk, then relaunch GUI Blender.")',
+  '            _set_issue("addon_not_installed", "no dsh_blender_bridge / bl_ext.*.dsh_blender_bridge module loaded", "Install blender/addon/dsh_blender_bridge.zip via Blender 4.2 > Edit > Preferences > Extensions > Install from Disk, then relaunch GUI Blender.")',
   '            _res["errors"].append("addon metadata unavailable: no dsh_blender_bridge / bl_ext.*.dsh_blender_bridge module loaded")',
   '        return',
   '    if not hasattr(mod, "__path__"):',
-  '        _set_issue("addon_single_file", "single-file addon installs are unsupported", "Install the packaged extension/dsh_blender_bridge.zip as a Blender 4.2 extension, then relaunch GUI Blender.")',
+  '        _set_issue("addon_single_file", "single-file addon installs are unsupported", "Install the packaged blender/addon/dsh_blender_bridge.zip as a Blender 4.2 extension, then relaunch GUI Blender.")',
   '        _res["errors"].append("addon metadata unavailable: single-file installs are unsupported")',
   '        return',
   '    version = getattr(mod, "ADDON_VERSION", None)',
@@ -181,12 +182,12 @@ export const LAUNCH_BOOT_PY = [
   '    _res["addon_version"] = list(version) if version else None',
   '    _res["addon_protocol"] = protocol',
   '    try:',
-  '        _res["addon_ok"] = bool(protocol == 12 and version and tuple(version) >= (2, 0))',
+  '        _res["addon_ok"] = bool(protocol == 13 and version and tuple(version) >= (2, 1))',
   '    except Exception:',
   '        _res["addon_ok"] = False',
   '    if not _res["addon_ok"]:',
-  '        _set_issue("addon_version_mismatch", "addon contract mismatch: version=%r protocol=%r (need >=2.0 / 12)" % (version, protocol), "Replace the addon with the packaged dsh_blender_bridge.zip 2.0.0 (protocol 12), then restart Blender.")',
-  '        _res["errors"].append("addon contract mismatch: version=%r protocol=%r (need >=2.0 / 12)" % (version, protocol))',
+  '        _set_issue("addon_version_mismatch", "addon contract mismatch: version=%r protocol=%r (need >=2.1 / 13)" % (version, protocol), "Replace the addon with the packaged dsh_blender_bridge.zip 2.1.1 (protocol 13), then restart Blender.")',
+  '        _res["errors"].append("addon contract mismatch: version=%r protocol=%r (need >=2.1 / 13)" % (version, protocol))',
   '',
   '',
   'def _report():',

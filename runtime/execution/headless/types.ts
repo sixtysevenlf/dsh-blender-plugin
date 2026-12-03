@@ -1,9 +1,17 @@
+import type { RuntimePaths } from '../../app-context.js'
 import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
+import type { ProcessSupervisor } from '../../capabilities/process-supervisor.js'
 
 export interface HeadlessOpts {
   [k: string]: unknown
+}
+
+export interface HeadlessJobStore {
+  newId(): string
+  put(record: object): void
+  applyTransition(id: string, to: 'completed' | 'failed', meta: object): unknown
 }
 
 export interface SpawnResult {
@@ -26,6 +34,9 @@ export interface HeadlessRunRec extends StageRecord {
 }
 
 export interface HeadlessDeps {
+  kernelBootstrap: string
+  paths: RuntimePaths
+  blenderExe: string | null
   HERE: string
   LEDGER: string
   SESSION_NAME: string
@@ -35,10 +46,12 @@ export interface HeadlessDeps {
   ) => { path: string | null; bytes: number; error?: string }
   jobStart: (opts?: Record<string, unknown>) => Record<string, unknown> & { id: string }
   ledgerAppend: (rec: Record<string, unknown>) => void
-  metrics: { headlessRuns: number; lastHeadlessMs?: number; [k: string]: unknown }
-  preloadChunk: (name: string) => string
+  metrics: { headlessRuns: number; lastHeadlessMs?: number | null; [k: string]: unknown }
+  pyImportExpr: (addr: string) => string
   readScriptPath: (p: unknown) => { win: string; wsl: string }
-  runs: Map<string, HeadlessRunRec>
+  /** Minimal JobStore view; keeps the execution layer free of a services import. */
+  jobStore?: HeadlessJobStore
+  supervisor?: ProcessSupervisor
 }
 
 export interface ScriptFileInfo {
@@ -49,6 +62,9 @@ export interface ScriptFileInfo {
 }
 
 export interface PreparedHeadless {
+  kernelBootstrap: string
+  paths: RuntimePaths
+  blenderExe: string | null
   opts: HeadlessOpts
   outdirArg: string | null
   outdirWsl: string | null
@@ -71,4 +87,5 @@ export interface PreparedHeadless {
   pre: string
   gpuPre: string
   timeoutMs: number
+  supervisor?: ProcessSupervisor
 }

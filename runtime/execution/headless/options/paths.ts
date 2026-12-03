@@ -1,8 +1,7 @@
 // headless 选项：路径/脚本/输入文件解析
 import fs from 'node:fs'
-import { winToWsl, wslToWin } from '../../../config.js'
-import { WIN_TMP } from '../../../paths.js'
-import { describeMissingInput, validateFileOpt } from '../../../file_guard.js'
+import { winToWsl, wslToWin } from '../../../config/platform.js'
+import { describeMissingInput, validateFileOpt } from '#shared/platform/file-guard.js'
 import { fileFingerprint } from '../../../core/scripts.js'
 import { errorMessage } from '../../../core/json.js'
 import { slipFixPath } from '../../../core/output/index.js'
@@ -25,7 +24,7 @@ export function resolveHeadlessPaths(opts: HeadlessOpts, deps: HeadlessDeps): He
   // 现在：Node 侧用 outdirWsl 读写、Blender 侧用 outdirWin（/home/… → \\wsl.localhost\<distro>\home\…）。
   const outdirArg = opts.outdir ? slipFixPath(String(opts.outdir), null) : null
   const outdirWsl = outdirArg ? winToWsl(outdirArg) : null
-  const outdirWin = outdirArg ? wslToWin(outdirArg) : WIN_TMP
+  const outdirWin = outdirArg ? wslToWin(outdirArg) : deps.paths.WIN_TMP
   // v0.9.1（93-B3）：scriptFile= 显式收 .py；file= 传 .py 时自动改当脚本（老语义 file= 仍是 .blend）
   let scriptFileInfo: ScriptFileInfo | null = null
   let script = opts.script ? String(opts.script) : ''

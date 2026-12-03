@@ -1,7 +1,7 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
-> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **34 family / 228 op** ·
-> addon command **25**（+ping = 26 wire）· addon **v2.0.0**（protocol **12**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
+> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
+> addon command **25**（+ping = 26 wire）· addon **v2.1.0**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
 
 ## 0. 3.1 连接模型与端口迁移
@@ -14,10 +14,10 @@
 ## 0.1 最短路径（任何旧版 → v3.0.0）
 
 1. 更新 DSH 插件包到 **v3.0.0**：`dsh plugin --profile <profile> add dsh-blender-plugin@3.0.0` → **重启 DSH**；旧「Blender 视口」tab / 点击进消息在 v2.3 已删除，这是预期。
-2. Blender 里停用并移除旧 addon（含旧的单文件 `dsh_blender_bridge.py`）→ 安装本仓 `extension/dsh_blender_bridge.zip`（**v2.0.0**）→ 启用 → N → Connect。
-3. `blender_inspect(command="get_addon_info")` → `addon_version=[2,0,0]`、`protocol=12`；
+2. Blender 里停用并移除旧 addon（含旧的单文件 `dsh_blender_bridge.py`）→ 安装本仓 `extension/dsh_blender_bridge.zip`（**v2.1.0**）→ 启用 → N → Connect。
+3. `blender_inspect(command="get_addon_info")` → `addon_version=[2,1,0]`、`protocol=13`；
    GUI 路线 `curl http://127.0.0.1:39877/doctor` → `kind=ok`（纯无头路线用 `blender_run(action="submit", kind="headless", …)` + `wait`/`collect` 取产物自证）；
-   `blender_op(op="catalog")` → **34 family / 228 op**。
+   `blender_op(op="catalog")` → **36 family / 239 op**。
 4. 选中入口：Blender 原生选中 → `N` →「Selection → DSH」→ 发送（多选 / 集合）；编辑模式选点/面、姿态选骨骼也会一起发。
 5. 新能力（交互式无头、`img_*`、`asm_*`、`blockout`、`visualreport`、`shapesolve`、`eval_run`、强制门等）用
    `blender_op(op="catalog")` 查骨架；除 v3.0 明确移除的 Premium/Tripo 通道外，旧 op 不删除、只增不改。
@@ -26,7 +26,7 @@
 
 - **Premium 通道**：Premium 许可 / 额度 / Supabase 客户端 / 默认 quality 与激活 UI 全部删除；不再有 premium 生成入口。
 - **Tripo 通道**：Tripo 没有 BYOK 路径，因此 get_tripo_status、create_tripo_job、poll_tripo_job_status、import_generated_asset_tripo 与 N 面板开关一并删除；addon command 39 → 38。
-- **扁平 Python 模块路径移除**：runtime/*.py 的 38 个 re-export shim 删除，generator.py / uv_tools.py 移入 runtime/py/geometry/；preload / module 的公开模块名不变，但旧式 `import runtime.<name>`、或按 `runtime/<name>.py` 直接加载不再可用——改用 `runtime.py.<domain>.<name>` 或按 `runtime/py/modules.json` 定位。
+- **扁平 Python 模块路径移除**：runtime/*.py 的 38 个 re-export shim 删除，generator.py / uv_tools.py 移入 py/dsh_runtime/geometry/；preload / module 的公开模块名不变，但旧式 `import runtime.<name>`、或按 `runtime/<name>.py` 直接加载不再可用——改用 `dsh_runtime.<domain>.<name>` 或按 `py/dsh_runtime/modules.json` 定位。
 - **替代路径**：Hyper3D 与 Hunyuan3D 继续支持自有 API key；需要 Tripo 时请在外部服务完成生成后把资产导入 Blender。
 - 除上述声明移除项外，原有 op/参数/返回结构保持兼容；不要因为本版重构而改写既有调用。
 
@@ -40,38 +40,77 @@
 
 旧调用会得到 unknown command 或 `command_removed` 提示。当前命令面用 `blender_inspect` 查看（默认 help）；写命令已从命令面删除。addon 不再采集人工编辑事件、没有 telemetry 偏好、没有 Discord/Terms 推广入口；`get_activity_state` 的 human/agent/idle/both 判定只在内存中计算，不落盘、不外发。
 
+## 0.2b 3.1.0-alpha.2 渲染输入收紧（行为修正，非 breaking 的 API 变化）
+
+alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调用若依赖下面两种写法，需要改参数：
+
+- **`output` 不再接受纯相对路径**。合法形态只有两种：绝对路径（`D:/out/frame_####`、`/abs/out/`），或 `//` 前缀的 Blender 相对模板（`//render/frame_####`，相对 `.blend`）。`output="render/frame_####"` 以前会静默落进 `EPERM mkdir 'C:'` 并被报成 `blender_exe_missing`，现在是 `render_output_invalid`（`stage=config`），回执里带解析出的两个目录。`//` 模板必须同时给绝对 `file`；`outdir` 与 `output` 解析结果不一致也会被拒绝。
+- **`engine` 只接受 `eevee` / `BLENDER_EEVEE` / `BLENDER_EEVEE_NEXT` / `CYCLES` / `BLENDER_WORKBENCH`**（大小写不敏感）。以前任意字符串会被原样写进 `s.render.engine`，在 `-b` 里才炸出 enum 错误；现在集合之外在入队前就以 `invalid_params`（`stage=config`）拒绝，并点名 `engine` 字段。三个 EEVEE 别名等价，实际标识由运行中的 Blender 版本决定（4.2–4.9 用 `_NEXT`，5.0+ 用 `BLENDER_EEVEE`），不必再按文档写死 `_NEXT`。
+
+同时 `blender_see` 回执可能新增 `fallback_from` 与 `warning`（GPU 离屏读回不可信时自动改走 `render.opengl`）——附加字段，按需读取即可，不影响既有调用。
+
+## 0.2c 3.1.0-alpha.2 作业队列、id 与旧记录（兼容迁移）
+
+- **唯一队列**：作业状态改由 `home/queue/queue.json` 的 `JobStore` 持有；旧 `queue.json` 与 `home/jobs/index.jsonl` 只在启动时导入一次，原文件不改写、不删除。
+- **新 id**：新提交使用 `job-<uuid>`。旧 `run-<time><rand>` 行保留原 id，可继续 `status` / `collect` / `list`，但属于只读导入记录，`cancel` 会返回 `job_read_only`。
+- **旧 running 行**：导入前按 pid / 磁盘证据对账；证明已死的标为 `failed(gateway_restart)`，仍存活的保留 `running` 且只读。
+- **`/job` 输入**：`submit` 归一为 `start`、`kill` 归一为 `cancel`，回执的 `op` 仍回显调用方输入；`surface` 字段被忽略，调用方身份仍由 `X-DSH-*` 头提供。
+- **同步 headless**：`blender_run(kind="headless")` 也写同一条 `JobStore` 记录（`job-` id），结束后是 `completed`/`failed`；旧 `run-` 行只从历史台账导入，新的同步 run 不再生成 `run-` id。
+
 ## 0.3 3.1 模型工具面：15 → 6（breaking）
 
 3.1 模型面从 15 个工具收口为 6 个：`blender_session`（会话/归属/权限/事务）、`blender_op`（catalog 与 loop/opt/preset）、`blender_py`（GUI 会话内执行 Python）、`blender_see`（GUI 视点截图与序列帧）、`blender_run`（唯一作业入口：render / headless）、`blender_inspect`（只读 addon 命令目录与执行）。旧名不再注册，调用旧名会得到迁移提示。
 
-| 3.1 之前 | 3.1 模型面 |
-|---|---|
-| `blender_rt_see` | `blender_see` |
-| `blender_rt_watch` | `blender_see(mode="sequence")`（`code=` 改由 `blender_py` 执行） |
-| `blender_rt_do` | `blender_py`（`session` / `preload` / `auto` / `view_size` 参数删除） |
-| `blender_rt_plan` | `blender_op`（`action` 默认 `plan`；`op` / `args` / `path` / `attach_images` 不变） |
-| `blender_rt_loop` | `blender_op(action="loop", …)` |
-| `blender_rt_opt` | `blender_op(action="opt", …)` |
-| `blender_rt_preset` | `blender_op(action="preset", …)` |
-| `blender_rt_perf` | `blender_run(action="tune", …)` |
-| `blender_rt_headless` | `blender_run(action="submit", kind="headless", …)`（异步提交；`wait` / `collect` 收取） |
-| `blender_rt_job` | `blender_run(action="submit" \| "status" \| "wait" \| "collect" \| "cancel" \| "list")` |
-| `blender_rt_cmd(name=X, params=Y)` | `blender_inspect(command=X, args=Y)` |
-| `blender_rt_commands` | `blender_inspect`（默认 help） |
-| `blender_rt_txn(op=O, …)` | `blender_session(action="txn", op=O, …)` |
-| `blender_viewport` | `blender_session`（status/doctor/presence；lease/launch/restart 改由宿主管理，不再是模型工具） |
+| 3.1 之前                           | 3.1 模型面                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `blender_rt_see`                   | `blender_see`                                                                                  |
+| `blender_rt_watch`                 | `blender_see(mode="sequence")`（`code=` 改由 `blender_py` 执行）                               |
+| `blender_rt_do`                    | `blender_py`（`session` / `preload` / `auto` / `view_size` 参数删除）                          |
+| `blender_rt_plan`                  | `blender_op`（`action` 默认 `plan`；`op` / `args` / `path` / `attach_images` 不变）            |
+| `blender_rt_loop`                  | `blender_op(action="loop", …)`                                                                 |
+| `blender_rt_opt`                   | `blender_op(action="opt", …)`                                                                  |
+| `blender_rt_preset`                | `blender_op(action="preset", …)`                                                               |
+| `blender_rt_perf`                  | `blender_run(action="tune", …)`                                                                |
+| `blender_rt_headless`              | `blender_run(action="submit", kind="headless", …)`（异步提交；`wait` / `collect` 收取）        |
+| `blender_rt_job`                   | `blender_run(action="submit" \| "status" \| "wait" \| "collect" \| "cancel" \| "list")`        |
+| `blender_rt_cmd(name=X, params=Y)` | `blender_inspect(command=X, args=Y)`                                                           |
+| `blender_rt_commands`              | `blender_inspect`（默认 help）                                                                 |
+| `blender_rt_txn(op=O, …)`          | `blender_session(action="txn", op=O, …)`                                                       |
+| `blender_viewport`                 | `blender_session`（status/doctor/presence；lease/launch/restart 改由宿主管理，不再是模型工具） |
 
 `blender_rt_worker` 不再属于模型面：交互式「改一步看一眼」用 `blender_py` + `blender_see`（需要 ready 的 GUI 会话）；没有 GUI 时的脚本/渲染改用 `blender_run(action="submit", kind="headless")`，再 `wait`/`collect` 取产物。`session="auto"`、`preload="…worker…"`、worker see/watch 不再是对用户暴露的能力。
 
-## 1. Blender 侧 addon：必须换成 `DSH Blender Bridge` v2.0.0（Blender 4.2 extension）
+## 0.4 3.1 Python 模块系统（breaking）
+
+3.1 把 Python 侧从「按属性注入」改成「按地址导入」。四处破坏：
+
+1. **`K.dsh_*_api` 全部删除**，唯一访问器是 `K.api("<domain>.<module>")`：它 import `dsh_runtime.<domain>.<module>` 并返回模块级 `API`。读 `K.dsh_*_api`、`K.dsh_render_guard`、`K.dsh_measure` 或 `K.dsh_kit.kapi(...)` 会得到迁移用的 `AttributeError`（错误里点名 `K.api`）。`K.dsh_artifacts` 仍保留；`K.dsh_kit` 仍在，但只剩 `j` / `Api` / `register` 等工具，没有 `kapi` / `install_kernel`。
+2. **`preload` 的值改成模块地址**：`preload="qc,qc_render"` → `preload="render.qc,render.qc_render"`。裸模块名与 `_impl` 地址在**宿主侧**就被拒绝（`invalid_params` / `stage=config`，含示例），不会再启动 Blender 后才报 `ModuleNotFoundError`。
+3. **`import runtime.py.*` → `import dsh_runtime.*`**：包根从 `<plugin>` 变成 `<plugin>/py`，`sys.path` 只加这一层。旧式 `from runtime.py.core.audit import …`、按 `runtime/<name>.py` 直接 exec、或拿 `$PLUGIN/runtime/py` 拼路径的脚本都要改。
+4. **Python 树迁到 `py/dsh_runtime/`**：`runtime/` 下不再有 Python 源码，只剩 TypeScript。按绝对路径指向旧 Python 目录的配置、脚本、书签要同步改。
+
+**addon 2.1.0（protocol 13）与宿主 3.1 必须一起升级**：
+
+- 新宿主 + 旧 addon（2.0.0 / protocol 12）→ 连上即拒，`doctor` 报 `unsupported_protocol` 并给出 `fix`（安装 `extension/dsh_blender_bridge.zip` 2.1.0）。清单与协议版本都在 `config/gateway.json` 里，改一侧不会静默兼容。
+- 旧宿主 + 新 addon → 旧宿主不认识 protocol 13，握手被拒；Blender N 面板只显示服务端记录的 detail 文本（`ui/panels/index.py` 只渲染 `server.handshake_error`，不渲染 `fix`），所以看到的是原因而不是修复步骤。这不是回归，是旧宿主的展示限制。
+
+**降级路径**：需要退回 2.0.0 addon 时，从发布 2.0.0 的 tag 取旧 zip —— 工作区里的 committed zip 已被 2.1.0 覆盖：
+
+```bash
+git show v3.1.0-alpha.1:extension/dsh_blender_bridge.zip > dsh_blender_bridge-2.0.0.zip
+```
+
+降级 addon 必须同时降级宿主；只降一侧会被协议校验拒绝（见上一条）。
+
+## 1. Blender 侧 addon：必须换成 `DSH Blender Bridge` v2.1.0（Blender 4.2 extension）
 
 v2.3 的原生选中 / 集合 / activity 依赖本仓 addon 的 5 条命令与 N 面板入口，旧 addon 没有。
 3.1 addon 主动连接 Gateway，不再监听 `127.0.0.1:9876`；旧 `MCP for Blender` 仍可能占用该端口，两者不要同时启用。
 
 1. `Edit ▸ Preferences ▸ Add-ons` → 停用旧条目（`MCP for Blender` / `blender_mcp` / `blender_mcp_addon`）。
-2. `Extensions ▸ Install from Disk...` → 选本仓 [`extension/dsh_blender_bridge.zip`](extension/dsh_blender_bridge.zip) → 勾选启用 **DSH Blender Bridge**（v2.0.0 / protocol 12）。v3.0 起不再支持单文件安装。
+2. `Extensions ▸ Install from Disk...` → 选本仓 [`blender/addon/dsh_blender_bridge.zip`](blender/addon/dsh_blender_bridge.zip) → 勾选启用 **DSH Blender Bridge**（v2.1.0 / protocol 13）。v3.0 起不再支持单文件安装。
 3. 3D 视图按 `N` →「DSH Blender Bridge」→ **Connect**（addon 主动连接 Gateway，默认 `39877`）；Gateway/Blender 生命周期由宿主管理，不再有模型侧启动工具。
-4. `blender_inspect(command="get_addon_info")` → `addon_version` 应为 `[2,0,0]`、`protocol=12`，capabilities 含
+4. `blender_inspect(command="get_addon_info")` → `addon_version` 应为 `[2,1,0]`、`protocol=13`，capabilities 含
    `get_activity_state` / `get_selection` / `get_collections` / `send_*_to_dsh`。
 
 > 旧名 `blender_mcp` 的"已启用"记录是死引用，可以移除；插件**不再做双名回退**。
@@ -135,4 +174,3 @@ v2.3 的原生选中 / 集合 / activity 依赖本仓 addon 的 5 条命令与 N
 3. **重启 DSH**；回滚后的 v2.6.2 是 15 工具面，按 §0.3 对照表换名调用；`addon_version` 应回到 v1.10 / protocol 11，catalog 应回到 34 family / 228 op。
 4. v2.6.2 tag 自带 `lib/` 与旧 `runtime/*.mjs`，不需要构建；v3.0.0 的 `lib/runtime` 与 `.ts` 不要混用。
 5. 回滚演练记录保存在本地重构工作区，不随仓库发布。
-

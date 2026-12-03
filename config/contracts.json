@@ -4,208 +4,207 @@
   "pythonTables": {
     "sculpt": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/sculpt.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/sculpt.py",
       "function": "sculpt_dispatch",
       "var": "ops"
     },
     "fix": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/mesh_fix.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/mesh_fix.py",
       "function": "fix_dispatch",
       "var": "ops"
     },
     "uv": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/uv_tools.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/uv_tools.py",
       "function": "uv_dispatch",
       "var": "ops"
     },
     "print": {
       "kind": "local-dict",
-      "file": "runtime/py/export/printcheck.py",
+      "file": "blender/python/dsh_blender_runtime/export/printcheck.py",
       "function": "print_dispatch",
       "var": "ops"
     },
     "sweep": {
       "kind": "local-dict",
-      "file": "runtime/py/core/sweep.py",
+      "file": "blender/python/dsh_blender_runtime/core/sweep.py",
       "function": "sweep_dispatch",
       "var": "ops"
     },
     "audit": {
       "kind": "local-dict",
-      "file": "runtime/py/core/audit_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/core/audit_impl/api.py",
       "function": "audit_dispatch",
       "var": "ops"
     },
     "qc": {
       "kind": "helper-dict",
-      "file": "runtime/py/render/qc_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_impl/api.py",
       "function": "qc_ops"
     },
     "qc_render": {
       "kind": "local-dict",
-      "file": "runtime/py/render/qc_render_impl/dispatch.py",
+      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/dispatch.py",
       "function": "qc_render_dispatch",
       "var": "ops"
     },
     "pipe": {
       "kind": "register-ops",
-      "file": "runtime/py/core/pipeline.py",
+      "file": "blender/python/dsh_blender_runtime/core/pipeline.py",
       "name": "pipe"
     },
     "shape": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/shapegen.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/shapegen.py",
       "function": "shape_dispatch",
       "var": "ops"
     },
     "vehicle": {
       "kind": "local-dict",
-      "file": "runtime/py/assembly/vehicle_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/vehicle_impl/api.py",
       "function": "vehicle_dispatch",
       "var": "ops"
     },
     "clearance": {
       "kind": "register-ops",
-      "file": "runtime/py/assembly/clearance.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/clearance.py",
       "name": "clearance"
     },
     "human": {
       "kind": "local-dict",
-      "file": "runtime/py/assembly/human.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/human.py",
       "function": "human_dispatch",
       "var": "ops"
     },
     "face": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/faceeval.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/faceeval.py",
       "function": "face_dispatch",
       "var": "ops"
     },
     "img": {
       "kind": "local-dict",
-      "file": "runtime/py/render/imgtools_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/imgtools_impl/api.py",
       "function": "img_dispatch",
       "var": "ops"
     },
     "assembly": {
       "kind": "module-dict",
-      "file": "runtime/py/assembly/assembly_impl/dispatch.py",
+      "file": "blender/python/dsh_blender_runtime/assembly/assembly_impl/dispatch.py",
       "var": "_OPS"
     },
     "blockout": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/blockout_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/blockout_impl/api.py",
       "name": "blockout"
     },
     "eval": {
       "kind": "register-ops",
-      "file": "runtime/py/core/evalharness.py",
+      "file": "blender/python/dsh_blender_runtime/core/evalharness.py",
       "name": "evalharness"
     },
     "calib": {
       "kind": "local-dict",
-      "file": "runtime/py/render/calib.py",
+      "file": "blender/python/dsh_blender_runtime/render/calib.py",
       "function": "calib_dispatch",
       "var": "ops"
     },
     "visualreport": {
       "kind": "register-ops",
-      "file": "runtime/py/render/visualreport_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/render/visualreport_impl/api.py",
       "name": "visualreport"
     },
     "shapesolve": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/shapesolve.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/shapesolve.py",
       "name": "shapesolve"
     },
     "surface": {
       "kind": "register-ops",
-      "file": "runtime/py/geometry/surface_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/api.py",
       "name": "surface"
     },
     "gate": {
       "kind": "local-dict",
-      "file": "runtime/py/core/gate_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/core/gate_impl/api.py",
       "function": "gate_dispatch",
       "var": "ops"
     },
     "material": {
       "kind": "local-dict",
-      "file": "runtime/py/render/material.py",
+      "file": "blender/python/dsh_blender_runtime/render/material.py",
       "function": "material_dispatch",
       "var": "ops"
     },
     "deliver": {
       "kind": "helper-dict",
-      "file": "runtime/py/export/deliver_impl/verify.py",
+      "file": "blender/python/dsh_blender_runtime/export/deliver_impl/verify.py",
       "function": "d_ops"
     },
     "motion": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/motion_impl/api/index.py",
+      "file": "blender/python/dsh_blender_runtime/core/motion_impl/api/index.py",
       "function": "motion_ops"
     },
     "generator": {
       "kind": "local-dict",
-      "file": "runtime/py/geometry/generator.py",
+      "file": "blender/python/dsh_blender_runtime/geometry/generator.py",
       "function": "generator_dispatch",
       "var": "ops"
     },
     "plan": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/planner.py",
+      "file": "blender/python/dsh_blender_runtime/core/planner.py",
       "function": "p_ops"
     },
     "contract": {
       "kind": "helper-dict",
-      "file": "runtime/py/core/contract_impl/api.py",
+      "file": "blender/python/dsh_blender_runtime/core/contract_impl/api.py",
       "function": "c_ops"
     },
     "gui": {
       "kind": "function-names",
-      "file": "runtime/py/render/view.py",
+      "file": "blender/python/dsh_blender_runtime/render/view/gui.py",
       "prefix": "gui_"
     },
     "montage": {
       "kind": "api-dict",
-      "file": "runtime/py/render/montage.py",
-      "api": "dsh_montage_api",
-      "ignore": [
-        "version",
-        "dispatch",
-        "selftest"
-      ]
+      "file": "blender/python/dsh_blender_runtime/render/montage.py",
+      "ignore": ["version", "dispatch", "selftest"]
+    },
+    "animation": {
+      "kind": "register-ops",
+      "file": "blender/python/dsh_blender_runtime/animation/animation_impl/api.py",
+      "name": "animation"
     }
   },
   "families": {
     "sculpt": {
-      "api": "dsh_sculpt_api",
-      "table": "sculpt"
+      "table": "sculpt",
+      "addr": "geometry.sculpt"
     },
     "fix": {
-      "api": "dsh_fix_api",
-      "table": "fix"
+      "table": "fix",
+      "addr": "geometry.mesh_fix"
     },
     "uv": {
-      "api": "dsh_uv_api",
-      "table": "uv"
+      "table": "uv",
+      "addr": "geometry.uv_tools"
     },
     "print": {
-      "api": "dsh_print_api",
-      "table": "print"
+      "table": "print",
+      "addr": "export.printcheck"
     },
     "sweep": {
-      "api": "dsh_sweep_api",
-      "table": "sweep"
+      "table": "sweep",
+      "addr": "core.sweep"
     },
     "audit": {
-      "api": "dsh_audit_api",
-      "table": "audit"
+      "table": "audit",
+      "addr": "core.audit"
     },
     "qc": {
-      "api": "dsh_qc_api",
       "table": "qc",
       "pythonExtras": [
         "iou",
@@ -217,10 +216,10 @@
         "render_views",
         "qc_render_views",
         "render_help"
-      ]
+      ],
+      "addr": "render.qc"
     },
     "qc_render": {
-      "api": "dsh_qc_render_api",
       "table": "qc_render",
       "pythonExtras": [
         "render_views",
@@ -240,45 +239,45 @@
         "qc_render_lock",
         "status",
         "render_status"
-      ]
+      ],
+      "addr": "render.qc_render"
     },
     "pipe": {
-      "api": "dsh_pipe_api",
-      "table": "pipe"
+      "table": "pipe",
+      "addr": "core.pipeline"
     },
     "shape": {
-      "api": "dsh_shape_api",
       "table": "shape",
       "hostOps": {
         "search": "Host-side op: runtime/core/plan-dispatch.ts shapeSearchOp handles shape_search before the dispatcher, so it is intentionally absent from shapegen dispatch."
-      }
+      },
+      "addr": "geometry.shapegen"
     },
     "vehicle": {
-      "api": "dsh_vehicle_api",
-      "table": "vehicle"
+      "table": "vehicle",
+      "addr": "assembly.vehicle"
     },
     "clearance": {
-      "api": "dsh_clearance_api",
-      "table": "clearance"
+      "table": "clearance",
+      "addr": "assembly.clearance"
     },
     "human": {
-      "api": "dsh_human_api",
-      "table": "human"
+      "table": "human",
+      "addr": "assembly.human"
     },
     "ext": {
       "host": "runtime/core/plan-dispatch.ts",
       "hostReason": "Host-side family: extCheckOp handles gltf_validate / ext_mesh_check before the dispatcher; there is no python dispatch table."
     },
     "face": {
-      "api": "dsh_face_api",
-      "table": "face"
+      "table": "face",
+      "addr": "geometry.faceeval"
     },
     "img": {
-      "api": "dsh_img_api",
-      "table": "img"
+      "table": "img",
+      "addr": "render.imgtools"
     },
     "assembly": {
-      "api": "dsh_assembly_api",
       "table": "assembly",
       "pythonExtras": [
         "audit_clash_all",
@@ -286,84 +285,91 @@
         "fix_clash",
         "fix_interference",
         "asm_export"
-      ]
+      ],
+      "addr": "assembly.assembly"
     },
     "blockout": {
-      "api": "dsh_blockout_api",
-      "table": "blockout"
+      "table": "blockout",
+      "addr": "geometry.blockout"
     },
     "eval": {
-      "api": "dsh_evalharness_api",
-      "table": "eval"
+      "table": "eval",
+      "addr": "core.evalharness"
     },
     "calib": {
-      "api": "dsh_calib_api",
-      "table": "calib"
+      "table": "calib",
+      "addr": "render.calib"
     },
     "visualreport": {
-      "api": "dsh_visualreport_api",
-      "table": "visualreport"
+      "table": "visualreport",
+      "addr": "render.visualreport"
     },
     "shapesolve": {
-      "api": "dsh_shapesolve_api",
-      "table": "shapesolve"
+      "table": "shapesolve",
+      "addr": "geometry.shapesolve"
     },
     "surface": {
-      "api": "dsh_surface_api",
-      "table": "surface"
+      "table": "surface",
+      "addr": "geometry.surface"
     },
     "gate": {
-      "api": "dsh_gate_api",
-      "table": "gate"
+      "table": "gate",
+      "addr": "core.gate"
     },
     "material": {
-      "api": "dsh_material_api",
-      "table": "material"
+      "table": "material",
+      "addr": "render.material"
     },
     "render_guard": {
       "host": "runtime/core/plan-dispatch.ts",
       "hostReason": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table."
     },
+    "vision": {
+      "host": "runtime/vision/dispatch.ts",
+      "hostReason": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table."
+    },
     "render": {
-      "api": "dsh_qc_render_api",
       "table": "qc_render",
       "mode": "subset",
       "aliases": {
         "lock": "render_lock",
         "status": "render_status",
         "help": "render_help"
-      }
+      },
+      "addr": "render.qc_render"
     },
     "deliver": {
-      "api": "dsh_deliver_api",
-      "table": "deliver"
+      "table": "deliver",
+      "addr": "export.deliver"
     },
     "motion": {
-      "api": "dsh_motion_api",
-      "table": "motion"
+      "table": "motion",
+      "addr": "core.motion"
     },
     "generator": {
-      "api": "dsh_generator_api",
-      "table": "generator"
+      "table": "generator",
+      "addr": "geometry.generator"
     },
     "plan": {
-      "api": "dsh_plan_api",
-      "table": "plan"
+      "table": "plan",
+      "addr": "core.planner"
     },
     "contract": {
-      "api": "dsh_contract_api",
       "table": "contract",
-      "pythonExtras": [
-        "fingerprint"
-      ]
+      "pythonExtras": ["fingerprint"],
+      "addr": "core.contract"
     },
     "gui": {
-      "api": "dsh_view_api",
-      "table": "gui"
+      "table": "gui",
+      "addr": "render.view"
     },
     "montage": {
-      "api": "dsh_montage_api",
-      "table": "montage"
+      "table": "montage",
+      "addr": "render.montage"
+    },
+    "animation": {
+      "table": "animation",
+      "addr": "animation.animation"
     }
   }
 }

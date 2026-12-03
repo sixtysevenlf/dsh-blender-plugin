@@ -1,7 +1,7 @@
 """Static contract for the honest surface_fit receipt.
 
-This test never imports bpy: it parses runtime/py/geometry/surface.py plus its
-surface_impl package and asserts the catalog-declared `fit` op is actually
+This test never imports bpy: it parses blender/python/dsh_blender_runtime/geometry/surface/__init__.py plus
+its surface_impl package and asserts the catalog-declared `fit` op is actually
 registered with an explicit M3 refusal.
 """
 import ast
@@ -9,8 +9,8 @@ import json
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SURFACE = ROOT / "runtime" / "py" / "geometry" / "surface.py"
-SURFACE_IMPL = ROOT / "runtime" / "py" / "geometry" / "surface_impl"
+SURFACE = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface" / "__init__.py"
+SURFACE_IMPL = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface_impl"
 LOCK = ROOT / "tests" / "fixtures" / "capability.lock.json"
 
 
@@ -43,7 +43,7 @@ def test_surface_fit_is_registered():
             keys = [k.value for k in node.args[2].keys if isinstance(k, ast.Constant)]
             if "fit" in keys:
                 found = True
-    assert found, "surface.py must register the catalog-declared fit op"
+    assert found, "surface/__init__.py must register the catalog-declared fit op"
 
 
 def test_surface_fit_is_honest():
@@ -57,7 +57,7 @@ def test_catalog_and_lock_agree_on_surface_ops():
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     surface = next(f for f in lock["families"] if f["f"] == "surface")
     assert surface["ops"] == 11
-    assert lock["ops_count"] == 228
+    assert lock["ops_count"] == 239
 
 
 def _surface_fit_function():

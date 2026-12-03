@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "generated": [
+    "runtime/transport/gateway-schema.generated.ts",
+    "blender/addon/dsh_blender_bridge/gateway_schema.py"
+  ],
+  "addon": {
+    "protocol": 13,
+    "version": "2.1.1",
+    "kinds": [
+      "user-gui",
+      "virtual-gui"
+    ],
+    "wsPath": "/addon",
+    "heartbeatMs": 15000,
+    "deadMs": 45000,
+    "maxMessageBytes": 16777216
+  },
+  "gateway": {
+    "defaultPort": 39877
+  },
+  "handshake": {
+    "requiredFields": [
+      "instanceId",
+      "kind",
+      "version",
+      "protocol",
+      "project",
+      "capabilities"
+    ],
+    "instanceId": "stable per Blender process",
+    "project": "bpy.data.filepath or empty string"
+  },
+  "settings": {
+    "ackTimeoutMs": 20000,
+    "schema": {
+      "type": "object",
+      "required": [
+        "runtime"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "runtime": {
+          "type": "object",
+          "required": [
+            "root",
+            "form",
+            "manifest",
+            "versions",
+            "manifest_ms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "type": "string",
+              "enum": [
+                "posix",
+                "drive",
+                "unc"
+              ]
+            },
+            "manifest": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^(modules\\.json|([a-z]+)/([a-z0-9_]+)\\.py|([a-z]+)/([a-z0-9_]+)/__init__\\.py)$": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            },
+            "versions": {
+              "type": "object",
+              "patternProperties": {
+                "^[a-z0-9_]+$": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "manifest_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "import_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "env": {
+          "type": "object",
+          "required": [
+            "os",
+            "distro"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "os": {
+              "type": "string",
+              "enum": [
+                "windows",
+                "wsl",
+                "macos",
+                "linux"
+              ]
+            },
+            "distro": {
+              "type": "string",
+              "minLength": 1
+            },
+            "home": {
+              "type": "string"
+            }
+          }
+        },
+        "diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "readback_probe": {
+              "type": "string",
+              "enum": [
+                "once",
+                "always"
+              ]
+            },
+            "timings": {
+              "type": "boolean"
+            }
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "default"
+          ],
+          "properties": {
+            "default": {
+              "type": "string",
+              "enum": [
+                "",
+                "eevee",
+                "cycles",
+                "workbench"
+              ]
+            }
+          }
+        },
+        "capture": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "overlays": {
+              "type": "boolean"
+            },
+            "background": {
+              "type": "boolean"
+            },
+            "color_management": {
+              "type": "boolean"
+            },
+            "shading": {
+              "type": "string",
+              "enum": [
+                "WIREFRAME",
+                "SOLID",
+                "MATERIAL",
+                "RENDERED"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

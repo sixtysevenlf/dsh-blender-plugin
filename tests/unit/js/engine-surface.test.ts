@@ -1,18 +1,34 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createEngine } from '../../../runtime/engine.js'
+import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const fakeAddon = {
   send: async () => ({}),
   close: () => {},
   instances: [],
 }
-const engine = createEngine({ addonClient: fakeAddon as any }) as any
+const supervisor = createProcessSupervisor({
+  homeDir: mkdtempSync(join(tmpdir(), 'dsh-engine-surface-')),
+  preflight: false,
+})
+const vision = {
+  statusReport: async () => ({}),
+  ensureInstalled: async () => ({}),
+  op: async () => ({}),
+} as any
+const engine = createEngine({ addonClient: fakeAddon as any }, { supervisor, vision }) as any
 afterAll(() => engine.stop())
 
 describe('engine assembly', () => {
   it('exposes the frozen public surface', () => {
     expect(Object.keys(engine)).toHaveLength(32)
     expect(engine.addon).toBeTruthy()
+    expect(engine.vision).toBeTruthy()
+    expect(typeof engine.vision.statusReport).toBe('function')
+    expect(typeof engine.vision.ensureInstalled).toBe('function')
     for (const k of [
       'plan',
       'txn',
@@ -57,21 +73,13 @@ describe('engine assembly', () => {
       'stop',
       'watch',
     ])
-    expect(Object.keys(engine.job).sort()).toEqual([
-      'collect',
-      'kill',
-      'list',
-      'start',
-      'status',
-      'wait',
-    ])
   })
 
-  it('serves catalog locally without an addon (34 families / 228 ops)', async () => {
+  it('serves catalog locally without an addon (36 families / 239 ops)', async () => {
     const c = await engine.plan('catalog', {})
     expect(c.ok).toBe(true)
-    expect(c.families).toHaveLength(34)
-    expect(c.ops_count).toBe(228)
+    expect(c.families).toHaveLength(36)
+    expect(c.ops_count).toBe(239)
     expect(c.provenance).toBeTruthy()
   })
 

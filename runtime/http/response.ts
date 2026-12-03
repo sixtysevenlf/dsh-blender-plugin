@@ -1,10 +1,9 @@
 import type { ServerResponse, IncomingMessage } from 'node:http'
 import { errorMessage, errorField } from '../core/json.js'
-import { normalizeAvailability } from '../core/availability.js'
 // HTTP 响应原语：JSON / ndjson 流式 / 请求体读取 / 宿主 CORS。
 // 状态码、content-type、cache-control、心跳间隔（15 s）、body 上限（4 MiB）全部不变。
 function json(res: ServerResponse, code: number, obj: unknown): void {
-  const body = JSON.stringify(normalizeAvailability(obj))
+  const body = JSON.stringify(obj)
   res.writeHead(code, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
@@ -39,11 +38,11 @@ async function streamJson(
   try {
     obj = await producer()
   } catch (e) {
-    obj = normalizeAvailability({
+    obj = {
       ok: false,
       error: errorMessage(e),
       diagnosis: errorField(e, 'diagnosis') || null,
-    })
+    }
   }
   done = true
   clearInterval(hb)
@@ -86,16 +85,6 @@ function hostCorsHeaders(origin: unknown): Record<string, string> {
     h['Access-Control-Allow-Origin'] = String(origin)
   return h
 }
-function hostJson(res: ServerResponse, code: number, obj: unknown, origin?: unknown): void {
-  res.writeHead(
-    code,
-    Object.assign(
-      { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-      hostCorsHeaders(origin),
-    ),
-  )
-  res.end(JSON.stringify(obj))
-}
 function hostErrText(e: unknown): string {
   return errorMessage(e)
 }
@@ -109,13 +98,4 @@ function hostNormEmpty(v: unknown): unknown {
   return v === '' || v == null ? null : v
 }
 
-export {
-  json,
-  streamJson,
-  readBody,
-  hostCorsHeaders,
-  hostJson,
-  hostErrText,
-  clampItemsLimit,
-  hostNormEmpty,
-}
+export { json, streamJson, readBody, hostCorsHeaders, hostErrText, clampItemsLimit, hostNormEmpty }

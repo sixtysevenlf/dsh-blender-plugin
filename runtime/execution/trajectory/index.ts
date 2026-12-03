@@ -1,13 +1,12 @@
 // 轨迹 JSONL（拆分入口）
 import path from 'node:path'
-import { winToWsl } from '../../config.js'
-import { WIN_TMP } from '../../paths.js'
+import { winToWsl } from '../../config/platform.js'
 import type { TrajWriteDeps } from './record.js'
 import { createTrajectoryWrapper } from './read.js'
 
-export function createTrajectory(_E: unknown) {
+export function createTrajectory(E: { paths: { WIN_TMP: string } }) {
   // deps: none
-  const TRAJ_DIR = path.join(winToWsl(WIN_TMP), 'trajectory')
+  const TRAJ_DIR = path.join(winToWsl(E.paths.WIN_TMP), 'trajectory')
   const TRAJ_OFF = process.env.DSH_TRAJ === '0' || process.env.DSH_TRAJ === 'false'
   const TRAJ_FULL = process.env.DSH_TRAJ_FULL === '1'
   const TRAJ_MAX_BYTES = Number(process.env.DSH_TRAJ_MAX_BYTES || 16000000)

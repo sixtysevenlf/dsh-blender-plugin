@@ -2,24 +2,18 @@
 """Shared scene builders and deliver API helpers for deliver native E2E."""
 
 import bpy
-import os
 import sys
 
 
-def _api(attr, modname):
-    """优先 K.<attr>（preload 注入），其次从 K.runtime_dir 现场加载同目录 <modname>.py（与 qc.py 同套写法）。"""
+def _api(addr):
+    """模块 API：K.api(addr)（3.1 唯一入口）；未加载时返回 None，由调用方报可读错误。"""
     K = sys.modules.get("dsh_rt_kernel")
-    api = getattr(K, attr, None) if K is not None else None
-    if api:
-        return api, K
-    d = getattr(K, "runtime_dir", None) if K is not None else None
-    if d and os.path.isfile(os.path.join(str(d), modname + ".py")):
-        p = os.path.join(str(d), modname + ".py")
-        with open(p, encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": "dsh_" + modname, "__file__": p})
-        return getattr(K, attr, None), K
-    return None, K
+    if K is None:
+        return None, None
+    try:
+        return K.api(addr), K
+    except Exception:
+        return None, K
 
 
 COLL = "DSH_DV_COLL"

@@ -61,9 +61,9 @@ def t_conn():
 
 def t_human():
     """人形素体：高度误差、几何头身比、关节标记、头型与五官标记（零素材路线）。"""
-    g = getattr(U.K, "dsh_human_api", None)
+    g = U.api("assembly.human")
     if g is None:
-        raise RuntimeError("模块没注入：K.dsh_human_api（preload 里漏了 human？）")
+        raise RuntimeError("模块没注入：assembly.human（preload 里漏了 human？）")
     r = g("base", {"height_mm": 1700.0, "heads": 7.5, "name": PREFIX + "human"})
     hre = r.get("height_rel_err")
     chk("human_base 高度误差 <0.5%", bool(r.get("ok")) and hre is not None and hre < 0.005,
@@ -90,10 +90,10 @@ def t_human():
 
 def t_vehicle():
     """车辆外壳：比例门（WBR 标定）+ 放样 + 轮与壳零互穿（布尔轮眉的构造保证）。"""
-    v = getattr(U.K, "dsh_vehicle_api", None)
-    c = getattr(U.K, "dsh_clearance_api", None)
+    v = U.api("assembly.vehicle")
+    c = U.api("assembly.clearance")
     if v is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api（preload 里漏了 vehicle？）")
+        raise RuntimeError("模块没注入：assembly.vehicle（preload 里漏了 vehicle？）")
     sp = v("spec", {"type": "sports", "length_mm": 4300.0, "width_mm": 1850.0, "height_mm": 1250.0,
                     "wheelbase_mm": 2600.0, "front_axle_from_front_mm": 900.0, "wheel_r_mm": 340.0,
                     "wheel_w_mm": 245.0, "track_mm": 1580.0})
@@ -120,19 +120,19 @@ def t_vehicle():
 
 def t_clearance():
     """成对间隙门：10mm 过 / 2mm 挂 / 互穿挂 / 允许互插过。"""
-    c = getattr(U.K, "dsh_clearance_api", None)
+    c = U.api("assembly.clearance")
     if c is None:
-        raise RuntimeError("模块没注入：K.dsh_clearance_api（preload 里漏了 clearance？）")
+        raise RuntimeError("模块没注入：assembly.clearance（preload 里漏了 clearance？）")
     r = c("selftest", {})
     chk("clearance 自检（四类规则一次判完）", bool(r.get("ok")), (r.get("evidence") or {}).get("top"))
 
 
 def t_vehicle_shell():
     """外壳还原：站表放样（截面参数/轮眉外扩/腰线折痕）+ 按缝切分件（缝是真几何）。"""
-    v = getattr(U.K, "dsh_vehicle_api", None)
-    c = getattr(U.K, "dsh_clearance_api", None)
+    v = U.api("assembly.vehicle")
+    c = U.api("assembly.clearance")
     if v is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api")
+        raise RuntimeError("模块没注入：assembly.vehicle")
     prof = [(0, 400, 110, 600), (400, 430, 110, 780), (900, 470, 289, 900), (1400, 560, 110, 925),
             (1900, 760, 110, 900), (2400, 760, 110, 880), (2900, 560, 110, 900), (3400, 470, 289, 925),
             (3900, 430, 110, 780), (4300, 400, 110, 600)]
@@ -158,9 +158,9 @@ def t_vehicle_shell():
 
 def t_vehicle_fit_regions():
     """站表 → IoU 拟合闭环 + 多区域装配 + 前视截面轮廓（三件的数值门）。"""
-    v = getattr(U.K, "dsh_vehicle_api", None)
+    v = U.api("assembly.vehicle")
     if v is None:
-        raise RuntimeError("模块没注入：K.dsh_vehicle_api")
+        raise RuntimeError("模块没注入：assembly.vehicle")
     prof = [(0, 400, 110, 600), (400, 430, 110, 780), (900, 470, 289, 900), (1400, 560, 110, 925),
             (1900, 760, 110, 900), (2400, 760, 110, 880), (2900, 560, 110, 900), (3400, 470, 289, 925),
             (3900, 430, 110, 780), (4300, 400, 110, 600)]

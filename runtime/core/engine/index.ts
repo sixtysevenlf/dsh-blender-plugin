@@ -2,8 +2,8 @@
 // createEngine 只把各工厂接到同一个 deps 对象上；业务实现位于 core/*、execution/*、transport/*。
 // 对外 surface 覆盖工具 / 路由 / 指标 / 租约相关回执。
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
-import type { createJobsApi } from '../../execution/jobs/index.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
+import type { RuntimeEnv } from '../../app-context.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -26,18 +26,7 @@ export interface EngineMetrics {
   aiPausedAt: number | null
 }
 
-export type JobApi = ReturnType<typeof createJobsApi>
 export type WorkerApi = ReturnType<typeof createWorkersApi>
-
-/** 引擎 surface 上的作业视图（方法名与 server.mjs 兼容面一致）。 */
-export interface JobView {
-  start: JobApi['jobStart']
-  status: JobApi['jobStatus']
-  collect: JobApi['jobCollect']
-  kill: JobApi['jobKill']
-  list: JobApi['jobList']
-  wait: JobApi['jobWait']
-}
 
 /** 引擎 surface 上的 worker 视图。 */
 export interface WorkerView {
@@ -57,7 +46,8 @@ export interface WorkerView {
 export interface EngineOptions {
   /** 3.1 Gateway: the only supported addon client; there is no direct TCP fallback. */
   addonClient?: AddonClientType
-  [k: string]: unknown
+  /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
+  runtime?: RuntimeEnv
 }
 
 /** 引擎公开面：http 层与脚本按能力名取用；多余字段经 index signature 保留 */
@@ -68,7 +58,6 @@ export interface EngineSurface {
   txn: (op: string, payload?: unknown) => Promise<unknown>
   preset: (op: string, payload?: unknown) => Promise<unknown>
   worker: WorkerView
-  job: JobView
   launchBlender: (o?: unknown) => unknown
   sceneEpoch: () => Promise<unknown>
   renderFlag: () => unknown
@@ -79,8 +68,13 @@ export interface EngineSurface {
   protocol: () => Promise<unknown>
   doctor: () => Promise<unknown>
   status: () => Promise<unknown>
-  act: (code: unknown, timeoutMs?: number, file?: unknown) => Promise<unknown>
-  cmd: (name: unknown, params?: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>
+  act: (code: unknown, timeoutMs?: number, file?: unknown, instanceId?: string) => Promise<unknown>
+  cmd: (
+    name: unknown,
+    params?: Record<string, unknown>,
+    timeoutMs?: number,
+    instanceId?: string,
+  ) => Promise<unknown>
   commands: () => Promise<unknown>
   loopStart: (spec: unknown) => Promise<unknown>
   loopStatus: (history?: number) => Promise<unknown>
@@ -89,15 +83,20 @@ export interface EngineSurface {
   loopBoard: (limit?: number, groups?: boolean) => Promise<unknown>
   loopExport: (opts?: Record<string, unknown>) => Promise<unknown>
   loopHelp: () => Promise<unknown>
-  frameArea: (areaIndex?: number) => Promise<unknown>
+  frameArea: (areaIndex?: number, instanceId?: string, maxSize?: number) => Promise<unknown>
   perf: (op: string, payload?: unknown) => Promise<unknown>
   opt: (op: string, payload?: unknown) => Promise<unknown>
-  frame: (maxSize?: number) => Promise<unknown>
-  view: (spec?: Record<string, unknown>) => Promise<unknown>
+  frame: (maxSize?: number, instanceId?: string) => Promise<unknown>
+  view: (spec?: Record<string, unknown>, instanceId?: string) => Promise<unknown>
   hostSceneItems: (spec?: Record<string, unknown>) => Promise<unknown>
+  /** vision worker / DNN 配置 / Python 安装器（assemble.ts 注入）。 */
+  vision?: EngineVisionDeps
 }
 
-import { assembleEngine, createEngineContext } from './assemble.js'
+import { createEngineContext } from './context.js'
+import { assembleEngine } from './assemble.js'
+import type { EngineDepsInput } from './context.js'
+import type { EngineVisionDeps } from '../engine-api/index.js'
 
 /**
  * 装配引擎。参数只有 opts.address（addon 地址覆盖）。
@@ -105,8 +104,8 @@ import { assembleEngine, createEngineContext } from './assemble.js'
  * 保证闭包共享同一份 addon / metrics / ledger / jobs。
  */
 
-export function createEngine(opts: EngineOptions = {}): EngineSurface {
-  const ctx = createEngineContext(opts)
+export function createEngine(opts: EngineOptions = {}, deps: EngineDepsInput = {}): EngineSurface {
+  const ctx = createEngineContext({ ...opts, ...deps })
   const { surface, trajectory } = assembleEngine(ctx)
   return trajectory.withTrajectory(surface) as EngineSurface
 }

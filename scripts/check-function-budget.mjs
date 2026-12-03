@@ -61,7 +61,7 @@ const CLASSES = [
     id: 'generated-catalog',
     owner: 'catalog',
     description:
-      'Catalog data builders generated or derived from a config source; AUTO-GENERATED sources themselves are skipped and validated by check:routes.',
+      'Catalog data builders generated or derived from a config source; AUTO-GENERATED sources themselves are skipped and validated by the routes gate row.',
   },
   {
     id: 'orchestration',
@@ -317,7 +317,8 @@ function checkEntry(entry) {
 const tsFiles = []
 walk(path.join(ROOT, 'src'), ['.ts'], tsFiles)
 walk(path.join(ROOT, 'runtime'), ['.ts'], tsFiles)
-// Generated sources are derived from config/routing.json, validated by check:routes,
+walk(path.join(ROOT, 'shared'), ['.ts'], tsFiles)
+// Generated sources are derived from contracts/source/dispatch.json, validated by the routes gate row,
 // and are not hand-authored production code; they stay out of the budget and the ledger.
 const isGeneratedSource = (file) => {
   try {

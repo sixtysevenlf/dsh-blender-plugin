@@ -15,9 +15,9 @@ from support import PREFIX, chk
 
 def t_pipeline():
     # S5 流水线：工件注册表 + @引用 + 逐步回执 + 失败即停（让 op 真正配合）
-    p = getattr(U.K, "dsh_pipe_api", None)
+    p = U.api("core.pipeline")
     if p is None:
-        raise RuntimeError("模块没注入：K.dsh_pipe_api（preload 里加 pipeline）")
+        raise RuntimeError("模块没注入：core.pipeline（preload 里加 pipeline）")
     st = p("selftest", {})
     chk("流水线自检（工件存取 / @引用含点路径 / 嵌套 / 失败即停）", bool(st.get("ok")), st.get("evidence"))
     p("clear", {})
@@ -45,8 +45,8 @@ def t_pipeline():
 
 def t_refs_single_op():
     # S5-b：**单发 op** 也能用 @引用（不只是 pipe_run）—— 工件由 pipe_put 存，单步调用时解析
-    p = getattr(U.K, "dsh_pipe_api", None)
-    v = getattr(U.K, "dsh_vehicle_api", None)
+    p = U.api("core.pipeline")
+    v = U.api("assembly.vehicle")
     if p is None or v is None:
         raise RuntimeError("需要 pipe + vehicle 模块")
     p("clear", {})

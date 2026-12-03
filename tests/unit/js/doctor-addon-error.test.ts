@@ -9,10 +9,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { addonErrorDiagnosis, createDoctorApi } from '../../../runtime/core/engine-api/doctor.js'
+import { testConfig } from '../../helpers/config.js'
 import type { EngineApiDeps } from '../../../runtime/core/engine-api/index.js'
 
 function fakeE(send: (type: string, params?: unknown, timeoutMs?: number) => Promise<unknown>) {
   return {
+    config: testConfig(),
     LEDGER: '/tmp/ledger.json',
     RESULTS_DIR: '/tmp/results',
     SESSION_NAME: 'unit-test',

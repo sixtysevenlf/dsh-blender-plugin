@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "python-api-audit-selftest",
+      "kind": "behavior",
+      "address": "core.audit",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "audit_selftest reads bpy.data.meshes, which the contract bpy stub does not provide"
+    },
+    {
+      "id": "python-api-motion-selftest",
+      "kind": "behavior",
+      "address": "core.motion",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "motion selftest hits NameError: name 'traceback' is not defined"
+    },
+    {
+      "id": "python-api-view-dispatch",
+      "kind": "behavior",
+      "address": "render.view",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "render.view exports a bare Api table without a dispatch entry, so help/selftest/unknown-op calls raise KeyError('dispatch')"
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/js/check-git-hygiene.test.ts",
+      "rule": "unit/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-git-hygiene.mjs --json --root utf8",
+      "lines": [31]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/js/client-dnn.test.ts",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads src/client/index.js",
+      "lines": [6]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/behavior-matrix.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns scripts/check-behavior-matrix.mjs --release --matrix utf8 ignore pipe pipe",
+      "lines": [21, 39, 62]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/boundary-governance.test.ts",
+      "rule": "contract/no-literal-count",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "literal count 3; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [28]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/boundary-governance.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [67]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/command-contract.test.ts",
+      "rule": "contract/no-literal-count",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "literal count 25; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [43, 46, 47, 49, 98, 104, 140]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/command-contract.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [23, 29, 30, 31, 32, 33]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/description-budget.test.ts",
+      "rule": "contract/no-literal-count",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "literal count 6; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [81, 82]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/description-budget.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [54, 88, 98]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/doc-paths-gates.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-doc-paths.mjs --json --root utf8",
+      "lines": [54]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/exceptions-registry.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-exceptions.mjs --json --root utf8",
+      "lines": [25]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/function-budget-registry.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-function-budget.mjs --root --json utf8",
+      "lines": [96]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/gateway-addon-boundary.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [16]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-plan-ids.mjs --json --root utf8",
+      "lines": [96]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
+      "rule": "contract/no-literal-count",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "literal count 0; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [
+        120, 127, 134, 136, 143, 145, 147, 151, 153, 167, 186, 211, 218, 222, 225, 233, 241, 243
+      ]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/plan-ids-gates.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [235]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/ports-gate.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-ports.mjs --root utf8",
+      "lines": [18]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/py-versions.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [54, 70, 89, 97, 106]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/python-static-scope.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-python-static.mjs --scope-only D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin utf8",
+      "lines": [11]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/python-static-scope.test.ts",
+      "rule": "contract/no-literal-count",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "literal count 0; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [21, 27]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/python-static-scope.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2d-blender per design disposition rule 2",
+      "lines": [34]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/routes-generated.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-routes.mjs --json --root D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin utf8",
+      "lines": [36, 132]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/runtime-fingerprint.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [49, 64]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/security.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "still matches tests/unit/js/contract/security.test.ts [contract/no-source-text] lines 23,144,146: the test scans addon ui/install.py for subprocess/shell usage; the B app slice removed the leaseGate assertion but this addon scan remains, owned by alpha-2d-blender per design disposition rule 4",
+      "lines": [23, 144, 146]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/surface-fit.test.ts",
+      "rule": "contract/no-source-text",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads source text blender/python/dsh_blender_runtime/geometry/surface/__init__.py; owned by alpha-2e-host-release per design disposition rule 3",
+      "lines": [14, 23]
+    },
+    {
+      "kind": "layer",
+      "layer": "contract",
+      "file": "tests/unit/js/contract/tsconfig-layout.test.ts",
+      "rule": "contract/no-gate-spawn",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-tsconfig-layout.mjs --root utf8",
+      "lines": [32]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/js/worker-exe-guard.test.ts",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads runtime/execution/workers/worker-start.ts",
+      "lines": [178]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_addon_panel_handshake.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/addon/dsh_blender_bridge/ui/panels/index.py",
+      "lines": [16]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_engine_compat.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads runtime/paths.ts",
+      "lines": [46, 54]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_generator_dispatch.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/core/kit.py",
+      "lines": [40]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_modules_registry.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads runtime/paths.ts",
+      "lines": [21, 116, 138]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_offline_bootstrap.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/core/offline_bootstrap.py",
+      "lines": [33]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_private_import_contract.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads config/exceptions.json",
+      "lines": [44]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_python_layers.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/assembly/assembly_impl/common.py",
+      "lines": [54, 57]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_qc_dispatch_pure.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/core/kit.py",
+      "lines": [36]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_qc_render_loader.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/render/qc_impl/api.py",
+      "lines": [17]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_qc_render_selftest_imports.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
+      "lines": [28, 33]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_runtime_layout.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2e-host-release",
+      "expires": "2027-06-30",
+      "reason": "reads runtime/paths.ts",
+      "lines": [20, 230, 234]
+    },
+    {
+      "kind": "layer",
+      "layer": "unit",
+      "file": "tests/unit/python/test_surface_fit_contract.py",
+      "rule": "unit/no-repo-source",
+      "owner": "alpha-2d-blender",
+      "expires": "2027-06-30",
+      "reason": "reads blender/python/dsh_blender_runtime/geometry/surface/__init__.py",
+      "lines": [29]
+    }
+  ]
+}

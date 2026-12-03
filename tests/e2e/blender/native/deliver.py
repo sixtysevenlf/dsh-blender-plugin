@@ -52,11 +52,11 @@ def test_deliver(ctx):
     outdir = str(ctx.test_dir).replace("\\", "/")
     os.makedirs(outdir, exist_ok=True)
 
-    api, K = _api("dsh_deliver_api", "deliver")
+    api, K = _api("export.deliver")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
                                         "failures": [{"name": "load_deliver_api",
-                                                      "detail": "K.dsh_deliver_api 缺失且 runtime_dir 下没有 deliver.py"}],
+                                                      "detail": "dsh_blender_runtime.export.deliver 缺失且 runtime_dir 下没有 deliver.py"}],
                                         "hint": "用 preload='deliver' 跑"}, ensure_ascii=False))
         return
     print("DELIVER_SELFTEST version=%s outdir=%s blender=%s" % (api.get("version"), outdir, bpy.app.version_string))

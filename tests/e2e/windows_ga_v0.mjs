@@ -35,7 +35,7 @@ const option = (name) => {
   const index = argv.indexOf(name)
   return index >= 0 ? argv[index + 1] : ''
 }
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const exe = path.resolve(
   option('--blender') ||
     process.env.DSH_BLENDER_EXE ||
@@ -223,8 +223,10 @@ process.env.TEMP = tempDir
 process.env.TMP = tempDir
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
-const { createGatewayApp } = await import('../../lib/runtime/gateway/app.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
+const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
+const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 
 const caller = (suffix) => ({
   hostId: 'ga-host',
@@ -234,7 +236,12 @@ const caller = (suffix) => ({
   displayName: 'GA ' + suffix,
 })
 const callers = [caller('a'), caller('b')]
-const app = createGatewayApp({ port })
+const app = buildGatewayApp({
+  runtime: createRuntimeEnv(),
+  port,
+  host: '127.0.0.1',
+  homeLayout: ensureHomeLayout(),
+})
 const started = []
 const gpu = []
 let done = false
@@ -329,10 +336,8 @@ const tagged = (text, tag) => {
 }
 
 try {
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject)
-    app.server.listen(port, '127.0.0.1', () => resolve(true))
-  })
+  const startResult = await app.start()
+  if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const capability = app.sessionRegistry.display()
   record(
@@ -348,14 +353,10 @@ try {
 
   const startAt = Date.now()
   const results = await Promise.all(
-    callers.map(async (who) => {
-      const consent = app.sessionRegistry.issueConsent(who)
-      if (!consent.ok) return { ok: false, code: 'consent_failed' }
-      return {
-        who,
-        started: await app.sessionRegistry.start(who, { consentToken: consent.consentToken }),
-      }
-    }),
+    callers.map(async (who) => ({
+      who,
+      started: await app.sessionRegistry.start(who),
+    })),
   )
   const startMs = Date.now() - startAt
   for (const item of results) {

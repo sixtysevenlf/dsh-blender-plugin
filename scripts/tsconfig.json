@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": [
+    "check-coverage.mjs",
+    "coverage-base.mjs",
+    "coverage-diff.mjs",
+    "check-structure.mjs",
+    "check-behavior-matrix.mjs",
+    "gate.mjs",
+    "checks/release-consistency.mjs",
+    "checks/workflow-coverage.mjs",
+    "checks/test-layers.mjs",
+    "checks/old-paths.mjs",
+    "check-blender-extension.mjs",
+    "stage-win-helper.mjs"
+  ]
+}

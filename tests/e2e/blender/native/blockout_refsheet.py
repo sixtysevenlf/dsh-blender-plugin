@@ -12,6 +12,7 @@ import time
 
 import bpy
 import numpy as np
+from support_api import api_of  # 3.1：K.api 地址访问
 
 OKS, FAILS = [], []
 _CTX = None
@@ -76,8 +77,8 @@ def test_blockout_refsheet(ctx):
     _CTX = ctx
     K = ctx.K
     t_start = time.perf_counter()
-    api = getattr(K, "dsh_blockout_api", None)
-    check("K.dsh_blockout_api 已注册", api is not None, "preload 要带 blockout")
+    api = api_of(K, "geometry.blockout")
+    check("dsh_blender_runtime.geometry.blockout 已注册", api is not None, "preload 要带 blockout")
     if api is None:
         return finish(t_start, api)
     h = api("help", {})

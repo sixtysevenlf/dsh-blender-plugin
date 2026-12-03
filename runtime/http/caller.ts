@@ -4,11 +4,8 @@
 // subagents of each). These headers let it attribute ownership, scope grants,
 // job ownership, and presence without trusting payload fields.
 
-import { AsyncLocalStorage } from 'node:async_hooks'
 import type { IncomingMessage } from 'node:http'
 import type { CallerIdentity } from '../core/sessions/types.js'
-
-const CALLER_CTX = new AsyncLocalStorage<CallerIdentity>()
 
 function header(req: IncomingMessage, name: string): string {
   const raw = req.headers[name]
@@ -32,13 +29,4 @@ export function callerFromRequest(req: IncomingMessage): CallerIdentity | null {
     turnId: header(req, 'x-dsh-turn-id') || undefined,
     displayName: header(req, 'x-dsh-display-name') || undefined,
   }
-}
-
-export function currentCaller(): CallerIdentity | null {
-  return CALLER_CTX.getStore() || null
-}
-
-export function runWithCaller<T>(caller: CallerIdentity | null, fn: () => T): T {
-  if (!caller) return fn()
-  return CALLER_CTX.run(caller, fn)
 }

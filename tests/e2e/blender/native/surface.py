@@ -8,31 +8,16 @@ ctx.test_dir, and the archived main_safe/HEADLESS/sys.exit tail is gone.
 
 import json
 import math
-import os
-import sys
-
-HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-RT = os.path.normpath(os.path.join(HERE, "..", "runtime"))
+from support_api import ensure_kernel  # 3.1：K.api 地址访问
 
 
 def _ensure_kernel():
-    import types
-    K = sys.modules.get("dsh_rt_kernel")
-    if K is None:
-        K = types.ModuleType("dsh_rt_kernel")
-        sys.modules["dsh_rt_kernel"] = K
-    if getattr(K, "dsh_surface_api", None) is not None:
-        return K
-    for nm in ("kit.py", "surface.py"):
-        p = os.path.join(RT, nm)
-        with open(p, "r", encoding="utf-8") as fh:
-            src = fh.read()
-        exec(compile(src, p, "exec"), {"__name__": nm[:-3], "__file__": p})
-    return sys.modules["dsh_rt_kernel"]
+    """preload 已注入就用现成的；否则从包根自举（3.1：K.api 地址访问）。"""
+    return ensure_kernel(["geometry.surface"])
 
 
 K = _ensure_kernel()
-API = getattr(K, "dsh_surface_api", None)
+API = K.api("geometry.surface")
 
 
 def call(op, *args, **kw):
@@ -45,7 +30,7 @@ def call(op, *args, **kw):
 def _safe(op, *args, **kw):
     try:
         if API is None:
-            return {"ok": False, "error": "K.dsh_surface_api 不存在"}
+            return {"ok": False, "error": "dsh_blender_runtime.geometry.surface 不存在"}
         return call(op, *args, **kw)
     except Exception as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300])}
@@ -123,7 +108,7 @@ def test_surface(ctx):
     global _CTX
     _CTX = ctx
     if API is None:
-        return {"ok": False, "error": "K.dsh_surface_api 不存在（preload 带 surface）", "evidence": EVID}
+        return {"ok": False, "error": "dsh_blender_runtime.geometry.surface 不存在（preload 带 surface）", "evidence": EVID}
     user_before = sorted(str(o.name) for o in bpy.data.objects
                          if not str(o.name).startswith("__surface_eval_"))
     prev_scale = float(bpy.context.scene.unit_settings.scale_length)

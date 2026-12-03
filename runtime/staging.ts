@@ -6,8 +6,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { wslPathShared, wslToWin } from './config.js'
-import { WIN_TMP, WSL_TMP, PY_ROOT, blenderJoin } from './paths.js'
+import { wslPathShared } from './config/probe.js'
+import { wslToWin } from './config/platform.js'
+import type { RuntimePaths } from './app-context.js'
 import { errorMessage } from './core/json.js'
 
 /**
@@ -50,23 +51,58 @@ interface StagingCandidate {
   win: string | null
   label: string
 }
-export function writeHeadlessScript(code: string): {
+/** Why the script landed where it did; a substitution must explain itself. */
+function stagingNote(
+  substituted: boolean,
+  requested: string,
+  requestedWhy: string,
+  used: string,
+  sh: { shared: boolean | null; why: string },
+): string {
+  if (!substituted) return 'workDir 共享性检查通过（' + sh.why + '）'
+  return (
+    'workDir ' +
+    requested +
+    ' 在 Windows 侧不保证可见（' +
+    requestedWhy +
+    '）→ 本次脚本改落 ' +
+    used +
+    '（shared=' +
+    String(sh.shared) +
+    '，' +
+    sh.why +
+    '）；无头脚本必须放在 Blender 读得到的地方'
+  )
+}
+
+export function writeHeadlessScript(
+  code: string,
+  paths: RuntimePaths,
+): {
   wsl: string
   win: string
   staging: StagingInfo
 } {
   const name = headlessScriptName()
-  const requested = WSL_TMP
+  const requested = paths.WSL_TMP
   const reqShared = wslPathShared(requested)
-  // 候选：请求的 workDir（判为不可共享时降级）→ 用户 home（发行版根文件系统，Windows 可见）→ 包内 tmp
-  const wanted = { dir: requested, win: blenderJoin(WIN_TMP, name), label: 'workDir' }
+  // 候选：请求的 workDir（判为不可共享时降级）→ 用户 home（发行版根文件系统，Windows 可见）→ OS 临时目录
+  const wanted = {
+    dir: requested,
+    win: paths.blenderJoin(paths.WIN_TMP, name),
+    label: 'workDir',
+  }
   const homeTmp = {
     dir: path.join(os.homedir(), '.dsh', 'dsh-blender-rt'),
     win: null,
     label: 'fallback:home',
   }
-  const pkgTmp = { dir: path.join(PY_ROOT, 'tmp'), win: null, label: 'fallback:pkg' }
-  const cands = reqShared.shared === false ? [homeTmp, pkgTmp, wanted] : [wanted, homeTmp, pkgTmp]
+  const osTmp = {
+    dir: path.join(os.tmpdir(), 'dsh-blender-rt'),
+    win: null,
+    label: 'fallback:tmpdir',
+  }
+  const cands = reqShared.shared === false ? [homeTmp, osTmp, wanted] : [wanted, homeTmp, osTmp]
   const errs: string[] = []
   const tryWrite = (c: StagingCandidate): { wsl: string; win: string; staging: StagingInfo } => {
     fs.mkdirSync(c.dir, { recursive: true })
@@ -87,19 +123,7 @@ export function writeHeadlessScript(code: string): {
         usedWhy: sh.why,
         label: c.label,
         substituted: substituted,
-        note: substituted
-          ? 'workDir ' +
-            requested +
-            ' 在 Windows 侧不保证可见（' +
-            reqShared.why +
-            '）→ 本次脚本改落 ' +
-            c.dir +
-            '（shared=' +
-            String(sh.shared) +
-            '，' +
-            sh.why +
-            '）；无头脚本必须放在 Blender 读得到的地方'
-          : 'workDir 共享性检查通过（' + sh.why + '）',
+        note: stagingNote(substituted, requested, reqShared.why, c.dir, sh),
       },
     }
   }

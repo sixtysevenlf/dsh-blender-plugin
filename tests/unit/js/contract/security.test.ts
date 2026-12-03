@@ -9,7 +9,7 @@ import {
   headlessLogNames,
   noInputFileWarning,
   validateFileOpt,
-} from '../../../../runtime/file_guard.js'
+} from '../../../../shared/platform/file-guard.js'
 import { pkgPath } from '../../../helpers/pkg'
 
 function readTree(dir: string, ext: string): string {
@@ -25,7 +25,7 @@ function readTree(dir: string, ext: string): string {
     })
     .join('\n')
 }
-const addonRoot = pkgPath('extension', 'dsh_blender_bridge')
+const addonRoot = pkgPath('blender', 'addon', 'dsh_blender_bridge')
 const addonSource = readTree(addonRoot, '.py')
 function listTree(dir: string, ext: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -35,7 +35,6 @@ function listTree(dir: string, ext: string): string[] {
   })
 }
 const addonFiles = listTree(addonRoot, '.py')
-const serverSource = readTree(pkgPath('runtime', 'http'), '.ts')
 const indexSource = readTree(pkgPath('src'), '.ts')
 
 describe('file= parameter guard', () => {
@@ -150,16 +149,16 @@ describe('archive and lease security boundaries', () => {
   })
 
   it('keeps write routes behind the lease gate while read-only ops bypass it', () => {
-    expect(serverSource).toContain('function leaseGate(payload')
-    expect(serverSource).toContain("error: 'leased'")
-    expect(serverSource).toContain('const gate = leaseGate(payload)')
-    expect(serverSource).toContain(
-      "const gate = isReadOnly('/loop', op) ? null : leaseGate(payload)",
-    )
-    expect(serverSource).toContain(
-      "const gate = isReadOnly('/plan', op) ? null : leaseGate(payload)",
-    )
-    expect(serverSource).toContain("'/plan': PLAN_READ_ONLY_OPS")
+    const middleware = fs.readFileSync(pkgPath('runtime', 'http', 'middleware.ts'), 'utf8')
+    const leaseStore = fs.readFileSync(pkgPath('runtime', 'http', 'lease-store.ts'), 'utf8')
+    expect(leaseStore).toContain("error: 'leased'")
+    expect(middleware).toContain('PLAN_SESSION_READ_OPS')
+    expect(middleware).toContain("spec.opPolicy === 'cmd'")
+    expect(middleware).toContain('COMMAND_CATALOG[op]?.access')
+    expect(middleware).toContain('args.dry_run === true')
+    expect(middleware).toContain('readOnly,')
+    expect(middleware).toContain('payload.isolated === true')
+    // Handlers no longer carry their own gate or caller lookup.
   })
 
   it('does not use a shell for backend process control', () => {

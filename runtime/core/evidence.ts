@@ -1,11 +1,12 @@
 // 版本/指纹自证、路径审计、场景卫生审计。ENGINE_SELF 指向 runtime/engine.ts 门面。
 // @imports
 import fs from 'node:fs'
-import { IS_MAC, PKG_ROOT } from '../config.js'
+import { IS_MAC } from '../config/platform.js'
+import { resolvePkgRoot } from '../config/defaults.js'
 import { createHash } from 'node:crypto'
 import { catalogFingerprint, probeDiskCatalog } from '../catalog/index.js'
 import type { DiskCatalog } from '../catalog/index.js'
-import { pyModuleFile, pyModuleNames } from '../paths.js'
+import type { RuntimePaths } from '../app-context.js'
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +15,10 @@ import { errorMessage, errorCode } from './json.js'
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PLUGIN_VERSION: string | null = (() => {
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8')) as {
+    const pkgRoot = resolvePkgRoot(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
+    )
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8')) as {
       version?: string
     }
     return typeof pkg.version === 'string' ? pkg.version : null
@@ -109,12 +113,12 @@ const ENGINE_SELF: EngineSelf = (() => {
 /**
  * 按内容哈希（不是 size+mtime）—— 缓存键仍然是 (size, mtime) 以省 IO，但**返回的是内容指纹**。
  *
- * 键集合保持不变：Python 资产仍用旧的扁平模块名 `<name>.py` 作键，但实现文件
- * 一律按 `runtime/py/modules.json` 清单解析（现在没有扁平 shim，generator / uv_tools
+ * 键集合保持不变：Python 资产仍用模块名 `<name>.py` 作键，但实现文件一律按
+ * `blender/python/dsh_blender_runtime/modules.json` 清单解析（现在没有扁平 shim，generator / uv_tools
  * 也在 geometry 领域包），不会随目录里有没有 shim 而漂移。
  */
 const _fpCache = new Map<string, { key: string; hash: string }>()
-function runtimeFingerprint(): Record<string, string> {
+function runtimeFingerprint(paths: RuntimePaths): Record<string, string> {
   const out: Record<string, string> = {}
   const add = (p: string, key: string): void => {
     const st = fs.statSync(p)
@@ -132,8 +136,8 @@ function runtimeFingerprint(): Record<string, string> {
       if (!/\.(js|ts)$/.test(f) || /\.d\.ts$/.test(f)) continue
       add(path.join(RUNTIME_DIR, f), f)
     }
-    // Python 实现：唯一清单 runtime/py/modules.json；键名沿用旧扁平文件名（<name>.py）。
-    for (const name of pyModuleNames()) add(pyModuleFile(name), name + '.py')
+    // Python 实现：唯一清单 blender/python/dsh_blender_runtime/modules.json；键名沿用模块名（<name>.py）。
+    for (const name of paths.pyModuleNames()) add(paths.pyModuleFile(name), name + '.py')
   } catch (e) {
     /* ignore */
   }

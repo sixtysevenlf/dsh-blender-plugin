@@ -1,31 +1,15 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
 import { errorMessage, errorCode, errorField } from '../../core/json.js'
 // HTTP 路由 /headless：同步无头
 export function createHeadlessRoutes(E: HttpRouteDeps) {
-  const { engine, json, leaseGate, pushRtt, readBody, stats, streamJson } = E
+  const { engine, pushRtt, stats } = E
   return {
-    async headless(
-      req: IncomingMessage,
-      res: ServerResponse,
-      _url: URL,
-      _p: string,
-    ): Promise<void> {
-      const raw = await readBody(req)
-      let payload: Record<string, unknown> = {}
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
-      const gate = leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
+    async headless(ctx: RequestContext): Promise<void> {
+      const payload = ctx.payload
       const t0 = Date.now()
       stats.headless++
-      await streamJson(res, async () => {
+      await ctx.stream(async () => {
         try {
           const out = await engine.headless(payload)
           stats.lastHeadlessMs = Date.now() - t0

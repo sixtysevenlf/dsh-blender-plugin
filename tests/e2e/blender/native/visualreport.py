@@ -12,6 +12,7 @@ import time
 
 import bpy
 import numpy as np
+from support_api import api_of  # 3.1：K.api 地址访问
 
 OKS, FAILS = [], []
 SEQ = [0]
@@ -83,12 +84,12 @@ def test_visualreport(ctx):
     _CTX = ctx
     K = ctx.K
     t_start = time.perf_counter()
-    api = getattr(K, "dsh_visualreport_api", None)
-    check("K.dsh_visualreport_api 已注册", api is not None, "preload 要带 visualreport")
+    api = api_of(K, "render.visualreport")
+    check("dsh_blender_runtime.render.visualreport 已注册", api is not None, "preload 要带 visualreport")
     if api is None:
         return finish(t_start)
-    qc_on = hasattr(K, "dsh_qc_api")
-    img_on = hasattr(K, "dsh_img_api")
+    qc_on = (api_of(K, "render.qc") is not None)
+    img_on = (api_of(K, "render.imgtools") is not None)
 
     # ── A. op 面
     h = api("help", {})

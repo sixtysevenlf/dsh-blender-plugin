@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
-import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
-  CFG,
   IS_MAC,
-  IS_WSL,
-  PATHS,
   blenderUsesWindowsPaths,
-  describeConfig,
   detectWsl,
+  isWsl,
   winToWsl,
   wslToWin,
-} from '../../../runtime/config.js'
+} from '../../../runtime/config/platform.js'
+import { describeConfig } from '../../../runtime/config/load.js'
 import { PATH_GUARD } from '../../../runtime/engine.js'
-import { PATH_HELPERS, WIN_TMP, WSL_TMP, blenderJoin } from '../../../runtime/paths.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
+
+const CONFIG = createRuntimeEnv().config
+const IS_WSL = isWsl()
+const RUNTIME_PATHS = createRuntimeEnv().paths
+const { ENV_SETTINGS, PATHS, WIN_TMP, WSL_TMP } = RUNTIME_PATHS
+const blenderJoin = RUNTIME_PATHS.blenderJoin
 import { pkgPath } from '../../helpers/pkg'
 
 // issue #11 / #32 / #33: the plug-in was written for "WSL + Windows Blender".
@@ -109,7 +112,7 @@ describe('current platform branch', () => {
   } else if (IS_WSL) {
     it('keeps UNC and /mnt drive mapping on WSL', () => {
       expect(wslToWin('/home/x/f.png')).toBe(
-        '\\\\wsl.localhost\\' + String((CFG as any).distro) + '\\home\\x\\f.png',
+        '\\\\wsl.localhost\\' + String((CONFIG as any).distro) + '\\home\\x\\f.png',
       )
       expect(wslToWin('/mnt/d/a/b.py')).toBe('D:\\a\\b.py')
     })
@@ -126,10 +129,12 @@ describe('current platform branch', () => {
 
 describe('source guards (WSL/Windows branches still exist)', () => {
   it('keeps the UNC and /mnt mappings and the WSL detection fallback', () => {
-    const config = read('runtime/config.ts')
+    const config = read('runtime/config/platform.ts')
     expect(config).toContain('wsl.localhost')
     expect(config).toContain('^\\/mnt\\/([a-z])\\/')
-    expect(/if\s*\(!IS_WSL\)\s*return\s*s\b/.test(config)).toBe(true)
+    // `wsl` is now an injectable parameter (default isWsl()); the early return
+    // still guards the non-WSL path.
+    expect(/if\s*\(!(?:isWsl\(\)|wsl)\)\s*return\s*s\b/.test(config)).toBe(true)
     expect(config).toContain('WSL_INTEROP')
     expect(config).toContain('/proc/version')
     // v3.0.6：Windows/PATH 探测整段拆到 runtime/blender-detect.ts（4.6 起
@@ -138,21 +143,26 @@ describe('source guards (WSL/Windows branches still exist)', () => {
     expect(detect).toContain('Blender Foundation')
     expect(detect).toContain('where.exe')
   })
-  it('keeps the WSL path-helper rewrite', () => {
-    const source = read('runtime/paths.ts') + NL + read('runtime/proc_env.ts')
+  it('keeps the WSL path-helper rewrite (now a real module)', () => {
+    // 3.1：135 行 Python 从 paths.ts 的字符串搬到 blender/python/dsh_blender_runtime/_paths_live.py ——
+    // 判据仍是两个分支：/mnt/<d> → <D>:\，其余绝对路径 → UNC。
+    const source =
+      read('blender/python/dsh_blender_runtime/_paths_live.py') + NL + read('runtime/proc_env.ts')
     expect(source).toContain('WSLENV')
     expect(source).toContain('startswith("/mnt/")')
+    expect(source).toContain('wsl.localhost')
   })
 })
 
 describe('macOS branch (runs only on macOS)', () => {
   it.skipIf(!IS_MAC)('keeps workDir persistent and disables PATH_GUARD', () => {
-    const wd = String((CFG as any).workDirWsl)
+    const wd = String((CONFIG as any).workDirWsl)
     expect(wd.startsWith(os.tmpdir())).toBe(false)
-    expect((CFG as any).workDirWin).toBe(wd)
-    expect(describeConfig({}).distro).toBeNull()
+    expect((CONFIG as any).workDirWin).toBe(wd)
+    expect(describeConfig(CONFIG, {}).distro).toBeNull()
     expect(PATH_GUARD).toBe('')
-    expect(PATH_HELPERS).toContain('if True: return str(p)')
+    // 3.1：路径事实走会话 settings（`_paths_live`），不再有 PATH_HELPERS 字符串。
+    expect(ENV_SETTINGS.os).toBe('macos')
     expect(WIN_TMP.startsWith('/')).toBe(true)
     expect(WSL_TMP.startsWith('/')).toBe(true)
     expect(blenderJoin(wd, 'frame.png').includes('\\')).toBe(false)
@@ -169,21 +179,16 @@ describe('macOS branch (runs only on macOS)', () => {
     // environment gaps must fail loudly (and be rerun), never become a
     // silent green. A macOS runner without python3/python is an environment error.
     const python = pythonAvailable()
-    expect(python, 'macOS PATH_HELPERS probe needs python3 or python on PATH').not.toBeNull()
-    const probe = path.join(os.tmpdir(), 'dsh_mac_paths_probe.py')
-    fs.writeFileSync(probe, PATH_HELPERS, 'utf8')
+    expect(python, 'macOS _paths_live probe needs python3 or python on PATH').not.toBeNull()
     const driver = [
       'import sys, types, json',
-      "bpy = types.ModuleType('bpy')",
-      "bpy.data = types.SimpleNamespace(filepath='/Users/someone/projects/scene.blend')",
-      "sys.modules['bpy'] = bpy",
-      'class KMod: pass',
-      'K = KMod()',
-      "ns = {'bpy': bpy, 'K': K}",
-      'exec(compile(open(' + JSON.stringify(probe) + ').read(), "ph.py", "exec"), ns)',
-      "wp, wl, bd = ns['_dsh_win_path'], ns['_dsh_wsl_path'], ns['_dsh_blend_path']",
+      'sys.path.insert(0, ' + JSON.stringify(pkgPath('py')) + ')',
+      'from dsh_blender_runtime import _paths_live as P',
+      "P.configure({'os': 'macos', 'distro': 'macOS', 'home': '/Users/someone'})",
+      "K = types.ModuleType('dsh_rt_kernel')",
+      'P.install(K)',
       "cases = ['/Users/someone/projects/out.png', '/abs/x.py', 'rel/script.py']",
-      "print(json.dumps({'win': {c: wp(c) for c in cases}, 'wsl': {c: wl(c) for c in cases}, 'blend': bd('rel/script.py')}))",
+      "print(json.dumps({'win': {c: P.win_path(c) for c in cases}, 'wsl': {c: P.wsl_path(c) for c in cases}, 'blend': P.blend_path('rel/script.py')}))",
     ].join(NL)
     const r = spawnSync(python as string, ['-c', driver], { encoding: 'utf8', timeout: 30000 })
     expect(r.status, String(r.stderr)).toBe(0)
@@ -192,5 +197,50 @@ describe('macOS branch (runs only on macOS)', () => {
     expect(out.blend).toBe('/Users/someone/projects/rel/script.py')
     expect(out.win['/Users/someone/projects/out.png']).toBe('/Users/someone/projects/out.png')
     expect(out.wsl['/Users/someone/projects/out.png']).toBe('/Users/someone/projects/out.png')
+  })
+})
+
+// issue #94: the Blender process may run on another OS than the host (WSL host +
+// Windows Blender). The one place a path crosses into Python is the package root
+// handed to `--python-expr`; it must be the same host→Blender mapping the rest of
+// the runtime uses, and a wrong address must fail on the host side.
+describe('module loading uses the Blender-side package root (issue #94)', () => {
+  it('emits sys.path + import with the mapped root for one or many addresses', async () => {
+    const { createPySource } = await import('../../../runtime/kernel/python-source.js')
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
+    const { blenderPath } = await import('../../../runtime/config/platform.js')
+    const { pyImportExpr, pyPreloadExpr } = createPySource({
+      pyRoot: PY_ROOT,
+      blenderExe: null,
+      isWsl: false,
+    })
+    const expr = pyImportExpr('core.perf')
+    expect(expr).toContain(
+      'sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT, null, false)) + ')',
+    )
+    expect(expr).toContain('import dsh_blender_runtime.core.perf')
+    expect(pyPreloadExpr(['render.qc', 'render.qc_render'])).toContain(
+      'import dsh_blender_runtime.render.qc, dsh_blender_runtime.render.qc_render',
+    )
+  })
+
+  it('rejects bare names and _impl addresses with the address table', async () => {
+    const { createPySource } = await import('../../../runtime/kernel/python-source.js')
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
+    const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
+    expect(() => pyImportExpr('qc')).toThrow(/<domain>\.<module>/)
+    expect(() => pyImportExpr('render.qc_impl')).toThrow(/实现包/)
+    expect(() => pyImportExpr('render.nope')).toThrow(/未知的 Python 模块地址/)
+    expect(() => pyImportExpr('core.kit')).toThrow(/不是地址模块/)
+  })
+
+  it('hands the Python package root to Python in the same form', async () => {
+    const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
+    const { blenderPath } = await import('../../../runtime/config/platform.js')
+    const src = read('runtime/kernel/python-source.ts')
+    expect(src).toContain('JSON.stringify(runtimeDir)')
+    expect(src).toContain('_paths_live.install(K, env=')
+    // Blender 侧看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
+    expect(blenderPath(PY_ROOT, null, false)).toBe(blenderPath(String(PY_ROOT), null, false))
   })
 })

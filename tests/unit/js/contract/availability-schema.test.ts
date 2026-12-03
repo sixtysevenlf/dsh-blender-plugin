@@ -10,16 +10,20 @@ import {
   AVAILABILITY_FALLBACK_KINDS,
   AVAILABILITY_REQUIRED_FIELDS,
   AVAILABILITY_STAGES,
+} from '../../../../shared/protocol/availability.generated.js'
+import {
   availabilityFailure,
   validateAvailabilityEnvelope,
-} from '../../../../src/contracts/availability'
-import { normalizeAvailability } from '../../../../runtime/core/availability.js'
+} from '../../../../shared/protocol/availability.js'
+import { normalizeAvailability } from '../../../../shared/protocol/legacy.js'
 
 const ROOT = path.resolve(__dirname, '../../../..')
-const CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'availability.json'), 'utf8'))
+const CONFIG = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'contracts', 'source', 'availability.json'), 'utf8'),
+)
 
 describe('availability contract', () => {
-  it('keeps the generated constants in step with config/availability.json', () => {
+  it('keeps the generated constants in step with contracts/source/availability.json', () => {
     expect(AVAILABILITY_STAGES).toEqual(CONFIG.stages)
     expect(AVAILABILITY_REQUIRED_FIELDS).toEqual(CONFIG.requiredFields)
     expect(AVAILABILITY_FALLBACK_KINDS).toEqual(CONFIG.fallbackKinds)
@@ -60,7 +64,7 @@ describe('availability contract', () => {
         fallback: { kind: 'unavailable', summary: 'z' },
         evidence: {},
       }),
-    ).toContain('stage is not in config/availability.json: unknown')
+    ).toContain('stage is not in contracts/source/availability.json: unknown')
   })
 
   it('normalizes a legacy route failure into the same envelope', () => {
@@ -94,6 +98,6 @@ describe('availability contract', () => {
         fallback: { kind: 'guess', summary: 'z' },
         evidence: {},
       }),
-    ).toContain('fallback.kind is not in config/availability.json: guess')
+    ).toContain('fallback.kind is not in contracts/source/availability.json: guess')
   })
 })

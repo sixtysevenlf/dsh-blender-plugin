@@ -1,7 +1,5 @@
-// plan/qc/audit 前缀路由（由 config/routing.json 生成表驱动）
-import { WIN_TMP, blenderJoin } from '../../paths.js'
+// plan/qc/audit 前缀路由（由 contracts/source/dispatch.json 生成表驱动）
 import { extractLoop } from '../output/index.js'
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import type { PlanCallDeps } from './index.js'
 import { MAIN_ROUTES, MODULE_ROUTES } from './routes.generated.js'
 import type { GuiRoute } from './routes.generated.js'
@@ -21,35 +19,32 @@ export async function prepareEvidencePayload(
   payload: unknown,
 ): Promise<unknown> {
   if (o !== 'evidence') return payload
-  await E.ensureView()
   const { SESSION_NAME } = E
   const p: Record<string, unknown> =
     payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
   const viewRec: Record<string, unknown> =
     p.view !== null && typeof p.view === 'object' ? (p.view as Record<string, unknown>) : {}
   if (!viewRec.path)
-    viewRec.path = blenderJoin(
-      WIN_TMP,
+    viewRec.path = E.paths.blenderJoin(
+      E.paths.WIN_TMP,
       'dsh_evidence_' + SESSION_NAME.replace(/[^A-Za-z0-9_.-]/g, '_') + '.png',
     )
   p.view = viewRec
   return p
 }
 
-/** 通用：把 op 派给 Blender 侧内核模块的 dispatch(op, json) */
+/** 通用：把 op 派给 Blender 侧模块（地址来自 routing.json）的 dispatch(op, json) */
 export async function dispatchViaKernelModule(
   E: PlanCallDeps,
-  ensure: () => Promise<unknown>,
-  api: string,
+  addr: string,
   subOp: string,
   payload: unknown,
   timeoutMs: number,
 ): Promise<unknown> {
-  await ensure()
   const body =
-    'print("LOOP " + K.' +
-    api +
-    '["dispatch"](' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(addr) +
+    ')["dispatch"](' +
     JSON.stringify(subOp) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -57,7 +52,7 @@ export async function dispatchViaKernelModule(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       timeoutMs,
     ),
   )
@@ -82,22 +77,24 @@ async function handleQcRender(
   const p: Record<string, unknown> =
     payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
   if (p.asJob) {
-    const { preloadChunk, jobStart } = E
-    const mods = String(route.preload || 'qc,qc_render')
+    const { pyImportExpr, jobStart } = E
+    const mods = String(route.preload || 'render.qc,render.qc_render')
       .split(',')
-      .map(preloadChunk)
+      .map((addr) => String(addr).trim())
+      .filter(Boolean)
+      .map(pyImportExpr)
       .join(String.fromCharCode(10))
     const driver =
       'import json as _json' +
       String.fromCharCode(10) +
-      'print("HEADLESS " + K.' +
-      route.api +
-      '["render_views"](_json.loads(' +
+      'print("HEADLESS " + K.api(' +
+      JSON.stringify(route.addr) +
+      ')["render_views"](_json.loads(' +
       JSON.stringify(JSON.stringify(p)) +
       ')))'
     const j = jobStart({
       file: p.file,
-      outdir: p.outdir || WIN_TMP,
+      outdir: p.outdir || E.paths.WIN_TMP,
       engine: p.engine && String(p.engine) !== 'keep' ? String(p.engine) : 'eevee',
       timeoutMs: Number(p.timeoutMs) || 3600000,
       script: mods + String.fromCharCode(10) + driver,
@@ -109,7 +106,7 @@ async function handleQcRender(
       ms: 0,
       outdir: j.outdir,
       logDir: j.logDir,
-      jsonl: blenderJoin(String(p.outdir || WIN_TMP), 'render_views.jsonl'),
+      jsonl: E.paths.blenderJoin(String(p.outdir || E.paths.WIN_TMP), 'render_views.jsonl'),
       job: j,
       hint:
         '长活已转作业层：blender_run(action=""status"/"collect", id="' +
@@ -117,28 +114,20 @@ async function handleQcRender(
         '") 跟进；产物与日志在 outdir/jobs/ 下',
     }
   }
-  return dispatchViaKernelModule(
-    E,
-    E[route.ensure],
-    route.api,
-    routeSubOp(route, o),
-    p,
-    route.timeoutMs,
-  )
+  return dispatchViaKernelModule(E, route.addr, routeSubOp(route, o), p, route.timeoutMs)
 }
 
 async function handleMontage(E: PlanCallDeps, route: GuiRoute, payload: unknown): Promise<unknown> {
-  await E[route.ensure]()
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '["montage"](_json.loads(' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')["montage"](_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
     ')))'
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )
@@ -151,11 +140,10 @@ async function handleModuleAlias(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const name = o.slice(route.strip)
   const body = [
     'import json as _json',
-    'A = K.' + route.api,
+    'A = K.api(' + JSON.stringify(route.addr) + ')',
     'P = _json.loads(' + JSON.stringify(JSON.stringify(payload || {})) + ')',
     'if isinstance(P, dict) and isinstance(P.get("args"), dict): P = P["args"]',
     'print("LOOP " + (A["dispatch"](' +
@@ -165,7 +153,7 @@ async function handleModuleAlias(
       '](**P)))',
   ].join(String.fromCharCode(10))
   return extractLoop(
-    await E.addon.send('execute_code', { code: KERNEL_BOOTSTRAP + '\n' + body }, route.timeoutMs),
+    await E.addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, route.timeoutMs),
   )
 }
 
@@ -176,12 +164,11 @@ async function handleView(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const name = 'gui_' + o.slice(route.strip)
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '[' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')[' +
     JSON.stringify(name) +
     '](**_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -189,7 +176,7 @@ async function handleView(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )
@@ -202,13 +189,12 @@ async function handleRender(
   o: string,
   payload: unknown,
 ): Promise<unknown> {
-  await E[route.ensure]()
   const rest = o.slice(route.strip)
   const sub = route.subAliases[rest] || rest
   const body =
-    'print("LOOP " + K.' +
-    route.api +
-    '["dispatch"](' +
+    'print("LOOP " + K.api(' +
+    JSON.stringify(route.addr) +
+    ')["dispatch"](' +
     JSON.stringify(sub) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
@@ -216,13 +202,13 @@ async function handleRender(
   return extractLoop(
     await E.addon.send(
       'execute_code',
-      { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+      { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
       route.timeoutMs,
     ),
   )
 }
 
-/** 按生成行的 kind 选择调用形态；api/strip/sub/preload/timeout 一律来自 config/routing.json。 */
+/** 按生成行的 kind 选择调用形态；api/strip/sub/preload/timeout 一律来自 contracts/source/dispatch.json。 */
 export async function handleRoute(
   E: PlanCallDeps,
   route: GuiRoute,
@@ -242,14 +228,7 @@ export async function handleRoute(
     case 'render':
       return handleRender(E, route, o, payload)
     default:
-      return dispatchViaKernelModule(
-        E,
-        E[route.ensure],
-        route.api,
-        routeSubOp(route, o),
-        payload,
-        route.timeoutMs,
-      )
+      return dispatchViaKernelModule(E, route.addr, routeSubOp(route, o), payload, route.timeoutMs)
   }
 }
 

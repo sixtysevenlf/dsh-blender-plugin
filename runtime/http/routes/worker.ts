@@ -1,5 +1,5 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteDeps } from './deps.js'
+import type { RequestContext } from '../context.js'
 import { errorMessage, errorField } from '../../core/json.js'
 
 /** 失败信封：只透出插件约定的 code，并为已知配置错误补齐四问字段。 */
@@ -29,27 +29,16 @@ function workerFailureBody(e: unknown, op: string): Record<string, unknown> {
 
 // HTTP 路由 /worker：热无头会话
 export function createWorkerRoutes(E: HttpRouteDeps) {
-  const { engine, isReadOnly, json, leaseGate, readBody, stats, streamJson } = E
+  const { engine, stats } = E
   return {
-    async worker(req: IncomingMessage, res: ServerResponse, _url: URL, _p: string): Promise<void> {
+    async worker(ctx: RequestContext): Promise<void> {
       // 热无头会话：start / exec / status / stop / restart（exec 走流式，长代码不会被客户端超时掐断）
-      const raw = await readBody(req)
-      let payload: Record<string, unknown> = {}
-      try {
-        payload = JSON.parse(raw)
-      } catch (e) {
-        payload = {}
-      }
+      const payload = ctx.payload
       const op = String(payload.op || 'status')
       // worker 是**独立无头进程**，不碰 live GUI 场景 ⇒ 显式 isolated:true 时不占全局写租约，
       // 否则多会话并行建模会互相 409（C 组调研的 阻塞项）。同一 worker 仍由自身串行。
-      const gate = payload.isolated || isReadOnly('/worker', op) ? null : leaseGate(payload)
-      if (gate) {
-        json(res, 409, gate)
-        return
-      }
       stats.worker = (stats.worker || 0) + 1
-      await streamJson(res, async () => {
+      await ctx.stream(async () => {
         try {
           // v0.9.4：全部按 name 走（缺省 = 'default'，与老调用逐字节同义）
           if (op === 'start')

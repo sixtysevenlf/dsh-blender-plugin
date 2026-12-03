@@ -7,14 +7,19 @@ export interface FailureContext {
   hint: string | null
 }
 
-export function extractFailureContext(stderr: string, script: string): FailureContext {
+export function extractFailureContext(
+  stderr: string,
+  script: string,
+  wslTmp: string,
+): FailureContext {
   let traceback: string | null = null
   let lastException: string | null = null
   let hint: string | null = null
   const tbIdx = stderr.lastIndexOf('Traceback (most recent call last)')
   if (tbIdx >= 0) traceback = stderr.slice(tbIdx, tbIdx + 3000)
   const em = stderr.match(/^[\w.]*(?:Error|Exception|Warning)\b.*$/gm)
-  if (em && em.length) lastException = enrichError(em[em.length - 1].slice(0, 300), traceback)
+  if (em && em.length)
+    lastException = enrichError(em[em.length - 1].slice(0, 300), traceback, wslTmp)
   if (
     lastException &&
     /line continuation character|invalid syntax/i.test(lastException) &&
@@ -40,10 +45,11 @@ export function classifyFailure(
   lastException: string | null,
 ): FailureClass {
   // ---- v0.9.1（93-A4）：失败语义分档 —— "客户端超时"不等于"任务失败"，且要能按 runId 回收
-  return res.spawnErr
-    ? 'blender_exe_missing'
-    : res.timedOut
-      ? 'timeout'
+  // A supervisor timeout carries a failure object too; timeout must win over spawnErr.
+  return res.timedOut
+    ? 'timeout'
+    : res.spawnErr
+      ? 'blender_exe_missing'
       : gpuFailed
         ? 'gpu_required_missing'
         : res.exitCode !== 0

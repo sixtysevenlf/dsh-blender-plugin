@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "blender_inspect",
+      "actions": []
+    },
+    {
+      "name": "blender_op",
+      "actions": ["plan", "loop", "opt", "preset", "help"]
+    },
+    {
+      "name": "blender_py",
+      "actions": []
+    },
+    {
+      "name": "blender_run",
+      "actions": ["submit", "status", "wait", "collect", "cancel", "list", "perf", "tune", "help"]
+    },
+    {
+      "name": "blender_see",
+      "actions": []
+    },
+    {
+      "name": "blender_session",
+      "actions": [
+        "list",
+        "status",
+        "doctor",
+        "attach",
+        "claim",
+        "detach",
+        "release",
+        "grant",
+        "revoke",
+        "grants",
+        "pause",
+        "resume",
+        "mark_read",
+        "presence",
+        "heartbeat",
+        "start",
+        "stop",
+        "txn",
+        "help"
+      ]
+    }
+  ]
+}

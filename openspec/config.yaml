@@ -9,24 +9,21 @@ schema: spec-driven
 #     Designs and tasks must cover Windows, macOS, and Linux
 #     Write all artifacts in Spanish
 
+context: |
+  Write all artifacts in Simplified Chinese
+
+
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    - "Tasks that move or generate code, touch more than one module, or change generated artifacts MUST declare a `Scope:` line (the only paths they may change) and an `Out:` line (explicit non-goals)."
+    - "Every tracked task MUST have a `Verify:` line naming the exact check (test path, command, observable step, or artifact) and the expected result (exit code, output, file, or observed state). A bare 'tests pass' or 'works' is not sufficient; do not add a test the task does not need."
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - "One task, one commit, one scope: execute plan tasks one at a time; a commit's changed paths must be a subset of that task's declared `Scope`. Generated baselines, counts, binaries, docs, and unrelated fixes belong to their own task. If a check changes a file outside the `Scope`, revert it and stop."
+      - "Before editing, if the task declares `Scope:`/`Out:` and the work would require a path outside `Scope:` or inside `Out:`, if its declared verification cannot run as written, or if `design.md`/`specs` explicitly contradicts the task, stop and report the task id, the exact path or command at issue, and the options. Do not widen Scope, invent an interface, or invent a requirement to make the check pass."
+
+# Apply guidance is injected as operationGuidance by `openspec instructions apply`.

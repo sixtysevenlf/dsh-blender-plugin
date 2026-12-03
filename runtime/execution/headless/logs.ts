@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { wslToWin } from '../../config.js'
-import { headlessLogNames } from '../../file_guard.js'
+import { wslToWin } from '../../config/platform.js'
+import { headlessLogNames } from '#shared/platform/file-guard.js'
 import type { HeadlessRunRec } from './types.js'
 
 /** Fallback when live log streams could not be opened: write the captured output once at the end. */

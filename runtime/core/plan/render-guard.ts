@@ -1,15 +1,16 @@
-import { KERNEL_BOOTSTRAP } from '../kernel/index.js'
 import { extractLoop } from '../output/index.js'
-import { wslToWin } from '../../config.js'
+import { wslToWin } from '../../config/platform.js'
 import { errorMessage } from '../json.js'
 import type { AddonClient } from '../../transport/probes.js'
 
 export interface RenderGuardDeps {
+  kernelBootstrap: string
   RENDER_FLAG_WSL: string
   RENDER_STALE_MS: number
   addon: AddonClient
   clearRenderFlag: () => boolean
-  ensureRenderGuard: () => Promise<unknown>
+  /** Blender 进程侧可写的标记文件路径（K.dsh_render_flag_win；render_guard 从这里读）。 */
+  RENDER_FLAG_WIN: string
   readRenderFlag: () => {
     present: boolean
     stale: boolean
@@ -27,14 +28,16 @@ export function createRenderGuardOp(
     RENDER_STALE_MS,
     addon,
     clearRenderFlag,
-    ensureRenderGuard,
+    RENDER_FLAG_WIN,
     readRenderFlag,
   } = E
   /** v0.9.6：渲染 guard 的本地 op（读/等/清标记；install/selftest 走 Blender 一次） */
   async function renderGuardCall(modOp: unknown, payload?: unknown): Promise<unknown> {
-    await ensureRenderGuard()
     const body =
-      'print("LOOP " + K.dsh_render_guard["dispatch"](' +
+      'K.dsh_render_flag_win = ' +
+      JSON.stringify(RENDER_FLAG_WIN) +
+      String.fromCharCode(10) +
+      'print("LOOP " + K.api("render.render_guard")["dispatch"](' +
       JSON.stringify(String(modOp)) +
       ', _json.dumps(_json.loads(' +
       JSON.stringify(JSON.stringify(payload || {})) +
@@ -42,7 +45,7 @@ export function createRenderGuardOp(
     return extractLoop(
       await addon.send(
         'execute_code',
-        { code: KERNEL_BOOTSTRAP + '\nimport json as _json\n' + body },
+        { code: E.kernelBootstrap + '\nimport json as _json\n' + body },
         120000,
       ),
     )

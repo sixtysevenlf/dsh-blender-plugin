@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "types": ["node"],
+    "declaration": true,
+    "declarationDir": "../lib/types/shared",
+    "outDir": "../lib/shared",
+    "rootDir": ".",
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "sourceMap": true,
+    "composite": true,
+    "tsBuildInfoFile": "../lib/shared/tsconfig.tsbuildinfo"
+  },
+  "include": ["**/*.ts"]
+}

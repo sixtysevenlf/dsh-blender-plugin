@@ -3,8 +3,8 @@
 
 No bpy/numpy needed: everything here parses sources. The real import smoke runs
 inside Blender. The 38 one-version re-export shims are gone; the only module
-registry is runtime/py/modules.json, so every public name must resolve to a real
-file under runtime/py/<domain>/.
+registry is blender/python/dsh_blender_runtime/modules.json, so every public name must resolve to a real
+file under blender/python/dsh_blender_runtime/<domain>/.
 """
 import ast
 import json
@@ -13,15 +13,31 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 RT = os.path.join(ROOT, "runtime")
-PY = os.path.join(RT, "py")
+PACKAGE_ROOT = os.path.join(ROOT, "blender", "python")
+PY = os.path.join(PACKAGE_ROOT, "dsh_blender_runtime")
 
 MANIFEST_FILE = os.path.join(PY, "modules.json")
 with open(MANIFEST_FILE, encoding="utf-8") as _fh:
     MANIFEST = json.load(_fh)
-# 唯一映射源 runtime/py/modules.json（顺序 = 清单插入顺序，与各 __init__.__all__ 一致）。
+# 唯一映射源 blender/python/dsh_blender_runtime/modules.json（顺序 = 清单插入顺序，与各 __init__.__all__ 一致）。
 DOMAINS = {d: [n for n, dom in MANIFEST["modules"].items() if dom == d] for d in MANIFEST["domains"]}
 ALL_MODULES = [n for names in DOMAINS.values() for n in names]
 DOMAIN_NAMES = tuple(MANIFEST["domains"])
+
+
+def _module_files(dom, name):
+    """A module is one file or a package: return every .py that defines it."""
+    base = os.path.join(PY, dom, name)
+    as_file = base + ".py"
+    if os.path.isfile(as_file):
+        return [as_file]
+    assert os.path.isfile(os.path.join(base, "__init__.py")), base
+    return sorted(
+        os.path.join(root, f)
+        for root, _dirs, files in os.walk(base)
+        for f in files
+        if f.endswith(".py")
+    )
 
 
 def _parse(path):
@@ -37,9 +53,21 @@ def _docstring_skipped(body):
 
 
 def test_no_flat_runtime_modules():
-    """runtime/*.py shims and unlisted flat modules are gone; registry-only."""
-    flat = sorted(p for p in os.listdir(RT) if p.endswith(".py"))
-    assert flat == [], "runtime/*.py must not exist after the domain split: %r" % flat
+    """runtime/*.py shims and unlisted flat modules are gone; registry-only.
+
+    The package root (blender/python/) must contain exactly one child, dsh_blender_runtime/, so the
+    entry inserted on sys.path cannot shadow anything else.
+    """
+    for base in (RT, PACKAGE_ROOT):
+        flat = sorted(p for p in os.listdir(base) if p.endswith(".py"))
+        assert flat == [], "%s/*.py must not exist after the domain split: %r" % (base, flat)
+    siblings = sorted(p for p in os.listdir(PACKAGE_ROOT) if p != "dsh_blender_runtime")
+    assert siblings == [], "blender/python/ must contain only dsh_blender_runtime/: %r" % (siblings,)
+
+
+def test_package_root_holds_exactly_the_package():
+    children = sorted(os.listdir(PACKAGE_ROOT))
+    assert children == ["dsh_blender_runtime"], children
 
 
 def test_domain_packages_and_real_files():
@@ -49,7 +77,18 @@ def test_domain_packages_and_real_files():
         d = os.path.join(PY, dom)
         assert os.path.isdir(d), d
         assert os.path.isfile(os.path.join(d, "__init__.py")), d
-        present = sorted(f[:-3] for f in os.listdir(d) if f.endswith(".py") and f != "__init__.py")
+        present = set()
+        for entry in os.listdir(d):
+            full = os.path.join(d, entry)
+            if entry.endswith(".py") and entry != "__init__.py":
+                present.add(entry[:-3])
+            elif (
+                os.path.isdir(full)
+                and not entry.endswith("_impl")
+                and os.path.isfile(os.path.join(full, "__init__.py"))
+            ):
+                present.add(entry)
+        present = sorted(present)
         assert present == sorted(names), (dom, present)
     assert os.path.isfile(os.path.join(PY, "assembly", "assembly_features.json"))
     assert not os.path.exists(os.path.join(RT, "ext", "open3d_check.py"))
@@ -65,7 +104,8 @@ def test_package_init_is_lazy():
         alls = [n for n in body if isinstance(n, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)]
         assert len(alls) == 1
-        assert ast.literal_eval(alls[0].value) == names
+        # __all__ 的书写顺序按语义分组，注册表顺序按 modules.json；比集合。
+        assert sorted(ast.literal_eval(alls[0].value)) == sorted(names)
         assert any(isinstance(n, ast.FunctionDef) and n.name == "__getattr__" for n in body), dom
 
 
@@ -73,7 +113,7 @@ def test_no_top_level_scene_side_effects():
     # 顶层只允许 import/def/class/文档字符串/纯注册；bpy/bmesh/numpy 一律只在函数内出现。
     for dom, names in DOMAINS.items():
         for name in names:
-            p = os.path.join(PY, dom, name + ".py")
+          for p in _module_files(dom, name):
             tree = _parse(p)
             for node in _docstring_skipped(tree.body):
                 if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef,
@@ -99,15 +139,17 @@ def test_open3d_import_has_main_guard():
 
 
 def test_find_runtime_file_reaches_sibling_packages():
-    sys.path.insert(0, ROOT)
-    import runtime.py.core.kit as kitmod
+    sys.path.insert(0, PACKAGE_ROOT)
+    import dsh_blender_runtime.core.kit as kitmod
     K = kitmod._kernel()
     old = getattr(K, "runtime_dir", None)
     try:
-        K.runtime_dir = RT
+        K.runtime_dir = PACKAGE_ROOT
         got = kitmod.find_runtime_file("assembly_features.json")
         assert got == os.path.join(PY, "assembly", "assembly_features.json")
-        assert kitmod.find_runtime_file("qc_render.py") == os.path.join(PY, "render", "qc_render.py")
+        assert kitmod.find_runtime_file(os.path.join("qc_render", "__init__.py")) == os.path.join(
+            PY, "render", "qc_render", "__init__.py"
+        )
         assert kitmod.find_runtime_file("generator.py") == os.path.join(PY, "geometry", "generator.py")
         assert kitmod.find_runtime_file("uv_tools.py") == os.path.join(PY, "geometry", "uv_tools.py")
         assert kitmod.find_runtime_file("no_such_module_xyz.py") is None
@@ -149,7 +191,7 @@ def test_python_import_graph_has_no_cycles_or_cross_domain_edges():
                     continue
                 pkg = base[:len(base) - up] if up else base
                 target = tuple(pkg) + (tuple(n.module.split(".")) if n.module else ())
-            elif n.module.startswith("runtime.py."):
+            elif n.module.startswith("dsh_blender_runtime."):
                 target = tuple(n.module.split(".")[2:])
             elif n.module.startswith("py."):
                 target = tuple(n.module.split(".")[1:])
@@ -180,14 +222,13 @@ def test_python_import_graph_has_no_cycles_or_cross_domain_edges():
 def test_modules_manifest_is_single_source():
     """modules.json 唯一清单，paths.ts / offline_bootstrap.py 都读它。"""
     assert MANIFEST["version"] >= 1
-    assert MANIFEST["domains"] == ["core", "geometry", "assembly", "render", "export"]
-    assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 41
+    assert MANIFEST["domains"] == ["core", "geometry", "assembly", "render", "export", "animation"]
+    assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 43
     for name, dom in MANIFEST["modules"].items():
         assert dom in MANIFEST["domains"], (name, dom)
-        p = os.path.join(PY, dom, name + ".py")
-        assert os.path.isfile(p), p
-    paths_ts = open(os.path.join(RT, "paths.ts"), encoding="utf-8").read()
-    assert "'py', 'modules.json'" in paths_ts
+        assert _module_files(dom, name)
+    paths_ts = open(os.path.join(RT, "app-context.ts"), encoding="utf-8").read()
+    assert "'dsh_blender_runtime', 'modules.json'" in paths_ts
     assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in paths_ts
     assert "d === '.'" not in paths_ts
     boot_py = open(os.path.join(PY, "core", "offline_bootstrap.py"), encoding="utf-8").read()

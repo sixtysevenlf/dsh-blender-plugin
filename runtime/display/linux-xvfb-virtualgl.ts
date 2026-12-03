@@ -7,11 +7,11 @@
 // capabilities() keeps the hardware prerequisites in view, and start records the
 // chosen GL transport in the handle evidence. X11 is forced explicitly so the
 // provider cannot inherit WSLg/Wayland and hit the Blender Wayland exit crash.
-import { spawn } from 'node:child_process'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
-import { CFG } from '../config.js'
+import type { Config } from '../config/types.js'
 import { DisplayProviderError } from './errors.js'
+import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { resolveVirtualGuiFeature } from './feature.js'
 import { buildDisplayCapabilities, canReadLinuxGpu, onPath } from './prerequisites.js'
 import type {
@@ -26,6 +26,10 @@ const READY_TIMEOUT_MS = 15_000
 const READY_GRACE_MS = 750
 const STOP_TIMEOUT_MS = 10_000
 const LOG_LINES = 80
+// Provider instances are created per virtual-gui start, so a reservation must be
+// process-wide: two concurrent starts must not pick the same :N before either
+// Xvfb has created its socket (the per-instance usedDisplays set cannot see them).
+const RESERVED_DISPLAYS = new Set<number>()
 const XVFB_FIX =
   'Ubuntu/Debian: sudo apt install xvfb; Fedora: sudo dnf install xorg-x11-server-Xvfb'
 const BLENDER_FIX = 'set DSH_BLENDER_EXE or install Blender 4.2.10 LTS'
@@ -58,6 +62,7 @@ interface ResolvedPrograms {
 }
 
 export interface LinuxXvfbVirtualGlProviderOptions {
+  config: Config
   env?: NodeJS.ProcessEnv
   /** Test seam; production uses process.platform. */
   platform?: string
@@ -66,13 +71,15 @@ export interface LinuxXvfbVirtualGlProviderOptions {
   /** Explicit vglrun path; null disables the hardware transport. */
   vglrunPath?: string | null
   spawnImpl?: SpawnDisplayChild
+  /** App-owned process boundary; required in production, tests may inject a fake. */
+  supervisor?: ProcessSupervisor
   /** Test seam for the X socket / prerequisite probes. */
   fileExists?: (file: string) => boolean
   displayReady?: (display: string, xvfb: ChildProcess) => Promise<boolean>
   gpuReadable?: () => boolean
   signalGroup?: (child: ChildProcess, signal: NodeJS.Signals) => void
   checks?: Record<string, boolean>
-  /** Test seam for the feature gate; production reads CFG. */
+  /** Test seam for the feature gate; production reads options.config. */
   feature?: string
   featureSource?: string
   displayBase?: number
@@ -191,7 +198,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
   private readonly usedDisplays = new Set<number>()
   private counter = 0
 
-  constructor(options: LinuxXvfbVirtualGlProviderOptions = {}) {
+  constructor(options: LinuxXvfbVirtualGlProviderOptions) {
     this.options = options
   }
 
@@ -207,9 +214,13 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     return buildDisplayCapabilities({
       platform: 'linux',
       configured:
-        this.options.feature === undefined ? CFG.features.virtualGui : this.options.feature,
+        this.options.feature === undefined
+          ? this.options.config.features.virtualGui
+          : this.options.feature,
       source:
-        this.options.featureSource === undefined ? CFG.features.source : this.options.featureSource,
+        this.options.featureSource === undefined
+          ? this.options.config.features.source
+          : this.options.featureSource,
       env: this.options.env,
       checks: this.options.checks,
       blenderExe: this.options.blenderExe,
@@ -266,9 +277,13 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     const feature = resolveVirtualGuiFeature({
       platform: 'linux',
       configured:
-        this.options.feature === undefined ? CFG.features.virtualGui : this.options.feature,
+        this.options.feature === undefined
+          ? this.options.config.features.virtualGui
+          : this.options.feature,
       source:
-        this.options.featureSource === undefined ? CFG.features.source : this.options.featureSource,
+        this.options.featureSource === undefined
+          ? this.options.config.features.source
+          : this.options.featureSource,
       v0Released: true,
     })
     if (feature.value !== 'on') {
@@ -291,7 +306,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
         path: String(env.PATH || ''),
       })
     }
-    const blender = String(this.options.blenderExe || CFG.blenderExe || '')
+    const blender = String(this.options.blenderExe || this.options.config.blenderExe || '')
     if (!blender || !runnable(blender, (f) => this.exists(f))) {
       throw new DisplayProviderError(
         'config',
@@ -300,7 +315,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
           ? 'blender executable does not exist: ' + blender
           : 'blender executable not configured',
         BLENDER_FIX,
-        { blenderExe: blender || null, source: CFG.source.blenderExe },
+        { blenderExe: blender || null, source: this.options.config.source.blenderExe },
       )
     }
     const vglrun =
@@ -319,7 +334,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
       DISPLAY: display,
       XDG_SESSION_TYPE: 'x11',
       GDK_BACKEND: 'x11',
-      DSHBB_GATEWAY_PORT: String(CFG.gatewayPort),
+      DSHBB_GATEWAY_PORT: String(this.options.config.gatewayPort),
       DSHBB_SESSION_KIND: 'virtual-gui',
     }
     // WSLg inherits Wayland; Blender must never pick it (5.19 exit-139 crash).
@@ -340,13 +355,20 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
   private pickDisplay(): number {
     let number = this.options.displayBase || 90
     while (
+      RESERVED_DISPLAYS.has(number) ||
       this.usedDisplays.has(number) ||
       this.exists(lockPath(number)) ||
       this.exists(displayPath(number))
     )
       number += 1
+    RESERVED_DISPLAYS.add(number)
     this.usedDisplays.add(number)
     return number
+  }
+
+  private releaseDisplay(number: number): void {
+    this.usedDisplays.delete(number)
+    RESERVED_DISPLAYS.delete(number)
   }
 
   private displayReady(display: string, xvfb: ChildProcess): Promise<boolean> {
@@ -415,11 +437,42 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
 
   async start(request: DisplayStartRequest): Promise<DisplayInstance> {
     const spec = this.commandSpec(request)
-    const spawnFn: SpawnDisplayChild =
-      this.options.spawnImpl || ((command, args, options) => spawn(command, args, options))
+    const supervisor = this.options.supervisor
+    if (!supervisor)
+      throw new DisplayProviderError(
+        'config',
+        'spawn_failed',
+        'display provider requires the App ProcessSupervisor',
+        'restart the Gateway',
+      )
+    const spawn = (child: SpawnSpec): ChildProcess => {
+      const handle = supervisor.start({
+        command: child.command,
+        args: child.args,
+        cwd: child.options.cwd as string | undefined,
+        env: child.options.env as NodeJS.ProcessEnv | undefined,
+        timeoutMs: 0, // the provider owns ready/stop timeouts
+        stdio: 'pipe',
+      })
+      if (!handle.child) {
+        throw new DisplayProviderError(
+          'spawn',
+          'provider_spawn_failed',
+          'the display provider could not spawn ' + child.command,
+          'install xvfb and Blender, or set xvfbPath / blenderExe to real executables',
+        )
+      }
+      return handle.child
+    }
     const stdout: string[] = []
     const stderr: string[] = []
-    const xvfb = spawnFn(spec.xvfb.command, spec.xvfb.args, spec.xvfb.options)
+    let xvfb: ChildProcess
+    try {
+      xvfb = spawn(spec.xvfb)
+    } catch (error) {
+      this.releaseDisplay(Number(spec.display.slice(1)))
+      throw error
+    }
     attachLines(xvfb, (line, stream) => {
       if (line) pushTail(stream === 'stdout' ? stdout : stderr, '[xvfb] ' + line)
       this.options.onOutput?.(line, stream)
@@ -428,10 +481,17 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
       await this.displayReady(spec.display, xvfb)
     } catch (error) {
       signalTree(xvfb, 'SIGKILL', this.options.signalGroup)
-      this.usedDisplays.delete(Number(spec.display.slice(1)))
+      this.releaseDisplay(Number(spec.display.slice(1)))
       throw error
     }
-    const blender = spawnFn(spec.blender.command, spec.blender.args, spec.blender.options)
+    let blender: ChildProcess
+    try {
+      blender = spawn(spec.blender)
+    } catch (error) {
+      signalTree(xvfb, 'SIGKILL', this.options.signalGroup)
+      this.releaseDisplay(Number(spec.display.slice(1)))
+      throw error
+    }
     attachLines(blender, (line, stream) => {
       if (line) pushTail(stream === 'stdout' ? stdout : stderr, line)
       this.options.onOutput?.(line, stream)
@@ -441,7 +501,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     } catch (error) {
       signalTree(blender, 'SIGKILL', this.options.signalGroup)
       signalTree(xvfb, 'SIGKILL', this.options.signalGroup)
-      this.usedDisplays.delete(Number(spec.display.slice(1)))
+      this.releaseDisplay(Number(spec.display.slice(1)))
       throw error
     }
     const id = 'display_' + ++this.counter
@@ -471,8 +531,17 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     return handle
   }
 
-  private cleanupDisplay(number: number): void {
-    this.usedDisplays.delete(number)
+  private cleanupDisplay(number: number, xvfbPid: number | null | undefined): void {
+    this.releaseDisplay(number)
+    // Never unlink another Xvfb's socket/lock: only clean files whose lock pid is ours.
+    let lockPid: number | null
+    try {
+      const parsed = Number.parseInt(fs.readFileSync(lockPath(number), 'utf8').trim(), 10)
+      lockPid = Number.isFinite(parsed) ? parsed : null
+    } catch (e) {
+      lockPid = null
+    }
+    if (lockPid !== null && lockPid !== (xvfbPid || -1)) return
     for (const file of [displayPath(number), lockPath(number)]) {
       try {
         if (fs.existsSync(file)) fs.unlinkSync(file)
@@ -496,7 +565,7 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     if (!blenderExit) signalTree(record.blender, 'SIGKILL', this.options.signalGroup)
     if (!xvfbExit) signalTree(record.xvfb, 'SIGKILL', this.options.signalGroup)
     await Promise.all([waitExit(record.blender, 1000), waitExit(record.xvfb, 1000)])
-    this.cleanupDisplay(record.number)
+    this.cleanupDisplay(record.number, record.xvfb.pid)
   }
 
   async health(instance: DisplayInstance): Promise<DisplayHealth> {

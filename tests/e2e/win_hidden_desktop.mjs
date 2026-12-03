@@ -11,7 +11,7 @@
 // write up into a Medium temp directory, which is also why job outputs must go
 // to a directory the child can write).
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -23,10 +23,8 @@ const option = (name) => {
   const index = args.indexOf(name)
   return index >= 0 ? args[index + 1] : ''
 }
-const helper = resolve(
-  option('--helper') ||
-    join(root, 'tools', 'win-hidden-desktop', 'out', 'dsh-blender-hidden-desktop.exe'),
-)
+const DEFAULT_HELPER = 'native/win-hidden-desktop/out/dsh-blender-hidden-desktop.exe'
+const helper = resolve(option('--helper') || resolve(root, DEFAULT_HELPER))
 const blender = option('--blender') ? resolve(option('--blender')) : ''
 const jsonPath = option('--json') ? resolve(option('--json')) : ''
 
@@ -305,6 +303,7 @@ if (blender) {
 }
 
 if (jsonPath) {
+  mkdirSync(dirname(jsonPath), { recursive: true })
   writeFileSync(jsonPath, JSON.stringify({ helper, blender, gui, checks }, null, 2) + '\n')
 }
 const failed = checks.filter((check) => !check.ok)

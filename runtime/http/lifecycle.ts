@@ -2,10 +2,9 @@
 // 与拆分前一致：EADDRINUSE 先探活（能应答就让位），死进程 SIGTERM→600ms→SIGKILL→300ms 重试，最多 2 次。
 import type { Server } from 'node:http'
 import fs from 'node:fs'
-import path from 'node:path'
-import { CFG } from '../config.js'
+import { homePath } from '../home.js'
 import { errorMessage } from '../core/json.js'
-import { holderResponsive, killHolders } from '../ports.js'
+import { holderResponsive, killHolders } from '#shared/platform/ports.js'
 
 // 永远排不上队、看护每 15 s 重生一个实例却撞 EADDRINUSE 退出 ⇒ 无限循环，只能人工 kill -9。
 // 两层兜底：① 信号处理不再可能被"吞"（强制退出定时器）；② EADDRINUSE 时先判定占用者是死是活，
@@ -14,13 +13,13 @@ const sleepMs = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, 
 
 export interface StartServerOpts {
   server: Server
-  engine: { stop: () => unknown }
+  stop: () => Promise<void>
   port: number
   host: string
   routes: string[]
 }
 
-export function startServer({ server, engine, port, host, routes }: StartServerOpts): void {
+export function startServer({ server, stop, port, host, routes }: StartServerOpts): void {
   const onListening = () =>
     console.log(
       '[blender-rt] http://' + host + ':' + String(port) + '/  (routes: ' + routes.join(' ') + ')',
@@ -69,25 +68,29 @@ export function startServer({ server, engine, port, host, routes }: StartServerO
         : '监听失败：' + errorMessage(e)
     console.error('[dsh-blender-backend] ' + msg)
     try {
-      fs.writeFileSync(path.join(CFG.workDirWsl, 'backend-listen-error.txt'), msg, 'utf8')
+      fs.writeFileSync(homePath('state', 'backend-listen-error.txt'), msg, 'utf8')
     } catch (e2) {
       /* workDir 都写不了就算了 */
     }
     process.exit(1)
   })
   server.listen(port, host, onListening)
-  const shutdown = () => {
-    try {
-      engine.stop()
-    } catch (e) {
-      /* 忽略 */
-    }
-    try {
-      server.close()
-    } catch (e) {
-      /* 忽略 */
-    }
-    setTimeout(() => process.exit(0), 400)
+  let stopping = false
+  const shutdown = (): void => {
+    if (stopping) return
+    stopping = true
+    const cap = setTimeout(() => process.exit(1), 5000)
+    void stop()
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(cap)
+        try {
+          server.close()
+        } catch (e) {
+          /* ignore */
+        }
+        process.exit(0)
+      })
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)

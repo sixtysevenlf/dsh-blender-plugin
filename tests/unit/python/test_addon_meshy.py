@@ -17,10 +17,10 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-config = importlib.import_module("extension.dsh_blender_bridge.config")
-server_module = importlib.import_module("extension.dsh_blender_bridge.server")
-meshy_client = importlib.import_module("extension.dsh_blender_bridge.integrations.meshy_client")
-meshy_commands = importlib.import_module("extension.dsh_blender_bridge.commands.meshy")
+config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
+server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+meshy_client = importlib.import_module("blender.addon.dsh_blender_bridge.integrations.meshy_client")
+meshy_commands = importlib.import_module("blender.addon.dsh_blender_bridge.commands.meshy")
 
 KEY = "msy-test-key"
 GLB_URL = "https://assets.meshy.ai/tasks/t1/model.glb?Expires=1&Signature=abc"

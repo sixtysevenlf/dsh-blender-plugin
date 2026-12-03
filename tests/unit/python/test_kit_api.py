@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "blender" / "python"))
 
-from runtime.py.core import kit  # noqa: E402
+from dsh_blender_runtime.core import kit  # noqa: E402
 
 
 def make_api(default_op="help"):

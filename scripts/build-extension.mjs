@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build the Blender extension package extension/dsh_blender_bridge.zip.
+ * Build the Blender extension package blender/addon/dsh_blender_bridge.zip.
  *
  * The zip has a single package root (dsh_blender_bridge/) containing
  * blender_manifest.toml, the license/notice files and every .py module, so
@@ -17,10 +17,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const EXTENSION_DIR = join(ROOT, 'extension')
+const EXTENSION_DIR = join(ROOT, 'blender', 'addon')
 const PACKAGE_DIR = join(EXTENSION_DIR, 'dsh_blender_bridge')
 const ZIP_PATH = join(EXTENSION_DIR, 'dsh_blender_bridge.zip')
 const PACKAGE_ROOT = 'dsh_blender_bridge'
@@ -64,7 +64,9 @@ function readVersions() {
   const init = readFileSync(join(PACKAGE_DIR, '__init__.py'), 'utf8')
   const manifest = readFileSync(join(PACKAGE_DIR, 'blender_manifest.toml'), 'utf8')
   const schema = readFileSync(join(PACKAGE_DIR, 'gateway_schema.py'), 'utf8')
-  const config = JSON.parse(readFileSync(join(ROOT, 'config', 'gateway.json'), 'utf8'))
+  const config = JSON.parse(
+    readFileSync(join(ROOT, 'contracts', 'source', 'protocol.json'), 'utf8'),
+  )
   const manifestVersion = manifest.match(/^version\s*=\s*"([^"]+)"/m)
   const manifestId = manifest.match(/^id\s*=\s*"([^"]+)"/m)
   const manifestSchema = manifest.match(/^schema_version\s*=\s*"([^"]+)"/m)
@@ -112,15 +114,15 @@ function readVersions() {
     fail('blender_manifest.version and gateway_schema.ADDON_VERSION disagree')
   }
   if (JSON.stringify(schemaVersion) !== JSON.stringify(expectedVersion)) {
-    fail('gateway_schema.ADDON_VERSION and config/gateway.json addon.version disagree')
+    fail('gateway_schema.ADDON_VERSION and contracts/source/protocol.json addon.version disagree')
   }
-  if (result.protocol_version !== config.addon.protocol || result.protocol_version !== 12) {
+  if (result.protocol_version !== config.addon.protocol || result.protocol_version !== 13) {
     fail(
       'gateway_schema protocol ' +
         result.protocol_version +
-        ' must equal config/gateway.json (' +
+        ' must equal contracts/source/protocol.json (' +
         config.addon.protocol +
-        ') and the 12 wire protocol',
+        ') and the 13 wire protocol',
     )
   }
   return result
@@ -219,6 +221,36 @@ function readZipManifest(buffer) {
   return names
 }
 
+function collectEntries() {
+  const files = walk(PACKAGE_DIR)
+  if (files.length === 0) fail('package contains no Python files')
+  const sources = [
+    ...files.map((path) => ({ name: zipName(path), path })),
+    { name: PACKAGE_ROOT + '/blender_manifest.toml', path: manifestPath() },
+    ...ROOT_EXTRAS.map((extra) => ({ name: PACKAGE_ROOT + '/' + extra.name, path: extra.path })),
+  ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  for (const required of [
+    PACKAGE_ROOT + '/__init__.py',
+    PACKAGE_ROOT + '/blender_manifest.toml',
+    PACKAGE_ROOT + '/LICENSE',
+    PACKAGE_ROOT + '/NOTICE',
+  ]) {
+    if (!sources.some((source) => source.name === required))
+      fail('package root ' + required + ' is missing')
+  }
+  // Normalize line endings so the committed zip is reproducible across checkouts
+  // (Git may materialize the Python sources with CRLF on Windows).
+  return sources.map((source) => ({
+    name: source.name,
+    data: Buffer.from(readFileSync(source.path, 'utf8').replace(/\r\n/g, '\n'), 'utf8'),
+  }))
+}
+
+/** Build the zip that the current extension sources must produce (exported for tests). */
+export function buildExpectedZip() {
+  return buildZip(collectEntries())
+}
+
 function main() {
   if (!existsSync(join(PACKAGE_DIR, '__init__.py'))) fail('package __init__.py is missing')
   if (!existsSync(join(PACKAGE_DIR, 'blender_manifest.toml')))
@@ -250,6 +282,17 @@ function main() {
     if (JSON.stringify(names) !== JSON.stringify([...names].sort())) {
       fail('zip entries are not in deterministic sorted order')
     }
+    const actualSha256 = createHash('sha256').update(buffer).digest('hex')
+    const expected = buildExpectedZip()
+    if (!buffer.equals(expected)) {
+      fail(
+        'zip is stale: rebuild with `npm run build:extension` (committed sha256 ' +
+          actualSha256 +
+          ', current sources produce ' +
+          createHash('sha256').update(expected).digest('hex') +
+          ')',
+      )
+    }
     console.log(
       JSON.stringify(
         {
@@ -260,7 +303,7 @@ function main() {
           package_root: PACKAGE_ROOT,
           entries: entries.length,
           versions,
-          sha256: createHash('sha256').update(buffer).digest('hex'),
+          sha256: actualSha256,
         },
         null,
         2,
@@ -269,28 +312,7 @@ function main() {
     return
   }
 
-  const files = walk(PACKAGE_DIR)
-  if (files.length === 0) fail('package contains no Python files')
-  const sources = [
-    ...files.map((path) => ({ name: zipName(path), path })),
-    { name: PACKAGE_ROOT + '/blender_manifest.toml', path: manifestPath() },
-    ...ROOT_EXTRAS.map((extra) => ({ name: PACKAGE_ROOT + '/' + extra.name, path: extra.path })),
-  ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  for (const required of [
-    PACKAGE_ROOT + '/__init__.py',
-    PACKAGE_ROOT + '/blender_manifest.toml',
-    PACKAGE_ROOT + '/LICENSE',
-    PACKAGE_ROOT + '/NOTICE',
-  ]) {
-    if (!sources.some((source) => source.name === required))
-      fail('package root ' + required + ' is missing')
-  }
-  // Normalize line endings so the committed zip is reproducible across checkouts
-  // (Git may materialize the Python sources with CRLF on Windows).
-  const entries = sources.map((source) => ({
-    name: source.name,
-    data: Buffer.from(readFileSync(source.path, 'utf8').replace(/\r\n/g, '\n'), 'utf8'),
-  }))
+  const entries = collectEntries()
   const zip = buildZip(entries)
   writeFileSync(ZIP_PATH, zip)
 
@@ -313,4 +335,4 @@ function main() {
   )
 }
 
-main()
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main()

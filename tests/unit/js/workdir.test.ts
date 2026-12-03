@@ -3,7 +3,9 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describeConfig, wslPathShared } from '../../../runtime/config.js'
+import { wslPathShared } from '../../../runtime/config/probe.js'
+import { describeConfig } from '../../../runtime/config/load.js'
+import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { pkgPath } from '../../helpers/pkg'
 
 // v0.9.6: the isolated workDir used to be os.tmpdir() (WSL /tmp is its own
@@ -16,8 +18,9 @@ type Staged = { staging?: any; win?: string; wsl?: string; exists?: boolean; err
 function stageWith(workdirPath: string): Staged {
   const code = [
     "import { writeHeadlessScript } from './lib/runtime/staging.js';",
+    "import { createRuntimeEnv } from './lib/runtime/app-context.js';",
     "import fs from 'node:fs';",
-    'const r = writeHeadlessScript(\'print("probe")\');',
+    'const r = writeHeadlessScript(\'print("probe")\', createRuntimeEnv().paths);',
     'console.log(JSON.stringify({ staging: r.staging, win: r.win, wsl: r.wsl, exists: fs.existsSync(r.wsl) }));',
   ].join(String.fromCharCode(10))
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
@@ -60,7 +63,7 @@ describe('workDir Windows visibility', () => {
   })
 
   it('exposes shared on describeConfig().workDir', () => {
-    const cfg = describeConfig({})
+    const cfg = describeConfig(createRuntimeEnv().config, {}, process.env)
     expect(Object.prototype.hasOwnProperty.call(cfg.workDir || {}, 'shared')).toBe(true)
   })
 

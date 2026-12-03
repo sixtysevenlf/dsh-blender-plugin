@@ -1,27 +1,28 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import {
-  LEASE,
-  isReadOnly,
-  leaseAcquire,
-  leaseGate,
-  leaseView,
-  normalizeScope,
-  releaseStaleLease,
-} from '../../../runtime/http/lease.js'
+import { LeaseStore, normalizeScope } from '../../../runtime/http/lease-store.js'
+import { createHttpState } from '../../../runtime/http/state.js'
+import { isReadOnly } from '../../../runtime/http/read-only.js'
 
-function resetLease() {
-  LEASE.holder = null
-  LEASE.token = null
-  LEASE.acquiredAt = null
-  LEASE.expiresAt = null
-  LEASE.renewals = 0
-  LEASE.scope = null
+function make(): LeaseStore {
+  return new LeaseStore(600000, createHttpState().stats)
 }
 
-afterEach(resetLease)
+afterEach(() => {
+  /* each test owns its store */
+})
 
-describe('http lease module', () => {
+describe('lease store', () => {
+  it('starts at the default TTL and accepts the composition-root TTL', () => {
+    const store = make()
+    store.configure(undefined)
+    expect(store.rec.ttlMs).toBe(600000)
+    store.configure(1234)
+    expect(store.rec.ttlMs).toBe(1234)
+    store.acquire('ttl-holder', null, false)
+    expect(store.view().ttlMs).toBe(1234)
+  })
+
   it('normalizes collection and prefix scopes', () => {
     expect(normalizeScope('collection:COL_Lights, prefix:LGT-')).toEqual([
       { kind: 'collection', value: 'COL_Lights' },
@@ -35,42 +36,41 @@ describe('http lease module', () => {
   })
 
   it('grants, denies another holder, and allows force takeover', () => {
-    resetLease()
-    const a = leaseAcquire('plugin-a', null, false) as any
-    expect(a.granted).toBe(true)
-    expect(a.lease.holder).toBe('plugin-a')
-    expect(leaseView().active).toBe(true)
+    const store = make()
+    const a = store.acquire('plugin-a', null, false)
+    expect('granted' in a).toBe(true)
+    expect(store.view().holder).toBe('plugin-a')
 
-    const b = leaseAcquire('plugin-b', null, false) as any
-    expect(b.denied).toBe(true)
-    expect(b.holder).toBe('plugin-a')
+    const b = store.acquire('plugin-b', null, false)
+    expect('denied' in b).toBe(true)
+    expect('holder' in b && b.holder).toBe('plugin-a')
 
-    expect((leaseAcquire('plugin-a', null, false) as any).granted).toBe(true) // 续期同一 holder
-    expect(leaseView().renewals).toBe(1)
+    expect('granted' in store.acquire('plugin-a', null, false)).toBe(true)
+    expect(store.view().renewals).toBe(1)
 
-    const forced = leaseAcquire('plugin-b', 5 * 60 * 1000, true) as any
-    expect(forced.granted).toBe(true)
-    expect(leaseView().holder).toBe('plugin-b')
-    expect(leaseView().ttlMs).toBe(5 * 60 * 1000)
+    const forced = store.acquire('plugin-b', 5 * 60 * 1000, true)
+    expect('granted' in forced).toBe(true)
+    expect(store.view().holder).toBe('plugin-b')
+    expect(store.view().ttlMs).toBe(5 * 60 * 1000)
   })
 
-  it('returns 409 envelope from leaseGate for a foreign holder', () => {
-    resetLease()
-    leaseAcquire('plugin-a', null, false)
-    const gate = leaseGate({ holder: 'plugin-b' }) as any
+  it('returns 409 envelope from gate for a foreign holder', () => {
+    const store = make()
+    store.acquire('plugin-a', null, false)
+    const gate = store.gate(null, null, { holder: 'plugin-b' })
     expect(gate).toMatchObject({ ok: false, error: 'leased', holder: 'plugin-a' })
-    expect(gate.holderScope).toBeNull()
-    expect(leaseGate({ holder: 'plugin-a' })).toBeNull()
+    expect(gate?.holderScope).toBeNull()
+    expect(store.gate(null, null, { holder: 'plugin-a' })).toBeNull()
   })
 
   it('reclaims the lease of a dead holder', () => {
-    resetLease()
+    const store = make()
     const dead = spawnSync(process.execPath, ['-e', ''])
     expect(dead.pid).toBeGreaterThan(0)
-    leaseAcquire('plugin-pid-' + String(dead.pid), null, false)
-    expect(leaseView().holderAlive).toBe(false)
-    expect(releaseStaleLease('unit test')).toBe('plugin-pid-' + String(dead.pid))
-    expect(leaseView().active).toBe(false)
+    store.acquire('plugin-pid-' + String(dead.pid), null, false)
+    expect(store.view().holderAlive).toBe(false)
+    expect(store.releaseStale('unit test')).toBe('plugin-pid-' + String(dead.pid))
+    expect(store.view().active).toBe(false)
   })
 
   it('keeps the read-only op table', () => {

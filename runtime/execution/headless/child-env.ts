@@ -1,5 +1,4 @@
 import { PLUGIN_VERSION } from '../../core/evidence.js'
-import { USER_CONFIG_WIN, USER_SCRIPTS_WIN } from '../../paths.js'
 import { baseChildEnv, withWslEnv } from '../../proc_env.js'
 import type { HeadlessOpts, PreparedHeadless } from './types.js'
 
@@ -24,8 +23,8 @@ export function buildChildEnv(
   // 这里自动声明；同时脚本里还会再注入一次（双保险，见 DSH_ENV_PRELUDE）。
   withWslEnv(childEnv, p.envOpt || undefined)
   if (opts.useUserConfig) {
-    if (USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = USER_CONFIG_WIN
-    if (USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = USER_SCRIPTS_WIN
+    if (p.paths.USER_CONFIG_WIN) childEnv.BLENDER_USER_CONFIG = p.paths.USER_CONFIG_WIN
+    if (p.paths.USER_SCRIPTS_WIN) childEnv.BLENDER_USER_SCRIPTS = p.paths.USER_SCRIPTS_WIN
   }
   return childEnv
 }

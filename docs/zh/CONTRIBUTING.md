@@ -14,7 +14,7 @@ AGENTS.md 说明各层怎么拼在一起、什么算“装好了”，以及命�
 - **文档**：两个 README、`docs/`、架构说明，以及 `skills/blender-modeling/` 下的随包 skill。面向用户的
   中文指南保持中文；面向 AI 的文档保持英文。
 - **测试**：能复现真实 bug 的失败测试，比没有测试的修复更有价值。
-- **代码**：`src/`（TypeScript 宿主侧）、`runtime/`（后端）、`extension/`（Blender 侧）。
+- **代码**：`src/`（TypeScript 宿主侧）、`runtime/`（后端）、`blender/addon/`（Blender 侧）。
 
 ## 开 issue 之前
 
@@ -51,6 +51,33 @@ AGENTS.md 说明各层怎么拼在一起、什么算“装好了”，以及命�
 定义一次。请使用那里的命令，不要从更旧的文档里抄变体。正常 clone 已不再携带 `lib/`，本地跑后端前
 需要先构建。
 
+### 编辑器与 TypeScript 工程配置
+
+编辑器只认文件名恰好是 `tsconfig.json` 的配置，所以需要在编辑器里做类型检查的代码范围，都要在源码旁放
+一个：仓库根的 `tsconfig.json` 覆盖 `src/`，`runtime/tsconfig.json` 覆盖后端，`tests/tsconfig.json`
+在根配置基础上扩展、覆盖测试源码，`scripts/tsconfig.json` 覆盖参与检查的辅助脚本。构建和 CI 直接读
+同一批文件，不需要另维护一份只给编辑器用的配置。
+
+`npm run setup:dev` 提供一次性的编辑器引导：`.vscode/settings.json` 不存在时创建它；文件已存在时
+只补缺失的键，在 JSONC 足够简单、可以安全编辑的前提下保留已有的值和注释。写入内容：
+
+```json
+{
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode"
+}
+```
+
+前两个键让 VS Code 提示 **Use Workspace Version**；formatter 键把 Prettier 设为默认格式化器，与
+`npm run format:check` 一致（需要安装 Prettier 扩展）。该文件被 gitignore，属于你本地：已有的键不会被
+覆盖（`--force` 也不会覆盖已有键）；脚本无法安全编辑的文件会原样保留，并打印需要手动粘贴的 snippet。
+`--check` 只报告，不写入。
+
+然后在 VS Code 执行 **TypeScript: 选择 TypeScript 版本...**（英文界面为 **TypeScript: Select TypeScript Version...**）
+→ **使用工作区版本**（Use Workspace Version），编辑器就会
+用和 `npm run typecheck` 相同的编译器版本。这是便利，不是仓库保证：其它编辑器、或跳过提示时，仍会
+回退到编辑器自带的 TypeScript。
 Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只有 `doctor` 返回 `kind=ok`
 （GUI 路线），或 worker 加 `see` 能返回一帧图（纯无头路线），才算装好。
 
@@ -60,20 +87,35 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 |---|---|
 | `src/` | 插件宿主侧的 TypeScript 源码，按 tools、host、plan、contracts 拆分 |
 | `lib/` | 构建产物——生成物，3.0.0 起不入库，不要手改 |
-| `runtime/` | 后端：engine、server、catalog、worker、无头 runner、Python 领域包 |
-| `extension/` | Blender addon 包——唯一受支持的 addon |
+| `runtime/` | Gateway 后端：engine、server、catalog、worker、无头 runner、vision worker |
+| `shared/` | 宿主与 Gateway 共用的内部 platform / protocol 库 |
+| `blender/python/` | Blender 侧 Python 领域库（`dsh_blender_runtime`） |
+| `blender/addon/` | Blender addon 包——唯一受支持的 addon |
 | `skills/` | 随包的 `blender-modeling` skill，自动注册 |
-| `tests/` | 单元、集成、端到端三层；见 [tests/README.md](../../tests/README.md) |
+| `tests/` | 单元、契约、集成、端到端四层；见 [tests/README.md](../../tests/README.md) |
 | `docs/` | 用户指南（中文）、架构说明、重构规格与证据包 |
 
 ## 测试
 
-分层和各层命令见 [tests/README.md](../../tests/README.md)。迭代时跑与改动对应的那一层，开 PR 前跑完整的
-PR 门禁。大多数测试既不需要 Blender 也不需要 GUI；端到端层需要，且只在打标签和发布候选时跑，不进入
+分层（Unit、Contract、Integration、End-to-end）与各层命令见 [tests/README.md](../../tests/README.md)。迭代时跑与改动对应的那一层，开 PR 前跑 `npm run gate`（完整的 PR 门禁）。大多数测试既不需要 Blender 也不需要 GUI；端到端层需要，且只在打标签和发布候选时跑，不进入
 每次 PR。
 
 测试失败是信息。不要用 skip、重试或放宽断言让它变绿；修因，或者报告。flaky 测试要有 issue、owner
 和到期日。
+
+## 边界规则
+
+- 每个已入库的 Python 文件都必须落在静态根之一：`blender/python/dsh_blender_runtime`、`tests`、
+  `blender/addon/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
+  登记到 `blender/python/dsh_blender_runtime/modules.json` 和 `pyproject.toml` 的 import-linter layers 契约。
+- `npm run check:python-static` 会拒绝落在这些根之外的已入库文件，以及不存在的 pyright include。
+  `npm run check:python-imports` 运行 import-linter 契约：runtime 五个域互相独立且穷尽检查，addon 已声明
+  的边保持禁止。
+- TypeScript 边界在 `eslint.config.mjs`：每个 `src` / `runtime` 目录和根级文件类别都登记为
+  element 或 file category，`boundaries/dependencies` 默认拒绝。新增目录、根级文件或跨 element 的 import，
+  必须在同一次改动里补声明和矩阵策略；`npm run gate` 强制执行，`src/client/**/*.js` 有独立配置块。
+- `src` 与 `runtime` 不得直接 import `lib/` 内部模块；跨进程原语放在 `shared/`，通过 `#shared` 导入。
+- 不提供按文件豁免。边界挡住某个 import 时，改 import 或登记真实允许的边；不要为单个文件加白名单。
 
 ## 修改 catalog
 
@@ -118,7 +160,7 @@ environment 配置 required reviewers，保护 `v*` tag。npm 发布使用 trust
 
 ## 许可
 
-宿主插件与仓库代码使用 [BSD-3-Clause](../../LICENSE)。随包的 Blender 扩展位于 [`extension/`](../../extension/)，
-按 GPL-3.0-or-later 分发（见 [extension/LICENSE](../../extension/LICENSE)）；它是 MIT 上游的衍生版本，
-归属声明见 [extension/NOTICE](../../extension/NOTICE)。提交贡献即表示你同意按所修改组件的许可证授权。
+宿主插件与仓库代码使用 [BSD-3-Clause](../../LICENSE)。随包的 Blender 扩展位于 [`blender/addon/`](../../blender/addon/)，
+按 GPL-3.0-or-later 分发（见 [blender/addon/LICENSE](../../blender/addon/LICENSE)）；它是 MIT 上游的衍生版本，
+归属声明见 [blender/addon/NOTICE](../../blender/addon/NOTICE)。提交贡献即表示你同意按所修改组件的许可证授权。
 请保持尊重、假定善意；设计分歧没问题，人身攻击不行。

@@ -14,6 +14,7 @@ import time
 
 import numpy as np
 import bpy
+from support_api import api_of  # 3.1：K.api 地址访问
 
 API = None
 _CTX = None
@@ -68,9 +69,9 @@ def paint(a, m, color=0.6, alpha=1.0):
 def test_imgtools(ctx):
     global _CTX, API, TMP, EV, FAIL
     _CTX = ctx
-    API = getattr(ctx.K, "dsh_img_api", None)
+    API = api_of(ctx.K, "render.imgtools")
     if API is None:
-        raise AssertionError("K.dsh_img_api 不存在；preload 里要带 imgtools")
+        raise AssertionError("dsh_blender_runtime.render.imgtools 不存在；preload 里要带 imgtools")
     EV = {}
     FAIL = []
     TMP = tempfile.mkdtemp(prefix="dsh_img_digest_", dir=str(ctx.test_dir))

@@ -3,7 +3,7 @@
 
 F8 used to fail because Api.__call__ treated a dict-only argument as a help
 request instead of the module's default op.  This test is the Blender-side
-regression: it exercises the real K.dsh_qc_render_api, but uses an invalid view
+regression: it exercises the real dsh_blender_runtime.render.qc_render, but uses an invalid view
 name so no image is rendered and the test stays fast.
 """
 from __future__ import annotations

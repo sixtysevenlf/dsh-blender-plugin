@@ -12,7 +12,7 @@ a per-node evaluator (_eval_node). This suite pins:
      functions, missing units/tolerance_mm defaulting to None)
   C  rejection surface (strict, never loosened)
 
-runtime/py/core/gate.py imports bpy and requires dsh_rt_kernel.dsh_kit at import
+blender/python/dsh_blender_runtime/core/gate.py imports bpy and requires dsh_rt_kernel.dsh_kit at import
 time; this module stubs both (the stub only needs what the gate touches at import).
 """
 import ast
@@ -24,7 +24,8 @@ import types
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-GATE = os.path.join(ROOT, "runtime", "py", "core", "gate.py")
+GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate", "__init__.py")
+PY_ROOT = os.path.join(ROOT, "blender", "python")
 
 
 class _Kit:
@@ -50,9 +51,9 @@ def gate_module():
     kernel.dsh_kit = _Kit()
     sys.modules["dsh_rt_kernel"] = kernel
     try:
-        spec = importlib.util.spec_from_file_location("gate_under_test", GATE)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        if PY_ROOT not in sys.path:
+            sys.path.insert(0, PY_ROOT)
+        module = importlib.import_module("dsh_blender_runtime.core.gate")
         yield module
     finally:
         for name, value in saved.items():
@@ -70,7 +71,7 @@ RECEIPT = {
 
 def _gate_sources():
     paths = [GATE]
-    impl = os.path.join(ROOT, "runtime", "py", "core", "gate_impl")
+    impl = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate_impl")
     if os.path.isdir(impl):
         paths.extend(os.path.join(impl, name) for name in sorted(os.listdir(impl)) if name.endswith(".py"))
     return paths

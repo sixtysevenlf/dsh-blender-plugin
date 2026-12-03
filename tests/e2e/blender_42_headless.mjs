@@ -23,7 +23,8 @@ process.env.DSH_BLENDER_WORKDIR = workDir
 
 ensureBuild()
 const { createEngine } = await import('../../lib/runtime/engine.js')
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {
   console.log('SKIP Blender 4.2 E2E: no DSH_BLENDER_EXE / discovered blender executable')

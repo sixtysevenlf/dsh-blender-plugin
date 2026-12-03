@@ -46,6 +46,39 @@ describe('3.1 GUI session registry', () => {
     expect((r.session.agents as unknown[]).length).toBe(1)
   })
 
+  it('never creates a user-gui session for a virtual-gui instance', () => {
+    const { registry } = setup([{ instanceId: 'vgui-1', kind: 'virtual-gui', ready: true }])
+    const r = registry.attach(main(), { instanceId: 'vgui-1' })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('session_unavailable')
+    expect(r.evidence).toMatchObject({ kind: 'virtual-gui' })
+    expect(registry.list()).toHaveLength(0)
+  })
+
+  it('counts every ready GUI Blender window, split by kind', () => {
+    const { registry } = setup([
+      { instanceId: 'gui-1', kind: 'user-gui', ready: true },
+      { instanceId: 'gui-2', kind: 'user-gui', ready: false },
+      { instanceId: 'vgui-1', kind: 'virtual-gui', ready: true },
+    ])
+    expect(registry.guiConnectionCounts()).toEqual({ total: 2, userGui: 1, virtualGui: 1 })
+    expect(registry.guiConnections()).toBe(2)
+  })
+
+  it('lists every session visible to one caller instead of only the first', () => {
+    const { registry } = setup([
+      { instanceId: 'inst-1', ready: true },
+      { instanceId: 'inst-2', ready: true },
+    ])
+    expect(registry.attach(main(), { instanceId: 'inst-1' }).ok).toBe(true)
+    expect(registry.attach(main(), { instanceId: 'inst-2' }).ok).toBe(true)
+    expect(registry.listFor(main()).map((s) => s.id)).toEqual([
+      'user-gui:inst-1',
+      'user-gui:inst-2',
+    ])
+  })
+
   it('refuses an unnamed attach when two instances are ready', () => {
     const { registry } = setup([
       { instanceId: 'inst-1', ready: true },
@@ -161,6 +194,16 @@ describe('3.1 GUI session registry', () => {
     expect(registry.authorizeWrite(main(), undefined, ['exclusive']).ok).toBe(true)
   })
 
+  it('never pauses every session when the pause event has no instance id', () => {
+    const { registry } = setup()
+    expect(registry.attach(main()).ok).toBe(true)
+    expect(registry.applyHumanPause(undefined, true)).toBe(0)
+    const view = registry.status(main())
+    expect(view.ok).toBe(true)
+    if (!view.ok) return
+    expect(view.session.paused).toBe(false)
+  })
+
   it('inherits the Blender pause when a session attaches after the human paused', () => {
     const { registry } = setup()
     expect(registry.applyHumanPause('inst-1', true)).toBe(0)
@@ -189,6 +232,22 @@ describe('3.1 GUI session registry', () => {
     expect(r.code).toBe('py_busy')
     expect(registry.endPy(main(), sessionId).ok).toBe(true)
     expect((await registry.beginPy(sub(), sessionId)).ok).toBe(true)
+  })
+
+  it('rejects a second py from the same holder instead of overwriting the lock', async () => {
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect((await registry.beginPy(main(), sessionId)).ok).toBe(true)
+    const again = await registry.beginPy(main(), sessionId)
+    expect(again.ok).toBe(false)
+    if (again.ok) return
+    expect(again.code).toBe('py_busy')
+    // The first call still owns the lock, so ending it releases exactly once.
+    expect(registry.endPy(main(), sessionId).ok).toBe(true)
+    expect(registry.endPy(main(), sessionId).ok).toBe(true)
   })
 
   it('lets a bounded wait_ms wait for the active blender_py to finish', async () => {
@@ -248,6 +307,22 @@ describe('3.1 GUI session registry', () => {
     expect(registry.attach(otherSession()).ok).toBe(true)
   })
 
+  it('drops a detached agent grants so they cannot block other agents', () => {
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.attach(sub()).ok).toBe(true)
+    expect(registry.grant(main(), sessionId, ['collection:Body'], sub()).ok).toBe(true)
+    expect(registry.detach(sub(), sessionId).ok).toBe(true)
+    // The same collection is writable again right away, not after the 30s TTL.
+    const other = registry.authorizeWrite(otherSession(), sessionId, ['collection:Body'])
+    expect(other.ok).toBe(false)
+    const owner = registry.authorizeWrite(main(), sessionId, ['collection:Body'])
+    expect(owner.ok).toBe(true)
+  })
+
   it('reclaims stale ownership after the 120s TTL', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
@@ -267,6 +342,50 @@ describe('3.1 GUI session registry', () => {
     expect(registry.heartbeat(main()).ok).toBe(true)
     vi.advanceTimersByTime(90_000)
     expect(registry.attach(otherSession()).ok).toBe(false)
+  })
+
+  it('does not let a subagent heartbeat or extend the owner lease', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    expect(registry.attach(main()).ok).toBe(true)
+    expect(registry.attach(sub()).ok).toBe(true)
+    const attached = registry.attach(main())
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    vi.advanceTimersByTime(60_000)
+    const beat = registry.heartbeat(sub())
+    expect(beat.ok).toBe(false)
+    if (beat.ok) return
+    expect(beat.code).toBe('session_in_use')
+    // A status call from the subagent must not refresh the main owner's lease.
+    expect(registry.status(sub(), sessionId).ok).toBe(true)
+    vi.advanceTimersByTime(61_000)
+    expect(registry.attach(otherSession()).ok).toBe(true)
+  })
+
+  it('does not refresh the owner lease when a subagent attaches', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    expect(registry.attach(main()).ok).toBe(true)
+    vi.advanceTimersByTime(60_000)
+    expect(registry.attach(sub()).ok).toBe(true)
+    vi.advanceTimersByTime(61_000)
+    expect(registry.attach(otherSession()).ok).toBe(true)
+  })
+
+  it('lets an attached caller reclaim writes after the owner TTL', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    vi.advanceTimersByTime(121_000)
+    const write = registry.authorizeWrite(main(), sessionId, ['exclusive'])
+    expect(write.ok).toBe(true)
   })
 
   it('records presence and view poses without touching the scene', () => {
@@ -292,6 +411,69 @@ describe('3.1 GUI session registry', () => {
     )
     expect(subView).toBeTruthy()
     expect((subView?.view as Record<string, unknown>).viewpoint).toBe('custom')
+    expect(String(subView?.id)).toMatch(/^[0-9a-f]{12}$/)
+    expect(String(subView?.shortId)).toBe('A' + '2')
+    expect(String(subView?.lastActivity)).toBe('see:custom')
+    expect(Number(subView?.lastActivityAt)).toBeGreaterThan(0)
+  })
+
+  it('keeps presence updates after the owner TTL expires', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.attach(sub()).ok).toBe(true)
+    vi.advanceTimersByTime(121_000)
+    const view = registry.updateView(sub(), sessionId, {
+      viewpoint: 'camera',
+      from: [1, 2, 3],
+      lookAt: [0, 0, 0],
+    })
+    expect(view.ok).toBe(true)
+    if (!view.ok) return
+    expect(view.presence.length).toBe(2)
+    expect(registry.notice(sub(), sessionId, 'still here').ok).toBe(true)
+  })
+
+  it('refuses presence updates from an agent outside the session', () => {
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    const r = registry.updateView(otherSession(), sessionId, {
+      viewpoint: 'custom',
+      from: [1, 2, 3],
+      lookAt: [0, 0, 0],
+    })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('session_in_use')
+  })
+
+  it('publishes a monotonically increasing transient notice', () => {
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    const first = registry.notice(main(), sessionId, 'SEE full · 整窗口截图，未记录观察位姿')
+    expect(first.ok).toBe(true)
+    const readNotice = () => {
+      const status = registry.status(main(), sessionId)
+      expect(status.ok).toBe(true)
+      if (!status.ok) return null
+      return status.session.notice as { seq: number; text: string } | null
+    }
+    expect(readNotice()).toMatchObject({
+      seq: 1,
+      text: 'SEE full · 整窗口截图，未记录观察位姿',
+    })
+    expect(registry.notice(main(), sessionId, 'second').ok).toBe(true)
+    expect(readNotice()).toMatchObject({ seq: 2, text: 'second' })
   })
 
   it('releases ownership when the instance disconnects', () => {
@@ -312,5 +494,93 @@ describe('3.1 GUI session registry', () => {
     expect(doctor.ok).toBe(true)
     if (!doctor.ok) return
     expect(doctor.readiness.ready).toBe(false)
+  })
+
+  it('refuses to make a subagent the owner when it claims first', () => {
+    const { registry } = setup()
+    const r = registry.attach(sub())
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('owner_required')
+    expect(registry.list()).toEqual([])
+  })
+
+  it('refreshes the owner heartbeat on a status call', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    expect(registry.attach(main()).ok).toBe(true)
+    vi.advanceTimersByTime(60_000)
+    expect(registry.status(main()).ok).toBe(true)
+    vi.advanceTimersByTime(90_000)
+    expect(registry.attach(otherSession()).ok).toBe(false)
+  })
+
+  it('refreshes a grant TTL on an authorized write', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.attach(sub()).ok).toBe(true)
+    expect(registry.grant(main(), sessionId, ['collection:COL_A'], sub()).ok).toBe(true)
+    vi.advanceTimersByTime(20_000)
+    expect(registry.authorizeWrite(sub(), sessionId, ['collection:COL_A']).ok).toBe(true)
+    vi.advanceTimersByTime(20_000)
+    // 20s since the last write: a 30s grant that was not refreshed would have
+    // expired at t=30s. The write above must have renewed it.
+    expect(registry.authorizeWrite(sub(), sessionId, ['collection:COL_A']).ok).toBe(true)
+  })
+
+  it('keeps the Python lock when the owner heartbeat expires', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.attach(sub()).ok).toBe(true)
+    expect((await registry.beginPy(main(), sessionId)).ok).toBe(true)
+    vi.advanceTimersByTime(121_000)
+    const status = registry.status(main(), sessionId)
+    expect(status.ok).toBe(true)
+    if (!status.ok) return
+    expect(status.session.activePy).not.toBeNull()
+    const timeout = registry.timeoutPy(main(), sessionId)
+    expect(timeout.ok).toBe(false)
+    if (timeout.ok) return
+    expect(timeout.code).toBe('py_still_running')
+  })
+
+  it('expires a transient notice after its bounded lifetime', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-08T00:00:00Z'))
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.notice(main(), sessionId, 'full capture').ok).toBe(true)
+    vi.advanceTimersByTime(16_000)
+    const status = registry.status(main(), sessionId)
+    expect(status.ok).toBe(true)
+    if (!status.ok) return
+    expect(status.session.notice).toBeNull()
+  })
+
+  it('does not let a subagent grant or revoke scopes', () => {
+    const { registry } = setup()
+    const attached = registry.attach(main())
+    expect(attached.ok).toBe(true)
+    if (!attached.ok) return
+    const sessionId = String(attached.session.id)
+    expect(registry.attach(sub()).ok).toBe(true)
+    const denied = registry.grant(sub(), sessionId, ['exclusive'])
+    expect(denied.ok).toBe(false)
+    if (denied.ok) return
+    expect(denied.code).toBe('scope_forbidden')
   })
 })

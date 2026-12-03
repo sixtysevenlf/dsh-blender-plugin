@@ -1,5 +1,5 @@
 import type { CallerIdentity, InstanceRef, SessionRecord, SessionResult } from './types.js'
-import { fail, ownerMatches, ownerOf } from './types.js'
+import { fail, isMain, ownerMatches, ownerOf } from './types.js'
 
 export function claimExisting(
   session: SessionRecord,
@@ -14,9 +14,24 @@ export function claimExisting(
       { sessionId: session.id, owner: session.owner },
     )
   }
-  if (!session.owner) session.owner = ownerOf(c)
+  if (!session.owner) {
+    // Only the host-injected main agent may create the owner record. A
+    // subagent may attach to an already-owned session but never claim first.
+    if (c.role !== 'main') {
+      return fail(
+        'owner_required',
+        'session',
+        'only the main agent may claim a GUI session',
+        'ask the main agent to call blender_session action=attach first',
+        { sessionId: session.id },
+      )
+    }
+    session.owner = ownerOf(c)
+  }
   session.status = 'ready'
-  session.owner.heartbeatAt = Date.now()
+  // Only the owning main agent refreshes the owner lease; a subagent merely
+  // attaching must not keep a stale owner alive.
+  if (isMain(session, c) && session.owner) session.owner.heartbeatAt = Date.now()
   return { ok: true, session }
 }
 
@@ -30,7 +45,7 @@ export function pickInstance(
       'session_unavailable',
       'session',
       'no ready GUI session is attached to the Gateway',
-      'start Blender with DSH Blender Bridge 2.0.0, or start a virtual-gui session after approval',
+      'start Blender with DSH Blender Bridge 2.1.1, or start a virtual-gui session after approval',
       { ready_instances: 0 },
     )
   }
@@ -65,12 +80,15 @@ export function createSession(instance: InstanceRef, c: CallerIdentity): Session
     status: 'ready',
     owner: ownerOf(c),
     agents: new Map(),
+    claimants: new Set(),
     grants: new Map(),
     paused: false,
     pausedAt: null,
     activePy: null,
     humanEdits: new Map(),
     humanModifiedAt: null,
+    orphanedAt: null,
+    notice: null,
     display: null,
     provider: null,
     createdAt: now,

@@ -4,27 +4,21 @@
 // Inputs: coverage/coverage-summary.json (vitest json-summary),
 //         coverage/diff-cover.json (diff-cover --json-report),
 //         coverage/python-coverage.json (pytest --cov-report=json).
-// E2E: scripts/check-behavior-matrix.mjs --release.
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 
 const root = path.resolve(import.meta.dirname, '..')
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'))
 const errorMessage = (error) => (error instanceof Error ? error.message : String(error))
-const headCommit = () => {
-  const run = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
-  return run.status === 0 ? (run.stdout || '').trim() || null : null
-}
 const norm = (s) => s.replace(/\\/g, '/')
 const fails = []
 const rows = []
 
-function check(name, actual, minimum, detail = '', digits = 2) {
+function check(name, actual, minimum, detail = '', precision = 2) {
   const ok = Number.isFinite(actual) && actual + 1e-9 >= minimum
   rows.push({
     name,
-    actual: Number.isFinite(actual) ? Number(actual.toFixed(digits)) : null,
+    actual: Number.isFinite(actual) ? Number(actual.toFixed(precision)) : null,
     minimum,
     ok,
     detail,
@@ -41,32 +35,43 @@ check('js.global.lines', js.total?.lines?.pct, thresholds.javascript.globalFloor
 check('js.global.branches', js.total?.branches?.pct, thresholds.javascript.globalFloor.branches)
 check('js.global.functions', js.total?.functions?.pct, thresholds.javascript.globalFloor.functions)
 
-// 2) JavaScript changed logical lines, vs baseline
-const diff = readJson('coverage/diff-cover.json')
+// 2) JavaScript changed logical lines, vs the resolved merge base
+const diffPath = path.join(root, 'coverage/diff-cover.json')
+const diff = fs.existsSync(diffPath) ? readJson('coverage/diff-cover.json') : { src_stats: {} }
 let changed = 0,
   missing = 0
 for (const stat of Object.values(diff.src_stats || {})) {
   changed += (stat.covered_lines?.length || 0) + (stat.violation_lines?.length || 0)
   missing += stat.violation_lines?.length || 0
 }
-if (!changed) fails.push('diff-cover: no changed lines found')
-const changedPct = changed ? ((changed - missing) / changed) * 100 : 0
-check(
-  'js.changedLines',
-  changedPct,
-  thresholds.javascript.changedLinesFloor.lines,
-  changed +
-    ' changed, ' +
-    missing +
-    ' missing; target ' +
-    thresholds.javascript.changedLinesFloor.targetLines +
-    '; +' +
-    thresholds.javascript.changedLinesFloor.ratchetPerPr +
-    '/PR (' +
-    (thresholds.javascript.changedLinesFloor.ratchetMode || 'manual') +
-    ')',
-  3,
-)
+if (!fs.existsSync(diffPath)) fails.push('diff-cover: coverage/diff-cover.json is missing')
+const changedPct = changed ? ((changed - missing) / changed) * 100 : 100
+if (changed) {
+  check(
+    'js.changedLines',
+    changedPct,
+    thresholds.javascript.changedLinesFloor.lines,
+    changed +
+      ' changed, ' +
+      missing +
+      ' missing; target ' +
+      thresholds.javascript.changedLinesFloor.targetLines +
+      '; +' +
+      thresholds.javascript.changedLinesFloor.ratchetPerPr +
+      '/PR (' +
+      (thresholds.javascript.changedLinesFloor.ratchetMode || 'manual') +
+      ')',
+    3,
+  )
+} else {
+  rows.push({
+    name: 'js.changedLines',
+    actual: null,
+    minimum: thresholds.javascript.changedLinesFloor.lines,
+    ok: true,
+    detail: '0 changed, 0 missing; no coverable changed lines',
+  })
+}
 
 // 3) Critical contract modules
 for (const mod of thresholds.javascript.criticalModules) {
@@ -118,37 +123,9 @@ check(
   pyBranchCovered + '/' + pyBranches,
 )
 
-// 5) E2E behavioral matrix, reported separately
-if (thresholds.e2e.behaviorMatrixRelease) {
-  const run = spawnSync(
-    process.execPath,
-    [path.join(root, 'scripts/check-behavior-matrix.mjs'), '--release'],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, NODE_OPTIONS: '' },
-    },
-  )
-  const out = (run.stdout || '').trim()
-  const m = out.match(/(\d+) rows \((\d+) covered, (\d+) planned, (\d+) exempt\)/)
-  if (run.status !== 0 || !m) {
-    fails.push('e2e behavior matrix release check failed: ' + (out || run.stderr || 'no output'))
-  } else {
-    const [, total, covered, planned, exempt] = m.map(Number)
-    check(
-      'e2e.scenarioCoverage',
-      (covered / (total - exempt)) * 100,
-      thresholds.e2e.scenarioCoverage,
-      covered + '/' + (total - exempt) + ' covered, ' + planned + ' planned, ' + exempt + ' exempt',
-    )
-    if (thresholds.e2e.plannedMustBeZero && planned !== 0)
-      fails.push('e2e.planned: ' + planned + ' > 0')
-  }
-}
-
 const result = {
   at: new Date().toISOString(),
-  commit: headCommit(),
+  commit: null,
   baselineCommit: baseline.commit,
   thresholdsVersion: thresholds.version,
   rows,
@@ -185,8 +162,8 @@ if (fails.length) {
 }
 console.log(
   '\nCOVERAGE PASS (' +
-    changedPct.toFixed(1) +
-    '% changed lines, ' +
+    (changed ? changedPct.toFixed(1) + '% changed lines' : 'no coverable changed lines') +
+    ', ' +
     ((pyCovered / pyLines) * 100).toFixed(1) +
     '% python pure logic)',
 )

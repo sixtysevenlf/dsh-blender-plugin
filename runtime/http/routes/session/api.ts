@@ -4,8 +4,6 @@
 // route table keeps its frozen 29 entries; section 7 can expose the family
 // without inventing a parallel transport.
 
-import type { ServerResponse } from 'node:http'
-import { currentCaller } from '../../caller.js'
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import type { SessionRegistry } from '../../../core/sessions/registry.js'
 import type { CallerIdentity, SessionResult, ViewPose } from '../../../core/sessions/types.js'
@@ -33,10 +31,10 @@ export interface SessionApiResult {
 
 export async function dispatchSessionAction(
   registry: SessionRegistry,
+  caller: CallerIdentity | null,
   action: string,
   payload: Record<string, unknown>,
 ): Promise<SessionApiResult> {
-  const caller = currentCaller()
   if (!caller) {
     return {
       status: 400,
@@ -77,12 +75,9 @@ async function runSessionAction(
       return registry.status(caller, sessionId)
     case 'doctor':
       return registry.doctor(caller, sessionId)
-    case 'consent':
-      return registry.issueConsent(caller)
     case 'start':
       return await registry.start(caller, {
         kind: payload.kind === undefined ? undefined : (String(payload.kind) as 'virtual-gui'),
-        consentToken: payload.consentToken === undefined ? undefined : String(payload.consentToken),
       })
     case 'stop':
       return await registry.stop(caller, sessionId)
@@ -127,6 +122,8 @@ async function runSessionAction(
       )
     case 'presence':
       return registry.presence(caller, sessionId)
+    case 'presence_notice':
+      return registry.notice(caller, String(sessionId || ''), String(payload.text || ''))
     case 'heartbeat':
       return registry.heartbeat(caller, sessionId)
     default:
@@ -135,17 +132,9 @@ async function runSessionAction(
         code: 'invalid_params',
         stage: 'config',
         root_cause: 'unknown session action: ' + action,
-        fix: 'use list, attach, claim, detach, release, status, doctor, consent, start, stop, grant, revoke, grants, pause, resume, mark_read, presence, update_view, update_selection, heartbeat',
+        fix: 'use list, attach, claim, detach, release, status, doctor, start, stop, grant, revoke, grants, pause, resume, mark_read, presence, presence_notice, update_view, update_selection, heartbeat',
         fallback: { kind: 'unavailable', summary: 'the session action was not executed' },
         evidence: { action },
       }
   }
-}
-
-export async function sessionAction(
-  res: ServerResponse,
-  registry: SessionRegistry,
-  payload: Record<string, unknown>,
-): Promise<SessionApiResult> {
-  return dispatchSessionAction(registry, String(payload.action || ''), payload)
 }

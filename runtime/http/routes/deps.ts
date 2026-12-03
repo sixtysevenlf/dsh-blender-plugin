@@ -2,22 +2,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { EngineSurface } from '../../core/engine/index.js'
 import type { HttpStats } from '../config.js'
-import type { LeaseRec, LeaseView } from '../lease.js'
+import type { LeaseView } from '../lease-store.js'
 import type { SelectionStoreView } from '../host/index.js'
 import type { SessionRegistry } from '../../core/sessions/registry.js'
-import type { JobQueue } from '../../core/queue/manager.js'
+import type { JobQueue } from '../../services/jobs/queue.js'
 
 export type JsonFn = (res: ServerResponse, code: number, obj: unknown) => void
-export type HostJsonFn = (res: ServerResponse, code: number, obj: unknown, origin?: unknown) => void
 export type StreamJsonFn = (
   res: ServerResponse,
   producer: () => Promise<unknown>,
   hbMs?: number,
 ) => Promise<unknown>
 export type ReadBodyFn = (req: IncomingMessage, limit?: number) => Promise<string>
-export type LeaseGateFn = (
-  payload?: Record<string, unknown> | null,
-) => Record<string, unknown> | null
 export type IsReadOnlyFn = (path: string, op: unknown) => boolean
 export type LeaseAcquireFn = (
   holder: unknown,
@@ -27,7 +23,7 @@ export type LeaseAcquireFn = (
 ) =>
   { denied: true; holder: string | null; expiresInMs: number } | { granted: true; lease: LeaseView }
 
-/** 路由工厂共同依赖（gateway/app.ts 组装的 E 对象）。 */
+/** 路由工厂共同依赖（gateway/build.ts 组装的 E 对象）。 */
 export interface HttpRouteDeps {
   [k: string]: unknown
   engine: EngineSurface
@@ -35,16 +31,14 @@ export interface HttpRouteDeps {
   sessionRegistry: SessionRegistry
   jobQueue: JobQueue
   json: JsonFn
-  hostJson: HostJsonFn
   hostErrText: (e: unknown) => string
   streamJson: StreamJsonFn
   readBody: ReadBodyFn
-  leaseGate: LeaseGateFn
   isReadOnly: IsReadOnlyFn
   leaseView: () => LeaseView
   leaseAcquire: LeaseAcquireFn
   releaseStaleLease: (why: unknown) => string | null
-  LEASE: LeaseRec
+  leaseRelease: (holder: string) => string | null
   pushRtt: (kind: string, ms: unknown) => void
   stats: HttpStats
   PORT: number

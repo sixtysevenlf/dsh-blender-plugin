@@ -54,4 +54,66 @@ function clampIntParam(v: unknown, dflt: number, lo: number, hi: number): number
   if (!Number.isFinite(n)) return dflt
   return Math.max(lo, Math.min(hi, Math.round(n)))
 }
+/** Map the store record to the /host/jobs legacy row shape. */
+export function legacyJobRow(job: Record<string, unknown>): Record<string, unknown> {
+  const result = (job.result && typeof job.result === 'object' ? job.result : {}) as Record<
+    string,
+    unknown
+  >
+  const logs = (job.logs && typeof job.logs === 'object' ? job.logs : {}) as Record<string, unknown>
+  return {
+    id: job.id,
+    kind: job.kind,
+    status: job.state,
+    runId:
+      job.params && typeof job.params === 'object'
+        ? (job.params as Record<string, unknown>).runId
+        : null,
+    pid: job.pid,
+    pidAlive: false,
+    ms: Number(result.ms) || 0,
+    timeoutMs:
+      job.params && typeof job.params === 'object'
+        ? ((job.params as Record<string, unknown>).timeoutMs ??
+          (job.params as Record<string, unknown>).timeout_ms ??
+          null)
+        : null,
+    outdir:
+      job.params && typeof job.params === 'object'
+        ? ((job.params as Record<string, unknown>).outdir ?? null)
+        : null,
+    logDir: null,
+    exitCode: result.exitCode ?? null,
+    signal: result.signal ?? null,
+    stage: null,
+    stageName: null,
+    stageAgoMs: null,
+    lastOutputAt: job.updatedAt,
+    idleMs: null,
+    lines: 0,
+    logBytes: String(logs.stdout || '').length + String(logs.stderr || '').length,
+    resultJson: result.parsed ?? null,
+    resultTruncated: false,
+    fromLedger: job.readOnly === true,
+  }
+}
+
+/** Collect view for /host/jobs/log: tail the store record without a caller gate. */
+export function legacyJobLog(
+  job: Record<string, unknown> | null,
+  tail: number,
+): Record<string, unknown> | null {
+  if (!job) return null
+  const logs = (job.logs && typeof job.logs === 'object' ? job.logs : {}) as Record<string, unknown>
+  const cut = (value: unknown): string => {
+    const text = String(value || '')
+    return text.length > tail ? text.slice(-tail) : text
+  }
+  return {
+    ...legacyJobRow(job),
+    stdoutTail: cut(logs.stdout),
+    stderrTail: cut(logs.stderr),
+  }
+}
+
 export { trimJob, clampIntParam }

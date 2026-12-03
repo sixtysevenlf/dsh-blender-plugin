@@ -11,7 +11,7 @@ module (no import, no bpy) and prints the key set of each python table as JSON:
 
 Exit code 0 only when every table resolved to a literal key list. The JS parity
 test (tests/unit/js/contract/catalog-dispatch-parity.test.ts) consumes this output
-and diffs it against runtime/catalog/data.ts and config/routing.json.
+and diffs it against runtime/catalog/data.generated.ts and contracts/source/dispatch.json.
 
 Usage: python scripts/catalog_dispatch_keys.py [repo-root]
 """
@@ -83,19 +83,35 @@ def register_dict(tree, name):
 
 
 def api_dict(tree, api):
-    for node in ast.walk(tree):
+    """Keys of a module-level API table.
+
+    3.1 shape: every module exposes ``API = _KIT.Api({...})`` or
+    ``API = _KIT.register(name, version, {...})`` at module level; the old
+    ``K.dsh_<name>_api = ...`` assignment is gone, so scan top-level assignments
+    to ``API`` (and keep accepting the legacy attribute form for fixtures).
+    """
+    for node in tree.body:
         targets = []
         value = None
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign):
             targets, value = [node.target], node.value
-        for target in targets:
-            if isinstance(target, ast.Attribute) and target.attr == api and isinstance(value, ast.Call):
-                for arg in value.args:
-                    keys = dict_keys(arg)
-                    if keys is not None:
-                        return keys
+        if not isinstance(value, ast.Call):
+            continue
+        if not any(
+            (isinstance(t, ast.Name) and t.id == "API")
+            or (isinstance(t, ast.Attribute) and t.attr == api)
+            for t in targets
+        ):
+            continue
+        args = list(value.args)
+        if isinstance(value.func, ast.Attribute) and value.func.attr == "register" and len(args) >= 3:
+            args = [args[2]]
+        for arg in args:
+            keys = dict_keys(arg)
+            if keys is not None:
+                return keys
     return None
 
 

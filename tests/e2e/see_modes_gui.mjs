@@ -28,7 +28,7 @@ const root = path.resolve(import.meta.dirname, '..', '..')
 const workDir =
   process.env.DSH_BLENDER_WORKDIR ||
   path.join(os.tmpdir(), 'dsh-see-modes-e2e-' + String(process.pid))
-const zip = path.join(root, 'extension', 'dsh_blender_bridge.zip')
+const zip = path.join(root, 'blender', 'addon', 'dsh_blender_bridge.zip')
 const userScripts = path.join(workDir, 'user_scripts')
 const userExtensions = path.join(workDir, 'user_extensions')
 const userConfig = path.join(workDir, 'user_config')
@@ -41,7 +41,8 @@ for (const dir of [userScripts, userExtensions, userConfig, tempDir]) {
 }
 
 ensureBuild()
-const { CFG } = await import('../../lib/runtime/config.js')
+const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const CFG = createRuntimeEnv().config
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {
   console.log('SKIP see modes E2E: no DSH_BLENDER_EXE / discovered blender executable')

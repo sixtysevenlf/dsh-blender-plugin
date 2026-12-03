@@ -9,34 +9,17 @@ localizes failures per check instead of only a top-level EVID map.
 import hashlib
 import json
 import os
-import sys
 import tempfile
-
-HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-RT = os.path.normpath(os.path.join(HERE, "..", "runtime"))
-MODULES = ("kit.py", "audit.py", "contract.py", "clearance.py", "gate.py",
-           "mesh_fix.py", "geo.py", "txn.py", "deliver.py", "assembly.py")
+from support_api import ensure_kernel  # 3.1：K.api 地址访问
 
 
 def _ensure_kernel():
-    import types
-    K = sys.modules.get("dsh_rt_kernel")
-    if K is None:
-        K = types.ModuleType("dsh_rt_kernel")
-        sys.modules["dsh_rt_kernel"] = K
-    if getattr(K, "dsh_assembly_api", None) is not None:
-        return K
-    for nm in MODULES:
-        p = os.path.join(RT, nm)
-        with open(p, "r", encoding="utf-8") as fh:
-            src = fh.read()
-        ns = {"__name__": nm[:-3], "__file__": p}
-        exec(compile(src, p, "exec"), ns)
-    return sys.modules["dsh_rt_kernel"]
+    """preload 已注入就用现成的；否则从包根自举（3.1：K.api 地址访问）。"""
+    return ensure_kernel(["assembly.assembly", "geometry.mesh_fix", "geometry.geo", "core.txn", "export.deliver"])
 
 
 K = _ensure_kernel()
-API = K.dsh_assembly_api
+API = K.api("assembly.assembly")
 
 
 def call(op, **kw):

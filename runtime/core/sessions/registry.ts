@@ -1,30 +1,49 @@
 import { claimExisting, createSession, pickInstance } from './attach.js'
-import { issueConsentToken } from './consent.js'
-import { CFG } from '../../config.js'
+import type { Config } from '../../config/types.js'
 import { selectDisplayProvider } from '../../display/provider.js'
-import { systemVirtualGuiLimits } from '../../display/limits.js'
-import type { VirtualGuiLimits } from '../../display/limits.js'
+import { systemVirtualGuiLimits, type VirtualGuiLimits } from '../../display/limits.js'
 import { applyHumanPause } from './human.js'
 import { applyHumanEditsToSessions, markHumanRead } from './human-edits.js'
 import type { HumanEditInput } from './human-edits.js'
-import { presenceRows, setSelection, setView, touchAgent } from './presence.js'
+import { presenceRows, touchAgent } from './presence.js'
+import { publishPresence } from './presence-publish.js'
+import type { PresencePublisher } from './presence-publish.js'
+import {
+  doctorFor,
+  noticeFor,
+  presenceFor,
+  updateSelectionFor,
+  updateViewFor,
+} from './presence-ops.js'
+import type { ObservableHost } from './presence-ops.js'
 import { pyTimeoutFailure, waitForPyLock } from './py-lock.js'
 import { grantTo, listGrants, revokeFrom } from './grant-ops.js'
 import type { GrantOpsHost } from './grant-ops.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
-import type { DisplayCapabilities, DisplayProvider } from '../../display/types.js'
+import type { DisplayCapabilities } from '../../display/types.js'
 import { authorizeMainWrite, coveringGrant, evaluateWriteGate } from './write-gate.js'
 import {
   callerKey,
   callerView,
   fail,
   grantView,
+  heartbeatOwner,
   isMain,
   ownerMatches,
   ownerOf,
   sessionView,
 } from './types.js'
+import { heartbeatSession } from './heartbeat.js'
 import { findCallerSession, pruneSessions } from './lookup.js'
+import {
+  disposeInBackground,
+  foreignSession,
+  handleInstanceGone,
+  reapOrphans,
+  removeSession,
+  virtualGuiCount as virtualGuiCountOf,
+  visibleCaller,
+} from './visibility.js'
 import { VirtualGuiLifecycle, waitForAddonInstance } from './virtual-gui.js'
 import type { ProviderSelector } from './virtual-gui.js'
 import type {
@@ -35,53 +54,75 @@ import type {
   SessionResult,
   ViewPose,
 } from './types.js'
-
+function requireConfig(config: Config | undefined): Config {
+  if (!config) throw new Error('SessionRegistry display selection requires config')
+  return config
+}
 export interface SessionRegistryOptions {
   display?: () => DisplayCapabilities
   selectProvider?: ProviderSelector
+  config?: Config
   waitForInstance?: (instanceId: string, timeoutMs: number) => Promise<boolean>
   limits?: () => VirtualGuiLimits
+  /** App-owned process boundary for real display providers. */
+  supervisor?: import('../../capabilities/process-supervisor.js').ProcessSupervisor
 }
-
-function defaultProviderSelector(capabilities: DisplayCapabilities): DisplayProvider | null {
-  return selectDisplayProvider({ capabilities }).provider
-}
-
 export class SessionRegistry {
   private sessions = new Map<string, SessionRecord>()
   private instances: InstanceRef[] = []
   private humanPaused = new Map<string, boolean>()
-
+  private presencePublisher: PresencePublisher | null = null
   constructor(
     instances: () => InstanceRef[],
     options: (() => DisplayCapabilities) | SessionRegistryOptions = {},
   ) {
     const opts = typeof options === 'function' ? { display: options } : options
     this.listInstances = instances
-    this.displayFn = opts.display || displayCapabilities
-    this.limitsFn = opts.limits || (() => systemVirtualGuiLimits(CFG.features.virtualGuiMax))
+    this.displayFn =
+      opts.display || (() => displayCapabilities({ config: requireConfig(opts.config) }))
+    this.limitsFn =
+      opts.limits || (() => systemVirtualGuiLimits(opts.config?.features.virtualGuiMax ?? 0))
     this.waitForInstanceFn =
       opts.waitForInstance ||
       ((instanceId, timeoutMs) =>
         waitForAddonInstance(() => this.listInstances(), instanceId, timeoutMs))
-    this.lifecycle = new VirtualGuiLifecycle(this, opts.selectProvider || defaultProviderSelector)
+    this.lifecycle = new VirtualGuiLifecycle(
+      this,
+      opts.selectProvider ||
+        ((capabilities) =>
+          selectDisplayProvider({
+            capabilities,
+            config: requireConfig(opts.config),
+            supervisor: opts.supervisor,
+          }).provider),
+    )
   }
   private listInstances: () => InstanceRef[]
   private readonly displayFn: () => DisplayCapabilities
   private readonly limitsFn: () => VirtualGuiLimits
   private readonly waitForInstanceFn: (instanceId: string, timeoutMs: number) => Promise<boolean>
   private readonly lifecycle: VirtualGuiLifecycle
-
-  display(): DisplayCapabilities {
-    return this.displayFn()
+  display = (): DisplayCapabilities => this.displayFn()
+  bindPresence(next: PresencePublisher | null): void {
+    this.presencePublisher = next
   }
-
-  refreshInstances(next: InstanceRef[]): void {
+  refreshInstances = (next: InstanceRef[]): void => {
     this.instances = next
+  }
+  guiConnectionCounts(): { total: number; userGui: number; virtualGui: number } {
+    this.prune()
+    const ready = this.instances.filter((instance) => instance.ready)
+    const userGui = ready.filter((instance) => instance.kind === 'user-gui').length
+    const virtualGui = ready.filter((instance) => instance.kind === 'virtual-gui').length
+    return { total: ready.length, userGui, virtualGui }
+  }
+  guiConnections(): number {
+    return this.guiConnectionCounts().total
   }
 
   private prune(now = Date.now()): void {
     this.instances = pruneSessions(this.sessions, this.listInstances, now)
+    reapOrphans(this.sessions, this.lifecycle, now)
   }
 
   findForCaller(c: CallerIdentity): SessionRecord | null {
@@ -120,6 +161,23 @@ export class SessionRegistry {
     }
     const known = this.sessions.get('user-gui:' + picked.instance.instanceId)
     if (known) return this.adopt(claimExisting(known, c), c)
+    if (c.role !== 'main') {
+      return fail(
+        'owner_required',
+        'session',
+        'only the main agent may claim a GUI session',
+        'ask the main agent to call blender_session action=attach first',
+        { instanceId: picked.instance.instanceId },
+      )
+    }
+    if (picked.instance.kind === 'virtual-gui')
+      return fail(
+        'session_unavailable',
+        'session',
+        'the virtual-gui instance has no live session record',
+        'call blender_session action=start kind=virtual-gui again (or action=stop to clean it up); a virtual-gui is never attached as user-gui',
+        { instanceId: picked.instance.instanceId, kind: 'virtual-gui' },
+      )
     const created = createSession(picked.instance, c)
     created.paused = this.humanPaused.get(picked.instance.instanceId) === true
     if (created.paused) created.pausedAt = Date.now()
@@ -142,8 +200,13 @@ export class SessionRegistry {
   }
 
   listFor(c: CallerIdentity): Record<string, unknown>[] {
-    const s = this.findForCaller(c)
-    return s ? [sessionView(s)] : []
+    this.prune()
+    return [...this.sessions.values()].filter((s) => this.visible(c, s)).map(sessionView)
+  }
+
+  /** Owner or attached agent: the only callers allowed to read a session view. */
+  private visible(c: CallerIdentity, session: SessionRecord): boolean {
+    return visibleCaller(session, c)
   }
 
   status(
@@ -152,6 +215,9 @@ export class SessionRegistry {
   ): SessionResult<{ session: Record<string, unknown> }> {
     this.prune()
     const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
+    // A session the caller cannot see is not readable by naming its id: the view
+    // carries the owner, attached agents and grants.
+    if (session && !this.visible(c, session)) return foreignSession(session)
     if (!session)
       return fail(
         'session_not_found',
@@ -160,6 +226,7 @@ export class SessionRegistry {
         'call blender_session list to see live sessions',
         { sessionId: sessionId || null },
       )
+    if (ownerMatches(session.owner, c)) heartbeatOwner(session, c)
     if (ownerMatches(session.owner, c) || session.agents.has(callerKey(c))) touchAgent(session, c)
     return { ok: true, session: sessionView(session) }
   }
@@ -198,6 +265,9 @@ export class SessionRegistry {
       return { ok: true, released: true }
     }
     session.agents.delete(callerKey(c))
+    for (const [id, grant] of session.grants)
+      if (callerKey(grant.holder) === callerKey(c)) session.grants.delete(id)
+    publishPresence(this.presencePublisher, session, presenceRows(session))
     return { ok: true, released: false }
   }
 
@@ -205,12 +275,13 @@ export class SessionRegistry {
     this.prune()
     const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
     if (!session) return { ok: true, released: false }
-    if (!ownerMatches(session.owner, c)) {
+    const attachedMain = c.role === 'main' && session.agents.has(callerKey(c)) && !session.owner
+    if (!isMain(session, c) && !attachedMain) {
       return fail(
         'session_in_use',
         'session',
-        'only the owning DSH session can release this GUI session',
-        'ask the owner to release it',
+        'only the main agent may release this GUI session',
+        'ask the main agent to release it',
         { sessionId: session.id, owner: session.owner },
       )
     }
@@ -219,6 +290,7 @@ export class SessionRegistry {
   }
 
   releaseSession(s: SessionRecord): void {
+    if (s.agents.size > 0) publishPresence(this.presencePublisher, s, [])
     s.owner = null
     s.agents.clear()
     s.grants.clear()
@@ -229,10 +301,8 @@ export class SessionRegistry {
     s.humanModifiedAt = null
     s.status = 'stopped'
     if (s.kind === 'virtual-gui') {
-      // Releasing the owner tears the provider down too; stop() awaits the same
-      // dispose path, while detach/release can stay synchronous at the API edge.
       this.sessions.delete(s.id)
-      void this.lifecycle.disposeSession(s)
+      disposeInBackground(this.lifecycle, s)
     }
   }
 
@@ -241,11 +311,7 @@ export class SessionRegistry {
   }
 
   virtualGuiCount(): number {
-    let count = 0
-    for (const s of this.sessions.values()) {
-      if (s.kind === 'virtual-gui' && (s.status === 'starting' || s.status === 'ready')) count++
-    }
-    return count
+    return virtualGuiCountOf(this.sessions)
   }
 
   addSession(session: SessionRecord): void {
@@ -253,16 +319,12 @@ export class SessionRegistry {
   }
 
   removeSession(sessionId: string): void {
-    this.sessions.delete(sessionId)
+    removeSession(this.sessions, sessionId, this.presencePublisher)
   }
 
   /** The addon socket dropped: a virtual-gui session for it cannot outlive it. */
   handleInstanceGone(instanceId: string): void {
-    const session = this.sessions.get('virtual-gui:' + String(instanceId))
-    if (!session) return
-    session.status = 'stopped'
-    this.sessions.delete(session.id)
-    void this.lifecycle.disposeSession(session)
+    handleInstanceGone(this.sessions, this.lifecycle, instanceId)
   }
 
   limits(): VirtualGuiLimits {
@@ -278,28 +340,8 @@ export class SessionRegistry {
     sessionId?: string,
   ): SessionResult<{ session: Record<string, unknown> }> {
     this.prune()
-    const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
-    if (!session)
-      return fail(
-        'session_not_found',
-        'session',
-        'the session does not exist',
-        're-attach the GUI session',
-        {},
-      )
-    if (session.owner && !ownerMatches(session.owner, c)) {
-      return fail(
-        'session_in_use',
-        'session',
-        'another DSH session owns this GUI session',
-        'wait for the owner to release it',
-        { sessionId: session.id },
-      )
-    }
-    if (!session.owner) session.owner = ownerOf(c)
-    session.owner.heartbeatAt = Date.now()
-    touchAgent(session, c)
-    return { ok: true, session: sessionView(session) }
+    const found = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
+    return heartbeatSession(found ?? null, c)
   }
 
   doctor(
@@ -310,36 +352,19 @@ export class SessionRegistry {
     session: Record<string, unknown> | null
   }> {
     this.prune()
-    const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
-    const ready = this.listInstances().filter((x) => x.ready)
-    return {
-      ok: true,
-      readiness: {
-        ready:
-          !!session &&
-          session.status === 'ready' &&
-          !!session.owner &&
-          ownerMatches(session.owner, c),
-        session_ready: !!session && session.status === 'ready',
-        instances: ready.length,
-        sessionId: session ? session.id : null,
-        owner: session ? session.owner : null,
-        paused: session ? session.paused : false,
-        activePy: session && session.activePy ? callerView(session.activePy.caller) : null,
-      },
-      session: session ? sessionView(session) : null,
-    }
+    const session = sessionId
+      ? (this.sessions.get(String(sessionId)) ?? null)
+      : this.findForCaller(c)
+    if (session && !this.visible(c, session)) return foreignSession(session)
+    return { ok: true, ...doctorFor(c, session, this.listInstances()) }
   }
 
   async start(
     c: CallerIdentity,
-    opts: { kind?: SessionKind; consentToken?: string } = {},
+    opts: { kind?: SessionKind } = {},
   ): Promise<SessionResult<{ session: Record<string, unknown> }>> {
     this.prune()
     return this.lifecycle.start(c, opts)
-  }
-  issueConsent(c: CallerIdentity): SessionResult<{ consentToken: string; expiresAt: number }> {
-    return { ok: true, ...issueConsentToken(c) }
   }
   async stop(c: CallerIdentity, sessionId?: string): Promise<SessionResult<{ stopped: boolean }>> {
     this.prune()
@@ -399,33 +424,11 @@ export class SessionRegistry {
     )
   }
 
-  private mustOwn(
-    c: CallerIdentity,
-    sessionId?: string,
-  ): SessionResult<{ session: SessionRecord }> {
-    this.prune()
-    const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
-    if (!session)
-      return fail('session_not_found', 'session', 'the session does not exist', 'attach first', {})
-    if (!ownerMatches(session.owner, c))
-      return fail(
-        'session_in_use',
-        'session',
-        'another DSH session owns this GUI session',
-        'wait for the owner to release it',
-        {},
-      )
-    return { ok: true, session }
-  }
-
   presence(
     c: CallerIdentity,
     sessionId?: string,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    const r = this.status(c, sessionId)
-    if (!('session' in r)) return r
-    const session = this.sessions.get(String(r.session.id))
-    return { ok: true, presence: session ? presenceRows(session) : [] }
+    return presenceFor(this.observableHost(), c, sessionId)
   }
 
   updateView(
@@ -433,9 +436,15 @@ export class SessionRegistry {
     sessionId: string,
     view: Omit<ViewPose, 'updatedAt'>,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    const r = this.writableSession(c, sessionId)
-    if (!('session' in r)) return r
-    return { ok: true, presence: setView(r.session, c, view) }
+    return updateViewFor(this.observableHost(), c, sessionId, view, this.presencePublisher)
+  }
+
+  notice(
+    c: CallerIdentity,
+    sessionId: string,
+    text: string,
+  ): SessionResult<{ presence: Record<string, unknown>[] }> {
+    return noticeFor(this.observableHost(), c, sessionId, text, this.presencePublisher)
   }
 
   updateSelection(
@@ -444,29 +453,18 @@ export class SessionRegistry {
     selected: string[],
     activity?: string,
   ): SessionResult<{ presence: Record<string, unknown>[] }> {
-    this.prune()
-    const r = this.writableSession(c, sessionId)
-    if (!('session' in r)) return r
-    return { ok: true, presence: setSelection(r.session, c, selected, activity) }
+    return updateSelectionFor(
+      this.observableHost(),
+      c,
+      sessionId,
+      selected,
+      activity,
+      this.presencePublisher,
+    )
   }
 
-  private writableSession(
-    c: CallerIdentity,
-    sessionId: string,
-  ): SessionResult<{ session: SessionRecord }> {
-    this.prune()
-    const session = this.sessions.get(String(sessionId))
-    if (!session)
-      return fail('session_not_found', 'session', 'the session does not exist', 'attach first', {})
-    if (!ownerMatches(session.owner, c))
-      return fail(
-        'session_in_use',
-        'session',
-        'another DSH session owns this GUI session',
-        'wait for the owner to release it',
-        {},
-      )
-    return { ok: true, session }
+  private observableHost(): ObservableHost {
+    return { sessions: this.sessions, prune: () => this.prune() }
   }
 
   /** Authorize one write call. Returns the owning session or a structured failure. */
@@ -474,7 +472,7 @@ export class SessionRegistry {
     c: CallerIdentity,
     sessionId: string | undefined,
     scopes: unknown,
-    opts: { py?: boolean; waitMs?: number } = {},
+    opts: { py?: boolean; pyLock?: boolean; waitMs?: number } = {},
   ): SessionResult<{ sessionId: string; mode: 'main' | 'grant'; grantId?: string }> {
     this.prune()
     const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
@@ -487,14 +485,30 @@ export class SessionRegistry {
         {},
       )
     }
-    if (!ownerMatches(session.owner, c)) {
-      return fail(
-        'session_in_use',
-        'session',
-        'another DSH session owns this GUI session',
-        'wait for the owner to release it',
-        { sessionId: session.id, owner: session.owner },
-      )
+    const attached = session.agents.has(callerKey(c))
+    const ownerAgent =
+      !!session.owner && ownerMatches(session.owner, c) && session.owner.agentId === c.agentId
+    if (!ownerMatches(session.owner, c) || (!attached && !ownerAgent)) {
+      if (!session.owner && c.role === 'main' && session.agents.has(callerKey(c))) {
+        session.owner = ownerOf(c)
+        touchAgent(session, c)
+      } else if (ownerMatches(session.owner, c) && !attached) {
+        return fail(
+          'session_in_use',
+          'session',
+          'this agent is not attached to the GUI session (a detached agent cannot write)',
+          'call blender_session action=attach for this session first',
+          { sessionId: session.id, caller: callerView(c) },
+        )
+      } else {
+        return fail(
+          'session_in_use',
+          'session',
+          'another DSH session owns this GUI session',
+          'wait for the owner to release it',
+          { sessionId: session.id, owner: session.owner },
+        )
+      }
     }
     const gate = evaluateWriteGate(session, c, scopes, opts)
     if (!('effective' in gate)) return gate
@@ -502,10 +516,16 @@ export class SessionRegistry {
     if (isMain(session, c)) {
       const main = authorizeMainWrite(session, c, effective)
       if (!main.ok) return main
+      heartbeatOwner(session, c)
       return { ok: true, sessionId: session.id, mode: 'main' }
     }
     const grant = coveringGrant(session, c, effective)
-    if (grant) return { ok: true, sessionId: session.id, mode: 'grant', grantId: grant.id }
+    if (grant) {
+      const now = Date.now()
+      grant.heartbeatAt = now
+      grant.expiresAt = Math.max(grant.expiresAt, now + 30_000)
+      return { ok: true, sessionId: session.id, mode: 'grant', grantId: grant.id }
+    }
     return fail(
       'scope_required',
       'session',

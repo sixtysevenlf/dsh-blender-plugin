@@ -4,10 +4,7 @@
  * every class maps to exactly one stage and none collapses into "unknown".
  */
 import { describe, expect, it } from 'vitest'
-import {
-  normalizeAvailability,
-  stageForFailureCode,
-} from '../../../../runtime/core/availability.js'
+import { normalizeAvailability, stageForFailureCode } from '../../../../shared/protocol/legacy.js'
 
 describe('failure stage attribution', () => {
   it.each([
