@@ -6,7 +6,8 @@ owns the collection ranges that `scripts/test.mjs` uses.
 
 The gate is the only complete signal: `npm run gate` runs every local row and exits 0 when all
 rows pass, 1 on a failure, and 3 when a required prerequisite is unavailable. `--list` prints the
-row table and `--only id[,id]` runs a subset for debugging; CI calls the same rows.
+row table and `--only id[,id]` runs a subset for debugging; CI calls the same rows. In GitHub
+Actions, the runner also appends the selected rows to `GITHUB_STEP_SUMMARY`.
 
 ## Unit
 
