@@ -1,0 +1,190 @@
+# Design
+
+## 1. Context and current state
+
+alpha-2d-blender is the Blender-side refactor after A (layout/identity), B (contracts/Failure) and C (execution/jobs). The counts below were re-measured on 2026-12-03 before this design was written.
+
+| Fact | Current value |
+|---|---|
+| Python package | blender/python/dsh_blender_runtime, 188 .py files |
+| Python top-level areas | core, geometry, assembly, render, export, animation |
+| *_dispatch functions | 25 |
+| _j( calls | 744 (literal substring count) |
+| import * lines | 98 |
+| Bare {"error"} returns | 12 |
+| _impl files / lines | 127 / 32,833 |
+| K.api( call sites | 177 |
+| Addon server.py | 566 lines, one class, unbounded queue.Queue() |
+| Addon settings owners | settings_apply.py, settings_channel.py, settings_manifest.py |
+| Commands | 25 registered / 26 wire, protocol 13, addon 2.1.1 |
+| Contracts | 9 contracts/source/*.json; contracts/derived has only counts.json |
+| modules.json | 6 domains, 5 nonAddresses, still read by runtime and addon |
+
+The target is consistent with ADR-0006 (kernel/workflow/domains), ADR-0007 (addon layers), ADR-0011 (declarations never enter runtime), ADR-0013 (2.1.1 identity, strict host gate in E) and ADR-0014 (one Python invoker, boot source in Python).
+
+## 2. Goals and non-goals
+
+Goals:
+
+- Split the Python package into kernel/, workflow/ and five business domains; delete core/, _impl, facades and import *.
+- Make dispatch(addr, op, args) and one Result/Failure envelope the only Python call and failure shape.
+- Replace the addon's shared mutable server with connection/session/dispatch/commands/state/ui layers, a bounded queue, one settings store, generated command/parameter tables, independent presence and code-based pause.
+- Generate op/address/command/settings projections from declarations; retire modules.json in one atomic unit.
+- Keep every externally visible behavior: 6 tools / 36 families / 239 ops / 25 registered / 26 wire commands / 29 routes / protocol 13 / addon 2.1.1, op names, arguments and outputs.
+
+Non-goals:
+
+- No protocol change, no new wire command, no new op or family.
+- No host supervisor, tool schema, package release or strict >=2.1.1 gate (alpha-2e).
+- No Gateway job/vision ownership change (alpha-2c).
+- No path-only move of runtime/vision or other host directories.
+- No compatibility shim for 2.1.0; the old addon is a negative fixture only.
+
+## 3. Target tree
+
+    blender/python/dsh_blender_runtime/
+      kernel/                 # K, address resolution, dispatch, Result/Failure,
+                              # paths, env, facts, engine, runner, worker,
+                              # offline_bootstrap, boot, act
+      workflow/               # txn, gate, audit, contract, plan, presets,
+                              # pipeline, evalharness
+      geometry/ assembly/ render/ export/ animation/   # algorithms only
+      generated/              # registry.py and other projections
+
+    blender/addon/dsh_blender_bridge/
+      __init__.py             # register + assemble only
+      connection/             # socket, framing, backoff, send mutex; no bpy
+      session/                # bounded queue, settings store, main-thread dispatcher
+      dispatch/               # lookup, validation, Failure, pause gate
+      commands/               # one module per family, handler(ctx, **params)
+      state/                  # scene, pause, presence snapshots
+      ui/                     # read-only session views / panels
+      protocol/               # wire constants and the command declaration
+      generated/              # command table, settings schema, failure codes
+
+    contracts/
+      source/python.json      # 7 domains, nonAddresses, package-root rules
+      derived/ops.json        # generated from Python API declarations
+      derived/addresses.json  # generated from the same declarations
+
+The addon artifact keeps the existing extension layout; only Python module structure and generated files change.
+
+## 4. Boundaries and ownership
+
+| Fact / state | Owner | Consumers | Form |
+|---|---|---|---|
+| Python domains, non-addresses, package root | contracts/source/python.json | generator, boundary checks | generated Python registry |
+| Op names, signatures, addresses | API = api({...}) in Python modules | derived/ops.json, addresses.json, catalog, routing | generated JSON |
+| Result / Failure shape | kernel/result.py | every Python module, invoker, addon receipt | one envelope |
+| Session facts | kernel/facts.py | kernel, workflow, domains | explicit object |
+| Manifest digest | host + addon, same algorithm | handshake, settings ack, diagnostics | full-tree sha256 |
+| Wire commands / params | protocol/commands.py | addon, TS catalog, tests, docs | generated projections |
+| Settings schema | contracts/source/protocol.json | host, addon, generated validators | generated schema |
+| Queue capacity and settings | session/ constants and store | addon dispatcher, tests | bounded runtime state |
+
+Dependency direction: domains -> workflow -> kernel. Domains never import each other. Kernel does not import bpy at module import time. Addon commands depend on state and dispatch, never on connection or UI. No runtime code reads contracts/; it reads generated projections under generated/.
+
+## 5. Key designs
+
+### 5.1 Address resolver and dispatch
+
+- generated/registry.py contains DOMAINS, MODULES, NON_ADDRESSES and PACKAGE_ROOT derived from python.json and the Python declarations.
+- kernel/kit.py keeps the K object and K.api(addr). K.api validates the address against the generated registry, imports the public module on demand, and returns its literal API. It never returns None or a placeholder and never writes a per-module attribute.
+- kernel/dispatch.py exposes dispatch(addr, op, args). It resolves the address through the same registry, gets the module's API, and calls the op. Unknown address, non-address, _impl address or unknown op returns a Failure naming the accepted form.
+- kernel/result.py defines the success and failure constructors. kernel/errors.py owns stable codes and fixes. The 744 _j calls and 12 bare errors migrate domain by domain to these constructors.
+- Public modules declare one literal API = api({...}); the generator reads that form and the function signatures without importing bpy. A module without API is a helper, not an address.
+
+### 5.2 SessionFacts and paths
+
+- kernel/facts.py defines SessionFacts (os, distro, home, engine, capture, diagnostics, features, runtime). Boot applies it once from the handshake settings block; headless/worker uses documented defaults.
+- kernel/paths.py owns the 20 path helpers currently reverse-injected by _paths_live.py. They read K.facts and are exposed as K.paths.*, not as twenty K.<name> attributes. Call sites migrate in the same slice.
+- _session.py and _paths_live.py are deleted. No sys.modules scan for settings_apply and no reverse injection remains.
+- The addon sends facts through the existing settings block; the host's generated settings schema validates them.
+
+### 5.3 Manifest digest and settings schema
+
+- The digest covers every shipped .py file under the package root, including nested kernel/, workflow/ and domain files. Keys are relative paths with /; bytes are hashed; __pycache__ and *.pyc are excluded.
+- contracts/source/protocol.json updates settings.schema.runtime.manifest so nested paths are valid, not only <domain>/<module>.py entry files.
+- The addon's session/settings.py applies keys through the generated schema; unknown keys are ignored and reported. The three current settings modules collapse into one store with epoch/revision and one snapshot lock.
+- settings_manifest.py walks the tree instead of reading modules.json; addon and host compare per-key digests and refuse a mismatch.
+
+### 5.4 Addon layering and failure semantics
+
+- connection/ owns the socket, framing, reconnect/backoff and one send mutex. It never touches bpy.
+- session/ owns the bounded queue (COMMAND_QUEUE_CAPACITY, default 64), the settings store and the main-thread dispatcher. Overflow returns a retryable busy Failure; stop rejects queued work.
+- dispatch/ looks up the generated command spec, validates parameters, constructs the Failure envelope and runs the pause gate before calling a handler.
+- commands/ handlers receive (ctx, **params); ctx exposes pause, settings, scene and presence snapshots. No handler calls a private method on another mixin.
+- state/ owns scene/pause/presence snapshots on the main thread. ui/ reads those snapshots.
+- Pause and termination are decided by Failure.code, not by localized text. presence_update is an independent additive message, sent only when the capability was negotiated.
+
+### 5.5 Generated command and settings projections
+
+- protocol/commands.py declares each command once: name, params, gate, pause-safe, network, handler name. scripts/gen/commands.mjs emits generated/commands.py and runtime/catalog/commands.generated.ts; the hand-written command_registry.py table and runtime/catalog/commands.ts table are deleted.
+- scripts/gen-gateway-schema.mjs emits the addon settings validator from protocol.json.settings.schema; session/settings.py calls it.
+- Counts remain 25 registered / 26 wire / protocol 13. A declaration change without regeneration fails npm run gen -- --check.
+
+### 5.6 modules.json retirement
+
+modules.json is a transitional projection, not a source. scripts/gen/python-registry.mjs --compat derives it from python.json during the migration so old readers keep working; no one hand-edits it. The final atomic unit stops --compat, switches the addon manifest and host to the generated registry, deletes modules.json, its readers and the D-owned expected-fail entries.
+
+## 6. Migration slices and TDD gates
+
+Each slice is independently gate-green and revertable. Moving code does not change behavior; behavior changes (queue, Failure, settings) have their own failing test first.
+
+| Slice | Change | Test-first evidence |
+|---|---|---|
+| S0 Characterization | Capture current behavior: catalog, command matrix, 239 op dispatch, addon command receipts, settings ack, pause. No production code. | fixtures committed; tests pass on the current tree |
+| S1 Registry groundwork | Add python.json, scripts/gen/python-registry.mjs --compat, shadow compare against modules.json; no runtime switch. | shadow file equals modules.json; generator --check |
+| S2 Kernel/workflow skeleton | Create packages and move kernel/workflow modules; update import-linter layers and modules.json via generator. | imports, boundary tests and unit suite green; no behavior diff |
+| S3 Dispatch/Result | Add kernel/dispatch.py, result.py, errors.py; migrate _j and bare errors one domain at a time. | characterization outputs unchanged; _j count reaches 0 |
+| S4 SessionFacts | Add facts.py, paths.py; migrate path helpers and delete _session.py/_paths_live.py. | settings/path fixtures unchanged; no sys.modules scan |
+| S5 Facade merge | Merge _impl into public packages one facade group at a time; delete import * and facade loops. | public API/table equality; boundary tests green |
+| S6 Addon layers | Extract connection/session/dispatch/state; add bounded queue and code-based pause. | fake gateway tests for overflow, stop, pause, thread ownership |
+| S7 Generated commands/settings | Replace hand-written command and settings tables with generated projections. | 25/26 counts, parameter errors, settings ack parity |
+| S8 Manifest/2.1.1 | Full-tree digest, generated settings schema, rebuilt zip, 2.1.0 fixture. | mismatch tests; extension validator; artifact hash |
+| S9 Address migration | Apply the address table, update routing/catalog/preload, retire modules.json. | 239-op parity; old address rejection; full gate |
+
+The slice order follows ADR-0012: one boundary per slice, no behavior change while moving. S6/S7 touch the addon; S2-S5 touch Python. They may be developed in parallel only after S1 and S0 are green, but each lands as its own gate-green slice.
+
+## 7. Address migration table
+
+| Current | Target |
+|---|---|
+| core.kit, core.engine, core.runner, core.worker, core.offline_bootstrap | kernel.* |
+| core.txn, core.gate, core.audit, core.contract, core.planner, core.presets, core.pipeline, core.evalharness | workflow.* (planner -> workflow.plan) |
+| core.motion | animation.motion |
+| core.sweep | geometry.sweep |
+| core.perf | render.perf |
+
+The generator emits the migration table into derived/addresses.json; old addresses raise a migration error naming the new address. No second alias table is kept at runtime.
+
+## 8. Compatibility and verification
+
+- Public invariants: 6 tools, 36 families, 239 ops, 25 registered / 26 wire commands, 29 routes, protocol 13, addon 2.1.1.
+- Op names, parameter names, output fields and error codes remain compatible; behavior changes are limited to addon queue overflow, Failure codes and presence transport, each covered by a failing test first.
+- The addon 2.1.0 artifact is a negative fixture; the strict host gate and rejection message remain in alpha-2e.
+- Every slice runs the gate rows for its layer; final verification runs the full npm run gate on Windows and Ubuntu and the Blender rows against the archived C baseline.
+- Manifest digest and settings apply are measured (manifest_ms) so the full-tree hash does not silently exceed the acknowledgement budget.
+
+## 9. Risks and rollback
+
+| Risk | Mitigation |
+|---|---|
+| 744 _j replacements change payloads | one domain per commit; characterization fixtures; parity tests |
+| Address migration breaks 177 call sites | generated address table; migration errors; grep gate for core. |
+| _impl merge changes import order | one facade group per commit; public API equality tests |
+| Addon thread regressions | fake gateway tests for thread ownership, overflow, stop, pause; real Blender smoke |
+| Digest cost on UNC/read-only roots | measure manifest_ms; exclude caches; no writes under root |
+| modules.json window | generator --compat keeps one derived projection until the atomic retirement |
+| 2.1.0 compatibility drift | fixture negative test; no dual stack; strict gate owned by E |
+
+Rollback is per slice: each commit is a gate-green unit; reverting it restores the previous tree without changing the public contract.
+
+## 10. Test strategy
+
+- Characterization first (S0): capture current op outputs, command receipts, settings acknowledgements and pause behavior as fixtures. These tests pass before any refactor and become the regression oracle.
+- Unit: import only the module under test; fake bpy, sockets and timers. Test queue capacity, failure codes, address rejection and settings diffing.
+- Contract: generated ops/addresses/commands/counts; catalog parity; command matrix; manifest key shape; 25/26 counts.
+- Integration: fake Gateway/addon channel; one in-process addon session; verify thread ownership and acknowledgement ordering.
+- E2E: real Blender 4.2 only for the smoke path (handshake, one read, one write, pause, capture); no CI-only relaxation.
+- TDD protocol: every behavior task starts with a failing test (red), then the smallest implementation (green), then refactor. No skip, no retry, no relaxed assertion; known pre-existing failures use the existing expected-fail ledger with an owner and expiry, and D removes its own entries.

@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15; state lines updated 2026-12-02. No change is active; `alpha-2d-blender` is the next parked change. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-12-03. The active change is `alpha-2d-blender`. This document is the map for the parked changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -42,7 +42,8 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
   and the route-matrix split. The jobs/process/vision/context slices use constructor injection: build creates the App
   store/queue/supervisor/vision before the engine, and factories receive them by name. Its proposal and design use
   the tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
-- **Parked plans:** `openspec/future/alpha-2d-blender/`, `alpha-2e-host-release/` contain `proposal.md` + `.openspec.yaml` only. They are intentionally not in `openspec list`; full design/specs/tasks are written when each becomes active, so they cannot rot while the earlier changes are still moving.
+- **Active plan:** `openspec/changes/alpha-2d-blender/` (proposal, five spec deltas, design, tasks). Activated 2026-12-03 after C archived; planning complete, implementation not started. D owns the Python kernel/workflow/domain split, one dispatch/Result envelope, SessionFacts, the full-tree manifest digest, the addon connection/session/dispatch/commands/state/ui layers, generated command/settings tables and the `modules.json` retirement. Its design uses the current tree's 25 dispatch functions, 744 `_j` calls and 566-line `server.py`, not pre-B estimates.
+- **Parked plans:** `openspec/future/alpha-2e-host-release/` contains `proposal.md` + `.openspec.yaml` only. It is intentionally not in `openspec list`; full design/specs/tasks are written when it becomes active, so it cannot rot while the earlier changes are still moving.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are design input for D, not a separate change. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes.
 
@@ -103,6 +104,6 @@ Every A-E change is judged against these rules, not only against its own exit co
 | `alpha-2a-foundation` | archived 2026-11-18 | `openspec/changes/archive/2026-11-18-alpha-2a-foundation/` |
 | `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
 | `alpha-2c-execution` | archived 2026-12-02 | `openspec/changes/archive/2026-12-02-alpha-2c-execution/` |
-| `alpha-2d-blender` | parked, proposal only | `openspec/future/alpha-2d-blender/` |
+| `alpha-2d-blender` | active, planning complete, not applied | `openspec/changes/alpha-2d-blender/` |
 | `alpha-2e-host-release` | parked, proposal only | `openspec/future/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |

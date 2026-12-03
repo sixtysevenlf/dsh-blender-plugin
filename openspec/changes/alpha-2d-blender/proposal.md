@@ -1,6 +1,6 @@
 # Proposal
 
-> Status: parked proposal. Activate after alpha-2c-execution is archived; see docs/planning/refactor-roadmap.md.
+> Status: active change, activated 2026-12-03. Depends on archived `alpha-2b-runtime`; runs after archived `alpha-2c-execution`; see docs/planning/refactor-roadmap.md.
 
 ## Why
 
