@@ -130,7 +130,9 @@ describe('python registry projection', () => {
   })
 
   it('names the first differing key when the shadow input drifts', () => {
-    const temp = fs.mkdtempSync(path.join(ROOT, 'local-workspace', 'alpha-2d-tmp', 'shadow-'))
+    const scratch = path.join(ROOT, 'local-workspace', 'alpha-2d-tmp')
+    fs.mkdirSync(scratch, { recursive: true })
+    const temp = fs.mkdtempSync(path.join(scratch, 'shadow-'))
     try {
       fs.mkdirSync(path.join(temp, path.dirname(SOURCE)), { recursive: true })
       fs.mkdirSync(path.join(temp, path.dirname(LEGACY_MODULES)), { recursive: true })

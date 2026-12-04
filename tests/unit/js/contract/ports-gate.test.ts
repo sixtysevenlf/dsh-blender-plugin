@@ -40,12 +40,14 @@ describe('check-ports gate', () => {
     expect(result.stderr).toContain('39877')
   })
 
-  it('does not scan tests, archives, or the changelog', () => {
+  it('does not scan tests, archives, the changelog, or the v3.0.6 adapter', () => {
     const root = makeRoot()
     mkdirSync(join(root, 'tests'), { recursive: true })
     mkdirSync(join(root, 'docs', 'archive'), { recursive: true })
+    mkdirSync(join(root, 'mcode-adapter'), { recursive: true })
     writeFileSync(join(root, 'tests', 'old.test.ts'), 'const port = 9877\n')
     writeFileSync(join(root, 'docs', 'archive', 'old.md'), 'Gateway: 9877\n')
+    writeFileSync(join(root, 'mcode-adapter', 'README.md'), 'Gateway: 127.0.0.1:9877\n')
     writeFileSync(join(root, 'CHANGELOG.md'), '3.0.x used 9877\n')
     expect(run(root).status).toBe(0)
   })
