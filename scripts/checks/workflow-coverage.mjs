@@ -24,6 +24,7 @@ const RELEASE_FILE = '.github/workflows/release.yml'
 const ROW_IDS = new Set(ROWS.map((row) => row.id))
 const SHA = /^[^\s@]+@[0-9a-f]{40}$/
 const BLENDER_SHA = 'bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404'
+const BLENDER_WIN_SHA = '82e791475779a7342424a480bdde9a20b43710da9264c60346125aa16cd910cb'
 const BLENDER_APT = [
   'xvfb',
   'libgl1',
@@ -467,6 +468,7 @@ const SETUP = [
   ['sha256sum', '-c'],
   ['tar', '-xJf'],
   ['.cache/blender-4.2.23/blender', '--version'],
+  ['python', '-m', 'zipfile'],
   ['New-Item'],
 ]
 
@@ -667,14 +669,35 @@ export function checkPr(workflow) {
   const windows = workflow.jobs.find((job) => job.name === 'windows-gate')
   if (
     windows &&
-    !hasGateCommand(windows, ['win-helper-build', 'win-helper-e2e', 'win-helper-check'])
+    !hasGateCommand(windows, [
+      'win-helper-build',
+      'win-helper-e2e',
+      'win-helper-check',
+      'blender-native-animation',
+    ])
   ) {
-    errors.push(workflow.file + ': windows-gate must run the win-helper rows')
+    errors.push(
+      workflow.file + ': windows-gate must run the win-helper rows and blender-native-animation',
+    )
+  }
+  if (windows) {
+    const text = runText(windows)
+    if (!text.includes('blender-4.2.23')) {
+      errors.push(workflow.file + ': windows-gate must download Blender 4.2.23')
+    }
+    if (!text.includes(BLENDER_WIN_SHA)) {
+      errors.push(workflow.file + ': windows-gate must verify the Blender sha256')
+    }
   }
   const blender = workflow.jobs.find((job) => job.name === 'blender-gate')
   if (blender) {
-    if (!hasGateCommand(blender, ['blender-validate', 'linux-preview'])) {
-      errors.push(workflow.file + ': blender-gate must run blender-validate,linux-preview')
+    if (
+      !hasGateCommand(blender, ['blender-validate', 'linux-preview', 'blender-native-animation'])
+    ) {
+      errors.push(
+        workflow.file +
+          ': blender-gate must run blender-validate,linux-preview,blender-native-animation',
+      )
     }
     const text = runText(blender)
     for (const packageName of BLENDER_APT) {
@@ -969,8 +992,15 @@ jobs:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
+      - name: Setup
+        run: |
+          mkdir -p .cache
+          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.23-windows-x64.zip -o .cache/blender-4.2.23-windows-x64.zip
+          echo "${BLENDER_WIN_SHA}  .cache/blender-4.2.23-windows-x64.zip" | sha256sum -c -
+          mkdir -p .cache/blender-4.2.23
+          python -m zipfile -e .cache/blender-4.2.23-windows-x64.zip .cache/blender-4.2.23
       - name: Gate
-        run: npm run gate -- --only win-helper-build,win-helper-e2e,win-helper-check
+        run: npm run gate -- --only win-helper-build,win-helper-e2e,win-helper-check,blender-native-animation
   blender-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -990,7 +1020,7 @@ jobs:
           export BLENDER_BIN=$PWD/.cache/blender-4.2.23/blender
           export DSH_BLENDER_EXE=$BLENDER_BIN
       - name: Gate
-        run: npm run gate -- --only blender-validate,linux-preview
+        run: npm run gate -- --only blender-validate,linux-preview,blender-native-animation
   coverage-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
