@@ -387,6 +387,17 @@ def _norm(value, tmp: str, root: str = str(ROOT)):
     return value
 
 
+def _portable(value):
+    """Fold path separators so the Windows-recorded fixture compares on POSIX."""
+    if isinstance(value, dict):
+        return {key: _portable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_portable(item) for item in value]
+    if isinstance(value, str):
+        return value.replace("\\\\", "/").replace("\\", "/")
+    return value
+
+
 def _read_until(gateway, wanted: str, timeout: float = 8.0):
     deadline = time.time() + timeout
     skipped = []
@@ -643,7 +654,7 @@ def test_addon_surface_matches_the_fixture():
         observed = _observe_addon_surface(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    assert observed == recorded
+    assert _portable(observed) == _portable(recorded)
 
 
 def test_addon_surface_mutation_is_detected():

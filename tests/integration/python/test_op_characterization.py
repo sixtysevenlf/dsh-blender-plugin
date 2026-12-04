@@ -415,6 +415,22 @@ def _norm(value, tmp: str, home: str, root: str):
     return value
 
 
+def _portable(value):
+    """Fold path separators so a host-recorded fixture compares on the other OS.
+
+    op-surface.json is recorded on the pinned Windows host; the only platform
+    difference in read-only results is separator direction, including the
+    doubled separators a Windows repr() puts inside an error message.
+    """
+    if isinstance(value, dict):
+        return {key: _portable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_portable(item) for item in value]
+    if isinstance(value, str):
+        return value.replace("\\\\", "/").replace("\\", "/")
+    return value
+
+
 def _nested_error(value) -> str | None:
     if isinstance(value, dict):
         error = value.get("error")
@@ -890,7 +906,10 @@ def test_read_only_results_match_the_fixture(s0):
         result = _call(api, module, row["op"], conf, args)
         assert _is_success(result), (row["family"], row["op"], result)
         actual = _norm(result, tmp, home, str(ROOT))
-        assert actual == row["result"], "%s.%s changed" % (row["address"], row["op"])
+        assert _portable(actual) == _portable(row["result"]), "%s.%s changed" % (
+            row["address"],
+            row["op"],
+        )
 
 
 def test_legacy_errors_are_the_twelve_measured_paths():
