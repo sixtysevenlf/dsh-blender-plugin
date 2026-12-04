@@ -30,7 +30,8 @@
       "docs/planning",
       "docs/adr",
       "runtime/ext",
-      ".dsh-ops"
+      ".dsh-ops",
+      ".cache"
     ],
     "skipFiles": ["package-lock.json", "package.json"]
   },

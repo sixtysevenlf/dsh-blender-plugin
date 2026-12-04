@@ -18,6 +18,7 @@ import {
   targetAddresses,
 } from '../../../scripts/gen/python-registry.mjs'
 import { sourceSha256 } from '../../../scripts/gen/source-hash.mjs'
+import { PY_ADDRESSES } from '../../../shared/protocol/addresses.generated'
 
 const ROOT = path.resolve(__dirname, '../../..')
 const SCRIPT = path.join(ROOT, 'scripts/gen/python-registry.mjs')
@@ -158,6 +159,10 @@ describe('python registry projection', () => {
     expect(expected).toContain("'workflow.plan': 'plan'")
     expect(expected).toContain('export type PythonAddress = keyof typeof PY_ADDRESSES')
     expect(renderAddresses(source).addresses).toEqual(addressDoc.addresses)
+  })
+
+  it('loads the generated address table through the module graph', () => {
+    expect(PY_ADDRESSES).toEqual(addressDoc.addresses)
   })
 
   it('keeps the full generator in step with the checked-in projections', () => {
