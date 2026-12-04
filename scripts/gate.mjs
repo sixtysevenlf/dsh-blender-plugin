@@ -781,7 +781,7 @@ export function resolveRequires(name, options = {}) {
     const candidates = [
       env.BLENDER_BIN,
       env.DSH_BLENDER_EXE,
-      path.join(ROOT, '.cache/blender-4.2.10/blender'),
+      path.join(ROOT, '.cache/blender-4.2.23/blender'),
     ].filter(Boolean)
     const found = candidates.find((candidate) => executable(candidate))
     return found ? { ok: true, path: found, candidates } : { ok: false, candidates }

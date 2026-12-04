@@ -23,7 +23,7 @@ const PR_FILE = '.github/workflows/pr.yml'
 const RELEASE_FILE = '.github/workflows/release.yml'
 const ROW_IDS = new Set(ROWS.map((row) => row.id))
 const SHA = /^[^\s@]+@[0-9a-f]{40}$/
-const BLENDER_SHA = '7b888b36cf5bd7e35d495eb9717f7a9b645ea5f2fb4fe9850991800b8f08d531'
+const BLENDER_SHA = 'bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404'
 const BLENDER_APT = [
   'xvfb',
   'libgl1',
@@ -466,7 +466,7 @@ const SETUP = [
   ['curl', '-fsSL'],
   ['sha256sum', '-c'],
   ['tar', '-xJf'],
-  ['.cache/blender-4.2.10/blender', '--version'],
+  ['.cache/blender-4.2.23/blender', '--version'],
   ['New-Item'],
 ]
 
@@ -682,8 +682,8 @@ export function checkPr(workflow) {
         errors.push(workflow.file + ': blender-gate must install ' + packageName)
       }
     }
-    if (!text.includes('blender-4.2.10')) {
-      errors.push(workflow.file + ': blender-gate must download Blender 4.2.10')
+    if (!text.includes('blender-4.2.23')) {
+      errors.push(workflow.file + ': blender-gate must download Blender 4.2.23')
     }
     if (!text.includes(BLENDER_SHA)) {
       errors.push(workflow.file + ': blender-gate must verify the Blender sha256')
@@ -983,11 +983,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libgl1 libegl1 libxkbcommon0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libice6 libxrandr2 libxinerama1 libxcursor1 libgomp1
           mkdir -p .cache
-          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.10-linux-x64.tar.xz -o /tmp/blender-4.2.10.tar.xz
-          echo "${BLENDER_SHA}  /tmp/blender-4.2.10.tar.xz" | sha256sum -c -
-          mkdir -p .cache/blender-4.2.10
-          tar -xJf /tmp/blender-4.2.10.tar.xz -C .cache/blender-4.2.10 --strip-components=1
-          export BLENDER_BIN=$PWD/.cache/blender-4.2.10/blender
+          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz -o /tmp/blender-4.2.23.tar.xz
+          echo "${BLENDER_SHA}  /tmp/blender-4.2.23.tar.xz" | sha256sum -c -
+          mkdir -p .cache/blender-4.2.23
+          tar -xJf /tmp/blender-4.2.23.tar.xz -C .cache/blender-4.2.23 --strip-components=1
+          export BLENDER_BIN=$PWD/.cache/blender-4.2.23/blender
           export DSH_BLENDER_EXE=$BLENDER_BIN
       - name: Gate
         run: npm run gate -- --only blender-validate,linux-preview
