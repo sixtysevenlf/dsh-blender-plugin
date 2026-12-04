@@ -47,9 +47,12 @@ Run: `npm run test:integration`.
 
 `tests/e2e/blender` and `tests/e2e/gui`.
 
-Real Blender 4.2 and the packaged add-on, plus a GUI/backend probe. These tests are gated with
+Real Blender 4.2.23 LTS, the packaged add-on, and a GUI/backend probe. These tests are gated with
 `pytest.mark.blender` / `pytest.mark.gui` and are excluded from the default collection by
-`pyproject.toml`. They run on release machines, not in pull-request CI.
+`pyproject.toml`. The animation native e2e (`tests/e2e/blender/test_native_e2e.py -k animation`) is
+the `blender-native-animation` PR gate on Blender 4.2.23, running in CI on Ubuntu and Windows;
+local execution is optional (`npm run gate -- --only blender-native-animation`), while the
+remaining Blender and GUI e2e tests stay release-only.
 
 Current end-to-end shape:
 
