@@ -83,19 +83,20 @@ N 面板的对象 / 成员列表默认折叠，展开后带滚动条且高度可
 ## Meshy 3D 生成
 
 在「模型生成」面板勾选 **Meshy**，在 add-on preferences 里填 key（或设 `DSHBB_MESHY_API_KEY`；key 在
-<https://www.meshy.ai/settings/api> 生成，生成会消耗 Meshy 积分）。和 Hyper3D / Hunyuan3D 的生成一样，它不是
+<https://www.meshy.ai/developers/keys> 生成，生成会消耗 Meshy 积分）。和 Hyper3D / Hunyuan3D 的生成一样，它不是
 wire 命令：用 `blender_py` 通过已连接的 server 调用，每次一个短调用（每次调用只发一个 HTTP 请求；不要在
 Blender 主线程里 sleep 轮询）：
 
 ```python
 srv = bpy.types.dshbb_server
-job = srv.create_meshy_job(text_prompt="a wooden crate")    # -> {"task_id", "kind"}
-srv.poll_meshy_job_status(job["task_id"], job["kind"])      # 重复调用直到 done 为 True
-tex = srv.create_meshy_job(preview_task_id=job["task_id"])  # 可选：给 preview 上贴图
-srv.import_generated_asset_meshy(tex["task_id"], "Crate", tex["kind"])
+job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+srv.poll_meshy_job_status(job["task_id"])                 # 隔 retry_after 秒重复调用，直到 done 为 True
+srv.import_generated_asset_meshy(job["task_id"], "Crate")
 ```
 
-只给 `text_prompt` 生成无贴图的 Text to 3D preview；`preview_task_id` 把已成功的 preview refine 成带贴图模型；
-一张图（URL、data URI 或本地路径）走 Image to 3D，两到四张走 Multi-Image to 3D。`ai_model` 默认取面板里选的模型
-（`latest`、`meshy-6`、`meshy-6-lite`）；`options` 透传其它 [Meshy API](https://docs.meshy.ai/en/api) 字段，
-如 `enable_pbr`、`target_polycount`。结果 GLB 下载时不带 API key，导入方式与 Hyper3D 相同。
+每个 job 都是 [Meshy API v2](https://docs.meshy.ai/api/v2) 上的一个带贴图任务：`text_prompt` 走 Text to 3D，
+一张图（URL、data URI 或本地路径）走 Image to 3D，两到四张走 Multi-Image to 3D。`ai_model` 默认取面板里选的
+几何模型（`latest`、`meshy-6`、`meshy-6-lite`）；`texture_model` 默认 `meshy-7`（带 PBR 贴图），几何模型是
+Meshy 6 Lite 时默认 `meshy-6-lite`。`options` 增加或覆盖 API 字段，如 `target_polycount`，或用
+`should_texture: False` 只要网格。调用失败时返回 `error` 和 `retryable`（Meshy 给了时还有 `retry_after`）：
+只有 `retryable` 为 true 时才再读一次。结果 GLB 下载时不带 API key，导入方式与 Hyper3D 相同。

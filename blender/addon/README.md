@@ -91,21 +91,22 @@ legacy name.
 ## Meshy 3D generation
 
 Enable **Meshy** in the model-generation panel and set the key in the add-on preferences (or
-`DSHBB_MESHY_API_KEY`; keys at <https://www.meshy.ai/settings/api>, generation spends Meshy credits).
+`DSHBB_MESHY_API_KEY`; keys at <https://www.meshy.ai/developers/keys>, generation spends Meshy credits).
 Like Hyper3D and Hunyuan3D generation, it is not a wire command: drive it from `blender_py` through the
 connected server, one short call at a time (each call is one HTTP request; do not sleep-poll inside
 Blender's main thread):
 
 ```python
 srv = bpy.types.dshbb_server
-job = srv.create_meshy_job(text_prompt="a wooden crate")    # -> {"task_id", "kind"}
-srv.poll_meshy_job_status(job["task_id"], job["kind"])      # repeat until done is True
-tex = srv.create_meshy_job(preview_task_id=job["task_id"])  # optional: texture the preview
-srv.import_generated_asset_meshy(tex["task_id"], "Crate", tex["kind"])
+job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+srv.poll_meshy_job_status(job["task_id"])                 # repeat after retry_after s until done
+srv.import_generated_asset_meshy(job["task_id"], "Crate")
 ```
 
-`text_prompt` alone creates an untextured Text to 3D preview; `preview_task_id` refines a succeeded
-preview into a textured model; one image (URL, data URI or local path) uses Image to 3D and two to four
-use Multi-Image to 3D. `ai_model` defaults to the panel's model (`latest`, `meshy-6`, `meshy-6-lite`);
-`options` passes extra [Meshy API](https://docs.meshy.ai/en/api) fields such as `enable_pbr` or
-`target_polycount`. The result GLB is downloaded without the API key and imported like the Hyper3D one.
+Every job is one textured task on [Meshy API v2](https://docs.meshy.ai/api/v2): `text_prompt` uses Text
+to 3D, one image (URL, data URI or local path) Image to 3D, and two to four Multi-Image to 3D. `ai_model`
+defaults to the panel's geometry model (`latest`, `meshy-6`, `meshy-6-lite`); `texture_model` defaults to
+`meshy-7` (PBR maps), or `meshy-6-lite` for the Meshy 6 Lite geometry. `options` adds or overrides API
+fields such as `target_polycount`, or `should_texture: False` for the mesh only. A failed call returns
+`error` with `retryable` (and `retry_after` when Meshy sent one): read again only when `retryable` is
+true. The result GLB is downloaded without the API key and imported like the Hyper3D one.

@@ -122,7 +122,7 @@ class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
         col.separator()
         col.prop(self, "meshy_api_key", text="Meshy API Key")
         col.operator("wm.url_open", text="Meshy API keys", icon='URL').url = \
-            "https://www.meshy.ai/settings/api"
+            "https://www.meshy.ai/developers/keys"
 
         layout.separator()
         layout.label(text="Persistent API Credentials:", icon='LOCKED')
