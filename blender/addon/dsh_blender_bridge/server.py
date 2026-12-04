@@ -110,6 +110,9 @@ class DSHBlenderBridgeServer(*command_mixins()):
     def _get_hyper3d_api_key(self):
         return get_credential("hyper3d_api_key", "DSHBB_HYPER3D_API_KEY")
 
+    def _get_meshy_api_key(self):
+        return get_credential("meshy_api_key", "DSHBB_MESHY_API_KEY")
+
     def _get_sketchfab_api_key(self):
         return get_credential("sketchfab_api_key", "DSHBB_SKETCHFAB_API_KEY")
 

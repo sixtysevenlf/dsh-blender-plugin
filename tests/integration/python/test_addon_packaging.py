@@ -26,7 +26,7 @@ EXPECTED_PACKAGE_FILES = [
     "commands/hunyuan/__init__.py", "commands/hunyuan/client.py", "commands/hunyuan/importing.py",
     "commands/hunyuan/poll.py", "commands/hunyuan/submit.py", "commands/hyper3d/__init__.py",
     "commands/hyper3d/client.py", "commands/hyper3d/importing.py", "commands/hyper3d/poll.py",
-    "commands/hyper3d/submit.py", "commands/material.py", "commands/polyhaven/__init__.py",
+    "commands/hyper3d/submit.py", "commands/material.py", "commands/meshy.py", "commands/polyhaven/__init__.py",
     "commands/polyhaven/download.py", "commands/polyhaven/hdri.py", "commands/polyhaven/material.py",
     "commands/polyhaven/model.py", "commands/polypizza/__init__.py", "commands/polypizza/client.py",
     "commands/polypizza/download.py", "commands/polypizza/importer.py", "commands/scene/__init__.py",
@@ -34,7 +34,7 @@ EXPECTED_PACKAGE_FILES = [
     "commands/sketchfab/__init__.py", "commands/sketchfab/client.py", "commands/sketchfab/download.py",
     "commands/sketchfab/importer.py", "compat.py",
     "config.py", "gateway_schema.py", "integrations/__init__.py", "integrations/hunyuan_client.py",
-    "integrations/hyper3d_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
+    "integrations/hyper3d_client.py", "integrations/meshy_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
     "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol.py",
     "presence_draw.py", "presence_frustum.py", "recorders/__init__.py", "recorders/activity.py",
     "recorders/user_edit.py", "registration.py", "selection/__init__.py",
@@ -48,7 +48,7 @@ EXPECTED_PACKAGE_FILES = [
 def test_package_layout_is_exactly_the_two_level_split():
     actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 77
+    assert len(actual) == 79
     assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
 
 
@@ -153,7 +153,7 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 80
+    assert len(expected) == 82
     assert names == expected
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names

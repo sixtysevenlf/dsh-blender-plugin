@@ -18,7 +18,7 @@
 | 源码目录 | `blender/addon/dsh_blender_bridge/`（`__init__.py` 为入口，子包 `commands/`、`recorders/`、`assets/`、`integrations/`、`ui/`） |
 | 显示名（Blender 插件列表里） | **DSH Blender Bridge** |
 | 版本 / 协议 | extension **v2.1.1 / protocol 13**；extension manifest v2.1.1 |
-| 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、5 个集成开关 `dshbb_use_*`） |
+| 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、6 个集成开关 `dshbb_use_*`） |
 | TCP 端口 | Gateway `127.0.0.1:39877`；addon 主动连接，不监听入站端口 |
 | 命令面 | 25 条（18 条常驻 + 7 条集成门控；其中 21 条只读、4 条内部传输；命令名、参数与返回结构向后不兼容，见 MIGRATIONS） |
 
@@ -72,9 +72,31 @@ N 面板的对象 / 成员列表默认折叠，展开后带滚动条且高度可
 
 面板结构：活动状态置顶（AI 操作时显示红色警告）+「暂停 AI 操作」按钮；
 「环境与角色模型API调用」为父面板，内含「环境生成」（Poly Haven / Sketchfab / Poly Pizza）与
-「模型生成」（Hyper3D / Hunyuan3D）两个子面板，默认全部折叠。暂停期间 socket 只放行只读命令。
+「模型生成」（Hyper3D / Hunyuan3D / Meshy）两个子面板，默认全部折叠。暂停期间 socket 只放行只读命令。
 
 ## 环境变量（旧名仍兼容）
 
 新名优先、旧名回退：`DSHBB_HYPER3D_API_KEY` → 回退 `BLENDERMCP_HYPER3D_API_KEY`，其余同理
 （`SKETCHFAB` / `POLYPIZZA` / `HUNYUAN3D_*`）。**你已设的旧变量不会失效**（这只是 key 名兼容，不代表支持旧扩展）。
+`DSHBB_MESHY_API_KEY` 是新增变量，没有旧名。
+
+## Meshy 3D 生成
+
+在「模型生成」面板勾选 **Meshy**，在 add-on preferences 里填 key（或设 `DSHBB_MESHY_API_KEY`；key 在
+<https://www.meshy.ai/developers/keys> 生成，生成会消耗 Meshy 积分）。和 Hyper3D / Hunyuan3D 的生成一样，它不是
+wire 命令：用 `blender_py` 通过已连接的 server 调用，每次一个短调用（每次调用只发一个 HTTP 请求；不要在
+Blender 主线程里 sleep 轮询）：
+
+```python
+srv = bpy.types.dshbb_server
+job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+srv.poll_meshy_job_status(job["task_id"])                 # 隔 retry_after 秒重复调用，直到 done 为 True
+srv.import_generated_asset_meshy(job["task_id"], "Crate")
+```
+
+每个 job 都是 [Meshy API v2](https://docs.meshy.ai/api/v2) 上的一个带贴图任务：`text_prompt` 走 Text to 3D，
+一张图（URL、data URI 或本地路径）走 Image to 3D，两到四张走 Multi-Image to 3D。`ai_model` 默认取面板里选的
+几何模型（`latest`、`meshy-6`、`meshy-6-lite`）；`texture_model` 默认 `meshy-7`（带 PBR 贴图），几何模型是
+Meshy 6 Lite 时默认 `meshy-6-lite`。`options` 增加或覆盖 API 字段，如 `target_polycount`，或用
+`should_texture: False` 只要网格。调用失败时返回 `error` 和 `retryable`（Meshy 给了时还有 `retry_after`）：
+只有 `retryable` 为 true 时才再读一次。结果 GLB 下载时不带 API key，导入方式与 Hyper3D 相同。

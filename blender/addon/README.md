@@ -18,7 +18,7 @@ The Blender-side add-on for the [`dsh-blender-plugin`](../README.md) host plugin
 | Source directory | `blender/addon/dsh_blender_bridge/` (`__init__.py` is the entry; subpackages `commands/`, `recorders/`, `assets/`, `integrations/`, `ui/`) |
 | Display name | **DSH Blender Bridge** |
 | Version / protocol | extension **v2.1.1 / protocol 13** |
-| Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, five `dshbb_use_*` integration switches) |
+| Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, six `dshbb_use_*` integration switches) |
 | Transport | Gateway `127.0.0.1:39877`; the extension dials the Gateway and never listens for inbound connections |
 | Command surface | 25 registered commands (18 always-on + 7 integration-gated); see MIGRATIONS for the 3.0 -> 3.1 breaking changes |
 
@@ -78,11 +78,35 @@ vertex/edge/face, pose-mode bone and curve/lattice control-point selections are 
 
 The activity panel is pinned on top (a red warning appears while the agent operates) with a
 **Pause AI operations** button. The environment/model-generation parent panels
-(Poly Haven / Sketchfab / Poly Pizza; Hyper3D / Hunyuan3D) start collapsed. While paused, the socket only
+(Poly Haven / Sketchfab / Poly Pizza; Hyper3D / Hunyuan3D / Meshy) start collapsed. While paused, the socket only
 lets read-only commands through.
 
 ## Environment variables (legacy names still work)
 
 New names win, old names fall back: `DSHBB_HYPER3D_API_KEY` -> `BLENDERMCP_HYPER3D_API_KEY`, and the
 same for `SKETCHFAB` / `POLYPIZZA` / `HUNYUAN3D_*`. Existing legacy variables keep working (key-name
-compatibility only; legacy add-ons are still unsupported).
+compatibility only; legacy add-ons are still unsupported). `DSHBB_MESHY_API_KEY` is new and has no
+legacy name.
+
+## Meshy 3D generation
+
+Enable **Meshy** in the model-generation panel and set the key in the add-on preferences (or
+`DSHBB_MESHY_API_KEY`; keys at <https://www.meshy.ai/developers/keys>, generation spends Meshy credits).
+Like Hyper3D and Hunyuan3D generation, it is not a wire command: drive it from `blender_py` through the
+connected server, one short call at a time (each call is one HTTP request; do not sleep-poll inside
+Blender's main thread):
+
+```python
+srv = bpy.types.dshbb_server
+job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+srv.poll_meshy_job_status(job["task_id"])                 # repeat after retry_after s until done
+srv.import_generated_asset_meshy(job["task_id"], "Crate")
+```
+
+Every job is one textured task on [Meshy API v2](https://docs.meshy.ai/api/v2): `text_prompt` uses Text
+to 3D, one image (URL, data URI or local path) Image to 3D, and two to four Multi-Image to 3D. `ai_model`
+defaults to the panel's geometry model (`latest`, `meshy-6`, `meshy-6-lite`); `texture_model` defaults to
+`meshy-7` (PBR maps), or `meshy-6-lite` for the Meshy 6 Lite geometry. `options` adds or overrides API
+fields such as `target_polycount`, or `should_texture: False` for the mesh only. A failed call returns
+`error` with `retryable` (and `retry_after` when Meshy sent one): read again only when `retryable` is
+true. The result GLB is downloaded without the API key and imported like the Hyper3D one.
