@@ -8,7 +8,11 @@ import { render as renderRoutes } from '../../../scripts/gen/http-routes.mjs'
 import { CONTRACT_PATHS, ROUTE_SPECS } from '../../../runtime/http/routes.generated.js'
 import { pkgPath } from '../../helpers/pkg'
 
-const HEADERLESS = ['contracts/derived/counts.json', 'tests/fixtures/public-contract.json']
+const HEADERLESS = [
+  'contracts/derived/addresses.json',
+  'contracts/derived/counts.json',
+  'tests/fixtures/public-contract.json',
+]
 
 function routesRoot(mutate: (config: any) => void): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-routes-'))
@@ -28,7 +32,7 @@ describe('generated contract projections', () => {
   it('keeps every artifact fresh and its source sha256 in the header', async () => {
     const result = await generate(DEFAULT_ROOT, { check: true })
     expect(result.stale).toEqual([])
-    expect(result.files).toHaveLength(14)
+    expect(result.files).toHaveLength(16)
     let headered = 0
     for (const artifact of result.files) {
       const source = /(?:^|\n)(?:\/\/ |# | )?Source: (\S+)/.exec(artifact.content)
@@ -42,7 +46,7 @@ describe('generated contract projections', () => {
       const raw = fs.readFileSync(path.join(DEFAULT_ROOT, source[1]))
       expect(sha![1], artifact.file).toBe(crypto.createHash('sha256').update(raw).digest('hex'))
     }
-    expect(headered).toBe(12)
+    expect(headered).toBe(13)
   })
 
   it('covers every contract path with a declared route', () => {
