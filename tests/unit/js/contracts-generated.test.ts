@@ -11,6 +11,8 @@ import { pkgPath } from '../../helpers/pkg'
 const HEADERLESS = [
   'contracts/derived/addresses.json',
   'contracts/derived/counts.json',
+  'contracts/derived/ops.json',
+  'blender/python/dsh_blender_runtime/generated/registry.py',
   'tests/fixtures/public-contract.json',
 ]
 
@@ -32,7 +34,7 @@ describe('generated contract projections', () => {
   it('keeps every artifact fresh and its source sha256 in the header', async () => {
     const result = await generate(DEFAULT_ROOT, { check: true })
     expect(result.stale).toEqual([])
-    expect(result.files).toHaveLength(17)
+    expect(result.files).toHaveLength(19)
     let headered = 0
     for (const artifact of result.files) {
       const source = /(?:^|\n)(?:\/\/ |# | )?Source: (\S+)/.exec(artifact.content)
@@ -46,7 +48,7 @@ describe('generated contract projections', () => {
       const raw = fs.readFileSync(path.join(DEFAULT_ROOT, source[1]))
       expect(sha![1], artifact.file).toBe(crypto.createHash('sha256').update(raw).digest('hex'))
     }
-    expect(headered).toBe(14)
+    expect(headered).toBe(15)
   })
 
   it('covers every contract path with a declared route', () => {

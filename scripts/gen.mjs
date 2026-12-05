@@ -50,6 +50,8 @@ export const GENERATED = [
   'shared/protocol/failure-codes.generated.ts',
   'contracts/derived/addresses.json',
   'shared/protocol/addresses.generated.ts',
+  'contracts/derived/ops.json',
+  'blender/python/dsh_blender_runtime/generated/registry.py',
   'shared/protocol/boot.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',

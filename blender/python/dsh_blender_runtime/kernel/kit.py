@@ -140,6 +140,10 @@ def api(value, *args, **kwargs):
     紧凑表的键只有 ``version`` / ``ops`` / ``dispatch`` / ``extra`` / ``default_op``；
     未知键报 TypeError，避免把拼写错误静默带进 API 表。
     """
+    if isinstance(value, str):
+        from .dispatch import api_for
+
+        return api_for(value)
     if isinstance(value, dict):
         spec = dict(value)
         if "ops" in spec and "dispatch" not in spec and "version" in spec:
@@ -158,7 +162,6 @@ def api(value, *args, **kwargs):
         if args or kwargs:
             raise TypeError("api({...}): unexpected arguments")
         return Api(spec, default_op=default_op)
-    return getattr(_kernel(), "dsh_%s_api" % value, None)
 
 
 class Api(dict):
@@ -466,3 +469,6 @@ _K.dsh_kit = types.SimpleNamespace(
     find_runtime_file=find_runtime_file, RUNTIME_DOMAINS=RUNTIME_DOMAINS,
     pairwise_clearance=pairwise_clearance, selftest=selftest, kernel=_kernel, wrap_dispatch=wrap_dispatch, resolve_refs=resolve_refs, comp_tree=comp_tree, BatchUpdates=BatchUpdates,
 )
+# 3.2: the host entry is the same resolver as dispatch; the offline bootstrap
+# keeps K.api when it is already installed.
+_K.api = api

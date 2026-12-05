@@ -237,18 +237,368 @@ function firstDifference(compat, legacy) {
   return null
 }
 
+
+const PACKAGE_ROOT = 'blender/python/dsh_blender_runtime'
+export const OPS = 'contracts/derived/ops.json'
+export const REGISTRY = 'blender/python/dsh_blender_runtime/generated/registry.py'
+
+function pyFile(root, rel) {
+  return path.join(root, rel)
+}
+
+function readText(file) {
+  return fs.readFileSync(file, 'utf8')
+}
+
+function modulePaths(root, config, name) {
+  const meta = config.modules[name]
+  const dir = path.join(root, PACKAGE_ROOT, meta.targetDomain)
+  const flat = path.join(dir, name + '.py')
+  const pkg = path.join(dir, name, '__init__.py')
+  if (fs.existsSync(flat)) return { file: flat, rel: path.relative(root, flat).split(path.sep).join('/') }
+  if (fs.existsSync(pkg)) return { file: pkg, rel: path.relative(root, pkg).split(path.sep).join('/') }
+  fail('missing Python module for ' + name + ' under ' + meta.targetDomain)
+}
+
+function matchClose(text, openIndex, openChar, closeChar) {
+  let depth = 0
+  let quote = ''
+  let triple = false
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i]
+    if (quote) {
+      if (triple) {
+        if (text.startsWith(quote.repeat(3), i)) {
+          i += 2
+          quote = ''
+          triple = false
+        }
+      } else if (ch === '\\') i += 1
+      else if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      triple = text.startsWith(ch.repeat(3), i)
+      if (triple) i += 2
+      continue
+    }
+    if (ch === openChar) depth += 1
+    else if (ch === closeChar) {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+function dictEntries(text) {
+  const entries = []
+  let depth = 0
+  let start = 0
+  let quote = ''
+  let triple = false
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (quote) {
+      if (triple) {
+        if (text.startsWith(quote.repeat(3), i)) {
+          i += 2
+          quote = ''
+          triple = false
+        }
+      } else if (ch === '\\') i += 1
+      else if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      triple = text.startsWith(ch.repeat(3), i)
+      if (triple) i += 2
+      continue
+    }
+    if (ch === '{' || ch === '[' || ch === '(') depth += 1
+    else if (ch === '}' || ch === ']' || ch === ')') depth -= 1
+    else if (ch === ',' && depth === 0) {
+      entries.push(text.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  const tail = text.slice(start).trim()
+  if (tail) entries.push(tail)
+  return entries.filter(Boolean)
+}
+
+function parseApiDict(text) {
+  const call = /^API\s*=\s*api\s*\(/m.exec(text)
+  if (!call) return null
+  const open = text.indexOf('{', call.index)
+  if (open < 0) return null
+  const close = matchClose(text, open, '{', '}')
+  if (close < 0) return null
+  const entries = new Map()
+  let spread = null
+  for (const raw of dictEntries(text.slice(open + 1, close))) {
+    if (raw.startsWith('**')) {
+      spread = raw.slice(2).trim()
+      continue
+    }
+    const match = /^(["'])(.*?)\1\s*:\s*([\s\S]*)$/.exec(raw)
+    if (!match) continue
+    entries.set(match[2], match[3].trim())
+  }
+  return { entries, spread, close }
+}
+
+function parseNamedDict(text, name) {
+  const match = new RegExp('^' + name + '\\s*=\\s*\\{', 'm').exec(text)
+  if (!match) return null
+  const open = text.indexOf('{', match.index)
+  const close = matchClose(text, open, '{', '}')
+  if (close < 0) return null
+  const entries = new Map()
+  for (const raw of dictEntries(text.slice(open + 1, close))) {
+    const item = /^(["'])(.*?)\1\s*:\s*([\s\S]*)$/.exec(raw)
+    if (item) entries.set(item[2], item[3].trim())
+  }
+  return entries
+}
+
+function parseInlineDict(value) {
+  const open = value.indexOf('{')
+  if (open < 0) return null
+  const close = matchClose(value, open, '{', '}')
+  if (close < 0) return null
+  const entries = new Map()
+  for (const raw of dictEntries(value.slice(open + 1, close))) {
+    const item = /^(["'])(.*?)\1\s*:\s*([\s\S]*)$/.exec(raw)
+    if (item) entries.set(item[2], item[3].trim())
+  }
+  return entries
+}
+
+function parseOpsDict(text) {
+  return parseNamedDict(text, '_OPS')
+}
+
+function resolveApiFile(root, file, seen = new Set()) {
+  if (seen.has(file)) fail('circular API import at ' + file)
+  seen.add(file)
+  const text = readText(file)
+  if (parseApiDict(text)) return { file, text, textApi: text }
+  const re = /from\s+(\.+)([\w.]+)\s+import\s+API\b/g
+  let match
+  while ((match = re.exec(text))) {
+    const dots = match[1]
+    const rest = match[2]
+    let base = path.dirname(file)
+    for (let i = 0; i < dots.length - 1; i += 1) base = path.dirname(base)
+    const parts = rest.split('.')
+    let target = path.join(base, ...parts) + '.py'
+    if (!fs.existsSync(target)) target = path.join(base, ...parts, '__init__.py')
+    if (!fs.existsSync(target)) continue
+    return resolveApiFile(root, target, seen)
+  }
+  const reSub = /from\s+(\.+)([\w.]*)\s+import\s+([^\n]+)/g
+  while ((match = reSub.exec(text))) {
+    const dots = match[1]
+    const rest = match[2]
+    let base = path.dirname(file)
+    for (let i = 0; i < dots.length - 1; i += 1) base = path.dirname(base)
+    const baseParts = rest ? rest.split('.') : []
+    for (const rawName of match[3].split(',')) {
+      const name = rawName.trim().split(/\s+as\s+/)[0]
+      if (!name || name === 'API' || name === '*') continue
+      const parts = baseParts.concat(name.split('.'))
+      let target = path.join(base, ...parts) + '.py'
+      if (!fs.existsSync(target)) target = path.join(base, ...parts, '__init__.py')
+      if (!fs.existsSync(target)) continue
+      try {
+        return resolveApiFile(root, target, new Set(seen))
+      } catch {
+        // this imported submodule has no API; try the next one
+      }
+    }
+  }
+  fail('no literal API = api({...}) in ' + path.relative(root, file))
+}
+
+const defCache = new Map()
+
+function signaturesIn(file) {
+  if (defCache.has(file)) return defCache.get(file)
+  const text = readText(file)
+  const found = new Map()
+  const re = /\bdef\s+([A-Za-z_]\w*)\s*\(/g
+  let match
+  while ((match = re.exec(text))) {
+    const open = text.indexOf('(', match.index)
+    const close = matchClose(text, open, '(', ')')
+    if (close < 0) continue
+    const signature = text
+      .slice(open, close + 1)
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!found.has(match[1])) found.set(match[1], signature)
+  }
+  defCache.set(file, found)
+  return found
+}
+
+function signatureFor(name, apiFile, root) {
+  if (!/^[A-Za-z_]\w*$/.test(name)) return null
+  const dir = path.dirname(apiFile)
+  const files = [apiFile]
+  const seen = new Set(files)
+  const walk = (current) => {
+    let items = []
+    try {
+      items = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const item of items.sort((a, b) => a.name.localeCompare(b.name))) {
+      const target = path.join(current, item.name)
+      if (item.isDirectory()) {
+        if (item.name !== '__pycache__') walk(target)
+      } else if (item.name.endsWith('.py') && !seen.has(target)) {
+        seen.add(target)
+        files.push(target)
+      }
+    }
+  }
+  walk(dir)
+  const parent = path.dirname(dir)
+  const pkg = path.join(root, PACKAGE_ROOT)
+  if (parent.startsWith(pkg) && parent !== dir) walk(parent)
+  if (!dir.startsWith(pkg)) walk(pkg)
+  for (const file of files) {
+    const found = signaturesIn(file)
+    if (found.has(name)) return found.get(name)
+  }
+  return null
+}
+
+function catalogMetadata(root) {
+  const { value: catalog } = readJson(root, 'contracts/source/catalog.json')
+  const { value: contracts } = readJson(root, 'config/contracts.json')
+  const familyByAddress = {}
+  for (const [family, row] of Object.entries(contracts.families || {})) {
+    familyByAddress[row.addr] = { family, prefix: (catalog.families.find((f) => f.f === family) || {}).prefix || '' }
+  }
+  return { catalog, familyByAddress }
+}
+
+function targetAddressForLegacy(config, legacy) {
+  for (const [name, meta] of Object.entries(config.modules)) {
+    if (meta.legacyDomain + '.' + meta.legacyModule === legacy)
+      return meta.targetDomain + '.' + name
+  }
+  return legacy
+}
+
+function renderOps(root, config) {
+  const { catalog, familyByAddress } = catalogMetadata(root)
+  const catalogOps = new Map()
+  for (const family of catalog.families) {
+    for (const op of family.ops) catalogOps.set(family.f + '.' + op, family)
+  }
+  const rows = []
+  for (const name of Object.keys(config.modules).sort()) {
+    if (config.target.nonAddresses.includes(name)) continue
+    const meta = config.modules[name]
+    const address = meta.targetDomain + '.' + name
+    const { file } = modulePaths(root, config, name)
+    const { text } = resolveApiFile(root, file)
+    const parsed = parseApiDict(text)
+    const entries = new Map(parsed.entries)
+    if (parsed.spread) {
+      const ops = parseOpsDict(text)
+      if (!ops) fail('missing spread dict ' + parsed.spread + ' in ' + path.relative(root, file))
+      for (const [key, value] of ops) if (!entries.has(key)) entries.set(key, value)
+    }
+    for (const field of ['ops', 'extra']) {
+      const value = entries.get(field)
+      if (!value) continue
+      entries.delete(field)
+      let table = null
+      if (/^\{/.test(value)) table = parseInlineDict(value)
+      else if (/^[A-Za-z_]\w*$/.test(value)) table = parseNamedDict(text, value)
+      if (table) for (const [key, item] of table) if (!entries.has(key)) entries.set(key, item)
+    }
+    const legacy = meta.legacyDomain + '.' + meta.legacyModule
+    const familyInfo = familyByAddress[legacy] || familyByAddress[address] || { family: name, prefix: '' }
+    for (const [op, value] of entries) {
+      if (op === 'version' || op === 'dispatch' || op === 'default_op') continue
+      if (/^\{/.test(value)) continue
+      if (/^(None|True|False|\d)/.test(value)) continue
+      if (/^["']/.test(value)) continue
+      const family = familyInfo.family
+      const prefix = familyInfo.prefix || ''
+      rows.push({
+        family,
+        op,
+        full_name: prefix + op,
+        address,
+        signature: signatureFor(value, file, root),
+        catalog: catalogOps.has(family + '.' + op),
+      })
+    }
+  }
+  rows.sort((a, b) => (a.address + '.' + a.op).localeCompare(b.address + '.' + b.op))
+  return {
+    version: 1,
+    source: SOURCE,
+    counts: { all: rows.length, catalog: rows.filter((row) => row.catalog).length },
+    ops: rows,
+  }
+}
+
+function renderRegistry(config, hash) {
+  const modules = {}
+  for (const name of Object.keys(config.modules).sort()) {
+    const meta = config.modules[name]
+    const address = meta.targetDomain + '.' + name
+    modules[address] = {
+      module: name,
+      domain: meta.targetDomain,
+      file: meta.targetDomain + '/' + name + '.py',
+    }
+  }
+  return [
+    '# -*- coding: utf-8 -*-',
+    '# AUTO-GENERATED FILE — generated by scripts/gen.mjs; do not edit.',
+    '# Source: ' + SOURCE,
+    '# source-sha256: ' + hash,
+    '',
+    'DOMAINS = ' + JSON.stringify(config.target.domains),
+    '',
+    'NON_ADDRESSES = ' + JSON.stringify(config.target.nonAddresses),
+    '',
+    'PACKAGE_ROOT = ' + JSON.stringify(PACKAGE_ROOT),
+    '',
+    'MODULES = ' + JSON.stringify(modules, null, 4).replace(/"([^"]+)":/g, "'$1':").replace(/"/g, "'"),
+    '',
+  ].join('\n')
+}
+
 function renderProjection(root) {
-  const { value: config } = readJson(root, SOURCE)
+  const { raw: sourceRaw, value: config } = readJson(root, SOURCE)
   validate(config)
   const addressDoc = renderAddresses(config)
   const addressesRaw = JSON.stringify(addressDoc, null, 2) + '\n'
   const ts = renderAddressesTs(addressDoc, sourceSha256(addressesRaw))
+  const opsDoc = renderOps(root, config)
+  const opsRaw = JSON.stringify(opsDoc, null, 2) + '\n'
+  const registry = renderRegistry(config, sourceSha256(sourceRaw))
   return {
     config,
     addressDoc,
     files: [
       { file: ADDRESSES, content: addressesRaw },
       { file: ADDRESSES_TS, content: ts },
+      { file: OPS, content: opsRaw },
+      { file: REGISTRY, content: registry },
     ],
   }
 }
