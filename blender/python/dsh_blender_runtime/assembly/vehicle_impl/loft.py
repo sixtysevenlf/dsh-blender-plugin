@@ -248,7 +248,7 @@ def _vehicle_loft_p1(st):
         import bmesh as _bm
         if not stations:
             if not (isinstance(spec, dict) and spec.get("length_mm")) and side is None:
-                return _j({"ok": False, "error": "要么给 stations（vehicle_sections 的输出），要么给 spec/side"})
+                return _dump({"ok": False, "error": "要么给 stations（vehicle_sections 的输出），要么给 spec/side"})
             sp = vehicle_spec(**({k: v for k, v in (spec or {}).items() if k in DEFAULTS}), **kw) if spec else vehicle_spec(**kw)
             sp["_profile"] = _profile_points(sp)
             L = sp["length_mm"] / 1000.0
@@ -262,7 +262,7 @@ def _vehicle_loft_p1(st):
                                  "half_w_mm": 0.5 * sp["width_mm"] * (1.0 - 0.5 * max(0.0, (abs(x / max(1e-9, L) - 0.5) - 0.28) / 0.22) ** 1.4)})
         sts = [s for s in stations if s.get("z_top_mm") is not None and s.get("z_bottom_mm") is not None]
         if len(sts) < 3:
-            return _j({"ok": False, "error": "有效站位不足 3 个（站表可能没量到轮廓）"})
+            return _dump({"ok": False, "error": "有效站位不足 3 个（站表可能没量到轮廓）"})
         if flare_mm and not flare_x_mm:
             # 轮拱 = 底边被**抬起**的站位（z_bottom 最大），不是最低处（那是最低的车唇/门槛）
             highs = sorted(sts, key=lambda s: -s["z_bottom_mm"])[:2]
@@ -430,7 +430,7 @@ def _vehicle_loft_p3(st):
                 except Exception:
                     pass
         d = [round(float(x) * 1000.0, 1) for x in ob.dimensions]
-        return _j({"ok": True, "object": ob.name, "stations_used": len(rings),
+        return _dump({"ok": True, "object": ob.name, "stations_used": len(rings),
                    "size_mm": {"len": d[0], "w": d[1], "h": d[2]},
                    "vertices": len(ob.data.vertices), "polygons": len(ob.data.polygons),
                    "section_source": ("custom_outline" if section_outline else ("front_view_shape" if section_shape else "superellipse")),
@@ -468,4 +468,6 @@ def vehicle_loft(stations=None, name="Shell", section_pts=24, n_top=4.0, n_bot=4
             if _r is not None:
                 return _r
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

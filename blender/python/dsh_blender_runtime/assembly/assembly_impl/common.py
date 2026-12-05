@@ -231,7 +231,7 @@ def _receipt(body, t0=None):
 def _err(msg, **kw):
     d = {"ok": False, "error": str(msg)[:400], "hint": kw.pop("hint", None)}
     d.update(kw)
-    return _j(_receipt(d))
+    return _dump(_receipt(d))
 
 
 # ────────────────────────────── 对象解析 / 求值网格 ──────────────────────────────
@@ -682,3 +682,5 @@ def _depth_measure(md_a, md_b, samples=1200, vol_n=600):
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

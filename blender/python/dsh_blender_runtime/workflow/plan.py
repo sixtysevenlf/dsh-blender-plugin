@@ -33,7 +33,7 @@ plan 结构（JSON）：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy, json, math, time
 
@@ -80,7 +80,7 @@ def p_load(plan):
             with open(s, encoding="utf-8") as f:
                 plan = json.load(f)
     if not isinstance(plan, dict):
-        return _j({"ok": False, "error": "plan 必须是 JSON 对象或路径"})
+        return _dump({"ok": False, "error": "plan 必须是 JSON 对象或路径"})
     comps = {c["id"]: c for c in plan.get("components", []) if isinstance(c, dict) and c.get("id")}
     conns = {c["id"]: c for c in plan.get("connections", []) if isinstance(c, dict) and c.get("id")}
     feats = {f["id"]: f for f in plan.get("features", []) if isinstance(f, dict) and f.get("id")}
@@ -90,7 +90,7 @@ def p_load(plan):
                   "raw": plan, "loaded": time.strftime("%Y-%m-%d %H:%M:%S")}
     _log("load", {"id": st["plan"]["id"], "components": len(comps), "connections": len(conns), "features": len(feats)})
     d = json.loads(p_diag())
-    return _j({"ok": True, "id": st["plan"]["id"], "counts": {"components": len(comps), "connections": len(conns),
+    return _dump({"ok": True, "id": st["plan"]["id"], "counts": {"components": len(comps), "connections": len(conns),
                                                               "features": len(feats)},
                "diagnostics": d["diagnostics"]})
 
@@ -99,7 +99,7 @@ def p_diag():
     st = _store()
     pl = st["plan"]
     if not pl:
-        return _j({"ok": False, "error": "还没载入 plan（先 op=load）", "diagnostics": []})
+        return _dump({"ok": False, "error": "还没载入 plan（先 op=load）", "diagnostics": []})
     comps, conns, feats = pl["components"], pl["connections"], pl["features"]
     D = []
 
@@ -164,7 +164,7 @@ def p_diag():
         for oname in (c.get("objects") or []):
             if bpy.data.objects.get(oname) is None:
                 add("MissingObject", "组件 %s 声明的对象 %s 不在场景里" % (cid, oname), cid, "先 build 或修正对象名")
-    return _j({"ok": True, "diagnostics": D,
+    return _dump({"ok": True, "diagnostics": D,
                "summary": {"errors": len([d for d in D if d["code"] != "MissingObject"]),
                            "warnings": len([d for d in D if d["code"] == "MissingObject"])}})
 
@@ -172,7 +172,7 @@ def p_diag():
 def p_order():
     st = _store()
     if not st["plan"]:
-        return _j({"ok": False, "error": "还没载入 plan"})
+        return _dump({"ok": False, "error": "还没载入 plan"})
     pl = st["plan"]; comps, conns, feats = pl["components"], pl["connections"], pl["features"]
     order = []
     done = set()
@@ -192,7 +192,7 @@ def p_order():
         if not progressed:
             break
     blocked = [n for n in (pend_c + pend_f)] + [k for k in conns if k not in done]
-    return _j({"ok": True, "order": order, "blocked": blocked,
+    return _dump({"ok": True, "order": order, "blocked": blocked,
                "counts": {"components": len(comps), "connections": len(conns), "features": len(feats)}})
 
 
@@ -231,11 +231,11 @@ def p_build(dry_run=True, replace=True):
     st = _store()
     pl = st["plan"]
     if not pl:
-        return _j({"ok": False, "error": "还没载入 plan"})
+        return _dump({"ok": False, "error": "还没载入 plan"})
     d = json.loads(p_diag())
     hard = [x for x in d["diagnostics"] if x["code"] in ("MissingComponent", "Cycle", "UnknownKind")]
     if hard:
-        return _j({"ok": False, "blocked": True, "code": "PlanInvalid",
+        return _dump({"ok": False, "blocked": True, "code": "PlanInvalid",
                    "diagnostics": hard, "message": "硬错误未解决，拒绝编译（这就是 IDE 式报错）"})
     comps, conns, feats = pl["components"], pl["connections"], pl["features"]
     created, skipped = [], []
@@ -257,7 +257,7 @@ def p_build(dry_run=True, replace=True):
         created.append({"feature": fid, "kind": f.get("kind"), "count": f.get("count") or 1,
                         "src": f.get("src"), "depends_on": f.get("depends_on") or []})
     if dry_run:
-        return _j({"ok": True, "dry_run": True, "would_create": created, "skipped": skipped,
+        return _dump({"ok": True, "dry_run": True, "would_create": created, "skipped": skipped,
                    "diagnostics": d["diagnostics"]})
     if replace:
         for cid in comps:
@@ -274,7 +274,7 @@ def p_build(dry_run=True, replace=True):
         try:
             ob = _make_component(cid, c)
         except Exception as e:
-            return _j({"ok": False, "error": str(e), "component": cid})
+            return _dump({"ok": False, "error": str(e), "component": cid})
         # 连接偏移
         for k, cn in conns.items():
             if cn.get("b") == cid and cn.get("offset", {}).get("translate"):
@@ -323,7 +323,7 @@ def p_build(dry_run=True, replace=True):
         K = _kernel(); env = pl["envelope"]; scope = [o.name for o in objs.values()]
         _contract_api["register_envelope"]("plan_env", env["min"], env["max"], scope, "由 plan 编译时建")
         env_note = json.loads(_contract_api["check_envelope"]("plan_env"))["envelopes"][0]
-    return _j({"ok": True, "created_components": len(objs), "objects": sorted(o.name for o in objs.values()),
+    return _dump({"ok": True, "created_components": len(objs), "objects": sorted(o.name for o in objs.values()),
                "envelope_check": env_note, "note": "编译产物名字前缀 PLAN_；连接偏移已应用；特征已展开"})
 
 
@@ -331,7 +331,7 @@ def p_graph(fmt="mermaid"):
     st = _store()
     pl = st["plan"]
     if not pl:
-        return _j({"ok": False, "error": "还没载入 plan"})
+        return _dump({"ok": False, "error": "还没载入 plan"})
     comps, conns, feats = pl["components"], pl["connections"], pl["features"]
     if fmt == "dot":
         L = ["digraph plan {", '  rankdir="LR";']
@@ -344,7 +344,7 @@ def p_graph(fmt="mermaid"):
             for d in (f.get("depends_on") or []):
                 L.append('  "%s" -> "%s";' % (d, fid))
         L.append("}")
-        return _j({"ok": True, "fmt": "dot", "text": "\n".join(L)})
+        return _dump({"ok": True, "fmt": "dot", "text": "\n".join(L)})
     L = ["graph LR"]
     for cid in comps:
         L.append('  %s["%s (component)"]' % (cid, cid))
@@ -354,17 +354,17 @@ def p_graph(fmt="mermaid"):
         L.append('  %s(("%s (feature)"))' % (fid, fid))
         for d in (f.get("depends_on") or []):
             L.append('  %s --> %s' % (d, fid))
-    return _j({"ok": True, "fmt": "mermaid", "text": "\n".join(L)})
+    return _dump({"ok": True, "fmt": "mermaid", "text": "\n".join(L)})
 
 
 def p_status():
     st = _store()
     pl = st["plan"]
     if not pl:
-        return _j({"ok": True, "loaded": False})
+        return _dump({"ok": True, "loaded": False})
     d = json.loads(p_diag())
     o = json.loads(p_order())
-    return _j({"ok": True, "loaded": True, "id": pl["id"],
+    return _dump({"ok": True, "loaded": True, "id": pl["id"],
                "counts": {"components": len(pl["components"]), "connections": len(pl["connections"]),
                           "features": len(pl["features"])},
                "diagnostics": d["diagnostics"], "build_order": o["order"], "blocked": o["blocked"],
@@ -372,7 +372,7 @@ def p_status():
 
 
 def p_help():
-    return _j({"version": PLAN_VERSION,
+    return _dump({"version": PLAN_VERSION,
                "ops": {"load": "plan(JSON 对象 / JSON 字符串 / 文件路径) → 载入并出诊断",
                        "validate": "→ 诊断清单（MissingComponent / UnresolvedConnection / Cycle / ...）",
                        "order": "→ 拓扑编译顺序（被依赖的先）",
@@ -403,14 +403,14 @@ def p_dispatch(op, args=None):
     name = alias.get(str(op), str(op))
     fn = p_ops().get(name)
     if fn is None:
-        return _j({"ok": False, "error": "unknown plan op", "op": op, "ops": sorted(p_ops())})
+        return _dump({"ok": False, "error": "unknown plan op", "op": op, "ops": sorted(p_ops())})
     # 工具侧常用 "plan" 作为参数名，这里兼容成 plan=
     if "plan" in kw and name == "load":
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw),
+        return _dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw),
                    "sig_hint": p_help()})
 
 
@@ -433,9 +433,9 @@ def p_selftest():
         ev["status_dict"] = isinstance(_d(p_status()), dict)
         ev["diag_dict"] = isinstance(_d(p_diag()), dict)
         ev["graph_dict"] = isinstance(_d(p_graph()), dict)
-        return _j({"ok": all(x is True for x in ev.values()), "evidence": ev})
+        return _dump({"ok": all(x is True for x in ev.values()), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 
@@ -447,3 +447,4 @@ API = api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {
 # 给契约层补一个"规划器诊断"入口（契约与规划器同属 core，直接引用，不再走 K.dsh_*_api）
 _contract_api["plan_diag"] = p_diag
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

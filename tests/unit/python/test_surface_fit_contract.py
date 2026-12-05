@@ -36,13 +36,20 @@ def test_surface_fit_is_registered():
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
-            if not (isinstance(func, ast.Attribute) and func.attr == "register"):
+            if isinstance(func, ast.Attribute):
+                name = func.attr
+            elif isinstance(func, ast.Name):
+                name = func.id
+            else:
                 continue
-            if len(node.args) < 3 or not isinstance(node.args[2], ast.Dict):
+            if name not in ("register", "api"):
                 continue
-            keys = [k.value for k in node.args[2].keys if isinstance(k, ast.Constant)]
-            if "fit" in keys:
-                found = True
+            for sub in ast.walk(node):
+                if not isinstance(sub, ast.Dict):
+                    continue
+                keys = [k.value for k in sub.keys if isinstance(k, ast.Constant)]
+                if "fit" in keys:
+                    found = True
     assert found, "surface/__init__.py must register the catalog-declared fit op"
 
 

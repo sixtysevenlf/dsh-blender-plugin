@@ -196,19 +196,19 @@ def _motion_infer_axis_p1(_state):
         if jid is not None:
             jrec = st["joints"].get(str(jid))
             if jrec is None:
-                return _j({"ok": False, "error": "关节未登记: %s" % jid, "have": sorted(st["joints"])})
+                return _dump({"ok": False, "error": "关节未登记: %s" % jid, "have": sorted(st["joints"])})
             child_names = jrec["child"]
             parent_names = jrec["parent"] if parent is None else parent
         else:
             child_names = _names(objects)
             parent_names = _names(parent)
         if not child_names:
-            return _j({"ok": False, "error": "没有输入：给 jid（用已登记关节）或 objects（要定轴的对象名）"})
+            return _dump({"ok": False, "error": "没有输入：给 jid（用已登记关节）或 objects（要定轴的对象名）"})
 
         child, miss_c, nonmesh_c = _objs(child_names)
         par, miss_p, nonmesh_p = _objs(parent_names)
         if not child:
-            return _j({"ok": False, "error": "child 组没有可用 mesh 对象", "child": _names(child_names),
+            return _dump({"ok": False, "error": "child 组没有可用 mesh 对象", "child": _names(child_names),
                        "missing": miss_c, "non_mesh": nonmesh_c})
 
         dg = bpy.context.evaluated_depsgraph_get()
@@ -459,7 +459,7 @@ def _motion_infer_axis_p4(_state):
             "note": str(note),
             "ms": int((time.perf_counter() - t0) * 1000),
         }
-        return _j(out)
+        return _dump(out)
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
@@ -490,15 +490,15 @@ def motion_joint(jid, parent, child, kind="revolute", axis=None, anchor=None, li
     jid = str(jid)
     k = str(kind or "revolute").lower()
     if not k:
-        return _j({"ok": False, "error": "kind 不能为空", "kinds": list(ALL_KINDS)})
+        return _dump({"ok": False, "error": "kind 不能为空", "kinds": list(ALL_KINDS)})
     pn, cn = _names(parent), _names(child)
     if not pn or not cn:
-        return _j({"ok": False, "error": "parent / child 都要给（对象名或对象名列表=刚性组）",
+        return _dump({"ok": False, "error": "parent / child 都要给（对象名或对象名列表=刚性组）",
                    "parent": pn, "child": cn})
     po, miss_p, nonmesh_p = _objs(pn)
     co, miss_c, nonmesh_c = _objs(cn)
     if not co or not po:
-        return _j({"ok": False, "error": "关节两端必须都有可用 mesh 对象（空产出不允许）",
+        return _dump({"ok": False, "error": "关节两端必须都有可用 mesh 对象（空产出不允许）",
                    "parent_ok": [o.name for o in po], "child_ok": [o.name for o in co],
                    "missing": miss_p + miss_c, "non_mesh": nonmesh_p + nonmesh_c})
 
@@ -517,7 +517,7 @@ def motion_joint(jid, parent, child, kind="revolute", axis=None, anchor=None, li
         a = np.asarray([float(x) for x in axis], dtype=np.float64)
         n = float(np.linalg.norm(a))
         if n < 1e-12:
-            return _j({"ok": False, "error": "axis 是零向量，无法定义关节轴", "axis": axis})
+            return _dump({"ok": False, "error": "axis 是零向量，无法定义关节轴", "axis": axis})
         ax = (a / n).tolist()
         src = "given"
         a_verdict = "supported"
@@ -527,7 +527,7 @@ def motion_joint(jid, parent, child, kind="revolute", axis=None, anchor=None, li
             v, _f, _p = _group_tris(co, bpy.context.evaluated_depsgraph_get())
             mn, mx, _diag = _bbox(v)
             if mn is None:
-                return _j({"ok": False, "error": "给 axis 但 child 组没有几何，无法推 anchor（请显式给 anchor）"})
+                return _dump({"ok": False, "error": "给 axis 但 child 组没有几何，无法推 anchor（请显式给 anchor）"})
             cen = (mn + mx) / 2.0
             # 锚点 = 组中心在轴上的投影（轴过组中心）—— 只是确定性兜底，明确记 warning
             anc = cen.tolist()
@@ -556,7 +556,7 @@ def motion_joint(jid, parent, child, kind="revolute", axis=None, anchor=None, li
                 lim = [lim[1], lim[0]]
                 warnings.append("limits 上下界反了，已交换")
         except Exception:
-            return _j({"ok": False, "error": "limits 要 [lower, upper]（revolute=deg，prismatic=场景单位）",
+            return _dump({"ok": False, "error": "limits 要 [lower, upper]（revolute=deg，prismatic=场景单位）",
                        "limits": limits})
 
     snapped_from = None
@@ -587,7 +587,7 @@ def motion_joint(jid, parent, child, kind="revolute", axis=None, anchor=None, li
     st["seq"] = int(st.get("seq", 0)) + 1
     _log("joint", {"id": jid, "kind": k, "parent": pn, "child": cn, "axis": rec["axis"],
                    "axis_verdict": rec["axis_verdict"]})
-    return _j({"ok": True, "op": "joint", "id": jid, "kind": k, "parent": pn, "child": cn,
+    return _dump({"ok": True, "op": "joint", "id": jid, "kind": k, "parent": pn, "child": cn,
                "axis": rec["axis"], "anchor": rec["anchor"], "axis_source": src,
                "axis_snapped_from": snapped_from,
                "axis_verdict": rec["axis_verdict"], "limits": lim,
@@ -611,7 +611,7 @@ def motion_joints():
                                   "phases": len(v["measured"].get("phases") or []),
                                   "moved": v["measured"].get("moved")}),
                     "warnings": v.get("warnings") or []})
-    return _j({"ok": True, "op": "joints", "joints": out, "count": len(out)})
+    return _dump({"ok": True, "op": "joints", "joints": out, "count": len(out)})
 
 
 def _chain_names(jrec, all_joints, chain_depth="full"):
@@ -633,3 +633,5 @@ def _chain_names(jrec, all_joints, chain_depth="full"):
                 chain |= cset
                 changed = True
     return chain
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

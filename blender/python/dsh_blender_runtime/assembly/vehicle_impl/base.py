@@ -184,7 +184,7 @@ def _vb_markers(sp, nm, L):
 def _vb_payload(ob, sp, nm, xs, stations, section_pts, wheel_info, made, mk, mmu):
     """vehicle_base 回执。"""
     d = [round(float(x) * mmu, 1) for x in ob.dimensions]
-    return _j({"ok": True, "object": ob.name, "size_mm": {"len": d[0], "w": d[1], "h": d[2]},
+    return _dump({"ok": True, "object": ob.name, "size_mm": {"len": d[0], "w": d[1], "h": d[2]},
                "stations": len(xs), "stations_uniform": int(stations), "section_pts": int(section_pts),
                "vertices": len(ob.data.vertices), "polygons": len(ob.data.polygons),
                "wheels": wheel_info, "wheel_objects": made[1:], "markers": mk,
@@ -211,7 +211,7 @@ def vehicle_base(spec=None, name="VehicleShell", stations=28, section_pts=16, wh
         mk = _vb_markers(sp, nm, L) if markers else []
         return _vb_payload(ob, sp, nm, xs, stations, section_pts, wheel_info, made, mk, mmu)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 def _vs_scan(img, p, inv, threshold):
     """imgtools scan 调用（threshold 仅在给定时传入）。"""
@@ -225,7 +225,7 @@ def _vs_side(img, side, invert_side, threshold):
     """侧视图轮廓 + 标定；返回 (sc, err)。"""
     sc = _vs_scan(img, side, invert_side, threshold)
     if not sc.get("ok") or not sc.get("bbox"):
-        return None, _j({"ok": False, "error": "侧视图轮廓没分出来（给 threshold 或先抠背景）", "scan": sc})
+        return None, _dump({"ok": False, "error": "侧视图轮廓没分出来（给 threshold 或先抠背景）", "scan": sc})
     return sc, None
 
 
@@ -237,7 +237,7 @@ def _vs_scale(sc, mm_per_px, known_len_mm):
         if known_len_mm:
             mpp = float(known_len_mm) / float(bw_)
         else:
-            return None, _j({"ok": False, "error": "需要 mm_per_px 或 known_len_mm（一个已知长度就能标定）"})
+            return None, _dump({"ok": False, "error": "需要 mm_per_px 或 known_len_mm（一个已知长度就能标定）"})
     return float(mpp), None
 
 
@@ -402,7 +402,7 @@ def _vs_payload(sc, mpp, rows, hw_src, section, section_shape, wheel_info, axles
         warn.append("轮径无法从填充轮廓反推：给 wheel_r_px 或用已知规格")
     if len(axles) < 2:
         warn.append("接地段不足两段：轮轴 x 可能没识别出来（给 wheel_centers_px 更稳）")
-    return _j({"ok": True, "side": sc.get("path"), "scale_mm_per_px": round(mpp, 5),
+    return _dump({"ok": True, "side": sc.get("path"), "scale_mm_per_px": round(mpp, 5),
                "stations": rows, "station_count": len(rows),
                "half_width_source": hw_src, "section_params": section, "section_shape": section_shape, "wheels": wheel_info,
                "package": pkg, "warnings": warn,
@@ -424,7 +424,7 @@ def vehicle_sections(side, front=None, top=None, mm_per_px=None, known_len_mm=No
     """
     img = _api("img")
     if img is None:
-        return _j({"ok": False, "error": "需要 imgtools（preload 里加 imgtools）"})
+        return _dump({"ok": False, "error": "需要 imgtools（preload 里加 imgtools）"})
     sc, err = _vs_side(img, side, invert_side, threshold)
     if err is not None:
         return err
@@ -433,7 +433,7 @@ def vehicle_sections(side, front=None, top=None, mm_per_px=None, known_len_mm=No
         return err
     info = _vs_rows(sc, mpp, stations)
     if info is None:
-        return _j({"ok": False, "error": "侧视图没有 col_top/col_bottom（imgtools 版本旧？）"})
+        return _dump({"ok": False, "error": "侧视图没有 col_top/col_bottom（imgtools 版本旧？）"})
     rows, length_mm, height_mm = info["rows"], info["length_mm"], info["height_mm"]
     hw_src = _vs_top(rows, img, top, invert_top, threshold, mpp)
     front_w = None
@@ -451,3 +451,5 @@ def vehicle_sections(side, front=None, top=None, mm_per_px=None, known_len_mm=No
     wheel_r_mm = round(float(wheel_r_px) * mpp, 1) if wheel_r_px else None
     return _vs_payload(sc, mpp, rows, hw_src, section, section_shape, wheel_info, axles,
                        front_w, wheel_r_mm, length_mm, height_mm)
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

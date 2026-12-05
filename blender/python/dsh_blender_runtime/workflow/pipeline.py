@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import json
 import sys
@@ -59,10 +59,10 @@ def pipe_put(name, value=None, note=None):
     """存一个工件（name 不带 @；value 任意 JSON 兼容结构）。"""
     nm = str(name or "").lstrip("@")
     if not nm:
-        return _j({"ok": False, "error": "name 必填"})
+        return _dump({"ok": False, "error": "name 必填"})
     reg = _reg()
     reg[nm] = {"value": value, "note": note, "ts": time.time()}
-    return _j({"ok": True, "name": nm, "brief": _brief(value), "count": len(reg)})
+    return _dump({"ok": True, "name": nm, "brief": _brief(value), "count": len(reg)})
 
 
 def pipe_get(name, path=None):
@@ -70,20 +70,20 @@ def pipe_get(name, path=None):
     nm = str(name or "").lstrip("@")
     reg = _reg()
     if nm not in reg:
-        return _j({"ok": False, "error": "没有这个工件: %s" % nm, "have": sorted(reg.keys())})
+        return _dump({"ok": False, "error": "没有这个工件: %s" % nm, "have": sorted(reg.keys())})
     v = reg[nm]["value"]
     if path:
         try:
             for part in str(path).split("."):
                 v = v[int(part)] if isinstance(v, list) else v[part]
         except Exception as e:
-            return _j({"ok": False, "error": "路径取不到: %s（%s）" % (path, str(e)[:80])})
-    return _j({"ok": True, "name": nm, "value": v})
+            return _dump({"ok": False, "error": "路径取不到: %s（%s）" % (path, str(e)[:80])})
+    return _dump({"ok": True, "name": nm, "value": v})
 
 
 def pipe_list():
     reg = _reg()
-    return _j({"ok": True, "count": len(reg),
+    return _dump({"ok": True, "count": len(reg),
                "artifacts": [{"name": k, "brief": _brief(v["value"]), "note": v.get("note")} for k, v in sorted(reg.items())]})
 
 
@@ -94,7 +94,7 @@ def pipe_clear(name=None):
         reg.pop(nm, None)
     else:
         reg.clear()
-    return _j({"ok": True, "count": len(reg)})
+    return _dump({"ok": True, "count": len(reg)})
 
 
 def _resolve(v, reg):
@@ -120,7 +120,7 @@ def pipe_run(steps=None, stop_on_fail=True, dry_run=False):
     """按序跑一串步骤；每步 {api, op, args, out}，args 里可用 "@工件[.路径]" 引用前面的产出。"""
     reg = _reg()
     if not steps:
-        return _j({"ok": False, "error": "steps 必填：[{api, op, args, out}]"})
+        return _dump({"ok": False, "error": "steps 必填：[{api, op, args, out}]"})
     rows, failed = [], []
     t_all = time.time()
     for i, st in enumerate(list(steps)):
@@ -177,7 +177,7 @@ def pipe_run(steps=None, stop_on_fail=True, dry_run=False):
             if stop_on_fail:
                 break
     ok = not failed
-    return _j({"ok": ok, "verdict": ("pass" if ok else "fail"), "steps": rows,
+    return _dump({"ok": ok, "verdict": ("pass" if ok else "fail"), "steps": rows,
                "step_count": len(rows), "failed_steps": failed,
                "artifacts": sorted(reg.keys()), "ms": int((time.time() - t_all) * 1000),
                "note": "每步的产出用 out=@名字 存下，后续步骤 args 里写 \"@名字\" 或 \"@名字.a.b\" 引用；"
@@ -216,13 +216,13 @@ def pipe_selftest():
         ev["fail_fast"] = r2.get("ok") is False and r2.get("failed_steps") == [0]
         pipe_clear()
         ok = all(v is True for v in ev.values())
-        return _j({"ok": bool(ok), "version": PIPE_VERSION, "evidence": ev})
+        return _dump({"ok": bool(ok), "version": PIPE_VERSION, "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 def pipe_help():
-    return _j({
+    return _dump({
         "module": "pipeline.py", "version": PIPE_VERSION,
         "what": "工件注册表 + 步骤编排：把多步链变成一次调用，产出用 @名字 传递，不再人肉搬运 JSON",
         "ops": ["pipe_run(steps)", "pipe_put", "pipe_get", "pipe_list", "pipe_clear", "pipe_selftest", "pipe_help"],
@@ -241,3 +241,5 @@ api = _KIT.api  # 2.6 declaration factory
 API = api({"version": PIPE_VERSION,
            "ops": {"run": pipe_run, "put": pipe_put, "get": pipe_get, "list": pipe_list,
                    "clear": pipe_clear, "selftest": pipe_selftest, "help": pipe_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

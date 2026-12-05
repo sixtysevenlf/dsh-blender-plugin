@@ -19,16 +19,16 @@ def _motion_export_usda_p1(st):
     try:
         t0 = time.perf_counter()
         if not dir:
-            return _j({"ok": False, "error": "dir 必填（USDA 写到哪）"})
+            return _dump({"ok": False, "error": "dir 必填（USDA 写到哪）"})
         recs, err = _select_joints(joints)
         if err is not None:
-            return _j(json.loads(err))
+            return _dump(json.loads(err))
         if not recs:
-            return _j({"ok": False, "error": "没有关节可导出（空产出必须失败）",
+            return _dump({"ok": False, "error": "没有关节可导出（空产出必须失败）",
                        "registered": sorted(_store()["joints"])})
         conf = _group_conflicts(recs)
         if conf:
-            return _j({"ok": False, "error": "关节分组互相重叠：同一个对象属于多个 link（刚体归属矛盾 → "
+            return _dump({"ok": False, "error": "关节分组互相重叠：同一个对象属于多个 link（刚体归属矛盾 → "
                                             "几何与质量会被重复计入）→ 请把各关节的 parent/child 组改成互不重叠",
                        "conflicts": conf, "units": {"length": "scene_unit"}})
         mpu = _mpu_arg(meters_per_unit)
@@ -38,10 +38,10 @@ def _motion_export_usda_p1(st):
         try:
             os.makedirs(outdir, exist_ok=True)
         except Exception as e:
-            return _j({"ok": False, "error": "建目录失败: %s: %s" % (type(e).__name__, e), "dir": outdir})
+            return _dump({"ok": False, "error": "建目录失败: %s: %s" % (type(e).__name__, e), "dir": outdir})
         tree = _build_tree(recs, warnings)
         if tree is None:
-            return _j({"ok": False, "error": "关节树为空（没有 link）"})
+            return _dump({"ok": False, "error": "关节树为空（没有 link）"})
         links, edges, root = tree["links"], tree["edges"], tree["root"]
         dg = bpy.context.evaluated_depsgraph_get()
         _allV = []
@@ -184,7 +184,7 @@ def _motion_export_usda_p3(st):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         except Exception as e:
-            return _j({"ok": False, "error": "写 USDA 失败: %s: %s" % (type(e).__name__, e), "path": path})
+            return _dump({"ok": False, "error": "写 USDA 失败: %s: %s" % (type(e).__name__, e), "path": path})
         chk = _usda_self_check(text, path, link_mesh_meta, joint_meta)
         rec_export = {"kind": "usda", "path": path, "dir": outdir, "meshes": len(link_mesh_meta),
                       "bytes": os.path.getsize(path), "links": len(links), "joints": len(edges),
@@ -195,9 +195,9 @@ def _motion_export_usda_p3(st):
         _log("export_usda", {"path": path, "links": len(links), "joints": len(edges),
                              "self_check_ok": chk["ok"]})
         if not chk["ok"]:
-            return _j({"ok": False, "error": "USDA 结构自检未通过（产物已写出，但不合格）",
+            return _dump({"ok": False, "error": "USDA 结构自检未通过（产物已写出，但不合格）",
                        "path": path, "self_check": chk, "warnings": warnings})
-        return _j({"ok": True, "op": "export_usda", "path": path, "dir": outdir, "robot": robot,
+        return _dump({"ok": True, "op": "export_usda", "path": path, "dir": outdir, "robot": robot,
                    "root_link": links[root]["name"], "links": link_mesh_meta, "joints": joint_meta,
                    "units": {"usda": "metersPerUnit=%g（points/xform 用场景单位）" % mpu,
                              "model_diagonal_m": _r(model_diag_m, 6),
@@ -287,3 +287,5 @@ def _usda_self_check(text, path, link_mesh_meta, joint_meta):
                      and chk["mesh_arrays_consistent"] and chk["indices_in_range"]
                      and chk["links"] > 0 and not any("≠" in p or "不配平" in p for p in problems))
     return chk
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

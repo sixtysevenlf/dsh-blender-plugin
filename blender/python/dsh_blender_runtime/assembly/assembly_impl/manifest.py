@@ -412,7 +412,7 @@ def _asm_manifest_p1(st):
             if note:
                 m["note"] = str(note)
             if not path:
-                return _j(_receipt({"ok": True, "action": "init", "manifest": m,
+                return _dump(_receipt({"ok": True, "action": "init", "manifest": m,
                                     "manifest_md5": _manifest_md5(m), "path": None,
                                     "note": "没给 path ⇒ 只返回骨架，没有落盘"}, t0))
             if os.path.isfile(_path(path)) and not force:
@@ -424,7 +424,7 @@ def _asm_manifest_p1(st):
                 p = _write_json(path, m)
             except Exception as e:
                 return _err("manifest 写盘失败: %s: %s" % (type(e).__name__, str(e)[:160]))
-            return _j(_receipt({"ok": True, "action": "init", "path": p, "manifest_md5": _manifest_md5(m),
+            return _dump(_receipt({"ok": True, "action": "init", "path": p, "manifest_md5": _manifest_md5(m),
                                 "counts": _manifest_counts(m), "warnings": val["warnings"],
                                 "next": "add_part → add_interface → add_allow(可选) → validate → seal"}, t0))
         src = manifest if manifest is not None else path
@@ -439,10 +439,10 @@ def _asm_manifest_p1(st):
                  "counts": val["counts"], "sealed": val["sealed"], "units": val["units"]}
             if not val["ok"]:
                 d["hint"] = "先修 errors；manifest 自身不合法时 merge/gate 会拒绝出结论"
-            return _j(_receipt(d, t0))
+            return _dump(_receipt(d, t0))
         if act == "show":
             val = _manifest_validate(m, check_files=False, check_md5=False)
-            return _j(_receipt({"ok": bool(val["ok"]), "action": "show", "path": _path(path) if path else None,
+            return _dump(_receipt({"ok": bool(val["ok"]), "action": "show", "path": _path(path) if path else None,
                                 "manifest": m, "manifest_md5": _manifest_md5(m),
                                 "counts": _manifest_counts(m), "sealed": bool(m.get("sealed")),
                                 "validation": {"verdict": val["verdict"],
@@ -472,7 +472,7 @@ def _asm_manifest_p1(st):
                 p = _write_json(path, m)
             except Exception as e:
                 return _err("seal 写盘失败: %s: %s" % (type(e).__name__, str(e)[:160]))
-            return _j(_receipt({"ok": True, "action": "seal", "path": p, "sealed": True,
+            return _dump(_receipt({"ok": True, "action": "seal", "path": p, "sealed": True,
                                 "version": m["version"], "sealed_md5": m["sealed_md5"],
                                 "manifest_md5": _manifest_md5(m), "counts": _manifest_counts(m)}, t0))
     finally:
@@ -514,7 +514,7 @@ def _asm_manifest_p2(st):
                 wp = _write_json(path, m)
             except Exception as e:
                 return _err("manifest 写盘失败: %s: %s" % (type(e).__name__, str(e)[:160]))
-            return _j(_receipt({"ok": True, "action": "add_part", "part": pid, "path": wp,
+            return _dump(_receipt({"ok": True, "action": "add_part", "part": pid, "path": wp,
                                 "file_md5": p.get("file_md5"), "manifest_md5": _manifest_md5(m),
                                 "counts": _manifest_counts(m), "warnings": val["warnings"][:20]}, t0))
         if act == "add_interface":
@@ -544,7 +544,7 @@ def _asm_manifest_p2(st):
                 wp = _write_json(path, m)
             except Exception as e:
                 return _err("manifest 写盘失败: %s: %s" % (type(e).__name__, str(e)[:160]))
-            return _j(_receipt({"ok": True, "action": "add_interface", "added": added, "path": wp,
+            return _dump(_receipt({"ok": True, "action": "add_interface", "added": added, "path": wp,
                                 "manifest_md5": _manifest_md5(m), "counts": _manifest_counts(m),
                                 "warnings": val["warnings"][:20]}, t0))
         # add_allow
@@ -580,7 +580,7 @@ def _asm_manifest_p3(st):
             wp = _write_json(path, m)
         except Exception as e:
             return _err("manifest 写盘失败: %s: %s" % (type(e).__name__, str(e)[:160]))
-        return _j(_receipt({"ok": True, "action": "add_allow", "added": added, "path": wp,
+        return _dump(_receipt({"ok": True, "action": "add_allow", "added": added, "path": wp,
                             "manifest_md5": _manifest_md5(m), "counts": _manifest_counts(m),
                             "warnings": val["warnings"][:20]}, t0))
     finally:
@@ -596,3 +596,5 @@ def asm_manifest(action="show", path=None, assembly=None, units="mm", coord=None
         _r = _fn_(st)
         if _r is not None:
             return _r
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

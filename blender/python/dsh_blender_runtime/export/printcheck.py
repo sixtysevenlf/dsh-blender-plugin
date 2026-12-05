@@ -19,7 +19,7 @@ v1.0.5（issue #14）：悬垂默认**排除贴床面** —— 平底零件不�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -207,7 +207,7 @@ def print_walls(objects=None, scope="ACTIVE", min_mm=1.0, max_samples=4000, mm_p
             hint += "；%d 处命中在分辨率内已按同一表面跳过" % self_hits
         rec["hint"] = hint
         out.append(rec)
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "note": "厚度=沿面法线向内的最近命中距离；凹角/薄壳可能偏乐观，判据看 p05 与 thin_ratio"})
 
 
@@ -244,11 +244,11 @@ def _oh_parse(objects, scope, max_angle_deg, up, mm_per_unit, min_area_mm2, excl
     horiz = _num(bed_horiz_deg, "bed_horiz_deg", 0.0, 90.0)
     mode = str(bed_mode or "flat").strip().lower()
     if mode not in ("flat", "min"):
-        return None, _j({"ok": False, "error": "bed_mode 只支持 flat|min，收到 %r" % bed_mode})
+        return None, _dump({"ok": False, "error": "bed_mode 只支持 flat|min，收到 %r" % bed_mode})
     upv = str(up or "Z").upper()
     axis = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}.get(upv)
     if axis is None:
-        return None, _j({"ok": False, "error": "up 只支持 X/Y/Z，收到 %r" % up})
+        return None, _dump({"ok": False, "error": "up 只支持 X/Y/Z，收到 %r" % up})
     mmu = _mm_per_unit(mm_per_unit)
     min_area = _num(min_area_mm2, "min_area_mm2", 0.0, 1e12, 0.0)
     obs = _objs(objects, scope)
@@ -400,7 +400,7 @@ def _oh_row(ob, a, cfg, bed, used, lowest, bed_warning):
 
 def _oh_payload(out, bed, used):
     """总回执。"""
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "bed_level_mm": round(bed, 4), "bed_mode": used,
                "note": ("口径：法线与正下方夹角 <= max_angle_deg（默认 45°）算需支撑；"
                         "其中「水平朝下且落在平台面 ±bed_tol_mm 内」的面判为贴床面、不计入 overhang_area_mm2"
@@ -460,7 +460,7 @@ def print_report(objects=None, scope="ACTIVE", min_mm=1.0, max_angle_deg=45.0, u
                                   bed_mode=bed_mode, bed_horiz_deg=bed_horiz_deg,
                                   bed_band_mm=bed_band_mm))
     if not w.get("ok") and any(r.get("error") for r in w.get("objects", [])):
-        return _j({"ok": False, "stage": "walls", "walls": w, "overhang": o})
+        return _dump({"ok": False, "stage": "walls", "walls": w, "overhang": o})
     rows = []
     for a, b in zip(w.get("objects", []), o.get("objects", [])):
         rows.append({"name": a.get("name"), "ok": bool(a.get("ok") and b.get("ok")),
@@ -475,7 +475,7 @@ def print_report(objects=None, scope="ACTIVE", min_mm=1.0, max_angle_deg=45.0, u
     _mins = [a.get("min_mm") for a in w.get("objects", []) if a.get("min_mm") is not None]
     # v1.0.5：overhang 那一侧的自证警告（平台面判据可能判错）必须在顶层可见 —— 门/交付脚本读顶层与 rows
     _owarn = sorted(set(str(b["bed_warning"]) for b in o.get("objects", []) if b.get("bed_warning")))
-    return _j({"ok": all(r["ok"] for r in rows), "objects": rows,
+    return _dump({"ok": all(r["ok"] for r in rows), "objects": rows,
                # v0.9.6（整合方案）：门友好汇总 —— 判据用顶层字段，别让 gate spec 去翻 objects[]
                "walls_ok": all(bool(a.get("ok")) for a in w.get("objects", [])),
                "overhang_ok": all(bool(b.get("ok")) for b in o.get("objects", [])),
@@ -703,7 +703,7 @@ def _print_selftest_p2b(st):
             fails.append("非均匀缩放下斜面漏判：真法线离正下方 ≈16°（必须计入悬垂），"
                          "`M @ n` 会把它算成 49° 整块丢掉（实得 %s）" % json.dumps(ev["aniso_normal"]))
 
-        return _j({"ok": not fails, "fails": fails, "evidence": ev,
+        return _dump({"ok": not fails, "fails": fails, "evidence": ev,
                    "expect": {"walls_min_mm": 1000.0, "cube_net_overhang_mm2": 0.0,
                               "cube_bed_mm2": 1e6, "cube_legacy_overhang_mm2": 1e6,
                               "arm_overhang_mm2": 1e6, "base_bed_mm2": 4e6,
@@ -732,7 +732,7 @@ def print_selftest():
             if _r is not None:
                 return _r
     except Exception as e:
-        return _j({"ok": False, "evidence": st.get("ev"),
+        return _dump({"ok": False, "evidence": st.get("ev"),
                    "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         for o, m in (st.get("made") or []):
@@ -748,7 +748,7 @@ def print_selftest():
 
 
 def print_help():
-    return _j({
+    return _dump({
         "module": "printcheck.py", "version": PRINT_VERSION,
         "ops": {
             "print_walls": "只读：min_mm 阈值 + max_samples（默认 4000）；回执给 min/p05/median/max、thin_samples、worst 10",
@@ -785,9 +785,9 @@ def print_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -798,21 +798,21 @@ def print_dispatch(op, args_json):
            "selftest": print_selftest, "help": print_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown print op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown print op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": print_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": print_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 import sys as _sys
@@ -821,3 +821,5 @@ api = _KIT.api  # 2.6 declaration factory
 API = api({"version": PRINT_VERSION, "dispatch": print_dispatch,
                             "walls": print_walls, "overhang": print_overhang,
                             "report": print_report, "selftest": print_selftest, "help": print_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

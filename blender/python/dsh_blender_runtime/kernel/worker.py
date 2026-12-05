@@ -15,7 +15,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 import base64
 import io
@@ -36,9 +36,6 @@ _errors = 0
 _boot_info = None
 _seq = 0
 
-
-def _j(o):
-    return json.dumps(o, ensure_ascii=False, default=str)
 
 
 def _arg(name, default=None):
@@ -521,7 +518,7 @@ def main():
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((host, port))
     srv.listen(4)
-    print("DSH_WORKER " + _j({"ready": True, "port": port, "pid": os.getpid(), "version": WORKER_VERSION,
+    print("DSH_WORKER " + _dump({"ready": True, "port": port, "pid": os.getpid(), "version": WORKER_VERSION,
                               "gpu": gpu_info, "boot": boot_info,
                               "blender": __import__("bpy").app.version_string}), flush=True)
     stop = False
@@ -529,7 +526,7 @@ def main():
         try:
             conn, addr = srv.accept()          # 主线程阻塞等待 —— bpy 调用随后也在主线程执行
         except Exception as e:
-            print("DSH_WORKER_ERR " + _j({"accept": str(e)}), flush=True)
+            print("DSH_WORKER_ERR " + _dump({"accept": str(e)}), flush=True)
             time.sleep(0.2)
             continue
         conn.settimeout(None)
@@ -539,7 +536,7 @@ def main():
                 try:
                     req = json.loads(raw.decode("utf-8", "replace").strip() or "{}")
                 except Exception as e:
-                    f.write((_j({"id": None, "ok": False, "error": "bad json: %s" % e}) + "\n").encode()); f.flush(); continue
+                    f.write((_dump({"id": None, "ok": False, "error": "bad json: %s" % e}) + "\n").encode()); f.flush(); continue
                 rid = req.get("id")
                 op = str(req.get("op") or "ping")
                 if op == "ping":
@@ -563,15 +560,15 @@ def main():
                     resp = {"id": rid}; resp.update(r)
                 elif op == "shutdown":
                     resp = {"id": rid, "ok": True, "bye": True}
-                    f.write((_j(resp) + "\n").encode()); f.flush()
+                    f.write((_dump(resp) + "\n").encode()); f.flush()
                     stop = True
                     break
                 else:
                     resp = {"id": rid, "ok": False, "error": "unknown op: %s" % op}
-                f.write((_j(resp) + "\n").encode()); f.flush()
+                f.write((_dump(resp) + "\n").encode()); f.flush()
         except Exception as e:
             try:
-                f.write((_j({"ok": False, "error": "conn error: %s" % e}) + "\n").encode()); f.flush()
+                f.write((_dump({"ok": False, "error": "conn error: %s" % e}) + "\n").encode()); f.flush()
             except Exception:
                 pass
         finally:
@@ -583,8 +580,10 @@ def main():
         srv.close()
     except Exception:
         pass
-    print("DSH_WORKER_STOP " + _j({"calls": _calls, "errors": _errors, "uptime_s": int(time.time() - _started)}), flush=True)
+    print("DSH_WORKER_STOP " + _dump({"calls": _calls, "errors": _errors, "uptime_s": int(time.time() - _started)}), flush=True)
 
 
 if __name__ == "__main__":
     main()
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

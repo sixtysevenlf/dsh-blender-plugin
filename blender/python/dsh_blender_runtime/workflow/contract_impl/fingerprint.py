@@ -50,7 +50,7 @@ def _fingerprint(objects=None, scope=None, include_hidden=False):
 def c_fingerprint(objects=None, scope=None, include_hidden=False):
     """取当前指纹（改动前先记一份，改完再取一份对比即可判定"有没有动过"）。"""
     fp = _fingerprint(objects, scope, include_hidden)
-    return _j({"ok": True, "fingerprint": fp,
+    return _dump({"ok": True, "fingerprint": fp,
                "usage": "改前先 fingerprint → 改后再 fingerprint：digest 不同即「源已变」；"
                         "也可以让 ledger 自动帮你比（evidence/verify 都绑了指纹）"})
 
@@ -137,15 +137,15 @@ def c_evidence(label, view=None, note="", objects=None, scope=None):
     try:
         api = K.api("render.view")
     except Exception as e:
-        return _j({"ok": False, "error": "需要 render.view：K.api(\"render.view\") 不可用（%s）" % str(e)[:160]})
+        return _dump({"ok": False, "error": "需要 render.view：K.api(\"render.view\") 不可用（%s）" % str(e)[:160]})
     import hashlib, os
     spec = dict(view or {})
     path = spec.get("path")
     if not path:
-        return _j({"ok": False, "error": "view.path 必填（引擎会带默认工作目录）"})
+        return _dump({"ok": False, "error": "view.path 必填（引擎会带默认工作目录）"})
     info = json.loads(api["capture"](json.dumps(spec)))
     if not info.get("ok"):
-        return _j({"ok": False, "error": info})
+        return _dump({"ok": False, "error": info})
     h = hashlib.md5(open(path, "rb").read()).hexdigest()
     # v0.9.0：证据绑几何指纹 —— 源一改，这条证据自动被 ledger 判 stale
     fp = _fingerprint(objects, scope)
@@ -157,7 +157,7 @@ def c_evidence(label, view=None, note="", objects=None, scope=None):
            "fp": fp, "fp_objects": fp_objs, "note": str(note), "t": _now()}
     _store()["evidence"].append(rec)
     _log("evidence", {"label": label, "md5": h, "fp": fp.get("digest")})
-    return _j({"ok": True, "evidence": rec, "total": len(_store()["evidence"])})
+    return _dump({"ok": True, "evidence": rec, "total": len(_store()["evidence"])})
 
 
 def c_ledger(with_stale=True):
@@ -187,7 +187,7 @@ def c_ledger(with_stale=True):
     for cid, conn in st["connections"].items():
         if _demote_if_drifted(conn, cid):
             out["demoted_connections"].append(cid)
-    return _j(out)
+    return _dump(out)
 
 
 def c_status():
@@ -200,7 +200,7 @@ def c_status():
                  "forbidden": v["forbidden"], "verdict": v["verdict"],
                  "history_len": len(v["history"])} for k, v in st["connections"].items()}
     unresolved = [k for k, v in st["connections"].items() if v["status"] != "supported"]
-    return _j({"ok": True, "components": len(st["components"]), "connections": len(st["connections"]),
+    return _dump({"ok": True, "components": len(st["components"]), "connections": len(st["connections"]),
                "envelopes": len(st["envelopes"]), "evidence": len(st["evidence"]),
                "unresolved_connections": unresolved, "detail": conns,
                "demoted_now": demoted,
@@ -220,7 +220,7 @@ def c_verify(conn_id, err=None, tolerance=None, identifiable=None, probe_err=Non
     st = _store()
     conn = st["connections"].get(str(conn_id))
     if not conn:
-        return _j({"ok": False, "error": "连接未注册: %s" % conn_id})
+        return _dump({"ok": False, "error": "连接未注册: %s" % conn_id})
     ident = list(identifiable or [])
     missing = [p for p in (conn.get("params") or {}) if p not in ident]
     verdict = None; why = []
@@ -238,7 +238,7 @@ def c_verify(conn_id, err=None, tolerance=None, identifiable=None, probe_err=Non
         else:
             verdict = "refuted"; why.append("探针误差 %s > %s → 推翻" % (probe_err, probe_tolerance))
     if verdict is None:
-        return _j({"ok": False, "error": "至少要给 err+tolerance 或 probe_err+probe_tolerance"})
+        return _dump({"ok": False, "error": "至少要给 err+tolerance 或 probe_err+probe_tolerance"})
     ev = [{"label": e["label"], "md5": e["md5"], "path": e["path"]} for e in st["evidence"]
           if not evidence_labels or e["label"] in evidence_labels]
     # v0.9.0：判定绑 bbox 快照 → 之后几何漂移（中心>10%对角线 / 尺寸>20%）会自动降级为 unresolved
@@ -256,7 +256,7 @@ def c_verify(conn_id, err=None, tolerance=None, identifiable=None, probe_err=Non
                        "note": str(note), "t": _now()}
     conn["history"].append({"t": _now(), "status": verdict, "why": why})
     _log("verify", {"id": conn_id, "verdict": verdict})
-    return _j({"ok": True, "connection": conn_id, "verdict": verdict, "why": why,
+    return _dump({"ok": True, "connection": conn_id, "verdict": verdict, "why": why,
                "unidentifiable_params": missing, "evidence_used": len(ev),
                "bbox_snapshot": snap,
                "drift_guard": {"center_fraction": DRIFT_CENTER_FRACTION, "size_fraction": DRIFT_SIZE_FRACTION,
@@ -269,29 +269,29 @@ def c_flip(conn_id, to, why=""):
     st = _store()
     conn = st["connections"].get(str(conn_id))
     if not conn:
-        return _j({"ok": False, "error": "连接未注册: %s" % conn_id})
+        return _dump({"ok": False, "error": "连接未注册: %s" % conn_id})
     if conn["candidates"] and to not in conn["candidates"]:
-        return _j({"ok": False, "error": "候选里没有: %s" % to, "candidates": conn["candidates"]})
+        return _dump({"ok": False, "error": "候选里没有: %s" % to, "candidates": conn["candidates"]})
     conn["history"].append({"t": _now(), "flip_from": conn.get("flipped_to"), "status": conn.get("status"),
                             "why": "flip -> %s：%s" % (to, why)})
     conn["flipped_to"] = str(to)
     conn["status"] = "testing"
     conn["verdict"] = None
     _log("flip", {"id": conn_id, "to": to, "why": why})
-    return _j({"ok": True, "connection": conn_id, "now": to, "status": "testing", "history_len": len(conn["history"])})
+    return _dump({"ok": True, "connection": conn_id, "now": to, "status": "testing", "history_len": len(conn["history"])})
 
 
 def c_advance(conn_id, status, why=""):
     st = _store()
     conn = st["connections"].get(str(conn_id))
     if not conn:
-        return _j({"ok": False, "error": "连接未注册: %s" % conn_id})
+        return _dump({"ok": False, "error": "连接未注册: %s" % conn_id})
     if status not in ("proposed", "testing", "supported", "refuted"):
-        return _j({"ok": False, "error": "非法状态", "allowed": ["proposed", "testing", "supported", "refuted"]})
+        return _dump({"ok": False, "error": "非法状态", "allowed": ["proposed", "testing", "supported", "refuted"]})
     conn["status"] = status
     conn["history"].append({"t": _now(), "status": status, "why": why})
     _log("advance", {"id": conn_id, "status": status})
-    return _j({"ok": True, "connection": conn_id, "status": status})
+    return _dump({"ok": True, "connection": conn_id, "status": status})
 
 
 def c_report(path=None):
@@ -331,10 +331,10 @@ def c_report(path=None):
         try:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
-            return _j({"ok": True, "path": path, "bytes": len(text.encode("utf-8")), "preview": text[:600]})
+            return _dump({"ok": True, "path": path, "bytes": len(text.encode("utf-8")), "preview": text[:600]})
         except Exception as e:
-            return _j({"ok": False, "error": str(e), "preview": text[:600]})
-    return _j({"ok": True, "path": None, "text": text})
+            return _dump({"ok": False, "error": str(e), "preview": text[:600]})
+    return _dump({"ok": True, "path": None, "text": text})
 
 
 # ============================================================================
@@ -354,3 +354,5 @@ def c_report(path=None):
 #   * 采样硬上限 4000 点；接触点 < 8 点 → 证据不足 → unresolved
 #   * 接触面积占比双向各算一次取**较大**者（小件贴在大件上时，只有小件那侧的读数有意义：
 #     大件表面积大，它的"接触占比"天然很小，取最大值相当于按小件归一化 —— 上游注释原文）
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

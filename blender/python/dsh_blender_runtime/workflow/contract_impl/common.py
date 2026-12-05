@@ -108,7 +108,7 @@ def _log(action, detail):
 def c_reset():
     K = _kernel()
     K.dsh_contract = {"components": {}, "connections": {}, "envelopes": {}, "evidence": [], "log": []}
-    return _j({"ok": True, "reset": True})
+    return _dump({"ok": True, "reset": True})
 def _scope_objects(scope=None, include_hidden=False):
     out = []
     for ob in bpy.data.objects:
@@ -136,3 +136,5 @@ def _component_objects(cid):
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

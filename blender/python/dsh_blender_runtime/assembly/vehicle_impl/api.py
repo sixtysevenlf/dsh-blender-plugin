@@ -40,9 +40,9 @@ def vehicle_selftest():
               and len(r.get("wheels") or []) == 4)
         if isinstance(ev.get("clearance"), dict) and ev["clearance"].get("interpenetrating") is not None:
             ok = ok and ev["clearance"].get("interpenetrating") is False
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         for o in [x for x in bpy.data.objects if x.name.startswith("__dsh_veh_selftest")]:
             me = o.data if o.type == "MESH" else None
@@ -58,7 +58,7 @@ def vehicle_selftest():
 
 
 def vehicle_help():
-    return _j({
+    return _dump({
         "module": "vehicle.py", "version": VEHICLE_VERSION,
         "what": "车辆外壳：参考图/参数 → 纵向剖面 → 放样成壳（解析轮眉）→ 比例门 + 零互穿保证",
         "ops": ["vehicle_spec", "vehicle_package", "vehicle_sections", "vehicle_loft", "vehicle_panels", "vehicle_regions", "vehicle_fit", "vehicle_base", "vehicle_selftest", "vehicle_help"],
@@ -79,7 +79,7 @@ def vehicle_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -89,21 +89,23 @@ def vehicle_dispatch(op, args_json):
     try:
         kw = _KIT.resolve_refs(kw)   # 单步调用也支持 "@工件"
     except KeyError as e:
-        return _j({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
-    ops = {"spec": lambda **k: _j(vehicle_spec(**k)), "package": vehicle_package, "base": vehicle_base,
+        return _dump({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
+    ops = {"spec": lambda **k: _dump(vehicle_spec(**k)), "package": vehicle_package, "base": vehicle_base,
            "sections": vehicle_sections, "loft": vehicle_loft, "panels": vehicle_panels,
            "regions": vehicle_regions, "fit": vehicle_fit,
            "selftest": vehicle_selftest, "help": vehicle_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown vehicle op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown vehicle op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": VEHICLE_VERSION, "dispatch": vehicle_dispatch, "spec": vehicle_spec,
                               "package": vehicle_package, "base": vehicle_base, "selftest": vehicle_selftest,
                               "help": vehicle_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -189,7 +189,7 @@ def _gate_write_json(payload, out_json):
         if d and not os.path.isdir(d):
             os.makedirs(d, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
-            f.write(_j(payload))
+            f.write(_dump(payload))
         payload["out_json"] = p
     except Exception as e:
         payload["out_json_error"] = str(e)[:160]
@@ -218,5 +218,6 @@ def gate_run(spec=None, spec_path=None, preset=None, detail=False, out_json=None
     payload = _gate_payload(sp, rows, src, md5, _ov, t0)
     if out_json:
         payload = _gate_write_json(payload, out_json)
-    return _j(payload)
+    return _dump(payload)
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

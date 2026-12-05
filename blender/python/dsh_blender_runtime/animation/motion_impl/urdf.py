@@ -14,7 +14,7 @@ def _select_joints(joints):
         ids = [str(x) for x in _names(joints)]
         bad = [i for i in ids if i not in st["joints"]]
         if bad:
-            return None, _j({"ok": False, "error": "有未登记的关节 id", "unknown": bad,
+            return None, _dump({"ok": False, "error": "有未登记的关节 id", "unknown": bad,
                              "have": sorted(st["joints"])})
     recs = [st["joints"][i] for i in ids]
     return recs, None
@@ -154,21 +154,21 @@ def _motion_export_urdf_p1(st):
     try:
         t0 = time.perf_counter()
         if not dir:
-            return _j({"ok": False, "error": "dir 必填（URDF 与网格写到哪）"})
+            return _dump({"ok": False, "error": "dir 必填（URDF 与网格写到哪）"})
         recs, err = _select_joints(joints)
         if err is not None:
-            return _j(json.loads(err))
+            return _dump(json.loads(err))
         if not recs:
-            return _j({"ok": False, "error": "没有关节可导出（空产出必须失败）",
+            return _dump({"ok": False, "error": "没有关节可导出（空产出必须失败）",
                        "registered": sorted(_store()["joints"])})
         conf = _group_conflicts(recs)
         if conf:
-            return _j({"ok": False, "error": "关节分组互相重叠：同一个对象属于多个 link（刚体归属矛盾 → "
+            return _dump({"ok": False, "error": "关节分组互相重叠：同一个对象属于多个 link（刚体归属矛盾 → "
                                             "几何与质量会被重复计入）→ 请把各关节的 parent/child 组改成互不重叠",
                        "conflicts": conf, "units": {"length": "scene_unit"}})
         fmt = str(mesh_format or "obj").lower()
         if fmt not in ("obj", "stl"):
-            return _j({"ok": False, "error": "mesh_format 只支持 obj / stl", "given": fmt})
+            return _dump({"ok": False, "error": "mesh_format 只支持 obj / stl", "given": fmt})
         mpu = _mpu_arg(meters_per_unit)
         robot = _safe_name(name, "model")
         outdir = _win(dir)
@@ -177,11 +177,11 @@ def _motion_export_urdf_p1(st):
         try:
             os.makedirs(meshdir, exist_ok=True)
         except Exception as e:
-            return _j({"ok": False, "error": "建目录失败: %s: %s" % (type(e).__name__, e), "dir": outdir})
+            return _dump({"ok": False, "error": "建目录失败: %s: %s" % (type(e).__name__, e), "dir": outdir})
 
         tree = _build_tree(recs, warnings)
         if tree is None:
-            return _j({"ok": False, "error": "关节树为空（没有 link）"})
+            return _dump({"ok": False, "error": "关节树为空（没有 link）"})
         links, edges, root = tree["links"], tree["edges"], tree["root"]
         dg = bpy.context.evaluated_depsgraph_get()
         masses = masses or {}
@@ -221,7 +221,7 @@ def _motion_export_urdf_p1(st):
                 else:
                     _write_stl(fp, Vm, F, "DSH motion link %s" % L["name"])
             except Exception as e:
-                return _j({"ok": False, "error": "写网格失败 %s: %s" % (fn, str(e)[:160])})
+                return _dump({"ok": False, "error": "写网格失败 %s: %s" % (fn, str(e)[:160])})
             mesh_files[k] = fn
             link_geo[k] = {"verts": int(len(Vm)), "tris": int(len(F)),
                            "min": _rl(Vm.min(axis=0), 6), "max": _rl(Vm.max(axis=0), 6),
@@ -326,7 +326,7 @@ def _motion_export_urdf_p2(st):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         except Exception as e:
-            return _j({"ok": False, "error": "写 URDF 失败: %s: %s" % (type(e).__name__, e), "path": path})
+            return _dump({"ok": False, "error": "写 URDF 失败: %s: %s" % (type(e).__name__, e), "path": path})
 
         chk = _urdf_self_check(text, path, meshdir, mesh_files, root)
         rec_export = {"kind": "urdf", "path": path, "dir": outdir, "meshes": len(mesh_files),
@@ -350,9 +350,9 @@ def _motion_export_urdf_p3(st):
         _log("export_urdf", {"path": path, "links": len(links), "joints": len(edges),
                              "self_check_ok": chk["ok"]})
         if not chk["ok"]:
-            return _j({"ok": False, "error": "URDF 结构自检未通过（产物已写出，但不合格）",
+            return _dump({"ok": False, "error": "URDF 结构自检未通过（产物已写出，但不合格）",
                        "path": path, "self_check": chk, "warnings": warnings})
-        return _j({"ok": True, "op": "export_urdf", "path": path, "dir": outdir, "mesh_dir": meshdir,
+        return _dump({"ok": True, "op": "export_urdf", "path": path, "dir": outdir, "mesh_dir": meshdir,
                    "robot": robot, "root_link": links[root]["name"],
                    "links": [{"link": links[k]["name"], "objects": links[k]["names"],
                               "frame_m": _rl(np.asarray(links[k]["frame"] or [0, 0, 0]) * mpu, 6),
@@ -495,3 +495,5 @@ def _urdf_self_check(text, path, meshdir, mesh_files, root_key):
                      and chk["joint_endpoints_exist"] and chk["single_tree"] and chk["acyclic"]
                      and chk["reachable_all"] and chk["mesh_files_exist"])
     return chk
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

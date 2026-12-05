@@ -353,7 +353,7 @@ def motion_selftest(keep=False):
         ok = False
         fails.append({"name": "cleanup_ran", "ok": False, "detail": "清理没有执行"})
     _log("selftest", {"ok": ok, "fails": [c["name"] for c in fails]})
-    return _j({
+    return _dump({
         "ok": ok, "op": "selftest", "version": MOTION_VERSION,
         "checks": st.checks, "fails": fails, "fail_count": len(fails),
         "measured": st.res,
@@ -365,3 +365,5 @@ def motion_selftest(keep=False):
                   "临时对象/文件在 finally 里清理（keep=true 可保留产物用于排查）"],
         "ms": int((time.perf_counter() - t0) * 1000),
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -222,9 +222,9 @@ def audit_drift(a, b, samples=20000, seed=24233, normalize=True, fast=True):
         ta, la = _src_tris(a)
         tb, lb = _src_tris(b)
     except Exception as e:
-        return _j({"ok": False, "error": str(e)[:200], "hint": "a/b 可以是对象名、集合名，或 .obj/.stl 路径"})
+        return _dump({"ok": False, "error": str(e)[:200], "hint": "a/b 可以是对象名、集合名，或 .obj/.stl 路径"})
     if ta is None or tb is None or len(ta) == 0 or len(tb) == 0:
-        return _j({"ok": False, "error": "空网格", "a_tris": 0 if ta is None else int(len(ta)),
+        return _dump({"ok": False, "error": "空网格", "a_tris": 0 if ta is None else int(len(ta)),
                    "b_tris": 0 if tb is None else int(len(tb))})
     ta0, tb0 = ta, tb
     import time as _t
@@ -246,7 +246,7 @@ def audit_drift(a, b, samples=20000, seed=24233, normalize=True, fast=True):
             metric = "point-to-point(grid)"
             a2b, b2a = _nn_mean(Pa, Pb, fast=False), _nn_mean(Pb, Pa, fast=False)
     except Exception as e:
-        return _j({"ok": False, "error": "采样/近邻失败：%s" % str(e)[:200]})
+        return _dump({"ok": False, "error": "采样/近邻失败：%s" % str(e)[:200]})
     ch = (a2b + b2a) / 2.0
     ms = int((_t.perf_counter() - _t0) * 1000)
     # 原始帧的位置 / 尺寸差（形状漂移看不到这一层，单独给）
@@ -259,7 +259,7 @@ def audit_drift(a, b, samples=20000, seed=24233, normalize=True, fast=True):
     size_a = [float(hi_a[i] - lo_a[i]) for i in range(3)]
     size_b = [float(hi_b[i] - lo_b[i]) for i in range(3)]
     band = "noise" if ch <= 0.01 else ("mild" if ch <= 0.05 else "strong")
-    return _j({"ok": True, "chamfer": _r(ch, 6), "a_to_b": _r(a2b, 6), "b_to_a": _r(b2a, 6),
+    return _dump({"ok": True, "chamfer": _r(ch, 6), "a_to_b": _r(a2b, 6), "b_to_a": _r(b2a, 6),
                "samples": int(samples), "seed": int(seed), "normalized": bool(normalize), "fast_nn": bool(fast),
                "ms": ms, "metric": metric,
                "a": la, "b": lb, "a_tris": int(len(ta0)), "b_tris": int(len(tb0)),
@@ -275,3 +275,5 @@ def audit_drift(a, b, samples=20000, seed=24233, normalize=True, fast=True):
                "noise_floor": "≈0（point-to-surface：源侧采样点正落在目标曲面上；退回 grid 口径时约 0.01–0.02）",
                "read_rule": "规范化帧里最长轴跨 [-1,1]：0.05 ≈ 最长边 2.5%；同 seed 同 samples 才可跨次比较；"
                             "metric=point-to-point(grid) 时是点到最近采样点，数值系统性偏大（≈点距/2），别与 BVH 口径混比"})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -742,4 +742,6 @@ def asm_scan(scope=None, objects=None, file=None, manifest=None, spec=None, limi
         return err_res
     if cr is not None:
         res["cleanup"] = cr
-    return _j(_receipt(res, t0))
+    return _dump(_receipt(res, t0))
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

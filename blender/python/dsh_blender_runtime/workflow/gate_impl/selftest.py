@@ -226,7 +226,7 @@ def _gate_selftest_p2c(st):
                   and ev.get("unknown_op_error")
                   and (ev.get("bad_field") or {}).get("state") == "error"
                   and "没有的字段" in ((ev.get("bad_field") or {}).get("error") or ""))
-        return _j({"ok": ok, "evidence": ev})
+        return _dump({"ok": ok, "evidence": ev})
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -245,7 +245,7 @@ def gate_selftest():
             if _r is not None:
                 return _r
     except Exception as e:
-        return _j({"ok": False, "evidence": st.get("ev"),
+        return _dump({"ok": False, "evidence": st.get("ev"),
                    "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         for nm in (st.get("made") or []):
@@ -261,7 +261,7 @@ def gate_selftest():
 
 
 def gate_help():
-    return _j({
+    return _dump({
         "module": "gate.py", "version": GATE_VERSION,
         "what": "规格驱动门包：一份 spec 跑完所有门，三态判定（pass/fail/degraded；未配置来源的门记 skipped）。"
                 "**任一 skipped 或 degraded 都会把顶层压成 degraded**（fail 优先）—— 跳过 ≠ 通过，"
@@ -309,4 +309,4 @@ def gate_help():
         "why": "现场为一次装配手写了 interference / redcheck / selfint_diag ≈600 行；这些应该由插件负责执行与取证",
     })
 
-
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

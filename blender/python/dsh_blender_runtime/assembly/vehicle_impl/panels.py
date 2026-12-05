@@ -10,9 +10,9 @@ def vehicle_panels(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, na
         import bmesh as _bm
         ob = bpy.data.objects.get(str(object_name)) if object_name else bpy.context.view_layer.objects.active
         if ob is None or ob.type != "MESH":
-            return _j({"ok": False, "error": "给 object_name（或选中一个 mesh）"})
+            return _dump({"ok": False, "error": "给 object_name（或选中一个 mesh）"})
         if not cuts_mm:
-            return _j({"ok": False, "error": "cuts_mm 必填：[x 位置…]（毫米，沿车长）"})
+            return _dump({"ok": False, "error": "cuts_mm 必填：[x 位置…]（毫米，沿车长）"})
         mmu = _KIT.units()
         cutters = []
         for i, x in enumerate(list(cuts_mm)):
@@ -59,11 +59,11 @@ def vehicle_panels(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, na
                 made = [ob.name]
         else:
             made = [ob.name]
-        return _j({"ok": True, "source": ob.name, "cuts_mm": list(cuts_mm), "gap_mm": gap_mm,
+        return _dump({"ok": True, "source": ob.name, "cuts_mm": list(cuts_mm), "gap_mm": gap_mm,
                    "parts": made, "part_count": len(made),
                    "note": "缝是真几何：用 clear_check 逐对量缝宽（min_mm=gap 的一半左右），左右对称也能量"})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 
@@ -77,15 +77,15 @@ def vehicle_regions(stations=None, regions=None, side=None, mm_per_px=None, know
     """
     try:
         if not regions:
-            return _j({"ok": False, "error": "regions 必填：[{name, x0_mm, x1_mm}]"})
+            return _dump({"ok": False, "error": "regions 必填：[{name, x0_mm, x1_mm}]"})
         sts = stations
         if not sts:
             if not side:
-                return _j({"ok": False, "error": "给 stations 或 side（side 时内部先跑 vehicle_sections）"})
+                return _dump({"ok": False, "error": "给 stations 或 side（side 时内部先跑 vehicle_sections）"})
             sec = json.loads(vehicle_sections(side=side, mm_per_px=mm_per_px, known_len_mm=known_len_mm,
                                               invert_side=invert_side, wheel_r_px=wheel_r_px))
             if not sec.get("ok"):
-                return _j({"ok": False, "error": "站表提取失败", "sections": sec})
+                return _dump({"ok": False, "error": "站表提取失败", "sections": sec})
             sts = sec.get("stations") or []
         lk = dict(loft_kw or {})
         made = []
@@ -104,10 +104,10 @@ def vehicle_regions(stations=None, regions=None, side=None, mm_per_px=None, know
                          "size_mm": out.get("size_mm"), "stations_used": out.get("stations_used"),
                          "error": out.get("error")})
         ok = all(m.get("ok") for m in made)
-        return _j({"ok": ok, "regions": made, "count": len(made),
+        return _dump({"ok": ok, "regions": made, "count": len(made),
                    "note": "每个区域是独立体量：装配/细节/材质各自处理；区间之间留缝用 vehicle_panels 或直接给相邻区间留 gap"})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 def _silhouette_iou(xs, top_a, bot_a, top_b, bot_b):
@@ -170,3 +170,5 @@ def _params_from_stations(sts):
     except Exception:
         pass
     return out
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -366,7 +366,7 @@ def motion_measure(jid=None, phases=8, sweep_deg=60, margin_frac=0.05, exclude=N
     if jid is not None:
         jrec = st["joints"].get(str(jid))
         if jrec is None:
-            return _j({"ok": False, "op": "measure", "error": "关节未登记: %s" % jid,
+            return _dump({"ok": False, "op": "measure", "error": "关节未登记: %s" % jid,
                        "have": sorted(st["joints"])})
         rec = _measure_one(jrec, phases, sweep_deg, margin_frac, exclude, chain_depth,
                            max_candidates, max_samples, mpu)
@@ -378,7 +378,7 @@ def motion_measure(jid=None, phases=8, sweep_deg=60, margin_frac=0.05, exclude=N
                                 "restored_ok": (rec.get("restored") or {}).get("ok")}
         _log("measure", {"jid": rec.get("jid"), "verdict": rec.get("verdict"),
                          "reason": str(rec.get("reason"))[:200]})
-        return _j(rec)
+        return _dump(rec)
 
     results, order = {}, {"refuted": 0, "unresolved": 1, "supported": 2}
     worst, worst_jid = "supported", None
@@ -394,8 +394,10 @@ def motion_measure(jid=None, phases=8, sweep_deg=60, margin_frac=0.05, exclude=N
         if worst_jid is None or order.get(v, 1) < order.get(worst, 2):
             worst, worst_jid = v, k
     if not results:
-        return _j({"ok": False, "op": "measure", "error": "没有任何已登记关节", "verdict": "unresolved"})
-    return _j({"ok": worst != "unresolved", "op": "measure", "verdict": worst, "worst_joint": worst_jid,
+        return _dump({"ok": False, "op": "measure", "error": "没有任何已登记关节", "verdict": "unresolved"})
+    return _dump({"ok": worst != "unresolved", "op": "measure", "verdict": worst, "worst_joint": worst_jid,
                "verdicts": {k: (v.get("verdict")) for k, v in results.items()},
                "results": results,
                "units": {"length": "scene_unit（1 单位 = %g m）" % mpu, "angle": "deg"}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

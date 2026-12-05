@@ -105,7 +105,7 @@ def audit_measure(objects=None, scope=None, include_hidden=False, neighbors=True
         res = _exc_body(e, "measure")
     finally:
         crep = S["cleanup"]() if S.get("cleanup") else None
-    return _j(_file_extras(res, S, crep))
+    return _dump(_file_extras(res, S, crep))
 
 
 def audit_snap_floaters(objects=None, scope=None, dry_run=True, visible_frac=VISIBLE_SPAN_FRACTION,
@@ -114,12 +114,12 @@ def audit_snap_floaters(objects=None, scope=None, dry_run=True, visible_frac=VIS
     import numpy as np
     objs, missing, err = _objs_for(objects, scope, False)
     if err:
-        return _j({"ok": False, "error": err})
+        return _dump({"ok": False, "error": err})
     if not objs:
-        return _j({"ok": False, "error": "范围内 0 个 mesh", "missing": missing})
+        return _dump({"ok": False, "error": "范围内 0 个 mesh", "missing": missing})
     a = _conn_analyze(objs, visible_frac=visible_frac, micro_gap_mm=micro_gap_mm, max_tris=max_tris)
     if not a.get("analyzed"):
-        return _j({"ok": False, "error": a.get("reason"), "note": a.get("note"),
+        return _dump({"ok": False, "error": a.get("reason"), "note": a.get("note"),
                    "hint": "先缩小 scope 或提高 env DSH_CONN_MAX_TRIS"})
     _m, mm_per_unit = _units()
     eps = float(overlap_mm) / mm_per_unit
@@ -207,10 +207,12 @@ def audit_snap_floaters(objects=None, scope=None, dry_run=True, visible_frac=VIS
             bpy.context.view_layer.update()
         except Exception:
             pass
-    return _j({"ok": True, "dry_run": bool(dry_run), "units": a["units"],
+    return _dump({"ok": True, "dry_run": bool(dry_run), "units": a["units"],
                "moves": moves, "skipped": skipped, "applied": applied,
                "before": {"visible_floater_count": a["visible_floater_count"],
                           "real_floater_count": a["real_floater_count"], "gate": _gate_from(a)},
                "hint": ("只报告。" if dry_run else "已平移（只动了整件属于浮块的对象）") +
                        " 应用前建议先 blender_session(action='txn', op='snapshot')；改完用 audit_gate 复核",
                "note": "平移只收口「贴而未重合」；若浮块是对象的一部分，需在编辑那一步改几何"})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

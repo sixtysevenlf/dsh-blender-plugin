@@ -23,11 +23,11 @@ def c_dispatch(op, args=None):
             kw[k] = v
     fn = c_ops().get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown contract op", "op": op, "ops": sorted(c_ops())})
+        return _dump({"ok": False, "error": "unknown contract op", "op": op, "ops": sorted(c_ops())})
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw),
+        return _dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw),
                    "sig_hint": c_help()})
 
 
@@ -73,9 +73,9 @@ def c_selftest():
         ev["components_counted"] = int(st.get("components") or 0) >= 1
         c_reset()
         ev["reset_ok"] = True
-        return _j({"ok": all(v is True for v in ev.values()), "evidence": ev})
+        return _dump({"ok": all(v is True for v in ev.values()), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         o = bpy.data.objects.get(nm)
         if o is not None:
@@ -103,3 +103,4 @@ API = api({
                 "interference_report": c_interference_report,
                 "selftest": c_selftest})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

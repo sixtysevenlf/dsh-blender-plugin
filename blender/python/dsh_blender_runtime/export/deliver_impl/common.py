@@ -49,7 +49,7 @@ from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
 _KIT = _kit.or_placeholder(_KIT, "export.deliver")
 
 
-def _dv_j(o):
+def _dv_dump(o):
     return json.dumps(o, ensure_ascii=False, default=str)
 
 
@@ -148,3 +148,5 @@ def _dv_pick(objects=None, scope=None, include_hidden=False):
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

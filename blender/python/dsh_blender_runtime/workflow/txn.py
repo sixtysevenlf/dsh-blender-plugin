@@ -57,7 +57,7 @@ API 挂 K.api('workflow.txn')。设计取舍（按外部反馈"没有事务/回�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy
 import json
@@ -83,7 +83,7 @@ from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
 _KIT = _kit.or_placeholder(_KIT, "workflow.txn")
 
 
-def _txn_j(o):
+def _txn_dump(o):
     return json.dumps(o, ensure_ascii=False, default=str)
 
 
@@ -184,14 +184,14 @@ def t_snapshot(label=None, note=""):
     try:
         bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
     except Exception as e:
-        return _txn_j({"ok": False, "error": "%s: %s" % (type(e).__name__, e), "path": path})
+        return _txn_dump({"ok": False, "error": "%s: %s" % (type(e).__name__, e), "path": path})
     ms = int((time.perf_counter() - t0) * 1000)
     rec = {"label": name, "path": path, "bytes": os.path.getsize(path) if os.path.isfile(path) else None,
            "ms": ms, "objects": len(bpy.data.objects), "note": str(note), "t": _txn_now(),
            # v4：记下"取快照时的 filepath" —— restore 按它把会话放回原文件（之后开过别的文件也认得出）
            "filepath": str(bpy.data.filepath or ""), "unsaved": (not bpy.data.filepath)}
     st["snapshots"][name] = rec
-    return _txn_j({"ok": True, "snapshot": rec, "total": len(st["snapshots"])})
+    return _txn_dump({"ok": True, "snapshot": rec, "total": len(st["snapshots"])})
 
 
 _TXN_INTO = ("auto", "original", "snapshot")
@@ -219,14 +219,14 @@ def t_restore(label, into="auto", backup=True):
     st = _txn_store()
     rec = st["snapshots"].get(str(label))
     if not rec:
-        return _txn_j({"ok": False, "error": "没有这个快照: %s" % label, "have": sorted(st["snapshots"])})
+        return _txn_dump({"ok": False, "error": "没有这个快照: %s" % label, "have": sorted(st["snapshots"])})
     path = rec["path"]
     if not os.path.isfile(path):
-        return _txn_j({"ok": False, "error": "快照文件不存在: %s" % path})
+        return _txn_dump({"ok": False, "error": "快照文件不存在: %s" % path})
 
     into = str(into or "auto").strip().lower()
     if into not in _TXN_INTO:
-        return _txn_j({"ok": False, "error": "into 只认 auto / original / snapshot", "given": into,
+        return _txn_dump({"ok": False, "error": "into 只认 auto / original / snapshot", "given": into,
                        "into_allowed": list(_TXN_INTO)})
 
     before = str(bpy.data.filepath or "")
@@ -234,7 +234,7 @@ def t_restore(label, into="auto", backup=True):
     snap_dir = _txn_snap_dir()
     target, target_src = ("", "") if into == "snapshot" else _txn_restore_target(rec, before, snap_dir)
     if into == "original" and not target:
-        return _txn_j({"ok": False,
+        return _txn_dump({"ok": False,
                        "error": "没有可回写的原文件（快照记录与会话都没有非快照路径）；要看一眼用 into='snapshot'",
                        "filepath_before": before, "snapshot_filepath": str(rec.get("filepath") or "")})
 
@@ -260,7 +260,7 @@ def t_restore(label, into="auto", backup=True):
     try:
         bpy.ops.wm.open_mainfile(filepath=path)
     except Exception as e:
-        return _txn_j({"ok": False, "error": "%s: %s" % (type(e).__name__, e), "path": path,
+        return _txn_dump({"ok": False, "error": "%s: %s" % (type(e).__name__, e), "path": path,
                        "filepath_before": before, "backup": bk, "backup_error": bk_err})
     loaded_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -299,13 +299,13 @@ def t_restore(label, into="auto", backup=True):
     if write_err:
         out["ok"] = False
         out["error"] = "快照已载入，但写回原文件失败：%s（会话仍在快照路径 %s）" % (write_err, after)
-    return _txn_j(out)
+    return _txn_dump(out)
 
 
 def t_list():
     st = _txn_store()
     snaps = sorted(st["snapshots"].values(), key=lambda r: r.get("t", ""))
-    return _txn_j({"ok": True, "snapshots": snaps, "marks": sorted(st["marks"]),
+    return _txn_dump({"ok": True, "snapshots": snaps, "marks": sorted(st["marks"]),
                "out_dir": _txn_out_dir(),
                "snapshot_dir": os.path.join(_txn_out_dir(), "snapshots")})
 
@@ -323,7 +323,7 @@ def t_prune(keep=5):
         except Exception as e:
             pass
         st["snapshots"].pop(rec["label"], None)
-    return _txn_j({"ok": True, "removed": removed, "kept": sorted(st["snapshots"])})
+    return _txn_dump({"ok": True, "removed": removed, "kept": sorted(st["snapshots"])})
 
 
 # ---------------------------------------------------------------- 对象级
@@ -358,7 +358,7 @@ def t_mark(label, objects=None):
     rec = {"label": name, "t": _txn_now(), "objects": {o.name: _txn_snap_obj(o) for o in obs},
            "count": len(obs), "scene": bpy.context.scene.name if bpy.context.scene else None}
     st["marks"][name] = rec
-    return _txn_j({"ok": True, "mark": name, "objects": len(obs), "note": "对象级：只有 transform/材质/可见性/修改器开关；不含拓扑改动"})
+    return _txn_dump({"ok": True, "mark": name, "objects": len(obs), "note": "对象级：只有 transform/材质/可见性/修改器开关；不含拓扑改动"})
 
 
 def _txn_restore_objects(objects_snap):
@@ -416,23 +416,23 @@ def t_revert(label, strict=False):
     st = _txn_store()
     rec = st["marks"].get(str(label))
     if not rec:
-        return _txn_j({"ok": False, "error": "没有这个 mark: %s" % label, "have": sorted(st["marks"])})
+        return _txn_dump({"ok": False, "error": "没有这个 mark: %s" % label, "have": sorted(st["marks"])})
     changed, missing, blocked = _txn_restore_objects(rec["objects"])
     bpy.context.view_layer.update()
-    return _txn_j({"ok": True, "reverted": str(label), "changed": changed, "changed_count": len(changed),
+    return _txn_dump({"ok": True, "reverted": str(label), "changed": changed, "changed_count": len(changed),
                "missing_objects": missing, "blocked": blocked,
                "boundary": _TXN_BOUNDARY})
 
 
 def t_marks():
     st = _txn_store()
-    return _txn_j({"ok": True, "marks": [{"label": k, "objects": v["count"], "t": v["t"]} for k, v in st["marks"].items()]})
+    return _txn_dump({"ok": True, "marks": [{"label": k, "objects": v["count"], "t": v["t"]} for k, v in st["marks"].items()]})
 
 
 def t_drop(label):
     st = _txn_store()
     hit = st["marks"].pop(str(label), None)
-    return _txn_j({"ok": True, "dropped": bool(hit), "label": str(label), "remaining": sorted(st["marks"])})
+    return _txn_dump({"ok": True, "dropped": bool(hit), "label": str(label), "remaining": sorted(st["marks"])})
 
 
 # ---------------------------------------------------------------- 待定编辑（v0.9.0 / #12）
@@ -479,11 +479,11 @@ def t_edit_begin(label, op="edit", targets=None, note=""):
     st = _txn_store()
     if st.get("pending"):
         p = st["pending"]
-        return _txn_j({"ok": False, "error": "已有 pending 编辑（label=%s）—— 先 edit_accept 或 edit_revert，一次只允许一条" % p.get("label"),
+        return _txn_dump({"ok": False, "error": "已有 pending 编辑（label=%s）—— 先 edit_accept 或 edit_revert，一次只允许一条" % p.get("label"),
                    "pending": _txn_pending_view(st), "hint": "edit_status() 看当前 pending"})
     name = str(label).strip() if label is not None else ""
     if not name:
-        return _txn_j({"ok": False, "error": "label 必填（空 label 在历史里对不上号）"})
+        return _txn_dump({"ok": False, "error": "label 必填（空 label 在历史里对不上号）"})
     missing = []
     if targets:
         want = [str(x) for x in (targets if isinstance(targets, (list, tuple)) else [targets])]
@@ -497,14 +497,14 @@ def t_edit_begin(label, op="edit", targets=None, note=""):
     else:
         got = [o for o in bpy.context.scene.objects]
     if not got:
-        return _txn_j({"ok": False, "error": "没有可用目标对象（targets 全不存在，或场景里没有对象）",
+        return _txn_dump({"ok": False, "error": "没有可用目标对象（targets 全不存在，或场景里没有对象）",
                    "targets": targets, "missing_targets": missing})
     rec = {"label": name, "op": str(op or "edit"), "note": str(note), "t": _txn_now(), "t0": time.perf_counter(),
            "targets": [o.name for o in got], "objects": {o.name: _txn_snap_obj(o) for o in got}, "count": len(got),
            "checks": [], "scene": bpy.context.scene.name if bpy.context.scene else None}
     st["pending"] = rec
     st["edit_steps"] = int(st.get("edit_steps", 0)) + 1
-    return _txn_j({"ok": True, "pending": True, "label": name, "op": rec["op"], "objects": len(got),
+    return _txn_dump({"ok": True, "pending": True, "label": name, "op": rec["op"], "objects": len(got),
                "targets": rec["targets"], "missing_targets": missing, "checks": 0,
                "steps": st["edit_steps"], "revert_cap": _txn_revert_cap(st["edit_steps"]),
                "hint": "改完先 edit_check(kind='audit'|'qc'|'measure') 再 edit_accept(verified='...')",
@@ -520,10 +520,10 @@ def t_edit_check(kind, result=None, note=""):
     st = _txn_store()
     p = st.get("pending")
     if not p:
-        return _txn_j({"ok": False, "error": "没有 pending 编辑 —— 先 edit_begin(label, targets=[...])"})
+        return _txn_dump({"ok": False, "error": "没有 pending 编辑 —— 先 edit_begin(label, targets=[...])"})
     k = str(kind).strip() if kind is not None else ""
     if not k:
-        return _txn_j({"ok": False, "error": "kind 必填（audit / qc / measure / render ...）", "known": list(_TXN_CHECK_KINDS)})
+        return _txn_dump({"ok": False, "error": "kind 必填（audit / qc / measure / render ...）", "known": list(_TXN_CHECK_KINDS)})
     if isinstance(result, str):
         try:
             result = json.loads(result)
@@ -533,7 +533,7 @@ def t_edit_check(kind, result=None, note=""):
     out = {"ok": True, "label": p["label"], "checks": len(p["checks"]), "kinds": [c["kind"] for c in p["checks"]]}
     if k not in _TXN_CHECK_KINDS:
         out["unknown_kind"] = "非标准 kind=%s（仍记账；标准取值 %s）" % (k, "/".join(_TXN_CHECK_KINDS))
-    return _txn_j(out)
+    return _txn_dump(out)
 
 
 def t_edit_accept(verified):
@@ -544,13 +544,13 @@ def t_edit_accept(verified):
     st = _txn_store()
     p = st.get("pending")
     if not p:
-        return _txn_j({"ok": False, "error": "没有 pending 编辑可接受 —— 先 edit_begin + 改动"})
+        return _txn_dump({"ok": False, "error": "没有 pending 编辑可接受 —— 先 edit_begin + 改动"})
     v = str(verified).strip() if verified is not None else ""
     if not v:
-        return _txn_j({"ok": False, "error": "verified 必填：一行写清'看了什么、确认了什么'（空字符串不接受）",
+        return _txn_dump({"ok": False, "error": "verified 必填：一行写清'看了什么、确认了什么'（空字符串不接受）",
                    "want": "例如 verified='iso 视角比对目标：榫头进 12mm、方向对、无脱离'", "label": p["label"]})
     if not p["checks"]:
-        return _txn_j({"ok": False, "error": "还没复核，先跑 audit/qc —— 编辑必须先验证再接受（edit_check(kind=...) 至少一条）",
+        return _txn_dump({"ok": False, "error": "还没复核，先跑 audit/qc —— 编辑必须先验证再接受（edit_check(kind=...) 至少一条）",
                    "label": p["label"], "checks": 0,
                    "hint": "edit_check('audit', result={...}) 或 edit_check('qc', result={...}) 之后再 edit_accept"})
     ms = int((time.perf_counter() - p["t0"]) * 1000)
@@ -563,7 +563,7 @@ def t_edit_accept(verified):
     st["last_action"] = {"kind": "accept", "label": p["label"], "t": _txn_now()}
     limit = _txn_revert_cap(st.get("edit_steps"))
     used = int(st.get("reverted", 0))
-    return _txn_j({"ok": True, "accepted": st["accepted"], "label": p["label"], "verified": v, "checks": len(p["checks"]),
+    return _txn_dump({"ok": True, "accepted": st["accepted"], "label": p["label"], "verified": v, "checks": len(p["checks"]),
                "check_kinds": [c["kind"] for c in p["checks"]], "ms": ms, "pending": False,
                "reverts_left": max(0, limit - used), "revert_cap": limit,
                "next": "下一个循环：改了再 edit_begin；只在真看过之后才 accept"})
@@ -579,21 +579,21 @@ def t_edit_revert(why, cap=None):
     st = _txn_store()
     p = st.get("pending")
     if not p:
-        return _txn_j({"ok": False, "error": "没有 pending 编辑可撤销 —— 先 edit_begin + 改动"})
+        return _txn_dump({"ok": False, "error": "没有 pending 编辑可撤销 —— 先 edit_begin + 改动"})
     w = str(why).strip() if why is not None else ""
     if not w:
-        return _txn_j({"ok": False, "error": "why 必填：一行写清'复核/渲染看到的哪里不对'（空字符串不接受）",
+        return _txn_dump({"ok": False, "error": "why 必填：一行写清'复核/渲染看到的哪里不对'（空字符串不接受）",
                    "want": "例如 why='iso 里榫头短了 4mm，方向对但没到底 → 重算 delta 再改一次'", "label": p["label"]})
     la = st.get("last_action") or {}
     if la.get("kind") == "revert" and str(la.get("label")) == str(p["label"]):
-        return _txn_j({"ok": False, "code": "dither_guard",
+        return _txn_dump({"ok": False, "code": "dither_guard",
                    "error": "防抖：上一次动作就是 revert(%s)，这次同 label 又撤 —— 别在改动与撤销之间来回抖，先把量算对" % p["label"],
                    "label": p["label"], "last_action": la,
                    "hint": "先 measure（量出真实偏差）再改一次；或换个 label 表示这是不同的编辑意图"})
     limit = _txn_revert_cap(st.get("edit_steps"), cap)
     used = int(st.get("reverted", 0))
     if used >= limit:
-        return _txn_j({"ok": False, "code": "revert_budget_spent",
+        return _txn_dump({"ok": False, "code": "revert_budget_spent",
                    "error": "撤销额度用完（%d/%d）—— 若这条编辑是净改进就 edit_accept，别在改动与撤销之间来回抖" % (used, limit),
                    "label": p["label"], "reverts_left": 0, "revert_cap": limit,
                    "budget_rule": "撤销额度 = max(%d, 已 edit_begin 的历史步数)，可用 cap= 显式覆盖" % _TXN_REVERT_FLOOR})
@@ -607,7 +607,7 @@ def t_edit_revert(why, cap=None):
     del st["edits"][:-200]
     st["pending"] = None
     st["last_action"] = {"kind": "revert", "label": p["label"], "t": _txn_now()}
-    return _txn_j({"ok": True, "reverted": p["label"], "why": w, "changed": changed, "changed_count": len(changed),
+    return _txn_dump({"ok": True, "reverted": p["label"], "why": w, "changed": changed, "changed_count": len(changed),
                "missing_objects": missing, "blocked": blocked, "ms": ms, "pending": False,
                "reverts_left": max(0, limit - st["reverted"]), "revert_cap": limit,
                "amend": "这次撤销不花编辑预算：现在把量算对，再改一次（可以沿用同一个 label 之外的标签）",
@@ -624,7 +624,7 @@ def t_edit_status():
     for e in (st.get("edits") or [])[-5:]:
         hist.append({"label": e.get("label"), "outcome": e.get("outcome"), "t_end": e.get("t_end"),
                      "checks": e.get("checks"), "ms": e.get("ms")})
-    return _txn_j({"ok": True, "version": TXN_VERSION, "pending": _txn_pending_view(st), "has_pending": bool(st.get("pending")),
+    return _txn_dump({"ok": True, "version": TXN_VERSION, "pending": _txn_pending_view(st), "has_pending": bool(st.get("pending")),
                "accepted": int(st.get("accepted", 0)), "reverted": used, "steps": steps,
                "revert_cap": limit, "reverts_left": max(0, limit - used),
                "budget_rule": "撤销额度 = max(%d, 已 edit_begin 的历史步数)（免预算但有上限）；可用 cap= 显式覆盖" % _TXN_REVERT_FLOOR,
@@ -635,7 +635,7 @@ def t_edit_status():
 
 
 def t_help():
-    return _txn_j({
+    return _txn_dump({
         "version": TXN_VERSION,
         "file_level": {"snapshot": "snapshot(label=None, note='') → 存 <out_dir>/snapshots/<label>.blend（copy=True，不动当前 filepath），并记下当时的 filepath",
                        "restore": "restore(label, into='auto', backup=True) → 载入快照。"
@@ -673,11 +673,11 @@ def t_dispatch(op, args=None):
             kw[k] = v
     fn = t_ops().get(str(op))
     if fn is None:
-        return _txn_j({"ok": False, "error": "unknown txn op", "op": op, "ops": sorted(t_ops())})
+        return _txn_dump({"ok": False, "error": "unknown txn op", "op": op, "ops": sorted(t_ops())})
     try:
         return fn(**kw)
     except TypeError as e:
-        return _txn_j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": t_help()})
+        return _txn_dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": t_help()})
 
 
 def t_ops():
@@ -747,3 +747,4 @@ API = api({"version": TXN_VERSION, "dispatch": _KIT.wrap_dispatch(t_dispatch, {"
                 "edit_revert": t_edit_revert, "edit_status": t_edit_status,
                 "selftest": t_selftest})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

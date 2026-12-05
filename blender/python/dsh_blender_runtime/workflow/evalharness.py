@@ -22,7 +22,7 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import json
 import math
@@ -153,7 +153,7 @@ def _receipt(body, t0=None):
 def _err(msg, **kw):
     d = {"ok": False, "error": str(msg)[:400], "hint": kw.pop("hint", None)}
     d.update(kw)
-    return _j(_receipt(d))
+    return _dump(_receipt(d))
 
 
 # ────────────────────────────── 场景 / PNG 工具 ──────────────────────────────
@@ -870,7 +870,7 @@ def evalharness_run(suite="all", out_json=None, keep=False, min_capture=0.8):
         except Exception as e:
             return _err("out_json 写盘失败: %s: %s" % (type(e).__name__, str(e)[:200]),
                         stage="out_json", verdict=agg["verdict"], suites=suites)
-    return _j(_receipt(body, t0))
+    return _dump(_receipt(body, t0))
 
 
 # ────────────────────────────── selftest / help ──────────────────────────────
@@ -892,17 +892,17 @@ def evalharness_selftest():
         else:
             ev["assembly_skipped"] = True
         ok = all(v is True for v in ev.values())
-        return _j({"ok": bool(ok), "version": EVALHARNESS_VERSION, "evidence": ev,
+        return _dump({"ok": bool(ok), "version": EVALHARNESS_VERSION, "evidence": ev,
                    "present": present, "ms": int((time.perf_counter() - t0) * 1000)})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "version": EVALHARNESS_VERSION, "evidence": ev,
+        return _dump({"ok": False, "version": EVALHARNESS_VERSION, "evidence": ev,
                    "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                    "traceback": traceback.format_exc()[-600:]})
 
 
 def evalharness_help():
-    return _j({
+    return _dump({
         "module": "evalharness.py", "version": EVALHARNESS_VERSION,
         "what": "评测基座：合成缺陷注入（assembly）+ 合成参考图回放（reference）+ 门基线（calib core）"
                 "→ verdict/capture_rate/missed/false_positive/baseline_pass/out_json",
@@ -939,3 +939,5 @@ def evalharness_help():
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": EVALHARNESS_VERSION,
            "ops": {"run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

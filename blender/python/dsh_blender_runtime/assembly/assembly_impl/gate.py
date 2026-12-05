@@ -443,7 +443,7 @@ def _asm_gate_p3(_state):
                           "hidden_skipped": info.get("hidden_skipped", 0)}}
         body["receipt_md5"] = _md5_text(_canon({k: v for k, v in body.items()
                                                 if k not in ("ms", "receipt_md5", "trace")}))
-        return _j(_receipt(body, t0))
+        return _dump(_receipt(body, t0))
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
@@ -460,3 +460,5 @@ def asm_gate(scope=None, objects=None, manifest=None, spec=None, require=None,
         _r = _fn_(_state)
         if _r is not None:
             return _r
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

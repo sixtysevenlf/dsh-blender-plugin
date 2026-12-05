@@ -276,7 +276,7 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
     t0 = time.perf_counter()
     pre, perr = _dv_precheck(dir, fmt, target_half_extent, name)
     if perr:
-        return _dv_j(perr)
+        return _dv_dump(perr)
     f, the, nm, out_dir = pre["f"], pre["the"], pre["nm"], pre["out_dir"]
     warn = []
     if pre["changed_name"]:
@@ -284,29 +284,29 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
     gate_rec, gerr = _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec,
                                      gate_preset, gate_overrides, warn)
     if gerr:
-        return _dv_j(gerr)
+        return _dv_dump(gerr)
     objs, missing, err, excluded = _dv_pick(objects, scope, include_hidden)
     if err:
-        return _dv_j({"ok": False, "error": err, "dir": out_dir, "objects": objects, "scope": scope})
+        return _dv_dump({"ok": False, "error": err, "dir": out_dir, "objects": objects, "scope": scope})
     if missing:
         warn.append("对象不存在（已跳过）：%s" % ", ".join(missing))
     if not objs:
-        return _dv_j({"ok": False, "error": "挑到 0 个 mesh：objects/scope 都没给出有效对象，或全部被隐藏过滤（include_hidden=False）",
+        return _dv_dump({"ok": False, "error": "挑到 0 个 mesh：objects/scope 都没给出有效对象，或全部被隐藏过滤（include_hidden=False）",
                       "objects": objects, "scope": scope, "excluded_hidden": excluded, "dir": out_dir})
     dg = bpy.context.evaluated_depsgraph_get()
     parts, failed, empty = _dv_collect_parts(objs, dg, warn)
     if failed:
-        warn.append("求值失败（已跳过）：%s" % _dv_j(failed))
+        warn.append("求值失败（已跳过）：%s" % _dv_dump(failed))
     if empty:
         warn.append("无三角面（已跳过）：%s" % ", ".join(empty))
     if not parts:
-        return _dv_j({"ok": False, "error": "挑到的对象里 0 个有三角面 —— 空产出不接受（求值失败/空网格）",
+        return _dv_dump({"ok": False, "error": "挑到的对象里 0 个有三角面 —— 空产出不接受（求值失败/空网格）",
                       "objects": [o.name for o in objs], "failed": failed, "empty": empty, "dir": out_dir})
     mats, by_src, guessed = _dv_part_materials(parts)
     norm, center, nerr = _dv_normalize(parts, the, normalize)
     if nerr:
         nerr["dir"] = out_dir
-        return _dv_j(nerr)
+        return _dv_dump(nerr)
     units = _dv_units_info() if units_note else {"suppressed": True, "reason": "units_note=False（归档铁律要求数值带单位，verify 会判 FAIL）"}
     n_tri = sum(len(p["faces"]) for p in parts)
     n_v = sum(len(p["verts"]) for p in parts)
@@ -314,10 +314,12 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
     files, werr = _dv_write_files(f, nm, out_dir, per_part_materials, parts, mats, head, warn, n_tri)
     if werr:
         werr["dir"] = out_dir
-        return _dv_j(werr)
+        return _dv_dump(werr)
     objects_rec = _dv_objects_record(parts)
     counts = {"objects": len(parts), "triangles": n_tri, "vertices": n_v, "materials": len(mats),
               "groups": len(parts), "usemtl": len(parts),
               "usemtl_unique": len(set(p["material_ref"] for p in parts))}
-    return _dv_j(_dv_finish(out_dir, nm, f, files, objects_rec, counts, mats, norm, units, guessed,
+    return _dv_dump(_dv_finish(out_dir, nm, f, files, objects_rec, counts, mats, norm, units, guessed,
                             by_src, excluded, empty, missing, warn, gate_rec, manifest, t0))
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

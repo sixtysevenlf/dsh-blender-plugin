@@ -451,7 +451,7 @@ def _c_mate_check_p1(_state):
         st = _store()
         conn = st["connections"].get(str(conn_id))
         if not conn:
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "连接未注册: %s" % conn_id,
                        "why": ["连接未注册 → 没有可测的两端（空产出，不给判定）"],
                        "free_params": [{"param": "conn_id", "why": "先 register_component + register_connection 建契约"}]})
@@ -461,7 +461,7 @@ def _c_mate_check_p1(_state):
         m_per_unit, mm_per_unit = _units()
         ub = _units_block(m_per_unit, mm_per_unit)
         if not A or not B:
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "组件没有可测网格对象（空产出 → 不给判定）", "units": ub,
                        "a": {"id": conn["a"], "registered": len(allA), "mesh": len(A)},
                        "b": {"id": conn["b"], "registered": len(allB), "mesh": len(B)},
@@ -470,26 +470,26 @@ def _c_mate_check_p1(_state):
                        "free_params": [{"param": "组件 objects", "why": "把实际参与配合的对象名写进 register_component"}]})
         mdA, mdB = _mesh_data(A), _mesh_data(B)
         if mdA is None or mdB is None or mdA["tris_n"] == 0 or mdB["tris_n"] == 0:
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "两端之一没有三角面（求值后为空）",
                        "a_tris": (mdA or {}).get("tris_n"), "b_tris": (mdB or {}).get("tris_n"),
                        "skipped": (mdA or {}).get("skipped"), "units": ub})
         if MATE_MAX_TRIS > 0 and (mdA["tris_n"] > MATE_MAX_TRIS or mdB["tris_n"] > MATE_MAX_TRIS):
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "网格过大，不判（大网格一律 analyzed=false，绝不静默降级）",
                        "a_tris": mdA["tris_n"], "b_tris": mdB["tris_n"], "limit": MATE_MAX_TRIS, "units": ub})
         diag_m, _lo, _hi = _tris_diagonal(np.concatenate([mdA["tris"], mdB["tris"]], axis=0))
         contact_max_m = (float(contact_max_mm) / mm_per_unit) if contact_max_mm is not None \
             else DEFAULT_CONTACT_DISTANCE_FRAC * diag_m
         if not (contact_max_m > 0):
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "contact_max ≤ 0（合并 bbox 对角线为 0 或入参非法）", "units": ub})
         used_req = int(samples) if samples else 0
         n = int(max(1, min(used_req, CONTACT_SAMPLE_CAP)))
         PA = _sample_surface(mdA["tris"], n)
         PB = _sample_surface(mdB["tris"], n)
         if PA is None or PB is None:
-            return _j({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
+            return _dump({"ok": False, "verdict": "unresolved", "connection": conn_id, "measured": False,
                        "error": "采样失败（零面积网格？）", "units": ub})
         meas = _mate_measure(mdA, mdB, mm_per_unit, PA, PB, contact_max_m)
         contact, gap, pen, ov = meas["contact"], meas["gap"], meas["penetration"], meas["overlap"]
@@ -612,7 +612,7 @@ def _c_mate_check_p2(_state):
                "drift_guard": "几何改了要重跑：本 op 每次都在当前求值网格上实测，不缓存旧数字"}
         _log("mate_check", {"id": conn_id, "verdict": verdict, "samples": int(used_min),
                             "median_gap_mm": gap["median_mm"], "depth_max_mm": pen.get("depth_max_mm")})
-        return _j(res)
+        return _dump(res)
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
@@ -658,3 +658,5 @@ def c_mate_check(conn_id, fit=None, nominal=None, tol_mm=None, samples=4000,
         _r = _fn_(_state)
         if _r is not None:
             return _r
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -14,9 +14,9 @@ from .selftest import motion_selftest
 def motion_reset():
     K = _kernel()
     if K is None:
-        return _j({"ok": False, "error": "需要持久内核 K"})
+        return _dump({"ok": False, "error": "需要持久内核 K"})
     K.dsh_motion = {"joints": {}, "exports": [], "log": [], "seq": 0}
-    return _j({"ok": True, "op": "reset", "note": "只清 K.dsh_motion（不动场景、不删文件）"})
+    return _dump({"ok": True, "op": "reset", "note": "只清 K.dsh_motion（不动场景、不删文件）"})
 
 
 def motion_dispatch(op, args=None):
@@ -34,14 +34,14 @@ def motion_dispatch(op, args=None):
             kw[k] = v
     fn = motion_ops().get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown motion op", "op": op, "ops": sorted(motion_ops())})
+        return _dump({"ok": False, "error": "unknown motion op", "op": op, "ops": sorted(motion_ops())})
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op,
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op,
                    "given": sorted(kw), "sig_hint": motion_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op,
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op,
                    "traceback": traceback.format_exc()[-800:]})
 
 
@@ -63,3 +63,4 @@ API = api({"version": MOTION_VERSION, "dispatch": motion_dispatch,
                 "selftest": motion_selftest, "reset": motion_reset,
                 "ops": motion_ops})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

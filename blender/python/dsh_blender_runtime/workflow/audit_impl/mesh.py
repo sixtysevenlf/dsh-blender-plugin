@@ -19,7 +19,7 @@ def _mesh_envelope(envelope):
         return None, (Vector((min(e[0], e[3]), min(e[1], e[4]), min(e[2], e[5]))),
                       Vector((max(e[0], e[3]), max(e[1], e[4]), max(e[2], e[5]))))
     except Exception as exc:
-        return _j({"ok": False, "clean": False, "state": "error", "analyzed": False,
+        return _dump({"ok": False, "clean": False, "state": "error", "analyzed": False,
                    "error": "invalid envelope: %s" % exc}), None
 
 
@@ -298,9 +298,9 @@ def _mesh_payload(objs, parts, total, missing, env, summary_only, self_intersect
             payload["hint"] = "要完整结论请用 self_intersect=true 重跑（本门的自交检查被显式跳过）"
     if summary_only:
         payload["slim"] = {"summary_only": True}
-    elif len(_j(payload)) > 6000:
+    elif len(_dump(payload)) > 6000:
         payload["hint"] = ("回执较大（%d 字符）：要精简用 summary_only=true（只回判据字段），"
-                           "或 audit_scene(top_k=N) 只看最脏的几个" % len(_j(payload)))
+                           "或 audit_scene(top_k=N) 只看最脏的几个" % len(_dump(payload)))
     return payload
 
 
@@ -313,11 +313,11 @@ def audit_mesh(objects=None, scope=None, envelope=None, eps_area=1e-9, self_inte
     """单对象/一组对象的网格体检。envelope=[x0,y0,z0,x1,y1,z1] 时给 out_of_bounds。"""
     objs, missing, err = _pick(objects, scope)
     if err:
-        return _j({"ok": False, "error": err})
+        return _dump({"ok": False, "error": err})
     objs = [o for o in objs if o.type == "MESH"]
     if not objs:
         # ★ 硬规则：0 个 mesh 必须失败（外部反馈的"静默空产出"）
-        return _j({"ok": False, "error": "体检对象里 0 个 mesh", "objects": objects, "scope": scope,
+        return _dump({"ok": False, "error": "体检对象里 0 个 mesh", "objects": objects, "scope": scope,
                    "hint": "多半是 build 空跑了：确认对象名/集合名，或先跑 audit_scene 看场景里有什么",
                    "missing": missing})
     err, env = _mesh_envelope(envelope)
@@ -330,7 +330,7 @@ def audit_mesh(objects=None, scope=None, envelope=None, eps_area=1e-9, self_inte
                                  island_split, min_island_verts, env)
         _mesh_totals_add(total, info)
         parts.append(info)
-    return _j(_mesh_payload(objs, parts, total, missing, env, summary_only, self_intersect))
+    return _dump(_mesh_payload(objs, parts, total, missing, env, summary_only, self_intersect))
 
 def audit_scene(envelope=None, limit=40, eps_area=1e-9, summary_only=False, top_k=None,
                 self_intersect=False):
@@ -343,7 +343,7 @@ def audit_scene(envelope=None, limit=40, eps_area=1e-9, summary_only=False, top_
     """
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not objs:
-        return _j({"ok": False, "error": "场景里 0 个 mesh（build 空跑？）"})
+        return _dump({"ok": False, "error": "场景里 0 个 mesh（build 空跑？）"})
     rows = []
     r = json.loads(audit_mesh(objects=[o.name for o in objs], envelope=envelope, eps_area=eps_area,
                               self_intersect=bool(self_intersect), max_issues=0))
@@ -393,7 +393,7 @@ def audit_scene(envelope=None, limit=40, eps_area=1e-9, summary_only=False, top_
                        "要能当门用的完整结论请传 self_intersect=true；回执太大时加 summary_only=true / top_k=N"}
     if state == "degraded":
         payload["warn"] = "DEGRADED ≠ 通过：" + reason
-    return _j(payload)
+    return _dump(payload)
 
 
 def _mat_sig(ob):
@@ -465,7 +465,7 @@ def audit_duplicates(limit=30, top_k=None):
             out[_key] = out[_key][:k]
     out["slim"] = {"top_k": k, "materials": len(out["materials"]), "meshes": len(out["meshes"])}
     out["ok"] = True
-    return _j(out)
+    return _dump(out)
 
 
 def purge_orphans():
@@ -485,7 +485,7 @@ def purge_orphans():
                 pass
         if n:
             removed[name] = n
-    return _j({"ok": True, "removed": removed, "total": sum(removed.values()),
+    return _dump({"ok": True, "removed": removed, "total": sum(removed.values()),
                "left": {k: len(getattr(bpy.data, k)) for k, _ in targets}})
 
 
@@ -502,7 +502,7 @@ def audit_selftest():
     try:
         r = json.loads(audit_mesh(objects=[ob.name], self_intersect=False))
         empty = json.loads(audit_mesh(objects=["NoSuchObject"]))
-        return _j({"ok": True, "boundary_edges": r["totals"]["boundary_edges"],
+        return _dump({"ok": True, "boundary_edges": r["totals"]["boundary_edges"],
                    "tris": r["totals"]["tris"], "clean": r["clean"],
                    "empty_must_fail": (empty.get("ok") is False),
                    "expect": "boundary_edges>0（开放网格）且 clean=false；audit_mesh(不存在的名字) 必须 ok=false"})
@@ -512,3 +512,5 @@ def audit_selftest():
             bpy.data.meshes.remove(me, do_unlink=True)
         except Exception:
             pass
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

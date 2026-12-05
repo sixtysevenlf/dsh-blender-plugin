@@ -15,7 +15,7 @@ API 挂 K.api('workflow.presets')；工具入口 blender_op。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy
 import json
@@ -55,13 +55,13 @@ def _path(name):
 def p_save(name, data, kind="generic", tags=None, note="", mapping=None, overwrite=True):
     p = _path(name)
     if os.path.isfile(p) and not overwrite:
-        return _j({"ok": False, "error": "配方已存在（overwrite=false）", "name": str(name)})
+        return _dump({"ok": False, "error": "配方已存在（overwrite=false）", "name": str(name)})
     rec = {"name": str(name), "kind": str(kind), "tags": list(tags or []), "note": str(note),
            "data": data, "mapping": mapping or {}, "version": PRESET_VERSION,
            "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     with open(p, "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False, indent=1)
-    return _j({"ok": True, "name": rec["name"], "kind": rec["kind"], "keys": len(data or {}), "path": p, "bytes": os.path.getsize(p)})
+    return _dump({"ok": True, "name": rec["name"], "kind": rec["kind"], "keys": len(data or {}), "path": p, "bytes": os.path.getsize(p)})
 
 
 def _load(name):
@@ -90,20 +90,20 @@ def p_list(kind=None, tag=None):
             continue
         out.append({"name": r.get("name"), "kind": r.get("kind"), "tags": r.get("tags"),
                     "keys": len(r.get("data") or {}), "note": r.get("note"), "created": r.get("created")})
-    return _j({"ok": True, "count": len(out), "presets": out, "dir": _dir()})
+    return _dump({"ok": True, "count": len(out), "presets": out, "dir": _dir()})
 
 
 def p_get(name):
     r = _load(name)
-    return _j({"ok": bool(r), "preset": r}) if r else _j({"ok": False, "error": "没有这个配方: %s" % name, "dir": _dir()})
+    return _dump({"ok": bool(r), "preset": r}) if r else _dump({"ok": False, "error": "没有这个配方: %s" % name, "dir": _dir()})
 
 
 def p_delete(name):
     p = _path(name)
     if os.path.isfile(p):
         os.remove(p)
-        return _j({"ok": True, "deleted": str(name)})
-    return _j({"ok": False, "error": "没有这个配方: %s" % name})
+        return _dump({"ok": True, "deleted": str(name)})
+    return _dump({"ok": False, "error": "没有这个配方: %s" % name})
 
 
 def _get_path(root, path):
@@ -146,7 +146,7 @@ def _set_path(root, path, value):
 def p_apply(name, targets=None, dry_run=False):
     r = _load(name)
     if not r:
-        return _j({"ok": False, "error": "没有这个配方: %s" % name})
+        return _dump({"ok": False, "error": "没有这个配方: %s" % name})
     data = dict(r.get("data") or {})
     for k, v in (r.get("mapping") or {}).items():
         if k in data:
@@ -194,7 +194,7 @@ def p_apply(name, targets=None, dry_run=False):
             report["skipped"].append({"target": t, "why": "无法识别的 target（用 MAT:名 / OBJ:名 / SCENE）"})
     if not tgts:
         bpy.context.view_layer.update()
-    return _j({"ok": True, "preset": r.get("name"), "dry_run": True if not tgts else bool(dry_run),
+    return _dump({"ok": True, "preset": r.get("name"), "dry_run": True if not tgts else bool(dry_run),
                "keys": list(data), "targets": tgts, "report": report,
                "note": "未给 targets 时只预览；给了 targets 就实际写入（可用 dry_run=true 只校验路径）"})
 
@@ -213,7 +213,7 @@ def p_export(names=None, path=None):
     dst = path or os.path.join(exp, "presets_bundle_%s.json" % time.strftime("%Y%m%d_%H%M%S"))
     with open(dst, "w", encoding="utf-8") as f:
         json.dump({"bundle": picked, "count": len(picked), "version": PRESET_VERSION}, f, ensure_ascii=False, indent=1)
-    return _j({"ok": True, "count": len(picked), "path": dst, "bytes": os.path.getsize(dst)})
+    return _dump({"ok": True, "count": len(picked), "path": dst, "bytes": os.path.getsize(dst)})
 
 
 def p_import(path, overwrite=False):
@@ -232,7 +232,7 @@ def p_import(path, overwrite=False):
         with open(dst, "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
         added.append(nm)
-    return _j({"ok": True, "added": added, "skipped": skipped, "dir": _dir()})
+    return _dump({"ok": True, "added": added, "skipped": skipped, "dir": _dir()})
 
 
 # ---------------------------------------------------------------- v0.8.10：玻璃 / 光学配方
@@ -355,11 +355,11 @@ def preset_glass(targets=None, ior=1.45, transmission=1.0, roughness=0.03, alpha
     if not rep["materials"]:
         rep["ok"] = False
         rep["error"] = "没有可应用的材质（检查 targets 或场景里是否有材质）"
-    return _j(rep)
+    return _dump(rep)
 
 
 def p_help():
-    return _j({"version": PRESET_VERSION, "dir": _dir(),
+    return _dump({"version": PRESET_VERSION, "dir": _dir(),
                "ops": {"save": "save(name, data, kind, tags, note, mapping, overwrite=true)",
                        "list": "list(kind=None, tag=None)", "get": "get(name)", "delete": "delete(name)",
                        "apply": "apply(name, targets=[MAT:x/OBJ:y/SCENE], dry_run=false)",
@@ -380,12 +380,12 @@ def p_dispatch(op, args=None):
     fn = {"save": p_save, "list": p_list, "get": p_get, "delete": p_delete, "apply": p_apply,
           "export": p_export, "import": p_import, "glass": preset_glass, "help": p_help}.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown preset op", "op": op,
+        return _dump({"ok": False, "error": "unknown preset op", "op": op,
                    "ops": ["save", "list", "get", "delete", "apply", "export", "import", "glass", "help"]})
     try:
         return fn(**(args or {}))
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(args or {}), "sig": p_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(args or {}), "sig": p_help()})
 
 
 import sys as _sys
@@ -423,9 +423,9 @@ def p_selftest():
         ev["value_applied"] = abs(loc[0] - 1.0) < 1e-4 and abs(loc[2] - 3.0) < 1e-4
         _d(p_delete(pn))
         ev["deleted"] = True
-        return _j({"ok": all(x is True for x in ev.values()), "evidence": ev, "loc": [round(float(q), 3) for q in loc]})
+        return _dump({"ok": all(x is True for x in ev.values()), "evidence": ev, "loc": [round(float(q), 3) for q in loc]})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         o = bpy.data.objects.get(nm)
         if o is not None:
@@ -442,3 +442,4 @@ API = api({"version": PRESET_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch,
                 "import": p_import, "glass": preset_glass, "help": p_help,
                 "selftest": p_selftest})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

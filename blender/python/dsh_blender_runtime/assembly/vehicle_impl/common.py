@@ -137,7 +137,7 @@ def vehicle_package(spec=None, **kw):
          "verdict": "pass" if 0.15 * sp["wheel_r_mm"] <= sp["ride_mm"] <= 0.60 * sp["wheel_r_mm"] else "fail"},
     ]
     failed = [r["metric"] for r in rows if r["verdict"] == "fail"]
-    return _j({"ok": not failed, "verdict": ("pass" if not failed else "fail"), "type": t, "rows": rows,
+    return _dump({"ok": not failed, "verdict": ("pass" if not failed else "fail"), "type": t, "rows": rows,
                "failed": failed, "spec_echo": {k: sp[k] for k in ("length_mm", "width_mm", "height_mm", "wheelbase_mm", "wheel_r_mm")},
                "note": "比例门只读数字：先过它再去建壳；再多的表面细节也救不了错的比例"})
 
@@ -257,3 +257,5 @@ def _section(sp, x, n=16):
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

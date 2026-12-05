@@ -68,7 +68,7 @@ def audit_gate_selftest():
         }
         bad = [k for k, v in clauses.items() if not v]
         ok = not bad
-        return _j({"ok": bool(ok), "failed_clauses": bad,
+        return _dump({"ok": bool(ok), "failed_clauses": bad,
                    "floaters_slim": [{"rank": f["rank"], "bbox_min": f["bbox_min"], "bbox_max": f["bbox_max"],
                                       "bbox_micro": f["bbox_micro"], "mesh_confirmed": f["mesh_confirmed"],
                                       "gap_mm": f["gap_mm"], "true_gap_units": f["true_gap_units"],
@@ -95,7 +95,7 @@ def audit_gate_selftest():
                              "bbox_delta.moved_mm 报中心距；非均匀缩放 chamfer>0.03（band=strong）；grid 口径 ≥ BVH 口径"})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]),
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]),
                    "traceback": traceback.format_exc()[-800:]})
     finally:
         for ob in made:
@@ -106,7 +106,7 @@ def audit_gate_selftest():
 
 
 def audit_help():
-    return _j({"version": AUDIT_VERSION,
+    return _dump({"version": AUDIT_VERSION,
                "ops": {"mesh": "audit_mesh(objects|scope, envelope, eps_area, self_intersect)",
                        "scene": "audit_scene(envelope, limit)",
                        "duplicates": "audit_duplicates()",
@@ -169,7 +169,7 @@ def audit_dispatch(op, args=None):
            "gate_selftest": audit_gate_selftest}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown audit op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown audit op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except TypeError as e:
@@ -191,7 +191,7 @@ def audit_dispatch(op, args=None):
                 "K.api('workflow.audit')(\"mesh\", {...}) 同口径）。"
                 % (op, "/".join(bad), " / ".join("audit_" + t for t in takes_file)))
             out["file_arg_ops"] = takes_file
-        return _j(out)
+        return _dump(out)
 
 
 api = _KIT.api  # 2.6 declaration factory
@@ -203,3 +203,5 @@ API = api({"version": AUDIT_VERSION, "dispatch": audit_dispatch, "mesh": audit_m
                             "overlap": audit_overlap, "interference": audit_interference,
                             "selftest": audit_selftest, "gate_selftest": audit_gate_selftest,
                             "help": audit_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

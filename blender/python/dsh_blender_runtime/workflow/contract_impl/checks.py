@@ -12,7 +12,7 @@ def c_register_component(cid, objects=None, tags=None, note=""):
     st["components"][str(cid)] = {"objects": list(objects or []), "tags": list(tags or []),
                                   "note": str(note), "missing_objects": miss, "registered": _now()}
     _log("register_component", {"id": cid, "objects": objects, "missing": miss})
-    return _j({"ok": True, "id": cid, "objects": objects, "missing_objects": miss})
+    return _dump({"ok": True, "id": cid, "objects": objects, "missing_objects": miss})
 
 
 def c_register_connection(cid, a, b, candidates=None, params=None, forbidden=None,
@@ -20,7 +20,7 @@ def c_register_connection(cid, a, b, candidates=None, params=None, forbidden=Non
     st = _store()
     for side, name in (("a", a), ("b", b)):
         if name not in st["components"]:
-            return _j({"ok": False, "error": "组件未注册: %s" % name, "side": side})
+            return _dump({"ok": False, "error": "组件未注册: %s" % name, "side": side})
     st["connections"][str(cid)] = {
         "a": str(a), "b": str(b),
         "candidates": list(candidates or []),
@@ -33,7 +33,7 @@ def c_register_connection(cid, a, b, candidates=None, params=None, forbidden=Non
         "verdict": None, "history": [], "registered": _now(),
     }
     _log("register_connection", {"id": cid, "a": a, "b": b, "candidates": candidates, "status": status})
-    return _j({"ok": True, "id": cid, "status": status, "forbidden": list(forbidden or [])})
+    return _dump({"ok": True, "id": cid, "status": status, "forbidden": list(forbidden or [])})
 
 
 def c_register_envelope(eid, mn, mx, scope=None, note=""):
@@ -41,7 +41,7 @@ def c_register_envelope(eid, mn, mx, scope=None, note=""):
     st["envelopes"][str(eid)] = {"min": list(mn), "max": list(mx), "scope": list(scope or []),
                                  "note": str(note), "registered": _now()}
     _log("register_envelope", {"id": eid, "min": mn, "max": mx, "scope": scope})
-    return _j({"ok": True, "id": eid})
+    return _dump({"ok": True, "id": eid})
 
 
 
@@ -68,7 +68,7 @@ def c_check_envelope(eid=None):
             if over:
                 bad.append({"name": ob.name, "out_of_envelope": over})
         out.append({"id": i, "scope": env["scope"], "violations": len(bad), "objects": bad[:50]})
-    return _j({"ok": True, "envelopes": out})
+    return _dump({"ok": True, "envelopes": out})
 
 
 def c_check_interference(scope=None, use_bvh=True, limit=400, include_hidden=False):
@@ -78,7 +78,7 @@ def c_check_interference(scope=None, use_bvh=True, limit=400, include_hidden=Fal
     objs = _scope_objects(scope, include_hidden)
     n = len(objs)
     if n == 0:
-        return _j({"ok": True, "objects": 0, "pairs": 0, "ms": 0})
+        return _dump({"ok": True, "objects": 0, "pairs": 0, "ms": 0})
     mn = np.empty((n, 3)); mx = np.empty((n, 3))
     for i, ob in enumerate(objs):
         (a, b) = _bbox(ob)
@@ -115,7 +115,7 @@ def c_check_interference(scope=None, use_bvh=True, limit=400, include_hidden=Fal
                 hit.append([objs[i].name, objs[j].name])
         refined = hit
     t_bvh = time.perf_counter() - t2
-    return _j({"ok": True, "objects": n, "pairs_aabb": len(cand),
+    return _dump({"ok": True, "objects": n, "pairs_aabb": len(cand),
                "pairs_bvh": (len(refined) if refined is not None else None),
                "bvh_tested": min(len(cand), limit),
                "bbox_ms": round(t_box * 1000, 1), "sweep_ms": round(t_sweep * 1000, 1),
@@ -139,10 +139,10 @@ def c_check_interface(conn_id, mesh=True, samples=1500):
     st = _store()
     conn = st["connections"].get(str(conn_id))
     if not conn:
-        return _j({"ok": False, "error": "连接未注册: %s" % conn_id})
+        return _dump({"ok": False, "error": "连接未注册: %s" % conn_id})
     A = _component_objects(conn["a"]); B = _component_objects(conn["b"])
     if not A or not B:
-        return _j({"ok": False, "error": "组件没有对象", "a": len(A), "b": len(B)})
+        return _dump({"ok": False, "error": "组件没有对象", "a": len(A), "b": len(B)})
     def union(obs):
         bs = [_bbox(o) for o in obs]
         return ([min(b[0][k] for b in bs) for k in range(3)], [max(b[1][k] for b in bs) for k in range(3)])
@@ -162,20 +162,20 @@ def c_check_interface(conn_id, mesh=True, samples=1500):
     # --- 新增：网格级量测（老字段一个不动；这一块只做加法） ---
     if not mesh:
         out["mesh"] = {"skipped": True, "why": "mesh=False（只要 bbox 口径粗筛）"}
-        return _j(out)
+        return _dump(out)
     AM = [o for o in A if o.type == "MESH"]
     BM = [o for o in B if o.type == "MESH"]
     if not AM or not BM:
         out["mesh"] = {"skipped": True, "why": "两端之一没有 MESH 对象 → 量不了（不给假数）"}
-        return _j(out)
+        return _dump(out)
     mdA, mdB = _mesh_data(AM), _mesh_data(BM)
     if mdA is None or mdB is None or mdA["tris_n"] == 0 or mdB["tris_n"] == 0:
         out["mesh"] = {"skipped": True, "why": "求值后没有三角面 → 量不了"}
-        return _j(out)
+        return _dump(out)
     if MATE_MAX_TRIS > 0 and (mdA["tris_n"] > MATE_MAX_TRIS or mdB["tris_n"] > MATE_MAX_TRIS):
         out["mesh"] = {"skipped": True, "why": "网格过大（%d/%d 面 > %d）→ 不判，绝不读成已通过"
                        % (mdA["tris_n"], mdB["tris_n"], MATE_MAX_TRIS)}
-        return _j(out)
+        return _dump(out)
     import numpy as np
     _m_per_unit, mm_per_unit = _units()
     diag_m, _lo, _hi = _tris_diagonal(np.concatenate([mdA["tris"], mdB["tris"]], axis=0))
@@ -185,7 +185,7 @@ def c_check_interface(conn_id, mesh=True, samples=1500):
     PB = _sample_surface(mdB["tris"], n)
     if PA is None or PB is None:
         out["mesh"] = {"skipped": True, "why": "零面积网格，采样失败"}
-        return _j(out)
+        return _dump(out)
     meas = _mate_measure(mdA, mdB, mm_per_unit, PA, PB, contact_max_m)
     out["units"] = _units_block(_m_per_unit, mm_per_unit)
     out["mesh"] = {"skipped": False, "units_rule": "所有 *_mm = Blender 单位 × mm_per_unit",
@@ -202,7 +202,7 @@ def c_check_interface(conn_id, mesh=True, samples=1500):
                    "verdict_hint": _iface_hint(meas["contact"], meas["gap"], meas["penetration"]),
                    "next": "要判三态（supported/refuted/unresolved）用 mate_check(conn_id, fit=...)；"
                            "本块只报实测数字"}
-    return _j(out)
+    return _dump(out)
 
 
 # ---------------------------------------------------------------- 门控
@@ -212,7 +212,7 @@ def c_destructive_guard(op, targets=None, conn_ids=None):
     st = _store()
     op = str(op)
     if op not in DESTRUCTIVE_OPS:
-        return _j({"ok": True, "allowed": True, "op": op, "reason": "非破坏性操作，不拦"})
+        return _dump({"ok": True, "allowed": True, "op": op, "reason": "非破坏性操作，不拦"})
     targets = list(targets or [])
     ids = [str(x) for x in (conn_ids or list(st["connections"]))]
     hits = []
@@ -228,9 +228,10 @@ def c_destructive_guard(op, targets=None, conn_ids=None):
             hits.append({"connection": cid, "a": conn["a"], "b": conn["b"], "status": conn.get("status"),
                          "forbidden_listed": bool(forbidden), "touched": touched})
     if hits:
-        return _j({"ok": False, "allowed": False, "op": op,
+        return _dump({"ok": False, "allowed": False, "op": op,
                    "code": "Unsupported Destructive Merge" if op in ("boolean_union", "weld", "merge", "join") else "Forbidden Destructive Op",
                    "reason": "目标涉及未判别的连接或该连接显式禁止该操作；先按 cookbook 判定（probe/explain）再来做",
                    "blocked_by": hits})
-    return _j({"ok": True, "allowed": True, "op": op, "reason": "没有未判别连接涉及该操作"})
+    return _dump({"ok": True, "allowed": True, "op": op, "reason": "没有未判别连接涉及该操作"})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

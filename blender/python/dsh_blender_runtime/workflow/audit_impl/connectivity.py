@@ -354,7 +354,7 @@ def audit_connectivity(objects=None, scope=None, include_hidden=False, visible_f
         # 在 BVH_MAX_TRIS 之内，于是拿得回 mesh(BVH) 级结论，而不是一句"降级"。
         objs0, missing0, err0 = _pick(objects, scope)
         if err0:
-            return _j({"ok": False, "error": err0, "missing": missing0})
+            return _dump({"ok": False, "error": err0, "missing": missing0})
         rows = []
         for ob in objs0:
             if ob.type != "MESH":
@@ -370,7 +370,7 @@ def audit_connectivity(objects=None, scope=None, include_hidden=False, visible_f
                          "real_floaters": g.get("real_floater_count"),
                          "reason": (g.get("reason") or "")[:200]})
         if not rows:
-            return _j({"ok": False, "error": "范围内没有 mesh 对象", "missing": missing0})
+            return _dump({"ok": False, "error": "范围内没有 mesh 对象", "missing": missing0})
         states = [r["state"] for r in rows]
         verdict = ("fail" if "fail" in states else ("degraded" if any(x != "pass" for x in states) else "pass"))
         payload = {"ok": verdict == "pass", "verdict": verdict, "per_object": True, "count": len(rows),
@@ -380,7 +380,7 @@ def audit_connectivity(objects=None, scope=None, include_hidden=False, visible_f
                    "note": "逐对象复核：整体面数超 BVH 上限时用它；verdict 三态，degraded ≠ 通过"}
         if verdict == "degraded":
             payload["warn"] = "DEGRADED ≠ 通过：有对象未给出通过结论（看 objects[].reason）"
-        return _j(payload)
+        return _dump(payload)
     S = _objs_with_optional_file(objects, scope, include_hidden, file)
     objs, missing, err, name_of = S["objs"], S["missing"], S["err"], S["name_of"]
     try:
@@ -440,7 +440,7 @@ def audit_connectivity(objects=None, scope=None, include_hidden=False, visible_f
         res = _exc_body(e, "connectivity")
     finally:
         crep = S["cleanup"]() if S.get("cleanup") else None
-    return _j(_file_extras(res, S, crep))
+    return _dump(_file_extras(res, S, crep))
 
 
 def _verdict_of(ok, state):
@@ -562,4 +562,6 @@ def audit_gate(objects=None, scope=None, include_hidden=False, envelope=None, vi
         res = _exc_body(e, "gate")
     finally:
         crep = S["cleanup"]() if S.get("cleanup") else None
-    return _j(_file_extras(res, S, crep))
+    return _dump(_file_extras(res, S, crep))
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

@@ -903,24 +903,24 @@ def asm_repair(manifest=None, scope=None, objects=None, spec=None, dry_run=True,
     expected = _repair_expected(before, plan, blocked)
     counts_line = _repair_counts_line(before)
     if dry_run:
-        return _j(_receipt(_repair_dry_payload(ctx, params, plan, blocked, expected, counts_line), t0))
+        return _dump(_receipt(_repair_dry_payload(ctx, params, plan, blocked, expected, counts_line), t0))
     if cfg["pol"] == "manual":
-        return _j(_receipt(_repair_manual_payload(ctx, params, plan, blocked, expected), t0))
+        return _dump(_receipt(_repair_manual_payload(ctx, params, plan, blocked, expected), t0))
     # ---------------- 执行 ----------------
     bool_exec = bool(allow_boolean) and cfg["pol"] != "manual"
     if not plan:
-        return _j(_receipt(_repair_no_plan_payload(ctx, params, blocked), t0))
+        return _dump(_receipt(_repair_no_plan_payload(ctx, params, blocked), t0))
     snap, snap_ok, serr = _repair_snapshot(snapshot)
     if serr:
         return _err(serr)
     plan, blocked = _repair_guard_subtract(plan, blocked, snap_ok)
     if not plan:
-        return _j(_receipt(_repair_blocked_all_payload(ctx, params, blocked, snap), t0))
+        return _dump(_receipt(_repair_blocked_all_payload(ctx, params, blocked, snap), t0))
     objs = {str(o.name): o for o in ctx["objects"]}
     cur_scan, applied, blocked, rounds, md_errors = _repair_exec_loop(
         scan, plan, objs, names, m, spec, cfg["rounds_cap"], bool_exec,
         mmu, cfg["mv"], cfg["cm"], allow_boolean, cfg["pol"], cfg["pol_explicit"], blocked, md_errors)
-    return _j(_receipt(_repair_final_payload(ctx, params, plan, applied, blocked, cur_scan, rounds,
+    return _dump(_receipt(_repair_final_payload(ctx, params, plan, applied, blocked, cur_scan, rounds,
                                              snap, counts_line, md_errors), t0))
 
 
@@ -980,7 +980,7 @@ def fix_interference(a=None, b=None, plan_only=True, manifest=None, scope=None, 
     if not isinstance(res, dict):
         return _err("asm_repair 回执异常（不是 dict）")
     if not res.get("ok"):
-        return _j(res)
+        return _dump(res)
     if want:
         res["plan"] = [r for r in (res.get("plan") or []) if want & _repair_touched(r)]
         res["blocked"] = [r for r in (res.get("blocked") or []) if want & _repair_touched(r)]
@@ -992,4 +992,6 @@ def fix_interference(a=None, b=None, plan_only=True, manifest=None, scope=None, 
     res["planner"] = "fix_interference"
     res["readonly"] = True
     res["executor"] = "fix_clash（asm_repair，dry_run=false）"
-    return _j(_receipt(res, t0))
+    return _dump(_receipt(res, t0))
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

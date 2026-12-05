@@ -24,7 +24,7 @@ def motion_status():
                                "restored_ok": (v.get("measured") or {}).get("restored_ok"),
                                "t": (v.get("measured") or {}).get("t")} if v.get("measured") else None),
                  "warnings": v.get("warnings") or []}
-    return _j({"ok": True, "op": "status", "version": MOTION_VERSION,
+    return _dump({"ok": True, "op": "status", "version": MOTION_VERSION,
                "joints": js, "joint_count": len(js),
                "verdict_counts": counts,
                "exports": st["exports"], "export_count": len(st["exports"]),
@@ -35,7 +35,7 @@ def motion_status():
 
 
 def motion_help():
-    return _j({
+    return _dump({
         "version": MOTION_VERSION,
         "ops": {
             "joint": "motion_joint(jid, parent, child, kind='revolute', axis=None, anchor=None, limits=None, "
@@ -76,3 +76,5 @@ def motion_help():
             "USDA 是最小可用 ASCII，不是完整 UsdPhysics schema",
         ],
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

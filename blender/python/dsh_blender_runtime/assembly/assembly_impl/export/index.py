@@ -44,7 +44,7 @@ def asm_export(manifest=None, scope=None, objects=None, out_dir=None, name="asse
     ctx["m"] = m
     fail_body, merge_rec = _asm_merge_stage(ctx)
     if fail_body is not None:
-        return _j(_receipt(fail_body, t0))
+        return _dump(_receipt(fail_body, t0))
     ctx["merge_rec"] = merge_rec
     err, ctx = _asm_resolve_targets(ctx)
     if err:
@@ -56,10 +56,12 @@ def asm_export(manifest=None, scope=None, objects=None, out_dir=None, name="asse
         planned["blend"] = ctx["merge_out_blend"]
     ctx["planned"] = planned
     if flags["dry_run"]:
-        return _j(_receipt(_asm_planned_body(ctx), t0))
+        return _dump(_receipt(_asm_planned_body(ctx), t0))
     err, ctx = _asm_export_all(ctx)
     if err:
         return err
     ctx = _asm_manifest_write(ctx)
     ctx = _asm_ledger_stage(ctx)
-    return _j(_receipt(_asm_final_body(ctx), t0))
+    return _dump(_receipt(_asm_final_body(ctx), t0))
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

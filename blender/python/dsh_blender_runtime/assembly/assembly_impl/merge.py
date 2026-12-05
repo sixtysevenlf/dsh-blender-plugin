@@ -198,7 +198,7 @@ def _asm_merge_p2(st):
                  "outputs": {"out_blend": _path(out_blend) if out_blend else None, "written": False},
                  "gate": "skipped_dry_run",
                  "note": "dry_run：只回计划（append 顺序/目标对象名/变换），不 append、不写盘、不跑 gate"}
-            return _j(_receipt(d, t0))
+            return _dump(_receipt(d, t0))
         if not out_blend:
             return _err("dry_run=false 必须给 out_blend（合并结果要落盘）")
         snap = None
@@ -271,7 +271,7 @@ def _asm_merge_p3(st):
                                strict=bool(strict), include_hidden=include_hidden)
                 gate_rec = json.loads(raw) if isinstance(raw, str) else raw
                 if not isinstance(gate_rec, dict) or gate_rec.get("verdict") != "pass":
-                    return _j(_receipt({
+                    return _dump(_receipt({
                         "ok": False, "verdict": (gate_rec or {}).get("verdict") if isinstance(gate_rec, dict) else "unresolved",
                         "stage": "gate", "saved": False, "dry_run": False,
                         "error": "合并结果没通过 gate ⇒ 不写盘（失败不保存）",
@@ -302,12 +302,12 @@ def _asm_merge_p3(st):
             try:
                 _write_json(rec_path, receipt)
             except Exception as e:
-                return _j(_receipt({"ok": False, "verdict": "pass", "stage": "receipt",
+                return _dump(_receipt({"ok": False, "verdict": "pass", "stage": "receipt",
                                     "error": "blend 已保存但 merge_receipt.json 写失败: %s: %s"
                                              % (type(e).__name__, str(e)[:160]),
                                     "outputs": {"blend": p_out, "md5": blend_md5, "receipt": rec_path},
                                     "gate": gate_rec}, t0))
-            return _j(_receipt({"ok": True, "verdict": "pass", "dry_run": False, "stage": "done",
+            return _dump(_receipt({"ok": True, "verdict": "pass", "dry_run": False, "stage": "done",
                                 "manifest_md5": mdig, "merged": merged,
                                 "objects_total": len(merged), "order": [p["part"] for p in plan],
                                 "transform_policy": policy, "interfaces": {"snap": snap_notes},
@@ -320,7 +320,7 @@ def _asm_merge_p3(st):
         except Exception as e:
             removed = _merge_cleanup(added_objs)
             import traceback
-            return _j(_receipt({"ok": False, "stage": "append_or_merge",
+            return _dump(_receipt({"ok": False, "stage": "append_or_merge",
                                 "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                                 "cleaned_objects": removed, "snapshot": snap,
                                 "traceback": traceback.format_exc()[-600:],
@@ -341,3 +341,5 @@ def asm_merge(manifest=None, out_blend=None, dry_run=True, transform_policy="man
         _r = _fn_(st)
         if _r is not None:
             return _r
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

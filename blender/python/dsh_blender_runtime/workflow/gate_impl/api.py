@@ -24,7 +24,7 @@ def gate_preflight():
             for name in ("dsh_audit_api", "dsh_assembly_api", "dsh_qc_api", "dsh_gate_api",
                          "dsh_txn_api", "dsh_deliver_api", "dsh_blockout_api", "dsh_img_api"):
                 available.append(name.replace("dsh_", "").replace("_api", ""))
-        return _j({
+        return _dump({
             "ok": True, "op": "preflight", "version": GATE_VERSION,
             "scene": str(getattr(sc, "name", "")), "file": str(bpy.data.filepath or ""),
             "units": {"system": str(getattr(sc.unit_settings, "system", "")),
@@ -41,7 +41,7 @@ def gate_preflight():
             "next": "gate_checkpoint → 建模/修复 → gate_run 或 gate_deliver",
         })
     except Exception as e:
-        return _j({"ok": False, "op": "preflight", "error": "%s: %s" % (type(e).__name__, str(e)[:240])})
+        return _dump({"ok": False, "op": "preflight", "error": "%s: %s" % (type(e).__name__, str(e)[:240])})
 
 
 def gate_checkpoint(label=None, note=""):
@@ -50,7 +50,7 @@ def gate_checkpoint(label=None, note=""):
     try:
         api = K.api("workflow.txn")
     except Exception as e:
-        return _j({"ok": False, "op": "checkpoint",
+        return _dump({"ok": False, "op": "checkpoint",
                    "error": "K.api(\"workflow.txn\") 不可用：%s" % str(e)[:160],
                    "hint": "headless 预热：preload=\"workflow.txn\"（或先跑 blender_session）"})
     try:
@@ -58,12 +58,12 @@ def gate_checkpoint(label=None, note=""):
         if isinstance(r, str):
             r = json.loads(r)
         if not isinstance(r, dict):
-            return _j({"ok": False, "op": "checkpoint", "error": "txn.snapshot 返回类型异常"})
+            return _dump({"ok": False, "op": "checkpoint", "error": "txn.snapshot 返回类型异常"})
         r["op"] = "checkpoint"
         r["hint"] = "拓扑类改动前拿到这个 snapshot；失败时可 blender_session(action='txn', op='restore', label=…)"
-        return _j(r)
+        return _dump(r)
     except Exception as e:
-        return _j({"ok": False, "op": "checkpoint", "error": "%s: %s" % (type(e).__name__, str(e)[:240])})
+        return _dump({"ok": False, "op": "checkpoint", "error": "%s: %s" % (type(e).__name__, str(e)[:240])})
 
 
 def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
@@ -75,7 +75,7 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
     但本 op 是给弱模型/交付流程的一键强制路径。
     """
     if force and not str(reason or "").strip():
-        return _j({"ok": False, "op": "deliver", "blocked": True,
+        return _dump({"ok": False, "op": "deliver", "blocked": True,
                    "error": "force=true 必须给 reason（写进回执，供审计）"})
     gate_spec = {"spec": spec, "spec_path": spec_path, "preset": preset, "overrides": overrides}
     try:
@@ -83,19 +83,19 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
         if isinstance(gr, str):
             gr = json.loads(gr)
     except Exception as e:
-        return _j({"ok": False, "op": "deliver", "blocked": True,
+        return _dump({"ok": False, "op": "deliver", "blocked": True,
                    "error": "gate_run 失败：%s: %s" % (type(e).__name__, str(e)[:240])})
     verdict = (gr or {}).get("verdict")
     pass_ok = (verdict == "pass") or (allow_degraded and verdict == "degraded") or bool(force)
     if not pass_ok:
-        return _j({"ok": False, "op": "deliver", "blocked": True, "verdict": verdict,
+        return _dump({"ok": False, "op": "deliver", "blocked": True, "verdict": verdict,
                    "gate": gr,
                    "error": "门未通过（verdict=%s）：不导出" % verdict,
                    "hint": "看 gate.failed/degraded/skipped；要降级交付显式 allow_degraded=true；真要强导必须 force=true+reason"})
     try:
         api = K.api("export.deliver")
     except Exception as e:
-        return _j({"ok": False, "op": "deliver", "verdict": verdict,
+        return _dump({"ok": False, "op": "deliver", "verdict": verdict,
                    "error": "K.api(\"export.deliver\") 不可用：%s" % str(e)[:160],
                    "hint": "headless 预热：preload=\"export.deliver\""})
     try:
@@ -104,7 +104,7 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
         if isinstance(dr, str):
             dr = json.loads(dr)
     except Exception as e:
-        return _j({"ok": False, "op": "deliver", "verdict": verdict,
+        return _dump({"ok": False, "op": "deliver", "verdict": verdict,
                    "error": "deliver_export 失败：%s: %s" % (type(e).__name__, str(e)[:240]), "gate": gr})
     out = {"ok": bool(dr.get("ok") is not False), "op": "deliver", "verdict": verdict,
            "gate": gr, "delivery": dr,
@@ -119,7 +119,7 @@ def gate_deliver(dir=None, objects=None, scope=None, name="model", fmt="obj",
         except Exception as e:
             out["verification"] = {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200])}
             out["ok"] = False
-    return _j(out)
+    return _dump(out)
 
 
 def gate_dispatch(op, args_json):
@@ -128,7 +128,7 @@ def gate_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -138,24 +138,24 @@ def gate_dispatch(op, args_json):
     try:
         kw = _KIT.resolve_refs(kw)   # 单步调用也支持 "@工件"
     except KeyError as e:
-        return _j({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
+        return _dump({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
     ops = {"plan": gate_plan, "run": gate_run, "selftest": gate_selftest, "help": gate_help,
            "preflight": gate_preflight, "checkpoint": gate_checkpoint, "deliver": gate_deliver}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown gate op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown gate op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op,
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op,
                    "help": gate_help() if op not in ("help",) else None})
 
 
@@ -163,3 +163,5 @@ api = _KIT.api  # 2.6 declaration factory
 API = api({"version": GATE_VERSION, "dispatch": gate_dispatch, "plan": gate_plan,
                 "run": gate_run, "selftest": gate_selftest, "help": gate_help,
                 "preflight": gate_preflight, "checkpoint": gate_checkpoint, "deliver": gate_deliver})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

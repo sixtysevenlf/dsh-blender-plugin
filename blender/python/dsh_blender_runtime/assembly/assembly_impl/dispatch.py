@@ -23,7 +23,7 @@ def _asm_dispatch(op, args_json=None):
     try:
         kw = _KIT.resolve_refs(kw)
     except KeyError as e:
-        return _j({"ok": False, "error": "引用解析失败: %s" % str(e)[:160], "op": op})
+        return _dump({"ok": False, "error": "引用解析失败: %s" % str(e)[:160], "op": op})
     name = str(op or "").strip()
     key = _ALIASES.get(name, name)
     fn = _OPS.get(key)
@@ -33,7 +33,7 @@ def _asm_dispatch(op, args_json=None):
             cand = difflib.get_close_matches(key, sorted(set(_OPS)), n=3, cutoff=0.4)
         except Exception:
             cand = []
-        return _j({"ok": False, "error": "unknown assembly op", "op": name,
+        return _dump({"ok": False, "error": "unknown assembly op", "op": name,
                    "ops": sorted(set(_OPS)), "aliases": _ALIASES, "did_you_mean": cand})
     import inspect
     try:
@@ -43,19 +43,21 @@ def _asm_dispatch(op, args_json=None):
     if allowed is not None:
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": name,
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": name,
                        "allowed": sorted(allowed)})
     try:
         out = fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:220], "op": name,
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:220], "op": name,
                    "allowed": sorted(allowed or [])})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                    "op": name, "traceback": traceback.format_exc()[-600:]})
-    return out if isinstance(out, str) else _j(out)
+    return out if isinstance(out, str) else _dump(out)
 
 
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": ASSEMBLY_VERSION, "dispatch": _asm_dispatch, **_OPS})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

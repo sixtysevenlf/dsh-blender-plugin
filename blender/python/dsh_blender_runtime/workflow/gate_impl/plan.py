@@ -8,7 +8,7 @@ def _load_spec(spec=None, spec_path=None, preset=None):
         key = str(preset)
         if key not in PRESETS:
             raise ValueError("未知 preset：%s（允许 %s）" % (preset, sorted(PRESETS)))
-        raw = _j(PRESETS[key])
+        raw = _dump(PRESETS[key])
         return json.loads(raw), "preset:" + key, _md5_text(raw)
     if spec_path:
         p = str(spec_path)
@@ -33,7 +33,7 @@ def _load_spec(spec=None, spec_path=None, preset=None):
             data = json.loads(text)
         return data, "file:" + wsl, _md5_text(text)
     if isinstance(spec, dict):
-        raw = _j(spec)
+        raw = _dump(spec)
         return json.loads(raw), "inline", _md5_text(raw)
     raise ValueError("要给 spec=<dict> 或 spec_path=<.json/.py> 或 preset=<名字>")
 
@@ -110,7 +110,7 @@ def _collect_echo(receipt, paths):
             out[str(p)] = "<缺该字段>"
             continue
         try:
-            s = _j(v)
+            s = _dump(v)
         except Exception:
             s = None
         out[str(p)] = v if (s is not None and len(s) <= 300) else "<字段过大，见 detail>"
@@ -354,11 +354,11 @@ def gate_plan(spec=None, spec_path=None, preset=None):
                      "skip_if_missing": g["skip_if_missing"] or None,
                      "degrade_if": g["degrade_if"] or None, "echo": g["echo"] or None,
                      "module": OP_MAP[g["op"]][0].replace("dsh_", "").replace("_api", "")})
-    return _j({"ok": True, "name": sp["name"], "units": sp["units"], "tolerance_mm": sp["tolerance_mm"],
+    return _dump({"ok": True, "name": sp["name"], "units": sp["units"], "tolerance_mm": sp["tolerance_mm"],
                "spec_source": src, "spec_md5": md5, "gate_count": len(rows), "gates": rows,
                "presets": sorted(PRESETS),
                "note": "gate_run 才真跑；verdict 三态（pass/fail/degraded），ok 只在 pass 时为 true；"
                        "声明 skip_if_missing 的门在「这些键一个都没给」时记 skipped（未跑；v3 起 skipped 会把"
                        "顶层压成 degraded —— 跳过 ≠ 通过）；degrade_if 命中 ⇒ 该门 degraded（证据不可信）"})
 
-
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

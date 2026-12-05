@@ -67,11 +67,11 @@ def asm_selftest():
         g_bad = json.loads(asm_gate(objects=[]))
         ev["gate_bad_input_okfalse"] = g_bad.get("ok") is False
         ok = all(v is True for k, v in ev.items() if k not in ("merge_order", "merge_target_names"))
-        return _j({"ok": bool(ok), "version": ASSEMBLY_VERSION, "evidence": ev,
+        return _dump({"ok": bool(ok), "version": ASSEMBLY_VERSION, "evidence": ev,
                    "ms": int((time.perf_counter() - t0) * 1000)})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "version": ASSEMBLY_VERSION, "evidence": ev,
+        return _dump({"ok": False, "version": ASSEMBLY_VERSION, "evidence": ev,
                    "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                    "traceback": traceback.format_exc()[-600:]})
     finally:
@@ -95,7 +95,7 @@ def asm_selftest():
 
 
 def asm_help():
-    return _j({
+    return _dump({
         "module": "assembly.py", "version": ASSEMBLY_VERSION,
         "what": "装配层：全对全穿模/包含分类扫描 + 零件清单 + N 路合并 + 装配出厂门（verdict-first）",
         "ops": {
@@ -181,3 +181,5 @@ def asm_help():
         "honest_limits": ["采样式深度/体积是估计值", "完全包含按实心口径报 contained（空心壳需人核）",
                           "开网格/法线朝内 ⇒ unresolved", "全对全不算接触面积", "shots 本版未实现"],
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

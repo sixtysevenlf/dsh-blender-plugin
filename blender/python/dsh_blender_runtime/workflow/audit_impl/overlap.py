@@ -587,7 +587,7 @@ def audit_overlap(a=None, b=None, file_a=None, file_b=None, objects_a=None, obje
     if cleanups:
         res["cleanup"] = {t: cleanups[t]() for t in sorted(cleanups)}
     res["ms"] = int((_t.perf_counter() - t0) * 1000)
-    return _j(res)
+    return _dump(res)
 
 
 def audit_interference(a=None, b=None, file_a=None, file_b=None, objects_a=None, objects_b=None,
@@ -649,7 +649,7 @@ def audit_interference(a=None, b=None, file_a=None, file_b=None, objects_a=None,
     if cleanups:
         res["cleanup"] = {t: cleanups[t]() for t in sorted(cleanups)}
     res["ms"] = int((_t.perf_counter() - t0) * 1000)
-    return _j(res)
+    return _dump(res)
 
 
 def _audit_body_p1(_state):
@@ -814,3 +814,5 @@ def _audit_interference_body(_fill_bbox, floor, include_hidden, limit, max_tris,
         _r = _fn_(_state)
         if _r is not None:
             return _r
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

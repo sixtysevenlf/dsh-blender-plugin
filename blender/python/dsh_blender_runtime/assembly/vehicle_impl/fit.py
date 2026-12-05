@@ -70,16 +70,16 @@ def _vf_stations(side, stations, mm_per_px, known_len_mm, invert_side, wheel_r_p
     pkg = None
     if not sts:
         if not side:
-            return None, None, _j({"ok": False, "error": "给 stations 或 side"})
+            return None, None, _dump({"ok": False, "error": "给 stations 或 side"})
         sec = json.loads(vehicle_sections(side=side, mm_per_px=mm_per_px, known_len_mm=known_len_mm,
                                           invert_side=invert_side, wheel_r_px=wheel_r_px))
         if not sec.get("ok"):
-            return None, None, _j({"ok": False, "error": "站表提取失败", "sections": sec})
+            return None, None, _dump({"ok": False, "error": "站表提取失败", "sections": sec})
         sts = sec.get("stations") or []
         pkg = sec.get("package") or {}
     sts = [s for s in sts if s.get("z_top_mm") is not None and s.get("z_bottom_mm") is not None]
     if len(sts) < 5:
-        return None, None, _j({"ok": False, "error": "有效站位不足 5 个"})
+        return None, None, _dump({"ok": False, "error": "有效站位不足 5 个"})
     return sts, pkg, None
 
 
@@ -206,7 +206,7 @@ def _vf_search(base, free, xs, top_r, bot_r, Lm, Hm, iterations, seed, target_io
 def _vf_payload(best_iou, best, start_iou, target_iou, free, iterations, restarts, trace, base):
     """vehicle_fit 回执。"""
     deltas = {k: round(float(best.get(k) or 0.0) - float(base.get(k) or 0.0), 2) for k in free if k in best}
-    return _j({"ok": True, "iou": round(best_iou, 4), "iou_start": round(start_iou, 4),
+    return _dump({"ok": True, "iou": round(best_iou, 4), "iou_start": round(start_iou, 4),
                "target_iou": target_iou, "hit_target": best_iou >= float(target_iou),
                "spec": {k: best[k] for k in best if not str(k).startswith("_")}, "deltas": deltas,
                "free": free, "evaluations": int(iterations), "restarts": restarts,
@@ -238,7 +238,7 @@ def vehicle_fit(side=None, stations=None, mm_per_px=None, known_len_mm=None, par
             res["iou_start"] = res["curve"][0]["iou_init"] if res.get("curve") else None
             res["target_iou"] = target_iou
             res["hit_target"] = bool(res.get("best", {}).get("iou", 0) >= float(target_iou))
-            return _j(res)
+            return _dump(res)
         base = _vf_base_params(params, sts, pkg)
         free = list(free or ["grille_h_mm", "hood_len_mm", "hood_angle_deg", "windshield_angle_deg",
                              "roof_len_mm", "roof_angle_deg", "rear_window_angle_deg",
@@ -249,4 +249,6 @@ def vehicle_fit(side=None, stations=None, mm_per_px=None, known_len_mm=None, par
             base, free, xs, top_r, bot_r, _Lm, _Hm, iterations, seed, target_iou)
         return _vf_payload(best_iou, best, start_iou, target_iou, free, iterations, restarts, trace, base)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

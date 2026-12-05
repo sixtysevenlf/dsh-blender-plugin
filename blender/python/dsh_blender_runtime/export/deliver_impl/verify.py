@@ -86,11 +86,11 @@ def _deliver_verify_p1(_state):
         if not p:
             last = (st or {}).get("last")
             if not last:
-                return _dv_j({"ok": False, "error": "没给 path_or_dir，也没有可参考的最近导出记录", "checks": []})
+                return _dv_dump({"ok": False, "error": "没给 path_or_dir，也没有可参考的最近导出记录", "checks": []})
             p = last["dir"]
         p = _dv_win(p)
         if not os.path.exists(p):
-            return _dv_j({"ok": False, "error": "路径不存在：%s" % p, "checks": [
+            return _dv_dump({"ok": False, "error": "路径不存在：%s" % p, "checks": [
                 {"name": "path_exists", "ok": False, "detail": "路径不存在: %s" % p}]})
         target_file = None
         if os.path.isfile(p):
@@ -152,7 +152,7 @@ def _deliver_verify_p1(_state):
                  "确实没清单时可用 manifest='memory' 拿最近一次导出的记录（较弱，会在返回里标出来）" % d,
             manifest_path=man_path, manifest_source=man_src, candidates=len(cands) if str(manifest) == "auto" else None)
         if man is None:
-            return _dv_j({"ok": False, "target": p, "manifest": man_path, "manifest_source": man_src,
+            return _dv_dump({"ok": False, "target": p, "manifest": man_path, "manifest_source": man_src,
                        "passed": len([c for c in checks if c["ok"]]), "failed": len([c for c in checks if not c["ok"]]),
                        "failed_checks": [c["name"] for c in checks if not c["ok"]], "checks": checks,
                        "hint": "先 deliver_export(..., manifest=True) 再 verify；或 deliver_verify(<带清单的目录>)"})
@@ -292,7 +292,7 @@ def _deliver_verify_p3(_state):
 
         passed = len([c for c in checks if c["ok"]])
         fail = [c["name"] for c in checks if not c["ok"]]
-        return _dv_j({"ok": len(fail) == 0, "target": p, "manifest": man_path, "manifest_source": man_src,
+        return _dv_dump({"ok": len(fail) == 0, "target": p, "manifest": man_path, "manifest_source": man_src,
                    "passed": passed, "failed": len(fail), "failed_checks": fail, "checks": checks,
                    "observed": obs, "counts": man.get("counts"),
                    "note": "逐项核对；任何一项 FAIL 都意味着这个交付物不能按清单归档"})
@@ -316,7 +316,7 @@ def deliver_verify(path_or_dir=None, manifest="auto"):
 
 
 def deliver_help():
-    return _dv_j({
+    return _dv_dump({
         "version": DELIVER_VERSION,
         "api": "K.api('export.deliver')",
         "ops": {
@@ -352,14 +352,14 @@ def d_dispatch(op, args=None):
             kw[k] = v
     fn = d_ops().get(str(op))
     if fn is None:
-        return _dv_j({"ok": False, "error": "unknown deliver op", "op": op, "ops": sorted(d_ops())})
+        return _dv_dump({"ok": False, "error": "unknown deliver op", "op": op, "ops": sorted(d_ops())})
     try:
         return fn(**kw)
     except TypeError as e:
-        return _dv_j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": deliver_help()})
+        return _dv_dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": deliver_help()})
 
 
 def d_ops():
     return {"export": deliver_export, "verify": deliver_verify, "help": deliver_help}
 
-
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

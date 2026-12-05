@@ -46,14 +46,14 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
     """
     path = _features_path()
     if not os.path.isfile(path):
-        return _j({"ok": False, "error": "特征库文件不存在: %s" % path,
+        return _dump({"ok": False, "error": "特征库文件不存在: %s" % path,
                    "tried": [FEATURES_JSON, "K.runtime_dir"], "file": FEATURES_JSON_NAME,
                    "hint": "assembly_features.json 应位于 blender/python/dsh_blender_runtime/assembly/（或与 contract.py 同目录的旧布局）"})
     try:
         with open(path, encoding="utf-8") as f:
             lib = json.load(f)
     except Exception as e:
-        return _j({"ok": False, "error": "特征库读取失败: %s" % e, "path": path})
+        return _dump({"ok": False, "error": "特征库读取失败: %s" % e, "path": path})
     out = {"ok": True, "path": path, "schema": lib.get("schema"), "units": lib.get("units"), "schema": lib.get("schema"), "units": lib.get("units"),
            "shared_nominal_rule": lib.get("shared_nominal_rule"),
            "fits": lib.get("fits"), "lead_chamfer": lib.get("lead_chamfer"),
@@ -68,7 +68,7 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
         try:
             mm_ = float(m)
         except Exception:
-            return _j({"ok": False, "error": "m 必须是数字（公制螺纹标称直径 mm）", "m": m})
+            return _dump({"ok": False, "error": "m 必须是数字（公制螺纹标称直径 mm）", "m": m})
         br = lib.get("iso273_clearance_diameter", {}).get("branches") or []
         off = None
         for b in br:
@@ -81,7 +81,7 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
         try:
             dd = float(d)
         except Exception:
-            return _j({"ok": False, "error": "d 必须是数字（被倒角处的直径 mm）", "d": d})
+            return _dump({"ok": False, "error": "d 必须是数字（被倒角处的直径 mm）", "d": d})
         out["lead_query"] = {"d": dd, "lead_mm": round(max(0.6, 0.15 * dd), 4),
                              "formula": "asm_lead(d) = max(0.6, 0.15*d)",
                              "blender": "公件尖端 cone(radius1=d/2, radius2=max(0.2,d-2*lead)/2, depth=lead)；母件口部 cone(radius1=bore/2, radius2=(bore+2*lead)/2)"}
@@ -95,11 +95,11 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
     if feature is not None:
         hit = [x for x in (lib.get("features") or []) if str(x.get("name")) == str(feature)]
         if not hit:
-            return _j({"ok": False, "error": "特征不存在: %s" % feature,
+            return _dump({"ok": False, "error": "特征不存在: %s" % feature,
                        "available": [x.get("name") for x in (lib.get("features") or [])]})
         out["feature"] = hit[0]
     out["usage"] = "fit_help() 全量速查 · fit_help(fit=\"location\") 单档 · fit_help(feature=\"socket\") 单特征 · fit_help(m=3) ISO 间隙孔 · fit_help(d=8) 导向倒角"
-    return _j(out)
+    return _dump(out)
 
 
 def _declared_index():
@@ -138,7 +138,7 @@ def _c_interference_report_p1(st):
         t0 = time.perf_counter()
         objs = _scope_objects(scope, include_hidden)
         if not objs:
-            return _j({"ok": False, "error": "scope 里没有可见网格对象（空产出 → 不静默成功）",
+            return _dump({"ok": False, "error": "scope 里没有可见网格对象（空产出 → 不静默成功）",
                        "scope": scope, "include_hidden": bool(include_hidden)})
         m_per_unit, mm_per_unit = _units()
         ub = _units_block(m_per_unit, mm_per_unit)
@@ -325,7 +325,7 @@ def _c_interference_report_p3(st):
             res["note_clean"] = "AABB 粗筛就没有候选对 → 无干涉（这是结论，不是空产出）"
         _log("interference_report", {"objects": len(objs), "offenders": len(offenders),
                                      "exempted": len(exempted), "eps_mm": _r4(eps_mm)})
-        return _j(res)
+        return _dump(res)
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -364,7 +364,7 @@ def c_interference_report(scope=None, use_bvh=True, limit=60, declared_ok=True,
 
 
 def c_help():
-    return _j({"version": CONTRACT_VERSION,
+    return _dump({"version": CONTRACT_VERSION,
                "S1_ops": {"register_component": "id, objects, tags, note",
                           "register_connection": "id, a, b, candidates, params, forbidden, confidence, evidence_required, status",
                           "register_envelope": "id, min, max, scope, note",
@@ -390,3 +390,5 @@ def c_help():
                "rules": "外部证据不足（参数不可辨识）必须报 unresolved；探针误差 > 容差则 refuted；破坏性操作在未判别前拦住；"
                         "几何在判定之后漂移 → 判定自动失效（V0.9）；装配级量测一律走求值网格（Boolean 未 Apply 也算数）、数值必带单位、空产出必须 ok:false",
                "docs": "docs/假设驱动建模-cookbook.md · blender/python/dsh_blender_runtime/assembly/assembly_features.json（特征库数据）"})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

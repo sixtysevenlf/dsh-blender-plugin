@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 
@@ -281,7 +281,7 @@ def human_base(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose="
         except Exception:
             pass
         err = abs(h_after - target) / target
-        return _j({"ok": err < 0.005, "object": ob.name, "height_mm": round(h_after * mmu, 2),
+        return _dump({"ok": err < 0.005, "object": ob.name, "height_mm": round(h_after * mmu, 2),
                    "target_height_mm": sp["height_mm"], "height_rel_err": round(err, 6),
                    "heads_target": sp["heads"], "heads_measured": (round(heads_geo, 3) if heads_geo else None),
                    "head_mm": (round(head_mm_geo, 2) if head_mm_geo else None),
@@ -293,7 +293,7 @@ def human_base(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose="
                    "spec": {k2: sp[k2] for k2 in ("height_mm", "heads", "head_mm", "shoulder_w_mm", "arm_span_mm", "pose")},
                    "note": "素体=比例正确的假人：当装配基准/挂装甲/摆姿势够用；写实解剖不在这条路上"})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 def human_measure(objects=None, scope="ACTIVE", name=None):
@@ -302,7 +302,7 @@ def human_measure(objects=None, scope="ACTIVE", name=None):
     if name:
         o = bpy.data.objects.get(str(name))
         if o is None:
-            return _j({"ok": False, "error": "对象不存在：%s" % name})
+            return _dump({"ok": False, "error": "对象不存在：%s" % name})
         objs = [o]
     elif objects:
         names = [objects] if isinstance(objects, str) else list(objects)
@@ -312,7 +312,7 @@ def human_measure(objects=None, scope="ACTIVE", name=None):
         o = bpy.context.view_layer.objects.active
         objs = [o] if o is not None else []
     if not objs:
-        return _j({"ok": False, "error": "没有对象（给 objects/name）"})
+        return _dump({"ok": False, "error": "没有对象（给 objects/name）"})
     mmu = _KIT.units()
     try:
         bpy.context.view_layer.update()
@@ -333,7 +333,7 @@ def human_measure(objects=None, scope="ACTIVE", name=None):
     if sw is None:
         sw = float(ob.dimensions.x) * mmu
     heads = (h_mm / head_mm) if head_mm else None
-    return _j({"ok": True, "object": ob.name, "height_mm": round(h_mm, 2),
+    return _dump({"ok": True, "object": ob.name, "height_mm": round(h_mm, 2),
                "head_mm": (round(head_mm, 2) if head_mm else None), "shoulder_w_mm": round(sw, 2),
                "heads": (round(heads, 3) if heads else None),
                "shoulder_over_head": (round(sw / head_mm, 3) if head_mm else None),
@@ -345,13 +345,13 @@ def human_spec(image, samples=9, invert=False, threshold=None):
     """从参考图轮廓反推像素比（零下载）：总高/头宽/肩宽/腰宽 + 各高度切片宽度。"""
     img = _api("img")
     if img is None:
-        return _j({"ok": False, "error": "需要 imgtools（preload 里加 imgtools）"})
+        return _dump({"ok": False, "error": "需要 imgtools（preload 里加 imgtools）"})
     args = {"path": image, "invert": bool(invert)}
     if threshold is not None:
         args["threshold"] = threshold
     s = img("scan", args)
     if not s.get("ok") or not s.get("bbox"):
-        return _j({"ok": False, "error": "轮廓没分出来（照片请先抠图，或给 threshold）", "scan": s})
+        return _dump({"ok": False, "error": "轮廓没分出来（照片请先抠图，或给 threshold）", "scan": s})
     x, y, w, h = s["bbox"]
     rows = s.get("row_profile") or []
     prof = []
@@ -364,7 +364,7 @@ def human_spec(image, samples=9, invert=False, threshold=None):
     head_w = next((p["width_px"] for p in prof if p["frac"] >= 0.08), None)
     shoulder = max([p["width_px"] for p in prof if 0.12 <= p["frac"] <= 0.30] or [0]) or None
     waist = min([p["width_px"] for p in prof if 0.30 <= p["frac"] <= 0.55] or [0]) or None
-    return _j({"ok": True, "image": s.get("path"), "size": s.get("size"), "bbox": s.get("bbox"),
+    return _dump({"ok": True, "image": s.get("path"), "size": s.get("size"), "bbox": s.get("bbox"),
                "height_px": h, "head_w_px": head_w, "shoulder_px": shoulder, "waist_px": waist,
                "profile": prof, "row_profile_available": bool(rows),
                "ratios": {"shoulder_over_head_w": (round(shoulder / head_w, 3) if (shoulder and head_w) else None),
@@ -475,7 +475,7 @@ def head_base(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90,
         except Exception:
             pass
     d = [round(float(x) * 1000.0, 2) for x in ob.dimensions]
-    return _j({"ok": True, "object": ob.name, "head_mm": round(hd_mm, 2),
+    return _dump({"ok": True, "object": ob.name, "head_mm": round(hd_mm, 2),
                "size_mm": {"w": d[0], "d": d[1], "h": d[2]}, "landmark_fracs": frac,
                "width_ratio": round(hw / hd, 4), "depth_ratio": round(hde / hd, 4),
                "markers": mk, "vertices": len(ob.data.vertices),
@@ -499,9 +499,9 @@ def human_selftest():
               and hm is not None and abs(hm - ht) / ht <= 0.05
               and int(r.get("marker_count") or 0) >= 12 and int(r.get("vertices") or 0) > 200
               and bool(m.get("head_mm")))
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         for o in [x for x in bpy.data.objects if x.name.startswith("__dsh_human_selftest")]:
             _drop(o.name)
@@ -511,7 +511,7 @@ def human_selftest():
 
 
 def human_help():
-    return _j({
+    return _dump({
         "module": "human.py", "version": HUMAN_VERSION,
         "what": "零素材人形：填数字（身高/头身比/肩宽/姿势）→ Skin+Subsurf 出比例正确的素体",
         "ops": ["human_base", "human_measure", "human_spec", "head_base", "human_selftest", "human_help"],
@@ -532,7 +532,7 @@ def human_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -543,14 +543,16 @@ def human_dispatch(op, args_json):
            "selftest": human_selftest, "help": human_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown human op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown human op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": HUMAN_VERSION, "dispatch": human_dispatch, "base": human_base, "head": head_base,
                             "measure": human_measure, "spec": human_spec, "selftest": human_selftest,
                             "help": human_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

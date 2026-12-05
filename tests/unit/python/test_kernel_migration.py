@@ -65,3 +65,12 @@ def test_real_attributes_still_win():
     # 已赋值的真实属性不会走 __getattr__。
     K.dsh_legacy_but_present = 1
     assert K.dsh_legacy_but_present == 1
+
+
+def test_dsh_artifacts_still_resolves():
+    from dsh_blender_runtime.kernel import kit
+
+    K = _kernel()
+    sys.modules["dsh_rt_kernel"] = K
+    K.dsh_artifacts = {"probe": {"value": {"nested": [1, 2]}}}
+    assert kit.resolve_refs("@probe.nested.1") == 2

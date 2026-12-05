@@ -25,7 +25,7 @@ namespace 预置：bpy / K / math / random / numpy(np) / i / frac / st / penaliz
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy, json, math, random, time, traceback
 
@@ -38,7 +38,7 @@ from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
 _KIT = _kit.or_placeholder(_KIT, "kernel.runner")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
+
 def _clean(v):
     """把 ns 里的值转成可 JSON 化的形态（numpy 标量/数组、Vector 等）"""
     try:
@@ -143,7 +143,7 @@ def _finish(st, reason):
 
 
 def _key(entry):
-    return _j(entry.get("params"))
+    return _dump(entry.get("params"))
 
 
 def _insert_sorted(lst, entry, minimize, topk):
@@ -282,7 +282,7 @@ def _board_payload(st, limit):
 def dsh_loop_start(spec=None, **kw):
     st = _state()
     if st["running"]:
-        return _j({"ok": False, "err": "loop already running", "status": _status_dict(st)})
+        return _dump({"ok": False, "err": "loop already running", "status": _status_dict(st)})
     raw = dict(spec or {})
     raw.update(kw)
     s = {
@@ -332,23 +332,23 @@ def dsh_loop_start(spec=None, **kw):
     except BaseException:
         st["error"] = traceback.format_exc(limit=4)
         st["running"] = False
-        return _j({"ok": False, "err": "setup/compile failed", "error": st["error"]})
+        return _dump({"ok": False, "err": "setup/compile failed", "error": st["error"]})
     st["timer"] = _tick
     bpy.app.timers.register(_tick, first_interval=0.0, persistent=False)
-    return _j({"ok": True, "started": True, "runner_version": RUNNER_VERSION,
+    return _dump({"ok": True, "started": True, "runner_version": RUNNER_VERSION,
                "limits": {"iterations": s["iterations"], "budget_ms": s["budget_ms"],
                           "interval": s["interval"], "measure_every": s["measure_every"], "patience": s["patience"],
                           "minimize": s["minimize"], "top_k": s["top_k"], "group_key": s["group_key"]}})
 
 
 def dsh_loop_status(history=8, board=0):
-    return _j(_status_dict(_state(), history, board))
+    return _dump(_status_dict(_state(), history, board))
 
 
 def dsh_loop_stop():
     st = _state()
     st["stop"] = True
-    return _j({"ok": True, "stopping": True, "i": st["i"]})
+    return _dump({"ok": True, "stopping": True, "i": st["i"]})
 
 
 def dsh_loop_board(limit=10, groups=True):
@@ -356,7 +356,7 @@ def dsh_loop_board(limit=10, groups=True):
     payload = _board_payload(st, int(limit))
     if not groups:
         payload.pop("groups", None)
-    return _j({"ok": True, "best": st["best"], "board": payload})
+    return _dump({"ok": True, "best": st["best"], "board": payload})
 
 
 def dsh_loop_export(path=None, top=1, include_variants=False, note=""):
@@ -365,7 +365,7 @@ def dsh_loop_export(path=None, top=1, include_variants=False, note=""):
     spec = st.get("spec") or {}
     best = st.get("best")
     if best is None:
-        return _j({"ok": False, "err": "还没有结果（best 为空）"})
+        return _dump({"ok": False, "err": "还没有结果（best 为空）"})
     variants = []
     if include_variants:
         if spec.get("group_key"):
@@ -423,8 +423,8 @@ def dsh_loop_export(path=None, top=1, include_variants=False, note=""):
                 f.write(src)
             wrote = path
         except Exception as e:
-            return _j({"ok": False, "err": "写文件失败: %s" % e, "script": src[:200]})
-    return _j({"ok": True, "path": wrote, "chars": len(src), "best": payload,
+            return _dump({"ok": False, "err": "写文件失败: %s" % e, "script": src[:200]})
+    return _dump({"ok": True, "path": wrote, "chars": len(src), "best": payload,
                "variants": len(variants), "script": src})
 
 
@@ -433,7 +433,7 @@ def _py_lit(s):
 
 
 def _json_key(e):
-    return _j(e.get("params"))
+    return _dump(e.get("params"))
 
 
 def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=500,
@@ -448,7 +448,7 @@ def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=50
     import os
     st0 = _state()
     if st0.get("running"):
-        return _j({"ok": False, "err": "loop already running", "status": _status_dict(st0)})
+        return _dump({"ok": False, "err": "loop already running", "status": _status_dict(st0)})
     started = dsh_loop_start(spec, **kw)
     try:
         sd = json.loads(started) if isinstance(started, str) else started
@@ -472,7 +472,7 @@ def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=50
             last_hb = now
             try:
                 with open(str(progress_path), "w", encoding="utf-8") as fh:
-                    fh.write(_j(_status_dict(st, int(history))))
+                    fh.write(_dump(_status_dict(st, int(history))))
             except Exception:
                 pass
     out = _status_dict(_state(), int(history))
@@ -480,11 +480,11 @@ def dsh_loop_sync(spec=None, progress_path=None, stop_path=None, heartbeat_ms=50
         out["board"] = _board_payload(_state(), int(board))
     out["ok"] = not bool(out.get("error"))
     out["sync"] = True
-    return _j(out)
+    return _dump(out)
 
 
 def dsh_loop_help():
-    return _j({
+    return _dump({
         "runner_version": RUNNER_VERSION,
         "start": "dsh_loop_start(spec)：spec={setup, step, measure, iterations, budget_ms, interval, measure_every, minimize, top_k, group_key, redraw_every, patience}",
         "ns": "setup/step/measure 共享 ns；预置 bpy/K/math/random/np/i/frac/st/penalize/anneal/record",
@@ -507,7 +507,7 @@ def dsh_loop_bench(iterations=5000):
     for k in range(int(iterations)):
         ns["x"] = k + 1
     dt = _t.perf_counter() - t0
-    return _j({"iterations": int(iterations), "ms": round(dt * 1000.0, 2),
+    return _dump({"iterations": int(iterations), "ms": round(dt * 1000.0, 2),
                "per_iter_us": round(dt / max(1, int(iterations)) * 1e6, 2)})
 
 
@@ -530,7 +530,7 @@ def dsh_loop_selftest():
     ev = {}
     try:
         if _state().get("running"):
-            return _j({"ok": True, "skipped": "loop already running"})
+            return _dump({"ok": True, "skipped": "loop already running"})
         started = _d(dsh_loop_start({
             "setup": "pass",
             "step": "ns['params'] = {'a': random.uniform(0.0, 1.0)}",
@@ -554,9 +554,9 @@ def dsh_loop_selftest():
         ev["no_error"] = not s3.get("error")
         ev["stop_reason"] = s3.get("stop_reason")
         ok_all = all(ev.get(k) is True for k in ("start_ok", "ns_bound", "iters_done", "best_present", "no_error"))
-        return _j({"ok": ok_all, "evidence": ev})
+        return _dump({"ok": ok_all, "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 
@@ -567,3 +567,4 @@ API = api({
                 "help": dsh_loop_help, "bench": dsh_loop_bench,
                 "sync": dsh_loop_sync, "selftest": dsh_loop_selftest})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
