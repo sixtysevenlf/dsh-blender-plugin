@@ -10,7 +10,7 @@
 - `X_impl/__init__.py` 只有 docstring（不拷贝名字、不导出 API）。
 
 运行时断言（用假内核 + 假 bpy 的轻量模块）：
-- `K.api("core.audit_impl")` / `K.api("render.view_impl")` 被拒绝（地址层）；
+- `K.api("workflow.audit_impl")` / `K.api("render.view_impl")` 被拒绝（地址层）；
 - `X_impl.API` 不存在。
 """
 import ast
@@ -33,9 +33,9 @@ PUBLIC = {
     "animation/animation": "animation_impl.api",
     "assembly/assembly": "assembly_impl.dispatch",
     "assembly/vehicle": "vehicle_impl.api",
-    "core/audit": "audit_impl.api",
-    "core/contract": "contract_impl.api",
-    "core/gate": "gate_impl.api",
+    "workflow/audit": "audit_impl.api",
+    "workflow/contract": "contract_impl.api",
+    "workflow/gate": "gate_impl.api",
     "core/motion": "motion_impl.api",
     "export/deliver": "deliver_impl.api",
     "geometry/blockout": "blockout_impl.api",
@@ -111,7 +111,7 @@ def test_api_rejects_impl_addresses():
     sys.modules["dsh_rt_kernel"] = kernel
     try:
         with pytest.raises(AttributeError, match="实现包"):
-            kernel.api("core.audit_impl")
+            kernel.api("workflow.audit_impl")
         with pytest.raises(AttributeError, match="实现包"):
             kernel.api("render.view_impl")
     finally:
@@ -120,7 +120,7 @@ def test_api_rejects_impl_addresses():
 
 def test_impl_packages_do_not_expose_api():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    module = importlib.import_module("dsh_blender_runtime.core.contract_impl")
+    module = importlib.import_module("dsh_blender_runtime.workflow.contract_impl")
     assert not hasattr(module, "API")
 
 
@@ -128,6 +128,6 @@ def test_offline_bootstrap_rejects_impl_addresses():
     sys.path.insert(0, str(PACKAGE_ROOT))
     from dsh_blender_runtime.kernel import offline_bootstrap as ob
 
-    assert ob._resolve_address("core.audit_impl", PACKAGE_ROOT) is None
+    assert ob._resolve_address("workflow.audit_impl", PACKAGE_ROOT) is None
     assert ob._resolve_address("render.view_impl", PACKAGE_ROOT) is None
-    assert ob._resolve_address("core.audit", PACKAGE_ROOT) is not None
+    assert ob._resolve_address("workflow.audit", PACKAGE_ROOT) is not None

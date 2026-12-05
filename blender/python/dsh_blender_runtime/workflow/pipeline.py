@@ -32,7 +32,7 @@ PIPE_VERSION = 1
 _K = sys.modules.get("dsh_rt_kernel")
 _KIT = getattr(_K, "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.pipeline")
+_KIT = _kit.or_placeholder(_KIT, "workflow.pipeline")
 _j = _KIT.j
 
 

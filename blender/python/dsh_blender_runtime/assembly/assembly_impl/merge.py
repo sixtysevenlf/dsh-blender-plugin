@@ -206,7 +206,7 @@ def _asm_merge_p2(st):
             txn = _api("txn")
             if txn is None:
                 snap = {"ok": False, "skipped": True,
-                        "note": "K.api('core.txn') 未加载 ⇒ 没做文件级快照（合并失败只能靠不保存回退）"}
+                        "note": "K.api('workflow.txn') 未加载 ⇒ 没做文件级快照（合并失败只能靠不保存回退）"}
             else:
                 rec, serr = _call_api("txn", "snapshot",
                                       {"label": "asm_merge-%s" % str(mdig)[:12], "note": "asm_merge 前快照"})

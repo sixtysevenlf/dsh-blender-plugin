@@ -2,9 +2,9 @@
 """Split from deliver.py; behavior preserved by the facade."""
 from .common import *  # noqa: F401,F403
 
-# 4.3：core 是底层域 —— 交付门直接 import（core.gate 对 delivery 的引用是运行时 K.api，
+# 4.3：core 是底层域 —— 交付门直接 import（workflow.gate 对 delivery 的引用是运行时 K.api，
 # 不构成 import 环：gate_deliver 在调用时才解析 export.deliver）。
-from dsh_blender_runtime.core import gate as _core_gate  # noqa: E402
+from dsh_blender_runtime.workflow import gate as _core_gate  # noqa: E402
 from .materials import _dv_bbox, _dv_eval_part, _dv_grey_seed, _dv_mat_ref, _dv_material_of, _dv_units_info, _dv_write_mtl, _dv_write_obj, _dv_write_stl, _dv_write_text
 
 
@@ -45,7 +45,7 @@ def _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec, gate_prese
         return None, None
     gapi = getattr(_core_gate, "API", None)
     if gapi is None:
-        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 core.gate 没有导出 API",
+        return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 workflow.gate 没有导出 API",
                       "hint": "确认 blender/python/dsh_blender_runtime/core/gate 完整（包根在 sys.path 上）"}
     if force_gate and not str(gate_reason or "").strip():
         return None, {"ok": False, "blocked": True,

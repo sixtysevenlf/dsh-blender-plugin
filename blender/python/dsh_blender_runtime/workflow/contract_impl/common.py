@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DSH 契约层—— 把「假设 / 区间 / 校验 / 证据 / 门控」变成机器可查的 API。
 
-API 挂在持久内核上：K.api('core.contract')（与 K.api('render.view') / K.api('core.perf') 同一个约定）。
+API 挂在持久内核上：K.api('workflow.contract')（与 K.api('render.view') / K.api('core.perf') 同一个约定）。
 
 基础能力：
   help()                     契约速查
@@ -75,7 +75,7 @@ FEATURES_JSON = os.path.join(_HERE, FEATURES_JSON_NAME)
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.contract")
+_KIT = _kit.or_placeholder(_KIT, "workflow.contract")
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）

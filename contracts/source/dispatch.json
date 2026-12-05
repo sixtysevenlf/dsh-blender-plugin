@@ -12,7 +12,7 @@
       "match": "prefix",
       "prefix": "plan_",
       "strip": 5,
-      "addr": "core.planner",
+      "addr": "workflow.plan",
       "timeoutMs": 300000
     },
     {
@@ -53,7 +53,7 @@
       "addr": "assembly.assembly",
       "timeoutMs": 900000,
       "sub": "scan",
-      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
+      "preload": "assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate,geometry.mesh_fix,geometry.geo,workflow.txn"
     },
     {
       "id": "audit-clash-all-prefix",
@@ -77,9 +77,9 @@
       "match": "prefix",
       "prefix": "audit_",
       "strip": 6,
-      "addr": "core.audit",
+      "addr": "workflow.audit",
       "timeoutMs": 600000,
-      "preload": "core.audit"
+      "preload": "workflow.audit"
     },
     {
       "id": "montage",
@@ -130,7 +130,7 @@
       "strip": 8,
       "addr": "export.deliver",
       "timeoutMs": 300000,
-      "preload": "export.deliver,core.gate"
+      "preload": "export.deliver,workflow.gate"
     },
     {
       "id": "generator",
@@ -157,7 +157,7 @@
       "addr": "assembly.assembly",
       "timeoutMs": 900000,
       "sub": "repair",
-      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
+      "preload": "assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate,geometry.mesh_fix,geometry.geo,workflow.txn"
     },
     {
       "id": "fix-interference",
@@ -171,7 +171,7 @@
       "addr": "assembly.assembly",
       "timeoutMs": 900000,
       "sub": "fix_interference",
-      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
+      "preload": "assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate,geometry.mesh_fix,geometry.geo,workflow.txn"
     },
     {
       "id": "qc-visual-report",
@@ -210,10 +210,10 @@
       "match": "exact",
       "op": "model_preflight",
       "strip": 0,
-      "addr": "core.gate",
+      "addr": "workflow.gate",
       "timeoutMs": 1800000,
       "sub": "preflight",
-      "preload": "core.gate,core.audit"
+      "preload": "workflow.gate,workflow.audit"
     },
     {
       "id": "model-checkpoint",
@@ -224,10 +224,10 @@
       "match": "exact",
       "op": "model_checkpoint",
       "strip": 0,
-      "addr": "core.gate",
+      "addr": "workflow.gate",
       "timeoutMs": 1800000,
       "sub": "checkpoint",
-      "preload": "core.gate,core.txn"
+      "preload": "workflow.gate,workflow.txn"
     },
     {
       "id": "model-deliver",
@@ -238,10 +238,10 @@
       "match": "exact",
       "op": "model_deliver",
       "strip": 0,
-      "addr": "core.gate",
+      "addr": "workflow.gate",
       "timeoutMs": 1800000,
       "sub": "deliver",
-      "preload": "core.gate,core.audit,core.txn,export.deliver"
+      "preload": "workflow.gate,workflow.audit,workflow.txn,export.deliver"
     },
     {
       "id": "ext-gate",
@@ -252,9 +252,9 @@
       "match": "prefix",
       "prefix": "gate_",
       "strip": 5,
-      "addr": "core.gate",
+      "addr": "workflow.gate",
       "timeoutMs": 1800000,
-      "preload": "core.gate,core.audit"
+      "preload": "workflow.gate,workflow.audit"
     },
     {
       "id": "ext-img",
@@ -319,7 +319,7 @@
       "strip": 8,
       "addr": "assembly.vehicle",
       "timeoutMs": 900000,
-      "preload": "assembly.vehicle,core.audit,assembly.clearance,core.gate"
+      "preload": "assembly.vehicle,workflow.audit,assembly.clearance,workflow.gate"
     },
     {
       "id": "ext-shape",
@@ -343,7 +343,7 @@
       "match": "prefix",
       "prefix": "pipe_",
       "strip": 5,
-      "addr": "core.pipeline",
+      "addr": "workflow.pipeline",
       "timeoutMs": 600000
     },
     {
@@ -357,7 +357,7 @@
       "strip": 4,
       "addr": "assembly.assembly",
       "timeoutMs": 900000,
-      "preload": "assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,geometry.mesh_fix,geometry.geo,core.txn"
+      "preload": "assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate,geometry.mesh_fix,geometry.geo,workflow.txn"
     },
     {
       "id": "ext-blockout",
@@ -407,9 +407,9 @@
       "match": "prefix",
       "prefix": "eval_",
       "strip": 5,
-      "addr": "core.evalharness",
+      "addr": "workflow.evalharness",
       "timeoutMs": 900000,
-      "preload": "core.evalharness,assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate,render.imgtools,render.calib,geometry.mesh_fix"
+      "preload": "workflow.evalharness,assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate,render.imgtools,render.calib,geometry.mesh_fix"
     },
     {
       "id": "ext-surface",
@@ -422,7 +422,7 @@
       "strip": 8,
       "addr": "geometry.surface",
       "timeoutMs": 900000,
-      "preload": "geometry.surface,core.audit"
+      "preload": "geometry.surface,workflow.audit"
     },
     {
       "id": "ext-calib",
@@ -550,7 +550,7 @@
       "match": "prefix",
       "prefix": "",
       "strip": 0,
-      "addr": "core.contract",
+      "addr": "workflow.contract",
       "timeoutMs": 300000
     }
   ]

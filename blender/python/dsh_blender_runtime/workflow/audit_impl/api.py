@@ -188,7 +188,7 @@ def audit_dispatch(op, args=None):
                 "要对**另一个 .blend** 里的件跑单件自证，只有这一条路："
                 "先 bpy.ops.wm.open_mainfile(filepath=PATH) 真的打开它，"
                 "再 audit_mesh(objects=[...])（headless 里 preload=\"audit\" 后 "
-                "K.api('core.audit')(\"mesh\", {...}) 同口径）。"
+                "K.api('workflow.audit')(\"mesh\", {...}) 同口径）。"
                 % (op, "/".join(bad), " / ".join("audit_" + t for t in takes_file)))
             out["file_arg_ops"] = takes_file
         return _j(out)

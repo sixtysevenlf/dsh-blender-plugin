@@ -357,10 +357,10 @@ def _classify_pair(i, j, names, md, contain_ij, contain_ji, aabb_gap_m, is_candi
     return _cp_near_gap(rec, ma, mb, aabb_gap_m, contact_eps_mm, report_gap_mm, mmu)
 # ────────────────────────────── contract 深测复用 ──────────────────────────────
 def _contract_deep(names, include_hidden, depth_eps_mm, max_pairs):
-    """复用 K.api('core.contract')["interference_report"] 的逐对深度/体积（拿不到返回 None + 原因）。"""
+    """复用 K.api('workflow.contract')["interference_report"] 的逐对深度/体积（拿不到返回 None + 原因）。"""
     api = _api("contract")
     if api is None:
-        return None, "K.api('core.contract') 不存在（preload 里带 contract）"
+        return None, "K.api('workflow.contract') 不存在（preload 里带 contract）"
     scope = sorted(set(str(n) for n in names))
     if not scope:
         return None, "scope 为空"

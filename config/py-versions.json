@@ -11,7 +11,7 @@
     },
     "audit": {
       "version": "3.0.0",
-      "sha256": "e106537144b2c5acf2249afa86dcccfa516a6a372e9a8ba116cbfc5458197146"
+      "sha256": "2d99ce0149739a5c59085385a6b183411ce04e705f4a196c8f653c69caabd16b"
     },
     "blockout": {
       "version": "3.0.0",
@@ -27,7 +27,7 @@
     },
     "contract": {
       "version": "3.0.0",
-      "sha256": "584fa17c5c38cde3835179d1e943964e69fa82e4b6190890b2de540e2a1bc155"
+      "sha256": "dee7d8f0d3eb245ebd49f8a9b2187306b3ffdeabab6a49c9d5705ccda3c0408b"
     },
     "deliver": {
       "version": "3.0.0",
@@ -39,7 +39,7 @@
     },
     "evalharness": {
       "version": "2.1.0",
-      "sha256": "576fe2be83f1109e928bfb44d95746ce55ae2ccb87019e1a24161a02a27c563b"
+      "sha256": "cf0564ff145a84d61756e21fb58929730e5e4c545cd9803667689232f90462d6"
     },
     "faceeval": {
       "version": "2.0.0",
@@ -47,7 +47,7 @@
     },
     "gate": {
       "version": "3.0.0",
-      "sha256": "d66f32ca6e8da34d081a941462147f352812b8b3b2fdd97a5e9e7299f1896bc6"
+      "sha256": "3bf6b3b9684243c6d9c78be7c71e2212e9bf51e6d4629c18381881eb024697e0"
     },
     "generator": {
       "version": "2.0.0",
@@ -99,15 +99,15 @@
     },
     "pipeline": {
       "version": "2.1.0",
-      "sha256": "36adba7e4476f1f5c6768dd545c04fa7002e75523a1e220f86329c1a1a72ec0a"
+      "sha256": "eec354ba6571234c8d4d95afabbe0cc370b12416411d81e43da90be9ab98405a"
     },
-    "planner": {
+    "plan": {
       "version": "2.1.0",
-      "sha256": "88afa0b8f47c1368c7d5ce61b8102263976d54b6f4a149635538dec0bbf24dc4"
+      "sha256": "60c101e22331021863ad8b10c50e857c29b5d9420d545e48fcf29322eaf00b22"
     },
     "presets": {
       "version": "2.1.0",
-      "sha256": "02ec616ffa0aa87a1656b4a8a48e81ac55671da684e0d33195dee2cc4eb3752e"
+      "sha256": "bce57b3e71bc2bb68465184e042aa32d72aa64c5f53bf980a64c0e59c726d563"
     },
     "printcheck": {
       "version": "2.0.0",
@@ -151,7 +151,7 @@
     },
     "txn": {
       "version": "2.1.0",
-      "sha256": "14725138b2fcc941cbf9f0a997c2f766fe081782d47d121572a0addf45d8c569"
+      "sha256": "dab143ad7ec403875340da0f53a41a07db23b3a062b2bf2281c971799734c025"
     },
     "uv_tools": {
       "version": "2.0.0",
@@ -171,7 +171,7 @@
     },
     "worker": {
       "version": "1.2.0",
-      "sha256": "341b4ebaaf35ed1acd8bfef96da5c7431bf945bcbe713641254938ceda354b00"
+      "sha256": "dc70ed34e94ea6f1d8da70c161398809f4310772f75d8cdcc1c26c0292921f22"
     }
   }
 }

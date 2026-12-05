@@ -205,7 +205,7 @@ def _run_boot(path):
     """执行 engine 拼好的启动前导（KERNEL_BOOTSTRAP + preload 模块源码）。
 
     为什么放这里：worker 原来只注入 K/bpy，preload 模块（audit/qc/runner…）完全不存在，
-    于是热会话里 K.api('core.audit') 等一律 AttributeError。engine 在 spawn 前把同一份前导写到
+    于是热会话里 K.api('workflow.audit') 等一律 AttributeError。engine 在 spawn 前把同一份前导写到
     --boot 指定的 .py；这里在 ready 之前 exec 一次。
     """
     global _boot_info

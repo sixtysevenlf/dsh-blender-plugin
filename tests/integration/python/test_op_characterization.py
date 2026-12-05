@@ -148,6 +148,15 @@ def _legacy_address(name: str, domain: str) -> str:
     return compat.get(name) or "%s.%s" % (domain, name)
 
 
+def _target_address(legacy: str) -> str:
+    """S0 legacy address projected forward to the current target address."""
+    mod = _modules()
+    for name, domain in (mod.get("modules") or {}).items():
+        if _legacy_address(name, domain) == legacy:
+            return "%s.%s" % (domain, name)
+    return legacy
+
+
 def _addresses(mod: dict) -> set[str]:
     """Current target modules projected back to the S0 legacy address space.
 
@@ -486,7 +495,7 @@ def _capture_candidates(kernel):
     excluded = []
     for row in _all_s0_rows():
         conf = _conf_for(row["family"])
-        addr = row["address"]
+        addr = _target_address(row["address"])
         module = importlib.import_module("dsh_blender_runtime." + addr)
         api = kernel.api(addr)
         try:
@@ -529,7 +538,7 @@ def _api_rows(kernel) -> list[dict]:
         api = kernel.api(addr)
         rows.append(
             {
-                "module": name,
+                "module": _legacy_address(name, domain).split(".")[-1],
                 "legacy_address": _legacy_address(name, domain),
                 "version": api.get("version"),
                 "ops": sorted(key for key in api if key not in ("version", "dispatch")),
@@ -898,8 +907,9 @@ def test_candidate_args_follow_the_signature_rule(s0):
     data = _read_json(OP_FIXTURE)
     minimal = data["_meta"]["minimal_values"]
     for row in data["s0_candidates"]:
-        module = importlib.import_module("dsh_blender_runtime." + row["address"])
-        api = kernel.api(row["address"])
+        addr = _target_address(row["address"])
+        module = importlib.import_module("dsh_blender_runtime." + addr)
+        api = kernel.api(addr)
         conf = _conf_for(row["family"])
         args = _derive_args(api, module, row["op"], conf, minimal)
         assert row["args"] == args, (row["family"], row["op"], row["args"], args)
@@ -910,8 +920,9 @@ def test_read_only_results_match_the_fixture(s0):
     data = _read_json(OP_FIXTURE)
     home = os.path.expanduser("~")
     for row in data["s0_candidates"]:
-        module = importlib.import_module("dsh_blender_runtime." + row["address"])
-        api = kernel.api(row["address"])
+        addr = _target_address(row["address"])
+        module = importlib.import_module("dsh_blender_runtime." + addr)
+        api = kernel.api(addr)
         conf = _conf_for(row["family"])
         args = _derive_args(api, module, row["op"], conf, data["_meta"]["minimal_values"])
         assert args == row["args"], (row["family"], row["op"])

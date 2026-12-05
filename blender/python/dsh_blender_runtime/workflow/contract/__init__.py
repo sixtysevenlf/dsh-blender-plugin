@@ -2,7 +2,7 @@
 """contract 装配约束/配合/干涉 public facade。
 
 公开契约不变：headless preload 仍按文件名加载本文件，平铺 runtime/contract/__init__.py shim、
-K.api('core.contract') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/core/contract_impl/，避免单文件继续膨胀。"""
+K.api('workflow.contract') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/core/contract_impl/，避免单文件继续膨胀。"""
 
 __version__ = "3.0.0"
 

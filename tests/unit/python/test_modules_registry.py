@@ -53,7 +53,7 @@ def _entry(name, dom):
 
 def test_schema_and_domains():
     assert MANIFEST["version"] == 1
-    assert MANIFEST["domains"] == ["kernel", "core", "geometry", "assembly", "render", "export", "animation"]
+    assert MANIFEST["domains"] == ["kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation"]
     modules = MANIFEST["modules"]
     assert isinstance(modules, dict) and len(modules) == 43
     for name, dom in modules.items():

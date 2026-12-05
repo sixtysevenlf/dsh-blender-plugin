@@ -10,7 +10,7 @@
 
   1) scan（别名 audit_clash_all）—— 全对全分类扫描（只读）
      便宜→贵的分层：求值网格预检 → AABB 全对全粗筛 → 精确 tri-tri（BVH.overlap）
-     → 深度/体积（优先复用 K.api('core.contract')["interference_report"]，拿不到时自己用
+     → 深度/体积（优先复用 K.api('workflow.contract')["interference_report"]，拿不到时自己用
        BVH 最近点 + 射线奇偶内外 + 低差异采样体积）→ **补完全包含分支**（tri 不相交但 AABB 包含
        → 用小件表面点射线奇偶判 inside，必须报 contained/clash）。
      分类：clash / hidden_ok / contact / gap / float / contained / unresolved。
@@ -78,10 +78,10 @@ from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
 _KIT = _kit.or_placeholder(_KIT, "assembly.assembly")
 
 # 4.1：core 是底层域 —— assembly 直接 import，不走 K.api 服务定位。
-from dsh_blender_runtime.core import audit as _core_audit  # noqa: E402
-from dsh_blender_runtime.core import contract as _core_contract  # noqa: E402
-from dsh_blender_runtime.core import gate as _core_gate  # noqa: E402
-from dsh_blender_runtime.core import txn as _core_txn  # noqa: E402
+from dsh_blender_runtime.workflow import audit as _core_audit  # noqa: E402
+from dsh_blender_runtime.workflow import contract as _core_contract  # noqa: E402
+from dsh_blender_runtime.workflow import gate as _core_gate  # noqa: E402
+from dsh_blender_runtime.workflow import txn as _core_txn  # noqa: E402
 
 _IMPORTED = {
     "audit": _core_audit,
@@ -131,7 +131,7 @@ def _call_api(name, op, args=None):
     if api is None:
         where = _ADDRS.get(str(name)) or ("core." + str(name))
         return None, ("%s 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
-                      "preload=\"assembly.assembly,core.audit,core.contract,assembly.clearance,core.gate\"）；"
+                      "preload=\"assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate\"）；"
                       "离线见 blender/python/dsh_blender_runtime/core/offline_bootstrap.py" % where)
     try:
         out = api(str(op), dict(args or {}))

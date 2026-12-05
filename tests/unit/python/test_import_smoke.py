@@ -32,16 +32,16 @@ PACKAGE_ROOT = ROOT / "blender" / "python"
 RUNTIME = PACKAGE_ROOT / "dsh_blender_runtime"
 
 IMPORTABLE = {
-    "dsh_blender_runtime.core.contract": ["CONTRACT_VERSION", "c_check_interface", "c_evidence", "c_ledger"],
-    "dsh_blender_runtime.core.gate": ["GATE_VERSION", "gate_dispatch", "gate_help", "gate_run", "_eval_node"],
-    "dsh_blender_runtime.core.txn": ["TXN_VERSION", "t_dispatch", "t_help", "t_ops"],
+    "dsh_blender_runtime.workflow.contract": ["CONTRACT_VERSION", "c_check_interface", "c_evidence", "c_ledger"],
+    "dsh_blender_runtime.workflow.gate": ["GATE_VERSION", "gate_dispatch", "gate_help", "gate_run", "_eval_node"],
+    "dsh_blender_runtime.workflow.txn": ["TXN_VERSION", "t_dispatch", "t_help", "t_ops"],
     "dsh_blender_runtime.render.view": ["VIEW_VERSION", "host_scene_items", "host_capture", "capture"],
     "dsh_blender_runtime.export.deliver": ["DELIVER_VERSION", "d_dispatch", "d_ops", "deliver_export"],
     "dsh_blender_runtime.geometry.generator": ["GENERATOR_VERSION", "generator_dispatch", "generator_help", "generator_run"],
     "dsh_blender_runtime.geometry.uv_tools": ["UV_VERSION", "uv_dispatch", "uv_help", "uv_unwrap"],
     "dsh_blender_runtime.kernel.runner": ["RUNNER_VERSION", "dsh_loop_start", "dsh_loop_status", "dsh_loop_help"],
-    "dsh_blender_runtime.core.planner": ["PLAN_VERSION", "p_dispatch", "p_help", "p_build"],
-    "dsh_blender_runtime.core.presets": ["PRESET_VERSION", "p_dispatch", "p_help", "p_apply"],
+    "dsh_blender_runtime.workflow.plan": ["PLAN_VERSION", "p_dispatch", "p_help", "p_build"],
+    "dsh_blender_runtime.workflow.presets": ["PRESET_VERSION", "p_dispatch", "p_help", "p_apply"],
     "dsh_blender_runtime.core.perf": ["PERF_VERSION", "dsh_perf_analyze", "dsh_perf_apply", "dsh_perf_help"],
     "dsh_blender_runtime.kernel.offline_bootstrap": ["boot"],
 }
@@ -134,6 +134,6 @@ def test_blender_only_dependencies_fail_by_name():
 
 
 def test_domain_module_is_the_only_implementation(booted_runtime):
-    gate = importlib.import_module("dsh_blender_runtime.core.gate")
-    assert gate.gate_dispatch.__module__.startswith("dsh_blender_runtime.core.gate")
-    assert gate.gate_run.__module__.startswith("dsh_blender_runtime.core.gate")
+    gate = importlib.import_module("dsh_blender_runtime.workflow.gate")
+    assert gate.gate_dispatch.__module__.startswith("dsh_blender_runtime.workflow.gate")
+    assert gate.gate_run.__module__.startswith("dsh_blender_runtime.workflow.gate")

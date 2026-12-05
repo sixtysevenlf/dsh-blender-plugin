@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DSH 规划器—— 对象图（Component / Connection / Feature）+ 编译到 bpy + 依赖诊断。
 
-API 挂在持久内核上：K.api('core.planner')。设计口径（对应 issue #3 的"规划器"）：
+API 挂在持久内核上：K.api('workflow.plan')。设计口径（对应 issue #3 的"规划器"）：
     * Planner 只操作**通用对象**：Component（组件）/ Connection（连接）/ Feature（特征）；
     * 具体 Blender 操作由**对象图编译下来**（本模块的 build()）；
     * 后台按**对象契约**报错，像 IDE 一样给出诊断码：
@@ -43,7 +43,7 @@ PLAN_VERSION = 1
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.planner")
+_KIT = _kit.or_placeholder(_KIT, "workflow.plan")
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）

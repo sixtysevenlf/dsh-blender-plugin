@@ -24,7 +24,7 @@ import types
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate", "__init__.py")
+GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate", "__init__.py")
 PY_ROOT = os.path.join(ROOT, "blender", "python")
 
 
@@ -53,7 +53,7 @@ def gate_module():
     try:
         if PY_ROOT not in sys.path:
             sys.path.insert(0, PY_ROOT)
-        module = importlib.import_module("dsh_blender_runtime.core.gate")
+        module = importlib.import_module("dsh_blender_runtime.workflow.gate")
         yield module
     finally:
         for name, value in saved.items():
@@ -71,7 +71,7 @@ RECEIPT = {
 
 def _gate_sources():
     paths = [GATE]
-    impl = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate_impl")
+    impl = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate_impl")
     if os.path.isdir(impl):
         paths.extend(os.path.join(impl, name) for name in sorted(os.listdir(impl)) if name.endswith(".py"))
     return paths

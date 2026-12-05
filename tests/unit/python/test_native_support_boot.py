@@ -42,8 +42,8 @@ def test_ensure_kernel_boots_an_address_from_a_cold_process():
             [
                 "import bpy_stub; bpy_stub.install()",
                 "import support_api",
-                'kernel = support_api.ensure_kernel(["core.contract"])',
-                'api = kernel.api("core.contract")',
+                'kernel = support_api.ensure_kernel(["workflow.contract"])',
+                'api = kernel.api("workflow.contract")',
                 "assert callable(api), type(api)",
                 'assert support_api.api_of(kernel, "core.nope") is None',
                 'print("BOOT_OK")',
@@ -64,7 +64,7 @@ def test_native_context_maps_short_names_to_manifest_addresses():
                 "modules = json.loads((root / 'blender' / 'python' / 'dsh_blender_runtime' / 'modules.json').read_text(encoding='utf-8'))['modules']",
                 "expected = {'%s.%s' % (domain, name) for name, domain in modules.items()}",
                 "assert set(native_support._ADDRESSES.values()) == expected",
-                'assert native_support._ADDRESSES["audit"] == "core.audit"',
+                'assert native_support._ADDRESSES["audit"] == "workflow.audit"',
                 'assert native_support._ADDRESSES["qc_render"] == "render.qc_render"',
                 'print("ADDR_OK", len(native_support._ADDRESSES))',
             ]

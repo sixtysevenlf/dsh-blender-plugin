@@ -48,11 +48,11 @@ def gate_checkpoint(label=None, note=""):
     """拓扑改动前的文件级回退点（包装 txn.snapshot；对象级 mark 不防布尔/合并）。"""
     K = _kernel()
     try:
-        api = K.api("core.txn")
+        api = K.api("workflow.txn")
     except Exception as e:
         return _j({"ok": False, "op": "checkpoint",
-                   "error": "K.api(\"core.txn\") 不可用：%s" % str(e)[:160],
-                   "hint": "headless 预热：preload=\"core.txn\"（或先跑 blender_session）"})
+                   "error": "K.api(\"workflow.txn\") 不可用：%s" % str(e)[:160],
+                   "hint": "headless 预热：preload=\"workflow.txn\"（或先跑 blender_session）"})
     try:
         r = api("snapshot", {"label": label, "note": note})
         if isinstance(r, str):

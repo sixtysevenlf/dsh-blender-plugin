@@ -69,7 +69,7 @@ import bpy as bpy
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.gate")
+_KIT = _kit.or_placeholder(_KIT, "workflow.gate")
 
 
 def _kernel():

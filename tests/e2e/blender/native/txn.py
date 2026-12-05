@@ -144,10 +144,10 @@ def test_txn(ctx):
     outdir = str(ctx.test_dir).replace("\\", "/")
     os.makedirs(outdir, exist_ok=True)
 
-    api, K = _api("core.txn")
+    api, K = _api("workflow.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.core.txn 缺失且 runtime_dir 下没有 txn.py"}],
+                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.workflow.txn 缺失且 runtime_dir 下没有 txn.py"}],
                                         "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
     print("TXN_SELFTEST version=%s outdir=%s blender=%s" % (api.get("version"), outdir, bpy.app.version_string))

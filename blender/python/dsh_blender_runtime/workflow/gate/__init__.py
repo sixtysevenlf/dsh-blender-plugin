@@ -2,7 +2,7 @@
 """验收门 public facade。
 
 公开契约不变：headless preload 仍按文件名加载本文件，domain 路径 blender/python/dsh_blender_runtime/core/gate/__init__.py、
-K.api('core.gate') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/core/gate_impl/，避免单文件继续膨胀。"""
+K.api('workflow.gate') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/core/gate_impl/，避免单文件继续膨胀。"""
 
 __version__ = "3.0.0"
 

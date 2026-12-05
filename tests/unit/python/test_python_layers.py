@@ -7,8 +7,8 @@
 
 - 任何应用域（geometry/assembly/render/export/animation）都不得静态 import 另一个应用域
   （旧 8 条的公共不变量）；
-- 4.2/4.3 搬进 ``core`` 的四条边仍然存在（``assembly_impl/common.py`` → core.{audit,contract,gate,txn}、
-  ``export/deliver_impl/export.py`` → core.gate）；
+- 4.2/4.3 搬进 ``workflow`` 的四条边仍然存在（``assembly_impl/common.py`` → core.{audit,contract,gate,txn}、
+  ``export/deliver_impl/export.py`` → workflow.gate）；
 - ``core`` 允许向下被 import，且不再有 ``X.dsh_*_api`` 读写（属性通道已退役）。
 """
 import ast
@@ -53,9 +53,9 @@ def test_app_domains_never_import_each_other():
 def test_moved_edges_are_real_imports():
     assembly = (PY / "assembly" / "assembly_impl" / "common.py").read_text(encoding="utf-8")
     for name in ("audit", "contract", "gate", "txn"):
-        assert "from dsh_blender_runtime.core import %s as _core_%s" % (name, name) in assembly
+        assert "from dsh_blender_runtime.workflow import %s as _core_%s" % (name, name) in assembly
     deliver = (PY / "export" / "deliver_impl" / "export.py").read_text(encoding="utf-8")
-    assert "from dsh_blender_runtime.core import gate as _core_gate" in deliver
+    assert "from dsh_blender_runtime.workflow import gate as _core_gate" in deliver
 
 
 def test_layers_declare_kernel_and_workflow():

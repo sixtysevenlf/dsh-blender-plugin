@@ -105,7 +105,7 @@ const MODULE_PATHS: Array<[keyof RuntimePaths, string]> = [
   ['PERF_PATH', 'perf'],
   ['VIEW_PATH', 'view'],
   ['CONTRACT_PATH', 'contract'],
-  ['PLANNER_PATH', 'planner'],
+  ['PLANNER_PATH', 'plan'],
   ['WORKER_PATH', 'worker'],
   ['TXN_PATH', 'txn'],
   ['QC_PATH', 'qc'],

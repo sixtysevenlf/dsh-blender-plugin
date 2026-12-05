@@ -731,7 +731,7 @@ def _repair_snapshot(snapshot):
                  "note": "snapshot=false：调用方自担回退（布尔拓扑改动对象级回退不回来）"}, False, None)
     if _api("txn") is None:
         snap = {"ok": False, "skipped": True,
-                "note": "K.api('core.txn') 不可用 ⇒ 没做文件级快照（布尔动作会被拒绝；平移失败无法自动回退）"}
+                "note": "K.api('workflow.txn') 不可用 ⇒ 没做文件级快照（布尔动作会被拒绝；平移失败无法自动回退）"}
     else:
         rec, serr = _call_api("txn", "snapshot",
                               {"label": "asm_repair-%s" % time.strftime("%Y%m%d_%H%M%S"),
@@ -755,7 +755,7 @@ def _repair_guard_subtract(plan, blocked, snap_ok):
         if a.get("method") == "subtract":
             exec_blocked.append({"pair": a.get("pair"), "class": a.get("class"),
                                  "method": "subtract",
-                                 "reason": "布尔改拓扑但没有可用的文件级快照（txn）→ 拒绝执行；先让 K.api('core.txn') 可用且 snapshot=true"})
+                                 "reason": "布尔改拓扑但没有可用的文件级快照（txn）→ 拒绝执行；先让 K.api('workflow.txn') 可用且 snapshot=true"})
         else:
             keep.append(a)
     return keep, exec_blocked
@@ -870,7 +870,7 @@ def asm_repair(manifest=None, scope=None, objects=None, spec=None, dry_run=True,
     规划口径：
       * clash / contained → 选体积小的件沿 AABB 交叠最小的轴平移（按 AABB 分离所需量 + clearance_mm），
         超过 max_move_mm ⇒ blocked；目标件有父级/动画 ⇒ blocked（整件平移会被覆盖）。
-      * float → 有 K.api('core.audit') 时调 audit_snap_floaters(dry_run=true) 拿计划，否则 blocked。
+      * float → 有 K.api('workflow.audit') 时调 audit_snap_floaters(dry_run=true) 拿计划，否则 blocked。
       * allow_boolean=true 且两件都闭合流形（且平移不可行 / 被父级挡住）→ 从较大件布尔减较小件
         （cutter 用副本，原件不动）；没有可用文件级快照时拒绝执行布尔。
     策略 policy（缺省等价 safe；显式传值才有硬约束）：
@@ -879,7 +879,7 @@ def asm_repair(manifest=None, scope=None, objects=None, spec=None, dry_run=True,
       * policy="safe"（显式）：**硬禁**布尔/scale，只允许 translate/snap。
       * policy="manual"：只规划、绝不自动执行（dry_run=false 也只回只读计划）；不规划布尔。
       * policy="aggressive"：保留旧 allow_boolean 行为，plan 标 policy=aggressive。
-    执行口径：dry_run=false 先文件级 snapshot（K.api('core.txn')），逐动作 apply → view_layer.update →
+    执行口径：dry_run=false 先文件级 snapshot（K.api('workflow.txn')），逐动作 apply → view_layer.update →
     重跑 asm_scan；复扫仍有残留就按新扫描再规划，最多 max_rounds 轮（不动就停，不空转）。
     别名：fix_clash（执行器，dry_run 默认 true）；纯规划器用 fix_interference（plan_only=true）。
     """

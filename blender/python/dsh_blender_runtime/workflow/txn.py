@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DSH 事务 / 回滚（v0.7.0）—— 两级：文件级快照 + 对象级 mark/revert。
 
-API 挂 K.api('core.txn')。设计取舍（按外部反馈"没有事务/回滚"落地）：
+API 挂 K.api('workflow.txn')。设计取舍（按外部反馈"没有事务/回滚"落地）：
 
   文件级  snapshot(label) / restore(label, into="auto", backup=True)
       snapshot 用 bpy.ops.wm.save_as_mainfile(copy=True) —— **不改当前 filepath**，
@@ -42,18 +42,18 @@ API 挂 K.api('core.txn')。设计取舍（按外部反馈"没有事务/回滚"�
       因为对象级快照回不去拓扑。
 
 用法（GUI 或 headless 都能跑）：
-    K.api('core.txn')["snapshot"]("before_join")
-    K.api('core.txn')["mark"]("iter7", ["Cube", "Wheel_L"])
+    K.api('workflow.txn')["snapshot"]("before_join")
+    K.api('workflow.txn')["mark"]("iter7", ["Cube", "Wheel_L"])
     ... 改动 ...
-    K.api('core.txn')["revert"]("iter7")     # 快速回到 mark 时的状态
-    K.api('core.txn')["restore"]("before_join")                  # 默认：载入快照并写回原文件（可 undo）
-    K.api('core.txn')["restore"]("before_join", into="snapshot") # 只看一眼：非破坏，不碰原文件
+    K.api('workflow.txn')["revert"]("iter7")     # 快速回到 mark 时的状态
+    K.api('workflow.txn')["restore"]("before_join")                  # 默认：载入快照并写回原文件（可 undo）
+    K.api('workflow.txn')["restore"]("before_join", into="snapshot") # 只看一眼：非破坏，不碰原文件
 
     # 待定编辑（#12）：改 → 复核 → 接受 / 撤销
-    K.api('core.txn')["edit_begin"]("tenon_12mm", "edit", ["Backrest"])
+    K.api('workflow.txn')["edit_begin"]("tenon_12mm", "edit", ["Backrest"])
     ... 改 ...
-    K.api('core.txn')["edit_check"]("render", {"view": "iso", "note": "头进去了"})
-    K.api('core.txn')["edit_accept"]("iso 视角比对目标：榫头进 12mm，方向对，无脱离")
+    K.api('workflow.txn')["edit_check"]("render", {"view": "iso", "note": "头进去了"})
+    K.api('workflow.txn')["edit_accept"]("iso 视角比对目标：榫头进 12mm，方向对，无脱离")
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
@@ -80,7 +80,7 @@ _TXN_CHECK_KINDS = ("audit", "qc", "measure", "render", "read", "compare", "othe
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.txn")
+_KIT = _kit.or_placeholder(_KIT, "workflow.txn")
 
 
 def _txn_j(o):
@@ -654,7 +654,7 @@ def t_help():
                          "edit_status": "edit_status() → pending（label/目标/开始时间/check 数）+ accepted/reverted + 剩余撤销额度"},
         "boundary": "对象级不含拓扑/UV/顶点改动；文件级是完整回滚但有写盘成本。"
                     "待定编辑协议：edit_begin 不做 .blend 快照 —— 拓扑类改动（Boolean/合并/删面/apply_transform）必须先 t_snapshot()",
-        "usage": "K.api('core.txn')[...]；也可用工具 blender_session(action='txn', op=...)。典型：edit_begin → 改 → edit_check('qc', {...}) → edit_accept('iso 比对：方向对、进 12mm')",
+        "usage": "K.api('workflow.txn')[...]；也可用工具 blender_session(action='txn', op=...)。典型：edit_begin → 改 → edit_check('qc', {...}) → edit_accept('iso 比对：方向对、进 12mm')",
     })
 
 
