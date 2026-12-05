@@ -1,7 +1,7 @@
 """Unit checks for the add-on WebSocket client (no bpy, no Gateway process).
 
 The module under test is loaded straight from disk: that also proves
-transport.py stays importable outside Blender, which the package import path
+connection/__init__.py stays importable outside Blender, which the package import path
 (__init__ -> protocol -> bpy) would otherwise hide.
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-TRANSPORT_PATH = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge" / "transport.py"
+TRANSPORT_PATH = REPO_ROOT / "blender" / "addon" / "dsh_blender_bridge" / "connection" / "__init__.py"
 
 
 def _load_transport():

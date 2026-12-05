@@ -18,7 +18,9 @@ import time
 import traceback
 import uuid
 
-from . import settings_channel, transport
+from . import settings_channel
+from .connection import WebSocketClient, WebSocketError
+from .connection.reconnect import RETRY_MAX_SECONDS, RETRY_MIN_SECONDS, next_backoff
 from .command_registry import (
     COMMAND_NAMES,
     WIRE_SPECS,
@@ -214,7 +216,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         while self.running:
             connection = None
             try:
-                connection = transport.WebSocketClient(
+                connection = WebSocketClient(
                     self.gateway_host, self.gateway_port, path=GATEWAY_PATH)
                 connection.connect(timeout=HANDSHAKE_TIMEOUT_SECONDS)
                 with self._connection_lock:
@@ -244,7 +246,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
                     )
                     self._settings_thread.start()
                 self._serve(connection)
-            except transport.WebSocketError as exc:
+            except WebSocketError as exc:
                 print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
             except OSError as exc:
                 print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
@@ -265,7 +267,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
             if not self.running:
                 break
             time.sleep(backoff)
-            backoff = min(backoff * 2.0, RETRY_MAX_SECONDS)
+            backoff = next_backoff(backoff)
 
     def _send_handshake(self, connection):
         handshake = {
@@ -299,14 +301,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
         """Read the Gateway's first frame; return the settings payload, if any."""
         raw = connection.recv_text(timeout=HANDSHAKE_TIMEOUT_SECONDS)
         if raw is None:
-            raise transport.WebSocketError("Gateway closed the connection before the handshake reply")
+            raise WebSocketError("Gateway closed the connection before the handshake reply")
         try:
             message = json.loads(raw)
         except ValueError as exc:
-            raise transport.WebSocketError(
+            raise WebSocketError(
                 "Gateway sent an unreadable handshake reply: %s" % raw[:200]) from exc
         if not isinstance(message, dict):
-            raise transport.WebSocketError("Gateway handshake reply must be a JSON object")
+            raise WebSocketError("Gateway handshake reply must be a JSON object")
         message_type = message.get("type")
         if message_type == "handshake_ok":
             # The host ships its settings payload with the ok. It is applied by a
@@ -324,8 +326,8 @@ class DSHBlenderBridgeServer(*command_mixins()):
             print("DSH Blender Bridge: Gateway rejected the handshake: %s" % str(detail))
             if fix:
                 print("DSH Blender Bridge: fix: %s" % str(fix))
-            raise transport.WebSocketError("Gateway rejected the handshake: %s" % str(detail))
-        raise transport.WebSocketError(
+            raise WebSocketError("Gateway rejected the handshake: %s" % str(detail))
+        raise WebSocketError(
             "Gateway sent an unexpected handshake reply type: %r" % message_type)
 
     def _connection_send(self):

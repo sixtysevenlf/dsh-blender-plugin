@@ -139,7 +139,7 @@
 
 ## 6. Addon layers
 
-- [ ] 6.1 Extract connection/: move the WebSocket client, framing, reconnect/backoff and the send mutex from transport.py into connection/; keep it bpy-free; server.py composes the new layer and transport.py is deleted, not wrapped. Add tests that import the layer without bpy and assert one send lock.
+- [x] 6.1 Extract connection/: move the WebSocket client, framing, reconnect/backoff and the send mutex from transport.py into connection/; keep it bpy-free; server.py composes the new layer and transport.py is deleted, not wrapped. Add tests that import the layer without bpy and assert one send lock.
   Scope: blender/addon/dsh_blender_bridge/connection/**, blender/addon/dsh_blender_bridge/transport.py, blender/addon/dsh_blender_bridge/server.py, tests/unit/python/test_addon_connection.py, tests/unit/python/test_addon_transport.py, tests/integration/python/test_addon_packaging.py
   Out: no queue/settings changes
   Verify: python -m pytest tests/unit/python/test_addon_connection.py -q exits 0; connection imports no bpy; transport.py is absent and no wrapper remains; one send lock; test_addon_transport.py is replaced or updated; packaging imports no transport.py.
