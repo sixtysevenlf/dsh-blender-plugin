@@ -2,7 +2,6 @@
   "venvPath": ".",
   "venv": ".venv",
   "include": [
-    "blender/addon/dsh_blender_bridge/command_registry.py",
     "blender/addon/dsh_blender_bridge/protocol/__init__.py",
     "blender/addon/dsh_blender_bridge/config.py",
     "blender/addon/dsh_blender_bridge/compat.py",

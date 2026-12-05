@@ -84,7 +84,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 36 families /
   239 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
   The addon count is 25 **registered** commands; the transport-only `ping` makes 26 wire commands.
-  The single truth is `blender/addon/dsh_blender_bridge/command_registry.py` (see architecture §5).
+  The single truth is `blender/addon/dsh_blender_bridge/protocol/commands.py` (see architecture §5).
 - Every spec MUST has a task and a verification that can fail; the plan review checks it.
 - New behavior has a failing test first. No `skip`, no retry, and no relaxed assertion to hide a failure.
 - Boundary declarations move with the code: Python scope/import-linter contracts and the ESLint element matrix are updated in the same change.

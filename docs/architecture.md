@@ -269,10 +269,8 @@ a visible-coverage/median-depth approximation, reported as such, never a hidden-
 
 ### Animation analysis (animation family)
 
-`blender/python/dsh_blender_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation/` package
-entry (`animation/__init__.py` exports `ANIMATION_VERSION`) and the `animation_impl/` package (common,
-plan, metrics, report, selftest, help, api). `contracts/source/python.json` declares the module and `pyproject.toml` adds
-`animation` to the exhaustive import-linter layer, so the domain is a sibling of the other five with
+`blender/python/dsh_blender_runtime/animation/` is one of the seven Python domains: a lazy `__init__.py`, the `animation/animation/` package (common, plan, metrics, report, selftest, help, api) and the `animation/motion/` package. `contracts/source/python.json` declares the module and `pyproject.toml` adds
+`animation` to the exhaustive import-linter layer, so the domain is a sibling of the other four application domains with
 no cross-domain imports. `animation_report` samples the evaluated depsgraph frame by frame
 (`Object.matrix_world`, `PoseBone.matrix`) — never `Action.fcurves` — and restores
 `frame_current`/`frame_subframe` in a `finally` block; `animation_selftest` builds a temporary
@@ -283,7 +281,7 @@ GUI routing lives in `contracts/source/dispatch.json` (`prefix: animation_`, `ad
 `preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
 `blender/python/dsh_blender_runtime/generated/registry.py` and renders it, and `K.api("animation.animation")` imports
 `dsh_blender_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
-it from `animation_impl/api.py`). Session semantics are
+it from `animation/animation/api.py`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
 host still resolves a ready GUI session (even for `dry_run`) while the route gate runs
 `LeaseStore.gate(..., { readOnly: true })`; they never take the write lease or a scope grant and are not
@@ -307,45 +305,55 @@ HTTP edge.
 
 ## 4. Python domain library (blender/python/dsh_blender_runtime/)
 
-Python code is grouped by domain, not by a flat file list:
+Python code is grouped into seven domains, not a flat file list:
 
-- core: audit, contract, gate, motion, planner, txn, presets, runner, pipeline;
-- geometry: geo, blockout, sculpt, mesh fix, surface, shapesolve, generator, UV tools;
-- assembly: assembly, vehicle, human, clearance, mate;
-- render: qc, qc_render, imgtools, material, visualreport, montage, calib;
-- export: deliver, printcheck, open3d check;
-- animation: animation_report, animation_selftest, animation_help (evaluated-depsgraph sampling,
-  root motion, joints, contacts, intersections, reference trajectories).
+- kernel: act, boot, dispatch, engine, errors, facts, kit, offline bootstrap, paths, result, runner,
+  session, worker;
+- workflow: audit, contract, evalharness, gate, pipeline, plan, presets, txn;
+- geometry: blockout, faceeval, generator, geo, mesh_fix, sculpt, shapegen, shapesolve, surface,
+  sweep, uv_tools;
+- assembly: assembly, clearance, human, vehicle;
+- render: calib, imgtools, material, montage, perf, qc, qc_render, render_guard, view, visualreport;
+- export: deliver, open3d_check, printcheck;
+- animation: animation, motion.
 
-`blender/python/dsh_blender_runtime/generated/registry.py` is the only module registry. It maps public module names to a domain and
-declares two exceptions by name: `nonAddresses` (loaders/guards with no module-level API) and `packages`
-(modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths/manifest.ts`,
-`offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
-hand-written table and no flat `runtime/<name>.py` fallback. The declared form is enforced — a file-form
-module with a package on disk (or the reverse) fails the runtime-layout gate row.
+`contracts/source/python.json` is the declaration source. It names each public module's target domain,
+form (single file or package), the five non-address loaders/guards (`engine`, `kit`,
+`offline_bootstrap`, `open3d_check`, `worker`), and the package list. `scripts/gen/python-registry.mjs`
+renders `blender/python/dsh_blender_runtime/generated/registry.py` and
+`shared/protocol/addresses.generated.ts`; `generated/registry.py` is the only Python registry. There is
+no modules.json, no hand-written second table, and no flat `runtime/<name>.py` fallback. The declared
+form is enforced: a file-form module with a package on disk (or the reverse) fails the runtime-layout
+gate row.
 
-A public module keeps the stable name at `blender/python/dsh_blender_runtime/<domain>/<name>/__init__.py` (the 14 original
-facades are packages; single-file modules such as `core/planner` or `geometry/generator` keep the
-`<name>.py` form). It exports a module-level `API` and `__version__`; `K.api("<domain>.<name>")` imports
-the package and returns `API`, and `preload` values use the same address. The package `__init__` is a
-thin forwarder: it imports the implementation submodules, re-exports the public names, and imports `API`
-from its defining file (`from ..<name>_impl.<file> import API`). The implementation package
-`<name>_impl/` stays internal — its `__init__.py` has no executable body, so `X_impl.API` does not exist
-and `K.api("<domain>.<name>_impl")` is rejected at the address layer. There is no `_facade.py` helper.
+A public module keeps the stable name at
+`blender/python/dsh_blender_runtime/<domain>/<name>/__init__.py` for packages and
+`.../<domain>/<name>.py` for single files. It exports a module-level `API` and `__version__`;
+`K.api("<domain>.<name>")` imports it and returns `API`, and `preload` values use the same address.
+There is no `_impl` implementation package and no `_facade.py` helper: package modules import their
+implementation submodules directly and define `API` in one of them. Addresses are validated at the
+host boundary, so `K.api("<domain>.<name>_impl")` is rejected.
 
-The layers contract is exhaustive and directional: `core` is the foundation, the five application
-domains may import it, and the application domains never import each other. Cross-domain services that
-need a bpy scene or a delivery context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay
-runtime lookups through `K.api("<domain>.<module>")`, which is why those edges do not appear in the import
-graph. A module under `blender/python/dsh_blender_runtime` that is not listed in a layer fails `npm run check:python-imports`
-until its domain is declared; the package-root helpers `_paths_live` (path facts), `_migration`
-(retired attributes), `_kit` (cold-import placeholder) and `_session` (session records) are the declared
-exceptions.
+The layers contract is exhaustive and directional: `kernel` is the foundation, `workflow` sits above
+it, and the five application domains (`geometry`, `assembly`, `render`, `export`, `animation`) may
+import both but never import each other. Cross-domain services that need a bpy scene or a delivery
+context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay runtime lookups through
+`K.api("<domain>.<module>")`, which is why those edges do not appear in the import graph. The only
+declared exceptions are the package-root helpers `_paths_live` (path facts), `_migration` (retired
+attributes), `_kit` (cold-import placeholder) and `_session` (session records). A module under
+`blender/python/dsh_blender_runtime` that is not listed fails `npm run check:python-imports` until its
+domain is declared.
+
+The addon manifest digest is implementation-wide: `settings_manifest.py` and
+`runtime/transport/settings.ts` hash every shipped `.py` under the package root, keyed by relative
+path with `/`, and exclude `__pycache__` and non-Python files. Both sides use the same walk and the
+same algorithm; a nested generated file or an EOL-only change is a real manifest change.
 
 ## 5. Blender addon (blender/addon/dsh_blender_bridge/)
 
-The addon is a package, not a single file. Its modules cover protocol, command registration, selection,
-recorders, assets, integrations, and UI. The release artifact is a deterministic zip built from that
+The addon is a package, not a single file. Its modules are split into connection, session, dispatch,
+commands, state, protocol, selection, recorders, assets, integrations, and UI layers. `command_registry.py`
+is gone; `protocol/commands.py` is the declaration and `generated/commands.py` is the projection. The release artifact is a deterministic zip built from that
 package.
 
 The addon version is 2.1.1 and protocol is 13; it installs only as a Blender extension. A
@@ -446,9 +454,9 @@ Python scope and import boundaries are enforced at three points:
   lives under one of those roots, and asserts that every include in `pyrightconfig.python.json` and
   `pyrightconfig.extension.json` exists, is a file, and is unique. There is no ruff baseline and no
   per-file waiver.
-- `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. `core` is the
-  foundation layer: the five application domains (`geometry`, `assembly`, `render`, `export`, `animation`)
-  may import it, and never import each other — cross-domain services stay `K.api("<domain>.<module>")`
+- `npm run check:python-imports` runs import-linter with the contracts in `pyproject.toml`. `kernel` is the
+  foundation layer, `workflow` sits above it, and the five application domains (`geometry`, `assembly`,
+  `render`, `export`, `animation`) may import both but never import each other — cross-domain services stay `K.api("<domain>.<module>")`
   lookups. The layers contract is exhaustive: a module under `blender/python/dsh_blender_runtime` that is not listed fails the
   contract; the only declared exceptions are the package-root helpers `_paths_live` (path facts),
   `_migration` (retired-attribute hints), `_kit` (cold-import placeholder) and `_session` (session

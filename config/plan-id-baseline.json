@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-12-05T14:34:35.334Z",
+  "generatedAt": "2026-12-05T15:14:26.428Z",
   "mode": "warn",
   "totals": {
-    "all": 1442,
-    "exempt": 1442,
+    "all": 1393,
+    "exempt": 1393,
     "residual": 0
   },
   "byPrefix": {},
@@ -449,11 +449,6 @@
     "tests/fixtures/README.md": {
       "count": 2,
       "exempt": 2,
-      "residual": 0
-    },
-    "tests/fixtures/alpha-2d/op-surface.json": {
-      "count": 49,
-      "exempt": 49,
       "residual": 0
     },
     "tests/integration/js/contract/plan-ids-gates.test.ts": {

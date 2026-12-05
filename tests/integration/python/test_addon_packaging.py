@@ -19,7 +19,7 @@ PACKAGE_ROOT = "dsh_blender_bridge"
 
 EXPECTED_PACKAGE_FILES = [
     "__init__.py", "assets/__init__.py", "assets/geometry.py",
-    "assets/io.py", "availability.py", "availability_schema.py", "command_registry.py", "commands/__init__.py",
+    "assets/io.py", "availability.py", "availability_schema.py", "commands/__init__.py",
     "session/__init__.py", "session/queue.py", "session/settings.py", "settings_manifest.py",
     "commands/activity.py", "commands/assets_polyhaven.py", "commands/core/__init__.py",
     "commands/core/bpy_lookup.py", "commands/core/describe.py", "commands/core/screenshot.py",
@@ -48,7 +48,7 @@ EXPECTED_PACKAGE_FILES = [
 def test_package_layout_is_exactly_the_two_level_split():
     actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 84
+    assert len(actual) == 83
     assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
 
 
@@ -112,15 +112,6 @@ def test_zip_bytes_match_the_source_tree():
             assert archive.read(name) == source.read_bytes().replace(b"\r\n", b"\n"), name
 
 
-def test_zip_has_no_second_command_table_or_legacy_shim():
-    with zipfile.ZipFile(ZIP_PATH) as archive:
-        registry = archive.read(PACKAGE_ROOT + "/command_registry.py").decode("utf-8")
-        assert "REGISTERED_COMMANDS = (" not in registry
-        assert "_command(" not in registry
-        assert "generated.commands" in registry
-        assert "dsh_blender_bridge.py" not in archive.namelist()
-
-
 def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatch):
     with zipfile.ZipFile(ZIP_PATH) as archive:
         archive.extractall(tmp_path)
@@ -171,7 +162,7 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 87
+    assert len(expected) == 86
     assert names == expected
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names

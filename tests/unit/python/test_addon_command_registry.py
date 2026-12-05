@@ -57,7 +57,7 @@ def test_dispatch_table_is_derived_from_the_registry():
 
 
 def test_protocol_no_longer_reexports_the_command_registry():
-    """Protocol keeps only PAUSE_SAFE_COMMANDS; command_registry owns the truth."""
+    """Protocol keeps only PAUSE_SAFE_COMMANDS; protocol/commands.py owns the truth."""
     assert protocol.PAUSE_SAFE_COMMANDS == registry.PAUSE_SAFE_COMMANDS
     for name in ("COMMAND_NAMES", "COMMAND_GROUPS", "GATED_COMMAND_GROUPS"):
         assert not hasattr(protocol, name), name

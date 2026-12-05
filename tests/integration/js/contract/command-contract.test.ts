@@ -6,7 +6,7 @@ import { AddonClient } from '../../../helpers/legacy-flat-addon-client.js'
 import { startFakeAddon } from '../../../helpers/fake-addon.mjs'
 import { pkgPath } from '../../../helpers/pkg'
 
-// the addon now has one command_registry.py; server/protocol derive from it.
+// the addon now has one protocol/commands.py declaration; server/protocol derive from it.
 // This contract test reads the tree rather than a fixed file list so the split
 // into commands/<domain>/ does not make the source scan silently empty.
 

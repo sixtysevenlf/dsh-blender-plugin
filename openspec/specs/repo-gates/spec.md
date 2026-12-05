@@ -265,7 +265,7 @@ Characterization tests SHALL import public exports, not source text. src/tools/a
 
 ### Requirement: Addon commands load without bpy
 
-test_addon_commands.py MUST add the addon package directory to sys.path and import the top-level command_registry module directly. It MUST NOT import the package __init__ or bpy, and it MUST remove command_registry from sys.modules after the test. Because server.py imports bpy, it MUST assert every handler is a non-empty unique attribute-name string, not resolve the handler.
+test_addon_commands.py MUST import blender.addon.dsh_blender_bridge.generated.commands. It MUST NOT import the package __init__ or bpy, and it MUST remove generated commands from sys.modules after the test. Because server.py imports bpy, it MUST assert every handler is a non-empty unique attribute-name string, not resolve the handler.
 
 #### Scenario: Commands load in a bare venv
 
@@ -396,7 +396,7 @@ route-contract.test.ts is the only new A-caused layer source-text exemption, own
 
 ### Requirement: addon-pack keeps behavior without Python source reads
 
-addon-pack.test.ts MUST keep package version/engines, protocol 13, manifest, zip, and the install-doc .md plus addon_reverse_connect.mjs assertions, remove only the tests/e2e/blender/runner.py array element, and not read command_registry.py, __init__.py, or tests/e2e/blender/runner.py source text. The runner.py legacy-installer source assertion is removed as a test-harness static constraint; the e2e install test covers installation.
+addon-pack.test.ts MUST keep package version/engines, protocol 13, manifest, zip, and the install-doc .md plus addon_reverse_connect.mjs assertions, remove only the tests/e2e/blender/runner.py array element, and not read command_registry.py (retired), __init__.py, or tests/e2e/blender/runner.py source text. The runner.py legacy-installer source assertion is removed as a test-harness static constraint; the e2e install test covers installation.
 
 #### Scenario: addon-pack reads no Python source
 
