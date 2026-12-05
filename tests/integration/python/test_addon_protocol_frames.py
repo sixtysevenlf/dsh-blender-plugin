@@ -186,7 +186,7 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]
         assert handshake["project"] == ""
-        assert handshake["capabilities"] == sorted(command_registry.COMMAND_NAMES)
+        assert handshake["capabilities"] == sorted(set(command_registry.COMMAND_NAMES) | {"presence_update"})
         assert server.connected is True
 
 
