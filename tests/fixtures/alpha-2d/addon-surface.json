@@ -859,7 +859,7 @@
       "failed": [
         {
           "key": "runtime",
-          "error": "cannot read <TMP>\\empty\\dsh_blender_runtime\\modules.json: [Errno 2] No such file or directory: '<TMP>\\\\empty\\\\dsh_blender_runtime\\\\modules.json'"
+          "error": "cannot import dsh_blender_runtime from <TMP>\\empty: No module named 'dsh_blender_runtime'（确认根路径可读、盘符映射正确，然后重连）"
         }
       ],
       "blocked": [

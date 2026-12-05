@@ -199,9 +199,12 @@ class SettingsSession(object):
         import_ms = self._install_root(root)
         mismatch = settings_manifest.manifest_mismatch(runtime.get("manifest"), local_manifest)
         loaded = settings_manifest.loaded_versions()
-        domains = settings_manifest.read_modules(root)
+        key_by_name = {
+            key.rsplit("/", 1)[-1][:-3]: key
+            for key in local_manifest
+        }
         stale = [
-            {"key": "%s/%s" % (domains.get(name, "?"), name), "disk": version, "loaded": loaded[name]}
+            {"key": key_by_name.get(name, name), "disk": version, "loaded": loaded[name]}
             for name, version in sorted(versions.items())
             if name in loaded and loaded[name] != version
         ]

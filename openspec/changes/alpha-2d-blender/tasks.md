@@ -192,7 +192,7 @@
 
 ## 8. Manifest and 2.1.1 identity
 
-- [ ] 8.1 Change the manifest digest to cover every shipped .py file under the package root, update contracts/source/protocol.json so nested keys are valid, and make runtime/transport/settings.ts::buildManifest and settings_manifest.py walk the tree instead of reading modules.json; add mismatch tests for a nested file and a generated projection. The host walker hashes every .py raw byte, keys with /, excludes __pycache__ and *.pyc, and has no modules.json root key; the addon uses the same algorithm.
+- [x] 8.1 Change the manifest digest to cover every shipped .py file under the package root, update contracts/source/protocol.json so nested keys are valid, and make runtime/transport/settings.ts::buildManifest and settings_manifest.py walk the tree instead of reading modules.json; add mismatch tests for a nested file and a generated projection. The host walker hashes every .py raw byte, keys with /, excludes __pycache__ and *.pyc, and has no modules.json root key; the addon uses the same algorithm.
   Scope: blender/addon/dsh_blender_bridge/settings_manifest.py, runtime/transport/settings.ts, contracts/source/protocol.json, scripts/gen-gateway-schema.mjs, tests/unit/python/test_addon_session_settings.py, tests/unit/js/contract/settings-payload.test.ts
   Out: no version bump; no 2.1.0 rejection
   Reuses: tests/unit/js/contract/settings-payload.test.ts, tests/unit/python/test_addon_session_settings.py

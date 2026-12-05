@@ -157,7 +157,7 @@ def test_form_of_classifies_path_families():
 def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
     root = _make_package(tmp_path)
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
-    assert set(local) == {"modules.json", "core/one.py", "core/pkg/__init__.py"}
+    assert set(local) == {"__init__.py", "core/one.py", "core/pkg/__init__.py"}
     for key in local:
         assert "\\" not in key
         assert len(local[key]) == 64
@@ -171,6 +171,29 @@ def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
         "runs on the Windows local gate only"
     ),
 )
+def test_manifest_walks_nested_generated_files_and_ignores_bytecode(tmp_path):
+    root = _make_package(tmp_path)
+    base = root / "dsh_blender_runtime"
+    _write(base / "kernel" / "runner.py", 'runner\n')
+    _write(base / "generated" / "registry.py", 'registry\n')
+    _write(base / "__pycache__" / "one.py", "cached\n")
+    _write(base / "core" / "one.pyc", "bytecode\n")
+    local, _versions, _ms = settings_manifest.build_manifest(str(root))
+    assert "kernel/runner.py" in local
+    assert "generated/registry.py" in local
+    assert not any("__pycache__" in key for key in local)
+    assert not any(key.endswith(".pyc") for key in local)
+
+
+def test_manifest_reports_an_eol_only_change(tmp_path):
+    root = _make_package(tmp_path)
+    before, _versions, _ms = settings_manifest.build_manifest(str(root))
+    _write(root / "dsh_blender_runtime" / "core" / "one.py", 'one\r\nversion\r\n')
+    after, _versions, _ms = settings_manifest.build_manifest(str(root))
+    assert after["core/one.py"] != before["core/one.py"]
+    assert settings_manifest.manifest_mismatch(before, after) == ["core/one.py (changed)"]
+
+
 def test_manifest_equivalence_from_a_windows_root(tmp_path):
     root = _make_package(tmp_path)
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
@@ -282,7 +305,7 @@ def test_install_fails_when_the_root_has_no_package(tmp_path):
     assert ack["applied"] == []
     failed = ack["failed"]
     assert [item["key"] for item in failed] == ["runtime"]
-    assert "modules.json" in failed[0]["error"]
+    assert "dsh_blender_runtime" in failed[0]["error"]
 
 
 def test_bad_payload_is_rejected_wholesale(tmp_path):
@@ -519,7 +542,7 @@ def test_slash_and_backslash_roots_hash_the_same_tree(tmp_path):
     for variant in (str(root) + "/", str(root) + "//", os.path.join(str(root), ".")):
         other, _, _ = settings_manifest.build_manifest(variant)
         assert other == base
-    assert all("/" in key or key == "modules.json" for key in base)
+    assert all(isinstance(key, str) and not key.startswith("/") for key in base)
     assert not any("\\" in key for key in base)
 
 
@@ -556,7 +579,7 @@ def test_stale_tree_lists_modules_whose_disk_version_moved(tmp_path):
         )
         second, _ = session.apply_payload(_payload(root))
     assert second["runtime"]["stale_tree"] == [
-        {"key": "core/one", "disk": "1.1.0", "loaded": "1.0.0"}
+        {"key": "core/one.py", "disk": "1.1.0", "loaded": "1.0.0"}
     ]
 
 

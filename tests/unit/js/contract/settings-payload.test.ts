@@ -32,12 +32,6 @@ function write(file: string, text: string): void {
   fs.writeFileSync(file, text, 'utf8')
 }
 
-const MODULES_JSON = JSON.stringify({
-  version: 1,
-  domains: ['core'],
-  packages: ['pkg'],
-  modules: { one: 'core', pkg: 'core' },
-})
 const ONE_PY = `"""one."""
 __version__ = "1.0.0"
 `
@@ -70,7 +64,7 @@ function runtimePayload(overrides: Record<string, unknown> = {}): Record<string,
     runtime: {
       root: 'D:\\work\\py',
       form: 'drive',
-      manifest: { 'modules.json': 'a'.repeat(64) },
+      manifest: { 'core/one.py': 'a'.repeat(64) },
       versions: { one: '1.0.0' },
       manifest_ms: 12,
       ...overrides,
@@ -89,29 +83,22 @@ describe('settingsFormOf', () => {
 })
 
 describe('buildManifest', () => {
-  it('hashes modules.json plus both entry forms, with module versions', () => {
+  it('hashes every shipped .py file with module versions', () => {
     const dir = seedPackage()
     const built = buildManifest(dir)
-    expect(Object.keys(built.manifest).sort()).toEqual([
-      'core/one.py',
-      'core/pkg/__init__.py',
-      'modules.json',
-    ])
-    expect(built.manifest['modules.json']).toBe(hashText(MODULES_JSON))
+    expect(Object.keys(built.manifest).sort()).toEqual(['core/one.py', 'core/pkg/__init__.py'])
     expect(built.manifest['core/one.py']).toBe(hashText(ONE_PY))
     expect(built.manifest['core/pkg/__init__.py']).toBe(hashText(PKG_INIT))
     expect(built.versions).toEqual({ one: '1.0.0', pkg: '2.0.0' })
     expect(built.manifest_ms).toBeGreaterThanOrEqual(0)
   })
 
-  it('follows the declared package form even when a file remains', () => {
-    // 4.4：声明成包就只认 <name>/__init__.py；残留的 <name>.py 不参与 manifest。
+  it('hashes both a file and a package when both exist', () => {
     const dir = seedPackage()
     write(path.join(dir, 'core', 'pkg.py'), 'stale\n__version__ = "9.9.9"\n')
     const built = buildManifest(dir)
     expect(built.manifest['core/pkg/__init__.py']).toBeDefined()
-    expect(built.manifest['core/pkg.py']).toBeUndefined()
-    expect(built.versions.pkg).toBe('2.0.0')
+    expect(built.manifest['core/pkg.py']).toBeDefined()
   })
 
   it('skips an entry whose file is missing instead of throwing', () => {
@@ -122,7 +109,28 @@ describe('buildManifest', () => {
     expect(built.manifest['core/pkg/__init__.py']).toBeDefined()
   })
 
-  it('returns an empty manifest when modules.json is unreadable', () => {
+  it('walks nested generated files and ignores bytecode', () => {
+    const dir = seedPackage()
+    write(path.join(dir, 'kernel', 'runner.py'), 'runner\n')
+    write(path.join(dir, 'generated', 'registry.py'), 'registry\n')
+    write(path.join(dir, '__pycache__', 'one.py'), 'cached\n')
+    write(path.join(dir, 'core', 'one.pyc'), 'bytecode\n')
+    const built = buildManifest(dir)
+    expect(built.manifest['kernel/runner.py']).toBeDefined()
+    expect(built.manifest['generated/registry.py']).toBeDefined()
+    expect(Object.keys(built.manifest).some((key) => key.includes('__pycache__'))).toBe(false)
+    expect(Object.keys(built.manifest).some((key) => key.endsWith('.pyc'))).toBe(false)
+  })
+
+  it('reports an EOL-only difference', () => {
+    const dir = seedPackage()
+    const first = buildManifest(dir)
+    write(path.join(dir, 'core', 'one.py'), 'one\r\nversion\r\n')
+    const second = buildManifest(dir)
+    expect(second.manifest['core/one.py']).not.toBe(first.manifest['core/one.py'])
+  })
+
+  it('returns an empty manifest when the tree has no .py files', () => {
     const dir = scratch()
     const built = buildManifest(dir)
     expect(built.manifest).toEqual({})
@@ -131,19 +139,19 @@ describe('buildManifest', () => {
 })
 
 describe('buildSettings on the repository tree', () => {
-  it('covers modules.json and all 42 registered modules with 64-hex digests', () => {
+  it('covers the full shipped .py tree with 64-hex digests', () => {
     const { settings } = buildSettings(RUNTIME)
     const runtime = settings.runtime
     expect(runtime.root.replace(/\\/g, '/').endsWith('blender/python')).toBe(true)
     expect(runtime.form).toMatch(/^(posix|drive|unc)$/)
-    expect(runtime.manifest['modules.json']).toMatch(/^[0-9a-f]{64}$/)
-    const moduleKeys = Object.keys(runtime.manifest).filter((key) => key !== 'modules.json')
-    expect(moduleKeys).toHaveLength(Object.keys(runtime.versions).length)
-    for (const key of moduleKeys) {
-      expect(key).toMatch(/^[a-z]+\/[a-z0-9_]+(\.py|\/__init__\.py)$/)
+    const keys = Object.keys(runtime.manifest)
+    expect(keys.length).toBeGreaterThan(100)
+    expect(keys).not.toContain('modules.json')
+    for (const key of keys) {
+      expect(key).toMatch(/\.py$/)
       expect(runtime.manifest[key]).toMatch(/^[0-9a-f]{64}$/)
     }
-    expect(Object.keys(runtime.versions).length).toBe(moduleKeys.length)
+    expect(Object.keys(runtime.versions).length).toBeGreaterThan(0)
     expect(runtime.manifest_ms).toBeGreaterThanOrEqual(0)
   })
 
@@ -170,14 +178,14 @@ describe('validateSettings', () => {
     expect(form.ok).toBe(false)
     if (!form.ok) expect(form.message).toContain('posix / drive / unc')
 
-    const digest = validateSettings(runtimePayload({ manifest: { 'modules.json': 'XYZ' } }))
+    const digest = validateSettings(runtimePayload({ manifest: { 'core/one.py': 'XYZ' } }))
     expect(digest.ok).toBe(false)
-    if (!digest.ok) expect(digest.key).toBe('settings.runtime.manifest.modules.json')
+    if (!digest.ok) expect(digest.key).toBe('settings.runtime.manifest.core/one.py')
   })
 
   it('rejects a manifest key outside the layout contract', () => {
     const result = validateSettings(
-      runtimePayload({ manifest: { 'core/one_impl/api.py': 'a'.repeat(64) } }),
+      runtimePayload({ manifest: { 'core/one.txt': 'a'.repeat(64) } }),
     )
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.message).toContain('不允许字段')
