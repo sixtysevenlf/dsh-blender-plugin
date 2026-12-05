@@ -13,13 +13,16 @@ interface SendCall {
   opts: unknown
 }
 
-function fakeClient(impl?: (call: SendCall) => Promise<unknown>): {
+function fakeClient(
+  impl?: (call: SendCall) => Promise<unknown>,
+  supports = false,
+): {
   calls: SendCall[]
   publisher: ReturnType<typeof createPresencePublisher>
 } {
   const calls: SendCall[] = []
   const client = {
-    supports: () => false,
+    supports: () => supports,
     async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
       const call = { type, params: params as Record<string, unknown>, timeoutMs, opts }
       calls.push(call)
@@ -77,6 +80,16 @@ describe('3.1 presence delivery', () => {
 
   it('does not publish when the App has no bound publisher', () => {
     expect(() => publishPresence(null, session(), [])).not.toThrow()
+  })
+
+  it('uses the presence_update capability when the add-on advertises it', () => {
+    const { calls, publisher } = fakeClient(undefined, true)
+
+    publishPresence(publisher, session({ paused: false }), [])
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].type).toBe('presence_update')
+    expect(calls[0].params.presence).toEqual({ instanceId: 'inst-1', paused: false, agents: [] })
   })
 
   it('swallows add-on delivery failures instead of failing the session', async () => {
