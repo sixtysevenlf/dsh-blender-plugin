@@ -2,9 +2,9 @@
 
 import bpy
 
-from .command_registry import PAUSE_SAFE_COMMANDS
-from .gateway_schema import ADDON_PROTOCOL_VERSION as ADDON_PROTOCOL_VERSION
-from .gateway_schema import ADDON_VERSION as ADDON_VERSION_TEXT
+from ..command_registry import PAUSE_SAFE_COMMANDS
+from ..gateway_schema import ADDON_PROTOCOL_VERSION as ADDON_PROTOCOL_VERSION
+from ..gateway_schema import ADDON_VERSION as ADDON_VERSION_TEXT
 
 # Generated from config/gateway.json (scripts/gen-gateway-schema.mjs); never
 # hard-code the handshake version here.

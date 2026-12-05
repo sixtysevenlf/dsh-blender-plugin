@@ -28,8 +28,9 @@ def command_table():
         PolypizzaCommands,
         HunyuanCommands,
     ):
-        for name, value in vars(cls).items():
-            if name.startswith("_") or not callable(value):
-                continue
-            table.setdefault(name, value)
+        for klass in cls.__mro__:
+            for name, value in vars(klass).items():
+                if name.startswith("_") or not callable(value):
+                    continue
+                table.setdefault(name, value)
     return table

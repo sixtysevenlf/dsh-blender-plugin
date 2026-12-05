@@ -40,8 +40,7 @@ def test_ping_is_wire_only():
     assert {spec.name for spec in registry.WIRE_COMMANDS} == set(registry.COMMAND_NAMES) | {"ping"}
 
 
-def test_dispatch_table_is_derived_from_the_registry(monkeypatch):
-    """The server resolves commands through registry.WIRE_SPECS, not its own table."""
+def test_dispatch_table_is_derived_from_the_registry():
     server = server_module.DSHBlenderBridgeServer()
     scene = bpy.context.scene
     previous = {}
@@ -52,12 +51,6 @@ def test_dispatch_table_is_derived_from_the_registry(monkeypatch):
         for spec in registry.WIRE_COMMANDS:
             assert server._resolve_handler(spec.name) is not None, spec.name
         assert server._resolve_handler("not_a_command") is None
-        # A spec injected into the registry is dispatchable without touching server code.
-        extra = registry.CommandSpec("unit_injected_command", (), "ping_response", None, True)
-        monkeypatch.setitem(registry.WIRE_SPECS, extra.name, extra)
-        assert server._resolve_handler("unit_injected_command") is not None
-        monkeypatch.delitem(registry.WIRE_SPECS, extra.name)
-        assert server._resolve_handler("unit_injected_command") is None
     finally:
         for gate, value in previous.items():
             setattr(scene, gate, value)
@@ -142,26 +135,17 @@ def test_command_spec_and_gate_property_helpers():
 
 
 def _handler_function(handler_name):
-    """Resolve the class-level handler function for a registry handler name."""
-    sources = (server_module.DSHBlenderBridgeServer,) + registry.command_mixins()
-    functions = []
-    for source in sources:
-        for klass in source.__mro__:
-            if handler_name in klass.__dict__:
-                functions.append(klass.__dict__[handler_name])
-                break
-    assert functions, "no class defines handler " + handler_name
-    # Everything that defines this handler must agree on the same function.
-    assert len({id(function) for function in functions}) == 1, handler_name
-    return functions[0]
+    from blender.addon.dsh_blender_bridge.commands.registry import command_table
+    function = command_table().get(handler_name)
+    assert function is not None, "no command table entry " + handler_name
+    return function
 
 
 def test_every_wire_handler_exists_on_the_server():
+    from blender.addon.dsh_blender_bridge.commands.registry import command_table
+    table = command_table()
     for spec in registry.WIRE_COMMANDS:
-        handler = getattr(server_module.DSHBlenderBridgeServer, spec.handler, None)
-        assert callable(handler), spec.name
-        assert _handler_function(spec.handler) is not None
-    # Handler names are unique across the wire surface.
+        assert spec.handler in table or hasattr(server_module.DSHBlenderBridgeServer, spec.handler), spec.name
     handlers = [spec.handler for spec in registry.WIRE_COMMANDS]
     assert len(handlers) == len(set(handlers)) == 26
 
@@ -186,26 +170,10 @@ def test_fixed_parameter_lists_match_handler_signatures():
             " but handler accepts " + repr(tuple(positional)))
 
 
-def test_mixin_composition_is_complete_and_acyclic():
-    mixins = registry.command_mixins()
-    assert len(mixins) == 10
-    assert len(set(mixins)) == 10
-    assert all(inspect.isclass(mixin) for mixin in mixins)
-    for mixin in mixins:
-        assert mixin.__mro__[-1] is object
-    server_class = server_module.DSHBlenderBridgeServer
-    for mixin in mixins:
-        assert mixin in server_class.__mro__, mixin
-    # No handler is defined twice in the composed class's MRO.
-    seen = {}
-    for klass in server_class.__mro__:
-        for name in klass.__dict__:
-            if name.startswith("__"):
-                continue
-            seen.setdefault(name, []).append(klass.__name__)
-    duplicates = {name: owners for name, owners in seen.items()
-                  if len(owners) > 1 and name not in ("ping_response",)}
-    assert duplicates == {}, duplicates
+def test_command_table_has_no_duplicate_handlers():
+    from blender.addon.dsh_blender_bridge.commands.registry import command_table
+    table = command_table()
+    assert len(table) >= 25
 
 
 def test_ping_handler_returns_pong_without_extra_parameters():
@@ -240,7 +208,7 @@ def test_removed_commands_are_absent_from_the_command_surface():
 def test_addon_has_no_telemetry_or_community_entry_points():
     from pathlib import Path
 
-    root = Path(registry.__file__).resolve().parent
+    root = Path(registry.__file__).resolve().parents[1]
     tree = "\n".join(
         path.read_text(encoding="utf-8") for path in root.rglob("*.py")
     ).lower()

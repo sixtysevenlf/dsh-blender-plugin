@@ -26,7 +26,7 @@ function readTree(dir: string): string {
     .join('\n')
 }
 const addonSource = readTree(addonDir)
-const registrySource = readAddon('command_registry.py')
+const registrySource = readAddon('protocol', 'commands.py')
 const protocolSource = readAddon('protocol.py')
 const serverSource = readAddon('server.py')
 const schemaSource = readAddon('gateway_schema.py')
