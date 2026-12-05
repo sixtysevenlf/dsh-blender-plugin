@@ -63,6 +63,7 @@
       "get_world_state_snapshot",
       "poll_hunyuan_job_status",
       "poll_rodin_job_status",
+      "presence_update",
       "search_polyhaven_assets",
       "search_polypizza_models",
       "search_sketchfab_models",
@@ -784,7 +785,7 @@
       "area"
     ],
     "has_presence": true,
-    "has_presence_update_capability": false
+    "has_presence_update_capability": true
   },
   "settings_ack": {
     "type": "settings_ack",

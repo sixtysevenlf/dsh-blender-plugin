@@ -272,7 +272,7 @@ class DSHBlenderBridgeServer:
             "version": ADDON_VERSION_TEXT,
             "protocol": ADDON_PROTOCOL_VERSION,
             "project": self._project,
-            "capabilities": sorted(COMMAND_NAMES),
+            "capabilities": sorted(set(COMMAND_NAMES) | {"presence_update"}),
         }
         connection.send_text(json.dumps(handshake, ensure_ascii=False))
 
@@ -443,6 +443,14 @@ class DSHBlenderBridgeServer:
             print("DSH Blender Bridge: Gateway rejected the handshake settings: %s" % detail)
             if fix:
                 print("DSH Blender Bridge: fix: %s" % fix)
+            return
+        if message_type == "presence_update":
+            payload = message.get("presence", message.get("params", {}))
+            self.command_queue.put((
+                {"type": "get_viewport_screenshot", "params": {"presence": payload}},
+                lambda _text: None,
+                None,
+            ))
             return
         if message_type == "settings_update":
             accepted, changed = self.settings.note_update(

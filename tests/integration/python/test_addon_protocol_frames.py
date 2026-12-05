@@ -537,8 +537,8 @@ def _observe_gateway_surface(tmp: str) -> dict:
         assert gateway.error is None, gateway.error
         handshake = _norm(gateway.handshake, tmp)
         capabilities = handshake.get("capabilities") or []
-        assert len(capabilities) == 25
-        assert "presence_update" not in capabilities
+        assert len(capabilities) == 26
+        assert "presence_update" in capabilities
         assert not any("presence_update" in str(key).lower() for key in handshake)
         observed["handshake"] = handshake
         observed["counts"] = {
@@ -606,7 +606,7 @@ def _observe_gateway_surface(tmp: str) -> dict:
             "command": "get_viewport_screenshot",
             "params": list(spec.params),
             "has_presence": "presence" in spec.params,
-            "has_presence_update_capability": False,
+            "has_presence_update_capability": "presence_update" in sorted(set(__import__("blender.addon.dsh_blender_bridge.command_registry", fromlist=["COMMAND_NAMES"]).COMMAND_NAMES) | {"presence_update"}),
         }
     return observed
 

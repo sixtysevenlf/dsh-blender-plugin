@@ -28,6 +28,11 @@ export class GatewayAddonClient {
   close(): void {
     this.gateway.close()
   }
+  supports(instanceId: string, capability: string): boolean {
+    const instance = this.gateway.list().find((item) => item.instanceId === instanceId)
+    return Boolean(instance && instance.capabilities.includes(capability))
+  }
+
   get instances(): AddonInstanceView[] {
     return this.gateway.list()
   }
