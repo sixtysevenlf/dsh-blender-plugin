@@ -493,6 +493,8 @@ def purge_orphans():
 
 def audit_selftest():
     """合成自检：造一个"已知脏"的网格，看各项计数是否如实。"""
+    if getattr(getattr(bpy, "data", None), "meshes", None) is None:
+        return _dump({"ok": False, "error": "bpy.data.meshes 不可用：当前 bpy 后端没有网格数据 API"})
     me = bpy.data.meshes.new("DSH_AUDIT_SELFTEST")
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=1.0)     # 开放网格 → 有边界边

@@ -1,6 +1,7 @@
 # ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """motion dispatch/reset + kernel API registration (entry surface preserved)."""
+import traceback
 from .. import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from ..infer import motion_infer_axis, motion_joint, motion_joints

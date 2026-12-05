@@ -10,8 +10,8 @@
       "sha256": "878786cca97cafd01519ba9341e7f6011c79d3ac950caa156cbfbe65d1e48926"
     },
     "audit": {
-      "version": "3.0.1",
-      "sha256": "8990752dfa50dd1f5164f3ec28381ec7fbb9344f66f363a1abee8142c3204fb1"
+      "version": "3.0.2",
+      "sha256": "abe572497124532d4285233cce6aa301fc7212402156cb7910cd24003b1748f7"
     },
     "blockout": {
       "version": "3.0.2",
@@ -82,8 +82,8 @@
       "sha256": "29fd94e9e40a95180ba5bd9fc315c99c022a2a75ef20383d48146c1f0e74ad79"
     },
     "motion": {
-      "version": "3.0.1",
-      "sha256": "7a1e2752c39094d01f2f1334c9f7fac500354d545c755fc2a5090817764f94fd"
+      "version": "3.0.2",
+      "sha256": "e5d28ee10f2f465468579d7bfb0a64c06c960bf43973966236d69c3192100329"
     },
     "offline_bootstrap": {
       "version": "1.1.1",
@@ -162,8 +162,8 @@
       "sha256": "d7440dc237e960b4df8cd9d5d848fa01f6554672bd9cf55864fdca0a5f80bb45"
     },
     "view": {
-      "version": "2.2.2",
-      "sha256": "ebdeebf5525ffc1f7407fa8aee504f37777c5a145f889d50e7728140ddab1c30"
+      "version": "2.2.3",
+      "sha256": "b175e4ad016e582bd651eef4487dcf6a6d62fe6f01e1102cf0bee9db6aca8123"
     },
     "visualreport": {
       "version": "3.0.1",

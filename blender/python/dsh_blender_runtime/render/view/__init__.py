@@ -11,7 +11,7 @@ proj 在 AUTO 时 sensor 贴长边，与 `Object.calc_matrix_camera()` 逐元素
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.2"
+__version__ = "2.2.3"
 
 import sys as _sys_kit
 
@@ -96,14 +96,17 @@ __all__ = [
 # 这样 add-on 在暂停 / 未连接时也能 import 本包拿 capture。
 api = _KIT.api  # 2.6 declaration factory
 API = api({
-    "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
-    "targets": targets, "selftest": selftest, "help": help,
-    "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
-    # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
-    "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+    "version": VIEW_VERSION,
+    "ops": {
+        "capture": capture, "matrices": matrices_json,
+        "targets": targets, "selftest": selftest, "help": help,
+        "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+        "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+    },
     # v0.9.1 diagnostics / v0.9.4 阈值：私有名在 preload 隔离下不外泄，可复用项必须挂到 API 上
-    "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
-                    "objects_in_frame": _objects_in_frame,
-                    "empty_frame_note": _empty_frame_note,
-                    "empty_png_bytes": EMPTY_PNG_BYTES},
+    "extra": {"diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
+                              "objects_in_frame": _objects_in_frame,
+                              "empty_frame_note": _empty_frame_note,
+                              "empty_png_bytes": EMPTY_PNG_BYTES}},
 })
