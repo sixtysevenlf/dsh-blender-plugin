@@ -6,8 +6,8 @@
 
 __version__ = "3.0.0"
 
-from ..audit_impl import common, mesh, conn_helpers, connectivity, drift, measure, overlap, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..audit_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, mesh, conn_helpers, connectivity, drift, measure, overlap, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, mesh, conn_helpers, connectivity, drift, measure, overlap, api,):

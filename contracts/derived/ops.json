@@ -1611,7 +1611,7 @@
       "op": "render_views",
       "full_name": "render_render_views",
       "address": "render.qc_render",
-      "signature": "(**kw)",
+      "signature": "(args=None)",
       "catalog": false
     },
     {

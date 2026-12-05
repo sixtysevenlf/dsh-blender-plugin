@@ -30,20 +30,20 @@ PY = PACKAGE_ROOT / "dsh_blender_runtime"
 
 #: 公开模块 → 定义 API 的实现文件（与 4.4 的生成表一致）。
 PUBLIC = {
-    "animation/animation": "animation_impl.api",
-    "assembly/assembly": "assembly_impl.dispatch",
-    "assembly/vehicle": "vehicle_impl.api",
-    "workflow/audit": "audit_impl.api",
-    "workflow/contract": "contract_impl.api",
-    "workflow/gate": "gate_impl.api",
-    "animation/motion": "motion_impl.api",
-    "export/deliver": "deliver_impl.api",
-    "geometry/blockout": "blockout_impl.api",
-    "geometry/surface": "surface_impl.api",
-    "render/imgtools": "imgtools_impl.api",
-    "render/qc": "qc_impl.api",
-    "render/qc_render": "qc_render_impl.dispatch",
-    "render/visualreport": "visualreport_impl.api",
+    "animation/animation": "api",
+    "assembly/assembly": "dispatch",
+    "assembly/vehicle": "api",
+    "workflow/audit": "api",
+    "workflow/contract": "api",
+    "workflow/gate": "api",
+    "animation/motion": "api",
+    "export/deliver": "api",
+    "geometry/blockout": "api",
+    "geometry/surface": "api",
+    "render/imgtools": "api",
+    "render/qc": "api",
+    "render/qc_render": "dispatch",
+    "render/visualreport": "api",
 }
 
 
@@ -69,7 +69,7 @@ def test_package_init_forwards_names_and_api():
         }
         assert "__version__" in assigned, init
         imports = [
-            node for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 2
+            node for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 1
         ]
         targets = [
             "%s.%s" % (node.module, alias.name)
@@ -78,17 +78,6 @@ def test_package_init_forwards_names_and_api():
             if alias.name == "API"
         ]
         assert targets == [api_file + ".API"], (rel, targets)
-
-
-def test_impl_package_is_inert():
-    for rel in PUBLIC:
-        domain, name = rel.split("/")
-        init = PY / domain / (name + "_impl") / "__init__.py"
-        tree = ast.parse(init.read_text(encoding="utf-8"))
-        body = [node for node in tree.body if not isinstance(node, ast.Expr)]
-        assert body == [], (rel, [type(node).__name__ for node in body])
-        source = init.read_text(encoding="utf-8")
-        assert "API =" not in source, rel
 
 
 def _fake_kernel():
@@ -116,12 +105,6 @@ def test_api_rejects_impl_addresses():
             kernel.api("render.view_impl")
     finally:
         sys.modules.pop("dsh_rt_kernel", None)
-
-
-def test_impl_packages_do_not_expose_api():
-    sys.path.insert(0, str(PACKAGE_ROOT))
-    module = importlib.import_module("dsh_blender_runtime.workflow.contract_impl")
-    assert not hasattr(module, "API")
 
 
 def test_offline_bootstrap_rejects_impl_addresses():

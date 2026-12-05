@@ -6,8 +6,8 @@
 
 __version__ = "3.0.0"
 
-from ..animation_impl import common, plan, metrics, report, selftest, help as help_impl, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..animation_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, plan, metrics, report, selftest, help as help_impl, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, plan, metrics, report, selftest, help_impl, api,):

@@ -39,7 +39,7 @@ describe('python import boundary governance', () => {
     )
     expect(runtime).toContain('exhaustive = true')
     expect(runtime).toContain(
-      'exhaustive_ignores = ["_paths_live", "_migration", "_kit", "_session"]',
+      'exhaustive_ignores = ["_migration", "_kit"]',
     )
 
     const assets = blocks.find((block) => block.includes('addon assets must not import commands'))

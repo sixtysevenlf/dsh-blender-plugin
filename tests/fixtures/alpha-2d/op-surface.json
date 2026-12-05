@@ -5332,8 +5332,8 @@
   ],
   "legacy_errors": [
     {
-      "file": "blender/python/dsh_blender_runtime/geometry/blockout_impl/api.py",
-      "line": 329,
+      "file": "blender/python/dsh_blender_runtime/geometry/blockout/api.py",
+      "line": 330,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5350,8 +5350,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/geometry/blockout_impl/api.py",
-      "line": 347,
+      "file": "blender/python/dsh_blender_runtime/geometry/blockout/api.py",
+      "line": 348,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5388,8 +5388,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/geometry/surface_impl/validate.py",
-      "line": 533,
+      "file": "blender/python/dsh_blender_runtime/geometry/surface/validate.py",
+      "line": 534,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5409,8 +5409,8 @@
       "note": "tuple return: (False, {'error': ...})"
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/imgtools_impl/digest/visual.py",
-      "line": 158,
+      "file": "blender/python/dsh_blender_runtime/render/imgtools/digest/visual.py",
+      "line": 159,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5430,8 +5430,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/main.py",
-      "line": 28,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/main.py",
+      "line": 29,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5449,8 +5449,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py",
-      "line": 611,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/selftest.py",
+      "line": 612,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5467,8 +5467,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
-      "line": 182,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
+      "line": 183,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5486,8 +5486,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
-      "line": 338,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
+      "line": 339,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5504,8 +5504,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
-      "line": 477,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
+      "line": 478,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5522,8 +5522,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
-      "line": 506,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
+      "line": 507,
       "allowed_delta": {
         "code": true,
         "fix": true,
@@ -5541,8 +5541,8 @@
       }
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py",
-      "line": 512,
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
+      "line": 513,
       "allowed_delta": {
         "code": true,
         "fix": true,

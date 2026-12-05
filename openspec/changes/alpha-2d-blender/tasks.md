@@ -119,19 +119,19 @@
 
 ## 5. Facade and _impl merge
 
-- [ ] 5.1 Merge the workflow facades and their _impl packages (audit, contract, gate) into the public workflow packages; delete the _impl directories and the facade re-export loops. First add public API equality tests.
+- [x] 5.1 Merge the workflow facades and their _impl packages (audit, contract, gate) into the public workflow packages; delete the _impl directories and the facade re-export loops. First add public API equality tests.
   Scope: blender/python/dsh_blender_runtime/workflow/{audit,contract,gate}/**, tests/unit/python/test_facade_contract.py
   Out: no dispatch changes
   Reuses: test_kit_api.py, test_facade_contract.py, test_availability_contract.py
   Verify: API tables equal api-surface.json by module mapping (version, sorted op names, default_op; the S0 legacy address is unchanged and the fixture is read-only); grep for import * in workflow returns no hit; boundary tests pass.
 
-- [ ] 5.2 Merge render facades and their _impl packages (imgtools, qc, qc_render, visualreport, view) into the public packages; delete the _impl directories and facade loops. The empty view_host_impl/ has no Python and is deleted without a merge. First add public API equality tests.
+- [x] 5.2 Merge render facades and their _impl packages (imgtools, qc, qc_render, visualreport, view) into the public packages; delete the _impl directories and facade loops. The empty view_host_impl/ has no Python and is deleted without a merge. First add public API equality tests.
   Scope: blender/python/dsh_blender_runtime/render/**/**, tests/unit/python/test_facade_contract.py
   Out: no geometry/assembly changes
   Reuses: test_kit_api.py, test_facade_contract.py, test_availability_contract.py
   Verify: API tables equal api-surface.json by module mapping (version, sorted op names, default_op; the S0 legacy address is unchanged and the fixture is read-only); grep for import * in render returns no hit; boundary tests pass.
 
-- [ ] 5.3 Merge the remaining geometry, assembly, export and animation facades and _impl packages; delete all _impl directories and import * lines. Add a repository check that fails if any _impl directory or import * returns. Rewrite test_facade_contract.py so it no longer asserts _impl or facade files and keeps public API equality.
+- [x] 5.3 Merge the remaining geometry, assembly, export and animation facades and _impl packages; delete all _impl directories and import * lines. Add a repository check that fails if any _impl directory or import * returns. Rewrite test_facade_contract.py so it no longer asserts _impl or facade files and keeps public API equality.
   Scope: blender/python/dsh_blender_runtime/{geometry,assembly,export,animation}/**, scripts/check-python-imports.mjs, tests/unit/python/test_facade_contract.py
   Out: no addon changes
   Reuses: test_kit_api.py, test_facade_contract.py, test_availability_contract.py

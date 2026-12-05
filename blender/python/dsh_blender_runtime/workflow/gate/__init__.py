@@ -6,8 +6,8 @@ K.api('workflow.gate') 仍从本文件进入。实现已拆到 blender/python/ds
 
 __version__ = "3.0.0"
 
-from ..gate_impl import common, plan, run, selftest, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..gate_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, plan, run, selftest, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, plan, run, selftest, api,):

@@ -6,8 +6,8 @@ K.dsh_imgtools_api 仍从本文件进入。实现已拆到 blender/python/dsh_bl
 
 __version__ = "3.0.0"
 
-from ..imgtools_impl import common, ops_basic, analysis, contour, hough, cache, digest, measure, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..imgtools_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, ops_basic, analysis, contour, hough, cache, digest, measure, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, ops_basic, analysis, contour, hough, cache, digest, measure, api,):

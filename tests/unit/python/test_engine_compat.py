@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 CALL_SITES = (
     "blender/python/dsh_blender_runtime/core/worker.py",
     "blender/python/dsh_blender_runtime/core/perf.py",
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/rig.py",
+    "blender/python/dsh_blender_runtime/render/qc_render/rig.py",
 )
 BOUNDED_EXPRESSION = "(4, 2, 0) <= bpy.app.version < (5, 0, 0)"
 FALLBACK_BRANCH = "except (TypeError, ValueError)"

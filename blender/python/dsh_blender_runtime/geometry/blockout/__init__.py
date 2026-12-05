@@ -6,8 +6,8 @@ K.api('geometry.blockout') 仍从本文件进入。实现已拆到 blender/pytho
 
 __version__ = "3.0.0"
 
-from ..blockout_impl import common, templates, geometry, ops, present, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..blockout_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, templates, geometry, ops, present, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, templates, geometry, ops, present, api,):

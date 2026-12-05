@@ -7,8 +7,8 @@
 
 __version__ = "3.0.0"
 
-from ..qc_render_impl import common, lock, geom, rig, parts, main, help as help_impl, selftest, dispatch  # noqa: F401  （按原实现顺序导入子模块）
-from ..qc_render_impl.dispatch import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, lock, geom, rig, parts, main, help as help_impl, selftest, dispatch  # noqa: F401  （按原实现顺序导入子模块）
+from .dispatch import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, lock, geom, rig, parts, main, help_impl, selftest, dispatch,):

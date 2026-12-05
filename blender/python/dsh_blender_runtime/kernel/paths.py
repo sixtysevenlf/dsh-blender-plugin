@@ -262,7 +262,7 @@ def reload_address(addr):
     """``K.reload("<domain>.<module>")``：丢包前缀后重新导入，返回新模块的版本。
 
     重新导入整条包前缀（``render.qc`` → ``dsh_blender_runtime.render.qc`` +
-    ``dsh_blender_runtime.render.qc_impl``），因为包入口 ``from ..qc_impl import …``
+    ``dsh_blender_runtime.render.qc_impl``），因为包入口 ``from . import …``
     会把实现模块的名字绑进包命名空间；只清入口会拿到旧实现。
     """
     import importlib

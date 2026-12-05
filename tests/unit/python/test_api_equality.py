@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import bpy_stub
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = ROOT / "blender" / "python"
@@ -22,6 +23,14 @@ FIXTURE = ROOT / "tests" / "fixtures" / "alpha-2d" / "api-surface.json"
 sys.path.insert(0, str(PACKAGE_ROOT))
 sys.path.insert(0, str(HELPERS))
 bpy_stub.install()
+
+
+@pytest.fixture(autouse=True)
+def _restore_cold_imports():
+    yield
+    for name in [m for m in sys.modules if m == "dsh_blender_runtime" or m.startswith("dsh_blender_runtime.")]:
+        del sys.modules[name]
+    sys.modules.pop("dsh_rt_kernel", None)
 
 
 def _source() -> dict:
