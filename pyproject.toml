@@ -39,7 +39,8 @@ containers = ["dsh_blender_runtime"]
 # core 是底层（纯函数 / 契约 / txn / audit）；五个应用域可以 import core，
 # 但应用域之间互不 import —— 跨域服务走 K.api("<domain>.<module>") 运行时查找
 # （需要 bpy 场景或交付上下文的服务不属于 core 的纯函数，见 docs/architecture.md §4）。
-layers = ["animation | assembly | export | geometry | render", "core"]
+# core 在 2.2-2.4 搬迁期间仍是临时层；2.4 删除 core/ 后移除。
+layers = ["animation | assembly | export | geometry | render", "workflow", "kernel", "core"]
 exhaustive = true
 # 包根上的路径辅助（由 KERNEL_BOOTSTRAP 直接 import），不属于任何域。
 # 包根上的两个装载期辅助模块：_paths_live 是路径事实，_migration 是旧属性提示。

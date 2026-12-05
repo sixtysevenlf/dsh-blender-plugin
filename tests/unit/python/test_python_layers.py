@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Python 层契约（4.1/4.6）：core 是地基，五个应用域互不 import。
+"""Python 层契约（2.1）：kernel → workflow → 五个应用域，应用域互不 import。
 
 旧构型有 8 条 ``forbidden`` 契约（motion 隔离、animation 隔离、export 不得拉 render.qc 等）。
 4.1 把核心间的共享依赖搬进 ``core``，4.6 删掉旧契约并换成三条：层方向、exhaustive、
@@ -58,10 +58,13 @@ def test_moved_edges_are_real_imports():
     assert "from dsh_blender_runtime.core import gate as _core_gate" in deliver
 
 
-def test_core_is_the_only_shared_layer():
+def test_layers_declare_kernel_and_workflow():
     text = PYPROJECT.read_text(encoding="utf-8")
     assert 'name = "runtime app domains depend on core, never on each other"' in text
-    assert 'layers = ["animation | assembly | export | geometry | render", "core"]' in text
+    assert (
+        'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel", "core"]'
+        in text
+    )
     assert (
         'exhaustive_ignores = ["_paths_live", "_migration", "_kit", "_session"]'
         in text

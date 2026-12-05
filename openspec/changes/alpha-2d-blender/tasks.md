@@ -39,7 +39,7 @@
 
 ## 2. Kernel and workflow split
 
-- [ ] 2.1 Create kernel/ and workflow/ package skeletons and the final import-linter layers (five domains | workflow | kernel); update pyproject.toml, check-python-imports, and the exact assertions in tests/unit/python/test_python_layers.py and tests/unit/js/contract/boundary-governance.test.ts. No modules move yet.
+- [x] 2.1 Create kernel/ and workflow/ package skeletons and the final import-linter layers (five domains | workflow | kernel); update pyproject.toml, check-python-imports, and the exact assertions in tests/unit/python/test_python_layers.py and tests/unit/js/contract/boundary-governance.test.ts. No modules move yet.
   Scope: blender/python/dsh_blender_runtime/kernel/__init__.py, blender/python/dsh_blender_runtime/workflow/__init__.py, pyproject.toml, tests/unit/python/test_python_layers.py, tests/unit/js/contract/boundary-governance.test.ts
   Out: no module moves; no modules.json change
   Reuses: tests/unit/python/test_python_layers.py, tests/unit/js/contract/boundary-governance.test.ts
