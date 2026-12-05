@@ -217,6 +217,91 @@ describe('detectBlenderExe · official install (Windows regression)', () => {
   })
 })
 
+// issue #108：官方安装器装到 D:\Program Files 等非系统盘时，%ProgramFiles% 仍指向 C:，
+// 只扫 %ProgramFiles%\Blender Foundation 会返回 not-found。盘符探测是注入的，Linux CI 同样能跑。
+describe('detectBlenderExe · official install on another drive (Windows, issue #108)', () => {
+  const noPath = (): never => {
+    throw new Error('where.exe: blender not in PATH')
+  }
+
+  /** 只有给定的 Blender Foundation 目录列得出版本目录、只有给定的 exe 存在 */
+  function installProbes(installs: Record<string, string[]>, extraExes: string[] = []) {
+    const exes = new Set(extraExes.map(norm))
+    for (const [foundation, dirs] of Object.entries(installs)) {
+      for (const dir of dirs) exes.add(norm(path.join(foundation, dir, 'blender.exe')))
+    }
+    return {
+      exists: (p: string): boolean => exes.has(norm(p)),
+      listDir: (p: string): string[] => {
+        for (const [foundation, dirs] of Object.entries(installs)) {
+          if (norm(p) === norm(foundation)) return dirs
+        }
+        return []
+      },
+      readText: () => null,
+      exec: noPath,
+    }
+  }
+
+  it('finds D:\\Program Files\\Blender Foundation\\Blender* while %ProgramFiles% points at C:', () => {
+    const foundation = path.join('D:' + path.sep, 'Program Files', 'Blender Foundation')
+    const got = detectBlenderExe({
+      env: { ProgramFiles: path.join('C:' + path.sep, 'Program Files') },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      ...installProbes({ [foundation]: ['Blender 4.2'] }),
+    })
+
+    expect(got.from).toBe('auto:install')
+    expect(norm(got.exe)).toBe(norm(path.join(foundation, 'Blender 4.2', 'blender.exe')))
+  })
+
+  it('finds an install under %ProgramW6432% when %ProgramFiles% is the x86 folder', () => {
+    const w6432 = path.join('E:' + path.sep, 'Apps64')
+    const foundation = path.join(w6432, 'Blender Foundation')
+    const got = detectBlenderExe({
+      env: { ProgramFiles: path.join('C:' + path.sep, 'Program Files (x86)'), ProgramW6432: w6432 },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      ...installProbes({ [foundation]: ['Blender 5.2'] }),
+    })
+
+    expect(got.from).toBe('auto:install')
+    expect(norm(got.exe)).toBe(norm(path.join(foundation, 'Blender 5.2', 'blender.exe')))
+  })
+
+  it('keeps every result detected today: %ProgramFiles% and Steam still win over another drive', () => {
+    const pf = path.join('C:' + path.sep, 'Program Files')
+    const cFoundation = path.join(pf, 'Blender Foundation')
+    const dFoundation = path.join('D:' + path.sep, 'Program Files', 'Blender Foundation')
+    const steamRoot = path.join(pf, 'Steam')
+    const steamExe = path.join(steamRoot, 'steamapps', 'common', 'Blender', 'blender.exe')
+
+    const official = detectBlenderExe({
+      env: { ProgramFiles: pf },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      ...installProbes({ [cFoundation]: ['Blender 4.2'], [dFoundation]: ['Blender 5.2'] }),
+    })
+    expect(official.from).toBe('auto:install')
+    expect(norm(official.exe)).toBe(norm(path.join(cFoundation, 'Blender 4.2', 'blender.exe')))
+
+    const probes = installProbes({ [dFoundation]: ['Blender 5.2'] }, [steamRoot, steamExe])
+    const steam = detectBlenderExe({
+      env: { ProgramFiles: pf },
+      isWin: true,
+      isMac: false,
+      fileCfg: {},
+      ...probes,
+    })
+    expect(steam.from).toBe('auto:steam')
+    expect(norm(steam.exe)).toBe(norm(steamExe))
+  })
+})
+
 describe('detectBlenderExe · macOS / Linux (injected probes)', () => {
   it('finds a macOS .app bundle under /Applications', () => {
     const exe = path.join('/Applications', 'Blender.app', 'Contents', 'MacOS', 'Blender')
