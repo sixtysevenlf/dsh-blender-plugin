@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """motion synthetic selftest harness (moved out of api.py; behavior preserved)."""
 from .. import common as _common_mod

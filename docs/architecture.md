@@ -79,7 +79,7 @@ Layout:
 - runtime/http/: routes, lease, host views;
 - runtime/gateway/: the Gateway process, addon WebSocket channel, ownership, and lifecycle;
 - runtime/transport/: frames, sockets, protocol helpers;
-- contract tables: `config/contracts.json` is the catalog <-> Python link layer (described in section 8); there is no separate runtime contract-table directory;
+- contract tables: `contracts/source/catalog.json` is the catalog <-> Python link layer (described in section 8); there is no separate runtime contract-table directory;
 - blender/python/dsh_blender_runtime/: the Blender-side Python library described below;
 - native/win-hidden-desktop/: the C++17 hidden-desktop helper used by Windows virtual-gui. `npm run build:win-helper` builds it into `native/win-hidden-desktop/out/` (gitignored); releases stage the binary under `vendor/win-hidden-desktop/`, so published packages contain the binary but not the C++ source.
 
@@ -513,14 +513,13 @@ from the size scanners and validated by that row.
 
 Python-side parity keeps one more declaration outside `contracts/source/`:
 
-- `config/contracts.json` is the catalog <-> Python link layer: family -> python api -> declared
-  extraction of the literal dispatch table. `scripts/catalog_dispatch_keys.py` parses those tables
-  with the Python ast module (no import, no bpy), and
-  `tests/unit/js/contract/catalog-dispatch-parity.test.ts` fails when a catalog op has no python
-  dispatch key. Host-side families (`host`), host-side ops inside a Python family (`hostOps`, each
-  with a reason, for example `shape_search` before the dispatcher), aliases, and python-only keys
-  (`pythonExtras`) are declared explicitly; the retired `catalogExtras` field fails the parity test,
-  so an advertised-but-undispatchable op cannot pass as known drift.
+- `contracts/source/catalog.json` is the catalog <-> Python link layer: family -> python api ->
+  declared extraction of the literal dispatch table. `contracts/derived/ops.json` is the generated
+  projection, and `tests/unit/js/contract/catalog-op-parity.test.ts` fails when a catalog op has no
+  generated dispatch row. Host-side families (`host`), host-side ops inside a Python family
+  (`hostOps`, each with a reason, for example `shape_search` before the dispatcher), aliases, and
+  python-only keys (`pythonExtras`) are declared explicitly; the retired `catalogExtras` field fails
+  the parity test, so an advertised-but-undispatchable op cannot pass as known drift.
 
 ### Exceptions
 
@@ -641,7 +640,7 @@ of re-opening these decisions. The former snapshot table is retained only as poi
 1. Read AGENTS.md for commands and hard rules.
 2. For a boundary or contract change, update the code, the catalog/lock, the contract tests, and the
    migration notes together. Routing changes start in contracts/source/dispatch.json and regenerate through
-   node scripts/gen-routes.mjs; catalog op changes must also update config/contracts.json.
+   node scripts/gen-routes.mjs; catalog op changes must also update contracts/source/catalog.json.
 3. Add or update a failing test before the behavior change. Keep unit tests free of Blender, display,
    network, and user profile dependencies.
 4. Run the layer gates for what changed, then the full test and static gates. Run real-Blender E2E for

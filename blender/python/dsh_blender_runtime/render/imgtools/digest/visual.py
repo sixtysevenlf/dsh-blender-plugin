@@ -1,12 +1,12 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """img_digest 阶段：ROI 统计 / 原生裁剪 / 标注总图 / 附件挑选（行为与拆分前一致）。"""
+import os
 from .. import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from ..common import _save
 from ..analysis import PALETTE, _norm_roi, _rnd
 from ..cache import _draw_box, _draw_circle, _draw_line
-
-
 def _choose_scale_bar(ppm, W):
     """选比例尺长度：有标定优先整 mm 且像素落在 50..0.35W；无标定给 1/4 宽（px 单位）。"""
     if ppm and float(ppm) > 0:

@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 3：真实导出（逐格式导出 + 校验）与求值网格汇总。"""
 from .. import common as _common_mod

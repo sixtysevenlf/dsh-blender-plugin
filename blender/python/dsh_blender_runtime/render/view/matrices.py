@@ -81,14 +81,14 @@ def _vec3(value, fallback=None):
 
 def _capture_default(name):
     """会话默认值（``settings.capture``）；没有 add-on 时返回 None。"""
-    from dsh_blender_runtime import _session
+    from dsh_blender_runtime.kernel import session as _session
 
     return _session.value("capture", name)
 
 
 def _engine_ident():
     """``settings.engine.default`` → 渲染标识；空偏好保留场景引擎语义（None）。"""
-    from dsh_blender_runtime import _session
+    from dsh_blender_runtime.kernel import session as _session
     from dsh_blender_runtime.kernel import engine as _engine_mod
 
     pref = _engine_mod.normalize(_session.value("engine", "default", ""))

@@ -14,6 +14,7 @@ function read(root, file) {
   } catch (error) {
     throw new Error(
       'boot: cannot read ' + file + ': ' + (error instanceof Error ? error.message : String(error)),
+      { cause: error },
     )
   }
 }

@@ -19,12 +19,10 @@ import uuid
 
 from .session.queue import CommandQueue
 from .connection import WebSocketClient, WebSocketError
-from .connection.reconnect import RETRY_MAX_SECONDS, RETRY_MIN_SECONDS, next_backoff
+from .connection.reconnect import RETRY_MIN_SECONDS, next_backoff
 from .generated.commands import COMMAND_NAMES, WIRE_SPECS, command_requires_network, gate_property
 from .protocol.commands import (
-    begin_agent_command,
     drain_human_edits,
-    end_agent_command,
     restore_human_edits,
     start_runtime_handlers,
     stop_runtime_handlers,
@@ -39,13 +37,11 @@ from .config import (
     online_access_error,
 )
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
-from .protocol import ADDON_PROTOCOL_VERSION, ai_paused, is_pause_safe_command
+from .protocol import ADDON_PROTOCOL_VERSION, ai_paused, is_pause_safe_command  # noqa: F401
 
 GATEWAY_PATH = ADDON_WS_PATH
 HANDSHAKE_TIMEOUT_SECONDS = 5.0
 RECV_POLL_SECONDS = 1.0
-RETRY_MIN_SECONDS = 1.0
-RETRY_MAX_SECONDS = 10.0
 HANDSHAKE_MESSAGE_TYPES = frozenset({"handshake_ok", "handshake_error"})
 
 def _instance_id():

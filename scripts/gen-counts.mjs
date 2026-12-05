@@ -70,7 +70,6 @@ function derive(root) {
   const legacy = readLegacyAddon(root)
 
   const families = catalog.families.length
-  const opsDoc = readJson(root, 'contracts/derived/ops.json')
   const ops = catalog.families.reduce((sum, family) => sum + (family.opOrder || []).length, 0)
   const counts = {
     version: 1,

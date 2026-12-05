@@ -34,6 +34,10 @@ export const ALLOWED = new Map([
     'REGION_CODE 在 addon 的命名空间里读 bpy.context.screen，用来判断区域类型；执行时机早于任何包根 import。',
   ],
   [
+    'runtime/kernel/python-source.ts',
+    'Kernel boot/act prefix is injected into Blender before the package root is importable; it is the host-side wrapper, not a runtime module.',
+  ],
+  [
     'runtime/core/scripts.ts',
     'epoch / 引擎探针是「包在任意用户源码外面」的包装器，源码由宿主拼装，不能预先落盘。',
   ],

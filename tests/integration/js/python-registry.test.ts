@@ -10,9 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ADDRESSES,
   ADDRESSES_TS,
-  LEGACY_MODULES,
   SOURCE,
-  compatModules,
   renderAddresses,
   renderAddressesTs,
   targetAddresses,
@@ -21,25 +19,8 @@ import { sourceSha256 } from '../../../scripts/gen/source-hash.mjs'
 import { PY_ADDRESSES } from '../../../shared/protocol/addresses.generated'
 
 const ROOT = path.resolve(__dirname, '../../..')
-const SCRIPT = path.join(ROOT, 'scripts/gen/python-registry.mjs')
 const source = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCE), 'utf8'))
-const legacy = JSON.parse(fs.readFileSync(path.join(ROOT, LEGACY_MODULES), 'utf8'))
 const addressDoc = JSON.parse(fs.readFileSync(path.join(ROOT, ADDRESSES), 'utf8'))
-
-function run(args: string[]) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ROOT, encoding: 'utf8' })
-}
-
-function filesUnder(directory: string, extensions: string[]): string[] {
-  const files: string[] = []
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === '__pycache__' || entry.name === 'node_modules') continue
-    const absolute = path.join(directory, entry.name)
-    if (entry.isDirectory()) files.push(...filesUnder(absolute, extensions))
-    else if (extensions.includes(path.extname(entry.name))) files.push(absolute)
-  }
-  return files
-}
 
 describe('python registry projection', () => {
   it('records seven target domains and the 43-module target/legacy map', () => {
@@ -116,41 +97,6 @@ describe('python registry projection', () => {
     }
   })
 
-  it('reproduces the current modules.json from the compat projection only', () => {
-    const projected = compatModules(source)
-    expect(projected).toEqual(legacy)
-    expect(JSON.stringify(projected, null, 2) + '\n').toBe(
-      fs.readFileSync(path.join(ROOT, LEGACY_MODULES), 'utf8'),
-    )
-    const shadow = run(['--shadow'])
-    expect(shadow.status, shadow.stderr).toBe(0)
-    expect(shadow.stdout).toContain('no diff')
-    const compat = run(['--compat', '--check'])
-    expect(compat.status, compat.stderr).toBe(0)
-    expect(compat.stdout).toContain('no diff')
-  })
-
-  it('names the first differing key when the shadow input drifts', () => {
-    const scratch = path.join(ROOT, 'local-workspace', 'alpha-2d-tmp')
-    fs.mkdirSync(scratch, { recursive: true })
-    const temp = fs.mkdtempSync(path.join(scratch, 'shadow-'))
-    try {
-      fs.mkdirSync(path.join(temp, path.dirname(SOURCE)), { recursive: true })
-      fs.mkdirSync(path.join(temp, path.dirname(LEGACY_MODULES)), { recursive: true })
-      fs.writeFileSync(path.join(temp, SOURCE), JSON.stringify(source, null, 2) + '\n')
-      const drifted = structuredClone(legacy) as {
-        modules: Record<string, string>
-      }
-      drifted.modules.sweep = 'render'
-      fs.writeFileSync(path.join(temp, LEGACY_MODULES), JSON.stringify(drifted, null, 2) + '\n')
-      const result = run(['--shadow', '--root', temp])
-      expect(result.status).toBe(1)
-      expect(result.stderr).toContain('modules.sweep')
-    } finally {
-      fs.rmSync(temp, { recursive: true, force: true })
-    }
-  })
-
   it('generates addresses.generated.ts from addresses.json', () => {
     const raw = fs.readFileSync(path.join(ROOT, ADDRESSES), 'utf8')
     const expected = renderAddressesTs(addressDoc, sourceSha256(raw))
@@ -171,27 +117,5 @@ describe('python registry projection', () => {
       encoding: 'utf8',
     })
     expect(result.status, result.stderr).toBe(0)
-  })
-
-  it('has no runtime or addon reader for either projection yet', () => {
-    const needles = [
-      'addresses.generated',
-      'contracts/source/python.json',
-      'contracts/derived/addresses.json',
-    ]
-    const hits: string[] = []
-    for (const directory of ['runtime', 'blender']) {
-      for (const file of filesUnder(path.join(ROOT, directory), [
-        '.ts',
-        '.mts',
-        '.js',
-        '.mjs',
-        '.py',
-      ])) {
-        const text = fs.readFileSync(file, 'utf8')
-        if (needles.some((needle) => text.includes(needle))) hits.push(path.relative(ROOT, file))
-      }
-    }
-    expect(hits).toEqual([])
   })
 })

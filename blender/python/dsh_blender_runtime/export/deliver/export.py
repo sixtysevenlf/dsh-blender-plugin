@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from deliver.py; behavior preserved by the facade."""
 from . import common as _common_mod
@@ -323,4 +324,4 @@ def deliver_export(dir=None, objects=None, scope=None, name="model", fmt="obj", 
     return _dv_dump(_dv_finish(out_dir, nm, f, files, objects_rec, counts, mats, norm, units, guessed,
                             by_src, excluded, empty, missing, warn, gate_rec, manifest, t0))
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump  # noqa: F401  # 3.4: one serializer

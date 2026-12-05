@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """QC 度量与帮助：qc_compare_auto、自检/鲁棒性/掩膜扫描与 qc_help 文案。"""
 from . import common as _common_mod

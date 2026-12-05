@@ -1,5 +1,8 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """img_digest 阶段 2：掩膜、最大连通域、轮廓、剪影与对称性（行为与拆分前一致）。"""
+import numpy as np
+
 from .. import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from ..common import _bbox

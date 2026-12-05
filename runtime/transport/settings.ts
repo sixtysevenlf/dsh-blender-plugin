@@ -173,7 +173,7 @@ export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifes
   const started = Date.now()
   const manifest: Record<string, string> = {}
   const versions: Record<string, string> = {}
-  let files: string[] = []
+  let files: string[]
   try {
     files = walkPython(packageDir)
   } catch {
@@ -191,9 +191,10 @@ export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifes
     const version = readVersion(file)
     if (version) {
       const parts = key.split('/')
-      const name = parts[parts.length - 1] === '__init__.py' && parts.length > 1
-        ? parts[parts.length - 2]
-        : parts[parts.length - 1].slice(0, -3)
+      const name =
+        parts[parts.length - 1] === '__init__.py' && parts.length > 1
+          ? parts[parts.length - 2]
+          : parts[parts.length - 1].slice(0, -3)
       versions[name] = version
     }
   }

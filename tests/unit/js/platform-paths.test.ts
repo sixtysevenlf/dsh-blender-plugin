@@ -147,7 +147,7 @@ describe('source guards (WSL/Windows branches still exist)', () => {
     // 3.1：135 行 Python 从 paths.ts 的字符串搬到 blender/python/dsh_blender_runtime/_paths_live.py ——
     // 判据仍是两个分支：/mnt/<d> → <D>:\，其余绝对路径 → UNC。
     const source =
-      read('blender/python/dsh_blender_runtime/_paths_live.py') + NL + read('runtime/proc_env.ts')
+      read('blender/python/dsh_blender_runtime/kernel/paths.py') + NL + read('runtime/proc_env.ts')
     expect(source).toContain('WSLENV')
     expect(source).toContain('startswith("/mnt/")')
     expect(source).toContain('wsl.localhost')
@@ -183,7 +183,7 @@ describe('macOS branch (runs only on macOS)', () => {
     const driver = [
       'import sys, types, json',
       'sys.path.insert(0, ' + JSON.stringify(pkgPath('py')) + ')',
-      'from dsh_blender_runtime import _paths_live as P',
+      'from dsh_blender_runtime.kernel import paths as P',
       "P.configure({'os': 'macos', 'distro': 'macOS', 'home': '/Users/someone'})",
       "K = types.ModuleType('dsh_rt_kernel')",
       'P.install(K)',
@@ -239,7 +239,7 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
     const { blenderPath } = await import('../../../runtime/config/platform.js')
     const src = read('runtime/kernel/python-source.ts')
     expect(src).toContain('JSON.stringify(runtimeDir)')
-    expect(src).toContain('_paths_live.install(K, env=')
+    expect(src).toContain('JSON.stringify(blenderPath(')
     // Blender 侧看到的形态（Windows 盘符 / UNC）就是 sys.path 上要放的那一条。
     expect(blenderPath(PY_ROOT, null, false)).toBe(blenderPath(String(PY_ROOT), null, false))
   })

@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import bpy_stub
-import pytest
 
 bpy_stub.install()
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,7 +17,7 @@ dispatch = importlib.import_module("blender.addon.dsh_blender_bridge.dispatch")
 class _Server:
     def _resolve_handler(self, command_type):
         if command_type == "ping":
-            return lambda **kwargs: {"pong": True}
+            return lambda _server, **kwargs: {"pong": True}
         if command_type == "get_object_info":
             return lambda name="", **kwargs: {"name": name}
         if command_type == "execute_code":
@@ -57,7 +56,7 @@ def test_success_and_internal_error_codes():
     assert ok == {"status": "success", "result": {"pong": True}}
     class Boom(_Server):
         def _resolve_handler(self, command_type):
-            return lambda **kwargs: (_ for _ in ()).throw(RuntimeError("boom"))
+            return lambda _server, **kwargs: (_ for _ in ()).throw(RuntimeError("boom"))
     out = dispatch.execute(Boom(), {"type": "ping"})
     assert out["status"] == "error"
     assert out["code"] == "internal_error"

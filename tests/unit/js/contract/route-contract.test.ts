@@ -110,7 +110,18 @@ describe('backend route contract', () => {
       const row = byId.get(String(source.id)) as Record<string, unknown> | undefined
       expect(row, String(source.id)).toBeDefined()
       if (!row) continue
-      for (const key of ['id', 'kind', 'match', 'prefix', 'strip', 'addr', 'timeoutMs', 'op', 'sub', 'preload']) {
+      for (const key of [
+        'id',
+        'kind',
+        'match',
+        'prefix',
+        'strip',
+        'addr',
+        'timeoutMs',
+        'op',
+        'sub',
+        'preload',
+      ]) {
         if (key in source) expect(row[key], String(source.id) + '.' + key).toEqual(source[key])
       }
       expect(row.subAliases, String(source.id) + '.subAliases').toEqual(source.subAliases ?? {})

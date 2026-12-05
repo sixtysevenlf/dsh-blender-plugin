@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 编排：阶段函数分散在同包各模块，公开名字仍是 asm_export。"""
 from .. import common as _common_mod

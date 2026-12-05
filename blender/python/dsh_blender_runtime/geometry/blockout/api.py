@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from blockout.py; behavior preserved by the facade."""
 from . import common as _common_mod
@@ -6,7 +7,6 @@ from .templates import _parse_res
 from .geometry import _alpha_stats, _bbox_bu, _bbox_mm, _fit_camera, _make_sheet, _tan_half
 from .ops import _find_model_objects, blockout_base, blockout_batch, blockout_export
 from .present import _REF_PERSP_ANGLES, _REF_VIEW_ALIASES, _bg_rgb, _hide_other_objects, _look_at, _present_setup, _present_state_restore, _present_state_save, _unhide_objects, blockout_turntable
-
 def _parse_refsheet_views(raw):
     if raw is None:
         raw = ["front", "side", "top", "iso"]

@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 4：构造并写 <name>_manifest.json。"""
 from .. import common as _common_mod

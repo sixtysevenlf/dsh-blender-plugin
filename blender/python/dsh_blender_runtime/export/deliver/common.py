@@ -149,4 +149,4 @@ def _dv_pick(objects=None, scope=None, include_hidden=False):
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump  # noqa: F401  # 3.4: one serializer

@@ -116,9 +116,7 @@ export function createPythonInvoker(input: {
     act: (code, payload) =>
       entry(
         'act',
-        `_dsh_act.main(_dsh_json.loads(${pyLiteral(
-          JSON.stringify({ code, boot: payload }),
-        )}))`,
+        `_dsh_act.main(_dsh_json.loads(${pyLiteral(JSON.stringify({ code, boot: payload }))}))`,
       ).join('\n'),
   }
 }

@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 6：dry_run 计划回执与最终回执（verdict + body）。"""
 from .. import common as _common_mod

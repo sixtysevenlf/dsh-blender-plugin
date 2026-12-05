@@ -21,7 +21,11 @@ function read(root, file) {
     return fs.readFileSync(path.join(root, file), 'utf8')
   } catch (error) {
     throw new Error(
-      'commands: cannot read ' + file + ': ' + (error instanceof Error ? error.message : String(error)),
+      'commands: cannot read ' +
+        file +
+        ': ' +
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error },
     )
   }
 }
@@ -129,7 +133,9 @@ function parse(source) {
   const metaEnd = metaStart + 'COMMAND_CATALOG_METADATA = {'.length + metaMatch.index
   const metadata = {}
   const metaBody = source.slice(metaStart, metaEnd)
-  for (const match of metaBody.matchAll(/^\s{4}"([a-z0-9_]+)":\s*\("((?:[^"\\]|\\.)*)",\s*"(read|internal)"\),/gm)) {
+  for (const match of metaBody.matchAll(
+    /^\s{4}"([a-z0-9_]+)":\s*\("((?:[^"\\]|\\.)*)",\s*"(read|internal)"\),/gm,
+  )) {
     metadata[match[1]] = { d: JSON.parse('"' + match[2] + '"'), access: match[3] }
   }
   const specs = callBlocks(source).map((block) => {
@@ -160,7 +166,17 @@ function parse(source) {
       params,
       handler,
       gate,
-      pauseSafe: pauseSafe === null ? ['ping', 'describe_node_type', 'bpy_api_lookup', 'get_activity_state', 'get_selection', 'get_collections'].includes(name) : Boolean(pauseSafe),
+      pauseSafe:
+        pauseSafe === null
+          ? [
+              'ping',
+              'describe_node_type',
+              'bpy_api_lookup',
+              'get_activity_state',
+              'get_selection',
+              'get_collections',
+            ].includes(name)
+          : Boolean(pauseSafe),
       network,
       d: info.d,
       access: info.access,
@@ -195,8 +211,10 @@ export async function render(root) {
     registered: 25,
     wire: 26,
   }
-  if (registered.length !== counts.registered) throw new Error('commands: expected 25 registered commands, got ' + registered.length)
-  if (wire.length !== counts.wire) throw new Error('commands: expected 26 wire commands, got ' + wire.length)
+  if (registered.length !== counts.registered)
+    throw new Error('commands: expected 25 registered commands, got ' + registered.length)
+  if (wire.length !== counts.wire)
+    throw new Error('commands: expected 26 wire commands, got ' + wire.length)
 
   const specBody = (spec) =>
     'CommandSpec(name=' +
@@ -219,7 +237,9 @@ export async function render(root) {
 
   const groups = ['base', 'polyhaven', 'hyper3d', 'sketchfab', 'polypizza', 'hunyuan']
   const groupLines = groups.map((group) => {
-    const names = registered.filter((spec) => (group === 'base' ? !spec.gate : spec.gate === group)).map((spec) => pyStr(spec.name))
+    const names = registered
+      .filter((spec) => (group === 'base' ? !spec.gate : spec.gate === group))
+      .map((spec) => pyStr(spec.name))
     return '    (' + pyStr(group) + ', (' + names.join(', ') + (names.length ? ',' : '') + ')),'
   })
   const pauseNames = wire.filter((spec) => spec.pauseSafe).map((spec) => pyStr(spec.name))
@@ -239,7 +259,9 @@ export async function render(root) {
     'GROUP_ORDER = (' + groups.map((group) => pyStr(group)).join(', ') + ',)',
     '',
     'GATE_PROPERTIES = {',
-    ...Object.entries(GATE_PROPERTIES).map(([key, value]) => '    ' + pyStr(key) + ': ' + pyStr(value) + ','),
+    ...Object.entries(GATE_PROPERTIES).map(
+      ([key, value]) => '    ' + pyStr(key) + ': ' + pyStr(value) + ',',
+    ),
     '}',
     '',
     'REGISTERED_COMMANDS = (',
@@ -256,7 +278,10 @@ export async function render(root) {
     ...groupLines,
     ')',
     'GATED_COMMAND_GROUPS = frozenset(GROUP_ORDER[1:])',
-    'PAUSE_SAFE_EXTRA = frozenset((' + pauseNames.join(', ') + (pauseNames.length ? ',' : '') + '))',
+    'PAUSE_SAFE_EXTRA = frozenset((' +
+      pauseNames.join(', ') +
+      (pauseNames.length ? ',' : '') +
+      '))',
     'PAUSE_SAFE_COMMANDS = PAUSE_SAFE_EXTRA',
     '',
     '',

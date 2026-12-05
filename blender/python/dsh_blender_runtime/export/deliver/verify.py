@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from deliver.py; behavior preserved by the facade."""
 from . import common as _common_mod
@@ -363,4 +364,4 @@ def d_dispatch(op, args=None):
 def d_ops():
     return {"export": deliver_export, "verify": deliver_verify, "help": deliver_help}
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump  # noqa: F401  # 3.4: one serializer

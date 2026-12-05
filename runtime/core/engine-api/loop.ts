@@ -32,7 +32,9 @@ export function createLoopApi(E: EngineApiDeps) {
     },
     async loopBench(iterations = 2000) {
       const body =
-        'print("LOOP " + K.api("kernel.runner")["bench"](' + String(Number(iterations) || 2000) + '))'
+        'print("LOOP " + K.api("kernel.runner")["bench"](' +
+        String(Number(iterations) || 2000) +
+        '))'
       return extractLoop(
         await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )

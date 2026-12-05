@@ -29,7 +29,7 @@ def _session_root(server=None):
     paused capture works before and after the settings handshake lands.
     """
     channel = getattr(server, "settings", None)
-    root = getattr(channel, "runtime_root", None)
+    root = getattr(channel, "installed_root", None)
     if isinstance(root, str) and root.strip():
         return root
     kernel = sys.modules.get("dsh_rt_kernel")
@@ -118,13 +118,13 @@ class ScreenshotCommands:
         Returns success/error status
         """
         if presence is not None:
-            return self._apply_presence(presence)
+            return apply_presence(presence)
         if spec is not None:
-            return self._readonly_capture(spec)
+            return readonly_capture(self, spec)
         if area == "window":
-            return self._window_screenshot(filepath, format, max_size)
+            return window_screenshot(filepath, format, max_size)
         if area is not None:
-            return self._area_screenshot(area, filepath, format, max_size)
+            return area_screenshot(area, filepath, format, max_size)
         # screen.screenshot_area captures the OS window framebuffer, which is
         # all-black whenever the Blender window is not composited in the
         # foreground (the normal case when Blender is driven headless-style via
@@ -207,114 +207,114 @@ class ScreenshotCommands:
         except Exception as e:
             return {"error": str(e)}
 
-    def _apply_presence(self, presence):
-        """Install a presence snapshot without executing arbitrary code."""
-        payload = _payload(presence)
-        if payload is None:
-            return {"error": "presence payload must be a JSON object", "code": "invalid_presence"}
-        try:
-            from ... import presence_draw
-            presence_draw.set_presence(payload)
-        except Exception as exc:
-            return {"error": "presence update failed: %s" % str(exc), "code": "presence_failed"}
-        return {"success": True, "presence": True}
+def apply_presence(presence):
+    """Install a presence snapshot without executing arbitrary code."""
+    payload = _payload(presence)
+    if payload is None:
+        return {"error": "presence payload must be a JSON object", "code": "invalid_presence"}
+    try:
+        from ... import presence_draw
+        presence_draw.set_presence(payload)
+    except Exception as exc:
+        return {"error": "presence update failed: %s" % str(exc), "code": "presence_failed"}
+    return {"success": True, "presence": True}
 
-    def _window_screenshot(self, filepath, image_format, max_size=1024):
-        """Whole-window capture (full=true): screen.screenshot keeps every editor.
+def window_screenshot(filepath, image_format, max_size=1024):
+    """Whole-window capture (full=true): screen.screenshot keeps every editor.
 
-        The framebuffer is only complete while the window is composited, so the
-        receipt says which path produced it; callers that need a trustworthy
-        image use viewpoint=custom/camera instead.
-        """
-        if not filepath:
-            return {"error": "No filepath provided"}
-        try:
-            limit = max(1, int(max_size or 1024))
-            window = bpy.context.window
-            if window is None:
-                return {"error": "No window found for the current screen"}
-            with bpy.context.temp_override(window=window):
-                bpy.ops.screen.screenshot(filepath=filepath)
-            image = bpy.data.images.load(filepath)
-            width, height = image.size
-            if max(width, height) > limit:
-                scale = limit / max(width, height)
-                width, height = max(1, int(width * scale)), max(1, int(height * scale))
-                image.scale(width, height)
-                image.file_format = image_format.upper()
-                image.save()
-            bpy.data.images.remove(image)
-            return {
-                "success": True,
-                "width": int(width),
-                "height": int(height),
-                "filepath": filepath,
-                "method": "screenshot_window",
-                "area": "window",
-            }
-        except Exception as exc:
-            return {"error": str(exc)}
+    The framebuffer is only complete while the window is composited, so the
+    receipt says which path produced it; callers that need a trustworthy
+    image use viewpoint=custom/camera instead.
+    """
+    if not filepath:
+        return {"error": "No filepath provided"}
+    try:
+        limit = max(1, int(max_size or 1024))
+        window = bpy.context.window
+        if window is None:
+            return {"error": "No window found for the current screen"}
+        with bpy.context.temp_override(window=window):
+            bpy.ops.screen.screenshot(filepath=filepath)
+        image = bpy.data.images.load(filepath)
+        width, height = image.size
+        if max(width, height) > limit:
+            scale = limit / max(width, height)
+            width, height = max(1, int(width * scale)), max(1, int(height * scale))
+            image.scale(width, height)
+            image.file_format = image_format.upper()
+            image.save()
+        bpy.data.images.remove(image)
+        return {
+            "success": True,
+            "width": int(width),
+            "height": int(height),
+            "filepath": filepath,
+            "method": "screenshot_window",
+            "area": "window",
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
 
-    def _area_screenshot(self, area_index, filepath, image_format, max_size=1024):
-        """Full-window capture of one screen area (pause-safe: started with get_).
+def area_screenshot(area_index, filepath, image_format, max_size=1024):
+    """Full-window capture of one screen area (pause-safe: started with get_).
 
-        The window grab is resized to max_size on its longest edge: the see spec
-        requires a fixed 1024-pixel longest edge for full=true, and the raw
-        framebuffer is usually much larger than that.
-        """
-        if not filepath:
-            return {"error": "No filepath provided"}
-        try:
-            screen = bpy.context.screen
-            areas = list(screen.areas)
-            if not areas:
-                return {"error": "No areas found in the current screen"}
-            limit = max(1, int(max_size or 1024))
-            index = _area_index_for([a.type for a in areas], area_index)
-            if index < 0:
-                return {"error": "area %s is out of range (0..%d)"
-                        % (area_index, len(areas) - 1),
-                        "code": "invalid_area"}
-            target = areas[index]
-            window = next(
-                (w for w in bpy.context.window_manager.windows if w.screen == screen), None)
-            if window is None:
-                return {"error": "No window found for the current screen"}
-            with bpy.context.temp_override(window=window, area=target):
-                bpy.ops.screen.screenshot_area(filepath=filepath)
-            image = bpy.data.images.load(filepath)
-            width, height = image.size
-            if max(width, height) > limit:
-                scale = limit / max(width, height)
-                width, height = max(1, int(width * scale)), max(1, int(height * scale))
-                image.scale(width, height)
-                image.file_format = image_format.upper()
-                image.save()
-            bpy.data.images.remove(image)
-            return {
-                "success": True,
-                "width": int(width),
-                "height": int(height),
-                "filepath": filepath,
-                "method": "screenshot_area",
-                "area": index,
-            }
-        except Exception as exc:
-            return {"error": str(exc)}
+    The window grab is resized to max_size on its longest edge: the see spec
+    requires a fixed 1024-pixel longest edge for full=true, and the raw
+    framebuffer is usually much larger than that.
+    """
+    if not filepath:
+        return {"error": "No filepath provided"}
+    try:
+        screen = bpy.context.screen
+        areas = list(screen.areas)
+        if not areas:
+            return {"error": "No areas found in the current screen"}
+        limit = max(1, int(max_size or 1024))
+        index = _area_index_for([a.type for a in areas], area_index)
+        if index < 0:
+            return {"error": "area %s is out of range (0..%d)"
+                    % (area_index, len(areas) - 1),
+                    "code": "invalid_area"}
+        target = areas[index]
+        window = next(
+            (w for w in bpy.context.window_manager.windows if w.screen == screen), None)
+        if window is None:
+            return {"error": "No window found for the current screen"}
+        with bpy.context.temp_override(window=window, area=target):
+            bpy.ops.screen.screenshot_area(filepath=filepath)
+        image = bpy.data.images.load(filepath)
+        width, height = image.size
+        if max(width, height) > limit:
+            scale = limit / max(width, height)
+            width, height = max(1, int(width * scale)), max(1, int(height * scale))
+            image.scale(width, height)
+            image.file_format = image_format.upper()
+            image.save()
+        bpy.data.images.remove(image)
+        return {
+            "success": True,
+            "width": int(width),
+            "height": int(height),
+            "filepath": filepath,
+            "method": "screenshot_area",
+            "area": index,
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
 
-    def _readonly_capture(self, spec):
-        """Run the view capture that lives in the shared kernel (no new code path)."""
-        payload = _payload(spec)
-        if payload is None:
-            return {"ok": False, "code": "invalid_spec",
-                    "error": "capture spec must be a JSON object"}
-        api = _session_view_api(self)
-        if api is None:
-            return {"ok": False, "code": "kernel_not_loaded",
-                    "error": "view capture needs the session package root; connect the add-on once and retry",
-                    "fix": "在 N 面板 Connect（或重启 DSH）让握手下发包根；不要直接卸载 dsh_blender_runtime"}
-        try:
-            return api["capture"](json.dumps(payload))
-        except Exception as exc:
-            return {"ok": False, "code": "capture_failed",
-                    "error": "view capture failed: %s" % str(exc)}
+def readonly_capture(server, spec):
+    """Run the view capture that lives in the shared kernel (no new code path)."""
+    payload = _payload(spec)
+    if payload is None:
+        return {"ok": False, "code": "invalid_spec",
+                "error": "capture spec must be a JSON object"}
+    api = _session_view_api(server)
+    if api is None:
+        return {"ok": False, "code": "kernel_not_loaded",
+                "error": "view capture needs the session package root; connect the add-on once and retry",
+                "fix": "在 N 面板 Connect（或重启 DSH）让握手下发包根；不要直接卸载 dsh_blender_runtime"}
+    try:
+        return api["capture"](json.dumps(payload))
+    except Exception as exc:
+        return {"ok": False, "code": "capture_failed",
+                "error": "view capture failed: %s" % str(exc)}

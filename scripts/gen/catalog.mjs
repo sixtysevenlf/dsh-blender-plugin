@@ -50,16 +50,7 @@ function validate(config, ops) {
   if (!Array.isArray(config.families) || config.families.length === 0)
     fail('families must be a non-empty array')
   const familyNames = new Set()
-  const fields = [
-    'f',
-    'requires_session',
-    'write_scope',
-    'prefix',
-    'when',
-    'not',
-    'sk',
-    'key',
-  ]
+  const fields = ['f', 'requires_session', 'write_scope', 'prefix', 'when', 'not', 'sk', 'key']
   config.families.forEach((family, index) => {
     const at = 'families[' + index + ']'
     if (!family || typeof family !== 'object' || Array.isArray(family))
@@ -78,9 +69,11 @@ function validate(config, ops) {
       if (typeof family[field] !== 'string') fail(at + ': ' + field + ' must be a string')
     }
     const hostOps = family.hostOps || {}
-    if (typeof hostOps !== 'object' || Array.isArray(hostOps)) fail(at + ': hostOps must be an object')
+    if (typeof hostOps !== 'object' || Array.isArray(hostOps))
+      fail(at + ': hostOps must be an object')
     for (const [op, reason] of Object.entries(hostOps)) {
-      if (!op || typeof reason !== 'string' || !reason.trim()) fail(at + ': invalid hostOps entry ' + op)
+      if (!op || typeof reason !== 'string' || !reason.trim())
+        fail(at + ': invalid hostOps entry ' + op)
     }
     const familyOps = mergedOps(family, ops)
     if (familyOps.length === 0) fail(at + ': ops must be non-empty')

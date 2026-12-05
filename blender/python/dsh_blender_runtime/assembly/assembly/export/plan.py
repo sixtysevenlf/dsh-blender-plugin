@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 1：参数校验 / 格式与名字 / 输出目录 / manifest 校验 / merge 前置。"""
 from .. import common as _common_mod

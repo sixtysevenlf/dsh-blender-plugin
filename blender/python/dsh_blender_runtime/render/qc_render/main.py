@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """qc_render_views 入口（941 行拆为 views / views_render 两模块的阶段 helper，主函数只做编排）。"""
-import time
 
+import time
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .common import _unpack_args

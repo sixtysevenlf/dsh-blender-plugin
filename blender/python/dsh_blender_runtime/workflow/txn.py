@@ -57,8 +57,7 @@ API 挂 K.api('workflow.txn')。设计取舍（按外部反馈"没有事务/回�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import bpy
 import json
 import os
@@ -747,4 +746,4 @@ API = api({"version": TXN_VERSION, "dispatch": _KIT.wrap_dispatch(t_dispatch, {"
                 "edit_revert": t_edit_revert, "edit_status": t_edit_status,
                 "selftest": t_selftest})
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump  # noqa: F401  # 3.4: one serializer

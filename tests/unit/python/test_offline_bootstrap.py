@@ -18,7 +18,7 @@ import importlib.util
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-BOOTSTRAP = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "offline_bootstrap.py")
+BOOTSTRAP = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "kernel", "offline_bootstrap.py")
 PY = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime")
 
 

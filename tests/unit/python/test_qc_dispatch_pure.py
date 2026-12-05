@@ -46,7 +46,7 @@ def qc_api():
         del sys.modules[name]
     sys.path.insert(0, str(RUNTIME_PY))
     try:
-        yield importlib.import_module("render.qc_impl.api")
+        yield importlib.import_module("render.qc.api")
     finally:
         sys.path.remove(str(RUNTIME_PY))
         if saved is None:

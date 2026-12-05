@@ -23,6 +23,8 @@ describe('per-instance routing from the engine API', () => {
     const api = createActApi({
       paths: createRuntimeEnv().paths,
       kernelBootstrap: 'K = 1',
+      bootPayload: {},
+      pythonInvoker: { act: (src: string) => src },
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           calls.push({ type, params, timeoutMs, opts })

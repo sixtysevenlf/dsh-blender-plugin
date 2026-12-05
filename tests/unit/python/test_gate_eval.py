@@ -71,9 +71,9 @@ RECEIPT = {
 
 def _gate_sources():
     paths = [GATE]
-    impl = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate_impl")
-    if os.path.isdir(impl):
-        paths.extend(os.path.join(impl, name) for name in sorted(os.listdir(impl)) if name.endswith(".py"))
+    gate_dir = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate")
+    if os.path.isdir(gate_dir):
+        paths.extend(os.path.join(gate_dir, name) for name in sorted(os.listdir(gate_dir)) if name.endswith(".py"))
     return paths
 
 

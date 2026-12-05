@@ -5,8 +5,7 @@
 平铺 runtime/qc_render/__init__.py shim、K.api('render.qc_render') 仍从本文件进入。原文件 3.4k 行，
 按视角/锁/投影/设备/逐部件/主流程/自检/dispatch 拆开，避免单文件继续膨胀。"""
 
-__version__ = "3.0.0"
-
+__version__ = "3.0.2"
 from . import common, lock, geom, rig, parts, main, help as help_impl, selftest, dispatch  # noqa: F401  （按原实现顺序导入子模块）
 from .dispatch import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 

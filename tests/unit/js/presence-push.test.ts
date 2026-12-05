@@ -19,6 +19,7 @@ function fakeClient(impl?: (call: SendCall) => Promise<unknown>): {
 } {
   const calls: SendCall[] = []
   const client = {
+    supports: () => false,
     async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
       const call = { type, params: params as Record<string, unknown>, timeoutMs, opts }
       calls.push(call)

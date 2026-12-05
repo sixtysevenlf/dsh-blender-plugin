@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 5：append-only merge_ledger.jsonl 追加。"""
 from .. import common as _common_mod

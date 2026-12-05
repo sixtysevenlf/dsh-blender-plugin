@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """QC API entry: qc_dispatch, qc_render bridges, and the path-level align_iou wrapper."""
 from . import common as _common_mod

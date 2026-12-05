@@ -2,7 +2,7 @@
 
 Task 2.3 moves txn/gate/audit/contract/planner/presets/pipeline/evalharness
 out of ``core``.  The facade and its ``_impl`` sibling move together, so the
-public tables must still match the frozen S0 API surface after mapping the one
+public tables must still match the frozen pre-refactor API surface after mapping the one
 renamed module (``plan`` was ``planner``).
 """
 

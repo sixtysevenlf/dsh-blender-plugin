@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """4.1: one SessionFacts object and one Paths object."""
-import json
-import os
 import sys
 import types
 from pathlib import Path

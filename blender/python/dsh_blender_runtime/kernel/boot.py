@@ -182,57 +182,65 @@ def engine_prelude(mode="eevee", manual=False):
         print("DSH_GPU " + _json.dumps(info, ensure_ascii=False))
         return info
     if mode == "cycles":
-        try:
-            prefs = bpy.context.preferences.addons["cycles"].preferences
-        except Exception as e:
-            info.update({"ok": False, "error": "no cycles prefs: %s" % e})
-            print("DSH_GPU " + _json.dumps(info, ensure_ascii=False))
-            return info
+        return _engine_cycles(info, sc, bpy, manual)
+    ee = getattr(sc, "eevee", None)
+    return _engine_eevee(info, sc, bpy, ee)
 
-        def snap():
-            try:
-                devs = [d.name for d in prefs.devices if d.use and d.type != "CPU"]
-            except Exception:
-                devs = []
-            return {
-                "device_type": prefs.compute_device_type,
-                "scene_device": getattr(sc.cycles, "device", None),
-                "gpu_enabled": devs,
-            }
 
-        info["cycles_before"] = snap()
-        if info["cycles_before"]["device_type"] == "NONE" or not info["cycles_before"]["gpu_enabled"]:
-            chosen = None
-            errs = []
-            for t in ["OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"]:
-                try:
-                    prefs.compute_device_type = t
-                    prefs.get_devices()
-                    if [d for d in prefs.devices if d.type != "CPU"]:
-                        for d in prefs.devices:
-                            d.use = d.type != "CPU"
-                        chosen = t
-                        break
-                except Exception as e:
-                    errs.append("%s: %s" % (t, e))
-            info["tried"] = errs
-            info["configured"] = chosen
-            if not chosen:
-                info["error"] = "no GPU backend available (tried OPTIX/CUDA/HIP/ONEAPI/METAL)"
-        try:
-            sc.render.engine = "CYCLES"
-            if info.get("configured"):
-                sc.cycles.device = "GPU"
-        except Exception as e:
-            info["engine_set_err"] = str(e)[:80]
-        info["cycles_after"] = snap()
-        a = info["cycles_after"]
-        info["fell_back_to_cpu"] = bool(a["device_type"] == "NONE" or not a["gpu_enabled"])
-        info["ok"] = (not info["fell_back_to_cpu"]) or (not manual)
-        info["after"] = {"engine": sc.render.engine}
+def _engine_cycles(info, sc, bpy, manual):
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except Exception as e:
+        info.update({"ok": False, "error": "no cycles prefs: %s" % e})
         print("DSH_GPU " + _json.dumps(info, ensure_ascii=False))
         return info
-    ee = getattr(sc, "eevee", None)
+
+    def snap():
+        try:
+            devs = [d.name for d in prefs.devices if d.use and d.type != "CPU"]
+        except Exception:
+            devs = []
+        return {
+            "device_type": prefs.compute_device_type,
+            "scene_device": getattr(sc.cycles, "device", None),
+            "gpu_enabled": devs,
+        }
+
+    info["cycles_before"] = snap()
+    if info["cycles_before"]["device_type"] == "NONE" or not info["cycles_before"]["gpu_enabled"]:
+        chosen = None
+        errs = []
+        for t in ["OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"]:
+            try:
+                prefs.compute_device_type = t
+                prefs.get_devices()
+                if [d for d in prefs.devices if d.type != "CPU"]:
+                    for d in prefs.devices:
+                        d.use = d.type != "CPU"
+                    chosen = t
+                    break
+            except Exception as e:
+                errs.append("%s: %s" % (t, e))
+        info["tried"] = errs
+        info["configured"] = chosen
+        if not chosen:
+            info["error"] = "no GPU backend available (tried OPTIX/CUDA/HIP/ONEAPI/METAL)"
+    try:
+        sc.render.engine = "CYCLES"
+        if info.get("configured"):
+            sc.cycles.device = "GPU"
+    except Exception as e:
+        info["engine_set_err"] = str(e)[:80]
+    info["cycles_after"] = snap()
+    a = info["cycles_after"]
+    info["fell_back_to_cpu"] = bool(a["device_type"] == "NONE" or not a["gpu_enabled"])
+    info["ok"] = (not info["fell_back_to_cpu"]) or (not manual)
+    info["after"] = {"engine": sc.render.engine}
+    print("DSH_GPU " + _json.dumps(info, ensure_ascii=False))
+    return info
+
+
+def _engine_eevee(info, sc, bpy, ee):
     info["before"]["rt"] = getattr(ee, "use_raytracing", None)
     info["before"]["samples"] = getattr(ee, "taa_render_samples", None)
     try:

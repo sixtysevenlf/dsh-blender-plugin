@@ -1,6 +1,10 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """img_digest 阶段 6：缓存登记与最终回执（行为与拆分前一致）。"""
+import time
+
 from .. import common as _common_mod
+from ..common import IMG_VERSION
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from ..cache import _cache_put, _register_id
 

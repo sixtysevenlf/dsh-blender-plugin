@@ -6,16 +6,16 @@
       "sha256": "8a63c24411a8c6798d43b5d37a4ca6ebda10b0c779b4a83dfe094027bc018cc4"
     },
     "assembly": {
-      "version": "3.0.0",
-      "sha256": "619dbc31c875de26b68031a9a0e481a553b7362c8221fcdcf8df008809cd6fc3"
+      "version": "3.0.1",
+      "sha256": "878786cca97cafd01519ba9341e7f6011c79d3ac950caa156cbfbe65d1e48926"
     },
     "audit": {
-      "version": "3.0.0",
-      "sha256": "70a36b46315081cfc15c7284e2e0bdc69cdf946bef61656f67cb5591aa3c655c"
+      "version": "3.0.1",
+      "sha256": "8990752dfa50dd1f5164f3ec28381ec7fbb9344f66f363a1abee8142c3204fb1"
     },
     "blockout": {
-      "version": "3.0.0",
-      "sha256": "4c1bce34a7c78bef9e3022dfd9cfd6bf296ce6eb271756031f8611069a2efb21"
+      "version": "3.0.2",
+      "sha256": "663ca58a520a66f7f803e630300ef56695ac62fb439a4181cad84a29078aab67"
     },
     "calib": {
       "version": "2.1.1",
@@ -26,12 +26,12 @@
       "sha256": "46a80b3824e702bde3bb24aea75f971e53052e2d7ece0cda2deed60a1b4cbb02"
     },
     "contract": {
-      "version": "3.0.0",
-      "sha256": "56c3ac862219517e586db2d00d0fc26d57ae2c79a2064adea66307db27b5ac99"
+      "version": "3.0.1",
+      "sha256": "4ef3e16ce10c335f133008e6c098e3751ec6e651b2a837449f7e0f48fbe0c8b6"
     },
     "deliver": {
-      "version": "3.0.0",
-      "sha256": "5acf518fa6538c4f8fda5ac278bf884a27095c1c77de586377b2cdbf952567d7"
+      "version": "3.0.1",
+      "sha256": "1b51fa548d513cc3c5ac6ebd647f43ba376e69f8d3fcc9b0f9399de473041504"
     },
     "engine": {
       "version": "1.0.0",
@@ -46,8 +46,8 @@
       "sha256": "6c476c0fe7a444034cd7198895d9229bfc005bc101db69759c2958f95ba3f985"
     },
     "gate": {
-      "version": "3.0.0",
-      "sha256": "50e72ce1adfa9f7edfc9e65500cdcdbc6bd3acc730d5c0c631575da5aacbb913"
+      "version": "3.0.1",
+      "sha256": "a6dae6b446f6c07e8b09d54fe1fbe3d8ab7625155c14677c1b49cb2d0e2357b6"
     },
     "generator": {
       "version": "2.0.1",
@@ -62,8 +62,8 @@
       "sha256": "7d1b77bb4be3032eb2838384dd8d47d5d109762e3492ff480d5777ab69b49f39"
     },
     "imgtools": {
-      "version": "3.0.0",
-      "sha256": "061833009a74fcd88ee5725483374911becdf8c2a48c56f62f7b71805c8bb3d4"
+      "version": "3.0.2",
+      "sha256": "0804850911b17ce0c32727767a32f7598c3ee63a071479102fdb44046a9e11c1"
     },
     "kit": {
       "version": "1.2.1",
@@ -82,8 +82,8 @@
       "sha256": "29fd94e9e40a95180ba5bd9fc315c99c022a2a75ef20383d48146c1f0e74ad79"
     },
     "motion": {
-      "version": "3.0.0",
-      "sha256": "690d3454945fdbce2ac7e9cfa20be830fa40571ccd36b09506c06a123a99557d"
+      "version": "3.0.1",
+      "sha256": "7a1e2752c39094d01f2f1334c9f7fac500354d545c755fc2a5090817764f94fd"
     },
     "offline_bootstrap": {
       "version": "1.1.0",
@@ -114,12 +114,12 @@
       "sha256": "75968353ec311268258af5c2c9dd0392e9ccbfab52e22a9dc8438a64384d9795"
     },
     "qc": {
-      "version": "3.0.0",
-      "sha256": "4899f9a6ef8f4a6335b999310888d63c0d6821f103a0ef711f97ba373676da3a"
+      "version": "3.0.1",
+      "sha256": "4e98d136ae1e55f8e200cb64c677fcd898a5fc9bbcaddb8e94ba0ace42795d06"
     },
     "qc_render": {
-      "version": "3.0.0",
-      "sha256": "b7d390ef39738f55bf1eb1a0b2b4e43417715e2b5b5f9f768008c70bcedb4864"
+      "version": "3.0.2",
+      "sha256": "fb4d7c61a06fe8f4c37a2c5ce40d8abbc882c230e6b5d5345186eee98757521b"
     },
     "render_guard": {
       "version": "2.0.1",
@@ -138,36 +138,36 @@
       "sha256": "0595c282e18b203465287585158719b67a5148b6a008c8ba74499f9be0e725ed"
     },
     "shapesolve": {
-      "version": "2.2.1",
-      "sha256": "f671cb6a47b0368c63fdbf8cf38e67e0b9343b8dccf4d5f95dfca8f175bef629"
+      "version": "2.2.3",
+      "sha256": "bb1243a6b3ffe83e96cce50465b32113dfd7db26676eee536482d13a4fa1c8db"
     },
     "surface": {
-      "version": "3.0.0",
-      "sha256": "58def97d199ac7b3ba9a89a6b0d3870dc85b401ba4af484bb5fb6e513d040c34"
+      "version": "3.0.2",
+      "sha256": "aef7233f8ac3ba6d51b63b0a7e512f479a07950d39bbbca24b0ef63eec85ab63"
     },
     "sweep": {
       "version": "2.0.1",
       "sha256": "a848945d380e5c524b0dcc6d0cc2cdab92387deea48710a6cb9d4701df6028cc"
     },
     "txn": {
-      "version": "2.1.1",
-      "sha256": "91796e6477a67d53aa42766bb5994874918c6b9ad6ac1e8af6c52d904b196c2f"
+      "version": "2.1.2",
+      "sha256": "d0792f04534150ac5e3b66a49d2c99a5fc266278cb3e52873604e763fcd76e78"
     },
     "uv_tools": {
       "version": "2.0.1",
       "sha256": "b2ea192eaf908a00a00c814a8df9c19f85efdcefe2893bdbcf3eb6e3a380ce6e"
     },
     "vehicle": {
-      "version": "3.0.0",
-      "sha256": "fc15e068e3774c513945501536e61567d1e49f94232f6d1b1f34627a2f72f31e"
+      "version": "3.0.1",
+      "sha256": "d7440dc237e960b4df8cd9d5d848fa01f6554672bd9cf55864fdca0a5f80bb45"
     },
     "view": {
-      "version": "2.2.1",
-      "sha256": "a7a81951615a97f592c60b8a60b50d8ce2d20478a260e4b8e6995c4b11e39fae"
+      "version": "2.2.2",
+      "sha256": "ebdeebf5525ffc1f7407fa8aee504f37777c5a145f889d50e7728140ddab1c30"
     },
     "visualreport": {
-      "version": "3.0.0",
-      "sha256": "6d3d9b63cadc417b0d00f134414d72745710ed9b8fbf0c8c055c23a80468d650"
+      "version": "3.0.1",
+      "sha256": "c12feef84c36a4b01292cefb8f29fb033008a7f5113659c85f408ec0358a8a95"
     },
     "worker": {
       "version": "1.2.1",

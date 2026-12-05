@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """DSH 无头多视轮廓拟合（shapesolve）v1。
 
+
+
 要解决的问题：参数化形体（盒体/支架/车壳基础体）"看轮廓反推尺寸"目前只能靠渲染出图 + 肉眼，
 GUI/timers/bpy.render 在 headless 里都不可靠。本模块给一条**纯计算**通路：
   参考图 → 前景 mask（alpha 或 Otsu）→ 对当前场景做**正交解析投影 + numpy 三角形光栅化**（256²）
   → IoU + 剖面差打分 → 随机搜索 + 坐标细化 → best 参数 + 逐视 IoU + 敏感性 + 可复现脚本。
-
 为什么不用 bpy.render：① headless 下 EEVEE 编译/GPU 依赖重；② 求解要跑上百次评估，渲染太慢；
 ③ 正交轮廓只需投影三角形，几何真值直接来自**求值网格**（Boolean/修改器都算数）。
 
@@ -27,8 +28,7 @@ API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _K
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.1"
-
+__version__ = "2.2.3"
 import json
 import math
 import os

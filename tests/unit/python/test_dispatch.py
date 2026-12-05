@@ -34,7 +34,7 @@ def test_registry_has_all_38_addresses():
 
 
 def test_dispatch_calls_one_representative_op_per_address(tmp_path):
-    K = sys.modules["dsh_rt_kernel"]
+    K = kit._kernel()
     K.paths = types.SimpleNamespace(out_dir=str(tmp_path), workdir=str(tmp_path))
     for address in sorted(ADDRESSES):
         op = "list" if address == "workflow.presets" else "help"

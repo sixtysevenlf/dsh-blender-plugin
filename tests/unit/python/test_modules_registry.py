@@ -82,7 +82,7 @@ def test_registry_matches_domain_directories():
                 present.add(entry)
         if dom == "kernel":
             # boot.py/act.py are the host entry points, not addressable modules.
-            present -= {"boot", "act", "dispatch", "errors", "result", "facts", "paths"}
+            present -= {"boot", "act", "dispatch", "errors", "result", "facts", "paths", "session"}
         assert present == expected, dom
     for base in (RT, PACKAGE_ROOT):
         flat = sorted(p for p in os.listdir(base) if p.endswith(".py"))

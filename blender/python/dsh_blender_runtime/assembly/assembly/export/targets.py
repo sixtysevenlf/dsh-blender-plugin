@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 阶段 2：对象解析与导出前 gate。"""
 from .. import common as _common_mod

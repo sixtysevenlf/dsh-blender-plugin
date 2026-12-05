@@ -155,7 +155,8 @@ function checkSources(root, failures) {
           failures.push('catalog.json family is missing its name')
         else if (names.has(family.f)) failures.push('catalog.json duplicate family ' + family.f)
         else names.add(family.f)
-        if (!Array.isArray(family.ops) || family.ops.length === 0)
+        const ops = family.opOrder || family.ops
+        if (!Array.isArray(ops) || ops.length === 0)
           failures.push('catalog.json family ' + family.f + ' has no ops')
       }
     }

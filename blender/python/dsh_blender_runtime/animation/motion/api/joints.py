@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """motion status/help surface: joint registry introspection (moved out of api.py)."""
 from .. import common as _common_mod

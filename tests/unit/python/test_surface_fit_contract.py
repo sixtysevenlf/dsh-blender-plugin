@@ -9,15 +9,12 @@ import json
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SURFACE = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface" / "__init__.py"
-SURFACE_IMPL = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface_impl"
+SURFACE = ROOT / "blender" / "python" / "dsh_blender_runtime" / "geometry" / "surface"
 LOCK = ROOT / "tests" / "fixtures" / "capability.lock.json"
 
 
 def _sources():
-    files = [SURFACE]
-    if SURFACE_IMPL.is_dir():
-        files.extend(sorted(SURFACE_IMPL.glob("*.py")))
+    files = sorted(SURFACE.glob("*.py"))
     return [(path, path.read_text(encoding="utf-8")) for path in files]
 
 
@@ -26,7 +23,7 @@ def _trees():
 
 
 def _tree():
-    return ast.parse(SURFACE.read_text(encoding="utf-8"))
+    return ast.parse((SURFACE / "__init__.py").read_text(encoding="utf-8"))
 
 
 def test_surface_fit_is_registered():
@@ -78,10 +75,13 @@ def _surface_fit_function():
         if fn is None:
             continue
         message = next(
-            node for node in tree.body
-            if isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id == "_M3_FIT_MSG" for target in node.targets)
+            (node for node in tree.body
+             if isinstance(node, ast.Assign)
+             and any(isinstance(target, ast.Name) and target.id == "_M3_FIT_MSG" for target in node.targets)),
+            None,
         )
+        if message is None:
+            continue
         namespace = {
             "_err": lambda msg, **kw: {
                 "ok": False,

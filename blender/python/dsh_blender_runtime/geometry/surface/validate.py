@@ -1,10 +1,10 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from surface_orig.py; behavior preserved by the facade."""
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 from .build import surface_mesh_data
 from .objects import _SpecError, _bbox_mm, _faces_to_tris, _object_eval_mesh
-
 def _resolve_source(src):
     """spec(dict) 或 mesh 对象名 → 分析上下文 {verts_mm, tris, faces, spec, source}；坏输入抛异常。"""
     mmu = max(_mmu(), 1e-12)

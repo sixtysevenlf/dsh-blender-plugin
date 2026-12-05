@@ -1,5 +1,11 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from qc_render.py; behavior preserved by the facade."""
+import hashlib
+import os
+
+import bpy
+
 from . import common as _common_mod
 globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.startswith('__')})
 

@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """img_digest 编排：阶段函数分散在同包各模块，公开名字仍是 img_digest。"""
 from .. import common as _common_mod

@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import bpy_stub
-import pytest
 
 bpy_stub.install()
 

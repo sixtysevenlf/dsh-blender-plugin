@@ -38,9 +38,7 @@ describe('python import boundary governance', () => {
       'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
-    expect(runtime).toContain(
-      'exhaustive_ignores = ["_migration", "_kit"]',
-    )
+    expect(runtime).toContain('exhaustive_ignores = ["_migration", "_kit"]')
 
     const assets = blocks.find((block) => block.includes('addon assets must not import commands'))
     expect(assets).toBeTruthy()

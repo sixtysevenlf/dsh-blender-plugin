@@ -237,14 +237,9 @@ function firstDifference(compat, legacy) {
   return null
 }
 
-
 const PACKAGE_ROOT = 'blender/python/dsh_blender_runtime'
 export const OPS = 'contracts/derived/ops.json'
 export const REGISTRY = 'blender/python/dsh_blender_runtime/generated/registry.py'
-
-function pyFile(root, rel) {
-  return path.join(root, rel)
-}
 
 function readText(file) {
   return fs.readFileSync(file, 'utf8')
@@ -255,8 +250,10 @@ function modulePaths(root, config, name) {
   const dir = path.join(root, PACKAGE_ROOT, meta.targetDomain)
   const flat = path.join(dir, name + '.py')
   const pkg = path.join(dir, name, '__init__.py')
-  if (fs.existsSync(flat)) return { file: flat, rel: path.relative(root, flat).split(path.sep).join('/') }
-  if (fs.existsSync(pkg)) return { file: pkg, rel: path.relative(root, pkg).split(path.sep).join('/') }
+  if (fs.existsSync(flat))
+    return { file: flat, rel: path.relative(root, flat).split(path.sep).join('/') }
+  if (fs.existsSync(pkg))
+    return { file: pkg, rel: path.relative(root, pkg).split(path.sep).join('/') }
   fail('missing Python module for ' + name + ' under ' + meta.targetDomain)
 }
 
@@ -451,7 +448,7 @@ function signatureFor(name, apiFile, root) {
   const files = [apiFile]
   const seen = new Set(files)
   const walk = (current) => {
-    let items = []
+    let items
     try {
       items = fs.readdirSync(current, { withFileTypes: true })
     } catch {
@@ -483,17 +480,10 @@ function catalogMetadata(root) {
   const { value: catalog } = readJson(root, 'contracts/source/catalog.json')
   const familyByAddress = {}
   for (const family of catalog.families) {
-    if (family.addr) familyByAddress[family.addr] = { family: family.f, prefix: family.prefix || '' }
+    if (family.addr)
+      familyByAddress[family.addr] = { family: family.f, prefix: family.prefix || '' }
   }
   return { catalog, familyByAddress }
-}
-
-function targetAddressForLegacy(config, legacy) {
-  for (const [name, meta] of Object.entries(config.modules)) {
-    if (meta.legacyDomain + '.' + meta.legacyModule === legacy)
-      return meta.targetDomain + '.' + name
-  }
-  return legacy
 }
 
 function renderOps(root, config) {
@@ -502,7 +492,7 @@ function renderOps(root, config) {
   for (const family of catalog.families) {
     for (const op of Object.keys(family.hostOps || {})) catalogOps.set(family.f + '.' + op, family)
   }
-  for (const row of (readJson(root, OPS).value.ops || [])) {
+  for (const row of readJson(root, OPS).value.ops || []) {
     if (row && row.catalog) catalogOps.set(row.family + '.' + row.op, { f: row.family })
   }
   const rows = []
@@ -529,7 +519,8 @@ function renderOps(root, config) {
       if (table) for (const [key, item] of table) if (!entries.has(key)) entries.set(key, item)
     }
     const legacy = meta.legacyDomain + '.' + meta.legacyModule
-    const familyInfo = familyByAddress[legacy] || familyByAddress[address] || { family: name, prefix: '' }
+    const familyInfo = familyByAddress[legacy] ||
+      familyByAddress[address] || { family: name, prefix: '' }
     for (const [op, value] of entries) {
       if (op === 'version' || op === 'dispatch' || op === 'default_op') continue
       if (/^\{/.test(value)) continue
@@ -579,7 +570,10 @@ function renderRegistry(config, hash) {
     '',
     'PACKAGE_ROOT = ' + JSON.stringify(PACKAGE_ROOT),
     '',
-    'MODULES = ' + JSON.stringify(modules, null, 4).replace(/"([^"]+)":/g, "'$1':").replace(/"/g, "'"),
+    'MODULES = ' +
+      JSON.stringify(modules, null, 4)
+        .replace(/"([^"]+)":/g, "'$1':")
+        .replace(/"/g, "'"),
     '',
   ].join('\n')
 }

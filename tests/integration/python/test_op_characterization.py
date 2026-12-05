@@ -143,20 +143,20 @@ def _modules() -> dict:
 
 
 def _legacy_address(name: str, domain: str) -> str:
-    """Current target module projected back to the S0 legacy address."""
+    """Current target module projected back to the pre-refactor legacy address."""
     compat = _read_json(ROOT / "contracts" / "source" / "python.json")["compat"]["moduleMap"]
     return compat.get(name) or "%s.%s" % (domain, name)
 
 
 def _legacy_target(address: str) -> str:
-    """Current target address projected back to the frozen S0 legacy address."""
+    """Current target address projected back to the frozen pre-refactor legacy address."""
     compat = _read_json(ROOT / "contracts" / "source" / "python.json")["compat"]["moduleMap"]
     name = str(address).split(".")[-1]
     return compat.get(name) or address
 
 
 def _target_address(legacy: str) -> str:
-    """S0 legacy address projected forward to the current target address."""
+    """pre-refactor legacy address projected forward to the current target address."""
     mod = _modules()
     for name, domain in (mod.get("modules") or {}).items():
         if _legacy_address(name, domain) == legacy:
@@ -165,11 +165,11 @@ def _target_address(legacy: str) -> str:
 
 
 def _addresses(mod: dict) -> set[str]:
-    """Current target modules projected back to the S0 legacy address space.
+    """Current target modules projected back to the pre-refactor legacy address space.
 
     The fixture records the pre-refactor 38-address table. 2.2 moves kernel
     helpers to the new domain, so compare through the declared compat mapping
-    instead of mutating the frozen S0 snapshot.
+    instead of mutating the frozen pre-refactor snapshot.
     """
     non = set(mod.get("nonAddresses") or [])
     return {

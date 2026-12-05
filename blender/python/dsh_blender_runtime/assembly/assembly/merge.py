@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from assembly.py; behavior preserved by the facade."""
 from . import common as _common_mod

@@ -21,12 +21,10 @@ from __future__ import annotations
 
 import importlib
 import os
-import re
 import sys
 import threading
 
 from .. import settings_manifest
-from ..gateway_schema import SETTINGS_SCHEMA
 
 CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features")
 MAIN_KEYS = ("engine", "capture")
@@ -230,9 +228,8 @@ class SettingsSession(object):
             if self.installed_root and _norm(entry) == _norm(self.installed_root):
                 stale.append(entry)
                 continue
-            if _norm(entry) != wanted and (
-                os.path.isdir(os.path.join(entry, "dsh_runtime"))
-                or os.path.isdir(os.path.join(entry, settings_manifest.PACKAGE_DIR_NAME))
+            if _norm(entry) != wanted and os.path.isdir(
+                os.path.join(entry, settings_manifest.PACKAGE_DIR_NAME)
             ):
                 stale.append(entry)
         for entry in stale:
@@ -296,7 +293,6 @@ instance, so a duplicate ack is harmless.
 
 import json
 
-from .. import settings_manifest
 
 
 class SettingsChannel(SettingsSession):

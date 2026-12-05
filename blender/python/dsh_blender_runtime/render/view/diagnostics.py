@@ -13,7 +13,7 @@ def _receipt_extras(s, readback=None, started=None):
     暂停态路径没有 per-call 参数，回执必须记录“这次到底用了什么”，否则
     dispatcher 与 add-on 两条路径无法对账。
     """
-    from dsh_blender_runtime import _session
+    from dsh_blender_runtime.kernel import session as _session
 
     out = {
         "capture_settings": {

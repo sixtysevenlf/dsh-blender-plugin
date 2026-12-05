@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """asm_export 常量与辅助函数（从 export.py 原样搬移，行为不变）。"""
 from .. import common as _common_mod

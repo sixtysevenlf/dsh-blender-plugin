@@ -1,3 +1,4 @@
+# ruff: noqa: F821
 # -*- coding: utf-8 -*-
 """Split from qc_render.py; behavior preserved by the facade."""
 from . import common as _common_mod
@@ -6,7 +7,6 @@ from .lock import _lock_path, render_lock
 from .geom import _collect_objs, _corners, _db_counts, _project_px, _solve_view
 from .parts import _legend_line_count
 from .main import qc_render_views
-
 def _selftest_projection():
     """老自检内容（v0.8.8 原样保留）：解算出的相机用 Blender 自己的 world_to_camera_view 复核。
     给出每个具名视角的：解算距离 / 8 角投影后的像素 bbox / 是否全部在画幅内 /

@@ -1,6 +1,6 @@
 """The domain moves preserve each API table without a real Blender process.
 
-Task 2.4 moves motion/sweep/perf to their target domains.  The S0 fixture is
+Task 2.4 moves motion/sweep/perf to their target domains.  The pre-refactor fixture is
 keyed by the legacy address, so compare through that stable name while the
 import path and K.api address use the target domain.
 """

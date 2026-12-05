@@ -99,7 +99,10 @@ describe('addon command surface', () => {
       expect(source, file).not.toMatch(/command_registry|runtime\/catalog\/commands\.ts/)
       expect(source, file).not.toMatch(/COMMAND_CATALOG\s*=\s*\{/)
     }
-    const server = fs.readFileSync(pkgPath('blender', 'addon', 'dsh_blender_bridge', 'server.py'), 'utf8')
+    const server = fs.readFileSync(
+      pkgPath('blender', 'addon', 'dsh_blender_bridge', 'server.py'),
+      'utf8',
+    )
     expect(server).not.toMatch(/command_registry/)
   })
 

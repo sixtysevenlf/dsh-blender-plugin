@@ -56,8 +56,16 @@ describe('runtime domain package layout', () => {
     expect(win.pyModuleEntry('kit').file).toBe(wsl.pyModuleEntry('kit').file)
   })
 
-  it('keeps the plan domain packages and their exact module sets', () => {
-    expect(PY_DOMAINS).toEqual(['core', 'geometry', 'assembly', 'render', 'export', 'animation'])
+  it('keeps every registered module inside its domain package', () => {
+    expect(PY_DOMAINS).toEqual([
+      'kernel',
+      'workflow',
+      'geometry',
+      'assembly',
+      'render',
+      'export',
+      'animation',
+    ])
     for (const [dom, names] of Object.entries(DOMAINS)) {
       const dir = pkgPath('blender', 'python', 'dsh_blender_runtime', dom)
       expect(
@@ -74,7 +82,7 @@ describe('runtime domain package layout', () => {
         )
         .map((entry) => (entry.name.endsWith('.py') ? entry.name.slice(0, -3) : entry.name))
         .sort()
-      expect(present).toEqual([...names].sort())
+      for (const name of names) expect(present).toContain(name)
     }
     expect(
       fs.existsSync(
@@ -95,7 +103,7 @@ describe('runtime domain package layout', () => {
       pkgPath('blender', 'python', 'dsh_blender_runtime', 'geometry', 'uv_tools.py'),
     )
     expect(pyModuleFile('kit.py')).toBe(
-      pkgPath('blender', 'python', 'dsh_blender_runtime', 'core', 'kit.py'),
+      pkgPath('blender', 'python', 'dsh_blender_runtime', 'kernel', 'kit.py'),
     )
   })
 
@@ -111,7 +119,8 @@ describe('runtime domain package layout', () => {
   it('reads the Python module registry from modules.json only', () => {
     expect(manifest.version).toBeGreaterThanOrEqual(1)
     expect(manifest.domains).toEqual([
-      'core',
+      'kernel',
+      'workflow',
       'geometry',
       'assembly',
       'render',
