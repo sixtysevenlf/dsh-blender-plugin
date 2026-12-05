@@ -144,7 +144,7 @@
   Out: no queue/settings changes
   Verify: python -m pytest tests/unit/python/test_addon_connection.py -q exits 0; connection imports no bpy; transport.py is absent and no wrapper remains; one send lock; test_addon_transport.py is replaced or updated; packaging imports no transport.py.
 
-- [ ] 6.2 Add session/queue.py with a declared capacity (default 64), FIFO main-thread drain, busy Failure on overflow and structured stop rejection; wire the existing server queue to it. First write tests for overflow, FIFO, stop and thread ownership. Update only the FIFO rows of tests/fixtures/alpha-2d/addon-surface.json (old→new leaves); do not add an assertion for the old unbounded overflow behavior.
+- [x] 6.2 Add session/queue.py with a declared capacity (default 64), FIFO main-thread drain, busy Failure on overflow and structured stop rejection; wire the existing server queue to it. First write tests for overflow, FIFO, stop and thread ownership. Update only the FIFO rows of tests/fixtures/alpha-2d/addon-surface.json (old→new leaves); do not add an assertion for the old unbounded overflow behavior.
   Scope: blender/addon/dsh_blender_bridge/session/queue.py, blender/addon/dsh_blender_bridge/server.py, tests/unit/python/test_addon_queue.py, tests/fixtures/alpha-2d/addon-surface.json
   Out: no settings/dispatch changes
   Verify: tests cover full queue, drain, stop; @bpy access only on the main thread; no unbounded queue.Queue remains.

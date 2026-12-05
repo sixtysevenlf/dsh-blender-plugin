@@ -12,13 +12,13 @@ unchanged.
 import bpy
 import json
 import os
-import queue
 import threading
 import time
 import traceback
 import uuid
 
 from . import settings_channel
+from .session.queue import CommandQueue
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MAX_SECONDS, RETRY_MIN_SECONDS, next_backoff
 from .command_registry import (
@@ -91,7 +91,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         # by a single timer running on Blender's main thread. bpy.app.timers is
         # not thread-safe, so registering a timer per command could silently
         # drop the callback - on Windows especially.
-        self.command_queue = queue.Queue()
+        self.command_queue = CommandQueue()
         self._gateway_thread = None
         self._connection = None
         self._connection_lock = threading.Lock()
@@ -195,11 +195,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         self.settings.pending = {}
 
         # Drop any requests that will never be serviced now.
-        while True:
-            try:
-                self.command_queue.get_nowait()
-            except queue.Empty:
-                break
+        self.command_queue.stop()
 
         print("DSH Blender Bridge Gateway connection stopped")
 
@@ -464,7 +460,12 @@ class DSHBlenderBridgeServer(*command_mixins()):
             print("DSH Blender Bridge: ignoring a post-handshake %r message" % message_type)
             return
         request_id = message.get("requestId")
-        self.command_queue.put((message, send, request_id))
+        failure = self.command_queue.put((message, send, request_id))
+        if failure is not None:
+            try:
+                send(json.dumps(failure, ensure_ascii=False))
+            except Exception as exc:
+                print("DSH Blender Bridge: failed to send a queue rejection: %s" % str(exc))
 
     def _drain_command_queue(self):
         """Run queued commands on Blender's main thread.
@@ -485,10 +486,10 @@ class DSHBlenderBridgeServer(*command_mixins()):
         self._flush_pending_settings()
 
         while True:
-            try:
-                command, send, request_id = self.command_queue.get_nowait()
-            except queue.Empty:
+            item = self.command_queue.get_nowait()
+            if item is None:
                 break
+            command, send, request_id = item
 
             try:
                 response = self.execute_command(command)
