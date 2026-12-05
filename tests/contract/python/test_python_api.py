@@ -57,7 +57,9 @@ def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path, m
     import sys
 
     # Preset and report helpers resolve K.paths.out_dir; keep test writes in tmp_path.
-    sys.modules["dsh_rt_kernel"].out_dir = str(tmp_path)
+    K = sys.modules["dsh_rt_kernel"]
+    K.paths = type("Paths", (), {"out_dir": str(tmp_path)})()
+    K.out_dir = str(tmp_path)
     # generator_selftest uses tempfile.mkdtemp. On hosts where the system temp dir
     # is not writable Python falls back to the current directory (the repo root),
     # so pin tempfile to pytest managed tmp_path instead of leaking directories.

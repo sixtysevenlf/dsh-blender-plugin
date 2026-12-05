@@ -61,6 +61,37 @@ def test_rejects_unknown_non_address_impl_and_retired_core():
         assert out["ok"] is False and out["code"] == "invalid_params"
 
 
+def test_every_retired_core_address_names_its_replacement():
+    replacements = {
+        "core.kit": "kernel.kit",
+        "core.engine": "kernel.engine",
+        "core.runner": "kernel.runner",
+        "core.worker": "kernel.worker",
+        "core.offline_bootstrap": "kernel.offline_bootstrap",
+        "core.txn": "workflow.txn",
+        "core.gate": "workflow.gate",
+        "core.audit": "workflow.audit",
+        "core.contract": "workflow.contract",
+        "core.planner": "workflow.plan",
+        "core.presets": "workflow.presets",
+        "core.pipeline": "workflow.pipeline",
+        "core.evalharness": "workflow.evalharness",
+        "core.motion": "animation.motion",
+        "core.sweep": "geometry.sweep",
+        "core.perf": "render.perf",
+    }
+    for old, new in replacements.items():
+        try:
+            resolve_address(old)
+        except AttributeError as exc:
+            assert new in str(exc), (old, str(exc))
+        else:
+            raise AssertionError("resolver accepted %r" % old)
+        out = dispatch(old, "help")
+        assert out["ok"] is False and out["code"] == "invalid_params"
+        assert new in out["root_cause"]
+
+
 def test_unknown_op_returns_the_failure_envelope():
     out = dispatch("render.qc", "nope")
     assert out["ok"] is False

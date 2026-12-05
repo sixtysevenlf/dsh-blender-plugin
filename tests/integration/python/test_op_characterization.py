@@ -148,6 +148,13 @@ def _legacy_address(name: str, domain: str) -> str:
     return compat.get(name) or "%s.%s" % (domain, name)
 
 
+def _legacy_target(address: str) -> str:
+    """Current target address projected back to the frozen S0 legacy address."""
+    compat = _read_json(ROOT / "contracts" / "source" / "python.json")["compat"]["moduleMap"]
+    name = str(address).split(".")[-1]
+    return compat.get(name) or address
+
+
 def _target_address(legacy: str) -> str:
     """S0 legacy address projected forward to the current target address."""
     mod = _modules()
@@ -206,7 +213,7 @@ def _catalog_rows() -> list[dict]:
     for family in families:
         f = family["f"]
         conf = links.get(f) or {}
-        addr = conf.get("addr")
+        addr = _legacy_target(conf.get("addr"))
         host_ops = set((conf.get("hostOps") or {}).keys())
         ops = family.get("opOrder") or list(dict.fromkeys(by_family.get(f, []) + list((conf.get("hostOps") or {}).keys())))
         for op in ops:
@@ -246,7 +253,7 @@ def _policy_only_rows() -> tuple[list[dict], list[dict]]:
                     "family": family["f"],
                     "op": name,
                     "name": name,
-                    "address": conf.get("addr"),
+                    "address": _legacy_target(conf.get("addr")),
                     "read_only": True,
                     "host_side": False,
                     "write": False,

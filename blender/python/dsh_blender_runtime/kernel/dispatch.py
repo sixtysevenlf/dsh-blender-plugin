@@ -16,6 +16,24 @@ from .result import Failure, failure
 
 _PACKAGE = "dsh_blender_runtime"
 _META = frozenset(("version", "dispatch", "default_op"))
+_RETIRED = {
+    "core.kit": "kernel.kit",
+    "core.engine": "kernel.engine",
+    "core.runner": "kernel.runner",
+    "core.worker": "kernel.worker",
+    "core.offline_bootstrap": "kernel.offline_bootstrap",
+    "core.txn": "workflow.txn",
+    "core.gate": "workflow.gate",
+    "core.audit": "workflow.audit",
+    "core.contract": "workflow.contract",
+    "core.planner": "workflow.plan",
+    "core.presets": "workflow.presets",
+    "core.pipeline": "workflow.pipeline",
+    "core.evalharness": "workflow.evalharness",
+    "core.motion": "animation.motion",
+    "core.sweep": "geometry.sweep",
+    "core.perf": "render.perf",
+}
 
 
 def _registry():
@@ -42,6 +60,11 @@ def resolve_address(addr: Any) -> str:
     if module.endswith("_impl") or "._impl" in text:
         raise AttributeError("%r is an implementation package, not a public address" % (text,))
     if domain == "core":
+        replacement = _RETIRED.get(text)
+        if replacement:
+            raise AttributeError(
+                "%r is a retired core.* address; use %r" % (text, replacement)
+            )
         raise AttributeError("%r is a retired core.* address; use the target domain address" % (text,))
     if text in registry.NON_ADDRESSES or module in registry.NON_ADDRESSES:
         raise AttributeError("%r is a non-address loader/guard module" % (text,))

@@ -86,7 +86,7 @@
       "not": "等距重复阵列（履带/链节走参数化 Array 配方）；**别手接路径段** —— 先 sweep_analyze 算弯折半径",
       "sk": "blender_op(op=\"sweep_analyze\", args={path:[[0,0,0],[0.6,0,0],[0.6,0,0.6]], profile:{type:\"circle\", radius:0.05}}) → \"sweep_build\"",
       "key": "先算弯折半径 vs 型材半宽；过紧默认拒绝（force=true 才硬做）",
-      "addr": "core.sweep",
+      "addr": "geometry.sweep",
       "opOrder": [
         "analyze",
         "build",
@@ -103,7 +103,7 @@
       "not": "主观\"像不像\"（那走 qc_*）；**别目测代替体检** —— 用 audit_*（summary_only 瘦身）；**装配口径**：连通门是「单体船」口径（默认 0.3 mm）—— 222 个独立零件的正常装配必然被报浮空；多零件请调 micro_gap_mm（1–2 mm）或走 gate_plan(preset=\"assembly\")",
       "sk": "blender_op(op=\"audit_scene\", args={}) → \"audit_mesh\"(objects=[...]) → \"audit_gate\"(scope=\"COL_Geo\", envelope=[[min],[max]])",
       "key": "相接口径 micro_gap_mm 默认 0.3（3D 打印口径）；带设计间隙的装配件按工艺给 1–2；audit_interference/overlap 支持 file= 跨 .blend；回执太大时加 summary_only=true / top_k=N（实测 40 对象场景 9,176→1,148 字符，判定不变）",
-      "addr": "core.audit",
+      "addr": "workflow.audit",
       "opOrder": [
         "mesh",
         "scene",
@@ -205,7 +205,7 @@
       "not": "不是新的几何能力：它是编排层，实际执行仍在各家族；单发 op 不需要它",
       "sk": "op=\"pipe_run\", args={steps:[{api:\"vehicle\",op:\"sections\",args:{side:...},out:\"@sec\"},{api:\"vehicle\",op:\"loft\",args:{stations:\"@sec.stations\"}}]}",
       "key": "@工件 或 @工件.a.b 引用前一步产出；失败默认即停；回执逐步给 ms/ok/keys/stored",
-      "addr": "core.pipeline",
+      "addr": "workflow.pipeline",
       "opOrder": [
         "run",
         "put",
@@ -416,7 +416,7 @@
       "not": "不是项目验收（项目走 gate_run/asm_gate）；capture_rate 只代表合成缺陷集，不等于真实项目通过率",
       "sk": "op=\"eval_run\", args={suite:\"assembly\", out_json:\"D:/out/eval.json\"}",
       "key": "verdict 三态；缺模块→skipped/degraded 不假装；out_json 带 md5；只碰 __eval_ 前缀对象并清理",
-      "addr": "core.evalharness",
+      "addr": "workflow.evalharness",
       "opOrder": [
         "run",
         "selftest",
@@ -504,7 +504,7 @@
       "not": "不是单点体检（只查一项用 audit_mesh / print_report）；也不做渲染对照（那是 qc_*）；**别自写判据** —— gate_plan→gate_run 读 verdict 三态",
       "sk": "op=\"gate_plan\", args={spec_path:\"D:/proj/gate.json\"} → op=\"gate_run\", args={spec_path:\"D:/proj/gate.json\", out_json:\"D:/proj/gate_out.json\"}；或 op=\"gate_run\", args={preset:\"assembly\"}",
       "key": "verdict **三态**（pass/fail/degraded），**ok 只在 pass 时为 true**（degraded 不等于通过）；preflight=开工体检卡；checkpoint=拓扑改动前文件级回退点；deliver=先过门再导出（不过不写盘）；spec 支持 .json / .py / 内联 dict / preset",
-      "addr": "core.gate",
+      "addr": "workflow.gate",
       "opOrder": [
         "plan",
         "run",
@@ -638,7 +638,7 @@
       "not": "静态几何（audit_measure 就够）；**别手摆姿态** —— motion_joints→measure→export_urdf",
       "sk": "blender_op(op=\"motion_joints\", args={}) → \"motion_measure\" → \"motion_export_urdf\"",
       "key": "motion_measure 会临时驱动对象 → 属写操作（要过租约）",
-      "addr": "core.motion",
+      "addr": "animation.motion",
       "opOrder": [
         "joints",
         "joint",
@@ -681,7 +681,7 @@
       "not": "单纯几何体检（audit_* 更直接）",
       "sk": "blender_op(op=\"plan_status\", args={})",
       "key": "判据见插件包 docs/假设驱动建模-cookbook.md；外部证据不足必须报 unresolved",
-      "addr": "core.planner",
+      "addr": "workflow.plan",
       "opOrder": [
         "load",
         "validate",
@@ -702,7 +702,7 @@
       "not": "已经明确要改就直说（别为了流程而流程）",
       "sk": "blender_op(op=\"check_interference\", args={a:\"P01\", b:\"P02\"}) / op=\"destructive_guard\"",
       "key": "未判别的连接上做 boolean/weld/merge 会被拦下（返回 Unsupported Destructive Merge）",
-      "addr": "core.contract",
+      "addr": "workflow.contract",
       "pythonExtras": [
         "fingerprint"
       ],
