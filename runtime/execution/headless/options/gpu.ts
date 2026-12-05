@@ -1,5 +1,4 @@
 // headless 选项：preload 与 GPU/引擎前导
-import { GPU_PRELUDE } from '../../../kernel/python-source.js'
 import type { HeadlessDeps, HeadlessOpts } from '../types.js'
 
 export interface HeadlessPreload {
@@ -65,11 +64,11 @@ export function buildEnginePrelude(opts: HeadlessOpts): HeadlessEngine {
       '# ---- DSH engine prelude (' +
       modeLit +
       ') ----\n' +
-      GPU_PRELUDE.replace(/__DSH_ENGINE__/g, "'" + modeLit + "'").replace(
-        /__DSH_GPU_MANUAL__/g,
-        gpuManual ? 'True' : 'False',
-      ) +
-      '\n'
+      '_dsh_boot.engine_prelude("' +
+      modeLit +
+      '", ' +
+      (gpuManual ? 'True' : 'False') +
+      ')\n'
   }
   return { engineMode, gpuOff, gpuManual, gpuPre }
 }

@@ -9,7 +9,7 @@
  * carry the source path and source-sha256 in their provenance header.
  *
  * Order (fixed): protocol -> availability -> dispatch -> catalog -> routes ->
- * op-policy -> tools -> errors -> counts -> fixture. Later steps append their
+ * op-policy -> tools -> errors -> python-registry -> boot -> vision -> counts. Later steps append their
  * generator here; no other entry may write a generated file.
  *
  * Usage:
@@ -29,6 +29,7 @@ import { render as renderOpPolicy } from './gen/op-policy.mjs'
 import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
 import { render as renderPythonRegistry } from './gen/python-registry.mjs'
+import { render as renderBoot } from './gen/boot.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 
@@ -49,6 +50,7 @@ export const GENERATED = [
   'shared/protocol/failure-codes.generated.ts',
   'contracts/derived/addresses.json',
   'shared/protocol/addresses.generated.ts',
+  'shared/protocol/boot.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',
   'contracts/derived/counts.json',
@@ -65,6 +67,7 @@ const STEPS = [
   { id: 'tools', render: renderTools },
   { id: 'errors', render: renderErrors },
   { id: 'python-registry', render: renderPythonRegistry },
+  { id: 'boot', render: renderBoot },
   { id: 'vision', render: renderVision },
   { id: 'counts', render: renderCounts },
 ]

@@ -1,5 +1,4 @@
 // engine API：Python 执行/命令透传
-import { ACT_WRAPPER } from '../../kernel/python-source.js'
 import { enrichError } from '../errors.js'
 import { planOpCrossChannelHint } from '../../catalog/index.js'
 import type { EngineApiDeps } from './index.js'
@@ -13,7 +12,7 @@ export function createActApi(E: EngineApiDeps) {
         : code === undefined || code === null
           ? ''
           : String(code)
-      const wrapped = E.kernelBootstrap + '\n' + ACT_WRAPPER(src)
+      const wrapped = E.pythonInvoker.act(src, E.bootPayload)
       const t0 = Date.now()
       const res = await addon.send(
         'execute_code',

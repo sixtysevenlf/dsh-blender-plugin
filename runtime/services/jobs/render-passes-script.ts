@@ -4,7 +4,7 @@
  * The queue writes this text to `<job temp dir>/render_passes.py` and passes a
  * declarative `render-config.json` next to it; no caller Python ever reaches the
  * process. Keeping the script in TypeScript modules means it ships with the package
- * build (like GPU_PRELUDE in runtime/paths.ts) without registering a new Python module
+ * build without registering a new Python module
  * in blender/python/dsh_blender_runtime/modules.json or a new ruff root.
  *
  * The Python program is split across two modules for the per-file line budget:

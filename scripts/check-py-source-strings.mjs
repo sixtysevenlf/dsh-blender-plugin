@@ -18,10 +18,6 @@ const MIN_LINES = 6
 /** file → 为什么它必须留成字符串（写进报错信息，逼后续改动做同样的判断）。 */
 export const ALLOWED = new Map([
   [
-    'runtime/kernel/python-source.ts',
-    'KERNEL_BOOTSTRAP 的宿主侧构造器：引导程序必须在 Blender 尚未装入包根时就能跑，不能依赖 .py 文件。',
-  ],
-  [
     'runtime/core/queue/render-passes-py-setup.ts',
     '渲染通道探针在 addon 侧执行，源码要随作业下发；迁移见 3.2 之后的渲染通道整理。',
   ],
@@ -39,7 +35,7 @@ export const ALLOWED = new Map([
   ],
   [
     'runtime/core/scripts.ts',
-    'ACT_WRAPPER / epoch / 引擎探针是「包在任意用户源码外面」的包装器，源码由宿主拼装，不能预先落盘。',
+    'epoch / 引擎探针是「包在任意用户源码外面」的包装器，源码由宿主拼装，不能预先落盘。',
   ],
 
   [
