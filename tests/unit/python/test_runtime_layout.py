@@ -140,7 +140,7 @@ def test_open3d_import_has_main_guard():
 
 def test_find_runtime_file_reaches_sibling_packages():
     sys.path.insert(0, PACKAGE_ROOT)
-    import dsh_blender_runtime.core.kit as kitmod
+    import dsh_blender_runtime.kernel.kit as kitmod
     K = kitmod._kernel()
     old = getattr(K, "runtime_dir", None)
     try:

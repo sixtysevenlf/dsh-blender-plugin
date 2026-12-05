@@ -89,7 +89,7 @@ def _capture_default(name):
 def _engine_ident():
     """``settings.engine.default`` → 渲染标识；空偏好保留场景引擎语义（None）。"""
     from dsh_blender_runtime import _session
-    from dsh_blender_runtime.core import engine as _engine_mod
+    from dsh_blender_runtime.kernel import engine as _engine_mod
 
     pref = _engine_mod.normalize(_session.value("engine", "default", ""))
     if pref == "eevee":

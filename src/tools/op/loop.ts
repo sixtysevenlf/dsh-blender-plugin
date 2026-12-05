@@ -69,23 +69,23 @@ function buildSessionCode(op: string, args: Record<string, unknown>): string {
         specJ +
         ')' +
         nl +
-        '_r = K.api("core.runner")["sync"](_s)' +
+        '_r = K.api("kernel.runner")["sync"](_s)' +
         nl +
         'print("HEADLESS " + (_r if isinstance(_r, str) else _json.dumps(_r, ensure_ascii=False)))'
     : op === 'status'
-      ? 'print("HEADLESS " + K.api("core.runner")["status"](' +
+      ? 'print("HEADLESS " + K.api("kernel.runner")["status"](' +
         String(Number(args.history || 8)) +
         ', ' +
         String(Number(args.board || 0)) +
         '))'
       : op === 'board'
-        ? 'print("HEADLESS " + K.api("core.runner")["board"](' +
+        ? 'print("HEADLESS " + K.api("kernel.runner")["board"](' +
           String(Number(args.limit || 10)) +
           ', ' +
           (args.groups === false ? 'False' : 'True') +
           '))'
         : op === 'export'
-          ? 'print("HEADLESS " + K.api("core.runner")["export"](' +
+          ? 'print("HEADLESS " + K.api("kernel.runner")["export"](' +
             JSON.stringify(args.path ? text(args.path) : null) +
             ', ' +
             String(Number(args.top || 1)) +
@@ -95,12 +95,12 @@ function buildSessionCode(op: string, args: Record<string, unknown>): string {
             JSON.stringify(text(args.note)) +
             '))'
           : op === 'stop'
-            ? 'print("HEADLESS " + K.api("core.runner")["stop"]())'
+            ? 'print("HEADLESS " + K.api("kernel.runner")["stop"]())'
             : op === 'bench'
-              ? 'print("HEADLESS " + K.api("core.runner")["bench"](' +
+              ? 'print("HEADLESS " + K.api("kernel.runner")["bench"](' +
                 String(Number(args.iterations || 5000)) +
                 '))'
-              : 'print("HEADLESS " + K.api("core.runner")["help"]())'
+              : 'print("HEADLESS " + K.api("kernel.runner")["help"]())'
 }
 
 async function loopGui(

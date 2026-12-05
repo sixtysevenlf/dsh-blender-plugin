@@ -25,7 +25,7 @@ namespace 预置：bpy / K / math / random / numpy(np) / i / frac / st / penaliz
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 import bpy, json, math, random, time, traceback
 
@@ -35,7 +35,7 @@ RUNNER_VERSION = 3
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.runner")
+_KIT = _kit.or_placeholder(_KIT, "kernel.runner")
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）

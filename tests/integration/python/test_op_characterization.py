@@ -88,10 +88,10 @@ def _boot():
     bpy_stub.install()
     kernel = sys.modules.setdefault("dsh_rt_kernel", types.ModuleType("dsh_rt_kernel"))
     if getattr(kernel, "dsh_kit", None) is None:
-        kit_path = RUNTIME / "core" / "kit.py"
+        kit_path = RUNTIME / "kernel" / "kit.py"
         exec(compile(kit_path.read_text(encoding="utf-8"), str(kit_path), "exec"), {})
     spec = importlib.util.spec_from_file_location(
-        "offline_bootstrap_for_characterization", RUNTIME / "core" / "offline_bootstrap.py"
+        "offline_bootstrap_for_characterization", RUNTIME / "kernel" / "offline_bootstrap.py"
     )
     bootstrap = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -142,10 +142,22 @@ def _modules() -> dict:
     return _read_json(RUNTIME / "modules.json")
 
 
+def _legacy_address(name: str, domain: str) -> str:
+    """Current target module projected back to the S0 legacy address."""
+    compat = _read_json(ROOT / "contracts" / "source" / "python.json")["compat"]["moduleMap"]
+    return compat.get(name) or "%s.%s" % (domain, name)
+
+
 def _addresses(mod: dict) -> set[str]:
+    """Current target modules projected back to the S0 legacy address space.
+
+    The fixture records the pre-refactor 38-address table. 2.2 moves kernel
+    helpers to the new domain, so compare through the declared compat mapping
+    instead of mutating the frozen S0 snapshot.
+    """
     non = set(mod.get("nonAddresses") or [])
     return {
-        "%s.%s" % (domain, name)
+        _legacy_address(name, domain)
         for name, domain in (mod.get("modules") or {}).items()
         if name not in non
     }
@@ -518,7 +530,7 @@ def _api_rows(kernel) -> list[dict]:
         rows.append(
             {
                 "module": name,
-                "legacy_address": addr,
+                "legacy_address": _legacy_address(name, domain),
                 "version": api.get("version"),
                 "ops": sorted(key for key in api if key not in ("version", "dispatch")),
                 "default_op": getattr(api, "default_op", "help"),

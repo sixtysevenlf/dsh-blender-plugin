@@ -33,9 +33,9 @@ describe('python import boundary governance', () => {
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
-    // 2.1：kernel → workflow → 五个应用域；core 在 2.4 删除前仍是临时层。
+    // 2.2：core 在 2.4 删除前仍是临时层，暂时依赖 kernel。
     expect(runtime).toContain(
-      'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel", "core"]',
+      'layers = ["animation | assembly | export | geometry | render", "workflow", "core", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
     expect(runtime).toContain(

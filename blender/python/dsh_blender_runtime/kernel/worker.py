@@ -15,7 +15,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 import base64
 import io
@@ -27,7 +27,7 @@ import tempfile
 import time
 import traceback
 
-from dsh_blender_runtime.core import engine as _engine  # noqa: E402  （EEVEE 标识的单一实现）
+from dsh_blender_runtime.kernel import engine as _engine  # noqa: E402  （EEVEE 标识的单一实现）
 
 WORKER_VERSION = 2
 _started = time.time()

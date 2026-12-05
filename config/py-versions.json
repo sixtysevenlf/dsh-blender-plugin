@@ -66,8 +66,8 @@
       "sha256": "fcfadab7e8872a280d641c1529807abec35996bf52fd559ae41d6dad1346b8da"
     },
     "kit": {
-      "version": "1.1.0",
-      "sha256": "f1fd9fe152777d9017106040b8701c17413e21421a4e52437bd78d45f351ef69"
+      "version": "1.2.0",
+      "sha256": "3e1494317b6543868fa95587caca2cd0389fe9b104de8e8fd73b9471aff6e100"
     },
     "material": {
       "version": "2.0.0",
@@ -86,8 +86,8 @@
       "sha256": "a465b8d2b43775e24b5913537b9d7a532d2e6ab06e6b34c4dc4183558305faa8"
     },
     "offline_bootstrap": {
-      "version": "1.0.0",
-      "sha256": "0ddd573e526f93d83d0e0d56fdd7533d08a6fe1c4342816e1f322c86323f1154"
+      "version": "1.1.0",
+      "sha256": "a98a8790de94d3f5fb1370f4da31d51d2f47615e18a2562572ea47a686d1d085"
     },
     "open3d_check": {
       "version": "1.1.0",
@@ -95,7 +95,7 @@
     },
     "perf": {
       "version": "2.1.0",
-      "sha256": "9a64fa9340838108eb8bb89ca24fe86af2b7843ca3b0a44b300606fb5b1ee159"
+      "sha256": "3feafe4e1c5531c3b2fb81e50821a7927635c02e2c3d9460cda8d2cad9313262"
     },
     "pipeline": {
       "version": "2.1.0",
@@ -126,8 +126,8 @@
       "sha256": "9859f52447ec1e953d5185eaaefde9ceb96719a6bf5d6bef0eb1d405e6797fef"
     },
     "runner": {
-      "version": "2.0.0",
-      "sha256": "474dcf720645f7c96455861d67e1ec7968b37a331af7d0d85f85b7816e0d41b9"
+      "version": "2.1.0",
+      "sha256": "14f4f7d6d2be8621dfb068d28ab7176b52700d28c431cf2cfccd9c0a1cd6b78a"
     },
     "sculpt": {
       "version": "2.0.0",
@@ -163,15 +163,15 @@
     },
     "view": {
       "version": "2.2.0",
-      "sha256": "66c91265f69d32f10de39e0baea420e0c4a5c607723288d7084a653f62dafeff"
+      "sha256": "ec25015aefb89dae3b3faa2d82aa473c0bae36d7256661f9f969bdc090ec4375"
     },
     "visualreport": {
       "version": "3.0.0",
       "sha256": "f808b08a454610dacf1576af90eb306da3d5a97d723ad771729b6c153251a268"
     },
     "worker": {
-      "version": "1.1.0",
-      "sha256": "92823faf8984c052aaba7150af011a2dd506916eb09fb41c71d0279290451fa6"
+      "version": "1.2.0",
+      "sha256": "341b4ebaaf35ed1acd8bfef96da5c7431bf945bcbe713641254938ceda354b00"
     }
   }
 }

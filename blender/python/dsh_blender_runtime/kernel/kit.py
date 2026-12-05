@@ -13,7 +13,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 import json
 import os
@@ -23,7 +23,7 @@ import types
 KIT_VERSION = 1
 
 # 领域包布局（Phase E）：blender/python/dsh_blender_runtime/<domain>/ 是真实实现（包根 blender/python 在 sys.path 上）。
-RUNTIME_DOMAINS = ("core", "geometry", "assembly", "render", "export", "animation")
+RUNTIME_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")
 
 
 def _kernel():
@@ -42,8 +42,8 @@ def find_runtime_file(name):
 
     查找顺序：
       1) K.runtime_dir（含 dsh_blender_runtime/ 的包根）：dsh_blender_runtime/<domain>/ → 包根；
-      2) 本文件所在目录（常规 import：blender/python/dsh_blender_runtime/core）：同目录 → 兄弟领域包 → 包根。
-    K.runtime_dir 可能本身就是 core 目录（离线 bootstrap 的旧用法），此时第 1 步全 miss，
+      2) 本文件所在目录（常规 import：blender/python/dsh_blender_runtime/kernel）：同目录 → 兄弟领域包 → 包根。
+    K.runtime_dir 可能本身就是领域目录（离线 bootstrap 的旧用法），此时第 1 步全 miss，
     第 2 步按 kit.py 的实际位置兜住。
     """
     name = str(name or "")

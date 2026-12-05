@@ -22,7 +22,7 @@ PERF_VERSION = 1
 
 import sys as _sys_kit
 
-from dsh_blender_runtime.core import engine as _engine
+from dsh_blender_runtime.kernel import engine as _engine
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
 _KIT = _kit.or_placeholder(_KIT, "core.perf")

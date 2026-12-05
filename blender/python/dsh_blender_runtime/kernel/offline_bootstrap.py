@@ -2,12 +2,12 @@
 """离线逃生口—— 后端挂了也能用插件能力（官方化，替代手搓 15 行）。
 
 现场：后端一挂，headless/job/do 全废；用户只能在 blender.exe -b 里手搓 dsh_rt_kernel 模块、
-再用 dsh_blender_runtime.assembly.vehicle + dsh_blender_runtime.core.audit 才恢复能力。这个文件就是那 15 行的官方版。
+再用 dsh_blender_runtime.assembly.vehicle + dsh_blender_runtime.workflow.audit 才恢复能力。这个文件就是那 15 行的官方版。
 
 两种用法（都不需要后端、不需要 KERNEL_BOOTSTRAP）：
 
     # ① 直接在 Blender 里跑（GUI 或 -b 都行）
-    blender -b --factory-startup --python blender/python/dsh_blender_runtime/core/offline_bootstrap.py -- vehicle audit qc
+    blender -b --factory-startup --python blender/python/dsh_blender_runtime/kernel/offline_bootstrap.py -- vehicle audit qc
 
     # ② 在自己的脚本里
     import offline_bootstrap as ob
@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 import importlib
 import json
@@ -30,20 +30,20 @@ import sys
 import types
 
 # 领域包布局（与 blender/python/dsh_blender_runtime/<domain>/ 一致）
-_DOMAINS = ("core", "geometry", "assembly", "render", "export", "animation")
+_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")
 
 
 def _find_rt():
-    """定位包内 core 目录：脚本所在目录优先，其次 DSH_BLENDER_RUNTIME。
+    """定位包内 kernel 目录：脚本所在目录优先，其次 DSH_BLENDER_RUNTIME。
 
-    返回值是**含 kit.py 的目录**：常规是 <插件>/blender/python/dsh_blender_runtime/core。
+    返回值是**含 kit.py 的目录**：常规是 <插件>/blender/python/dsh_blender_runtime/kernel。
     env 与 runtime_dir= 都可以传包根（<插件>/py），两种情况 _kit_file 都认。
     """
     here = os.path.dirname(os.path.abspath(__file__))
     env = os.environ.get("DSH_BLENDER_RUNTIME")
     pkg = os.path.dirname(os.path.dirname(here))       # <插件>/py
     cands = [here,
-             os.path.join(pkg, "dsh_blender_runtime", "core"),
+             os.path.join(pkg, "dsh_blender_runtime", "kernel"),
              env]
     for c in cands:
         if c and _kit_file(c):
@@ -52,8 +52,8 @@ def _find_rt():
 
 
 def _kit_file(rt):
-    """rt 下的 kit.py：rt 可以是包根（<插件>/py）或 core 目录本身。"""
-    for p in (os.path.join(rt, "kit.py"), os.path.join(rt, "dsh_blender_runtime", "core", "kit.py")):
+    """rt 下的 kit.py：rt 可以是包根（<插件>/py）或 kernel 目录本身。"""
+    for p in (os.path.join(rt, "kit.py"), os.path.join(rt, "dsh_blender_runtime", "kernel", "kit.py")):
         if os.path.isfile(p):
             return p
     return None
@@ -61,7 +61,7 @@ def _kit_file(rt):
 
 def _package_root(rt):
     """含 dsh_blender_runtime/ 的目录（用于 K.runtime_dir，让 kit.find_runtime_file 找到领域包）。"""
-    if os.path.basename(rt) == "core" and os.path.basename(os.path.dirname(rt)) == "dsh_blender_runtime":
+    if os.path.basename(rt) in ("kernel", "workflow", "core") and os.path.basename(os.path.dirname(rt)) == "dsh_blender_runtime":
         return os.path.dirname(os.path.dirname(rt))
     return rt
 
@@ -241,7 +241,7 @@ def boot(modules=(), runtime_dir=None):
     if root not in sys.path:
         sys.path.insert(0, root)
     if getattr(K, "dsh_kit", None) is None:
-        importlib.import_module("dsh_blender_runtime.core.kit")
+        importlib.import_module("dsh_blender_runtime.kernel.kit")
     _install_api(K)
     ns: dict[str, object] = {"K": K, "api": K.api}
     for name in modules:

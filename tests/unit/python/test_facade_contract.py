@@ -126,7 +126,7 @@ def test_impl_packages_do_not_expose_api():
 
 def test_offline_bootstrap_rejects_impl_addresses():
     sys.path.insert(0, str(PACKAGE_ROOT))
-    from dsh_blender_runtime.core import offline_bootstrap as ob
+    from dsh_blender_runtime.kernel import offline_bootstrap as ob
 
     assert ob._resolve_address("core.audit_impl", PACKAGE_ROOT) is None
     assert ob._resolve_address("render.view_impl", PACKAGE_ROOT) is None

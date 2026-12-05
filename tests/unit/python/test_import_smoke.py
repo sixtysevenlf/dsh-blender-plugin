@@ -39,11 +39,11 @@ IMPORTABLE = {
     "dsh_blender_runtime.export.deliver": ["DELIVER_VERSION", "d_dispatch", "d_ops", "deliver_export"],
     "dsh_blender_runtime.geometry.generator": ["GENERATOR_VERSION", "generator_dispatch", "generator_help", "generator_run"],
     "dsh_blender_runtime.geometry.uv_tools": ["UV_VERSION", "uv_dispatch", "uv_help", "uv_unwrap"],
-    "dsh_blender_runtime.core.runner": ["RUNNER_VERSION", "dsh_loop_start", "dsh_loop_status", "dsh_loop_help"],
+    "dsh_blender_runtime.kernel.runner": ["RUNNER_VERSION", "dsh_loop_start", "dsh_loop_status", "dsh_loop_help"],
     "dsh_blender_runtime.core.planner": ["PLAN_VERSION", "p_dispatch", "p_help", "p_build"],
     "dsh_blender_runtime.core.presets": ["PRESET_VERSION", "p_dispatch", "p_help", "p_apply"],
     "dsh_blender_runtime.core.perf": ["PERF_VERSION", "dsh_perf_analyze", "dsh_perf_apply", "dsh_perf_help"],
-    "dsh_blender_runtime.core.offline_bootstrap": ["boot"],
+    "dsh_blender_runtime.kernel.offline_bootstrap": ["boot"],
 }
 
 BLENDER_ONLY = {
@@ -64,7 +64,7 @@ def booted_runtime():
     bpy_stub.install()
     kernel = types.ModuleType("dsh_rt_kernel")
     sys.modules.setdefault("dsh_rt_kernel", kernel)
-    kit_path = RUNTIME / "core" / "kit.py"
+    kit_path = RUNTIME / "kernel" / "kit.py"
     exec(compile(kit_path.read_text(encoding="utf-8"), str(kit_path), "exec"), {})
     # Keep the bpy stub installed: other add-on test modules import it at module
     # import time and rely on sys.modules["bpy"] staying mapped for the session.

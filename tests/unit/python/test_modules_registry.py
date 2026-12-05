@@ -53,7 +53,7 @@ def _entry(name, dom):
 
 def test_schema_and_domains():
     assert MANIFEST["version"] == 1
-    assert MANIFEST["domains"] == ["core", "geometry", "assembly", "render", "export", "animation"]
+    assert MANIFEST["domains"] == ["kernel", "core", "geometry", "assembly", "render", "export", "animation"]
     modules = MANIFEST["modules"]
     assert isinstance(modules, dict) and len(modules) == 43
     for name, dom in modules.items():
@@ -122,7 +122,7 @@ def test_paths_ts_has_no_second_table():
 
 def test_offline_bootstrap_prefers_manifest():
     sys.path.insert(0, PACKAGE_ROOT)
-    from dsh_blender_runtime.core import offline_bootstrap as ob
+    from dsh_blender_runtime.kernel import offline_bootstrap as ob
     modules = ob._load_manifest(PACKAGE_ROOT)
     assert modules == MANIFEST["modules"]
     for name, dom in list(modules.items())[:8]:

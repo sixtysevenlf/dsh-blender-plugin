@@ -263,7 +263,7 @@ function kernelRuntime(runtimeDir: string, envSettings: EnvSettings, winTmp: str
     // ---- 共享内核 kit：普通 import（sys.modules 命中，重复执行不再是成本）----
     'if getattr(K, "dsh_kit", None) is None:',
     '    import importlib as _dsh_il',
-    '    _dsh_il.import_module("dsh_blender_runtime.core.kit")',
+    '    _dsh_il.import_module("dsh_blender_runtime.kernel.kit")',
     // ---- 模块地址访问器 ----
     'def _dsh_api_index(_K=K):',
     '    """读 blender/python/dsh_blender_runtime/modules.json（地址表 + nonAddresses），只读一次并缓存在 K 上。"""',

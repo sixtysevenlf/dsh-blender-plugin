@@ -43,7 +43,7 @@ SWEEP = NL.join(
         "    if 'dsh_rt_kernel' in sys.modules:",
         "        failures.append('%s.%s created dsh_rt_kernel at import' % (dom, name))",
         "        break",
-        "importlib.import_module('dsh_blender_runtime.core.kit')",
+        "importlib.import_module('dsh_blender_runtime.kernel.kit')",
         "assert 'dsh_rt_kernel' in sys.modules, 'importing the kit must provide the kernel'",
         "kit = sys.modules['dsh_rt_kernel'].dsh_kit",
         "for attr in ('Api', 'register', 'j', 'wrap_dispatch', 'units'):",

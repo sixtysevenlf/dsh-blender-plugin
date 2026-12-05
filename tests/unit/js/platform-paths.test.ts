@@ -231,7 +231,7 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
     expect(() => pyImportExpr('qc')).toThrow(/<domain>\.<module>/)
     expect(() => pyImportExpr('render.qc_impl')).toThrow(/实现包/)
     expect(() => pyImportExpr('render.nope')).toThrow(/未知的 Python 模块地址/)
-    expect(() => pyImportExpr('core.kit')).toThrow(/不是地址模块/)
+    expect(() => pyImportExpr('kernel.kit')).toThrow(/不是地址模块/)
   })
 
   it('hands the Python package root to Python in the same form', async () => {

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "domains": [
+    "kernel",
     "core",
     "geometry",
     "assembly",
@@ -41,7 +42,7 @@
     "clearance": "assembly",
     "contract": "core",
     "deliver": "export",
-    "engine": "core",
+    "engine": "kernel",
     "evalharness": "core",
     "faceeval": "geometry",
     "gate": "core",
@@ -49,12 +50,12 @@
     "geo": "geometry",
     "human": "assembly",
     "imgtools": "render",
-    "kit": "core",
+    "kit": "kernel",
     "material": "render",
     "mesh_fix": "geometry",
     "montage": "render",
     "motion": "core",
-    "offline_bootstrap": "core",
+    "offline_bootstrap": "kernel",
     "open3d_check": "export",
     "perf": "core",
     "pipeline": "core",
@@ -64,7 +65,7 @@
     "qc": "render",
     "qc_render": "render",
     "render_guard": "render",
-    "runner": "core",
+    "runner": "kernel",
     "sculpt": "geometry",
     "shapegen": "geometry",
     "shapesolve": "geometry",
@@ -75,6 +76,6 @@
     "vehicle": "assembly",
     "view": "render",
     "visualreport": "render",
-    "worker": "core"
+    "worker": "kernel"
   }
 }

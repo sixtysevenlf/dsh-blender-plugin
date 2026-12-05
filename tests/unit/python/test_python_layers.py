@@ -62,7 +62,7 @@ def test_layers_declare_kernel_and_workflow():
     text = PYPROJECT.read_text(encoding="utf-8")
     assert 'name = "runtime app domains depend on core, never on each other"' in text
     assert (
-        'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel", "core"]'
+        'layers = ["animation | assembly | export | geometry | render", "workflow", "core", "kernel"]'
         in text
     )
     assert (
