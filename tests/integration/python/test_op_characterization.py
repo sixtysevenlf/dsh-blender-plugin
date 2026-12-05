@@ -174,8 +174,7 @@ def _addresses(mod: dict) -> set[str]:
 
 def _families() -> tuple[list[dict], dict]:
     catalog = _read_json(ROOT / "contracts" / "source" / "catalog.json")
-    links = _read_json(ROOT / "config" / "contracts.json")
-    return catalog["families"], links.get("families") or {}
+    return catalog["families"], {family["f"]: family for family in catalog["families"]}
 
 
 def _full_name(family: dict, op: str) -> str:
@@ -194,8 +193,13 @@ def _conf_for(family_name: str) -> dict:
 
 
 def _catalog_rows() -> list[dict]:
-    """All 239 catalog entries in source order, with the pre-refactor address."""
+    """All 239 catalog entries, merged from ops.json and host metadata."""
     families, links = _families()
+    ops_doc = _read_json(ROOT / "contracts" / "derived" / "ops.json")
+    by_family: dict[str, list[str]] = {}
+    for row in ops_doc["ops"]:
+        if row.get("catalog"):
+            by_family.setdefault(row["family"], []).append(row["op"])
     read_only, host_local, session_read = _read_policy()
     addresses = _addresses(_modules())
     rows: list[dict] = []
@@ -204,7 +208,8 @@ def _catalog_rows() -> list[dict]:
         conf = links.get(f) or {}
         addr = conf.get("addr")
         host_ops = set((conf.get("hostOps") or {}).keys())
-        for op in family["ops"]:
+        ops = family.get("opOrder") or list(dict.fromkeys(by_family.get(f, []) + list((conf.get("hostOps") or {}).keys())))
+        for op in ops:
             name = _full_name(family, op)
             host_side = f in HOST_SIDE_FAMILIES or op in host_ops
             is_read_only = name in read_only and not host_side

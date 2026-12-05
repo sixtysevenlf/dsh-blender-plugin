@@ -136,7 +136,7 @@
           "consumers": [
             "scripts/check-parity.mjs",
             "tests/unit/js/contract/catalog.test.ts",
-            "tests/unit/js/contract/catalog-dispatch-parity.test.ts",
+            "tests/unit/js/contract/catalog-op-parity.test.ts",
             "tests/unit/js/contract/description-budget.test.ts",
             "tests/unit/js/contract/guidance.test.ts",
             "tests/unit/js/contract/op-contract.test.ts",

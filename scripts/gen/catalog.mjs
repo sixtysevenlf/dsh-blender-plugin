@@ -13,6 +13,7 @@ import * as prettier from 'prettier'
 import { sourceSha256 } from './source-hash.mjs'
 
 export const SOURCE = 'contracts/source/catalog.json'
+export const OPS = 'contracts/derived/ops.json'
 export const OUTPUT = 'runtime/catalog/data.generated.ts'
 
 const fail = (message) => {
@@ -33,10 +34,16 @@ function readSource(root) {
   } catch (error) {
     fail(SOURCE + ' is not valid JSON: ' + (error instanceof Error ? error.message : String(error)))
   }
-  return { raw, config }
+  let ops
+  try {
+    ops = JSON.parse(fs.readFileSync(path.join(root, OPS), 'utf8'))
+  } catch (error) {
+    fail('cannot read ' + OPS + ': ' + (error instanceof Error ? error.message : String(error)))
+  }
+  return { raw, config, ops }
 }
 
-function validate(config) {
+function validate(config, ops) {
   if (!config || typeof config !== 'object' || Array.isArray(config))
     fail('top level must be an object')
   if (config.version !== 1) fail('version must be 1')
@@ -51,7 +58,6 @@ function validate(config) {
     'when',
     'not',
     'sk',
-    'ops',
     'key',
   ]
   config.families.forEach((family, index) => {
@@ -71,20 +77,31 @@ function validate(config) {
     for (const field of ['prefix', 'when', 'not', 'sk', 'key']) {
       if (typeof family[field] !== 'string') fail(at + ': ' + field + ' must be a string')
     }
-    if (!Array.isArray(family.ops) || family.ops.length === 0)
-      fail(at + ': ops must be a non-empty array')
-    const familyOps = new Set()
-    for (const op of family.ops) {
-      if (typeof op !== 'string' || !op) fail(at + ': op names must be non-empty strings')
-      if (familyOps.has(op)) fail(at + ': duplicate op ' + op + ' inside ' + family.f)
-      familyOps.add(op)
+    const hostOps = family.hostOps || {}
+    if (typeof hostOps !== 'object' || Array.isArray(hostOps)) fail(at + ': hostOps must be an object')
+    for (const [op, reason] of Object.entries(hostOps)) {
+      if (!op || typeof reason !== 'string' || !reason.trim()) fail(at + ': invalid hostOps entry ' + op)
     }
+    const familyOps = mergedOps(family, ops)
+    if (familyOps.length === 0) fail(at + ': ops must be non-empty')
+    if (new Set(familyOps).size !== familyOps.length) fail(at + ': duplicate op inside ' + family.f)
   })
+}
+
+function mergedOps(family, ops) {
+  const fromOps = (ops.ops || [])
+    .filter((row) => row && row.catalog && row.family === family.f && typeof row.op === 'string')
+    .map((row) => row.op)
+  const host = Object.keys(family.hostOps || {})
+  const order = Array.isArray(family.opOrder) ? family.opOrder : []
+  if (order.length) return [...new Set(order)]
+  return [...new Set([...fromOps, ...host])]
 }
 
 const quote = (value) => JSON.stringify(value)
 
 function familyLiteral(family) {
+  const ops = family.ops
   return (
     '{\n' +
     [
@@ -95,7 +112,7 @@ function familyLiteral(family) {
       '  when: ' + quote(family.when),
       '  not: ' + quote(family.not),
       '  sk: ' + quote(family.sk),
-      '  ops: [' + family.ops.map(quote).join(', ') + ']',
+      '  ops: [' + ops.map(quote).join(', ') + ']',
       '  key: ' + quote(family.key),
       '}',
     ].join(',\n') +
@@ -141,8 +158,9 @@ async function prettierOptions(root) {
 }
 
 export async function render(root) {
-  const { raw, config } = readSource(root)
-  validate(config)
+  const { raw, config, ops } = readSource(root)
+  validate(config, ops)
+  for (const family of config.families) family.ops = mergedOps(family, ops)
   const hash = sourceSha256(raw)
   const options = await prettierOptions(root)
   const content = await prettier.format(renderCode(config, hash), {

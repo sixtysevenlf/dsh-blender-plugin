@@ -481,10 +481,9 @@ function signatureFor(name, apiFile, root) {
 
 function catalogMetadata(root) {
   const { value: catalog } = readJson(root, 'contracts/source/catalog.json')
-  const { value: contracts } = readJson(root, 'config/contracts.json')
   const familyByAddress = {}
-  for (const [family, row] of Object.entries(contracts.families || {})) {
-    familyByAddress[row.addr] = { family, prefix: (catalog.families.find((f) => f.f === family) || {}).prefix || '' }
+  for (const family of catalog.families) {
+    if (family.addr) familyByAddress[family.addr] = { family: family.f, prefix: family.prefix || '' }
   }
   return { catalog, familyByAddress }
 }
@@ -501,7 +500,10 @@ function renderOps(root, config) {
   const { catalog, familyByAddress } = catalogMetadata(root)
   const catalogOps = new Map()
   for (const family of catalog.families) {
-    for (const op of family.ops) catalogOps.set(family.f + '.' + op, family)
+    for (const op of Object.keys(family.hostOps || {})) catalogOps.set(family.f + '.' + op, family)
+  }
+  for (const row of (readJson(root, OPS).value.ops || [])) {
+    if (row && row.catalog) catalogOps.set(row.family + '.' + row.op, { f: row.family })
   }
   const rows = []
   for (const name of Object.keys(config.modules).sort()) {
