@@ -1,6 +1,6 @@
 """DSH Blender 渲染性能助手 —— 本会话所有优化的固化版（perf + 对象精简）。
 
-通过 blender_run / blender_op 调用；API 挂在 K.api('core.perf')。
+通过 blender_run / blender_op 调用；API 挂在 K.api('render.perf')。
 
 包含：
   dsh_perf_analyze()   实测 sync / 每采样 GPU 成本（1 spp 与 4 spp 差分）
@@ -25,7 +25,7 @@ import sys as _sys_kit
 from dsh_blender_runtime.kernel import engine as _engine
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.perf")
+_KIT = _kit.or_placeholder(_KIT, "render.perf")
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）

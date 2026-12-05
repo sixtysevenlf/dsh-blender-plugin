@@ -28,14 +28,14 @@ describe('python import boundary governance', () => {
     expect(blocks).toHaveLength(3)
 
     const runtime = blocks.find((block) =>
-      block.includes('runtime app domains depend on core, never on each other'),
+      block.includes('runtime app domains depend on workflow, never on each other'),
     )
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
-    // 2.2：core 在 2.4 删除前仍是临时层，暂时依赖 kernel。
+    // 2.4：core 删除后，层方向收为应用域 → workflow → kernel。
     expect(runtime).toContain(
-      'layers = ["animation | assembly | export | geometry | render", "workflow", "core", "kernel"]',
+      'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
     expect(runtime).toContain(

@@ -19,11 +19,11 @@
       门板式的薄平板绕铰链轴**没有**旋转对称 → 会如实报 unresolved，绝不硬凑一个轴。
     * USDA 是**最小可用 ASCII**：结构可读（Xform / Mesh / 关节自定义属性），不是完整 UsdPhysics schema。
 
-状态放持久内核 K.dsh_motion（跨调用保留）；API 挂 K.api('core.motion')。
+状态放持久内核 K.dsh_motion（跨调用保留）；API 挂 K.api('animation.motion')。
 入口：
-    blender_run(kind="headless", engine="none", preload="motion", script="print(K.api('core.motion')['selftest']())")
-    K.api('core.motion')["dispatch"]("joint", {"jid": "hinge", "parent": "Base", "child": "Door"})
-    K.api('core.motion')["dispatch"]("measure", {"jid": "hinge", "phases": 8, "sweep_deg": 60})
+    blender_run(kind="headless", engine="none", preload="motion", script="print(K.api('animation.motion')['selftest']())")
+    K.api('animation.motion')["dispatch"]("joint", {"jid": "hinge", "parent": "Base", "child": "Door"})
+    K.api('animation.motion')["dispatch"]("measure", {"jid": "hinge", "phases": 8, "sweep_deg": 60})
 
 硬规则：空产出必须 ok=false；判定三态（supported / refuted / unresolved，证据不足就 unresolved）；
         数值带单位；扫掠结束**必须**把场景 transform 完整还原（逐对象对拍并报 mismatch）。
@@ -70,7 +70,7 @@ MAX_OVERLAP_REPORT = 8           # 每对干涉最多回报多少条三角对
 import sys as _sys_kit
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
 from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "core.motion")
+_KIT = _kit.or_placeholder(_KIT, "animation.motion")
 
 
 _j = _KIT.j  # 共享内核（原自带实现已删）

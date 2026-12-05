@@ -102,9 +102,9 @@
       "match": "prefix",
       "prefix": "motion_",
       "strip": 7,
-      "addr": "core.motion",
+      "addr": "animation.motion",
       "timeoutMs": 900000,
-      "preload": "core.motion"
+      "preload": "animation.motion"
     },
     {
       "id": "animation",
@@ -510,9 +510,9 @@
       "match": "prefix",
       "prefix": "sweep_",
       "strip": 6,
-      "addr": "core.sweep",
+      "addr": "geometry.sweep",
       "timeoutMs": 300000,
-      "preload": "core.sweep"
+      "preload": "geometry.sweep"
     },
     {
       "id": "ext-view",

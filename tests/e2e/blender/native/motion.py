@@ -79,8 +79,8 @@ def _dist_point_line(p, origin, axis):
 def _load_api():
     """preload 已挂 K 就直接用；否则造一个假内核 + 就地 exec 源码（独立进程也能跑）。"""
     K = sys.modules.get("dsh_rt_kernel")
-    if K is not None and (api_of(K, "core.motion") is not None):
-        return K, K.api("core.motion")
+    if K is not None and (api_of(K, "animation.motion") is not None):
+        return K, K.api("animation.motion")
     import types
     if K is None:
         K = types.ModuleType("dsh_rt_kernel")
@@ -91,7 +91,7 @@ def _load_api():
     src = open(os.path.join(os.path.dirname(here), "runtime", "motion.py"), encoding="utf-8").read()
     g = {"__name__": "dsh_motion_inline", "__file__": os.path.join(os.path.dirname(here), "runtime", "motion.py")}
     exec(compile(src, "motion.py", "exec"), g)
-    return K, K.api("core.motion")
+    return K, K.api("animation.motion")
 
 
 def test_motion(ctx):

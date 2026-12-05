@@ -214,11 +214,11 @@ describe('module loading uses the Blender-side package root (issue #94)', () => 
       blenderExe: null,
       isWsl: false,
     })
-    const expr = pyImportExpr('core.perf')
+    const expr = pyImportExpr('render.perf')
     expect(expr).toContain(
       'sys.path.insert(0,' + JSON.stringify(blenderPath(PY_ROOT, null, false)) + ')',
     )
-    expect(expr).toContain('import dsh_blender_runtime.core.perf')
+    expect(expr).toContain('import dsh_blender_runtime.render.perf')
     expect(pyPreloadExpr(['render.qc', 'render.qc_render'])).toContain(
       'import dsh_blender_runtime.render.qc, dsh_blender_runtime.render.qc_render',
     )

@@ -83,7 +83,7 @@
     },
     "motion": {
       "version": "3.0.0",
-      "sha256": "a465b8d2b43775e24b5913537b9d7a532d2e6ab06e6b34c4dc4183558305faa8"
+      "sha256": "0952b95509875b7d19b9b74ffdd9b541f4503bba7f7d5305ad6ca664ae3bb624"
     },
     "offline_bootstrap": {
       "version": "1.1.0",
@@ -95,7 +95,7 @@
     },
     "perf": {
       "version": "2.1.0",
-      "sha256": "3feafe4e1c5531c3b2fb81e50821a7927635c02e2c3d9460cda8d2cad9313262"
+      "sha256": "6222c783e5515efd68c46753e5543b314bc5f3bd68a852ed55c7045403a63dc1"
     },
     "pipeline": {
       "version": "2.1.0",
@@ -147,7 +147,7 @@
     },
     "sweep": {
       "version": "2.0.0",
-      "sha256": "56a56bdd03346f0f94ef78673fc9101b3458efc48a21a7319f3624d466cca1a9"
+      "sha256": "08b2a7213384ab3e365c1b491a232086ff400886763e8723201beb6f1d560ddc"
     },
     "txn": {
       "version": "2.1.0",

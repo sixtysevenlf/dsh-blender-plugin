@@ -2,14 +2,14 @@
 """Python 层契约（2.1）：kernel → workflow → 五个应用域，应用域互不 import。
 
 旧构型有 8 条 ``forbidden`` 契约（motion 隔离、animation 隔离、export 不得拉 render.qc 等）。
-4.1 把核心间的共享依赖搬进 ``core``，4.6 删掉旧契约并换成三条：层方向、exhaustive、
+核心间的共享依赖先搬进 ``core``，2.4 再收为 ``workflow``；旧契约换成三条：层方向、exhaustive、
 ``_paths_live`` 例外。这些测试证明覆盖没有丢：
 
 - 任何应用域（geometry/assembly/render/export/animation）都不得静态 import 另一个应用域
   （旧 8 条的公共不变量）；
-- 4.2/4.3 搬进 ``workflow`` 的四条边仍然存在（``assembly_impl/common.py`` → core.{audit,contract,gate,txn}、
+- 4.2/4.3 搬进 ``workflow`` 的四条边仍然存在（``assembly_impl/common.py`` → workflow.{audit,contract,gate,txn}、
   ``export/deliver_impl/export.py`` → workflow.gate）；
-- ``core`` 允许向下被 import，且不再有 ``X.dsh_*_api`` 读写（属性通道已退役）。
+- ``workflow`` 允许向下被 import，且不再有 ``X.dsh_*_api`` 读写（属性通道已退役）。
 """
 import ast
 from pathlib import Path
@@ -60,9 +60,9 @@ def test_moved_edges_are_real_imports():
 
 def test_layers_declare_kernel_and_workflow():
     text = PYPROJECT.read_text(encoding="utf-8")
-    assert 'name = "runtime app domains depend on core, never on each other"' in text
+    assert 'name = "runtime app domains depend on workflow, never on each other"' in text
     assert (
-        'layers = ["animation | assembly | export | geometry | render", "workflow", "core", "kernel"]'
+        'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]'
         in text
     )
     assert (

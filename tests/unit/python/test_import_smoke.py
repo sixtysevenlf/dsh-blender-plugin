@@ -42,7 +42,7 @@ IMPORTABLE = {
     "dsh_blender_runtime.kernel.runner": ["RUNNER_VERSION", "dsh_loop_start", "dsh_loop_status", "dsh_loop_help"],
     "dsh_blender_runtime.workflow.plan": ["PLAN_VERSION", "p_dispatch", "p_help", "p_build"],
     "dsh_blender_runtime.workflow.presets": ["PRESET_VERSION", "p_dispatch", "p_help", "p_apply"],
-    "dsh_blender_runtime.core.perf": ["PERF_VERSION", "dsh_perf_analyze", "dsh_perf_apply", "dsh_perf_help"],
+    "dsh_blender_runtime.render.perf": ["PERF_VERSION", "dsh_perf_analyze", "dsh_perf_apply", "dsh_perf_help"],
     "dsh_blender_runtime.kernel.offline_bootstrap": ["boot"],
 }
 

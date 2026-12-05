@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DSH 契约层—— 把「假设 / 区间 / 校验 / 证据 / 门控」变成机器可查的 API。
 
-API 挂在持久内核上：K.api('workflow.contract')（与 K.api('render.view') / K.api('core.perf') 同一个约定）。
+API 挂在持久内核上：K.api('workflow.contract')（与 K.api('render.view') / K.api('render.perf') 同一个约定）。
 
 基础能力：
   help()                     契约速查
