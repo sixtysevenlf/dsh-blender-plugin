@@ -112,6 +112,16 @@ def install(K, env=None, out_dir=None, runtime_dir=None):
         K.run_id = None
         K.session = None
         K.outdir_env = None
+    try:
+        from dsh_blender_runtime.kernel import facts as _facts, paths as _paths
+
+        _facts.install(K, getattr(K, "env", os.environ))
+        K.paths = _paths.Paths(_ENV, out_dir=getattr(K, "out_dir", None), runtime_dir=getattr(K, "runtime_dir", None))
+    except ImportError:
+        # The legacy unit loader imports this file under a throwaway top-level
+        # name; the package seam is unavailable there, but the old attributes
+        # above are already installed.
+        pass
     return K
 
 

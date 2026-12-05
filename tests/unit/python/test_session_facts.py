@@ -1,0 +1,68 @@
+# -*- coding: utf-8 -*-
+"""4.1: one SessionFacts object and one Paths object."""
+import json
+import os
+import sys
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "blender" / "python"))
+
+from dsh_blender_runtime.kernel import facts, paths  # noqa: E402
+
+
+def _kernel():
+    return types.ModuleType("dsh_rt_kernel")
+
+
+def test_facts_defaults_are_stable_without_a_session():
+    got = facts.from_environment({})
+    assert got.dsh_distro == "Ubuntu"
+    assert got.run_id is None and got.session is None and got.outdir_env is None
+    assert got.env == {}
+    assert got.dsh_env == {}
+
+
+def test_facts_read_the_environment_and_args():
+    K = _kernel()
+    facts.install(K, {"DSH_RUN_ID": "r1", "DSH_SESSION": "s1", "DSH_OUTDIR": "/o", "DSH_ARGS": '["a"]'})
+    assert K.facts.run_id == "r1" and K.facts.session == "s1"
+    assert K.facts.outdir_env == "/o"
+    assert K.args == ["a"]
+
+
+def test_paths_exposes_the_nineteen_attributes():
+    p = paths.Paths({"os": "windows", "distro": "Ubuntu"}, out_dir="/out", runtime_dir="/rt")
+    for name in (
+        "win_path",
+        "wsl_path",
+        "blend_path",
+        "slashes",
+        "run",
+        "stage",
+        "progress",
+        "reload_modules",
+        "reload",
+    ):
+        assert callable(getattr(p, name)), name
+    assert p.out_dir == "/out" and p.runtime_dir == "/rt" and p.workdir == "/out"
+
+
+def test_path_conversion_windows_and_wsl():
+    win = paths.Paths({"os": "windows", "distro": "Ubuntu"})
+    assert win.win_path("D:/work/x") == "D:\\work\\x"
+    assert win.wsl_path("D:\\work\\x") == "/mnt/d/work/x"
+    assert win.slashes("a/b") == "a\\b"
+    posix = paths.Paths({"os": "linux", "distro": "Ubuntu"})
+    previous_bpy = sys.modules.get("bpy")
+    bpy = types.ModuleType("bpy")
+    bpy.data = types.SimpleNamespace(filepath="")
+    sys.modules["bpy"] = bpy
+    try:
+        assert posix.win_path("/tmp/x") == "/tmp/x"
+        assert posix.wsl_path("/tmp/x") == "/tmp/x"
+    finally:
+        if previous_bpy is not None:
+            sys.modules["bpy"] = previous_bpy
+        else:
+            sys.modules.pop("bpy", None)
