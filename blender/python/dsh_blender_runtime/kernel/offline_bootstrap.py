@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 import importlib
 import json
@@ -237,9 +237,13 @@ def boot(modules=(), runtime_dir=None):
         K = types.ModuleType("dsh_rt_kernel")
         sys.modules["dsh_rt_kernel"] = K
     _install_migration_getattr(K)
-    setattr(K, "runtime_dir", root)
     if root not in sys.path:
         sys.path.insert(0, root)
+    from dsh_blender_runtime.kernel import paths as _paths
+
+    _paths.install(K, env=os.environ, out_dir=os.environ.get("DSH_OUTDIR"), runtime_dir=root)
+    if hasattr(K, "runtime_dir"):
+        delattr(K, "runtime_dir")
     if getattr(K, "dsh_kit", None) is None:
         importlib.import_module("dsh_blender_runtime.kernel.kit")
     _install_api(K)

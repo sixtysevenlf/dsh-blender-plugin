@@ -86,8 +86,8 @@
       "sha256": "7a1e2752c39094d01f2f1334c9f7fac500354d545c755fc2a5090817764f94fd"
     },
     "offline_bootstrap": {
-      "version": "1.1.0",
-      "sha256": "fcb1f662a68406b298c9c98157ce3b55e025c19c1604c6dea8b0db76a92ce39a"
+      "version": "1.1.1",
+      "sha256": "01afdfa0845786c0686e48c07267981abd9fe1864182bc7de76dc3788ad1d4c3"
     },
     "open3d_check": {
       "version": "1.1.0",

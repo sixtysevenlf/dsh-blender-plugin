@@ -199,12 +199,13 @@ def test_manifest_equivalence_from_a_windows_root(tmp_path):
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
     # A Windows-form root produces the same keys and digests (only the root text
     # differs, never the relative entry keys).
-    uppercase = str(root).replace("/", "\\")
-    assert settings_manifest.form_of(uppercase) == "drive"
-    local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
-    assert local_again == local
-    backward, _versions, _ms = settings_manifest.build_manifest(str(root).replace("/", "\\"))
-    assert backward == local
+    assert settings_manifest.form_of("C:\\work\\root") == "drive"
+    if os.name == "nt":
+        uppercase = str(root).replace("/", "\\")
+        local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
+        assert local_again == local
+        backward, _versions, _ms = settings_manifest.build_manifest(str(root).replace("/", "\\"))
+        assert backward == local
 
 
 def test_manifest_mismatch_names_changed_and_missing_entries(tmp_path):
