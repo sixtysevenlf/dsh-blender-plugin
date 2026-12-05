@@ -77,6 +77,30 @@ def test_boot_and_act_import_without_bpy_or_kernel():
     assert result.stdout.strip().endswith("ok")
 
 
+def test_result_and_errors_import_without_bpy_or_kernel():
+    script = NL.join(
+        [
+            "import sys, pathlib",
+            "root = pathlib.Path(sys.argv[1])",
+            'sys.path.insert(0, str(root / "blender" / "python"))',
+            "import dsh_blender_runtime.kernel.errors",
+            "import dsh_blender_runtime.kernel.result",
+            'assert "bpy" not in sys.modules, "result/errors must not import bpy"',
+            'assert "dsh_rt_kernel" not in sys.modules, "result/errors must not create the kernel"',
+            "print('ok')",
+        ]
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(ROOT)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("ok")
+
+
 def test_act_starts_from_boot_py_and_returns_one_json_result():
     script = NL.join(
         [

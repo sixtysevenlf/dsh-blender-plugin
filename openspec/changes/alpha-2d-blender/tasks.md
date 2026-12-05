@@ -76,7 +76,7 @@
 
 ## 3. Dispatch and Result envelope
 
-- [ ] 3.1 Add kernel/result.py and kernel/errors.py with the success/Failure constructors, stable codes and the code-to-stage/fix mapping; add unit tests for success, failure, unknown op and retryable, and add a no-bpy result/errors import case to test_kernel_free_import.py. No caller migration yet.
+- [x] 3.1 Add kernel/result.py and kernel/errors.py with the success/Failure constructors, stable codes and the code-to-stage/fix mapping; add unit tests for success, failure, unknown op and retryable, and add a no-bpy result/errors import case to test_kernel_free_import.py. No caller migration yet.
   Scope: blender/python/dsh_blender_runtime/kernel/result.py, blender/python/dsh_blender_runtime/kernel/errors.py, tests/unit/python/test_result.py, tests/unit/python/test_kernel_free_import.py
   Out: no _j replacement
   Verify: python -m pytest tests/unit/python/test_result.py -q exits 0; python -m pytest tests/unit/python/test_kernel_free_import.py -q exits 0 and includes the result/errors no-bpy case.
