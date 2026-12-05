@@ -26,7 +26,7 @@ bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
-command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOG_PATH = ROOT / "runtime" / "catalog" / "commands.generated.ts"

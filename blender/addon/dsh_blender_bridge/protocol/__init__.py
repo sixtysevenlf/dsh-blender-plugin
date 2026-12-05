@@ -2,7 +2,7 @@
 
 import bpy
 
-from ..command_registry import PAUSE_SAFE_COMMANDS
+from ..generated.commands import PAUSE_SAFE_COMMANDS
 from ..gateway_schema import ADDON_PROTOCOL_VERSION as ADDON_PROTOCOL_VERSION
 from ..gateway_schema import ADDON_VERSION as ADDON_VERSION_TEXT
 
@@ -26,7 +26,7 @@ def ai_paused():
 
 
 def is_pause_safe_command(cmd):
-    """只读命令在白名单里；其余（execute_code / 资产下载 / 生成 / 导入）在暂停时拒绝。"""
+    """只读命令在白名单里；其余（写命令 / 资产下载 / 生成 / 导入）在暂停时拒绝。"""
     cmd = str(cmd or "")
     if cmd in PAUSE_SAFE_COMMANDS:
         return True

@@ -350,10 +350,11 @@ package.
 
 The addon version is 2.1.1 and protocol is 13; it installs only as a Blender extension. A
 register/unregister round trip is part of the tests.
-`blender/addon/dsh_blender_bridge/command_registry.py` is the only command truth: 25 registered commands
-plus the transport-only `ping` (26 wire commands). `get_addon_info` derives its handshake
-capabilities from `command_registry.COMMAND_NAMES`, and the host catalog
-(`runtime/catalog/commands.ts`) is parity-checked in both directions against it.
+`blender/addon/dsh_blender_bridge/protocol/commands.py` is the only command declaration; the
+generated projections are `generated/commands.py` and `runtime/catalog/commands.generated.ts`.
+There are 25 registered commands plus the transport-only `ping` (26 wire commands). `get_addon_info`
+derives its handshake capabilities from the generated `COMMAND_NAMES`, and the host catalog is
+parity-checked in both directions against it.
 The launcher and plugin refuse an incompatible protocol and name the expected addon version. Existing
 users migrate by removing the old single-file addon and installing the release zip; the backend and
 protocol do not change during that migration.

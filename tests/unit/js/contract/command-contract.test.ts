@@ -85,6 +85,24 @@ describe('addon command surface', () => {
     expect(serverSource).toContain('gate_property')
   })
 
+  it('consumers read the generated projection, not a hand-written shell', () => {
+    const consumers = [
+      ['blender', 'addon', 'dsh_blender_bridge', 'server.py'],
+      ['blender', 'addon', 'dsh_blender_bridge', 'protocol', '__init__.py'],
+      ['blender', 'addon', 'dsh_blender_bridge', 'dispatch', '__init__.py'],
+      ['runtime', 'http', 'middleware.ts'],
+      ['runtime', 'http', 'routes', 'commands.ts'],
+    ]
+    for (const parts of consumers) {
+      const file = pkgPath(...parts)
+      const source = fs.readFileSync(file, 'utf8')
+      expect(source, file).not.toMatch(/command_registry|runtime\/catalog\/commands\.ts/)
+      expect(source, file).not.toMatch(/COMMAND_CATALOG\s*=\s*\{/)
+    }
+    const server = fs.readFileSync(pkgPath('blender', 'addon', 'dsh_blender_bridge', 'server.py'), 'utf8')
+    expect(server).not.toMatch(/command_registry/)
+  })
+
   it('gates every network command through the registry gate metadata', () => {
     const gated = [
       'get_polyhaven_categories',
@@ -120,7 +138,7 @@ describe('addon command surface', () => {
     // the handshake must not drift back to a hardcoded capability list.
     expect(coreInfo).toMatch(/"capabilities":\s*sorted\(COMMAND_NAMES\)/)
     expect(coreInfo).not.toMatch(/"capabilities":\s*sorted\(\[/)
-    expect(coreInfo).toMatch(/from \.\.\.command_registry import COMMAND_NAMES/)
+    expect(coreInfo).toMatch(/from \.\.\.generated\.commands import COMMAND_NAMES/)
   })
 })
 

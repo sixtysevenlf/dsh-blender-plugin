@@ -12,7 +12,7 @@ bpy_stub.install()
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
-registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 
 
 def test_presence_update_is_pause_safe_and_queued():

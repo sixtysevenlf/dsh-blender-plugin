@@ -20,14 +20,11 @@ import uuid
 from .session.queue import CommandQueue
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MAX_SECONDS, RETRY_MIN_SECONDS, next_backoff
-from .command_registry import (
-    COMMAND_NAMES,
-    WIRE_SPECS,
+from .generated.commands import COMMAND_NAMES, WIRE_SPECS, command_requires_network, gate_property
+from .protocol.commands import (
     begin_agent_command,
-    command_requires_network,
     drain_human_edits,
     end_agent_command,
-    gate_property,
     restore_human_edits,
     start_runtime_handlers,
     stop_runtime_handlers,

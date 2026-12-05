@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import inspect
 
-from ..command_registry import WIRE_SPECS, begin_agent_command, command_requires_network, end_agent_command
+from ..generated.commands import WIRE_SPECS, command_requires_network
+from ..protocol.commands import begin_agent_command, end_agent_command
 from ..config import online_access_enabled, online_access_error
 from ..protocol import ai_paused, is_pause_safe_command
 

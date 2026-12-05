@@ -27,7 +27,7 @@ bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 transport = importlib.import_module("blender.addon.dsh_blender_bridge.connection")
-command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 settings_manifest = importlib.import_module("blender.addon.dsh_blender_bridge.settings_manifest")
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -606,7 +606,7 @@ def _observe_gateway_surface(tmp: str) -> dict:
             "command": "get_viewport_screenshot",
             "params": list(spec.params),
             "has_presence": "presence" in spec.params,
-            "has_presence_update_capability": "presence_update" in sorted(set(__import__("blender.addon.dsh_blender_bridge.command_registry", fromlist=["COMMAND_NAMES"]).COMMAND_NAMES) | {"presence_update"}),
+            "has_presence_update_capability": "presence_update" in sorted(set(__import__("blender.addon.dsh_blender_bridge.generated.commands", fromlist=["COMMAND_NAMES"]).COMMAND_NAMES) | {"presence_update"}),
         }
     return observed
 

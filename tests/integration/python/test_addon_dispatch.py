@@ -1,7 +1,8 @@
 """Dispatch-level integration tests for the split add-on package.
 
 Uses a bpy stub and calls the server's command executor directly. This checks
-the 25-name dispatch table and pause gate without a Gateway connection.
+the 25-name dispatch table, pause gate, validation and failure envelopes
+without a Gateway connection.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
-command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+commands = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
+command_table = importlib.import_module("blender.addon.dsh_blender_bridge.commands.registry").command_table
 
 BASE_COMMANDS = [
     "get_scene_info", "get_world_state_snapshot", "get_addon_info", "get_object_info",
@@ -33,88 +35,87 @@ GATED_COMMANDS = [
     "poll_hunyuan_job_status",
 ]
 ALL_COMMANDS = BASE_COMMANDS + GATED_COMMANDS
+GATES = ("dshbb_use_polyhaven", "dshbb_use_hyper3d", "dshbb_use_sketchfab",
+         "dshbb_use_polypizza", "dshbb_use_hunyuan3d")
 
 
 def _server(monkeypatch):
-    return server_module.DSHBlenderBridgeServer()
+    server = server_module.DSHBlenderBridgeServer()
 
+    def handler(name):
+        def call(_ctx, **kwargs):
+            return {"handled": name, "kwargs": kwargs}
 
-def _patch_dispatch_targets(server):
-    for name in ALL_COMMANDS:
-        setattr(server, name, lambda _name=name, **kwargs: {"handled": _name})
+        return call
+
+    def resolve(name):
+        spec = commands.WIRE_SPECS.get(name)
+        gate = commands.gate_property(spec)
+        if gate and not getattr(bpy.context.scene, gate, False):
+            return None
+        if name == "ping":
+            return lambda _ctx, **_kwargs: {"pong": True}
+        return handler(name)
+
+    monkeypatch.setattr(server, "_resolve_handler", resolve)
+    return server
 
 
 def test_real_get_addon_info_contract():
     server = server_module.DSHBlenderBridgeServer()
-    info = server.get_addon_info()
+    info = command_table()["get_addon_info"](server)
     assert info["name"] == "DSH Blender Bridge"
     assert info["addon_version"] == [2, 1, 1]
     assert info["protocol_version"] == 13
     assert info["blender_version"] == "4.2.10"
-    # the handshake derives capabilities from the registry, so it is the full
-    # registered command set (25) instead of the old hardcoded 16-name subset.
-    assert info["capabilities"] == sorted(command_registry.COMMAND_NAMES)
+    assert info["capabilities"] == sorted(commands.COMMAND_NAMES)
     assert len(info["capabilities"]) == 25
 
 
 def test_all_25_contract_commands_dispatch(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
-    for name in ("dshbb_use_polyhaven", "dshbb_use_hyper3d", "dshbb_use_sketchfab",
-                 "dshbb_use_polypizza", "dshbb_use_hunyuan3d"):
+    for name in GATES:
         setattr(bpy.context.scene, name, True)
-
     for name in ALL_COMMANDS:
         response = server.execute_command({"type": name, "params": {}})
         assert response["status"] == "success", (name, response)
-        if name == "ping":
-            assert response["result"] == {"pong": True}
-        else:
-            assert response["result"] == {"handled": name}, name
-
-    assert len(ALL_COMMANDS) == len(command_registry.COMMAND_NAMES) == 25
+        assert response["result"]["handled"] == name
+    assert len(ALL_COMMANDS) == len(commands.COMMAND_NAMES) == 25
 
 
 def test_unknown_command_and_handler_exception_shapes(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
     unknown = server.execute_command({"type": "definitely_not_a_command", "params": {}})
-    assert unknown == {
-        "status": "error",
-        "message": "Unknown command type: definitely_not_a_command",
-    }
+    assert unknown["status"] == "error"
+    assert unknown["code"] == "invalid_params"
+    assert unknown["message"].startswith("Unknown command type:")
 
-    def boom(**kwargs):
+    def boom(_ctx, **_kwargs):
         raise RuntimeError("handler boom")
 
-    server.execute_code = boom
+    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom)
     failed = server.execute_command({"type": "execute_code", "params": {}})
     assert failed["status"] == "error"
+    assert failed["code"] == "internal_error"
     assert failed["message"] == "handler boom"
 
 
 def test_pause_gate_blocks_writes_but_allows_reads_and_ping(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
     bpy.context.scene.dshbb_ai_paused = True
     try:
         blocked = server.execute_command({"type": "execute_code", "params": {}})
         assert blocked["status"] == "error"
-        assert blocked["error"] == "AI_PAUSED"
+        assert blocked["code"] == "human_paused"
         assert "继续 AI 操作" in blocked["message"]
-
         assert server.execute_command({"type": "ping", "params": {}})["status"] == "success"
-        assert server.execute_command({"type": "get_scene_info", "params": {}})["result"] == {
-            "handled": "get_scene_info",
-        }
-        assert server.execute_command({"type": "get_polyhaven_status", "params": {}})["status"] == "success"
-        assert server.execute_command({"type": "send_selection_to_dsh", "params": {}})["error"] == "AI_PAUSED"
+        assert server.execute_command({"type": "get_scene_info", "params": {}})["status"] == "success"
+        assert server.execute_command({"type": "send_selection_to_dsh", "params": {}})["code"] == "human_paused"
     finally:
         bpy.context.scene.dshbb_ai_paused = False
 
 
 def test_gateway_message_framing_and_dispatch(monkeypatch):
-    """A Gateway JSON frame becomes one queued command and one JSON response."""
     server = _server(monkeypatch)
     server.running = True
     sent = []
@@ -147,64 +148,57 @@ def test_malformed_gateway_messages_are_ignored(monkeypatch):
     sent = []
     server._handle_gateway_message("not json", sent.append)
     server._handle_gateway_message("[]", sent.append)
-    assert server.command_queue.empty()
+    assert server.command_queue.qsize() == 0
     assert sent == []
 
 
 def test_gated_commands_are_unknown_while_their_toggle_is_off(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
-    for name in ("dshbb_use_polyhaven", "dshbb_use_hyper3d", "dshbb_use_sketchfab",
-                 "dshbb_use_polypizza", "dshbb_use_hunyuan3d"):
+    for name in GATES:
         setattr(bpy.context.scene, name, False)
-
     for name in GATED_COMMANDS:
         response = server.execute_command({"type": name, "params": {}})
-        assert response == {"status": "error", "message": f"Unknown command type: {name}"}, name
+        assert response["code"] == "invalid_params"
+        assert response["message"] == "Unknown command type: " + name
+
 
 def test_params_are_forwarded_as_handler_keyword_arguments(monkeypatch):
     server = _server(monkeypatch)
-    seen = {}
-
-    def record(**kwargs):
-        seen.update(kwargs)
-        return {"ok": True}
-
-    server.get_object_info = record
     response = server.execute_command({
+        "type": "get_object_info",
+        "params": {"name": "Cube"},
+    })
+    assert response["status"] == "success"
+    assert response["result"]["kwargs"] == {"name": "Cube"}
+    invalid = server.execute_command({
         "type": "get_object_info",
         "params": {"name": "Cube", "unused": 1},
     })
-    assert response == {"status": "success", "result": {"ok": True}}
-    assert seen == {"name": "Cube", "unused": 1}
+    assert invalid["code"] == "invalid_params"
+    assert "unknown parameter" in invalid["message"]
 
 
 def test_missing_and_non_mapping_params_are_tolerated(monkeypatch):
     server = _server(monkeypatch)
-    server.get_scene_info = lambda: {"ok": True}
     assert server.execute_command({"type": "get_scene_info"})["status"] == "success"
     assert server.execute_command({"type": "get_scene_info", "params": {}})["status"] == "success"
     non_mapping = server.execute_command({"type": "get_scene_info", "params": None})
-    assert non_mapping["status"] == "error"
-    assert server.execute_command({}) == {
-        "status": "error", "message": "Unknown command type: None",
-    }
+    assert non_mapping["status"] == "success"
+    assert server.execute_command({})["code"] == "invalid_params"
 
 
 def test_success_and_error_envelopes_are_json_serialisable(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
     success = server.execute_command({"type": "get_addon_info"})
     error = server.execute_command({"type": "nope"})
     assert set(success) == {"status", "result"}
-    assert set(error) == {"status", "message"}
+    assert {"status", "code", "stage", "fix", "retryable", "message"} <= set(error)
     assert json.loads(json.dumps(success)) == success
     assert json.loads(json.dumps(error)) == error
 
 
 def test_pause_gate_does_not_run_the_agent_recorder(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
     events = []
 
     class Recorder:
@@ -221,11 +215,12 @@ def test_pause_gate_does_not_run_the_agent_recorder(monkeypatch):
 
             return _Ctx()
 
-    monkeypatch.setattr(server_module, "begin_agent_command", lambda: Recorder().agent_command())
+    dispatch_module = importlib.import_module("blender.addon.dsh_blender_bridge.dispatch")
+    monkeypatch.setattr(dispatch_module, "begin_agent_command", lambda: Recorder().agent_command())
     bpy.context.scene.dshbb_ai_paused = True
     try:
         blocked = server.execute_command({"type": "execute_code", "params": {}})
-        assert blocked["error"] == "AI_PAUSED"
+        assert blocked["code"] == "human_paused"
         assert events == []
         allowed = server.execute_command({"type": "get_scene_info"})
         assert allowed["status"] == "success"
@@ -236,9 +231,7 @@ def test_pause_gate_does_not_run_the_agent_recorder(monkeypatch):
 
 def test_every_read_safe_command_survives_the_pause_gate(monkeypatch):
     server = _server(monkeypatch)
-    _patch_dispatch_targets(server)
-    for name in ("dshbb_use_polyhaven", "dshbb_use_hyper3d", "dshbb_use_sketchfab",
-                 "dshbb_use_polypizza", "dshbb_use_hunyuan3d"):
+    for name in GATES:
         setattr(bpy.context.scene, name, True)
     bpy.context.scene.dshbb_ai_paused = True
     try:
@@ -247,7 +240,7 @@ def test_every_read_safe_command_survives_the_pause_gate(monkeypatch):
                 continue
             response = server.execute_command({"type": name, "params": {}})
             assert response["status"] == "success", (name, response)
-        for name in command_registry.COMMAND_NAMES:
+        for name in commands.COMMAND_NAMES:
             if name.startswith("get_"):
                 assert server.execute_command({"type": name, "params": {}})["status"] == "success", name
     finally:

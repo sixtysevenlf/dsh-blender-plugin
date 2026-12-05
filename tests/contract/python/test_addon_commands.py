@@ -39,9 +39,11 @@ EXPECTED_WIRE = EXPECTED_COMMANDS | {"ping"}
 
 
 def test_command_registry_counts_names_and_handlers():
-    sys.path.insert(0, str(ADDON_ROOT))
+    sys.path.insert(0, str(ROOT))
     try:
-        import command_registry as registry
+        import bpy_stub
+        bpy_stub.install()
+        from blender.addon.dsh_blender_bridge.generated import commands as registry
 
         assert registry.REGISTERED_COMMAND_COUNT == 25
         assert registry.WIRE_COMMAND_COUNT == 26
@@ -57,5 +59,4 @@ def test_command_registry_counts_names_and_handlers():
         )
         assert gateway["addon"]["protocol"] == 13
     finally:
-        sys.modules.pop("command_registry", None)
-        sys.path.remove(str(ADDON_ROOT))
+        sys.path.remove(str(ROOT))
