@@ -38,16 +38,16 @@ def session(monkeypatch):
     """
     saved = []
     for name, module in list(sys.modules.items()):
-        if name == "dsh_blender_bridge.settings_apply" or name.endswith(".settings_apply"):
+        if name == "dsh_blender_bridge.session.settings" or name.endswith(".settings_apply"):
             saved.append((module, {attr: getattr(module, attr, None) for attr in _RECORDS}))
             for attr in _RECORDS:
                 setattr(module, attr, [] if attr == "LAST_FEATURES" else {})
-    module = types.ModuleType("dsh_blender_bridge.settings_apply")
+    module = types.ModuleType("dsh_blender_bridge.session.settings")
     module.LAST_CAPTURE = {}
     module.LAST_ENGINE = {}
     module.LAST_DIAGNOSTICS = {}
     module.LAST_FEATURES = []
-    monkeypatch.setitem(sys.modules, "dsh_blender_bridge.settings_apply", module)
+    monkeypatch.setitem(sys.modules, "dsh_blender_bridge.session.settings", module)
     yield module
     for owner, values in saved:
         for attr, value in values.items():

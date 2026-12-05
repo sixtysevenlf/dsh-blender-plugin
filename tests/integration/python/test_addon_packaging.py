@@ -20,7 +20,7 @@ PACKAGE_ROOT = "dsh_blender_bridge"
 EXPECTED_PACKAGE_FILES = [
     "__init__.py", "assets/__init__.py", "assets/geometry.py",
     "assets/io.py", "availability.py", "availability_schema.py", "command_registry.py", "commands/__init__.py",
-    "settings_apply.py", "settings_channel.py", "settings_manifest.py",
+    "session/__init__.py", "session/queue.py", "session/settings.py", "settings_manifest.py",
     "commands/activity.py", "commands/assets_polyhaven.py", "commands/core/__init__.py",
     "commands/core/bpy_lookup.py", "commands/core/describe.py", "commands/core/screenshot.py",
     "commands/hunyuan/__init__.py", "commands/hunyuan/client.py", "commands/hunyuan/importing.py",
@@ -48,7 +48,7 @@ EXPECTED_PACKAGE_FILES = [
 def test_package_layout_is_exactly_the_two_level_split():
     actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 78
+    assert len(actual) == 79
     assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
 
 
@@ -153,7 +153,7 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 81
+    assert len(expected) == 82
     assert names == expected
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names

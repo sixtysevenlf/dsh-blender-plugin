@@ -17,7 +17,6 @@ import time
 import traceback
 import uuid
 
-from . import settings_channel
 from .session.queue import CommandQueue
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MAX_SECONDS, RETRY_MIN_SECONDS, next_backoff
@@ -100,7 +99,8 @@ class DSHBlenderBridgeServer(*command_mixins()):
         # Settings channel (protocol 13): the handshake carries the payload, the
         # connection thread applies `runtime` and answers `settings_ack`, and the
         # main-thread timer answers `engine`/`capture` with `settings_update_ack`.
-        self.settings = settings_channel.SettingsChannel(
+        from .session.settings import SettingsChannel
+        self.settings = SettingsChannel(
             lambda: self._connection_send())
         self._settings_thread = None
 

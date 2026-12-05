@@ -38,7 +38,7 @@ def env_from_session():
     `blender.addon.dsh_blender_bridge` —— 两种键都认。
     """
     for name, mod in list(sys.modules.items()):
-        if name == "dsh_blender_bridge.settings_apply" or name.endswith(".settings_apply"):
+        if name in ("dsh_blender_bridge.settings_apply", "dsh_blender_bridge.session.settings") or name.endswith((".settings_apply", ".session.settings")):
             env = getattr(mod, "LAST_ENV", None)
             if isinstance(env, dict) and env:
                 return dict(env)

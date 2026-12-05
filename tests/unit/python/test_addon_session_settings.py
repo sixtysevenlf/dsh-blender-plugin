@@ -19,10 +19,10 @@ import pytest
 
 bpy_stub.install()
 
-settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.settings_apply")
+settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.session.settings")
 settings_manifest = importlib.import_module("blender.addon.dsh_blender_bridge.settings_manifest")
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
-settings_channel = importlib.import_module("blender.addon.dsh_blender_bridge.settings_channel")
+settings_channel = importlib.import_module("blender.addon.dsh_blender_bridge.session.settings")
 
 
 @pytest.fixture(autouse=True)

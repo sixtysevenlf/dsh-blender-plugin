@@ -149,7 +149,7 @@
   Out: no settings/dispatch changes
   Verify: tests cover full queue, drain, stop; @bpy access only on the main thread; no unbounded queue.Queue remains.
 
-- [ ] 6.3 Add session/settings.py as the single settings store with epoch, revision, one lock and immutable snapshots; move the connection-thread and main-thread key handling and the hand-written validation from settings_apply.py, and delete the second store in settings_channel.py; delete settings_apply.py once the store owns its behavior. First add tests for ack-per-revision, unknown keys, pending/applied and mid-session diff.
+- [x] 6.3 Add session/settings.py as the single settings store with epoch, revision, one lock and immutable snapshots; move the connection-thread and main-thread key handling and the hand-written validation from settings_apply.py, and delete the second store in settings_channel.py; delete settings_apply.py once the store owns its behavior. First add tests for ack-per-revision, unknown keys, pending/applied and mid-session diff.
   Scope: blender/addon/dsh_blender_bridge/session/settings.py, blender/addon/dsh_blender_bridge/settings_apply.py, blender/addon/dsh_blender_bridge/settings_channel.py, tests/unit/python/test_addon_settings.py
   Out: no generated schema yet; settings_apply.py is deleted in this task, and settings_channel.py keeps no second settings store
   Verify: one ack per (epoch,revision); unknown key reported; no second settings dict; settings_apply.py is deleted and settings_channel.py has no store.
