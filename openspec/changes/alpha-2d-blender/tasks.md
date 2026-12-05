@@ -159,7 +159,7 @@
   Out: no command table generation yet
   Verify: handler is never called on validation failure; pause is decided by code, not localized text; failure shape is stable; unknown-param validation accepts the legacy presence parameter and no second parameter table exists.
 
-- [ ] 6.5 Convert handlers to commands/ modules with handler(ctx, **params) and make server.py an assembly/registration entry only; remove the mixins and shared mutable self. Add a test that two contexts do not share state.
+- [x] 6.5 Convert handlers to commands/ modules with handler(ctx, **params) and make server.py an assembly/registration entry only; remove the mixins and shared mutable self. Add a test that two contexts do not share state.
   Scope: blender/addon/dsh_blender_bridge/commands/**, blender/addon/dsh_blender_bridge/server.py, blender/addon/dsh_blender_bridge/__init__.py, tests/unit/python/test_addon_commands.py
   Out: no presence/settings generation
   Verify: server.py has no queue or command table; handlers receive explicit ctx; two sessions are isolated.

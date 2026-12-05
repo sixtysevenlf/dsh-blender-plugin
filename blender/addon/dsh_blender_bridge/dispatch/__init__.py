@@ -91,7 +91,7 @@ def execute(server, command):
                        stage="config", fix="enable online access for this command", retryable=True)
     try:
         with begin_agent_command():
-            result = handler(**(command.get("params") or {}))
+            result = handler(server, **(command.get("params") or {}))
         return {"status": "success", "result": result}
     except Exception as exc:
         return failure("internal_error", str(exc), stage="bpy", retryable=False)

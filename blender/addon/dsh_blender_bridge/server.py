@@ -25,7 +25,6 @@ from .command_registry import (
     WIRE_SPECS,
     begin_agent_command,
     command_requires_network,
-    command_mixins,
     drain_human_edits,
     end_agent_command,
     gate_property,
@@ -75,7 +74,7 @@ def _session_kind():
     return kind if kind in ("user-gui", "virtual-gui") else "user-gui"
 
 
-class DSHBlenderBridgeServer(*command_mixins()):
+class DSHBlenderBridgeServer:
     def __init__(self, gateway_port=None, gateway_host=None):
         # Explicit values are for tests; production reads config (env -> add-on
         # preference -> generated default) every time the connection is (re)started.
@@ -529,7 +528,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
         gate = gate_property(spec)
         if gate and not getattr(bpy.context.scene, gate, False):
             return None
-        return getattr(self, spec.handler, None)
+        from .commands.registry import command_table
+        handler = command_table().get(spec.handler)
+        if handler is not None:
+            return handler
+        bound = getattr(self, spec.handler, None)
+        if bound is None:
+            return None
+        return lambda _ctx, **params: bound(**params)
 
     def _execute_command_internal(self, command):
         """Internal command execution with proper context"""
