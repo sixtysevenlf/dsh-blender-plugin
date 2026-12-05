@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 
 from ..command_registry import WIRE_SPECS, begin_agent_command, command_requires_network, end_agent_command
+from ..config import online_access_enabled, online_access_error
 from ..protocol import ai_paused, is_pause_safe_command
 
 
@@ -86,9 +87,10 @@ def execute(server, command):
     invalid = validate(command, spec, handler)
     if invalid is not None:
         return invalid
-    if command_requires_network(command_type) and not server.online_access_enabled():
-        return failure("network_unavailable", "online access is disabled",
-                       stage="config", fix="enable online access for this command", retryable=True)
+    if command_requires_network(command_type) and not online_access_enabled():
+        error = online_access_error()
+        error.update({"stage": "config", "retryable": True})
+        return error
     try:
         with begin_agent_command():
             result = handler(server, **(command.get("params") or {}))

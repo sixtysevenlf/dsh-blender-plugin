@@ -30,6 +30,7 @@ import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
 import { render as renderPythonRegistry } from './gen/python-registry.mjs'
 import { render as renderBoot } from './gen/boot.mjs'
+import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 
@@ -40,6 +41,7 @@ export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const GENERATED = [
   'runtime/transport/gateway-schema.generated.ts',
   'blender/addon/dsh_blender_bridge/gateway_schema.py',
+  'blender/addon/dsh_blender_bridge/generated/settings_schema.py',
   'shared/protocol/availability.generated.ts',
   'blender/addon/dsh_blender_bridge/availability_schema.py',
   'runtime/core/dispatcher/routes.generated.ts',
@@ -53,6 +55,8 @@ export const GENERATED = [
   'contracts/derived/ops.json',
   'blender/python/dsh_blender_runtime/generated/registry.py',
   'shared/protocol/boot.generated.ts',
+  'blender/addon/dsh_blender_bridge/generated/commands.py',
+  'runtime/catalog/commands.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',
   'contracts/derived/counts.json',
@@ -70,6 +74,7 @@ const STEPS = [
   { id: 'errors', render: renderErrors },
   { id: 'catalog', render: renderCatalog },
   { id: 'boot', render: renderBoot },
+  { id: 'commands', render: renderCommands },
   { id: 'vision', render: renderVision },
   { id: 'counts', render: renderCounts },
 ]

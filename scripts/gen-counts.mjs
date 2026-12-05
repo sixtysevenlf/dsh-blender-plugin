@@ -4,7 +4,7 @@
  * tests/fixtures/public-contract.json from the contract sources.
  *
  * No hand-written counts: tools/families/ops come from contracts/source,
- * command counts from blender/addon/dsh_blender_bridge/command_registry.py, the
+ * command counts from the generated command declaration, the
  * protocol/addon identity from protocol.json, and the legacy addon version plus
  * sha256 from the committed 2.1.0 fixture. scripts/gen.mjs owns writing and
  * --check, so two runs are byte-identical.
@@ -16,7 +16,7 @@ import path from 'node:path'
 export const COUNTS_FILE = 'contracts/derived/counts.json'
 export const FIXTURE_FILE = 'tests/fixtures/public-contract.json'
 const SOURCE = 'contracts/source'
-const REGISTRY = 'blender/addon/dsh_blender_bridge/command_registry.py'
+const REGISTRY = 'blender/addon/dsh_blender_bridge/protocol/commands.py'
 const LEGACY_FIXTURE = 'tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip'
 
 const fail = (message) => {

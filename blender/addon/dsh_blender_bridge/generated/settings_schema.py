@@ -1,4 +1,10 @@
-"""Generated settings-schema validator (7.2) - do not hand-edit."""
+"""Generated settings-schema validator from contracts/source/protocol.json.
+
+Do not edit; run node scripts/gen.mjs.
+
+Source: contracts/source/protocol.json
+source-sha256: 4063ade70805a13cd8d72ad7fb9140175435bae2f4601f1a035849144ffd79f7
+"""
 
 from __future__ import annotations
 
@@ -88,7 +94,4 @@ def _check_node(schema, value, at):
 
 
 def validate_payload(payload):
-    """Return an error string, or None when the payload matches the schema."""
     return _check_node(SETTINGS_SCHEMA, payload, "settings")
-
-

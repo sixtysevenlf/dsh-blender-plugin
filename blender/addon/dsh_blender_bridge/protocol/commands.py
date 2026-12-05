@@ -55,9 +55,12 @@ class CommandSpec(NamedTuple):
     gate: Optional[str]  # None for base commands, else a key of GATE_PROPERTIES
     pause_safe: bool
     network: bool = False  # requires Blender's online access / an external API
+    d: str = ""
+    access: str = "read"
 
 
-def _command(name, params=(), gate=None, pause_safe=None, handler=None, network=False):
+def _command(name, params=(), gate=None, pause_safe=None, handler=None, network=False,
+             d="", access="read"):
     return CommandSpec(
         name=name,
         params=tuple(params),
@@ -65,6 +68,8 @@ def _command(name, params=(), gate=None, pause_safe=None, handler=None, network=
         gate=gate,
         pause_safe=(name in PAUSE_SAFE_EXTRA) if pause_safe is None else bool(pause_safe),
         network=network,
+        d=d,
+        access=access,
     )
 
 
@@ -110,8 +115,38 @@ REGISTERED_COMMANDS = (
     _command("poll_hunyuan_job_status", (), gate="hunyuan", network=True),
 )
 
+# Model-facing metadata. Kept next to the single command table so the generated
+# TypeScript catalog is a projection of this declaration, not a second table.
+COMMAND_CATALOG_METADATA = {
+    "get_scene_info": ("场景概览（无参）", "read"),
+    "get_world_state_snapshot": ("世界状态快照：对象/选中/帧", "read"),
+    "get_addon_info": ("addon 版本与协议号", "read"),
+    "get_object_info": ("单对象详情（参数 name）", "read"),
+    "get_viewport_screenshot": ("视口离屏截图（blender_see 的内部传输）", "internal"),
+    "execute_code": ("执行任意 Python（blender_py 的内部传输，预置 K/bpy/math/mathutils）", "internal"),
+    "describe_node_type": ("查节点类型的全部 socket/属性（bl_idname, property_overrides）—— 建着色器/几何节点前先查，别猜 socket 顺序", "read"),
+    "bpy_api_lookup": ("查 bpy API 参考（query，如 \"bpy.ops.mesh.primitive_cube_add\"）", "read"),
+    "get_activity_state": ("统一活动状态 human/agent/idle/both + 原生选中摘要（无参；查询自身不算 agent）", "read"),
+    "get_selection": ("当前 Blender 原生选中（名字/类型/活动对象/模式/场景；无参）", "read"),
+    "send_selection_to_dsh": ("把当前选中 POST 给 DSH 后端（N 面板按钮的同一实现；host 内部动作）", "internal"),
+    "get_collections": ("列场景集合：名字 / 对象数 / 其中选中数（limit 可选；大装配体先选集合）", "read"),
+    "send_collection_to_dsh": ("把整个集合 POST 给 DSH（host 内部动作；collection 可选，缺省用 N 面板下拉的 dshbb_collection_target）", "internal"),
+    "get_polyhaven_status": ("PolyHaven 集成状态", "read"),
+    "get_hyper3d_status": ("Hyper3D Rodin 集成状态", "read"),
+    "get_sketchfab_status": ("Sketchfab 集成状态", "read"),
+    "get_polypizza_status": ("Poly Pizza 集成状态", "read"),
+    "get_hunyuan3d_status": ("Hunyuan3D 集成状态", "read"),
+    "get_polyhaven_categories": ("PolyHaven 分类（参数 asset_type: hdris/textures/models）", "read"),
+    "search_polyhaven_assets": ("PolyHaven 搜索（asset_type, categories）", "read"),
+    "poll_rodin_job_status": ("Rodin 任务轮询", "read"),
+    "search_sketchfab_models": ("Sketchfab 搜索（query, categories, count）", "read"),
+    "get_sketchfab_model_preview": ("Sketchfab 模型预览图", "read"),
+    "search_polypizza_models": ("Poly Pizza 搜索（query）", "read"),
+    "poll_hunyuan_job_status": ("Hunyuan3D 任务轮询", "read"),
+}
+
 # Transport liveness probe, not a catalog command, but part of the wire surface.
-PING_COMMAND = _command("ping", (), pause_safe=True, handler="ping_response")
+PING_COMMAND = _command("ping", (), pause_safe=True, handler="ping_response", d="liveness probe", access="internal")
 
 WIRE_COMMANDS = REGISTERED_COMMANDS + (PING_COMMAND,)
 

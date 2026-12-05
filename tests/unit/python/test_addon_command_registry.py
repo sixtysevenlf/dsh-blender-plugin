@@ -14,7 +14,7 @@ import bpy_stub
 
 bpy = bpy_stub.install()
 
-registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 

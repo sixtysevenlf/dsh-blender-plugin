@@ -26,14 +26,14 @@ function readTree(dir: string): string {
     .join('\n')
 }
 const addonSource = readTree(addonDir)
-const registrySource = readAddon('protocol', 'commands.py')
-const protocolSource = readAddon('protocol.py')
+const registrySource = readAddon('generated', 'commands.py')
+const protocolSource = readAddon('protocol', '__init__.py')
 const serverSource = readAddon('server.py')
 const schemaSource = readAddon('gateway_schema.py')
 const coreInfo = readAddon('commands', 'core', '__init__.py')
 
 function registryCommands(): string[] {
-  return [...registrySource.matchAll(/_command\("([^"]+)"/g)].map((m) => m[1]!)
+  return [...registrySource.matchAll(/CommandSpec\(name="([^"]+)"/g)].map((m) => m[1]!)
 }
 
 describe('addon command surface', () => {
