@@ -77,8 +77,8 @@ function verifiedSource(pyRoot: string, relative: string, expected: string): str
   return text
 }
 
-function pyLiteral(value: string): string {
-  // JSON string literal containing the JSON payload: Python's json.loads reads it.
+function pyLiteral(value: unknown): string {
+  // Python string literal containing the JSON text: json.loads reads it once.
   return JSON.stringify(JSON.stringify(value))
 }
 
@@ -109,14 +109,12 @@ export function createPythonInvoker(input: {
     bootSourcePath: BOOT.path,
     actSourcePath: ACT.path,
     boot: (payload) =>
-      entry(
-        'boot',
-        `_dsh_boot.invoke(_dsh_json.loads(${pyLiteral(JSON.stringify(payload))}), globals())`,
-      ).join('\n'),
+      entry('boot', `_dsh_boot.invoke(_dsh_json.loads(${pyLiteral(payload)}), globals())`).join(
+        '\n',
+      ),
     act: (code, payload) =>
-      entry(
-        'act',
-        `_dsh_act.main(_dsh_json.loads(${pyLiteral(JSON.stringify({ code, boot: payload }))}))`,
-      ).join('\n'),
+      entry('act', `_dsh_act.main(_dsh_json.loads(${pyLiteral({ code, boot: payload })}))`).join(
+        '\n',
+      ),
   }
 }
