@@ -509,25 +509,9 @@ class DSHBlenderBridgeServer(*command_mixins()):
 
     # -- dispatch ------------------------------------------------------------
     def execute_command(self, command):
-        """Execute a command in the main Blender thread"""
-        # 暂停检查放在 try/finally 之前：被拒的请求不应标记成「AI 正在操作」
-        if ai_paused() and not is_pause_safe_command(command.get("type")):
-            return {"status": "error", "error": "AI_PAUSED",
-                    "message": "AI 操作已暂停：请在 Blender N 面板「活动状态」里点「继续 AI 操作」"}
-        try:
-            with begin_agent_command():
-                return self._execute_command_internal(command)
-
-        except Exception as exc:
-            print("Error executing command: %s" % str(exc))
-            traceback.print_exc()
-            return {"status": "error", "message": str(exc)}
-        finally:
-            # v1.8：标记 agent 刚操作过；并把选区指纹作废，避免把 agent 的改动误算成人的操作
-            try:
-                end_agent_command()
-            except Exception:
-                pass
+        """Execute one command through the single dispatch path."""
+        from .dispatch import execute as dispatch_execute
+        return dispatch_execute(self, command)
 
     def ping_response(self, **_ignored):
         """Trivial liveness check; touches no bpy data (params are ignored)."""

@@ -76,7 +76,10 @@
   },
   "pause_legacy_envelope": {
     "status": "error",
-    "error": "AI_PAUSED",
+    "code": "human_paused",
+    "stage": "session",
+    "fix": "resume AI operations in the Blender N panel",
+    "retryable": true,
     "message": "AI 操作已暂停：请在 Blender N 面板「活动状态」里点「继续 AI 操作」",
     "requestId": "pause-1"
   },
