@@ -103,6 +103,24 @@ def test_zip_manifest_has_package_root_and_all_python_files():
         assert "MIT License" in notice
 
 
+def test_zip_bytes_match_the_source_tree():
+    assert ZIP_PATH.is_file(), "run scripts/build-extension.mjs first"
+    with zipfile.ZipFile(ZIP_PATH) as archive:
+        for name in _package_entries():
+            relative = name[len(PACKAGE_ROOT) + 1:]
+            source = (ADDON_DIR.parent if relative in ("LICENSE", "NOTICE") else ADDON_DIR) / relative
+            assert archive.read(name) == source.read_bytes().replace(b"\r\n", b"\n"), name
+
+
+def test_zip_has_no_second_command_table_or_legacy_shim():
+    with zipfile.ZipFile(ZIP_PATH) as archive:
+        registry = archive.read(PACKAGE_ROOT + "/command_registry.py").decode("utf-8")
+        assert "REGISTERED_COMMANDS = (" not in registry
+        assert "_command(" not in registry
+        assert "generated.commands" in registry
+        assert "dsh_blender_bridge.py" not in archive.namelist()
+
+
 def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatch):
     with zipfile.ZipFile(ZIP_PATH) as archive:
         archive.extractall(tmp_path)

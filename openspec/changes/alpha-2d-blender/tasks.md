@@ -198,7 +198,7 @@
   Reuses: tests/unit/js/contract/settings-payload.test.ts, tests/unit/python/test_addon_session_settings.py
   Verify: host and addon digests agree on a nested file; an EOL difference is reported; __pycache__ and *.pyc are excluded; protocol schema accepts nested keys; manifest_ms is recorded.
 
-- [ ] 8.2 Rebuild the extension zip from the refactored package, keep the 2.1.0 fixture as a negative sample, and update the manifest/validator tests to 2.1.1; the strict host gate stays in alpha-2e. First add a test that the committed zip digest matches the source tree, and a no-dual-stack check that no second 2.1.0 command table or compatibility shim exists.
+- [x] 8.2 Rebuild the extension zip from the refactored package, keep the 2.1.0 fixture as a negative sample, and update the manifest/validator tests to 2.1.1; the strict host gate stays in alpha-2e. First add a test that the committed zip digest matches the source tree, and a no-dual-stack check that no second 2.1.0 command table or compatibility shim exists.
   Scope: blender/addon/dsh_blender_bridge.zip, blender/addon/dsh_blender_bridge/blender_manifest.toml, tests/unit/js/contract/addon-pack.test.ts, tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip
   Out: no host strict-gate change; the rejection scenario is E-owned and D only keeps the 2.1.0 fixture and ships the 2.1.1 artifact
   Verify: npm run check:extension exits 0; zip digest matches; 2.1.0 fixture remains; addon reports 2.1.1/protocol 13; no second 2.1.0 command table or compatibility shim exists.
