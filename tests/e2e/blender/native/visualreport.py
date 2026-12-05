@@ -2,7 +2,7 @@
 """Native E2E: visualreport pass/fail/unresolved reports (T11b.5).
 
 Ported from the archived visualreport_selftest.py.  main() became
-test_visualreport(ctx); report artifacts stay under ctx.test_dir via K.out_dir,
+test_visualreport(ctx); report artifacts stay under ctx.test_dir via K.paths.out_dir,
 and every check goes through ctx.check.
 """
 
@@ -104,7 +104,7 @@ def test_visualreport(ctx):
           st.get("ok") is True and sev.get("same_pass") is True and sev.get("notch_fail") is True
           and sev.get("bad_params_ok") is True, st.get("error") or sev)
 
-    d = os.path.join(K.out_dir, "visualreport_selftest")
+    d = os.path.join(K.paths.out_dir, "visualreport_selftest")
     os.makedirs(d, exist_ok=True)
     same = save_png(square_img(), os.path.join(d, "same.png"))
     shift = save_png(square_img(dx=16), os.path.join(d, "shift.png"))

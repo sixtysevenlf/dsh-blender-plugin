@@ -7,7 +7,7 @@ from .mate import _aabb_pairs, _bvh, _fit_value, _inside_mask, _mesh_data, _near
 def _features_path():
     """定位 assembly_features.json（位于 blender/python/dsh_blender_runtime/assembly/，旧扁平布局仍兼容）。
 
-    Path lookup prefers K.runtime_dir / find_runtime_file, then falls back to
+    Path lookup prefers K.paths.runtime_dir / find_runtime_file, then falls back to
     the module directory, the sibling assembly package, and ../runtime (for
     direct tests). All supported loaders provide the real module path; a
     missing __file__ is treated as an injection contract violation, not masked.
@@ -25,7 +25,7 @@ def _features_path():
         cands.append(os.path.join(os.path.dirname(_HERE), "runtime"))
         cands.append(os.path.join(os.path.dirname(os.path.dirname(_HERE)), "runtime"))
     K = _kernel()
-    rd = getattr(K, "runtime_dir", None) if K is not None else None
+    rd = K.paths.runtime_dir if K is not None else None
     if rd:
         cands.insert(0, str(rd))
     for c in cands:
@@ -47,7 +47,7 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
     path = _features_path()
     if not os.path.isfile(path):
         return _dump({"ok": False, "error": "特征库文件不存在: %s" % path,
-                   "tried": [FEATURES_JSON, "K.runtime_dir"], "file": FEATURES_JSON_NAME,
+                   "tried": [FEATURES_JSON, "K.paths.runtime_dir"], "file": FEATURES_JSON_NAME,
                    "hint": "assembly_features.json 应位于 blender/python/dsh_blender_runtime/assembly/（或与 contract.py 同目录的旧布局）"})
     try:
         with open(path, encoding="utf-8") as f:

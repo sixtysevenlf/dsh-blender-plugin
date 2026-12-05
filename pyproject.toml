@@ -43,8 +43,8 @@ containers = ["dsh_blender_runtime"]
 layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]
 exhaustive = true
 # 包根上的路径辅助（由 KERNEL_BOOTSTRAP 直接 import），不属于任何域。
-# 包根上的两个装载期辅助模块：_paths_live 是路径事实，_migration 是旧属性提示。
-exhaustive_ignores = ["_paths_live", "_migration", "_kit", "_session"]
+# 包根上的两个装载期辅助模块：_migration 是旧属性提示，_kit 是冷导入占位。
+exhaustive_ignores = ["_migration", "_kit"]
 
 [[tool.importlinter.contracts]]
 name = "addon assets must not import commands"

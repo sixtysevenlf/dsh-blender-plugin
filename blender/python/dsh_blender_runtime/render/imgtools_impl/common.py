@@ -44,7 +44,7 @@ def _win(p):
         K = __import__("sys").modules.get("dsh_rt_kernel")
         if K is not None and hasattr(K, "win_path"):
             try:
-                return K.win_path(s)
+                return K.paths.win_path(s)
             except Exception:
                 return s
     return s

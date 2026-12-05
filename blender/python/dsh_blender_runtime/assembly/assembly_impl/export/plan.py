@@ -37,7 +37,7 @@ def _asm_target_dir(out_dir, warnings):
     if out_dir:
         return None, _path(str(out_dir))
     K = _kernel()
-    base = getattr(K, "out_dir", None) if K is not None else None
+    base = K.paths.out_dir if K is not None else None
     od = _path(os.path.join(base or os.path.expanduser("~"), "asm_export"))
     warnings.append("out_dir 未给 → 默认 %s" % od)
     return None, od

@@ -144,7 +144,7 @@ def test_find_runtime_file_reaches_sibling_packages():
     K = kitmod._kernel()
     old = getattr(K, "runtime_dir", None)
     try:
-        K.runtime_dir = PACKAGE_ROOT
+        K.paths.runtime_dir = PACKAGE_ROOT
         got = kitmod.find_runtime_file("assembly_features.json")
         assert got == os.path.join(PY, "assembly", "assembly_features.json")
         assert kitmod.find_runtime_file(os.path.join("qc_render", "__init__.py")) == os.path.join(
@@ -157,7 +157,7 @@ def test_find_runtime_file_reaches_sibling_packages():
         if old is None:
             delattr(K, "runtime_dir")
         else:
-            K.runtime_dir = old
+            K.paths.runtime_dir = old
 
 
 def _module_node(rel):

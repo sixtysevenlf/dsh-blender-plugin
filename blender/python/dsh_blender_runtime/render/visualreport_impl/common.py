@@ -24,7 +24,7 @@ ops（走 blender_op 或 K.api('render.visualreport')）：
     render_box_px 渲染图的视图裁切（同上）—— 给出时按 bbox 归一；不给则整图对齐并 warnings
     px_per_mm     渲染图每毫米像素数（可选；给了才能把缺陷 bbox/面积换成 mm，targets 也靠它）
     targets       [{key, expect_mm, tol_mm}] 已知尺寸核对；key ∈ width|height|diag|area
-    out_dir       产物根目录（默认 K.out_dir；每次跑建 <out_dir>/visualreport_<label>_<时间戳>/）
+    out_dir       产物根目录（默认 K.paths.out_dir；每次跑建 <out_dir>/visualreport_<label>_<时间戳>/）
     max_defects   返回 / 定位的缺陷数（默认 3；crop 最多写 3 张）
     iou_pass      通过阈值（默认 0.95）｜iou_fail 失败阈值（默认 0.85）
     max_missing_frac / max_extra_frac 缺/多面积占比上限（默认各 0.02 = 2%）

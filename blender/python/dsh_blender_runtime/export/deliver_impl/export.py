@@ -26,7 +26,7 @@ def _dv_precheck(dir, fmt, target_half_extent, name):
     out_dir = dir
     if not out_dir:
         K = _dv_kernel()
-        base = getattr(K, "out_dir", None) if K is not None else None
+        base = K.paths.out_dir if K is not None else None
         out_dir = os.path.join(base or os.path.expanduser("~"), "deliver")
     out_dir = _dv_win(out_dir)
     try:

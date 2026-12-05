@@ -79,7 +79,7 @@ def _dv_win(path):
     K = _dv_kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return K.win_path(path)
+            return K.paths.win_path(path)
         except Exception:
             pass
     s = str(path)

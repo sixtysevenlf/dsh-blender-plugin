@@ -86,7 +86,7 @@ def _load_api():
         K = types.ModuleType("dsh_rt_kernel")
         sys.modules["dsh_rt_kernel"] = K
     if not hasattr(K, "out_dir"):
-        K.out_dir = os.environ.get("DSH_OUT") or tempfile.gettempdir()
+        K.paths.out_dir = os.environ.get("DSH_OUT") or tempfile.gettempdir()
     here = os.path.dirname(os.path.abspath(__file__))
     src = open(os.path.join(os.path.dirname(here), "runtime", "motion.py"), encoding="utf-8").read()
     g = {"__name__": "dsh_motion_inline", "__file__": os.path.join(os.path.dirname(here), "runtime", "motion.py")}

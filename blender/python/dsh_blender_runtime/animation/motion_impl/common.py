@@ -103,16 +103,16 @@ def _log(action, detail):
 
 def _out_dir():
     K = _kernel()
-    d = getattr(K, "out_dir", None) if K is not None else None
+    d = K.paths.out_dir if K is not None else None
     return d or os.path.join(os.path.expanduser("~"), "dsh_motion")
 
 
 def _win(path):
-    """WSL → Windows 侧路径（Blender 是 Windows 进程）。K.win_path 可用时用它。"""
+    """WSL → Windows 侧路径（Blender 是 Windows 进程）。K.paths.win_path 可用时用它。"""
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return K.win_path(path)
+            return K.paths.win_path(path)
         except Exception:
             pass
     s = str(path)

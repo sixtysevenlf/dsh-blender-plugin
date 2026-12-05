@@ -124,7 +124,7 @@ def _win(p):
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return str(K.win_path(s))
+            return str(K.paths.win_path(s))
         except Exception:
             pass
     return s

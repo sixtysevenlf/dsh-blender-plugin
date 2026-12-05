@@ -45,7 +45,7 @@ def _kernel():
 
 def _out_dir():
     K = _kernel()
-    return getattr(K, "out_dir", None) or os.path.join(os.path.expanduser("~"), "dsh_out")
+    return K.paths.out_dir or os.path.join(os.path.expanduser("~"), "dsh_out")
 
 
 # ---------------------------------------------------------------- PNG 直写（不经过 image.pixels，避免二次 gamma）
@@ -113,7 +113,7 @@ def _wp(path):
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return K.win_path(path)
+            return K.paths.win_path(path)
         except Exception:
             pass
     return str(path)

@@ -591,7 +591,7 @@ def _st_cleanup(made_objs, made_meshes, made_mats, outdir, snap0):
         bpy.context.view_layer.update()
     except Exception:
         pass
-    # v0.9.1：锁文件也清掉（自检专用目录；真用户的锁在 K.workdir/locks 下，绝不碰）
+    # v0.9.1：锁文件也清掉（自检专用目录；真用户的锁在 K.paths.workdir/locks 下，绝不碰）
     try:
         _lp_clean = _lock_path(os.path.join(outdir, "selftest_lock"))
         if os.path.isfile(_lp_clean):
@@ -691,7 +691,7 @@ def qc_render_selftest(args=None):
                             script="import json;print('HEADLESS ' + K.api('render.qc_render')['selftest']())")
     GUI 里默认拒绝；确实要跑传 {"allow_gui": true}（自检自己建的对象会删干净，但你的场景会被渲几张）。
 
-    args：{"outdir": 产物目录（默认 K.out_dir）, "res": 默认 [192,192], "samples": 默认 16,
+    args：{"outdir": 产物目录（默认 K.paths.out_dir）, "res": 默认 [192,192], "samples": 默认 16,
            "allow_gui": bool, "views_batch1": [...], "keep_files": bool}
 
     断言（ok = 全部 pass；每条都在 assertions 里给 pass + detail，不静默）：

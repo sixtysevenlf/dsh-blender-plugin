@@ -81,8 +81,8 @@ class Context:
         self.test_name = name
         self.test_dir = self.out_dir / _safe_name(name)
         self.test_dir.mkdir(parents=True, exist_ok=True)
-        # The online headless kernel sets K.out_dir per run; keep that contract.
-        self.K.out_dir = str(self.test_dir)
+        # The online headless kernel sets K.paths.out_dir per run; keep that contract.
+        self.K.paths.out_dir = str(self.test_dir)
         self.checks = []
         self.failures = []
         print("NATIVE_TEST_BEGIN " + self.module_id + "::" + name)

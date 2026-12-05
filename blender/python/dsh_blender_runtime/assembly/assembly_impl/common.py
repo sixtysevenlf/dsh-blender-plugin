@@ -148,14 +148,14 @@ def _call_api(name, op, args=None):
 
 
 def _path(p):
-    """WSL 路径 → Blender（Windows 进程）可用形态；K.win_path 可用时用它。"""
+    """WSL 路径 → Blender（Windows 进程）可用形态；K.paths.win_path 可用时用它。"""
     s = str(p or "")
     if not s or not s.startswith("/"):
         return s
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return str(K.win_path(s))
+            return str(K.paths.win_path(s))
         except Exception:
             pass
     return s

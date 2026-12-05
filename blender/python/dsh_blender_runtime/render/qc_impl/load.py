@@ -14,17 +14,17 @@ def qc_load(path):
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            p = K.win_path(path)
+            p = K.paths.win_path(path)
         except Exception:
             p = path
     try:
         img = bpy.data.images.load(p, check_existing=False)
     except Exception:
-        # v0.8.4：UNC/中文读不到时用 K.stage 兜底
+        # v0.8.4：UNC/中文读不到时用 K.paths.stage 兜底
         _st = None
         if K is not None and hasattr(K, "stage"):
             try:
-                _st = K.stage(path)
+                _st = K.paths.stage(path)
             except Exception:
                 _st = None
         if not (_st and _st.get("ok")):

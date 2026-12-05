@@ -60,7 +60,7 @@ def _kit_file(rt):
 
 
 def _package_root(rt):
-    """含 dsh_blender_runtime/ 的目录（用于 K.runtime_dir，让 kit.find_runtime_file 找到领域包）。"""
+    """含 dsh_blender_runtime/ 的目录（用于 K.paths.runtime_dir，让 kit.find_runtime_file 找到领域包）。"""
     if os.path.basename(rt) in ("kernel", "workflow", "core") and os.path.basename(os.path.dirname(rt)) == "dsh_blender_runtime":
         return os.path.dirname(os.path.dirname(rt))
     return rt
@@ -209,8 +209,8 @@ def _install_api(K):
 
 
 def rt_for_kernel(K):
-    """K.runtime_dir 存的是包根（<插件>/py）；_load_modules 认包根或 core 目录。"""
-    return getattr(K, "runtime_dir", None) or RT
+    """K.paths.runtime_dir 存的是包根（<插件>/py）；_load_modules 认包根或 core 目录。"""
+    return K.paths.runtime_dir or RT
 
 
 def _install_migration_getattr(K):

@@ -32,7 +32,7 @@ def test_facts_read_the_environment_and_args():
 
 
 def test_paths_exposes_the_nineteen_attributes():
-    p = paths.Paths({"os": "windows", "distro": "Ubuntu"}, out_dir="/out", runtime_dir="/rt")
+    p = paths.Paths(env={"os": "windows", "distro": "Ubuntu"}, out_dir="/out", runtime_dir="/rt")
     for name in (
         "win_path",
         "wsl_path",
@@ -49,11 +49,11 @@ def test_paths_exposes_the_nineteen_attributes():
 
 
 def test_path_conversion_windows_and_wsl():
-    win = paths.Paths({"os": "windows", "distro": "Ubuntu"})
+    win = paths.Paths(env={"os": "windows", "distro": "Ubuntu"})
     assert win.win_path("D:/work/x") == "D:\\work\\x"
     assert win.wsl_path("D:\\work\\x") == "/mnt/d/work/x"
     assert win.slashes("a/b") == "a\\b"
-    posix = paths.Paths({"os": "linux", "distro": "Ubuntu"})
+    posix = paths.Paths(env={"os": "linux", "distro": "Ubuntu"})
     previous_bpy = sys.modules.get("bpy")
     bpy = types.ModuleType("bpy")
     bpy.data = types.SimpleNamespace(filepath="")

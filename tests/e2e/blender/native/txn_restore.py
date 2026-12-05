@@ -93,7 +93,7 @@ def test_txn_restore(ctx):
           % (api.get("version"), outdir, bpy.app.version_string))
     prev_out = getattr(K, "out_dir", None) if K is not None else None
     if K is not None:
-        K.out_dir = outdir
+        K.paths.out_dir = outdir
     orig = os.path.join(outdir, "user_scene.blend")
     snap_dir = os.path.join(outdir, "snapshots")
     try:
@@ -195,7 +195,7 @@ def test_txn_restore(ctx):
                     pass
         if K is not None:
             try:
-                K.out_dir = prev_out
+                K.paths.out_dir = prev_out
             except Exception:
                 pass
 

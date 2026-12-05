@@ -41,9 +41,9 @@ def find_runtime_file(name):
     contract.py 找 assembly_features.json —— 都改走这里，避免各自硬编码。
 
     查找顺序：
-      1) K.runtime_dir（含 dsh_blender_runtime/ 的包根）：dsh_blender_runtime/<domain>/ → 包根；
+      1) K.paths.runtime_dir（含 dsh_blender_runtime/ 的包根）：dsh_blender_runtime/<domain>/ → 包根；
       2) 本文件所在目录（常规 import：blender/python/dsh_blender_runtime/kernel）：同目录 → 兄弟领域包 → 包根。
-    K.runtime_dir 可能本身就是领域目录（离线 bootstrap 的旧用法），此时第 1 步全 miss，
+    K.paths.runtime_dir 可能本身就是领域目录（离线 bootstrap 的旧用法），此时第 1 步全 miss，
     第 2 步按 kit.py 的实际位置兜住。
     """
     name = str(name or "")
@@ -51,7 +51,7 @@ def find_runtime_file(name):
         return None
     try:
         K = _kernel()
-        rd = getattr(K, "runtime_dir", None)
+        rd = K.paths.runtime_dir
     except Exception:
         rd = None
     cands = []

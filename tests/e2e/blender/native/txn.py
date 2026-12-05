@@ -162,11 +162,11 @@ def test_txn(ctx):
     check("t_help 写明拓扑边界", "t_snapshot" in str(h.get("boundary")), h.get("boundary"))
 
     coll, a, b = build_scene()
-    # ★ 隔离：headless 里 K.out_dir 恒为插件默认工作目录（D:\DSH\blender\tmp），**不是** outdir 参数 ——
+    # ★ 隔离：headless 里 K.paths.out_dir 恒为插件默认工作目录（D:\DSH\blender\tmp），**不是** outdir 参数 ——
     # 不改的话 t_snapshot 会写进共享的 tmp\snapshots。这里把它指到本测试自己的目录，跑完还原。
     prev_out = getattr(K, "out_dir", None) if K is not None else None
     if K is not None:
-        K.out_dir = outdir
+        K.paths.out_dir = outdir
     try:
         # ============================================================ §老断言（逐条对应旧 txn_selftest.py）
         print("== §老断言：对象级 mark / revert（含拓扑边界） ==")
@@ -365,7 +365,7 @@ def test_txn(ctx):
     finally:
         if K is not None:
             try:
-                K.out_dir = prev_out
+                K.paths.out_dir = prev_out
             except Exception:
                 pass
         cleanup(coll, [a, b])

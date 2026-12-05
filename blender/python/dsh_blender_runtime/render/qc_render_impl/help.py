@@ -14,7 +14,7 @@ def qc_render_help():
                   "blender_run(kind='headless', file=..., preload='qc,qc_render', script=...)  # 长活/隔离"],
         "args": {"file": ".blend（GUI 需 allow_open_file）", "views": "具名/az+el/显式 from+look_at",
                  "res": "[w,h] 或单个数", "samples": "默认 64", "budget_s|thr": "累计渲染秒数上限",
-                 "outdir": "默认 K.out_dir", "ref_path/ref_box/ref_search": "可选参考比对（qc.py compare）",
+                 "outdir": "默认 K.paths.out_dir", "ref_path/ref_box/ref_search": "可选参考比对（qc.py compare）",
                  "lights": "{key,fill,rim} 或 false", "lights_mode": "add|only", "margin": "默认 1.12",
                  "engine": "keep|eevee|cycles", "tag": "文件名前缀", "targets": "限定参与取景的对象",
                  "mode": "\"views\"（默认）| \"parts_color\"（逐部件配色）",
@@ -29,7 +29,7 @@ def qc_render_help():
                  "view_transform": "\"Standard\"（默认，QC 口径）| \"scene\"（沿用场景设置，旧行为）| 具体名（AgX/Filmic/…）",
                  "lock": "默认 true：渲染前自动取渲染锁（跨进程串行化）；false 关掉",
                  "lock_wait_s": "等锁上限秒数（默认 120）；等不到 → ok:false 且一张不渲",
-                 "lock_dir": "锁基址目录（默认 K.workdir）→ 锁文件 <lock_dir>/locks/render.lock",
+                 "lock_dir": "锁基址目录（默认 K.paths.workdir）→ 锁文件 <lock_dir>/locks/render.lock",
                  "lock_holder": "持有者名（默认 DSH_SESSION→DSH_RUN_ID→pid-<pid>）；**同一会话并发多进程**要各自显式给唯一名字"},
         "views_policy": {
             "default": list(DEFAULT_VIEWS_FALLBACK),

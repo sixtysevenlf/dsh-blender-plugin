@@ -108,10 +108,10 @@ def _api_index(K):
     idx = getattr(K, "_dsh_api_index", None)
     if idx is not None:
         return idx
-    root = getattr(K, "runtime_dir", None)
+    root = K.paths.runtime_dir
     if not root:
         raise RuntimeError(
-            "K.runtime_dir 未注入：无法定位 blender/python/dsh_blender_runtime/modules.json；"
+            "K.paths.runtime_dir 未注入：无法定位 blender/python/dsh_blender_runtime/modules.json；"
             "重连或重启 Blender 后再试"
         )
     path = _os.path.join(root, "dsh_blender_runtime", "modules.json")
@@ -311,9 +311,10 @@ def invoke(payload, namespace=None):
 
     K.light_hygiene = _light_hygiene
     K.route_collections = _route_collections
-    from dsh_blender_runtime import _paths_live
+    from dsh_blender_runtime.kernel import facts as _facts, paths as _paths
 
-    _paths_live.install(K, env=env, out_dir=win_tmp, runtime_dir=runtime_dir)
+    _facts.install(K, env)
+    _paths.install(K, env=env, out_dir=win_tmp, runtime_dir=runtime_dir)
     if getattr(K, "dsh_kit", None) is None:
         import importlib as _dsh_il
 
@@ -326,9 +327,9 @@ def invoke(payload, namespace=None):
             "math": math,
             "mathutils": mathutils,
             "Vector": mathutils.Vector,
-            "DSH_OUT": K.out_dir,
-            "DSH_WIN": K.win_path,
-            "DSH_WSL": K.wsl_path,
+            "DSH_OUT": K.paths.out_dir,
+            "DSH_WIN": K.paths.win_path,
+            "DSH_WSL": K.paths.wsl_path,
             "_dsh_boot": _sys.modules[__name__],
         }
     )

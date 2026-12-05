@@ -41,7 +41,7 @@ v0.9.1 来自上线项目 rifle-build《93 反馈》—— 两条 P0（A1/A2，�
           （不许静默用别的色彩变换出图）。
   E1. **内置渲染锁**（替代各成员自造的 render_lock.py：多进程并发跑 EEVEE 抢同一块 GPU，实测有人等锁 48s）：
         · render_lock(action="acquire"|"release"|"status", holder, ttl_s, wait_s, note)；
-          锁文件 <workdir>/locks/render.lock（workdir = K.workdir / K.out_dir，即各进程共享的工作目录），
+          锁文件 <workdir>/locks/render.lock（workdir = K.paths.workdir / K.paths.out_dir，即各进程共享的工作目录），
           内容 JSON {holder, pid, acquired_at, ttl_s, note}；**过期判定只认时间戳**（跨进程唯一可靠判据，
           不能靠进程存活）；过期锁被打破时返回 stale_broken:true 并记录 warning；
         · qc_render_views 渲染前**自动 acquire**（lock_wait_s 默认 120s；lock=false 关掉），
@@ -66,7 +66,7 @@ API 挂 K.api('render.qc_render')。入口两条：
     res         [w,h] 或单个数（默认 [512,512]）
     samples     采样数（EEVEE=taa_render_samples / Cycles=samples，默认 64）
     budget_s    累计渲染秒数上限（别名 thr）。超了立即停：已出的图与 jsonl 行保留，within_budget=false
-    outdir      输出目录（Windows 或 WSL 路径都收，默认 K.out_dir）
+    outdir      输出目录（Windows 或 WSL 路径都收，默认 K.paths.out_dir）
     ref_path    可选参考图：每张渲染调 qc.py 的 compare 算 IoU/剖面差并写进 jsonl（需注入 qc.py）
     ref_box     参考图裁切框 [x0,y0,x1,y1]；也可给 {"front":[..], "iso":[..]} 按视角区分
     ref_search  参考比对是否用搜索对齐（默认 false = 固定对齐口径，防刷分）
@@ -99,7 +99,7 @@ v0.8.11 新增参数（老参数一个都没动）：
 v0.9.1 新增参数（老参数一个都没动）：
     lock        默认 true：渲染前自动取渲染锁（跨进程串行化，计时口径才可审计）；false/0/"off" = 关掉
     lock_wait_s 等锁上限秒数（默认 120）；等不到 → ok:false（不静默渲一批虚高的计时）
-    lock_dir    锁的工作目录（默认 K.workdir / K.out_dir）→ 锁文件 <lock_dir>/locks/render.lock
+    lock_dir    锁的工作目录（默认 K.paths.workdir / K.paths.out_dir）→ 锁文件 <lock_dir>/locks/render.lock
                 锁原语也可直接调：K.api('render.qc_render')("render_lock", {"action": "status"})
     lock_holder 持有者名（默认 DSH_SESSION → DSH_RUN_ID → pid-<pid>）；**同一会话里并发跑多个渲染进程时
                 必须显式给不同名字** —— 否则同名 holder 无法区分"谁持有"，极端情况（TTL 过期被打破后
@@ -367,11 +367,11 @@ def _kernel():
 
 
 def _win(path):
-    """WSL → Windows 侧路径（Blender 是 Windows 进程）。K.win_path 可用时用它。"""
+    """WSL → Windows 侧路径（Blender 是 Windows 进程）。K.paths.win_path 可用时用它。"""
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return K.win_path(path)
+            return K.paths.win_path(path)
         except Exception:
             pass
     s = str(path)
@@ -382,16 +382,16 @@ def _win(path):
 
 def _out_dir():
     K = _kernel()
-    d = getattr(K, "out_dir", None) if K is not None else None
+    d = K.paths.out_dir if K is not None else None
     return d or os.path.join(tempfile.gettempdir(), "dsh_qc_render")
 
 
 def _work_dir():
     """**工作目录**（不是单次调用的 outdir）：v0.9.1（E1）渲染锁的基址。
 
-    取 K.workdir（engine 注入 = K.out_dir，同一启动器下的 GUI/无头/worker 进程**共享同一个**工作目录，
+    取 K.paths.workdir（engine 注入 = K.paths.out_dir，同一启动器下的 GUI/无头/worker 进程**共享同一个**工作目录，
     所以锁是跨进程可见的 —— 并发方各自是独立无头进程，只有共享文件系统能协调），
-    再退到 K.out_dir、DSH_OUTDIR 环境变量、临时目录。
+    再退到 K.paths.out_dir、DSH_OUTDIR 环境变量、临时目录。
     """
     K = _kernel()
     for attr in ("workdir", "out_dir"):

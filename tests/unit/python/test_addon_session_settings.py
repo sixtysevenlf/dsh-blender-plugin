@@ -324,7 +324,7 @@ def _load_paths_live():
     import importlib.util
     from pathlib import Path
 
-    file = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime" / "_paths_live.py"
+    file = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime" / "kernel" / "paths.py"
     spec = importlib.util.spec_from_file_location("paths_live_under_test", file)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -343,7 +343,7 @@ def test_missing_env_is_reported_ignored_with_a_reason(tmp_path):
 
 
 def test_settings_env_reaches_the_paths_module(tmp_path):
-    """`_paths_live` 读会话记录：装完之后 `K.win_path("/mnt/d/x")` 用会话里的 distro。"""
+    """`_paths_live` 读会话记录：装完之后 `K.paths.win_path("/mnt/d/x")` 用会话里的 distro。"""
     root = _make_package(tmp_path)
     payload = _payload(root)
     payload["env"] = {"os": "wsl", "distro": "Ubuntu-24.04"}
@@ -356,9 +356,9 @@ def test_settings_env_reaches_the_paths_module(tmp_path):
 
         kernel = types.SimpleNamespace()
         paths_live.install(kernel, env={"os": "windows", "distro": "Wrong"})
-        assert kernel.dsh_env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
-        assert kernel.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
-        assert kernel.win_path("/home/u/x").endswith(
+        assert kernel.paths.env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
+        assert kernel.paths.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
+        assert kernel.paths.win_path("/home/u/x").endswith(
             chr(92) * 2 + "wsl.localhost" + chr(92) + "Ubuntu-24.04" + chr(92) + "home" + chr(92) + "u" + chr(92) + "x"
         )
 

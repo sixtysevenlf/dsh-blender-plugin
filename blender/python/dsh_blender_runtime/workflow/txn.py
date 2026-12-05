@@ -5,7 +5,7 @@ API 挂 K.api('workflow.txn')。设计取舍（按外部反馈"没有事务/回�
 
   文件级  snapshot(label) / restore(label, into="auto", backup=True)
       snapshot 用 bpy.ops.wm.save_as_mainfile(copy=True) —— **不改当前 filepath**，
-      文件落在 <K.out_dir>/snapshots/<label>.blend，并把"取快照时的 filepath"记进记录。
+      文件落在 <K.paths.out_dir>/snapshots/<label>.blend，并把"取快照时的 filepath"记进记录。
       适用："整个场景推倒重来之前先留个点"；代价：MB 级写盘（大场景明显）。
 
       restore 的 filepath 语义（v4 修，外部反馈：老版本 restore 之后"一保存就写进快照目录"）：
@@ -113,7 +113,7 @@ def _txn_store():
 
 def _txn_out_dir():
     K = _txn_kernel()
-    d = getattr(K, "out_dir", None) or os.path.join(os.path.expanduser("~"), "dsh_out")
+    d = K.paths.out_dir or os.path.join(os.path.expanduser("~"), "dsh_out")
     return d
 
 

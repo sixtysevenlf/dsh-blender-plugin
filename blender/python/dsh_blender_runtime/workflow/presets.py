@@ -5,7 +5,7 @@
 本模块把它通用化为**与领域无关**的机制：任意 JSON 配方（材质参数 / 对象属性 / 场景设置 / 自定义）都能存、列、取、套用、导出、导入。
 
 API 挂 K.api('workflow.presets')；工具入口 blender_op。
-    配方文件：<K.out_dir>/presets/<name>.json   （自包含：name/kind/tags/note/data/mapping/version/created）
+    配方文件：<K.paths.out_dir>/presets/<name>.json   （自包含：name/kind/tags/note/data/mapping/version/created）
     data 用**点路径**表达：{"data": {"inputs.Base Color": [1,0,0,1], "Base Color": [1,0,0,1]}}
     apply(name, targets) 支持 target 形如：
         "MAT:材质名"       → 套到材质节点（node_name 可选）
@@ -39,7 +39,7 @@ def _kernel():
 
 def _dir():
     K = _kernel()
-    d = getattr(K, "out_dir", None) or os.path.join(os.path.expanduser("~"), "dsh_out")
+    d = K.paths.out_dir or os.path.join(os.path.expanduser("~"), "dsh_out")
     p = os.path.join(d, "presets")
     os.makedirs(p, exist_ok=True)
     return p
