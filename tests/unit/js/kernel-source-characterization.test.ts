@@ -28,11 +28,19 @@ describe('kernel boot/act characterization', () => {
       blenderExe: null,
       isWsl: false,
     })
-    const boot = payloadOf(invoker.boot({ runtime_dir: '/r', win_tmp: '', env: {} })) as {
+    const boot = payloadOf(
+      invoker.boot({ runtime_dir: '/r', win_tmp: '', env: { os: 'linux', distro: '', home: '' } }),
+    ) as {
       runtime_dir: string
     }
     expect(boot.runtime_dir).toBe('/r')
-    const act = payloadOf(invoker.act('print(1)', { runtime_dir: '/r', win_tmp: '', env: {} })) as {
+    const act = payloadOf(
+      invoker.act('print(1)', {
+        runtime_dir: '/r',
+        win_tmp: '',
+        env: { os: 'linux', distro: '', home: '' },
+      }),
+    ) as {
       code: string
     }
     expect(act.code).toBe('print(1)')
