@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -180,7 +180,7 @@ def sweep_analyze(path=None, path_object=None, profile=None, min_radius_factor=1
     if not ok:
         rec["hint"] = ("路径第 %d 点弯折半径 %.4f < 需要 %.4f：把拐角拆成圆弧、加大间距，或换更小型材"
                        % (worst[0], worst[1], req))
-    return _j(rec)
+    return _dump(rec)
 
 
 def sweep_build(path=None, path_object=None, profile=None, name="Sweep", cap=True, close_path=False,
@@ -192,7 +192,7 @@ def sweep_build(path=None, path_object=None, profile=None, name="Sweep", cap=Tru
     anal = json.loads(sweep_analyze(path=[list(p) for p in pts], profile=profile,
                                     min_radius_factor=min_radius_factor, up=up))
     if not anal.get("ok") and not force:
-        return _j({"ok": False, "stage": "analyze", "analysis": anal,
+        return _dump({"ok": False, "stage": "analyze", "analysis": anal,
                    "error": "路径弯折过紧，扫掠会自交；先改路径，或 force=true 硬做"})
     if close_path:
         pts = pts + [pts[0]]
@@ -232,7 +232,7 @@ def sweep_build(path=None, path_object=None, profile=None, name="Sweep", cap=Tru
     coll = bpy.data.collections.get(str(collection)) if collection else None
     (coll.objects if coll else bpy.context.scene.collection.objects).link(ob)
     total = sum((pts[i + 1] - pts[i]).length for i in range(len(pts) - 1))
-    return _j({"ok": True, "name": ob.name, "verts": len(me.vertices), "faces": len(me.polygons),
+    return _dump({"ok": True, "name": ob.name, "verts": len(me.vertices), "faces": len(me.polygons),
                "profile_points": m, "path_points": len(pts), "cap": bool(cap and not close_path),
                "closed": bool(close_path), "length": round(total, 6),
                "smooth": bool(smooth), "analysis": {"ok": anal.get("ok"),
@@ -260,10 +260,10 @@ def sweep_selftest():
         # 期望：直管 12 段 x 3 站 + 2 中心点 = 38 顶点；面 = 12*2 + 12*2 = 48
         ok = (ev["straight"]["ok"] and ev["straight"]["verts"] == 38 and ev["straight"]["faces"] == 48
               and ev["elbow"]["ok"] and ev["tight_should_fail"] is False)
-        return _j({"ok": bool(ok), "evidence": ev,
+        return _dump({"ok": bool(ok), "evidence": ev,
                    "expect": {"verts": 38, "faces": 48, "tight_path_ok": False}})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         for nm in made:
             if not nm:
@@ -279,7 +279,7 @@ def sweep_selftest():
 
 
 def sweep_help():
-    return _j({
+    return _dump({
         "module": "sweep.py", "version": SWEEP_VERSION,
         "ops": {
             "sweep_analyze": "只读：path=[[x,y,z]...] 或 path_object=<曲线>；profile={circle|rect|points}；"
@@ -304,9 +304,9 @@ def sweep_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -316,21 +316,21 @@ def sweep_dispatch(op, args_json):
     ops = {"analyze": sweep_analyze, "build": sweep_build, "selftest": sweep_selftest, "help": sweep_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown sweep op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown sweep op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": sweep_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": sweep_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 import sys as _sys
@@ -339,3 +339,5 @@ api = _KIT.api  # 2.6 declaration factory
 API = api({"version": SWEEP_VERSION, "dispatch": sweep_dispatch,
                             "analyze": sweep_analyze, "build": sweep_build,
                             "selftest": sweep_selftest, "help": sweep_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

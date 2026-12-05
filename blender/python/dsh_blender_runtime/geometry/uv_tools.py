@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -197,7 +197,7 @@ def _uv_stats_one(ob):
 def uv_stats(objects=None, scope="ACTIVE"):
     obs = _objs(objects, scope)
     rows = [_uv_stats_one(ob) for ob in obs]
-    return _j({"ok": all(r.get("ok") for r in rows), "objects": rows,
+    return _dump({"ok": all(r.get("ok") for r in rows), "objects": rows,
                "note": "judge 口径：有 UV 层 且 零面积 UV 面为 0 才算 ok"})
 
 
@@ -220,7 +220,7 @@ def uv_smart_project(objects=None, scope="ACTIVE", angle_limit=66.0, island_marg
             rec["ok"] = False
             rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:180])
         out.append(rec)
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "params": {"angle_limit": ang, "island_margin": mar, "area_weight": aw}})
 
 
@@ -231,7 +231,7 @@ def uv_unwrap(objects=None, scope="ACTIVE", method=None, margin=0.001, fill_hole
     if method:
         m = str(method).upper()
         if allow and m not in allow:
-            return _j({"ok": False, "error": "unwrap method=%s 不在允许值里" % m, "allowed": allow})
+            return _dump({"ok": False, "error": "unwrap method=%s 不在允许值里" % m, "allowed": allow})
     else:
         for cand in ("SLIM", "MINIMUM_STRETCH", "ANGLE_BASED", "CONFORMAL"):
             if (not allow) or cand in allow:
@@ -260,7 +260,7 @@ def uv_unwrap(objects=None, scope="ACTIVE", method=None, margin=0.001, fill_hole
             rec["ok"] = False
             rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:180])
         out.append(rec)
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out, "allowed_methods": allow})
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out, "allowed_methods": allow})
 
 
 def uv_project(objects=None, scope="ACTIVE", type="CUBE", correct_aspect=True, scale_to_bounds=False,
@@ -269,7 +269,7 @@ def uv_project(objects=None, scope="ACTIVE", type="CUBE", correct_aspect=True, s
     ops_map = {"CUBE": ("uv.cube_project", "cube_size"), "SPHERE": ("uv.sphere_project", None),
                "CYLINDER": ("uv.cylinder_project", None)}
     if t not in ops_map:
-        return _j({"ok": False, "error": "未知 type：%s（CUBE/SPHERE/CYLINDER）" % type})
+        return _dump({"ok": False, "error": "未知 type：%s（CUBE/SPHERE/CYLINDER）" % type})
     obs = _objs(objects, scope)
     out = []
     for ob in obs:
@@ -288,7 +288,7 @@ def uv_project(objects=None, scope="ACTIVE", type="CUBE", correct_aspect=True, s
             rec["ok"] = False
             rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:180])
         out.append(rec)
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out})
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out})
 
 
 def uv_pack(objects=None, scope="ACTIVE", margin=0.001, rotate=True, margin_method=None,
@@ -304,12 +304,12 @@ def uv_pack(objects=None, scope="ACTIVE", margin=0.001, rotate=True, margin_meth
         if margin_method:
             v = str(margin_method).upper()
             if mm and v not in mm:
-                return _j({"ok": False, "error": "margin_method=%s 不在允许值里" % v, "allowed": mm})
+                return _dump({"ok": False, "error": "margin_method=%s 不在允许值里" % v, "allowed": mm})
             kw["margin_method"] = v
         if shape_method:
             v = str(shape_method).upper()
             if sm and v not in sm:
-                return _j({"ok": False, "error": "shape_method=%s 不在允许值里" % v, "allowed": sm})
+                return _dump({"ok": False, "error": "shape_method=%s 不在允许值里" % v, "allowed": sm})
             kw["shape_method"] = v
         try:
             rec["op"] = _with_edit(ob, lambda: str(bpy.ops.uv.pack_islands(**kw)))
@@ -318,7 +318,7 @@ def uv_pack(objects=None, scope="ACTIVE", margin=0.001, rotate=True, margin_meth
             rec["ok"] = False
             rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:180])
         out.append(rec)
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "allowed": {"margin_method": mm, "shape_method": sm}})
 
 
@@ -342,9 +342,9 @@ def uv_selftest():
         r2 = json.loads(uv_pack(objects=[ob.name], margin=0.01))
         ev["pack"] = {"ok": r2.get("ok"), "uv_bbox": r2["objects"][0].get("uv_bbox")}
         ok = bool(ev["project"]["uv_layers"]) and ev["project"]["degenerate"] == 0 and ev["pack"]["ok"]
-        return _j({"ok": ok, "evidence": ev})
+        return _dump({"ok": ok, "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         try:
             bpy.data.objects.remove(ob, do_unlink=True)
@@ -354,7 +354,7 @@ def uv_selftest():
 
 
 def uv_help():
-    return _j({
+    return _dump({
         "module": "uv_tools.py", "version": UV_VERSION,
         "ops": {
             "uv_stats": "只读：UV 层名 / UV bbox / 零面积 UV 面 / 出 0-1 的 loop 数（judge：有层且零面积=0）",
@@ -378,9 +378,9 @@ def uv_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -391,21 +391,21 @@ def uv_dispatch(op, args_json):
            "project": uv_project, "pack": uv_pack, "selftest": uv_selftest, "help": uv_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown uv op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown uv op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": uv_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": uv_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 import sys as _sys
@@ -415,3 +415,5 @@ API = api({"version": UV_VERSION, "dispatch": uv_dispatch, "stats": uv_stats,
                          "smart_project": uv_smart_project, "unwrap": uv_unwrap,
                          "project": uv_project, "pack": uv_pack, "selftest": uv_selftest,
                          "help": uv_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

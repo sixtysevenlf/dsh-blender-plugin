@@ -214,7 +214,7 @@ def _st_batch_parts_color(a, res, samples, outdir, lock_dir, parts_n, snap1, _ch
          "ok=%s count=%s bytes=%s" % (r1.get("ok"), len(files), sizes))
     _chk("A2 渲后场景逐项还原（对象/材质槽/引擎/分辨率/采样/色彩变换）", not restore_diffs,
          ("逐项相等" if not restore_diffs else "差异：%s" % restore_diffs[:6]) + "；还原核对=%s"
-         % _j((r1.get("parts_color") or {}).get("restore", {}).get("ok")))
+         % _dump((r1.get("parts_color") or {}).get("restore", {}).get("ok")))
     legend = (r1.get("parts_color") or {}).get("legend_path")
     legend_lines = (_legend_line_count(legend) if (legend and os.path.isfile(legend)) else None)
     _chk("A3 图例存在且行数 == 部件数", bool(legend and os.path.isfile(legend))
@@ -253,11 +253,11 @@ def _st_batch_parts_color(a, res, samples, outdir, lock_dir, parts_n, snap1, _ch
     dev_ok = [bool(ln.get("device")) and ln["device"].get("engine") for ln in lines]
     _chk("B1 jsonl 每行都有 device 键", bool(lines) and all(has_dev),
          "jsonl=%s 行数=%d 都有 device 键=%s；device=%s"
-         % (jl, len(lines), all(has_dev), _j([ln.get("device") for ln in lines[:2]])))
+         % (jl, len(lines), all(has_dev), _dump([ln.get("device") for ln in lines[:2]])))
     _chk("B2 device 是实测（null 时给 device_source）", bool(lines) and all(
         (d and d.get("device") and d.get("source")) or ((not d or not d.get("device")) and ln.get("device_source"))
         for d, ln in zip([ln.get("device") for ln in lines], lines)),
-        "本批 device=%s / source=%s" % (_j((r1.get("device") or {}).get("device")),
+        "本批 device=%s / source=%s" % (_dump((r1.get("device") or {}).get("device")),
                                         (r1.get("device") or {}).get("source")))
     # C1：未知名进 unknown_views，已知视角照常渲
     known = [str(e.get("view")) for e in (r1.get("views") or [])]
@@ -265,7 +265,7 @@ def _st_batch_parts_color(a, res, samples, outdir, lock_dir, parts_n, snap1, _ch
          (r1.get("unknown_views") == ["totally_bogus_view_xyz"]) and len(known) == 3
          and set(known) == set(["iso", "front", "top"]) and known == ["front", "top", "iso"],
          "unknown_views=%s render_order=%s（目录顺序）count=%s"
-         % (_j(r1.get("unknown_views")), known, r1.get("count")))
+         % (_dump(r1.get("unknown_views")), known, r1.get("count")))
     # C2/C3/C4：纯函数口径（不渲染，快）
     # v0.9.1：isoright 从"→ iso"**修正**为"→ iso_br"（目录 desc 明写 iso-BR-top = 后右上），
     # 所以这条老断言改用 isofrontright 继续守"等轴测拼写 → iso"的老契约。
@@ -273,14 +273,14 @@ def _st_batch_parts_color(a, res, samples, outdir, lock_dir, parts_n, snap1, _ch
     _chk("C2 别名归一（iso-FR-top/isometric/isofrontright → iso；front-left/ISO_L 直接命中目录）",
          rr["names"] == ["iso", "iso_l", "front_left"] and not rr["unknown"]
          and len(rr["aliases"]) == 3 and [x["resolved"] for x in rr["aliases"]] == ["iso"] * 3,
-         "names=%s aliases=%s unknown=%s" % (_j(rr["names"]), _j(rr["aliases"]), _j(rr["unknown"])))
+         "names=%s aliases=%s unknown=%s" % (_dump(rr["names"]), _dump(rr["aliases"]), _dump(rr["unknown"])))
     bad = [k for k, v in LEGACY_NAMED_VIEWS.items() if NAMED_VIEWS.get(k) != v]
     _chk("C3 老具名视角角度逐项未变", not bad and len(VIEW_CATALOG) >= len(LEGACY_NAMED_VIEWS),
          "老名 %d 个全等（差异 %s）；目录共 %d 名" % (len(LEGACY_NAMED_VIEWS), bad or "无", len(VIEW_CATALOG)))
     rr2 = resolve_view_names(["top", "front", "front", "iso"])
     _chk("C4 目录顺序 + 去重（catalog 口径）",
          rr2["names"] == ["front", "top", "iso"] and rr2["deduped"] == ["front"],
-         "names=%s deduped=%s（目录顺序取目录，不是请求顺序）" % (_j(rr2["names"]), _j(rr2["deduped"])))
+         "names=%s deduped=%s（目录顺序取目录，不是请求顺序）" % (_dump(rr2["names"]), _dump(rr2["deduped"])))
     # E1：材质覆盖确实进了渲染（同视角、同色彩变换，只有材质不同 → hash 必须不同）
     r2 = json.loads(qc_render_views({
         "views": ["iso"], "res": res, "samples": samples, "outdir": outdir, "tag": "selftest_plain",
@@ -320,8 +320,8 @@ def _st_phase_v091a(a, res, samples, outdir, lock_dir, sc, _chk):
          and bool(r3.get("available_views")) and len(r3.get("available_views") or []) == len(VIEW_CATALOG)
          and bool(r3.get("hint")) and bool(r3.get("view_menu")) and not a1_pngs and not a1_jsonls,
          "ok=%s rendered_count=%s unknown_count=%s no_guess=%s outdir=%s 文件=%s available_views=%d hint=%s"
-         % (r3.get("ok"), r3.get("rendered_count"), r3.get("unknown_count"), _j(r3.get("no_guess_views")),
-            a1_dir, _j(a1_files), len(r3.get("available_views") or []), str(r3.get("hint"))[:80]))
+         % (r3.get("ok"), r3.get("rendered_count"), r3.get("unknown_count"), _dump(r3.get("no_guess_views")),
+            a1_dir, _dump(a1_files), len(r3.get("available_views") or []), str(r3.get("hint"))[:80]))
 
     # ---- F1b（A1）：93 反馈里的**原始复现名单**（side_left/side_right/muzzle_end/breech_end）——
     # A1-4 收进拼写别名后，前者解析成 left/right、后者仍不猜 → 这次是"部分未知名"：渲 2 张、
@@ -339,7 +339,7 @@ def _st_phase_v091a(a, res, samples, outdir, lock_dir, sc, _chk):
          and set(a1b_pngs) == set(["selftest_a1b_left.png", "selftest_a1b_right.png"])
          and not [n for n in a1b_pngs if n.endswith(("_iso.png", "_top.png", "_front.png"))],
          "requested/rendered/unknown=%s/%s/%s 产物=%s（应为 left/right 两张，无兜底）"
-         % (r3b.get("requested_count"), r3b.get("rendered_count"), r3b.get("unknown_count"), _j(a1b_pngs)))
+         % (r3b.get("requested_count"), r3b.get("rendered_count"), r3b.get("unknown_count"), _dump(a1b_pngs)))
 
     # ---- F2/F6（A1 默认 / A2 缺省 Standard）：views 省略 → 默认 3 视角（v0.8.11 口径）；jsonl 每行有 view_transform
     vt_scene_before = str(getattr(getattr(sc, "view_settings", None), "view_transform", None))
@@ -354,7 +354,7 @@ def _st_phase_v091a(a, res, samples, outdir, lock_dir, sc, _chk):
          and r4.get("requested_count") == 3 and r4.get("rendered_count") == 3
          and r4.get("views_from") == "default_legacy" and r4.get("unknown_count") == 0,
          "render_order=%s requested_count=%s rendered_count=%s views_from=%s"
-         % (_j(d4_names), r4.get("requested_count"), r4.get("rendered_count"), r4.get("views_from")))
+         % (_dump(d4_names), r4.get("requested_count"), r4.get("rendered_count"), r4.get("views_from")))
     lines4 = _read_jsonl(r4.get("jsonl"))
     vt_lines4 = [ln.get("view_transform") for ln in lines4]
     vtr = r4.get("view_transform_restore") or {}
@@ -364,8 +364,8 @@ def _st_phase_v091a(a, res, samples, outdir, lock_dir, sc, _chk):
          and bool(vtr.get("ok")) and vtr.get("scene_before") == vt_scene_before
          and vtr.get("scene_after") == vt_scene_before and vt_scene_after == vt_scene_before,
          "view_transform=%s mode=%s jsonl 行数=%d 逐行值=%s；场景 before=%r after(还原后)=%r 快照=%s"
-         % (r4.get("view_transform"), r4.get("view_transform_mode"), len(lines4), _j(set(vt_lines4)),
-            vt_scene_before, vt_scene_after, _j(vtr)))
+         % (r4.get("view_transform"), r4.get("view_transform_mode"), len(lines4), _dump(set(vt_lines4)),
+            vt_scene_before, vt_scene_after, _dump(vtr)))
     return {"r3": r3, "a1_dir": a1_dir, "a1_pngs": a1_pngs, "a1_jsonls": a1_jsonls, "r3b": r3b, "a1b_dir": a1b_dir, "a1b_pngs": a1b_pngs, "r4": r4, "d4_names": d4_names, "lines4": lines4, "vt_scene_before": vt_scene_before}
 
 def _st_phase_v091b(a, res, samples, outdir, lock_dir, _chk):
@@ -381,14 +381,14 @@ def _st_phase_v091b(a, res, samples, outdir, lock_dir, _chk):
          and r5.get("unknown_views") == ["muzzle_end"],
          "requested_count=%s rendered_count=%s unknown_count=%s unknown_views=%s"
          % (r5.get("requested_count"), r5.get("rendered_count"), r5.get("unknown_count"),
-            _j(r5.get("unknown_views"))))
+            _dump(r5.get("unknown_views"))))
     _chk("F4 A1 拼写别名 side_left→left / iso_right→iso_br 生效；muzzle_end 仍进 unknown（不猜）",
          n5 == ["left", "iso_br"]
          and sorted([(x.get("requested"), x.get("resolved")) for x in (r5.get("view_aliases_applied") or [])])
              == [("iso_right", "iso_br"), ("side_left", "left")]
          and r5.get("no_guess_views") == ["muzzle_end"] and r5.get("unknown_views") == ["muzzle_end"],
-         "render_order=%s aliases=%s no_guess=%s" % (_j(n5), _j(r5.get("view_aliases_applied")),
-                                                     _j(r5.get("no_guess_views"))))
+         "render_order=%s aliases=%s no_guess=%s" % (_dump(n5), _dump(r5.get("view_aliases_applied")),
+                                                     _dump(r5.get("no_guess_views"))))
 
     # ---- F5（A1 老形态不失效）：显式 3 视角仍渲 3 张
     r5b = json.loads(qc_render_views({
@@ -401,7 +401,7 @@ def _st_phase_v091b(a, res, samples, outdir, lock_dir, _chk):
          and [str(e.get("view")) for e in (r5b.get("views") or [])] == ["front", "right", "iso"]
          and r5b.get("requested_count") == 3 and r5b.get("rendered_count") == 3,
          "render_order=%s count=%s requested_count=%s"
-         % (_j([str(e.get("view")) for e in (r5b.get("views") or [])]), r5b.get("count"),
+         % (_dump([str(e.get("view")) for e in (r5b.get("views") or [])]), r5b.get("count"),
             r5b.get("requested_count")))
     return {"r5": r5, "n5": n5, "r5b": r5b}
 
@@ -442,7 +442,7 @@ def _st_phase_v091c(a, res, samples, outdir, lock_dir, r4, sc, assertions, _chk)
              and bool(h_std) and bool(h_scn) and h_std[0] != h_scn[0],
              "view_transform=%s jsonl=%s warning=%s 场景 before/after=%s/%s；"
              "Standard.front=%s scene.front=%s（不同才对）"
-             % (r6.get("view_transform"), _j([ln.get("view_transform") for ln in lines6]),
+             % (r6.get("view_transform"), _dump([ln.get("view_transform") for ln in lines6]),
                 ("有" if "阈值判读需自行校正" in warn6 else "无"), vt_nonstd, sc_after6,
                 (h_std or [None])[0], (h_scn or [None])[0]))
     try:
@@ -488,7 +488,7 @@ def _st_phase_lock(lock_dir, lines4, r4, a, res, samples, outdir, sc, _Kapi, _ch
          and g1b.get("current_holder") == "selftest-A" and int(g1b.get("waited_ms") or 0) >= 900
          and os.path.isfile(_lock_path(lock_dir)) and bool(g1b.get("hint")),
          "A=%s；B ok=%s holder=%s waited_ms=%s path=%s"
-         % (_j({k: g1a.get(k) for k in ("ok", "acquired", "holder", "waited_ms", "stale_broken")}),
+         % (_dump({k: g1a.get(k) for k in ("ok", "acquired", "holder", "waited_ms", "stale_broken")}),
             g1b.get("ok"), g1b.get("current_holder"), g1b.get("waited_ms"), _lock_path(lock_dir)))
     g2a = _lk(action="release", holder="selftest-B")        # holder 不匹配 → 必须被拒
     g2b = _lk(action="release", holder="selftest-A")        # 真持有者 → 放掉
@@ -506,7 +506,7 @@ def _st_phase_lock(lock_dir, lines4, r4, a, res, samples, outdir, sc, _Kapi, _ch
     _lp = _lock_path(lock_dir)
     os.makedirs(os.path.dirname(_lp), exist_ok=True)
     with open(_lp, "w", encoding="utf-8") as f:
-        f.write(_j({"holder": "selftest-stale", "pid": 0, "acquired_at": time.time() - 9999.0,
+        f.write(_dump({"holder": "selftest-stale", "pid": 0, "acquired_at": time.time() - 9999.0,
                     "ttl_s": 600.0, "note": "自检伪造的过期锁"}))
     g3 = _lk(action="acquire", holder="selftest-C", ttl_s=600, wait_s=0)
     g3r = _lk(action="release", holder="selftest-C")
@@ -525,7 +525,7 @@ def _st_phase_lock(lock_dir, lines4, r4, a, res, samples, outdir, sc, _Kapi, _ch
          bool(lines4) and lock_ok4 and all(p == _lock_path(lock_dir) for p in lock_paths4)
          and (r4.get("lock") or {}).get("released") is True,
          "行数=%d lock[0]=%s 路径全等=%s 返回体 lock.released=%s"
-         % (len(lines4), _j(lines4[0].get("lock")) if lines4 else None,
+         % (len(lines4), _dump(lines4[0].get("lock")) if lines4 else None,
             all(p == _lock_path(lock_dir) for p in lock_paths4), (r4.get("lock") or {}).get("released")))
 
     # ---- G5（E1/B2）：engine 的**两条路由拼写**都落到实处（plan 通道真实会发的 op）
@@ -535,13 +535,13 @@ def _st_phase_lock(lock_dir, lines4, r4, a, res, samples, outdir, sc, _Kapi, _ch
     if _Kapi is not None:
         try:
             for _op in ("lock", "render_lock", "status", "render_status"):
-                _s = _Kapi["dispatch"](_op, _j({"action": "status", "dir": lock_dir}))
+                _s = _Kapi["dispatch"](_op, _dump({"action": "status", "dir": lock_dir}))
                 g5[_op] = [isinstance(_s, str), bool(json.loads(_s).get("ok"))]
         except Exception as e:
             g5_err = "%s: %s" % (type(e).__name__, str(e)[:160])
     _chk("G5 E1 engine 路由拼写（lock / render_lock / status / render_status）都能 dispatch 且仍返回 str",
          bool(g5) and g5_err is None and all(v[0] and v[1] for v in g5.values()),
-         "各拼写=[返回 str, ok]=%s err=%s" % (_j(g5), g5_err))
+         "各拼写=[返回 str, ok]=%s err=%s" % (_dump(g5), g5_err))
 
     # ---- G6（E1 回归）：拿不到锁 → **空产出 ok:false**，而且引擎/采样必须已写回（早退不污染场景）
     # 为什么有它：实测踩到过一次 —— 锁超时的早退路径不走 finally，把 eevee.taa_render_samples
@@ -566,7 +566,7 @@ def _st_phase_lock(lock_dir, lines4, r4, a, res, samples, outdir, sc, _Kapi, _ch
          and bool(_pre.get("ok")) and _eng1 == _eng0 and _ee1 == _ee0 and _cy1 == _cy0,
          "ok=%s holder=%s remaining_s=%s；engine %s→%s · eevee %s→%s · cycles %s→%s · prelock=%s"
          % (r7.get("ok"), r7.get("current_holder"), r7.get("holder_ttl_remaining_s"),
-            _eng0, _eng1, _ee0, _ee1, _cy0, _cy1, _j(_pre)))
+            _eng0, _eng1, _ee0, _ee1, _cy0, _cy1, _dump(_pre)))
     _lk(action="release", holder="selftest-HOLD")
     return {"g1b": g1b, "g3": g3}
 
@@ -677,11 +677,11 @@ def _st_report(a, outdir, res, samples, parts_n, hits, legend_lines, batch1, bat
     try:
         rp = _win(a.get("report") or os.path.join(outdir, "qc_render_selftest.json"))
         with open(rp, "w", encoding="utf-8") as f:
-            f.write(_j(out))
+            f.write(_dump(out))
         out["report_path"] = rp
     except Exception as e:
         out["report_error"] = "%s: %s" % (type(e).__name__, str(e)[:160])
-    return _j(out)
+    return _dump(out)
 
 def qc_render_selftest(args=None):
     """渲染 harness 自检（v0.9.1 扩展）：投影对拍（老内容）+ Procedura 融合（v0.8.11）+ 93 反馈 A1/A2/E1/B1-B2。
@@ -727,7 +727,7 @@ def qc_render_selftest(args=None):
         return bool(ok)
 
     if not bool(getattr(bpy.app, "background", False)) and not a.get("allow_gui"):
-        return _j({"ok": False, "version": QC_RENDER_VERSION, "kind": "qc_render_selftest",
+        return _dump({"ok": False, "version": QC_RENDER_VERSION, "kind": "qc_render_selftest",
                    "error": "GUI 进程里默认不跑自检（会临时改当前场景的材质槽并渲几张）",
                    "hint": "无头隔离跑：blender_run(kind='headless', preload=\"qc,qc_render\", engine=\"eevee\", "
                            "factory_startup=True, timeout_ms=300000, "
@@ -742,7 +742,7 @@ def qc_render_selftest(args=None):
     try:
         os.makedirs(outdir, exist_ok=True)
     except Exception as e:
-        return _j({"ok": False, "error": "outdir 建不出来: %s (%s)" % (outdir, e)})
+        return _dump({"ok": False, "error": "outdir 建不出来: %s (%s)" % (outdir, e)})
     sc = bpy.context.scene
     snap0 = _scene_snapshot()
     # v0.9.1（E1）：自检**全程用隔离锁目录**（<outdir>/selftest_lock），绝不与线上渲染抢真锁
@@ -774,3 +774,5 @@ def qc_render_selftest(args=None):
                        r3, a1_dir, a1_pngs, a1_jsonls, r3b, a1b_dir, a1b_pngs, r4, d4_names,
                        r5, n5, r5b, r6, api_err, api_res, api_res2, api_str, g1b, g3, lock_dir,
                        cleanup_diffs, _chk)
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

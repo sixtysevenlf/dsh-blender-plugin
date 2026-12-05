@@ -88,5 +88,7 @@ def gif_to_png(path, out=None):
     _abs = (out_s[1:2] == ":" or out_s.startswith(chr(92) * 2) or out_s.startswith("/"))
     out = out if _abs else _wp(out)
     write_png(out, w, h, rgb)
-    return _j({"ok": True, "path": out, "size": [w, h], "bytes": os.path.getsize(out),
+    return _dump({"ok": True, "path": out, "size": [w, h], "bytes": os.path.getsize(out),
                "note": "只取首帧；GIF 里其余帧没有解"})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

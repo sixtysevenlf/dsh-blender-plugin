@@ -334,7 +334,7 @@ def view_menu_full_text():
 
 def qc_render_view_catalog():
     """视角目录（机器可读）：分组 / az,el / ortho 语义 / 人类可读描述 / 别名 / 兜底视角。"""
-    return _j({"ok": True, "version": QC_RENDER_VERSION,
+    return _dump({"ok": True, "version": QC_RENDER_VERSION,
                "groups": [{"id": g, "label": label,
                            "views": [dict(v) for v in VIEW_CATALOG if str(v["group"]) == g]}
                           for g, label in VIEW_GROUPS],
@@ -446,3 +446,5 @@ LOCK_DEFAULT_TTL_S = 600.0
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

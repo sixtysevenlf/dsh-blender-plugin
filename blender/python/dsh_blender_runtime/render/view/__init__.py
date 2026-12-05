@@ -11,7 +11,7 @@ proj 在 AUTO 时 sensor 贴长边，与 `Object.calc_matrix_camera()` 逐元素
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.0"
+__version__ = "2.2.1"
 
 import sys as _sys_kit
 

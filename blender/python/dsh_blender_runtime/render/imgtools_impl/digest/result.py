@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """img_digest 阶段 6：缓存登记与最终回执（行为与拆分前一致）。"""
 from ..common import *  # noqa: F401,F403
-from ..common import _j
 from ..cache import _cache_put, _register_id
 
 
@@ -21,7 +20,7 @@ def _digest_result(ctx, t0):
         _register_id(image_id, entry, ctx["silhouette"], ctx["features"], ctx["numbers"])
     except Exception:
         pass
-    return _j({
+    return _dump({
         "ok": True, "version": IMG_VERSION, "verdict": ctx["verdict"],
         "image": ctx["image_block"],
         "mask": {"source": ctx["source"], "fg_frac": round(float(m.mean()), 4),
@@ -52,3 +51,5 @@ def _digest_result(ctx, t0):
                           "无 known_len 时 mm 全为 null（绝不靠猜）",
                           "对称性只测垂直/水平镜像轴"],
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

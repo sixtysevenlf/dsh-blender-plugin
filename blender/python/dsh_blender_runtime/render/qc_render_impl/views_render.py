@@ -280,7 +280,7 @@ def _qv_emit(st):
         lines.append(entry)
         # 逐张追加（第一张截断重写）：预算中途停下也留下已完成的行
         with open(jsonl, ("w" if len(lines) == 1 else "a"), encoding="utf-8") as f:
-            f.write(_j(entry) + chr(10))
+            f.write(_dump(entry) + chr(10))
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -501,7 +501,7 @@ def _qv_finish_checks(st):
         if parts_enabled and pc_restore is not None:
             if not pc_restore.get("ok"):
                 scope_warnings.append("parts_color 现场还原**没通过核对**：%s"
-                                      % (_j(pc_restore.get("mismatches"))[:400]))
+                                      % (_dump(pc_restore.get("mismatches"))[:400]))
                 if err is None:
                     err = {"error": "parts_color 还原核对失败（场景材质槽可能与渲染前不同，务必先检查再继续出图）",
                            "restore": pc_restore}
@@ -599,7 +599,7 @@ def _qv_finish_out(st):
                        "within_budget=false 表示累计超预算已停（已出的图保留）"}
         if err is not None:
             out["error"] = err
-        return _j(out)
+        return _dump(out)
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -618,3 +618,5 @@ def _qv_loop(st):
             st["stopped_early"] = True
             st["skipped_views"] = [str(x.get("name")) for x in st["vlist"][idx + 1:]]
             break
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

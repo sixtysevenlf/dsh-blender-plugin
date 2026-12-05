@@ -10,14 +10,14 @@ from .parts import PARTS_PALETTE
 
 def qc_render_view_menu():
     """纯文本速查（按组分列具名视角）：给提示词/人直接抄。"""
-    return _j({"ok": True, "version": QC_RENDER_VERSION, "menu_text": view_menu_text(),
+    return _dump({"ok": True, "version": QC_RENDER_VERSION, "menu_text": view_menu_text(),
                "groups": [{"id": g, "label": lb} for g, lb in VIEW_GROUPS]})
 
 
 def qc_render_device_info():
     """当前进程的渲染设备实测（不渲染、不改设置）—— 排查"是不是悄悄跑了 CPU"的第一站。"""
     info = _device_info()
-    return _j({"ok": True, "version": QC_RENDER_VERSION, "device": info, "device_line": _device_line(info)})
+    return _dump({"ok": True, "version": QC_RENDER_VERSION, "device": info, "device_line": _device_line(info)})
 
 
 def qc_render_dispatch(op, args=None):
@@ -51,7 +51,7 @@ def qc_render_dispatch(op, args=None):
            "status": render_lock, "render_status": render_lock}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown qc_render op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown qc_render op", "op": op, "ops": sorted(ops)})
     # 按签名决定要不要喂参数：**不再用 "TypeError 就重试"** —— 渲染中途抛 TypeError 会被重试一遍（重复出图）
     try:
         params = inspect.signature(fn).parameters
@@ -63,7 +63,7 @@ def qc_render_dispatch(op, args=None):
             return fn()
         return fn(_unpack_args(args) if args is not None else {})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
 
 
 import sys as _sys
@@ -83,3 +83,5 @@ API = api({
                         "default_views_fallback": list(DEFAULT_VIEWS_FALLBACK),
                         "default_views_legacy": list(DEFAULT_VIEWS_LEGACY)},
                        default_op="render_views")
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

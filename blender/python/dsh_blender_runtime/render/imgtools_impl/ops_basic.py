@@ -15,7 +15,7 @@ def img_scan(path, rois=None, invert=False, threshold=None, top_lines=5, sample_
                                "这种输入下的 bbox / 长宽比不可信" % (m.mean() * 100))
     if bb is None:
         out.update({"empty": True, "note": "没有分出前景 —— 照片类参考图请先抠背景（rembg），或显式给 threshold"})
-        return _j(out)
+        return _dump(out)
     x, y, bw, bh = bb
     sub = m[y:y + bh, x:x + bw]
     # 主轴角（图像矩）
@@ -74,7 +74,7 @@ def img_scan(path, rois=None, invert=False, threshold=None, top_lines=5, sample_
             rows.append({"point": [px, py], "rgba": [round(float(v), 4) for v in c],
                          "foreground": bool(m[py, px])})
         out["samples"] = rows
-    return _j(out)
+    return _dump(out)
 
 
 def img_crop(path, x, y, w, h, scale=2.0, out=None, label=None):
@@ -98,7 +98,7 @@ def img_crop(path, x, y, w, h, scale=2.0, out=None, label=None):
         sub = sub[yi][:, xi]                     # 最近邻：不引入插值假细节
     outp = out or (os.path.splitext(p)[0] + "_crop_%d_%d_%d_%d_x%s.png" % (x0, y0, x1 - x0, y1 - y0, str(s).replace(".", "p")))
     saved = _save(sub, outp)
-    return _j({"ok": True, "source": p, "roi": [x0, y0, x1 - x0, y1 - y0], "scale": s,
+    return _dump({"ok": True, "source": p, "roi": [x0, y0, x1 - x0, y1 - y0], "scale": s,
                "out": saved, "out_size": [int(sub.shape[1]), int(sub.shape[0])], "label": label,
                "note": "把 out 路径交给看图工具；一次只看这一块，并带上明确问题（yes/no 或数字）"})
 
@@ -169,7 +169,7 @@ def img_annotate(path, lines=None, boxes=None, crosses=None, grid=None, out=None
                        "note": "网格用于读数：格数×step 就是像素距离"})
     outp = out or (os.path.splitext(p)[0] + "_annot.png")
     saved = _save(out_arr, outp)
-    return _j({"ok": True, "source": p, "out": saved, "size": [W, H], "legend": legend,
+    return _dump({"ok": True, "source": p, "out": saved, "size": [W, H], "legend": legend,
                "note": "图上看颜色、数字看 legend；比例线建议按参考图的已知尺寸放置"})
 
 
@@ -201,7 +201,7 @@ def img_diff(a, b, out=None, align=True, invert_a=False, invert_b=False):
     over[:, :, 2] = np.where(A & B, 0.30, 0.0) + np.where(B & ~A, 1.0, 0.0)
     outp = out or (os.path.splitext(pa)[0] + "_vs_" + os.path.splitext(os.path.basename(pb))[0] + "_diff.png")
     saved = _save(over, outp)
-    return _j({"ok": True, "a": pa, "b": pb, "aligned_bbox": bool(align), "size": [W, H],
+    return _dump({"ok": True, "a": pa, "b": pb, "aligned_bbox": bool(align), "size": [W, H],
                "iou": (round(float(iou), 4) if iou is not None else None),
                "intersection_px": inter, "union_px": union, "a_only_px": a_only, "b_only_px": b_only,
                "worst_columns": [{"x": int(i), "delta": round(float(col_a[i] - col_b[i]), 4)}
@@ -225,19 +225,19 @@ def img_rectify(path=None, quad=None, out=None, out_w=None, out_h=None, aspect=N
     """
     import numpy as np
     if not path:
-        return _j({"ok": False, "error": "给 path"})
+        return _dump({"ok": False, "error": "给 path"})
     if not quad or len(quad) != 4:
-        return _j({"ok": False, "error": "quad 必须是 4 个点 [[x,y]×4]（左上/右上/右下/左下）"})
+        return _dump({"ok": False, "error": "quad 必须是 4 个点 [[x,y]×4]（左上/右上/右下/左下）"})
     try:
         loaded = _load(path)          # ⚠ _load 返回 (arr, path)，不是裸数组
         arr = loaded[0] if isinstance(loaded, (tuple, list)) else loaded
         if arr is None:
-            return _j({"ok": False, "error": "读不到图像: %s" % path})
+            return _dump({"ok": False, "error": "读不到图像: %s" % path})
         src_h, src_w = arr.shape[0], arr.shape[1]
         wo = int(out_w or 0)
         ho = int(out_h or 0)
         if wo <= 0 and ho <= 0:
-            return _j({"ok": False, "error": "给 out_w（或 out_w+aspect / out_h）"})
+            return _dump({"ok": False, "error": "给 out_w（或 out_w+aspect / out_h）"})
         if wo <= 0:
             wo = int(round(ho * float(aspect or 1.0)))
         if ho <= 0:
@@ -270,6 +270,8 @@ def img_rectify(path=None, quad=None, out=None, out_w=None, out_h=None, aspect=N
                "note": "校正后的图直接喂 vehicle_sections / img_scan 才准；斜视越小越准"}
         if known_w_mm:
             res["mm_per_px"] = round(float(known_w_mm) / float(wo), 6)
-        return _j(res)
+        return _dump(res)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

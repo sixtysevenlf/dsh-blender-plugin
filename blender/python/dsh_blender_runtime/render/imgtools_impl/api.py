@@ -14,18 +14,18 @@ def _img_calib_p1(st):
     cx, cy, fit, i, items, mids, n_points, name, ppm, resid_pct, resid_px, same, source, v, verdict, why = (st.get("cx"), st.get("cy"), st.get("fit"), st.get("i"), st.get("items"), st.get("mids"), st.get("n_points"), st.get("name"), st.get("ppm"), st.get("resid_pct"), st.get("resid_px"), st.get("same"), st.get("source"), st.get("v"), st.get("verdict"), st.get("why"))
     try:
         if views is None:
-            return _j({"ok": False, "error": "views 必填（每视至少一个已知长度或 px_per_mm）",
+            return _dump({"ok": False, "error": "views 必填（每视至少一个已知长度或 px_per_mm）",
                        "hint": "views=[{id:'front', known_len:[{mm:160, px:320}]}, {id:'side', known_len:[{mm:100,px:200}]}]"})
         if isinstance(views, dict):
             views = [views]
         if not isinstance(views, (list, tuple)) or len(views) == 0:
-            return _j({"ok": False, "error": "views 必须是非空列表", "views": views})
+            return _dump({"ok": False, "error": "views 必须是非空列表", "views": views})
         per = []
         ppm_by = {}
         cx_by = {}
         for i, v in enumerate(views):
             if not isinstance(v, dict):
-                return _j({"ok": False, "error": "第 %d 个 view 不是 dict" % (i + 1), "view": v})
+                return _dump({"ok": False, "error": "第 %d 个 view 不是 dict" % (i + 1), "view": v})
             name = str(v.get("id") or v.get("name") or ("view%d" % (i + 1)))
             items = _parse_known_lengths(v.get("known_len") or v.get("known") or v.get("lengths"))
             ppm = None
@@ -183,7 +183,7 @@ def _img_calib_p2(st):
         ortho = {"enabled": bool(auto_ortho), "perspective_score": None, "status": "unresolved",
                  "note": "不做自动消失点：单张/未知标定图无法可靠推 perspective；perspective_score=null。"
                          "要正交假设，先用 img_rectify 给四角点做单应校正，再 img_calib"}
-        return _j({"ok": bool(verdict == "ok"), "verdict": verdict, "per_view": per,
+        return _dump({"ok": bool(verdict == "ok"), "verdict": verdict, "per_view": per,
                    "consistency": cons, "auto_ortho": ortho, "units": "mm",
                    "provenance": {"method": "per-view least squares over known lengths; "
                                             "shared dims converted with each view's px_per_mm then compared",
@@ -241,14 +241,14 @@ def img_selftest():
         df2 = json.loads(img_diff(p1, p2, align=False))
         ev["diff_unaligned"] = {"iou": df2.get("iou")}
         ok_diff2 = (df2.get("iou") or 1) < 0.85      # 不对齐时明显更低 —— 证明它真的在量差异
-        return _j({"ok": bool(ok_scan and ok_crop and ok_an and ok_diff and ok_diff2), "evidence": ev,
+        return _dump({"ok": bool(ok_scan and ok_crop and ok_an and ok_diff and ok_diff2), "evidence": ev,
                    "tmpdir": d})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 def img_help():
-    return _j({
+    return _dump({
         "module": "imgtools.py", "version": IMG_VERSION,
         "what": "参考图量具：把'看不清'变成'不用看'（量成数字 / 裁出来放大 / 画回去 / 差分）",
         "ops": {
@@ -279,7 +279,7 @@ def img_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -289,25 +289,25 @@ def img_dispatch(op, args_json):
     try:
         kw = _KIT.resolve_refs(kw)   # 单步调用也支持 "@工件"
     except KeyError as e:
-        return _j({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
+        return _dump({"ok": False, "error": "引用解析失败: %s" % str(e)[:160]})
     ops = {"scan": img_scan, "rectify": img_rectify, "crop": img_crop, "annotate": img_annotate, "diff": img_diff,
            "digest": img_digest, "probe": img_probe, "measure": img_measure, "calib": img_calib,
            "selftest": img_selftest, "help": img_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown img op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown img op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 import sys as _sys
@@ -317,3 +317,5 @@ API = api({"version": IMG_VERSION, "dispatch": img_dispatch, "scan": img_scan,
                           "crop": img_crop, "annotate": img_annotate, "diff": img_diff,
                           "digest": img_digest, "probe": img_probe, "measure": img_measure,
                           "calib": img_calib, "selftest": img_selftest, "help": img_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

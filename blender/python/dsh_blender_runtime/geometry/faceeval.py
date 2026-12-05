@@ -9,7 +9,7 @@ ops: face_ratios / face_compare / face_selftest / face_help
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 
@@ -82,7 +82,7 @@ def face_ratios(landmarks, canon=None, tol=None):
         rows.append({"ratio": k, "value": v, "canon": base, "rel_err": round(rel, 4), "tol": lim, "verdict": verdict})
         if verdict == "fail":
             fails.append(k)
-    return _j({"ok": not fails, "ratios": {r["ratio"]: r["value"] for r in rows}, "rows": rows,
+    return _dump({"ok": not fails, "ratios": {r["ratio"]: r["value"] for r in rows}, "rows": rows,
                "failed": fails, "worst_rel_err": (max([r.get("rel_err") or 0 for r in rows]) if rows else None),
                "missing": [k for k in CANON if k not in got],
                "note": "经典比例只作参考：按项目覆盖 canon/tol；missing = landmarks 没给够点"})
@@ -101,7 +101,7 @@ def face_compare(attempt, ref, canon=None, tol=None, tol_ratio=0.08):
         rows.append({"ratio": k, "attempt": v, "ref": rv, "rel_err": round(rel, 4), "verdict": verdict})
         if verdict == "fail":
             fails.append(k)
-    return _j({"ok": not fails, "rows": rows, "failed": fails, "worst_rel_err": (max([r["rel_err"] for r in rows]) if rows else None),
+    return _dump({"ok": not fails, "rows": rows, "failed": fails, "worst_rel_err": (max([r["rel_err"] for r in rows]) if rows else None),
                "note": "这是「与参考的差距」；face_ratios 是「与经典比例的差距」，两者都要看"})
 
 
@@ -132,13 +132,13 @@ def face_selftest():
         ok = (rg.get("ok") is True and rb.get("ok") is False and len(rb.get("failed") or []) >= 3
               and cp.get("ok") is False and len(cp.get("failed") or []) >= 3
               and (rg.get("worst_rel_err") or 1) < 0.01)
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 def face_help():
-    return _j({
+    return _dump({
         "module": "faceeval.py", "version": FACE_VERSION,
         "what": "人脸比例门：landmarks -> 6 个无量纲比例 -> 与经典比例/参考的误差与判定",
         "ops": ["face_ratios(landmarks, canon, tol)", "face_compare(attempt, ref, tol_ratio)",
@@ -160,7 +160,7 @@ def face_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -170,11 +170,11 @@ def face_dispatch(op, args_json):
     ops = {"ratios": face_ratios, "compare": face_compare, "selftest": face_selftest, "help": face_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown face op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown face op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 api = _KIT.api  # 2.6 declaration factory
@@ -182,3 +182,5 @@ API = api({
                 "version": FACE_VERSION, "dispatch": face_dispatch, "ratios": face_ratios,
                 "compare": face_compare, "selftest": face_selftest, "help": face_help,
 })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

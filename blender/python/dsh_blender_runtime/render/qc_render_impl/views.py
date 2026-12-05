@@ -49,7 +49,7 @@ def _qv_prepare(st):
         try:
             os.makedirs(outdir, exist_ok=True)
         except Exception as e:
-            return _j({"ok": False, "error": "outdir 建不出来: %s (%s)" % (outdir, e)})
+            return _dump({"ok": False, "error": "outdir 建不出来: %s (%s)" % (outdir, e)})
         tag = _safe(a.get("tag") or "views")
         jsonl = a.get("jsonl") or os.path.join(outdir, "render_views.jsonl")
         jsonl = _win(jsonl)
@@ -74,7 +74,7 @@ def _qv_open_file(st):
                     bpy.ops.wm.open_mainfile(filepath=target)
                     opened = True
                 else:
-                    return _j({"ok": False, "error": "GUI 进程里拒绝打开别的 .blend（会顶掉你当前的场景）",
+                    return _dump({"ok": False, "error": "GUI 进程里拒绝打开别的 .blend（会顶掉你当前的场景）",
                                "file": target, "current": cur,
                                "hint": "长活请走 blender_run(kind='headless', file=..., preload=\"qc,qc_render\", as_job=true)；"
                                        "确实要在 GUI 里换文件就传 allow_open_file=true"})
@@ -97,7 +97,7 @@ def _qv_aim(st):
             pass
         mn, mx, nobj = _aabb(objs)
         if nobj == 0 or mn is None:
-            return _j({"ok": False, "error": "取景失败：没有任何可见 mesh（可传 targets=[名字] 指定）",
+            return _dump({"ok": False, "error": "取景失败：没有任何可见 mesh（可传 targets=[名字] 指定）",
                        "file": bpy.data.filepath, "skipped": skipped})
         targets_resolved = {"requested": ([str(x) for x in _t_req] if isinstance(_t_req, (list, tuple)) else None),
                             "resolved": [ob.name for ob in objs], "count": len(objs),
@@ -164,9 +164,9 @@ def _qv_views(st):
                 s.setdefault("el", NAMED_VIEWS["iso"][1])
                 explicit_specs.append(s)
             elif not isinstance(v, str):
-                return _j({"ok": False, "error": "views[%d] 类型不支持：%r" % (i, v)})
+                return _dump({"ok": False, "error": "views[%d] 类型不支持：%r" % (i, v)})
         if spec_err:
-            return _j({"ok": False, "error": spec_err, "views": [str(x) for x in views]})
+            return _dump({"ok": False, "error": spec_err, "views": [str(x) for x in views]})
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -188,7 +188,7 @@ def _qv_vlist(st):
             _requested_raw = [str(x) for x in views]
             scope_warnings.append("views 里 %d 个名字一个都认不出来 → 一张都没渲（未知名绝不猜、也不兜底替换）"
                                   % requested_count)
-            return _j({"ok": False,
+            return _dump({"ok": False,
                        "version": QC_RENDER_VERSION,
                        "error": "views 里没有一个认得出来的视角名：%s（已按 A1 纪律硬失败：一张都不渲，"
                                 "不再静默替换成 iso/front/right/top）" % ", ".join(_requested_raw),
@@ -215,7 +215,7 @@ def _qv_vlist(st):
             scope_warnings.append("重复视角 %s 已去重（同一规范名只渲一次；要渲两次请用 dict 视角显式指定 path）"
                                   % ", ".join(deduped_views))
         if strict_views and unknown_views:
-            return _j({"ok": False, "version": QC_RENDER_VERSION,
+            return _dump({"ok": False, "version": QC_RENDER_VERSION,
                        "error": "views 里有认不出来的名字，strict_views=true 时不许带病交付",
                        "unknown_views": unknown_views, "unknown_count": len(unknown_views),
                        "no_guess_views": no_guess_views,
@@ -289,7 +289,7 @@ def _qv_parts(st):
         if parts_enabled:
             pc_objs, pc_skipped = _collect_objs(None)        # 参与渲染的**全部可见 mesh**（与 targets 取景无关）
             if not pc_objs:
-                return _j({"ok": False, "error": "parts_color：场景里没有可见 mesh，没东西可配色",
+                return _dump({"ok": False, "error": "parts_color：场景里没有可见 mesh，没东西可配色",
                            "skipped": pc_skipped})
             parts_groups = _parts_groups(pc_objs, parts_group_by)
             parts_assign = _parts_assign(parts_groups, parts_palette)
@@ -482,8 +482,8 @@ def _qv_lock(st):
                 # 这里必须自己写回并核对，否则"锁失败"会顺手污染调用方的场景（自检 E2 快照抓到过）。
                 _pre = _restore_engine_samples(sc, eng_before, samp_before)
                 if not _pre.get("ok"):
-                    scope_warnings.append("锁超时早退时引擎/采样回滚**没通过核对**：%s" % _j(_pre))
-                return _j({"ok": False, "version": QC_RENDER_VERSION,
+                    scope_warnings.append("锁超时早退时引擎/采样回滚**没通过核对**：%s" % _dump(_pre))
+                return _dump({"ok": False, "version": QC_RENDER_VERSION,
                            "error": lock_res.get("error"), "hint": lock_res.get("hint"),
                            "lock": lock_line, "lock_dir": os.path.dirname(os.path.dirname(lock_path)),
                            "current_holder": lock_res.get("current_holder"),
@@ -498,3 +498,5 @@ def _qv_lock(st):
                                    "已把引擎/采样写回原值（prelock_restore 逐项核对）"})
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

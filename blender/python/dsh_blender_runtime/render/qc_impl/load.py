@@ -210,10 +210,11 @@ def qc_compare(ref_path, ref_box=None, render_path=None, label="qc", sat=0.13, v
     write_png(ov_path, w, h, ov.tobytes())
     sheet, sh, sw = _hstack([_to_u8(canvas_ref), _to_u8(canvas_ren), ov])
     write_png(sh_path, sw, sh, sheet.tobytes())
-    return _j({"ok": True, "label": str(label), "iou": round(res["iou"], 4), "inter_px": res["inter"],
+    return _dump({"ok": True, "label": str(label), "iou": round(res["iou"], 4), "inter_px": res["inter"],
                "ref_px": res["a_px"], "render_px": res["b_px"],
                "profile": {"ref": pa, "render": pb, "diff": diff},
                "overlay": ov_path, "sheet": sh_path,
                "size": [h, w], "ms": int((time.perf_counter() - t0) * 1000),
                "note": "iou 越高越像；剖面单位是像素（同一裁切框下可比）；sheet 左=参考 中=渲染 右=叠加(红参考/绿渲染/黄重合)"})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

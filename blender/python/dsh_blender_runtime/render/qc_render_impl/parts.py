@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Split from qc_render.py; behavior preserved by the facade."""
 from .common import *  # noqa: F401,F403
-from .common import _j
 
 PARTS_PALETTE = [
     (230, 60, 60), (60, 130, 230), (70, 200, 90), (240, 190, 50),
@@ -247,7 +246,7 @@ def _write_parts_legend(txt_path, rows, meta):
             f.write("%s\t%d,%d,%d\t%d" % (r["name"], r["rgb"][0], r["rgb"][1], r["rgb"][2], r["faces"]) + chr(10))
     jpath = os.path.splitext(txt_path)[0] + ".json"
     with open(jpath, "w", encoding="utf-8") as f:
-        f.write(_j(dict(meta, legend_txt=txt_path, legend_json=jpath, rows=rows)))
+        f.write(_dump(dict(meta, legend_txt=txt_path, legend_json=jpath, rows=rows)))
     return jpath
 
 
@@ -259,3 +258,5 @@ def _legend_line_count(path):
             if ln.strip():
                 n += 1
     return n
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

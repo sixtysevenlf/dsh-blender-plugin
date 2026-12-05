@@ -51,7 +51,7 @@ def _probe_scan_y(ent, out, box, y_px, H, W, ppm):
     x0, y0, bw, bh = box
     pos = int(round(float(y_px))) if y_px is not None else int(y0 + bh // 2)
     if not (0 <= pos < H):
-        return _j({"ok": False, "error": "y_px 越界", "y_px": y_px, "shape_px": [W, H]})
+        return _dump({"ok": False, "error": "y_px 越界", "y_px": y_px, "shape_px": [W, H]})
     line = ent["mask"][pos, :]
     prof = ent["gray"][pos, :]
     runs = _runs_1d(line[x0:x0 + bw], x0)
@@ -82,7 +82,7 @@ def _probe_scan_x(ent, out, box, x_px, H, W, ppm):
     x0, y0, bw, bh = box
     pos = int(round(float(x_px))) if x_px is not None else int(x0 + bw // 2)
     if not (0 <= pos < W):
-        return _j({"ok": False, "error": "x_px 越界", "x_px": x_px, "shape_px": [W, H]})
+        return _dump({"ok": False, "error": "x_px 越界", "x_px": x_px, "shape_px": [W, H]})
     line = ent["mask"][:, pos]
     prof = ent["gray"][:, pos]
     runs = _runs_1d(line[y0:y0 + bh], y0)
@@ -149,12 +149,12 @@ def _probe_holes(ent, out, op, box, x_px, y_px, ppm):
 def _probe_distance(out, p1_px, p2_px, ppm):
     """distance：两点距离（含 mm）。失败返回错误回执。"""
     if p1_px is None or p2_px is None:
-        return _j({"ok": False, "error": "distance 需要 p1_px 与 p2_px", "op": "distance"})
+        return _dump({"ok": False, "error": "distance 需要 p1_px 与 p2_px", "op": "distance"})
     try:
         ax, ay = float(p1_px[0]), float(p1_px[1])
         bx, by = float(p2_px[0]), float(p2_px[1])
     except Exception:
-        return _j({"ok": False, "error": "p1_px/p2_px 必须是 [x,y]", "p1_px": p1_px, "p2_px": p2_px})
+        return _dump({"ok": False, "error": "p1_px/p2_px 必须是 [x,y]", "p1_px": p1_px, "p2_px": p2_px})
     dist = math.hypot(bx - ax, by - ay)
     out.update({"p1_px": [ax, ay], "p2_px": [bx, by], "distance_px": _rnd(dist, 3),
                 "distance_mm": (round(dist / ppm, 4) if ppm else None)})
@@ -166,7 +166,7 @@ def _probe_profile(ent, out, box, y_px, H, W):
     x0, y0, bw, bh = box
     pos = int(round(float(y_px))) if y_px is not None else int(y0 + bh // 2)
     if not (0 <= pos < H):
-        return _j({"ok": False, "error": "y_px 越界", "y_px": y_px, "shape_px": [W, H]})
+        return _dump({"ok": False, "error": "y_px 越界", "y_px": y_px, "shape_px": [W, H]})
     prof = ent["gray"][pos, x0:x0 + bw]
     step = max(1, int(bw // 256))
     vals = prof[::step]
@@ -190,17 +190,17 @@ def img_probe(image_id=None, path=None, op="scan_y", roi=None, y_px=None, x_px=N
                "distance": "p1_px↔p2_px 距离（含 mm，若已标定）",
                "profile": "沿扫描线的灰度/掩膜剖面（降采样 ≤256 点）"}
     if op in ("help", "ops", "list"):
-        return _j({"ok": True, "ops": ops_doc, "version": IMG_VERSION})
+        return _dump({"ok": True, "ops": ops_doc, "version": IMG_VERSION})
     ent, err = _img_entry(image_id, path)
     if ent is None:
-        return _j({"ok": False, "error": err,
+        return _dump({"ok": False, "error": err,
                    "hint": "先 img_digest(path=…)（会缓存 mask/gray），或直接给 path"})
     H, W = ent["mask"].shape
     ppm = ent.get("px_per_mm")
     prov = {"image_md5": ent.get("md5"), "path": ent.get("path"), "px_per_mm": ppm, "shape_px": [W, H]}
     box = _norm_roi(roi, W, H)
     if box is None:
-        return _j({"ok": False, "error": "roi 坏：需要 [x,y,w,h] 且 w/h>0 且与图相交",
+        return _dump({"ok": False, "error": "roi 坏：需要 [x,y,w,h] 且 w/h>0 且与图相交",
                    "roi": roi, "shape_px": [W, H]})
     out = {"ok": True, "version": IMG_VERSION, "op": op, "provenance": prov, "roi": box}
     if op == "scan_y":
@@ -214,12 +214,12 @@ def img_probe(image_id=None, path=None, op="scan_y", roi=None, y_px=None, x_px=N
     elif op == "profile":
         errd = _probe_profile(ent, out, box, y_px, H, W)
     else:
-        return _j({"ok": False, "error": "unknown probe op", "op": op, "ops": sorted(ops_doc)})
+        return _dump({"ok": False, "error": "unknown probe op", "op": op, "ops": sorted(ops_doc)})
     if errd is not None:
         return errd
     out["cached"] = True
     out["elapsed_ms"] = round((time.time() - t0) * 1000.0, 2)
-    return _j(out)
+    return _dump(out)
 
 
 
@@ -420,14 +420,14 @@ def img_measure(image_id=None, path=None, px_per_mm=None, targets=None, pairs=No
     if image_id is not None or (path is not None and str(path).strip() != ""):
         ent, ent_err = _img_entry(image_id, path)
         if ent is None:
-            return _j({"ok": False, "error": ent_err,
+            return _dump({"ok": False, "error": ent_err,
                        "hint": "path 要存在；image_id 要先 img_digest 生成"})
     ppm, scale_src, serr = _measure_scale(px_per_mm, ent)
     if serr is not None:
-        return _j(serr)
+        return _dump(serr)
     specs, sperr = _measure_specs(targets, pairs)
     if sperr is not None:
-        return _j(sperr)
+        return _dump(sperr)
     rows = []
     for i, raw in enumerate(specs):
         d = raw if isinstance(raw, dict) else {}
@@ -436,9 +436,11 @@ def img_measure(image_id=None, path=None, px_per_mm=None, targets=None, pairs=No
         rows.append(_measure_row(key, px_len, method, p1, p2, d, ppm))
     verdict = _measure_verdict(rows)
     annotated = _measure_annotate(rows, ent, out_dir)
-    return _j({"ok": bool(verdict != "fail"), "verdict": verdict, "rows": rows, "count": len(rows),
+    return _dump({"ok": bool(verdict != "fail"), "verdict": verdict, "rows": rows, "count": len(rows),
                "provenance": {"image_md5": (ent or {}).get("md5"), "px_per_mm": ppm,
                               "scale_source": scale_src, "units": "mm",
                               "image_path": ((ent or {}).get("path") or (str(path) if path else None))},
                "annotated": annotated,
                "note": "expect_mm 给了才判 pass/fail；delta_pct 是相对期望值的百分比"})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

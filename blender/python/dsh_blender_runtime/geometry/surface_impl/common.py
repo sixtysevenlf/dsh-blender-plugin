@@ -100,7 +100,7 @@ def _receipt(body, t0=None):
 def _err(msg, **kw):
     d = {"ok": False, "error": str(msg)[:400], "hint": kw.pop("hint", None)}
     d.update(kw)
-    return _j(_receipt(d))
+    return _dump(_receipt(d))
 
 
 def _mmu():
@@ -384,3 +384,5 @@ def surface_spec_normalize(spec):
 
 
 __all__ = [name for name in list(globals()) if not name.startswith("__")]
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

@@ -10,7 +10,7 @@ Migrated from tests/generator_dispatch_selftest.py. Field bugs pinned here:
     call either errored or silently ran with empty parameters.
 
 The module needs the shared kernel (dsh_rt_kernel.dsh_kit); this file boots the
-real blender/python/dsh_blender_runtime/core/kit.py into a stub kernel exactly like the legacy test did,
+real blender/python/dsh_blender_runtime/kernel/kit.py into a stub kernel exactly like the legacy test did,
 then imports blender/python/dsh_blender_runtime/geometry/generator.py (moved it into geometry).
 """
 import importlib.util
@@ -23,7 +23,7 @@ import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GENERATOR = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "geometry", "generator.py")
-KIT = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "kit.py")
+KIT = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "kernel", "kit.py")
 
 CODE = "\n".join([
     "n = int(PARAMS.get('n', 0))",

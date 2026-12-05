@@ -481,7 +481,7 @@ def _surface_validate_p2(_state):
                 "对象模式没有声明的 G1/G2 目标：连续性只报二面角参考值，spec 模式才按 continuity 判 fail",
             ],
         }
-        return _j(_receipt(body, t0))
+        return _dump(_receipt(body, t0))
     finally:
         _state.update((k, v) for k, v in locals().items() if k != "_state")
 
@@ -537,3 +537,5 @@ def _meshes_equal(ob_a, ob_b, n=64):
     va = [tuple(round(float(x), 9) for x in v.co) for v in a.data.vertices[:n]]
     vb = [tuple(round(float(x), 9) for x in v.co) for v in b.data.vertices[:n]]
     return (len(a.data.vertices) == len(b.data.vertices) and va == vb), {"verts": len(a.data.vertices)}
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

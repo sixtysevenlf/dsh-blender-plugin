@@ -77,7 +77,7 @@ def qc_render_views(**kw):
     """
     api = _load_qc_render()
     if api is None:
-        return _j({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
+        return _dump({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
                    "hint": "headless 用 preload='qc,qc_render'；GUI 走 blender_op(op='qc_render_views')"})
     return api["render_views"](kw)
 
@@ -85,7 +85,7 @@ def qc_render_views(**kw):
 def qc_render_help():
     api = _load_qc_render()
     if api is None:
-        return _j({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
+        return _dump({"ok": False, "error": "qc_render 模块不可用：K.api('render.qc_render') 缺失（qc_render 未注入内核）",
                    "hint": "headless 用 preload='qc,qc_render'；GUI 走 blender_op(op='qc_render_views')"})
     return api["help"]()
 
@@ -105,12 +105,12 @@ def qc_dispatch(op, args=None):
             kw[k] = v
     fn = qc_ops().get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown qc op", "op": op, "ops": sorted(qc_ops())})
+        return _dump({"ok": False, "error": "unknown qc op", "op": op, "ops": sorted(qc_ops())})
     try:
         r = fn(**kw)
-        return r if isinstance(r, str) else _j({"ok": True, "result": r})
+        return r if isinstance(r, str) else _dump({"ok": True, "result": r})
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": qc_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % e, "op": op, "given": sorted(kw), "sig_hint": qc_help()})
 
 
 def qc_align_iou_op(ref_path, ref_box=None, render_path=None, render_box=None, pad_frac=0.05):
@@ -120,9 +120,9 @@ def qc_align_iou_op(ref_path, ref_box=None, render_path=None, render_box=None, p
     numpy 数组，工具侧无法直接传）。返回 JSON 安全的标量，mask/canvas 数组不进入回执。
     """
     if not ref_path:
-        return _j({"ok": False, "error": "align_iou：缺少 ref_path", "op": "align_iou"})
+        return _dump({"ok": False, "error": "align_iou：缺少 ref_path", "op": "align_iou"})
     if not render_path:
-        return _j({"ok": False, "error": "align_iou：缺少 render_path", "op": "align_iou"})
+        return _dump({"ok": False, "error": "align_iou：缺少 render_path", "op": "align_iou"})
     ref_srgb, ref_alpha = qc_load(ref_path)
     if ref_box:
         ref_srgb = qc_crop(ref_srgb, ref_box)
@@ -139,7 +139,7 @@ def qc_align_iou_op(ref_path, ref_box=None, render_path=None, render_box=None, p
     ref_bb = _bbox(ref_mask)
     ren_bb = _bbox(ren_mask)
     if ref_bb is None or ren_bb is None:
-        return _j({"ok": False, "error": "align_iou：参考或渲染前景掩膜为空", "op": "align_iou",
+        return _dump({"ok": False, "error": "align_iou：参考或渲染前景掩膜为空", "op": "align_iou",
                    "masks": {"ref": ref_info, "render": ren_info}})
     rx0, ry0, rx1, ry1 = ref_bb
     nx0, ny0, nx1, ny1 = ren_bb
@@ -150,9 +150,9 @@ def qc_align_iou_op(ref_path, ref_box=None, render_path=None, render_box=None, p
     rgba = np.dstack([ren_crop, np.asarray(ren_mask_crop, dtype=np.float32)])
     aligned = qc_align_iou(ref_crop, ref_mask_crop, rgba, pad_frac=pad_frac)
     if aligned is None:
-        return _j({"ok": False, "error": "align_iou：参考或渲染前景掩膜为空", "op": "align_iou",
+        return _dump({"ok": False, "error": "align_iou：参考或渲染前景掩膜为空", "op": "align_iou",
                    "masks": {"ref": ref_info, "render": ren_info}})
-    return _j({"ok": True, "op": "align_iou", "iou": round(float(aligned["iou"]), 4),
+    return _dump({"ok": True, "op": "align_iou", "iou": round(float(aligned["iou"]), 4),
                "inter": int(aligned["inter"]), "union": int(aligned["union"]),
                "ref_px": int(aligned["ref_px"]), "render_px": int(aligned["render_px"]),
                "scale": aligned["scale"], "masks": {"ref": ref_info, "render": ren_info}})
@@ -192,9 +192,9 @@ def qc_selftest():
         ev["resize_shape"] = tuple(np.asarray(m).shape) == (5, 5)
         prof = qc_profile(a, bins=5)
         ev["profile_len"] = len(prof) == 5
-        return _j({"ok": all(x is True for x in ev.values()), "evidence": ev, "iou": r.get("iou")})
+        return _dump({"ok": all(x is True for x in ev.values()), "evidence": ev, "iou": r.get("iou")})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 
@@ -213,3 +213,5 @@ API = api({
     "measure": {"aabb_err": m_aabb_err, "silhouette_iou": m_silhouette_iou,
                 "profile_err": m_profile_err},
     "help": qc_help, "selftest": qc_selftest})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

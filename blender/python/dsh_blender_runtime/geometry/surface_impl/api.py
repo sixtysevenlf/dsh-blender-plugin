@@ -179,7 +179,7 @@ def _surface_selftest_p2(st):
         ok = all(v is True for k, v in ev.items()
                  if isinstance(v, bool) and k not in ("bottle_validate_verdict", "fender_validate_verdict",
                                                       "helmet_validate_verdict"))
-        return _j({"ok": bool(ok), "version": SURFACE_VERSION, "evidence": ev,
+        return _dump({"ok": bool(ok), "version": SURFACE_VERSION, "evidence": ev,
                    "ms": int((time.perf_counter() - t0) * 1000)})
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
@@ -199,7 +199,7 @@ def surface_selftest():
                 return _r
     except Exception as e:
         import traceback
-        return _j({"ok": False, "version": SURFACE_VERSION, "evidence": ev,
+        return _dump({"ok": False, "version": SURFACE_VERSION, "evidence": ev,
                    "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                    "traceback": traceback.format_exc()[-800:]})
     finally:
@@ -245,24 +245,24 @@ def surface_export(spec_or_object=None, out_dir=None, name=None, apply_modifiers
         if isinstance(src, dict):
             norm, errs = surface_spec_normalize(src)
             if errs:
-                return _j({"ok": False, "op": "export", "error": "spec 无效", "detail": errs})
+                return _dump({"ok": False, "op": "export", "error": "spec 无效", "detail": errs})
             ob = None
             kind = norm.get("kind")
             gen = {"loft": surface_loft, "sweep": surface_sweep, "patch": surface_patch}.get(kind)
             if gen is None:
                 gen = surface_loft
             r = json.loads(gen(spec=norm) if False else gen(**({})))
-            return _j({"ok": False, "op": "export", "error": "请先 tessellate 生成对象再导出",
+            return _dump({"ok": False, "op": "export", "error": "请先 tessellate 生成对象再导出",
                        "hint": "surface_tessellate(spec_or_object=<spec>) → 拿 object 名 → surface_export",
                        "detail": r.get("ok")})
         ob = bpy.data.objects.get(str(src)) if src is not None else None
         if ob is None or ob.type != "MESH":
-            return _j({"ok": False, "op": "export",
+            return _dump({"ok": False, "op": "export",
                        "error": "找不到 MESH 对象：%r" % (src,),
                        "hint": "传 tessellate 返回的 object 名，或先 surface_tessellate(spec)"})
         tris = sum(max(0, len(p.vertices) - 2) for p in ob.data.polygons)
         if max_tris and tris > int(max_tris):
-            return _j({"ok": False, "op": "export",
+            return _dump({"ok": False, "op": "export",
                        "error": "三角数 %d 超过 max_tris=%s（面板查看器会卡；先 tessellate 降密度）"
                                 % (tris, max_tris)})
         out_dir = str(out_dir) if out_dir else (bpy.path.abspath("//") or os.getcwd())
@@ -295,12 +295,12 @@ def surface_export(spec_or_object=None, out_dir=None, name=None, apply_modifiers
                "path": path, "file": os.path.basename(path), "bytes": size, "tris": tris}
         if not size:
             out["error"] = "GLB 没写出来（检查导出器/权限）"
-            return _j(out)
+            return _dump(out)
         out["hint"] = "GLB 可直接用外部查看器打开；要参考图 IoU / 材质 / 打印检查时补 qc_render_views"
-        return _j(out)
+        return _dump(out)
     except Exception as e:
         import traceback
-        return _j({"ok": False, "op": "export", "error": "%s: %s" % (type(e).__name__, e),
+        return _dump({"ok": False, "op": "export", "error": "%s: %s" % (type(e).__name__, e),
                    "traceback": traceback.format_exc()[-800:]})
 
 
@@ -317,7 +317,7 @@ def surface_fit(*args, **kwargs):
 
 
 def surface_help():
-    return _j({
+    return _dump({
         "module": "surface.py", "version": SURFACE_VERSION,
         "what": "曲面算法包：SurfaceSpec(M0) → loft/sweep/patch/tessellate 生成 bmesh 网格(M1) → "
                 "连续性/曲率/自交/厚度/质量体检(M2)；M5 blend/offset 明确未实现（需 OCCT）。纯 bpy+numpy。",
@@ -371,3 +371,5 @@ API = api({"version": SURFACE_VERSION,
                    "tessellate": surface_tessellate, "validate": surface_validate,
                    "blend": surface_blend, "offset": surface_offset, "export": surface_export,
                    "fit": surface_fit, "selftest": surface_selftest, "help": surface_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

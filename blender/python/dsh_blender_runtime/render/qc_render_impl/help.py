@@ -4,7 +4,7 @@ from .common import *  # noqa: F401,F403
 from .parts import PARTS_PALETTE
 
 def qc_render_help():
-    return _j({
+    return _dump({
         "version": QC_RENDER_VERSION,
         "entry": ["blender_op(op='qc_render_views', args={...})",
                   "blender_op(op='qc_render_help')  # 本速查",
@@ -80,3 +80,5 @@ def qc_render_help():
                        "渲染锁 finally release（异常也放；holder 匹配才删）",
                        "GUI 不打开别的 .blend", "预算超了立即停、已出的图保留"],
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

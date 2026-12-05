@@ -88,7 +88,7 @@ def _op_ok(kind, norm, md, info, t0, extra=None):
             "note": "尺寸单位 mm（内部已按 scene.unit_settings 折算）；同 spec+tessellation 可复现"}
     if extra:
         body.update(extra)
-    return _j(_receipt(body, t0))
+    return _dump(_receipt(body, t0))
 
 
 # ────────────────────────────── M1 公开 op ──────────────────────────────
@@ -201,7 +201,7 @@ def surface_tessellate(spec_or_object=None, quality="normal", name=None, collect
             ob, info, md = _build_from_norm(norm, name=name, collection=collection)
         except Exception as e:
             return _err("tessellate 生成失败: %s: %s" % (type(e).__name__, str(e)[:240]), stage="M1")
-        return _j(_receipt({"ok": True, "mode": "spec", "object": info["object"],
+        return _dump(_receipt({"ok": True, "mode": "spec", "object": info["object"],
                             "collection": info["collection"], "verts": info["verts"],
                             "tris": info["tris"], "bbox_mm": info["bbox_mm"],
                             "spec_hash": norm["spec_hash"], "tessellation": norm["tessellation"],
@@ -245,7 +245,7 @@ def surface_tessellate(spec_or_object=None, quality="normal", name=None, collect
                 "verts": int(len(me.vertices)),
                 "tris": int(sum(max(0, len(p.vertices) - 2) for p in me.polygons)),
                 "bbox_mm": _bbox_mm(verts_mm)}
-        return _j(_receipt({"ok": True, "mode": "object_bake", "source": str(ob.name),
+        return _dump(_receipt({"ok": True, "mode": "object_bake", "source": str(ob.name),
                             "object": info["object"], "collection": info["collection"],
                             "verts": info["verts"], "tris": info["tris"],
                             "bbox_mm": info["bbox_mm"],
@@ -283,3 +283,5 @@ def _faces_to_tris(faces):
         for k in range(1, len(f) - 1):
             out.append((f[0], f[k], f[k + 1]))
     return np.asarray(out, dtype=np.int64).reshape(-1, 3)
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

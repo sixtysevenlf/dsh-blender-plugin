@@ -8,7 +8,7 @@ dispatch-table registrations, using synthetic NumPy images and a stubbed
 `qc_load` so no bpy/Blender is needed.
 
 The shared kernel module is bootstrapped by executing the real
-blender/python/dsh_blender_runtime/core/kit.py; qc_impl/common.py requires its `dsh_kit` object at
+blender/python/dsh_blender_runtime/kernel/kit.py; qc_impl/common.py requires its `dsh_kit` object at
 import time, so this exercises the production kernel without Blender.
 """
 
@@ -27,7 +27,7 @@ from bpy_stub import install as install_bpy_stub
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 RUNTIME_PY = ROOT / "blender" / "python" / "dsh_blender_runtime"
-KIT = RUNTIME_PY / "core" / "kit.py"
+KIT = RUNTIME_PY / "kernel" / "kit.py"
 
 
 def _boot_kernel() -> None:

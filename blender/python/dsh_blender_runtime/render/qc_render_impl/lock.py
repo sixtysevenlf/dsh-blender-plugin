@@ -102,7 +102,7 @@ def _lock_acquire(path, holder, ttl_s, wait_s=0.0, note=""):
             payload = {"holder": str(holder), "pid": os.getpid(), "acquired_at": time.time(),
                        "ttl_s": ttl, "note": str(note or "")}
             try:
-                os.write(fd, _j(payload).encode("utf-8"))
+                os.write(fd, _dump(payload).encode("utf-8"))
                 try:
                     os.fsync(fd)          # 落盘：别的进程读到的必须是完整 JSON（不是写了一半的）
                 except Exception:
@@ -236,7 +236,7 @@ def render_lock(args=None):
         ttl_s = float(a.get("ttl_s") if a.get("ttl_s") is not None else LOCK_DEFAULT_TTL_S)
         wait_s = float(a.get("wait_s") or 0.0)
     except Exception as e:
-        return _j({"ok": False, "action": action, "error": "ttl_s/wait_s 不是数字：%s" % str(e)[:120],
+        return _dump({"ok": False, "action": action, "error": "ttl_s/wait_s 不是数字：%s" % str(e)[:120],
                    "path": path})
     warnings = []
     if ttl_s <= 0:
@@ -253,7 +253,7 @@ def render_lock(args=None):
     elif action in ("status", "state", "check"):
         res = _lock_status(path, ttl_s)
     else:
-        return _j({"ok": False, "action": action, "path": path,
+        return _dump({"ok": False, "action": action, "path": path,
                    "error": "action 不认（只认 acquire/release/status）",
                    "actions": ["acquire", "release", "status"]})
     out = dict(res)
@@ -264,4 +264,6 @@ def render_lock(args=None):
         out["warnings"] = warnings
     if out.get("stale_broken"):
         out.setdefault("warnings", []).append(out.get("stale_note") or "打破了过期锁")
-    return _j(out)
+    return _dump(out)
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

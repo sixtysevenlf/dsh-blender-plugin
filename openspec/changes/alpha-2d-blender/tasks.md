@@ -86,7 +86,7 @@
   Out: no _j migration; old K.dsh_* attributes still work
   Verify: python -m pytest tests/unit/python/test_dispatch.py -q exits 0; the smoke test covers every address (38) or the documented sample and resolves all 239 op names; python -m pytest tests/unit/python/test_kernel_free_import.py -q exits 0 and includes the dispatch no-bpy case; the no-bpy generator test passes; contracts/derived/addresses.json is refreshed from the literal declarations and shared/protocol/addresses.generated.ts is fresh; npm run gen -- --check exits 0; grep for _impl address acceptance returns no hit.
 
-- [ ] 3.3 Migrate _j and the 12 bare {"error"} JSON paths in geometry and render to kernel/result.py, one module group per commit; compare each read-only op against op-surface.json and allow only the recorded legacy_errors rows to use allowed_delta. Remove the _j definition only after all callers are migrated.
+- [x] 3.3 Migrate _j and the 12 bare {"error"} JSON paths in geometry and render to kernel/result.py, one module group per commit; compare each read-only op against op-surface.json and allow only the recorded legacy_errors rows to use allowed_delta. Remove the _j definition only after all callers are migrated.
   Scope: blender/python/dsh_blender_runtime/geometry/**, blender/python/dsh_blender_runtime/render/**, blender/python/dsh_blender_runtime/kernel/kit.py, tests/integration/python/test_op_characterization.py, tests/fixtures/alpha-2d/op-surface.json
   Out: no assembly/export/animation changes
   Reuses: tests/unit/python/test_generator_dispatch.py, tests/unit/python/test_qc_dispatch_pure.py

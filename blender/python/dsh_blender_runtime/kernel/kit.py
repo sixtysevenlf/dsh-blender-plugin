@@ -13,7 +13,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 import json
 import os
@@ -141,7 +141,7 @@ def api(value, *args, **kwargs):
     未知键报 TypeError，避免把拼写错误静默带进 API 表。
     """
     if isinstance(value, str):
-        from .dispatch import api_for
+        from dsh_blender_runtime.kernel.dispatch import api_for
 
         return api_for(value)
     if isinstance(value, dict):

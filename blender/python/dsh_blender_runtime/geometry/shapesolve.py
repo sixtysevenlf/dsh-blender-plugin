@@ -27,7 +27,7 @@ API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _K
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.0"
+__version__ = "2.2.1"
 
 import json
 import math
@@ -118,7 +118,7 @@ def _receipt(body, t0=None):
 def _err(msg, **kw):
     d = {"ok": False, "error": str(msg)[:400], "hint": kw.pop("hint", None)}
     d.update(kw)
-    return _j(_receipt(d))
+    return _dump(_receipt(d))
 
 
 # ────────────────────────────── 入参校验 ──────────────────────────────
@@ -801,7 +801,7 @@ def shapesolve_solve(setup=None, params=None, views=None, objective=None, iterat
         pass
     out = _ss_out(cfg, setup, best, final_score, final_rows, refs, sens, opt)
     out = _ss_write_out(out, out_dir)
-    return _j(_receipt(out, t0))
+    return _dump(_receipt(out, t0))
 # ────────────────────────────── 模块内 selftest / help ──────────────────────────────
 def _mask_to_png(path, mask_topdown, res):
     """bool mask（上→下）→ RGBA PNG（alpha=前景）；Blender 像素是底→上，写入前翻转。"""
@@ -901,13 +901,13 @@ def shapesolve_selftest():
                                              views=views))
         ev["bad_setup_okfalse"] = r_bad2.get("ok") is False
         ok = all(v is True for v in ev.values())
-        return _j({"ok": bool(ok), "version": SHAPESOLVE_VERSION, "evidence": ev,
+        return _dump({"ok": bool(ok), "version": SHAPESOLVE_VERSION, "evidence": ev,
                    "best": best, "per_view": r.get("per_view"),
                    "rel_err": {k: _r(v, 5) for k, v in errs.items()},
                    "ms": int((time.perf_counter() - t0) * 1000)})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "version": SHAPESOLVE_VERSION, "evidence": ev,
+        return _dump({"ok": False, "version": SHAPESOLVE_VERSION, "evidence": ev,
                    "error": "%s: %s" % (type(e).__name__, str(e)[:240]),
                    "traceback": traceback.format_exc()[-600:]})
     finally:
@@ -934,7 +934,7 @@ def shapesolve_selftest():
 
 
 def shapesolve_help():
-    return _j({
+    return _dump({
         "module": "shapesolve.py", "version": SHAPESOLVE_VERSION,
         "what": "无头多视正交轮廓拟合：参考图 mask ↔ 求值网格解析投影 + numpy 光栅化 → IoU/剖面打分 → "
                 "随机+坐标细化求参数 → 敏感性/可复现脚本；不依赖 GUI/timers/bpy.render",
@@ -969,3 +969,5 @@ def shapesolve_help():
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": SHAPESOLVE_VERSION,
            "ops": {"solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

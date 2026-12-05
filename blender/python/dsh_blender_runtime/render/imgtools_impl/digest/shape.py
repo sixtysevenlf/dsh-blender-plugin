@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """img_digest 阶段 2：掩膜、最大连通域、轮廓、剪影与对称性（行为与拆分前一致）。"""
 from ..common import *  # noqa: F401,F403
-from ..common import _bbox, _j
+from ..common import _bbox
 from ..analysis import _edge_strength_p50, _largest_cc_mask, _mask_v2, _principal_axis, _rnd
 from ..contour import _curvature_landmarks, _holes_of, _hull, _simplify_closed, _symmetry, _trace_contour
 
@@ -12,13 +12,13 @@ def _digest_shape(ctx, invert, threshold):
     image_block = ctx["image_block"]
     m, g, source, conf, minfo = _mask_v2(arr, invert=invert, threshold=threshold)
     if int(m.sum()) == 0:
-        return _j({"ok": False, "error": "没有分出前景（掩膜为空）", "verdict": "unreadable",
+        return _dump({"ok": False, "error": "没有分出前景（掩膜为空）", "verdict": "unreadable",
                    "image": image_block,
                    "hint": "照片先抠图（rembg）或给 threshold；alpha 图检查透明通道是否有效"}), None
     cc, cc_frac, cc_info = _largest_cc_mask(m)
     bbox = _bbox(cc) if int(cc.sum()) > 0 else None
     if bbox is None or int(cc.sum()) < 16:
-        return _j({"ok": False, "error": "前景太小/太散（最大连通域 <16px）", "verdict": "unreadable",
+        return _dump({"ok": False, "error": "前景太小/太散（最大连通域 <16px）", "verdict": "unreadable",
                    "image": image_block, "hint": "确认参考图是目标物特写；或给 rois 只量一块"}), None
     holes_raw, filled = _holes_of(cc, bbox)
     if filled is None:
@@ -53,3 +53,5 @@ def _digest_shape(ctx, invert, threshold):
                 "hull_pts": hull_pts, "hull_area": hull_area, "hull_per": hull_per,
                 "silhouette": silhouette, "sym": sym, "es_p50": es_p50})
     return None, ctx
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

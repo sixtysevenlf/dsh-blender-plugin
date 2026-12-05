@@ -18,7 +18,7 @@ def qc_self_check() -> str:
     scale = _scale_bool(base, int(W * 1.15), int(H * 1.15))[:H, :W]
     scaled = _align_search(base, scale)
     m_ok = qc_metrics(base, base, same["iou"], same.get("inter"), same.get("union"))
-    return _j({"ok": True, "iou_self": round(float(same["iou"]), 4),
+    return _dump({"ok": True, "iou_self": round(float(same["iou"]), 4),
                "iou_shift12px": round(float(shifted["iou"]), 4),
                "iou_scale115": round(float(scaled["iou"]), 4),
                "self_metrics": m_ok,
@@ -139,7 +139,7 @@ def qc_compare_auto(ref_path, ref_box=None, render_path=None, label="qc", out_di
     out["iou"] = m["iou"]
     out["profile"] = {"ref": pa, "render": pb, "diff": m["profile_diff"]}
     out["render_px"] = m["render_px"]
-    return _j(out)
+    return _dump(out)
 
 def qc_robustness_check(ref_path, ref_box=None, render_path=None, dx=12, dy=-8, zoom=1.06, work=384):
     """鲁棒性自测：把渲染掩膜人为平移 + 缩放（模拟"构图/裁切/取景差异"），
@@ -165,7 +165,7 @@ def qc_robustness_check(ref_path, ref_box=None, render_path=None, dx=12, dy=-8, 
     direct = qc_metrics(rm, rp)
     searched = _align_search(rm, rp, work=work)
     sm = qc_metrics(searched["mask_ref"], searched["mask_render"], searched["iou"], searched.get("inter"), searched.get("union"))
-    return _j({"ok": True, "base_iou": round(float(a0["iou"]), 4),
+    return _dump({"ok": True, "base_iou": round(float(a0["iou"]), 4),
                "perturbed_direct_iou": direct["iou"], "perturbed_searched_iou": sm["iou"],
                "recovered": round(float(sm["iou"] - direct["iou"]), 4),
                "perturb": {"dx": dx, "dy": dy, "zoom": zoom}, "masks": {"ref": rinfo, "render": ninfo},
@@ -186,17 +186,17 @@ def qc_mask_sweep(ref_path, ref_box=None, render_path=None, sats=(0.10, 0.13, 0.
             iou, _i, _u = _iou_pair(fx["mask_ref"], fx["mask_render"])
             cells.append({"sat": float(s), "v": float(v), "iou": round(float(iou), 4)})
     if not cells:
-        return _j({"ok": False, "error": "扫描失败（图读不到或掩膜为空）"})
+        return _dump({"ok": False, "error": "扫描失败（图读不到或掩膜为空）"})
     ious = sorted(c["iou"] for c in cells)
     med = ious[len(ious) // 2]
     best = min(cells, key=lambda c: abs(c["iou"] - med))
-    return _j({"ok": True, "label": str(label), "cells": cells, "count": len(cells),
+    return _dump({"ok": True, "label": str(label), "cells": cells, "count": len(cells),
                "iou_min": ious[0], "iou_median": med, "iou_max": ious[-1],
                "spread": round(ious[-1] - ious[0], 4), "mask_used": best,
                "note": "区间 = 掩膜口径敏感度；报告应给 区间 + 推荐口径，不要只给一个数"})
 
 def qc_help():
-    return _j({
+    return _dump({
         "version": QC_VERSION,
         "ops": {"load": "load(path) → (srgb[h,w,3], alpha[h,w])（路径支持 //rel、/mnt/...、D:/...）",
                 "crop": "crop(arr, [x0,y0,x1,y1])", "mask": "mask(srgb, sat=0.13, v=0.74, fill=True)",
@@ -215,3 +215,4 @@ def qc_help():
 
 # ---------------------------------------------------------------- 内环 measure 预置
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

@@ -34,7 +34,7 @@ API 挂 K.dsh_sculpt_api；入口：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -413,7 +413,7 @@ def sculpt_scan(objects=None, scope="ACTIVE"):
             row["voxel_error"] = str(e)[:160]
         row["strokes_available"] = "numpy 位移笔刷（本模块）"
         rows.append(row)
-    return _j({"ok": True, "scope": str(scope or "ACTIVE").upper(), "count": len(rows), "objects": rows,
+    return _dump({"ok": True, "scope": str(scope or "ACTIVE").upper(), "count": len(rows), "objects": rows,
                "capability": {"scriptable_free": ["draw", "inflate", "pinch", "flatten", "smooth", "crease"],
                               "scriptable_gui_only": ["mesh_filter", "mask_from_cavity", "face_sets_init"],
                               "not_scriptable": ["sculpt.brush_stroke（5.2 RNA 拒绝 dict / 无法实例化 stroke 元素）"]},
@@ -483,7 +483,7 @@ def sculpt_setup(object=None, objects=None, mode="KEEP", voxel_size=None, levels
         rec["tris_after"] = _tris(ob.data)
         rec["ms"] = int((time.time() - t0) * 1000)
         out.append(rec)
-    return _j({"ok": True, "objects": out})
+    return _dump({"ok": True, "objects": out})
 
 
 def sculpt_apply(object=None, objects=None, strokes=None, use_mask=True):
@@ -502,7 +502,7 @@ def sculpt_apply(object=None, objects=None, strokes=None, use_mask=True):
             recs.append(_apply_one(ob, s, use_mask=bool(use_mask)))
         out.append({"object": ob.name, "strokes": recs,
                     "verts_after": len(ob.data.vertices), "tris_after": _tris(ob.data)})
-    return _j({"ok": True, "results": out,
+    return _dump({"ok": True, "results": out,
                "note": "位移写在基础网格上（不是 multires 层）；随后可 sculpt_filter 平滑、sculpt_remesh 重拓扑"})
 
 
@@ -527,7 +527,7 @@ def sculpt_filter(objects=None, scope="ACTIVE", type="SMOOTH", strength=0.3, ite
         if win:
             break
     if not (win and ar and reg):
-        return _j({"ok": False, "error": "没有 VIEW_3D 区域：mesh_filter 需要 GUI 视口上下文（无头 -b 不支持）",
+        return _dump({"ok": False, "error": "没有 VIEW_3D 区域：mesh_filter 需要 GUI 视口上下文（无头 -b 不支持）",
                    "hint": "改用 sculpt_apply（numpy 位移，无头可用）"})
     out = []
     for ob in obs:
@@ -559,7 +559,7 @@ def sculpt_filter(objects=None, scope="ACTIVE", type="SMOOTH", strength=0.3, ite
         out.append({"name": ob.name, "type": t, "iterations": it, "strength": st,
                     "op": rs[-1] if rs else None, "ms": int((time.time() - t0) * 1000),
                     "verts": len(ob.data.vertices)})
-    return _j({"ok": True, "objects": out})
+    return _dump({"ok": True, "objects": out})
 
 
 def sculpt_mask(objects=None, scope="ACTIVE", mode="sphere", center=None, radius=0.3, invert=False,
@@ -615,7 +615,7 @@ def sculpt_mask(objects=None, scope="ACTIVE", mode="sphere", center=None, radius
                 if win:
                     break
             if not (win and ar and reg):
-                return _j({"ok": False, "error": "%s 需要 GUI 3D 视口（无头 -b 不支持）" % m,
+                return _dump({"ok": False, "error": "%s 需要 GUI 3D 视口（无头 -b 不支持）" % m,
                            "hint": "无头里可用 mode=sphere/box 直接写 .sculpt_mask"})
             frm = ob.mode
             try:
@@ -640,7 +640,7 @@ def sculpt_mask(objects=None, scope="ACTIVE", mode="sphere", center=None, radius
             if mk is not None:
                 rec["coverage"] = round(float((mk > 0.05).mean()), 4)
         out.append(rec)
-    return _j({"ok": True, "objects": out,
+    return _dump({"ok": True, "objects": out,
                "note": "遮罩 = 后续 sculpt_apply 里 use_mask=true 时的乘子（masked 处不动）"})
 
 
@@ -672,7 +672,7 @@ def sculpt_remesh(objects=None, scope="ACTIVE", object=None, mode="VOXEL", voxel
         rec["tris_after"] = _tris(ob.data)
         rec["ms"] = int((time.time() - t0) * 1000)
         out.append(rec)
-    return _j({"ok": True, "objects": out,
+    return _dump({"ok": True, "objects": out,
                "note": "体素重构会丢 UV/材质槽权重（几何零损失但属性可能变）；改前 snapshot"})
 
 
@@ -704,9 +704,9 @@ def sculpt_selftest():
         ev["scan_ok"] = json.loads(sculpt_scan(objects=[ob.name]))["ok"]
         ok = bool(ev["apply_ok"] and ev["affected"] > 0 and ev["max_delta"] > 0 and ev["remesh_verts"] > 0
                   and ev["mask_coverage"] is not None)
-        return _j({"ok": ok, "evidence": ev})
+        return _dump({"ok": ok, "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         try:
             bpy.data.objects.remove(ob, do_unlink=True)
@@ -719,7 +719,7 @@ def sculpt_selftest():
 
 
 def sculpt_help():
-    return _j({
+    return _dump({
         "module": "sculpt.py", "version": SCULPT_VERSION,
         "ops": {
             "sculpt_scan": "只读：顶点/三角/尺寸/模式/修改器/遮罩覆盖/对称/体素预算（列入只读白名单）",
@@ -753,9 +753,9 @@ def sculpt_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -766,22 +766,22 @@ def sculpt_dispatch(op, args_json):
            "mask": sculpt_mask, "remesh": sculpt_remesh, "selftest": sculpt_selftest, "help": sculpt_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown sculpt op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown sculpt op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op,
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op,
                        "allowed": sorted(allowed), "hint": "参数名拼错会静默失效，所以这里直接报错"})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": sculpt_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": sculpt_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
 import sys as _sys
@@ -791,3 +791,5 @@ API = api({"version": SCULPT_VERSION, "dispatch": sculpt_dispatch,
                              "scan": sculpt_scan, "setup": sculpt_setup, "apply": sculpt_apply,
                              "filter": sculpt_filter, "mask": sculpt_mask, "remesh": sculpt_remesh,
                              "selftest": sculpt_selftest, "help": sculpt_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

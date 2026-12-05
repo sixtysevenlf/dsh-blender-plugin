@@ -12,7 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy, json, time
 from collections import defaultdict
@@ -64,7 +64,7 @@ def _dsh_perf_status_cycles():
     r = sc.render
     K = _kernel()
     saved = getattr(K, "dsh_perf_saved", None) if K else None
-    return _j({
+    return _dump({
         "version": PERF_VERSION,
         "engine": r.engine,
         "device": c.device,
@@ -116,7 +116,7 @@ def dsh_perf_apply(samples=1024, persistent=True, denoiser=None, denoise_gpu=Non
     r = sc.render
     K = _kernel()
     if K is None:
-        return _j({"ok": False, "err": "需要持久内核 K（走 blender_rt_* 通道）"})
+        return _dump({"ok": False, "err": "需要持久内核 K（走 blender_rt_* 通道）"})
     if getattr(K, "dsh_perf_saved", None) is None:
         K.dsh_perf_saved = _snap(sc)
     notes = []
@@ -143,7 +143,7 @@ def dsh_perf_apply(samples=1024, persistent=True, denoiser=None, denoise_gpu=Non
     out = json.loads(dsh_perf_status())
     out["ok"] = True
     out["notes"] = notes
-    return _j(out)
+    return _dump(out)
 
 
 def dsh_perf_revert():
@@ -153,7 +153,7 @@ def dsh_perf_revert():
     K = _kernel()
     saved = getattr(K, "dsh_perf_saved", None) if K else None
     if not saved:
-        return _j({"ok": False, "err": "没有保存过的快照（未 apply 过）"})
+        return _dump({"ok": False, "err": "没有保存过的快照（未 apply 过）"})
     r.use_persistent_data = saved["persistent"]
     c.denoiser = saved["denoiser"]
     try:
@@ -172,7 +172,7 @@ def dsh_perf_revert():
     out = json.loads(dsh_perf_status())
     out["ok"] = True
     out["reverted"] = True
-    return _j(out)
+    return _dump(out)
 
 
 def dsh_perf_analyze(pct=25, low=1, high=4, persistent_test=True):
@@ -210,11 +210,11 @@ def dsh_perf_analyze(pct=25, low=1, high=4, persistent_test=True):
             rec.append("persistent 后同采样数用时 %.3f s（对比 %.3f s）" % (warm_persist, th))
         obj = len(bpy.context.view_layer.objects)
         rec.append("当前对象数 %d；每 1000 对象约贡献 %.2f s 同步（按 1.4 ms/对象估）" % (obj, 1.4 * obj / 1000.0))
-        return _j({"ok": True, "steps": steps, "per_sample_s": round(per_sample, 4),
+        return _dump({"ok": True, "steps": steps, "per_sample_s": round(per_sample, 4),
                    "sync_est_s": round(sync_est, 3), "objects": obj, "recommendations": rec})
     except BaseException as e:
         import traceback
-        return _j({"ok": False, "err": str(e), "trace": traceback.format_exc(limit=3), "steps": steps})
+        return _dump({"ok": False, "err": str(e), "trace": traceback.format_exc(limit=3), "steps": steps})
     finally:
         r.resolution_percentage = snap["resolution_percentage"]
         c.samples = snap["samples"]
@@ -251,7 +251,7 @@ def dsh_opt_analyze():
     top = sorted([[len(v), v[0].users_collection[0].name if v[0].users_collection else "",
                    (v[0].data.materials[0].name if v[0].data.materials else ""), v[0].name[:28]] for v in cand],
                  reverse=True)[:10]
-    return _j({"ok": True, "objects": total, "groups": len(cand), "joinable": joinable,
+    return _dump({"ok": True, "objects": total, "groups": len(cand), "joinable": joinable,
                "objects_after": total - joinable + len(cand),
                "est_sync_save_s": round(max(0, joinable - len(cand)) * 1.4 / 1000.0, 3),
                "top_groups": top})
@@ -266,7 +266,7 @@ def dsh_opt_join(dry_run=True, save_before=None):
     mats_before = len(bpy.data.materials)
     before_objects = len(vl.objects)
     if dry_run:
-        return _j({"ok": True, "dry_run": True, "objects_before": before_objects,
+        return _dump({"ok": True, "dry_run": True, "objects_before": before_objects,
                    "groups": len(cand), "joinable": sum(len(v) for v in cand)})
     saved_path = None
     if save_before:
@@ -274,7 +274,7 @@ def dsh_opt_join(dry_run=True, save_before=None):
             bpy.ops.wm.save_as_mainfile(filepath=save_before, copy=True)
             saved_path = save_before
         except BaseException as e:
-            return _j({"ok": False, "err": "保存回退点失败: %s" % e})
+            return _dump({"ok": False, "err": "保存回退点失败: %s" % e})
     if bpy.context.mode != "OBJECT":
         try:
             bpy.ops.object.mode_set(mode="OBJECT")
@@ -302,7 +302,7 @@ def dsh_opt_join(dry_run=True, save_before=None):
             fails.append([target.name, str(e)[:80]])
     faces_after = sum(len(o.data.polygons) for o in vl.objects if o.type == "MESH")
     verts_after = sum(len(o.data.vertices) for o in vl.objects if o.type == "MESH")
-    return _j({"ok": True, "dry_run": False, "saved_before": saved_path,
+    return _dump({"ok": True, "dry_run": False, "saved_before": saved_path,
                "objects": [before_objects, len(vl.objects)],
                "faces": [faces_before, faces_after], "verts": [verts_before, verts_after],
                "materials": [mats_before, len(bpy.data.materials)],
@@ -310,7 +310,7 @@ def dsh_opt_join(dry_run=True, save_before=None):
 
 
 def dsh_perf_help():
-    return _j({
+    return _dump({
         "version": PERF_VERSION,
         "ops": {
             "status": "当前渲染设置 + 预设状态 + 保存的快照",
@@ -352,9 +352,9 @@ def dsh_perf_selftest():
         _checks = ["ops_present", "status_runs", "apply_runs", "revert_runs", "api_registered_by_module"]
         ok = all(ev.get(k) is True for k in _checks if k in ev)
         # api_registered_by_module 是硬判据：模块没注册 API 就直接判失败（v1.0.1 的教训）
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 def _dsh_perf_engine_mode():
@@ -469,3 +469,5 @@ API = api({"version": PERF_VERSION,
                    "opt_analyze": dsh_opt_analyze,
                    "opt_join": dsh_opt_join},
            "extra": {"selftest": dsh_perf_selftest}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
