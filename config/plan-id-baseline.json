@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-12-05T10:57:07.000Z",
+  "generatedAt": "2026-12-05T14:34:35.334Z",
   "mode": "warn",
   "totals": {
     "all": 1442,
@@ -456,7 +456,17 @@
       "exempt": 49,
       "residual": 0
     },
+    "tests/integration/js/contract/plan-ids-gates.test.ts": {
+      "count": 16,
+      "exempt": 16,
+      "residual": 0
+    },
     "tests/integration/js/tui-commands.test.ts": {
+      "count": 2,
+      "exempt": 2,
+      "residual": 0
+    },
+    "tests/integration/python/test_surface_fit_contract.py": {
       "count": 2,
       "exempt": 2,
       "residual": 0
@@ -466,19 +476,9 @@
       "exempt": 1,
       "residual": 0
     },
-    "tests/unit/js/contract/plan-ids-gates.test.ts": {
-      "count": 16,
-      "exempt": 16,
-      "residual": 0
-    },
     "tests/unit/js/contract/surface-fit.test.ts": {
       "count": 1,
       "exempt": 1,
-      "residual": 0
-    },
-    "tests/unit/python/test_surface_fit_contract.py": {
-      "count": 2,
-      "exempt": 2,
       "residual": 0
     }
   }

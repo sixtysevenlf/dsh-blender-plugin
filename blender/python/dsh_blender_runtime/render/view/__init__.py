@@ -94,19 +94,50 @@ __all__ = [
 
 # 模块级 API：宿主 K.api("render.view") 直接取。冷路径（kit 还没注入）退回普通 dict，
 # 这样 add-on 在暂停 / 未连接时也能 import 本包拿 capture。
+_VIEW_OPS = {
+    "capture": capture, "matrices": matrices_json,
+    "targets": targets, "selftest": selftest, "help": help,
+    "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+    # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+    "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+}
+
+
+def _view_dispatch(op, args=None):
+    """Explicit dispatch: the API table keeps its historical keys and answers help/selftest."""
+    import json
+    fn = _VIEW_OPS.get(str(op))
+    if fn is None:
+        return json.dumps({"ok": False, "error": "unknown render.view op: %s" % op}, ensure_ascii=False)
+    if isinstance(args, str):
+        try:
+            payload = json.loads(args) if args.strip() else {}
+        except Exception:
+            payload = {}
+    elif isinstance(args, dict):
+        payload = args
+    else:
+        payload = {}
+    try:
+        return fn(**(payload or {}))
+    except TypeError:
+        return fn()
+    except Exception as error:
+        return json.dumps({"ok": False, "error": "%s: %s" % (type(error).__name__, str(error)[:200])},
+                          ensure_ascii=False)
+
+
 api = _KIT.api  # 2.6 declaration factory
 API = api({
-    "version": VIEW_VERSION,
-    "ops": {
-        "capture": capture, "matrices": matrices_json,
-        "targets": targets, "selftest": selftest, "help": help,
-        "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
-        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
-        "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
-    },
+    "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
+    "targets": targets, "selftest": selftest, "help": help,
+    "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+    # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+    "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
     # v0.9.1 diagnostics / v0.9.4 阈值：私有名在 preload 隔离下不外泄，可复用项必须挂到 API 上
-    "extra": {"diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
-                              "objects_in_frame": _objects_in_frame,
-                              "empty_frame_note": _empty_frame_note,
-                              "empty_png_bytes": EMPTY_PNG_BYTES}},
+    "diagnostics": {"scene_bbox": _scene_bbox, "coverage": _coverage,
+                    "objects_in_frame": _objects_in_frame,
+                    "empty_frame_note": _empty_frame_note,
+                    "empty_png_bytes": EMPTY_PNG_BYTES},
+    "dispatch": _view_dispatch,
 })
