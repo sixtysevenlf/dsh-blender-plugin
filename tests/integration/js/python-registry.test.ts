@@ -1,7 +1,7 @@
 /**
  * 1.3 contract: the target address table is derived from one normative source,
- * the compat projection still reproduces the pre-refactor modules.json, and no
- * runtime reader consumes either projection yet.
+ * and the generated projection carries the module/domain/package metadata the
+ * runtime reads.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -83,9 +83,21 @@ describe('python registry projection', () => {
   it('renders 38 addresses, each mapped to the module in its target domain', () => {
     const addresses = targetAddresses(source)
     expect(Object.keys(addresses)).toHaveLength(38)
+    const packages = new Set(source.target.packages)
     expect(addressDoc).toEqual({
       version: 1,
       source: SOURCE,
+      domains: source.target.domains,
+      nonAddresses: source.target.nonAddresses,
+      packages: source.target.packages,
+      modules: Object.fromEntries(
+        Object.keys(source.modules)
+          .sort()
+          .map((name) => [
+            name,
+            { domain: source.modules[name].targetDomain, package: packages.has(name) },
+          ]),
+      ),
       addresses,
     })
     for (const [address, module] of Object.entries(addresses) as [string, string][]) {

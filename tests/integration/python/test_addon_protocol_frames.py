@@ -315,16 +315,6 @@ def _write(path: Path, text: str) -> None:
 def _make_package(root: Path) -> str:
     base = root / "dsh_blender_runtime"
     _write(base / "__init__.py", '"""synthetic dsh_blender_runtime."""\n__version__ = "0.0.0"\n')
-    _write(
-        base / "modules.json",
-        json.dumps(
-            {
-                "version": 1,
-                "domains": ["core"],
-                "modules": {"one": "core", "pkg": "core"},
-            }
-        ),
-    )
     _write(base / "core" / "one.py", '"""one."""\n__version__ = "1.0.0"\n')
     _write(base / "core" / "pkg" / "__init__.py", '"""pkg."""\n__version__ = "2.0.0"\n')
     return str(root)

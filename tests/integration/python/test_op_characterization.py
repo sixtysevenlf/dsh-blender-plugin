@@ -139,7 +139,12 @@ def _read_policy() -> tuple[set[str], set[str], set[str]]:
 
 
 def _modules() -> dict:
-    return _read_json(RUNTIME / "modules.json")
+    source = _read_json(ROOT / "contracts" / "source" / "python.json")
+    return {
+        "domains": source["target"]["domains"],
+        "nonAddresses": source["target"]["nonAddresses"],
+        "modules": {name: meta["targetDomain"] for name, meta in source["modules"].items()},
+    }
 
 
 def _legacy_address(name: str, domain: str) -> str:
@@ -796,7 +801,7 @@ def _capture() -> None:
                 "baseline_sha": baseline,
                 "capture_command": CAPTURE_COMMAND,
                 "modules": len(api_rows),
-                "legacy_address_source": "blender/python/dsh_blender_runtime/modules.json",
+                "legacy_address_source": "contracts/source/python.json",
             },
             "modules": api_rows,
         }

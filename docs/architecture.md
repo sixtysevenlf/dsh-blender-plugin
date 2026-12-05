@@ -271,7 +271,7 @@ a visible-coverage/median-depth approximation, reported as such, never a hidden-
 
 `blender/python/dsh_blender_runtime/animation/` is the sixth Python domain: a lazy `__init__.py`, the `animation/` package
 entry (`animation/__init__.py` exports `ANIMATION_VERSION`) and the `animation_impl/` package (common,
-plan, metrics, report, selftest, help, api). `blender/python/dsh_blender_runtime/modules.json` registers the module and `pyproject.toml` adds
+plan, metrics, report, selftest, help, api). `contracts/source/python.json` declares the module and `pyproject.toml` adds
 `animation` to the exhaustive import-linter layer, so the domain is a sibling of the other five with
 no cross-domain imports. `animation_report` samples the evaluated depsgraph frame by frame
 (`Object.matrix_world`, `PoseBone.matrix`) — never `Action.fcurves` — and restores
@@ -281,7 +281,7 @@ keyframed object/armature and removes it in `finally`; `animation_help` exposes 
 
 GUI routing lives in `contracts/source/dispatch.json` (`prefix: animation_`, `addr: animation.animation`,
 `preload: animation.animation`); `scripts/gen-routes.mjs` validates the address against
-`blender/python/dsh_blender_runtime/modules.json` and renders it, and `K.api("animation.animation")` imports
+`blender/python/dsh_blender_runtime/generated/registry.py` and renders it, and `K.api("animation.animation")` imports
 `dsh_blender_runtime.animation.animation` and returns its module-level `API` (the package `__init__` re-exports
 it from `animation_impl/api.py`). Session semantics are
 three-state: `animation_report` and `animation_help` are listed in `PLAN_SESSION_READ_OPS`, so the
@@ -317,7 +317,7 @@ Python code is grouped by domain, not by a flat file list:
 - animation: animation_report, animation_selftest, animation_help (evaluated-depsgraph sampling,
   root motion, joints, contacts, intersections, reference trajectories).
 
-`blender/python/dsh_blender_runtime/modules.json` is the only module registry. It maps public module names to a domain and
+`blender/python/dsh_blender_runtime/generated/registry.py` is the only module registry. It maps public module names to a domain and
 declares two exceptions by name: `nonAddresses` (loaders/guards with no module-level API) and `packages`
 (modules whose entry is `<domain>/<name>/__init__.py` instead of a single file). `runtime/paths/manifest.ts`,
 `offline_bootstrap.py`, `gen-py-versions.mjs`, and the layout tests read that registry; there is no second
@@ -432,7 +432,7 @@ These are the rules that protect the architecture:
   size exceptions live in config/exceptions.json (kind=file-budget, with reason/owner/reviewBy) and are
   checked by the exceptions gate row; the plan catalog data table runtime/catalog/data.generated.ts is the
   single registered one.
-- Every Python module is in modules.json; there are no flat shims and no second registry.
+- Every Python module is in `contracts/source/python.json`; there are no flat shims and no second registry.
 - No explicit any in foundation host/runtime files; type debt is a ledger, not a whole-file exemption.
 - Coverage floors are enforced by the coverage-check gate row; E2E scenario coverage is separate from line coverage.
 - Every behavioral change needs a failing test first and evidence in the pull request.
@@ -456,7 +456,7 @@ Python scope and import boundaries are enforced at three points:
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means
-  registering it in `blender/python/dsh_blender_runtime/modules.json` and in the layers contract; the exhaustive check fails
+  registering it in `contracts/source/python.json` and in the layers contract; the exhaustive check fails
   until both are updated. Do not add a per-file waiver: fix the import instead.
 
 TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:

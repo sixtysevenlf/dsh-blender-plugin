@@ -7,28 +7,30 @@ DOMAINS = ["kernel","workflow","geometry","assembly","render","export","animatio
 
 NON_ADDRESSES = ["engine","kit","offline_bootstrap","open3d_check","worker"]
 
+PACKAGES = ["animation","assembly","audit","blockout","contract","deliver","gate","imgtools","motion","qc","qc_render","surface","vehicle","view","visualreport"]
+
 PACKAGE_ROOT = "blender/python/dsh_blender_runtime"
 
 MODULES = {
     'animation.animation': {
         'module': 'animation',
         'domain': 'animation',
-        'file': 'animation/animation.py'
+        'file': 'animation/animation/__init__.py'
     },
     'assembly.assembly': {
         'module': 'assembly',
         'domain': 'assembly',
-        'file': 'assembly/assembly.py'
+        'file': 'assembly/assembly/__init__.py'
     },
     'workflow.audit': {
         'module': 'audit',
         'domain': 'workflow',
-        'file': 'workflow/audit.py'
+        'file': 'workflow/audit/__init__.py'
     },
     'geometry.blockout': {
         'module': 'blockout',
         'domain': 'geometry',
-        'file': 'geometry/blockout.py'
+        'file': 'geometry/blockout/__init__.py'
     },
     'render.calib': {
         'module': 'calib',
@@ -43,12 +45,12 @@ MODULES = {
     'workflow.contract': {
         'module': 'contract',
         'domain': 'workflow',
-        'file': 'workflow/contract.py'
+        'file': 'workflow/contract/__init__.py'
     },
     'export.deliver': {
         'module': 'deliver',
         'domain': 'export',
-        'file': 'export/deliver.py'
+        'file': 'export/deliver/__init__.py'
     },
     'kernel.engine': {
         'module': 'engine',
@@ -68,7 +70,7 @@ MODULES = {
     'workflow.gate': {
         'module': 'gate',
         'domain': 'workflow',
-        'file': 'workflow/gate.py'
+        'file': 'workflow/gate/__init__.py'
     },
     'geometry.generator': {
         'module': 'generator',
@@ -88,7 +90,7 @@ MODULES = {
     'render.imgtools': {
         'module': 'imgtools',
         'domain': 'render',
-        'file': 'render/imgtools.py'
+        'file': 'render/imgtools/__init__.py'
     },
     'kernel.kit': {
         'module': 'kit',
@@ -113,7 +115,7 @@ MODULES = {
     'animation.motion': {
         'module': 'motion',
         'domain': 'animation',
-        'file': 'animation/motion.py'
+        'file': 'animation/motion/__init__.py'
     },
     'kernel.offline_bootstrap': {
         'module': 'offline_bootstrap',
@@ -153,12 +155,12 @@ MODULES = {
     'render.qc': {
         'module': 'qc',
         'domain': 'render',
-        'file': 'render/qc.py'
+        'file': 'render/qc/__init__.py'
     },
     'render.qc_render': {
         'module': 'qc_render',
         'domain': 'render',
-        'file': 'render/qc_render.py'
+        'file': 'render/qc_render/__init__.py'
     },
     'render.render_guard': {
         'module': 'render_guard',
@@ -188,7 +190,7 @@ MODULES = {
     'geometry.surface': {
         'module': 'surface',
         'domain': 'geometry',
-        'file': 'geometry/surface.py'
+        'file': 'geometry/surface/__init__.py'
     },
     'geometry.sweep': {
         'module': 'sweep',
@@ -208,17 +210,17 @@ MODULES = {
     'assembly.vehicle': {
         'module': 'vehicle',
         'domain': 'assembly',
-        'file': 'assembly/vehicle.py'
+        'file': 'assembly/vehicle/__init__.py'
     },
     'render.view': {
         'module': 'view',
         'domain': 'render',
-        'file': 'render/view.py'
+        'file': 'render/view/__init__.py'
     },
     'render.visualreport': {
         'module': 'visualreport',
         'domain': 'render',
-        'file': 'render/visualreport.py'
+        'file': 'render/visualreport/__init__.py'
     },
     'kernel.worker': {
         'module': 'worker',

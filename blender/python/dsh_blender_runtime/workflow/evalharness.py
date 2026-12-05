@@ -43,7 +43,7 @@ SUITE_DEPS = {
     "assembly": {"required": ("assembly",), "optional": ("audit", "contract", "clearance", "gate")},
     "reference": {"required": ("imgtools",), "optional": ()},
 }
-# 3.1：短名 → modules.json 地址（K.api(addr) 取模块级 API，不再读 K.dsh_*_api）。
+# 3.1：短名 → 生成的地址（K.api(addr) 取模块级 API，不再读 K.dsh_*_api）。
 MODULE_ATTR = {"assembly": "assembly.assembly", "audit": "workflow.audit", "calib": "render.calib",
                "imgtools": "render.imgtools", "gate": "workflow.gate", "contract": "workflow.contract",
                "clearance": "assembly.clearance", "mesh_fix": "geometry.mesh_fix",

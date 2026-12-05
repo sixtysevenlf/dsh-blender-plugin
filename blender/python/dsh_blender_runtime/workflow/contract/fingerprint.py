@@ -134,7 +134,7 @@ def _demote_if_drifted(conn, cid):
 # ---------------------------------------------------------------- 证据
 
 def c_evidence(label, view=None, note="", objects=None, scope=None):
-    # 证据截图走 render.view（K.api 按 modules.json 地址取）。
+    # 证据截图走 render.view（K.api 按生成的地址表取）。
     K = _kernel()
     try:
         api = K.api("render.view")

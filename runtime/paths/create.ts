@@ -6,7 +6,7 @@
 import path from 'node:path'
 import { blenderPath } from '../config/platform.js'
 import type { Config } from '../config/types.js'
-import { pyAddressNames, pyModuleNames, type PyModuleManifest } from './manifest.js'
+import { PY_MANIFEST, pyAddressNames, pyModuleNames, type PyModuleManifest } from './manifest.js'
 
 export interface PyModuleEntry {
   /** Manifest key relative to dsh_blender_runtime/: <domain>/<name>.py or <domain>/<name>/__init__.py. */
@@ -158,7 +158,7 @@ function makePyModuleEntry(
       throw new Error(
         '未知的 runtime Python 模块：' +
           normalized +
-          '（modules.json 未登记；可用：' +
+          '（生成的地址表未登记；可用：' +
           names.join(', ') +
           '）',
       )
@@ -169,7 +169,7 @@ function makePyModuleEntry(
         throw new Error(
           'Python 模块 ' +
             normalized +
-            ' 在 modules.json 里声明为包，但缺少 ' +
+            ' 在生成的地址表里声明为包，但缺少 ' +
             packaged +
             '（应含入口 __init__.py）',
         )
@@ -182,7 +182,7 @@ function makePyModuleEntry(
           normalized +
           ' 缺少入口 ' +
           file +
-          '（包形态须在 modules.json 的 packages 里声明）',
+          '（包形态须在生成的地址表中声明为 package）',
       )
     return { key: domain + '/' + normalized + '.py', file }
   }
@@ -197,14 +197,13 @@ export function createPaths(input: {
   isWsl: boolean
   distro: string
   hasWindowsMount?: boolean
-  manifest: PyModuleManifest
+  manifest?: PyModuleManifest
   exists?: (p: string) => boolean
 }): RuntimePaths {
   const platform = input.platform || process.platform
   const exists = input.exists || (() => true)
-  const names = pyModuleNames(input.manifest)
-
-  const pyModuleEntry = makePyModuleEntry(input.manifest, input.pyRoot, exists)
+  const manifest = input.manifest || PY_MANIFEST
+  const pyModuleEntry = makePyModuleEntry(manifest, input.pyRoot, exists)
 
   const pyModuleFile = (name: unknown): string => pyModuleEntry(name).file
   const pyModuleExists = (name: unknown): boolean => {
@@ -226,11 +225,11 @@ export function createPaths(input: {
   }
   const result: RuntimePaths = {
     PY_ROOT: input.pyRoot,
-    PY_DOMAINS: input.manifest.domains,
-    PY_ADDRESSES: pyAddressNames(input.manifest),
-    PY_NON_ADDRESSES: input.manifest.nonAddresses,
-    PY_MODULE_DOMAIN: input.manifest.modules,
-    PY_PACKAGES: input.manifest.packages,
+    PY_DOMAINS: manifest.domains,
+    PY_ADDRESSES: pyAddressNames(manifest),
+    PY_NON_ADDRESSES: manifest.nonAddresses,
+    PY_MODULE_DOMAIN: manifest.modules,
+    PY_PACKAGES: manifest.packages,
     PATHS: paths,
     ADDRESS: { host: input.config.addonHost, port: input.config.addonPort },
     toBlenderPath: (p: string): string =>
@@ -260,7 +259,7 @@ export function createPaths(input: {
     },
     pyModuleEntry,
     pyModuleFile,
-    pyModuleNames: () => names,
+    pyModuleNames: () => pyModuleNames(manifest),
     pyModuleExists,
   } as RuntimePaths
   for (const [exportName, moduleName] of MODULE_PATHS) {

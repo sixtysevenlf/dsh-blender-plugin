@@ -24,7 +24,7 @@ class DshMigratedApi(AttributeError):
 def message(name):
     return (
         "K.%s 已在 3.1 移除：模块 API 改成模块级 API + 访问器。"
-        '改用 K.api("<domain>.<module>")，地址见 blender/python/dsh_blender_runtime/modules.json；'
+        '改用 K.api("<domain>.<module>")，地址见 blender/python/dsh_blender_runtime/generated/registry.py；'
         '例如 K.api("render.qc")["dispatch"](op, args_json)。旧脚本迁移见 MIGRATIONS.md。' % name
     )
 

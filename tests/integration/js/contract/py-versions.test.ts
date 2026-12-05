@@ -11,19 +11,22 @@ import {
 
 const ROOT = path.resolve(__dirname, '../../../..')
 
-/** A minimal package root: modules.json + one module + one package module. */
+/** A minimal package root: python.json + one module + one package module. */
 function seedTree(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'py-versions-'))
   const pkg = path.join(dir, 'blender', 'python', 'dsh_blender_runtime')
   fs.mkdirSync(path.join(pkg, 'core'), { recursive: true })
   fs.mkdirSync(path.join(pkg, 'render', 'pkgmod'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'contracts', 'source'), { recursive: true })
   fs.writeFileSync(
-    path.join(pkg, 'modules.json'),
+    path.join(dir, 'contracts', 'source', 'python.json'),
     JSON.stringify({
       version: 1,
-      domains: ['core', 'render'],
-      modules: { one: 'core', pkgmod: 'render' },
-      packages: ['pkgmod'],
+      target: { domains: ['core', 'render'], nonAddresses: [], packages: ['pkgmod'] },
+      modules: {
+        one: { targetDomain: 'core' },
+        pkgmod: { targetDomain: 'render' },
+      },
     }),
   )
   fs.writeFileSync(path.join(pkg, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
@@ -85,9 +88,9 @@ describe('config/py-versions.json freeze', () => {
       path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'core', 'two.py'),
       '__version__ = "1.0.0"\n',
     )
-    const modulesFile = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'modules.json')
+    const modulesFile = path.join(root, 'contracts', 'source', 'python.json')
     const manifest = JSON.parse(fs.readFileSync(modulesFile, 'utf8'))
-    manifest.modules.two = 'core'
+    manifest.modules.two = { targetDomain: 'core' }
     fs.writeFileSync(modulesFile, JSON.stringify(manifest))
     expect(checkVersions(root)).toContain(
       'two: unregistered module — run `node scripts/gen-py-versions.mjs`',
@@ -102,46 +105,27 @@ describe('config/py-versions.json freeze', () => {
     expect(() => checkVersions(root)).toThrow(/core\/two.py has no module-level __version__/)
   })
 
-  it('keeps the committed freeze consistent with modules.json', () => {
+  it('keeps the committed freeze consistent with python.json', () => {
     const committed = JSON.parse(fs.readFileSync(path.join(ROOT, VERSIONS_FILE), 'utf8'))
     const manifest = JSON.parse(
-      fs.readFileSync(
-        path.join(ROOT, 'blender', 'python', 'dsh_blender_runtime', 'modules.json'),
-        'utf8',
-      ),
+      fs.readFileSync(path.join(ROOT, 'contracts', 'source', 'python.json'), 'utf8'),
     )
     expect(Object.keys(committed.modules).sort()).toEqual(Object.keys(manifest.modules).sort())
     for (const [name, entry] of Object.entries(
       committed.modules as Record<string, { sha256: string }>,
     )) {
-      const file = fs.existsSync(
-        path.join(
-          ROOT,
-          'blender',
-          'python',
-          'dsh_blender_runtime',
-          manifest.modules[name],
-          name + '.py',
-        ),
+      const domain = manifest.modules[name].targetDomain
+      const file = path.join(ROOT, 'blender', 'python', 'dsh_blender_runtime', domain, name + '.py')
+      const pkg = path.join(
+        ROOT,
+        'blender',
+        'python',
+        'dsh_blender_runtime',
+        domain,
+        name,
+        '__init__.py',
       )
-        ? path.join(
-            ROOT,
-            'blender',
-            'python',
-            'dsh_blender_runtime',
-            manifest.modules[name],
-            name + '.py',
-          )
-        : path.join(
-            ROOT,
-            'blender',
-            'python',
-            'dsh_blender_runtime',
-            manifest.modules[name],
-            name,
-            '__init__.py',
-          )
-      expect(entryDigest(file)).toBe(entry.sha256)
+      expect(entryDigest(fs.existsSync(file) ? file : pkg)).toBe(entry.sha256)
     }
   })
 })

@@ -28,7 +28,7 @@ export function buildHeadlessPreload(opts: HeadlessOpts, deps: HeadlessDeps): He
   for (const m of mods) {
     const addr = String(m).trim()
     if (!addr) continue
-    // 地址（"render.qc"）：按 modules.json 校验，生成 sys.path + import 一行
+    // 地址（"render.qc"）：按生成的地址表校验，生成 sys.path + import 一行
     pre += deps.pyImportExpr(addr) + String.fromCharCode(10)
   }
   return { mods, pre, shotsSpec, shotsWanted }

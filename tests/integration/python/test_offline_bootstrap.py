@@ -9,7 +9,7 @@ _num(v, name, ...) and asm_export raised TypeError).
 Defect 2 (the flat runtime directory hosting the real uv_tools.py / generator.py
 was not on the module search path) was fixed by the manifest and is now
 moot: both modules now live in geometry and every flat file is gone, so the
-bootstrap resolves modules only through blender/python/dsh_blender_runtime/modules.json.
+bootstrap resolves modules only through blender/python/dsh_blender_runtime/generated/registry.py.
 
 These tests are static / import-only; the real Blender run is covered by
 tests/e2e/blender and the E2E job.
@@ -57,8 +57,8 @@ def test_domain_lookup_is_registry_only():
     assert bootstrap._find_module("dry_run", bootstrap.RT) is None
 
 
-def test_manifest_is_primary_registry():
-    """modules.json（唯一映射源）决定路径；扁平 fallback 已删除。"""
+def test_generated_registry_is_primary_registry():
+    """generated/registry.py（唯一映射源）决定路径；扁平 fallback 已删除。"""
     bootstrap = _load_bootstrap()
     modules = bootstrap._load_manifest(bootstrap.RT)
     assert modules is not None

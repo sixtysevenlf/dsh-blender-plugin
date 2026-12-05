@@ -24,7 +24,6 @@ import re
 import sys
 
 PACKAGE_DIR_NAME = "dsh_blender_runtime"
-MANIFEST_ROOT_KEY = "modules.json"
 VERSION_RE = re.compile(r'^__version__\s*=\s*["\']([^"\'\s]+)["\']\s*$', re.MULTILINE)
 _DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
@@ -56,9 +55,8 @@ def module_entries(root):
     """[(key, path)] — every shipped ``.py`` file under the package root.
 
     Keys are relative to ``dsh_blender_runtime`` with ``/`` separators. The
-    walker deliberately has no modules.json root key: the manifest describes the
-    shipped tree, not the retired registry file. Bytecode and cache directories
-    never enter the set.
+    walker describes the shipped tree, not a registry file. Bytecode and cache
+    directories never enter the set.
     """
     base = package_dir(root)
     entries = []

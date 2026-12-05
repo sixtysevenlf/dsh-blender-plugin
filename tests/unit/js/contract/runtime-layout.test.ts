@@ -4,13 +4,11 @@ import path from 'node:path'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
 import { testConfig } from '../../../helpers/config.js'
 import { createPaths } from '../../../../runtime/paths/create.js'
-import { readPyManifest } from '../../../../runtime/paths/manifest.js'
 
 const RUNTIME = createRuntimeEnv()
 const { pyModuleFile, pyModuleNames, PY_DOMAINS } = RUNTIME.paths
 
 function shaped(isWsl: boolean, platform: NodeJS.Platform) {
-  const manifest = readPyManifest(manifestJson)
   return createPaths({
     pyRoot: RUNTIME.paths.PY_ROOT,
     config: testConfig({
@@ -22,25 +20,18 @@ function shaped(isWsl: boolean, platform: NodeJS.Platform) {
     platform,
     isWsl,
     distro: 'Ubuntu',
-    manifest,
     exists: fs.existsSync,
   })
 }
 import { pkgPath } from '../../../helpers/pkg'
+import { PY_MODULES } from '../../../../shared/protocol/addresses.generated'
 
-// 唯一映射源 blender/python/dsh_blender_runtime/modules.json；这里不再维护第二份硬编码清单。
-const manifestJson = JSON.parse(
-  fs.readFileSync(pkgPath('blender', 'python', 'dsh_blender_runtime', 'modules.json'), 'utf8'),
-)
-const manifest = manifestJson as {
-  version: number
-  domains: string[]
-  modules: Record<string, string>
-}
+// The generated address projection is the only module map; tests read the same
+// constants as the runtime instead of a second manifest.
 const DOMAINS: Record<string, string[]> = Object.fromEntries(
-  manifest.domains.map((d) => [
+  ['kernel', 'workflow', 'geometry', 'assembly', 'render', 'export', 'animation'].map((d) => [
     d,
-    Object.keys(manifest.modules).filter((n) => manifest.modules[n] === d),
+    Object.keys(PY_MODULES).filter((n) => PY_MODULES[n as keyof typeof PY_MODULES].domain === d),
   ]),
 )
 const ALL = Object.values(DOMAINS).flat()
@@ -93,7 +84,7 @@ describe('runtime domain package layout', () => {
   })
 
   it('maps every module name to a real file inside its domain package', () => {
-    expect(pyModuleNames().length).toBe(Object.keys(manifest.modules).length)
+    expect(pyModuleNames().length).toBe(Object.keys(PY_MODULES).length)
     expect(pyModuleNames().sort()).toEqual(ALL.sort())
     for (const n of ALL) expect(fs.existsSync(pyModuleFile(n))).toBe(true)
     expect(pyModuleFile('generator')).toBe(
@@ -116,9 +107,8 @@ describe('runtime domain package layout', () => {
     expect(fs.readdirSync(pkgPath('blender', 'python'))).toEqual(['dsh_blender_runtime'])
   })
 
-  it('reads the Python module registry from modules.json only', () => {
-    expect(manifest.version).toBeGreaterThanOrEqual(1)
-    expect(manifest.domains).toEqual([
+  it('reads the generated Python module registry', () => {
+    expect(PY_DOMAINS).toEqual([
       'kernel',
       'workflow',
       'geometry',
@@ -127,10 +117,9 @@ describe('runtime domain package layout', () => {
       'export',
       'animation',
     ])
-    expect(PY_DOMAINS).toEqual(manifest.domains)
-    expect(pyModuleNames().sort()).toEqual(Object.keys(manifest.modules).sort())
-    for (const [n, dom] of Object.entries(manifest.modules)) {
-      expect(manifest.domains.includes(dom)).toBe(true)
+    expect(pyModuleNames().sort()).toEqual(Object.keys(PY_MODULES).sort())
+    for (const [n, meta] of Object.entries(PY_MODULES)) {
+      expect(PY_DOMAINS.includes(meta.domain)).toBe(true)
       expect(fs.existsSync(pyModuleFile(n))).toBe(true)
     }
   })

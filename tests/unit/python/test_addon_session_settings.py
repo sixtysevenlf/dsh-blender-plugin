@@ -52,16 +52,6 @@ def _make_package(root, one_version="1.0.0", pkg_version="2.0.0"):
     """A minimal ``<root>/dsh_blender_runtime`` tree with both entry forms."""
     base = root / "dsh_blender_runtime"
     _write(base / "__init__.py", '"""synthetic dsh_blender_runtime."""\n__version__ = "0.0.0"\n')
-    _write(
-        base / "modules.json",
-        json.dumps(
-            {
-                "version": 1,
-                "domains": ["core"],
-                "modules": {"one": "core", "pkg": "core"},
-            }
-        ),
-    )
     _write(base / "core" / "one.py", '"""one."""\n__version__ = "%s"\n' % one_version)
     _write(base / "core" / "pkg" / "__init__.py", '"""pkg."""\n__version__ = "%s"\n' % pkg_version)
     return root

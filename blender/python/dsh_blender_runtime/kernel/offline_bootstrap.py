@@ -16,15 +16,14 @@
     print(veh("spec", {"type": "sports"}))
 
 约定：模块地址（<domain>.<module>，如 "assembly.vehicle"）与在线 preload 同一套语义；
-      boot 先把包根（<插件>/py）插进 sys.path，再按 modules.json 正常 import ——
+      boot 先把包根（<插件>/py）插进 sys.path，再按生成的地址表正常 import ——
       模块级 `API` 由 `K.api(addr)` 取，与在线路径**同一个契约**（3.1 起没有 K.dsh_<name>_api）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.1"
+__version__ = "1.1.2"
 
 import importlib
-import json
 import os
 import sys
 import types
@@ -66,105 +65,58 @@ def _package_root(rt):
     return rt
 
 
-def _manifest_file(rt):
-    """blender/python/dsh_blender_runtime/modules.json 是模块名→真实文件的唯一清单。"""
+def _load_registry(rt):
+    """Load the generated module registry (single source: contracts/source/python.json)."""
     root = _package_root(rt)
-    for p in (os.path.join(root, "dsh_blender_runtime", "modules.json"), os.path.join(root, "modules.json")):
-        if os.path.isfile(p):
-            return p
-    return None
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from dsh_blender_runtime.generated import registry
+
+    return registry
 
 
 def _load_packages(rt):
-    """modules.json 的 packages：以包形态落盘的模块名；缺失时按单文件处理。"""
-    path = _manifest_file(rt)
-    if path is None:
-        return []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            raw = json.load(fh)
-    except (OSError, ValueError):
-        return []
-    names = raw.get("packages") if isinstance(raw, dict) else None
-    return [str(n) for n in names] if isinstance(names, list) else []
+    """Modules stored as packages (`<name>/__init__.py`) in the generated registry."""
+    return list(_load_registry(rt).PACKAGES)
 
 
 def _load_manifest(rt):
-    """读模块清单；没有清单或清单损坏时返回 None（现在不再回退扁平目录扫描）。"""
-    path = _manifest_file(rt)
-    if path is None:
-        return None
-    try:
-        with open(path, encoding="utf-8") as fh:
-            raw = json.load(fh)
-    except (OSError, ValueError):
-        return None
-    modules = raw.get("modules") if isinstance(raw, dict) else None
-    if not isinstance(modules, dict) or not modules:
-        return None
-    return {str(k): str(v) for k, v in modules.items()}
+    """Registry projection: {module name: target domain}."""
+    return {
+        entry["module"]: entry["domain"]
+        for entry in _load_registry(rt).MODULES.values()
+    }
 
 
 def _module_dirs(rt):
-    """领域包目录列表（现在只用于错误信息；模块解析以 modules.json 为准）。"""
+    """Domain package directories (used for readable resolution errors)."""
     root = _package_root(rt)
     return [os.path.join(root, "dsh_blender_runtime", d) for d in _DOMAINS]
 
 
 def _find_module(name, rt):
-    """按模块名找入口：单文件 `<name>.py` 或包 `<name>/__init__.py`，只查 modules.json。
-
-    清单把模块名映射到领域名（core/geometry/...）；未登记、领域非法或文件缺失都返回
-    None，由调用方报出带模块目录的可读错误。
-    """
+    """Resolve a module entry from the generated registry (file or package)."""
     n = str(name or "").strip()
     if not n or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" for ch in n):
         return None
-    manifest = _load_manifest(rt)
-    if manifest is None or n not in manifest:
-        return None
-    domain = manifest[n]
-    if domain not in _DOMAINS:
-        return None
-    base = os.path.join(_package_root(rt), "dsh_blender_runtime", domain)
-    if n in _load_packages(rt):
-        packaged = os.path.join(base, n, "__init__.py")
-        return packaged if os.path.isfile(packaged) else None
-    declared = os.path.join(base, n + ".py")
-    return declared if os.path.isfile(declared) else None
-
-
-RT = _find_rt()
-
-
-def _exec(path, ns, label):
-    if not os.path.exists(path):
-        raise RuntimeError("找不到模块文件：%s（%s）" % (path, label))
-    src = open(path, encoding="utf-8").read()
-    exec(compile(src, path, "exec"), ns)
-
-
-def _load_modules(rt):
-    """modules.json 的 {模块名: 领域}；缺失/损坏返回 None（调用方报可读错误）。"""
-    return _load_manifest(rt)
+    registry = _load_registry(rt)
+    for entry in registry.MODULES.values():
+        if entry["module"] != n:
+            continue
+        path = os.path.join(
+            _package_root(rt), "dsh_blender_runtime", *entry["file"].split("/")
+        )
+        return path if os.path.isfile(path) else None
+    return None
 
 
 def _non_addresses(rt):
-    path = _manifest_file(rt)
-    if path is None:
-        return set()
-    try:
-        with open(path, encoding="utf-8") as fh:
-            raw = json.load(fh)
-    except (OSError, ValueError):
-        return set()
-    names = raw.get("nonAddresses") if isinstance(raw, dict) else None
-    return {str(n) for n in names} if isinstance(names, list) else set()
+    return set(_load_registry(rt).NON_ADDRESSES)
 
 
 def _resolve_address(name, rt):
-    """短名（"vehicle"）或地址（"assembly.vehicle"）→ 地址；未登记返回 None。"""
-    modules = _load_modules(rt) or {}
+    """Short name ("vehicle") or address ("assembly.vehicle") -> address; unknown -> None."""
+    modules = _load_manifest(rt)
     non = _non_addresses(rt)
     raw = str(name or "").strip()
     if not raw:
@@ -178,8 +130,23 @@ def _resolve_address(name, rt):
     return domain + "." + raw if domain else None
 
 
+RT = _find_rt()
+
+
+def _exec(path, ns, label):
+    if not os.path.exists(path):
+        raise RuntimeError("找不到模块文件：%s（%s）" % (path, label))
+    src = open(path, encoding="utf-8").read()
+    exec(compile(src, path, "exec"), ns)
+
+
+def _load_modules(rt):
+    """Generated registry projection: {module name: domain}."""
+    return _load_manifest(rt)
+
+
 def _install_api(K):
-    """给内核挂 K.api(addr)：按 modules.json 校验地址并返回模块级 API（与 TS bootstrap 同口径）。"""
+    """给内核挂 K.api(addr)：按生成的模块地址表校验地址并返回模块级 API（与 TS bootstrap 同口径）。"""
     if getattr(K, "api", None) is not None:
         return K.api
 
@@ -227,7 +194,7 @@ def boot(modules=(), runtime_dir=None):
     """建内核 → 注入 kit → 把包根放上 sys.path → 按地址 import 模块。
 
     modules 里可以写地址（"assembly.vehicle"）或短名（"vehicle"），都会按
-    modules.json 校验；runtime_dir 可传包根（<插件>/py）或 core 目录本身。
+    生成的模块地址表校验；runtime_dir 可传包根（<插件>/py）或 core 目录本身。
     返回命名空间（含 K、api 与每个模块的公开名）。
     """
     rt = runtime_dir or RT
@@ -264,7 +231,7 @@ def boot(modules=(), runtime_dir=None):
     def kapi(name):
         addr = _resolve_address(name, rt)
         if addr is None:
-            raise RuntimeError("模块 %r 不在 modules.json 里（用 boot([...]) 带上它）" % (name,))
+            raise RuntimeError("模块 %r 不在生成的模块地址表里（用 boot([...]) 带上它）" % (name,))
         return K.api(addr)
 
     ns["kapi"] = kapi

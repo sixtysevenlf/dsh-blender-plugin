@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""blender/python/dsh_blender_runtime/modules.json is the single Python module registry.
+"""generated/registry.py is the single Python module registry.
 
-Consumed by runtime/paths.ts (injection), blender/python/dsh_blender_runtime/core/offline_bootstrap.py
-(offline escape hatch) and the layout contract tests. No second hard-coded
-table may survive; every entry must point at a real file under
+Consumed by runtime/paths/manifest.ts (injection), kernel/offline_bootstrap.py
+(offline escape hatch), kernel/boot.py and the layout contract tests. No second
+hard-coded table may survive; every entry must point at a real file under
 blender/python/dsh_blender_runtime/<domain>/. The flat runtime/*.py fallback is gone.
 """
 import hashlib
@@ -18,16 +18,21 @@ RT = os.path.join(ROOT, "runtime")
 PACKAGE_ROOT = os.path.join(ROOT, "blender", "python")
 PY = os.path.join(PACKAGE_ROOT, "dsh_blender_runtime")
 
-with open(os.path.join(PY, "modules.json"), encoding="utf-8") as _fh:
-    MANIFEST = json.load(_fh)
+sys.path.insert(0, PACKAGE_ROOT)
+from dsh_blender_runtime.generated import registry  # noqa: E402
 
+MODULES = {entry["module"]: entry["domain"] for entry in registry.MODULES.values()}
+PACKAGES = set(registry.PACKAGES)
 VERSION_RE = re.compile(r"^__version__\s*=\s*[\"']([^\"'\s]+)[\"']\s*$", re.MULTILINE)
 
 
 def _entry_digest(path):
     """Mirror scripts/gen-py-versions.mjs: package entries digest every .py file."""
+    def digest(data):
+        return hashlib.sha256(data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
+
     if os.path.basename(path) != "__init__.py":
-        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+        return digest(open(path, "rb").read())
     base = os.path.dirname(path)
     files = []
     for root, dirs, names in os.walk(base):
@@ -39,36 +44,42 @@ def _entry_digest(path):
         rel = os.path.relpath(full, base).replace(os.sep, "/")
         digest.update(rel.encode("utf-8"))
         digest.update(b"\0")
-        digest.update(open(full, "rb").read())
+        digest.update(open(full, "rb").read().replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
         digest.update(b"\0")
     return digest.hexdigest()
 
 
-def _entry(name, dom):
-    """modules.json declares the form: `packages` are `<name>/__init__.py`, the rest are files."""
-    if name in MANIFEST.get("packages", []):
+def _entry(name):
+    """The generated registry declares package form and the target file."""
+    dom = MODULES[name]
+    if name in PACKAGES:
         return os.path.join(PY, dom, name, "__init__.py")
     return os.path.join(PY, dom, name + ".py")
 
 
 def test_schema_and_domains():
-    assert MANIFEST["version"] == 1
-    assert MANIFEST["domains"] == ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"]
-    modules = MANIFEST["modules"]
-    assert isinstance(modules, dict) and len(modules) == 43
-    for name, dom in modules.items():
+    assert registry.DOMAINS == [
+        "kernel",
+        "workflow",
+        "geometry",
+        "assembly",
+        "render",
+        "export",
+        "animation",
+    ]
+    assert len(MODULES) == 43
+    for name, dom in MODULES.items():
         assert name.isidentifier(), name
-        assert dom in MANIFEST["domains"], (name, dom)
-    packages = MANIFEST.get("packages", [])
-    assert packages == sorted(packages)
-    assert set(packages) <= set(modules)
-    assert "generator" in modules and "uv_tools" in modules
-    assert modules["generator"] == modules["uv_tools"] == "geometry"
+        assert dom in registry.DOMAINS, (name, dom)
+    assert registry.PACKAGES == sorted(registry.PACKAGES)
+    assert PACKAGES <= set(MODULES)
+    assert "generator" in MODULES and "uv_tools" in MODULES
+    assert MODULES["generator"] == MODULES["uv_tools"] == "geometry"
 
 
 def test_registry_matches_domain_directories():
-    for dom in MANIFEST["domains"]:
-        expected = {n for n, d in MANIFEST["modules"].items() if d == dom}
+    for dom in registry.DOMAINS:
+        expected = {n for n, d in MODULES.items() if d == dom}
         present = set()
         for entry in os.listdir(os.path.join(PY, dom)):
             full = os.path.join(PY, dom, entry)
@@ -91,8 +102,8 @@ def test_registry_matches_domain_directories():
 
 def test_every_module_exports_version_and_api():
     """A module (file or package) owns a `__version__` and a module-level `API`."""
-    for name, dom in MANIFEST["modules"].items():
-        entry = _entry(name, dom)
+    for name in MODULES:
+        entry = _entry(name)
         with open(entry, encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
         assigned = set()
@@ -102,35 +113,35 @@ def test_every_module_exports_version_and_api():
             elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                 assigned.add(node.target.id)
             elif isinstance(node, ast.ImportFrom):
-                # 包形态：`from ..<name>_impl.<file> import API`（4.4 之后 facade 是一层包）。
+                # Package form: `from ..<name>_impl.<file> import API` (4.4 facade package).
                 assigned.update(a.asname or a.name for a in node.names)
         assert "__version__" in assigned, entry
-        if name not in MANIFEST["nonAddresses"]:
+        if name not in registry.NON_ADDRESSES:
             assert "API" in assigned, entry
 
 
 def test_every_registered_module_file_exists():
-    for name, dom in MANIFEST["modules"].items():
-        p = _entry(name, dom)
+    for name in MODULES:
+        p = _entry(name)
         assert os.path.isfile(p), p
 
 
 def test_paths_ts_has_no_second_table():
-    with open(os.path.join(RT, "app-context.ts"), encoding="utf-8") as fh:
+    with open(os.path.join(RT, "paths", "manifest.ts"), encoding="utf-8") as fh:
         src = fh.read()
-    assert "'dsh_blender_runtime', 'modules.json'" in src
+    assert "addresses.generated" in src
+    assert "modules.json" not in src
     assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in src
     assert "d === '.'" not in src
 
 
-def test_offline_bootstrap_prefers_manifest():
+def test_offline_bootstrap_uses_generated_registry():
     sys.path.insert(0, PACKAGE_ROOT)
     from dsh_blender_runtime.kernel import offline_bootstrap as ob
     modules = ob._load_manifest(PACKAGE_ROOT)
-    assert modules == MANIFEST["modules"]
-    for name, dom in list(modules.items())[:8]:
-        expected = _entry(name, dom)
-        assert ob._find_module(name, PACKAGE_ROOT) == expected
+    assert modules == MODULES
+    for name in list(modules)[:8]:
+        assert ob._find_module(name, PACKAGE_ROOT) == _entry(name)
     for name in ("generator", "uv_tools"):
         assert ob._find_module(name, PACKAGE_ROOT) == os.path.join(PY, "geometry", name + ".py")
     assert ob._find_module("../evil", PACKAGE_ROOT) is None
@@ -141,9 +152,9 @@ def test_every_registered_module_declares_a_frozen_version():
     with open(os.path.join(ROOT, "config", "py-versions.json"), encoding="utf-8") as fh:
         frozen = json.load(fh)
     assert frozen["version"] == 1
-    assert sorted(frozen["modules"]) == sorted(MANIFEST["modules"])
-    for name, dom in MANIFEST["modules"].items():
-        entry = _entry(name, dom)
+    assert sorted(frozen["modules"]) == sorted(MODULES)
+    for name in MODULES:
+        entry = _entry(name)
         assert os.path.isfile(entry), entry
         source = open(entry, encoding="utf-8").read()
         match = VERSION_RE.search(source)

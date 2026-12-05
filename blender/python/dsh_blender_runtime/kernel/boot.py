@@ -10,7 +10,6 @@ this file's path and sha256, and the fixed prefix imports this module.
 from __future__ import annotations
 
 import json as _json
-import os as _os
 import sys as _sys
 import types as _types
 
@@ -108,22 +107,14 @@ def _api_index(K):
     idx = getattr(K, "_dsh_api_index", None)
     if idx is not None:
         return idx
-    root = K.paths.runtime_dir
-    if not root:
-        raise RuntimeError(
-            "K.paths.runtime_dir 未注入：无法定位 blender/python/dsh_blender_runtime/modules.json；"
-            "重连或重启 Blender 后再试"
-        )
-    path = _os.path.join(root, "dsh_blender_runtime", "modules.json")
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            man = _json.load(f)
-    except OSError as e:
-        raise RuntimeError(
-            "读不到模块地址表 %s：%s（确认 <plugin>/blender/python/dsh_blender_runtime 完整）" % (path, e)
-        )
-    mods = dict(man.get("modules") or {})
-    idx = (mods, tuple(man.get("nonAddresses") or ()), path)
+    from dsh_blender_runtime.generated import registry
+
+    mods = {entry["module"]: entry["domain"] for entry in registry.MODULES.values()}
+    idx = (
+        mods,
+        tuple(registry.NON_ADDRESSES),
+        "blender/python/dsh_blender_runtime/generated/registry.py",
+    )
     K._dsh_api_index = idx
     return idx
 

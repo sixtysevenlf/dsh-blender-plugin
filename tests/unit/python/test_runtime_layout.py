@@ -3,12 +3,11 @@
 
 No bpy/numpy needed: everything here parses sources. The real import smoke runs
 inside Blender. The 38 one-version re-export shims are gone; the only module
-registry is blender/python/dsh_blender_runtime/modules.json, so every public name must resolve to a real
+registry is blender/python/dsh_blender_runtime/generated/registry.py, so every public name must resolve to a real
 file under blender/python/dsh_blender_runtime/<domain>/.
 """
 import ast
 import types
-import json
 import os
 import sys
 
@@ -17,13 +16,15 @@ RT = os.path.join(ROOT, "runtime")
 PACKAGE_ROOT = os.path.join(ROOT, "blender", "python")
 PY = os.path.join(PACKAGE_ROOT, "dsh_blender_runtime")
 
-MANIFEST_FILE = os.path.join(PY, "modules.json")
-with open(MANIFEST_FILE, encoding="utf-8") as _fh:
-    MANIFEST = json.load(_fh)
-# 唯一映射源 blender/python/dsh_blender_runtime/modules.json（顺序 = 清单插入顺序，与各 __init__.__all__ 一致）。
-DOMAINS = {d: [n for n, dom in MANIFEST["modules"].items() if dom == d] for d in MANIFEST["domains"]}
+sys.path.insert(0, PACKAGE_ROOT)
+from dsh_blender_runtime.generated import registry  # noqa: E402
+
+MODULES = {entry["module"]: entry["domain"] for entry in registry.MODULES.values()}
+PACKAGES = set(registry.PACKAGES)
+# 唯一映射源 generated/registry.py（顺序 = 注册表插入顺序，与各 __init__.__all__ 一致）。
+DOMAINS = {d: [n for n, dom in MODULES.items() if dom == d] for d in registry.DOMAINS}
 ALL_MODULES = [n for names in DOMAINS.values() for n in names]
-DOMAIN_NAMES = tuple(MANIFEST["domains"])
+DOMAIN_NAMES = tuple(registry.DOMAINS)
 
 
 def _module_files(dom, name):
@@ -108,7 +109,7 @@ def test_package_init_is_lazy():
         assert len(alls) <= 1
         if not alls:
             continue
-        # __all__ 的书写顺序按语义分组，注册表顺序按 modules.json；比集合。
+        # __all__ 的书写顺序按语义分组，注册表顺序按 generated/registry.py；比集合。
         assert set(ast.literal_eval(alls[0].value)) <= set(names)
         assert any(isinstance(n, ast.FunctionDef) and n.name == "__getattr__" for n in body), dom
 
@@ -226,17 +227,16 @@ def test_python_import_graph_has_no_cycles_or_cross_domain_edges():
     assert cycles == [], cycles
 
 
-def test_modules_manifest_is_single_source():
-    """modules.json 唯一清单，paths.ts / offline_bootstrap.py 都读它。"""
-    assert MANIFEST["version"] >= 1
-    assert MANIFEST["domains"] == ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"]
-    assert len(MANIFEST["modules"]) == len(set(MANIFEST["modules"])) == 43
-    for name, dom in MANIFEST["modules"].items():
-        assert dom in MANIFEST["domains"], (name, dom)
+def test_generated_registry_is_single_source():
+    """generated/registry.py is the only module map; readers use it."""
+    assert registry.DOMAINS == ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"]
+    assert len(MODULES) == len(set(MODULES)) == 43
+    for name, dom in MODULES.items():
+        assert dom in registry.DOMAINS, (name, dom)
         assert _module_files(dom, name)
-    paths_ts = open(os.path.join(RT, "app-context.ts"), encoding="utf-8").read()
-    assert "'dsh_blender_runtime', 'modules.json'" in paths_ts
-    assert "PY_MODULE_DOMAIN: Record<string, string> = {" not in paths_ts
-    assert "d === '.'" not in paths_ts
+    paths_src = open(os.path.join(RT, "paths", "manifest.ts"), encoding="utf-8").read()
+    assert "addresses.generated" in paths_src
+    assert "modules.json" not in paths_src
     boot_py = open(os.path.join(PY, "kernel", "offline_bootstrap.py"), encoding="utf-8").read()
-    assert "modules.json" in boot_py
+    assert "generated" in boot_py and "modules.json" not in boot_py
+    assert not os.path.exists(os.path.join(PY, "modules.json"))

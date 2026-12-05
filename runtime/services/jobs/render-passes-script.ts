@@ -5,7 +5,7 @@
  * declarative `render-config.json` next to it; no caller Python ever reaches the
  * process. Keeping the script in TypeScript modules means it ships with the package
  * build without registering a new Python module
- * in blender/python/dsh_blender_runtime/modules.json or a new ruff root.
+ * in contracts/source/python.json or a new ruff root.
  *
  * The Python program is split across two modules for the per-file line budget:
  * `render-passes-py-setup.ts` (scene + compositor) and `render-passes-py-capture.ts`

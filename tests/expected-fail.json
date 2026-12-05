@@ -9,9 +9,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-git-hygiene.mjs --json --root utf8",
-      "lines": [
-        31
-      ]
+      "lines": [31]
     },
     {
       "kind": "layer",
@@ -21,9 +19,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads src/client/index.js",
-      "lines": [
-        6
-      ]
+      "lines": [6]
     },
     {
       "kind": "layer",
@@ -33,11 +29,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns scripts/check-behavior-matrix.mjs --release --matrix utf8 ignore pipe pipe",
-      "lines": [
-        21,
-        39,
-        62
-      ]
+      "lines": [21, 39, 62]
     },
     {
       "kind": "layer",
@@ -47,9 +39,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "literal count 3; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        28
-      ]
+      "lines": [28]
     },
     {
       "kind": "layer",
@@ -59,9 +49,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        67
-      ]
+      "lines": [67]
     },
     {
       "kind": "layer",
@@ -71,10 +59,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "literal count 6; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        81,
-        82
-      ]
+      "lines": [81, 82]
     },
     {
       "kind": "layer",
@@ -84,11 +69,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        54,
-        88,
-        98
-      ]
+      "lines": [54, 88, 98]
     },
     {
       "kind": "layer",
@@ -98,9 +79,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-doc-paths.mjs --json --root utf8",
-      "lines": [
-        54
-      ]
+      "lines": [54]
     },
     {
       "kind": "layer",
@@ -110,9 +89,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-exceptions.mjs --json --root utf8",
-      "lines": [
-        25
-      ]
+      "lines": [25]
     },
     {
       "kind": "layer",
@@ -122,9 +99,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-function-budget.mjs --root --json utf8",
-      "lines": [
-        96
-      ]
+      "lines": [96]
     },
     {
       "kind": "layer",
@@ -134,9 +109,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-plan-ids.mjs --json --root utf8",
-      "lines": [
-        96
-      ]
+      "lines": [96]
     },
     {
       "kind": "layer",
@@ -146,9 +119,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-ports.mjs --root utf8",
-      "lines": [
-        18
-      ]
+      "lines": [18]
     },
     {
       "kind": "layer",
@@ -158,9 +129,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-python-static.mjs --scope-only D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin utf8",
-      "lines": [
-        11
-      ]
+      "lines": [11]
     },
     {
       "kind": "layer",
@@ -170,10 +139,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-routes.mjs --json --root D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin utf8",
-      "lines": [
-        36,
-        132
-      ]
+      "lines": [36, 132]
     },
     {
       "kind": "layer",
@@ -183,10 +149,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        49,
-        64
-      ]
+      "lines": [49, 64]
     },
     {
       "kind": "layer",
@@ -196,10 +159,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads source text blender/python/dsh_blender_runtime/geometry/surface/__init__.py; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [
-        14,
-        23
-      ]
+      "lines": [14, 23]
     },
     {
       "kind": "layer",
@@ -209,9 +169,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-tsconfig-layout.mjs --root utf8",
-      "lines": [
-        32
-      ]
+      "lines": [32]
     },
     {
       "kind": "layer",
@@ -221,9 +179,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads runtime/execution/workers/worker-start.ts",
-      "lines": [
-        178
-      ]
+      "lines": [178]
     },
     {
       "kind": "layer",
@@ -233,24 +189,17 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads runtime/paths.ts",
-      "lines": [
-        46,
-        54
-      ]
+      "lines": [46, 54]
     },
     {
       "kind": "layer",
       "layer": "unit",
-      "file": "tests/unit/python/test_modules_registry.py",
+      "file": "tests/unit/python/test_generated_registry.py",
       "rule": "unit/no-repo-source",
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
-      "reason": "reads runtime/paths.ts",
-      "lines": [
-        21,
-        116,
-        138
-      ]
+      "reason": "reads runtime/paths/manifest.ts and config/py-versions.json",
+      "lines": [130, 152]
     },
     {
       "kind": "layer",
@@ -260,9 +209,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads config/exceptions.json",
-      "lines": [
-        44
-      ]
+      "lines": [44]
     },
     {
       "kind": "layer",
@@ -272,11 +219,7 @@
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "reads runtime/paths.ts",
-      "lines": [
-        20,
-        230,
-        234
-      ]
+      "lines": [20, 230, 234]
     }
   ]
 }

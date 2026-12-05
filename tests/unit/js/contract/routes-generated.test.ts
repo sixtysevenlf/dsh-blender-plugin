@@ -18,13 +18,10 @@ function fixture(): string {
   fs.mkdirSync(path.join(root, 'contracts', 'source'), { recursive: true })
   fs.copyFileSync(path.join(PACKAGE, ROUTING), path.join(root, ROUTING))
   fs.copyFileSync(path.join(PACKAGE, '.prettierrc.json'), path.join(root, '.prettierrc.json'))
-  // Every addr/preload value is validated against the Python module manifest.
-  const manifest = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'modules.json')
+  // Every addr/preload value is validated against the Python address source.
+  const manifest = path.join(root, 'contracts', 'source', 'python.json')
   fs.mkdirSync(path.dirname(manifest), { recursive: true })
-  fs.copyFileSync(
-    path.join(PACKAGE, 'blender', 'python', 'dsh_blender_runtime', 'modules.json'),
-    manifest,
-  )
+  fs.copyFileSync(path.join(PACKAGE, 'contracts', 'source', 'python.json'), manifest)
   for (const file of GENERATED) {
     fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true })
     fs.copyFileSync(path.join(PACKAGE, file), path.join(root, file))
@@ -115,17 +112,35 @@ describe('generated route tables', () => {
     expect(String(result.report?.failures)).toContain('kind')
   })
 
-  it('rejects implementation addresses and names the route', () => {
+  it('rejects implementation and legacy core addresses with the replacement', () => {
     const root = fixture()
     const routing = readRouting(root)
     const rows = routing.routes as Array<Record<string, unknown>>
     rows[0].addr = 'render.qc_impl'
     writeRouting(root, routing)
-    const result = check(root)
+    let result = check(root)
     expect(result.status).toBe(1)
-    const failures = String(result.report?.failures)
+    let failures = String(result.report?.failures)
     expect(failures).toContain('implementation package')
+    expect(failures).toContain('use render.qc')
     expect(failures).toContain(String(rows[0].id))
+
+    const coreRoot = fixture()
+    const coreRouting = readRouting(coreRoot)
+    const coreRows = coreRouting.routes as Array<Record<string, unknown>>
+    coreRows[0].addr = 'core.audit'
+    writeRouting(coreRoot, coreRouting)
+    result = check(coreRoot)
+    expect(result.status).toBe(1)
+    failures = String(result.report?.failures)
+    expect(failures).toContain('contracts/source/python.json')
+    expect(failures).toContain('use workflow.audit')
+
+    coreRows[0].addr = 'core.planner'
+    writeRouting(coreRoot, coreRouting)
+    result = check(coreRoot)
+    expect(result.status).toBe(1)
+    expect(String(result.report?.failures)).toContain('use workflow.plan')
   })
 
   it('rejects unknown CLI arguments with exit 2', () => {

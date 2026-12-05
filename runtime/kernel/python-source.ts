@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { blenderPath } from '../config/platform.js'
-import { moduleNameOf, readPyManifest } from '../paths/manifest.js'
+import { moduleNameOf } from '../paths/manifest.js'
 import { ACT, BOOT } from '../../shared/protocol/boot.generated.js'
 
 export interface PySource {
@@ -16,13 +16,8 @@ export function createPySource(input: {
   blenderExe: string | null
   isWsl: boolean
 }): PySource {
-  const manifest = readPyManifest(
-    JSON.parse(
-      fs.readFileSync(path.join(input.pyRoot, 'dsh_blender_runtime', 'modules.json'), 'utf8'),
-    ),
-  )
   const preload = (addrs: readonly unknown[]): string => {
-    const names = addrs.map((a) => moduleNameOf(manifest, a))
+    const names = addrs.map((a) => moduleNameOf(a))
     if (!names.length) throw new Error('preload 列表为空')
     return (
       'import sys;sys.path.insert(0,' +

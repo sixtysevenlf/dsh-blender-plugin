@@ -29,8 +29,6 @@ const PKG_ROOT = resolvePkgRoot(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
 )
 export const PY_PACKAGE_DIR = path.join(resolvePyRoot(PKG_ROOT), 'dsh_blender_runtime')
-/** `modules.json` itself is part of the manifest (the layout contract). */
-export const MANIFEST_ROOT_KEY = 'modules.json'
 
 export type { SettingsForm }
 
@@ -167,7 +165,7 @@ function walkPython(packageDir: string): string[] {
 /**
  * Hash every shipped `.py` file under `packageDir`. Keys are relative paths with
  * `/` separators; `__pycache__` and non-`.py` files are excluded. There is no
- * modules.json root key: the digest describes the tree, not the retired registry.
+ * The digest describes the tree, not a registry file.
  */
 export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifest {
   const started = Date.now()

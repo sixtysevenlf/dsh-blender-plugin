@@ -41,15 +41,6 @@ __version__ = "2.0.0"
 
 function seedPackage(): string {
   const dir = scratch()
-  write(
-    path.join(dir, 'modules.json'),
-    JSON.stringify({
-      version: 1,
-      domains: ['core'],
-      packages: ['pkg'],
-      modules: { one: 'core', pkg: 'core' },
-    }),
-  )
   write(path.join(dir, 'core', 'one.py'), '"""one."""\n__version__ = "1.0.0"\n')
   write(path.join(dir, 'core', 'pkg', '__init__.py'), '"""pkg."""\n__version__ = "2.0.0"\n')
   return dir
