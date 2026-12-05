@@ -194,7 +194,8 @@ def audit_dispatch(op, args=None):
         return _j(out)
 
 
-API = _KIT.Api({"version": AUDIT_VERSION, "dispatch": audit_dispatch, "mesh": audit_mesh,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": AUDIT_VERSION, "dispatch": audit_dispatch, "mesh": audit_mesh,
                             "scene": audit_scene, "duplicates": audit_duplicates,
                             "purge_orphans": purge_orphans,
                             "connectivity": audit_connectivity, "gate": audit_gate, "drift": audit_drift,

@@ -481,8 +481,8 @@ def calib_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": CALIB_VERSION, "dispatch": calib_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": CALIB_VERSION, "dispatch": calib_dispatch,
                             "run": calib_run, "selftest": calib_selftest, "help": calib_help})

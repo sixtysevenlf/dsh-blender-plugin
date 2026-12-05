@@ -560,7 +560,8 @@ def dsh_loop_selftest():
 
 
 
-API = _KIT.Api({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
                 "dispatch": _KIT.wrap_dispatch(None, {"selftest": dsh_loop_selftest}),"version": RUNNER_VERSION, "start": dsh_loop_start, "status": dsh_loop_status,
                 "stop": dsh_loop_stop, "board": dsh_loop_board, "export": dsh_loop_export,
                 "help": dsh_loop_help, "bench": dsh_loop_bench,

@@ -163,5 +163,7 @@ def clear_help():
 
 
 # 注册：一行搞定（原先手写 _j + _DshApi + dispatch + 注册约 50 行）
-API = _KIT.register("clearance", CLEAR_VERSION, {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
-                                                 extra={"pairwise_clearance": _KIT.pairwise_clearance})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": CLEAR_VERSION,
+           "ops": {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
+           "extra": {"pairwise_clearance": _KIT.pairwise_clearance}})

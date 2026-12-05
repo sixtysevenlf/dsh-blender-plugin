@@ -130,9 +130,35 @@ def mm(v):
 
 
 # ────────────────────────────── 跨模块 API ──────────────────────────────
-def api(name):
-    """取另一个模块的 API（`K.dsh_<name>_api`）；没注入返回 None。"""
-    return getattr(_kernel(), "dsh_%s_api" % name, None)
+def api(value, *args, **kwargs):
+    """模块声明的唯一工厂，也是旧的跨模块 getter。
+
+    - ``api({...})``：模块尾部声明 ``API = api({...})``。完整表（带 ``dispatch``）
+      直接构造 :class:`Api`；紧凑表（``version`` + ``ops``）交给 :func:`register`。
+    - ``api("name")``：兼容旧调用，取 ``K.dsh_<name>_api``；没注入返回 None。
+
+    紧凑表的键只有 ``version`` / ``ops`` / ``dispatch`` / ``extra`` / ``default_op``；
+    未知键报 TypeError，避免把拼写错误静默带进 API 表。
+    """
+    if isinstance(value, dict):
+        spec = dict(value)
+        if "ops" in spec and "dispatch" not in spec and "version" in spec:
+            version = spec.pop("version")
+            ops = spec.pop("ops")
+            dispatch = spec.pop("dispatch", None)
+            extra = spec.pop("extra", None)
+            default_op = kwargs.pop("default_op", spec.pop("default_op", "help"))
+            spec.pop("name", None)
+            if spec:
+                raise TypeError("api({...}): unknown keys %s" % sorted(spec))
+            if args or kwargs:
+                raise TypeError("api({...}): unexpected arguments")
+            return register("", version, ops, dispatch=dispatch, extra=extra, default_op=default_op)
+        default_op = kwargs.pop("default_op", spec.pop("default_op", "help"))
+        if args or kwargs:
+            raise TypeError("api({...}): unexpected arguments")
+        return Api(spec, default_op=default_op)
+    return getattr(_kernel(), "dsh_%s_api" % value, None)
 
 
 class Api(dict):

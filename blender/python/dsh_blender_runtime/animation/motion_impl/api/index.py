@@ -54,7 +54,8 @@ def motion_ops():
 
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _KIT.Api({"version": MOTION_VERSION, "dispatch": motion_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": MOTION_VERSION, "dispatch": motion_dispatch,
                 "joint": motion_joint, "joints": motion_joints,
                 "infer_axis": motion_infer_axis, "measure": motion_measure,
                 "export_urdf": motion_export_urdf, "export_usda": motion_export_usda,

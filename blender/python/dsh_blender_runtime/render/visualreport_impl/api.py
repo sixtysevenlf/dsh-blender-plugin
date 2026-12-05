@@ -413,6 +413,7 @@ def visualreport_help():
 
 
 # 注册（一行）：K.dsh_visualreport_api["report"] / K.dsh_visualreport_api("report", {...})
-API = _KIT.register("visualreport", VISUALREPORT_VERSION,
-                    {"report": visualreport_report, "selftest": visualreport_selftest,
-                    "help": visualreport_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": VISUALREPORT_VERSION,
+           "ops": {"report": visualreport_report, "selftest": visualreport_selftest,
+                   "help": visualreport_help}})

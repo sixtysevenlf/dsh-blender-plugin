@@ -86,7 +86,8 @@ def c_selftest():
 
 
 
-API = _KIT.Api({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
                 "dispatch": _KIT.wrap_dispatch(c_dispatch, {"selftest": c_selftest}),
                 "version": CONTRACT_VERSION,
                 "reset": c_reset, "help": c_help, "status": c_status,

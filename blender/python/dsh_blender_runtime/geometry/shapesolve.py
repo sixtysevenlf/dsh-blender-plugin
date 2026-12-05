@@ -966,5 +966,6 @@ def shapesolve_help():
 
 
 # 注册：模块尾部一行（K.dsh_shapesolve_api；ops = solve / selftest / help）
-API = _KIT.register("shapesolve", SHAPESOLVE_VERSION, {
-                                                       "solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": SHAPESOLVE_VERSION,
+           "ops": {"solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help}})

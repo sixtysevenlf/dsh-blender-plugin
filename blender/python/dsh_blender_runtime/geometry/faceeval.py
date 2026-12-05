@@ -177,7 +177,8 @@ def face_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-API = _KIT.Api({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
                 "version": FACE_VERSION, "dispatch": face_dispatch, "ratios": face_ratios,
                 "compare": face_compare, "selftest": face_selftest, "help": face_help,
 })

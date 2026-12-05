@@ -243,7 +243,8 @@ def dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
 
 
-API = _KIT.Api({"version": RG_VERSION, "dispatch": dispatch, "install": install,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": RG_VERSION, "dispatch": dispatch, "install": install,
                 "state": state, "mark": mark_rendering, "clear": mark_idle,
                 "selftest": selftest, "help": help_})
 

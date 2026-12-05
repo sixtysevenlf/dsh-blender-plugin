@@ -36,7 +36,7 @@ PUBLIC = {
     "workflow/audit": "audit_impl.api",
     "workflow/contract": "contract_impl.api",
     "workflow/gate": "gate_impl.api",
-    "core/motion": "motion_impl.api",
+    "animation/motion": "motion_impl.api",
     "export/deliver": "deliver_impl.api",
     "geometry/blockout": "blockout_impl.api",
     "geometry/surface": "surface_impl.api",

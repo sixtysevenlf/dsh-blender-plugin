@@ -433,10 +433,11 @@ def blockout_help():
 
 
 # 注册（一行）：K.dsh_blockout_api["base"] / K.dsh_blockout_api("base", {...})
-API = _KIT.register("blockout", BLOCKOUT_VERSION,
-                    {"base": blockout_base, "batch": blockout_batch, "export": blockout_export,
-                    "turntable": blockout_turntable, "refsheet": blockout_refsheet,
-                    "selftest": blockout_selftest, "help": blockout_help},
-                    extra={"templates": list(ALLOWED_TEMPLATES), "prims": list(ALLOWED_PRIMS),
-                    "view_auto3": list(VIEW_AUTO3), "ref_views": ["front", "side", "top", "iso"],
-                    "turntable_fmt": ["mp4", "png"]})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": BLOCKOUT_VERSION,
+           "ops": {"base": blockout_base, "batch": blockout_batch, "export": blockout_export,
+                   "turntable": blockout_turntable, "refsheet": blockout_refsheet,
+                   "selftest": blockout_selftest, "help": blockout_help},
+           "extra": {"templates": list(ALLOWED_TEMPLATES), "prims": list(ALLOWED_PRIMS),
+                     "view_auto3": list(VIEW_AUTO3), "ref_views": ["front", "side", "top", "iso"],
+                     "turntable_fmt": ["mp4", "png"]}})

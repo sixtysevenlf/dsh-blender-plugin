@@ -556,7 +556,8 @@ def generator_dispatch(op, args=None):
 
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _KIT.Api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
                 "save": generator_save, "run": generator_run, "list": generator_list,
                 "get": generator_get, "diff": generator_diff,
                 "selftest": generator_selftest, "help": generator_help})

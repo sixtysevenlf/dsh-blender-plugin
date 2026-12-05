@@ -550,6 +550,7 @@ def human_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-API = _KIT.Api({"version": HUMAN_VERSION, "dispatch": human_dispatch, "base": human_base, "head": head_base,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": HUMAN_VERSION, "dispatch": human_dispatch, "base": human_base, "head": head_base,
                             "measure": human_measure, "spec": human_spec, "selftest": human_selftest,
                             "help": human_help})

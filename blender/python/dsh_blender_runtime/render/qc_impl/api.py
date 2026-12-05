@@ -198,7 +198,8 @@ def qc_selftest():
 
 
 
-API = _KIT.Api({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
     "version": QC_VERSION,
     "dispatch": _KIT.wrap_dispatch(qc_dispatch, {"selftest": qc_selftest}),
     "compare": qc_compare_auto, "compare_basic": qc_compare, "mask_auto": qc_mask_auto,

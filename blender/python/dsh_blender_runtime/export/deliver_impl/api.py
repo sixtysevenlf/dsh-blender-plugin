@@ -48,6 +48,7 @@ def d_selftest():
 
 
 
-API = _KIT.Api({"version": DELIVER_VERSION, "dispatch": _KIT.wrap_dispatch(d_dispatch, {"selftest": d_selftest}),
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": DELIVER_VERSION, "dispatch": _KIT.wrap_dispatch(d_dispatch, {"selftest": d_selftest}),
                 "export": deliver_export, "verify": deliver_verify, "help": deliver_help,
                 "selftest": d_selftest})

@@ -66,10 +66,10 @@ def qc_render_dispatch(op, args=None):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
                         "version": QC_RENDER_VERSION, "dispatch": qc_render_dispatch,
                         "render_views": qc_render_views, "help": qc_render_help,
                         "selftest": qc_render_selftest,

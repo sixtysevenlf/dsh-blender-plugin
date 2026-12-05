@@ -667,10 +667,10 @@ def shape_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
                             "draft": shape_draft, "draft_check": shape_draft_check,
                             "plan": shape_plan, "sections": shape_sections, "loft": shape_loft,
                             "fit": shape_fit, "revolve": shape_revolve, "selftest": shape_selftest,

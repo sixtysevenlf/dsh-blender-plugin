@@ -103,6 +103,7 @@ def vehicle_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-API = _KIT.Api({"version": VEHICLE_VERSION, "dispatch": vehicle_dispatch, "spec": vehicle_spec,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": VEHICLE_VERSION, "dispatch": vehicle_dispatch, "spec": vehicle_spec,
                               "package": vehicle_package, "base": vehicle_base, "selftest": vehicle_selftest,
                               "help": vehicle_help})

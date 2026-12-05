@@ -159,6 +159,7 @@ def gate_dispatch(op, args_json):
                    "help": gate_help() if op not in ("help",) else None})
 
 
-API = _KIT.Api({"version": GATE_VERSION, "dispatch": gate_dispatch, "plan": gate_plan,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GATE_VERSION, "dispatch": gate_dispatch, "plan": gate_plan,
                 "run": gate_run, "selftest": gate_selftest, "help": gate_help,
                 "preflight": gate_preflight, "checkpoint": gate_checkpoint, "deliver": gate_deliver})

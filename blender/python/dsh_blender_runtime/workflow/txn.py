@@ -739,7 +739,8 @@ def t_selftest():
 
 
 
-API = _KIT.Api({"version": TXN_VERSION, "dispatch": _KIT.wrap_dispatch(t_dispatch, {"selftest": t_selftest}), "snapshot": t_snapshot, "restore": t_restore,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": TXN_VERSION, "dispatch": _KIT.wrap_dispatch(t_dispatch, {"selftest": t_selftest}), "snapshot": t_snapshot, "restore": t_restore,
                 "list": t_list, "prune": t_prune, "mark": t_mark, "revert": t_revert,
                 "marks": t_marks, "drop": t_drop, "help": t_help,
                 "edit_begin": t_edit_begin, "edit_check": t_edit_check, "edit_accept": t_edit_accept,

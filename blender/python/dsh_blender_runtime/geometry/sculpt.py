@@ -784,10 +784,10 @@ def sculpt_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": SCULPT_VERSION, "dispatch": sculpt_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": SCULPT_VERSION, "dispatch": sculpt_dispatch,
                              "scan": sculpt_scan, "setup": sculpt_setup, "apply": sculpt_apply,
                              "filter": sculpt_filter, "mask": sculpt_mask, "remesh": sculpt_remesh,
                              "selftest": sculpt_selftest, "help": sculpt_help})

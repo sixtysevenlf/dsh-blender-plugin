@@ -16,6 +16,9 @@ __version__ = "2.2.0"
 import sys as _sys_kit
 
 _KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
+if _KIT is None:
+    from dsh_blender_runtime import _kit
+    _KIT = _kit.or_placeholder(None, "render.view")
 
 from .capture import capture, help, selftest
 from .diagnostics import (
@@ -91,7 +94,8 @@ __all__ = [
 
 # 模块级 API：宿主 K.api("render.view") 直接取。冷路径（kit 还没注入）退回普通 dict，
 # 这样 add-on 在暂停 / 未连接时也能 import 本包拿 capture。
-_table = {
+api = _KIT.api  # 2.6 declaration factory
+API = api({
     "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
     "targets": targets, "selftest": selftest, "help": help,
     "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
@@ -102,5 +106,4 @@ _table = {
                     "objects_in_frame": _objects_in_frame,
                     "empty_frame_note": _empty_frame_note,
                     "empty_png_bytes": EMPTY_PNG_BYTES},
-}
-API = _KIT.Api(_table) if _KIT is not None else _table
+})

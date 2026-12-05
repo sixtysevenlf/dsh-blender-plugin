@@ -459,12 +459,13 @@ def _dsh_perf_apply_eevee(args=None):
 #     AttributeError: module 'dsh_rt_kernel' has no attribute 'dsh_perf_api'
 # （内核里只剩引擎写的 dsh_perf_api_fp 内容指纹，看着像"注册过"，实际没有。）
 # 改为按 kit.py 的统一约定注册（与 qc / clearance / pipeline 同形）。
-API = _KIT.register("perf", PERF_VERSION, {
-                                           "status": dsh_perf_status,
-                                           "analyze": dsh_perf_analyze,
-                                           "apply": dsh_perf_apply,
-                                           "revert": dsh_perf_revert,
-                                           "help": dsh_perf_help,
-                                           "opt_analyze": dsh_opt_analyze,
-                                           "opt_join": dsh_opt_join,
-                                           }, extra={"selftest": dsh_perf_selftest})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": PERF_VERSION,
+           "ops": {"status": dsh_perf_status,
+                   "analyze": dsh_perf_analyze,
+                   "apply": dsh_perf_apply,
+                   "revert": dsh_perf_revert,
+                   "help": dsh_perf_help,
+                   "opt_analyze": dsh_opt_analyze,
+                   "opt_join": dsh_opt_join},
+           "extra": {"selftest": dsh_perf_selftest}})

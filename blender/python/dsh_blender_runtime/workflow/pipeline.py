@@ -237,6 +237,7 @@ def pipe_help():
     })
 
 
-API = _KIT.register("pipe", PIPE_VERSION,
-                    {"run": pipe_run, "put": pipe_put, "get": pipe_get, "list": pipe_list,
-                    "clear": pipe_clear, "selftest": pipe_selftest, "help": pipe_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": PIPE_VERSION,
+           "ops": {"run": pipe_run, "put": pipe_put, "get": pipe_get, "list": pipe_list,
+                   "clear": pipe_clear, "selftest": pipe_selftest, "help": pipe_help}})

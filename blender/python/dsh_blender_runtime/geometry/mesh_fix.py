@@ -307,8 +307,8 @@ def fix_dispatch(op, args_json):
         return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": FIX_VERSION, "dispatch": fix_dispatch, "repair": fix_repair,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": FIX_VERSION, "dispatch": fix_dispatch, "repair": fix_repair,
                           "decimate": fix_decimate, "selftest": fix_selftest, "help": fix_help})

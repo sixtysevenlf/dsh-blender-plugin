@@ -936,5 +936,6 @@ def evalharness_help():
 
 
 # 注册：模块名 evalharness（K.dsh_evalharness_api）+ 任务约定的入口别名 K.dsh_eval_api
-API = _KIT.register("evalharness", EVALHARNESS_VERSION, {
-                                                         "run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": EVALHARNESS_VERSION,
+           "ops": {"run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help}})

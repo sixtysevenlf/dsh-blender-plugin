@@ -861,5 +861,6 @@ OPS = {
 }
 
 # 注册：既挂 K.dsh_geo_api（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
-API = _KIT.register("geo", GEO_VERSION, ops=OPS,
-                    extra={"get": lambda n: OPS.get(str(n)), "help_text": geo_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GEO_VERSION, "ops": OPS,
+           "extra": {"get": lambda n: OPS.get(str(n)), "help_text": geo_help}})

@@ -439,7 +439,8 @@ def p_selftest():
 
 
 
-API = _KIT.Api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {"selftest": p_selftest}),
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {"selftest": p_selftest}),
                 "load": p_load, "diag": p_diag, "order": p_order,
                 "build": p_build, "graph": p_graph, "status": p_status, "help": p_help,
                 "selftest": p_selftest})
