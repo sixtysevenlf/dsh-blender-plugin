@@ -28,13 +28,13 @@ _REPO = Path(__file__).resolve().parents[3]
 
 
 def _address_table():
-    """Short module name → "<domain>.<module>", straight from modules.json."""
-    manifest = _REPO / "blender" / "python" / "dsh_blender_runtime" / "modules.json"
+    """Short module name → "<domain>.<module>", from the generated address projection."""
+    manifest = _REPO / "contracts" / "derived" / "addresses.json"
     try:
-        modules = json.loads(manifest.read_text(encoding="utf-8"))["modules"]
+        addresses = json.loads(manifest.read_text(encoding="utf-8"))["addresses"]
     except (OSError, ValueError, KeyError):
         return {}
-    return {name: "%s.%s" % (domain, name) for name, domain in modules.items()}
+    return {module: address for address, module in addresses.items()}
 
 
 _ADDRESSES = _address_table()
@@ -81,8 +81,8 @@ class Context:
         self.test_name = name
         self.test_dir = self.out_dir / _safe_name(name)
         self.test_dir.mkdir(parents=True, exist_ok=True)
-        # The online headless kernel sets K.out_dir per run; keep that contract.
-        self.K.out_dir = str(self.test_dir)
+        # The online headless kernel sets K.paths.out_dir per run; keep that contract.
+        self.K.paths.out_dir = str(self.test_dir)
         self.checks = []
         self.failures = []
         print("NATIVE_TEST_BEGIN " + self.module_id + "::" + name)
@@ -105,7 +105,7 @@ class Context:
         """API for an address ("render.qc") or a short module name ("qc") — 3.1: K.api(addr)."""
         addr = name if "." in name else _ADDRESSES.get(name)
         if addr is None:
-            raise AssertionError("unknown module %r; register it in blender/python/dsh_blender_runtime/modules.json" % (name,))
+            raise AssertionError("unknown module %r; register it in contracts/source/python.json" % (name,))
         try:
             return self.K.api(addr)
         except Exception as exc:

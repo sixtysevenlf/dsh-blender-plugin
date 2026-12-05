@@ -3,7 +3,7 @@
 
 Ported from the archived blockout_refsheet_selftest.py.  main() became
 test_blockout_refsheet(ctx); all render outputs stay under ctx.test_dir via
-K.out_dir, and every check reports through ctx.check.
+K.paths.out_dir, and every check reports through ctx.check.
 """
 
 import json
@@ -87,7 +87,7 @@ def test_blockout_refsheet(ctx):
           and isinstance(h.get("presentation"), dict) and bool(h.get("limits")),
           sorted((h.get("ops") or {}).keys()))
 
-    outdir = os.path.join(str(K.out_dir), "blockout_refsheet_selftest")
+    outdir = os.path.join(str(K.paths.out_dir), "blockout_refsheet_selftest")
     os.makedirs(outdir, exist_ok=True)
     sc = bpy.context.scene
     st0 = {"engine": sc.render.engine, "camera": (sc.camera.name if sc.camera else None),

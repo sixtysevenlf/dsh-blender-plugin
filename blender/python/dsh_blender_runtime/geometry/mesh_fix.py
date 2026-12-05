@@ -16,7 +16,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -187,7 +187,7 @@ def fix_repair(objects=None, scope="ACTIVE", actions=None, merge_threshold=1e-4,
                              else ("已清（开放壳 boundary=%d 属设计选择，未强封）" % after["boundary_edges"]
                                    if after["boundary_edges"] else "缺陷已清，且是闭合网格"))})
     ok = all(r.get("ok") for r in out)
-    return _j({"ok": bool(ok), "actions": acts, "objects": out,
+    return _dump({"ok": bool(ok), "actions": acts, "objects": out,
                "note": "修复是破坏性的：改前没 snapshot 的话回不去；残留缺陷别当没修过"})
 
 
@@ -216,7 +216,7 @@ def fix_decimate(objects=None, scope="ACTIVE", ratio=None, target_tris=None, mod
         op = str(bpy.ops.object.modifier_apply(modifier=md.name))
         out.append({"name": ob.name, "ok": True, "mode": m, "ratio": round(r, 6),
                     "tris_before": t0, "tris_after": _tris(me), "verts_after": len(me.vertices), "op": op})
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "note": "减面会改拓扑与 UV 密度；要保 UV 就先用 uv_stats 看，减完再 uv_pack"})
 
 
@@ -241,9 +241,9 @@ def fix_selftest():
         ev["repair"] = {"ok": r.get("ok"), "before": r["objects"][0]["before"], "after": r["objects"][0]["after"]}
         ok = (ev["repair"]["after"]["degenerate_faces"] < ev["repair"]["before"]["degenerate_faces"]
               and ev["repair"]["after"]["loose_verts"] < ev["repair"]["before"]["loose_verts"])
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
     finally:
         try:
             bpy.data.objects.remove(ob, do_unlink=True)
@@ -253,7 +253,7 @@ def fix_selftest():
 
 
 def fix_help():
-    return _j({
+    return _dump({
         "module": "mesh_fix.py", "version": FIX_VERSION,
         "ops": {
             "fix_repair": "actions=[merge_doubles|dissolve_degenerate|delete_loose|recalc_normals|fill_holes]，"
@@ -278,9 +278,9 @@ def fix_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -290,25 +290,27 @@ def fix_dispatch(op, args_json):
     ops = {"repair": fix_repair, "decimate": fix_decimate, "selftest": fix_selftest, "help": fix_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown fix op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown fix op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": fix_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": fix_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": FIX_VERSION, "dispatch": fix_dispatch, "repair": fix_repair,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": FIX_VERSION, "dispatch": fix_dispatch, "repair": fix_repair,
                           "decimate": fix_decimate, "selftest": fix_selftest, "help": fix_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

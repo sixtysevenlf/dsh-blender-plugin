@@ -29,8 +29,6 @@ const PKG_ROOT = resolvePkgRoot(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
 )
 export const PY_PACKAGE_DIR = path.join(resolvePyRoot(PKG_ROOT), 'dsh_blender_runtime')
-/** `modules.json` itself is part of the manifest (the layout contract). */
-export const MANIFEST_ROOT_KEY = 'modules.json'
 
 export type { SettingsForm }
 
@@ -148,73 +146,55 @@ export interface BuiltManifest {
   manifest_ms: number
 }
 
-/** Declared package modules (`packages`), straight from `<packageDir>/modules.json`. */
-function readPackages(packageDir: string): Set<string> {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8')) as {
-      packages?: unknown
+/** Every shipped `.py` file under `packageDir`, keyed by relative `/` path. */
+function walkPython(packageDir: string): string[] {
+  const out: string[] = []
+  const visit = (dir: string, prefix: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '__pycache__') continue
+      const rel = prefix ? prefix + '/' + entry.name : entry.name
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) visit(full, rel)
+      else if (entry.isFile() && entry.name.endsWith('.py')) out.push(rel)
     }
-    const names = Array.isArray(raw.packages) ? raw.packages : []
-    return new Set(names.filter((item): item is string => typeof item === 'string'))
-  } catch {
-    return new Set()
   }
-}
-
-/** Registered module → domain, straight from `<packageDir>/modules.json`. */
-function readDomains(packageDir: string): Record<string, string> {
-  const raw = JSON.parse(fs.readFileSync(path.join(packageDir, MANIFEST_ROOT_KEY), 'utf8')) as {
-    modules?: unknown
-  }
-  const modules =
-    raw.modules && typeof raw.modules === 'object' && !Array.isArray(raw.modules)
-      ? (raw.modules as Record<string, unknown>)
-      : {}
-  const out: Record<string, string> = {}
-  for (const [name, domain] of Object.entries(modules)) out[name] = String(domain)
-  return out
+  visit(packageDir, '')
+  return out.sort()
 }
 
 /**
- * Walk `modules.json` and hash each entry. Both entry forms are accepted so a
- * module can become a package without touching this walker. `_impl` files are
- * never part of the set: they are implementation detail, not addressable modules.
- *
- * Resolved from `packageDir` (not from the global PY_ROOT manifest) so the host
- * and the add-on can hash the same tree the handshake names.
+ * Hash every shipped `.py` file under `packageDir`. Keys are relative paths with
+ * `/` separators; `__pycache__` and non-`.py` files are excluded. There is no
+ * The digest describes the tree, not a registry file.
  */
 export function buildManifest(packageDir: string = PY_PACKAGE_DIR): BuiltManifest {
   const started = Date.now()
   const manifest: Record<string, string> = {}
   const versions: Record<string, string> = {}
-  let domains: Record<string, string>
+  let files: string[]
   try {
-    manifest[MANIFEST_ROOT_KEY] = hashFile(path.join(packageDir, MANIFEST_ROOT_KEY))
-    domains = readDomains(packageDir)
+    files = walkPython(packageDir)
   } catch {
-    // A missing modules.json is reported as an empty manifest entry set; the
-    // add-on side then reports the mismatch instead of failing the handshake.
+    // A missing tree is reported as an empty manifest; the add-on side then
+    // reports the mismatch instead of failing the handshake.
     return { manifest, versions, manifest_ms: Date.now() - started }
   }
-  const packages = readPackages(packageDir)
-  for (const [name, domain] of Object.entries(domains)) {
-    const dir = path.join(packageDir, domain)
-    const packaged = packages.has(name)
-    const fileForm = path.join(dir, name + '.py')
-    const packageForm = path.join(dir, name, '__init__.py')
-    // The declared form wins: a package without __init__.py must fail the
-    // manifest comparison instead of silently hashing the file that is left.
-    const key = packaged ? domain + '/' + name + '/__init__.py' : domain + '/' + name + '.py'
-    const file = packaged ? packageForm : fileForm
-    let hash: string
+  for (const key of files) {
+    const file = path.join(packageDir, ...key.split('/'))
     try {
-      hash = hashFile(file)
+      manifest[key] = hashFile(file)
     } catch {
       continue
     }
-    manifest[key] = hash
     const version = readVersion(file)
-    if (version) versions[name] = version
+    if (version) {
+      const parts = key.split('/')
+      const name =
+        parts[parts.length - 1] === '__init__.py' && parts.length > 1
+          ? parts[parts.length - 2]
+          : parts[parts.length - 1].slice(0, -3)
+      versions[name] = version
+    }
   }
   return { manifest, versions, manifest_ms: Date.now() - started }
 }

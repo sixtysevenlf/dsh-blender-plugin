@@ -9,7 +9,7 @@
  * carry the source path and source-sha256 in their provenance header.
  *
  * Order (fixed): protocol -> availability -> dispatch -> catalog -> routes ->
- * op-policy -> tools -> errors -> counts -> fixture. Later steps append their
+ * op-policy -> tools -> errors -> python-registry -> boot -> vision -> counts. Later steps append their
  * generator here; no other entry may write a generated file.
  *
  * Usage:
@@ -28,6 +28,9 @@ import { render as renderHttpRoutes } from './gen/http-routes.mjs'
 import { render as renderOpPolicy } from './gen/op-policy.mjs'
 import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
+import { render as renderPythonRegistry } from './gen/python-registry.mjs'
+import { render as renderBoot } from './gen/boot.mjs'
+import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 
@@ -38,6 +41,7 @@ export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const GENERATED = [
   'runtime/transport/gateway-schema.generated.ts',
   'blender/addon/dsh_blender_bridge/gateway_schema.py',
+  'blender/addon/dsh_blender_bridge/generated/settings_schema.py',
   'shared/protocol/availability.generated.ts',
   'blender/addon/dsh_blender_bridge/availability_schema.py',
   'runtime/core/dispatcher/routes.generated.ts',
@@ -46,6 +50,13 @@ export const GENERATED = [
   'shared/protocol/op-policy.generated.ts',
   'shared/protocol/tool-surface.generated.ts',
   'shared/protocol/failure-codes.generated.ts',
+  'contracts/derived/addresses.json',
+  'shared/protocol/addresses.generated.ts',
+  'contracts/derived/ops.json',
+  'blender/python/dsh_blender_runtime/generated/registry.py',
+  'shared/protocol/boot.generated.ts',
+  'blender/addon/dsh_blender_bridge/generated/commands.py',
+  'runtime/catalog/commands.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',
   'contracts/derived/counts.json',
@@ -56,11 +67,14 @@ const STEPS = [
   { id: 'protocol', render: renderProtocol },
   { id: 'availability', render: renderAvailability },
   { id: 'dispatch', render: renderDispatch },
-  { id: 'catalog', render: renderCatalog },
+  { id: 'python-registry', render: renderPythonRegistry },
   { id: 'routes', render: renderHttpRoutes },
   { id: 'op-policy', render: renderOpPolicy },
   { id: 'tools', render: renderTools },
   { id: 'errors', render: renderErrors },
+  { id: 'catalog', render: renderCatalog },
+  { id: 'boot', render: renderBoot },
+  { id: 'commands', render: renderCommands },
   { id: 'vision', render: renderVision },
   { id: 'counts', render: renderCounts },
 ]

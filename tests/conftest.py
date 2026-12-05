@@ -28,12 +28,12 @@ def booted_runtime():
     bpy_stub.install()
     # setdefault 返回已登记的那个实例：别的测试可能先建了内核，属性要挂在真正在用的对象上。
     kernel = sys.modules.setdefault("dsh_rt_kernel", types.ModuleType("dsh_rt_kernel"))
-    kit_path = RUNTIME / "core" / "kit.py"
+    kit_path = RUNTIME / "kernel" / "kit.py"
     exec(compile(kit_path.read_text(encoding="utf-8"), str(kit_path), "exec"), {})
-    # 3.1：宿主入口是 K.api(addr)；测试内核用离线引导里同一份实现（modules.json 校验 +
+    # 3.1：宿主入口是 K.api(addr)；测试内核用离线引导里同一份实现（generated/registry.py 校验 +
     # import dsh_blender_runtime.<domain>.<module> → module.API），避免测试自己造一套语义。
     spec = importlib.util.spec_from_file_location(
-        "offline_bootstrap_for_tests", RUNTIME / "core" / "offline_bootstrap.py"
+        "offline_bootstrap_for_tests", RUNTIME / "kernel" / "offline_bootstrap.py"
     )
     bootstrap = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bootstrap)

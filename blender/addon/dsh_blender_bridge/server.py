@@ -12,22 +12,17 @@ unchanged.
 import bpy
 import json
 import os
-import queue
 import threading
 import time
 import traceback
 import uuid
 
-from . import settings_channel, transport
-from .command_registry import (
-    COMMAND_NAMES,
-    WIRE_SPECS,
-    begin_agent_command,
-    command_requires_network,
-    command_mixins,
+from .session.queue import CommandQueue
+from .connection import WebSocketClient, WebSocketError
+from .connection.reconnect import RETRY_MIN_SECONDS, next_backoff
+from .generated.commands import COMMAND_NAMES, WIRE_SPECS, command_requires_network, gate_property
+from .protocol.commands import (
     drain_human_edits,
-    end_agent_command,
-    gate_property,
     restore_human_edits,
     start_runtime_handlers,
     stop_runtime_handlers,
@@ -42,13 +37,11 @@ from .config import (
     online_access_error,
 )
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
-from .protocol import ADDON_PROTOCOL_VERSION, ai_paused, is_pause_safe_command
+from .protocol import ADDON_PROTOCOL_VERSION, ai_paused, is_pause_safe_command  # noqa: F401
 
 GATEWAY_PATH = ADDON_WS_PATH
 HANDSHAKE_TIMEOUT_SECONDS = 5.0
 RECV_POLL_SECONDS = 1.0
-RETRY_MIN_SECONDS = 1.0
-RETRY_MAX_SECONDS = 10.0
 HANDSHAKE_MESSAGE_TYPES = frozenset({"handshake_ok", "handshake_error"})
 
 def _instance_id():
@@ -74,7 +67,7 @@ def _session_kind():
     return kind if kind in ("user-gui", "virtual-gui") else "user-gui"
 
 
-class DSHBlenderBridgeServer(*command_mixins()):
+class DSHBlenderBridgeServer:
     def __init__(self, gateway_port=None, gateway_host=None):
         # Explicit values are for tests; production reads config (env -> add-on
         # preference -> generated default) every time the connection is (re)started.
@@ -89,7 +82,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         # by a single timer running on Blender's main thread. bpy.app.timers is
         # not thread-safe, so registering a timer per command could silently
         # drop the callback - on Windows especially.
-        self.command_queue = queue.Queue()
+        self.command_queue = CommandQueue()
         self._gateway_thread = None
         self._connection = None
         self._connection_lock = threading.Lock()
@@ -98,7 +91,8 @@ class DSHBlenderBridgeServer(*command_mixins()):
         # Settings channel (protocol 13): the handshake carries the payload, the
         # connection thread applies `runtime` and answers `settings_ack`, and the
         # main-thread timer answers `engine`/`capture` with `settings_update_ack`.
-        self.settings = settings_channel.SettingsChannel(
+        from .session.settings import SettingsChannel
+        self.settings = SettingsChannel(
             lambda: self._connection_send())
         self._settings_thread = None
 
@@ -193,11 +187,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         self.settings.pending = {}
 
         # Drop any requests that will never be serviced now.
-        while True:
-            try:
-                self.command_queue.get_nowait()
-            except queue.Empty:
-                break
+        self.command_queue.stop()
 
         print("DSH Blender Bridge Gateway connection stopped")
 
@@ -214,7 +204,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
         while self.running:
             connection = None
             try:
-                connection = transport.WebSocketClient(
+                connection = WebSocketClient(
                     self.gateway_host, self.gateway_port, path=GATEWAY_PATH)
                 connection.connect(timeout=HANDSHAKE_TIMEOUT_SECONDS)
                 with self._connection_lock:
@@ -244,7 +234,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
                     )
                     self._settings_thread.start()
                 self._serve(connection)
-            except transport.WebSocketError as exc:
+            except WebSocketError as exc:
                 print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
             except OSError as exc:
                 print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
@@ -265,7 +255,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
             if not self.running:
                 break
             time.sleep(backoff)
-            backoff = min(backoff * 2.0, RETRY_MAX_SECONDS)
+            backoff = next_backoff(backoff)
 
     def _send_handshake(self, connection):
         handshake = {
@@ -275,7 +265,7 @@ class DSHBlenderBridgeServer(*command_mixins()):
             "version": ADDON_VERSION_TEXT,
             "protocol": ADDON_PROTOCOL_VERSION,
             "project": self._project,
-            "capabilities": sorted(COMMAND_NAMES),
+            "capabilities": sorted(set(COMMAND_NAMES) | {"presence_update"}),
         }
         connection.send_text(json.dumps(handshake, ensure_ascii=False))
 
@@ -299,14 +289,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
         """Read the Gateway's first frame; return the settings payload, if any."""
         raw = connection.recv_text(timeout=HANDSHAKE_TIMEOUT_SECONDS)
         if raw is None:
-            raise transport.WebSocketError("Gateway closed the connection before the handshake reply")
+            raise WebSocketError("Gateway closed the connection before the handshake reply")
         try:
             message = json.loads(raw)
         except ValueError as exc:
-            raise transport.WebSocketError(
+            raise WebSocketError(
                 "Gateway sent an unreadable handshake reply: %s" % raw[:200]) from exc
         if not isinstance(message, dict):
-            raise transport.WebSocketError("Gateway handshake reply must be a JSON object")
+            raise WebSocketError("Gateway handshake reply must be a JSON object")
         message_type = message.get("type")
         if message_type == "handshake_ok":
             # The host ships its settings payload with the ok. It is applied by a
@@ -324,8 +314,8 @@ class DSHBlenderBridgeServer(*command_mixins()):
             print("DSH Blender Bridge: Gateway rejected the handshake: %s" % str(detail))
             if fix:
                 print("DSH Blender Bridge: fix: %s" % str(fix))
-            raise transport.WebSocketError("Gateway rejected the handshake: %s" % str(detail))
-        raise transport.WebSocketError(
+            raise WebSocketError("Gateway rejected the handshake: %s" % str(detail))
+        raise WebSocketError(
             "Gateway sent an unexpected handshake reply type: %r" % message_type)
 
     def _connection_send(self):
@@ -447,6 +437,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
             if fix:
                 print("DSH Blender Bridge: fix: %s" % fix)
             return
+        if message_type == "presence_update":
+            payload = message.get("presence", message.get("params", {}))
+            self.command_queue.put((
+                {"type": "get_viewport_screenshot", "params": {"presence": payload}},
+                lambda _text: None,
+                None,
+            ))
+            return
         if message_type == "settings_update":
             accepted, changed = self.settings.note_update(
                 message.get("epoch"), message.get("settings_rev"), message.get("settings")
@@ -462,7 +460,12 @@ class DSHBlenderBridgeServer(*command_mixins()):
             print("DSH Blender Bridge: ignoring a post-handshake %r message" % message_type)
             return
         request_id = message.get("requestId")
-        self.command_queue.put((message, send, request_id))
+        failure = self.command_queue.put((message, send, request_id))
+        if failure is not None:
+            try:
+                send(json.dumps(failure, ensure_ascii=False))
+            except Exception as exc:
+                print("DSH Blender Bridge: failed to send a queue rejection: %s" % str(exc))
 
     def _drain_command_queue(self):
         """Run queued commands on Blender's main thread.
@@ -483,10 +486,10 @@ class DSHBlenderBridgeServer(*command_mixins()):
         self._flush_pending_settings()
 
         while True:
-            try:
-                command, send, request_id = self.command_queue.get_nowait()
-            except queue.Empty:
+            item = self.command_queue.get_nowait()
+            if item is None:
                 break
+            command, send, request_id = item
 
             try:
                 response = self.execute_command(command)
@@ -506,25 +509,9 @@ class DSHBlenderBridgeServer(*command_mixins()):
 
     # -- dispatch ------------------------------------------------------------
     def execute_command(self, command):
-        """Execute a command in the main Blender thread"""
-        # 暂停检查放在 try/finally 之前：被拒的请求不应标记成「AI 正在操作」
-        if ai_paused() and not is_pause_safe_command(command.get("type")):
-            return {"status": "error", "error": "AI_PAUSED",
-                    "message": "AI 操作已暂停：请在 Blender N 面板「活动状态」里点「继续 AI 操作」"}
-        try:
-            with begin_agent_command():
-                return self._execute_command_internal(command)
-
-        except Exception as exc:
-            print("Error executing command: %s" % str(exc))
-            traceback.print_exc()
-            return {"status": "error", "message": str(exc)}
-        finally:
-            # v1.8：标记 agent 刚操作过；并把选区指纹作废，避免把 agent 的改动误算成人的操作
-            try:
-                end_agent_command()
-            except Exception:
-                pass
+        """Execute one command through the single dispatch path."""
+        from .dispatch import execute as dispatch_execute
+        return dispatch_execute(self, command)
 
     def ping_response(self, **_ignored):
         """Trivial liveness check; touches no bpy data (params are ignored)."""
@@ -542,7 +529,14 @@ class DSHBlenderBridgeServer(*command_mixins()):
         gate = gate_property(spec)
         if gate and not getattr(bpy.context.scene, gate, False):
             return None
-        return getattr(self, spec.handler, None)
+        from .commands.registry import command_table
+        handler = command_table().get(spec.handler)
+        if handler is not None:
+            return handler
+        bound = getattr(self, spec.handler, None)
+        if bound is None:
+            return None
+        return lambda _ctx, **params: bound(**params)
 
     def _execute_command_internal(self, command):
         """Internal command execution with proper context"""

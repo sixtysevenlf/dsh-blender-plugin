@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { createPaths } from '../../../runtime/paths/create.js'
-import { readPyManifest } from '../../../runtime/paths/manifest.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { isWsl } from '../../../runtime/config/platform.js'
 
@@ -41,14 +40,6 @@ function normalize(value: unknown): unknown {
 }
 
 function buildCreated() {
-  const manifest = readPyManifest(
-    JSON.parse(
-      fs.readFileSync(
-        path.join(RUNTIME.paths.PY_ROOT, 'dsh_blender_runtime', 'modules.json'),
-        'utf8',
-      ),
-    ),
-  )
   return createPaths({
     pyRoot: RUNTIME.paths.PY_ROOT,
     config: CONFIG,
@@ -56,7 +47,6 @@ function buildCreated() {
     isWsl: isWsl(),
     distro: process.env.WSL_DISTRO_NAME || 'Ubuntu',
     hasWindowsMount: fs.existsSync('/mnt/c'),
-    manifest,
     exists: fs.existsSync,
   })
 }

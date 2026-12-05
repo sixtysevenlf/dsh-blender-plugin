@@ -18,9 +18,9 @@ from support import PREFIX, chk
 def t_gate():
     """规格驱动门包：plan/run/selftest + 三态判定 + 未知 op 与坏字段必须报错（不静默 pass）。"""
     import bmesh as _bm
-    g = U.api("core.gate")
+    g = U.api("workflow.gate")
     if g is None:
-        raise RuntimeError("模块没注入：core.gate（preload 里漏了 gate？）")
+        raise RuntimeError("模块没注入：workflow.gate（preload 里漏了 gate？）")
     me = bpy.data.meshes.new(PREFIX + "gate")
     ob = bpy.data.objects.new(PREFIX + "gate", me)
     bpy.context.scene.collection.objects.link(ob)

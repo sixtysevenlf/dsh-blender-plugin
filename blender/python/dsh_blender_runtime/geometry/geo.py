@@ -36,7 +36,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.0"
+__version__ = "2.2.1"
 
 import math
 import sys
@@ -460,7 +460,7 @@ def boolean(target, cutter, op="DIFFERENCE", solver="EXACT", delete_cutter=True,
                 % (bad, top))
         info["guard"] = "pass"
     try:
-        target["dsh_boolean_guard"] = _j(info)
+        target["dsh_boolean_guard"] = _dump(info)
     except Exception:
         pass
     return target
@@ -687,7 +687,7 @@ def quick_views(outdir, views, res=(1280, 720), engine="BLENDER_WORKBENCH", pref
 # 自检 / 速查 / 注册
 # ══════════════════════════════════════════════════════════════════════
 def geo_help():
-    return _j({
+    return _dump({
         "module": "geo.py", "version": GEO_VERSION,
         "what": "几何底座 —— 机制层：只给动词，不给名词（不含任何形状默认值）",
         "where": "KERNEL_BOOTSTRAP 已注入（公开名直接可用）；也注册为 K.api('geometry.geo')；或 preload=\"geo\"",
@@ -834,7 +834,7 @@ def geo_selftest():
                 bpy.context.scene.unit_settings.scale_length = prev_scale
         except Exception:
             pass
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
                    "version": GEO_VERSION, "evidence": ev, "canary": canary})
     _clean()
     try:
@@ -843,7 +843,7 @@ def geo_selftest():
     except Exception:
         pass
     ok = all(v is True for v in ev.values())
-    return _j({"ok": bool(ok), "version": GEO_VERSION, "evidence": ev, "canary": canary})
+    return _dump({"ok": bool(ok), "version": GEO_VERSION, "evidence": ev, "canary": canary})
 
 
 
@@ -861,5 +861,8 @@ OPS = {
 }
 
 # 注册：既挂 K.dsh_geo_api（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
-API = _KIT.register("geo", GEO_VERSION, ops=OPS,
-                    extra={"get": lambda n: OPS.get(str(n)), "help_text": geo_help})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GEO_VERSION, "ops": OPS,
+           "extra": {"get": lambda n: OPS.get(str(n)), "help_text": geo_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

@@ -7,7 +7,7 @@ import io
 from contextlib import redirect_stdout
 
 from ...assets.geometry import compute_aabb
-from ...command_registry import COMMAND_NAMES, wire_spec_rows
+from ...generated.commands import COMMAND_NAMES, wire_spec_rows
 from ...protocol import ADDON_NAME, ADDON_PROTOCOL_VERSION, ADDON_VERSION
 from ..scene.export import SceneExportMixin
 from .bpy_lookup import BpyApiLookupCommands

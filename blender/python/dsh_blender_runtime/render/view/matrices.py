@@ -2,7 +2,7 @@
 
 import bpy, json, os, tempfile
 
-def _j(obj):
+def _dump(obj):
     """与本模块其余部分一致的 JSON 序列化（不依赖共享内核）。"""
     return json.dumps(obj, ensure_ascii=False, default=str)
 
@@ -81,15 +81,15 @@ def _vec3(value, fallback=None):
 
 def _capture_default(name):
     """会话默认值（``settings.capture``）；没有 add-on 时返回 None。"""
-    from dsh_blender_runtime import _session
+    from dsh_blender_runtime.kernel import session as _session
 
     return _session.value("capture", name)
 
 
 def _engine_ident():
     """``settings.engine.default`` → 渲染标识；空偏好保留场景引擎语义（None）。"""
-    from dsh_blender_runtime import _session
-    from dsh_blender_runtime.core import engine as _engine_mod
+    from dsh_blender_runtime.kernel import session as _session
+    from dsh_blender_runtime.kernel import engine as _engine_mod
 
     pref = _engine_mod.normalize(_session.value("engine", "default", ""))
     if pref == "eevee":
@@ -149,7 +149,7 @@ def matrices_json(spec_json):
     vm = make_view_matrix(s["from"], s["look_at"])
     pm = make_proj_matrix(s["width"], s["height"], s["lens"], s["sensor"], s["clip_start"], s["clip_end"],
                           s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])
-    return _j({
+    return _dump({
         "ok": True, "width": s["width"], "height": s["height"], "mode": "matrices",
         "view_matrix": [[round(v, 6) for v in row] for row in vm],
         "proj_matrix": [[round(v, 6) for v in row] for row in pm],
@@ -177,7 +177,7 @@ def targets():
                             "overlays": bool(getattr(sp.overlay, "show_overlays", False)),
                             "is_active": bool(getattr(sp, "region_3d", None) and sp.region_3d.is_perspective is not None)})
                 i += 1
-    return _j({"ok": True, "count": len(out), "targets": out})
+    return _dump({"ok": True, "count": len(out), "targets": out})
 
 
 def _pose_from_view_matrix(view_matrix):
@@ -277,3 +277,6 @@ def _camera_matrices(s, scene, cam):
         "camera": str(cam.name), "frame": int(scene.frame_current), "pixel_aspect": round(float(ax), 6),
         "preview_only": True, "dof_ignored": bool(getattr(cam.data.dof, "use_dof", False)),
         "motion_blur_ignored": bool(getattr(r, "use_motion_blur", False))}
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
+_j = _dump  # compatibility for modules importing the old serializer name

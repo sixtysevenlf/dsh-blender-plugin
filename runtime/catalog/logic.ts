@@ -10,7 +10,7 @@ import type { PlanFamily } from './data.generated.js'
 import { PLAN_CATALOG } from './data.generated.js'
 import { planOpNames } from './meta.js'
 import { TOOL_DETAIL } from './tools.js'
-import { COMMAND_CATALOG } from './commands.js'
+import { COMMAND_CATALOG } from './commands.generated.js'
 
 function sha12(buf: string | Buffer): string {
   return createHash('sha256').update(buf).digest('hex').slice(0, 12)

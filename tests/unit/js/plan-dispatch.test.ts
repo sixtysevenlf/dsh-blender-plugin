@@ -318,7 +318,7 @@ describe('perf delegation', () => {
     ]
     expect(cmd).toBe('execute_code')
     expect(timeout).toBe(300000)
-    expect(args.code).toContain('K.api("core.perf")')
+    expect(args.code).toContain('K.api("render.perf")')
     expect(args.code).toContain('"summary"')
     expect(args.code).toContain('a')
   })

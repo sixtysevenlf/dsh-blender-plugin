@@ -69,7 +69,7 @@ def main():
         module = addon_utils.enable(PACKAGE_NAME, default_set=True)
         enabled = addon_utils.check(PACKAGE_NAME)
         addon = importlib.import_module(PACKAGE_NAME)
-        command_registry = importlib.import_module(PACKAGE_NAME + ".command_registry")
+        command_registry = importlib.import_module(PACKAGE_NAME + ".generated.commands")
         return {
             "module": module.__name__ if module is not None else None,
             "module_file": addon.__file__,

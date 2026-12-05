@@ -67,7 +67,7 @@
 
 ### Requirement: 计数从声明派生
 
-`contracts/derived/counts.json` MUST 由 `contracts/source/`、`blender/addon/dsh_blender_bridge/command_registry.py` 和 2.1.0 fixture 计算得出，至少包含 6 工具、36 family、239 op、25 registered/26 wire 命令、29 契约路径、23 分派路由、protocol 13 和 addon 2.1.1。`tests/fixtures/public-contract.json` 与文档展示 MUST 消费该派生结果，不得手写这组数字。
+`contracts/derived/counts.json` MUST 由 `contracts/source/`、`blender/addon/dsh_blender_bridge/protocol/commands.py` 和 2.1.0 fixture 计算得出，至少包含 6 工具、36 family、239 op、25 registered/26 wire 命令、29 契约路径、23 分派路由、protocol 13 和 addon 2.1.1。`tests/fixtures/public-contract.json` 与文档展示 MUST 消费该派生结果，不得手写这组数字。
 
 #### Scenario: 计数可由生成器重算
 - **WHEN** 运行计数生成器两次

@@ -1,0 +1,71 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: plan 分派路由来自声明表
+
+`contracts/source/dispatch.json` MUST 保存 Gateway 到 Python 的 GUI 分派路由（当前 42 条：main 7、module 11、ext 24）；`runtime/core/dispatcher/routes.generated.ts` MUST 由 `scripts/gen.mjs` 生成，MUST NOT 再出现手写的 `MAIN_ROUTES`、`MODULE_ROUTES` 或 `EXT_ROUTES`。每条路由的 `addr` MUST 出现在由 Python 声明生成的 `contracts/derived/addresses.json` 中；路由的 `id`、`kind`、`match`、`op`、`prefix`、`strip`、`addr`、`timeoutMs`、`sub`、`preload` 和 `subAliases` MUST 与现有表逐项一致。
+
+#### Scenario: 生成表覆盖 42 条
+
+- **WHEN** 生成器运行
+- **THEN** 生成的 GUI 路由总数为 42，分 family 计数为 7/11/24
+
+#### Scenario: 生成物替代手写表
+
+- **WHEN** 搜索 dispatcher 目录
+- **THEN** 没有手写的 `MAIN_ROUTES`/`MODULE_ROUTES`/`EXT_ROUTES` 数组，只有生成的表和消费代码
+
+#### Scenario: 路由地址必须存在
+
+- **WHEN** 某条路由的 `addr` 不在 `addresses.json` 中
+- **THEN** 生成失败并列出 route id、地址和最近的合法地址
+
+## ADDED Requirements
+
+### Requirement: Python API declarations are the source of op existence and addresses
+
+系统 MUST 从 Python 模块的字面 `API = api({...})` 声明和函数签名生成 `contracts/derived/ops.json` 与 `contracts/derived/addresses.json`，生成过程 MUST NOT import bpy。catalog 的 op 存在性、路由地址、preload 和 parity 检查 MUST 消费这两个生成物；不得再维护手写 op 名单或第二份地址表。
+
+#### Scenario: New op is generated
+
+- **WHEN** 一个模块的 `API` 声明新增 op
+- **THEN** `ops.json` 与 `addresses.json` 同时更新，catalog parity 与路由校验看到新 op
+
+#### Scenario: Removed op fails parity
+
+- **WHEN** catalog 仍列出一个已从 Python 声明删除的 op
+- **THEN** parity gate 失败并指名 family、op 和缺失的声明
+
+#### Scenario: Generator does not import bpy
+
+- **WHEN** 生成器在无 bpy 的进程运行
+- **THEN** 它只解析源码并成功产出两个 JSON，不执行模块
+
+### Requirement: The address table is the only route address source
+
+所有 GUI 路由、worker/headless 入口和 `preload` MUST 使用同一个 `addresses.json` 中的 `<domain>.<module>` 地址。`core.*` 与 `*_impl` 地址 MUST 被拒绝，并给出迁移后的地址；不得有路由白名单或按 family 的第二套地址解析。
+
+#### Scenario: core address is rejected
+
+- **WHEN** `dispatch.json` 或 `preload` 仍写 `core.motion`
+- **THEN** 生成失败并提示 `animation.motion`
+
+#### Scenario: impl address is rejected
+
+- **WHEN** 路由写 `render.qc_impl`
+- **THEN** 生成失败并提示公开地址 `render.qc`
+
+### Requirement: modules.json retirement is one atomic unit
+
+`blender/python/dsh_blender_runtime/modules.json` 及其所有读取器 MUST 在同一个原子单元内退役：生成器先产出 `ops.json`、`addresses.json` 和 `generated/registry.py`，addon 2.1.1 与 manifest 切换完成，然后删除 `modules.json`、`--compat`/`--shadow` 生成模式、过渡投影和 D-owned expected-fail 条目。删除后 MUST NOT 有 runtime、addon 或测试再读取该文件。
+
+#### Scenario: Retirement unit is green
+
+- **WHEN** 原子单元完成后运行完整 gate
+- **THEN** 没有 `modules.json` 文件或读取器，没有 `--compat`/`--shadow` 模式，7 域 registry 与 2.1.1 addon 的 manifest 一致
+
+#### Scenario: Partial retirement fails
+
+- **WHEN** 只删除 `modules.json` 但仍有读取器
+- **THEN** gate 失败并指名读取器，而不是让运行时静默回退

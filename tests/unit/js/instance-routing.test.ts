@@ -23,6 +23,8 @@ describe('per-instance routing from the engine API', () => {
     const api = createActApi({
       paths: createRuntimeEnv().paths,
       kernelBootstrap: 'K = 1',
+      bootPayload: {},
+      pythonInvoker: { act: (src: string) => src },
       addon: {
         async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
           calls.push({ type, params, timeoutMs, opts })
@@ -45,6 +47,30 @@ describe('per-instance routing from the engine API', () => {
       timeoutMs: 999,
       opts: { instanceId: 'inst-b' },
     })
+  })
+
+  it('unwraps the addon execute_code envelope before parsing act markers', async () => {
+    const api = createActApi({
+      paths: createRuntimeEnv().paths,
+      kernelBootstrap: 'K = 1',
+      bootPayload: {},
+      pythonInvoker: { act: (src: string) => src },
+      addon: {
+        async send() {
+          return {
+            status: 'success',
+            result: {
+              executed: true,
+              result: 'DSH_ACT_OK {"stdout":"nested","stderr":"","epoch":"e1"}',
+            },
+          }
+        },
+      },
+    } as any)
+
+    const out = await api.act('print(1)')
+    expect(out.stdout).toBe('nested')
+    expect(out.marker_missing).toBeUndefined()
   })
 
   it('captures through the read-only command and routes the instance', async () => {

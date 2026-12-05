@@ -53,14 +53,33 @@ def _dump(obj, **kwargs):
     return _json.dumps(obj, ensure_ascii=False, default=str, **kwargs)
 
 
+class _ColdApi(dict):
+    """A dict with the real Api's ``default_op`` attribute (cold import)."""
+
+    def __init__(self, *args, default_op="help", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.default_op = str(default_op or "help")
+
+
 def _api(table=None, *args, **kwargs):
-    """``Api({...})`` / ``Api(dict, default_op=…)`` → the table itself when cold."""
+    """Cold stand-in for ``kit.api({...})``: build the same API table without a kernel."""
     if isinstance(table, dict):
-        merged = dict(table)
-        default = kwargs.get("default_op")
-        if default and "default_op" not in merged:
-            merged["default_op"] = default
-        return merged
+        spec = dict(table)
+        if "ops" in spec and "dispatch" not in spec and "version" in spec:
+            version = spec.pop("version")
+            ops = spec.pop("ops", {})
+            extra = spec.pop("extra", None)
+            default_op = kwargs.pop("default_op", spec.pop("default_op", "help"))
+            spec.pop("name", None)
+            if spec:
+                raise TypeError("api({...}): unknown keys %s" % sorted(spec))
+            merged = {"version": version, "dispatch": spec.get("dispatch") or (lambda op, args: None)}
+            merged.update(ops or {})
+            merged.update(extra or {})
+            return _ColdApi(merged, default_op=default_op)
+        merged = dict(spec)
+        default = kwargs.get("default_op", merged.pop("default_op", "help"))
+        return _ColdApi(merged, default_op=default)
     return table if table is not None else {}
 
 
@@ -88,6 +107,8 @@ class MissingKit(object):
             return _api
         if name == "register":
             return _register
+        if name == "api":
+            return _api
         if name == "wrap_dispatch":
             return lambda dispatch, extra=None: dispatch
         return _MissingCallable(self._addr, name)

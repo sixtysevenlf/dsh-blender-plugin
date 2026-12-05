@@ -144,10 +144,10 @@ def test_txn(ctx):
     outdir = str(ctx.test_dir).replace("\\", "/")
     os.makedirs(outdir, exist_ok=True)
 
-    api, K = _api("core.txn")
+    api, K = _api("workflow.txn")
     if api is None:
         print("HEADLESS " + json.dumps({"ok": False, "passed": 0, "failed": 1, "skipped": 0,
-                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.core.txn 缺失且 runtime_dir 下没有 txn.py"}],
+                                        "failures": [{"name": "load_txn_api", "detail": "dsh_blender_runtime.workflow.txn 缺失且 runtime_dir 下没有 txn.py"}],
                                         "hint": "用 preload='txn' 跑"}, ensure_ascii=False))
         return
     print("TXN_SELFTEST version=%s outdir=%s blender=%s" % (api.get("version"), outdir, bpy.app.version_string))
@@ -162,11 +162,11 @@ def test_txn(ctx):
     check("t_help 写明拓扑边界", "t_snapshot" in str(h.get("boundary")), h.get("boundary"))
 
     coll, a, b = build_scene()
-    # ★ 隔离：headless 里 K.out_dir 恒为插件默认工作目录（D:\DSH\blender\tmp），**不是** outdir 参数 ——
+    # ★ 隔离：headless 里 K.paths.out_dir 恒为插件默认工作目录（D:\DSH\blender\tmp），**不是** outdir 参数 ——
     # 不改的话 t_snapshot 会写进共享的 tmp\snapshots。这里把它指到本测试自己的目录，跑完还原。
     prev_out = getattr(K, "out_dir", None) if K is not None else None
     if K is not None:
-        K.out_dir = outdir
+        K.paths.out_dir = outdir
     try:
         # ============================================================ §老断言（逐条对应旧 txn_selftest.py）
         print("== §老断言：对象级 mark / revert（含拓扑边界） ==")
@@ -365,7 +365,7 @@ def test_txn(ctx):
     finally:
         if K is not None:
             try:
-                K.out_dir = prev_out
+                K.paths.out_dir = prev_out
             except Exception:
                 pass
         cleanup(coll, [a, b])

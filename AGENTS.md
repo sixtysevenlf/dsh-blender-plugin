@@ -44,7 +44,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 | Backend HTTP     | `runtime/http/*` — routes, lease, host views                                                                                                                                                                           |
 | Backend engine   | `runtime/core/*` (dispatch, kernel, scripts), `runtime/execution/*` (headless, jobs, workers), `runtime/transport/*`                                                                                                   |
 | Backend language | `runtime/**/*.ts` compiled to `lib/runtime/**/*.js`; `lib/` is never committed                                                                                                                                         |
-| Python domains   | `blender/python/dsh_blender_runtime/{core,geometry,assembly,render,export,animation}` (registry `blender/python/dsh_blender_runtime/modules.json`; no flat `runtime/*.py` after the v3 domain split)                                                           |
+| Python domains   | `blender/python/dsh_blender_runtime/{kernel,workflow,geometry,assembly,render,export,animation}` (generated registry `blender/python/dsh_blender_runtime/generated/registry.py`; no flat `runtime/*.py` after the v3 domain split)                                                           |
 | Native helper    | `native/win-hidden-desktop/` — C++17 helper for Windows virtual-gui; `npm run build:win-helper` writes `native/win-hidden-desktop/out/` (gitignored), and releases stage the binary under `vendor/win-hidden-desktop/` |
 | Blender addon    | `blender/addon/dsh_blender_bridge/` package and the committed `blender/addon/dsh_blender_bridge.zip`                                                                                                                           |
 | Built output     | `lib/` built by `prepack`; source maps carry inline sources                                                                                                                                                            |
@@ -84,7 +84,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 36 families /
   239 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
   The addon count is 25 **registered** commands; the transport-only `ping` makes 26 wire commands.
-  The single truth is `blender/addon/dsh_blender_bridge/command_registry.py` (see architecture §5).
+  The single truth is `blender/addon/dsh_blender_bridge/protocol/commands.py` (see architecture §5).
 - Every spec MUST has a task and a verification that can fail; the plan review checks it.
 - New behavior has a failing test first. No `skip`, no retry, and no relaxed assertion to hide a failure.
 - Boundary declarations move with the code: Python scope/import-linter contracts and the ESLint element matrix are updated in the same change.

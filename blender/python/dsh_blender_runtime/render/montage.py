@@ -15,7 +15,7 @@ API 挂 K.api('render.montage')；qc_render_views 的 args.sheet=N 会自动调�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import bpy
 import hashlib
@@ -72,7 +72,7 @@ def _win(path):
     K = _kernel()
     if K is not None and hasattr(K, "win_path"):
         try:
-            return K.win_path(path)
+            return K.paths.win_path(path)
         except Exception:
             pass
     s = str(path)
@@ -244,7 +244,7 @@ def montage(paths, cols=None, tile=DEFAULT_TILE, out=None, labels=None, grid=Non
 
 
 def montage_help():
-    return _j({"version": MONTAGE_VERSION, "entry": "K.api('render.montage')['montage'](paths, cols, tile, out, labels, grid, scale_m)",
+    return _dump({"version": MONTAGE_VERSION, "entry": "K.api('render.montage')['montage'](paths, cols, tile, out, labels, grid, scale_m)",
                "returns": "{ok,path,size,cols,rows,tile,tiles:[{index,label,path,size,coverage,mean,bbox,md5}]}",
                "sweet_spot": "12–16 格 / tile 400–420 / 总宽 ≤1700 px（外部反馈实测）"})
 
@@ -278,12 +278,15 @@ def montage_selftest():
         r = _d(montage(paths=ps, cols=2, out=out))
         ev["montage_ok"] = isinstance(r, dict) and r.get("ok") is not False
         ev["output_written"] = os.path.exists(out)
-        return _j({"ok": all(x is True for x in ev.values()), "evidence": ev, "dir": d})
+        return _dump({"ok": all(x is True for x in ev.values()), "evidence": ev, "dir": d})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 
-API = _KIT.Api({
+api = _KIT.api  # 2.6 declaration factory
+API = api({
                 "dispatch": _KIT.wrap_dispatch(None, {"selftest": montage_selftest}),"version": MONTAGE_VERSION, "montage": montage, "help": montage_help,
                 "selftest": montage_selftest})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

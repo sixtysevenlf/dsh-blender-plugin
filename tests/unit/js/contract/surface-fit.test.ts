@@ -3,29 +3,18 @@ import fs from 'node:fs'
 import { catalogPayload } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
 
-const surfaceImplDir = pkgPath(
-  'blender',
-  'python',
-  'dsh_blender_runtime',
-  'geometry',
-  'surface_impl',
-)
-const surfacePy = [
-  fs.readFileSync(
-    pkgPath('blender', 'python', 'dsh_blender_runtime', 'geometry', 'surface', '__init__.py'),
-    'utf8',
-  ),
-  ...fs
-    .readdirSync(surfaceImplDir)
-    .filter((name) => name.endsWith('.py'))
-    .sort()
-    .map((name) =>
-      fs.readFileSync(
-        pkgPath('blender', 'python', 'dsh_blender_runtime', 'geometry', 'surface_impl', name),
-        'utf8',
-      ),
+const surfaceDir = pkgPath('blender', 'python', 'dsh_blender_runtime', 'geometry', 'surface')
+const surfacePy = fs
+  .readdirSync(surfaceDir)
+  .filter((name) => name.endsWith('.py'))
+  .sort()
+  .map((name) =>
+    fs.readFileSync(
+      pkgPath('blender', 'python', 'dsh_blender_runtime', 'geometry', 'surface', name),
+      'utf8',
     ),
-].join('\n')
+  )
+  .join('\n')
 const lock = JSON.parse(
   fs.readFileSync(pkgPath('tests', 'fixtures', 'capability.lock.json'), 'utf8'),
 )

@@ -19,14 +19,14 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
-transport = importlib.import_module("blender.addon.dsh_blender_bridge.transport")
-command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+transport = importlib.import_module("blender.addon.dsh_blender_bridge.connection")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 
 
 class _FakeGateway:
     """Accepts one WebSocket upgrade, then speaks the handshake + framing."""
 
-    def __init__(self, handshake_reply="ok"):
+    def __init__(self, handshake_reply="ok", settings=None):
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.listener.bind(("127.0.0.1", 0))
@@ -37,6 +37,7 @@ class _FakeGateway:
         self.buffer = b""
         self.handshake = None
         self.handshake_reply = handshake_reply
+        self.settings = settings
         self.ready = threading.Event()
         self.error = None
 
@@ -52,7 +53,10 @@ class _FakeGateway:
                     "fix": "update the add-on",
                 }))
             else:
-                self.send_text(json.dumps({"type": "handshake_ok"}))
+                body = {"type": "handshake_ok"}
+                if self.settings is not None:
+                    body["settings"] = self.settings
+                self.send_text(json.dumps(body, ensure_ascii=False))
             self.ready.set()
         except BaseException as exc:  # surfaced through .error by the tests
             self.error = exc
@@ -116,10 +120,10 @@ class _FakeGateway:
 
 
 @contextlib.contextmanager
-def _running(handshake_reply="ok"):
+def _running(handshake_reply="ok", settings=None):
     previous_background = bpy.app.background
     bpy.app.background = False
-    gateway = _FakeGateway(handshake_reply)
+    gateway = _FakeGateway(handshake_reply, settings=settings)
     gateway_thread = threading.Thread(target=gateway.serve, daemon=True)
     gateway_thread.start()
     server = server_module.DSHBlenderBridgeServer(gateway_port=gateway.port)
@@ -166,7 +170,7 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]
         assert handshake["project"] == ""
-        assert handshake["capabilities"] == sorted(command_registry.COMMAND_NAMES)
+        assert handshake["capabilities"] == sorted(set(command_registry.COMMAND_NAMES) | {"presence_update"})
         assert server.connected is True
 
 

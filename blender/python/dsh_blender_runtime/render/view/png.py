@@ -84,11 +84,11 @@ def _texture_rgba(buf, width, height):
 
 
 def _win_path(p):
-    """把 WSL 路径换成 Blender（Windows）能用的形态：优先用内核里的 K.win_path。"""
+    """把 WSL 路径换成 Blender（Windows）能用的形态：优先用内核里的 K.paths.win_path。"""
     K = _kernel()
     try:
         if K is not None and hasattr(K, "win_path"):
-            return K.win_path(str(p))
+            return K.paths.win_path(str(p))
     except Exception:
         pass
     return str(p)

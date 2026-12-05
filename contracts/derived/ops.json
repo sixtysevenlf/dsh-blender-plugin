@@ -1,0 +1,2690 @@
+{
+  "version": 1,
+  "source": "contracts/source/python.json",
+  "counts": {
+    "all": 335,
+    "catalog": 204
+  },
+  "ops": [
+    {
+      "family": "animation",
+      "op": "help",
+      "full_name": "animation_help",
+      "address": "animation.animation",
+      "signature": "(**kwargs)",
+      "catalog": true
+    },
+    {
+      "family": "animation",
+      "op": "report",
+      "full_name": "animation_report",
+      "address": "animation.animation",
+      "signature": "(**args)",
+      "catalog": true
+    },
+    {
+      "family": "animation",
+      "op": "selftest",
+      "full_name": "animation_selftest",
+      "address": "animation.animation",
+      "signature": "(**kwargs)",
+      "catalog": true
+    },
+    {
+      "family": "animation",
+      "op": "units",
+      "full_name": "animation_units",
+      "address": "animation.animation",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "motion",
+      "op": "export_urdf",
+      "full_name": "motion_export_urdf",
+      "address": "animation.motion",
+      "signature": "(dir=None, name=\"model\", joints=None, meters_per_unit=0.001, density=DEFAULT_DENSITY, masses=None, mesh_format=\"obj\", effort=DEFAULT_EFFORT, velocity=DEFAULT_VELOCITY, fixed_base=False, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "export_usda",
+      "full_name": "motion_export_usda",
+      "address": "animation.motion",
+      "signature": "(dir=None, name=\"model\", joints=None, meters_per_unit=0.001, density=DEFAULT_DENSITY, masses=None, fixed_base=False, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "help",
+      "full_name": "motion_help",
+      "address": "animation.motion",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "infer_axis",
+      "full_name": "motion_infer_axis",
+      "address": "animation.motion",
+      "signature": "(jid=None, objects=None, parent=None, sample_cap=SYMMETRY_SAMPLE_CAP, min_score=SYMMETRY_MIN_SCORE, max_distance=None, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "joint",
+      "full_name": "motion_joint",
+      "address": "animation.motion",
+      "signature": "(jid, parent, child, kind=\"revolute\", axis=None, anchor=None, limits=None, note=\"\", verdict=None, snap_axis=False)",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "joints",
+      "full_name": "motion_joints",
+      "address": "animation.motion",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "measure",
+      "full_name": "motion_measure",
+      "address": "animation.motion",
+      "signature": "(jid=None, phases=8, sweep_deg=60, margin_frac=0.05, exclude=None, chain_depth=\"full\", max_candidates=64, max_samples=MAX_DIST_SAMPLES, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "reset",
+      "full_name": "motion_reset",
+      "address": "animation.motion",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "selftest",
+      "full_name": "motion_selftest",
+      "address": "animation.motion",
+      "signature": "(keep=False)",
+      "catalog": true
+    },
+    {
+      "family": "motion",
+      "op": "status",
+      "full_name": "motion_status",
+      "address": "animation.motion",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "asm_export",
+      "full_name": "asm_asm_export",
+      "address": "assembly.assembly",
+      "signature": "(manifest=None, scope=None, objects=None, out_dir=None, name=\"assembly\", formats=[\"glb\", \"fbx\", \"obj\"], merge=False, dry_run=False, include_receipt=True, ledger=True, verify=True)",
+      "catalog": false
+    },
+    {
+      "family": "assembly",
+      "op": "audit_clash_all",
+      "full_name": "asm_audit_clash_all",
+      "address": "assembly.assembly",
+      "signature": "(scope=None, objects=None, file=None, manifest=None, spec=None, limit=0, max_pairs=20000, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, summary_only=False, use_contract=True, floor_mm3=1.0, include_hidden=False, budget_ms=0)",
+      "catalog": false
+    },
+    {
+      "family": "assembly",
+      "op": "export",
+      "full_name": "asm_export",
+      "address": "assembly.assembly",
+      "signature": "(manifest=None, scope=None, objects=None, out_dir=None, name=\"assembly\", formats=[\"glb\", \"fbx\", \"obj\"], merge=False, dry_run=False, include_receipt=True, ledger=True, verify=True)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "fix_clash",
+      "full_name": "asm_fix_clash",
+      "address": "assembly.assembly",
+      "signature": "(manifest=None, scope=None, objects=None, spec=None, dry_run=True, max_move_mm=50.0, allow_boolean=False, snapshot=True, max_rounds=3, clearance_mm=0.5, policy=None)",
+      "catalog": false
+    },
+    {
+      "family": "assembly",
+      "op": "fix_interference",
+      "full_name": "asm_fix_interference",
+      "address": "assembly.assembly",
+      "signature": "(a=None, b=None, plan_only=True, manifest=None, scope=None, objects=None, spec=None, max_move_mm=50.0, allow_boolean=False, clearance_mm=0.5, max_rounds=3, policy=None)",
+      "catalog": false
+    },
+    {
+      "family": "assembly",
+      "op": "gate",
+      "full_name": "asm_gate",
+      "address": "assembly.assembly",
+      "signature": "(scope=None, objects=None, manifest=None, spec=None, require=None, summary_only=True, shots=False, strict=True, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, max_pairs=20000, tolerance_mm=0.5, include_hidden=False, use_contract=True, budget_ms=0)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "help",
+      "full_name": "asm_help",
+      "address": "assembly.assembly",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "manifest",
+      "full_name": "asm_manifest",
+      "address": "assembly.assembly",
+      "signature": "(action=\"show\", path=None, assembly=None, units=\"mm\", coord=None, part=None, interfaces=None, interface=None, allow=None, allow_pair=None, manifest=None, force=False, compute_md5=True, check_files=True, check_md5=True, note=None)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "merge",
+      "full_name": "asm_merge",
+      "address": "assembly.assembly",
+      "signature": "(manifest=None, out_blend=None, dry_run=True, transform_policy=\"manifest\", snap_tol_mm=2.0, recalc_normals=True, snapshot=True, gate=True, gate_spec=None, strict=True, verify_files=True, verify_md5=True, name_prefix=None, include_hidden=False)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "merge_gate",
+      "full_name": "asm_merge_gate",
+      "address": "assembly.assembly",
+      "signature": "(scope=None, objects=None, manifest=None, spec=None, require=None, summary_only=True, shots=False, strict=True, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, max_pairs=20000, tolerance_mm=0.5, include_hidden=False, use_contract=True, budget_ms=0)",
+      "catalog": false
+    },
+    {
+      "family": "assembly",
+      "op": "repair",
+      "full_name": "asm_repair",
+      "address": "assembly.assembly",
+      "signature": "(manifest=None, scope=None, objects=None, spec=None, dry_run=True, max_move_mm=50.0, allow_boolean=False, snapshot=True, max_rounds=3, clearance_mm=0.5, policy=None)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "scan",
+      "full_name": "asm_scan",
+      "address": "assembly.assembly",
+      "signature": "(scope=None, objects=None, file=None, manifest=None, spec=None, limit=0, max_pairs=20000, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, summary_only=False, use_contract=True, floor_mm3=1.0, include_hidden=False, budget_ms=0)",
+      "catalog": true
+    },
+    {
+      "family": "assembly",
+      "op": "selftest",
+      "full_name": "asm_selftest",
+      "address": "assembly.assembly",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "clearance",
+      "op": "check",
+      "full_name": "clear_check",
+      "address": "assembly.clearance",
+      "signature": "(pairs=None, samples=1200, seed=0, include_hidden=True)",
+      "catalog": true
+    },
+    {
+      "family": "clearance",
+      "op": "help",
+      "full_name": "clear_help",
+      "address": "assembly.clearance",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "clearance",
+      "op": "pairwise_clearance",
+      "full_name": "clear_pairwise_clearance",
+      "address": "assembly.clearance",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "clearance",
+      "op": "selftest",
+      "full_name": "clear_selftest",
+      "address": "assembly.clearance",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "base",
+      "full_name": "human_base",
+      "address": "assembly.human",
+      "signature": "(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose=\"A\", limb_r_mm=None, name=\"HumanBase\", markers=True, subsurf=1, smooth=True, converge=True)",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "head",
+      "full_name": "human_head",
+      "address": "assembly.human",
+      "signature": "(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90, name=\"HeadBase\", markers=True, subsurf=1)",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "help",
+      "full_name": "human_help",
+      "address": "assembly.human",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "measure",
+      "full_name": "human_measure",
+      "address": "assembly.human",
+      "signature": "(objects=None, scope=\"ACTIVE\", name=None)",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "selftest",
+      "full_name": "human_selftest",
+      "address": "assembly.human",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "human",
+      "op": "spec",
+      "full_name": "human_spec",
+      "address": "assembly.human",
+      "signature": "(image, samples=9, invert=False, threshold=None)",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "base",
+      "full_name": "vehicle_base",
+      "address": "assembly.vehicle",
+      "signature": "(spec=None, name=\"VehicleShell\", stations=28, section_pts=16, wheels=True, markers=True, **kw)",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "help",
+      "full_name": "vehicle_help",
+      "address": "assembly.vehicle",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "package",
+      "full_name": "vehicle_package",
+      "address": "assembly.vehicle",
+      "signature": "(spec=None, **kw)",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "selftest",
+      "full_name": "vehicle_selftest",
+      "address": "assembly.vehicle",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "spec",
+      "full_name": "vehicle_spec",
+      "address": "assembly.vehicle",
+      "signature": "(**kw)",
+      "catalog": true
+    },
+    {
+      "family": "deliver",
+      "op": "export",
+      "full_name": "deliver_export",
+      "address": "export.deliver",
+      "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", normalize=True, target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False, require_gate=False, gate_spec=None, gate_preset=None, gate_overrides=None, force_gate=False, gate_reason=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "deliver",
+      "op": "help",
+      "full_name": "deliver_help",
+      "address": "export.deliver",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "deliver",
+      "op": "selftest",
+      "full_name": "deliver_selftest",
+      "address": "export.deliver",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "deliver",
+      "op": "verify",
+      "full_name": "deliver_verify",
+      "address": "export.deliver",
+      "signature": "(path_or_dir=None, manifest=\"auto\")",
+      "catalog": true
+    },
+    {
+      "family": "print",
+      "op": "help",
+      "full_name": "print_help",
+      "address": "export.printcheck",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "print",
+      "op": "overhang",
+      "full_name": "print_overhang",
+      "address": "export.printcheck",
+      "signature": "(objects=None, scope=\"ACTIVE\", max_angle_deg=45.0, up=\"Z\", min_area_mm2=0.0, mm_per_unit=None, max_list=20, exclude_bed=True, bed_tol_mm=0.2, bed_mode=\"flat\", bed_horiz_deg=1.0, bed_band_mm=1.0)",
+      "catalog": true
+    },
+    {
+      "family": "print",
+      "op": "report",
+      "full_name": "print_report",
+      "address": "export.printcheck",
+      "signature": "(objects=None, scope=\"ACTIVE\", min_mm=1.0, max_angle_deg=45.0, up=\"Z\", min_area_mm2=0.0, mm_per_unit=None, max_samples=4000, exclude_bed=True, bed_tol_mm=0.2, bed_mode=\"flat\", bed_horiz_deg=1.0, bed_band_mm=1.0)",
+      "catalog": true
+    },
+    {
+      "family": "print",
+      "op": "selftest",
+      "full_name": "print_selftest",
+      "address": "export.printcheck",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "print",
+      "op": "walls",
+      "full_name": "print_walls",
+      "address": "export.printcheck",
+      "signature": "(objects=None, scope=\"ACTIVE\", min_mm=1.0, max_samples=4000, mm_per_unit=None, samples=None)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "base",
+      "full_name": "blockout_base",
+      "address": "geometry.blockout",
+      "signature": "(name=None, template=\"none\", units=\"mm\", anchor=\"bottom\", parts=None, landmarks=None, collection=None, render=None, export=None, audit=False, reset=False, bevel_mm=DEFAULT_BEVEL_MM, template_scale=1.0, outdir=None)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "batch",
+      "full_name": "blockout_batch",
+      "address": "geometry.blockout",
+      "signature": "(models=None, outdir=None, export=None, collection=None, cleanup=True, render=None)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "export",
+      "full_name": "blockout_export",
+      "address": "geometry.blockout",
+      "signature": "(objects=None, name=None, collection=None, glb=None, obj=None, export=None, render=None, outdir=None)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "help",
+      "full_name": "blockout_help",
+      "address": "geometry.blockout",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "prims",
+      "full_name": "blockout_prims",
+      "address": "geometry.blockout",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "blockout",
+      "op": "ref_views",
+      "full_name": "blockout_ref_views",
+      "address": "geometry.blockout",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "blockout",
+      "op": "refsheet",
+      "full_name": "blockout_refsheet",
+      "address": "geometry.blockout",
+      "signature": "(objects=None, collection=None, out_dir=None, name=None, views=None, res=None, ortho=True, background=\"white\", turntable=None)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "selftest",
+      "full_name": "blockout_selftest",
+      "address": "geometry.blockout",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "templates",
+      "full_name": "blockout_templates",
+      "address": "geometry.blockout",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "blockout",
+      "op": "turntable",
+      "full_name": "blockout_turntable",
+      "address": "geometry.blockout",
+      "signature": "(objects=None, collection=None, name=None, out_dir=None, frames=96, fps=24, res=None, elev_deg=15, distance=1.6, background=\"white\", fmt=\"mp4\", orbit_deg=360)",
+      "catalog": true
+    },
+    {
+      "family": "blockout",
+      "op": "turntable_fmt",
+      "full_name": "blockout_turntable_fmt",
+      "address": "geometry.blockout",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "blockout",
+      "op": "view_auto3",
+      "full_name": "blockout_view_auto3",
+      "address": "geometry.blockout",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "face",
+      "op": "compare",
+      "full_name": "face_compare",
+      "address": "geometry.faceeval",
+      "signature": "(attempt, ref, canon=None, tol=None, tol_ratio=0.08)",
+      "catalog": true
+    },
+    {
+      "family": "face",
+      "op": "help",
+      "full_name": "face_help",
+      "address": "geometry.faceeval",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "face",
+      "op": "ratios",
+      "full_name": "face_ratios",
+      "address": "geometry.faceeval",
+      "signature": "(landmarks, canon=None, tol=None)",
+      "catalog": true
+    },
+    {
+      "family": "face",
+      "op": "selftest",
+      "full_name": "face_selftest",
+      "address": "geometry.faceeval",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "diff",
+      "full_name": "generator_diff",
+      "address": "geometry.generator",
+      "signature": "(name, dir=None)",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "get",
+      "full_name": "generator_get",
+      "address": "geometry.generator",
+      "signature": "(name, dir=None)",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "help",
+      "full_name": "generator_help",
+      "address": "geometry.generator",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "list",
+      "full_name": "generator_list",
+      "address": "geometry.generator",
+      "signature": "(dir=None)",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "run",
+      "full_name": "generator_run",
+      "address": "geometry.generator",
+      "signature": "(name, args=None, dir=None, expect=None, engine=\"none\", factory_startup=True, use_cache=True, timeout_ms=180000, keep_dir=None, clean_scene=True)",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "save",
+      "full_name": "generator_save",
+      "address": "geometry.generator",
+      "signature": "(name, code, params=None, note=\"\", dir=None, overwrite=True)",
+      "catalog": true
+    },
+    {
+      "family": "generator",
+      "op": "selftest",
+      "full_name": "generator_selftest",
+      "address": "geometry.generator",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "geo",
+      "op": "apply_mods",
+      "full_name": "apply_mods",
+      "address": "geometry.geo",
+      "signature": "(ob)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "assign",
+      "full_name": "assign",
+      "address": "geometry.geo",
+      "signature": "(ob, matname)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "assign_all",
+      "full_name": "assign_all",
+      "address": "geometry.geo",
+      "signature": "(objs, matname)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "bbox_all",
+      "full_name": "bbox_all",
+      "address": "geometry.geo",
+      "signature": "(objs=None, unit=\"mm\")",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "bevel",
+      "full_name": "bevel",
+      "address": "geometry.geo",
+      "signature": "(ob, width_mm=0.0, segments=2, angle_deg=40.0)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "boolean",
+      "full_name": "boolean",
+      "address": "geometry.geo",
+      "signature": "(target, cutter, op=\"DIFFERENCE\", solver=\"EXACT\", delete_cutter=True, verify=True)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "box",
+      "full_name": "box",
+      "address": "geometry.geo",
+      "signature": "(name, xr, yr, zr, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "clear_scene",
+      "full_name": "clear_scene",
+      "address": "geometry.geo",
+      "signature": "(prefixes=(\"GEO_\", \"GEO-\", \"__\"))",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "collection",
+      "full_name": "collection",
+      "address": "geometry.geo",
+      "signature": "(name)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "cyl",
+      "full_name": "cyl",
+      "address": "geometry.geo",
+      "signature": "(name, p0, p1, r, coll=\"COL_geo\", r2=None, segs=24, owner=None, bevel_mm=0.0, smooth_angle=32.0)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "get",
+      "full_name": "get",
+      "address": "geometry.geo",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "help",
+      "full_name": "help",
+      "address": "geometry.geo",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "help_text",
+      "full_name": "help_text",
+      "address": "geometry.geo",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "hole_cut",
+      "full_name": "hole_cut",
+      "address": "geometry.geo",
+      "signature": "(target, holes, name=\"GEO_holes\", coll=\"COL_tmp\", verify=True)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "join",
+      "full_name": "join",
+      "address": "geometry.geo",
+      "signature": "(objs, name=None, coll=None, owner=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "linear_array",
+      "full_name": "linear_array",
+      "address": "geometry.geo",
+      "signature": "(ob, count, offset, name=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "loft",
+      "full_name": "loft",
+      "address": "geometry.geo",
+      "signature": "(name, rings, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None, cap=True)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "mesh_stats",
+      "full_name": "mesh_stats",
+      "address": "geometry.geo",
+      "signature": "(ob)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "mirror",
+      "full_name": "mirror",
+      "address": "geometry.geo",
+      "signature": "(ob, axis=\"Y\", name=None, coll=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "mix_rgb",
+      "full_name": "mix_rgb",
+      "address": "geometry.geo",
+      "signature": "(nt, loc=(0.0, 0.0))",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "mm2u",
+      "full_name": "mm2u",
+      "address": "geometry.geo",
+      "signature": "(v)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "own",
+      "full_name": "own",
+      "address": "geometry.geo",
+      "signature": "(ob, coll=None, owner=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "principled",
+      "full_name": "principled",
+      "address": "geometry.geo",
+      "signature": "(mat)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "prism",
+      "full_name": "prism",
+      "address": "geometry.geo",
+      "signature": "(name, profile, axis, a0, a1, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "quick_views",
+      "full_name": "quick_views",
+      "address": "geometry.geo",
+      "signature": "(outdir, views, res=(1280, 720), engine=\"BLENDER_WORKBENCH\", prefix=\"\")",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "recalc_normals",
+      "full_name": "recalc_normals",
+      "address": "geometry.geo",
+      "signature": "(ob)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "geometry.geo",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "shade_auto",
+      "full_name": "shade_auto",
+      "address": "geometry.geo",
+      "signature": "(ob, angle_deg=35.0)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "shade_flat",
+      "full_name": "shade_flat",
+      "address": "geometry.geo",
+      "signature": "(ob)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "slots_cut",
+      "full_name": "slots_cut",
+      "address": "geometry.geo",
+      "signature": "(target, slots, name=\"GEO_slots\", coll=\"COL_tmp\", verify=True)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "solid",
+      "full_name": "solid",
+      "address": "geometry.geo",
+      "signature": "(name, bm, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "stack",
+      "full_name": "stack",
+      "address": "geometry.geo",
+      "signature": "(name, sections, axis=\"X\", coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "tri_count",
+      "full_name": "tri_count",
+      "address": "geometry.geo",
+      "signature": "(objs=None)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "tube",
+      "full_name": "tube",
+      "address": "geometry.geo",
+      "signature": "(name, p0, p1, r_out, r_in, coll=\"COL_geo\", segs=24, owner=None, bevel_mm=0.0, smooth_angle=32.0)",
+      "catalog": false
+    },
+    {
+      "family": "geo",
+      "op": "u2mm",
+      "full_name": "u2mm",
+      "address": "geometry.geo",
+      "signature": "(v)",
+      "catalog": false
+    },
+    {
+      "family": "fix",
+      "op": "decimate",
+      "full_name": "fix_decimate",
+      "address": "geometry.mesh_fix",
+      "signature": "(objects=None, scope=\"ACTIVE\", ratio=None, target_tris=None, mode=\"COLLAPSE\")",
+      "catalog": true
+    },
+    {
+      "family": "fix",
+      "op": "help",
+      "full_name": "fix_help",
+      "address": "geometry.mesh_fix",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "fix",
+      "op": "repair",
+      "full_name": "fix_repair",
+      "address": "geometry.mesh_fix",
+      "signature": "(objects=None, scope=\"ACTIVE\", actions=None, merge_threshold=1e-4, eps_area=EPS_AREA, max_hole_edges=64, preserve_volume=False)",
+      "catalog": true
+    },
+    {
+      "family": "fix",
+      "op": "selftest",
+      "full_name": "fix_selftest",
+      "address": "geometry.mesh_fix",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "apply",
+      "full_name": "sculpt_apply",
+      "address": "geometry.sculpt",
+      "signature": "(object=None, objects=None, strokes=None, use_mask=True)",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "filter",
+      "full_name": "sculpt_filter",
+      "address": "geometry.sculpt",
+      "signature": "(objects=None, scope=\"ACTIVE\", type=\"SMOOTH\", strength=0.3, iterations=1, mask=False)",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "help",
+      "full_name": "sculpt_help",
+      "address": "geometry.sculpt",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "mask",
+      "full_name": "sculpt_mask",
+      "address": "geometry.sculpt",
+      "signature": "(objects=None, scope=\"ACTIVE\", mode=\"sphere\", center=None, radius=0.3, invert=False, value=1.0, smooth_iterations=0)",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "remesh",
+      "full_name": "sculpt_remesh",
+      "address": "geometry.sculpt",
+      "signature": "(objects=None, scope=\"ACTIVE\", object=None, mode=\"VOXEL\", voxel_size=None, octree_depth=6, max_cells=MAX_VOXEL_CELLS)",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "scan",
+      "full_name": "sculpt_scan",
+      "address": "geometry.sculpt",
+      "signature": "(objects=None, scope=\"ACTIVE\")",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "selftest",
+      "full_name": "sculpt_selftest",
+      "address": "geometry.sculpt",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "sculpt",
+      "op": "setup",
+      "full_name": "sculpt_setup",
+      "address": "geometry.sculpt",
+      "signature": "(object=None, objects=None, mode=\"KEEP\", voxel_size=None, levels=2, detail_size=12.0, detail_mode=\"RELATIVE\", symmetry=None, apply_modifiers=False)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "draft",
+      "full_name": "shape_draft",
+      "address": "geometry.shapegen",
+      "signature": "(object_class=None, hint=None)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "draft_check",
+      "full_name": "shape_draft_check",
+      "address": "geometry.shapegen",
+      "signature": "(record=None)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "fit",
+      "full_name": "shape_fit",
+      "address": "geometry.shapegen",
+      "signature": "(**kw)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "help",
+      "full_name": "shape_help",
+      "address": "geometry.shapegen",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "loft",
+      "full_name": "shape_loft",
+      "address": "geometry.shapegen",
+      "signature": "(**kw)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "plan",
+      "full_name": "shape_plan",
+      "address": "geometry.shapegen",
+      "signature": "(object_class=\"generic\", family=None)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "revolve",
+      "full_name": "shape_revolve",
+      "address": "geometry.shapegen",
+      "signature": "(profile=None, name=\"Revolved\", axis=\"Z\", segments=48, angle_deg=360.0, parts=None)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "sections",
+      "full_name": "shape_sections",
+      "address": "geometry.shapegen",
+      "signature": "(**kw)",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "selftest",
+      "full_name": "shape_selftest",
+      "address": "geometry.shapegen",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "shapesolve",
+      "op": "help",
+      "full_name": "shapesolve_help",
+      "address": "geometry.shapesolve",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "shapesolve",
+      "op": "selftest",
+      "full_name": "shapesolve_selftest",
+      "address": "geometry.shapesolve",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "shapesolve",
+      "op": "solve",
+      "full_name": "shapesolve_solve",
+      "address": "geometry.shapesolve",
+      "signature": "(setup=None, params=None, views=None, objective=None, iterations=200, budget_ms=10000, seed=0, out_dir=None, resolution=256, init=None, max_tris=300000)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "blend",
+      "full_name": "surface_blend",
+      "address": "geometry.surface",
+      "signature": "(a=None, b=None, method=None, params=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "export",
+      "full_name": "surface_export",
+      "address": "geometry.surface",
+      "signature": "(spec_or_object=None, out_dir=None, name=None, apply_modifiers=True, selection_only=True, max_tris=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "fit",
+      "full_name": "surface_fit",
+      "address": "geometry.surface",
+      "signature": "(*args, **kwargs)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "help",
+      "full_name": "surface_help",
+      "address": "geometry.surface",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "loft",
+      "full_name": "surface_loft",
+      "address": "geometry.surface",
+      "signature": "(sections=None, degree=3, continuity=\"G1\", closed=False, tessellation=None, name=None, collection=None, constraints=None, units=\"mm\", spec=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "offset",
+      "full_name": "surface_offset",
+      "address": "geometry.surface",
+      "signature": "(spec_or_object=None, distance_mm=None, params=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "patch",
+      "full_name": "surface_patch",
+      "address": "geometry.surface",
+      "signature": "(control_grid=None, degree_u=3, degree_v=3, tessellation=None, name=None, collection=None, constraints=None, units=\"mm\", spec=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "selftest",
+      "full_name": "surface_selftest",
+      "address": "geometry.surface",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "sweep",
+      "full_name": "surface_sweep",
+      "address": "geometry.surface",
+      "signature": "(profile_mm=None, rail_mm=None, orientation=\"auto\", twist_deg=0.0, scale=1.0, tessellation=None, name=None, collection=None, closed=False, constraints=None, units=\"mm\", spec=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "tessellate",
+      "full_name": "surface_tessellate",
+      "address": "geometry.surface",
+      "signature": "(spec_or_object=None, quality=\"normal\", name=None, collection=None, tessellation=None, spec=None)",
+      "catalog": true
+    },
+    {
+      "family": "surface",
+      "op": "validate",
+      "full_name": "surface_validate",
+      "address": "geometry.surface",
+      "signature": "(spec_or_object=None, continuity=True, curvature=True, self_intersection=True, thickness=True, draft=False, min_thickness_mm=None, max_curvature=None, max_tris=120000, g1_tol_deg=None, g2_tol_ratio=None)",
+      "catalog": true
+    },
+    {
+      "family": "sweep",
+      "op": "analyze",
+      "full_name": "sweep_analyze",
+      "address": "geometry.sweep",
+      "signature": "(path=None, path_object=None, profile=None, min_radius_factor=1.0, up=None)",
+      "catalog": true
+    },
+    {
+      "family": "sweep",
+      "op": "build",
+      "full_name": "sweep_build",
+      "address": "geometry.sweep",
+      "signature": "(path=None, path_object=None, profile=None, name=\"Sweep\", cap=True, close_path=False, up=None, smooth=True, collection=None, min_radius_factor=1.0, force=False, keep_original=False)",
+      "catalog": true
+    },
+    {
+      "family": "sweep",
+      "op": "help",
+      "full_name": "sweep_help",
+      "address": "geometry.sweep",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "sweep",
+      "op": "selftest",
+      "full_name": "sweep_selftest",
+      "address": "geometry.sweep",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "help",
+      "full_name": "uv_help",
+      "address": "geometry.uv_tools",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "pack",
+      "full_name": "uv_pack",
+      "address": "geometry.uv_tools",
+      "signature": "(objects=None, scope=\"ACTIVE\", margin=0.001, rotate=True, margin_method=None, shape_method=None, scale=True)",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "project",
+      "full_name": "uv_project",
+      "address": "geometry.uv_tools",
+      "signature": "(objects=None, scope=\"ACTIVE\", type=\"CUBE\", correct_aspect=True, scale_to_bounds=False, cube_size=1.0)",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "selftest",
+      "full_name": "uv_selftest",
+      "address": "geometry.uv_tools",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "smart_project",
+      "full_name": "uv_smart_project",
+      "address": "geometry.uv_tools",
+      "signature": "(objects=None, scope=\"ACTIVE\", angle_limit=66.0, island_margin=0.02, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "stats",
+      "full_name": "uv_stats",
+      "address": "geometry.uv_tools",
+      "signature": "(objects=None, scope=\"ACTIVE\")",
+      "catalog": true
+    },
+    {
+      "family": "uv",
+      "op": "unwrap",
+      "full_name": "uv_unwrap",
+      "address": "geometry.uv_tools",
+      "signature": "(objects=None, scope=\"ACTIVE\", method=None, margin=0.001, fill_holes=True, correct_aspect=True, use_subsurf_data=False)",
+      "catalog": true
+    },
+    {
+      "family": "runner",
+      "op": "bench",
+      "full_name": "bench",
+      "address": "kernel.runner",
+      "signature": "(iterations=5000)",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "board",
+      "full_name": "board",
+      "address": "kernel.runner",
+      "signature": "(limit=10, groups=True)",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "export",
+      "full_name": "export",
+      "address": "kernel.runner",
+      "signature": "(path=None, top=1, include_variants=False, note=\"\")",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "help",
+      "full_name": "help",
+      "address": "kernel.runner",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "kernel.runner",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "start",
+      "full_name": "start",
+      "address": "kernel.runner",
+      "signature": "(spec=None, **kw)",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "status",
+      "full_name": "status",
+      "address": "kernel.runner",
+      "signature": "(history=8, board=0)",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "stop",
+      "full_name": "stop",
+      "address": "kernel.runner",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "runner",
+      "op": "sync",
+      "full_name": "sync",
+      "address": "kernel.runner",
+      "signature": "(spec=None, progress_path=None, stop_path=None, heartbeat_ms=500, history=8, board=0, **kw)",
+      "catalog": false
+    },
+    {
+      "family": "calib",
+      "op": "help",
+      "full_name": "calib_help",
+      "address": "render.calib",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "calib",
+      "op": "run",
+      "full_name": "calib_run",
+      "address": "render.calib",
+      "signature": "(ids=None, keep=False, prefix_note=None, break_gates=None)",
+      "catalog": true
+    },
+    {
+      "family": "calib",
+      "op": "selftest",
+      "full_name": "calib_selftest",
+      "address": "render.calib",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "annotate",
+      "full_name": "img_annotate",
+      "address": "render.imgtools",
+      "signature": "(path, lines=None, boxes=None, crosses=None, grid=None, out=None, thickness=2)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "calib",
+      "full_name": "img_calib",
+      "address": "render.imgtools",
+      "signature": "(views=None, shared=None, auto_ortho=False, assert_same_scale=False)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "crop",
+      "full_name": "img_crop",
+      "address": "render.imgtools",
+      "signature": "(path, x, y, w, h, scale=2.0, out=None, label=None)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "diff",
+      "full_name": "img_diff",
+      "address": "render.imgtools",
+      "signature": "(a, b, out=None, align=True, invert_a=False, invert_b=False)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "digest",
+      "full_name": "img_digest",
+      "address": "render.imgtools",
+      "signature": "(path, views=None, known_len=None, scale_bar=True, rois=None, invert=False, threshold=None, max_px=16000000, out_dir=None, crop_max_px=900, attach=1)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "help",
+      "full_name": "img_help",
+      "address": "render.imgtools",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "measure",
+      "full_name": "img_measure",
+      "address": "render.imgtools",
+      "signature": "(image_id=None, path=None, px_per_mm=None, targets=None, pairs=None, out_dir=None)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "probe",
+      "full_name": "img_probe",
+      "address": "render.imgtools",
+      "signature": "(image_id=None, path=None, op=\"scan_y\", roi=None, y_px=None, x_px=None, p1_px=None, p2_px=None)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "scan",
+      "full_name": "img_scan",
+      "address": "render.imgtools",
+      "signature": "(path, rois=None, invert=False, threshold=None, top_lines=5, sample_points=None)",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "selftest",
+      "full_name": "img_selftest",
+      "address": "render.imgtools",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "apply",
+      "full_name": "material_apply",
+      "address": "render.material",
+      "signature": "(material, objects=None, scope=\"ACTIVE\", slot=0, replace=True)",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "bake",
+      "full_name": "material_bake",
+      "address": "render.material",
+      "signature": "(objects=None, scope=\"ACTIVE\", bake_type=\"DIFFUSE\", resolution=1024, samples=16, margin=8, outdir=None, prefix=None, save=True, use_clear=True, set_active=True)",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "build",
+      "full_name": "material_build",
+      "address": "render.material",
+      "signature": "(name, preset=\"metal_paint\", params=None, use_backface_culling=False, blend_method=None)",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "help",
+      "full_name": "material_help",
+      "address": "render.material",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "scan",
+      "full_name": "material_scan",
+      "address": "render.material",
+      "signature": "(materials=None, objects=None, scope=\"ACTIVE\")",
+      "catalog": true
+    },
+    {
+      "family": "material",
+      "op": "selftest",
+      "full_name": "material_selftest",
+      "address": "render.material",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "montage",
+      "op": "help",
+      "full_name": "help",
+      "address": "render.montage",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "montage",
+      "op": "montage",
+      "full_name": "montage",
+      "address": "render.montage",
+      "signature": "(paths, cols=None, tile=DEFAULT_TILE, out=None, labels=None, grid=None, scale_m=None)",
+      "catalog": true
+    },
+    {
+      "family": "montage",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "render.montage",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "analyze",
+      "full_name": "analyze",
+      "address": "render.perf",
+      "signature": "(pct=25, low=1, high=4, persistent_test=True)",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "apply",
+      "full_name": "apply",
+      "address": "render.perf",
+      "signature": "(samples=1024, persistent=True, denoiser=None, denoise_gpu=None, auto_tile=False)",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "help",
+      "full_name": "help",
+      "address": "render.perf",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "opt_analyze",
+      "full_name": "opt_analyze",
+      "address": "render.perf",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "opt_join",
+      "full_name": "opt_join",
+      "address": "render.perf",
+      "signature": "(dry_run=True, save_before=None)",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "revert",
+      "full_name": "revert",
+      "address": "render.perf",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "render.perf",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "perf",
+      "op": "status",
+      "full_name": "status",
+      "address": "render.perf",
+      "signature": "(*a, **kw)",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "default_views_fallback",
+      "full_name": "render_default_views_fallback",
+      "address": "render.qc_render",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "default_views_legacy",
+      "full_name": "render_default_views_legacy",
+      "address": "render.qc_render",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "device_info",
+      "full_name": "render_device_info",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "help",
+      "full_name": "render_help",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "render",
+      "op": "lock",
+      "full_name": "render_lock",
+      "address": "render.qc_render",
+      "signature": "(args=None)",
+      "catalog": true
+    },
+    {
+      "family": "render",
+      "op": "parts_palette",
+      "full_name": "render_parts_palette",
+      "address": "render.qc_render",
+      "signature": null,
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "render_views",
+      "full_name": "render_render_views",
+      "address": "render.qc_render",
+      "signature": "(args=None)",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "resolve_view_names",
+      "full_name": "render_resolve_view_names",
+      "address": "render.qc_render",
+      "signature": "(names)",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "selftest",
+      "full_name": "render_selftest",
+      "address": "render.qc_render",
+      "signature": "(args=None)",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "view_menu",
+      "full_name": "render_view_menu",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "view_menu_full_text",
+      "full_name": "render_view_menu_full_text",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "view_menu_text",
+      "full_name": "render_view_menu_text",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "vt_options",
+      "full_name": "render_vt_options",
+      "address": "render.qc_render",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "align_rotate",
+      "full_name": "qc_align_rotate",
+      "address": "render.qc",
+      "signature": "(ref_mask, ren_mask, angles=None, work=384, coarse=True)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "align_search",
+      "full_name": "qc_align_search",
+      "address": "render.qc",
+      "signature": "(ref_mask, ren_mask, work=384, coarse=True)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "compare",
+      "full_name": "qc_compare",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, label=\"qc\", out_dir=None, render_box=None, search=True, work=384, bins=24, sat=0.13, v=0.74, mask_mode=\"auto\", rotate=False)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "compare_basic",
+      "full_name": "qc_compare_basic",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, label=\"qc\", sat=0.13, v=0.74, bins=24, out_dir=None, render_box=None, mode=\"align\")",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "crop",
+      "full_name": "qc_crop",
+      "address": "render.qc",
+      "signature": "(arr, box)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "gif_first_frame",
+      "full_name": "qc_gif_first_frame",
+      "address": "render.qc",
+      "signature": "(path)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "gif_to_png",
+      "full_name": "qc_gif_to_png",
+      "address": "render.qc",
+      "signature": "(path, out=None)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "help",
+      "full_name": "qc_help",
+      "address": "render.qc",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "iou",
+      "full_name": "qc_iou",
+      "address": "render.qc",
+      "signature": "(a, b)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "iou_pair",
+      "full_name": "qc_iou_pair",
+      "address": "render.qc",
+      "signature": "(a, b)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "load",
+      "full_name": "qc_load",
+      "address": "render.qc",
+      "signature": "(path)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "mask",
+      "full_name": "qc_mask",
+      "address": "render.qc",
+      "signature": "(srgb, sat=0.13, v=0.74, fill=True)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "mask_auto",
+      "full_name": "qc_mask_auto",
+      "address": "render.qc",
+      "signature": "(srgb, alpha=None, fill=True, use_alpha=None)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "mask_sweep",
+      "full_name": "qc_mask_sweep",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, sats=(0.10, 0.13, 0.16), vs=(0.68, 0.74, 0.80), label=\"sweep\")",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "metrics",
+      "full_name": "qc_metrics",
+      "address": "render.qc",
+      "signature": "(ref_mask, ren_mask, iou=None, inter=None, union=None)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "profile",
+      "full_name": "qc_profile",
+      "address": "render.qc",
+      "signature": "(mask, bins=24, box=None)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "profile_diff",
+      "full_name": "qc_profile_diff",
+      "address": "render.qc",
+      "signature": "(pa, pb)",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "render_views",
+      "full_name": "qc_render_views",
+      "address": "render.qc",
+      "signature": "(**kw)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "resize_mask",
+      "full_name": "qc_resize_mask",
+      "address": "render.qc",
+      "signature": "(mask, h, w)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "rotate_mask",
+      "full_name": "qc_rotate_mask",
+      "address": "render.qc",
+      "signature": "(m, deg)",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "self_check",
+      "full_name": "qc_self_check",
+      "address": "render.qc",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "selftest",
+      "full_name": "qc_selftest",
+      "address": "render.qc",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "write_png",
+      "full_name": "qc_write_png",
+      "address": "render.qc",
+      "signature": "(path, w, h, rgb_bytes)",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "clear",
+      "full_name": "clear",
+      "address": "render.render_guard",
+      "signature": "(why=\"manual\")",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "help",
+      "full_name": "help",
+      "address": "render.render_guard",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "install",
+      "full_name": "install",
+      "address": "render.render_guard",
+      "signature": "(force=False)",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "mark",
+      "full_name": "mark",
+      "address": "render.render_guard",
+      "signature": "(scene=None, note=None)",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "render.render_guard",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "render_guard",
+      "op": "state",
+      "full_name": "state",
+      "address": "render.render_guard",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "capture",
+      "full_name": "gui_capture",
+      "address": "render.view",
+      "signature": "(spec_json)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "gui_frame",
+      "full_name": "gui_gui_frame",
+      "address": "render.view",
+      "signature": "(object=None, area=None, all=False)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "gui_help",
+      "full_name": "gui_gui_help",
+      "address": "render.view",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "gui_open",
+      "full_name": "gui_gui_open",
+      "address": "render.view",
+      "signature": "(path)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "gui_shading",
+      "full_name": "gui_gui_shading",
+      "address": "render.view",
+      "signature": "(mode=\"SOLID\", color_type=None, area=None)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "help",
+      "full_name": "gui_help",
+      "address": "render.view",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "gui",
+      "op": "host_pick",
+      "full_name": "gui_host_pick",
+      "address": "render.view",
+      "signature": "(spec_json)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "host_scene_items",
+      "full_name": "gui_host_scene_items",
+      "address": "render.view",
+      "signature": "(spec_json)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "matrices",
+      "full_name": "gui_matrices",
+      "address": "render.view",
+      "signature": "(spec_json)",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "selftest",
+      "full_name": "gui_selftest",
+      "address": "render.view",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "targets",
+      "full_name": "gui_targets",
+      "address": "render.view",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "visualreport",
+      "op": "help",
+      "full_name": "visualreport_help",
+      "address": "render.visualreport",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "visualreport",
+      "op": "report",
+      "full_name": "visualreport_report",
+      "address": "render.visualreport",
+      "signature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True)",
+      "catalog": true
+    },
+    {
+      "family": "visualreport",
+      "op": "selftest",
+      "full_name": "visualreport_selftest",
+      "address": "render.visualreport",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "connectivity",
+      "full_name": "audit_connectivity",
+      "address": "workflow.audit",
+      "signature": "(objects=None, scope=None, include_hidden=False, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, precision=5, limit=24, max_tris=None, file=None, per_object=False)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "drift",
+      "full_name": "audit_drift",
+      "address": "workflow.audit",
+      "signature": "(a, b, samples=20000, seed=24233, normalize=True, fast=True)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "duplicates",
+      "full_name": "audit_duplicates",
+      "address": "workflow.audit",
+      "signature": "(limit=30, top_k=None)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "gate",
+      "full_name": "audit_gate",
+      "address": "workflow.audit",
+      "signature": "(objects=None, scope=None, include_hidden=False, envelope=None, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, max_floater_span_fraction=None, max_tris=None, file=None)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "gate_selftest",
+      "full_name": "audit_gate_selftest",
+      "address": "workflow.audit",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "help",
+      "full_name": "audit_help",
+      "address": "workflow.audit",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "interference",
+      "full_name": "audit_interference",
+      "address": "workflow.audit",
+      "signature": "(a=None, b=None, file_a=None, file_b=None, objects_a=None, objects_b=None, samples=INTERFERENCE_SAMPLES, seed=0, limit=200, include_hidden=False, material_mm3=MATERIAL_VOLUME_MM3, max_tris=None, rays=1)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "measure",
+      "full_name": "audit_measure",
+      "address": "workflow.audit",
+      "signature": "(objects=None, scope=None, include_hidden=False, neighbors=True, k=4, max_pairs=200, file=None)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "mesh",
+      "full_name": "audit_mesh",
+      "address": "workflow.audit",
+      "signature": "(objects=None, scope=None, envelope=None, eps_area=1e-9, self_intersect=True, max_issues=20, min_dist=1e-6, summary_only=False, island_split=False, min_island_verts=0)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "overlap",
+      "full_name": "audit_overlap",
+      "address": "workflow.audit",
+      "signature": "(a=None, b=None, file_a=None, file_b=None, objects_a=None, objects_b=None, limit=200, include_hidden=False, max_tris=None)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "purge_orphans",
+      "full_name": "audit_purge_orphans",
+      "address": "workflow.audit",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "scene",
+      "full_name": "audit_scene",
+      "address": "workflow.audit",
+      "signature": "(envelope=None, limit=40, eps_area=1e-9, summary_only=False, top_k=None, self_intersect=False)",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "selftest",
+      "full_name": "audit_selftest",
+      "address": "workflow.audit",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "audit",
+      "op": "snap_floaters",
+      "full_name": "audit_snap_floaters",
+      "address": "workflow.audit",
+      "signature": "(objects=None, scope=None, dry_run=True, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, overlap_mm=0.05, apply_parented=False, max_tris=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "advance",
+      "full_name": "advance",
+      "address": "workflow.contract",
+      "signature": "(conn_id, status, why=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "check_envelope",
+      "full_name": "check_envelope",
+      "address": "workflow.contract",
+      "signature": "(eid=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "check_interface",
+      "full_name": "check_interface",
+      "address": "workflow.contract",
+      "signature": "(conn_id, mesh=True, samples=1500)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "check_interference",
+      "full_name": "check_interference",
+      "address": "workflow.contract",
+      "signature": "(scope=None, use_bvh=True, limit=400, include_hidden=False)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "destructive_guard",
+      "full_name": "destructive_guard",
+      "address": "workflow.contract",
+      "signature": "(op, targets=None, conn_ids=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "evidence",
+      "full_name": "evidence",
+      "address": "workflow.contract",
+      "signature": "(label, view=None, note=\"\", objects=None, scope=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "fingerprint",
+      "full_name": "fingerprint",
+      "address": "workflow.contract",
+      "signature": "(objects=None, scope=None, include_hidden=False)",
+      "catalog": false
+    },
+    {
+      "family": "contract",
+      "op": "fit_help",
+      "full_name": "fit_help",
+      "address": "workflow.contract",
+      "signature": "(fit=None, feature=None, m=None, d=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "flip",
+      "full_name": "flip",
+      "address": "workflow.contract",
+      "signature": "(conn_id, to, why=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "help",
+      "full_name": "help",
+      "address": "workflow.contract",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "interference_report",
+      "full_name": "interference_report",
+      "address": "workflow.contract",
+      "signature": "(scope=None, use_bvh=True, limit=60, declared_ok=True, depth_eps=None, include_hidden=False, samples=VOL_SAMPLES)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "ledger",
+      "full_name": "ledger",
+      "address": "workflow.contract",
+      "signature": "(with_stale=True)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "mate_check",
+      "full_name": "mate_check",
+      "address": "workflow.contract",
+      "signature": "(conn_id, fit=None, nominal=None, tol_mm=None, samples=4000, contact_max_mm=None, depth_eps_mm=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "register_component",
+      "full_name": "register_component",
+      "address": "workflow.contract",
+      "signature": "(cid, objects=None, tags=None, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "register_connection",
+      "full_name": "register_connection",
+      "address": "workflow.contract",
+      "signature": "(cid, a, b, candidates=None, params=None, forbidden=None, confidence=\"\", evidence_required=None, status=\"proposed\", note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "register_envelope",
+      "full_name": "register_envelope",
+      "address": "workflow.contract",
+      "signature": "(eid, mn, mx, scope=None, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "report",
+      "full_name": "report",
+      "address": "workflow.contract",
+      "signature": "(path=None)",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "reset",
+      "full_name": "reset",
+      "address": "workflow.contract",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "workflow.contract",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "contract",
+      "op": "status",
+      "full_name": "status",
+      "address": "workflow.contract",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "contract",
+      "op": "verify",
+      "full_name": "verify",
+      "address": "workflow.contract",
+      "signature": "(conn_id, err=None, tolerance=None, identifiable=None, probe_err=None, probe_tolerance=None, evidence_labels=None, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "eval",
+      "op": "help",
+      "full_name": "eval_help",
+      "address": "workflow.evalharness",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "eval",
+      "op": "run",
+      "full_name": "eval_run",
+      "address": "workflow.evalharness",
+      "signature": "(suite=\"all\", out_json=None, keep=False, min_capture=0.8)",
+      "catalog": true
+    },
+    {
+      "family": "eval",
+      "op": "selftest",
+      "full_name": "eval_selftest",
+      "address": "workflow.evalharness",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "checkpoint",
+      "full_name": "gate_checkpoint",
+      "address": "workflow.gate",
+      "signature": "(label=None, note=\"\")",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "deliver",
+      "full_name": "gate_deliver",
+      "address": "workflow.gate",
+      "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, **kw)",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "help",
+      "full_name": "gate_help",
+      "address": "workflow.gate",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "plan",
+      "full_name": "gate_plan",
+      "address": "workflow.gate",
+      "signature": "(spec=None, spec_path=None, preset=None)",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "preflight",
+      "full_name": "gate_preflight",
+      "address": "workflow.gate",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "run",
+      "full_name": "gate_run",
+      "address": "workflow.gate",
+      "signature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None)",
+      "catalog": true
+    },
+    {
+      "family": "gate",
+      "op": "selftest",
+      "full_name": "gate_selftest",
+      "address": "workflow.gate",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "clear",
+      "full_name": "pipe_clear",
+      "address": "workflow.pipeline",
+      "signature": "(name=None)",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "get",
+      "full_name": "pipe_get",
+      "address": "workflow.pipeline",
+      "signature": "(name, path=None)",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "help",
+      "full_name": "pipe_help",
+      "address": "workflow.pipeline",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "list",
+      "full_name": "pipe_list",
+      "address": "workflow.pipeline",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "put",
+      "full_name": "pipe_put",
+      "address": "workflow.pipeline",
+      "signature": "(name, value=None, note=None)",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "run",
+      "full_name": "pipe_run",
+      "address": "workflow.pipeline",
+      "signature": "(steps=None, stop_on_fail=True, dry_run=False)",
+      "catalog": true
+    },
+    {
+      "family": "pipe",
+      "op": "selftest",
+      "full_name": "pipe_selftest",
+      "address": "workflow.pipeline",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "build",
+      "full_name": "plan_build",
+      "address": "workflow.plan",
+      "signature": "(dry_run=True, replace=True)",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "diag",
+      "full_name": "plan_diag",
+      "address": "workflow.plan",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "graph",
+      "full_name": "plan_graph",
+      "address": "workflow.plan",
+      "signature": "(fmt=\"mermaid\")",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "help",
+      "full_name": "plan_help",
+      "address": "workflow.plan",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "load",
+      "full_name": "plan_load",
+      "address": "workflow.plan",
+      "signature": "(plan)",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "order",
+      "full_name": "plan_order",
+      "address": "workflow.plan",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "selftest",
+      "full_name": "plan_selftest",
+      "address": "workflow.plan",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "plan",
+      "op": "status",
+      "full_name": "plan_status",
+      "address": "workflow.plan",
+      "signature": "()",
+      "catalog": true
+    },
+    {
+      "family": "presets",
+      "op": "apply",
+      "full_name": "apply",
+      "address": "workflow.presets",
+      "signature": "(name, targets=None, dry_run=False)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "delete",
+      "full_name": "delete",
+      "address": "workflow.presets",
+      "signature": "(name)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "export",
+      "full_name": "export",
+      "address": "workflow.presets",
+      "signature": "(names=None, path=None)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "get",
+      "full_name": "get",
+      "address": "workflow.presets",
+      "signature": "(name)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "glass",
+      "full_name": "glass",
+      "address": "workflow.presets",
+      "signature": "(targets=None, ior=1.45, transmission=1.0, roughness=0.03, alpha=0.35, base_color=(0.86, 0.93, 0.96, 1.0), use_alpha=False, scene_flags=True)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "help",
+      "full_name": "help",
+      "address": "workflow.presets",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "import",
+      "full_name": "import",
+      "address": "workflow.presets",
+      "signature": "(path, overwrite=False)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "list",
+      "full_name": "list",
+      "address": "workflow.presets",
+      "signature": "(kind=None, tag=None)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "save",
+      "full_name": "save",
+      "address": "workflow.presets",
+      "signature": "(name, data, kind=\"generic\", tags=None, note=\"\", mapping=None, overwrite=True)",
+      "catalog": false
+    },
+    {
+      "family": "presets",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "workflow.presets",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "drop",
+      "full_name": "drop",
+      "address": "workflow.txn",
+      "signature": "(label)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "edit_accept",
+      "full_name": "edit_accept",
+      "address": "workflow.txn",
+      "signature": "(verified)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "edit_begin",
+      "full_name": "edit_begin",
+      "address": "workflow.txn",
+      "signature": "(label, op=\"edit\", targets=None, note=\"\")",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "edit_check",
+      "full_name": "edit_check",
+      "address": "workflow.txn",
+      "signature": "(kind, result=None, note=\"\")",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "edit_revert",
+      "full_name": "edit_revert",
+      "address": "workflow.txn",
+      "signature": "(why, cap=None)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "edit_status",
+      "full_name": "edit_status",
+      "address": "workflow.txn",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "help",
+      "full_name": "help",
+      "address": "workflow.txn",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "list",
+      "full_name": "list",
+      "address": "workflow.txn",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "mark",
+      "full_name": "mark",
+      "address": "workflow.txn",
+      "signature": "(label, objects=None)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "marks",
+      "full_name": "marks",
+      "address": "workflow.txn",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "prune",
+      "full_name": "prune",
+      "address": "workflow.txn",
+      "signature": "(keep=5)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "restore",
+      "full_name": "restore",
+      "address": "workflow.txn",
+      "signature": "(label, into=\"auto\", backup=True)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "revert",
+      "full_name": "revert",
+      "address": "workflow.txn",
+      "signature": "(label, strict=False)",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "workflow.txn",
+      "signature": "()",
+      "catalog": false
+    },
+    {
+      "family": "txn",
+      "op": "snapshot",
+      "full_name": "snapshot",
+      "address": "workflow.txn",
+      "signature": "(label=None, note=\"\")",
+      "catalog": false
+    }
+  ]
+}

@@ -48,7 +48,7 @@ describe('dispatcher regression guards', () => {
     const out = await createPlanCallInner(deps).planCallInner('evidence', {})
     expect(sends).toHaveLength(1)
     const code = String((sends[0].payload as Record<string, unknown>).code)
-    expect(code).toContain('K.api("core.contract")["dispatch"]')
+    expect(code).toContain('K.api("workflow.contract")["dispatch"]')
     expect(out).toMatchObject({ ok: true })
   })
 

@@ -21,7 +21,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 
@@ -150,11 +150,11 @@ def shape_plan(object_class="generic", family=None):
     """该类别的**还原协议**：要哪些视图、盯哪些比例、配哪些算子、怎么验收、有哪些坑。"""
     c = str(object_class or "generic").lower()
     if c not in CLASSES:
-        return _j({"ok": False, "error": "未知类别 object_class=%s" % object_class,
+        return _dump({"ok": False, "error": "未知类别 object_class=%s" % object_class,
                    "classes": sorted(CLASSES)})
     row = dict(CLASSES[c])
     row["section_path"] = SECTION_PATH.get(c)
-    return _j({"ok": True, "object_class": c, "plan": row,
+    return _dump({"ok": True, "object_class": c, "plan": row,
                "steps": STEPS, "section_decision": DECISION, "families": sorted(CLASSES),
                "note": "这是**方法层**：几何全部复用 img_*/vehicle_* 的量具、放样、拟合、分件算子；"
                        "换类别只换协议（视图/比例/验收），不换机制"})
@@ -164,51 +164,51 @@ def shape_sections(**kw):
     """通用量具：三视图 → 站表 + 截面轮廓 + 包络（委托 vehicle_sections；轮轴检测只在有轮时命中）。"""
     api = _api("vehicle")
     if api is None:
-        return _j({"ok": False, "error": "需要 vehicle 模块（preload 里加 vehicle）"})
+        return _dump({"ok": False, "error": "需要 vehicle 模块（preload 里加 vehicle）"})
     out = api("sections", kw)
     out["layer"] = "shape/measure"
-    return _j(out)
+    return _dump(out)
 
 
 def shape_loft(**kw):
     """通用放样：站表 → 壳（截面轮廓 + 特征线 + 圆角 + 轮眉外扩）。委托 vehicle_loft。"""
     api = _api("vehicle")
     if api is None:
-        return _j({"ok": False, "error": "需要 vehicle 模块"})
+        return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("loft", kw)
     out["layer"] = "shape/loft"
-    return _j(out)
+    return _dump(out)
 
 
 def shape_fit(**kw):
     """通用参数化：站表 → 折线族 + K 扫描（默认 family=polyline；它不依赖任何"车"的假设）。"""
     api = _api("vehicle")
     if api is None:
-        return _j({"ok": False, "error": "需要 vehicle 模块"})
+        return _dump({"ok": False, "error": "需要 vehicle 模块"})
     kw.setdefault("family", "polyline")
     out = api("fit", kw)
     out["layer"] = "shape/fit"
-    return _j(out)
+    return _dump(out)
 
 
 def shape_regions(**kw):
     """通用多体量：按区间分块，每块一个独立体量。委托 vehicle_regions。"""
     api = _api("vehicle")
     if api is None:
-        return _j({"ok": False, "error": "需要 vehicle 模块"})
+        return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("regions", kw)
     out["layer"] = "shape/regions"
-    return _j(out)
+    return _dump(out)
 
 
 def shape_panels(**kw):
     """通用分件：在给定位置减薄板 ⇒ 真实缝，可选分离成多件。委托 vehicle_panels。"""
     api = _api("vehicle")
     if api is None:
-        return _j({"ok": False, "error": "需要 vehicle 模块"})
+        return _dump({"ok": False, "error": "需要 vehicle 模块"})
     out = api("panels", kw)
     out["layer"] = "shape/panels"
-    return _j(out)
+    return _dump(out)
 
 
 def shape_revolve(profile=None, name="Revolved", axis="Z", segments=48, angle_deg=360.0, parts=None):
@@ -238,12 +238,12 @@ def shape_revolve(profile=None, name="Revolved", axis="Z", segments=48, angle_de
                 ob.location = (float(at[0]) / 1000.0, float(at[1]) / 1000.0, float(at[2]) / 1000.0)
             r["at_mm"] = [round(float(x), 2) for x in at]
             out.append(r)
-        return _j({"ok": all(r.get("ok") for r in out), "parts": out, "count": len(out),
+        return _dump({"ok": all(r.get("ok") for r in out), "parts": out, "count": len(out),
                    "note": "多体量旋转件：每件独立对象 + 独立落点；装配后再用 clear_check 验间隙"})
     try:
         pts = [[float(q[0]) / 1000.0, float(q[1]) / 1000.0] for q in (profile or [])]
         if len(pts) < 2:
-            return _j({"ok": False, "error": "profile 至少两个点 [[r_mm, z_mm], …]"})
+            return _dump({"ok": False, "error": "profile 至少两个点 [[r_mm, z_mm], …]"})
         nm = str(name or "Revolved")
         o0 = bpy.data.objects.get(nm)
         if o0 is not None:
@@ -281,11 +281,11 @@ def shape_revolve(profile=None, name="Revolved", axis="Z", segments=48, angle_de
         ob = bpy.data.objects.new(nm, me)
         bpy.context.scene.collection.objects.link(ob)
         d = [round(float(x) * 1000.0, 1) for x in ob.dimensions]
-        return _j({"ok": True, "object": ob.name, "segments": n, "profile_pts": len(pts),
+        return _dump({"ok": True, "object": ob.name, "segments": n, "profile_pts": len(pts),
                    "size_mm": {"x": d[0], "y": d[1], "h": d[2]}, "vertices": len(ob.data.vertices),
                    "note": "旋转体通路：母线来自 reference 轮廓（逐行宽度的一半 = 半径）"})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
 
 
 # ── S0 粗评估（draft recon）★ 参考图还原的**第一步** ────────────────────────────
@@ -453,7 +453,7 @@ def shape_draft(object_class=None, hint=None):
     if hint:
         out["hint_echo"] = str(hint)[:200]
 
-    return _j(out)
+    return _dump(out)
 
 
 def _draft_scan_absolute(obj, path="", hits=None):
@@ -486,12 +486,12 @@ def shape_draft_check(record=None):
         try:
             record = json.loads(record)
         except Exception as e:
-            return _j({"ok": False, "stage": DRAFT_STAGE, "error": "record 不是合法 JSON: %s" % str(e)[:160]})
+            return _dump({"ok": False, "stage": DRAFT_STAGE, "error": "record 不是合法 JSON: %s" % str(e)[:160]})
     if record is None:
-        return _j({"ok": False, "stage": DRAFT_STAGE,
+        return _dump({"ok": False, "stage": DRAFT_STAGE,
                    "error": "缺 record —— 先 shape_draft() 拿骨架，填好后传 record={object:…, parts:[…]}"})
     if not isinstance(record, dict):
-        return _j({"ok": False, "stage": DRAFT_STAGE, "error": "record 必须是对象(dict)"})
+        return _dump({"ok": False, "stage": DRAFT_STAGE, "error": "record 必须是对象(dict)"})
 
     errors, warnings = [], []
     valid_size = {x["id"] for x in SIZE_CLASSES}
@@ -566,7 +566,7 @@ def shape_draft_check(record=None):
     stats = {"parts": len(parts), "main": n_main,
              "forms": sorted({str(p.get("form_class")) for p in parts if isinstance(p, dict) and p.get("form_class")}),
              "feature_rows": sum(len(p.get("features") or []) for p in parts if isinstance(p, dict))}
-    return _j({"ok": not errors, "stage": DRAFT_STAGE, "fidelity": "draft",
+    return _dump({"ok": not errors, "stage": DRAFT_STAGE, "fidelity": "draft",
                "errors": errors, "warnings": warnings, "stats": stats,
                "note": "ok=true 表示「草稿表填得合格、且没有把数据定死」；**不代表尺寸被验证过** —— "
                        "数字一律等 S2 标定/S5 验收"})
@@ -609,9 +609,9 @@ def shape_selftest():
               and abs((rv.get("size_mm") or {}).get("h", 0) - 100.0) < 1.0
               and dr.get("ok") is True and len(dr.get("tables") or {}) == 4
               and ck_ok.get("ok") is True and ck_bad.get("ok") is False)
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         o = bpy.data.objects.get("__dsh_rv")
         if o is not None:
@@ -625,7 +625,7 @@ def shape_selftest():
 
 
 def shape_help():
-    return _j({
+    return _dump({
         "module": "shapegen.py", "version": SHAPE_VERSION,
         "what": "参考图**通用**还原方法层：类别协议 + 通用量具/放样/拟合/分件/旋转体",
         "ops": ["shape_draft", "shape_draft_check", "shape_plan", "shape_sections", "shape_loft",
@@ -647,7 +647,7 @@ def shape_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -660,18 +660,20 @@ def shape_dispatch(op, args_json):
            "selftest": shape_selftest, "help": shape_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown shape op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown shape op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": SHAPE_VERSION, "dispatch": shape_dispatch,
                             "draft": shape_draft, "draft_check": shape_draft_check,
                             "plan": shape_plan, "sections": shape_sections, "loft": shape_loft,
                             "fit": shape_fit, "revolve": shape_revolve, "selftest": shape_selftest,
                                 "help": shape_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

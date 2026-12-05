@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-22T18:12:07.780Z",
+  "generatedAt": "2026-12-05T15:14:26.428Z",
   "mode": "warn",
   "totals": {
     "all": 1393,
@@ -26,22 +26,17 @@
       "exempt": 1,
       "residual": 0
     },
+    "blender/python/dsh_blender_runtime/animation/motion/measure.py": {
+      "count": 4,
+      "exempt": 4,
+      "residual": 0
+    },
     "blender/python/dsh_blender_runtime/assembly/assembly_features.json": {
       "count": 16,
       "exempt": 16,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/core/evalharness.py": {
-      "count": 25,
-      "exempt": 25,
-      "residual": 0
-    },
-    "blender/python/dsh_blender_runtime/core/motion_impl/measure.py": {
-      "count": 4,
-      "exempt": 4,
-      "residual": 0
-    },
-    "blender/python/dsh_blender_runtime/geometry/blockout_impl/present.py": {
+    "blender/python/dsh_blender_runtime/geometry/blockout/present.py": {
       "count": 1,
       "exempt": 1,
       "residual": 0
@@ -51,69 +46,74 @@
       "exempt": 45,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/geometry/surface_impl/api.py": {
+    "blender/python/dsh_blender_runtime/geometry/surface/api.py": {
       "count": 14,
       "exempt": 14,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/geometry/surface_impl/build.py": {
+    "blender/python/dsh_blender_runtime/geometry/surface/build.py": {
       "count": 2,
       "exempt": 2,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/geometry/surface_impl/common.py": {
+    "blender/python/dsh_blender_runtime/geometry/surface/common.py": {
       "count": 9,
       "exempt": 9,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/geometry/surface_impl/objects.py": {
+    "blender/python/dsh_blender_runtime/geometry/surface/objects.py": {
       "count": 19,
       "exempt": 19,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/geometry/surface_impl/validate.py": {
+    "blender/python/dsh_blender_runtime/geometry/surface/validate.py": {
       "count": 4,
       "exempt": 4,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/common.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/common.py": {
       "count": 27,
       "exempt": 27,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/dispatch.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/dispatch.py": {
       "count": 3,
       "exempt": 3,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/geom.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/geom.py": {
       "count": 3,
       "exempt": 3,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/lock.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/lock.py": {
       "count": 1,
       "exempt": 1,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/rig.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/rig.py": {
       "count": 1,
       "exempt": 1,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/selftest.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/selftest.py": {
       "count": 110,
       "exempt": 110,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/views.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/views.py": {
       "count": 12,
       "exempt": 12,
       "residual": 0
     },
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/views_render.py": {
+    "blender/python/dsh_blender_runtime/render/qc_render/views_render.py": {
       "count": 18,
       "exempt": 18,
+      "residual": 0
+    },
+    "blender/python/dsh_blender_runtime/workflow/evalharness.py": {
+      "count": 25,
+      "exempt": 25,
       "residual": 0
     },
     "contracts/source/catalog.json": {
@@ -451,7 +451,17 @@
       "exempt": 2,
       "residual": 0
     },
+    "tests/integration/js/contract/plan-ids-gates.test.ts": {
+      "count": 16,
+      "exempt": 16,
+      "residual": 0
+    },
     "tests/integration/js/tui-commands.test.ts": {
+      "count": 2,
+      "exempt": 2,
+      "residual": 0
+    },
+    "tests/integration/python/test_surface_fit_contract.py": {
       "count": 2,
       "exempt": 2,
       "residual": 0
@@ -461,19 +471,9 @@
       "exempt": 1,
       "residual": 0
     },
-    "tests/unit/js/contract/plan-ids-gates.test.ts": {
-      "count": 16,
-      "exempt": 16,
-      "residual": 0
-    },
     "tests/unit/js/contract/surface-fit.test.ts": {
       "count": 1,
       "exempt": 1,
-      "residual": 0
-    },
-    "tests/unit/python/test_surface_fit_contract.py": {
-      "count": 2,
-      "exempt": 2,
       "residual": 0
     }
   }
