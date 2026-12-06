@@ -43,52 +43,92 @@ function readSource(root) {
   return { raw, config, ops }
 }
 
-function validate(config, ops) {
-  if (!config || typeof config !== 'object' || Array.isArray(config))
-    fail('top level must be an object')
-  if (config.version !== 1) fail('version must be 1')
-  if (!Array.isArray(config.families) || config.families.length === 0)
-    fail('families must be a non-empty array')
+function familyRows(family, ops) {
+  return (ops.ops || [])
+    .filter(
+      (row) => row && row.catalog === true && row.family === family.f && typeof row.op === 'string',
+    )
+    .map((row) => row.op)
+}
+
+export function expectedFamilyOps(family, ops) {
+  const fromOps = familyRows(family, ops)
+  const host = Object.keys(family.hostOps || {})
+  const aliases = Object.keys(family.aliases || {})
+  return [...new Set([...fromOps, ...host, ...aliases])]
+}
+
+export function catalogErrors(config, ops) {
+  const errors = []
+  const add = (message) => errors.push(message)
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return ['top level must be an object']
+  }
+  if (config.version !== 1) add('version must be 1')
+  if (!Array.isArray(config.families) || config.families.length === 0) {
+    add('families must be a non-empty array')
+    return errors
+  }
+  if (!ops || !Array.isArray(ops.ops)) add('ops.ops must be an array')
   const familyNames = new Set()
   const fields = ['f', 'requires_session', 'write_scope', 'prefix', 'when', 'not', 'sk', 'key']
-  config.families.forEach((family, index) => {
+  const allOps = new Set((ops?.ops || []).map((row) => row && row.full_name).filter(Boolean))
+  const allOpKeys = new Set((ops?.ops || []).map((row) => row && row.op).filter(Boolean))
+  for (const [index, family] of config.families.entries()) {
     const at = 'families[' + index + ']'
-    if (!family || typeof family !== 'object' || Array.isArray(family))
-      fail(at + ' must be an object')
-    for (const field of fields) {
-      if (!(field in family)) fail(at + ': missing field ' + field)
+    if (!family || typeof family !== 'object' || Array.isArray(family)) {
+      add(at + ' must be an object')
+      continue
     }
-    if (typeof family.f !== 'string' || !family.f) fail(at + ': f must be a non-empty string')
-    if (familyNames.has(family.f)) fail(at + ': duplicate family ' + family.f)
+    for (const field of fields) if (!(field in family)) add(at + ': missing field ' + field)
+    if (typeof family.f !== 'string' || !family.f) add(at + ': f must be a non-empty string')
+    if (familyNames.has(family.f)) add(at + ': duplicate family ' + family.f)
     familyNames.add(family.f)
-    if (typeof family.requires_session !== 'boolean')
-      fail(at + ': requires_session must be boolean')
+    if (typeof family.requires_session !== 'boolean') add(at + ': requires_session must be boolean')
     if (family.write_scope !== 'exclusive' && family.write_scope !== 'none')
-      fail(at + ': write_scope must be exclusive|none')
+      add(at + ': write_scope must be exclusive|none')
     for (const field of ['prefix', 'when', 'not', 'sk', 'key']) {
-      if (typeof family[field] !== 'string') fail(at + ': ' + field + ' must be a string')
+      if (typeof family[field] !== 'string') add(at + ': ' + field + ' must be a string')
     }
     const hostOps = family.hostOps || {}
     if (typeof hostOps !== 'object' || Array.isArray(hostOps))
-      fail(at + ': hostOps must be an object')
+      add(at + ': hostOps must be an object')
     for (const [op, reason] of Object.entries(hostOps)) {
       if (!op || typeof reason !== 'string' || !reason.trim())
-        fail(at + ': invalid hostOps entry ' + op)
+        add(at + ': invalid hostOps entry ' + op)
     }
-    const familyOps = mergedOps(family, ops)
-    if (familyOps.length === 0) fail(at + ': ops must be non-empty')
-    if (new Set(familyOps).size !== familyOps.length) fail(at + ': duplicate op inside ' + family.f)
-  })
+    const aliases = family.aliases || {}
+    if (typeof aliases !== 'object' || Array.isArray(aliases))
+      add(at + ': aliases must be an object')
+    for (const [alias, target] of Object.entries(aliases)) {
+      if (!alias || typeof target !== 'string' || !target.trim())
+        add(at + ': invalid alias ' + alias)
+      else if (!allOps.has(target) && !allOpKeys.has(target))
+        add(at + ': alias ' + alias + ' targets missing op ' + target)
+    }
+    const expected = expectedFamilyOps(family, ops)
+    if (expected.length === 0) add(at + ': ops must be non-empty')
+    if (new Set(expected).size !== expected.length) add(at + ': duplicate op inside ' + family.f)
+    const order = Array.isArray(family.opOrder) ? family.opOrder : []
+    if (new Set(order).size !== order.length) add(at + ': duplicate opOrder entry')
+    if (order.length) {
+      const expectedSet = new Set(expected)
+      for (const op of order)
+        if (!expectedSet.has(op)) add(at + ': opOrder has no source for ' + op)
+      for (const op of expected) if (!order.includes(op)) add(at + ': opOrder is missing ' + op)
+    }
+  }
+  return errors
 }
 
-function mergedOps(family, ops) {
-  const fromOps = (ops.ops || [])
-    .filter((row) => row && row.catalog && row.family === family.f && typeof row.op === 'string')
-    .map((row) => row.op)
-  const host = Object.keys(family.hostOps || {})
+function validate(config, ops) {
+  const errors = catalogErrors(config, ops)
+  if (errors.length) fail(errors[0])
+}
+
+export function mergedOps(family, ops) {
   const order = Array.isArray(family.opOrder) ? family.opOrder : []
-  if (order.length) return [...new Set(order)]
-  return [...new Set([...fromOps, ...host])]
+  return order.length ? [...order] : expectedFamilyOps(family, ops).sort()
 }
 
 const quote = (value) => JSON.stringify(value)

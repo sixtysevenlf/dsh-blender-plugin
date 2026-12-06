@@ -37,6 +37,11 @@
 - **WHEN** 一个字面 API op 不在 catalog 的 opOrder 或 pythonExtras 中
 - **THEN** ops.json 仍保留该行且 catalog:false，catalog 不把它列为成员
 
+#### Scenario: Shared API key uses an alias
+
+- **WHEN** 两个 catalog family 指向同一个 literal API key
+- **THEN** ops.json 只有一条 API 行，另一个 catalog 条目用 alias 指向它
+
 #### Scenario: Host-only op stays catalog metadata
 
 - **WHEN** catalog 的某个 family 声明 host-only op

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ADDRESSES,
   ADDRESSES_TS,
+  OPS,
   SOURCE,
   renderAddresses,
   renderAddressesTs,
@@ -121,6 +122,76 @@ describe('python registry projection', () => {
 
   it('loads the generated address table through the module graph', () => {
     expect(PY_ADDRESSES).toEqual(addressDoc.addresses)
+  })
+
+  it('projects seventeen dispatch-only rows and the API-backed qc_render help', () => {
+    const doc = JSON.parse(fs.readFileSync(path.join(ROOT, OPS), 'utf8'))
+    const dispatchRows = doc.ops.filter((row: { kind?: string }) => row.kind === 'dispatch')
+    expect(dispatchRows).toHaveLength(17)
+    expect(
+      dispatchRows.map((row: { family: string; op: string }) => row.family + '.' + row.op).sort(),
+    ).toEqual([
+      'gui.frame',
+      'gui.open',
+      'gui.shading',
+      'img.rectify',
+      'plan.validate',
+      'qc.align_iou',
+      'qc.compare_auto',
+      'qc.robustness_check',
+      'qc_render.catalog',
+      'qc_render.views',
+      'shape.panels',
+      'shape.regions',
+      'vehicle.fit',
+      'vehicle.loft',
+      'vehicle.panels',
+      'vehicle.regions',
+      'vehicle.sections',
+    ])
+    for (const row of dispatchRows) {
+      expect(row.target, row.family + '.' + row.op).toBeTruthy()
+      expect(row.signature, row.family + '.' + row.op).toBeTruthy()
+      expect(row.catalog, row.family + '.' + row.op).toBe(true)
+    }
+    const qcr = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'contracts/source/catalog.json'), 'utf8'),
+    ).families.find((family: { f: string }) => family.f === 'qc_render')
+    expect(qcr.aliases.help).toBe('render_help')
+    expect(
+      doc.ops.some(
+        (row: { family: string; op: string }) => row.family === 'qc_render' && row.op === 'help',
+      ),
+    ).toBe(false)
+    const help = doc.ops.filter(
+      (row: { family: string; op: string; kind: string }) =>
+        row.family === 'render' && row.op === 'help',
+    )
+    expect(help).toHaveLength(1)
+    expect(help[0].kind).toBe('api')
+    expect(help[0].target).toBe('qc_render_help')
+    expect(help[0].catalog).toBe(true)
+    const hostOnly = [
+      'ext.gltf_validate',
+      'ext.ext_mesh_check',
+      'render_guard.render_state',
+      'render_guard.render_wait',
+      'render_guard.render_reset',
+      'render_guard.render_guard_install',
+      'render_guard.render_guard_selftest',
+      'vision.status',
+      'vision.analyze',
+      'vision.compare',
+      'vision.detect',
+      'vision.track',
+      'vision.pass',
+      'vision.selftest',
+      'vision.help',
+    ]
+    const keys = new Set(
+      doc.ops.map((row: { family: string; op: string }) => row.family + '.' + row.op),
+    )
+    for (const key of hostOnly) expect(keys.has(key), key).toBe(false)
   })
 
   it('keeps the full generator in step with the checked-in projections', () => {

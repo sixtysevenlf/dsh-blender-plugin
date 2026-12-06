@@ -11,6 +11,40 @@ PACKAGES = ["animation","assembly","audit","blockout","contract","deliver","gate
 
 PACKAGE_ROOT = "blender/python/dsh_blender_runtime"
 
+DISPATCH = {
+    "assembly.vehicle": {
+        "fit": "fit",
+        "loft": "loft",
+        "panels": "panels",
+        "regions": "regions",
+        "sections": "sections"
+    },
+    "geometry.shapegen": {
+        "panels": "panels",
+        "regions": "regions"
+    },
+    "render.imgtools": {
+        "rectify": "rectify"
+    },
+    "render.qc_render": {
+        "catalog": "catalog",
+        "views": "views"
+    },
+    "render.qc": {
+        "align_iou": "align_iou",
+        "compare_auto": "compare_auto",
+        "robustness_check": "robustness_check"
+    },
+    "render.view": {
+        "frame": "gui_frame",
+        "open": "gui_open",
+        "shading": "gui_shading"
+    },
+    "workflow.plan": {
+        "validate": "validate"
+    }
+}
+
 MODULES = {
     'animation.animation': {
         'module': 'animation',

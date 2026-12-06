@@ -20,7 +20,8 @@
         "remesh",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "fix",
@@ -37,7 +38,8 @@
         "decimate",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "uv",
@@ -57,7 +59,8 @@
         "pack",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "print",
@@ -75,7 +78,8 @@
         "report",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "sweep",
@@ -92,7 +96,8 @@
         "build",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "audit",
@@ -119,7 +124,8 @@
         "selftest",
         "gate_selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "qc",
@@ -140,7 +146,10 @@
         "write_png",
         "render_views",
         "qc_render_views",
-        "render_help"
+        "render_help",
+        "gif_first_frame",
+        "iou_pair",
+        "selftest"
       ],
       "opOrder": [
         "compare",
@@ -194,7 +203,10 @@
         "views",
         "catalog",
         "help"
-      ]
+      ],
+      "aliases": {
+        "help": "render_help"
+      }
     },
     {
       "f": "pipe",
@@ -214,7 +226,8 @@
         "clear",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "shape",
@@ -242,7 +255,8 @@
       ],
       "hostOps": {
         "search": "Host-side op: runtime/core/plan-dispatch.ts shapeSearchOp handles shape_search before the dispatcher, so it is intentionally absent from shapegen dispatch."
-      }
+      },
+      "pythonExtras": []
     },
     {
       "f": "vehicle",
@@ -265,7 +279,8 @@
         "base",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "clearance",
@@ -281,6 +296,9 @@
         "check",
         "selftest",
         "help"
+      ],
+      "pythonExtras": [
+        "pairwise_clearance"
       ]
     },
     {
@@ -300,7 +318,8 @@
         "head",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "ext",
@@ -316,7 +335,12 @@
       "opOrder": [
         "gltf_validate",
         "ext_mesh_check"
-      ]
+      ],
+      "pythonExtras": [],
+      "hostOps": {
+        "gltf_validate": "Host-side family: extCheckOp handles gltf_validate / ext_mesh_check before the dispatcher; there is no python dispatch table.",
+        "ext_mesh_check": "Host-side family: extCheckOp handles gltf_validate / ext_mesh_check before the dispatcher; there is no python dispatch table."
+      }
     },
     {
       "f": "face",
@@ -333,7 +357,8 @@
         "compare",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "img",
@@ -357,7 +382,8 @@
         "calib",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "assembly",
@@ -405,6 +431,13 @@
         "refsheet",
         "selftest",
         "help"
+      ],
+      "pythonExtras": [
+        "prims",
+        "ref_views",
+        "templates",
+        "turntable_fmt",
+        "view_auto3"
       ]
     },
     {
@@ -421,7 +454,8 @@
         "run",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "calib",
@@ -437,7 +471,8 @@
         "run",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "visualreport",
@@ -453,7 +488,8 @@
         "report",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "shapesolve",
@@ -469,7 +505,8 @@
         "solve",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "surface",
@@ -493,7 +530,8 @@
         "fit",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "gate",
@@ -513,7 +551,8 @@
         "deliver",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "material",
@@ -532,7 +571,8 @@
         "bake",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "render_guard",
@@ -551,7 +591,22 @@
         "render_reset",
         "render_guard_install",
         "render_guard_selftest"
-      ]
+      ],
+      "pythonExtras": [
+        "clear",
+        "help",
+        "install",
+        "mark",
+        "selftest",
+        "state"
+      ],
+      "hostOps": {
+        "render_state": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table.",
+        "render_wait": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table.",
+        "render_reset": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table.",
+        "render_guard_install": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table.",
+        "render_guard_selftest": "Host-side family: renderGuardOp handles render_state / render_wait / render_reset / render_guard_install / render_guard_selftest before the dispatcher; there is no python dispatch table."
+      }
     },
     {
       "f": "vision",
@@ -573,7 +628,18 @@
         "pass",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": [],
+      "hostOps": {
+        "status": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "analyze": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "compare": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "detect": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "track": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "pass": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "selftest": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "help": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table."
+      }
     },
     {
       "f": "animation",
@@ -589,6 +655,9 @@
         "report",
         "selftest",
         "help"
+      ],
+      "pythonExtras": [
+        "units"
       ]
     },
     {
@@ -611,6 +680,19 @@
         "lock",
         "status",
         "help"
+      ],
+      "pythonExtras": [
+        "default_views_fallback",
+        "default_views_legacy",
+        "device_info",
+        "parts_palette",
+        "render_views",
+        "resolve_view_names",
+        "selftest",
+        "view_menu",
+        "view_menu_full_text",
+        "view_menu_text",
+        "vt_options"
       ]
     },
     {
@@ -627,6 +709,9 @@
         "export",
         "verify",
         "help"
+      ],
+      "pythonExtras": [
+        "selftest"
       ]
     },
     {
@@ -650,7 +735,8 @@
         "reset",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "generator",
@@ -670,7 +756,8 @@
         "diff",
         "selftest",
         "help"
-      ]
+      ],
+      "pythonExtras": []
     },
     {
       "f": "plan",
@@ -691,6 +778,9 @@
         "status",
         "diag",
         "help"
+      ],
+      "pythonExtras": [
+        "selftest"
       ]
     },
     {
@@ -704,7 +794,8 @@
       "key": "未判别的连接上做 boolean/weld/merge 会被拦下（返回 Unsupported Destructive Merge）",
       "addr": "workflow.contract",
       "pythonExtras": [
-        "fingerprint"
+        "fingerprint",
+        "selftest"
       ],
       "opOrder": [
         "status",
@@ -743,6 +834,18 @@
         "shading",
         "open",
         "help"
+      ],
+      "pythonExtras": [
+        "capture",
+        "gui_frame",
+        "gui_help",
+        "gui_open",
+        "gui_shading",
+        "host_pick",
+        "host_scene_items",
+        "matrices",
+        "selftest",
+        "targets"
       ]
     },
     {
@@ -758,6 +861,9 @@
       "opOrder": [
         "montage",
         "help"
+      ],
+      "pythonExtras": [
+        "selftest"
       ]
     }
   ]

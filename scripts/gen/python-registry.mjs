@@ -486,16 +486,109 @@ function catalogMetadata(root) {
   return { catalog, familyByAddress }
 }
 
+const DISPATCH_SPECS = {
+  qc: { file: 'api.py', function: 'qc_ops', kind: 'return', family: 'qc' },
+  qc_render: {
+    file: 'dispatch.py',
+    function: 'qc_render_dispatch',
+    kind: 'dict',
+    var: 'ops',
+    family: 'qc_render',
+  },
+  shapegen: {
+    file: 'shapegen.py',
+    function: 'shape_dispatch',
+    kind: 'dict',
+    var: 'ops',
+    family: 'shape',
+  },
+  vehicle: {
+    file: 'api.py',
+    function: 'vehicle_dispatch',
+    kind: 'dict',
+    var: 'ops',
+    family: 'vehicle',
+  },
+  imgtools: { file: 'api.py', function: 'img_dispatch', kind: 'dict', var: 'ops', family: 'img' },
+  plan: { file: 'plan.py', function: 'p_ops', kind: 'return', family: 'plan' },
+  view: { file: 'gui.py', kind: 'functions', prefix: 'gui_', family: 'gui' },
+}
+
+function moduleDir(root, config, name) {
+  const meta = config.modules[name]
+  const base = path.join(root, PACKAGE_ROOT, meta.targetDomain)
+  return config.target.packages.includes(name) ? path.join(base, name) : base
+}
+
+function functionBody(text, name) {
+  const re = new RegExp('^def\\s+' + name + '\\s*\\(', 'm')
+  const match = re.exec(text)
+  if (!match) return null
+  const lines = text.slice(match.index).split('\n')
+  let end = lines.length
+  for (let i = 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (!line.trim()) continue
+    if (!/^[ \t]/.test(line)) {
+      end = i
+      break
+    }
+  }
+  return lines.slice(0, end).join('\n')
+}
+
+function dispatchRows(root, config, name) {
+  const spec = DISPATCH_SPECS[name]
+  if (!spec) return new Map()
+  const file = path.join(moduleDir(root, config, name), spec.file)
+  if (!fs.existsSync(file))
+    fail('missing dispatch declaration for ' + name + ' at ' + path.relative(root, file))
+  const text = readText(file)
+  const rows = new Map()
+  if (spec.kind === 'functions') {
+    const re = new RegExp('^def\\s+' + spec.prefix + '([A-Za-z_]\\w*)\\s*\\(', 'gm')
+    let match
+    while ((match = re.exec(text))) {
+      const target = spec.prefix + match[1]
+      rows.set(match[1], { target, key: target, signature: signatureFor(target, file, root), file })
+    }
+    return rows
+  }
+  const body = functionBody(text, spec.function)
+  if (!body) fail('missing dispatch function ' + spec.function + ' in ' + path.relative(root, file))
+  let open = -1
+  if (spec.kind === 'return') {
+    const match = /\breturn\s*\{/.exec(body)
+    if (match) open = body.indexOf('{', match.index)
+  } else {
+    const re = new RegExp('^\\s*' + spec.var + '\\s*=\\s*\\{', 'm')
+    const match = re.exec(body)
+    if (match) open = body.indexOf('{', match.index)
+  }
+  if (open < 0)
+    fail('missing dispatch table ' + (spec.var || 'return') + ' in ' + path.relative(root, file))
+  const close = matchClose(body, open, '{', '}')
+  if (close < 0) fail('unterminated dispatch table in ' + path.relative(root, file))
+  for (const raw of dictEntries(body.slice(open + 1, close))) {
+    const match = /^(["'])(.*?)\1\s*:\s*([\s\S]*)$/.exec(raw)
+    if (!match) continue
+    const target = match[3].trim()
+    if (!/^[A-Za-z_]\w*$/.test(target)) continue
+    rows.set(match[2], { target, key: match[2], signature: signatureFor(target, file, root), file })
+  }
+  return rows
+}
+
 function renderOps(root, config) {
   const { catalog, familyByAddress } = catalogMetadata(root)
-  const catalogOps = new Map()
-  for (const family of catalog.families) {
-    for (const op of Object.keys(family.hostOps || {})) catalogOps.set(family.f + '.' + op, family)
-  }
-  for (const row of readJson(root, OPS).value.ops || []) {
-    if (row && row.catalog) catalogOps.set(row.family + '.' + row.op, { f: row.family })
-  }
+  const extrasByFamily = new Map(
+    catalog.families.map((family) => [family.f, new Set(family.pythonExtras || [])]),
+  )
   const rows = []
+  const seen = new Set()
+  const apiNames = new Map()
+  const rowKey = (family, op) => family + '.' + op
+
   for (const name of Object.keys(config.modules).sort()) {
     if (config.target.nonAddresses.includes(name)) continue
     const meta = config.modules[name]
@@ -527,17 +620,76 @@ function renderOps(root, config) {
       if (/^(None|True|False|\d)/.test(value)) continue
       if (/^["']/.test(value)) continue
       const family = familyInfo.family
-      const prefix = familyInfo.prefix || ''
+      const familyDef = catalog.families.find((item) => item.f === family)
+      const catalogMember = Boolean(
+        familyDef &&
+        (familyDef.opOrder || []).includes(op) &&
+        !(familyDef.pythonExtras || []).includes(op),
+      )
+      const key = rowKey(family, op)
+      if (seen.has(key)) continue
+      seen.add(key)
+      apiNames.set(address, new Set([...(apiNames.get(address) || []), op]))
       rows.push({
         family,
         op,
-        full_name: prefix + op,
+        full_name: (familyDef?.prefix || '') + op,
         address,
         signature: signatureFor(value, file, root),
-        catalog: catalogOps.has(family + '.' + op),
+        target: value,
+        kind: 'api',
+        catalog: catalogMember,
       })
     }
   }
+
+  for (const name of Object.keys(DISPATCH_SPECS).sort()) {
+    const spec = DISPATCH_SPECS[name]
+    const address = spec.family ? config.modules[name].targetDomain + '.' + name : null
+    const extras = extrasByFamily.get(spec.family) || new Set()
+    for (const [op, row] of dispatchRows(root, config, name)) {
+      if (extras.has(op)) continue
+      if ((apiNames.get(address) || new Set()).has(op)) continue
+      const key = rowKey(spec.family, op)
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push({
+        family: spec.family,
+        op,
+        full_name: (catalog.families.find((f) => f.f === spec.family)?.prefix || '') + op,
+        address,
+        signature: row.signature,
+        target: row.target,
+        dispatch_key: row.key || op,
+        kind: 'dispatch',
+        catalog: true,
+      })
+    }
+  }
+
+  // Alias targets that are dispatch-only still need a concrete row for the
+  // alias validator, but they are not catalog members.
+  for (const family of catalog.families) {
+    for (const [alias, target] of Object.entries(family.aliases || {})) {
+      if (rows.some((row) => row.family === family.f && row.op === alias)) continue
+      if (rows.some((row) => row.family === family.f && row.full_name === target)) continue
+      if (rows.some((row) => row.full_name === target)) continue
+      const source = dispatchRows(root, config, 'qc_render')
+      const row = source.get(target) || source.get(alias)
+      if (!row) fail('alias ' + family.f + '.' + alias + ' targets missing op ' + target)
+      rows.push({
+        family: family.f,
+        op: target,
+        full_name: target,
+        address: family.addr,
+        signature: row.signature,
+        target: row.target,
+        kind: 'alias-target',
+        catalog: false,
+      })
+    }
+  }
+
   rows.sort((a, b) => (a.address + '.' + a.op).localeCompare(b.address + '.' + b.op))
   return {
     version: 1,
@@ -547,7 +699,7 @@ function renderOps(root, config) {
   }
 }
 
-function renderRegistry(config, hash) {
+function renderRegistry(config, hash, opsDoc) {
   const modules = {}
   const packages = new Set(config.target.packages)
   for (const name of Object.keys(config.modules).sort()) {
@@ -560,6 +712,12 @@ function renderRegistry(config, hash) {
         ? meta.targetDomain + '/' + name + '/__init__.py'
         : meta.targetDomain + '/' + name + '.py',
     }
+  }
+  const dispatch = {}
+  for (const row of opsDoc.ops) {
+    if (row.kind !== 'dispatch') continue
+    if (!dispatch[row.address]) dispatch[row.address] = {}
+    dispatch[row.address][row.op] = row.dispatch_key
   }
   return [
     '# -*- coding: utf-8 -*-',
@@ -574,6 +732,8 @@ function renderRegistry(config, hash) {
     'PACKAGES = ' + JSON.stringify(config.target.packages),
     '',
     'PACKAGE_ROOT = ' + JSON.stringify(PACKAGE_ROOT),
+    '',
+    'DISPATCH = ' + JSON.stringify(dispatch, null, 4) + '',
     '',
     'MODULES = ' +
       JSON.stringify(modules, null, 4)
@@ -591,7 +751,7 @@ function renderProjection(root) {
   const ts = renderAddressesTs(addressDoc, sourceSha256(addressesRaw))
   const opsDoc = renderOps(root, config)
   const opsRaw = JSON.stringify(opsDoc, null, 2) + '\n'
-  const registry = renderRegistry(config, sourceSha256(sourceRaw))
+  const registry = renderRegistry(config, sourceSha256(sourceRaw), opsDoc)
   return {
     config,
     addressDoc,

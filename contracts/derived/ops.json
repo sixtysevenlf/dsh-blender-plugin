@@ -2,8 +2,8 @@
   "version": 1,
   "source": "contracts/source/python.json",
   "counts": {
-    "all": 335,
-    "catalog": 204
+    "all": 353,
+    "catalog": 221
   },
   "ops": [
     {
@@ -12,6 +12,8 @@
       "full_name": "animation_help",
       "address": "animation.animation",
       "signature": "(**kwargs)",
+      "target": "animation_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -20,6 +22,8 @@
       "full_name": "animation_report",
       "address": "animation.animation",
       "signature": "(**args)",
+      "target": "animation_report",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -28,6 +32,8 @@
       "full_name": "animation_selftest",
       "address": "animation.animation",
       "signature": "(**kwargs)",
+      "target": "animation_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -36,6 +42,8 @@
       "full_name": "animation_units",
       "address": "animation.animation",
       "signature": null,
+      "target": "dict(common.UNITS)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -44,6 +52,8 @@
       "full_name": "motion_export_urdf",
       "address": "animation.motion",
       "signature": "(dir=None, name=\"model\", joints=None, meters_per_unit=0.001, density=DEFAULT_DENSITY, masses=None, mesh_format=\"obj\", effort=DEFAULT_EFFORT, velocity=DEFAULT_VELOCITY, fixed_base=False, note=\"\")",
+      "target": "motion_export_urdf",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -52,6 +62,8 @@
       "full_name": "motion_export_usda",
       "address": "animation.motion",
       "signature": "(dir=None, name=\"model\", joints=None, meters_per_unit=0.001, density=DEFAULT_DENSITY, masses=None, fixed_base=False, note=\"\")",
+      "target": "motion_export_usda",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -60,6 +72,8 @@
       "full_name": "motion_help",
       "address": "animation.motion",
       "signature": "()",
+      "target": "motion_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -68,6 +82,8 @@
       "full_name": "motion_infer_axis",
       "address": "animation.motion",
       "signature": "(jid=None, objects=None, parent=None, sample_cap=SYMMETRY_SAMPLE_CAP, min_score=SYMMETRY_MIN_SCORE, max_distance=None, note=\"\")",
+      "target": "motion_infer_axis",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -76,6 +92,8 @@
       "full_name": "motion_joint",
       "address": "animation.motion",
       "signature": "(jid, parent, child, kind=\"revolute\", axis=None, anchor=None, limits=None, note=\"\", verdict=None, snap_axis=False)",
+      "target": "motion_joint",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -84,6 +102,8 @@
       "full_name": "motion_joints",
       "address": "animation.motion",
       "signature": "()",
+      "target": "motion_joints",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -92,6 +112,8 @@
       "full_name": "motion_measure",
       "address": "animation.motion",
       "signature": "(jid=None, phases=8, sweep_deg=60, margin_frac=0.05, exclude=None, chain_depth=\"full\", max_candidates=64, max_samples=MAX_DIST_SAMPLES, note=\"\")",
+      "target": "motion_measure",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -100,6 +122,8 @@
       "full_name": "motion_reset",
       "address": "animation.motion",
       "signature": "()",
+      "target": "motion_reset",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -108,6 +132,8 @@
       "full_name": "motion_selftest",
       "address": "animation.motion",
       "signature": "(keep=False)",
+      "target": "motion_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -116,6 +142,8 @@
       "full_name": "motion_status",
       "address": "animation.motion",
       "signature": "()",
+      "target": "motion_status",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -124,6 +152,8 @@
       "full_name": "asm_asm_export",
       "address": "assembly.assembly",
       "signature": "(manifest=None, scope=None, objects=None, out_dir=None, name=\"assembly\", formats=[\"glb\", \"fbx\", \"obj\"], merge=False, dry_run=False, include_receipt=True, ledger=True, verify=True)",
+      "target": "asm_export",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -132,6 +162,8 @@
       "full_name": "asm_audit_clash_all",
       "address": "assembly.assembly",
       "signature": "(scope=None, objects=None, file=None, manifest=None, spec=None, limit=0, max_pairs=20000, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, summary_only=False, use_contract=True, floor_mm3=1.0, include_hidden=False, budget_ms=0)",
+      "target": "asm_scan",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -140,6 +172,8 @@
       "full_name": "asm_export",
       "address": "assembly.assembly",
       "signature": "(manifest=None, scope=None, objects=None, out_dir=None, name=\"assembly\", formats=[\"glb\", \"fbx\", \"obj\"], merge=False, dry_run=False, include_receipt=True, ledger=True, verify=True)",
+      "target": "asm_export",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -148,6 +182,8 @@
       "full_name": "asm_fix_clash",
       "address": "assembly.assembly",
       "signature": "(manifest=None, scope=None, objects=None, spec=None, dry_run=True, max_move_mm=50.0, allow_boolean=False, snapshot=True, max_rounds=3, clearance_mm=0.5, policy=None)",
+      "target": "asm_repair",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -156,6 +192,8 @@
       "full_name": "asm_fix_interference",
       "address": "assembly.assembly",
       "signature": "(a=None, b=None, plan_only=True, manifest=None, scope=None, objects=None, spec=None, max_move_mm=50.0, allow_boolean=False, clearance_mm=0.5, max_rounds=3, policy=None)",
+      "target": "fix_interference",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -164,6 +202,8 @@
       "full_name": "asm_gate",
       "address": "assembly.assembly",
       "signature": "(scope=None, objects=None, manifest=None, spec=None, require=None, summary_only=True, shots=False, strict=True, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, max_pairs=20000, tolerance_mm=0.5, include_hidden=False, use_contract=True, budget_ms=0)",
+      "target": "asm_gate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -172,6 +212,8 @@
       "full_name": "asm_help",
       "address": "assembly.assembly",
       "signature": "()",
+      "target": "asm_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -180,6 +222,8 @@
       "full_name": "asm_manifest",
       "address": "assembly.assembly",
       "signature": "(action=\"show\", path=None, assembly=None, units=\"mm\", coord=None, part=None, interfaces=None, interface=None, allow=None, allow_pair=None, manifest=None, force=False, compute_md5=True, check_files=True, check_md5=True, note=None)",
+      "target": "asm_manifest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -188,6 +232,8 @@
       "full_name": "asm_merge",
       "address": "assembly.assembly",
       "signature": "(manifest=None, out_blend=None, dry_run=True, transform_policy=\"manifest\", snap_tol_mm=2.0, recalc_normals=True, snapshot=True, gate=True, gate_spec=None, strict=True, verify_files=True, verify_md5=True, name_prefix=None, include_hidden=False)",
+      "target": "asm_merge",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -196,6 +242,8 @@
       "full_name": "asm_merge_gate",
       "address": "assembly.assembly",
       "signature": "(scope=None, objects=None, manifest=None, spec=None, require=None, summary_only=True, shots=False, strict=True, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, max_pairs=20000, tolerance_mm=0.5, include_hidden=False, use_contract=True, budget_ms=0)",
+      "target": "asm_gate",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -204,6 +252,8 @@
       "full_name": "asm_repair",
       "address": "assembly.assembly",
       "signature": "(manifest=None, scope=None, objects=None, spec=None, dry_run=True, max_move_mm=50.0, allow_boolean=False, snapshot=True, max_rounds=3, clearance_mm=0.5, policy=None)",
+      "target": "asm_repair",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -212,6 +262,8 @@
       "full_name": "asm_scan",
       "address": "assembly.assembly",
       "signature": "(scope=None, objects=None, file=None, manifest=None, spec=None, limit=0, max_pairs=20000, depth_eps_mm=0.2, contact_eps_mm=0.3, report_gap_mm=5.0, summary_only=False, use_contract=True, floor_mm3=1.0, include_hidden=False, budget_ms=0)",
+      "target": "asm_scan",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -220,6 +272,8 @@
       "full_name": "asm_selftest",
       "address": "assembly.assembly",
       "signature": "()",
+      "target": "asm_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -228,6 +282,8 @@
       "full_name": "clear_check",
       "address": "assembly.clearance",
       "signature": "(pairs=None, samples=1200, seed=0, include_hidden=True)",
+      "target": "clear_check",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -236,6 +292,8 @@
       "full_name": "clear_help",
       "address": "assembly.clearance",
       "signature": "()",
+      "target": "clear_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -244,6 +302,8 @@
       "full_name": "clear_pairwise_clearance",
       "address": "assembly.clearance",
       "signature": null,
+      "target": "_KIT.pairwise_clearance",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -252,6 +312,8 @@
       "full_name": "clear_selftest",
       "address": "assembly.clearance",
       "signature": "()",
+      "target": "clear_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -260,6 +322,8 @@
       "full_name": "human_base",
       "address": "assembly.human",
       "signature": "(spec=None, height_mm=None, heads=None, shoulder_w_mm=None, pose=\"A\", limb_r_mm=None, name=\"HumanBase\", markers=True, subsurf=1, smooth=True, converge=True)",
+      "target": "human_base",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -268,6 +332,8 @@
       "full_name": "human_head",
       "address": "assembly.human",
       "signature": "(landmarks=None, head_mm=None, width_ratio=0.75, depth_ratio=0.90, name=\"HeadBase\", markers=True, subsurf=1)",
+      "target": "head_base",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -276,6 +342,8 @@
       "full_name": "human_help",
       "address": "assembly.human",
       "signature": "()",
+      "target": "human_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -284,6 +352,8 @@
       "full_name": "human_measure",
       "address": "assembly.human",
       "signature": "(objects=None, scope=\"ACTIVE\", name=None)",
+      "target": "human_measure",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -292,6 +362,8 @@
       "full_name": "human_selftest",
       "address": "assembly.human",
       "signature": "()",
+      "target": "human_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -300,6 +372,8 @@
       "full_name": "human_spec",
       "address": "assembly.human",
       "signature": "(image, samples=9, invert=False, threshold=None)",
+      "target": "human_spec",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -308,6 +382,19 @@
       "full_name": "vehicle_base",
       "address": "assembly.vehicle",
       "signature": "(spec=None, name=\"VehicleShell\", stations=28, section_pts=16, wheels=True, markers=True, **kw)",
+      "target": "vehicle_base",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "fit",
+      "full_name": "vehicle_fit",
+      "address": "assembly.vehicle",
+      "signature": "(side=None, stations=None, mm_per_px=None, known_len_mm=None, params=None, free=None, iterations=240, seed=0, target_iou=0.92, invert_side=False, wheel_r_px=None, family=\"cargen\", control_points=None)",
+      "target": "vehicle_fit",
+      "dispatch_key": "fit",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -316,6 +403,19 @@
       "full_name": "vehicle_help",
       "address": "assembly.vehicle",
       "signature": "()",
+      "target": "vehicle_help",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "loft",
+      "full_name": "vehicle_loft",
+      "address": "assembly.vehicle",
+      "signature": "(stations=None, name=\"Shell\", section_pts=24, n_top=4.0, n_bot=4.0, tumblehome_mm=0.0, beltline_frac=0.55, shoulder_inset_mm=0.0, sill_tuck_mm=0.0, flare_mm=0.0, flare_x_mm=None, subsurf=1, crease_shoulder=0.0, close_ends=True, section_shape=None, section_outline=None, crease_lines=None, inset_lines=None, spec=None, side=None, **kw)",
+      "target": "vehicle_loft",
+      "dispatch_key": "loft",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -324,6 +424,41 @@
       "full_name": "vehicle_package",
       "address": "assembly.vehicle",
       "signature": "(spec=None, **kw)",
+      "target": "vehicle_package",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "panels",
+      "full_name": "vehicle_panels",
+      "address": "assembly.vehicle",
+      "signature": "(object_name=None, cuts_mm=None, gap_mm=3.0, separate=True, names=None)",
+      "target": "vehicle_panels",
+      "dispatch_key": "panels",
+      "kind": "dispatch",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "regions",
+      "full_name": "vehicle_regions",
+      "address": "assembly.vehicle",
+      "signature": "(stations=None, regions=None, side=None, mm_per_px=None, known_len_mm=None, name=\"Region\", loft_kw=None, invert_side=False, wheel_r_px=None)",
+      "target": "vehicle_regions",
+      "dispatch_key": "regions",
+      "kind": "dispatch",
+      "catalog": true
+    },
+    {
+      "family": "vehicle",
+      "op": "sections",
+      "full_name": "vehicle_sections",
+      "address": "assembly.vehicle",
+      "signature": "(side, front=None, top=None, mm_per_px=None, known_len_mm=None, stations=41, invert_side=False, invert_front=False, invert_top=False, threshold=None, wheel_centers_px=None, wheel_r_px=None)",
+      "target": "vehicle_sections",
+      "dispatch_key": "sections",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -332,6 +467,8 @@
       "full_name": "vehicle_selftest",
       "address": "assembly.vehicle",
       "signature": "()",
+      "target": "vehicle_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -340,6 +477,8 @@
       "full_name": "vehicle_spec",
       "address": "assembly.vehicle",
       "signature": "(**kw)",
+      "target": "vehicle_spec",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -348,6 +487,8 @@
       "full_name": "deliver_export",
       "address": "export.deliver",
       "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", normalize=True, target_half_extent=1.0, per_part_materials=True, manifest=True, units_note=True, include_hidden=False, require_gate=False, gate_spec=None, gate_preset=None, gate_overrides=None, force_gate=False, gate_reason=\"\")",
+      "target": "deliver_export",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -356,6 +497,8 @@
       "full_name": "deliver_help",
       "address": "export.deliver",
       "signature": "()",
+      "target": "deliver_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -364,6 +507,8 @@
       "full_name": "deliver_selftest",
       "address": "export.deliver",
       "signature": "()",
+      "target": "d_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -372,6 +517,8 @@
       "full_name": "deliver_verify",
       "address": "export.deliver",
       "signature": "(path_or_dir=None, manifest=\"auto\")",
+      "target": "deliver_verify",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -380,6 +527,8 @@
       "full_name": "print_help",
       "address": "export.printcheck",
       "signature": "()",
+      "target": "print_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -388,6 +537,8 @@
       "full_name": "print_overhang",
       "address": "export.printcheck",
       "signature": "(objects=None, scope=\"ACTIVE\", max_angle_deg=45.0, up=\"Z\", min_area_mm2=0.0, mm_per_unit=None, max_list=20, exclude_bed=True, bed_tol_mm=0.2, bed_mode=\"flat\", bed_horiz_deg=1.0, bed_band_mm=1.0)",
+      "target": "print_overhang",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -396,6 +547,8 @@
       "full_name": "print_report",
       "address": "export.printcheck",
       "signature": "(objects=None, scope=\"ACTIVE\", min_mm=1.0, max_angle_deg=45.0, up=\"Z\", min_area_mm2=0.0, mm_per_unit=None, max_samples=4000, exclude_bed=True, bed_tol_mm=0.2, bed_mode=\"flat\", bed_horiz_deg=1.0, bed_band_mm=1.0)",
+      "target": "print_report",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -404,6 +557,8 @@
       "full_name": "print_selftest",
       "address": "export.printcheck",
       "signature": "()",
+      "target": "print_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -412,6 +567,8 @@
       "full_name": "print_walls",
       "address": "export.printcheck",
       "signature": "(objects=None, scope=\"ACTIVE\", min_mm=1.0, max_samples=4000, mm_per_unit=None, samples=None)",
+      "target": "print_walls",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -420,6 +577,8 @@
       "full_name": "blockout_base",
       "address": "geometry.blockout",
       "signature": "(name=None, template=\"none\", units=\"mm\", anchor=\"bottom\", parts=None, landmarks=None, collection=None, render=None, export=None, audit=False, reset=False, bevel_mm=DEFAULT_BEVEL_MM, template_scale=1.0, outdir=None)",
+      "target": "blockout_base",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -428,6 +587,8 @@
       "full_name": "blockout_batch",
       "address": "geometry.blockout",
       "signature": "(models=None, outdir=None, export=None, collection=None, cleanup=True, render=None)",
+      "target": "blockout_batch",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -436,6 +597,8 @@
       "full_name": "blockout_export",
       "address": "geometry.blockout",
       "signature": "(objects=None, name=None, collection=None, glb=None, obj=None, export=None, render=None, outdir=None)",
+      "target": "blockout_export",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -444,6 +607,8 @@
       "full_name": "blockout_help",
       "address": "geometry.blockout",
       "signature": "()",
+      "target": "blockout_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -452,6 +617,8 @@
       "full_name": "blockout_prims",
       "address": "geometry.blockout",
       "signature": null,
+      "target": "list(ALLOWED_PRIMS)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -460,6 +627,8 @@
       "full_name": "blockout_ref_views",
       "address": "geometry.blockout",
       "signature": null,
+      "target": "[\"front\", \"side\", \"top\", \"iso\"]",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -468,6 +637,8 @@
       "full_name": "blockout_refsheet",
       "address": "geometry.blockout",
       "signature": "(objects=None, collection=None, out_dir=None, name=None, views=None, res=None, ortho=True, background=\"white\", turntable=None)",
+      "target": "blockout_refsheet",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -476,6 +647,8 @@
       "full_name": "blockout_selftest",
       "address": "geometry.blockout",
       "signature": "()",
+      "target": "blockout_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -484,6 +657,8 @@
       "full_name": "blockout_templates",
       "address": "geometry.blockout",
       "signature": null,
+      "target": "list(ALLOWED_TEMPLATES)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -492,6 +667,8 @@
       "full_name": "blockout_turntable",
       "address": "geometry.blockout",
       "signature": "(objects=None, collection=None, name=None, out_dir=None, frames=96, fps=24, res=None, elev_deg=15, distance=1.6, background=\"white\", fmt=\"mp4\", orbit_deg=360)",
+      "target": "blockout_turntable",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -500,6 +677,8 @@
       "full_name": "blockout_turntable_fmt",
       "address": "geometry.blockout",
       "signature": null,
+      "target": "[\"mp4\", \"png\"]",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -508,6 +687,8 @@
       "full_name": "blockout_view_auto3",
       "address": "geometry.blockout",
       "signature": null,
+      "target": "list(VIEW_AUTO3)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -516,6 +697,8 @@
       "full_name": "face_compare",
       "address": "geometry.faceeval",
       "signature": "(attempt, ref, canon=None, tol=None, tol_ratio=0.08)",
+      "target": "face_compare",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -524,6 +707,8 @@
       "full_name": "face_help",
       "address": "geometry.faceeval",
       "signature": "()",
+      "target": "face_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -532,6 +717,8 @@
       "full_name": "face_ratios",
       "address": "geometry.faceeval",
       "signature": "(landmarks, canon=None, tol=None)",
+      "target": "face_ratios",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -540,6 +727,8 @@
       "full_name": "face_selftest",
       "address": "geometry.faceeval",
       "signature": "()",
+      "target": "face_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -548,6 +737,8 @@
       "full_name": "generator_diff",
       "address": "geometry.generator",
       "signature": "(name, dir=None)",
+      "target": "generator_diff",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -556,6 +747,8 @@
       "full_name": "generator_get",
       "address": "geometry.generator",
       "signature": "(name, dir=None)",
+      "target": "generator_get",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -564,6 +757,8 @@
       "full_name": "generator_help",
       "address": "geometry.generator",
       "signature": "()",
+      "target": "generator_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -572,6 +767,8 @@
       "full_name": "generator_list",
       "address": "geometry.generator",
       "signature": "(dir=None)",
+      "target": "generator_list",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -580,6 +777,8 @@
       "full_name": "generator_run",
       "address": "geometry.generator",
       "signature": "(name, args=None, dir=None, expect=None, engine=\"none\", factory_startup=True, use_cache=True, timeout_ms=180000, keep_dir=None, clean_scene=True)",
+      "target": "generator_run",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -588,6 +787,8 @@
       "full_name": "generator_save",
       "address": "geometry.generator",
       "signature": "(name, code, params=None, note=\"\", dir=None, overwrite=True)",
+      "target": "generator_save",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -596,6 +797,8 @@
       "full_name": "generator_selftest",
       "address": "geometry.generator",
       "signature": "()",
+      "target": "generator_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -604,6 +807,8 @@
       "full_name": "apply_mods",
       "address": "geometry.geo",
       "signature": "(ob)",
+      "target": "apply_mods",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -612,6 +817,8 @@
       "full_name": "assign",
       "address": "geometry.geo",
       "signature": "(ob, matname)",
+      "target": "assign",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -620,6 +827,8 @@
       "full_name": "assign_all",
       "address": "geometry.geo",
       "signature": "(objs, matname)",
+      "target": "assign_all",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -628,6 +837,8 @@
       "full_name": "bbox_all",
       "address": "geometry.geo",
       "signature": "(objs=None, unit=\"mm\")",
+      "target": "bbox_all",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -636,6 +847,8 @@
       "full_name": "bevel",
       "address": "geometry.geo",
       "signature": "(ob, width_mm=0.0, segments=2, angle_deg=40.0)",
+      "target": "bevel",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -644,6 +857,8 @@
       "full_name": "boolean",
       "address": "geometry.geo",
       "signature": "(target, cutter, op=\"DIFFERENCE\", solver=\"EXACT\", delete_cutter=True, verify=True)",
+      "target": "boolean",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -652,6 +867,8 @@
       "full_name": "box",
       "address": "geometry.geo",
       "signature": "(name, xr, yr, zr, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "target": "box",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -660,6 +877,8 @@
       "full_name": "clear_scene",
       "address": "geometry.geo",
       "signature": "(prefixes=(\"GEO_\", \"GEO-\", \"__\"))",
+      "target": "clear_scene",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -668,6 +887,8 @@
       "full_name": "collection",
       "address": "geometry.geo",
       "signature": "(name)",
+      "target": "collection",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -676,6 +897,8 @@
       "full_name": "cyl",
       "address": "geometry.geo",
       "signature": "(name, p0, p1, r, coll=\"COL_geo\", r2=None, segs=24, owner=None, bevel_mm=0.0, smooth_angle=32.0)",
+      "target": "cyl",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -684,6 +907,8 @@
       "full_name": "get",
       "address": "geometry.geo",
       "signature": null,
+      "target": "lambda n: OPS.get(str(n))",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -692,6 +917,8 @@
       "full_name": "help",
       "address": "geometry.geo",
       "signature": "()",
+      "target": "geo_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -700,6 +927,8 @@
       "full_name": "help_text",
       "address": "geometry.geo",
       "signature": "()",
+      "target": "geo_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -708,6 +937,8 @@
       "full_name": "hole_cut",
       "address": "geometry.geo",
       "signature": "(target, holes, name=\"GEO_holes\", coll=\"COL_tmp\", verify=True)",
+      "target": "hole_cut",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -716,6 +947,8 @@
       "full_name": "join",
       "address": "geometry.geo",
       "signature": "(objs, name=None, coll=None, owner=None)",
+      "target": "join",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -724,6 +957,8 @@
       "full_name": "linear_array",
       "address": "geometry.geo",
       "signature": "(ob, count, offset, name=None)",
+      "target": "linear_array",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -732,6 +967,8 @@
       "full_name": "loft",
       "address": "geometry.geo",
       "signature": "(name, rings, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None, cap=True)",
+      "target": "loft",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -740,6 +977,8 @@
       "full_name": "mesh_stats",
       "address": "geometry.geo",
       "signature": "(ob)",
+      "target": "mesh_stats",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -748,6 +987,8 @@
       "full_name": "mirror",
       "address": "geometry.geo",
       "signature": "(ob, axis=\"Y\", name=None, coll=None)",
+      "target": "mirror",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -756,6 +997,8 @@
       "full_name": "mix_rgb",
       "address": "geometry.geo",
       "signature": "(nt, loc=(0.0, 0.0))",
+      "target": "mix_rgb",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -764,6 +1007,8 @@
       "full_name": "mm2u",
       "address": "geometry.geo",
       "signature": "(v)",
+      "target": "mm2u",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -772,6 +1017,8 @@
       "full_name": "own",
       "address": "geometry.geo",
       "signature": "(ob, coll=None, owner=None)",
+      "target": "own",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -780,6 +1027,8 @@
       "full_name": "principled",
       "address": "geometry.geo",
       "signature": "(mat)",
+      "target": "principled",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -788,6 +1037,8 @@
       "full_name": "prism",
       "address": "geometry.geo",
       "signature": "(name, profile, axis, a0, a1, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "target": "prism",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -796,6 +1047,8 @@
       "full_name": "quick_views",
       "address": "geometry.geo",
       "signature": "(outdir, views, res=(1280, 720), engine=\"BLENDER_WORKBENCH\", prefix=\"\")",
+      "target": "quick_views",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -804,6 +1057,8 @@
       "full_name": "recalc_normals",
       "address": "geometry.geo",
       "signature": "(ob)",
+      "target": "recalc_normals",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -812,6 +1067,8 @@
       "full_name": "selftest",
       "address": "geometry.geo",
       "signature": "()",
+      "target": "geo_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -820,6 +1077,8 @@
       "full_name": "shade_auto",
       "address": "geometry.geo",
       "signature": "(ob, angle_deg=35.0)",
+      "target": "shade_auto",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -828,6 +1087,8 @@
       "full_name": "shade_flat",
       "address": "geometry.geo",
       "signature": "(ob)",
+      "target": "shade_flat",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -836,6 +1097,8 @@
       "full_name": "slots_cut",
       "address": "geometry.geo",
       "signature": "(target, slots, name=\"GEO_slots\", coll=\"COL_tmp\", verify=True)",
+      "target": "slots_cut",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -844,6 +1107,8 @@
       "full_name": "solid",
       "address": "geometry.geo",
       "signature": "(name, bm, coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "target": "solid",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -852,6 +1117,8 @@
       "full_name": "stack",
       "address": "geometry.geo",
       "signature": "(name, sections, axis=\"X\", coll=\"COL_geo\", owner=None, bevel_mm=0.0, seg=2, angle_deg=40.0, smooth_angle=None)",
+      "target": "stack",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -860,6 +1127,8 @@
       "full_name": "tri_count",
       "address": "geometry.geo",
       "signature": "(objs=None)",
+      "target": "tri_count",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -868,6 +1137,8 @@
       "full_name": "tube",
       "address": "geometry.geo",
       "signature": "(name, p0, p1, r_out, r_in, coll=\"COL_geo\", segs=24, owner=None, bevel_mm=0.0, smooth_angle=32.0)",
+      "target": "tube",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -876,6 +1147,8 @@
       "full_name": "u2mm",
       "address": "geometry.geo",
       "signature": "(v)",
+      "target": "u2mm",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -884,6 +1157,8 @@
       "full_name": "fix_decimate",
       "address": "geometry.mesh_fix",
       "signature": "(objects=None, scope=\"ACTIVE\", ratio=None, target_tris=None, mode=\"COLLAPSE\")",
+      "target": "fix_decimate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -892,6 +1167,8 @@
       "full_name": "fix_help",
       "address": "geometry.mesh_fix",
       "signature": "()",
+      "target": "fix_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -900,6 +1177,8 @@
       "full_name": "fix_repair",
       "address": "geometry.mesh_fix",
       "signature": "(objects=None, scope=\"ACTIVE\", actions=None, merge_threshold=1e-4, eps_area=EPS_AREA, max_hole_edges=64, preserve_volume=False)",
+      "target": "fix_repair",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -908,6 +1187,8 @@
       "full_name": "fix_selftest",
       "address": "geometry.mesh_fix",
       "signature": "()",
+      "target": "fix_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -916,6 +1197,8 @@
       "full_name": "sculpt_apply",
       "address": "geometry.sculpt",
       "signature": "(object=None, objects=None, strokes=None, use_mask=True)",
+      "target": "sculpt_apply",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -924,6 +1207,8 @@
       "full_name": "sculpt_filter",
       "address": "geometry.sculpt",
       "signature": "(objects=None, scope=\"ACTIVE\", type=\"SMOOTH\", strength=0.3, iterations=1, mask=False)",
+      "target": "sculpt_filter",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -932,6 +1217,8 @@
       "full_name": "sculpt_help",
       "address": "geometry.sculpt",
       "signature": "()",
+      "target": "sculpt_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -940,6 +1227,8 @@
       "full_name": "sculpt_mask",
       "address": "geometry.sculpt",
       "signature": "(objects=None, scope=\"ACTIVE\", mode=\"sphere\", center=None, radius=0.3, invert=False, value=1.0, smooth_iterations=0)",
+      "target": "sculpt_mask",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -948,6 +1237,8 @@
       "full_name": "sculpt_remesh",
       "address": "geometry.sculpt",
       "signature": "(objects=None, scope=\"ACTIVE\", object=None, mode=\"VOXEL\", voxel_size=None, octree_depth=6, max_cells=MAX_VOXEL_CELLS)",
+      "target": "sculpt_remesh",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -956,6 +1247,8 @@
       "full_name": "sculpt_scan",
       "address": "geometry.sculpt",
       "signature": "(objects=None, scope=\"ACTIVE\")",
+      "target": "sculpt_scan",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -964,6 +1257,8 @@
       "full_name": "sculpt_selftest",
       "address": "geometry.sculpt",
       "signature": "()",
+      "target": "sculpt_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -972,6 +1267,8 @@
       "full_name": "sculpt_setup",
       "address": "geometry.sculpt",
       "signature": "(object=None, objects=None, mode=\"KEEP\", voxel_size=None, levels=2, detail_size=12.0, detail_mode=\"RELATIVE\", symmetry=None, apply_modifiers=False)",
+      "target": "sculpt_setup",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -980,6 +1277,8 @@
       "full_name": "shape_draft",
       "address": "geometry.shapegen",
       "signature": "(object_class=None, hint=None)",
+      "target": "shape_draft",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -988,6 +1287,8 @@
       "full_name": "shape_draft_check",
       "address": "geometry.shapegen",
       "signature": "(record=None)",
+      "target": "shape_draft_check",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -996,6 +1297,8 @@
       "full_name": "shape_fit",
       "address": "geometry.shapegen",
       "signature": "(**kw)",
+      "target": "shape_fit",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1004,6 +1307,8 @@
       "full_name": "shape_help",
       "address": "geometry.shapegen",
       "signature": "()",
+      "target": "shape_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1012,6 +1317,19 @@
       "full_name": "shape_loft",
       "address": "geometry.shapegen",
       "signature": "(**kw)",
+      "target": "shape_loft",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "panels",
+      "full_name": "shape_panels",
+      "address": "geometry.shapegen",
+      "signature": "(**kw)",
+      "target": "shape_panels",
+      "dispatch_key": "panels",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -1020,6 +1338,19 @@
       "full_name": "shape_plan",
       "address": "geometry.shapegen",
       "signature": "(object_class=\"generic\", family=None)",
+      "target": "shape_plan",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "shape",
+      "op": "regions",
+      "full_name": "shape_regions",
+      "address": "geometry.shapegen",
+      "signature": "(**kw)",
+      "target": "shape_regions",
+      "dispatch_key": "regions",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -1028,6 +1359,8 @@
       "full_name": "shape_revolve",
       "address": "geometry.shapegen",
       "signature": "(profile=None, name=\"Revolved\", axis=\"Z\", segments=48, angle_deg=360.0, parts=None)",
+      "target": "shape_revolve",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1036,6 +1369,8 @@
       "full_name": "shape_sections",
       "address": "geometry.shapegen",
       "signature": "(**kw)",
+      "target": "shape_sections",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1044,6 +1379,8 @@
       "full_name": "shape_selftest",
       "address": "geometry.shapegen",
       "signature": "()",
+      "target": "shape_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1052,6 +1389,8 @@
       "full_name": "shapesolve_help",
       "address": "geometry.shapesolve",
       "signature": "()",
+      "target": "shapesolve_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1060,6 +1399,8 @@
       "full_name": "shapesolve_selftest",
       "address": "geometry.shapesolve",
       "signature": "()",
+      "target": "shapesolve_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1068,6 +1409,8 @@
       "full_name": "shapesolve_solve",
       "address": "geometry.shapesolve",
       "signature": "(setup=None, params=None, views=None, objective=None, iterations=200, budget_ms=10000, seed=0, out_dir=None, resolution=256, init=None, max_tris=300000)",
+      "target": "shapesolve_solve",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1076,6 +1419,8 @@
       "full_name": "surface_blend",
       "address": "geometry.surface",
       "signature": "(a=None, b=None, method=None, params=None)",
+      "target": "surface_blend",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1084,6 +1429,8 @@
       "full_name": "surface_export",
       "address": "geometry.surface",
       "signature": "(spec_or_object=None, out_dir=None, name=None, apply_modifiers=True, selection_only=True, max_tris=None)",
+      "target": "surface_export",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1092,6 +1439,8 @@
       "full_name": "surface_fit",
       "address": "geometry.surface",
       "signature": "(*args, **kwargs)",
+      "target": "surface_fit",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1100,6 +1449,8 @@
       "full_name": "surface_help",
       "address": "geometry.surface",
       "signature": "()",
+      "target": "surface_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1108,6 +1459,8 @@
       "full_name": "surface_loft",
       "address": "geometry.surface",
       "signature": "(sections=None, degree=3, continuity=\"G1\", closed=False, tessellation=None, name=None, collection=None, constraints=None, units=\"mm\", spec=None)",
+      "target": "surface_loft",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1116,6 +1469,8 @@
       "full_name": "surface_offset",
       "address": "geometry.surface",
       "signature": "(spec_or_object=None, distance_mm=None, params=None)",
+      "target": "surface_offset",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1124,6 +1479,8 @@
       "full_name": "surface_patch",
       "address": "geometry.surface",
       "signature": "(control_grid=None, degree_u=3, degree_v=3, tessellation=None, name=None, collection=None, constraints=None, units=\"mm\", spec=None)",
+      "target": "surface_patch",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1132,6 +1489,8 @@
       "full_name": "surface_selftest",
       "address": "geometry.surface",
       "signature": "()",
+      "target": "surface_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1140,6 +1499,8 @@
       "full_name": "surface_sweep",
       "address": "geometry.surface",
       "signature": "(profile_mm=None, rail_mm=None, orientation=\"auto\", twist_deg=0.0, scale=1.0, tessellation=None, name=None, collection=None, closed=False, constraints=None, units=\"mm\", spec=None)",
+      "target": "surface_sweep",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1148,6 +1509,8 @@
       "full_name": "surface_tessellate",
       "address": "geometry.surface",
       "signature": "(spec_or_object=None, quality=\"normal\", name=None, collection=None, tessellation=None, spec=None)",
+      "target": "surface_tessellate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1156,6 +1519,8 @@
       "full_name": "surface_validate",
       "address": "geometry.surface",
       "signature": "(spec_or_object=None, continuity=True, curvature=True, self_intersection=True, thickness=True, draft=False, min_thickness_mm=None, max_curvature=None, max_tris=120000, g1_tol_deg=None, g2_tol_ratio=None)",
+      "target": "surface_validate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1164,6 +1529,8 @@
       "full_name": "sweep_analyze",
       "address": "geometry.sweep",
       "signature": "(path=None, path_object=None, profile=None, min_radius_factor=1.0, up=None)",
+      "target": "sweep_analyze",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1172,6 +1539,8 @@
       "full_name": "sweep_build",
       "address": "geometry.sweep",
       "signature": "(path=None, path_object=None, profile=None, name=\"Sweep\", cap=True, close_path=False, up=None, smooth=True, collection=None, min_radius_factor=1.0, force=False, keep_original=False)",
+      "target": "sweep_build",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1180,6 +1549,8 @@
       "full_name": "sweep_help",
       "address": "geometry.sweep",
       "signature": "()",
+      "target": "sweep_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1188,6 +1559,8 @@
       "full_name": "sweep_selftest",
       "address": "geometry.sweep",
       "signature": "()",
+      "target": "sweep_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1196,6 +1569,8 @@
       "full_name": "uv_help",
       "address": "geometry.uv_tools",
       "signature": "()",
+      "target": "uv_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1204,6 +1579,8 @@
       "full_name": "uv_pack",
       "address": "geometry.uv_tools",
       "signature": "(objects=None, scope=\"ACTIVE\", margin=0.001, rotate=True, margin_method=None, shape_method=None, scale=True)",
+      "target": "uv_pack",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1212,6 +1589,8 @@
       "full_name": "uv_project",
       "address": "geometry.uv_tools",
       "signature": "(objects=None, scope=\"ACTIVE\", type=\"CUBE\", correct_aspect=True, scale_to_bounds=False, cube_size=1.0)",
+      "target": "uv_project",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1220,6 +1599,8 @@
       "full_name": "uv_selftest",
       "address": "geometry.uv_tools",
       "signature": "()",
+      "target": "uv_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1228,6 +1609,8 @@
       "full_name": "uv_smart_project",
       "address": "geometry.uv_tools",
       "signature": "(objects=None, scope=\"ACTIVE\", angle_limit=66.0, island_margin=0.02, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)",
+      "target": "uv_smart_project",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1236,6 +1619,8 @@
       "full_name": "uv_stats",
       "address": "geometry.uv_tools",
       "signature": "(objects=None, scope=\"ACTIVE\")",
+      "target": "uv_stats",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1244,6 +1629,8 @@
       "full_name": "uv_unwrap",
       "address": "geometry.uv_tools",
       "signature": "(objects=None, scope=\"ACTIVE\", method=None, margin=0.001, fill_holes=True, correct_aspect=True, use_subsurf_data=False)",
+      "target": "uv_unwrap",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1252,6 +1639,8 @@
       "full_name": "bench",
       "address": "kernel.runner",
       "signature": "(iterations=5000)",
+      "target": "dsh_loop_bench",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1260,6 +1649,8 @@
       "full_name": "board",
       "address": "kernel.runner",
       "signature": "(limit=10, groups=True)",
+      "target": "dsh_loop_board",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1268,6 +1659,8 @@
       "full_name": "export",
       "address": "kernel.runner",
       "signature": "(path=None, top=1, include_variants=False, note=\"\")",
+      "target": "dsh_loop_export",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1276,6 +1669,8 @@
       "full_name": "help",
       "address": "kernel.runner",
       "signature": "()",
+      "target": "dsh_loop_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1284,6 +1679,8 @@
       "full_name": "selftest",
       "address": "kernel.runner",
       "signature": "()",
+      "target": "dsh_loop_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1292,6 +1689,8 @@
       "full_name": "start",
       "address": "kernel.runner",
       "signature": "(spec=None, **kw)",
+      "target": "dsh_loop_start",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1300,6 +1699,8 @@
       "full_name": "status",
       "address": "kernel.runner",
       "signature": "(history=8, board=0)",
+      "target": "dsh_loop_status",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1308,6 +1709,8 @@
       "full_name": "stop",
       "address": "kernel.runner",
       "signature": "()",
+      "target": "dsh_loop_stop",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1316,6 +1719,8 @@
       "full_name": "sync",
       "address": "kernel.runner",
       "signature": "(spec=None, progress_path=None, stop_path=None, heartbeat_ms=500, history=8, board=0, **kw)",
+      "target": "dsh_loop_sync",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1324,6 +1729,8 @@
       "full_name": "calib_help",
       "address": "render.calib",
       "signature": "()",
+      "target": "calib_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1332,6 +1739,8 @@
       "full_name": "calib_run",
       "address": "render.calib",
       "signature": "(ids=None, keep=False, prefix_note=None, break_gates=None)",
+      "target": "calib_run",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1340,6 +1749,8 @@
       "full_name": "calib_selftest",
       "address": "render.calib",
       "signature": "()",
+      "target": "calib_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1348,6 +1759,8 @@
       "full_name": "img_annotate",
       "address": "render.imgtools",
       "signature": "(path, lines=None, boxes=None, crosses=None, grid=None, out=None, thickness=2)",
+      "target": "img_annotate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1356,6 +1769,8 @@
       "full_name": "img_calib",
       "address": "render.imgtools",
       "signature": "(views=None, shared=None, auto_ortho=False, assert_same_scale=False)",
+      "target": "img_calib",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1364,6 +1779,8 @@
       "full_name": "img_crop",
       "address": "render.imgtools",
       "signature": "(path, x, y, w, h, scale=2.0, out=None, label=None)",
+      "target": "img_crop",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1372,6 +1789,8 @@
       "full_name": "img_diff",
       "address": "render.imgtools",
       "signature": "(a, b, out=None, align=True, invert_a=False, invert_b=False)",
+      "target": "img_diff",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1380,6 +1799,8 @@
       "full_name": "img_digest",
       "address": "render.imgtools",
       "signature": "(path, views=None, known_len=None, scale_bar=True, rois=None, invert=False, threshold=None, max_px=16000000, out_dir=None, crop_max_px=900, attach=1)",
+      "target": "img_digest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1388,6 +1809,8 @@
       "full_name": "img_help",
       "address": "render.imgtools",
       "signature": "()",
+      "target": "img_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1396,6 +1819,8 @@
       "full_name": "img_measure",
       "address": "render.imgtools",
       "signature": "(image_id=None, path=None, px_per_mm=None, targets=None, pairs=None, out_dir=None)",
+      "target": "img_measure",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1404,6 +1829,19 @@
       "full_name": "img_probe",
       "address": "render.imgtools",
       "signature": "(image_id=None, path=None, op=\"scan_y\", roi=None, y_px=None, x_px=None, p1_px=None, p2_px=None)",
+      "target": "img_probe",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "img",
+      "op": "rectify",
+      "full_name": "img_rectify",
+      "address": "render.imgtools",
+      "signature": "(path=None, quad=None, out=None, out_w=None, out_h=None, aspect=None, known_w_mm=None, invert=False, threshold=None)",
+      "target": "img_rectify",
+      "dispatch_key": "rectify",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -1412,6 +1850,8 @@
       "full_name": "img_scan",
       "address": "render.imgtools",
       "signature": "(path, rois=None, invert=False, threshold=None, top_lines=5, sample_points=None)",
+      "target": "img_scan",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1420,6 +1860,8 @@
       "full_name": "img_selftest",
       "address": "render.imgtools",
       "signature": "()",
+      "target": "img_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1428,6 +1870,8 @@
       "full_name": "material_apply",
       "address": "render.material",
       "signature": "(material, objects=None, scope=\"ACTIVE\", slot=0, replace=True)",
+      "target": "material_apply",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1436,6 +1880,8 @@
       "full_name": "material_bake",
       "address": "render.material",
       "signature": "(objects=None, scope=\"ACTIVE\", bake_type=\"DIFFUSE\", resolution=1024, samples=16, margin=8, outdir=None, prefix=None, save=True, use_clear=True, set_active=True)",
+      "target": "material_bake",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1444,6 +1890,8 @@
       "full_name": "material_build",
       "address": "render.material",
       "signature": "(name, preset=\"metal_paint\", params=None, use_backface_culling=False, blend_method=None)",
+      "target": "material_build",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1452,6 +1900,8 @@
       "full_name": "material_help",
       "address": "render.material",
       "signature": "()",
+      "target": "material_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1460,6 +1910,8 @@
       "full_name": "material_scan",
       "address": "render.material",
       "signature": "(materials=None, objects=None, scope=\"ACTIVE\")",
+      "target": "material_scan",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1468,6 +1920,8 @@
       "full_name": "material_selftest",
       "address": "render.material",
       "signature": "()",
+      "target": "material_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1476,6 +1930,8 @@
       "full_name": "help",
       "address": "render.montage",
       "signature": "()",
+      "target": "montage_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1484,6 +1940,8 @@
       "full_name": "montage",
       "address": "render.montage",
       "signature": "(paths, cols=None, tile=DEFAULT_TILE, out=None, labels=None, grid=None, scale_m=None)",
+      "target": "montage",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1492,6 +1950,8 @@
       "full_name": "selftest",
       "address": "render.montage",
       "signature": "()",
+      "target": "montage_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1500,6 +1960,8 @@
       "full_name": "analyze",
       "address": "render.perf",
       "signature": "(pct=25, low=1, high=4, persistent_test=True)",
+      "target": "dsh_perf_analyze",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1508,6 +1970,8 @@
       "full_name": "apply",
       "address": "render.perf",
       "signature": "(samples=1024, persistent=True, denoiser=None, denoise_gpu=None, auto_tile=False)",
+      "target": "dsh_perf_apply",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1516,6 +1980,8 @@
       "full_name": "help",
       "address": "render.perf",
       "signature": "()",
+      "target": "dsh_perf_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1524,6 +1990,8 @@
       "full_name": "opt_analyze",
       "address": "render.perf",
       "signature": "()",
+      "target": "dsh_opt_analyze",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1532,6 +2000,8 @@
       "full_name": "opt_join",
       "address": "render.perf",
       "signature": "(dry_run=True, save_before=None)",
+      "target": "dsh_opt_join",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1540,6 +2010,8 @@
       "full_name": "revert",
       "address": "render.perf",
       "signature": "()",
+      "target": "dsh_perf_revert",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1548,6 +2020,8 @@
       "full_name": "selftest",
       "address": "render.perf",
       "signature": "()",
+      "target": "dsh_perf_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1556,7 +2030,20 @@
       "full_name": "status",
       "address": "render.perf",
       "signature": "(*a, **kw)",
+      "target": "dsh_perf_status",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "qc_render",
+      "op": "catalog",
+      "full_name": "qc_render_catalog",
+      "address": "render.qc_render",
+      "signature": "()",
+      "target": "qc_render_view_catalog",
+      "dispatch_key": "catalog",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "render",
@@ -1564,6 +2051,8 @@
       "full_name": "render_default_views_fallback",
       "address": "render.qc_render",
       "signature": null,
+      "target": "list(DEFAULT_VIEWS_FALLBACK)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1572,6 +2061,8 @@
       "full_name": "render_default_views_legacy",
       "address": "render.qc_render",
       "signature": null,
+      "target": "list(DEFAULT_VIEWS_LEGACY)",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1580,6 +2071,8 @@
       "full_name": "render_device_info",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "qc_render_device_info",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1588,6 +2081,8 @@
       "full_name": "render_help",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "qc_render_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1596,6 +2091,8 @@
       "full_name": "render_lock",
       "address": "render.qc_render",
       "signature": "(args=None)",
+      "target": "render_lock",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1604,6 +2101,18 @@
       "full_name": "render_parts_palette",
       "address": "render.qc_render",
       "signature": null,
+      "target": "PARTS_PALETTE",
+      "kind": "api",
+      "catalog": false
+    },
+    {
+      "family": "render",
+      "op": "render_status",
+      "full_name": "render_status",
+      "address": "render.qc_render",
+      "signature": "(args=None)",
+      "target": "render_lock",
+      "kind": "alias-target",
       "catalog": false
     },
     {
@@ -1612,6 +2121,8 @@
       "full_name": "render_render_views",
       "address": "render.qc_render",
       "signature": "(args=None)",
+      "target": "qc_render_views",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1620,6 +2131,8 @@
       "full_name": "render_resolve_view_names",
       "address": "render.qc_render",
       "signature": "(names)",
+      "target": "resolve_view_names",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1628,6 +2141,8 @@
       "full_name": "render_selftest",
       "address": "render.qc_render",
       "signature": "(args=None)",
+      "target": "qc_render_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1636,6 +2151,8 @@
       "full_name": "render_view_menu",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "qc_render_view_menu",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1644,6 +2161,8 @@
       "full_name": "render_view_menu_full_text",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "view_menu_full_text",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1652,7 +2171,20 @@
       "full_name": "render_view_menu_text",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "view_menu_text",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "qc_render",
+      "op": "views",
+      "full_name": "qc_render_views",
+      "address": "render.qc_render",
+      "signature": "(args=None)",
+      "target": "qc_render_views",
+      "dispatch_key": "views",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "render",
@@ -1660,7 +2192,20 @@
       "full_name": "render_vt_options",
       "address": "render.qc_render",
       "signature": "()",
+      "target": "_vt_options",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "align_iou",
+      "full_name": "qc_align_iou",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, render_box=None, pad_frac=0.05)",
+      "target": "qc_align_iou_op",
+      "dispatch_key": "align_iou",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "qc",
@@ -1668,6 +2213,8 @@
       "full_name": "qc_align_rotate",
       "address": "render.qc",
       "signature": "(ref_mask, ren_mask, angles=None, work=384, coarse=True)",
+      "target": "qc_align_rotate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1676,6 +2223,8 @@
       "full_name": "qc_align_search",
       "address": "render.qc",
       "signature": "(ref_mask, ren_mask, work=384, coarse=True)",
+      "target": "_align_search",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1684,6 +2233,19 @@
       "full_name": "qc_compare",
       "address": "render.qc",
       "signature": "(ref_path, ref_box=None, render_path=None, label=\"qc\", out_dir=None, render_box=None, search=True, work=384, bins=24, sat=0.13, v=0.74, mask_mode=\"auto\", rotate=False)",
+      "target": "qc_compare_auto",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "qc",
+      "op": "compare_auto",
+      "full_name": "qc_compare_auto",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, label=\"qc\", out_dir=None, render_box=None, search=True, work=384, bins=24, sat=0.13, v=0.74, mask_mode=\"auto\", rotate=False)",
+      "target": "qc_compare_auto",
+      "dispatch_key": "compare_auto",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -1692,6 +2254,8 @@
       "full_name": "qc_compare_basic",
       "address": "render.qc",
       "signature": "(ref_path, ref_box=None, render_path=None, label=\"qc\", sat=0.13, v=0.74, bins=24, out_dir=None, render_box=None, mode=\"align\")",
+      "target": "qc_compare",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1700,6 +2264,8 @@
       "full_name": "qc_crop",
       "address": "render.qc",
       "signature": "(arr, box)",
+      "target": "qc_crop",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1708,6 +2274,8 @@
       "full_name": "qc_gif_first_frame",
       "address": "render.qc",
       "signature": "(path)",
+      "target": "_gif_first_frame",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1716,6 +2284,8 @@
       "full_name": "qc_gif_to_png",
       "address": "render.qc",
       "signature": "(path, out=None)",
+      "target": "gif_to_png",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1724,6 +2294,8 @@
       "full_name": "qc_help",
       "address": "render.qc",
       "signature": "()",
+      "target": "qc_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1732,6 +2304,8 @@
       "full_name": "qc_iou",
       "address": "render.qc",
       "signature": "(a, b)",
+      "target": "qc_iou",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1740,6 +2314,8 @@
       "full_name": "qc_iou_pair",
       "address": "render.qc",
       "signature": "(a, b)",
+      "target": "_iou_pair",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1748,6 +2324,8 @@
       "full_name": "qc_load",
       "address": "render.qc",
       "signature": "(path)",
+      "target": "qc_load",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1756,6 +2334,8 @@
       "full_name": "qc_mask",
       "address": "render.qc",
       "signature": "(srgb, sat=0.13, v=0.74, fill=True)",
+      "target": "qc_mask",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1764,6 +2344,8 @@
       "full_name": "qc_mask_auto",
       "address": "render.qc",
       "signature": "(srgb, alpha=None, fill=True, use_alpha=None)",
+      "target": "qc_mask_auto",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1772,6 +2354,8 @@
       "full_name": "qc_mask_sweep",
       "address": "render.qc",
       "signature": "(ref_path, ref_box=None, render_path=None, sats=(0.10, 0.13, 0.16), vs=(0.68, 0.74, 0.80), label=\"sweep\")",
+      "target": "qc_mask_sweep",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1780,6 +2364,8 @@
       "full_name": "qc_metrics",
       "address": "render.qc",
       "signature": "(ref_mask, ren_mask, iou=None, inter=None, union=None)",
+      "target": "qc_metrics",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1788,6 +2374,8 @@
       "full_name": "qc_profile",
       "address": "render.qc",
       "signature": "(mask, bins=24, box=None)",
+      "target": "qc_profile",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1796,6 +2384,8 @@
       "full_name": "qc_profile_diff",
       "address": "render.qc",
       "signature": "(pa, pb)",
+      "target": "qc_profile_diff",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1804,6 +2394,8 @@
       "full_name": "qc_render_views",
       "address": "render.qc",
       "signature": "(**kw)",
+      "target": "qc_render_views",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1812,7 +2404,20 @@
       "full_name": "qc_resize_mask",
       "address": "render.qc",
       "signature": "(mask, h, w)",
+      "target": "qc_resize_mask",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "qc",
+      "op": "robustness_check",
+      "full_name": "qc_robustness_check",
+      "address": "render.qc",
+      "signature": "(ref_path, ref_box=None, render_path=None, dx=12, dy=-8, zoom=1.06, work=384)",
+      "target": "qc_robustness_check",
+      "dispatch_key": "robustness_check",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "qc",
@@ -1820,6 +2425,8 @@
       "full_name": "qc_rotate_mask",
       "address": "render.qc",
       "signature": "(m, deg)",
+      "target": "_rotate_mask",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1828,6 +2435,8 @@
       "full_name": "qc_self_check",
       "address": "render.qc",
       "signature": "()",
+      "target": "qc_self_check",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1836,6 +2445,8 @@
       "full_name": "qc_selftest",
       "address": "render.qc",
       "signature": "()",
+      "target": "qc_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1844,6 +2455,8 @@
       "full_name": "qc_write_png",
       "address": "render.qc",
       "signature": "(path, w, h, rgb_bytes)",
+      "target": "write_png",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1852,6 +2465,8 @@
       "full_name": "clear",
       "address": "render.render_guard",
       "signature": "(why=\"manual\")",
+      "target": "mark_idle",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1860,6 +2475,8 @@
       "full_name": "help",
       "address": "render.render_guard",
       "signature": "()",
+      "target": "help_",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1868,6 +2485,8 @@
       "full_name": "install",
       "address": "render.render_guard",
       "signature": "(force=False)",
+      "target": "install",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1876,6 +2495,8 @@
       "full_name": "mark",
       "address": "render.render_guard",
       "signature": "(scene=None, note=None)",
+      "target": "mark_rendering",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1884,6 +2505,8 @@
       "full_name": "selftest",
       "address": "render.render_guard",
       "signature": "()",
+      "target": "selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1892,6 +2515,8 @@
       "full_name": "state",
       "address": "render.render_guard",
       "signature": "()",
+      "target": "state",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1900,7 +2525,20 @@
       "full_name": "gui_capture",
       "address": "render.view",
       "signature": "(spec_json)",
+      "target": "capture",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "frame",
+      "full_name": "gui_frame",
+      "address": "render.view",
+      "signature": "(object=None, area=None, all=False)",
+      "target": "gui_frame",
+      "dispatch_key": "gui_frame",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "gui",
@@ -1908,6 +2546,8 @@
       "full_name": "gui_gui_frame",
       "address": "render.view",
       "signature": "(object=None, area=None, all=False)",
+      "target": "gui_frame",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1916,6 +2556,8 @@
       "full_name": "gui_gui_help",
       "address": "render.view",
       "signature": "()",
+      "target": "gui_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1924,6 +2566,8 @@
       "full_name": "gui_gui_open",
       "address": "render.view",
       "signature": "(path)",
+      "target": "gui_open",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1932,6 +2576,8 @@
       "full_name": "gui_gui_shading",
       "address": "render.view",
       "signature": "(mode=\"SOLID\", color_type=None, area=None)",
+      "target": "gui_shading",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1940,6 +2586,8 @@
       "full_name": "gui_help",
       "address": "render.view",
       "signature": "()",
+      "target": "help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1948,6 +2596,8 @@
       "full_name": "gui_host_pick",
       "address": "render.view",
       "signature": "(spec_json)",
+      "target": "host_pick",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1956,6 +2606,8 @@
       "full_name": "gui_host_scene_items",
       "address": "render.view",
       "signature": "(spec_json)",
+      "target": "host_scene_items",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1964,7 +2616,20 @@
       "full_name": "gui_matrices",
       "address": "render.view",
       "signature": "(spec_json)",
+      "target": "matrices_json",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "open",
+      "full_name": "gui_open",
+      "address": "render.view",
+      "signature": "(path)",
+      "target": "gui_open",
+      "dispatch_key": "gui_open",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "gui",
@@ -1972,7 +2637,20 @@
       "full_name": "gui_selftest",
       "address": "render.view",
       "signature": "()",
+      "target": "selftest",
+      "kind": "api",
       "catalog": false
+    },
+    {
+      "family": "gui",
+      "op": "shading",
+      "full_name": "gui_shading",
+      "address": "render.view",
+      "signature": "(mode=\"SOLID\", color_type=None, area=None)",
+      "target": "gui_shading",
+      "dispatch_key": "gui_shading",
+      "kind": "dispatch",
+      "catalog": true
     },
     {
       "family": "gui",
@@ -1980,6 +2658,8 @@
       "full_name": "gui_targets",
       "address": "render.view",
       "signature": "()",
+      "target": "targets",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -1988,6 +2668,8 @@
       "full_name": "visualreport_help",
       "address": "render.visualreport",
       "signature": "()",
+      "target": "visualreport_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -1996,6 +2678,8 @@
       "full_name": "visualreport_report",
       "address": "render.visualreport",
       "signature": "(ref=None, render=None, views=None, px_per_mm=None, targets=None, out_dir=None, max_defects=DEFAULT_MAX_DEFECTS, ref_box_px=None, render_box_px=None, label=None, iou_pass=0.95, iou_fail=0.85, max_missing_frac=0.02, max_extra_frac=0.02, save_images=True)",
+      "target": "visualreport_report",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2004,6 +2688,8 @@
       "full_name": "visualreport_selftest",
       "address": "render.visualreport",
       "signature": "()",
+      "target": "visualreport_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2012,6 +2698,8 @@
       "full_name": "audit_connectivity",
       "address": "workflow.audit",
       "signature": "(objects=None, scope=None, include_hidden=False, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, precision=5, limit=24, max_tris=None, file=None, per_object=False)",
+      "target": "audit_connectivity",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2020,6 +2708,8 @@
       "full_name": "audit_drift",
       "address": "workflow.audit",
       "signature": "(a, b, samples=20000, seed=24233, normalize=True, fast=True)",
+      "target": "audit_drift",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2028,6 +2718,8 @@
       "full_name": "audit_duplicates",
       "address": "workflow.audit",
       "signature": "(limit=30, top_k=None)",
+      "target": "audit_duplicates",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2036,6 +2728,8 @@
       "full_name": "audit_gate",
       "address": "workflow.audit",
       "signature": "(objects=None, scope=None, include_hidden=False, envelope=None, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, max_floater_span_fraction=None, max_tris=None, file=None)",
+      "target": "audit_gate",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2044,6 +2738,8 @@
       "full_name": "audit_gate_selftest",
       "address": "workflow.audit",
       "signature": "()",
+      "target": "audit_gate_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2052,6 +2748,8 @@
       "full_name": "audit_help",
       "address": "workflow.audit",
       "signature": "()",
+      "target": "audit_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2060,6 +2758,8 @@
       "full_name": "audit_interference",
       "address": "workflow.audit",
       "signature": "(a=None, b=None, file_a=None, file_b=None, objects_a=None, objects_b=None, samples=INTERFERENCE_SAMPLES, seed=0, limit=200, include_hidden=False, material_mm3=MATERIAL_VOLUME_MM3, max_tris=None, rays=1)",
+      "target": "audit_interference",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2068,6 +2768,8 @@
       "full_name": "audit_measure",
       "address": "workflow.audit",
       "signature": "(objects=None, scope=None, include_hidden=False, neighbors=True, k=4, max_pairs=200, file=None)",
+      "target": "audit_measure",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2076,6 +2778,8 @@
       "full_name": "audit_mesh",
       "address": "workflow.audit",
       "signature": "(objects=None, scope=None, envelope=None, eps_area=1e-9, self_intersect=True, max_issues=20, min_dist=1e-6, summary_only=False, island_split=False, min_island_verts=0)",
+      "target": "audit_mesh",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2084,6 +2788,8 @@
       "full_name": "audit_overlap",
       "address": "workflow.audit",
       "signature": "(a=None, b=None, file_a=None, file_b=None, objects_a=None, objects_b=None, limit=200, include_hidden=False, max_tris=None)",
+      "target": "audit_overlap",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2092,6 +2798,8 @@
       "full_name": "audit_purge_orphans",
       "address": "workflow.audit",
       "signature": "()",
+      "target": "purge_orphans",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2100,6 +2808,8 @@
       "full_name": "audit_scene",
       "address": "workflow.audit",
       "signature": "(envelope=None, limit=40, eps_area=1e-9, summary_only=False, top_k=None, self_intersect=False)",
+      "target": "audit_scene",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2108,6 +2818,8 @@
       "full_name": "audit_selftest",
       "address": "workflow.audit",
       "signature": "()",
+      "target": "audit_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2116,6 +2828,8 @@
       "full_name": "audit_snap_floaters",
       "address": "workflow.audit",
       "signature": "(objects=None, scope=None, dry_run=True, visible_frac=VISIBLE_SPAN_FRACTION, micro_gap_mm=MICRO_GAP_MM, overlap_mm=0.05, apply_parented=False, max_tris=None)",
+      "target": "audit_snap_floaters",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2124,6 +2838,8 @@
       "full_name": "advance",
       "address": "workflow.contract",
       "signature": "(conn_id, status, why=\"\")",
+      "target": "c_advance",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2132,6 +2848,8 @@
       "full_name": "check_envelope",
       "address": "workflow.contract",
       "signature": "(eid=None)",
+      "target": "c_check_envelope",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2140,6 +2858,8 @@
       "full_name": "check_interface",
       "address": "workflow.contract",
       "signature": "(conn_id, mesh=True, samples=1500)",
+      "target": "c_check_interface",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2148,6 +2868,8 @@
       "full_name": "check_interference",
       "address": "workflow.contract",
       "signature": "(scope=None, use_bvh=True, limit=400, include_hidden=False)",
+      "target": "c_check_interference",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2156,6 +2878,8 @@
       "full_name": "destructive_guard",
       "address": "workflow.contract",
       "signature": "(op, targets=None, conn_ids=None)",
+      "target": "c_destructive_guard",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2164,6 +2888,8 @@
       "full_name": "evidence",
       "address": "workflow.contract",
       "signature": "(label, view=None, note=\"\", objects=None, scope=None)",
+      "target": "c_evidence",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2172,6 +2898,8 @@
       "full_name": "fingerprint",
       "address": "workflow.contract",
       "signature": "(objects=None, scope=None, include_hidden=False)",
+      "target": "c_fingerprint",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2180,6 +2908,8 @@
       "full_name": "fit_help",
       "address": "workflow.contract",
       "signature": "(fit=None, feature=None, m=None, d=None)",
+      "target": "c_fit_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2188,6 +2918,8 @@
       "full_name": "flip",
       "address": "workflow.contract",
       "signature": "(conn_id, to, why=\"\")",
+      "target": "c_flip",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2196,6 +2928,8 @@
       "full_name": "help",
       "address": "workflow.contract",
       "signature": "()",
+      "target": "c_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2204,6 +2938,8 @@
       "full_name": "interference_report",
       "address": "workflow.contract",
       "signature": "(scope=None, use_bvh=True, limit=60, declared_ok=True, depth_eps=None, include_hidden=False, samples=VOL_SAMPLES)",
+      "target": "c_interference_report",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2212,6 +2948,8 @@
       "full_name": "ledger",
       "address": "workflow.contract",
       "signature": "(with_stale=True)",
+      "target": "c_ledger",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2220,6 +2958,8 @@
       "full_name": "mate_check",
       "address": "workflow.contract",
       "signature": "(conn_id, fit=None, nominal=None, tol_mm=None, samples=4000, contact_max_mm=None, depth_eps_mm=None)",
+      "target": "c_mate_check",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2228,6 +2968,8 @@
       "full_name": "register_component",
       "address": "workflow.contract",
       "signature": "(cid, objects=None, tags=None, note=\"\")",
+      "target": "c_register_component",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2236,6 +2978,8 @@
       "full_name": "register_connection",
       "address": "workflow.contract",
       "signature": "(cid, a, b, candidates=None, params=None, forbidden=None, confidence=\"\", evidence_required=None, status=\"proposed\", note=\"\")",
+      "target": "c_register_connection",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2244,6 +2988,8 @@
       "full_name": "register_envelope",
       "address": "workflow.contract",
       "signature": "(eid, mn, mx, scope=None, note=\"\")",
+      "target": "c_register_envelope",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2252,6 +2998,8 @@
       "full_name": "report",
       "address": "workflow.contract",
       "signature": "(path=None)",
+      "target": "c_report",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2260,6 +3008,8 @@
       "full_name": "reset",
       "address": "workflow.contract",
       "signature": "()",
+      "target": "c_reset",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2268,6 +3018,8 @@
       "full_name": "selftest",
       "address": "workflow.contract",
       "signature": "()",
+      "target": "c_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2276,6 +3028,8 @@
       "full_name": "status",
       "address": "workflow.contract",
       "signature": "()",
+      "target": "c_status",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2284,6 +3038,8 @@
       "full_name": "verify",
       "address": "workflow.contract",
       "signature": "(conn_id, err=None, tolerance=None, identifiable=None, probe_err=None, probe_tolerance=None, evidence_labels=None, note=\"\")",
+      "target": "c_verify",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2292,6 +3048,8 @@
       "full_name": "eval_help",
       "address": "workflow.evalharness",
       "signature": "()",
+      "target": "evalharness_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2300,6 +3058,8 @@
       "full_name": "eval_run",
       "address": "workflow.evalharness",
       "signature": "(suite=\"all\", out_json=None, keep=False, min_capture=0.8)",
+      "target": "evalharness_run",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2308,6 +3068,8 @@
       "full_name": "eval_selftest",
       "address": "workflow.evalharness",
       "signature": "()",
+      "target": "evalharness_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2316,6 +3078,8 @@
       "full_name": "gate_checkpoint",
       "address": "workflow.gate",
       "signature": "(label=None, note=\"\")",
+      "target": "gate_checkpoint",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2324,6 +3088,8 @@
       "full_name": "gate_deliver",
       "address": "workflow.gate",
       "signature": "(dir=None, objects=None, scope=None, name=\"model\", fmt=\"obj\", spec=None, spec_path=None, preset=None, overrides=None, allow_degraded=False, force=False, reason=\"\", verify=True, **kw)",
+      "target": "gate_deliver",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2332,6 +3098,8 @@
       "full_name": "gate_help",
       "address": "workflow.gate",
       "signature": "()",
+      "target": "gate_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2340,6 +3108,8 @@
       "full_name": "gate_plan",
       "address": "workflow.gate",
       "signature": "(spec=None, spec_path=None, preset=None)",
+      "target": "gate_plan",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2348,6 +3118,8 @@
       "full_name": "gate_preflight",
       "address": "workflow.gate",
       "signature": "()",
+      "target": "gate_preflight",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2356,6 +3128,8 @@
       "full_name": "gate_run",
       "address": "workflow.gate",
       "signature": "(spec=None, spec_path=None, preset=None, detail=False, out_json=None, stop_on_fail=False, overrides=None)",
+      "target": "gate_run",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2364,6 +3138,8 @@
       "full_name": "gate_selftest",
       "address": "workflow.gate",
       "signature": "()",
+      "target": "gate_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2372,6 +3148,8 @@
       "full_name": "pipe_clear",
       "address": "workflow.pipeline",
       "signature": "(name=None)",
+      "target": "pipe_clear",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2380,6 +3158,8 @@
       "full_name": "pipe_get",
       "address": "workflow.pipeline",
       "signature": "(name, path=None)",
+      "target": "pipe_get",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2388,6 +3168,8 @@
       "full_name": "pipe_help",
       "address": "workflow.pipeline",
       "signature": "()",
+      "target": "pipe_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2396,6 +3178,8 @@
       "full_name": "pipe_list",
       "address": "workflow.pipeline",
       "signature": "()",
+      "target": "pipe_list",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2404,6 +3188,8 @@
       "full_name": "pipe_put",
       "address": "workflow.pipeline",
       "signature": "(name, value=None, note=None)",
+      "target": "pipe_put",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2412,6 +3198,8 @@
       "full_name": "pipe_run",
       "address": "workflow.pipeline",
       "signature": "(steps=None, stop_on_fail=True, dry_run=False)",
+      "target": "pipe_run",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2420,6 +3208,8 @@
       "full_name": "pipe_selftest",
       "address": "workflow.pipeline",
       "signature": "()",
+      "target": "pipe_selftest",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2428,6 +3218,8 @@
       "full_name": "plan_build",
       "address": "workflow.plan",
       "signature": "(dry_run=True, replace=True)",
+      "target": "p_build",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2436,6 +3228,8 @@
       "full_name": "plan_diag",
       "address": "workflow.plan",
       "signature": "()",
+      "target": "p_diag",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2444,6 +3238,8 @@
       "full_name": "plan_graph",
       "address": "workflow.plan",
       "signature": "(fmt=\"mermaid\")",
+      "target": "p_graph",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2452,6 +3248,8 @@
       "full_name": "plan_help",
       "address": "workflow.plan",
       "signature": "()",
+      "target": "p_help",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2460,6 +3258,8 @@
       "full_name": "plan_load",
       "address": "workflow.plan",
       "signature": "(plan)",
+      "target": "p_load",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2468,6 +3268,8 @@
       "full_name": "plan_order",
       "address": "workflow.plan",
       "signature": "()",
+      "target": "p_order",
+      "kind": "api",
       "catalog": true
     },
     {
@@ -2476,6 +3278,8 @@
       "full_name": "plan_selftest",
       "address": "workflow.plan",
       "signature": "()",
+      "target": "p_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2484,6 +3288,19 @@
       "full_name": "plan_status",
       "address": "workflow.plan",
       "signature": "()",
+      "target": "p_status",
+      "kind": "api",
+      "catalog": true
+    },
+    {
+      "family": "plan",
+      "op": "validate",
+      "full_name": "plan_validate",
+      "address": "workflow.plan",
+      "signature": "()",
+      "target": "p_diag",
+      "dispatch_key": "validate",
+      "kind": "dispatch",
       "catalog": true
     },
     {
@@ -2492,6 +3309,8 @@
       "full_name": "apply",
       "address": "workflow.presets",
       "signature": "(name, targets=None, dry_run=False)",
+      "target": "p_apply",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2500,6 +3319,8 @@
       "full_name": "delete",
       "address": "workflow.presets",
       "signature": "(name)",
+      "target": "p_delete",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2508,6 +3329,8 @@
       "full_name": "export",
       "address": "workflow.presets",
       "signature": "(names=None, path=None)",
+      "target": "p_export",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2516,6 +3339,8 @@
       "full_name": "get",
       "address": "workflow.presets",
       "signature": "(name)",
+      "target": "p_get",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2524,6 +3349,8 @@
       "full_name": "glass",
       "address": "workflow.presets",
       "signature": "(targets=None, ior=1.45, transmission=1.0, roughness=0.03, alpha=0.35, base_color=(0.86, 0.93, 0.96, 1.0), use_alpha=False, scene_flags=True)",
+      "target": "preset_glass",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2532,6 +3359,8 @@
       "full_name": "help",
       "address": "workflow.presets",
       "signature": "()",
+      "target": "p_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2540,6 +3369,8 @@
       "full_name": "import",
       "address": "workflow.presets",
       "signature": "(path, overwrite=False)",
+      "target": "p_import",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2548,6 +3379,8 @@
       "full_name": "list",
       "address": "workflow.presets",
       "signature": "(kind=None, tag=None)",
+      "target": "p_list",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2556,6 +3389,8 @@
       "full_name": "save",
       "address": "workflow.presets",
       "signature": "(name, data, kind=\"generic\", tags=None, note=\"\", mapping=None, overwrite=True)",
+      "target": "p_save",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2564,6 +3399,8 @@
       "full_name": "selftest",
       "address": "workflow.presets",
       "signature": "()",
+      "target": "p_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2572,6 +3409,8 @@
       "full_name": "drop",
       "address": "workflow.txn",
       "signature": "(label)",
+      "target": "t_drop",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2580,6 +3419,8 @@
       "full_name": "edit_accept",
       "address": "workflow.txn",
       "signature": "(verified)",
+      "target": "t_edit_accept",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2588,6 +3429,8 @@
       "full_name": "edit_begin",
       "address": "workflow.txn",
       "signature": "(label, op=\"edit\", targets=None, note=\"\")",
+      "target": "t_edit_begin",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2596,6 +3439,8 @@
       "full_name": "edit_check",
       "address": "workflow.txn",
       "signature": "(kind, result=None, note=\"\")",
+      "target": "t_edit_check",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2604,6 +3449,8 @@
       "full_name": "edit_revert",
       "address": "workflow.txn",
       "signature": "(why, cap=None)",
+      "target": "t_edit_revert",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2612,6 +3459,8 @@
       "full_name": "edit_status",
       "address": "workflow.txn",
       "signature": "()",
+      "target": "t_edit_status",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2620,6 +3469,8 @@
       "full_name": "help",
       "address": "workflow.txn",
       "signature": "()",
+      "target": "t_help",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2628,6 +3479,8 @@
       "full_name": "list",
       "address": "workflow.txn",
       "signature": "()",
+      "target": "t_list",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2636,6 +3489,8 @@
       "full_name": "mark",
       "address": "workflow.txn",
       "signature": "(label, objects=None)",
+      "target": "t_mark",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2644,6 +3499,8 @@
       "full_name": "marks",
       "address": "workflow.txn",
       "signature": "()",
+      "target": "t_marks",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2652,6 +3509,8 @@
       "full_name": "prune",
       "address": "workflow.txn",
       "signature": "(keep=5)",
+      "target": "t_prune",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2660,6 +3519,8 @@
       "full_name": "restore",
       "address": "workflow.txn",
       "signature": "(label, into=\"auto\", backup=True)",
+      "target": "t_restore",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2668,6 +3529,8 @@
       "full_name": "revert",
       "address": "workflow.txn",
       "signature": "(label, strict=False)",
+      "target": "t_revert",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2676,6 +3539,8 @@
       "full_name": "selftest",
       "address": "workflow.txn",
       "signature": "()",
+      "target": "t_selftest",
+      "kind": "api",
       "catalog": false
     },
     {
@@ -2684,6 +3549,8 @@
       "full_name": "snapshot",
       "address": "workflow.txn",
       "signature": "(label=None, note=\"\")",
+      "target": "t_snapshot",
+      "kind": "api",
       "catalog": false
     }
   ]

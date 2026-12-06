@@ -88,45 +88,7 @@ def _accepted(table: Mapping[str, Any]) -> str:
     return ", ".join(sorted(str(key) for key in table if key not in _META))
 
 
-def dispatch(addr: Any, op: Any, args: Optional[Any] = None) -> Dict[str, Any]:
-    """Call ``API[op](**args)`` and return a Result/Failure JSON object."""
-    try:
-        address = resolve_address(addr)
-        table = api_for(address)
-    except Exception as exc:
-        return failure("invalid_params", str(exc))
-
-    name = str(op or "").strip()
-    if not name:
-        return failure("invalid_params", "missing op for %s; accepted: %s" % (address, _accepted(table)))
-    if name in _META or name not in table or not callable(table[name]):
-        return failure(
-            "invalid_params",
-            "unknown op %r for %s; accepted: %s" % (name, address, _accepted(table)),
-        )
-
-    payload: Dict[str, Any] = {}
-    if args is not None:
-        if isinstance(args, str):
-            try:
-                decoded = json.loads(args or "{}")
-            except Exception as exc:
-                return failure("invalid_params", "args must be a JSON object: %s" % (exc,))
-            if not isinstance(decoded, dict):
-                return failure("invalid_params", "args must be a JSON object, got %s" % type(decoded).__name__)
-            payload = decoded
-        elif isinstance(args, Mapping):
-            payload = dict(args)
-        else:
-            return failure("invalid_params", "args must be a mapping or JSON object, got %s" % type(args).__name__)
-
-    try:
-        result = table[name](**payload)
-    except TypeError as exc:
-        return failure("invalid_params", "%s: %s" % (name, exc))
-    except Exception as exc:
-        return failure("internal_error", "%s: %s" % (type(exc).__name__, exc))
-
+def _result(result: Any) -> Dict[str, Any]:
     if isinstance(result, Failure):
         return result.to_dict()
     if isinstance(result, str):
@@ -140,3 +102,69 @@ def dispatch(addr: Any, op: Any, args: Optional[Any] = None) -> Dict[str, Any]:
     if result is None:
         return {"ok": True}
     return {"ok": True, "value": result}
+
+
+def _payload(args: Optional[Any]) -> Any:
+    if args is None:
+        return {}, None
+    if isinstance(args, str):
+        try:
+            decoded = json.loads(args or "{}")
+        except Exception as exc:
+            return None, failure("invalid_params", "args must be a JSON object: %s" % (exc,))
+        if not isinstance(decoded, dict):
+            return None, failure(
+                "invalid_params", "args must be a JSON object, got %s" % type(decoded).__name__
+            )
+        return decoded, None
+    if isinstance(args, Mapping):
+        return dict(args), None
+    return None, failure(
+        "invalid_params", "args must be a mapping or JSON object, got %s" % type(args).__name__
+    )
+
+
+def dispatch(addr: Any, op: Any, args: Optional[Any] = None) -> Dict[str, Any]:
+    """Call ``API[op](**args)`` first, then the module's declared dispatch table."""
+    registry = _registry()
+    try:
+        address = resolve_address(addr)
+        table = api_for(address)
+    except Exception as exc:
+        return failure("invalid_params", str(exc))
+
+    name = str(op or "").strip()
+    if not name:
+        return failure("invalid_params", "missing op for %s; accepted: %s" % (address, _accepted(table)))
+
+    # API sources win. A dispatch key with the same name is only a fallback.
+    if name not in _META and name in table and callable(table[name]):
+        payload, error = _payload(args)
+        if error is not None:
+            return error
+        try:
+            return _result(table[name](**payload))
+        except TypeError as exc:
+            return failure("invalid_params", "%s: %s" % (name, exc))
+        except Exception as exc:
+            return failure("internal_error", "%s: %s" % (type(exc).__name__, exc))
+
+    dispatch_key = getattr(registry, "DISPATCH", {}).get(address, {}).get(name)
+    if dispatch_key is not None:
+        fn = table.get("dispatch")
+        if not callable(fn):
+            return failure(
+                "invalid_params",
+                "op %r for %s has a dispatch declaration but no callable dispatch" % (name, address),
+            )
+        try:
+            return _result(fn(dispatch_key, args))
+        except TypeError as exc:
+            return failure("invalid_params", "%s: %s" % (name, exc))
+        except Exception as exc:
+            return failure("internal_error", "%s: %s" % (type(exc).__name__, exc))
+
+    return failure(
+        "invalid_params",
+        "unknown op %r for %s; accepted: %s" % (name, address, _accepted(table)),
+    )
