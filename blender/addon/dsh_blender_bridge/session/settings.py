@@ -28,14 +28,6 @@ from .. import settings_manifest
 
 CONNECTION_KEYS = ("runtime", "env", "diagnostics", "features")
 MAIN_KEYS = ("engine", "capture")
-#: 最近一次应用的值；``blender/python/dsh_blender_runtime/_session.py`` 从这里读（单向，只读）。
-LAST_ENV = None
-LAST_DIAGNOSTICS = None
-LAST_FEATURES = None
-LAST_ENGINE = None
-LAST_CAPTURE = None
-LAST_RUNTIME = None
-
 #: 本构建能提供的能力；``settings.features`` 里不在此集合的名字只降级。
 SUPPORTED_FEATURES = (
     "settings.runtime",
@@ -96,6 +88,9 @@ class SettingsSession(object):
         self.installed_root = None
         self.engine = None
         self.capture = None
+        self.diagnostics = None
+        self.features = None
+        self.runtime = None
         self.last_ack = None
         self.ack = None
         self.error = ""
@@ -156,19 +151,15 @@ class SettingsSession(object):
                 continue
             if key == "env":
                 self.env = _env_facts(payload[key])
-                global LAST_ENV
-                LAST_ENV = dict(self.env)
                 ack["applied"].append("env")
                 continue
             if key == "diagnostics":
                 self.diagnostics = _diagnostics_facts(payload[key])
-                globals()["LAST_DIAGNOSTICS"] = dict(self.diagnostics)
                 ack["applied"].append("diagnostics")
                 continue
             if key == "features":
                 known, unknown = _feature_split(payload[key])
                 self.features = known
-                globals()["LAST_FEATURES"] = list(known)
                 for name in unknown:
                     ack["ignored"].append(
                         {"key": "features." + name, "reason": "本构建不认识该能力，按降级处理"}
@@ -186,10 +177,25 @@ class SettingsSession(object):
                 {"key": "env", "reason": "宿主未下发 env：路径辅助回退到启动方默认值"}
             )
         ack["loaded_versions"] = settings_manifest.loaded_versions()
-        global LAST_RUNTIME
-        LAST_RUNTIME = dict(ack["runtime"] or {})
+        self.runtime = dict(ack["runtime"] or {})
+        self._sync_facts()
         self.last_ack = ack
         return ack, pending
+
+    def _sync_facts(self):
+        """Hand the validated block to the runtime's single SessionFacts store."""
+        try:
+            from dsh_blender_runtime.kernel import facts as runtime_facts
+        except Exception:
+            return
+        runtime_facts.apply_session(
+            env=self.env,
+            engine=self.engine,
+            capture=self.capture,
+            diagnostics=self.diagnostics,
+            features=self.features,
+            runtime=self.runtime,
+        )
 
     def _install_runtime(self, runtime):
         root = runtime["root"]
@@ -264,11 +270,11 @@ class SettingsSession(object):
             if not isinstance(value, dict) or "default" not in value:
                 return False, "engine 必须是含 default 的对象"
             self.engine = {"default": str(value.get("default") or "")}
-            globals()["LAST_ENGINE"] = dict(self.engine)
+            self._sync_facts()
             return True, None
         if key == "capture":
             self.capture = _capture_facts(value)
-            globals()["LAST_CAPTURE"] = dict(self.capture)
+            self._sync_facts()
             return True, None
         return False, "no main-thread consumer for %s" % key
 

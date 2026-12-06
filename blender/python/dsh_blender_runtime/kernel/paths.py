@@ -6,7 +6,7 @@
 里的 `PATH_HELPERS`，135 行字符串），现在它是真实模块，宿主只下发事实。
 
 事实来源按优先级：
-1. 会话记录 —— add-on 在握手时应用的 `settings.env`（`settings_apply.LAST_ENV`）；
+1. 会话记录 —— add-on 在握手时应用的 `settings.env`（由 add-on 写入 `SessionFacts`）；
 2. 启动方写入 —— 无头 / worker / 作业脚本的头部带上同一份 `{os, distro, home}`；
 3. 默认值 —— `windows` + `Ubuntu`（旧版行为）。
 
@@ -29,20 +29,6 @@ _K = None
 
 class PathsNotInstalled(RuntimeError):
     """调用方在 `install()` 之前用了路径辅助。"""
-
-
-def env_from_session():
-    """add-on 应用过的 `settings.env`；没有会话时返回 None。
-
-    Blender 里 add-on 以 `dsh_blender_bridge` 导入，测试里是
-    `blender.addon.dsh_blender_bridge` —— 两种键都认。
-    """
-    for name, mod in list(sys.modules.items()):
-        if name in ("dsh_blender_bridge.settings_apply", "dsh_blender_bridge.session.settings") or name.endswith((".settings_apply", ".session.settings")):
-            env = getattr(mod, "LAST_ENV", None)
-            if isinstance(env, dict) and env:
-                return dict(env)
-    return None
 
 
 def normalize_env(env):
@@ -345,6 +331,9 @@ def install(K, env=None, out_dir=None, runtime_dir=None):
     """Install the path object; the session record wins over launcher facts."""
     global _ENV, _K
     _K = K
-    _ENV = normalize_env(env_from_session() or env or {})
-    K.paths = Paths(K, _ENV, out_dir=getattr(K, "out_dir", out_dir), runtime_dir=getattr(K, "runtime_dir", runtime_dir))
+    if env is None:
+        from . import facts
+        env = facts.current().env
+    _ENV = normalize_env(env or {})
+    K.paths = Paths(K, _ENV, out_dir=out_dir, runtime_dir=runtime_dir)
     return K.paths

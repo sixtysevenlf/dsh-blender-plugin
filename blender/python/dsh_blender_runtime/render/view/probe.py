@@ -45,9 +45,9 @@ def _probe_texture_readback(size=_PROBE_SIZE, color=_PROBE_COLOR):
 
 def _probe_cadence():
     """``settings.diagnostics.readback_probe``：``once`` 复用本次进程的结论，``always`` 每次重探。"""
-    from dsh_blender_runtime.kernel import session as _session
+    from dsh_blender_runtime.kernel import facts as _facts
 
-    return "always" if _session.value("diagnostics", "readback_probe", "once") == "always" else "once"
+    return "always" if _facts.current().diagnostics.get("readback_probe", "once") == "always" else "once"
 
 
 def _readback_probe(force=False):

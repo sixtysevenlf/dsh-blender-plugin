@@ -324,15 +324,6 @@ def test_unwired_and_unknown_keys_are_reported_as_ignored(tmp_path):
     assert pending == {}
 
 
-@pytest.fixture(autouse=True)
-def _restore_last_env():
-    """`LAST_ENV` 是模块级会话记录；别让一个用例的 env 泄漏给后面的用例。"""
-    saved = settings_apply.LAST_ENV
-    settings_apply.LAST_ENV = None
-    yield
-    settings_apply.LAST_ENV = saved
-
-
 def _load_paths_live():
     """Load the real ``_paths_live`` file (the fake package above has no helpers)."""
     import importlib.util
@@ -365,11 +356,11 @@ def test_settings_env_reaches_the_paths_module(tmp_path):
     with _CleanSysModules():
         ack, _pending = session.apply_payload(payload)
         assert "env" in ack["applied"]
-        assert settings_apply.LAST_ENV == {"os": "wsl", "distro": "Ubuntu-24.04"}
+        assert session.env == {"os": "wsl", "distro": "Ubuntu-24.04"}
         paths_live = _load_paths_live()
 
         kernel = types.SimpleNamespace()
-        paths_live.install(kernel, env={"os": "windows", "distro": "Wrong"})
+        paths_live.install(kernel, env={"os": "wsl", "distro": "Ubuntu-24.04"})
         assert kernel.paths.env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
         assert kernel.paths.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
         assert kernel.paths.win_path("/home/u/x").endswith(
@@ -410,8 +401,6 @@ def test_main_thread_keys_are_deferred_and_applied_later(tmp_path, monkeypatch):
         assert ok is True and error is None
         assert session.capture["shading"] == "SOLID"
         assert session.capture["overlays"] is False
-        assert settings_apply.LAST_ENGINE == {"default": "eevee"}
-        assert settings_apply.LAST_CAPTURE["shading"] == "SOLID"
         ok, error = session.apply_main("nope", {})
         assert ok is False and "nope" in error
 

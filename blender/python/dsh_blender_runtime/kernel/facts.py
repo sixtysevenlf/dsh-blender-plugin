@@ -13,7 +13,6 @@ import os
 from dataclasses import dataclass, replace
 from typing import Mapping, Optional
 
-from . import session
 
 
 @dataclass(frozen=True)
@@ -34,9 +33,46 @@ class SessionFacts:
     runtime: Mapping[str, object]
 
 
+def _blank() -> SessionFacts:
+    return SessionFacts(
+        dsh_env={}, dsh_distro="", env={}, run_id=None, session=None,
+        outdir_env=None, os="windows", distro="Ubuntu", home="",
+        engine={}, capture={}, diagnostics={}, features=frozenset(), runtime={},
+    )
+
+
+_RECORDS = {key: {} for key in ("env", "engine", "capture", "diagnostics", "features", "runtime")}
+_CURRENT = _blank()
+
+
+def current() -> SessionFacts:
+    """The process facts applied by the add-on handshake, or headless defaults."""
+    return _CURRENT
+
+
+def reset() -> SessionFacts:
+    """Test hook: forget handshake facts without scanning the environment."""
+    global _CURRENT, _RECORDS
+    _RECORDS = {key: {} for key in _RECORDS}
+    _CURRENT = _blank()
+    return _CURRENT
+
+
+def apply_session(**blocks) -> SessionFacts:
+    """Apply one handshake/update block; None means "not supplied, keep the old value"."""
+    global _CURRENT
+    for key, value in blocks.items():
+        if value is not None:
+            _RECORDS[key] = value
+    source = dict(os.environ)
+    source.update(_RECORDS.get("env") or {})
+    _CURRENT = from_environment(source)
+    return _CURRENT
+
+
 def from_environment(env: Optional[Mapping[str, str]] = None) -> SessionFacts:
     source = os.environ if env is None else env
-    env_record = session.record("env")
+    env_record = dict(_RECORDS.get("env") or {})
     os_name = str(source.get("DSH_HOST_OS") or env_record.get("os") or "windows")
     distro = str(source.get("DSH_DISTRO") or env_record.get("distro") or "Ubuntu")
     home = str(source.get("DSH_HOME") or env_record.get("home") or "")
@@ -50,18 +86,20 @@ def from_environment(env: Optional[Mapping[str, str]] = None) -> SessionFacts:
         os=os_name,
         distro=distro,
         home=home,
-        engine=dict(session.record("engine")),
-        capture=dict(session.record("capture")),
-        diagnostics=dict(session.record("diagnostics")),
-        features=frozenset(session.features()),
-        runtime=dict(session.record("runtime")),
+        engine=dict(_RECORDS.get("engine") or {}),
+        capture=dict(_RECORDS.get("capture") or {}),
+        diagnostics=dict(_RECORDS.get("diagnostics") or {}),
+        features=frozenset(_RECORDS.get("features") or ()),
+        runtime=dict(_RECORDS.get("runtime") or {}),
     )
 
 
 def install(K, env=None):
     """Attach the immutable facts and the unchanged ``K.args`` list."""
+    global _CURRENT
     source = os.environ if env is None else env
-    K.facts = from_environment(source)
+    _CURRENT = from_environment(source)
+    K.facts = _CURRENT
     try:
         K.args = json.loads(source.get("DSH_ARGS") or "[]")
     except Exception:
@@ -71,7 +109,9 @@ def install(K, env=None):
 
 def apply(K, **changes):
     """Apply a partial facts block without deleting unrelated keys."""
+    global _CURRENT
     if getattr(K, "facts", None) is None:
         install(K)
     K.facts = replace(K.facts, **changes)
+    _CURRENT = K.facts
     return K.facts
