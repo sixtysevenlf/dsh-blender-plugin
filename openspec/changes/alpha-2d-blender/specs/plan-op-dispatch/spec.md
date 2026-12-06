@@ -25,12 +25,17 @@
 
 ### Requirement: Python declarations are the source of op existence and addresses
 
-系统 MUST 从 Python 模块的字面 `API = api({...})` 声明、函数签名以及模块声明的 Python dispatch 表生成 `contracts/derived/ops.json`；`contracts/derived/addresses.json` MUST 只从字面 API 声明生成。生成过程 MUST NOT import bpy。catalog 的 Python-backed op 存在性、路由地址、preload 和 parity 检查 MUST 消费这两个生成物；host-only catalog op MUST 用 `hostOps` 元数据表达，不进入 `ops.json`；dispatch-only op MUST 通过模块声明的 dispatch 表解析，不要求新增 API key；alias MUST 指向已存在的 op。不得再维护手写 op 名单或第二份地址表。
+系统 MUST 从 Python 模块的字面 `API = api({...})` 声明、函数签名以及模块声明的 Python dispatch 表生成 `contracts/derived/ops.json`；`contracts/derived/addresses.json` MUST 只从字面 API 声明生成。生成过程 MUST NOT import bpy。catalog 的 Python-backed op 存在性、路由地址、preload 和 parity 检查 MUST 消费这两个生成物；host-only catalog op MUST 用 `hostOps` 元数据表达，不进入 `ops.json`；dispatch-only op MUST 通过模块声明的 dispatch 表解析，不要求新增 API key；API 已存在的 op MUST 保持 API 来源；alias MUST 指向已存在的 op。不得再维护手写 op 名单或第二份地址表。
 
 #### Scenario: New op is generated
 
 - **WHEN** 一个模块的字面 `API` 声明或声明的 Python dispatch 表新增 op
 - **THEN** `ops.json` 与 catalog 看到新 op；API 新增时 `addresses.json` 同步更新，dispatch-only 新增不要求新地址
+
+#### Scenario: Non-catalog API row is preserved
+
+- **WHEN** 一个字面 API op 不在 catalog 的 opOrder 或 pythonExtras 中
+- **THEN** ops.json 仍保留该行且 catalog:false，catalog 不把它列为成员
 
 #### Scenario: Host-only op stays catalog metadata
 
