@@ -4,21 +4,11 @@ from __future__ import annotations
 
 import inspect
 
+from ..session.queue import failure
 from ..generated.commands import WIRE_SPECS, command_requires_network
 from ..protocol.commands import begin_agent_command, end_agent_command
 from ..config import online_access_enabled, online_access_error
 from ..protocol import ai_paused, is_pause_safe_command
-
-
-def failure(code: str, message: str, *, stage: str = "bpy", fix: str = "", retryable: bool = False) -> dict:
-    return {
-        "status": "error",
-        "code": code,
-        "stage": stage,
-        "fix": fix,
-        "retryable": bool(retryable),
-        "message": message,
-    }
 
 
 def _expected_type(handler, name):
@@ -26,6 +16,9 @@ def _expected_type(handler, name):
         parameter = inspect.signature(handler).parameters[name]
     except (KeyError, TypeError, ValueError):
         return None
+    annotation = parameter.annotation
+    if annotation in (bool, int, float, str):
+        return annotation
     if parameter.default is inspect.Parameter.empty:
         return object  # required, but no type constraint
     default = parameter.default
@@ -83,21 +76,31 @@ def execute(server, command):
     spec = WIRE_SPECS.get(command_type)
     handler = server._resolve_handler(command_type) if spec is not None else None
     if spec is None or handler is None:
-        return failure("invalid_params", "Unknown command type: %s" % command_type,
-                       stage="bpy", fix="use a command from the generated catalog")
+        return failure("unknown_command", "Unknown command type: %s" % command_type,
+                       stage="dispatch", fix="use a command from the generated catalog")
     invalid = validate(command, spec, handler)
     if invalid is not None:
         return invalid
     if command_requires_network(command_type) and not online_access_enabled():
         error = online_access_error()
-        error.update({"stage": "config", "retryable": True})
-        return error
+        return failure(
+            error.get("code", "network_policy"),
+            error.get("message", "network access is disabled"),
+            stage="config",
+            fix=error.get("fix", ""),
+            retryable=True,
+        )
     try:
         with begin_agent_command():
             result = handler(server, **(command.get("params") or {}))
         return {"status": "success", "result": result}
     except Exception as exc:
-        return failure("internal_error", str(exc), stage="bpy", retryable=False)
+        return failure(
+            "internal_error", str(exc),
+            stage="bpy",
+            fix="retry the command; if it persists, check the Blender console",
+            retryable=False,
+        )
     finally:
         try:
             end_agent_command()

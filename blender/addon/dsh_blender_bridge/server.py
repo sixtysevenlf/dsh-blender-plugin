@@ -17,7 +17,7 @@ import time
 import traceback
 import uuid
 
-from .session.queue import CommandQueue
+from .session.queue import CommandQueue, failure
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MIN_SECONDS, next_backoff
 from .generated.commands import COMMAND_NAMES, WIRE_SPECS, command_requires_network, gate_property
@@ -157,6 +157,11 @@ class DSHBlenderBridgeServer:
 
     def stop(self):
         self.running = False
+
+        # Reject queued work while the connection is still open, so every
+        # pending request gets its queue_stopped Failure before the socket
+        # closes. Closing first would silently strand those requests.
+        self.command_queue.stop()
         self.connected = False
 
         # Closing the WebSocket first unblocks the connection thread parked in
@@ -185,9 +190,6 @@ class DSHBlenderBridgeServer:
 
         stop_runtime_handlers()
         self.settings.pending = {}
-
-        # Drop any requests that will never be serviced now.
-        self.command_queue.stop()
 
         print("DSH Blender Bridge Gateway connection stopped")
 
@@ -496,7 +498,12 @@ class DSHBlenderBridgeServer:
             except Exception as exc:
                 print("Error executing command: %s" % str(exc))
                 traceback.print_exc()
-                response = {"status": "error", "message": str(exc)}
+                response = failure(
+                    "internal_error", str(exc),
+                    stage="bpy",
+                    fix="retry the command; if it persists, check the Blender console",
+                    retryable=False,
+                )
 
             if request_id is not None:
                 response["requestId"] = request_id

@@ -226,6 +226,68 @@ def test_response_is_one_json_document_per_command():
         assert set(decoded) == {"status", "result"}
 
 
+def test_unknown_command_over_the_gateway_returns_a_failure_envelope():
+    with _running() as (gateway, server):
+        gateway.send_text(json.dumps({"type": "definitely_not_a_command", "requestId": "req-404"}))
+        decoded = _drain_and_read(gateway, server)
+        assert decoded["status"] == "error"
+        assert decoded["ok"] is False
+        assert decoded["code"] == "unknown_command"
+        assert decoded["stage"] == "dispatch"
+        assert decoded["fix"]
+        assert decoded["retryable"] is False
+        assert decoded["requestId"] == "req-404"
+
+
+def test_drain_wraps_an_unexpected_execute_error_in_the_shared_failure(monkeypatch):
+    server = server_module.DSHBlenderBridgeServer()
+    sent = []
+    server.running = True
+    server.command_queue.put(({"type": "ping"}, sent.append, "req-drain"))
+    monkeypatch.setattr(
+        server, "execute_command", lambda _command: (_ for _ in ()).throw(RuntimeError("drain boom"))
+    )
+    try:
+        server._drain_command_queue()
+    finally:
+        server.running = False
+    assert len(sent) == 1
+    failure = json.loads(sent[0])
+    assert failure["status"] == "error"
+    assert failure["ok"] is False
+    assert failure["code"] == "internal_error"
+    assert failure["stage"]
+    assert failure["fix"]
+    assert failure["retryable"] is False
+    assert failure["message"] == "drain boom"
+    assert failure["requestId"] == "req-drain"
+
+
+def test_stop_rejects_pending_before_closing_the_connection():
+    server = server_module.DSHBlenderBridgeServer()
+    events = []
+
+    class Connection:
+        def close(self):
+            events.append("close")
+
+    server._connection = Connection()
+    server.command_queue.put((
+        {"type": "ping"},
+        lambda raw: events.append(("send", json.loads(raw))),
+        "req-stop",
+    ))
+    server.stop()
+    assert events[0][0] == "send"
+    failure = events[0][1]
+    assert failure["ok"] is False
+    assert failure["code"] == "queue_stopped"
+    assert failure["stage"] == "queue"
+    assert failure["retryable"] is False
+    assert failure["requestId"] == "req-stop"
+    assert events[-1] == "close"
+
+
 def test_invalid_json_does_not_dispatch_or_crash_the_server():
     with _running() as (gateway, server):
         gateway.send_text("{not json")

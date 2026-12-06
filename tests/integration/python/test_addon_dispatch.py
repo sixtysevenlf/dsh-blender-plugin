@@ -87,7 +87,8 @@ def test_unknown_command_and_handler_exception_shapes(monkeypatch):
     server = _server(monkeypatch)
     unknown = server.execute_command({"type": "definitely_not_a_command", "params": {}})
     assert unknown["status"] == "error"
-    assert unknown["code"] == "invalid_params"
+    assert unknown["ok"] is False
+    assert unknown["code"] == "unknown_command"
     assert unknown["message"].startswith("Unknown command type:")
 
     def boom(_ctx, **_kwargs):
@@ -158,7 +159,7 @@ def test_gated_commands_are_unknown_while_their_toggle_is_off(monkeypatch):
         setattr(bpy.context.scene, name, False)
     for name in GATED_COMMANDS:
         response = server.execute_command({"type": name, "params": {}})
-        assert response["code"] == "invalid_params"
+        assert response["code"] == "unknown_command"
         assert response["message"] == "Unknown command type: " + name
 
 
@@ -184,7 +185,7 @@ def test_missing_and_non_mapping_params_are_tolerated(monkeypatch):
     assert server.execute_command({"type": "get_scene_info", "params": {}})["status"] == "success"
     non_mapping = server.execute_command({"type": "get_scene_info", "params": None})
     assert non_mapping["status"] == "success"
-    assert server.execute_command({})["code"] == "invalid_params"
+    assert server.execute_command({})["code"] == "unknown_command"
 
 
 def test_success_and_error_envelopes_are_json_serialisable(monkeypatch):
@@ -192,7 +193,8 @@ def test_success_and_error_envelopes_are_json_serialisable(monkeypatch):
     success = server.execute_command({"type": "get_addon_info"})
     error = server.execute_command({"type": "nope"})
     assert set(success) == {"status", "result"}
-    assert {"status", "code", "stage", "fix", "retryable", "message"} <= set(error)
+    assert {"status", "ok", "code", "stage", "fix", "retryable", "message"} <= set(error)
+    assert error["ok"] is False
     assert json.loads(json.dumps(success)) == success
     assert json.loads(json.dumps(error)) == error
 

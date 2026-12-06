@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import collections
+import json
 import threading
 
 DEFAULT_CAPACITY = 64
 
 
-def _failure(code: str, message: str, fix: str, retryable: bool) -> dict:
+def failure(code: str, message: str, *, stage: str = "queue", fix: str = "",
+            retryable: bool = False) -> dict:
+    """Build the one add-on Failure envelope (shared with dispatch)."""
     return {
         "status": "error",
+        "ok": False,
         "code": code,
-        "stage": "queue",
+        "stage": stage,
         "fix": fix,
-        "retryable": retryable,
+        "retryable": bool(retryable),
         "message": message,
     }
 
@@ -39,18 +43,20 @@ class CommandQueue:
         """Enqueue one item; return a Failure dict on overflow or stop."""
         with self._lock:
             if self._stopped:
-                return _failure(
+                return failure(
                     "queue_stopped",
                     "the add-on command queue is stopped",
-                    "restart the Blender add-on before sending another command",
-                    False,
+                    stage="queue",
+                    fix="restart the Blender add-on before sending another command",
+                    retryable=False,
                 )
             if len(self._items) >= self.capacity:
-                return _failure(
+                return failure(
                     "busy",
                     "the add-on command queue is full (%d)" % self.capacity,
-                    "wait for the queued commands to drain and retry",
-                    True,
+                    stage="queue",
+                    fix="wait for the queued commands to drain and retry",
+                    retryable=True,
                 )
             self._items.append(item)
             return None
@@ -60,9 +66,32 @@ class CommandQueue:
             return self._items.popleft() if self._items else None
 
     def stop(self) -> None:
+        """Stop the queue and reject every item that will never run."""
         with self._lock:
+            if self._stopped:
+                return
             self._stopped = True
+            pending = list(self._items)
             self._items.clear()
+        for item in pending:
+            if not isinstance(item, (tuple, list)) or len(item) != 3:
+                continue
+            _command, send, request_id = item
+            response = failure(
+                "queue_stopped",
+                "the add-on command queue is stopped",
+                stage="queue",
+                fix="restart the Blender add-on before sending another command",
+                retryable=False,
+            )
+            if request_id is not None:
+                response["requestId"] = request_id
+            if not callable(send):
+                continue
+            try:
+                send(json.dumps(response, ensure_ascii=False))
+            except Exception:
+                pass
 
     def qsize(self) -> int:
         with self._lock:

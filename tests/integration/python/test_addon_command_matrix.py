@@ -302,7 +302,7 @@ def test_gated_commands_are_unknown_while_their_switch_is_off(row, monkeypatch):
     _set_toggles(False)
     response = server.execute_command({"type": row["command"], "params": row["params"]})
     assert response["status"] == "error"
-    assert response["code"] == "invalid_params"
+    assert response["code"] == "unknown_command"
     assert response["message"] == "Unknown command type: " + row["command"]
 
 
