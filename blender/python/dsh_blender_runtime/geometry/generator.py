@@ -80,9 +80,7 @@ if CLEAN_SCENE and bpy is not None:
 
 POSTLUDE = """# ---- dsh generator postlude（运行器注入：产出回执）----
 import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
 def _dsh_receipt():
@@ -114,11 +112,8 @@ _dsh_receipt()
 
 # 修：模块顶层直接用 _KIT，但此前**只有 POSTLUDE 字符串里**才有它的定义 ⇒ 纯 python 导入必炸
 # （Blender 侧靠 preload 命名空间串味掩盖了）。这里显式解析一次，缺失就明确报错。
-_KIT = getattr(sys.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     return sys.modules.get("dsh_rt_kernel")
 
@@ -127,9 +122,7 @@ def _store():
     K = _kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_generator"):
-        K.dsh_generator = {"runs": [], "log": []}
-    return K.dsh_generator
+    return _KIT.state(K, "generator", lambda: {"runs": [], "log": []})
 
 
 def _now():

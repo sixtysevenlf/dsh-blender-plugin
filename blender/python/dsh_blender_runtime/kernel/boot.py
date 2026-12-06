@@ -314,10 +314,9 @@ def invoke(payload, namespace=None):
 
     _facts.install(K, env)
     _paths.install(K, env=env, out_dir=win_tmp, runtime_dir=runtime_dir)
-    if getattr(K, "dsh_kit", None) is None:
-        import importlib as _dsh_il
+    import importlib as _dsh_il
 
-        _dsh_il.import_module("dsh_blender_runtime.kernel.kit")
+    _dsh_il.import_module("dsh_blender_runtime.kernel.kit")
     K.api = lambda addr: _kernel_api(addr, K)
     ns.update(
         {

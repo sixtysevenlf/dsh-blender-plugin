@@ -76,10 +76,7 @@ _TXN_REVERT_FLOOR = 2
 _TXN_CHECK_KINDS = ("audit", "qc", "measure", "render", "read", "compare", "other")
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "workflow.txn")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
 def _txn_dump(o):
@@ -95,9 +92,7 @@ def _txn_store():
     K = _txn_kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_txn"):
-        K.dsh_txn = {"snapshots": {}, "marks": {}}
-    st = K.dsh_txn
+    st = _KIT.state(K, "txn", lambda: {"snapshots": {}, "marks": {}})
     # v3 新键用 setdefault 补 —— K 跨调用/跨重载存活，老会话里的 store 可能还是 v2 的形状
     st.setdefault("snapshots", {})
     st.setdefault("marks", {})

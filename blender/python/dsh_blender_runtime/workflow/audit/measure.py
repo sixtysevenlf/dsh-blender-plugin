@@ -76,7 +76,7 @@ def audit_measure(objects=None, scope=None, include_hidden=False, neighbors=True
                 decl = {}
                 try:
                     K = _kernel()
-                    store = getattr(K, "dsh_contract", None) if K is not None else None
+                    store = _KIT.state(K, "contract", lambda: {}) if K is not None else None
                     if store:
                         name2comp = {}
                         for cid, comp in (store.get("components") or {}).items():

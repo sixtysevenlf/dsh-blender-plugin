@@ -73,9 +73,7 @@ FIT_CLASSES = ("clearance", "location", "press", "snap")
 UNIT_MM_PER_UNIT = {"mm": 1000.0, "cm": 10.0, "m": 1.0}
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "assembly.assembly")
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 
 # 4.1：core 是底层域 —— assembly 直接 import，不走 K.api 服务定位。
 from dsh_blender_runtime.workflow import audit as _core_audit  # noqa: E402
@@ -90,7 +88,6 @@ _IMPORTED = {
     "txn": _core_txn,
 }
 
-_j = _KIT.j
 
 
 # ────────────────────────────── 基础 helper ──────────────────────────────

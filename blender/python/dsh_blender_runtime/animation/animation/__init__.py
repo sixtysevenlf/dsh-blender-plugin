@@ -2,7 +2,7 @@
 """动画评估 public facade（animation_report/selftest/help）。
 
 公开契约：headless preload 按文件名 animation 加载本文件，K.api('animation.animation')
-从本文件进入；实现在 blender/python/dsh_blender_runtime/animation/animation_impl/。"""
+从本文件进入；实现在 blender/python/dsh_blender_runtime/animation/animation/。"""
 
 __version__ = "3.0.0"
 

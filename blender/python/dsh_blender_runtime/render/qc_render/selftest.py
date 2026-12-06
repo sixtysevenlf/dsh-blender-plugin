@@ -609,7 +609,7 @@ def _st_report(a, outdir, res, samples, parts_n, hits, legend_lines, batch1, bat
     try:
         proj = _selftest_projection()
     except Exception as e:
-        proj = {"error": "%s: %s" % (type(e).__name__, str(e)[:200])}
+        proj = _legacy_error("%s: %s" % (type(e).__name__, str(e)[:200]))
     _chk("D1 投影对拍 proj_err_px ≈ 0（自算矩阵 vs Blender 真值）",
          bool(proj) and proj.get("all_inside") and (proj.get("proj_err_px_max") is None
                                                     or proj["proj_err_px_max"] < 0.05),
@@ -776,4 +776,5 @@ def qc_render_selftest(args=None):
                        r5, n5, r5b, r6, api_err, api_res, api_res2, api_str, g1b, g3, lock_dir,
                        cleanup_diffs, _chk)
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error  # 3.3: one serializer

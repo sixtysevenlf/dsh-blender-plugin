@@ -48,10 +48,7 @@ from mathutils import Vector, Matrix
 GEO_VERSION = 1
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.geo")
-_j = _KIT.j
+from dsh_blender_runtime.kernel import kit as _KIT
 _err = _KIT.err
 _receipt = _KIT.receipt
 _units = _KIT.units

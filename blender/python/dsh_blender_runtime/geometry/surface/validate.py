@@ -531,7 +531,7 @@ def _circle_pts(n, rx, ry=None, cx=0.0, cy=0.0):
 
 def _meshes_equal(ob_a, ob_b, n=64):
     if not ob_a or not ob_b:
-        return False, {"error": "object_missing", "a": ob_a, "b": ob_b}
+        return False, _legacy_error("object_missing", a=ob_a, b=ob_b)
     a, b = bpy.data.objects.get(str(ob_a)), bpy.data.objects.get(str(ob_b))
     if a is None or b is None or a.type != "MESH" or b.type != "MESH":
         return False, "对象缺失"
@@ -539,4 +539,5 @@ def _meshes_equal(ob_a, ob_b, n=64):
     vb = [tuple(round(float(x), 9) for x in v.co) for v in b.data.vertices[:n]]
     return (len(a.data.vertices) == len(b.data.vertices) and va == vb), {"verts": len(a.data.vertices)}
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error  # 3.3: one serializer

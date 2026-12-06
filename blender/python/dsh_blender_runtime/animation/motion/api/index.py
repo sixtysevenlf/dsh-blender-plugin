@@ -18,8 +18,10 @@ def motion_reset():
     K = _kernel()
     if K is None:
         return _dump({"ok": False, "error": "需要持久内核 K"})
-    K.dsh_motion = {"joints": {}, "exports": [], "log": [], "seq": 0}
-    return _dump({"ok": True, "op": "reset", "note": "只清 K.dsh_motion（不动场景、不删文件）"})
+    st = _KIT.state(K, "motion", lambda: {"joints": {}, "exports": [], "log": [], "seq": 0})
+    st.clear()
+    st.update({"joints": {}, "exports": [], "log": [], "seq": 0})
+    return _dump({"ok": True, "op": "reset", "note": "只清 motion 会话状态（不动场景、不删文件）"})
 
 
 def motion_dispatch(op, args=None):

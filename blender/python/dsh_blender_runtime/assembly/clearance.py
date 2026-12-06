@@ -18,11 +18,8 @@ import sys
 CLEAR_VERSION = 2
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "assembly.clearance")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j
 
 
 def clear_check(pairs=None, samples=1200, seed=0, include_hidden=True):

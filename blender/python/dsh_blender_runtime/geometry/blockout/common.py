@@ -66,10 +66,7 @@ from mathutils import Euler as Euler, Matrix, Vector as Vector
 BLOCKOUT_VERSION = 1
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.blockout")
-_j = _KIT.j
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 
 DEFAULT_COLLECTION = "BLOCKOUT"
 DEFAULT_MATERIAL = "BO_White"

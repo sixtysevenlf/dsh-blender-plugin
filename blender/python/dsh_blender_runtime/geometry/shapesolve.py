@@ -42,11 +42,8 @@ SHAPESOLVE_VERSION = 1
 MASK_MODES = ("auto", "alpha", "otsu", "luma")
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.shapesolve")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j
 
 
 # ────────────────────────────── 基础 helper ──────────────────────────────
@@ -748,7 +745,7 @@ def _ss_write_out(out, out_dir):
                           ensure_ascii=False, indent=2)
             out["out"] = {"dir": d, "receipt": p}
     except Exception as e:
-        out["out"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+        out["out"] = _legacy_error("%s: %s" % (type(e).__name__, str(e)[:160]))
     return out
 
 
@@ -970,4 +967,5 @@ api = _KIT.api  # 2.6 declaration factory
 API = api({"version": SHAPESOLVE_VERSION,
            "ops": {"solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help}})
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error  # 3.3: one serializer

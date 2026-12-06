@@ -26,6 +26,7 @@ dict 子类可调用，返回已解析的 dict；api["dispatch"](op, json_str) �
 file= 打不开/没 mesh/全隐藏 ⇒ ok=false；超上限 ⇒ analyzed=false（"没跑"不许读成"没问题"）。
 """
 
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import json as json
 
 import bmesh as bmesh
@@ -35,13 +36,8 @@ from mathutils import Vector
 AUDIT_VERSION = 3
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "workflow.audit")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")

@@ -39,6 +39,7 @@ API 挂在持久内核上：K.api('workflow.contract')（与 K.api('render.view'
 约定：状态放 K.dsh_contract（跨调用保留）；任何"只读"检查都不会改场景。
      铁律：空产出必须 ok:false；数值必带单位（mm 口径按场景 scale_length 换算）；结论三态。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import bpy, json as json, time, math as math, os
 
 CONTRACT_VERSION = 3
@@ -72,13 +73,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 FEATURES_JSON = os.path.join(_HERE, FEATURES_JSON_NAME)
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "workflow.contract")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")
@@ -88,9 +84,9 @@ def _store():
     K = _kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_contract"):
-        K.dsh_contract = {"components": {}, "connections": {}, "envelopes": {}, "evidence": [], "log": []}
-    return K.dsh_contract
+    return _KIT.state(K, "contract", lambda: {
+        "components": {}, "connections": {}, "envelopes": {}, "evidence": [], "log": [],
+    })
 
 
 def _now():
@@ -106,8 +102,9 @@ def _log(action, detail):
 # ---------------------------------------------------------------- 组件 / 连接 / 包络
 
 def c_reset():
-    K = _kernel()
-    K.dsh_contract = {"components": {}, "connections": {}, "envelopes": {}, "evidence": [], "log": []}
+    st = _store()
+    st.clear()
+    st.update({"components": {}, "connections": {}, "envelopes": {}, "evidence": [], "log": []})
     return _dump({"ok": True, "reset": True})
 def _scope_objects(scope=None, include_hidden=False):
     out = []

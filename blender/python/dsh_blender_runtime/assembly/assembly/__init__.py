@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""装配层 public package—— 实现已拆到 blender/python/dsh_blender_runtime/assembly/assembly_impl/。
+"""装配层 public package—— 实现已拆到 blender/python/dsh_blender_runtime/assembly/assembly/。
 
 公开契约不变：headless preload="assembly"、blender_op(op="asm_*")、平铺
 runtime/assembly/__init__.py shim、K.api('assembly.assembly') 仍从本文件进入。实现包保持原函数顺序与

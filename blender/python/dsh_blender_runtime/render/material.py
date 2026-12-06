@@ -36,13 +36,9 @@ PRESETS = ("metal_brushed", "metal_paint", "rust", "plastic", "glass", "fabric",
 BAKE_TYPES = ("DIFFUSE", "ROUGHNESS", "NORMAL", "AO", "EMIT", "COMBINED")
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.material")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _num(v, name, lo=None, hi=None, default=None):
     if v is None:
         if default is None:

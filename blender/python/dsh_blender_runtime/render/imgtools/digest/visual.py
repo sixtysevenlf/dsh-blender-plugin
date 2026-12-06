@@ -7,6 +7,8 @@ globals().update({_k: _v for _k, _v in vars(_common_mod).items() if not _k.start
 from ..common import _save
 from ..analysis import PALETTE, _norm_roi, _rnd
 from ..cache import _draw_box, _draw_circle, _draw_line
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error
+
 def _choose_scale_bar(ppm, W):
     """选比例尺长度：有标定优先整 mm 且像素落在 50..0.35W；无标定给 1/4 宽（px 单位）。"""
     if ppm and float(ppm) > 0:
@@ -156,7 +158,7 @@ def _digest_visual(ctx, rois, out_dir, scale_bar):
         crops = _write_digest_crops(ctx["arr"], ctx["bbox"], ctx["features"], rois, ddir, stem,
                                     ctx["crop_max_px"])
     except Exception as e:
-        crops = [{"error": "%s: %s" % (type(e).__name__, str(e)[:120]), "why": "裁剪目录写不进去"}]
+        crops = [_legacy_error("%s: %s" % (type(e).__name__, str(e)[:120]), why="裁剪目录写不进去")]
     overlay = None
     overlay_path = None
     try:

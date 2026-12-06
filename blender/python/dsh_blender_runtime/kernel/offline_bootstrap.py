@@ -176,8 +176,9 @@ def _install_api(K):
 
 
 def rt_for_kernel(K):
-    """K.paths.runtime_dir 存的是包根（<插件>/py）；_load_modules 认包根或 core 目录。"""
-    return K.paths.runtime_dir or RT
+    """K.paths.runtime_dir 存的是包根（<插件>/py）；旧测试内核用 K.runtime_dir。"""
+    paths = getattr(K, "paths", None)
+    return getattr(paths, "runtime_dir", None) or getattr(K, "runtime_dir", None) or RT
 
 
 def _install_migration_getattr(K):
@@ -211,8 +212,7 @@ def boot(modules=(), runtime_dir=None):
     _paths.install(K, env=os.environ, out_dir=os.environ.get("DSH_OUTDIR"), runtime_dir=root)
     if hasattr(K, "runtime_dir"):
         delattr(K, "runtime_dir")
-    if getattr(K, "dsh_kit", None) is None:
-        importlib.import_module("dsh_blender_runtime.kernel.kit")
+    importlib.import_module("dsh_blender_runtime.kernel.kit")
     _install_api(K)
     ns: dict[str, object] = {"K": K, "api": K.api}
     for name in modules:

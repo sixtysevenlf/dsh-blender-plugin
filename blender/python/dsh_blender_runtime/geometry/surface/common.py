@@ -49,11 +49,8 @@ DEFAULT_COLL = "COL_surface"
 PFX = "SURF_"
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.surface")
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 
-_j = _KIT.j
 
 
 # ────────────────────────────── 基础 helper ──────────────────────────────

@@ -31,13 +31,9 @@ PFX = "__dsh_calib_"
 CALIB_SCALE = 0.001
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.calib")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 _api = _KIT.api  # 共享内核
 def _purge():
     for o in [x for x in bpy.data.objects if x.name.startswith(PFX)]:

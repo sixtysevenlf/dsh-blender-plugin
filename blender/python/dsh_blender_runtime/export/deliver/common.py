@@ -29,6 +29,7 @@ API 挂 K.api('export.deliver')（DELIVER_VERSION = 1），入口：
   ③ 归一化必须可逆 —— scale / center / 原 bbox 三件套齐全，p_orig = p_out / scale + center；
   ④ 不引新依赖 —— 只用 bpy / mathutils / numpy / json / os / struct / hashlib。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import bpy
 import hashlib
 import json
@@ -43,10 +44,6 @@ _DV_BOUNDARY = ("导出的是**求值后**的三角面（修改器/形态键已�
             "不做 UV / 自定义法线 / 平滑组；坐标轴为 Blender 世界系 Z-up **原样写出**（未做 Y-up 转换）")
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "export.deliver")
 
 
 def _dv_dump(o):
@@ -63,9 +60,7 @@ def _dv_store():
     K = _dv_kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_deliver"):
-        K.dsh_deliver = {"exports": [], "last": None}
-    st = K.dsh_deliver
+    st = _KIT.state(K, "deliver", lambda: {"exports": [], "last": None})
     st.setdefault("exports", [])
     st.setdefault("last", None)
     return st

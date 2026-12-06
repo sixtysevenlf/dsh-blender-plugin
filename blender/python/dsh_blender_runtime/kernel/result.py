@@ -93,6 +93,14 @@ def unwrap(value: Any) -> Any:
     return value
 
 
+def legacy_error(message: Any, **fields: Any) -> Dict[str, Any]:
+    """Nested error detail for legacy result fields (not a top-level envelope)."""
+    out: Dict[str, Any] = {}
+    out["error"] = str(message)
+    out.update(fields)
+    return out
+
+
 def dumps(value: Any) -> str:
     """Serialize a Result/Failure with the same JSON rules as the rest of the kernel."""
     return json.dumps(value.to_dict() if isinstance(value, Failure) else value, ensure_ascii=False, default=str)

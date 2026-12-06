@@ -51,11 +51,8 @@ MODULE_ATTR = {"assembly": "assembly.assembly", "audit": "workflow.audit", "cali
                "shapesolve": "geometry.shapesolve"}
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "workflow.evalharness")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j
 
 
 # ────────────────────────────── 基础 helper ──────────────────────────────

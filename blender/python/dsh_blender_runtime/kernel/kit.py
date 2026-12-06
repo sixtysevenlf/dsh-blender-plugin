@@ -7,7 +7,6 @@
 怎么用：kit 由 KERNEL_BOOTSTRAP 注入（注册为 K.dsh_kit），所以**每条注入路径都有它**：
     K = sys.modules.get("dsh_rt_kernel")
     _KIT = getattr(K, "dsh_kit", None)          # None 时说明没走 bootstrap（自建脚本要自己兜）
-    _j = _KIT.j ; Api = _KIT.Api ; dispatch = _KIT.dispatch ; units = _KIT.units
 
 约定：kit 只放"**每个模块都要写一遍**"的东西；领域逻辑一律留在各模块。
 """
@@ -24,6 +23,17 @@ KIT_VERSION = 1
 
 # 领域包布局（Phase E）：blender/python/dsh_blender_runtime/<domain>/ 是真实实现（包根 blender/python 在 sys.path 上）。
 RUNTIME_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")
+
+
+def state(K, name, factory):
+    """Per-kernel module state without writing a per-module K.dsh_* attribute."""
+    states = getattr(K, "_dsh_state", None)
+    if states is None:
+        states = {}
+        K._dsh_state = states
+    if name not in states:
+        states[name] = factory()
+    return states[name]
 
 
 def _kernel():
@@ -458,17 +468,3 @@ class BatchUpdates:
     def __exit__(self, exc_type, exc, tb):
         self.flush()
         return False
-
-
-# 注册：KERNEL_BOOTSTRAP 会执行本文件 ⇒ K.dsh_kit 在任何注入路径里都存在
-_K = _kernel()
-_K.dsh_kit = types.SimpleNamespace(
-    version=KIT_VERSION, j=j, err=err, receipt=receipt, units=units, mm=mm, api=api,
-    Api=Api, register=register, flatten=flatten, dispatch_table=dispatch_table,
-    objects=objects, world_tris=world_tris, bvh=bvh, iou=iou,
-    find_runtime_file=find_runtime_file, RUNTIME_DOMAINS=RUNTIME_DOMAINS,
-    pairwise_clearance=pairwise_clearance, selftest=selftest, kernel=_kernel, wrap_dispatch=wrap_dispatch, resolve_refs=resolve_refs, comp_tree=comp_tree, BatchUpdates=BatchUpdates,
-)
-# 3.2: the host entry is the same resolver as dispatch; the offline bootstrap
-# keeps K.api when it is already installed.
-_K.api = api

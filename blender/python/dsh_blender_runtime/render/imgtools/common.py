@@ -19,6 +19,7 @@ ops（都走 blender_op）：
 坐标约定：**左上原点**（图像习惯），返回的 bbox 是 [x, y, w, h]。像素↔毫米要调用方自己标定（img_scan 会给像素数）。
 局限：照片类参考图没有 alpha 时靠 Otsu 亮度分割，前景/背景对比低会不准 —— 那种情况先抠图（rembg）再喂。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import hashlib as hashlib
 import json as json
 import math
@@ -31,13 +32,8 @@ import numpy as np
 IMG_VERSION = 2
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.imgtools")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _win(p):
     s = str(p)
     if s.startswith("/") and ":" not in s[:3]:

@@ -7,6 +7,8 @@ from .templates import _parse_res
 from .geometry import _alpha_stats, _bbox_bu, _bbox_mm, _fit_camera, _make_sheet, _tan_half
 from .ops import _find_model_objects, blockout_base, blockout_batch, blockout_export
 from .present import _REF_PERSP_ANGLES, _REF_VIEW_ALIASES, _bg_rgb, _hide_other_objects, _look_at, _present_setup, _present_state_restore, _present_state_save, _unhide_objects, blockout_turntable
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error
+
 def _parse_refsheet_views(raw):
     if raw is None:
         raw = ["front", "side", "top", "iso"]
@@ -327,7 +329,7 @@ def blockout_selftest():
                      and int(vid.get("bytes") or 0) > 0) or \
                     (tt.get("degraded") is True and int(seq.get("count") or 0) == 4)
         except Exception as e:
-            ev["turntable"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:180])}
+            ev["turntable"] = _legacy_error("%s: %s" % (type(e).__name__, str(e)[:180]))
         rs_ok = False
         try:
             rs = blockout_refsheet(objects=names, name="unittest", out_dir=d,
@@ -345,7 +347,7 @@ def blockout_selftest():
                      and bool(rs.get("refsheet_json")) and bool(rs.get("md5"))
                      and os.path.isfile(rs.get("refsheet_json") or ""))
         except Exception as e:
-            ev["refsheet"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:180])}
+            ev["refsheet"] = _legacy_error("%s: %s" % (type(e).__name__, str(e)[:180]))
         ev["checks"] = {
             "object_count_5": ev["object_count"] == 5,
             "tris_box_12_each": bool(ev["total_tris"] and ev["total_tris"] >= 4 * 12),

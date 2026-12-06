@@ -15,6 +15,7 @@ API 挂 K.api('render.qc')；内环 measure 预置挂在这张表的 measure 键
     # 内环里当目标函数（越小越好）：
     #   ns["score"] = K.api("render.qc")["measure"]["silhouette_iou"]({"from":[0,-6,1],"look_at":[0,0,0.5]}, ref_path, [9,38,444,545])
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import bpy as bpy
 import json as json
 import math as math
@@ -31,13 +32,8 @@ QC_VERSION = 5
 PNG_MAGIC = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.qc")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")

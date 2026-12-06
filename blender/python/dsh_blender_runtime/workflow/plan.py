@@ -40,13 +40,9 @@ import bpy, json, math, time
 PLAN_VERSION = 1
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "workflow.plan")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 from .contract import API as _contract_api  # noqa: E402  （同域引用，避免尾部再改 K 属性）
 
 def _kernel():
@@ -58,9 +54,7 @@ def _store():
     K = _kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_plan"):
-        K.dsh_plan = {"plan": None, "build": None, "log": []}
-    return K.dsh_plan
+    return _KIT.state(K, "plan", lambda: {"plan": None, "build": None, "log": []})
 
 
 def _log(action, detail):

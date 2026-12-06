@@ -33,6 +33,39 @@ def test_every_retired_attribute_is_covered(name):
         getattr(K, name)
 
 
+def test_dsh_kit_migration_error_points_at_k_api():
+    K = _kernel()
+    with pytest.raises(_migration.DshMigratedApi) as caught:
+        _ = K.dsh_kit
+    text = str(caught.value)
+    assert "K.dsh_kit 已在 3.1 移除" in text
+    assert 'K.api("<domain>.<module>")' in text
+
+
+def test_no_per_module_dsh_state_attributes_are_assigned():
+    import ast
+    root = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime"
+    bad = []
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Attribute) or not node.attr.startswith("dsh_"):
+                continue
+            if node.attr == "dsh_artifacts" or not isinstance(node.ctx, ast.Store):
+                continue
+            bad.append("%s:%s:%s" % (path.relative_to(root), node.lineno, node.attr))
+    assert bad == []
+
+
+def test_package_init_docstrings_do_not_name_retired_impl_dirs():
+    root = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime"
+    stale = []
+    for path in root.rglob("__init__.py"):
+        if "_impl/" in path.read_text(encoding="utf-8"):
+            stale.append(str(path.relative_to(root)))
+    assert stale == []
+
+
 def test_migration_error_keeps_hasattr_and_getattr_defaults_working():
     K = _kernel()
     # 继承 AttributeError 才有这两个语义；抛别的基础异常会让所有兼容读取直接炸。

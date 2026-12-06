@@ -28,6 +28,7 @@
 硬规则：空产出必须 ok=false；判定三态（supported / refuted / unresolved，证据不足就 unresolved）；
         数值带单位；扫掠结束**必须**把场景 transform 完整还原（逐对象对拍并报 mismatch）。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import math
 import os
 import time
@@ -67,13 +68,8 @@ MAX_DIST_SAMPLES = 400           # 最小间距探针的单侧采样上限
 MAX_OVERLAP_REPORT = 8           # 每对干涉最多回报多少条三角对
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "animation.motion")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")
@@ -83,9 +79,7 @@ def _store():
     K = _kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道；无头里用 preload='motion'）")
-    if not hasattr(K, "dsh_motion"):
-        K.dsh_motion = {"joints": {}, "exports": [], "log": [], "seq": 0}
-    return K.dsh_motion
+    return _KIT.state(K, "motion", lambda: {"joints": {}, "exports": [], "log": [], "seq": 0})
 
 
 def _now():

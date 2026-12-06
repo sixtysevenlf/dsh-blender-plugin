@@ -53,13 +53,9 @@ FALLOFFS = ("smooth", "linear", "sphere", "constant", "sharp")
 FILTERS = ("SMOOTH", "INFLATE", "RELAX", "RELAX_FACE_SETS", "SHARPEN", "ENHANCE_DETAILS", "ERASE_DISPLACEMENT")
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.sculpt")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _num(v, name, lo=None, hi=None, default=None):
     """参数纪律：非有限数一律拒绝（NaN/Infinity 写进 Blender 属性会持久化进 .blend）。"""
     if v is None:

@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-12-05T15:14:26.428Z",
+  "generatedAt": "2026-12-06T17:42:13.700Z",
   "mode": "warn",
   "totals": {
-    "all": 1393,
-    "exempt": 1393,
+    "all": 1391,
+    "exempt": 1391,
     "residual": 0
   },
   "byPrefix": {},
@@ -42,8 +42,8 @@
       "residual": 0
     },
     "blender/python/dsh_blender_runtime/geometry/shapegen.py": {
-      "count": 45,
-      "exempt": 45,
+      "count": 44,
+      "exempt": 44,
       "residual": 0
     },
     "blender/python/dsh_blender_runtime/geometry/surface/api.py": {
@@ -72,8 +72,8 @@
       "residual": 0
     },
     "blender/python/dsh_blender_runtime/render/qc_render/common.py": {
-      "count": 27,
-      "exempt": 27,
+      "count": 26,
+      "exempt": 26,
       "residual": 0
     },
     "blender/python/dsh_blender_runtime/render/qc_render/dispatch.py": {

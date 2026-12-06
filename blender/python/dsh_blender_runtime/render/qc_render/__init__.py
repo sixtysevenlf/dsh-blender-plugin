@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""QC 渲染 public package—— 实现已拆到 blender/python/dsh_blender_runtime/render/qc_render_impl/。
+"""QC 渲染 public package—— 实现已拆到 blender/python/dsh_blender_runtime/render/qc_render/。
 
 公开契约不变：headless preload="qc_render"、blender_op(op="qc_render_*")、
 平铺 runtime/qc_render/__init__.py shim、K.api('render.qc_render') 仍从本文件进入。原文件 3.4k 行，

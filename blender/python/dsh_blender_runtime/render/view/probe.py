@@ -1,6 +1,7 @@
 """离屏探针：判断 GPU 读回的帧是否真的画出了东西。"""
 
 from .png import _kernel, _texture_rgba
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 
 _PROBE_CACHE = {}   # 没有内核时（单测直接加载本文件）的兜底缓存
 
@@ -52,11 +53,7 @@ def _probe_cadence():
 def _readback_probe(force=False):
     """本进程读回是否可信；``once`` 时结论挂在 K 上，注入重建后不必重探。"""
     k = _kernel()
-    cache = getattr(k, "dsh_view_readback", None) if k is not None else None
-    if not isinstance(cache, dict):
-        cache = _PROBE_CACHE
-        if k is not None:
-            k.dsh_view_readback = cache
+    cache = _KIT.state(k, "view_readback", lambda: _PROBE_CACHE) if k is not None else _PROBE_CACHE
     force = bool(force) or _probe_cadence() == "always"
     if not force and isinstance(cache.get("result"), dict):
         return cache["result"]

@@ -180,7 +180,7 @@ def _qv_capture_b(st):
                 warmup_info = {"ms": int(round((time.perf_counter() - tw) * 1000.0)),
                                "path": _win(os.path.join(outdir, "_warmup.png")), "counted": False}
             except Exception as e:
-                warmup_info = {"error": str(e)[:120], "counted": False}
+                warmup_info = _legacy_error(str(e)[:120], counted=False)
             rs.filepath = path
         # ---- 渲染（降质阶梯：超 per_view_budget_s 且还有更粗档 → 降一档重渲，逐级留痕）
         step_i = ladder_idx
@@ -336,7 +336,7 @@ def _qv_post(st):
                                           % (parts_info["legend_lines"], len(parts_rows)))
             except Exception as e:
                 if err is None:
-                    err = {"error": "写图例失败：%s: %s" % (type(e).__name__, str(e)[:200])}
+                    err = _legacy_error("写图例失败：%s: %s" % (type(e).__name__, str(e)[:200]))
 
         # ---- v0.8.10（C2）引擎回读校验：判据必须自带"当时是什么引擎"
         _eng_now = _engine_label()
@@ -475,7 +475,7 @@ def _qv_restore(st):
                                           % (type(e).__name__, str(e)[:160], LOCK_DEFAULT_TTL_S))
         except Exception as e2:
             if err is None:
-                err = {"error": "还原现场失败: %s" % str(e2)[:200]}
+                err = _legacy_error("还原现场失败: %s" % str(e2)[:200])
     finally:
         st.update((k, v) for k, v in locals().items() if k != "st")
 
@@ -504,14 +504,14 @@ def _qv_finish_checks(st):
                 scope_warnings.append("parts_color 现场还原**没通过核对**：%s"
                                       % (_dump(pc_restore.get("mismatches"))[:400]))
                 if err is None:
-                    err = {"error": "parts_color 还原核对失败（场景材质槽可能与渲染前不同，务必先检查再继续出图）",
-                           "restore": pc_restore}
+                    err = _legacy_error("parts_color 还原核对失败（场景材质槽可能与渲染前不同，务必先检查再继续出图）",
+                                    restore=pc_restore)
             parts_info["restore"] = pc_restore
         # ---- v0.9.1（A2）：色彩变换没还原回去 = 场景被污染 → 同样不静默成功
         if vt_restore is not None and not vt_restore.get("ok"):
             if err is None:
-                err = {"error": "view_transform 还原核对失败（场景色彩变换与渲染前不同，先检查再继续出图）",
-                       "view_transform_restore": vt_restore}
+                err = _legacy_error("view_transform 还原核对失败（场景色彩变换与渲染前不同，先检查再继续出图）",
+                                view_transform_restore=vt_restore)
         total_ms = int(round((time.perf_counter() - t0) * 1000.0))
         within = (not stopped_early) if budget_ms else True
         # v0.9.1（E1）：返回体里的 lock 带上"放锁结果"（jsonl 行是取锁当时写的，不含 released/held_ms）
@@ -620,4 +620,5 @@ def _qv_loop(st):
             st["skipped_views"] = [str(x.get("name")) for x in st["vlist"][idx + 1:]]
             break
 
-from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer
+from dsh_blender_runtime.kernel.result import dumps as _dump
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error  # 3.3: one serializer

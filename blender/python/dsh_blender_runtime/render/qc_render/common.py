@@ -119,6 +119,7 @@ v0.9.1 新增参数（老参数一个都没动）：
   · v0.9.1：**认不出就失败**（一个都没认出来 → ok:false + 一张不渲）；渲染前取锁、finally 放锁；
     色彩变换出图后逐项核对还原，没还原 → ok:false。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import bpy
 import hashlib as hashlib
 import json
@@ -224,13 +225,8 @@ DEFAULT_VIEWS_FALLBACK = ["iso", "front", "right", "top"]
 
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.qc_render")
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删，见 S1）
 def _unpack_args(args):
     """args 解包（dispatch 与 qc_render_views 共用同一口径）：
     JSON 字符串 / None / {"args": {...}} 再包一层 → dict（照抄 v0.8.8 的包一层解包写法）。"""

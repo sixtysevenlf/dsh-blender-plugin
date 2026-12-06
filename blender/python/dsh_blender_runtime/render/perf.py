@@ -20,15 +20,11 @@ from collections import defaultdict
 PERF_VERSION = 1
 
 
-import sys as _sys_kit
 
 from dsh_blender_runtime.kernel import engine as _engine
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.perf")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     import sys
     return sys.modules.get("dsh_rt_kernel")
@@ -63,7 +59,8 @@ def _dsh_perf_status_cycles():
     c = sc.cycles
     r = sc.render
     K = _kernel()
-    saved = getattr(K, "dsh_perf_saved", None) if K else None
+    st = _KIT.state(K, "perf", lambda: {"saved": None, "applied": False}) if K else {}
+    saved = st.get("saved")
     return _dump({
         "version": PERF_VERSION,
         "engine": r.engine,
@@ -75,7 +72,7 @@ def _dsh_perf_status_cycles():
         "auto_tile": [c.use_auto_tile, c.tile_size],
         "resolution": [r.resolution_x, r.resolution_y, r.resolution_percentage],
         "objects": len(bpy.context.view_layer.objects),
-        "preset_applied": bool(getattr(K, "dsh_perf_applied", False)) if K else False,
+        "preset_applied": bool(st.get("applied", False)),
         "saved_snapshot": saved,
     })
 
@@ -117,8 +114,9 @@ def dsh_perf_apply(samples=1024, persistent=True, denoiser=None, denoise_gpu=Non
     K = _kernel()
     if K is None:
         return _dump({"ok": False, "err": "需要持久内核 K（走 blender_rt_* 通道）"})
-    if getattr(K, "dsh_perf_saved", None) is None:
-        K.dsh_perf_saved = _snap(sc)
+    st = _KIT.state(K, "perf", lambda: {"saved": None, "applied": False})
+    if st.get("saved") is None:
+        st["saved"] = _snap(sc)
     notes = []
     try:
         r.use_persistent_data = bool(persistent)
@@ -139,7 +137,7 @@ def dsh_perf_apply(samples=1024, persistent=True, denoiser=None, denoise_gpu=Non
         notes.append("auto_tile: %s" % e)
     if samples:
         c.samples = int(samples)
-    K.dsh_perf_applied = True
+    st["applied"] = True
     out = json.loads(dsh_perf_status())
     out["ok"] = True
     out["notes"] = notes
@@ -151,7 +149,8 @@ def dsh_perf_revert():
     c = sc.cycles
     r = sc.render
     K = _kernel()
-    saved = getattr(K, "dsh_perf_saved", None) if K else None
+    st = _KIT.state(K, "perf", lambda: {"saved": None, "applied": False}) if K else {}
+    saved = st.get("saved")
     if not saved:
         return _dump({"ok": False, "err": "没有保存过的快照（未 apply 过）"})
     r.use_persistent_data = saved["persistent"]
@@ -168,7 +167,7 @@ def dsh_perf_revert():
     c.use_denoising = saved["use_denoising"]
     r.resolution_percentage = saved["resolution_percentage"]
     r.filepath = saved["filepath"]
-    K.dsh_perf_applied = False
+    st["applied"] = False
     out = json.loads(dsh_perf_status())
     out["ok"] = True
     out["reverted"] = True

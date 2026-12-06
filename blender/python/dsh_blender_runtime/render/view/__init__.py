@@ -13,12 +13,8 @@ proj 在 AUTO 时 sensor 贴长边，与 `Object.calc_matrix_camera()` 逐元素
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
 __version__ = "2.2.3"
 
-import sys as _sys_kit
 
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-if _KIT is None:
-    from dsh_blender_runtime import _kit
-    _KIT = _kit.or_placeholder(None, "render.view")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 from .capture import capture, help, selftest
 from .diagnostics import (

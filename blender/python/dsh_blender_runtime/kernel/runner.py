@@ -32,10 +32,7 @@ import bpy, json, math, random, time, traceback
 RUNNER_VERSION = 3
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "kernel.runner")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
 
@@ -108,14 +105,12 @@ def _state():
     K = sys.modules.get("dsh_rt_kernel")
     if K is None:
         raise RuntimeError("内环 runner 需要持久内核 K（用 blender_py / engine.act 通道）")
-    st = getattr(K, "dsh_loop", None)
-    if st is None:
-        st = {"running": False, "i": 0, "t0": 0.0, "spec": None, "ns": {}, "best": None,
-              "history": [], "board": [], "board_groups": {}, "error": None, "stop": False,
-              "done": False, "stop_reason": None, "tps": 0.0, "elapsed_ms": 0.0,
-              "timer": None, "step_code": None, "measure_code": None, "version": RUNNER_VERSION}
-        K.dsh_loop = st
-    return st
+    return _KIT.state(K, "loop", lambda: {
+        "running": False, "i": 0, "t0": 0.0, "spec": None, "ns": {}, "best": None,
+        "history": [], "board": [], "board_groups": {}, "error": None, "stop": False,
+        "done": False, "stop_reason": None, "tps": 0.0, "elapsed_ms": 0.0,
+        "timer": None, "step_code": None, "measure_code": None, "version": RUNNER_VERSION,
+    })
 
 
 def _redraw():

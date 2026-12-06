@@ -11,6 +11,8 @@ from .views_render import (_qv_finish_checks, _qv_finish_out, _qv_loop, _qv_post
                            _qv_restore, _qv_scene)
 
 
+from dsh_blender_runtime.kernel.result import legacy_error as _legacy_error
+
 def qc_render_views(args=None):
     t0 = time.perf_counter()
     a = _unpack_args(args)
@@ -26,8 +28,8 @@ def qc_render_views(args=None):
         _qv_post(st)
     except BaseException as e:
         import traceback
-        st["err"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:300]),
-                     "traceback": traceback.format_exc()[-2000:]}
+        st["err"] = _legacy_error("%s: %s" % (type(e).__name__, str(e)[:300]),
+                                  traceback=traceback.format_exc()[-2000:])
     finally:
         _qv_restore(st)
     _qv_finish_checks(st)

@@ -48,6 +48,7 @@ ops（走 blender_op 或 K.api('render.visualreport')）：
   · 参考图与渲染图的掩膜都来自"前景 vs 背景"启发式，照片类参考图需先抠背景（否则掩膜不可信）；
   · top_defects 的面积是**像素差**，px_per_mm 缺失时只给像素口径（mm 字段为 null）。
 """
+from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401
 import json as json
 import math
 import os
@@ -63,10 +64,6 @@ import numpy as np  # noqa: F401  # re-exported to the split visualreport module
 VISUALREPORT_VERSION = 1
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.visualreport")
-_j = _KIT.j
 
 DEFAULT_MAX_DEFECTS = 3
 MAX_VIEWS = 8
