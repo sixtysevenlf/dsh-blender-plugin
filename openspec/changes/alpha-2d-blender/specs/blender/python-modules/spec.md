@@ -143,7 +143,7 @@ The kernel SHALL provide one `dispatch(addr, op, args)` entry and one Result sha
 
 ### Requirement: The op registry is derived from Python declarations
 
-The system SHALL generate `contracts/derived/ops.json` and `contracts/derived/addresses.json` from the literal `API = api({...})` declarations and their signatures, without importing bpy. Routing, catalog, preload and parity checks MUST consume the generated projections. `modules.json` MUST be retired after the generated registry and the 2.1.1 addon ship together; no runtime reader may remain.
+The system SHALL generate `contracts/derived/ops.json` from the literal `API = api({...})` declarations, their signatures and the modules' declared Python dispatch tables, and `contracts/derived/addresses.json` only from the literal API declarations, without importing bpy. Python-backed routing, catalog, preload and parity checks MUST consume these projections. `modules.json` MUST be retired after the generated registry and the 2.1.1 addon ship together; no runtime reader may remain.
 
 #### Scenario: Generator check is deterministic
 
@@ -152,8 +152,8 @@ The system SHALL generate `contracts/derived/ops.json` and `contracts/derived/ad
 
 #### Scenario: A new op appears everywhere
 
-- **WHEN** an op is added to a module's `API` declaration and the generator runs
-- **THEN** ops.json, addresses.json, catalog projections and dispatch parity all include it
+- **WHEN** an op is added to a module's `API` declaration or its declared dispatch table and the generator runs
+- **THEN** ops.json and the catalog projections include it; addresses.json changes only for an API addition
 
 #### Scenario: modules.json is gone
 
