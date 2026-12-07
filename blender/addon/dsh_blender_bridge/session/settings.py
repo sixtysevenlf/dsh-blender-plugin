@@ -99,6 +99,8 @@ class SettingsSession(object):
         self.revision = 0
         self.applied_values = {}
         self.unchanged = []
+        self.ignored = []
+        self._update_pending = False
         self._lock = threading.RLock()
 
     def snapshot(self):
@@ -323,6 +325,8 @@ class SettingsChannel(SettingsSession):
         self.applied_values = {}
         #: 收到但值未变的键：回执仍报 applied，却不抛给主线程。
         self.unchanged = []
+        self.ignored = []
+        self._update_pending = False
         try:
             ack, pending = self.apply_payload(payload)
         except SettingsApplyError as exc:
@@ -357,73 +361,90 @@ class SettingsChannel(SettingsSession):
         Returns ``(accepted, changed_keys)``. An identical value is still
         reported ``applied`` (re-applying is a no-op, not a failure), but it is
         not queued again — the main thread would otherwise flicker the same
-        scene state on every diff.
+        scene state on every diff. An accepted update is answered even when it
+        carried only unknown or unchanged keys.
         """
         if not isinstance(settings, dict):
             return False, []
-        epoch = int(epoch or 0)
-        revision = int(revision or 0)
-        if epoch and epoch != self.epoch:
-            self.epoch = epoch
-            self.revision = 0
-        if revision and revision <= self.revision:
-            return False, []
-        self.revision = max(self.revision, revision)
-        changed = []
-        unchanged = []
-        for key, value in settings.items():
-            if key not in CONNECTION_KEYS and key not in MAIN_KEYS:
-                continue
-            if self.applied_values.get(key) == value:
-                unchanged.append(key)
-                continue
-            self.pending[key] = value
-            self.applied_values[key] = value
-            changed.append(key)
-        self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
-        return True, changed
+        with self._lock:
+            epoch = int(epoch or 0)
+            revision = int(revision or 0)
+            if epoch and epoch != self.epoch:
+                self.epoch = epoch
+                self.revision = 0
+            if revision and revision <= self.revision:
+                return False, []
+            self.revision = max(self.revision, revision)
+            changed = []
+            unchanged = []
+            for key, value in settings.items():
+                if key not in CONNECTION_KEYS and key not in MAIN_KEYS:
+                    item = {"key": key, "reason": "该构建没有 %s 的消费者" % key}
+                    if item not in self.ignored:
+                        self.ignored.append(item)
+                    continue
+                if self.applied_values.get(key) == value:
+                    unchanged.append(key)
+                    continue
+                self.pending[key] = value
+                self.applied_values[key] = value
+                changed.append(key)
+            self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
+            self._update_pending = True
+            return True, changed
 
     # -- main thread ---------------------------------------------------------
     def flush_pending(self, send=None):
-        """Apply deferred keys on the main thread and answer `settings_update_ack`."""
-        pending, self.pending = self.pending, {}
-        unchanged, self.unchanged = self.unchanged, []
-        if not pending and not unchanged:
-            return
-        if send is None:
-            send = self._send_provider() if self._send_provider else None
-            if send is None:
-                # Keep the keys for the next tick instead of dropping them: a
-                # dropped `engine` would leave doctor guessing at a stale value.
-                self.pending.update(pending)
-                self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
+        """Apply deferred keys on the main thread and answer every accepted update."""
+        with self._lock:
+            if not self._update_pending and not self.pending and not self.unchanged:
                 return
-        applied = list(unchanged)
-        failed = []
-        for key, value in pending.items():
-            ok, error = self.apply_main(key, value)
-            if ok:
-                applied.append(key)
-            else:
-                failed.append({"key": key, "error": error})
-        if self.ack is not None:
-            for key in applied:
-                if key not in self.ack["applied"]:
-                    self.ack["applied"].append(key)
-            self.ack["pending"] = [key for key in self.ack["pending"] if key not in applied]
-            for item in failed:
-                if not any(entry["key"] == item["key"] for entry in self.ack["failed"]):
-                    self.ack["failed"].append(item)
-            self.ack["loaded_versions"] = settings_manifest.loaded_versions()
-        body = {
-            "type": "settings_update_ack",
-            "applied": applied,
-            "failed": failed,
-            "settings_rev": self.revision,
-            "epoch": self.epoch,
-        }
-        if self.ack is not None:
-            body["loaded_versions"] = self.ack.get("loaded_versions") or {}
+            pending, self.pending = self.pending, {}
+            unchanged, self.unchanged = self.unchanged, []
+            ignored, self.ignored = self.ignored, []
+            self._update_pending = False
+            if send is None:
+                send = self._send_provider() if self._send_provider else None
+                if send is None:
+                    # Keep the keys for the next tick instead of dropping them: a
+                    # dropped `engine` would leave doctor guessing at a stale value.
+                    self.pending.update(pending)
+                    self.unchanged.extend(key for key in unchanged if key not in self.unchanged)
+                    self.ignored.extend(item for item in ignored if item not in self.ignored)
+                    self._update_pending = True
+                    return
+            applied = list(unchanged)
+            failed = []
+            for key, value in pending.items():
+                ok, error = self.apply_main(key, value)
+                if ok:
+                    applied.append(key)
+                else:
+                    failed.append({"key": key, "error": error})
+            if self.ack is not None:
+                for key in applied:
+                    if key not in self.ack["applied"]:
+                        self.ack["applied"].append(key)
+                for item in ignored:
+                    if item not in self.ack["ignored"]:
+                        self.ack["ignored"].append(item)
+                self.ack["pending"] = [key for key in self.ack["pending"] if key not in applied]
+                for item in failed:
+                    if not any(entry["key"] == item["key"] for entry in self.ack["failed"]):
+                        self.ack["failed"].append(item)
+                self.ack["loaded_versions"] = settings_manifest.loaded_versions()
+            body = {
+                "type": "settings_update_ack",
+                "applied": applied,
+                "pending": [key for key in self.pending],
+                "ignored": ignored,
+                "failed": failed,
+                "blocked": list((self.ack or {}).get("blocked") or []),
+                "settings_rev": self.revision,
+                "epoch": self.epoch,
+            }
+            if self.ack is not None:
+                body["loaded_versions"] = self.ack.get("loaded_versions") or {}
         try:
             send(json.dumps(body, ensure_ascii=False))
         except Exception as exc:

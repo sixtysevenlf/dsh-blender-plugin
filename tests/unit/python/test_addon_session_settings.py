@@ -599,3 +599,33 @@ def test_note_update_restarts_the_revision_series_on_a_new_epoch(tmp_path):
         assert changed == ["capture"]
         assert channel.epoch == 8
         assert channel.revision == 1
+
+
+def test_unknown_only_update_gets_a_full_ack(tmp_path):
+    channel = settings_channel.SettingsChannel()
+    sent = []
+    with _CleanSysModules():
+        assert channel.apply_handshake(_payload(_make_package(tmp_path / "pkg")), lambda text: None)
+    assert channel.note_update(7, 1, {"unknown.key": True}) == (True, [])
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert len(sent) == 1
+    ack = sent[0]
+    assert ack["type"] == "settings_update_ack"
+    assert ack["applied"] == [] and ack["pending"] == [] and ack["failed"] == []
+    assert [item["key"] for item in ack["ignored"]] == ["unknown.key"]
+    assert ack["blocked"] == [] and ack["settings_rev"] == 1 and ack["epoch"] == 7
+
+
+def test_unchanged_only_update_is_answered_once(tmp_path):
+    channel = settings_channel.SettingsChannel()
+    sent = []
+    with _CleanSysModules():
+        assert channel.apply_handshake(_payload(_make_package(tmp_path / "pkg")), lambda text: None)
+    assert channel.note_update(7, 1, {"engine": {"default": "eevee"}})[0] is True
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert channel.note_update(7, 2, {"engine": {"default": "eevee"}})[0] is True
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert [item["settings_rev"] for item in sent] == [1, 2]
+    assert sent[1]["applied"] == ["engine"]
+    for key in ("applied", "pending", "ignored", "failed", "blocked"):
+        assert key in sent[1]
