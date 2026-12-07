@@ -23,7 +23,7 @@ Both sides SHALL compute the manifest digest over raw file bytes for every `.py`
 
 ### Requirement: Module APIs are reached by address
 
-The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. The per-module kernel attributes and their `ensure*` preload helpers SHALL be removed, including the non-`_api` ones that carry module tables (`dsh_kit`, `dsh_measure`, `dsh_render_guard`); session state that is not a module table (`dsh_artifacts`) remains. An unknown address MUST name the address and its form, never a bare attribute error.
+The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports on demand and returns that module's API table. `K.api` and `dispatch` MUST use the same generated address resolver; a retired `core.*` address MUST fail with the current replacement address. The per-module kernel attributes and their `ensure*` preload helpers SHALL be removed, including the non-`_api` ones that carry module tables (`dsh_kit`, `dsh_measure`, `dsh_render_guard`); session state that is not a module table (`dsh_artifacts`) remains. An unknown address MUST name the address and its form, never a bare attribute error.
 
 #### Scenario: Caller uses a removed attribute
 
@@ -44,6 +44,11 @@ The kernel SHALL expose one accessor, `K.api("<domain>.<module>")`, that imports
 
 - **WHEN** a caller passes a bare module name, a retired `core.*` address or an `_impl` address
 - **THEN** the resolver rejects it with the accepted `<domain>.<module>` form and the nearest current address, without importing anything
+
+#### Scenario: K.api and dispatch share one resolver
+
+- **WHEN** a caller names `core.motion` through `K.api` or `dispatch`
+- **THEN** both reject it and name `animation.motion` as the current replacement
 
 ### Requirement: Implementation packages are not addresses
 

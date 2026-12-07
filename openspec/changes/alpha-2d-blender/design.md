@@ -100,7 +100,7 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 ### 5.1 Address resolver and dispatch
 
 - generated/registry.py contains DOMAINS, MODULES, NON_ADDRESSES and PACKAGE_ROOT derived from python.json and the Python declarations. python.json records each module's target domain, legacy domain and legacy module name; the generated registry uses the target domain, and --compat only reproduces the 1.3 baseline.
-- kernel/kit.py keeps the K object and K.api(addr). K.api validates the address against the generated registry, imports the public module on demand, and returns its literal API. It never returns None or a placeholder and never writes a per-module attribute.
+- kernel/kit.py keeps the K object and K.api(addr). K.api, including the kernel/boot.py and kernel/offline_bootstrap.py installers, uses the same generated address resolver as dispatch, imports the public module on demand, and returns its literal API. It never returns None or a placeholder and never writes a per-module attribute. A retired core.* address names its replacement, not only a generic unknown list.
 - kernel/dispatch.py exposes dispatch(addr, op, args). It resolves the address through the same registry, gets the module's API, and calls the op. Unknown address, non-address, _impl address or unknown op returns a Failure naming the accepted form.
 - kernel/result.py defines the success and failure constructors. kernel/errors.py owns stable codes and fixes. The 744 _j calls and the 12 bare-error JSON paths migrate domain by domain to these constructors.
 - Public modules declare one literal API = api({...}); the generator reads that form and the function signatures without importing bpy. A module without API is a helper, not an address.
@@ -131,14 +131,14 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 
 - connection/ owns the socket, framing, reconnect/backoff and one send mutex. It never touches bpy.
 - session/ owns the bounded queue (COMMAND_QUEUE_CAPACITY, default 64), the settings store and the main-thread dispatcher. Overflow returns a retryable busy Failure; stop rejects queued work.
-- dispatch/ looks up the generated command spec, validates parameters, constructs the Failure envelope and runs the pause gate before calling a handler.
+- dispatch/ looks up the generated command spec, validates parameters, constructs the Failure envelope and runs the pause gate before calling a handler. The Failure builder lives in dispatch/ or a shared protocol module; session/queue.py may import it, but dispatch must not import session merely to obtain the builder.
 - commands/ handlers receive (ctx, **params); ctx exposes pause, settings, scene and presence snapshots. No handler calls a private method on another mixin.
-- state/ owns scene/pause/presence snapshots on the main thread. ui/ reads those snapshots.
+- state/ owns scene/pause/presence snapshots on the main thread. ui/ reads those snapshots. Host consumers decide failure and pause from ok/code, not from localized text or the transitional status field alone.
 - Pause and termination are decided by Failure.code, not by localized text. presence_update is an independent additive Gateway→addon message: the Gateway sends it only to an addon that declared the capability, the addon only receives it, and presence state stays Gateway-owned.
 
 ### 5.5 Generated command and settings projections
 
-- protocol/commands.py declares each command once: name, params, gate, pause-safe, network, handler name. scripts/gen/commands.mjs emits generated/commands.py and runtime/catalog/commands.generated.ts; the hand-written command_registry.py and runtime/catalog/commands.ts shells were deleted in 9.3 and must not be recreated; the generated declaration is the only table. 6.4 uses the current generated declaration (protocol/commands.py -> generated/commands.py) and must not reintroduce command_registry.py; 7.1 extends CommandSpec with the param schema (type, required, minimum, maximum, enum) and regenerates both projections.
+- protocol/commands.py declares each command once: name, params, gate, pause-safe, network, handler name. scripts/gen/commands.mjs emits generated/commands.py and runtime/catalog/commands.generated.ts; the hand-written command_registry.py and runtime/catalog/commands.ts shells were deleted in 9.3 and must not be recreated; the generated declaration is the only table. The handler-name map is generated from or validated against that declaration, so commands/registry.py is not a second source. 6.4 uses the current generated declaration (protocol/commands.py -> generated/commands.py) and must not reintroduce command_registry.py; 7.1 extends CommandSpec with the param schema (type, required, minimum, maximum, enum) for every command that has params, including polling job keys, and regenerates both projections.
 - scripts/gen-gateway-schema.mjs emits the addon settings validator from protocol.json.settings.schema; session/settings.py calls it.
 - Counts remain 25 registered / 26 wire / protocol 13. A declaration change without regeneration fails npm run gen -- --check.
 
@@ -176,6 +176,20 @@ Acceptance: rg "modules\.json" runtime blender scripts returns only historical c
 - ops.json contains one row per Python-backed op: family, op, full name, address, signature. It includes the 17 dispatch-only rows and the API-backed qc_render help alias to the canonical render_help row (18 catalog additions in total), and keeps every non-catalog API row with catalog:false. The 15 host-only ops are catalog hostOps with a reason and never enter ops.json; aliases resolve to an existing ops.json row. addresses.json maps API declarations to module/API. An API name wins over a dispatch key; kernel dispatch checks the API table first and uses DISPATCH only as a fallback.
 - Tests: adding an API or dispatch op makes the catalog include it; removing it fails the generator/parity test; a hostOp without reason or an alias to a missing op fails; true CATALOG + ops.json parity is 239; opOrder is order-only and never decides membership.
 - No new source file.
+
+### 5.9 D residual closure
+
+- 3.2: boot/offline K.api and dispatch share one address resolver; retired core.* names the replacement.
+- 3.4: only _migration.py may mention a retired per-module name; no implementation path points at core/, including returned receipt strings.
+- 6.3: unknown-only settings revisions are acknowledged with the ignored key in settings_update_ack.ignored.
+- 6.7: host transport accepts ok=false without the legacy status and decides pause from code, not localized text.
+- 6.8: dispatch owns the Failure builder; CommandContext and state/ expose pause/settings/scene/presence snapshots; the handler map is generated or declaration-validated.
+- 7.1: every real handler parameter, including polling job keys, is declared and schema-checked; a real-handler smoke does not replace resolve_handler.
+- S-1: 3.4 deletes the dead _kit.py shim and the stale dsh_*_api kernel-module statistic; 6.3 removes the unused _check_node re-export; 6.7 removes the message-regex isPauseError or makes it code-based.
+- S-2: 6.8 strengthens test_addon_commands.py and the addon dispatch status assertions; 7.1 removes the test helper's inspect.signature parameter inference.
+- S-3: 9.4 makes the default pytest import mode collect and pass without --import-mode=importlib; 9.5 reruns the four PR jobs after 9.4.
+
+Acceptance: a checkbox count is not sufficient until all tasks are checked again; re-run npm run gate, openspec validate --strict, python -m pytest -o addopts= tests/unit/python tests/integration/python tests/contract/python -q and the four PR jobs after the fixes.
 
 ## 6. Migration slices and TDD gates
 

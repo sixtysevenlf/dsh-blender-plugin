@@ -8,12 +8,17 @@
 
 ### Requirement: The wire command surface has one declaration
 
-addon 必须（SHALL）在一份纯 Python 声明中定义每个 wire command 的名称、参数 schema、gate、pause-safety、网络需求和 handler。该声明必须（MUST）生成 25 个 registered commands 加 transport-only 的 `ping`，即 26 个 wire commands。测试、文档、TypeScript 和 addon 内不得再维护第二份手写命令表。
+addon 必须（SHALL）在一份纯 Python 声明中定义每个 wire command 的名称、参数 schema、gate、pause-safety、网络需求和 handler。该声明必须（MUST）生成 25 个 registered commands 加 transport-only 的 `ping`，即 26 个 wire commands。每个会被 dispatch 校验的 handler 参数都必须在该声明中出现；handler 需要未声明参数即构成声明错误。测试、文档、TypeScript 和 addon 内不得再维护第二份手写命令表。
 
 #### Scenario: Counts and names match the declaration
 
 - **WHEN** 读取生成的命令表
 - **THEN** registered commands 为 25、wire commands 为 26，名称与 catalog 和 behavior matrix 完全一致
+
+#### Scenario: Handler parameters are declared
+
+- **WHEN** 一个已注册命令的 handler 需要参数
+- **THEN** 声明和生成 schema 包含该参数，dispatch 可以带该参数到达 handler
 
 #### Scenario: Unknown command is rejected
 
@@ -44,6 +49,11 @@ addon 必须（SHALL）在一份纯 Python 声明中定义每个 wire command �
 - **WHEN** 参数满足 schema
 - **THEN** handler 收到校验后的值并正常返回
 
+#### Scenario: Polling job key is declared
+
+- **WHEN** host 调用 `poll_hunyuan_job_status` 的 `job_id` 或 `poll_rodin_job_status` 的模式相关键
+- **THEN** 该参数在声明和 schema 中，校验后到达真实 handler
+
 #### Scenario: Every declared parameter has a schema
 
 - **WHEN** 一个 wire command 声明了参数
@@ -70,12 +80,17 @@ addon 必须（SHALL）使用一个有声明容量的命令队列。队列满时
 
 ### Requirement: Addon failures use one envelope
 
-addon 的所有命令失败必须（SHALL）使用同一个 Failure 信封：`ok=false`、`code`、`stage`、`fix` 和 `retryable`。暂停、终止、未知命令、参数错误、队列满和内部错误必须（MUST）映射到稳定 code；不得再用本地化消息正则判断失败类型。成功回执保持现有字段。
+addon 的所有命令失败必须（SHALL）使用同一个 Failure 信封：`ok=false`、`code`、`stage`、`fix` 和 `retryable`。暂停、终止、未知命令、参数错误、队列满和内部错误必须（MUST）映射到稳定 code；不得再用本地化消息正则判断失败类型。成功回执保持现有字段。Host 消费者必须（MUST）在 `ok=false` 时判失败，即使过渡期 `status` 缺失，也不得用本地化文本判断失败类型。
 
 #### Scenario: Paused write fails with a code
 
 - **WHEN** 会话处于 pause 且命令需要写场景
 - **THEN** 回执为 Failure，code 表示暂停，未执行 bpy 写入
+
+#### Scenario: Host consumes ok=false without status
+
+- **WHEN** 失败回执带 `ok=false` 但没有过渡期 `status`
+- **THEN** host 仍走失败路径并使用 code/stage
 
 #### Scenario: Failure shape is stable
 
@@ -125,6 +140,11 @@ addon 必须（SHALL）用单一 settings store 保存会话设置，带 epoch�
 - **WHEN** host 发送 addon 不认识的键
 - **THEN** 连接成功，键出现在 `ignored`，可见行为不变
 
+#### Scenario: Unknown-only revision is acknowledged
+
+- **WHEN** 一次 settings_update 只包含未知键
+- **THEN** 恒返回一个 settings_update_ack，ignored 列出该键
+
 #### Scenario: Main-thread key is pending then applied
 
 - **WHEN** settings 包含 `engine.default` 或 `capture.shading`
@@ -151,7 +171,7 @@ connection、session 和 dispatch 线程必须（SHALL NOT）直接调用 bpy。
 
 ### Requirement: Pause is decided by Failure code
 
-addon 必须（SHALL）在 handler 前执行 pause gate，并用 Failure code 判断暂停与终止，不得依赖本地化消息正则。需要写场景的命令在 pause 时必须返回暂停 Failure 且不产生 bpy 副作用；pause-safe 和只读命令按现有规则继续运行。
+addon 必须（SHALL）在 handler 前执行 pause gate，并用 Failure code 判断暂停与终止，不得依赖本地化消息正则；host 消费者同样必须（MUST）按 code 判断 pause。需要写场景的命令在 pause 时必须返回暂停 Failure 且不产生 bpy 副作用；pause-safe 和只读命令按现有规则继续运行。
 
 #### Scenario: Paused write is blocked
 
