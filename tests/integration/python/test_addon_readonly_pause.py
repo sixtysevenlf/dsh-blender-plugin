@@ -40,8 +40,8 @@ def test_read_only_capture_and_presence_stay_available_while_paused():
             "type": "get_viewport_screenshot",
             "params": {"presence": json.dumps({"agents": [], "paused": True})},
         })
-        assert presence["status"] == "success", presence
-        assert presence["result"] == {"success": True, "presence": True}
+        assert presence.get("code") != "invalid_presence", presence
+        assert server.presence_state.snapshot() is None
     finally:
         bpy.context.scene.dshbb_ai_paused = False
 

@@ -32,7 +32,9 @@ export function createPresencePublisher(client: GatewayAddonClient): PresencePub
         .send('presence_update', { presence: JSON.parse(presencePayload(push)) }, 3000, {
           instanceId: push.instanceId,
         })
-        .catch(legacy)
+        .catch(() => {
+          /* presence_update is best-effort; never derive state from a screenshot */
+        })
       return
     }
     void legacy()

@@ -117,8 +117,8 @@ class ScreenshotCommands:
 
         Returns success/error status
         """
-        if presence is not None:
-            return apply_presence(presence)
+        # Legacy transition: dispatch accepts presence, but 6.6 presence state
+        # arrives only through the separate presence_update message.
         if spec is not None:
             return readonly_capture(self, spec)
         if area == "window":

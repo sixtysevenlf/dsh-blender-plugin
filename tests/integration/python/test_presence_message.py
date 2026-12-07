@@ -24,8 +24,12 @@ def test_presence_update_is_pause_safe_and_queued():
     )
     assert server.dispatcher.queue.qsize() == 1
     command, _send, request_id = server.dispatcher.queue.get_nowait()
-    assert command["type"] == "get_viewport_screenshot"
+    assert command["type"] == "presence_update"
     assert request_id is None
+    server.dispatcher.put((command, None, None))
+    server.running = True
+    server._drain_command_queue()
+    assert server.presence_state.snapshot() == payload
 
 
 def test_presence_capability_is_not_a_registered_command():

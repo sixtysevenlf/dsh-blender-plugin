@@ -18,6 +18,7 @@ import traceback
 import uuid
 
 from .session.queue import SessionDispatcher, failure
+from .state.presence import PresenceState
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MIN_SECONDS, next_backoff
 from .generated.commands import COMMAND_NAMES
@@ -81,6 +82,7 @@ class DSHBlenderBridgeServer:
         # not thread-safe, so registering a timer per command could silently
         # drop the callback - on Windows especially.
         self.dispatcher = SessionDispatcher()
+        self.presence_state = PresenceState()
         self._gateway_thread = None
         self._connection = None
         self._connection_lock = threading.Lock()
@@ -439,11 +441,7 @@ class DSHBlenderBridgeServer:
             return
         if message_type == "presence_update":
             payload = message.get("presence", message.get("params", {}))
-            self.dispatcher.put((
-                {"type": "get_viewport_screenshot", "params": {"presence": payload}},
-                lambda _text: None,
-                None,
-            ))
+            self.dispatcher.put(({"type": "presence_update", "presence": payload}, None, None))
             return
         if message_type == "settings_update":
             accepted, changed = self.settings.note_update(
@@ -490,6 +488,9 @@ class DSHBlenderBridgeServer:
             if item is None:
                 break
             command, send, request_id = item
+            if command.get("type") == "presence_update":
+                self.presence_state.update(command.get("presence"))
+                continue
 
             try:
                 response = self.execute_command(command)
