@@ -138,6 +138,16 @@ function parse(source) {
   )) {
     metadata[match[1]] = { d: JSON.parse('"' + match[2] + '"'), access: match[3] }
   }
+  const schemaStart = source.indexOf('PARAM_SCHEMA = {')
+  const schemaEnd = source.indexOf('\n}\n', schemaStart) + 3
+  const paramSchema =
+    schemaStart < 0 || schemaEnd < 3
+      ? {}
+      : Function(
+          '"use strict"; return (' +
+            source.slice(schemaStart + 'PARAM_SCHEMA = '.length, schemaEnd) +
+            ')',
+        )()
   const specs = callBlocks(source).map((block) => {
     const args = splitArgs(block)
     const name = String(literal(args[0]))
@@ -180,6 +190,7 @@ function parse(source) {
       network,
       d: info.d,
       access: info.access,
+      schema: paramSchema[name] || {},
     }
   })
   const pingStart = source.indexOf('PING_COMMAND = _command(')
@@ -200,6 +211,24 @@ function parse(source) {
 }
 
 const pyStr = (value) => JSON.stringify(value)
+
+function tsScalar(value) {
+  if (Array.isArray(value)) return '[' + value.map(tsScalar).join(', ') + ']'
+  if (typeof value === 'string')
+    return "'" + value.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"
+  return String(value)
+}
+
+function tsSchema(schema) {
+  const entries = Object.entries(schema || {})
+  if (!entries.length) return '{}'
+  const inner = entries.map(([name, rule]) => {
+    const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : "'" + name + "'"
+    const fields = Object.entries(rule).map(([field, value]) => field + ': ' + tsScalar(value))
+    return '      ' + key + ': { ' + fields.join(', ') + ' },'
+  })
+  return '{\n' + inner.join('\n') + '\n    }'
+}
 
 export async function render(root) {
   const raw = read(root, SOURCE)
@@ -233,6 +262,8 @@ export async function render(root) {
     pyStr(spec.d) +
     ', access=' +
     pyStr(spec.access) +
+    ', schema=' +
+    JSON.stringify(spec.schema || {}) +
     ')'
 
   const groups = ['base', 'polyhaven', 'hyper3d', 'sketchfab', 'polypizza', 'hunyuan']
@@ -323,7 +354,9 @@ export async function render(root) {
       gate +
       ",\n    access: '" +
       spec.access +
-      "',\n  },"
+      "',\n    schema: " +
+      tsSchema(spec.schema) +
+      ',\n  },'
     )
   })
   const ts = [
@@ -336,6 +369,7 @@ export async function render(root) {
     '  d: string',
     '  gate: string | null',
     "  access: 'read' | 'internal'",
+    '  schema: Record<string, unknown>',
     '}',
     '',
     'export const COMMAND_CATALOG: Record<string, CommandCatalogEntry> = {',

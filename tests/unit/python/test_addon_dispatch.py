@@ -109,3 +109,20 @@ def test_presence_parameter_is_accepted_by_dispatch():
     })
     assert out["status"] == "success"
     assert out["result"] == {"captured": True}
+
+
+def test_schema_bounds_and_enum_are_rejected_before_the_handler():
+    server = _Server()
+    low = dispatch.execute(server, {
+        "type": "get_viewport_screenshot",
+        "params": {"max_size": 0},
+    })
+    _assert_failure(low, "invalid_params")
+    assert "max_size" in low["message"]
+    enum = dispatch.execute(server, {
+        "type": "get_viewport_screenshot",
+        "params": {"format": "gif"},
+    })
+    _assert_failure(enum, "invalid_params")
+    assert "format" in enum["message"]
+    assert server.calls == []

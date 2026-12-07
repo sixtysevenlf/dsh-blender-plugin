@@ -92,7 +92,7 @@ def _load_catalog():
     # Prettier may drop the trailing semicolon after the object literal.
     block = source[start : source.index("\n}", start)]
     entries = {}
-    for match in re.finditer(r"^\s{2}([a-z0-9_]+):\s*\{([^}]*)\},?\s*$", block, re.MULTILINE):
+    for match in re.finditer(r"^\s{2}([a-z0-9_]+):\s*\{(.*?)^\s{2}\},?\s*$", block, re.MULTILINE | re.DOTALL):
         name, body = match.group(1), match.group(2)
         description = re.search(r"d:\s*'([^']*)'", body)
         gate = re.search(r"gate:\s*(null|'([a-z0-9_]+)')", body)

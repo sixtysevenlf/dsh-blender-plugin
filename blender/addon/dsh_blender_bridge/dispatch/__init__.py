@@ -60,6 +60,28 @@ def validate(command, spec, handler):
         if expected is not None and expected is not object and not isinstance(value, expected):
             return failure("invalid_params", "%s must be %s" % (name, expected.__name__),
                            stage="bpy", fix="send %s as %s" % (name, expected.__name__))
+        rule = (getattr(spec, "schema", {}) or {}).get(name)
+        if not isinstance(rule, dict):
+            continue
+        kind = rule.get("type")
+        if kind == "int" and (isinstance(value, bool) or not isinstance(value, int)):
+            return failure("invalid_params", "%s must be int" % name, stage="bpy",
+                           fix="send %s as int" % name)
+        if kind == "float" and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            return failure("invalid_params", "%s must be float" % name, stage="bpy",
+                           fix="send %s as float" % name)
+        if kind == "str" and not isinstance(value, str):
+            return failure("invalid_params", "%s must be str" % name, stage="bpy",
+                           fix="send %s as str" % name)
+        if "minimum" in rule and value < rule["minimum"]:
+            return failure("invalid_params", "%s must be >= %s" % (name, rule["minimum"]),
+                           stage="bpy", fix="raise %s to at least %s" % (name, rule["minimum"]))
+        if "maximum" in rule and value > rule["maximum"]:
+            return failure("invalid_params", "%s must be <= %s" % (name, rule["maximum"]),
+                           stage="bpy", fix="lower %s to at most %s" % (name, rule["maximum"]))
+        if rule.get("enum") and value not in rule["enum"]:
+            return failure("invalid_params", "%s must be one of %s" % (name, ", ".join(map(str, rule["enum"]))),
+                           stage="bpy", fix="send a supported %s value" % name)
     return None
 
 

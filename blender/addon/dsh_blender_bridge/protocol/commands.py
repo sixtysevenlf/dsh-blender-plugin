@@ -46,6 +46,16 @@ PAUSE_SAFE_EXTRA = frozenset({
 })
 
 
+PARAM_SCHEMA = {
+    "get_viewport_screenshot": {
+        "max_size": {"type": "int", "minimum": 1, "maximum": 8192},
+        "format": {"type": "str", "enum": ["png", "jpg", "jpeg"]},
+    },
+    "get_collections": {"limit": {"type": "int", "minimum": 1, "maximum": 10000}},
+    "send_selection_to_dsh": {"timeout": {"type": "float", "minimum": 0.1, "maximum": 600}},
+    "send_collection_to_dsh": {"timeout": {"type": "float", "minimum": 0.1, "maximum": 600}},
+}
+
 class CommandSpec(NamedTuple):
     """One wire command. handler is the DSHBlenderBridgeServer attribute name."""
 
@@ -57,6 +67,7 @@ class CommandSpec(NamedTuple):
     network: bool = False  # requires Blender's online access / an external API
     d: str = ""
     access: str = "read"
+    schema: dict = {}
 
 
 def _command(name, params=(), gate=None, pause_safe=None, handler=None, network=False,
@@ -70,6 +81,7 @@ def _command(name, params=(), gate=None, pause_safe=None, handler=None, network=
         network=network,
         d=d,
         access=access,
+        schema=dict(PARAM_SCHEMA.get(name) or {}),
     )
 
 
