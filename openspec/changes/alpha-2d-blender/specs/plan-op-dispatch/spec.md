@@ -32,6 +32,16 @@
 - **WHEN** 一个模块的字面 `API` 声明或声明的 Python dispatch 表新增 op
 - **THEN** `ops.json` 与 catalog 看到新 op；API 新增时 `addresses.json` 同步更新，dispatch-only 新增不要求新地址
 
+#### Scenario: An address requires a literal API declaration
+
+- **WHEN** `contracts/source/python.json` lists a module that is not in `target.nonAddresses` and that module has no literal `API = api({...})` declaration
+- **THEN** `addresses.json` does not contain that address; the generator fails and names the module instead of deriving an address from its name
+
+#### Scenario: Removing an API removes its address
+
+- **WHEN** a literal API key is removed from a module
+- **THEN** `addresses.json` and `shared/protocol/addresses.generated.ts` lose the address, and any route or preload that still references it fails validation
+
 #### Scenario: Non-catalog API row is preserved
 
 - **WHEN** 一个字面 API op 不在 catalog 的 opOrder 或 pythonExtras 中

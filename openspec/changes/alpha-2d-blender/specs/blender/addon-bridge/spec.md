@@ -44,6 +44,11 @@ addon 必须（SHALL）在一份纯 Python 声明中定义每个 wire command �
 - **WHEN** 参数满足 schema
 - **THEN** handler 收到校验后的值并正常返回
 
+#### Scenario: Every declared parameter has a schema
+
+- **WHEN** 一个 wire command 声明了参数
+- **THEN** 每个参数都有生成的 type/required 规则，数值和枚举参数在适用时声明 minimum/maximum/enum；类型错误的非截图参数在 handler 运行前返回 `invalid_params`
+
 ### Requirement: The session command queue is bounded
 
 addon 必须（SHALL）使用一个有声明容量的命令队列。队列满时，新命令必须（MUST）被拒绝并返回可重试的 `busy` Failure，不得静默丢弃、阻塞连接线程或无限增长。停止 addon 时，队列中尚未执行的命令必须（MUST）收到结构化终止 Failure。
@@ -95,6 +100,21 @@ Gateway 必须（SHALL）通过独立的 `presence_update` 消息把 presence �
 
 - **WHEN** 旧 host 在 `get_viewport_screenshot` 中携带 `presence` 参数
 - **THEN** addon 接受该参数但不改变 presence 状态，presence 仍只由 Gateway 的 `presence_update` 发布；该参数在旧 host 支持结束后删除
+
+#### Scenario: Presence state reaches the drawing layer
+
+- **WHEN** addon 收到合法的 `presence_update`
+- **THEN** addon state 和 `presence_draw` 的 viewport/sidebar 快照都反映新的 rows；不需要截图来应用 presence
+
+#### Scenario: Legacy presence-only screenshot stays successful
+
+- **WHEN** 旧 host 发送只带 legacy `presence` 参数、没有 filepath 的 `get_viewport_screenshot`
+- **THEN** addon 接受并忽略该参数，保持旧的 success receipt，且不改变 presence state
+
+#### Scenario: Presence update is fire-and-forget
+
+- **WHEN** Gateway 发布 `presence_update`，rows 位于 `params.presence`
+- **THEN** addon 应用它，不创建 pending requestId，也不触发 request/response 超时
 
 ### Requirement: Settings have one store and one acknowledgement
 

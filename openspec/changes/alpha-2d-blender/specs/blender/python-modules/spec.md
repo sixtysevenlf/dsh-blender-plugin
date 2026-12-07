@@ -78,6 +78,11 @@ Blender-side OS identity, distro, engine preference, capture defaults and diagno
 - **WHEN** a headless run or worker has no addon settings module
 - **THEN** `SessionFacts` supplies the same documented defaults, and no `sys.modules` entry is required
 
+#### Scenario: Facts do not scan sys.modules
+
+- **WHEN** the addon settings module is absent or monkeypatched
+- **THEN** the explicit `SessionFacts` handoff produces the same documented defaults; no `sys.modules` scan is performed and no old reverse-injected path or fact name resolves
+
 #### Scenario: Applying a session deletes nothing
 
 - **WHEN** any `settings` block is applied
