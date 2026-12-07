@@ -52,7 +52,7 @@ def test_network_commands_still_reach_handlers_when_online_access_is_on(monkeypa
         called.append(params)
         return {"assets": []}
 
-    monkeypatch.setattr(server, "_resolve_handler", lambda _name: handler)
+    monkeypatch.setattr(server, "_resolve_handler", lambda _name: handler, raising=False)
     out = server.execute_command(
         {"type": "search_polyhaven_assets", "params": {"asset_type": "models"}}
     )

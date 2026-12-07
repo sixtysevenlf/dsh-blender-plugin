@@ -34,3 +34,22 @@ def command_table():
                     continue
                 table.setdefault(name, value)
     return table
+
+
+def resolve_handler(ctx, cmd_type):
+    """Resolve a wire command against the generated declaration and gate."""
+    import bpy
+    from ..generated.commands import WIRE_SPECS, gate_property
+
+    spec = WIRE_SPECS.get(cmd_type)
+    if spec is None:
+        return None
+    gate = gate_property(spec)
+    if gate and not getattr(bpy.context.scene, gate, False):
+        return None
+    if spec.handler == "ping_response":
+        return lambda _ctx, **params: ctx.ping_response(**params)
+    handler = command_table().get(spec.handler)
+    if handler is None:
+        return None
+    return lambda _ctx, **params: handler(ctx, **params)

@@ -143,9 +143,9 @@ def _running(handshake_reply="ok", settings=None):
 
 def _wait_for_command(server, timeout=3.0):
     deadline = time.time() + timeout
-    while server.command_queue.qsize() == 0 and time.time() < deadline:
+    while server.dispatcher.qsize() == 0 and time.time() < deadline:
         time.sleep(0.01)
-    assert server.command_queue.qsize() > 0, "the Gateway frame did not reach the command queue"
+    assert server.dispatcher.qsize() > 0, "the Gateway frame did not reach the command queue"
 
 
 def _drain_and_read(gateway, server):
@@ -183,10 +183,10 @@ def test_a_frame_split_across_two_chunks_is_assembled():
         )
         gateway.client.sendall(frame[:7])
         time.sleep(0.05)
-        assert server.command_queue.qsize() == 0, "half a frame must not dispatch"
+        assert server.dispatcher.qsize() == 0, "half a frame must not dispatch"
         gateway.client.sendall(frame[7:])
         _wait_for_command(server)
-        command, _send, _request_id = server.command_queue.get_nowait()
+        command, _send, _request_id = server.dispatcher.get_nowait()
         assert command == {"type": "get_scene_info", "params": {"tag": "split"}}
 
 
@@ -199,10 +199,10 @@ def test_a_multibyte_utf8_character_split_across_chunks_does_not_crash():
         split_at = frame.index(marker) + 1
         gateway.client.sendall(frame[:split_at])
         time.sleep(0.05)
-        assert server.command_queue.qsize() == 0
+        assert server.dispatcher.qsize() == 0
         gateway.client.sendall(frame[split_at:])
         _wait_for_command(server)
-        command, _send, _request_id = server.command_queue.get_nowait()
+        command, _send, _request_id = server.dispatcher.get_nowait()
         assert command["params"]["code"] == "print('\u4e2d\u6587')"
 
 
@@ -243,7 +243,7 @@ def test_drain_wraps_an_unexpected_execute_error_in_the_shared_failure(monkeypat
     server = server_module.DSHBlenderBridgeServer()
     sent = []
     server.running = True
-    server.command_queue.put(({"type": "ping"}, sent.append, "req-drain"))
+    server.dispatcher.put(({"type": "ping"}, sent.append, "req-drain"))
     monkeypatch.setattr(
         server, "execute_command", lambda _command: (_ for _ in ()).throw(RuntimeError("drain boom"))
     )
@@ -272,7 +272,7 @@ def test_stop_rejects_pending_before_closing_the_connection():
             events.append("close")
 
     server._connection = Connection()
-    server.command_queue.put((
+    server.dispatcher.put((
         {"type": "ping"},
         lambda raw: events.append(("send", json.loads(raw))),
         "req-stop",
@@ -292,7 +292,7 @@ def test_invalid_json_does_not_dispatch_or_crash_the_server():
     with _running() as (gateway, server):
         gateway.send_text("{not json")
         time.sleep(0.1)
-        assert server.command_queue.qsize() == 0
+        assert server.dispatcher.qsize() == 0
         gateway.send_text(json.dumps({"type": "ping"}))
         assert _drain_and_read(gateway, server)["status"] == "success"
 

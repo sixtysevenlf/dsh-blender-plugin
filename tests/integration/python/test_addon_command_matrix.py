@@ -164,7 +164,7 @@ def _patched_server(monkeypatch):
             return lambda _ctx, **_kwargs: {"pong": True}
         return handler(name)
 
-    monkeypatch.setattr(server, "_resolve_handler", resolve)
+    monkeypatch.setattr(server, "_resolve_handler", resolve, raising=False)
     return server
 
 
@@ -265,7 +265,7 @@ def test_command_error_is_a_flat_error_envelope(row, monkeypatch):
     def boom(_ctx, **kwargs):
         raise RuntimeError("boom-" + row["command"])
 
-    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom)
+    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom, raising=False)
     response = server.execute_command({"type": row["command"], "params": {}})
     assert response["status"] == "error"
     assert response["code"] == "internal_error"

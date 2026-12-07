@@ -81,8 +81,8 @@ describe('addon command surface', () => {
     expect(registrySource).toContain('"hunyuan"')
     expect(COMMAND_CATALOG.ping).toBeUndefined()
     expect(COMMAND_CATALOG.get_polyhaven_asset_preview).toBeUndefined()
-    expect(serverSource).toContain('WIRE_SPECS')
-    expect(serverSource).toContain('gate_property')
+    expect(addonSource).toContain('WIRE_SPECS')
+    expect(addonSource).toContain('gate_property')
   })
 
   it('consumers read the generated projection, not a hand-written shell', () => {

@@ -17,11 +17,11 @@ server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server
 def test_two_server_contexts_do_not_share_state():
     first = server_module.DSHBlenderBridgeServer(gateway_port=1)
     second = server_module.DSHBlenderBridgeServer(gateway_port=2)
-    assert first.command_queue is not second.command_queue
+    assert first.dispatcher.queue is not second.dispatcher.queue
     assert first.settings is not second.settings
-    first.command_queue.put(("x", None, None))
-    assert first.command_queue.qsize() == 1
-    assert second.command_queue.qsize() == 0
+    first.dispatcher.put(("x", None, None))
+    assert first.dispatcher.qsize() == 1
+    assert second.dispatcher.qsize() == 0
 
 
 def test_command_table_is_external_to_the_server():

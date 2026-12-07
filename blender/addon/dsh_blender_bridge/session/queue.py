@@ -96,3 +96,22 @@ class CommandQueue:
     def qsize(self) -> int:
         with self._lock:
             return len(self._items)
+
+
+class SessionDispatcher:
+    """Per-server command queue facade; the server owns no queue itself."""
+
+    def __init__(self, capacity=DEFAULT_CAPACITY):
+        self.queue = CommandQueue(capacity=capacity)
+
+    def put(self, item):
+        return self.queue.put(item)
+
+    def get_nowait(self):
+        return self.queue.get_nowait()
+
+    def stop(self):
+        return self.queue.stop()
+
+    def qsize(self):
+        return self.queue.qsize()

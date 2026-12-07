@@ -17,6 +17,7 @@ bpy = bpy_stub.install()
 registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+from blender.addon.dsh_blender_bridge.commands.registry import resolve_handler
 
 
 def test_command_counts_are_frozen():
@@ -49,8 +50,8 @@ def test_dispatch_table_is_derived_from_the_registry():
         setattr(scene, gate, True)
     try:
         for spec in registry.WIRE_COMMANDS:
-            assert server._resolve_handler(spec.name) is not None, spec.name
-        assert server._resolve_handler("not_a_command") is None
+            assert resolve_handler(server, spec.name) is not None, spec.name
+        assert resolve_handler(server, "not_a_command") is None
     finally:
         for gate, value in previous.items():
             setattr(scene, gate, value)

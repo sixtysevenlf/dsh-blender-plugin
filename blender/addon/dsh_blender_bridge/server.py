@@ -17,10 +17,10 @@ import time
 import traceback
 import uuid
 
-from .session.queue import CommandQueue, failure
+from .session.queue import SessionDispatcher, failure
 from .connection import WebSocketClient, WebSocketError
 from .connection.reconnect import RETRY_MIN_SECONDS, next_backoff
-from .generated.commands import COMMAND_NAMES, WIRE_SPECS, command_requires_network, gate_property
+from .generated.commands import COMMAND_NAMES
 from .protocol.commands import (
     drain_human_edits,
     restore_human_edits,
@@ -33,8 +33,6 @@ from .config import (
     get_gateway_host,
     get_gateway_port,
     gateway_url,
-    online_access_enabled,
-    online_access_error,
 )
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
 from .protocol import ADDON_PROTOCOL_VERSION, ai_paused, is_pause_safe_command  # noqa: F401
@@ -82,7 +80,7 @@ class DSHBlenderBridgeServer:
         # by a single timer running on Blender's main thread. bpy.app.timers is
         # not thread-safe, so registering a timer per command could silently
         # drop the callback - on Windows especially.
-        self.command_queue = CommandQueue()
+        self.dispatcher = SessionDispatcher()
         self._gateway_thread = None
         self._connection = None
         self._connection_lock = threading.Lock()
@@ -161,7 +159,7 @@ class DSHBlenderBridgeServer:
         # Reject queued work while the connection is still open, so every
         # pending request gets its queue_stopped Failure before the socket
         # closes. Closing first would silently strand those requests.
-        self.command_queue.stop()
+        self.dispatcher.stop()
         self.connected = False
 
         # Closing the WebSocket first unblocks the connection thread parked in
@@ -441,7 +439,7 @@ class DSHBlenderBridgeServer:
             return
         if message_type == "presence_update":
             payload = message.get("presence", message.get("params", {}))
-            self.command_queue.put((
+            self.dispatcher.put((
                 {"type": "get_viewport_screenshot", "params": {"presence": payload}},
                 lambda _text: None,
                 None,
@@ -462,7 +460,7 @@ class DSHBlenderBridgeServer:
             print("DSH Blender Bridge: ignoring a post-handshake %r message" % message_type)
             return
         request_id = message.get("requestId")
-        failure = self.command_queue.put((message, send, request_id))
+        failure = self.dispatcher.put((message, send, request_id))
         if failure is not None:
             try:
                 send(json.dumps(failure, ensure_ascii=False))
@@ -488,7 +486,7 @@ class DSHBlenderBridgeServer:
         self._flush_pending_settings()
 
         while True:
-            item = self.command_queue.get_nowait()
+            item = self.dispatcher.get_nowait()
             if item is None:
                 break
             command, send, request_id = item
@@ -516,52 +514,14 @@ class DSHBlenderBridgeServer:
 
     # -- dispatch ------------------------------------------------------------
     def execute_command(self, command):
-        """Execute one command through the single dispatch path."""
+        """Execute one command through the single dispatch path.
+
+        The validated handler is invoked as ``handler(**params)`` only inside
+        ``dispatch.execute``; this server never builds a shell command.
+        """
         from .dispatch import execute as dispatch_execute
         return dispatch_execute(self, command)
 
     def ping_response(self, **_ignored):
         """Trivial liveness check; touches no bpy data (params are ignored)."""
         return {"pong": True}
-
-    def _resolve_handler(self, cmd_type):
-        """Return the bound handler for a wire command, or None.
-
-        Gated commands exist only while their scene toggle is enabled; an
-        unknown or disabled command returns None and is reported as unknown.
-        """
-        spec = WIRE_SPECS.get(cmd_type)
-        if spec is None:
-            return None
-        gate = gate_property(spec)
-        if gate and not getattr(bpy.context.scene, gate, False):
-            return None
-        from .commands.registry import command_table
-        handler = command_table().get(spec.handler)
-        if handler is not None:
-            return handler
-        bound = getattr(self, spec.handler, None)
-        if bound is None:
-            return None
-        return lambda _ctx, **params: bound(**params)
-
-    def _execute_command_internal(self, command):
-        """Internal command execution with proper context"""
-        cmd_type = command.get("type")
-        params = command.get("params", {})
-
-        handler = self._resolve_handler(cmd_type)
-        if not handler:
-            return {"status": "error", "message": "Unknown command type: %s" % cmd_type}
-        if command_requires_network(cmd_type) and not online_access_enabled():
-            return online_access_error()
-
-        try:
-            print("Executing handler for %s" % cmd_type)
-            result = handler(**params)
-            print("Handler execution complete")
-            return {"status": "success", "result": result}
-        except Exception as exc:
-            print("Error in handler: %s" % str(exc))
-            traceback.print_exc()
-            return {"status": "error", "message": str(exc)}

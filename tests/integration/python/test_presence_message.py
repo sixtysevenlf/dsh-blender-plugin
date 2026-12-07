@@ -22,8 +22,8 @@ def test_presence_update_is_pause_safe_and_queued():
         '{"type":"presence_update","presence":%s}' % __import__("json").dumps(payload),
         lambda _text: None,
     )
-    assert server.command_queue.qsize() == 1
-    command, _send, request_id = server.command_queue.get_nowait()
+    assert server.dispatcher.queue.qsize() == 1
+    command, _send, request_id = server.dispatcher.queue.get_nowait()
     assert command["type"] == "get_viewport_screenshot"
     assert request_id is None
 

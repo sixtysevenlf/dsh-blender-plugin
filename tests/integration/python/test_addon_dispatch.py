@@ -57,7 +57,7 @@ def _server(monkeypatch):
             return lambda _ctx, **_kwargs: {"pong": True}
         return handler(name)
 
-    monkeypatch.setattr(server, "_resolve_handler", resolve)
+    monkeypatch.setattr(server, "_resolve_handler", resolve, raising=False)
     return server
 
 
@@ -94,7 +94,7 @@ def test_unknown_command_and_handler_exception_shapes(monkeypatch):
     def boom(_ctx, **_kwargs):
         raise RuntimeError("handler boom")
 
-    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom)
+    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom, raising=False)
     failed = server.execute_command({"type": "execute_code", "params": {}})
     assert failed["status"] == "error"
     assert failed["code"] == "internal_error"

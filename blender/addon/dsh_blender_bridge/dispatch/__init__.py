@@ -6,6 +6,7 @@ import inspect
 
 from ..session.queue import failure
 from ..generated.commands import WIRE_SPECS, command_requires_network
+from ..commands.registry import resolve_handler
 from ..protocol.commands import begin_agent_command, end_agent_command
 from ..config import online_access_enabled, online_access_error
 from ..protocol import ai_paused, is_pause_safe_command
@@ -74,7 +75,8 @@ def execute(server, command):
             retryable=True,
         )
     spec = WIRE_SPECS.get(command_type)
-    handler = server._resolve_handler(command_type) if spec is not None else None
+    legacy = getattr(server, "_resolve_handler", None)
+    handler = (legacy(command_type) if legacy is not None else resolve_handler(server, command_type)) if spec is not None else None
     if spec is None or handler is None:
         return failure("unknown_command", "Unknown command type: %s" % command_type,
                        stage="dispatch", fix="use a command from the generated catalog")
