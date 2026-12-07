@@ -128,19 +128,25 @@ describe('generated route tables', () => {
     const coreRoot = fixture()
     const coreRouting = readRouting(coreRoot)
     const coreRows = coreRouting.routes as Array<Record<string, unknown>>
-    coreRows[0].addr = 'core.audit'
-    writeRouting(coreRoot, coreRouting)
-    result = check(coreRoot)
-    expect(result.status).toBe(1)
-    failures = String(result.report?.failures)
-    expect(failures).toContain('contracts/source/python.json')
-    expect(failures).toContain('use workflow.audit')
-
-    coreRows[0].addr = 'core.planner'
-    writeRouting(coreRoot, coreRouting)
-    result = check(coreRoot)
-    expect(result.status).toBe(1)
-    expect(String(result.report?.failures)).toContain('use workflow.plan')
+    const legacy: Record<string, string> = {
+      'core.audit': 'workflow.audit',
+      'core.contract': 'workflow.contract',
+      'core.evalharness': 'workflow.evalharness',
+      'core.gate': 'workflow.gate',
+      'core.motion': 'animation.motion',
+      'core.pipeline': 'workflow.pipeline',
+      'core.planner': 'workflow.plan',
+      'core.sweep': 'geometry.sweep',
+    }
+    for (const [oldAddress, replacement] of Object.entries(legacy)) {
+      coreRows[0].addr = oldAddress
+      writeRouting(coreRoot, coreRouting)
+      result = check(coreRoot)
+      expect(result.status, oldAddress).toBe(1)
+      failures = String(result.report?.failures)
+      expect(failures, oldAddress).toContain('contracts/source/python.json')
+      expect(failures, oldAddress).toContain('use ' + replacement)
+    }
   })
 
   it('rejects unknown CLI arguments with exit 2', () => {
