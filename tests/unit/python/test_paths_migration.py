@@ -157,7 +157,7 @@ def test_blockout_path_branches_use_k_paths(kernel_with_paths, tmp_path):
     mapped = str(tmp_path / "mapped")
     blockout = importlib.import_module("dsh_blender_runtime.geometry.blockout.common")
     blockout._K = K
-    K.paths.win_path = lambda p: mapped if p.startswith("/") else p
+    K.paths.win_path = lambda p: mapped if p.startswith("/mnt/") else p
     assert blockout._win("/mnt/d/part.obj") == mapped
     assert blockout._root_outdir(None) == K.paths.out_dir
     assert blockout._root_outdir("/mnt/d/out") == mapped
@@ -168,7 +168,7 @@ def test_visualreport_path_branches_use_k_paths(kernel_with_paths, tmp_path):
     mapped = str(tmp_path / "mapped")
     visualreport = importlib.import_module("dsh_blender_runtime.render.visualreport.common")
     visualreport._K = K
-    K.paths.win_path = lambda p: mapped if p.startswith("/") else p
+    K.paths.win_path = lambda p: mapped if p.startswith("/mnt/") else p
     assert visualreport._win("/mnt/d/ref.png") == mapped
     assert visualreport._root_outdir(None) == K.paths.out_dir
     assert visualreport._root_outdir("/mnt/d/out") == mapped
