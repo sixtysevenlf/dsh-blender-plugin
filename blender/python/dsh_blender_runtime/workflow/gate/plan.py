@@ -15,8 +15,8 @@ def _load_spec(spec=None, spec_path=None, preset=None):
     if spec_path:
         p = str(spec_path)
         _k = _kernel()
-        if p.startswith("/"):
-            wsl = _k.win_path(p) if _k is not None else p
+        if p.startswith("/") and _k is not None:
+            wsl = _k.paths.win_path(p)
         else:
             wsl = p
         if not os.path.exists(wsl):
@@ -355,7 +355,7 @@ def gate_plan(spec=None, spec_path=None, preset=None):
                      "reads": _expr_names(g["pass_if"]), "note": g["note"],
                      "skip_if_missing": g["skip_if_missing"] or None,
                      "degrade_if": g["degrade_if"] or None, "echo": g["echo"] or None,
-                     "module": OP_MAP[g["op"]][0].replace("dsh_", "").replace("_api", "")})
+                     "module": OP_MAP[g["op"]][0].rsplit(".", 1)[-1]})
     return _dump({"ok": True, "name": sp["name"], "units": sp["units"], "tolerance_mm": sp["tolerance_mm"],
                "spec_source": src, "spec_md5": md5, "gate_count": len(rows), "gates": rows,
                "presets": sorted(PRESETS),

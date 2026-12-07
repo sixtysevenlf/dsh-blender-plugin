@@ -9,6 +9,7 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+dispatch = importlib.import_module("blender.addon.dsh_blender_bridge.dispatch")
 registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
 
@@ -52,7 +53,7 @@ def test_network_commands_still_reach_handlers_when_online_access_is_on(monkeypa
         called.append(params)
         return {"assets": []}
 
-    monkeypatch.setattr(server, "_resolve_handler", lambda _name: handler, raising=False)
+    monkeypatch.setattr(dispatch, "resolve_handler", lambda _ctx, _name: handler)
     out = server.execute_command(
         {"type": "search_polyhaven_assets", "params": {"asset_type": "models"}}
     )

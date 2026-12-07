@@ -72,7 +72,7 @@ def _dv_now():
 
 def _dv_win(path):
     K = _dv_kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return K.paths.win_path(path)
         except Exception:

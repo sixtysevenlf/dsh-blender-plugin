@@ -125,11 +125,11 @@ def _bool(v, what="参数", default=False):
 
 def _win(p):
     s = str(p)
-    try:
-        if s.startswith("/") and _K is not None and hasattr(_K, "win_path"):
-            return _K.win_path(s)
-    except Exception:
-        pass
+    if s.startswith("/") and _K is not None:
+        try:
+            return _K.paths.win_path(s)
+        except Exception:
+            pass
     return s
 
 
@@ -150,7 +150,13 @@ def _root_outdir(raw):
         except Exception as e:
             raise ValueError("out_dir 建不出来：%s（%s）" % (p, str(e)[:120]))
         return p
-    base = getattr(_K, "out_dir", None) or getattr(_K, "workdir", None) or os.path.join(os.path.expanduser("~"), "dsh_out")
+    base = ""
+    if _K is not None:
+        try:
+            base = _K.paths.out_dir or _K.paths.workdir or ""
+        except Exception:
+            base = ""
+    base = base or os.path.join(os.path.expanduser("~"), "dsh_out")
     base = _norm_path(base)
     try:
         os.makedirs(base, exist_ok=True)

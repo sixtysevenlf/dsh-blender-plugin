@@ -25,6 +25,14 @@ export class GatewayAddonClient {
   ): Promise<unknown> {
     return this.gateway.send(type, params, timeoutMs, { instanceId: opts.instanceId })
   }
+  /** Fire-and-forget frame (no requestId and no timeout). */
+  notify(
+    type: string,
+    params: Record<string, unknown> = {},
+    opts: { instanceId?: string } = {},
+  ): boolean {
+    return this.gateway.notify(type, params, { instanceId: opts.instanceId })
+  }
   close(): void {
     this.gateway.close()
   }

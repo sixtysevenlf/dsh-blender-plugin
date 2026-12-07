@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """渲染引擎标识的唯一解析点（4.x/5.x 的 EEVEE 改名只在这里处理）。
 
-四个调用点（`core/perf.py`、`core/worker.py`、`render/qc_render_impl/rig.py` 与
-宿主 `runtime/core/queue/job-args.ts` 的 `EEVEE_ENGINE_EXPR`）读同一份规则：
+四个调用点（`render/perf.py`、`kernel/worker.py`、`render/view/matrices.py` 与
+宿主 `runtime/services/jobs/executors/args.ts` 的 `EEVEE_ENGINE_EXPR`）读同一份规则：
 4.2–4.9 的标识是 ``BLENDER_EEVEE_NEXT``，5.0 起改回 ``BLENDER_EEVEE``；写错名字
 时 Blender 抛 TypeError，旧代码在 `except` 里吞掉，光追/采样静默丢失。
 
@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 #: 可接受的偏好值；``""`` = 保留场景引擎（不写 ``scene.render.engine``）。
 ENGINE_CHOICES = ("", "eevee", "cycles", "workbench")

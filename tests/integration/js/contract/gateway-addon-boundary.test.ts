@@ -20,7 +20,9 @@ describe('3.1 addon Gateway boundary', () => {
     expect(source).not.toMatch(/\bsocket\.socket\s*\(/)
     expect(source).not.toMatch(/\.bind\s*\(/)
     expect(source).not.toMatch(/\.listen\s*\(/)
-    expect(source).not.toMatch(/\.accept\s*\(/)
+    // A socket accept takes no arguments; `dispatcher.accept(text, send)` is a
+    // queue hand-off, not an inbound listener.
+    expect(source).not.toMatch(/\.accept\s*\(\s*\)/)
     expect(source).not.toContain('SO_REUSEADDR')
   })
 

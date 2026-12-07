@@ -107,7 +107,7 @@ def _gif_lzw(min_code, data, expected):
 def _wp(path):
     """路径归一化（WSL→Windows / 反斜杠 UNC），Blender 侧 open() 才能用。"""
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return K.paths.win_path(path)
         except Exception:

@@ -15,8 +15,7 @@ API 挂 K.api('render.montage')；qc_render_views 的 args.sheet=N 会自动调�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import bpy
 import hashlib
 import json
@@ -66,7 +65,7 @@ def _kernel():
 
 def _win(path):
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return K.paths.win_path(path)
         except Exception:

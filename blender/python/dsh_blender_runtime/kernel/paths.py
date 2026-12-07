@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """Host/Blender path facts, now owned by ``K.paths``.
 
-`K.win_path` / `K.wsl_path` / `K.blend_path` / `K.run` / `K.stage` / `K.progress`
-都是这里的函数：旧版把这段 Python 拼进 `KERNEL_BOOTSTRAP`（`runtime/paths.ts`
-里的 `PATH_HELPERS`，135 行字符串），现在它是真实模块，宿主只下发事实。
+`K.paths.win_path` / `K.paths.wsl_path` / `K.paths.blend_path` / `K.paths.run` /
+`K.paths.stage` / `K.paths.progress` 都是这里的函数：旧版把这段 Python 拼进
+`KERNEL_BOOTSTRAP`（`runtime/paths.ts` 里的 `PATH_HELPERS`，135 行字符串），
+现在它是真实模块，挂在 `K.paths` 上，宿主只下发事实。
 
 事实来源按优先级：
 1. 会话记录 —— add-on 在握手时应用的 `settings.env`（由 add-on 写入 `SessionFacts`）；
@@ -180,7 +181,8 @@ def stage(path, sub="stage"):
         return info
     try:
         if src.startswith(chr(92) * 2):
-            base = str(getattr(_kernel(), "out_dir", "") or "")
+            k = _kernel()
+            base = str(k.paths.out_dir or "") if k is not None else ""
             d = os.path.join(base, str(sub))
             os.makedirs(d, exist_ok=True)
             dst = os.path.join(d, os.path.basename(src))
@@ -282,7 +284,12 @@ def stage_emit(name, **extra):
 
 
 class Paths:
-    """The single object behind ``K.paths``."""
+    """The single object behind ``K.paths``.
+
+    ``render_flag_win`` is filled by the render-guard engine script for the one
+    execute_code round-trip that needs the handshake flag file; it is empty when
+    no engine injected one.
+    """
 
     def __init__(self, K=None, env=None, out_dir=None, runtime_dir=None):
         self._K = K
@@ -290,6 +297,7 @@ class Paths:
         self.out_dir = out_dir if out_dir is not None else ""
         self.runtime_dir = runtime_dir if runtime_dir is not None else ""
         self.workdir = self.out_dir
+        self.render_flag_win = ""
 
     def _call(self, fn, *args, **kwargs):
         previous = dict(_ENV)

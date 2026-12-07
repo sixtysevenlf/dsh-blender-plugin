@@ -22,8 +22,7 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import json
 import math
 import os
@@ -119,7 +118,7 @@ def _win(p):
     if not s or not s.startswith("/"):
         return s
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return str(K.paths.win_path(s))
         except Exception:

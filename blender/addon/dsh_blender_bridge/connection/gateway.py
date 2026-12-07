@@ -1,0 +1,254 @@
+"""Add-on -> Gateway connection lifecycle (6.5).
+
+Owns the WebSocket thread, handshake exchange, reconnect/backoff and the send
+path. It receives explicit ports (settings channel + message callback), never
+the bridge server: the main thread keeps the queue and dispatch, this module
+keeps the wire.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import traceback
+
+from . import WebSocketClient, WebSocketError
+from .reconnect import RETRY_MIN_SECONDS, next_backoff
+from ..gateway_schema import ADDON_WS_PATH
+
+HANDSHAKE_TIMEOUT_SECONDS = 5.0
+RECV_POLL_SECONDS = 1.0
+HANDSHAKE_MESSAGE_TYPES = frozenset({"handshake_ok", "handshake_error"})
+
+
+class GatewayConnection:
+    """The background half of the add-on; no bpy import is needed here."""
+
+    def __init__(
+        self,
+        *,
+        host,
+        port,
+        instance_id,
+        session_kind,
+        version,
+        protocol,
+        capabilities,
+        settings,
+        on_message,
+        on_connected=None,
+        on_handshake_error=None,
+        project_getter=None,
+        path=ADDON_WS_PATH,
+        handshake_timeout=HANDSHAKE_TIMEOUT_SECONDS,
+        receive_timeout=RECV_POLL_SECONDS,
+        retry_min=RETRY_MIN_SECONDS,
+        client_factory=WebSocketClient,
+    ):
+        self.host = host
+        self.port = int(port)
+        self.instance_id = instance_id
+        self.session_kind = session_kind
+        self.version = version
+        self.protocol = protocol
+        self.capabilities = tuple(capabilities)
+        self.settings = settings
+        self.on_message = on_message
+        self.on_connected = on_connected
+        self.on_handshake_error = on_handshake_error
+        self.project_getter = project_getter or (lambda: "")
+        self.path = path
+        self.handshake_timeout = handshake_timeout
+        self.receive_timeout = receive_timeout
+        self.retry_min = retry_min
+        self.client_factory = client_factory
+
+        self.running = False
+        self.connected = False
+        self.handshake_error = ""
+        self._thread = None
+        self._connection = None
+        self._lock = threading.Lock()
+        self._settings_thread = None
+
+    # -- lifecycle (main thread) -------------------------------------------
+    def start(self):
+        if self.running:
+            return
+        self.running = True
+        self.handshake_error = ""
+        self._thread = threading.Thread(
+            target=self._gateway_loop, name="DSHBB-Gateway", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self.running = False
+        self.connected = False
+        with self._lock:
+            connection, self._connection = self._connection, None
+        if connection is not None:
+            # Unblock recv_text() so the join below cannot wait for a timeout.
+            try:
+                connection.close()
+            except Exception:
+                pass
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            try:
+                if thread.is_alive():
+                    thread.join(timeout=2.0)
+            except Exception:
+                pass
+
+    # -- send path ---------------------------------------------------------
+    def send_text(self, text):
+        """Write one frame; False when the Gateway is not connected."""
+        with self._lock:
+            connection = self._connection
+        if connection is None or not self.connected:
+            return False
+        connection.send_text(text)
+        return True
+
+    def send_json(self, payload):
+        return self.send_text(json.dumps(payload, ensure_ascii=False))
+
+    def current_sender(self):
+        """The live send callable, or None (for SettingsChannel.flush_pending)."""
+        with self._lock:
+            connection = self._connection
+        if connection is None or not self.connected:
+            return None
+        return connection.send_text
+
+    # -- connection thread -------------------------------------------------
+    def _gateway_loop(self):
+        backoff = self.retry_min
+        while self.running:
+            connection = None
+            try:
+                connection = self.client_factory(self.host, self.port, path=self.path)
+                connection.connect(timeout=self.handshake_timeout)
+                with self._lock:
+                    self._connection = connection
+                self._send_handshake(connection)
+                settings_payload = self._await_handshake(connection)
+
+                self.connected = True
+                self.handshake_error = ""
+                # A new connection may belong to a restarted Gateway whose
+                # session mirror is empty; force one pause snapshot on the next
+                # main-thread tick.
+                if self.on_connected is not None:
+                    self.on_connected()
+                backoff = self.retry_min
+                print("DSH Blender Bridge connected to the DSH Gateway (instance %s)"
+                      % self.instance_id)
+                # Applying the settings (hashing the tree) must not block the read
+                # loop: the Gateway pings every 15 s and drops an add-on silent for
+                # 45 s, and a cold \wsl$ tree can take far longer than that. The
+                # worker answers with `settings_ack`; until it lands the host does
+                # not register the instance, so no command can arrive meanwhile.
+                if isinstance(settings_payload, dict):
+                    self._settings_thread = threading.Thread(
+                        target=self._apply_handshake_settings_async,
+                        args=(settings_payload, connection),
+                        name="dsh-settings-apply",
+                        daemon=True,
+                    )
+                    self._settings_thread.start()
+                self._serve(connection)
+            except WebSocketError as exc:
+                print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
+            except OSError as exc:
+                print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
+            except Exception as exc:
+                traceback.print_exc()
+                print("DSH Blender Bridge: unexpected Gateway connection error: %s" % str(exc))
+            finally:
+                self.connected = False
+                with self._lock:
+                    if self._connection is connection:
+                        self._connection = None
+                if connection is not None:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
+
+            if not self.running:
+                break
+            time.sleep(backoff)
+            backoff = next_backoff(backoff)
+
+    def _send_handshake(self, connection):
+        handshake = {
+            "type": "handshake",
+            "instanceId": self.instance_id,
+            "kind": self.session_kind,
+            "version": self.version,
+            "protocol": self.protocol,
+            "project": self.project_getter(),
+            "capabilities": sorted(set(self.capabilities) | {"presence_update"}),
+        }
+        connection.send_text(json.dumps(handshake, ensure_ascii=False))
+
+    def _apply_handshake_settings_async(self, payload, connection):
+        """Apply the payload off the read loop, then answer `settings_ack`."""
+        try:
+            sent = self.settings.apply_handshake(payload, connection.send_text)
+        except Exception as exc:  # never kill the process from a worker thread
+            traceback.print_exc()
+            print("DSH Blender Bridge: applying handshake settings failed: %s" % str(exc))
+            sent = False
+        if not sent:
+            # The host waits for the ack; without it the instance can never be
+            # registered, so drop the link and let the loop redial.
+            try:
+                connection.close()
+            except Exception:
+                pass
+
+    def _await_handshake(self, connection):
+        """Read the Gateway's first frame; return the settings payload, if any."""
+        raw = connection.recv_text(timeout=self.handshake_timeout)
+        if raw is None:
+            raise WebSocketError("Gateway closed the connection before the handshake reply")
+        try:
+            message = json.loads(raw)
+        except ValueError as exc:
+            raise WebSocketError(
+                "Gateway sent an unreadable handshake reply: %s" % raw[:200]) from exc
+        if not isinstance(message, dict):
+            raise WebSocketError("Gateway handshake reply must be a JSON object")
+        message_type = message.get("type")
+        if message_type == "handshake_ok":
+            settings_payload = message.get("settings")
+            if not isinstance(settings_payload, dict):
+                print("DSH Blender Bridge: handshake_ok carried no settings payload")
+                return None
+            return settings_payload
+        if message_type == "handshake_error":
+            detail = message.get("message") or message.get("code") or "unknown handshake error"
+            fix = message.get("fix") or ""
+            self.handshake_error = str(detail)
+            if self.on_handshake_error is not None:
+                self.on_handshake_error(self.handshake_error, str(fix))
+            print("DSH Blender Bridge: Gateway rejected the handshake: %s" % str(detail))
+            if fix:
+                print("DSH Blender Bridge: fix: %s" % str(fix))
+            raise WebSocketError("Gateway rejected the handshake: %s" % str(detail))
+        raise WebSocketError(
+            "Gateway sent an unexpected handshake reply type: %r" % message_type)
+
+    def _serve(self, connection):
+        while self.running:
+            try:
+                text = connection.recv_text(timeout=self.receive_timeout)
+            except TimeoutError:
+                continue
+            if text is None:
+                print("DSH Blender Bridge: Gateway closed the connection")
+                return
+            self.on_message(text, connection.send_text)

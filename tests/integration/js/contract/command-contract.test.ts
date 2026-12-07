@@ -28,7 +28,7 @@ function readTree(dir: string): string {
 const addonSource = readTree(addonDir)
 const registrySource = readAddon('generated', 'commands.py')
 const protocolSource = readAddon('protocol', '__init__.py')
-const serverSource = readAddon('server.py')
+const dispatchSource = readAddon('dispatch', '__init__.py')
 const schemaSource = readAddon('gateway_schema.py')
 const coreInfo = readAddon('commands', 'core', '__init__.py')
 
@@ -132,7 +132,8 @@ describe('addon command surface', () => {
     expect(registrySource).toContain('PAUSE_SAFE_EXTRA')
     expect(registrySource).toContain('"ping"')
     expect(protocolSource).toContain('if cmd.startswith("get_"):')
-    expect(serverSource).toContain('is_pause_safe_command')
+    // 6.5: the pause gate lives on the single dispatch path, not in server.py.
+    expect(dispatchSource).toContain('is_pause_safe_command')
   })
 
   it('advertises protocol 13 with capabilities derived from the command registry', () => {

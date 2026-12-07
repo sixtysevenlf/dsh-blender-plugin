@@ -1,8 +1,11 @@
-"""6.4: one dispatch path for every add-on command (no bpy at import time)."""
+"""6.4/7.1: one dispatch path for every add-on command (no bpy at import time).
+
+Validation consumes the generated declaration's schema only. Nothing here
+inspects a handler signature: the declaration already says what is required,
+which type a parameter has and which bounds/enums apply.
+"""
 
 from __future__ import annotations
-
-import inspect
 
 from ..session.queue import failure
 from ..generated.commands import WIRE_SPECS, command_requires_network
@@ -12,29 +15,33 @@ from ..config import online_access_enabled, online_access_error
 from ..protocol import ai_paused, is_pause_safe_command
 
 
-def _expected_type(handler, name):
-    try:
-        parameter = inspect.signature(handler).parameters[name]
-    except (KeyError, TypeError, ValueError):
-        return None
-    annotation = parameter.annotation
-    if annotation in (bool, int, float, str):
-        return annotation
-    if parameter.default is inspect.Parameter.empty:
-        return object  # required, but no type constraint
-    default = parameter.default
-    if isinstance(default, bool):
-        return bool
-    if isinstance(default, int):
-        return int
-    if isinstance(default, float):
-        return float
-    if isinstance(default, str):
-        return str
-    return None
+def _type_names(kind):
+    if isinstance(kind, (list, tuple)):
+        return "/".join(str(item) for item in kind)
+    return str(kind)
 
 
-def validate(command, spec, handler):
+def _matches(value, kind):
+    if kind in (None, "any"):
+        return True
+    if isinstance(kind, (list, tuple)):
+        return any(_matches(value, item) for item in kind)
+    if kind == "bool":
+        return isinstance(value, bool)
+    if kind == "int":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind == "float":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == "str":
+        return isinstance(value, str)
+    if kind == "object":
+        return isinstance(value, dict)
+    # An unknown declaration type must not invent a constraint.
+    return True
+
+
+def validate(command, spec):
+    """Validate params against the generated schema; return a Failure or None."""
     params = command.get("params", {})
     if params is None:
         params = {}
@@ -45,47 +52,44 @@ def validate(command, spec, handler):
     if unknown:
         return failure("invalid_params", "unknown parameter(s): %s" % ", ".join(unknown),
                        stage="bpy", fix="remove the unknown parameter(s) and retry")
+    schema = getattr(spec, "schema", {}) or {}
     for name in spec.params:
+        rule = schema.get(name)
+        if not isinstance(rule, dict):
+            # The declaration owns the parameter list; a missing rule is a stale
+            # declaration caught by the generator, never guessed here.
+            continue
         if name not in params:
-            try:
-                parameter = inspect.signature(handler).parameters[name]
-            except (KeyError, TypeError, ValueError):
-                continue
-            if parameter.default is inspect.Parameter.empty:
+            if rule.get("required"):
                 return failure("invalid_params", "missing required parameter: %s" % name,
                                stage="bpy", fix="add %s to params and retry" % name)
             continue
-        expected = _expected_type(handler, name)
         value = params[name]
-        if expected is not None and expected is not object and not isinstance(value, expected):
-            return failure("invalid_params", "%s must be %s" % (name, expected.__name__),
-                           stage="bpy", fix="send %s as %s" % (name, expected.__name__))
-        rule = (getattr(spec, "schema", {}) or {}).get(name)
-        if not isinstance(rule, dict):
-            continue
         kind = rule.get("type")
-        if kind == "int" and (isinstance(value, bool) or not isinstance(value, int)):
-            return failure("invalid_params", "%s must be int" % name, stage="bpy",
-                           fix="send %s as int" % name)
-        if kind == "float" and (isinstance(value, bool) or not isinstance(value, (int, float))):
-            return failure("invalid_params", "%s must be float" % name, stage="bpy",
-                           fix="send %s as float" % name)
-        if kind == "str" and not isinstance(value, str):
-            return failure("invalid_params", "%s must be str" % name, stage="bpy",
-                           fix="send %s as str" % name)
-        if "minimum" in rule and value < rule["minimum"]:
-            return failure("invalid_params", "%s must be >= %s" % (name, rule["minimum"]),
-                           stage="bpy", fix="raise %s to at least %s" % (name, rule["minimum"]))
-        if "maximum" in rule and value > rule["maximum"]:
-            return failure("invalid_params", "%s must be <= %s" % (name, rule["maximum"]),
-                           stage="bpy", fix="lower %s to at most %s" % (name, rule["maximum"]))
+        if not _matches(value, kind):
+            expected = _type_names(kind)
+            return failure("invalid_params", "%s must be %s" % (name, expected),
+                           stage="bpy", fix="send %s as %s" % (name, expected))
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if "minimum" in rule and value < rule["minimum"]:
+                return failure("invalid_params", "%s must be >= %s" % (name, rule["minimum"]),
+                               stage="bpy",
+                               fix="raise %s to at least %s" % (name, rule["minimum"]))
+            if "maximum" in rule and value > rule["maximum"]:
+                return failure("invalid_params", "%s must be <= %s" % (name, rule["maximum"]),
+                               stage="bpy",
+                               fix="lower %s to at most %s" % (name, rule["maximum"]))
         if rule.get("enum") and value not in rule["enum"]:
-            return failure("invalid_params", "%s must be one of %s" % (name, ", ".join(map(str, rule["enum"]))),
-                           stage="bpy", fix="send a supported %s value" % name)
+            return failure(
+                "invalid_params",
+                "%s must be one of %s" % (name, ", ".join(map(str, rule["enum"]))),
+                stage="bpy",
+                fix="send a supported %s value" % name,
+            )
     return None
 
 
-def execute(server, command):
+def execute(ctx, command):
     """Run one command through pause, lookup, validation, gate and handler."""
     command_type = command.get("type")
     if ai_paused() and not is_pause_safe_command(command_type):
@@ -97,12 +101,11 @@ def execute(server, command):
             retryable=True,
         )
     spec = WIRE_SPECS.get(command_type)
-    legacy = getattr(server, "_resolve_handler", None)
-    handler = (legacy(command_type) if legacy is not None else resolve_handler(server, command_type)) if spec is not None else None
+    handler = resolve_handler(ctx, command_type) if spec is not None else None
     if spec is None or handler is None:
         return failure("unknown_command", "Unknown command type: %s" % command_type,
                        stage="dispatch", fix="use a command from the generated catalog")
-    invalid = validate(command, spec, handler)
+    invalid = validate(command, spec)
     if invalid is not None:
         return invalid
     if command_requires_network(command_type) and not online_access_enabled():
@@ -116,7 +119,7 @@ def execute(server, command):
         )
     try:
         with begin_agent_command():
-            result = handler(server, **(command.get("params") or {}))
+            result = handler(ctx, **(command.get("params") or {}))
         return {"status": "success", "result": result}
     except Exception as exc:
         return failure(

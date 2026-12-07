@@ -14,7 +14,7 @@ def qc_load(path):
     """读图 → (srgb RGB float [h,w,3], alpha [h,w])。行序已翻转成"上→下"（与图像坐标一致）。"""
     p = path
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             p = K.paths.win_path(path)
         except Exception:

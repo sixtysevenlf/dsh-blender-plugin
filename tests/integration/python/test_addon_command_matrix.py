@@ -27,6 +27,7 @@ bpy = bpy_stub.install()
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
 command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
+dispatch_module = importlib.import_module("blender.addon.dsh_blender_bridge.dispatch")
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOG_PATH = ROOT / "runtime" / "catalog" / "commands.generated.ts"
@@ -112,13 +113,10 @@ for group, names in command_registry.COMMAND_GROUPS:
 
 
 def _handler_source(name):
-    if name == "ping":
-        function = server_module.DSHBlenderBridgeServer.ping_response
-    else:
-        import importlib as _importlib
-        table = _importlib.import_module(
-            "blender.addon.dsh_blender_bridge.commands.registry").command_table()
-        function = table.get(name)
+    table = importlib.import_module(
+        "blender.addon.dsh_blender_bridge.commands.registry").command_table()
+    spec = command_registry.WIRE_SPECS.get(name)
+    function = table.get(spec.handler) if spec is not None else None
     if function is None:
         return None
     return function.__module__ + "." + function.__qualname__
@@ -155,7 +153,7 @@ def _patched_server(monkeypatch):
         call.__name__ = "handler_" + name
         return call
 
-    def resolve(name):
+    def resolve(_ctx, name):
         spec = command_registry.WIRE_SPECS.get(name)
         gate = command_registry.gate_property(spec)
         if gate and not getattr(bpy.context.scene, gate, False):
@@ -164,7 +162,7 @@ def _patched_server(monkeypatch):
             return lambda _ctx, **_kwargs: {"pong": True}
         return handler(name)
 
-    monkeypatch.setattr(server, "_resolve_handler", resolve, raising=False)
+    monkeypatch.setattr(dispatch_module, "resolve_handler", resolve)
     return server
 
 
@@ -265,8 +263,8 @@ def test_command_error_is_a_flat_error_envelope(row, monkeypatch):
     def boom(_ctx, **kwargs):
         raise RuntimeError("boom-" + row["command"])
 
-    monkeypatch.setattr(server, "_resolve_handler", lambda _name: boom, raising=False)
-    response = server.execute_command({"type": row["command"], "params": {}})
+    monkeypatch.setattr(dispatch_module, "resolve_handler", lambda _ctx, _name: boom)
+    response = server.execute_command({"type": row["command"], "params": row["params"]})
     assert response["status"] == "error"
     assert response["code"] == "internal_error"
     assert response["message"] == "boom-" + row["command"]

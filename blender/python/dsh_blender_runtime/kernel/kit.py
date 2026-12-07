@@ -4,15 +4,15 @@
 为什么存在：此前 26 个模块各自复制了 `class _DshApi` / `def _j` / dispatch / 单位换算 / BVH / IoU，
 同一套管道代码 ~800-1500 行，且约定会在复制中漂移（contract.py 与 deliver.py 各自踩过同一个 dict-vs-Api 坑）。
 
-怎么用：kit 由 KERNEL_BOOTSTRAP 注入（注册为 K.dsh_kit），所以**每条注入路径都有它**：
-    K = sys.modules.get("dsh_rt_kernel")
-    _KIT = getattr(K, "dsh_kit", None)          # None 时说明没走 bootstrap（自建脚本要自己兜）
+怎么用：kit 是普通模块，直接 `from dsh_blender_runtime.kernel import kit as _KIT`；
+没有 `K.dsh_kit` 之类的内核属性（3.1 起旧属性由迁移错误解释）。领域模块只在
+函数内部 import，避免冷导入时把 bpy 带进来。
 
 约定：kit 只放"**每个模块都要写一遍**"的东西；领域逻辑一律留在各模块。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 
 import json
 import os
@@ -145,7 +145,9 @@ def api(value, *args, **kwargs):
 
     - ``api({...})``：模块尾部声明 ``API = api({...})``。完整表（带 ``dispatch``）
       直接构造 :class:`Api`；紧凑表（``version`` + ``ops``）交给 :func:`register`。
-    - ``api("name")``：兼容旧调用，取 ``K.dsh_<name>_api``；没注入返回 None。
+    - ``api("name")``：兼容旧的跨模块调用，按地址取模块 API；地址由
+      ``dsh_blender_runtime.generated.registry`` 解析。``K.dsh_<name>_api``
+      属性已退役，访问时抛迁移错误。
 
     紧凑表的键只有 ``version`` / ``ops`` / ``dispatch`` / ``extra`` / ``default_op``；
     未知键报 TypeError，避免把拼写错误静默带进 API 表。

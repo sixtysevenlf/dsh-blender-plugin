@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """animation_help: generic option discovery, no rig-profile or role inference."""
 from . import common
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
 def _method_notes():
@@ -93,7 +94,5 @@ def animation_help(**kwargs):
                      "reference_missing_frames", "reference_object_unused"],
         "verdict": "pass/degraded/fail；requested 但没测到的部分（static、截断、intersections 跳过/非 mesh、"
                    "reference 缺失或未采样、未提供 armature、use_deform 不可区分）一律归 degraded，不冒充 pass",
-        "kernel": "共享内核 K.dsh_kit v%s" % getattr(__import__("sys").modules.get("dsh_rt_kernel") and
-                                                    getattr(__import__("sys").modules.get("dsh_rt_kernel"), "dsh_kit", None) or
-                                                    object(), "version", "?"),
+        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
     }

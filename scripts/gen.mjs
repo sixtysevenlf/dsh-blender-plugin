@@ -28,7 +28,7 @@ import { render as renderHttpRoutes } from './gen/http-routes.mjs'
 import { render as renderOpPolicy } from './gen/op-policy.mjs'
 import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
-import { render as renderPythonRegistry } from './gen/python-registry.mjs'
+import { render as renderPythonRegistry, ADDRESSES, addressDrift } from './gen/python-registry.mjs'
 import { render as renderBoot } from './gen/boot.mjs'
 import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
@@ -156,6 +156,19 @@ async function main() {
       if (!result.ok) {
         for (const entry of result.stale)
           console.error('gen: ' + entry.file + ' is ' + entry.reason)
+        const rendered = result.files.find((entry) => entry.file === ADDRESSES)
+        if (rendered) {
+          try {
+            const actual = JSON.parse(fs.readFileSync(path.join(root, ADDRESSES), 'utf8'))
+            const drift = addressDrift(actual, JSON.parse(rendered.content))
+            for (const address of drift.removed)
+              console.error('gen: address removed from ' + ADDRESSES + ': ' + address)
+            for (const address of drift.added)
+              console.error('gen: address added to ' + ADDRESSES + ': ' + address)
+          } catch {
+            // A missing or unreadable document is already reported as stale.
+          }
+        }
         process.exit(1)
       }
       console.log('gen: OK (' + result.files.length + ' files)')

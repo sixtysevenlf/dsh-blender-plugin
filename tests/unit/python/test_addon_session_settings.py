@@ -420,7 +420,7 @@ def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        server._apply_handshake_settings(payload, connection.send_text)
+        server.settings.apply_handshake(payload, connection.send_text)
         assert connection.messages[0]["type"] == "settings_ack"
         ack = connection.messages[0]["settings"]
         assert ack["applied"] == ["runtime"]
@@ -430,7 +430,7 @@ def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
         )
         assert server.settings.ack["runtime"]["root"] == str(root)
 
-        server._flush_pending_settings(connection.send_text)
+        server.settings.flush_pending(connection.send_text)
         update = connection.messages[-1]
         assert update["type"] == "settings_update_ack"
         assert update["applied"] == ["engine"]
@@ -447,7 +447,7 @@ def test_server_reports_a_rejected_payload_as_settings_error(tmp_path):
         messages.append(json.loads(text))
 
     with _CleanSysModules():
-        server._apply_handshake_settings({"runtime": {"root": str(tmp_path)}}, send)
+        server.settings.apply_handshake({"runtime": {"root": str(tmp_path)}}, send)
     assert messages[0]["type"] == "settings_ack"
     assert "settings.runtime" in messages[0]["error"]
     assert server.settings.ack is None
@@ -474,13 +474,13 @@ def test_await_handshake_returns_the_payload_without_applying_it(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        assert server._await_handshake(connection) == payload
+        assert server.connection._await_handshake(connection) == payload
         # The hashing must not run on the connection thread: a cold \wsl$ tree
         # would leave the Gateway's pings unanswered past deadMs.
         assert server.settings.ack is None
         assert connection.sent == []
 
-        server._apply_handshake_settings_async(payload, connection)
+        server.connection._apply_handshake_settings_async(payload, connection)
 
     assert connection.sent[0]["type"] == "settings_ack"
     assert connection.sent[0]["settings"]["applied"] == ["runtime"]
@@ -504,7 +504,7 @@ def test_apply_handshake_settings_async_closes_a_broken_connection(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        server._apply_handshake_settings_async(payload, connection)
+        server.connection._apply_handshake_settings_async(payload, connection)
     assert connection.closed is True
 
 

@@ -16,7 +16,7 @@ bpy = bpy_stub.install()
 
 registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
-server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+context_module = importlib.import_module("blender.addon.dsh_blender_bridge.commands.context")
 from blender.addon.dsh_blender_bridge.commands.registry import resolve_handler
 
 
@@ -42,7 +42,7 @@ def test_ping_is_wire_only():
 
 
 def test_dispatch_table_is_derived_from_the_registry():
-    server = server_module.DSHBlenderBridgeServer()
+    ctx = context_module.CommandContext()
     scene = bpy.context.scene
     previous = {}
     for gate in registry.GATE_PROPERTIES.values():
@@ -50,8 +50,8 @@ def test_dispatch_table_is_derived_from_the_registry():
         setattr(scene, gate, True)
     try:
         for spec in registry.WIRE_COMMANDS:
-            assert resolve_handler(server, spec.name) is not None, spec.name
-        assert resolve_handler(server, "not_a_command") is None
+            assert resolve_handler(ctx, spec.name) is not None, spec.name
+        assert resolve_handler(ctx, "not_a_command") is None
     finally:
         for gate, value in previous.items():
             setattr(scene, gate, value)
@@ -142,11 +142,11 @@ def _handler_function(handler_name):
     return function
 
 
-def test_every_wire_handler_exists_on_the_server():
+def test_every_wire_handler_exists_in_the_command_table():
     from blender.addon.dsh_blender_bridge.commands.registry import command_table
     table = command_table()
     for spec in registry.WIRE_COMMANDS:
-        assert spec.handler in table or hasattr(server_module.DSHBlenderBridgeServer, spec.handler), spec.name
+        assert spec.handler in table, spec.name
     handlers = [spec.handler for spec in registry.WIRE_COMMANDS]
     assert len(handlers) == len(set(handlers)) == 26
 
@@ -158,7 +158,7 @@ def test_fixed_parameter_lists_match_handler_signatures():
             continue
         parameters = [
             name for name in inspect.signature(function).parameters
-            if name != "self"
+            if name not in ("self", "ctx")
         ]
         # Wrappers with *args/**kwargs accept anything (params is empty then).
         positional = [
@@ -178,7 +178,8 @@ def test_command_table_has_no_duplicate_handlers():
 
 
 def test_ping_handler_returns_pong_without_extra_parameters():
-    response = server_module.DSHBlenderBridgeServer.ping_response(object(), unexpected=True)
+    from blender.addon.dsh_blender_bridge.commands.core import ping_response
+    response = ping_response(object(), unexpected=True)
     assert response == {"pong": True}
 
 

@@ -221,6 +221,25 @@ export class AddonGateway {
     })
   }
 
+  /**
+   * Write one fire-and-forget frame: no requestId, no pending entry and no
+   * timeout. Used by presence, which must never look like a request/response.
+   */
+  notify(
+    type: string,
+    params: Record<string, unknown> = {},
+    opts: { instanceId?: string } = {},
+  ): boolean {
+    const { connection } = this.resolveInstance(opts.instanceId)
+    const body = JSON.stringify({ type, params: params || {} })
+    try {
+      connection.socket.write(encodeText(body))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   close(): void {
     this.closed = true
     if (this.heartbeat) clearInterval(this.heartbeat)

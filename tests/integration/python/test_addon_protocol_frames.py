@@ -151,7 +151,7 @@ def _wait_for_command(server, timeout=3.0):
 def _drain_and_read(gateway, server):
     _wait_for_command(server)
     while True:
-        server._drain_command_queue()
+        server.dispatcher.tick()
         message = gateway.read_json()
         # The first tick after a (re)connect also publishes the pause snapshot
         # Gateway needs; tests read the command response, so skip events.
@@ -245,10 +245,10 @@ def test_drain_wraps_an_unexpected_execute_error_in_the_shared_failure(monkeypat
     server.running = True
     server.dispatcher.put(({"type": "ping"}, sent.append, "req-drain"))
     monkeypatch.setattr(
-        server, "execute_command", lambda _command: (_ for _ in ()).throw(RuntimeError("drain boom"))
+        server.dispatcher, "execute", lambda _command: (_ for _ in ()).throw(RuntimeError("drain boom"))
     )
     try:
-        server._drain_command_queue()
+        server.dispatcher.tick()
     finally:
         server.running = False
     assert len(sent) == 1
@@ -271,7 +271,7 @@ def test_stop_rejects_pending_before_closing_the_connection():
         def close(self):
             events.append("close")
 
-    server._connection = Connection()
+    server.connection._connection = Connection()
     server.dispatcher.put((
         {"type": "ping"},
         lambda raw: events.append(("send", json.loads(raw))),

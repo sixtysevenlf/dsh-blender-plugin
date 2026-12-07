@@ -38,7 +38,7 @@ def _win(p):
     s = str(p)
     if s.startswith("/") and ":" not in s[:3]:
         K = __import__("sys").modules.get("dsh_rt_kernel")
-        if K is not None and hasattr(K, "win_path"):
+        if K is not None:
             try:
                 return K.paths.win_path(s)
             except Exception:

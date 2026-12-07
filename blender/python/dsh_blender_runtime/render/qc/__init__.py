@@ -4,7 +4,7 @@
 公开契约不变：headless preload 仍按文件名加载本文件，平铺 runtime/qc/__init__.py shim、
 K.api('render.qc') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/render/qc/，避免单文件继续膨胀。"""
 
-__version__ = "3.0.1"
+__version__ = "3.0.2"
 from . import common, pnggif, load, align, metrics, api  # noqa: F401  （按原实现顺序导入子模块）
 from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 

@@ -73,4 +73,4 @@ def test_runtime_package_is_importable_from_the_package_root():
     assert package_root in resolved.parents, (str(package_root), str(resolved))
     # 4.4：公开入口是包（`X/__init__.py`），包根上不再有 `_facade.py`。
     assert not (package_root / "dsh_blender_runtime" / "_facade.py").exists()
-    assert (package_root / "dsh_blender_runtime" / "core" / "audit" / "__init__.py").is_file()
+    assert (package_root / "dsh_blender_runtime" / "workflow" / "audit" / "__init__.py").is_file()

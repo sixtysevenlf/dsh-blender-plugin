@@ -46,9 +46,9 @@ def _gate_prepare(spec, spec_path, preset, overrides):
 def _gate_missing_row(g, api):
     """该门模块没 preload / 来源未配置 ⇒ 直接给 error/skipped 行（跑不了）；可跑返回 None。"""
     rec = {"id": g["id"], "op": g["op"]}
-    attr, _sub = OP_MAP[g["op"]]
+    addr, _sub = OP_MAP[g["op"]]
     if api is None:
-        rec.update({"state": "error", "error": "该门需要模块 %s（preload 里没注入）" % attr})
+        rec.update({"state": "error", "error": "该门需要模块 %s（K.api(addr) 不可用：preload 里没注入？）" % addr})
         return rec
     # v0.9.6：未配置来源 ⇒ 该门 skipped（未跑）。一定显式列出，且会把顶层压成 degraded。
     _miss = _missing_skip_groups(g["args"], g.get("skip_if_missing"))
@@ -129,8 +129,12 @@ def _gate_row(g, detail):
 
     stop_kind：never（不因 stop_on_fail 中断）/ always（执行异常即中断）/ if_fail（fail/error 才中断）。
     """
-    attr, sub = OP_MAP[g["op"]]
-    api = getattr(_kernel(), attr, None)   # 模块间调用：API 都挂在 dsh_rt_kernel 上
+    addr, sub = OP_MAP[g["op"]]
+    _k = _kernel()
+    try:
+        api = _k.api(addr) if _k is not None else None
+    except Exception:
+        api = None
     miss_row = _gate_missing_row(g, api)
     if miss_row is not None:
         return miss_row, "never"
@@ -186,7 +190,7 @@ def _gate_write_json(payload, out_json):
     """out_json 落盘（失败不致命，记 out_json_error）。"""
     try:
         _k = _kernel()
-        p = _k.win_path(str(out_json)) if (str(out_json).startswith("/") and _k is not None) else str(out_json)
+        p = _k.paths.win_path(str(out_json)) if (str(out_json).startswith("/") and _k is not None) else str(out_json)
         d = os.path.dirname(p)
         if d and not os.path.isdir(d):
             os.makedirs(d, exist_ok=True)

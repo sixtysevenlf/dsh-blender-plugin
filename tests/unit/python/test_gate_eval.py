@@ -12,8 +12,9 @@ a per-node evaluator (_eval_node). This suite pins:
      functions, missing units/tolerance_mm defaulting to None)
   C  rejection surface (strict, never loosened)
 
-blender/python/dsh_blender_runtime/core/gate.py imports bpy and requires dsh_rt_kernel.dsh_kit at import
-time; this module stubs both (the stub only needs what the gate touches at import).
+blender/python/dsh_blender_runtime/workflow/gate imports bpy; this module stubs it
+(the stub only needs what the gate touches at import). The kernel has no
+separate kit mirror any more, so the fixture installs only the module itself.
 """
 import ast
 import importlib.util
@@ -28,27 +29,12 @@ GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow"
 PY_ROOT = os.path.join(ROOT, "blender", "python")
 
 
-class _Kit:
-    j = None
-
-    def resolve_refs(self, value):
-        return value
-
-    class Api(dict):
-        def __init__(self, payload=None, *args, **kwargs):
-            super().__init__(payload or {})
-
-    def __getattr__(self, name):
-        return lambda *args, **kwargs: None
-
-
 @pytest.fixture(scope="module")
 def gate_module():
     saved = {name: sys.modules.get(name) for name in ("bpy", "dsh_rt_kernel")}
     bpy = types.ModuleType("bpy")
     sys.modules["bpy"] = bpy
     kernel = types.ModuleType("dsh_rt_kernel")
-    kernel.dsh_kit = _Kit()
     sys.modules["dsh_rt_kernel"] = kernel
     try:
         if PY_ROOT not in sys.path:

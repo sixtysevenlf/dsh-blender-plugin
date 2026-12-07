@@ -104,7 +104,7 @@ def _out_dir():
 def _win(path):
     """WSL → Windows 侧路径（Blender 是 Windows 进程）。K.paths.win_path 可用时用它。"""
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return K.paths.win_path(path)
         except Exception:

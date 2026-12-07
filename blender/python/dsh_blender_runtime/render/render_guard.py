@@ -21,8 +21,7 @@ API 由 K.api("render.render_guard") 取；install() 幂等（重复调用不会
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.1"
-
+__version__ = "2.0.2"
 import json
 import os
 import time
@@ -39,10 +38,10 @@ from dsh_blender_runtime.kernel import kit as _KIT
 
 
 def _flag_path():
-    """标记文件路径由引擎注入（K.dsh_render_flag_win，Windows 形式；Blender 就在 Windows 上跑）。
+    """标记文件路径由引擎注入（K.paths.render_flag_win，Windows 形式；Blender 就在 Windows 上跑）。
 
     3.1 起模块不再由 preload 的 prelude 注入 globals，而是 `K.api("render.render_guard")`
-    import 后由引擎在同一次 execute_code 里给 K 挂路径；装了旧脚本时仍认 globals 里的
+    import 后由引擎在同一次 execute_code 里给 K.paths 挂路径；装了旧脚本时仍认 globals 里的
     DSH_RENDER_FLAG_WIN。都没有时（无头/自检）退回 DSH_RENDER_FLAG 环境变量 → 临时目录。
     """
     import sys as _sys_reg
@@ -50,7 +49,7 @@ def _flag_path():
     p = None
     if _K is not None:
         try:
-            p = getattr(_K, "dsh_render_flag_win", None)
+            p = _K.paths.render_flag_win
         except AttributeError:
             p = None
     if not p:
@@ -181,7 +180,7 @@ def selftest():
         p = _flag_path()
         ev["flag_path"] = p
         if not p:
-            return _dump({"ok": False, "evidence": ev, "error": "没有注入渲染标记路径（K.dsh_render_flag_win；引擎侧要给路径）"})
+            return _dump({"ok": False, "evidence": ev, "error": "没有注入渲染标记路径（K.paths.render_flag_win；引擎侧要给路径）"})
         if os.path.exists(p):
             os.remove(p)
         mark_rendering(note="selftest")

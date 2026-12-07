@@ -5,6 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,6 +13,7 @@ import {
   ADDRESSES_TS,
   OPS,
   SOURCE,
+  addressDrift,
   renderAddresses,
   renderAddressesTs,
   targetAddresses,
@@ -122,6 +124,63 @@ describe('python registry projection', () => {
 
   it('loads the generated address table through the module graph', () => {
     expect(PY_ADDRESSES).toEqual(addressDoc.addresses)
+  })
+
+  it('rejects a module without a literal API instead of guessing an address', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-addresses-'))
+    const dir = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'geometry')
+    fs.mkdirSync(dir, { recursive: true })
+    const config = {
+      target: {
+        domains: source.target.domains,
+        nonAddresses: [],
+        packages: [],
+        packageRoot: source.target.packageRoot,
+      },
+      modules: {
+        with_api: { targetDomain: 'geometry', legacyDomain: 'geometry', legacyModule: 'with_api' },
+        no_api: { targetDomain: 'geometry', legacyDomain: 'geometry', legacyModule: 'no_api' },
+      },
+    }
+    const write = (name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name + '.py'), body, 'utf8')
+    try {
+      write(
+        'with_api',
+        'def run():\n    return 1\n\nAPI = api({"version": 1, "ops": {"run": run}})\n',
+      )
+      write('no_api', 'def run():\n    return 1\n')
+      expect(() => targetAddresses(config, root)).toThrow(/no_api/)
+
+      // Removing the literal API removes the address, and the generator names it.
+      write(
+        'no_api',
+        'def run():\n    return 1\n\nAPI = api({"version": 1, "ops": {"run": run}})\n',
+      )
+      expect(Object.keys(targetAddresses(config, root))).toEqual([
+        'geometry.no_api',
+        'geometry.with_api',
+      ])
+      // Both generated projections come from this one document, so the JSON
+      // table and the TypeScript projection drop the address together.
+      const rendered = renderAddresses(config, root)
+      expect(rendered.addresses['geometry.no_api']).toBe('no_api')
+      expect(renderAddressesTs(rendered, 'hash')).toContain("'geometry.no_api': 'no_api'")
+      write('no_api', 'def run():\n    return 1\n')
+      expect(() => targetAddresses(config, root)).toThrow(/geometry\.no_api|no_api/)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('names a removed address when the generated table is stale', () => {
+    const drift = addressDrift(
+      { addresses: { 'geometry.geo': 'geo', 'render.qc': 'qc' } },
+      { addresses: { 'geometry.geo': 'geo' } },
+    )
+    expect(drift.removed).toEqual(['render.qc'])
+    expect(drift.added).toEqual([])
+    expect(addressDrift(addressDoc, addressDoc)).toEqual({ removed: [], added: [] })
   })
 
   it('projects seventeen dispatch-only rows and the API-backed qc_render help', () => {

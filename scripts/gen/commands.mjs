@@ -143,11 +143,15 @@ function parse(source) {
   const paramSchema =
     schemaStart < 0 || schemaEnd < 3
       ? {}
-      : Function(
-          '"use strict"; return (' +
-            source.slice(schemaStart + 'PARAM_SCHEMA = '.length, schemaEnd) +
-            ')',
-        )()
+      : JSON.parse(
+          source
+            .slice(schemaStart + 'PARAM_SCHEMA = '.length, schemaEnd)
+            .replace(/\bTrue\b/g, 'true')
+            .replace(/\bFalse\b/g, 'false')
+            .replace(/\bNone\b/g, 'null')
+            // Python allows a trailing comma before }/]; JSON does not.
+            .replace(/,\s*([}\]])/g, '$1'),
+        )
   const specs = callBlocks(source).map((block) => {
     const args = splitArgs(block)
     const name = String(literal(args[0]))
@@ -171,6 +175,19 @@ function parse(source) {
       else throw new Error('commands: unknown _command keyword ' + key)
     }
     const info = metadata[name] || { d: '', access: 'read' }
+    const schema = paramSchema[name] || {}
+    for (const param of params) {
+      const rule = schema[param]
+      if (
+        !rule ||
+        (typeof rule.type !== 'string' && !Array.isArray(rule.type)) ||
+        typeof rule.required !== 'boolean'
+      )
+        throw new Error('commands: ' + name + '.' + param + ' needs a {type, required} schema rule')
+    }
+    for (const key of Object.keys(schema))
+      if (!params.includes(key))
+        throw new Error('commands: ' + name + '.' + key + ' is not a declared parameter')
     return {
       name,
       params,
@@ -190,7 +207,7 @@ function parse(source) {
       network,
       d: info.d,
       access: info.access,
-      schema: paramSchema[name] || {},
+      schema,
     }
   })
   const pingStart = source.indexOf('PING_COMMAND = _command(')
@@ -211,6 +228,24 @@ function parse(source) {
 }
 
 const pyStr = (value) => JSON.stringify(value)
+
+function pyLiteral(value) {
+  if (value === null) return 'None'
+  if (value === true) return 'True'
+  if (value === false) return 'False'
+  if (typeof value === 'number') return String(value)
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (Array.isArray(value)) return '[' + value.map(pyLiteral).join(', ') + ']'
+  if (value && typeof value === 'object')
+    return (
+      '{' +
+      Object.entries(value)
+        .map(([key, item]) => JSON.stringify(key) + ': ' + pyLiteral(item))
+        .join(', ') +
+      '}'
+    )
+  throw new Error('commands: unsupported schema value ' + String(value))
+}
 
 function tsScalar(value) {
   if (Array.isArray(value)) return '[' + value.map(tsScalar).join(', ') + ']'
@@ -263,7 +298,7 @@ export async function render(root) {
     ', access=' +
     pyStr(spec.access) +
     ', schema=' +
-    JSON.stringify(spec.schema || {}) +
+    pyLiteral(spec.schema || {}) +
     ')'
 
   const groups = ['base', 'polyhaven', 'hyper3d', 'sketchfab', 'polypizza', 'hunyuan']

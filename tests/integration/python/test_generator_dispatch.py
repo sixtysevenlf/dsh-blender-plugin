@@ -22,6 +22,9 @@ import types
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+PACKAGE_ROOT = os.path.join(ROOT, "blender", "python")
+if PACKAGE_ROOT not in sys.path:
+    sys.path.insert(0, PACKAGE_ROOT)
 GENERATOR = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "geometry", "generator.py")
 KIT = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "kernel", "kit.py")
 

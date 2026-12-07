@@ -134,7 +134,7 @@ describe('archive and lease security boundaries', () => {
   it('keeps command execution out of a shell', () => {
     expect(addonSource).not.toContain('os.system(')
     expect(addonSource).not.toContain('shell=True')
-    expect(addonSource).toContain('handler(**params)')
+    expect(addonSource).toContain('handler(ctx, **params)')
     // 3.1 guided install is the single audited place allowed to spawn a process;
     // it executes the Gateway-displayed argv list, never a shell string.
     const installRelative = path.join('ui', 'install.py')

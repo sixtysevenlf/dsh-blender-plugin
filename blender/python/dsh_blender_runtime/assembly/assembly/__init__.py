@@ -5,7 +5,7 @@
 runtime/assembly/__init__.py shim、K.api('assembly.assembly') 仍从本文件进入。实现包保持原函数顺序与
 全局名，避免把 4k 行单文件继续堆在领域包根。"""
 
-__version__ = "3.0.1"
+__version__ = "3.0.2"
 from . import common, manifest, scan, gate, merge, repair, export, selftest, dispatch  # noqa: F401  （按原实现顺序导入子模块）
 from .dispatch import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 

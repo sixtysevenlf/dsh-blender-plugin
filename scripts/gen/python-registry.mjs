@@ -148,12 +148,40 @@ function validate(config) {
   }
 }
 
-/** The target address table, sorted by address; addresses are derived, never stored. */
-export function targetAddresses(config) {
+const DEFAULT_ROOT = path.resolve(HERE, '..', '..')
+
+/** True when the module file resolves to a literal ``API = api({...})`` declaration. */
+function hasLiteralApi(root, config, name) {
+  const { file, rel } = modulePaths(root, config, name)
+  try {
+    resolveApiFile(root, file)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!message.includes('no literal API')) throw error
+    fail(
+      'module ' +
+        name +
+        ' is not a nonAddress and has no literal API = api({...}) at ' +
+        rel +
+        '; an address needs the module declaration, not its name',
+    )
+  }
+}
+
+/**
+ * The target address table, sorted by address; addresses are derived, never stored.
+ *
+ * An address exists only when the module declares a literal ``API = api({...})``.
+ * A module that is not a nonAddress and has no literal API fails the generator
+ * with the module named: falling back to ``targetDomain + '.' + moduleName``
+ * would register an address that cannot be dispatched.
+ */
+export function targetAddresses(config, root = DEFAULT_ROOT) {
   const skipped = new Set(config.target.nonAddresses)
   const addresses = {}
   for (const name of Object.keys(config.modules).sort()) {
     if (skipped.has(name)) continue
+    hasLiteralApi(root, config, name)
     const address = config.modules[name].targetDomain + '.' + name
     if (Object.prototype.hasOwnProperty.call(addresses, address))
       fail('duplicate target address ' + address)
@@ -162,8 +190,21 @@ export function targetAddresses(config) {
   return addresses
 }
 
-export function renderAddresses(config) {
-  const addresses = targetAddresses(config)
+/** Addresses added/removed between the checked-in document and the rendered one. */
+export function addressDrift(actual, rendered) {
+  const before = (actual && actual.addresses) || {}
+  const after = (rendered && rendered.addresses) || {}
+  const removed = Object.keys(before)
+    .filter((address) => !(address in after))
+    .sort()
+  const added = Object.keys(after)
+    .filter((address) => !(address in before))
+    .sort()
+  return { removed, added }
+}
+
+export function renderAddresses(config, root = DEFAULT_ROOT) {
+  const addresses = targetAddresses(config, root)
   const packages = new Set(config.target.packages)
   const modules = Object.fromEntries(
     Object.keys(config.modules)

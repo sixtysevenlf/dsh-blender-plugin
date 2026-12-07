@@ -150,7 +150,7 @@ def _path(p):
     if not s or not s.startswith("/"):
         return s
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return str(K.paths.win_path(s))
         except Exception:

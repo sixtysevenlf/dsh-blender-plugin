@@ -199,11 +199,11 @@ def _box_size(v, what):
 def _win(p):
     """WSL 路径 → Windows（K.paths.win_path 可用时）；其它路径原样。"""
     s = str(p)
-    try:
-        if s.startswith("/") and _K is not None and hasattr(_K, "win_path"):
-            return _K.win_path(s)
-    except Exception:
-        pass
+    if s.startswith("/") and _K is not None:
+        try:
+            return _K.paths.win_path(s)
+        except Exception:
+            pass
     return s
 
 
@@ -224,8 +224,13 @@ def _root_outdir(raw):
         except Exception as e:
             raise ValueError("outdir 建不出来：%s（%s）" % (p, str(e)[:120]))
         return p
-    base = getattr(_K, "out_dir", None) or getattr(_K, "workdir", None) or tempfile.gettempdir()
-    base = str(base)
+    base = ""
+    if _K is not None:
+        try:
+            base = _K.paths.out_dir or _K.paths.workdir or ""
+        except Exception:
+            base = ""
+    base = str(base or tempfile.gettempdir())
     try:
         os.makedirs(base, exist_ok=True)
         return base

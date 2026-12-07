@@ -452,7 +452,10 @@ def _st_phase_v091c(a, res, samples, outdir, lock_dir, r4, sc, assertions, _chk)
         pass
 
     # ---- F8（B1/B2）：可调用 API
-    _Kapi = getattr(_kernel(), "dsh_qc_render_api", None) if _kernel() is not None else None
+    try:
+        _Kapi = _kernel().api("render.qc_render") if _kernel() is not None else None
+    except Exception:
+        _Kapi = None
     api_res = api_res2 = api_str = api_help = None
     api_err = None
     if _Kapi is None:

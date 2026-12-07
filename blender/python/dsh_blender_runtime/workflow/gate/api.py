@@ -23,9 +23,13 @@ def gate_preflight():
         K = _kernel()
         available = []
         if K is not None:
-            for name in ("dsh_audit_api", "dsh_assembly_api", "dsh_qc_api", "dsh_gate_api",
-                         "dsh_txn_api", "dsh_deliver_api", "dsh_blockout_api", "dsh_img_api"):
-                available.append(name.replace("dsh_", "").replace("_api", ""))
+            for addr in ("workflow.audit", "assembly.assembly", "render.qc", "workflow.gate",
+                         "workflow.txn", "export.deliver", "geometry.blockout", "render.imgtools"):
+                try:
+                    K.api(addr)
+                except Exception:
+                    continue
+                available.append(addr.rsplit(".", 1)[-1])
         return _dump({
             "ok": True, "op": "preflight", "version": GATE_VERSION,
             "scene": str(getattr(sc, "name", "")), "file": str(bpy.data.filepath or ""),

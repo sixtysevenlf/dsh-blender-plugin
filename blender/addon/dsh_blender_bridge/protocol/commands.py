@@ -46,14 +46,73 @@ PAUSE_SAFE_EXTRA = frozenset({
 })
 
 
+# Every command that declares parameters has one rule per parameter:
+# {type, required} plus minimum/maximum/enum where the value is bounded.
+# Dispatch validates this generated schema only; it never inspects the handler
+# signature, so a declaration change is the single place a parameter changes.
 PARAM_SCHEMA = {
-    "get_viewport_screenshot": {
-        "max_size": {"type": "int", "minimum": 1, "maximum": 8192},
-        "format": {"type": "str", "enum": ["png", "jpg", "jpeg"]},
+    "get_object_info": {
+        "name": {"type": "str", "required": True},
     },
-    "get_collections": {"limit": {"type": "int", "minimum": 1, "maximum": 10000}},
-    "send_selection_to_dsh": {"timeout": {"type": "float", "minimum": 0.1, "maximum": 600}},
-    "send_collection_to_dsh": {"timeout": {"type": "float", "minimum": 0.1, "maximum": 600}},
+    "get_viewport_screenshot": {
+        "max_size": {"type": "int", "required": False, "minimum": 1, "maximum": 8192},
+        "filepath": {"type": "str", "required": False},
+        "format": {"type": "str", "required": False, "enum": ["png", "jpg", "jpeg"]},
+        "spec": {"type": ["str", "object"], "required": False},
+        "presence": {"type": "any", "required": False},
+        "area": {"type": ["int", "str"], "required": False},
+    },
+    "execute_code": {
+        "code": {"type": "str", "required": True},
+    },
+    "describe_node_type": {
+        "bl_idname": {"type": "str", "required": True},
+        "property_overrides": {"type": "object", "required": False},
+    },
+    "bpy_api_lookup": {
+        "query": {"type": "str", "required": True},
+    },
+    "send_selection_to_dsh": {
+        "timeout": {"type": "float", "required": False, "minimum": 0.1, "maximum": 600},
+    },
+    "get_collections": {
+        "limit": {"type": "int", "required": False, "minimum": 1, "maximum": 10000},
+    },
+    "send_collection_to_dsh": {
+        "collection": {"type": "str", "required": False},
+        "timeout": {"type": "float", "required": False, "minimum": 0.1, "maximum": 600},
+    },
+    "get_polyhaven_categories": {
+        "asset_type": {"type": "str", "required": True,
+                       "enum": ["hdris", "textures", "models", "all"]},
+    },
+    "search_polyhaven_assets": {
+        "asset_type": {"type": "str", "required": False,
+                       "enum": ["hdris", "textures", "models", "all"]},
+        "category": {"type": "str", "required": False},
+        "attributes": {"type": "object", "required": False},
+        "query": {"type": "str", "required": False},
+        "limit": {"type": "int", "required": False, "minimum": 1, "maximum": 50},
+        "min_size_m": {"type": "float", "required": False, "minimum": 0},
+    },
+    "search_sketchfab_models": {
+        "query": {"type": "str", "required": True},
+        "categories": {"type": "str", "required": False},
+        "count": {"type": "int", "required": False, "minimum": 1, "maximum": 100},
+        "downloadable": {"type": "bool", "required": False},
+    },
+    "get_sketchfab_model_preview": {
+        "uid": {"type": "str", "required": True},
+    },
+    "search_polypizza_models": {
+        "query": {"type": "str", "required": False},
+        "category": {"type": ["int", "str"], "required": False,
+                     "minimum": 0, "maximum": 11},
+        "licence": {"type": ["int", "str"], "required": False, "enum": [0, 1]},
+        "animated": {"type": "bool", "required": False},
+        "limit": {"type": "int", "required": False, "minimum": 1, "maximum": 32},
+        "page": {"type": "int", "required": False, "minimum": 0},
+    },
 }
 
 class CommandSpec(NamedTuple):
@@ -229,33 +288,6 @@ def command_requires_network(name):
 # ---------------------------------------------------------------------------
 # Runtime composition (delayed imports: keep this module import-cycle free)
 # ---------------------------------------------------------------------------
-
-def command_mixins():
-    """Command mixin classes composed into DSHBlenderBridgeServer, in MRO order."""
-    from ..commands.activity import ActivityCommands
-    from ..commands.assets_polyhaven import PolyHavenCommands
-    from ..commands.core import CoreCommands
-    from ..commands.hunyuan import HunyuanCommands
-    from ..commands.hyper3d import Hyper3DCommands
-    from ..commands.polypizza import PolypizzaCommands
-    from ..commands.sketchfab import SketchfabCommands
-    from ..commands.material import MaterialCommands
-    from ..commands.scene import SceneCommands
-    from ..commands.selection import SelectionCommands
-
-    return (
-        CoreCommands,
-        SceneCommands,
-        SelectionCommands,
-        ActivityCommands,
-        MaterialCommands,
-        PolyHavenCommands,
-        SketchfabCommands,
-        PolypizzaCommands,
-        Hyper3DCommands,
-        HunyuanCommands,
-    )
-
 
 def start_runtime_handlers():
     """Install the local activity handlers (main thread)."""

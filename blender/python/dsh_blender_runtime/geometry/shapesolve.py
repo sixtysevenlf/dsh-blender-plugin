@@ -28,7 +28,7 @@ API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _K
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.3"
+__version__ = "2.2.4"
 import json
 import math
 import os
@@ -57,7 +57,7 @@ def _win(p):
     if not s or not s.startswith("/"):
         return s
     K = _kernel()
-    if K is not None and hasattr(K, "win_path"):
+    if K is not None:
         try:
             return str(K.paths.win_path(s))
         except Exception:
