@@ -9,18 +9,10 @@ import threading
 DEFAULT_CAPACITY = 64
 
 
-def failure(code: str, message: str, *, stage: str = "queue", fix: str = "",
-            retryable: bool = False) -> dict:
-    """Build the one add-on Failure envelope (shared with dispatch)."""
-    return {
-        "status": "error",
-        "ok": False,
-        "code": code,
-        "stage": stage,
-        "fix": fix,
-        "retryable": bool(retryable),
-        "message": message,
-    }
+try:
+    from ..failure import failure
+except (ImportError, ValueError):  # standalone load in test_addon_queue
+    from failure import failure
 
 
 class CommandQueue:

@@ -429,13 +429,13 @@ def blockout_help():
         "presentation": {"engine": "BLENDER_WORKBENCH", "view_transform": "Standard",
                           "neutral_color": 0.62, "background": "white|gray|black|transparent",
                           "forward_axis": "-Y（front 相机在 -Y 看 +Y）", "up_axis": "Z"},
-        "kernel": "共享内核 K.dsh_kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
         "templates": list(ALLOWED_TEMPLATES), "prims": list(ALLOWED_PRIMS),
         "fake_units_note": "units 只是输入解释口径；scene.unit_settings.scale_length 原样保留",
     }
 
 
-# 注册（一行）：K.dsh_blockout_api["base"] / K.dsh_blockout_api("base", {...})
+# 注册（一行）：K.api("geometry.blockout")["base"] / K.api("geometry.blockout")("base", {...})
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": BLOCKOUT_VERSION,
            "ops": {"base": blockout_base, "batch": blockout_batch, "export": blockout_export,

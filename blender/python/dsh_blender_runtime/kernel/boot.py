@@ -103,53 +103,16 @@ def _route_collections(rules=None, apply=True):
     return res
 
 
-def _api_index(K):
-    idx = getattr(K, "_dsh_api_index", None)
-    if idx is not None:
-        return idx
-    from dsh_blender_runtime.generated import registry
-
-    mods = {entry["module"]: entry["domain"] for entry in registry.MODULES.values()}
-    idx = (
-        mods,
-        tuple(registry.NON_ADDRESSES),
-        "blender/python/dsh_blender_runtime/generated/registry.py",
-    )
-    K._dsh_api_index = idx
-    return idx
-
-
 def _kernel_api(addr, K):
-    import importlib as _il
+    """Resolve K.api through the one kernel resolver (3.2).
 
-    s = str(addr or "").strip()
-    if s.count(".") != 1 or not s.split(".")[0] or not s.split(".")[1]:
-        raise ValueError(
-            '模块地址要写成 "<domain>.<module>"（例："render.qc"），收到 %r' % (addr,)
-        )
-    domain, name = s.split(".")
-    mods, non, path = _api_index(K)
-    if name.endswith("_impl"):
-        raise AttributeError(
-            "%r 是实现包，不是模块地址：用它的公开名 %r（%s）" % (s, domain + "." + name[:-5], path)
-        )
-    if mods.get(name) != domain:
-        raise AttributeError(
-            "未知模块地址 %r；可用地址：%s（%s）"
-            % (s, ", ".join(sorted("%s.%s" % (d, n) for n, d in mods.items())), path)
-        )
-    if name in non:
-        raise AttributeError(
-            "%r 在 nonAddresses 里：它是装载器/守护模块，没有模块级 API（%s）" % (s, path)
-        )
-    mod = _il.import_module("dsh_blender_runtime.%s.%s" % (domain, name))
-    api = getattr(mod, "API", None)
-    if api is None:
-        raise AttributeError(
-            "模块 dsh_blender_runtime.%s.%s 没有导出 API（应有一行模块级 API = ...；%s）"
-            % (domain, name, path)
-        )
-    return api
+    The retired ``core.*`` names and ``_impl`` packages are rejected by
+    :func:`kernel.dispatch.resolve_address`, so the boot installer and the
+    offline installer cannot drift from ``dispatch(addr, ...)``.
+    """
+    from dsh_blender_runtime.kernel import dispatch as _dispatch
+
+    return _dispatch.api_for(addr)
 
 
 def engine_prelude(mode="eevee", manual=False):

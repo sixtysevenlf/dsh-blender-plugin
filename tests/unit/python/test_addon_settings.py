@@ -66,3 +66,23 @@ def test_snapshot_is_immutable():
     snap = channel.snapshot()
     snap["engine"]["default"] = "cycles"
     assert channel.engine == {"default": "eevee"}
+
+def test_unknown_only_update_is_acked_with_ignored_keys():
+    channel = _channel()
+    channel.ack = {"applied": [], "pending": [], "failed": [], "ignored": [],
+                   "blocked": [], "loaded_versions": {}}
+    channel.epoch = 1
+    channel.revision = 1
+    accepted, changed = channel.note_update(1, 2, {"unknown": 1})
+    assert accepted is True
+    assert changed == []
+    sent = []
+    channel.flush_pending(sent.append)
+    assert len(sent) == 1
+    body = json.loads(sent[0])
+    assert body["type"] == "settings_update_ack"
+    assert body["epoch"] == 1 and body["settings_rev"] == 2
+    assert body["ignored"] == [
+        {"key": "unknown", "reason": "该构建没有 unknown 的消费者"}
+    ]
+    assert {"applied", "pending", "ignored", "failed", "blocked"} <= set(body)

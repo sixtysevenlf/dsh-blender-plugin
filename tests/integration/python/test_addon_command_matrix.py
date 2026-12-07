@@ -74,11 +74,11 @@ PARAMS = {
     "get_hunyuan3d_status": {},
     "get_polyhaven_categories": {"asset_type": "models"},
     "search_polyhaven_assets": {"asset_type": "models"},
-    "poll_rodin_job_status": {},
+    "poll_rodin_job_status": {"subscription_key": "sub-1"},
     "search_sketchfab_models": {"query": "chair"},
     "get_sketchfab_model_preview": {"uid": "uid-1"},
     "search_polypizza_models": {"query": "chair"},
-    "poll_hunyuan_job_status": {},
+    "poll_hunyuan_job_status": {"job_id": "job-1"},
 }
 
 

@@ -22,7 +22,7 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.2"
+__version__ = "2.1.3"
 import json
 import math
 import os
@@ -931,7 +931,7 @@ def evalharness_help():
     })
 
 
-# 注册：模块名 evalharness（K.dsh_evalharness_api）+ 任务约定的入口别名 K.dsh_eval_api
+# 注册：模块名 evalharness（K.api("workflow.evalharness")）
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": EVALHARNESS_VERSION,
            "ops": {"run": evalharness_run, "selftest": evalharness_selftest, "help": evalharness_help}})

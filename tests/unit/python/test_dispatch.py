@@ -237,3 +237,27 @@ def test_catalog_members_are_backed_by_literal_api_or_dispatch():
             assert callable(getattr(module, row["target"], None)), (family["f"], op, row)
     # 239 catalog members, minus 16 hostOps and 4 aliases (3 render + qc_render.help).
     assert checked == 219
+
+def test_boot_and_offline_installers_use_the_same_resolver():
+    from dsh_blender_runtime.kernel import boot, offline_bootstrap
+
+    K = types.ModuleType("dsh_rt_kernel")
+    offline_bootstrap._install_api(K)
+
+    for call in (lambda addr: boot._kernel_api(addr, K), K.api):
+        try:
+            call("core.motion")
+        except AttributeError as exc:
+            assert "animation.motion" in str(exc), str(exc)
+        else:
+            raise AssertionError("boot/offline accepted core.motion")
+
+        try:
+            call("workflow.audit_impl")
+        except AttributeError as exc:
+            assert "workflow.audit" in str(exc), str(exc)
+        else:
+            raise AssertionError("boot/offline accepted workflow.audit_impl")
+
+    assert boot._kernel_api("workflow.audit", K) is api_for("workflow.audit")
+    assert K.api("workflow.audit") is api_for("workflow.audit")

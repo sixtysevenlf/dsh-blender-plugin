@@ -58,7 +58,11 @@ def resolve_address(addr: Any) -> str:
     if not domain or not module or "." in module:
         raise AttributeError('module address must contain exactly one dot: %r' % (text,))
     if module.endswith("_impl") or "._impl" in text:
-        raise AttributeError("%r is an implementation package, not a public address" % (text,))
+        public = module[:-5] if module.endswith("_impl") else module
+        raise AttributeError(
+            "%r is an implementation package, not a public address; use %r"
+            % (text, domain + "." + public)
+        )
     if domain == "core":
         replacement = _RETIRED.get(text)
         if replacement:

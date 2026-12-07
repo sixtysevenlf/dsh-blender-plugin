@@ -18,7 +18,7 @@ mcp-for-blender 根本没有雕刻）。本机实测（Blender 5.2.2 LTS）结�
 foreach_set。实测 1986 顶点单笔 257 顶点受影响 / 6 ms；天然支持对称、遮罩乘子、笔触路径插值。
 不依赖 sculpt 模式、不改全局模式、无头可跑、结果可 diff —— 与 generator_*（程序即形状）同源。
 
-API 挂 K.dsh_sculpt_api；入口：
+API 挂 K.api("geometry.sculpt")；入口：
     blender_op(op="sculpt_scan",   args={objects:["Head"]})
     blender_op(op="sculpt_setup",  args={object:"Head", mode:"VOXEL", voxel_size:"auto"})
     blender_op(op="sculpt_apply",  args={object:"Head", strokes:[
@@ -34,8 +34,7 @@ API 挂 K.dsh_sculpt_api；入口：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.1"
-
+__version__ = "2.0.2"
 import json
 import math
 import time

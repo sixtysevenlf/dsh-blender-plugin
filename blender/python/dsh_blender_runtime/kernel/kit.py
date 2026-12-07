@@ -5,15 +5,14 @@
 同一套管道代码 ~800-1500 行，且约定会在复制中漂移（contract.py 与 deliver.py 各自踩过同一个 dict-vs-Api 坑）。
 
 怎么用：kit 是普通模块，直接 `from dsh_blender_runtime.kernel import kit as _KIT`；
-没有 `K.dsh_kit` 之类的内核属性（3.1 起旧属性由迁移错误解释）。领域模块只在
+没有 `dsh_kit` 之类的内核属性（3.1 起旧属性由迁移错误解释）。领域模块只在
 函数内部 import，避免冷导入时把 bpy 带进来。
 
 约定：kit 只放"**每个模块都要写一遍**"的东西；领域逻辑一律留在各模块。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.2"
-
+__version__ = "1.2.3"
 import json
 import os
 import sys

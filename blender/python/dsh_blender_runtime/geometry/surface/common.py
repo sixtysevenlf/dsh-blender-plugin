@@ -11,7 +11,7 @@
   M5 blend/offset 只留接口：纯 Python 不做，明确返回 ok:false + OCCT 需求（不假装实现）。
 
 口径（写死，改算法先改这里）：
-  * 所有长度入参/回执单位 mm；内部按 scene.unit_settings.scale_length（K.dsh_kit.units()）折算成 Blender 单位；
+  * 所有长度入参/回执单位 mm；内部按 scene.unit_settings.scale_length（kernel.kit.units()）折算成 Blender 单位；
   * 同 spec（含 tessellation）⇒ spec_hash 相同、顶点逐字节可复现（无随机数、无 bpy.ops）；
   * 放样沿 v 方向用插值型 B-spline（degree 1..7，默认 3）：曲面穿过每个 section；u 方向用 Catmull-Rom
     （closed=环向闭合）重采样；sweep 用平行传输标架 + 线性/逐点 scale + 累积 twist；

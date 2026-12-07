@@ -129,7 +129,7 @@ def _call_api(name, op, args=None):
         where = _ADDRS.get(str(name)) or ("core." + str(name))
         return None, ("%s 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
                       "preload=\"assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate\"）；"
-                      "离线见 blender/python/dsh_blender_runtime/core/offline_bootstrap.py" % where)
+                      "离线见 blender/python/dsh_blender_runtime/kernel/offline_bootstrap.py" % where)
     try:
         out = api(str(op), dict(args or {}))
     except Exception as e:

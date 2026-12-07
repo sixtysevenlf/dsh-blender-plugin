@@ -1,6 +1,7 @@
 """Shared pytest path setup and fixtures for the whole test tree."""
 
 import importlib.util
+import shutil
 import sys
 import types
 from pathlib import Path
@@ -11,10 +12,22 @@ ROOT = Path(__file__).resolve().parents[1]
 HELPERS = Path(__file__).resolve().parent / "helpers"
 PACKAGE_ROOT = ROOT / "blender" / "python"
 RUNTIME = PACKAGE_ROOT / "dsh_blender_runtime"
+ARTIFACTS = ROOT / "temp" / "test-artifacts"
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
+# pytest 的 basetemp 由 pyproject 指到 temp/test-artifacts；产品代码的 os.tmpdir 行为不由测试改写。
 
 for path in (str(HELPERS), str(ROOT)):
     if path not in sys.path:
         sys.path.insert(0, path)
+
+
+def pytest_configure(config):
+    if not getattr(config.option, "basetemp", None):
+        config.option.basetemp = str(ARTIFACTS / "pytest")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    shutil.rmtree(ARTIFACTS, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")

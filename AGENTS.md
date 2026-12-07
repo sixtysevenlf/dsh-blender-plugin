@@ -61,9 +61,10 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
 - **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
-- **Workspace hygiene.** `local-workspace/` is the gitignored agent scratch area outside the repository;
-  create it if missing and keep temp files, logs, and test helpers there — never at the repository root.
-  Code uses the OS temp dir or resolved home (never `PKG_ROOT/tmp`); fix generators, don't hide junk in `.gitignore`.
+- **Workspace hygiene.** Test artifacts go under `temp/test-artifacts` (gitignored, created on
+  demand, cleaned automatically) and must not be left at the repository root. Do not redirect the
+  product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix
+  generators rather than hiding junk in `.gitignore`.
 - **No new rule files.** A lesson learned goes into this file or the architecture guide.
 
 ## 4. Task routing

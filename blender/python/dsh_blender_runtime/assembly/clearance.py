@@ -5,13 +5,12 @@
   ① 轮/悬挂/灯具这类**不许碰**的：min_mm 给工艺间隙（含行程）；
   ② 板件/蒙皮这类**允许互插**的：allow_overlap=true（互穿是设计要求）。
 
-样板（JSON / API / dispatch / BVH / 采样 / 单位）**全部来自共享内核 kit**（K.dsh_kit）；
+样板（JSON / API / dispatch / BVH / 采样 / 单位）**全部来自共享内核 kit**（kernel.kit）；
 本模块只留领域逻辑 —— 这是内核化转换的第一个样板（252 行 → 约 130 行，回执键与判定逐字节不变）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import json
 import sys
 
@@ -155,7 +154,7 @@ def clear_help():
                      "门里用它：先把规则写进 spec.py，再让 gate_run 一次判完"],
         "limits": ["间隙是采样点距离（大曲面平行贴合可能高估）；互穿判定精确",
                    "只看列进 pairs 的关系"],
-        "kernel": "共享内核 K.dsh_kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
     })
 
 

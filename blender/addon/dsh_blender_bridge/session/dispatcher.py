@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import traceback
 
-from .queue import CommandQueue, failure
+from .queue import CommandQueue
+from ..failure import failure
 from ..state.presence import PresenceState
 
 # Echoed back after a post-handshake reply; the Gateway owns the request timeout.
@@ -25,6 +26,7 @@ class SessionDispatcher:
         self.context = context
         self.queue = CommandQueue(**({"capacity": capacity} if capacity else {}))
         self.presence = presence if presence is not None else PresenceState()
+        self.pause_state = getattr(context, "pause", None)
         self.settings = settings
         self.instance_id = instance_id
         self._send_provider = send_provider or (lambda: None)
@@ -115,6 +117,8 @@ class SessionDispatcher:
             tick_activity()
         except Exception:
             pass
+        if self.pause_state is not None:
+            self.pause_state.update(bool(ai_paused()))
         self._report_pause_change(ai_paused)
         self._report_human_edits(drain_human_edits, restore_human_edits)
         if self.settings is not None:

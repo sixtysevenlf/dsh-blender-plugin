@@ -465,7 +465,7 @@ export class AddonGateway {
     if (!pending) return
     this.pending.delete(requestId)
     clearTimeout(pending.timer)
-    if (msg.status === 'error') {
+    if (msg.ok === false || msg.status === 'error') {
       const err = new GatewayChannelError(
         typeof msg.stage === 'string' ? msg.stage : 'addon',
         typeof msg.code === 'string' ? msg.code : 'addon_error',

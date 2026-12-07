@@ -15,8 +15,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.1"
-
+__version__ = "1.2.3"
 import base64
 import io
 import json
@@ -226,8 +225,15 @@ def _run_boot(path):
     _boot_info = {"ok": ok, "path": str(path), "stdout": out.getvalue()[-2000:],
                   "stderr": err.getvalue()[-2000:], "error": errmsg,
                   "traceback": (tb or "")[-2000:],
-                  "kernel_modules": sorted([a for a in dir(K) if a.startswith("dsh_") and a.endswith("_api")])}
+                  "kernel_modules": _kernel_modules()}
     return _boot_info
+
+
+def _kernel_modules():
+    """Registry addresses, not the retired per-module API attributes."""
+    from dsh_blender_runtime.generated import registry
+    return sorted("%s.%s" % (entry["domain"], entry["module"])
+                  for entry in registry.MODULES.values())
 
 
 def _frame_dir():
@@ -502,7 +508,7 @@ def _status(gpu_info):
     return {"ok": True, "version": WORKER_VERSION, "pid": os.getpid(),
             "uptime_s": int(time.time() - _started), "calls": _calls, "errors": _errors,
             "objects": len(bpy.data.objects), "file": bpy.data.filepath or None,
-            "kernel_modules": sorted([a for a in dir(K) if K and a.startswith("dsh_") and a.endswith("_api")]),
+            "kernel_modules": _kernel_modules(),
             "boot": _boot_info, "frame_dir": _frame_dir(),
             "gpu": gpu_info}
 

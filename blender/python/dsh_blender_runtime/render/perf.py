@@ -12,8 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import bpy, json, time
 from collections import defaultdict
 
@@ -328,7 +327,7 @@ def dsh_perf_help():
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
 def dsh_perf_selftest():
-    # 渲染性能自检。v1.0.1 起本模块尾部按 kit 统一约定注册 K.dsh_perf_api；
+    # 渲染性能自检。v1.0.1 起本模块尾部按 kit 统一约定注册 K.api("render.perf")；
     # 这里既验模块级函数，也验 API 真的挂上了（api_registered_by_module 已是硬判据）。
     import json
 
@@ -451,9 +450,9 @@ def _dsh_perf_apply_eevee(args=None):
                                                 "auto_tile off", "samples cap"],
                         "note": "当前引擎是 EEVEE：Cycles 专属项不适用，已显式跳过"}, ensure_ascii=False)
 
-# ---- 注册 K.dsh_perf_api（v1.0.1 修）----------------------------------------
-# 起因：这里原本只有一段「把**已存在**的 K.dsh_perf_api 包成 Api」的 shim，
-# 但全文件没有任何地方真正创建过它；而引擎按 `K.dsh_perf_api[op](…)` 调用
+# ---- 注册 K.api("render.perf")（v1.0.1 修）----------------------------------------
+# 起因：这里原本只有一段「把**已存在**的 K.api("render.perf") 包成 Api」的 shim，
+# 但全文件没有任何地方真正创建过它；而引擎按 `K.api("render.perf")[op](…)` 调用
 # ⇒ blender_run / blender_op 的**每一个 op** 都报
 #     AttributeError: module 'dsh_rt_kernel' has no attribute 'dsh_perf_api'
 # （内核里只剩引擎写的 dsh_perf_api_fp 内容指纹，看着像"注册过"，实际没有。）

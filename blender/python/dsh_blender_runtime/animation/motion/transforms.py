@@ -12,7 +12,7 @@ _TF_FIELDS = ("location", "scale", "rotation_euler", "rotation_quaternion",
               "delta_location", "delta_scale", "delta_rotation_euler", "delta_rotation_quaternion")
 TOL_MAT = 1e-6          # matrix_world 对拍容差（Blender 内部按 float32 存 transform）
 
-# v2.6.1：批量 update 工具优先用 K.dsh_kit.BatchUpdates；旧内核/内联测试里没有时用本地兜底，
+# v2.6.1：批量 update 工具优先用 kernel.kit.BatchUpdates；旧内核/内联测试里没有时用本地兜底，
 # 避免"kit 与模块版本不一致"直接 AttributeError（模块自身不硬依赖新 kit）。
 _BatchUpdates = getattr(_KIT, "BatchUpdates", None)
 if _BatchUpdates is None:

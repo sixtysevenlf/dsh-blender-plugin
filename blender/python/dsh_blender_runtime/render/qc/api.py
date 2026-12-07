@@ -211,7 +211,7 @@ API = api({
     "write_png": write_png, "render_views": qc_render_views, "align_search": _align_search,
     "iou_pair": _iou_pair, "align_rotate": qc_align_rotate, "rotate_mask": _rotate_mask,
     "gif_first_frame": _gif_first_frame, "gif_to_png": gif_to_png,
-    # 内环 measure 预置（原 K.dsh_measure；3.1 起挂在 qc API 的 measure 键下）
+    # 内环 measure 预置（原 measure 入口；3.1 起挂在 qc API 的 measure 键下）
     "measure": {"aabb_err": m_aabb_err, "silhouette_iou": m_silhouette_iou,
                 "profile_err": m_profile_err},
     "help": qc_help, "selftest": qc_selftest})

@@ -104,6 +104,13 @@ PARAM_SCHEMA = {
     "get_sketchfab_model_preview": {
         "uid": {"type": "str", "required": True},
     },
+    "poll_rodin_job_status": {
+        "subscription_key": {"type": "str", "required": False},
+        "request_id": {"type": "str", "required": False},
+    },
+    "poll_hunyuan_job_status": {
+        "job_id": {"type": "str", "required": True},
+    },
     "search_polypizza_models": {
         "query": {"type": "str", "required": False},
         "category": {"type": ["int", "str"], "required": False,
@@ -173,7 +180,8 @@ REGISTERED_COMMANDS = (
              ("asset_type", "category", "attributes", "query", "limit", "min_size_m"),
              gate="polyhaven", network=True),
     # -- hyper3d gate ------------------------------------------------------
-    _command("poll_rodin_job_status", (), gate="hyper3d", network=True),
+    _command("poll_rodin_job_status", ("subscription_key", "request_id"),
+             gate="hyper3d", network=True),
     # -- sketchfab gate ----------------------------------------------------
     _command("search_sketchfab_models", ("query", "categories", "count", "downloadable"),
              gate="sketchfab", network=True),
@@ -183,7 +191,7 @@ REGISTERED_COMMANDS = (
              ("query", "category", "licence", "animated", "limit", "page"), gate="polypizza",
              network=True),
     # -- hunyuan gate ------------------------------------------------------
-    _command("poll_hunyuan_job_status", (), gate="hunyuan", network=True),
+    _command("poll_hunyuan_job_status", ("job_id",), gate="hunyuan", network=True),
 )
 
 # Model-facing metadata. Kept next to the single command table so the generated

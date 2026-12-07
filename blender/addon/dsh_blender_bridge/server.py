@@ -16,7 +16,9 @@ from .connection.gateway import GatewayConnection
 from .generated.commands import COMMAND_NAMES
 from .session.dispatcher import SessionDispatcher
 from .session.settings import SettingsChannel
+from .state.pause import PauseState
 from .state.presence import PresenceState
+from .state.scene import SceneState
 from .config import get_gateway_host, get_gateway_port, gateway_url
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
 from .protocol import ADDON_PROTOCOL_VERSION
@@ -64,6 +66,8 @@ class DSHBlenderBridgeServer:
         # main-thread timer answers `engine`/`capture` with `settings_update_ack`.
         self.settings = SettingsChannel(lambda: self.connection.current_sender())
         self.presence_state = PresenceState()
+        self.pause_state = PauseState()
+        self.scene_state = SceneState()
 
         self.connection = GatewayConnection(
             host=self.gateway_host,
@@ -81,7 +85,12 @@ class DSHBlenderBridgeServer:
             path=ADDON_WS_PATH,
         )
         self.dispatcher = SessionDispatcher(
-            context=CommandContext(settings=self.settings),
+            context=CommandContext(
+                settings=self.settings,
+                pause=self.pause_state,
+                scene=self.scene_state,
+                presence=self.presence_state,
+            ),
             send_provider=lambda: self.connection.current_sender(),
             presence=self.presence_state,
             settings=self.settings,

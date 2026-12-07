@@ -28,7 +28,7 @@ API 挂 K.api('geometry.shapesolve')：solve / selftest / help（模块尾部 _K
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.4"
+__version__ = "2.2.5"
 import json
 import math
 import os
@@ -952,7 +952,7 @@ def shapesolve_help():
             "可复现：回执 repro.script 原样包含 seed/视图像素口径；repro.args 的 params.init 已是 best",
         ],
         "mask_modes": ["auto（默认：alpha 优先，否则 Otsu）", "alpha", "otsu", "luma（同 otsu，亮度口径）"],
-        "deps": {"required": "K.dsh_kit（_KIT.iou 也来自内核）", "optional": "无（纯 bpy + numpy）"},
+        "deps": {"required": "kernel.kit（_KIT.iou 也来自内核）", "optional": "无（纯 bpy + numpy）"},
         "honest_limits": [
             "正交轮廓只约束投影形状；沿视线尺寸需正面视图",
             "绝对像素对齐：ortho_scale/参考图分辨率写错会整体判错（不会按 bbox 自适应拉伸）",
@@ -962,7 +962,7 @@ def shapesolve_help():
     })
 
 
-# 注册：模块尾部一行（K.dsh_shapesolve_api；ops = solve / selftest / help）
+# 注册：模块尾部一行（K.api("geometry.shapesolve")；ops = solve / selftest / help）
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": SHAPESOLVE_VERSION,
            "ops": {"solve": shapesolve_solve, "selftest": shapesolve_selftest, "help": shapesolve_help}})

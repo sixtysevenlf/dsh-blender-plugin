@@ -25,8 +25,7 @@ namespace 预置：bpy / K / math / random / numpy(np) / i / frac / st / penaliz
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import bpy, json, math, random, time, traceback
 
 RUNNER_VERSION = 3
@@ -506,7 +505,7 @@ def dsh_loop_bench(iterations=5000):
                "per_iter_us": round(dt / max(1, int(iterations)) * 1e6, 2)})
 
 
-# execute_code 每次都是新命名空间 → API 挂到持久内核 K，后续调用用 K.dsh_loop_api[...]
+# execute_code 每次都是新命名空间 → API 挂到持久内核 K，后续调用用 K.api("kernel.runner")[...]
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
 def dsh_loop_selftest():

@@ -68,7 +68,18 @@ def command_table():
         search_polypizza_models,
         poll_hunyuan_job_status,
     )
-    return {handler.__name__: handler for handler in handlers}
+    table = {handler.__name__: handler for handler in handlers}
+    from ..generated.commands import WIRE_SPECS
+
+    declared = {spec.handler for spec in WIRE_SPECS.values()}
+    if set(table) != declared:
+        missing = sorted(declared - set(table))
+        extra = sorted(set(table) - declared)
+        raise RuntimeError(
+            "command handler table disagrees with protocol/commands.py: "
+            "missing=%r extra=%r" % (missing, extra)
+        )
+    return table
 
 
 def resolve_handler(ctx, cmd_type):

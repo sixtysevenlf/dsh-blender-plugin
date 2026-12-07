@@ -178,7 +178,7 @@ def asm_help():
             "设计内隐藏交叠写 spec.allow（max_depth_mm/max_volume_mm3）；不许用全局阈值放过",
             "gate 不过 ⇒ 不保存；修法看 offenders/repairs（fix_interference / fix_repair / 调接口帧）",
         ],
-        "deps": {"required": "K.dsh_kit",
+        "deps": {"required": "kernel.kit",
                  "optional": "contract（深测复用）/audit（mesh+connectivity+measure）/clearance/gate/txn（merge 快照）"},
         "honest_limits": ["采样式深度/体积是估计值", "完全包含按实心口径报 contained（空心壳需人核）",
                           "开网格/法线朝内 ⇒ unresolved", "全对全不算接触面积", "shots 本版未实现"],

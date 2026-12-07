@@ -8,8 +8,8 @@ import requests
 from ...integrations.hunyuan_client import hunyuan_api_profile
 
 
-def poll_hunyuan_job_status(ctx, *args, **kwargs):
-    return poll_hunyuan_job_status_ai(ctx, *args, **kwargs)
+def poll_hunyuan_job_status(ctx, job_id=None):
+    return poll_hunyuan_job_status_ai(ctx, job_id=job_id)
 
 def poll_hunyuan_job_status_ai(ctx, job_id: str):
     """Call the job status API to get the job status"""

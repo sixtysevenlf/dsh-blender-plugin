@@ -15,12 +15,16 @@ class CommandContext:
     """Ports available to a command handler.
 
     * ``settings`` - the settings channel, read for the installed runtime root;
+    * ``pause`` / ``scene`` / ``presence`` - main-thread snapshots from ``state/``;
     * ``credentials`` - add-on preferences with the DSHBB_*/BLENDERMCP_* env
       fallback (``config.get_credential``); there is no Scene-property mirror.
     """
 
-    def __init__(self, *, settings=None):
+    def __init__(self, *, settings=None, pause=None, scene=None, presence=None):
         self.settings = settings
+        self.pause = pause
+        self.scene = scene
+        self.presence = presence
 
     # -- credentials -------------------------------------------------------
     def hyper3d_api_key(self):
@@ -49,6 +53,24 @@ class CommandContext:
         """Runtime package root recorded by the settings handshake, or None."""
         root = getattr(self.settings, "installed_root", None)
         return root if isinstance(root, str) and root.strip() else None
+
+    def _snapshot(self, port):
+        return port.snapshot() if port is not None else None
+
+    def pause_snapshot(self):
+        return self._snapshot(self.pause)
+
+    def scene_snapshot(self):
+        return self._snapshot(self.scene)
+
+    def presence_snapshot(self):
+        return self._snapshot(self.presence)
+
+    def settings_snapshot(self):
+        if self.settings is None:
+            return None
+        snapshot = getattr(self.settings, "last_ack", None)
+        return snapshot if isinstance(snapshot, dict) else None
 
 
 __all__ = ["CommandContext"]

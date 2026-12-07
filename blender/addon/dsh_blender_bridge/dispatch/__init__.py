@@ -7,7 +7,7 @@ which type a parameter has and which bounds/enums apply.
 
 from __future__ import annotations
 
-from ..session.queue import failure
+from ..failure import failure
 from ..generated.commands import WIRE_SPECS, command_requires_network
 from ..commands.registry import resolve_handler
 from ..protocol.commands import begin_agent_command, end_agent_command

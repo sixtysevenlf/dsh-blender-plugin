@@ -8,7 +8,6 @@ signatures stay consistent without starting Blender.
 from __future__ import annotations
 
 import importlib
-import inspect
 
 import bpy_stub
 
@@ -135,13 +134,6 @@ def test_command_spec_and_gate_property_helpers():
         "dshbb_use_sketchfab"
 
 
-def _handler_function(handler_name):
-    from blender.addon.dsh_blender_bridge.commands.registry import command_table
-    function = command_table().get(handler_name)
-    assert function is not None, "no command table entry " + handler_name
-    return function
-
-
 def test_every_wire_handler_exists_in_the_command_table():
     from blender.addon.dsh_blender_bridge.commands.registry import command_table
     table = command_table()
@@ -149,26 +141,27 @@ def test_every_wire_handler_exists_in_the_command_table():
         assert spec.handler in table, spec.name
     handlers = [spec.handler for spec in registry.WIRE_COMMANDS]
     assert len(handlers) == len(set(handlers)) == 26
+    assert set(table) == set(handlers)
 
 
-def test_fixed_parameter_lists_match_handler_signatures():
-    for spec in registry.REGISTERED_COMMANDS:
-        function = _handler_function(spec.handler)
-        if not spec.params:
-            continue
-        parameters = [
-            name for name in inspect.signature(function).parameters
-            if name not in ("self", "ctx")
-        ]
-        # Wrappers with *args/**kwargs accept anything (params is empty then).
-        positional = [
-            name for name in parameters
-            if inspect.signature(function).parameters[name].kind in (
-                inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
-        ]
-        assert tuple(positional[:len(spec.params)]) == spec.params, (
-            spec.name + ": registry says " + repr(spec.params) +
-            " but handler accepts " + repr(tuple(positional)))
+def test_parameter_declarations_match_the_generated_schema():
+    """The declaration and its projection agree; handler signatures are not a source."""
+    from blender.addon.dsh_blender_bridge.protocol.commands import PARAM_SCHEMA
+
+    for spec in registry.WIRE_COMMANDS:
+        assert spec.schema == PARAM_SCHEMA.get(spec.name, {}), spec.name
+        assert set(spec.params) == set(spec.schema), spec.name
+        for name in spec.params:
+            rule = spec.schema[name]
+            assert isinstance(rule.get("type"), (str, list, tuple)), (spec.name, name)
+            assert isinstance(rule.get("required"), bool), (spec.name, name)
+
+    hunyuan = registry.WIRE_SPECS["poll_hunyuan_job_status"]
+    assert hunyuan.params == ("job_id",)
+    assert hunyuan.schema["job_id"]["required"] is True
+    rodin = registry.WIRE_SPECS["poll_rodin_job_status"]
+    assert set(rodin.params) == {"subscription_key", "request_id"}
+    assert set(rodin.schema) == set(rodin.params)
 
 
 def test_command_table_has_no_duplicate_handlers():

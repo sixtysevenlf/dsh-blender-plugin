@@ -32,12 +32,11 @@
   自检：geo_selftest()   速查：geo_help()
 
 单位：几何坐标用**当前场景单位**；要按 mm 建模就把 scene.unit_settings.scale_length 设成 0.001
-（此时 K.dsh_kit.units() 回报 1.0 mm/unit）。本模块所有 `*_mm` 参数按毫米解释并自动换算。
+（此时 kernel.kit.units() 回报 1.0 mm/unit）。本模块所有 `*_mm` 参数按毫米解释并自动换算。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.1"
-
+__version__ = "2.2.2"
 import math
 import sys
 
@@ -857,7 +856,7 @@ OPS = {
     "tri_count": tri_count, "bbox_all": bbox_all, "quick_views": quick_views,
 }
 
-# 注册：既挂 K.dsh_geo_api（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
+# 注册：既挂 K.api("geometry.geo")（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": GEO_VERSION, "ops": OPS,
            "extra": {"get": lambda n: OPS.get(str(n)), "help_text": geo_help}})

@@ -359,14 +359,14 @@ def surface_help():
             "验证读 verdict 三态：fail=确认缺陷，degraded=有检查没跑成（超限/量不到），open 曲面厚度 n/a",
             "自交：三角数超 max_tris ⇒ degraded（不当作无自交）；厚度只对闭合壳有意义",
         ],
-        "deps": {"required": "K.dsh_kit", "optional": "audit（可再交叉跑 audit_mesh，本模块不强制）"},
+        "deps": {"required": "kernel.kit", "optional": "audit（可再交叉跑 audit_mesh，本模块不强制）"},
         "honest_limits": ["离散曲率/射线厚度都是近似", "M3 fit 未实现（需点云/BRep 求解器）", "M5 blend/offset 未实现（需 OCCT）",
                           "patch/sweep 的连续性只查有接缝的方向；单张面片无内部缝",
                           "loft 的 z 沿 v 线性（不额外摆动）；截面参数按 z 归一化"],
     })
 
 
-# 注册：K.dsh_surface_api（ops = loft/sweep/patch/tessellate/validate/blend/offset/selftest/help）
+# 注册：K.api("geometry.surface")（ops = loft/sweep/patch/tessellate/validate/blend/offset/selftest/help）
 api = _KIT.api  # 2.6 declaration factory
 API = api({"version": SURFACE_VERSION,
            "ops": {"loft": surface_loft, "sweep": surface_sweep, "patch": surface_patch,

@@ -60,3 +60,26 @@ def test_listed_call_sites_have_no_legacy_path_reads():
         assert 'hasattr(_K, "win_path")' not in source, path
         assert 'getattr(_K, "out_dir"' not in source, path
         assert 'getattr(_kernel(), "out_dir"' not in source, path
+
+
+def test_retired_dsh_names_live_only_in_the_migration_error():
+    pattern = re.compile(r"K\.dsh_(?:kit|measure|render_guard|[a-z_]+_api)")
+    bad = []
+    for path in RUNTIME.rglob("*.py"):
+        if path.name == "_migration.py":
+            continue
+        source = path.read_text(encoding="utf-8")
+        for match in pattern.finditer(source):
+            line = source.count("\n", 0, match.start()) + 1
+            bad.append("%s:%d:%s" % (path.relative_to(RUNTIME), line, match.group(0)))
+    assert bad == [], "retired K.dsh_* names outside _migration.py: %r" % (bad,)
+    assert not (RUNTIME / "_kit.py").exists()
+
+
+def test_no_implementation_path_points_at_the_retired_core_tree():
+    bad = []
+    for path in RUNTIME.rglob("*.py"):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "core/" in line:
+                bad.append("%s:%d:%s" % (path.relative_to(RUNTIME), number, line.strip()))
+    assert bad == [], "stale core/ implementation paths: %r" % (bad,)

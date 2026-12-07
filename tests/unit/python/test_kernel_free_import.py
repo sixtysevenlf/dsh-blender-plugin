@@ -4,7 +4,7 @@ The old loader executed module sources into a namespace that already held `K`
 and `K.dsh_kit`, so a plain `import` raised in every module that touched the kit
 at module scope. The 3.1 rule is the opposite: a cold process may import any
 address and get its `API` table; only *calling* a runtime helper without the kit
-fails (``dsh_blender_runtime._kit.KitMissing``).
+fails.
 
 This test runs the sweep in a subprocess: the test process itself already has
 ``dsh_rt_kernel`` (conftest builds one), and the point is precisely that a fresh

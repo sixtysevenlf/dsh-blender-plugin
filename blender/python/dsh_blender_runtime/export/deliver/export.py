@@ -48,7 +48,7 @@ def _dv_export_gate(require_gate, force_gate, gate_reason, gate_spec, gate_prese
     gapi = getattr(_core_gate, "API", None)
     if gapi is None:
         return None, {"ok": False, "blocked": True, "error": "require_gate=true 但 workflow.gate 没有导出 API",
-                      "hint": "确认 blender/python/dsh_blender_runtime/core/gate 完整（包根在 sys.path 上）"}
+                      "hint": "确认 blender/python/dsh_blender_runtime/workflow/gate 完整（包根在 sys.path 上）"}
     if force_gate and not str(gate_reason or "").strip():
         return None, {"ok": False, "blocked": True,
                       "error": "force_gate=true 必须给 gate_reason（写进回执）"}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
+from types import SimpleNamespace
 
 import bpy_stub
 
@@ -51,6 +52,8 @@ SAMPLE_PARAMS = {
     "search_sketchfab_models": {"query": "chair"},
     "get_sketchfab_model_preview": {"uid": "uid-1"},
     "search_polypizza_models": {"query": "chair"},
+    "poll_rodin_job_status": {"subscription_key": "sub-1"},
+    "poll_hunyuan_job_status": {"job_id": "job-1"},
 }
 
 
@@ -266,3 +269,73 @@ def test_every_read_safe_command_survives_the_pause_gate(monkeypatch):
                     {"type": name, "params": _params_for(name)})["status"] == "success", name
     finally:
         bpy.context.scene.dshbb_ai_paused = False
+
+
+def _polling_ctx(monkeypatch, kind):
+    if kind == "hunyuan":
+        return SimpleNamespace(
+            hunyuan3d_secret_id=lambda: "secret-id",
+            hunyuan3d_secret_key=lambda: "secret-key",
+            tencent_sign_headers=lambda *_args, **_kwargs: ({}, "https://example.invalid"),
+        )
+    return SimpleNamespace(hyper3d_api_key=lambda: "rodin-key")
+
+
+def test_real_hunyuan_poll_receives_the_declared_job_id(monkeypatch):
+    hunyuan_poll = importlib.import_module(
+        "blender.addon.dsh_blender_bridge.commands.hunyuan.poll")
+    posted = []
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"JobId": "job_abc", "Status": "DONE"}
+
+    def post(_url, **_kwargs):
+        posted.append(json.loads(_kwargs["data"]))
+        return Response()
+
+    monkeypatch.setattr(hunyuan_poll.requests, "post", post)
+    monkeypatch.setattr(dispatch_module, "online_access_enabled", lambda: True)
+    bpy.context.scene.dshbb_use_hunyuan3d = True
+    ctx = _polling_ctx(monkeypatch, "hunyuan")
+    out = dispatch_module.execute(ctx, {
+        "type": "poll_hunyuan_job_status",
+        "params": {"job_id": "job_abc"},
+    })
+    assert out["status"] == "success", out
+    assert posted == [{"JobId": "abc"}]
+
+    empty = dispatch_module.execute(ctx, {"type": "poll_hunyuan_job_status", "params": {}})
+    assert empty["code"] == "invalid_params"
+    assert "job_id" in empty["message"]
+
+
+def test_real_rodin_poll_receives_the_mode_specific_key(monkeypatch):
+    hyper3d_poll = importlib.import_module(
+        "blender.addon.dsh_blender_bridge.commands.hyper3d.poll")
+    posted = []
+
+    class Response:
+        @staticmethod
+        def json():
+            return {"jobs": [{"status": "DONE"}]}
+
+    def post(_url, **kwargs):
+        posted.append(kwargs["json"])
+        return Response()
+
+    monkeypatch.setattr(hyper3d_poll.requests, "post", post)
+    monkeypatch.setattr(dispatch_module, "online_access_enabled", lambda: True)
+    bpy.context.scene.dshbb_use_hyper3d = True
+    bpy.context.scene.dshbb_hyper3d_mode = "MAIN_SITE"
+    ctx = _polling_ctx(monkeypatch, "rodin")
+    out = dispatch_module.execute(ctx, {
+        "type": "poll_rodin_job_status",
+        "params": {"subscription_key": "sub-1"},
+    })
+    assert out["status"] == "success", out
+    assert out["result"] == {"status_list": ["DONE"]}
+    assert posted == [{"subscription_key": "sub-1"}]

@@ -72,7 +72,7 @@ def _norm(path):
     return os.path.normcase(os.path.normpath(str(path)))
 
 
-from ..generated.settings_schema import validate_payload, _check_node  # noqa: F401
+from ..generated.settings_schema import validate_payload
 
 
 class SettingsApplyError(RuntimeError):

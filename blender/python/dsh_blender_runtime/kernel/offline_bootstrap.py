@@ -21,8 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.2"
-
+__version__ = "1.1.3"
 import importlib
 import os
 import sys
@@ -146,33 +145,19 @@ def _load_modules(rt):
 
 
 def _install_api(K):
-    """给内核挂 K.api(addr)：按生成的模块地址表校验地址并返回模块级 API（与 TS bootstrap 同口径）。"""
+    """Install ``K.api(addr)`` through the shared kernel resolver (3.2).
+
+    Offline boot has already put the package root on ``sys.path``; the actual
+    address/retired/_impl rules and the module import live in
+    :mod:`dsh_blender_runtime.kernel.dispatch`, so there is no second table.
+    """
     if getattr(K, "api", None) is not None:
         return K.api
 
-    def _api(addr, _K=K):
-        modules = _load_modules(rt_for_kernel(_K)) or {}
-        non = _non_addresses(rt_for_kernel(_K))
-        text = str(addr or "").strip()
-        domain, _, mod = text.partition(".")
-        if not domain or not mod or "." in mod:
-            raise ValueError('模块地址要写成 "<domain>.<module>"（例："render.qc"），收到 %r' % (addr,))
-        if mod.endswith("_impl"):
-            raise AttributeError("%r 是实现包，不是模块地址；用 <domain>.<module> 的公开模块" % (text,))
-        if modules.get(mod) != domain:
-            available = sorted("%s.%s" % (modules[m], m) for m in modules)
-            raise AttributeError("未知模块地址 %r；可用地址：%s"
-                                 % (text, ", ".join(available) or "（清单为空）"))
-        if mod in non:
-            raise AttributeError("%r 在 nonAddresses 里：它是装载器/守护模块，没有模块级 API" % (text,))
-        module = importlib.import_module("dsh_blender_runtime." + text)
-        api = getattr(module, "API", None)
-        if api is None:
-            raise AttributeError("模块 dsh_blender_runtime.%s 没有导出 API" % (text,))
-        return api
+    from dsh_blender_runtime.kernel import dispatch as _dispatch
 
-    K.api = _api
-    return _api
+    K.api = _dispatch.api_for
+    return K.api
 
 
 def rt_for_kernel(K):

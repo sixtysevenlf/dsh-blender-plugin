@@ -9,14 +9,17 @@ from ...integrations.hyper3d_client import (
 )
 
 
-def poll_rodin_job_status(ctx, *args, **kwargs):
-    match bpy.context.scene.dshbb_hyper3d_mode:
-        case "MAIN_SITE":
-            return poll_rodin_job_status_main_site(ctx, *args, **kwargs)
-        case "FAL_AI":
-            return poll_rodin_job_status_fal_ai(ctx, *args, **kwargs)
-        case _:
-            return f"Error: Unknown Hyper3D Rodin mode!"
+def poll_rodin_job_status(ctx, subscription_key=None, request_id=None):
+    mode = getattr(bpy.context.scene, "dshbb_hyper3d_mode", "")
+    if mode == "MAIN_SITE":
+        if not subscription_key:
+            return {"error": "subscription_key is required for MAIN_SITE"}
+        return poll_rodin_job_status_main_site(ctx, subscription_key)
+    if mode == "FAL_AI":
+        if not request_id:
+            return {"error": "request_id is required for FAL_AI"}
+        return poll_rodin_job_status_fal_ai(ctx, request_id)
+    return "Error: Unknown Hyper3D Rodin mode!"
 
 def poll_rodin_job_status_main_site(ctx, subscription_key: str):
     """Call the job status API to get the job status"""
