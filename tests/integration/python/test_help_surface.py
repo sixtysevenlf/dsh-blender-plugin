@@ -100,7 +100,9 @@ def _check_intentional_leaves(payloads):
 
 def _check_no_retired_names(payloads):
     for address, payload in payloads.items():
-        assert "K.dsh_" not in _text(payload), address
+        text = _text(payload)
+        assert "K.dsh_" not in text, address
+        assert "core." not in text, address
 
 
 def test_kernel_banner_is_the_pre_refactor_version(help_payloads):
@@ -111,7 +113,7 @@ def test_intentional_retired_name_leaves_are_pinned(help_payloads):
     _check_intentional_leaves(help_payloads)
 
 
-def test_help_payloads_do_not_mention_retired_kernel_names(help_payloads):
+def test_help_payloads_do_not_mention_retired_names(help_payloads):
     _check_no_retired_names(help_payloads)
 
 
@@ -135,5 +137,12 @@ def test_pins_reject_mutated_payloads(help_payloads):
 
     mutated = copy.deepcopy(help_payloads)
     mutated["geometry.surface"]["deps"]["required"] = "K.dsh_kit"
+    with pytest.raises(AssertionError):
+        _check_no_retired_names(mutated)
+
+    mutated = copy.deepcopy(help_payloads)
+    mutated["assembly.assembly"]["ops"]["repair"]["safety"] = (
+        "布尔执行必须有可用文件级快照（K.api('core.txn')），否则拒绝"
+    )
     with pytest.raises(AssertionError):
         _check_no_retired_names(mutated)

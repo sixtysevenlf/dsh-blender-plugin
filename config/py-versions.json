@@ -6,8 +6,8 @@
       "sha256": "7b64fa49ff9c55cd96798c0381dc256cfe7d32886ee39486ab0209d35f8006df"
     },
     "assembly": {
-      "version": "3.0.4",
-      "sha256": "9d24043fe846ab6ead2eae74b32c1c8ea451d2fec1513bc16fad52557d8c8408"
+      "version": "3.0.5",
+      "sha256": "5c7c1e9ac11cc7a1c57757436cb485fc60b6860e9cf04c080787f05273519bd7"
     },
     "audit": {
       "version": "3.0.2",

@@ -126,7 +126,7 @@ def _call_api(name, op, args=None):
     """调另一个模块的 API（Api 可调用 → 返回已解析 dict）；失败回 (None, 原因)，不抛。"""
     api = _api(name)
     if api is None:
-        where = _ADDRS.get(str(name)) or ("core." + str(name))
+        where = _ADDRS.get(str(name)) or str(name)
         return None, ("%s 不可用 —— 确认模块已随包根导入（preload 用地址，例如 "
                       "preload=\"assembly.assembly,workflow.audit,workflow.contract,assembly.clearance,workflow.gate\"）；"
                       "离线见 blender/python/dsh_blender_runtime/kernel/offline_bootstrap.py" % where)

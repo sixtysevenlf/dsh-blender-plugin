@@ -139,7 +139,7 @@ def asm_help():
                                   "执行后：残留 clash/contained/float=0 ⇒ ok:true 且 verdict=复扫三态，"
                                   "有残留 ⇒ ok:false + residual",
                        "safety": "dry_run 默认 true；布尔只在 allow_boolean=true 且两件闭合流形时规划；"
-                                 "布尔执行必须有可用文件级快照（K.api('" + "core" + ".txn')），否则拒绝；"
+                                 "布尔执行必须有可用文件级快照（K.api('workflow.txn')），否则拒绝；"
                                  "目标件有父级/动画 ⇒ blocked（整件平移会被覆盖）；"
                                  "plan[].risk / blocked[].blocked_reason 逐条可读",
                        "risk_policy": "safe 不自动做布尔/scale；manual 只出计划；aggressive 才保留 allow_boolean 布尔路径"},
