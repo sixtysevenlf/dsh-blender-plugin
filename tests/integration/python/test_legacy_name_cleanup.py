@@ -63,7 +63,7 @@ def test_listed_call_sites_have_no_legacy_path_reads():
 
 
 def test_retired_dsh_names_live_only_in_the_migration_error():
-    pattern = re.compile(r"K\.dsh_(?:kit|measure|render_guard|[a-z_]+_api)")
+    pattern = re.compile(r"K\.dsh_(?:kit|measure|render_guard|[a-z_]+_api|\*_api|<name>_api)")
     bad = []
     for path in RUNTIME.rglob("*.py"):
         if path.name == "_migration.py":

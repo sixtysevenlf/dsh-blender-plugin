@@ -12,7 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.3"
+__version__ = "1.2.4"
 import json
 import os
 import sys
@@ -145,7 +145,7 @@ def api(value, *args, **kwargs):
     - ``api({...})``：模块尾部声明 ``API = api({...})``。完整表（带 ``dispatch``）
       直接构造 :class:`Api`；紧凑表（``version`` + ``ops``）交给 :func:`register`。
     - ``api("name")``：兼容旧的跨模块调用，按地址取模块 API；地址由
-      ``dsh_blender_runtime.generated.registry`` 解析。``K.dsh_<name>_api``
+      ``dsh_blender_runtime.generated.registry`` 解析。``K.api(addr)``
       属性已退役，访问时抛迁移错误。
 
     紧凑表的键只有 ``version`` / ``ops`` / ``dispatch`` / ``extra`` / ``default_op``；

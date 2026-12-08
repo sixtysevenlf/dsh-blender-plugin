@@ -22,7 +22,7 @@ out_json（路径 + md5）+ ms。**缺模块就 skipped + degraded，不假装�
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.3"
+__version__ = "2.1.4"
 import json
 import math
 import os
@@ -42,7 +42,7 @@ SUITE_DEPS = {
     "assembly": {"required": ("assembly",), "optional": ("audit", "contract", "clearance", "gate")},
     "reference": {"required": ("imgtools",), "optional": ()},
 }
-# 3.1：短名 → 生成的地址（K.api(addr) 取模块级 API，不再读 K.dsh_*_api）。
+# 3.1：短名 → 生成的地址（K.api(addr) 取模块级 API，不再读旧的模块级 API 属性）。
 MODULE_ATTR = {"assembly": "assembly.assembly", "audit": "workflow.audit", "calib": "render.calib",
                "imgtools": "render.imgtools", "gate": "workflow.gate", "contract": "workflow.contract",
                "clearance": "assembly.clearance", "mesh_fix": "geometry.mesh_fix",
@@ -78,7 +78,7 @@ def _present():
 
 
 def _call(name, op, args=None):
-    """调 K.dsh_<name>_api 的子 op → (dict|None, 错误)。"""
+    """调 `K.api(addr)` 的子 op → (dict|None, 错误)。"""
     api = _api(name)
     if api is None:
         return None, "K.api(\"%s\") 不可用（preload 里带 %s）" % (MODULE_ATTR.get(name, "?"), name)

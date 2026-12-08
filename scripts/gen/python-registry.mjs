@@ -527,7 +527,7 @@ function catalogMetadata(root) {
   return { catalog, familyByAddress }
 }
 
-const DISPATCH_SPECS = {
+export const DISPATCH_SPECS = {
   qc: { file: 'api.py', function: 'qc_ops', kind: 'return', family: 'qc' },
   qc_render: {
     file: 'dispatch.py',
@@ -578,12 +578,58 @@ function functionBody(text, name) {
   return lines.slice(0, end).join('\n')
 }
 
-function dispatchRows(root, config, name) {
-  const spec = DISPATCH_SPECS[name]
+const DISPATCH_KEYS = new Set(['file', 'function', 'kind', 'var', 'family', 'prefix'])
+
+/**
+ * Validate one explicit dispatch location. The declaration names a module,
+ * file, function/table and family only; it never carries op names.
+ */
+export function validateDispatchSpec(root, config, name, spec) {
+  if (!config.modules[name])
+    fail('dispatch module ' + name + ' is not in contracts/source/python.json')
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec))
+    fail('dispatch declaration for module ' + name + ' must be an object')
+  for (const key of Object.keys(spec)) {
+    if (!DISPATCH_KEYS.has(key))
+      fail('dispatch declaration for module ' + name + ' has unexpected field ' + key)
+  }
+  if (!['return', 'dict', 'functions'].includes(spec.kind))
+    fail('dispatch declaration for module ' + name + ' has invalid kind ' + spec.kind)
+  if (!spec.file) fail('dispatch declaration for module ' + name + ' needs a file')
+  const dir = moduleDir(root, config, name)
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
+    fail('dispatch module ' + name + ' has no module directory ' + path.relative(root, dir))
+  if (spec.kind === 'dict' && !spec.var)
+    fail('dispatch declaration for module ' + name + ' needs a var for its dict table')
+  if (spec.kind === 'functions' && !spec.prefix)
+    fail('dispatch declaration for module ' + name + ' needs a function prefix')
+  const rows = dispatchRows(root, config, name, spec)
+  if (spec.kind === 'functions' && rows.size === 0)
+    fail('dispatch module ' + name + ' has no functions with prefix ' + spec.prefix)
+  return rows
+}
+
+/** Validate every DISPATCH_SPECS entry before rendering any op row. */
+export function validateDispatchSpecs(root, config) {
+  for (const name of Object.keys(DISPATCH_SPECS).sort())
+    validateDispatchSpec(root, config, name, DISPATCH_SPECS[name])
+}
+
+function dispatchRows(root, config, name, spec = DISPATCH_SPECS[name]) {
   if (!spec) return new Map()
+  if (!config.modules[name])
+    fail('dispatch module ' + name + ' is not in contracts/source/python.json')
   const file = path.join(moduleDir(root, config, name), spec.file)
+  const rel = path.relative(root, file)
   if (!fs.existsSync(file))
-    fail('missing dispatch declaration for ' + name + ' at ' + path.relative(root, file))
+    fail(
+      'module ' +
+        name +
+        ': missing dispatch file ' +
+        rel +
+        ' for ' +
+        (spec.function || spec.prefix || ''),
+    )
   const text = readText(file)
   const rows = new Map()
   if (spec.kind === 'functions') {
@@ -596,7 +642,7 @@ function dispatchRows(root, config, name) {
     return rows
   }
   const body = functionBody(text, spec.function)
-  if (!body) fail('missing dispatch function ' + spec.function + ' in ' + path.relative(root, file))
+  if (!body) fail('module ' + name + ': missing dispatch function ' + spec.function + ' in ' + rel)
   let open = -1
   if (spec.kind === 'return') {
     const match = /\breturn\s*\{/.exec(body)
@@ -607,9 +653,9 @@ function dispatchRows(root, config, name) {
     if (match) open = body.indexOf('{', match.index)
   }
   if (open < 0)
-    fail('missing dispatch table ' + (spec.var || 'return') + ' in ' + path.relative(root, file))
+    fail('module ' + name + ': missing dispatch table ' + (spec.var || 'return') + ' in ' + rel)
   const close = matchClose(body, open, '{', '}')
-  if (close < 0) fail('unterminated dispatch table in ' + path.relative(root, file))
+  if (close < 0) fail('module ' + name + ': unterminated dispatch table in ' + rel)
   for (const raw of dictEntries(body.slice(open + 1, close))) {
     const match = /^(["'])(.*?)\1\s*:\s*([\s\S]*)$/.exec(raw)
     if (!match) continue
@@ -621,6 +667,7 @@ function dispatchRows(root, config, name) {
 }
 
 function renderOps(root, config) {
+  validateDispatchSpecs(root, config)
   const { catalog, familyByAddress } = catalogMetadata(root)
   const extrasByFamily = new Map(
     catalog.families.map((family) => [family.f, new Set(family.pythonExtras || [])]),

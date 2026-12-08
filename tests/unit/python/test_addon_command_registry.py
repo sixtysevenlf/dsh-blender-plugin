@@ -164,10 +164,10 @@ def test_parameter_declarations_match_the_generated_schema():
     assert set(rodin.schema) == set(rodin.params)
 
 
-def test_command_table_has_no_duplicate_handlers():
+def test_command_table_has_26_unique_handlers():
     from blender.addon.dsh_blender_bridge.commands.registry import command_table
     table = command_table()
-    assert len(table) >= 25
+    assert len(table) == len(set(table.values())) == 26
 
 
 def test_ping_handler_returns_pong_without_extra_parameters():

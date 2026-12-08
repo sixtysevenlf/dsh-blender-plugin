@@ -38,8 +38,8 @@
       "sha256": "b9f16f2d1bb0fffaf294a22bf11f7cc940da8fd6fcb07a6f7fae3715707b78ad"
     },
     "evalharness": {
-      "version": "2.1.3",
-      "sha256": "d006667b74960db990b91c9ac80d4423ecd4bbc8f28bc3e2b5ec66df51bff8cb"
+      "version": "2.1.4",
+      "sha256": "703e700ea10459c9fa5502121466a4d08980fd2d116fc034db88290d9643cb0b"
     },
     "faceeval": {
       "version": "2.0.1",
@@ -66,8 +66,8 @@
       "sha256": "4fdf90b27775eba497a681930182094a8d4c0afd3afab1d61b58315a15f759f8"
     },
     "kit": {
-      "version": "1.2.3",
-      "sha256": "71a85d324e70c60449f6cb25a4645af74b75fd764176649df5f5f2e40f1489ee"
+      "version": "1.2.4",
+      "sha256": "63797b476adf283c29d39c4b780ac63c9cb430242a1c47e3a2a6707d76a6e99c"
     },
     "material": {
       "version": "2.0.1",
@@ -86,8 +86,8 @@
       "sha256": "ebdc96b834a038de9627e07d894ae2f9d77ff068f04bba121386c7f2fadda85a"
     },
     "offline_bootstrap": {
-      "version": "1.1.3",
-      "sha256": "4492ffada52d582f6afc10f7bac3374072a474de355ec4d3e56edacfb9700500"
+      "version": "1.1.4",
+      "sha256": "89238a95ce289695bd2a97b8c5d7e0e7229a5ef54facd9a3eb4b1f48a13a8d72"
     },
     "open3d_check": {
       "version": "1.1.0",
@@ -102,8 +102,8 @@
       "sha256": "82466d81dedbcfde85a147704356d8aa8d03ad075b12f0510261c327fea18f80"
     },
     "plan": {
-      "version": "2.1.1",
-      "sha256": "0f75c4002476605f4d784c4e84cd33eb1461d964ff0c8f43f183b53e716eeb7b"
+      "version": "2.1.2",
+      "sha256": "b9ec1e400cc6901d6dbc724a361aa3085b27cfd8028311c9dcf2025ff2cb676f"
     },
     "presets": {
       "version": "2.1.1",

@@ -193,11 +193,25 @@ class DSHBlenderBridgeServer:
         except Exception:
             return ""
 
+    @staticmethod
+    def _scene_snapshot():
+        """Minimal scene snapshot for command handlers; never raises to the timer."""
+        try:
+            scene = bpy.context.scene
+            return {
+                "name": str(getattr(scene, "name", "")),
+                "object_count": len(getattr(scene, "objects", []) or []),
+                "frame_current": int(getattr(scene, "frame_current", 0)),
+            }
+        except Exception:
+            return None
+
     def _tick(self):
-        """Blender timer: run one main-thread session tick."""
+        """Blender timer: publish the main-thread scene snapshot, then run one tick."""
         if not self.running:
             return None
         self._project = self._current_project()
+        self.scene_state.update(self._scene_snapshot())
         return self.dispatcher.tick()
 
     # -- dispatch ----------------------------------------------------------

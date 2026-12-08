@@ -17,6 +17,9 @@ import {
   renderAddresses,
   renderAddressesTs,
   targetAddresses,
+  DISPATCH_SPECS,
+  validateDispatchSpec,
+  validateDispatchSpecs,
 } from '../../../scripts/gen/python-registry.mjs'
 import { sourceSha256 } from '../../../scripts/gen/source-hash.mjs'
 import { PY_ADDRESSES } from '../../../shared/protocol/addresses.generated'
@@ -181,6 +184,73 @@ describe('python registry projection', () => {
     expect(drift.removed).toEqual(['render.qc'])
     expect(drift.added).toEqual([])
     expect(addressDrift(addressDoc, addressDoc)).toEqual({ removed: [], added: [] })
+  })
+
+  it('validates every dispatch location without accepting op-name fields', () => {
+    expect(() => validateDispatchSpecs(ROOT, source)).not.toThrow()
+    for (const [name, spec] of Object.entries(DISPATCH_SPECS) as [
+      string,
+      Record<string, unknown>,
+    ][]) {
+      expect(source.modules[name], name).toBeTruthy()
+      expect(spec).not.toHaveProperty('ops')
+      for (const key of Object.keys(spec)) {
+        expect(['file', 'function', 'kind', 'var', 'family', 'prefix']).toContain(key)
+      }
+    }
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-dispatch-spec-'))
+    const dir = path.join(root, 'blender', 'python', 'dsh_blender_runtime', 'geometry')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(
+      path.join(dir, 'probe.py'),
+      'def probe_fn():\n    return {"alpha": probe_fn}\n',
+      'utf8',
+    )
+    const config = {
+      target: { packages: [] },
+      modules: {
+        probe: { targetDomain: 'geometry', legacyDomain: 'geometry', legacyModule: 'probe' },
+      },
+    }
+    try {
+      expect(() =>
+        validateDispatchSpec(root, config, 'probe', {
+          file: 'missing.py',
+          function: 'probe_fn',
+          kind: 'return',
+          family: 'probe',
+        }),
+      ).toThrow(/probe.*missing\.py/)
+      expect(() =>
+        validateDispatchSpec(root, config, 'probe', {
+          file: 'probe.py',
+          function: 'missing',
+          kind: 'return',
+          family: 'probe',
+        }),
+      ).toThrow(/probe.*missing/)
+      expect(() =>
+        validateDispatchSpec(root, config, 'probe', {
+          file: 'probe.py',
+          function: 'probe_fn',
+          kind: 'dict',
+          var: 'nope',
+          family: 'probe',
+        }),
+      ).toThrow(/probe.*nope/)
+      expect(() =>
+        validateDispatchSpec(root, config, 'probe', {
+          file: 'probe.py',
+          function: 'probe_fn',
+          kind: 'return',
+          family: 'probe',
+          ops: ['alpha'],
+        }),
+      ).toThrow(/unexpected field ops/)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('projects seventeen dispatch-only rows and the API-backed qc_render help', () => {

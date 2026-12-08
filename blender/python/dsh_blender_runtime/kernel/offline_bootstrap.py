@@ -17,11 +17,11 @@
 
 约定：模块地址（<domain>.<module>，如 "assembly.vehicle"）与在线 preload 同一套语义；
       boot 先把包根（<插件>/py）插进 sys.path，再按生成的地址表正常 import ——
-      模块级 `API` 由 `K.api(addr)` 取，与在线路径**同一个契约**（3.1 起没有 K.dsh_<name>_api）。
+      模块级 `API` 由 `K.api(addr)` 取，与在线路径**同一个契约**（3.1 起统一由 `K.api(addr)` 取得）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.3"
+__version__ = "1.1.4"
 import importlib
 import os
 import sys

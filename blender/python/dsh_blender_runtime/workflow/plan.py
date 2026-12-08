@@ -33,8 +33,7 @@ plan 结构（JSON）：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
-
+__version__ = "2.1.2"
 import bpy, json, math, time
 
 PLAN_VERSION = 1
@@ -438,7 +437,7 @@ API = api({"version": PLAN_VERSION, "dispatch": _KIT.wrap_dispatch(p_dispatch, {
                 "load": p_load, "diag": p_diag, "order": p_order,
                 "build": p_build, "graph": p_graph, "status": p_status, "help": p_help,
                 "selftest": p_selftest})
-# 给契约层补一个"规划器诊断"入口（契约与规划器同属 core，直接引用，不再走 K.dsh_*_api）
+# 给契约层补一个"规划器诊断"入口（契约与规划器同属 core，直接引用，统一由 K.api(addr) 取得）
 _contract_api["plan_diag"] = p_diag
 
 from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer
