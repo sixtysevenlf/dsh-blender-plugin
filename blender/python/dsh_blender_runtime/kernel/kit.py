@@ -12,13 +12,15 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.4"
+__version__ = "1.2.5"
 import json
 import os
 import sys
 import types
 
 KIT_VERSION = 1
+#: Stable kernel contract version rendered by the help banner (never __version__).
+version = KIT_VERSION
 
 # 领域包布局（Phase E）：blender/python/dsh_blender_runtime/<domain>/ 是真实实现（包根 blender/python 在 sys.path 上）。
 RUNTIME_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")

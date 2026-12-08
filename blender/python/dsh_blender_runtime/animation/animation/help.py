@@ -94,5 +94,5 @@ def animation_help(**kwargs):
                      "reference_missing_frames", "reference_object_unused"],
         "verdict": "pass/degraded/fail；requested 但没测到的部分（static、截断、intersections 跳过/非 mesh、"
                    "reference 缺失或未采样、未提供 armature、use_deform 不可区分）一律归 degraded，不冒充 pass",
-        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % _KIT.version,
     }

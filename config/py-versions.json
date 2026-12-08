@@ -2,8 +2,8 @@
   "version": 1,
   "modules": {
     "animation": {
-      "version": "3.0.1",
-      "sha256": "9b0098c6369e69d94ca4c336a0208c52c50cbc90ddbb18d9eb9b89b7e0fe6f63"
+      "version": "3.0.2",
+      "sha256": "7b64fa49ff9c55cd96798c0381dc256cfe7d32886ee39486ab0209d35f8006df"
     },
     "assembly": {
       "version": "3.0.4",
@@ -14,16 +14,16 @@
       "sha256": "eff2866574ad05f36517bacb4bee26873163df178eac8ad66ed7f942a842f035"
     },
     "blockout": {
-      "version": "3.0.4",
-      "sha256": "4d1f5e15115fe1c8fcd838e26c52a73f7f6cfa01218bc321ffc366abfbc05c94"
+      "version": "3.0.5",
+      "sha256": "e673fe4c124dada2b55b0e0a89001439a84db272c43a35843cc05e55a2cdf0c4"
     },
     "calib": {
       "version": "2.1.1",
       "sha256": "5fbc2a8de39df45918ddc89cef94c65df0a5c3fc40d0c15232e68cefd2449646"
     },
     "clearance": {
-      "version": "2.1.2",
-      "sha256": "3daef32e3b9ac18edfd026a59283c37a85ac710db85599b7dec01e8e45967177"
+      "version": "2.1.3",
+      "sha256": "fcd631ae41d7624f159b689186641c097928b264ef38c38ec2cc242004aa3797"
     },
     "contract": {
       "version": "3.0.2",
@@ -66,8 +66,8 @@
       "sha256": "4fdf90b27775eba497a681930182094a8d4c0afd3afab1d61b58315a15f759f8"
     },
     "kit": {
-      "version": "1.2.4",
-      "sha256": "63797b476adf283c29d39c4b780ac63c9cb430242a1c47e3a2a6707d76a6e99c"
+      "version": "1.2.5",
+      "sha256": "237eb9a19aca1dff4027f5ede184608d702ed500a07131e25ea4ec4dea2f4bf7"
     },
     "material": {
       "version": "2.0.1",
@@ -82,8 +82,8 @@
       "sha256": "6cf276910ac21bcd56af5dd3e4557dfbcfaef52caebf56cd05173265b691c53f"
     },
     "motion": {
-      "version": "3.0.6",
-      "sha256": "beec3eee9934341c7c0d456a5ed49f38f0e96823e94b8d6403bd5fe1e5a56a2c"
+      "version": "3.0.7",
+      "sha256": "473fd31943a9bd316374b7c4fb8d6f5dba57461d551b82a25a42f18ce18c0664"
     },
     "offline_bootstrap": {
       "version": "1.1.4",
@@ -166,8 +166,8 @@
       "sha256": "4c90eb8788e36dd236f16be176e18d9d731a1590d45f5406e885d888c1300cf5"
     },
     "visualreport": {
-      "version": "3.0.3",
-      "sha256": "c212a26dc9b37913f9b77faa19043b7e90517e1ed33dceaff2b56e18a7e86b2c"
+      "version": "3.0.4",
+      "sha256": "4f1cd672dc5362c712dbdcf0bfa14b6b1167dd5ca27f44f31d91884f0015f0fb"
     },
     "worker": {
       "version": "1.2.3",

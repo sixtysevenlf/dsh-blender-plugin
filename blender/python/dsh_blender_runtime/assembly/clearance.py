@@ -10,7 +10,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.2"
+__version__ = "2.1.3"
 import json
 import sys
 
@@ -154,7 +154,7 @@ def clear_help():
                      "门里用它：先把规则写进 spec.py，再让 gate_run 一次判完"],
         "limits": ["间隙是采样点距离（大曲面平行贴合可能高估）；互穿判定精确",
                    "只看列进 pairs 的关系"],
-        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % _KIT.version,
     })
 
 

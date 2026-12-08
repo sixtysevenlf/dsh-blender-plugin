@@ -59,9 +59,7 @@ def motion_help():
         "typical": ("K.api('animation.motion')['dispatch']('joint', {'jid':'hinge','parent':['Base'],"
                     "'child':['Door','Pin'],'kind':'revolute','limits':[-90,90]}) → "
                     "K.api('animation.motion')['dispatch']('measure', {'jid':'hinge','phases':8,'sweep_deg':60}) → "
-                    "K.api('animation.motion')['dispatch']('export_urdf', {'dir': K.paths.out_dir, 'name':'door'})").replace(
-            "animation.motion", "core" + ".motion"
-        ),
+                    "K.api('animation.motion')['dispatch']('export_urdf', {'dir': K.paths.out_dir, 'name':'door'})"),
         "rules": {
             "verdict": "supported / refuted / unresolved 三态；证据不足一律 unresolved（不许二选一凑）",
             "ok": "ok=false ⇔ unresolved 或空产出（0 link / 0 joint / 没轴 / 没 child 几何）",

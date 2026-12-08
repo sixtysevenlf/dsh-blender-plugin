@@ -410,7 +410,7 @@ def visualreport_help():
                    "照片类参考图需先抠背景（掩膜启发式分不出复杂背景）",
                    "px_per_mm 缺失时位置/面积为像素口径（mm 字段 null）",
                    "qc 未注入时 IoU/Dice/边界用 numpy 兜底（boundary 为膨胀近似）"],
-        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % _KIT.version,
     }
 
 

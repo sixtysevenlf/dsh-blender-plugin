@@ -429,7 +429,7 @@ def blockout_help():
         "presentation": {"engine": "BLENDER_WORKBENCH", "view_transform": "Standard",
                           "neutral_color": 0.62, "background": "white|gray|black|transparent",
                           "forward_axis": "-Y（front 相机在 -Y 看 +Y）", "up_axis": "Z"},
-        "kernel": "共享内核 kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % _KIT.version,
         "templates": list(ALLOWED_TEMPLATES), "prims": list(ALLOWED_PRIMS),
         "fake_units_note": "units 只是输入解释口径；scene.unit_settings.scale_length 原样保留",
     }
