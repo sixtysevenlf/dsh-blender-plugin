@@ -86,8 +86,8 @@
       "sha256": "473fd31943a9bd316374b7c4fb8d6f5dba57461d551b82a25a42f18ce18c0664"
     },
     "offline_bootstrap": {
-      "version": "1.1.4",
-      "sha256": "89238a95ce289695bd2a97b8c5d7e0e7229a5ef54facd9a3eb4b1f48a13a8d72"
+      "version": "1.1.5",
+      "sha256": "ca5fca0312522fe8c30a8559e0497d6ffbffb9fbe08536b8d81fffc4851194a5"
     },
     "open3d_check": {
       "version": "1.1.0",
@@ -118,8 +118,8 @@
       "sha256": "fcafb7726d3bb82bad7e0c823de3f2e16847f3746fcc01847de95ef314129c3f"
     },
     "qc_render": {
-      "version": "3.0.3",
-      "sha256": "ac9c1a699ee779bec3d11d9c3b147b296364c4dccf42626ea8b361e61e6cfdcf"
+      "version": "3.0.4",
+      "sha256": "5bbd49a839ed51045c0d44cbb82ae0aa24e2e2e55cb50fe7e7b728c1a3abbb9d"
     },
     "render_guard": {
       "version": "2.0.2",

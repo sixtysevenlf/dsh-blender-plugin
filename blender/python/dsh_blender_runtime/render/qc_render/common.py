@@ -390,8 +390,9 @@ def _work_dir():
     再退到 K.paths.out_dir、DSH_OUTDIR 环境变量、临时目录。
     """
     K = _kernel()
+    paths = getattr(K, "paths", None) if K is not None else None
     for attr in ("workdir", "out_dir"):
-        d = getattr(K, attr, None) if K is not None else None
+        d = getattr(paths, attr, None) if paths is not None else None
         if d:
             return str(d)
     return os.environ.get("DSH_OUTDIR") or os.path.join(tempfile.gettempdir(), "dsh_qc_render")

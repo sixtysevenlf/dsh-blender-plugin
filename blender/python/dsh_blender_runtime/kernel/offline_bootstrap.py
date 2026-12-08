@@ -21,7 +21,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.1.4"
+__version__ = "1.1.5"
 import importlib
 import os
 import sys
@@ -161,9 +161,9 @@ def _install_api(K):
 
 
 def rt_for_kernel(K):
-    """K.paths.runtime_dir 存的是包根（<插件>/py）；旧测试内核用 K.runtime_dir。"""
+    """K.paths.runtime_dir 存的是包根（<插件>/py）。"""
     paths = getattr(K, "paths", None)
-    return getattr(paths, "runtime_dir", None) or getattr(K, "runtime_dir", None) or RT
+    return getattr(paths, "runtime_dir", None) or RT
 
 
 def _install_migration_getattr(K):
