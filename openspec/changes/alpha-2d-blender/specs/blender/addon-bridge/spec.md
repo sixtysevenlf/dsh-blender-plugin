@@ -169,6 +169,11 @@ connection、session 和 dispatch 线程必须（SHALL NOT）直接调用 bpy。
 - **WHEN** handler 执行
 - **THEN** 它从 context 读取 pause、settings 和 scene 状态，不读取共享的 server 私有字段
 
+#### Scenario: Main-thread tick refreshes context snapshots
+
+- **WHEN** 主线程 timer tick 在命令执行前运行
+- **THEN** context 的 scene/pause/presence 快照反映当前 bpy 状态，handler 只通过 context 读取，不读取 server 私有字段
+
 ### Requirement: Pause is decided by Failure code
 
 addon 必须（SHALL）在 handler 前执行 pause gate，并用 Failure code 判断暂停与终止，不得依赖本地化消息正则；host 消费者同样必须（MUST）按 code 判断 pause。需要写场景的命令在 pause 时必须返回暂停 Failure 且不产生 bpy 副作用；pause-safe 和只读命令按现有规则继续运行。

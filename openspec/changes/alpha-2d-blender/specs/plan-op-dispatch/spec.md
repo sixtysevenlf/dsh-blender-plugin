@@ -32,6 +32,11 @@
 - **WHEN** 一个模块的字面 `API` 声明或声明的 Python dispatch 表新增 op
 - **THEN** `ops.json` 与 catalog 看到新 op；API 新增时 `addresses.json` 同步更新，dispatch-only 新增不要求新地址
 
+#### Scenario: Dispatch table declaration is explicit
+
+- **WHEN** `DISPATCH_SPECS` 声明一个模块的 dispatch 表
+- **THEN** 声明只包含模块/文件/函数位置并被测试校验；它不包含 op 名，也不成为第二份 op 名单
+
 #### Scenario: An address requires a literal API declaration
 
 - **WHEN** `contracts/source/python.json` lists a module that is not in `target.nonAddresses` and that module has no literal `API = api({...})` declaration
