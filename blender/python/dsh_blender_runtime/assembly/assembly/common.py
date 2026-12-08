@@ -20,7 +20,7 @@
 
   2) manifest —— 零件清单（init|add_part|add_interface|add_allow|validate|seal|show）
      JSON 读写 + 校验：id 唯一 / file 存在 / file_md5 / 接口两端存在 / basis 正交 / 单位一致。
-     它是 allow 唯一白名单来源（跨进程可复现，不依赖 K.dsh_contract 的会话内状态）。
+     它是 allow 唯一白名单来源（跨进程可复现，不依赖 contract 的会话内状态）。
 
   3) merge —— N 路合并（默认 dry_run=true）
      按 part id 字典序 libraries.load(link=False) append → 对象名 <partid>__<原名>

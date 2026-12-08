@@ -52,7 +52,7 @@ def motion_help():
                            "→ <dir>/<name>.urdf + <dir>/meshes/*.obj + 结构自检",
             "export_usda": "motion_export_usda(dir, name='model', joints=None, meters_per_unit=0.001, "
                            "density=1000, masses=None) → 最小可用 ASCII USDA + 结构自检",
-            "status": "motion_status() → 关节 + 判定 + 导出历史（K.dsh_motion）",
+            "status": "motion_status() → 关节 + 判定 + 导出历史（motion 会话状态）",
             "selftest": "motion_selftest() → 合成铰链自检（无头可跑，自带场景/清理）",
             "help": "motion_help()",
         },

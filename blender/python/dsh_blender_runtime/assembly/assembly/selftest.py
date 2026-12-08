@@ -174,7 +174,7 @@ def asm_help():
                             "allow_pairs": "id/a/b/max_depth_mm/max_volume_mm3/reason"},
         "protocol": [
             "多会话并行：分件方各自 save parts/*.blend → Lead 用 asm_manifest init/add_part/add_interface/seal → asm_merge(dry_run 看计划) → asm_merge(dry_run=false) 自动过 asm_gate",
-            "allow 唯一来源是 manifest/spec（跨进程可复现），不要指望 K.dsh_contract 的会话内 declared 状态",
+            "allow 唯一来源是 manifest/spec（跨进程可复现），不要指望 contract 的会话内 declared 状态",
             "设计内隐藏交叠写 spec.allow（max_depth_mm/max_volume_mm3）；不许用全局阈值放过",
             "gate 不过 ⇒ 不保存；修法看 offenders/repairs（fix_interference / fix_repair / 调接口帧）",
         ],

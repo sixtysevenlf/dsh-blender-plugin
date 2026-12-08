@@ -105,7 +105,7 @@ def c_fit_help(fit=None, feature=None, m=None, d=None):
 
 
 def _declared_index():
-    """设计意图索引：对象名 → [(连接 id, 端)]，以及 (a名,b名) 对 → [连接 id]。只读 K.dsh_contract。"""
+    """设计意图索引：对象名 → [(连接 id, 端)]，以及 (a名,b名) 对 → [连接 id]。只读会话内 contract 状态（K._dsh_state["contract"]）。"""
     st = _store()
     side, pairs, comp_of = {}, {}, {}
     for cid, comp in st["components"].items():

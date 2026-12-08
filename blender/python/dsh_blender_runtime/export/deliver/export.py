@@ -258,7 +258,7 @@ def _dv_finish(out_dir, nm, f, files, objects_rec, counts, mats, norm, units, gu
     st["last"] = {"dir": out_dir, "name": nm, "fmt": f, "manifest": result.get("manifest", {}).get("path"),
                   "files": [dict(v, name=os.path.basename(str(v["path"]))) for v in files.values()],
                   "counts": counts, "normalize": norm, "units": units, "t": _dv_now(),
-                  "authority": "内存记录（K.dsh_deliver.last）—— 只作参考；权威是磁盘上的 <name>_manifest.json"}
+                  "authority": "内存记录（deliver 会话状态 last）—— 只作参考；权威是磁盘上的 <name>_manifest.json"}
     st["exports"].append({"t": _dv_now(), "dir": out_dir, "name": nm, "fmt": f, "objects": counts["objects"],
                           "triangles": counts["triangles"], "md5": {k: v.get("md5") for k, v in files.items()}})
     del st["exports"][:-50]

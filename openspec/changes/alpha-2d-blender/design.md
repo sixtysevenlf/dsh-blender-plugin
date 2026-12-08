@@ -132,7 +132,7 @@ Dependency direction: domains -> workflow -> kernel. Domains never import each o
 - connection/ owns the socket, framing, reconnect/backoff and one send mutex. It never touches bpy.
 - session/ owns the bounded queue (COMMAND_QUEUE_CAPACITY, default 64), the settings store and the main-thread dispatcher. Overflow returns a retryable busy Failure; stop rejects queued work.
 - dispatch/ looks up the generated command spec, validates parameters, constructs the Failure envelope and runs the pause gate before calling a handler. The Failure builder lives in dispatch/ or a shared protocol module; session/queue.py may import it, but dispatch must not import session merely to obtain the builder.
-- commands/ handlers receive (ctx, **params); ctx exposes pause, settings, scene and presence snapshots. No handler calls a private method on another mixin.
+- commands/ handlers receive (ctx, **params); ctx exposes pause, settings, scene and presence snapshots. No handler calls a private method on another mixin. pause/settings/presence session state is read through context/dispatcher; full bpy scene content may still be read from `bpy.context` on the main thread, and handlers must not read server private fields.
 - state/ owns scene/pause/presence snapshots on the main thread. ui/ reads those snapshots. Host consumers decide failure and pause from ok/code, not from localized text or the transitional status field alone.
 - Pause and termination are decided by Failure.code, not by localized text. presence_update is an independent additive Gateway→addon message: the Gateway sends it only to an addon that declared the capability, the addon only receives it, and presence state stays Gateway-owned.
 
@@ -183,7 +183,7 @@ Acceptance: rg "modules\.json" runtime blender scripts returns only historical c
 - 3.4: only _migration.py may mention a retired per-module name; no implementation path points at core/, including returned receipt strings.
 - 6.3: unknown-only settings revisions are acknowledged with the ignored key in settings_update_ack.ignored.
 - 6.7: host transport accepts ok=false without the legacy status and decides pause from code, not localized text.
-- 6.8: dispatch owns the Failure builder; CommandContext and state/ expose pause/settings/scene/presence snapshots; the handler map is generated or declaration-validated. The main-thread tick refreshes the scene snapshot before dispatch; a context port without a producer is not accepted.
+- 6.8: dispatch owns the Failure builder; CommandContext and state/ expose pause/settings/scene/presence snapshots; the handler map is generated or declaration-validated. The main-thread tick refreshes the scene snapshot before dispatch; a context port without a producer is not accepted. The snapshot is session state, not a replacement for full scene data.
 - 7.1: every real handler parameter, including polling job keys, is declared and schema-checked; a real-handler smoke does not replace resolve_handler.
 - S-1: 3.4 deletes the dead _kit.py shim and the stale dsh_*_api kernel-module statistic; 6.3 removes the unused _check_node re-export; 6.7 removes the message-regex isPauseError or makes it code-based.
 - S-2: 6.8 strengthens test_addon_commands.py and the addon dispatch status assertions; 7.1 removes the test helper's inspect.signature parameter inference.

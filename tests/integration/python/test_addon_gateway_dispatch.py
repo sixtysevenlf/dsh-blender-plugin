@@ -94,6 +94,14 @@ def test_real_get_addon_info_contract():
     assert len(info["capabilities"]) == 25
 
 
+def test_real_get_addon_info_dispatches_without_replacing_resolve_handler():
+    server = server_module.DSHBlenderBridgeServer()
+    response = server.execute_command({"type": "get_addon_info", "params": {}})
+    assert response["status"] == "success", response
+    assert response["result"]["protocol_version"] == 13
+    assert len(response["result"]["capabilities"]) == 25
+
+
 def test_all_25_contract_commands_dispatch(monkeypatch):
     server = _server(monkeypatch)
     for name in GATES:

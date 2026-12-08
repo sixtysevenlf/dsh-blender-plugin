@@ -6,8 +6,8 @@
       "sha256": "9b0098c6369e69d94ca4c336a0208c52c50cbc90ddbb18d9eb9b89b7e0fe6f63"
     },
     "assembly": {
-      "version": "3.0.3",
-      "sha256": "845ed8f4dc7b9a7cd46b80813d9ef757435357f09a6863b8b6858160df84b1f7"
+      "version": "3.0.4",
+      "sha256": "9d24043fe846ab6ead2eae74b32c1c8ea451d2fec1513bc16fad52557d8c8408"
     },
     "audit": {
       "version": "3.0.2",
@@ -26,12 +26,12 @@
       "sha256": "3daef32e3b9ac18edfd026a59283c37a85ac710db85599b7dec01e8e45967177"
     },
     "contract": {
-      "version": "3.0.1",
-      "sha256": "9207c65c48098d472d6a7b6855065e8d47f0bfc0c6e8f14fa0b3eebfb51a10be"
+      "version": "3.0.2",
+      "sha256": "80304998ae6bc1d59a0305c47dede9f262ba2e6e9bc2eb2bb2b0bb3f841b3cab"
     },
     "deliver": {
-      "version": "3.0.3",
-      "sha256": "815f8e430a07e6a3af915f1579abbbcddadec036c76d3e88f2cefe34471a9e68"
+      "version": "3.0.4",
+      "sha256": "bcb984090ba6a4a361d74af31de2fe1d6978a5d24adc813d8e98e92e81fbd977"
     },
     "engine": {
       "version": "1.0.1",
@@ -82,8 +82,8 @@
       "sha256": "6cf276910ac21bcd56af5dd3e4557dfbcfaef52caebf56cd05173265b691c53f"
     },
     "motion": {
-      "version": "3.0.5",
-      "sha256": "ebdc96b834a038de9627e07d894ae2f9d77ff068f04bba121386c7f2fadda85a"
+      "version": "3.0.6",
+      "sha256": "beec3eee9934341c7c0d456a5ed49f38f0e96823e94b8d6403bd5fe1e5a56a2c"
     },
     "offline_bootstrap": {
       "version": "1.1.4",

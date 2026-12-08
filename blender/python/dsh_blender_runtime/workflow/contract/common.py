@@ -36,7 +36,7 @@ API 挂在持久内核上：K.api('workflow.contract')（与 K.api('render.view'
       逐对干涉报告（穿透深度 mm + 重叠体积占比 + 严重度排序 + 分组 + 设计意图白名单豁免）
       —— 老 op check_interference 原样保留，返回结构不变（向后兼容）
 
-约定：状态放 K.dsh_contract（跨调用保留）；任何"只读"检查都不会改场景。
+约定：状态放会话内 contract 状态（K._dsh_state["contract"]，跨调用保留）；任何"只读"检查都不会改场景。
      铁律：空产出必须 ok:false；数值必带单位（mm 口径按场景 scale_length 换算）；结论三态。
 """
 from dsh_blender_runtime.kernel import kit as _KIT  # noqa: F401

@@ -123,7 +123,7 @@ PARAM_SCHEMA = {
 }
 
 class CommandSpec(NamedTuple):
-    """One wire command. handler is the DSHBlenderBridgeServer attribute name."""
+    """One wire command. handler is the handler function name invoked as handler(ctx, **params)."""
 
     name: str
     params: tuple

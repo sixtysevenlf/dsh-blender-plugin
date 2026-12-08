@@ -19,7 +19,7 @@
       门板式的薄平板绕铰链轴**没有**旋转对称 → 会如实报 unresolved，绝不硬凑一个轴。
     * USDA 是**最小可用 ASCII**：结构可读（Xform / Mesh / 关节自定义属性），不是完整 UsdPhysics schema。
 
-状态放持久内核 K.dsh_motion（跨调用保留）；API 挂 K.api('animation.motion')。
+状态放持久内核的 motion 会话状态（K._dsh_state["motion"]，跨调用保留）；API 挂 K.api('animation.motion')。
 入口：
     blender_run(kind="headless", engine="none", preload="motion", script="print(K.api('animation.motion')['selftest']())")
     K.api('animation.motion')["dispatch"]("joint", {"jid": "hinge", "parent": "Base", "child": "Door"})

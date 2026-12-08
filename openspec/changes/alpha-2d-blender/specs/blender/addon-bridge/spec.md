@@ -167,12 +167,12 @@ connection、session 和 dispatch 线程必须（SHALL NOT）直接调用 bpy。
 #### Scenario: Handler context is explicit
 
 - **WHEN** handler 执行
-- **THEN** 它从 context 读取 pause、settings 和 scene 状态，不读取共享的 server 私有字段
+- **THEN** 它接收显式的 `CommandContext`，不读取共享的 server 私有字段；pause、settings、presence 等 session state 通过 context/dispatcher 获取。主线程的 bpy scene 内容读取仍可使用 `bpy.context.scene`；`ctx.scene_snapshot()` 是会话状态快照，不替代完整 scene 数据。
 
 #### Scenario: Main-thread tick refreshes context snapshots
 
 - **WHEN** 主线程 timer tick 在命令执行前运行
-- **THEN** context 的 scene/pause/presence 快照反映当前 bpy 状态，handler 只通过 context 读取，不读取 server 私有字段
+- **THEN** context 的 scene/pause/presence 快照反映当前 bpy 状态；handler 不读取 server 私有字段，bpy scene 内容读取仍限定在主线程。
 
 ### Requirement: Pause is decided by Failure code
 
