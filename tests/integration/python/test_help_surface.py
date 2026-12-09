@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """3.4 permanent guard for the help surface.
 
-The pre-refactor ``op-surface`` fixture is retired (9.3), so the kernel banner
-and the six intentional retired-name text deltas are pinned here instead. The
-banner must stay ``共享内核 kit v1`` (``KIT_VERSION``, not ``__version__``) and
-must never fall back to ``?``.
+The pre-refactor ``op-surface`` fixture is retired (9.3), so the kernel banner,
+six pinned leaves and the assembly safety replacement are pinned here instead.
+The banner must stay ``共享内核 kit v1`` (``KIT_VERSION``, not ``__version__``)
+and must never fall back to ``?``.
 """
 
 from __future__ import annotations
@@ -42,8 +42,15 @@ MOTION_TYPICAL = (
     "K.api('animation.motion')['dispatch']('export_urdf', {'dir': K.paths.out_dir, 'name':'door'})"
 )
 
-# Six intentional 3.4 text deltas from the verification report: the retired name
-# is gone and the replacement is fixed.
+# Six pinned leaves from the verification report plus the assembly safety
+# replacement: the retired name is gone and the replacement is fixed.
+SAFETY = (
+    "dry_run 默认 true；布尔只在 allow_boolean=true 且两件闭合流形时规划；"
+    "布尔执行必须有可用文件级快照（K.api('workflow.txn')），否则拒绝；"
+    "目标件有父级/动画 ⇒ blocked（整件平移会被覆盖）；"
+    "plan[].risk / blocked[].blocked_reason 逐条可读"
+)
+
 LEAVES = {
     ("assembly.assembly", ("deps", "required")): "kernel.kit",
     ("assembly.assembly", ("protocol", 1)): (
@@ -55,6 +62,7 @@ LEAVES = {
         "motion_status() → 关节 + 判定 + 导出历史（motion 会话状态）"
     ),
     ("animation.motion", ("typical",)): MOTION_TYPICAL,
+    ("assembly.assembly", ("ops", "repair", "safety")): SAFETY,
 }
 
 

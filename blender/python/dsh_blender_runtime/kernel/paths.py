@@ -62,7 +62,7 @@ def _blender_paths():
 
 def _kernel():
     if _K is None:
-        raise PathsNotInstalled("路径辅助尚未安装：先调用 _paths_live.install(K)")
+        raise PathsNotInstalled("路径辅助尚未安装：先安装 K.paths（kernel.paths.install）")
     return _K
 
 

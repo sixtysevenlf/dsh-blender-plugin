@@ -82,8 +82,8 @@ def _visualreport_report_p1(st):
         except Exception as e:
             return _err("产物目录建不出来：%s（%s）" % (run_dir, str(e)[:120]), op="report")
 
-        qc = _KIT.api("qc")
-        img = _KIT.api("img")
+        qc = _KIT.api_optional("render.qc")
+        img = _KIT.api_optional("render.imgtools")
         method = {"mask": "qc.mask_auto" if qc is not None else "numpy.otsu",
                   "metrics": "qc.metrics" if qc is not None else "numpy",
                   "crosscheck": "qc.compare" if qc is not None else ("imgtools.diff" if img is not None else None),

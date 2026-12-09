@@ -12,7 +12,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "1.2.5"
+__version__ = "1.2.6"
 import json
 import os
 import sys
@@ -23,7 +23,7 @@ KIT_VERSION = 1
 version = KIT_VERSION
 
 # 领域包布局（Phase E）：blender/python/dsh_blender_runtime/<domain>/ 是真实实现（包根 blender/python 在 sys.path 上）。
-RUNTIME_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")
+RUNTIME_DOMAINS = ("kernel", "workflow", "geometry", "assembly", "render", "export", "animation")
 
 
 def state(K, name, factory):
@@ -175,6 +175,17 @@ def api(value, *args, **kwargs):
         if args or kwargs:
             raise TypeError("api({...}): unexpected arguments")
         return Api(spec, default_op=default_op)
+
+
+def api_optional(value):
+    """Optional cross-domain lookup: validate the address, then return None if absent."""
+    from dsh_blender_runtime.kernel.dispatch import api_for, resolve_address
+
+    resolve_address(value)
+    try:
+        return api_for(value)
+    except (ImportError, AttributeError):
+        return None
 
 
 class Api(dict):

@@ -21,13 +21,21 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.1"
+__version__ = "2.1.2"
 
 import json
 import sys
 import time
 
 PIPE_VERSION = 1
+
+#: pipe_run 的 api 参数是面向调用方的短名；K.api 只接受 <domain>.<module> 地址。
+_PIPE_ADDRS = {
+    "clearance": "assembly.clearance",
+    "img": "render.imgtools",
+    "vehicle": "assembly.vehicle",
+    "audit": "workflow.audit",
+}
 
 _K = sys.modules.get("dsh_rt_kernel")
 from dsh_blender_runtime.kernel import kit as _KIT
@@ -139,9 +147,13 @@ def pipe_run(steps=None, stop_on_fail=True, dry_run=False):
             row.update({"ok": True, "dry_run": True, "args_keys": sorted(args.keys())})
             rows.append(row)
             continue
-        api_obj = _KIT.api(api_name)
+        addr = _PIPE_ADDRS.get(str(api_name), str(api_name))
+        try:
+            api_obj = _KIT.api_optional(addr)
+        except AttributeError:
+            api_obj = None
         if api_obj is None:
-            row.update({"ok": False, "error": "模块未注入: %s（先让该族 op 被调用一次，或加进 preload）" % api_name})
+            row.update({"ok": False, "error": "模块未注入/未知地址: %s（先让该族 op 被调用一次，或加进 preload）" % addr})
             rows.append(row)
             failed.append(i)
             if stop_on_fail:
@@ -199,7 +211,7 @@ def pipe_selftest():
         except KeyError:
             ev["resolve_missing_raises"] = True
         # 真跑一条两步链：clearance.help → 用它的输出做一次 check（顺带验证 out= 存工件）
-        cl = _KIT.api("clearance")
+        cl = _KIT.api_optional("assembly.clearance")
         if cl is not None:
             r = json.loads(pipe_run(steps=[
                 {"api": "clearance", "op": "help", "args": {}, "out": "helped"},
@@ -223,11 +235,12 @@ def pipe_help():
         "module": "pipeline.py", "version": PIPE_VERSION,
         "what": "工件注册表 + 步骤编排：把多步链变成一次调用，产出用 @名字 传递，不再人肉搬运 JSON",
         "ops": ["pipe_run(steps)", "pipe_put", "pipe_get", "pipe_list", "pipe_clear", "pipe_selftest", "pipe_help"],
-        "step_schema": {"api": "模块名（vehicle/audit/clearance/img…）", "op": "该模块的子 op",
+        "step_schema": {"api": "模块地址（render.imgtools/assembly.vehicle/assembly.clearance/workflow.audit…）；"
+                               "短名 img/vehicle/clearance/audit 会按 registry 映射", "op": "该模块的子 op",
                         "args": "参数（值可写 \"@工件\" 或 \"@工件.a.b\" 引用前面的产出）", "out": "@名字（可选，存下本步回执）"},
-        "example": [{"api": "img", "op": "rectify", "args": {"path": "D:/ref/photo.jpg", "quad": [[0, 0], [1, 0], [1, 1], [0, 1]], "out_w": 1600}, "out": "@rect"},
-                    {"api": "vehicle", "op": "sections", "args": {"side": "@rect.out", "mm_per_px": 2.0}, "out": "@sec"},
-                    {"api": "vehicle", "op": "loft", "args": {"stations": "@sec.stations", "section_shape": "@sec.section_shape"}, "out": "@shell"}],
+        "example": [{"api": "render.imgtools", "op": "rectify", "args": {"path": "D:/ref/photo.jpg", "quad": [[0, 0], [1, 0], [1, 1], [0, 1]], "out_w": 1600}, "out": "@rect"},
+                    {"api": "assembly.vehicle", "op": "sections", "args": {"side": "@rect.out", "mm_per_px": 2.0}, "out": "@sec"},
+                    {"api": "assembly.vehicle", "op": "loft", "args": {"stations": "@sec.stations", "section_shape": "@sec.section_shape"}, "out": "@shell"}],
         "limits": ["@引用只在 pipe_run 内解析（单发 plan op 不会自动解引用）",
                    "工件存活于当前 Blender 会话（K 跨后端重启保留，但 Blender 重启即清空）",
                    "步骤按序同步执行；长任务仍应用 blender_run/headless 那条路"],

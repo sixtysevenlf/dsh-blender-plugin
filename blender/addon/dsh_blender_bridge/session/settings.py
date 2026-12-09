@@ -7,9 +7,9 @@ handshake carries the payload in ``handshake_ok`` and the add-on answers with
 
 * connection thread (no bpy): ``runtime`` — install the root, import
   ``dsh_blender_runtime``, hash the tree and compare against the host manifest; ``env`` —
-  record the path facts ``_paths_live`` reads (``os`` / ``distro`` / ``home``);
+  record the path facts ``K.paths`` reads (``os`` / ``distro`` / ``home``);
   ``diagnostics`` and ``features`` — validated and recorded for the capture
-  probe and the degradation paths (both read them through ``_session``).
+  probe and the degradation paths (both read them through the SessionFacts store).
 * main thread (needs ``bpy.context``): ``engine`` and ``capture`` — queued and
   answered by ``settings_update_ack`` on the next timer tick.
 
@@ -39,7 +39,7 @@ SUPPORTED_FEATURES = (
 
 
 def _env_facts(value):
-    """Only the three facts ``_paths_live`` knows about, as plain strings."""
+    """Only the three path facts ``K.paths`` knows about, as plain strings."""
     return {key: str(value[key]) for key in ("os", "distro", "home") if value.get(key)}
 
 

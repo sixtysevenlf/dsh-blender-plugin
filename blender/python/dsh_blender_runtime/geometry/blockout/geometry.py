@@ -309,7 +309,7 @@ def _fit_camera(cam, sc, mn, mx, az, el, tan_half, margin):
 
 
 def _render_qc(objs, views, res, outdir, tag, opt):
-    api = _KIT.api("qc_render")
+    api = _KIT.api_optional("render.qc_render")
     vargs = [{"name": v["name"], "az": v["az"], "el": v["el"]} for v in views]
     args = {
         "views": vargs, "res": list(res), "outdir": outdir, "tag": tag,
@@ -446,7 +446,7 @@ def _render_views(objs, opt, tag):
         via_used = None
         qc = None
         if opt["via"] in ("auto", "qc"):
-            qc = _KIT.api("qc_render")
+            qc = _KIT.api_optional("render.qc_render")
         if opt["via"] == "qc" and qc is None:
             raise RuntimeError("via=qc 但内核里没有 K.api('render.qc_render') —— preload 里加上 qc_render")
         if qc is not None and opt["via"] in ("auto", "qc"):

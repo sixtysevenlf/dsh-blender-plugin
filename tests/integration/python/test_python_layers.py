@@ -66,7 +66,7 @@ def test_layers_declare_kernel_and_workflow():
         in text
     )
     assert (
-        'exhaustive_ignores = ["_migration", "_kit"]'
+        'exhaustive_ignores = ["_migration"]'
         in text
     )
 

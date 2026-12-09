@@ -261,3 +261,36 @@ def test_boot_and_offline_installers_use_the_same_resolver():
 
     assert boot._kernel_api("workflow.audit", K) is api_for("workflow.audit")
     assert K.api("workflow.audit") is api_for("workflow.audit")
+
+
+def test_literal_kernel_api_calls_use_valid_addresses():
+    """Static address guard: literal ``K.api``/``_KIT.api`` arguments resolve.
+
+    Comments, docstrings and dynamic arguments are not matched; only calls whose
+    first argument is a string constant. This catches the bare-name regressions
+    (``qc``, ``img``, ``qc_render``, ``clearance``) without a text grep.
+    """
+    import ast
+
+    runtime = ROOT / "blender" / "python" / "dsh_blender_runtime"
+    bad = []
+    for path in sorted(runtime.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) or func.attr != "api":
+                continue
+            if not isinstance(func.value, ast.Name) or func.value.id not in ("K", "_KIT"):
+                continue
+            if not node.args or not isinstance(node.args[0], ast.Constant):
+                continue
+            value = node.args[0].value
+            if not isinstance(value, str):
+                continue
+            try:
+                resolve_address(value)
+            except AttributeError as exc:
+                bad.append("%s:%d: %s (%s)" % (path.relative_to(ROOT), node.lineno, value, exc))
+    assert bad == [], "literal K.api/_KIT.api arguments must be addresses:\n" + "\n".join(bad)

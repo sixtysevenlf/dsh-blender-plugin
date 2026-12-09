@@ -46,7 +46,7 @@ export interface RuntimeSettings {
 
 export interface SettingsPayload {
   runtime: RuntimeSettings
-  /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `_paths_live` 读它。 */
+  /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `K.paths` 读它。 */
   env?: EnvSettings
   /** 探针节奏与回执分段耗时（连接线程应用）。 */
   diagnostics?: DiagnosticsDefaults

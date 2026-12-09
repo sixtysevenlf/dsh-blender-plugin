@@ -339,8 +339,8 @@ it, and the five application domains (`geometry`, `assembly`, `render`, `export`
 import both but never import each other. Cross-domain services that need a bpy scene or a delivery
 context (view capture, `render.qc`, `geometry.geo`, `export.deliver`) stay runtime lookups through
 `K.api("<domain>.<module>")`, which is why those edges do not appear in the import graph. The only
-declared exceptions are the package-root helpers `_paths_live` (path facts), `_migration` (retired
-attributes), `_kit` (cold-import placeholder) and `_session` (session records). A module under
+declared exception is the package-root helper `_migration` (retired-attribute hints); path facts
+live in `K.paths` (`kernel/paths.py`), not in a package-root shim. A module under
 `blender/python/dsh_blender_runtime` that is not listed fails `npm run check:python-imports` until its
 domain is declared.
 
@@ -458,9 +458,8 @@ Python scope and import boundaries are enforced at three points:
   foundation layer, `workflow` sits above it, and the five application domains (`geometry`, `assembly`,
   `render`, `export`, `animation`) may import both but never import each other — cross-domain services stay `K.api("<domain>.<module>")`
   lookups. The layers contract is exhaustive: a module under `blender/python/dsh_blender_runtime` that is not listed fails the
-  contract; the only declared exceptions are the package-root helpers `_paths_live` (path facts),
-  `_migration` (retired-attribute hints), `_kit` (cold-import placeholder) and `_session` (session
-  records). The two
+  contract; the only declared exception is the package-root helper `_migration` (retired-attribute
+  hints); path facts live in `K.paths` (`kernel/paths.py`). The two
   addon contracts forbid `assets.io` from importing `commands` and `ui.panels` from importing
   `integrations`; the latter checks direct imports only to match the current import chain.
 - Adding a Python module means placing it under an existing root and domain. Adding a domain means
