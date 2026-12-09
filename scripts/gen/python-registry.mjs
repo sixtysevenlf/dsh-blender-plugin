@@ -190,6 +190,26 @@ export function targetAddresses(config, root = DEFAULT_ROOT) {
   return addresses
 }
 
+/**
+ * The retired address table, derived from the compat map and the target module.
+ * Old equals target for modules that kept their domain; only real moves are rows.
+ */
+export function retiredAddresses(config) {
+  const retired = {}
+  for (const name of Object.keys(config.modules).sort()) {
+    const meta = config.modules[name]
+    const target = meta.targetDomain + '.' + name
+    const compat = config.compat && config.compat.moduleMap ? config.compat.moduleMap[name] : ''
+    const old = compat || meta.legacyDomain + '.' + meta.legacyModule
+    if (old !== target) retired[old] = target
+  }
+  return Object.fromEntries(
+    Object.keys(retired)
+      .sort()
+      .map((old) => [old, retired[old]]),
+  )
+}
+
 /** Addresses added/removed between the checked-in document and the rendered one. */
 export function addressDrift(actual, rendered) {
   const before = (actual && actual.addresses) || {}
@@ -221,6 +241,7 @@ export function renderAddresses(config, root = DEFAULT_ROOT) {
     nonAddresses: config.target.nonAddresses,
     packages: config.target.packages,
     modules,
+    retired: retiredAddresses(config),
     addresses: Object.fromEntries(
       Object.keys(addresses)
         .sort()
@@ -820,6 +841,8 @@ function renderRegistry(config, hash, opsDoc) {
     'PACKAGES = ' + JSON.stringify(config.target.packages),
     '',
     'PACKAGE_ROOT = ' + JSON.stringify(PACKAGE_ROOT),
+    '',
+    'RETIRED = ' + JSON.stringify(retiredAddresses(config), null, 4) + '',
     '',
     'DISPATCH = ' + JSON.stringify(dispatch, null, 4) + '',
     '',

@@ -11,6 +11,25 @@ PACKAGES = ["animation","assembly","audit","blockout","contract","deliver","gate
 
 PACKAGE_ROOT = "blender/python/dsh_blender_runtime"
 
+RETIRED = {
+    "core.audit": "workflow.audit",
+    "core.contract": "workflow.contract",
+    "core.engine": "kernel.engine",
+    "core.evalharness": "workflow.evalharness",
+    "core.gate": "workflow.gate",
+    "core.kit": "kernel.kit",
+    "core.motion": "animation.motion",
+    "core.offline_bootstrap": "kernel.offline_bootstrap",
+    "core.perf": "render.perf",
+    "core.pipeline": "workflow.pipeline",
+    "core.planner": "workflow.plan",
+    "core.presets": "workflow.presets",
+    "core.runner": "kernel.runner",
+    "core.sweep": "geometry.sweep",
+    "core.txn": "workflow.txn",
+    "core.worker": "kernel.worker"
+}
+
 DISPATCH = {
     "assembly.vehicle": {
         "fit": "fit",

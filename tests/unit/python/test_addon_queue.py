@@ -33,6 +33,7 @@ def test_queue_is_fifo_and_bounded():
     assert overflow["code"] == "busy"
     assert overflow["stage"] == "queue"
     assert overflow["retryable"] is True
+    assert overflow["capacity"] == 2
     assert queue.qsize() == 2
     assert queue.get_nowait()[0] == "a"
     assert queue.get_nowait()[0] == "b"

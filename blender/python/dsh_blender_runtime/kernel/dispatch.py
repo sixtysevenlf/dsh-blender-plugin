@@ -16,24 +16,6 @@ from .result import Failure, failure
 
 _PACKAGE = "dsh_blender_runtime"
 _META = frozenset(("version", "dispatch", "default_op"))
-_RETIRED = {
-    "core.kit": "kernel.kit",
-    "core.engine": "kernel.engine",
-    "core.runner": "kernel.runner",
-    "core.worker": "kernel.worker",
-    "core.offline_bootstrap": "kernel.offline_bootstrap",
-    "core.txn": "workflow.txn",
-    "core.gate": "workflow.gate",
-    "core.audit": "workflow.audit",
-    "core.contract": "workflow.contract",
-    "core.planner": "workflow.plan",
-    "core.presets": "workflow.presets",
-    "core.pipeline": "workflow.pipeline",
-    "core.evalharness": "workflow.evalharness",
-    "core.motion": "animation.motion",
-    "core.sweep": "geometry.sweep",
-    "core.perf": "render.perf",
-}
 
 
 def _registry():
@@ -64,7 +46,7 @@ def resolve_address(addr: Any) -> str:
             % (text, domain + "." + public)
         )
     if domain == "core":
-        replacement = _RETIRED.get(text)
+        replacement = getattr(registry, "RETIRED", {}).get(text)
         if replacement:
             raise AttributeError(
                 "%r is a retired core.* address; use %r" % (text, replacement)
@@ -133,9 +115,17 @@ def dispatch(addr: Any, op: Any, args: Optional[Any] = None) -> Dict[str, Any]:
     registry = _registry()
     try:
         address = resolve_address(addr)
-        table = api_for(address)
     except Exception as exc:
         return failure("invalid_params", str(exc))
+    try:
+        table = api_for(address)
+    except ImportError as exc:
+        return failure(
+            "internal_error",
+            "module dsh_blender_runtime.%s is unavailable: %s" % (address, exc),
+        )
+    except AttributeError as exc:
+        return failure("internal_error", str(exc))
 
     name = str(op or "").strip()
     if not name:

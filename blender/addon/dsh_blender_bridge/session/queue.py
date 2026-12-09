@@ -43,13 +43,15 @@ class CommandQueue:
                     retryable=False,
                 )
             if len(self._items) >= self.capacity:
-                return failure(
+                overflow = failure(
                     "busy",
                     "the add-on command queue is full (%d)" % self.capacity,
                     stage="queue",
                     fix="wait for the queued commands to drain and retry",
                     retryable=True,
                 )
+                overflow["capacity"] = self.capacity
+                return overflow
             self._items.append(item)
             return None
 

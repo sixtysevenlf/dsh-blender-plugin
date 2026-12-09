@@ -120,25 +120,11 @@ def test_rejects_unknown_non_address_impl_and_retired_core():
 
 
 def test_every_retired_core_address_names_its_replacement():
-    replacements = {
-        "core.kit": "kernel.kit",
-        "core.engine": "kernel.engine",
-        "core.runner": "kernel.runner",
-        "core.worker": "kernel.worker",
-        "core.offline_bootstrap": "kernel.offline_bootstrap",
-        "core.txn": "workflow.txn",
-        "core.gate": "workflow.gate",
-        "core.audit": "workflow.audit",
-        "core.contract": "workflow.contract",
-        "core.planner": "workflow.plan",
-        "core.presets": "workflow.presets",
-        "core.pipeline": "workflow.pipeline",
-        "core.evalharness": "workflow.evalharness",
-        "core.motion": "animation.motion",
-        "core.sweep": "geometry.sweep",
-        "core.perf": "render.perf",
-    }
-    for old, new in replacements.items():
+    from dsh_blender_runtime.generated import registry
+
+    assert len(registry.RETIRED) == 16
+    for old, new in sorted(registry.RETIRED.items()):
+        assert old.startswith("core."), old
         try:
             resolve_address(old)
         except AttributeError as exc:
@@ -149,6 +135,50 @@ def test_every_retired_core_address_names_its_replacement():
         assert out["ok"] is False and out["code"] == "invalid_params"
         assert new in out["root_cause"]
 
+
+def test_generated_retired_table_matches_the_source_compat_map():
+    from dsh_blender_runtime.generated import registry
+
+    source = json.loads((ROOT / "contracts" / "source" / "python.json").read_text(encoding="utf-8"))
+    expected = {}
+    for name, module in source["modules"].items():
+        old = source["compat"]["moduleMap"][name]
+        target = module["targetDomain"] + "." + name
+        if old != target:
+            expected[old] = target
+    expected = dict(sorted(expected.items()))
+    assert len(expected) == 16
+    assert registry.RETIRED == expected
+
+    address_doc = json.loads(
+        (ROOT / "contracts" / "derived" / "addresses.json").read_text(encoding="utf-8")
+    )
+    assert address_doc["retired"] == expected
+    assert set(address_doc["retired"]).isdisjoint(address_doc["addresses"])
+    assert all(not address.startswith("core.") for address in address_doc["addresses"])
+
+
+def test_valid_address_import_failure_is_internal_error():
+    import dsh_blender_runtime.kernel.dispatch as dispatch_module
+
+    with patch.object(dispatch_module, "api_for", side_effect=ImportError("bpy is missing")):
+        out = dispatch("render.qc", "help")
+    assert out["ok"] is False and out["code"] == "internal_error"
+    assert "render.qc" in out["root_cause"]
+    assert "bpy is missing" in out["root_cause"]
+
+
+def test_valid_address_missing_api_is_internal_error():
+    import dsh_blender_runtime.kernel.dispatch as dispatch_module
+
+    with patch.object(
+        dispatch_module,
+        "api_for",
+        side_effect=AttributeError("module dsh_blender_runtime.render.qc does not export API"),
+    ):
+        out = dispatch("render.qc", "help")
+    assert out["ok"] is False and out["code"] == "internal_error"
+    assert "does not export API" in out["root_cause"]
 
 def test_unknown_op_returns_the_failure_envelope():
     out = dispatch("render.qc", "nope")

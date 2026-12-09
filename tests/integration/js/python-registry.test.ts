@@ -28,6 +28,13 @@ const ROOT = path.resolve(__dirname, '../../..')
 const source = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCE), 'utf8'))
 const addressDoc = JSON.parse(fs.readFileSync(path.join(ROOT, ADDRESSES), 'utf8'))
 
+const expectedRetired: Record<string, string> = {}
+for (const name of Object.keys(source.modules).sort()) {
+  const old = source.compat.moduleMap[name] as string
+  const target = source.modules[name].targetDomain + '.' + name
+  if (old !== target) expectedRetired[old] = target
+}
+
 describe('python registry projection', () => {
   it('records seven target domains and the 43-module target/legacy map', () => {
     expect(source.target.domains).toEqual([
@@ -104,6 +111,7 @@ describe('python registry projection', () => {
             { domain: source.modules[name].targetDomain, package: packages.has(name) },
           ]),
       ),
+      retired: expectedRetired,
       addresses,
     })
     for (const [address, module] of Object.entries(addresses) as [string, string][]) {
@@ -113,6 +121,14 @@ describe('python registry projection', () => {
     for (const name of source.target.nonAddresses) {
       expect(Object.values(addresses)).not.toContain(name)
     }
+  })
+
+  it('derives the retired table from the compat map without changing addresses', () => {
+    expect(Object.keys(expectedRetired)).toHaveLength(16)
+    expect(Object.keys(expectedRetired).every((old) => old.startsWith('core.'))).toBe(true)
+    expect(addressDoc.retired).toEqual(expectedRetired)
+    expect(addressDoc.addresses).toEqual(targetAddresses(source))
+    expect(Object.keys(addressDoc.retired)).not.toContain('core.open3d_check')
   })
 
   it('generates addresses.generated.ts from addresses.json', () => {
