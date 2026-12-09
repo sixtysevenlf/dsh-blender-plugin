@@ -126,6 +126,12 @@ def dispatch(addr: Any, op: Any, args: Optional[Any] = None) -> Dict[str, Any]:
         )
     except AttributeError as exc:
         return failure("internal_error", str(exc))
+    except Exception as exc:
+        return failure(
+            "internal_error",
+            "module dsh_blender_runtime.%s lookup failed: %s: %s"
+            % (address, type(exc).__name__, exc),
+        )
 
     name = str(op or "").strip()
     if not name:

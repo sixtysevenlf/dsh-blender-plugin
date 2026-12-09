@@ -180,6 +180,17 @@ def test_valid_address_missing_api_is_internal_error():
     assert out["ok"] is False and out["code"] == "internal_error"
     assert "does not export API" in out["root_cause"]
 
+
+def test_valid_address_unexpected_exception_is_internal_error():
+    import dsh_blender_runtime.kernel.dispatch as dispatch_module
+
+    with patch.object(dispatch_module, "api_for", side_effect=RuntimeError("boom")):
+        out = dispatch("render.qc", "help")
+    assert out["ok"] is False and out["code"] == "internal_error"
+    assert "render.qc" in out["root_cause"]
+    assert "boom" in out["root_cause"]
+
+
 def test_unknown_op_returns_the_failure_envelope():
     out = dispatch("render.qc", "nope")
     assert out["ok"] is False
