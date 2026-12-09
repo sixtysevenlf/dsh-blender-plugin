@@ -88,6 +88,7 @@ alpha.2 起 `blender_run(kind="render")` 对两个输入的判定变严，旧调
 2. **`preload` 的值改成模块地址**：`preload="qc,qc_render"` → `preload="render.qc,render.qc_render"`。裸模块名与 `_impl` 地址在**宿主侧**就被拒绝（`invalid_params` / `stage=config`，含示例），不会再启动 Blender 后才报 `ModuleNotFoundError`。
 3. **`import runtime.py.*` → `import dsh_runtime.*`**：包根从 `<plugin>` 变成 `<plugin>/py`，`sys.path` 只加这一层。旧式 `from runtime.py.core.audit import …`、按 `runtime/<name>.py` 直接 exec、或拿 `$PLUGIN/runtime/py` 拼路径的脚本都要改。
 4. **Python 树迁到 `py/dsh_runtime/`**：`runtime/` 下不再有 Python 源码，只剩 TypeScript。按绝对路径指向旧 Python 目录的配置、脚本、书签要同步改。
+5. **`K.api` 只接受 `<domain>.<module>` 地址**：裸名（`K.api("qc")`、`K.api("clearance")`）和已退役的 `core.*` 现在都抛 `AttributeError`。可选跨域依赖用 `K.api_optional(addr)`：地址非法仍然抛错，地址合法但模块未导入/未导出 `API` 时返回 `None`；`pipe_run` 的 `api` 参数仍接受 `clearance`/`img`/`vehicle`/`audit` 短名并按 registry 映射。
 
 **addon 2.1.0（protocol 13）与宿主 3.1 必须一起升级**：
 

@@ -9,7 +9,7 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
-registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 compat = importlib.import_module("blender.addon.dsh_blender_bridge.compat")
 
 BASE_COMMANDS = [

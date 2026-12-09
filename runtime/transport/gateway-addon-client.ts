@@ -25,9 +25,22 @@ export class GatewayAddonClient {
   ): Promise<unknown> {
     return this.gateway.send(type, params, timeoutMs, { instanceId: opts.instanceId })
   }
+  /** Fire-and-forget frame (no requestId and no timeout). */
+  notify(
+    type: string,
+    params: Record<string, unknown> = {},
+    opts: { instanceId?: string } = {},
+  ): boolean {
+    return this.gateway.notify(type, params, { instanceId: opts.instanceId })
+  }
   close(): void {
     this.gateway.close()
   }
+  supports(instanceId: string, capability: string): boolean {
+    const instance = this.gateway.list().find((item) => item.instanceId === instanceId)
+    return Boolean(instance && instance.capabilities.includes(capability))
+  }
+
   get instances(): AddonInstanceView[] {
     return this.gateway.list()
   }

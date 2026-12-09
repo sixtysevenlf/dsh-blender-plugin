@@ -5,7 +5,7 @@ import { extractLoop } from '../core/output/index.js'
 export interface PresetDeps {
   kernelBootstrap: string
   addon: import('../transport/probes.js').AddonClient
-  /** 3.1：不再需要预注入；脚本里用 K.api("core.presets")。 */
+  /** 3.1：不再需要预注入；脚本里用 K.api("workflow.presets")。 */
 }
 
 export function createPresetApi(E: PresetDeps) {
@@ -13,7 +13,7 @@ export function createPresetApi(E: PresetDeps) {
   /** 配方库：save / list / get / delete / apply / export / import / help */
   async function presetCall(op: unknown, payload: unknown): Promise<unknown> {
     const body =
-      'print("LOOP " + K.api("core.presets")["dispatch"](' +
+      'print("LOOP " + K.api("workflow.presets")["dispatch"](' +
       JSON.stringify(String(op || 'list')) +
       ', _json.dumps(_json.loads(' +
       JSON.stringify(JSON.stringify(payload || {})) +

@@ -33,7 +33,7 @@ vs Manifold 1.77 s）。本插件是 bpy 原生路线，用户机器上两侧都
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import os
@@ -80,9 +80,7 @@ if CLEAN_SCENE and bpy is not None:
 
 POSTLUDE = """# ---- dsh generator postlude（运行器注入：产出回执）----
 import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
 def _dsh_receipt():
@@ -114,11 +112,8 @@ _dsh_receipt()
 
 # 修：模块顶层直接用 _KIT，但此前**只有 POSTLUDE 字符串里**才有它的定义 ⇒ 纯 python 导入必炸
 # （Blender 侧靠 preload 命名空间串味掩盖了）。这里显式解析一次，缺失就明确报错。
-_KIT = getattr(sys.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.generator")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _kernel():
     return sys.modules.get("dsh_rt_kernel")
 
@@ -127,9 +122,7 @@ def _store():
     K = _kernel()
     if K is None:
         raise RuntimeError("需要持久内核 K（走 blender_rt_* 通道）")
-    if not hasattr(K, "dsh_generator"):
-        K.dsh_generator = {"runs": [], "log": []}
-    return K.dsh_generator
+    return _KIT.state(K, "generator", lambda: {"runs": [], "log": []})
 
 
 def _now():
@@ -191,11 +184,11 @@ def _blender_bin():
 def generator_save(name, code, params=None, note="", dir=None, overwrite=True):
     """保存一个生成器（源码 + sidecar 元数据）。源码一变，之前的运行回执自动算过期。"""
     if not code or not str(code).strip():
-        return _j({"ok": False, "error": "code 为空：空生成器必须失败（静默空产出是这个项目的硬红线）"})
+        return _dump({"ok": False, "error": "code 为空：空生成器必须失败（静默空产出是这个项目的硬红线）"})
     try:
         root, path, side = _paths(name, dir)
     except Exception as e:
-        return _j({"ok": False, "error": str(e)})
+        return _dump({"ok": False, "error": str(e)})
     old = None
     if os.path.exists(path):
         try:
@@ -204,7 +197,7 @@ def generator_save(name, code, params=None, note="", dir=None, overwrite=True):
         except Exception:
             old = None
         if old is not None and old != code and not overwrite:
-            return _j({"ok": False, "error": "同名生成器已存在且内容不同；要覆盖就 overwrite=true",
+            return _dump({"ok": False, "error": "同名生成器已存在且内容不同；要覆盖就 overwrite=true",
                        "path": path, "hash_old": _hash(old), "hash_new": _hash(code)})
     os.makedirs(root, exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -218,7 +211,7 @@ def generator_save(name, code, params=None, note="", dir=None, overwrite=True):
     st["log"].append({"t": _now(), "action": "save", "name": str(name), "hash": meta["hash"]})
     del st["log"][:-200]
     stale = bool(meta.get("last_run") and meta["last_run"].get("hash") != meta["hash"])
-    return _j({"ok": True, "name": str(name), "path": path, "sidecar": side, "hash": meta["hash"],
+    return _dump({"ok": True, "name": str(name), "path": path, "sidecar": side, "hash": meta["hash"],
                "bytes": len(code), "last_run_becomes_stale": stale,
                "note": "改了源码 → 上次运行回执过期（这就是「未验证」的定义）；要绿灯就 generator_run 复现一次" if stale else ""})
 
@@ -248,7 +241,7 @@ def generator_list(dir=None):
                     "verdict": lr.get("verdict"), "last_run_at": lr.get("t"),
                     "objects": (lr.get("receipt") or {}).get("objects"),
                     "note": meta.get("note")})
-    return _j({"ok": True, "root": root, "count": len(out), "generators": out,
+    return _dump({"ok": True, "root": root, "count": len(out), "generators": out,
                "rule": "stale=true 表示源码在最后一次运行之后被改过 → 那次回执不能再拿来当证据"})
 
 
@@ -256,13 +249,13 @@ def generator_get(name, dir=None):
     try:
         root, path, side = _paths(name, dir)
     except Exception as e:
-        return _j({"ok": False, "error": str(e)})
+        return _dump({"ok": False, "error": str(e)})
     if not os.path.exists(path):
-        return _j({"ok": False, "error": "生成器不存在: %s" % name, "looked_at": path})
+        return _dump({"ok": False, "error": "生成器不存在: %s" % name, "looked_at": path})
     with open(path, "r", encoding="utf-8") as fh:
         code = fh.read()
     meta = _load_sidecar(side)
-    return _j({"ok": True, "name": str(name), "path": path, "hash": _hash(code), "bytes": len(code),
+    return _dump({"ok": True, "name": str(name), "path": path, "hash": _hash(code), "bytes": len(code),
                "code": code, "meta": meta,
                "stale": bool((meta.get("last_run") or {}).get("hash") and (meta["last_run"].get("hash") != _hash(code)))})
 
@@ -272,19 +265,19 @@ def generator_diff(name, dir=None):
     try:
         root, path, side = _paths(name, dir)
     except Exception as e:
-        return _j({"ok": False, "error": str(e)})
+        return _dump({"ok": False, "error": str(e)})
     if not os.path.exists(path):
-        return _j({"ok": False, "error": "生成器不存在: %s" % name})
+        return _dump({"ok": False, "error": "生成器不存在: %s" % name})
     with open(path, "r", encoding="utf-8") as fh:
         code = fh.read()
     meta = _load_sidecar(side)
     lr = meta.get("last_run") or {}
     if not lr:
-        return _j({"ok": True, "name": str(name), "hash_now": _hash(code), "last_run": None,
+        return _dump({"ok": True, "name": str(name), "hash_now": _hash(code), "last_run": None,
                    "changed": None, "verdict": "unresolved",
                    "note": "从没跑过 → 没有可比对象；先 generator_run 建立基线"})
     changed = lr.get("hash") != _hash(code)
-    return _j({"ok": True, "name": str(name), "hash_now": _hash(code), "hash_last_run": lr.get("hash"),
+    return _dump({"ok": True, "name": str(name), "hash_now": _hash(code), "hash_last_run": lr.get("hash"),
                "changed": changed, "last_run_at": lr.get("t"), "last_verdict": lr.get("verdict"),
                "verdict": "refuted" if changed else "supported",
                "note": "源码变了 → 上次回执过期，必须重跑" if changed else "与上次运行时一致"})
@@ -329,9 +322,9 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
     try:
         root, path, side = _paths(name, dir)
     except Exception as e:
-        return _j({"ok": False, "error": str(e)})
+        return _dump({"ok": False, "error": str(e)})
     if not os.path.exists(path):
-        return _j({"ok": False, "error": "生成器不存在: %s" % name, "looked_at": path})
+        return _dump({"ok": False, "error": "生成器不存在: %s" % name, "looked_at": path})
     with open(path, "r", encoding="utf-8") as fh:
         code = fh.read()
     h = _hash(code)
@@ -339,12 +332,12 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
     meta = _load_sidecar(side)
     lr = meta.get("last_run") or {}
     if use_cache and lr and lr.get("hash") == h and lr.get("args_hash") == ah and lr.get("verdict") == "supported":
-        return _j({"ok": True, "cached": True, "name": str(name), "hash": h, "args_hash": ah,
+        return _dump({"ok": True, "cached": True, "name": str(name), "hash": h, "args_hash": ah,
                    "verdict": lr.get("verdict"), "receipt": lr.get("receipt"), "ms": 0,
                    "note": "源码与参数都没变且上次已过门 → 命中缓存（不改就不重跑，这是「模块级缓存」）"})
     exe = _blender_bin()
     if not exe:
-        return _j({"ok": False, "error": "找不到 blender 可执行文件（bpy.app.binary_path 为空）"})
+        return _dump({"ok": False, "error": "找不到 blender 可执行文件（bpy.app.binary_path 为空）"})
     tmpdir = keep_dir or tempfile.mkdtemp(prefix="dsh_gen_")
     os.makedirs(tmpdir, exist_ok=True)
     run_py = os.path.join(tmpdir, "_dsh_generator_run.py")
@@ -406,7 +399,7 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
                     "t": _now(), "ms": ms, "receipt": receipt})
         meta["last_run"] = lr0
         _save_sidecar(side, meta)
-        return _j(result)
+        return _dump(result)
     verdict, why = _check_expect(receipt, expect)
     meta["last_run"] = {"hash": h, "args_hash": ah, "verdict": verdict, "t": _now(), "ms": ms,
                         "receipt": receipt, "expect": expect}
@@ -414,7 +407,7 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
     st = _store()
     st["runs"].append({"t": _now(), "name": str(name), "hash": h, "verdict": verdict, "ms": ms})
     del st["runs"][:-200]
-    return _j({"ok": True, "cached": False, "name": str(name), "hash": h, "args_hash": ah, "ms": ms,
+    return _dump({"ok": True, "cached": False, "name": str(name), "hash": h, "args_hash": ah, "ms": ms,
                "exit": rc, "verdict": verdict, "why": why, "receipt": receipt, "script": run_py,
                "expect": expect, "timeout_ms": timeout_ms,
                "note": ("三个态：" "supported=预期满足；refuted=预期不满足（已把差异列在 why 里）；"
@@ -422,7 +415,7 @@ def generator_run(name, args=None, dir=None, expect=None, engine="none", factory
 
 
 def generator_help():
-    return _j({"version": GENERATOR_VERSION,
+    return _dump({"version": GENERATOR_VERSION,
                "ops": {"save": "name, code(**源码字符串**，不是 script), params, note, dir, overwrite → 写 <root>/<name>.py + sidecar",
                        "run": "name, args(**生成器 PARAMS 的 dict**，嵌套一层，不会被摊平), "
                               "expect{objects|names|min_objects|max_objects|max_tris}, engine, use_cache, timeout_ms, factory_startup → 全新无头进程复现 + 对拍",
@@ -499,14 +492,14 @@ def generator_selftest():
         lst = json.loads(generator_list(dir=tmp))
         steps.append({"step": "list", "count": lst.get("count")})
         ok_all &= (lst.get("count") == 2)
-        return _j({"ok": bool(ok_all), "steps": steps, "tmp": tmp,
+        return _dump({"ok": bool(ok_all), "steps": steps, "tmp": tmp,
                    "expect": "save ok → run 3 个方块 supported → 再跑命中缓存(ms=0) → expect 不符 refuted → "
                              "没给 expect unresolved → 改源码后 diff.changed=true/verdict=refuted → "
                              "坏脚本 refuted（stderr 带 SyntaxError，且判据不依赖 exit —— Blender 异常退出码为 0）→ "
                              "list 数到 2 个"})
     except Exception as e:
         import traceback
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
                    "traceback": traceback.format_exc()[-900:], "steps": steps})
 
 
@@ -542,11 +535,11 @@ def generator_dispatch(op, args=None):
            "diff": generator_diff, "help": generator_help, "selftest": generator_selftest}
     fn = ops.get(opname)
     if fn is None:
-        return _j({"ok": False, "error": "unknown generator op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown generator op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**raw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": opname,
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": opname,
                    "expected": {"save": "name, code, params, note, dir, overwrite",
                                 "run": "name, args(=生成器 PARAMS 的 dict), expect, dir, engine, use_cache, timeout_ms",
                                 "list": "dir", "get": "name, dir", "diff": "name, dir"}.get(opname),
@@ -556,8 +549,10 @@ def generator_dispatch(op, args=None):
 
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _KIT.Api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GENERATOR_VERSION, "dispatch": generator_dispatch,
                 "save": generator_save, "run": generator_run, "list": generator_list,
                 "get": generator_get, "diff": generator_diff,
                 "selftest": generator_selftest, "help": generator_help})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

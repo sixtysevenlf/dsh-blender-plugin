@@ -15,7 +15,7 @@
  * Live source of truth compared against both matrices:
  *   - model tools: every vTool registration under src (the schema-diagnostic duplicate
  *     is not a model-facing tool and is skipped)
- *   - addon commands: blender/addon/dsh_blender_bridge/command_registry.py (25 registered + ping
+ *   - addon commands: blender/addon/dsh_blender_bridge/generated/commands.py (25 registered + ping
  *     = 26 wire) and lib/runtime/catalog/index.js COMMAND_CATALOG (25 model-facing entries)
  *   - plan ops: lib/runtime/catalog/index.js PLAN_CATALOG (one row per op entry)
  *   - HTTP routes: CONTRACT_PATHS from lib/runtime/http/routes.generated.js
@@ -238,7 +238,7 @@ async function loadCatalogs() {
     addonSource.indexOf('def get_addon_info'),
     addonSource.indexOf('def get_scene_info'),
   )
-  // capabilities derive from command_registry.COMMAND_NAMES; a hardcoded
+  // capabilities derive from generated.commands.COMMAND_NAMES; a hardcoded
   // name list in the handshake is a regression, not an acceptable alternative.
   const capabilitiesDerived = /"capabilities":\s*sorted\(COMMAND_NAMES\)/.test(handshake)
   const capabilityMatch = handshake.match(/"capabilities":\s*sorted\(\[([\s\S]*?)\]\)/)
@@ -366,7 +366,7 @@ function checkExemption(row) {
 }
 
 function checkAddonCommands(catalogs) {
-  // The single command_registry.py owns the command table; match its
+  // The single protocol/commands.py declaration owns the command table; match its
   // _command("name" entries instead of the old server-side dict literals.
   for (const name of Object.keys(catalogs.commandCatalog)) {
     if (!catalogs.addonSource.includes('_command("' + name + '"')) {
@@ -376,14 +376,14 @@ function checkAddonCommands(catalogs) {
     }
   }
   if (!catalogs.addonSource.includes('_command("ping"')) {
-    fail('addon ping command is missing from command_registry.py')
+    fail('addon ping command is missing from protocol/commands.py')
   }
   if (catalogs.protocol !== 13) {
     fail('addon protocol version is ' + String(catalogs.protocol) + ', expected 13')
   }
   const registry = catalogs.addonRegistry
   if (registry.registeredCount === null) {
-    fail('addon command_registry.py has no REGISTERED_COMMAND_COUNT')
+    fail('addon generated/commands.py has no REGISTERED_COMMAND_COUNT')
   } else if (registry.registeredCommands.length !== registry.registeredCount) {
     fail(
       'addon registry declares ' +
@@ -393,7 +393,7 @@ function checkAddonCommands(catalogs) {
     )
   }
   if (registry.wireCount === null) {
-    fail('addon command_registry.py has no WIRE_COMMAND_COUNT')
+    fail('addon generated/commands.py has no WIRE_COMMAND_COUNT')
   } else if (registry.wireCommands.length !== registry.wireCount) {
     fail(
       'addon registry declares ' +
@@ -404,7 +404,7 @@ function checkAddonCommands(catalogs) {
   }
   if (registry.rawCommandNames.length !== registry.wireCommands.length) {
     fail(
-      'addon command_registry.py registers duplicate command names: ' +
+      'addon generated/commands.py registers duplicate command names: ' +
         registry.rawCommandNames.length +
         ' definitions for ' +
         registry.wireCommands.length +
@@ -421,7 +421,7 @@ function checkAddonCommands(catalogs) {
     }
   }
   if (!catalogs.capabilitiesDerived) {
-    fail('addon handshake capabilities must derive from command_registry.COMMAND_NAMES')
+    fail('addon handshake capabilities must derive from generated.commands.COMMAND_NAMES')
   }
   if (catalogs.capabilityCount !== registry.registeredCommands.length) {
     fail(
@@ -1113,7 +1113,7 @@ async function main() {
     sources: {
       tools: 'src/**/*.ts vTool registrations',
       commands:
-        'blender/addon/dsh_blender_bridge/command_registry.py + runtime/catalog/commands.ts',
+        'blender/addon/dsh_blender_bridge/protocol/commands.py + runtime/catalog/commands.generated.ts',
       ops: 'runtime/catalog/data.generated.ts PLAN_CATALOG',
       routes: 'runtime/http/routes.generated.ts CONTRACT_PATHS',
     },

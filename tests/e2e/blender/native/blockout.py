@@ -3,7 +3,7 @@
 
 Ported from the archived blockout_selftest.py.  The archived main() became
 test_blockout(ctx); every check goes through ctx.check, K is the native ctx
-kernel, and render outputs stay under ctx.test_dir via K.out_dir.
+kernel, and render outputs stay under ctx.test_dir via K.paths.out_dir.
 """
 
 import bpy

@@ -19,9 +19,9 @@ PACKAGE_ROOT = "dsh_blender_bridge"
 
 EXPECTED_PACKAGE_FILES = [
     "__init__.py", "assets/__init__.py", "assets/geometry.py",
-    "assets/io.py", "availability.py", "availability_schema.py", "command_registry.py", "commands/__init__.py",
-    "settings_apply.py", "settings_channel.py", "settings_manifest.py",
-    "commands/activity.py", "commands/assets_polyhaven.py", "commands/core/__init__.py",
+    "assets/io.py", "availability.py", "availability_schema.py", "commands/__init__.py",
+    "session/__init__.py", "session/queue.py", "session/settings.py", "settings_manifest.py",
+    "commands/activity.py", "commands/assets_polyhaven.py", "commands/context.py", "commands/core/__init__.py",
     "commands/core/bpy_lookup.py", "commands/core/describe.py", "commands/core/screenshot.py",
     "commands/hunyuan/__init__.py", "commands/hunyuan/client.py", "commands/hunyuan/importing.py",
     "commands/hunyuan/poll.py", "commands/hunyuan/submit.py", "commands/hyper3d/__init__.py",
@@ -35,11 +35,11 @@ EXPECTED_PACKAGE_FILES = [
     "commands/sketchfab/importer.py", "compat.py",
     "config.py", "gateway_schema.py", "integrations/__init__.py", "integrations/hunyuan_client.py",
     "integrations/hyper3d_client.py", "integrations/polyhaven_client.py", "integrations/polyhaven_spec.py",
-    "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol.py",
-    "presence_draw.py", "presence_frustum.py", "recorders/__init__.py", "recorders/activity.py",
+    "integrations/polypizza_client.py", "integrations/sketchfab_client.py", "protocol/__init__.py", "protocol/commands.py", "commands/registry.py", "dispatch/__init__.py", "generated/commands.py", "generated/settings_schema.py",
+    "failure.py", "presence_draw.py", "presence_frustum.py", "state/__init__.py", "state/pause.py", "state/presence.py", "state/scene.py", "recorders/__init__.py", "recorders/activity.py",
     "recorders/user_edit.py", "registration.py", "selection/__init__.py",
     "selection/caps.py", "selection/payload.py", "server.py",
-    "transport.py", "ui/__init__.py", "ui/install.py", "ui/lists.py", "ui/operators.py",
+    "connection/__init__.py", "connection/gateway.py", "connection/reconnect.py", "session/dispatcher.py", "ui/__init__.py", "ui/install.py", "ui/lists.py", "ui/operators.py",
     "ui/panels/__init__.py", "ui/panels/api.py", "ui/panels/env.py",
     "ui/panels/index.py", "ui/panels/model.py", "ui/preferences.py",
 ]
@@ -48,7 +48,7 @@ EXPECTED_PACKAGE_FILES = [
 def test_package_layout_is_exactly_the_two_level_split():
     actual = sorted(path.relative_to(ADDON_DIR).as_posix() for path in ADDON_DIR.rglob("*.py"))
     assert actual == sorted(EXPECTED_PACKAGE_FILES)
-    assert len(actual) == 77
+    assert len(actual) == 91
     assert not (ADDON_DIR.parent / "dsh_blender_bridge.py").exists()
 
 
@@ -103,6 +103,15 @@ def test_zip_manifest_has_package_root_and_all_python_files():
         assert "MIT License" in notice
 
 
+def test_zip_bytes_match_the_source_tree():
+    assert ZIP_PATH.is_file(), "run scripts/build-extension.mjs first"
+    with zipfile.ZipFile(ZIP_PATH) as archive:
+        for name in _package_entries():
+            relative = name[len(PACKAGE_ROOT) + 1:]
+            source = (ADDON_DIR.parent if relative in ("LICENSE", "NOTICE") else ADDON_DIR) / relative
+            assert archive.read(name) == source.read_bytes().replace(b"\r\n", b"\n"), name
+
+
 def test_zip_installs_as_package_and_registers_from_any_cwd(tmp_path, monkeypatch):
     with zipfile.ZipFile(ZIP_PATH) as archive:
         archive.extractall(tmp_path)
@@ -153,7 +162,7 @@ def test_zip_contains_the_whole_module_package_without_the_old_single_file():
     with zipfile.ZipFile(ZIP_PATH) as archive:
         names = archive.namelist()
     expected = _package_entries()
-    assert len(expected) == 80
+    assert len(expected) == 94
     assert names == expected
     assert PACKAGE_ROOT + ".py" not in names
     assert PACKAGE_ROOT + "/blender_manifest.toml" in names

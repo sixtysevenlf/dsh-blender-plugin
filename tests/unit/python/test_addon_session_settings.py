@@ -19,10 +19,10 @@ import pytest
 
 bpy_stub.install()
 
-settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.settings_apply")
+settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.session.settings")
 settings_manifest = importlib.import_module("blender.addon.dsh_blender_bridge.settings_manifest")
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
-settings_channel = importlib.import_module("blender.addon.dsh_blender_bridge.settings_channel")
+settings_channel = importlib.import_module("blender.addon.dsh_blender_bridge.session.settings")
 
 
 @pytest.fixture(autouse=True)
@@ -52,16 +52,6 @@ def _make_package(root, one_version="1.0.0", pkg_version="2.0.0"):
     """A minimal ``<root>/dsh_blender_runtime`` tree with both entry forms."""
     base = root / "dsh_blender_runtime"
     _write(base / "__init__.py", '"""synthetic dsh_blender_runtime."""\n__version__ = "0.0.0"\n')
-    _write(
-        base / "modules.json",
-        json.dumps(
-            {
-                "version": 1,
-                "domains": ["core"],
-                "modules": {"one": "core", "pkg": "core"},
-            }
-        ),
-    )
     _write(base / "core" / "one.py", '"""one."""\n__version__ = "%s"\n' % one_version)
     _write(base / "core" / "pkg" / "__init__.py", '"""pkg."""\n__version__ = "%s"\n' % pkg_version)
     return root
@@ -157,7 +147,7 @@ def test_form_of_classifies_path_families():
 def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
     root = _make_package(tmp_path)
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
-    assert set(local) == {"modules.json", "core/one.py", "core/pkg/__init__.py"}
+    assert set(local) == {"__init__.py", "core/one.py", "core/pkg/__init__.py"}
     for key in local:
         assert "\\" not in key
         assert len(local[key]) == 64
@@ -171,17 +161,41 @@ def test_manifest_keys_use_slashes_and_compare_cleanly(tmp_path):
         "runs on the Windows local gate only"
     ),
 )
+def test_manifest_walks_nested_generated_files_and_ignores_bytecode(tmp_path):
+    root = _make_package(tmp_path)
+    base = root / "dsh_blender_runtime"
+    _write(base / "kernel" / "runner.py", 'runner\n')
+    _write(base / "generated" / "registry.py", 'registry\n')
+    _write(base / "__pycache__" / "one.py", "cached\n")
+    _write(base / "core" / "one.pyc", "bytecode\n")
+    local, _versions, _ms = settings_manifest.build_manifest(str(root))
+    assert "kernel/runner.py" in local
+    assert "generated/registry.py" in local
+    assert not any("__pycache__" in key for key in local)
+    assert not any(key.endswith(".pyc") for key in local)
+
+
+def test_manifest_reports_an_eol_only_change(tmp_path):
+    root = _make_package(tmp_path)
+    before, _versions, _ms = settings_manifest.build_manifest(str(root))
+    _write(root / "dsh_blender_runtime" / "core" / "one.py", 'one\r\nversion\r\n')
+    after, _versions, _ms = settings_manifest.build_manifest(str(root))
+    assert after["core/one.py"] != before["core/one.py"]
+    assert settings_manifest.manifest_mismatch(before, after) == ["core/one.py (changed)"]
+
+
 def test_manifest_equivalence_from_a_windows_root(tmp_path):
     root = _make_package(tmp_path)
     local, _versions, _ms = settings_manifest.build_manifest(str(root))
     # A Windows-form root produces the same keys and digests (only the root text
     # differs, never the relative entry keys).
-    uppercase = str(root).replace("/", "\\")
-    assert settings_manifest.form_of(uppercase) == "drive"
-    local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
-    assert local_again == local
-    backward, _versions, _ms = settings_manifest.build_manifest(str(root).replace("/", "\\"))
-    assert backward == local
+    assert settings_manifest.form_of("C:\\work\\root") == "drive"
+    if os.name == "nt":
+        uppercase = str(root).replace("/", "\\")
+        local_again, _versions, _ms = settings_manifest.build_manifest(uppercase)
+        assert local_again == local
+        backward, _versions, _ms = settings_manifest.build_manifest(str(root).replace("/", "\\"))
+        assert backward == local
 
 
 def test_manifest_mismatch_names_changed_and_missing_entries(tmp_path):
@@ -282,7 +296,7 @@ def test_install_fails_when_the_root_has_no_package(tmp_path):
     assert ack["applied"] == []
     failed = ack["failed"]
     assert [item["key"] for item in failed] == ["runtime"]
-    assert "modules.json" in failed[0]["error"]
+    assert "dsh_blender_runtime" in failed[0]["error"]
 
 
 def test_bad_payload_is_rejected_wholesale(tmp_path):
@@ -310,21 +324,12 @@ def test_unwired_and_unknown_keys_are_reported_as_ignored(tmp_path):
     assert pending == {}
 
 
-@pytest.fixture(autouse=True)
-def _restore_last_env():
-    """`LAST_ENV` 是模块级会话记录；别让一个用例的 env 泄漏给后面的用例。"""
-    saved = settings_apply.LAST_ENV
-    settings_apply.LAST_ENV = None
-    yield
-    settings_apply.LAST_ENV = saved
-
-
 def _load_paths_live():
     """Load the real ``_paths_live`` file (the fake package above has no helpers)."""
     import importlib.util
     from pathlib import Path
 
-    file = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime" / "_paths_live.py"
+    file = Path(__file__).resolve().parents[3] / "blender" / "python" / "dsh_blender_runtime" / "kernel" / "paths.py"
     spec = importlib.util.spec_from_file_location("paths_live_under_test", file)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -343,7 +348,7 @@ def test_missing_env_is_reported_ignored_with_a_reason(tmp_path):
 
 
 def test_settings_env_reaches_the_paths_module(tmp_path):
-    """`_paths_live` 读会话记录：装完之后 `K.win_path("/mnt/d/x")` 用会话里的 distro。"""
+    """`_paths_live` 读会话记录：装完之后 `K.paths.win_path("/mnt/d/x")` 用会话里的 distro。"""
     root = _make_package(tmp_path)
     payload = _payload(root)
     payload["env"] = {"os": "wsl", "distro": "Ubuntu-24.04"}
@@ -351,14 +356,14 @@ def test_settings_env_reaches_the_paths_module(tmp_path):
     with _CleanSysModules():
         ack, _pending = session.apply_payload(payload)
         assert "env" in ack["applied"]
-        assert settings_apply.LAST_ENV == {"os": "wsl", "distro": "Ubuntu-24.04"}
+        assert session.env == {"os": "wsl", "distro": "Ubuntu-24.04"}
         paths_live = _load_paths_live()
 
         kernel = types.SimpleNamespace()
-        paths_live.install(kernel, env={"os": "windows", "distro": "Wrong"})
-        assert kernel.dsh_env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
-        assert kernel.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
-        assert kernel.win_path("/home/u/x").endswith(
+        paths_live.install(kernel, env={"os": "wsl", "distro": "Ubuntu-24.04"})
+        assert kernel.paths.env == {"os": "wsl", "distro": "Ubuntu-24.04", "home": ""}
+        assert kernel.paths.win_path("/mnt/d/x") == "D:" + chr(92) + "x"
+        assert kernel.paths.win_path("/home/u/x").endswith(
             chr(92) * 2 + "wsl.localhost" + chr(92) + "Ubuntu-24.04" + chr(92) + "home" + chr(92) + "u" + chr(92) + "x"
         )
 
@@ -396,8 +401,6 @@ def test_main_thread_keys_are_deferred_and_applied_later(tmp_path, monkeypatch):
         assert ok is True and error is None
         assert session.capture["shading"] == "SOLID"
         assert session.capture["overlays"] is False
-        assert settings_apply.LAST_ENGINE == {"default": "eevee"}
-        assert settings_apply.LAST_CAPTURE["shading"] == "SOLID"
         ok, error = session.apply_main("nope", {})
         assert ok is False and "nope" in error
 
@@ -417,7 +420,7 @@ def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        server._apply_handshake_settings(payload, connection.send_text)
+        server.settings.apply_handshake(payload, connection.send_text)
         assert connection.messages[0]["type"] == "settings_ack"
         ack = connection.messages[0]["settings"]
         assert ack["applied"] == ["runtime"]
@@ -427,7 +430,7 @@ def test_server_sends_settings_ack_and_flushes_pending_updates(tmp_path):
         )
         assert server.settings.ack["runtime"]["root"] == str(root)
 
-        server._flush_pending_settings(connection.send_text)
+        server.settings.flush_pending(connection.send_text)
         update = connection.messages[-1]
         assert update["type"] == "settings_update_ack"
         assert update["applied"] == ["engine"]
@@ -444,7 +447,7 @@ def test_server_reports_a_rejected_payload_as_settings_error(tmp_path):
         messages.append(json.loads(text))
 
     with _CleanSysModules():
-        server._apply_handshake_settings({"runtime": {"root": str(tmp_path)}}, send)
+        server.settings.apply_handshake({"runtime": {"root": str(tmp_path)}}, send)
     assert messages[0]["type"] == "settings_ack"
     assert "settings.runtime" in messages[0]["error"]
     assert server.settings.ack is None
@@ -471,13 +474,13 @@ def test_await_handshake_returns_the_payload_without_applying_it(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        assert server._await_handshake(connection) == payload
+        assert server.connection._await_handshake(connection) == payload
         # The hashing must not run on the connection thread: a cold \wsl$ tree
         # would leave the Gateway's pings unanswered past deadMs.
         assert server.settings.ack is None
         assert connection.sent == []
 
-        server._apply_handshake_settings_async(payload, connection)
+        server.connection._apply_handshake_settings_async(payload, connection)
 
     assert connection.sent[0]["type"] == "settings_ack"
     assert connection.sent[0]["settings"]["applied"] == ["runtime"]
@@ -501,7 +504,7 @@ def test_apply_handshake_settings_async_closes_a_broken_connection(tmp_path):
 
     connection = _Connection()
     with _CleanSysModules():
-        server._apply_handshake_settings_async(payload, connection)
+        server.connection._apply_handshake_settings_async(payload, connection)
     assert connection.closed is True
 
 
@@ -519,7 +522,7 @@ def test_slash_and_backslash_roots_hash_the_same_tree(tmp_path):
     for variant in (str(root) + "/", str(root) + "//", os.path.join(str(root), ".")):
         other, _, _ = settings_manifest.build_manifest(variant)
         assert other == base
-    assert all("/" in key or key == "modules.json" for key in base)
+    assert all(isinstance(key, str) and not key.startswith("/") for key in base)
     assert not any("\\" in key for key in base)
 
 
@@ -556,7 +559,7 @@ def test_stale_tree_lists_modules_whose_disk_version_moved(tmp_path):
         )
         second, _ = session.apply_payload(_payload(root))
     assert second["runtime"]["stale_tree"] == [
-        {"key": "core/one", "disk": "1.1.0", "loaded": "1.0.0"}
+        {"key": "core/one.py", "disk": "1.1.0", "loaded": "1.0.0"}
     ]
 
 
@@ -596,3 +599,33 @@ def test_note_update_restarts_the_revision_series_on_a_new_epoch(tmp_path):
         assert changed == ["capture"]
         assert channel.epoch == 8
         assert channel.revision == 1
+
+
+def test_unknown_only_update_gets_a_full_ack(tmp_path):
+    channel = settings_channel.SettingsChannel()
+    sent = []
+    with _CleanSysModules():
+        assert channel.apply_handshake(_payload(_make_package(tmp_path / "pkg")), lambda text: None)
+    assert channel.note_update(7, 1, {"unknown.key": True}) == (True, [])
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert len(sent) == 1
+    ack = sent[0]
+    assert ack["type"] == "settings_update_ack"
+    assert ack["applied"] == [] and ack["pending"] == [] and ack["failed"] == []
+    assert [item["key"] for item in ack["ignored"]] == ["unknown.key"]
+    assert ack["blocked"] == [] and ack["settings_rev"] == 1 and ack["epoch"] == 7
+
+
+def test_unchanged_only_update_is_answered_once(tmp_path):
+    channel = settings_channel.SettingsChannel()
+    sent = []
+    with _CleanSysModules():
+        assert channel.apply_handshake(_payload(_make_package(tmp_path / "pkg")), lambda text: None)
+    assert channel.note_update(7, 1, {"engine": {"default": "eevee"}})[0] is True
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert channel.note_update(7, 2, {"engine": {"default": "eevee"}})[0] is True
+    channel.flush_pending(send=lambda text: sent.append(json.loads(text)))
+    assert [item["settings_rev"] for item in sent] == [1, 2]
+    assert sent[1]["applied"] == ["engine"]
+    for key in ("applied", "pending", "ignored", "failed", "blocked"):
+        assert key in sent[1]

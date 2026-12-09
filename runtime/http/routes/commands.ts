@@ -1,7 +1,7 @@
 import { objArg } from './deps.js'
 import type { HttpRouteDeps } from './deps.js'
 import type { RequestContext } from '../context.js'
-import { COMMAND_CATALOG } from '../../catalog/commands.js'
+import { COMMAND_CATALOG } from '../../catalog/commands.generated.js'
 import { errorMessage, errorField } from '../../core/json.js'
 import { legacyEnvelope } from '../legacy-envelope.js'
 

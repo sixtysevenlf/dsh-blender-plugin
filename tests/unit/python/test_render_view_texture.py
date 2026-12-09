@@ -8,6 +8,7 @@ Covers the two shapes that used to break cross-version:
 from __future__ import annotations
 
 import importlib
+import json
 import pathlib
 import sys
 import types
@@ -29,6 +30,7 @@ def _load_view():
     kernel.dsh_kit = types.SimpleNamespace(
         j=lambda value: value if isinstance(value, str) else str(value),
         Api=lambda spec: spec,
+        api=lambda spec: spec,
     )
     previous = sys.modules.get("dsh_rt_kernel")
     sys.modules["dsh_rt_kernel"] = kernel
@@ -393,7 +395,7 @@ def test_capture_falls_back_to_render_with_a_warning(monkeypatch, tmp_path, mode
             "_current_matrices",
             lambda space, reg, w, h: (_ for _ in ()).throw(RuntimeError("no frozen matrix")),
         )
-    out = module.capture(spec)
+    out = json.loads(module.capture(spec))
     assert out["ok"] is True
     assert out["mode"] == "render"
     assert out["fallback_from"]
@@ -423,7 +425,7 @@ def test_capture_drops_a_viewport_frame_when_the_readback_is_broken(monkeypatch,
         lambda *a, **k: (bytes([255, 0, 0, 255]) * 64 * 64, {"method": "gpu_offscreen"}),
     )
     _patch(monkeypatch, module, "_capture_render", lambda s: (b"", {"method": "render.opengl"}))
-    out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
+    out = json.loads(module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64}))
     assert out["mode"] == "render"
     assert "读回" in out["fallback_from"]
     assert out["warning"]
@@ -445,6 +447,6 @@ def test_capture_keeps_the_viewport_frame_when_the_probe_passes(monkeypatch, tmp
             module, "_capture_render", lambda s: (_ for _ in ()).throw(AssertionError("must not render"))
     )
     _patch(monkeypatch, module, "write_png", lambda p, w, h, rgba: 20000)
-    out = module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64})
+    out = json.loads(module.capture({"mode": "viewport", "path": str(_png(tmp_path)), "width": 64, "height": 64}))
     assert out["fallback_from"] is None
     assert out["warning"] is None

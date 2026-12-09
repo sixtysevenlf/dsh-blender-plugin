@@ -14,8 +14,9 @@ def api(booted_runtime):
     import dsh_blender_runtime.animation as animation
 
     assert hasattr(animation, "animation")
-    from dsh_blender_runtime.animation.animation_impl import api as api_module
+    import importlib
 
+    api_module = importlib.import_module("dsh_blender_runtime.animation.animation.api")
     assert hasattr(api_module, "ANIMATION_VERSION")
     kernel = __import__("sys").modules["dsh_rt_kernel"]
     return kernel.api("animation.animation")

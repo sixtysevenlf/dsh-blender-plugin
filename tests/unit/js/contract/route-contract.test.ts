@@ -3,6 +3,7 @@ import { PLAN_CATALOG } from '../../../../runtime/catalog/index.js'
 import { createRoutes } from '../../../../runtime/http/route-handlers.js'
 import { CONTRACT_PATHS } from '../../../../runtime/http/routes.generated.js'
 import counts from '../../../../contracts/derived/counts.json'
+import dispatch from '../../../../contracts/source/dispatch.json'
 
 // 3.1：路由表只带地址（addr），前缀来自 contracts/source/dispatch.json。家族前缀可能比路由前缀
 // 多一个下划线（qc_render_ / 路由 prefix "qc_render" + strip），所以按路由前缀结构判断。
@@ -82,6 +83,48 @@ describe('backend route contract', () => {
           (family.prefix === p || family.prefix === p + '_' || family.prefix.startsWith(p)),
       )
       expect(hit, family.f + ' -> ' + family.prefix).toBe(true)
+    }
+  })
+
+  it('keeps the 42 GUI routes in the 7/11/24 distribution', async () => {
+    const mod = await import('../../../../runtime/core/dispatcher/routes.generated.js')
+    expect(mod.MAIN_ROUTES).toHaveLength(7)
+    expect(mod.MODULE_ROUTES).toHaveLength(11)
+    expect(mod.EXT_ROUTES).toHaveLength(24)
+    const all = [...mod.MAIN_ROUTES, ...mod.MODULE_ROUTES, ...mod.EXT_ROUTES]
+    expect(all).toHaveLength(42)
+    expect(new Set(all.map((row: { id: string }) => row.id)).size).toBe(42)
+    for (const row of all) {
+      expect(row.addr).not.toMatch(/^core\./)
+      expect(row.addr).not.toMatch(/_impl$/)
+    }
+  })
+
+  it('matches contracts/source/dispatch.json field by field', async () => {
+    const mod = await import('../../../../runtime/core/dispatcher/routes.generated.js')
+    const all = [...mod.MAIN_ROUTES, ...mod.MODULE_ROUTES, ...mod.EXT_ROUTES]
+    const byId = new Map(all.map((row: { id: string }) => [row.id, row]))
+    const rows = (dispatch as { routes: Array<Record<string, unknown>> }).routes
+    expect(rows).toHaveLength(42)
+    for (const source of rows) {
+      const row = byId.get(String(source.id)) as Record<string, unknown> | undefined
+      expect(row, String(source.id)).toBeDefined()
+      if (!row) continue
+      for (const key of [
+        'id',
+        'kind',
+        'match',
+        'prefix',
+        'strip',
+        'addr',
+        'timeoutMs',
+        'op',
+        'sub',
+        'preload',
+      ]) {
+        if (key in source) expect(row[key], String(source.id) + '.' + key).toEqual(source[key])
+      }
+      expect(row.subAliases, String(source.id) + '.subAliases').toEqual(source.subAliases ?? {})
     }
   })
 

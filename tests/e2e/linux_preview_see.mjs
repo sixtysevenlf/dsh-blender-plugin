@@ -385,7 +385,12 @@ try {
   }
   const renderer = field('DSH_RENDERER')
   const softwareGl = /llvmpipe|softpipe|swrast|software/i.test(renderer)
-  record('Blender runs as a real GUI process (not background)', field('DSH_BG') === 'False', stdout)
+  console.log('DSH_DIAG act=' + JSON.stringify(out))
+  record(
+    'Blender runs as a real GUI process (not background)',
+    field('DSH_BG') === 'False',
+    stdout || String(out.error || out.marker_missing || ''),
+  )
   if (capability.hardware_gl) {
     record(
       'the hardware GL capability reports a real GPU renderer',

@@ -270,7 +270,7 @@ The public surface SHALL remain 6 tools, 36 families, 239 ops, 25 registered and
 
 ### Requirement: Count cross-checks use the catalog fixture
 
-Tests MUST cross-check tools and names between public-contract.json and capability.lock.json, plus family count and op sum. Per-family op counts MUST be checked against capability.lock.json, because public-contract.json carries only totals. Command counts MUST be checked against command_registry.py.
+Tests MUST cross-check tools and names between public-contract.json and capability.lock.json, plus family count and op sum. Per-family op counts MUST be checked against capability.lock.json, because public-contract.json carries only totals. Command counts MUST be checked against protocol/commands.py and its generated/commands.py projection.
 
 #### Scenario: Family detail comes from the catalog fixture
 

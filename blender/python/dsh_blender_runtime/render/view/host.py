@@ -10,7 +10,7 @@ import os
 import time
 
 from .gui import _find_view3d
-from .matrices import WIN_DEFAULT, _j
+from .matrices import WIN_DEFAULT
 from .png import _texture_rgba, write_png
 
 HOST_PICK_RADIUS_PX = 22.0
@@ -54,7 +54,7 @@ def host_capture(spec_json):
     win, area, reg, space = _find_view3d(s.get("area"))
     r3d = getattr(space, "region_3d", None)
     if r3d is None:
-        return _j({"ok": False, "error": "视口没有 region_3d：拿不到相机矩阵，不能假装能点选"})
+        return _dump({"ok": False, "error": "视口没有 region_3d：拿不到相机矩阵，不能假装能点选"})
     src_w, src_h = int(reg.width), int(reg.height)
     if max(src_w, src_h) > max_size:
         k = float(max_size) / float(max(src_w, src_h))
@@ -83,7 +83,7 @@ def host_capture(spec_json):
         except Exception:
             pass
     n = write_png(path, w, h, rgba)
-    return _j({"ok": True, "path": path, "bytes": int(n), "width": int(w), "height": int(h),
+    return _dump({"ok": True, "path": path, "bytes": int(n), "width": int(w), "height": int(h),
                    "view_matrix": [[round(float(v), 9) for v in row] for row in vm],
                    "window_matrix": [[round(float(v), 9) for v in row] for row in pm],
                    "file": str(bpy.data.filepath or ""), "scene": str(bpy.context.scene.name),
@@ -113,40 +113,40 @@ def host_pick(spec_json):
     cur_file = str(bpy.data.filepath or "")
     cur_scene = str(bpy.context.scene.name)
     if exp_file != cur_file:
-        return _j({"ok": False, "error": "file_mismatch",
+        return _dump({"ok": False, "error": "file_mismatch",
                        "expected": (exp_file or None), "current": (cur_file or None)})
     if exp_scene != cur_scene:
-        return _j({"ok": False, "error": "scene_mismatch",
+        return _dump({"ok": False, "error": "scene_mismatch",
                        "expected": (exp_scene or None), "current": (cur_scene or None)})
     try:
         vm = Matrix([[float(v) for v in row] for row in s["view_matrix"]])
         pm = Matrix([[float(v) for v in row] for row in s["window_matrix"]])
     except Exception as e:
-        return _j({"ok": False, "error": "unknown_seq", "why": "矩阵不可用: %s" % str(e)[:120]})
+        return _dump({"ok": False, "error": "unknown_seq", "why": "矩阵不可用: %s" % str(e)[:120]})
     try:
         w = float(s.get("width") or 0.0)
         h = float(s.get("height") or 0.0)
     except Exception:
         w = h = 0.0
     if w <= 0 or h <= 0:
-        return _j({"ok": False, "error": "unknown_seq", "why": "缺 width/height"})
+        return _dump({"ok": False, "error": "unknown_seq", "why": "缺 width/height"})
     vpm = pm @ vm
     try:
         inv = vpm.inverted()
     except Exception:
-        return _j({"ok": False, "error": "unknown_seq", "why": "view@proj 不可逆"})
+        return _dump({"ok": False, "error": "unknown_seq", "why": "view@proj 不可逆"})
     ndc_x = 2.0 * x - 1.0
     ndc_y = 1.0 - 2.0 * y              # 图像 y 向下 → NDC y 向上
     p0 = inv @ Vector((ndc_x, ndc_y, -1.0, 1.0))
     p1 = inv @ Vector((ndc_x, ndc_y, 1.0, 1.0))
     if abs(p0.w) < 1e-12 or abs(p1.w) < 1e-12:
-        return _j({"ok": False, "error": "unknown_seq", "why": "齐次 w≈0"})
+        return _dump({"ok": False, "error": "unknown_seq", "why": "齐次 w≈0"})
     p0 = p0 / p0.w
     p1 = p1 / p1.w
     origin = Vector((p0.x, p0.y, p0.z))
     direction = Vector((p1.x - p0.x, p1.y - p0.y, p1.z - p0.z))
     if direction.length < 1e-12:
-        return _j({"ok": False, "error": "unknown_seq", "why": "射线方向退化"})
+        return _dump({"ok": False, "error": "unknown_seq", "why": "射线方向退化"})
     direction.normalize()
     scene = bpy.context.scene
     dg = bpy.context.evaluated_depsgraph_get()
@@ -158,7 +158,7 @@ def host_pick(spec_json):
         except Exception:
             pass
     if obj is not None:
-        return _j({"ok": True, "object": _host_obj_brief(obj)})
+        return _dump({"ok": True, "object": _host_obj_brief(obj)})
     # 兜底：灯光/相机/空物体没有表面可命中，按屏幕距离取最近的一个
     best, best_d = None, None
     for o in scene.objects:
@@ -179,8 +179,8 @@ def host_pick(spec_json):
         if dd <= HOST_PICK_RADIUS_PX and (best_d is None or dd < best_d):
             best, best_d = o, dd
     if best is not None:
-        return _j({"ok": True, "object": _host_obj_brief(best)})
-    return _j({"ok": True, "object": None})
+        return _dump({"ok": True, "object": _host_obj_brief(best)})
+    return _dump({"ok": True, "object": None})
 
 
 def host_scene_items(spec_json):
@@ -214,5 +214,6 @@ def host_scene_items(spec_json):
                        key=lambda r: r["name"])[:limit]
     collections = sorted([{"name": str(c.name)} for c in bpy.data.collections if hit(c.name)],
                          key=lambda r: r["name"])[:limit]
-    return _j({"ok": True, "objects": objects, "materials": materials, "collections": collections})
+    return _dump({"ok": True, "objects": objects, "materials": materials, "collections": collections})
 
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

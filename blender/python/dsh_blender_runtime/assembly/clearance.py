@@ -5,24 +5,20 @@
   ① 轮/悬挂/灯具这类**不许碰**的：min_mm 给工艺间隙（含行程）；
   ② 板件/蒙皮这类**允许互插**的：allow_overlap=true（互穿是设计要求）。
 
-样板（JSON / API / dispatch / BVH / 采样 / 单位）**全部来自共享内核 kit**（K.dsh_kit）；
+样板（JSON / API / dispatch / BVH / 采样 / 单位）**全部来自共享内核 kit**（kernel.kit）；
 本模块只留领域逻辑 —— 这是内核化转换的第一个样板（252 行 → 约 130 行，回执键与判定逐字节不变）。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
-
+__version__ = "2.1.3"
 import json
 import sys
 
 CLEAR_VERSION = 2
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "assembly.clearance")
+from dsh_blender_runtime.kernel import kit as _KIT
 
-_j = _KIT.j
 
 
 def clear_check(pairs=None, samples=1200, seed=0, include_hidden=True):
@@ -73,7 +69,7 @@ def clear_check(pairs=None, samples=1200, seed=0, include_hidden=True):
         if verdict != "pass":
             failed.append(pid)
     gaps = [r["gap_mm"] for r in rows if r.get("gap_mm") is not None and not r.get("interpenetrating")]
-    return _j({"ok": not failed, "verdict": ("pass" if not failed else "fail"), "pairs": rows,
+    return _dump({"ok": not failed, "verdict": ("pass" if not failed else "fail"), "pairs": rows,
                "pair_count": len(rows), "pairs_failed": failed,
                "min_clearance_mm": (round(min(gaps), 4) if gaps else None),
                "units": {"mm_per_unit": round(mmu, 6)},
@@ -130,9 +126,9 @@ def clear_selftest():
               and by["overlap"].get("verdict") == "fail" and by["overlap"].get("interpenetrating") is True
               and by["overlap_ok"].get("verdict") == "pass"
               and r.get("ok") is False and set(r.get("pairs_failed") or []) == {"gap2", "overlap"})
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         bpy.context.scene.unit_settings.scale_length = prev
         for nm in made:
@@ -148,7 +144,7 @@ def clear_selftest():
 
 
 def clear_help():
-    return _j({
+    return _dump({
         "module": "clearance.py", "version": CLEAR_VERSION,
         "what": "成对间隙门：规则表驱动（min_mm 管间隙 / allow_overlap 管允许互插），给最近距离与互穿判定",
         "ops": ["clear_check(pairs)", "clear_selftest", "clear_help"],
@@ -158,10 +154,14 @@ def clear_help():
                      "门里用它：先把规则写进 spec.py，再让 gate_run 一次判完"],
         "limits": ["间隙是采样点距离（大曲面平行贴合可能高估）；互穿判定精确",
                    "只看列进 pairs 的关系"],
-        "kernel": "共享内核 K.dsh_kit v%s" % getattr(_KIT, "version", "?"),
+        "kernel": "共享内核 kit v%s" % _KIT.version,
     })
 
 
 # 注册：一行搞定（原先手写 _j + _DshApi + dispatch + 注册约 50 行）
-API = _KIT.register("clearance", CLEAR_VERSION, {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
-                                                 extra={"pairwise_clearance": _KIT.pairwise_clearance})
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": CLEAR_VERSION,
+           "ops": {"check": clear_check, "selftest": clear_selftest, "help": clear_help},
+           "extra": {"pairwise_clearance": _KIT.pairwise_clearance}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.4: one serializer

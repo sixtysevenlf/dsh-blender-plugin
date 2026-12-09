@@ -51,16 +51,16 @@ describe('buildEnginePrelude', () => {
 describe('buildHeadlessPreload', () => {
   it('normalizes an array, a comma string and an empty preload', () => {
     expect(
-      buildHeadlessPreload({ preload: ['render.view', 'core.perf'] } as any, deps).mods,
-    ).toEqual(['render.view', 'core.perf'])
-    const comma = buildHeadlessPreload({ preload: 'render.view, core.perf' } as any, deps)
+      buildHeadlessPreload({ preload: ['render.view', 'render.perf'] } as any, deps).mods,
+    ).toEqual(['render.view', 'render.perf'])
+    const comma = buildHeadlessPreload({ preload: 'render.view, render.perf' } as any, deps)
     // mods keeps the raw split values; trimming/validation happens while
     // rendering the preload line.
-    expect(comma.mods).toEqual(['render.view', ' core.perf'])
+    expect(comma.mods).toEqual(['render.view', ' render.perf'])
     expect(comma.pre).toBe(
       pyImportExpr('render.view') +
         String.fromCharCode(10) +
-        pyImportExpr('core.perf') +
+        pyImportExpr('render.perf') +
         String.fromCharCode(10),
     )
     expect(buildHeadlessPreload({} as any, deps).mods).toEqual([])

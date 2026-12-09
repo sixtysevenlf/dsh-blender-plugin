@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { kernelBootstrap } from '../../../runtime/kernel/python-source.js'
+import fs from 'node:fs'
+import { BOOT } from '../../../shared/protocol/boot.generated.js'
 import { sceneHygieneAudit } from '../../../runtime/core/evidence.js'
 
 // Feedback #3: 36 lights overflow the EEVEE shadow pool and the old behaviour
@@ -7,11 +8,7 @@ import { sceneHygieneAudit } from '../../../runtime/core/evidence.js'
 // paste-ready fix; a clean run must stay silent (no false positives).
 
 const NL = String.fromCharCode(10)
-const KERNEL_BOOTSTRAP = kernelBootstrap({
-  winTmp: 'D:/tmp',
-  pyRoot: 'D:/py',
-  envSettings: { os: 'windows', distro: '', home: 'C:/Users/test' },
-})
+const KERNEL_BOOTSTRAP = fs.readFileSync(BOOT.path, 'utf8')
 
 describe('scene hygiene audit', () => {
   it('reports one warning with used/limit for a single overflow line', () => {

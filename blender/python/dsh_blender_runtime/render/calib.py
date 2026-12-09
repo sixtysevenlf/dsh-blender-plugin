@@ -15,7 +15,7 @@
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import json
 import time
@@ -31,13 +31,9 @@ PFX = "__dsh_calib_"
 CALIB_SCALE = 0.001
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.calib")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 _api = _KIT.api  # 共享内核
 def _purge():
     for o in [x for x in bpy.data.objects if x.name.startswith(PFX)]:
@@ -108,7 +104,7 @@ SPEC_TMPL = {"name": "calib", "units": "mm", "tolerance_mm": 1.0, "gates": [
 
 
 def _spec_for(names, break_gates=None):
-    sp = json.loads(_j(SPEC_TMPL))
+    sp = json.loads(_dump(SPEC_TMPL))
     sp["gates"][0]["args"] = {"objects": names, "self_intersect": True, "summary_only": True}
     sp["gates"][1]["args"] = {"objects": names}
     sp["gates"][2]["args"] = {"objects": names, "min_mm": 1.0}
@@ -363,10 +359,10 @@ def calib_run(ids=None, keep=False, prefix_note=None, break_gates=None):
     """
     gate = _api("gate")
     if gate is None:
-        return _j({"ok": False, "error": "需要 gate 模块（preload=\"calib,gate\" 或走 calib_run op）"})
+        return _dump({"ok": False, "error": "需要 gate 模块（preload=\"calib,gate\" 或走 calib_run op）"})
     want, perr = _calib_pick(ids)
     if perr:
-        return _j(perr)
+        return _dump(perr)
     broken = [str(x) for x in (break_gates if isinstance(break_gates, (list, tuple, set)) else ([break_gates] if break_gates else []))]
     t0 = time.time()
     prev_scale = _scale_now()
@@ -386,7 +382,7 @@ def calib_run(ids=None, keep=False, prefix_note=None, break_gates=None):
             scale_after = None
         if not keep:
             _purge()
-    return _j(_calib_receipt(rows, baseline, prev_scale, scale_after, broken, t0))
+    return _dump(_calib_receipt(rows, baseline, prev_scale, scale_after, broken, t0))
 
 
 
@@ -414,7 +410,7 @@ def calib_selftest():
     broken_ok = (rb.get("ok") is False and bool(rb.get("gate_errors"))
                  and all(x.get("caught") is not True for x in broken_rows)
                  and all(x.get("caught_by_expected_gate") is False for x in broken_rows))
-    return _j({"ok": bool(classifier_ok and r.get("valid_run") and r.get("unit_ok")
+    return _dump({"ok": bool(classifier_ok and r.get("valid_run") and r.get("unit_ok")
                           and (r.get("capture_rate") or 0) >= 1.0 and not r.get("missed") and broken_ok),
                "classifier_rejects_error_and_degraded": classifier_ok,
                "broken_gate_not_counted_as_caught": broken_ok,
@@ -428,7 +424,7 @@ def calib_selftest():
 
 
 def calib_help():
-    return _j({
+    return _dump({
         "module": "calib.py", "version": CALIB_VERSION,
         "what": "门标定：注入 8 类已知缺陷，量你的门抓得住几类；同时用健康基线做假阳性对照",
         "defects": [{"id": d[0], "expect_gate": d[2], "why": d[3]} for d in DEFECTS],
@@ -456,7 +452,7 @@ def calib_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     kw = {}
     for k, v in (args or {}).items():
         if k == "args" and isinstance(v, dict):
@@ -466,23 +462,25 @@ def calib_dispatch(op, args_json):
     ops = {"run": calib_run, "selftest": calib_selftest, "help": calib_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown calib op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown calib op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": CALIB_VERSION, "dispatch": calib_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": CALIB_VERSION, "dispatch": calib_dispatch,
                             "run": calib_run, "selftest": calib_selftest, "help": calib_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

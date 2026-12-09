@@ -1,8 +1,16 @@
 // engine API：Python 执行/命令透传
-import { ACT_WRAPPER } from '../../kernel/python-source.js'
 import { enrichError } from '../errors.js'
 import { planOpCrossChannelHint } from '../../catalog/index.js'
 import type { EngineApiDeps } from './index.js'
+
+function resultText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object') {
+    const nested = (value as { result?: unknown }).result
+    if (typeof nested === 'string') return nested
+  }
+  return ''
+}
 
 export function createActApi(E: EngineApiDeps) {
   const { addon } = E
@@ -13,7 +21,7 @@ export function createActApi(E: EngineApiDeps) {
         : code === undefined || code === null
           ? ''
           : String(code)
-      const wrapped = E.kernelBootstrap + '\n' + ACT_WRAPPER(src)
+      const wrapped = E.pythonInvoker.act(src, E.bootPayload)
       const t0 = Date.now()
       const res = await addon.send(
         'execute_code',
@@ -23,7 +31,7 @@ export function createActApi(E: EngineApiDeps) {
       )
       const resRec =
         res !== null && typeof res === 'object' ? (res as Record<string, unknown>) : null
-      const raw = resRec && typeof resRec.result === 'string' ? resRec.result : ''
+      const raw = resultText(resRec ? resRec.result : null)
       const ms = Date.now() - t0
       const pick = (tag: string): string | null => {
         const ls = raw.split('\n').filter((x: string) => x.indexOf(tag + ' ') === 0)

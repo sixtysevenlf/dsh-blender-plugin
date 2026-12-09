@@ -6,7 +6,8 @@ owns the collection ranges that `scripts/test.mjs` uses.
 
 The gate is the only complete signal: `npm run gate` runs every local row and exits 0 when all
 rows pass, 1 on a failure, and 3 when a required prerequisite is unavailable. `--list` prints the
-row table and `--only id[,id]` runs a subset for debugging; CI calls the same rows.
+row table and `--only id[,id]` runs a subset for debugging; CI calls the same rows. In GitHub
+Actions, the runner also appends the selected rows to `GITHUB_STEP_SUMMARY`.
 
 ## Unit
 
@@ -46,9 +47,12 @@ Run: `npm run test:integration`.
 
 `tests/e2e/blender` and `tests/e2e/gui`.
 
-Real Blender 4.2 and the packaged add-on, plus a GUI/backend probe. These tests are gated with
+Real Blender 4.2.23 LTS, the packaged add-on, and a GUI/backend probe. These tests are gated with
 `pytest.mark.blender` / `pytest.mark.gui` and are excluded from the default collection by
-`pyproject.toml`. They run on release machines, not in pull-request CI.
+`pyproject.toml`. The animation native e2e (`tests/e2e/blender/test_native_e2e.py -k animation`) is
+the `blender-native-animation` PR gate on Blender 4.2.23, running in CI on Ubuntu and Windows;
+local execution is optional (`npm run gate -- --only blender-native-animation`), while the
+remaining Blender and GUI e2e tests stay release-only.
 
 Current end-to-end shape:
 

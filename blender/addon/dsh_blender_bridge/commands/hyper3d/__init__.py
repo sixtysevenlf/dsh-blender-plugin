@@ -1,14 +1,13 @@
-""" Hyper3D Rodin generation commands. """
+""" Hyper3D Rodin command functions (handler(ctx, **params)). """
 
-from .client import Hyper3DClientMixin
-from .importing import Hyper3DImportCommands
-from .poll import Hyper3DPollCommands
-from .submit import Hyper3DSubmitCommands
+from .client import get_hyper3d_status
+from .importing import import_generated_asset
+from .poll import poll_rodin_job_status
+from .submit import create_rodin_job
 
-
-class Hyper3DCommands(Hyper3DClientMixin, Hyper3DSubmitCommands,
-                      Hyper3DPollCommands, Hyper3DImportCommands):
-    """Composed Hyper3D Rodin command surface."""
-
-
-__all__ = ["Hyper3DCommands"]
+__all__ = [
+    "create_rodin_job",
+    "get_hyper3d_status",
+    "import_generated_asset",
+    "poll_rodin_job_status",
+]

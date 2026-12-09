@@ -131,7 +131,7 @@ The handshake response SHALL carry a `settings` block. The addon SHALL apply eac
 
 #### Scenario: Manifest mismatch refuses the tree
 
-- **WHEN** the manifest announced by the host (`modules.json` plus every module entry file, excluding `__pycache__/` and `*.pyc`) does not match what the addon reads
+- **WHEN** the manifest announced by the host (every shipped `.py` under the package root, excluding `__pycache__/` and `*.pyc`) does not match what the addon reads
 - **THEN** the addon refuses to import from that tree, reports `manifest_mismatch`, and no op or capture runs against it
 
 #### Scenario: A failed runtime block stops dispatch
