@@ -2,12 +2,12 @@
 """动画评估 public facade（animation_report/selftest/help）。
 
 公开契约：headless preload 按文件名 animation 加载本文件，K.api('animation.animation')
-从本文件进入；实现在 blender/python/dsh_blender_runtime/animation/animation_impl/。"""
+从本文件进入；实现在 blender/python/dsh_blender_runtime/animation/animation/。"""
 
-__version__ = "3.0.0"
+__version__ = "3.0.2"
 
-from ..animation_impl import common, plan, metrics, report, selftest, help as help_impl, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..animation_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+from . import common, plan, metrics, report, selftest, help as help_impl, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, plan, metrics, report, selftest, help_impl, api,):

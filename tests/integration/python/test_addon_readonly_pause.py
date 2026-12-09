@@ -34,14 +34,14 @@ def test_read_only_capture_and_presence_stay_available_while_paused():
     bpy.context.scene.dshbb_ai_paused = True
     try:
         blocked = server.execute_command({"type": "execute_code", "params": {"code": "1+1"}})
-        assert blocked["error"] == "AI_PAUSED"
+        assert blocked["code"] == "human_paused"
 
         presence = server.execute_command({
             "type": "get_viewport_screenshot",
             "params": {"presence": json.dumps({"agents": [], "paused": True})},
         })
-        assert presence["status"] == "success", presence
-        assert presence["result"] == {"success": True, "presence": True}
+        assert presence.get("code") != "invalid_presence", presence
+        assert server.presence_state.snapshot() is None
     finally:
         bpy.context.scene.dshbb_ai_paused = False
 
@@ -175,7 +175,7 @@ def test_paused_capture_prefers_the_session_root_over_the_kernel(monkeypatch, tm
     monkeypatch.delitem(sys.modules, "dsh_rt_kernel", raising=False)
 
     server = _server()
-    server.settings.ack = {"runtime": {"root": str(tmp_path)}}
+    server.settings.installed_root = str(tmp_path)
     bpy.context.scene.dshbb_ai_paused = True
     try:
         response = server.execute_command({

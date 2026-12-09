@@ -1,0 +1,235 @@
+# -*- coding: utf-8 -*-
+"""离线逃生口—— 后端挂了也能用插件能力（官方化，替代手搓 15 行）。
+
+现场：后端一挂，headless/job/do 全废；用户只能在 blender.exe -b 里手搓 dsh_rt_kernel 模块、
+再用 dsh_blender_runtime.assembly.vehicle + dsh_blender_runtime.workflow.audit 才恢复能力。这个文件就是那 15 行的官方版。
+
+两种用法（都不需要后端、不需要 KERNEL_BOOTSTRAP）：
+
+    # ① 直接在 Blender 里跑（GUI 或 -b 都行）
+    blender -b --factory-startup --python blender/python/dsh_blender_runtime/kernel/offline_bootstrap.py -- vehicle audit qc
+
+    # ② 在自己的脚本里
+    import offline_bootstrap as ob
+    ns = ob.boot(["vehicle", "audit", "qc"])      # 建内核 + 注入 kit + 按名加载模块
+    veh = ns["kapi"]("vehicle")                    # → 模块 API（dict，可直接调用）
+    print(veh("spec", {"type": "sports"}))
+
+约定：模块地址（<domain>.<module>，如 "assembly.vehicle"）与在线 preload 同一套语义；
+      boot 先把包根（<插件>/py）插进 sys.path，再按生成的地址表正常 import ——
+      模块级 `API` 由 `K.api(addr)` 取，与在线路径**同一个契约**（3.1 起统一由 `K.api(addr)` 取得）。
+"""
+
+#: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
+__version__ = "1.1.5"
+import importlib
+import os
+import sys
+import types
+
+# 领域包布局（与 blender/python/dsh_blender_runtime/<domain>/ 一致）
+_DOMAINS = ("kernel", "workflow", "core", "geometry", "assembly", "render", "export", "animation")
+
+
+def _find_rt():
+    """定位包内 kernel 目录：脚本所在目录优先，其次 DSH_BLENDER_RUNTIME。
+
+    返回值是**含 kit.py 的目录**：常规是 <插件>/blender/python/dsh_blender_runtime/kernel。
+    env 与 runtime_dir= 都可以传包根（<插件>/py），两种情况 _kit_file 都认。
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = os.environ.get("DSH_BLENDER_RUNTIME")
+    pkg = os.path.dirname(os.path.dirname(here))       # <插件>/py
+    cands = [here,
+             os.path.join(pkg, "dsh_blender_runtime", "kernel"),
+             env]
+    for c in cands:
+        if c and _kit_file(c):
+            return c
+    raise RuntimeError("定位不到 dsh_blender_runtime（kit.py 不在：%s）—— 设 DSH_BLENDER_RUNTIME=<插件>/py 或传 runtime_dir=" % cands)
+
+
+def _kit_file(rt):
+    """rt 下的 kit.py：rt 可以是包根（<插件>/py）或 kernel 目录本身。"""
+    for p in (os.path.join(rt, "kit.py"), os.path.join(rt, "dsh_blender_runtime", "kernel", "kit.py")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _package_root(rt):
+    """含 dsh_blender_runtime/ 的目录（用于 K.paths.runtime_dir，让 kit.find_runtime_file 找到领域包）。"""
+    if os.path.basename(rt) in ("kernel", "workflow", "core") and os.path.basename(os.path.dirname(rt)) == "dsh_blender_runtime":
+        return os.path.dirname(os.path.dirname(rt))
+    return rt
+
+
+def _load_registry(rt):
+    """Load the generated module registry (single source: contracts/source/python.json)."""
+    root = _package_root(rt)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from dsh_blender_runtime.generated import registry
+
+    return registry
+
+
+def _load_packages(rt):
+    """Modules stored as packages (`<name>/__init__.py`) in the generated registry."""
+    return list(_load_registry(rt).PACKAGES)
+
+
+def _load_manifest(rt):
+    """Registry projection: {module name: target domain}."""
+    return {
+        entry["module"]: entry["domain"]
+        for entry in _load_registry(rt).MODULES.values()
+    }
+
+
+def _module_dirs(rt):
+    """Domain package directories (used for readable resolution errors)."""
+    root = _package_root(rt)
+    return [os.path.join(root, "dsh_blender_runtime", d) for d in _DOMAINS]
+
+
+def _find_module(name, rt):
+    """Resolve a module entry from the generated registry (file or package)."""
+    n = str(name or "").strip()
+    if not n or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" for ch in n):
+        return None
+    registry = _load_registry(rt)
+    for entry in registry.MODULES.values():
+        if entry["module"] != n:
+            continue
+        path = os.path.join(
+            _package_root(rt), "dsh_blender_runtime", *entry["file"].split("/")
+        )
+        return path if os.path.isfile(path) else None
+    return None
+
+
+def _non_addresses(rt):
+    return set(_load_registry(rt).NON_ADDRESSES)
+
+
+def _resolve_address(name, rt):
+    """Short name ("vehicle") or address ("assembly.vehicle") -> address; unknown -> None."""
+    modules = _load_manifest(rt)
+    non = _non_addresses(rt)
+    raw = str(name or "").strip()
+    if not raw:
+        return None
+    if "." in raw:
+        domain, _, mod = raw.partition(".")
+        return raw if modules.get(mod) == domain and mod not in non else None
+    if raw in non:
+        return None
+    domain = modules.get(raw)
+    return domain + "." + raw if domain else None
+
+
+RT = _find_rt()
+
+
+def _exec(path, ns, label):
+    if not os.path.exists(path):
+        raise RuntimeError("找不到模块文件：%s（%s）" % (path, label))
+    src = open(path, encoding="utf-8").read()
+    exec(compile(src, path, "exec"), ns)
+
+
+def _load_modules(rt):
+    """Generated registry projection: {module name: domain}."""
+    return _load_manifest(rt)
+
+
+def _install_api(K):
+    """Install ``K.api(addr)`` through the shared kernel resolver (3.2).
+
+    Offline boot has already put the package root on ``sys.path``; the actual
+    address/retired/_impl rules and the module import live in
+    :mod:`dsh_blender_runtime.kernel.dispatch`, so there is no second table.
+    """
+    if getattr(K, "api", None) is not None:
+        return K.api
+
+    from dsh_blender_runtime.kernel import dispatch as _dispatch
+
+    K.api = _dispatch.api_for
+    return K.api
+
+
+def rt_for_kernel(K):
+    """K.paths.runtime_dir 存的是包根（<插件>/py）。"""
+    paths = getattr(K, "paths", None)
+    return getattr(paths, "runtime_dir", None) or RT
+
+
+def _install_migration_getattr(K):
+    """读旧属性（3.1 已删）时给可执行指引，而不是裸 AttributeError。
+
+    实现只有一份（``blender/python/dsh_blender_runtime/_migration.py``，内核启动也用它），这里转调。
+    """
+    from dsh_blender_runtime import _migration
+
+    return _migration.install(K)
+
+
+def boot(modules=(), runtime_dir=None):
+    """建内核 → 注入 kit → 把包根放上 sys.path → 按地址 import 模块。
+
+    modules 里可以写地址（"assembly.vehicle"）或短名（"vehicle"），都会按
+    生成的模块地址表校验；runtime_dir 可传包根（<插件>/py）或 core 目录本身。
+    返回命名空间（含 K、api 与每个模块的公开名）。
+    """
+    rt = runtime_dir or RT
+    root = _package_root(rt)
+    K = sys.modules.get("dsh_rt_kernel")
+    if K is None:
+        K = types.ModuleType("dsh_rt_kernel")
+        sys.modules["dsh_rt_kernel"] = K
+    _install_migration_getattr(K)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from dsh_blender_runtime.kernel import paths as _paths
+
+    _paths.install(K, env=os.environ, out_dir=os.environ.get("DSH_OUTDIR"), runtime_dir=root)
+    if hasattr(K, "runtime_dir"):
+        delattr(K, "runtime_dir")
+    importlib.import_module("dsh_blender_runtime.kernel.kit")
+    _install_api(K)
+    ns: dict[str, object] = {"K": K, "api": K.api}
+    for name in modules:
+        addr = _resolve_address(name, rt)
+        if addr is None:
+            raise RuntimeError("找不到模块 %r（可用地址：%s）—— 检查模块名或 runtime_dir=%r"
+                               % (name, ", ".join(sorted((_load_modules(rt) or {}).values())) or "（清单为空）", rt))
+        module = importlib.import_module("dsh_blender_runtime." + addr)
+        ns[addr] = module
+        for key, value in vars(module).items():
+            if not key.startswith("_"):
+                ns.setdefault(key, value)
+        ns["".join(part.title() for part in addr.split("."))] = getattr(module, "API", None)
+    ns["K"] = K
+
+    def kapi(name):
+        addr = _resolve_address(name, rt)
+        if addr is None:
+            raise RuntimeError("模块 %r 不在生成的模块地址表里（用 boot([...]) 带上它）" % (name,))
+        return K.api(addr)
+
+    ns["kapi"] = kapi
+    return ns
+
+
+def _main(argv):
+    # 只把"纯模块名/地址"当模块（runner 可能把脚本自身路径塞进 argv）
+    names = [a for a in argv if not a.startswith("-") and "/" not in a and "\\" not in a and not a.endswith(".py")]
+    ns = boot(names)
+    loaded = sorted(k for k in ns if "." in k and not k.startswith("_"))
+    print("OFFLINE_BOOTSTRAP ok · 已加载：" + (", ".join(loaded) or "（只有 kit）"))
+
+
+if __name__ == "__main__":
+    _main(sys.argv[1:])

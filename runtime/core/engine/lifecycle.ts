@@ -148,7 +148,9 @@ export function installAddonSend(
       metrics.errors++
       metrics.lastError = msg
       metrics.lastErrorAt = Date.now()
-      if (/AI_PAUSED|AI 操作已暂停/.test(msg)) metrics.aiPausedAt = metrics.lastErrorAt
+      const failureCode =
+        e && typeof e === 'object' && 'code' in e ? (e as { code?: unknown }).code : undefined
+      if (failureCode === 'human_paused') metrics.aiPausedAt = metrics.lastErrorAt
       const transport =
         /timeout|closed|ECONN|ECONNRESET|socket|no_addon|addon_write_failed|instance_not_found|instance_disconnected|没有 Blender addon|没有可路由/i.test(
           msg,

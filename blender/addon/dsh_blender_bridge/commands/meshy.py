@@ -1,10 +1,13 @@
-""" Meshy 3D generation: status, job submission, polling and GLB import. """
+""" Meshy 3D generation command functions (handler(ctx, **params)): status, job submission, polling and GLB import.
+
+Like Hyper3D and Hunyuan3D generation, these are not wire commands; drive them from blender_py. """
 
 import os
 import tempfile
 
 import bpy
 
+from ..assets.geometry import compute_aabb
 from ..assets.io import clean_imported_glb
 from ..config import online_access_enabled, online_access_error
 from ..integrations.meshy_client import (
@@ -34,104 +37,115 @@ def _error_dict(exc):
     return error
 
 
-class MeshyCommands:
-    def get_meshy_status(self):
-        """Get the current status of the Meshy integration"""
-        if not bpy.context.scene.dshbb_use_meshy:
-            return {"enabled": False, "message": _DISABLED_MESSAGE}
-        if not self._get_meshy_api_key():
-            return {"enabled": False,
-                    "message": "Meshy integration is enabled, but the API key is not given. "
-                               "Set it in the add-on preferences or DSHBB_MESHY_API_KEY."}
-        model = bpy.context.scene.dshbb_meshy_ai_model
-        return {"enabled": True,
-                "message": "Meshy integration is enabled and ready to use. Model: %s, "
-                           "texture model: %s" % (model, default_texture_model(model))}
+def get_meshy_status(ctx):
+    """Get the current status of the Meshy integration"""
+    if not bpy.context.scene.dshbb_use_meshy:
+        return {"enabled": False, "message": _DISABLED_MESSAGE}
+    if not ctx.meshy_api_key():
+        return {"enabled": False,
+                "message": "Meshy integration is enabled, but the API key is not given. "
+                           "Set it in the add-on preferences or DSHBB_MESHY_API_KEY."}
+    model = bpy.context.scene.dshbb_meshy_ai_model
+    return {"enabled": True,
+            "message": "Meshy integration is enabled and ready to use. Model: %s, "
+                       "texture model: %s" % (model, default_texture_model(model))}
 
-    def _meshy_ready(self):
-        """Return (api_key, None) or (None, error dict)."""
-        if not bpy.context.scene.dshbb_use_meshy:
-            return None, {"error": _DISABLED_MESSAGE}
-        if not online_access_enabled():
-            return None, online_access_error()
-        api_key = self._get_meshy_api_key()
-        if not api_key:
-            return None, {"error": "Meshy API key is not given"}
-        return api_key, None
 
-    def create_meshy_job(self, text_prompt=None, images=None, ai_model=None,
-                         texture_model=None, options=None):
-        """Submit one textured Meshy task; returns {"task_id", "kind", "retry_after"}.
+def _meshy_ready(ctx):
+    """Return (api_key, None) or (None, error dict)."""
+    if not bpy.context.scene.dshbb_use_meshy:
+        return None, {"error": _DISABLED_MESSAGE}
+    if not online_access_enabled():
+        return None, online_access_error()
+    api_key = ctx.meshy_api_key()
+    if not api_key:
+        return None, {"error": "Meshy API key is not given"}
+    return api_key, None
 
-        text_prompt -> Text to 3D; 1 image -> Image to 3D; 2-4 images ->
-        Multi-Image to 3D. Images are URLs, data URIs or local paths.
-        texture_model defaults to the one matching the geometry model.
-        """
-        api_key, error = self._meshy_ready()
-        if error:
-            return error
-        try:
-            kind, body = build_meshy_request(
-                text_prompt, images,
-                ai_model or bpy.context.scene.dshbb_meshy_ai_model,
-                texture_model, options,
-            )
-            task_id, retry_after = submit_meshy_task(api_key, kind, body)
-            return {"task_id": task_id, "kind": kind,
-                    "retry_after": retry_after if retry_after is not None else 5}
-        except Exception as exc:
-            return _error_dict(exc)
 
-    def poll_meshy_job_status(self, task_id):
-        """One status read: status, progress, done, retry_after, and glb_url or error.
+def create_meshy_job(ctx, text_prompt=None, images=None, ai_model=None,
+                     texture_model=None, options=None):
+    """Submit one textured Meshy task; returns {"task_id", "kind", "retry_after"}.
 
-        A failed read returns {"error", "retryable"}: read again (after
-        retry_after) only when retryable is true.
-        """
-        api_key, error = self._meshy_ready()
-        if error:
-            return error
-        try:
-            return get_meshy_task(api_key, task_id)
-        except Exception as exc:
-            return _error_dict(exc)
+    text_prompt -> Text to 3D; 1 image -> Image to 3D; 2-4 images ->
+    Multi-Image to 3D. Images are URLs, data URIs or local paths.
+    texture_model defaults to the one matching the geometry model.
+    """
+    api_key, error = _meshy_ready(ctx)
+    if error:
+        return error
+    try:
+        kind, body = build_meshy_request(
+            text_prompt, images,
+            ai_model or bpy.context.scene.dshbb_meshy_ai_model,
+            texture_model, options,
+        )
+        task_id, retry_after = submit_meshy_task(api_key, kind, body)
+        return {"task_id": task_id, "kind": kind,
+                "retry_after": retry_after if retry_after is not None else 5}
+    except Exception as exc:
+        return _error_dict(exc)
 
-    def import_generated_asset_meshy(self, task_id, name):
-        """Download the GLB of a SUCCEEDED Meshy task and import it into the scene."""
-        api_key, error = self._meshy_ready()
-        if error:
-            return {"succeed": False, **error}
-        temp_path = None
-        try:
-            task = get_meshy_task(api_key, task_id)
-            if task["status"] != "SUCCEEDED":
-                raise MeshyError("Meshy task is %s, not SUCCEEDED%s" % (
-                    task["status"], ": " + task["error"] if task.get("error") else ""))
-            if not task.get("glb_url"):
-                raise MeshyError("Meshy task succeeded without a GLB URL")
-            handle, temp_path = tempfile.mkstemp(prefix="meshy_", suffix=".glb")
-            os.close(handle)
-            download_meshy_asset(task["glb_url"], temp_path)
 
-            before = set(bpy.data.objects)
-            obj = clean_imported_glb(filepath=temp_path, mesh_name=name)
-            if obj is None:
-                # Not a single-mesh GLB: keep everything that was imported.
-                return {"succeed": True,
-                        "objects": sorted(o.name for o in set(bpy.data.objects) - before)}
-            result = {
-                "succeed": True,
-                "name": obj.name,
-                "type": obj.type,
-                "location": [obj.location.x, obj.location.y, obj.location.z],
-                "rotation": [obj.rotation_euler.x, obj.rotation_euler.y, obj.rotation_euler.z],
-                "scale": [obj.scale.x, obj.scale.y, obj.scale.z],
-            }
-            if obj.type == "MESH":
-                result["world_bounding_box"] = self._get_aabb(obj)
-            return result
-        except Exception as exc:
-            return {"succeed": False, **_error_dict(exc)}
-        finally:
-            if temp_path and os.path.exists(temp_path):
-                os.unlink(temp_path)
+def poll_meshy_job_status(ctx, task_id):
+    """One status read: status, progress, done, retry_after, and glb_url or error.
+
+    A failed read returns {"error", "retryable"}: read again (after
+    retry_after) only when retryable is true.
+    """
+    api_key, error = _meshy_ready(ctx)
+    if error:
+        return error
+    try:
+        return get_meshy_task(api_key, task_id)
+    except Exception as exc:
+        return _error_dict(exc)
+
+
+def import_generated_asset_meshy(ctx, task_id, name):
+    """Download the GLB of a SUCCEEDED Meshy task and import it into the scene."""
+    api_key, error = _meshy_ready(ctx)
+    if error:
+        return {"succeed": False, **error}
+    temp_path = None
+    try:
+        task = get_meshy_task(api_key, task_id)
+        if task["status"] != "SUCCEEDED":
+            raise MeshyError("Meshy task is %s, not SUCCEEDED%s" % (
+                task["status"], ": " + task["error"] if task.get("error") else ""))
+        if not task.get("glb_url"):
+            raise MeshyError("Meshy task succeeded without a GLB URL")
+        handle, temp_path = tempfile.mkstemp(prefix="meshy_", suffix=".glb")
+        os.close(handle)
+        download_meshy_asset(task["glb_url"], temp_path)
+
+        before = set(bpy.data.objects)
+        obj = clean_imported_glb(filepath=temp_path, mesh_name=name)
+        if obj is None:
+            # Not a single-mesh GLB: keep everything that was imported.
+            return {"succeed": True,
+                    "objects": sorted(o.name for o in set(bpy.data.objects) - before)}
+        result = {
+            "succeed": True,
+            "name": obj.name,
+            "type": obj.type,
+            "location": [obj.location.x, obj.location.y, obj.location.z],
+            "rotation": [obj.rotation_euler.x, obj.rotation_euler.y, obj.rotation_euler.z],
+            "scale": [obj.scale.x, obj.scale.y, obj.scale.z],
+        }
+        if obj.type == "MESH":
+            result["world_bounding_box"] = compute_aabb(obj)
+        return result
+    except Exception as exc:
+        return {"succeed": False, **_error_dict(exc)}
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
+__all__ = [
+    "create_meshy_job",
+    "get_meshy_status",
+    "import_generated_asset_meshy",
+    "poll_meshy_job_status",
+]

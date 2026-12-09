@@ -12,8 +12,9 @@ a per-node evaluator (_eval_node). This suite pins:
      functions, missing units/tolerance_mm defaulting to None)
   C  rejection surface (strict, never loosened)
 
-blender/python/dsh_blender_runtime/core/gate.py imports bpy and requires dsh_rt_kernel.dsh_kit at import
-time; this module stubs both (the stub only needs what the gate touches at import).
+blender/python/dsh_blender_runtime/workflow/gate imports bpy; this module stubs it
+(the stub only needs what the gate touches at import). The kernel has no
+separate kit mirror any more, so the fixture installs only the module itself.
 """
 import ast
 import importlib.util
@@ -24,22 +25,8 @@ import types
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate", "__init__.py")
+GATE = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate", "__init__.py")
 PY_ROOT = os.path.join(ROOT, "blender", "python")
-
-
-class _Kit:
-    j = None
-
-    def resolve_refs(self, value):
-        return value
-
-    class Api(dict):
-        def __init__(self, payload=None, *args, **kwargs):
-            super().__init__(payload or {})
-
-    def __getattr__(self, name):
-        return lambda *args, **kwargs: None
 
 
 @pytest.fixture(scope="module")
@@ -48,12 +35,11 @@ def gate_module():
     bpy = types.ModuleType("bpy")
     sys.modules["bpy"] = bpy
     kernel = types.ModuleType("dsh_rt_kernel")
-    kernel.dsh_kit = _Kit()
     sys.modules["dsh_rt_kernel"] = kernel
     try:
         if PY_ROOT not in sys.path:
             sys.path.insert(0, PY_ROOT)
-        module = importlib.import_module("dsh_blender_runtime.core.gate")
+        module = importlib.import_module("dsh_blender_runtime.workflow.gate")
         yield module
     finally:
         for name, value in saved.items():
@@ -71,9 +57,9 @@ RECEIPT = {
 
 def _gate_sources():
     paths = [GATE]
-    impl = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "core", "gate_impl")
-    if os.path.isdir(impl):
-        paths.extend(os.path.join(impl, name) for name in sorted(os.listdir(impl)) if name.endswith(".py"))
+    gate_dir = os.path.join(ROOT, "blender", "python", "dsh_blender_runtime", "workflow", "gate")
+    if os.path.isdir(gate_dir):
+        paths.extend(os.path.join(gate_dir, name) for name in sorted(os.listdir(gate_dir)) if name.endswith(".py"))
     return paths
 
 

@@ -13,8 +13,9 @@ def _receipt_extras(s, readback=None, started=None):
     暂停态路径没有 per-call 参数，回执必须记录“这次到底用了什么”，否则
     dispatcher 与 add-on 两条路径无法对账。
     """
-    from dsh_blender_runtime import _session
+    from dsh_blender_runtime.kernel import facts as _facts
 
+    current = _facts.current()
     out = {
         "capture_settings": {
             "shading": s.get("shading"),
@@ -23,11 +24,11 @@ def _receipt_extras(s, readback=None, started=None):
             "color_management": bool(s.get("color_management")),
             "engine": s.get("engine"),
         },
-        "readback_probe": _session.value("diagnostics", "readback_probe", "once"),
+        "readback_probe": current.diagnostics.get("readback_probe", "once"),
     }
     if readback is not None:
         out["readback"] = readback
-    if _session.value("diagnostics", "timings", False) and started is not None:
+    if current.diagnostics.get("timings", False) and started is not None:
         import time as _time
 
         out["timings_ms"] = int((_time.perf_counter() - started) * 1000)

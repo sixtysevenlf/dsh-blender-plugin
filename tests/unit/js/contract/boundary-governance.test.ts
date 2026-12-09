@@ -28,19 +28,17 @@ describe('python import boundary governance', () => {
     expect(blocks).toHaveLength(3)
 
     const runtime = blocks.find((block) =>
-      block.includes('runtime app domains depend on core, never on each other'),
+      block.includes('runtime app domains depend on workflow, never on each other'),
     )
     expect(runtime).toBeTruthy()
     expect(runtime).toContain('type = "layers"')
     expect(runtime).toContain('containers = ["dsh_blender_runtime"]')
-    // 4.1：core 是底层，五个应用域可以 import core，但应用域之间互不 import。
+    // 2.4：core 删除后，层方向收为应用域 → workflow → kernel。
     expect(runtime).toContain(
-      'layers = ["animation | assembly | export | geometry | render", "core"]',
+      'layers = ["animation | assembly | export | geometry | render", "workflow", "kernel"]',
     )
     expect(runtime).toContain('exhaustive = true')
-    expect(runtime).toContain(
-      'exhaustive_ignores = ["_paths_live", "_migration", "_kit", "_session"]',
-    )
+    expect(runtime).toContain('exhaustive_ignores = ["_migration"]')
 
     const assets = blocks.find((block) => block.includes('addon assets must not import commands'))
     expect(assets).toBeTruthy()

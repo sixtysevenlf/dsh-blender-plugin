@@ -91,7 +91,7 @@ def server(monkeypatch):
     monkeypatch.setattr(bpy.app, "online_access", True)
     monkeypatch.setenv("DSHBB_MESHY_API_KEY", KEY)
     monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
-    return server_module.DSHBlenderBridgeServer()
+    return server_module.DSHBlenderBridgeServer().dispatcher.context
 
 
 def _fake(monkeypatch, tasks):
@@ -136,7 +136,7 @@ def test_build_request_makes_one_textured_task_per_input(tmp_path):
 def test_submit_poll_import_round_trip(server, monkeypatch):
     fake = _fake(monkeypatch, {"t1": {"id": "t1", "type": "text-to-3d", "status": "IN_PROGRESS",
                                       "progress": 40, "output": None}})
-    job = server.create_meshy_job(text_prompt="a wooden crate")
+    job = meshy_commands.create_meshy_job(server, text_prompt="a wooden crate")
     assert job == {"task_id": "t1", "kind": "text-to-3d", "retry_after": 3.0}
     method, url, headers, body = fake.calls[0]
     assert (method, url) == ("POST", "https://api.meshy.ai/openapi/v2/text-to-3d")
@@ -144,7 +144,7 @@ def test_submit_poll_import_round_trip(server, monkeypatch):
     assert body == {"prompt": "a wooden crate", "ai_model": "latest", "should_texture": True,
                     "texture_model": "meshy-7", "enable_pbr": True}
 
-    status = server.poll_meshy_job_status("t1")
+    status = meshy_commands.poll_meshy_job_status(server, "t1")
     assert status["status"] == "IN_PROGRESS" and status["done"] is False
     assert status["retry_after"] == 5  # Meshy's default when no Retry-After is sent
     assert fake.calls[-1][1] == TASKS_URL + "/t1"
@@ -154,7 +154,7 @@ def test_submit_poll_import_round_trip(server, monkeypatch):
                         "output": {"model_urls": {"glb": GLB_URL,
                                                   "fbx": "https://assets.meshy.ai/x.fbx"},
                                    "thumbnail_url": "https://assets.meshy.ai/p.png"}}
-    status = server.poll_meshy_job_status("t1")
+    status = meshy_commands.poll_meshy_job_status(server, "t1")
     assert status["glb_url"] == GLB_URL and status["consumed_credits"] == 30
     imported = {}
 
@@ -168,7 +168,7 @@ def test_submit_poll_import_round_trip(server, monkeypatch):
                                scale=SimpleNamespace(x=1, y=1, z=1))
 
     monkeypatch.setattr(meshy_commands, "clean_imported_glb", fake_clean)
-    result = server.import_generated_asset_meshy("t1", "Crate")
+    result = meshy_commands.import_generated_asset_meshy(server, "t1", "Crate")
     assert result["succeed"] is True and result["name"] == "Crate"
     assert imported["bytes"] == GLB_BYTES
     assert not os.path.exists(imported["path"])  # temp GLB cleaned up
@@ -182,32 +182,32 @@ def test_failed_task_surfaces_task_error_and_whether_to_retry(server, monkeypatc
     fake = _fake(monkeypatch, {"t1": {"id": "t1", "type": "image-to-3d", "status": "FAILED",
                                       "task_error": {"type": "invalid_input", "code": None,
                                                      "message": "Image has no object"}}})
-    status = server.poll_meshy_job_status("t1")
+    status = meshy_commands.poll_meshy_job_status(server, "t1")
     assert status["done"] is True
     assert status["error"] == "Image has no object"
     assert status["retryable"] is False
 
-    result = server.import_generated_asset_meshy("t1", "X")
+    result = meshy_commands.import_generated_asset_meshy(server, "t1", "X")
     assert result["succeed"] is False
     assert "FAILED" in result["error"] and "Image has no object" in result["error"]
 
     fake.tasks["t1"] = {"id": "t1", "status": "FAILED",
                         "task_error": {"type": "service_unavailable", "message": "busy"}}
-    assert server.poll_meshy_job_status("t1")["retryable"] is True
+    assert meshy_commands.poll_meshy_job_status(server, "t1")["retryable"] is True
 
 
 def test_request_errors_branch_on_the_v2_code(server, monkeypatch):
     fake = _fake(monkeypatch, {})
 
     monkeypatch.setenv("DSHBB_MESHY_API_KEY", "wrong")
-    error = server.create_meshy_job(text_prompt="x")
+    error = meshy_commands.create_meshy_job(server, text_prompt="x")
     assert "HTTP 401 api_key_invalid: Invalid API key" in error["error"]
     assert error["code"] == "api_key_invalid" and error["retryable"] is False
     monkeypatch.setenv("DSHBB_MESHY_API_KEY", KEY)
 
     def submit(status, code, message, kind="invalid_input", headers=None):
         fake.submit_response = _Response(status, _api_error(code, message, kind), headers=headers)
-        return server.create_meshy_job(text_prompt="x")
+        return meshy_commands.create_meshy_job(server, text_prompt="x")
 
     queued = submit(429, "pending_task_limit_reached", "Too many pending tasks", "rate_limited")
     assert "wait for one to finish" in queued["error"]
@@ -224,8 +224,8 @@ def test_request_errors_branch_on_the_v2_code(server, monkeypatch):
     assert "not have enough credits" in credits["error"]
 
     monkeypatch.delenv("DSHBB_MESHY_API_KEY")
-    assert server.create_meshy_job(text_prompt="x") == {"error": "Meshy API key is not given"}
-    assert server.get_meshy_status()["enabled"] is False
+    assert meshy_commands.create_meshy_job(server, text_prompt="x") == {"error": "Meshy API key is not given"}
+    assert meshy_commands.get_meshy_status(server)["enabled"] is False
 
 
 def test_poll_errors_say_whether_to_read_again(server, monkeypatch):
@@ -236,10 +236,10 @@ def test_poll_errors_say_whether_to_read_again(server, monkeypatch):
         "slow": _Response(429, _api_error("rate_limit_exceeded", "Slow down", "rate_limited"),
                           headers={"Retry-After": "4"}),
     })
-    gone = server.poll_meshy_job_status("gone")
+    gone = meshy_commands.poll_meshy_job_status(server, "gone")
     assert gone["retryable"] is False and "task_not_found" in gone["error"]
-    assert server.poll_meshy_job_status("busy")["retryable"] is True
-    slow = server.poll_meshy_job_status("slow")
+    assert meshy_commands.poll_meshy_job_status(server, "busy")["retryable"] is True
+    slow = meshy_commands.poll_meshy_job_status(server, "slow")
     assert slow["retryable"] is True and slow["retry_after"] == 4.0
     assert [c[1] for c in fake.calls] == [TASKS_URL + "/gone", TASKS_URL + "/busy",
                                           TASKS_URL + "/slow"]
@@ -249,18 +249,18 @@ def test_poll_errors_say_whether_to_read_again(server, monkeypatch):
             raise ConnectionError("connection reset")
 
     monkeypatch.setattr(meshy_client, "requests", _Offline({}))
-    offline = server.poll_meshy_job_status("t1")
+    offline = meshy_commands.poll_meshy_job_status(server, "t1")
     assert offline["retryable"] is True and "connection reset" in offline["error"]
 
 
 def test_disabled_toggle_and_online_access_block_network_calls(server, monkeypatch):
     fake = _fake(monkeypatch, {})
-    assert server.get_meshy_status()["enabled"] is True
+    assert meshy_commands.get_meshy_status(server)["enabled"] is True
 
     monkeypatch.setattr(bpy.app, "online_access", False)
-    assert server.create_meshy_job(text_prompt="x")["code"] == "network_policy"
+    assert meshy_commands.create_meshy_job(server, text_prompt="x")["code"] == "network_policy"
 
     monkeypatch.setattr(bpy.context.scene, "dshbb_use_meshy", False)
-    assert "disabled" in server.poll_meshy_job_status("t1")["error"]
-    assert server.get_meshy_status()["enabled"] is False
+    assert "disabled" in meshy_commands.poll_meshy_job_status(server, "t1")["error"]
+    assert meshy_commands.get_meshy_status(server)["enabled"] is False
     assert fake.calls == []

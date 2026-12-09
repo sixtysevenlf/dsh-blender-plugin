@@ -365,7 +365,7 @@ def test_animation(ctx):
                "frame": int(scene.frame_current), "subframe": float(scene.frame_subframe)})
 
         # ---- failure inside the sampling loop still restores frame + subframe
-        import dsh_blender_runtime.animation.animation_impl.report as report_mod
+        import dsh_blender_runtime.animation.animation.report as report_mod
 
         def _boom(*_args, **_kwargs):
             raise RuntimeError("injected sampling failure")

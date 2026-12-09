@@ -33,7 +33,7 @@ def ensure_kernel(addrs):
     root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "blender", "python"))
     if root not in sys.path:
         sys.path.insert(0, root)
-    boot = importlib.import_module("dsh_blender_runtime.core.offline_bootstrap")
+    boot = importlib.import_module("dsh_blender_runtime.kernel.offline_bootstrap")
     return boot.boot(wanted, runtime_dir=root)["K"]
 
 

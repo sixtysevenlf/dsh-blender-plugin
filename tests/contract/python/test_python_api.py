@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Contract: every modules.json address imports and answers help/selftest.
+"""Contract: every generated-registry address imports and answers help/selftest.
 
 Known failures live only in tests/expected-fail.json (kind:"behavior", owner
 fixed to alpha-2d-blender). This file keeps no second exemption list.
@@ -56,29 +56,29 @@ def _call(api, op):
 def test_every_module_address_obeys_the_api_contract(booted_runtime, tmp_path, monkeypatch):
     import sys
 
-    # Preset and report helpers resolve K.out_dir; keep test writes in tmp_path.
-    sys.modules["dsh_rt_kernel"].out_dir = str(tmp_path)
+    # Preset and report helpers resolve K.paths.out_dir; keep test writes in tmp_path.
+    K = sys.modules["dsh_rt_kernel"]
+    K.paths = type("Paths", (), {"out_dir": str(tmp_path)})()
     # generator_selftest uses tempfile.mkdtemp. On hosts where the system temp dir
     # is not writable Python falls back to the current directory (the repo root),
     # so pin tempfile to pytest managed tmp_path instead of leaking directories.
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
-    manifest = _load_json(RUNTIME / "modules.json")
-    non_addresses = set(manifest.get("nonAddresses") or [])
+    sys.path.insert(0, str(PACKAGE_ROOT))
+    registry = importlib.import_module("dsh_blender_runtime.generated.registry")
+    non_addresses = set(registry.NON_ADDRESSES)
     expected = _behavior_entries()
 
-    registered_addresses = {
-        "%s.%s" % (domain, module) for module, domain in manifest["modules"].items()
-    }
+    registered_addresses = set(registry.MODULES)
     assert set(expected) <= registered_addresses, sorted(set(expected) - registered_addresses)
     assert not (set(expected) & non_addresses), sorted(set(expected) & non_addresses)
 
     unregistered = []
     stale = []
-    for module_name, domain in manifest["modules"].items():
+    for address, meta in sorted(registry.MODULES.items()):
+        module_name, domain = meta["module"], meta["domain"]
         if module_name in non_addresses:
             continue
-        address = "%s.%s" % (domain, module_name)
         imported = importlib.import_module("dsh_blender_runtime." + address)
         api = getattr(imported, "API", None)
         assert api is not None, "%s must export API" % address

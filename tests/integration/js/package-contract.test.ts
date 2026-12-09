@@ -43,7 +43,8 @@ function npm(args: string[]): string {
     env: npmEnv,
     encoding: 'utf8',
     shell: true,
-    timeout: 60000,
+    // Temporary watch period: npm update-notifier can hold a Windows runner past 60s.
+    timeout: 120000,
   })
 }
 
@@ -92,7 +93,7 @@ describe('npm package install contract', () => {
     expect(files.some((f: string) => f.startsWith('runtime/') && f.endsWith('.py'))).toBe(true)
     expect(meta.size).toBeLessThan(10 * 1024 * 1024)
     expect(meta.entryCount).toBeGreaterThan(200)
-  }, 60000)
+  }, 120000)
 
   it('installs the tarball offline and exposes a syntax-valid entry point', () => {
     const outDir = path.join(tmpRoot, 'install-pack')
@@ -159,7 +160,7 @@ describe('npm package install contract', () => {
     const addonDir = path.join(installed, 'blender', 'addon')
     expect(fs.readdirSync(addonDir).filter((f) => f.endsWith('.py'))).toEqual([])
     expect(fs.statSync(path.join(addonDir, 'dsh_blender_bridge.zip')).size).toBeGreaterThan(100000)
-  }, 120000)
+  }, 180000)
 
   it('keeps the old-addon removal path documented', () => {
     const migrations = fs.readFileSync(pkgPath('MIGRATIONS.md'), 'utf8')

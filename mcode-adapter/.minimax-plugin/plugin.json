@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "name": "mcode-blender-plugin",
+  "displayName": "Blender 直连（DSH 3.0.6 适配）",
+  "version": "0.1.0",
+  "description": "让 Agent 直接驱动真实的 Blender 会话：看视口、在持久内核里执行 Python、走契约层做建模与装配审计并导出。GUI 优先，无头备用。",
+  "author": "sixtysevenlf",
+  "icon": "icon.png",
+  "darkIcon": "icon-dark.png",
+  "category": "Studio",
+  "exampleQueries": [
+    "看一下当前 Blender 视口，然后改一步再确认",
+    "检查这个场景的装配有没有穿模、浮空或间隙",
+    "把这个模型导出成 GLB，并跑一遍交付门"
+  ],
+  "apps": [],
+  "mcpServers": ["blender.mcp.json"],
+  "skills": ["skills/blender-modeling/SKILL.md"]
+}

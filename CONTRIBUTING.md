@@ -117,7 +117,7 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 
 - Every tracked Python file must live under one of the static roots: `blender/python/dsh_blender_runtime`, `tests`,
   `blender/addon/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
-  root and domain; a new domain must be registered in `blender/python/dsh_blender_runtime/modules.json` and in the import-linter
+  root and domain; a new domain must be registered in `contracts/source/python.json` (which generates `blender/python/dsh_blender_runtime/generated/registry.py`) and in the import-linter
   layers contract in `pyproject.toml`.
 - `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that
   does not exist. `npm run check:python-imports` runs the import-linter contracts: runtime domains stay

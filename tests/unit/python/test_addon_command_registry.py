@@ -8,15 +8,15 @@ signatures stay consistent without starting Blender.
 from __future__ import annotations
 
 import importlib
-import inspect
 
 import bpy_stub
 
 bpy = bpy_stub.install()
 
-registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 protocol = importlib.import_module("blender.addon.dsh_blender_bridge.protocol")
-server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+context_module = importlib.import_module("blender.addon.dsh_blender_bridge.commands.context")
+from blender.addon.dsh_blender_bridge.commands.registry import resolve_handler
 
 
 def test_command_counts_are_frozen():
@@ -40,9 +40,8 @@ def test_ping_is_wire_only():
     assert {spec.name for spec in registry.WIRE_COMMANDS} == set(registry.COMMAND_NAMES) | {"ping"}
 
 
-def test_dispatch_table_is_derived_from_the_registry(monkeypatch):
-    """The server resolves commands through registry.WIRE_SPECS, not its own table."""
-    server = server_module.DSHBlenderBridgeServer()
+def test_dispatch_table_is_derived_from_the_registry():
+    ctx = context_module.CommandContext()
     scene = bpy.context.scene
     previous = {}
     for gate in registry.GATE_PROPERTIES.values():
@@ -50,21 +49,15 @@ def test_dispatch_table_is_derived_from_the_registry(monkeypatch):
         setattr(scene, gate, True)
     try:
         for spec in registry.WIRE_COMMANDS:
-            assert server._resolve_handler(spec.name) is not None, spec.name
-        assert server._resolve_handler("not_a_command") is None
-        # A spec injected into the registry is dispatchable without touching server code.
-        extra = registry.CommandSpec("unit_injected_command", (), "ping_response", None, True)
-        monkeypatch.setitem(registry.WIRE_SPECS, extra.name, extra)
-        assert server._resolve_handler("unit_injected_command") is not None
-        monkeypatch.delitem(registry.WIRE_SPECS, extra.name)
-        assert server._resolve_handler("unit_injected_command") is None
+            assert resolve_handler(ctx, spec.name) is not None, spec.name
+        assert resolve_handler(ctx, "not_a_command") is None
     finally:
         for gate, value in previous.items():
             setattr(scene, gate, value)
 
 
 def test_protocol_no_longer_reexports_the_command_registry():
-    """Protocol keeps only PAUSE_SAFE_COMMANDS; command_registry owns the truth."""
+    """Protocol keeps only PAUSE_SAFE_COMMANDS; protocol/commands.py owns the truth."""
     assert protocol.PAUSE_SAFE_COMMANDS == registry.PAUSE_SAFE_COMMANDS
     for name in ("COMMAND_NAMES", "COMMAND_GROUPS", "GATED_COMMAND_GROUPS"):
         assert not hasattr(protocol, name), name
@@ -141,75 +134,45 @@ def test_command_spec_and_gate_property_helpers():
         "dshbb_use_sketchfab"
 
 
-def _handler_function(handler_name):
-    """Resolve the class-level handler function for a registry handler name."""
-    sources = (server_module.DSHBlenderBridgeServer,) + registry.command_mixins()
-    functions = []
-    for source in sources:
-        for klass in source.__mro__:
-            if handler_name in klass.__dict__:
-                functions.append(klass.__dict__[handler_name])
-                break
-    assert functions, "no class defines handler " + handler_name
-    # Everything that defines this handler must agree on the same function.
-    assert len({id(function) for function in functions}) == 1, handler_name
-    return functions[0]
-
-
-def test_every_wire_handler_exists_on_the_server():
+def test_every_wire_handler_exists_in_the_command_table():
+    from blender.addon.dsh_blender_bridge.commands.registry import command_table
+    table = command_table()
     for spec in registry.WIRE_COMMANDS:
-        handler = getattr(server_module.DSHBlenderBridgeServer, spec.handler, None)
-        assert callable(handler), spec.name
-        assert _handler_function(spec.handler) is not None
-    # Handler names are unique across the wire surface.
+        assert spec.handler in table, spec.name
     handlers = [spec.handler for spec in registry.WIRE_COMMANDS]
     assert len(handlers) == len(set(handlers)) == 26
+    assert set(table) == set(handlers)
 
 
-def test_fixed_parameter_lists_match_handler_signatures():
-    for spec in registry.REGISTERED_COMMANDS:
-        function = _handler_function(spec.handler)
-        if not spec.params:
-            continue
-        parameters = [
-            name for name in inspect.signature(function).parameters
-            if name != "self"
-        ]
-        # Wrappers with *args/**kwargs accept anything (params is empty then).
-        positional = [
-            name for name in parameters
-            if inspect.signature(function).parameters[name].kind in (
-                inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
-        ]
-        assert tuple(positional[:len(spec.params)]) == spec.params, (
-            spec.name + ": registry says " + repr(spec.params) +
-            " but handler accepts " + repr(tuple(positional)))
+def test_parameter_declarations_match_the_generated_schema():
+    """The declaration and its projection agree; handler signatures are not a source."""
+    from blender.addon.dsh_blender_bridge.protocol.commands import PARAM_SCHEMA
+
+    for spec in registry.WIRE_COMMANDS:
+        assert spec.schema == PARAM_SCHEMA.get(spec.name, {}), spec.name
+        assert set(spec.params) == set(spec.schema), spec.name
+        for name in spec.params:
+            rule = spec.schema[name]
+            assert isinstance(rule.get("type"), (str, list, tuple)), (spec.name, name)
+            assert isinstance(rule.get("required"), bool), (spec.name, name)
+
+    hunyuan = registry.WIRE_SPECS["poll_hunyuan_job_status"]
+    assert hunyuan.params == ("job_id",)
+    assert hunyuan.schema["job_id"]["required"] is True
+    rodin = registry.WIRE_SPECS["poll_rodin_job_status"]
+    assert set(rodin.params) == {"subscription_key", "request_id"}
+    assert set(rodin.schema) == set(rodin.params)
 
 
-def test_mixin_composition_is_complete_and_acyclic():
-    mixins = registry.command_mixins()
-    assert len(mixins) == 11
-    assert len(set(mixins)) == 11
-    assert all(inspect.isclass(mixin) for mixin in mixins)
-    for mixin in mixins:
-        assert mixin.__mro__[-1] is object
-    server_class = server_module.DSHBlenderBridgeServer
-    for mixin in mixins:
-        assert mixin in server_class.__mro__, mixin
-    # No handler is defined twice in the composed class's MRO.
-    seen = {}
-    for klass in server_class.__mro__:
-        for name in klass.__dict__:
-            if name.startswith("__"):
-                continue
-            seen.setdefault(name, []).append(klass.__name__)
-    duplicates = {name: owners for name, owners in seen.items()
-                  if len(owners) > 1 and name not in ("ping_response",)}
-    assert duplicates == {}, duplicates
+def test_command_table_has_26_unique_handlers():
+    from blender.addon.dsh_blender_bridge.commands.registry import command_table
+    table = command_table()
+    assert len(table) == len(set(table.values())) == 26
 
 
 def test_ping_handler_returns_pong_without_extra_parameters():
-    response = server_module.DSHBlenderBridgeServer.ping_response(object(), unexpected=True)
+    from blender.addon.dsh_blender_bridge.commands.core import ping_response
+    response = ping_response(object(), unexpected=True)
     assert response == {"pong": True}
 
 
@@ -240,7 +203,7 @@ def test_removed_commands_are_absent_from_the_command_surface():
 def test_addon_has_no_telemetry_or_community_entry_points():
     from pathlib import Path
 
-    root = Path(registry.__file__).resolve().parent
+    root = Path(registry.__file__).resolve().parents[1]
     tree = "\n".join(
         path.read_text(encoding="utf-8") for path in root.rglob("*.py")
     ).lower()

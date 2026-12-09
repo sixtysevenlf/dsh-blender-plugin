@@ -286,7 +286,7 @@ def test_send_collection_to_dsh_does_not_post_an_unknown_collection(monkeypatch)
 
     monkeypatch.setattr(selection.requests, "post", no_post)
     bpy.data.collections = {}
-    result = selection.send_collection_to_dsh(collection_name="Missing")
+    result = selection._post_collection(collection_name="Missing")
     assert result["ok"] is False
     assert result["error"] == "collection_not_found"
     assert result["collection"] == "Missing"
@@ -314,8 +314,7 @@ def test_selection_commands_delegate_with_scene_and_file(monkeypatch):
     bpy.context.scene.name = "Scene"
     bpy.data.filepath = "/tmp/model.blend"
     try:
-        commands = selection.SelectionCommands()
-        selection_info = commands.get_selection()
+        selection_info = selection.get_selection(None)
         assert selection_info["count"] == 1
         assert selection_info["names"] == ["Cube"]
         assert selection_info["scene"] == "Scene"
@@ -323,10 +322,10 @@ def test_selection_commands_delegate_with_scene_and_file(monkeypatch):
         assert "activity" in selection_info
 
         monkeypatch.setattr(selection, "_post_selection_payload", lambda payload, timeout=3.0: {"ok": True})
-        sent = commands.send_selection_to_dsh(timeout=2.0)
+        sent = selection.send_selection_to_dsh(None, timeout=2.0)
         assert sent["ok"] is True
 
-        listed = commands.get_collections(limit=5)
+        listed = selection.get_collections(None, limit=5)
         assert listed["returned"] <= 5
     finally:
         _reset_scene()

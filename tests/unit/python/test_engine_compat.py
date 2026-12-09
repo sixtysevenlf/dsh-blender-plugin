@@ -22,9 +22,9 @@ bpy_stub.install()
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 #: 3.1 起版本门只有一处实现（``core/engine.py``）；调用点只调用它。
 CALL_SITES = (
-    "blender/python/dsh_blender_runtime/core/worker.py",
-    "blender/python/dsh_blender_runtime/core/perf.py",
-    "blender/python/dsh_blender_runtime/render/qc_render_impl/rig.py",
+    "blender/python/dsh_blender_runtime/kernel/worker.py",
+    "blender/python/dsh_blender_runtime/render/perf.py",
+    "blender/python/dsh_blender_runtime/render/qc_render/rig.py",
 )
 BOUNDED_EXPRESSION = "(4, 2, 0) <= bpy.app.version < (5, 0, 0)"
 FALLBACK_BRANCH = "except (TypeError, ValueError)"
@@ -43,7 +43,7 @@ def test_every_call_site_uses_the_shared_order_and_falls_back(relative):
 
 
 def test_the_version_gate_lives_in_one_place():
-    engine = _source("blender/python/dsh_blender_runtime/core/engine.py")
+    engine = _source("blender/python/dsh_blender_runtime/kernel/engine.py")
     assert "(4, 2, 0) <= v < (5, 0, 0)" in engine
     assert "BLENDER_EEVEE_NEXT" in engine and "BLENDER_EEVEE" in engine
 
@@ -51,9 +51,9 @@ def test_the_version_gate_lives_in_one_place():
 def test_the_standalone_gpu_prelude_agrees_with_the_shared_order():
     """``runtime/paths.ts`` 的 GPU 前奏在包根装上之前运行，保留一份内联规则；
     这段测试执行两边、逐版本对拍，防止两份规则漂移。"""
-    prelude = _source("runtime/kernel/python-source.ts")
+    prelude = _source("blender/python/dsh_blender_runtime/kernel/boot.py")
     assert BOUNDED_EXPRESSION in prelude
-    path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "core" / "engine.py"
+    path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "kernel" / "engine.py"
     spec = importlib.util.spec_from_file_location("dsh_engine_under_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -83,6 +83,7 @@ def _load_perf():
     kernel.dsh_kit = types.SimpleNamespace(
         j=lambda value: value if isinstance(value, str) else json.dumps(value),
         Api=lambda spec: spec,
+        api=lambda spec: spec,
         register=lambda domain, version, ops, extra=None: ops,
     )
     previous = sys.modules.get("dsh_rt_kernel")
@@ -91,7 +92,7 @@ def _load_perf():
     if root not in sys.path:
         sys.path.insert(0, root)
     try:
-        path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "core" / "perf.py"
+        path = ROOT / "blender" / "python" / "dsh_blender_runtime" / "render" / "perf.py"
         spec = importlib.util.spec_from_file_location("dsh_perf_under_test", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

@@ -134,7 +134,7 @@ writeProbe(
     '    "file": mod.__file__,',
     '    "version": list(mod.ADDON_VERSION),',
     '    "protocol": mod.ADDON_PROTOCOL_VERSION,',
-    '    "commands": len(mod.command_registry.COMMAND_NAMES),',
+    '    "commands": len(mod.generated.commands.COMMAND_NAMES),',
     '    "has_bl_info": hasattr(mod, "bl_info"),',
     '    "has_legacy_port_prop": hasattr(bpy.types.Scene, "dshbb_port"),',
     '    "background": bool(bpy.app.background),',

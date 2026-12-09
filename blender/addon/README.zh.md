@@ -88,10 +88,13 @@ wire 命令：用 `blender_py` 通过已连接的 server 调用，每次一个�
 Blender 主线程里 sleep 轮询）：
 
 ```python
+import sys
 srv = bpy.types.dshbb_server
-job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
-srv.poll_meshy_job_status(job["task_id"])                 # 隔 retry_after 秒重复调用，直到 done 为 True
-srv.import_generated_asset_meshy(job["task_id"], "Crate")
+ctx = srv.dispatcher.context
+meshy = sys.modules[type(srv).__module__.rpartition(".")[0] + ".commands.meshy"]
+job = meshy.create_meshy_job(ctx, text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+meshy.poll_meshy_job_status(ctx, job["task_id"])                 # 隔 retry_after 秒重复调用，直到 done 为 True
+meshy.import_generated_asset_meshy(ctx, job["task_id"], "Crate")
 ```
 
 每个 job 都是 [Meshy API v2](https://docs.meshy.ai/api/v2) 上的一个带贴图任务：`text_prompt` 走 Text to 3D，

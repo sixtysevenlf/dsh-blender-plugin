@@ -247,10 +247,10 @@ def test_post_selection_payload_never_raises_on_connection_errors():
 
 def test_send_collection_to_dsh_reports_missing_target():
     bpy.context.scene.dshbb_collection_target = None
-    assert selection.send_collection_to_dsh() == {
+    assert selection._post_collection() == {
         "ok": False, "error": "collection_not_found", "collection": None,
         "hint": "先在 N 面板「集合」下拉里选一个集合，或传 collection 名字"}
-    assert selection.send_collection_to_dsh("Missing")["error"] == "collection_not_found"
+    assert selection._post_collection("Missing")["error"] == "collection_not_found"
 
 
 def test_record_selection_send_tracks_the_last_result():
@@ -270,10 +270,9 @@ def test_record_selection_send_tracks_the_last_result():
     assert state["at"] <= time.time()
 
 
-def test_selection_command_class_wraps_module_functions():
-    commands = selection.SelectionCommands()
-    originals = (selection.build_selection_payload, selection.send_selection_to_dsh,
-                 selection.build_collections_payload, selection.send_collection_to_dsh)
+def test_selection_handlers_wrap_module_functions():
+    originals = (selection.build_selection_payload, selection._post_current_selection,
+                 selection.build_collections_payload, selection._post_collection)
 
     def _raise(*args, **kwargs):
         raise RuntimeError("wrapped failure")
@@ -282,28 +281,28 @@ def test_selection_command_class_wraps_module_functions():
         selection.build_selection_payload = lambda include_current_command=True: {
             "selection": {"count": 1}, "scene": {"name": "Scene", "file": None},
             "activity": {"state": "idle"}}
-        assert commands.get_selection() == {
+        assert selection.get_selection(None) == {
             "count": 1, "scene": "Scene", "file": None, "activity": {"state": "idle"}}
 
-        selection.send_selection_to_dsh = lambda timeout=3.0: {
+        selection._post_current_selection = lambda timeout=3.0: {
             "ok": True, "seq": 1, "payload": {"selection": {"count": 1}}}
-        assert commands.send_selection_to_dsh(timeout=1.0)["ok"] is True
+        assert selection.send_selection_to_dsh(None, timeout=1.0)["ok"] is True
 
         selection.build_collections_payload = lambda limit=200: {"count": 0}
-        assert commands.get_collections(limit=5) == {"count": 0}
+        assert selection.get_collections(None, limit=5) == {"count": 0}
 
-        selection.send_collection_to_dsh = lambda collection_name=None, timeout=3.0: {
+        selection._post_collection = lambda collection_name=None, timeout=3.0: {
             "ok": True, "payload": {"selection": {"kind": "collection"}}}
-        assert commands.send_collection_to_dsh(collection="SetA")["ok"] is True
+        assert selection.send_collection_to_dsh(None, collection="SetA")["ok"] is True
 
         selection.build_selection_payload = _raise
-        assert commands.get_selection() == {"error": "wrapped failure"}
-        selection.send_selection_to_dsh = _raise
-        assert commands.send_selection_to_dsh() == {"ok": False, "error": "wrapped failure"}
+        assert selection.get_selection(None) == {"error": "wrapped failure"}
+        selection._post_current_selection = _raise
+        assert selection.send_selection_to_dsh(None) == {"ok": False, "error": "wrapped failure"}
         selection.build_collections_payload = _raise
-        assert commands.get_collections() == {"error": "wrapped failure"}
-        selection.send_collection_to_dsh = _raise
-        assert commands.send_collection_to_dsh() == {"ok": False, "error": "wrapped failure"}
+        assert selection.get_collections(None) == {"error": "wrapped failure"}
+        selection._post_collection = _raise
+        assert selection.send_collection_to_dsh(None) == {"ok": False, "error": "wrapped failure"}
     finally:
-        (selection.build_selection_payload, selection.send_selection_to_dsh,
-         selection.build_collections_payload, selection.send_collection_to_dsh) = originals
+        (selection.build_selection_payload, selection._post_current_selection,
+         selection.build_collections_payload, selection._post_collection) = originals

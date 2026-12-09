@@ -97,10 +97,13 @@ connected server, one short call at a time (each call is one HTTP request; do no
 Blender's main thread):
 
 ```python
+import sys
 srv = bpy.types.dshbb_server
-job = srv.create_meshy_job(text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
-srv.poll_meshy_job_status(job["task_id"])                 # repeat after retry_after s until done
-srv.import_generated_asset_meshy(job["task_id"], "Crate")
+ctx = srv.dispatcher.context
+meshy = sys.modules[type(srv).__module__.rpartition(".")[0] + ".commands.meshy"]
+job = meshy.create_meshy_job(ctx, text_prompt="a wooden crate")  # -> {"task_id", "kind", "retry_after"}
+meshy.poll_meshy_job_status(ctx, job["task_id"])                 # repeat after retry_after s until done
+meshy.import_generated_asset_meshy(ctx, job["task_id"], "Crate")
 ```
 
 Every job is one textured task on [Meshy API v2](https://docs.meshy.ai/api/v2): `text_prompt` uses Text

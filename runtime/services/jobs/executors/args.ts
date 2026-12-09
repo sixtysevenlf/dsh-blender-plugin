@@ -110,7 +110,7 @@ export function headlessArgs(
   const script = asString(params.script)
   if (script) fs.writeFileSync(scriptPath, script, 'utf8')
   // preload: 地址（<domain>.<module>）在同一个新 Blender 里先装包根再 import。
-  // 每个地址都按 modules.json 校验 —— 拼错在宿主侧就报，不会静默少装。
+  // 每个地址都按生成的地址表校验 —— 拼错在宿主侧就报，不会静默少装。
   const preload = asString(params.preload)
     .split(/[,\s]+/)
     .map((m) => m.trim())

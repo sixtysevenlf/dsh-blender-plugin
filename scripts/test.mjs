@@ -15,6 +15,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +23,15 @@ import { LAYERS } from './checks/test-layers.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG = path.resolve(HERE, '..')
+const RUN_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-test-run-'))
+for (const key of ['TEMP', 'TMP', 'TMPDIR']) process.env[key] = RUN_TEMP
+process.on('exit', () => {
+  try {
+    fs.rmSync(RUN_TEMP, { recursive: true, force: true })
+  } catch {
+    /* best effort */
+  }
+})
 const rawArgs = process.argv.slice(2)
 const mode = (rawArgs[0] || 'all').toLowerCase()
 const separator = rawArgs.indexOf('--')

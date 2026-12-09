@@ -26,6 +26,9 @@ const SKIP_DIRS = new Set([
   'lib',
   'coverage',
   'local-workspace',
+  // The MiniMax Code adapter vendors dsh-blender-plugin v3.0.6, whose backend
+  // default was 9877; it is version-locked historical material, not current docs.
+  'mcode-adapter',
   'openspec',
   'tests',
   'docs/archive',

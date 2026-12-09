@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "mcpServers": {
+    "blender": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./mcp/server.mjs"],
+      "env": {},
+      "description": "dsh-blender-plugin v3.0.6 的 15 个 Blender 工具：看视口、执行 Python、契约层建模/审计/装配/导出、后台作业。",
+      "timeout": 1920000
+    }
+  }
+}
