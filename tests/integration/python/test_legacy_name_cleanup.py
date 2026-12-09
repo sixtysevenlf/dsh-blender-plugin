@@ -83,3 +83,19 @@ def test_no_implementation_path_points_at_the_retired_core_tree():
             if "core/" in line:
                 bad.append("%s:%d:%s" % (path.relative_to(RUNTIME), number, line.strip()))
     assert bad == [], "stale core/ implementation paths: %r" % (bad,)
+
+
+def test_no_retired_paths_live_or_session_reads():
+    """The deleted package-root helpers must not return as live reads.
+
+    ``blender_session`` and local helpers such as ``_session_side`` are not the
+    retired module; word boundaries keep them out while still catching
+    ``_paths_live`` / ``_session`` as standalone names.
+    """
+    pattern = re.compile(r"\b_paths_live\b|\b_session\b")
+    bad = []
+    for path in RUNTIME.rglob("*.py"):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if pattern.search(line):
+                bad.append("%s:%d:%s" % (path.relative_to(RUNTIME), number, line.strip()))
+    assert bad == [], "retired _paths_live/_session reads: %r" % (bad,)
