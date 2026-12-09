@@ -602,8 +602,9 @@ subtract 1.5pp) gives the current floors: lines 70.4, branches 54.4, functions 6
 This is a documented policy change required by the measurement-tool upgrade; no tests or modules were
 removed, and the previous "never below the prior floor" rule does not apply across a provider change.
 Critical contract modules stay >=90/75; execution-module floors are unchanged except
-`runtime/execution/headless/process.ts` branches 60 -> 55.6 (re-measured 57.14). Python pure logic is
-82.5/74.36 with floors 80/70. Future ratchets use the next canonical CI run and the manual +2/PR
+`runtime/execution/headless/process.ts` branches 60 -> 55.6 (re-measured 57.14). Python pure logic has a recorded
+baseline of 82.5/74.36 and floors 80/70; after W1 added `generated/commands.py`, the measured value is
+82.07/73.03, above the floors; the baseline is retained. Future ratchets use the next canonical CI run and the manual +2/PR
 policy; a floor must not be lowered without a documented policy change in this guide.
 
 ## 9. Key choices and consequences
