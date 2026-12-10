@@ -242,7 +242,8 @@ def img_selftest():
         ok_diff = abs((df.get("iou") or 0) - 1.0) < 0.02 and df.get("a_only_px") == 0 and df.get("b_only_px") == 0
         df2 = json.loads(img_diff(p1, p2, align=False))
         ev["diff_unaligned"] = {"iou": df2.get("iou")}
-        ok_diff2 = (df2.get("iou") or 1) < 0.85      # 不对齐时明显更低 —— 证明它真的在量差异
+        iou = df2.get("iou")
+        ok_diff2 = iou is not None and iou < 0.85    # 不对齐时明显更低 —— 证明它真的在量差异
         return _dump({"ok": bool(ok_scan and ok_crop and ok_an and ok_diff and ok_diff2), "evidence": ev,
                    "tmpdir": d})
     except Exception as e:
