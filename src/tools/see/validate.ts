@@ -235,7 +235,7 @@ function viewportFrame(args: Record<string, unknown>): FramePlan | Failure {
       kind: 'frame',
       viewpoint: 'viewport',
       full: true,
-      area: Number(args.area) || 0,
+      area: args.area === undefined || args.area === null ? undefined : Number(args.area) || 0,
       force: !!args.force,
     }
   if (has(args.aspect)) {
