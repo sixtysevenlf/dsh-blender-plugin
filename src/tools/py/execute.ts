@@ -26,11 +26,10 @@ export async function executePy(
   const code = String(args.code || '')
   const file = args.file ? String(args.file) : null
   if (!code && !file)
-    return toolError(
-      'invalid_params',
-      'PY 需要 code 或 file 之一',
-      '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
-    )
+    return toolError('invalid_params', {
+      message: 'PY 需要 code 或 file 之一',
+      next_action: '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
+    })
   const r = await gatewayPost(
     port,
     '/act',
@@ -49,11 +48,11 @@ export async function executePy(
   if (lt) return { text: lt }
   if (r && typeof r.code === 'string' && r.code) return gatewayFailure(r, 'PY')
   if (!r || r.ok !== true)
-    return toolError(
-      'py_error',
-      'PY 执行失败 · ' + text(r.error || r.raw || 'unknown'),
-      '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
-    )
+    return toolError('py_error', {
+      message: 'PY 执行失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action:
+        '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
+    })
   const out: Record<string, unknown> = { text: formatActText(r).join(String.fromCharCode(10)) }
   if (args.see !== false) await appendSee(ctx, port, args, session, out)
   return out

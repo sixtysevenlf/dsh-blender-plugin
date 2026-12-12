@@ -36,11 +36,10 @@ export async function startJobThenMaybeWait(
   const lt = leasedText(jr)
   if (lt) return { text: lt }
   if (jr.error)
-    return toolError(
-      'backend_error',
-      'HEADLESS 转作业层失败 · ' + text(jr.root_cause || jr.error || jr.raw || 'unknown'),
-      '检查 Gateway /job 路由；或改用 blender_run action=list 查看是否已建作业',
-    ) as unknown as Record<string, unknown>
+    return toolError('backend_error', {
+      message: 'HEADLESS 转作业层失败 · ' + text(jr.root_cause || jr.error || jr.raw || 'unknown'),
+      next_action: '检查 Gateway /job 路由；或改用 blender_run action=list 查看是否已建作业',
+    }) as unknown as Record<string, unknown>
   // 后端 /headless 的回包是 {ok, ms, result:<引擎回执>} —— jobId 在 result 里
   const inner = isRecord(jr.result) ? jr.result : jr
   const job = asRecord(inner.job)

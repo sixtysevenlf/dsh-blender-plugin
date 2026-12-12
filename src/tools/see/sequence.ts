@@ -73,11 +73,11 @@ export async function executeSequence(
     if (i < total - 1) await sleep(interval - spent)
   }
   if (!shots.length)
-    return toolError(
-      'backend_error',
-      'SEE sequence 失败 · 全部帧采集失败 · ' + text(lastError || 'unknown'),
-      '先 blender_session action=status 看 Gateway/addon 状态；sequence 只走 GUI，不会降级 headless',
-    )
+    return toolError('backend_error', {
+      message: 'SEE sequence 失败 · 全部帧采集失败 · ' + text(lastError || 'unknown'),
+      next_action:
+        '先 blender_session action=status 看 Gateway/addon 状态；sequence 只走 GUI，不会降级 headless',
+    })
   // presence：sequence 只发布第一帧的固定 pose（spec），不随后续帧漂移。
   if (firstMeta && opts.sessionId)
     await publishView(port, opts.sessionId, poseFromMeta(firstMeta, opts.viewpoint))

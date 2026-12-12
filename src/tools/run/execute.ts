@@ -98,24 +98,31 @@ function failureOf(body: Record<string, unknown>, action: string): unknown {
   if (code === 'queue_unknown_job')
     return toolError(
       'queue_unknown_job',
-      'RUN ' + action + ' 失败 · 没有这个 jobId：' + text(body.root_cause || body.error || ''),
-      '先 blender_run action=list 取现有 jobId',
-      JSON.stringify(body.evidence || {}),
+      {
+        message:
+          'RUN ' + action + ' 失败 · 没有这个 jobId：' + text(body.root_cause || body.error || ''),
+        next_action: '先 blender_run action=list 取现有 jobId',
+        detail: JSON.stringify(body.evidence || {}),
+      },
       'queue',
     )
   if (body.root_cause || body.fix)
     return toolError(
       code,
-      'RUN ' + action + ' 失败 · ' + text(body.root_cause || body.error || 'unknown'),
-      text(body.fix || '读日志修原因后重新 submit'),
-      body.evidence ? JSON.stringify(body.evidence) : undefined,
+      {
+        message: 'RUN ' + action + ' 失败 · ' + text(body.root_cause || body.error || 'unknown'),
+        next_action: text(body.fix || '读日志修原因后重新 submit'),
+        detail: body.evidence ? JSON.stringify(body.evidence) : undefined,
+      },
       stage,
     )
   return toolError(
     'backend_error',
-    'RUN ' + action + ' 失败 · ' + text(body.error || body.raw || 'unknown'),
-    '先 blender_session action=status 看 Gateway/addon 状态',
-    undefined,
+    {
+      message: 'RUN ' + action + ' 失败 · ' + text(body.error || body.raw || 'unknown'),
+      next_action: '先 blender_session action=status 看 Gateway/addon 状态',
+      detail: undefined,
+    },
     stage,
   )
 }
@@ -175,14 +182,16 @@ async function tune(port: number, args: Record<string, unknown>): Promise<unknow
       T.perf,
     )
   } catch (e: unknown) {
-    return toolError('gateway_unreachable', 'RUN tune 失败 · ' + text(e), BACKEND_HINT)
+    return toolError('gateway_unreachable', {
+      message: 'RUN tune 失败 · ' + text(e),
+      next_action: BACKEND_HINT,
+    })
   }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'RUN tune ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      'op=status 看渲染设置；analyze 需要已打开的场景',
-    )
+    return toolError('backend_error', {
+      message: 'RUN tune ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: 'op=status 看渲染设置；analyze 需要已打开的场景',
+    })
   return { text: 'RUN tune ' + op + ' ' + JSON.stringify(r.result ?? r) }
 }
 
@@ -190,11 +199,10 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() }
   if (!TOOL_ACTION_SETS.blender_run.includes(action))
-    return toolError(
-      'invalid_params',
-      '未知 blender_run action：' + action,
-      '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
-    )
+    return toolError('invalid_params', {
+      message: '未知 blender_run action：' + action,
+      next_action: '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
+    })
   const unavailable = await ensureGateway(port, 'gateway_unreachable')
   if (unavailable) return unavailable
   if (action === 'tune') return tune(port, args)
@@ -202,7 +210,10 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
   if (action === 'submit') {
     const built = submitPayload(args)
     if (typeof built === 'string')
-      return toolError('invalid_params', built, 'action=help 查看 render/headless 参数')
+      return toolError('invalid_params', {
+        message: built,
+        next_action: 'action=help 查看 render/headless 参数',
+      })
     const body = await postQueue(port, built, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatSubmit(body.job as Record<string, unknown>) }
@@ -224,11 +235,10 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     return { text: formatPerf((body.perf || {}) as Record<string, unknown>) }
   }
   if (!present(args.id))
-    return toolError(
-      'invalid_params',
-      action + ' 需要 id（jobId）',
-      '先 action=submit 或 action=list',
-    )
+    return toolError('invalid_params', {
+      message: action + ' 需要 id（jobId）',
+      next_action: '先 action=submit 或 action=list',
+    })
   const id = text(args.id)
   if (action === 'status') {
     const body = await postQueue(port, { op: 'status', id }, 60000)

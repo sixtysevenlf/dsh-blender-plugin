@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import * as plugin from '../../../src/index'
 import { TOOL_ACTION_SETS, TOOL_NAMES, type ToolName } from '../../../src/tools/action-sets.js'
+import { T } from '../../../src/constants.js'
 import { createFakeContext } from '../../helpers/fake-context'
 import { startFakeBackend } from '../../helpers/fake-backend.mjs'
 
@@ -10,6 +11,8 @@ interface RegisteredTool {
   parameters: JsonSchemaNode
   output: { schema: JsonSchemaNode; render(args: unknown, value: unknown): unknown[] }
   execute(args: unknown, exec: unknown): Promise<unknown>
+  isConcurrencySafe?: boolean | (() => boolean)
+  timeoutMs?: number
 }
 
 interface Applied {
@@ -80,7 +83,9 @@ describe('tool parameter schemas', () => {
       const violations = validateJsonSchemaValue(session.parameters, {
         action: 'definitely_not_an_action',
       })
-      expect(violations.join(' ')).toContain('definitely_not_an_action')
+      expect(violations.length).toBeGreaterThan(0)
+      // The DSH validator names the property and lists every allowed action.
+      expect(violations.join(' ')).toContain('action')
       expect(violations.join(' ')).toContain('list')
 
       await expect(
@@ -108,6 +113,40 @@ describe('tool parameter schemas', () => {
           continue
         }
         expect(action?.enum, tool.name + ' action enum').toEqual([...actions])
+      }
+    } finally {
+      await applied.dispose()
+    }
+  })
+
+  it('preserves isConcurrencySafe and timeoutMs for all six tools', async () => {
+    const applied = await applyWithFakeGateway()
+    try {
+      const expected: Record<string, [boolean, number]> = {
+        blender_session: [true, T.txn],
+        blender_op: [false, T.opt],
+        blender_py: [false, T.act],
+        blender_see: [true, T.watch],
+        blender_run: [false, T.headless],
+        blender_inspect: [true, T.cmd],
+      }
+      const validArgs: Record<string, Record<string, unknown>> = {
+        blender_session: { action: 'list' },
+        blender_op: { action: 'plan', op: 'gate' },
+        blender_py: {},
+        blender_see: {},
+        blender_run: {},
+        blender_inspect: {},
+      }
+      for (const tool of applied.tools) {
+        // defineTool wraps the predicate with argument validation, so call it with
+        // one valid argument set instead of an empty object.
+        const safe =
+          typeof tool.isConcurrencySafe === 'function'
+            ? (tool.isConcurrencySafe as (args?: unknown) => boolean)(validArgs[tool.name])
+            : tool.isConcurrencySafe
+        expect(safe, tool.name + ' isConcurrencySafe').toBe(expected[tool.name][0])
+        expect(tool.timeoutMs, tool.name + ' timeoutMs').toBe(expected[tool.name][1])
       }
     } finally {
       await applied.dispose()

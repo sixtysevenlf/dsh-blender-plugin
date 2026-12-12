@@ -92,12 +92,14 @@ export async function captureCamera(
   } catch (e: unknown) {
     const msg = failureFromView(e)
     if (/unsupported|pano|panorama/i.test(msg))
-      return toolError(
-        'unsupported',
-        '相机视角不支持：' + text(msg),
-        'PANO 相机请用 blender_run(kind=render) 走最终渲染',
-      )
-    return toolError('backend_error', 'SEE camera 失败 · ' + text(msg), BACKEND_HINT)
+      return toolError('unsupported', {
+        message: '相机视角不支持：' + text(msg),
+        next_action: 'PANO 相机请用 blender_run(kind=render) 走最终渲染',
+      })
+    return toolError('backend_error', {
+      message: 'SEE camera 失败 · ' + text(msg),
+      next_action: BACKEND_HINT,
+    })
   }
   const mt = asRecord(fv.meta)
   const width = Number(mt.width) || 0
@@ -138,7 +140,10 @@ export async function captureFull(
   try {
     fr = await fetchFrame(port, DEFAULT_WIDTH, true, area, instanceId, sessionId)
   } catch (e: unknown) {
-    return toolError('backend_error', 'SEE full 失败 · ' + text(failureFromView(e)), BACKEND_HINT)
+    return toolError('backend_error', {
+      message: 'SEE full 失败 · ' + text(failureFromView(e)),
+      next_action: BACKEND_HINT,
+    })
   }
   const [width, height] = pngSize(fr.png)
   const dedupe = frameDedupe('see:full:' + String(area ?? 'window'), fr.hash, plan.force)
@@ -213,11 +218,10 @@ export async function captureView(
   try {
     fv = await fetchView(port, spec, 180000, instanceId, sessionId)
   } catch (e: unknown) {
-    return toolError(
-      'backend_error',
-      'SEE ' + plan.viewpoint + ' 失败 · ' + text(failureFromView(e)),
-      BACKEND_HINT,
-    )
+    return toolError('backend_error', {
+      message: 'SEE ' + plan.viewpoint + ' 失败 · ' + text(failureFromView(e)),
+      next_action: BACKEND_HINT,
+    })
   }
   const dims = plan.dims || {
     aspect: '16:9',

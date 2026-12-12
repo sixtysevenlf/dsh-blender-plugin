@@ -109,18 +109,16 @@ async function statusOf(port: number): Promise<unknown> {
   try {
     body = await gatewayJson(port, '/status', 20000)
   } catch (e: unknown) {
-    return toolError(
-      'gateway_unreachable',
-      'status 失败 · ' + text(e instanceof Error ? e.message : e),
-      BACKEND_HINT,
-    )
+    return toolError('gateway_unreachable', {
+      message: 'status 失败 · ' + text(e instanceof Error ? e.message : e),
+      next_action: BACKEND_HINT,
+    })
   }
   if (body.ok === false && !body.readiness && !body.running)
-    return toolError(
-      'backend_error',
-      'status 失败 · ' + text(body.error || body.raw || 'unknown'),
-      '先 blender_session action=doctor 看 Gateway/addon 状态',
-    )
+    return toolError('backend_error', {
+      message: 'status 失败 · ' + text(body.error || body.raw || 'unknown'),
+      next_action: '先 blender_session action=doctor 看 Gateway/addon 状态',
+    })
   return { text: formatStatus(body, listed.sessions) }
 }
 
@@ -129,29 +127,33 @@ async function doctorOf(port: number): Promise<unknown> {
   try {
     body = await gatewayJson(port, '/doctor', 60000)
   } catch (e: unknown) {
-    return toolError(
-      'gateway_unreachable',
-      'doctor 失败 · ' + text(e instanceof Error ? e.message : e),
-      BACKEND_HINT,
-    )
+    return toolError('gateway_unreachable', {
+      message: 'doctor 失败 · ' + text(e instanceof Error ? e.message : e),
+      next_action: BACKEND_HINT,
+    })
   }
   if (body.ok === false && !body.checks && !body.kind && !body.error)
-    return toolError('backend_error', 'doctor 失败 · ' + text(body.raw || 'unknown'), BACKEND_HINT)
+    return toolError('backend_error', {
+      message: 'doctor 失败 · ' + text(body.raw || 'unknown'),
+      next_action: BACKEND_HINT,
+    })
   if (body.ok === false && body.error && !body.checks && !body.kind && !body.root_cause)
-    return toolError(
-      'backend_error',
-      'doctor 失败 · ' + text(body.error),
-      'Gateway 由宿主管理：重启 DSH 插件后重试；addon 需在 Blender N 面板点 Connect',
-    )
+    return toolError('backend_error', {
+      message: 'doctor 失败 · ' + text(body.error),
+      next_action: 'Gateway 由宿主管理：重启 DSH 插件后重试；addon 需在 Blender N 面板点 Connect',
+    })
   return { text: formatDoctor(body) }
 }
 
 function notAllowed(): ReturnType<typeof toolError> {
   return toolError(
     'virtual_gui_not_allowed',
-    'virtual-gui 未获人类允许',
-    '在 DSH 侧栏 Plugins → Blender 配置卡（或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
-    undefined,
+    {
+      message: 'virtual-gui 未获人类允许',
+      next_action:
+        '在 DSH 侧栏 Plugins → Blender 配置卡（或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
+      detail: undefined,
+    },
     'session',
   )
 }
@@ -162,13 +164,16 @@ export async function executeSession(
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'list'
   if (!ACTIONS.has(action))
-    return toolError(
-      'invalid_params',
-      '未知的 session action：' + action,
-      'action=help 查看模型可用的动作',
-    )
+    return toolError('invalid_params', {
+      message: '未知的 session action：' + action,
+      next_action: 'action=help 查看模型可用的动作',
+    })
   const bad = validate(action, args)
-  if (bad) return toolError('invalid_params', bad, 'action=help 查看可用动作与参数')
+  if (bad)
+    return toolError('invalid_params', {
+      message: bad,
+      next_action: 'action=help 查看可用动作与参数',
+    })
   // 宿主级许可门：默认拒绝，且先于后端探测/拉起 Gateway。
   if (action === 'start' && !virtualGuiAllowed()) return notAllowed()
   if (action === 'help') return { text: sessionHelp() }

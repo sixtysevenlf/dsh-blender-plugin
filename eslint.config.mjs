@@ -94,6 +94,7 @@ export default defineConfig([
         { type: 'client', pattern: 'src/client' },
         { type: 'utils', pattern: 'src/utils' },
         { type: 'gateway-client', pattern: 'src/gateway-client' },
+        { type: 'surfaces', pattern: 'src/surfaces' },
       ],
       'boundaries/files': [
         { pattern: 'src/index.ts', category: 'entry' },
@@ -101,6 +102,7 @@ export default defineConfig([
         { pattern: 'src/plugin*.ts', category: 'plugin' },
         { pattern: 'src/supervisor.ts', category: 'supervisor' },
         { pattern: 'src/host/exec-context.ts', category: 'exec-context' },
+        { pattern: 'src/surfaces/core/**', category: 'surfaces-core' },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -224,6 +226,14 @@ export default defineConfig([
             {
               from: { element: { type: 'tools' } },
               allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces' } },
+              allow: { to: { element: { types: ['contracts'] } } },
             },
             {
               from: { element: { type: 'host' } },

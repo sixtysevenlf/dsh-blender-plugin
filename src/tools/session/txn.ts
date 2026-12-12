@@ -23,11 +23,10 @@ export async function executeTxn(port: number, args: Record<string, unknown>): P
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'TXN ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '用 blender_session action=txn op=list 查看快照',
-    )
+    return toolError('backend_error', {
+      message: 'TXN ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '用 blender_session action=txn op=list 查看快照',
+    })
   return { text: formatTxn(op, asRecord(r.result)) }
 }
 

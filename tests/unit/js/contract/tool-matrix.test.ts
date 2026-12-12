@@ -264,7 +264,7 @@ describe('success：6 个工具的成功执行', () => {
 type ParamCheck = { args: Record<string, unknown>; throws?: RegExp; contains?: string[] }
 const PARAM_CASES: Array<[string, ParamCheck[]]> = [
   ['blender_session', [{ args: {}, throws: /action/ }]],
-  ['blender_op', [{ args: { action: 'nope' }, contains: ['blender_op action'] }]],
+  ['blender_op', [{ args: { action: 'nope' }, throws: /action/ }]],
   ['blender_py', [{ args: {}, contains: ['code'] }]],
   ['blender_see', [{ args: { view_size: '1024x1024' }, contains: ['view_size'] }]],
   [

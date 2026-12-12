@@ -26,10 +26,9 @@ export async function executeOpt(
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'OPT ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '核对 op 名称；blender_op action=opt op=help',
-    )
+    return toolError('backend_error', {
+      message: 'OPT ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '核对 op 名称；blender_op action=opt op=help',
+    })
   return { text: 'OPT ' + op + ' ' + JSON.stringify(r.result) }
 }

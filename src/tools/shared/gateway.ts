@@ -17,9 +17,8 @@ export async function ensureGateway(
   const ready = await supervisorFor(port).ensureReady()
   if (ready.ok) return null
   const failure = ready.failure
-  return toolError(
-    failure ? failure.code : code,
-    failure ? failure.root_cause : '后端不可用（127.0.0.1:' + String(port) + '）',
-    failure ? failure.fix : hint,
-  )
+  return toolError(failure ? failure.code : code, {
+    message: failure ? failure.root_cause : '后端不可用（127.0.0.1:' + String(port) + '）',
+    next_action: failure ? failure.fix : hint,
+  })
 }

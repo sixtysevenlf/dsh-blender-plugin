@@ -13,8 +13,8 @@
  *                              command matrix (25 registered commands + ping = 26 wire).
  *
  * Live source of truth compared against both matrices:
- *   - model tools: every vTool registration under src (the schema-diagnostic duplicate
- *     is not a model-facing tool and is skipped)
+ *   - model tools: every TOOL_NAME declaration under src (the schema-diagnostic
+ *     placeholder has none and is not a model-facing tool)
  *   - addon commands: blender/addon/dsh_blender_bridge/generated/commands.py (25 registered + ping
  *     = 26 wire) and lib/runtime/catalog/index.js COMMAND_CATALOG (25 model-facing entries)
  *   - plan ops: lib/runtime/catalog/index.js PLAN_CATALOG (one row per op entry)
@@ -200,13 +200,10 @@ async function loadCatalogs() {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) walkTools(full)
       else if (entry.name.endsWith('.ts')) {
-        const chunks = readFileSync(full, 'utf8').split('vTool({').slice(1)
-        for (const chunk of chunks) {
-          const match = chunk.match(/name:\s*'([^']+)'/)
-          if (!match) continue
-          if (chunk.slice(0, 3000).includes('仅诊断')) continue
+        // 3.3: each tool's schema.ts declares TOOL_NAME; the degraded diagnostic
+        // placeholder deliberately has no TOOL_NAME and stays out of the matrix.
+        for (const match of readFileSync(full, 'utf8').matchAll(/TOOL_NAME\s*=\s*'([^']+)'/g))
           toolNames.push(match[1])
-        }
       }
     }
   }

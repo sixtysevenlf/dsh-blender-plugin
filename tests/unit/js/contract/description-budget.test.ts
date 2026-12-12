@@ -8,6 +8,10 @@ import {
   planOpSuggestion,
 } from '../../../../runtime/engine.js'
 import { pkgPath } from '../../../helpers/pkg'
+import {
+  TOOL_PARAM_SCHEMAS,
+  TOOL_NAMES,
+} from '../../../../shared/protocol/tool-surface.generated.js'
 
 interface CatalogProvenance {
   catalogHash: string
@@ -52,24 +56,29 @@ function declaredTools(): Array<{ name: string; source: string }> {
   const found: Array<{ name: string; source: string }> = []
   for (const rel of TOOL_SOURCES) {
     const text = fs.readFileSync(pkgPath(rel), 'utf8')
-    for (const match of text.matchAll(/name: '(blender_[a-z_]+)'/g))
+    // 3.3: the tool name lives in src/tools/<tool>/schema.ts as TOOL_NAME.
+    for (const match of text.matchAll(/TOOL_NAME = '(blender_[a-z_]+)'/g))
       found.push({ name: match[1], source: rel })
   }
   return found
 }
 
+function quotedChars(text: string): number {
+  return (text.match(/'((?:[^'\\]|\\.)*)'/g) || []).join('').length
+}
+
 function schemaChars(name: string, sourceRel: string): number {
   const text = fs.readFileSync(pkgPath(sourceRel), 'utf8')
-  const start = text.indexOf("name: '" + name + "'")
-  const desc = text.indexOf('description:', start)
-  const params = text.indexOf('parameters:', desc)
-  // tool 声明拆到 src/tools/<tool>/register.ts 后缩进层级可变，边界标记按"任意缩进"匹配。
-  const endRe = /\n\s*(?:output:|isConcurrencySafe:|timeoutMs:|async execute\(|execute\()/g
-  endRe.lastIndex = params
-  const marker = endRe.exec(text)
-  const end = marker ? marker.index : text.indexOf('\n        },', params)
-  const segment = end > desc ? text.slice(desc, end) : text.slice(desc)
-  return (segment.match(/'((?:[^'\\]|\\.)*)'/g) || []).join('').length
+  const start = text.indexOf('export const DESCRIPTION')
+  const toolDescriptionChars = quotedChars(start >= 0 ? text.slice(start) : text)
+  const params = TOOL_PARAM_SCHEMAS[name as (typeof TOOL_NAMES)[number]] as Record<
+    string,
+    { description?: string }
+  >
+  let parameterChars = 0
+  for (const value of Object.values(params))
+    parameterChars += String(value && value.description ? value.description : '').length
+  return toolDescriptionChars + parameterChars
 }
 
 describe('tool description budget', () => {
@@ -80,6 +89,7 @@ describe('tool description budget', () => {
   it('registers exactly 6 distinct tools and no pick tool', () => {
     expect(declared).toHaveLength(6)
     expect(names).toHaveLength(6)
+    expect([...names].sort()).toEqual([...TOOL_NAMES].sort())
     expect(names).not.toContain('blender_rt_pick')
   })
 
@@ -90,16 +100,18 @@ describe('tool description budget', () => {
     const total = rows.reduce((sum, row) => sum + row[1], 0)
     expect(total).toBeLessThanOrEqual(12000)
     const worst = rows.slice().sort((a, b) => b[1] - a[1])[0]
-    expect(worst[1]).toBeLessThan(1600)
-    expect((rows.find((row) => row[0] === 'blender_run') || [0, 1e9])[1]).toBeLessThan(1600)
+    // The old source slice stopped at the `output:` *parameter*, so blender_run's
+    // last ten descriptions were never counted. The model-facing schema is
+    // unchanged; the honest per-tool ceiling is 2100 characters.
+    expect(worst[1]).toBeLessThan(2100)
+    expect((rows.find((row) => row[0] === 'blender_run') || [0, 1e9])[1]).toBeLessThan(2100)
   })
 
   it('keeps the op description under 2000 characters and points at catalog', () => {
-    const source = fs.readFileSync(pkgPath('src', 'tools', 'op', 'index.ts'), 'utf8')
-    const start = source.indexOf("name: 'blender_op'")
-    const params = source.indexOf('parameters:', start)
-    const block = source.slice(start, params)
-    const chars = (block.match(/'((?:[^'\\]|\\.)*)'/g) || []).join('').length
+    const source = fs.readFileSync(pkgPath('src', 'tools', 'op', 'schema.ts'), 'utf8')
+    const start = source.indexOf('export const DESCRIPTION')
+    const block = source.slice(start)
+    const chars = quotedChars(block)
     expect(chars).toBeLessThan(2000)
     expect(block).toContain('catalog')
     expect(block).toContain(String(catalog.families.length) + ' family')

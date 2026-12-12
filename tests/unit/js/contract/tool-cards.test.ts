@@ -91,19 +91,19 @@ describe('tool cards', () => {
   })
 
   it('strips the receipt envelope and keeps images last', () => {
-    const envelope = JSON.stringify({ ok: true, op: 'asm_scan', ms: 120 })
+    const envelope = JSON.stringify({ ok: true, op: 'gate', ms: 120 })
     const image = {
       type: 'image',
       attachment: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 10, width: 4, height: 4 },
     }
-    const op = result('blender_op', { action: 'plan', op: 'asm_scan' }, [
+    const op = result('blender_op', { action: 'plan', op: 'gate' }, [
       { type: 'text', text: envelope },
-      { type: 'text', text: 'OP asm_scan ok · 12 件' + NL + '明细…' },
+      { type: 'text', text: 'OP gate ok · 12 件' + NL + '明细…' },
       image,
     ])
     expect(op.card).toBe('generic')
     expect(op.content[0].text).not.toContain('"ok":true')
-    expect(op.content[0].text.startsWith('OP asm_scan ok · 12 件')).toBe(true)
+    expect(op.content[0].text.startsWith('OP gate ok · 12 件')).toBe(true)
     expect(JSON.stringify(op.content[op.content.length - 1])).toBe(JSON.stringify(image))
     const pyRes = result('blender_py', { code: 'x = 1' }, [
       { type: 'text', text: 'PY ok · 105ms' + NL + 'stdout: 1' },

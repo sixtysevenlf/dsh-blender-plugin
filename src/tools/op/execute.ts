@@ -77,11 +77,10 @@ export async function executeOp(
   if (action === 'plan') {
     const op = text(args.op) || 'status'
     if (argsLooksInvalid(args.args))
-      return toolError(
-        'invalid_params',
-        'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
-        'args 传 JSON 对象，例如 {"family":"audit"}',
-      )
+      return toolError('invalid_params', {
+        message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
+        next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
+      })
     const mode = opGateMode(op, dryRun(args.args), READ_ONLY)
     const routed = await gate(port, mode.needsSession, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
@@ -90,11 +89,10 @@ export async function executeOp(
   if (action === 'loop') {
     const target = text(args.target).trim() || 'gui'
     if (target !== 'gui' && target !== 'session')
-      return toolError(
-        'invalid_params',
-        'loop target 只能是 gui 或 session',
-        'target=session 走持久无头 worker',
-      )
+      return toolError('invalid_params', {
+        message: 'loop target 只能是 gui 或 session',
+        next_action: 'target=session 走持久无头 worker',
+      })
     const routed = await gate(port, target !== 'session', text(args.session_id).trim())
     if (!routed.ok) return routed.failure
     return executeLoop(port, args, routed)
@@ -109,9 +107,8 @@ export async function executeOp(
     if (!routed.ok) return routed.failure
     return executePreset(port, args, routed)
   }
-  return toolError(
-    'invalid_params',
-    '未知 blender_op action：' + action,
-    '可用 action：plan | loop | opt | preset | help',
-  )
+  return toolError('invalid_params', {
+    message: '未知 blender_op action：' + action,
+    next_action: '可用 action：plan | loop | opt | preset | help',
+  })
 }

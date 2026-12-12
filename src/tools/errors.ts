@@ -1,26 +1,25 @@
-/**
- * one error shape for the model-facing tool channel.
- *
- * A tool failure is not just a sentence: the model needs a stable code (so a
- * caller can branch), a clean message (no raw stack from Blender/host), a
- * next_action (so it can recover without another probing turn), and it must
- * survive the DSH lossless-JSON gate (vTool sanitizes every return value).
- */
 import { isRecord } from '../contracts/dynamic.js'
-import { availabilityFailure } from '../contracts/availability.js'
-import { FAILURE_CODES } from '#shared/protocol/failure-codes.generated.js'
-import type { AvailabilityFailure, AvailabilityStage } from '../contracts/availability.js'
+import { failure, isFailureCode } from '#shared/protocol/failure.js'
+import type { Failure, FailureCode } from '#shared/protocol/failure.js'
+import type { AvailabilityStage } from '../contracts/availability.js'
+
+/**
+ * Flat model-facing failure (flat failure envelope): the canonical Failure plus the human
+ * fields message/next_action and optional detail/root_cause/fix/fallback/evidence.
+ */
+export interface ToolFailureEnvelope extends Failure {
+  message: string
+  next_action: string
+  detail?: string
+  root_cause?: string
+  fix?: string
+  fallback?: { kind: string; summary: string }
+  evidence?: Record<string, unknown>
+}
 
 export interface ToolFailure {
   text: string
-  envelope: AvailabilityFailure & {
-    error: {
-      code: string
-      message: string
-      next_action: string
-      detail?: string
-    }
-  }
+  envelope: ToolFailureEnvelope
 }
 
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
@@ -61,43 +60,45 @@ export function errorLine(error: unknown): string {
   return redactSecrets(first).slice(0, 240)
 }
 
+export interface ToolErrorDetails {
+  message: string
+  next_action: string
+  detail?: string
+  root_cause?: string
+  fix?: string
+  fallback?: { kind: string; summary: string }
+  evidence?: Record<string, unknown>
+}
+
 /**
- * Build a lossless tool failure. text keeps the human/model channel readable;
- * envelope.error is the machine-readable channel used by the contract.
+ * Build a lossless tool failure from a registered code and semantic details.
+ * Only codes registered in contracts/source/errors.json are accepted; failure()
+ * rejects the rest. The envelope is flat (flat failure envelope).
  */
 export function toolError(
   code: string,
-  message: string,
-  nextAction: string,
-  detail?: unknown,
+  details: ToolErrorDetails,
   stage?: AvailabilityStage,
 ): ToolFailure {
-  const msg = redactSecrets(message).slice(0, 500)
+  if (!isFailureCode(code)) throw new Error('unregistered failure code: ' + String(code))
+  const msg = redactSecrets(details.message).slice(0, 500)
   const next =
-    String(nextAction || '').trim() ||
+    String(details.next_action || '').trim() ||
     'blender_session action=status / action=doctor 查看 Gateway 与环境'
-  const availability = availabilityFailure({
-    stage: stage || FAILURE_CODES[code as keyof typeof FAILURE_CODES]?.stage || 'config',
-    code,
-    rootCause: msg,
-    fix: next,
-    fallback: {
-      kind: 'unavailable',
-      summary: '该操作不可用；按 fix 处理后重试，不会自动降级到未验证的通道。',
-    },
-    evidence: { code },
-  })
-  const out: ToolFailure = {
+  const payload: Record<string, unknown> = {
+    message: msg,
+    next_action: next,
+    root_cause: details.root_cause ?? msg,
+    fix: details.fix ?? next,
+    evidence: { code, ...(details.evidence || {}) },
+  }
+  if (details.detail !== undefined && details.detail !== null && String(details.detail).trim()) {
+    payload.detail = redactSecrets(details.detail).slice(0, 400)
+  }
+  if (details.fallback) payload.fallback = details.fallback
+  const envelope = failure(code as FailureCode, payload, { stage }) as ToolFailureEnvelope
+  return {
     text: msg + '\ncode: ' + code + '\nnext_action: ' + next,
-    envelope: {
-      ...availability,
-      error: { code, message: msg, next_action: next },
-    },
+    envelope,
   }
-  if (detail !== undefined && detail !== null && String(detail).trim()) {
-    const safeDetail = redactSecrets(detail).slice(0, 400)
-    out.envelope.error.detail = safeDetail
-    out.envelope.evidence.detail = safeDetail
-  }
-  return out
 }

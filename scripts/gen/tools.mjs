@@ -34,7 +34,7 @@ function readJson(root, file) {
 function validate(config) {
   if (!config || typeof config !== 'object' || Array.isArray(config))
     fail('top level must be an object')
-  if (config.version !== 2) fail('version must be 2')
+  if (config.version !== 1) fail('version must be 1')
   if (!Array.isArray(config.tools) || config.tools.length === 0)
     fail('tools must be a non-empty array')
   if (!config.failure || typeof config.failure !== 'object')

@@ -33,11 +33,10 @@ async function loopViaSession(
     T.loop,
   )
   if (!st || st.ok !== true)
-    return toolError(
-      'backend_error',
-      'LOOP session 启动失败 · ' + text(st.error || st.raw || 'unknown'),
-      '先让宿主启动内部 worker（或改用 GUI 通道 target=gui）',
-    )
+    return toolError('backend_error', {
+      message: 'LOOP session 启动失败 · ' + text(st.error || st.raw || 'unknown'),
+      next_action: '先让宿主启动内部 worker（或改用 GUI 通道 target=gui）',
+    })
   const code = buildSessionCode(op, args)
   const r = await gatewayPost(
     port,
@@ -47,11 +46,10 @@ async function loopViaSession(
   )
   const rr = asRecord(r.result)
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      loopSessionError(op, nm, redactSecrets(text(r.error || rr.error || 'unknown'))),
-      '用 blender_op action=loop op=status 检查会话；必要时重新 op=start',
-    )
+    return toolError('backend_error', {
+      message: loopSessionError(op, nm, redactSecrets(text(r.error || rr.error || 'unknown'))),
+      next_action: '用 blender_op action=loop op=status 检查会话；必要时重新 op=start',
+    })
   return { text: loopSessionText(op, nm, rr.result || rr || r) }
 }
 
@@ -126,10 +124,9 @@ async function loopGui(
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'LOOP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '用 blender_op action=loop op=status 检查会话',
-    )
+    return toolError('backend_error', {
+      message: 'LOOP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '用 blender_op action=loop op=status 检查会话',
+    })
   return { text: loopResultText(op, r.result) }
 }

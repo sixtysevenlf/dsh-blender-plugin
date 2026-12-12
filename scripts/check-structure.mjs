@@ -78,7 +78,7 @@ const toolDecls = new Map() // name -> [files]
 function scanToolFile(file) {
   if (!fs.existsSync(file)) return
   const text = fs.readFileSync(file, 'utf8')
-  for (const m of text.matchAll(/name:\s*'(blender_[a-z_]+)'/g)) {
+  for (const m of text.matchAll(/(?:name:\s*|TOOL_NAME\s*=\s*)'(blender_[a-z_]+)'/g)) {
     const name = m[1]
     if (!toolDecls.has(name)) toolDecls.set(name, [])
     const list = toolDecls.get(name)
@@ -166,6 +166,7 @@ const TARGET_FILES = [
   'src/tools/index.ts',
   'src/tools/shared/session.ts',
   'src/tools/shared/gateway.ts',
+  'src/surfaces/core/render.ts',
   'src/tools/session/index.ts',
   'src/tools/session/execute.ts',
   'src/tools/session/presenter.ts',
@@ -197,6 +198,18 @@ const TARGET_FILES = [
   'src/tools/run/presenter.ts',
   'src/tools/inspect/index.ts',
   'src/tools/inspect/execute.ts',
+  'src/tools/inspect/present.ts',
+  'src/tools/inspect/schema.ts',
+  'src/tools/op/present.ts',
+  'src/tools/op/schema.ts',
+  'src/tools/py/present.ts',
+  'src/tools/py/schema.ts',
+  'src/tools/run/present.ts',
+  'src/tools/run/schema.ts',
+  'src/tools/see/present.ts',
+  'src/tools/see/schema.ts',
+  'src/tools/session/present.ts',
+  'src/tools/session/schema.ts',
   'src/tools/inspect/presenter.ts',
   'src/tui/index.ts',
   'src/tui/gateway.ts',

@@ -32,11 +32,10 @@ export async function executePreset(
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'PRESET ' + op + ' 失败 · ' + redactSecrets(text(r.error || r.raw || 'unknown')),
-      '核对 preset 数据与 op',
-    )
+    return toolError('backend_error', {
+      message: 'PRESET ' + op + ' 失败 · ' + redactSecrets(text(r.error || r.raw || 'unknown')),
+      next_action: '核对 preset 数据与 op',
+    })
   return { text: formatPreset(op, asRecord(r.result)) }
 }
 
@@ -63,11 +62,11 @@ function buildPresetArgs(
       a.data = JSON.parse(String(args.data))
     } catch (e: unknown) {
       return {
-        error: toolError(
-          'invalid_params',
-          'data 不是合法 JSON: ' + (e instanceof Error ? e.message.slice(0, 120) : 'unknown'),
-          '传 JSON 对象字符串，例如 data={"k":1}',
-        ),
+        error: toolError('invalid_params', {
+          message:
+            'data 不是合法 JSON: ' + (e instanceof Error ? e.message.slice(0, 120) : 'unknown'),
+          next_action: '传 JSON 对象字符串，例如 data={"k":1}',
+        }),
       }
     }
   }
