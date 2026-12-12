@@ -415,7 +415,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     backend.setHandler('POST /job', () => ({
       status: 200,
       headers: { 'content-type': 'application/json' },
-      body: Buffer.from(JSON.stringify({ ok: true, op: 'submit', job: QUEUED_JOB })),
+      body: Buffer.from(JSON.stringify({ ok: true, op: 'start', job: QUEUED_JOB })),
     }))
     const mark = backend.requests.length
     const out = await run('blender_run', {
@@ -427,7 +427,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN job-1 · render · queued')
     expect(out.text).toContain('next  blender_run action=wait id=job-1')
     const body = requestSince(mark, 'POST', '/job')?.body
-    expect(body).toMatchObject({ surface: 'queue', op: 'submit', kind: 'render' })
+    expect(body).toMatchObject({ op: 'start', kind: 'render' })
     backend.setHandler('POST /job')
   })
 
@@ -565,8 +565,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN')
     const body = requestSince(mark, 'POST', '/job')?.body
     expect(body).toMatchObject({
-      surface: 'queue',
-      op: 'submit',
+      op: 'start',
       kind: 'headless',
       outdir: '/tmp/out',
     })

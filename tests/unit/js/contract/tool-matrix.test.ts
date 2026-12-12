@@ -176,7 +176,7 @@ const SUCCESS_CASES: SuccessCase[] = [
     ['RUN list'],
     (_out, reqs) => {
       const req = reqs.find((r) => r.path === '/job')
-      expect(req?.body).toMatchObject({ surface: 'queue', op: 'list' })
+      expect(req?.body).toMatchObject({ op: 'list' })
     },
   ],
   [

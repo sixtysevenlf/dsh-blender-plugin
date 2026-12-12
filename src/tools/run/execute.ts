@@ -133,7 +133,7 @@ async function postQueue(
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   try {
-    return await gatewayPost(port, '/job', { surface: 'queue', ...payload }, timeoutMs)
+    return await gatewayPost(port, '/job', payload, timeoutMs)
   } catch (e: unknown) {
     return {
       ok: false,
@@ -150,7 +150,7 @@ export function submitPayload(args: Record<string, unknown>): Record<string, unk
   const kind = text(args.kind).trim()
   if (kind !== 'render' && kind !== 'headless')
     return 'submit 需要 kind=render|headless（render=声明式最终渲染；headless=跑脚本）'
-  const payload: Record<string, unknown> = { op: 'submit', kind }
+  const payload: Record<string, unknown> = { op: 'start', kind }
   if (present(args.priority)) payload.priority = Number(args.priority)
   if (kind === 'render') {
     if (present(args.script) || present(args.script_file))

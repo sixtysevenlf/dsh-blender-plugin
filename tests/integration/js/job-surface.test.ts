@@ -1,13 +1,7 @@
 /**
- * Baseline characterization: the two /job surfaces that exist before the
- * single-surface change.
- *
- *   - `surface: 'queue'` is served by `JobSurface` (submit/status/wait/collect/
- *     cancel/list/perf); it bypasses the lease gate when caller headers exist.
- *   - everything else falls back to `engine.job.*` (start/status/collect/kill/
- *     list/wait) and goes through the ordinary route gate.
- *
- * The assertions record the current receipt shapes, not a target shape.
+ * Single /job surface: the host sends start/cancel without a `surface` field.
+ * The runtime still normalizes legacy submit→start and kill→cancel until the
+ * alias removal lands; these assertions cover the host dialect only.
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -160,16 +154,16 @@ afterAll(() => {
   app.stop()
 })
 
-describe('queue surface (/job with surface: queue)', () => {
-  it('submit, status, list and cancel keep the current queue receipt shape', async () => {
+describe('/job start, status, list and cancel receipts', () => {
+  it('start, status, list and cancel keep the queue receipt shape', async () => {
     const submitted = await post(
       '/job',
-      { surface: 'queue', op: 'submit', kind: 'headless', script: 'print(1)' },
+      { op: 'start', kind: 'headless', script: 'print(1)' },
       main,
     )
     expect(submitted.status).toBe(200)
     expect(submitted.contentType).toBe('application/json; charset=utf-8')
-    expect(submitted.json).toMatchObject({ ok: true, op: 'submit' })
+    expect(submitted.json).toMatchObject({ ok: true, op: 'start' })
     expect(submitted.json.job).toMatchObject({
       id: 'job-surface-1',
       kind: 'headless',
@@ -183,19 +177,15 @@ describe('queue surface (/job with surface: queue)', () => {
       'running',
     ])
 
-    const status = await post('/job', { surface: 'queue', op: 'status', id: 'job-surface-1' }, main)
+    const status = await post('/job', { op: 'status', id: 'job-surface-1' }, main)
     expect(status.json).toMatchObject({ ok: true, op: 'status', job: { id: 'job-surface-1' } })
 
-    const list = await post('/job', { surface: 'queue', op: 'list' }, main)
+    const list = await post('/job', { op: 'list' }, main)
     expect(list.json.ok).toBe(true)
     expect(list.json.op).toBe('list')
     expect(list.json.jobs.map((j: { id: string }) => j.id)).toEqual(['job-surface-1'])
 
-    const canceled = await post(
-      '/job',
-      { surface: 'queue', op: 'cancel', id: 'job-surface-1' },
-      main,
-    )
+    const canceled = await post('/job', { op: 'cancel', id: 'job-surface-1' }, main)
     expect(canceled.json).toMatchObject({
       ok: true,
       op: 'cancel',
@@ -206,11 +196,7 @@ describe('queue surface (/job with surface: queue)', () => {
   })
 
   it('wait streams a terminal queue record as one ndjson line', async () => {
-    const waited = await post(
-      '/job',
-      { surface: 'queue', op: 'wait', id: 'job-surface-1', timeout_ms: 1000 },
-      main,
-    )
+    const waited = await post('/job', { op: 'wait', id: 'job-surface-1', timeout_ms: 1000 }, main)
     expect(waited.status).toBe(200)
     expect(waited.contentType).toBe('application/x-ndjson; charset=utf-8')
     expect(lastNdjson(waited.raw)).toMatchObject({
@@ -222,11 +208,7 @@ describe('queue surface (/job with surface: queue)', () => {
   })
 
   it('collect returns the queue job with capped logs', async () => {
-    const collected = await post(
-      '/job',
-      { surface: 'queue', op: 'collect', id: 'job-surface-1', tail: 10 },
-      main,
-    )
+    const collected = await post('/job', { op: 'collect', id: 'job-surface-1', tail: 10 }, main)
     expect(collected.json).toMatchObject({
       ok: true,
       op: 'collect',
@@ -234,14 +216,14 @@ describe('queue surface (/job with surface: queue)', () => {
     })
   })
 
-  it('requires caller headers on the queue surface', async () => {
-    const denied = await post('/job', { surface: 'queue', op: 'list' })
+  it('requires caller headers on the job surface', async () => {
+    const denied = await post('/job', { op: 'list' })
     expect(denied.status).toBe(409)
     expect(denied.json).toMatchObject({ ok: false, error: 'caller_identity_required' })
   })
 
-  it('reports an unknown queue op through queue_unknown_op', async () => {
-    const unknown = await post('/job', { surface: 'queue', op: 'nope' }, main)
+  it('reports an unknown job op through queue_unknown_op', async () => {
+    const unknown = await post('/job', { op: 'nope' }, main)
     expect(unknown.status).toBe(200)
     expect(unknown.json).toMatchObject({ ok: false, op: 'nope', code: 'queue_unknown_op' })
   })
