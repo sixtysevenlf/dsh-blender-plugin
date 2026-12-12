@@ -225,7 +225,7 @@ function vDiagnosticTool(spec: DiagnosticToolSpec): ToolDefinition
 
 新增 `esbuild` devDependency（版本以 lockfile 为准），`scripts/build-client.mjs` 改为：
 
-- 入口 `src/surfaces/web/index.ts`，`bundle: true`、`format: 'cjs'`、`platform: 'browser'`、`external: ['react']`、`sourcemap: true`。`src/surfaces/web` 按 `index.ts` + `data.ts` + `presence.ts` + `settings.ts`（可选 `context.ts` 只放共享类型）组织：`index.ts` 只做 `apply`/`inject`/`__selftest` 与 React/ctx/rpc 注入，`data.ts` 只放浏览器 transport、backend/selection/draft 数据逻辑，`presence.ts` 承接 Presence 面板与 selection bridge，`settings.ts` 承接配置卡、virtual-gui 与 DNN UI；slice MUST NOT 反向 import `index.ts`。
+- 入口 `src/surfaces/web/index.ts`，`bundle: true`、`format: 'cjs'`、`platform: 'browser'`、`external: ['react']`、`sourcemap: true`。`src/surfaces/web` 按 `index.ts` + `context.ts` + `data.ts` + `presence.ts` + `settings/` 目录组织：`index.ts` 只做 `apply`/`inject`/`__selftest` 与 React/ctx/rpc 注入，`data.ts` 只放浏览器 transport、backend/selection/draft 数据逻辑，`presence.ts` 承接 Presence 面板与 selection bridge，`settings/index.ts` 只做组装，`settings/config.ts`/`settings/config-page.ts` 承接配置卡/页，`settings/dnn.ts`/`settings/dnn-modals.ts` 承接 DNN UI。每个切出的文件 MUST ≤600 行；超过时继续拆 `data/transport.ts`/`data/selection.ts` 或 `settings/*.ts`，不得提高 `check-structure` 的 600 上限或登记 per-file waiver。slice MUST NOT 反向 import `index.ts`。
 - 用 banner/footer 包住 `window.__ModuleLoader__.load({ id: 'dsh-blender-plugin', factory: (require) => { var module = { exports: {} }; var exports = module.exports; ... return module.exports } })`。
 - 构建后校验 bundle 内没有 `node:` / 顶层 await / ESM export，并检查 factory 只被调用一次。
 
