@@ -17,9 +17,15 @@ import {
 
 const ROOT = path.resolve(__dirname, '../../../..')
 
-function sourceTools(): { tools: Array<{ name: string; actions: string[] }> } {
+function sourceTools(): {
+  tools: Array<{
+    name: string
+    actions: string[]
+    opSubactions?: Record<string, string[]>
+  }>
+} {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts/source/tools.json'), 'utf8')) as {
-    tools: Array<{ name: string; actions: string[] }>
+    tools: Array<{ name: string; actions: string[]; opSubactions?: Record<string, string[]> }>
   }
 }
 
@@ -72,15 +78,25 @@ describe('generated tool surface', () => {
     }
   })
 
-  it('takes the op enum from the 239 catalog opOrder entries', () => {
+  it('unions the 239 catalog ops with the declared loop/opt/preset subactions', () => {
     const ops = catalogOps()
     expect(ops).toHaveLength(239)
+    const opTool = sourceTools().tools.find((tool) => tool.name === 'blender_op')!
+    const subactions = Object.values(opTool.opSubactions ?? {}).flat()
+    expect(subactions.length).toBeGreaterThan(0)
+    const expected = [...new Set([...ops, ...subactions])]
     const param = TOOL_PARAM_SCHEMAS.blender_op as {
       op?: { enum?: readonly string[] }
     }
-    expect(param.op?.enum).toEqual(ops)
-    expect(new Set(param.op?.enum).size).toBe(new Set(ops).size)
-    expect(param.op?.enum).not.toContain('definitely_not_an_op')
+    const enumOps = [...(param.op?.enum ?? [])]
+    expect(enumOps).toEqual(expected)
+    expect(enumOps.length).toBe(expected.length)
+    // Every catalog op is present; the only extra names are the declared subactions.
+    const catalogSet = new Set(ops)
+    const extra = enumOps.filter((op) => !catalogSet.has(op))
+    expect(new Set(extra)).toEqual(new Set(subactions.filter((op) => !catalogSet.has(op))))
+    expect(enumOps).not.toContain('asm_scan')
+    expect(enumOps).not.toContain('definitely_not_an_op')
   })
 
   it('accepts a PlanReceipt only on blender_op success', () => {

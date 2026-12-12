@@ -54,6 +54,21 @@ function validate(config) {
       if (actions.has(action)) fail(at + ': duplicate action ' + action)
       actions.add(action)
     }
+    if (tool.opSubactions !== undefined) {
+      if (typeof tool.opSubactions !== 'object' || Array.isArray(tool.opSubactions))
+        fail(at + ': opSubactions must be an object')
+      for (const key of Object.keys(tool.opSubactions)) {
+        if (key !== 'loop' && key !== 'opt' && key !== 'preset')
+          fail(at + ': opSubactions only allows loop/opt/preset, got ' + key)
+        const values = tool.opSubactions[key]
+        if (!Array.isArray(values) || values.length === 0)
+          fail(at + ': opSubactions.' + key + ' must be a non-empty array')
+        for (const op of values) {
+          if (typeof op !== 'string' || !op)
+            fail(at + ': opSubactions.' + key + ' entries must be non-empty strings')
+        }
+      }
+    }
     if (!tool.parameters || typeof tool.parameters !== 'object' || Array.isArray(tool.parameters))
       fail(at + ': parameters must be an object')
     if (!tool.output || typeof tool.output !== 'object' || Array.isArray(tool.output))
@@ -89,6 +104,15 @@ function catalogOps(root) {
   return ops
 }
 
+/** catalog 239 (plan source) union the fixed loop/opt/preset subactions. */
+function opEnum(tool, ops) {
+  const union = [...new Set(ops)]
+  for (const values of Object.values(tool.opSubactions || {})) {
+    for (const op of values) if (!union.includes(op)) union.push(op)
+  }
+  return union
+}
+
 function errorCodes(root) {
   const { config } = readJson(root, ERRORS)
   const codes = (config.codes || []).map((entry) => entry.code)
@@ -105,7 +129,10 @@ function renderCode(config, hash, ops, codes) {
   for (const tool of config.tools) {
     const toolParams = JSON.parse(JSON.stringify(tool.parameters))
     if (tool.actions.length > 0) {
-      const action = toolParams.action && typeof toolParams.action === 'object' ? toolParams.action : { type: 'string' }
+      const action =
+        toolParams.action && typeof toolParams.action === 'object'
+          ? toolParams.action
+          : { type: 'string' }
       action.enum = tool.actions
       toolParams.action = action
     } else {
@@ -113,7 +140,7 @@ function renderCode(config, hash, ops, codes) {
     }
     if (tool.name === 'blender_op') {
       if (!toolParams.op) fail('blender_op must declare an op parameter')
-      toolParams.op.enum = ops
+      toolParams.op.enum = opEnum(tool, ops)
     }
     params[tool.name] = toolParams
     outputs[tool.name] = { oneOf: [tool.output.success, failureSchema(config, codes)] }

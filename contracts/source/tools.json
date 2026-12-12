@@ -122,13 +122,12 @@
     },
     {
       "name": "blender_op",
-      "actions": [
-        "plan",
-        "loop",
-        "opt",
-        "preset",
-        "help"
-      ],
+      "actions": ["plan", "loop", "opt", "preset", "help"],
+      "opSubactions": {
+        "loop": ["start", "status", "stop", "board", "export", "bench", "help"],
+        "opt": ["analyze", "join", "help"],
+        "preset": ["list", "get", "apply", "save", "delete", "export", "import", "help"]
+      },
       "parameters": {
         "action": {
           "type": "string",
@@ -476,17 +475,7 @@
     },
     {
       "name": "blender_run",
-      "actions": [
-        "submit",
-        "status",
-        "wait",
-        "collect",
-        "cancel",
-        "list",
-        "perf",
-        "tune",
-        "help"
-      ],
+      "actions": ["submit", "status", "wait", "collect", "cancel", "list", "perf", "tune", "help"],
       "parameters": {
         "action": {
           "type": "string",
