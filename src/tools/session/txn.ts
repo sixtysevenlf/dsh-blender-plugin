@@ -1,18 +1,18 @@
 /** txn 执行层：参数收敛 → POST /txn → 文本渲染。 */
 import { T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, leasedText } from '../../host/http.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
 import { formatTxn } from './txn-response.js'
 
 export async function executeTxn(port: number, args: Record<string, unknown>): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      '先让用户打开 Blender 并连接（blender_session action=attach），再重试。',
-    )
+  const unavailable = await ensureGateway(
+    port,
+    'backend_unreachable',
+    '先让用户打开 Blender 并连接（blender_session action=attach），再重试。',
+  )
+  if (unavailable) return unavailable
   const op = text(args.op) || 'list'
   const a = buildTxnArgs(args)
   const body: Record<string, unknown> = { op: op, args: a, write_scope: 'exclusive' }

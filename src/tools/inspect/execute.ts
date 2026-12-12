@@ -6,7 +6,7 @@
  */
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendJson, backendPost, jsonPayload, leasedText } from '../../host/http.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
@@ -140,12 +140,8 @@ export async function executeInspect(
   port: number,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const command = text(args.command).trim() || 'help'
   if (command === 'help') {
     const got = await fetchRows(port)

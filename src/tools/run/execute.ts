@@ -7,7 +7,7 @@
 import { BACKEND_HINT, T } from '../../constants.js'
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import { text } from '../../contracts/dynamic.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, jsonPayload } from '../../host/http.js'
 import { toolError } from '../errors.js'
 import {
@@ -194,12 +194,8 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
       '未知 blender_run action：' + action,
       '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
     )
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   if (action === 'tune') return tune(port, args)
 
   if (action === 'submit') {

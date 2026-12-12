@@ -1,6 +1,6 @@
 /** loop 执行层：GUI timers 通道与无头 worker session 通道。 */
-import { BACKEND_HINT, T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { T } from '../../constants.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, leasedText } from '../../host/http.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
@@ -11,12 +11,8 @@ export async function executeLoop(
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port)
+  if (unavailable) return unavailable
   const op = text(args.op) || 'status'
   const target = text(args.target) || 'gui'
   if (target === 'session') return loopViaSession(port, args, op)

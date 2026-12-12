@@ -98,6 +98,7 @@ export default defineConfig([
         { pattern: 'src/index.ts', category: 'entry' },
         { pattern: 'src/constants.ts', category: 'constants' },
         { pattern: 'src/plugin*.ts', category: 'plugin' },
+        { pattern: 'src/supervisor.ts', category: 'supervisor' },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -119,7 +120,11 @@ export default defineConfig([
             {
               from: { element: { type: 'tools' } },
               allow: {
-                to: { element: { types: ['constants', 'contracts', 'host', 'ui', 'utils'] } },
+                to: {
+                  element: {
+                    types: ['constants', 'contracts', 'host', 'supervisor', 'ui', 'utils'],
+                  },
+                },
               },
             },
             {
@@ -130,7 +135,9 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'host' } },
-              allow: { to: { element: { types: ['constants', 'contracts', 'tui'] } } },
+              allow: {
+                to: { element: { types: ['constants', 'contracts', 'supervisor', 'tui'] } },
+              },
             },
             {
               from: { element: { type: 'contracts' } },
@@ -162,6 +169,7 @@ export default defineConfig([
                       'contracts',
                       'headless',
                       'host',
+                      'supervisor',
                       'tools',
                       'tui',
                       'ui',
@@ -193,6 +201,28 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'contracts' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { file: { categories: 'supervisor' } },
+              allow: {
+                to: { element: { types: ['contracts', 'host'] } },
+              },
+            },
+            {
+              from: { file: { categories: 'supervisor' } },
               allow: { to: { file: { categories: 'constants' } } },
             },
           ],

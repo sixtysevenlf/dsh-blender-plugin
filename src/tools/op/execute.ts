@@ -5,10 +5,9 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
-import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { jsonPayload } from '../../host/http.js'
 import { toolError } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
@@ -73,12 +72,8 @@ export async function executeOp(
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') return { text: opHelp() }
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   if (action === 'plan') {
     const op = text(args.op) || 'status'
     if (argsLooksInvalid(args.args))

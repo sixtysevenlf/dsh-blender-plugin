@@ -163,6 +163,7 @@ const TARGET_FILES = [
   'src/host/skill.ts',
   'src/tools/index.ts',
   'src/tools/shared/session.ts',
+  'src/tools/shared/gateway.ts',
   'src/tools/session/index.ts',
   'src/tools/session/execute.ts',
   'src/tools/session/presenter.ts',

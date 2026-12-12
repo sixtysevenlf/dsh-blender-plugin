@@ -1,6 +1,6 @@
 /** blender_op action=plan：catalog 契约算子执行（会话门由 dispatcher 先做）。 */
-import { BACKEND_HINT, T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { T } from '../../constants.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, jsonPayload, leasedText } from '../../host/http.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
@@ -39,12 +39,8 @@ export async function executePlan(
   argsIn: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const op = text(argsIn.op) || 'status'
   const payload = jsonPayload(argsIn.args)
   if (

@@ -25,13 +25,13 @@ const addonSource = readTree(pkgPath('blender', 'addon', 'dsh_blender_bridge'), 
 const gatewayLifecycleSource = readTree(pkgPath('runtime', 'gateway'), '.ts')
 
 describe('lifecycle source contract', () => {
-  it('keeps the watchdog cadence and two-miss threshold without a global lease renewal', () => {
-    expect(indexSource).toContain('setInterval')
-    expect(indexSource).toContain('15000')
-    expect(indexSource).toContain('probeMisses >= 2')
+  it('hands Gateway readiness and stop to the host supervisor', () => {
+    // The watchdog cadence, two-miss threshold and SIGKILL escalation moved to
+    // supervisor.test.ts; plugin lifecycle only delegates readiness and stop.
+    expect(indexSource).toContain('supervisorFor')
+    expect(indexSource).toContain('ensureReady')
+    expect(indexSource).toContain('stop()')
     expect(indexSource).not.toContain('renewOnly')
-    expect(indexSource).toContain('SIGKILL')
-    expect(indexSource).toContain('backend')
   })
 
   it('reaps idle workers after the 15 minute default', () => {

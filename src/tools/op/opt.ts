@@ -1,6 +1,6 @@
 /** blender_op action=opt：对象精简（analyze / join），会话门由 dispatcher 先做。 */
-import { BACKEND_HINT, T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { T } from '../../constants.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, jsonPayload, leasedText } from '../../host/http.js'
 import { text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
@@ -10,12 +10,8 @@ export async function executeOpt(
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const op = text(args.op) || 'analyze'
   const oargs = jsonPayload(args.args)
   const body: Record<string, unknown> = {

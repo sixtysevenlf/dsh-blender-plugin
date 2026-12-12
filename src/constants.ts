@@ -40,6 +40,11 @@ export function resolveGatewayPath(
 export const GATEWAY_PATH = resolveGatewayPath()
 export const HOSTNAME = '127.0.0.1'
 
+/** Single URL rule for the host-side Gateway (supervisor endpoint + gateway-client). */
+export function baseUrlForPort(port: number): string {
+  return 'http://' + HOSTNAME + ':' + String(port)
+}
+
 /** 后端未就绪时的统一提示（不假设任何本机路径） */
 export const BACKEND_HINT =
   '先确认 Blender 在运行且本仓 addon（DSH Blender Bridge v2.0+）已连接 Gateway；Gateway 由宿主管理，重启 DSH 插件即可。' +

@@ -1,6 +1,6 @@
 /** preset 执行层：参数收敛（含 data JSON 解析）→ POST /preset → 文本渲染。 */
 import { T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, leasedText } from '../../host/http.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
@@ -11,12 +11,12 @@ export async function executePreset(
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      '确认 DSH Gateway 在运行（宿主自动启动），再重试；Gateway 只有一份，不要另起后端。',
-    )
+  const unavailable = await ensureGateway(
+    port,
+    'backend_unreachable',
+    '确认 DSH Gateway 在运行（宿主自动启动），再重试；Gateway 只有一份，不要另起后端。',
+  )
+  if (unavailable) return unavailable
   const op = text(args.op) || 'list'
   const built = buildPresetArgs(args)
   if ('error' in built) return built.error

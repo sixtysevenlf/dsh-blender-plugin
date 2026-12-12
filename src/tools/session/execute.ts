@@ -5,7 +5,7 @@
  */
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
-import { ensureBackend, getLastBackendFailure } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { virtualGuiAllowed } from '../../host/virtual-gui-permission.js'
 import { backendJson } from '../../host/http.js'
 import { toolError } from '../errors.js'
@@ -172,15 +172,8 @@ export async function executeSession(
   // 宿主级许可门：默认拒绝，且先于后端探测/拉起 Gateway。
   if (action === 'start' && !virtualGuiAllowed()) return notAllowed()
   if (action === 'help') return { text: sessionHelp() }
-  if (!(await ensureBackend(port))) {
-    const failure = getLastBackendFailure()
-    if (failure) return toolError(failure.code, failure.root_cause, failure.fix)
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
-  }
+  const unavailable = await ensureGateway(port)
+  if (unavailable) return unavailable
   if (action === 'txn') return executeTxn(port, args)
   if (action === 'status') return statusOf(port)
   if (action === 'doctor') return doctorOf(port)

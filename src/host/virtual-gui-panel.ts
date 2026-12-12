@@ -8,7 +8,7 @@
  * 这是宿主进程能力，不是模型工具：只有 DSH 认证的 owner peer 可以调用。
  */
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
-import { ensureBackend, getLastBackendFailure } from './backend/index.js'
+import { supervisorFor } from '../supervisor.js'
 import { backendJson } from './http.js'
 import { runHostInstall } from '../tui/install.js'
 import type { HostInstallPlan } from '../tui/install.js'
@@ -31,7 +31,8 @@ export interface VirtualGuiInstallView {
 }
 
 export interface VirtualGuiPanelDeps {
-  ensureBackend?: (port: number) => Promise<boolean>
+  /** Test seam: the host supervisor's readiness check, already bound to the port. */
+  ensureReady?: () => Promise<boolean>
   doctor?: (port: number) => Promise<Record<string, unknown>>
   startInstall?: (plan: HostInstallPlan) => VirtualGuiInstallView
 }
@@ -183,16 +184,17 @@ async function readCapabilities(
   port: number,
   deps: VirtualGuiPanelDeps,
 ): Promise<{ capability: Record<string, unknown>; plans: HostInstallPlan[] } | PanelFailure> {
-  const ensure = deps.ensureBackend || ensureBackend
+  const supervisor = supervisorFor(port)
+  const ensure = deps.ensureReady || (() => supervisor.ensureReady().then((result) => result.ok))
   const doctor = deps.doctor || defaultDoctor
   let reachable: boolean
   try {
-    reachable = await ensure(port)
+    reachable = await ensure()
   } catch {
     reachable = false
   }
   if (!reachable) {
-    const ownerFailure = getLastBackendFailure()
+    const ownerFailure = supervisor.lastFailure()
     if (ownerFailure) {
       return failure(ownerFailure.code, ownerFailure.root_cause + ' ' + ownerFailure.fix, {
         failure: ownerFailure,

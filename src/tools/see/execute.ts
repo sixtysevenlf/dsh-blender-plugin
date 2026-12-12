@@ -5,10 +5,8 @@
  * 1:1、4:3、16:9；camera 只 frame；sequence 只 viewport/custom 且不执行 code、
  * 不改场景、失败不回落 worker。headless 渲染归 blender_run(kind=render)。
  */
-import { BACKEND_HINT } from '../../constants.js'
 import type { HostContext } from '../../host/context.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { toolError } from '../errors.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { sessionIdOf } from '../shared/session.js'
 import { captureCamera, captureFull, captureView } from './capture.js'
 import { executeSequence } from './sequence.js'
@@ -57,12 +55,8 @@ export async function executeSee(
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const plan = validate(args)
   if ('text' in plan && 'envelope' in plan) return plan
   const instanceId = String(session.instanceId || '')

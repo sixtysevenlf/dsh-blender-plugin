@@ -32,7 +32,7 @@ export function childAlive(): boolean {
   return !!(child && child.exitCode === null && child.signalCode === null && child.pid)
 }
 
-export function spawnChild(port: number): string {
+export function spawnGatewayChild(port: number): ChildProcess {
   // issue #51（win32 宿主）：三处都必须显式给，不能靠环境继承。
   //   ① ELECTRON_RUN_AS_NODE：host 跑在 Electron 里时 process.execPath 是 **GUI 可执行体**，
   //      不带这个变量会另起一个 GUI 实例（或直接被单实例锁吞掉），而不是 node 子进程；
@@ -70,7 +70,51 @@ export function spawnChild(port: number): string {
   spawned.on('exit', () => {
     if (child === spawned) child = null
   })
+  return spawned
+}
+
+/** Spawn the Gateway parent and keep the historical string receipt. */
+export function spawnChild(port: number): string {
+  const spawned = spawnGatewayChild(port)
   return 'spawned pid=' + String(spawned.pid)
+}
+
+/** Minimal handle needed to stop a Gateway tree and wait for its exit. */
+export interface KillableGateway {
+  readonly pid?: number
+  readonly exitCode: number | null
+  readonly signalCode: NodeJS.Signals | null
+  once(event: 'exit', listener: (...args: unknown[]) => void): unknown
+}
+
+const KILL_WAIT_MS = 2000
+
+function signalPid(pid: number, signal: NodeJS.Signals): void {
+  try {
+    if (process.platform === 'win32') winKillPids([pid])
+    else process.kill(pid, signal)
+  } catch {
+    /* 已经没了 */
+  }
+}
+
+/**
+ * Stop one Gateway parent (SIGTERM, bounded wait, SIGKILL escalation) and wait for
+ * its exit event. Windows uses the image/port-safe winKillPids path.
+ */
+export async function killGatewayTree(child: KillableGateway): Promise<void> {
+  const pid = child.pid
+  if (!pid || child.exitCode !== null || child.signalCode !== null) return
+  const exited = new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, KILL_WAIT_MS)
+    child.once('exit', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+  signalPid(pid, 'SIGTERM')
+  await exited
+  if (child.exitCode === null && child.signalCode === null) signalPid(pid, 'SIGKILL')
 }
 
 /** stale-handle 分支：句柄在、端口不通 → 按平台停掉不可信的旧句柄并返回其 pid。 */

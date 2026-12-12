@@ -94,7 +94,7 @@ describe('virtual-gui host install panel', () => {
 
   it('returns permission, capability and install plans to the owner', async () => {
     const out = await handleVirtualGuiPanel({ op: 'status' }, OWNER, 39877, PERMISSION, {
-      ensureBackend: async () => true,
+      ensureReady: async () => true,
       doctor: doctorWith([plan()]),
     })
     expect(out.ok).toBe(true)
@@ -109,7 +109,7 @@ describe('virtual-gui host install panel', () => {
 
   it('rejects a non-owner peer before touching the Gateway', async () => {
     const out = await handleVirtualGuiPanel({ op: 'status' }, GUEST, 39877, PERMISSION, {
-      ensureBackend: async () => true,
+      ensureReady: async () => true,
       doctor: doctorWith([plan()]),
     })
     expect(out.ok).toBe(false)
@@ -131,7 +131,7 @@ describe('virtual-gui host install panel', () => {
       OWNER,
       39877,
       PERMISSION,
-      { ensureBackend: async () => true, doctor: doctorWith([manual]) },
+      { ensureReady: async () => true, doctor: doctorWith([manual]) },
     )
     expect(out.ok).toBe(false)
     if (out.ok) return
@@ -146,7 +146,7 @@ describe('virtual-gui host install panel', () => {
   it('starts a supported plan and rejects a second concurrent install', async () => {
     let starts = 0
     const deps = {
-      ensureBackend: async () => true,
+      ensureReady: async () => true,
       doctor: doctorWith([plan()]),
       startInstall: (next: HostInstallPlan) => {
         starts += 1
@@ -180,7 +180,7 @@ describe('virtual-gui host install panel', () => {
       OWNER,
       39877,
       PERMISSION,
-      { ensureBackend: async () => true, doctor: doctorWith([plan()]) },
+      { ensureReady: async () => true, doctor: doctorWith([plan()]) },
     )
     expect(unknown.ok).toBe(false)
     if (!unknown.ok) expect(unknown.error.code).toBe('plan_not_found')

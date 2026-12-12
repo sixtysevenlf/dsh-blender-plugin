@@ -1,6 +1,5 @@
 /** blender_py：在 ready 的 GUI 会话里执行 agent 写的 Python（GET /act 路径）。 */
-import { BACKEND_HINT } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { backendPost, fetchFrame, leasedText } from '../../host/http.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
@@ -20,12 +19,8 @@ export async function executePy(
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const code = String(args.code || '')
   const file = args.file ? String(args.file) : null
   if (!code && !file)
