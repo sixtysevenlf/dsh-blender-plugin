@@ -53,7 +53,7 @@
 
 ## 3. Web、TUI 与 DNN
 
-- [ ] 3.1 把 client 的纯 DNN/格式化/状态选择函数抽到 `src/surfaces/core/` 和 `src/features/dnn/` 的 TS 模块，并让 `tests/unit/js/client-dnn.test.ts` 直接 import 这些模块；不移动 DOM/loader 代码，不切换构建。client DNN 纯函数放 `src/features/dnn/client.ts`，不 import Node API。
+- [x] 3.1 把 client 的纯 DNN/格式化/状态选择函数抽到 `src/surfaces/core/` 和 `src/features/dnn/` 的 TS 模块，并让 `tests/unit/js/client-dnn.test.ts` 直接 import 这些模块；不移动 DOM/loader 代码，不切换构建。client DNN 纯函数放 `src/features/dnn/client.ts`，不 import Node API。
   Scope: src/surfaces/core/**, src/features/dnn/**, src/client/index.js, eslint.config.mjs, tests/unit/js/client-dnn.test.ts
   Out: no build script change; no deletion of src/client/index.js yet
   Verify: `tests/unit/js/client-dnn.test.ts` imports TS modules and no longer reads `src/client/index.js`; `npx vitest run tests/unit/js/client-dnn.test.ts` exits 0; `node scripts/checks/test-layers.mjs --check` no longer reports the client-dnn entry; `npm run gate -- --only lint` exits 0 with the new elements registered.

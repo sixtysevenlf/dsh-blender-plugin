@@ -13,16 +13,6 @@
     },
     {
       "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/js/client-dnn.test.ts",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads src/client/index.js",
-      "lines": [6]
-    },
-    {
-      "kind": "layer",
       "layer": "contract",
       "file": "tests/unit/js/contract/behavior-matrix.test.ts",
       "rule": "contract/no-gate-spawn",
