@@ -225,7 +225,7 @@ function vDiagnosticTool(spec: DiagnosticToolSpec): ToolDefinition
 
 新增 `esbuild` devDependency（版本以 lockfile 为准），`scripts/build-client.mjs` 改为：
 
-- 入口 `src/surfaces/web/index.ts`，`bundle: true`、`format: 'cjs'`、`platform: 'browser'`、`external: ['react']`、`sourcemap: true`。
+- 入口 `src/surfaces/web/index.ts`，`bundle: true`、`format: 'cjs'`、`platform: 'browser'`、`external: ['react']`、`sourcemap: true`。`src/surfaces/web` 按 `index.ts` + `data.ts` + `presence.ts` + `settings.ts`（可选 `context.ts` 只放共享类型）组织：`index.ts` 只做 `apply`/`inject`/`__selftest` 与 React/ctx/rpc 注入，`data.ts` 只放浏览器 transport、backend/selection/draft 数据逻辑，`presence.ts` 承接 Presence 面板与 selection bridge，`settings.ts` 承接配置卡、virtual-gui 与 DNN UI；slice MUST NOT 反向 import `index.ts`。
 - 用 banner/footer 包住 `window.__ModuleLoader__.load({ id: 'dsh-blender-plugin', factory: (require) => { var module = { exports: {} }; var exports = module.exports; ... return module.exports } })`。
 - 构建后校验 bundle 内没有 `node:` / 顶层 await / ESM export，并检查 factory 只被调用一次。
 
@@ -339,6 +339,7 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 - **Web bundle 行为回归** → 保留旧 `lib/client.js` 直到 client bundle 的 vm 测试（`build-check` / `unit` / `contract`）和 DSH 实际加载都通过；新旧 bundle 用同一组 apply/inject/__selftest 断言，不靠人工目测。
 - **web TS 绕过 host typecheck** → `tsconfig.web.json` 单独检查 DOM/React，host tsconfig 排除 web；`check-build` 两条都跑，避免用 `skipLibCheck` 或 `any` 混过。
 - **工具 schema 生成物与手写参数漂移** → `tools.json` 是唯一源，生成器在 build 时重写并 `--check`；6 个工具的参数对象不再手写。
+- **description-budget 1600→2100** → 只作为度量修正：旧源码切片漏计 `blender_run` 后 10 个参数描述；新度量按生成的 `TOOL_PARAM_SCHEMAS` 统计，总预算仍 12000，模型面描述内容不变；2100 不是可继续上调的通用预算。
 - **239 vs 353 误用** → 生成器把 catalog 的 239 条与 `tools.json` 声明的 `loop`/`opt`/`preset` 子动作合并用于 `blender_op.op`；contract test 断言 239 条全部存在、子动作集合完整、`ops.json` 其他 122 条不出现，并断言工具 action 只含 `tools.json` 的值；review 时检查 `ops.json` 未被 import 到工具层。
 - **esbuild 新依赖/离线安装** → 只加 devDependency，锁进 lockfile；CI 的 `npm ci` 已缓存/联网；不用 postinstall 下载二进制。
 - **allowlist 漏资产** → install smoke 检查 zip/worker/lock/GPU-DIY/vendor，package-contract 检查路径集合；两个检查都失败关闭。
@@ -359,7 +360,7 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 2. **S1 supervisor**：先加并发/归属/清理测试，再把 13 个 ensure 点迁到 `src/supervisor.ts`；supervisor 通过注入的 `healthProbe` 判活，此时可接旧 `probeHealth` 作为临时实现，但 S2 必须删除该 helper，最终只有 `gateway-client.health`；旧的 ensure/restart 导出删除。回滚：恢复 `src/host/backend` 导出与调用点。
 3. **S2 gateway-client**：加 JSON/NDJSON/非 2xx/abort 测试，迁移工具、TUI、DNN、lifecycle；删除旧 HTTP primitive。回滚：恢复 `src/host/http.ts` / `src/tui/http.ts` 的调用。
 4. **S3 tool schema**：扩 `tools.json`、单文件生成器、`vTool<N>`；先让 6 个工具用生成 schema 但保留旧 execute，`output.schema` 由 DSH registry 校验；再拆 `schema/execute/present`。回滚：生成物和 `vTool` 回到 alpha.1 签名。
-5. **S4 tool split**：按工具逐个拆 `schema/execute/present`，每个工具一个 commit；`ANY_SCHEMA`/`renderOne` 删除。回滚：单个工具的旧 `index.ts`。
+5. **S4 tool split**：按工具逐个拆 `schema/execute/present`，2.3 可以是一个可编译的原子 commit；若拆分，每个中间 commit MUST 可构建。`ANY_SCHEMA`/`renderOne` 删除。回滚：单个工具的旧 `index.ts`。
 6. **S5 web/DNN**：先加 `tsconfig.web.json` 和 web typecheck，再抽 core/DNN 纯函数并让测试直接 import，再上 esbuild 构建，最后迁 client；旧 bundle 保留到 vm + DSH 加载通过。回滚：旧 `src/client/index.js` 和手写拷贝脚本。
 7. **S6 package/smoke**：先改 allowlist 和 pack test，再改 smoke 从仓库 dev 路径加载 `tests/helpers/fake-ws-addon.mjs`（helper 不移动、不进包），最后加 gate 行。回滚：恢复 `files` 与旧 smoke；已发布的 tarball 不回滚，只前向修复。
 8. **S7 C cleanup**：先改 host 到 start/cancel 并删 surface 回显，再删 alias/inputOp，最后删 importer/marker；workDir 复制测试先绿。回滚：单个 commit revert；marker 数据不回滚。
