@@ -31,7 +31,7 @@
 
 ## 2. 工具边界类型化
 
-- [ ] 2.1 先写工具边界的失败测试：未知 action 由 DSH 参数 schema 在 execute/HTTP 之前拒绝并列出可用 action（不是工具 failure envelope）；错误输出结构由 DSH registry 拒绝，present 不重复校验；`{text,envelope:ToolFailureEnvelope}` 通过；`blender_op` 的成功 `{text,envelope:PlanReceipt}` 通过而其他工具不接受该 envelope；未注册 failure code 被拒绝；6 个工具的输出 schema 都是成功/失败联合。测试使用 fake Gateway，但未知 action 用例断言零请求。
+- [x] 2.1 先写工具边界的失败测试：未知 action 由 DSH 参数 schema 在 execute/HTTP 之前拒绝并列出可用 action（不是工具 failure envelope）；错误输出结构由 DSH registry 拒绝，present 不重复校验；`{text,envelope:ToolFailureEnvelope}` 通过；`blender_op` 的成功 `{text,envelope:PlanReceipt}` 通过而其他工具不接受该 envelope；未注册 failure code 被拒绝；6 个工具的输出 schema 都是成功/失败联合。测试使用 fake Gateway，但未知 action 用例断言零请求。
   Scope: tests/unit/js/tool-schema.test.ts, tests/integration/js/tool-output-schema.test.ts
   Out: no production schema yet; no HTTP call in the unknown-action test
   Verify: the two test files fail on missing schema/validation behavior, not on syntax; each scenario has a named test; no test accepts `ANY_SCHEMA`; the unknown-action test asserts a parameters error and zero fake-Gateway calls.
