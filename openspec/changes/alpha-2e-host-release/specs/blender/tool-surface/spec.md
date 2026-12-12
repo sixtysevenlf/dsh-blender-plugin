@@ -4,17 +4,22 @@
 
 ### Requirement: 工具参数和输出是显式 schema
 
-6 个模型工具 MUST 各自声明参数 schema、动作枚举和输出 schema。每个工具的 `action` 枚举 MUST 从 `contracts/source/tools.json` 中该工具的 `actions` 生成；只有 `blender_op` 的 `op` 参数枚举 MUST 从 `contracts/source/catalog.json` 的 239 条 `opOrder` 生成。`contracts/derived/ops.json` 的 353 条 MUST 仅用于 Python dispatch，MUST NOT 进入模型工具 schema。输出 MUST 是成功文本/图片（仅 `blender_op` 可带 `PlanReceipt` envelope）与失败 envelope 的联合。未知 action MUST 在 execute/HTTP 之前由参数 schema 拒绝；输出结构不符合 schema MUST 使调用失败而不是透传。
+6 个模型工具 MUST 各自声明参数 schema、动作枚举和输出 schema。`action` 枚举 MUST 来自 `contracts/source/tools.json`；`blender_op.op` 枚举 MUST 由 `contracts/source/catalog.json` 的 239 条 `opOrder` 与 `tools.json` 声明的 `loop`/`opt`/`preset` 子动作并集生成，catalog 仍是 `plan` 的唯一 op 来源；`contracts/derived/ops.json` 的 353 条只用于 Python dispatch，MUST NOT 进入模型 schema。输出 MUST 是成功文本/图片（仅 `blender_op` 可带 `PlanReceipt`）与失败 envelope 的联合。
 
 #### Scenario: 未知 action 由参数 schema 拒绝
 
 - **WHEN** 调用任一工具并传入该工具 `actions` 之外的值
 - **THEN** DSH 参数校验在 execute/HTTP 之前失败并列出该工具的可用 action，工具不执行且不返回工具 failure envelope
 
-#### Scenario: op 枚举只含 catalog 239
+#### Scenario: op 枚举包含 catalog 239 与固定子动作
 
 - **WHEN** 检查 `blender_op` 的 `op` 参数枚举
-- **THEN** 枚举恰好包含 `contracts/source/catalog.json` 的 239 条 op，不包含 `ops.json` 中非 catalog 的条目
+- **THEN** 枚举包含 `contracts/source/catalog.json` 的全部 239 条 op，并包含 `contracts/source/tools.json` 声明的 `loop`/`opt`/`preset` 子动作，不包含 `ops.json` 中其他非 catalog 条目
+
+#### Scenario: plan 拒绝内部非 catalog op
+
+- **WHEN** 调用 `blender_op action=plan` 并传入只存在于 `contracts/derived/ops.json` 的非 catalog op（例如 `asm_scan`）
+- **THEN** DSH 参数校验在 execute/HTTP 之前拒绝该 op，模型面不会看到内部 op
 
 #### Scenario: 输出 schema 拒绝错误结构
 

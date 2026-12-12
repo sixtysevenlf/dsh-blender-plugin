@@ -6,7 +6,7 @@ E 接在已归档的 D 之后。D 已交付协议 13 / addon 2.1.1 的负向 fix
 
 - 13 个 `ensureBackend` 调用点分布在 11 个工具和 `src/plugin-lifecycle.ts`；`src/host/backend/index.ts` 同时拥有 spawn、health、restart 和 port ownership，`src/plugin-lifecycle.ts` 另有 15s watchdog 与 `canRestartGateway`。
 - 工具动作枚举已经由 `contracts/source/tools.json` 生成到 `shared/protocol/tool-surface.generated.ts`，参数仍是各 `index.ts` 的手写对象；`vTool` 的 `DynamicToolSpec` 把 S/O 擦成 `Record<string, unknown>`。
-- `contracts/derived/ops.json` 有 353 条 Python op，其中 221 条 catalog:true；18 条 host-only catalog 使公开 catalog 为 239 条。122 条非 catalog 不应出现在模型动作枚举里。没有 `contracts/derived/commands.json`；addon command 目录由 `blender/addon/dsh_blender_bridge/protocol/commands.py` 生成。
+- `contracts/derived/ops.json` 有 353 条 Python op，其中 221 条 catalog:true；18 条 host-only catalog 使公开 catalog 为 239 条。122 条非 catalog 不应出现在 `plan` 的模型动作枚举里；`loop`/`opt`/`preset` 的固定子动作由 `contracts/source/tools.json` 显式声明，不属于 `ops.json` 的 353 条。没有 `contracts/derived/commands.json`；addon command 目录由 `blender/addon/dsh_blender_bridge/protocol/commands.py` 生成。
 - `src/client/index.js` 是 3578 行无模块 JS；`scripts/build-client.mjs` 只做文件拷贝。`esbuild` 未安装，`vite` 已在 devDependencies。
 - `package.json#files` 仍包含 `docs`、`tests`；`scripts/install-smoke.mjs` 依赖包内 `tests/helpers/fake-ws-addon.mjs`，且没有 gate 行。
 - `tests/expected-fail.json` 的 22 条全部属于 E；`scripts/checks/test-layers.mjs` 对 no-gate-spawn 全层生效，对 no-repo-source 只在 unit 生效，对 source-text/literal-count 只在 contract 生效。
@@ -142,7 +142,7 @@ export function baseUrlForPort(port: number): string
 
 生成器只做 `ValueSchemaSpec` → `defineTool` 的输入；`defineTool` 负责编译成 registry 的 raw `JsonSchemaNode`。生成文件不得同时保存 raw JSON Schema，也不得手写第二个 `validateJsonSchemaValue`。
 
-`blender_op` 的 `op` 参数枚举只从 catalog 的 239 条生成；各工具的 `action` 仍来自 `tools.json`。`ops.json` 的 353 条只用于 Python dispatch，不作为模型 catalog。command 帮助文本直接 import `runtime/catalog/commands.generated.ts`，不复制到 `tools.json`。
+`blender_op` 的 `op` 参数枚举由 catalog 的 239 条与 `tools.json` 显式声明的 `loop`/`opt`/`preset` 子动作并集生成；catalog 239 仍是 `plan` 的唯一 op 来源，`ops.json` 的 353 条只用于 Python dispatch，不作为模型 catalog。各工具的 `action` 仍来自 `tools.json`。command 帮助文本直接 import `runtime/catalog/commands.generated.ts`，不复制到 `tools.json`。
 
 **替代方案**：直接从 `contracts/derived/ops.json` 生成。放弃，因为会暴露 122 条非 catalog op，且没有参数签名。新建 `contracts/derived/commands.json`。放弃，因为源已经是 addon 的 `commands.py`，再加一层会制造第三份事实。
 
@@ -339,7 +339,7 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 - **Web bundle 行为回归** → 保留旧 `lib/client.js` 直到 client bundle 的 vm 测试（`build-check` / `unit` / `contract`）和 DSH 实际加载都通过；新旧 bundle 用同一组 apply/inject/__selftest 断言，不靠人工目测。
 - **web TS 绕过 host typecheck** → `tsconfig.web.json` 单独检查 DOM/React，host tsconfig 排除 web；`check-build` 两条都跑，避免用 `skipLibCheck` 或 `any` 混过。
 - **工具 schema 生成物与手写参数漂移** → `tools.json` 是唯一源，生成器在 build 时重写并 `--check`；6 个工具的参数对象不再手写。
-- **239 vs 353 误用** → 生成器只把 catalog 的 239 条用于 `blender_op.op`；contract test 断言该枚举不含非 catalog op，并断言工具 action 只含 `tools.json` 的值；review 时检查 `ops.json` 未被 import 到工具层。
+- **239 vs 353 误用** → 生成器把 catalog 的 239 条与 `tools.json` 声明的 `loop`/`opt`/`preset` 子动作合并用于 `blender_op.op`；contract test 断言 239 条全部存在、子动作集合完整、`ops.json` 其他 122 条不出现，并断言工具 action 只含 `tools.json` 的值；review 时检查 `ops.json` 未被 import 到工具层。
 - **esbuild 新依赖/离线安装** → 只加 devDependency，锁进 lockfile；CI 的 `npm ci` 已缓存/联网；不用 postinstall 下载二进制。
 - **allowlist 漏资产** → install smoke 检查 zip/worker/lock/GPU-DIY/vendor，package-contract 检查路径集合；两个检查都失败关闭。
 - **严格 2.1.1 拒绝 2.1.0 用户** → MIGRATIONS 给出“安装 2.1.1 zip 后重连”的明确步骤；保留 2.1.0 fixture 只做负向测试；不做兼容分支。
