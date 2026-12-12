@@ -1,7 +1,8 @@
 /** blender_op action=opt：对象精简（analyze / join），会话门由 dispatcher 先做。 */
 import { T } from '../../constants.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, jsonPayload, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
 
@@ -21,7 +22,7 @@ export async function executeOpt(
   }
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId
-  const r = await backendPost(port, '/opt', body, T.opt)
+  const r = await gatewayPost(port, '/opt', body, T.opt)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

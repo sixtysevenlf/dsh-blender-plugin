@@ -1,7 +1,8 @@
 /** txn 执行层：参数收敛 → POST /txn → 文本渲染。 */
 import { T } from '../../constants.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
 import { formatTxn } from './txn-response.js'
@@ -18,7 +19,7 @@ export async function executeTxn(port: number, args: Record<string, unknown>): P
   const body: Record<string, unknown> = { op: op, args: a, write_scope: 'exclusive' }
   const sessionId = text(args.session_id).trim()
   if (sessionId) body.sessionId = sessionId
-  const r = await backendPost(port, '/txn', body, T.txn)
+  const r = await gatewayPost(port, '/txn', body, T.txn)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

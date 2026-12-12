@@ -9,7 +9,7 @@
  */
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
-import { backendPost } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 
@@ -33,7 +33,7 @@ export async function sessionAction(
   timeoutMs = 20000,
 ): Promise<Record<string, unknown>> {
   try {
-    return await backendPost(port, '/lease', { action, ...payload }, timeoutMs)
+    return await gatewayPost(port, '/lease', { action, ...payload }, timeoutMs)
   } catch (e) {
     return {
       ok: false,

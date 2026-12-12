@@ -8,7 +8,8 @@ import { BACKEND_HINT, T } from '../../constants.js'
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import { text } from '../../contracts/dynamic.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, jsonPayload } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import {
   formatCancel,
@@ -125,7 +126,7 @@ async function postQueue(
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   try {
-    return await backendPost(port, '/job', { surface: 'queue', ...payload }, timeoutMs)
+    return await gatewayPost(port, '/job', { surface: 'queue', ...payload }, timeoutMs)
   } catch (e: unknown) {
     return {
       ok: false,
@@ -167,7 +168,7 @@ async function tune(port: number, args: Record<string, unknown>): Promise<unknow
   const pargs = jsonPayload(args.args)
   let r: Record<string, unknown>
   try {
-    r = await backendPost(
+    r = await gatewayPost(
       port,
       '/perf',
       { op, args: Object.keys(pargs).length ? pargs : undefined },

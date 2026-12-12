@@ -8,7 +8,7 @@
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { jsonPayload } from '../../host/http.js'
+import { jsonPayload } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
 import { executeLoop } from './loop.js'

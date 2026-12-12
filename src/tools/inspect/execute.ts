@@ -7,7 +7,8 @@
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendJson, backendPost, jsonPayload, leasedText } from '../../host/http.js'
+import { gatewayJson, gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
@@ -119,7 +120,7 @@ async function fetchRows(
 ): Promise<{ ok: true; body: Record<string, unknown> } | ToolFailure> {
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/commands', 45000)
+    body = await gatewayJson(port, '/commands', 45000)
   } catch (e: unknown) {
     return toolError(
       'addon_unreachable',
@@ -197,7 +198,7 @@ export async function executeInspect(
   }
   let r: Record<string, unknown>
   try {
-    r = await backendPost(port, '/cmd', body, 300000)
+    r = await gatewayPost(port, '/cmd', body, 300000)
   } catch (e: unknown) {
     return toolError('addon_unreachable', 'INSPECT ' + command + ' 失败 · ' + text(e), BACKEND_HINT)
   }

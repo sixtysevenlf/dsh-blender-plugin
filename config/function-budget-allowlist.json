@@ -1073,6 +1073,15 @@
       "reason": "TUI selection label formatter covering every selection kind.",
       "owner": "host",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/gateway-client/index.ts",
+      "name": "createGatewayClient",
+      "lines": 108,
+      "classification": "orchestration",
+      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

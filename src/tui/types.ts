@@ -1,4 +1,4 @@
-import type { Json } from './http.js'
+import type { Json } from './gateway.js'
 
 export type { Json }
 

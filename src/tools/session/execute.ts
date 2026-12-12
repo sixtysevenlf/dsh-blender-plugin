@@ -7,7 +7,7 @@ import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { virtualGuiAllowed } from '../../host/virtual-gui-permission.js'
-import { backendJson } from '../../host/http.js'
+import { gatewayJson } from '../../gateway-client/index.js'
 import { toolError } from '../errors.js'
 import { gatewayFailure, isFailureBody, listSessions, sessionAction } from '../shared/session.js'
 import {
@@ -107,7 +107,7 @@ async function statusOf(port: number): Promise<unknown> {
   if (!listed.ok) return listed.failure
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/status', 20000)
+    body = await gatewayJson(port, '/status', 20000)
   } catch (e: unknown) {
     return toolError(
       'gateway_unreachable',
@@ -127,7 +127,7 @@ async function statusOf(port: number): Promise<unknown> {
 async function doctorOf(port: number): Promise<unknown> {
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/doctor', 60000)
+    body = await gatewayJson(port, '/doctor', 60000)
   } catch (e: unknown) {
     return toolError(
       'gateway_unreachable',

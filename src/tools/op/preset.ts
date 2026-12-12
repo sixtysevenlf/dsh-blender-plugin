@@ -1,7 +1,8 @@
 /** preset 执行层：参数收敛（含 data JSON 解析）→ POST /preset → 文本渲染。 */
 import { T } from '../../constants.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
 import { formatPreset } from './preset-response.js'
@@ -27,7 +28,7 @@ export async function executePreset(
   }
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId
-  const r = await backendPost(port, '/preset', body, T.preset)
+  const r = await gatewayPost(port, '/preset', body, T.preset)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

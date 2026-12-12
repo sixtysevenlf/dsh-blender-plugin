@@ -6,7 +6,7 @@
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { fetchFrame, fetchView } from '../../host/http.js'
+import { fetchFrame, fetchView } from '../../gateway-client/frame.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
 import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'

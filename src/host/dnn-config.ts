@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { asRecord, isRecord, text } from '../contracts/dynamic.js'
-import { base } from './backend/index.js'
+import { clientFor } from '../gateway-client/index.js'
 import {
   dnnDownloadStatus,
   downloadDnnPins,
@@ -278,16 +278,18 @@ export function dnnEnvLock(env: NodeJS.ProcessEnv): DnnEnvLock {
 }
 
 async function defaultFetchDoctor(port: number): Promise<Record<string, unknown> | null> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), DOCTOR_TIMEOUT_MS)
-  try {
-    const response = await fetch(base(port) + '/doctor', { signal: controller.signal })
-    if (!response.ok) return null
-    const parsed = (await response.json()) as unknown
-    return isRecord(parsed) ? parsed : null
-  } finally {
-    clearTimeout(timer)
+  const result = await clientFor(port).requestJson<Record<string, unknown>>({
+    method: 'GET',
+    path: '/doctor',
+    timeoutMs: DOCTOR_TIMEOUT_MS,
+  })
+  if (!result.ok) {
+    // Unreachable must stay distinguishable from "reachable but /doctor is unhappy":
+    // the apply path reports gateway_unreachable instead of claiming it applied.
+    if (result.failure.transport === true) throw new Error(String(result.failure.root_cause))
+    return null
   }
+  return isRecord(result.value) ? result.value : null
 }
 
 export interface DoctorView {

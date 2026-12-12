@@ -219,6 +219,10 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
+/**
+ * 外部模型下载（HuggingFace 等），**不是 Gateway HTTP**：不走 gateway-client，
+ * 也不带 caller/lease header；这是设计里显式允许的例外。
+ */
 function defaultFetch(url: string): Promise<Uint8Array> {
   return fetch(url).then(async (response) => {
     if (!response.ok) throw new Error('HTTP ' + String(response.status) + ' for ' + url)

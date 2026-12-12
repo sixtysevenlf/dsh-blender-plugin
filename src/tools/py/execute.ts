@@ -1,6 +1,8 @@
 /** blender_py：在 ready 的 GUI 会话里执行 agent 写的 Python（GET /act 路径）。 */
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, fetchFrame, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
+import { fetchFrame } from '../../gateway-client/frame.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
@@ -29,7 +31,7 @@ export async function executePy(
       'PY 需要 code 或 file 之一',
       '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
     )
-  const r = await backendPost(
+  const r = await gatewayPost(
     port,
     '/act',
     {

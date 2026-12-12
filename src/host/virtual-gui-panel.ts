@@ -9,7 +9,7 @@
  */
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
 import { supervisorFor } from '../supervisor.js'
-import { backendJson } from './http.js'
+import { gatewayJson } from '../gateway-client/index.js'
 import { runHostInstall } from '../tui/install.js'
 import type { HostInstallPlan } from '../tui/install.js'
 /** Shape of the host permission snapshot returned by the permission module. */
@@ -177,7 +177,7 @@ function ownerPeer(peer: unknown): boolean {
 }
 
 async function defaultDoctor(port: number): Promise<Record<string, unknown>> {
-  return backendJson(port, '/doctor', 60000)
+  return gatewayJson(port, '/doctor', 60000)
 }
 
 async function readCapabilities(

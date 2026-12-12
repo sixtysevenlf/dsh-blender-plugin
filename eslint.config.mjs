@@ -93,12 +93,14 @@ export default defineConfig([
         { type: 'headless', pattern: 'src/headless' },
         { type: 'client', pattern: 'src/client' },
         { type: 'utils', pattern: 'src/utils' },
+        { type: 'gateway-client', pattern: 'src/gateway-client' },
       ],
       'boundaries/files': [
         { pattern: 'src/index.ts', category: 'entry' },
         { pattern: 'src/constants.ts', category: 'constants' },
         { pattern: 'src/plugin*.ts', category: 'plugin' },
         { pattern: 'src/supervisor.ts', category: 'supervisor' },
+        { pattern: 'src/host/exec-context.ts', category: 'exec-context' },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -122,7 +124,15 @@ export default defineConfig([
               allow: {
                 to: {
                   element: {
-                    types: ['constants', 'contracts', 'host', 'supervisor', 'ui', 'utils'],
+                    types: [
+                      'constants',
+                      'contracts',
+                      'gateway-client',
+                      'host',
+                      'supervisor',
+                      'ui',
+                      'utils',
+                    ],
                   },
                 },
               },
@@ -130,13 +140,21 @@ export default defineConfig([
             {
               from: { element: { type: 'headless' } },
               allow: {
-                to: { element: { types: ['constants', 'contracts', 'host', 'tools', 'ui'] } },
+                to: {
+                  element: {
+                    types: ['constants', 'contracts', 'gateway-client', 'host', 'tools', 'ui'],
+                  },
+                },
               },
             },
             {
               from: { element: { type: 'host' } },
               allow: {
-                to: { element: { types: ['constants', 'contracts', 'supervisor', 'tui'] } },
+                to: {
+                  element: {
+                    types: ['constants', 'contracts', 'gateway-client', 'supervisor', 'tui'],
+                  },
+                },
               },
             },
             {
@@ -149,7 +167,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'tui' } },
-              allow: { to: { element: { types: ['contracts'] } } },
+              allow: { to: { element: { types: ['contracts', 'gateway-client'] } } },
             },
             {
               from: { element: { type: 'utils' } },
@@ -224,6 +242,20 @@ export default defineConfig([
             {
               from: { file: { categories: 'supervisor' } },
               allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { file: { categories: 'supervisor' } },
+              allow: { to: { element: { types: ['gateway-client'] } } },
+            },
+            {
+              from: { element: { type: 'gateway-client' } },
+              allow: { to: { element: { types: ['contracts', 'utils'] } } },
+            },
+            {
+              from: { element: { type: 'gateway-client' } },
+              allow: {
+                to: { file: { categories: ['constants', 'exec-context'] } },
+              },
             },
           ],
         },

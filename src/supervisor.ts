@@ -15,7 +15,8 @@ import net from 'node:net'
 import type { ChildProcess } from 'node:child_process'
 import { HOSTNAME, baseUrlForPort } from './constants.js'
 import { asRecord } from './contracts/dynamic.js'
-import { isPaused, probeHealth } from './host/backend/index.js'
+import { isPaused } from './host/backend/index.js'
+import { clientFor } from './gateway-client/index.js'
 import { hostIdentity } from './host/backend/host-id.js'
 import { killBackendByCmd } from './host/backend/process-scan.js'
 import {
@@ -397,7 +398,7 @@ export function productionDeps(port: number): SupervisorDeps {
       return spawnGatewayChild(target) as unknown as GatewayChild
     },
     probePort: probePortListener,
-    healthProbe: () => probeHealth(port),
+    healthProbe: (signal) => clientFor(port).health(signal),
     hostId: () => hostIdentity(),
     killTree: (target) => killGatewayTree(target as unknown as ChildProcess),
     now: () => Date.now(),

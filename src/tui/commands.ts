@@ -1,8 +1,8 @@
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
 import { NL } from './constants.js'
 import { footerField } from './footer.js'
-import { getJson } from './http.js'
-import type { Json } from './http.js'
+import { uiGetJson } from './gateway.js'
+import type { Json } from './gateway.js'
 import { runHostInstall } from './install.js'
 import type { HostInstallPlan } from './install.js'
 import type { TuiHostOptions } from './types.js'
@@ -95,7 +95,7 @@ export async function blenderCommand(
   const sub = parts[0] || 'status'
   const port = opts.port
   if (sub === 'status') {
-    const st = await getJson(port, '/host/state', signal)
+    const st = await uiGetJson(port, '/host/state', signal)
     const f = footerField(st, opts.holder, port)
     if (!st || st.ok !== true) return { kind: 'success', text: f.text + NL + f.detail }
     const ch = asRecord(st.channel)
@@ -123,7 +123,7 @@ export async function blenderCommand(
     return { kind: 'success', text: lines.join(NL) }
   }
   if (sub === 'doctor') {
-    const d = await getJson(port, '/doctor', signal, 30000)
+    const d = await uiGetJson(port, '/doctor', signal, 30000)
     if (!d)
       return {
         kind: 'error',
@@ -140,7 +140,7 @@ export async function blenderCommand(
     return { kind: d.ok ? 'success' : 'error', text: lines.join(NL) }
   }
   if (sub === 'jobs') {
-    const j = await getJson(port, '/host/jobs?limit=10', signal)
+    const j = await uiGetJson(port, '/host/jobs?limit=10', signal)
     if (!j || j.ok !== true)
       return { kind: 'error', text: '取作业列表失败：后端不可达（127.0.0.1:' + String(port) + '）' }
     const jobs = asArray(j.jobs)
@@ -164,7 +164,7 @@ export async function blenderCommand(
     return { kind: 'success', text: lines.join(NL) }
   }
   if (sub === 'presence') {
-    const st = await getJson(port, '/host/state', signal)
+    const st = await uiGetJson(port, '/host/state', signal)
     if (!st || st.ok !== true)
       return {
         kind: 'error',
@@ -239,7 +239,7 @@ async function doctorFix(
     lines.push('没有可一键安装的前提；按上面的命令安装后重新运行 /blender doctor --fix。')
     return { kind: 'error', text: lines.join(NL) }
   }
-  const after = await getJson(port, '/doctor', signal, 30000)
+  const after = await uiGetJson(port, '/doctor', signal, 30000)
   const vg = asRecord(asRecord(after).virtualGui)
   const ready = asRecord(vg).ready === true
   const stillMissing = asArray(asRecord(vg).missing).map((value) => text(value))

@@ -6,7 +6,7 @@
  */
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { fetchView } from '../../host/http.js'
+import { fetchView } from '../../gateway-client/frame.js'
 import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { publishView } from '../shared/session.js'

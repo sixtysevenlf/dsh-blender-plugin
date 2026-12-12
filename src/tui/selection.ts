@@ -1,6 +1,6 @@
 import { asArray, asRecord, isRecord, text } from '../contracts/dynamic.js'
 import { CHIP_KEY, SELECTION_DRAFT_NAME_LIMIT, SUB_DRAFT_INDEX_LIMIT } from './constants.js'
-import { getJson, postJson } from './http.js'
+import { uiGetJson, uiPostJson } from './gateway.js'
 import { bridge } from './state.js'
 import type { ChipService, SelectionState } from './types.js'
 
@@ -162,7 +162,7 @@ export async function selectionTick(deps: {
   state: SelectionState
 }): Promise<void> {
   const { port, chips, notify, state } = deps
-  const body = await getJson(port, '/host/selection/latest')
+  const body = await uiGetJson(port, '/host/selection/latest')
   if (!body || body.ok !== true || body.unconsumed !== true || !body.selection) return
   const seq = Number(body.seq) || 0
   if (seq <= state.lastSeq) return
@@ -175,7 +175,7 @@ export async function selectionTick(deps: {
     bridge.lastOk = ok
     bridge.lastReason = ok ? null : text(extra.reason)
     bridge.lastAt = Date.now()
-    await postJson(port, '/host/selection/consume', Object.assign({ seq: seq, ok: ok }, extra))
+    await uiPostJson(port, '/host/selection/consume', Object.assign({ seq: seq, ok: ok }, extra))
   }
   if (!txt) {
     await done(false, { reason: '没有对象名可插入（空选中）' })

@@ -1,7 +1,8 @@
 /** blender_op action=plan：catalog 契约算子执行（会话门由 dispatcher 先做）。 */
 import { T } from '../../constants.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, jsonPayload, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { toolError } from '../errors.js'
@@ -56,7 +57,7 @@ export async function executePlan(
     )
   if (op === 'report' && argsIn.path) payload.path = text(argsIn.path)
   const body = planRequestBody(op, argsIn, payload, routed)
-  const r = await backendPost(port, '/plan', body, T.plan)
+  const r = await gatewayPost(port, '/plan', body, T.plan)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

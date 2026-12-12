@@ -1,7 +1,8 @@
 /** loop 执行层：GUI timers 通道与无头 worker session 通道。 */
 import { T } from '../../constants.js'
 import { ensureGateway } from '../shared/gateway.js'
-import { backendPost, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
 import { loopResultText, loopSessionError, loopSessionText } from './loop-response.js'
@@ -25,7 +26,7 @@ async function loopViaSession(
   op: string,
 ): Promise<unknown> {
   const nm = text(args.session) || 'dsh-loop'
-  const st = await backendPost(
+  const st = await gatewayPost(
     port,
     '/worker',
     { op: 'start', name: nm, preload: 'runner', engine: 'workbench', warmup: true, isolated: true },
@@ -38,7 +39,7 @@ async function loopViaSession(
       '先让宿主启动内部 worker（或改用 GUI 通道 target=gui）',
     )
   const code = buildSessionCode(op, args)
-  const r = await backendPost(
+  const r = await gatewayPost(
     port,
     '/worker',
     { op: 'exec', name: nm, code: code, isolated: true },
@@ -121,7 +122,7 @@ async function loopGui(
   }
   if (routed.sessionId) payload.sessionId = routed.sessionId
   if (routed.instanceId) payload.instanceId = routed.instanceId
-  const r = await backendPost(port, '/loop', payload, T.loop)
+  const r = await gatewayPost(port, '/loop', payload, T.loop)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
