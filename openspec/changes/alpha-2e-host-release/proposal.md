@@ -1,0 +1,45 @@
+# Proposal
+
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+
+## Why
+
+D 已经把 Gateway、Blender 侧和生成 contract 层收口，但 host 仍是 alpha.1 的形态：工具边界用 `ANY_SCHEMA` + `renderOne`，`vTool` 把输入/输出类型擦成 `Record<string, unknown>`；6 个工具、TUI 和 DNN 各自直接调用 3 套 HTTP primitive，`ensureBackend` 在 11 个工具和 2 个 lifecycle 位置重复出现；`src/client/index.js` 仍是 3578 行手写 JS，`src/host/dnn-*` 仍有 2155 行；`package.json#files` 仍把 `tests`、`docs` 打进 tarball，install smoke 依赖包内测试 fixture 且不在 gate；C 阶段的 `/job` 别名、surface 回显、schema-v1 importer 和 `.legacy-*` marker 仍在；`tests/expected-fail.json` 还有 22 条，全部属于 E。E 是 roadmap 的最后一个边界，也是唯一把 alpha.2 交付出去、并让“Host 侧一个 HTTP client、输出被校验、包内只含运行文件、干净安装可加载”这四条退出条件同时成立的机会。
+
+## Dependencies
+
+Depends on `alpha-2d-blender` (archived 2026-12-09); A/B/C are archived and their gates are green. E is the only active change and MUST NOT run in parallel with another change because `contracts/` and generated files are shared.
+
+## What Changes
+
+- **Host 进程与 HTTP 边界收口**：新增 `src/supervisor.ts`，独占 Gateway 进程的 spawn、健康检查、端口归属（`GATEWAY_IN_USE`）、watchdog、重启和退出清理，吸收 13 个 `ensureBackend` 调用点；新增 `src/gateway-client/`，独占 Host 侧 Gateway HTTP（request、NDJSON、二进制 frame/view、lease headers、Result/Failure 解码、timeout/abort）。DNN 外部模型下载不是 Gateway 调用，不走 gateway-client；健康探针由 supervisor 通过 `gateway-client.health` 使用同一客户端。web UI 的浏览器 `fetchJSON` 保留为显式例外，不进入 Host client。
+- **工具边界类型化**：从 `contracts/source/tools.json` 生成参数/动作/输出声明到 `shared/protocol/tool-surface.generated.ts`；6 个工具拆为 `schema.ts` / `execute.ts` / `present.ts`，显式声明 S/O，输出 schema 为成功 `{text, image?, images?}`（仅 `blender_op` 可带 `PlanReceipt` envelope）与 `{text, envelope: ToolFailureEnvelope}` 的联合；`toolError` 只接受注册过的 failure code 并经 `failure()` 构造。每个工具的 action 枚举来自该工具的 `actions`；只有 `blender_op.op` 使用 catalog 的 239 条（221 Python + 18 host-only），不使用 `ops.json` 的 353 条原始集合，也不新增 `contracts/derived/commands.json`。
+- **/job 动作规范化**：host 只发 `start` / `cancel`；删除 `surface` 输入、`JobSurface.inputOp` 回显和 C 的 `submit`/`kill` 归一化别名。`blender_run` 模型的 `submit` 动作保持不变。
+- **Web/TUI/DNN 收口**：把 `src/client/index.js` 迁到 `src/surfaces/web/*.ts`，共享文本/状态选择下沉到 `src/surfaces/core/`；保留 `src/tui/` 和 `src/ui/cards.ts` 的现有位置，只让它们依赖 core；新增 `esbuild` devDependency，用可保留 `window.__ModuleLoader__.load({factory})` 包装的单文件 CJS 构建替换手写拷贝。DNN 的 state/probe/download/card 移到 `src/features/dnn/`，删除 `src/host/dnn-*`；client 仍通过 loader 注入的模块加载。web 的 `fetchJSON` 保留为浏览器 transport，只服务 UI 状态，不进入 gateway-client 或 Host 边界。
+- **发布包显式 allowlist**：`package.json#files` 只列 `lib`（`.js` / 生成的 `.d.ts` / `.js.map` / `client.js`）、`blender/python`、`blender/addon/dsh_blender_bridge.zip`、`runtime/vision/worker/**/*.py`、`runtime/vision/requirements.lock`、`runtime/vision/assets/GPU-DIY.md`、`vendor/win-hidden-desktop` 的 helper exe 和 `build.json`、`skills`，以及根 `README` / `LICENSE` / `CHANGELOG` / `MIGRATIONS` / `cordis.patch.yml` / 配置示例；显式排除 `client.next.js`、`lib/surfaces/web`、`*.obj`、`*.pyc`、`__pycache__` 和 `*.tsbuildinfo`。排除 tests、docs 源、contracts 源和 TS 实现源（`.ts`/`.tsx`）。install smoke 保留 dev helper（`tests/helpers/fake-ws-addon.mjs`，不进包），加载 entry、在 vm 加载 client、检查生成资产，并成为 `smoke-install` gate 行。
+- **C 收尾**：删除 schema-v1 queue restore、legacy ledger import、`.legacy-queue-v1` / `.legacy-import-v1` marker 及对应测试；保留 `DSH_QUEUE_STATE`、`legacyWorkDirs()` 和“每个 workDir 的 queue.json 只复制一次”的兼容语义。
+- **发布与门禁**：插件升到 `3.1.0-alpha.2`；`contracts/source/protocol.json` 增加 `addon.minimumVersion: "2.1.1"`，handshake 和 launch 共用生成的比较逻辑，protocol 13 的 2.1.0 addon 明确拒绝并给出升级动作；CHANGELOG / MIGRATIONS / README / AGENTS / llms / architecture 的版本与最终目录同步；计数/版本改为生成片段，不新建 `docs/reference` 树；清理 `tests/expected-fail.json` 的 22 条并删除豁免机制。
+- **BREAKING（内部/发布面）**：插件内部 host 模块、工具 schema、web 构建产物路径改变；发布 tarball 不再包含 tests/docs；protocol 13 但版本 2.1.0 的 addon 不再被接受。6 tools / 36 families / 239 ops / 25 registered commands（26 wire）/ 29 HTTP contract paths / protocol 13 / addon 2.1.1 均不变。
+
+## Capabilities
+
+### New Capabilities
+
+- `repo-packaging`：发布包的内容边界、自足安装、client 构建产物与版本一致性。
+
+### Modified Capabilities
+
+- `repo-architecture`：host 的 Gateway 生命周期与 HTTP 访问各自只有一个所有者。
+- `repo-gates`：package/allowlist 与 clean-install smoke 成为 gate 行，expected-fail 归零并移除豁免。
+- `blender/tool-surface`：工具参数/输出显式 schema，失败统一走注册 envelope。
+- `blender/gateway`：protocol 13 的 addon 最低版本收紧到 2.1.1。
+
+Web/TUI/DNN 的移动是行为保持的实现重构，`blender/agent-presence-ui` 与 `blender/plugin-home` 的现有要求已覆盖其可观察行为，因此不写 delta；`blender/availability` 已经要求单一 Failure 构造器，E 实现它但不改要求。
+
+## Impact
+
+- **代码**：`src/supervisor.ts`、`src/gateway-client/**`、`src/tools/**`、`src/contracts/tool.ts`、`src/host/**`、`src/headless/**`、`src/tui/**`、`src/client/**`、`src/surfaces/**`、`src/features/dnn/**`、`src/plugin-lifecycle.ts`、`src/constants.ts`、`runtime/http/**`、`runtime/services/jobs/**`、`runtime/transport/addon-handshake.ts`、`runtime/launch/resolve.ts`、`scripts/**`、`contracts/source/**`、`shared/protocol/**`、`package.json`。
+- **测试**：`tests/{unit,integration,contract}/**`、`tests/expected-fail.json`、`tests/README.md`、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`。
+- **文档**：`README.md`、`docs/zh/README.md`、`docs/architecture.md`、`AGENTS.md`、`llms.txt`、`CHANGELOG.md`、`MIGRATIONS.md`、`docs/planning/refactor-roadmap.md`、`openspec/future/README.md`。
+- **依赖**：新增一个 devDependency（`esbuild`）；无新增运行时依赖。
+- **不做**：不新增 4.0 能力、不改变 Gateway 协议语义、不新增 op/family/route/wire command、不重写 docs 正文、不把 `runtime/vision` 搬进 `lib`。
