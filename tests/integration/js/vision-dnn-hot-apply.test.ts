@@ -4,7 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { handleDnnRpc, readRuntimeSnapshot } from '../../../src/host/dnn-config.js'
+import { handleDnnRpc, readRuntimeSnapshot } from '../../../src/features/dnn/config.js'
 
 const OWNER = { principal: { kind: 'owner' } }
 // The candidate validator uses the host's path.isAbsolute; build the fixture

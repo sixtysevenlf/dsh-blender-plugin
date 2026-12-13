@@ -14,22 +14,22 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { asRecord, isRecord, text } from '../contracts/dynamic.js'
-import { clientFor } from '../gateway-client/index.js'
+import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
+import { clientFor } from '../../gateway-client/index.js'
 import {
   dnnDownloadStatus,
   downloadDnnPins,
   type DownloadOutcome,
   type DownloadStatus,
-} from './dnn-download.js'
-import { DNN_DOCS_URL, dnnPaths, getDnnHome } from './dnn-home.js'
-import { dnnPinReport, type DnnPinReportRow } from './dnn-pins.js'
+} from './download.js'
+import { DNN_DOCS_URL, dnnPaths, getDnnHome } from './home.js'
+import { dnnPinReport, type DnnPinReportRow } from './pins.js'
 import {
   normalizeDnnCandidate,
   probeDnn,
   type DnnProbeCandidate,
   type DnnProbeResult,
-} from './dnn-probe.js'
+} from './probe.js'
 
 export const DNN_RUNTIME_SNAPSHOT_VERSION = 1
 const DOCTOR_TIMEOUT_MS = 5000

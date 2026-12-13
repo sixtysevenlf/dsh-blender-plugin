@@ -8,9 +8,9 @@ import {
   readRuntimeSnapshot,
   writeRuntimeSnapshot,
   type DnnRpcDeps,
-} from '../../../src/host/dnn-config.js'
-import { resetDnnDownloadForTests } from '../../../src/host/dnn-download.js'
-import type { ProbeOptions } from '../../../src/host/dnn-probe.js'
+} from '../../../src/features/dnn/config.js'
+import { resetDnnDownloadForTests } from '../../../src/features/dnn/download.js'
+import type { ProbeOptions } from '../../../src/features/dnn/probe.js'
 import { dispatchVirtualGuiRpc } from '../../../src/host/virtual-gui-permission.js'
 
 const OWNER = { principal: { kind: 'owner' } }

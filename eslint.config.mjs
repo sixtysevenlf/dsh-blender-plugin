@@ -95,6 +95,7 @@ export default defineConfig([
         { type: 'gateway-client', pattern: 'src/gateway-client' },
         { type: 'surfaces-web', pattern: 'src/surfaces/web' },
         { type: 'surfaces', pattern: 'src/surfaces' },
+        { type: 'features-dnn', pattern: 'src/features/dnn' },
         { type: 'features', pattern: 'src/features' },
       ],
       'boundaries/files': [
@@ -246,7 +247,9 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'surfaces-web' } },
-              allow: { to: { element: { types: ['constants', 'contracts', 'features'] } } },
+              allow: {
+                to: { element: { types: ['constants', 'contracts', 'features', 'features-dnn'] } },
+              },
             },
             {
               from: { element: { type: 'features' } },
@@ -257,12 +260,28 @@ export default defineConfig([
               },
             },
             {
+              from: { element: { type: 'features-dnn' } },
+              allow: {
+                to: {
+                  element: { types: ['constants', 'contracts', 'host', 'gateway-client', 'utils'] },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { element: { types: ['features-dnn'] } } },
+            },
+            {
               from: { element: { type: 'host' } },
               allow: { to: { file: { categories: 'supervisor' } } },
             },
             {
               from: { file: { categories: 'plugin' } },
               allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { element: { types: ['features-dnn'] } } },
             },
             {
               from: { file: { categories: 'supervisor' } },

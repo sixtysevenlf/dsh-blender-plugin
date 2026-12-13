@@ -10,7 +10,7 @@ import {
   dnnPaths,
   resetDnnHomeCache,
   resolveDnnHome,
-} from '../../../src/host/dnn-home.js'
+} from '../../../src/features/dnn/home.js'
 
 const tempDirs: string[] = []
 

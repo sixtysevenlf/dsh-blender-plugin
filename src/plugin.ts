@@ -16,7 +16,8 @@ import {
   configureVirtualGuiPermission,
   registerVirtualGuiPermissionRpc,
 } from './host/virtual-gui-permission.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout } from './host/dnn-home.js'
+import { ensureGpuDiyAsset, ensureHostHomeLayout } from './features/dnn/home.js'
+import { dnnFeatureField, visionDnnField } from './features/dnn/card.js'
 import { errorLine, redactSecrets, toolError } from './tools/errors.js'
 import {
   BUNDLED_SKILL_DIR,
@@ -36,7 +37,6 @@ import {
 } from './headless/receipts/index.js'
 import { CARD_SPECS, cardPresenters } from './ui/cards.js'
 import {
-  DNN_DOC_URL,
   applyPluginSettingsEnv,
   normalizePluginSettings,
   repairPluginSettings,
@@ -77,11 +77,7 @@ export const Config = z
       tui: z.boolean().default(true),
       allowVirtualGui: z.boolean().default(false),
       features: z.object({
-        dnn: z
-          .boolean()
-          .default(false)
-          .experimental()
-          .description('实验性：启用 OpenCV DNN 目标检测（默认关闭）'),
+        dnn: dnnFeatureField(z),
       }),
       cache: z.object({
         render: z.object({
@@ -120,18 +116,7 @@ export const Config = z
             .default('yolov5n')
             .pattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
             .description('vision.models.yml 里的模型 id（默认 yolov5n）'),
-          dnn: z
-            .object({
-              backend: z
-                .union(['opencv', 'onnxruntime'])
-                .default('opencv')
-                .description('opencv 开箱可用；onnxruntime 需自备 venv（GPU 见文档）'),
-              device: z
-                .union(['cpu', 'auto', 'gpu'])
-                .default('cpu')
-                .description('opencv 后端只支持 cpu；auto/gpu 需要 onnxruntime'),
-            })
-            .link(DNN_DOC_URL),
+          dnn: visionDnnField(z),
         })
         .description('OpenCV vision worker 配置；GPU/自定义后端见文档'),
     })

@@ -5,7 +5,7 @@ import {
   dnnPinReport,
   pinById,
   pinIsVerified,
-} from '../../../src/host/dnn-pins.js'
+} from '../../../src/features/dnn/pins.js'
 
 describe('dnn pins', () => {
   it('locks the five YOLOv5 v7.0 presets in n/s/m/l/x order', () => {

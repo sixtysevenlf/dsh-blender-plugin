@@ -19,8 +19,8 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { dnnPaths, getDnnHome } from './dnn-home.js'
-import { DNN_PINS, pinById, pinIsVerified, type DnnPin } from './dnn-pins.js'
+import { dnnPaths, getDnnHome } from './home.js'
+import { DNN_PINS, pinById, pinIsVerified, type DnnPin } from './pins.js'
 
 export const MODELS_YML_HEADER = '%YAML:1.0\n---\n'
 export const COCO80_LABELS: readonly string[] = [
@@ -326,7 +326,7 @@ export async function downloadDnnPins(
       'dnn_pin_unavailable',
       '预设校验值未采集，暂不能下载: ' +
         unverified.join(', ') +
-        '（见 src/host/dnn-pins.ts 顶部说明）',
+        '（见 src/features/dnn/pins.ts 顶部说明）',
       modelsDir,
     )
   }

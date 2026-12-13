@@ -11,7 +11,7 @@ export const DNN_DOCS_URL =
 /** Must name GPL-3.0, CPU default, unstable results and self-provided GPU. */
 export const DNN_EXPERIMENTAL_TEXT =
   '实验性功能：YOLOv5 预训练模型（GPL-3.0），默认仅 CPU 推理；检测结果可能不稳定，GPU 需要自备 ONNX Runtime 环境。插件不自动安装依赖，也不在运行时联网。'
-/** Same order as src/host/dnn-pins.ts. */
+/** Same order as src/features/dnn/pins.ts. */
 export const DNN_MODEL_IDS = ['yolov5n', 'yolov5s', 'yolov5m', 'yolov5l', 'yolov5x'] as const
 const DNN_MODEL_LABELS: Record<string, string> = {
   yolov5n: 'yolov5n（nano，最小，默认）',

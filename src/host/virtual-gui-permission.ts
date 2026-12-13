@@ -11,7 +11,7 @@
 import type { HostContext } from './context.js'
 import { asRecord, isRecord, text } from '../contracts/dynamic.js'
 import { handleVirtualGuiPanel, resetVirtualGuiInstall } from './virtual-gui-panel.js'
-import { handleDnnRpc } from './dnn-config.js'
+import { handleDnnRpc } from '../features/dnn/config.js'
 
 export type VirtualGuiPermissionSource = 'config' | 'runtime'
 

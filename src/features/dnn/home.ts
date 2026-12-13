@@ -188,7 +188,7 @@ export function dnnPaths(home: string = getDnnHome()): DnnPaths {
 
 /** Absolute probe.py path both in the source tree and in lib/ (both ../.. = package root). */
 export function probeScriptPath(): string {
-  return fileURLToPath(new URL('../../runtime/vision/worker/probe.py', import.meta.url))
+  return fileURLToPath(new URL('../../../runtime/vision/worker/probe.py', import.meta.url))
 }
 
 export function ensureDnnModelsDir(home: string = getDnnHome()): string {
@@ -213,7 +213,10 @@ export interface GpuDiyDeps {
 }
 
 function readBundledGpuDiy(): string {
-  return fs.readFileSync(new URL('../../runtime/vision/assets/GPU-DIY.md', import.meta.url), 'utf8')
+  return fs.readFileSync(
+    new URL('../../../runtime/vision/assets/GPU-DIY.md', import.meta.url),
+    'utf8',
+  )
 }
 
 /**

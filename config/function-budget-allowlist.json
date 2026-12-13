@@ -1048,7 +1048,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "src/host/dnn-probe.ts",
+      "file": "src/features/dnn/probe.ts",
       "name": "probeDnn",
       "lines": 114,
       "classification": "orchestration",
@@ -1057,7 +1057,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "src/host/dnn-probe.ts",
+      "file": "src/features/dnn/probe.ts",
       "name": "runProbeProcess",
       "lines": 81,
       "classification": "integration-io",

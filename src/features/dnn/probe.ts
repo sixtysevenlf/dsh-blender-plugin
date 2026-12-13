@@ -13,8 +13,8 @@
 import { spawn as nodeSpawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { asRecord, isRecord, text } from '../contracts/dynamic.js'
-import { dnnPaths, getDnnHome, probeScriptPath } from './dnn-home.js'
+import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
+import { dnnPaths, getDnnHome, probeScriptPath } from './home.js'
 
 export const DNN_PROBE_TIMEOUT_MS = 10_000
 const MAX_STDOUT_BYTES = 1 << 20
