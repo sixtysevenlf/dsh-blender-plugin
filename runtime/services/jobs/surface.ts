@@ -1,6 +1,5 @@
 // The single /job surface: canonical start/status/wait/collect/cancel/list/perf.
-// submit→start and kill→cancel are normalized before the gate; the receipt
-// echoes the caller's op while the surface runs the canonical one.
+// The caller sends the canonical op; the receipt echoes it.
 import type { AvailabilityFailure } from '../../core/availability.js'
 import type { CallerIdentity } from '../../core/sessions/types.js'
 import type { JobRecord } from './model.js'
@@ -17,7 +16,6 @@ export interface JobQueueLike {
 
 export interface JobSurfacePayload extends Record<string, unknown> {
   op?: string
-  inputOp?: string
   id?: string
   timeout_ms?: number
   tail?: number
@@ -36,16 +34,13 @@ export class JobSurface {
   async handle(
     caller: CallerIdentity,
     payload: JobSurfacePayload,
-    inputOp?: string,
   ): Promise<Record<string, unknown>> {
     const op = String(payload.op || 'list')
-    const echoed = inputOp || op
+    const echoed = op
     try {
       if (op === 'start') {
         const params = { ...payload }
         delete params.op
-        delete params.inputOp
-        delete params.surface
         const job = this.queue.submit(caller, params)
         return { ok: true, op: echoed, job }
       }

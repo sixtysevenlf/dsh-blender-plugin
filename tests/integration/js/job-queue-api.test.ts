@@ -46,7 +46,7 @@ describe('Gateway queue route (6.11/6.13)', () => {
     closers.push(() => backend.stop())
     const submitted = await backend.post(
       '/job',
-      { surface: 'queue', op: 'submit', kind: 'render', resolution: [64, 64], frames: [1, 1] },
+      { op: 'start', kind: 'render', resolution: [64, 64], frames: [1, 1] },
       main,
     )
     expect(submitted.status).toBe(200)
@@ -54,11 +54,7 @@ describe('Gateway queue route (6.11/6.13)', () => {
     expect(String(submitted.json.job.id)).toMatch(/^job-/)
     let status = submitted.json.job
     await waitFor(async () => {
-      const response = await backend.post(
-        '/job',
-        { surface: 'queue', op: 'status', id: status.id },
-        main,
-      )
+      const response = await backend.post('/job', { op: 'status', id: status.id }, main)
       status = response.json.job
       return ['failed', 'completed', 'canceled'].includes(String(status.state))
     })
@@ -69,10 +65,10 @@ describe('Gateway queue route (6.11/6.13)', () => {
     expect(status.error.fix).toContain('DSH_BLENDER_EXE')
     expect(status.error.fallback).toBeTruthy()
     expect(status.error.evidence.blenderExe).toBe(missing)
-    const perf = await backend.post('/job', { surface: 'queue', op: 'perf' }, main)
+    const perf = await backend.post('/job', { op: 'perf' }, main)
     expect(perf.json.perf.capacity.pending).toBe(64)
     expect(perf.json.perf.capacity.gpu).toBe(1)
-    const list = await backend.post('/job', { surface: 'queue', op: 'list', kind: 'render' }, main)
+    const list = await backend.post('/job', { op: 'list', kind: 'render' }, main)
     expect(list.json.jobs).toHaveLength(1)
   })
 
@@ -82,17 +78,17 @@ describe('Gateway queue route (6.11/6.13)', () => {
     closers.push(() => backend.stop())
     const submitted = await backend.post(
       '/job',
-      { surface: 'queue', op: 'submit', kind: 'headless', script: 'print(1)' },
+      { op: 'start', kind: 'headless', script: 'print(1)' },
       main,
     )
     const id = submitted.json.job.id
     await waitFor(async () => {
-      const response = await backend.post('/job', { surface: 'queue', op: 'status', id }, main)
+      const response = await backend.post('/job', { op: 'status', id }, main)
       return ['failed', 'completed', 'canceled'].includes(String(response.json.job.state))
     })
-    const denied = await backend.post('/job', { surface: 'queue', op: 'collect', id }, other)
+    const denied = await backend.post('/job', { op: 'collect', id }, other)
     expect(denied.json.code).toBe('job_ownership_denied')
-    const readable = await backend.post('/job', { surface: 'queue', op: 'collect', id }, main)
+    const readable = await backend.post('/job', { op: 'collect', id }, main)
     expect(readable.json.ok).toBe(true)
     expect(readable.json.job.id).toBe(id)
   })

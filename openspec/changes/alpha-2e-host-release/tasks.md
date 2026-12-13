@@ -103,7 +103,7 @@
 
 ## 5. C 过渡层清理
 
-- [ ] 5.1 删除 runtime 的 `/job` 过渡层：`runtime/http/middleware.ts` 的 `submit`/`kill` 归一化、`JobSurface.inputOp` 回显、`surface` 输入处理；更新 route-gate、job-surface、jobs-store、tool-execution 测试到 `start`/`cancel`。
+- [x] 5.1 删除 runtime 的 `/job` 过渡层：`runtime/http/middleware.ts` 的 `submit`/`kill` 归一化、`JobSurface.inputOp` 回显、`surface` 输入处理；更新 route-gate、job-surface、jobs-store、tool-execution 测试到 `start`/`cancel`。
   Scope: runtime/http/middleware.ts, runtime/http/routes/job.ts, runtime/services/jobs/surface.ts, tests/contract/route-gate.test.ts, tests/integration/js/job-surface*.test.ts, tests/unit/js/jobs-store.test.ts, tests/unit/js/contract/tool-execution*.test.ts
   Out: no queue state machine change; no model action rename; no store importer change
   Verify: `rg -n "inputOp|raw === 'submit'|raw === 'kill'|op === 'surface'" runtime` returns no hit; `rg -n "surface" runtime/services/jobs/surface.ts` is empty or the file is deleted; `npm run gate` exits 0.

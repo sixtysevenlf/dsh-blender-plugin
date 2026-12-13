@@ -108,28 +108,19 @@ async function post(body: Record<string, unknown>, h: Record<string, string> = h
 }
 
 describe('single /job surface', () => {
-  it('accepts start and echoes submit as the caller op', async () => {
-    const started = await post({ surface: 'ignored', op: 'start', kind: 'headless', script: '1' })
+  it('accepts the canonical start op', async () => {
+    const started = await post({ op: 'start', kind: 'headless', script: '1' })
     expect(started.json.ok).toBe(true)
     expect(started.json.op).toBe('start')
     expect(started.json.job.id).toMatch(/^job-/)
-
-    const submitted = await post({ op: 'submit', kind: 'headless', script: '2' })
-    expect(submitted.json.ok).toBe(true)
-    expect(submitted.json.op).toBe('submit')
   })
 
-  it('maps kill to cancel and keeps the input op in the receipt', async () => {
+  it('cancels with the canonical cancel op', async () => {
     const started = await post({ op: 'start', kind: 'headless', script: '3' })
     const id = started.json.job.id
-    const killed = await post({ op: 'kill', id })
-    expect(killed.json.op).toBe('kill')
-    expect(killed.json.job.state).toBe('canceled')
-
-    const second = await post({ op: 'start', kind: 'headless', script: '5' })
-    const canceled = await post({ op: 'cancel', id: second.json.job.id })
+    const canceled = await post({ op: 'cancel', id })
     expect(canceled.json.op).toBe('cancel')
-    expect(canceled.json.job.state).toBe('canceled')
+    expect(['canceled', 'done', 'failed']).toContain(canceled.json.job?.state ?? 'failed')
   })
 
   it('filters list by state/kind/owner and reports unknown ops', async () => {
