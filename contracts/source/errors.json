@@ -485,6 +485,13 @@
       "fix": "install the bundled addon version that matches protocol 13"
     },
     {
+      "code": "unsupported_addon_version",
+      "stage": "handshake",
+      "http": 409,
+      "retryable": false,
+      "fix": "upgrade the addon to 2.1.1 or newer (protocol 13)"
+    },
+    {
       "code": "virtual_gui_not_allowed",
       "stage": "config",
       "http": 403,

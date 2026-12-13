@@ -428,7 +428,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-launch' } },
-              allow: { to: { element: { types: ['runtime-config'] } } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-transport'] } } },
             },
             {
               from: { element: { type: 'runtime-execution' } },

@@ -3,11 +3,13 @@
 import type { IncomingMessage } from 'node:http'
 import {
   ADDON_KINDS,
+  ADDON_MINIMUM_VERSION,
   ADDON_PROTOCOL_VERSION,
   ADDON_WS_PATH,
   HANDSHAKE_REQUIRED_FIELDS,
 } from './gateway-schema.generated.js'
 import type { AddonKind } from './gateway-schema.generated.js'
+import { compareAddonVersion } from './addon-version.js'
 
 export interface AddonHandshake {
   instanceId: string
@@ -23,7 +25,12 @@ export type HandshakeResult =
   | {
       ok: false
       stage: 'handshake'
-      code: 'missing_field' | 'unsupported_protocol' | 'unknown_kind' | 'invalid_field'
+      code:
+        | 'missing_field'
+        | 'unsupported_protocol'
+        | 'unsupported_addon_version'
+        | 'unknown_kind'
+        | 'invalid_field'
       message: string
       fix: string
       upgrade_required?: boolean
@@ -93,6 +100,20 @@ export function validateHandshake(value: unknown): HandshakeResult {
   }
   if (typeof raw.version !== 'string' || raw.version.trim() === '') {
     return fail('invalid_field', '握手字段 version 必须是非空字符串。', UPGRADE_FIX, true)
+  }
+  if (compareAddonVersion(raw.version, ADDON_MINIMUM_VERSION) < 0) {
+    return fail(
+      'unsupported_addon_version',
+      'addon 版本 ' +
+        raw.version +
+        ' 低于最低支持版本 ' +
+        ADDON_MINIMUM_VERSION +
+        '；请升级 addon 到 ' +
+        ADDON_MINIMUM_VERSION +
+        ' 后重连 Gateway。',
+      UPGRADE_FIX,
+      true,
+    )
   }
   if (typeof raw.project !== 'string') {
     return fail('invalid_field', '握手字段 project 必须是字符串（未保存场景用空串）。', UPGRADE_FIX)
