@@ -68,7 +68,7 @@
   Out: no switch of `exports["./client"]` yet; no removal of old bundle
   Verify: `npm ls esbuild` resolves the direct dependency; `npm run build` produces `lib/client.next.js` and a sourcemap; `node scripts/build-client.mjs --check` exits 0 and fails after mutating `lib/client.js`; deleting build-client makes build fail; `npx vitest run tests/unit/js/contract/client-bundle.test.ts` passes for both bundles.
 
-- [ ] 3.4 切换 `package.json#exports["./client"]` 和 build/prepack 到新 bundle，删除 `src/client/index.js`，把 `lib/client.js` 作为唯一产物；删除只服务于旧源码对拍的 integration 测试；更新 deprecated `scripts/build.sh`，不再保留手写 client 分支或静默 skip；在 DSH web 中加载新 bundle，确认 apply/inject 注册和 DNN 卡片可用；web 的浏览器 `fetchJSON` 保留为显式例外，不引入 gateway-client。
+- [x] 3.4 切换 `package.json#exports["./client"]` 和 build/prepack 到新 bundle，删除 `src/client/index.js`，把 `lib/client.js` 作为唯一产物；删除只服务于旧源码对拍的 integration 测试；更新 deprecated `scripts/build.sh`，不再保留手写 client 分支或静默 skip；在 DSH web 中加载新 bundle，确认 apply/inject 注册和 DNN 卡片可用；web 的浏览器 `fetchJSON` 保留为显式例外，不引入 gateway-client。
   Scope: package.json, scripts/build-client.mjs, scripts/build.mjs, scripts/build.sh, src/client/index.js, tests/unit/js/contract/client-bundle.test.ts, tests/integration/js/client-web-parity.test.ts, tests/unit/js/client-web-*.test.ts
   Out: no change to the loader contract or client public exports
   Verify: `rg -n "src/client/index.js" src scripts package.json` returns no hit outside historical docs; `rg -n "client.next|手写 bundle|跳过客户端" scripts/build.sh` returns no hit; `npm run build` emits `lib/client.js`; vm test and a real DSH web load pass; the parity test is deleted or rewritten against the new bundle; `rg -n "gateway-client" src/surfaces/web` returns no hit; `npm run gate` exits 0.
