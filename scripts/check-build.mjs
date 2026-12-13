@@ -7,7 +7,7 @@
  *      再用一份独立的 noEmit 配置做类型检查；
  *   ② 断言入口 / 6 工具 / 类型声明确实产出，且 src 里没有 @ts-nocheck；
  *   ③ 运行 scripts/check-structure.mjs（入口行数、文件地图、15 handler、无环）；
- *   ④ 运行 scripts/build-client.mjs --check（lib/client.js 是否与 src/client 同步）。
+ *   ④ 运行 scripts/build-client.mjs --check（lib/client.next.js 是否与 src/surfaces/web 同步）。
  *
  * 用法：
  *   node scripts/check-build.mjs            # 人读摘要
@@ -194,7 +194,7 @@ steps.push({
   output: runtimeTs.length + ' .ts, ' + tsNocheck.length + ' @ts-nocheck',
 })
 
-// ⑤ 客户端产物同步
+// ⑤ 客户端产物同步（3.3：新 bundle；旧 lib/client.js 保留到 3.4）
 run('build-client-check', process.execPath, [path.join(HERE, 'build-client.mjs'), '--check'])
 
 if (tmp) {

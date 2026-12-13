@@ -104,6 +104,7 @@
     "@types/node": "^24.9.0",
     "@types/react": "^19.3.3",
     "@vitest/coverage-v8": "^5.0.5",
+    "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-boundaries": "^7.4.2",
