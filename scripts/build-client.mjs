@@ -2,8 +2,8 @@
 /**
  * build-client.mjs — bundle the browser half with esbuild.
  *
- * Source:  src/surfaces/web/index.ts (the TS slices ported in 3.2)
- * Output:  lib/client.next.js (+ .map) during 3.3; 3.4 switches the export.
+ * Source:  src/surfaces/web/index.ts
+ * Output:  lib/client.js (+ .map), the only browser artifact.
  *
  * The bundle keeps the DSH loader envelope:
  *   window.__ModuleLoader__.load({ id, factory: (require) => { ... } })
@@ -11,9 +11,9 @@
  * React stays external: the factory receives it through `require`.
  *
  * Usage:
- *   node scripts/build-client.mjs                     # write lib/client.next.js
+ *   node scripts/build-client.mjs                     # write lib/client.js
  *   node scripts/build-client.mjs --out /tmp/x.js     # write elsewhere
- *   node scripts/build-client.mjs --check             # build in a temp dir, compare sha256
+ *   node scripts/build-client.mjs --check             # rebuild and compare sha256
  *
  * Exit: 0 = success/latest; 1 = source missing, build error, or stale output.
  */
@@ -26,7 +26,7 @@ import { build } from 'esbuild'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
 const DEFAULT_ENTRY = path.join(ROOT, 'src', 'surfaces', 'web', 'index.ts')
-const DEFAULT_OUT = path.join(ROOT, 'lib', 'client.next.js')
+const DEFAULT_OUT = path.join(ROOT, 'lib', 'client.js')
 
 const argv = process.argv.slice(2)
 function flagValue(name) {
@@ -97,21 +97,10 @@ async function bundle(outfile) {
 function outputs(result, outfile) {
   const files = new Map()
   for (const item of result.outputFiles || []) files.set(path.resolve(item.path), item)
-  // esbuild keys the js as outfile and the map as outfile + '.map'
   return {
     js: files.get(path.resolve(outfile)),
     map: files.get(path.resolve(outfile + '.map')),
   }
-}
-
-/** Legacy copy from src/client/index.js (kept until 3.4 removes the JS entry). */
-function legacyCode() {
-  const legacySrc = path.join(ROOT, 'src', 'client', 'index.js')
-  if (!fs.existsSync(legacySrc)) return null
-  return fs
-    .readFileSync(legacySrc, 'utf8')
-    .replace(/^[ \t]*\/\/[#@][ \t]*sourceMappingURL=[^\n]*$/gm, '')
-    .replace(/\n{3,}$/, '\n')
 }
 
 function sha(buffer) {
@@ -138,17 +127,6 @@ async function main() {
       console.error('  修法：node scripts/build-client.mjs')
       process.exit(1)
     }
-    // 3.3 keeps the legacy copy until 3.4: --check also proves lib/client.js
-    // still matches src/client/index.js so a stray edit fails the gate.
-    if (!outArg) {
-      const legacyOut = path.join(ROOT, 'lib', 'client.js')
-      if (legacyCode() !== null && fs.existsSync(legacyOut)) {
-        if (fs.readFileSync(legacyOut, 'utf8') !== legacyCode()) {
-          console.error('build-client --check: 旧产物已过期 → lib/client.js（3.4 前保留对照）')
-          process.exit(1)
-        }
-      }
-    }
     if (map) {
       const mapPath = OUT + '.map'
       if (!fs.existsSync(mapPath) || sha(fs.readFileSync(mapPath)) !== sha(map)) {
@@ -171,10 +149,6 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
   fs.writeFileSync(OUT, js)
   if (map) fs.writeFileSync(OUT + '.map', map)
-  if (!outArg) {
-    const legacy = legacyCode()
-    if (legacy !== null) fs.writeFileSync(path.join(ROOT, 'lib', 'client.js'), legacy)
-  }
   console.log('build-client: ' + path.relative(ROOT, ENTRY) + ' → ' + path.relative(ROOT, OUT))
   console.log('  · ' + js.length + ' B  sha256 ' + sha(js).slice(0, 12))
   console.log('  · sourcemap：' + (map ? path.basename(OUT) + '.map' : '无'))

@@ -94,7 +94,7 @@ describe('typescript boundary governance', () => {
       expect(text).toContain(`category: '${category}'`)
     }
 
-    expect(text).toContain("files: ['src/client/**/*.js']")
+    expect(text).toContain("pattern: 'src/surfaces/web'")
     expect(text).not.toContain('runtime-bridge')
     expect(text).toContain("type: 'shared'")
     expect(text).not.toContain('src/index.ts 是 entry-only')

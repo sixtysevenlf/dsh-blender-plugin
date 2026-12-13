@@ -91,7 +91,6 @@ export default defineConfig([
         { type: 'ui', pattern: 'src/ui' },
         { type: 'tui', pattern: 'src/tui' },
         { type: 'headless', pattern: 'src/headless' },
-        { type: 'client', pattern: 'src/client' },
         { type: 'utils', pattern: 'src/utils' },
         { type: 'gateway-client', pattern: 'src/gateway-client' },
         { type: 'surfaces-web', pattern: 'src/surfaces/web' },
@@ -582,26 +581,6 @@ export default defineConfig([
           ],
         },
       ],
-    },
-  },
-  {
-    // src/client is a browser bundle source (CommonJS, no TypeScript project).
-    // It still gets lint and the same default-deny boundary check.
-    files: ['src/client/**/*.js'],
-    extends: [js.configs.recommended],
-    plugins: { boundaries },
-    languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'script',
-      globals: { ...globals.browser, require: 'readonly' },
-    },
-    settings: {
-      'boundaries/elements': [{ type: 'client', pattern: 'src/client' }],
-    },
-    rules: {
-      'no-unused-vars': noUnused,
-      'boundaries/dependencies': ['error', { default: 'disallow', policies: [] }],
-      'boundaries/no-unknown-files': ['error'],
     },
   },
   {

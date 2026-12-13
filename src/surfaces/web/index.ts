@@ -86,6 +86,14 @@ export interface Selftest {
   [key: string]: unknown
 }
 
+/** Prefer the injected scope's effect (disposed with the service), else ctx. */
+function scopedEffect(ctx: ApplyCtx, scope: WebCtx, fn: () => unknown, label: string): void {
+  const effect = asRecord(scope).effect
+  if (typeof effect === 'function')
+    (effect as (callback: () => unknown, name: string) => unknown).call(scope, fn, label)
+  else ctx.effect?.(fn, label)
+}
+
 /** Auth RPC for the virtual-gui permission switch (human browser only). */
 function wireConnection(w: Wiring): void {
   w.ctx.inject?.(['connection'], (scope) => {
@@ -94,9 +102,14 @@ function wireConnection(w: Wiring): void {
     if (typeof call !== 'function') return
     const bound = call as (channel: string, endpoint: string, payload: unknown) => Promise<unknown>
     w.data.setPresenceRpc(bound)
-    w.ctx.effect?.(() => {
-      if (w.data.getPresenceRpc() === bound) w.data.setPresenceRpc(null)
-    }, 'dsh-blender-plugin: virtual-gui permission RPC')
+    scopedEffect(
+      w.ctx,
+      scope,
+      () => {
+        if (w.data.getPresenceRpc() === bound) w.data.setPresenceRpc(null)
+      },
+      'dsh-blender-plugin: virtual-gui permission RPC',
+    )
   })
 }
 
@@ -106,15 +119,20 @@ function wireMentions(w: Wiring): void {
     const triggers = w.data.serviceOf(scope, 'inputTriggers')
     const register = asRecord(triggers).registerSource
     if (typeof register !== 'function') return
-    w.ctx.effect?.(() => {
-      ;(register as (source: Obj) => unknown).call(triggers, {
-        trigger: '@',
-        name: 'blender',
-        candidates: (_session: unknown, req: unknown) => w.data.sceneItemCandidates(req),
-        onPick: w.data.onPickItem,
-        codec: w.data.blenderCodec,
-      })
-    }, 'dsh-blender-plugin: @ blender scene items')
+    scopedEffect(
+      w.ctx,
+      scope,
+      () => {
+        ;(register as (source: Obj) => unknown).call(triggers, {
+          trigger: '@',
+          name: 'blender',
+          candidates: (_session: unknown, req: unknown) => w.data.sceneItemCandidates(req),
+          onPick: w.data.onPickItem,
+          codec: w.data.blenderCodec,
+        })
+      },
+      'dsh-blender-plugin: @ blender scene items',
+    )
   })
 }
 
@@ -175,15 +193,20 @@ function wireCommands(w: Wiring): void {
   w.ctx.inject?.(['commandUi'], (scope) => {
     const commandUi = w.data.serviceOf(scope, 'commandUi')
     if (typeof asRecord(commandUi).register !== 'function') return
-    w.ctx.effect?.(() => {
-      ;(asRecord(commandUi).register as (command: Obj) => unknown).call(commandUi, {
-        name: 'blender-presence',
-        label: () => 'Blender Presence',
-        description: () => '查看已连接的 Blender agent 与最近观察位置',
-        available: () => true,
-        ui: { kind: 'action', run: () => w.ctx.sidebarRight?.openTab?.(PRESENCE_TAB_KIND) },
-      })
-    }, 'dsh-blender-plugin: /blender-presence')
+    scopedEffect(
+      w.ctx,
+      scope,
+      () => {
+        ;(asRecord(commandUi).register as (command: Obj) => unknown).call(commandUi, {
+          name: 'blender-presence',
+          label: () => 'Blender Presence',
+          description: () => '查看已连接的 Blender agent 与最近观察位置',
+          available: () => true,
+          ui: { kind: 'action', run: () => w.ctx.sidebarRight?.openTab?.(PRESENCE_TAB_KIND) },
+        })
+      },
+      'dsh-blender-plugin: /blender-presence',
+    )
   })
 }
 

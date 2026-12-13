@@ -1,5 +1,5 @@
 /**
- * DNN config-card pure helpers, extracted from src/client/index.js.
+ * DNN config-card pure helpers, extracted from the old browser bundle.
  *
  * No DOM, no React and no Node API here: the client bundle keeps its copy until
  * the web migration (3.2) consumes this module, but the offline tests import

@@ -11,7 +11,7 @@ import { pkgPath } from '../../helpers/pkg'
 import { startFakeHost, type FakeHost } from '../../helpers/fake-http'
 
 // v2.3 Blender native selection -> DSH draft. Two halves must agree byte for byte:
-// the TUI host picker text (src/tui/index.ts) and the Web bundle (src/client/index.js).
+// the TUI host picker text (src/tui/index.ts) and the built Web bundle (lib/client.js).
 // Also pins the CAS consume protocol: only a staged chip consumes ok:true, a failed
 // attach retries, and the third failure consumes ok:false with a reason.
 
@@ -136,7 +136,7 @@ const FIXTURES: any[] = [
 ]
 
 function loadClientSelftest(): any {
-  const code = fs.readFileSync(pkgPath('src', 'client', 'index.js'), 'utf8')
+  const code = fs.readFileSync(pkgPath('lib', 'client.js'), 'utf8')
   let entry: any = null
   const sandbox: any = {
     window: {
