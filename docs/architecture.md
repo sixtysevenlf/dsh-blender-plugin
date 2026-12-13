@@ -11,7 +11,7 @@ Git history and the local refactor workspace keep older rationale outside the pu
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.1 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.1.1
 <!-- dsh:counts:version:end -->
 
 ## 1. System shape

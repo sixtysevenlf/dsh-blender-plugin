@@ -1,8 +1,15 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
-> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon command **25**（+ping = 26 wire）· addon **v2.1.0**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
+> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
+> addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
+
+## 0.0 addon 2.1.0 → 2.1.1（3.1.0-alpha.2）
+
+从 3.1.0-alpha.2 起握手要求 addon **>= 2.1.1**；2.1.0 仍会连接但以
+`unsupported_addon_version` 被拒绝（`upgrade_required: true`）。在 Blender 4.2 的
+Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addon/dsh_blender_bridge.zip`（2.1.1），
+重启 Blender 后重新连接；`blender_inspect(command="get_addon_info")` 应显示 `[2,1,1]` / protocol 13。
 
 ## 0. 3.1 连接模型与端口迁移
 
