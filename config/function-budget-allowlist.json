@@ -998,7 +998,7 @@
       "name": "loadPassImage",
       "lines": 108,
       "classification": "linear-pipeline",
-      "reason": "Linear stat\u2192size-cap\u2192read\u2192PNG-decode pipeline for one pass frame; the length is the fixed decode sequence, not nested branching.",
+      "reason": "Linear stat→size-cap→read→PNG-decode pipeline for one pass frame; the length is the fixed decode sequence, not nested branching.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -1080,6 +1080,51 @@
       "lines": 108,
       "classification": "orchestration",
       "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/data/selection.ts",
+      "name": "subSelectionText",
+      "lines": 91,
+      "classification": "formatting",
+      "reason": "Selection payload -> draft sentence: the length is the per-mode vocabulary, not branching logic.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "createSelectionBridge",
+      "lines": 109,
+      "classification": "integration-io",
+      "reason": "Native selection bridge: poll/write/consume sequence kept together so the bridge has one lifecycle.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "BlenderSelectionBridge",
+      "lines": 105,
+      "classification": "integration-io",
+      "reason": "React effect for the native selection bridge: polling, insertion retry and consume are one protocol.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "<anonymous>",
+      "lines": 87,
+      "classification": "integration-io",
+      "reason": "Bridge tick closure: one poll -> read -> insert -> consume pass, no nested branching beyond protocol states.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence.ts",
+      "name": "BlenderPresencePanel",
+      "lines": 106,
+      "classification": "orchestration",
+      "reason": "Presence panel composition: header, permission row, missing-deps and agent rows are one view.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     }

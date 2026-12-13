@@ -77,6 +77,14 @@ if (!failures.length) {
         .split(path.sep)
         .join('/'),
     ],
+    // Web slices are DOM code; the host emit must not include them (tsconfig.web
+    // checks them separately with DOM + React types).
+    exclude: [
+      path
+        .relative(tmp, path.join(ROOT, 'src', 'surfaces', 'web', '**', '*.ts'))
+        .split(path.sep)
+        .join('/'),
+    ],
   }
   const cfgPath = path.join(tmp, 'tsconfig.json')
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
@@ -92,10 +100,13 @@ if (!failures.length) {
       incremental: false,
     },
     include: cfg.include,
+    exclude: cfg.exclude,
   }
   const noEmitPath = path.join(tmp, 'tsconfig.noemit.json')
   fs.writeFileSync(noEmitPath, JSON.stringify(noEmitCfg, null, 2))
   run('tsc-noemit', process.execPath, [tsc, '-p', noEmitPath])
+  // Separate DOM/React typecheck for src/surfaces/web; emits nothing.
+  run('tsc-web', process.execPath, [tsc, '-p', path.join(ROOT, 'tsconfig.web.json')])
   if (!failures.length) {
     const required = [
       'lib/index.js',

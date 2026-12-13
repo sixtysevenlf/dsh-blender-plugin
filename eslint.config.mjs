@@ -94,6 +94,7 @@ export default defineConfig([
         { type: 'client', pattern: 'src/client' },
         { type: 'utils', pattern: 'src/utils' },
         { type: 'gateway-client', pattern: 'src/gateway-client' },
+        { type: 'surfaces-web', pattern: 'src/surfaces/web' },
         { type: 'surfaces', pattern: 'src/surfaces' },
         { type: 'features', pattern: 'src/features' },
       ],
@@ -235,6 +236,10 @@ export default defineConfig([
             {
               from: { element: { type: 'surfaces' } },
               allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: { to: { element: { types: ['constants', 'contracts', 'features'] } } },
             },
             {
               from: { element: { type: 'features' } },
