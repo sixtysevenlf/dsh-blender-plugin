@@ -23,7 +23,7 @@
   Out: no gateway-client yet; no HTTP primitive changes; no real Blender/Gateway in unit tests
   Reuses: src/host/backend/{spawn,process-scan,restart,host-id}.ts, tests/unit/js/supervisor.test.ts
   Verify: `rg -n "ensureBackend|ensureBackendDetailed|getLastBackendFailure" src` returns no hit; `rg -n "ensureReady\([^)]" src` returns no hit (no per-call port); `rg -n "spawn\(|spawnChild" src/supervisor.ts` shows the only Gateway-parent spawn path; `rg -n "spawn.*[Gg]ateway|[Gg]ateway.*spawn" src --glob '!src/supervisor.ts'` returns no hit outside the external child-process helpers that are not Gateway parents; `npx vitest run tests/unit/js/supervisor.test.ts tests/unit/js/backend-owner-guard.test.ts tests/unit/js/virtual-gui-panel.test.ts tests/integration/js/backend-owner-reload.test.ts tests/unit/js/lifecycle-source.test.ts` exits 0; `npm run typecheck` and `npm run gate -- --only lint` exit 0; `npm run gate -- --only matrix` exits 0; `rg -n "src/host/backend/index.ts (ensureBackend|startBackend)" tests/BEHAVIOR_MATRIX.md` returns no hit; full `npm run gate` exits 0.
-
+ 
 - [x] 1.3 实现 `src/gateway-client/` 并迁移所有 Gateway HTTP：先按 `resolveHttpPort()` 得到 port，再 `createGatewayClient({ baseUrl: baseUrlForPort(port) })`，最后 `createSupervisor({ port, healthProbe: (signal) => client.health(signal), ... })`；实现 JSON request、NDJSON 流、`requestBytes`/`BinaryResponse`、lease headers/holder、Result/Failure 解码、timeout、AbortSignal。`src/gateway-client/frame.ts` 用 `requestBytes` 实现 `fetchFrame`/`fetchView`，保持 `FrameResult`/`ViewResult` 的 `png`/`ms`/`hash`/`meta` 形状，工具只 import 该 helper。工具、TUI、DNN `/doctor`、headless receipts、virtual-gui panel、lifecycle 全部使用该客户端；删除 `src/host/http.ts` 和 `src/tui/http.ts` 的重复 primitive。外部模型下载保留在 DNN 下载模块，并在注释中标注“非 Gateway HTTP”。ESLint 按 design D5 的边表登记 `gateway-client` 元素，以及 tools/headless/host/tui/plugin 到它的允许边。
   Scope: src/gateway-client/**, src/host/backend/index.ts, src/host/http.ts, src/host/virtual-gui-panel.ts, src/headless/**, src/tui/http.ts, src/host/dnn-config.ts, src/tools/**, src/tui/**, eslint.config.mjs, tests/unit/js/gateway-client.test.ts, tests/integration/js/gateway-client-*.test.ts, tests/integration/js/gateway-client-binary.test.ts
   Out: no protocol/route changes; no external model download rewrite
@@ -123,7 +123,7 @@
   Out: no production code; no assertion changes; no new exemption
   Verify: the five files live under integration; `node scripts/checks/test-layers.mjs --check` no longer reports their five unit/no-repo-source entries; the moved tests pass under the integration runner.
 
-- [ ] 5.4b 迁移 4 个 contract 源文本测试到 `tests/integration/js/contract/`：`boundary-governance.test.ts`、`description-budget.test.ts`、`runtime-fingerprint.test.ts`、`surface-fit.test.ts`；boundary/description 的计数改为从生成配置/tools.json 派生，不再写源码字面量。
+- [x] 5.4b 迁移 4 个 contract 源文本测试到 `tests/integration/js/contract/`：`boundary-governance.test.ts`、`description-budget.test.ts`、`runtime-fingerprint.test.ts`、`surface-fit.test.ts`；boundary/description 的计数改为从生成配置/tools.json 派生，不再写源码字面量。
   Scope: tests/unit/js/contract/{boundary-governance,description-budget,runtime-fingerprint,surface-fit}.test.ts, tests/integration/js/contract/
   Out: no production code; no relaxed assertion; no expected-fail entry
   Verify: the four files live under integration; the six source-text/literal-count entries are gone from `test-layers --check`; the moved tests pass and still fail on a mutated generated/config count.

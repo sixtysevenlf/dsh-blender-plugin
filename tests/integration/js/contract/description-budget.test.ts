@@ -87,8 +87,8 @@ describe('tool description budget', () => {
   const names = [...new Set(declared.map((t) => t.name))]
 
   it('registers exactly 6 distinct tools and no pick tool', () => {
-    expect(declared).toHaveLength(6)
-    expect(names).toHaveLength(6)
+    expect(declared).toHaveLength(TOOL_NAMES.length)
+    expect(names).toHaveLength(TOOL_NAMES.length)
     expect([...names].sort()).toEqual([...TOOL_NAMES].sort())
     expect(names).not.toContain('blender_rt_pick')
   })

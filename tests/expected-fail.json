@@ -24,46 +24,6 @@
     {
       "kind": "layer",
       "layer": "contract",
-      "file": "tests/unit/js/contract/boundary-governance.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "literal count 3; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [28]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/boundary-governance.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [67]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/description-budget.test.ts",
-      "rule": "contract/no-literal-count",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "literal count 6; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [81, 82]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/description-budget.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [54, 88, 98]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
       "file": "tests/unit/js/contract/doc-paths-gates.test.ts",
       "rule": "contract/no-gate-spawn",
       "owner": "alpha-2e-host-release",
@@ -134,82 +94,12 @@
     {
       "kind": "layer",
       "layer": "contract",
-      "file": "tests/unit/js/contract/runtime-fingerprint.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "unresolved source read; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [49, 64]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
-      "file": "tests/unit/js/contract/surface-fit.test.ts",
-      "rule": "contract/no-source-text",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads source text blender/python/dsh_blender_runtime/geometry/surface/__init__.py; owned by alpha-2e-host-release per design disposition rule 3",
-      "lines": [14, 23]
-    },
-    {
-      "kind": "layer",
-      "layer": "contract",
       "file": "tests/unit/js/contract/tsconfig-layout.test.ts",
       "rule": "contract/no-gate-spawn",
       "owner": "alpha-2e-host-release",
       "expires": "2027-06-30",
       "reason": "spawns D:/Workbench/Agent/Local Workspace/projects/dsh-blender-plugin/scripts/check-tsconfig-layout.mjs --root utf8",
       "lines": [32]
-    },
-    {
-      "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/js/worker-exe-guard.test.ts",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads runtime/execution/workers/worker-start.ts",
-      "lines": [178]
-    },
-    {
-      "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/python/test_engine_compat.py",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads runtime/paths.ts",
-      "lines": [46, 54]
-    },
-    {
-      "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/python/test_generated_registry.py",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads runtime/paths/manifest.ts and config/py-versions.json",
-      "lines": [130, 152]
-    },
-    {
-      "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/python/test_private_import_contract.py",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads config/exceptions.json",
-      "lines": [44]
-    },
-    {
-      "kind": "layer",
-      "layer": "unit",
-      "file": "tests/unit/python/test_runtime_layout.py",
-      "rule": "unit/no-repo-source",
-      "owner": "alpha-2e-host-release",
-      "expires": "2027-06-30",
-      "reason": "reads runtime/paths.ts",
-      "lines": [20, 230, 234]
     }
   ]
 }
