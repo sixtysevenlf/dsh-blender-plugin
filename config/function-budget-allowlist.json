@@ -499,6 +499,15 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "blender/python/dsh_blender_runtime/render/qc/metrics.py",
+      "name": "qc_compare_auto",
+      "lines": 117,
+      "classification": "linear-pipeline",
+      "reason": "QC comparison pipeline: mask/alignment search then metric computation.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "blender/python/dsh_blender_runtime/render/qc_render/selftest.py",
       "name": "_st_batch_parts_color",
       "lines": 102,
@@ -535,6 +544,24 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
+      "name": "_qv_setup",
+      "lines": 120,
+      "classification": "linear-pipeline",
+      "reason": "QC view setup phase: parts, engine and scene configuration (band edge at 120 lines).",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
+      "name": "_qv_vlist",
+      "lines": 89,
+      "classification": "parsing",
+      "reason": "QC view list normalization: dedupe, canonical order and ortho resolution.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
       "name": "_qv_finish_out",
       "lines": 82,
@@ -567,33 +594,6 @@
       "lines": 85,
       "classification": "linear-pipeline",
       "reason": "QC view render phase: scene and light preparation.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
-      "name": "_qv_setup",
-      "lines": 120,
-      "classification": "linear-pipeline",
-      "reason": "QC view setup phase: parts, engine and scene configuration (band edge at 120 lines).",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
-      "name": "_qv_vlist",
-      "lines": 89,
-      "classification": "parsing",
-      "reason": "QC view list normalization: dedupe, canonical order and ortho resolution.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "blender/python/dsh_blender_runtime/render/qc/metrics.py",
-      "name": "qc_compare_auto",
-      "lines": 117,
-      "classification": "linear-pipeline",
-      "reason": "QC comparison pipeline: mask/alignment search then metric computation.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -1039,6 +1039,15 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "src/gateway-client/index.ts",
+      "name": "createGatewayClient",
+      "lines": 108,
+      "classification": "orchestration",
+      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "src/host/dnn-probe.ts",
       "name": "probeDnn",
       "lines": 114,
@@ -1057,34 +1066,7 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "src/tui/commands.ts",
-      "name": "blenderCommand",
-      "lines": 94,
-      "classification": "formatting",
-      "reason": "TUI command-string formatter: one branch per command shape and argument.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/tui/selection.ts",
-      "name": "subSelectionText",
-      "lines": 81,
-      "classification": "formatting",
-      "reason": "TUI selection label formatter covering every selection kind.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/gateway-client/index.ts",
-      "name": "createGatewayClient",
-      "lines": 108,
-      "classification": "orchestration",
-      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/web/data/selection.ts",
+      "file": "src/surfaces/core/selection.ts",
       "name": "subSelectionText",
       "lines": 91,
       "classification": "formatting",
@@ -1094,10 +1076,10 @@
     },
     {
       "file": "src/surfaces/web/presence-bridge.ts",
-      "name": "createSelectionBridge",
-      "lines": 109,
+      "name": "<anonymous>",
+      "lines": 87,
       "classification": "integration-io",
-      "reason": "Native selection bridge: poll/write/consume sequence kept together so the bridge has one lifecycle.",
+      "reason": "Bridge tick closure: one poll -> read -> insert -> consume pass, no nested branching beyond protocol states.",
       "owner": "addon",
       "reviewBy": "2027-06-30"
     },
@@ -1112,10 +1094,10 @@
     },
     {
       "file": "src/surfaces/web/presence-bridge.ts",
-      "name": "<anonymous>",
-      "lines": 87,
+      "name": "createSelectionBridge",
+      "lines": 109,
       "classification": "integration-io",
-      "reason": "Bridge tick closure: one poll -> read -> insert -> consume pass, no nested branching beyond protocol states.",
+      "reason": "Native selection bridge: poll/write/consume sequence kept together so the bridge has one lifecycle.",
       "owner": "addon",
       "reviewBy": "2027-06-30"
     },
@@ -1126,6 +1108,15 @@
       "classification": "orchestration",
       "reason": "Presence panel composition: header, permission row, missing-deps and agent rows are one view.",
       "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/tui/commands.ts",
+      "name": "blenderCommand",
+      "lines": 94,
+      "classification": "formatting",
+      "reason": "TUI command-string formatter: one branch per command shape and argument.",
+      "owner": "host",
       "reviewBy": "2027-06-30"
     }
   ]

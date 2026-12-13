@@ -233,6 +233,14 @@ export default defineConfig([
               allow: { to: { file: { categories: 'surfaces-core' } } },
             },
             {
+              from: { element: { type: 'tui' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
               from: { element: { type: 'surfaces' } },
               allow: { to: { element: { types: ['contracts'] } } },
             },

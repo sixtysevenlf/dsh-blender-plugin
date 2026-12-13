@@ -167,6 +167,7 @@ const TARGET_FILES = [
   'src/tools/shared/session.ts',
   'src/tools/shared/gateway.ts',
   'src/surfaces/core/render.ts',
+  'src/surfaces/core/selection.ts',
   'src/surfaces/web/context.ts',
   'src/surfaces/web/data.ts',
   'src/surfaces/web/presence.ts',
