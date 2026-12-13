@@ -43,6 +43,16 @@ fixture, and assertions are explicit (no retrying to hide flakes).
 
 Run: `npm run test:integration`.
 
+## Install smoke
+
+`scripts/install-smoke.mjs` packs the allowlisted tarball, installs it offline into a temp prefix,
+loads the entry, vm-loads `lib/client.js`, boots the packaged Gateway with the repo's
+`tests/helpers/fake-ws-addon.mjs` (a dev helper, never shipped), and checks the add-on zip, vision
+worker, `requirements.lock`, `GPU-DIY.md`, and the Windows helper when present. Missing assets fail
+with the path and the build command to run.
+
+Run: `npm run smoke:install`; gate row `smoke-install` runs it on Ubuntu and Windows.
+
 ## End-to-end
 
 `tests/e2e/blender` and `tests/e2e/gui`.

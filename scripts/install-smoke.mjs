@@ -45,6 +45,16 @@ const syntax = spawnSync(process.execPath, ['--check', path.join(pkgRoot, 'lib',
 if (syntax.status !== 0) throw new Error('node --check lib/index.js failed: ' + syntax.stderr)
 out('entry-syntax', 'ok')
 
+import vm from 'node:vm'
+let loadedClient = null
+vm.runInNewContext(fs.readFileSync(path.join(pkgRoot, 'lib', 'client.js'), 'utf8'), {
+  window: { __ModuleLoader__: { load: (entry) => { loadedClient = entry } } },
+  console,
+})
+if (!loadedClient || loadedClient.id !== 'dsh-blender-plugin' || typeof loadedClient.factory !== 'function')
+  throw new Error('lib/client.js did not register the dsh-blender-plugin loader entry')
+out('client-vm', loadedClient.id)
+
 const constants = await import(pathToFileURL(path.join(pkgRoot, 'lib', 'constants.js')).href)
 out('GATEWAY_PATH', constants.GATEWAY_PATH)
 if (!fs.existsSync(constants.GATEWAY_PATH))
@@ -52,9 +62,10 @@ if (!fs.existsSync(constants.GATEWAY_PATH))
 if (!/lib[\\\\/]runtime[\\\\/]gateway\\.js$/.test(constants.GATEWAY_PATH))
   throw new Error('GATEWAY_PATH is not lib/runtime/gateway.js: ' + constants.GATEWAY_PATH)
 
-const { startFakeWsAddon } = await import(
-  pathToFileURL(path.join(pkgRoot, 'tests', 'helpers', 'fake-ws-addon.mjs')).href
-)
+const fakeAddonPath = process.env.SMOKE_FAKE_ADDON
+if (!fakeAddonPath || !fs.existsSync(fakeAddonPath))
+  throw new Error('smoke fake addon missing at ' + String(fakeAddonPath) + ' (repo tests/helpers/fake-ws-addon.mjs)')
+const { startFakeWsAddon } = await import(pathToFileURL(fakeAddonPath).href)
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -203,10 +214,13 @@ try {
   )
   for (const required of [
     'lib/index.js',
+    'lib/client.js',
     'lib/runtime/gateway.js',
     'lib/runtime/catalog/index.js',
     'blender/addon/dsh_blender_bridge.zip',
-    'tests/helpers/fake-ws-addon.mjs',
+    'runtime/vision/worker/main.py',
+    'runtime/vision/requirements.lock',
+    'runtime/vision/assets/GPU-DIY.md',
   ]) {
     if (!files.includes(required)) throw new Error('tarball missing ' + required)
   }
@@ -239,6 +253,31 @@ try {
     'SMOKE install ' +
       JSON.stringify({ version: got.version, entry: got.main, files: meta.entryCount }),
   )
+  for (const [rel, fix] of [
+    ['blender/addon/dsh_blender_bridge.zip', 'run npm run build:extension'],
+    ['runtime/vision/worker/main.py', 'restore runtime/vision/worker sources'],
+    ['runtime/vision/requirements.lock', 'restore runtime/vision/requirements.lock'],
+    ['runtime/vision/assets/GPU-DIY.md', 'restore runtime/vision/assets/GPU-DIY.md'],
+  ]) {
+    if (!fs.existsSync(path.join(installed, rel)))
+      throw new Error('installed package is missing ' + rel + ' — ' + fix)
+  }
+  if (
+    fs.existsSync(path.join(ROOT, 'vendor', 'win-hidden-desktop', 'dsh-blender-hidden-desktop.exe'))
+  ) {
+    for (const rel of [
+      'vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe',
+      'vendor/win-hidden-desktop/build.json',
+    ]) {
+      if (!fs.existsSync(path.join(installed, rel)))
+        throw new Error(
+          'installed package is missing ' + rel + ' — run npm run build:win-helper before packing',
+        )
+    }
+  } else {
+    console.log('SMOKE vendor skipped (helper not staged; run npm run build:win-helper)')
+  }
+
   if (fs.existsSync(path.join(installed, 'runtime', 'server' + '.mjs')))
     throw new Error('tarball still ships the legacy runtime server entry')
   if (fs.existsSync(path.join(installed, 'runtime', 'catalog.mjs')))
@@ -247,7 +286,7 @@ try {
 
   const driver = run(process.execPath, ['--input-type=module', '-e', DRIVER], {
     cwd: app,
-    env: cleanEnv(),
+    env: cleanEnv({ SMOKE_FAKE_ADDON: path.join(ROOT, 'tests', 'helpers', 'fake-ws-addon.mjs') }),
   })
   console.log(driver.trim())
   if (!driver.includes('SMOKE doctor {"ok":true'))
