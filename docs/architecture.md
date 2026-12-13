@@ -56,7 +56,11 @@ split by responsibility:
 
 - src/tools/: one model-facing tool per directory (registration, execution, presenter/receipt
   pieces) plus a shared session helper;
-- src/host/: backend lifecycle and HTTP client;
+- src/host/: backend port and lifecycle helpers; HTTP transport lives in `src/gateway-client/`;
+- src/gateway-client/: the single Gateway HTTP/NDJSON client;
+- src/supervisor.ts: per-port Gateway supervisor (spawn/probe/restart/stop);
+- src/features/dnn/: DNN config, probe, download, home, pins, and card schema;
+- src/surfaces/: TUI/Web shared core and the Web bundle;
 - src/contracts/: typed contracts and schema helpers;
 - src/ui/ and src/tui/: DSH UI cards and terminal behavior;
 - src/plugin*.ts: plugin lifecycle and surfaces.
@@ -395,7 +399,7 @@ rendering a second editor.
 - The build graph is `shared -> runtime -> src`; `tsc -b` owns ordering and `lib/` is only an output.
 - prepack builds lib/; the build-check gate row verifies the artifact.
 - CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
-- npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
+- npm pack produces the published tarball from a positive allowlist: `lib/` (entry, client bundle, compiled JS/declarations), the Blender python tree and extension zip, the vision worker/requirements/GPU-DIY asset, the Windows helper under `vendor/`, skills, and the root documentation/config files. `docs/`, `tests/`, `src/`, and TypeScript sources are excluded.
 - The extension zip is built from blender/addon/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
   the Gateway starts from lib/runtime/gateway.js, and doctor returns kind=ok.
