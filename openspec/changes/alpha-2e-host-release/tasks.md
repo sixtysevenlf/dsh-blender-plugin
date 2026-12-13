@@ -73,10 +73,10 @@
   Out: no change to the loader contract or client public exports
   Verify: `rg -n "src/client/index.js" src scripts package.json` returns no hit outside historical docs; `rg -n "client.next|手写 bundle|跳过客户端" scripts/build.sh` returns no hit; `npm run build` emits `lib/client.js`; vm test and a real DSH web load pass; the parity test is deleted or rewritten against the new bundle; `rg -n "gateway-client" src/surfaces/web` returns no hit; `npm run gate` exits 0.
 
-- [ ] 3.5 TUI 改为 import `src/surfaces/core` 和 `src/gateway-client`，删除 `src/tui/http.ts`；保持 `src/tui/` 路径和现有 TUI 行为不变。
-  Scope: src/tui/**, src/surfaces/core/**, tests/unit/js/tui-*.test.ts
-  Out: no TUI feature change; no move to src/surfaces/tui
-  Verify: `rg -n "fetch\(|backendJson|getJson\(" src/tui` returns no hit; TUI tests and `npm run typecheck` exit 0; `src/tui/http.ts` is deleted.
+- [ ] 3.5 把 TUI 与 Web 重复的 selection 文本（`subSelectionText`、`selectionMessageText` 及 draft 限制常量）抽到 `src/surfaces/core/selection.ts`；TUI 与 `src/surfaces/web/data/selection.ts` 改为 import core。TUI `selection.ts` 保留 chip/tick，Web 保留 `applySelectionToDraft`/`createSelection`；TUI 继续经 `src/gateway-client`，`src/tui/http.ts` 已删除且不得恢复。保持 `src/tui/` 路径和现有 TUI/Web 行为不变。
+  Scope: src/tui/**, src/surfaces/core/**, src/surfaces/web/data/selection.ts, src/surfaces/web/data/constants.ts, tests/integration/js/tui-selection.test.ts, tests/integration/js/client-selection-notice.test.ts
+  Out: no TUI/Web feature change; no move to src/surfaces/tui; no gateway-client or draft-write change; no duplicate selection text
+  Verify: `rg -n "fetch\(|backendJson|getJson\(" src/tui` returns no hit; `src/tui/http.ts` is absent; `rg -n "function (subSelectionText|selectionMessageText)" src/tui src/surfaces/web` returns no hit and both definitions live in `src/surfaces/core/selection.ts`; TUI selection and Web draft-insertion tests pass; `npm run typecheck` and `npm run build` exit 0; the rebuilt bundle passes the 3.4 temp-profile/Chrome real DSH web load again; full `npm run gate` exits 0.
 
 - [ ] 3.6 把 `src/host/dnn-{config,download,home,pins,probe}.ts` 和 client DNN 适配层迁到 `src/features/dnn/`，按 config/probe/download/home/pins/card/client 分文件；`src/plugin.ts` 只保留 settings/card 注册；GPU-DIY 读取与 probe 归 feature；删除 `src/host/dnn-*`。ESLint 按 design D5 登记 `features/dnn` 元素及其 constants/contracts/host/gateway-client/utils 允许边。同步更新 `vision-dnn-hot-apply.test.ts`、config 注册表和两份 DNN 文档中的旧路径。
   Scope: src/features/dnn/**, src/host/dnn-*.ts, src/plugin.ts, src/plugin-surfaces.ts, eslint.config.mjs, tests/unit/js/dnn-*.test.ts, tests/integration/js/dnn-*.test.ts, tests/integration/js/vision-dnn-hot-apply.test.ts, config/exceptions.json, config/function-budget-allowlist.json, docs/配置参考.md, docs/vision-custom-backend.md
