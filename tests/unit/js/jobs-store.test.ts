@@ -12,6 +12,7 @@ import {
   LOG_CAP,
   MAX_JOBS,
   defaultQueueFile,
+  migrateLegacyQueueState,
 } from '../../../runtime/services/jobs/store.js'
 import type { JobRecord } from '../../../runtime/services/jobs/model.js'
 
@@ -161,83 +162,31 @@ describe('JobStore bounds', () => {
   })
 })
 
-describe('JobStore legacy imports', () => {
-  it('imports a schema-1 queue once: running becomes gateway_restart, queued stays', () => {
-    const { home, queueFile } = tempHome()
+describe('JobStore legacy state', () => {
+  it('quarantines a schema-1 queue instead of importing it', () => {
+    const { queueFile } = tempHome()
     fs.mkdirSync(path.dirname(queueFile), { recursive: true })
-    const v1 = {
-      version: 1,
-      jobs: [
-        record('job-q', { state: 'queued' }),
-        record('job-r', {
-          state: 'running',
-          slot: 'gpu',
-          pid: 321,
-          tempDir: path.join(home, 'staging'),
-        }),
-        record('job-d', { state: 'completed', finishedAt: 5 }),
-      ],
-    }
-    fs.writeFileSync(queueFile, JSON.stringify(v1), 'utf8')
+    fs.writeFileSync(queueFile, JSON.stringify({ version: 1, jobs: [record('job-q')] }), 'utf8')
     const s = store(queueFile)
-    expect(s.get('job-q')?.state).toBe('queued')
-    expect(s.get('job-r')?.state).toBe('failed')
-    expect(s.get('job-r')?.error?.code).toBe('gateway_restart')
-    expect(s.get('job-r')?.pid).toBeNull()
-    expect(s.get('job-r')?.slot).toBeNull()
-    expect(s.get('job-r')?.tempDir).toBeNull()
-    expect(s.get('job-d')?.state).toBe('completed')
-    expect(fs.existsSync(path.join(home, 'queue', '.legacy-queue-v1'))).toBe(true)
-    expect(JSON.parse(fs.readFileSync(queueFile, 'utf8')).schema).toBe(2)
-
-    const again = store(queueFile)
-    expect(again.snapshot()).toHaveLength(3)
-    expect(again.get('job-r')?.state).toBe('failed')
-    expect(again.get('job-r')?.events.filter((e) => e.to === 'failed')).toHaveLength(1)
+    expect(s.snapshot()).toHaveLength(0)
+    expect(fs.readdirSync(path.dirname(queueFile)).some((f) => f.includes('.corrupt-'))).toBe(true)
   })
 
-  it('imports the legacy ledger once and never writes it back', () => {
-    const { home, queueFile } = tempHome()
-    const ledger = path.join(home, 'jobs', 'index.jsonl')
-    fs.mkdirSync(path.dirname(ledger), { recursive: true })
-    const line = (row: Record<string, unknown>) => JSON.stringify(row) + '\n'
-    const text =
-      line({
-        id: 'run-1',
-        kind: 'headless',
-        status: 'running',
-        startedAt: 7,
-        owner: { hostId: 'h', dshSessionId: 'd', agentId: 'a' },
-        logs: { stdout: 'hello' },
-      }) +
-      line({
-        id: 'run-1',
-        status: 'completed',
-        startedAt: 7,
-        ms: 12,
-        exitCode: 0,
-        artifacts: ['C:/out/a.png'],
-      })
-    fs.writeFileSync(ledger, text, 'utf8')
-    const before = fs.readFileSync(ledger, 'utf8')
-    const s = store(queueFile)
-    expect(s.get('run-1')).toMatchObject({
-      state: 'completed',
-      kind: 'headless',
-      artifacts: ['C:/out/a.png'],
-      logs: { stdout: 'hello' },
-    })
-    expect(fs.existsSync(path.join(home, 'queue', '.legacy-import-v1'))).toBe(true)
-    expect(fs.readFileSync(ledger, 'utf8')).toBe(before)
-    const again = store(queueFile)
-    expect(again.snapshot().filter((j) => j.id === 'run-1')).toHaveLength(1)
-    expect(fs.readFileSync(ledger, 'utf8')).toBe(before)
-  })
-
-  it('marks the ledger import done even when no legacy ledger exists', () => {
-    const { home, queueFile } = tempHome()
-    store(queueFile)
-    expect(fs.existsSync(path.join(home, 'queue', '.legacy-import-v1'))).toBe(true)
+  it('copies a legacy workDir queue once without leaving a marker', () => {
+    const { home } = tempHome()
+    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-legacy-workdir-'))
+    temps.push(legacyDir)
+    const from = path.join(legacyDir, 'state', 'queue.json')
+    fs.mkdirSync(path.dirname(from), { recursive: true })
+    fs.writeFileSync(from, JSON.stringify({ schema: 2, jobs: [] }), 'utf8')
+    const target = path.join(home, 'queue', 'queue.json')
+    const first = migrateLegacyQueueState(target, [legacyDir])
+    expect(first).toHaveLength(1)
+    expect(first[0].result).toBe('copied')
+    expect(fs.existsSync(target)).toBe(true)
+    const second = migrateLegacyQueueState(target, [legacyDir])
+    expect(second).toEqual([])
+    expect(fs.readFileSync(from, 'utf8')).toContain('"jobs":[]')
   })
 
   it('honors the DSH_QUEUE_STATE override', () => {

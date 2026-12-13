@@ -108,7 +108,7 @@
   Out: no queue state machine change; no model action rename; no store importer change
   Verify: `rg -n "inputOp|raw === 'submit'|raw === 'kill'|op === 'surface'" runtime` returns no hit; `rg -n "surface" runtime/services/jobs/surface.ts` is empty or the file is deleted; `npm run gate` exits 0.
 
-- [ ] 5.2 删除 queue 的 schema-v1 restore、legacy ledger import 和两个 marker：`restoreLegacyRow`、`importLedger`、`.legacy-queue-v1`、`.legacy-import-v1` 及其测试；保留 `DSH_QUEUE_STATE`、`legacyWorkDirs()` 和每个 workDir `queue.json` 的一次性复制，复制后由 schema=2 的 queue 本身防止重复。
+- [x] 5.2 删除 queue 的 schema-v1 restore、legacy ledger import 和两个 marker：`restoreLegacyRow`、`importLedger`、`.legacy-queue-v1`、`.legacy-import-v1` 及其测试；保留 `DSH_QUEUE_STATE`、`legacyWorkDirs()` 和每个 workDir `queue.json` 的一次性复制，复制后由 schema=2 的 queue 本身防止重复。
   Scope: runtime/services/jobs/store.ts, tests/integration/js/jobs-legacy-import.test.ts, tests/unit/js/jobs-store.test.ts
   Out: no removal of workDir queue copy; no marker left behind; no queue schema change
   Verify: `rg -n "LEGACY_QUEUE_MARKER|LEGACY_LEDGER_MARKER|restoreLegacyRow|importLedger" runtime tests` returns no hit; a temp-home test starts with a legacy workDir `queue.json` and asserts it is copied once with no marker file; `npm run gate` exits 0.
