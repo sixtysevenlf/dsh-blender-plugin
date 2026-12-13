@@ -1,6 +1,6 @@
 # Refactor Roadmap: alpha-2 Foundation
 
-> Status: planning record, 2026-11-15; state lines updated 2026-12-14. D and E are archived and there is no active change. This document is the map for the completed changes; it is not a substitute for each change's proposal/specs/tasks.
+> Status: planning record, 2026-11-15; state lines updated 2026-12-09. D is archived and the active change is `alpha-2e-host-release`. This document is the map for the remaining changes; it is not a substitute for each change's proposal/specs/tasks.
 
 ## Why five changes
 
@@ -43,8 +43,8 @@ Task counts are planning estimates; each change's `tasks.md` is authoritative on
   store/queue/supervisor/vision before the engine, and factories receive them by name. Its proposal and design use
   the tree's 1,298-line matrix and 11 spawn call sites, not the pre-B estimates.
 - **Archived plan (D):** `openspec/changes/archive/2026-12-09-alpha-2d-blender/` (proposal, five spec deltas, design, tasks). Activated 2026-12-03; archived 2026-12-09 after all 41 tasks and the gate passed. D owns the Python kernel/workflow/domain split, one dispatch/Result envelope, SessionFacts, the full-tree manifest digest, the addon connection/session/dispatch/commands/state/ui layers, generated command/settings tables and the `modules.json` retirement.
-- **Archived plan (E):** `openspec/changes/archive/2026-12-14-alpha-2e-host-release/` (proposal, five spec deltas, design, tasks). Activated 2026-12-09 after D archived; archived 2026-12-14 after all 29 tasks and the real-Blender gate passed. E owns host supervisor + gateway-client, typed tools, web/TUI/DNN surface consolidation, package allowlist and clean-install smoke, strict >=2.1.1 gate, C transitional cleanup and the 3.1.0-alpha.2 release. Its baseline is the archived D tree (2.1.1 addon, protocol 13, 6/36/239/25/26/29/13), not pre-C estimates.
-- **Parked plans:** the remaining entries in `openspec/future/README.md` are not active and are excluded from `openspec list`; E is archived and no longer parked.
+- **Active plan:** `openspec/changes/alpha-2e-host-release/` (proposal, five spec deltas, design, tasks). Activated 2026-12-09 after D archived; planning complete. E owns host supervisor + gateway-client, typed tools, web/TUI/DNN surface consolidation, package allowlist and clean-install smoke, strict >=2.1.1 gate, C transitional cleanup and the 3.1.0-alpha.2 release. Its baseline is the archived D tree (2.1.1 addon, protocol 13, 6/36/239/25/26/29/13), not pre-C estimates.
+- **Parked plans:** the remaining entries in `openspec/future/README.md` are not active and are excluded from `openspec list`; E is no longer parked.
 - **Historical design:** the former `alpha-2-contract-first-runtime` design is parked under `openspec/future/` as a reference. It is not an active change and must not have a second owner for any A-E boundary. Its `capabilities/vision` target-tree entry is not an alpha-2 target: `runtime/vision` is the final path for the Gateway-owned vision worker, and a path-only move would be a separate post-E layout change with no behavior change.
 - **C+ registry draft:** `local-workspace/design/alpha-2-c-plus/alpha-2-c-plus-registry-draft.md` and its reviews are historical design input for D, not a handoff source and not a separate change; external implementers cannot read `local-workspace`. Its path/registry work is folded into D's `python-modules` and `addon-bridge` scopes and the decisions still needed live in D's design/tasks.
 
@@ -106,5 +106,5 @@ Every A-E change is judged against these rules, not only against its own exit co
 | `alpha-2b-runtime` | archived 2026-11-29 | `openspec/changes/archive/2026-11-29-alpha-2b-runtime/` |
 | `alpha-2c-execution` | archived 2026-12-02 | `openspec/changes/archive/2026-12-02-alpha-2c-execution/` |
 | `alpha-2d-blender` | archived 2026-12-09 | `openspec/changes/archive/2026-12-09-alpha-2d-blender/` |
-| `alpha-2e-host-release` | archived 2026-12-14 | `openspec/changes/archive/2026-12-14-alpha-2e-host-release/` |
+| `alpha-2e-host-release` | active, planning complete | `openspec/changes/alpha-2e-host-release/` |
 | `alpha-2-contract-first-runtime` | superseded, historical | `openspec/future/alpha-2-contract-first-runtime/` |
