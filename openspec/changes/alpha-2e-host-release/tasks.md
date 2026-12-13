@@ -161,7 +161,7 @@
   Out: no OpenSpec artifact content change; no code
   Verify: `rg -n "^- .*alpha-2e-host-release|parked.*alpha-2e-host-release|alpha-2e-host-release.*parked" openspec/future/README.md` returns no hit; roadmap status lines say D archived/E active; `openspec list` shows `alpha-2e-host-release` and no parked E entry.
 
-- [ ] 6.5 最终验收（归档前）：从干净 tarball 安装并加载 entry/client；运行完整 gate、`smoke-install`、`package`、strict addon gate 负向/正向用例、真实 Blender e2e（`blender-native-animation` 行）和 expected-fail 空 ledger；记录每个结果。gate 行名以 `scripts/gate.mjs` 为准，不使用不存在的 `client-bundle`。
+- [x] 6.5 最终验收（归档前）：从干净 tarball 安装并加载 entry/client；运行完整 gate、`smoke-install`、`package`、strict addon gate 负向/正向用例、真实 Blender e2e（`blender-native-animation` 行）和 expected-fail 空 ledger；记录每个结果。gate 行名以 `scripts/gate.mjs` 为准，不使用不存在的 `client-bundle`。
   Scope: no source edits; run commands only
   Out: no new feature; no additional exemption
   Verify: `npm run gate` exits 0; `npm run gate -- --only smoke-install` exits 0; `npm run gate -- --only build-check,unit,contract` exits 0; `npm pack --dry-run` has only allowlist paths; 2.1.0 rejected / 2.1.1 accepted; `node scripts/checks/test-layers.mjs --check` reports zero entries; `npm run gate -- --only blender-native-animation` is green on Blender 4.2.23.
