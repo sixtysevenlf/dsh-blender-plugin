@@ -349,27 +349,9 @@ tests/expected-fail.json SHALL have version 1 and entries of kind layer or behav
 - **WHEN** a layer entry has no owner or a behavior entry has a rule field
 - **THEN** test-layers --check exits 1 and names the entry
 
-### Requirement: Expected-fail is checked for staleness and ownership
-
-test-layers --write MUST generate a complete baseline and test-layers --check MUST fail on new, stale, expired, unassigned, illegal-owner, and A_REPAIRED_FILES entries. route-contract is the sole new A-caused source-text exception; boundary-governance and command-contract MUST have exactly two source-text entries each, created in 1.9 for their existing violations, subject to stale and expiry checks.
-
-#### Scenario: Stale entry fails
-
-- **WHEN** an exempted behavior no longer fails
-- **THEN** test-layers --check exits 1 and names the stale id
-
-### Requirement: No-gate-spawn baseline is explicit
-
-The ten existing tests named in tasks 1.9 that spawn checker or gate scripts MUST have exactly one no-gate-spawn expected-fail entry each, owner alpha-2e-host-release. These entries are not source-text exceptions and MUST NOT change route-contract's sole-source-text-exception rule.
-
-#### Scenario: Checker tests are enumerated
-
-- **WHEN** test-layers --check runs after 1.9
-- **THEN** each named test has exactly one no-gate-spawn entry with owner alpha-2e-host-release
-
 ### Requirement: No second Python failure list exists
 
-tests/unit/python MUST NOT introduce a KNOWN_FAILURES list or any second exemption mechanism; tests/ currently has no KNOWN_FAILURES. Python API failures MUST use expected-fail.json behavior entries; availability uses its corpus and no expected-fail entry.
+tests/unit/python MUST NOT introduce a KNOWN_FAILURES list or any second exemption mechanism; tests/ currently has no KNOWN_FAILURES. Python API failures MUST fail directly instead of being added to `tests/expected-fail.json`; availability uses its corpus and no expected-fail entry.
 
 #### Scenario: Known failures has one home
 
@@ -385,15 +367,6 @@ ci-workflow.test.ts and release-workflow.test.ts MUST be deleted after their 20 
 - **WHEN** the two workflow tests are deleted
 - **THEN** their 20 cases have named destinations and neither file appears in expected-fail.json
 
-### Requirement: A-touched surface tests are repaired without new exemptions
-
-route-contract.test.ts is the only new A-caused layer source-text exemption, owned by alpha-2b-runtime. extension-publish.test.ts MUST NOT change in 1.9; 2.5 changes only its version/path assertions.
-
-#### Scenario: route-contract is the only A-caused exemption
-
-- **WHEN** test-layers --check runs after 1.9
-- **THEN** route-contract has exactly two expected-fail entries, boundary-governance and command-contract each have exactly two source-text entries created in 1.9, and no other A-caused file has a source-text exemption; the ten named checker tests have only their no-gate-spawn entries
-
 ### Requirement: addon-pack keeps behavior without Python source reads
 
 addon-pack.test.ts MUST keep package version/engines, protocol 13, manifest, zip, and the install-doc .md plus addon_reverse_connect.mjs assertions, remove only the tests/e2e/blender/runner.py array element, and not read command_registry.py (retired), __init__.py, or tests/e2e/blender/runner.py source text. The runner.py legacy-installer source assertion is removed as a test-harness static constraint; the e2e install test covers installation.
@@ -402,15 +375,6 @@ addon-pack.test.ts MUST keep package version/engines, protocol 13, manifest, zip
 
 - **WHEN** test-layers --check runs after 1.9
 - **THEN** addon-pack has no contract/no-source-text entry and the e2e install test covers the extension installation behavior
-
-### Requirement: Pre-existing source-text exemptions keep their owner
-
-boundary-governance.test.ts and command-contract.test.ts MUST have exactly two contract expected-fail entries each, created in 1.9 for their existing violations: contract/no-source-text and contract/no-literal-count, owner alpha-2b-runtime, while A repairs their path/version assertions. A MUST NOT add a new exemption for either file.
-
-#### Scenario: Existing exemption is not renewed by A
-
-- **WHEN** test-layers --check runs after 1.9
-- **THEN** both files appear exactly twice, once per rule, with owner alpha-2b-runtime, not as A_REPAIRED_FILES entries
 
 ### Requirement: Coverage base has one resolver
 
@@ -623,3 +587,36 @@ Integration tests that construct a Gateway or write job state MUST use a unique 
 - **GIVEN** an integration test file uses the isolation helper
 - **WHEN** the file finishes
 - **THEN** `DSH_BLENDER_HOME` is restored, the cached home is reset, and the temporary directory is removed
+
+### Requirement: Package 与 clean-install 是 gate 行
+
+`npm run gate` MUST 包含 `package` 行的 allowlist 检查和 `smoke-install` 行的自包含 clean-install smoke。smoke MUST 在临时目录从 tarball 安装，加载 entry、在 vm 加载 `./client`，并检查 addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper；smoke 的 fake WS helper 是仓库 dev 工具，MUST NOT 成为包内测试依赖；CI MUST 只通过 gate 执行这些检查。
+
+#### Scenario: tarball 含 tests 或 docs 时 gate 失败
+
+- **WHEN** `package.json#files` 把 `tests/`、`docs/`、`obj/`、`*.pyc`、`*.tsbuildinfo` 或 `client.next.js` 加入发布包
+- **THEN** `package` 或 `smoke-install` gate 行失败并列出违规路径，不生成可发布包
+
+#### Scenario: 安装 smoke 缺少运行资产时 gate 失败
+
+- **WHEN** 从 tarball 安装后 entry、client 或任一运行资产无法加载
+- **THEN** clean-install smoke 行失败并指出缺失项，CI 不通过
+
+#### Scenario: CI 只通过 gate 运行 package 检查
+
+- **WHEN** 检查 PR workflow
+- **THEN** package/allowlist/install smoke 只出现在 gate 行中，workflow 不直接调用额外脚本
+
+### Requirement: Expected-fail 归零且不再豁免
+
+E 结束时 `tests/expected-fail.json` MUST 是显式空 ledger，任何 layer violation MUST 直接失败；checker MUST NOT 接受 owner/expiry 形式的豁免，也 MUST NOT 用 skip、放宽断言或新增条目替代修复。旧的 staleness/ownership 与 no-gate-spawn baseline 由本要求替代；完整 owned 文件仍保留 version 1 和 entries 数组。
+
+#### Scenario: 空 ledger 下出现 violation 即失败
+
+- **WHEN** `node scripts/checks/test-layers.mjs --check` 在空 ledger 下发现任一 layer violation
+- **THEN** 命令以非零退出并列出文件、规则和行号，不自动写入豁免
+
+#### Scenario: 旧豁免条目被拒绝
+
+- **WHEN** 有人向 ledger 写入带 owner 或 expiry 的条目
+- **THEN** checker 失败并提示 E 之后不允许新增 expected-fail 条目

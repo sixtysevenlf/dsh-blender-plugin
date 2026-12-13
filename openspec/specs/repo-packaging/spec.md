@@ -1,0 +1,63 @@
+# repo-packaging Specification
+
+## Purpose
+
+让发布包成为一个显式、可枚举、安装后自足的运行产物：只包含运行所需的文件，客户端与生成资产可加载，版本与最低 addon 要求一致。
+
+## Requirements
+
+### Requirement: 发布包内容由 allowlist 决定
+
+发布包的文件集合 MUST 完全由 `package.json#files` 的 allowlist 决定。allowlist SHALL 包含 `lib` 的 JS、生成的 `.d.ts`、source map 和 `client.js`，`blender/python`，addon zip，`runtime/vision/worker/**/*.py`、`runtime/vision/requirements.lock`、`runtime/vision/assets/GPU-DIY.md`，`vendor/win-hidden-desktop` 的 helper exe 与 `build.json`、`skills` 和声明的根文件；MUST NOT 包含 tests、docs 源、contracts 源或 TS 实现源（`.ts`/`.tsx`）。`lib/**/*.d.ts` 是允许的生成类型声明，不视为 TS 实现源。
+
+#### Scenario: tarball 只含 allowlist 路径
+
+- **WHEN** 执行 `npm pack --dry-run`
+- **THEN** 输出中的每个路径都匹配 allowlist，且不存在 `tests/`、`docs/`、`contracts/`、TS 实现源、`obj/`、`*.obj`、`*.pyc`、`__pycache__`、`*.tsbuildinfo`、`client.next.js` 或 `lib/surfaces/web`
+
+#### Scenario: 运行资产缺失使包检查失败
+
+- **WHEN** `runtime/vision/assets/GPU-DIY.md` 或 allowlist 中的另一个运行资产被删除
+- **THEN** package-contract 或 install smoke 失败并指出缺失路径，而不是把安装标记为成功
+
+### Requirement: 安装包是自足的
+
+从 tarball 干净安装后，插件 entry SHALL 可解析并加载，`exports["./client"]` SHALL 在 vm 中加载并暴露 `apply`、`inject`、`__selftest`；addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper SHALL 存在。缺失时 MUST 返回可诊断失败，MUST NOT 依赖包内测试 fixture 或隐式网络下载。
+
+#### Scenario: 干净安装加载 entry 与 client
+
+- **WHEN** 在空目录安装 tarball 并加载 entry 和 `./client`
+- **THEN** entry 注册成功，client 的 `apply`、`inject`、`__selftest` 可用
+
+#### Scenario: 缺少 helper 时给出结构化诊断
+
+- **WHEN** 安装包缺少声明过的 vision 或 vendor 资产
+- **THEN** doctor/smoke 返回包含缺失路径和修复方向的失败，而不是抛出未处理的 ENOENT
+
+### Requirement: client export 是构建产物
+
+`exports["./client"]` MUST 指向由 `src/surfaces/web` 构建出的单文件 CJS bundle；构建 MUST 在 build/prepack 中执行。bundle MUST NOT 依赖 Node builtins，MUST NOT 在 import 时发请求或读文件，MUST 保留 `window.__ModuleLoader__.load({ id, factory })` 包装并只通过 factory 注入的 `require` 获取 React。
+
+#### Scenario: 源改变但未重建时 gate 失败
+
+- **WHEN** `src/surfaces/web` 改变而 `lib/client.js` 未重新构建
+- **THEN** `build-check` gate 行失败并指出 `lib/client.js` 需要重建
+
+#### Scenario: bundle 在 web harness 中加载
+
+- **WHEN** 在 mock `window.__ModuleLoader__` 和 mock React 的 vm 中加载 `lib/client.js`
+- **THEN** bundle 注册一次 factory、返回 `apply`/`inject`/`__selftest`，且不出现 ESM 或 Node builtin 引用
+
+### Requirement: 发布版本与兼容下限一致
+
+发布包 MUST 声明插件 `3.1.0-alpha.2`，并与 `package.json`、`src/constants.ts`、README/CHANGELOG/MIGRATIONS、行为矩阵和路由矩阵一致；生成后的 protocol 契约 MUST 声明 addon `2.1.1`、protocol `13` 和最低 addon `2.1.1`。
+
+#### Scenario: 版本漂移使 release consistency 失败
+
+- **WHEN** 任一版本出现位置仍写 `3.1.0-alpha.1` 或 addon `2.1.0`
+- **THEN** release-consistency gate 失败并列出来源文件
+
+#### Scenario: 生成的 protocol 契约声明最低 addon 版本
+
+- **WHEN** 检查生成的 protocol 契约和 tarball 的插件版本
+- **THEN** addon 最低版本为 `2.1.1`，protocol 为 `13`，插件版本为 `3.1.0-alpha.2`
