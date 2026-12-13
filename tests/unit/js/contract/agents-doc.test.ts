@@ -31,8 +31,14 @@ const AI_DOCS = [
 ]
 
 describe('AGENTS.md contract', () => {
-  it('stays within the 120-line budget', () => {
-    expect(lineCount(AGENTS)).toBeLessThanOrEqual(120)
+  it('stays within the 120-line prose budget', () => {
+    // The three generated count/version blocks are owned by gen-docs; the
+    // budget covers the hand-written prose around them.
+    const prose = AGENTS.replace(
+      /<!-- dsh:counts:model:start -->[\s\S]*?<!-- dsh:counts:version:end -->\n?/,
+      '',
+    )
+    expect(lineCount(prose)).toBeLessThanOrEqual(120)
   })
 
   it('keeps the required sections', () => {

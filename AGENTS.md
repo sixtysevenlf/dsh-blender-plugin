@@ -8,6 +8,16 @@ This repository is the **DSH × Blender plugin** (v3.1.0-alpha.1): a DeepSeek Ha
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
 **36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:39877`, addon dials the Gateway (no inbound port). Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.1 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 1. Commands (single source)
 
 Every other document links here instead of repeating commands.

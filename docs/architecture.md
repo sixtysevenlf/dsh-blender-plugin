@@ -4,6 +4,16 @@ This is the single architecture guide for the DSH x Blender plugin. It explains 
 shape, the boundaries that must stay stable, and the constraints that determine how changes are made.
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.1 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 1. System shape
 
 The plugin is a DeepSeek Harness host plugin, not a standalone Blender add-on.

@@ -4,6 +4,16 @@
 
 DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender 会话里建模、检查、验收和导出。默认走 GUI：先打开 Blender、连接 addon，AI 对着你正在看的场景做“看一眼 → 改一步 → 再确认”。没有 GUI 时，后台无头作业（`blender_run(kind="headless")`）仍能执行脚本并返回渲染图。
 
+<!-- dsh:counts:model:start -->
+6 个工具 · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 个命令 · 26 条 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+插件 3.1.0-alpha.1 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 目录
 
 - [功能](#功能)
