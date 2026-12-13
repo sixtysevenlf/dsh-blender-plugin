@@ -113,7 +113,7 @@
   Out: no removal of workDir queue copy; no marker left behind; no queue schema change
   Verify: `rg -n "LEGACY_QUEUE_MARKER|LEGACY_LEDGER_MARKER|restoreLegacyRow|importLedger" runtime tests` returns no hit; a temp-home test starts with a legacy workDir `queue.json` and asserts it is copied once with no marker file; `npm run gate` exits 0.
 
-- [ ] 5.3 增加 `scripts/checks/no-transitional-job.mjs` 和 gate 行 `no-transitional-job`，禁止 C 过渡物回流：`surface` 输入、`inputOp`、`raw === 'submit'`/`kill` 归一化、`.legacy-queue-v1`、`.legacy-import-v1`、`restoreLegacyRow`、`importLedger`。脚本带内存 self-test，gate 失败关闭。
+- [x] 5.3 增加 `scripts/checks/no-transitional-job.mjs` 和 gate 行 `no-transitional-job`，禁止 C 过渡物回流：`surface` 输入、`inputOp`、`raw === 'submit'`/`kill` 归一化、`.legacy-queue-v1`、`.legacy-import-v1`、`restoreLegacyRow`、`importLedger`。脚本带内存 self-test，gate 失败关闭。
   Scope: scripts/checks/no-transitional-job.mjs, scripts/gate.mjs, tests/unit/js/contract/no-transitional-job.test.ts
   Out: no runtime behavior change; no allowlist for these strings
   Verify: the self-test mutates a fixture string for each forbidden pattern and expects failure; `node scripts/checks/no-transitional-job.mjs` exits 0 on clean tree; `npm run gate -- --list` contains row id `no-transitional-job`; `npm run gate -- --only no-transitional-job` exits 0; the full PR `npm run gate` runs this local row (no new required-row mechanism).
