@@ -4,12 +4,11 @@
  *
  * The four layers are defined here and imported by scripts/test.mjs, so the
  * runner and the checker cannot drift apart. Layer entries in
- * tests/expected-fail.json are a complete baseline; behaviour exemptions in the
- * same file are preserved and owned by the runtime change.
+ * tests/expected-fail.json must stay empty; --check fails on every violation.
+ * --write is a local diagnostic only: its output never passes the gate.
  *
  * Usage:
  *   node scripts/checks/test-layers.mjs --write
- *   node scripts/checks/test-layers.mjs --assign
  *   node scripts/checks/test-layers.mjs --check
  */
 import { spawnSync } from 'node:child_process'
@@ -47,25 +46,6 @@ export const LAYERS = {
   },
 }
 
-export const A_REPAIRED_FILES = ['tests/unit/js/contract/addon-pack.test.ts']
-export const OWNERS = new Set([
-  'alpha-2b-runtime',
-  'alpha-2c-execution',
-  'alpha-2d-blender',
-  'alpha-2e-host-release',
-])
-const FORCED_GATE_OWNER = new Set([
-  'tests/unit/js/contract/behavior-matrix.test.ts',
-  'tests/unit/js/contract/doc-paths-gates.test.ts',
-  'tests/unit/js/contract/exceptions-registry.test.ts',
-  'tests/unit/js/contract/function-budget-registry.test.ts',
-  'tests/unit/js/contract/plan-ids-gates.test.ts',
-  'tests/unit/js/contract/ports-gate.test.ts',
-  'tests/unit/js/contract/python-static-scope.test.ts',
-  'tests/unit/js/contract/routes-generated.test.ts',
-  'tests/unit/js/contract/tsconfig-layout.test.ts',
-  'tests/unit/js/check-git-hygiene.test.ts',
-])
 const SOURCE_ROOTS = [
   'src',
   'runtime',
@@ -544,9 +524,6 @@ function uniqueScans(violations) {
         layer: violation.layer,
         file: violation.file,
         rule: violation.rule,
-        owner: 'UNASSIGNED',
-        expires: '2027-06-30',
-        reason: '',
         lines: [],
       })
     }
@@ -561,58 +538,23 @@ function uniqueScans(violations) {
   )
 }
 
-function suggestOwner(entry) {
-  if (entry.rule.endsWith('no-gate-spawn')) {
-    return FORCED_GATE_OWNER.has(entry.file) ? 'alpha-2e-host-release' : 'alpha-2e-host-release'
-  }
-  if (entry.rule === 'contract/no-source-text' || entry.rule === 'contract/no-literal-count') {
-    return 'alpha-2b-runtime'
-  }
-  if (
-    /(?:^|\/)(?:tests\/(?:unit|contract)\/python|blender)/.test(entry.file) &&
-    /addon|blender/.test(entry.file)
-  ) {
-    return 'alpha-2d-blender'
-  }
-  if (/runtime\/(?:execution|jobs|vision)/.test(entry.file)) return 'alpha-2c-execution'
-  if (/tests\/(?:unit|contract)\/python/.test(entry.file)) return 'alpha-2e-host-release'
-  return 'alpha-2e-host-release'
-}
+export const A_REPAIRED_FILES = ['tests/unit/js/contract/addon-pack.test.ts']
 
 function main() {
   const mode = process.argv[2] || '--check'
   const existing = readFixture()
-  const behaviour = existing.entries.filter((entry) => entry.kind === 'behavior')
   const layer = existing.entries.filter((entry) => entry.kind === 'layer')
   const scanned = scan()
   const entries = uniqueScans(scanned.violations)
-  const today = new Date().toISOString().slice(0, 10)
 
   if (mode === '--write') {
-    const previous = new Map(layer.map((entry) => [entry.file + '::' + entry.rule, entry]))
-    const merged = entries.map((entry) => {
-      const old = previous.get(entry.file + '::' + entry.rule)
-      return old ? { ...old, layer: entry.layer, lines: entry.lines } : entry
-    })
-    writeFixture([...behaviour, ...merged])
-    console.log(
-      'test-layers: wrote ' + merged.length + ' layer entries (' + behaviour.length + ' behaviour)',
-    )
-    return
-  }
-
-  if (mode === '--assign') {
-    const merged = layer.map((entry) => ({
-      ...entry,
-      owner: entry.owner === 'UNASSIGNED' ? suggestOwner(entry) : entry.owner,
-    }))
-    writeFixture([...behaviour, ...merged])
-    console.log('test-layers: assigned owners for ' + merged.length + ' layer entries')
+    writeFixture(entries)
+    console.log('test-layers: wrote ' + entries.length + ' diagnostic entries (not gate-passing)')
     return
   }
 
   if (mode !== '--check') {
-    console.error('test-layers: expected --write, --assign or --check')
+    console.error('test-layers: expected --write or --check')
     process.exit(2)
   }
 
@@ -628,11 +570,6 @@ function main() {
   expected.forEach((entry, key) => {
     if (!entries.some((candidate) => candidate.file + '::' + candidate.rule === key)) {
       problems.push('stale entry: ' + entry.file + ' [' + entry.rule + ']')
-    }
-    if (!OWNERS.has(entry.owner))
-      problems.push('illegal owner for ' + entry.file + ': ' + entry.owner)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.expires)) || String(entry.expires) < today) {
-      problems.push('expired entry: ' + entry.file + ' expires ' + entry.expires)
     }
     if (A_REPAIRED_FILES.includes(entry.file)) {
       problems.push('A-repaired file must not have a layer entry: ' + entry.file)

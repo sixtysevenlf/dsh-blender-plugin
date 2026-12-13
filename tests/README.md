@@ -80,20 +80,11 @@ GUI + backend: `DSH_BLENDER_EXE=/path/to/blender npm run test:e2e:gui`
 
 ## Expected-fail ledger
 
-`tests/expected-fail.json` (`version: 1`, `entries`) is the only exemption file for the layer
-scanner. Every entry has `owner`, `expires`, and `reason`; legal owners are `alpha-2b-runtime`,
-`alpha-2c-execution`, `alpha-2d-blender`, and `alpha-2e-host-release`.
+`tests/expected-fail.json` is `{"version":1,"entries":[]}` and stays empty.
 
-- `kind: "layer"` records `layer`, `file`, `rule`, and `lines` for an existing violation.
-- `kind: "behavior"` records an `id` and `address` for a known Python API failure; the contract test
-  exercises that address and requires it to fail, so a fixed behavior must remove the entry.
-
-`node scripts/checks/test-layers.mjs --write` rewrites the layer baseline and preserves existing
-`owner`/`expires`; `--assign` is the deliberate owner-assignment step. `--check` fails on a new
-violation, a stale entry, an expired entry, an illegal owner, an `UNASSIGNED` entry, or an entry for
-A_REPAIRED_FILES (`tests/unit/js/contract/addon-pack.test.ts`). The route-contract,
-boundary-governance, and command-contract entries are ordinary baseline entries, not permanent
-exceptions. A repaired file must lose its entry; deleting a test or adding a waiver is not a fix.
+`node scripts/checks/test-layers.mjs --check` exits non-zero on every layer violation; there is no
+entry that can suppress it. `--write` records a local diagnostic snapshot only, and a tree with
+recorded entries still fails the gate.
 
 ## Fixtures and coverage
 
