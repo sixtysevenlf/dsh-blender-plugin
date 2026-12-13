@@ -118,7 +118,7 @@
   Out: no runtime behavior change; no allowlist for these strings
   Verify: the self-test mutates a fixture string for each forbidden pattern and expects failure; `node scripts/checks/no-transitional-job.mjs` exits 0 on clean tree; `npm run gate -- --list` contains row id `no-transitional-job`; `npm run gate -- --only no-transitional-job` exits 0; the full PR `npm run gate` runs this local row (no new required-row mechanism).
 
-- [ ] 5.4a 迁移 5 个 unit 源码读取测试到 integration：`tests/unit/js/worker-exe-guard.test.ts`、`tests/unit/python/test_engine_compat.py`、`test_generated_registry.py`、`test_private_import_contract.py`、`test_runtime_layout.py`；只改路径/相对导入和 runner 收集，不改断言。
+- [x] 5.4a 迁移 5 个 unit 源码读取测试到 integration：`tests/unit/js/worker-exe-guard.test.ts`、`tests/unit/python/test_engine_compat.py`、`test_generated_registry.py`、`test_private_import_contract.py`、`test_runtime_layout.py`；只改路径/相对导入和 runner 收集，不改断言。
   Scope: tests/unit/js/worker-exe-guard.test.ts, tests/unit/python/test_{engine_compat,generated_registry,private_import_contract,runtime_layout}.py, tests/integration/js/, tests/integration/python/
   Out: no production code; no assertion changes; no new exemption
   Verify: the five files live under integration; `node scripts/checks/test-layers.mjs --check` no longer reports their five unit/no-repo-source entries; the moved tests pass under the integration runner.
