@@ -551,7 +551,7 @@ a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-bud
 `runtime/catalog/data.generated.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
 `src/headless/receipts/index.ts` (two barrels); and eight `python-private-import` entries for the addon command modules
 that reuse private `_polyhaven_*` / `_polypizza_*` helpers from `integrations/*_client.py`.
-`tests/unit/python/test_private_import_contract.py` scans the addon with `ast` for every
+`tests/integration/python/test_private_import_contract.py` scans the addon with `ast` for every
 `_`-prefixed name imported from `integrations/*_client.py`, derives the expected count from
 `config/exceptions.json`, and fails on an unregistered pair or a stale entry, so the registry and
 the source tree cannot drift apart.

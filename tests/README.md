@@ -108,6 +108,19 @@ merge-base with `origin/main`, `scripts/coverage-diff.mjs` compares against that
 `scripts/check-coverage.mjs` reads only `config/coverage-thresholds.json`. The `coverage-check` gate
 row owns the final verdict.
 
+## Gate rows
+
+Gate rows own the checks that used to have mirror tests; the mirrors are deleted and the rows run
+the scripts directly:
+
+- `git-hygiene` — `scripts/check-git-hygiene.mjs`.
+- `matrix` — `scripts/check-behavior-matrix.mjs --release`.
+- `lint` — doc paths, exceptions registry, plan ids, ports, and tsconfig layout checks.
+- `finalization` — generated routes and the function-budget registry.
+- `python-static` — the Python static scope check.
+
+Run `npm run gate -- --only <row>` for one row; `npm run gate -- --list` prints them all.
+
 ## Adding a test
 
 1. Pick the layer by dependency, not by convenience.
