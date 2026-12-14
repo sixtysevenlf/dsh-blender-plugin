@@ -72,6 +72,11 @@
 - **WHEN** 活跃文档中的 addon 版本引用（包括 `addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等不紧邻 `addon` 的写法）被单独改为 `2.1.0`，而其他活跃位置仍为 `2.1.1`
 - **THEN** release-consistency gate 失败并列出该源文件；Blender/DSH 等其他组件版本和历史 CHANGELOG/MIGRATIONS 段落不误报
 
+#### Scenario: 其他组件版本不被误报为 addon 版本
+
+- **WHEN** 活跃文档的一行同时含 `addon` 与其他组件版本（如 `Blender 4.2.23 / protocol 13`、`plugin 3.1.0-alpha.2 / protocol 13`、`DSH 2.1.0`）
+- **THEN** release-consistency 不把这些其他组件版本报成 addon 漂移；真实 addon `2.1.0` 漂移仍失败并列出源文件
+
 #### Scenario: workflow 默认版本漂移被检查
 
 - **WHEN** release workflow 的 version 默认值仍是 `3.1.0-alpha.1` 或与 `package.json` 不一致

@@ -494,6 +494,22 @@ R4 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r
 
 把 tasks.md 中已完成任务的 7 处 `R3 (open)` 标签改为 `R3 (closed)`；8.13 标题统一为 R2/R3/R4 最终验收，Evidence 补记当前 HEAD `983a690a` 的 CI run `49319788884`（四个 job 全 success），并重开 8.9、8.13 为 R4 修复与最终验收。R4 验收要求：修复前失败的逐行 addon 漂移测试在修复后通过；`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、`npx vitest run tests/integration/js/contract/release-consistency.test.ts`、`npm run gate`、smoke-install、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 CI 全绿；#133 原始 run 49194547489 不变；任务总数 52、计数 6/36/239/25/26/29/13、protocol 13、addon 2.1.1 不变；无新增依赖边、waiver、expected-fail 或 coverage 例外。
 
+### D17. 修复轮 R5：关闭复核发现的 1 WARNING / 1 SUGGESTION
+
+R5 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r5.md`。本轮不新增 capability、task、runtime dependency 或协议；只重开既有任务 8.9、8.13，并同步修订 proposal/design/specs/tasks。每个实现修复 MUST 有修复前会失败的测试或自检；完成后由 Pi 更新对应 Evidence 并重新勾选。
+
+#### D17.1 收紧 addon 协议相邻版本检测，消除其他组件版本误报
+
+`scripts/checks/release-consistency.mjs` 的 `PROTOCOL_VERSION_PATTERN` MUST 只把明确的 addon 版本作为 addon 版本检查，不得因同一行出现 `addon` 就把任意“版本 + protocol <n>”当作 addon 版本。修复后必须满足：
+
+- 现有 `docs/architecture.md:373`、`docs/AI-安装提示词.md:97`、`docs/操作教程.md:72`、`docs/配置参考.md:284`、`docs/给第三方的安装清单.md:18`、`:53`、`AGENTS.md:66`、`llms.txt:4` 的 addon 版本漂移仍被拦截，当前活跃文档 35/35 个 `2.1.1` 引用逐行漂移仍失败（不能通过删除 `PROTOCOL_VERSION_PATTERN` 或放宽 8 行覆盖换绿）。
+- 以下合成输入 MUST NOT 被报为 addon 漂移（`checkRelease` 不产生 `active-addon-version` 错误）：`addon supports Blender 4.2.23 / protocol 13`、`addon supports plugin 3.1.0-alpha.2 / protocol 13`、`addon version is 2.1.1 and Blender 4.2.23 / protocol 13`、`addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13`，以及 `Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2` 等现有误报用例。
+- 测试 MUST 在修复前复现至少一个上述假阳性；修复后增加对应误报测试，并保留既有 8 行真实引用逐行漂移、历史 CHANGELOG/MIGRATIONS 不误报、插件版本/锁文件/活跃来源测试。不得新增依赖、生产 hook、运行时行为或放宽检查条件。见 R5-W1。
+
+#### D17.2 任务记录同步与 R5 验收
+
+本轮 OpenSpec 修订已将 tasks.md 中 8.9/8.13 的 `R4 (open)` 行改为 `R4 (closed)`，8.13 标题更新为 R2/R3/R4/R5 最终验收，R4 Evidence 补记当前 HEAD `cac44e90` 的 CI run `49327885642`（四 job 全 success），并重开 8.9、8.13 为 R5 修复与最终验收。R5 验收要求：修复前失败的假阳性测试在修复后通过；`scripts/checks/release-consistency.mjs` 保留 8 行与 35/35 漂移检测；`npx vitest run tests/integration/js/contract/release-consistency.test.ts`、`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、`npm run gate`、smoke-install、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 CI 全绿；#133 原始 run 49194547489 不变；任务总数 52、计数 6/36/239/25/26/29/13、protocol 13、addon 2.1.1 不变；无新增依赖边、waiver、expected-fail 或 coverage 例外。
+
 ## Risks / Trade-offs
 
 - **Web bundle 行为回归** → 保留旧 `lib/client.js` 直到 client bundle 的 vm 测试（`build-check` / `unit` / `contract`）和 DSH 实际加载都通过；新旧 bundle 用同一组 apply/inject/__selftest 断言，不靠人工目测。
