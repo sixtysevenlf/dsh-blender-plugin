@@ -275,7 +275,7 @@ runBlender([
   '--background',
   '--factory-startup',
   '--python-expr',
-  'import addon_utils, bpy; addon_utils.enable("bl_ext.user_default.dsh_blender_bridge", default_set=True, persistent=True); bpy.ops.wm.save_userpref()',
+  'import addon_utils, bpy; addon_utils.modules(refresh=True); assert addon_utils.enable("bl_ext.user_default.dsh_blender_bridge", default_set=True, persistent=True) is not None, "add-on enable failed"; bpy.ops.wm.save_userpref()',
 ])
 record(
   'persisted the enabled add-on in throw-away user preferences',

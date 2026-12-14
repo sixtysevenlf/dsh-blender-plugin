@@ -57,5 +57,6 @@ describe('lifecycle source contract', () => {
     expect(linuxPreviewSource).toContain('/health')
     expect(linuxPreviewSource).toContain('app.close()')
     expect(linuxPreviewSource).toContain('CLOSE_TIMEOUT_MS')
+    expect(linuxPreviewSource).toContain('modules(refresh=True)')
   })
 })
