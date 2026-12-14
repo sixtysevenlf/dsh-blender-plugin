@@ -299,6 +299,7 @@ const CFG = createRuntimeEnv().config
 const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
 const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
+const { supervisorFor } = await import('../../lib/host/supervisor-wiring.js')
 
 record(
   'the Gateway port follows DSH_BLENDER_GATEWAY_PORT',
@@ -576,6 +577,14 @@ try {
   }
   const closed = await bounded('app.close() completed', app.close(), CLOSE_TIMEOUT_MS)
   if (!closed) process.exitCode = 1
+  // executeSee() constructs the host supervisor, whose health watchdog is a
+  // live timer. app.close() only owns the runtime app; stop this singleton too.
+  const hostStopped = await bounded(
+    'host supervisor stopped',
+    supervisorFor(port).stop(),
+    CLOSE_TIMEOUT_MS,
+  )
+  if (!hostStopped) process.exitCode = 1
   // A failed shutdown must be visible to CI; a successful run exits naturally.
   if (process.exitCode) process.exit(process.exitCode)
 }
