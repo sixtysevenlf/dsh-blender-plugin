@@ -1,6 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSupervisor } from '../../../src/supervisor.js'
 import type { GatewayChild, SupervisorDeps, Timer } from '../../../src/supervisor.js'
+import {
+  GATEWAY_RESTART_LIMIT,
+  canRestartGateway,
+  noteGatewayRestartFailure,
+  resetGatewayRestartBudget,
+} from '../../../src/host/backend/restart.js'
 
 const PORT = 39877
 const SELF_HOST = 'host-self'
@@ -84,6 +90,10 @@ function makeDeps(overrides: Partial<SupervisorDeps> = {}): SupervisorDeps {
 }
 
 describe('HostGatewaySupervisor', () => {
+  afterEach(() => {
+    resetGatewayRestartBudget()
+  })
+
   it('exposes the supervisor-owned port and base URL through endpoint()', () => {
     const supervisor = createSupervisor(makeDeps())
     expect(supervisor.endpoint()).toEqual({
@@ -226,6 +236,81 @@ describe('HostGatewaySupervisor', () => {
     expect(killed).toHaveLength(1)
     expect(supervisor.lastFailure()).toBeNull()
     expect((await supervisor.ensureReady()).ok).toBe(true)
+  })
+
+  it('arms the 15s watchdog without an explicit ensureReady (autoStart=false)', async () => {
+    const clock = makeClock()
+    const supervisor = createSupervisor(
+      makeDeps({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout }),
+    )
+    // alpha.1 registered the watchdog unconditionally; autoStart only controls the
+    // initial ensure, not the health-maintenance loop.
+    expect(clock.pending(15000)).toBe(1)
+    await supervisor.stop()
+    expect(clock.pending(15000)).toBe(0)
+  })
+
+  it('retries the spawn once during the readiness window when the port lags', async () => {
+    let listening = false
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => (listening ? 'listening' : 'free'),
+        healthProbe: async () =>
+          listening ? { ok: true, gateway: { hostId: SELF_HOST } } : null,
+        spawnGateway: () => {
+          spawns += 1
+          // The first spawn loses the port race; the retry at the sixth probe wins.
+          if (spawns === 2) listening = true
+          return fakeChild()
+        },
+      }),
+    )
+
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: false })
+    expect(spawns).toBe(2)
+  })
+
+  it('cleans up the owned child before returning when the restart budget is exhausted', async () => {
+    const NOW = 10_000_000
+    const clock = makeClock()
+    let listening = false
+    let healthy = true
+    let spawns = 0
+    const killed: GatewayChild[] = []
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => (listening ? 'listening' : 'free'),
+        healthProbe: async () =>
+          listening && healthy ? { ok: true, gateway: { hostId: SELF_HOST } } : null,
+        spawnGateway: () => {
+          spawns += 1
+          listening = true
+          healthy = true
+          return fakeChild()
+        },
+        killTree: async (child) => {
+          killed.push(child)
+          listening = false
+        },
+        now: () => NOW,
+        setTimeout: clock.setTimeout,
+        clearTimeout: clock.clearTimeout,
+      }),
+    )
+
+    await supervisor.ensureReady()
+    expect(spawns).toBe(1)
+    for (let i = 0; i < GATEWAY_RESTART_LIMIT; i += 1) noteGatewayRestartFailure(NOW)
+    expect(canRestartGateway(NOW)).toBe(false)
+
+    healthy = false
+    await clock.fire(15000)
+    await clock.fire(15000)
+
+    // Budget exhausted: no restart, but the owned, unresponsive child is still reaped.
+    await vi.waitFor(() => expect(killed).toHaveLength(1))
+    expect(spawns).toBe(1)
   })
 
   it('stops and waits for the owned child on uninstall', async () => {

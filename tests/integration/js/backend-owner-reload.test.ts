@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { hostIdentity } from '../../../src/host/backend/host-id.js'
 import { killChildHandle, spawnChild } from '../../../src/host/backend/spawn.js'
-import { supervisorFor } from '../../../src/supervisor.js'
+import { supervisorFor } from '../../../src/host/supervisor-wiring.js'
 import { freePort } from '../../helpers/backend'
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-owner-reload-'))

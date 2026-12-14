@@ -103,7 +103,6 @@ export default defineConfig([
         { pattern: 'src/constants.ts', category: 'constants' },
         { pattern: 'src/plugin*.ts', category: 'plugin' },
         { pattern: 'src/supervisor.ts', category: 'supervisor' },
-        { pattern: 'src/host/exec-context.ts', category: 'exec-context' },
         { pattern: 'src/surfaces/core/**', category: 'surfaces-core' },
       ],
       'boundaries/ignore': ['lib/**'],
@@ -294,17 +293,13 @@ export default defineConfig([
               allow: { to: { file: { categories: 'constants' } } },
             },
             {
-              from: { file: { categories: 'supervisor' } },
-              allow: { to: { element: { types: ['gateway-client'] } } },
-            },
-            {
               from: { element: { type: 'gateway-client' } },
               allow: { to: { element: { types: ['contracts', 'utils'] } } },
             },
             {
               from: { element: { type: 'gateway-client' } },
               allow: {
-                to: { file: { categories: ['constants', 'exec-context'] } },
+                to: { file: { categories: ['constants'] } },
               },
             },
           ],

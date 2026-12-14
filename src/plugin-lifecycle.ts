@@ -1,6 +1,6 @@
 /** 插件生命周期装配：自动拉起、卸载时停止并等待 Gateway 子进程（watchdog 由 supervisor 拥有）。 */
 import { isPaused } from './host/backend/index.js'
-import { supervisorFor } from './supervisor.js'
+import { supervisorFor } from './host/supervisor-wiring.js'
 import type { HostContext } from './host/context.js'
 
 export function registerLifecycle(ctx: HostContext, port: number, autoStart: boolean): void {

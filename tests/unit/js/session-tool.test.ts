@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resetSupervisorsForTest, supervisorFor } from '../../../src/supervisor.js'
+import { resetSupervisorsForTest, supervisorFor } from '../../../src/host/supervisor-wiring.js'
 import { executeSession } from '../../../src/tools/session/execute.js'
 import { startFakeBackend } from '../../helpers/fake-backend.mjs'
 

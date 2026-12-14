@@ -9,7 +9,7 @@
  */
 import { ABORT_HINT, HOLDER, baseUrlForPort } from '../constants.js'
 import { asRecord, isRecord } from '../contracts/dynamic.js'
-import { callerHeaders, execSignal } from '../host/exec-context.js'
+import { callerHeaders, execSignal } from '../contracts/exec-context.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { Failure } from '#shared/protocol/failure.js'
 import { parseBackendBody } from './payload.js'

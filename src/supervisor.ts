@@ -7,24 +7,20 @@
  * Gateway through `ensureReady()` and the address through `endpoint()`; they
  * never spawn, restart or build a base URL themselves.
  *
- * One supervisor instance belongs to one port. `supervisorFor(port)` is the
- * production construction point so a host can keep using the configured port
- * (the config value can differ from `resolveHttpPort()`).
+ * One supervisor instance belongs to one port. The production construction point
+ * (`supervisorFor`) lives in `host/supervisor-wiring.ts`, the composition root
+ * that injects the Gateway client's health probe; this module never imports it.
  */
 import net from 'node:net'
-import type { ChildProcess } from 'node:child_process'
 import { HOSTNAME, baseUrlForPort } from './constants.js'
 import { asRecord } from './contracts/dynamic.js'
 import { isPaused } from './host/backend/index.js'
-import { clientFor } from './gateway-client/index.js'
-import { hostIdentity } from './host/backend/host-id.js'
 import { killBackendByCmd } from './host/backend/process-scan.js'
 import {
   canRestartGateway,
   noteGatewayRestartFailure,
   noteGatewayRestartSuccess,
 } from './host/backend/restart.js'
-import { killGatewayTree, spawnGatewayChild } from './host/backend/spawn.js'
 
 export type Timer = ReturnType<typeof setTimeout>
 export type HealthPayload = Record<string, unknown>
@@ -73,6 +69,7 @@ export interface HostSupervisor {
 
 const WATCHDOG_INTERVAL_MS = 15000
 const PROBE_MISSES_BEFORE_RESTART = 2
+const SPAWN_RETRY_ATTEMPT = 5
 const READY_POLL_MS = 300
 const READY_ATTEMPTS = 25
 const STOP_WAIT_MS = 2000
@@ -162,9 +159,35 @@ async function waitForHealth(state: SupervisorState): Promise<HealthPayload | nu
   for (let attempt = 0; attempt < READY_ATTEMPTS; attempt += 1) {
     const health = await safeHealth(state)
     if (health) return health
+    // alpha.1 retried the spawn once mid-window (i === 5): a previous Gateway may
+    // still be releasing the port, so one respawn is cheaper than waiting for the
+    // watchdog. After the retry, keep probing rather than spawning again.
+    if (attempt === SPAWN_RETRY_ATTEMPT) {
+      await retrySpawnDuringWait(state)
+    }
     await sleepTimer(state, READY_POLL_MS)
   }
   return null
+}
+
+/** One bounded respawn while waiting for /health; stale owned handles are reaped. */
+async function retrySpawnDuringWait(state: SupervisorState): Promise<void> {
+  const stale = state.child
+  state.child = null
+  if (stale && alive(stale)) {
+    try {
+      await state.deps.killTree(stale)
+    } catch {
+      /* keep probing; the next spawn may still win the port */
+    }
+  }
+  try {
+    const spawned = state.deps.spawnGateway(state.deps.port)
+    state.child = spawned
+    watchChild(state, spawned)
+  } catch {
+    /* keep probing */
+  }
 }
 
 function watchChild(state: SupervisorState, target: GatewayChild): void {
@@ -184,7 +207,6 @@ function armWatchdog(state: SupervisorState): void {
 }
 
 async function restartOwnedGateway(state: SupervisorState): Promise<void> {
-  if (!canRestartGateway(state.deps.now())) return
   const current = state.child
   state.child = null
   if (current && alive(current)) {
@@ -208,6 +230,9 @@ async function restartOwnedGateway(state: SupervisorState): Promise<void> {
       /* best effort */
     }
   }
+  // alpha.1 killed/cleaned the hung Gateway before checking the restart budget, so
+  // an exhausted budget never leaves an unresponsive owned process behind.
+  if (!canRestartGateway(state.deps.now())) return
   const result = await ensureReadyImpl(state)
   if (result.ok) noteGatewayRestartSuccess()
   else noteGatewayRestartFailure(state.deps.now())
@@ -356,6 +381,10 @@ export function createSupervisor(deps: SupervisorDeps): HostSupervisor {
     probeMisses: 0,
     lastFailure: null,
   }
+  // alpha.1 kept the watchdog armed even when autoStart=false; autoStart only
+  // controls the initial ensureReady. Arm here so the health-maintenance loop does
+  // not depend on a tool call or on the autoStart flag.
+  armWatchdog(state)
   return {
     ensureReady: () => ensureReadyImpl(state),
     endpoint: () => ({ ...endpoint }),
@@ -383,57 +412,4 @@ export function probePortListener(
     socket.once('timeout', () => finish('free'))
     socket.once('error', () => finish('free'))
   })
-}
-
-/** Production dependencies for one port. 1.3 replaces the health probe with gateway-client. */
-export function productionDeps(port: number): SupervisorDeps {
-  return {
-    port,
-    spawnGateway: (target) => {
-      // Contract/unit tests exercise the unreachable path on a closed port; they
-      // must never spawn a real Gateway from inside the suite.
-      if (process.env.DSH_BLENDER_TEST_NO_SPAWN === '1') {
-        throw new Error('Gateway spawn disabled by DSH_BLENDER_TEST_NO_SPAWN')
-      }
-      return spawnGatewayChild(target) as unknown as GatewayChild
-    },
-    probePort: probePortListener,
-    healthProbe: (signal) => clientFor(port).health(signal),
-    hostId: () => hostIdentity(),
-    killTree: (target) => killGatewayTree(target as unknown as ChildProcess),
-    now: () => Date.now(),
-    setTimeout: (handler, ms) => setTimeout(handler, ms),
-    clearTimeout: (timer) => clearTimeout(timer),
-  }
-}
-
-const supervisors = new Map<number, HostSupervisor>()
-
-/**
- * The production construction point: one supervisor per port, recreated after a
- * previous plugin load stopped it. Tools and lifecycle in one plugin load share
- * this instance, so they cannot disagree about whether the Gateway is running.
- */
-export function supervisorFor(port: number): HostSupervisor {
-  const existing = supervisors.get(port)
-  if (existing) return existing
-  const supervisor = createSupervisor(productionDeps(port))
-  const registered: HostSupervisor = {
-    ensureReady: () => supervisor.ensureReady(),
-    endpoint: () => supervisor.endpoint(),
-    lastFailure: () => supervisor.lastFailure(),
-    stop: async () => {
-      // Drop the registry entry before awaiting the kill so a re-apply on the same
-      // port builds a fresh supervisor instead of reusing the stopping one.
-      if (supervisors.get(port) === registered) supervisors.delete(port)
-      await supervisor.stop()
-    },
-  }
-  supervisors.set(port, registered)
-  return registered
-}
-
-/** Test seam: forget every cached supervisor without touching live processes. */
-export function resetSupervisorsForTest(): void {
-  supervisors.clear()
 }

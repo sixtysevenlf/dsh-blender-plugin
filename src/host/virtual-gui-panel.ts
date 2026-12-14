@@ -8,7 +8,7 @@
  * 这是宿主进程能力，不是模型工具：只有 DSH 认证的 owner peer 可以调用。
  */
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
-import { supervisorFor } from '../supervisor.js'
+import { supervisorFor } from './supervisor-wiring.js'
 import { gatewayJson } from '../gateway-client/index.js'
 import { runHostInstall } from '../tui/install.js'
 import type { HostInstallPlan } from '../tui/install.js'

@@ -1,6 +1,6 @@
 /** Model-tool view of the host supervisor: one readiness rule for all six tools. */
 import { BACKEND_HINT } from '../../constants.js'
-import { supervisorFor } from '../../supervisor.js'
+import { supervisorFor } from '../../host/supervisor-wiring.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 
