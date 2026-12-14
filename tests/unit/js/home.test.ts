@@ -16,7 +16,7 @@ import {
   HOST_HOME_LAYOUT_DIRS,
   ensureHostHomeLayout,
   resetDnnHomeCache,
-} from '../../../src/host/dnn-home.js'
+} from '../../../src/features/dnn/home.js'
 
 const tmpDirs: string[] = []
 

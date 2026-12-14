@@ -1,7 +1,8 @@
 /** blender_py：在 ready 的 GUI 会话里执行 agent 写的 Python（GET /act 路径）。 */
-import { BACKEND_HINT } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendPost, fetchFrame, leasedText } from '../../host/http.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
+import { fetchFrame } from '../../gateway-client/frame.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
@@ -9,6 +10,7 @@ import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { gatewayFailure } from '../shared/session.js'
 import { formatActText } from './envelope.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
  * Execute code inside the GUI session's Blender. The dispatcher already
@@ -16,26 +18,21 @@ import { formatActText } from './envelope.js'
  */
 export async function executePy(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const code = String(args.code || '')
   const file = args.file ? String(args.file) : null
   if (!code && !file)
-    return toolError(
-      'invalid_params',
-      'PY 需要 code 或 file 之一',
-      '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
-    )
-  const r = await backendPost(
-    port,
+    return toolError('invalid_params', {
+      message: 'PY 需要 code 或 file 之一',
+      next_action: '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
+    })
+  const r = await gatewayPost(
+    binding.client,
     '/act',
     {
       code: code,
@@ -52,20 +49,20 @@ export async function executePy(
   if (lt) return { text: lt }
   if (r && typeof r.code === 'string' && r.code) return gatewayFailure(r, 'PY')
   if (!r || r.ok !== true)
-    return toolError(
-      'py_error',
-      'PY 执行失败 · ' + text(r.error || r.raw || 'unknown'),
-      '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
-    )
+    return toolError('py_error', {
+      message: 'PY 执行失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action:
+        '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
+    })
   const out: Record<string, unknown> = { text: formatActText(r).join(String.fromCharCode(10)) }
-  if (args.see !== false) await appendSee(ctx, port, args, session, out)
+  if (args.see !== false) await appendSee(ctx, binding, args, session, out)
   return out
 }
 
 /** see=true：抓一帧当前视口并附在回执上；抓图失败不影响脚本本身的回执。 */
 async function appendSee(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
   out: Record<string, unknown>,
@@ -74,7 +71,7 @@ async function appendSee(
   let f
   try {
     f = await fetchFrame(
-      port,
+      binding.client,
       size,
       false,
       0,

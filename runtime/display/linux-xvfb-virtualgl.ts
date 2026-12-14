@@ -175,7 +175,8 @@ function signalTree(
 }
 
 function waitExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
-  if (child.exitCode !== null) return Promise.resolve(true)
+  const exited = (): boolean => child.exitCode !== null || child.signalCode !== null
+  if (exited()) return Promise.resolve(true)
   return new Promise((resolve) => {
     let timer: NodeJS.Timeout | null = null
     const done = (value: boolean) => {
@@ -185,8 +186,9 @@ function waitExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
     }
     const onExit = () => done(true)
     child.once('exit', onExit)
-    timer = setTimeout(() => done(child.exitCode !== null), timeoutMs)
-    if (typeof timer.unref === 'function') timer.unref()
+    // Keep this timer referenced: stop() is a bounded shutdown and must settle
+    // even when the child was already killed before we attached the listener.
+    timer = setTimeout(() => done(exited()), timeoutMs)
   })
 }
 

@@ -232,6 +232,9 @@ async function stopApp(
   await new Promise<void>((resolve) => {
     try {
       server.close(() => resolve())
+      // An idle keep-alive or upgraded connection otherwise keeps the TCP
+      // handle (and this process) alive after stop() resolves.
+      server.closeAllConnections()
     } catch (e) {
       resolve()
     }

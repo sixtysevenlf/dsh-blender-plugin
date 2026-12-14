@@ -9,7 +9,7 @@ import { pkgPath } from '../../helpers/pkg'
 // (the draft text is the feedback) and failures must go through notify("error") (a closable toast).
 
 function loadClientSelftest(): any {
-  const code = fs.readFileSync(pkgPath('src', 'client', 'index.js'), 'utf8')
+  const code = fs.readFileSync(pkgPath('lib', 'client.js'), 'utf8')
   let entry: any = null
   const sandbox: any = {
     window: {
@@ -128,7 +128,7 @@ describe('failure notices use the closable error toast', () => {
 })
 
 describe('the sticky info banner cannot come back', () => {
-  const source = fs.readFileSync(pkgPath('src', 'client', 'index.js'), 'utf8')
+  const source = fs.readFileSync(pkgPath('lib', 'client.js'), 'utf8')
 
   it('no longer carries the success notice text', () => {
     expect(source).not.toContain('已加入草稿，未发送')

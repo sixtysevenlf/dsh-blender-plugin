@@ -3,11 +3,13 @@
 import type { IncomingMessage } from 'node:http'
 import {
   ADDON_KINDS,
+  ADDON_MINIMUM_VERSION,
   ADDON_PROTOCOL_VERSION,
   ADDON_WS_PATH,
   HANDSHAKE_REQUIRED_FIELDS,
 } from './gateway-schema.generated.js'
 import type { AddonKind } from './gateway-schema.generated.js'
+import { compareAddonVersion } from './addon-version.js'
 
 export interface AddonHandshake {
   instanceId: string
@@ -23,7 +25,12 @@ export type HandshakeResult =
   | {
       ok: false
       stage: 'handshake'
-      code: 'missing_field' | 'unsupported_protocol' | 'unknown_kind' | 'invalid_field'
+      code:
+        | 'missing_field'
+        | 'unsupported_protocol'
+        | 'unsupported_addon_version'
+        | 'unknown_kind'
+        | 'invalid_field'
       message: string
       fix: string
       upgrade_required?: boolean
@@ -49,6 +56,25 @@ function fail(
   }
 }
 
+function validateVersion(raw: Record<string, unknown>): HandshakeResult | null {
+  // Version is a compatibility gate, not a generic required field: missing,
+  // non-string, empty and blank values are all malformed versions and must name
+  // the supported addon version (2.1.1) so the user knows what to install.
+  if (typeof raw.version !== 'string' || raw.version.trim() === '') {
+    return fail(
+      'unsupported_addon_version',
+      'addon 版本缺失或格式不合法（需要 ' +
+        ADDON_MINIMUM_VERSION +
+        '，protocol ' +
+        String(ADDON_PROTOCOL_VERSION) +
+        '）。',
+      UPGRADE_FIX,
+      true,
+    )
+  }
+  return null
+}
+
 /** Validate and normalise one addon handshake; never throws on hostile input. */
 export function validateHandshake(value: unknown): HandshakeResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -60,6 +86,13 @@ export function validateHandshake(value: unknown): HandshakeResult {
     )
   }
   const raw = value as Record<string, unknown>
+  const version = raw.version
+  if (typeof version !== 'string' || version.trim() === '') {
+    const versionFailure = validateVersion(raw)
+    if (versionFailure) return versionFailure
+  }
+  if (typeof version !== 'string')
+    return fail('invalid_field', 'addon 版本缺失。', UPGRADE_FIX, true)
   for (const field of REQUIRED) {
     if (raw[field] === undefined || raw[field] === null) {
       return fail('missing_field', '握手缺少字段 ' + field + '。', UPGRADE_FIX, true)
@@ -91,8 +124,19 @@ export function validateHandshake(value: unknown): HandshakeResult {
       true,
     )
   }
-  if (typeof raw.version !== 'string' || raw.version.trim() === '') {
-    return fail('invalid_field', '握手字段 version 必须是非空字符串。', UPGRADE_FIX, true)
+  if (compareAddonVersion(version, ADDON_MINIMUM_VERSION) < 0) {
+    return fail(
+      'unsupported_addon_version',
+      'addon 版本 ' +
+        version +
+        ' 低于最低支持版本 ' +
+        ADDON_MINIMUM_VERSION +
+        '；请升级 addon 到 ' +
+        ADDON_MINIMUM_VERSION +
+        ' 后重连 Gateway。',
+      UPGRADE_FIX,
+      true,
+    )
   }
   if (typeof raw.project !== 'string') {
     return fail('invalid_field', '握手字段 project 必须是字符串（未保存场景用空串）。', UPGRADE_FIX)
@@ -105,7 +149,7 @@ export function validateHandshake(value: unknown): HandshakeResult {
     handshake: {
       instanceId: raw.instanceId,
       kind: raw.kind as AddonKind,
-      version: raw.version,
+      version,
       protocol: raw.protocol,
       project: raw.project,
       capabilities: raw.capabilities.slice() as string[],

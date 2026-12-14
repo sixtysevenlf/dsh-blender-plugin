@@ -1,63 +1,114 @@
 import { createRequire } from 'node:module'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type {
+  InferArgs,
+  InferValue,
+  ParameterSchemaSpec,
+  ToolDefinition,
+  ValueSchemaSpec,
+} from '@deepseek-ai/dsh-tools'
 import type zt from '@deepseek-ai/schemastery'
 import { PLUGIN_VERSION } from '../constants.js'
 import { callerFromExec, EXEC_CTX } from '../host/exec-context.js'
 import { isRecord } from './dynamic.js'
 import { losslessSanitize } from './lossless.js'
 import { cardPresenters } from '../ui/cards.js'
+import {
+  TOOL_OUTPUT_SCHEMAS,
+  TOOL_PARAM_SCHEMAS,
+  type ToolName,
+} from '#shared/protocol/tool-surface.generated.js'
 
-type DynamicToolSpec = Record<string, unknown>
+/** Parsed arguments inferred from the generated parameter schema. */
+export type ToolArgs<N extends ToolName> = InferArgs<(typeof TOOL_PARAM_SCHEMAS)[N]>
+/** Canonical success/failure union inferred from the generated output schema. */
+export type ToolOutput<N extends ToolName> = InferValue<(typeof TOOL_OUTPUT_SCHEMAS)[N]>
+
+/** What one tool author provides: schemas are injected by vTool from the generated map. */
+export interface ToolSpec<N extends ToolName> {
+  description: string
+  execute(args: ToolArgs<N>, exec?: unknown): Promise<unknown> | unknown
+  render(args: ToolArgs<N>, value: ToolOutput<N>): unknown
+  isConcurrencySafe?: () => boolean
+  timeoutMs?: number
+}
+
+type AnyExecute = (args: never, exec?: unknown) => Promise<unknown> | unknown
+
+/**
+ * Shared return-channel wrapper: the host exec context, the lossless sanitize
+ * gate and the "note goes into text only" rule live here, not in each tool.
+ */
+function wrapExecute(execute: AnyExecute): (args: unknown, exec: unknown) => Promise<unknown> {
+  return async (args: unknown, exec: unknown) => {
+    const signal = isRecord(exec) && exec.signal instanceof AbortSignal ? exec.signal : undefined
+    const raw = await EXEC_CTX.run({ signal, caller: callerFromExec(exec) }, () =>
+      execute((isRecord(args) ? args : {}) as never, exec),
+    )
+    const { value, fixes } = losslessSanitize(raw)
+    if (fixes.length) {
+      const note =
+        '⚠️ 回执已消毒 ' +
+        String(fixes.length) +
+        ' 处非 lossless-JSON 值（宿主门会拒收 undefined/NaN/Infinity/-0）：' +
+        fixes.slice(0, 6).join(' · ') +
+        (fixes.length > 6 ? ' …等' : '')
+      // Schema: success objects are closed. The only legal channel for the note is
+      // the required human text field; never add a second key.
+      if (isRecord(value) && typeof value.text === 'string')
+        value.text += String.fromCharCode(10) + note
+      console.warn('[dsh-blender] ' + note)
+    }
+    return value
+  }
+}
 
 /**
  * Wrap one tool definition with the plugin's shared behaviour.
  *
- * Tool definitions are authored as object literals (and share schemastery's
- * dynamically resolved schema), so the boundary is typed as a dynamic record
- * and the final options are narrowed once at the defineTool call. The wrapper
- * keeps the public contract of v2.x: card presenters, version prefix and the
- * lossless sanitize gate on every return value.
+ * Parameters and the success/failure output union come from the generated
+ * tool-surface map; the tool author supplies only description/execute/render and
+ * the existing concurrency/timeout metadata. The version prefix, card presenters,
+ * exec context and lossless sanitize gate are preserved from v2.x.
  */
-export const vTool = (spec: DynamicToolSpec): ToolDefinition => {
-  const execute = spec.execute
-  if (typeof execute !== 'function') throw new TypeError('tool spec.execute must be a function')
-  const presenters = cardPresenters(spec) as DynamicToolSpec
-  const options: DynamicToolSpec = {
-    ...spec,
-    ...presenters,
-    description: '[v' + PLUGIN_VERSION + '] ' + String(spec.description || ''),
-    // v0.9.4（返回通道）：所有工具**唯一出口**都过一遍 losslessSanitize ——
-    // 一个字段写错（NaN / undefined / -0）不该让整条工具通道变成不可用。
-    execute: async (args: unknown, exec: unknown) => {
-      const signal = isRecord(exec) && exec.signal instanceof AbortSignal ? exec.signal : undefined
-      const raw = await EXEC_CTX.run({ signal, caller: callerFromExec(exec) }, () =>
-        (execute as (args: unknown, exec: unknown) => unknown)(args, exec),
-      )
-      const { value, fixes } = losslessSanitize(raw)
-      if (fixes.length) {
-        const note =
-          '⚠️ 回执已消毒 ' +
-          String(fixes.length) +
-          ' 处非 lossless-JSON 值（宿主门会拒收 undefined/NaN/Infinity/-0）：' +
-          fixes.slice(0, 6).join(' · ') +
-          (fixes.length > 6 ? ' …等' : '')
-        try {
-          if (isRecord(value) && typeof value.text === 'string') {
-            value.text += String.fromCharCode(10) + note
-          } else if (isRecord(value)) {
-            value.__losslessNote = note
-          }
-          console.warn('[dsh-blender] ' + note)
-        } catch {
-          /* 提示失败不影响返回 */
-        }
-      }
-      return value
-    },
+export const vTool = <N extends ToolName>(name: N, spec: ToolSpec<N>): ToolDefinition => {
+  const options: Record<string, unknown> = {
+    name,
+    description: '[v' + PLUGIN_VERSION + '] ' + spec.description,
+    parameters: TOOL_PARAM_SCHEMAS[name],
+    output: { schema: TOOL_OUTPUT_SCHEMAS[name], render: spec.render },
+    ...cardPresenters({ name }),
+    ...(spec.isConcurrencySafe ? { isConcurrencySafe: spec.isConcurrencySafe } : {}),
+    ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
+    execute: wrapExecute(spec.execute),
   }
-  // The dynamic options record is validated by defineTool at runtime; the broad
-  // generic instantiation is only needed to keep the public wrapper ergonomic.
+  return defineTool(options as never)
+}
+
+export interface DiagnosticToolSpec {
+  name: string
+  description: string
+  parameters: ParameterSchemaSpec
+  output: { schema: ValueSchemaSpec; render(args: unknown, value: unknown): unknown }
+  execute(args: Record<string, unknown>, exec?: unknown): Promise<unknown> | unknown
+  isConcurrencySafe?: () => boolean
+  timeoutMs?: number
+}
+
+/**
+ * Degraded-mode placeholder: explicit schemas, never part of TOOL_NAMES or the
+ * generated output map. Only src/tools/schema-diagnostic.ts may use it.
+ */
+export function vDiagnosticTool(spec: DiagnosticToolSpec): ToolDefinition {
+  const options: Record<string, unknown> = {
+    name: spec.name,
+    description: '[v' + PLUGIN_VERSION + '] ' + spec.description,
+    parameters: spec.parameters,
+    output: spec.output,
+    ...(spec.isConcurrencySafe ? { isConcurrencySafe: spec.isConcurrencySafe } : {}),
+    ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
+    execute: wrapExecute(spec.execute),
+  }
   return defineTool(options as never)
 }
 

@@ -7,18 +7,20 @@ import {
 } from '../../../src/tui/index'
 import type { TuiHostOptions } from '../../../src/tui/index'
 import { startFakeHost, type FakeHost } from '../../helpers/fake-http'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 // /blender command and the dsh-TUI wiring. The host seams are optional: a host
 // that has none must get a clean no-op (no crash, no partial registration), and a
 // host that has them gets the footer field, @ mentions, command tree and the
 // selection bridge. Everything is driven by a scripted backend.
 
-const OPTS: TuiHostOptions = {
-  port: 0,
-  holder: 'plugin-pid-1',
-  autoStart: false,
-  tui: true,
-} as TuiHostOptions
+function optsAt(port: number, extra: Partial<TuiHostOptions> = {}): TuiHostOptions {
+  return {
+    gateway: testGatewayBinding(port),
+    holder: 'plugin-pid-1',
+    ...extra,
+  } as TuiHostOptions
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const STATE = {
@@ -131,7 +133,7 @@ afterAll(async () => {
 
 describe('/blender command', () => {
   it('explains status without a Blender round-trip', async () => {
-    const out = await blenderCommand('status', Object.assign({}, OPTS, { port: host.port }))
+    const out = await blenderCommand('status', optsAt(host.port))
     expect(out.kind).toBe('success')
     expect(out.text).toContain('通道')
     expect(out.text).toContain('租约')
@@ -140,13 +142,13 @@ describe('/blender command', () => {
   })
 
   it('lists headless jobs', async () => {
-    const out = await blenderCommand('jobs', Object.assign({}, OPTS, { port: host.port }))
+    const out = await blenderCommand('jobs', optsAt(host.port))
     expect(out.kind).toBe('success')
     expect(out.text).toContain('job-1 · running · 42 s · bake.py')
   })
 
   it('lists the agents observing Blender', async () => {
-    const out = await blenderCommand('presence', Object.assign({}, OPTS, { port: host.port }))
+    const out = await blenderCommand('presence', optsAt(host.port))
     expect(out.kind).toBe('success')
     expect(out.text).toContain('Blender Presence · 2 agents')
     expect(out.text).toMatch(/A1 · probe-agent · camera · \d+ s 前 · user-gui:eea5d6a8/)
@@ -158,7 +160,7 @@ describe('/blender command', () => {
     const previous = STATE.presence.sessions
     STATE.presence.sessions = []
     try {
-      const out = await blenderCommand('presence', Object.assign({}, OPTS, { port: host.port }))
+      const out = await blenderCommand('presence', optsAt(host.port))
       expect(out.kind).toBe('success')
       expect(out.text).toContain('Blender Presence · 0 agents')
       expect(out.text).toContain('没有 agent 观察过 Blender')
@@ -168,7 +170,7 @@ describe('/blender command', () => {
   })
 
   it('explains doctor', async () => {
-    const out = await blenderCommand('doctor', Object.assign({}, OPTS, { port: host.port }))
+    const out = await blenderCommand('doctor', optsAt(host.port))
     expect(out.kind).toBe('success')
     expect(out.text).toContain('诊断：ok')
     expect(out.text).toContain('GUI 通道正常')
@@ -177,8 +179,7 @@ describe('/blender command', () => {
   it('shows and runs a supported one-click plan for doctor --fix', async () => {
     const ran: string[] = []
     const out = await blenderCommand('doctor --fix', {
-      ...OPTS,
-      port: host.port,
+      ...optsAt(host.port),
       installRunner: async (plan) => {
         ran.push(plan.id)
         return { ok: true, detail: 'installed' }
@@ -193,21 +194,21 @@ describe('/blender command', () => {
   })
 
   it('rejects an unknown subcommand with the available list', async () => {
-    const out = await blenderCommand('nope', Object.assign({}, OPTS, { port: host.port }))
+    const out = await blenderCommand('nope', optsAt(host.port))
     expect(out.kind).toBe('error')
     expect(out.text).toContain('未知子命令')
     expect(out.text).toContain('status')
   })
 
   it('still answers when the backend is down', async () => {
-    const out = await blenderCommand('status', Object.assign({}, OPTS, { port: 1 }))
+    const out = await blenderCommand('status', optsAt(1))
     expect(out.kind).toBe('success')
     expect(out.text).toContain('后端未运行')
-    const doctor = await blenderCommand('doctor', Object.assign({}, OPTS, { port: 1 }))
+    const doctor = await blenderCommand('doctor', optsAt(1))
     expect(doctor.kind).toBe('error')
-    const jobs = await blenderCommand('jobs', Object.assign({}, OPTS, { port: 1 }))
+    const jobs = await blenderCommand('jobs', optsAt(1))
     expect(jobs.kind).toBe('error')
-    const presence = await blenderCommand('presence', Object.assign({}, OPTS, { port: 1 }))
+    const presence = await blenderCommand('presence', optsAt(1))
     expect(presence.kind).toBe('error')
     expect(presence.text).toContain('取 presence 失败')
   })
@@ -248,7 +249,7 @@ function makeCtx(services: any) {
 describe('registerTuiHost wiring', () => {
   it('registers nothing when the host has no TUI seams', () => {
     const f = makeCtx({})
-    registerTuiHost(f.ctx, Object.assign({}, OPTS, { port: host.port }))
+    registerTuiHost(f.ctx, optsAt(host.port))
     expect(tuiHostSummary()).toContain('未启用')
     f.dispose()
   })
@@ -299,7 +300,7 @@ describe('registerTuiHost wiring', () => {
     }
     const f = makeCtx(services)
     try {
-      registerTuiHost(f.ctx, Object.assign({}, OPTS, { port: host.port }))
+      registerTuiHost(f.ctx, optsAt(host.port))
       expect(commands[0]).toMatchObject({ name: 'blender' })
       expect(commands[0].input.hint).toContain('status')
       expect(commands[0].input.hint).toContain('presence')
@@ -336,7 +337,7 @@ describe('registerTuiHost wiring', () => {
         items.some((item: any) => item.insertText === '<blender-object>Cube</blender-object>'),
       ).toBe(true)
 
-      const listed = await blenderCommand('status', Object.assign({}, OPTS, { port: host.port }))
+      const listed = await blenderCommand('status', optsAt(host.port))
       expect(listed.kind).toBe('success')
       expect(chips.every((chip) => chip && typeof chip === 'object')).toBe(true)
       expect(toasts.every((toast) => typeof toast[0] === 'string')).toBe(true)
@@ -359,13 +360,13 @@ describe('registerTuiHost wiring', () => {
         },
       },
     })
-    expect(() => registerTuiHost(f.ctx, Object.assign({}, OPTS, { port: host.port }))).not.toThrow()
+    expect(() => registerTuiHost(f.ctx, optsAt(host.port))).not.toThrow()
     f.dispose()
   })
 
   it('does not register the footer when tuiStatus lacks the setField seam', () => {
     const f = makeCtx({ tuiStatus: { set: () => {} } })
-    registerTuiHost(f.ctx, Object.assign({}, OPTS, { port: host.port }))
+    registerTuiHost(f.ctx, optsAt(host.port))
     expect(tuiHostSummary()).not.toContain('页脚 ✅')
     f.dispose()
   })

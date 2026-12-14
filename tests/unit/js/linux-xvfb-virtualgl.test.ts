@@ -15,6 +15,7 @@ class FakeChild extends EventEmitter {
   stdout = new PassThrough()
   stderr = new PassThrough()
   exitCode: number | null = null
+  signalCode: NodeJS.Signals | null = null
   killed = false
   constructor(pid: number) {
     super()
@@ -26,9 +27,14 @@ class FakeChild extends EventEmitter {
     return true
   }
   exit(code: number | null): void {
-    if (this.exitCode !== null) return
+    if (this.exitCode !== null || this.signalCode !== null) return
     this.exitCode = code
     this.emit('exit', code, null)
+  }
+  exitBySignal(signal: NodeJS.Signals): void {
+    if (this.exitCode !== null || this.signalCode !== null) return
+    this.signalCode = signal
+    this.emit('exit', null, signal)
   }
 }
 
@@ -228,6 +234,20 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
     await provider.stop(first)
     const third = await provider.start({ sessionId: 's3' })
     expect(third.display).toBe(':90')
+  })
+
+  it('settles stop when a child was already killed by signal', async () => {
+    const xvfb = new FakeChild(4160)
+    const blender = new FakeChild(4161)
+    const { provider } = providerWith([xvfb, blender], { signalGroup: () => {} })
+    const instance = await provider.start({ sessionId: 's1' })
+    xvfb.exitBySignal('SIGTERM')
+    blender.exitBySignal('SIGTERM')
+    const outcome = await Promise.race([
+      provider.stop(instance).then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    expect(outcome).toBe('done')
   })
 
   it('stops both children and reports the handle as unowned afterwards', async () => {

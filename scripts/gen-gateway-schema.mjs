@@ -42,6 +42,8 @@ export function validateGatewaySchema(config) {
     if (addon.protocol !== 13)
       failures.push('addon.protocol must be 13 (3.1 breaking wire protocol)')
     if (!isNonEmptyString(addon.version)) failures.push('addon.version must be a non-empty string')
+    if (!/^\d+\.\d+(\.\d+)?$/.test(String(addon.minimumVersion || '')))
+      failures.push('addon.minimumVersion must be 2 or 3 numeric segments')
     if (
       !Array.isArray(addon.kinds) ||
       addon.kinds.length === 0 ||
@@ -199,6 +201,7 @@ function renderTs(config, hash) {
     'export const GATEWAY_SCHEMA_VERSION = ' + config.version,
     'export const ADDON_PROTOCOL_VERSION = ' + addon.protocol,
     "export const ADDON_VERSION = '" + addon.version + "'",
+    "export const ADDON_MINIMUM_VERSION = '" + addon.minimumVersion + "'",
     'export const ADDON_KINDS = [' +
       addon.kinds.map((kind) => "'" + kind + "'").join(', ') +
       '] as const',
@@ -237,6 +240,7 @@ function renderPy(config, hash) {
     'GATEWAY_SCHEMA_VERSION = ' + config.version,
     'ADDON_PROTOCOL_VERSION = ' + addon.protocol,
     'ADDON_VERSION = ' + quote(addon.version),
+    'ADDON_MINIMUM_VERSION = ' + quote(addon.minimumVersion),
     'ADDON_KINDS = (' +
       addon.kinds.map(quote).join(', ') +
       (addon.kinds.length === 1 ? ',' : '') +

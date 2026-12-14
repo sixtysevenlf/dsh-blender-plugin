@@ -1,6 +1,6 @@
 # 视觉检测自定义后端（DNN / ONNX Runtime） · Vision custom backend
 
-适用版本：v3.1.0-alpha.1（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
+适用版本：v3.1.0-alpha.2（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
 
 ## 中文
 
@@ -167,7 +167,7 @@ worker 协议：stdin/stdout 各一行一个 JSON（`{id, op, args, configRevisi
 - `ok` = 没有 fail；warn 不阻止保存。
 - 超时 → `dnn_probe_timeout`；进程/解析异常 → `dnn_probe_failed`。
 
-预设下载（仅在人类确认后）：URL / 字节数 / SHA-256 固定在 `src/host/dnn-pins.ts`；单并发；先写 `.part`，校验字节数与 SHA-256 后原子 rename；写 `coco80.txt`；向 `models.yml` 追加不覆盖已有 key；失败清理 `.part`。下载进程不联网（worker 也不联网）。
+预设下载（仅在人类确认后）：URL / 字节数 / SHA-256 固定在 `src/features/dnn/pins.ts`；单并发；先写 `.part`，校验字节数与 SHA-256 后原子 rename；写 `coco80.txt`；向 `models.yml` 追加不覆盖已有 key；失败清理 `.part`。下载进程不联网（worker 也不联网）。
 
 ### 7. 验证与排障
 
@@ -362,7 +362,7 @@ The config card and `vision_status.dnn.config` expose `activeRevision`, `pending
 - `ok` means no failures; warnings do not block saving.
 - Timeout → `dnn_probe_timeout`; process/parse failures → `dnn_probe_failed`.
 
-Preset downloads (only after explicit human confirmation): URL, byte count, and SHA-256 live in `src/host/dnn-pins.ts`; downloads are single-concurrency; bytes go to `.part`, are verified, then atomically renamed; `coco80.txt` is written; `models.yml` entries are appended without overwriting; `.part` files are cleaned up on failure. The download process does not use the network beyond the pinned URLs, and the worker never uses the network.
+Preset downloads (only after explicit human confirmation): URL, byte count, and SHA-256 live in `src/features/dnn/pins.ts`; downloads are single-concurrency; bytes go to `.part`, are verified, then atomically renamed; `coco80.txt` is written; `models.yml` entries are appended without overwriting; `.part` files are cleaned up on failure. The download process does not use the network beyond the pinned URLs, and the worker never uses the network.
 
 ### 7. Verification and troubleshooting
 

@@ -7,7 +7,7 @@
  *      再用一份独立的 noEmit 配置做类型检查；
  *   ② 断言入口 / 6 工具 / 类型声明确实产出，且 src 里没有 @ts-nocheck；
  *   ③ 运行 scripts/check-structure.mjs（入口行数、文件地图、15 handler、无环）；
- *   ④ 运行 scripts/build-client.mjs --check（lib/client.js 是否与 src/client 同步）。
+ *   ④ 运行 scripts/build-client.mjs --check（lib/client.next.js 是否与 src/surfaces/web 同步）。
  *
  * 用法：
  *   node scripts/check-build.mjs            # 人读摘要
@@ -77,6 +77,14 @@ if (!failures.length) {
         .split(path.sep)
         .join('/'),
     ],
+    // Web slices are DOM code; the host emit must not include them (tsconfig.web
+    // checks them separately with DOM + React types).
+    exclude: [
+      path
+        .relative(tmp, path.join(ROOT, 'src', 'surfaces', 'web', '**', '*.ts'))
+        .split(path.sep)
+        .join('/'),
+    ],
   }
   const cfgPath = path.join(tmp, 'tsconfig.json')
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
@@ -92,10 +100,13 @@ if (!failures.length) {
       incremental: false,
     },
     include: cfg.include,
+    exclude: cfg.exclude,
   }
   const noEmitPath = path.join(tmp, 'tsconfig.noemit.json')
   fs.writeFileSync(noEmitPath, JSON.stringify(noEmitCfg, null, 2))
   run('tsc-noemit', process.execPath, [tsc, '-p', noEmitPath])
+  // Separate DOM/React typecheck for src/surfaces/web; emits nothing.
+  run('tsc-web', process.execPath, [tsc, '-p', path.join(ROOT, 'tsconfig.web.json')])
   if (!failures.length) {
     const required = [
       'lib/index.js',
@@ -108,7 +119,8 @@ if (!failures.length) {
       'lib/tools/run/index.js',
       'lib/tools/inspect/index.js',
       'lib/host/backend/index.js',
-      'lib/host/http.js',
+      'lib/gateway-client/index.js',
+      'lib/gateway-client/frame.js',
       'lib/ui/cards.js',
       'lib/headless/receipts/index.js',
       'lib/types/index.d.ts',
@@ -182,7 +194,7 @@ steps.push({
   output: runtimeTs.length + ' .ts, ' + tsNocheck.length + ' @ts-nocheck',
 })
 
-// ⑤ 客户端产物同步
+// ⑤ 客户端产物同步（3.3：新 bundle；旧 lib/client.js 保留到 3.4）
 run('build-client-check', process.execPath, [path.join(HERE, 'build-client.mjs'), '--check'])
 
 if (tmp) {

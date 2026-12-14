@@ -4,6 +4,16 @@ This is the single architecture guide for the DSH x Blender plugin. It explains 
 shape, the boundaries that must stay stable, and the constraints that determine how changes are made.
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 1. System shape
 
 The plugin is a DeepSeek Harness host plugin, not a standalone Blender add-on.
@@ -46,7 +56,11 @@ split by responsibility:
 
 - src/tools/: one model-facing tool per directory (registration, execution, presenter/receipt
   pieces) plus a shared session helper;
-- src/host/: backend lifecycle and HTTP client;
+- src/host/: backend port and lifecycle helpers; HTTP transport lives in `src/gateway-client/`;
+- src/gateway-client/: the single Gateway HTTP/NDJSON client;
+- src/supervisor.ts: per-port Gateway supervisor (spawn/probe/restart/stop);
+- src/features/dnn/: DNN config, probe, download, home, pins, and card schema;
+- src/surfaces/: TUI/Web shared core and the Web bundle;
 - src/contracts/: typed contracts and schema helpers;
 - src/ui/ and src/tui/: DSH UI cards and terminal behavior;
 - src/plugin*.ts: plugin lifecycle and surfaces.
@@ -237,7 +251,7 @@ behaviour (one beauty output, no manifest, no cache lookup).
 
 ### Vision worker and DNN runtime snapshot
 
-`runtime/vision/` owns the long-lived Python worker and the DNN configuration state machine. The host exposes no new HTTP route: the owner-only `/dsh-blender` RPC multiplexes `virtual-gui`, `permission`, and `dnn` (`src/host/dnn-config.ts`). The host writes `$DSH_HOME/dsh-blender/vision/runtime.json` atomically with a monotonic revision and no secrets; the Gateway only reads it, at `/doctor` and at each `vision_*` boundary, and reconciles. Fields that need a new worker (`vision.python`, `vision.venv`, `backend`, `device`) use two-phase switching: idle applies immediately, whereas in-flight requests keep the old revision and new worker-backed calls get `dnn_config_switching` (retryable). A failed start keeps the old active configuration and reports `dnn_config_switch_failed` with a pending revision that can be cancelled or rolled back. Changing only `features.dnn` or `vision.model` does not restart the worker. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
+`runtime/vision/` owns the long-lived Python worker and the DNN configuration state machine. The host exposes no new HTTP route: the owner-only `/dsh-blender` RPC multiplexes `virtual-gui`, `permission`, and `dnn` (`src/features/dnn/config.ts`). The host writes `$DSH_HOME/dsh-blender/vision/runtime.json` atomically with a monotonic revision and no secrets; the Gateway only reads it, at `/doctor` and at each `vision_*` boundary, and reconciles. Fields that need a new worker (`vision.python`, `vision.venv`, `backend`, `device`) use two-phase switching: idle applies immediately, whereas in-flight requests keep the old revision and new worker-backed calls get `dnn_config_switching` (retryable). A failed start keeps the old active configuration and reports `dnn_config_switch_failed` with a pending revision that can be cancelled or rolled back. Changing only `features.dnn` or `vision.model` does not restart the worker. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
 
 ### Vision ops and pass analysis
 
@@ -385,7 +399,7 @@ rendering a second editor.
 - The build graph is `shared -> runtime -> src`; `tsc -b` owns ordering and `lib/` is only an output.
 - prepack builds lib/; the build-check gate row verifies the artifact.
 - CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
-- npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
+- npm pack produces the published tarball from a positive allowlist: `lib/` (entry, client bundle, compiled JS/declarations), the Blender python tree and extension zip, the vision worker/requirements/GPU-DIY asset, the Windows helper under `vendor/`, skills, and the root documentation/config files. `docs/`, `tests/`, `src/`, and TypeScript sources are excluded.
 - The extension zip is built from blender/addon/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
   the Gateway starts from lib/runtime/gateway.js, and doctor returns kind=ok.
@@ -473,8 +487,8 @@ TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:
   `boundaries/dependencies` matrix is default-deny, and `boundaries/no-unknown-files` rejects a file
   that belongs to no registered element or category. `eslint-import-resolver-typescript` resolves
   `.js` specifiers to `.ts` before classification, so the matrix sees real targets.
-- `src/client/**/*.js` has its own lint block (browser globals, CommonJS, client element). It is not
-  part of the TypeScript project.
+- `src/surfaces/web/**` is a separate TypeScript project (`tsconfig.web.json`: DOM + React types)
+  bundled by esbuild into `lib/client.js`.
 - `src` and `runtime` may not import any `lib/` path directly; cross-process primitives live in
   `shared/` and are imported through `#shared`. The `shared/` block is the mirror rule: it may import
   node built-ins and shared-internal files, never `src/`, `runtime/`, or `lib/`. The removed bridge
@@ -541,7 +555,7 @@ a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-bud
 `runtime/catalog/data.generated.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
 `src/headless/receipts/index.ts` (two barrels); and eight `python-private-import` entries for the addon command modules
 that reuse private `_polyhaven_*` / `_polypizza_*` helpers from `integrations/*_client.py`.
-`tests/unit/python/test_private_import_contract.py` scans the addon with `ast` for every
+`tests/integration/python/test_private_import_contract.py` scans the addon with `ast` for every
 `_`-prefixed name imported from `integrations/*_client.py`, derives the expected count from
 `config/exceptions.json`, and fails on an unregistered pair or a stale entry, so the registry and
 the source tree cannot drift apart.

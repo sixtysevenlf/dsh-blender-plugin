@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
+import net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildGatewayApp } from '../../../runtime/gateway/build.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
@@ -73,6 +75,23 @@ describe('Gateway single-host lifecycle', () => {
 
     app.stop()
     expect(readGatewayOwner(port)).toBeNull()
+  })
+
+  it('closes an open connection when the app stops', async () => {
+    const app = make()
+    const started = await app.start()
+    expect(started.ok).toBe(true)
+    const socket = net.connect({ host: '127.0.0.1', port: app.port })
+    await once(socket, 'connect')
+    const closed = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), 1000)
+      socket.once('close', () => {
+        clearTimeout(timer)
+        resolve(true)
+      })
+    })
+    await app.stop()
+    await expect(closed).resolves.toBe(true)
   })
 
   it('lets a reloaded host stop the old Gateway and take the port again', async () => {

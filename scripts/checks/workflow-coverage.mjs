@@ -603,7 +603,6 @@ function checkWorkflowCommands(workflow) {
 
 function playbookAllows(job, releaseJob, tokens) {
   if (!releaseJob) return false
-  if (job.name === 'verify' && matches(tokens, ['npm', 'run', 'smoke:install'])) return true
   if (job.name === 'draft-release' && matches(tokens, ['gh', 'release', 'create'])) return true
   if (
     (job.name === 'windows-helper' || job.name === 'package') &&
@@ -666,6 +665,22 @@ export function checkPr(workflow) {
   if (gate && !hasGateCommand(gate, [])) {
     errors.push(workflow.file + ': gate job must run npm run gate')
   }
+  if (gate && !gate.needs.includes('windows-gate')) {
+    errors.push(workflow.file + ': gate must need windows-gate before running smoke-install')
+  }
+  const gateHelper = gate?.steps.find(
+    (step) =>
+      step.uses &&
+      step.uses.startsWith('actions/download-artifact@') &&
+      String(step.with.name) === 'win-hidden-desktop' &&
+      String(step.with.path).replace(/\/$/, '') === 'vendor/win-hidden-desktop',
+  )
+  if (gate && !gateHelper) {
+    errors.push(
+      workflow.file +
+        ': gate must download the windows-helper artifact into vendor/win-hidden-desktop',
+    )
+  }
   const windows = workflow.jobs.find((job) => job.name === 'windows-gate')
   if (
     windows &&
@@ -687,6 +702,15 @@ export function checkPr(workflow) {
     }
     if (!text.includes(BLENDER_WIN_SHA)) {
       errors.push(workflow.file + ': windows-gate must verify the Blender sha256')
+    }
+    const helperUpload = windows.steps.find(
+      (step) =>
+        step.uses &&
+        step.uses.startsWith('actions/upload-artifact@') &&
+        String(step.with.name) === 'win-hidden-desktop',
+    )
+    if (!helperUpload) {
+      errors.push(workflow.file + ': windows-gate must upload the windows-helper artifact')
     }
   }
   const blender = workflow.jobs.find((job) => job.name === 'blender-gate')
@@ -819,6 +843,7 @@ export function checkRelease(workflow) {
     const requiredRows = [
       'release-consistency',
       'parity',
+      'smoke-install',
       'blender-validate',
       'coverage-js',
       'coverage-python',
@@ -832,8 +857,27 @@ export function checkRelease(workflow) {
     if (!hasGateCommand(verify, [])) {
       errors.push(workflow.file + ': verify must run the full local gate')
     }
-    if (!runText(verify).includes('npm run smoke:install')) {
-      errors.push(workflow.file + ': verify must keep the clean-install smoke step')
+    if (runText(verify).includes('npm run smoke:install')) {
+      errors.push(
+        workflow.file +
+          ': verify must run the smoke-install gate row, not npm run smoke:install directly',
+      )
+    }
+    if (!verify.needs.includes('windows-helper')) {
+      errors.push(workflow.file + ': verify must need windows-helper before running smoke-install')
+    }
+    const helperDownload = verify.steps.find(
+      (step) =>
+        step.uses &&
+        step.uses.startsWith('actions/download-artifact@') &&
+        String(step.with.name) === 'win-hidden-desktop' &&
+        String(step.with.path).replace(/\/$/, '') === 'vendor/win-hidden-desktop',
+    )
+    if (!helperDownload) {
+      errors.push(
+        workflow.file +
+          ': verify must download the windows-helper artifact into vendor/win-hidden-desktop',
+      )
     }
   }
   for (const name of ['windows-helper', 'package']) {
@@ -958,6 +1002,8 @@ function checkPackagePolicy() {
 
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
+const DOWNLOAD_ARTIFACT = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+const UPLOAD_ARTIFACT = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 
 export function fixturePr() {
   return `name: PR gate
@@ -970,12 +1016,19 @@ permissions:
   contents: read
 jobs:
   gate:
+    needs:
+      - windows-gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
+      - name: Download the Windows hidden-desktop helper
+        uses: ${DOWNLOAD_ARTIFACT}
+        with:
+          name: win-hidden-desktop
+          path: vendor/win-hidden-desktop
       - uses: ${SETUP_NODE}
         with:
           node-version: '24'
@@ -1001,6 +1054,11 @@ jobs:
           python -m zipfile -e .cache/blender-4.2.23-windows-x64.zip .cache/blender-4.2.23
       - name: Gate
         run: npm run gate -- --only win-helper-build,win-helper-e2e,win-helper-check,blender-native-animation
+      - name: Upload the packaged helper
+        uses: ${UPLOAD_ARTIFACT}
+        with:
+          name: win-hidden-desktop
+          path: vendor/win-hidden-desktop/
   blender-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1040,7 +1098,7 @@ on:
     inputs:
       version:
         required: true
-        default: '3.1.0-alpha.1'
+        default: '3.1.0-alpha.2'
         type: string
       dry_run:
         required: true
@@ -1058,12 +1116,19 @@ permissions:
   contents: read
 jobs:
   verify:
+    needs:
+      - windows-helper
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
+      - name: Download the Windows hidden-desktop helper
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-hidden-desktop
+          path: vendor/win-hidden-desktop
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
       - name: Gate
@@ -1071,9 +1136,7 @@ jobs:
           VERSION: \${{ inputs.version }}
         run: |
           npm run gate
-          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check
-      - name: Clean-install smoke
-        run: npm run smoke:install
+          npm run gate -- --only release-consistency,parity,smoke-install,blender-validate,coverage-js,coverage-python,coverage-check
   windows-helper:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -1229,6 +1292,21 @@ function selfTest() {
   check(
     'release without a gate step fails',
     checkRelease(noGate).some((error) => error.includes('verify must run npm run gate')),
+  )
+
+  const directSmoke = parseWorkflow(fixtureRelease(), 'fixture-release.yml')
+  const directVerify = directSmoke.jobs.find((job) => job.name === 'verify')
+  const directGate = directVerify.steps.find((step) => step.name === 'Gate')
+  directGate.run = directGate.run.replace('smoke-install,', '')
+  directVerify.steps.push({
+    name: 'Clean-install smoke',
+    run: 'npm run smoke:install',
+    line: 1,
+    env: {},
+  })
+  check(
+    'direct smoke step fails',
+    checkRelease(directSmoke).some((error) => error.includes('smoke-install gate row')),
   )
 
   const noProvenance = parseWorkflow(fixtureRelease(), 'fixture-release.yml')

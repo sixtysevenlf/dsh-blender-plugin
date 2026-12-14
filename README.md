@@ -4,6 +4,16 @@
 
 DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspect, validate, and export 3D scenes in a real Blender session. The normal workflow is GUI-first: start Blender, connect the addon, and let the agent look, change, and verify. When no GUI is available, background headless jobs (`blender_run(kind="headless")`) still execute scripts and return rendered frames.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## Contents
 
 - [Features](#features)
@@ -50,11 +60,11 @@ This is the supported installation path. It does not require `git clone`, `npm c
 
    - **DSH Web or DSH TUI:** install into the profile you actually run:
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
 
      Then restart DSH in step 3.
 
-   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.1`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
+   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.2`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
 
 3. **Restart DSH (DSH Web and DSH TUI only).** If you installed from the DSH Desktop Plugins page, skip this step.
 
@@ -78,7 +88,7 @@ Copy this prompt into an agent that can run commands:
     ), disable it; do not uninstall the user's other addons and
     do not ask them to.
     Then install the DSH × Blender plugin from npm for my DSH profile:
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
     Read docs/AI-安装提示词.md first, follow it exactly,
     and finish with the acceptance check: doctor must return kind=ok for the
     GUI route, or a blender_run headless submit + wait must return outputs for the headless-only route.
@@ -194,7 +204,7 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 | Another session is writing to the same scene                | Claim a write scope with `blender_session(action="grant", scopes=...)`, or attach a separate GUI session; parallel jobs are fine through `blender_run`.                                                                               |
 | An old MCP for Blender / blender_mcp addon is still enabled | Disable it (uninstalling is not required) and use the bundled DSH Blender Bridge addon; the 3.1 bridge dials the Gateway, but two Blender-side agent bridges still confuse the host; the legacy MCP bridge listens on 127.0.0.1:9876. |
 | Images are generated but not attached                       | Update to the latest build; the Windows path fix is included. If it persists, open the returned path directly.                                                                                                                        |
-| Followed the steps and it still does not work               | Check the bundled addon first: only blender/addon/dsh_blender_bridge.zip is supported, and it must be enabled and connected.                                                                                                              |
+| Followed the steps and it still does not work               | Check the bundled addon first: only blender/addon/dsh_blender_bridge.zip is supported, and it must be enabled and connected.                                                                                                          |
 
 ## Development
 

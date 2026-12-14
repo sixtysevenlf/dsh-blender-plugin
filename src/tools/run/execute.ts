@@ -7,8 +7,9 @@
 import { BACKEND_HINT, T } from '../../constants.js'
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import { text } from '../../contracts/dynamic.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendPost, jsonPayload } from '../../host/http.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import {
   formatCancel,
@@ -21,6 +22,7 @@ import {
   runHelp,
 } from './presenter.js'
 import { TOOL_ACTION_SETS } from '../action-sets.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 const RENDER_KEYS = [
   'file',
@@ -97,35 +99,42 @@ function failureOf(body: Record<string, unknown>, action: string): unknown {
   if (code === 'queue_unknown_job')
     return toolError(
       'queue_unknown_job',
-      'RUN ' + action + ' 失败 · 没有这个 jobId：' + text(body.root_cause || body.error || ''),
-      '先 blender_run action=list 取现有 jobId',
-      JSON.stringify(body.evidence || {}),
+      {
+        message:
+          'RUN ' + action + ' 失败 · 没有这个 jobId：' + text(body.root_cause || body.error || ''),
+        next_action: '先 blender_run action=list 取现有 jobId',
+        detail: JSON.stringify(body.evidence || {}),
+      },
       'queue',
     )
   if (body.root_cause || body.fix)
     return toolError(
       code,
-      'RUN ' + action + ' 失败 · ' + text(body.root_cause || body.error || 'unknown'),
-      text(body.fix || '读日志修原因后重新 submit'),
-      body.evidence ? JSON.stringify(body.evidence) : undefined,
+      {
+        message: 'RUN ' + action + ' 失败 · ' + text(body.root_cause || body.error || 'unknown'),
+        next_action: text(body.fix || '读日志修原因后重新 submit'),
+        detail: body.evidence ? JSON.stringify(body.evidence) : undefined,
+      },
       stage,
     )
   return toolError(
     'backend_error',
-    'RUN ' + action + ' 失败 · ' + text(body.error || body.raw || 'unknown'),
-    '先 blender_session action=status 看 Gateway/addon 状态',
-    undefined,
+    {
+      message: 'RUN ' + action + ' 失败 · ' + text(body.error || body.raw || 'unknown'),
+      next_action: '先 blender_session action=status 看 Gateway/addon 状态',
+      detail: undefined,
+    },
     stage,
   )
 }
 
 async function postQueue(
-  port: number,
+  binding: GatewayBinding,
   payload: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   try {
-    return await backendPost(port, '/job', { surface: 'queue', ...payload }, timeoutMs)
+    return await gatewayPost(binding.client, '/job', payload, timeoutMs)
   } catch (e: unknown) {
     return {
       ok: false,
@@ -142,7 +151,7 @@ export function submitPayload(args: Record<string, unknown>): Record<string, unk
   const kind = text(args.kind).trim()
   if (kind !== 'render' && kind !== 'headless')
     return 'submit 需要 kind=render|headless（render=声明式最终渲染；headless=跑脚本）'
-  const payload: Record<string, unknown> = { op: 'submit', kind }
+  const payload: Record<string, unknown> = { op: 'start', kind }
   if (present(args.priority)) payload.priority = Number(args.priority)
   if (kind === 'render') {
     if (present(args.script) || present(args.script_file))
@@ -162,58 +171,61 @@ export function submitPayload(args: Record<string, unknown>): Record<string, unk
   return payload
 }
 
-async function tune(port: number, args: Record<string, unknown>): Promise<unknown> {
+async function tune(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
   const op = text(args.op).trim() || 'status'
   const pargs = jsonPayload(args.args)
   let r: Record<string, unknown>
   try {
-    r = await backendPost(
-      port,
+    r = await gatewayPost(
+      binding.client,
       '/perf',
       { op, args: Object.keys(pargs).length ? pargs : undefined },
       T.perf,
     )
   } catch (e: unknown) {
-    return toolError('gateway_unreachable', 'RUN tune 失败 · ' + text(e), BACKEND_HINT)
+    return toolError('gateway_unreachable', {
+      message: 'RUN tune 失败 · ' + text(e),
+      next_action: BACKEND_HINT,
+    })
   }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'RUN tune ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      'op=status 看渲染设置；analyze 需要已打开的场景',
-    )
+    return toolError('backend_error', {
+      message: 'RUN tune ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: 'op=status 看渲染设置；analyze 需要已打开的场景',
+    })
   return { text: 'RUN tune ' + op + ' ' + JSON.stringify(r.result ?? r) }
 }
 
-export async function executeRun(port: number, args: Record<string, unknown>): Promise<unknown> {
+export async function executeRun(
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+): Promise<unknown> {
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() }
   if (!TOOL_ACTION_SETS.blender_run.includes(action))
-    return toolError(
-      'invalid_params',
-      '未知 blender_run action：' + action,
-      '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
-    )
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
-  if (action === 'tune') return tune(port, args)
+    return toolError('invalid_params', {
+      message: '未知 blender_run action：' + action,
+      next_action: '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
+    })
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
+  if (action === 'tune') return tune(binding, args)
 
   if (action === 'submit') {
     const built = submitPayload(args)
     if (typeof built === 'string')
-      return toolError('invalid_params', built, 'action=help 查看 render/headless 参数')
-    const body = await postQueue(port, built, 60000)
+      return toolError('invalid_params', {
+        message: built,
+        next_action: 'action=help 查看 render/headless 参数',
+      })
+    const body = await postQueue(binding, built, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatSubmit(body.job as Record<string, unknown>) }
   }
   if (action === 'list') {
     const payload: Record<string, unknown> = { op: 'list' }
     for (const k of ['state', 'kind', 'owner']) if (present(args[k])) payload[k] = args[k]
-    const body = await postQueue(port, payload, 60000)
+    const body = await postQueue(binding, payload, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return {
       text: formatList(
@@ -222,26 +234,25 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     }
   }
   if (action === 'perf') {
-    const body = await postQueue(port, { op: 'perf' }, 60000)
+    const body = await postQueue(binding, { op: 'perf' }, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatPerf((body.perf || {}) as Record<string, unknown>) }
   }
   if (!present(args.id))
-    return toolError(
-      'invalid_params',
-      action + ' 需要 id（jobId）',
-      '先 action=submit 或 action=list',
-    )
+    return toolError('invalid_params', {
+      message: action + ' 需要 id（jobId）',
+      next_action: '先 action=submit 或 action=list',
+    })
   const id = text(args.id)
   if (action === 'status') {
-    const body = await postQueue(port, { op: 'status', id }, 60000)
+    const body = await postQueue(binding, { op: 'status', id }, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatJob(body.job as Record<string, unknown>).join(String.fromCharCode(10)) }
   }
   if (action === 'wait') {
     const timeoutMs = Number(args.timeout_ms) || 120000
     const budget = Math.min(600000, Math.max(1000, timeoutMs)) + 30000
-    const body = await postQueue(port, { op: 'wait', id, timeout_ms: timeoutMs }, budget)
+    const body = await postQueue(binding, { op: 'wait', id, timeout_ms: timeoutMs }, budget)
     if (body.ok !== true) return failureOf(body, action)
     return {
       text: formatWait(body.job as Record<string, unknown>, body.waitedMs, body.waitTimedOut),
@@ -249,7 +260,7 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
   }
   if (action === 'collect') {
     const body = await postQueue(
-      port,
+      binding,
       { op: 'collect', id, tail: Number(args.tail) || 4000 },
       60000,
     )
@@ -257,7 +268,7 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     return { text: formatCollect(body.job as Record<string, unknown>) }
   }
   // cancel
-  const body = await postQueue(port, { op: 'cancel', id }, 60000)
+  const body = await postQueue(binding, { op: 'cancel', id }, 60000)
   if (body.ok !== true) return failureOf(body, action)
   return { text: formatCancel(body) }
 }

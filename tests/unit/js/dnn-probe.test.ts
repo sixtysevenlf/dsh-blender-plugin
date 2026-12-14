@@ -8,7 +8,7 @@ import {
   resetProbeCacheForTests,
   type DnnProbeCandidate,
   type ProbeSpawn,
-} from '../../../src/host/dnn-probe.js'
+} from '../../../src/features/dnn/probe.js'
 
 const tempDirs: string[] = []
 

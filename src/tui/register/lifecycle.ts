@@ -1,7 +1,7 @@
 /** tui/register/lifecycle：选中 chip、页脚状态两块"持续轮询"接缝（toast 由选中桥排队后在此发送）。 */
 import { SELECTION_POLL_MS, STATE_POLL_MS, TOAST_DRAIN_MS } from '../constants.js'
 import { footerField } from '../footer.js'
-import { getJson } from '../http.js'
+import { uiGetJson } from '../gateway.js'
 import { selectionTick } from '../selection.js'
 import { wired } from '../state.js'
 import type {
@@ -84,7 +84,7 @@ export function registerSelectionSurface(
       SELECTION_POLL_MS,
       () =>
         selectionTick({
-          port: opts.port,
+          gateway: opts.gateway,
           chips: chips as ChipService,
           notify: notify,
           state: state,
@@ -107,11 +107,11 @@ export function registerStatusSurface(host: TuiContext, opts: TuiHostOptions, ta
       c,
       STATE_POLL_MS,
       async () => {
-        const st = await getJson(opts.port, '/host/state')
+        const st = await uiGetJson(opts.gateway.client, '/host/state')
         // 偶发一次没取到（后端正忙 / 刚重启）不立刻改成「后端未运行」；连续两次才算
         misses = st ? 0 : misses + 1
         if (!st && misses < 2 && last) return
-        const f = footerField(st, opts.holder, opts.port)
+        const f = footerField(st, opts.holder, opts.gateway.endpoint().port)
         const key = f.text + '|' + f.tone + '|' + f.detail
         if (key === last) return
         last = key

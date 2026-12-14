@@ -56,11 +56,6 @@ export function createRouteGate(deps: {
       }
     }
     if (spec.id === 'job') {
-      const raw = String(ctx.payload.op || '')
-      if (raw === 'submit' || raw === 'kill') {
-        ctx.payload.inputOp = raw
-        ctx.payload.op = raw === 'submit' ? 'start' : 'cancel'
-      }
       // /job is caller-only; ownership is enforced by JobSurface on every op.
       if (ctx.caller) return null
       return { ok: false, error: 'caller_identity_required', hint: 'send X-DSH-* headers' }

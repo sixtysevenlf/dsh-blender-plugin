@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as plugin from '../../../src/index'
+import { gatewayBindingFor } from '../../../src/host/supervisor-wiring.js'
 import { freePort } from '../../helpers/backend'
 import { createFakeContext } from '../../helpers/fake-context'
 
@@ -105,5 +106,72 @@ describe('host-owned Gateway lifecycle', () => {
       }
     }
     closers.length = 0
+  }, 30000)
+  it('keeps a usable binding when overlapping stops settle out of order', async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-overlap-'))
+    const previous = process.env.DSH_BLENDER_WORKDIR
+    const previousNoSpawn = process.env.DSH_BLENDER_TEST_NO_SPAWN
+    process.env.DSH_BLENDER_WORKDIR = workDir
+    delete process.env.DSH_BLENDER_TEST_NO_SPAWN
+    const port = await freePort()
+    const fake = createFakeContext()
+    let reloaded: ReturnType<typeof createFakeContext> | null = null
+    try {
+      plugin.apply(fake.ctx, { autoStart: true, tui: false, port })
+      const health = await waitUntil(async () => {
+        const response = await fetch('http://127.0.0.1:' + String(port) + '/health')
+        return response.ok ? ((await response.json()) as any) : null
+      }, 15000)
+      expect(health?.ok).toBe(true)
+      const first = gatewayBindingFor(port)
+      expect(first.supervisor).toBeDefined()
+
+      // Old stop is still waiting for the real child; a reload creates the next
+      // binding, which is then stopped before the old stop settles.
+      const oldStop = first.supervisor.stop()
+      const next = gatewayBindingFor(port)
+      expect(next).toBeDefined()
+      expect(next).not.toBe(first)
+      await next.supervisor.stop()
+      await oldStop
+
+      const after = gatewayBindingFor(port)
+      expect(after).toBeDefined()
+      expect(after.supervisor).toBeDefined()
+      expect(after.endpoint().port).toBe(port)
+      expect(after).not.toBe(first)
+      expect(after).not.toBe(next)
+
+      reloaded = createFakeContext()
+      plugin.apply(reloaded.ctx, { autoStart: true, tui: false, port })
+      const secondHealth = await waitUntil(async () => {
+        const response = await fetch('http://127.0.0.1:' + String(port) + '/health')
+        return response.ok ? ((await response.json()) as any) : null
+      }, 15000)
+      expect(secondHealth?.ok).toBe(true)
+      expect(secondHealth.gateway.pid).not.toBe(health.gateway.pid)
+    } finally {
+      try {
+        fake.dispose()
+      } catch {
+        /* already disposed */
+      }
+      if (reloaded) {
+        try {
+          reloaded.dispose()
+        } catch {
+          /* already disposed */
+        }
+      }
+      if (previous === undefined) delete process.env.DSH_BLENDER_WORKDIR
+      else process.env.DSH_BLENDER_WORKDIR = previous
+      if (previousNoSpawn === undefined) delete process.env.DSH_BLENDER_TEST_NO_SPAWN
+      else process.env.DSH_BLENDER_TEST_NO_SPAWN = previousNoSpawn
+      try {
+        fs.rmSync(workDir, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+    }
   }, 30000)
 })

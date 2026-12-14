@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pkgPath } from '../../helpers/pkg'
+import { registerLifecycle } from '../../../src/plugin-lifecycle.js'
+import { resetSupervisorsForTest } from '../../../src/host/supervisor-wiring.js'
+import type { HostContext } from '../../../src/host/context.js'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 function readTree(dir: string, ext: string): string {
   return fs
@@ -23,15 +27,47 @@ const engineSource = [
 ].join(String.fromCharCode(10))
 const addonSource = readTree(pkgPath('blender', 'addon', 'dsh_blender_bridge'), '.py')
 const gatewayLifecycleSource = readTree(pkgPath('runtime', 'gateway'), '.ts')
+const linuxPreviewSource = fs.readFileSync(pkgPath('tests', 'e2e', 'linux_preview_see.mjs'), 'utf8')
 
 describe('lifecycle source contract', () => {
-  it('keeps the watchdog cadence and two-miss threshold without a global lease renewal', () => {
-    expect(indexSource).toContain('setInterval')
-    expect(indexSource).toContain('15000')
-    expect(indexSource).toContain('probeMisses >= 2')
+  it('hands Gateway readiness and stop to the host supervisor', () => {
+    // The watchdog cadence, two-miss threshold and SIGKILL escalation moved to
+    // supervisor.test.ts; plugin lifecycle only delegates readiness and stop.
+    expect(indexSource).toContain('supervisorFor')
+    expect(indexSource).toContain('ensureReady')
+    expect(indexSource).toContain('stop()')
     expect(indexSource).not.toContain('renewOnly')
-    expect(indexSource).toContain('SIGKILL')
-    expect(indexSource).toContain('backend')
+  })
+
+  it('returns the supervisor stop promise from the lifecycle disposer', async () => {
+    resetSupervisorsForTest()
+    const disposers: Array<() => unknown> = []
+    const ctx = {
+      effect(fn: () => unknown) {
+        const dispose = fn()
+        if (typeof dispose === 'function') disposers.push(dispose as () => unknown)
+        return dispose
+      },
+    } as unknown as HostContext
+    registerLifecycle(ctx, testGatewayBinding(45991), false)
+    expect(disposers).toHaveLength(1)
+    const result = disposers[0]()
+    expect(result).toBeInstanceOf(Promise)
+    await result
+    resetSupervisorsForTest()
+  })
+
+  it('keeps the old supervisor registered until its stop settles', async () => {
+    resetSupervisorsForTest()
+    const { supervisorFor } = await import('../../../src/host/supervisor-wiring.js')
+    const first = supervisorFor(45992)
+    const stopping = first.stop()
+    expect(supervisorFor(45992)).toBe(first)
+    await stopping
+    const next = supervisorFor(45992)
+    expect(next).not.toBe(first)
+    await next.stop()
+    resetSupervisorsForTest()
   })
 
   it('reaps idle workers after the 15 minute default', () => {
@@ -49,5 +85,27 @@ describe('lifecycle source contract', () => {
   it('fails closed on an occupied Gateway port and cleans up on SIGTERM', () => {
     expect(gatewayLifecycleSource).toContain('GATEWAY_IN_USE')
     expect(gatewayLifecycleSource).toContain('port_conflict')
+  })
+
+  it('keeps the Linux preview diagnostics on /health and bounds app.close()', () => {
+    expect(linuxPreviewSource).not.toContain('getLastBackendFailure')
+    expect(linuxPreviewSource).toContain('/health')
+    expect(linuxPreviewSource).toContain('app.close()')
+    expect(linuxPreviewSource).toContain('CLOSE_TIMEOUT_MS')
+    expect(linuxPreviewSource).toContain('modules(refresh=True)')
+    expect(linuxPreviewSource).toContain('gatewayBindingFor(port)')
+    expect(linuxPreviewSource).not.toContain('executeSee(seeContext(pngs), port')
+  })
+
+  it('never exits 0 on missing assets or failures and records leftovers before the summary', () => {
+    expect(linuxPreviewSource).not.toMatch(/process\.exit\(0\)/)
+    expect(linuxPreviewSource).toContain('boundedResult')
+    expect(linuxPreviewSource).toContain('session stop completed')
+    expect(linuxPreviewSource).toContain('if (!ok) process.exitCode = 1')
+    // The final summary/JSON must be written after the leftover checks.
+    const summaryAt = linuxPreviewSource.lastIndexOf('Linux preview see E2E:')
+    const leftoverAt = linuxPreviewSource.indexOf('no Blender process is left after shutdown')
+    expect(leftoverAt).toBeGreaterThan(-1)
+    expect(summaryAt).toBeGreaterThan(leftoverAt)
   })
 })

@@ -11,7 +11,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 // The client bundle is a verbatim copy of the hand-written source; test the
 // source so the suite does not depend on a stale build artifact under lib/.
-const BUNDLE = pkgPath('src', 'client', 'index.js')
+const BUNDLE = pkgPath('lib', 'client.js')
 
 function loadModule() {
   let entry: any

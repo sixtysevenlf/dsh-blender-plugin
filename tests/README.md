@@ -43,6 +43,18 @@ fixture, and assertions are explicit (no retrying to hide flakes).
 
 Run: `npm run test:integration`.
 
+## Install smoke
+
+`scripts/install-smoke.mjs` packs the allowlisted tarball, installs it offline into a temp prefix,
+imports the installed entry (`lib/index.js`) and exercises its export/register path, materializes
+the installed `lib/client.js` factory in a vm and asserts `apply`/`inject`/`__selftest`, boots the
+packaged Gateway with the repo's `tests/helpers/fake-ws-addon.mjs` (a dev helper, never shipped),
+and checks the allowlist plus the add-on zip, vision worker, `requirements.lock`, `GPU-DIY.md`, and
+the staged Windows helper. Missing assets fail with the path and the build command to run; the
+helper is required (stage it with `npm run gate -- --only win-helper-check` or the CI artifact).
+
+Run: `npm run smoke:install`; gate row `smoke-install` runs it on Ubuntu and Windows.
+
 ## End-to-end
 
 `tests/e2e/blender` and `tests/e2e/gui`.
@@ -70,20 +82,13 @@ GUI + backend: `DSH_BLENDER_EXE=/path/to/blender npm run test:e2e:gui`
 
 ## Expected-fail ledger
 
-`tests/expected-fail.json` (`version: 1`, `entries`) is the only exemption file for the layer
-scanner. Every entry has `owner`, `expires`, and `reason`; legal owners are `alpha-2b-runtime`,
-`alpha-2c-execution`, `alpha-2d-blender`, and `alpha-2e-host-release`.
+`tests/expected-fail.json` is `{"version":1,"entries":[]}` and stays empty. The checker reads the
+file strictly: missing files, non-object JSON, a version other than 1, or non-array entries exit
+non-zero with the path/field instead of being normalized to an empty ledger.
 
-- `kind: "layer"` records `layer`, `file`, `rule`, and `lines` for an existing violation.
-- `kind: "behavior"` records an `id` and `address` for a known Python API failure; the contract test
-  exercises that address and requires it to fail, so a fixed behavior must remove the entry.
-
-`node scripts/checks/test-layers.mjs --write` rewrites the layer baseline and preserves existing
-`owner`/`expires`; `--assign` is the deliberate owner-assignment step. `--check` fails on a new
-violation, a stale entry, an expired entry, an illegal owner, an `UNASSIGNED` entry, or an entry for
-A_REPAIRED_FILES (`tests/unit/js/contract/addon-pack.test.ts`). The route-contract,
-boundary-governance, and command-contract entries are ordinary baseline entries, not permanent
-exceptions. A repaired file must lose its entry; deleting a test or adding a waiver is not a fix.
+`node scripts/checks/test-layers.mjs --check` exits non-zero on every layer violation; there is no
+entry that can suppress it. `--write` records a local diagnostic snapshot only, and a tree with
+recorded entries still fails the gate.
 
 ## Fixtures and coverage
 
@@ -97,6 +102,19 @@ Coverage is resolved in one place: `scripts/coverage-base.mjs` uses `COVERAGE_BA
 merge-base with `origin/main`, `scripts/coverage-diff.mjs` compares against that commit, and
 `scripts/check-coverage.mjs` reads only `config/coverage-thresholds.json`. The `coverage-check` gate
 row owns the final verdict.
+
+## Gate rows
+
+Gate rows own the checks that used to have mirror tests; the mirrors are deleted and the rows run
+the scripts directly:
+
+- `git-hygiene` — `scripts/check-git-hygiene.mjs`.
+- `matrix` — `scripts/check-behavior-matrix.mjs --release`.
+- `lint` — doc paths, exceptions registry, plan ids, ports, and tsconfig layout checks.
+- `finalization` — generated routes and the function-budget registry.
+- `python-static` — the Python static scope check.
+
+Run `npm run gate -- --only <row>` for one row; `npm run gate -- --list` prints them all.
 
 ## Adding a test
 

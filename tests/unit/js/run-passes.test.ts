@@ -14,7 +14,7 @@ function renderPayload(extra: Record<string, unknown> = {}): Record<string, unkn
 describe('render passes: host-side validation (5.1)', () => {
   it('keeps the old render payload shape when passes is absent', () => {
     const built = renderPayload({ frames: [1, 2], camera: 'Camera' })
-    expect(built).toEqual({ op: 'submit', kind: 'render', frames: [1, 2], camera: 'Camera' })
+    expect(built).toEqual({ op: 'start', kind: 'render', frames: [1, 2], camera: 'Camera' })
     expect(Object.keys(built)).not.toContain('passes')
   })
 

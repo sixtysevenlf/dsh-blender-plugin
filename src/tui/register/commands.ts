@@ -11,7 +11,7 @@ export function registerMentionsSurface(host: TuiContext, opts: TuiHostOptions, 
     if (!mentions || typeof mentions.register !== 'function') return
     c.effect(() => {
       let dispose: unknown
-      const complete = createSceneMentionSource(opts.port)
+      const complete = createSceneMentionSource(opts.gateway)
       // register 对非法 / 重复 / 超额直接抛（与 tuiCommandTrees 同口径）：注册不上就当没有这块
       try {
         dispose = mentions.register({ id: 'blender', title: 'Blender', complete: complete })

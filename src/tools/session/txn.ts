@@ -1,32 +1,36 @@
 /** txn 执行层：参数收敛 → POST /txn → 文本渲染。 */
 import { T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendPost, leasedText } from '../../host/http.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
 import { formatTxn } from './txn-response.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-export async function executeTxn(port: number, args: Record<string, unknown>): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      '先让用户打开 Blender 并连接（blender_session action=attach），再重试。',
-    )
+export async function executeTxn(
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const unavailable = await ensureGateway(
+    binding,
+    'backend_unreachable',
+    '先让用户打开 Blender 并连接（blender_session action=attach），再重试。',
+  )
+  if (unavailable) return unavailable
   const op = text(args.op) || 'list'
   const a = buildTxnArgs(args)
   const body: Record<string, unknown> = { op: op, args: a, write_scope: 'exclusive' }
   const sessionId = text(args.session_id).trim()
   if (sessionId) body.sessionId = sessionId
-  const r = await backendPost(port, '/txn', body, T.txn)
+  const r = await gatewayPost(binding.client, '/txn', body, T.txn)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'TXN ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '用 blender_session action=txn op=list 查看快照',
-    )
+    return toolError('backend_error', {
+      message: 'TXN ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '用 blender_session action=txn op=list 查看快照',
+    })
   return { text: formatTxn(op, asRecord(r.result)) }
 }
 

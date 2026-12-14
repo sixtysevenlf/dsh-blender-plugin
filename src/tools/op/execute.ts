@@ -5,11 +5,10 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
-import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { jsonPayload } from '../../host/http.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { jsonPayload } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
 import { executeLoop } from './loop.js'
@@ -18,6 +17,7 @@ import { executePlan } from './plan.js'
 import { executePreset } from './preset.js'
 import { READ_ONLY } from './read-only.js'
 import { opGateMode } from './session-read.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export function opHelp(): string {
   return [
@@ -55,9 +55,13 @@ export interface RoutedOp {
 type GateResult = ({ ok: true } & RoutedOp) | { ok: false; failure: unknown }
 
 /** Resolve the session named by session_id (or the only ready one). */
-async function gate(port: number, needsSession: boolean, sessionId?: string): Promise<GateResult> {
+async function gate(
+  binding: GatewayBinding,
+  needsSession: boolean,
+  sessionId?: string,
+): Promise<GateResult> {
   if (!needsSession) return { ok: true, sessionId: '', instanceId: '' }
-  const ready = await requireReadySession(port, undefined, sessionId)
+  const ready = await requireReadySession(binding, undefined, sessionId)
   if (!ready.ok) return { ok: false, failure: ready.failure }
   return {
     ok: true,
@@ -68,55 +72,48 @@ async function gate(port: number, needsSession: boolean, sessionId?: string): Pr
 
 export async function executeOp(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') return { text: opHelp() }
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
   if (action === 'plan') {
     const op = text(args.op) || 'status'
     if (argsLooksInvalid(args.args))
-      return toolError(
-        'invalid_params',
-        'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
-        'args 传 JSON 对象，例如 {"family":"audit"}',
-      )
+      return toolError('invalid_params', {
+        message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
+        next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
+      })
     const mode = opGateMode(op, dryRun(args.args), READ_ONLY)
-    const routed = await gate(port, mode.needsSession, text(args.session_id).trim())
+    const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
-    return executePlan(ctx, port, args, routed)
+    return executePlan(ctx, binding, args, routed)
   }
   if (action === 'loop') {
     const target = text(args.target).trim() || 'gui'
     if (target !== 'gui' && target !== 'session')
-      return toolError(
-        'invalid_params',
-        'loop target 只能是 gui 或 session',
-        'target=session 走持久无头 worker',
-      )
-    const routed = await gate(port, target !== 'session', text(args.session_id).trim())
+      return toolError('invalid_params', {
+        message: 'loop target 只能是 gui 或 session',
+        next_action: 'target=session 走持久无头 worker',
+      })
+    const routed = await gate(binding, target !== 'session', text(args.session_id).trim())
     if (!routed.ok) return routed.failure
-    return executeLoop(port, args, routed)
+    return executeLoop(binding, args, routed)
   }
   if (action === 'opt') {
-    const routed = await gate(port, true, text(args.session_id).trim())
+    const routed = await gate(binding, true, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
-    return executeOpt(port, args, routed)
+    return executeOpt(binding, args, routed)
   }
   if (action === 'preset') {
-    const routed = await gate(port, true, text(args.session_id).trim())
+    const routed = await gate(binding, true, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
-    return executePreset(port, args, routed)
+    return executePreset(binding, args, routed)
   }
-  return toolError(
-    'invalid_params',
-    '未知 blender_op action：' + action,
-    '可用 action：plan | loop | opt | preset | help',
-  )
+  return toolError('invalid_params', {
+    message: '未知 blender_op action：' + action,
+    next_action: '可用 action：plan | loop | opt | preset | help',
+  })
 }

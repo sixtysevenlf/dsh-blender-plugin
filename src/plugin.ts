@@ -9,6 +9,7 @@ import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
 import { asRecord } from './contracts/dynamic.js'
 import { resolveHttpPort } from './host/backend/index.js'
+import { gatewayBindingFor } from './host/supervisor-wiring.js'
 import { registerSchemaDiagnostic } from './tools/schema-diagnostic.js'
 import { registerLifecycle } from './plugin-lifecycle.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
@@ -16,7 +17,8 @@ import {
   configureVirtualGuiPermission,
   registerVirtualGuiPermissionRpc,
 } from './host/virtual-gui-permission.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout } from './host/dnn-home.js'
+import { ensureGpuDiyAsset, ensureHostHomeLayout } from './features/dnn/home.js'
+import { dnnFeatureField, visionDnnField } from './features/dnn/card.js'
 import { errorLine, redactSecrets, toolError } from './tools/errors.js'
 import {
   BUNDLED_SKILL_DIR,
@@ -36,7 +38,6 @@ import {
 } from './headless/receipts/index.js'
 import { CARD_SPECS, cardPresenters } from './ui/cards.js'
 import {
-  DNN_DOC_URL,
   applyPluginSettingsEnv,
   normalizePluginSettings,
   repairPluginSettings,
@@ -77,11 +78,7 @@ export const Config = z
       tui: z.boolean().default(true),
       allowVirtualGui: z.boolean().default(false),
       features: z.object({
-        dnn: z
-          .boolean()
-          .default(false)
-          .experimental()
-          .description('实验性：启用 OpenCV DNN 目标检测（默认关闭）'),
+        dnn: dnnFeatureField(z),
       }),
       cache: z.object({
         render: z.object({
@@ -120,18 +117,7 @@ export const Config = z
             .default('yolov5n')
             .pattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
             .description('vision.models.yml 里的模型 id（默认 yolov5n）'),
-          dnn: z
-            .object({
-              backend: z
-                .union(['opencv', 'onnxruntime'])
-                .default('opencv')
-                .description('opencv 开箱可用；onnxruntime 需自备 venv（GPU 见文档）'),
-              device: z
-                .union(['cpu', 'auto', 'gpu'])
-                .default('cpu')
-                .description('opencv 后端只支持 cpu；auto/gpu 需要 onnxruntime'),
-            })
-            .link(DNN_DOC_URL),
+          dnn: visionDnnField(z),
         })
         .description('OpenCV vision worker 配置；GPU/自定义后端见文档'),
     })
@@ -196,13 +182,14 @@ export function apply(ctx: HostContext, config: Config): void {
   // 3.7：模型目录缺失时放一份中英双语 GPU-DIY 快捷说明；已存在则绝不覆盖。
   // 失败只影响可发现性，不阻断插件激活；home 不可写时跳过写盘。
   if (homeLayout.ok) ensureGpuDiyAsset()
-  registerVirtualGuiPermissionRpc(ctx, port)
+  const binding = gatewayBindingFor(port)
+  registerVirtualGuiPermissionRpc(ctx, binding)
 
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
   // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。
-  registerTuiSurface(ctx, port, cfgIn)
-  registerLifecycle(ctx, port, autoStart)
-  registerToolSurface(ctx, port)
+  registerTuiSurface(ctx, binding, cfgIn)
+  registerLifecycle(ctx, binding, autoStart)
+  registerToolSurface(ctx, binding)
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

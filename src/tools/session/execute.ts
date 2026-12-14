@@ -5,10 +5,11 @@
  */
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
-import { ensureBackend, getLastBackendFailure } from '../../host/backend/index.js'
+import { ensureGateway } from '../shared/gateway.js'
 import { virtualGuiAllowed } from '../../host/virtual-gui-permission.js'
-import { backendJson } from '../../host/http.js'
+import { gatewayJson } from '../../gateway-client/index.js'
 import { toolError } from '../errors.js'
+import { isFailureCode } from '#shared/protocol/failure.js'
 import { gatewayFailure, isFailureBody, listSessions, sessionAction } from '../shared/session.js'
 import {
   formatDoctor,
@@ -19,6 +20,7 @@ import {
 } from './presenter.js'
 import { executeTxn } from './txn.js'
 import { TOOL_ACTION_SETS } from '../action-sets.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 const ACTIONS = new Set(TOOL_ACTION_SETS.blender_session)
 
@@ -102,94 +104,95 @@ function validate(action: string, args: Record<string, unknown>): string | null 
   return null
 }
 
-async function statusOf(port: number): Promise<unknown> {
-  const listed = await listSessions(port)
+function transportFailureBody(body: Record<string, unknown>): boolean {
+  return body.ok === false && body.transport === true
+}
+
+async function statusOf(binding: GatewayBinding): Promise<unknown> {
+  const listed = await listSessions(binding)
   if (!listed.ok) return listed.failure
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/status', 20000)
+    body = await gatewayJson(binding.client, '/status', 20000)
   } catch (e: unknown) {
-    return toolError(
-      'gateway_unreachable',
-      'status 失败 · ' + text(e instanceof Error ? e.message : e),
-      BACKEND_HINT,
-    )
+    return toolError('gateway_unreachable', {
+      message: 'status 失败 · ' + text(e instanceof Error ? e.message : e),
+      next_action: BACKEND_HINT,
+    })
   }
+  // gatewayJson turns transport errors into a Failure body instead of throwing;
+  // keep the alpha.1 gateway_unreachable code instead of backend_error.
+  if (transportFailureBody(body)) return gatewayFailure(body, 'status')
   if (body.ok === false && !body.readiness && !body.running)
-    return toolError(
-      'backend_error',
-      'status 失败 · ' + text(body.error || body.raw || 'unknown'),
-      '先 blender_session action=doctor 看 Gateway/addon 状态',
-    )
+    return toolError('backend_error', {
+      message: 'status 失败 · ' + text(body.error || body.raw || 'unknown'),
+      next_action: '先 blender_session action=doctor 看 Gateway/addon 状态',
+    })
   return { text: formatStatus(body, listed.sessions) }
 }
 
-async function doctorOf(port: number): Promise<unknown> {
+async function doctorOf(binding: GatewayBinding): Promise<unknown> {
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/doctor', 60000)
+    body = await gatewayJson(binding.client, '/doctor', 60000)
   } catch (e: unknown) {
-    return toolError(
-      'gateway_unreachable',
-      'doctor 失败 · ' + text(e instanceof Error ? e.message : e),
-      BACKEND_HINT,
-    )
+    return toolError('gateway_unreachable', {
+      message: 'doctor 失败 · ' + text(e instanceof Error ? e.message : e),
+      next_action: BACKEND_HINT,
+    })
   }
-  if (body.ok === false && !body.checks && !body.kind && !body.error)
-    return toolError('backend_error', 'doctor 失败 · ' + text(body.raw || 'unknown'), BACKEND_HINT)
-  if (body.ok === false && body.error && !body.checks && !body.kind && !body.root_cause)
-    return toolError(
-      'backend_error',
-      'doctor 失败 · ' + text(body.error),
-      'Gateway 由宿主管理：重启 DSH 插件后重试；addon 需在 Blender N 面板点 Connect',
-    )
+  if (transportFailureBody(body)) return gatewayFailure(body, 'doctor')
+  // gatewayJson projects a canonical Failure as a flat body (ok:false + registered
+  // code/stage). A doctor report may also be ok:false, but carries checks/kind and
+  // no registered failure code, so it still renders as text.
+  if (body.ok === false && isFailureCode(String(body.code || body.error || '')))
+    return gatewayFailure(body, 'doctor')
   return { text: formatDoctor(body) }
 }
 
 function notAllowed(): ReturnType<typeof toolError> {
   return toolError(
     'virtual_gui_not_allowed',
-    'virtual-gui 未获人类允许',
-    '在 DSH 侧栏 Plugins → Blender 配置卡（或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
-    undefined,
+    {
+      message: 'virtual-gui 未获人类允许',
+      next_action:
+        '在 DSH 侧栏 Plugins → Blender 配置卡（或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
+      detail: undefined,
+    },
     'session',
   )
 }
 
 export async function executeSession(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'list'
   if (!ACTIONS.has(action))
-    return toolError(
-      'invalid_params',
-      '未知的 session action：' + action,
-      'action=help 查看模型可用的动作',
-    )
+    return toolError('invalid_params', {
+      message: '未知的 session action：' + action,
+      next_action: 'action=help 查看模型可用的动作',
+    })
   const bad = validate(action, args)
-  if (bad) return toolError('invalid_params', bad, 'action=help 查看可用动作与参数')
+  if (bad)
+    return toolError('invalid_params', {
+      message: bad,
+      next_action: 'action=help 查看可用动作与参数',
+    })
   // 宿主级许可门：默认拒绝，且先于后端探测/拉起 Gateway。
   if (action === 'start' && !virtualGuiAllowed()) return notAllowed()
   if (action === 'help') return { text: sessionHelp() }
-  if (!(await ensureBackend(port))) {
-    const failure = getLastBackendFailure()
-    if (failure) return toolError(failure.code, failure.root_cause, failure.fix)
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
-  }
-  if (action === 'txn') return executeTxn(port, args)
-  if (action === 'status') return statusOf(port)
-  if (action === 'doctor') return doctorOf(port)
+  const unavailable = await ensureGateway(binding)
+  if (unavailable) return unavailable
+  if (action === 'txn') return executeTxn(binding, args)
+  if (action === 'status') return statusOf(binding)
+  if (action === 'doctor') return doctorOf(binding)
   if (action === 'list') {
-    const listed = await listSessions(port)
+    const listed = await listSessions(binding)
     if (!listed.ok) return listed.failure
     return { text: formatSessionList(listed.sessions) }
   }
-  const body = await sessionAction(port, action, payloadFor(action, args))
+  const body = await sessionAction(binding, action, payloadFor(action, args))
   if (isFailureBody(body)) return gatewayFailure(body, 'SESSION ' + action)
   return { text: formatSessionResult(action, asRecord(body)) }
 }

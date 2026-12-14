@@ -1,8 +1,7 @@
-import { vTool } from '../contracts/tool.js'
+import { vDiagnosticTool } from '../contracts/tool.js'
 import { schemaResolve } from '../contracts/tool.js'
 import type { HostContext } from '../host/context.js'
 
-export const ANY_SCHEMA: Record<string, unknown> = { type: 'json' }
 export const HINT_KERNEL =
   '持久内核：K.x = 1 这次写，下次调用还能读到；预置 bpy / math / mathutils / Vector。'
 
@@ -23,7 +22,7 @@ export function registerSchemaDiagnostic(ctx: HostContext): void {
   ctx.effect(
     () =>
       ctx.tools.register(
-        vTool({
+        vDiagnosticTool({
           name: 'blender_session',
           description:
             '仅诊断：本插件降级加载（schemastery 未解析），工具未注册。调用它只回报原因与修法。',

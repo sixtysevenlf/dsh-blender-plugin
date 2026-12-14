@@ -18,6 +18,16 @@ describe('failure contract', () => {
     }
   })
 
+  it('registers GATEWAY_IN_USE as a config failure', () => {
+    expect(isFailureCode('GATEWAY_IN_USE')).toBe(true)
+    expect(failure('GATEWAY_IN_USE')).toMatchObject({
+      ok: false,
+      code: 'GATEWAY_IN_USE',
+      stage: 'config',
+      retryable: false,
+    })
+  })
+
   it('constructs defaults from the code and lets details override aliases', () => {
     const f = failure(
       'session_in_use',

@@ -179,11 +179,11 @@ describe('backend lifecycle operations', () => {
   it('keeps v2.6.2 apply order: lifecycle effects before the 6 tools', () => {
     const f = createFakeContext()
     plugin.apply(f.ctx, { autoStart: false, tui: false, port: 9898 })
-    const watchdog = f.events.indexOf('effect:dsh-blender-plugin: watchdog')
+    // The watchdog now belongs to src/supervisor.ts, so the plugin registers one
+    // backend effect (stop) and must do that before any tool.
     const backend = f.events.indexOf('effect:dsh-blender-plugin: backend')
     const firstTool = f.events.findIndex((e) => e.startsWith('tool:'))
-    expect(watchdog).toBeGreaterThanOrEqual(0)
-    expect(backend).toBeGreaterThan(watchdog)
+    expect(backend).toBeGreaterThanOrEqual(0)
     expect(firstTool).toBeGreaterThan(backend)
     f.dispose()
   })

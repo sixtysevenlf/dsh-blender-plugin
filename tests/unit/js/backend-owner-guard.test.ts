@@ -1,35 +1,36 @@
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
-import {
-  checkGatewayOwnership,
-  ensureBackend,
-  ensureBackendDetailed,
-  getLastBackendFailure,
-} from '../../../src/host/backend/index.js'
+import { describe, expect, it } from 'vitest'
+import { createSupervisor } from '../../../src/supervisor.js'
+import type { GatewayChild, SupervisorDeps } from '../../../src/supervisor.js'
 import { hostIdentity } from '../../../src/host/backend/host-id.js'
-import { getChild } from '../../../src/host/backend/spawn.js'
 
-const servers: http.Server[] = []
+const SELF = 'host-self'
 
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await new Promise<void>((resolve) => server.close(() => resolve()))
+function fakeChild(): GatewayChild {
+  return {
+    pid: 4242,
+    exitCode: null,
+    signalCode: null,
+    kill: () => true,
+    once: () => undefined as never,
   }
-})
+}
 
-function serve(body: unknown): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = http.createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(body))
-    })
-    servers.push(server)
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      resolve((server.address() as AddressInfo).port)
-    })
-  })
+function makeDeps(overrides: Partial<SupervisorDeps> = {}): SupervisorDeps {
+  return {
+    port: 39877,
+    spawnGateway: () => {
+      throw new Error('spawnGateway must be supplied by the test')
+    },
+    probePort: async () => 'free',
+    healthProbe: async () => null,
+    hostId: () => SELF,
+    killTree: async () => {},
+    now: () => 0,
+    // These cases only adopt an existing Gateway; the 15 s watchdog is never fired.
+    setTimeout: () => 0 as unknown as ReturnType<typeof setTimeout>,
+    clearTimeout: () => {},
+    ...overrides,
+  }
 }
 
 const owner = (hostId: string): Record<string, unknown> => ({
@@ -41,45 +42,70 @@ const owner = (hostId: string): Record<string, unknown> => ({
   port: 39877,
 })
 
-describe('host attach checks the Gateway owner hostId', () => {
+describe('supervisor attach checks the Gateway owner hostId', () => {
   it('fails closed with a structured GATEWAY_IN_USE for another host', async () => {
-    const port = await serve({ ok: true, gateway: owner('another-dsh-host') })
-    const result = await ensureBackendDetailed(port)
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, gateway: owner('another-dsh-host') }),
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+
+    const result = await supervisor.ensureReady()
+
     expect(result.ok).toBe(false)
     expect(result.failure).toMatchObject({
       stage: 'config',
       code: 'GATEWAY_IN_USE',
-      evidence: { port, owner: { hostId: 'another-dsh-host' } },
+      evidence: { port: 39877, owner: { hostId: 'another-dsh-host' } },
     })
     expect(result.failure?.root_cause).toContain('another-dsh-host')
     expect(result.failure?.fallback).toBeTruthy()
-    expect(getLastBackendFailure()?.code).toBe('GATEWAY_IN_USE')
-    expect(await ensureBackend(port)).toBe(false)
-    expect(getChild()).toBeNull()
+    expect(supervisor.lastFailure()?.code).toBe('GATEWAY_IN_USE')
+    expect(spawns).toBe(0)
   })
 
   it('attaches when the Gateway owner is this host', async () => {
-    const port = await serve({ ok: true, gateway: owner(hostIdentity()) })
-    const result = await ensureBackendDetailed(port)
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, gateway: owner(SELF) }),
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+
+    const result = await supervisor.ensureReady()
+
     expect(result).toEqual({ ok: true, adopted: true })
-    expect(getLastBackendFailure()).toBeNull()
-    expect(await ensureBackend(port)).toBe(true)
-    expect(getChild()).toBeNull()
+    expect(supervisor.lastFailure()).toBeNull()
+    expect(spawns).toBe(0)
   })
 
   it('keeps compatibility with a /health response that has no owner', async () => {
-    const port = await serve({ ok: true })
-    const result = await ensureBackendDetailed(port)
-    expect(result.ok).toBe(true)
-    expect(getLastBackendFailure()).toBeNull()
-    expect(await ensureBackend(port)).toBe(true)
-  })
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true }),
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
 
-  it('exposes the pure ownership check', () => {
-    expect(checkGatewayOwnership({ ok: true }, 'host-a')).toBeNull()
-    expect(checkGatewayOwnership({ ok: true, gateway: owner('host-a') }, 'host-a')).toBeNull()
-    const failure = checkGatewayOwnership({ ok: true, gateway: owner('host-b') }, 'host-a')
-    expect(failure).toMatchObject({ code: 'GATEWAY_IN_USE', stage: 'config' })
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(supervisor.lastFailure()).toBeNull()
+    expect(spawns).toBe(0)
   })
 
   it('keeps a stable identity across plugin reloads when DSH_HOST_ID is absent', () => {
@@ -94,11 +120,22 @@ describe('host attach checks the Gateway owner hostId', () => {
   })
 
   it('reuses a Gateway started by a previous plugin load', async () => {
-    const port = await serve({ ok: true, gateway: owner(hostIdentity()) })
-    expect(await ensureBackendDetailed(port)).toEqual({ ok: true, adopted: true })
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true, gateway: owner(SELF) }),
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
     // A reloaded plugin instance re-runs the same check against the same owner.
-    expect(await ensureBackendDetailed(port)).toEqual({ ok: true, adopted: true })
-    expect(getLastBackendFailure()).toBeNull()
-    expect(getChild()).toBeNull()
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(supervisor.lastFailure()).toBeNull()
+    expect(spawns).toBe(0)
   })
 })

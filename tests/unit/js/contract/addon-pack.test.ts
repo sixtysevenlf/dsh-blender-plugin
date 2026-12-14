@@ -5,15 +5,27 @@ import { repoPath } from '../../../helpers/docs'
 const read = (relative: string): string => fs.readFileSync(repoPath(relative), 'utf8')
 
 describe('final-state addon pack invariants', () => {
-  it('keeps the development-only behavior matrix out of the npm package', () => {
+  it('uses a positive allowlist and keeps docs/tests out of the npm package', () => {
     const pkg = JSON.parse(read('package.json')) as { files: string[] }
-    expect(pkg.files).toContain('!tests/BEHAVIOR_MATRIX.md')
-    expect(pkg.files).toContain('!tests/BEHAVIOR_MATRIX.json')
+    expect(pkg.files).toContain('lib/index.js')
+    expect(pkg.files).toContain('lib/client.js')
+    expect(pkg.files).toContain('blender/python/**')
+    expect(pkg.files).toContain('runtime/vision/worker/**/*.py')
+    expect(pkg.files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
+    expect(pkg.files).toContain('vendor/win-hidden-desktop/build.json')
+    // npm auto-includes these next to the addon zip; the allowlist declares them.
+    expect(pkg.files).toContain('blender/addon/README.md')
+    expect(pkg.files).toContain('blender/addon/LICENSE')
+    expect(pkg.files).toContain('!lib/client.next.js')
+    expect(pkg.files).toContain('!lib/surfaces/web/**')
+    expect(pkg.files.some((entry) => entry === 'docs')).toBe(false)
+    expect(pkg.files.some((entry) => entry === 'tests')).toBe(false)
+    expect(pkg.files.some((entry) => entry.startsWith('!tests/'))).toBe(false)
   })
 
   it('keeps package metadata and the add-on manifest on the same release', () => {
     const pkg = JSON.parse(read('package.json')) as { version: string; engines?: { node?: string } }
-    expect(pkg.version).toBe('3.1.0-alpha.1')
+    expect(pkg.version).toBe('3.1.0-alpha.2')
     expect(pkg.engines?.node).toBe('>=24.9.0')
     const manifest = read('blender/addon/dsh_blender_bridge/blender_manifest.toml')
     expect(manifest).toContain('version = "2.1.1"')

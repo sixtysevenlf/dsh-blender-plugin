@@ -93,6 +93,13 @@
       "fix": "stop an existing virtual-gui session or raise features.virtualGuiMax"
     },
     {
+      "code": "command_disabled",
+      "stage": "session",
+      "http": 409,
+      "retryable": false,
+      "fix": "enable the command in the addon settings or use a supported read-only command"
+    },
+    {
       "code": "connection_closed",
       "stage": "transport",
       "http": 503,
@@ -105,6 +112,13 @@
       "http": 503,
       "retryable": false,
       "fix": "enable the feature in the Gateway configuration and restart it"
+    },
+    {
+      "code": "GATEWAY_IN_USE",
+      "stage": "config",
+      "http": 409,
+      "retryable": false,
+      "fix": "stop the other DSH host using this port, or set a different DSH_BLENDER_GATEWAY_PORT for this host"
     },
     {
       "code": "gateway_closed",
@@ -317,6 +331,13 @@
       "fix": "wait for the running script to finish, or pass waitMs to queue the next one"
     },
     {
+      "code": "py_error",
+      "stage": "addon",
+      "http": 500,
+      "retryable": false,
+      "fix": "read detail/stdout/stderr and retry with corrected Python"
+    },
+    {
       "code": "py_still_running",
       "stage": "session",
       "http": 409,
@@ -394,6 +415,13 @@
       "fix": "pass an explicit instanceId to select one GUI session"
     },
     {
+      "code": "session_ambiguous",
+      "stage": "session",
+      "http": 409,
+      "retryable": true,
+      "fix": "pass an explicit session_id or instance_id to select one GUI session"
+    },
+    {
       "code": "session_in_use",
       "stage": "session",
       "http": 409,
@@ -405,6 +433,20 @@
       "stage": "session",
       "http": 404,
       "retryable": false,
+      "fix": "call blender_session action=list, then action=attach with an instanceId"
+    },
+    {
+      "code": "session_not_ready",
+      "stage": "session",
+      "http": 409,
+      "retryable": true,
+      "fix": "wait for the addon to connect or attach another ready session"
+    },
+    {
+      "code": "session_required",
+      "stage": "session",
+      "http": 409,
+      "retryable": true,
       "fix": "call blender_session action=list, then action=attach with an instanceId"
     },
     {
@@ -422,11 +464,25 @@
       "fix": "fix the settings payload against protocol.json#settings.schema"
     },
     {
+      "code": "unknown_command",
+      "stage": "config",
+      "http": 400,
+      "retryable": false,
+      "fix": "call blender_inspect without command to list the available read-only commands"
+    },
+    {
       "code": "unknown_kind",
       "stage": "config",
       "http": 400,
       "retryable": false,
       "fix": "use one of the instance kinds declared in protocol.json"
+    },
+    {
+      "code": "unsupported",
+      "stage": "config",
+      "http": 400,
+      "retryable": false,
+      "fix": "use a supported viewpoint/mode combination (viewport|camera|custom with frame|sequence)"
     },
     {
       "code": "unsupported_protocol",
@@ -436,11 +492,32 @@
       "fix": "install the bundled addon version that matches protocol 13"
     },
     {
+      "code": "unsupported_addon_version",
+      "stage": "handshake",
+      "http": 409,
+      "retryable": false,
+      "fix": "upgrade the addon to 2.1.1 or newer (protocol 13)"
+    },
+    {
+      "code": "virtual_gui_not_allowed",
+      "stage": "config",
+      "http": 403,
+      "retryable": false,
+      "fix": "allow virtual-gui from the Blender Presence panel or set allowVirtualGui in the plugin config, then retry"
+    },
+    {
       "code": "vision_busy",
       "stage": "vision",
       "http": 503,
       "retryable": true,
       "fix": "wait for in-flight vision requests to finish, then retry"
+    },
+    {
+      "code": "wrong_tool",
+      "stage": "config",
+      "http": 400,
+      "retryable": false,
+      "fix": "use blender_py / blender_op / blender_run / blender_session for write commands"
     }
   ]
 }

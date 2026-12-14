@@ -33,6 +33,7 @@ import { render as renderBoot } from './gen/boot.mjs'
 import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
+import { renderDocs } from './gen-docs.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -113,6 +114,7 @@ export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
 
   const stale = []
   const written = []
+  const docs = renderDocs(root)
   for (const entry of files) {
     const target = path.join(root, entry.file)
     if (check) {
@@ -126,6 +128,22 @@ export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
       if (actual !== entry.content) stale.push({ file: entry.file, reason: 'stale' })
     } else {
       fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, entry.content, 'utf8')
+      written.push(entry.file)
+    }
+  }
+  for (const entry of docs) {
+    const target = path.join(root, entry.file)
+    if (check) {
+      let actual
+      try {
+        actual = fs.readFileSync(target, 'utf8')
+      } catch {
+        stale.push({ file: entry.file, reason: 'missing' })
+        continue
+      }
+      if (actual !== entry.content) stale.push({ file: entry.file, reason: 'stale' })
+    } else {
       fs.writeFileSync(target, entry.content, 'utf8')
       written.push(entry.file)
     }

@@ -6,12 +6,13 @@
  */
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { fetchView } from '../../host/http.js'
+import { fetchView } from '../../gateway-client/frame.js'
 import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { publishView } from '../shared/session.js'
 import { poseFromMeta } from './capture.js'
 import { formatSequenceText } from './presenter.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export interface SequenceOpts {
   viewpoint: 'viewport' | 'custom'
@@ -36,7 +37,7 @@ function sleep(ms: number): Promise<void> {
 
 export async function executeSequence(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   opts: SequenceOpts,
 ): Promise<unknown> {
   const total = Math.max(1, Math.min(32, Math.round(opts.seconds * opts.fps)))
@@ -63,7 +64,13 @@ export async function executeSequence(
   for (let i = 0; i < total; i++) {
     const t0 = Date.now()
     try {
-      const fv = await fetchView(port, spec, 180000, opts.instanceId || '', opts.sessionId || '')
+      const fv = await fetchView(
+        binding.client,
+        spec,
+        180000,
+        opts.instanceId || '',
+        opts.sessionId || '',
+      )
       if (!firstMeta) firstMeta = asRecord(fv.meta)
       shots.push({ t: Date.now() - started, ms: fv.ms, hash: fv.hash, png: fv.png })
     } catch (e: unknown) {
@@ -73,14 +80,14 @@ export async function executeSequence(
     if (i < total - 1) await sleep(interval - spent)
   }
   if (!shots.length)
-    return toolError(
-      'backend_error',
-      'SEE sequence 失败 · 全部帧采集失败 · ' + text(lastError || 'unknown'),
-      '先 blender_session action=status 看 Gateway/addon 状态；sequence 只走 GUI，不会降级 headless',
-    )
+    return toolError('backend_error', {
+      message: 'SEE sequence 失败 · 全部帧采集失败 · ' + text(lastError || 'unknown'),
+      next_action:
+        '先 blender_session action=status 看 Gateway/addon 状态；sequence 只走 GUI，不会降级 headless',
+    })
   // presence：sequence 只发布第一帧的固定 pose（spec），不随后续帧漂移。
   if (firstMeta && opts.sessionId)
-    await publishView(port, opts.sessionId, poseFromMeta(firstMeta, opts.viewpoint))
+    await publishView(binding, opts.sessionId, poseFromMeta(firstMeta, opts.viewpoint))
   const seen = new Set<string>()
   const images: unknown[] = []
   for (const shot of shots) {

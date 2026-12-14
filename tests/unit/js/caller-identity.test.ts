@@ -2,7 +2,8 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EXEC_CTX, callerFromExec, callerHeaders } from '../../../src/host/exec-context.js'
-import { backendPost } from '../../../src/host/http.js'
+import { createGatewayClient } from '../../../src/gateway-client/index.js'
+import { gatewayPost } from '../../../src/gateway-client/index.js'
 
 const servers: http.Server[] = []
 afterEach(async () => {
@@ -78,7 +79,8 @@ describe('caller identity from the DSH exec object', () => {
       agentId: 'agent-main',
       role: 'main' as const,
     }
-    const out = await EXEC_CTX.run({ caller }, () => backendPost(port, '/status', {}))
+    const client = createGatewayClient({ baseUrl: 'http://127.0.0.1:' + String(port) })
+    const out = await EXEC_CTX.run({ caller }, () => gatewayPost(client, '/status', {}))
     expect(out.ok).toBe(true)
     expect(seen['x-dsh-host-id']).toBe('host-a')
     expect(seen['x-dsh-session-id']).toBe('dsh-1')

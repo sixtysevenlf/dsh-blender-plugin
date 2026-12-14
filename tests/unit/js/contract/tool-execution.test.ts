@@ -117,7 +117,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
   it('refuses a virtual-gui start before touching the backend unless the host allowed it', async () => {
     const mark = backend.requests.length
     const out = await run('blender_session', { action: 'start', kind: 'virtual-gui' })
-    expect(out.envelope.error.code).toBe('virtual_gui_not_allowed')
+    expect(out.envelope.code).toBe('virtual_gui_not_allowed')
     expect(requestsSince(mark)).toEqual([])
   })
 
@@ -156,12 +156,12 @@ describe('model tool execution semantics (six-tool surface)', () => {
     const mark = backend.requests.length
     const out = await run('blender_op', {
       action: 'plan',
-      op: 'gate_deliver',
+      op: 'gate',
       args: { dry_run: true },
     })
-    expect(out.text).toContain('OP gate_deliver ok')
+    expect(out.text).toContain('OP gate ok')
     const body = requestSince(mark, 'POST', '/plan')?.body
-    expect(body.op).toBe('gate_deliver')
+    expect(body.op).toBe('gate')
     expect(body.write_scope).toBeUndefined()
     expect(body.sessionId).toBeUndefined()
     expect(
@@ -172,7 +172,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
 
   it('blender_op rejects an executing op without a ready session', async () => {
     hideSessions()
-    const out = await run('blender_op', { action: 'plan', op: 'gate_deliver' })
+    const out = await run('blender_op', { action: 'plan', op: 'gate' })
     expect(out.text).toContain('Blender 未附着')
     expect(out.text).toContain('session_required')
     expect(out.envelope?.stage).toBe('session')
@@ -184,14 +184,14 @@ describe('model tool execution semantics (six-tool surface)', () => {
     const mark = backend.requests.length
     const out = await run('blender_op', {
       action: 'plan',
-      op: 'gate_deliver',
+      op: 'gate',
       args: { dry_run: false },
       session_id: 'sess-b',
       write_scope: 'collection:COL_Lights',
     })
-    expect(out.text).toContain('OP gate_deliver ok')
+    expect(out.text).toContain('OP gate ok')
     expect(requestSince(mark, 'POST', '/plan')?.body).toMatchObject({
-      op: 'gate_deliver',
+      op: 'gate',
       sessionId: 'sess-b',
       write_scope: 'collection:COL_Lights',
     })
@@ -200,7 +200,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
   it('blender_op never guesses between two ready sessions for a write op', async () => {
     backend.setHandler('POST /lease', twoReadySessions)
     const mark = backend.requests.length
-    const out = await run('blender_op', { action: 'plan', op: 'gate_deliver' })
+    const out = await run('blender_op', { action: 'plan', op: 'gate' })
     expect(out.text).toContain('session_ambiguous')
     expect(requestsSince(mark).some((r: any) => r.path === '/plan')).toBe(false)
   })
@@ -415,7 +415,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     backend.setHandler('POST /job', () => ({
       status: 200,
       headers: { 'content-type': 'application/json' },
-      body: Buffer.from(JSON.stringify({ ok: true, op: 'submit', job: QUEUED_JOB })),
+      body: Buffer.from(JSON.stringify({ ok: true, op: 'start', job: QUEUED_JOB })),
     }))
     const mark = backend.requests.length
     const out = await run('blender_run', {
@@ -427,7 +427,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN job-1 · render · queued')
     expect(out.text).toContain('next  blender_run action=wait id=job-1')
     const body = requestSince(mark, 'POST', '/job')?.body
-    expect(body).toMatchObject({ surface: 'queue', op: 'submit', kind: 'render' })
+    expect(body).toMatchObject({ op: 'start', kind: 'render' })
     backend.setHandler('POST /job')
   })
 
@@ -565,8 +565,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN')
     const body = requestSince(mark, 'POST', '/job')?.body
     expect(body).toMatchObject({
-      surface: 'queue',
-      op: 'submit',
+      op: 'start',
       kind: 'headless',
       outdir: '/tmp/out',
     })

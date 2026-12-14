@@ -1,60 +1,56 @@
 /** loop 执行层：GUI timers 通道与无头 worker session 通道。 */
-import { BACKEND_HINT, T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendPost, leasedText } from '../../host/http.js'
+import { T } from '../../constants.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
 import { loopResultText, loopSessionError, loopSessionText } from './loop-response.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export async function executeLoop(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'backend_unreachable',
-      '后端不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(binding)
+  if (unavailable) return unavailable
   const op = text(args.op) || 'status'
   const target = text(args.target) || 'gui'
-  if (target === 'session') return loopViaSession(port, args, op)
-  return loopGui(port, args, op, routed)
+  if (target === 'session') return loopViaSession(binding, args, op)
+  return loopGui(binding, args, op, routed)
 }
 
 async function loopViaSession(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   op: string,
 ): Promise<unknown> {
   const nm = text(args.session) || 'dsh-loop'
-  const st = await backendPost(
-    port,
+  const st = await gatewayPost(
+    binding.client,
     '/worker',
     { op: 'start', name: nm, preload: 'runner', engine: 'workbench', warmup: true, isolated: true },
     T.loop,
   )
   if (!st || st.ok !== true)
-    return toolError(
-      'backend_error',
-      'LOOP session 启动失败 · ' + text(st.error || st.raw || 'unknown'),
-      '先让宿主启动内部 worker（或改用 GUI 通道 target=gui）',
-    )
+    return toolError('backend_error', {
+      message: 'LOOP session 启动失败 · ' + text(st.error || st.raw || 'unknown'),
+      next_action: '先让宿主启动内部 worker（或改用 GUI 通道 target=gui）',
+    })
   const code = buildSessionCode(op, args)
-  const r = await backendPost(
-    port,
+  const r = await gatewayPost(
+    binding.client,
     '/worker',
     { op: 'exec', name: nm, code: code, isolated: true },
     T.loop,
   )
   const rr = asRecord(r.result)
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      loopSessionError(op, nm, redactSecrets(text(r.error || rr.error || 'unknown'))),
-      '用 blender_op action=loop op=status 检查会话；必要时重新 op=start',
-    )
+    return toolError('backend_error', {
+      message: loopSessionError(op, nm, redactSecrets(text(r.error || rr.error || 'unknown'))),
+      next_action: '用 blender_op action=loop op=status 检查会话；必要时重新 op=start',
+    })
   return { text: loopSessionText(op, nm, rr.result || rr || r) }
 }
 
@@ -104,7 +100,7 @@ function buildSessionCode(op: string, args: Record<string, unknown>): string {
 }
 
 async function loopGui(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   op: string,
   routed: { sessionId?: string; instanceId?: string } = {},
@@ -125,14 +121,13 @@ async function loopGui(
   }
   if (routed.sessionId) payload.sessionId = routed.sessionId
   if (routed.instanceId) payload.instanceId = routed.instanceId
-  const r = await backendPost(port, '/loop', payload, T.loop)
+  const r = await gatewayPost(binding.client, '/loop', payload, T.loop)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'LOOP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '用 blender_op action=loop op=status 检查会话',
-    )
+    return toolError('backend_error', {
+      message: 'LOOP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '用 blender_op action=loop op=status 检查会话',
+    })
   return { text: loopResultText(op, r.result) }
 }
