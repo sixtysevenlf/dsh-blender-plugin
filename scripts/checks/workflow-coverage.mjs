@@ -603,7 +603,6 @@ function checkWorkflowCommands(workflow) {
 
 function playbookAllows(job, releaseJob, tokens) {
   if (!releaseJob) return false
-  if (job.name === 'verify' && matches(tokens, ['npm', 'run', 'smoke:install'])) return true
   if (job.name === 'draft-release' && matches(tokens, ['gh', 'release', 'create'])) return true
   if (
     (job.name === 'windows-helper' || job.name === 'package') &&
@@ -819,6 +818,7 @@ export function checkRelease(workflow) {
     const requiredRows = [
       'release-consistency',
       'parity',
+      'smoke-install',
       'blender-validate',
       'coverage-js',
       'coverage-python',
@@ -832,8 +832,11 @@ export function checkRelease(workflow) {
     if (!hasGateCommand(verify, [])) {
       errors.push(workflow.file + ': verify must run the full local gate')
     }
-    if (!runText(verify).includes('npm run smoke:install')) {
-      errors.push(workflow.file + ': verify must keep the clean-install smoke step')
+    if (runText(verify).includes('npm run smoke:install')) {
+      errors.push(
+        workflow.file +
+          ': verify must run the smoke-install gate row, not npm run smoke:install directly',
+      )
     }
   }
   for (const name of ['windows-helper', 'package']) {
@@ -1071,9 +1074,7 @@ jobs:
           VERSION: \${{ inputs.version }}
         run: |
           npm run gate
-          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check
-      - name: Clean-install smoke
-        run: npm run smoke:install
+          npm run gate -- --only release-consistency,parity,smoke-install,blender-validate,coverage-js,coverage-python,coverage-check
   windows-helper:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -1229,6 +1230,21 @@ function selfTest() {
   check(
     'release without a gate step fails',
     checkRelease(noGate).some((error) => error.includes('verify must run npm run gate')),
+  )
+
+  const directSmoke = parseWorkflow(fixtureRelease(), 'fixture-release.yml')
+  const directVerify = directSmoke.jobs.find((job) => job.name === 'verify')
+  const directGate = directVerify.steps.find((step) => step.name === 'Gate')
+  directGate.run = directGate.run.replace('smoke-install,', '')
+  directVerify.steps.push({
+    name: 'Clean-install smoke',
+    run: 'npm run smoke:install',
+    line: 1,
+    env: {},
+  })
+  check(
+    'direct smoke step fails',
+    checkRelease(directSmoke).some((error) => error.includes('smoke-install gate row')),
   )
 
   const noProvenance = parseWorkflow(fixtureRelease(), 'fixture-release.yml')
