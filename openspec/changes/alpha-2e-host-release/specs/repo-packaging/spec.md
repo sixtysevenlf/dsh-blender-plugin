@@ -74,7 +74,7 @@
 
 #### Scenario: 其他组件版本不被误报为 addon 版本
 
-- **WHEN** 活跃文档的一行同时含 `addon` 与其他组件版本（如 `Blender 4.2.23 / protocol 13`、`plugin 3.1.0-alpha.2 / protocol 13`、`DSH 2.1.0`）
+- **WHEN** 活跃文档的一行同时含 `addon` 与其他组件版本（如 `Blender 4.2.23 / protocol 13`、`Blender version 4.2.23 / protocol 13`、`plugin 3.1.0-alpha.2 / protocol 13`、`Electron 35.0.0 / protocol 13`、`Vite 6.0.0 / protocol 13`、`DSH 2.1.0` 或未知组件 `Foo 1.2.3 / protocol 13`）
 - **THEN** release-consistency 不把这些其他组件版本报成 addon 漂移；真实 addon `2.1.0` 漂移仍失败并列出源文件
 
 #### Scenario: workflow 默认版本漂移被检查
@@ -86,3 +86,17 @@
 
 - **WHEN** 检查生成的 protocol 契约和 tarball 的插件版本
 - **THEN** addon 最低版本为 `2.1.1`，protocol 为 `13`，插件版本为 `3.1.0-alpha.2`
+
+### Requirement: addon 版本归属由显式归属上下文决定
+
+release-consistency MUST 仅在版本被 addon 制品锚点（`addon`、`DSH Blender Bridge`、`dsh_blender_bridge.zip` 或 `Blender 扩展包`）通过有限连接词/标点窗口直接限定时，才把该版本归类为 addon 版本。窗口内出现其他组件名、未知内容词或其他版本时 MUST NOT 归类为 addon；归属不明的版本 MUST NOT 报 `active-addon-version`。协议相邻版本 MUST 使用该归属判定，MUST NOT 依赖有限组件名黑名单。当前 35 处活跃 addon 引用（含 8 行非紧邻写法）MUST 全部可归属并逐行检出 `2.1.0` 漂移。
+
+#### Scenario: addon 归属锚点后的版本漂移被检出
+
+- **WHEN** 活跃文档的 35 处 `2.1.1` 引用（含 `addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等 8 行非紧邻写法，以及 `DSH Blender Bridge`、`dsh_blender_bridge.zip`、`Blender 扩展包` 锚点后的版本）逐行改为 `2.1.0`
+- **THEN** release-consistency 对每一行失败并列出源文件；其他组件版本和历史 CHANGELOG/MIGRATIONS 段落不误报
+
+#### Scenario: 归属窗口含其他组件或其他版本时不归类
+
+- **WHEN** 一行同时含 `addon` 与 `addon supports Blender 4.2.23 / protocol 13`、`addon supports Blender version 4.2.23 / protocol 13`、`addon supports Electron 35.0.0 / protocol 13`、`addon supports Vite 6.0.0 / protocol 13`、`addon supports Foo 1.2.3 / protocol 13`，或混合行 `addon version is 2.1.1 and Blender 4.2.23 / protocol 13`、`addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13`
+- **THEN** 这些其他组件/未知组件版本不产生 `active-addon-version` 错误；混合行中真实 addon `2.1.1` 仍被识别，将 `2.1.1` 改为 `2.1.0` 仍失败并列出源文件

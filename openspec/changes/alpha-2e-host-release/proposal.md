@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task；2026-12-14 第四次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R4，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第五次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R5，仅重开既有任务 8.9、8.13，不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task；2026-12-14 第四次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R4，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第五次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R5，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第六次复核确认 R5 黑名单仍有同类假阳性，重开修复轮 R6，改用显式归属模型，仅重开既有任务 8.9、8.13，不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -108,6 +108,16 @@ R5 的非目标与约束：
 - 不新增运行时或测试依赖，不手改 generated 文件，不新增 expected-fail/owner 豁免、coverage 例外或 ESLint 边/waiver。
 - 只改 `scripts/checks/release-consistency.mjs`、`tests/integration/js/contract/release-consistency.test.ts` 及 tasks 记录；不改变运行时行为、工具输出、协议或打包内容；只重开既有任务 8.9、8.13，其余任务保持关闭。
 - 不修改 #133 的原始 run/branch；R5 修复仍在 `fix/alpha-2e-r1` / PR #134 上进行，结果单独记录，不自动归档。
+
+## 修复轮 R6（2026-12-15）
+
+第六次复核（基准 HEAD `97dd8733`，报告 `local-workspace/reports/alpha-2e-host-release-verification-r6.md`）确认 R5 报告列出的示例已修复，但 R5 的组件名黑名单只检查版本前一个 token，仍把 `Blender version 4.2.23 / protocol 13`、`Electron 35.0.0 / protocol 13`、`Vite 6.0.0 / protocol 13` 等同类输入误报为 addon 版本；`repo-packaging` 的“其他组件版本不被误报”要求仍未真正满足。R6 决定更换判定模型：从“行内含 addon 即把协议相邻版本都当 addon、再用组件名黑名单排除”改为“显式 addon 归属锚点 + 有限连接窗口（allowlist），默认不归类”。R6 不新增 task、不改变 E 的能力边界或运行时行为，只重开既有任务 8.9、8.13（8.13 作为 R6 最终验收）并同步修订 proposal/design/specs/tasks。
+
+R6 必须同时满足：
+
+- 关闭 W1 残余：按 design D18.1 以归属锚点（`addon` 与本仓 addon 制品名 `DSH Blender Bridge`、`dsh_blender_bridge.zip`/`blender/addon/dsh_blender_bridge.zip`、`Blender 扩展包`）和有限连接窗口判定 addon 版本；版本与最近锚点之间出现其他组件名、未知内容词或其他版本时不归类为 addon；删除 R5 的组件名黑名单逻辑。`addon supports Blender 4.2.23 / protocol 13`、`addon supports Blender version 4.2.23 / protocol 13`、`addon supports Electron 35.0.0 / protocol 13`、`addon supports Vite 6.0.0 / protocol 13` 等输入 MUST NOT 产生 `active-addon-version` 错误；当前 35 处活跃 addon 引用（含 8 行非紧邻写法）逐行漂移仍全部被检出。
+- 先补修复前会失败的误报与正例测试，并按 D18.2 保持 8 行与 35/35 逐行漂移覆盖；完成后由 Pi 更新 8.9/8.13 的 R6 Evidence 并重新勾选。
+- `repo-packaging` 增补 addon 版本归属的 requirement/scenarios；不新增 capability、task、tool、op、family、route 或 wire command，任务总数仍为 52，6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1 不变；不新增依赖、generated 手改、waiver/expected-fail/coverage 例外；不改运行时、协议、文档正文或打包内容；只重开 8.9、8.13；不改 #133，不自动归档。
 
 ## Capabilities
 

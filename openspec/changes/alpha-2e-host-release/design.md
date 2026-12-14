@@ -500,6 +500,8 @@ R5 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r
 
 #### D17.1 收紧 addon 协议相邻版本检测，消除其他组件版本误报
 
+> R6 起，本节的黑名单收紧方案由 D18 取代；D17.1 保留为 R5 历史记录，不再作为实现依据。
+
 `scripts/checks/release-consistency.mjs` 的 `PROTOCOL_VERSION_PATTERN` MUST 只把明确的 addon 版本作为 addon 版本检查，不得因同一行出现 `addon` 就把任意“版本 + protocol <n>”当作 addon 版本。修复后必须满足：
 
 - 现有 `docs/architecture.md:373`、`docs/AI-安装提示词.md:97`、`docs/操作教程.md:72`、`docs/配置参考.md:284`、`docs/给第三方的安装清单.md:18`、`:53`、`AGENTS.md:66`、`llms.txt:4` 的 addon 版本漂移仍被拦截，当前活跃文档 35/35 个 `2.1.1` 引用逐行漂移仍失败（不能通过删除 `PROTOCOL_VERSION_PATTERN` 或放宽 8 行覆盖换绿）。
@@ -509,6 +511,32 @@ R5 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r
 #### D17.2 任务记录同步与 R5 验收
 
 本轮 OpenSpec 修订已将 tasks.md 中 8.9/8.13 的 `R4 (open)` 行改为 `R4 (closed)`，8.13 标题更新为 R2/R3/R4/R5 最终验收，R4 Evidence 补记当前 HEAD `cac44e90` 的 CI run `49327885642`（四 job 全 success），并重开 8.9、8.13 为 R5 修复与最终验收。R5 验收要求：修复前失败的假阳性测试在修复后通过；`scripts/checks/release-consistency.mjs` 保留 8 行与 35/35 漂移检测；`npx vitest run tests/integration/js/contract/release-consistency.test.ts`、`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、`npm run gate`、smoke-install、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 CI 全绿；#133 原始 run 49194547489 不变；任务总数 52、计数 6/36/239/25/26/29/13、protocol 13、addon 2.1.1 不变；无新增依赖边、waiver、expected-fail 或 coverage 例外。
+
+### D18. 修复轮 R6：显式归属模型替换组件名黑名单
+
+R6 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r6.md`。R5 的 `OTHER_COMPONENT_LABEL_PATTERN` 只检查版本前一个 token 是否在有限组件名集合，无法满足“其他组件版本不被误报”的一般要求。R6 用显式归属模型取代 D17.1；D17.1 保留为 R5 历史记录，不再作为实现依据。本轮不新增 capability、task、runtime dependency 或协议；只重开既有任务 8.9、8.13，并同步修订 proposal/design/specs/tasks。每个实现修复 MUST 有修复前会失败的测试；完成后由 Pi 更新对应 Evidence 并重新勾选。
+
+#### D18.1 addon 版本归属模型
+
+`scripts/checks/release-consistency.mjs` MUST 只在版本能明确归属 addon 时才把它当作 addon 版本检查；不归属的版本 MUST NOT 产生 `active-addon-version` 错误。
+
+1. **预处理**：按行处理；忽略 Markdown 链接目标/URL、空白、格式符和标点，但保留链接标签和代码 span 内的制品名/路径文本。版本 token 为 `v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+`；插件版本检查保持独立，不复用本归属判定。
+2. **addon 锚点（有限 allowlist，大小写不敏感）**：独立的 `addon` 词；`DSH Blender Bridge`；`dsh_blender_bridge.zip`（含 `blender/addon/dsh_blender_bridge.zip` 路径）；`Blender 扩展包`。实现必须能识别锚点到版本之间的 Markdown 链接语法（例如 `dsh_blender_bridge.zip` 后接链接目标再跟版本）。
+3. **连接窗口**：对每个版本 token，取其前方最近的 addon 锚点；锚点结束到版本开始之间只允许空白/标点/Markdown 噪声，以及下列连接词（完整词/字面匹配）：`version`、`版本`、`is`、`是`、`为`、`of`、`the`、`only`、`bundled`、`supports`、`支持`、`requires`、`需要`、`compatible`、`兼容`、`with`、`本仓`、`当前`、`不是`、`的`，以及版本前缀 `v`。窗口内出现任何其他内容词、其他组件名、其他版本或无法识别的内容时，该版本 MUST NOT 归类为 addon。
+4. **判定结果**：版本通过步骤 3 才加入 addon 版本集合；没有前置 addon 锚点或窗口不满足时忽略该版本（不报错、不猜测归属）。同一行有多个版本时逐个独立判定。`PROTOCOL_VERSION_PATTERN` 的协议相邻特例、`OTHER_COMPONENT_LABEL_PATTERN`、`TRAILING_MARKUP_PATTERN`、`isOtherComponentProtocolVersion` 及任何有限组件名黑名单 MUST 删除；不得把黑名单改名为更大的组件名单。
+5. **覆盖边界**：只有按上述锚点和连接窗口写出的 addon 引用属于检查保证范围；归属不明的新写法不会被当作 addon（避免误报），需要更新锚点/连接词白名单并补测试才能纳入保证。当前活跃文档 35 处 `2.1.1` 引用（含 8 行非紧邻写法）全部落在该语法内，必须由逐行漂移测试锁定。
+
+#### D18.2 测试与验收
+
+- 修复前先新增会失败的误报测试，至少覆盖：`addon supports Blender 4.2.23 / protocol 13`、`addon supports Blender version 4.2.23 / protocol 13`、`addon supports Electron 35.0.0 / protocol 13`、`addon supports Vite 6.0.0 / protocol 13`、`addon supports Foo 1.2.3 / protocol 13`、现有 `addon supports plugin 3.1.0-alpha.2 / protocol 13`、`addon version is 2.1.1 and Blender 4.2.23 / protocol 13`、`addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13`；这些输入 MUST 无 `active-addon-version` 错误。
+- 正例保持：`addon 2.1.1`、`addon version is 2.1.1`、`addon 是 **v2.1.1+**`、`DSH Blender Bridge **v2.1.1 / protocol 13**`、`dsh_blender_bridge.zip（**v2.1.1+ / protocol 13**）`、`Blender 扩展包，v2.1.1+ / protocol 13` 等均能识别为 addon 版本。
+- 漂移覆盖：现有 8 行非紧邻真实引用测试继续通过；覆盖全部 35 行活跃文档 `2.1.1` 行逐行改为 `2.1.0`（一行内全部 `2.1.1` 替换）均返回失败并列出源文件；历史 `CHANGELOG.md`/`MIGRATIONS.md`、插件版本、锁文件、活跃来源测试继续通过。不得通过删除版本匹配或放宽断言换绿。
+- 只改 `scripts/checks/release-consistency.mjs`、`tests/integration/js/contract/release-consistency.test.ts` 及 tasks 记录；保持导出 `checkRelease`/`readReleaseInputs` 与现有调用契约不变；不新增依赖、生产 hook、运行时行为、waiver、expected-fail 或 coverage 例外；不改文档正文。
+- 验收命令：`npx vitest run tests/integration/js/contract/release-consistency.test.ts`、`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、`npm run gate`、`npm run gate -- --only smoke-install`、coverage gate、Linux/Blender 4.2.23 `linux-preview`（PR #134 GitHub Actions）全部通过；PR #134 CI 全绿、#133 原始 run `49194547489` 不变；任务总数 52、计数 6/36/239/25/26/29/13、protocol 13、addon 2.1.1 不变。
+
+#### D18.3 任务记录与 R6 最终验收
+
+本轮 OpenSpec 修订重开 8.9、8.13，8.13 标题更新为 R2/R3/R4/R5/R6 最终验收，保留 R5 历史记录并新增 R6 open 行；Pi 完成后追加 R6 Evidence 再勾选。`repo-packaging` 新增 1 条 ADDED requirement 和 2 个 scenarios（同时扩展现有“其他组件版本不被误报为 addon 版本”场景的例子），使 change 的 requirements 从 19 增至 20、scenarios 从 80 增至 82；不新增 task（仍为 52）。不得修改或合并 #133，不自动归档。
 
 ## Risks / Trade-offs
 
