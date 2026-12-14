@@ -482,6 +482,18 @@ D14.10 S2 的 alpha.1 对齐补齐最后一点：`src/plugin-lifecycle.ts` 在�
 
 S2 的 design D12/D14.8 与 proposal Impact 行为矩阵路径已统一为实际文件 `tests/BEHAVIOR_MATRIX.json`，不得再去创建 `tests/fixtures/BEHAVIOR_MATRIX.json`。tasks.md 已重开既有受影响任务（4.2、8.2、8.4、8.7、8.9、8.11）并以既有 8.13 作为 R3 最终验收（记录完整 gate/CI 结果），不新增 task；修复完成后更新对应 Scope/Evidence 并重新勾选。R3 验收要求：修复前失败的回归测试/自检在修复后通过；`npm run gate`、`npm run gate -- --only smoke-install`、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 的 CI green；#133 的原始 run 不变；6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1、任务总数 52 不变；不新增依赖边、waiver、expected-fail 或 coverage 例外。
 
+### D16. 修复轮 R4：关闭复核发现的 1 WARNING / 1 SUGGESTION
+
+R4 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r4.md`。本轮不新增 capability、task、runtime dependency 或协议；只重开既有任务 8.9、8.13，并同步修订 proposal/design/specs/tasks。每个实现修复 MUST 有修复前会失败的测试或自检；完成后由 Pi 更新对应 Evidence 并重新勾选。
+
+#### D16.1 活跃文档 addon 版本引用完整检测
+
+`scripts/checks/release-consistency.mjs` MUST 识别活跃文档中明确表述 addon 版本的引用，不得只匹配紧邻 `addon` 的形式。至少覆盖：紧邻写法（`addon 2.1.1`、`addon **v2.1.1**`、`addon（v2.1.1`）以及非紧邻写法（`addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等）；对 `local-workspace/reports/alpha-2e-host-release-verification-r4.md` 列出的 8 行，单独把该行的 addon 版本改为 `2.1.0` 时 `checkRelease` MUST 返回失败、列出对应源文件并指出 `2.1.0`。检查 MUST NOT 把 Blender 版本（如 `4.2.23`）、插件版本（如 `3.1.0-alpha.2`）或历史 `CHANGELOG.md`/`MIGRATIONS.md` 段落误报为 addon 漂移。测试 MUST 对上述每个实际写法逐行构造 synthetic 漂移（不只测试一个示例字符串），并保留历史不误报和现有插件版本/来源漂移测试；不新增 runtime dependency，不改运行时行为。见 R4-W2。
+
+#### D16.2 任务记录同步与 R4 验收
+
+把 tasks.md 中已完成任务的 7 处 `R3 (open)` 标签改为 `R3 (closed)`；8.13 标题统一为 R2/R3/R4 最终验收，Evidence 补记当前 HEAD `983a690a` 的 CI run `49319788884`（四个 job 全 success），并重开 8.9、8.13 为 R4 修复与最终验收。R4 验收要求：修复前失败的逐行 addon 漂移测试在修复后通过；`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、`npx vitest run tests/integration/js/contract/release-consistency.test.ts`、`npm run gate`、smoke-install、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 CI 全绿；#133 原始 run 49194547489 不变；任务总数 52、计数 6/36/239/25/26/29/13、protocol 13、addon 2.1.1 不变；无新增依赖边、waiver、expected-fail 或 coverage 例外。
+
 ## Risks / Trade-offs
 
 - **Web bundle 行为回归** → 保留旧 `lib/client.js` 直到 client bundle 的 vm 测试（`build-check` / `unit` / `contract`）和 DSH 实际加载都通过；新旧 bundle 用同一组 apply/inject/__selftest 断言，不靠人工目测。

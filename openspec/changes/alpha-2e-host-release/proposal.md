@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task；2026-12-14 第四次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R4，仅重开既有任务 8.9、8.13，不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -76,6 +76,22 @@ R3 的非目标与约束：
 - 不新增 runtime dependency；不手改 generated 文件；不新增 expected-fail/owner 豁免；不降低 coverage 阈值；不新增 ESLint 依赖边或 per-file waiver；不新增 production-only hook。
 - 只重开既有任务 4.2、8.2、8.4、8.7、8.9、8.11、8.13；其余任务保持关闭。
 - 不修改 #133 的原始 run/branch；R3 修复仍在修复分支/PR #134 上进行，结果单独记录，不自动归档。
+
+## 修复轮 R4（2026-12-14）
+
+第四次复核（基准 HEAD `983a690a`，报告 `local-workspace/reports/alpha-2e-host-release-verification-r4.md`）发现 1 个 WARNING 与 1 个 SUGGESTION：W2 的活跃文档 addon 版本扫描仍只识别紧邻 `addon` 的写法，8 行实际引用单独改为 `2.1.0` 时 release-consistency 仍通过；任务记录残留 `R3 (open)` 标签且 8.13 Evidence 未记录最新 HEAD 的 CI run。R4 不新增 task、不改变 E 的能力边界或正常路径行为，只重开既有任务 8.9、8.13（8.13 作为 R4 最终验收）并同步修订 proposal/design/specs/tasks。
+
+R4 必须同时满足：
+
+- 关闭 W2 残留：扩展 `scripts/checks/release-consistency.mjs`，识别活跃文档中不紧邻 `addon` 的 addon 版本写法（包括 `addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等实际引用）；把 `local-workspace/reports/alpha-2e-host-release-verification-r4.md` 列出的 8 行逐一改为 `2.1.0` 时必须失败并列出源文件；历史 `CHANGELOG.md`/`MIGRATIONS.md`、Blender/DSH 等其他组件版本不得误报。补逐行 synthetic test，先在修复前复现失败。
+- S1 的记录同步由本轮 OpenSpec 修订直接处理：7 处 `R3 (open)` 标签改为 `R3 (closed)`，8.13 标题改为最终验收并补记最新 run `49319788884`；Pi 完成后更新 8.9/8.13 的 R4 Evidence 并重新勾选。
+
+R4 的非目标与约束：
+
+- 不新增 capability、task、tool、op、family、route 或 wire command；任务总数仍为 52，6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1 不变。
+- 不新增运行时或测试依赖，不手改 generated 文件，不新增 expected-fail/owner 豁免、coverage 例外或 ESLint 边/waiver。
+- 只改 `scripts/checks/release-consistency.mjs`、`tests/integration/js/contract/release-consistency.test.ts` 及 tasks 记录；不改变运行时行为、工具输出、协议或打包内容；只重开既有任务 8.9、8.13，其余任务保持关闭。
+- 不修改 #133 的原始 run/branch；R4 修复仍在 `fix/alpha-2e-r1` / PR #134 上进行，结果单独记录，不自动归档。
 
 ## Capabilities
 

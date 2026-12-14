@@ -55,7 +55,7 @@
 
 ### Requirement: 发布版本与兼容下限一致
 
-发布包 MUST 声明插件 `3.1.0-alpha.2`，并与活跃版本来源一致：`package.json`、`package-lock.json` 根版本、`src/constants.ts`、生成的 gateway schema、addon manifest、protocol 契约、release workflow 默认值、workflow-coverage、`tests/BEHAVIOR_MATRIX.json`、路由矩阵，以及活跃 README/docs/skills/GUI e2e 版本断言（完整清单见 D15.2）。活跃文档中的 addon 引用 MUST 与 manifest 的 `2.1.1` 一致（`2.1.0` 漂移失败）；历史 CHANGELOG/MIGRATIONS 可显式排除并记录理由。release workflow 默认 version MUST 从 `package.json` 推导或同步，MUST NOT 硬编码 `3.1.0-alpha.1`；生成协议 MUST 声明 addon `2.1.1`、protocol `13` 和最低 `2.1.1`。
+发布包 MUST 声明插件 `3.1.0-alpha.2`，并与活跃版本来源一致：`package.json`、`package-lock.json` 根版本、`src/constants.ts`、生成的 gateway schema、addon manifest、protocol 契约、release workflow 默认值、workflow-coverage、`tests/BEHAVIOR_MATRIX.json`、路由矩阵，以及活跃 README/docs/skills/GUI e2e 版本断言（清单见 D15.2）。活跃文档中的 addon 引用（含不紧邻写法）MUST 为 `2.1.1`（`2.1.0` 漂移失败）；历史 CHANGELOG/MIGRATIONS 可显式排除并记录理由。release workflow 默认 version MUST 从 `package.json` 推导或同步，MUST NOT 硬编码 `3.1.0-alpha.1`；生成协议 MUST 声明 addon `2.1.1`、protocol `13` 和最低 `2.1.1`。
 
 #### Scenario: 版本漂移使 release consistency 失败
 
@@ -66,6 +66,11 @@
 
 - **WHEN** release-consistency 读取活跃来源清单
 - **THEN** 清单覆盖 `package.json`、`package-lock.json` 根版本、`src/constants.ts`、生成 gateway schema、addon manifest、protocol 契约、release workflow 默认值、workflow-coverage、`tests/BEHAVIOR_MATRIX.json`、路由矩阵、所有列出的活跃 README/docs/skills/GUI e2e 断言；每个来源的 synthetic 漂移都失败并命名该来源，历史 `CHANGELOG.md`/`MIGRATIONS.md` 段落仍不误报
+
+#### Scenario: 非紧邻写法的 addon 版本漂移被检查
+
+- **WHEN** 活跃文档中的 addon 版本引用（包括 `addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等不紧邻 `addon` 的写法）被单独改为 `2.1.0`，而其他活跃位置仍为 `2.1.1`
+- **THEN** release-consistency gate 失败并列出该源文件；Blender/DSH 等其他组件版本和历史 CHANGELOG/MIGRATIONS 段落不误报
 
 #### Scenario: workflow 默认版本漂移被检查
 
