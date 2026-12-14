@@ -43,7 +43,7 @@ describe('gateway-client binary helpers', () => {
     expect(url).toContain('size=320')
   })
 
-  it('POSTs /view and decodes the x-dsh-view header', async () => {
+  it('POSTs /view without a lease holder and decodes the x-dsh-view header', async () => {
     let body = ''
     const port = await startServer((req, res) => {
       req.on('data', (chunk) => {
@@ -57,10 +57,16 @@ describe('gateway-client binary helpers', () => {
         res.end(Buffer.from(PNG))
       })
     })
-    const view = await fetchView(port, { azimuth: 45 }, 5000)
+    const view = await fetchView(port, { azimuth: 45 }, 5000, 'inst-1', 'sess-1')
     expect(view.png).toEqual(PNG)
     expect(view.meta).toMatchObject({ width: 640, camera: 'persp' })
-    expect(JSON.parse(body)).toMatchObject({ azimuth: 45 })
+    expect(JSON.parse(body)).toMatchObject({
+      azimuth: 45,
+      instanceId: 'inst-1',
+      sessionId: 'sess-1',
+    })
+    // /view is a read gate: the alpha.1 request body carried no lease holder.
+    expect(JSON.parse(body)).not.toHaveProperty('holder')
   })
 
   it('requestBytes returns the non-2xx status through a Failure', async () => {

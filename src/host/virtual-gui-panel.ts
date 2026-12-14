@@ -211,6 +211,11 @@ async function readCapabilities(
       '读取 /doctor 失败：' + text(error instanceof Error ? error.message : error),
     )
   }
+  // gatewayJson reports transport errors as a Failure body; keep the alpha.1
+  // doctor_failed classification instead of calling it a missing capability.
+  if (body.ok === false && body.transport === true) {
+    return failure('doctor_failed', '读取 /doctor 失败：' + text(body.root_cause || body.error))
+  }
   const capability = asRecord(body.virtualGui)
   if (Object.keys(capability).length === 0) {
     return failure('virtual_gui_unavailable', '/doctor 没有返回 virtualGui 能力块')

@@ -107,6 +107,27 @@ describe('virtual-gui host install panel', () => {
     expect(out.value.install).toMatchObject({ state: 'idle' })
   })
 
+  it('maps a transport Failure from /doctor to doctor_failed', async () => {
+    const out = await handleVirtualGuiPanel({ op: 'status' }, OWNER, 39877, PERMISSION, {
+      ensureReady: async () => true,
+      doctor: async () => ({
+        ok: false,
+        code: 'gateway_unreachable',
+        error: 'gateway_unreachable',
+        hint: 'start the Gateway',
+        stage: 'transport',
+        http: 0,
+        retryable: true,
+        root_cause: 'Gateway 连接失败：connect ECONNREFUSED 127.0.0.1:39877',
+        transport: true,
+      }),
+    })
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.error.code).toBe('doctor_failed')
+    expect(out.error.message).toContain('ECONNREFUSED')
+  })
+
   it('rejects a non-owner peer before touching the Gateway', async () => {
     const out = await handleVirtualGuiPanel({ op: 'status' }, GUEST, 39877, PERMISSION, {
       ensureReady: async () => true,

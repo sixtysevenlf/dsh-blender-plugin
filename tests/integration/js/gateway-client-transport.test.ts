@@ -63,16 +63,18 @@ describe('gateway-client over a real socket', () => {
     if (!result.ok) expect(String(result.failure.root_cause)).toContain('空响应体')
   })
 
-  it('streams NDJSON events and rejects a malformed line', async () => {
+  it('streams NDJSON events and reports a malformed line as a Failure', async () => {
     const port = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' })
       res.end('{"heartbeat":true}\n{"event":1}\n')
     })
     const client = createGatewayClient({ baseUrl: 'http://127.0.0.1:' + String(port) })
     const events: unknown[] = []
-    await client.requestNdjson({ method: 'POST', path: '/stream', body: {} }, (event) =>
-      events.push(event),
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      (event) => events.push(event),
     )
+    expect(result).toEqual({ ok: true, value: undefined })
     expect(events).toEqual([{ event: 1 }])
 
     const badPort = await startServer((_req, res) => {
@@ -80,9 +82,15 @@ describe('gateway-client over a real socket', () => {
       res.end('{"event":1}\nnot-json\n')
     })
     const bad = createGatewayClient({ baseUrl: 'http://127.0.0.1:' + String(badPort) })
-    await expect(
-      bad.requestNdjson({ method: 'POST', path: '/stream', body: {} }, () => {}),
-    ).rejects.toThrow(/无法解析/)
+    const failed = await bad.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+    )
+    expect(failed.ok).toBe(false)
+    if (!failed.ok) {
+      expect(failed.failure.code).toBe('backend_error')
+      expect(String(failed.failure.root_cause)).toContain('无法解析')
+    }
   })
 
   it('leaves the request open until the caller aborts', async () => {

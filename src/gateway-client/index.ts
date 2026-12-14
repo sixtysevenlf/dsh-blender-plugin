@@ -37,7 +37,7 @@ export interface GatewayClient {
     req: GatewayRequest,
     onEvent: (event: T) => void,
     signal?: AbortSignal,
-  ): Promise<void>
+  ): Promise<GatewayResult<void>>
   requestBytes(req: GatewayRequest, signal?: AbortSignal): Promise<GatewayResult<BinaryResponse>>
 }
 
@@ -104,9 +104,10 @@ function requestHeaders(req: GatewayRequest): Record<string, string> {
   }
 }
 
-function requestBody(req: GatewayRequest): string | undefined {
+function requestBody(req: GatewayRequest, withHolder = true): string | undefined {
   if (req.body === undefined) return undefined
-  return JSON.stringify({ ...asRecord(req.body), holder: HOLDER })
+  const body = asRecord(req.body)
+  return JSON.stringify(withHolder ? { ...body, holder: HOLDER } : body)
 }
 
 interface RequestContext {
@@ -164,38 +165,49 @@ function parseJsonResponse(status: number, text: string): GatewayResult<unknown>
   return { ok: true, value: parsed }
 }
 
-async function emitNdjson<T>(response: Response, onEvent: (event: T) => void): Promise<void> {
+async function emitNdjson<T>(
+  response: Response,
+  onEvent: (event: T) => void,
+): Promise<GatewayResult<void>> {
   if (!response.ok) {
-    const failureBody = failureFromBody(response.status, await response.text())
-    throw new Error(String(failureBody.root_cause))
+    return { ok: false, failure: failureFromBody(response.status, await response.text()) }
   }
-  if (!response.body) throw new Error(String(emptyBodyFailure().root_cause))
+  if (!response.body) return { ok: false, failure: emptyBodyFailure() }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let received = 0
   const emitLine = (line: string) => {
     const trimmed = line.trim()
-    if (!trimmed) return
+    if (!trimmed) return null
     let parsed: unknown
     try {
       parsed = JSON.parse(trimmed) as unknown
     } catch {
-      throw new Error(String(malformedFailure('bad NDJSON line').root_cause))
+      return malformedFailure('bad NDJSON line')
     }
-    if (!isRecord(parsed)) throw new Error(String(malformedFailure('not an object').root_cause))
-    if (parsed.heartbeat === true) return
+    if (!isRecord(parsed)) return malformedFailure('not an object')
+    if (parsed.heartbeat === true) return null
     onEvent(parsed as T)
+    return null
   }
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
+    received += value.length
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
     buffer = lines.pop() || ''
-    for (const line of lines) emitLine(line)
+    for (const line of lines) {
+      const failure = emitLine(line)
+      if (failure) return { ok: false, failure }
+    }
   }
+  if (received === 0) return { ok: false, failure: emptyBodyFailure() }
   buffer += decoder.decode()
-  emitLine(buffer)
+  const failure = emitLine(buffer)
+  if (failure) return { ok: false, failure }
+  return { ok: true, value: undefined }
 }
 
 type FetchInput = Parameters<typeof fetch>[0]
@@ -251,7 +263,7 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
     req: GatewayRequest,
     onEvent: (event: T) => void,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<GatewayResult<void>> {
     const ctx = startRequest(req, signal)
     try {
       const response = await doFetch(baseUrl + req.path, {
@@ -260,14 +272,13 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
         body: requestBody(req),
         signal: ctx.signal,
       })
-      await emitNdjson(response, onEvent)
+      return await emitNdjson(response, onEvent)
     } catch (error) {
       if (callerAborted(ctx)) throw abortError(error)
-      if (error instanceof Error && /Gateway 响应无法解析|空响应体/.test(error.message)) throw error
-      throw new Error(
-        String((ctx.fired() ? timeoutFailure(ctx.timeoutMs) : transportFailure(error)).root_cause),
-        { cause: error },
-      )
+      return {
+        ok: false,
+        failure: ctx.fired() ? timeoutFailure(ctx.timeoutMs) : transportFailure(error),
+      }
     } finally {
       ctx.done()
     }
@@ -282,7 +293,9 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
       const response = await doFetch(baseUrl + req.path, {
         method: req.method,
         headers: requestHeaders(req),
-        body: requestBody(req),
+        // Binary responses (frame/view) are read gates; the lease holder belongs
+        // to the JSON/NDJSON write channel only. This keeps the alpha.1 /view body.
+        body: requestBody(req, false),
         signal: ctx.signal,
       })
       const bytes = new Uint8Array(await response.arrayBuffer())

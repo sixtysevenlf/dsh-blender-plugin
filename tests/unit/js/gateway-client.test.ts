@@ -104,22 +104,77 @@ describe('gateway-client JSON', () => {
 })
 
 describe('gateway-client NDJSON and bytes', () => {
-  it('emits non-heartbeat NDJSON events', async () => {
+  it('emits non-heartbeat NDJSON events and reports success', async () => {
     const client = clientWith(
       async () => new Response('{"heartbeat":true}\n{"event":1}\n{"done":true}\n', { status: 200 }),
     )
     const events: unknown[] = []
-    await client.requestNdjson({ method: 'POST', path: '/stream', body: {} }, (event) =>
-      events.push(event),
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      (event) => events.push(event),
     )
+    expect(result).toEqual({ ok: true, value: undefined })
     expect(events).toEqual([{ event: 1 }, { done: true }])
   })
 
-  it('rejects malformed NDJSON', async () => {
+  it('returns a Failure for malformed NDJSON instead of throwing', async () => {
     const client = clientWith(async () => new Response('{"event":1}\nnot-json\n', { status: 200 }))
-    await expect(
-      client.requestNdjson({ method: 'POST', path: '/stream', body: {} }, () => {}),
-    ).rejects.toThrow(/无法解析/)
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.failure.code).toBe('backend_error')
+      expect(result.failure.stage).toBeTruthy()
+      expect(result.failure.hint).toBeTruthy()
+      expect(result.failure.retryable).toBeTypeOf('boolean')
+      expect(String(result.failure.root_cause)).toContain('无法解析')
+    }
+  })
+
+  it('returns a Failure for a non-2xx NDJSON response', async () => {
+    const client = clientWith(async () =>
+      new Response('{"error":"leased","hint":"等租约"}', { status: 409 }),
+    )
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.failure.code).toBe('leased')
+      expect(result.failure.http).toBe(409)
+    }
+  })
+
+  it('returns a Failure for an empty NDJSON body', async () => {
+    const client = clientWith(async () => new Response('', { status: 200 }))
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(String(result.failure.root_cause)).toContain('空响应体')
+  })
+
+  it('keeps caller abort for NDJSON as an abort, not a Failure', async () => {
+    const client = clientWith(
+      ((_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        })) as typeof fetch,
+    )
+    const controller = new AbortController()
+    const pending = client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+      controller.signal,
+    )
+    controller.abort()
+    await expect(pending).rejects.toThrow(ABORT_HINT)
   })
 
   it('returns bytes and headers for a 2xx binary response', async () => {

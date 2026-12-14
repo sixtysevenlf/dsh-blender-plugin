@@ -102,6 +102,10 @@ function validate(action: string, args: Record<string, unknown>): string | null 
   return null
 }
 
+function transportFailureBody(body: Record<string, unknown>): boolean {
+  return body.ok === false && body.transport === true
+}
+
 async function statusOf(port: number): Promise<unknown> {
   const listed = await listSessions(port)
   if (!listed.ok) return listed.failure
@@ -114,6 +118,9 @@ async function statusOf(port: number): Promise<unknown> {
       next_action: BACKEND_HINT,
     })
   }
+  // gatewayJson turns transport errors into a Failure body instead of throwing;
+  // keep the alpha.1 gateway_unreachable code instead of backend_error.
+  if (transportFailureBody(body)) return gatewayFailure(body, 'status')
   if (body.ok === false && !body.readiness && !body.running)
     return toolError('backend_error', {
       message: 'status 失败 · ' + text(body.error || body.raw || 'unknown'),
@@ -132,6 +139,7 @@ async function doctorOf(port: number): Promise<unknown> {
       next_action: BACKEND_HINT,
     })
   }
+  if (transportFailureBody(body)) return gatewayFailure(body, 'doctor')
   if (body.ok === false && !body.checks && !body.kind && !body.error)
     return toolError('backend_error', {
       message: 'doctor 失败 · ' + text(body.raw || 'unknown'),
