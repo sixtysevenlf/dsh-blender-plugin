@@ -576,6 +576,56 @@ try {
   }
   const closed = await bounded('app.close() completed', app.close(), CLOSE_TIMEOUT_MS)
   if (!closed) process.exitCode = 1
+  // TEMPORARY diagnostic (not for merge): identify the handle that keeps the
+  // process alive after a clean app.close(). The branch is dispatched only to
+  // collect this log; it is not a gate pass.
+  if (!process.exitCode) {
+    try {
+      console.log('DSH_DIAG resources=' + JSON.stringify(process.getActiveResourcesInfo()))
+      const handles = process._getActiveHandles().map((handle) => {
+        const ctor = handle && handle.constructor ? handle.constructor.name : typeof handle
+        const row = { type: ctor }
+        for (const key of [
+          'fd',
+          'localPort',
+          'remotePort',
+          'destroyed',
+          'readable',
+          'writable',
+          'connecting',
+        ]) {
+          if (handle && handle[key] !== undefined) row[key] = handle[key]
+        }
+        return row
+      })
+      console.log('DSH_DIAG handles=' + JSON.stringify(handles))
+      const requests = process
+        ._getActiveRequests()
+        .map((request) =>
+          request && request.constructor ? request.constructor.name : typeof request,
+        )
+      console.log('DSH_DIAG requests=' + JSON.stringify(requests))
+      const report =
+        process.report && typeof process.report.getReport === 'function'
+          ? process.report.getReport()
+          : null
+      const libuv =
+        report && Array.isArray(report.libuv)
+          ? report.libuv
+              .filter((handle) => handle && (handle.is_active || handle.is_closing))
+              .map((handle) => ({
+                type: handle.type,
+                active: handle.is_active,
+                closing: handle.is_closing,
+                fd: handle.fd,
+              }))
+          : []
+      console.log('DSH_DIAG libuv=' + JSON.stringify(libuv))
+    } catch (error) {
+      console.log('DSH_DIAG dump_error=' + String(error && error.message ? error.message : error))
+    }
+    setTimeout(() => process.exit(1), 1000)
+  }
   // A failed shutdown must be visible to CI; a successful run exits naturally.
   if (process.exitCode) process.exit(process.exitCode)
 }
