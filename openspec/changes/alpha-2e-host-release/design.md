@@ -135,7 +135,7 @@ export function baseUrlForPort(port: number): string
 - `TOOL_NAMES` 与 `ToolName`：保留现有消费者（`src/tools/action-sets.ts`）的生成常量，不从手写列表替代。
 - `TOOL_ACTION_SETS`。
 - `TOOL_PARAM_SCHEMAS`：`as const satisfies Record<ToolName, ParameterSchemaSpec>`。
-- `TOOL_OUTPUT_SCHEMAS`：`as const satisfies Record<ToolName, ValueSchemaSpec>`；成功分支是 `text/image/images`，只有 `blender_op` 的成功分支可带 D3 的 `PlanReceipt`；失败分支是 D3 的 `ToolFailureEnvelope`，两分支用 `oneOf` 表达。
+- `TOOL_OUTPUT_SCHEMAS`：`as const satisfies Record<ToolName, ValueSchemaSpec>`；成功 schema 有两个合法形状：text-only（`text` + 可选 `image`/`images`）和 receipt-bearing（同一组字段 + `envelope: PlanReceipt`）；`envelope` 只允许在 receipt-bearing 分支出现，且只允许 `blender_op`，help/loop/opt/preset 返回 text-only。失败分支是 D3 的 `ToolFailureEnvelope`；成功/失败用 `oneOf` 表达。由于 JSON Schema 不能按 action 分支，plan 的 receipt 由 task 2.1/2.3 的 per-action contract test 保证，MUST NOT 把 `envelope` 设为所有 success 的全局 required。
 - `ToolArgs<N> = InferArgs<(typeof TOOL_PARAM_SCHEMAS)[N]>`、`ToolOutput<N> = InferValue<(typeof TOOL_OUTPUT_SCHEMAS)[N]>`，以及 `TOOL_SCHEMA_VERSION`。
 
 不生成 `tool-types.generated.ts`；类型由同一份生成常量推导，避免第二套事实。`vTool<N extends ToolName>(name, spec)` 的 `spec` 只提供 name/description/execute/render，以及现有并发/超时元数据 `isConcurrencySafe?` / `timeoutMs?`；它从生成 map 注入 `parameters` / `output`，保留版本前缀、`cardPresenters` 和 lossless sanitize，工具层不得再传 `ANY_SCHEMA`。每个工具的 `schema.ts` 只 re-export 生成的参数/输出类型和 name/description，不手写 schema 字段。降级诊断是唯一例外：`src/tools/schema-diagnostic.ts` 使用 `vDiagnosticTool(...)` 显式传入 `parameters`/`output`，不读取生成 map，也不进入 `TOOL_NAMES` / `TOOL_OUTPUT_SCHEMAS`；否则 schemastery 解析失败时既不能注册占位工具，也会把诊断 schema 当成第六个公开 surface。
@@ -215,7 +215,7 @@ function vDiagnosticTool(spec: DiagnosticToolSpec): ToolDefinition
 
 `vTool` MUST 把 `isConcurrencySafe` / `timeoutMs` 原样传给 `defineTool`，六个工具的这两个值与 alpha.1 保持一致。`vDiagnosticTool` 只允许 `src/tools/schema-diagnostic.ts` 使用：它接受显式 `parameters`/`output`，不读取生成 map，不进入 `TOOL_NAMES` / `TOOL_OUTPUT_SCHEMAS`；这是 schemastery 解析失败时的降级占位路径，不是第七个公开工具。`ToolFailureEnvelope` 是 canonical `Failure` 的扁平扩展，不是现有嵌套 `envelope.error` 对象：`Failure` 提供 `ok:false`、`code`、`error`（code 字符串）、`hint`、`stage`、`http`、`retryable`；`message` / `next_action` / `detail` 是人读字段，`root_cause` / `fix` / `fallback` / `evidence` 是可选细节。`toolError(code: FailureCode, details: { message: string; next_action: string; detail?: string; root_cause?: string; fix?: string; fallback?: { kind: string; summary: string }; evidence?: Record<string, unknown> }, stage?: AvailabilityStage)` 内部调用 `failure(code, { ...details }, { stage })`；未注册 code 由 `failure()` 拒绝，不再走 `availabilityFailure`。`src/ui/cards.ts` 从扁平 `envelope` 读字段，不再读 `envelope.error.message`；`text` 仍是人读通道。成功分支和嵌套的 `PlanReceipt` 都使用 `additionalProperties: false`；失败分支允许 canonical `Failure` 的扩展字段；`__losslessNote` 不得作为额外字段进入成功对象，sanitize 提示只追加到 `text`，否则由 schema 拒绝。
 
-成功/失败判别 MUST 使用 `envelope.ok`：失败分支要求 `envelope.ok === false`，成功 `PlanReceipt` 没有 `ok` 字段；`oneOf` 的两个分支不能靠“有 envelope”判别。`blender_op` 的成功输出允许可选 `PlanReceipt`，其他五个工具的成功 schema 不出现 `envelope`。这不是通用 `SuccessEnvelope`；`PlanReceipt` 的 TS 形状只在 `src/tools/op/plan-response.ts` 声明，`tools.json` 中 `blender_op` 的 output 是它的 runtime schema，task 2.3 的 schema 测试保证两者一致。
+成功/失败判别 MUST 使用 `envelope.ok`：失败分支要求 `envelope.ok === false`，成功 `PlanReceipt` 没有 `ok` 字段；`oneOf` 的两个分支不能靠“有 envelope”判别。`blender_op` 的成功输出允许可选 `PlanReceipt`，其他五个工具的成功 schema 不出现 `envelope`。这不是通用 `SuccessEnvelope`；`PlanReceipt` 的 TS 形状只在 `src/tools/op/plan-response.ts` 声明，`tools.json` 中 `blender_op` 的 output 是它的 runtime schema，task 2.3 的 schema 测试保证两者一致。R1 明确 success schema 同时接受 text-only 和 receipt-bearing；plan 必须返回 receipt 由 per-action contract test 证明，因为 schema 不能按 action 分支。
 
 `output.schema` 是唯一结构校验点：`vTool` 把生成 map 中的 `ValueSchemaSpec` 传给 `defineTool`，由 DSH 编译为 raw `JsonSchemaNode`；registry 在调用 `output.render` 之前用 `validateJsonSchemaValue` 校验 canonical value，非法结构抛 `ToolOutputError`。工具层不得手写 raw schema，也不得再调用第二个校验器。`present.ts` 只做纯 model-facing 投影：共享的 `renderStructured` 放在 `src/surfaces/core/render.ts`，`present.ts` 用它实现 `render`；它不校验、不对 schema-valid 值抛错。JSON Schema 无法表达的语义检查放在 `execute` 内，失败返回 `toolError`。`vTool` 的 lossless sanitize 在 registry 校验之前完成，schema 必须覆盖 sanitize 后的形状。`vTool<N extends ToolName>(name, spec)` 用 D2 的 `ToolArgs<N>` / `ToolOutput<N>` 约束 `execute` 参数和返回值，`defineTool` 只在最后做一次窄化；`spec` 不接受 `parameters` / `output` / `ANY_SCHEMA`。
 
@@ -261,6 +261,8 @@ ESLint 元素矩阵登记 `src/surfaces/core`、`src/surfaces/web`、`src/gatewa
 `surfaces/web -> features/dnn` 只允许 `src/features/dnn/client.ts`；`config`/`probe`/`download`/`home`/`pins` 是 Node-only，web MUST NOT import，也不得 import `index`/barrel 或 `card`。ESLint 的 element 级允许边不能替代这条文件级限制，task 3.2 用 import 检查收口。
 
 `src/gateway-client` 和 `src/supervisor.ts` 的 root category、以及上述新元素的 allowed edges 必须在同一个 `eslint.config.mjs` 变更中登记；现有 `default: disallow` 和 `boundaries/no-unknown-files` 不放宽。
+
+R1（2026-12-14）确认：表中没有 `supervisor -> gateway-client`，也没有 `gateway-client -> host/exec-context`；当前实现的两条边是 W5 的偏差，不是许可。修复 MUST 把生产 wiring 移到 composition root、把 caller/exec context 移到中性模块，且 MUST NOT 通过新增边或 per-file waiver 收口。如果实现只能通过新增边完成，停下来提交 design review，不得静默放宽边界。
 
 **替代方案**：把 TUI 和 cards 一起搬到 `src/surfaces/tui`。放弃，因为 E 的目标是共享核心，不是目录美学；大搬家会扩大 diff 和测试改动。
 
@@ -318,7 +320,7 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 
 ### D10. Expected-fail 保留为空 ledger，删除豁免接受路径
 
-`tests/expected-fail.json` 最终为 `{"version":1,"entries":[]}`，保留文件是因为 repo-gates 仍要求一个完整 owned 文件（空 entries 是合法基线）；staleness/ownership、no-gate-spawn baseline 和 A/B 过渡豁免要求在 `repo-gates`/`repo-architecture` 的 delta 中 REMOVED。`scripts/checks/test-layers.mjs` 的 `--check` 不再接受 owner/expiry 条目；任何 violation 直接非零退出。`--write` 仍可用于本地诊断，但写出的条目不能通过 gate；E 的任务逐条清除，禁止用 skip/放宽断言。
+`tests/expected-fail.json` 最终为 `{"version":1,"entries":[]}`，保留文件是因为 repo-gates 仍要求一个完整 owned 文件（空 entries 是合法基线）；staleness/ownership、no-gate-spawn baseline 和 A/B 过渡豁免要求在 `repo-gates`/`repo-architecture` 的 delta 中 REMOVED。`scripts/checks/test-layers.mjs` 的 `--check` 不再接受 owner/expiry 条目，也 MUST NOT 把 ledger entries 当作 expected map；任何 violation 直接非零退出，任何非空 ledger 也直接失败。`--write` 仍可用于本地诊断，但只能输出到 stdout 或 `local-workspace/`，MUST NOT 写入 tracked fixture 并通过后续 `--check`；E 的任务逐条清除，禁止用 skip/放宽断言。Python 的 `tests/contract/python/test_python_api.py` MUST NOT 读取 `kind:"behavior"` 条目或按 entry 跳过 API 失败；行为错误必须直接失败。
 
 **替代方案**：删除文件并删除相关 requirement。放弃，因为这会在 archive 时移除三条仍然有价值的 gate 约束，且“空基线”本身就是可验证的退出条件。保留条目到过期。放弃，因为 E 的退出条件就是清零。
 
@@ -333,6 +335,61 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 `package.json`、`src/constants.ts`、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`、`scripts/checks/workflow-coverage.mjs` 的默认版本、docs 安装串、`docs-bilingual.test.ts`、`addon-pack.test.ts`、三个 docs marker 和 `tests/fixtures/docs-generated.golden.json` 同步到 alpha.2；`CHANGELOG` 合并 A/B/D/E 的用户可见条目，`MIGRATIONS` 增加 2.1.0 → 2.1.1 的升级说明。`tests/expected-fail.json` 不参与版本。
 
 **替代方案**：只改 package.json 和 constants。放弃，因为 release-consistency 会失败，文档/矩阵会继续显示 alpha.1。
+
+### D13. 修复轮 R1：只关闭验证发现，不扩大 E 的边界
+
+R1 不新增 capability，也不改变 E 的计数、协议、owner 或 package 边界；它只把已经声明的行为补到可验证状态。所有 R1 修复必须有一个在修复前会失败的测试，且不得用降低阈值、永久排除、expected-fail 或强制 kill 换取绿色。
+
+#### D13.1 工具 success 的两个形状
+
+`contracts/source/tools.json` 的 success 同时接受 text-only 和 receipt-bearing；`envelope` 只允许 `blender_op` 的 receipt 形状，help/loop/opt/preset 不需要 envelope。生成器必须保持单源；不允许手改 `tool-surface.generated.ts`，也不允许把 `envelope` 改成所有 success 的 required。plan/receipt 的必填性由 per-action contract test 证明，因为 JSON Schema 不能按 action 分支。见 D2/D3。
+
+#### D13.2 expected-fail 只有一个入口，且不能压制
+
+Node checker MUST NOT 读取 `tests/expected-fail.json` 的 entries 作为 expected set；`--check` 在任何 violation 或任何非空 entry 时失败；`--write` 只产生诊断输出，不写 tracked fixture。Python API contract MUST 删除 `BEHAVIOR_OWNER`/`_behavior_entries`，任何 API failure 直接失败。见 D10。
+
+#### D13.3 supervisor 恢复 alpha.1 的可观察生命周期
+
+W3 的三处差异按 behavior-preserving 处理，不静默改变语义：
+
+- `autoStart=false` 时 watchdog 仍按 alpha.1 的无条件 15s 规则工作；如果团队以后要改成“完全不自动探测”，必须另有 design/spec 变更，不在 R1 内做。
+- spawn 后 health 探测在旧实现的同一点（第 6 次探测）重试 spawn，避免 Gateway 释放端口的竞争；
+- restart budget 耗尽时先 SIGTERM/SIGKILL 并清理 owned 进程，再返回失败，不留下卡死进程。
+
+这些行为由 task 1.1 的 fake deps 测试覆盖；不得为测试新增 production-only hook。见 W3。
+
+#### D13.4 gateway-client 的 Failure 与错误码
+
+`requestNdjson` MUST 返回 `GatewayResult<void>` 或在等价结果上报告 Failure；非 2xx、空 body、坏 NDJSON 不得 throw 原始解析异常。caller abort 仍按 abort 处理。调用方在 `session/execute.ts` 和 `virtual-gui-panel.ts` MUST 把 transport Failure 映射回 alpha.1 的 `gateway_unreachable`/`doctor_failed` 等 code，不得退化成通用 `backend_error`/`virtual_gui_unavailable`。`/view` 是 read gate，请求体 MUST 保持旧形状，不额外注入 holder。见 W1/W4/S1。
+
+#### D13.5 supervisor 与 gateway-client 的边
+
+W5 的修复是让实现回到 D5，而不是修改 D5 迁就实现：supervisor MUST NOT import gateway-client 的实现模块，gateway-client MUST NOT import host 的高层模块。生产 wiring 通过 composition root 注入 health probe；caller headers/exec signal 移到中性 `constants`/`contracts`/`utils` 或通过 deps 注入。ESLint 的 element 表和文件级 import 检查必须在同一变更中收口；如果无法在不新增边的前提下完成，停止并提交 design review。
+
+#### D13.6 CI 只走 gate
+
+release workflow MUST NOT 直接运行 `npm run smoke:install`；package/allowlist/install smoke 只通过 gate 行执行。`workflow-coverage.mjs` 的 allowlist/required row 同步更新，并有 self-test 证明直接 smoke 调用会失败。见 W2。
+
+#### D13.7 Web 源测试与 coverage
+
+当前 coverage include 覆盖全部 `src/**/*.ts`（`vitest.config.ts`），E 新增的 `src/surfaces/web` 在 Node 测试中接近 0%，导致 PR coverage job 失败。R1 的修复策略是：
+
+- 新增 `tests/unit/js/web-*.test.ts`，优先用现有 Vitest + `jsdom` devDependency 直接 import `src/surfaces/web` 源文件；纯逻辑用 Node 环境，DOM/React-like 组件用 jsdom 或 fake `ReactLike`。不引入新的单元测试框架。
+- Playwright 是后续浏览器 E2E 层，不能替代 Vitest 的 V8 coverage；R1 不把 Playwright 作为 coverage job 的修复。
+- 如果某个 browser-only 模块确实无法在源级覆盖，必须有明确的范围、理由和替代验证，作为有时限的 coverage 例外；MUST NOT 永久排除整个 `src/surfaces/web`，MUST NOT 降低全局或 changed-lines 阈值。
+- 修复后重新运行 `npm run gate -- --only coverage-js,coverage-python,coverage-check`（即 JavaScript/Python coverage + coverage-diff 的完整 gate 序列），不得只改阈值。
+
+#### D13.8 linux-preview 的 stale 诊断与有界关闭
+
+`tests/e2e/linux_preview_see.mjs` MUST 删除对已删除 `getLastBackendFailure` 的 import/调用，保留 `/health` 日志和 `blender_see` 的失败 detail。E2E MUST 在 catch/finally 中停止 session 并以 timeout 等待 `app.close()`，记录 Blender/Xvfb 残留；任何 cleanup 失败仍退出 1。MUST NOT 用 `pkill`、`process.exit(0)` 或吞异常绕过。若 `app.close()` 本身在 supervisor dispose 卡住，先修生产 shutdown 并加回归测试；Blender E2E 只验证 runtime 平台链路，host supervisor/gateway-client 的行为回归由 task 1.1/1.3 的测试负责。
+
+#### D13.9 package allowlist 与注释
+
+`blender/addon/README.md` 和 `LICENSE` 被 npm 自动打入 tarball（实测当前 packlist 只有这两个 addon 文档），MUST 在 `package.json#files` 和 package-contract 中显式声明，不能留在 allowlist 之外。`tests/integration/js/job-surface.test.ts` 的注释 MUST 描述新 surface，不再声称 legacy submit→start/kill→cancel 归一化存在。见 S2/S3。
+
+#### R1 验收
+
+所有 R1 任务必须有可失败的 Verify；C1-C3 关闭后才允许归档；W1-W5 与 S1-S3 必须有测试或静态门禁证明；coverage 与 Blender rows 必须在 PR gate 通过。修复提交放在单独分支/PR，#133 的原始 run 保留为 E 基线证据。
 
 ## Risks / Trade-offs
 
@@ -351,6 +408,10 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 - **supervisor port/health 双源** → port 只在构造期固定，`endpoint()` 是唯一地址来源；health 只由 `gateway-client.health` 实现，supervisor 不另写 fetch。
 - **版本 comparator 变成 semver** → 只接受 addon 实际使用的 2–3 段十进制版本；非法输入 fail closed；不引入 semver/range/prerelease。
 - **文档片段 churn** → 固定 5 个文件、固定 3 个片段和锚点；生成器只替换标记区，不格式化全文；marker 缺失/重复即失败；`--check` 在 gate 中阻塞。
+- **R1 用 coverage 排除换绿** → 先补 Vitest + jsdom 的源测试；只有无法源级覆盖的 browser-only 模块才允许带理由和替代验证的有时限例外；禁止降阈值或永久排除整个 web 源。
+- **R1 用强杀掩盖 shutdown** → E2E 只做有界关闭并保留失败退出；若 `app.close()` 在 supervisor dispose 卡住，修生产代码并加回归测试，不用 `pkill`/`process.exit(0)`。
+- **R1 再次扩大 design 边** → W5 必须修实现回到 D5；若实现无法在不新增边的前提下完成，停下提交 design review，不静默加 edge 或 waiver。
+- **R1 静默改变 autoStart 行为** → D13.3 选择恢复 alpha.1 的可观察 lifecycle 语义；任何后续语义改进另开 design/spec 变更，不在 R1 内做。
 
 ## Migration Plan
 
@@ -366,11 +427,13 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 8. **S7 C cleanup**：先改 host 到 start/cancel 并删 surface 回显，再删 alias/inputOp，最后删 importer/marker；workDir 复制测试先绿。回滚：单个 commit revert；marker 数据不回滚。
 9. **S8 release/docs/gates**：版本、CHANGELOG/MIGRATIONS、生成片段、expected-fail 归零、删除豁免接受路径；最后跑完整 gate 和 release-only e2e。
 
+10. **S9 R1 修复**：先 C1/C2/C3（schema、Node ledger、Python 豁免），再 W1/W4/W5（NDJSON、错误码、依赖边），然后 W3/W2/S1-S3，最后 CI-1/CI-2（Web 源测试、linux-preview cleanup）。每个 slice 先加失败测试，再修实现；R1 结束跑 full gate、smoke-install、coverage 和 Blender rows，并保留 #133 的原始 run。
+
 没有数据库 schema 迁移；唯一的持久化变化是 queue 目录不再写 marker，旧 queue 复制仍执行。发布回滚策略是“前向修复 + 重新发 alpha.2”，不恢复对 2.1.0 addon 的接受。
 
 ## Open Questions
 
-无。D1-D12 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。
+无。D1-D13 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；D13 固定 R1 的 autoStart 恢复、coverage 测试策略和 E2E cleanup；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。Playwright 明确是后续 E2E 层，不在本 change 内实现。
 
 ## Appendix: expected-fail disposition
 

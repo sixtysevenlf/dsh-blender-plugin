@@ -8,12 +8,12 @@
 
 ### Requirement: 发布包内容由 allowlist 决定
 
-发布包的文件集合 MUST 完全由 `package.json#files` 的 allowlist 决定。allowlist SHALL 包含 `lib` 的 JS、生成的 `.d.ts`、source map 和 `client.js`，`blender/python`，addon zip，`runtime/vision/worker/**/*.py`、`runtime/vision/requirements.lock`、`runtime/vision/assets/GPU-DIY.md`，`vendor/win-hidden-desktop` 的 helper exe 与 `build.json`、`skills` 和声明的根文件；MUST NOT 包含 tests、docs 源、contracts 源或 TS 实现源（`.ts`/`.tsx`）。`lib/**/*.d.ts` 是允许的生成类型声明，不视为 TS 实现源。
+发布包的文件集合 MUST 完全由 `package.json#files` 的 allowlist 决定。allowlist SHALL 包含 `lib` 的 JS、生成的 `.d.ts`、source map 和 `client.js`，`blender/python`，addon zip 及 npm 会随 zip 一起带入的 `blender/addon/README.md`、`LICENSE`，`runtime/vision/worker/**/*.py`、`runtime/vision/requirements.lock`、`runtime/vision/assets/GPU-DIY.md`，`vendor/win-hidden-desktop` 的 helper exe 与 `build.json`、`skills` 和声明的根文件；MUST NOT 包含 tests、docs 源、contracts 源或 TS 实现源（`.ts`/`.tsx`）。`lib/**/*.d.ts` 是允许的生成类型声明，不视为 TS 实现源。
 
 #### Scenario: tarball 只含 allowlist 路径
 
 - **WHEN** 执行 `npm pack --dry-run`
-- **THEN** 输出中的每个路径都匹配 allowlist，且不存在 `tests/`、`docs/`、`contracts/`、TS 实现源、`obj/`、`*.obj`、`*.pyc`、`__pycache__`、`*.tsbuildinfo`、`client.next.js` 或 `lib/surfaces/web`
+- **THEN** 输出中的每个路径都匹配 allowlist（包括 addon 的 README/LICENSE），且不存在 `tests/`、`docs/`、`contracts/`、TS 实现源、`obj/`、`*.obj`、`*.pyc`、`__pycache__`、`*.tsbuildinfo`、`client.next.js` 或 `lib/surfaces/web`
 
 #### Scenario: 运行资产缺失使包检查失败
 

@@ -4,7 +4,7 @@
 
 ### Requirement: 工具参数和输出是显式 schema
 
-6 个模型工具 MUST 各自声明参数 schema、动作枚举和输出 schema。`action` 枚举 MUST 来自 `contracts/source/tools.json`；`blender_op.op` 枚举 MUST 由 `contracts/source/catalog.json` 的 239 条 `opOrder` 与 `tools.json` 声明的 `loop`/`opt`/`preset` 子动作并集生成，catalog 仍是 `plan` 的唯一 op 来源；`contracts/derived/ops.json` 的 353 条只用于 Python dispatch，MUST NOT 进入模型 schema。输出 MUST 是成功文本/图片（仅 `blender_op` 可带 `PlanReceipt`）与失败 envelope 的联合。
+6 个模型工具 MUST 各自声明参数 schema、动作枚举和输出 schema。`action` 枚举 MUST 来自 `contracts/source/tools.json`；`blender_op.op` 枚举 MUST 由 `contracts/source/catalog.json` 的 239 条 `opOrder` 与 `tools.json` 声明的 `loop`/`opt`/`preset` 子动作并集生成，catalog 仍是 `plan` 的唯一 op 来源；`contracts/derived/ops.json` 的 353 条只用于 Python dispatch，MUST NOT 进入模型 schema。输出 MUST 是成功文本/图片与失败 envelope 的联合。
 
 #### Scenario: 未知 action 由参数 schema 拒绝
 
@@ -31,15 +31,29 @@
 - **WHEN** execute 返回 `{ text, envelope: ToolFailureEnvelope }`
 - **THEN** 输出 schema 接受该结果，且 envelope 包含 canonical Failure 字段以及人读的 `message`、`next_action`
 
-#### Scenario: blender_op 成功 receipt 通过 schema
-
-- **WHEN** `blender_op action=plan` 返回 `{ text, envelope: PlanReceipt }`，且 `envelope.contract` 为 `receipt.v2`、没有 `ok` 字段
-- **THEN** 只有 `blender_op` 的成功 schema 接受该结果；其他五个工具的成功 schema 不接受 `envelope`，也不把 receipt 当作失败 envelope
-
 #### Scenario: 并发和超时元数据保留
 
 - **WHEN** 六个工具注册到 DSH
 - **THEN** `vTool` 保留每个工具原有的 `isConcurrencySafe` 和 `timeoutMs`，并发分组和超时预算与 alpha.1 一致，不因拆成 `schema`/`execute`/`present` 而丢失
+
+### Requirement: 工具成功输出有两个合法形状
+
+成功输出 MUST 同时接受 text-only 和 receipt-bearing。text-only 只含 `text` 与可选 `image`/`images`；receipt-bearing 在同一组字段上允许 `envelope: PlanReceipt`，且只允许 `blender_op`。`envelope` MUST NOT 成为所有 success 的全局 required；`help`/`loop`/`opt`/`preset` MUST 返回 text-only。由于 JSON Schema 不能按 action 分支，plan receipt 由表驱动 contract test 保证。
+
+#### Scenario: 非 plan 成功输出通过 schema
+
+- **WHEN** `blender_op action=help`、`loop`、`opt` 或 `preset` 成功返回 `{ text }`
+- **THEN** registry 的 output schema 接受该结果；text-only success 不要求 `envelope`，也不被误判为 Failure
+
+#### Scenario: 每个 action 的成功输出都被验证
+
+- **WHEN** 表驱动测试对 help/loop/opt/preset/plan 的成功值运行同一套 `validateJsonSchemaValue`
+- **THEN** 每个 action 都至少有一个通过的成功形状；plan 的 receipt 仍是必测场景，不能只测参数 schema
+
+#### Scenario: blender_op 成功 receipt 通过 schema
+
+- **WHEN** `blender_op action=plan` 返回 `{ text, envelope: PlanReceipt }`，且 `envelope.contract` 为 `receipt.v2`、没有 `ok` 字段
+- **THEN** 只有 `blender_op` 的成功 schema 接受该结果；其他五个工具的成功 schema 不接受 `envelope`，也不把 receipt 当作失败 envelope
 
 ### Requirement: 降级诊断工具不扩展公开 surface
 

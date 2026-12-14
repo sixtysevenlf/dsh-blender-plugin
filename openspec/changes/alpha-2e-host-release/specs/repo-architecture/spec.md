@@ -31,9 +31,24 @@ Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查�
 - **WHEN** 任一工具、lifecycle 或 TUI 需要 Gateway 地址
 - **THEN** 它读取 supervisor 的 `endpoint()`，不调用带 port 的 ensure，也不自行拼 base URL
 
+#### Scenario: autoStart=false 不关闭 watchdog
+
+- **WHEN** `autoStart=false` 且插件已加载
+- **THEN** 15s watchdog 仍按 alpha.1 的规则保持 armed；`autoStart` 只控制启动时的首次 ensure，不改变 watchdog 的健康维护和 spawn 语义
+
+#### Scenario: spawn 后健康探测重试一次
+
+- **WHEN** Gateway 子进程已 spawn，但端口释放竞争导致前几次 health probe 失败
+- **THEN** supervisor 在 alpha.1 的同一点重试一次 spawn，再按正常失败路径返回；不无限重启，也不静默留下半启动进程
+
+#### Scenario: restart budget 耗尽仍清理
+
+- **WHEN** restart budget 已耗尽
+- **THEN** supervisor 先 SIGTERM/SIGKILL 并清理 owned Gateway 子进程，再返回失败；不留下卡死或 orphan 进程
+
 ### Requirement: Host 的 Gateway HTTP 只有一个客户端
 
-Host MUST 通过 `src/gateway-client/` 发起所有 Gateway HTTP 请求，包括 JSON、NDJSON、frame/view 的二进制响应、caller/lease headers、holder、Result/Failure 解码、timeout 和 abort。`GatewayRequest` 只暴露 method/path/body/timeoutMs；header 和 holder 由 client 内部构造。工具、TUI、DNN、headless receipts、virtual-gui panel 和 lifecycle MUST NOT 直接 fetch Gateway。外部模型下载不是 Gateway HTTP，明确例外；健康探针只由 `gateway-client.health` 实现，supervisor 通过同一客户端使用它。
+Host MUST 通过 `src/gateway-client/` 发起所有 Gateway HTTP 请求，包括 JSON、NDJSON、frame/view 的二进制响应、caller/lease headers、holder、Result/Failure 解码、timeout 和 abort。`GatewayRequest` 只暴露 method/path/body/timeoutMs；header 和 holder 由 client 内部构造。工具、TUI、DNN、headless receipts、virtual-gui panel 和 lifecycle MUST NOT 直接 fetch Gateway。外部模型下载不是 Gateway HTTP，明确例外；健康探针只由 `gateway-client.health` 实现，supervisor 通过 composition root 注入的 `healthProbe` 使用它，不另写 fetch。
 
 #### Scenario: 工具通过客户端访问 Gateway
 
@@ -48,7 +63,17 @@ Host MUST 通过 `src/gateway-client/` 发起所有 Gateway HTTP 请求，包括
 #### Scenario: 非 2xx 与坏 NDJSON 归一到 Failure
 
 - **WHEN** Gateway 返回非 2xx、空 body 或不可解析的 NDJSON
-- **THEN** gateway-client 返回统一 Failure，包含 code、stage、hint 和 retryable，不把原始解析异常抛给调用方
+- **THEN** `requestNdjson` 返回统一 Failure，包含 code、stage、hint 和 retryable，不把原始解析异常抛给调用方；caller abort 仍按 abort 处理，不误报为 Failure
+
+#### Scenario: transport Failure 保留旧错误码
+
+- **WHEN** session 或 virtual-gui panel 收到 transport Failure
+- **THEN** 调用方映射回 alpha.1 的 `gateway_unreachable`/`doctor_failed` 等 code，不把所有连接失败都变成通用 `backend_error`/`virtual_gui_unavailable`
+
+#### Scenario: /view 是 read gate
+
+- **WHEN** `blender_py` 提交 `POST /view`
+- **THEN** 请求体保持 alpha.1 的 read-gate 形状，不额外注入 holder；holder 只用于需要 lease 的写路径
 
 #### Scenario: abort 释放请求
 
@@ -63,6 +88,20 @@ Web UI（`src/surfaces/web`）的浏览器 `fetchJSON` MAY 直接请求 Gateway 
 
 - **WHEN** 检查 `src/surfaces/web` 的请求路径
 - **THEN** 它可以使用浏览器 `window.fetch` 请求 `/host/*` UI 状态，但 Host/tools/headless/TUI 不 import 它，Host Gateway HTTP 仍然只经 gateway-client
+
+### Requirement: Host 依赖边保持单向
+
+`src/supervisor.ts` MUST NOT import `src/gateway-client` 的实现模块，`src/gateway-client` MUST NOT import host 的高层模块。生产 wiring MUST 在 composition root 注入 health probe；caller headers/exec signal MUST 放在中性的 `constants`/`contracts`/`utils`，或通过 deps 注入。ESLint 的 element 表和文件级 import 检查 MUST 在同一个变更中收口，MUST NOT 用 per-file waiver。
+
+#### Scenario: supervisor 不依赖 client 实现
+
+- **WHEN** 检查 `src/supervisor.ts` 的 import
+- **THEN** 不出现 `src/gateway-client`；health probe 由 composition root 注入
+
+#### Scenario: gateway-client 不依赖 host 高层
+
+- **WHEN** 检查 `src/gateway-client` 的 import
+- **THEN** 不出现 `src/host` 的高层模块；caller/exec context 来自中性模块或 deps
 
 ## MODIFIED Requirements
 

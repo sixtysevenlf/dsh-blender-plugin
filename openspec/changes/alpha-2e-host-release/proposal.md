@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -20,6 +20,25 @@ Depends on `alpha-2d-blender` (archived 2026-12-09); A/B/C are archived and thei
 - **C 收尾**：删除 schema-v1 queue restore、legacy ledger import、`.legacy-queue-v1` / `.legacy-import-v1` marker 及对应测试；保留 `DSH_QUEUE_STATE`、`legacyWorkDirs()` 和“每个 workDir 的 queue.json 只复制一次”的兼容语义。
 - **发布与门禁**：插件升到 `3.1.0-alpha.2`；`contracts/source/protocol.json` 增加 `addon.minimumVersion: "2.1.1"`，handshake 和 launch 共用生成的比较逻辑，protocol 13 的 2.1.0 addon 明确拒绝并给出升级动作；CHANGELOG / MIGRATIONS / README / AGENTS / llms / architecture 的版本与最终目录同步；计数/版本改为生成片段，不新建 `docs/reference` 树；清理 `tests/expected-fail.json` 的 22 条并删除豁免机制。
 - **BREAKING（内部/发布面）**：插件内部 host 模块、工具 schema、web 构建产物路径改变；发布 tarball 不再包含 tests/docs；protocol 13 但版本 2.1.0 的 addon 不再被接受。6 tools / 36 families / 239 ops / 25 registered commands（26 wire）/ 29 HTTP contract paths / protocol 13 / addon 2.1.1 均不变。
+
+## 修复轮 R1（2026-12-14）
+
+对已实现树的独立验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION，以及 PR CI 的 coverage 与 Blender rows 两个失败。R1 不改变 E 的能力边界，只重开受影响任务并同步 design/spec/proposal；完整证据与建议见 `local-workspace/reports/alpha-2e-host-release-verification.md`。
+
+R1 必须同时满足：
+
+- 关闭 C1（`blender_op` 的 help/loop/opt/preset 成功输出不满足 output schema）、C2（Node expected-fail 仍可压制 violation）、C3（Python 第二套 behavior 豁免）。
+- 关闭 W1（坏 NDJSON throw）、W2（release workflow 直跑 smoke）、W3（supervisor lifecycle 与 alpha.1 的差异）、W4（transport Failure 被改写成通用 backend_error）、W5（supervisor/gateway-client 的 design 边表偏差）。
+- 关闭 S1（`/view` 多注入 holder）、S2（addon README/LICENSE 未在 allowlist）、S3（job-surface 注释仍描述 legacy alias）。
+- 修复 CI-1：Web 源级测试与 coverage；不降低阈值、不永久排除 `src/surfaces/web`、不以 Playwright 替代当前 coverage gate。Playwright 是后续浏览器 E2E 层。
+- 修复 CI-2：`linux-preview` 删除 stale `getLastBackendFailure` 诊断，加有界 shutdown；不得用强杀或吞异常掩盖 shutdown 回归。
+
+R1 的非目标与约束：
+
+- 不新增 capability、tool、op、family、route 或 wire command；6/36/239/25/26/29/13 计数不变；protocol 13 与 addon 2.1.1 不变。
+- 不新增 runtime dependency；不手改 generated 文件；不新增 expected-fail/第二套 owner；不降低 coverage 阈值；不新增 per-file ESLint waiver。
+- R1 保持 behavior-preserving：supervisor 恢复 alpha.1 可观察的 lifecycle 语义（`autoStart=false` watchdog、spawn 后 health 重试、restart budget 耗尽清理）；W5 修实现以符合 D1/D5，不修改边表迁就实现。
+- 验证 PR #133 保持原始 E 提交的证据；R1 修复在单独分支/PR，最终结果不得混写为 E 基线。
 
 ## Capabilities
 
