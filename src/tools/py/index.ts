@@ -15,7 +15,11 @@ function buildPyTool(ctx: HostContext, binding: GatewayBinding) {
     isConcurrencySafe: () => false,
     timeoutMs: T.act,
     async execute(args: Args) {
-      const ready = await requireReadySession(binding, undefined, String(args.session_id || '').trim())
+      const ready = await requireReadySession(
+        binding,
+        undefined,
+        String(args.session_id || '').trim(),
+      )
       if (!ready.ok) return ready.failure
       return executePy(ctx, binding, args as unknown as Record<string, unknown>, ready.session)
     },

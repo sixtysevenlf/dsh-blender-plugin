@@ -504,7 +504,12 @@ try {
   else process.exitCode = 1
   record(
     'stop removes the session',
-    !!(stop && stop.ok === true && stop.stopped === true && registry.getSession(String(session.id)) === null),
+    !!(
+      stop &&
+      stop.ok === true &&
+      stop.stopped === true &&
+      registry.getSession(String(session.id)) === null
+    ),
     JSON.stringify(stop),
   )
   const pidGone = await waitFor(() => !processAlive(display.pid), 15000)
@@ -538,8 +543,6 @@ try {
     afterCount <= before,
     'before=' + String(before) + ' after=' + String(afterCount),
   )
-
-
 } catch (error) {
   record(
     'the E2E completed without an unexpected error',
@@ -614,7 +617,9 @@ try {
           renderer,
           vendor,
           session,
-          image: image ? { width: image.width, height: image.height, channels: image.channels } : null,
+          image: image
+            ? { width: image.width, height: image.height, channels: image.channels }
+            : null,
           stats,
           checks,
           elapsedMs,

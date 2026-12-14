@@ -204,11 +204,7 @@ export function selfTest() {
     if (result.ok !== shouldPass) failures.push(name + ': ' + result.errors.join('; '))
   }
   expectCase('valid fixture', checkPackFiles(valid, pkg), true)
-  expectCase(
-    'undeclared file',
-    checkPackFiles([...valid, 'src/secret.ts'], pkg),
-    false,
-  )
+  expectCase('undeclared file', checkPackFiles([...valid, 'src/secret.ts'], pkg), false)
   expectCase(
     'missing asset',
     checkPackFiles(
@@ -217,11 +213,7 @@ export function selfTest() {
     ),
     false,
   )
-  expectCase(
-    'excluded client.next',
-    checkPackFiles([...valid, 'lib/client.next.js'], pkg),
-    false,
-  )
+  expectCase('excluded client.next', checkPackFiles([...valid, 'lib/client.next.js'], pkg), false)
   expectCase('wrong version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.1'), false)
   expectCase('matching version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.2'), true)
   return { ok: failures.length === 0, errors: failures }
@@ -241,6 +233,9 @@ function main() {
   process.exit(2)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+) {
   main()
 }

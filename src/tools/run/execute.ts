@@ -196,7 +196,10 @@ async function tune(binding: GatewayBinding, args: Record<string, unknown>): Pro
   return { text: 'RUN tune ' + op + ' ' + JSON.stringify(r.result ?? r) }
 }
 
-export async function executeRun(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
+export async function executeRun(
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+): Promise<unknown> {
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() }
   if (!TOOL_ACTION_SETS.blender_run.includes(action))

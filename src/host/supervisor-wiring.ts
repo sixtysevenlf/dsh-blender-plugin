@@ -75,7 +75,7 @@ export function supervisorFor(port: number): HostSupervisor {
       // Keep the registry entry until stop settles: a reload on the same port must
       // wait for the old Gateway, not construct a fresh supervisor that spawns in
       // parallel with the old one's shutdown.
-      let stopping!: Promise<void>
+      let stopping: Promise<void> | null = null
       stopping = (async () => {
         try {
           await supervisor.stop()

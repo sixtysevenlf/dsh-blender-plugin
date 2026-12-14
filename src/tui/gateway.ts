@@ -12,10 +12,7 @@ export async function uiGetJson(
   timeoutMs = UI_TIMEOUT_MS,
 ): Promise<Json | null> {
   try {
-    const result = await client.requestJson<Json>(
-      { method: 'GET', path, timeoutMs },
-      signal,
-    )
+    const result = await client.requestJson<Json>({ method: 'GET', path, timeoutMs }, signal)
     return result.ok ? result.value : null
   } catch {
     return null

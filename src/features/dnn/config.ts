@@ -669,7 +669,11 @@ async function opDownload(body: Record<string, unknown>, deps: DnnRpcDeps): Prom
   return { ok: true, value: { ...outcome, status: dnnDownloadStatus() } }
 }
 
-async function opProbe(binding: GatewayBinding, body: Record<string, unknown>, deps: DnnRpcDeps): Promise<unknown> {
+async function opProbe(
+  binding: GatewayBinding,
+  body: Record<string, unknown>,
+  deps: DnnRpcDeps,
+): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
   const env = deps.env ?? process.env
   const view = await fetchDoctorView(binding, deps)

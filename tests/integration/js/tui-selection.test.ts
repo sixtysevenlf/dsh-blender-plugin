@@ -295,7 +295,12 @@ describe('selection tick and consume CAS', () => {
     state = { lastSeq: 0, fails: 0 }
     const notices: any[] = []
     const chips = { attachContext: () => false }
-    await selectionTick({ gateway: testGatewayBinding(host.port), chips, notify: (t: string) => notices.push(t), state })
+    await selectionTick({
+      gateway: testGatewayBinding(host.port),
+      chips,
+      notify: (t: string) => notices.push(t),
+      state,
+    })
     await selectionTick({ gateway: testGatewayBinding(host.port), chips, state })
     const baseline = host.requests.filter((r) =>
       r.path.startsWith('/host/selection/consume'),

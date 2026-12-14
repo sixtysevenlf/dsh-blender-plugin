@@ -20,5 +20,8 @@ function buildInspectTool(ctx: HostContext, binding: GatewayBinding) {
 }
 
 export function registerInspect(ctx: HostContext, binding: GatewayBinding): void {
-  ctx.effect(() => ctx.tools.register(buildInspectTool(ctx, binding)), 'dsh-blender-plugin: inspect')
+  ctx.effect(
+    () => ctx.tools.register(buildInspectTool(ctx, binding)),
+    'dsh-blender-plugin: inspect',
+  )
 }

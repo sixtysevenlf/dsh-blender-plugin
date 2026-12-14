@@ -512,7 +512,10 @@ function readFixture(file = EXPECTED) {
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (error) {
-    throw new Error(file + ': invalid JSON (' + String(error && error.message ? error.message : error) + ')', { cause: error })
+    throw new Error(
+      file + ': invalid JSON (' + String(error && error.message ? error.message : error) + ')',
+      { cause: error },
+    )
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(file + ': top-level value must be an object')
@@ -626,7 +629,10 @@ function selfTest() {
       () => readFixture(path.join(dir, 'missing.json')),
       'missing.json',
     )
-    const wrongVersion = writeFixture('wrong-version.json', JSON.stringify({ version: 2, entries: [] }))
+    const wrongVersion = writeFixture(
+      'wrong-version.json',
+      JSON.stringify({ version: 2, entries: [] }),
+    )
     expectThrow('wrong ledger version fails', () => readFixture(wrongVersion), 'version')
     const badEntries = writeFixture(
       'bad-entries.json',

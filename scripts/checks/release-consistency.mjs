@@ -93,7 +93,8 @@ function checkActiveVersions(errors, version, input) {
     errors.push(PATHS.workflowCoverage + '#fixtureRelease.default: version default is missing')
   }
   for (const value of coverageDefaults) {
-    if (value !== version) field(errors, PATHS.workflowCoverage + '#fixtureRelease.default', version, value)
+    if (value !== version)
+      field(errors, PATHS.workflowCoverage + '#fixtureRelease.default', version, value)
   }
 
   const matrixVersion = input.behaviorMatrix && input.behaviorMatrix.pluginVersion
@@ -103,13 +104,21 @@ function checkActiveVersions(errors, version, input) {
     field(errors, PATHS.behaviorMatrix + '#pluginVersion', version, matrixVersion)
   }
   const matrixEvidence = []
-  scanStrings(input.behaviorMatrix, /plugin\.version=([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g, matrixEvidence)
+  scanStrings(
+    input.behaviorMatrix,
+    /plugin\.version=([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g,
+    matrixEvidence,
+  )
   for (const value of matrixEvidence) {
     if (value !== version) field(errors, PATHS.behaviorMatrix + '#evidence', version, value)
   }
 
   const routeEvidence = []
-  scanStrings(input.routeMatrix, /plugin\.version=([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g, routeEvidence)
+  scanStrings(
+    input.routeMatrix,
+    /plugin\.version=([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g,
+    routeEvidence,
+  )
   for (const value of routeEvidence) {
     if (value !== version) field(errors, PATHS.routeMatrix + '#evidence', version, value)
   }
@@ -132,7 +141,12 @@ function checkActiveVersions(errors, version, input) {
   if (!generatedVersion) {
     errors.push(PATHS.generatedGatewaySchema + ': ADDON_VERSION is missing')
   } else if (input.manifestVersion && generatedVersion[1] !== input.manifestVersion) {
-    field(errors, PATHS.generatedGatewaySchema + '#ADDON_VERSION', input.manifestVersion, generatedVersion[1])
+    field(
+      errors,
+      PATHS.generatedGatewaySchema + '#ADDON_VERSION',
+      input.manifestVersion,
+      generatedVersion[1],
+    )
   }
 }
 

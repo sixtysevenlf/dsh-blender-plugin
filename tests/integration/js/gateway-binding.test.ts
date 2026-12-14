@@ -1,10 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  gatewayBindingFor,
-  resetSupervisorsForTest,
-} from '../../../src/host/supervisor-wiring.js'
+import { gatewayBindingFor, resetSupervisorsForTest } from '../../../src/host/supervisor-wiring.js'
 import { gatewayJson } from '../../../src/gateway-client/index.js'
 import { startFakeBackend } from '../../helpers/fake-backend.mjs'
 

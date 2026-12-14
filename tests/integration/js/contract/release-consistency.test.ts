@@ -39,7 +39,12 @@ describe('release version consistency', () => {
       ['src/constants.ts', { constants: "export const PLUGIN_VERSION = '3.1.0-alpha.1'" }],
       [
         'scripts/checks/workflow-coverage.mjs',
-        { workflowCoverage: String(inputs.workflowCoverage).replace("default: '3.1.0-alpha.2'", "default: '3.1.0-alpha.1'") },
+        {
+          workflowCoverage: String(inputs.workflowCoverage).replace(
+            "default: '3.1.0-alpha.2'",
+            "default: '3.1.0-alpha.1'",
+          ),
+        },
       ],
       [
         'tests/BEHAVIOR_MATRIX.json',
@@ -47,7 +52,12 @@ describe('release version consistency', () => {
       ],
       [
         'tests/fixtures/route-matrix.rows.json',
-        { routeMatrix: { ...inputs.routeMatrix, routes: [{ evidence: 'plugin.version=3.1.0-alpha.1' }] } },
+        {
+          routeMatrix: {
+            ...inputs.routeMatrix,
+            routes: [{ evidence: 'plugin.version=3.1.0-alpha.1' }],
+          },
+        },
       ],
       ['README.md', { docs: { ...inputs.docs, 'README.md': 'dsh-blender-plugin@3.1.0-alpha.1' } }],
     ]

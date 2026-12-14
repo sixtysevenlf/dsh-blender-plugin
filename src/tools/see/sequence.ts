@@ -64,7 +64,13 @@ export async function executeSequence(
   for (let i = 0; i < total; i++) {
     const t0 = Date.now()
     try {
-      const fv = await fetchView(binding.client, spec, 180000, opts.instanceId || '', opts.sessionId || '')
+      const fv = await fetchView(
+        binding.client,
+        spec,
+        180000,
+        opts.instanceId || '',
+        opts.sessionId || '',
+      )
       if (!firstMeta) firstMeta = asRecord(fv.meta)
       shots.push({ t: Date.now() - started, ms: fv.ms, hash: fv.hash, png: fv.png })
     } catch (e: unknown) {

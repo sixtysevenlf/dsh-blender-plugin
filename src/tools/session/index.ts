@@ -20,5 +20,8 @@ function buildSessionTool(ctx: HostContext, binding: GatewayBinding) {
 }
 
 export function registerSession(ctx: HostContext, binding: GatewayBinding): void {
-  ctx.effect(() => ctx.tools.register(buildSessionTool(ctx, binding)), 'dsh-blender-plugin: session')
+  ctx.effect(
+    () => ctx.tools.register(buildSessionTool(ctx, binding)),
+    'dsh-blender-plugin: session',
+  )
 }

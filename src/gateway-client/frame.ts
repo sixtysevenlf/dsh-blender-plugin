@@ -17,7 +17,12 @@ function hashOf(bytes: Uint8Array): string {
   return createHash('md5').update(bytes).digest('hex').slice(0, 8)
 }
 
-async function bytesOrThrow(client: GatewayClient, path: string, timeoutMs: number, body?: unknown) {
+async function bytesOrThrow(
+  client: GatewayClient,
+  path: string,
+  timeoutMs: number,
+  body?: unknown,
+) {
   const result = await client.requestBytes({
     method: body === undefined ? 'GET' : 'POST',
     path,

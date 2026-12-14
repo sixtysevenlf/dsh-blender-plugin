@@ -353,7 +353,6 @@ describe('HostGatewaySupervisor', () => {
     expect(spawns).toBe(1)
   })
 
-
   it('does not spawn after stop when stop lands during a delayed probe', async () => {
     let resolveProbe: (value: 'free' | 'listening') => void = () => {}
     const probe = new Promise<'free' | 'listening'>((resolve) => {

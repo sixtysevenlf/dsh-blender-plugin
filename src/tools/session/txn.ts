@@ -8,7 +8,10 @@ import { toolError } from '../errors.js'
 import { formatTxn } from './txn-response.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-export async function executeTxn(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
+export async function executeTxn(
+  binding: GatewayBinding,
+  args: Record<string, unknown>,
+): Promise<unknown> {
   const unavailable = await ensureGateway(
     binding,
     'backend_unreachable',

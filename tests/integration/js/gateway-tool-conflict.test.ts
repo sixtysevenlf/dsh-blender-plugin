@@ -24,9 +24,7 @@ beforeEach(async () => {
   backend.setHandler('GET /health', () => ({
     status: 200,
     headers: { 'content-type': 'application/json' },
-    body: Buffer.from(
-      JSON.stringify({ ok: true, gateway: { hostId: 'another-host', pid: 4242 } }),
-    ),
+    body: Buffer.from(JSON.stringify({ ok: true, gateway: { hostId: 'another-host', pid: 4242 } })),
   }))
 })
 

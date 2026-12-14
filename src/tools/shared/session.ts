@@ -71,7 +71,9 @@ export function isFailureBody(body: Record<string, unknown>): boolean {
 }
 
 /** Visible sessions for this caller. */
-export async function listSessions(binding: GatewayBinding): Promise<SessionList | SessionListFailure> {
+export async function listSessions(
+  binding: GatewayBinding,
+): Promise<SessionList | SessionListFailure> {
   const r = await sessionAction(binding, 'list')
   if (r.ok !== true) return { ok: false, failure: gatewayFailure(r, 'session list') }
   const rows = Array.isArray(r.sessions) ? r.sessions : []
@@ -226,7 +228,11 @@ export async function publishView(
   }
 }
 /** Best-effort transient notice (full-window capture). Never throws. */
-export async function publishNotice(binding: GatewayBinding, sessionId: string, text: string): Promise<void> {
+export async function publishNotice(
+  binding: GatewayBinding,
+  sessionId: string,
+  text: string,
+): Promise<void> {
   if (!sessionId) return
   try {
     await sessionAction(binding, 'presence_notice', { sessionId, text }, 5000)

@@ -55,7 +55,11 @@ export interface RoutedOp {
 type GateResult = ({ ok: true } & RoutedOp) | { ok: false; failure: unknown }
 
 /** Resolve the session named by session_id (or the only ready one). */
-async function gate(binding: GatewayBinding, needsSession: boolean, sessionId?: string): Promise<GateResult> {
+async function gate(
+  binding: GatewayBinding,
+  needsSession: boolean,
+  sessionId?: string,
+): Promise<GateResult> {
   if (!needsSession) return { ok: true, sessionId: '', instanceId: '' }
   const ready = await requireReadySession(binding, undefined, sessionId)
   if (!ready.ok) return { ok: false, failure: ready.failure }

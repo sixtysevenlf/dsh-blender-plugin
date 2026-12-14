@@ -126,7 +126,9 @@ async function fetchRows(
     return toolError('addon_unreachable', {
       message: 'INSPECT help 失败 · ' + text(e instanceof Error ? e.message : e),
       next_action:
-        '先切回 Blender N 面板点 Connect（addon 主动连 Gateway ' + String(binding.endpoint().port) + '）；再 blender_session action=doctor',
+        '先切回 Blender N 面板点 Connect（addon 主动连 Gateway ' +
+        String(binding.endpoint().port) +
+        '）；再 blender_session action=doctor',
     })
   }
   if (body.ok === false && !Array.isArray(body.commands))

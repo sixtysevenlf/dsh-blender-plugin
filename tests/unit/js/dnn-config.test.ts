@@ -97,10 +97,12 @@ async function call(
   overrides: Partial<DnnRpcDeps> = {},
   peer: unknown = OWNER,
 ) {
-  return (await handleDnnRpc(payload, peer, testGatewayBinding(39877), deps(home, overrides))) as Record<
-    string,
-    unknown
-  >
+  return (await handleDnnRpc(
+    payload,
+    peer,
+    testGatewayBinding(39877),
+    deps(home, overrides),
+  )) as Record<string, unknown>
 }
 
 afterEach(() => {

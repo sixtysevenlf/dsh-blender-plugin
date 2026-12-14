@@ -94,10 +94,16 @@ describe('virtual-gui host install panel', () => {
   })
 
   it('returns permission, capability and install plans to the owner', async () => {
-    const out = await handleVirtualGuiPanel({ op: 'status' }, OWNER, testGatewayBinding(39877), PERMISSION, {
-      ensureReady: async () => true,
-      doctor: doctorWith([plan()]),
-    })
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      OWNER,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: doctorWith([plan()]),
+      },
+    )
     expect(out.ok).toBe(true)
     if (!out.ok) return
     expect(out.value.permission).toEqual(PERMISSION)
@@ -109,20 +115,26 @@ describe('virtual-gui host install panel', () => {
   })
 
   it('maps a transport Failure from /doctor to doctor_failed', async () => {
-    const out = await handleVirtualGuiPanel({ op: 'status' }, OWNER, testGatewayBinding(39877), PERMISSION, {
-      ensureReady: async () => true,
-      doctor: async () => ({
-        ok: false,
-        code: 'gateway_unreachable',
-        error: 'gateway_unreachable',
-        hint: 'start the Gateway',
-        stage: 'transport',
-        http: 0,
-        retryable: true,
-        root_cause: 'Gateway 连接失败：connect ECONNREFUSED 127.0.0.1:39877',
-        transport: true,
-      }),
-    })
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      OWNER,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: async () => ({
+          ok: false,
+          code: 'gateway_unreachable',
+          error: 'gateway_unreachable',
+          hint: 'start the Gateway',
+          stage: 'transport',
+          http: 0,
+          retryable: true,
+          root_cause: 'Gateway 连接失败：connect ECONNREFUSED 127.0.0.1:39877',
+          transport: true,
+        }),
+      },
+    )
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.error.code).toBe('doctor_failed')
@@ -130,10 +142,16 @@ describe('virtual-gui host install panel', () => {
   })
 
   it('rejects a non-owner peer before touching the Gateway', async () => {
-    const out = await handleVirtualGuiPanel({ op: 'status' }, GUEST, testGatewayBinding(39877), PERMISSION, {
-      ensureReady: async () => true,
-      doctor: doctorWith([plan()]),
-    })
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      GUEST,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: doctorWith([plan()]),
+      },
+    )
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.error.code).toBe('forbidden')

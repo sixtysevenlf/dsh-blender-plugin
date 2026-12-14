@@ -63,7 +63,11 @@ function validateVersion(raw: Record<string, unknown>): HandshakeResult | null {
   if (typeof raw.version !== 'string' || raw.version.trim() === '') {
     return fail(
       'unsupported_addon_version',
-      'addon 版本缺失或格式不合法（需要 ' + ADDON_MINIMUM_VERSION + '，protocol ' + String(ADDON_PROTOCOL_VERSION) + '）。',
+      'addon 版本缺失或格式不合法（需要 ' +
+        ADDON_MINIMUM_VERSION +
+        '，protocol ' +
+        String(ADDON_PROTOCOL_VERSION) +
+        '）。',
       UPGRADE_FIX,
       true,
     )
@@ -87,7 +91,8 @@ export function validateHandshake(value: unknown): HandshakeResult {
     const versionFailure = validateVersion(raw)
     if (versionFailure) return versionFailure
   }
-  if (typeof version !== 'string') return fail('invalid_field', 'addon 版本缺失。', UPGRADE_FIX, true)
+  if (typeof version !== 'string')
+    return fail('invalid_field', 'addon 版本缺失。', UPGRADE_FIX, true)
   for (const field of REQUIRED) {
     if (raw[field] === undefined || raw[field] === null) {
       return fail('missing_field', '握手缺少字段 ' + field + '。', UPGRADE_FIX, true)
