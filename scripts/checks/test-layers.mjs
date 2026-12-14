@@ -8,8 +8,9 @@
  * --write is a local diagnostic only: its output never passes the gate.
  *
  * Usage:
- *   node scripts/checks/test-layers.mjs --write
  *   node scripts/checks/test-layers.mjs --check
+ *   node scripts/checks/test-layers.mjs --write        (local diagnostic to stdout)
+ *   node scripts/checks/test-layers.mjs --self-test
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -510,10 +511,6 @@ function readFixture() {
   return { version: parsed.version || 1, entries: parsed.entries || [] }
 }
 
-function writeFixture(entries) {
-  fs.writeFileSync(EXPECTED, JSON.stringify({ version: 1, entries }, null, 2) + '\n', 'utf8')
-}
-
 function uniqueScans(violations) {
   const map = new Map()
   violations.forEach((violation) => {
@@ -538,48 +535,101 @@ function uniqueScans(violations) {
   )
 }
 
-export const A_REPAIRED_FILES = ['tests/unit/js/contract/addon-pack.test.ts']
+/**
+ * The gate verdict is a pure function of the ledger and the scan: entries are
+ * never an expected set, and any non-empty ledger fails on its own.
+ */
+export function evaluate(entries, violations) {
+  const problems = []
+  if (entries.length > 0)
+    problems.push(
+      'tests/expected-fail.json must have zero entries; found ' +
+        entries.length +
+        ' (entries never suppress a violation)',
+    )
+  for (const entry of uniqueScans(violations))
+    problems.push(
+      'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
+    )
+  return problems
+}
+
+function selfTest() {
+  const violation = {
+    kind: 'layer',
+    layer: 'unit',
+    rule: 'unit/no-repo-source',
+    file: 'tests/unit/js/probe.test.ts',
+    line: 2,
+    detail: 'reads src/constants.ts',
+  }
+  const matching = {
+    kind: 'layer',
+    layer: 'unit',
+    file: 'tests/unit/js/probe.test.ts',
+    rule: 'unit/no-repo-source',
+    lines: [2],
+  }
+  const cases = [
+    ['matching entry does not suppress a violation', [matching], [violation], true],
+    ['a non-empty ledger fails before scanning', [matching], [], true],
+    ['a clean tree with an empty ledger passes', [], [], false],
+  ]
+  let failures = 0
+  for (const [name, entries, violations, expectProblems] of cases) {
+    const problems = evaluate(entries, violations)
+    const ok = expectProblems ? problems.length > 0 : problems.length === 0
+    if (!ok) {
+      failures += 1
+      console.error('test-layers self-test failed: ' + name + ' → ' + JSON.stringify(problems))
+    }
+  }
+  if (failures > 0) {
+    process.exit(1)
+  }
+  console.log('test-layers: self-test ok (' + cases.length + ' cases)')
+}
 
 function main() {
   const mode = process.argv[2] || '--check'
-  const existing = readFixture()
-  const layer = existing.entries.filter((entry) => entry.kind === 'layer')
-  const scanned = scan()
-  const entries = uniqueScans(scanned.violations)
 
-  if (mode === '--write') {
-    writeFixture(entries)
-    console.log('test-layers: wrote ' + entries.length + ' diagnostic entries (not gate-passing)')
+  if (mode === '--self-test') {
+    selfTest()
     return
   }
 
+  if (mode === '--write') {
+    const diagnostics = uniqueScans(scan().violations)
+    console.log(JSON.stringify({ version: 1, entries: diagnostics }, null, 2))
+    console.log('test-layers: diagnostic snapshot only; --check never reads it')
+    process.exit(diagnostics.length > 0 ? 1 : 0)
+  }
+
   if (mode !== '--check') {
-    console.error('test-layers: expected --write or --check')
+    console.error('test-layers: expected --check, --write or --self-test')
     process.exit(2)
   }
 
-  const expected = new Map(layer.map((entry) => [entry.file + '::' + entry.rule, entry]))
-  const problems = []
-  entries.forEach((entry) => {
-    if (!expected.has(entry.file + '::' + entry.rule)) {
-      problems.push(
-        'new violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
-      )
-    }
-  })
-  expected.forEach((entry, key) => {
-    if (!entries.some((candidate) => candidate.file + '::' + candidate.rule === key)) {
-      problems.push('stale entry: ' + entry.file + ' [' + entry.rule + ']')
-    }
-    if (A_REPAIRED_FILES.includes(entry.file)) {
-      problems.push('A-repaired file must not have a layer entry: ' + entry.file)
-    }
-  })
-  if (problems.length > 0) {
-    console.error(problems.join('\n'))
+  const existing = readFixture()
+  if (existing.entries.length > 0) {
+    console.error(
+      'tests/expected-fail.json must have zero entries; found ' +
+        existing.entries.length +
+        ' (entries never suppress a violation)',
+    )
     process.exit(1)
   }
-  console.log('test-layers: ' + entries.length + ' layer entries are current')
+
+  const entries = uniqueScans(scan().violations)
+  if (entries.length > 0) {
+    console.error(
+      entries
+        .map((entry) => 'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','))
+        .join('\n'),
+    )
+    process.exit(1)
+  }
+  console.log('test-layers: 0 layer entries are current')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
