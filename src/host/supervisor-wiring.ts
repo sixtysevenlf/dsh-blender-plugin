@@ -47,20 +47,18 @@ const bindings = new Map<number, GatewayBinding>()
 const clients = new Map<number, GatewayClient>()
 const stoppingSupervisors = new WeakSet<HostSupervisor>()
 const pendingStops = new Map<number, Promise<void>>()
+const nextSupervisors = new Map<number, HostSupervisor>()
 
-/**
- * The production construction point: one supervisor per port, recreated after a
- * previous plugin load stopped it. Tools and lifecycle in one plugin load share
- * this instance, so they cannot disagree about whether the Gateway is running.
- */
-export function supervisorFor(port: number): HostSupervisor {
-  const existing = supervisors.get(port)
-  if (existing && !stoppingSupervisors.has(existing)) return existing
-  const previousStop = pendingStops.get(port)
+interface SupervisorRecord {
+  supervisor: HostSupervisor
+  client: GatewayClient
+  binding: GatewayBinding
+}
+
+function createRecord(port: number, previousStop: Promise<void> | undefined): SupervisorRecord {
   let client: GatewayClient | null = null
   const supervisor = createSupervisor(productionDeps(port, () => client))
   client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
-  clients.set(port, client)
   const registered: HostSupervisor = {
     ensureReady: async () => {
       // A reload that arrives while the old supervisor is still stopping must
@@ -82,28 +80,57 @@ export function supervisorFor(port: number): HostSupervisor {
         } finally {
           stoppingSupervisors.delete(registered)
           if (pendingStops.get(port) === stopping) pendingStops.delete(port)
-          if (supervisors.get(port) === registered) {
+          const promoted = nextSupervisors.get(port)
+          if (promoted) {
+            nextSupervisors.delete(port)
+            supervisors.set(port, promoted)
+          } else if (supervisors.get(port) === registered) {
             supervisors.delete(port)
-            bindings.delete(port)
-            clients.delete(port)
           }
+          if (bindings.get(port) === record.binding) bindings.delete(port)
+          if (clients.get(port) === client) clients.delete(port)
         }
       })()
       pendingStops.set(port, stopping)
       await stopping
     },
   }
-  supervisors.set(port, registered)
-  bindings.set(port, createGatewayBinding(registered, client))
-  return registered
+  const record: SupervisorRecord = {
+    supervisor: registered,
+    client,
+    binding: createGatewayBinding(registered, client),
+  }
+  return record
+}
+
+/**
+ * The production construction point: one supervisor per port, recreated after a
+ * previous plugin load stopped it. Tools and lifecycle in one plugin load share
+ * this instance, so they cannot disagree about whether the Gateway is running.
+ */
+export function supervisorFor(port: number): HostSupervisor {
+  const existing = supervisors.get(port)
+  if (existing) return existing
+  const record = createRecord(port, pendingStops.get(port))
+  supervisors.set(port, record.supervisor)
+  bindings.set(port, record.binding)
+  clients.set(port, record.client)
+  return record.supervisor
 }
 
 /** The one binding for a port: supervisor + client derived from endpoint().baseUrl. */
 export function gatewayBindingFor(port: number): GatewayBinding {
   const existing = bindings.get(port)
   if (existing && !stoppingSupervisors.has(existing.supervisor)) return existing
-  supervisorFor(port)
-  return bindings.get(port) as GatewayBinding
+  if (!existing) {
+    supervisorFor(port)
+    return bindings.get(port) as GatewayBinding
+  }
+  const record = createRecord(port, pendingStops.get(port))
+  bindings.set(port, record.binding)
+  clients.set(port, record.client)
+  nextSupervisors.set(port, record.supervisor)
+  return record.binding
 }
 
 /** Test seam: forget every cached supervisor without touching live processes. */
@@ -112,4 +139,5 @@ export function resetSupervisorsForTest(): void {
   bindings.clear()
   clients.clear()
   pendingStops.clear()
+  nextSupervisors.clear()
 }
