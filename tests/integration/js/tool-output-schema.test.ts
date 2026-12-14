@@ -78,6 +78,52 @@ describe('tool output schemas at the registry boundary', () => {
     }
   })
 
+  it('accepts blender_op text-only success for help/loop/opt/preset and the plan receipt', async () => {
+    const applied = await applyWithFakeGateway()
+    try {
+      const op = toolNamed(applied.tools, 'blender_op')
+      // help/loop/opt/preset return only {text} (images optional); they must not
+      // be forced to carry a PlanReceipt envelope.
+      for (const action of ['help', 'loop', 'opt', 'preset'] as const) {
+        expect(
+          validateJsonSchemaValue(op.output.schema, { text: action + ' output' }),
+          action + ' text-only success',
+        ).toEqual([])
+      }
+      expect(
+        validateJsonSchemaValue(op.output.schema, {
+          text: 'loop output',
+          image: 'frame.png',
+          images: ['a.png'],
+        }),
+      ).toEqual([])
+      // plan returns a receipt-bearing success; the receipt has no `ok` field.
+      const receipt = {
+        text: 'planned',
+        envelope: {
+          contract: 'receipt.v2',
+          op: 'object.create',
+          verdict: 'pass',
+          summary: 'created',
+          top_defects: [],
+          next: [],
+          images: [],
+          provenance: { ms: 1 },
+        },
+      }
+      expect(validateJsonSchemaValue(op.output.schema, receipt)).toEqual([])
+      // Both success shapes stay closed and text stays mandatory.
+      expect(
+        validateJsonSchemaValue(op.output.schema, { text: 'x', extra: true }),
+      ).not.toEqual([])
+      expect(
+        validateJsonSchemaValue(op.output.schema, { envelope: receipt.envelope }),
+      ).not.toEqual([])
+    } finally {
+      await applied.close()
+    }
+  })
+
   it('keeps text mandatory in both branches', async () => {
     const applied = await applyWithFakeGateway()
     try {

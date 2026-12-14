@@ -76,11 +76,42 @@ function validate(config) {
     if (!tool.output.success || typeof tool.output.success !== 'object')
       fail(at + ': output.success must be an object schema')
     const success = /** @type {Record<string, any>} */ (tool.output.success)
-    const hasEnvelope = Boolean(success.properties && success.properties.envelope)
-    if (tool.name !== 'blender_op' && hasEnvelope)
+    /** Success alternatives: a single object shape or a oneOf of object shapes. */
+    const branches = Array.isArray(success.oneOf) ? success.oneOf : [success]
+    if (!Array.isArray(branches) || (Array.isArray(success.oneOf) && branches.length < 2))
+      fail(at + ': output.success.oneOf must have at least two branches')
+    const envelopes = branches.filter(
+      (branch) =>
+        branch &&
+        typeof branch === 'object' &&
+        branch.properties &&
+        branch.properties.envelope,
+    )
+    if (tool.name !== 'blender_op' && envelopes.length > 0)
       fail(at + ': only blender_op may declare a success envelope')
-    if (tool.name === 'blender_op' && !hasEnvelope)
-      fail(at + ': blender_op must declare the PlanReceipt envelope')
+    for (const branch of branches) {
+      if (!branch || typeof branch !== 'object' || branch.type !== 'object' || branch.additionalProperties !== false)
+        fail(at + ': each success branch must be a closed object schema')
+      if (!branch.properties || !branch.properties.text || branch.properties.text.required !== true)
+        fail(at + ': each success branch must require text')
+    }
+    if (tool.name === 'blender_op') {
+      if (envelopes.length !== 1)
+        fail(at + ': blender_op success must have exactly one receipt-bearing branch')
+      const receipt = /** @type {Record<string, any>} */ (envelopes[0])
+      if (receipt.properties.envelope.required !== true)
+        fail(at + ': the receipt-bearing branch must require envelope')
+      const envelope = receipt.properties.envelope
+      const contract = envelope.properties && envelope.properties.contract
+      if (!contract || contract.const !== 'receipt.v2')
+        fail(at + ': the receipt envelope must declare contract const receipt.v2')
+      if (envelope.properties.ok !== undefined)
+        fail(at + ': a success receipt must not declare envelope.ok')
+      if (branches.length !== 2)
+        fail(at + ': blender_op success must be text-only + receipt-bearing')
+    } else if (Array.isArray(success.oneOf)) {
+      fail(at + ': only blender_op may use a oneOf success')
+    }
   }
 }
 

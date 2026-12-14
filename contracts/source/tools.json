@@ -259,189 +259,212 @@
       },
       "output": {
         "success": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "text": {
-              "type": "string",
-              "required": true
-            },
-            "image": {
-              "type": "string"
-            },
-            "images": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "envelope": {
+          "oneOf": [
+            {
               "type": "object",
               "additionalProperties": false,
-              "required": true,
               "properties": {
-                "contract": {
-                  "type": "string",
-                  "const": "receipt.v2",
-                  "required": true
-                },
-                "op": {
+                "text": {
                   "type": "string",
                   "required": true
                 },
-                "verdict": {
-                  "oneOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "required": true
-                },
-                "summary": {
-                  "type": "string",
-                  "required": true
-                },
-                "top_defects": {
-                  "type": "array",
-                  "required": true,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "required": true
-                      },
-                      "code": {
-                        "type": "string",
-                        "required": true
-                      },
-                      "severity": {
-                        "oneOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "object": {
-                        "oneOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "measured": {
-                        "type": "json"
-                      },
-                      "fix_hint": {
-                        "oneOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    }
-                  }
-                },
-                "next": {
-                  "type": "array",
-                  "required": true,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "op": {
-                        "type": "string",
-                        "required": true
-                      },
-                      "args": {
-                        "type": "json"
-                      },
-                      "why": {
-                        "type": "string"
-                      }
-                    }
-                  }
+                "image": {
+                  "type": "string"
                 },
                 "images": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  },
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
                   "required": true
                 },
-                "provenance": {
+                "image": {
+                  "type": "string"
+                },
+                "images": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "envelope": {
                   "type": "object",
                   "additionalProperties": false,
                   "required": true,
                   "properties": {
-                    "ms": {
+                    "contract": {
+                      "type": "string",
+                      "const": "receipt.v2",
+                      "required": true
+                    },
+                    "op": {
+                      "type": "string",
+                      "required": true
+                    },
+                    "verdict": {
                       "oneOf": [
                         {
-                          "type": "number"
+                          "type": "string"
                         },
                         {
                           "type": "null"
                         }
                       ],
                       "required": true
-                    }
-                  }
-                },
-                "counts": {
-                  "type": "json"
-                },
-                "detail": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "path": {
-                      "oneOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
                     },
-                    "bytes": {
-                      "oneOf": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                    "summary": {
+                      "type": "string",
+                      "required": true
                     },
-                    "id": {
-                      "oneOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
+                    "top_defects": {
+                      "type": "array",
+                      "required": true,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "code": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "severity": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "object": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "measured": {
+                            "type": "json"
+                          },
+                          "fix_hint": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
                         }
-                      ]
+                      }
+                    },
+                    "next": {
+                      "type": "array",
+                      "required": true,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "args": {
+                            "type": "json"
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "required": true
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": true,
+                      "properties": {
+                        "ms": {
+                          "oneOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "required": true
+                        }
+                      }
+                    },
+                    "counts": {
+                      "type": "json"
+                    },
+                    "detail": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bytes": {
+                          "oneOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 }
               }
             }
-          }
+          ]
         }
       }
     },
