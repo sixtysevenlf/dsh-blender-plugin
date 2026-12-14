@@ -60,7 +60,7 @@ const VERSION_RE = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?'
 // Explicit addon ownership model: only a version preceded by an addon anchor
 // through a finite connector window is checked as an addon version.
 const ADDON_VERSION_TOKEN_PATTERN = new RegExp(
-  '(?<![0-9A-Za-z._-])v?(' + VERSION_RE + ')\\+?(?![0-9A-Za-z._-])',
+  '(?<![0-9A-Za-z._-])v?(' + VERSION_RE + ')\\+?(?![0-9A-Za-z_-]|\\.\\d)',
   'gi',
 )
 const ADDON_ANCHOR_PATTERNS = [

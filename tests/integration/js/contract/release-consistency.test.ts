@@ -207,6 +207,33 @@ describe('release version consistency', () => {
     }
   })
 
+  it('handles trailing sentence punctuation without truncating dotted versions', () => {
+    const inputs = currentInputs()
+    for (const line of ['addon v2.1.0.', 'addon version is 2.1.0.']) {
+      const result = checkRelease({
+        ...inputs,
+        docs: { ...inputs.docs, 'docs/example.md': line },
+      })
+      expect(result.ok, line).toBe(false)
+      const text = result.errors.join('\n')
+      expect(text, line).toContain('docs/example.md')
+      expect(text, line).toContain('2.1.0')
+    }
+    for (const line of [
+      'addon v2.1.1.',
+      'addon version is 2.1.1.',
+      'addon 2.1.1.2',
+      'addon 2.1.0.2',
+    ]) {
+      const result = checkRelease({
+        ...inputs,
+        docs: { ...inputs.docs, 'docs/example.md': line },
+      })
+      expect(result.errors, line).toEqual([])
+      expect(result.ok, line).toBe(true)
+    }
+  })
+
   it('does not flag Blender/DSH/plugin versions or historical sections', () => {
     const inputs = currentInputs()
     const result = checkRelease({
