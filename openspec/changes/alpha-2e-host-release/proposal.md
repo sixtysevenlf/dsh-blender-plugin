@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -58,6 +58,25 @@ R2 的非目标与约束：
 - 不改变正常路径行为；唯一保留的收紧是 D1 已记录的“端口监听但 `/health` 非 JSON/不可识别时拒绝并返回 `GATEWAY_IN_USE`”。W1 的修复通过 composition-root binding 让 `endpoint()` 成为生产地址来源，不通过新增边迁就实现；若无法在现有 D5 边表内完成，停下来提交 design review。
 - 不修改 #133 的原始 run/branch；R2 修复仍在修复分支/PR 上进行，最终结果另记为 R2。
 
+## 修复轮 R3（2026-12-14）
+
+第三次复核（基准 HEAD `4d4117d3`，报告 `local-workspace/reports/alpha-2e-host-release-verification-r3.md`）确认 R2 修复大体到位，同时发现 3 个 WARNING 与 2 个 SUGGESTION。R3 不新增 task、不改变 E 的能力边界，只重开受影响的既有任务并同步修订 proposal/design/specs/tasks；本修订直接修正文档路径 S2。
+
+R3 必须同时满足：
+
+- 关闭 R3-W1（重叠 reload/dispose 竞态）：旧 supervisor 的 `stop()` 未 settle 时创建新 binding，新 binding 又先 `stop()`，旧 stop 完成后 `gatewayBindingFor(port)` 返回 `undefined` 并在 registry 留下已停止 supervisor；必须保证后续 reload/`plugin.apply` 得到可用 binding/supervisor，且不并行 spawn。
+- 关闭 R3-W2（release-consistency 活跃版本漏扫）：补齐 package-lock 根版本、全部活跃安装/版本文档、skills、GUI e2e 版本断言等来源，并对活跃文档中的 addon 版本漂移失败；历史 CHANGELOG/MIGRATIONS 段落继续显式排除且不误报。
+- 关闭 R3-W3（install-smoke 诊断测试形式）：`tests/integration/js/install-smoke-diagnosis.test.ts` 必须使用 fixture tarball 删除 GPU-DIY/client/zip 等资产并断言结构化失败、缺失路径和修复方向、无未处理 ENOENT；只对内存文件数组调用纯函数不算满足。
+- 关闭 R3-S1（初始 autoStart 成功 budget 残留）：初始 `autoStart` 的 `ensureReady` 成功时恢复 alpha.1 的 `noteGatewayRestartSuccess()` 行为，清空已有 restart budget；普通工具 ensure 成功仍不得重置 budget。
+- R3-S2（design D14.8 及 proposal/tasks Impact 中行为矩阵路径写成 `tests/fixtures/BEHAVIOR_MATRIX.json`）由本轮 OpenSpec 修订直接改为实际路径 `tests/BEHAVIOR_MATRIX.json`；不得据此改动代码或新增错误路径文件。
+
+R3 的非目标与约束：
+
+- 不新增 task，不新增 capability/tool/op/family/route/wire command；6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1 不变。
+- 不新增 runtime dependency；不手改 generated 文件；不新增 expected-fail/owner 豁免；不降低 coverage 阈值；不新增 ESLint 依赖边或 per-file waiver；不新增 production-only hook。
+- 只重开既有任务 4.2、8.2、8.4、8.7、8.9、8.11、8.13；其余任务保持关闭。
+- 不修改 #133 的原始 run/branch；R3 修复仍在修复分支/PR #134 上进行，结果单独记录，不自动归档。
+
 ## Capabilities
 
 ### New Capabilities
@@ -76,7 +95,7 @@ Web/TUI/DNN 的移动是行为保持的实现重构，`blender/agent-presence-ui
 ## Impact
 
 - **代码**：`src/supervisor.ts`、`src/gateway-client/**`、`src/tools/**`、`src/contracts/tool.ts`、`src/host/**`、`src/headless/**`、`src/tui/**`、`src/client/**`、`src/surfaces/**`、`src/features/dnn/**`、`src/plugin-lifecycle.ts`、`src/constants.ts`、`runtime/http/**`、`runtime/services/jobs/**`、`runtime/transport/addon-handshake.ts`、`runtime/launch/resolve.ts`、`scripts/**`、`contracts/source/**`、`shared/protocol/**`、`package.json`。
-- **测试**：`tests/{unit,integration,contract}/**`、`tests/expected-fail.json`、`tests/README.md`、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`。
+- **测试**：`tests/{unit,integration,contract}/**`、`tests/expected-fail.json`、`tests/README.md`、`tests/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`。
 - **文档**：`README.md`、`docs/zh/README.md`、`docs/architecture.md`、`AGENTS.md`、`llms.txt`、`CHANGELOG.md`、`MIGRATIONS.md`、`docs/planning/refactor-roadmap.md`、`openspec/future/README.md`。
 - **依赖**：新增一个 devDependency（`esbuild`）；无新增运行时依赖。
 - **不做**：不新增 4.0 能力、不改变 Gateway 协议语义、不新增 op/family/route/wire command、不重写 docs 正文、不把 `runtime/vision` 搬进 `lib`。

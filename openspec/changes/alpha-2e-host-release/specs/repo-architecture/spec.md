@@ -4,7 +4,7 @@
 
 ### Requirement: Host 的 Gateway 生命周期只有一个所有者
 
-Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查、端口归属、watchdog、重启和退出清理。supervisor MUST 在构造期固定端口，并通过 `endpoint()` 暴露 `{ port, baseUrl }`；工具、plugin lifecycle、virtual-gui、DNN 和 TUI MUST 通过该 owner 获取可用 Gateway 和地址，MUST NOT 再实现自己的 ensure/spawn/restart 逻辑，也 MUST NOT 每次调用自行传 port 或拼 base URL。生产 composition root MUST 创建唯一绑定，消费者从 `endpoint()` 取地址；`stop()` 与 lifecycle disposer MUST 等待 in-flight 状态机清理完成，reload 不得与旧 stop 并行。
+Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查、端口归属、watchdog、重启和退出清理。supervisor MUST 固定端口并通过 `endpoint()` 暴露 `{ port, baseUrl }`；生产 composition root MUST 创建唯一绑定，工具、lifecycle、TUI、DNN、virtual-gui MUST 通过该 owner/binding 获取地址，MUST NOT 自行 ensure/spawn/restart 或逐调用传 port、拼 base URL。`stop()`/disposer MUST 等待 in-flight 状态机；reload 不得与旧 stop 并行；registry/binding MUST 在重叠 reload/dispose 时保持一致。restart budget 记账 MUST 保持 alpha.1 的可观察行为。
 
 #### Scenario: 并发调用只启动一个 Gateway
 
@@ -45,6 +45,21 @@ Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查�
 
 - **WHEN** 插件卸载或 reload 触发 lifecycle disposer
 - **THEN** disposer 返回 `supervisor.stop()` 的 Promise 并可被宿主 await；registry 不在旧 stop settle 前释放，新实例不会提前 spawn
+
+#### Scenario: 重叠 reload 后新 binding 先 stop
+
+- **WHEN** 旧 supervisor 的 `stop()` 尚未 settle 时创建新 binding，且新 binding 在旧 stop 前先 `stop()`，随后再次请求 `gatewayBindingFor(port)` 或 `plugin.apply`
+- **THEN** registry 不留下已停止 supervisor，binding 不是 `undefined`，后续 reload 得到可用实例，且不与旧 stop 并行 spawn
+
+#### Scenario: 初始 autoStart 成功清空 restart budget
+
+- **WHEN** restart budget 已有失败记录，插件初始 `autoStart` 的 `ensureReady` 成功
+- **THEN** budget 的 failures 和 nextAt 归零；`autoStart=false` 不执行首次 ensure；普通工具 `ensureReady` 成功仍不重置 budget；watchdog 健康/重启仍按 alpha.1 记录 success/failure
+
+#### Scenario: 初始 autoStart 失败记录一次 failure
+
+- **WHEN** 插件初始 `autoStart` 的 `ensureReady` 失败
+- **THEN** restart budget 记录一次 failure 并设置 nextAt；普通工具 `ensureReady` 成功不重置该 budget
 
 #### Scenario: autoStart=false 不关闭 watchdog
 

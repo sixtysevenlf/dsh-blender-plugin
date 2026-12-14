@@ -4,7 +4,7 @@
 
 ### Requirement: Package 与 clean-install 是 gate 行
 
-`npm run gate` MUST 包含 `package` 行的 allowlist 检查和 `smoke-install` 行的自包含 clean-install smoke。smoke MUST 在临时目录从 tarball 安装，实际加载 entry、在 vm 中 materialize `./client` factory 并断言 `apply`/`inject`/`__selftest`；只做语法检查、只检查 loader 描述或读取仓库 `lib/` 不算通过。smoke MUST 检查 addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper；缺任一运行资产（包括 vendor helper）MUST 失败，不得 skip 成功。smoke 的 fake WS helper 是仓库 dev 工具，MUST NOT 成为包内测试依赖；CI MUST 只通过 gate 执行这些检查。
+`npm run gate` MUST 包含 `package` 行的 allowlist 检查与 `smoke-install` 行的自包含 clean-install smoke。smoke MUST 在临时目录从 tarball 安装并实际加载 entry、在 vm 中 materialize `./client` factory 并断言 `apply`/`inject`/`__selftest`；只做语法/loader 检查或读取仓库 `lib/` 不算通过。smoke MUST 检查 addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper，缺任一资产（含 helper）MUST 失败，不得 skip 成功；fake WS helper 不得进包；CI MUST 只经 gate 执行。诊断测试 MUST 使用 fixture tarball 删除 GPU-DIY/client/zip 并断言结构化失败含缺失路径、修复方向和 no raw ENOENT。
 
 #### Scenario: tarball 含 tests 或 docs 时 gate 失败
 
@@ -15,6 +15,11 @@
 
 - **WHEN** 从 tarball 安装后 entry、client 或任一运行资产无法加载
 - **THEN** clean-install smoke 行失败并指出缺失项，CI 不通过
+
+#### Scenario: fixture tarball 缺失资产给出结构化诊断
+
+- **WHEN** 测试从 fixture tarball 删除 GPU-DIY、client 或 addon zip 后运行诊断
+- **THEN** 失败结果是结构化诊断，包含缺失路径和修复方向，不包含未处理 ENOENT，也不能只用手工验证
 
 #### Scenario: smoke 真正加载 entry 与 client factory
 

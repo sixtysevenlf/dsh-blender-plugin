@@ -332,7 +332,7 @@ docs 的 ownership 固定：task 4.3 只插入 marker block 和 alpha.1 golden�
 
 ### D12. 版本 bump 覆盖所有事实源
 
-`package.json`、`src/constants.ts`、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`、`scripts/checks/workflow-coverage.mjs` 的默认版本、docs 安装串、`docs-bilingual.test.ts`、`addon-pack.test.ts`、三个 docs marker 和 `tests/fixtures/docs-generated.golden.json` 同步到 alpha.2；`CHANGELOG` 合并 A/B/D/E 的用户可见条目，`MIGRATIONS` 增加 2.1.0 → 2.1.1 的升级说明。`tests/expected-fail.json` 不参与版本。
+`package.json`、`src/constants.ts`、`tests/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`、`scripts/checks/workflow-coverage.mjs` 的默认版本、docs 安装串、`docs-bilingual.test.ts`、`addon-pack.test.ts`、三个 docs marker 和 `tests/fixtures/docs-generated.golden.json` 同步到 alpha.2；`CHANGELOG` 合并 A/B/D/E 的用户可见条目，`MIGRATIONS` 增加 2.1.0 → 2.1.1 的升级说明。`tests/expected-fail.json` 不参与版本。
 
 **替代方案**：只改 package.json 和 constants。放弃，因为 release-consistency 会失败，文档/矩阵会继续显示 alpha.1。
 
@@ -404,6 +404,7 @@ R2 不新增 capability、tool/op/family/route/wire command、runtime dependency
 - `stop()` MUST 先置 `stopped` 并等待/取消 `state.starting`；`runEnsure`、`spawnAndWait`、`waitForHealth`、`retrySpawnDuringWait` 和 watchdog 的每个 await 之后 MUST 重新检查 stopped；stop resolve 后不得再 spawn、写回 child 或留下 own child。
 - 插件 lifecycle disposer MUST 返回 `supervisor.stop()` 的 Promise，使 Cordis 能 await；不得 `void supervisor.stop()` 后立即让 disposer 完成。
 - `supervisorFor` 的 registry MUST 在旧 stop settle 后才释放，或在同 port 新实例开始 ensure 前等待旧 stop settle；reload 不得与旧 Gateway 并行 spawn。实现不得通过新增依赖边或生产专用测试 hook 绕过。
+- 重叠 reload/dispose：旧 stop 未 settle 时创建的新 binding 若先 stop，不得把已停止 supervisor 提升为 registry 当前实例，也不得删除仍被需要的绑定；旧 stop settle 后不得留下已停止 supervisor 或让 `gatewayBindingFor` 返回 `undefined`。后续同 port reload 必须能重新构造可用实例；补该重叠场景的回归测试。
 - 补 stop-during-ensure（延迟 probe）、stop-during-watchdog、Cordis disposer await、同 port reload 顺序的回归测试。见 C2。
 
 #### D14.3 平台 E2E 的失败、清理与退出码
@@ -422,7 +423,7 @@ R2 不新增 capability、tool/op/family/route/wire command、runtime dependency
 
 #### D14.6 clean-install smoke 真正加载 entry/client，vendor 不得静默跳过
 
-`scripts/install-smoke.mjs` MUST 从临时目录安装的 tarball 实际 import entry（至少验证模块可加载及导出/注册路径；允许用现有 stub/fake 环境，不新增生产 hook），并在 vm 中 materialize 安装目录的 client factory，实际断言 `apply`/`inject`/`__selftest`；只做 `node --check`、只检查 loader 的 id/factory 描述、或读取仓库 `lib/` 都不算通过。vendor helper 检查 MUST 在运行 `smoke-install` 的门禁环境中强制执行：gate/CI 必须在前置步骤构建/stage helper，或由包含 helper 的 blocking job 执行完整 smoke；缺少 helper 时 MUST 失败或明确 blocked，不得 `SMOKE vendor skipped` 后成功。task 4.2 指定的 `tests/integration/js/install-smoke-diagnosis.test.ts` MUST 存在，使用 fixture tarball 删除 GPU-DIY/client/zip 等资产并断言结构化失败、缺失路径和修复方向，不能只有手工验证。见 W3/W4/W5。
+`scripts/install-smoke.mjs` MUST 从临时目录安装的 tarball 实际 import entry（至少验证模块可加载及导出/注册路径；允许用现有 stub/fake 环境，不新增生产 hook），并在 vm 中 materialize 安装目录的 client factory，实际断言 `apply`/`inject`/`__selftest`；只做 `node --check`、只检查 loader 的 id/factory 描述、或读取仓库 `lib/` 都不算通过。vendor helper 检查 MUST 在运行 `smoke-install` 的门禁环境中强制执行：gate/CI 必须在前置步骤构建/stage helper，或由包含 helper 的 blocking job 执行完整 smoke；缺少 helper 时 MUST 失败或明确 blocked，不得 `SMOKE vendor skipped` 后成功。task 4.2 指定的 `tests/integration/js/install-smoke-diagnosis.test.ts` MUST 存在，并使用 fixture tarball（从 tarball 条目中删除 GPU-DIY/client/zip 等资产，走实际诊断路径）断言结构化失败、缺失路径和修复方向、无未处理 ENOENT；只对内存文件列表调用纯函数不算满足。见 W3/W4/W5。
 
 #### D14.7 doctor 使用 canonical Failure，不把失败投影成 text success
 
@@ -430,7 +431,7 @@ R2 不新增 capability、tool/op/family/route/wire command、runtime dependency
 
 #### D14.8 版本一致扫描活跃来源，release 默认版本不得硬编码旧值
 
-`.github/workflows/release.yml` 的 version 默认值 MUST 从 `package.json` 动态推导或与当前版本同步，不得保留 `3.1.0-alpha.1`。`scripts/checks/release-consistency.mjs` MUST 扫描所有活跃版本来源并失败闭合，至少包括 `package.json`、`src/constants.ts`、生成的 `runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/blender_manifest.toml`、`contracts/source/protocol.json`、release workflow 默认值、`scripts/checks/workflow-coverage.mjs` 默认/fixture、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json` 和 docs 的活跃安装/marker 区；历史 CHANGELOG/MIGRATIONS 段落可以显式排除，但必须把排除理由写在脚本中。任一活跃来源漂移 MUST 失败并列出源文件。补 workflow 默认版本 alpha.1 的 synthetic test，以及不误报历史段落的测试。见 W7。
+`.github/workflows/release.yml` 的 version 默认值 MUST 从 `package.json` 动态推导或与当前版本同步，不得保留 `3.1.0-alpha.1`。`scripts/checks/release-consistency.mjs` MUST 扫描所有活跃版本来源并失败闭合，至少包括 `package.json`、`package-lock.json` 根版本、`src/constants.ts`、生成的 `runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/blender_manifest.toml`、`contracts/source/protocol.json`、release workflow 默认值、`scripts/checks/workflow-coverage.mjs` 默认/fixture、`tests/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`，以及 docs 的活跃安装/marker 区（README.md、docs/zh/README.md、docs/architecture.md、docs/AI-安装提示词.md、docs/操作教程.md、docs/配置参考.md、docs/DSH-更新适配.md、docs/部署SOP.md、docs/给第三方的安装清单.md、docs/vision-custom-backend.md、AGENTS.md、llms.txt、skills/blender-modeling/SKILL.md、tests/e2e/gui/test_qc_backend.py）；活跃文档中的 addon 引用 MUST 与 manifest 的 `2.1.1` 一致（`2.1.0` 漂移失败）。历史 CHANGELOG/MIGRATIONS 段落可以显式排除，但必须把排除理由写在脚本中。任一活跃来源漂移 MUST 失败并列出源文件。补每个新增活跃来源（含锁文件与 addon 漂移）的 synthetic test，以及不误报历史段落的测试。见 W7/R3-W2。
 
 #### D14.9 expected-fail ledger 必须严格校验形状
 
@@ -438,7 +439,7 @@ R2 不新增 capability、tool/op/family/route/wire command、runtime dependency
 
 #### D14.10 restart budget、测试脆弱点与清理入口收口
 
-- **S2 budget**：恢复 alpha.1 的可观察记账：初始 `autoStart` 的 `ensureReady` 失败必须记一次 failure；普通工具调用的 `ensureReady` 成功不得重置 budget；watchdog 健康成功和 watchdog 重启的 success/failure 继续按 alpha.1 记账。supervisor 统一拥有记账，不新增 production-only hook；补初始失败、tool ensure 不重置和 watchdog 变化的测试。
+- **S2 budget**：恢复 alpha.1 的可观察记账：初始 `autoStart` 的 `ensureReady` 失败必须记一次 failure，成功必须调用 `noteGatewayRestartSuccess()` 清空已有 budget；普通工具调用的 `ensureReady` 成功不得重置 budget；watchdog 健康成功和 watchdog 重启的 success/failure 继续按 alpha.1 记账。supervisor 统一拥有记账，不新增 production-only hook；补初始失败、初始成功清理已有 budget、tool ensure 不重置和 watchdog 变化的测试。
 - **S7 测试与旧入口**：stop-wait 测试的 fake `killTree` 必须延迟 exit 并断言 `stop()` 等它完成；`tests/integration/js/backend-owner-reload.test.ts` 不得继续依赖旧 `spawnChild`/`killChildHandle` 第二套启动/杀死路径，改走 `createSupervisor` 的 adopt/`GATEWAY_IN_USE` 行为测试；迁移后如 `src/host/backend/index.ts` 的旧入口只被测试使用，删除或收敛到 composition root，生产只保留 wiring 使用的 spawn/kill deps。
 - **S8 requestNdjson 与重试守卫**：保留 spec 要求的 `requestNdjson` 公共接口及测试；`emitNdjson` 坏行提前返回前 MUST `reader.cancel()`（不虚构生产 consumer；若未来删除接口，先改 repo-architecture spec）。`retrySpawnDuringWait` 在第 6 次 probe 失败后、kill/spawn 前 MUST 先做一次 already-running health/probe 检查；端口已恢复时 adopt，不杀掉刚恢复的 Gateway；只有仍不健康才执行有界 respawn。见 S2/S7/S8。
 
@@ -449,6 +450,37 @@ S4 的 `requestNdjson` 返回类型已在本修订的 D1 中同步为 `Promise<G
 #### R2 验收
 
 R2 的全部 8.x 任务必须有失败的 Verify 或修复前复现；C1-C3、W1-W8 关闭且 S1-S8 有对应修复/记录。full gate、smoke-install、coverage、Blender rows/linux-preview 必须通过；#133 的原始 E run 保持不变；不得新增依赖边、waiver、expected-fail 或 coverage 例外。R2 完成后由 lead 重新复核，不能把 R2 结果混写为 E 基线，也不在本轮自动归档。
+
+### D15. 修复轮 R3：关闭复核发现的 3 WARNING / 2 SUGGESTION
+
+R3 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r3.md`。本轮不新增 capability、task、runtime dependency 或协议；只重开既有受影响任务 4.2、8.2、8.4、8.7、8.9、8.11、8.13，并同步修订 proposal/design/specs/tasks。每个修复 MUST 有修复前会失败的测试或 gate 自检；完成后由 Pi 更新对应 Evidence，再按完整 gate/CI 验收。
+
+#### D15.1 重叠 reload/dispose 的 registry 与 binding 一致性
+
+沿着 D14.2/D14.4 的 registry 与 binding 生命周期，`gatewayBindingFor(port)` 在旧 supervisor 的 `stop()` 未 settle 时创建新 binding 后，如果新 binding 先 `stop()`，新 stop 的 finally 不得在旧 stop settle 前把已停止 supervisor 提升进 `supervisors`，也不得删除仍被后续 reload 需要的绑定；旧 stop settle 时也不得留下停止的 supervisor 或让 `gatewayBindingFor` 返回 `undefined`。后续同 port 的 `gatewayBindingFor`/`plugin.apply` MUST 得到可用 binding/supervisor，且不得与旧 stop 并行 spawn。不得新增依赖边、waiver 或 production-only hook。补重叠场景的回归测试（例如在 `tests/integration/js/gateway-binding.test.ts` 或 `tests/integration/js/host-gateway-lifecycle.test.ts`），并用真实 Gateway 子进程或现有 supervisor 注入 seam 复现修复前返回 `undefined`/遗留停止实例。见 R3-W1。
+
+#### D15.2 活跃版本来源完整扫描与 addon 版本漂移检查
+
+扩展 D14.8 的 `scripts/checks/release-consistency.mjs` 读取与校验：
+
+- 固定源：`package.json`、`package-lock.json` 根版本、`src/constants.ts`、生成的 `runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/blender_manifest.toml`、`contracts/source/protocol.json`、release workflow 的 version 默认值、`scripts/checks/workflow-coverage.mjs` 默认/fixture、`tests/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json`。
+- 活跃文档/标记区：`README.md`、`docs/zh/README.md`、`docs/architecture.md`、`docs/AI-安装提示词.md`、`docs/操作教程.md`、`docs/配置参考.md`、`docs/DSH-更新适配.md`、`docs/部署SOP.md`、`docs/给第三方的安装清单.md`、`docs/vision-custom-backend.md`、`AGENTS.md`、`llms.txt`、`skills/blender-modeling/SKILL.md`、`tests/e2e/gui/test_qc_backend.py`。
+- 活跃文档中的 addon 版本引用必须与 manifest 的 `2.1.1` 一致；任一活跃来源写旧插件版本或 addon `2.1.0` MUST 失败并列出源文件。历史 `CHANGELOG.md`/`MIGRATIONS.md` 段落按脚本记录的理由显式排除，不误报。
+- 补 synthetic tests：每个新增活跃来源的漂移都失败且错误信息命名来源；活跃文档 addon 版本漂移失败；历史段落不误报；保持当前树（含 `package.json` 与 `package-lock.json`）通过。
+
+见 R3-W2/S2（S2 的行为矩阵路径已在本修订改为 `tests/BEHAVIOR_MATRIX.json`）。
+
+#### D15.3 install-smoke 诊断测试使用 fixture tarball
+
+task 4.2/8.7 的 `tests/integration/js/install-smoke-diagnosis.test.ts` MUST 从 fixture tarball 出发（读取 tarball 条目、删除 GPU-DIY/client/addon zip 等资产后走实际诊断路径），断言结构化失败包含缺失路径与修复方向，且不出现未处理 ENOENT；只把内存数组传给 `checkPackFiles` 不算满足。测试可复用现有 `npm pack`/tar 工具或在测试中构造最小 tarball，不新增 runtime dependency，也不新增 production-only hook；若需 helper 或 fixture 文件，只放在测试范围并更新对应 task 的 Scope/Evidence。见 R3-W3。
+
+#### D15.4 初始 autoStart 成功清空 restart budget
+
+D14.10 S2 的 alpha.1 对齐补齐最后一点：`src/plugin-lifecycle.ts` 在初始 `autoStart` 的 `ensureReady` 成功时 MUST 调用 `noteGatewayRestartSuccess()` 清空已有 budget；失败仍记一次 failure；`autoStart=false` 不执行首次 ensure；普通工具 ensure 成功仍不重置 budget；watchdog 健康/重启的 success/failure 继续按 alpha.1 记账。补测试：先制造一次 budget failure，再触发初始 autoStart 成功，断言 `gatewayRestartState()` 的 failures 归零且 nextAt 归零；现有“tool ensure 不重置”和“autoStart=false”断言保留。见 R3-S1。
+
+#### D15.5 记录路径同步与 R3 验收
+
+S2 的 design D12/D14.8 与 proposal Impact 行为矩阵路径已统一为实际文件 `tests/BEHAVIOR_MATRIX.json`，不得再去创建 `tests/fixtures/BEHAVIOR_MATRIX.json`。tasks.md 已重开既有受影响任务（4.2、8.2、8.4、8.7、8.9、8.11）并以既有 8.13 作为 R3 最终验收（记录完整 gate/CI 结果），不新增 task；修复完成后更新对应 Scope/Evidence 并重新勾选。R3 验收要求：修复前失败的回归测试/自检在修复后通过；`npm run gate`、`npm run gate -- --only smoke-install`、coverage gate、Linux/Blender 4.2.23 `linux-preview` 通过；PR #134 的 CI green；#133 的原始 run 不变；6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1、任务总数 52 不变；不新增依赖边、waiver、expected-fail 或 coverage 例外。
 
 ## Risks / Trade-offs
 
@@ -475,6 +507,9 @@ R2 的全部 8.x 任务必须有失败的 Verify 或修复前复现；C1-C3、W1
 - **R2 stop 等待导致死锁** → stop 先置 stopped、取消并等待 starting，所有 await 后检查 stopped；disposer 返回 stop Promise；补 stop-during-ensure/watchdog 与 reload 测试。
 - **R2 smoke 在缺 vendor 的 Linux gate 误伤或再次跳过** → gate/CI 先 stage helper 或由含 helper 的 blocking job 运行完整 smoke；缺 helper 是失败/blocked，不得 skip 成功。
 - **R2 版本扫描误报历史** → 只扫描明确的活跃来源，历史 CHANGELOG/MIGRATIONS 段落显式排除并在脚本中写明；synthetic drift 与历史豁免都有测试。
+- **R3 reload 竞态留下停止实例或 undefined binding** → registry 只在安全时提升新 supervisor，stale 项清理干净；用旧 stop 未完成且新 binding 先 stop 的回归测试覆盖，并验证后续 `gatewayBindingFor`/`plugin.apply` 仍可用且不并行 spawn。
+- **R3 活跃版本扫描误报或再次漏扫** → D15.2 固定完整活跃来源列表；每个新增来源与 addon 漂移都有 synthetic test；历史 CHANGELOG/MIGRATIONS 排除理由写在脚本中。
+- **R3 fixture tarball 测试引入生产钩子或依赖** → 只在 integration 测试和测试 helper 中构造/读取 fixture tarball，不新增 runtime dependency 或 production-only hook，走真实诊断逻辑并断言路径/修复方向/无 ENOENT。
 
 ## Migration Plan
 
@@ -497,7 +532,7 @@ R2 的全部 8.x 任务必须有失败的 Verify 或修复前复现；C1-C3、W1
 
 ## Open Questions
 
-无。D1-D13 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；D13 固定 R1 的 autoStart 恢复、coverage 测试策略和 E2E cleanup；D14 固定 R2 的注册 failure/停止竞态/E2E 退出、composition-root endpoint binding、addon malformed version、smoke 真实加载、doctor failure、版本扫描、ledger 严格校验与测试收口；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。Playwright 明确是后续 E2E 层，不在本 change 内实现。
+无。D1-D13 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；D13 固定 R1 的 autoStart 恢复、coverage 测试策略和 E2E cleanup；D14 固定 R2 的注册 failure/停止竞态/E2E 退出、composition-root endpoint binding、addon malformed version、smoke 真实加载、doctor failure、版本扫描、ledger 严格校验与测试收口；D15 固定 R3 的重叠 reload/dispose、活跃版本完整扫描、fixture tarball 诊断测试与初始 autoStart 成功清理 budget；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。Playwright 明确是后续 E2E 层，不在本 change 内实现。
 
 ## Appendix: expected-fail disposition
 
