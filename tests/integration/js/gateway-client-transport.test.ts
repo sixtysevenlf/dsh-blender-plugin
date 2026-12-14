@@ -82,10 +82,7 @@ describe('gateway-client over a real socket', () => {
       res.end('{"event":1}\nnot-json\n')
     })
     const bad = createGatewayClient({ baseUrl: 'http://127.0.0.1:' + String(badPort) })
-    const failed = await bad.requestNdjson(
-      { method: 'POST', path: '/stream', body: {} },
-      () => {},
-    )
+    const failed = await bad.requestNdjson({ method: 'POST', path: '/stream', body: {} }, () => {})
     expect(failed.ok).toBe(false)
     if (!failed.ok) {
       expect(failed.failure.code).toBe('backend_error')

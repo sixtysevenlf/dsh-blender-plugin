@@ -28,7 +28,11 @@ function makeReact(seeds: unknown[] = []): {
   const created: FakeElement[] = []
   const effects: Array<() => unknown> = []
   const react = {
-    createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => {
+    createElement: (
+      type: unknown,
+      props: Record<string, unknown> | null,
+      ...children: unknown[]
+    ) => {
       const element = { type, props, children }
       created.push(element)
       if (typeof type === 'function') {
@@ -149,9 +153,11 @@ describe('presence selectors', () => {
         virtualGui: { total: 3, missingRequired: ['a'], enabled: false, ready: true, reason: 'r' },
       }),
     ).toMatchObject({ total: 3, userGui: 3, virtualGui: 0, missing: ['a'], enabled: false })
-    expect(
-      virtualGuiCounts({ virtualGui: { guiConnections: 2, missing: ['b'] } }),
-    ).toMatchObject({ total: 2, userGui: 2, missing: ['b'] })
+    expect(virtualGuiCounts({ virtualGui: { guiConnections: 2, missing: ['b'] } })).toMatchObject({
+      total: 2,
+      userGui: 2,
+      missing: ['b'],
+    })
     expect(virtualGuiCounts({ virtualGui: { userGui: 1, virtualGui: 2 } })).toMatchObject({
       total: 3,
       userGui: 1,
@@ -170,11 +176,17 @@ describe('presence selectors', () => {
     ).toEqual(['a', 'c'])
 
     const capability = { prerequisites: [{ id: 'a' }], missing: ['b'] }
-    expect(missingVirtualGuiPlans(capability, [{ id: 'a', ok: false }, { id: 'b', ok: false }])).toEqual(
-      [{ id: 'a', ok: false }],
-    )
     expect(
-      missingVirtualGuiPlans({ missing: ['b'] }, [{ id: 'a', ok: false }, { id: 'b', ok: false }]),
+      missingVirtualGuiPlans(capability, [
+        { id: 'a', ok: false },
+        { id: 'b', ok: false },
+      ]),
+    ).toEqual([{ id: 'a', ok: false }])
+    expect(
+      missingVirtualGuiPlans({ missing: ['b'] }, [
+        { id: 'a', ok: false },
+        { id: 'b', ok: false },
+      ]),
     ).toEqual([{ id: 'b', ok: false }])
     expect(missingVirtualGuiPlans({}, [{ id: 'a', ok: false }])).toEqual([])
     expect(missingVirtualGuiPlans(capability, [{ id: 'a', ok: true }])).toEqual([])
@@ -182,7 +194,9 @@ describe('presence selectors', () => {
 
   it('describes the capability gate', () => {
     expect(virtualGuiCapabilityText(null)).toBe('')
-    expect(virtualGuiCapabilityText({ enabled: false, feature: 'off' })).toContain('features.virtualGui=off')
+    expect(virtualGuiCapabilityText({ enabled: false, feature: 'off' })).toContain(
+      'features.virtualGui=off',
+    )
     expect(virtualGuiCapabilityText({ enabled: true, provider_implemented: false })).toContain(
       'provider',
     )
@@ -196,7 +210,8 @@ describe('presence panel', () => {
   function bind(
     data: DataApi,
     seeds: unknown[],
-    rpc: (channel: string, endpoint: string, payload: unknown) => Promise<unknown> = async () => null,
+    rpc: (channel: string, endpoint: string, payload: unknown) => Promise<unknown> = async () =>
+      null,
   ): ReturnType<typeof makeReact> {
     const harness = makeReact(seeds)
     createPresence({ React: harness.react, data, presenceRpc: () => rpc })
@@ -295,7 +310,8 @@ describe('presence panel', () => {
     setWindow({
       setInterval: () => 1,
       clearInterval: () => {},
-      fetch: async () => new Response(JSON.stringify({ presence: { sessions: [] }, virtualGui: {} })),
+      fetch: async () =>
+        new Response(JSON.stringify({ presence: { sessions: [] }, virtualGui: {} })),
     })
     const data = createData()
     const harness = bind(data, [])
@@ -309,7 +325,10 @@ describe('presence panel', () => {
   it('reads permission through the RPC effect', async () => {
     const harness = bind(
       createData(),
-      [{ loading: true, error: null, sessions: [], virtualGui: virtualGuiCounts(null) }, permission],
+      [
+        { loading: true, error: null, sessions: [], virtualGui: virtualGuiCounts(null) },
+        permission,
+      ],
       async () => ({ ok: true, value: { allowed: true, source: 'runtime' } }),
     )
     BlenderPresencePanel()
@@ -320,7 +339,11 @@ describe('presence panel', () => {
 
   it('exposes icon and dot primitives', () => {
     const harness = bind(createData(), [])
-    const api = createPresence({ React: harness.react, data: createData(), presenceRpc: () => null })
+    const api = createPresence({
+      React: harness.react,
+      data: createData(),
+      presenceRpc: () => null,
+    })
     expect(api.PresenceDot({ color: '#f00' })).toBeTruthy()
     expect(api.PresencePanelIcon({ size: 24 })).toBeTruthy()
   })

@@ -82,15 +82,17 @@ function validate(config) {
       fail(at + ': output.success.oneOf must have at least two branches')
     const envelopes = branches.filter(
       (branch) =>
-        branch &&
-        typeof branch === 'object' &&
-        branch.properties &&
-        branch.properties.envelope,
+        branch && typeof branch === 'object' && branch.properties && branch.properties.envelope,
     )
     if (tool.name !== 'blender_op' && envelopes.length > 0)
       fail(at + ': only blender_op may declare a success envelope')
     for (const branch of branches) {
-      if (!branch || typeof branch !== 'object' || branch.type !== 'object' || branch.additionalProperties !== false)
+      if (
+        !branch ||
+        typeof branch !== 'object' ||
+        branch.type !== 'object' ||
+        branch.additionalProperties !== false
+      )
         fail(at + ': each success branch must be a closed object schema')
       if (!branch.properties || !branch.properties.text || branch.properties.text.required !== true)
         fail(at + ': each success branch must require text')

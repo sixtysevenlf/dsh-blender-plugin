@@ -624,7 +624,10 @@ function main() {
   if (entries.length > 0) {
     console.error(
       entries
-        .map((entry) => 'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','))
+        .map(
+          (entry) =>
+            'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
+        )
         .join('\n'),
     )
     process.exit(1)

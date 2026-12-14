@@ -89,7 +89,8 @@ describe('virtual-gui config core hook', () => {
     const calls: string[] = []
     data.setPresenceRpc(async (_channel, endpoint, payload) => {
       calls.push(endpoint + ':' + String((payload as { op?: string }).op))
-      if (endpoint === 'permission') return { ok: true, value: { allowed: true, source: 'runtime' } }
+      if (endpoint === 'permission')
+        return { ok: true, value: { allowed: true, source: 'runtime' } }
       return {
         ok: true,
         value: {
@@ -187,14 +188,17 @@ describe('virtual-gui action flows', () => {
     const errors: unknown[] = []
     const base = core({
       setPrompt: ((value: unknown) => prompts.push(value)) as never,
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => errors.push(fn({
-        loading: false,
-        error: null,
-        permission: { allowed: false, source: 'config', updatedAt: null },
-        capability: null,
-        plans: [],
-        install: null,
-      }))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        errors.push(
+          fn({
+            loading: false,
+            error: null,
+            permission: { allowed: false, source: 'config', updatedAt: null },
+            capability: null,
+            plans: [],
+            install: null,
+          }),
+        )) as never,
     })
     data.setPresenceRpc(async () => ({ ok: false, error: { message: 'cannot' } }))
     requestVirtualGuiInstall(base, { id: 'p' }, false)
@@ -213,14 +217,17 @@ describe('virtual-gui action flows', () => {
     const writes: boolean[] = []
     const base = core({
       setPrompt: ((value: unknown) => prompts.push(value)) as never,
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => errors.push(fn({
-        loading: false,
-        error: null,
-        permission: { allowed: false, source: 'config', updatedAt: null },
-        capability: null,
-        plans: [],
-        install: null,
-      }))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        errors.push(
+          fn({
+            loading: false,
+            error: null,
+            permission: { allowed: false, source: 'config', updatedAt: null },
+            capability: null,
+            plans: [],
+            install: null,
+          }),
+        )) as never,
       writePermission: async (next) => {
         writes.push(next)
         return { allowed: next }
@@ -246,7 +253,10 @@ describe('virtual-gui action flows', () => {
 
     data.setPresenceRpc(async () => ({
       ok: true,
-      value: { capability: { enabled: true, ready: true, prerequisites: [{ id: 'p' }] }, plans: [{ id: 'p', ok: false }] },
+      value: {
+        capability: { enabled: true, ready: true, prerequisites: [{ id: 'p' }] },
+        plans: [{ id: 'p', ok: false }],
+      },
     }))
     toggleVirtualGuiPermission(base, true)
     await vi.waitFor(() => expect(prompts.length).toBeGreaterThan(0))
@@ -265,14 +275,17 @@ describe('virtual-gui action flows', () => {
   it('covers toggle-off failures and write rejections', async () => {
     const errors: unknown[] = []
     const base = core({
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => errors.push(fn({
-        loading: false,
-        error: null,
-        permission: { allowed: false, source: 'config', updatedAt: null },
-        capability: null,
-        plans: [],
-        install: null,
-      }))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        errors.push(
+          fn({
+            loading: false,
+            error: null,
+            permission: { allowed: false, source: 'config', updatedAt: null },
+            capability: null,
+            plans: [],
+            install: null,
+          }),
+        )) as never,
       writePermission: async () => {
         throw new Error('denied')
       },
@@ -285,14 +298,17 @@ describe('virtual-gui action flows', () => {
   it('rechecks after manual install and handles failures', async () => {
     const updates: unknown[] = []
     const base = core({
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => updates.push(fn({
-        loading: false,
-        error: null,
-        permission: { allowed: false, source: 'config', updatedAt: null },
-        capability: null,
-        plans: [],
-        install: null,
-      }))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        updates.push(
+          fn({
+            loading: false,
+            error: null,
+            permission: { allowed: false, source: 'config', updatedAt: null },
+            capability: null,
+            plans: [],
+            install: null,
+          }),
+        )) as never,
       writePermission: async () => ({ allowed: true }),
     })
     data.setPresenceRpc(async () => ({ ok: false, error: { message: 'no' } }))

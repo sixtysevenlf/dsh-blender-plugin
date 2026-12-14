@@ -113,12 +113,10 @@ describe('tool output schemas at the registry boundary', () => {
       }
       expect(validateJsonSchemaValue(op.output.schema, receipt)).toEqual([])
       // Both success shapes stay closed and text stays mandatory.
-      expect(
-        validateJsonSchemaValue(op.output.schema, { text: 'x', extra: true }),
-      ).not.toEqual([])
-      expect(
-        validateJsonSchemaValue(op.output.schema, { envelope: receipt.envelope }),
-      ).not.toEqual([])
+      expect(validateJsonSchemaValue(op.output.schema, { text: 'x', extra: true })).not.toEqual([])
+      expect(validateJsonSchemaValue(op.output.schema, { envelope: receipt.envelope })).not.toEqual(
+        [],
+      )
     } finally {
       await applied.close()
     }

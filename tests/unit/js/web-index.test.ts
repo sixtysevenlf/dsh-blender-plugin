@@ -5,7 +5,11 @@ import { createWebPlugin } from '../../../src/surfaces/web/index.js'
 function fakeReact(): ReactLike {
   let index = 0
   const react = {
-    createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => {
+    createElement: (
+      type: unknown,
+      props: Record<string, unknown> | null,
+      ...children: unknown[]
+    ) => {
       const element = { type, props, children }
       if (typeof type === 'function') {
         return (type as (value: Record<string, unknown>) => unknown)({
@@ -15,7 +19,10 @@ function fakeReact(): ReactLike {
       }
       return element
     },
-    useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => {}],
+    useState: (initial: unknown) => [
+      typeof initial === 'function' ? (initial as () => unknown)() : initial,
+      () => {},
+    ],
     useEffect: () => {},
     useRef: (value: unknown) => ({ current: value }),
     // Keep the index alive so hook calls stay ordered like React's render pass.
@@ -179,7 +186,9 @@ describe('web entry', () => {
 
     const commands: Array<Record<string, unknown>> = []
     h.injections[2]?.fn(
-      scopeWith({ commandUi: { register: (command: Record<string, unknown>) => commands.push(command) } }),
+      scopeWith({
+        commandUi: { register: (command: Record<string, unknown>) => commands.push(command) },
+      }),
     )
     expect(commands).toHaveLength(1)
     expect(commands[0].name).toBe('blender-presence')

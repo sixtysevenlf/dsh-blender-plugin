@@ -33,7 +33,12 @@ import {
   ConfigPromptDetails,
   ConfigPromptModal,
 } from '../../../src/surfaces/web/settings/config-page.js'
-import { bindShell, ConfigButton, ConfigModalShell, ConfigNotice } from '../../../src/surfaces/web/settings/shell.js'
+import {
+  bindShell,
+  ConfigButton,
+  ConfigModalShell,
+  ConfigNotice,
+} from '../../../src/surfaces/web/settings/shell.js'
 import { createSettings } from '../../../src/surfaces/web/settings/index.js'
 import {
   bindDnnCore,
@@ -45,8 +50,18 @@ import {
   type DnnActions,
   type DnnCore,
 } from '../../../src/surfaces/web/settings/dnn-core.js'
-import { bindDnnFields, DnnFeedback, DnnField, DnnSelect, DnnStatusDetails } from '../../../src/surfaces/web/settings/dnn-fields.js'
-import { bindDnnModals, DnnDownloadModal, DnnProbeModal } from '../../../src/surfaces/web/settings/dnn-modals.js'
+import {
+  bindDnnFields,
+  DnnFeedback,
+  DnnField,
+  DnnSelect,
+  DnnStatusDetails,
+} from '../../../src/surfaces/web/settings/dnn-fields.js'
+import {
+  bindDnnModals,
+  DnnDownloadModal,
+  DnnProbeModal,
+} from '../../../src/surfaces/web/settings/dnn-modals.js'
 import { bindDnn, DnnConfigSection } from '../../../src/surfaces/web/settings/dnn.js'
 
 interface FakeElement {
@@ -64,7 +79,11 @@ function makeReact(seeds: unknown[] = []): {
   const created: FakeElement[] = []
   const effects: Array<() => unknown> = []
   const react = {
-    createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => {
+    createElement: (
+      type: unknown,
+      props: Record<string, unknown> | null,
+      ...children: unknown[]
+    ) => {
       const element = { type, props, children }
       created.push(element)
       if (typeof type === 'function') {
@@ -180,7 +199,9 @@ describe('settings shell primitives', () => {
     const warning = ConfigNotice({ kind: 'warning', children: 'w' }) as unknown as FakeElement
     expect((warning.props?.style as Record<string, unknown>).color).toBe('#9a6700')
     const neutral = ConfigNotice({ children: 'n' }) as unknown as FakeElement
-    expect((neutral.props?.style as Record<string, unknown>).color).toContain('--dsh-text-secondary')
+    expect((neutral.props?.style as Record<string, unknown>).color).toContain(
+      '--dsh-text-secondary',
+    )
     const shell = ConfigModalShell({ children: 'x' }) as unknown as FakeElement
     expect(shell.type).toBe('div')
     const summary = BlenderPluginConfigPanel({ view: 'summary' }) as unknown as FakeElement
@@ -203,7 +224,9 @@ describe('config helpers and state', () => {
       updatedAt: null,
     })
     expect(installOf(null)).toBeNull()
-    expect(installOf({ state: 'installing', label: 'L', planId: 'p', detail: 'd', lines: ['a'] })).toEqual({
+    expect(
+      installOf({ state: 'installing', label: 'L', planId: 'p', detail: 'd', lines: ['a'] }),
+    ).toEqual({
       state: 'installing',
       label: 'L',
       planId: 'p',
@@ -222,15 +245,12 @@ describe('config helpers and state', () => {
   it('applies status and errors through the setter', () => {
     const updates: unknown[] = []
     applyVirtualGuiStatus((next) => updates.push(next), null)
-    applyVirtualGuiStatus(
-      (next) => updates.push(next),
-      {
-        permission: { allowed: true, source: 'x' },
-        capability: { ready: true },
-        plans: [1],
-        install: { state: 'done' },
-      },
-    )
+    applyVirtualGuiStatus((next) => updates.push(next), {
+      permission: { allowed: true, source: 'x' },
+      capability: { ready: true },
+      plans: [1],
+      install: { state: 'done' },
+    })
     showVirtualGuiError((next) => updates.push(next), 'boom')
     expect(updates).toHaveLength(2)
     expect((updates[0] as (prev: unknown) => unknown)(view())).toMatchObject({
@@ -256,7 +276,10 @@ describe('config helpers and state', () => {
     expect(
       syncVirtualGuiPermission(
         base,
-        { capability: { ready: false, prerequisites: [{ id: 'x' }] }, plans: [{ id: 'x', ok: false }] },
+        {
+          capability: { ready: false, prerequisites: [{ id: 'x' }] },
+          plans: [{ id: 'x', ok: false }],
+        },
         true,
       ),
     ).toBe(false)
@@ -309,9 +332,7 @@ describe('config helpers and state', () => {
     }))
     requestVirtualGuiInstall(base, { id: 'p', command: 'fallback' }, true)
     await vi.waitFor(() => expect(prompts).toHaveLength(1))
-    expect(prompts.some((item) => item && (item as { mode?: string }).mode === 'manual')).toBe(
-      true,
-    )
+    expect(prompts.some((item) => item && (item as { mode?: string }).mode === 'manual')).toBe(true)
 
     data.setPresenceRpc(async () => ({ ok: false, error: { message: 'nope' } }))
     requestVirtualGuiInstall(base, { id: 'p' }, false)
@@ -319,7 +340,8 @@ describe('config helpers and state', () => {
 
     data.setPresenceRpc(async () => ({ ok: true, value: { install: { state: 'installing' } } }))
     const applied = core({
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => installs.push(fn(view()))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        installs.push(fn(view()))) as never,
     })
     requestVirtualGuiInstall(applied, { id: 'p' }, false)
     await vi.waitFor(() => expect(installs).toHaveLength(1))
@@ -346,7 +368,10 @@ describe('config helpers and state', () => {
     toggleVirtualGuiPermission(base, true)
     await vi.waitFor(() => expect(busy.length).toBeGreaterThan(0))
 
-    data.setPresenceRpc(async () => ({ ok: true, value: { capability: { ready: true }, plans: [] } }))
+    data.setPresenceRpc(async () => ({
+      ok: true,
+      value: { capability: { ready: true }, plans: [] },
+    }))
     toggleVirtualGuiPermission(base, true)
     await vi.waitFor(() => expect(writes).toContain(true))
   })
@@ -358,7 +383,8 @@ describe('config helpers and state', () => {
     }))
     const updates: unknown[] = []
     const base = core({
-      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) => updates.push(fn(view()))) as never,
+      setView: ((fn: (prev: VirtualGuiView) => VirtualGuiView) =>
+        updates.push(fn(view()))) as never,
       writePermission: async () => ({ allowed: true }),
     })
     recheckVirtualGuiAfterManual(base)
@@ -403,20 +429,31 @@ describe('config body components', () => {
     expect(ConfigCapabilityStatus({ capability: null })).toBeNull()
     expect(
       textOf(
-        ConfigCapabilityStatus({ capability: { enabled: false, fix: 'run' } }) as unknown as FakeElement,
+        ConfigCapabilityStatus({
+          capability: { enabled: false, fix: 'run' },
+        }) as unknown as FakeElement,
       ),
     ).toContain('修复：run')
     expect(
-      textOf(ConfigCapabilityStatus({ capability: { enabled: true, ready: true } }) as unknown as FakeElement),
+      textOf(
+        ConfigCapabilityStatus({
+          capability: { enabled: true, ready: true },
+        }) as unknown as FakeElement,
+      ),
     ).toContain('运行依赖已就绪')
     expect(
       textOf(
-        ConfigCapabilityStatus({ capability: { enabled: true, ready: false, reason: 'no' } }) as unknown as FakeElement,
+        ConfigCapabilityStatus({
+          capability: { enabled: true, ready: false, reason: 'no' },
+        }) as unknown as FakeElement,
       ),
     ).toContain('no')
 
     const missing = ConfigMissingBanner({
-      missing: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', supported: true, oneClick: true }],
+      missing: [
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B', supported: true, oneClick: true },
+      ],
       onInstall: () => {},
       onDisable: () => {},
     }) as unknown as FakeElement
@@ -478,7 +515,9 @@ describe('config body components', () => {
     }) as unknown as FakeElement
     expect(textOf(body)).toContain('bad')
     expect(textOf(body)).toContain('安装缺失依赖')
-    expect(ConfigActions({ busy: false, installState: 'installing', onRecheck: () => {} })).toBeTruthy()
+    expect(
+      ConfigActions({ busy: false, installState: 'installing', onRecheck: () => {} }),
+    ).toBeTruthy()
   })
 })
 
@@ -488,7 +527,11 @@ describe('config page components', () => {
       '等待安装命令输出',
     )
     expect(
-      textOf(ConfigInstallModal({ install: { label: 'L', lines: ['a', 'b'] } }) as unknown as FakeElement),
+      textOf(
+        ConfigInstallModal({
+          install: { label: 'L', lines: ['a', 'b'] },
+        }) as unknown as FakeElement,
+      ),
     ).toContain('a')
 
     const details = ConfigPromptDetails({
@@ -629,7 +672,9 @@ describe('DNN core', () => {
 
     data.setPresenceRpc(async () => ({ ok: false, error: { message: 'bad' } }))
     runDnnAction(deps, { op: 'cancel-pending' })
-    await vi.waitFor(() => expect(feedback.some((item) => (item as { kind?: string }).kind === 'error')).toBe(true))
+    await vi.waitFor(() =>
+      expect(feedback.some((item) => (item as { kind?: string }).kind === 'error')).toBe(true),
+    )
 
     runDnnAction(deps, { op: 'apply', candidate: { features: {}, vision: { model: 'bad/name' } } })
     expect(feedback.some((item) => (item as { kind?: string }).kind === 'error')).toBe(true)

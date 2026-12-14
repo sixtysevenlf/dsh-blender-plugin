@@ -72,9 +72,10 @@ describe('web transport helpers', () => {
   })
 
   it('reads a draft snapshot only when the store is readable', () => {
-    expect(
-      readDraftInfo({ state: { getSnapshot: () => ({ draft: 'hello' }) } }),
-    ).toEqual({ readable: true, draft: 'hello' })
+    expect(readDraftInfo({ state: { getSnapshot: () => ({ draft: 'hello' }) } })).toEqual({
+      readable: true,
+      draft: 'hello',
+    })
     expect(readDraftInfo({ state: { getSnapshot: () => ({}) } })).toEqual({
       readable: false,
       draft: '',
@@ -93,7 +94,10 @@ describe('web transport helpers', () => {
 
   it('notifies through the fallback input and stays silent on failure', () => {
     const calls: Array<[string, string]> = []
-    notifyError({ fallbackInput: { notify: (level: string, text: string) => calls.push([level, text]) } }, 'oops')
+    notifyError(
+      { fallbackInput: { notify: (level: string, text: string) => calls.push([level, text]) } },
+      'oops',
+    )
     expect(calls).toEqual([['error', 'oops']])
     expect(() =>
       notifyError(
@@ -235,8 +239,7 @@ describe('web mentions', () => {
   it('returns an empty list for failures and thrown fetches', async () => {
     const failed = createMentions(
       transport({
-        fetchJSON: async () =>
-          ({ ok: false, status: 0, body: null, error: 'x' }) as FetchResult,
+        fetchJSON: async () => ({ ok: false, status: 0, body: null, error: 'x' }) as FetchResult,
       }),
     )
     expect(await failed.sceneItemCandidates({})).toEqual([])
@@ -261,9 +264,7 @@ describe('web mentions', () => {
 
   it('builds the pick insert and codec output', () => {
     const api = createMentions(transport())
-    expect(
-      api.onPickItem({ candidate: { value: 'material:Wood', name: 'Wood' } }).insert,
-    ).toEqual({
+    expect(api.onPickItem({ candidate: { value: 'material:Wood', name: 'Wood' } }).insert).toEqual({
       source: 'blender',
       ref: 'material:Wood',
       label: 'Wood',

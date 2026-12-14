@@ -134,8 +134,8 @@ describe('gateway-client NDJSON and bytes', () => {
   })
 
   it('returns a Failure for a non-2xx NDJSON response', async () => {
-    const client = clientWith(async () =>
-      new Response('{"error":"leased","hint":"等租约"}', { status: 409 }),
+    const client = clientWith(
+      async () => new Response('{"error":"leased","hint":"等租约"}', { status: 409 }),
     )
     const result = await client.requestNdjson(
       { method: 'POST', path: '/stream', body: {} },

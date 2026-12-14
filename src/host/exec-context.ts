@@ -1,12 +1,7 @@
 import { hostIdentity } from './backend/host-id.js'
 import type { CallerInfo } from '../contracts/exec-context.js'
 
-export {
-  EXEC_CTX,
-  callerHeaders,
-  execCaller,
-  execSignal,
-} from '../contracts/exec-context.js'
+export { EXEC_CTX, callerHeaders, execCaller, execSignal } from '../contracts/exec-context.js'
 export type { CallerInfo, ExecContextStore } from '../contracts/exec-context.js'
 
 function record(value: unknown): Record<string, unknown> {

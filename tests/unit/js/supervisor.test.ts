@@ -256,8 +256,7 @@ describe('HostGatewaySupervisor', () => {
     const supervisor = createSupervisor(
       makeDeps({
         probePort: async () => (listening ? 'listening' : 'free'),
-        healthProbe: async () =>
-          listening ? { ok: true, gateway: { hostId: SELF_HOST } } : null,
+        healthProbe: async () => (listening ? { ok: true, gateway: { hostId: SELF_HOST } } : null),
         spawnGateway: () => {
           spawns += 1
           // The first spawn loses the port race; the retry at the sixth probe wins.

@@ -23,10 +23,7 @@ const engineSource = [
 ].join(String.fromCharCode(10))
 const addonSource = readTree(pkgPath('blender', 'addon', 'dsh_blender_bridge'), '.py')
 const gatewayLifecycleSource = readTree(pkgPath('runtime', 'gateway'), '.ts')
-const linuxPreviewSource = fs.readFileSync(
-  pkgPath('tests', 'e2e', 'linux_preview_see.mjs'),
-  'utf8',
-)
+const linuxPreviewSource = fs.readFileSync(pkgPath('tests', 'e2e', 'linux_preview_see.mjs'), 'utf8')
 
 describe('lifecycle source contract', () => {
   it('hands Gateway readiness and stop to the host supervisor', () => {

@@ -6,7 +6,11 @@ import { createSelectionBridge } from '../../../src/surfaces/web/presence-bridge
 function makeReact(): { react: ReactLike; effects: Array<() => unknown> } {
   const effects: Array<() => unknown> = []
   const react = {
-    createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({
+    createElement: (
+      type: unknown,
+      props: Record<string, unknown> | null,
+      ...children: unknown[]
+    ) => ({
       type,
       props,
       children,
