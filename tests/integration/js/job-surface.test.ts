@@ -1,7 +1,7 @@
 /**
  * Single /job surface: the host sends start/cancel without a `surface` field.
- * The runtime still normalizes legacy submit→start and kill→cancel until the
- * alias removal lands; these assertions cover the host dialect only.
+ * The runtime no longer normalizes legacy submit→start or kill→cancel; these
+ * assertions cover the new dialect only.
  */
 import fs from 'node:fs'
 import os from 'node:os'

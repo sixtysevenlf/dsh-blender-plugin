@@ -211,11 +211,12 @@ R1 的打开任务只关闭验证发现；先做事实核查，再修改。每�
   Verify: `rg -n "smoke:install" .github/workflows` returns no direct workflow call; `node scripts/checks/workflow-coverage.mjs --self-test` and the normal check exit 0; the self-test fails on a synthetic direct-smoke workflow; release workflow invokes the gate row; full gate exits 0.
   Evidence (R1): the fixture was updated first (direct smoke step removed, `smoke-install` added to the gate list, a synthetic direct-smoke case added); `--self-test` then failed with `valid release passes, direct smoke step fails`. After the check/allowlist/workflow fix: `--self-test` → OK; normal check → OK; `rg -n "smoke:install" .github/workflows` → no hit. `release.yml` now runs `--only release-consistency,parity,smoke-install,blender-validate,coverage-js,coverage-python,coverage-check`; the direct smoke allowlist entry and required-step check are gone.
 
-- [ ] 7.7 修复 S2/S3：把 npm 实测自动带入的 `blender/addon/README.md`、`LICENSE` 显式加入 allowlist 和 package-contract；更新 `tests/integration/js/job-surface.test.ts` 的注释，不再声称 legacy submit→start/kill→cancel 归一化存在。
+- [x] 7.7 修复 S2/S3：把 npm 实测自动带入的 `blender/addon/README.md`、`LICENSE` 显式加入 allowlist 和 package-contract；更新 `tests/integration/js/job-surface.test.ts` 的注释，不再声称 legacy submit→start/kill→cancel 归一化存在。
   Scope: package.json, tests/integration/js/package-contract.test.ts, tests/unit/js/contract/addon-pack.test.ts, tests/integration/js/job-surface.test.ts
   Out: no package content expansion beyond the declared addon docs; no runtime behavior change
   Reuses: tasks 4.1/5.1
   Verify: `npm pack --dry-run` lists `blender/addon/README.md` and `blender/addon/LICENSE` and no undeclared file; package-contract asserts the set; job-surface comment matches new surface; full gate exits 0.
+  Evidence (R1): the new `pkg.files` assertion failed first (`expected ... to include 'blender/addon/README.md'`) while the packlist already carried the two auto-included docs. After adding both to `package.json#files`: `npx vitest run tests/unit/js/contract/addon-pack.test.ts tests/integration/js/package-contract.test.ts` → 2 files / 9 tests passed; the pack test now asserts the exact `blender/addon/` set (`LICENSE`, `README.md`, `dsh_blender_bridge.zip`). `npm pack --dry-run` lists all three. The job-surface comment now says the runtime no longer normalizes legacy submit→start / kill→cancel.
 
 - [ ] 7.8 修复 CI-1：用 Vitest + `jsdom`（已有 devDependency）为 `src/surfaces/web` 增加源级测试；测试直接 import TS 源，覆盖纯逻辑和关键 DOM/React-like 状态流。Playwright 是后续浏览器 E2E，不作为当前 coverage gate 的替代；不得降阈值、不得永久排除整个 web 源；无法源级覆盖的模块只能作为有理由、有替代验证的有时限例外。
   Scope: tests/unit/js/web-*.test.ts, tests/helpers/**, vitest.config.ts (only if a test environment is needed), package.json (only if a script/alias is needed)

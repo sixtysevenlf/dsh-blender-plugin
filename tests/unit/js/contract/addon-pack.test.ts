@@ -13,6 +13,9 @@ describe('final-state addon pack invariants', () => {
     expect(pkg.files).toContain('runtime/vision/worker/**/*.py')
     expect(pkg.files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
     expect(pkg.files).toContain('vendor/win-hidden-desktop/build.json')
+    // npm auto-includes these next to the addon zip; the allowlist declares them.
+    expect(pkg.files).toContain('blender/addon/README.md')
+    expect(pkg.files).toContain('blender/addon/LICENSE')
     expect(pkg.files).toContain('!lib/client.next.js')
     expect(pkg.files).toContain('!lib/surfaces/web/**')
     expect(pkg.files.some((entry) => entry === 'docs')).toBe(false)

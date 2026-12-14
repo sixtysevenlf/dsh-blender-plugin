@@ -36,6 +36,8 @@
     "!lib/tsconfig.tsbuildinfo",
     "blender/python/**",
     "blender/addon/dsh_blender_bridge.zip",
+    "blender/addon/README.md",
+    "blender/addon/LICENSE",
     "runtime/vision/worker/**/*.py",
     "runtime/vision/requirements.lock",
     "runtime/vision/assets/GPU-DIY.md",

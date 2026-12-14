@@ -73,6 +73,15 @@ describe('npm package install contract', () => {
     expect(files).toContain('lib/runtime/gateway.js')
     expect(files).toContain('lib/runtime/catalog/index.js')
     expect(files).toContain('blender/addon/dsh_blender_bridge.zip')
+    // npm auto-includes the addon docs next to the zip; declare them explicitly so
+    // the tarball has no undeclared path.
+    expect(files).toContain('blender/addon/README.md')
+    expect(files).toContain('blender/addon/LICENSE')
+    expect(files.filter((f: string) => f.startsWith('blender/addon/')).sort()).toEqual([
+      'blender/addon/LICENSE',
+      'blender/addon/README.md',
+      'blender/addon/dsh_blender_bridge.zip',
+    ])
     expect(files.filter((f: string) => f.endsWith('.zip'))).toEqual([
       'blender/addon/dsh_blender_bridge.zip',
     ])
