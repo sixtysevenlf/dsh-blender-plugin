@@ -61,6 +61,38 @@ const ADDON_REF_PATTERN = new RegExp(
   '(?:addon)(?!_)\\s*(?:版本|version)?\\s*[:：]?\\s*[*_`~（(\\[【]*v?(' + VERSION_RE + ')',
   'gi',
 )
+// Non-adjacent active-doc forms: "addon version is X", "addon 是 **vX+**", and
+// "vX / protocol 13" on a line that also mentions the addon.
+const ADDON_VERSION_WORD_PATTERN = new RegExp(
+  '(?:addon)(?!_)\\s*(?:的)?\\s*(?:版本|version)\\s*(?:is|是|为|[:：])?\\s*[*_`~（(\\[【]*v?(' +
+    VERSION_RE +
+    ')',
+  'gi',
+)
+const ADDON_IS_PATTERN = new RegExp(
+  '(?:addon)(?!_)\\s*(?:is|是|为)\\s*[*_`~（(\\[【]*v?(' + VERSION_RE + ')',
+  'gi',
+)
+const PROTOCOL_VERSION_PATTERN = new RegExp(
+  'v?(' +
+    VERSION_RE +
+    ')\\s*\\+?\\s*(?:/\\s*)?(?:and\\s+)?protocol\\s*(?:is|是|为|版本|version|[:：])*\\s*\\d+',
+  'gi',
+)
+const ADDON_WORD_PATTERN = /(?:^|[^A-Za-z0-9_])addon(?:[^A-Za-z0-9_]|$)/i
+
+function activeAddonVersions(text) {
+  const found = new Set()
+  for (const line of String(text).split('\n')) {
+    for (const pattern of [ADDON_REF_PATTERN, ADDON_VERSION_WORD_PATTERN, ADDON_IS_PATTERN]) {
+      for (const match of line.matchAll(pattern)) found.add(match[1])
+    }
+    if (ADDON_WORD_PATTERN.test(line)) {
+      for (const match of line.matchAll(PROTOCOL_VERSION_PATTERN)) found.add(match[1])
+    }
+  }
+  return found
+}
 
 function escapeRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -165,9 +197,9 @@ function checkActiveVersions(errors, version, input, addonVersion) {
       if (match[1] !== version) field(errors, name + '#active-version', version, match[1])
     }
     if (addonVersion) {
-      for (const match of text.matchAll(ADDON_REF_PATTERN)) {
-        if (match[1] !== addonVersion) {
-          field(errors, name + '#active-addon-version', addonVersion, match[1])
+      for (const value of activeAddonVersions(text)) {
+        if (value !== addonVersion) {
+          field(errors, name + '#active-addon-version', addonVersion, value)
         }
       }
     }

@@ -12,6 +12,26 @@ const ACTIVE_DOCS = [
   'tests/e2e/gui/test_qc_backend.py',
 ]
 
+const R4_ADDON_LINES: Array<[string, number]> = [
+  ['docs/architecture.md', 373],
+  ['docs/AI-安装提示词.md', 97],
+  ['docs/操作教程.md', 72],
+  ['docs/配置参考.md', 284],
+  ['docs/给第三方的安装清单.md', 18],
+  ['docs/给第三方的安装清单.md', 53],
+  ['AGENTS.md', 66],
+  ['llms.txt', 4],
+]
+
+function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, lineNo: number) {
+  const lines = String(inputs.docs[file]).split('\n')
+  const original = lines[lineNo - 1]
+  expect(original, file + ':' + lineNo).toContain('2.1.1')
+  expect(original.split('2.1.1')).toHaveLength(2)
+  lines[lineNo - 1] = original.replace('2.1.1', '2.1.0')
+  return { ...inputs, docs: { ...inputs.docs, [file]: lines.join('\n') } }
+}
+
 function currentInputs() {
   return { ...readReleaseInputs(undefined), version: '3.1.0-alpha.2' }
 }
@@ -121,5 +141,31 @@ describe('release version consistency', () => {
       expect(result.errors.join('\n'), file).toContain(file)
       expect(result.errors.join('\n'), file).toContain('2.1.0')
     }
+  })
+  it('fails when each real active-doc addon line drifts to 2.1.0', () => {
+    const inputs = currentInputs()
+    for (const [file, lineNo] of R4_ADDON_LINES) {
+      const result = checkRelease(changeLineVersion(inputs, file, lineNo))
+      expect(result.ok, file + ':' + lineNo).toBe(false)
+      const text = result.errors.join('\n')
+      expect(text, file + ':' + lineNo).toContain(file)
+      expect(text, file + ':' + lineNo).toContain('2.1.0')
+    }
+  })
+
+  it('does not flag Blender/DSH/plugin versions or historical sections', () => {
+    const inputs = currentInputs()
+    const result = checkRelease({
+      ...inputs,
+      docs: {
+        ...inputs.docs,
+        'docs/example.md':
+          'Blender 4.2.23 addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2',
+        'CHANGELOG.md': 'old addon v2.1.0 and plugin 3.1.0-alpha.1 (historical)',
+        'MIGRATIONS.md': 'upgrade addon 2.1.1 -> 2.1.0 history; plugin 3.1.0-alpha.1',
+      },
+    })
+    expect(result.errors).toEqual([])
+    expect(result.ok).toBe(true)
   })
 })
