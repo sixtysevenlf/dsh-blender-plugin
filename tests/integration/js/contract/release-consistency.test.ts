@@ -153,10 +153,14 @@ describe('release version consistency', () => {
     }
   })
 
-  it('does not flag other component versions in protocol-adjacent lines', () => {
+  it('does not flag versions without an explicit addon ownership window', () => {
     const inputs = currentInputs()
     const lines = [
       'addon supports Blender 4.2.23 / protocol 13',
+      'addon supports Blender version 4.2.23 / protocol 13',
+      'addon supports Electron 35.0.0 / protocol 13',
+      'addon supports Vite 6.0.0 / protocol 13',
+      'addon supports Foo 1.2.3 / protocol 13',
       'addon supports plugin 3.1.0-alpha.2 / protocol 13',
       'addon version is 2.1.1 and Blender 4.2.23 / protocol 13',
       'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13',
@@ -170,6 +174,36 @@ describe('release version consistency', () => {
       })
       expect(result.errors, line).toEqual([])
       expect(result.ok, line).toBe(true)
+    }
+  })
+
+  it('recognizes addon versions after explicit addon anchors', () => {
+    const inputs = currentInputs()
+    const lines = [
+      'addon 2.1.1',
+      'addon version is 2.1.1',
+      'addon 是 **v2.1.1+**',
+      'DSH Blender Bridge **v2.1.1 / protocol 13**',
+      'dsh_blender_bridge.zip（**v2.1.1+ / protocol 13**）',
+      'Blender 扩展包，v2.1.1+ / protocol 13',
+    ]
+    for (const line of lines) {
+      const accepted = checkRelease({
+        ...inputs,
+        docs: { ...inputs.docs, 'docs/example.md': line },
+      })
+      expect(accepted.errors, line).toEqual([])
+      expect(accepted.ok, line).toBe(true)
+
+      const driftLine = line.replace('2.1.1', '2.1.0')
+      const drifted = checkRelease({
+        ...inputs,
+        docs: { ...inputs.docs, 'docs/example.md': driftLine },
+      })
+      expect(drifted.ok, driftLine).toBe(false)
+      const text = drifted.errors.join('\n')
+      expect(text, driftLine).toContain('docs/example.md')
+      expect(text, driftLine).toContain('2.1.0')
     }
   })
 

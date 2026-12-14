@@ -57,52 +57,107 @@ export const PATHS = {
  */
 export const HISTORICAL_VERSION_FILES = new Set(['CHANGELOG.md', 'MIGRATIONS.md'])
 const VERSION_RE = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?'
-const ADDON_REF_PATTERN = new RegExp(
-  '(?:addon)(?!_)\\s*(?:版本|version)?\\s*[:：]?\\s*[*_`~（(\\[【]*v?(' + VERSION_RE + ')',
+// Explicit addon ownership model: only a version preceded by an addon anchor
+// through a finite connector window is checked as an addon version.
+const ADDON_VERSION_TOKEN_PATTERN = new RegExp(
+  '(?<![0-9A-Za-z._-])v?(' + VERSION_RE + ')\\+?(?![0-9A-Za-z._-])',
   'gi',
 )
-// Non-adjacent active-doc forms: "addon version is X", "addon 是 **vX+**", and
-// "vX / protocol 13" on a line that also mentions the addon.
-const ADDON_VERSION_WORD_PATTERN = new RegExp(
-  '(?:addon)(?!_)\\s*(?:的)?\\s*(?:版本|version)\\s*(?:is|是|为|[:：])?\\s*[*_`~（(\\[【]*v?(' +
-    VERSION_RE +
-    ')',
-  'gi',
-)
-const ADDON_IS_PATTERN = new RegExp(
-  '(?:addon)(?!_)\\s*(?:is|是|为)\\s*[*_`~（(\\[【]*v?(' + VERSION_RE + ')',
-  'gi',
-)
-const PROTOCOL_VERSION_PATTERN = new RegExp(
-  'v?(' +
-    VERSION_RE +
-    ')\\s*\\+?\\s*(?:/\\s*)?(?:and\\s+)?protocol\\s*(?:is|是|为|版本|version|[:：])*\\s*\\d+',
-  'gi',
-)
-const ADDON_WORD_PATTERN = /(?:^|[^A-Za-z0-9_])addon(?:[^A-Za-z0-9_]|$)/i
-// A protocol-adjacent version belongs to another component when that component
-// is the token immediately before it (for example Blender/DSH/plugin versions
-// on a line that also mentions addon).
-const OTHER_COMPONENT_LABEL_PATTERN =
-  /(?:^|[^A-Za-z0-9_])(?:blender|dsh|plugin|node(?:\.?js)?|npm|python|typescript|插件)$/i
-const TRAILING_MARKUP_PATTERN = /[\s*_`~（([【:：,，;；·\-—–/'"“”‘’>]+$/
+const ADDON_ANCHOR_PATTERNS = [
+  /(?<![A-Za-z0-9_])addon(?![A-Za-z0-9_])/gi,
+  /(?<![A-Za-z0-9_])DSH\s+Blender\s+Bridge(?![A-Za-z0-9_])/gi,
+  /(?<![A-Za-z0-9_])dsh_blender_bridge\.zip(?![A-Za-z0-9_])/gi,
+  /(?<![A-Za-z0-9_])Blender\s+扩展包/gi,
+]
+const ADDON_CONNECTOR_WORDS = new Set([
+  'version',
+  'is',
+  'of',
+  'the',
+  'only',
+  'bundled',
+  'supports',
+  'requires',
+  'compatible',
+  'with',
+  'v',
+])
+const ADDON_CONNECTOR_LITERALS = [
+  '版本',
+  '是',
+  '为',
+  '支持',
+  '需要',
+  '兼容',
+  '本仓',
+  '当前',
+  '不是',
+  '的',
+].sort((left, right) => right.length - left.length)
+const WINDOW_NOISE_PATTERN = /[\s\p{P}\p{S}\p{M}]/u
 
-function isOtherComponentProtocolVersion(line, matchIndex) {
-  const prefix = line.slice(0, matchIndex).replace(TRAILING_MARKUP_PATTERN, '')
-  return OTHER_COMPONENT_LABEL_PATTERN.test(prefix)
+function maskMarkdownTargets(line) {
+  const chars = line.split('')
+  const blank = (match) => {
+    for (let index = match.index; index < match.index + match[0].length; index += 1) {
+      chars[index] = ' '
+    }
+  }
+  for (const match of line.matchAll(/\]\((?:[^()]|\([^()]*\))*\)/g)) blank(match)
+  for (const match of line.matchAll(/https?:\/\/[^\s<>()]+/gi)) blank(match)
+  return chars.join('')
+}
+
+function findAddonAnchors(line) {
+  const anchors = []
+  for (const pattern of ADDON_ANCHOR_PATTERNS) {
+    for (const match of line.matchAll(pattern)) {
+      anchors.push({ start: match.index, end: match.index + match[0].length })
+    }
+  }
+  return anchors
+}
+
+function nearestPrecedingAnchor(anchors, versionStart) {
+  let nearest = null
+  for (const anchor of anchors) {
+    if (anchor.end <= versionStart && (!nearest || anchor.end > nearest.end)) nearest = anchor
+  }
+  return nearest
+}
+
+function isAddonOwnershipWindow(windowText) {
+  let index = 0
+  while (index < windowText.length) {
+    const char = String.fromCodePoint(windowText.codePointAt(index))
+    if (WINDOW_NOISE_PATTERN.test(char)) {
+      index += char.length
+      continue
+    }
+    const word = windowText.slice(index).match(/^[A-Za-z]+/)
+    if (word) {
+      if (!ADDON_CONNECTOR_WORDS.has(word[0].toLowerCase())) return false
+      index += word[0].length
+      continue
+    }
+    const literal = ADDON_CONNECTOR_LITERALS.find((token) => windowText.startsWith(token, index))
+    if (!literal) return false
+    index += literal.length
+  }
+  return true
 }
 
 function activeAddonVersions(text) {
   const found = new Set()
-  for (const line of String(text).split('\n')) {
-    for (const pattern of [ADDON_REF_PATTERN, ADDON_VERSION_WORD_PATTERN, ADDON_IS_PATTERN]) {
-      for (const match of line.matchAll(pattern)) found.add(match[1])
-    }
-    if (ADDON_WORD_PATTERN.test(line)) {
-      for (const match of line.matchAll(PROTOCOL_VERSION_PATTERN)) {
-        if (isOtherComponentProtocolVersion(line, match.index)) continue
-        found.add(match[1])
-      }
+  for (const rawLine of String(text).split('\n')) {
+    const line = maskMarkdownTargets(rawLine)
+    const anchors = findAddonAnchors(line)
+    if (anchors.length === 0) continue
+    for (const match of line.matchAll(ADDON_VERSION_TOKEN_PATTERN)) {
+      const anchor = nearestPrecedingAnchor(anchors, match.index)
+      if (!anchor) continue
+      if (!isAddonOwnershipWindow(line.slice(anchor.end, match.index))) continue
+      found.add(match[1])
     }
   }
   return found
