@@ -322,7 +322,7 @@ const CFG = createRuntimeEnv().config
 const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
 const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
-const { supervisorFor } = await import('../../lib/host/supervisor-wiring.js')
+const { gatewayBindingFor } = await import('../../lib/host/supervisor-wiring.js')
 
 record(
   'the Gateway port follows DSH_BLENDER_GATEWAY_PORT',
@@ -374,6 +374,7 @@ const caller = {
   displayName: 'E2E-Linux',
 }
 let session = null
+let binding = null
 let stopped = false
 let capability = null
 let renderer = ''
@@ -460,7 +461,13 @@ try {
   }
 
   const pngs = []
-  const see = await executeSee(seeContext(pngs), port, { aspect: '16:9', max_size: 1024 }, session)
+  binding = gatewayBindingFor(port)
+  const see = await executeSee(
+    seeContext(pngs),
+    binding,
+    { aspect: '16:9', max_size: 1024 },
+    session,
+  )
   // Temporary failure diagnostics: the Gateway ownership and the last backend
   // failure explain whether a failed see is transport or view-path related.
   const healthDiag = await fetch('http://127.0.0.1:' + String(port) + '/health')
@@ -527,7 +534,7 @@ try {
   const pngsAfter = []
   const after = await executeSee(
     seeContext(pngsAfter),
-    port,
+    binding,
     { aspect: '16:9', max_size: 1024 },
     session,
   )
@@ -578,11 +585,11 @@ try {
   }
   const closed = await bounded('app.close() completed', app.close(), CLOSE_TIMEOUT_MS)
   if (!closed) process.exitCode = 1
-  // executeSee() constructs the host supervisor, whose health watchdog is a
-  // live timer. app.close() only owns the runtime app; stop this singleton too.
+  // executeSee() uses the host binding, whose health watchdog is a live timer.
+  // app.close() only owns the runtime app; stop this binding's supervisor too.
   const hostStopped = await bounded(
     'host supervisor stopped',
-    supervisorFor(port).stop(),
+    binding ? binding.supervisor.stop() : Promise.resolve(),
     CLOSE_TIMEOUT_MS,
   )
   if (!hostStopped) process.exitCode = 1

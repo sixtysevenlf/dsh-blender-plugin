@@ -93,6 +93,8 @@ describe('lifecycle source contract', () => {
     expect(linuxPreviewSource).toContain('app.close()')
     expect(linuxPreviewSource).toContain('CLOSE_TIMEOUT_MS')
     expect(linuxPreviewSource).toContain('modules(refresh=True)')
+    expect(linuxPreviewSource).toContain('gatewayBindingFor(port)')
+    expect(linuxPreviewSource).not.toContain('executeSee(seeContext(pngs), port')
   })
 
   it('never exits 0 on missing assets or failures and records leftovers before the summary', () => {
