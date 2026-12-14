@@ -1,18 +1,18 @@
 /** TUI view of the shared Gateway client: UI polling swallows failures as null. */
-import { clientFor } from '../gateway-client/index.js'
+import type { GatewayClient } from '../gateway-client/index.js'
 
 export type Json = Record<string, unknown>
 
 const UI_TIMEOUT_MS = 1500
 
 export async function uiGetJson(
-  port: number,
+  client: GatewayClient,
   path: string,
   signal?: AbortSignal,
   timeoutMs = UI_TIMEOUT_MS,
 ): Promise<Json | null> {
   try {
-    const result = await clientFor(port).requestJson<Json>(
+    const result = await client.requestJson<Json>(
       { method: 'GET', path, timeoutMs },
       signal,
     )
@@ -22,9 +22,13 @@ export async function uiGetJson(
   }
 }
 
-export async function uiPostJson(port: number, path: string, body: unknown): Promise<Json | null> {
+export async function uiPostJson(
+  client: GatewayClient,
+  path: string,
+  body: unknown,
+): Promise<Json | null> {
   try {
-    const result = await clientFor(port).requestJson<Json>({
+    const result = await client.requestJson<Json>({
       method: 'POST',
       path,
       body,

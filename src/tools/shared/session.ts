@@ -8,6 +8,7 @@
  * slightly different session gates.
  */
 import type { AvailabilityStage } from '../../contracts/availability.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import { gatewayPost } from '../../gateway-client/index.js'
 import { isFailureCode } from '#shared/protocol/failure.js'
@@ -28,13 +29,13 @@ export interface SessionListFailure {
 
 /** POST /lease { action, ... } — the Gateway route is the session transport. */
 export async function sessionAction(
-  port: number,
+  binding: GatewayBinding,
   action: string,
   payload: Record<string, unknown> = {},
   timeoutMs = 20000,
 ): Promise<Record<string, unknown>> {
   try {
-    return await gatewayPost(port, '/lease', { action, ...payload }, timeoutMs)
+    return await gatewayPost(binding.client, '/lease', { action, ...payload }, timeoutMs)
   } catch (e) {
     return {
       ok: false,
@@ -43,7 +44,7 @@ export async function sessionAction(
       root_cause: 'Gateway 不可达 · ' + text(e),
       fix:
         '确认 DSH 插件已启动本地 Gateway（127.0.0.1:' +
-        String(port) +
+        String(binding.endpoint().port) +
         '）；Gateway 由宿主管理，不要启动第二个 Blender 进程。',
       evidence: { action },
     }
@@ -70,8 +71,8 @@ export function isFailureBody(body: Record<string, unknown>): boolean {
 }
 
 /** Visible sessions for this caller. */
-export async function listSessions(port: number): Promise<SessionList | SessionListFailure> {
-  const r = await sessionAction(port, 'list')
+export async function listSessions(binding: GatewayBinding): Promise<SessionList | SessionListFailure> {
+  const r = await sessionAction(binding, 'list')
   if (r.ok !== true) return { ok: false, failure: gatewayFailure(r, 'session list') }
   const rows = Array.isArray(r.sessions) ? r.sessions : []
   return { ok: true, sessions: rows.filter(isRecord).map(asRecord) }
@@ -156,11 +157,11 @@ function sessionChoice(row: SessionRow): string {
  * must not reintroduce that guess one layer up.
  */
 export async function requireReadySession(
-  port: number,
+  binding: GatewayBinding,
   kind?: string,
   sessionId?: string,
 ): Promise<ReadySession | NoReadySession> {
-  const listed = await listSessions(port)
+  const listed = await listSessions(binding)
   if (!listed.ok) return listed
   const rows = readyRows(listed.sessions, kind)
   if (sessionId) {
@@ -213,22 +214,22 @@ export function sessionIdOf(row: SessionRow): string {
  * read-only data; a failure here must never turn a good frame into an error.
  */
 export async function publishView(
-  port: number,
+  binding: GatewayBinding,
   sessionId: string,
   view: Record<string, unknown>,
 ): Promise<void> {
   if (!sessionId) return
   try {
-    await sessionAction(port, 'update_view', { sessionId, view }, 5000)
+    await sessionAction(binding, 'update_view', { sessionId, view }, 5000)
   } catch {
     /* presence is observational */
   }
 }
 /** Best-effort transient notice (full-window capture). Never throws. */
-export async function publishNotice(port: number, sessionId: string, text: string): Promise<void> {
+export async function publishNotice(binding: GatewayBinding, sessionId: string, text: string): Promise<void> {
   if (!sessionId) return
   try {
-    await sessionAction(port, 'presence_notice', { sessionId, text }, 5000)
+    await sessionAction(binding, 'presence_notice', { sessionId, text }, 5000)
   } catch {
     /* notice is observational */
   }

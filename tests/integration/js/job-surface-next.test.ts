@@ -1,6 +1,7 @@
 /**
- * The single /job surface: canonical start/cancel, aliases echoed, list
- * filters, unknown ops and caller-required behavior.
+ * The single /job surface: canonical start/cancel only (the runtime no longer
+ * normalizes legacy submit→start or kill→cancel), list filters, unknown ops
+ * and caller-required behavior.
  */
 import fs from 'node:fs'
 import os from 'node:os'

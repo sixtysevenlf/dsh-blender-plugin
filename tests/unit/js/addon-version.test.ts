@@ -37,6 +37,20 @@ describe('addon minimum version gate', () => {
     expect(result.message).toContain('2.1.1')
   })
 
+  it('treats missing, non-string, empty and blank versions as malformed versions', () => {
+    const missing = { ...base } as Record<string, unknown>
+    delete missing.version
+    for (const version of [undefined, null, 42, '', '   ']) {
+      const input = version === undefined ? missing : { ...base, version }
+      const result = validateHandshake(input)
+      expect(result.ok, String(version)).toBe(false)
+      if (result.ok) continue
+      expect(result.code, String(version)).toBe('unsupported_addon_version')
+      expect(result.upgrade_required, String(version)).toBe(true)
+      expect(result.message, String(version)).toContain('2.1.1')
+    }
+  })
+
   it('accepts 2.1.1 and still rejects protocol 12', () => {
     expect(validateHandshake(base).ok).toBe(true)
     const oldProtocol = validateHandshake({ ...base, protocol: 12 })

@@ -5,7 +5,7 @@ import { selectionMessageText, subSelectionText } from '../surfaces/core/selecti
 export { selectionMessageText, subSelectionText }
 import { uiGetJson, uiPostJson } from './gateway.js'
 import { bridge } from './state.js'
-import type { ChipService, SelectionState } from './types.js'
+import type { ChipService, SelectionState, TuiGateway } from './types.js'
 
 /** v2.4 子元素选中（网格点/边/面、骨骼、曲线/晶格控制点）→ 文本。逐字对齐 lib/client.js 的 subSelectionText。 */
 export function selectionChipTitle(sel: unknown): string {
@@ -31,13 +31,13 @@ export function selectionChipTitle(sel: unknown): string {
  * consume(ok:false, reason)；空选中直接 consume(ok:false)（没有可重试的东西）。
  */
 export async function selectionTick(deps: {
-  port: number
+  gateway: TuiGateway
   chips: ChipService
   notify?: (text: string, color: string) => void
   state: SelectionState
 }): Promise<void> {
-  const { port, chips, notify, state } = deps
-  const body = await uiGetJson(port, '/host/selection/latest')
+  const { gateway, chips, notify, state } = deps
+  const body = await uiGetJson(gateway.client, '/host/selection/latest')
   if (!body || body.ok !== true || body.unconsumed !== true || !body.selection) return
   const seq = Number(body.seq) || 0
   if (seq <= state.lastSeq) return
@@ -50,7 +50,11 @@ export async function selectionTick(deps: {
     bridge.lastOk = ok
     bridge.lastReason = ok ? null : text(extra.reason)
     bridge.lastAt = Date.now()
-    await uiPostJson(port, '/host/selection/consume', Object.assign({ seq: seq, ok: ok }, extra))
+    await uiPostJson(
+      gateway.client,
+      '/host/selection/consume',
+      Object.assign({ seq: seq, ok: ok }, extra),
+    )
   }
   if (!txt) {
     await done(false, { reason: '没有对象名可插入（空选中）' })

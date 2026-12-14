@@ -10,6 +10,7 @@ import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
 import { gatewayFailure } from '../shared/session.js'
 import { formatActText } from './envelope.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
  * Execute code inside the GUI session's Blender. The dispatcher already
@@ -17,11 +18,11 @@ import { formatActText } from './envelope.js'
  */
 export async function executePy(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const code = String(args.code || '')
   const file = args.file ? String(args.file) : null
@@ -31,7 +32,7 @@ export async function executePy(
       next_action: '给 code（短 Python）或 file（磁盘上的 .py 脚本路径）',
     })
   const r = await gatewayPost(
-    port,
+    binding.client,
     '/act',
     {
       code: code,
@@ -54,14 +55,14 @@ export async function executePy(
         '看 traceback/stderr 修脚本；脚本可以重跑。需要后台执行时用 blender_run(kind=headless)。',
     })
   const out: Record<string, unknown> = { text: formatActText(r).join(String.fromCharCode(10)) }
-  if (args.see !== false) await appendSee(ctx, port, args, session, out)
+  if (args.see !== false) await appendSee(ctx, binding, args, session, out)
   return out
 }
 
 /** see=true：抓一帧当前视口并附在回执上；抓图失败不影响脚本本身的回执。 */
 async function appendSee(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
   out: Record<string, unknown>,
@@ -70,7 +71,7 @@ async function appendSee(
   let f
   try {
     f = await fetchFrame(
-      port,
+      binding.client,
       size,
       false,
       0,

@@ -11,6 +11,7 @@ import { sessionIdOf } from '../shared/session.js'
 import { captureCamera, captureFull, captureView } from './capture.js'
 import { executeSequence } from './sequence.js'
 import { validate, type FramePlan, type SequencePlan } from './validate.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 function sequenceOptions(
   plan: SequencePlan,
@@ -37,25 +38,25 @@ function sequenceOptions(
 
 async function captureFrame(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   plan: FramePlan,
   args: Record<string, unknown>,
   sessionId?: string,
   instanceId = '',
 ): Promise<unknown> {
   if (plan.viewpoint === 'camera')
-    return captureCamera(ctx, port, plan, args.max_size, sessionId, instanceId)
-  if (plan.full) return captureFull(ctx, port, plan, sessionId, instanceId)
-  return captureView(ctx, port, plan, sessionId, instanceId)
+    return captureCamera(ctx, binding, plan, args.max_size, sessionId, instanceId)
+  if (plan.full) return captureFull(ctx, binding, plan, sessionId, instanceId)
+  return captureView(ctx, binding, plan, sessionId, instanceId)
 }
 
 export async function executeSee(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   session: Record<string, unknown>,
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const plan = validate(args)
   if ('text' in plan && 'envelope' in plan) return plan
@@ -63,8 +64,8 @@ export async function executeSee(
   if (plan.kind === 'sequence')
     return executeSequence(
       ctx,
-      port,
+      binding,
       sequenceOptions(plan as SequencePlan, instanceId, sessionIdOf(session)),
     )
-  return captureFrame(ctx, port, plan as FramePlan, args, sessionIdOf(session), instanceId)
+  return captureFrame(ctx, binding, plan as FramePlan, args, sessionIdOf(session), instanceId)
 }

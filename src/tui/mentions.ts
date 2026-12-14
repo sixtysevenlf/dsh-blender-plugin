@@ -1,6 +1,7 @@
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
 import { MENTION_LIMIT, SCENE_CACHE_LIMIT, SCENE_CACHE_MS } from './constants.js'
 import { uiGetJson } from './gateway.js'
+import type { TuiGateway } from './types.js'
 import type { MentionItem } from './types.js'
 
 /** '/host/scene-items' 响应 → 提及条目。插进草稿的是与 Web codec 同一份模型文本（'<blender-object>名字</blender-object>'）。 */
@@ -47,7 +48,7 @@ export function filterMentionItems(items: MentionItem[], query: string): Mention
  * 但缓存会填上，下一次按键就有结果。只在用户真的打 '@' 时才碰 Blender，不轮询。
  */
 export function createSceneMentionSource(
-  port: number,
+  gateway: TuiGateway,
 ): (query: string, signal: AbortSignal) => Promise<MentionItem[]> {
   const cache: {
     at: number
@@ -57,7 +58,7 @@ export function createSceneMentionSource(
   const refresh = (): Promise<void> => {
     if (cache.inflight) return cache.inflight
     cache.inflight = uiGetJson(
-      port,
+      gateway.client,
       '/host/scene-items?limit=' + String(SCENE_CACHE_LIMIT) + '&q=',
       undefined,
       10000,

@@ -10,12 +10,18 @@
 import type { ChildProcess } from 'node:child_process'
 import { createSupervisor, probePortListener } from '../supervisor.js'
 import type { GatewayChild, HostSupervisor, SupervisorDeps } from '../supervisor.js'
-import { clientFor } from '../gateway-client/index.js'
+import { createGatewayClient } from '../gateway-client/index.js'
+import type { GatewayClient } from '../gateway-client/index.js'
+import { createGatewayBinding } from './gateway-binding.js'
+import type { GatewayBinding } from './gateway-binding.js'
 import { hostIdentity } from './backend/host-id.js'
 import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
 
-/** Production dependencies for one port (health comes from the shared client). */
-export function productionDeps(port: number): SupervisorDeps {
+/** Production dependencies for one port (health comes from the bound client). */
+export function productionDeps(
+  port: number,
+  getClient: () => GatewayClient | null = () => null,
+): SupervisorDeps {
   return {
     port,
     spawnGateway: (target) => {
@@ -27,7 +33,7 @@ export function productionDeps(port: number): SupervisorDeps {
       return spawnGatewayChild(target) as unknown as GatewayChild
     },
     probePort: probePortListener,
-    healthProbe: (signal) => clientFor(port).health(signal),
+    healthProbe: (signal) => getClient()?.health(signal) ?? Promise.resolve(null),
     hostId: () => hostIdentity(),
     killTree: (target) => killGatewayTree(target as unknown as ChildProcess),
     now: () => Date.now(),
@@ -37,6 +43,10 @@ export function productionDeps(port: number): SupervisorDeps {
 }
 
 const supervisors = new Map<number, HostSupervisor>()
+const bindings = new Map<number, GatewayBinding>()
+const clients = new Map<number, GatewayClient>()
+const stoppingSupervisors = new WeakSet<HostSupervisor>()
+const pendingStops = new Map<number, Promise<void>>()
 
 /**
  * The production construction point: one supervisor per port, recreated after a
@@ -45,24 +55,61 @@ const supervisors = new Map<number, HostSupervisor>()
  */
 export function supervisorFor(port: number): HostSupervisor {
   const existing = supervisors.get(port)
-  if (existing) return existing
-  const supervisor = createSupervisor(productionDeps(port))
+  if (existing && !stoppingSupervisors.has(existing)) return existing
+  const previousStop = pendingStops.get(port)
+  let client: GatewayClient | null = null
+  const supervisor = createSupervisor(productionDeps(port, () => client))
+  client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
+  clients.set(port, client)
   const registered: HostSupervisor = {
-    ensureReady: () => supervisor.ensureReady(),
+    ensureReady: async () => {
+      // A reload that arrives while the old supervisor is still stopping must
+      // not spawn a second Gateway in parallel: wait for the old stop first.
+      if (previousStop) await previousStop
+      return supervisor.ensureReady()
+    },
     endpoint: () => supervisor.endpoint(),
     lastFailure: () => supervisor.lastFailure(),
     stop: async () => {
-      // Drop the registry entry before awaiting the kill so a re-apply on the same
-      // port builds a fresh supervisor instead of reusing the stopping one.
-      if (supervisors.get(port) === registered) supervisors.delete(port)
-      await supervisor.stop()
+      stoppingSupervisors.add(registered)
+      // Keep the registry entry until stop settles: a reload on the same port must
+      // wait for the old Gateway, not construct a fresh supervisor that spawns in
+      // parallel with the old one's shutdown.
+      let stopping!: Promise<void>
+      stopping = (async () => {
+        try {
+          await supervisor.stop()
+        } finally {
+          stoppingSupervisors.delete(registered)
+          if (pendingStops.get(port) === stopping) pendingStops.delete(port)
+          if (supervisors.get(port) === registered) {
+            supervisors.delete(port)
+            bindings.delete(port)
+            clients.delete(port)
+          }
+        }
+      })()
+      pendingStops.set(port, stopping)
+      await stopping
     },
   }
   supervisors.set(port, registered)
+  bindings.set(port, createGatewayBinding(registered, client))
   return registered
+}
+
+/** The one binding for a port: supervisor + client derived from endpoint().baseUrl. */
+export function gatewayBindingFor(port: number): GatewayBinding {
+  const existing = bindings.get(port)
+  if (existing && !stoppingSupervisors.has(existing.supervisor)) return existing
+  supervisorFor(port)
+  return bindings.get(port) as GatewayBinding
 }
 
 /** Test seam: forget every cached supervisor without touching live processes. */
 export function resetSupervisorsForTest(): void {
   supervisors.clear()
+  bindings.clear()
+  clients.clear()
+  pendingStops.clear()
 }

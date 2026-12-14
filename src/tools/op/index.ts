@@ -5,19 +5,20 @@ import { render } from './present.js'
 import type { HostContext } from '../../host/context.js'
 import { T } from '../../constants.js'
 import { executeOp } from './execute.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-function buildOpTool(ctx: HostContext, port: number) {
+function buildOpTool(ctx: HostContext, binding: GatewayBinding) {
   return vTool(TOOL_NAME, {
     description: DESCRIPTION,
     render,
     isConcurrencySafe: () => false,
     timeoutMs: T.opt,
     async execute(args: Args) {
-      return executeOp(ctx, port, args as unknown as Record<string, unknown>)
+      return executeOp(ctx, binding, args as unknown as Record<string, unknown>)
     },
   })
 }
 
-export function registerOp(ctx: HostContext, port: number): void {
-  ctx.effect(() => ctx.tools.register(buildOpTool(ctx, port)), 'dsh-blender-plugin: op')
+export function registerOp(ctx: HostContext, binding: GatewayBinding): void {
+  ctx.effect(() => ctx.tools.register(buildOpTool(ctx, binding)), 'dsh-blender-plugin: op')
 }

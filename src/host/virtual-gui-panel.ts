@@ -8,7 +8,7 @@
  * 这是宿主进程能力，不是模型工具：只有 DSH 认证的 owner peer 可以调用。
  */
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
-import { supervisorFor } from './supervisor-wiring.js'
+import type { GatewayBinding } from './gateway-binding.js'
 import { gatewayJson } from '../gateway-client/index.js'
 import { runHostInstall } from '../tui/install.js'
 import type { HostInstallPlan } from '../tui/install.js'
@@ -33,7 +33,7 @@ export interface VirtualGuiInstallView {
 export interface VirtualGuiPanelDeps {
   /** Test seam: the host supervisor's readiness check, already bound to the port. */
   ensureReady?: () => Promise<boolean>
-  doctor?: (port: number) => Promise<Record<string, unknown>>
+  doctor?: (binding: GatewayBinding) => Promise<Record<string, unknown>>
   startInstall?: (plan: HostInstallPlan) => VirtualGuiInstallView
 }
 
@@ -176,16 +176,16 @@ function ownerPeer(peer: unknown): boolean {
   return asRecord(principal).kind === 'owner'
 }
 
-async function defaultDoctor(port: number): Promise<Record<string, unknown>> {
-  return gatewayJson(port, '/doctor', 60000)
+async function defaultDoctor(binding: GatewayBinding): Promise<Record<string, unknown>> {
+  return gatewayJson(binding.client, '/doctor', 60000)
 }
 
 async function readCapabilities(
-  port: number,
+  binding: GatewayBinding,
   deps: VirtualGuiPanelDeps,
 ): Promise<{ capability: Record<string, unknown>; plans: HostInstallPlan[] } | PanelFailure> {
-  const supervisor = supervisorFor(port)
-  const ensure = deps.ensureReady || (() => supervisor.ensureReady().then((result) => result.ok))
+  const supervisor = binding.supervisor
+  const ensure = deps.ensureReady || (() => binding.ensureReady().then((result) => result.ok))
   const doctor = deps.doctor || defaultDoctor
   let reachable: boolean
   try {
@@ -204,7 +204,7 @@ async function readCapabilities(
   }
   let body: Record<string, unknown>
   try {
-    body = await doctor(port)
+    body = await doctor(binding)
   } catch (error) {
     return failure(
       'doctor_failed',
@@ -230,7 +230,7 @@ async function readCapabilities(
 export async function handleVirtualGuiPanel(
   payload: unknown,
   _peer: unknown,
-  port: number,
+  binding: GatewayBinding,
   permission: VirtualGuiPermissionSnapshot,
   deps: VirtualGuiPanelDeps = {},
 ): Promise<PanelFailure | PanelSuccess> {
@@ -238,8 +238,6 @@ export async function handleVirtualGuiPanel(
   const op = text(body.op) || 'status'
   if (!ownerPeer(_peer))
     return failure('forbidden', 'virtual-gui settings are controlled by the human owner')
-  if (!Number.isFinite(port) || port <= 0)
-    return failure('backend_unavailable', 'Gateway port is not configured')
   if (op === 'install-status') {
     return { ok: true, value: { install: virtualGuiInstallView() } }
   }
@@ -248,7 +246,7 @@ export async function handleVirtualGuiPanel(
       return failure('install_in_progress', '已有安装正在进行，等它结束再试')
     const planId = text(body.planId)
     if (!planId) return failure('invalid_params', 'planId must be a non-empty string')
-    const read = await readCapabilities(port, deps)
+    const read = await readCapabilities(binding, deps)
     if ('ok' in read) return read
     const plan = read.plans.find((candidate) => candidate.id === planId)
     if (!plan)
@@ -272,7 +270,7 @@ export async function handleVirtualGuiPanel(
   }
   if (op !== 'status')
     return failure('invalid_params', 'op must be status, install, or install-status')
-  const read = await readCapabilities(port, deps)
+  const read = await readCapabilities(binding, deps)
   if ('ok' in read) return read
   return {
     ok: true,

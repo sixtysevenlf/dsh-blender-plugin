@@ -6,28 +6,29 @@ import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
 import { loopResultText, loopSessionError, loopSessionText } from './loop-response.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export async function executeLoop(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port)
+  const unavailable = await ensureGateway(binding)
   if (unavailable) return unavailable
   const op = text(args.op) || 'status'
   const target = text(args.target) || 'gui'
-  if (target === 'session') return loopViaSession(port, args, op)
-  return loopGui(port, args, op, routed)
+  if (target === 'session') return loopViaSession(binding, args, op)
+  return loopGui(binding, args, op, routed)
 }
 
 async function loopViaSession(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   op: string,
 ): Promise<unknown> {
   const nm = text(args.session) || 'dsh-loop'
   const st = await gatewayPost(
-    port,
+    binding.client,
     '/worker',
     { op: 'start', name: nm, preload: 'runner', engine: 'workbench', warmup: true, isolated: true },
     T.loop,
@@ -39,7 +40,7 @@ async function loopViaSession(
     })
   const code = buildSessionCode(op, args)
   const r = await gatewayPost(
-    port,
+    binding.client,
     '/worker',
     { op: 'exec', name: nm, code: code, isolated: true },
     T.loop,
@@ -99,7 +100,7 @@ function buildSessionCode(op: string, args: Record<string, unknown>): string {
 }
 
 async function loopGui(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   op: string,
   routed: { sessionId?: string; instanceId?: string } = {},
@@ -120,7 +121,7 @@ async function loopGui(
   }
   if (routed.sessionId) payload.sessionId = routed.sessionId
   if (routed.instanceId) payload.instanceId = routed.instanceId
-  const r = await gatewayPost(port, '/loop', payload, T.loop)
+  const r = await gatewayPost(binding.client, '/loop', payload, T.loop)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

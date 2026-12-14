@@ -1,7 +1,7 @@
 /** Binary Gateway helpers: one still frame or one custom-view render. */
 import { createHash } from 'node:crypto'
 import { asRecord } from '../contracts/dynamic.js'
-import { clientFor } from './index.js'
+import type { GatewayClient } from './index.js'
 
 export interface FrameResult {
   png: Uint8Array
@@ -17,8 +17,8 @@ function hashOf(bytes: Uint8Array): string {
   return createHash('md5').update(bytes).digest('hex').slice(0, 8)
 }
 
-async function bytesOrThrow(port: number, path: string, timeoutMs: number, body?: unknown) {
-  const result = await clientFor(port).requestBytes({
+async function bytesOrThrow(client: GatewayClient, path: string, timeoutMs: number, body?: unknown) {
+  const result = await client.requestBytes({
     method: body === undefined ? 'GET' : 'POST',
     path,
     body,
@@ -37,7 +37,7 @@ async function bytesOrThrow(port: number, path: string, timeoutMs: number, body?
 
 /** 拉一帧 PNG 字节（含耗时）；full=true 走整窗 screenshot，给了 area 才抓单个编辑器。 */
 export async function fetchFrame(
-  port: number,
+  client: GatewayClient,
   size: number,
   full = false,
   area: number | null = 0,
@@ -54,7 +54,7 @@ export async function fetchFrame(
       ? 'full=1' + (area === null ? '' : '&area=' + String(area)) + '&size=' + String(size)
       : 'size=' + String(size)) +
     suffix
-  const response = await bytesOrThrow(port, path, 60000)
+  const response = await bytesOrThrow(client, path, 60000)
   return {
     png: response.bytes,
     ms: Date.now() - t0,
@@ -64,7 +64,7 @@ export async function fetchFrame(
 
 /** 自定义视角出图：POST /view（view.py）——不动物体、不动用户视口。 */
 export async function fetchView(
-  port: number,
+  client: GatewayClient,
   spec: unknown,
   timeoutMs = 180000,
   instanceId = '',
@@ -76,7 +76,7 @@ export async function fetchView(
     ...(instanceId ? { instanceId } : {}),
     ...(sessionId ? { sessionId } : {}),
   }
-  const response = await bytesOrThrow(port, '/view', timeoutMs, body)
+  const response = await bytesOrThrow(client, '/view', timeoutMs, body)
   let meta: Record<string, unknown> | null
   try {
     const rawHdr = String(response.headers['x-dsh-view'] || 'null')

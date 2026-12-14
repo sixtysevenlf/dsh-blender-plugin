@@ -6,14 +6,15 @@ import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { redactSecrets, toolError } from '../errors.js'
 import { formatPreset } from './preset-response.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export async function executePreset(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
   const unavailable = await ensureGateway(
-    port,
+    binding,
     'backend_unreachable',
     '确认 DSH Gateway 在运行（宿主自动启动），再重试；Gateway 只有一份，不要另起后端。',
   )
@@ -28,7 +29,7 @@ export async function executePreset(
   }
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId
-  const r = await gatewayPost(port, '/preset', body, T.preset)
+  const r = await gatewayPost(binding.client, '/preset', body, T.preset)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

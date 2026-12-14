@@ -5,19 +5,20 @@ import { render } from './present.js'
 import type { HostContext } from '../../host/context.js'
 import { T } from '../../constants.js'
 import { executeInspect } from './execute.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-function buildInspectTool(ctx: HostContext, port: number) {
+function buildInspectTool(ctx: HostContext, binding: GatewayBinding) {
   return vTool(TOOL_NAME, {
     description: DESCRIPTION,
     render,
     isConcurrencySafe: () => true,
     timeoutMs: T.cmd,
     async execute(args: Args) {
-      return executeInspect(port, args as unknown as Record<string, unknown>)
+      return executeInspect(binding, args as unknown as Record<string, unknown>)
     },
   })
 }
 
-export function registerInspect(ctx: HostContext, port: number): void {
-  ctx.effect(() => ctx.tools.register(buildInspectTool(ctx, port)), 'dsh-blender-plugin: inspect')
+export function registerInspect(ctx: HostContext, binding: GatewayBinding): void {
+  ctx.effect(() => ctx.tools.register(buildInspectTool(ctx, binding)), 'dsh-blender-plugin: inspect')
 }

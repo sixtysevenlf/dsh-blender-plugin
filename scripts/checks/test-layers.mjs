@@ -14,6 +14,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -505,10 +506,24 @@ export function scan() {
   return { violations, files }
 }
 
-function readFixture() {
-  if (!fs.existsSync(EXPECTED)) return { version: 1, entries: [] }
-  const parsed = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'))
-  return { version: parsed.version || 1, entries: parsed.entries || [] }
+function readFixture(file = EXPECTED) {
+  if (!fs.existsSync(file)) throw new Error(file + ': file is missing')
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(file + ': invalid JSON (' + String(error && error.message ? error.message : error) + ')', { cause: error })
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(file + ': top-level value must be an object')
+  }
+  if (parsed.version !== 1) {
+    throw new Error(file + ': version must be 1 (got ' + JSON.stringify(parsed.version) + ')')
+  }
+  if (!Array.isArray(parsed.entries)) {
+    throw new Error(file + ': entries must be an array')
+  }
+  return { version: 1, entries: parsed.entries }
 }
 
 function uniqueScans(violations) {
@@ -584,10 +599,55 @@ function selfTest() {
       console.error('test-layers self-test failed: ' + name + ' → ' + JSON.stringify(problems))
     }
   }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-test-layers-'))
+  const writeFixture = (name, content) => {
+    const file = path.join(dir, name)
+    fs.writeFileSync(file, content, 'utf8')
+    return file
+  }
+  try {
+    const expectThrow = (name, fn, fragment) => {
+      try {
+        fn()
+        failures += 1
+        console.error('test-layers self-test failed: ' + name + ' → did not throw')
+      } catch (error) {
+        const message = String(error && error.message ? error.message : error)
+        if (!message.includes(fragment)) {
+          failures += 1
+          console.error(
+            'test-layers self-test failed: ' + name + ' → expected ' + fragment + ' in ' + message,
+          )
+        }
+      }
+    }
+    expectThrow(
+      'missing ledger fails with its path',
+      () => readFixture(path.join(dir, 'missing.json')),
+      'missing.json',
+    )
+    const wrongVersion = writeFixture('wrong-version.json', JSON.stringify({ version: 2, entries: [] }))
+    expectThrow('wrong ledger version fails', () => readFixture(wrongVersion), 'version')
+    const badEntries = writeFixture(
+      'bad-entries.json',
+      JSON.stringify({ version: 1, entries: { owner: 'x' } }),
+    )
+    expectThrow('non-array entries fail', () => readFixture(badEntries), 'entries')
+    const notObject = writeFixture('not-object.json', '[]')
+    expectThrow('non-object ledger fails', () => readFixture(notObject), 'object')
+    const empty = writeFixture('empty.json', JSON.stringify({ version: 1, entries: [] }))
+    const parsed = readFixture(empty)
+    if (parsed.version !== 1 || parsed.entries.length !== 0) {
+      failures += 1
+      console.error('test-layers self-test failed: valid empty ledger did not parse')
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
   if (failures > 0) {
     process.exit(1)
   }
-  console.log('test-layers: self-test ok (' + cases.length + ' cases)')
+  console.log('test-layers: self-test ok (' + (cases.length + 5) + ' cases)')
 }
 
 function main() {
@@ -610,7 +670,13 @@ function main() {
     process.exit(2)
   }
 
-  const existing = readFixture()
+  let existing
+  try {
+    existing = readFixture()
+  } catch (error) {
+    console.error('test-layers: ' + String(error && error.message ? error.message : error))
+    process.exit(1)
+  }
   if (existing.entries.length > 0) {
     console.error(
       'tests/expected-fail.json must have zero entries; found ' +

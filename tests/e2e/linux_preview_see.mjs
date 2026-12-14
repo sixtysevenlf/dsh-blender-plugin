@@ -47,10 +47,33 @@ const tempDir = path.join(workDir, 'tmp')
 const checks = []
 const record = (name, ok, detail) => {
   checks.push({ name, ok: !!ok, detail: detail || '' })
+  if (!ok) process.exitCode = 1
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''))
 }
 
 const CLOSE_TIMEOUT_MS = 15000
+/** Wait for a cleanup/stop promise and return its value, recording a timeout/failure. */
+async function boundedResult(name, task, timeoutMs) {
+  let timer
+  try {
+    const outcome = await Promise.race([
+      Promise.resolve(task).then((value) => ({ kind: 'value', value })),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs)
+      }),
+    ])
+    if (outcome.kind === 'timeout') {
+      record(name, false, 'timed out after ' + String(timeoutMs) + 'ms')
+      return { ok: false, value: undefined }
+    }
+    return { ok: true, value: outcome.value }
+  } catch (error) {
+    record(name, false, String(error && error.message ? error.message : error))
+    return { ok: false, value: undefined }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 /** Wait for a cleanup promise, record a timeout, and never hang the E2E. */
 async function bounded(name, task, timeoutMs) {
   let timer
@@ -75,16 +98,16 @@ async function bounded(name, task, timeoutMs) {
 }
 
 if (process.platform !== 'linux') {
-  console.log('SKIP Linux preview see E2E: Linux only')
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: Linux only (platform=' + process.platform + ')')
+  process.exit(1)
 }
 if (!existsSync(exe)) {
-  console.log('SKIP Linux preview see E2E: no Blender executable at ' + exe)
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: no Blender executable at ' + exe)
+  process.exit(1)
 }
 if (!existsSync(zip)) {
-  console.log('SKIP Linux preview see E2E: add-on zip missing (run npm run build:extension)')
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: add-on zip missing (run npm run build:extension)')
+  process.exit(1)
 }
 
 rmSync(workDir, { recursive: true, force: true })
@@ -268,8 +291,8 @@ record(
   extensionDir,
 )
 if (!existsSync(path.join(extensionDir, '__init__.py'))) {
-  console.log('SKIP Linux preview see E2E: add-on install did not produce ' + extensionDir)
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: add-on install did not produce ' + extensionDir)
+  process.exit(1)
 }
 runBlender([
   '--background',
@@ -352,13 +375,18 @@ const caller = {
 }
 let session = null
 let stopped = false
+let capability = null
+let renderer = ''
+let vendor = ''
+let image = null
+let stats = null
 const startedAt = Date.now()
 try {
   const startResult = await app.start()
   if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const registry = app.sessionRegistry
-  const capability = registry.display()
+  capability = registry.display()
   record(
     'the Linux preview capability is ready with the feature explicitly on',
     capability.ready === true && capability.preview === true,
@@ -408,7 +436,8 @@ try {
     const line = stdout.split(/\n/).find((item) => item.startsWith(name + '='))
     return line ? line.slice(name.length + 1) : ''
   }
-  const renderer = field('DSH_RENDERER')
+  renderer = field('DSH_RENDERER')
+  vendor = field('DSH_VENDOR')
   const softwareGl = /llvmpipe|softpipe|swrast|software/i.test(renderer)
   console.log('DSH_DIAG act=' + JSON.stringify(out))
   record(
@@ -447,8 +476,8 @@ try {
       String(see.text || '').slice(0, 160),
   )
   if (pngs.length !== 1) throw new Error('blender_see returned no PNG')
-  const image = decodePng(pngs[0])
-  const stats = pixelStats(image)
+  image = decodePng(pngs[0])
+  stats = pixelStats(image)
   record(
     'the PNG is a valid decoded frame with a sensible size',
     image.width >= 500 && image.height >= 300,
@@ -465,11 +494,17 @@ try {
     JSON.stringify({ distinct: stats.distinct_approx, min: stats.min, max: stats.max }),
   )
 
-  stopped = true
-  const stop = await registry.stop(caller, String(session.id))
+  const stopOutcome = await boundedResult(
+    'session stop completed',
+    registry.stop(caller, String(session.id)),
+    30000,
+  )
+  const stop = stopOutcome.ok ? stopOutcome.value : { ok: false }
+  if (stopOutcome.ok && stop && stop.ok === true) stopped = true
+  else process.exitCode = 1
   record(
     'stop removes the session',
-    stop.ok === true && stop.stopped === true && registry.getSession(String(session.id)) === null,
+    !!(stop && stop.ok === true && stop.stopped === true && registry.getSession(String(session.id)) === null),
     JSON.stringify(stop),
   )
   const pidGone = await waitFor(() => !processAlive(display.pid), 15000)
@@ -504,44 +539,7 @@ try {
     'before=' + String(before) + ' after=' + String(afterCount),
   )
 
-  const elapsedMs = Date.now() - startedAt
-  console.log(
-    'Linux preview see E2E: ' +
-      String(checks.filter((c) => c.ok).length) +
-      '/' +
-      String(checks.length) +
-      ' checks passed in ' +
-      String(elapsedMs) +
-      'ms',
-  )
-  if (jsonPath) {
-    mkdirSync(path.dirname(jsonPath), { recursive: true })
-    writeFileSync(
-      jsonPath,
-      JSON.stringify(
-        {
-          generatedAt: new Date().toISOString(),
-          platform: process.platform,
-          blender: exe,
-          capability: {
-            hardware_gl: capability.hardware_gl,
-            missing: capability.missing,
-            preview: capability.preview,
-          },
-          renderer,
-          vendor: field('DSH_VENDOR'),
-          session,
-          image: { width: image.width, height: image.height, channels: image.channels },
-          stats,
-          checks,
-          elapsedMs,
-        },
-        null,
-        2,
-      ) + '\n',
-    )
-  }
-  if (checks.some((c) => !c.ok)) process.exitCode = 1
+
 } catch (error) {
   record(
     'the E2E completed without an unexpected error',
@@ -586,5 +584,45 @@ try {
   )
   if (!hostStopped) process.exitCode = 1
   // A failed shutdown must be visible to CI; a successful run exits naturally.
+  if (checks.some((c) => !c.ok)) process.exitCode = 1
+  const elapsedMs = Date.now() - startedAt
+  console.log(
+    'Linux preview see E2E: ' +
+      String(checks.filter((c) => c.ok).length) +
+      '/' +
+      String(checks.length) +
+      ' checks passed in ' +
+      String(elapsedMs) +
+      'ms',
+  )
+  if (jsonPath) {
+    mkdirSync(path.dirname(jsonPath), { recursive: true })
+    writeFileSync(
+      jsonPath,
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          platform: process.platform,
+          blender: exe,
+          capability: capability
+            ? {
+                hardware_gl: capability.hardware_gl,
+                missing: capability.missing,
+                preview: capability.preview,
+              }
+            : null,
+          renderer,
+          vendor,
+          session,
+          image: image ? { width: image.width, height: image.height, channels: image.channels } : null,
+          stats,
+          checks,
+          elapsedMs,
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+  }
   if (process.exitCode) process.exit(process.exitCode)
 }

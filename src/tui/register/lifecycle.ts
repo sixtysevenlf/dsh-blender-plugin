@@ -84,7 +84,7 @@ export function registerSelectionSurface(
       SELECTION_POLL_MS,
       () =>
         selectionTick({
-          port: opts.port,
+          gateway: opts.gateway,
           chips: chips as ChipService,
           notify: notify,
           state: state,
@@ -107,11 +107,11 @@ export function registerStatusSurface(host: TuiContext, opts: TuiHostOptions, ta
       c,
       STATE_POLL_MS,
       async () => {
-        const st = await uiGetJson(opts.port, '/host/state')
+        const st = await uiGetJson(opts.gateway.client, '/host/state')
         // 偶发一次没取到（后端正忙 / 刚重启）不立刻改成「后端未运行」；连续两次才算
         misses = st ? 0 : misses + 1
         if (!st && misses < 2 && last) return
-        const f = footerField(st, opts.holder, opts.port)
+        const f = footerField(st, opts.holder, opts.gateway.endpoint().port)
         const key = f.text + '|' + f.tone + '|' + f.detail
         if (key === last) return
         last = key

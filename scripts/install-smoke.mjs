@@ -22,6 +22,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureBuild } from './ensure-build.mjs'
+import { checkPackFiles, checkVersion, selfTest } from './checks/install-smoke-contract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-install-smoke-'))
@@ -53,7 +54,68 @@ vm.runInNewContext(fs.readFileSync(path.join(pkgRoot, 'lib', 'client.js'), 'utf8
 })
 if (!loadedClient || loadedClient.id !== 'dsh-blender-plugin' || typeof loadedClient.factory !== 'function')
   throw new Error('lib/client.js did not register the dsh-blender-plugin loader entry')
-out('client-vm', loadedClient.id)
+const fakeReact = {
+  createElement: () => null,
+  useState: (value) => [value, () => {}],
+  useEffect: () => {},
+  useRef: (value) => ({ current: value }),
+  useMemo: (fn) => fn(),
+  useCallback: (fn) => fn,
+}
+const materialized = loadedClient.factory((name) => {
+  if (name === 'react') return fakeReact
+  throw new Error('unexpected client require: ' + name)
+})
+if (
+  !materialized ||
+  typeof materialized.apply !== 'function' ||
+  !Array.isArray(materialized.inject) ||
+  !materialized.__selftest ||
+  typeof materialized.__selftest !== 'object'
+)
+  throw new Error('lib/client.js factory did not return apply/inject/__selftest')
+out('client-export', {
+  inject: materialized.inject,
+  selftestKeys: Object.keys(materialized.__selftest).length,
+})
+
+const entry = await import(pathToFileURL(path.join(pkgRoot, 'lib', 'index.js')).href)
+if (
+  !entry ||
+  entry.name !== 'dsh-blender-plugin' ||
+  typeof entry.apply !== 'function' ||
+  !Array.isArray(entry.inject)
+)
+  throw new Error('lib/index.js export shape is incomplete')
+const home = path.join(process.cwd(), 'home')
+fs.mkdirSync(home, { recursive: true })
+process.env.DSH_BLENDER_HOME = home
+const registered = []
+const fakeCtx = {
+  inject: () => ({}),
+  effect: (fn) => {
+    const dispose = fn()
+    return typeof dispose === 'function' ? dispose : () => {}
+  },
+  tools: {
+    register: (tool) => {
+      registered.push(tool)
+      return tool
+    },
+    guard: () => () => {},
+  },
+  logger: { info() {}, warn() {}, error() {}, debug() {} },
+  get: () => undefined,
+}
+entry.apply(fakeCtx, { autoStart: false, tui: false, port: 39877 })
+const registeredNames = registered.map((tool) => tool && tool.name).filter(Boolean)
+if (registeredNames.length === 0)
+  throw new Error('lib/index.js apply registered no tools')
+out('entry-apply', {
+  count: registeredNames.length,
+  first: registeredNames[0],
+  degraded: !entry.Config,
+})
 
 const constants = await import(pathToFileURL(path.join(pkgRoot, 'lib', 'constants.js')).href)
 out('GATEWAY_PATH', constants.GATEWAY_PATH)
@@ -198,11 +260,18 @@ function packMeta(stdout) {
 
 let exitCode = 0
 try {
+  const self = selfTest()
+  if (!self.ok) throw new Error('install-smoke self-test failed: ' + self.errors.join('; '))
   ensureBuild()
   const packDir = path.join(tmp, 'pack')
   fs.mkdirSync(packDir, { recursive: true })
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
   const meta = packMeta(run('npm', ['pack', '--json', '--pack-destination', packDir]))
   const files = meta.files.map((f) => f.path)
+  const tarballVersion = checkVersion(rootPkg.version, meta.version, 'tarball version')
+  if (!tarballVersion.ok) throw new Error(tarballVersion.errors.join('; '))
+  const packCheck = checkPackFiles(files, rootPkg)
+  if (!packCheck.ok) throw new Error('tarball contract failed: ' + packCheck.errors.join('; '))
   console.log(
     'SMOKE pack ' +
       JSON.stringify({
@@ -212,18 +281,6 @@ try {
         size: meta.size,
       }),
   )
-  for (const required of [
-    'lib/index.js',
-    'lib/client.js',
-    'lib/runtime/gateway.js',
-    'lib/runtime/catalog/index.js',
-    'blender/addon/dsh_blender_bridge.zip',
-    'runtime/vision/worker/main.py',
-    'runtime/vision/requirements.lock',
-    'runtime/vision/assets/GPU-DIY.md',
-  ]) {
-    if (!files.includes(required)) throw new Error('tarball missing ' + required)
-  }
   const zips = files.filter((file) => file.endsWith('.zip'))
   if (zips.length !== 1 || zips[0] !== 'blender/addon/dsh_blender_bridge.zip') {
     throw new Error('tarball must ship exactly one extension zip: ' + JSON.stringify(zips))
@@ -249,6 +306,8 @@ try {
   ])
   const installed = path.join(app, 'node_modules', 'dsh-blender-plugin')
   const got = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
+  const installedVersion = checkVersion(meta.version, got.version, 'installed version')
+  if (!installedVersion.ok) throw new Error(installedVersion.errors.join('; '))
   console.log(
     'SMOKE install ' +
       JSON.stringify({ version: got.version, entry: got.main, files: meta.entryCount }),
@@ -258,24 +317,17 @@ try {
     ['runtime/vision/worker/main.py', 'restore runtime/vision/worker sources'],
     ['runtime/vision/requirements.lock', 'restore runtime/vision/requirements.lock'],
     ['runtime/vision/assets/GPU-DIY.md', 'restore runtime/vision/assets/GPU-DIY.md'],
+    [
+      'vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe',
+      'stage the helper first: run npm run gate -- --only win-helper-check (or download the windows-helper artifact in CI)',
+    ],
+    [
+      'vendor/win-hidden-desktop/build.json',
+      'stage the helper first: run npm run gate -- --only win-helper-check (or download the windows-helper artifact in CI)',
+    ],
   ]) {
     if (!fs.existsSync(path.join(installed, rel)))
       throw new Error('installed package is missing ' + rel + ' — ' + fix)
-  }
-  if (
-    fs.existsSync(path.join(ROOT, 'vendor', 'win-hidden-desktop', 'dsh-blender-hidden-desktop.exe'))
-  ) {
-    for (const rel of [
-      'vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe',
-      'vendor/win-hidden-desktop/build.json',
-    ]) {
-      if (!fs.existsSync(path.join(installed, rel)))
-        throw new Error(
-          'installed package is missing ' + rel + ' — run npm run build:win-helper before packing',
-        )
-    }
-  } else {
-    console.log('SMOKE vendor skipped (helper not staged; run npm run build:win-helper)')
   }
 
   if (fs.existsSync(path.join(installed, 'runtime', 'server' + '.mjs')))
@@ -283,6 +335,22 @@ try {
   if (fs.existsSync(path.join(installed, 'runtime', 'catalog.mjs')))
     throw new Error('tarball still ships runtime/catalog.mjs')
   console.log('SMOKE no-runtime-mjs ok')
+
+  const stubRoot = path.join(app, 'node_modules', '@deepseek-ai', 'dsh-tools')
+  if (!fs.existsSync(path.join(stubRoot, 'package.json'))) {
+    fs.mkdirSync(stubRoot, { recursive: true })
+    fs.writeFileSync(
+      path.join(stubRoot, 'package.json'),
+      JSON.stringify({
+        name: '@deepseek-ai/dsh-tools',
+        version: '0.0.0-smoke',
+        type: 'module',
+        main: 'index.js',
+        exports: './index.js',
+      }),
+    )
+    fs.writeFileSync(path.join(stubRoot, 'index.js'), 'export const defineTool = (tool) => tool\n')
+  }
 
   const driver = run(process.execPath, ['--input-type=module', '-e', DRIVER], {
     cwd: app,

@@ -22,6 +22,7 @@ import {
   runHelp,
 } from './presenter.js'
 import { TOOL_ACTION_SETS } from '../action-sets.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 const RENDER_KEYS = [
   'file',
@@ -128,12 +129,12 @@ function failureOf(body: Record<string, unknown>, action: string): unknown {
 }
 
 async function postQueue(
-  port: number,
+  binding: GatewayBinding,
   payload: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   try {
-    return await gatewayPost(port, '/job', payload, timeoutMs)
+    return await gatewayPost(binding.client, '/job', payload, timeoutMs)
   } catch (e: unknown) {
     return {
       ok: false,
@@ -170,13 +171,13 @@ export function submitPayload(args: Record<string, unknown>): Record<string, unk
   return payload
 }
 
-async function tune(port: number, args: Record<string, unknown>): Promise<unknown> {
+async function tune(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
   const op = text(args.op).trim() || 'status'
   const pargs = jsonPayload(args.args)
   let r: Record<string, unknown>
   try {
     r = await gatewayPost(
-      port,
+      binding.client,
       '/perf',
       { op, args: Object.keys(pargs).length ? pargs : undefined },
       T.perf,
@@ -195,7 +196,7 @@ async function tune(port: number, args: Record<string, unknown>): Promise<unknow
   return { text: 'RUN tune ' + op + ' ' + JSON.stringify(r.result ?? r) }
 }
 
-export async function executeRun(port: number, args: Record<string, unknown>): Promise<unknown> {
+export async function executeRun(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
   const action = text(args.action).trim() || (present(args.kind) ? 'submit' : 'list')
   if (action === 'help') return { text: runHelp() }
   if (!TOOL_ACTION_SETS.blender_run.includes(action))
@@ -203,9 +204,9 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
       message: '未知 blender_run action：' + action,
       next_action: '可用：' + TOOL_ACTION_SETS.blender_run.join(' | '),
     })
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
-  if (action === 'tune') return tune(port, args)
+  if (action === 'tune') return tune(binding, args)
 
   if (action === 'submit') {
     const built = submitPayload(args)
@@ -214,14 +215,14 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
         message: built,
         next_action: 'action=help 查看 render/headless 参数',
       })
-    const body = await postQueue(port, built, 60000)
+    const body = await postQueue(binding, built, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatSubmit(body.job as Record<string, unknown>) }
   }
   if (action === 'list') {
     const payload: Record<string, unknown> = { op: 'list' }
     for (const k of ['state', 'kind', 'owner']) if (present(args[k])) payload[k] = args[k]
-    const body = await postQueue(port, payload, 60000)
+    const body = await postQueue(binding, payload, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return {
       text: formatList(
@@ -230,7 +231,7 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     }
   }
   if (action === 'perf') {
-    const body = await postQueue(port, { op: 'perf' }, 60000)
+    const body = await postQueue(binding, { op: 'perf' }, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatPerf((body.perf || {}) as Record<string, unknown>) }
   }
@@ -241,14 +242,14 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     })
   const id = text(args.id)
   if (action === 'status') {
-    const body = await postQueue(port, { op: 'status', id }, 60000)
+    const body = await postQueue(binding, { op: 'status', id }, 60000)
     if (body.ok !== true) return failureOf(body, action)
     return { text: formatJob(body.job as Record<string, unknown>).join(String.fromCharCode(10)) }
   }
   if (action === 'wait') {
     const timeoutMs = Number(args.timeout_ms) || 120000
     const budget = Math.min(600000, Math.max(1000, timeoutMs)) + 30000
-    const body = await postQueue(port, { op: 'wait', id, timeout_ms: timeoutMs }, budget)
+    const body = await postQueue(binding, { op: 'wait', id, timeout_ms: timeoutMs }, budget)
     if (body.ok !== true) return failureOf(body, action)
     return {
       text: formatWait(body.job as Record<string, unknown>, body.waitedMs, body.waitTimedOut),
@@ -256,7 +257,7 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
   }
   if (action === 'collect') {
     const body = await postQueue(
-      port,
+      binding,
       { op: 'collect', id, tail: Number(args.tail) || 4000 },
       60000,
     )
@@ -264,7 +265,7 @@ export async function executeRun(port: number, args: Record<string, unknown>): P
     return { text: formatCollect(body.job as Record<string, unknown>) }
   }
   // cancel
-  const body = await postQueue(port, { op: 'cancel', id }, 60000)
+  const body = await postQueue(binding, { op: 'cancel', id }, 60000)
   if (body.ok !== true) return failureOf(body, action)
   return { text: formatCancel(body) }
 }

@@ -114,6 +114,13 @@
       "fix": "enable the feature in the Gateway configuration and restart it"
     },
     {
+      "code": "GATEWAY_IN_USE",
+      "stage": "config",
+      "http": 409,
+      "retryable": false,
+      "fix": "stop the other DSH host using this port, or set a different DSH_BLENDER_GATEWAY_PORT for this host"
+    },
+    {
       "code": "gateway_closed",
       "stage": "transport",
       "http": 503,

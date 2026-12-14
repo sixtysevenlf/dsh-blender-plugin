@@ -5,7 +5,7 @@ import { uiGetJson } from './gateway.js'
 import type { Json } from './gateway.js'
 import { runHostInstall } from './install.js'
 import type { HostInstallPlan } from './install.js'
-import type { TuiHostOptions } from './types.js'
+import type { TuiGateway, TuiHostOptions } from './types.js'
 
 export const SUBCOMMANDS = [
   { name: 'status', description: 'Blender 通道状态（零 Blender 往返）' },
@@ -93,9 +93,9 @@ export async function blenderCommand(
     .split(/\s+/)
     .filter(Boolean)
   const sub = parts[0] || 'status'
-  const port = opts.port
+  const port = opts.gateway.endpoint().port
   if (sub === 'status') {
-    const st = await uiGetJson(port, '/host/state', signal)
+    const st = await uiGetJson(opts.gateway.client, '/host/state', signal)
     const f = footerField(st, opts.holder, port)
     if (!st || st.ok !== true) return { kind: 'success', text: f.text + NL + f.detail }
     const ch = asRecord(st.channel)
@@ -123,7 +123,7 @@ export async function blenderCommand(
     return { kind: 'success', text: lines.join(NL) }
   }
   if (sub === 'doctor') {
-    const d = await uiGetJson(port, '/doctor', signal, 30000)
+    const d = await uiGetJson(opts.gateway.client, '/doctor', signal, 30000)
     if (!d)
       return {
         kind: 'error',
@@ -132,7 +132,7 @@ export async function blenderCommand(
           String(port) +
           '）· 让模型跑 blender_session action=status',
       }
-    if (parts.includes('--fix')) return await doctorFix(port, d, opts, signal)
+    if (parts.includes('--fix')) return await doctorFix(opts.gateway, d, opts, signal)
     const a = asRecord(d.addon)
     const lines = ['诊断：' + (text(a.kind) || (d.ok ? 'ok' : 'unknown'))]
     if (a.summary) lines.push('结论：' + text(a.summary))
@@ -140,7 +140,7 @@ export async function blenderCommand(
     return { kind: d.ok ? 'success' : 'error', text: lines.join(NL) }
   }
   if (sub === 'jobs') {
-    const j = await uiGetJson(port, '/host/jobs?limit=10', signal)
+    const j = await uiGetJson(opts.gateway.client, '/host/jobs?limit=10', signal)
     if (!j || j.ok !== true)
       return { kind: 'error', text: '取作业列表失败：后端不可达（127.0.0.1:' + String(port) + '）' }
     const jobs = asArray(j.jobs)
@@ -164,7 +164,7 @@ export async function blenderCommand(
     return { kind: 'success', text: lines.join(NL) }
   }
   if (sub === 'presence') {
-    const st = await uiGetJson(port, '/host/state', signal)
+    const st = await uiGetJson(opts.gateway.client, '/host/state', signal)
     if (!st || st.ok !== true)
       return {
         kind: 'error',
@@ -196,7 +196,7 @@ function normalizeInstallPlan(raw: Record<string, unknown>): HostInstallPlan {
 
 /** '/blender doctor --fix': show the shared install plans and run supported one-click ones. */
 async function doctorFix(
-  port: number,
+  gateway: TuiGateway,
   doctor: Json,
   opts: TuiHostOptions,
   signal?: AbortSignal,
@@ -239,7 +239,7 @@ async function doctorFix(
     lines.push('没有可一键安装的前提；按上面的命令安装后重新运行 /blender doctor --fix。')
     return { kind: 'error', text: lines.join(NL) }
   }
-  const after = await uiGetJson(port, '/doctor', signal, 30000)
+  const after = await uiGetJson(gateway.client, '/doctor', signal, 30000)
   const vg = asRecord(asRecord(after).virtualGui)
   const ready = asRecord(vg).ready === true
   const stillMissing = asArray(asRecord(vg).missing).map((value) => text(value))

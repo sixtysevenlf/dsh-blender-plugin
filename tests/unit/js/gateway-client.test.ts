@@ -133,6 +133,25 @@ describe('gateway-client NDJSON and bytes', () => {
     }
   })
 
+  it('cancels the stream reader when a malformed line arrives early', async () => {
+    let cancelled = false
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('not-json\n'))
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+    const client = clientWith(async () => new Response(stream, { status: 200 }))
+    const result = await client.requestNdjson(
+      { method: 'POST', path: '/stream', body: {} },
+      () => {},
+    )
+    expect(result.ok).toBe(false)
+    expect(cancelled).toBe(true)
+  })
+
   it('returns a Failure for a non-2xx NDJSON response', async () => {
     const client = clientWith(
       async () => new Response('{"error":"leased","hint":"等租约"}', { status: 409 }),

@@ -1,72 +1,84 @@
 /**
- * Reload reuse: a new plugin load must adopt the Gateway its previous load
- * started. The owner hostId is stable across processes, so the second load is
- * not mistaken for another DSH host (which would fail closed with GATEWAY_IN_USE).
+ * Host ownership across reloads: a Gateway left by the same DSH host is adopted
+ * (not killed or duplicated), while another host's Gateway fails closed with
+ * GATEWAY_IN_USE. Uses createSupervisor's injectable boundary only.
  */
-import { afterAll, describe, expect, it } from 'vitest'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createSupervisor } from '../../../src/supervisor.js'
+import type { GatewayChild, SupervisorDeps } from '../../../src/supervisor.js'
 import { hostIdentity } from '../../../src/host/backend/host-id.js'
-import { killChildHandle, spawnChild } from '../../../src/host/backend/spawn.js'
-import { supervisorFor } from '../../../src/host/supervisor-wiring.js'
-import { freePort } from '../../helpers/backend'
+import { resetGatewayRestartBudget } from '../../../src/host/backend/restart.js'
 
-const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-owner-reload-'))
-const previousWorkDir = process.env.DSH_BLENDER_WORKDIR
-let usedPort = 0
+const PORT = 47191
 
-async function health(port: number): Promise<Record<string, unknown> | null> {
-  try {
-    const response = await fetch('http://127.0.0.1:' + String(port) + '/health')
-    return response.ok ? ((await response.json()) as Record<string, unknown>) : null
-  } catch {
-    return null
+function child(): GatewayChild {
+  return {
+    pid: 5151,
+    exitCode: null,
+    signalCode: null,
+    kill: () => true,
+    once: () => ({}) as never,
   }
 }
 
-async function waitUntil<T>(fn: () => Promise<T | null>, timeoutMs: number): Promise<T | null> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = await fn().catch(() => null)
-    if (value) return value
-    await new Promise((resolve) => setTimeout(resolve, 150))
+function deps(health: Record<string, unknown> | null, spawns: { count: number }): SupervisorDeps {
+  return {
+    port: PORT,
+    spawnGateway: () => {
+      spawns.count += 1
+      return child()
+    },
+    probePort: async () => 'listening',
+    healthProbe: async () => health,
+    hostId: () => hostIdentity(),
+    killTree: async () => {},
+    now: () => 0,
+    setTimeout: (handler) => {
+      handler()
+      return 0 as unknown as ReturnType<typeof setTimeout>
+    },
+    clearTimeout: () => {},
   }
-  return null
 }
-
-afterAll(async () => {
-  if (usedPort > 0) await supervisorFor(usedPort).stop()
-  killChildHandle()
-  if (previousWorkDir === undefined) delete process.env.DSH_BLENDER_WORKDIR
-  else process.env.DSH_BLENDER_WORKDIR = previousWorkDir
-  try {
-    fs.rmSync(workDir, { recursive: true, force: true })
-  } catch {
-    /* best effort */
-  }
-})
 
 describe('Gateway owner identity across plugin reloads', () => {
-  it('reuses the Gateway started by a previous plugin load instead of failing closed', async () => {
-    process.env.DSH_BLENDER_WORKDIR = workDir
-    const port = await freePort()
-    usedPort = port
-    spawnChild(port)
-    const up = await waitUntil(() => health(port), 15000)
-    expect(up?.ok).toBe(true)
-    const gateway = up?.gateway as Record<string, unknown>
-    expect(gateway.hostId).toBe(hostIdentity())
+  afterEach(() => resetGatewayRestartBudget())
 
-    // Two supervisor instances model two plugin loads in one DSH host process.
-    const supervisor = supervisorFor(port)
-    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
-    expect(supervisor.lastFailure()).toBeNull()
-    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
+  it('adopts the Gateway started by the same host across two supervisor instances', async () => {
+    const spawns = { count: 0 }
+    const health = { ok: true, gateway: { hostId: hostIdentity(), pid: 5151 } }
+    const first = createSupervisor(deps(health, spawns))
+    const second = createSupervisor(deps(health, spawns))
+    expect(await first.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(await second.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(spawns.count).toBe(0)
+    expect(first.lastFailure()).toBeNull()
+    expect(second.lastFailure()).toBeNull()
+    await first.stop()
+    await second.stop()
+  })
 
-    killChildHandle()
-    expect(await waitUntil(async () => ((await health(port)) === null ? true : null), 10000)).toBe(
-      true,
-    )
-  }, 30000)
+  it('adopts a legacy Gateway without an owner hostId', async () => {
+    const spawns = { count: 0 }
+    const supervisor = createSupervisor(deps({ ok: true }, spawns))
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(spawns.count).toBe(0)
+    await supervisor.stop()
+  })
+
+  it('fails closed with GATEWAY_IN_USE for another host', async () => {
+    const spawns = { count: 0 }
+    const health = { ok: true, gateway: { hostId: 'other-host', pid: 9000 } }
+    const supervisor = createSupervisor(deps(health, spawns))
+    const result = await supervisor.ensureReady()
+    expect(result.ok).toBe(false)
+    expect(result.failure).toMatchObject({
+      code: 'GATEWAY_IN_USE',
+      stage: 'config',
+      evidence: { port: PORT },
+    })
+    expect(supervisor.lastFailure()?.code).toBe('GATEWAY_IN_USE')
+    expect(spawns.count).toBe(0)
+    await supervisor.stop()
+  })
 })

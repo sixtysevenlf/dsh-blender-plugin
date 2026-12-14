@@ -46,10 +46,12 @@ Run: `npm run test:integration`.
 ## Install smoke
 
 `scripts/install-smoke.mjs` packs the allowlisted tarball, installs it offline into a temp prefix,
-loads the entry, vm-loads `lib/client.js`, boots the packaged Gateway with the repo's
-`tests/helpers/fake-ws-addon.mjs` (a dev helper, never shipped), and checks the add-on zip, vision
-worker, `requirements.lock`, `GPU-DIY.md`, and the Windows helper when present. Missing assets fail
-with the path and the build command to run.
+imports the installed entry (`lib/index.js`) and exercises its export/register path, materializes
+the installed `lib/client.js` factory in a vm and asserts `apply`/`inject`/`__selftest`, boots the
+packaged Gateway with the repo's `tests/helpers/fake-ws-addon.mjs` (a dev helper, never shipped),
+and checks the allowlist plus the add-on zip, vision worker, `requirements.lock`, `GPU-DIY.md`, and
+the staged Windows helper. Missing assets fail with the path and the build command to run; the
+helper is required (stage it with `npm run gate -- --only win-helper-check` or the CI artifact).
 
 Run: `npm run smoke:install`; gate row `smoke-install` runs it on Ubuntu and Windows.
 
@@ -80,7 +82,9 @@ GUI + backend: `DSH_BLENDER_EXE=/path/to/blender npm run test:e2e:gui`
 
 ## Expected-fail ledger
 
-`tests/expected-fail.json` is `{"version":1,"entries":[]}` and stays empty.
+`tests/expected-fail.json` is `{"version":1,"entries":[]}` and stays empty. The checker reads the
+file strictly: missing files, non-object JSON, a version other than 1, or non-array entries exit
+non-zero with the path/field instead of being normalized to an empty ledger.
 
 `node scripts/checks/test-layers.mjs --check` exits non-zero on every layer violation; there is no
 entry that can suppress it. `--write` records a local diagnostic snapshot only, and a tree with

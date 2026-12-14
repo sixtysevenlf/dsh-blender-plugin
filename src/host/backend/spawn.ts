@@ -8,8 +8,6 @@ import { GATEWAY_PATH } from '../../constants.js'
 import { winKillPids } from '#shared/platform/win-proc.js'
 import { hostIdentity } from './host-id.js'
 
-let child: ChildProcess | null = null
-
 function openGatewayLog(): number | null {
   try {
     return openSync(gatewayLogPath(), 'a')
@@ -25,11 +23,6 @@ export function gatewayLogPath(): string {
     : path.join(os.tmpdir(), 'dsh-blender-gateway')
   mkdirSync(dir, { recursive: true })
   return path.join(dir, 'gateway-host.log')
-}
-
-/** 子进程是否真的还活着：被信号杀掉时 exitCode 仍为 null、只有 signalCode 有值 */
-export function childAlive(): boolean {
-  return !!(child && child.exitCode === null && child.signalCode === null && child.pid)
 }
 
 export function spawnGatewayChild(port: number): ChildProcess {
@@ -54,29 +47,18 @@ export function spawnGatewayChild(port: number): ChildProcess {
       /* the child keeps its inherited handle */
     }
   }
-  child = spawned
   // ★ 必须挂监听：spawn 的失败（EPERM / EACCES / ENOENT）是**异步 'error' 事件**。
   //   没有监听时它会冒到宿主的 uncaughtException —— 现场（#51）表现为 dsh-desktop-host 每 15 s
   //   整个被打死一次（看护间隔 ENSURE_INTERVAL_MS 一到就重试），并且残留后端占着端口。
   //   有监听则只降级为"后端不可用"，宿主照常跑。
   spawned.on('error', (err: Error) => {
-    if (child === spawned) child = null
     try {
       console.error('[dsh-blender] Gateway 子进程启动失败（已降级，宿主不受影响）：' + err.message)
     } catch {
       /* 日志失败不影响主流程 */
     }
   })
-  spawned.on('exit', () => {
-    if (child === spawned) child = null
-  })
   return spawned
-}
-
-/** Spawn the Gateway parent and keep the historical string receipt. */
-export function spawnChild(port: number): string {
-  const spawned = spawnGatewayChild(port)
-  return 'spawned pid=' + String(spawned.pid)
 }
 
 /** Minimal handle needed to stop a Gateway tree and wait for its exit. */
@@ -115,34 +97,4 @@ export async function killGatewayTree(child: KillableGateway): Promise<void> {
   signalPid(pid, 'SIGTERM')
   await exited
   if (child.exitCode === null && child.signalCode === null) signalPid(pid, 'SIGKILL')
-}
-
-/** stale-handle 分支：句柄在、端口不通 → 按平台停掉不可信的旧句柄并返回其 pid。 */
-export function killStaleChild(): number | null {
-  const stalePid = child?.pid
-  if (!stalePid) return null
-  try {
-    if (process.platform === 'win32') winKillPids([stalePid])
-    else process.kill(stalePid, 'SIGTERM')
-  } catch {
-    /* 已经没了 */
-  }
-  child = null
-  return stalePid
-}
-
-export function getChild(): ChildProcess | null {
-  return child
-}
-
-/** 杀掉并清空当前子进程句柄；返回是否原本有句柄（调用方据此写回执）。 */
-export function killChildHandle(): boolean {
-  if (!child) return false
-  try {
-    child.kill()
-  } catch {
-    /* 已经退出 */
-  }
-  child = null
-  return true
 }

@@ -7,7 +7,7 @@
  * abort handling and Result/Failure decoding in one place. External model
  * downloads are not Gateway HTTP and stay in the DNN download module.
  */
-import { ABORT_HINT, HOLDER, baseUrlForPort } from '../constants.js'
+import { ABORT_HINT, HOLDER } from '../constants.js'
 import { asRecord, isRecord } from '../contracts/dynamic.js'
 import { callerHeaders, execSignal } from '../contracts/exec-context.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
@@ -200,13 +200,27 @@ async function emitNdjson<T>(
     buffer = lines.pop() || ''
     for (const line of lines) {
       const failure = emitLine(line)
-      if (failure) return { ok: false, failure }
+      if (failure) {
+        try {
+          await reader.cancel()
+        } catch {
+          /* the malformed line is the reported failure */
+        }
+        return { ok: false, failure }
+      }
     }
   }
   if (received === 0) return { ok: false, failure: emptyBodyFailure() }
   buffer += decoder.decode()
   const failure = emitLine(buffer)
-  if (failure) return { ok: false, failure }
+  if (failure) {
+    try {
+      await reader.cancel()
+    } catch {
+      /* the malformed line is the reported failure */
+    }
+    return { ok: false, failure }
+  }
   return { ok: true, value: undefined }
 }
 
@@ -323,22 +337,6 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   return { health, requestJson, requestNdjson, requestBytes }
 }
 
-const clients = new Map<number, GatewayClient>()
-
-/** One client per port; all host-side callers share the instance. */
-export function clientFor(port: number): GatewayClient {
-  const existing = clients.get(port)
-  if (existing) return existing
-  const client = createGatewayClient({ baseUrl: baseUrlForPort(port) })
-  clients.set(port, client)
-  return client
-}
-
-/** Test seam: drop cached clients. */
-export function resetClientsForTest(): void {
-  clients.clear()
-}
-
 /**
  * Body view for the model-text path: a successful JSON body, or the decoded
  * Failure shaped as a body record so the existing text projection (leasedText /
@@ -350,18 +348,18 @@ function bodyView(result: GatewayResult<unknown>): Record<string, unknown> {
 }
 
 export async function gatewayJson(
-  port: number,
+  client: GatewayClient,
   path: string,
   timeoutMs?: number,
 ): Promise<Record<string, unknown>> {
-  return bodyView(await clientFor(port).requestJson({ method: 'GET', path, timeoutMs }))
+  return bodyView(await client.requestJson({ method: 'GET', path, timeoutMs }))
 }
 
 export async function gatewayPost(
-  port: number,
+  client: GatewayClient,
   path: string,
   body: unknown,
   timeoutMs?: number,
 ): Promise<Record<string, unknown>> {
-  return bodyView(await clientFor(port).requestJson({ method: 'POST', path, body, timeoutMs }))
+  return bodyView(await client.requestJson({ method: 'POST', path, body, timeoutMs }))
 }

@@ -4,6 +4,7 @@ import type { GatewayChild, SupervisorDeps, Timer } from '../../../src/superviso
 import {
   GATEWAY_RESTART_LIMIT,
   canRestartGateway,
+  gatewayRestartState,
   noteGatewayRestartFailure,
   resetGatewayRestartBudget,
 } from '../../../src/host/backend/restart.js'
@@ -270,6 +271,46 @@ describe('HostGatewaySupervisor', () => {
     expect(spawns).toBe(2)
   })
 
+  it('does not reset the restart budget on a normal tool ensure success', async () => {
+    resetGatewayRestartBudget()
+    noteGatewayRestartFailure(0)
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => ({ ok: true }),
+      }),
+    )
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: true })
+    expect(gatewayRestartState().failures).toBe(1)
+    await supervisor.stop()
+  })
+
+  it('adopts a recovered health endpoint instead of killing the owned child at the retry point', async () => {
+    let healthCalls = 0
+    let spawns = 0
+    let killed = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'free',
+        healthProbe: async () => {
+          healthCalls += 1
+          return healthCalls >= 7 ? { ok: true, gateway: { hostId: SELF_HOST } } : null
+        },
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+        killTree: async () => {
+          killed += 1
+        },
+      }),
+    )
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: false })
+    expect(spawns).toBe(1)
+    expect(killed).toBe(0)
+    await supervisor.stop()
+  })
+
   it('cleans up the owned child before returning when the restart budget is exhausted', async () => {
     const NOW = 10_000_000
     const clock = makeClock()
@@ -312,6 +353,65 @@ describe('HostGatewaySupervisor', () => {
     expect(spawns).toBe(1)
   })
 
+
+  it('does not spawn after stop when stop lands during a delayed probe', async () => {
+    let resolveProbe: (value: 'free' | 'listening') => void = () => {}
+    const probe = new Promise<'free' | 'listening'>((resolve) => {
+      resolveProbe = resolve
+    })
+    let spawns = 0
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: () => probe,
+        spawnGateway: () => {
+          spawns += 1
+          return fakeChild()
+        },
+      }),
+    )
+
+    const ensure = supervisor.ensureReady()
+    await new Promise((resolve) => setImmediate(resolve))
+    const stopping = supervisor.stop()
+    resolveProbe('free')
+    await stopping
+    const result = await ensure
+
+    expect(spawns).toBe(0)
+    expect(result.ok).toBe(false)
+  })
+
+  it('waits for an in-flight watchdog probe before stop resolves', async () => {
+    let resolveHealth: (value: Record<string, unknown> | null) => void = () => {}
+    const health = new Promise<Record<string, unknown> | null>((resolve) => {
+      resolveHealth = resolve
+    })
+    let probing = false
+    const clock = makeClock()
+    const supervisor = createSupervisor(
+      makeDeps({
+        probePort: async () => 'listening',
+        healthProbe: async () => (probing ? health : { ok: true }),
+        setTimeout: clock.setTimeout,
+        clearTimeout: clock.clearTimeout,
+      }),
+    )
+    await supervisor.ensureReady()
+    probing = true
+    await clock.fire(15000)
+
+    let settled = false
+    const stopping = supervisor.stop().then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(false)
+
+    resolveHealth(null)
+    await stopping
+    expect(settled).toBe(true)
+  })
+
   it('stops and waits for the owned child on uninstall', async () => {
     const order: string[] = []
     const clock = makeClock()
@@ -327,21 +427,34 @@ describe('HostGatewaySupervisor', () => {
         },
         killTree: async () => {
           order.push('kill')
-          queueMicrotask(() => {
+          // Delayed exit: stop() must wait for it, not resolve right after killTree returns.
+          setTimeout(() => {
             child.exitCode = 0
             child.emitExit()
             order.push('exit')
-          })
+          }, 30)
         },
-        setTimeout: clock.setTimeout,
-        clearTimeout: clock.clearTimeout,
+        setTimeout: (handler, ms) =>
+          ms >= 15000 ? clock.setTimeout(handler, ms) : setTimeout(handler, ms),
+        clearTimeout: (timer) => {
+          if (timer === undefined) return
+          clock.clearTimeout(timer)
+          clearTimeout(timer)
+        },
       }),
     )
 
     await supervisor.ensureReady()
     expect(clock.pending(15000)).toBe(1)
-    await supervisor.stop()
-    order.push('stopped')
+    let settled = false
+    const stopping = supervisor.stop().then(() => {
+      settled = true
+      order.push('stopped')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(settled).toBe(false)
+    expect(order).toEqual(['kill'])
+    await stopping
 
     expect(order).toEqual(['kill', 'exit', 'stopped'])
     expect(clock.pending(15000)).toBe(0)

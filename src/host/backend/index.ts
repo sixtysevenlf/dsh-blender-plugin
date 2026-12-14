@@ -5,7 +5,6 @@ import path from 'node:path'
 import { HERE } from '../../constants.js'
 import { asRecord } from '../../contracts/dynamic.js'
 
-export { childAlive, getChild, killChildHandle, spawnChild } from './spawn.js'
 export { killBackendByCmd } from './process-scan.js'
 
 /**

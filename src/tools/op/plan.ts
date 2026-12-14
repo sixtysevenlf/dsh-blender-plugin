@@ -9,6 +9,7 @@ import { toolError } from '../errors.js'
 import { finishPlanResponse } from './plan-response.js'
 import { isHostLocalOp } from './read-only.js'
 import { isSessionRead } from './session-read.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
  * Build the /plan body. Session-read ops (animation_report/help) must not
@@ -36,11 +37,11 @@ export function planRequestBody(
 
 export async function executePlan(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   argsIn: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const op = text(argsIn.op) || 'status'
   const payload = jsonPayload(argsIn.args)
@@ -56,7 +57,7 @@ export async function executePlan(
     })
   if (op === 'report' && argsIn.path) payload.path = text(argsIn.path)
   const body = planRequestBody(op, argsIn, payload, routed)
-  const r = await gatewayPost(port, '/plan', body, T.plan)
+  const r = await gatewayPost(binding.client, '/plan', body, T.plan)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

@@ -5,13 +5,14 @@ import { gatewayPost } from '../../gateway-client/index.js'
 import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export async function executeOpt(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const op = text(args.op) || 'analyze'
   const oargs = jsonPayload(args.args)
@@ -22,7 +23,7 @@ export async function executeOpt(
   }
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId
-  const r = await gatewayPost(port, '/opt', body, T.opt)
+  const r = await gatewayPost(binding.client, '/opt', body, T.opt)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

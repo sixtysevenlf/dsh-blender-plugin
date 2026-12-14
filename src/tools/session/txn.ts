@@ -6,10 +6,11 @@ import { leasedText } from '../../gateway-client/payload.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import { toolError } from '../errors.js'
 import { formatTxn } from './txn-response.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
-export async function executeTxn(port: number, args: Record<string, unknown>): Promise<unknown> {
+export async function executeTxn(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
   const unavailable = await ensureGateway(
-    port,
+    binding,
     'backend_unreachable',
     '先让用户打开 Blender 并连接（blender_session action=attach），再重试。',
   )
@@ -19,7 +20,7 @@ export async function executeTxn(port: number, args: Record<string, unknown>): P
   const body: Record<string, unknown> = { op: op, args: a, write_scope: 'exclusive' }
   const sessionId = text(args.session_id).trim()
   if (sessionId) body.sessionId = sessionId
-  const r = await gatewayPost(port, '/txn', body, T.txn)
+  const r = await gatewayPost(binding.client, '/txn', body, T.txn)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)

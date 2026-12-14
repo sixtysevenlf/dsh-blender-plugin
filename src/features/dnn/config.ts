@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
-import { clientFor } from '../../gateway-client/index.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 import {
   dnnDownloadStatus,
   downloadDnnPins,
@@ -74,11 +74,10 @@ interface RpcSuccess<T = unknown> {
 
 export interface DnnRpcDeps {
   home?: string
-  port?: number
   env?: NodeJS.ProcessEnv
   now?: () => number
   /** Test seam: fetch /doctor (may throw when the Gateway is unreachable). */
-  fetchDoctor?: (port: number) => Promise<Record<string, unknown> | null>
+  fetchDoctor?: (binding: GatewayBinding) => Promise<Record<string, unknown> | null>
   /** Test seam: replace the pinned downloader. */
   download?: (ids: readonly string[], options: { home: string }) => Promise<DownloadOutcome>
   /** Test seam: replace the one-shot probe process. */
@@ -277,8 +276,10 @@ export function dnnEnvLock(env: NodeJS.ProcessEnv): DnnEnvLock {
   return { lock: null, value: null, invalid: raw }
 }
 
-async function defaultFetchDoctor(port: number): Promise<Record<string, unknown> | null> {
-  const result = await clientFor(port).requestJson<Record<string, unknown>>({
+async function defaultFetchDoctor(
+  binding: GatewayBinding,
+): Promise<Record<string, unknown> | null> {
+  const result = await binding.client.requestJson<Record<string, unknown>>({
     method: 'GET',
     path: '/doctor',
     timeoutMs: DOCTOR_TIMEOUT_MS,
@@ -299,10 +300,10 @@ export interface DoctorView {
   featureSource: string | null
 }
 
-async function fetchDoctorView(port: number, deps: DnnRpcDeps): Promise<DoctorView> {
+async function fetchDoctorView(binding: GatewayBinding, deps: DnnRpcDeps): Promise<DoctorView> {
   const fetchDoctor = deps.fetchDoctor ?? defaultFetchDoctor
   try {
-    const doctor = await fetchDoctor(port)
+    const doctor = await fetchDoctor(binding)
     if (!doctor) return { reachable: true, dnn: null, featureSource: null }
     // The Gateway serves visionDoctorView() as /doctor.vision, so the DNN block is
     // normally nested at vision.dnn. Accept a future top-level dnn too, preferring
@@ -425,10 +426,10 @@ interface ApplyResult {
 
 async function reconcileAndReport(
   revision: number,
-  port: number,
+  binding: GatewayBinding,
   deps: DnnRpcDeps,
 ): Promise<RpcSuccess<ApplyResult> | RpcFailure> {
-  const view = await fetchDoctorView(port, deps)
+  const view = await fetchDoctorView(binding, deps)
   if (!view.reachable) {
     return failure('gateway_unreachable', 'Gateway 未运行；配置已保存，下次启动生效', {
       applied: false,
@@ -482,7 +483,7 @@ function normalizeApplyCandidate(
 
 async function opApply(
   body: Record<string, unknown>,
-  port: number,
+  binding: GatewayBinding,
   deps: DnnRpcDeps,
 ): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
@@ -491,7 +492,7 @@ async function opApply(
   const values = normalized.values
   const env = deps.env ?? process.env
   const localLock = dnnEnvLock(env).lock
-  const beforeView = await fetchDoctorView(port, deps)
+  const beforeView = await fetchDoctorView(binding, deps)
   const locked = localLock !== null || doctorReportsEnvLock(beforeView)
   if (locked) {
     const effective =
@@ -518,17 +519,17 @@ async function opApply(
       error instanceof Error ? error.message : String(error),
     )
   }
-  return await reconcileAndReport(written.revision, port, deps)
+  return await reconcileAndReport(written.revision, binding, deps)
 }
 
 async function opStatus(
   body: Record<string, unknown>,
-  port: number,
+  binding: GatewayBinding,
   deps: DnnRpcDeps,
 ): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
   const env = deps.env ?? process.env
-  const view = await fetchDoctorView(port, deps)
+  const view = await fetchDoctorView(binding, deps)
   const state = readRuntimeState(home)
   const snapshot = readRuntimeSnapshot(home)
   const config = configView(view, state)
@@ -593,9 +594,9 @@ async function opStatus(
   }
 }
 
-async function opCancelPending(port: number, deps: DnnRpcDeps): Promise<unknown> {
+async function opCancelPending(binding: GatewayBinding, deps: DnnRpcDeps): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
-  const view = await fetchDoctorView(port, deps)
+  const view = await fetchDoctorView(binding, deps)
   if (!view.reachable) {
     return failure('gateway_unreachable', 'Gateway 未运行，无法读取当前生效配置', {
       savedForNextStart: false,
@@ -618,12 +619,12 @@ async function opCancelPending(port: number, deps: DnnRpcDeps): Promise<unknown>
       error instanceof Error ? error.message : String(error),
     )
   }
-  return await reconcileAndReport(written.revision, port, deps)
+  return await reconcileAndReport(written.revision, binding, deps)
 }
 
-async function opRollback(port: number, deps: DnnRpcDeps): Promise<unknown> {
+async function opRollback(binding: GatewayBinding, deps: DnnRpcDeps): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
-  const view = await fetchDoctorView(port, deps)
+  const view = await fetchDoctorView(binding, deps)
   if (!view.reachable) {
     return failure('gateway_unreachable', 'Gateway 未运行，无法读取上一版配置', {
       savedForNextStart: false,
@@ -644,7 +645,7 @@ async function opRollback(port: number, deps: DnnRpcDeps): Promise<unknown> {
       error instanceof Error ? error.message : String(error),
     )
   }
-  return await reconcileAndReport(written.revision, port, deps)
+  return await reconcileAndReport(written.revision, binding, deps)
 }
 
 async function opDownload(body: Record<string, unknown>, deps: DnnRpcDeps): Promise<unknown> {
@@ -668,10 +669,10 @@ async function opDownload(body: Record<string, unknown>, deps: DnnRpcDeps): Prom
   return { ok: true, value: { ...outcome, status: dnnDownloadStatus() } }
 }
 
-async function opProbe(body: Record<string, unknown>, deps: DnnRpcDeps): Promise<unknown> {
+async function opProbe(binding: GatewayBinding, body: Record<string, unknown>, deps: DnnRpcDeps): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
   const env = deps.env ?? process.env
-  const view = await fetchDoctorView(portOf(deps), deps)
+  const view = await fetchDoctorView(binding, deps)
   const localEnv = dnnEnvLock(env)
   const envLocked = localEnv.lock !== null || (view.dnn !== null && view.dnn.envLocked === true)
   const runProbe = deps.probe ?? probeDnn
@@ -687,28 +688,23 @@ async function opProbe(body: Record<string, unknown>, deps: DnnRpcDeps): Promise
   return { ok: true, value: result }
 }
 
-function portOf(deps: DnnRpcDeps): number {
-  return typeof deps.port === 'number' ? deps.port : 39877
-}
-
 /** RPC handler for the owner-only `dnn` endpoint (exported for unit tests). */
 export async function handleDnnRpc(
   payload: unknown,
   peer: unknown,
-  port: number,
+  binding: GatewayBinding,
   deps: DnnRpcDeps = {},
 ): Promise<unknown> {
   if (!ownerPeer(peer))
     return failure('forbidden', 'DNN configuration is controlled by the human owner')
   const body = asRecord(payload)
   const op = text(body.op) || 'status'
-  const effectiveDeps: DnnRpcDeps = { ...deps, port }
-  if (op === 'status') return await opStatus(body, port, effectiveDeps)
-  if (op === 'apply') return await opApply(body, port, effectiveDeps)
+  if (op === 'status') return await opStatus(body, binding, deps)
+  if (op === 'apply') return await opApply(body, binding, deps)
   if (op === 'cancel-pending' || op === 'cancel_pending')
-    return await opCancelPending(port, effectiveDeps)
-  if (op === 'rollback') return await opRollback(port, effectiveDeps)
-  if (op === 'download') return await opDownload(body, effectiveDeps)
-  if (op === 'probe') return await opProbe(body, effectiveDeps)
+    return await opCancelPending(binding, deps)
+  if (op === 'rollback') return await opRollback(binding, deps)
+  if (op === 'download') return await opDownload(body, deps)
+  if (op === 'probe') return await opProbe(binding, body, deps)
   return failure('not_found', 'unknown dnn op: ' + op)
 }

@@ -1,11 +1,17 @@
 import type { Json } from './gateway.js'
+import type { GatewayClient } from '../gateway-client/index.js'
 
 export type { Json }
 
 import type { HostInstallPlan, HostInstallResult } from './install.js'
 
+export interface TuiGateway {
+  readonly client: GatewayClient
+  endpoint(): { port: number; baseUrl: string }
+}
+
 export interface TuiHostOptions {
-  port: number
+  gateway: TuiGateway
   /** 本插件的写租约 holder（页脚区分「本会话持有 / 别的会话持有」） */
   holder: string
   /** Test seam for the doctor --fix one-click install; production uses runHostInstall. */

@@ -838,6 +838,22 @@ export function checkRelease(workflow) {
           ': verify must run the smoke-install gate row, not npm run smoke:install directly',
       )
     }
+    if (!verify.needs.includes('windows-helper')) {
+      errors.push(workflow.file + ': verify must need windows-helper before running smoke-install')
+    }
+    const helperDownload = verify.steps.find(
+      (step) =>
+        step.uses &&
+        step.uses.startsWith('actions/download-artifact@') &&
+        String(step.with.name) === 'win-hidden-desktop' &&
+        String(step.with.path).replace(/\/$/, '') === 'vendor/win-hidden-desktop',
+    )
+    if (!helperDownload) {
+      errors.push(
+        workflow.file +
+          ': verify must download the windows-helper artifact into vendor/win-hidden-desktop',
+      )
+    }
   }
   for (const name of ['windows-helper', 'package']) {
     const job = jobs.get(name)
@@ -1061,12 +1077,19 @@ permissions:
   contents: read
 jobs:
   verify:
+    needs:
+      - windows-helper
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: ${CHECKOUT}
         with:
           persist-credentials: false
+      - name: Download the Windows hidden-desktop helper
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-hidden-desktop
+          path: vendor/win-hidden-desktop
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
       - name: Gate

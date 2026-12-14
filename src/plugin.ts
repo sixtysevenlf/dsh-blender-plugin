@@ -9,6 +9,7 @@ import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
 import { asRecord } from './contracts/dynamic.js'
 import { resolveHttpPort } from './host/backend/index.js'
+import { gatewayBindingFor } from './host/supervisor-wiring.js'
 import { registerSchemaDiagnostic } from './tools/schema-diagnostic.js'
 import { registerLifecycle } from './plugin-lifecycle.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
@@ -181,13 +182,14 @@ export function apply(ctx: HostContext, config: Config): void {
   // 3.7：模型目录缺失时放一份中英双语 GPU-DIY 快捷说明；已存在则绝不覆盖。
   // 失败只影响可发现性，不阻断插件激活；home 不可写时跳过写盘。
   if (homeLayout.ok) ensureGpuDiyAsset()
-  registerVirtualGuiPermissionRpc(ctx, port)
+  const binding = gatewayBindingFor(port)
+  registerVirtualGuiPermissionRpc(ctx, binding)
 
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
   // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。
-  registerTuiSurface(ctx, port, cfgIn)
-  registerLifecycle(ctx, port, autoStart)
-  registerToolSurface(ctx, port)
+  registerTuiSurface(ctx, binding, cfgIn)
+  registerLifecycle(ctx, binding, autoStart)
+  registerToolSurface(ctx, binding)
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

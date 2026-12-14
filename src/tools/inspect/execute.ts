@@ -13,6 +13,7 @@ import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
 import { formatCommandResult, formatHelp, rowsOf, type CommandRow } from './presenter.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 interface WrongToolTarget {
   tool: string
@@ -116,16 +117,16 @@ function didYouMean(name: string, rows: CommandRow[]): string[] {
 }
 
 async function fetchRows(
-  port: number,
+  binding: GatewayBinding,
 ): Promise<{ ok: true; body: Record<string, unknown> } | ToolFailure> {
   let body: Record<string, unknown>
   try {
-    body = await gatewayJson(port, '/commands', 45000)
+    body = await gatewayJson(binding.client, '/commands', 45000)
   } catch (e: unknown) {
     return toolError('addon_unreachable', {
       message: 'INSPECT help 失败 · ' + text(e instanceof Error ? e.message : e),
       next_action:
-        '先切回 Blender N 面板点 Connect（addon 主动连 Gateway 39877）；再 blender_session action=doctor',
+        '先切回 Blender N 面板点 Connect（addon 主动连 Gateway ' + String(binding.endpoint().port) + '）；再 blender_session action=doctor',
     })
   }
   if (body.ok === false && !Array.isArray(body.commands))
@@ -138,21 +139,21 @@ async function fetchRows(
 }
 
 export async function executeInspect(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  const unavailable = await ensureGateway(port, 'gateway_unreachable')
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const command = text(args.command).trim() || 'help'
   if (command === 'help') {
-    const got = await fetchRows(port)
+    const got = await fetchRows(binding)
     if (!('ok' in got)) return got
     const rows = rowsOf(got.body)
     return { text: formatHelp(rows, got.body.scene, got.body.file) }
   }
   const target = WRONG_TOOL[command]
   if (target) return wrongTool(command, target)
-  const got = await fetchRows(port)
+  const got = await fetchRows(binding)
   if (!('ok' in got)) return got
   const rows = rowsOf(got.body)
   const row = rows.find((r) => r.name === command)
@@ -183,7 +184,7 @@ export async function executeInspect(
       message: 'INSPECT ' + command + ' 被集成开关挡住（' + String(row.gate || 'gate') + '）',
       next_action: '在 Blender N 面板打开对应集成开关后重试；command=help 看哪些命令被禁用',
     })
-  const ready = await requireReadySession(port, undefined, text(args.session_id).trim())
+  const ready = await requireReadySession(binding, undefined, text(args.session_id).trim())
   if (!ready.ok) return ready.failure
   const params = jsonPayload(args.args)
   const body: Record<string, unknown> = {
@@ -195,7 +196,7 @@ export async function executeInspect(
   }
   let r: Record<string, unknown>
   try {
-    r = await gatewayPost(port, '/cmd', body, 300000)
+    r = await gatewayPost(binding.client, '/cmd', body, 300000)
   } catch (e: unknown) {
     return toolError('addon_unreachable', {
       message: 'INSPECT ' + command + ' 失败 · ' + text(e),

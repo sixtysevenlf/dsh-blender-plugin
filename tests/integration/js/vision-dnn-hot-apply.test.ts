@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { handleDnnRpc, readRuntimeSnapshot } from '../../../src/features/dnn/config.js'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 const OWNER = { principal: { kind: 'owner' } }
 // The candidate validator uses the host's path.isAbsolute; build the fixture
@@ -111,7 +112,7 @@ async function call(
   home: string,
   extra: Record<string, unknown> = {},
 ): Promise<any> {
-  return await handleDnnRpc(payload, OWNER, port, { home, ...extra })
+  return await handleDnnRpc(payload, OWNER, testGatewayBinding(port), { home, ...extra })
 }
 
 describe('DNN hot apply through a fake Gateway (3.12)', () => {

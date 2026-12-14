@@ -9,6 +9,7 @@ import { ensureGateway } from '../shared/gateway.js'
 import { virtualGuiAllowed } from '../../host/virtual-gui-permission.js'
 import { gatewayJson } from '../../gateway-client/index.js'
 import { toolError } from '../errors.js'
+import { isFailureCode } from '#shared/protocol/failure.js'
 import { gatewayFailure, isFailureBody, listSessions, sessionAction } from '../shared/session.js'
 import {
   formatDoctor,
@@ -19,6 +20,7 @@ import {
 } from './presenter.js'
 import { executeTxn } from './txn.js'
 import { TOOL_ACTION_SETS } from '../action-sets.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 const ACTIONS = new Set(TOOL_ACTION_SETS.blender_session)
 
@@ -106,12 +108,12 @@ function transportFailureBody(body: Record<string, unknown>): boolean {
   return body.ok === false && body.transport === true
 }
 
-async function statusOf(port: number): Promise<unknown> {
-  const listed = await listSessions(port)
+async function statusOf(binding: GatewayBinding): Promise<unknown> {
+  const listed = await listSessions(binding)
   if (!listed.ok) return listed.failure
   let body: Record<string, unknown>
   try {
-    body = await gatewayJson(port, '/status', 20000)
+    body = await gatewayJson(binding.client, '/status', 20000)
   } catch (e: unknown) {
     return toolError('gateway_unreachable', {
       message: 'status 失败 · ' + text(e instanceof Error ? e.message : e),
@@ -129,10 +131,10 @@ async function statusOf(port: number): Promise<unknown> {
   return { text: formatStatus(body, listed.sessions) }
 }
 
-async function doctorOf(port: number): Promise<unknown> {
+async function doctorOf(binding: GatewayBinding): Promise<unknown> {
   let body: Record<string, unknown>
   try {
-    body = await gatewayJson(port, '/doctor', 60000)
+    body = await gatewayJson(binding.client, '/doctor', 60000)
   } catch (e: unknown) {
     return toolError('gateway_unreachable', {
       message: 'doctor 失败 · ' + text(e instanceof Error ? e.message : e),
@@ -140,16 +142,11 @@ async function doctorOf(port: number): Promise<unknown> {
     })
   }
   if (transportFailureBody(body)) return gatewayFailure(body, 'doctor')
-  if (body.ok === false && !body.checks && !body.kind && !body.error)
-    return toolError('backend_error', {
-      message: 'doctor 失败 · ' + text(body.raw || 'unknown'),
-      next_action: BACKEND_HINT,
-    })
-  if (body.ok === false && body.error && !body.checks && !body.kind && !body.root_cause)
-    return toolError('backend_error', {
-      message: 'doctor 失败 · ' + text(body.error),
-      next_action: 'Gateway 由宿主管理：重启 DSH 插件后重试；addon 需在 Blender N 面板点 Connect',
-    })
+  // gatewayJson projects a canonical Failure as a flat body (ok:false + registered
+  // code/stage). A doctor report may also be ok:false, but carries checks/kind and
+  // no registered failure code, so it still renders as text.
+  if (body.ok === false && isFailureCode(String(body.code || body.error || '')))
+    return gatewayFailure(body, 'doctor')
   return { text: formatDoctor(body) }
 }
 
@@ -167,7 +164,7 @@ function notAllowed(): ReturnType<typeof toolError> {
 }
 
 export async function executeSession(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'list'
@@ -185,17 +182,17 @@ export async function executeSession(
   // 宿主级许可门：默认拒绝，且先于后端探测/拉起 Gateway。
   if (action === 'start' && !virtualGuiAllowed()) return notAllowed()
   if (action === 'help') return { text: sessionHelp() }
-  const unavailable = await ensureGateway(port)
+  const unavailable = await ensureGateway(binding)
   if (unavailable) return unavailable
-  if (action === 'txn') return executeTxn(port, args)
-  if (action === 'status') return statusOf(port)
-  if (action === 'doctor') return doctorOf(port)
+  if (action === 'txn') return executeTxn(binding, args)
+  if (action === 'status') return statusOf(binding)
+  if (action === 'doctor') return doctorOf(binding)
   if (action === 'list') {
-    const listed = await listSessions(port)
+    const listed = await listSessions(binding)
     if (!listed.ok) return listed.failure
     return { text: formatSessionList(listed.sessions) }
   }
-  const body = await sessionAction(port, action, payloadFor(action, args))
+  const body = await sessionAction(binding, action, payloadFor(action, args))
   if (isFailureBody(body)) return gatewayFailure(body, 'SESSION ' + action)
   return { text: formatSessionResult(action, asRecord(body)) }
 }
