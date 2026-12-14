@@ -71,12 +71,17 @@
 
 ### Requirement: 工具失败使用注册 envelope
 
-所有工具失败 MUST 由 `contracts/source/errors.json` 注册的 failure code 经 `failure(code, details, opts)` 构造。失败 envelope MUST 是扁平结构：canonical `Failure` 的 `ok:false`、`code`、`error`（code 字符串）、`hint`、`stage`、`http`、`retryable`，加上 `message`、`next_action` 和可选 `detail`/`root_cause`/`fix`/`fallback`/`evidence`；MUST NOT 使用嵌套 `error` 对象、ad-hoc error 或第二套 failure 构造器。presentation MUST 只做纯投影，MUST NOT 重复做结构校验或对 schema-valid 值抛错。
+所有工具失败 MUST 由 `contracts/source/errors.json` 注册的 failure code 经 `failure(code, details, opts)` 构造。失败 envelope MUST 是扁平结构：canonical `Failure` 的 `ok:false`、`code`、`error`（code 字符串）、`hint`、`stage`、`http`、`retryable`，加上 `message`、`next_action` 和可选 `detail`/`root_cause`/`fix`/`fallback`/`evidence`；MUST NOT 使用嵌套 `error` 对象、ad-hoc error 或第二套 failure 构造器。端口冲突 MUST 返回注册的 `GATEWAY_IN_USE` 扁平 failure envelope，不得抛出未注册 code。presentation MUST 只做纯投影，MUST NOT 重复做结构校验或对 schema-valid 值抛错。
 
 #### Scenario: 未注册 code 被拒绝
 
 - **WHEN** 工具代码尝试用未注册的 failure code 构造失败
 - **THEN** `failure()` 拒绝该 code 并指出未知 code，而不是发送自由格式错误
+
+#### Scenario: 端口被其他 host 占用时返回结构化 failure
+
+- **WHEN** supervisor 的 `ensureReady` 因 foreign host 或不可识别的 listener 返回 `GATEWAY_IN_USE`，且模型工具执行
+- **THEN** 工具返回 `{ text, envelope }` failure，`code=GATEWAY_IN_USE`、`stage=config`、`next_action` 给出可执行的端口/启动处理方式；不 spawn 或复用 foreign Gateway，不抛出 `unregistered failure code`
 
 #### Scenario: 失败卡片字段来自扁平 envelope
 

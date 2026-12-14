@@ -28,5 +28,5 @@ Gateway SHALL reject legacy addons that use protocol 11 or the 9876 inbound mode
 
 #### Scenario: malformed version is rejected
 
-- **WHEN** a protocol-13 addon reports an empty, non-numeric, negative, prerelease or more-than-three-segment version
-- **THEN** Gateway rejects it with `unsupported_addon_version` and an upgrade-required message naming 2.1.1; the comparator fails closed instead of throwing
+- **WHEN** a protocol-13 addon reports a missing, non-string, empty, whitespace-only, non-numeric, negative, prerelease or more-than-three-segment version
+- **THEN** Gateway rejects it with `unsupported_addon_version` and an upgrade-required message naming 2.1.1, not `invalid_field`; the comparator fails closed instead of throwing

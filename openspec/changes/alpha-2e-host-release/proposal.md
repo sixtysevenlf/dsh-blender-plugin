@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -39,6 +39,24 @@ R1 的非目标与约束：
 - 不新增 runtime dependency；不手改 generated 文件；不新增 expected-fail/第二套 owner；不降低 coverage 阈值；不新增 per-file ESLint waiver。
 - R1 保持 behavior-preserving：supervisor 恢复 alpha.1 可观察的 lifecycle 语义（`autoStart=false` watchdog、spawn 后 health 重试、restart budget 耗尽清理）；W5 修实现以符合 D1/D5，不修改边表迁就实现。
 - 验证 PR #133 保持原始 E 提交的证据；R1 修复在单独分支/PR，最终结果不得混写为 E 基线。
+
+## 修复轮 R2（2026-12-14）
+
+再次独立复核（基准 HEAD `a0f9054f`，报告 `local-workspace/reports/alpha-2e-host-release-verification-r2.md`）发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION；CI 绿色并未覆盖这些路径。R2 不改变 E 的能力边界，只关闭这些缺口、重开受影响任务并同步修订 design/specs/proposal/tasks。
+
+R2 必须同时满足：
+
+- 关闭 C1（`GATEWAY_IN_USE` 未注册，端口冲突时工具抛未注册 code）、C2（`stop()` 与 in-flight `ensureReady`/watchdog 竞态，disposer 不等待 stop，reload 顺序）、C3（E2E 失败/缺资产路径 `process.exit(0)` 使 linux-preview 假绿）。
+- 关闭 W1（`endpoint()` 无生产消费者，调用点仍传 port / 使用 `clientFor(port)`）、W2（空 addon version 返回 `invalid_field` 而非 `unsupported_addon_version`）、W3（clean-install smoke 未真正加载 entry/client factory）、W4（vendor helper 在干净检出被 skip 成功）、W5（task 4.2 的诊断测试不存在）、W6（`session doctor` 对空/坏/非 2xx 退化为 text success）、W7（release workflow 默认版本仍是 alpha.1，release-consistency 不扫活跃来源）、W8（E2E happy path 的 stop 无界）。
+- 关闭 S1（`test-layers` ledger 形状/缺失校验不严格）、S2（restart budget 记账偏离 alpha.1）、S3（任务 Scope/Evidence 记录不一致）、S4（design D1 的 `requestNdjson` 返回类型不一致）、S5（E2E finally 残留检查不进 summary/exitCode）、S6（`job-surface-next.test.ts` 注释仍声称 legacy alias）、S7（stop-wait 测试脆弱、`backend-owner-reload` 未迁到 `createSupervisor`）、S8（`requestNdjson` 无生产 consumer/坏行不 cancel、`retrySpawnDuringWait` 缺 already-running probe guard）。
+- S3/S4 的文档/记录同步可以在本轮 OpenSpec 修订中直接完成；其余修复必须有修复前会失败的测试或 gate 自检，并在完成后更新对应任务 Evidence。
+
+R2 的非目标与约束：
+
+- 不新增 capability、tool、op、family、route 或 wire command；6/36/239/25/26/29/13 计数不变；protocol 13 与 addon 2.1.1 不变。
+- 不新增 runtime dependency；不手改 generated 文件；不新增 expected-fail/第二套 owner；不降低 coverage 阈值；不新增 per-file ESLint waiver 或未登记依赖边。
+- 不改变正常路径行为；唯一保留的收紧是 D1 已记录的“端口监听但 `/health` 非 JSON/不可识别时拒绝并返回 `GATEWAY_IN_USE`”。W1 的修复通过 composition-root binding 让 `endpoint()` 成为生产地址来源，不通过新增边迁就实现；若无法在现有 D5 边表内完成，停下来提交 design review。
+- 不修改 #133 的原始 run/branch；R2 修复仍在修复分支/PR 上进行，最终结果另记为 R2。
 
 ## Capabilities
 

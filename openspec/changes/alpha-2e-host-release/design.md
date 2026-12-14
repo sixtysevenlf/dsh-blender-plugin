@@ -98,7 +98,7 @@ export interface GatewayClient {
     req: GatewayRequest,
     onEvent: (event: T) => void,
     signal?: AbortSignal,
-  ): Promise<void>
+  ): Promise<GatewayResult<void>>
   requestBytes(req: GatewayRequest, signal?: AbortSignal): Promise<GatewayResult<BinaryResponse>>
 }
 
@@ -115,7 +115,7 @@ export function baseUrlForPort(port: number): string
 
 - supervisor 在构造时接收 `port` 和依赖；`ensureReady()` 不再接收 port，`endpoint()` 是工具、lifecycle、TUI 获取 `{ port, baseUrl }` 的唯一来源。生产构造点为 `createSupervisor({ port: resolveHttpPort(), ... })`；13 个调用点不再各自保存或传入 port。supervisor 只使用 `deps.port` 调用 `spawnGateway`/`probePort`，`healthProbe` 不再接收 port，不存在第二个可传入的 port。
 - `probePort(port)` 只判断 listener 是否存在，返回 `free`/`listening`；`ensureReady()` 对 `free` 直接 spawn，对 `listening` 调一次 `healthProbe()`：health 为 null 时构造 `GATEWAY_IN_USE` 且不 spawn；`gateway.hostId` 为空（legacy/无 owner）或等于 `hostId()` 时 adopt；非空且不同时构造 `GATEWAY_IN_USE`。不重复探测。`GatewayChild.signalCode` 与 `exitCode` 一起参与存活判断，不能用 `exitCode === null` 单独判断。
-- `baseUrlForPort(port)` 是唯一 URL 规则，放在已有 `src/constants.ts`（复用 `HOSTNAME`），不新建 host helper，也不让 gateway-client 反向依赖 host。构造顺序固定为：`const port = resolveHttpPort(); const client = createGatewayClient({ baseUrl: baseUrlForPort(port) }); const supervisor = createSupervisor({ port, healthProbe: (signal) => client.health(signal), ... })`；supervisor 的 `endpoint()` 也调用 `baseUrlForPort(port)`，client 不依赖 supervisor，supervisor 不依赖 client 的实现模块，不存在构造循环。
+- `baseUrlForPort(port)` 是唯一 URL 规则，放在已有 `src/constants.ts`（复用 `HOSTNAME`），不新建 host helper，也不让 gateway-client 反向依赖 host。生产 composition root 固定 `port` 创建 supervisor，再以 `supervisor.endpoint().baseUrl` 创建绑定 client；health probe 用 late-bound closure 注入，并保证在 `ensureReady` 前完成绑定，避免构造循环和 supervisor -> gateway-client 依赖。所有生产消费者从该 binding 获取 supervisor/client，不再自行传 port；详见 D14.4。
 - `GatewayRequest` 只有 method/path/body/timeoutMs；caller/lease headers 和 holder 由 `GatewayClient` 内部构造，调用方不拼 header，也不重复序列化 body。`GatewayResult<T>` 是 `{ ok: true; value: T } | { ok: false; failure: Failure }`。
 - `requestBytes(req, signal?)` 返回 `BinaryResponse { status, headers, bytes }`，`headers` 的 key 统一小写；它负责二进制 body 和非 2xx 的 Failure 归一。`src/gateway-client/frame.ts` 用它实现 `fetchFrame`/`fetchView`，签名和返回的 `FrameResult`/`ViewResult`（含 `png`/`ms`/`hash`/`meta`）与当前 `src/host/http.ts` 保持一致，读取小写 `x-dsh-view` 并计算 frame hash；工具只 import 该 helper，不直接 `fetch`/`arrayBuffer()`。
 - health 只保留一个实现：`GatewayClient.health`。1.2 的 supervisor 通过注入的 `healthProbe` 判活；1.3 在构造 supervisor 时注入 `healthProbe: (signal) => client.health(signal)`。supervisor 不直接 `fetch`，也不依赖 gateway-client 的实现模块；不保留第二个 `probeHealth` 实现。headless receipts 和 virtual-gui panel 也在 1.3 使用 client，不允许保留 `backendJson`/`backendPost`。
@@ -391,6 +391,65 @@ release workflow MUST NOT 直接运行 `npm run smoke:install`；package/allowli
 
 所有 R1 任务必须有可失败的 Verify；C1-C3 关闭后才允许归档；W1-W5 与 S1-S3 必须有测试或静态门禁证明；coverage 与 Blender rows 必须在 PR gate 通过。修复提交放在单独分支/PR，#133 的原始 run 保留为 E 基线证据。
 
+### D14. 修复轮 R2：关闭复核发现的 3 CRITICAL / 8 WARNING / 8 SUGGESTION
+
+R2 不新增 capability、tool/op/family/route/wire command、runtime dependency 或协议，也不改变正常路径行为；唯一保留的历史收紧是 D1 已记录的“端口监听但 /health 不可识别时返回 GATEWAY_IN_USE”。每个修复 MUST 先有在修复前会失败的测试或 gate 自检，完成后更新对应 task 的 Evidence。完整证据见 `local-workspace/reports/alpha-2e-host-release-verification-r2.md`。
+
+#### D14.1 GATEWAY_IN_USE 是注册 failure code，工具边界不得抛出未注册 code
+
+`contracts/source/errors.json` MUST 注册 `GATEWAY_IN_USE`（stage=config），并通过生成器更新 `shared/protocol/failure-codes.generated.ts`；不得手改生成物，也不得把它映射为其他 code。`ensureGateway` MUST 把 supervisor 的注册 failure 还原为 `{text, envelope}` 工具 failure（保留 code/stage/root_cause/fix），不得把未注册 code 交给 `toolError`/构造器抛异常。为六个工具的端口冲突路径至少各加一个 fake Gateway/supervisor 用例，断言返回 failure envelope、不 spawn、不复用 foreign Gateway。见 C1。
+
+#### D14.2 stop 的竞态、in-flight ensure 与 disposer 等待
+
+- `stop()` MUST 先置 `stopped` 并等待/取消 `state.starting`；`runEnsure`、`spawnAndWait`、`waitForHealth`、`retrySpawnDuringWait` 和 watchdog 的每个 await 之后 MUST 重新检查 stopped；stop resolve 后不得再 spawn、写回 child 或留下 own child。
+- 插件 lifecycle disposer MUST 返回 `supervisor.stop()` 的 Promise，使 Cordis 能 await；不得 `void supervisor.stop()` 后立即让 disposer 完成。
+- `supervisorFor` 的 registry MUST 在旧 stop settle 后才释放，或在同 port 新实例开始 ensure 前等待旧 stop settle；reload 不得与旧 Gateway 并行 spawn。实现不得通过新增依赖边或生产专用测试 hook 绕过。
+- 补 stop-during-ensure（延迟 probe）、stop-during-watchdog、Cordis disposer await、同 port reload 顺序的回归测试。见 C2。
+
+#### D14.3 平台 E2E 的失败、清理与退出码
+
+`tests/e2e/linux_preview_see.mjs` MUST 删除失败/缺运行资产路径上的所有 `process.exit(0)`：缺少 Blender/zip 或 add-on 安装失败必须记录失败并以非零退出（或由 gate row 明确标记 blocked/fail），不能在 `record(..., false)` 后退出 0。正常路径的 `registry.stop` MUST 与失败清理一样使用有界 timeout；`stopped` 只能在实际 stop 成功后置真。`catch/finally` 必须覆盖 stop 超时/抛错并清理 session/display；Blender/Xvfb 残留检查 MUST 进入最终 summary/JSON 且影响最终退出码，`record` 失败不能只写日志不影响退出状态。仍禁止 `pkill`、强杀无关进程或吞异常。见 C3/W8/S5。
+
+#### D14.4 endpoint() 是生产地址来源，composition root 拥有唯一 Gateway binding
+
+生产 composition root（host element，`src/host/supervisor-wiring.ts` 或其等价位置）在构造期固定配置 port，创建一个绑定对象（至少包含 supervisor 与使用该 supervisor 地址的 client）；client 的 baseUrl MUST 来自 `supervisor.endpoint().baseUrl`，health probe 用 late-bound closure（构造后立即绑定，且 `ensureReady` 前必须完成）注入，保持 supervisor 不 import gateway-client、gateway-client 不 import host。`baseUrlForPort(port)` 仍是唯一 URL 规则，放在 `src/constants.ts`；supervisor 的 `endpoint()` 内部使用它。
+
+`plugin.apply` 只从该 binding 获取 runtime 并传给工具、lifecycle、TUI、DNN config、virtual-gui panel 和 headless receipts；这些生产消费者 MUST NOT 再接收/保存 port、调用 `ensureGateway(port)` / `gatewayJson(port, ...)` / `gatewayPost(port, ...)` / `clientFor(port)`，也不得自行拼 base URL。`gateway-client` 的 `clientFor(port)`、`gatewayJson`、`gatewayPost` 可迁移为接收绑定 client/runtime 或删除；DNN 的 `portOf` 39877 回退 MUST 从生产路径移除。binding 的接口可放在允许的中性层或通过 deps 注入，但 MUST NOT 新增 D5 的依赖边或 per-file waiver；若无法在现有边表内完成，停止并提交 design review。测试必须覆盖 endpoint 的生产消费与禁止传 port 的静态/行为断言。见 W1。
+
+#### D14.5 空/非字符串 addon version 走 unsupported_addon_version
+
+`runtime/transport/addon-handshake.ts` MUST 在通用字段校验把 version 判成 `invalid_field` 之前，把缺失、非字符串、空串和纯空白 version 归为 malformed version：返回注册的 `unsupported_addon_version`（`upgrade_required: true`），message 命名 2.1.1；不得抛异常。其他 malformed（非数字、负数、prerelease、超过三段）保持同一 code；protocol 不匹配仍用 `unsupported_protocol`，2.1.1 仍被接受。补 handshake 层的空串、空白串、非字符串和既有 comparator malformed 用例。见 W2。
+
+#### D14.6 clean-install smoke 真正加载 entry/client，vendor 不得静默跳过
+
+`scripts/install-smoke.mjs` MUST 从临时目录安装的 tarball 实际 import entry（至少验证模块可加载及导出/注册路径；允许用现有 stub/fake 环境，不新增生产 hook），并在 vm 中 materialize 安装目录的 client factory，实际断言 `apply`/`inject`/`__selftest`；只做 `node --check`、只检查 loader 的 id/factory 描述、或读取仓库 `lib/` 都不算通过。vendor helper 检查 MUST 在运行 `smoke-install` 的门禁环境中强制执行：gate/CI 必须在前置步骤构建/stage helper，或由包含 helper 的 blocking job 执行完整 smoke；缺少 helper 时 MUST 失败或明确 blocked，不得 `SMOKE vendor skipped` 后成功。task 4.2 指定的 `tests/integration/js/install-smoke-diagnosis.test.ts` MUST 存在，使用 fixture tarball 删除 GPU-DIY/client/zip 等资产并断言结构化失败、缺失路径和修复方向，不能只有手工验证。见 W3/W4/W5。
+
+#### D14.7 doctor 使用 canonical Failure，不把失败投影成 text success
+
+`src/tools/session/execute.ts` 的 doctor 分支 MUST 按 gateway-client 的 canonical Failure（`ok:false` + 注册 `error`/`code`）判定失败，不再使用 alpha.1 raw-body 的 `!body.checks && !body.kind && !body.error` 条件。200 空 body、坏 JSON、非 2xx 必须返回 `backend_error` 工具 failure envelope（或 failure 自带的注册 code；transport Failure 按 D13.4 映射），不得落入 `{text}` 成功。补 fake Gateway 的 200 空 body、坏 JSON、500 三个用例并断言 envelope.code/stage/retryable。见 W6。
+
+#### D14.8 版本一致扫描活跃来源，release 默认版本不得硬编码旧值
+
+`.github/workflows/release.yml` 的 version 默认值 MUST 从 `package.json` 动态推导或与当前版本同步，不得保留 `3.1.0-alpha.1`。`scripts/checks/release-consistency.mjs` MUST 扫描所有活跃版本来源并失败闭合，至少包括 `package.json`、`src/constants.ts`、生成的 `runtime/transport/gateway-schema.generated.ts`、`blender/addon/dsh_blender_bridge/blender_manifest.toml`、`contracts/source/protocol.json`、release workflow 默认值、`scripts/checks/workflow-coverage.mjs` 默认/fixture、`tests/fixtures/BEHAVIOR_MATRIX.json`、`tests/fixtures/route-matrix.rows.json` 和 docs 的活跃安装/marker 区；历史 CHANGELOG/MIGRATIONS 段落可以显式排除，但必须把排除理由写在脚本中。任一活跃来源漂移 MUST 失败并列出源文件。补 workflow 默认版本 alpha.1 的 synthetic test，以及不误报历史段落的测试。见 W7。
+
+#### D14.9 expected-fail ledger 必须严格校验形状
+
+`scripts/checks/test-layers.mjs` MUST 校验 ledger 文件存在、是 JSON 对象、`version === 1`、`entries` 是数组且为空；文件缺失、畸形或 `entries` 非数组时 `--check` MUST 非零退出并指出路径/字段，不能把它归一为空 ledger 继续扫描。`--write` 继续只输出本地诊断，不写 tracked fixture。补缺失文件、错误 version、entries 非数组、合法空 ledger 四个 self-test/测试用例。见 S1。
+
+#### D14.10 restart budget、测试脆弱点与清理入口收口
+
+- **S2 budget**：恢复 alpha.1 的可观察记账：初始 `autoStart` 的 `ensureReady` 失败必须记一次 failure；普通工具调用的 `ensureReady` 成功不得重置 budget；watchdog 健康成功和 watchdog 重启的 success/failure 继续按 alpha.1 记账。supervisor 统一拥有记账，不新增 production-only hook；补初始失败、tool ensure 不重置和 watchdog 变化的测试。
+- **S7 测试与旧入口**：stop-wait 测试的 fake `killTree` 必须延迟 exit 并断言 `stop()` 等它完成；`tests/integration/js/backend-owner-reload.test.ts` 不得继续依赖旧 `spawnChild`/`killChildHandle` 第二套启动/杀死路径，改走 `createSupervisor` 的 adopt/`GATEWAY_IN_USE` 行为测试；迁移后如 `src/host/backend/index.ts` 的旧入口只被测试使用，删除或收敛到 composition root，生产只保留 wiring 使用的 spawn/kill deps。
+- **S8 requestNdjson 与重试守卫**：保留 spec 要求的 `requestNdjson` 公共接口及测试；`emitNdjson` 坏行提前返回前 MUST `reader.cancel()`（不虚构生产 consumer；若未来删除接口，先改 repo-architecture spec）。`retrySpawnDuringWait` 在第 6 次 probe 失败后、kill/spawn 前 MUST 先做一次 already-running health/probe 检查；端口已恢复时 adopt，不杀掉刚恢复的 Gateway；只有仍不健康才执行有界 respawn。见 S2/S7/S8。
+
+#### D14.11 任务记录、design 同步与注释
+
+S4 的 `requestNdjson` 返回类型已在本修订的 D1 中同步为 `Promise<GatewayResult<void>>`，与 D13.4 和实现一致；S3 的 task Scope/Evidence 偏差在本修订的 tasks.md 中更正，修复完成后由 Pi 更新 Evidence；`tests/integration/js/job-surface-next.test.ts` 的注释在 task 8.12 更新，不再声称 legacy submit/kill alias 存在。见 S3/S4/S6。
+
+#### R2 验收
+
+R2 的全部 8.x 任务必须有失败的 Verify 或修复前复现；C1-C3、W1-W8 关闭且 S1-S8 有对应修复/记录。full gate、smoke-install、coverage、Blender rows/linux-preview 必须通过；#133 的原始 E run 保持不变；不得新增依赖边、waiver、expected-fail 或 coverage 例外。R2 完成后由 lead 重新复核，不能把 R2 结果混写为 E 基线，也不在本轮自动归档。
+
 ## Risks / Trade-offs
 
 - **Web bundle 行为回归** → 保留旧 `lib/client.js` 直到 client bundle 的 vm 测试（`build-check` / `unit` / `contract`）和 DSH 实际加载都通过；新旧 bundle 用同一组 apply/inject/__selftest 断言，不靠人工目测。
@@ -412,6 +471,10 @@ release workflow MUST NOT 直接运行 `npm run smoke:install`；package/allowli
 - **R1 用强杀掩盖 shutdown** → E2E 只做有界关闭并保留失败退出；若 `app.close()` 在 supervisor dispose 卡住，修生产代码并加回归测试，不用 `pkill`/`process.exit(0)`。
 - **R1 再次扩大 design 边** → W5 必须修实现回到 D5；若实现无法在不新增边的前提下完成，停下提交 design review，不静默加 edge 或 waiver。
 - **R1 静默改变 autoStart 行为** → D13.3 选择恢复 alpha.1 的可观察 lifecycle 语义；任何后续语义改进另开 design/spec 变更，不在 R1 内做。
+- **R2 endpoint 绑定破坏依赖边** → binding 只在 composition root 构造并注入；supervisor 不 import gateway-client，gateway-client 不 import host；不新增 D5 边或 waiver；无法满足就停下提交 design review。
+- **R2 stop 等待导致死锁** → stop 先置 stopped、取消并等待 starting，所有 await 后检查 stopped；disposer 返回 stop Promise；补 stop-during-ensure/watchdog 与 reload 测试。
+- **R2 smoke 在缺 vendor 的 Linux gate 误伤或再次跳过** → gate/CI 先 stage helper 或由含 helper 的 blocking job 运行完整 smoke；缺 helper 是失败/blocked，不得 skip 成功。
+- **R2 版本扫描误报历史** → 只扫描明确的活跃来源，历史 CHANGELOG/MIGRATIONS 段落显式排除并在脚本中写明；synthetic drift 与历史豁免都有测试。
 
 ## Migration Plan
 
@@ -428,12 +491,13 @@ release workflow MUST NOT 直接运行 `npm run smoke:install`；package/allowli
 9. **S8 release/docs/gates**：版本、CHANGELOG/MIGRATIONS、生成片段、expected-fail 归零、删除豁免接受路径；最后跑完整 gate 和 release-only e2e。
 
 10. **S9 R1 修复**：先 C1/C2/C3（schema、Node ledger、Python 豁免），再 W1/W4/W5（NDJSON、错误码、依赖边），然后 W3/W2/S1-S3，最后 CI-1/CI-2（Web 源测试、linux-preview cleanup）。每个 slice 先加失败测试，再修实现；R1 结束跑 full gate、smoke-install、coverage 和 Blender rows，并保留 #133 的原始 run。
+11. **S10 R2 修复**：先 C1/C2/C3（GATEWAY_IN_USE 注册、stop/disposer 竞态、E2E exit 0），再 W1/W2/W6/W7（endpoint binding、addon version、doctor failure、版本一致性），然后 W3/W4/W5/W8 与 S1-S8 的 smoke、E2E、ledger、budget 和记录/测试收口。每个 slice 先加失败测试或自检；R2 结束由 lead 复核 full gate、smoke-install、coverage、Blender rows/linux-preview，保留 #133 的原始 run。
 
 没有数据库 schema 迁移；唯一的持久化变化是 queue 目录不再写 marker，旧 queue 复制仍执行。发布回滚策略是“前向修复 + 重新发 alpha.2”，不恢复对 2.1.0 addon 的接受。
 
 ## Open Questions
 
-无。D1-D13 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；D13 固定 R1 的 autoStart 恢复、coverage 测试策略和 E2E cleanup；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。Playwright 明确是后续 E2E 层，不在本 change 内实现。
+无。D1-D13 已把影响 specs/approach/task breakdown 的选择定完；D2 已固定单生成文件与类型推导；D13 固定 R1 的 autoStart 恢复、coverage 测试策略和 E2E cleanup；D14 固定 R2 的注册 failure/停止竞态/E2E 退出、composition-root endpoint binding、addon malformed version、smoke 真实加载、doctor failure、版本扫描、ledger 严格校验与测试收口；esbuild 的具体版本由 lockfile 固定，不构成 design 决策。Playwright 明确是后续 E2E 层，不在本 change 内实现。
 
 ## Appendix: expected-fail disposition
 

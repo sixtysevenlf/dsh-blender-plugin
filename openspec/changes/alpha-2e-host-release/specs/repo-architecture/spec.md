@@ -4,7 +4,7 @@
 
 ### Requirement: Host 的 Gateway 生命周期只有一个所有者
 
-Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查、端口归属、watchdog、重启和退出清理。supervisor MUST 在构造期固定端口，并通过 `endpoint()` 暴露 `{ port, baseUrl }`；工具、plugin lifecycle、virtual-gui、DNN 和 TUI MUST 通过该 owner 获取可用 Gateway 和地址，MUST NOT 再实现自己的 ensure/spawn/restart 逻辑，也 MUST NOT 每次调用自行传 port 或拼 base URL。
+Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查、端口归属、watchdog、重启和退出清理。supervisor MUST 在构造期固定端口，并通过 `endpoint()` 暴露 `{ port, baseUrl }`；工具、plugin lifecycle、virtual-gui、DNN 和 TUI MUST 通过该 owner 获取可用 Gateway 和地址，MUST NOT 再实现自己的 ensure/spawn/restart 逻辑，也 MUST NOT 每次调用自行传 port 或拼 base URL。生产 composition root MUST 创建唯一绑定，消费者从 `endpoint()` 取地址；`stop()` 与 lifecycle disposer MUST 等待 in-flight 状态机清理完成，reload 不得与旧 stop 并行。
 
 #### Scenario: 并发调用只启动一个 Gateway
 
@@ -29,7 +29,22 @@ Host MUST 由 `src/supervisor.ts` 独占 Gateway 进程的启动、健康检查�
 #### Scenario: endpoint 是唯一地址来源
 
 - **WHEN** 任一工具、lifecycle 或 TUI 需要 Gateway 地址
-- **THEN** 它读取 supervisor 的 `endpoint()`，不调用带 port 的 ensure，也不自行拼 base URL
+- **THEN** 它读取 supervisor 的 `endpoint()` 或 composition root 基于该 endpoint 构造的绑定，不调用带 port 的 ensure/client，也不自行拼 base URL
+
+#### Scenario: 生产调用点不再传 port
+
+- **WHEN** 检查工具、lifecycle、TUI、DNN、virtual-gui 和 headless receipts 的生产入口
+- **THEN** 没有 `ensureGateway(port)`、`clientFor(port)`、`gatewayJson(port, ...)`、`gatewayPost(port, ...)` 或等价的逐调用 port 参数；它们使用 composition root 注入的绑定
+
+#### Scenario: stop 与进行中的 ensure 竞态
+
+- **WHEN** `ensureReady` 正在探测或等待 health 时 `stop()` 被调用
+- **THEN** stop 等待/取消该 in-flight 状态机；stop resolve 后没有新 spawn、没有存活的 own child；in-flight ensure 不得返回成功
+
+#### Scenario: 卸载 disposer 等待 stop
+
+- **WHEN** 插件卸载或 reload 触发 lifecycle disposer
+- **THEN** disposer 返回 `supervisor.stop()` 的 Promise 并可被宿主 await；registry 不在旧 stop settle 前释放，新实例不会提前 spawn
 
 #### Scenario: autoStart=false 不关闭 watchdog
 

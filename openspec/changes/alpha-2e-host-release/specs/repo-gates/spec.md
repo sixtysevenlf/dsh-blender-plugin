@@ -4,7 +4,7 @@
 
 ### Requirement: Package 与 clean-install 是 gate 行
 
-`npm run gate` MUST 包含 `package` 行的 allowlist 检查和 `smoke-install` 行的自包含 clean-install smoke。smoke MUST 在临时目录从 tarball 安装，加载 entry、在 vm 加载 `./client`，并检查 addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper；smoke 的 fake WS helper 是仓库 dev 工具，MUST NOT 成为包内测试依赖；CI MUST 只通过 gate 执行这些检查。
+`npm run gate` MUST 包含 `package` 行的 allowlist 检查和 `smoke-install` 行的自包含 clean-install smoke。smoke MUST 在临时目录从 tarball 安装，实际加载 entry、在 vm 中 materialize `./client` factory 并断言 `apply`/`inject`/`__selftest`；只做语法检查、只检查 loader 描述或读取仓库 `lib/` 不算通过。smoke MUST 检查 addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper；缺任一运行资产（包括 vendor helper）MUST 失败，不得 skip 成功。smoke 的 fake WS helper 是仓库 dev 工具，MUST NOT 成为包内测试依赖；CI MUST 只通过 gate 执行这些检查。
 
 #### Scenario: tarball 含 tests 或 docs 时 gate 失败
 
@@ -15,6 +15,16 @@
 
 - **WHEN** 从 tarball 安装后 entry、client 或任一运行资产无法加载
 - **THEN** clean-install smoke 行失败并指出缺失项，CI 不通过
+
+#### Scenario: smoke 真正加载 entry 与 client factory
+
+- **WHEN** clean-install smoke 从 tarball 安装包
+- **THEN** 它 import 安装目录的 entry，并在 vm 中调用安装目录的 client factory，断言 `apply`/`inject`/`__selftest`；仅 `node --check` 或只检查 loader 描述不通过
+
+#### Scenario: vendor helper 缺失不是 skip
+
+- **WHEN** 运行 smoke-install 的门禁环境缺少 vendor helper
+- **THEN** gate 行失败或明确 blocked 并指出缺少的 helper；不得打印 `SMOKE vendor skipped` 后成功，PR/release gate 不因跳过而变绿
 
 #### Scenario: CI 只通过 gate 运行 package 检查
 
@@ -28,7 +38,12 @@
 
 ### Requirement: Expected-fail 归零且不再豁免
 
-E 结束时 `tests/expected-fail.json` MUST 是显式空 ledger，任何 layer violation MUST 直接失败；checker MUST NOT 接受 owner/expiry 形式的豁免，也 MUST NOT 读取 ledger entries 作为 expected map，任何非空 entries MUST 直接失败，MUST NOT 用 skip、放宽断言或新增条目替代修复。`--write` 只能输出本地诊断，MUST NOT 写 tracked fixture 后让后续 `--check` 通过。旧的 staleness/ownership 与 no-gate-spawn baseline 由本要求替代；完整 owned 文件仍保留 version 1 和 entries 数组。
+E 结束时 `tests/expected-fail.json` MUST 是显式空 ledger，任何 layer violation MUST 直接失败；checker MUST NOT 接受 owner/expiry 形式的豁免，也 MUST NOT 读取 ledger entries 作为 expected map，任何非空 entries MUST 直接失败，MUST NOT 用 skip、放宽断言或新增条目替代修复。`--write` 只能输出本地诊断，MUST NOT 写 tracked fixture 后让后续 `--check` 通过。旧的 staleness/ownership 与 no-gate-spawn baseline 由本要求替代；完整 owned 文件仍保留 version 1 和 entries 数组。ledger 形状 MUST 严格校验，缺失或畸形直接失败，不得归一成空 ledger。
+
+#### Scenario: 缺失或畸形 ledger 失败
+
+- **WHEN** `tests/expected-fail.json` 缺失、`version` 不为 1 或 `entries` 不是数组
+- **THEN** `node scripts/checks/test-layers.mjs --check` 以非零退出并指出 ledger 路径/字段，不把它当作空 ledger 继续扫描
 
 #### Scenario: 空 ledger 下出现 violation 即失败
 
@@ -66,7 +81,7 @@ E 结束时 `tests/expected-fail.json` MUST 是显式空 ledger，任何 layer v
 
 ### Requirement: 平台 E2E 失败必须可观察
 
-Blender 平台 E2E 行 MUST 在断言失败或未预期异常时以非零退出；异常路径 MUST 在行超时内清理自己的 session/display，并记录残留进程；MUST NOT 依赖已删除的 host API，MUST NOT 用强制 kill 无关进程、`process.exit(0)` 或吞异常来报告成功。
+Blender 平台 E2E 行 MUST 在断言失败或未预期异常时以非零退出；异常路径 MUST 在行超时内清理自己的 session/display，并记录残留进程；MUST NOT 依赖已删除的 host API，MUST NOT 用强制 kill 无关进程、`process.exit(0)` 或吞异常来报告成功。缺少 Blender、addon zip 或 add-on 安装失败等环境/运行资产路径 MUST 非零退出，或由 gate row 明确标记 blocked/fail，MUST NOT 在记录 FAIL 后调用 `process.exit(0)`。正常路径的 session stop MUST 同样有 timeout 并等待，`stopped` 标志只能在实际 stop 成功后置真；finally 的 Blender/Xvfb 残留检查 MUST 纳入最终 summary/JSON 和退出码，记录失败不得只写日志而不影响退出状态。
 
 #### Scenario: 未预期异常仍清理并退出
 
@@ -77,6 +92,21 @@ Blender 平台 E2E 行 MUST 在断言失败或未预期异常时以非零退出�
 
 - **WHEN** session/display 清理失败或留下 Blender/Xvfb 进程
 - **THEN** E2E 仍以非零退出并报告残留 pid，不把清理失败当作通过
+
+#### Scenario: 缺少运行资产或安装失败不假绿
+
+- **WHEN** E2E 发现 Blender/zip 缺失，或 committed add-on 安装失败
+- **THEN** 记录失败并以非零退出（或由 gate 明确 blocked/fail），不调用 `process.exit(0)`；CI 不通过
+
+#### Scenario: 正常路径 stop 也有界
+
+- **WHEN** E2E happy path 调用 registry/session stop
+- **THEN** stop 在 timeout 内等待；超时或抛错被 catch/finally 捕获并以非零退出；`stopped` 只在实际成功 stop 后为真
+
+#### Scenario: 残留检查进入最终结果
+
+- **WHEN** finally 检查 Blender/Xvfb 残留
+- **THEN** 结果写入最终 summary/JSON 并影响退出码；记录 FAIL 后不会仍以 0 退出
 
 ## MODIFIED Requirements
 

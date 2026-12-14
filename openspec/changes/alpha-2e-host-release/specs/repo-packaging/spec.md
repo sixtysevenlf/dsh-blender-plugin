@@ -22,7 +22,7 @@
 
 ### Requirement: 安装包是自足的
 
-从 tarball 干净安装后，插件 entry SHALL 可解析并加载，`exports["./client"]` SHALL 在 vm 中加载并暴露 `apply`、`inject`、`__selftest`；addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper SHALL 存在。缺失时 MUST 返回可诊断失败，MUST NOT 依赖包内测试 fixture 或隐式网络下载。
+从 tarball 干净安装后，插件 entry SHALL 可解析并实际加载（不能只做语法检查），`exports["./client"]` SHALL 在 vm 中 materialize 安装目录的 factory 并暴露 `apply`、`inject`、`__selftest`；addon zip、vision worker、requirements lock、GPU-DIY 和 vendor helper SHALL 存在。smoke 必须从临时安装 prefix 读取 entry/client，不得读取仓库 `lib/`；vendor helper 缺失时 MUST 失败或由 gate 明确 blocked，MUST NOT 在干净检出静默跳过并成功。缺失时 MUST 返回可诊断失败，MUST NOT 依赖包内测试 fixture 或隐式网络下载。
 
 #### Scenario: 干净安装加载 entry 与 client
 
@@ -33,6 +33,11 @@
 
 - **WHEN** 安装包缺少声明过的 vision 或 vendor 资产
 - **THEN** doctor/smoke 返回包含缺失路径和修复方向的失败，而不是抛出未处理的 ENOENT
+
+#### Scenario: helper 缺失不会在干净检出被跳过
+
+- **WHEN** tarball 或运行 smoke 的 gate 环境缺少 vendor helper
+- **THEN** smoke/install gate 失败或明确 blocked 并指出缺失的 helper，不把 skip 当作成功
 
 ### Requirement: client export 是构建产物
 
@@ -50,12 +55,17 @@
 
 ### Requirement: 发布版本与兼容下限一致
 
-发布包 MUST 声明插件 `3.1.0-alpha.2`，并与 `package.json`、`src/constants.ts`、README/CHANGELOG/MIGRATIONS、行为矩阵和路由矩阵一致；生成后的 protocol 契约 MUST 声明 addon `2.1.1`、protocol `13` 和最低 addon `2.1.1`。
+发布包 MUST 声明插件 `3.1.0-alpha.2`，并与所有活跃版本来源一致：`package.json`、`src/constants.ts`、生成的 gateway schema、addon manifest、protocol 契约、release workflow 的 version 默认值、workflow-coverage 默认/fixture、行为矩阵、路由矩阵以及 README/docs 的活跃安装/标记区；历史 CHANGELOG/MIGRATIONS 段落可显式排除。release workflow 的默认 version MUST 从 `package.json` 推导或与当前版本同步，MUST NOT 硬编码 `3.1.0-alpha.1`。生成后的 protocol 契约 MUST 声明 addon `2.1.1`、protocol `13` 和最低 addon `2.1.1`。
 
 #### Scenario: 版本漂移使 release consistency 失败
 
-- **WHEN** 任一版本出现位置仍写 `3.1.0-alpha.1` 或 addon `2.1.0`
-- **THEN** release-consistency gate 失败并列出来源文件
+- **WHEN** 任一活跃版本来源仍写 `3.1.0-alpha.1` 或 addon `2.1.0`
+- **THEN** release-consistency gate 失败并列出来源文件；历史 CHANGELOG/MIGRATIONS 段落的旧版本字样不误报
+
+#### Scenario: workflow 默认版本漂移被检查
+
+- **WHEN** release workflow 的 version 默认值仍是 `3.1.0-alpha.1` 或与 `package.json` 不一致
+- **THEN** release-consistency gate 失败并指出 workflow 文件；workflow 从 package 推导或同步到当前版本
 
 #### Scenario: 生成的 protocol 契约声明最低 addon 版本
 
