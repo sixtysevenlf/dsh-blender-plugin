@@ -96,6 +96,11 @@ release-consistency MUST 仅在版本被 addon 制品锚点（`addon`、`DSH Ble
 - **WHEN** 活跃文档的 35 处 `2.1.1` 引用（含 `addon version is 2.1.1`、`**v2.1.1 / protocol 13**`、`v2.1.1+` 等 8 行非紧邻写法，以及 `DSH Blender Bridge`、`dsh_blender_bridge.zip`、`Blender 扩展包` 锚点后的版本）逐行改为 `2.1.0`
 - **THEN** release-consistency 对每一行失败并列出源文件；其他组件版本和历史 CHANGELOG/MIGRATIONS 段落不误报
 
+#### Scenario: 句末标点不阻止锚点后的版本检出
+
+- **WHEN** 活跃文档以 `addon v2.1.0.` 或 `addon version is 2.1.0.` 的句末句号写法写出与 manifest 不一致的 addon 版本，而 manifest 仍为 `2.1.1`
+- **THEN** release-consistency 失败并列出源文件与 `2.1.0`，句末标点不使版本漏检；`addon v2.1.1.` 不误报，其他组件版本仍不归类为 addon
+
 #### Scenario: 归属窗口含其他组件或其他版本时不归类
 
 - **WHEN** 一行同时含 `addon` 与 `addon supports Blender 4.2.23 / protocol 13`、`addon supports Blender version 4.2.23 / protocol 13`、`addon supports Electron 35.0.0 / protocol 13`、`addon supports Vite 6.0.0 / protocol 13`、`addon supports Foo 1.2.3 / protocol 13`，或混合行 `addon version is 2.1.1 and Blender 4.2.23 / protocol 13`、`addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13`

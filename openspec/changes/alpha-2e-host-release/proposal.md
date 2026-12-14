@@ -1,6 +1,6 @@
 # Proposal
 
-> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task；2026-12-14 第四次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R4，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第五次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R5，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第六次复核确认 R5 黑名单仍有同类假阳性，重开修复轮 R6，改用显式归属模型，仅重开既有任务 8.9、8.13，不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
+> 状态：已激活（2026-12-09，D 归档后从 `openspec/future/` 移入；2026-12-14 因实现验证发现 3 个 CRITICAL、5 个 WARNING、3 个 SUGGESTION 和 2 个 CI 失败，重开修复轮 R1；2026-12-14 再次复核发现 3 个 CRITICAL、8 个 WARNING、8 个 SUGGESTION，重开修复轮 R2；2026-12-14 第三次复核发现 3 个 WARNING、2 个 SUGGESTION，重开修复轮 R3，仅重开既有受影响任务、不新增 task；2026-12-14 第四次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R4，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第五次复核发现 1 个 WARNING、1 个 SUGGESTION，重开修复轮 R5，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第六次复核确认 R5 黑名单仍有同类假阳性，重开修复轮 R6，改用显式归属模型，仅重开既有任务 8.9、8.13，不新增 task；2026-12-15 第七次复核确认 R6 误报已修复，但句末句号导致已锚定版本漏检且 design 正则有笔误，重开修复轮 R7，仅重开既有任务 8.9，不新增 task）。本文件按当前代码事实重写，替代 2026-11-15 的 parked 版本。
 
 ## Why
 
@@ -118,6 +118,17 @@ R6 必须同时满足：
 - 关闭 W1 残余：按 design D18.1 以归属锚点（`addon` 与本仓 addon 制品名 `DSH Blender Bridge`、`dsh_blender_bridge.zip`/`blender/addon/dsh_blender_bridge.zip`、`Blender 扩展包`）和有限连接窗口判定 addon 版本；版本与最近锚点之间出现其他组件名、未知内容词或其他版本时不归类为 addon；删除 R5 的组件名黑名单逻辑。`addon supports Blender 4.2.23 / protocol 13`、`addon supports Blender version 4.2.23 / protocol 13`、`addon supports Electron 35.0.0 / protocol 13`、`addon supports Vite 6.0.0 / protocol 13` 等输入 MUST NOT 产生 `active-addon-version` 错误；当前 35 处活跃 addon 引用（含 8 行非紧邻写法）逐行漂移仍全部被检出。
 - 先补修复前会失败的误报与正例测试，并按 D18.2 保持 8 行与 35/35 逐行漂移覆盖；完成后由 Pi 更新 8.9/8.13 的 R6 Evidence 并重新勾选。
 - `repo-packaging` 增补 addon 版本归属的 requirement/scenarios；不新增 capability、task、tool、op、family、route 或 wire command，任务总数仍为 52，6/36/239/25/26/29/13 计数、protocol 13、addon 2.1.1 不变；不新增依赖、generated 手改、waiver/expected-fail/coverage 例外；不改运行时、协议、文档正文或打包内容；只重开 8.9、8.13；不改 #133，不自动归档。
+
+## 修复轮 R7（2026-12-15）
+
+第七次复核（基准 HEAD `6d3186c4`，报告 `local-workspace/reports/alpha-2e-host-release-verification-r7.md`）确认 R6 的原误报 WARNING 已修复，但发现 1 个新 WARNING 与 1 个 SUGGESTION：`ADDON_VERSION_TOKEN_PATTERN` 的尾随边界拒绝句末 `.`，导致 `addon v2.1.0.`、`addon version is 2.1.0.` 漏检；design D18.1 的版本 token 正则把可选 `+` 写成必选 `+`。R7 只重开既有任务 8.9，不重开 8.13（R6 的最终验收与 full gate/CI 证据仍有效），不新增 task，不改变 E 的能力边界或运行时行为。
+
+R7 必须同时满足：
+
+- 按 design D19.1 调整 `scripts/checks/release-consistency.mjs` 的版本 token 尾部边界，使 `addon v2.1.0.`、`addon version is 2.1.0.` 被检出并列出源文件；`addon v2.1.1.` 不误报；不截断匹配更长版本（如 `2.1.1.2`）；保持现有 10 条反例、6 条正例、8 行真实引用与 35/35 sweep。
+- 按 D19.2 只运行目标测试、`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、一次 35 行 sweep 和 `openspec validate alpha-2e-host-release --strict`；不要求 full gate、smoke-install、coverage gate、linux-preview 或等待/重跑 CI，除非目标检查失败并证明需要更大范围验证。
+- D18.1 的正则笔误由本轮 OpenSpec 修订直接改为 `\+?`（可选 `+`），并新增句末标点 scenario（requirements 仍 20、scenarios 增至 83）；任务总数仍为 52，只重开 8.9。
+- 不新增 capability/task/tool/op/family/route/wire command，不新增依赖、waiver、expected-fail、coverage 例外；不改运行时、协议、文档正文或打包内容；不改 #133，不自动归档。
 
 ## Capabilities
 

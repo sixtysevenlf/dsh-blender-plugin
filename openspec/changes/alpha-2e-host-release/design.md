@@ -520,7 +520,7 @@ R6 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r
 
 `scripts/checks/release-consistency.mjs` MUST 只在版本能明确归属 addon 时才把它当作 addon 版本检查；不归属的版本 MUST NOT 产生 `active-addon-version` 错误。
 
-1. **预处理**：按行处理；忽略 Markdown 链接目标/URL、空白、格式符和标点，但保留链接标签和代码 span 内的制品名/路径文本。版本 token 为 `v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+`；插件版本检查保持独立，不复用本归属判定。
+1. **预处理**：按行处理；忽略 Markdown 链接目标/URL、空白、格式符和标点，但保留链接标签和代码 span 内的制品名/路径文本。版本 token 为 `v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+?`；版本后的句末标点（如 `.`）不是版本的一部分，不得因尾随边界使已锚定版本漏检；插件版本检查保持独立，不复用本归属判定。
 2. **addon 锚点（有限 allowlist，大小写不敏感）**：独立的 `addon` 词；`DSH Blender Bridge`；`dsh_blender_bridge.zip`（含 `blender/addon/dsh_blender_bridge.zip` 路径）；`Blender 扩展包`。实现必须能识别锚点到版本之间的 Markdown 链接语法（例如 `dsh_blender_bridge.zip` 后接链接目标再跟版本）。
 3. **连接窗口**：对每个版本 token，取其前方最近的 addon 锚点；锚点结束到版本开始之间只允许空白/标点/Markdown 噪声，以及下列连接词（完整词/字面匹配）：`version`、`版本`、`is`、`是`、`为`、`of`、`the`、`only`、`bundled`、`supports`、`支持`、`requires`、`需要`、`compatible`、`兼容`、`with`、`本仓`、`当前`、`不是`、`的`，以及版本前缀 `v`。窗口内出现任何其他内容词、其他组件名、其他版本或无法识别的内容时，该版本 MUST NOT 归类为 addon。
 4. **判定结果**：版本通过步骤 3 才加入 addon 版本集合；没有前置 addon 锚点或窗口不满足时忽略该版本（不报错、不猜测归属）。同一行有多个版本时逐个独立判定。`PROTOCOL_VERSION_PATTERN` 的协议相邻特例、`OTHER_COMPONENT_LABEL_PATTERN`、`TRAILING_MARKUP_PATTERN`、`isOtherComponentProtocolVersion` 及任何有限组件名黑名单 MUST 删除；不得把黑名单改名为更大的组件名单。
@@ -537,6 +537,24 @@ R6 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r
 #### D18.3 任务记录与 R6 最终验收
 
 本轮 OpenSpec 修订重开 8.9、8.13，8.13 标题更新为 R2/R3/R4/R5/R6 最终验收，保留 R5 历史记录并新增 R6 open 行；Pi 完成后追加 R6 Evidence 再勾选。`repo-packaging` 新增 1 条 ADDED requirement 和 2 个 scenarios（同时扩展现有“其他组件版本不被误报为 addon 版本”场景的例子），使 change 的 requirements 从 19 增至 20、scenarios 从 80 增至 82；不新增 task（仍为 52）。不得修改或合并 #133，不自动归档。
+
+### D19. 修复轮 R7：修复句末标点漏检与设计正则笔误
+
+R7 复核报告为 `local-workspace/reports/alpha-2e-host-release-verification-r7.md`。R6 的显式归属模型已修复其他组件误报，但 `ADDON_VERSION_TOKEN_PATTERN` 的尾部边界 `(?![0-9A-Za-z._-])` 把句末 `.` 当作版本/标识符的一部分，导致 `addon v2.1.0.`、`addon version is 2.1.0.` 漏检；D18.1 的版本 token 正则还把可选 `+` 写成必选 `+`。本轮只重开既有任务 8.9，不重开 8.13、不新增 task；R6 的 8.13 最终验收（含 full gate/CI）保持有效，本轮只做目标测试与轻量检查，不要求重复跑 full gate/smoke/coverage/linux-preview 或等待新 CI，除非目标检查失败暴露更大问题。
+
+#### D19.1 句末标点不得阻止已锚定版本匹配
+
+`scripts/checks/release-consistency.mjs` MUST 调整版本 token 的尾部边界，使锚点+窗口已满足的版本在句末带 `.` 时仍被归类并检查（例如 `addon v2.1.0.`、`addon version is 2.1.0.` 必须失败并列出源文件），同时不得把更长数字/点分版本片段误匹配（例如 `2.1.1.2` 不能只截出 `2.1.1`）。保留现有 10 条反例、6 条正例、8 行真实引用与 35/35 活跃行 sweep；`addon v2.1.1.` 不误报。示例实现方向：将尾部 `(?![0-9A-Za-z._-])` 改为允许句末 `.` 但拒绝 `.` 后接数字的等价边界（如 `(?![0-9A-Za-z_-]|\.\d)`），以测试锁定行为。
+
+#### D19.2 测试与轻量验收
+
+- 修复前先在 `tests/integration/js/contract/release-consistency.test.ts` 增加会失败的测试：`addon v2.1.0.`、`addon version is 2.1.0.` 返回失败并包含源文件与 `2.1.0`；同时增加 `addon v2.1.1.` 不误报、`2.1.1.2` 不被截断匹配等边界断言；保留现有 10 条反例、6 条正例、8 行真实引用测试。
+- 只运行目标测试、`VERSION=3.1.0-alpha.2 node scripts/checks/release-consistency.mjs`、一次 35 行活跃文档 sweep 和 `openspec validate alpha-2e-host-release --strict`；不要求 full gate、smoke-install、coverage gate、linux-preview 或等待/重跑 CI（除非目标检查失败并证明需要更大范围验证）。
+- 只改 `scripts/checks/release-consistency.mjs`、`tests/integration/js/contract/release-consistency.test.ts` 及 tasks Evidence；不改运行时、协议、依赖、文档正文或打包内容；不改 #133，不自动归档。
+
+#### D19.3 任务记录与文档同步
+
+本轮 OpenSpec 修订把 D18.1 的版本 token 正则从 `\+` 更正为 `\+?`，在 `repo-packaging` 增加“句末标点不阻止锚点后的版本检出”scenario（requirements 仍 20、scenarios 增至 83），只重开 8.9，8.13 保持关闭（R6 最终验收证据仍有效）；不新增 task（仍为 52）。Pi 完成后在 8.9 追加 R7 Evidence 并重新勾选。
 
 ## Risks / Trade-offs
 
