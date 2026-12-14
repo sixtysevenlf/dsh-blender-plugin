@@ -50,6 +50,30 @@ const record = (name, ok, detail) => {
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''))
 }
 
+const CLOSE_TIMEOUT_MS = 15000
+/** Wait for a cleanup promise, record a timeout, and never hang the E2E. */
+async function bounded(name, task, timeoutMs) {
+  let timer
+  try {
+    const result = await Promise.race([
+      Promise.resolve(task).then(() => 'done'),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs)
+      }),
+    ])
+    if (result === 'timeout') {
+      record(name, false, 'timed out after ' + String(timeoutMs) + 'ms')
+      return false
+    }
+    return true
+  } catch (error) {
+    record(name, false, String(error && error.message ? error.message : error))
+    return false
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 if (process.platform !== 'linux') {
   console.log('SKIP Linux preview see E2E: Linux only')
   process.exit(0)
@@ -412,9 +436,7 @@ try {
   const healthDiag = await fetch('http://127.0.0.1:' + String(port) + '/health')
     .then((r) => r.json())
     .catch((e) => ({ error: String(e) }))
-  const { getLastBackendFailure } = await import('../../lib/host/backend/index.js')
   console.log('DSH_DIAG health.gateway=' + JSON.stringify(healthDiag.gateway))
-  console.log('DSH_DIAG lastBackendFailure=' + JSON.stringify(getLastBackendFailure()))
   record(
     'blender_see returned a GUI PNG through the Gateway',
     pngs.length === 1 && pngs[0].length > 1000 && !!see.image,
@@ -525,14 +547,35 @@ try {
     false,
     String(error && error.message ? error.message : error),
   )
-  if (session) {
-    try {
-      if (!stopped) await app.sessionRegistry.stop(caller, String(session.id))
-    } catch (e) {
-      /* best effort */
-    }
-  }
   process.exitCode = 1
 } finally {
-  app.close()
+  if (session && !stopped) {
+    const cleaned = await bounded(
+      'session/display cleanup completed',
+      app.sessionRegistry.stop(caller, String(session.id)),
+      30000,
+    )
+    if (cleaned) stopped = true
+    else process.exitCode = 1
+  }
+  // Record leftovers even when the happy path threw before its own checks.
+  const display = session && session.display ? session.display : null
+  if (display && Number(display.pid) > 0) {
+    record(
+      'no Blender process is left after shutdown',
+      !processAlive(display.pid),
+      String(display.pid),
+    )
+  }
+  if (display && display.display) {
+    record(
+      'no Xvfb process is left after shutdown',
+      pgrep('Xvfb ' + String(display.display)).length === 0,
+      String(display.display),
+    )
+  }
+  const closed = await bounded('app.close() completed', app.close(), CLOSE_TIMEOUT_MS)
+  if (!closed) process.exitCode = 1
+  // A failed shutdown must be visible to CI; a successful run exits naturally.
+  if (process.exitCode) process.exit(process.exitCode)
 }

@@ -62,6 +62,7 @@ function supervisor(
       options: Record<string, unknown>,
     ) => FakeChild
     killTreeImpl?: (pid: number) => Promise<void>
+    disposeTimeoutMs?: number
   } = {},
 ) {
   return createProcessSupervisor({
@@ -70,6 +71,7 @@ function supervisor(
     now: () => 1000,
     spawnImpl: (over.spawnImpl || (() => new FakeChild(100))) as never,
     killTreeImpl: over.killTreeImpl,
+    disposeTimeoutMs: over.disposeTimeoutMs,
   })
 }
 
@@ -181,6 +183,22 @@ describe('ProcessSupervisor', () => {
       code: 'spawn_executable_denied',
       evidence: { code: 'EACCES' },
     })
+  })
+
+  it('bounds dispose when a child never emits close', async () => {
+    const home = tempHome()
+    const child = new FakeChild(334)
+    const sup = supervisor(home, {
+      spawnImpl: () => child,
+      killTreeImpl: async () => {},
+      disposeTimeoutMs: 50,
+    })
+    sup.start(spec())
+    const outcome = await Promise.race([
+      sup.dispose().then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    expect(outcome).toBe('done')
   })
 
   it('reaps only its own pid table and dispose is idempotent', async () => {

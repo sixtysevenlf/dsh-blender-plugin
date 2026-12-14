@@ -72,6 +72,8 @@ export interface ProcessSupervisorOptions {
   platform?: NodeJS.Platform
   now?: () => number
   supervisorId?: string
+  /** Busy timeout for dispose: a child that never emits close must not hang shutdown. */
+  disposeTimeoutMs?: number
   /** Skip executable preflight (tests that inject a fake spawn). */
   preflight?: boolean
 }
@@ -198,6 +200,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
   private readonly now: () => number
   private readonly pidFile: string
   private readonly checkPreflight: boolean
+  private readonly disposeTimeoutMs: number
   private readonly pids = new Map<number, PidEntry>()
   private readonly handles = new Set<ProcessHandle>()
   private closed = false
@@ -218,6 +221,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       this.supervisorId + '.json',
     )
     this.killTreeImpl = opts.killTreeImpl || ((pid) => this.defaultKillTree(pid))
+    this.disposeTimeoutMs = Math.max(1, opts.disposeTimeoutMs ?? 5000)
   }
 
   start(spec: ProcessSpec): ProcessHandle {
@@ -464,10 +468,19 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
     const live = Array.from(this.handles)
     await Promise.all(
       live.map(async (handle) => {
+        let timer: NodeJS.Timeout | undefined
         try {
-          await handle.cancel()
+          await Promise.race([
+            handle.cancel(),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, this.disposeTimeoutMs)
+              timer.unref?.()
+            }),
+          ])
         } catch {
           /* dispose must not throw */
+        } finally {
+          if (timer) clearTimeout(timer)
         }
       }),
     )

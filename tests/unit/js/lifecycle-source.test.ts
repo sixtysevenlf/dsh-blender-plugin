@@ -23,6 +23,10 @@ const engineSource = [
 ].join(String.fromCharCode(10))
 const addonSource = readTree(pkgPath('blender', 'addon', 'dsh_blender_bridge'), '.py')
 const gatewayLifecycleSource = readTree(pkgPath('runtime', 'gateway'), '.ts')
+const linuxPreviewSource = fs.readFileSync(
+  pkgPath('tests', 'e2e', 'linux_preview_see.mjs'),
+  'utf8',
+)
 
 describe('lifecycle source contract', () => {
   it('hands Gateway readiness and stop to the host supervisor', () => {
@@ -49,5 +53,12 @@ describe('lifecycle source contract', () => {
   it('fails closed on an occupied Gateway port and cleans up on SIGTERM', () => {
     expect(gatewayLifecycleSource).toContain('GATEWAY_IN_USE')
     expect(gatewayLifecycleSource).toContain('port_conflict')
+  })
+
+  it('keeps the Linux preview diagnostics on /health and bounds app.close()', () => {
+    expect(linuxPreviewSource).not.toContain('getLastBackendFailure')
+    expect(linuxPreviewSource).toContain('/health')
+    expect(linuxPreviewSource).toContain('app.close()')
+    expect(linuxPreviewSource).toContain('CLOSE_TIMEOUT_MS')
   })
 })
