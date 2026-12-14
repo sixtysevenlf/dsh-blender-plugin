@@ -21,6 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 export const PATHS = {
   packageJson: 'package.json',
+  packageLock: 'package-lock.json',
   constants: 'src/constants.ts',
   gatewaySchema: 'blender/addon/dsh_blender_bridge/gateway_schema.py',
   generatedGatewaySchema: 'runtime/transport/gateway-schema.generated.ts',
@@ -35,8 +36,16 @@ export const PATHS = {
     'docs/zh/README.md',
     'docs/architecture.md',
     'docs/AI-安装提示词.md',
+    'docs/操作教程.md',
+    'docs/配置参考.md',
+    'docs/DSH-更新适配.md',
+    'docs/部署SOP.md',
+    'docs/给第三方的安装清单.md',
+    'docs/vision-custom-backend.md',
     'AGENTS.md',
     'llms.txt',
+    'skills/blender-modeling/SKILL.md',
+    'tests/e2e/gui/test_qc_backend.py',
   ],
 }
 
@@ -48,11 +57,22 @@ export const PATHS = {
  */
 export const HISTORICAL_VERSION_FILES = new Set(['CHANGELOG.md', 'MIGRATIONS.md'])
 const VERSION_RE = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?'
-const DOC_VERSION_PATTERNS = [
-  new RegExp('dsh-blender-plugin@(' + VERSION_RE + ')', 'g'),
-  new RegExp('(?:plugin|插件)\\s+\\*{0,2}v?(' + VERSION_RE + ')', 'gi'),
-  new RegExp('当前版本[^\\n]*?v?(' + VERSION_RE + ')', 'g'),
-]
+const ADDON_REF_PATTERN = new RegExp(
+  '(?:addon)(?!_)\\s*(?:版本|version)?\\s*[:：]?\\s*[*_`~（(\\[【]*v?(' + VERSION_RE + ')',
+  'gi',
+)
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function activePluginPattern(version) {
+  const base = String(version).split('-')[0]
+  return new RegExp(
+    '(?<![0-9A-Za-z._-])v?(' + escapeRegExp(base) + '(?:-[0-9A-Za-z.-]+)?)(?![0-9A-Za-z._-])',
+    'g',
+  )
+}
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
@@ -74,7 +94,7 @@ function scanStrings(value, pattern, out) {
   }
 }
 
-function checkActiveVersions(errors, version, input) {
+function checkActiveVersions(errors, version, input, addonVersion) {
   const workflow = String(input.workflow || '')
   const workflowMatch = workflow.match(
     /^\s*version:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+default:\s*['"]([^'"]+)['"]/m,
@@ -123,16 +143,33 @@ function checkActiveVersions(errors, version, input) {
     if (value !== version) field(errors, PATHS.routeMatrix + '#evidence', version, value)
   }
 
+  const packageLock = input.packageLock
+  if (!packageLock || typeof packageLock !== 'object') {
+    errors.push(PATHS.packageLock + ': root version is missing')
+  } else {
+    if (packageLock.version !== version) {
+      field(errors, PATHS.packageLock + '#version', version, packageLock.version)
+    }
+    const rootPackage = packageLock.packages && packageLock.packages['']
+    if (rootPackage && rootPackage.version !== version) {
+      field(errors, PATHS.packageLock + '#packages[""].version', version, rootPackage.version)
+    }
+  }
+
   const docs = input.docs || {}
+  const pluginPattern = activePluginPattern(version)
   for (const [name, raw] of Object.entries(docs)) {
     if (HISTORICAL_VERSION_FILES.has(name)) continue
     const text = String(raw || '')
-    const found = []
-    for (const pattern of DOC_VERSION_PATTERNS) {
-      for (const match of text.matchAll(pattern)) found.push(match[1])
+    for (const match of text.matchAll(pluginPattern)) {
+      if (match[1] !== version) field(errors, name + '#active-version', version, match[1])
     }
-    for (const value of found) {
-      if (value !== version) field(errors, 'docs/' + name + '#active-version', version, value)
+    if (addonVersion) {
+      for (const match of text.matchAll(ADDON_REF_PATTERN)) {
+        if (match[1] !== addonVersion) {
+          field(errors, name + '#active-addon-version', addonVersion, match[1])
+        }
+      }
     }
   }
 
@@ -192,7 +229,7 @@ export function checkRelease(input) {
       field(errors, 'blender_manifest.toml#version', gateway.addon.version, addonVersion)
     }
   }
-  checkActiveVersions(errors, version, input)
+  checkActiveVersions(errors, version, input, addonVersion)
   return { ok: errors.length === 0, errors, version, addonVersion, protocol }
 }
 
@@ -203,6 +240,7 @@ export function readReleaseInputs(root = ROOT) {
   const input = {
     version: process.env.VERSION || '',
     packageJson: JSON.parse(read(PATHS.packageJson)),
+    packageLock: JSON.parse(read(PATHS.packageLock)),
     constants: read(PATHS.constants),
     gatewaySchema: read(PATHS.gatewaySchema),
     generatedGatewaySchema: read(PATHS.generatedGatewaySchema),

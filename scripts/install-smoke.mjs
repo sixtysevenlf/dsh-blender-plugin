@@ -22,7 +22,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureBuild } from './ensure-build.mjs'
-import { checkPackFiles, checkVersion, selfTest } from './checks/install-smoke-contract.mjs'
+import { checkVersion, diagnoseTarball, selfTest } from './checks/install-smoke-contract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-install-smoke-'))
@@ -267,11 +267,12 @@ try {
   fs.mkdirSync(packDir, { recursive: true })
   const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
   const meta = packMeta(run('npm', ['pack', '--json', '--pack-destination', packDir]))
-  const files = meta.files.map((f) => f.path)
+  const tgz = path.join(packDir, meta.filename)
+  const packCheck = diagnoseTarball(tgz, rootPkg)
+  if (!packCheck.ok) throw new Error('tarball contract failed: ' + packCheck.errors.join('; '))
+  const files = packCheck.files
   const tarballVersion = checkVersion(rootPkg.version, meta.version, 'tarball version')
   if (!tarballVersion.ok) throw new Error(tarballVersion.errors.join('; '))
-  const packCheck = checkPackFiles(files, rootPkg)
-  if (!packCheck.ok) throw new Error('tarball contract failed: ' + packCheck.errors.join('; '))
   console.log(
     'SMOKE pack ' +
       JSON.stringify({
@@ -292,7 +293,6 @@ try {
 
   const app = path.join(tmp, 'app')
   fs.mkdirSync(app, { recursive: true })
-  const tgz = path.join(packDir, meta.filename)
   run('npm', [
     'install',
     '--prefix',

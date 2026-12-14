@@ -20,6 +20,7 @@ import { registerLifecycle } from '../../../src/plugin-lifecycle.js'
 import type { GatewayBinding } from '../../../src/host/gateway-binding.js'
 import {
   gatewayRestartState,
+  noteGatewayRestartFailure,
   resetGatewayRestartBudget,
 } from '../../../src/host/backend/restart.js'
 
@@ -52,6 +53,30 @@ describe('initial autoStart restart budget accounting', () => {
     mocks.ensure.mockResolvedValue({ ok: false })
     registerLifecycle(context(), gatewayBindingForTest(), true)
     await new Promise((resolve) => setImmediate(resolve))
+    expect(gatewayRestartState().failures).toBe(1)
+  })
+
+  it('clears an existing budget when the initial autoStart ensure succeeds', async () => {
+    resetGatewayRestartBudget()
+    noteGatewayRestartFailure(1000)
+    expect(gatewayRestartState().failures).toBe(1)
+    mocks.ensure.mockResolvedValue({ ok: true, adopted: false })
+    registerLifecycle(context(), gatewayBindingForTest(), true)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(gatewayRestartState()).toEqual({ failures: 0, nextAt: 0 })
+  })
+
+  it('keeps the budget when autoStart is false and tool ensure does not reset it', async () => {
+    resetGatewayRestartBudget()
+    noteGatewayRestartFailure(1000)
+    mocks.ensure.mockResolvedValue({ ok: true, adopted: false })
+    registerLifecycle(context(), gatewayBindingForTest(), false)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(mocks.ensure).not.toHaveBeenCalled()
+    expect(gatewayRestartState().failures).toBe(1)
+    const toolBinding = gatewayBindingForTest()
+    const ready = await toolBinding.ensureReady()
+    expect(ready.ok).toBe(true)
     expect(gatewayRestartState().failures).toBe(1)
   })
 

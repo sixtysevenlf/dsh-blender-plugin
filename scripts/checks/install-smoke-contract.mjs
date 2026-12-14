@@ -8,7 +8,9 @@
  * tarball/installed package. `selfTest` pins the failure cases so a missing
  * asset, wrong version, or undeclared file cannot silently pass.
  */
+import fs from 'node:fs'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
 export const REQUIRED_FILES = [
@@ -43,6 +45,69 @@ export const FIX_HINTS = {
     'stage the helper first: run npm run gate -- --only win-helper-check (or download the windows-helper artifact in CI)',
   'vendor/win-hidden-desktop/build.json':
     'stage the helper first: run npm run gate -- --only win-helper-check (or download the windows-helper artifact in CI)',
+}
+
+function headerString(header, start, length) {
+  const slice = header.subarray(start, start + length)
+  const end = slice.indexOf(0)
+  return slice
+    .subarray(0, end < 0 ? slice.length : end)
+    .toString('utf8')
+    .trimEnd()
+}
+
+function octalSize(text) {
+  const trimmed = String(text || '').trim()
+  return trimmed ? parseInt(trimmed, 8) || 0 : 0
+}
+
+/** Read the file entries from a gzipped ustar tarball (test/smoke diagnostics). */
+export function readTarballEntries(tarballPath) {
+  const raw = gunzipSync(fs.readFileSync(tarballPath))
+  const entries = []
+  let paxPath = null
+  let offset = 0
+  while (offset + 512 <= raw.length) {
+    const header = raw.subarray(offset, offset + 512)
+    if (header.every((byte) => byte === 0)) break
+    const type = String.fromCharCode(header[156] || 48)
+    const size = octalSize(headerString(header, 124, 12))
+    const dataStart = offset + 512
+    const data = raw.subarray(dataStart, dataStart + size)
+    offset = dataStart + Math.ceil(size / 512) * 512
+    if (type === 'x') {
+      const match = data.toString('utf8').match(/\d+ path=([^\n]+)\n/)
+      if (match) paxPath = match[1].trim()
+      continue
+    }
+    if (type !== '0' && type !== '\0' && type !== '') continue
+    const name = headerString(header, 0, 100)
+    const prefix = headerString(header, 345, 155)
+    const full = paxPath || (prefix ? prefix + '/' + name : name)
+    paxPath = null
+    entries.push(full.replace(/^\.\//, '').replace(/^package\//, ''))
+  }
+  return entries.sort()
+}
+
+/** The tarball-level diagnostic path shared by install-smoke and its tests. */
+export function diagnoseTarball(tarballPath, pkg) {
+  let files
+  try {
+    files = readTarballEntries(tarballPath)
+  } catch (error) {
+    const message =
+      error && error.code === 'ENOENT'
+        ? 'missing fixture tarball: ' + tarballPath
+        : 'unreadable fixture tarball: ' +
+          tarballPath +
+          ' (' +
+          String(error && error.message ? error.message : error) +
+          ')'
+    return { ok: false, files: [], errors: [message] }
+  }
+  const result = checkPackFiles(files, pkg)
+  return { ...result, files }
 }
 
 export function checkVersion(expected, actual, label = 'version') {

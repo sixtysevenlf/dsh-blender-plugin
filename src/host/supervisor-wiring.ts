@@ -46,8 +46,8 @@ const supervisors = new Map<number, HostSupervisor>()
 const bindings = new Map<number, GatewayBinding>()
 const clients = new Map<number, GatewayClient>()
 const stoppingSupervisors = new WeakSet<HostSupervisor>()
-const pendingStops = new Map<number, Promise<void>>()
-const nextSupervisors = new Map<number, HostSupervisor>()
+const pendingStops = new Map<number, Set<Promise<void>>>()
+const nextSupervisors = new Map<number, { supervisor: HostSupervisor; binding: GatewayBinding }>()
 
 interface SupervisorRecord {
   supervisor: HostSupervisor
@@ -55,15 +55,15 @@ interface SupervisorRecord {
   binding: GatewayBinding
 }
 
-function createRecord(port: number, previousStop: Promise<void> | undefined): SupervisorRecord {
+function createRecord(port: number, waits: readonly Promise<void>[]): SupervisorRecord {
   let client: GatewayClient | null = null
   const supervisor = createSupervisor(productionDeps(port, () => client))
   client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
   const registered: HostSupervisor = {
     ensureReady: async () => {
-      // A reload that arrives while the old supervisor is still stopping must
-      // not spawn a second Gateway in parallel: wait for the old stop first.
-      if (previousStop) await previousStop
+      // A reload that arrives while older supervisors are still stopping must
+      // not spawn a second Gateway in parallel: wait for every old stop first.
+      for (const wait of waits) await wait
       return supervisor.ensureReady()
     },
     endpoint: () => supervisor.endpoint(),
@@ -73,25 +73,41 @@ function createRecord(port: number, previousStop: Promise<void> | undefined): Su
       // Keep the registry entry until stop settles: a reload on the same port must
       // wait for the old Gateway, not construct a fresh supervisor that spawns in
       // parallel with the old one's shutdown.
+      const stopSet = pendingStops.get(port) ?? new Set<Promise<void>>()
+      pendingStops.set(port, stopSet)
       let stopping: Promise<void> | null = null
       stopping = (async () => {
         try {
           await supervisor.stop()
         } finally {
           stoppingSupervisors.delete(registered)
-          if (pendingStops.get(port) === stopping) pendingStops.delete(port)
+          if (stopping) stopSet.delete(stopping)
+          if (stopSet.size === 0 && pendingStops.get(port) === stopSet) {
+            pendingStops.delete(port)
+          }
           const promoted = nextSupervisors.get(port)
           if (promoted) {
-            nextSupervisors.delete(port)
-            supervisors.set(port, promoted)
-          } else if (supervisors.get(port) === registered) {
-            supervisors.delete(port)
+            const eligible =
+              promoted.supervisor !== registered &&
+              !stoppingSupervisors.has(promoted.supervisor) &&
+              bindings.get(port) === promoted.binding
+            if (eligible) {
+              nextSupervisors.delete(port)
+              supervisors.set(port, promoted.supervisor)
+            } else if (
+              promoted.supervisor === registered ||
+              stoppingSupervisors.has(promoted.supervisor) ||
+              bindings.get(port) !== promoted.binding
+            ) {
+              nextSupervisors.delete(port)
+            }
           }
+          if (supervisors.get(port) === registered) supervisors.delete(port)
           if (bindings.get(port) === record.binding) bindings.delete(port)
           if (clients.get(port) === client) clients.delete(port)
         }
       })()
-      pendingStops.set(port, stopping)
+      stopSet.add(stopping)
       await stopping
     },
   }
@@ -111,7 +127,7 @@ function createRecord(port: number, previousStop: Promise<void> | undefined): Su
 export function supervisorFor(port: number): HostSupervisor {
   const existing = supervisors.get(port)
   if (existing) return existing
-  const record = createRecord(port, pendingStops.get(port))
+  const record = createRecord(port, Array.from(pendingStops.get(port) ?? []))
   supervisors.set(port, record.supervisor)
   bindings.set(port, record.binding)
   clients.set(port, record.client)
@@ -123,13 +139,31 @@ export function gatewayBindingFor(port: number): GatewayBinding {
   const existing = bindings.get(port)
   if (existing && !stoppingSupervisors.has(existing.supervisor)) return existing
   if (!existing) {
-    supervisorFor(port)
-    return bindings.get(port) as GatewayBinding
+    const current = supervisors.get(port)
+    if (current && !stoppingSupervisors.has(current)) {
+      // Defensive: a live supervisor without a binding must still yield one
+      // rather than letting the next plugin.apply crash on undefined.
+      const client =
+        clients.get(port) ?? createGatewayClient({ baseUrl: current.endpoint().baseUrl })
+      const binding = createGatewayBinding(current, client)
+      clients.set(port, client)
+      bindings.set(port, binding)
+      return binding
+    }
+    const record = createRecord(port, Array.from(pendingStops.get(port) ?? []))
+    bindings.set(port, record.binding)
+    clients.set(port, record.client)
+    if (current) {
+      nextSupervisors.set(port, { supervisor: record.supervisor, binding: record.binding })
+    } else {
+      supervisors.set(port, record.supervisor)
+    }
+    return record.binding
   }
-  const record = createRecord(port, pendingStops.get(port))
+  const record = createRecord(port, Array.from(pendingStops.get(port) ?? []))
   bindings.set(port, record.binding)
   clients.set(port, record.client)
-  nextSupervisors.set(port, record.supervisor)
+  nextSupervisors.set(port, { supervisor: record.supervisor, binding: record.binding })
   return record.binding
 }
 
