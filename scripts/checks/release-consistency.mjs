@@ -80,6 +80,17 @@ const PROTOCOL_VERSION_PATTERN = new RegExp(
   'gi',
 )
 const ADDON_WORD_PATTERN = /(?:^|[^A-Za-z0-9_])addon(?:[^A-Za-z0-9_]|$)/i
+// A protocol-adjacent version belongs to another component when that component
+// is the token immediately before it (for example Blender/DSH/plugin versions
+// on a line that also mentions addon).
+const OTHER_COMPONENT_LABEL_PATTERN =
+  /(?:^|[^A-Za-z0-9_])(?:blender|dsh|plugin|node(?:\.?js)?|npm|python|typescript|插件)$/i
+const TRAILING_MARKUP_PATTERN = /[\s*_`~（([【:：,，;；·\-—–/'"“”‘’>]+$/
+
+function isOtherComponentProtocolVersion(line, matchIndex) {
+  const prefix = line.slice(0, matchIndex).replace(TRAILING_MARKUP_PATTERN, '')
+  return OTHER_COMPONENT_LABEL_PATTERN.test(prefix)
+}
 
 function activeAddonVersions(text) {
   const found = new Set()
@@ -88,7 +99,10 @@ function activeAddonVersions(text) {
       for (const match of line.matchAll(pattern)) found.add(match[1])
     }
     if (ADDON_WORD_PATTERN.test(line)) {
-      for (const match of line.matchAll(PROTOCOL_VERSION_PATTERN)) found.add(match[1])
+      for (const match of line.matchAll(PROTOCOL_VERSION_PATTERN)) {
+        if (isOtherComponentProtocolVersion(line, match.index)) continue
+        found.add(match[1])
+      }
     }
   }
   return found

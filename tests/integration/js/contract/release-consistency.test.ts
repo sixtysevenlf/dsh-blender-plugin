@@ -153,6 +153,26 @@ describe('release version consistency', () => {
     }
   })
 
+  it('does not flag other component versions in protocol-adjacent lines', () => {
+    const inputs = currentInputs()
+    const lines = [
+      'addon supports Blender 4.2.23 / protocol 13',
+      'addon supports plugin 3.1.0-alpha.2 / protocol 13',
+      'addon version is 2.1.1 and Blender 4.2.23 / protocol 13',
+      'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13',
+      'addon supports DSH 2.1.0 / protocol 13',
+      'addon supports Node 24.9.0 / protocol 13',
+    ]
+    for (const line of lines) {
+      const result = checkRelease({
+        ...inputs,
+        docs: { ...inputs.docs, 'docs/example.md': line },
+      })
+      expect(result.errors, line).toEqual([])
+      expect(result.ok, line).toBe(true)
+    }
+  })
+
   it('does not flag Blender/DSH/plugin versions or historical sections', () => {
     const inputs = currentInputs()
     const result = checkRelease({
