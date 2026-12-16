@@ -44,9 +44,9 @@ afterEach(() => {
 
 describe('vision models directory', () => {
   it('resolves the models dir under the shared root, not the profile home', () => {
-    expect(visionModelsDir('C:/profile', 'D:/shared')).toBe(
-      path.join('D:/shared', 'vision', 'models'),
-    )
+    const { profile, shared } = dual()
+    expect(visionModelsDir(profile, shared)).toBe(path.join(shared, 'vision', 'models'))
+    expect(visionModelsDir(profile, shared)).not.toContain(profile)
   })
 
   it('returns an empty scan when the shared directory is missing', () => {
