@@ -13,7 +13,7 @@ import {
   waitHttp,
 } from '../../../../shared/platform/http-probe.js'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
-import { describeConfig } from '../../../../runtime/config/load.js'
+import { describeConfig, loadConfig } from '../../../../runtime/config/load.js'
 
 const CFG = createRuntimeEnv().config
 import { closedPort, startFakeBackend } from '../../../helpers/fake-backend.mjs'
@@ -214,4 +214,61 @@ describe('backend lifecycle operations', () => {
       await backend.close()
     }
   }, 15000)
+})
+
+describe('profile config layers', () => {
+  it('reads only profile home config and never legacy user/shared layers', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-profile-config-'))
+    try {
+      const profileHome = path.join(root, '.dsh', 'dsh-blender', 'profiles', 'web-12345678')
+      const dshHome = path.join(root, '.dsh')
+      fs.mkdirSync(profileHome, { recursive: true })
+      fs.mkdirSync(path.join(dshHome, 'dsh-blender'), { recursive: true })
+      fs.writeFileSync(
+        path.join(profileHome, 'dsh-blender.config.json'),
+        JSON.stringify({ addonPort: 9998, features: { dnn: true } }),
+      )
+      fs.writeFileSync(
+        path.join(dshHome, 'dsh-blender', 'dsh-blender.config.json'),
+        JSON.stringify({ addonPort: 1111 }),
+      )
+      const env = {
+        DSH_HOME: dshHome,
+        DSH_BLENDER_PROFILE_HOME: profileHome,
+        DSH_BLENDER_SHARED_HOME: path.join(root, 'shared'),
+        DSH_BLENDER_PROFILE: 'web',
+      }
+      const requested: string[] = []
+      const loaded = loadConfig({
+        env,
+        home: profileHome,
+        pkgRoot: pkgPath(''),
+        readFile: (file) => {
+          requested.push(file)
+          if (file === path.join(profileHome, 'dsh-blender.config.json')) {
+            return fs.readFileSync(file, 'utf8')
+          }
+          throw new Error('ENOENT ' + file)
+        },
+        detectBlender: (() => ({ exe: null, from: 'test' })) as never,
+      })
+      expect(loaded.config.addonPort).toBe(9998)
+      expect(loaded.config.features.dnn).toBe(true)
+      expect(requested).not.toContain(path.join(os.homedir(), '.dsh', 'dsh-blender.config.json'))
+      expect(requested).not.toContain(
+        path.join(dshHome, 'dsh-blender', 'dsh-blender.config.json'),
+      )
+      expect(loaded.config.source.home).toMatchObject({ source: 'profile' })
+      const d: any = describeConfig(loaded.config, {}, env)
+      expect(d.home).toMatchObject({
+        path: profileHome,
+        source: 'profile',
+        profile: 'web',
+        sharedRoot: path.resolve(path.join(root, 'shared')),
+        legacy: false,
+      })
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

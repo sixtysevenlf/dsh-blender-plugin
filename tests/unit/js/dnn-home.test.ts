@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveHome as resolveRuntimeHome } from '../../../runtime/home.js'
+import * as runtimeHome from '../../../runtime/home.js'
+import * as dnnHomeModule from '../../../src/features/dnn/home.js'
 import {
   ensureDnnModelsDir,
   ensureGpuDiyAsset,
@@ -106,5 +108,24 @@ describe('host dnn home', () => {
     expect(text).toContain('vision.venv')
     expect(text).toContain('vision.dnn.backend')
     expect(text).toContain('vision.dnn.device')
+  })
+
+  it('mirrors profile resolution, profile home and shared root from runtime/home', () => {
+    const root = tempDir()
+    const env = { DSH_HOME: path.join(root, '.dsh') }
+    const profileEnv = { ...env, DSH_BLENDER_PROFILE_HOME: path.join(root, 'profile') }
+    const host = dnnHomeModule.resolveDnnHome(profileEnv, root)
+    const runtime = resolveRuntimeHome(profileEnv, root)
+    expect(host).toEqual(runtime)
+    expect(host.source).toBe('profile')
+    expect(dnnHomeModule.resolveProfileHome('web', env, root)).toBe(
+      runtimeHome.resolveProfileHome('web', env, root),
+    )
+    expect(dnnHomeModule.resolveSharedHome({ ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') }, root)).toEqual(
+      runtimeHome.resolveSharedHome({ ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') }, root),
+    )
+    expect(dnnHomeModule.encodeProfileDir('桌面/../CON')).toBe(
+      runtimeHome.encodeProfileDir('桌面/../CON'),
+    )
   })
 })

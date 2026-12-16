@@ -139,3 +139,34 @@ describe('supervisor attach checks the Gateway owner hostId', () => {
     expect(spawns).toBe(0)
   })
 })
+
+describe('host identity tracks the process cycle', () => {
+  it('is stable across reloads but differs across pid, pid reuse and profile', () => {
+    const identity = hostIdentity as unknown as (
+      env: NodeJS.ProcessEnv,
+      options?: { pid?: number; readStartedAt?: () => number | null },
+    ) => string
+    const opts = (pid: number, startedAt: number) => ({
+      pid,
+      readStartedAt: () => startedAt,
+    })
+    const env = { DSH_BLENDER_PROFILE: 'web' } as NodeJS.ProcessEnv
+    const first = identity(env, opts(100, 1700000000000))
+    expect(first).toMatch(/^host-[0-9a-f]{12}$/)
+    expect(first).not.toContain('host-pid-')
+    expect(identity(env, opts(100, 1700000000000))).toBe(first)
+    expect(identity(env, opts(101, 1700000000000))).not.toBe(first)
+    expect(identity(env, opts(100, 1700000100000))).not.toBe(first)
+    expect(identity({ DSH_BLENDER_PROFILE: 'desktop' } as NodeJS.ProcessEnv, opts(100, 1700000000000))).not.toBe(first)
+  })
+
+  it('fails closed when the process start time cannot be read', () => {
+    const identity = hostIdentity as unknown as (
+      env: NodeJS.ProcessEnv,
+      options?: { pid?: number; readStartedAt?: () => number | null },
+    ) => string
+    expect(() => identity({} as NodeJS.ProcessEnv, { pid: 123, readStartedAt: () => null })).toThrow(
+      /process_start_unavailable/,
+    )
+  })
+})

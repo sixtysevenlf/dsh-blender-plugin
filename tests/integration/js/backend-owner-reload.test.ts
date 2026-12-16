@@ -81,4 +81,21 @@ describe('Gateway owner identity across plugin reloads', () => {
     expect(spawns.count).toBe(0)
     await supervisor.stop()
   })
+
+  it('changes host identity only when the process start time changes (pid reuse)', () => {
+    const identity = hostIdentity as unknown as (
+      env: NodeJS.ProcessEnv,
+      options?: { pid?: number; readStartedAt?: () => number | null },
+    ) => string
+    const opts = (pid: number, startedAt: number | null) => ({
+      pid,
+      readStartedAt: () => startedAt,
+    })
+    const env = { DSH_BLENDER_PROFILE: 'web' } as NodeJS.ProcessEnv
+    const first = identity(env, opts(500, 1700000000000))
+    expect(identity(env, opts(500, 1700000000000))).toBe(first)
+    expect(identity(env, opts(500, 1700000100000))).not.toBe(first)
+    expect(identity(env, opts(501, 1700000000000))).not.toBe(first)
+    expect(() => identity(env, opts(500, null))).toThrow(/process_start_unavailable/)
+  })
 })
