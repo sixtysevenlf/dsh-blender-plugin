@@ -53,7 +53,7 @@ export interface Config {
   autoStart: boolean
   /** v2.6.1：dsh-TUI 宿主半边（选中 chip / 页脚字段 / @ 提及 / /blender 命令）；只在有对应接缝的宿主生效 */
   tui: boolean
-  /** 3.1：默认是否允许 agent 启动 virtual-gui；运行时可在 Plugins → Blender 配置卡或 Presence 面板开关 */
+  /** 3.1：默认是否允许 agent 启动 virtual-gui；运行时可在 DSH 设置 → Blender（或 Plugins → 已安装 → dsh-blender-plugin → 配置）或 Presence 面板开关 */
   allowVirtualGui?: boolean
   /** 3.2：实验性 DNN（默认关闭）；打开后 vision_detect 才可用 */
   features?: { dnn?: boolean }

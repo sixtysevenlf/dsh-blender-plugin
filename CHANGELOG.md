@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（Web 配置入口与 authenticated RPC）：配置入口从 DSH 内置插件配置列表 `plugins.item` 迁移到已安装插件行 `plugins.row.config`（key `dsh-blender-plugin#dsh-blender-plugin`）与 `settings.section`（id `blender`，order 60），不再出现在内置插件配置分组；修复 `wireConnection` 的 Cordis effect 生命周期（清理函数须作为 virtual-gui permission RPC effect 的返回值），避免绑定后立即清空 `presenceRpc`。新增使用真实 `@deepseek-ai/cordis` `Context` 的回归测试（`tests/integration/js/web-cordis-rpc.test.ts`）。
+
 - 工程（alpha-2e host release，3.1.0-alpha.2）：宿主拆出 Gateway 客户端与 supervisor，`lib/client.js` 由 esbuild 生成并在真实 DSH web 中验证；TUI/Web 共用 `surfaces/core` 的 selection 文本；DNN 迁到 `src/features/dnn/`，配置卡补回 DNN 区块；`/job` 的 submit/kill 过渡层与 queue v1/ledger 导入删除，新增 no-transitional-job 守卫；npm 包改为正向 allowlist，新增 install smoke 与 `gen-docs` 计数片段；握手要求 addon **>= 2.1.1**（2.1.0 返回 `unsupported_addon_version`），addon 升级见 MIGRATIONS §0.0。
 
 - 工程（alpha-2c 执行边界收口）：作业状态统一到 `runtime/services/jobs` 的单个 `JobStore` 与状态机，新 id 为 `job-<uuid>`；`/job` 只保留 `start/status/wait/collect/cancel/list/perf`，`submit`/`kill` 仅作输入别名。同步 headless 也写 JobStore 并在 `/job` 可查；旧 `queue.json` v1 与 `home/jobs/index.jsonl` 启动时只导入一次，旧 `run-` 行只读且可查询。所有子进程（launch、job、headless、worker、vision、display、installer）改由 App 级 `ProcessSupervisor` 拥有，Gateway 启动先回收孤儿并在 listen 前等待。Vision 由 App 单实例持有，8 槽 admission 在首个 await 前预留，超限返回 `vision_busy`；协议/错误/可用性由 `contracts/source` 生成。Engine 改为 `createEngine(options, deps)` 构造器注入，`EngineOptions` 仅保留 addon/runtime，删除可变 `E` bag 与 `Object.assign` 装配。回归：unit 103 文件/903 通过，integration 45/349，coverage 81.93/67.17/82.49；最终 gate 结果见任务 8.3。

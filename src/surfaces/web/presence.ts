@@ -488,7 +488,7 @@ export function BlenderPresencePanel(): Element {
         },
         'virtual-gui 缺少依赖：' +
           view.virtualGui.missing.map(String).join('、') +
-          '。到 DSH Plugins → Blender 配置页安装，或关闭 virtual-gui。',
+          '。到 DSH 设置 → Blender（或 DSH Plugins → 已安装 → dsh-blender-plugin → 配置）安装，或关闭 virtual-gui。',
       ),
     )
   }
