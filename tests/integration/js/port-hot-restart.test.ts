@@ -756,6 +756,33 @@ describe('host port hot restart (D8/D13)', () => {
     }
   })
 
+  it('does not report success and rolls back when profile config write fails after new Gateway is ready', async () => {
+    const h = makeHarness({ failConfigWrite: true })
+    const before = Buffer.from(h.configState.bytes!)
+    const result = await runPortSwitch(h.binding, { port: h.newPort })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.code).toBe('switch_failed')
+    expect(result.details).toMatchObject({
+      failedStage: 'write_profile_config',
+      retryable: true,
+      recovery: {
+        oldGatewayRestored: true,
+        newGatewayStopped: true,
+        configRestored: true,
+        sharedEntryRestored: true,
+        gatewayAvailable: true,
+        activePort: h.oldPort,
+        effectivePort: h.oldPort,
+      },
+    })
+    expect(h.configState.bytes?.equals(before)).toBe(true)
+    expect(h.endpointState.writeCalls).toHaveLength(0)
+    expect(h.newSupervisor.stopCalls).toBeGreaterThanOrEqual(1)
+    expect(h.binding.endpoint().port).toBe(h.oldPort)
+    expect(h.context.effectivePort.port).toBe(h.oldPort)
+  })
+
   it('rolls back profile config on shared endpoint write failure', async () => {
     const h = makeHarness({ failEndpointWrite: true })
     const before = Buffer.from(h.configState.bytes!)

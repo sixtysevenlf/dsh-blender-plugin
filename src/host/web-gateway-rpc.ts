@@ -8,6 +8,13 @@
  */
 import { asRecord, isRecord, text } from '../contracts/dynamic.js'
 import type { GatewayBinding } from './gateway-binding.js'
+import { bindingControlFor } from './gateway-binding.js'
+import type { GatewayClient } from '../gateway-client/index.js'
+import {
+  parseOccupancySnapshot,
+  portSwitchContextFor,
+  runPortSwitch,
+} from './port-switch.js'
 
 interface WebRpcFailure {
   ok: false
@@ -19,14 +26,24 @@ interface WebRpcSuccess {
   value: unknown
 }
 
-type WebOp = 'host-state' | 'scene-items' | 'selection-latest' | 'selection-consume'
+type WebOp =
+  | 'host-state'
+  | 'scene-items'
+  | 'selection-latest'
+  | 'selection-consume'
+  | 'gateway-port-get'
+  | 'gateway-port-set'
 
 const WEB_OPS: Record<WebOp, true> = {
   'host-state': true,
   'scene-items': true,
   'selection-latest': true,
   'selection-consume': true,
+  'gateway-port-get': true,
+  'gateway-port-set': true,
 }
+
+const PORT_SET_FIELDS = ['port', 'confirm', 'revision'] as const
 
 const CONSUME_FIELDS = ['seq', 'ok', 'how', 'reason'] as const
 
@@ -75,11 +92,47 @@ function invalidField(field: string, reason: string): WebRpcFailure {
 function validatePayload(
   op: WebOp,
   body: Record<string, unknown>,
-): { ok: true; query?: string; forward?: Record<string, unknown> } | WebRpcFailure {
-  if (op === 'host-state' || op === 'selection-latest') {
+):
+  | {
+      ok: true
+      query?: string
+      forward?: Record<string, unknown>
+      portSet?: { port: number; confirm?: boolean; revision?: string }
+    }
+  | WebRpcFailure {
+  if (op === 'host-state' || op === 'selection-latest' || op === 'gateway-port-get') {
     const extra = extraKey(body, [])
     if (extra) return invalidField(extra, 'unexpected field')
     return { ok: true }
+  }
+  if (op === 'gateway-port-set') {
+    const extra = extraKey(body, PORT_SET_FIELDS)
+    if (extra) return invalidField(extra, 'unexpected field')
+    if (
+      typeof body.port !== 'number' ||
+      !Number.isInteger(body.port) ||
+      body.port < 1 ||
+      body.port > 65535
+    ) {
+      return invalidField('port', 'port must be an integer between 1 and 65535')
+    }
+    if (body.confirm !== undefined && typeof body.confirm !== 'boolean') {
+      return invalidField('confirm', 'confirm must be a boolean')
+    }
+    if (
+      body.revision !== undefined &&
+      (typeof body.revision !== 'string' || body.revision.trim().length === 0)
+    ) {
+      return invalidField('revision', 'revision must be a non-empty string')
+    }
+    return {
+      ok: true,
+      portSet: {
+        port: body.port,
+        ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+        ...(body.revision === undefined ? {} : { revision: body.revision }),
+      },
+    }
   }
   if (op === 'scene-items') {
     const extra = extraKey(body, ['q'])
@@ -178,6 +231,134 @@ async function proxyWebRequest(
   return rpcFailure(code, reason, gatewayBusinessDetails(failure, code, status, reason))
 }
 
+async function queryOccupancyForPortGet(
+  client: GatewayClient,
+  hostId: string,
+): Promise<{
+  ok: true
+  occupancy: Record<string, unknown>
+} | {
+  ok: false
+  code: string
+  message: string
+}> {
+  try {
+    const result = await client.requestJson<Record<string, unknown>>({
+      method: 'POST',
+      path: '/lease',
+      hostScope: { hostId },
+      timeoutMs: 10_000,
+      body: { action: 'switch_occupancy' },
+    })
+    if (!result.ok) {
+      const failure = asRecord(result.failure)
+      return {
+        ok: false,
+        code: text(failure.code) || 'gateway_unreachable',
+        message: text(failure.root_cause) || text(failure.error) || 'Gateway request failed',
+      }
+    }
+    const body = asRecord(result.value)
+    if (body.ok !== true) {
+      return {
+        ok: false,
+        code: text(body.code) || 'gateway_unreachable',
+        message: text(body.root_cause) || text(body.error) || 'Gateway request failed',
+      }
+    }
+    const occupancy = parseOccupancySnapshot(body.occupancy)
+    if (!occupancy) {
+      return {
+        ok: false,
+        code: 'gateway_unreachable',
+        message: 'switch_occupancy returned an invalid snapshot',
+      }
+    }
+    return { ok: true, occupancy: occupancy as unknown as Record<string, unknown> }
+  } catch (error) {
+    return {
+      ok: false,
+      code: 'gateway_unreachable',
+      message: text(error instanceof Error ? error.message : error) || 'gateway_unreachable',
+    }
+  }
+}
+
+async function portGetRpc(binding: GatewayBinding): Promise<WebRpcSuccess | WebRpcFailure> {
+  const context = portSwitchContextFor(binding)
+  if (!context) {
+    return rpcFailure('gateway_unreachable', 'host port-switch context is unavailable', {
+      operation: 'gateway-port-get',
+      targetPort: null,
+      cause: 'missing_port_switch_context',
+    })
+  }
+  const effective = context.effectivePort
+  const base = {
+    effectivePort: effective.port,
+    source: effective.source,
+    locked: effective.locked,
+  }
+  const control = bindingControlFor(binding)
+  const switching =
+    control?.switching() ??
+    (context.inFlight
+      ? {
+          phase: context.inFlight.phase,
+          startedAt: context.inFlight.startedAt,
+          targetPort: context.inFlight.targetPort,
+        }
+      : null)
+  if (switching) {
+    return {
+      ok: true,
+      value: {
+        ...base,
+        gateway: { status: 'switching', port: effective.port, hostId: context.hostId },
+      },
+    }
+  }
+  const raw = control ? control.rawClient() : binding.client
+  const occupancy = await queryOccupancyForPortGet(raw, context.hostId)
+  if (occupancy.ok) {
+    return {
+      ok: true,
+      value: {
+        ...base,
+        gateway: {
+          status: 'ready',
+          port: binding.endpoint().port,
+          hostId: context.hostId,
+        },
+        occupancy: occupancy.occupancy,
+      },
+    }
+  }
+  if (occupancy.code === 'switch_in_progress') {
+    return {
+      ok: true,
+      value: {
+        ...base,
+        gateway: { status: 'switching', port: binding.endpoint().port, hostId: context.hostId },
+      },
+    }
+  }
+  return rpcFailure('gateway_unreachable', occupancy.message, {
+    operation: 'gateway-port-get',
+    targetPort: null,
+    cause: occupancy.message,
+  })
+}
+
+async function portSetRpc(
+  binding: GatewayBinding,
+  payload: { port: number; confirm?: boolean; revision?: string },
+): Promise<WebRpcSuccess | WebRpcFailure> {
+  const result = await runPortSwitch(binding, payload)
+  if (result.ok) return { ok: true, value: result.value }
+  return rpcFailure(result.code, result.message, result.details)
+}
+
 export async function handleWebGatewayRpc(
   payload: unknown,
   peer: unknown,
@@ -200,6 +381,14 @@ export async function handleWebGatewayRpc(
   if ('ok' in validated && validated.ok === false) return validated
   if (op === 'host-state') {
     return await proxyWebRequest(binding, { method: 'GET', path: '/host/state' })
+  }
+  if (op === 'gateway-port-get') {
+    return await portGetRpc(binding)
+  }
+  if (op === 'gateway-port-set') {
+    const portSet = validated.ok && 'portSet' in validated ? validated.portSet : null
+    if (!portSet) return invalidField('port', 'port is required')
+    return await portSetRpc(binding, portSet)
   }
   if (op === 'scene-items') {
     const query = validated.ok && 'query' in validated ? validated.query || '' : ''

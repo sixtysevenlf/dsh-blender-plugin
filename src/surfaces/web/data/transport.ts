@@ -1,10 +1,16 @@
 /** Browser transport: never-throw host RPC calls and small helpers. */
-import { asRecord, text } from '../../../contracts/dynamic.js'
+import { asRecord, isRecord, text } from '../../../contracts/dynamic.js'
 import type { FetchResult, WebCtx } from '../context.js'
 
 export type Rpc = (channel: string, endpoint: string, payload: unknown) => Promise<unknown>
 
-export type WebRpcOp = 'host-state' | 'scene-items' | 'selection-latest' | 'selection-consume'
+export type WebRpcOp =
+  | 'host-state'
+  | 'scene-items'
+  | 'selection-latest'
+  | 'selection-consume'
+  | 'gateway-port-get'
+  | 'gateway-port-set'
 
 export interface TransportApi {
   getPresenceRpc(): Rpc | null
@@ -72,7 +78,14 @@ export function createTransport(): TransportApi {
 
   async function webRpc(op: WebRpcOp, payload: Record<string, unknown> = {}): Promise<FetchResult> {
     if (!presenceRpc) {
-      return { ok: false, status: 0, body: null, error: 'DSH 连接服务不可用' }
+      return {
+        ok: false,
+        status: 0,
+        body: null,
+        error: 'DSH 连接服务不可用',
+        errorCode: 'rpc_unavailable',
+        details: {},
+      }
     }
     try {
       const response = asRecord(await presenceRpc('/dsh-blender', 'web', { ...payload, op }))
@@ -85,11 +98,15 @@ export function createTransport(): TransportApi {
         }
       }
       const error = asRecord(response.error)
+      const code = text(error.code) || 'rpc_failed'
+      const details = isRecord(error.details) ? { ...error.details } : {}
       return {
         ok: false,
         status: 0,
         body: null,
         error: text(error.message) || text(response.error) || 'RPC 调用失败',
+        errorCode: code,
+        details,
       }
     } catch (error) {
       return { ok: false, status: 0, body: null, error: errText(error) }

@@ -198,6 +198,10 @@ function occupancyDetails(value: OccupancyLike): JsonRecord {
   }
 }
 
+export function parseOccupancySnapshot(raw: unknown): OccupancyLike | null {
+  return parseOccupancy(raw)
+}
+
 function parseOccupancy(raw: unknown): OccupancyLike | null {
   const row = asRecord(raw)
   if (typeof row.revision !== 'string' || !row.revision) return null

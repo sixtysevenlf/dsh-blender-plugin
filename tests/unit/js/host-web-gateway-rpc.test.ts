@@ -63,6 +63,8 @@ describe('host web gateway RPC proxy', () => {
       { op: 'scene-items', q: 'cube' },
       { op: 'selection-latest' },
       { op: 'selection-consume', seq: 1 },
+      { op: 'gateway-port-get' },
+      { op: 'gateway-port-set', port: 41001 },
     ]) {
       const out = (await handler('web', payload, undefined, GUEST)) as {
         ok: boolean
@@ -127,8 +129,6 @@ describe('host web gateway RPC proxy', () => {
     const handler = webHandler(binding)
     const cases: unknown[] = [
       {},
-      { op: 'gateway-port-get' },
-      { op: 'gateway-port-set', port: 41001 },
       { op: 'bogus' },
       { op: 'host-state', extra: true },
       { op: 'selection-latest', extra: true },
