@@ -4,7 +4,7 @@
  * 背景：残留后端的清理原先只认 POSIX —— Linux 读 /proc，macOS 走 `ps -ax`。
  * Windows 两样都没有，于是 `killBackendByCmd`（host 侧 stop/restart）与
  * `samePortHolders`（后端 EADDRINUSE 自愈）在 win32 上**静默返回 []**：
- * op=stop / op=restart 之后，僵尸后端仍占着 39877（或自定义端口），谁都不清。
+ * op=stop / op=restart 之后，僵尸后端仍占着 29877（或自定义端口），谁都不清。
  *
  * 这里给三条判据，**按可靠性排序**（调用方也按这个顺序用）：
  *   ① 命令行归属（CIM / Win32_Process）：命令行里含 `gateway.js` 且 `--port <n>` 精确匹配
@@ -34,12 +34,12 @@ function timeoutOption(value: unknown, fallback: number, min: number, max: numbe
  * 解析 `netstat -ano -p TCP` 的 LISTENING 行，返回占着目标端口的 PID（去重、升序）。
  *
  * 真实输出（Windows 10/11，列分隔为若干空格）：
- *   TCP    0.0.0.0:39877     0.0.0.0:0      LISTENING     1234
- *   TCP    [::]:39877        [::]:0         LISTENING     5678
- *   TCP    127.0.0.1:39877   127.0.0.1:5013 ESTABLISHED   1234   ← 不是监听，忽略
+ *   TCP    0.0.0.0:29877     0.0.0.0:0      LISTENING     1234
+ *   TCP    [::]:29877        [::]:0         LISTENING     5678
+ *   TCP    127.0.0.1:29877   127.0.0.1:5013 ESTABLISHED   1234   ← 不是监听，忽略
  *
  * ★ 只认 LISTENING：ESTABLISHED 行同样带本地端口，拿它当"占用者"会把正常连接的服务端拉进来。
- * ★ 端口必须**精确**匹配：39877 不能命中 3398770 / 139877。
+ * ★ 端口必须**精确**匹配：29877 不能命中 3298770 / 129877。
  */
 export function parseNetstatListeners(text: string | null | undefined, port: unknown): number[] {
   const want = Number(port)
@@ -50,7 +50,7 @@ export function parseNetstatListeners(text: string | null | undefined, port: unk
     if (cols.length < 5) continue
     if (!/^TCP$/i.test(cols[0])) continue
     if (!/^LISTENING$/i.test(cols[3])) continue
-    const m = /:(\d+)$/.exec(cols[1]) // 同时吃 "0.0.0.0:39877" 与 "[::]:39877"
+    const m = /:(\d+)$/.exec(cols[1]) // 同时吃 "0.0.0.0:29877" 与 "[::]:29877"
     if (!m || Number(m[1]) !== want) continue
     const pid = Number(cols[4])
     if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) pids.add(pid)

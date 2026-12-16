@@ -16,7 +16,7 @@ import urllib.request
 
 import pytest
 
-API = os.environ.get("DSH_BLENDER_API", "http://127.0.0.1:39877").rstrip("/")
+API = os.environ.get("DSH_BLENDER_API", "http://127.0.0.1:29877").rstrip("/")
 
 pytestmark = pytest.mark.gui
 

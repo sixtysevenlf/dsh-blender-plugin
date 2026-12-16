@@ -34,7 +34,7 @@ export interface ResolveEffectivePortOptions {
   readFile?: (file: string) => string
 }
 
-const DEFAULT_GATEWAY_PORT = 39877
+const DEFAULT_GATEWAY_PORT = 29877
 
 function clean(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

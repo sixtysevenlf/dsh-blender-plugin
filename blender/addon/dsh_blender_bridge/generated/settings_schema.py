@@ -3,7 +3,7 @@
 Do not edit; run node scripts/gen.mjs.
 
 Source: contracts/source/protocol.json
-source-sha256: 714e8a1f2d5972b8f8d82ad434fd1f4655d84a99488ef161a2553e85401267e5
+source-sha256: e4832e420fbdf13d4e65b5eef0d3b55988e8cde405e24855a1e93577d1976155
 """
 
 from __future__ import annotations

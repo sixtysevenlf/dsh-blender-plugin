@@ -107,7 +107,7 @@ const fakeCtx = {
   logger: { info() {}, warn() {}, error() {}, debug() {} },
   get: () => undefined,
 }
-entry.apply(fakeCtx, { autoStart: false, tui: false, port: 39877 })
+entry.apply(fakeCtx, { autoStart: false, tui: false, port: 29877 })
 const registeredNames = registered.map((tool) => tool && tool.name).filter(Boolean)
 if (registeredNames.length === 0)
   throw new Error('lib/index.js apply registered no tools')
