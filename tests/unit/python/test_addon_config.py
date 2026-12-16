@@ -41,8 +41,8 @@ def test_backend_override_is_structural_removed_and_http_shares_gateway_port(mon
     monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
     preferences = SimpleNamespace(gateway_port=0)
     monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: preferences)
-    assert config.GATEWAY_DEFAULT_PORT == 39877
-    assert config.get_gateway_port() == 39877
+    assert config.GATEWAY_DEFAULT_PORT == 29877
+    assert config.get_gateway_port() == 29877
     assert callable(getattr(config, "gateway_http_url", None))
     assert config.gateway_http_url() == "http://127.0.0.1:%d" % config.get_gateway_port()
 
@@ -84,7 +84,7 @@ def test_gateway_port_prefers_env_then_preference_then_default(monkeypatch):
 
     preferences.gateway_port = 0
     monkeypatch.setenv("DSHBB_GATEWAY_PORT", "70000")
-    assert config.get_gateway_port() == config.GATEWAY_DEFAULT_PORT == 39877
+    assert config.get_gateway_port() == config.GATEWAY_DEFAULT_PORT == 29877
 
 
 def test_gateway_url_uses_the_resolved_port():

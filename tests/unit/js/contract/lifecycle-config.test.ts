@@ -60,13 +60,13 @@ describe('configuration contract', () => {
     const d = describeConfig(CFG, {}, process.env)
     expect(CFG.addonHost).toBe('127.0.0.1')
     expect(CFG.addonPort).toBe(9876)
-    expect(CFG.httpPort).toBe(39877)
-    expect(CFG.gatewayPort).toBe(39877)
+    expect(CFG.httpPort).toBe(29877)
+    expect(CFG.gatewayPort).toBe(29877)
     expect(CFG.leaseTtlMs).toBe(600000)
     expect(CFG.workerPort).toBe(9879)
     expect(d.addon).toBe('127.0.0.1:9876')
-    expect(d.http).toBe('127.0.0.1:39877')
-    expect(d.gateway).toBe('127.0.0.1:39877')
+    expect(d.http).toBe('127.0.0.1:29877')
+    expect(d.gateway).toBe('127.0.0.1:29877')
     expect(d.leaseTtlMs).toBe(600000)
     expect(d.workerPort).toBe(9879)
   })
@@ -90,13 +90,13 @@ describe('configuration contract', () => {
           .split('\n')
           .pop()!,
       )
-    expect(run({}).gateway).toBe(39877)
+    expect(run({}).gateway).toBe(29877)
     expect(run({ DSH_BLENDER_GATEWAY_PORT: '9877' }).gateway).toBe(9877)
   })
 
   it('lets the command-line port override the summary only', () => {
     expect(describeConfig(CFG, { httpPort: 19999 }, process.env).http).toBe('127.0.0.1:19999')
-    expect(describeConfig(CFG, {}, process.env).http).toBe('127.0.0.1:39877')
+    expect(describeConfig(CFG, {}, process.env).http).toBe('127.0.0.1:29877')
   })
 
   it('reads a config file when no environment override is present', () => {
@@ -137,7 +137,7 @@ describe('configuration contract', () => {
     })
     expect(JSON.parse(raw.trim().split('\n').pop()!)).toEqual({
       addon: 9876,
-      http: 39877,
+      http: 29877,
       ttl: 600000,
     })
   })
@@ -256,9 +256,7 @@ describe('profile config layers', () => {
       expect(loaded.config.addonPort).toBe(9998)
       expect(loaded.config.features.dnn).toBe(true)
       expect(requested).not.toContain(path.join(os.homedir(), '.dsh', 'dsh-blender.config.json'))
-      expect(requested).not.toContain(
-        path.join(dshHome, 'dsh-blender', 'dsh-blender.config.json'),
-      )
+      expect(requested).not.toContain(path.join(dshHome, 'dsh-blender', 'dsh-blender.config.json'))
       expect(loaded.config.source.home).toMatchObject({ source: 'profile' })
       const d: any = describeConfig(loaded.config, {}, env)
       expect(d.home).toMatchObject({
@@ -273,7 +271,6 @@ describe('profile config layers', () => {
     }
   })
 })
-
 
 describe('effective port resolution priority (4.1)', () => {
   function resolvePort(options: any): any {
@@ -298,7 +295,17 @@ describe('effective port resolution priority (4.1)', () => {
     } as NodeJS.ProcessEnv
     const profileConfig = path.join(profileHome, 'dsh-blender.config.json')
     const packageConfig = path.join(pkgRoot, 'dsh-blender.config.json')
-    return { root, homedir, dshHome, profileHome, pkgRoot, explicitFile, env, profileConfig, packageConfig }
+    return {
+      root,
+      homedir,
+      dshHome,
+      profileHome,
+      pkgRoot,
+      explicitFile,
+      env,
+      profileConfig,
+      packageConfig,
+    }
   }
 
   it('applies env > env_alias > plugin > explicit file > profile config > package config > default', () => {
@@ -357,7 +364,7 @@ describe('effective port resolution priority (4.1)', () => {
 
       fs.rmSync(f.packageConfig, { force: true })
       expect(resolvePort({ ...base, env: env({}) })).toMatchObject({
-        port: 39877,
+        port: 29877,
         source: 'default',
         locked: false,
       })
@@ -436,7 +443,13 @@ describe('effective port resolution priority (4.1)', () => {
       // ports still does not expose old config ports.
       fs.writeFileSync(
         path.join(f.profileHome, '.dsh-blender-config-migration.json'),
-        JSON.stringify({ version: 1, completedAt: 1, sources: [], ignoredPortKeys: [], ignoredKeys: [] }),
+        JSON.stringify({
+          version: 1,
+          completedAt: 1,
+          sources: [],
+          ignoredPortKeys: [],
+          ignoredKeys: [],
+        }),
       )
       fs.writeFileSync(f.profileConfig, JSON.stringify({ features: { dnn: true } }))
       expect(resolvePort({ ...base, env: f.env })).toMatchObject({
