@@ -46,8 +46,7 @@ function parseDateToSecond(text: string): number | null {
 
 function readLinux(pid: number, adapter: ProcessStartAdapter): number | null {
   const read =
-    adapter.readFileSync ||
-    ((file: string, encoding: 'utf8') => fs.readFileSync(file, encoding))
+    adapter.readFileSync || ((file: string, encoding: 'utf8') => fs.readFileSync(file, encoding))
   const stat = read('/proc/' + String(pid) + '/stat', 'utf8')
   const closeParen = stat.lastIndexOf(')')
   if (closeParen < 0) return null
@@ -86,23 +85,20 @@ function readWindows(pid: number, adapter: ProcessStartAdapter): number | null {
     ((file: string, args: string[], options?: Record<string, unknown>) =>
       realExecFileSync(file, args, options) as unknown as string)
   const command =
-    "(Get-Process -Id " +
+    '(Get-Process -Id ' +
     String(pid) +
     " -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')"
-  const out = exec(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', command],
-    { encoding: 'utf8', timeout: EXEC_TIMEOUT_MS, windowsHide: true },
-  )
+  const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+    encoding: 'utf8',
+    timeout: EXEC_TIMEOUT_MS,
+    windowsHide: true,
+  })
   return parseDateToSecond(String(out))
 }
 
 const productionStartCache = new Map<number, number>()
 
-export function readProcessStartedAt(
-  pid: number,
-  adapter?: ProcessStartAdapter,
-): number | null {
+export function readProcessStartedAt(pid: number, adapter?: ProcessStartAdapter): number | null {
   if (!Number.isInteger(pid) || pid <= 0) return null
   const custom = adapter !== undefined
   if (!custom) {

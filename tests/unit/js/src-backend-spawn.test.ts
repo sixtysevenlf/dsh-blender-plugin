@@ -75,7 +75,11 @@ describe('spawnGatewayChild spawn options (issue #51)', () => {
     try {
       spawnGatewayChild(9877)
       const [, args, opts] = h.spawn.mock.calls[0] as unknown as [string, string[], any]
-      expect(args.slice(0, 3)).toEqual([expect.stringMatching(/gateway\.(mjs|js)$/), '--port', '9877'])
+      expect(args.slice(0, 3)).toEqual([
+        expect.stringMatching(/gateway\.(mjs|js)$/),
+        '--port',
+        '9877',
+      ])
       expect(opts.env.DSH_BLENDER_GATEWAY_PORT).toBe('9877')
     } finally {
       if (prev === undefined) delete process.env.DSH_BLENDER_GATEWAY_PORT

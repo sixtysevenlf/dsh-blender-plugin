@@ -52,13 +52,9 @@ describe('readProcessStartedAt', () => {
     expect(mod).toBeTruthy()
     expect(typeof mod.readProcessStartedAt).toBe('function')
     // 1000 ticks at 100 Hz = 10 s after btime.
-    expect(mod.readProcessStartedAt(123, linuxAdapter(linuxStat(123, 1000)))).toBe(
-      1700000010000,
-    )
+    expect(mod.readProcessStartedAt(123, linuxAdapter(linuxStat(123, 1000)))).toBe(1700000010000)
     // 150 ticks = 1.5 s -> floor to 1 s (still an epoch-ms value on a second boundary).
-    expect(mod.readProcessStartedAt(123, linuxAdapter(linuxStat(123, 150)))).toBe(
-      1700000001000,
-    )
+    expect(mod.readProcessStartedAt(123, linuxAdapter(linuxStat(123, 150)))).toBe(1700000001000)
     // The comm field may contain spaces and parentheses.
     expect(mod.readProcessStartedAt(123, linuxAdapter(linuxStat(123, 1000, 'my worker (x)')))).toBe(
       1700000010000,
@@ -147,10 +143,10 @@ describe('hostIdentity process-cycle identity', () => {
     expect(hostIdentity({ DSH_HOST_ID: 'injected-host' } as NodeJS.ProcessEnv)).toBe(
       'injected-host',
     )
-    const generated = hostIdentity(
-      { DSH_BLENDER_PROFILE: 'web' } as NodeJS.ProcessEnv,
-      { pid: 123, readStartedAt: () => 1700000000000 },
-    )
+    const generated = hostIdentity({ DSH_BLENDER_PROFILE: 'web' } as NodeJS.ProcessEnv, {
+      pid: 123,
+      readStartedAt: () => 1700000000000,
+    })
     expect(generated).toMatch(/^host-[0-9a-f]{12}$/)
     expect(generated).not.toContain('host-pid-')
     expect(generated).not.toContain(String(process.pid))

@@ -157,7 +157,9 @@ describe('host identity tracks the process cycle', () => {
     expect(identity(env, opts(100, 1700000000000))).toBe(first)
     expect(identity(env, opts(101, 1700000000000))).not.toBe(first)
     expect(identity(env, opts(100, 1700000100000))).not.toBe(first)
-    expect(identity({ DSH_BLENDER_PROFILE: 'desktop' } as NodeJS.ProcessEnv, opts(100, 1700000000000))).not.toBe(first)
+    expect(
+      identity({ DSH_BLENDER_PROFILE: 'desktop' } as NodeJS.ProcessEnv, opts(100, 1700000000000)),
+    ).not.toBe(first)
   })
 
   it('fails closed when the process start time cannot be read', () => {
@@ -165,8 +167,8 @@ describe('host identity tracks the process cycle', () => {
       env: NodeJS.ProcessEnv,
       options?: { pid?: number; readStartedAt?: () => number | null },
     ) => string
-    expect(() => identity({} as NodeJS.ProcessEnv, { pid: 123, readStartedAt: () => null })).toThrow(
-      /process_start_unavailable/,
-    )
+    expect(() =>
+      identity({} as NodeJS.ProcessEnv, { pid: 123, readStartedAt: () => null }),
+    ).toThrow(/process_start_unavailable/)
   })
 })

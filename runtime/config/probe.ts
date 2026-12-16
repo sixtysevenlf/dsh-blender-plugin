@@ -245,7 +245,6 @@ export function wslPathShared(
   }
 }
 
-
 export interface MigrationDoctorView {
   status: 'complete' | 'retryable' | 'not_applicable'
   retryable: boolean

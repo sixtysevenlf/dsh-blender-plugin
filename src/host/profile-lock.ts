@@ -100,10 +100,7 @@ function parseLock(raw: string): ProfileLockRecord | null {
   }
 }
 
-type CreateResult =
-  | { status: 'created' }
-  | { status: 'exists' }
-  | { status: 'retry'; code: string }
+type CreateResult = { status: 'created' } | { status: 'exists' } | { status: 'retry'; code: string }
 
 function createExclusive(lockPath: string, record: ProfileLockRecord): CreateResult {
   let fd: number
@@ -185,9 +182,7 @@ function failure(
   }
 }
 
-export function acquireProfileLock(
-  options: AcquireProfileLockOptions,
-): AcquireProfileLockResult {
+export function acquireProfileLock(options: AcquireProfileLockOptions): AcquireProfileLockResult {
   const home = path.resolve(options.home)
   const lockPath = profileLockPath(home)
   const pid = options.pid ?? process.pid
@@ -202,12 +197,12 @@ export function acquireProfileLock(
     } catch (error) {
       return failure(
         'profile_lock_failed',
-        'profile_lock_failed: ' +
-          (error instanceof Error ? error.message : String(error)),
+        'profile_lock_failed: ' + (error instanceof Error ? error.message : String(error)),
       )
     }
   }
-  const readStart = options.readProcessStartedAt || ((target: number) => readProcessStartedAt(target))
+  const readStart =
+    options.readProcessStartedAt || ((target: number) => readProcessStartedAt(target))
   const isAlive = options.isPidAlive || defaultIsPidAlive
   const reloadWaitMs = Math.max(0, options.reloadWaitMs ?? 2000)
   const sleep = options.sleep || defaultSleep
@@ -258,8 +253,7 @@ export function acquireProfileLock(
     } catch (error) {
       return failure(
         'profile_lock_failed',
-        'profile_lock_failed: ' +
-          (error instanceof Error ? error.message : String(error)),
+        'profile_lock_failed: ' + (error instanceof Error ? error.message : String(error)),
       )
     }
 
@@ -270,8 +264,7 @@ export function acquireProfileLock(
       if (errorCode(error) === 'ENOENT') continue
       return failure(
         'profile_lock_failed',
-        'profile_lock_failed: ' +
-          (error instanceof Error ? error.message : String(error)),
+        'profile_lock_failed: ' + (error instanceof Error ? error.message : String(error)),
       )
     }
 

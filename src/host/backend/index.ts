@@ -9,13 +9,7 @@ import { asRecord } from '../../contracts/dynamic.js'
 export { killBackendByCmd } from './process-scan.js'
 
 export type PortSource =
-  | 'env'
-  | 'env_alias'
-  | 'plugin'
-  | 'config_file'
-  | 'profile_config'
-  | 'package_default'
-  | 'default'
+  'env' | 'env_alias' | 'plugin' | 'config_file' | 'profile_config' | 'package_default' | 'default'
 
 export interface EffectivePortResolution {
   port: number
@@ -54,10 +48,7 @@ function parseExplicitPluginPort(value: unknown): number | null {
     : null
 }
 
-function readFilePort(
-  file: string,
-  readFile: (file: string) => string,
-): number | null {
+function readFilePort(file: string, readFile: (file: string) => string): number | null {
   try {
     const parsed = asRecord(JSON.parse(readFile(file)))
     if (Object.prototype.hasOwnProperty.call(parsed, 'gatewayPort')) {

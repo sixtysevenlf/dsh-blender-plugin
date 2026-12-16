@@ -121,8 +121,16 @@ describe('host dnn home', () => {
     expect(dnnHomeModule.resolveProfileHome('web', env, root)).toBe(
       runtimeHome.resolveProfileHome('web', env, root),
     )
-    expect(dnnHomeModule.resolveSharedHome({ ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') }, root)).toEqual(
-      runtimeHome.resolveSharedHome({ ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') }, root),
+    expect(
+      dnnHomeModule.resolveSharedHome(
+        { ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') },
+        root,
+      ),
+    ).toEqual(
+      runtimeHome.resolveSharedHome(
+        { ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') },
+        root,
+      ),
     )
     expect(dnnHomeModule.encodeProfileDir('桌面/../CON')).toBe(
       runtimeHome.encodeProfileDir('桌面/../CON'),

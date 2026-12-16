@@ -184,17 +184,21 @@ describe('profile-aware home and shared root', () => {
     expect(web).not.toBe(webUpper)
     expect(path.dirname(web)).toBe(path.join(root, '.dsh', HOME_DIR, 'profiles'))
     expect(homeModule.encodeProfileDir('web')).not.toBe(homeModule.encodeProfileDir('Web'))
-    expect(homeModule.resolveSharedHome({ ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') }, root).root).toBe(
-      path.resolve(path.join(root, 'shared')),
-    )
+    expect(
+      homeModule.resolveSharedHome(
+        { ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') },
+        root,
+      ).root,
+    ).toBe(path.resolve(path.join(root, 'shared')))
     const explicit = homeModule.resolveHome(
       { ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') },
       root,
     )
     expect(explicit.source).toBe('env')
-    expect(homeModule.resolveSharedHome({ ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') }, root).root).toBe(
-      path.resolve(path.join(root, '.dsh', HOME_DIR)),
-    )
+    expect(
+      homeModule.resolveSharedHome({ ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') }, root)
+        .root,
+    ).toBe(path.resolve(path.join(root, '.dsh', HOME_DIR)))
     process.env.DSH_BLENDER_PROFILE_HOME = web
     delete process.env.DSH_BLENDER_HOME
     resetHomeCache()

@@ -89,9 +89,7 @@ describe('profile-aware home resolution', () => {
       DSH_BLENDER_SHARED_HOME: shared,
     }
     const defaultProfile = runtime.resolveProfileHome('web', env, root)
-    expect(defaultProfile.startsWith(path.join(root, '.dsh', 'dsh-blender', 'profiles'))).toBe(
-      true,
-    )
+    expect(defaultProfile.startsWith(path.join(root, '.dsh', 'dsh-blender', 'profiles'))).toBe(true)
     expect(runtime.resolveSharedHome(env, root).root).toBe(path.resolve(shared))
     expect(dnn.resolveSharedHome(env, root).root).toBe(path.resolve(shared))
 
@@ -101,9 +99,10 @@ describe('profile-aware home resolution', () => {
     )
     expect(explicit.source).toBe('env')
     expect(explicit.home).toBe(path.resolve(path.join(root, 'explicit')))
-    expect(runtime.resolveSharedHome({ ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') }, root).root).toBe(
-      path.resolve(shared),
-    )
+    expect(
+      runtime.resolveSharedHome({ ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') }, root)
+        .root,
+    ).toBe(path.resolve(shared))
     // Changing the shared override must not move the profile home.
     expect(runtime.resolveProfileHome('web', env, root)).toBe(defaultProfile)
   })
@@ -287,8 +286,6 @@ describe('host profile resolution and Gateway environment', () => {
       sharedRoot: path.join(root, '.dsh', 'dsh-blender'),
       legacy: true,
     })
-    expect(legacy.legacyPaths.userConfig).toBe(
-      path.join(root, '.dsh', 'dsh-blender.config.json'),
-    )
+    expect(legacy.legacyPaths.userConfig).toBe(path.join(root, '.dsh', 'dsh-blender.config.json'))
   })
 })

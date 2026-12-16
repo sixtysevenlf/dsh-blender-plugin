@@ -186,10 +186,7 @@ export function homeProfileView(
 ): HomeProfileView {
   const resolution = resolveHome(env, homedir)
   const shared = resolveSharedHome(env, homedir)
-  const profile =
-    resolution.source === 'profile'
-      ? cleanEnv(env.DSH_BLENDER_PROFILE) || null
-      : null
+  const profile = resolution.source === 'profile' ? cleanEnv(env.DSH_BLENDER_PROFILE) || null : null
   const legacy = resolution.source === 'dsh_home' || resolution.source === 'default'
   return {
     home: resolution.home,

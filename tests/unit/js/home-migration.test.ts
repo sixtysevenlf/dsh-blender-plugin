@@ -115,9 +115,7 @@ describe('legacy config migration', () => {
 
     const result = migration.migrateLegacyConfig(f.options)
     expect(result).toMatchObject({ ok: true, status: 'migrated' })
-    const config = JSON.parse(
-      fs.readFileSync(path.join(f.home, 'dsh-blender.config.json'), 'utf8'),
-    )
+    const config = JSON.parse(fs.readFileSync(path.join(f.home, 'dsh-blender.config.json'), 'utf8'))
     expect(config).toEqual({
       features: { dnn: true, virtualGui: 'on' },
       cache: { render: { maxEntries: 12 } },
@@ -224,8 +222,14 @@ describe('legacy config migration', () => {
     expect(before.legacyPaths.userConfig).toBe(f.legacyUser)
     expect(before.legacyPaths.sharedConfig).toBe(f.legacyShared)
 
-    fs.writeFileSync(f.legacyShared, JSON.stringify({ features: { dnn: true }, gatewayPort: 39877 }))
-    fs.writeFileSync(path.join(f.home, 'dsh-blender.config.json'), JSON.stringify({ vision: { model: 'mine' } }))
+    fs.writeFileSync(
+      f.legacyShared,
+      JSON.stringify({ features: { dnn: true }, gatewayPort: 39877 }),
+    )
+    fs.writeFileSync(
+      path.join(f.home, 'dsh-blender.config.json'),
+      JSON.stringify({ vision: { model: 'mine' } }),
+    )
     const retried = migration.migrateLegacyConfig(f.options)
     expect(retried).toMatchObject({ ok: true, status: 'migrated' })
     expect(

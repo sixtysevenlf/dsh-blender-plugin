@@ -28,13 +28,9 @@ export function hostIdentity(
   const explicit = clean(env.DSH_HOST_ID)
   if (explicit) return explicit
   const pid = options.pid ?? process.pid
-  const startedAt = options.readStartedAt
-    ? options.readStartedAt()
-    : readProcessStartedAt(pid)
+  const startedAt = options.readStartedAt ? options.readStartedAt() : readProcessStartedAt(pid)
   if (startedAt === null || !Number.isFinite(startedAt)) {
-    throw new Error(
-      'process_start_unavailable: cannot read start time for pid ' + String(pid),
-    )
+    throw new Error('process_start_unavailable: cannot read start time for pid ' + String(pid))
   }
   const profile =
     clean(options.profile) ||

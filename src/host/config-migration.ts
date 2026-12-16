@@ -68,7 +68,10 @@ function cleanEnv(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function legacyPaths(env: NodeJS.ProcessEnv, homedir: string): {
+function legacyPaths(
+  env: NodeJS.ProcessEnv,
+  homedir: string,
+): {
   userConfig: string
   sharedConfig: string
 } {
@@ -322,10 +325,12 @@ function fail(code: string, message: string, file?: string): ConfigMigrationFail
   }
 }
 
-function readObjectFile(file: string): { ok: true; value: Record<string, unknown> | null } | {
-  ok: false
-  error: string
-} {
+function readObjectFile(file: string):
+  | { ok: true; value: Record<string, unknown> | null }
+  | {
+      ok: false
+      error: string
+    } {
   if (!fs.existsSync(file)) return { ok: true, value: null }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -339,9 +344,7 @@ function readObjectFile(file: string): { ok: true; value: Record<string, unknown
   }
 }
 
-export function migrateLegacyConfig(
-  options: MigrateLegacyConfigOptions,
-): ConfigMigrationResult {
+export function migrateLegacyConfig(options: MigrateLegacyConfigOptions): ConfigMigrationResult {
   const home = path.resolve(options.home)
   const env = options.env || process.env
   const homedir = options.homedir || os.homedir()
@@ -412,9 +415,6 @@ export function migrateLegacyConfig(
     writeAtomic(markerPath, marker)
     return { ok: true, status: 'migrated', marker }
   } catch (error) {
-    return fail(
-      'config_migration_failed',
-      error instanceof Error ? error.message : String(error),
-    )
+    return fail('config_migration_failed', error instanceof Error ? error.message : String(error))
   }
 }

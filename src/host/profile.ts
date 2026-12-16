@@ -7,11 +7,7 @@
  */
 import os from 'node:os'
 import path from 'node:path'
-import {
-  encodeProfileDir,
-  resolveProfileHome,
-  resolveSharedHome,
-} from '../features/dnn/home.js'
+import { encodeProfileDir, resolveProfileHome, resolveSharedHome } from '../features/dnn/home.js'
 
 export interface HostProfileContext {
   name?: string
@@ -32,11 +28,13 @@ function clean(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export function resolveHostProfile(options: {
-  profileContext?: HostProfileContext | null
-  env?: NodeJS.ProcessEnv
-  homedir?: string
-} = {}): HostProfileResolution {
+export function resolveHostProfile(
+  options: {
+    profileContext?: HostProfileContext | null
+    env?: NodeJS.ProcessEnv
+    homedir?: string
+  } = {},
+): HostProfileResolution {
   const env = options.env || process.env
   const homedir = options.homedir || os.homedir()
   const sharedRoot = resolveSharedHome(env, homedir).root

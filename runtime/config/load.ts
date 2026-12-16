@@ -394,7 +394,9 @@ export function loadConfig(options: {
   const portCfg: Record<string, unknown> = {}
   for (const layer of layers) {
     const allowed =
-      layer.id === 'package' || layer.id === 'file' || (layer.id === 'home' && resolution.source === 'profile')
+      layer.id === 'package' ||
+      layer.id === 'file' ||
+      (layer.id === 'home' && resolution.source === 'profile')
     if (!allowed) continue
     for (const key of ['gatewayPort', 'httpPort']) {
       if (Object.prototype.hasOwnProperty.call(layer.cfg, key)) portCfg[key] = layer.cfg[key]
