@@ -14,10 +14,6 @@ function rawHeader(req: IncomingMessage, name: string): string | null {
   return String(raw)
 }
 
-function header(req: IncomingMessage, name: string): string {
-  return rawHeader(req, name) ?? ''
-}
-
 /** Raw header values + presence used by the router and caller/switch gates. */
 export interface CallerHeaderSnapshot {
   hostId: string

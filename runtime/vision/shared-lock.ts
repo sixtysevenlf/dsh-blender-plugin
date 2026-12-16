@@ -364,9 +364,8 @@ export async function acquireSharedVisionLock(
       }
     }
 
-    let busyReason: string | null = null
-    let existingRaw: string | null = null
-    let existing: SharedVisionLockRecord | null = null
+    let existingRaw: string
+    let existing: SharedVisionLockRecord | null
     try {
       existingRaw = fs.readFileSync(lockPath, 'utf8')
       existing = parseRecord(existingRaw)
@@ -374,6 +373,7 @@ export async function acquireSharedVisionLock(
       // The holder may release between EEXIST and read; retry immediately.
       continue
     }
+    let busyReason: string
     if (!existing || !existingRaw) {
       busyReason = 'lock_malformed'
     } else {

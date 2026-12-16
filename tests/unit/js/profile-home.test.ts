@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as runtimeHome from '../../../runtime/home.js'
 import * as dnnHome from '../../../src/features/dnn/home.js'
 import * as spawnModule from '../../../src/host/backend/spawn.js'
-import { PKG_ROOT } from '../../helpers/pkg'
 
 const runtime: any = runtimeHome
 const dnn: any = dnnHome

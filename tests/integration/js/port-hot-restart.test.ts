@@ -123,13 +123,12 @@ class FakeClient implements GatewayClient {
   async requestJson<T>(req: GatewayRequest): Promise<GatewayResult<T>> {
     this.requests.push(req)
     const value = await this.handler(req)
-    const body = (req.body ?? {}) as Record<string, unknown>
     if (typeof value.code === 'string' && value.ok === false) {
       return { ok: false, failure: value as never }
     }
     return { ok: true, value: value as T }
   }
-  async requestNdjson<T>(): Promise<GatewayResult<void>> {
+  async requestNdjson<_T>(): Promise<GatewayResult<void>> {
     return { ok: false, failure: failureRecord('backend_error') as never }
   }
   async requestBytes(): Promise<
@@ -680,7 +679,7 @@ describe('host port hot restart (D8/D13)', () => {
   it('rechecks activePy before each stop; activePy appearing aborts and ends guard', async () => {
     const h = makeHarness({
       initialOccupancy: sessionOcc('r1', [{ id: 'user-gui:u1', kind: 'user-gui' }]),
-      onOccupancyQuery: (_index, current) =>
+      onOccupancyQuery: (_index, _current) =>
         sessionOcc('r2', [{ id: 'user-gui:u1', kind: 'user-gui' }], { activePy: 'user-gui:u1' }),
     })
     const result = await runPortSwitch(h.binding, {

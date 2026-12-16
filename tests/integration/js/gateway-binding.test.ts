@@ -48,7 +48,7 @@ function fakeClient(
       if (custom) return (await custom) as unknown as GatewayResult<T>
       return { ok: true, value: { from: marker, path: req.path } as T }
     },
-    async requestNdjson<T>(): Promise<GatewayResult<void>> {
+    async requestNdjson<_T>(): Promise<GatewayResult<void>> {
       return { ok: true, value: undefined }
     },
     async requestBytes() {

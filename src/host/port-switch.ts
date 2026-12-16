@@ -15,7 +15,7 @@ import path from 'node:path'
 import { asRecord } from '../contracts/dynamic.js'
 import type { GatewayClient, GatewayRequest } from '../gateway-client/index.js'
 import { probePortListener } from '../supervisor.js'
-import type { HostSupervisor, SwitchPhase } from '../supervisor.js'
+import type { SwitchPhase } from '../supervisor.js'
 import { createSwitchTargetSupervisor, registerSwitchedTarget } from './supervisor-wiring.js'
 import {
   restoreHostEndpointSnapshot,
@@ -27,7 +27,6 @@ import type { EffectivePortResolution } from './backend/index.js'
 import {
   bindingControlFor,
   type GatewayBinding,
-  type GatewayBindingControl,
   type GatewayBindingTarget,
 } from './gateway-binding.js'
 
@@ -610,7 +609,7 @@ export async function runPortSwitch(
     })
   }
 
-  let first = await queryOccupancy(rawOld)
+  const first = await queryOccupancy(rawOld)
   if (!first.ok) {
     const mapped = queryFailureToResult(first.failure)
     if (mappingSucceeded(mapped)) clearSwitch()
@@ -745,14 +744,11 @@ export async function runPortSwitch(
   let newTarget: GatewayBindingTarget | null = null
   let oldWasStopped = false
   let configSnapshot: Buffer | null | undefined = undefined
-  let nextConfigBytes: Buffer | null = null
+  let nextConfigBytes: Buffer | null
   let sharedSnapshot: HostEndpointSnapshot | undefined = undefined
   let configWritten = false
   let sharedWritten = false
   let newGatewayStopped = true
-  let newGatewayHealth: JsonRecord | null = null
-
-  const stoppedIds = (): string[] => stoppedSessions.map((row) => row.sessionId)
 
   async function buildRecovery(input: {
     oldGatewayRestored: boolean
@@ -1077,14 +1073,12 @@ export async function runPortSwitch(
 
   // Step 5: start the new Gateway under a boot guard, verify health/owner.
   updatePhase('starting_new_gateway')
-  let targetListening = false
   try {
-    targetListening = (await deps.probePort(targetPort)) === 'listening'
+    if ((await deps.probePort(targetPort)) === 'listening') {
+      return await rollbackAndFail('start_new_gateway', 'target_port_in_use')
+    }
   } catch {
-    targetListening = false
-  }
-  if (targetListening) {
-    return await rollbackAndFail('start_new_gateway', 'target_port_in_use')
+    /* a failed probe is treated like a free port; startup below will decide */
   }
   try {
     newTarget = await deps.createTarget(targetPort, {
@@ -1111,7 +1105,7 @@ export async function runPortSwitch(
   } catch (error) {
     return await rollbackAndFail('start_new_gateway', errorCode(error))
   }
-  newGatewayHealth = await targetHealth(newTarget, ctx.hostId, targetPort)
+  const newGatewayHealth = await targetHealth(newTarget, ctx.hostId, targetPort)
   if (!newGatewayHealth) {
     return await rollbackAndFail('start_new_gateway', 'new_gateway_owner_mismatch')
   }

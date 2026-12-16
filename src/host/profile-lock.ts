@@ -257,7 +257,7 @@ export function acquireProfileLock(options: AcquireProfileLockOptions): AcquireP
       )
     }
 
-    let raw = ''
+    let raw: string
     try {
       raw = fs.readFileSync(lockPath, 'utf8')
     } catch (error) {

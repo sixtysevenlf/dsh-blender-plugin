@@ -103,7 +103,7 @@ class FakeClient implements GatewayClient {
     }
     return { ok: true, value: value as T }
   }
-  async requestNdjson<T>(): Promise<GatewayResult<void>> {
+  async requestNdjson<_T>(): Promise<GatewayResult<void>> {
     return { ok: false, failure: failureRecord('backend_error') as never }
   }
   async requestBytes() {

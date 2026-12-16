@@ -300,7 +300,7 @@ describe('session occupancy snapshot', () => {
 describe('switch guard write-entry rules', () => {
   it('rejects attach/claim/start/authorizeWrite/beginPy and /act with switch_in_progress', async () => {
     const p = fakeProvider()
-    const { reg, instances } = makeRegistry({
+    const { reg } = makeRegistry({
       provider: p.provider,
       instances: [{ instanceId: 'inst-1', kind: 'user-gui', ready: true }],
     })
@@ -389,7 +389,7 @@ describe('switch guard write-entry rules', () => {
 
   it('installs a boot guard before listening and clears only with the matching guardId', async () => {
     const p = fakeProvider()
-    const { reg, instances } = makeRegistry({
+    const { reg } = makeRegistry({
       provider: p.provider,
       instances: [{ instanceId: 'inst-1', kind: 'user-gui', ready: true }],
       bootGuardId: 'boot-guard-1',
