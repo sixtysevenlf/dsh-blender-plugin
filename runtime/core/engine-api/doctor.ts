@@ -29,6 +29,7 @@ import type { EngineApiDeps } from './index.js'
 import { metricsView } from './metrics.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
 import { buildInstallPlans } from '../../display/install.js'
+import { migrationDoctorView } from '../../config/probe.js'
 
 /**
  * addon 侧阶段预算。宿主 backendJson 默认 20s、T.commands 静态截止 60s；
@@ -390,6 +391,10 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     config: {
       home: E.config.source.home,
       profile: homeProfileView(process.env),
+      migration: migrationDoctorView({
+        home: E.config.source.home.home,
+        env: process.env,
+      }),
       layers: E.config.source.configLayers.map((layer) => ({
         id: layer.id,
         label: layer.label,

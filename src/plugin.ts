@@ -20,6 +20,7 @@ import {
 import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
 import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
 import { acquireProfileLock } from './host/profile-lock.js'
+import { migrateLegacyConfig } from './host/config-migration.js'
 import { hostIdentity } from './host/backend/host-id.js'
 import { selfProcessStartedAt } from './host/process-start.js'
 import { dnnFeatureField, visionDnnField } from './features/dnn/card.js'
@@ -191,6 +192,25 @@ export function apply(ctx: HostContext, config: Config): void {
   const homeLayout = ensureHostHomeLayout()
   if (!homeLayout.ok) {
     console.warn('[dsh-blender] home_unwritable: ' + JSON.stringify(homeLayout.error))
+  }
+  if (hostProfile.profileMode && homeLayout.ok) {
+    // 3.4：profile 锁与 home 布局之后、解析端口之前，一次性迁移旧配置。
+    try {
+      const migration = migrateLegacyConfig({
+        home: hostProfile.home,
+        env: process.env,
+      })
+      if (!migration.ok) {
+        console.warn(
+          '[dsh-blender] legacy_config_migration_failed: ' + JSON.stringify(migration.error),
+        )
+      }
+    } catch (error) {
+      console.warn(
+        '[dsh-blender] legacy_config_migration_failed: ' +
+          (error instanceof Error ? error.message : String(error)),
+      )
+    }
   }
 
   // v1.0.1（issue #10）：解析失败 ⇒ 降级但不消失（见 registerSchemaDiagnostic）。

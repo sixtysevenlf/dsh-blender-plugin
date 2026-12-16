@@ -7,11 +7,10 @@
  * supplied dependencies allow.
  */
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { isRecord, readString } from '../core/json.js'
 import { errorMessage } from '../core/json.js'
-import { resolveHome } from '../home.js'
+import { homeProfileView, resolveHome } from '../home.js'
 import { GATEWAY_DEFAULT_PORT } from '../transport/gateway-schema.generated.js'
 import {
   detectBlenderExe,
@@ -57,13 +56,11 @@ export function configLayerFiles(options: {
   pkgRoot: string
 }): {
   package: string
-  legacyHome: string
   home: string
   explicit: string | null
 } {
   return {
     package: path.join(options.pkgRoot, 'dsh-blender.config.json'),
-    legacyHome: path.join(os.homedir(), '.dsh', 'dsh-blender.config.json'),
     home: path.join(options.home, 'dsh-blender.config.json'),
     explicit: (readString(options.env.DSH_BLENDER_CONFIG) || '').trim() || null,
   }
@@ -120,7 +117,6 @@ export function loadConfigLayers(options: {
   const seen = new Set<string>()
   const candidates: Array<[string, string | null]> = [
     ['package', files.package],
-    ['legacy-home', files.legacyHome],
     ['home', files.home],
     ['file', files.explicit],
   ]
@@ -426,6 +422,8 @@ export function describeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ) {
   const o = over || {}
+  const profileView = homeProfileView(env)
+  const homeSource = config.source.home
   return {
     platform: process.platform,
     distro: IS_WIN || IS_MAC ? null : isWsl() ? DISTRO : linuxDistroName(),
@@ -449,10 +447,14 @@ export function describeConfig(
     sources: config.source.configSources,
     warnings: config.source.warnings,
     home: {
-      path: config.source.home.home,
-      source: config.source.home.source,
-      requestedFrom: config.source.home.requestedFrom,
-      layout: config.source.home.layout,
+      path: homeSource.home,
+      source: homeSource.source,
+      requestedFrom: homeSource.requestedFrom,
+      profile: homeSource.source === 'profile' ? profileView.profile : null,
+      sharedRoot: profileView.sharedRoot,
+      legacy: homeSource.source === 'dsh_home' || homeSource.source === 'default',
+      legacyPaths: profileView.legacyPaths,
+      layout: homeSource.layout,
     },
     features: {
       dnn: config.features.dnn,
