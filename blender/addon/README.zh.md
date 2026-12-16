@@ -19,7 +19,7 @@
 | 显示名（Blender 插件列表里） | **DSH Blender Bridge** |
 | 版本 / 协议 | extension **v2.1.1 / protocol 13**；extension manifest v2.1.1 |
 | 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、5 个集成开关 `dshbb_use_*`） |
-| TCP 端口 | Gateway `127.0.0.1:39877`；addon 主动连接，不监听入站端口 |
+| TCP 端口 | Gateway `127.0.0.1:29877`；addon 主动连接，不监听入站端口 |
 | 命令面 | 25 条（18 条常驻 + 7 条集成门控；其中 21 条只读、4 条内部传输；命令名、参数与返回结构向后不兼容，见 MIGRATIONS） |
 
 ## 来源与许可（GPL-3.0-or-later，上游 MIT）
@@ -54,7 +54,7 @@ zip 内只有一个包根 `dsh_blender_bridge/`，含 `blender_manifest.toml`、
    - 如果列表里有旧单文件扩展（模块 `dsh_blender_bridge` 的 `.py` 版本）、旧 `MCP for Blender` /
      `blender_mcp` / `blender_mcp_addon`：**先取消勾选并卸载/移除**（同一模块名不能同时装两份，两个扩展也会同时向 Gateway 注册）。
 2. 勾选启用 **DSH Blender Bridge**。
-3. 3D 视图按 `N` → 找到「DSH Blender Bridge」面板 → 连接到本地 Gateway（`127.0.0.1:39877`）。
+3. 3D 视图按 `N` → 找到「DSH Blender Bridge」面板 → 连接到本地 Gateway（`127.0.0.1:29877`）。
 
 > Blender 与 Gateway 的启动/连接由用户与宿主管理：模型面没有 launch 工具。先打开 Blender 并启用本扩展，
 > 再在面板里 Connect；Gateway 由 DSH 宿主启动。

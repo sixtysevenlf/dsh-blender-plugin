@@ -19,7 +19,7 @@ The Blender-side add-on for the [`dsh-blender-plugin`](../README.md) host plugin
 | Display name | **DSH Blender Bridge** |
 | Version / protocol | extension **v2.1.1 / protocol 13** |
 | Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, five `dshbb_use_*` integration switches) |
-| Transport | Gateway `127.0.0.1:39877`; the extension dials the Gateway and never listens for inbound connections |
+| Transport | Gateway `127.0.0.1:29877`; the extension dials the Gateway and never listens for inbound connections |
 | Command surface | 25 registered commands (18 always-on + 7 integration-gated); see MIGRATIONS for the 3.0 -> 3.1 breaking changes |
 
 ## Source and license (GPL-3.0-or-later, upstream MIT)
@@ -59,7 +59,7 @@ so the bytes are reproducible. The build also checks that the manifest, `gateway
      `MCP for Blender` / `blender_mcp` / `blender_mcp_addon` — disable and remove it first.
 2. Enable **DSH Blender Bridge**.
 3. In the 3D Viewport press `N` and find the **DSH Blender Bridge** panel, then connect to the local
-   Gateway (`127.0.0.1:39877`).
+   Gateway (`127.0.0.1:29877`).
 
 > The user and the host manage Blender and the Gateway lifecycle: the model surface has no launch tool.
 > Start Blender, enable this extension, then use the panel's Connect action; the DSH host starts the Gateway.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 默认端口迁移：Gateway 默认端口从 39877 迁移到 29877（更早的 9877 同为历史旧默认，只在历史记录/明确历史说明中出现）；host、runtime 与 addon 均由契约生成物/默认配置统一为 29877，`check-ports.mjs` 拦截活跃文档与配置中的旧默认，`MIGRATIONS.md` 仅允许明确标记历史说明的行保留旧值。旧配置若显式写了 39877（或旧 addon 偏好/环境变量仍为旧值），需把 host 与 addon 两侧同时改为 29877 或同一自定义端口，然后重启 host 并让 Blender 重新 Connect。
+
 - 行为修复（Web 配置入口与 authenticated RPC）：配置入口从 DSH 内置插件配置列表 `plugins.item` 迁移到已安装插件行 `plugins.row.config`（key `dsh-blender-plugin#dsh-blender-plugin`）与 `settings.section`（id `blender`，order 60），不再出现在内置插件配置分组；修复 `wireConnection` 的 Cordis effect 生命周期（清理函数须作为 virtual-gui permission RPC effect 的返回值），避免绑定后立即清空 `presenceRpc`。新增使用真实 `@deepseek-ai/cordis` `Context` 的回归测试（`tests/integration/js/web-cordis-rpc.test.ts`）。
 
 - 工程（alpha-2e host release，3.1.0-alpha.2）：宿主拆出 Gateway 客户端与 supervisor，`lib/client.js` 由 esbuild 生成并在真实 DSH web 中验证；TUI/Web 共用 `surfaces/core` 的 selection 文本；DNN 迁到 `src/features/dnn/`，配置卡补回 DNN 区块；`/job` 的 submit/kill 过渡层与 queue v1/ledger 导入删除，新增 no-transitional-job 守卫；npm 包改为正向 allowlist，新增 install smoke 与 `gen-docs` 计数片段；握手要求 addon **>= 2.1.1**（2.1.0 返回 `unsupported_addon_version`），addon 升级见 MIGRATIONS §0.0。

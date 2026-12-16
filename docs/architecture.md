@@ -20,7 +20,7 @@ The plugin is a DeepSeek Harness host plugin, not a standalone Blender add-on.
 
     DSH host
       -> src/ tools
-      -> Gateway HTTP (127.0.0.1:39877)
+      -> Gateway HTTP (127.0.0.1:29877)
       -> engine dispatch
       ^ WebSocket /addon (the addon dials out)
       -> Blender addon

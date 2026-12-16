@@ -1,7 +1,7 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
 > **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
+> addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
 
 ## 0.0 addon 2.1.0 → 2.1.1（3.1.0-alpha.2）
@@ -13,9 +13,9 @@ Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addo
 
 ## 0. 3.1 连接模型与端口迁移
 
-> 3.1 起唯一入站端口是 Gateway `127.0.0.1:39877`；addon 改为主动连接 Gateway，**不再监听 9876**。
+> 3.1 起唯一入站端口是 Gateway `127.0.0.1:29877`；addon 改为主动连接 Gateway，**不再监听 9876**。
 > 升级/替换 addon 后必须重启 Blender：addon 没有热重载，旧 3.0.x addon 的 9876 listener 不会自动释放。
-> 3.0.x 的后端 9877 → 3.1 的 Gateway 39877；`9877` 只在显式配置时生效。
+> 历史说明：3.0.x 的后端 9877 与 3.1 的旧默认 39877 已退役；旧配置若显式保留旧端口，需把 host 与 addon 两侧同时改为 29877 或同一自定义端口，然后重启 host 并让 Blender 重新 Connect。
 > 旧 `MCP for Blender` 仍不受支持；它可能继续监听 9876，但不要与本 addon 同时启用。
 
 ## 0.1 最短路径（任何旧版 → v3.0.0）
@@ -23,7 +23,7 @@ Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addo
 1. 更新 DSH 插件包到 **v3.0.0**：`dsh plugin --profile <profile> add dsh-blender-plugin@3.0.0` → **重启 DSH**；旧「Blender 视口」tab / 点击进消息在 v2.3 已删除，这是预期。
 2. Blender 里停用并移除旧 addon（含旧的单文件 `dsh_blender_bridge.py`）→ 安装本仓 `extension/dsh_blender_bridge.zip`（**v2.1.0**）→ 启用 → N → Connect。
 3. `blender_inspect(command="get_addon_info")` → `addon_version=[2,1,0]`、`protocol=13`；
-   GUI 路线 `curl http://127.0.0.1:39877/doctor` → `kind=ok`（纯无头路线用 `blender_run(action="submit", kind="headless", …)` + `wait`/`collect` 取产物自证）；
+   GUI 路线 `curl http://127.0.0.1:29877/doctor` → `kind=ok`（纯无头路线用 `blender_run(action="submit", kind="headless", …)` + `wait`/`collect` 取产物自证）；
    `blender_op(op="catalog")` → **36 family / 239 op**。
 4. 选中入口：Blender 原生选中 → `N` →「Selection → DSH」→ 发送（多选 / 集合）；编辑模式选点/面、姿态选骨骼也会一起发。
 5. 新能力（交互式无头、`img_*`、`asm_*`、`blockout`、`visualreport`、`shapesolve`、`eval_run`、强制门等）用
@@ -117,7 +117,7 @@ v2.3 的原生选中 / 集合 / activity 依赖本仓 addon 的 5 条命令与 N
 
 1. `Edit ▸ Preferences ▸ Add-ons` → 停用旧条目（`MCP for Blender` / `blender_mcp` / `blender_mcp_addon`）。
 2. `Extensions ▸ Install from Disk...` → 选本仓 [`blender/addon/dsh_blender_bridge.zip`](blender/addon/dsh_blender_bridge.zip) → 勾选启用 **DSH Blender Bridge**（v2.1.0 / protocol 13）。v3.0 起不再支持单文件安装。
-3. 3D 视图按 `N` →「DSH Blender Bridge」→ **Connect**（addon 主动连接 Gateway，默认 `39877`）；Gateway/Blender 生命周期由宿主管理，不再有模型侧启动工具。
+3. 3D 视图按 `N` →「DSH Blender Bridge」→ **Connect**（addon 主动连接 Gateway，默认 `29877`）；Gateway/Blender 生命周期由宿主管理，不再有模型侧启动工具。
 4. `blender_inspect(command="get_addon_info")` → `addon_version` 应为 `[2,1,0]`、`protocol=13`，capabilities 含
    `get_activity_state` / `get_selection` / `get_collections` / `send_*_to_dsh`。
 
