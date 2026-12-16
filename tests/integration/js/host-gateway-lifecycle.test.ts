@@ -4,8 +4,11 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import * as plugin from '../../../src/index'
 import { gatewayBindingFor } from '../../../src/host/supervisor-wiring.js'
 import { freePort } from '../../helpers/backend'
@@ -46,6 +49,62 @@ async function waitUntil<T>(fn: () => Promise<T | null>, timeoutMs: number): Pro
   return null
 }
 
+async function canBindPort(port: number): Promise<boolean> {
+  return await new Promise((resolve) => {
+    const server = net.createServer()
+    server.once('error', () => {
+      try {
+        server.close()
+      } catch {
+        /* ignore */
+      }
+      resolve(false)
+    })
+    server.listen(port, '127.0.0.1', () => {
+      server.close(() => resolve(true))
+    })
+  })
+}
+
+async function waitForPortBindable(port: number, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await canBindPort(port)) return true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return false
+}
+
+async function waitForHostExit(
+  host: ReturnType<typeof spawn>,
+  timeoutMs: number,
+): Promise<boolean> {
+  if (host.exitCode !== null || host.signalCode !== null) return true
+  return await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    host.once('exit', () => {
+      clearTimeout(timer)
+      resolve(true)
+    })
+  })
+}
+
+function killPidBestEffort(pid: number): void {
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch {
+    try {
+      if (process.platform === 'win32')
+        spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true,
+        })
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 describe('host-owned Gateway lifecycle', () => {
   it('starts on apply and leaves no Gateway listener behind after dispose', async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-'))
@@ -76,6 +135,7 @@ describe('host-owned Gateway lifecycle', () => {
       }, 8000)
       expect(closed).toBe(true)
       expect(await waitForExit(health.gateway.pid, 10000)).toBe(true)
+      expect(await waitForPortBindable(port, 5000)).toBe(true)
 
       const reloaded = createFakeContext()
       try {
@@ -174,6 +234,94 @@ describe('host-owned Gateway lifecycle', () => {
       }
     }
   }, 30000)
+
+  it.each(['exit', 'crash'] as const)(
+    'reaps the Gateway child and frees its port when the host process %s abruptly',
+    async (mode) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-death-'))
+      const workDir = path.join(root, 'work')
+      const homeDir = path.join(root, 'home')
+      fs.mkdirSync(workDir, { recursive: true })
+      fs.mkdirSync(homeDir, { recursive: true })
+      const port = await freePort()
+      const pidFile = path.join(root, 'gateway.pid')
+      const controlFile = path.join(root, 'exit-host')
+      const scriptFile = path.join(root, 'host.mjs')
+      const spawnUrl = pathToFileURL(
+        path.resolve(process.cwd(), 'lib', 'host', 'backend', 'spawn.js'),
+      ).href
+      fs.writeFileSync(
+        scriptFile,
+        [
+          "import fs from 'node:fs'",
+          'const [, , gatePort, pidFile, controlFile] = process.argv',
+          'const { spawnGatewayChild } = await import(' + JSON.stringify(spawnUrl) + ')',
+          'const child = spawnGatewayChild(Number(gatePort))',
+          'fs.writeFileSync(pidFile, JSON.stringify({ pid: child.pid }))',
+          'setInterval(() => {',
+          '  if (fs.existsSync(controlFile)) process.exit(0)',
+          '}, 25)',
+        ].join('\n'),
+        'utf8',
+      )
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        DSH_BLENDER_WORKDIR: workDir,
+        DSH_HOME: path.join(homeDir, '.dsh'),
+        DSH_BLENDER_HOME: homeDir,
+      }
+      delete env.DSH_BLENDER_TEST_NO_SPAWN
+      delete env.DSH_BLENDER_PROFILE
+      delete env.DSH_BLENDER_PROFILE_HOME
+      delete env.DSH_BLENDER_SHARED_HOME
+      delete env.DSH_BLENDER_GATEWAY_PORT
+      delete env.DSH_BLENDER_HTTP_PORT
+      delete env.DSH_HOST_ID
+      const host = spawn(process.execPath, [scriptFile, String(port), pidFile, controlFile], {
+        env,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      let gatewayPid: number | null = null
+      try {
+        const health = await waitUntil(async () => {
+          const response = await fetch('http://127.0.0.1:' + String(port) + '/health')
+          if (!response.ok) return null
+          return (await response.json()) as Record<string, unknown>
+        }, 15000)
+        expect(health?.ok).toBe(true)
+        const pidDeadline = Date.now() + 5000
+        while (Date.now() < pidDeadline && gatewayPid === null) {
+          try {
+            const parsed = JSON.parse(fs.readFileSync(pidFile, 'utf8')) as { pid?: number }
+            if (typeof parsed.pid === 'number') gatewayPid = parsed.pid
+          } catch {
+            await new Promise((resolve) => setTimeout(resolve, 50))
+          }
+        }
+        expect(gatewayPid).toBeTypeOf('number')
+        expect(gatewayPid).not.toBe(host.pid)
+        if (mode === 'exit') {
+          fs.writeFileSync(controlFile, 'exit', 'utf8')
+          expect(await waitForHostExit(host, 5000)).toBe(true)
+        } else {
+          killPidBestEffort(host.pid!)
+          expect(await waitForHostExit(host, 5000)).toBe(true)
+        }
+        expect(await waitForExit(gatewayPid!, 5000)).toBe(true)
+        expect(await waitForPortBindable(port, 3000)).toBe(true)
+      } finally {
+        killPidBestEffort(host.pid ?? 0)
+        if (gatewayPid !== null) killPidBestEffort(gatewayPid)
+        try {
+          fs.rmSync(root, { recursive: true, force: true })
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    25000,
+  )
 
   it('propagates the effective port into Gateway runtime config and /doctor', async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-port-'))

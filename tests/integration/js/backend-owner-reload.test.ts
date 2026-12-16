@@ -82,6 +82,55 @@ describe('Gateway owner identity across plugin reloads', () => {
     await supervisor.stop()
   })
 
+  it('waits for the stopped child exit and confirms the port is free', async () => {
+    let listening = true
+    let spawned = false
+    let exitCode: number | null = null
+    const exitListeners: Array<() => void> = []
+    const probes: boolean[] = []
+    const child: GatewayChild = {
+      pid: 5151,
+      get exitCode() {
+        return exitCode
+      },
+      signalCode: null,
+      kill: () => true,
+      once(event, listener) {
+        if (event === 'exit') exitListeners.push(() => listener())
+        return this
+      },
+    }
+    const supervisor = createSupervisor({
+      port: PORT,
+      spawnGateway: () => {
+        spawned = true
+        return child
+      },
+      probePort: async () => {
+        probes.push(listening)
+        if (!spawned) return 'free'
+        return listening ? 'listening' : 'free'
+      },
+      healthProbe: async () => ({ ok: true, gateway: { hostId: hostIdentity(), pid: 5151 } }),
+      hostId: () => hostIdentity(),
+      killTree: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        exitCode = 0
+        listening = false
+        for (const listener of exitListeners) listener()
+      },
+      now: () => Date.now(),
+      setTimeout: (handler, ms) => setTimeout(handler, ms),
+      clearTimeout: (timer) => clearTimeout(timer),
+    })
+    expect(await supervisor.ensureReady()).toEqual({ ok: true, adopted: false })
+    const before = probes.length
+    await supervisor.stop()
+    expect(exitCode).not.toBeNull()
+    expect(probes.length).toBeGreaterThan(before)
+    expect(probes[probes.length - 1]).toBe(false)
+  })
+
   it('changes host identity only when the process start time changes (pid reuse)', () => {
     const identity = hostIdentity as unknown as (
       env: NodeJS.ProcessEnv,
