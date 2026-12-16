@@ -121,12 +121,20 @@ describe('web entry', () => {
     plugin.apply(h.ctx)
     const connection = h.injections.find((entry) => entry.names[0] === 'connection')
     const rpc = { call: async () => ({ ok: true }) }
-    connection?.fn({ get: (name: string) => (name === 'connection' ? { rpc } : null) })
-    const connectionEffect = h.effects.find(
-      (entry) => entry.label === 'dsh-blender-plugin: virtual-gui permission RPC',
-    )
-    expect(connectionEffect).toBeTruthy()
-    expect(() => connectionEffect?.fn()).not.toThrow()
+    const disposers: Array<() => unknown> = []
+    const scope = {
+      get: (name: string) => (name === 'connection' ? { rpc } : undefined),
+      effect: (fn: () => unknown) => {
+        const disposer = fn()
+        if (typeof disposer === 'function') disposers.push(disposer as () => unknown)
+        return disposer
+      },
+    }
+    connection?.fn(scope)
+    expect(plugin.__selftest.getPresenceRpc()).toBe(rpc.call)
+    expect(disposers).toHaveLength(1)
+    disposers[0]()
+    expect(plugin.__selftest.getPresenceRpc()).toBeNull()
   })
 
   it('skips connection and input triggers when the host shape is absent', () => {
