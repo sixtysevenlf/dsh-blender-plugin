@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/platform/http-probe.js'
 import { createRuntimeEnv } from '../../../../runtime/app-context.js'
 import { describeConfig, loadConfig } from '../../../../runtime/config/load.js'
+import * as backendPort from '../../../../src/host/backend/index.js'
 
 const CFG = createRuntimeEnv().config
 import { closedPort, startFakeBackend } from '../../../helpers/fake-backend.mjs'
@@ -270,5 +271,223 @@ describe('profile config layers', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+
+describe('effective port resolution priority (4.1)', () => {
+  function resolvePort(options: any): any {
+    const fn = (backendPort as any).resolveEffectivePort
+    expect(typeof fn).toBe('function')
+    return fn(options)
+  }
+
+  function fixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-port-priority-'))
+    const homedir = path.join(root, 'user')
+    const dshHome = path.join(root, '.dsh')
+    const profileHome = path.join(dshHome, 'dsh-blender', 'profiles', 'web-test')
+    const pkgRoot = path.join(root, 'pkg')
+    const explicitFile = path.join(root, 'explicit.json')
+    fs.mkdirSync(profileHome, { recursive: true })
+    fs.mkdirSync(pkgRoot, { recursive: true })
+    const env = {
+      DSH_HOME: dshHome,
+      DSH_BLENDER_PROFILE_HOME: profileHome,
+      DSH_BLENDER_PROFILE: 'web',
+    } as NodeJS.ProcessEnv
+    const profileConfig = path.join(profileHome, 'dsh-blender.config.json')
+    const packageConfig = path.join(pkgRoot, 'dsh-blender.config.json')
+    return { root, homedir, dshHome, profileHome, pkgRoot, explicitFile, env, profileConfig, packageConfig }
+  }
+
+  it('applies env > env_alias > plugin > explicit file > profile config > package config > default', () => {
+    const f = fixture()
+    try {
+      fs.writeFileSync(f.packageConfig, JSON.stringify({ gatewayPort: 41006 }))
+      fs.writeFileSync(f.profileConfig, JSON.stringify({ gatewayPort: 41005 }))
+      fs.writeFileSync(f.explicitFile, JSON.stringify({ gatewayPort: 41004 }))
+      const base = { homedir: f.homedir, pkgRoot: f.pkgRoot, home: f.profileHome }
+      const env = (extra: Record<string, string>) => ({ ...f.env, ...extra })
+
+      expect(
+        resolvePort({
+          ...base,
+          env: env({
+            DSH_BLENDER_GATEWAY_PORT: '41001',
+            DSH_BLENDER_HTTP_PORT: '41002',
+            DSH_BLENDER_CONFIG: f.explicitFile,
+          }),
+          explicitPort: 41003,
+        }),
+      ).toMatchObject({ port: 41001, source: 'env', locked: true })
+
+      expect(
+        resolvePort({
+          ...base,
+          env: env({ DSH_BLENDER_HTTP_PORT: '41002', DSH_BLENDER_CONFIG: f.explicitFile }),
+          explicitPort: 41003,
+        }),
+      ).toMatchObject({ port: 41002, source: 'env_alias', locked: true })
+
+      expect(
+        resolvePort({
+          ...base,
+          env: env({ DSH_BLENDER_CONFIG: f.explicitFile }),
+          explicitPort: 41003,
+        }),
+      ).toMatchObject({ port: 41003, source: 'plugin', locked: true })
+
+      expect(
+        resolvePort({ ...base, env: env({ DSH_BLENDER_CONFIG: f.explicitFile }) }),
+      ).toMatchObject({ port: 41004, source: 'config_file', locked: true })
+
+      expect(resolvePort({ ...base, env: env({}) })).toMatchObject({
+        port: 41005,
+        source: 'profile_config',
+        locked: false,
+      })
+
+      fs.rmSync(f.profileConfig, { force: true })
+      expect(resolvePort({ ...base, env: env({}) })).toMatchObject({
+        port: 41006,
+        source: 'package_default',
+        locked: false,
+      })
+
+      fs.rmSync(f.packageConfig, { force: true })
+      expect(resolvePort({ ...base, env: env({}) })).toMatchObject({
+        port: 39877,
+        source: 'default',
+        locked: false,
+      })
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true })
+    }
+  })
+
+  it('accepts compat httpPort in explicit, profile and package layers', () => {
+    const f = fixture()
+    try {
+      fs.writeFileSync(f.packageConfig, JSON.stringify({ httpPort: 41009 }))
+      fs.writeFileSync(f.profileConfig, JSON.stringify({ httpPort: 41007 }))
+      fs.writeFileSync(f.explicitFile, JSON.stringify({ httpPort: 41008 }))
+      const base = { homedir: f.homedir, pkgRoot: f.pkgRoot, home: f.profileHome }
+      expect(resolvePort({ ...base, env: f.env })).toMatchObject({
+        port: 41007,
+        source: 'profile_config',
+      })
+      expect(
+        resolvePort({ ...base, env: { ...f.env, DSH_BLENDER_CONFIG: f.explicitFile } }),
+      ).toMatchObject({ port: 41008, source: 'config_file', locked: true })
+      fs.rmSync(f.profileConfig, { force: true })
+      expect(resolvePort({ ...base, env: f.env })).toMatchObject({
+        port: 41009,
+        source: 'package_default',
+      })
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true })
+    }
+  })
+
+  it('only accepts explicit plugin port as a 1..65535 integer source', () => {
+    const f = fixture()
+    try {
+      fs.writeFileSync(f.profileConfig, JSON.stringify({ gatewayPort: 41005 }))
+      const base = { homedir: f.homedir, pkgRoot: f.pkgRoot, home: f.profileHome, env: f.env }
+      for (const invalid of [0, 65536, 1.5, NaN, -1, '41003']) {
+        expect(resolvePort({ ...base, explicitPort: invalid })).toMatchObject({
+          port: 41005,
+          source: 'profile_config',
+          locked: false,
+        })
+      }
+      expect(resolvePort({ ...base, explicitPort: 1 })).toMatchObject({
+        port: 1,
+        source: 'plugin',
+        locked: true,
+      })
+      expect(resolvePort({ ...base, explicitPort: 65535 })).toMatchObject({
+        port: 65535,
+        source: 'plugin',
+        locked: true,
+      })
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true })
+    }
+  })
+
+  it('ignores port/listen keys in old user and old shared configs before and after migration', () => {
+    const f = fixture()
+    try {
+      const oldUser = path.join(f.homedir, '.dsh', 'dsh-blender.config.json')
+      const oldShared = path.join(f.dshHome, 'dsh-blender', 'dsh-blender.config.json')
+      fs.mkdirSync(path.dirname(oldUser), { recursive: true })
+      fs.mkdirSync(path.dirname(oldShared), { recursive: true })
+      fs.writeFileSync(oldUser, JSON.stringify({ gatewayPort: 42001, httpPort: 42001 }))
+      fs.writeFileSync(oldShared, JSON.stringify({ gatewayPort: 42002, httpPort: 42003 }))
+      fs.writeFileSync(f.packageConfig, JSON.stringify({ gatewayPort: 42004 }))
+      const base = { homedir: f.homedir, pkgRoot: f.pkgRoot, home: f.profileHome }
+      expect(resolvePort({ ...base, env: f.env })).toMatchObject({
+        port: 42004,
+        source: 'package_default',
+      })
+      // A marker (completed migration) plus a migrated profile config without
+      // ports still does not expose old config ports.
+      fs.writeFileSync(
+        path.join(f.profileHome, '.dsh-blender-config-migration.json'),
+        JSON.stringify({ version: 1, completedAt: 1, sources: [], ignoredPortKeys: [], ignoredKeys: [] }),
+      )
+      fs.writeFileSync(f.profileConfig, JSON.stringify({ features: { dnn: true } }))
+      expect(resolvePort({ ...base, env: f.env })).toMatchObject({
+        port: 42004,
+        source: 'package_default',
+      })
+      // Legacy fallback and explicit home also only read package + explicit layer.
+      expect(
+        resolvePort({
+          homedir: f.homedir,
+          pkgRoot: f.pkgRoot,
+          home: path.join(f.dshHome, 'dsh-blender'),
+          env: { DSH_HOME: f.dshHome },
+        }),
+      ).toMatchObject({ port: 42004, source: 'package_default' })
+      expect(
+        resolvePort({
+          homedir: f.homedir,
+          pkgRoot: f.pkgRoot,
+          home: path.join(f.root, 'explicit-home'),
+          env: { ...f.env, DSH_BLENDER_HOME: path.join(f.root, 'explicit-home') },
+        }),
+      ).toMatchObject({ port: 42004, source: 'package_default' })
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects invalid port values in config files and falls back to the next layer', () => {
+    const f = fixture()
+    try {
+      fs.writeFileSync(f.packageConfig, JSON.stringify({ gatewayPort: 41006 }))
+      fs.writeFileSync(f.profileConfig, JSON.stringify({ gatewayPort: 70000 }))
+      fs.writeFileSync(f.explicitFile, JSON.stringify({ httpPort: 'not-a-port' }))
+      expect(
+        resolvePort({
+          homedir: f.homedir,
+          pkgRoot: f.pkgRoot,
+          home: f.profileHome,
+          env: { ...f.env, DSH_BLENDER_CONFIG: f.explicitFile },
+        }),
+      ).toMatchObject({ port: 41006, source: 'package_default' })
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves plugin schema port optional without a startup default', () => {
+    const schema = plugin.Config as unknown as (input: unknown) => Record<string, unknown>
+    const parsed = schema({})
+    expect(parsed.port).toBeUndefined()
+    expect(schema({ port: 41001 }).port).toBe(41001)
   })
 })

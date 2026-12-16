@@ -174,4 +174,64 @@ describe('host-owned Gateway lifecycle', () => {
       }
     }
   }, 30000)
+
+  it('propagates the effective port into Gateway runtime config and /doctor', async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-port-'))
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-home-'))
+    const keys = [
+      'DSH_BLENDER_WORKDIR',
+      'DSH_BLENDER_TEST_NO_SPAWN',
+      'DSH_BLENDER_GATEWAY_PORT',
+      'DSH_BLENDER_HTTP_PORT',
+      'DSH_BLENDER_HOME',
+      'DSH_BLENDER_PROFILE_HOME',
+      'DSH_BLENDER_SHARED_HOME',
+      'DSH_BLENDER_PROFILE',
+      'DSH_HOME',
+    ]
+    const saved: Record<string, string | undefined> = {}
+    for (const key of keys) saved[key] = process.env[key]
+    const port = await freePort()
+    const fake = createFakeContext()
+    try {
+      process.env.DSH_BLENDER_WORKDIR = workDir
+      delete process.env.DSH_BLENDER_TEST_NO_SPAWN
+      process.env.DSH_BLENDER_GATEWAY_PORT = 'not-the-listening-port'
+      delete process.env.DSH_BLENDER_HTTP_PORT
+      process.env.DSH_BLENDER_HOME = homeDir
+      process.env.DSH_HOME = path.join(homeDir, '.dsh')
+      delete process.env.DSH_BLENDER_PROFILE_HOME
+      delete process.env.DSH_BLENDER_SHARED_HOME
+      delete process.env.DSH_BLENDER_PROFILE
+      plugin.apply(fake.ctx, { autoStart: true, tui: false, port })
+      const doctor = await waitUntil(async () => {
+        const response = await fetch('http://127.0.0.1:' + String(port) + '/doctor')
+        if (!response.ok) return null
+        const body = (await response.json()) as any
+        return body?.config ? body : null
+      }, 15000)
+      expect(doctor?.config?.gateway).toBe('127.0.0.1:' + String(port))
+      expect(doctor?.config?.http).toBe('127.0.0.1:' + String(port))
+    } finally {
+      try {
+        fake.dispose()
+      } catch {
+        /* already disposed */
+      }
+      for (const key of keys) {
+        if (saved[key] === undefined) delete process.env[key]
+        else process.env[key] = saved[key]
+      }
+      try {
+        fs.rmSync(workDir, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+      try {
+        fs.rmSync(homeDir, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+    }
+  }, 30000)
 })

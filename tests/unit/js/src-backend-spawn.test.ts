@@ -69,6 +69,20 @@ describe('spawnGatewayChild spawn options (issue #51)', () => {
     expect(opts.windowsHide).toBe(true)
   })
 
+  it('overrides an inherited gateway port with the target port and still passes --port', () => {
+    const prev = process.env.DSH_BLENDER_GATEWAY_PORT
+    process.env.DSH_BLENDER_GATEWAY_PORT = '39999'
+    try {
+      spawnGatewayChild(9877)
+      const [, args, opts] = h.spawn.mock.calls[0] as unknown as [string, string[], any]
+      expect(args.slice(0, 3)).toEqual([expect.stringMatching(/gateway\.(mjs|js)$/), '--port', '9877'])
+      expect(opts.env.DSH_BLENDER_GATEWAY_PORT).toBe('9877')
+    } finally {
+      if (prev === undefined) delete process.env.DSH_BLENDER_GATEWAY_PORT
+      else process.env.DSH_BLENDER_GATEWAY_PORT = prev
+    }
+  })
+
   it('attaches an error listener and keeps the Gateway in the host process group', () => {
     spawnGatewayChild(9877)
     expect(h.events.indexOf('on:error')).toBeGreaterThanOrEqual(0)

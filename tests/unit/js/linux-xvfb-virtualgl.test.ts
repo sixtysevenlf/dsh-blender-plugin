@@ -189,7 +189,7 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
     expect(env.GDK_BACKEND).toBe('x11')
     expect(env.DSHBB_SESSION_KIND).toBe('virtual-gui')
     expect(env.DSHBB_INSTANCE_ID).toBe('vgui-abc')
-    expect(env.DSHBB_GATEWAY_PORT).toBeTruthy()
+    expect(env.DSHBB_GATEWAY_PORT).toBe('39877')
     expect('WAYLAND_DISPLAY' in env).toBe(false)
     expect(provider.output(instance)).toMatchObject({
       hardware_gl: false,
