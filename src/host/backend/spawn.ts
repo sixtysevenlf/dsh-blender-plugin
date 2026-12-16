@@ -7,6 +7,7 @@ import path from 'node:path'
 import { GATEWAY_PATH } from '../../constants.js'
 import { winKillPids } from '#shared/platform/win-proc.js'
 import { hostIdentity } from './host-id.js'
+import { resolveSharedHome } from '../../features/dnn/home.js'
 
 function openGatewayLog(): number | null {
   try {
@@ -25,6 +26,30 @@ export function gatewayLogPath(): string {
   return path.join(dir, 'gateway-host.log')
 }
 
+function clean(value: string | undefined): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * Environment passed to the Gateway child. Keeps hostId, profile home and the
+ * shared root explicit so the child never mixes DSH_BLENDER_HOME with a profile.
+ */
+export function gatewayChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
+  const profile =
+    clean(env.DSH_BLENDER_PROFILE) ||
+    clean(env.DSH_BLENDER_PROFILE_HOME) ||
+    'legacy'
+  out.DSH_HOST_ID = hostIdentity(env, { profile })
+  out.DSH_BLENDER_SHARED_HOME = resolveSharedHome(env).root
+  if (clean(env.DSH_BLENDER_PROFILE_HOME)) {
+    out.DSH_BLENDER_PROFILE_HOME = path.resolve(clean(env.DSH_BLENDER_PROFILE_HOME))
+  } else if (!clean(env.DSH_BLENDER_HOME)) {
+    delete out.DSH_BLENDER_PROFILE_HOME
+  }
+  return out
+}
+
 export function spawnGatewayChild(port: number): ChildProcess {
   // issue #51（win32 宿主）：三处都必须显式给，不能靠环境继承。
   //   ① ELECTRON_RUN_AS_NODE：host 跑在 Electron 里时 process.execPath 是 **GUI 可执行体**，
@@ -35,7 +60,7 @@ export function spawnGatewayChild(port: number): ChildProcess {
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOST_ID: hostIdentity() },
+    env: gatewayChildEnv(process.env),
     stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
     detached: false,
     windowsHide: true,

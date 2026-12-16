@@ -22,7 +22,7 @@ import type {
   RenderCacheLimits,
 } from '../../services/jobs/render-cache-key.js'
 import { listConfiguredModelIds } from '../../vision/models.js'
-import { getHome } from '../../home.js'
+import { getHome, homeProfileView } from '../../home.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
 import { errorMessage } from '../json.js'
 import type { EngineApiDeps } from './index.js'
@@ -389,6 +389,7 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     },
     config: {
       home: E.config.source.home,
+      profile: homeProfileView(process.env),
       layers: E.config.source.configLayers.map((layer) => ({
         id: layer.id,
         label: layer.label,

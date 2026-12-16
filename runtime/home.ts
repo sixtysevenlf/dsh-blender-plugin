@@ -2,7 +2,10 @@
  * Persistent data root ("home") for the plug-in.
  *
  * Resolution order is fixed and resolved once per process:
- *   DSH_BLENDER_HOME  ->  $DSH_HOME/dsh-blender  ->  ~/.dsh/dsh-blender
+ *   DSH_BLENDER_HOME -> DSH_BLENDER_PROFILE_HOME -> $DSH_HOME/dsh-blender -> ~/.dsh/dsh-blender
+ *
+ * The shared runtime root (endpoints, shared vision assets) is independent from
+ * the profile-private home: DSH_BLENDER_SHARED_HOME or the legacy user root.
  *
  * Everything the plug-in persists for the user (config, queue, job records,
  * sessions, logs, caches, the vision venv and models) lives under this root.
@@ -10,6 +13,7 @@
  * fallbacks: ensureHomeLayout() reports `home_unwritable` instead of degrading
  * silently, so a read-only disk cannot look like a working install.
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,7 +31,23 @@ export const HOME_LAYOUT_DIRS = [
   'vision',
 ] as const
 export type HomeLayoutDir = (typeof HOME_LAYOUT_DIRS)[number]
-export type HomeSource = 'env' | 'dsh_home' | 'default'
+export type HomeSource = 'env' | 'profile' | 'dsh_home' | 'default'
+
+export interface SharedHomeResolution {
+  root: string
+  source: 'env' | 'dsh_home' | 'default'
+  requestedFrom: string
+}
+
+export interface HomeProfileView {
+  home: string
+  source: HomeSource
+  requestedFrom: string
+  profile: string | null
+  sharedRoot: string
+  legacy: boolean
+  legacyPaths: { userConfig: string; sharedConfig: string }
+}
 
 export interface HomeResolution {
   home: string
@@ -64,6 +84,66 @@ function cleanEnv(value: string | undefined): string {
  * Pure resolver (testable on any platform). An explicit DSH_BLENDER_HOME wins;
  * otherwise the home hangs off DSH_HOME, whose default is ~/.dsh.
  */
+function defaultRoot(env: NodeJS.ProcessEnv, homedir: string): string {
+  const dshHome = cleanEnv(env.DSH_HOME)
+  if (dshHome) return path.resolve(dshHome, HOME_DIR)
+  return path.join(homedir, '.dsh', HOME_DIR)
+}
+
+/** Encode a profile label into one filesystem-safe, collision-free path segment. */
+export function encodeProfileDir(profile: string): string {
+  const raw = typeof profile === 'string' ? profile : String(profile ?? '')
+  const hash = createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 8)
+  let slug = raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-._]+|[-._]+$/g, '')
+    .slice(0, 40)
+    .replace(/[-._]+$/g, '')
+  if (!slug) slug = 'p'
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|-|$)/i.test(slug)) slug = 'p-' + slug
+  return slug + '-' + hash
+}
+
+/** Resolve the shared (cross-profile) runtime root. */
+export function resolveSharedHome(
+  env: NodeJS.ProcessEnv = process.env,
+  homedir: string = os.homedir(),
+): SharedHomeResolution {
+  const explicit = cleanEnv(env.DSH_BLENDER_SHARED_HOME)
+  if (explicit) {
+    return {
+      root: path.resolve(explicit),
+      source: 'env',
+      requestedFrom: 'DSH_BLENDER_SHARED_HOME=' + explicit,
+    }
+  }
+  const dshHome = cleanEnv(env.DSH_HOME)
+  if (dshHome) {
+    return {
+      root: path.resolve(dshHome, HOME_DIR),
+      source: 'dsh_home',
+      requestedFrom: 'DSH_HOME=' + dshHome,
+    }
+  }
+  return {
+    root: path.join(homedir, '.dsh', HOME_DIR),
+    source: 'default',
+    requestedFrom: '~/.dsh',
+  }
+}
+
+/** Resolve a profile-private home. Never scans profiles/ and ignores SHARED_HOME. */
+export function resolveProfileHome(
+  profile: string,
+  env: NodeJS.ProcessEnv = process.env,
+  homedir: string = os.homedir(),
+): string {
+  return path.join(defaultRoot(env, homedir), 'profiles', encodeProfileDir(profile))
+}
+
 export function resolveHome(
   env: NodeJS.ProcessEnv = process.env,
   homedir: string = os.homedir(),
@@ -74,6 +154,14 @@ export function resolveHome(
       home: path.resolve(explicit),
       source: 'env',
       requestedFrom: 'DSH_BLENDER_HOME=' + explicit,
+    }
+  }
+  const profileHome = cleanEnv(env.DSH_BLENDER_PROFILE_HOME)
+  if (profileHome) {
+    return {
+      home: path.resolve(profileHome),
+      source: 'profile',
+      requestedFrom: 'DSH_BLENDER_PROFILE_HOME=' + profileHome,
     }
   }
   const dshHome = cleanEnv(env.DSH_HOME)
@@ -88,6 +176,32 @@ export function resolveHome(
     home: path.join(homedir, '.dsh', HOME_DIR),
     source: 'default',
     requestedFrom: '~/.dsh',
+  }
+}
+
+/** Doctor-facing profile/shared/legacy view; never creates directories. */
+export function homeProfileView(
+  env: NodeJS.ProcessEnv = process.env,
+  homedir: string = os.homedir(),
+): HomeProfileView {
+  const resolution = resolveHome(env, homedir)
+  const shared = resolveSharedHome(env, homedir)
+  const profile =
+    resolution.source === 'profile'
+      ? cleanEnv(env.DSH_BLENDER_PROFILE) || null
+      : null
+  const legacy = resolution.source === 'dsh_home' || resolution.source === 'default'
+  return {
+    home: resolution.home,
+    source: resolution.source,
+    requestedFrom: resolution.requestedFrom,
+    profile,
+    sharedRoot: shared.root,
+    legacy,
+    legacyPaths: {
+      userConfig: path.join(homedir, '.dsh', 'dsh-blender.config.json'),
+      sharedConfig: path.join(defaultRoot(env, homedir), 'dsh-blender.config.json'),
+    },
   }
 }
 

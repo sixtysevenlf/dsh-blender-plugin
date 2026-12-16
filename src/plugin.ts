@@ -17,7 +17,8 @@ import {
   configureVirtualGuiPermission,
   registerVirtualGuiPermissionRpc,
 } from './host/virtual-gui-permission.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout } from './features/dnn/home.js'
+import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
+import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
 import { dnnFeatureField, visionDnnField } from './features/dnn/card.js'
 import { errorLine, redactSecrets, toolError } from './tools/errors.js'
 import {
@@ -151,6 +152,13 @@ function applyPluginSettings(input: unknown): void {
 }
 
 export function apply(ctx: HostContext, config: Config): void {
+  // 3.2：先从宿主 profile 上下文解析私有 home / 共享 root，并注入子进程环境。
+  const hostProfile = resolveHostProfile({
+    profileContext: ctx.profileContext || null,
+    env: process.env,
+  })
+  applyProfileEnvironment(hostProfile, process.env)
+  resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
   registerBundledSkill(ctx)

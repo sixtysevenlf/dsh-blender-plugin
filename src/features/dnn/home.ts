@@ -3,7 +3,8 @@
  *
  * src/ must not import runtime/ (the build keeps the two layers separate), so
  * the host resolves the same data root with the same rules here:
- *   DSH_BLENDER_HOME  ->  $DSH_HOME/dsh-blender  ->  ~/.dsh/dsh-blender
+ *   DSH_BLENDER_HOME -> DSH_BLENDER_PROFILE_HOME -> $DSH_HOME/dsh-blender -> ~/.dsh/dsh-blender
+ * The shared runtime root is independent from the profile-private home.
  * tests/unit/js/dnn-home.test.ts imports both resolvers and asserts they agree
  * for the same env matrix; keep the two files in lockstep.
  *
@@ -11,6 +12,7 @@
  * GPU-DIY.md) is shared with the Gateway; the host only writes runtime.json and
  * the model files, never runtime-state.json.
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -32,7 +34,13 @@ export type HostHomeLayoutDir = (typeof HOST_HOME_LAYOUT_DIRS)[number]
 export const DNN_DOCS_URL =
   'https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/docs/vision-custom-backend.md'
 
-export type HomeSource = 'env' | 'dsh_home' | 'default'
+export type HomeSource = 'env' | 'profile' | 'dsh_home' | 'default'
+
+export interface DnnSharedHomeResolution {
+  root: string
+  source: 'env' | 'dsh_home' | 'default'
+  requestedFrom: string
+}
 
 export interface DnnHomeResolution {
   home: string
@@ -42,6 +50,66 @@ export interface DnnHomeResolution {
 
 function cleanEnv(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function defaultRoot(env: NodeJS.ProcessEnv, homedir: string): string {
+  const dshHome = cleanEnv(env.DSH_HOME)
+  if (dshHome) return path.resolve(dshHome, HOME_DIR)
+  return path.join(homedir, '.dsh', HOME_DIR)
+}
+
+/** Same encoding as runtime/home.ts encodeProfileDir(). */
+export function encodeProfileDir(profile: string): string {
+  const raw = typeof profile === 'string' ? profile : String(profile ?? '')
+  const hash = createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 8)
+  let slug = raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-._]+|[-._]+$/g, '')
+    .slice(0, 40)
+    .replace(/[-._]+$/g, '')
+  if (!slug) slug = 'p'
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|-|$)/i.test(slug)) slug = 'p-' + slug
+  return slug + '-' + hash
+}
+
+/** Same rules as runtime/home.ts resolveSharedHome(). */
+export function resolveSharedHome(
+  env: NodeJS.ProcessEnv = process.env,
+  homedir: string = os.homedir(),
+): DnnSharedHomeResolution {
+  const explicit = cleanEnv(env.DSH_BLENDER_SHARED_HOME)
+  if (explicit) {
+    return {
+      root: path.resolve(explicit),
+      source: 'env',
+      requestedFrom: 'DSH_BLENDER_SHARED_HOME=' + explicit,
+    }
+  }
+  const dshHome = cleanEnv(env.DSH_HOME)
+  if (dshHome) {
+    return {
+      root: path.resolve(dshHome, HOME_DIR),
+      source: 'dsh_home',
+      requestedFrom: 'DSH_HOME=' + dshHome,
+    }
+  }
+  return {
+    root: path.join(homedir, '.dsh', HOME_DIR),
+    source: 'default',
+    requestedFrom: '~/.dsh',
+  }
+}
+
+/** Same rules as runtime/home.ts resolveProfileHome(). */
+export function resolveProfileHome(
+  profile: string,
+  env: NodeJS.ProcessEnv = process.env,
+  homedir: string = os.homedir(),
+): string {
+  return path.join(defaultRoot(env, homedir), 'profiles', encodeProfileDir(profile))
 }
 
 /** Same rules as runtime/home.ts resolveHome(). */
@@ -55,6 +123,14 @@ export function resolveDnnHome(
       home: path.resolve(explicit),
       source: 'env',
       requestedFrom: 'DSH_BLENDER_HOME=' + explicit,
+    }
+  }
+  const profileHome = cleanEnv(env.DSH_BLENDER_PROFILE_HOME)
+  if (profileHome) {
+    return {
+      home: path.resolve(profileHome),
+      source: 'profile',
+      requestedFrom: 'DSH_BLENDER_PROFILE_HOME=' + profileHome,
     }
   }
   const dshHome = cleanEnv(env.DSH_HOME)
