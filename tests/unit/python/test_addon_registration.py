@@ -79,6 +79,11 @@ def test_register_unregister_round_trip_leaves_no_residue():
         assert bpy.utils.registered, "register() did not register any classes"
         assert bpy.types.Scene.dshbb_ai_paused is not None
         assert not hasattr(bpy.types.Scene, "dshbb_backend_url")
+        ids = {getattr(cls, "bl_idname", "") for cls in bpy.utils.registered}
+        assert "dshbb.select_gateway_host" in ids
+        assert "dshbb.set_gateway_port" in ids
+        assert "dshbb.confirm_gateway_port_follow" in ids
+        assert "dshbb.reject_gateway_port_follow" in ids
         assert bpy.app.timers._registered
 
         registration.unregister()

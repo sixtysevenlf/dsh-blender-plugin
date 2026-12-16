@@ -171,12 +171,12 @@
 
 ## 8. addon 共享登记发现、偏好与重连
 
-- [ ] 8.1 先写 addon 发现/偏好/重连测试：新增 `tests/unit/python/test_addon_discovery.py`，更新 `tests/unit/python/test_addon_install_ui.py`、`tests/unit/python/test_addon_registration.py`，覆盖共享目录默认/显式 `DSH_BLENDER_SHARED_HOME` 或本地 `shared_home`、记录 schema/TTL/loopback/端口校验、忽略损坏/过期记录、N 面板列出多个 host、选择 host 保存 `bound_host_id`/`bound_port` 并清空手工端口、手工端口清空绑定、`gateway_port=0` 未设置、`auto_follow` 默认 false、显式 env/手工锁定优先、未绑定不提示、端口变化提示确认/拒绝/自动跟随、主线程写偏好与连接线程读快照、旧非零端口保留为手工端口。
+- [x] 8.1 先写 addon 发现/偏好/重连测试：新增 `tests/unit/python/test_addon_discovery.py`，更新 `tests/unit/python/test_addon_install_ui.py`、`tests/unit/python/test_addon_registration.py`，覆盖共享目录默认/显式 `DSH_BLENDER_SHARED_HOME` 或本地 `shared_home`、记录 schema/TTL/loopback/端口校验、忽略损坏/过期记录、N 面板列出多个 host、选择 host 保存 `bound_host_id`/`bound_port` 并清空手工端口、手工端口清空绑定、`gateway_port=0` 未设置、`auto_follow` 默认 false、显式 env/手工锁定优先、未绑定不提示、端口变化提示确认/拒绝/自动跟随、主线程写偏好与连接线程读快照、旧非零端口保留为手工端口。
   Scope: tests/unit/python/test_addon_discovery.py, tests/unit/python/test_addon_install_ui.py, tests/unit/python/test_addon_registration.py, tests/unit/python/test_addon_config.py
   Out: 不改 addon 源码；不依赖真实 DSH；不新增握手字段；不测试 host 登记写入（6.1）
   Verify: `.venv/Scripts/python.exe -m pytest tests/unit/python/test_addon_discovery.py tests/unit/python/test_addon_install_ui.py tests/unit/python/test_addon_registration.py tests/unit/python/test_addon_config.py -q` 失败且失败原因是发现/偏好/重连断言不满足（不是语法/导入错误）。
 
-- [ ] 8.2 实现 addon 偏好模型、共享登记发现与重连：在 addon 偏好加入 `gateway_port` 默认 0、`bound_host_id`、`bound_port`、`auto_follow=false`、`shared_home`，实现手工端口与绑定互斥、旧非零端口视为手工；读取共享登记（与 host 相同路径规则与 schema 校验），N 面板列出 host 与手工入口，operator/面板确认后更新偏好并重连；主线程写偏好、连接线程读不可变快照；selection 与 WS 继续共用解析端点；重建 addon zip 并运行 `node scripts/build-extension.mjs --check`。
+- [x] 8.2 实现 addon 偏好模型、共享登记发现与重连：在 addon 偏好加入 `gateway_port` 默认 0、`bound_host_id`、`bound_port`、`auto_follow=false`、`shared_home`，实现手工端口与绑定互斥、旧非零端口视为手工；读取共享登记（与 host 相同路径规则与 schema 校验），N 面板列出 host 与手工入口，operator/面板确认后更新偏好并重连；主线程写偏好、连接线程读不可变快照；selection 与 WS 继续共用解析端点；重建 addon zip 并运行 `node scripts/build-extension.mjs --check`。
   Scope: blender/addon/dsh_blender_bridge/config.py, blender/addon/dsh_blender_bridge/ui/preferences.py, blender/addon/dsh_blender_bridge/ui/operators.py, blender/addon/dsh_blender_bridge/ui/panels/index.py, blender/addon/dsh_blender_bridge/server.py, blender/addon/dsh_blender_bridge/connection/gateway.py, blender/addon/dsh_blender_bridge/connection/reconnect.py, blender/addon/dsh_blender_bridge/registration.py, blender/addon/dsh_blender_bridge.zip
   Out: 不改 host 登记写入/schema（6.2）；不新增握手字段/协议版本；不改默认端口数值（5.3）；不新增任意远程 host/认证逻辑
   Verify: `.venv/Scripts/python.exe -m pytest tests/unit/python/test_addon_discovery.py tests/unit/python/test_addon_install_ui.py tests/unit/python/test_addon_registration.py tests/unit/python/test_addon_config.py -q` 退出 0；`npm run typecheck:extension` 退出 0；`node scripts/build-extension.mjs --check` 退出 0；`npm run build:extension` 重建的 zip 与源码一致。

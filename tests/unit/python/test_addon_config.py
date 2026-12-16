@@ -93,6 +93,45 @@ def test_gateway_url_uses_the_resolved_port():
     assert config.gateway_url(41234) == "ws://127.0.0.1:41234/addon"
 
 
+def test_manual_port_bound_host_and_env_precedence(monkeypatch):
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    prefs = SimpleNamespace(
+        gateway_port=0,
+        bound_host_id="host-a",
+        bound_port=31001,
+        auto_follow=False,
+        shared_home="",
+    )
+    assert config.get_gateway_port(preferences=prefs) == 31001
+    # Old non-zero preference stays a locked manual port.
+    prefs.gateway_port = 39877
+    endpoint = config.get_gateway_endpoint(preferences=prefs, env={})
+    assert (endpoint.port, endpoint.source, endpoint.locked) == (39877, "manual", True)
+    # Env always wins, including over manual and bound values.
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert config.get_gateway_port(preferences=prefs) == 41234
+    assert config.get_gateway_endpoint(preferences=prefs).locked is True
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT")
+    # Manual input clears binding; selecting a host clears the manual port.
+    assert config.set_manual_gateway_port(prefs, 40111) is not None
+    assert prefs.gateway_port == 40111
+    assert prefs.bound_host_id == "" and prefs.bound_port == 0
+    host = {
+        "schemaVersion": 1,
+        "hostId": "host-b",
+        "profile": {"label": "work"},
+        "pid": 1234,
+        "port": 31002,
+        "address": "127.0.0.1",
+        "startedAt": 1_800_000_000_000,
+        "heartbeatAt": 1_800_000_000_000,
+    }
+    assert config.select_gateway_host(prefs, host) is not None
+    assert prefs.gateway_port == 0
+    assert prefs.bound_host_id == "host-b" and prefs.bound_port == 31002
+
+
 def test_auto_start_registers_one_persistent_timer_and_handler(monkeypatch):
     bpy.app.handlers.load_post[:] = []
     bpy.app.timers._registered.clear()

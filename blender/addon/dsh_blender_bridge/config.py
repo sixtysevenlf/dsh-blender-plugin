@@ -7,6 +7,22 @@ from bpy.app.handlers import persistent
 
 from .compat import ADDON_MODULE
 from .gateway_schema import ADDON_WS_PATH, GATEWAY_DEFAULT_PORT
+from .connection.reconnect import (
+    AddonPreferencesSnapshot,
+    GatewayEndpoint,
+    endpoint_file_name,
+    list_registered_hosts as _list_registered_hosts_pure,
+    parse_env_gateway_port,
+    plan_auto_follow,
+    plan_follow_decision,
+    plan_manual_port,
+    plan_select_host,
+    plan_shared_home,
+    registry_dir,
+    resolve_gateway_endpoint as _resolve_gateway_endpoint_pure,
+    resolve_shared_home as _resolve_shared_home_pure,
+    validate_registry_record,
+)
 
 # 兼容回退（旧环境变量名）：先读新名，取不到再读改名前的旧名。
 # 旧名只出现在下面这张表里，用户已经设置的环境变量不会失效。
@@ -112,23 +128,13 @@ def get_gateway_host():
     return GATEWAY_HOST
 
 
-def get_gateway_port():
-    """Resolve the Gateway port: env var, then add-on preference, then default."""
-    raw = read_env_var("DSHBB_GATEWAY_PORT")
-    if raw:
-        try:
-            value = int(raw)
-        except (TypeError, ValueError):
-            value = 0
-        if 1 <= value <= 65535:
-            return value
-        print(f"DSH Blender Bridge: ignoring invalid DSHBB_GATEWAY_PORT={raw!r}")
+def get_gateway_port(preferences=None, context=None, env=None):
+    """Resolve the Gateway port using the D9 single resolution table.
 
-    preferences = get_dshbb_addon_preferences()
-    preferred = int(getattr(preferences, "gateway_port", 0) or 0) if preferences else 0
-    if 1 <= preferred <= 65535:
-        return preferred
-    return GATEWAY_DEFAULT_PORT
+    env DSHBB_GATEWAY_PORT -> manual gateway_port (>0) -> bound host port ->
+    generated default. Manual/env sources are locked against auto-follow.
+    """
+    return get_gateway_endpoint(preferences, context=context, env=env).port
 
 
 def gateway_url(port=None):
@@ -139,6 +145,162 @@ def gateway_url(port=None):
 def gateway_http_url(port=None):
     """HTTP base URL for host HTTP endpoints; shares the Gateway port resolver."""
     return "http://%s:%d" % (GATEWAY_HOST, int(port or get_gateway_port()))
+
+
+# ------------------------------------------------- D9 preferences / discovery
+_pref_write_guard = False
+
+
+def preference_snapshot(preferences=None, context=None):
+    """Return an immutable snapshot of the add-on connection preferences."""
+    if preferences is None:
+        preferences = get_dshbb_addon_preferences(context)
+
+    def _int(name):
+        try:
+            value = int(getattr(preferences, name, 0) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        return value if 0 <= value <= 65535 else 0
+
+    def _str(name):
+        value = getattr(preferences, name, "")
+        return value if isinstance(value, str) else ""
+
+    return AddonPreferencesSnapshot(
+        gateway_port=_int("gateway_port"),
+        bound_host_id=_str("bound_host_id"),
+        bound_port=_int("bound_port"),
+        auto_follow=bool(getattr(preferences, "auto_follow", False)),
+        shared_home=_str("shared_home"),
+    )
+
+
+def apply_preference_update(preferences, snapshot):
+    """Write one immutable snapshot back to Blender preferences (main thread only)."""
+    global _pref_write_guard
+    if preferences is None:
+        return snapshot
+    _pref_write_guard = True
+    try:
+        preferences.gateway_port = int(snapshot.gateway_port)
+        preferences.bound_host_id = str(snapshot.bound_host_id)
+        preferences.bound_port = int(snapshot.bound_port)
+        preferences.auto_follow = bool(snapshot.auto_follow)
+        preferences.shared_home = str(snapshot.shared_home)
+    finally:
+        _pref_write_guard = False
+    return snapshot
+
+
+def get_gateway_endpoint(preferences=None, context=None, env=None):
+    snapshot = preference_snapshot(preferences, context=context)
+    return _resolve_gateway_endpoint_pure(
+        snapshot, env=os.environ if env is None else env, default_port=GATEWAY_DEFAULT_PORT)
+
+
+def select_gateway_host(preferences, host):
+    """Select a discovered host: store binding and clear the manual port."""
+    snapshot = preference_snapshot(preferences)
+    updated = plan_select_host(snapshot, host)
+    if updated is None:
+        return None
+    apply_preference_update(preferences, updated)
+    return updated
+
+
+def set_manual_gateway_port(preferences, port):
+    """Set a manual port (>0 clears host binding); validate 0..65535."""
+    snapshot = preference_snapshot(preferences)
+    updated = plan_manual_port(snapshot, port)
+    if updated is None:
+        return None
+    apply_preference_update(preferences, updated)
+    return updated
+
+
+def set_gateway_auto_follow(preferences, enabled):
+    snapshot = preference_snapshot(preferences)
+    updated = plan_auto_follow(snapshot, enabled)
+    apply_preference_update(preferences, updated)
+    return updated
+
+
+def set_shared_home(preferences, value):
+    snapshot = preference_snapshot(preferences)
+    updated = plan_shared_home(snapshot, value)
+    apply_preference_update(preferences, updated)
+    return updated
+
+
+def apply_follow_decision(preferences, host_id, new_port, accept):
+    """Apply or reject a bound-host port change on the Blender main thread."""
+    snapshot = preference_snapshot(preferences)
+    updated, outcome = plan_follow_decision(snapshot, host_id, new_port, accept)
+    if outcome.get("changed"):
+        apply_preference_update(preferences, updated)
+    outcome = dict(outcome)
+    outcome["snapshot"] = updated
+    return outcome
+
+
+def on_gateway_port_property_update(preferences):
+    """Blender property callback: a positive manual port clears host binding."""
+    global _pref_write_guard
+    if _pref_write_guard or preferences is None:
+        return
+    try:
+        port = int(getattr(preferences, "gateway_port", 0) or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if port > 0:
+        _pref_write_guard = True
+        try:
+            preferences.bound_host_id = ""
+            preferences.bound_port = 0
+        finally:
+            _pref_write_guard = False
+
+
+def on_bound_host_property_update(preferences):
+    """Blender property callback: selecting a host clears the manual port."""
+    global _pref_write_guard
+    if _pref_write_guard or preferences is None:
+        return
+    bound_id = getattr(preferences, "bound_host_id", "")
+    if isinstance(bound_id, str) and bound_id.strip():
+        _pref_write_guard = True
+        try:
+            preferences.gateway_port = 0
+        finally:
+            _pref_write_guard = False
+
+
+def shared_home_root(preferences=None, context=None, env=None):
+    snapshot = preference_snapshot(preferences, context=context)
+    root, _source = _resolve_shared_home_pure(
+        env=os.environ if env is None else env,
+        preference_shared_home=snapshot.shared_home,
+    )
+    return root
+
+
+def list_registered_hosts(
+    preferences=None,
+    context=None,
+    env=None,
+    now_ms=None,
+    shared_home=None,
+):
+    """Read active D12 host records (addon read-only discovery)."""
+    if shared_home is None:
+        shared_home = shared_home_root(preferences, context=context, env=env)
+    return _list_registered_hosts_pure(shared_home, now_ms=now_ms)
+
+
+discover_hosts = list_registered_hosts
+resolve_shared_home = _resolve_shared_home_pure
+resolve_gateway_endpoint = _resolve_gateway_endpoint_pure
 
 
 def _dshbb_ensure_server_running():
