@@ -2,7 +2,7 @@
 
 ## Context
 
-见 `proposal.md` 的 Why。当前浏览器入口 `src/surfaces/web/index.ts` 的 `wireSettings` 向 DSH slot `plugins.item` 注册 Blender 配置卡，`wireConnection` 在 `ctx.inject(['connection'], ...)` 回调里先绑定 `presenceRpc`，再把清理函数直接传给 `scopedEffect`。DSH 0.3.0-rc.2 的插件管理器约定是：`plugins.item` 保留给官方内置插件（显示在「内置插件配置」分组）；第三方已安装组合包的配置应通过 `plugins.row.config`（key 为 `<包名>#<行 id>`）或 `plugins.bundle.config` 提供，设置页通过 `settings.section` 提供。Cordis 的 `effect(execute)` 立即执行 `execute`，并从它的返回值收集 disposer；返回 `undefined` 合法，因此误用不会抛错或触发类型错误。
+见 `proposal.md` 的 Why。当前浏览器入口 `src/surfaces/web/index.ts` 的 `wireSettings` 向 DSH slot `plugins.item` 注册 Blender 配置卡，`wireConnection` 在 `ctx.inject(['connection'], ...)` 回调里先绑定 `presenceRpc`，再把清理函数直接传给 `scopedEffect`。DSH 0.3.0-rc.3 的插件管理器约定是：`plugins.item` 保留给官方内置插件（显示在「内置插件配置」分组）；第三方已安装组合包的配置应通过 `plugins.row.config`（key 为 `<包名>#<行 id>`）或 `plugins.bundle.config` 提供，设置页通过 `settings.section` 提供。Cordis 的 `effect(execute)` 立即执行 `execute`，并从它的返回值收集 disposer；返回 `undefined` 合法，因此误用不会抛错或触发类型错误。
 
 端口问题有两个层面。默认值层面：`contracts/source/protocol.json` 的 `gateway.defaultPort`、`src/host/backend/index.ts` 的 fallback、`src/surfaces/web/data/constants.ts` 的 `DEFAULT_BACKEND`，以及 addon 的生成 `GATEWAY_DEFAULT_PORT` 与 `DEFAULT_DSH_BACKEND` 都指向 39877；本机 `.wslconfig` 使用 `[wsl2] networkingMode=mirrored`，WSL `/proc/sys/net/ipv4/ip_local_port_range` 为 `36430 40525`，Windows 侧 bind `127.0.0.1:39877`（以及同段 40000/41000）实测 `EADDRINUSE` 但无可见监听者，29877 实测可 bind，并避开当前 WSL 预留段、Windows 动态端口段 49152–65535、常见 Linux ephemeral 端口段 32768–60999 以及 Blender MCP 98xx 段。结构层面：host `resolveHttpPort()` 的候选文件列表与 runtime `loadConfig` 的层列表不完全一致（缺少 home config）；`spawnGatewayChild(port)` 只传了 `--port`，没有显式覆盖继承的 `DSH_BLENDER_GATEWAY_PORT`；Gateway 入口虽以 CLI `--port` 监听，但 `runtime.config.gatewayPort` 仍来自 env/配置文件；两个 virtual-gui provider（`runtime/display/win-hidden-desktop.ts`、`runtime/display/linux-xvfb-virtualgl.ts`）把 `this.options.config.gatewayPort` 注入子 Blender；浏览器 Presence/选区桥/@ 提及直接 fetch `DEFAULT_BACKEND`，并允许 localStorage/全局变量/ctx.config 覆盖；addon 的 `dshbb_backend_url()` 使用独立的 `DEFAULT_DSH_BACKEND` 与场景属性，而不是它拨号 WS 的 Gateway 端口；`hostIdentity()` 在 `DSH_HOST_ID` 未注入时回退为 hostname+username 哈希，同机多 DSH 实例可能共享 hostId。当前机器上 `~/.dsh/profiles/{desktop,web,dsh-tui}` 是 profile 配置目录，但插件 home 解析为 `DSH_BLENDER_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`，默认只有一个共享 home。
 
@@ -10,7 +10,7 @@
 
 已采纳的方向：Gateway 不提供独立 Web UI，也不支持脱离 DSH 独立运行；DSH host 是唯一边界，拥有 effectivePort 与 Gateway 生命周期；所有 Gateway 侧消费者从 effectivePort 派生；浏览器通过 owner-only DSH host RPC 读取/更新 Gateway host 数据；addon 的 WS 与 selection HTTP 共用同一 Gateway 端点；端口变更由 host 控制（配置页保存或插件重载），旧 Gateway 停止并释放旧端口；host 身份按 DSH 实例唯一；插件 home 按 profile 隔离，用户级共享目录承载端点登记、跨 profile owner 与共享视觉资产。
 
-本机 DSH Desktop 0.3.0-rc.2 的插件上下文可取得 `profileContext`（提供 `name` 与 `dir`），但全量搜索没有 `DSH_HOST_ID`；因此 hostId 不能只依赖宿主注入。`/lease` 路由同时承担 Gateway session action dispatcher，公开路由稳定为 29 条；现有 `stop` action 只停止 virtual-gui，user-gui 通过 `release` 释放，`DisplayProvider.health()` 已存在但尚无调用点；virtual-gui 的 starting 只存在于私有 `pending` 集合，尚未形成带 provider/display 的会话记录。本设计在这些现有结构上做最小改动。
+本机 DSH Desktop 0.3.0-rc.3 的插件上下文可取得 `profileContext`（提供 `name` 与 `dir`），但全量搜索没有 `DSH_HOST_ID`；因此 hostId 不能只依赖宿主注入。`/lease` 路由同时承担 Gateway session action dispatcher，公开路由稳定为 29 条；现有 `stop` action 只停止 virtual-gui，user-gui 通过 `release` 释放，`DisplayProvider.health()` 已存在但尚无调用点；virtual-gui 的 starting 只存在于私有 `pending` 集合，尚未形成带 provider/display 的会话记录。本设计在这些现有结构上做最小改动。
 
 ## Goals / Non-Goals
 
@@ -155,7 +155,7 @@
 
 ### D10：DSH host 身份按实例唯一与多 host 隔离
 
-- 当前 DSH Desktop 0.3.0-rc.2 没有 `DSH_HOST_ID`；`HostContext` 增加可选 `profileContext`，host 优先读取宿主注入的 `profileContext`（`name` 与可选 `dir`）。profile 标识只能来自宿主上下文/插件自有显式配置，不能扫描 `profiles/` 猜测。
+- 当前 DSH Desktop 0.3.0-rc.3 没有 `DSH_HOST_ID`；`HostContext` 增加可选 `profileContext`，host 优先读取宿主注入的 `profileContext`（`name` 与可选 `dir`）。profile 标识只能来自宿主上下文/插件自有显式配置，不能扫描 `profiles/` 猜测。
 - host 身份优先使用 DSH 注入的 `DSH_HOST_ID`；若未注入，使用进程周期内稳定的确定性 ID：按 `(profile 标识或 legacy, 当前进程 pid, 进程启动时间)` 哈希生成 `host-<hex>`，不落盘、不读取 hostname+username、不使用 `host-pid-<pid>` 兜底。启动时间取下方 `readProcessStartedAt` helper 的进程级缓存，不使用 `performance.timeOrigin`/`process.uptime` 作为跨进程校验依据。同一 DSH 进程内跨插件重载保持不变；不同进程（即使 pid 复用）由启动时间区分；DSH 重启即新实例。`runtime/gateway/owner.ts` 不得再用临时 pid 造身份，host 将该 hostId 传给 Gateway/owner/caller headers。
 - 一个 host 进程拥有一个 Gateway 和一个 effectivePort；Web 标签/TUI 半边共享该 host 的插件实例、RPC、端口与 Gateway；不同 host 进程各有自己的端口配置与 Gateway。
 - 同一 profile 通过 profile 锁保证同一时间最多一个活跃 host/Gateway：锁文件位于该 profile home（`.dsh-blender-profile.lock`），JSON 至少含 `{version:1, hostId, pid, processStartedAt}`；在 `apply()` 最前面、任何 `ensureHostHomeLayout`/`ensureGpuDiyAsset`/Gateway spawn 之前以原子创建方式获取。锁只适用于 profile home 解析（未设置 `DSH_BLENDER_HOME` 且 host 提供 profile）；显式 `DSH_BLENDER_HOME` 与无 profile 的 legacy 回退不获取 profile 锁，继续按单 host 假设运行并在文档中声明不支持并发多 host。已有锁的 pid 已死、pid 存在但启动时间不匹配（pid 复用）时视为 stale 并可回收；启动时间无法读取或查询失败时按 held 处理并 fail closed `profile_in_use`，不得猜测回收。同 hostId/同 pid 的插件重载在有限时间内等待旧 disposer 释放，否则 fail closed `profile_in_use`。`autoStart=false` 仍获取锁；释放只删除自己持有的锁。
@@ -271,11 +271,11 @@
 ## Risks / Trade-offs
 
 - [风险] 行配置 key 依赖 `cordis.patch.yml` 的行 id 与包名；将来改名会让配置入口失效。→ 缓解：`PLUGIN_ROW_CONFIG_KEY` 固定并带注释；两个渲染测试断言完整 key。
-- [风险] 旧版 DSH 没有新 slot 类型时配置 UI 不可见。→ 缓解：新 slot 是可选注入；不崩溃；以 DSH 0.3.0-rc.2 为验收基线。
+- [风险] 旧版 DSH 没有新 slot 类型时配置 UI 不可见。→ 缓解：新 slot 是可选注入；不崩溃；以 DSH 0.3.0-rc.3 为验收基线。
 - [风险] 真实 Cordis 测试依赖新集成测试环境；`__selftest` 暴露只读访问器。→ 缓解：只读访问器；真实 `Context` 加最小服务；不引入生产 API。
 - [风险] Profile home 切换造成旧数据“消失”或重复迁移。→ 缓解：旧共享目录只读保留、旧配置仅在 profile 首次启动一次性迁移并记录 marker、迁移后不读旧层、queue/jobs 不向 profile 复制；doctor 报告 legacy/共享路径与迁移状态；实现前写路径、迁移与复制测试。
 - [风险] 新建 profile 首次启动仍从残留旧文件继承一次旧配置，或用户误以为修改旧文件仍影响已迁移 profile。→ 缓解：迁移只在 profile 首次启动执行并写完成标记，迁移后旧文件修改/删除不影响已迁移 profile；doctor 与文档说明旧文件仅是首次种子；测试覆盖。
-- [风险] DSH 宿主不提供 profile 标识或 `DSH_HOST_ID`。→ 缓解：已验证 Desktop 0.3.0-rc.2 有 `profileContext`、无 `DSH_HOST_ID`；缺少 profile 时回退 legacy 并警告；hostId 用 profile+pid+进程启动时间确定性生成，不用临时 pid 或 hostname 哈希；双进程/重载测试锁定。
+- [风险] DSH 宿主不提供 profile 标识或 `DSH_HOST_ID`。→ 缓解：已验证 Desktop 0.3.0-rc.3 有 `profileContext`、无 `DSH_HOST_ID`；缺少 profile 时回退 legacy 并警告；hostId 用 profile+pid+进程启动时间确定性生成，不用临时 pid 或 hostname 哈希；双进程/重载测试锁定。
 - [风险] 同一 profile 被多个 host 进程同时加载仍会共享 profile home 的单写者数据。→ 缓解：profile 级锁原子获取，冲突 fail closed；覆盖崩溃残留、重载等待与 autoStart=false；不将其误认为支持同 profile 多 host。
 - [风险] 端口优先级若仍有多个实现会被插件 schema 默认值/旧环境值覆盖。→ 缓解：D7 单表；schema 端口可选无默认；host/runtime 共用层顺序；显式源锁定并测试。
 - [风险] 端口切换时用户误丢会话/脚本，或停不干净留下孤儿进程。→ 缓解：默认拒绝 + 明确确认；starting/activePy 直接阻塞；user-gui 用 release 不关闭 Blender；virtual-gui 复现 stop 校验清理；provider stop 在有界等待后仍存活则抛错；停止失败保留旧 Gateway；失败时报告已停止会话及后续处理，不声称会话恢复；测试覆盖所有分支。
