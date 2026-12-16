@@ -104,7 +104,8 @@ describe('web entry', () => {
     ])
 
     const selftest = plugin.__selftest
-    expect(selftest.DEFAULT_BACKEND).toBe('http://127.0.0.1:39877')
+    expect('DEFAULT_BACKEND' in selftest).toBe(false)
+    expect('LS_BACKEND_KEY' in selftest).toBe(false)
     expect(selftest.PRESENCE_PANEL_ID).toBe('blender-presence')
     expect(typeof selftest.splitRef).toBe('function')
     expect(typeof selftest.presenceRowsFromState).toBe('function')

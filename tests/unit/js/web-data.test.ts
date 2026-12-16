@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createData } from '../../../src/surfaces/web/data.js'
 import {
+  createTransport,
   errText,
   readDraftInfo,
   serviceOf,
@@ -10,8 +11,7 @@ import {
 import { createMentions } from '../../../src/surfaces/web/data/mentions.js'
 import { createSelection } from '../../../src/surfaces/web/data/selection.js'
 import { createSessionFallback } from '../../../src/surfaces/web/data/session.js'
-import { createTransport } from '../../../src/surfaces/web/data/transport.js'
-import type { FetchResult, WebCtx } from '../../../src/surfaces/web/context.js'
+import type { WebCtx } from '../../../src/surfaces/web/context.js'
 import type { TransportApi } from '../../../src/surfaces/web/data/transport.js'
 
 const originalWindow = (globalThis as unknown as { window?: unknown }).window
@@ -26,13 +26,9 @@ afterEach(() => {
 
 function transport(overrides: Partial<TransportApi> = {}): TransportApi {
   return {
-    backend: () => 'http://127.0.0.1:39877',
-    setConfiguredBackend: () => {},
-    resolveConfiguredBackend: () => 'http://127.0.0.1:39877',
     getPresenceRpc: () => null,
     setPresenceRpc: () => {},
-    fetchJSON: async () => ({ ok: false, status: 0, body: null, error: null }),
-    postJSON: async () => ({ ok: false, status: 0, body: null, error: null }),
+    webRpc: async () => ({ ok: false, status: 0, body: null, error: 'rpc unavailable' }),
     errText,
     serviceOf,
     notifyError,
@@ -115,81 +111,82 @@ describe('web transport helpers', () => {
   })
 })
 
-describe('web fetchJSON/postJSON', () => {
-  it('returns unavailable when fetch is missing', async () => {
-    setWindow({})
-    const result = await createTransport().fetchJSON('/x')
-    expect(result).toEqual({ ok: false, status: 0, body: null, error: 'fetch unavailable' })
+describe('web host RPC transport', () => {
+  it('calls the bound host RPC web endpoint and returns its value as the body', async () => {
+    const calls: unknown[] = []
+    const api = createTransport()
+    api.setPresenceRpc(async (channel, endpoint, payload) => {
+      calls.push([channel, endpoint, payload])
+      return { ok: true, value: { presence: { sessions: [] }, virtualGui: {} } }
+    })
+    const result = await api.webRpc('host-state')
+    expect(calls).toEqual([['/dsh-blender', 'web', { op: 'host-state' }]])
+    expect(result).toEqual({
+      ok: true,
+      status: 200,
+      body: { presence: { sessions: [] }, virtualGui: {} },
+      error: null,
+    })
   })
 
-  it('folds a thrown fetch into a value', async () => {
-    setWindow({
-      fetch: (async () => {
-        throw new Error('offline')
-      }) as unknown as typeof fetch,
+  it('passes op payloads and surfaces structured host failures', async () => {
+    const calls: unknown[] = []
+    const api = createTransport()
+    api.setPresenceRpc(async (channel, endpoint, payload) => {
+      calls.push([channel, endpoint, payload])
+      return {
+        ok: false,
+        error: { code: 'gateway_unreachable', message: 'Gateway 不可达', details: {} },
+      }
     })
-    const result = await createTransport().fetchJSON('/x')
-    expect(result).toEqual({ ok: false, status: 0, body: null, error: 'offline' })
+    const result = await api.webRpc('scene-items', { q: 'cu' })
+    expect(calls).toEqual([['/dsh-blender', 'web', { op: 'scene-items', q: 'cu' }]])
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('Gateway 不可达')
   })
 
-  it('returns the body for a non-2xx JSON response and null for a bad body', async () => {
-    setWindow({
-      fetch: (async () =>
-        new Response(JSON.stringify({ error: 'bad' }), { status: 400 })) as unknown as typeof fetch,
-    })
-    const bad = await createTransport().fetchJSON('/x')
-    expect(bad).toEqual({ ok: false, status: 400, body: { error: 'bad' }, error: null })
+  it('reports a missing RPC and folds thrown RPC calls into values', async () => {
+    const missing = await createTransport().webRpc('selection-latest')
+    expect(missing.ok).toBe(false)
+    expect(missing.error).toContain('DSH 连接服务不可用')
 
-    setWindow({
-      fetch: (async () => new Response('not json', { status: 200 })) as unknown as typeof fetch,
+    const api = createTransport()
+    api.setPresenceRpc(async () => {
+      throw new Error('offline')
     })
-    const unparsable = await createTransport().fetchJSON('/x')
-    expect(unparsable).toEqual({ ok: true, status: 200, body: null, error: null })
+    const thrown = await api.webRpc('selection-consume', { seq: 1, ok: true })
+    expect(thrown).toEqual({ ok: false, status: 0, body: null, error: 'offline' })
   })
 
-  it('posts JSON with the expected method and headers', async () => {
-    let seen: RequestInit | undefined
+  it('never reads localStorage, window globals or direct fetch for backend resolution', async () => {
+    let touched = 0
     setWindow({
-      fetch: (async (_url: string, init?: RequestInit) => {
-        seen = init
-        return new Response(JSON.stringify({ ok: true }), { status: 200 })
-      }) as unknown as typeof fetch,
+      fetch: async () => {
+        touched += 1
+        return new Response('{}')
+      },
+      localStorage: {
+        getItem: () => {
+          touched += 1
+          return 'http://127.0.0.1:39877'
+        },
+      },
+      __DSH_BLENDER_BACKEND__: 'http://127.0.0.1:39877',
     })
-    const result = await createTransport().postJSON('/x', { a: 1 })
-    expect(result).toEqual({ ok: true, status: 200, body: { ok: true }, error: null })
-    expect(seen?.method).toBe('POST')
-    expect(seen?.body).toBe('{"a":1}')
-    expect((seen?.headers as Record<string, string>)['content-type']).toBe('application/json')
+    const api = createTransport()
+    api.setPresenceRpc(async () => ({ ok: true, value: { ok: true } }))
+    await api.webRpc('host-state')
+    expect(touched).toBe(0)
+    expect('backend' in api).toBe(false)
+    expect('setConfiguredBackend' in api).toBe(false)
+    expect('resolveConfiguredBackend' in api).toBe(false)
+    expect('fetchJSON' in api).toBe(false)
+    expect('postJSON' in api).toBe(false)
   })
 })
 
 describe('web transport facade', () => {
-  it('prioritizes localStorage, configured and ctx backends', () => {
-    setWindow({ localStorage: { getItem: () => 'http://local:1/' } })
-    const api = createTransport()
-    expect(api.backend()).toBe('http://local:1')
-    api.setConfiguredBackend('http://configured:2/')
-    setWindow({ localStorage: { getItem: () => null } })
-    expect(api.backend()).toBe('http://configured:2')
-    expect(api.resolveConfiguredBackend({ config: { host: 'http://ctx:3/' } })).toBe('http://ctx:3')
-    expect(api.resolveConfiguredBackend({ config: { backend: 'http://backend:4' } })).toBe(
-      'http://backend:4',
-    )
-    expect(api.resolveConfiguredBackend({ config: { blenderBackend: 'http://bb:5' } })).toBe(
-      'http://bb:5',
-    )
-    expect(api.resolveConfiguredBackend(null)).toBe('http://127.0.0.1:39877')
-  })
-
-  it('lets a window global override the ctx backend', () => {
-    setWindow({ __DSH_BLENDER_BACKEND__: 'http://global:9/' })
-    const api = createTransport()
-    expect(api.resolveConfiguredBackend({ config: { backend: 'http://ctx:3' } })).toBe(
-      'http://global:9',
-    )
-  })
-
-  it('stores and clears the presence RPC', () => {
+  it('stores and clears the bound host RPC', () => {
     const api = createTransport()
     const rpc = async () => null
     expect(api.getPresenceRpc()).toBeNull()
@@ -210,43 +207,41 @@ describe('web mentions', () => {
     expect(api.splitRef('')).toEqual({ kind: 'object', name: '' })
   })
 
-  it('maps scene items into grouped candidates', async () => {
-    const api = createMentions(
-      transport({
-        fetchJSON: async (url) => {
-          expect(url).toContain('/host/scene-items?q=cu')
-          return {
-            ok: true,
-            status: 200,
-            body: {
-              ok: true,
-              objects: [{ name: 'Cube', type: 'MESH' }, { missing: true }],
-              materials: [{ name: 'Wood' }],
-              collections: [{ name: 'Set' }],
-            },
-            error: null,
-          }
+  it('maps scene items through the bound host RPC web endpoint', async () => {
+    const calls: unknown[] = []
+    const tr = createTransport()
+    tr.setPresenceRpc(async (channel, endpoint, payload) => {
+      calls.push([channel, endpoint, payload])
+      return {
+        ok: true,
+        value: {
+          ok: true,
+          objects: [{ name: 'Cube', type: 'MESH' }, { missing: true }],
+          materials: [{ name: 'Wood' }],
+          collections: [{ name: 'Set' }],
         },
-      }),
-    )
+      }
+    })
+    const api = createMentions(tr)
     const rows = await api.sceneItemCandidates({ query: 'cu' })
+    expect(calls).toEqual([['/dsh-blender', 'web', { op: 'scene-items', q: 'cu' }]])
     expect(rows).toHaveLength(3)
     expect(rows[0]).toMatchObject({ name: 'Cube', value: 'object:Cube', section: '对象' })
     expect(rows[1]).toMatchObject({ name: 'Wood', value: 'material:Wood', section: '材质' })
     expect(rows[2]).toMatchObject({ name: 'Set', value: 'collection:Set', section: '集合' })
   })
 
-  it('returns an empty list for failures and thrown fetches', async () => {
+  it('returns an empty list for failures and thrown RPCs', async () => {
     const failed = createMentions(
       transport({
-        fetchJSON: async () => ({ ok: false, status: 0, body: null, error: 'x' }) as FetchResult,
+        webRpc: async () => ({ ok: false, status: 0, body: null, error: 'x' }),
       }),
     )
     expect(await failed.sceneItemCandidates({})).toEqual([])
 
     const rejected = createMentions(
       transport({
-        fetchJSON: async () => {
+        webRpc: async () => {
           throw new Error('x')
         },
       }),
@@ -255,8 +250,7 @@ describe('web mentions', () => {
 
     const notOk = createMentions(
       transport({
-        fetchJSON: async () =>
-          ({ ok: true, status: 200, body: { ok: false }, error: null }) as FetchResult,
+        webRpc: async () => ({ ok: true, status: 200, body: { ok: false }, error: null }),
       }),
     )
     expect(await notOk.sceneItemCandidates({})).toEqual([])
@@ -450,9 +444,11 @@ describe('web session fallback', () => {
 })
 
 describe('createData merges every slice', () => {
-  it('exposes transport, selection, mentions and session methods', () => {
+  it('exposes RPC transport, selection, mentions and session methods', () => {
     const data = createData()
-    expect(typeof data.backend).toBe('function')
+    expect(typeof data.webRpc).toBe('function')
+    expect('backend' in data).toBe(false)
+    expect('fetchJSON' in data).toBe(false)
     expect(typeof data.applySelectionToDraft).toBe('function')
     expect(typeof data.splitRef).toBe('function')
     expect(typeof data.sessionFallback).toBe('function')
