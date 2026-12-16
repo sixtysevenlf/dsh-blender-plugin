@@ -6,7 +6,7 @@ import bpy
 
 from ...commands import selection as selection_commands
 from ...commands.selection import selection_collection_summary
-from ...config import dshbb_backend_url, gateway_url, get_dshbb_addon_preferences, get_gateway_port
+from ...config import gateway_http_url, gateway_url, get_dshbb_addon_preferences, get_gateway_port
 from ...protocol import ai_paused
 from ...recorders.activity import get_activity_tracker
 from ...ui.lists import LIST_UI_CAP, log_panel_error, sub_mode_label
@@ -299,5 +299,4 @@ class DSHBB_PT_Panel(bpy.types.Panel):
         adv_row.prop(scene, "dshbb_show_advanced", text="后端 / 高级", emboss=False,
                      icon="TRIA_DOWN" if adv_open else "TRIA_RIGHT")
         if adv_open:
-            sel_box.label(text="DSH 后端：" + dshbb_backend_url(), icon="URL")
-            sel_box.prop(scene, "dshbb_backend_url", text="覆盖后端地址（可留空）")
+            sel_box.label(text="DSH 后端：" + gateway_http_url(), icon="URL")

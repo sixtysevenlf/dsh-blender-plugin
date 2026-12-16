@@ -136,6 +136,11 @@ def gateway_url(port=None):
     return "ws://%s:%d%s" % (GATEWAY_HOST, int(port or get_gateway_port()), GATEWAY_PATH)
 
 
+def gateway_http_url(port=None):
+    """HTTP base URL for host HTTP endpoints; shares the Gateway port resolver."""
+    return "http://%s:%d" % (GATEWAY_HOST, int(port or get_gateway_port()))
+
+
 def _dshbb_ensure_server_running():
     """Start the Gateway connection after Blender's UI and scene context exist.
 
@@ -209,12 +214,3 @@ def get_dshbb_addon_preferences(context=None):
     return addon.preferences if addon else None
 
 
-DEFAULT_DSH_BACKEND = "http://127.0.0.1:39877"
-
-
-def dshbb_backend_url():
-    try:
-        url = bpy.context.scene.dshbb_backend_url  # pyright: ignore[reportAttributeAccessIssue]
-    except Exception:
-        url = ""
-    return (url or DEFAULT_DSH_BACKEND).rstrip("/")

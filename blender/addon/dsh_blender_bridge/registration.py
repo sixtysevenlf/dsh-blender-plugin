@@ -33,12 +33,6 @@ def _register_connection_properties():
         default=True
     )
 
-    bpy.types.Scene.dshbb_backend_url = bpy.props.StringProperty(
-        name="DSH Backend URL",
-        description="Gateway 地址（默认 http://127.0.0.1:39877；留空用默认 / 环境变量 DSH_BLENDER_BACKEND_URL）",
-        default=""
-    )
-
     bpy.types.Scene.dshbb_collection_target = bpy.props.PointerProperty(
         name="Collection",
         description="要发送给 DSH 的集合（大装配体不必逐个选对象）",
@@ -257,7 +251,6 @@ def unregister():
 
     del bpy.types.Scene.dshbb_server_running
     del bpy.types.Scene.dshbb_auto_start_server
-    del bpy.types.Scene.dshbb_backend_url
     del bpy.types.Scene.dshbb_collection_target
     del bpy.types.Scene.dshbb_selection_mode
     del bpy.types.Scene.dshbb_selection_items
