@@ -272,8 +272,10 @@ describe('host-scoped switch protocol gate', () => {
     const sid = String(attached.session.id)
     expect((await reg.beginPy(MAIN, sid, 0)).ok).toBe(true)
 
-    const occ = (await callLease(url, { action: 'switch_occupancy' })).json
-      .occupancy as Record<string, unknown>
+    const occ = (await callLease(url, { action: 'switch_occupancy' })).json.occupancy as Record<
+      string,
+      unknown
+    >
     expect(occ).toMatchObject({ canConfirm: false, counts: { activePy: 1 } })
     const blocked = await callLease(url, {
       action: 'switch_begin',
@@ -286,7 +288,11 @@ describe('host-scoped switch protocol gate', () => {
       counts: occ.counts,
       canConfirm: false,
     })
-    expect(Array.isArray(blocked.json.evidence && (blocked.json.evidence as Record<string, unknown>).blocking)).toBe(true)
+    expect(
+      Array.isArray(
+        blocked.json.evidence && (blocked.json.evidence as Record<string, unknown>).blocking,
+      ),
+    ).toBe(true)
 
     // No guard was installed.
     const end = await callLease(url, { action: 'switch_end', guardId: 'none' })
@@ -306,8 +312,10 @@ describe('host-scoped switch protocol gate', () => {
     session.agents.clear()
     session.grants.clear()
 
-    const occ = (await callLease(url, { action: 'switch_occupancy' })).json
-      .occupancy as Record<string, unknown>
+    const occ = (await callLease(url, { action: 'switch_occupancy' })).json.occupancy as Record<
+      string,
+      unknown
+    >
     expect(occ).toMatchObject({ canConfirm: true, counts: { userGui: 1 } })
     const begin = await callLease(url, {
       action: 'switch_begin',
@@ -358,8 +366,10 @@ describe('host-scoped switch protocol gate', () => {
     session.agents.clear()
     session.orphanedAt = Date.now()
 
-    const occ = (await callLease(url, { action: 'switch_occupancy' })).json
-      .occupancy as Record<string, unknown>
+    const occ = (await callLease(url, { action: 'switch_occupancy' })).json.occupancy as Record<
+      string,
+      unknown
+    >
     expect(occ).toMatchObject({ canConfirm: true, counts: { virtualGui: 1 } })
     const begin = await callLease(url, {
       action: 'switch_begin',
@@ -383,8 +393,10 @@ describe('host-scoped switch protocol gate', () => {
     if (!second.ok) throw new Error('second start failed')
     const sid2 = String(second.session.id)
     p.setFailStop(true)
-    const occ2 = (await callLease(url, { action: 'switch_occupancy' })).json
-      .occupancy as Record<string, unknown>
+    const occ2 = (await callLease(url, { action: 'switch_occupancy' })).json.occupancy as Record<
+      string,
+      unknown
+    >
     const begin2 = await callLease(url, {
       action: 'switch_begin',
       revision: occ2.revision,
@@ -413,8 +425,10 @@ describe('host-scoped switch protocol gate', () => {
     const attached = reg.attach(MAIN, { instanceId: 'inst-1' })
     if (!attached.ok) throw new Error('attach failed')
     const sid = String(attached.session.id)
-    const occ = (await callLease(url, { action: 'switch_occupancy' })).json
-      .occupancy as Record<string, unknown>
+    const occ = (await callLease(url, { action: 'switch_occupancy' })).json.occupancy as Record<
+      string,
+      unknown
+    >
     const begin = await callLease(url, {
       action: 'switch_begin',
       revision: occ.revision,

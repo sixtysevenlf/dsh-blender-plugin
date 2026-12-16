@@ -320,7 +320,11 @@ export function PortConfigSectionView(props: PortConfigSectionViewProps): Elemen
       react.createElement(
         ConfigNotice,
         { key: 'port-confirm', kind: 'warning' },
-        react.createElement('div', null, confirmation.message || confirmationMessage(confirmation.occupancy)),
+        react.createElement(
+          'div',
+          null,
+          confirmation.message || confirmationMessage(confirmation.occupancy),
+        ),
         react.createElement(
           'div',
           { style: { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } },

@@ -478,9 +478,7 @@ export class SessionSwitchController {
     return { ok: true, sessionId, released: !alreadyStopped }
   }
 
-  async stop(
-    payload: SwitchPayload,
-  ): Promise<SessionResult<{ sessionId: string; stopped: true }>> {
+  async stop(payload: SwitchPayload): Promise<SessionResult<{ sessionId: string; stopped: true }>> {
     const guard = this.requireGuard(payload)
     if ('code' in guard) return guard
     const sessionId = String(payload.sessionId)
@@ -537,7 +535,10 @@ export function headersAllowedForHostSwitch(
   return true
 }
 
-function resultForFailure(failure: AvailabilityFailure): { status: number; body: Record<string, unknown> } {
+function resultForFailure(failure: AvailabilityFailure): {
+  status: number
+  body: Record<string, unknown>
+} {
   let status = 409
   if (failure.code === 'invalid_params' || failure.code === 'confirmation_stale') status = 400
   if (failure.code === 'forbidden') status = 403

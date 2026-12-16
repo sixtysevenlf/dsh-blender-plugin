@@ -3,8 +3,16 @@ import type { GatewayBinding, GatewayBindingTarget } from '../../../src/host/gat
 import { createGatewayBinding } from '../../../src/host/gateway-binding.js'
 import { registerPortSwitchContext } from '../../../src/host/port-switch.js'
 import type { OccupancyLike } from '../../../src/host/port-switch.js'
-import type { EndpointRecord, HostEndpointInput, HostEndpointSnapshot } from '../../../src/host/endpoint-registry.js'
-import type { GatewayClient, GatewayRequest, GatewayResult } from '../../../src/gateway-client/index.js'
+import type {
+  EndpointRecord,
+  HostEndpointInput,
+  HostEndpointSnapshot,
+} from '../../../src/host/endpoint-registry.js'
+import type {
+  GatewayClient,
+  GatewayRequest,
+  GatewayResult,
+} from '../../../src/gateway-client/index.js'
 import type { HostSupervisor, EnsureResult } from '../../../src/supervisor.js'
 import { dispatchVirtualGuiRpc } from '../../../src/host/virtual-gui-permission.js'
 
@@ -123,15 +131,20 @@ class FakeSupervisor implements HostSupervisor {
   }
 }
 
-function makeHarness(options: {
-  occupancy?: OccupancyLike
-  effectivePort?: { port: number; source: any; locked: boolean; file: string | null }
-  queryFailure?: Record<string, unknown>
-  beginFailure?: Record<string, unknown>
-  cleanupFailure?: Record<string, unknown>
-  failStart?: boolean
-  onAction?: (action: string, body: Record<string, unknown>) => Promise<Record<string, unknown> | null> | Record<string, unknown> | null
-} = {}) {
+function makeHarness(
+  options: {
+    occupancy?: OccupancyLike
+    effectivePort?: { port: number; source: any; locked: boolean; file: string | null }
+    queryFailure?: Record<string, unknown>
+    beginFailure?: Record<string, unknown>
+    cleanupFailure?: Record<string, unknown>
+    failStart?: boolean
+    onAction?: (
+      action: string,
+      body: Record<string, unknown>,
+    ) => Promise<Record<string, unknown> | null> | Record<string, unknown> | null
+  } = {},
+) {
   const oldPort = options.effectivePort?.port ?? 52001
   const newPort = 52002
   const oldSupervisor = new FakeSupervisor(oldPort)
@@ -186,7 +199,10 @@ function makeHarness(options: {
       }
       return failureRecord('unexpected')
     },
-    async () => ({ ok: true, gateway: { hostId: HOST_ID, port: oldPort, pid: 1, gatewayId: 'gw-old' } }),
+    async () => ({
+      ok: true,
+      gateway: { hostId: HOST_ID, port: oldPort, pid: 1, gatewayId: 'gw-old' },
+    }),
   )
   const newSupervisor = new FakeSupervisor(newPort)
   const newClient = new FakeClient(
@@ -199,12 +215,18 @@ function makeHarness(options: {
       }
       return failureRecord('unexpected')
     },
-    async () => ({ ok: true, gateway: { hostId: HOST_ID, port: newPort, pid: 2, gatewayId: 'gw-new' } }),
+    async () => ({
+      ok: true,
+      gateway: { hostId: HOST_ID, port: newPort, pid: 2, gatewayId: 'gw-new' },
+    }),
   )
   const restoredSupervisor = new FakeSupervisor(oldPort)
   const restoredClient = new FakeClient(
     async () => failureRecord('unexpected'),
-    async () => ({ ok: true, gateway: { hostId: HOST_ID, port: oldPort, pid: 3, gatewayId: 'gw-restored' } }),
+    async () => ({
+      ok: true,
+      gateway: { hostId: HOST_ID, port: oldPort, pid: 3, gatewayId: 'gw-restored' },
+    }),
   )
   const restoredTarget: GatewayBindingTarget = {
     supervisor: restoredSupervisor,
@@ -239,7 +261,10 @@ function makeHarness(options: {
     },
   }
   const endpointIO = {
-    snapshot: (): HostEndpointSnapshot => ({ existed: true, bytes: Buffer.from(endpointState.bytes!) }),
+    snapshot: (): HostEndpointSnapshot => ({
+      existed: true,
+      bytes: Buffer.from(endpointState.bytes!),
+    }),
     write: (input: HostEndpointInput) => {
       endpointState.writes.push(input)
       const record: EndpointRecord = {

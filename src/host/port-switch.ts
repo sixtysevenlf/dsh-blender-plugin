@@ -96,9 +96,7 @@ export interface PortSwitchFailure {
   details: JsonRecord
 }
 
-export type PortSwitchResult =
-  | { ok: true; value: PortSwitchSuccess }
-  | PortSwitchFailure
+export type PortSwitchResult = { ok: true; value: PortSwitchSuccess } | PortSwitchFailure
 
 export interface ProfileConfigIO {
   read(file: string): Buffer | null
@@ -206,7 +204,11 @@ function parseOccupancy(raw: unknown): OccupancyLike | null {
   const row = asRecord(raw)
   if (typeof row.revision !== 'string' || !row.revision) return null
   if (typeof row.generatedAt !== 'number') return null
-  if (!Array.isArray(row.sessions) || !Array.isArray(row.blocking) || !Array.isArray(row.categories))
+  if (
+    !Array.isArray(row.sessions) ||
+    !Array.isArray(row.blocking) ||
+    !Array.isArray(row.categories)
+  )
     return null
   const counts = asRecord(row.counts)
   const starting = asRecord(row.starting)
@@ -374,8 +376,7 @@ const defaultDeps: Required<
 > = {
   configIO: defaultConfigIO,
   endpointIO: defaultEndpointIO,
-  createTarget: (port, bootGuard) =>
-    createSwitchTargetSupervisor(port, bootGuard),
+  createTarget: (port, bootGuard) => createSwitchTargetSupervisor(port, bootGuard),
   stopOld: (target) => target.supervisor.stop(),
   probePort: (port) => probePortListener(port, 800),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -419,10 +420,7 @@ async function hostAction(
   action: string,
   payload: JsonRecord,
   timeoutMs: number,
-): Promise<
-  | { ok: true; body: JsonRecord }
-  | { ok: false; failure: JsonRecord }
-> {
+): Promise<{ ok: true; body: JsonRecord } | { ok: false; failure: JsonRecord }> {
   const req: GatewayRequest = {
     method: 'POST',
     path: '/lease',
@@ -558,10 +556,7 @@ export async function runPortSwitch(
 
   async function queryOccupancy(
     client: GatewayClient,
-  ): Promise<
-    | { ok: true; occupancy: OccupancyLike }
-    | { ok: false; failure: JsonRecord }
-  > {
+  ): Promise<{ ok: true; occupancy: OccupancyLike } | { ok: false; failure: JsonRecord }> {
     const result = await hostAction(client, ctx.hostId, 'switch_occupancy', {}, hostTimeoutMs)
     if (!result.ok) return result
     const occupancy = parseOccupancy(result.body.occupancy)
@@ -580,15 +575,11 @@ export async function runPortSwitch(
   function queryFailureToResult(failureRecord: JsonRecord): PortSwitchResult {
     const code = typeof failureRecord.code === 'string' ? failureRecord.code : ''
     if (code === 'gateway_unreachable' || failureRecord.transport === true) {
-      return failure(
-        'gateway_unreachable',
-        failureMessage(failureRecord),
-        {
-          operation: 'gateway-port-set',
-          targetPort,
-          cause: failureMessage(failureRecord),
-        },
-      )
+      return failure('gateway_unreachable', failureMessage(failureRecord), {
+        operation: 'gateway-port-set',
+        targetPort,
+        cause: failureMessage(failureRecord),
+      })
     }
     if (code === 'switch_in_progress') {
       const evidence = asRecord(failureRecord.evidence)
@@ -719,9 +710,7 @@ export async function runPortSwitch(
     })
   }
   const guardId =
-    typeof begin.body.guardId === 'string' && begin.body.guardId.trim()
-      ? begin.body.guardId
-      : ''
+    typeof begin.body.guardId === 'string' && begin.body.guardId.trim() ? begin.body.guardId : ''
   if (!guardId) {
     clearSwitch()
     return failure('switch_failed', 'switch_begin returned no guardId', {
@@ -779,7 +768,13 @@ export async function runPortSwitch(
     const hasUser = kinds.has('user-gui')
     const hasVirtual = kinds.has('virtual-gui')
     const followUp: SwitchRecovery['sessionFollowUp'] =
-      ids.length === 0 ? 'none' : hasUser && hasVirtual ? 'mixed' : hasUser ? 'reattach_user_gui' : 'restart_virtual_gui'
+      ids.length === 0
+        ? 'none'
+        : hasUser && hasVirtual
+          ? 'mixed'
+          : hasUser
+            ? 'reattach_user_gui'
+            : 'restart_virtual_gui'
     return {
       oldGatewayRestored: input.oldGatewayRestored,
       newGatewayStopped: input.newGatewayStopped,
@@ -810,7 +805,13 @@ export async function runPortSwitch(
     const hasUser = kinds.has('user-gui')
     const hasVirtual = kinds.has('virtual-gui')
     const followUp: SwitchRecovery['sessionFollowUp'] =
-      ids.length === 0 ? 'none' : hasUser && hasVirtual ? 'mixed' : hasUser ? 'reattach_user_gui' : 'restart_virtual_gui'
+      ids.length === 0
+        ? 'none'
+        : hasUser && hasVirtual
+          ? 'mixed'
+          : hasUser
+            ? 'reattach_user_gui'
+            : 'restart_virtual_gui'
     return {
       oldGatewayRestored: input.oldGatewayRestored,
       newGatewayStopped: input.newGatewayStopped,
@@ -931,12 +932,16 @@ export async function runPortSwitch(
       stoppedSessions,
     })
     clearSwitch()
-    return failure('switch_failed', '端口切换失败：' + failedStage + (causeCode ? ' (' + causeCode + ')' : ''), {
-      failedStage,
-      retryable: newGatewayStopped && configRestored && sharedEntryRestored,
-      ...(causeCode ? { causeCode } : {}),
-      recovery,
-    })
+    return failure(
+      'switch_failed',
+      '端口切换失败：' + failedStage + (causeCode ? ' (' + causeCode + ')' : ''),
+      {
+        failedStage,
+        retryable: newGatewayStopped && configRestored && sharedEntryRestored,
+        ...(causeCode ? { causeCode } : {}),
+        recovery,
+      },
+    )
   }
 
   // Snapshot the old persistent state before any stop/start mutation. Both
@@ -996,7 +1001,8 @@ export async function runPortSwitch(
       if (!sessionId || (kind !== 'user-gui' && kind !== 'virtual-gui')) continue
       const fresh = await queryOccupancy(rawOld)
       if (!fresh.ok) {
-        const code = typeof fresh.failure.code === 'string' ? fresh.failure.code : 'gateway_unreachable'
+        const code =
+          typeof fresh.failure.code === 'string' ? fresh.failure.code : 'gateway_unreachable'
         return await rollbackAndFail('stop_sessions', code)
       }
       const occupiedRow = fresh.occupancy.sessions.find((item) => item.sessionId === sessionId)
@@ -1034,10 +1040,7 @@ export async function runPortSwitch(
           }
           const fallback = { ...occupancyDetails(occupancy) }
           fallback.canConfirm = false
-          fallback.blocking = [
-            ...occupancy.blocking,
-            { sessionId, kind, reason: 'active_py' },
-          ]
+          fallback.blocking = [...occupancy.blocking, { sessionId, kind, reason: 'active_py' }]
           return failure(
             'switch_blocked',
             '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',

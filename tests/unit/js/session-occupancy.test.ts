@@ -348,7 +348,11 @@ describe('switch guard write-entry rules', () => {
       },
     } as unknown as RequestContext
     await act.act(ctx)
-    expect(replied).toMatchObject({ ok: false, code: 'switch_in_progress', error: 'switch_in_progress' })
+    expect(replied).toMatchObject({
+      ok: false,
+      code: 'switch_in_progress',
+      error: 'switch_in_progress',
+    })
     expect(reg.getSession(sid)?.activePy).toBeNull()
 
     // Read/status and release remain allowed during the guard.

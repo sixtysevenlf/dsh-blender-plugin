@@ -57,10 +57,7 @@ export function gatewayChildEnv(
   return out
 }
 
-export function spawnGatewayChild(
-  port: number,
-  extraEnv?: NodeJS.ProcessEnv,
-): ChildProcess {
+export function spawnGatewayChild(port: number, extraEnv?: NodeJS.ProcessEnv): ChildProcess {
   // issue #51（win32 宿主）：三处都必须显式给，不能靠环境继承。
   //   ① ELECTRON_RUN_AS_NODE：host 跑在 Electron 里时 process.execPath 是 **GUI 可执行体**，
   //      不带这个变量会另起一个 GUI 实例（或直接被单实例锁吞掉），而不是 node 子进程；

@@ -411,9 +411,7 @@ describe('host-owned Gateway lifecycle', () => {
       const records = fs
         .readdirSync(path.join(sharedHome, 'runtime'))
         .filter((name) => name.startsWith('host-') && name.endsWith('.json'))
-        .map((name) =>
-          JSON.parse(fs.readFileSync(path.join(sharedHome, 'runtime', name), 'utf8')),
-        )
+        .map((name) => JSON.parse(fs.readFileSync(path.join(sharedHome, 'runtime', name), 'utf8')))
       expect(records).toContainEqual(
         expect.objectContaining({ port, gatewayId: health!.gateway.gatewayId }),
       )

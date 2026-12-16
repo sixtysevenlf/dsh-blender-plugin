@@ -9,7 +9,12 @@
  */
 import { failure } from '#shared/protocol/failure.js'
 import type { Failure } from '#shared/protocol/failure.js'
-import type { GatewayClient, GatewayRequest, BinaryResponse, GatewayResult } from '../gateway-client/index.js'
+import type {
+  GatewayClient,
+  GatewayRequest,
+  BinaryResponse,
+  GatewayResult,
+} from '../gateway-client/index.js'
 import type {
   EnsureResult,
   GatewayEnsureFailure,
@@ -101,10 +106,7 @@ export function createGatewayBinding(
 
   const proxy: GatewayClient = {
     health: (signal) => target.client.health(signal),
-    async requestJson<T>(
-      req: GatewayRequest,
-      signal?: AbortSignal,
-    ): Promise<GatewayResult<T>> {
+    async requestJson<T>(req: GatewayRequest, signal?: AbortSignal): Promise<GatewayResult<T>> {
       if (switching) return { ok: false, failure: switchInProgressClientFailure(switching) }
       return target.client.requestJson<T>(req, signal)
     },

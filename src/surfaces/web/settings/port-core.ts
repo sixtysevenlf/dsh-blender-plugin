@@ -8,13 +8,7 @@ import type { FetchResult } from '../context.js'
 import type { DataApi } from '../data.js'
 
 export type PortSource =
-  | 'env'
-  | 'env_alias'
-  | 'plugin'
-  | 'config_file'
-  | 'profile_config'
-  | 'package_default'
-  | 'default'
+  'env' | 'env_alias' | 'plugin' | 'config_file' | 'profile_config' | 'package_default' | 'default'
 
 export interface PortOccupancyView {
   revision: string
@@ -79,9 +73,7 @@ export interface PortSetOutcomeFailure {
 }
 
 export type PortSetOutcome =
-  | PortSetOutcomeSuccess
-  | PortSetOutcomeConfirmation
-  | PortSetOutcomeFailure
+  PortSetOutcomeSuccess | PortSetOutcomeConfirmation | PortSetOutcomeFailure
 
 export interface PortConfirmationState {
   port: number
@@ -308,10 +300,7 @@ export function parsePortGetResponse(result: FetchResult): PortGetOutcome {
   return { kind: 'state', value }
 }
 
-export function parsePortSetResponse(
-  result: FetchResult,
-  requestedPort: number,
-): PortSetOutcome {
+export function parsePortSetResponse(result: FetchResult, requestedPort: number): PortSetOutcome {
   if (!result.ok) {
     const failure = failureFromFetch(result)
     if (failure.code === 'confirmation_required') {

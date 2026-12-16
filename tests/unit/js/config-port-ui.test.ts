@@ -93,9 +93,7 @@ function userOccupancy(revision = 'r5', activePy = false) {
     counts: { userGui: 1, virtualGui: 0, activePy: activePy ? 1 : 0 },
     starting: { count: 0 },
     canConfirm: !activePy,
-    blocking: activePy
-      ? [{ sessionId: 'user-gui:u1', kind: 'user-gui', reason: 'active_py' }]
-      : [],
+    blocking: activePy ? [{ sessionId: 'user-gui:u1', kind: 'user-gui', reason: 'active_py' }] : [],
   }
 }
 
@@ -105,7 +103,11 @@ function makeElementReact(): {
 } {
   const roots: Array<{ type: unknown; props: Record<string, unknown>; children: unknown[] }> = []
   const react = {
-    createElement: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => {
+    createElement: (
+      type: unknown,
+      props: Record<string, unknown> | null,
+      ...children: unknown[]
+    ) => {
       const element = { type, props: props ?? {}, children }
       roots.push(element)
       return element
@@ -129,7 +131,11 @@ function collectText(node: unknown): string {
 
 function findElements(
   node: unknown,
-  predicate: (el: { type: unknown; props: Record<string, unknown>; children: unknown[] }) => boolean,
+  predicate: (el: {
+    type: unknown
+    props: Record<string, unknown>
+    children: unknown[]
+  }) => boolean,
 ): Array<{ type: unknown; props: Record<string, unknown>; children: unknown[] }> {
   const found: Array<{ type: unknown; props: Record<string, unknown>; children: unknown[] }> = []
   function walk(value: unknown) {
@@ -570,7 +576,9 @@ describe('port config core and view', () => {
     ]
     for (const rel of files) {
       const source = fs.readFileSync(path.join(process.cwd(), rel), 'utf8')
-      expect(source, rel).not.toMatch(/127\.0\.0\.1|localhost|DEFAULT_BACKEND|LS_BACKEND_KEY|__DSH_BLENDER_BACKEND__|39877|29877|9877/)
+      expect(source, rel).not.toMatch(
+        /127\.0\.0\.1|localhost|DEFAULT_BACKEND|LS_BACKEND_KEY|__DSH_BLENDER_BACKEND__|39877|29877|9877/,
+      )
       expect(source, rel).not.toMatch(/\bfetch\s*\(/)
     }
     const core = fs.readFileSync(

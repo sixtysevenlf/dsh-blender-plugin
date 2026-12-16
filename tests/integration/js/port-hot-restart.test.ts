@@ -14,11 +14,12 @@ import {
   runPortSwitch,
   buildUpdatedProfileConfig,
 } from '../../../src/host/port-switch.js'
+import type { PortSwitchDeps, PortSwitchSuccess } from '../../../src/host/port-switch.js'
 import type {
-  PortSwitchDeps,
-  PortSwitchSuccess,
-} from '../../../src/host/port-switch.js'
-import type { GatewayClient, GatewayRequest, GatewayResult } from '../../../src/gateway-client/index.js'
+  GatewayClient,
+  GatewayRequest,
+  GatewayResult,
+} from '../../../src/gateway-client/index.js'
 import type { HostSupervisor, EnsureResult } from '../../../src/supervisor.js'
 import type {
   EndpointRecord,
@@ -131,7 +132,9 @@ class FakeClient implements GatewayClient {
   async requestNdjson<T>(): Promise<GatewayResult<void>> {
     return { ok: false, failure: failureRecord('backend_error') as never }
   }
-  async requestBytes(): Promise<GatewayResult<{ status: number; headers: Record<string, string>; bytes: Uint8Array }>> {
+  async requestBytes(): Promise<
+    GatewayResult<{ status: number; headers: Record<string, string>; bytes: Uint8Array }>
+  > {
     return { ok: false, failure: failureRecord('backend_error') as never }
   }
 }
@@ -182,7 +185,10 @@ interface HarnessOptions {
   initialConfig?: string | null
   /** Called before each host occupancy query (after the first). */
   onOccupancyQuery?: (queryIndex: number, current: OccupancyShape) => OccupancyShape
-  onAction?: (action: string, payload: Record<string, unknown>) => Promise<Record<string, unknown> | null> | Record<string, unknown> | null
+  onAction?: (
+    action: string,
+    payload: Record<string, unknown>,
+  ) => Promise<Record<string, unknown> | null> | Record<string, unknown> | null
   newEnsureResult?: EnsureResult
   newStopThrows?: boolean
   oldStopThrows?: boolean
@@ -203,7 +209,12 @@ function makeHarness(opts: HarnessOptions = {}) {
     opts.initialConfig === undefined
       ? JSON.stringify({ features: { dnn: true } }, null, 2) + '\n'
       : opts.initialConfig
-  const configState: { bytes: Buffer | null; failWrite: boolean; failRestore: boolean; writes: Buffer[] } = {
+  const configState: {
+    bytes: Buffer | null
+    failWrite: boolean
+    failRestore: boolean
+    writes: Buffer[]
+  } = {
     bytes: initialConfig === null ? null : Buffer.from(initialConfig),
     failWrite: opts.failConfigWrite === true,
     failRestore: opts.failConfigRestore === true,
@@ -252,7 +263,10 @@ function makeHarness(opts: HarnessOptions = {}) {
   const endpointIO = {
     snapshot(): HostEndpointSnapshot {
       endpointState.snapshotCalls += 1
-      return { existed: endpointState.bytes !== null, bytes: endpointState.bytes ? Buffer.from(endpointState.bytes) : null }
+      return {
+        existed: endpointState.bytes !== null,
+        bytes: endpointState.bytes ? Buffer.from(endpointState.bytes) : null,
+      }
     },
     write(input: HostEndpointInput): void {
       if (opts.failEndpointWrite) throw new Error('endpoint_write_failed')
@@ -279,7 +293,8 @@ function makeHarness(opts: HarnessOptions = {}) {
 
   let occupancy = opts.initialOccupancy ?? emptyOccupancy()
   let occupancyQueries = 0
-  const actions: Array<{ action: string; payload: Record<string, unknown>; hostScope?: unknown }> = []
+  const actions: Array<{ action: string; payload: Record<string, unknown>; hostScope?: unknown }> =
+    []
   const guard = { id: '', active: false, startedAt: 0 }
   const oldSupervisor = new FakeSupervisor(oldPort)
   oldSupervisor.stopThrows = opts.oldStopThrows === true
@@ -343,7 +358,9 @@ function makeHarness(opts: HarnessOptions = {}) {
         const sid = String(body.sessionId)
         const row = occupancy.sessions.find((s) => s.sessionId === sid)
         if (row?.activePy) {
-          return failureRecord('switch_blocked', { evidence: { reason: 'active_py', sessionId: sid } })
+          return failureRecord('switch_blocked', {
+            evidence: { reason: 'active_py', sessionId: sid },
+          })
         }
         occupancy = {
           ...occupancy,
@@ -362,7 +379,9 @@ function makeHarness(opts: HarnessOptions = {}) {
         const sid = String(body.sessionId)
         const row = occupancy.sessions.find((s) => s.sessionId === sid)
         if (row?.activePy) {
-          return failureRecord('switch_blocked', { evidence: { reason: 'active_py', sessionId: sid } })
+          return failureRecord('switch_blocked', {
+            evidence: { reason: 'active_py', sessionId: sid },
+          })
         }
         occupancy = {
           ...occupancy,
@@ -544,7 +563,10 @@ describe('host port hot restart (D8/D13)', () => {
       source: 'profile_config',
       locked: false,
     })
-    const next = await h.binding.client.requestJson<Record<string, unknown>>({ method: 'GET', path: '/x' })
+    const next = await h.binding.client.requestJson<Record<string, unknown>>({
+      method: 'GET',
+      path: '/x',
+    })
     expect(next.ok).toBe(false)
     expect(h.newClient.requests.some((r) => r.path === '/x')).toBe(true)
     expect(h.oldClient.requests.some((r) => r.path === '/x')).toBe(false)
@@ -578,7 +600,9 @@ describe('host port hot restart (D8/D13)', () => {
     expect(first.message).toContain('headless')
     expect(first.message).toContain('vision')
     expect(h.actions).toEqual([expect.objectContaining({ action: 'switch_occupancy' })])
-    expect(h.configState.bytes).toEqual(Buffer.from(JSON.stringify({ features: { dnn: true } }, null, 2) + '\n'))
+    expect(h.configState.bytes).toEqual(
+      Buffer.from(JSON.stringify({ features: { dnn: true } }, null, 2) + '\n'),
+    )
     // Confirming without the current revision is an invalid parameter.
     const missingRevision = await runPortSwitch(h.binding, { port: h.newPort, confirm: true })
     expect(missingRevision.ok).toBe(false)
@@ -728,7 +752,11 @@ describe('host port hot restart (D8/D13)', () => {
 
   it.each([
     ['old stop failure', {} as HarnessOptions, 'stop_old_gateway'],
-    ['target port occupied', { newEnsureResult: { ok: false } } as HarnessOptions, 'start_new_gateway'],
+    [
+      'target port occupied',
+      { newEnsureResult: { ok: false } } as HarnessOptions,
+      'start_new_gateway',
+    ],
   ])('restores old Gateway after %s', async (_name, extra, stage) => {
     const opts: HarnessOptions = { ...extra }
     if (stage === 'stop_old_gateway') opts.oldStopThrows = true
@@ -902,7 +930,12 @@ describe('host port hot restart (D8/D13)', () => {
         return { ok: true, occupancy: emptyOccupancy('r1') }
       }
       if (action === 'switch_begin') {
-        return { ok: true, guardId: 'swg-concurrent', startedAt: 10, occupancy: emptyOccupancy('r1') }
+        return {
+          ok: true,
+          guardId: 'swg-concurrent',
+          startedAt: 10,
+          occupancy: emptyOccupancy('r1'),
+        }
       }
       if (action === 'switch_end') return { ok: true, cleared: true }
       if (action === 'switch_occupancy') return { ok: true, occupancy: emptyOccupancy('r1') }
@@ -1017,8 +1050,12 @@ describe('host port hot restart (D8/D13)', () => {
       }
       const oldHealth = await waitHealth(oldPort)
       const oldPid = (oldHealth.gateway as Record<string, unknown>).pid as number
-      const binding = (await import('../../../src/host/supervisor-wiring.js')).gatewayBindingFor(oldPort)
-      const context = (await import('../../../src/host/port-switch.js')).portSwitchContextFor(binding)
+      const binding = (await import('../../../src/host/supervisor-wiring.js')).gatewayBindingFor(
+        oldPort,
+      )
+      const context = (await import('../../../src/host/port-switch.js')).portSwitchContextFor(
+        binding,
+      )
       expect(context?.effectivePort).toMatchObject({
         port: oldPort,
         source: 'profile_config',

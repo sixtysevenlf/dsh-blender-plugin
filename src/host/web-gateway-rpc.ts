@@ -10,11 +10,7 @@ import { asRecord, isRecord, text } from '../contracts/dynamic.js'
 import type { GatewayBinding } from './gateway-binding.js'
 import { bindingControlFor } from './gateway-binding.js'
 import type { GatewayClient } from '../gateway-client/index.js'
-import {
-  parseOccupancySnapshot,
-  portSwitchContextFor,
-  runPortSwitch,
-} from './port-switch.js'
+import { parseOccupancySnapshot, portSwitchContextFor, runPortSwitch } from './port-switch.js'
 
 interface WebRpcFailure {
   ok: false
@@ -234,14 +230,17 @@ async function proxyWebRequest(
 async function queryOccupancyForPortGet(
   client: GatewayClient,
   hostId: string,
-): Promise<{
-  ok: true
-  occupancy: Record<string, unknown>
-} | {
-  ok: false
-  code: string
-  message: string
-}> {
+): Promise<
+  | {
+      ok: true
+      occupancy: Record<string, unknown>
+    }
+  | {
+      ok: false
+      code: string
+      message: string
+    }
+> {
   try {
     const result = await client.requestJson<Record<string, unknown>>({
       method: 'POST',
