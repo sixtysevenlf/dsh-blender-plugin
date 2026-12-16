@@ -117,7 +117,7 @@
 
 ## 6. 共享端点登记、owner 与共享视觉资产
 
-- [ ] 6.1 先写共享端点/owner 测试：新增 `tests/unit/js/endpoint-registry.test.ts` 覆盖固定 schema、字段类型/单位、host 文件安全哈希命名、原子写/权限、TTL/心跳、损坏/非普通文件/过期/非法端口/非 loopback 忽略与清理、host 只写自己的条目、使用注入的 `DSH_BLENDER_SHARED_HOME` 派生 runtime 路径；扩展 `tests/unit/js/backend-owner-guard.test.ts` 断言 owner 使用同一共享记录、Gateway/owner 从注入的 `DSH_BLENDER_SHARED_HOME` 派生同一路径、不再以 profile 私有 `state/gateway-<port>.json` 为跨 profile 真相、旧文件只读/清理、Gateway 端口 bind 失败仍 fail closed；断言 29 路由契约未变化（运行现有 `tests/unit/js/contract/route-contract.test.ts`）。
+- [x] 6.1 先写共享端点/owner 测试：新增 `tests/unit/js/endpoint-registry.test.ts` 覆盖固定 schema、字段类型/单位、host 文件安全哈希命名、原子写/权限、TTL/心跳、损坏/非普通文件/过期/非法端口/非 loopback 忽略与清理、host 只写自己的条目、使用注入的 `DSH_BLENDER_SHARED_HOME` 派生 runtime 路径；扩展 `tests/unit/js/backend-owner-guard.test.ts` 断言 owner 使用同一共享记录、Gateway/owner 从注入的 `DSH_BLENDER_SHARED_HOME` 派生同一路径、不再以 profile 私有 `state/gateway-<port>.json` 为跨 profile 真相、旧文件只读/清理、Gateway 端口 bind 失败仍 fail closed；断言 29 路由契约未变化（运行现有 `tests/unit/js/contract/route-contract.test.ts`）。
   Scope: tests/unit/js/endpoint-registry.test.ts, tests/unit/js/backend-owner-guard.test.ts, tests/unit/js/contract/route-contract.test.ts
   Out: 不改 src/addon；不测试 addon 面板（8.1）；不改端口优先级
   Verify: `npx vitest run tests/unit/js/endpoint-registry.test.ts tests/unit/js/backend-owner-guard.test.ts tests/unit/js/contract/route-contract.test.ts` 失败且失败原因是登记/owner 单源/契约断言不满足（不是语法/导入错误）。
