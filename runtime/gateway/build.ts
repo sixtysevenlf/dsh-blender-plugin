@@ -15,7 +15,7 @@ import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
-import { getHome } from '../home.js'
+import { getHome, resolveSharedHome } from '../home.js'
 import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
 import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
@@ -94,7 +94,12 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   // reaps only children left by a previous Gateway that used the same home.
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
   const supervisorReady = supervisor.reapOrphans()
-  const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
+  const vision = createVisionService({
+    homeDir: getHome(),
+    sharedRoot: resolveSharedHome(process.env).root,
+    config: runtime.config,
+    supervisor,
+  })
   const jobStore = new JobStore({ homeDir: getHome() })
   let jobQueue: JobQueue | null = null
   const jobStart = (opts?: object): { id: string } => {

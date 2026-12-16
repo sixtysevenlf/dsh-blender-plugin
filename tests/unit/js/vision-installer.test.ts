@@ -8,14 +8,16 @@ import {
   INSTALL_LOCK_FILE,
   PBS_PINS,
   buildRequirementsText,
-  createVisionInstaller,
+  createVisionInstaller as rawCreateVisionInstaller,
   installLogPath,
   managedVenvPath,
   noticesPath,
   platformKey,
   readRequirementsLock,
   visionStatePath,
+  type VisionInstallerOptions,
 } from '../../../runtime/vision/installer.js'
+import { selfProcessStartedAt } from '../../../src/host/process-start.js'
 import {
   PYTHON_PROBE_SCRIPT,
   venvPythonPath,
@@ -24,17 +26,32 @@ import {
 
 const homes: string[] = []
 
+function profileHomeOf(sharedRoot: string): string {
+  return path.join(path.dirname(sharedRoot), 'profile')
+}
+
 function tempHome(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-vision-install-'))
-  homes.push(dir)
-  return dir
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-vision-install-'))
+  const profile = profileHomeOf(path.join(base, 'shared'))
+  const shared = path.join(base, 'shared')
+  fs.mkdirSync(profile, { recursive: true })
+  fs.mkdirSync(shared, { recursive: true })
+  homes.push(base)
+  return shared
+}
+
+// These tests pass the shared root as `homeDir`; keep the profile home distinct
+// so a regression that still writes shared assets below the profile fails.
+function createVisionInstaller(options: VisionInstallerOptions) {
+  const sharedRoot = options.sharedRoot ?? options.homeDir
+  const profileHome = options.sharedRoot ? options.homeDir : profileHomeOf(sharedRoot)
+  return rawCreateVisionInstaller({ ...options, homeDir: profileHome, sharedRoot })
 }
 
 afterEach(() => {
   while (homes.length > 0) {
     const dir = homes.pop() as string
     fs.rmSync(dir, { recursive: true, force: true })
-    fs.rmSync(path.join(os.tmpdir(), 'dsh-vision-install-'), { recursive: true, force: true })
   }
 })
 
@@ -322,18 +339,35 @@ describe('managed install', () => {
     expect(runner.pipCalls).toBe(1)
   })
 
-  it('does not start a second install when a fresh lock is held by another process', async () => {
+  it('does not start a second install when a fresh lock is held in the shared root', async () => {
     const home = tempHome()
-    fs.mkdirSync(path.join(home, 'vision'), { recursive: true })
+    const shared = home
+    fs.mkdirSync(path.join(shared, 'vision'), { recursive: true })
     fs.writeFileSync(
-      path.join(home, 'vision', INSTALL_LOCK_FILE),
-      JSON.stringify({ pid: 123, startedAt: Date.now() }),
+      path.join(shared, 'vision', INSTALL_LOCK_FILE),
+      JSON.stringify({
+        version: 1,
+        pid: process.pid,
+        processStartedAt: selfProcessStartedAt(),
+        hostId: 'test-host',
+        acquiredAt: Date.now(),
+      }),
     )
     const runner = fakeRunner()
-    const status = await managedInstaller(home, runner).ensureInstalled()
-    expect(status.status).toBe('not_installed')
+    const status = await createVisionInstaller({
+      homeDir: home,
+      platform: 'win32',
+      arch: 'x64',
+      env: {},
+      run: runner.run,
+      values: () => ({ python: 'C:/fake/python.exe', venv: '', backend: 'opencv' }),
+      lockTimeoutMs: 40,
+      lockRetryMs: 5,
+    }).ensureInstalled()
+    expect(status.status).toBe('failed')
+    expect(status.error?.code).toBe('vision_install_busy')
     expect(runner.calls).toEqual([])
-    expect(fs.existsSync(path.join(home, 'vision', INSTALL_LOCK_FILE))).toBe(true)
+    expect(fs.existsSync(path.join(shared, 'vision', INSTALL_LOCK_FILE))).toBe(true)
   })
 
   it('resumes an existing managed venv without creating it again', async () => {
@@ -512,9 +546,10 @@ describe('managed python download fallback', () => {
 
   it('installs the runtime even when features.dnn is disabled', async () => {
     const home = tempHome()
-    fs.mkdirSync(path.join(home, 'vision'), { recursive: true })
+    const profile = profileHomeOf(home)
+    fs.mkdirSync(path.join(profile, 'vision'), { recursive: true })
     fs.writeFileSync(
-      path.join(home, 'vision', 'runtime.json'),
+      path.join(profile, 'vision', 'runtime.json'),
       JSON.stringify({ features: { dnn: false } }),
     )
     const status = await managedInstaller(home, fakeRunner()).ensureInstalled()

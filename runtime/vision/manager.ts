@@ -116,6 +116,7 @@ export function resolveVisionWorkerLaunch(
   values: DnnConfigValues,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
+  sharedRoot: string = homeDir,
 ): VisionLaunch {
   const win = platform === 'win32'
   const venvPython = (dir: string): string =>
@@ -142,7 +143,7 @@ export function resolveVisionWorkerLaunch(
     python = values.python.trim()
     pythonSource = 'python'
   } else {
-    python = venvPython(path.join(homeDir, 'vision', 'venv'))
+    python = venvPython(path.join(sharedRoot, 'vision', 'venv'))
     pythonSource = 'managed'
   }
 
@@ -174,7 +175,7 @@ export function resolveVisionWorkerLaunch(
   childEnv.PYTHONIOENCODING = 'utf-8'
   childEnv.PYTHONDONTWRITEBYTECODE = '1'
   childEnv.DSH_BLENDER_VISION_HOME = homeDir
-  childEnv.DSH_BLENDER_VISION_MODELS = path.join(homeDir, 'vision', 'models')
+  childEnv.DSH_BLENDER_VISION_MODELS = path.join(sharedRoot, 'vision', 'models')
   childEnv.DSH_BLENDER_VISION_LOG_DIR = path.join(homeDir, 'logs')
 
   return {
@@ -255,10 +256,12 @@ export interface VisionManager {
 
 export interface VisionManagerDeps {
   homeDir: string
+  /** Shared vision root; defaults to homeDir for legacy/isolated callers. */
+  sharedRoot?: string
   store: RuntimeConfigStore
   spawn?: VisionSpawn
   /** 覆盖解释器解析（测试 / 未来自定义安装位置）。 */
-  launch?: (values: DnnConfigValues, homeDir: string) => VisionLaunch
+  launch?: (values: DnnConfigValues, homeDir: string, sharedRoot: string) => VisionLaunch
   now?: () => number
   logFile?: string
   idleReapMs?: number
@@ -319,10 +322,11 @@ function workerUnavailable(message: string, fix: string): VisionError {
 /** createVisionManager 内部的全部可变状态与依赖，供文件级 helper 通过参数访问。 */
 interface VisionManagerContext {
   homeDir: string
+  sharedRoot: string
   store: RuntimeConfigStore
   now: () => number
   spawnFn: VisionSpawn
-  launch?: (values: DnnConfigValues, homeDir: string) => VisionLaunch
+  launch?: (values: DnnConfigValues, homeDir: string, sharedRoot: string) => VisionLaunch
   idleReapMs: number
   shutdownGraceMs: number
   forceKillWaitMs: number
@@ -765,8 +769,8 @@ async function startWorker(ctx: VisionManagerContext): Promise<WorkerSession> {
   const active = ctx.store.getState().active
   const values = active?.values ?? DEFAULT_DNN_VALUES
   const launch = ctx.launch
-    ? ctx.launch(values, ctx.homeDir)
-    : resolveVisionWorkerLaunch(ctx.homeDir, values)
+    ? ctx.launch(values, ctx.homeDir, ctx.sharedRoot)
+    : resolveVisionWorkerLaunch(ctx.homeDir, values, process.env, process.platform, ctx.sharedRoot)
   let child: VisionChildProcess
   try {
     child = ctx.spawnFn(launch.command, launch.args, {
@@ -813,7 +817,7 @@ async function startWorker(ctx: VisionManagerContext): Promise<WorkerSession> {
       {
         protocolVersion: PROTOCOL_VERSION,
         home: ctx.homeDir,
-        modelsDir: path.join(ctx.homeDir, 'vision', 'models'),
+        modelsDir: path.join(ctx.sharedRoot, 'vision', 'models'),
         config: {
           revision: helloConfig.revision,
           model: values.model,
@@ -1140,6 +1144,7 @@ function managerStatus(ctx: VisionManagerContext): VisionManagerStatus {
 export function createVisionManager(deps: VisionManagerDeps): VisionManager {
   const ctx: VisionManagerContext = {
     homeDir: deps.homeDir,
+    sharedRoot: deps.sharedRoot ?? deps.homeDir,
     store: deps.store,
     now: deps.now ?? Date.now,
     spawnFn:

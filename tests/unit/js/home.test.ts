@@ -14,6 +14,7 @@ import {
 } from '../../../runtime/home.js'
 import {
   HOST_HOME_LAYOUT_DIRS,
+  dnnPaths,
   ensureHostHomeLayout,
   resetDnnHomeCache,
 } from '../../../src/features/dnn/home.js'
@@ -205,5 +206,21 @@ describe('profile-aware home and shared root', () => {
     expect(getHomeResolution().source).toBe('profile')
     expect(getHome()).toBe(path.resolve(web))
     delete process.env.DSH_BLENDER_PROFILE_HOME
+  })
+
+  it('keeps profile vision runtime files private while shared assets live under the shared root', () => {
+    const root = tmp('dual-vision-roots')
+    const profile = path.join(root, 'profiles', 'web-abcd1234')
+    const shared = path.join(root, 'shared')
+    const paths = dnnPaths(profile, shared)
+    expect(paths.runtimeJson).toBe(path.join(profile, 'vision', 'runtime.json'))
+    expect(paths.runtimeState).toBe(path.join(profile, 'vision', 'runtime-state.json'))
+    expect(paths.modelsDir).toBe(path.join(shared, 'vision', 'models'))
+    expect(paths.assetPath).toBe(path.join(shared, 'vision', 'models', 'GPU-DIY.md'))
+    expect(paths.venvDir).toBe(path.join(shared, 'vision', 'venv'))
+    expect(paths.installLock).toBe(path.join(shared, 'vision', 'install.lock'))
+    expect(homeModule.resolveSharedHome({ DSH_BLENDER_SHARED_HOME: shared }, root).root).toBe(
+      paths.sharedRoot,
+    )
   })
 })

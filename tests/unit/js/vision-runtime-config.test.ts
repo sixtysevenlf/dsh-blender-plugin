@@ -173,6 +173,7 @@ describe('createRuntimeConfigStore', () => {
     const s = store()
     const st = s.getState()
     expect(st.active?.values).toEqual(DEFAULT_DNN_VALUES)
+    expect(st.active?.values.model).toBe('yolov5n')
     expect(st.activeRevision).toBe(0)
     expect(st.phase).toBe('idle')
     expect(st.envLocked).toBe(false)
@@ -203,7 +204,7 @@ describe('createRuntimeConfigStore', () => {
     // null = 显式清除 → 回落到插件内置默认（空字符串 = 托管 venv）。
     expect(values?.python).toBe('')
     expect(values?.venv).toBe('')
-    expect(values?.model).toBe('')
+    expect(values?.model).toBe('yolov5n')
   })
 
   it('round-trips cleared fields as null in runtime.json', () => {
@@ -402,7 +403,7 @@ describe('createRuntimeConfigStore', () => {
     expect(raw.activeRevision).toBe(5)
     expect(raw.pendingRevision).toBe(6)
     expect(raw.waitingFor.requestId).toBe('r9')
-    expect(raw.active.values.model).toBe('')
+    expect(raw.active.values.model).toBe('yolov5n')
     expect(raw.previousRevision).toBeNull()
     expect(Array.isArray(raw.docs)).toBe(true)
     expect(raw.docs.length).toBeGreaterThan(0)

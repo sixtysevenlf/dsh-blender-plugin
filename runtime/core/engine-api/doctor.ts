@@ -21,8 +21,8 @@ import type {
   RenderCacheLimitIssue,
   RenderCacheLimits,
 } from '../../services/jobs/render-cache-key.js'
-import { listConfiguredModelIds } from '../../vision/models.js'
-import { getHome, homeProfileView } from '../../home.js'
+import { listConfiguredModelIds, visionPaths } from '../../vision/models.js'
+import { getHome, homeProfileView, resolveSharedHome } from '../../home.js'
 import { listSharedEndpointRecords } from '../../gateway/owner.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
 import { errorMessage } from '../json.js'
@@ -380,9 +380,12 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
       ([key]) => key === 'features.dnn' || key.startsWith('vision.'),
     ),
   )
+  const profileHome = getHome()
+  const sharedRoot = resolveSharedHome(process.env).root
+  const paths = visionPaths(profileHome, sharedRoot)
   return {
     experimental: true,
-    docs: ['docs/vision-custom-backend.md', '<home>/vision/models/GPU-DIY.md'],
+    docs: ['docs/vision-custom-backend.md', paths.gpuDiyPath],
     features: {
       dnn: E.config.features.dnn,
       source: E.config.features.dnnSource,
@@ -392,6 +395,13 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     config: {
       home: E.config.source.home,
       profile: homeProfileView(process.env),
+      vision: {
+        profileHome: paths.profileHome,
+        profileVisionDir: paths.visionDir,
+        sharedRoot: paths.sharedRoot,
+        sharedVisionDir: paths.sharedVisionDir,
+        modelsDir: paths.modelsDir,
+      },
       migration: migrationDoctorView({
         home: E.config.source.home.home,
         env: process.env,
@@ -411,7 +421,7 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
       ? {
           features: dnn.features ?? null,
           envLocked: dnn.envLocked === true,
-          configuredModels: listConfiguredModelIds(getHome()),
+          configuredModels: listConfiguredModelIds(profileHome, sharedRoot),
           config: {
             activeRevision: dnn.activeRevision ?? null,
             pendingRevision: dnn.pendingRevision ?? null,

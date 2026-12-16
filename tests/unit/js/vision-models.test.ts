@@ -14,14 +14,23 @@ import {
 
 const homes: string[] = []
 
-function tempHome(): string {
+function tempRoot(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-vision-models-'))
   homes.push(dir)
   return dir
 }
 
-function modelsDir(home: string): string {
-  const dir = path.join(home, 'vision', 'models')
+function dual(): { profile: string; shared: string } {
+  const root = tempRoot()
+  const profile = path.join(root, 'profile')
+  const shared = path.join(root, 'shared')
+  fs.mkdirSync(profile, { recursive: true })
+  fs.mkdirSync(shared, { recursive: true })
+  return { profile, shared }
+}
+
+function modelsDir(shared: string): string {
+  const dir = path.join(shared, 'vision', 'models')
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -34,14 +43,16 @@ afterEach(() => {
 })
 
 describe('vision models directory', () => {
-  it('resolves the models dir under home', () => {
-    expect(visionModelsDir('C:/home')).toBe(path.join('C:/home', 'vision', 'models'))
+  it('resolves the models dir under the shared root, not the profile home', () => {
+    expect(visionModelsDir('C:/profile', 'D:/shared')).toBe(
+      path.join('D:/shared', 'vision', 'models'),
+    )
   })
 
-  it('returns an empty scan when the directory is missing', () => {
-    const home = tempHome()
-    const scan = scanVisionModels(home)
-    expect(scan.dir).toBe(path.join(home, 'vision', 'models'))
+  it('returns an empty scan when the shared directory is missing', () => {
+    const { profile, shared } = dual()
+    const scan = scanVisionModels(profile, shared)
+    expect(scan.dir).toBe(path.join(shared, 'vision', 'models'))
     expect(scan.exists).toBe(false)
     expect(scan.modelsYml).toBe(false)
     expect(scan.onnxCount).toBe(0)
@@ -49,9 +60,9 @@ describe('vision models directory', () => {
     expect(scan.names).toEqual([])
   })
 
-  it('scans .onnx files recursively and case-insensitively', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+  it('scans .onnx files recursively in shared models and case-insensitively', () => {
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(path.join(dir, 'yolov5n.onnx'), 'x')
     fs.mkdirSync(path.join(dir, 'custom'))
     fs.writeFileSync(path.join(dir, 'custom', 'MyModel.ONNX'), 'xx')
@@ -59,18 +70,18 @@ describe('vision models directory', () => {
     const files = scanModelFiles(dir)
     expect(files.map((f) => f.relativePath).sort()).toEqual(['custom/MyModel.ONNX', 'yolov5n.onnx'])
     expect(files.find((f) => f.relativePath === 'yolov5n.onnx')?.size).toBe(1)
-    const scan = scanVisionModels(home)
+    const scan = scanVisionModels(profile, shared)
     expect(scan.exists).toBe(true)
     expect(scan.onnxCount).toBe(2)
     expect(scan.names.sort()).toEqual(['MyModel', 'yolov5n'])
   })
 
-  it('reports models.yml presence and a bounded snapshot', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+  it('reports shared models.yml presence and a bounded snapshot', () => {
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(path.join(dir, MODELS_YML), 'yolov5n:\n  model: yolov5n.onnx\n')
     fs.writeFileSync(path.join(dir, 'yolov5n.onnx'), 'x')
-    const snapshot = modelsSnapshot(home)
+    const snapshot = modelsSnapshot(profile, shared)
     expect(snapshot).toEqual({
       dir,
       modelsYml: true,
@@ -80,24 +91,24 @@ describe('vision models directory', () => {
   })
 
   it('does not throw when a model directory is unreadable', () => {
-    const home = tempHome()
-    modelsDir(home)
-    expect(() => scanModelFiles(path.join(home, 'vision', 'models', 'missing'))).not.toThrow()
-    expect(scanModelFiles(path.join(home, 'vision', 'models', 'missing'))).toEqual([])
+    const { shared } = dual()
+    modelsDir(shared)
+    expect(() => scanModelFiles(path.join(shared, 'vision', 'models', 'missing'))).not.toThrow()
+    expect(scanModelFiles(path.join(shared, 'vision', 'models', 'missing'))).toEqual([])
   })
 })
 
 describe('listConfiguredModelIds', () => {
-  it('returns [] when models.yml is missing', () => {
-    const home = tempHome()
-    fs.mkdirSync(path.join(home, 'vision', 'models'), { recursive: true })
-    expect(listConfiguredModelIds(home)).toEqual([])
-    expect(listConfiguredModelIds(path.join(home, 'nope'))).toEqual([])
+  it('returns [] when shared models.yml is missing', () => {
+    const { profile, shared } = dual()
+    expect(listConfiguredModelIds(profile, shared)).toEqual([])
+    const root = tempRoot()
+    expect(listConfiguredModelIds(profile, path.join(root, 'nope'))).toEqual([])
   })
 
   it('reads top-level ids while skipping comments, directives and nested keys', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(
       path.join(dir, MODELS_YML),
       [
@@ -115,36 +126,36 @@ describe('listConfiguredModelIds', () => {
         '',
       ].join('\n'),
     )
-    expect(listConfiguredModelIds(home)).toEqual(['yolov5n', 'my-detector'])
+    expect(listConfiguredModelIds(profile, shared)).toEqual(['yolov5n', 'my-detector'])
   })
 
   it('deduplicates duplicate keys but keeps first-seen order', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(
       path.join(dir, MODELS_YML),
       'b:\n  model: b.onnx\na:\n  model: a.onnx\nb:\n  model: b2.onnx\n',
     )
-    expect(listConfiguredModelIds(home)).toEqual(['b', 'a'])
+    expect(listConfiguredModelIds(profile, shared)).toEqual(['b', 'a'])
   })
 
   it('ignores keys that are not valid model ids', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(
       path.join(dir, MODELS_YML),
       'bad/id:\n  model: x.onnx\nyolov5n:\n  model: y.onnx\n: empty\n',
     )
-    expect(listConfiguredModelIds(home)).toEqual(['yolov5n'])
+    expect(listConfiguredModelIds(profile, shared)).toEqual(['yolov5n'])
   })
 
-  it('returns [] for an empty or unreadable models.yml', () => {
-    const home = tempHome()
-    const dir = modelsDir(home)
+  it('returns [] for an empty or unreadable shared models.yml', () => {
+    const { profile, shared } = dual()
+    const dir = modelsDir(shared)
     fs.writeFileSync(path.join(dir, MODELS_YML), '')
-    expect(listConfiguredModelIds(home)).toEqual([])
+    expect(listConfiguredModelIds(profile, shared)).toEqual([])
     fs.rmSync(path.join(dir, MODELS_YML))
     fs.mkdirSync(path.join(dir, MODELS_YML))
-    expect(listConfiguredModelIds(home)).toEqual([])
+    expect(listConfiguredModelIds(profile, shared)).toEqual([])
   })
 })

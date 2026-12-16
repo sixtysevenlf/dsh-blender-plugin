@@ -24,16 +24,22 @@ import {
 } from './python-detect.js'
 import { VisionError, type VisionErrorPayload } from './protocol.js'
 import { writeFileAtomic } from './runtime-config.js'
+import {
+  SharedLockError,
+  acquireSharedVisionLock,
+  type SharedVisionLockHandle,
+} from './shared-lock.js'
 
 export const INSTALL_STATE_VERSION = 1
-export const STATE_FILE = 'state.json'
+export const STATE_FILE = 'install-state.json'
 export const INSTALL_LOCK_FILE = 'install.lock'
+/** Legacy export kept for callers/tests; liveness now follows pid + start time. */
 export const INSTALL_LOCK_STALE_MS = 10 * 60_000
 export const PIP_MAX_ATTEMPTS = 3
 export const REQUIREMENTS_LOCK = 'requirements.lock'
 export const PBS_RELEASE = '20261110'
 export const PBS_PYTHON_VERSION = '3.13.18'
-export const INSTALL_LOG = 'vision-install.log'
+export const INSTALL_LOG = 'install.log'
 
 export type InstallStatus =
   | 'not_installed'
@@ -115,7 +121,16 @@ export const DEFAULT_INSTALL_TIMEOUTS: VisionInstallTimeouts = {
 }
 
 export interface VisionInstallerOptions {
+  /** Profile-private home (runtime state / profile identity). */
   homeDir: string
+  /** Shared root for venv/cache/install.lock/install-state/install.log/notices (D14). */
+  sharedRoot?: string
+  /** Explicit shared vision directory (`<shared root>/vision`); alternative to sharedRoot. */
+  sharedVisionRoot?: string
+  hostId?: string
+  /** Lock acquisition timeout/backoff (tests; production default 5s). */
+  lockTimeoutMs?: number
+  lockRetryMs?: number
   values?: () => PythonCandidateValues
   run?: CommandRunner
   env?: NodeJS.ProcessEnv
@@ -179,24 +194,24 @@ export function requirementsLockPath(): string {
   return candidates[0] as string
 }
 
-export function visionStatePath(homeDir: string): string {
-  return path.join(homeDir, 'vision', STATE_FILE)
+export function visionStatePath(sharedRoot: string): string {
+  return path.join(sharedRoot, 'vision', STATE_FILE)
 }
 
-export function installLockPath(homeDir: string): string {
-  return path.join(homeDir, 'vision', INSTALL_LOCK_FILE)
+export function installLockPath(sharedRoot: string): string {
+  return path.join(sharedRoot, 'vision', INSTALL_LOCK_FILE)
 }
 
-export function installLogPath(homeDir: string): string {
-  return path.join(homeDir, 'logs', INSTALL_LOG)
+export function installLogPath(sharedRoot: string): string {
+  return path.join(sharedRoot, 'vision', INSTALL_LOG)
 }
 
-export function managedVenvPath(homeDir: string): string {
-  return path.join(homeDir, 'vision', 'venv')
+export function managedVenvPath(sharedRoot: string): string {
+  return path.join(sharedRoot, 'vision', 'venv')
 }
 
-export function noticesPath(homeDir: string): string {
-  return path.join(homeDir, 'vision', 'THIRD_PARTY_NOTICES.md')
+export function noticesPath(sharedRoot: string): string {
+  return path.join(sharedRoot, 'vision', 'THIRD_PARTY_NOTICES.md')
 }
 
 export function platformKey(platform: NodeJS.Platform, arch: string): string | null {
@@ -374,7 +389,7 @@ const VERIFY_SCRIPT = [
   'print(json.dumps(out))',
 ].join('\n')
 
-function defaultState(homeDir: string): VisionInstallState {
+function defaultState(sharedRoot: string): VisionInstallState {
   return {
     version: INSTALL_STATE_VERSION,
     status: 'not_installed',
@@ -388,7 +403,7 @@ function defaultState(homeDir: string): VisionInstallState {
     onnxruntime: null,
     updatedAt: new Date(0).toISOString(),
     error: null,
-    logPath: installLogPath(homeDir),
+    logPath: installLogPath(sharedRoot),
     hashPolicy: 'require-hashes',
     hashVerified: false,
     attempts: 0,
@@ -397,13 +412,13 @@ function defaultState(homeDir: string): VisionInstallState {
   }
 }
 
-function readState(homeDir: string): VisionInstallState | null {
+function readState(sharedRoot: string): VisionInstallState | null {
   try {
-    const raw = JSON.parse(fs.readFileSync(visionStatePath(homeDir), 'utf8')) as unknown
+    const raw = JSON.parse(fs.readFileSync(visionStatePath(sharedRoot), 'utf8')) as unknown
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
     const record = raw as Record<string, unknown>
     if (record.version !== INSTALL_STATE_VERSION || typeof record.status !== 'string') return null
-    return { ...defaultState(homeDir), ...(record as Partial<VisionInstallState>) }
+    return { ...defaultState(sharedRoot), ...(record as Partial<VisionInstallState>) }
   } catch {
     return null
   }
@@ -413,10 +428,14 @@ function errorPayload(error: unknown): InstallError {
   return error instanceof VisionError ? error.toPayload() : VisionError.from(error).toPayload()
 }
 
-function appendInstallLog(homeDir: string, line: string): void {
+function appendInstallLog(sharedRoot: string, line: string): void {
   try {
-    fs.mkdirSync(path.dirname(installLogPath(homeDir)), { recursive: true })
-    fs.appendFileSync(installLogPath(homeDir), new Date().toISOString() + ' ' + line + '\n', 'utf8')
+    fs.mkdirSync(path.dirname(installLogPath(sharedRoot)), { recursive: true })
+    fs.appendFileSync(
+      installLogPath(sharedRoot),
+      new Date().toISOString() + ' ' + line + '\n',
+      'utf8',
+    )
   } catch {
     /* logging must never mask the install failure */
   }
@@ -443,7 +462,7 @@ export function noticesText(): string {
   return [
     '# Third-party notices',
     '',
-    'The managed vision environment installs these packages into <home>/vision/venv:',
+    'The managed vision environment installs these packages into <shared root>/vision/venv:',
     '',
     '| Package | Version | License | Source |',
     '| --- | --- | --- | --- |',
@@ -461,7 +480,14 @@ export function noticesText(): string {
 
 /** createVisionInstaller 内部的依赖与可变状态，供文件级 helper 通过参数访问。 */
 interface VisionInstallerContext {
+  /** Profile-private home. */
   homeDir: string
+  /** Shared root for shared assets, lock, state, cache, venv and notices. */
+  sharedRoot: string
+  lockEnv: NodeJS.ProcessEnv
+  hostId?: string
+  lockTimeoutMs?: number
+  lockRetryMs?: number
   platform: NodeJS.Platform
   arch: string
   env: NodeJS.ProcessEnv
@@ -491,8 +517,8 @@ function save(
   }
   if (ctx.current.status === 'ready') ctx.current.error = null
   try {
-    fs.mkdirSync(path.dirname(visionStatePath(ctx.homeDir)), { recursive: true })
-    writeFileAtomic(visionStatePath(ctx.homeDir), JSON.stringify(ctx.current, null, 2) + '\n')
+    fs.mkdirSync(path.dirname(visionStatePath(ctx.sharedRoot)), { recursive: true })
+    writeFileAtomic(visionStatePath(ctx.sharedRoot), JSON.stringify(ctx.current, null, 2) + '\n')
   } catch {
     /* state file is a cross-process view; write failures keep memory truth */
   }
@@ -506,7 +532,7 @@ function status(ctx: VisionInstallerContext): VisionInstallStatus {
     source,
     venv:
       ctx.current.venv ??
-      (source === 'custom' ? ctx.values().venv.trim() : managedVenvPath(ctx.homeDir)),
+      (source === 'custom' ? ctx.values().venv.trim() : managedVenvPath(ctx.sharedRoot)),
     python: ctx.current.python,
     pythonVersion: ctx.current.pythonVersion,
     cv2: ctx.current.cv2,
@@ -521,58 +547,7 @@ function fail(ctx: VisionInstallerContext, error: InstallError): VisionInstallSt
   return save(ctx, { status: 'failed', error })
 }
 
-function acquireLock(ctx: VisionInstallerContext): boolean {
-  try {
-    fs.mkdirSync(path.dirname(installLockPath(ctx.homeDir)), { recursive: true })
-    fs.writeFileSync(
-      installLockPath(ctx.homeDir),
-      JSON.stringify({ pid: process.pid, startedAt: ctx.now() }),
-      {
-        encoding: 'utf8',
-        flag: 'wx',
-      },
-    )
-    return true
-  } catch (error) {
-    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined
-    if (code !== 'EEXIST') return false
-    let startedAt: number
-    try {
-      const raw = JSON.parse(fs.readFileSync(installLockPath(ctx.homeDir), 'utf8')) as Record<
-        string,
-        unknown
-      >
-      startedAt = typeof raw.startedAt === 'number' ? raw.startedAt : 0
-    } catch {
-      startedAt = 0
-    }
-    if (startedAt > 0 && ctx.now() - startedAt < INSTALL_LOCK_STALE_MS) return false
-    try {
-      fs.rmSync(installLockPath(ctx.homeDir), { force: true })
-      fs.writeFileSync(
-        installLockPath(ctx.homeDir),
-        JSON.stringify({ pid: process.pid, startedAt: ctx.now() }),
-        {
-          encoding: 'utf8',
-          flag: 'wx',
-        },
-      )
-      return true
-    } catch {
-      return false
-    }
-  }
-}
-
-function releaseLock(ctx: VisionInstallerContext): void {
-  try {
-    fs.rmSync(installLockPath(ctx.homeDir), { force: true })
-  } catch {
-    /* another process may have cleaned a stale lock */
-  }
-}
-
-async function runCommand(
+function runCommand(
   ctx: VisionInstallerContext,
   command: string,
   args: string[],
@@ -681,28 +656,33 @@ function finishReady(
   patch: Partial<VisionInstallState>,
 ): VisionInstallStatus {
   try {
-    fs.mkdirSync(path.dirname(noticesPath(ctx.homeDir)), { recursive: true })
-    writeFileAtomic(noticesPath(ctx.homeDir), noticesText())
+    fs.mkdirSync(path.dirname(noticesPath(ctx.sharedRoot)), { recursive: true })
+    writeFileAtomic(noticesPath(ctx.sharedRoot), noticesText())
   } catch {
     /* notices are best effort; state still reports the path */
   }
   return save(ctx, {
     status: 'ready',
     error: null,
-    noticesPath: noticesPath(ctx.homeDir),
+    noticesPath: noticesPath(ctx.sharedRoot),
     licenses: [
       {
         name: 'opencv-python-headless',
         version: '5.0.0.93',
         license: 'Apache-2.0',
-        path: noticesPath(ctx.homeDir),
+        path: noticesPath(ctx.sharedRoot),
       },
-      { name: 'numpy', version: '2.4.6', license: 'BSD-3-Clause', path: noticesPath(ctx.homeDir) },
+      {
+        name: 'numpy',
+        version: '2.4.6',
+        license: 'BSD-3-Clause',
+        path: noticesPath(ctx.sharedRoot),
+      },
       {
         name: 'Python',
         version: PBS_PYTHON_VERSION,
         license: 'PSF-2.0',
-        path: noticesPath(ctx.homeDir),
+        path: noticesPath(ctx.sharedRoot),
       },
     ],
     ...patch,
@@ -726,7 +706,7 @@ async function downloadManagedPython(
     })
   }
   save(ctx, { status: 'downloading_python', error: null })
-  const downloads = path.join(ctx.homeDir, 'vision', 'cache', 'downloads')
+  const downloads = path.join(ctx.sharedRoot, 'vision', 'cache', 'downloads')
   fs.mkdirSync(downloads, { recursive: true })
   const archive = path.join(downloads, 'cpython-' + PBS_PYTHON_VERSION + '.tar.gz')
   const part = archive + '.part'
@@ -757,7 +737,7 @@ async function downloadManagedPython(
     fs.rmSync(part, { force: true })
     throw error
   }
-  const extractRoot = path.join(ctx.homeDir, 'vision', 'python')
+  const extractRoot = path.join(ctx.sharedRoot, 'vision', 'python')
   fs.rmSync(extractRoot, { recursive: true, force: true })
   fs.mkdirSync(extractRoot, { recursive: true })
   const tar = await runCommand(
@@ -859,14 +839,14 @@ async function createManagedTmpVenv(
   ctx: VisionInstallerContext,
   base: string,
 ): Promise<ManagedTmpVenv> {
-  const venv = managedVenvPath(ctx.homeDir)
+  const venv = managedVenvPath(ctx.sharedRoot)
   const tmp = venv + '.tmp-' + String(process.pid)
   fs.rmSync(tmp, { recursive: true, force: true })
   save(ctx, { status: 'creating_venv', source: 'managed', python: base, venv: tmp, error: null })
   const created = await runCommand(ctx, base, ['-m', 'venv', tmp], ctx.timeouts.venvMs)
   if (created.code !== 0) {
     appendInstallLog(
-      ctx.homeDir,
+      ctx.sharedRoot,
       'stage=creating_venv exit=' + String(created.code) + ' stderr=' + created.stderr.slice(-2000),
     )
     return {
@@ -880,7 +860,7 @@ async function createManagedTmpVenv(
         details: {
           stage: 'creating_venv',
           exitCode: created.code,
-          logPath: installLogPath(ctx.homeDir),
+          logPath: installLogPath(ctx.sharedRoot),
         },
       }),
     }
@@ -894,7 +874,7 @@ async function runPipInstall(
   tmpPython: string,
   selection: LockSelection,
 ): Promise<{ attempts: number; installed: boolean }> {
-  const cache = path.join(ctx.homeDir, 'vision', 'cache')
+  const cache = path.join(ctx.sharedRoot, 'vision', 'cache')
   fs.mkdirSync(cache, { recursive: true })
   const requirements = path.join(cache, 'requirements.txt')
   fs.writeFileSync(requirements, selection.requirements, 'utf8')
@@ -922,7 +902,7 @@ async function runPipInstall(
   while (attempts < PIP_MAX_ATTEMPTS) {
     attempts += 1
     const result = await runCommand(ctx, tmpPython, pipArgs, ctx.timeouts.pipMs, {
-      PIP_CACHE_DIR: path.join(ctx.homeDir, 'vision', 'cache', 'pip'),
+      PIP_CACHE_DIR: path.join(ctx.sharedRoot, 'vision', 'cache', 'pip'),
       PIP_DISABLE_PIP_VERSION_CHECK: '1',
     })
     if (result.code === 0) {
@@ -930,7 +910,7 @@ async function runPipInstall(
       break
     }
     appendInstallLog(
-      ctx.homeDir,
+      ctx.sharedRoot,
       'stage=installing attempt=' +
         String(attempts) +
         ' exit=' +
@@ -1015,18 +995,18 @@ async function finalizeManagedInstall(
   const modules = await probeVenvModules(ctx, finalPython)
   if (!modules) {
     appendInstallLog(
-      ctx.homeDir,
+      ctx.sharedRoot,
       'stage=verifying result=contour-check-failed python=' + finalPython,
     )
     return fail(ctx, {
       code: 'vision_install_failed',
       stage: 'config',
       message: '托管环境已安装但导入/小轮廓校验失败',
-      fix: '删除 <home>/vision/venv 后重试；若反复失败请附带安装日志反馈。',
+      fix: '删除 <shared root>/vision/venv 后重试；若反复失败请附带安装日志反馈。',
       retryable: true,
       details: {
         stage: 'verifying',
-        logPath: installLogPath(ctx.homeDir),
+        logPath: installLogPath(ctx.sharedRoot),
         hashPolicy: selection.hashPolicy,
       },
     })
@@ -1048,8 +1028,8 @@ async function finalizeManagedInstall(
 }
 
 async function managedInstall(ctx: VisionInstallerContext): Promise<VisionInstallStatus> {
-  recoverManagedVenv(ctx.homeDir)
-  const venv = managedVenvPath(ctx.homeDir)
+  recoverManagedVenv(ctx.sharedRoot)
+  const venv = managedVenvPath(ctx.sharedRoot)
   const python = venvPythonPath(venv, ctx.platform)
   const resumed = await resumeManagedVenv(ctx, venv, python)
   if (resumed) return resumed
@@ -1095,13 +1075,13 @@ async function managedInstall(ctx: VisionInstallerContext): Promise<VisionInstal
         message: '安装 OpenCV/NumPy 失败（已重试 ' + String(PIP_MAX_ATTEMPTS) + ' 次）',
         fix:
           '检查网络或代理（PIP_CACHE_DIR=' +
-          path.join(ctx.homeDir, 'vision', 'cache', 'pip') +
+          path.join(ctx.sharedRoot, 'vision', 'cache', 'pip') +
           '）；离线时可在有网机器上下载 wheel 后重试。插件不会回退到系统 pip。',
         retryable: true,
         details: {
           stage: 'installing',
           attempts,
-          logPath: installLogPath(ctx.homeDir),
+          logPath: installLogPath(ctx.sharedRoot),
           requirements: requirementsLockPath(),
           hashPolicy: selection.hashPolicy,
         },
@@ -1122,7 +1102,28 @@ async function managedInstall(ctx: VisionInstallerContext): Promise<VisionInstal
 async function runInstall(ctx: VisionInstallerContext): Promise<VisionInstallStatus> {
   const candidate = ctx.values()
   ctx.current = { ...ctx.current, backend: candidate.backend }
-  if (!acquireLock(ctx)) return status(ctx)
+  let lock: SharedVisionLockHandle
+  try {
+    lock = await acquireSharedVisionLock(ctx.sharedRoot, {
+      env: ctx.lockEnv,
+      hostId: ctx.hostId,
+      timeoutMs: ctx.lockTimeoutMs,
+      retryMs: ctx.lockRetryMs,
+      now: ctx.now,
+    })
+  } catch (error) {
+    if (error instanceof SharedLockError) {
+      return fail(ctx, {
+        code: 'vision_install_busy',
+        stage: 'config',
+        message: error.message,
+        fix: '另一个安装/下载进程正在使用共享视觉目录；稍后重试。',
+        retryable: true,
+        details: { ...error.details, lockPath: installLockPath(ctx.sharedRoot) },
+      })
+    }
+    return fail(ctx, errorPayload(error))
+  }
   try {
     const venv = candidate.venv.trim()
     if (venv) {
@@ -1154,7 +1155,10 @@ async function runInstall(ctx: VisionInstallerContext): Promise<VisionInstallSta
         })
       } catch (error) {
         const payload = errorPayload(error)
-        appendInstallLog(ctx.homeDir, 'stage=resolving_python source=custom code=' + payload.code)
+        appendInstallLog(
+          ctx.sharedRoot,
+          'stage=resolving_python source=custom code=' + payload.code,
+        )
         return save(ctx, { status: 'failed', source: 'custom', venv, error: payload })
       }
     }
@@ -1162,18 +1166,28 @@ async function runInstall(ctx: VisionInstallerContext): Promise<VisionInstallSta
   } catch (error) {
     const payload = errorPayload(error)
     appendInstallLog(
-      ctx.homeDir,
+      ctx.sharedRoot,
       'stage=install code=' + payload.code + ' message=' + payload.message,
     )
     return fail(ctx, payload)
   } finally {
-    releaseLock(ctx)
+    lock.release()
   }
 }
 
 export function createVisionInstaller(options: VisionInstallerOptions): VisionInstaller {
+  const sharedRoot =
+    options.sharedRoot ??
+    (options.sharedVisionRoot
+      ? path.dirname(path.resolve(options.sharedVisionRoot))
+      : options.homeDir)
   const ctx: VisionInstallerContext = {
     homeDir: options.homeDir,
+    sharedRoot,
+    lockEnv: options.env ?? process.env,
+    hostId: options.hostId,
+    lockTimeoutMs: options.lockTimeoutMs,
+    lockRetryMs: options.lockRetryMs,
     platform: options.platform ?? process.platform,
     arch: options.arch ?? process.arch,
     env: installEnv(options.env ?? process.env),
@@ -1184,7 +1198,7 @@ export function createVisionInstaller(options: VisionInstallerOptions): VisionIn
     timeoutMs: options.timeoutMs,
     timeouts: { ...DEFAULT_INSTALL_TIMEOUTS, ...options.timeouts },
     inFlight: null,
-    current: readState(options.homeDir) ?? defaultState(options.homeDir),
+    current: readState(sharedRoot) ?? defaultState(sharedRoot),
   }
   return {
     status: () => status(ctx),

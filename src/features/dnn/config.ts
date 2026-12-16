@@ -74,12 +74,17 @@ interface RpcSuccess<T = unknown> {
 
 export interface DnnRpcDeps {
   home?: string
+  /** Shared visual root override; defaults to the resolved host shared root. */
+  sharedRoot?: string
   env?: NodeJS.ProcessEnv
   now?: () => number
   /** Test seam: fetch /doctor (may throw when the Gateway is unreachable). */
   fetchDoctor?: (binding: GatewayBinding) => Promise<Record<string, unknown> | null>
   /** Test seam: replace the pinned downloader. */
-  download?: (ids: readonly string[], options: { home: string }) => Promise<DownloadOutcome>
+  download?: (
+    ids: readonly string[],
+    options: { home: string; sharedRoot?: string; env?: NodeJS.ProcessEnv },
+  ) => Promise<DownloadOutcome>
   /** Test seam: replace the one-shot probe process. */
   probe?: typeof probeDnn
 }
@@ -549,7 +554,8 @@ async function opStatus(
       : doctorFeature !== null
         ? doctorFeature
         : snapshotFeature
-  const modelsDir = dnnPaths(home).modelsDir
+  const paths = dnnPaths(home, deps.sharedRoot, env)
+  const modelsDir = paths.modelsDir
   const modelsExists = fs.existsSync(modelsDir)
   const downloadable: Array<DnnPinReportRow & { installed: boolean }> = dnnPinReport().map(
     (row) => ({
@@ -563,7 +569,7 @@ async function opStatus(
     value: {
       experimental: true,
       envLocked,
-      docs: { url: DNN_DOCS_URL, localPath: path.join(modelsDir, 'GPU-DIY.md') },
+      docs: { url: DNN_DOCS_URL, localPath: paths.assetPath },
       models: {
         modelsDir,
         exists: modelsExists,
@@ -653,6 +659,7 @@ async function opRollback(binding: GatewayBinding, deps: DnnRpcDeps): Promise<un
 
 async function opDownload(body: Record<string, unknown>, deps: DnnRpcDeps): Promise<unknown> {
   const home = deps.home ?? getDnnHome()
+  const env = deps.env ?? process.env
   const rawIds = Array.isArray(body.ids) ? body.ids : []
   const ids = rawIds.filter((id): id is string => typeof id === 'string')
   if (ids.length !== rawIds.length) return failure('invalid_params', 'ids 必须是字符串数组')
@@ -667,8 +674,11 @@ async function opDownload(body: Record<string, unknown>, deps: DnnRpcDeps): Prom
   }
   const download =
     deps.download ??
-    ((selected: readonly string[], options: { home: string }) => downloadDnnPins(selected, options))
-  const outcome = await download(unique, { home })
+    ((
+      selected: readonly string[],
+      options: { home: string; sharedRoot?: string; env?: NodeJS.ProcessEnv },
+    ) => downloadDnnPins(selected, options))
+  const outcome = await download(unique, { home, sharedRoot: deps.sharedRoot, env })
   return { ok: true, value: { ...outcome, status: dnnDownloadStatus() } }
 }
 
@@ -686,6 +696,7 @@ async function opProbe(
   const result: DnnProbeResult = await runProbe({
     candidate: body.candidate,
     home,
+    sharedRoot: deps.sharedRoot,
     env,
     envLocked,
     // Local lock value (null when the env value is invalid or absent) so the
