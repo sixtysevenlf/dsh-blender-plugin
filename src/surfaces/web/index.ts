@@ -13,6 +13,7 @@ import {
   DEFAULT_BACKEND,
   LS_BACKEND_KEY,
   PLUGIN_CONFIG_ID,
+  PLUGIN_ROW_CONFIG_KEY,
   PRESENCE_PANEL_ID,
   PRESENCE_TAB_KIND,
   SELECTION_DRAFT_NAME_LIMIT,
@@ -178,11 +179,17 @@ function wirePresence(w: Wiring): void {
   })
 }
 
-/** Plugins page config card. */
+/** Installed-plugin row config and Settings section. */
 function wireSettings(w: Wiring): void {
-  w.ctx.slots?.inject?.('plugins.item', () => {
+  w.ctx.slots?.inject?.('plugins.row.config', () => {
     return w.ctx.slots?.register?.(
-      { name: 'plugins.item', id: PLUGIN_CONFIG_ID, order: 60, label: () => 'Blender' },
+      { name: 'plugins.row.config', key: PLUGIN_ROW_CONFIG_KEY },
+      w.settings.BlenderPluginConfigPanel,
+    )
+  })
+  w.ctx.slots?.inject?.('settings.section', () => {
+    return w.ctx.slots?.register?.(
+      { name: 'settings.section', id: PLUGIN_CONFIG_ID, order: 60, label: () => 'Blender' },
       w.settings.BlenderPluginConfigPanel,
     )
   })
