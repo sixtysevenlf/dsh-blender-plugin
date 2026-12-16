@@ -8,7 +8,7 @@ import { PLUGIN_VERSION } from './constants.js'
 import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
 import { asRecord } from './contracts/dynamic.js'
-import { resolveHttpPort } from './host/backend/index.js'
+import { resolveEffectivePort } from './host/backend/index.js'
 import { gatewayBindingFor } from './host/supervisor-wiring.js'
 import { registerSchemaDiagnostic } from './tools/schema-diagnostic.js'
 import { registerLifecycle } from './plugin-lifecycle.js'
@@ -78,7 +78,7 @@ export interface Config {
 // v1.0.1：z 不可用时（降级模式）不给 schema —— 宿主不会因为这里再抛一次而整体失败。
 export const Config = z
   ? z.object({
-      port: z.natural().default(resolveHttpPort()),
+      port: z.natural().min(1).max(65535),
       autoStart: z.boolean().default(true),
       tui: z.boolean().default(true),
       allowVirtualGui: z.boolean().default(false),
@@ -221,10 +221,11 @@ export function apply(ctx: HostContext, config: Config): void {
 
   // 防御性读配置：schema 正常时宿主会补默认值，但降级/宿主差异都不该让这里再抛。
   const cfgIn = asRecord(config)
-  const port =
-    Number.isFinite(Number(cfgIn.port)) && Number(cfgIn.port) > 0
-      ? Number(cfgIn.port)
-      : resolveHttpPort()
+  const port = resolveEffectivePort({
+    env: process.env,
+    explicitPort: cfgIn.port,
+    home: hostProfile.home,
+  }).port
   const autoStart = cfgIn.autoStart === undefined ? true : !!cfgIn.autoStart
   // 3.1：virtual-gui 默认不允许；面板会话内开关优先，插件重载回到配置默认。
   configureVirtualGuiPermission(cfgIn.allowVirtualGui === true)

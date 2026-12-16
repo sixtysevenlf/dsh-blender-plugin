@@ -34,8 +34,12 @@ function clean(value: string | undefined): string {
  * Environment passed to the Gateway child. Keeps hostId, profile home and the
  * shared root explicit so the child never mixes DSH_BLENDER_HOME with a profile.
  */
-export function gatewayChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function gatewayChildEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  port?: number,
+): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
+  if (port !== undefined) out.DSH_BLENDER_GATEWAY_PORT = String(port)
   const profile =
     clean(env.DSH_BLENDER_PROFILE) ||
     clean(env.DSH_BLENDER_PROFILE_HOME) ||
@@ -60,7 +64,7 @@ export function spawnGatewayChild(port: number): ChildProcess {
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
-    env: gatewayChildEnv(process.env),
+    env: gatewayChildEnv(process.env, port),
     stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
     detached: false,
     windowsHide: true,

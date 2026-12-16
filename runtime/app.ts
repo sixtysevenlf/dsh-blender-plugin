@@ -158,6 +158,9 @@ async function startApp(
           portRef.value = address.port
         }
         app.port = context.port
+        // D7: the actual listening port is the effective runtime port.
+        context.config.gatewayPort = context.port
+        context.config.httpPort = context.port
         const owner = {
           gatewayId: context.addonGateway.gatewayId,
           hostId: gatewayHostId(),

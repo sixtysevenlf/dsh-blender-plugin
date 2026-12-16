@@ -7,8 +7,17 @@ import { portConflict } from './gateway/lifecycle.js'
 
 const argv = process.argv.slice(2)
 const runtime = createRuntimeEnv()
+function validPort(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null
+}
 const port =
-  parsePortArg(argv) ?? Number(process.env.DSH_BLENDER_GATEWAY_PORT || runtime.config.gatewayPort)
+  validPort(parsePortArg(argv)) ??
+  validPort(process.env.DSH_BLENDER_GATEWAY_PORT) ??
+  validPort(runtime.config.gatewayPort) ??
+  runtime.config.gatewayPort
+runtime.config.gatewayPort = port
+runtime.config.httpPort = port
 // Fail closed before loading the app: building the engine/catalog on a bound port
 // burned seconds and pushed the exit past the port-conflict budget. The app
 // modules stay dynamic so this check runs on a bare process.
