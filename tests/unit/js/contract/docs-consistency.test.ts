@@ -22,7 +22,7 @@ function section(text: string, heading: string): string {
   return lines.slice(start, end).join('\n')
 }
 
-function expectAll(haystack: string, needles: string[], label: string) {
+function expectAll(haystack: string, needles: readonly string[], label: string) {
   for (const needle of needles) {
     expect(haystack.includes(needle), `${label} must document: ${needle}`).toBe(true)
   }
