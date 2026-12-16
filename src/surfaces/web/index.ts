@@ -59,6 +59,7 @@ interface Wiring {
 export interface Selftest {
   DEFAULT_BACKEND: string
   LS_BACKEND_KEY: string
+  getPresenceRpc: DataApi['getPresenceRpc']
   splitRef: DataApi['splitRef']
   onPickItem: DataApi['onPickItem']
   blenderCodec: DataApi['blenderCodec']
@@ -106,7 +107,7 @@ function wireConnection(w: Wiring): void {
     scopedEffect(
       w.ctx,
       scope,
-      () => {
+      () => () => {
         if (w.data.getPresenceRpc() === bound) w.data.setPresenceRpc(null)
       },
       'dsh-blender-plugin: virtual-gui permission RPC',
@@ -236,6 +237,7 @@ function buildSelftest(data: DataApi, bridge: Bridge): Selftest {
   return {
     DEFAULT_BACKEND,
     LS_BACKEND_KEY,
+    getPresenceRpc: data.getPresenceRpc,
     splitRef: data.splitRef,
     onPickItem: data.onPickItem,
     blenderCodec: data.blenderCodec,
@@ -260,7 +262,7 @@ function buildSelftest(data: DataApi, bridge: Bridge): Selftest {
 }
 
 export function createWebPlugin(React: ReactLike): {
-  apply: (ctx: ApplyCtx) => void
+  apply: (ctx: ApplyCtx | object) => void
   inject: string[]
   __selftest: Selftest
 } {
@@ -273,10 +275,10 @@ export function createWebPlugin(React: ReactLike): {
     started = false
   }
 
-  function apply(ctx: ApplyCtx): void {
+  function apply(ctx: ApplyCtx | object): void {
     if (started) return
     started = true
-    attach({ ctx, data, presence, settings, bridge, reset })
+    attach({ ctx: ctx as ApplyCtx, data, presence, settings, bridge, reset })
   }
 
   return {
