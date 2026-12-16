@@ -40,12 +40,13 @@ export function gatewayChildEnv(
 ): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
   if (port !== undefined) out.DSH_BLENDER_GATEWAY_PORT = String(port)
-  const profile =
-    clean(env.DSH_BLENDER_PROFILE) ||
-    clean(env.DSH_BLENDER_PROFILE_HOME) ||
-    'legacy'
+  const profile = clean(env.DSH_BLENDER_PROFILE) || clean(env.DSH_BLENDER_PROFILE_HOME) || 'legacy'
   out.DSH_HOST_ID = hostIdentity(env, { profile })
   out.DSH_BLENDER_SHARED_HOME = resolveSharedHome(env).root
+  // The Gateway watches this pid so it exits if the host process dies abruptly
+  // (POSIX has no automatic parent-death signal; Windows keeps the same contract
+  // on top of the process-group/job binding).
+  out.DSH_BLENDER_HOST_PID = String(process.pid)
   if (clean(env.DSH_BLENDER_PROFILE_HOME)) {
     out.DSH_BLENDER_PROFILE_HOME = path.resolve(clean(env.DSH_BLENDER_PROFILE_HOME))
   } else if (!clean(env.DSH_BLENDER_HOME)) {
@@ -109,21 +110,30 @@ function signalPid(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+function waitChildExit(child: KillableGateway, timeoutMs: number): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (exited: boolean): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(exited)
+    }
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    child.once('exit', () => finish(true))
+  })
+}
+
 /**
- * Stop one Gateway parent (SIGTERM, bounded wait, SIGKILL escalation) and wait for
- * its exit event. Windows uses the image/port-safe winKillPids path.
+ * Stop one Gateway parent tree with bounded waits: SIGTERM/Windows tree-kill,
+ * bounded wait, SIGKILL escalation, then bounded wait for the exit event.
  */
 export async function killGatewayTree(child: KillableGateway): Promise<void> {
   const pid = child.pid
   if (!pid || child.exitCode !== null || child.signalCode !== null) return
-  const exited = new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, KILL_WAIT_MS)
-    child.once('exit', () => {
-      clearTimeout(timer)
-      resolve()
-    })
-  })
   signalPid(pid, 'SIGTERM')
-  await exited
-  if (child.exitCode === null && child.signalCode === null) signalPid(pid, 'SIGKILL')
+  if (await waitChildExit(child, KILL_WAIT_MS)) return
+  signalPid(pid, 'SIGKILL')
+  await waitChildExit(child, KILL_WAIT_MS)
 }

@@ -34,12 +34,41 @@ if (!started.ok) {
   console.error(JSON.stringify(started.error))
   process.exit(1)
 }
+const SHUTDOWN_WAIT_MS = 2000
+let shuttingDown = false
 const shutdown = (): void => {
-  app.stop()
-  setTimeout(() => process.exit(0), 200)
+  if (shuttingDown) return
+  shuttingDown = true
+  const force = setTimeout(() => {
+    console.error('[dsh-blender-gateway] shutdown timed out; forcing exit')
+    process.exit(1)
+  }, SHUTDOWN_WAIT_MS)
+  Promise.resolve()
+    .then(() => app.stop())
+    .catch((error: unknown) => {
+      console.error(
+        '[dsh-blender-gateway] shutdown failed: ' +
+          String(error && (error as Error).message ? (error as Error).message : error),
+      )
+    })
+    .finally(() => {
+      clearTimeout(force)
+      process.exit(0)
+    })
 }
 process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)
+const hostPid = Number(process.env.DSH_BLENDER_HOST_PID)
+if (Number.isInteger(hostPid) && hostPid > 0 && hostPid !== process.pid) {
+  const parentWatch = setInterval(() => {
+    try {
+      process.kill(hostPid, 0)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') shutdown()
+    }
+  }, 250)
+  parentWatch.unref()
+}
 // 首次安装（下载解释器/venv/pip）只在 Gateway 起来后后台跑：不阻塞监听，也不影响其他工具。
 void (app.engine.vision?.ensureInstalled?.() ?? Promise.resolve()).catch((e: unknown) => {
   console.error(
