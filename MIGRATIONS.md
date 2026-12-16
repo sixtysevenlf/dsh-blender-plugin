@@ -11,6 +11,17 @@
 Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addon/dsh_blender_bridge.zip`（2.1.1），
 重启 Blender 后重新连接；`blender_inspect(command="get_addon_info")` 应显示 `[2,1,1]` / protocol 13。
 
+### 0.0b 旧配置一次性迁移到 profile home（3.2）
+
+3.2 起每个 DSH profile 使用独立的 profile 私有 home（`DSH_BLENDER_PROFILE_HOME` 或 `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>`），共享 runtime/vision 资产位于共享 root（`DSH_BLENDER_SHARED_HOME` 或 `$DSH_HOME/dsh-blender`，默认端口 **29877**）。
+
+- 升级后每个尚未迁移的 profile 首次启动时，会在 profile 单写者锁内、解析有效端口之前执行一次旧配置迁移：只读读取旧用户配置 `~/.dsh/dsh-blender.config.json` 与旧共享 home 配置 `$DSH_HOME/dsh-blender/dsh-blender.config.json`，把已识别的非**端口/监听键**设置合并进当前 profile 的 `dsh-blender.config.json`（旧共享覆盖旧用户同键，已有 profile 键不覆盖）。
+- `gatewayPort`/`httpPort`/`workerPort`/`addonHost`/`addonPort` 等**端口/监听键不迁移**，旧配置迁移不会改变当前默认 29877 或 profile 已写的端口；未知/非法键也不迁移并记录在 marker 中。
+- 成功后写入 `<profile home>/.dsh-blender-config-migration.json`（`{version:1,completedAt,sources,ignoredPortKeys,ignoredKeys}`）即标记完成；**旧文件不被改写**，迁移后不再读取旧配置层，后续修改或删除旧文件不会影响已迁移 profile，也不会再次迁移（每个 profile 只 seed 一次）。
+- 迁移失败不回退旧配置层，不写完成标记；`doctor` 的 home/migration 视图报告 legacy 路径、可重试状态与 ignored keys，下次同一 profile 启动可重试。显式 `DSH_BLENDER_HOME` 与无 profile 的 legacy 回退不执行迁移、不取 profile 锁，也不读取旧配置。
+- 旧共享 home 的旧 `queue`/`jobs`/`config`/`state`/`logs` 与旧 `vision/runtime.json` 保留为只读遗留来源，不删除、不覆盖、不复制到多个 profile；默认共享 root 与旧共享根重合时，共享视觉模型/venv/cache 继续保留并可按共享资产规则复用。
+- 旧默认端口若在升级前被显式写在 host 或 addon 侧，仍须把两侧同时改为 **29877** 或同一自定义端口并重启 host/重新 Connect（默认值已迁移，不会静默接受两侧不一致）。
+
 ## 0. 3.1 连接模型与端口迁移
 
 > 3.1 起唯一入站端口是 Gateway `127.0.0.1:29877`；addon 改为主动连接 Gateway，**不再监听 9876**。

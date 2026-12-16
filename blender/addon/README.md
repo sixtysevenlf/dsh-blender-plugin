@@ -81,6 +81,12 @@ The activity panel is pinned on top (a red warning appears while the agent opera
 (Poly Haven / Sketchfab / Poly Pizza; Hyper3D / Hunyuan3D) start collapsed. While paused, the socket only
 lets read-only commands through.
 
+## Gateway endpoint, host binding, and reconnect
+
+The default Gateway port is **29877**. Add-on preferences hold `gateway_port` (0 = unset, non-zero = manual port), `bound_host_id` / `bound_port`, `auto_follow` (default off), and optional `shared_home`. Resolution priority is `DSHBB_GATEWAY_PORT` (locked) → manual `gateway_port` > 0 (locked) → `bound_host_id`/`bound_port` → default 29877. Selecting a discovered host clears the manual port; setting a manual port clears the binding; an old non-zero manual port stays manual.
+
+The add-on reads active hosts read-only from `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` (shared root from `DSH_BLENDER_SHARED_HOME`, else `$DSH_HOME/dsh-blender`, else `~/.dsh/dsh-blender`; the env overrides the `shared_home` preference). Records are validated for schema, loopback address, port, size and TTL; the N-panel lists multiple hosts with Bind actions. When a bound host's port changes, the panel offers Confirm/Reject unless `auto_follow` is enabled; explicit env/manual locks never prompt and unbound connections do not prompt. Preferences are written on Blender's main thread as an immutable snapshot; the connection thread only reads the snapshot and reports changes through a callback. Discovery/reconnect does not change the add-on protocol (still 25 registered commands / protocol 13).
+
 ## Environment variables (legacy names still work)
 
 New names win, old names fall back: `DSHBB_HYPER3D_API_KEY` -> `BLENDERMCP_HYPER3D_API_KEY`, and the

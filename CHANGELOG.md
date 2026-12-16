@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- 新功能（3.2 profile home、共享 root、单写者锁与旧配置迁移）：host 按 `DSH_BLENDER_HOME` → `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` 解析 profile 私有 home，按 `DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender` 独立解析共享 root（覆盖共享 root 不移动 profile home/锁/queue/jobs）；profile 单写者锁 `.dsh-blender-profile.lock` 冲突返回 `profile_in_use`；hostId 取 `DSH_HOST_ID` 或 profile/pid/运行时间派生，共享端点登记 `runtime/host-<sha256(hostId)[:16]>.json`；profile 首次启动一次性迁移旧用户/旧共享配置的非端口/监听键并写 `.dsh-blender-config-migration.json`，旧文件不改写、迁移后不再读取；旧共享 home 数据与旧视觉资产只读保留。`doctor` 报告 profile/shared/legacy 与迁移状态。回归：`profile-home`、`home-migration`、`profile-single-writer`、`endpoint-registry`、`profile-home-isolation`、`contract/docs-consistency` 等。
+
+- 新功能（3.2 配置页 Gateway 端口切换与热重启）：默认端口 **29877**；DSH Web 设置页（设置 → Blender、已安装插件行配置）通过 owner-only RPC `gateway-port-get` / `gateway-port-set` 读写当前 profile 端口；有活跃会话时先确认（披露中断 headless/vision 与已停止会话不会自动恢复），确认后停会话、停旧 Gateway、带 boot guard 启动新 Gateway、提交 profile 配置与共享端点记录并经 `switch_end` 激活，无需重载插件；切换期间请求返回 `switch_in_progress`（HTTP 409），失败返回 `switch_failed` 并恢复旧 Gateway/配置、如实报告 `stoppedSessionIds`/恢复状态；host 崩溃时旧/新 Gateway 子进程退出且无 guard/孤儿。回归：`port-hot-restart`、`gateway-binding`、`lifecycle-source`、`host-gateway-lifecycle`、`host-port-rpc`、`host-web-gateway-rpc`、`config-port-ui`。
+
+- 新功能（3.2 add-on 共享端点发现与绑定重连）：addon 只读发现共享 `runtime/host-*.json`（校验 schema/TTL/回环/端口/文件名）；偏好 `gateway_port`（0=未设置）、`bound_host_id`/`bound_port`、`auto_follow`（默认关闭）、`shared_home`（env `DSH_BLENDER_SHARED_HOME` 优先）；N 面板列出多个 host、支持 Bind、手工端口与绑定互斥、端口变化默认 Confirm/Reject（或 auto_follow 自动跟随）；偏好仅主线程写入为不可变快照，连接线程只读快照并上报变化；旧非零手工端口保留；不改变握手/协议（仍 25 注册命令 / protocol 13）。重建 addon zip。回归：`test_addon_discovery.py`、`test_addon_config.py`、`test_addon_install_ui.py`、`test_addon_registration.py`。
+
+- 新功能（3.2 共享视觉资产与 profile 独立选择）：共享视觉模型/`models.yml`/labels/venv/cache/唯一 `install.lock` 位于 `<shared root>/vision/`，当前 profile 的 `vision/runtime.json`/活动选择保存在 `<profile home>/vision/`；现有同 id 模型跨 profile 复用、不复制不重复下载；默认 `vision.model=yolov5n` 且 `features.dnn` 默认关闭，按 profile 独立；当前 **YOLOv5 only**，不自动下载/不静默切换模型，仅人类确认后可下载固定 YOLOv5 预设；共享写入串行化并原子 rename、已有同名 manifest key 不覆盖；旧共享视觉资产保留原位可复用。回归：`vision-manager`、`vision-shared-assets`、`dnn-home`、`dnn-download`、`dnn-config`、`config-port-ui`。
+
+- 新功能（3.2 配置入口与文档）：Blender 配置页从内置插件配置列表迁移到已安装插件行 `plugins.row.config`（key `dsh-blender-plugin#dsh-blender-plugin`）与 `settings.section`（id `blender`，order 60），两个入口渲染同一完整页面（virtual-gui、DNN、Gateway 端口）；文档覆盖 profile/shared root、锁、hostId、端口切换/确认/热重启、失败恢复、旧配置迁移、共享视觉资产与 WSL 限制；新增 `docs-consistency` 断言。
+
 - 默认端口迁移：Gateway 默认端口从 39877 迁移到 29877（更早的 9877 同为历史旧默认，只在历史记录/明确历史说明中出现）；host、runtime 与 addon 均由契约生成物/默认配置统一为 29877，`check-ports.mjs` 拦截活跃文档与配置中的旧默认，`MIGRATIONS.md` 仅允许明确标记历史说明的行保留旧值。旧配置若显式写了 39877（或旧 addon 偏好/环境变量仍为旧值），需把 host 与 addon 两侧同时改为 29877 或同一自定义端口，然后重启 host 并让 Blender 重新 Connect。
 
 - 行为修复（Web 配置入口与 authenticated RPC）：配置入口从 DSH 内置插件配置列表 `plugins.item` 迁移到已安装插件行 `plugins.row.config`（key `dsh-blender-plugin#dsh-blender-plugin`）与 `settings.section`（id `blender`，order 60），不再出现在内置插件配置分组；修复 `wireConnection` 的 Cordis effect 生命周期（清理函数须作为 virtual-gui permission RPC effect 的返回值），避免绑定后立即清空 `presenceRpc`。新增使用真实 `@deepseek-ai/cordis` `Context` 的回归测试（`tests/integration/js/web-cordis-rpc.test.ts`）。

@@ -157,6 +157,14 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
    A returned job whose outputs include the script log means the headless path is working. The doctor bpy round-trip is expected to be unreachable in this mode.
 
+## Profiles, configuration, and port switching
+
+Each DSH profile gets a private home (priority: `DSH_BLENDER_HOME` → host-injected `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy fallback). The shared root (`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`) holds cross-profile runtime endpoint records and shared vision assets; overriding it does **not** move the profile home, profile lock, queue or jobs. A profile single-writer lock (`.dsh-blender-profile.lock`, failure `profile_in_use`) stops two live hosts from sharing one profile's queue/jobs/state.
+
+- **Gateway port**: default **29877**. The DSH Web settings page (Settings → Blender, and the installed plugin row config) edits the current profile's port, confirms stopping active sessions (stopped sessions are **not** automatically restored), and hot-restarts the Gateway without reloading the plugin. Requests during a switch fail fast with `switch_in_progress` (HTTP 409); failed switches report `switch_failed` and restore the old Gateway/config where possible. The host's Gateway children exit with the host (no guard or orphan left behind).
+- **Blender add-on discovery**: the add-on reads shared endpoint records (`host-<sha256(hostId)[:16]>.json`) from `DSH_BLENDER_SHARED_HOME` (or its `shared_home` preference), lists multiple hosts in the N-panel, and stores `bound_host_id`/`bound_port` or a manual `gateway_port`. `auto_follow` defaults off: bound-host port changes ask for Confirm/Reject unless enabled; explicit env/manual ports lock the endpoint.
+- **Migration and vision**: profile mode migrates old user/shared config once into the profile home and writes `.dsh-blender-config-migration.json`; old port/listener keys are not migrated and old files are never modified. Shared vision assets live under `<shared root>/vision/` and are reused across profiles; current only supports YOLOv5 (`YOLOv5 only`), defaults to `yolov5n` per profile, and never downloads models automatically. See [docs/配置参考.md](docs/配置参考.md) §2.2 and §6, [docs/vision-custom-backend.md](docs/vision-custom-backend.md), and [MIGRATIONS.md](MIGRATIONS.md).
+
 ## Tools
 
 The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (36 families / 239 ops), so the surface stays small.

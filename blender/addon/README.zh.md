@@ -74,6 +74,12 @@ N 面板的对象 / 成员列表默认折叠，展开后带滚动条且高度可
 「环境与角色模型API调用」为父面板，内含「环境生成」（Poly Haven / Sketchfab / Poly Pizza）与
 「模型生成」（Hyper3D / Hunyuan3D）两个子面板，默认全部折叠。暂停期间 socket 只放行只读命令。
 
+## Gateway 端点、host 绑定与重连
+
+Gateway 默认端口为 **29877**。add-on 偏好包含 `gateway_port`（0 = 未设置，非 0 = 手工端口）、`bound_host_id` / `bound_port`、`auto_follow`（默认关闭）与可选 `shared_home`。解析优先级为 `DSHBB_GATEWAY_PORT`（锁定）→ 手工 `gateway_port` > 0（锁定）→ `bound_host_id`/`bound_port` → 默认 29877。选择发现的 host 会清空手工端口；设置手工端口会清空绑定；旧的非零手工端口仍按手工端口处理。
+
+add-on 从 `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` 只读发现活跃 host（共享 root 来自 `DSH_BLENDER_SHARED_HOME`，否则 `$DSH_HOME/dsh-blender`，否则 `~/.dsh/dsh-blender`；环境变量优先于 `shared_home` 偏好）。记录校验 schema、回环地址、端口、大小与 TTL；N 面板列出多个 host 并提供 Bind。绑定 host 的端口变化时，面板提供 Confirm/Reject；开启 `auto_follow` 时自动跟随。显式 env/手工端口锁定不提示，未绑定 host 也不提示。偏好只在 Blender 主线程写入为不可变快照，连接线程只读快照并通过回调上报变化。发现/重连不改变 add-on 协议与命令面（仍为 25 条注册命令 / protocol 13）。
+
 ## 环境变量（旧名仍兼容）
 
 新名优先、旧名回退：`DSHBB_HYPER3D_API_KEY` → 回退 `BLENDERMCP_HYPER3D_API_KEY`，其余同理
