@@ -9,6 +9,7 @@ import {
   writeHostEndpoint,
 } from './host/endpoint-registry.js'
 import type { GatewayBinding } from './host/gateway-binding.js'
+import { bindingControlFor } from './host/gateway-binding.js'
 import type { HostContext } from './host/context.js'
 
 export interface LifecycleEndpoint {
@@ -23,9 +24,8 @@ export function registerLifecycle(
   autoStart: boolean,
   endpoint?: LifecycleEndpoint,
 ): void {
-  // The binding is the single construction point: one supervisor + client per
-  // port, shared by the six tools and the lifecycle so they cannot disagree.
-  const supervisor = binding.supervisor
+  // Consumers never hold a stale supervisor: switching replaces the holder
+  // target, so endpoint publishing and disposal always read the current target.
   let disposed = false
   let registeredHostId: string | null = null
   let stopHeartbeat: (() => void) | null = null
@@ -47,6 +47,7 @@ export function registerLifecycle(
 
   const publishEndpoint = (): void => {
     if (!endpoint || disposed) return
+    if (bindingControlFor(binding)?.switching()) return
     try {
       const port = binding.endpoint().port
       const now = Date.now()
@@ -71,6 +72,7 @@ export function registerLifecycle(
       registeredHostId = endpoint.hostId
       const timer = setInterval(() => {
         try {
+          if (bindingControlFor(binding)?.switching()) return
           heartbeatHostEndpoint(endpoint.hostId, {
             sharedHome: endpoint.sharedHome,
             now: () => Date.now(),
@@ -97,12 +99,12 @@ export function registerLifecycle(
     publishEndpoint()
   })()
 
-  // Cordis 逆序释放 effects：先释放工具，最后停 Gateway 并等待子进程退出。
+  // Cordis 逆序释放 effects：先释放工具，最后停当前 binding 的 Gateway 并等待子进程退出。
   ctx.effect(
     () => () => {
       disposed = true
       cleanupEndpoint()
-      return supervisor.stop()
+      return binding.supervisor.stop()
     },
     'dsh-blender-plugin: backend',
   )

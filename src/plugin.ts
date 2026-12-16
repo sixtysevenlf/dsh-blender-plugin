@@ -5,6 +5,7 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
+import path from 'node:path'
 import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
 import { asRecord } from './contracts/dynamic.js'
@@ -12,6 +13,7 @@ import { resolveEffectivePort } from './host/backend/index.js'
 import { gatewayBindingFor } from './host/supervisor-wiring.js'
 import { registerSchemaDiagnostic } from './tools/schema-diagnostic.js'
 import { registerLifecycle } from './plugin-lifecycle.js'
+import { registerPortSwitchContext } from './host/port-switch.js'
 import { registerToolSurface, registerTuiSurface } from './plugin-surfaces.js'
 import {
   configureVirtualGuiPermission,
@@ -221,11 +223,12 @@ export function apply(ctx: HostContext, config: Config): void {
 
   // 防御性读配置：schema 正常时宿主会补默认值，但降级/宿主差异都不该让这里再抛。
   const cfgIn = asRecord(config)
-  const port = resolveEffectivePort({
+  const effectivePort = resolveEffectivePort({
     env: process.env,
     explicitPort: cfgIn.port,
     home: hostProfile.home,
-  }).port
+  })
+  const port = effectivePort.port
   const autoStart = cfgIn.autoStart === undefined ? true : !!cfgIn.autoStart
   // 3.1：virtual-gui 默认不允许；面板会话内开关优先，插件重载回到配置默认。
   configureVirtualGuiPermission(cfgIn.allowVirtualGui === true)
@@ -250,6 +253,13 @@ export function apply(ctx: HostContext, config: Config): void {
       profileLabel: hostProfile.profile || hostProfile.source,
       sharedHome: hostProfile.sharedRoot,
     }
+    registerPortSwitchContext(binding, {
+      hostId: endpointHostId,
+      profileLabel: endpointRegistration.profileLabel,
+      sharedHome: endpointRegistration.sharedHome,
+      profileConfigPath: path.join(hostProfile.home, 'dsh-blender.config.json'),
+      effectivePort,
+    })
   } catch {
     /* discovery registry requires process identity; never block activation on it */
   }

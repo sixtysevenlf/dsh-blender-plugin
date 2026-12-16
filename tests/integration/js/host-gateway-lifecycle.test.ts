@@ -323,6 +323,142 @@ describe('host-owned Gateway lifecycle', () => {
     25000,
   )
 
+  it('restarts from the committed profile port after host crash and rebuilds shared record without sessions', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-committed-port-'))
+    const workDir = path.join(root, 'work')
+    const profileHome = path.join(root, 'profile')
+    const sharedHome = path.join(root, 'shared')
+    fs.mkdirSync(workDir, { recursive: true })
+    fs.mkdirSync(profileHome, { recursive: true })
+    fs.mkdirSync(sharedHome, { recursive: true })
+    const portA = await freePort()
+    let portB = await freePort()
+    while (portB === portA) portB = await freePort()
+    const configFile = path.join(profileHome, 'dsh-blender.config.json')
+    const scriptFile = path.join(root, 'host.mjs')
+    const pidFile = path.join(root, 'host-child.json')
+    const spawnUrl = pathToFileURL(
+      path.resolve(process.cwd(), 'lib', 'host', 'backend', 'spawn.js'),
+    ).href
+    const portUrl = pathToFileURL(
+      path.resolve(process.cwd(), 'lib', 'host', 'backend', 'index.js'),
+    ).href
+    fs.writeFileSync(
+      scriptFile,
+      [
+        "import fs from 'node:fs'",
+        'const [, , pidFile] = process.argv',
+        'const { resolveEffectivePort } = await import(' + JSON.stringify(portUrl) + ')',
+        'const { spawnGatewayChild } = await import(' + JSON.stringify(spawnUrl) + ')',
+        'const resolved = resolveEffectivePort({ env: process.env, home: process.env.DSH_BLENDER_PROFILE_HOME })',
+        'const child = spawnGatewayChild(resolved.port)',
+        'fs.writeFileSync(pidFile, JSON.stringify({ pid: child.pid, port: resolved.port, source: resolved.source }))',
+        'setInterval(() => {}, 1000)',
+      ].join('\n'),
+      'utf8',
+    )
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      DSH_BLENDER_WORKDIR: workDir,
+      DSH_BLENDER_PROFILE_HOME: profileHome,
+      DSH_BLENDER_PROFILE: 'work',
+      DSH_BLENDER_SHARED_HOME: sharedHome,
+    }
+    delete env.DSH_BLENDER_HOME
+    delete env.DSH_BLENDER_GATEWAY_PORT
+    delete env.DSH_BLENDER_HTTP_PORT
+    delete env.DSH_BLENDER_TEST_NO_SPAWN
+    delete env.DSH_HOST_ID
+    delete env.DSH_HOME
+
+    const children: Array<{ host?: ReturnType<typeof spawn>; gatewayPid?: number }> = []
+    const startOnce = async (port: number) => {
+      fs.writeFileSync(configFile, JSON.stringify({ gatewayPort: port }, null, 2) + '\n')
+      try {
+        fs.rmSync(pidFile, { force: true })
+      } catch {
+        /* ignore */
+      }
+      const host = spawn(process.execPath, [scriptFile, pidFile], {
+        env,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      const slot: { host?: ReturnType<typeof spawn>; gatewayPid?: number } = { host }
+      children.push(slot)
+      const health = await waitUntil(async () => {
+        const response = await fetch('http://127.0.0.1:' + String(port) + '/health')
+        if (!response.ok) return null
+        return (await response.json()) as Record<string, any>
+      }, 15000)
+      expect(health?.ok).toBe(true)
+      let info: { pid?: number; port?: number; source?: string } = {}
+      const deadline = Date.now() + 5000
+      while (Date.now() < deadline) {
+        try {
+          info = JSON.parse(fs.readFileSync(pidFile, 'utf8')) as typeof info
+          if (typeof info.pid === 'number') break
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+      }
+      expect(info.port).toBe(port)
+      expect(info.source).toBe('profile_config')
+      slot.gatewayPid = info.pid
+      expect(info.pid).toBeTypeOf('number')
+      expect(info.pid).not.toBe(host.pid)
+      // Shared runtime/owner record is rebuilt and no sessions are synthesized.
+      const records = fs
+        .readdirSync(path.join(sharedHome, 'runtime'))
+        .filter((name) => name.startsWith('host-') && name.endsWith('.json'))
+        .map((name) =>
+          JSON.parse(fs.readFileSync(path.join(sharedHome, 'runtime', name), 'utf8')),
+        )
+      expect(records).toContainEqual(
+        expect.objectContaining({ port, gatewayId: health!.gateway.gatewayId }),
+      )
+      const occupancy = await fetch('http://127.0.0.1:' + String(port) + '/lease', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-dsh-host-id': String(health!.gateway.hostId),
+        },
+        body: JSON.stringify({ action: 'switch_occupancy' }),
+      })
+      const occBody = (await occupancy.json()) as Record<string, any>
+      expect(occBody.ok).toBe(true)
+      expect(occBody.occupancy.sessions).toEqual([])
+      expect(occBody.occupancy.counts).toEqual({ userGui: 0, virtualGui: 0, activePy: 0 })
+      return { host, gatewayPid: info.pid!, health: health! }
+    }
+    try {
+      const first = await startOnce(portA)
+      // Simulate an abrupt host crash: only the host dies; the child must exit on
+      // its parent-death watch, leaving no guard or listener behind.
+      first.host.kill('SIGKILL')
+      expect(await waitForHostExit(first.host, 5000)).toBe(true)
+      expect(await waitForExit(first.gatewayPid, 6000)).toBe(true)
+      expect(await waitForPortBindable(portA, 4000)).toBe(true)
+      // Restart with the new committed profile port value.
+      const second = await startOnce(portB)
+      expect(second.gatewayPid).not.toBe(first.gatewayPid)
+      second.host.kill('SIGKILL')
+      expect(await waitForHostExit(second.host, 5000)).toBe(true)
+      expect(await waitForExit(second.gatewayPid, 6000)).toBe(true)
+      expect(await waitForPortBindable(portB, 4000)).toBe(true)
+    } finally {
+      for (const slot of children) {
+        killPidBestEffort(slot.host?.pid ?? 0)
+        if (slot.gatewayPid !== undefined) killPidBestEffort(slot.gatewayPid)
+      }
+      try {
+        fs.rmSync(root, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+    }
+  }, 45000)
+
   it('propagates the effective port into Gateway runtime config and /doctor', async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-port-'))
     const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-host-gw-home-'))

@@ -37,6 +37,7 @@ function clean(value: string | undefined): string {
 export function gatewayChildEnv(
   env: NodeJS.ProcessEnv = process.env,
   port?: number,
+  extraEnv?: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
   if (port !== undefined) out.DSH_BLENDER_GATEWAY_PORT = String(port)
@@ -52,10 +53,14 @@ export function gatewayChildEnv(
   } else if (!clean(env.DSH_BLENDER_HOME)) {
     delete out.DSH_BLENDER_PROFILE_HOME
   }
+  if (extraEnv) Object.assign(out, extraEnv)
   return out
 }
 
-export function spawnGatewayChild(port: number): ChildProcess {
+export function spawnGatewayChild(
+  port: number,
+  extraEnv?: NodeJS.ProcessEnv,
+): ChildProcess {
   // issue #51（win32 宿主）：三处都必须显式给，不能靠环境继承。
   //   ① ELECTRON_RUN_AS_NODE：host 跑在 Electron 里时 process.execPath 是 **GUI 可执行体**，
   //      不带这个变量会另起一个 GUI 实例（或直接被单实例锁吞掉），而不是 node 子进程；
@@ -65,7 +70,7 @@ export function spawnGatewayChild(port: number): ChildProcess {
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
-    env: gatewayChildEnv(process.env, port),
+    env: gatewayChildEnv(process.env, port, extraEnv),
     stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
     detached: false,
     windowsHide: true,

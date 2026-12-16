@@ -171,7 +171,9 @@ async function startApp(
         }
         app.owner = owner
         ownerRef.current = owner
-        writeGatewayOwner(owner)
+        // A port-switch target starts under a boot guard; the host publishes the
+        // shared endpoint only after it commits the profile config (D13 step 6).
+        if (!process.env.DSH_BLENDER_SWITCH_GUARD_ID) writeGatewayOwner(owner)
         markStarted()
         resolve({ ok: true, port: context.port })
       })

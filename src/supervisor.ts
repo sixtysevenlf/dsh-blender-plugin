@@ -57,13 +57,35 @@ export interface BackendOwnerFailure {
   evidence: { port: number; owner: Record<string, unknown> }
 }
 
+export type SwitchPhase =
+  | 'guarding'
+  | 'stopping_sessions'
+  | 'stopping_old_gateway'
+  | 'starting_new_gateway'
+  | 'committing'
+
+/** D8: a port switch is in progress; callers must fail fast, never hit old/new target. */
+export interface SwitchInProgressFailure {
+  ok: false
+  stage: 'config'
+  code: 'switch_in_progress'
+  root_cause: string
+  fix: string
+  fallback: { kind: 'unavailable'; summary: string }
+  evidence: { phase: SwitchPhase; startedAt: number; targetPort?: number }
+  retryable: true
+}
+
+export type GatewayEnsureFailure = BackendOwnerFailure | SwitchInProgressFailure
+
 export type EnsureResult =
-  { ok: true; adopted: boolean; failure?: null } | { ok: false; failure?: BackendOwnerFailure }
+  | { ok: true; adopted: boolean; failure?: null }
+  | { ok: false; failure?: GatewayEnsureFailure }
 
 export interface HostSupervisor {
   ensureReady(): Promise<EnsureResult>
   endpoint(): { port: number; baseUrl: string }
-  lastFailure(): BackendOwnerFailure | null
+  lastFailure(): GatewayEnsureFailure | null
   stop(): Promise<void>
 }
 
@@ -87,7 +109,7 @@ interface SupervisorState {
   tick: Promise<void> | null
   stopping: Promise<void> | null
   probeMisses: number
-  lastFailure: BackendOwnerFailure | null
+  lastFailure: GatewayEnsureFailure | null
 }
 
 function alive(child: GatewayChild | null): boolean {
@@ -292,7 +314,7 @@ function adoptGateway(state: SupervisorState): EnsureResult {
   return { ok: true, adopted: true }
 }
 
-function failEnsure(state: SupervisorState, failure?: BackendOwnerFailure): EnsureResult {
+function failEnsure(state: SupervisorState, failure?: GatewayEnsureFailure): EnsureResult {
   state.lastFailure = failure ?? null
   return failure ? { ok: false, failure } : { ok: false }
 }

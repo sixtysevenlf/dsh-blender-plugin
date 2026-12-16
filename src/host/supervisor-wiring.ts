@@ -21,6 +21,7 @@ import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
 export function productionDeps(
   port: number,
   getClient: () => GatewayClient | null = () => null,
+  bootGuard?: { id: string; startedAt: number } | null,
 ): SupervisorDeps {
   return {
     port,
@@ -30,7 +31,13 @@ export function productionDeps(
       if (process.env.DSH_BLENDER_TEST_NO_SPAWN === '1') {
         throw new Error('Gateway spawn disabled by DSH_BLENDER_TEST_NO_SPAWN')
       }
-      return spawnGatewayChild(target) as unknown as GatewayChild
+      const extra = bootGuard
+        ? {
+            DSH_BLENDER_SWITCH_GUARD_ID: bootGuard.id,
+            DSH_BLENDER_SWITCH_STARTED_AT: String(bootGuard.startedAt),
+          }
+        : undefined
+      return spawnGatewayChild(target, extra) as unknown as GatewayChild
     },
     probePort: probePortListener,
     healthProbe: (signal) => getClient()?.health(signal) ?? Promise.resolve(null),
@@ -40,6 +47,43 @@ export function productionDeps(
     setTimeout: (handler, ms) => setTimeout(handler, ms),
     clearTimeout: (timer) => clearTimeout(timer),
   }
+}
+
+/** Build a raw switch/restore target without registering it in the maps yet. */
+export function createSwitchTargetSupervisor(
+  port: number,
+  bootGuard: { id: string; startedAt: number } | null = null,
+): { supervisor: HostSupervisor; client: GatewayClient } {
+  let client: GatewayClient | null = null
+  const supervisor = createSupervisor(productionDeps(port, () => client, bootGuard))
+  client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
+  return { supervisor, client }
+}
+
+/** Publish a successfully switched/restored target into the per-port maps. */
+export function registerSwitchedTarget(
+  oldPort: number,
+  newPort: number,
+  binding: GatewayBinding,
+  target: { supervisor: HostSupervisor; client: GatewayClient },
+): void {
+  for (const [port, current] of Array.from(supervisors.entries())) {
+    if (port === oldPort && current !== target.supervisor) supervisors.delete(port)
+  }
+  for (const [port, current] of Array.from(bindings.entries())) {
+    if (port === oldPort && current !== binding) bindings.delete(port)
+  }
+  for (const [port, current] of Array.from(clients.entries())) {
+    if (port === oldPort && current !== target.client) clients.delete(port)
+  }
+  if (newPort !== oldPort) {
+    supervisors.delete(newPort)
+    bindings.delete(newPort)
+    clients.delete(newPort)
+  }
+  supervisors.set(newPort, target.supervisor)
+  bindings.set(newPort, binding)
+  clients.set(newPort, target.client)
 }
 
 const supervisors = new Map<number, HostSupervisor>()

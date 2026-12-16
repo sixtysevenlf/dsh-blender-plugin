@@ -371,6 +371,87 @@ export function heartbeatHostEndpoint(
   return updateHostEndpoint(hostId, { heartbeatAt: (options.now ?? Date.now)() }, options)
 }
 
+/** Raw snapshot of this host's endpoint file, without TTL/aliveness cleanup. */
+export interface HostEndpointSnapshot {
+  existed: boolean
+  bytes: Buffer | null
+}
+
+export function snapshotHostEndpoint(
+  hostId: string,
+  options: EndpointRegistryOptions = {},
+): HostEndpointSnapshot {
+  const safe = normalizeHostId(hostId)
+  if (!safe) return { existed: false, bytes: null }
+  const file = endpointRegistryPath(safe, options)
+  try {
+    return { existed: true, bytes: fs.readFileSync(file) }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { existed: false, bytes: null }
+    }
+    throw error
+  }
+}
+
+/** Restore a raw snapshot atomically; returns true when the file matches it. */
+export function restoreHostEndpointSnapshot(
+  hostId: string,
+  snapshot: HostEndpointSnapshot,
+  options: EndpointRegistryOptions = {},
+): boolean {
+  const safe = normalizeHostId(hostId)
+  if (!safe) return !snapshot.existed
+  const file = endpointRegistryPath(safe, options)
+  try {
+    if (!snapshot.existed || snapshot.bytes === null) {
+      fs.unlinkSync(file)
+      return true
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+    const tmp =
+      file +
+      '.restore-' +
+      String(process.pid) +
+      '-' +
+      String((options.now ?? Date.now)()) +
+      '-' +
+      Math.random().toString(16).slice(2)
+    let fd: number | null = null
+    try {
+      fd = fs.openSync(tmp, 'wx', 0o600)
+      fs.writeFileSync(fd, snapshot.bytes)
+      fs.fsyncSync(fd)
+      fs.closeSync(fd)
+      fd = null
+      fs.renameSync(tmp, file)
+      try {
+        fs.chmodSync(file, 0o600)
+      } catch {
+        /* best effort */
+      }
+    } catch (error) {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd)
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        fs.unlinkSync(tmp)
+      } catch {
+        /* ignore */
+      }
+      throw error
+    }
+    const current = fs.readFileSync(file)
+    return current.equals(snapshot.bytes)
+  } catch {
+    return false
+  }
+}
+
 /** Delete this host's own record; returns true when a file was removed. */
 export function removeHostEndpoint(hostId: string, options: EndpointRegistryOptions = {}): boolean {
   const safe = normalizeHostId(hostId)
