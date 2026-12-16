@@ -136,6 +136,11 @@ export class VirtualGuiLifecycle {
     this.selectProvider = selectProvider
   }
 
+  /** Read-only count of in-flight starts reserved before a session becomes ready. */
+  startingCount(): number {
+    return this.pending.size
+  }
+
   async start(
     caller: CallerIdentity,
     opts: VirtualGuiStartOptions = {},
@@ -250,7 +255,23 @@ export class VirtualGuiLifecycle {
       session.provider && session.display
         ? await this.dispose(session.display, session.provider)
         : null
-    if (error) return providerFailure(error)
+    if (error) {
+      const failure = providerFailure(error)
+      if (failure.code === 'provider_start_failed') {
+        return availabilityFailure({
+          stage: 'session',
+          code: 'provider_stop_failed',
+          rootCause: error instanceof Error ? error.message : String(error),
+          fix: 'inspect the display/helper process tree and stop it before retrying',
+          fallback: {
+            kind: 'unavailable',
+            summary: 'virtual-gui cleanup failed; the provider may still be running',
+          },
+          evidence: {},
+        })
+      }
+      return failure
+    }
     session.display = null
     session.provider = null
     session.status = 'stopped'

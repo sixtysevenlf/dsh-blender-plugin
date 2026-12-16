@@ -119,6 +119,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
       jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
     },
   )
+  const bootGuardStartedAt = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
   const sessions = new SessionRegistry(
     () =>
       (gatewayInstances(addonClient) || []).map((x) => ({
@@ -127,7 +128,15 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
         ready: x.ready,
         project: x.project,
       })),
-    { config: runtime.config, supervisor },
+    {
+      config: runtime.config,
+      supervisor,
+      bootGuardId: process.env.DSH_BLENDER_SWITCH_GUARD_ID,
+      bootGuardStartedAt:
+        Number.isFinite(bootGuardStartedAt) && bootGuardStartedAt > 0
+          ? bootGuardStartedAt
+          : undefined,
+    },
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null

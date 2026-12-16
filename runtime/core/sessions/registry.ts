@@ -46,6 +46,7 @@ import {
 } from './visibility.js'
 import { VirtualGuiLifecycle, waitForAddonInstance } from './virtual-gui.js'
 import type { ProviderSelector } from './virtual-gui.js'
+import { SessionSwitchController } from './switch.js'
 import type {
   CallerIdentity,
   InstanceRef,
@@ -66,6 +67,12 @@ export interface SessionRegistryOptions {
   limits?: () => VirtualGuiLimits
   /** App-owned process boundary for real display providers. */
   supervisor?: import('../../capabilities/process-supervisor.js').ProcessSupervisor
+  /** D13 occupancy liveness probe budget; tests may shorten it. */
+  switchProbeTimeoutMs?: number
+  /** D13 boot guard installed before the Gateway starts listening. */
+  bootGuardId?: string
+  bootGuardStartedAt?: number
+  now?: () => number
 }
 export class SessionRegistry {
   private sessions = new Map<string, SessionRecord>()
@@ -96,12 +103,34 @@ export class SessionRegistry {
             supervisor: opts.supervisor,
           }).provider),
     )
+    const envStarted = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
+    const envBoot = process.env.DSH_BLENDER_SWITCH_GUARD_ID
+    this.switchController = new SessionSwitchController(
+      {
+        sessions: this.sessions,
+        lifecycle: this.lifecycle,
+        instances: () => this.listInstances(),
+        releaseSession: (session) => this.releaseSession(session),
+        removeSession: (sessionId) => this.removeSession(sessionId),
+        startingCount: () => this.lifecycle.startingCount(),
+        now: opts.now ?? Date.now,
+      },
+      {
+        bootGuardId: opts.bootGuardId ?? envBoot,
+        bootGuardStartedAt:
+          opts.bootGuardStartedAt ??
+          (Number.isFinite(envStarted) && envStarted > 0 ? envStarted : undefined),
+        probeTimeoutMs: opts.switchProbeTimeoutMs,
+        now: opts.now,
+      },
+    )
   }
   private listInstances: () => InstanceRef[]
   private readonly displayFn: () => DisplayCapabilities
   private readonly limitsFn: () => VirtualGuiLimits
   private readonly waitForInstanceFn: (instanceId: string, timeoutMs: number) => Promise<boolean>
   private readonly lifecycle: VirtualGuiLifecycle
+  readonly switchController: SessionSwitchController
   display = (): DisplayCapabilities => this.displayFn()
   bindPresence(next: PresencePublisher | null): void {
     this.presencePublisher = next
@@ -235,6 +264,8 @@ export class SessionRegistry {
     c: CallerIdentity,
     opts: { instanceId?: string; kind?: SessionKind } = {},
   ): SessionResult<{ session: Record<string, unknown> }> {
+    const guard = this.switchController.guardFailure()
+    if (guard) return guard
     if (opts.kind && opts.kind !== 'user-gui') {
       return fail(
         'invalid_params',
@@ -314,6 +345,10 @@ export class SessionRegistry {
     return virtualGuiCountOf(this.sessions)
   }
 
+  startingVirtualGuiCount(): number {
+    return this.lifecycle.startingCount()
+  }
+
   addSession(session: SessionRecord): void {
     this.sessions.set(session.id, session)
   }
@@ -363,6 +398,8 @@ export class SessionRegistry {
     c: CallerIdentity,
     opts: { kind?: SessionKind } = {},
   ): Promise<SessionResult<{ session: Record<string, unknown> }>> {
+    const guard = this.switchController.guardFailure()
+    if (guard) return guard
     this.prune()
     return this.lifecycle.start(c, opts)
   }
@@ -474,6 +511,8 @@ export class SessionRegistry {
     scopes: unknown,
     opts: { py?: boolean; pyLock?: boolean; waitMs?: number } = {},
   ): SessionResult<{ sessionId: string; mode: 'main' | 'grant'; grantId?: string }> {
+    const guard = this.switchController.guardFailure()
+    if (guard) return guard
     this.prune()
     const session = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
     if (!session) {
@@ -545,11 +584,16 @@ export class SessionRegistry {
     sessionId?: string,
     waitMs = 0,
   ): Promise<SessionResult<{ sessionId: string }>> {
+    const early = this.switchController.guardFailure()
+    if (early) return early
     const r = await waitForPyLock(
       () => this.authorizeWrite(c, sessionId, [{ kind: 'exclusive' }], { py: true }),
       waitMs,
     )
     if (!('sessionId' in r)) return r
+    // Recheck in the same critical section after the wait before setting activePy.
+    const late = this.switchController.guardFailure()
+    if (late) return late
     const session = this.sessions.get(r.sessionId)
     if (!session)
       return fail('session_not_found', 'session', 'the session disappeared', 're-attach', {})

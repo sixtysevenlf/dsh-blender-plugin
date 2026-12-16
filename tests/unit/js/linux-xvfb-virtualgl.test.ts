@@ -38,6 +38,13 @@ class FakeChild extends EventEmitter {
   }
 }
 
+class HungChild extends FakeChild {
+  override kill(): boolean {
+    this.killed = true
+    return true
+  }
+}
+
 interface SpawnCall {
   command: string
   args: readonly string[]
@@ -248,6 +255,21 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
       new Promise((resolve) => setTimeout(() => resolve('timeout'), 200)),
     ])
     expect(outcome).toBe('done')
+  })
+
+  it('fails with a structured error when display children cannot be confirmed stopped', async () => {
+    const xvfb = new HungChild(4190)
+    const blender = new HungChild(4191)
+    const { provider } = providerWith([xvfb, blender], {
+      signalGroup: () => {},
+      stopTimeoutMs: 20,
+    })
+    const instance = await provider.start({ sessionId: 's1' })
+    await expect(provider.stop(instance)).rejects.toMatchObject({
+      name: 'DisplayProviderError',
+      code: 'provider_stop_failed',
+    })
+    expect((await provider.health(instance)).ok).toBe(true)
   })
 
   it('stops both children and reports the handle as unowned afterwards', async () => {

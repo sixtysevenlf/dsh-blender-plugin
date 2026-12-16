@@ -100,6 +100,20 @@
       "fix": "enable the command in the addon settings or use a supported read-only command"
     },
     {
+      "code": "confirmation_required",
+      "stage": "config",
+      "http": 409,
+      "retryable": false,
+      "fix": "resend the port switch request with confirm:true and the same occupancy revision"
+    },
+    {
+      "code": "confirmation_stale",
+      "stage": "config",
+      "http": 409,
+      "retryable": true,
+      "fix": "refresh the occupancy snapshot and confirm the current revision"
+    },
+    {
       "code": "connection_closed",
       "stage": "transport",
       "http": 503,
@@ -112,6 +126,13 @@
       "http": 503,
       "retryable": false,
       "fix": "enable the feature in the Gateway configuration and restart it"
+    },
+    {
+      "code": "forbidden",
+      "stage": "config",
+      "http": 403,
+      "retryable": false,
+      "fix": "call the host RPC or host-scoped switch action as the owner host with no caller headers"
     },
     {
       "code": "GATEWAY_IN_USE",
@@ -462,6 +483,27 @@
       "http": 500,
       "retryable": false,
       "fix": "fix the settings payload against protocol.json#settings.schema"
+    },
+    {
+      "code": "switch_blocked",
+      "stage": "config",
+      "http": 409,
+      "retryable": false,
+      "fix": "wait for starting virtual-gui or active Python work to finish, then retry the switch"
+    },
+    {
+      "code": "switch_failed",
+      "stage": "config",
+      "http": 500,
+      "retryable": true,
+      "fix": "read the failedStage and recovery fields, restore the old Gateway when possible, then retry"
+    },
+    {
+      "code": "switch_in_progress",
+      "stage": "config",
+      "http": 409,
+      "retryable": true,
+      "fix": "wait for the active port switch to finish, then retry"
     },
     {
       "code": "unknown_command",

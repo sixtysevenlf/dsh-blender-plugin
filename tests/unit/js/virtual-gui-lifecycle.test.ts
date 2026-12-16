@@ -94,11 +94,13 @@ describe('virtual-gui lifecycle', () => {
     const pending = startWithConsent(reg)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(reg.listFor(MAIN)).toEqual([])
+    expect(reg.startingVirtualGuiCount()).toBe(1)
     expect(started).toHaveLength(1)
     expect(started[0].instanceId).toMatch(/^vgui-/)
     gate.release?.(true)
     const result = await pending
     expect(result.ok).toBe(true)
+    expect(reg.startingVirtualGuiCount()).toBe(0)
     if (!result.ok) return
     expect(result.session.status).toBe('ready')
     expect(result.session.kind).toBe('virtual-gui')

@@ -3,7 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json } from './response.js'
 import { errorDetail } from '../core/json.js'
-import { callerFromRequest } from './caller.js'
+import { callerFromRequest, callerHeaderSnapshot } from './caller.js'
 import { createContext } from './context.js'
 import { legacyEnvelope } from './legacy-envelope.js'
 import { BodyTooLarge, payloadOf, readRequestBody } from './middleware.js'
@@ -67,6 +67,7 @@ export function createRouter(deps: RouterDeps) {
       const ctx = createContext(req, res, {
         id: seq,
         caller: callerFromRequest(req),
+        headerSnapshot: callerHeaderSnapshot(req),
         route: spec,
         body,
         payload,

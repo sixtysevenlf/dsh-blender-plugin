@@ -29,6 +29,13 @@ class FakeChild extends EventEmitter {
   }
 }
 
+class HungChild extends FakeChild {
+  override kill(): boolean {
+    this.killed = true
+    return true
+  }
+}
+
 interface SpawnCall {
   command: string
   args: readonly string[]
@@ -228,6 +235,40 @@ describe('WinHiddenDesktopProvider stop and health', () => {
     await expect(provider.stop(instance)).resolves.toBeUndefined()
     expect((await provider.health(instance)).ok).toBe(false)
     expect(provider.output(instance)).toBeNull()
+  })
+
+  it('fails with a structured error when the helper cannot be confirmed stopped', async () => {
+    const child = new HungChild()
+    const calls: SpawnCall[] = []
+    const supervisor = {
+      start: () => ({
+        pid: child.pid,
+        done: new Promise(() => {}),
+        cancel: async () => {},
+        spawnFailure: Promise.resolve(null),
+        child: child as unknown as ChildProcess,
+      }),
+      reapOrphans: async () => 0,
+      dispose: async () => {},
+    }
+    const provider = new WinHiddenDesktopProvider({
+      config: testConfig(),
+      helperPath: tempFile('dsh-blender-hidden-desktop.exe'),
+      blenderExe: tempFile('blender.exe'),
+      spawnImpl: fakeSpawn(child as unknown as FakeChild, calls),
+      supervisor: supervisor as never,
+      readyTimeoutMs: 500,
+      stopTimeoutMs: 30,
+    })
+    const started = provider.start({ sessionId: 's1' })
+    await nextTick()
+    child.stdout.write(readyLine() + '\n')
+    const instance = await started
+    await expect(provider.stop(instance)).rejects.toMatchObject({
+      name: 'DisplayProviderError',
+      code: 'provider_stop_failed',
+    })
+    expect((await provider.health(instance)).ok).toBe(true)
   })
 
   it('reports a helper that exits after ready as unhealthy', async () => {

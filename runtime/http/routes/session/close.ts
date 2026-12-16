@@ -2,12 +2,40 @@
 import type { HttpRouteDeps } from '../deps.js'
 import type { RequestContext } from '../../context.js'
 import { dispatchSessionAction } from './api.js'
+import { dispatchHostSwitchAction, isHostSwitchAction } from '../../../core/sessions/switch.js'
+import { gatewayHostId } from '../../../gateway/owner.js'
 
 export function createLeaseHandler(E: HttpRouteDeps) {
   const { leaseAcquire, leaseView, releaseStaleLease, sessionRegistry } = E
   return async function lease(ctx: RequestContext): Promise<void> {
     const payload = ctx.payload
     if (typeof payload.action === 'string' && payload.action) {
+      // D13: host-scoped switch actions branch before the normal caller gate.
+      if (isHostSwitchAction(payload.action)) {
+        const owner = (
+          typeof E.gatewayOwner === 'function'
+            ? (E.gatewayOwner as () => { hostId?: string } | null)()
+            : null
+        )?.hostId
+        const ownerHostId = owner || gatewayHostId()
+        const result = await dispatchHostSwitchAction(
+          sessionRegistry.switchController,
+          payload.action,
+          payload,
+          {
+            ownerHostId,
+            headers: ctx.headerSnapshot ?? {
+              hostId: '',
+              hostIdPresent: false,
+              sessionIdPresent: false,
+              agentIdPresent: false,
+              agentRolePresent: false,
+            },
+          },
+        )
+        ctx.json(result.status, result.body)
+        return
+      }
       const result = await dispatchSessionAction(
         sessionRegistry,
         ctx.caller,
