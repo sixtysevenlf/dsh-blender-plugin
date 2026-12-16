@@ -95,7 +95,8 @@ describe('web entry', () => {
     expect(h.slots.map((entry) => entry.name)).toEqual([
       'conversation.input.dock',
       'sidebar.right.pane.tab',
-      'plugins.item',
+      'plugins.row.config',
+      'settings.section',
     ])
     expect(h.effects.map((entry) => entry.label)).toEqual([
       'dsh-blender-plugin: presence right tab type',
@@ -181,8 +182,18 @@ describe('web entry', () => {
     h.slots[1].fn()
     expect(h.registrations[1].options).toMatchObject({ name: 'sidebar.right.pane.tab' })
     h.slots[2].fn()
-    expect(h.registrations[2].options).toMatchObject({ name: 'plugins.item', id: 'blender' })
-    expect((h.registrations[2].options.label as () => string)()).toBe('Blender')
+    expect(h.registrations[2].options).toMatchObject({
+      name: 'plugins.row.config',
+      key: 'dsh-blender-plugin#dsh-blender-plugin',
+    })
+    h.slots[3].fn()
+    expect(h.registrations[3].options).toMatchObject({
+      name: 'settings.section',
+      id: 'blender',
+      order: 60,
+    })
+    expect((h.registrations[3].options.label as () => string)()).toBe('Blender')
+    expect(h.registrations.some((entry) => entry.options.name === 'plugins.item')).toBe(false)
 
     const commands: Array<Record<string, unknown>> = []
     h.injections[2]?.fn(
