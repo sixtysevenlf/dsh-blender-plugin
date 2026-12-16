@@ -216,4 +216,122 @@ describe('shared endpoint registry', () => {
       ['host-a'],
     )
   })
+
+  it('snapshots and restores endpoint records without leaving temp files', async () => {
+    const shared = path.join(tmp(), 'shared')
+    const env = { DSH_BLENDER_SHARED_HOME: shared } as NodeJS.ProcessEnv
+    const registry = await loadRegistry()
+    expect(registry).not.toBeNull()
+    const now = 1_700_000_000_000
+    const dir = path.join(shared, 'runtime')
+    const file = path.join(dir, fileName('host-a'))
+
+    expect(registry.snapshotHostEndpoint('host-a', { env })).toEqual({
+      existed: false,
+      bytes: null,
+    })
+    expect(registry.snapshotHostEndpoint('', { env })).toEqual({ existed: false, bytes: null })
+    expect(registry.restoreHostEndpointSnapshot('', { existed: false, bytes: null }, { env })).toBe(
+      true,
+    )
+    expect(
+      registry.restoreHostEndpointSnapshot('', { existed: true, bytes: Buffer.from('x') }, { env }),
+    ).toBe(false)
+
+    registry.writeHostEndpoint(
+      { ...record('host-a', { startedAt: now - 1000, heartbeatAt: now }) },
+      { env, now: () => now },
+    )
+    const snap = registry.snapshotHostEndpoint('host-a', { env })
+    expect(snap.existed).toBe(true)
+    expect(snap.bytes).toBeInstanceOf(Buffer)
+    fs.writeFileSync(file, 'changed')
+    expect(registry.restoreHostEndpointSnapshot('host-a', snap, { env })).toBe(true)
+    expect(fs.readFileSync(file)).toEqual(snap.bytes)
+    expect(fs.readdirSync(dir).filter((name) => name.includes('.restore'))).toEqual([])
+
+    const empty = registry.snapshotHostEndpoint('host-b', { env })
+    registry.writeHostEndpoint(
+      { ...record('host-b', { startedAt: now - 1000, heartbeatAt: now }) },
+      { env, now: () => now },
+    )
+    expect(registry.restoreHostEndpointSnapshot('host-b', empty, { env })).toBe(true)
+    expect(fs.existsSync(path.join(dir, fileName('host-b')))).toBe(false)
+    expect(
+      registry.restoreHostEndpointSnapshot(
+        'host-b',
+        { existed: true, bytes: Buffer.from('raw-record\n') },
+        { env },
+      ),
+    ).toBe(true)
+    expect(fs.readFileSync(path.join(dir, fileName('host-b')), 'utf8')).toBe('raw-record\n')
+    expect(
+      registry.restoreHostEndpointSnapshot('host-b', { existed: true, bytes: null }, { env }),
+    ).toBe(true)
+    expect(fs.existsSync(path.join(dir, fileName('host-b')))).toBe(false)
+
+    const blocked = registry.endpointRegistryPath('host-c', { env })
+    fs.mkdirSync(blocked, { recursive: true })
+    expect(() => registry.snapshotHostEndpoint('host-c', { env })).toThrow()
+  })
+
+  it('rejects mismatched owners, wrong basenames and dead-owner records', async () => {
+    const shared = path.join(tmp(), 'shared')
+    const env = { DSH_BLENDER_SHARED_HOME: shared } as NodeJS.ProcessEnv
+    const registry = await loadRegistry()
+    expect(registry).not.toBeNull()
+    const now = 1_700_000_000_000
+    const dir = path.join(shared, 'runtime')
+    fs.mkdirSync(dir, { recursive: true })
+
+    fs.writeFileSync(
+      path.join(dir, fileName('host-a')),
+      JSON.stringify(record('host-b', { heartbeatAt: now })),
+    )
+    expect(registry.readEndpointByHostId('host-a', { env, now: () => now })).toBeNull()
+    expect(fs.existsSync(path.join(dir, fileName('host-a')))).toBe(false)
+
+    fs.writeFileSync(
+      path.join(dir, fileName('host-dead')),
+      JSON.stringify(record('host-dead', { pid: 2147483647, heartbeatAt: now })),
+    )
+    expect(registry.readEndpointByHostId('host-dead', { env, now: () => now })).toBeNull()
+    expect(fs.existsSync(path.join(dir, fileName('host-dead')))).toBe(false)
+
+    fs.writeFileSync(
+      path.join(dir, fileName('host-b')),
+      JSON.stringify(record('host-a', { heartbeatAt: now })),
+    )
+    expect(registry.listActiveEndpoints({ env, now: () => now })).toEqual([])
+    expect(fs.existsSync(path.join(dir, fileName('host-b')))).toBe(false)
+  })
+
+  it('rejects invalid inputs and handles missing directories and restore failures', async () => {
+    const shared = path.join(tmp(), 'shared')
+    const env = { DSH_BLENDER_SHARED_HOME: shared } as NodeJS.ProcessEnv
+    const registry = await loadRegistry()
+    expect(registry).not.toBeNull()
+
+    expect(() =>
+      registry.writeHostEndpoint({ ...record('host-a'), schemaVersion: 2 }, { env }),
+    ).toThrow(/invalid endpoint schemaVersion/)
+    expect(() =>
+      registry.writeHostEndpoint({ ...record('host-a'), hostId: '   ' }, { env }),
+    ).toThrow(/invalid endpoint hostId/)
+    expect(() => registry.writeHostEndpoint(record('host-a', { port: 0 }), { env })).toThrow(
+      /invalid endpoint record/,
+    )
+    expect(registry.listActiveEndpoints({ sharedHome: path.join(tmp(), 'missing') })).toEqual([])
+    expect(registry.removeHostEndpoint('missing-host', { env })).toBe(false)
+
+    const blocker = path.join(tmp(), 'blocker')
+    fs.writeFileSync(blocker, 'x')
+    expect(
+      registry.restoreHostEndpointSnapshot(
+        'host-a',
+        { existed: true, bytes: Buffer.from('x') },
+        { sharedHome: blocker },
+      ),
+    ).toBe(false)
+  })
 })

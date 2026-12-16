@@ -263,6 +263,94 @@ describe('legacy config migration', () => {
     })
     expect(legacy).toMatchObject({ status: 'not_applicable', retryable: false })
   })
+
+  it('ignores invalid legacy option shapes and reports invalid config/marker states', async () => {
+    const migration = await loadMigration()
+    expect(migration).toBeTruthy()
+    const f = fixture()
+    fs.writeFileSync(
+      f.legacyUser,
+      JSON.stringify({
+        blenderExe: '   ',
+        leaseTtlMs: 0,
+        features: {
+          dnn: 'yes',
+          virtualGui: '',
+          virtualGuiMax: 0,
+          extra: true,
+        },
+        cache: {
+          other: true,
+          render: { maxEntries: 0, maxBytes: 1, ttlDays: 99, extra: true },
+        },
+        vision: {
+          python: 7,
+          venv: 'relative/venv',
+          model: 'bad model!',
+          extra: true,
+          dnn: { backend: 'opencv', device: 'auto', extra: true },
+        },
+      }),
+    )
+    fs.writeFileSync(
+      f.legacyShared,
+      JSON.stringify({ features: 'bad', vision: { dnn: { device: 'auto' } } }),
+    )
+    const migrated = migration.migrateLegacyConfig(f.options)
+    expect(migrated).toMatchObject({ ok: true, status: 'migrated' })
+    expect(
+      JSON.parse(fs.readFileSync(path.join(f.home, 'dsh-blender.config.json'), 'utf8')),
+    ).toEqual({ vision: { dnn: { device: 'auto' } } })
+    expect(migrated.marker.ignoredKeys).toEqual(
+      expect.arrayContaining([
+        'blenderExe',
+        'leaseTtlMs',
+        'features.dnn',
+        'features.virtualGui',
+        'features.virtualGuiMax',
+        'features.extra',
+        'cache.other',
+        'cache.render.maxEntries',
+        'cache.render.maxBytes',
+        'cache.render.ttlDays',
+        'cache.render.extra',
+        'vision.python',
+        'vision.venv',
+        'vision.model',
+        'vision.extra',
+        'vision.dnn.device',
+        'vision.dnn.extra',
+        'features',
+      ]),
+    )
+
+    const profileInvalid = fixture()
+    fs.writeFileSync(path.join(profileInvalid.home, 'dsh-blender.config.json'), '[]')
+    expect(migration.migrateLegacyConfig(profileInvalid.options)).toMatchObject({
+      ok: false,
+      status: 'retryable',
+      error: { code: 'profile_config_invalid' },
+    })
+
+    const legacyInvalid = fixture()
+    fs.writeFileSync(legacyInvalid.legacyUser, '[]')
+    expect(migration.migrateLegacyConfig(legacyInvalid.options)).toMatchObject({
+      ok: false,
+      status: 'retryable',
+      error: { code: 'legacy_config_invalid' },
+    })
+
+    const markerInvalid = fixture()
+    fs.writeFileSync(
+      path.join(markerInvalid.home, '.dsh-blender-config-migration.json'),
+      '{broken json',
+    )
+    expect(migration.migrateLegacyConfig(markerInvalid.options)).toMatchObject({
+      ok: true,
+      status: 'already_migrated',
+      marker: null,
+    })
+  })
 })
 
 describe('profile mode disables legacy queue/jobs copying', () => {
