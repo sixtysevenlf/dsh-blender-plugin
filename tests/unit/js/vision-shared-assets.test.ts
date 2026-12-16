@@ -270,12 +270,10 @@ describe('shared manifest, labels and install.lock', () => {
       expect(yml.match(new RegExp('^' + id + ':', 'gm'))).toHaveLength(1)
     }
     expect(fs.existsSync(installLockPath(shared))).toBe(false)
-    expect(runtimeModels.listConfiguredModelIds(profile, shared)).toEqual([
-      'existing',
-      'yolov5n',
-      'yolov5s',
-      'yolov5m',
-    ])
+    // The lock serializes read-modify-write; concurrent waiters may append in any order.
+    expect(runtimeModels.listConfiguredModelIds(profile, shared).sort()).toEqual(
+      ['existing', 'yolov5n', 'yolov5s', 'yolov5m'].sort(),
+    )
   })
 
   it('writes labels and manifest atomically and never overwrites existing labels', async () => {
