@@ -16,6 +16,7 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 selection = importlib.import_module("blender.addon.dsh_blender_bridge.commands.selection")
+config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
 
 
 class _Collections(dict):
@@ -181,9 +182,10 @@ class _Response:
         return self._body
 
 
-def _install_post(response=None, raise_error=None):
-    original = (selection.requests, selection.dshbb_backend_url)
+def _install_post(response=None, raise_error=None, base=None):
+    original = (selection.requests, getattr(selection, "gateway_http_url", None))
     state = SimpleNamespace(calls=[])
+    resolved_base = base or ("http://127.0.0.1:%d" % config.GATEWAY_DEFAULT_PORT)
 
     def _post(url, json=None, timeout=None):
         state.calls.append({"url": url, "json": json, "timeout": timeout})
@@ -192,12 +194,19 @@ def _install_post(response=None, raise_error=None):
         return response
 
     selection.requests = SimpleNamespace(post=_post)
-    selection.dshbb_backend_url = lambda: "http://127.0.0.1:39877"
+    selection.gateway_http_url = lambda: resolved_base
     return state, original
 
 
 def _restore(original):
-    selection.requests, selection.dshbb_backend_url = original
+    selection.requests = original[0]
+    if original[1] is None:
+        try:
+            delattr(selection, "gateway_http_url")
+        except AttributeError:
+            pass
+    else:
+        selection.gateway_http_url = original[1]
 
 
 def test_post_selection_payload_success():
@@ -211,7 +220,8 @@ def test_post_selection_payload_success():
     assert result["status_code"] == 200
     assert result["seq"] == 4
     assert result["received_at"] == 123
-    assert state.calls[0]["url"] == "http://127.0.0.1:39877/host/selection"
+    assert state.calls[0]["url"] == ("http://127.0.0.1:%d/host/selection"
+                                     % config.GATEWAY_DEFAULT_PORT)
     assert state.calls[0]["timeout"] == 1.5
 
 
@@ -242,7 +252,32 @@ def test_post_selection_payload_never_raises_on_connection_errors():
         _restore(original)
     assert result["ok"] is False
     assert "refused" in result["error"]
-    assert "127.0.0.1:39877" in result["hint"]
+    assert ("127.0.0.1:%d" % config.GATEWAY_DEFAULT_PORT) in result["hint"]
+    assert "DSHBB_GATEWAY_PORT" in result["hint"]
+    assert "DSH_BLENDER_BACKEND_URL" not in result["hint"]
+    assert "dshbb_backend_url" not in result["hint"]
+
+
+def test_selection_http_uses_resolved_endpoint_from_env(monkeypatch):
+    assert not hasattr(selection, "dshbb_backend_url")
+    assert callable(getattr(selection, "gateway_http_url", None))
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    calls = {}
+
+    def boom(url, json=None, timeout=None):
+        calls["url"] = url
+        raise ConnectionError("refused")
+
+    monkeypatch.setattr(selection.requests, "post", boom)
+    assert config.gateway_url() == "ws://127.0.0.1:41234/addon"
+    result = selection._post_selection_payload({})
+    assert calls["url"] == "http://127.0.0.1:41234/host/selection"
+    assert result["ok"] is False
+    assert "127.0.0.1:41234" in result["hint"]
+    assert "DSHBB_GATEWAY_PORT" in result["hint"]
+    assert "DSH_BLENDER_BACKEND_URL" not in result["hint"]
+    assert "dshbb_backend_url" not in result["hint"]
 
 
 def test_send_collection_to_dsh_reports_missing_target():
@@ -255,7 +290,8 @@ def test_send_collection_to_dsh_reports_missing_target():
 
 def test_record_selection_send_tracks_the_last_result():
     result = selection.record_selection_send({
-        "ok": True, "seq": 7, "backend_url": "http://127.0.0.1:39877",
+        "ok": True, "seq": 7,
+        "backend_url": "http://127.0.0.1:%d" % config.GATEWAY_DEFAULT_PORT,
         "payload": {"selection": {"kind": "collection", "count": 3,
                                   "collection": "SetA"}},
     })

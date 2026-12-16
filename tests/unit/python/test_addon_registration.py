@@ -74,9 +74,11 @@ def test_register_unregister_round_trip_leaves_no_residue():
                          bpy.app.handlers.redo_post, bpy.app.handlers.depsgraph_update_post):
         handler_list[:] = []
     try:
+        assert not hasattr(bpy.context.scene, "dshbb_backend_url")
         registration.register()
         assert bpy.utils.registered, "register() did not register any classes"
         assert bpy.types.Scene.dshbb_ai_paused is not None
+        assert not hasattr(bpy.types.Scene, "dshbb_backend_url")
         assert bpy.app.timers._registered
 
         registration.unregister()
@@ -84,7 +86,8 @@ def test_register_unregister_round_trip_leaves_no_residue():
         assert bpy.app.timers._registered == {}
         for attribute in ("dshbb_server_running", "dshbb_auto_start_server",
                           "dshbb_ai_paused", "dshbb_selection_mode",
-                          "dshbb_use_polyhaven", "dshbb_use_hunyuan3d"):
+                          "dshbb_use_polyhaven", "dshbb_use_hunyuan3d",
+                          "dshbb_backend_url"):
             assert not hasattr(bpy.types.Scene, attribute), attribute
     finally:
         try:

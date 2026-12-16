@@ -33,18 +33,28 @@ def test_read_env_var_prefers_new_name_then_legacy(monkeypatch):
     }
 
 
-def test_backend_url_defaults_and_strips_trailing_slash():
-    previous = bpy.context.scene.dshbb_backend_url
-    try:
-        bpy.context.scene.dshbb_backend_url = ""
-        assert config.DEFAULT_DSH_BACKEND == "http://127.0.0.1:39877"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:39877"
-        bpy.context.scene.dshbb_backend_url = "http://127.0.0.1:9999/"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:9999"
-        bpy.context.scene.dshbb_backend_url = "http://127.0.0.1:9999///"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:9999"
-    finally:
-        bpy.context.scene.dshbb_backend_url = previous
+def test_backend_override_is_structural_removed_and_http_shares_gateway_port(monkeypatch):
+    assert not hasattr(config, "DEFAULT_DSH_BACKEND")
+    assert not hasattr(config, "dshbb_backend_url")
+    assert not hasattr(bpy.context.scene, "dshbb_backend_url")
+
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    preferences = SimpleNamespace(gateway_port=0)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: preferences)
+    assert config.GATEWAY_DEFAULT_PORT == 39877
+    assert config.get_gateway_port() == 39877
+    assert callable(getattr(config, "gateway_http_url", None))
+    assert config.gateway_http_url() == "http://127.0.0.1:%d" % config.get_gateway_port()
+
+    preferences.gateway_port = 40123
+    assert config.gateway_url() == "ws://127.0.0.1:40123/addon"
+    assert config.gateway_http_url() == "http://127.0.0.1:40123"
+
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert config.gateway_url() == "ws://127.0.0.1:41234/addon"
+    assert config.gateway_http_url() == "http://127.0.0.1:41234"
+
+    assert config.gateway_http_url(40456) == "http://127.0.0.1:40456"
 
 
 def test_addon_preferences_are_read_from_the_module_entry():
