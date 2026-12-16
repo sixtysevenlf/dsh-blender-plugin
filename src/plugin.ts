@@ -19,6 +19,9 @@ import {
 } from './host/virtual-gui-permission.js'
 import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
 import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
+import { acquireProfileLock } from './host/profile-lock.js'
+import { hostIdentity } from './host/backend/host-id.js'
+import { selfProcessStartedAt } from './host/process-start.js'
 import { dnnFeatureField, visionDnnField } from './features/dnn/card.js'
 import { errorLine, redactSecrets, toolError } from './tools/errors.js'
 import {
@@ -157,6 +160,24 @@ export function apply(ctx: HostContext, config: Config): void {
     profileContext: ctx.profileContext || null,
     env: process.env,
   })
+  if (hostProfile.profileMode) {
+    // 3.3：profile 私有 home 是单写者；锁在 apply() 最前面、任何 home 写入/
+    // GPU 资产/Gateway spawn 之前获取，autoStart=false 也不例外。
+    const startedAt = selfProcessStartedAt()
+    const hostId = hostIdentity(process.env, {
+      profile: hostProfile.profile || undefined,
+      pid: process.pid,
+      readStartedAt: () => startedAt,
+    })
+    const acquisition = acquireProfileLock({
+      home: hostProfile.home,
+      hostId,
+      pid: process.pid,
+      processStartedAt: startedAt,
+    })
+    if (!acquisition.ok) throw new Error(acquisition.error.message)
+    ctx.effect(() => () => acquisition.release(), 'dsh-blender-plugin: profile lock')
+  }
   applyProfileEnvironment(hostProfile, process.env)
   resetDnnHomeCache()
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
