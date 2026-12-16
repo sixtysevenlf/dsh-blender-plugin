@@ -33,9 +33,7 @@ function splitRef(ref: unknown): { kind: string; name: string } {
 async function sceneItemCandidates(req: unknown, transport: TransportApi): Promise<Obj[]> {
   try {
     const query = typeof asRecord(req).query === 'string' ? String(asRecord(req).query) : ''
-    const result = await transport.fetchJSON(
-      transport.backend() + '/host/scene-items?q=' + encodeURIComponent(query),
-    )
+    const result = await transport.webRpc('scene-items', { q: query })
     if (!result.ok) return []
     const body = asRecord(result.body)
     if (body.ok !== true) return []

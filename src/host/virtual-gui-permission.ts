@@ -12,6 +12,7 @@ import type { HostContext } from './context.js'
 import { asRecord, isRecord, text } from '../contracts/dynamic.js'
 import { handleVirtualGuiPanel, resetVirtualGuiInstall } from './virtual-gui-panel.js'
 import { handleDnnRpc } from '../features/dnn/config.js'
+import { handleWebGatewayRpc } from './web-gateway-rpc.js'
 import type { GatewayBinding } from './gateway-binding.js'
 
 export type VirtualGuiPermissionSource = 'config' | 'runtime'
@@ -24,7 +25,7 @@ export interface VirtualGuiPermissionView {
 
 interface RpcFailure {
   ok: false
-  error: { code: string; message: string; details?: Record<string, unknown> }
+  error: { code: string; message: string; details: Record<string, unknown> }
 }
 
 interface RpcSuccess<T = unknown> {
@@ -73,8 +74,11 @@ export function setVirtualGuiAllowed(next: boolean): VirtualGuiPermissionView {
   return virtualGuiPermissionView()
 }
 
-function failure(code: string, message: string): RpcFailure {
-  return { ok: false, error: { code, message } }
+function failure(code: string, message: string, details: Record<string, unknown> = {}): RpcFailure {
+  return {
+    ok: false,
+    error: { code, message, details: isRecord(details) ? { ...details } : {} },
+  }
 }
 
 function ownerPeer(peer: unknown): boolean {
@@ -127,6 +131,8 @@ export function dispatchVirtualGuiRpc(binding: GatewayBinding) {
     // DNN 配置端点（apply/status/cancel-pending/rollback/download/probe）：
     // 与 virtual-gui 复用同一个 owner-only 通道，不新增 HTTP 路由。
     if (endpoint === 'dnn') return handleDnnRpc(payload, peer, binding)
+    // Web 只读/选区代理：固定白名单，经当前 binding 访问 Gateway。
+    if (endpoint === 'web') return handleWebGatewayRpc(payload, peer, binding)
     return handleVirtualGuiPermission(endpoint, payload, signal, peer)
   }
 }

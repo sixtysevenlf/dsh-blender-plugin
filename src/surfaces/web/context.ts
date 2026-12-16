@@ -3,9 +3,6 @@ import type * as React from 'react'
 
 export type Obj = Record<string, unknown>
 
-/** Browser window extras this plugin reads. */
-export type WebWindow = Window & { __DSH_BLENDER_BACKEND__?: string }
-
 /** The ctx surface the web plugin uses; host-provided, so it stays structural. */
 export interface WebCtx {
   config?: Obj

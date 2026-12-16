@@ -64,7 +64,7 @@ type SnapshotRead =
 
 interface RpcFailure {
   ok: false
-  error: { code: string; message: string; details?: Record<string, unknown> }
+  error: { code: string; message: string; details: Record<string, unknown> }
 }
 
 interface RpcSuccess<T = unknown> {
@@ -84,8 +84,11 @@ export interface DnnRpcDeps {
   probe?: typeof probeDnn
 }
 
-function failure(code: string, message: string, details?: Record<string, unknown>): RpcFailure {
-  return { ok: false, error: { code, message, ...(details ? { details } : {}) } }
+function failure(code: string, message: string, details: Record<string, unknown> = {}): RpcFailure {
+  return {
+    ok: false,
+    error: { code, message, details: isRecord(details) ? { ...details } : {} },
+  }
 }
 
 function ownerPeer(peer: unknown): boolean {

@@ -380,7 +380,7 @@ function usePresenceState(): [PresenceView, (next: PresenceView) => void] {
   React.useEffect(() => {
     let alive = true
     function load(): void {
-      api.fetchJSON(api.backend() + '/host/state', { cache: 'no-store' }).then((r) => {
+      api.webRpc('host-state').then((r) => {
         if (!alive) return
         const body = asRecord(r.body)
         if (!r.ok || !r.body) {

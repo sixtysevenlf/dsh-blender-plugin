@@ -10,8 +10,6 @@ import * as dnn from '../../features/dnn/client.js'
 import type { ReactLike, WebCtx } from './context.js'
 import { createData, type DataApi } from './data.js'
 import {
-  DEFAULT_BACKEND,
-  LS_BACKEND_KEY,
   PLUGIN_CONFIG_ID,
   PLUGIN_ROW_CONFIG_KEY,
   PRESENCE_PANEL_ID,
@@ -57,8 +55,6 @@ interface Wiring {
 }
 
 export interface Selftest {
-  DEFAULT_BACKEND: string
-  LS_BACKEND_KEY: string
   getPresenceRpc: DataApi['getPresenceRpc']
   splitRef: DataApi['splitRef']
   onPickItem: DataApi['onPickItem']
@@ -223,7 +219,6 @@ function wireReset(w: Wiring): void {
 }
 
 function attach(w: Wiring): void {
-  w.data.setConfiguredBackend(w.data.resolveConfiguredBackend(w.ctx))
   wireConnection(w)
   wireMentions(w)
   wireSelection(w)
@@ -235,8 +230,6 @@ function attach(w: Wiring): void {
 
 function buildSelftest(data: DataApi, bridge: Bridge): Selftest {
   return {
-    DEFAULT_BACKEND,
-    LS_BACKEND_KEY,
     getPresenceRpc: data.getPresenceRpc,
     splitRef: data.splitRef,
     onPickItem: data.onPickItem,

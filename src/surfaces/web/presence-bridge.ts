@@ -42,9 +42,7 @@ export function createSelectionBridge(deps: BridgeDeps): (props: Obj) => Element
             schedule()
             return
           }
-          const res = await data.fetchJSON(data.backend() + '/host/selection/latest', {
-            cache: 'no-store',
-          })
+          const res = await data.webRpc('selection-latest')
           const body = asRecord(res && res.body)
           if (alive && body.ok === true && body.unconsumed === true && body.selection) {
             const seq = Number(body.seq) || 0
@@ -70,7 +68,7 @@ export function createSelectionBridge(deps: BridgeDeps): (props: Obj) => Element
               if (out.ok === true) {
                 failCountRef.current = 0
                 try {
-                  await data.postJSON(data.backend() + '/host/selection/consume', {
+                  await data.webRpc('selection-consume', {
                     seq,
                     ok: true,
                     how: out.how || 'actions',
@@ -89,7 +87,7 @@ export function createSelectionBridge(deps: BridgeDeps): (props: Obj) => Element
                 }
                 if (failCountRef.current >= 3) {
                   try {
-                    await data.postJSON(data.backend() + '/host/selection/consume', {
+                    await data.webRpc('selection-consume', {
                       seq,
                       ok: false,
                       reason: String(out.reason || 'unknown'),
