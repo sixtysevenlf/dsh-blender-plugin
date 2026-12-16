@@ -17,15 +17,19 @@ import { resetHomeCache } from '../../runtime/home.js'
 export function useIsolatedHome(prefix: string): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   const previous = process.env.DSH_BLENDER_HOME
+  const previousShared = process.env.DSH_BLENDER_SHARED_HOME
 
   beforeAll(() => {
     process.env.DSH_BLENDER_HOME = home
+    process.env.DSH_BLENDER_SHARED_HOME = path.join(home, 'shared')
     resetHomeCache()
   })
 
   afterAll(() => {
     if (previous === undefined) delete process.env.DSH_BLENDER_HOME
     else process.env.DSH_BLENDER_HOME = previous
+    if (previousShared === undefined) delete process.env.DSH_BLENDER_SHARED_HOME
+    else process.env.DSH_BLENDER_SHARED_HOME = previousShared
     resetHomeCache()
     fs.rmSync(home, { recursive: true, force: true })
   })

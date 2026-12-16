@@ -65,7 +65,7 @@ describe('shared endpoint registry', () => {
       {
         hostId: 'host-a',
         profile: { label: 'web' },
-        pid: 1234,
+        pid: process.pid,
         port: 29877,
         address: '127.0.0.1',
         startedAt: now - 500,
@@ -75,7 +75,12 @@ describe('shared endpoint registry', () => {
       { env, now: () => now },
     )
     expect(written).toEqual(
-      record('host-a', { pid: 1234, startedAt: now - 500, heartbeatAt: now, gatewayId: 'gw-1' }),
+      record('host-a', {
+        pid: process.pid,
+        startedAt: now - 500,
+        heartbeatAt: now,
+        gatewayId: 'gw-1',
+      }),
     )
     const file = path.join(shared, 'runtime', fileName('host-a'))
     expect(fs.existsSync(file)).toBe(true)
@@ -119,7 +124,7 @@ describe('shared endpoint registry', () => {
       {
         hostId: 'host-a',
         profile: { label: 'web' },
-        pid: 1234,
+        pid: process.pid,
         port: 29877,
         address: '127.0.0.1',
         startedAt: base - 1000,
@@ -135,7 +140,7 @@ describe('shared endpoint registry', () => {
       {
         hostId: 'host-a',
         profile: { label: 'web' },
-        pid: 1234,
+        pid: process.pid,
         port: 29877,
         address: '127.0.0.1',
         startedAt: base - 1000,

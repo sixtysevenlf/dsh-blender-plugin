@@ -122,7 +122,7 @@
   Out: 不改 src/addon；不测试 addon 面板（8.1）；不改端口优先级
   Verify: `npx vitest run tests/unit/js/endpoint-registry.test.ts tests/unit/js/backend-owner-guard.test.ts tests/unit/js/contract/route-contract.test.ts` 失败且失败原因是登记/owner 单源/契约断言不满足（不是语法/导入错误）。
 
-- [ ] 6.2 实现共享端点登记与 owner 单源：新增 host 端点登记模块，按 D12 schema/文件哈希/5s 心跳/20s TTL/4KiB 上限/原子写/权限写入、更新和删除自身记录；host 生命周期的启动、端口变化、停止接入；`runtime/gateway/owner.ts`/生命周期/doctor 从注入的 `DSH_BLENDER_SHARED_HOME` 派生同一共享 runtime 路径并读取同一记录（不走额外 RPC 传参），旧 profile owner 文件只读兼容并清理，不双写；配置页/doctor 展示发现结果但不提供跨 host 停止/删除。
+- [x] 6.2 实现共享端点登记与 owner 单源：新增 host 端点登记模块，按 D12 schema/文件哈希/5s 心跳/20s TTL/4KiB 上限/原子写/权限写入、更新和删除自身记录；host 生命周期的启动、端口变化、停止接入；`runtime/gateway/owner.ts`/生命周期/doctor 从注入的 `DSH_BLENDER_SHARED_HOME` 派生同一共享 runtime 路径并读取同一记录（不走额外 RPC 传参），旧 profile owner 文件只读兼容并清理，不双写；配置页/doctor 展示发现结果但不提供跨 host 停止/删除。
   Scope: src/host/endpoint-registry.ts, src/plugin.ts, src/plugin-lifecycle.ts, src/host/supervisor-wiring.ts, runtime/gateway/owner.ts, runtime/gateway/lifecycle.ts, runtime/app.ts, runtime/core/engine-api/doctor.ts
   Out: 不改 addon 读取/偏好（8.2）；不新增 HTTP 路由；不改会话占用/端口切换（7.x）；不新增认证层
   Verify: `npx vitest run tests/unit/js/endpoint-registry.test.ts tests/unit/js/backend-owner-guard.test.ts tests/unit/js/contract/route-contract.test.ts tests/integration/js/host-gateway-lifecycle.test.ts` 退出 0；`npm run typecheck` 退出 0。

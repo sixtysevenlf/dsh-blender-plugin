@@ -238,7 +238,22 @@ export function apply(ctx: HostContext, config: Config): void {
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
   // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。
   registerTuiSurface(ctx, binding, cfgIn)
-  registerLifecycle(ctx, binding, autoStart)
+  let endpointRegistration: { hostId: string; profileLabel: string; sharedHome: string } | undefined
+  try {
+    const endpointHostId = hostIdentity(process.env, {
+      profile: hostProfile.profile || undefined,
+      pid: process.pid,
+      readStartedAt: () => selfProcessStartedAt(),
+    })
+    endpointRegistration = {
+      hostId: endpointHostId,
+      profileLabel: hostProfile.profile || hostProfile.source,
+      sharedHome: hostProfile.sharedRoot,
+    }
+  } catch {
+    /* discovery registry requires process identity; never block activation on it */
+  }
+  registerLifecycle(ctx, binding, autoStart, endpointRegistration)
   registerToolSurface(ctx, binding)
 }
 

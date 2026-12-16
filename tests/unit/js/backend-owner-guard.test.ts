@@ -241,7 +241,7 @@ describe('Gateway owner uses the shared endpoint registry as its single source',
       {
         hostId: SELF,
         profile: { label: 'web' },
-        pid: 999,
+        pid: process.pid,
         port: 40123,
         address: '127.0.0.1',
         startedAt: now - 100,
@@ -254,7 +254,7 @@ describe('Gateway owner uses the shared endpoint registry as its single source',
     expect(readGatewayOwner(40123)).toMatchObject({
       gatewayId: 'gw-shared',
       hostId: SELF,
-      pid: 999,
+      pid: process.pid,
       port: 40123,
       endpoint: 'ws://127.0.0.1:40123/addon',
     })

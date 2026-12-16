@@ -23,6 +23,7 @@ import type {
 } from '../../services/jobs/render-cache-key.js'
 import { listConfiguredModelIds } from '../../vision/models.js'
 import { getHome, homeProfileView } from '../../home.js'
+import { listSharedEndpointRecords } from '../../gateway/owner.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
 import { errorMessage } from '../json.js'
 import type { EngineApiDeps } from './index.js'
@@ -453,6 +454,7 @@ export function createDoctorApi(E: EngineApiDeps) {
       const gateway = gatewayInstances(E.addon)
       // vision/DNN 是 host-local 能力：无论 addon 是否在线都要报告（vision/DNN 设计）。
       const vision = await visionDoctorView(E)
+      const endpoints = listSharedEndpointRecords(process.env)
       if (!gateway) {
         return {
           ok: false,
@@ -466,6 +468,7 @@ export function createDoctorApi(E: EngineApiDeps) {
           vision,
           // 顶层别名：设计/配置卡按 /doctor.dnn 读；真实数据仍在 vision.dnn。
           dnn: vision.dnn,
+          endpoints,
           metrics: metricsView(E),
           error: 'gateway addon client required',
         }
@@ -476,6 +479,7 @@ export function createDoctorApi(E: EngineApiDeps) {
         virtualGui: virtualGuiView(E.config as Config),
         vision,
         dnn: vision.dnn,
+        endpoints,
       }
     },
     /** 3D 视口区域 rect / 窗口尺寸 / 着色模式 */
