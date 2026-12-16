@@ -1,5 +1,4 @@
-// D13 port-switch occupancy, guard and host-scoped cleanup protocol.
-//
+// Port-switch occupancy, guard and host-scoped cleanup protocol.
 // State is in-memory per Gateway process: occupancy revision is opaque and only
 // advances when relevant state changes; one guard can exist at a time and never
 // expires by TTL. Host-scoped actions are authenticated by the caller layer

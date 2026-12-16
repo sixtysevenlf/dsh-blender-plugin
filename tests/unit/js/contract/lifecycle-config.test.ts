@@ -225,10 +225,8 @@ describe('profile config layers', () => {
       const dshHome = path.join(root, '.dsh')
       fs.mkdirSync(profileHome, { recursive: true })
       fs.mkdirSync(path.join(dshHome, 'dsh-blender'), { recursive: true })
-      fs.writeFileSync(
-        path.join(profileHome, 'dsh-blender.config.json'),
-        JSON.stringify({ addonPort: 9998, features: { dnn: true } }),
-      )
+      const profileConfigText = JSON.stringify({ addonPort: 9998, features: { dnn: true } })
+      fs.writeFileSync(path.join(profileHome, 'dsh-blender.config.json'), profileConfigText)
       fs.writeFileSync(
         path.join(dshHome, 'dsh-blender', 'dsh-blender.config.json'),
         JSON.stringify({ addonPort: 1111 }),
@@ -247,7 +245,7 @@ describe('profile config layers', () => {
         readFile: (file) => {
           requested.push(file)
           if (file === path.join(profileHome, 'dsh-blender.config.json')) {
-            return fs.readFileSync(file, 'utf8')
+            return profileConfigText
           }
           throw new Error('ENOENT ' + file)
         },

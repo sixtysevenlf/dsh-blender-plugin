@@ -1,4 +1,4 @@
-// Gateway owner state and shared endpoint registry (D12).
+// Gateway owner state and shared endpoint registry (shared registry).
 //
 // The shared runtime directory (<shared root>/runtime) is the single source of
 // truth for cross-profile ownership and endpoint discovery. Legacy per-profile

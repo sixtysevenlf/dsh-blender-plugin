@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Worker-side contract for shared vision assets (D14).
+"""Worker-side contract for shared vision assets (shared vision).
 
 The TS side owns the shared lock and manifest merge. This test only proves the
 worker consumes the passed profile home + shared models directory (via hello

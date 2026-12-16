@@ -339,7 +339,7 @@ async function call(binding: GatewayBinding, payload: unknown, peer: unknown = O
 }
 
 describe('host gateway-port-get / gateway-port-set RPC', () => {
-  it('returns PortState with ready gateway and D13 occupancy on get', async () => {
+  it('returns PortState with ready gateway and port-switch occupancy on get', async () => {
     const h = makeHarness({ occupancy: userOcc('r7') })
     const out = await call(h.binding, { op: 'gateway-port-get' })
     expect(out).toMatchObject({

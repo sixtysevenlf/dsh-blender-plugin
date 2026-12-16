@@ -1,20 +1,8 @@
 /**
  * Human-confirmed download of the fixed YOLOv5 v7.0 presets (DNN design).
- *
- * Rules enforced here:
- * - only the five ids in dnn-pins.ts, and only pins that are VERIFIED
- *   (exact byte size + sha256) may be fetched; an unverified pin fails with
- *   `dnn_pin_unavailable` before any filesystem access;
- * - single concurrency per host process;
- * - write `<id>.onnx.part`, verify sha256 and byte size, then atomically
- *   rename to `<id>.onnx`; failures delete the part file;
- * - idempotent: a byte-identical existing model is reported as `already`;
- * - write coco80.txt (missing only) and append models.yml entries without
- *   overwriting an existing top-level key.
- *
- * The worker never downloads anything; this module is the only network path
- * in the DNN feature and it is triggered only by an explicit RPC from the
- * human-facing config card.
+ * Rules: fixed verified pins only; single concurrency; `.part` then atomic
+ * rename; idempotent existing model; append manifest keys without overwrite.
+ * The worker never downloads; this host module is the only network path.
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'

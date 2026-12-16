@@ -182,37 +182,144 @@ function failure(
   }
 }
 
-export function acquireProfileLock(options: AcquireProfileLockOptions): AcquireProfileLockResult {
+interface PreparedProfileLock {
+  home: string
+  lockPath: string
+  pid: number
+  hostId: string
+  processStartedAt: number
+  readStart: (pid: number) => number | null
+  isAlive: (pid: number) => boolean
+  reloadWaitMs: number
+  sleep: (ms: number) => void
+  record: ProfileLockRecord
+}
+
+function prepareProfileLock(
+  options: AcquireProfileLockOptions,
+): { ok: true; prepared: PreparedProfileLock } | { ok: false; result: AcquireProfileLockResult } {
   const home = path.resolve(options.home)
   const lockPath = profileLockPath(home)
   const pid = options.pid ?? process.pid
   const hostId = String(options.hostId || '').trim()
   if (!hostId) {
-    return failure('profile_lock_failed', 'profile_lock_failed: empty hostId')
+    return {
+      ok: false,
+      result: failure('profile_lock_failed', 'profile_lock_failed: empty hostId'),
+    }
   }
   let processStartedAt = options.processStartedAt
   if (processStartedAt === undefined) {
     try {
       processStartedAt = selfProcessStartedAt(pid)
     } catch (error) {
-      return failure(
-        'profile_lock_failed',
-        'profile_lock_failed: ' + (error instanceof Error ? error.message : String(error)),
-      )
+      return {
+        ok: false,
+        result: failure(
+          'profile_lock_failed',
+          'profile_lock_failed: ' + (error instanceof Error ? error.message : String(error)),
+        ),
+      }
     }
   }
-  const readStart =
-    options.readProcessStartedAt || ((target: number) => readProcessStartedAt(target))
-  const isAlive = options.isPidAlive || defaultIsPidAlive
-  const reloadWaitMs = Math.max(0, options.reloadWaitMs ?? 2000)
-  const sleep = options.sleep || defaultSleep
-  const record: ProfileLockRecord = {
-    version: 1,
-    hostId,
-    pid,
-    processStartedAt: Number(processStartedAt),
-    token: randomUUID(),
+  return {
+    ok: true,
+    prepared: {
+      home,
+      lockPath,
+      pid,
+      hostId,
+      processStartedAt: Number(processStartedAt),
+      readStart: options.readProcessStartedAt || ((target: number) => readProcessStartedAt(target)),
+      isAlive: options.isPidAlive || defaultIsPidAlive,
+      reloadWaitMs: Math.max(0, options.reloadWaitMs ?? 2000),
+      sleep: options.sleep || defaultSleep,
+      record: {
+        version: 1,
+        hostId,
+        pid,
+        processStartedAt: Number(processStartedAt),
+        token: randomUUID(),
+      },
+    },
   }
+}
+
+type ExistingLockAction =
+  | { kind: 'retry-corrupt'; corruptAttempts: number }
+  | { kind: 'reclaimed' }
+  | { kind: 'wait'; ms: number }
+  | { kind: 'fail'; result: AcquireProfileLockResult }
+
+function handleExistingProfileLock(
+  prepared: PreparedProfileLock,
+  raw: string,
+  corruptAttempts: number,
+  deadline: number,
+): ExistingLockAction {
+  const { lockPath, hostId, pid, processStartedAt, readStart, isAlive } = prepared
+  const existing = parseLock(raw)
+  if (!existing) {
+    const next = corruptAttempts + 1
+    if (next < 3) return { kind: 'retry-corrupt', corruptAttempts: next }
+    removeIfUnchanged(lockPath, raw)
+    return { kind: 'reclaimed' }
+  }
+  if (!isAlive(existing.pid)) {
+    removeIfUnchanged(lockPath, raw)
+    return { kind: 'reclaimed' }
+  }
+  let observed: number | null
+  try {
+    observed = readStart(existing.pid)
+  } catch {
+    observed = null
+  }
+  if (observed === null || !Number.isFinite(observed)) {
+    return {
+      kind: 'fail',
+      result: failure(
+        'profile_in_use',
+        'profile_in_use: cannot verify lock owner process start time',
+        existing,
+      ),
+    }
+  }
+  if (observed !== existing.processStartedAt) {
+    removeIfUnchanged(lockPath, raw)
+    return { kind: 'reclaimed' }
+  }
+  const isSelf =
+    existing.hostId === hostId &&
+    existing.pid === pid &&
+    existing.processStartedAt === Number(processStartedAt)
+  if (isSelf) {
+    const remaining = deadline - Date.now()
+    if (remaining > 0) return { kind: 'wait', ms: Math.min(20, remaining) }
+    return {
+      kind: 'fail',
+      result: failure(
+        'profile_in_use',
+        'profile_in_use: previous plugin instance did not release the profile lock',
+        existing,
+      ),
+    }
+  }
+  return {
+    kind: 'fail',
+    result: failure(
+      'profile_in_use',
+      'profile_in_use: profile is already open by another host',
+      existing,
+    ),
+  }
+}
+
+export function acquireProfileLock(options: AcquireProfileLockOptions): AcquireProfileLockResult {
+  const preparedResult = prepareProfileLock(options)
+  if (!preparedResult.ok) return preparedResult.result
+  const prepared = preparedResult.prepared
+  const { home, lockPath, reloadWaitMs, sleep, record } = prepared
 
   try {
     fs.mkdirSync(home, { recursive: true })
@@ -268,65 +375,18 @@ export function acquireProfileLock(options: AcquireProfileLockOptions): AcquireP
       )
     }
 
-    const existing = parseLock(raw)
-    if (!existing) {
-      // A transient partial write can look corrupt; give it a short retry,
-      // then reclaim if the bytes stayed unchanged.
-      corruptAttempts += 1
-      if (corruptAttempts < 3) {
-        sleep(10)
-        continue
-      }
-      removeIfUnchanged(lockPath, raw)
-      corruptAttempts = 0
+    const action = handleExistingProfileLock(prepared, raw, corruptAttempts, deadline)
+    if (action.kind === 'retry-corrupt') {
+      corruptAttempts = action.corruptAttempts
+      sleep(10)
       continue
     }
     corruptAttempts = 0
-
-    if (!isAlive(existing.pid)) {
-      removeIfUnchanged(lockPath, raw)
+    if (action.kind === 'reclaimed') continue
+    if (action.kind === 'wait') {
+      sleep(action.ms)
       continue
     }
-
-    let observed: number | null
-    try {
-      observed = readStart(existing.pid)
-    } catch {
-      observed = null
-    }
-    if (observed === null || !Number.isFinite(observed)) {
-      return failure(
-        'profile_in_use',
-        'profile_in_use: cannot verify lock owner process start time',
-        existing,
-      )
-    }
-    if (observed !== existing.processStartedAt) {
-      // The pid was reused by a different process; the old lock is stale.
-      removeIfUnchanged(lockPath, raw)
-      continue
-    }
-
-    const isSelf =
-      existing.hostId === hostId &&
-      existing.pid === pid &&
-      existing.processStartedAt === Number(processStartedAt)
-    if (isSelf) {
-      const remaining = deadline - Date.now()
-      if (remaining > 0) {
-        sleep(Math.min(20, remaining))
-        continue
-      }
-      return failure(
-        'profile_in_use',
-        'profile_in_use: previous plugin instance did not release the profile lock',
-        existing,
-      )
-    }
-    return failure(
-      'profile_in_use',
-      'profile_in_use: profile is already open by another host',
-      existing,
-    )
+    return action.result
   }
 }

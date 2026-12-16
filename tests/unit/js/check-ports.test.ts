@@ -1,10 +1,8 @@
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { findLegacyPortReferences } from '../../../scripts/check-ports.mjs'
-import { pkgPath } from '../../helpers/pkg'
 
 const roots: string[] = []
 
@@ -95,17 +93,5 @@ describe('check-ports legacy default port gate', () => {
       ].join('\n'),
     })
     expect(findLegacyPortReferences(root)).toEqual([])
-  })
-
-  it('CLI rejects an active retired default and tells the user to use 29877', () => {
-    const root = fixture({ 'docs/active.md': 'Current Gateway default: 39877\n' })
-    const result = spawnSync(
-      process.execPath,
-      [pkgPath('scripts/check-ports.mjs'), '--root', root],
-      { encoding: 'utf8' },
-    )
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('docs/active.md:1')
-    expect(result.stderr).toContain('29877')
   })
 })

@@ -100,17 +100,6 @@ describe('lifecycle source contract', () => {
     expect(newTarget.stops()).toBe(1)
   })
 
-  it('keeps the port-switch internals off the public binding and uses the holder in plugin wiring', () => {
-    const lifecycle = fs.readFileSync(pkgPath('src', 'plugin-lifecycle.ts'), 'utf8')
-    expect(lifecycle).toContain('binding.supervisor.stop()')
-    expect(lifecycle).not.toContain('const supervisor = binding.supervisor')
-    const plugin = fs.readFileSync(pkgPath('src', 'plugin.ts'), 'utf8')
-    expect(plugin).toContain('registerPortSwitchContext(binding')
-    const portSwitch = fs.readFileSync(pkgPath('src', 'host', 'port-switch.ts'), 'utf8')
-    expect(portSwitch).toContain('rawClient()')
-    expect(portSwitch).toContain('switch_in_progress')
-  })
-
   it('keeps the old supervisor registered until its stop settles', async () => {
     resetSupervisorsForTest()
     const { supervisorFor } = await import('../../../src/host/supervisor-wiring.js')

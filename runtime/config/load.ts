@@ -389,7 +389,7 @@ export function loadConfig(options: {
   const merged = mergeConfigLayers(layers)
   const fileCfg = merged.cfg
   const configSourceOf = (key: string): string => merged.sources[key] || 'default'
-  // D7: only package, current profile home and explicit DSH_BLENDER_CONFIG
+  // port priority: only package, current profile home and explicit DSH_BLENDER_CONFIG
   // contribute port/listen values; explicit/legacy homes never fall back.
   const portCfg: Record<string, unknown> = {}
   for (const layer of layers) {

@@ -22,7 +22,8 @@ from .session.settings import SettingsChannel
 from .state.pause import PauseState
 from .state.presence import PresenceState
 from .state.scene import SceneState
-from .config import get_gateway_host, get_gateway_port, gateway_url
+from .config import get_gateway_host, gateway_url
+from .connection.reconnect import parse_env_gateway_port
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
 from .protocol import ADDON_PROTOCOL_VERSION
 from .protocol.commands import start_runtime_handlers, stop_runtime_handlers
@@ -111,7 +112,7 @@ class DSHBlenderBridgeServer:
         )
         self.dispatcher.on_handshake_error = self._on_handshake_error
 
-    # -- D9 preference snapshots / bound host reconnect ---------------------
+    # -- addon discovery preference snapshots / bound host reconnect ---------------------
     @property
     def pending_port_change(self):
         with self._pref_lock:
@@ -150,7 +151,7 @@ class DSHBlenderBridgeServer:
             pending = dict(self._pending_port_change) if self._pending_port_change else None
         if pending is None:
             return None
-        if (config_module.parse_env_gateway_port(os.environ) is not None
+        if (parse_env_gateway_port(os.environ) is not None
                 or snapshot.gateway_port > 0
                 or snapshot.bound_host_id != pending.get("hostId")):
             with self._pref_lock:

@@ -67,9 +67,9 @@ export interface SessionRegistryOptions {
   limits?: () => VirtualGuiLimits
   /** App-owned process boundary for real display providers. */
   supervisor?: import('../../capabilities/process-supervisor.js').ProcessSupervisor
-  /** D13 occupancy liveness probe budget; tests may shorten it. */
+  /** port-switch occupancy liveness probe budget; tests may shorten it. */
   switchProbeTimeoutMs?: number
-  /** D13 boot guard installed before the Gateway starts listening. */
+  /** port-switch boot guard installed before the Gateway starts listening. */
   bootGuardId?: string
   bootGuardStartedAt?: number
   now?: () => number

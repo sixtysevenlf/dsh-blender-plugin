@@ -9,19 +9,14 @@ from .compat import ADDON_MODULE
 from .gateway_schema import ADDON_WS_PATH, GATEWAY_DEFAULT_PORT
 from .connection.reconnect import (
     AddonPreferencesSnapshot,
-    GatewayEndpoint,
-    endpoint_file_name,
     list_registered_hosts as _list_registered_hosts_pure,
-    parse_env_gateway_port,
     plan_auto_follow,
     plan_follow_decision,
     plan_manual_port,
     plan_select_host,
     plan_shared_home,
-    registry_dir,
     resolve_gateway_endpoint as _resolve_gateway_endpoint_pure,
     resolve_shared_home as _resolve_shared_home_pure,
-    validate_registry_record,
 )
 
 # 兼容回退（旧环境变量名）：先读新名，取不到再读改名前的旧名。
@@ -129,7 +124,7 @@ def get_gateway_host():
 
 
 def get_gateway_port(preferences=None, context=None, env=None):
-    """Resolve the Gateway port using the D9 single resolution table.
+    """Resolve the Gateway port using the addon discovery single resolution table.
 
     env DSHBB_GATEWAY_PORT -> manual gateway_port (>0) -> bound host port ->
     generated default. Manual/env sources are locked against auto-follow.
@@ -147,7 +142,7 @@ def gateway_http_url(port=None):
     return "http://%s:%d" % (GATEWAY_HOST, int(port or get_gateway_port()))
 
 
-# ------------------------------------------------- D9 preferences / discovery
+# ------------------------------------------------- addon discovery preferences / discovery
 _pref_write_guard = False
 
 
@@ -292,7 +287,7 @@ def list_registered_hosts(
     now_ms=None,
     shared_home=None,
 ):
-    """Read active D12 host records (addon read-only discovery)."""
+    """Read active shared registry host records (addon read-only discovery)."""
     if shared_home is None:
         shared_home = shared_home_root(preferences, context=context, env=env)
     return _list_registered_hosts_pure(shared_home, now_ms=now_ms)

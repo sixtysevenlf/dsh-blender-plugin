@@ -10,7 +10,7 @@
  *
  * Everything below home/vision (runtime.json, runtime-state.json) is profile-private;
  * shared visual assets (models/, venv/, cache/, install.lock, install-state.json,
- * install.log, notices) live under <shared root>/vision/ (D14). The host only
+ * install.log, notices) live under <shared root>/vision/ (shared vision). The host only
  * writes runtime.json and shared model assets, never runtime-state.json.
  */
 import { createHash } from 'node:crypto'

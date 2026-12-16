@@ -1,18 +1,18 @@
 /**
- * Single cross-process lock for shared vision assets (D14).
+ * Single cross-process lock for shared vision assets (shared vision).
  *
  * Every write below `<shared root>/vision/` that can race across profiles
  * (model download, models.yml/labels merge, managed venv install/upgrade) uses
  * exactly this one file: `<shared root>/vision/install.lock`.
  *
- * Liveness follows the D10 process-start normalization: a recorded pid is only
+ * Liveness follows the shared process-start normalization: a recorded pid is only
  * trusted when its process start time can be read and matches the lock record.
  * If the start time cannot be read, acquisition fails closed (busy/timeout)
  * instead of guessing or stealing a live lock.
  */
-import { execFileSync as realExecFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readProcessStartedAt } from '../capabilities/process-supervisor.js'
 
 export const SHARED_LOCK_VERSION = 1 as const
 export const SHARED_LOCK_FILE = 'install.lock'
@@ -64,9 +64,7 @@ export function sharedLockPath(sharedRoot: string): string {
   return path.join(path.resolve(sharedRoot), 'vision', SHARED_LOCK_FILE)
 }
 
-// D10-compatible process start reader (src/host/process-start.ts). Runtime
-// cannot import host code, so the same normalization lives here; values are
-// floored to whole seconds and any read failure returns null (caller fails closed).
+// process-start-compatible process start reader lives in the process supervisor.
 export interface ProcessStartAdapter {
   platform: NodeJS.Platform
   readFileSync?: (file: string, encoding: 'utf8') => string
@@ -76,117 +74,6 @@ export interface ProcessStartAdapter {
     options?: { encoding?: 'utf8'; timeout?: number; windowsHide?: boolean },
   ) => string
   clockTicksPerSecond?: number
-}
-
-const EXEC_TIMEOUT_MS = 5000
-
-function defaultProcessStartAdapter(): ProcessStartAdapter {
-  return {
-    platform: process.platform,
-    readFileSync: (file, encoding) => fs.readFileSync(file, encoding),
-    execFileSync: (file, args, options) =>
-      realExecFileSync(file, args, options) as unknown as string,
-  }
-}
-
-function floorSecond(ms: number): number | null {
-  if (!Number.isFinite(ms)) return null
-  return Math.floor(ms / 1000) * 1000
-}
-
-function parseDateToSecond(text: string): number | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const normalized = trimmed.replace(/\.(\d{3})\d+/, '.$1')
-  const ms = Date.parse(normalized)
-  return floorSecond(ms)
-}
-
-function readLinux(pid: number, adapter: ProcessStartAdapter): number | null {
-  const read =
-    adapter.readFileSync || ((file: string, encoding: 'utf8') => fs.readFileSync(file, encoding))
-  const stat = read('/proc/' + String(pid) + '/stat', 'utf8')
-  const closeParen = stat.lastIndexOf(')')
-  if (closeParen < 0) return null
-  const fields = stat
-    .slice(closeParen + 1)
-    .trim()
-    .split(/\s+/)
-  const ticks = Number(fields[19])
-  if (!Number.isFinite(ticks) || ticks < 0) return null
-  const procStat = read('/proc/stat', 'utf8')
-  const match = /^btime\s+(\d+)/m.exec(procStat)
-  if (!match) return null
-  const btime = Number(match[1])
-  if (!Number.isFinite(btime) || btime <= 0) return null
-  const hz = adapter.clockTicksPerSecond || 100
-  if (!Number.isFinite(hz) || hz <= 0) return null
-  return floorSecond((btime + ticks / hz) * 1000)
-}
-
-function readPosixPs(pid: number, adapter: ProcessStartAdapter): number | null {
-  const exec =
-    adapter.execFileSync ||
-    ((file: string, args: string[], options?: Record<string, unknown>) =>
-      realExecFileSync(file, args, options) as unknown as string)
-  const out = exec('ps', ['-p', String(pid), '-o', 'lstart='], {
-    encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
-  })
-  return parseDateToSecond(String(out))
-}
-
-function readWindows(pid: number, adapter: ProcessStartAdapter): number | null {
-  const exec =
-    adapter.execFileSync ||
-    ((file: string, args: string[], options?: Record<string, unknown>) =>
-      realExecFileSync(file, args, options) as unknown as string)
-  const command =
-    '(Get-Process -Id ' +
-    String(pid) +
-    " -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')"
-  const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-    encoding: 'utf8',
-    timeout: EXEC_TIMEOUT_MS,
-    windowsHide: true,
-  })
-  return parseDateToSecond(String(out))
-}
-
-const productionStartCache = new Map<number, number>()
-
-export function readProcessStartedAt(pid: number, adapter?: ProcessStartAdapter): number | null {
-  if (!Number.isInteger(pid) || pid <= 0) return null
-  const custom = adapter !== undefined
-  if (!custom) {
-    const cached = productionStartCache.get(pid)
-    if (cached !== undefined) return cached
-  }
-  const active = adapter || defaultProcessStartAdapter()
-  try {
-    let value: number | null
-    switch (active.platform) {
-      case 'linux':
-        value = readLinux(pid, active)
-        break
-      case 'darwin':
-      case 'freebsd':
-      case 'openbsd':
-      case 'sunos':
-        value = readPosixPs(pid, active)
-        break
-      case 'win32':
-        value = readWindows(pid, active)
-        break
-      default:
-        value = readPosixPs(pid, active)
-        break
-    }
-    if (value !== null && !custom) productionStartCache.set(pid, value)
-    return value
-  } catch {
-    return null
-  }
 }
 
 export function selfProcessStartedAtOrNull(pid: number = process.pid): number | null {
@@ -270,12 +157,11 @@ function reclaimIfUnchanged(lockPath: string, expectedRaw: string): void {
   }
 }
 
-export async function acquireSharedVisionLock(
-  sharedRoot: string,
-  options: SharedVisionLockOptions = {},
-): Promise<SharedVisionLockHandle> {
-  const lockPath = sharedLockPath(sharedRoot)
-  const ownPid = options.pid ?? process.pid
+function resolveSharedLockIdentity(
+  lockPath: string,
+  ownPid: number,
+  options: SharedVisionLockOptions,
+): { ownStarted: number; hostId: string } {
   let ownStarted = options.processStartedAt
   if (!isPositiveInt(ownStarted)) {
     try {
@@ -300,6 +186,46 @@ export async function acquireSharedVisionLock(
       reason: 'host_id_unavailable',
     })
   }
+  return { ownStarted, hostId }
+}
+
+function makeSharedLockHandle(
+  lockPath: string,
+  candidate: SharedVisionLockRecord,
+): SharedVisionLockHandle {
+  let released = false
+  return {
+    path: lockPath,
+    record: candidate,
+    release(): void {
+      if (released) return
+      released = true
+      const current = readLockFile(lockPath)
+      if (!current) return
+      if (
+        current.record.pid !== candidate.pid ||
+        current.record.processStartedAt !== candidate.processStartedAt ||
+        current.record.acquiredAt !== candidate.acquiredAt ||
+        current.record.hostId !== candidate.hostId
+      ) {
+        return
+      }
+      try {
+        fs.unlinkSync(lockPath)
+      } catch {
+        /* best effort */
+      }
+    },
+  }
+}
+
+export async function acquireSharedVisionLock(
+  sharedRoot: string,
+  options: SharedVisionLockOptions = {},
+): Promise<SharedVisionLockHandle> {
+  const lockPath = sharedLockPath(sharedRoot)
+  const ownPid = options.pid ?? process.pid
+  const { ownStarted, hostId } = resolveSharedLockIdentity(lockPath, ownPid, options)
   const nowFn = options.now ?? Date.now
   const sleep = options.sleep ?? defaultSleep
   const timeoutMs = Math.max(0, options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS)
@@ -327,30 +253,7 @@ export async function acquireSharedVisionLock(
         flag: 'wx',
         mode: 0o600,
       })
-      let released = false
-      return {
-        path: lockPath,
-        record: candidate,
-        release(): void {
-          if (released) return
-          released = true
-          const current = readLockFile(lockPath)
-          if (!current) return
-          if (
-            current.record.pid !== candidate.pid ||
-            current.record.processStartedAt !== candidate.processStartedAt ||
-            current.record.acquiredAt !== candidate.acquiredAt ||
-            current.record.hostId !== candidate.hostId
-          ) {
-            return
-          }
-          try {
-            fs.unlinkSync(lockPath)
-          } catch {
-            /* best effort */
-          }
-        },
-      }
+      return makeSharedLockHandle(lockPath, candidate)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code !== 'EEXIST') {

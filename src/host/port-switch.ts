@@ -1,5 +1,5 @@
 /**
- * D13 host-side Gateway port-switch transaction.
+ * port-switch host-side Gateway port-switch transaction.
  *
  * The host is the only waiter: it asks the current Gateway for a fresh
  * occupancy snapshot, sets the switch guard, stops sessions with explicit
@@ -449,89 +449,155 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export async function runPortSwitch(
-  binding: GatewayBinding,
-  request: { port?: unknown; confirm?: unknown; revision?: unknown },
-): Promise<PortSwitchResult> {
-  const context = contexts.get(binding)
-  if (!context) {
-    return failure('gateway_unreachable', 'host port-switch context is not registered', {
-      operation: 'gateway-port-set',
-      targetPort: typeof request.port === 'number' ? request.port : null,
-      cause: 'missing_port_switch_context',
-    })
-  }
-  const ctx: PortSwitchContext = context
-  const deps = { ...defaultDeps, ...(ctx.deps ?? {}) }
-  const now = deps.now
-  const control = bindingControlFor(binding)
+type ResolvedPortSwitchDeps = typeof defaultDeps & PortSwitchDeps
 
-  // Payload validation comes before the lock and single-flight checks (D16).
+interface PortSwitchRunState {
+  binding: GatewayBinding
+  ctx: PortSwitchContext
+  deps: ResolvedPortSwitchDeps
+  control: ReturnType<typeof bindingControlFor>
+  request: { port?: unknown; confirm?: unknown; revision?: unknown }
+  targetPort: number
+  startedAt: number
+  rawOld: GatewayClient
+  oldTarget: GatewayBindingTarget
+  oldPort: number
+  oldEffectivePort: number
+  hostTimeoutMs: number
+  switchingStarted: boolean
+  guardId: string
+  guardStartedAt: number
+  guardActive: boolean
+  stoppedSessions: Array<{ sessionId: string; kind: string }>
+  newTarget: GatewayBindingTarget | null
+  oldWasStopped: boolean
+  configSnapshot: Buffer | null | undefined
+  nextConfigBytes: Buffer | null
+  sharedSnapshot: HostEndpointSnapshot | undefined
+  configWritten: boolean
+  sharedWritten: boolean
+  newGatewayStopped: boolean
+  newGatewayHealth: JsonRecord | null
+}
+
+type PortRequestValidation =
+  { kind: 'failure'; result: PortSwitchResult } | { kind: 'ok'; targetPort: number }
+
+function validatePortSwitchRequest(
+  ctx: PortSwitchContext,
+  request: { port?: unknown; confirm?: unknown; revision?: unknown },
+  control: ReturnType<typeof bindingControlFor>,
+): PortRequestValidation {
   if (
     typeof request.port !== 'number' ||
     !Number.isInteger(request.port) ||
     request.port < 1 ||
     request.port > 65535
   ) {
-    return failure('invalid_params', 'port must be an integer between 1 and 65535', {
-      field: 'port',
-      reason: 'port must be an integer between 1 and 65535',
-    })
+    return {
+      kind: 'failure',
+      result: failure('invalid_params', 'port must be an integer between 1 and 65535', {
+        field: 'port',
+        reason: 'port must be an integer between 1 and 65535',
+      }),
+    }
   }
   if (request.confirm !== undefined && typeof request.confirm !== 'boolean') {
-    return failure('invalid_params', 'confirm must be a boolean', {
-      field: 'confirm',
-      reason: 'confirm must be a boolean',
-    })
+    return {
+      kind: 'failure',
+      result: failure('invalid_params', 'confirm must be a boolean', {
+        field: 'confirm',
+        reason: 'confirm must be a boolean',
+      }),
+    }
   }
   if (
     request.revision !== undefined &&
     (typeof request.revision !== 'string' || request.revision.trim().length === 0)
   ) {
-    return failure('invalid_params', 'revision must be a non-empty string', {
-      field: 'revision',
-      reason: 'revision must be a non-empty string',
-    })
+    return {
+      kind: 'failure',
+      result: failure('invalid_params', 'revision must be a non-empty string', {
+        field: 'revision',
+        reason: 'revision must be a non-empty string',
+      }),
+    }
   }
   const targetPort = request.port
   if (targetPort === ctx.effectivePort.port) {
-    return failure('invalid_params', 'new port equals the current effective port', {
-      field: 'port',
-      reason: 'port equals current effectivePort',
-    })
+    return {
+      kind: 'failure',
+      result: failure('invalid_params', 'new port equals the current effective port', {
+        field: 'port',
+        reason: 'port equals current effectivePort',
+      }),
+    }
   }
   if (ctx.effectivePort.locked) {
-    return failure('port_locked', 'the effective port is locked by an explicit override', {
-      effectivePort: ctx.effectivePort.port,
-      source: ctx.effectivePort.source,
-      locked: true,
-    })
+    return {
+      kind: 'failure',
+      result: failure('port_locked', 'the effective port is locked by an explicit override', {
+        effectivePort: ctx.effectivePort.port,
+        source: ctx.effectivePort.source,
+        locked: true,
+      }),
+    }
   }
   const existingSwitch = control?.switching() ?? null
   if (ctx.inFlight || existingSwitch) {
     if (existingSwitch) {
-      return switchInProgressBody(
-        existingSwitch.phase,
-        existingSwitch.startedAt,
-        existingSwitch.targetPort ?? targetPort,
-      )
+      return {
+        kind: 'failure',
+        result: switchInProgressBody(
+          existingSwitch.phase,
+          existingSwitch.startedAt,
+          existingSwitch.targetPort ?? targetPort,
+        ),
+      }
     }
-    return switchInProgressBody(
-      ctx.inFlight!.phase,
-      ctx.inFlight!.startedAt,
-      ctx.inFlight!.targetPort ?? targetPort,
-    )
+    return {
+      kind: 'failure',
+      result: switchInProgressBody(
+        ctx.inFlight!.phase,
+        ctx.inFlight!.startedAt,
+        ctx.inFlight!.targetPort ?? targetPort,
+      ),
+    }
   }
+  return { kind: 'ok', targetPort }
+}
 
-  const startedAt = now()
+type PreparedPortSwitch =
+  { kind: 'failure'; result: PortSwitchResult } | { kind: 'ok'; state: PortSwitchRunState }
+
+function preparePortSwitch(
+  binding: GatewayBinding,
+  request: { port?: unknown; confirm?: unknown; revision?: unknown },
+): PreparedPortSwitch {
+  const context = contexts.get(binding)
+  if (!context) {
+    return {
+      kind: 'failure',
+      result: failure('gateway_unreachable', 'host port-switch context is not registered', {
+        operation: 'gateway-port-set',
+        targetPort: typeof request.port === 'number' ? request.port : null,
+        cause: 'missing_port_switch_context',
+      }),
+    }
+  }
+  const ctx: PortSwitchContext = context
+  const deps = { ...defaultDeps, ...(ctx.deps ?? {}) }
+  const control = bindingControlFor(binding)
+  const validation = validatePortSwitchRequest(ctx, request, control)
+  if (validation.kind === 'failure') return validation
+  const targetPort = validation.targetPort
+  const startedAt = deps.now()
   ctx.inFlight = { startedAt, targetPort, phase: 'guarding' }
-  let switchingStarted = false
   try {
     control?.beginSwitch({ phase: 'guarding', startedAt, targetPort })
-    switchingStarted = true
   } catch {
     ctx.inFlight = null
-    return switchInProgressBody('guarding', startedAt, targetPort)
+    return { kind: 'failure', result: switchInProgressBody('guarding', startedAt, targetPort) }
   }
   const rawOld = control ? control.rawClient() : binding.client
   const oldTarget: GatewayBindingTarget = control
@@ -539,97 +605,196 @@ export async function runPortSwitch(
     : { supervisor: binding.supervisor, client: binding.client }
   const oldEffectivePort = ctx.effectivePort.port
   const oldPort = oldTarget.supervisor.endpoint().port
-  const updatePhase = (phase: SwitchPhase): void => {
-    control?.setSwitchPhase(phase)
-    if (ctx.inFlight) ctx.inFlight.phase = phase
+  return {
+    kind: 'ok',
+    state: {
+      binding,
+      ctx,
+      deps,
+      control,
+      request,
+      targetPort,
+      startedAt,
+      rawOld,
+      oldTarget,
+      oldPort,
+      oldEffectivePort,
+      hostTimeoutMs: deps.hostActionTimeoutMs,
+      switchingStarted: control !== null,
+      guardId: '',
+      guardStartedAt: startedAt,
+      guardActive: false,
+      stoppedSessions: [],
+      newTarget: null,
+      oldWasStopped: false,
+      configSnapshot: undefined,
+      nextConfigBytes: null,
+      sharedSnapshot: undefined,
+      configWritten: false,
+      sharedWritten: false,
+      newGatewayStopped: true,
+      newGatewayHealth: null,
+    },
   }
-  const clearSwitch = (): void => {
-    if (switchingStarted) {
-      control?.endSwitch()
-      switchingStarted = false
-    }
-    ctx.inFlight = null
+}
+
+function updateSwitchPhase(state: PortSwitchRunState, phase: SwitchPhase): void {
+  state.control?.setSwitchPhase(phase)
+  if (state.ctx.inFlight) state.ctx.inFlight.phase = phase
+}
+
+function clearSwitch(state: PortSwitchRunState): void {
+  if (state.switchingStarted) {
+    state.control?.endSwitch()
+    state.switchingStarted = false
   }
+  state.ctx.inFlight = null
+}
 
-  const hostTimeoutMs = deps.hostActionTimeoutMs
+async function endGuard(state: PortSwitchRunState): Promise<void> {
+  if (!state.guardActive) return
+  state.guardActive = false
+  await hostAction(
+    state.rawOld,
+    state.ctx.hostId,
+    'switch_end',
+    { guardId: state.guardId },
+    state.hostTimeoutMs,
+  ).catch(() => undefined)
+}
 
-  async function queryOccupancy(
-    client: GatewayClient,
-  ): Promise<{ ok: true; occupancy: OccupancyLike } | { ok: false; failure: JsonRecord }> {
-    const result = await hostAction(client, ctx.hostId, 'switch_occupancy', {}, hostTimeoutMs)
-    if (!result.ok) return result
-    const occupancy = parseOccupancy(result.body.occupancy)
-    if (!occupancy) {
-      return {
-        ok: false,
-        failure: {
-          code: 'invalid_occupancy',
-          root_cause: 'switch_occupancy returned an invalid snapshot',
-        },
-      }
+async function queryOccupancy(
+  state: PortSwitchRunState,
+  client: GatewayClient,
+): Promise<{ ok: true; occupancy: OccupancyLike } | { ok: false; failure: JsonRecord }> {
+  const result = await hostAction(
+    client,
+    state.ctx.hostId,
+    'switch_occupancy',
+    {},
+    state.hostTimeoutMs,
+  )
+  if (!result.ok) return result
+  const occupancy = parseOccupancy(result.body.occupancy)
+  if (!occupancy) {
+    return {
+      ok: false,
+      failure: {
+        code: 'invalid_occupancy',
+        root_cause: 'switch_occupancy returned an invalid snapshot',
+      },
     }
-    return { ok: true, occupancy }
   }
+  return { ok: true, occupancy }
+}
 
-  function queryFailureToResult(failureRecord: JsonRecord): PortSwitchResult {
-    const code = typeof failureRecord.code === 'string' ? failureRecord.code : ''
-    if (code === 'gateway_unreachable' || failureRecord.transport === true) {
-      return failure('gateway_unreachable', failureMessage(failureRecord), {
-        operation: 'gateway-port-set',
-        targetPort,
-        cause: failureMessage(failureRecord),
-      })
-    }
-    if (code === 'switch_in_progress') {
-      const evidence = asRecord(failureRecord.evidence)
-      const source = Object.prototype.hasOwnProperty.call(evidence, 'phase')
-        ? evidence
-        : failureRecord
-      const phase = typeof source.phase === 'string' ? source.phase : 'guarding'
-      const startedAtValue =
-        typeof source.startedAt === 'number' && Number.isFinite(source.startedAt)
-          ? source.startedAt
-          : startedAt
-      return switchInProgressBody(phase, startedAtValue, targetPort)
-    }
-    return failure('switch_failed', failureMessage(failureRecord), {
-      failedStage: 'query_occupancy',
-      retryable: false,
-      causeCode: code || 'unknown',
-      recovery: recoveryFromValues({
-        oldGatewayRestored: true,
-        newGatewayStopped: true,
-        configRestored: true,
-        sharedEntryRestored: true,
-        gatewayAvailable: true,
-        activePort: oldPort,
-        effectivePort: oldEffectivePort,
-        stoppedSessions: [],
-      }),
+function recoveryFromValues(input: {
+  oldGatewayRestored: boolean
+  newGatewayStopped: boolean
+  configRestored: boolean
+  sharedEntryRestored: boolean
+  gatewayAvailable: boolean
+  activePort: number | null
+  effectivePort: number
+  stoppedSessions: Array<{ sessionId: string; kind: string }>
+}): SwitchRecovery {
+  const ids = input.stoppedSessions.map((row) => row.sessionId)
+  const kinds = new Set(input.stoppedSessions.map((row) => row.kind))
+  const hasUser = kinds.has('user-gui')
+  const hasVirtual = kinds.has('virtual-gui')
+  const followUp: SwitchRecovery['sessionFollowUp'] =
+    ids.length === 0
+      ? 'none'
+      : hasUser && hasVirtual
+        ? 'mixed'
+        : hasUser
+          ? 'reattach_user_gui'
+          : 'restart_virtual_gui'
+  return {
+    oldGatewayRestored: input.oldGatewayRestored,
+    newGatewayStopped: input.newGatewayStopped,
+    configRestored: input.configRestored,
+    sharedEntryRestored: input.sharedEntryRestored,
+    gatewayAvailable: input.gatewayAvailable,
+    activePort: input.activePort,
+    effectivePort: input.effectivePort,
+    stoppedSessionIds: ids,
+    sessionsRestored: ids.length === 0,
+    sessionsRestorable: ids.length === 0,
+    sessionFollowUp: followUp,
+  }
+}
+
+function makeRecovery(
+  state: PortSwitchRunState,
+  input: {
+    oldGatewayRestored: boolean
+    newGatewayStopped: boolean
+    configRestored: boolean
+    sharedEntryRestored: boolean
+    gatewayAvailable: boolean
+    activePort: number | null
+    stoppedSessions: Array<{ sessionId: string; kind: string }>
+  },
+): SwitchRecovery {
+  return recoveryFromValues({ ...input, effectivePort: state.oldEffectivePort })
+}
+
+function queryFailureToResult(
+  state: PortSwitchRunState,
+  failureRecord: JsonRecord,
+): PortSwitchResult {
+  const code = typeof failureRecord.code === 'string' ? failureRecord.code : ''
+  if (code === 'gateway_unreachable' || failureRecord.transport === true) {
+    return failure('gateway_unreachable', failureMessage(failureRecord), {
+      operation: 'gateway-port-set',
+      targetPort: state.targetPort,
+      cause: failureMessage(failureRecord),
     })
   }
-
-  const first = await queryOccupancy(rawOld)
-  if (!first.ok) {
-    const mapped = queryFailureToResult(first.failure)
-    if (mappingSucceeded(mapped)) clearSwitch()
-    return mapped
+  if (code === 'switch_in_progress') {
+    const evidence = asRecord(failureRecord.evidence)
+    const source = Object.prototype.hasOwnProperty.call(evidence, 'phase')
+      ? evidence
+      : failureRecord
+    const phase = typeof source.phase === 'string' ? source.phase : 'guarding'
+    const startedAt =
+      typeof source.startedAt === 'number' && Number.isFinite(source.startedAt)
+        ? source.startedAt
+        : state.startedAt
+    return switchInProgressBody(phase, startedAt, state.targetPort)
   }
-  const occupancy = first.occupancy
+  return failure('switch_failed', failureMessage(failureRecord), {
+    failedStage: 'query_occupancy',
+    retryable: false,
+    causeCode: code || 'unknown',
+    recovery: makeRecovery(state, {
+      oldGatewayRestored: true,
+      newGatewayStopped: true,
+      configRestored: true,
+      sharedEntryRestored: true,
+      gatewayAvailable: true,
+      activePort: state.oldPort,
+      stoppedSessions: [],
+    }),
+  })
+}
 
-  if (occupancy.blocking.length > 0 || !occupancy.canConfirm) {
-    // starting / activePy / impossible confirm states are hard blockers.
-    if (occupancy.blocking.length > 0) {
-      clearSwitch()
-      return failure(
-        'switch_blocked',
-        '端口切换被阻塞：存在 starting 或 activePy 状态（即使 confirm 也不能停止）',
-        occupancyDetails(occupancy),
-      )
-    }
+function confirmOccupancyRequest(
+  state: PortSwitchRunState,
+  occupancy: OccupancyLike,
+  request: { port?: unknown; confirm?: unknown; revision?: unknown },
+): PortSwitchResult | null {
+  if (occupancy.blocking.length > 0) {
+    clearSwitch(state)
+    return failure(
+      'switch_blocked',
+      '端口切换被阻塞：存在 starting 或 activePy 状态（即使 confirm 也不能停止）',
+      occupancyDetails(occupancy),
+    )
   }
   if (occupancy.canConfirm && request.confirm !== true) {
-    clearSwitch()
+    clearSwitch(state)
     return failure(
       'confirmation_required',
       '存在可停止的 GUI 会话；确认后将停止这些会话并重启 Gateway。停止旧 Gateway 会中断 headless jobs/vision worker 等后台工作。',
@@ -637,13 +802,78 @@ export async function runPortSwitch(
     )
   }
   if (occupancy.canConfirm && request.revision === undefined) {
-    clearSwitch()
+    clearSwitch(state)
     return failure('invalid_params', 'revision is required to confirm session cleanup', {
       field: 'revision',
       reason: 'revision is required when canConfirm is true',
     })
   }
+  return null
+}
 
+async function mapBeginGuardFailure(
+  state: PortSwitchRunState,
+  f: JsonRecord,
+  occupancy: OccupancyLike,
+): Promise<PortSwitchResult> {
+  const code = typeof f.code === 'string' ? f.code : ''
+  const evidence = asRecord(f.evidence)
+  if (code === 'confirmation_stale' || code === 'switch_blocked') {
+    let occ = parseOccupancy(evidence.occupancy)
+    if (!occ) {
+      const fresh = await queryOccupancy(state, state.rawOld)
+      if (fresh.ok) occ = fresh.occupancy
+    }
+    clearSwitch(state)
+    if (code === 'confirmation_stale') {
+      return failure('confirmation_stale', failureMessage(f), occ ? occupancyDetails(occ) : {})
+    }
+    if (occ) return failure('switch_blocked', failureMessage(f), occupancyDetails(occ))
+    const blocking = Array.isArray(evidence.blocking) ? evidence.blocking : []
+    return failure('switch_blocked', failureMessage(f), {
+      ...occupancyDetails(occupancy),
+      canConfirm: false,
+      blocking: blocking.map((item) => asRecord(item)),
+    })
+  }
+  if (code === 'switch_in_progress') {
+    const source = Object.prototype.hasOwnProperty.call(evidence, 'phase') ? evidence : f
+    const phase = typeof source.phase === 'string' ? source.phase : 'guarding'
+    const at =
+      typeof source.startedAt === 'number' && Number.isFinite(source.startedAt)
+        ? source.startedAt
+        : state.startedAt
+    clearSwitch(state)
+    return switchInProgressBody(phase, at, state.targetPort)
+  }
+  if (code === 'forbidden' || code === 'invalid_params') {
+    clearSwitch(state)
+    return failure(code, failureMessage(f), {
+      ...(code === 'forbidden' ? { required: 'owner' } : {}),
+    })
+  }
+  clearSwitch(state)
+  return failure('switch_failed', failureMessage(f), {
+    failedStage: 'guard_begin',
+    retryable: true,
+    causeCode: code || 'guard_begin_failed',
+    recovery: makeRecovery(state, {
+      oldGatewayRestored: true,
+      newGatewayStopped: true,
+      configRestored: true,
+      sharedEntryRestored: true,
+      gatewayAvailable: true,
+      activePort: state.oldPort,
+      stoppedSessions: [],
+    }),
+  })
+}
+
+async function beginGuardStage(
+  state: PortSwitchRunState,
+  occupancy: OccupancyLike,
+  request: { port?: unknown; confirm?: unknown; revision?: unknown },
+): Promise<PortSwitchResult | null> {
   const beginRevision =
     occupancy.canConfirm && typeof request.revision === 'string'
       ? request.revision
@@ -652,522 +882,401 @@ export async function runPortSwitch(
         : occupancy.revision
   const beginPayload: JsonRecord = { revision: beginRevision }
   if (request.confirm === true) beginPayload.confirm = true
-  const begin = await hostAction(rawOld, ctx.hostId, 'switch_begin', beginPayload, hostTimeoutMs)
-  if (!begin.ok) {
-    const f = begin.failure
-    const code = typeof f.code === 'string' ? f.code : ''
-    const evidence = asRecord(f.evidence)
-    if (code === 'confirmation_stale' || code === 'switch_blocked') {
-      let occ = parseOccupancy(evidence.occupancy)
-      if (!occ) {
-        // Gateway omitted the snapshot; fetch a fresh one before reporting.
-        const fresh = await queryOccupancy(rawOld)
-        if (fresh.ok) occ = fresh.occupancy
-      }
-      clearSwitch()
-      if (code === 'confirmation_stale') {
-        return failure('confirmation_stale', failureMessage(f), occ ? occupancyDetails(occ) : {})
-      }
-      if (occ) return failure('switch_blocked', failureMessage(f), occupancyDetails(occ))
-      const blocking = Array.isArray(evidence.blocking) ? evidence.blocking : []
-      return failure('switch_blocked', failureMessage(f), {
-        ...occupancyDetails(occupancy),
-        canConfirm: false,
-        blocking: blocking.map((item) => asRecord(item)),
-      })
-    }
-    if (code === 'switch_in_progress') {
-      const source = Object.prototype.hasOwnProperty.call(evidence, 'phase') ? evidence : f
-      const phase = typeof source.phase === 'string' ? source.phase : 'guarding'
-      const at =
-        typeof source.startedAt === 'number' && Number.isFinite(source.startedAt)
-          ? source.startedAt
-          : startedAt
-      clearSwitch()
-      return switchInProgressBody(phase, at, targetPort)
-    }
-    if (code === 'forbidden' || code === 'invalid_params') {
-      clearSwitch()
-      return failure(code, failureMessage(f), {
-        ...(code === 'forbidden' ? { required: 'owner' } : {}),
-      })
-    }
-    clearSwitch()
-    return failure('switch_failed', failureMessage(f), {
-      failedStage: 'guard_begin',
-      retryable: true,
-      causeCode: code || 'guard_begin_failed',
-      recovery: await buildRecovery({
-        oldGatewayRestored: true,
-        newGatewayStopped: true,
-        configRestored: true,
-        sharedEntryRestored: true,
-        gatewayAvailable: true,
-        activePort: oldPort,
-        stoppedSessions: [],
-      }),
-    })
-  }
-  const guardId =
+  const begin = await hostAction(
+    state.rawOld,
+    state.ctx.hostId,
+    'switch_begin',
+    beginPayload,
+    state.hostTimeoutMs,
+  )
+  if (!begin.ok) return await mapBeginGuardFailure(state, begin.failure, occupancy)
+  state.guardId =
     typeof begin.body.guardId === 'string' && begin.body.guardId.trim() ? begin.body.guardId : ''
-  if (!guardId) {
-    clearSwitch()
+  if (!state.guardId) {
+    clearSwitch(state)
     return failure('switch_failed', 'switch_begin returned no guardId', {
       failedStage: 'guard_begin',
       retryable: true,
       causeCode: 'missing_guard_id',
-      recovery: await buildRecovery({
+      recovery: makeRecovery(state, {
         oldGatewayRestored: true,
         newGatewayStopped: true,
         configRestored: true,
         sharedEntryRestored: true,
         gatewayAvailable: true,
-        activePort: oldPort,
+        activePort: state.oldPort,
         stoppedSessions: [],
       }),
     })
   }
-  const guardStartedAt =
+  state.guardStartedAt =
     typeof begin.body.startedAt === 'number' && Number.isFinite(begin.body.startedAt)
       ? begin.body.startedAt
-      : startedAt
-  let guardActive = true
-  const endGuard = async (client: GatewayClient): Promise<void> => {
-    if (!guardActive) return
-    guardActive = false
-    await hostAction(client, ctx.hostId, 'switch_end', { guardId }, hostTimeoutMs).catch(
-      () => undefined,
-    )
-  }
+      : state.startedAt
+  state.guardActive = true
+  return null
+}
 
-  const stoppedSessions: Array<{ sessionId: string; kind: string }> = []
-  let newTarget: GatewayBindingTarget | null = null
-  let oldWasStopped = false
-  let configSnapshot: Buffer | null | undefined = undefined
-  let nextConfigBytes: Buffer | null
-  let sharedSnapshot: HostEndpointSnapshot | undefined = undefined
-  let configWritten = false
-  let sharedWritten = false
-  let newGatewayStopped = true
-
-  async function buildRecovery(input: {
-    oldGatewayRestored: boolean
-    newGatewayStopped: boolean
-    configRestored: boolean
-    sharedEntryRestored: boolean
-    gatewayAvailable: boolean
-    activePort: number | null
-    stoppedSessions: Array<{ sessionId: string; kind: string }>
-  }): Promise<SwitchRecovery> {
-    const ids = input.stoppedSessions.map((row) => row.sessionId)
-    const kinds = new Set(input.stoppedSessions.map((row) => row.kind))
-    const hasUser = kinds.has('user-gui')
-    const hasVirtual = kinds.has('virtual-gui')
-    const followUp: SwitchRecovery['sessionFollowUp'] =
-      ids.length === 0
-        ? 'none'
-        : hasUser && hasVirtual
-          ? 'mixed'
-          : hasUser
-            ? 'reattach_user_gui'
-            : 'restart_virtual_gui'
-    return {
-      oldGatewayRestored: input.oldGatewayRestored,
-      newGatewayStopped: input.newGatewayStopped,
-      configRestored: input.configRestored,
-      sharedEntryRestored: input.sharedEntryRestored,
-      gatewayAvailable: input.gatewayAvailable,
-      activePort: input.activePort,
-      effectivePort: oldEffectivePort,
-      stoppedSessionIds: ids,
-      sessionsRestored: ids.length === 0,
-      sessionsRestorable: ids.length === 0,
-      sessionFollowUp: followUp,
-    }
-  }
-
-  function recoveryFromValues(input: {
-    oldGatewayRestored: boolean
-    newGatewayStopped: boolean
-    configRestored: boolean
-    sharedEntryRestored: boolean
-    gatewayAvailable: boolean
-    activePort: number | null
-    effectivePort: number
-    stoppedSessions: Array<{ sessionId: string; kind: string }>
-  }): SwitchRecovery {
-    const ids = input.stoppedSessions.map((row) => row.sessionId)
-    const kinds = new Set(input.stoppedSessions.map((row) => row.kind))
-    const hasUser = kinds.has('user-gui')
-    const hasVirtual = kinds.has('virtual-gui')
-    const followUp: SwitchRecovery['sessionFollowUp'] =
-      ids.length === 0
-        ? 'none'
-        : hasUser && hasVirtual
-          ? 'mixed'
-          : hasUser
-            ? 'reattach_user_gui'
-            : 'restart_virtual_gui'
-    return {
-      oldGatewayRestored: input.oldGatewayRestored,
-      newGatewayStopped: input.newGatewayStopped,
-      configRestored: input.configRestored,
-      sharedEntryRestored: input.sharedEntryRestored,
-      gatewayAvailable: input.gatewayAvailable,
-      activePort: input.activePort,
-      effectivePort: input.effectivePort,
-      stoppedSessionIds: ids,
-      sessionsRestored: ids.length === 0,
-      sessionsRestorable: ids.length === 0,
-      sessionFollowUp: followUp,
-    }
-  }
-
-  async function restoreConfig(): Promise<boolean> {
-    if (configSnapshot === undefined) return true
-    if (!configWritten) {
-      // A failed atomic write leaves old bytes intact; still verify.
-    }
-    try {
-      let current: Buffer | null = null
-      try {
-        current = deps.configIO.read(ctx.profileConfigPath)
-      } catch {
-        current = null
-      }
-      const equal = (a: Buffer | null, b: Buffer | null): boolean => {
-        if (a === null || b === null) return a === b
-        return a.equals(b)
-      }
-      if (equal(current, configSnapshot)) return true
-      if (configSnapshot === null) deps.configIO.remove(ctx.profileConfigPath)
-      else deps.configIO.writeAtomic(ctx.profileConfigPath, configSnapshot)
-      const after = deps.configIO.read(ctx.profileConfigPath)
-      return equal(after, configSnapshot)
-    } catch {
-      return false
-    }
-  }
-
-  async function restoreSharedEntry(): Promise<boolean> {
-    if (!sharedWritten && sharedSnapshot === undefined) return true
-    if (!sharedWritten && !oldWasStopped) return true
-    if (sharedSnapshot === undefined) return !sharedWritten
-    try {
-      return deps.endpointIO.restore(ctx.hostId, ctx.sharedHome, sharedSnapshot)
-    } catch {
-      return false
-    }
-  }
-
-  async function restoreOldTarget(): Promise<{
-    target: GatewayBindingTarget | null
-    restored: boolean
-    available: boolean
-    activePort: number | null
-  }> {
-    if (!oldWasStopped) {
-      const health = await targetHealth(oldTarget, ctx.hostId, oldPort)
-      if (health) {
-        return { target: oldTarget, restored: true, available: true, activePort: oldPort }
-      }
-    }
-    let restored: GatewayBindingTarget | null = null
-    try {
-      if (deps.restoreOld) restored = await deps.restoreOld(oldPort)
-      else {
-        const raw = createSwitchTargetSupervisor(oldPort, null)
-        const ready = await raw.supervisor.ensureReady()
-        if (ready.ok && !ready.adopted) restored = raw
-        else if (ready.ok && ready.adopted) restored = raw
-        else await safeStopTarget(raw)
-      }
-    } catch {
-      restored = null
-    }
-    if (!restored) {
-      return { target: null, restored: false, available: false, activePort: null }
-    }
-    const health = await targetHealth(restored, ctx.hostId, oldPort)
-    if (!health) {
-      await safeStopTarget(restored)
-      return { target: null, restored: false, available: false, activePort: null }
-    }
-    if (control) control.setTarget(restored)
-    if (deps.onRestored) deps.onRestored(oldPort, restored)
-    else registerSwitchedTarget(oldPort, oldPort, binding, restored)
-    return { target: restored, restored: true, available: true, activePort: oldPort }
-  }
-
-  async function rollbackAndFail(
-    failedStage: PortSwitchFailedStage,
-    causeCode?: string,
-  ): Promise<PortSwitchResult> {
-    // End the old Gateway guard best-effort before touching targets. If the old
-    // Gateway was already stopped, this naturally fails and the guard vanishes
-    // with that process.
-    if (guardActive) {
-      await endGuard(rawOld)
-    }
-    if (newTarget) {
-      newGatewayStopped = await safeStopTarget(newTarget)
-    }
-    const configRestored = await restoreConfig()
-    const sharedEntryRestored = await restoreSharedEntry()
-    const old = await restoreOldTarget()
-    if (!old.restored && !oldWasStopped) {
-      // The old target was never replaced; keep the binding on it.
-    }
-    const recovery = await buildRecovery({
-      oldGatewayRestored: old.restored,
-      newGatewayStopped,
-      configRestored,
-      sharedEntryRestored,
-      gatewayAvailable: old.available,
-      activePort: old.activePort,
-      stoppedSessions,
-    })
-    clearSwitch()
-    return failure(
-      'switch_failed',
-      '端口切换失败：' + failedStage + (causeCode ? ' (' + causeCode + ')' : ''),
-      {
-        failedStage,
-        retryable: newGatewayStopped && configRestored && sharedEntryRestored,
-        ...(causeCode ? { causeCode } : {}),
-        recovery,
-      },
-    )
-  }
-
-  // Snapshot the old persistent state before any stop/start mutation. Both
-  // snapshots are required for truthful rollback.
+async function snapshotBeforeMutation(state: PortSwitchRunState): Promise<PortSwitchResult | null> {
   try {
-    configSnapshot = deps.configIO.read(ctx.profileConfigPath)
-    nextConfigBytes = buildUpdatedProfileConfig(configSnapshot, targetPort)
+    state.configSnapshot = state.deps.configIO.read(state.ctx.profileConfigPath)
+    state.nextConfigBytes = buildUpdatedProfileConfig(state.configSnapshot, state.targetPort)
   } catch (error) {
-    await endGuard(rawOld)
-    clearSwitch()
+    await endGuard(state)
+    clearSwitch(state)
     return failure('switch_failed', 'cannot prepare profile config: ' + errorMessage(error), {
       failedStage: 'write_profile_config',
       retryable: true,
       causeCode: errorCode(error),
-      recovery: recoveryFromValues({
+      recovery: makeRecovery(state, {
         oldGatewayRestored: true,
         newGatewayStopped: true,
         configRestored: true,
         sharedEntryRestored: true,
         gatewayAvailable: true,
-        activePort: oldPort,
-        effectivePort: oldEffectivePort,
+        activePort: state.oldPort,
         stoppedSessions: [],
       }),
     })
   }
   try {
-    sharedSnapshot = deps.endpointIO.snapshot(ctx.hostId, ctx.sharedHome)
+    state.sharedSnapshot = state.deps.endpointIO.snapshot(state.ctx.hostId, state.ctx.sharedHome)
   } catch (error) {
-    await endGuard(rawOld)
-    clearSwitch()
+    await endGuard(state)
+    clearSwitch(state)
     return failure('switch_failed', 'cannot snapshot shared endpoint: ' + errorMessage(error), {
       failedStage: 'publish_shared_entry',
       retryable: true,
       causeCode: errorCode(error),
-      recovery: recoveryFromValues({
+      recovery: makeRecovery(state, {
         oldGatewayRestored: true,
         newGatewayStopped: true,
         configRestored: true,
         sharedEntryRestored: true,
         gatewayAvailable: true,
-        activePort: oldPort,
-        effectivePort: oldEffectivePort,
+        activePort: state.oldPort,
         stoppedSessions: [],
       }),
     })
   }
+  return null
+}
 
-  // Step 3: stop sessions after confirming activePy is still absent. Every
-  // cleanup call is preceded by a fresh host-side occupancy read; the Gateway
-  // rechecks activePy again inside the same critical section.
-  if (occupancy.sessions.length > 0) {
-    updatePhase('stopping_sessions')
-    for (const row of occupancy.sessions) {
-      const sessionId = typeof row.sessionId === 'string' ? row.sessionId : ''
-      const kind = typeof row.kind === 'string' ? row.kind : ''
-      if (!sessionId || (kind !== 'user-gui' && kind !== 'virtual-gui')) continue
-      const fresh = await queryOccupancy(rawOld)
-      if (!fresh.ok) {
-        const code =
-          typeof fresh.failure.code === 'string' ? fresh.failure.code : 'gateway_unreachable'
-        return await rollbackAndFail('stop_sessions', code)
-      }
-      const occupiedRow = fresh.occupancy.sessions.find((item) => item.sessionId === sessionId)
-      if (occupiedRow && occupiedRow.activePy) {
-        await endGuard(rawOld)
-        clearSwitch()
-        return failure(
-          'switch_blocked',
-          '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',
-          occupancyDetails(fresh.occupancy),
-        )
-      }
-      const action = kind === 'virtual-gui' ? 'switch_stop' : 'switch_release'
-      const cleanup = await hostAction(
-        rawOld,
-        ctx.hostId,
-        action,
-        { guardId, sessionId },
-        hostTimeoutMs,
+async function stopSessionsStage(
+  state: PortSwitchRunState,
+  occupancy: OccupancyLike,
+): Promise<PortSwitchResult | null> {
+  if (occupancy.sessions.length === 0) return null
+  updateSwitchPhase(state, 'stopping_sessions')
+  for (const row of occupancy.sessions) {
+    const sessionId = typeof row.sessionId === 'string' ? row.sessionId : ''
+    const kind = typeof row.kind === 'string' ? row.kind : ''
+    if (!sessionId || (kind !== 'user-gui' && kind !== 'virtual-gui')) continue
+    const fresh = await queryOccupancy(state, state.rawOld)
+    if (!fresh.ok) {
+      const code =
+        typeof fresh.failure.code === 'string' ? fresh.failure.code : 'gateway_unreachable'
+      return await rollbackAndFail(state, 'stop_sessions', code)
+    }
+    const occupiedRow = fresh.occupancy.sessions.find((item) => item.sessionId === sessionId)
+    if (occupiedRow && occupiedRow.activePy) {
+      await endGuard(state)
+      clearSwitch(state)
+      return failure(
+        'switch_blocked',
+        '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',
+        occupancyDetails(fresh.occupancy),
       )
-      if (!cleanup.ok) {
-        const f = cleanup.failure
-        const code = typeof f.code === 'string' ? f.code : ''
-        const evidence = asRecord(f.evidence)
-        if (code === 'switch_blocked' && evidence.reason === 'active_py') {
-          await endGuard(rawOld)
-          clearSwitch()
-          const latest = await queryOccupancy(rawOld)
-          if (latest.ok) {
-            return failure(
-              'switch_blocked',
-              '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',
-              occupancyDetails(latest.occupancy),
-            )
-          }
-          const fallback = { ...occupancyDetails(occupancy) }
-          fallback.canConfirm = false
-          fallback.blocking = [...occupancy.blocking, { sessionId, kind, reason: 'active_py' }]
+    }
+    const action = kind === 'virtual-gui' ? 'switch_stop' : 'switch_release'
+    const cleanup = await hostAction(
+      state.rawOld,
+      state.ctx.hostId,
+      action,
+      { guardId: state.guardId, sessionId },
+      state.hostTimeoutMs,
+    )
+    if (!cleanup.ok) {
+      const f = cleanup.failure
+      const code = typeof f.code === 'string' ? f.code : ''
+      const evidence = asRecord(f.evidence)
+      if (code === 'switch_blocked' && evidence.reason === 'active_py') {
+        await endGuard(state)
+        clearSwitch(state)
+        const latest = await queryOccupancy(state, state.rawOld)
+        if (latest.ok) {
           return failure(
             'switch_blocked',
             '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',
-            fallback,
+            occupancyDetails(latest.occupancy),
           )
         }
-        if (kind === 'user-gui' && code === 'session_not_found') {
-          // Someone else stopped it first; report it as stopped for follow-up.
-          stoppedSessions.push({ sessionId, kind })
-          continue
-        }
-        return await rollbackAndFail('stop_sessions', code || 'session_cleanup_failed')
+        const fallback = { ...occupancyDetails(occupancy) }
+        fallback.canConfirm = false
+        fallback.blocking = [...occupancy.blocking, { sessionId, kind, reason: 'active_py' }]
+        return failure(
+          'switch_blocked',
+          '会话在停止前出现 activePy，已中止端口切换并保留旧 Gateway',
+          fallback,
+        )
       }
-      stoppedSessions.push({ sessionId, kind })
+      if (kind === 'user-gui' && code === 'session_not_found') {
+        state.stoppedSessions.push({ sessionId, kind })
+        continue
+      }
+      return await rollbackAndFail(state, 'stop_sessions', code || 'session_cleanup_failed')
     }
+    state.stoppedSessions.push({ sessionId, kind })
   }
+  return null
+}
 
-  // Step 4: bounded stop of the old Gateway and wait for its port to be free.
-  updatePhase('stopping_old_gateway')
+async function stopOldGatewayStage(state: PortSwitchRunState): Promise<PortSwitchResult | null> {
+  updateSwitchPhase(state, 'stopping_old_gateway')
   let stopOldError: unknown = null
   try {
-    await deps.stopOld(oldTarget)
-    oldWasStopped = true
+    await state.deps.stopOld(state.oldTarget)
+    state.oldWasStopped = true
   } catch (error) {
     stopOldError = error
   }
-  const oldPortFree = await waitPortFree(oldPort, deps)
+  const oldPortFree = await waitPortFree(state.oldPort, state.deps)
   if (stopOldError || !oldPortFree) {
     return await rollbackAndFail(
+      state,
       'stop_old_gateway',
       stopOldError ? errorCode(stopOldError) : 'old_port_not_freed',
     )
   }
+  return null
+}
 
-  // Step 5: start the new Gateway under a boot guard, verify health/owner.
-  updatePhase('starting_new_gateway')
+async function startNewGatewayStage(state: PortSwitchRunState): Promise<PortSwitchResult | null> {
+  updateSwitchPhase(state, 'starting_new_gateway')
   try {
-    if ((await deps.probePort(targetPort)) === 'listening') {
-      return await rollbackAndFail('start_new_gateway', 'target_port_in_use')
+    if ((await state.deps.probePort(state.targetPort)) === 'listening') {
+      return await rollbackAndFail(state, 'start_new_gateway', 'target_port_in_use')
     }
   } catch {
     /* a failed probe is treated like a free port; startup below will decide */
   }
+  let target: GatewayBindingTarget
   try {
-    newTarget = await deps.createTarget(targetPort, {
-      id: guardId,
-      startedAt: guardStartedAt,
+    target = await state.deps.createTarget(state.targetPort, {
+      id: state.guardId,
+      startedAt: state.guardStartedAt,
     })
-    newGatewayStopped = false
+    state.newTarget = target
+    state.newGatewayStopped = false
   } catch (error) {
-    return await rollbackAndFail('start_new_gateway', errorCode(error))
+    return await rollbackAndFail(state, 'start_new_gateway', errorCode(error))
   }
   try {
-    const ready = await newTarget.supervisor.ensureReady()
+    const ready = await target.supervisor.ensureReady()
     if (!ready.ok) {
       return await rollbackAndFail(
+        state,
         'start_new_gateway',
         ready.failure && typeof ready.failure.code === 'string'
           ? ready.failure.code
           : 'start_failed',
       )
     }
-    if (ready.adopted) {
-      return await rollbackAndFail('start_new_gateway', 'target_adopted')
-    }
+    if (ready.adopted) return await rollbackAndFail(state, 'start_new_gateway', 'target_adopted')
   } catch (error) {
-    return await rollbackAndFail('start_new_gateway', errorCode(error))
+    return await rollbackAndFail(state, 'start_new_gateway', errorCode(error))
   }
-  const newGatewayHealth = await targetHealth(newTarget, ctx.hostId, targetPort)
-  if (!newGatewayHealth) {
-    return await rollbackAndFail('start_new_gateway', 'new_gateway_owner_mismatch')
-  }
+  const health = await targetHealth(target, state.ctx.hostId, state.targetPort)
+  if (!health)
+    return await rollbackAndFail(state, 'start_new_gateway', 'new_gateway_owner_mismatch')
+  state.newGatewayHealth = health
+  return null
+}
 
-  // Step 6: commit profile config first, then the shared endpoint record.
-  updatePhase('committing')
-  if (nextConfigBytes === null) {
-    return await rollbackAndFail('write_profile_config', 'missing_profile_config')
-  }
+function sharedProfileLabelFrom(snapshot: HostEndpointSnapshot | undefined): string | undefined {
+  if (!snapshot?.bytes) return undefined
   try {
-    deps.configIO.writeAtomic(ctx.profileConfigPath, nextConfigBytes)
-    configWritten = true
-  } catch (error) {
-    return await rollbackAndFail('write_profile_config', errorCode(error))
+    const raw = JSON.parse(snapshot.bytes.toString('utf8')) as unknown
+    const label = asRecord(asRecord(raw).profile).label
+    return typeof label === 'string' && label.trim() ? label : undefined
+  } catch {
+    return undefined
   }
-  const sharedProfileLabel = (() => {
-    if (!sharedSnapshot?.bytes) return undefined
-    try {
-      const raw = JSON.parse(sharedSnapshot.bytes.toString('utf8')) as unknown
-      const label = asRecord(asRecord(raw).profile).label
-      return typeof label === 'string' && label.trim() ? label : undefined
-    } catch {
-      return undefined
-    }
-  })()
-  const sharedRecord: HostEndpointInput = {
-    hostId: ctx.hostId,
-    profile: {
-      label: sharedProfileLabel || ctx.profileLabel,
-    },
+}
+
+function buildSharedEndpointInput(
+  state: PortSwitchRunState,
+  health: JsonRecord,
+): HostEndpointInput {
+  const now = state.deps.now
+  return {
+    hostId: state.ctx.hostId,
+    profile: { label: sharedProfileLabelFrom(state.sharedSnapshot) || state.ctx.profileLabel },
     pid:
-      typeof newGatewayHealth.pid === 'number' &&
-      Number.isInteger(newGatewayHealth.pid) &&
-      newGatewayHealth.pid > 0
-        ? newGatewayHealth.pid
+      typeof health.pid === 'number' && Number.isInteger(health.pid) && health.pid > 0
+        ? health.pid
         : process.pid,
-    port: targetPort,
+    port: state.targetPort,
     startedAt:
-      typeof newGatewayHealth.startedAt === 'number' &&
-      Number.isFinite(newGatewayHealth.startedAt) &&
-      newGatewayHealth.startedAt > 0
-        ? Math.floor(newGatewayHealth.startedAt)
+      typeof health.startedAt === 'number' &&
+      Number.isFinite(health.startedAt) &&
+      health.startedAt > 0
+        ? Math.floor(health.startedAt)
         : now(),
     heartbeatAt: now(),
-    ...(typeof newGatewayHealth.gatewayId === 'string' && newGatewayHealth.gatewayId.trim()
-      ? { gatewayId: newGatewayHealth.gatewayId.trim() }
+    ...(typeof health.gatewayId === 'string' && health.gatewayId.trim()
+      ? { gatewayId: health.gatewayId.trim() }
       : {}),
   }
-  try {
-    deps.endpointIO.write(sharedRecord, ctx.sharedHome)
-    sharedWritten = true
-  } catch (error) {
-    return await rollbackAndFail('publish_shared_entry', errorCode(error))
-  }
+}
 
-  // Step 7: activate the new Gateway through its raw client with the boot guardId.
+async function commitProfileAndSharedStage(
+  state: PortSwitchRunState,
+): Promise<PortSwitchResult | null> {
+  updateSwitchPhase(state, 'committing')
+  if (state.nextConfigBytes === null) {
+    return await rollbackAndFail(state, 'write_profile_config', 'missing_profile_config')
+  }
+  try {
+    state.deps.configIO.writeAtomic(state.ctx.profileConfigPath, state.nextConfigBytes)
+    state.configWritten = true
+  } catch (error) {
+    return await rollbackAndFail(state, 'write_profile_config', errorCode(error))
+  }
+  const health = state.newGatewayHealth
+  if (!health) {
+    return await rollbackAndFail(state, 'publish_shared_entry', 'new_gateway_owner_mismatch')
+  }
+  const sharedRecord = buildSharedEndpointInput(state, health)
+  try {
+    state.deps.endpointIO.write(sharedRecord, state.ctx.sharedHome)
+    state.sharedWritten = true
+  } catch (error) {
+    return await rollbackAndFail(state, 'publish_shared_entry', errorCode(error))
+  }
+  return null
+}
+
+async function restoreConfig(state: PortSwitchRunState): Promise<boolean> {
+  if (state.configSnapshot === undefined) return true
+  try {
+    let current: Buffer | null = null
+    try {
+      current = state.deps.configIO.read(state.ctx.profileConfigPath)
+    } catch {
+      current = null
+    }
+    const equal = (a: Buffer | null, b: Buffer | null): boolean => {
+      if (a === null || b === null) return a === b
+      return a.equals(b)
+    }
+    if (equal(current, state.configSnapshot)) return true
+    if (state.configSnapshot === null) state.deps.configIO.remove(state.ctx.profileConfigPath)
+    else state.deps.configIO.writeAtomic(state.ctx.profileConfigPath, state.configSnapshot)
+    const after = state.deps.configIO.read(state.ctx.profileConfigPath)
+    return equal(after, state.configSnapshot)
+  } catch {
+    return false
+  }
+}
+
+async function restoreSharedEntry(state: PortSwitchRunState): Promise<boolean> {
+  if (!state.sharedWritten && state.sharedSnapshot === undefined) return true
+  if (!state.sharedWritten && !state.oldWasStopped) return true
+  if (state.sharedSnapshot === undefined) return !state.sharedWritten
+  try {
+    return state.deps.endpointIO.restore(
+      state.ctx.hostId,
+      state.ctx.sharedHome,
+      state.sharedSnapshot,
+    )
+  } catch {
+    return false
+  }
+}
+
+async function restoreOldTarget(state: PortSwitchRunState): Promise<{
+  target: GatewayBindingTarget | null
+  restored: boolean
+  available: boolean
+  activePort: number | null
+}> {
+  if (!state.oldWasStopped) {
+    const health = await targetHealth(state.oldTarget, state.ctx.hostId, state.oldPort)
+    if (health) {
+      return { target: state.oldTarget, restored: true, available: true, activePort: state.oldPort }
+    }
+  }
+  let restored: GatewayBindingTarget | null = null
+  try {
+    if (state.deps.restoreOld) restored = await state.deps.restoreOld(state.oldPort)
+    else {
+      const raw = createSwitchTargetSupervisor(state.oldPort, null)
+      const ready = await raw.supervisor.ensureReady()
+      if (ready.ok && !ready.adopted) restored = raw
+      else if (ready.ok && ready.adopted) restored = raw
+      else await safeStopTarget(raw)
+    }
+  } catch {
+    restored = null
+  }
+  if (!restored) {
+    return { target: null, restored: false, available: false, activePort: null }
+  }
+  const health = await targetHealth(restored, state.ctx.hostId, state.oldPort)
+  if (!health) {
+    await safeStopTarget(restored)
+    return { target: null, restored: false, available: false, activePort: null }
+  }
+  if (state.control) state.control.setTarget(restored)
+  if (state.deps.onRestored) state.deps.onRestored(state.oldPort, restored)
+  else registerSwitchedTarget(state.oldPort, state.oldPort, state.binding, restored)
+  return { target: restored, restored: true, available: true, activePort: state.oldPort }
+}
+
+async function rollbackAndFail(
+  state: PortSwitchRunState,
+  failedStage: PortSwitchFailedStage,
+  causeCode?: string,
+): Promise<PortSwitchResult> {
+  if (state.guardActive) await endGuard(state)
+  if (state.newTarget) state.newGatewayStopped = await safeStopTarget(state.newTarget)
+  const configRestored = await restoreConfig(state)
+  const sharedEntryRestored = await restoreSharedEntry(state)
+  const old = await restoreOldTarget(state)
+  const recovery = makeRecovery(state, {
+    oldGatewayRestored: old.restored,
+    newGatewayStopped: state.newGatewayStopped,
+    configRestored,
+    sharedEntryRestored,
+    gatewayAvailable: old.available,
+    activePort: old.activePort,
+    stoppedSessions: state.stoppedSessions,
+  })
+  clearSwitch(state)
+  return failure(
+    'switch_failed',
+    '端口切换失败：' + failedStage + (causeCode ? ' (' + causeCode + ')' : ''),
+    {
+      failedStage,
+      retryable: state.newGatewayStopped && configRestored && sharedEntryRestored,
+      ...(causeCode ? { causeCode } : {}),
+      recovery,
+    },
+  )
+}
+
+async function activateNewGatewayStage(state: PortSwitchRunState): Promise<PortSwitchResult> {
+  const newTarget = state.newTarget
+  if (!newTarget) {
+    return await rollbackAndFail(state, 'activate_new_gateway', 'new_target_missing')
+  }
   const activate = await hostAction(
     newTarget.client,
-    ctx.hostId,
+    state.ctx.hostId,
     'switch_end',
-    { guardId },
-    hostTimeoutMs,
+    { guardId: state.guardId },
+    state.hostTimeoutMs,
   )
   if (!activate.ok || activate.body.cleared !== true) {
     const actCode = !activate.ok
@@ -1175,33 +1284,61 @@ export async function runPortSwitch(
         ? activate.failure.code
         : 'activation_failed'
       : 'guard_not_cleared'
-    return await rollbackAndFail('activate_new_gateway', actCode)
+    return await rollbackAndFail(state, 'activate_new_gateway', actCode)
   }
-
-  // Success: swap only the holder target, update the cached effectivePort, and
-  // only then clear switching.
-  if (control) control.setTarget(newTarget)
-  if (deps.onActivated) deps.onActivated(oldPort, targetPort, newTarget)
-  else registerSwitchedTarget(oldPort, targetPort, binding, newTarget)
-  ctx.effectivePort = {
-    port: targetPort,
+  if (state.control) state.control.setTarget(newTarget)
+  if (state.deps.onActivated) state.deps.onActivated(state.oldPort, state.targetPort, newTarget)
+  else registerSwitchedTarget(state.oldPort, state.targetPort, state.binding, newTarget)
+  state.ctx.effectivePort = {
+    port: state.targetPort,
     source: 'profile_config',
     locked: false,
-    file: ctx.profileConfigPath,
+    file: state.ctx.profileConfigPath,
   }
-  guardActive = false
-  clearSwitch()
+  state.guardActive = false
+  clearSwitch(state)
   return {
     ok: true,
     value: {
-      effectivePort: targetPort,
+      effectivePort: state.targetPort,
       source: 'profile_config',
       locked: false,
-      gateway: { status: 'ready', port: targetPort, hostId: ctx.hostId },
+      gateway: { status: 'ready', port: state.targetPort, hostId: state.ctx.hostId },
       switched: true,
-      previousPort: oldEffectivePort,
+      previousPort: state.oldEffectivePort,
     },
   }
+}
+
+export async function runPortSwitch(
+  binding: GatewayBinding,
+  request: { port?: unknown; confirm?: unknown; revision?: unknown },
+): Promise<PortSwitchResult> {
+  const prepared = preparePortSwitch(binding, request)
+  if (prepared.kind === 'failure') return prepared.result
+  const state = prepared.state
+  const first = await queryOccupancy(state, state.rawOld)
+  if (!first.ok) {
+    const mapped = queryFailureToResult(state, first.failure)
+    if (mappingSucceeded(mapped)) clearSwitch(state)
+    return mapped
+  }
+  const occupancy = first.occupancy
+  const confirmed = confirmOccupancyRequest(state, occupancy, request)
+  if (confirmed) return confirmed
+  const beginFailure = await beginGuardStage(state, occupancy, request)
+  if (beginFailure) return beginFailure
+  const snapshotFailure = await snapshotBeforeMutation(state)
+  if (snapshotFailure) return snapshotFailure
+  const stopSessionsFailure = await stopSessionsStage(state, occupancy)
+  if (stopSessionsFailure) return stopSessionsFailure
+  const stopOldFailure = await stopOldGatewayStage(state)
+  if (stopOldFailure) return stopOldFailure
+  const startFailure = await startNewGatewayStage(state)
+  if (startFailure) return startFailure
+  const commitFailure = await commitProfileAndSharedStage(state)
+  if (commitFailure) return commitFailure
+  return await activateNewGatewayStage(state)
 }
 
 function mappingSucceeded(result: PortSwitchResult): boolean {

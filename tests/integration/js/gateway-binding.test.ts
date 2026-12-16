@@ -202,6 +202,17 @@ describe('GatewayBinding composition root (W1)', () => {
     expect(oldClient.requestPaths).not.toContain('/after')
   })
 
+  it('keeps the port-switch internals off the public binding and uses the holder in plugin wiring', () => {
+    const lifecycle = read('src/plugin-lifecycle.ts')
+    expect(lifecycle).toContain('binding.supervisor.stop()')
+    expect(lifecycle).not.toContain('const supervisor = binding.supervisor')
+    const plugin = read('src/plugin.ts')
+    expect(plugin).toContain('registerPortSwitchContext(binding')
+    const portSwitch = read('src/host/port-switch.ts')
+    expect(portSwitch).toContain('rawClient()')
+    expect(portSwitch).toContain('switch_in_progress')
+  })
+
   it('takes the client baseUrl from supervisor.endpoint().baseUrl in the composition root', () => {
     const wiring = read('src/host/supervisor-wiring.ts')
     expect(wiring).toContain('createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })')

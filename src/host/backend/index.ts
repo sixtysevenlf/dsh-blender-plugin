@@ -64,7 +64,7 @@ function readFilePort(file: string, readFile: (file: string) => string): number 
 }
 
 /**
- * Effective Gateway port priority (D7):
+ * Effective Gateway port priority (port priority):
  *   DSH_BLENDER_GATEWAY_PORT > DSH_BLENDER_HTTP_PORT > explicit plugin port >
  *   DSH_BLENDER_CONFIG > current profile home config > package config > default.
  * Old user/shared configs are never read here.

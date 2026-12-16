@@ -64,6 +64,149 @@ function initialView(): PortConfigView {
   }
 }
 
+interface PortConfigRuntime {
+  api: DataApi
+  aliveRef: RefObject<boolean>
+  setView: Dispatch<SetStateAction<PortConfigView>>
+}
+
+function rpcUnavailableFailure(): PortFailureView {
+  return {
+    code: 'rpc_unavailable',
+    message: 'DSH 连接服务不可用，端口配置已禁用',
+    details: {},
+  }
+}
+
+async function loadPortConfig(ctx: PortConfigRuntime, showLoading = true): Promise<void> {
+  if (!ctx.api.getPresenceRpc()) {
+    ctx.setView((prev) => ({
+      ...prev,
+      loading: false,
+      rpcAvailable: false,
+      state: null,
+      error: rpcUnavailableFailure(),
+      notice: null,
+    }))
+    return
+  }
+  if (showLoading) {
+    ctx.setView((prev) => ({ ...prev, loading: true, rpcAvailable: true, error: null }))
+  }
+  const outcome = await fetchPortState(ctx.api)
+  if (!ctx.aliveRef.current) return
+  if (outcome.kind === 'state') {
+    ctx.setView((prev) => ({
+      ...prev,
+      loading: false,
+      rpcAvailable: true,
+      state: outcome.value,
+      error: null,
+      notice: null,
+      input: showLoading ? String(outcome.value.effectivePort) : prev.input,
+    }))
+    return
+  }
+  ctx.setView((prev) => ({
+    ...prev,
+    loading: false,
+    rpcAvailable: !outcome.rpcUnavailable && prev.rpcAvailable,
+    state: null,
+    error: outcome.failure,
+  }))
+}
+
+async function refreshPortConfigAfterFailure(ctx: PortConfigRuntime): Promise<void> {
+  const outcome = await fetchPortState(ctx.api)
+  if (!ctx.aliveRef.current) return
+  if (outcome.kind === 'state') {
+    ctx.setView((prev) => ({
+      ...prev,
+      loading: false,
+      rpcAvailable: true,
+      state: outcome.value,
+    }))
+    return
+  }
+  ctx.setView((prev) => ({
+    ...prev,
+    loading: false,
+    rpcAvailable: outcome.rpcUnavailable ? false : prev.rpcAvailable,
+    state: null,
+  }))
+}
+
+async function applyPortSet(
+  ctx: PortConfigRuntime,
+  payload: { port: string | number; confirm?: boolean; revision?: string },
+): Promise<void> {
+  if (!ctx.api.getPresenceRpc()) {
+    ctx.setView((prev) => ({
+      ...prev,
+      rpcAvailable: false,
+      busy: false,
+      state: null,
+      notice: null,
+      error: rpcUnavailableFailure(),
+    }))
+    return
+  }
+  ctx.setView((prev) => ({ ...prev, busy: true, error: null }))
+  const outcome = await submitPortState(ctx.api, payload)
+  if (!ctx.aliveRef.current) return
+  if (outcome.kind === 'invalid') {
+    ctx.setView((prev) => ({
+      ...prev,
+      busy: false,
+      error: { code: 'invalid_params', message: outcome.message, details: { field: 'port' } },
+    }))
+    return
+  }
+  if (outcome.kind === 'success') {
+    ctx.setView((prev) => ({
+      ...prev,
+      busy: false,
+      rpcAvailable: true,
+      state: outcome.value,
+      input: String(outcome.value.effectivePort),
+      error: null,
+      confirmation: null,
+      notice:
+        '端口已切换为 ' +
+        String(outcome.value.effectivePort) +
+        '（原端口 ' +
+        String(outcome.value.previousPort) +
+        '）。',
+    }))
+    return
+  }
+  if (outcome.kind === 'confirmation') {
+    ctx.setView((prev) => ({
+      ...prev,
+      busy: false,
+      rpcAvailable: true,
+      error: null,
+      notice: null,
+      confirmation: {
+        port: outcome.port,
+        revision: outcome.revision,
+        occupancy: outcome.occupancy,
+        message: outcome.message,
+      },
+    }))
+    return
+  }
+  ctx.setView((prev) => ({
+    ...prev,
+    busy: false,
+    rpcAvailable: outcome.rpcUnavailable ? false : prev.rpcAvailable,
+    error: outcome.failure,
+    notice: null,
+    confirmation: null,
+  }))
+  if (!outcome.rpcUnavailable) await refreshPortConfigAfterFailure(ctx)
+}
+
 export function usePortConfigCore(): PortConfigCore {
   const state = react.useState<PortConfigView>(initialView)
   const [, setViewState] = state
@@ -78,150 +221,11 @@ export function usePortConfigCore(): PortConfigCore {
     setViewState(next)
   }
   const aliveRef = react.useRef(true)
-
-  function load(showLoading = true): Promise<void> {
-    if (!api.getPresenceRpc()) {
-      setView((prev) => ({
-        ...prev,
-        loading: false,
-        rpcAvailable: false,
-        state: null,
-        error: {
-          code: 'rpc_unavailable',
-          message: 'DSH 连接服务不可用，端口配置已禁用',
-          details: {},
-        },
-        notice: null,
-      }))
-      return Promise.resolve()
-    }
-    if (showLoading) {
-      setView((prev) => ({ ...prev, loading: true, rpcAvailable: true, error: null }))
-    }
-    return fetchPortState(api).then((outcome) => {
-      if (!aliveRef.current) return
-      if (outcome.kind === 'state') {
-        setView((prev) => ({
-          ...prev,
-          loading: false,
-          rpcAvailable: true,
-          state: outcome.value,
-          error: null,
-          notice: null,
-          input: showLoading ? String(outcome.value.effectivePort) : prev.input,
-        }))
-        return
-      }
-      setView((prev) => ({
-        ...prev,
-        loading: false,
-        rpcAvailable: !outcome.rpcUnavailable && prev.rpcAvailable,
-        state: null,
-        error: outcome.failure,
-      }))
-    })
-  }
-
-  async function refreshAfterFailure(): Promise<void> {
-    const outcome = await fetchPortState(api)
-    if (!aliveRef.current) return
-    if (outcome.kind === 'state') {
-      // Re-read succeeded; replace state so an old success cannot mask downgrade.
-      setView((prev) => ({
-        ...prev,
-        loading: false,
-        rpcAvailable: true,
-        state: outcome.value,
-      }))
-      return
-    }
-    setView((prev) => ({
-      ...prev,
-      loading: false,
-      rpcAvailable: outcome.rpcUnavailable ? false : prev.rpcAvailable,
-      state: null,
-    }))
-  }
-
-  async function applySet(payload: {
-    port: string | number
-    confirm?: boolean
-    revision?: string
-  }): Promise<void> {
-    if (!api.getPresenceRpc()) {
-      setView((prev) => ({
-        ...prev,
-        rpcAvailable: false,
-        busy: false,
-        state: null,
-        notice: null,
-        error: {
-          code: 'rpc_unavailable',
-          message: 'DSH 连接服务不可用，端口配置已禁用',
-          details: {},
-        },
-      }))
-      return
-    }
-    setView((prev) => ({ ...prev, busy: true, error: null }))
-    const outcome = await submitPortState(api, payload)
-    if (!aliveRef.current) return
-    if (outcome.kind === 'invalid') {
-      setView((prev) => ({
-        ...prev,
-        busy: false,
-        error: { code: 'invalid_params', message: outcome.message, details: { field: 'port' } },
-      }))
-      return
-    }
-    if (outcome.kind === 'success') {
-      setView((prev) => ({
-        ...prev,
-        busy: false,
-        rpcAvailable: true,
-        state: outcome.value,
-        input: String(outcome.value.effectivePort),
-        error: null,
-        confirmation: null,
-        notice:
-          '端口已切换为 ' +
-          String(outcome.value.effectivePort) +
-          '（原端口 ' +
-          String(outcome.value.previousPort) +
-          '）。',
-      }))
-      return
-    }
-    if (outcome.kind === 'confirmation') {
-      setView((prev) => ({
-        ...prev,
-        busy: false,
-        rpcAvailable: true,
-        error: null,
-        notice: null,
-        confirmation: {
-          port: outcome.port,
-          revision: outcome.revision,
-          occupancy: outcome.occupancy,
-          message: outcome.message,
-        },
-      }))
-      return
-    }
-    setView((prev) => ({
-      ...prev,
-      busy: false,
-      rpcAvailable: outcome.rpcUnavailable ? false : prev.rpcAvailable,
-      error: outcome.failure,
-      notice: null,
-      confirmation: null,
-    }))
-    if (!outcome.rpcUnavailable) await refreshAfterFailure()
-  }
+  const runtime: PortConfigRuntime = { api, aliveRef, setView }
 
   react.useEffect(() => {
     aliveRef.current = true
-    void load(true)
+    void loadPortConfig(runtime, true)
     return () => {
       aliveRef.current = false
     }
@@ -233,12 +237,12 @@ export function usePortConfigCore(): PortConfigCore {
     },
     setView,
     aliveRef,
-    load,
-    submit: () => applySet({ port: viewRef.current.input }),
+    load: (showLoading = true) => loadPortConfig(runtime, showLoading),
+    submit: () => applyPortSet(runtime, { port: viewRef.current.input }),
     confirm: () => {
       const confirmation = viewRef.current.confirmation
       if (!confirmation) return Promise.resolve()
-      return applySet({
+      return applyPortSet(runtime, {
         port: confirmation.port,
         confirm: true,
         revision: confirmation.revision,
@@ -264,6 +268,48 @@ export function usePortConfigCore(): PortConfigCore {
       }))
     },
   }
+}
+
+function portInputRow(core: PortConfigCore, view: PortConfigView, disabled: boolean): Element {
+  return react.createElement(
+    'div',
+    {
+      key: 'port-input-row',
+      style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' },
+    },
+    react.createElement('span', { style: { fontSize: 12 } }, '新端口'),
+    react.createElement('input', {
+      type: 'text',
+      value: view.input,
+      disabled,
+      placeholder: '1–65535',
+      onChange: (event: unknown) => {
+        const target = (event as { target?: { value?: unknown } })?.target
+        core.setInput(typeof target?.value === 'string' ? target.value : '')
+      },
+    }),
+    react.createElement(
+      ConfigButton,
+      {
+        primary: true,
+        disabled: disabled || !view.state || !view.input.trim(),
+        onClick: () => {
+          void core.submit()
+        },
+      },
+      view.busy ? '切换中…' : '切换端口',
+    ),
+    react.createElement(
+      ConfigButton,
+      {
+        disabled: view.busy || !view.rpcAvailable,
+        onClick: () => {
+          void core.load(false)
+        },
+      },
+      '刷新状态',
+    ),
+  )
 }
 
 export interface PortConfigSectionViewProps {
@@ -351,47 +397,7 @@ export function PortConfigSectionView(props: PortConfigSectionViewProps): Elemen
       ),
     )
   }
-  children.push(
-    react.createElement(
-      'div',
-      {
-        key: 'port-input-row',
-        style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' },
-      },
-      react.createElement('span', { style: { fontSize: 12 } }, '新端口'),
-      react.createElement('input', {
-        type: 'text',
-        value: view.input,
-        disabled,
-        placeholder: '1–65535',
-        onChange: (event: unknown) => {
-          const target = (event as { target?: { value?: unknown } })?.target
-          core.setInput(typeof target?.value === 'string' ? target.value : '')
-        },
-      }),
-      react.createElement(
-        ConfigButton,
-        {
-          primary: true,
-          disabled: disabled || !view.state || !view.input.trim(),
-          onClick: () => {
-            void core.submit()
-          },
-        },
-        view.busy ? '切换中…' : '切换端口',
-      ),
-      react.createElement(
-        ConfigButton,
-        {
-          disabled: view.busy || !view.rpcAvailable,
-          onClick: () => {
-            void core.load(false)
-          },
-        },
-        '刷新状态',
-      ),
-    ),
-  )
+  children.push(portInputRow(core, view, disabled))
   if (view.error) {
     children.push(
       react.createElement(

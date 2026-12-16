@@ -1,5 +1,5 @@
 /**
- * User-level shared endpoint registry (D12).
+ * User-level shared endpoint registry (shared registry).
  *
  * One atomic JSON record per active host lives under
  * `<shared root>/runtime/host-<sha256(hostId) first 16 hex>.json`. It is a

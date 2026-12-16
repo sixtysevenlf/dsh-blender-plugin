@@ -110,7 +110,7 @@ def endpoint_file_name(host_id: str) -> str:
 
 
 def validate_registry_record(value, filename: str | None = None):
-    """Validate one D12 record; return a normalized dict or None."""
+    """Validate one shared registry record; return a normalized dict or None."""
     if not isinstance(value, dict):
         return None
     if set(value.keys()) - _ALLOWED_KEYS:
@@ -200,7 +200,7 @@ def read_registry_file(path: str, filename: str, now_ms=None, ttl_ms=REGISTRY_TT
 
 
 def list_registered_hosts(shared_home: str, now_ms=None, ttl_ms=REGISTRY_TTL_MS):
-    """Return valid, unexpired D12 host records, sorted by hostId."""
+    """Return valid, unexpired shared registry host records, sorted by hostId."""
     directory = registry_dir(shared_home)
     try:
         names = sorted(os.listdir(directory))

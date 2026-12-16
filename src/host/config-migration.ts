@@ -95,6 +95,136 @@ function validVenv(value: unknown): value is string {
   return isAbsolute(value) || path.win32.isAbsolute(value)
 }
 
+function collectCache(value: unknown, out: CandidateEntries): void {
+  const ignore = (dot: string): void => {
+    out.ignoredKeys.add(dot)
+  }
+  const set = (dot: string, v: unknown): void => {
+    out.entries.set(dot, v)
+  }
+  if (!isRecord(value)) {
+    ignore('cache')
+    return
+  }
+  for (const [cacheKey, cacheValue] of Object.entries(value)) {
+    const cacheDot = 'cache.' + cacheKey
+    if (cacheKey !== 'render') {
+      ignore(cacheDot)
+      continue
+    }
+    if (!isRecord(cacheValue)) {
+      ignore('cache.render')
+      continue
+    }
+    for (const [renderKey, renderValue] of Object.entries(cacheValue)) {
+      const renderDot = 'cache.render.' + renderKey
+      if (renderKey === 'maxEntries') {
+        if (
+          typeof renderValue === 'number' &&
+          Number.isInteger(renderValue) &&
+          renderValue >= 1 &&
+          renderValue <= 32
+        ) {
+          set(renderDot, renderValue)
+        } else {
+          ignore(renderDot)
+        }
+      } else if (renderKey === 'maxBytes') {
+        if (
+          typeof renderValue === 'number' &&
+          Number.isInteger(renderValue) &&
+          renderValue >= 512 * MIB &&
+          renderValue <= 16 * GIB
+        ) {
+          set(renderDot, renderValue)
+        } else {
+          ignore(renderDot)
+        }
+      } else if (renderKey === 'ttlDays') {
+        if (
+          typeof renderValue === 'number' &&
+          Number.isInteger(renderValue) &&
+          renderValue >= 1 &&
+          renderValue <= 30
+        ) {
+          set(renderDot, renderValue)
+        } else {
+          ignore(renderDot)
+        }
+      } else {
+        ignore(renderDot)
+      }
+    }
+  }
+}
+
+function collectVision(value: unknown, out: CandidateEntries): void {
+  const ignore = (dot: string): void => {
+    out.ignoredKeys.add(dot)
+  }
+  const set = (dot: string, v: unknown): void => {
+    out.entries.set(dot, v)
+  }
+  if (!isRecord(value)) {
+    ignore('vision')
+    return
+  }
+  let backend: string | null = null
+  let device: string | null = null
+  for (const [visionKey, visionValue] of Object.entries(value)) {
+    const visionDot = 'vision.' + visionKey
+    if (visionKey === 'python') {
+      if (typeof visionValue === 'string') set(visionDot, visionValue)
+      else ignore(visionDot)
+    } else if (visionKey === 'venv') {
+      if (validVenv(visionValue)) set(visionDot, visionValue)
+      else ignore(visionDot)
+    } else if (visionKey === 'model') {
+      if (typeof visionValue === 'string' && MODEL_ID.test(visionValue)) {
+        set(visionDot, visionValue)
+      } else {
+        ignore(visionDot)
+      }
+    } else if (visionKey === 'dnn') {
+      if (!isRecord(visionValue)) {
+        ignore('vision.dnn')
+        continue
+      }
+      for (const [dnnKey, dnnValue] of Object.entries(visionValue)) {
+        const dnnDot = 'vision.dnn.' + dnnKey
+        if (dnnKey === 'backend') {
+          if (typeof dnnValue === 'string' && DNN_BACKENDS.has(dnnValue)) {
+            backend = dnnValue
+          } else {
+            ignore(dnnDot)
+          }
+        } else if (dnnKey === 'device') {
+          if (typeof dnnValue === 'string' && DNN_DEVICES.has(dnnValue)) {
+            device = dnnValue
+          } else {
+            ignore(dnnDot)
+          }
+        } else {
+          ignore(dnnDot)
+        }
+      }
+      if (backend !== null && device !== null) {
+        if (backend === 'opencv' && device !== 'cpu') {
+          ignore('vision.dnn.device')
+        } else {
+          set('vision.dnn.backend', backend)
+          set('vision.dnn.device', device)
+        }
+      } else {
+        if (backend !== null) set('vision.dnn.backend', backend)
+        if (device !== null) set('vision.dnn.device', device)
+      }
+    } else {
+      ignore(visionDot)
+    }
+  }
+}
+
 function collectSource(
   source: Record<string, unknown>,
   out: CandidateEntries,
@@ -158,120 +288,10 @@ function collectSource(
           }
           break
         case 'cache':
-          if (isRecord(value)) {
-            for (const [cacheKey, cacheValue] of Object.entries(value)) {
-              const cacheDot = 'cache.' + cacheKey
-              if (cacheKey !== 'render') {
-                ignore(cacheDot)
-                continue
-              }
-              if (!isRecord(cacheValue)) {
-                ignore('cache.render')
-                continue
-              }
-              for (const [renderKey, renderValue] of Object.entries(cacheValue)) {
-                const renderDot = 'cache.render.' + renderKey
-                if (renderKey === 'maxEntries') {
-                  if (
-                    typeof renderValue === 'number' &&
-                    Number.isInteger(renderValue) &&
-                    renderValue >= 1 &&
-                    renderValue <= 32
-                  ) {
-                    set(renderDot, renderValue)
-                  } else {
-                    ignore(renderDot)
-                  }
-                } else if (renderKey === 'maxBytes') {
-                  if (
-                    typeof renderValue === 'number' &&
-                    Number.isInteger(renderValue) &&
-                    renderValue >= 512 * MIB &&
-                    renderValue <= 16 * GIB
-                  ) {
-                    set(renderDot, renderValue)
-                  } else {
-                    ignore(renderDot)
-                  }
-                } else if (renderKey === 'ttlDays') {
-                  if (
-                    typeof renderValue === 'number' &&
-                    Number.isInteger(renderValue) &&
-                    renderValue >= 1 &&
-                    renderValue <= 30
-                  ) {
-                    set(renderDot, renderValue)
-                  } else {
-                    ignore(renderDot)
-                  }
-                } else {
-                  ignore(renderDot)
-                }
-              }
-            }
-          } else {
-            ignore('cache')
-          }
+          collectCache(value, out)
           break
         case 'vision':
-          if (isRecord(value)) {
-            let backend: string | null = null
-            let device: string | null = null
-            for (const [visionKey, visionValue] of Object.entries(value)) {
-              const visionDot = 'vision.' + visionKey
-              if (visionKey === 'python') {
-                if (typeof visionValue === 'string') set(visionDot, visionValue)
-                else ignore(visionDot)
-              } else if (visionKey === 'venv') {
-                if (validVenv(visionValue)) set(visionDot, visionValue)
-                else ignore(visionDot)
-              } else if (visionKey === 'model') {
-                if (typeof visionValue === 'string' && MODEL_ID.test(visionValue)) {
-                  set(visionDot, visionValue)
-                } else {
-                  ignore(visionDot)
-                }
-              } else if (visionKey === 'dnn') {
-                if (!isRecord(visionValue)) {
-                  ignore('vision.dnn')
-                  continue
-                }
-                for (const [dnnKey, dnnValue] of Object.entries(visionValue)) {
-                  const dnnDot = 'vision.dnn.' + dnnKey
-                  if (dnnKey === 'backend') {
-                    if (typeof dnnValue === 'string' && DNN_BACKENDS.has(dnnValue)) {
-                      backend = dnnValue
-                    } else {
-                      ignore(dnnDot)
-                    }
-                  } else if (dnnKey === 'device') {
-                    if (typeof dnnValue === 'string' && DNN_DEVICES.has(dnnValue)) {
-                      device = dnnValue
-                    } else {
-                      ignore(dnnDot)
-                    }
-                  } else {
-                    ignore(dnnDot)
-                  }
-                }
-                if (backend !== null && device !== null) {
-                  if (backend === 'opencv' && device !== 'cpu') {
-                    ignore('vision.dnn.device')
-                  } else {
-                    set('vision.dnn.backend', backend)
-                    set('vision.dnn.device', device)
-                  }
-                } else {
-                  if (backend !== null) set('vision.dnn.backend', backend)
-                  if (device !== null) set('vision.dnn.device', device)
-                }
-              } else {
-                ignore(visionDot)
-              }
-            }
-          } else {
-            ignore('vision')
-          }
+          collectVision(value, out)
           break
         default:
           ignore(dot)

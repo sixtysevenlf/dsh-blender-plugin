@@ -158,7 +158,7 @@ async function startApp(
           portRef.value = address.port
         }
         app.port = context.port
-        // D7: the actual listening port is the effective runtime port.
+        // port priority: the actual listening port is the effective runtime port.
         context.config.gatewayPort = context.port
         context.config.httpPort = context.port
         const owner = {
@@ -172,7 +172,7 @@ async function startApp(
         app.owner = owner
         ownerRef.current = owner
         // A port-switch target starts under a boot guard; the host publishes the
-        // shared endpoint only after it commits the profile config (D13 step 6).
+        // shared endpoint only after it commits the profile config (port-switch step 6).
         if (!process.env.DSH_BLENDER_SWITCH_GUARD_ID) writeGatewayOwner(owner)
         markStarted()
         resolve({ ok: true, port: context.port })

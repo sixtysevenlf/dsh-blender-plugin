@@ -32,7 +32,7 @@ export interface FetchResult {
   status: number
   body: unknown
   error: string | null
-  /** Structured host RPC failure code/details when available (D16). */
+  /** Structured host RPC failure code/details when available (port RPC). */
   errorCode?: string
   details?: Record<string, unknown>
 }

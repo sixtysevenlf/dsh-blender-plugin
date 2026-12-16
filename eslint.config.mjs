@@ -411,7 +411,7 @@ export default defineConfig([
             },
             {
               // Doctor discovers active hosts from the shared endpoint records
-              // owned by the gateway module (D12).
+              // owned by the gateway module (shared registry).
               from: { element: { type: 'runtime-core' } },
               allow: { to: { element: { types: ['runtime-gateway'] } } },
             },

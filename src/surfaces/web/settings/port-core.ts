@@ -1,5 +1,5 @@
 /**
- * Pure helpers and RPC response parsing for the Gateway port config card (D16).
+ * Pure helpers and RPC response parsing for the Gateway port config card (port RPC).
  * No React and no direct Gateway access: everything goes through the bound web
  * RPC transport.
  */

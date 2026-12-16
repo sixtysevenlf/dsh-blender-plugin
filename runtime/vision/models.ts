@@ -15,7 +15,7 @@ export const MODELS_DIR = 'models'
 export const MODELS_YML = 'models.yml'
 export const GPU_DIY_FILE = 'GPU-DIY.md'
 
-/** Dual-root vision paths (D14): profile-private runtime files, shared assets. */
+/** Dual-root vision paths (shared vision): profile-private runtime files, shared assets. */
 export interface VisionPaths {
   profileHome: string
   visionDir: string

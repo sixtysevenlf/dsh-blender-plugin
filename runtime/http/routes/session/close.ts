@@ -9,7 +9,7 @@ export function createLeaseHandler(E: HttpRouteDeps) {
   return async function lease(ctx: RequestContext): Promise<void> {
     const payload = ctx.payload
     if (typeof payload.action === 'string' && payload.action) {
-      // D13: host-scoped switch actions branch before the normal caller gate.
+      // port-switch: host-scoped switch actions branch before the normal caller gate.
       if (isHostSwitchAction(payload.action)) {
         const owner =
           typeof E.gatewayOwner === 'function'

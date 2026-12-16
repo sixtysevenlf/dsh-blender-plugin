@@ -1,4 +1,4 @@
-"""Unit checks for add-on shared-registry discovery, preferences and reconnect (D9/D12)."""
+"""Unit checks for add-on shared-registry discovery, preferences and reconnect (addon discovery/shared registry)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import dataclasses
 import importlib
 import json
 import os
-import time
 from pathlib import Path
 from types import SimpleNamespace
 

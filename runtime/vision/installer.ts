@@ -123,7 +123,7 @@ export const DEFAULT_INSTALL_TIMEOUTS: VisionInstallTimeouts = {
 export interface VisionInstallerOptions {
   /** Profile-private home (runtime state / profile identity). */
   homeDir: string
-  /** Shared root for venv/cache/install.lock/install-state/install.log/notices (D14). */
+  /** Shared root for venv/cache/install.lock/install-state/install.log/notices (shared vision). */
   sharedRoot?: string
   /** Explicit shared vision directory (`<shared root>/vision`); alternative to sharedRoot. */
   sharedVisionRoot?: string

@@ -60,7 +60,7 @@ export interface BackendOwnerFailure {
 export type SwitchPhase =
   'guarding' | 'stopping_sessions' | 'stopping_old_gateway' | 'starting_new_gateway' | 'committing'
 
-/** D8: a port switch is in progress; callers must fail fast, never hit old/new target. */
+/** switch in-progress: a port switch is in progress; callers must fail fast, never hit old/new target. */
 export interface SwitchInProgressFailure {
   ok: false
   stage: 'config'

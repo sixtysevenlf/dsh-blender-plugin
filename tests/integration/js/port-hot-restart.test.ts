@@ -526,7 +526,7 @@ afterEach(() => {
   // tests use only in-memory fakes here; real-Gateway test cleans up itself.
 })
 
-describe('host port hot restart (D8/D13)', () => {
+describe('host port hot restart (switch in-progress/port-switch)', () => {
   it('switches with no sessions, commits profile config then shared endpoint, and activates new target', async () => {
     const h = makeHarness()
     const result = await runPortSwitch(h.binding, { port: h.newPort })

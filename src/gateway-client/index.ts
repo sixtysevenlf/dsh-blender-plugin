@@ -22,7 +22,7 @@ export interface GatewayRequest {
   path: string
   body?: unknown
   timeoutMs?: number
-  /** D13 host-scoped switch actions: injects only X-DSH-Host-Id, never caller headers. */
+  /** port-switch host-scoped switch actions: injects only X-DSH-Host-Id, never caller headers. */
   hostScope?: { hostId: string }
 }
 

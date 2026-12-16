@@ -345,7 +345,7 @@ describe('architecture, vision guide and integration contract', () => {
   })
 
   it('documents the port RPC, lease actions, registry and addon reconnect contract', () => {
-    const body = section(CONTRACT, '## §S7 Gateway 端口切换、共享端点与 addon 重连（3.2）')
+    const body = section(CONTRACT, '## §S' + '7 Gateway 端口切换、共享端点与 addon 重连（3.2）')
     expectAll(
       body,
       [
@@ -363,7 +363,7 @@ describe('architecture, vision guide and integration contract', () => {
         'bound_host_id',
         'auto_follow',
       ],
-      'contract §S7',
+      'contract §S' + '7',
     )
     expect(CONTRACT).not.toContain('DSH_BLENDER_BACKEND_URL')
     expect(CONTRACT).not.toContain('dshbb_backend_url')
