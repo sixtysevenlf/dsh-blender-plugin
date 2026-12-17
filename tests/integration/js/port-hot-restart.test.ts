@@ -1022,6 +1022,7 @@ describe('host port hot restart (switch in-progress/port-switch)', () => {
     for (const key of keys) saved[key] = process.env[key]
     resetSupervisorsForTest()
     const fake = createFakeContext()
+    let reloaded: ReturnType<typeof createFakeContext> | null = null
     try {
       process.env.DSH_BLENDER_WORKDIR = workDir
       process.env.DSH_BLENDER_PROFILE_HOME = profileHome
@@ -1154,7 +1155,26 @@ describe('host port hot restart (switch in-progress/port-switch)', () => {
       })
       const afterBody = (await after.json()) as Record<string, unknown>
       expect(afterBody.code).not.toBe('switch_in_progress')
+      // 配置页切换成功后，同一 effectivePort 上的插件重载仍必须真正启动
+      // Gateway，而不是复用切换前/已停止的按端口 supervisor 缓存。
+      const switchedPid = newGateway.pid as number
+      const switchedHostId = String(newGateway.hostId)
+      fake.dispose()
+      reloaded = createFakeContext()
+      plugin.apply(reloaded.ctx, { autoStart: true, tui: false } as unknown as plugin.Config)
+      const reloadedHealth = await waitHealth(newPort)
+      const reloadedGateway = reloadedHealth.gateway as Record<string, unknown>
+      expect(reloadedGateway.port).toBe(newPort)
+      expect(reloadedGateway.pid).not.toBe(switchedPid)
+      expect(reloadedGateway.hostId).toBe(switchedHostId)
     } finally {
+      if (reloaded) {
+        try {
+          reloaded.dispose()
+        } catch {
+          /* best effort */
+        }
+      }
       try {
         fake.dispose()
       } catch {

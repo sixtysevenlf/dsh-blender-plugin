@@ -418,6 +418,26 @@ def test_server_snapshot_auto_follow_and_explicit_lock(monkeypatch):
     assert server.connection.preferences is server.preferences_snapshot
     assert calls[-1] == 40111
 
+def test_server_clears_pending_port_change_when_registry_returns(monkeypatch, tmp_path):
+    prefs = _prefs(bound_host_id="host-a", bound_port=31001)
+    shared = tmp_path / "shared"
+    _write_record(shared, "host-a", 31002)
+    monkeypatch.setenv("DSH_BLENDER_SHARED_HOME", str(shared))
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: prefs)
+    server = server_module.DSHBlenderBridgeServer()
+
+    server.connection._check_bound_port_change()
+    server.process_endpoint_events()
+    assert server.pending_port_change is not None
+    assert "等待确认" in server.reconnect_status
+
+    _write_record(shared, "host-a", 31001)
+    server.process_endpoint_events()
+    assert server.pending_port_change is None
+    assert "等待确认" not in server.reconnect_status
+    assert "已清除" in server.reconnect_status
+    assert prefs.bound_port == 31001
+
 
 class _FakeLayout:
     def __init__(self):

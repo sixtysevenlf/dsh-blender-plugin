@@ -23,7 +23,11 @@ from .state.pause import PauseState
 from .state.presence import PresenceState
 from .state.scene import SceneState
 from .config import get_gateway_host, gateway_url
-from .connection.reconnect import parse_env_gateway_port
+from .connection.reconnect import (
+    list_registered_hosts,
+    parse_env_gateway_port,
+    resolve_shared_home,
+)
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
 from .protocol import ADDON_PROTOCOL_VERSION
 from .protocol.commands import start_runtime_handlers, stop_runtime_handlers
@@ -161,6 +165,22 @@ class DSHBlenderBridgeServer:
         if snapshot.bound_port == pending.get("newPort"):
             with self._pref_lock:
                 self._pending_port_change = None
+            return None
+        shared_root, _source = resolve_shared_home(
+            env=os.environ,
+            preference_shared_home=snapshot.shared_home,
+        )
+        hosts = list_registered_hosts(shared_root)
+        observed = next(
+            (item for item in hosts if item.get("hostId") == pending.get("hostId")),
+            None,
+        )
+        if observed is not None and observed.get("port") == snapshot.bound_port:
+            with self._pref_lock:
+                self._pending_port_change = None
+            self._reconnect_status = (
+                "绑定 host 的端口变化提示已清除：登记端口已回到当前绑定端口"
+            )
             return None
         if snapshot.auto_follow:
             outcome = config_module.apply_follow_decision(

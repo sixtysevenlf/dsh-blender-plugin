@@ -40,6 +40,11 @@ Blender add-on 必须（SHALL）读取用户级共享端点登记目录，不需
 - **WHEN** addon 已绑定 host A，host A 切换端口后 addon 连接断开，且没有显式锁定
 - **THEN** Blender 内出现确认提示；用户确认后 addon 更新该绑定的端口并重连，用户拒绝则保持断开且不擅自改配置
 
+#### Scenario: 登记端口回到绑定端口时清除待确认提示
+
+- **WHEN** addon 已绑定 host A 并出现端口变化确认提示，随后共享登记显示 host A 的端口回到当前绑定端口
+- **THEN** addon 清除待确认提示，不再显示等待确认，不修改 `bound_port`，也不重连到其他端口
+
 #### Scenario: 自动跟随默认关闭
 
 - **WHEN** 用户从未开启自动跟随，绑定 host 的端口发生变化

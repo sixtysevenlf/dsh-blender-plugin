@@ -1228,10 +1228,10 @@ async function restoreOldTarget(state: PortSwitchRunState): Promise<{
     await safeStopTarget(restored)
     return { target: null, restored: false, available: false, activePort: null }
   }
-  if (state.control) state.control.setTarget(restored)
-  if (state.deps.onRestored) state.deps.onRestored(state.oldPort, restored)
-  else registerSwitchedTarget(state.oldPort, state.oldPort, state.binding, restored)
-  return { target: restored, restored: true, available: true, activePort: state.oldPort }
+  const activated = registerSwitchedTarget(state.oldPort, state.oldPort, state.binding, restored)
+  if (state.control) state.control.setTarget(activated)
+  if (state.deps.onRestored) state.deps.onRestored(state.oldPort, activated)
+  return { target: activated, restored: true, available: true, activePort: state.oldPort }
 }
 
 async function rollbackAndFail(
@@ -1286,9 +1286,14 @@ async function activateNewGatewayStage(state: PortSwitchRunState): Promise<PortS
       : 'guard_not_cleared'
     return await rollbackAndFail(state, 'activate_new_gateway', actCode)
   }
-  if (state.control) state.control.setTarget(newTarget)
-  if (state.deps.onActivated) state.deps.onActivated(state.oldPort, state.targetPort, newTarget)
-  else registerSwitchedTarget(state.oldPort, state.targetPort, state.binding, newTarget)
+  const activated = registerSwitchedTarget(
+    state.oldPort,
+    state.targetPort,
+    state.binding,
+    newTarget,
+  )
+  if (state.control) state.control.setTarget(activated)
+  if (state.deps.onActivated) state.deps.onActivated(state.oldPort, state.targetPort, activated)
   state.ctx.effectivePort = {
     port: state.targetPort,
     source: 'profile_config',
