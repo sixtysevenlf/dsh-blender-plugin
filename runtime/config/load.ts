@@ -7,11 +7,10 @@
  * supplied dependencies allow.
  */
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { isRecord, readString } from '../core/json.js'
 import { errorMessage } from '../core/json.js'
-import { resolveHome } from '../home.js'
+import { homeProfileView, resolveHome } from '../home.js'
 import { GATEWAY_DEFAULT_PORT } from '../transport/gateway-schema.generated.js'
 import {
   detectBlenderExe,
@@ -57,13 +56,11 @@ export function configLayerFiles(options: {
   pkgRoot: string
 }): {
   package: string
-  legacyHome: string
   home: string
   explicit: string | null
 } {
   return {
     package: path.join(options.pkgRoot, 'dsh-blender.config.json'),
-    legacyHome: path.join(os.homedir(), '.dsh', 'dsh-blender.config.json'),
     home: path.join(options.home, 'dsh-blender.config.json'),
     explicit: (readString(options.env.DSH_BLENDER_CONFIG) || '').trim() || null,
   }
@@ -120,7 +117,6 @@ export function loadConfigLayers(options: {
   const seen = new Set<string>()
   const candidates: Array<[string, string | null]> = [
     ['package', files.package],
-    ['legacy-home', files.legacyHome],
     ['home', files.home],
     ['file', files.explicit],
   ]
@@ -199,6 +195,17 @@ function num(v: unknown, d: number): number {
   return Number.isFinite(n) && n > 0 ? n : d
 }
 
+function portValue(v: unknown): number | null {
+  if (typeof v === 'number') {
+    return Number.isInteger(v) && v >= 1 && v <= 65535 ? v : null
+  }
+  if (typeof v === 'string' && /^\d+$/.test(v.trim())) {
+    const n = Number(v.trim())
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null
+  }
+  return null
+}
+
 function assembleConfig(input: {
   env: NodeJS.ProcessEnv
   fileCfg: Record<string, unknown>
@@ -209,17 +216,24 @@ function assembleConfig(input: {
   work: WorkDirInfo
   resolution: ReturnType<typeof resolveHome>
   home: string
+  portCfg: Record<string, unknown>
 }): Config {
-  const { env, fileCfg, merged, warnings, features, blender, work, resolution, home } = input
+  const { env, fileCfg, merged, warnings, features, blender, work, resolution, home, portCfg } =
+    input
+  const envGatewayPort = portValue(env.DSH_BLENDER_GATEWAY_PORT)
+  const envAliasPort = portValue(env.DSH_BLENDER_HTTP_PORT)
+  const fileGatewayPort = portValue(portCfg.gatewayPort)
+  const fileHttpPort = portValue(portCfg.httpPort)
+  const effectiveGatewayPort =
+    envGatewayPort ?? envAliasPort ?? fileGatewayPort ?? fileHttpPort ?? GATEWAY_DEFAULT_PORT
+  const effectiveHttpPort =
+    envGatewayPort ?? envAliasPort ?? fileHttpPort ?? fileGatewayPort ?? GATEWAY_DEFAULT_PORT
   return {
     addonHost:
       readString(env.DSH_BLENDER_ADDON_HOST) || readString(fileCfg.addonHost) || DEFAULT_ADDON_HOST,
     addonPort: num(env.DSH_BLENDER_ADDON_PORT || readString(fileCfg.addonPort), 9876),
-    httpPort: num(env.DSH_BLENDER_HTTP_PORT || readString(fileCfg.httpPort), GATEWAY_DEFAULT_PORT),
-    gatewayPort: num(
-      env.DSH_BLENDER_GATEWAY_PORT || readString(fileCfg.gatewayPort),
-      GATEWAY_DEFAULT_PORT,
-    ),
+    httpPort: effectiveHttpPort,
+    gatewayPort: effectiveGatewayPort,
     launchAgentUrl: String(
       env.DSH_BLENDER_LAUNCH_AGENT_URL ||
         readString(fileCfg.launchAgentUrl) ||
@@ -375,6 +389,19 @@ export function loadConfig(options: {
   const merged = mergeConfigLayers(layers)
   const fileCfg = merged.cfg
   const configSourceOf = (key: string): string => merged.sources[key] || 'default'
+  // port priority: only package, current profile home and explicit DSH_BLENDER_CONFIG
+  // contribute port/listen values; explicit/legacy homes never fall back.
+  const portCfg: Record<string, unknown> = {}
+  for (const layer of layers) {
+    const allowed =
+      layer.id === 'package' ||
+      layer.id === 'file' ||
+      (layer.id === 'home' && resolution.source === 'profile')
+    if (!allowed) continue
+    for (const key of ['gatewayPort', 'httpPort']) {
+      if (Object.prototype.hasOwnProperty.call(layer.cfg, key)) portCfg[key] = layer.cfg[key]
+    }
+  }
 
   const features = resolveFeatures(env, fileCfg, warnings, configSourceOf)
 
@@ -404,6 +431,7 @@ export function loadConfig(options: {
       work,
       resolution,
       home,
+      portCfg,
     }),
     warnings,
     layers: merged.layers,
@@ -426,6 +454,8 @@ export function describeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ) {
   const o = over || {}
+  const profileView = homeProfileView(env)
+  const homeSource = config.source.home
   return {
     platform: process.platform,
     distro: IS_WIN || IS_MAC ? null : isWsl() ? DISTRO : linuxDistroName(),
@@ -449,10 +479,14 @@ export function describeConfig(
     sources: config.source.configSources,
     warnings: config.source.warnings,
     home: {
-      path: config.source.home.home,
-      source: config.source.home.source,
-      requestedFrom: config.source.home.requestedFrom,
-      layout: config.source.home.layout,
+      path: homeSource.home,
+      source: homeSource.source,
+      requestedFrom: homeSource.requestedFrom,
+      profile: homeSource.source === 'profile' ? profileView.profile : null,
+      sharedRoot: profileView.sharedRoot,
+      legacy: homeSource.source === 'dsh_home' || homeSource.source === 'default',
+      legacyPaths: profileView.legacyPaths,
+      layout: homeSource.layout,
     },
     features: {
       dnn: config.features.dnn,

@@ -122,6 +122,22 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "id": "EXC-FILE-BUDGET-SESSIONS-REGISTRY",
+      "kind": "file-budget",
+      "path": "runtime/core/sessions/registry.ts",
+      "reason": "SessionRegistry is the single owner of caller-scoped session records, ownership/lease checks, occupancy aggregation and boot/switch guards; splitting it would separate the in-memory state machine from the invariants asserted across session and port-switch tests.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-PORT-SWITCH",
+      "kind": "file-budget",
+      "path": "src/host/port-switch.ts",
+      "reason": "The host port-switch transaction keeps occupancy validation, confirmation, session cleanup, old/new Gateway lifecycle, config/shared-record commit and truthful rollback in one ordered state machine; splitting would sever the stage/rollback invariants from the transaction that owns them.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "id": "EXC-FILE-BUDGET-VISION-RUNTIME-CONFIG",
       "kind": "file-budget",
       "path": "runtime/vision/runtime-config.ts",

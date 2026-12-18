@@ -210,12 +210,16 @@ describe('presence panel', () => {
   function bind(
     data: DataApi,
     seeds: unknown[],
-    rpc: (channel: string, endpoint: string, payload: unknown) => Promise<unknown> = async () =>
-      null,
+    rpc: ((channel: string, endpoint: string, payload: unknown) => Promise<unknown>) | null = null,
   ): ReturnType<typeof makeReact> {
+    data.setPresenceRpc(rpc)
     const harness = makeReact(seeds)
     createPresence({ React: harness.react, data, presenceRpc: () => rpc })
     return harness
+  }
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
   }
 
   const row = {
@@ -275,7 +279,7 @@ describe('presence panel', () => {
         { loading: false, error: 'offline', sessions: [], virtualGui: virtualGuiCounts(null) },
         { loaded: true, allowed: false, source: 'config', saving: false, error: 'bad' },
       ],
-      undefined as never,
+      null,
     )
     const element = BlenderPresencePanel() as unknown as FakeElement
     const text = textOf(element)
@@ -306,34 +310,74 @@ describe('presence panel', () => {
     expect(harness.created.some((entry) => entry.type === 'span')).toBe(true)
   })
 
-  it('loads presence state through the poller and handles errors', async () => {
+  it('loads presence state through the bound host RPC poller', async () => {
     setWindow({
       setInterval: () => 1,
       clearInterval: () => {},
-      fetch: async () =>
-        new Response(JSON.stringify({ presence: { sessions: [] }, virtualGui: {} })),
     })
-    const data = createData()
-    const harness = bind(data, [])
+    const calls: unknown[] = []
+    const rpc = async (channel: string, endpoint: string, payload: unknown) => {
+      calls.push([channel, endpoint, payload])
+      const op = (payload as Record<string, unknown>).op
+      if (op === 'host-state') {
+        return { ok: true, value: { presence: { sessions: [] }, virtualGui: {} } }
+      }
+      return { ok: true, value: { allowed: false, source: 'config' } }
+    }
+    const harness = bind(createData(), [], rpc)
     const element = BlenderPresencePanel() as unknown as FakeElement
     expect(element).toBeTruthy()
     const cleanup = harness.effects[0]?.()
-    await Promise.resolve()
+    await flush()
+    expect(calls).toContainEqual(['/dsh-blender', 'web', { op: 'host-state' }])
     expect(typeof cleanup).toBe('function')
   })
 
+  it('handles host-state RPC failures without touching direct fetch', async () => {
+    setWindow({
+      setInterval: () => 1,
+      clearInterval: () => {},
+      fetch: async () => {
+        throw new Error('direct fetch must not be used')
+      },
+    })
+    const calls: unknown[] = []
+    const rpc = async (channel: string, endpoint: string, payload: unknown) => {
+      calls.push([channel, endpoint, payload])
+      const op = (payload as Record<string, unknown>).op
+      if (op === 'host-state') {
+        return {
+          ok: false,
+          error: { code: 'gateway_unreachable', message: 'offline', details: {} },
+        }
+      }
+      return { ok: true, value: { allowed: false, source: 'config' } }
+    }
+    const harness = bind(createData(), [], rpc)
+    BlenderPresencePanel()
+    harness.effects[0]?.()
+    await flush()
+    expect(calls).toContainEqual(['/dsh-blender', 'web', { op: 'host-state' }])
+  })
+
   it('reads permission through the RPC effect', async () => {
+    const calls: unknown[] = []
+    const rpc = async (channel: string, endpoint: string, payload: unknown) => {
+      calls.push([channel, endpoint, payload])
+      return { ok: true, value: { allowed: true, source: 'runtime' } }
+    }
     const harness = bind(
       createData(),
       [
         { loading: true, error: null, sessions: [], virtualGui: virtualGuiCounts(null) },
         permission,
       ],
-      async () => ({ ok: true, value: { allowed: true, source: 'runtime' } }),
+      rpc,
     )
     BlenderPresencePanel()
     const cleanup = harness.effects[1]?.()
-    await Promise.resolve()
+    await flush()
+    expect(calls).toContainEqual(['/dsh-blender', 'permission', { op: 'status' }])
     expect(typeof cleanup).toBe('function')
   })
 

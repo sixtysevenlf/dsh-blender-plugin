@@ -19,7 +19,7 @@ The Blender-side add-on for the [`dsh-blender-plugin`](../README.md) host plugin
 | Display name | **DSH Blender Bridge** |
 | Version / protocol | extension **v2.1.1 / protocol 13** |
 | Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, five `dshbb_use_*` integration switches) |
-| Transport | Gateway `127.0.0.1:39877`; the extension dials the Gateway and never listens for inbound connections |
+| Transport | Gateway `127.0.0.1:29877`; the extension dials the Gateway and never listens for inbound connections |
 | Command surface | 25 registered commands (18 always-on + 7 integration-gated); see MIGRATIONS for the 3.0 -> 3.1 breaking changes |
 
 ## Source and license (GPL-3.0-or-later, upstream MIT)
@@ -59,7 +59,7 @@ so the bytes are reproducible. The build also checks that the manifest, `gateway
      `MCP for Blender` / `blender_mcp` / `blender_mcp_addon` — disable and remove it first.
 2. Enable **DSH Blender Bridge**.
 3. In the 3D Viewport press `N` and find the **DSH Blender Bridge** panel, then connect to the local
-   Gateway (`127.0.0.1:39877`).
+   Gateway (`127.0.0.1:29877`).
 
 > The user and the host manage Blender and the Gateway lifecycle: the model surface has no launch tool.
 > Start Blender, enable this extension, then use the panel's Connect action; the DSH host starts the Gateway.
@@ -80,6 +80,12 @@ The activity panel is pinned on top (a red warning appears while the agent opera
 **Pause AI operations** button. The environment/model-generation parent panels
 (Poly Haven / Sketchfab / Poly Pizza; Hyper3D / Hunyuan3D) start collapsed. While paused, the socket only
 lets read-only commands through.
+
+## Gateway endpoint, host binding, and reconnect
+
+The default Gateway port is **29877**. Add-on preferences hold `gateway_port` (0 = unset, non-zero = manual port), `bound_host_id` / `bound_port`, `auto_follow` (default off), and optional `shared_home`. Resolution priority is `DSHBB_GATEWAY_PORT` (locked) → manual `gateway_port` > 0 (locked) → `bound_host_id`/`bound_port` → default 29877. Selecting a discovered host clears the manual port; setting a manual port clears the binding; an old non-zero manual port stays manual.
+
+The add-on reads active hosts read-only from `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` (shared root from `DSH_BLENDER_SHARED_HOME`, else `$DSH_HOME/dsh-blender`, else `~/.dsh/dsh-blender`; the env overrides the `shared_home` preference). Records are validated for schema, loopback address, port, size and TTL; the N-panel lists multiple hosts with Bind actions. When a bound host's port changes, the panel offers Confirm/Reject unless `auto_follow` is enabled; explicit env/manual locks never prompt and unbound connections do not prompt. Preferences are written on Blender's main thread as an immutable snapshot; the connection thread only reads the snapshot and reports changes through a callback. Discovery/reconnect does not change the add-on protocol (still 25 registered commands / protocol 13).
 
 ## Environment variables (legacy names still work)
 

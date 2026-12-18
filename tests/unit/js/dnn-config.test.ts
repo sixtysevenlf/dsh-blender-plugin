@@ -169,6 +169,7 @@ describe('dnn config rpc', () => {
     const error = result.error as Record<string, unknown>
     expect(error.code).toBe('gateway_unreachable')
     expect(error.details).toMatchObject({ savedForNextStart: true, applied: false, revision: 5000 })
+    expect(Object.getPrototypeOf(error.details)).toBe(Object.prototype)
     expect(fs.existsSync(snapshotPath(home))).toBe(true)
   })
 

@@ -95,7 +95,8 @@ describe('web entry', () => {
     expect(h.slots.map((entry) => entry.name)).toEqual([
       'conversation.input.dock',
       'sidebar.right.pane.tab',
-      'plugins.item',
+      'plugins.row.config',
+      'settings.section',
     ])
     expect(h.effects.map((entry) => entry.label)).toEqual([
       'dsh-blender-plugin: presence right tab type',
@@ -103,7 +104,8 @@ describe('web entry', () => {
     ])
 
     const selftest = plugin.__selftest
-    expect(selftest.DEFAULT_BACKEND).toBe('http://127.0.0.1:39877')
+    expect('DEFAULT_BACKEND' in selftest).toBe(false)
+    expect('LS_BACKEND_KEY' in selftest).toBe(false)
     expect(selftest.PRESENCE_PANEL_ID).toBe('blender-presence')
     expect(typeof selftest.splitRef).toBe('function')
     expect(typeof selftest.presenceRowsFromState).toBe('function')
@@ -120,12 +122,20 @@ describe('web entry', () => {
     plugin.apply(h.ctx)
     const connection = h.injections.find((entry) => entry.names[0] === 'connection')
     const rpc = { call: async () => ({ ok: true }) }
-    connection?.fn({ get: (name: string) => (name === 'connection' ? { rpc } : null) })
-    const connectionEffect = h.effects.find(
-      (entry) => entry.label === 'dsh-blender-plugin: virtual-gui permission RPC',
-    )
-    expect(connectionEffect).toBeTruthy()
-    expect(() => connectionEffect?.fn()).not.toThrow()
+    const disposers: Array<() => unknown> = []
+    const scope = {
+      get: (name: string) => (name === 'connection' ? { rpc } : undefined),
+      effect: (fn: () => unknown) => {
+        const disposer = fn()
+        if (typeof disposer === 'function') disposers.push(disposer as () => unknown)
+        return disposer
+      },
+    }
+    connection?.fn(scope)
+    expect(plugin.__selftest.getPresenceRpc()).toBe(rpc.call)
+    expect(disposers).toHaveLength(1)
+    disposers[0]()
+    expect(plugin.__selftest.getPresenceRpc()).toBeNull()
   })
 
   it('skips connection and input triggers when the host shape is absent', () => {
@@ -181,8 +191,18 @@ describe('web entry', () => {
     h.slots[1].fn()
     expect(h.registrations[1].options).toMatchObject({ name: 'sidebar.right.pane.tab' })
     h.slots[2].fn()
-    expect(h.registrations[2].options).toMatchObject({ name: 'plugins.item', id: 'blender' })
-    expect((h.registrations[2].options.label as () => string)()).toBe('Blender')
+    expect(h.registrations[2].options).toMatchObject({
+      name: 'plugins.row.config',
+      key: 'dsh-blender-plugin#dsh-blender-plugin',
+    })
+    h.slots[3].fn()
+    expect(h.registrations[3].options).toMatchObject({
+      name: 'settings.section',
+      id: 'blender',
+      order: 60,
+    })
+    expect((h.registrations[3].options.label as () => string)()).toBe('Blender')
+    expect(h.registrations.some((entry) => entry.options.name === 'plugins.item')).toBe(false)
 
     const commands: Array<Record<string, unknown>> = []
     h.injections[2]?.fn(

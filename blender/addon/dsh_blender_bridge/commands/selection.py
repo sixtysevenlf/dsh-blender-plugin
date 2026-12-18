@@ -7,7 +7,7 @@ import os
 
 from ..selection.caps import SELECTION_COLLECTION_ROWS, SELECTION_PAYLOAD_NAMES, SELECTION_PAYLOAD_OBJECTS
 from ..selection.payload import read_sub_selection
-from ..config import dshbb_backend_url
+from ..config import gateway_http_url
 from ..recorders.activity import get_activity_tracker
 
 def _scene_meta():
@@ -213,7 +213,7 @@ def build_collections_payload(limit=200):
 
 def _post_selection_payload(payload, timeout=3.0):
     """POST one selection payload to the DSH backend (never raises)."""
-    url = dshbb_backend_url() + "/host/selection"
+    url = gateway_http_url() + "/host/selection"
     result = {"ok": False, "backend_url": url, "payload": payload}
     try:
         response = requests.post(url, json=payload, timeout=float(timeout))
@@ -236,8 +236,9 @@ def _post_selection_payload(payload, timeout=3.0):
         return result
     except Exception as exc:
         result["error"] = str(exc)
-        result["hint"] = ("Gateway 未运行或端口不同：确认 DSH 插件已加载且 127.0.0.1:39877 在监听；"
-                          "可用 DSH_BLENDER_BACKEND_URL 或场景属性 dshbb_backend_url 覆盖")
+        result["hint"] = ("Gateway 未运行或端口不同：确认 DSH 插件已加载且 %s 在监听；"
+                          "可用 DSHBB_GATEWAY_PORT 或插件偏好 Gateway Port 覆盖"
+                          % gateway_http_url())
         return result
 
 

@@ -1118,6 +1118,87 @@
       "reason": "TUI command-string formatter: one branch per command shape and argument.",
       "owner": "host",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/features/dnn/download.ts",
+      "name": "acquireHostVisionLock",
+      "lines": 112,
+      "classification": "orchestration",
+      "reason": "Host-side shared vision download lock: exclusive lock file, stale-owner verification and bounded retry form one lock lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/features/dnn/download.ts",
+      "name": "downloadDnnPins",
+      "lines": 93,
+      "classification": "linear-pipeline",
+      "reason": "Ordered download pipeline: lock -> select verified pins -> fetch/verify/rename -> labels and manifest update.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/host/port-switch.ts",
+      "name": "validatePortSwitchRequest",
+      "lines": 83,
+      "classification": "validation",
+      "reason": "Port-switch request validation: payload shape, target port, lock and single-flight guards each have an explicit rejected outcome.",
+      "owner": "qa",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/plugin-lifecycle.ts",
+      "name": "registerLifecycle",
+      "lines": 91,
+      "classification": "orchestration",
+      "reason": "Plugin lifecycle effect registration: disposal order, current Gateway binding holder and switch-safe stop share one lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/plugin.ts",
+      "name": "apply",
+      "lines": 109,
+      "classification": "orchestration",
+      "reason": "Plugin apply wires lifecycle effects, Gateway binding context, tools, TUI and web surfaces in one ordered registration sequence.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/settings/port.ts",
+      "name": "PortConfigSectionView",
+      "lines": 108,
+      "classification": "formatting",
+      "reason": "Port config card view assembles header, state lines, confirmation, input row and error/notice in one rendered order.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/config/load.ts",
+      "name": "assembleConfig",
+      "lines": 86,
+      "classification": "parsing",
+      "reason": "Config assembly normalizes layered values and derives resolved defaults/source metadata from validated inputs.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/sessions/switch.ts",
+      "name": "occupancy",
+      "lines": 102,
+      "classification": "linear-pipeline",
+      "reason": "Occupancy snapshot walks sessions, counts, starting and blocking categories in a fixed evidence order.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/shared-lock.ts",
+      "name": "acquireSharedVisionLock",
+      "lines": 96,
+      "classification": "orchestration",
+      "reason": "Shared vision install lock acquisition: identity validation, exclusive create, stale reclamation and bounded wait form one lock lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

@@ -57,13 +57,30 @@ export interface BackendOwnerFailure {
   evidence: { port: number; owner: Record<string, unknown> }
 }
 
+export type SwitchPhase =
+  'guarding' | 'stopping_sessions' | 'stopping_old_gateway' | 'starting_new_gateway' | 'committing'
+
+/** switch in-progress: a port switch is in progress; callers must fail fast, never hit old/new target. */
+export interface SwitchInProgressFailure {
+  ok: false
+  stage: 'config'
+  code: 'switch_in_progress'
+  root_cause: string
+  fix: string
+  fallback: { kind: 'unavailable'; summary: string }
+  evidence: { phase: SwitchPhase; startedAt: number; targetPort?: number }
+  retryable: true
+}
+
+export type GatewayEnsureFailure = BackendOwnerFailure | SwitchInProgressFailure
+
 export type EnsureResult =
-  { ok: true; adopted: boolean; failure?: null } | { ok: false; failure?: BackendOwnerFailure }
+  { ok: true; adopted: boolean; failure?: null } | { ok: false; failure?: GatewayEnsureFailure }
 
 export interface HostSupervisor {
   ensureReady(): Promise<EnsureResult>
   endpoint(): { port: number; baseUrl: string }
-  lastFailure(): BackendOwnerFailure | null
+  lastFailure(): GatewayEnsureFailure | null
   stop(): Promise<void>
 }
 
@@ -73,6 +90,8 @@ const SPAWN_RETRY_ATTEMPT = 5
 const READY_POLL_MS = 300
 const READY_ATTEMPTS = 25
 const STOP_WAIT_MS = 2000
+const PORT_FREE_WAIT_MS = 1000
+const PORT_FREE_POLL_MS = 100
 const LISTENER_PROBE_MS = 800
 
 interface SupervisorState {
@@ -85,7 +104,7 @@ interface SupervisorState {
   tick: Promise<void> | null
   stopping: Promise<void> | null
   probeMisses: number
-  lastFailure: BackendOwnerFailure | null
+  lastFailure: GatewayEnsureFailure | null
 }
 
 function alive(child: GatewayChild | null): boolean {
@@ -290,7 +309,7 @@ function adoptGateway(state: SupervisorState): EnsureResult {
   return { ok: true, adopted: true }
 }
 
-function failEnsure(state: SupervisorState, failure?: BackendOwnerFailure): EnsureResult {
+function failEnsure(state: SupervisorState, failure?: GatewayEnsureFailure): EnsureResult {
   state.lastFailure = failure ?? null
   return failure ? { ok: false, failure } : { ok: false }
 }
@@ -378,6 +397,19 @@ function waitForExit(
   })
 }
 
+async function waitForPortFree(state: SupervisorState): Promise<void> {
+  const deadline = Date.now() + PORT_FREE_WAIT_MS
+  for (;;) {
+    try {
+      if ((await state.deps.probePort(state.deps.port)) === 'free') return
+    } catch {
+      /* keep polling until the bounded deadline */
+    }
+    if (Date.now() >= deadline) return
+    await sleepTimer(state, PORT_FREE_POLL_MS)
+  }
+}
+
 async function stopSupervisor(state: SupervisorState): Promise<void> {
   if (state.stopping) return state.stopping
   const stopping = (async () => {
@@ -395,13 +427,13 @@ async function stopSupervisor(state: SupervisorState): Promise<void> {
     const current = state.child
     state.child = null
     if (!current) return
-    const exited = waitForExit(state, current, STOP_WAIT_MS)
     try {
       await state.deps.killTree(current)
     } catch {
-      /* stop is best effort; the wait below still bounds the call */
+      /* stop is best effort; the waits below still bound the call */
     }
-    await exited
+    await waitForExit(state, current, STOP_WAIT_MS)
+    await waitForPortFree(state)
   })()
   state.stopping = stopping
   try {

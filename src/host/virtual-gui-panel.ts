@@ -7,7 +7,7 @@
  *
  * 这是宿主进程能力，不是模型工具：只有 DSH 认证的 owner peer 可以调用。
  */
-import { asArray, asRecord, text } from '../contracts/dynamic.js'
+import { asArray, asRecord, isRecord, text } from '../contracts/dynamic.js'
 import type { GatewayBinding } from './gateway-binding.js'
 import { gatewayJson } from '../gateway-client/index.js'
 import { runHostInstall } from '../tui/install.js'
@@ -39,7 +39,7 @@ export interface VirtualGuiPanelDeps {
 
 interface PanelFailure {
   ok: false
-  error: { code: string; message: string; details?: Record<string, unknown> }
+  error: { code: string; message: string; details: Record<string, unknown> }
 }
 
 interface PanelSuccess {
@@ -165,10 +165,15 @@ export function normalizeInstallPlans(value: unknown): HostInstallPlan[] {
     .filter((plan): plan is HostInstallPlan => plan !== null)
 }
 
-function failure(code: string, message: string, details?: Record<string, unknown>): PanelFailure {
-  const error: PanelFailure['error'] = { code, message }
-  if (details) error.details = details
-  return { ok: false, error }
+function failure(
+  code: string,
+  message: string,
+  details: Record<string, unknown> = {},
+): PanelFailure {
+  return {
+    ok: false,
+    error: { code, message, details: isRecord(details) ? { ...details } : {} },
+  }
 }
 
 function ownerPeer(peer: unknown): boolean {

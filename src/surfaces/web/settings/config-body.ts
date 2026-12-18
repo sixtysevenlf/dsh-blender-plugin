@@ -7,6 +7,7 @@ import { virtualGuiCapabilityText } from '../presence.js'
 import { ConfigButton, ConfigNotice } from './shell.js'
 import type { Permission, VirtualGuiCore } from './config.js'
 import { DnnConfigSection } from './dnn.js'
+import { PortConfigSection } from './port.js'
 
 type Element = ReturnType<ReactLike['createElement']>
 
@@ -369,5 +370,6 @@ export function ConfigBody(props: ConfigBodyProps): Element {
     }),
   )
   children.push(react.createElement(DnnConfigSection, { key: 'dnn' }))
+  children.push(react.createElement(PortConfigSection, { key: 'port' }))
   return react.createElement('div', null, children)
 }

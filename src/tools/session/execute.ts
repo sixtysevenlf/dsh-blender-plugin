@@ -156,7 +156,7 @@ function notAllowed(): ReturnType<typeof toolError> {
     {
       message: 'virtual-gui 未获人类允许',
       next_action:
-        '在 DSH 侧栏 Plugins → Blender 配置卡（或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
+        '在 DSH 设置 → Blender（或 DSH Plugins → 已安装 → dsh-blender-plugin → 配置，或右侧栏 Blender Presence 面板）打开“允许 agent 启动 virtual-gui”',
       detail: undefined,
     },
     'session',

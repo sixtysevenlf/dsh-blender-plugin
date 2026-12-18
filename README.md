@@ -70,9 +70,9 @@ This is the supported installation path. It does not require `git clone`, `npm c
 
 4. **Verify the installation.** The only acceptance criterion for the GUI route is `doctor` returning `kind` equal to `ok`:
 
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/doctor
 
-   GUI route: `curl -sS http://127.0.0.1:39877/health` and `/doctor`; `doctor.kind` must be `ok`.
+   GUI route: `curl -sS http://127.0.0.1:29877/health` and `/doctor`; `doctor.kind` must be `ok`.
 
    Headless-only route (no addon): `blender_run(action="submit", kind="headless", script="print('ok')")` followed by `wait`/`collect` must return the job and its outputs.
 
@@ -106,7 +106,7 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
 1. **Install the bundled addon first.**
 
-   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. The addon dials the DSH Gateway at 127.0.0.1:39877 after Connect; it does not listen on a port. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
+   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. The addon dials the DSH Gateway at 127.0.0.1:29877 after Connect; it does not listen on a port. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
 
    Keep this addon as your only agent bridge. If `MCP for Blender` / `blender_mcp` (or any other Blender-side agent bridge) is enabled, turn it off — uninstalling is not required. Your other addons can stay. If the rest of the installation does not work, check this step first.
 
@@ -143,8 +143,8 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
    GUI route:
 
-        curl -sS http://127.0.0.1:39877/health
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/health
+        curl -sS http://127.0.0.1:29877/doctor
 
    The only acceptance criterion for the GUI route is doctor returning kind equal to ok. If it does not, the plugin is not installed correctly.
 
@@ -156,6 +156,14 @@ Install the standalone modeling skill (only needed for hosts that do not load th
         blender_run(action="wait", id="<jobId>")
 
    A returned job whose outputs include the script log means the headless path is working. The doctor bpy round-trip is expected to be unreachable in this mode.
+
+## Profiles, configuration, and port switching
+
+Each DSH profile gets a private home (priority: `DSH_BLENDER_HOME` → host-injected `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy fallback). The shared root (`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`) holds cross-profile runtime endpoint records and shared vision assets; overriding it does **not** move the profile home, profile lock, queue or jobs. A profile single-writer lock (`.dsh-blender-profile.lock`, failure `profile_in_use`) stops two live hosts from sharing one profile's queue/jobs/state.
+
+- **Gateway port**: default **29877**. The DSH Web settings page (Settings → Blender, and the installed plugin row config) edits the current profile's port, confirms stopping active sessions (stopped sessions are **not** automatically restored), and hot-restarts the Gateway without reloading the plugin. Requests during a switch fail fast with `switch_in_progress` (HTTP 409); failed switches report `switch_failed` and restore the old Gateway/config where possible. The host's Gateway children exit with the host (no guard or orphan left behind).
+- **Blender add-on discovery**: the add-on reads shared endpoint records (`host-<sha256(hostId)[:16]>.json`) from `DSH_BLENDER_SHARED_HOME` (or its `shared_home` preference), lists multiple hosts in the N-panel, and stores `bound_host_id`/`bound_port` or a manual `gateway_port`. `auto_follow` defaults off: bound-host port changes ask for Confirm/Reject unless enabled; explicit env/manual ports lock the endpoint.
+- **Migration and vision**: profile mode migrates old user/shared config once into the profile home and writes `.dsh-blender-config-migration.json`; old port/listener keys are not migrated and old files are never modified. Shared vision assets live under `<shared root>/vision/` and are reused across profiles; current only supports YOLOv5 (`YOLOv5 only`), defaults to `yolov5n` per profile, and never downloads models automatically. See [docs/配置参考.md](docs/配置参考.md) §2.2 and §6, [docs/vision-custom-backend.md](docs/vision-custom-backend.md), and [MIGRATIONS.md](MIGRATIONS.md).
 
 ## Tools
 

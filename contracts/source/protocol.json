@@ -18,7 +18,7 @@
     "minimumVersion": "2.1.1"
   },
   "gateway": {
-    "defaultPort": 39877
+    "defaultPort": 29877
   },
   "handshake": {
     "requiredFields": [

@@ -76,6 +76,7 @@ export type ProbeSpawn = (
 export interface ProbeOptions {
   candidate: unknown
   home?: string
+  sharedRoot?: string
   modelsDir?: string
   envLocked?: boolean
   /** Effective value locked by DSH_BLENDER_DNN (null when absent/invalid). */
@@ -201,7 +202,12 @@ function venvPython(venv: string): string | null {
  */
 export function resolveProbeInterpreter(
   candidate: DnnProbeCandidate,
-  options: { home: string; env: NodeJS.ProcessEnv; which?: (name: string) => string | null },
+  options: {
+    home: string
+    sharedRoot?: string
+    env: NodeJS.ProcessEnv
+    which?: (name: string) => string | null
+  },
 ): ProbeInterpreter | null {
   const which = options.which ?? defaultWhich
   const fromVenv = venvPython(candidate.vision.venv)
@@ -215,7 +221,7 @@ export function resolveProbeInterpreter(
       if (found) return { command: found, args: [], source: 'python' }
     }
   }
-  const managed = venvPython(path.join(options.home, 'vision', 'venv'))
+  const managed = venvPython(dnnPaths(options.home, options.sharedRoot, options.env).venvDir)
   if (managed) return { command: managed, args: [], source: 'managed' }
   const override = text(options.env.DSH_BLENDER_PYTHON).trim()
   if (override) {
@@ -662,7 +668,12 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
   }
   const interpreter = options.resolveInterpreter
     ? options.resolveInterpreter(candidate)
-    : resolveProbeInterpreter(candidate, { home, env, which: options.which })
+    : resolveProbeInterpreter(candidate, {
+        home,
+        sharedRoot: options.sharedRoot,
+        env,
+        which: options.which,
+      })
   if (!interpreter) {
     checks.push(
       failCheck(
@@ -685,7 +696,7 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
   )
 
   const script = options.probeScript ?? probeScriptPath()
-  const modelsDir = options.modelsDir ?? dnnPaths(home).modelsDir
+  const modelsDir = options.modelsDir ?? dnnPaths(home, options.sharedRoot, env).modelsDir
   if (!fs.existsSync(script)) {
     checks.push(
       failCheck(

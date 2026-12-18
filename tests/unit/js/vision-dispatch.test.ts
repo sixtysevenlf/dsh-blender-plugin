@@ -29,6 +29,7 @@ const DEFAULT_VALUES: DnnConfigValues = {
 
 interface Harness {
   dir: string
+  shared: string
   store: ReturnType<typeof createRuntimeConfigStore>
   calls: Array<{ op: string; args?: Record<string, unknown> }>
   results: Record<string, unknown>
@@ -64,6 +65,7 @@ function makeHarness(
   } = {},
 ): Harness {
   const dir = tmpHome()
+  const shared = tmpHome()
   const values: DnnConfigValues = {
     ...DEFAULT_VALUES,
     ...(opts.dnn === undefined ? {} : { dnn: opts.dnn }),
@@ -78,7 +80,7 @@ function makeHarness(
   // 环境变量不覆盖 dnn，让 snapshot 的 features.dnn 决定门。
   const store = createRuntimeConfigStore({ homeDir: dir, env: {} })
   store.reconcile({ workerRunning: false })
-  const modelsDir = path.join(dir, 'vision', 'models')
+  const modelsDir = path.join(shared, 'vision', 'models')
   fs.mkdirSync(modelsDir, { recursive: true })
   for (const name of opts.models ?? []) {
     const file = path.join(modelsDir, name)
@@ -114,12 +116,13 @@ function makeHarness(
   }
   const dispatch = createVisionDispatch({
     homeDir: dir,
+    sharedRoot: shared,
     store,
     manager: opts.manager === false ? undefined : manager,
     cwd: () => dir,
     modelCacheTtlMs: 0,
   })
-  return { dir, store, calls, results, dispatch, manager }
+  return { dir, shared, store, calls, results, dispatch, manager }
 }
 
 function imageFile(dir: string, name = 'shot.png'): string {
@@ -187,6 +190,9 @@ describe('vision dispatch routing', () => {
     expect(rec(dnn.docs)).toMatchObject({ url: VISION_DOCS_URL })
     expect(String(rec(dnn.docs).localPath).replace(/\\/g, '/')).toContain(
       'vision/models/GPU-DIY.md',
+    )
+    expect(path.resolve(String(rec(dnn.docs).localPath))).toBe(
+      path.join(h.shared, 'vision', 'models', 'GPU-DIY.md'),
     )
     expect(rec(dnn.models).available).toEqual(['yolov5n.onnx'])
     expect(rec(dnn.config)).toMatchObject({ activeRevision: 1, phase: 'idle' })

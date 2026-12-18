@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { legacyWorkDirs } from '../../config/probe.js'
-import { homePath } from '../../home.js'
+import { getHomeResolution, homePath } from '../../home.js'
 import type { LegacyMigration } from '../../home.js'
 import { migrateLegacyFile } from '../../home.js'
 import { availabilityFailure } from '../../core/availability.js'
@@ -81,6 +81,8 @@ export function migrateLegacyQueueState(
   dirs: string[] = legacyWorkDirs(),
 ): LegacyMigration[] {
   const out: LegacyMigration[] = []
+  // 3.4: profile homes must not inherit legacy workDir queue/jobs copies.
+  if (getHomeResolution().source === 'profile') return out
   if (fs.existsSync(target)) return out
   for (const dir of dirs) {
     const from = path.join(dir, 'state', 'queue.json')

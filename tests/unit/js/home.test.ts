@@ -14,9 +14,11 @@ import {
 } from '../../../runtime/home.js'
 import {
   HOST_HOME_LAYOUT_DIRS,
+  dnnPaths,
   ensureHostHomeLayout,
   resetDnnHomeCache,
 } from '../../../src/features/dnn/home.js'
+import * as homeModule from '../../../runtime/home.js'
 
 const tmpDirs: string[] = []
 
@@ -159,5 +161,66 @@ describe('migrateLegacyFile', () => {
     ).toMatchObject({
       result: 'missing',
     })
+  })
+})
+
+describe('profile-aware home and shared root', () => {
+  it('resolves DSH_BLENDER_PROFILE_HOME as source profile above DSH_HOME', () => {
+    const root = tmp('profile-resolve')
+    const profileHome = path.join(root, 'profiles', 'web-abcd1234')
+    const env = { DSH_BLENDER_PROFILE_HOME: profileHome, DSH_HOME: path.join(root, '.dsh') }
+    const resolution = homeModule.resolveHome(env, root)
+    expect(resolution.source).toBe('profile')
+    expect(resolution.home).toBe(path.resolve(profileHome))
+    expect(homeModule.resolveSharedHome(env, root).root).toBe(
+      path.resolve(path.join(root, '.dsh', HOME_DIR)),
+    )
+  })
+
+  it('derives deterministic collision-free profile dirs and keeps shared root independent', () => {
+    const root = tmp('profile-derive')
+    const env = { DSH_HOME: path.join(root, '.dsh') }
+    const web = homeModule.resolveProfileHome('web', env, root)
+    const webUpper = homeModule.resolveProfileHome('Web', env, root)
+    expect(web).not.toBe(webUpper)
+    expect(path.dirname(web)).toBe(path.join(root, '.dsh', HOME_DIR, 'profiles'))
+    expect(homeModule.encodeProfileDir('web')).not.toBe(homeModule.encodeProfileDir('Web'))
+    expect(
+      homeModule.resolveSharedHome(
+        { ...env, DSH_BLENDER_SHARED_HOME: path.join(root, 'shared') },
+        root,
+      ).root,
+    ).toBe(path.resolve(path.join(root, 'shared')))
+    const explicit = homeModule.resolveHome(
+      { ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') },
+      root,
+    )
+    expect(explicit.source).toBe('env')
+    expect(
+      homeModule.resolveSharedHome({ ...env, DSH_BLENDER_HOME: path.join(root, 'explicit') }, root)
+        .root,
+    ).toBe(path.resolve(path.join(root, '.dsh', HOME_DIR)))
+    process.env.DSH_BLENDER_PROFILE_HOME = web
+    delete process.env.DSH_BLENDER_HOME
+    resetHomeCache()
+    expect(getHomeResolution().source).toBe('profile')
+    expect(getHome()).toBe(path.resolve(web))
+    delete process.env.DSH_BLENDER_PROFILE_HOME
+  })
+
+  it('keeps profile vision runtime files private while shared assets live under the shared root', () => {
+    const root = tmp('dual-vision-roots')
+    const profile = path.join(root, 'profiles', 'web-abcd1234')
+    const shared = path.join(root, 'shared')
+    const paths = dnnPaths(profile, shared)
+    expect(paths.runtimeJson).toBe(path.join(profile, 'vision', 'runtime.json'))
+    expect(paths.runtimeState).toBe(path.join(profile, 'vision', 'runtime-state.json'))
+    expect(paths.modelsDir).toBe(path.join(shared, 'vision', 'models'))
+    expect(paths.assetPath).toBe(path.join(shared, 'vision', 'models', 'GPU-DIY.md'))
+    expect(paths.venvDir).toBe(path.join(shared, 'vision', 'venv'))
+    expect(paths.installLock).toBe(path.join(shared, 'vision', 'install.lock'))
+    expect(homeModule.resolveSharedHome({ DSH_BLENDER_SHARED_HOME: shared }, root).root).toBe(
+      paths.sharedRoot,
+    )
   })
 })

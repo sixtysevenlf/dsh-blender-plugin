@@ -3,6 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pkgPath } from '../../helpers/pkg'
 import { registerLifecycle } from '../../../src/plugin-lifecycle.js'
+import { bindingControlFor, createGatewayBinding } from '../../../src/host/gateway-binding.js'
+import type { HostSupervisor } from '../../../src/supervisor.js'
+import type { GatewayClient } from '../../../src/gateway-client/index.js'
 import { resetSupervisorsForTest } from '../../../src/host/supervisor-wiring.js'
 import type { HostContext } from '../../../src/host/context.js'
 import { testGatewayBinding } from '../../helpers/gateway-binding'
@@ -39,7 +42,7 @@ describe('lifecycle source contract', () => {
     expect(indexSource).not.toContain('renewOnly')
   })
 
-  it('returns the supervisor stop promise from the lifecycle disposer', async () => {
+  it('returns the current binding supervisor stop promise from the lifecycle disposer', async () => {
     resetSupervisorsForTest()
     const disposers: Array<() => unknown> = []
     const ctx = {
@@ -55,6 +58,46 @@ describe('lifecycle source contract', () => {
     expect(result).toBeInstanceOf(Promise)
     await result
     resetSupervisorsForTest()
+  })
+
+  it('disposer stops the current target after the binding holder is swapped', async () => {
+    const makeSupervisor = (port: number) => {
+      let stops = 0
+      const supervisor: HostSupervisor = {
+        ensureReady: async () => ({ ok: true, adopted: false }),
+        endpoint: () => ({ port, baseUrl: 'http://127.0.0.1:' + String(port) }),
+        lastFailure: () => null,
+        stop: async () => {
+          stops += 1
+        },
+      }
+      return { supervisor, stops: () => stops }
+    }
+    const oldTarget = makeSupervisor(45993)
+    const newTarget = makeSupervisor(45994)
+    const client = {
+      health: async () => null,
+      requestJson: async () => ({ ok: true as const, value: {} }),
+      requestNdjson: async () => ({ ok: true as const, value: undefined }),
+      requestBytes: async () => ({
+        ok: true as const,
+        value: { status: 200, headers: {}, bytes: new Uint8Array() },
+      }),
+    } as unknown as GatewayClient
+    const binding = createGatewayBinding(oldTarget.supervisor, client)
+    const disposers: Array<() => unknown> = []
+    const ctx = {
+      effect(fn: () => unknown) {
+        const dispose = fn()
+        if (typeof dispose === 'function') disposers.push(dispose as () => unknown)
+        return dispose
+      },
+    } as unknown as HostContext
+    registerLifecycle(ctx, binding, false)
+    bindingControlFor(binding)!.setTarget({ supervisor: newTarget.supervisor, client })
+    await disposers[0]()
+    expect(oldTarget.stops()).toBe(0)
+    expect(newTarget.stops()).toBe(1)
   })
 
   it('keeps the old supervisor registered until its stop settles', async () => {

@@ -13,7 +13,7 @@ import type { GatewayChild, HostSupervisor, SupervisorDeps } from '../supervisor
 import { createGatewayClient } from '../gateway-client/index.js'
 import type { GatewayClient } from '../gateway-client/index.js'
 import { createGatewayBinding } from './gateway-binding.js'
-import type { GatewayBinding } from './gateway-binding.js'
+import type { GatewayBinding, GatewayBindingTarget } from './gateway-binding.js'
 import { hostIdentity } from './backend/host-id.js'
 import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
 
@@ -21,6 +21,7 @@ import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
 export function productionDeps(
   port: number,
   getClient: () => GatewayClient | null = () => null,
+  bootGuard?: { id: string; startedAt: number } | null,
 ): SupervisorDeps {
   return {
     port,
@@ -30,7 +31,13 @@ export function productionDeps(
       if (process.env.DSH_BLENDER_TEST_NO_SPAWN === '1') {
         throw new Error('Gateway spawn disabled by DSH_BLENDER_TEST_NO_SPAWN')
       }
-      return spawnGatewayChild(target) as unknown as GatewayChild
+      const extra = bootGuard
+        ? {
+            DSH_BLENDER_SWITCH_GUARD_ID: bootGuard.id,
+            DSH_BLENDER_SWITCH_STARTED_AT: String(bootGuard.startedAt),
+          }
+        : undefined
+      return spawnGatewayChild(target, extra) as unknown as GatewayChild
     },
     probePort: probePortListener,
     healthProbe: (signal) => getClient()?.health(signal) ?? Promise.resolve(null),
@@ -42,12 +49,59 @@ export function productionDeps(
   }
 }
 
+/** Build a raw switch/restore target without registering it in the maps yet. */
+export function createSwitchTargetSupervisor(
+  port: number,
+  bootGuard: { id: string; startedAt: number } | null = null,
+): { supervisor: HostSupervisor; client: GatewayClient } {
+  let client: GatewayClient | null = null
+  const supervisor = createSupervisor(productionDeps(port, () => client, bootGuard))
+  client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
+  return { supervisor, client }
+}
+
+/** Publish a successfully switched/restored target into the per-port maps. */
+export function registerSwitchedTarget(
+  oldPort: number,
+  newPort: number,
+  binding: GatewayBinding,
+  target: GatewayBindingTarget,
+): GatewayBindingTarget {
+  // Direct createGatewayBinding() callers (unit fakes) do not own the per-port
+  // registry; leave them untouched and keep the raw target.
+  if (!knownBindings.has(binding)) return target
+  const supervisor =
+    managedPorts.get(target.supervisor) === newPort
+      ? target.supervisor
+      : createRegisteredSupervisor(
+          newPort,
+          target.supervisor,
+          target.client,
+          () => binding,
+          Array.from(pendingStops.get(newPort) ?? []),
+        )
+  for (const port of new Set([oldPort, newPort])) {
+    supervisors.delete(port)
+    bindings.delete(port)
+    clients.delete(port)
+  }
+  for (const [port, current] of Array.from(bindings.entries())) {
+    if (current === binding) bindings.delete(port)
+  }
+  supervisors.set(newPort, supervisor)
+  bindings.set(newPort, binding)
+  clients.set(newPort, target.client)
+  return { supervisor, client: target.client }
+}
+
 const supervisors = new Map<number, HostSupervisor>()
 const bindings = new Map<number, GatewayBinding>()
 const clients = new Map<number, GatewayClient>()
 const stoppingSupervisors = new WeakSet<HostSupervisor>()
 const pendingStops = new Map<number, Set<Promise<void>>>()
 const nextSupervisors = new Map<number, { supervisor: HostSupervisor; binding: GatewayBinding }>()
+let knownBindings = new WeakSet<GatewayBinding>()
+let managedPorts = new WeakMap<HostSupervisor, number>()
 
 interface SupervisorRecord {
   supervisor: HostSupervisor
@@ -55,10 +109,13 @@ interface SupervisorRecord {
   binding: GatewayBinding
 }
 
-function createRecord(port: number, waits: readonly Promise<void>[]): SupervisorRecord {
-  let client: GatewayClient | null = null
-  const supervisor = createSupervisor(productionDeps(port, () => client))
-  client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
+function createRegisteredSupervisor(
+  port: number,
+  supervisor: HostSupervisor,
+  client: GatewayClient,
+  getBinding: () => GatewayBinding,
+  waits: readonly Promise<void>[],
+): HostSupervisor {
   const registered: HostSupervisor = {
     ensureReady: async () => {
       // A reload that arrives while older supervisors are still stopping must
@@ -85,6 +142,7 @@ function createRecord(port: number, waits: readonly Promise<void>[]): Supervisor
           if (stopSet.size === 0 && pendingStops.get(port) === stopSet) {
             pendingStops.delete(port)
           }
+          const binding = getBinding()
           const promoted = nextSupervisors.get(port)
           if (promoted) {
             const eligible =
@@ -103,7 +161,7 @@ function createRecord(port: number, waits: readonly Promise<void>[]): Supervisor
             }
           }
           if (supervisors.get(port) === registered) supervisors.delete(port)
-          if (bindings.get(port) === record.binding) bindings.delete(port)
+          if (bindings.get(port) === binding) bindings.delete(port)
           if (clients.get(port) === client) clients.delete(port)
         }
       })()
@@ -111,11 +169,28 @@ function createRecord(port: number, waits: readonly Promise<void>[]): Supervisor
       await stopping
     },
   }
+  managedPorts.set(registered, port)
+  return registered
+}
+
+function createRecord(port: number, waits: readonly Promise<void>[]): SupervisorRecord {
+  let clientRef: GatewayClient | null = null
+  const supervisor = createSupervisor(productionDeps(port, () => clientRef))
+  const client = createGatewayClient({ baseUrl: supervisor.endpoint().baseUrl })
+  clientRef = client
+  const registered = createRegisteredSupervisor(
+    port,
+    supervisor,
+    client,
+    () => record.binding,
+    waits,
+  )
   const record: SupervisorRecord = {
     supervisor: registered,
     client,
     binding: createGatewayBinding(registered, client),
   }
+  knownBindings.add(record.binding)
   return record
 }
 
@@ -174,4 +249,6 @@ export function resetSupervisorsForTest(): void {
   clients.clear()
   pendingStops.clear()
   nextSupervisors.clear()
+  knownBindings = new WeakSet<GatewayBinding>()
+  managedPorts = new WeakMap<HostSupervisor, number>()
 }

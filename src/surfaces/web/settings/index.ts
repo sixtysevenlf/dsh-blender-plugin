@@ -18,6 +18,7 @@ import { bindDnnCore } from './dnn-core.js'
 import { DnnConfigSection, bindDnn } from './dnn.js'
 import { bindDnnFields } from './dnn-fields.js'
 import { bindDnnModals } from './dnn-modals.js'
+import { PortConfigSection, bindPortConfig } from './port.js'
 
 export interface SettingsDeps {
   React: ReactLike
@@ -34,6 +35,7 @@ export interface SettingsApi {
   BlenderPluginConfigPage: typeof BlenderPluginConfigPage
   BlenderPluginConfigPanel: typeof BlenderPluginConfigPanel
   DnnConfigSection: typeof DnnConfigSection
+  PortConfigSection: typeof PortConfigSection
 }
 
 export function createSettings(deps: SettingsDeps): SettingsApi {
@@ -44,6 +46,7 @@ export function createSettings(deps: SettingsDeps): SettingsApi {
   bindDnnFields(deps.React)
   bindDnn(deps.React, deps.data)
   bindDnnModals(deps.React)
+  bindPortConfig(deps.React, deps.data)
   bindConfigPage(deps.React)
   return {
     ConfigButton: ConfigButton,
@@ -53,5 +56,6 @@ export function createSettings(deps: SettingsDeps): SettingsApi {
     BlenderPluginConfigPage: BlenderPluginConfigPage,
     BlenderPluginConfigPanel: BlenderPluginConfigPanel,
     DnnConfigSection: DnnConfigSection,
+    PortConfigSection: PortConfigSection,
   }
 }

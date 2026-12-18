@@ -50,7 +50,8 @@ describe('client bundle contract', () => {
     const exported = materialize(registration)
     expect(exported.apply).toBeTypeOf('function')
     expect(exported.inject).toContain('slots')
-    expect(exported.__selftest.DEFAULT_BACKEND).toBe('http://127.0.0.1:39877')
+    expect(exported.__selftest.DEFAULT_BACKEND).toBeUndefined()
+    expect(exported.__selftest.LS_BACKEND_KEY).toBeUndefined()
     expect(exported.__selftest.splitRef('material:Oak')).toEqual({ kind: 'material', name: 'Oak' })
     expect(exported.__selftest.splitRef('Cube')).toEqual({ kind: 'object', name: 'Cube' })
     expect(
@@ -65,5 +66,14 @@ describe('client bundle contract', () => {
       /require\(['"](?:node:)?(?:fs|path|net|http|https|child_process)['"]\)/,
     )
     expect(source).not.toMatch(/^await\s/m)
+  })
+
+  it('has no default backend port constant or browser backend override', () => {
+    const { source } = loadBundle('lib/client.js', SOURCE)
+    expect(source).not.toMatch(/127\.0\.0\.1:\d+/)
+    expect(source).not.toContain('DEFAULT_BACKEND')
+    expect(source).not.toContain('__DSH_BLENDER_BACKEND__')
+    expect(source).not.toContain('dsh-blender-plugin:backend')
+    expect(source).not.toContain('LS_BACKEND_KEY')
   })
 })

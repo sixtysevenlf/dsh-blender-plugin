@@ -3,9 +3,6 @@ import type * as React from 'react'
 
 export type Obj = Record<string, unknown>
 
-/** Browser window extras this plugin reads. */
-export type WebWindow = Window & { __DSH_BLENDER_BACKEND__?: string }
-
 /** The ctx surface the web plugin uses; host-provided, so it stays structural. */
 export interface WebCtx {
   config?: Obj
@@ -35,6 +32,9 @@ export interface FetchResult {
   status: number
   body: unknown
   error: string | null
+  /** Structured host RPC failure code/details when available (port RPC). */
+  errorCode?: string
+  details?: Record<string, unknown>
 }
 
 export interface InputActions {

@@ -9,8 +9,11 @@ timer registration. The Gateway connection lifecycle lives in
 
 import bpy
 import os
+import threading
+import traceback
 import uuid
 
+from . import config as config_module
 from .commands.context import CommandContext
 from .connection.gateway import GatewayConnection
 from .generated.commands import COMMAND_NAMES
@@ -19,7 +22,12 @@ from .session.settings import SettingsChannel
 from .state.pause import PauseState
 from .state.presence import PresenceState
 from .state.scene import SceneState
-from .config import get_gateway_host, get_gateway_port, gateway_url
+from .config import get_gateway_host, gateway_url
+from .connection.reconnect import (
+    list_registered_hosts,
+    parse_env_gateway_port,
+    resolve_shared_home,
+)
 from .gateway_schema import ADDON_WS_PATH, ADDON_VERSION as ADDON_VERSION_TEXT
 from .protocol import ADDON_PROTOCOL_VERSION
 from .protocol.commands import start_runtime_handlers, stop_runtime_handlers
@@ -52,12 +60,20 @@ class DSHBlenderBridgeServer:
     """Assembly object: build the parts, wire them, register the main-thread timer."""
 
     def __init__(self, gateway_port=None, gateway_host=None):
-        # Explicit values are for tests; production reads config (env -> add-on
-        # preference -> generated default) every time the connection is (re)started.
+        # Explicit values are for tests; production reads config (env -> manual
+        # preference -> bound host -> generated default) on start/reconnect.
         self._configured_gateway_port = gateway_port
         self._configured_gateway_host = gateway_host
+        self._pref_lock = threading.Lock()
+        self._pending_port_change = None
+        self._reconnect_status = ""
+        self.preferences_snapshot = config_module.preference_snapshot()
         self.gateway_host = gateway_host or get_gateway_host()
-        self.gateway_port = int(gateway_port) if gateway_port else get_gateway_port()
+        if gateway_port:
+            self.gateway_port = int(gateway_port)
+        else:
+            self.gateway_port = config_module.get_gateway_endpoint(
+                preferences=self.preferences_snapshot).port
         self.running = False
         self._project = ""
 
@@ -83,6 +99,8 @@ class DSHBlenderBridgeServer:
             on_handshake_error=self._on_handshake_error,
             project_getter=lambda: self._project,
             path=ADDON_WS_PATH,
+            preferences=self.preferences_snapshot,
+            on_port_change=self._on_port_change,
         )
         self.dispatcher = SessionDispatcher(
             context=CommandContext(
@@ -97,6 +115,149 @@ class DSHBlenderBridgeServer:
             instance_id=_INSTANCE_ID,
         )
         self.dispatcher.on_handshake_error = self._on_handshake_error
+
+    # -- addon discovery preference snapshots / bound host reconnect ---------------------
+    @property
+    def pending_port_change(self):
+        with self._pref_lock:
+            return dict(self._pending_port_change) if self._pending_port_change else None
+
+    @property
+    def reconnect_status(self):
+        return self._reconnect_status
+
+    def _on_port_change(self, pending):
+        # Called on the connection thread: never touch bpy/preferences here.
+        with self._pref_lock:
+            if self._pending_port_change:
+                old = self._pending_port_change
+                if (old.get("hostId") == pending.get("hostId")
+                        and old.get("newPort") == pending.get("newPort")):
+                    return
+            self._pending_port_change = dict(pending)
+
+    def refresh_preferences_snapshot(self, context=None):
+        """Read preferences on the main thread and publish a frozen snapshot."""
+        preferences = config_module.get_dshbb_addon_preferences(context)
+        snapshot = config_module.preference_snapshot(preferences)
+        self.preferences_snapshot = snapshot
+        if getattr(self, "connection", None) is not None:
+            self.connection.update_preferences(snapshot)
+        return snapshot
+
+    def process_endpoint_events(self, context=None):
+        """Main-thread reconnect processing: auto-follow or surface a prompt."""
+        preferences = config_module.get_dshbb_addon_preferences(context)
+        snapshot = config_module.preference_snapshot(preferences)
+        self.preferences_snapshot = snapshot
+        self.connection.update_preferences(snapshot)
+        with self._pref_lock:
+            pending = dict(self._pending_port_change) if self._pending_port_change else None
+        if pending is None:
+            return None
+        if (parse_env_gateway_port(os.environ) is not None
+                or snapshot.gateway_port > 0
+                or snapshot.bound_host_id != pending.get("hostId")):
+            with self._pref_lock:
+                self._pending_port_change = None
+            self._reconnect_status = "绑定已变化或端口被显式覆盖，已忽略登记中的端口变化"
+            return None
+        if snapshot.bound_port == pending.get("newPort"):
+            with self._pref_lock:
+                self._pending_port_change = None
+            return None
+        shared_root, _source = resolve_shared_home(
+            env=os.environ,
+            preference_shared_home=snapshot.shared_home,
+        )
+        hosts = list_registered_hosts(shared_root)
+        observed = next(
+            (item for item in hosts if item.get("hostId") == pending.get("hostId")),
+            None,
+        )
+        if observed is not None and observed.get("port") == snapshot.bound_port:
+            with self._pref_lock:
+                self._pending_port_change = None
+            self._reconnect_status = (
+                "绑定 host 的端口变化提示已清除：登记端口已回到当前绑定端口"
+            )
+            return None
+        if snapshot.auto_follow:
+            outcome = config_module.apply_follow_decision(
+                preferences, pending.get("hostId"), pending.get("newPort"), True)
+            self._refresh_after_follow(preferences, outcome, pending, auto=True)
+            return outcome
+        self._reconnect_status = (
+            "检测到绑定 host %s 端口变化：%s -> %s，等待确认"
+            % (pending.get("hostId"), pending.get("oldPort"), pending.get("newPort"))
+        )
+        return None
+
+    def _refresh_after_follow(self, preferences, outcome, pending, auto=False):
+        snapshot = config_module.preference_snapshot(preferences)
+        self.preferences_snapshot = snapshot
+        self.connection.update_preferences(snapshot)
+        with self._pref_lock:
+            current = self._pending_port_change
+            if (current and current.get("hostId") == pending.get("hostId")
+                    and current.get("newPort") == pending.get("newPort")):
+                self._pending_port_change = None
+        if outcome.get("accepted") and outcome.get("reconnect"):
+            self.gateway_port = int(pending.get("newPort"))
+            self.connection.reconnect(self.gateway_port)
+            self._reconnect_status = (
+                ("已自动跟随绑定 host 端口 %d" if auto else "已确认跟随绑定 host 端口 %d")
+                % self.gateway_port
+            )
+
+    def resolve_port_change(self, accept, context=None):
+        """Apply the user's confirm/reject decision for a bound-host port change."""
+        preferences = config_module.get_dshbb_addon_preferences(context)
+        self.refresh_preferences_snapshot(context)
+        with self._pref_lock:
+            pending = dict(self._pending_port_change) if self._pending_port_change else None
+        if pending is None:
+            return {"ok": False, "reason": "no_pending_port_change"}
+        outcome = config_module.apply_follow_decision(
+            preferences, pending.get("hostId"), pending.get("newPort"), bool(accept))
+        if accept:
+            self._refresh_after_follow(preferences, outcome, pending, auto=False)
+        else:
+            self.refresh_preferences_snapshot(context)
+            with self._pref_lock:
+                self._pending_port_change = None
+            self._reconnect_status = (
+                "已拒绝跟随绑定 host %s 的新端口 %s，保留端口 %d"
+                % (pending.get("hostId"), pending.get("newPort"),
+                   self.preferences_snapshot.bound_port)
+            )
+            self.gateway_port = config_module.get_gateway_endpoint(
+                preferences=self.preferences_snapshot, env=os.environ).port
+            self.connection.port = self.gateway_port
+            self.connection.reconnect(self.gateway_port)
+        result = dict(outcome)
+        result["ok"] = True
+        return result
+
+    def sync_preferences(self, context=None, reconnect=False):
+        """Reload the snapshot after a main-thread preference/operator change."""
+        snapshot = config_module.preference_snapshot(
+            config_module.get_dshbb_addon_preferences(context))
+        self.preferences_snapshot = snapshot
+        self.connection.update_preferences(snapshot)
+        endpoint = config_module.get_gateway_endpoint(
+            preferences=snapshot, env=os.environ)
+        if reconnect:
+            with self._pref_lock:
+                self._pending_port_change = None
+            if not self._configured_gateway_port:
+                self.gateway_host = get_gateway_host()
+                self.gateway_port = endpoint.port
+                self.connection.host = self.gateway_host
+                self.connection.port = self.gateway_port
+            if self.running:
+                self.connection.reconnect(self.gateway_port)
+        return endpoint
 
     # -- state forwarded from the connection -------------------------------
     @property
@@ -138,8 +299,10 @@ class DSHBlenderBridgeServer:
             return
 
         if not self._configured_gateway_port:
+            self.refresh_preferences_snapshot()
             self.gateway_host = self._configured_gateway_host or get_gateway_host()
-            self.gateway_port = get_gateway_port()
+            self.gateway_port = config_module.get_gateway_endpoint(
+                preferences=self.preferences_snapshot).port
             self.connection.host = self.gateway_host
             self.connection.port = self.gateway_port
         self.running = True
@@ -210,6 +373,10 @@ class DSHBlenderBridgeServer:
         """Blender timer: publish the main-thread scene snapshot, then run one tick."""
         if not self.running:
             return None
+        try:
+            self.process_endpoint_events()
+        except Exception:
+            traceback.print_exc()
         self._project = self._current_project()
         self.scene_state.update(self._scene_snapshot())
         return self.dispatcher.tick()

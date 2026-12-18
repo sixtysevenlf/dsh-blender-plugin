@@ -556,7 +556,6 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
   async stop(instance: DisplayInstance): Promise<void> {
     const record = this.records.get(instance.id)
     if (!record) return
-    this.records.delete(instance.id)
     const timeoutMs = this.options.stopTimeoutMs || STOP_TIMEOUT_MS
     signalTree(record.blender, 'SIGTERM', this.options.signalGroup)
     signalTree(record.xvfb, 'SIGTERM', this.options.signalGroup)
@@ -566,8 +565,30 @@ export class LinuxXvfbVirtualGlProvider implements DisplayProvider {
     ])
     if (!blenderExit) signalTree(record.blender, 'SIGKILL', this.options.signalGroup)
     if (!xvfbExit) signalTree(record.xvfb, 'SIGKILL', this.options.signalGroup)
-    await Promise.all([waitExit(record.blender, 1000), waitExit(record.xvfb, 1000)])
+    const finalWaitMs = Math.min(1000, timeoutMs)
+    const [blenderGone, xvfbGone] = await Promise.all([
+      waitExit(record.blender, finalWaitMs),
+      waitExit(record.xvfb, finalWaitMs),
+    ])
+    if (!blenderGone || !xvfbGone) {
+      throw new DisplayProviderError(
+        'session',
+        'provider_stop_failed',
+        'a display child is still running after bounded stop: blender=' +
+          String(blenderGone) +
+          ' xvfb=' +
+          String(xvfbGone),
+        'inspect the Xvfb/Blender process tree and stop it before retrying',
+        {
+          provider: this.kind,
+          instanceId: instance.id,
+          blenderPid: record.blender.pid ?? null,
+          xvfbPid: record.xvfb.pid ?? null,
+        },
+      )
+    }
     this.cleanupDisplay(record.number, record.xvfb.pid)
+    this.records.delete(instance.id)
   }
 
   async health(instance: DisplayInstance): Promise<DisplayHealth> {

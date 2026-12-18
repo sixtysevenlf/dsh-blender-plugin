@@ -70,9 +70,9 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
 4. **验证安装。** GUI 路线的唯一验收判据是 `doctor` 返回 `kind` 等于 `ok`：
 
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/doctor
 
-   GUI 路线：`curl -sS http://127.0.0.1:39877/health` 和 `/doctor`，`doctor.kind` 必须是 `ok`。
+   GUI 路线：`curl -sS http://127.0.0.1:29877/health` 和 `/doctor`，`doctor.kind` 必须是 `ok`。
 
    纯无头路线（不装 addon）：`blender_run(action="submit", kind="headless", script="print('ok')")` 后接 `wait`/`collect`，必须返回作业及其产物。
 
@@ -104,7 +104,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 1. **先安装随包 addon。**
 
-   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:39877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
+   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:29877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
 
    只能用这个 addon 作为 agent 桥。若已启用 `MCP for Blender` / `blender_mcp`（或其他 Blender 侧 agent 桥），停用它即可，不必卸载；其他 addon 可以留着。如果后面的安装用不了，先回来检查这一步。
 
@@ -140,8 +140,8 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
     GUI 路线：
 
-        curl -sS http://127.0.0.1:39877/health
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/health
+        curl -sS http://127.0.0.1:29877/doctor
 
     GUI 路线唯一验收判据：doctor 返回 kind=ok。没到就是没装好。
 
@@ -153,6 +153,14 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
         blender_run(action="wait", id="<jobId>")
 
     作业返回且产物里带脚本日志，就说明无头通路正常。此时 doctor 的 bpy 往返不可达是预期现象。
+
+## Profile、配置与端口切换
+
+每个 DSH profile 拥有私有 home（优先级：`DSH_BLENDER_HOME` → 宿主注入的 `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy 回退）；共享 root（`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`）存放跨 profile 的端点登记与共享视觉资产，覆盖它**不移动** profile home、profile 锁、queue/jobs。profile 单写者锁（`.dsh-blender-profile.lock`，失败 `profile_in_use`）阻止两个活宿主共享同一 profile 的 queue/jobs/state。
+
+- **Gateway 端口**：默认 **29877**。DSH Web 配置页（设置 → Blender 与已安装插件行配置）修改当前 profile 的端口，确认停止活跃会话（已停止会话**不会自动恢复**），无需重载插件即可热重启 Gateway。切换期间请求快速返回 `switch_in_progress`（HTTP 409）；失败返回 `switch_failed` 并尽可能恢复旧 Gateway/配置。宿主崩溃时 Gateway 子进程随之退出，不留 guard 或孤儿。
+- **Blender add-on 发现**：addon 从 `DSH_BLENDER_SHARED_HOME`（或偏好 `shared_home`）只读共享端点记录（`host-<sha256(hostId)[:16]>.json`），在 N 面板列出多个 host，保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`。`auto_follow` 默认关闭：绑定 host 端口变化需确认/拒绝，开启后自动跟随；显式 env/手工端口锁定优先。
+- **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；当前仅支持 YOLOv5（`YOLOv5 only`），每个 profile 默认 `yolov5n`，绝不自动下载模型。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
 
 ## 工具
 

@@ -229,6 +229,133 @@ class DSHBB_OT_StartServer(bpy.types.Operator):
         return {'FINISHED'}
 
 # Operator to stop the server
+def _notify(operator, level, message):
+    reporter = getattr(operator, "report", None)
+    if callable(reporter):
+        reporter(level, message)
+
+
+def _sync_gateway_server(context, reconnect=True):
+    server = getattr(bpy.types, "dshbb_server", None)
+    if server is None:
+        return None
+    try:
+        return server.sync_preferences(context, reconnect=reconnect)
+    except Exception:
+        return None
+
+
+class DSHBB_OT_SelectGatewayHost(bpy.types.Operator):
+    bl_idname = "dshbb.select_gateway_host"
+    bl_label = "Bind Discovered Gateway Host"
+    bl_description = "Select one discovered DSH host; saves bound_host_id/bound_port and clears manual port"
+    bl_options = {'REGISTER'}
+
+    host_id: bpy.props.StringProperty(name="Host ID", default="")
+    port: bpy.props.IntProperty(name="Port", default=0, min=0, max=65535)
+
+    def execute(self, context):
+        prefs = get_dshbb_addon_preferences(context)
+        if prefs is None:
+            _notify(self, {'ERROR'}, "Add-on preferences unavailable")
+            return {'CANCELLED'}
+        hosts = config.list_registered_hosts(prefs, context=context)
+        chosen = None
+        for host in hosts:
+            if host.get("hostId") != self.host_id:
+                continue
+            if self.port and host.get("port") != self.port:
+                continue
+            chosen = host
+            break
+        if chosen is None:
+            _notify(self, {'WARNING'}, "Discovered host is no longer active")
+            return {'CANCELLED'}
+        updated = config.select_gateway_host(prefs, chosen)
+        if updated is None:
+            _notify(self, {'WARNING'}, "Invalid host record")
+            return {'CANCELLED'}
+        _sync_gateway_server(context, reconnect=True)
+        try:
+            redraw_view3d_panels()
+        except Exception:
+            pass
+        _notify(self, {'INFO'}, "Bound host %s port %d" % (chosen["hostId"], chosen["port"]))
+        return {'FINISHED'}
+
+
+class DSHBB_OT_SetGatewayPort(bpy.types.Operator):
+    bl_idname = "dshbb.set_gateway_port"
+    bl_label = "Set Manual Gateway Port"
+    bl_description = "Set a manual Gateway Port (0 clears it); a non-zero port clears host binding"
+    bl_options = {'REGISTER'}
+
+    port: bpy.props.IntProperty(name="Port", default=0, min=0, max=65535)
+
+    def execute(self, context):
+        prefs = get_dshbb_addon_preferences(context)
+        if prefs is None:
+            _notify(self, {'ERROR'}, "Add-on preferences unavailable")
+            return {'CANCELLED'}
+        updated = config.set_manual_gateway_port(prefs, self.port)
+        if updated is None:
+            _notify(self, {'WARNING'}, "Port must be 0..65535")
+            return {'CANCELLED'}
+        _sync_gateway_server(context, reconnect=True)
+        try:
+            redraw_view3d_panels()
+        except Exception:
+            pass
+        _notify(self, {'INFO'}, "Gateway port preference updated")
+        return {'FINISHED'}
+
+
+class DSHBB_OT_ConfirmGatewayPortFollow(bpy.types.Operator):
+    bl_idname = "dshbb.confirm_gateway_port_follow"
+    bl_label = "Confirm Bound Host Port Change"
+    bl_description = "Accept the bound host's new port, update preferences and reconnect"
+    bl_options = {'REGISTER'}
+
+    def execute(self, context):
+        server = getattr(bpy.types, "dshbb_server", None)
+        if server is None or not hasattr(server, "resolve_port_change"):
+            _notify(self, {'WARNING'}, "No pending Gateway port change")
+            return {'CANCELLED'}
+        result = server.resolve_port_change(True, context=context)
+        if not result.get("ok"):
+            _notify(self, {'WARNING'}, "No pending Gateway port change")
+            return {'CANCELLED'}
+        try:
+            redraw_view3d_panels()
+        except Exception:
+            pass
+        _notify(self, {'INFO'}, "Gateway port followed")
+        return {'FINISHED'}
+
+
+class DSHBB_OT_RejectGatewayPortFollow(bpy.types.Operator):
+    bl_idname = "dshbb.reject_gateway_port_follow"
+    bl_label = "Reject Bound Host Port Change"
+    bl_description = "Keep the current bound port and dismiss the follow prompt"
+    bl_options = {'REGISTER'}
+
+    def execute(self, context):
+        server = getattr(bpy.types, "dshbb_server", None)
+        if server is None or not hasattr(server, "resolve_port_change"):
+            _notify(self, {'WARNING'}, "No pending Gateway port change")
+            return {'CANCELLED'}
+        result = server.resolve_port_change(False, context=context)
+        if not result.get("ok"):
+            _notify(self, {'WARNING'}, "No pending Gateway port change")
+            return {'CANCELLED'}
+        try:
+            redraw_view3d_panels()
+        except Exception:
+            pass
+        _notify(self, {'INFO'}, "Gateway port change rejected")
+        return {'FINISHED'}
+
+
 class DSHBB_OT_StopServer(bpy.types.Operator):
     bl_idname = "dshbb.stop_server"
     bl_label = "Stop the connection to DSH"

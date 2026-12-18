@@ -22,6 +22,8 @@ export interface GatewayRequest {
   path: string
   body?: unknown
   timeoutMs?: number
+  /** port-switch host-scoped switch actions: injects only X-DSH-Host-Id, never caller headers. */
+  hostScope?: { hostId: string }
 }
 
 export interface BinaryResponse {
@@ -98,6 +100,12 @@ function failureFromBody(status: number, text: string): Failure {
 }
 
 function requestHeaders(req: GatewayRequest): Record<string, string> {
+  if (req.hostScope) {
+    return {
+      ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      'x-dsh-host-id': req.hostScope.hostId,
+    }
+  }
   return {
     ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
     ...callerHeaders(),
@@ -107,7 +115,8 @@ function requestHeaders(req: GatewayRequest): Record<string, string> {
 function requestBody(req: GatewayRequest, withHolder = true): string | undefined {
   if (req.body === undefined) return undefined
   const body = asRecord(req.body)
-  return JSON.stringify(withHolder ? { ...body, holder: HOLDER } : body)
+  // Host-scoped switch actions carry no caller/lease identity.
+  return JSON.stringify(withHolder && !req.hostScope ? { ...body, holder: HOLDER } : body)
 }
 
 interface RequestContext {

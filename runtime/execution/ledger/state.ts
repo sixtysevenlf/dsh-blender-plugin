@@ -2,7 +2,7 @@
 import path from 'node:path'
 import { legacyWorkDirs } from '../../config/probe.js'
 import { wslToWin } from '../../config/platform.js'
-import { homePath, migrateLegacyFile } from '../../home.js'
+import { getHomeResolution, homePath, migrateLegacyFile } from '../../home.js'
 import fs from 'node:fs'
 import { errorCode, errorMessage } from '../../core/json.js'
 
@@ -29,9 +29,11 @@ export interface LedgerApi {
 }
 
 /** 3.2：jobs 台账属于持久数据，固定落在 home；旧 workDir 台账仅在目标缺失时复制。 */
-function migrateLegacyLedger(target: string): void {
+export function migrateLegacyLedger(target: string, dirs: string[] = legacyWorkDirs()): void {
+  // 3.4: profile homes must not inherit legacy workDir queue/jobs copies.
+  if (getHomeResolution().source === 'profile') return
   if (fs.existsSync(target)) return
-  for (const dir of legacyWorkDirs()) {
+  for (const dir of dirs) {
     const from = path.join(dir, 'jobs', 'index.jsonl')
     if (path.resolve(from) === path.resolve(target)) continue
     const migrated = migrateLegacyFile(from, target)

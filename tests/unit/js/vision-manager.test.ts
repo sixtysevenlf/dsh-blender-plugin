@@ -30,9 +30,12 @@ import type {
 // sandbox) and keep everything deterministic.
 
 let home: string
+let shared: string
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-vision-manager-'))
+  shared = path.join(home, 'shared')
+  fs.mkdirSync(shared, { recursive: true })
 })
 
 afterEach(() => {
@@ -160,6 +163,7 @@ function makeHarness(extra: Partial<VisionManagerDeps> = {}): Harness {
 
   const manager = createVisionManager({
     homeDir: home,
+    sharedRoot: shared,
     store: createRuntimeConfigStore({ homeDir: home, env: {} }),
     spawn: spawnFn,
     launch,
@@ -192,6 +196,7 @@ describe('resolveVisionWorkerLaunch', () => {
       values({ venv: path.resolve(os.tmpdir(), 'vision-venv') }),
       {},
       'win32',
+      shared,
     )
     expect(venvLaunch.pythonSource).toBe('venv')
     expect(venvLaunch.command).toContain('vision-venv')
@@ -201,13 +206,14 @@ describe('resolveVisionWorkerLaunch', () => {
       values({ python: 'C:/Python313/python.exe' }),
       {},
       'win32',
+      shared,
     )
     expect(pythonLaunch.pythonSource).toBe('python')
     expect(pythonLaunch.command).toBe('C:/Python313/python.exe')
 
-    const managed = resolveVisionWorkerLaunch(home, values(), {}, 'win32')
+    const managed = resolveVisionWorkerLaunch(home, values(), {}, 'win32', shared)
     expect(managed.pythonSource).toBe('managed')
-    expect(managed.command).toContain(path.join('vision', 'venv'))
+    expect(managed.command).toBe(path.join(shared, 'vision', 'venv', 'Scripts', 'python.exe'))
   })
 
   it('builds a minimal worker environment without host secrets', () => {
@@ -216,6 +222,7 @@ describe('resolveVisionWorkerLaunch', () => {
       values(),
       { PATH: 'C:/bin', DSH_BLENDER_SECRET: 's', OPENAI_API_KEY: 'k', PYTHONPATH: 'p' },
       'win32',
+      shared,
     )
     expect(launch.env.PATH).toBe('C:/bin')
     expect(launch.env.DSH_BLENDER_SECRET).toBeUndefined()
@@ -223,6 +230,9 @@ describe('resolveVisionWorkerLaunch', () => {
     expect(launch.env.PYTHONPATH).toBeUndefined()
     expect(launch.env.PYTHONUTF8).toBe('1')
     expect(launch.env.PYTHONIOENCODING).toBe('utf-8')
+    expect(launch.env.DSH_BLENDER_VISION_HOME).toBe(home)
+    expect(launch.env.DSH_BLENDER_VISION_MODELS).toBe(path.join(shared, 'vision', 'models'))
+    expect(launch.env.DSH_BLENDER_VISION_MODELS).not.toBe(path.join(home, 'vision', 'models'))
     expect(launch.args[0]).toBe('-u')
     expect(launch.args[1].endsWith('main.py')).toBe(true)
     expect(launch.cwd).toBe(home)
@@ -258,6 +268,11 @@ describe('createVisionManager lifecycle', () => {
     await expect(h.manager.request('analyze', {})).resolves.toEqual({ width: 10 })
     await expect(h.manager.request('analyze', {})).resolves.toEqual({ width: 10 })
     expect(h.workerSpawnCount()).toBe(1)
+    const hello = h.child().frames.find((frame) => frame.op === 'hello') as Record<string, unknown>
+    expect(hello.args).toMatchObject({
+      home,
+      modelsDir: path.join(shared, 'vision', 'models'),
+    })
     const status = h.manager.status()
     expect(status.worker.alive).toBe(true)
     expect(status.worker.protocolVersion).toBe(PROTOCOL_VERSION)

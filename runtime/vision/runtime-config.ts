@@ -35,12 +35,12 @@ export interface DnnConfigValues {
   device: DnnDevice
 }
 
-/** 内置默认：DNN 关闭、OpenCV CPU 后端、不指定模型。 */
+/** 内置默认：DNN 关闭、OpenCV CPU 后端、默认模型 yolov5n（不自动下载）。 */
 export const DEFAULT_DNN_VALUES: DnnConfigValues = Object.freeze({
   dnn: false,
   python: '',
   venv: '',
-  model: '',
+  model: 'yolov5n',
   backend: 'opencv',
   device: 'cpu',
 })
@@ -255,7 +255,10 @@ function applyValues(target: DnnConfigValues, partial: PartialValues): void {
   if (partial.dnn !== undefined) target.dnn = partial.dnn
   if (partial.python !== undefined) target.python = partial.python
   if (partial.venv !== undefined) target.venv = partial.venv
-  if (partial.model !== undefined) target.model = partial.model
+  if (partial.model !== undefined) {
+    // An explicit null clears the lower layer back to the built-in default model.
+    target.model = partial.model === '' ? DEFAULT_DNN_VALUES.model : partial.model
+  }
   if (partial.backend !== undefined) target.backend = partial.backend
   if (partial.device !== undefined) target.device = partial.device
 }
@@ -309,7 +312,9 @@ export function mergeDnnValues(input: MergeInput): MergeResult {
     values.dnn = snapValues.dnn
     values.backend = snapValues.backend
     values.device = snapValues.device
-    for (const key of input.snapshot.cleared ?? []) values[key] = ''
+    for (const key of input.snapshot.cleared ?? []) {
+      values[key] = key === 'model' ? DEFAULT_DNN_VALUES.model : ''
+    }
     source = 'runtime'
   }
 

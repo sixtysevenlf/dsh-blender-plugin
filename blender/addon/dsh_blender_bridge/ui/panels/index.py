@@ -4,9 +4,10 @@ import time
 
 import bpy
 
+from ... import config as config_module
 from ...commands import selection as selection_commands
 from ...commands.selection import selection_collection_summary
-from ...config import dshbb_backend_url, gateway_url, get_dshbb_addon_preferences, get_gateway_port
+from ...config import gateway_http_url, gateway_url, get_dshbb_addon_preferences, get_gateway_port
 from ...protocol import ai_paused
 from ...recorders.activity import get_activity_tracker
 from ...ui.lists import LIST_UI_CAP, log_panel_error, sub_mode_label
@@ -100,12 +101,66 @@ class DSHBB_PT_Panel(bpy.types.Panel):
             col.operator("dshbb.stop_server", text="Disconnect from DSH", icon="X")
         else:
             col.label(text="Not connected to the DSH Gateway", icon="RADIOBUT_OFF")
-            preferences = get_dshbb_addon_preferences(context)
-            if preferences is not None:
-                col.prop(preferences, "gateway_port")
-            else:
-                col.label(text="Gateway port: %d" % port)
             col.operator("dshbb.start_server", text="Connect to DSH", icon="PLAY")
+        DSHBB_PT_Panel._draw_endpoint_discovery(box, context, server)
+
+    @staticmethod
+    def _draw_endpoint_discovery(box, context, server):
+        preferences = get_dshbb_addon_preferences(context)
+        if server is not None and hasattr(server, "pending_port_change"):
+            pending = server.pending_port_change
+            if pending:
+                warn = box.box()
+                warn.alert = True
+                warn.label(
+                    text="Bound host %s port changed: %s -> %s" % (
+                        pending.get("hostId"), pending.get("oldPort"), pending.get("newPort")
+                    ),
+                    icon="ERROR",
+                )
+                row = warn.row(align=True)
+                row.operator("dshbb.confirm_gateway_port_follow", text="Confirm & Reconnect")
+                row.operator("dshbb.reject_gateway_port_follow", text="Reject")
+            elif getattr(server, "reconnect_status", ""):
+                box.label(text=str(server.reconnect_status)[:120], icon="INFO")
+        elif getattr(server, "reconnect_status", ""):
+            box.label(text=str(server.reconnect_status)[:120], icon="INFO")
+        if preferences is None:
+            return
+        endpoint = config_module.get_gateway_endpoint(preferences, context=context)
+        box.label(
+            text="Resolved: %s : %d (%s%s)" % (
+                config_module.get_gateway_host(), endpoint.port, endpoint.source,
+                ", locked" if endpoint.locked else "",
+            )
+        )
+        if getattr(preferences, "bound_host_id", ""):
+            box.label(
+                text="Bound host: %s : %d" % (
+                    str(preferences.bound_host_id), int(getattr(preferences, "bound_port", 0) or 0)
+                ),
+                icon="LINKED",
+            )
+        col = box.column(align=True)
+        col.prop(preferences, "gateway_port", text="Manual port (0 = unset)")
+        col.prop(preferences, "auto_follow", text="Auto-follow bound host port")
+        col.prop(preferences, "shared_home", text="Shared home (optional)")
+        hosts = config_module.list_registered_hosts(preferences, context=context)
+        if not hosts:
+            return
+        host_box = box.box()
+        host_box.label(text="Discovered hosts (%d)" % len(hosts), icon="URL")
+        for host in hosts[:8]:
+            row = host_box.row(align=True)
+            label = (host.get("profile") or {}).get("label") or "?"
+            row.label(
+                text="%s · %s : %d" % (
+                    label, str(host.get("hostId", ""))[:14], int(host.get("port", 0))
+                )
+            )
+            op = row.operator("dshbb.select_gateway_host", text="Bind")
+            op.host_id = host.get("hostId", "")
+            op.port = int(host.get("port", 0))
 
     @staticmethod
     def _draw_presence(layout, context):
@@ -299,5 +354,4 @@ class DSHBB_PT_Panel(bpy.types.Panel):
         adv_row.prop(scene, "dshbb_show_advanced", text="后端 / 高级", emboss=False,
                      icon="TRIA_DOWN" if adv_open else "TRIA_RIGHT")
         if adv_open:
-            sel_box.label(text="DSH 后端：" + dshbb_backend_url(), icon="URL")
-            sel_box.prop(scene, "dshbb_backend_url", text="覆盖后端地址（可留空）")
+            sel_box.label(text="DSH 后端：" + gateway_http_url(), icon="URL")

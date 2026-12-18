@@ -139,6 +139,8 @@ describe('virtual-gui host install panel', () => {
     if (out.ok) return
     expect(out.error.code).toBe('doctor_failed')
     expect(out.error.message).toContain('ECONNREFUSED')
+    expect(out.error.details).toEqual(expect.any(Object))
+    expect(Object.getPrototypeOf(out.error.details)).toBe(Object.prototype)
   })
 
   it('rejects a non-owner peer before touching the Gateway', async () => {
@@ -155,6 +157,7 @@ describe('virtual-gui host install panel', () => {
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.error.code).toBe('forbidden')
+    expect(out.error.details).toEqual({})
   })
 
   it('returns manual_install_required with the displayed command and steps', async () => {
@@ -181,6 +184,7 @@ describe('virtual-gui host install panel', () => {
       command: 'install virtualgl manually',
       steps: [{ description: 'read docs', command: 'open docs' }],
     })
+    expect(Object.getPrototypeOf(out.error.details)).toBe(Object.prototype)
   })
 
   it('starts a supported plan and rejects a second concurrent install', async () => {
@@ -212,6 +216,7 @@ describe('virtual-gui host install panel', () => {
     expect(second.ok).toBe(false)
     if (second.ok) return
     expect(second.error.code).toBe('install_in_progress')
+    expect(second.error.details).toEqual({})
   })
 
   it('rejects unknown plans', async () => {
@@ -223,6 +228,9 @@ describe('virtual-gui host install panel', () => {
       { ensureReady: async () => true, doctor: doctorWith([plan()]) },
     )
     expect(unknown.ok).toBe(false)
-    if (!unknown.ok) expect(unknown.error.code).toBe('plan_not_found')
+    if (!unknown.ok) {
+      expect(unknown.error.code).toBe('plan_not_found')
+      expect(unknown.error.details).toEqual({ planId: 'nope' })
+    }
   })
 })
