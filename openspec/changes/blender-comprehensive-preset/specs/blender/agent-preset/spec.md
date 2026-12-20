@@ -128,6 +128,34 @@ persona 的 prefix 与 suffix MUST 以英文书写（工具名、op 名、参数
 - **WHEN** 检查 persona 文本的排版
 - **THEN** 允许使用标题、列表与工具名/标识符行内代码等轻量 Markdown，但不得以 Markdown 作为验收要求或引入大表格/大量装饰性标记
 
+### Requirement: 预设提示词优先使用 DSH Blender 插件工具处理 Blender / 3D 工作
+
+persona MUST 指示模型：凡涉及 Blender 或 3D 相关的工作（建模、动画、检查、渲染、装配、导出、bpy / Blender Python、3D 数据处理等），优先使用 DSH Blender 插件提供的工具（`blender_session`、`blender_op`、`blender_py`、`blender_see`、`blender_run`、`blender_inspect`）；Python/bpy 操作优先通过 `blender_py` 或 `blender_run(kind="headless")` 执行。MUST NOT 在插件工具可以完成时改用裸 shell、独立 Blender/Python 脚本或外部 3D 工具绕过插件；shell/CLI 仅作为插件工具未覆盖场景的 fallback，并仍遵循插件 gates 与证据要求。
+
+#### Scenario: 提示词包含插件工具优先规则
+
+- **WHEN** 检查 persona 文本
+- **THEN** 文本明确要求涉及 Blender / 3D 的工作优先使用 DSH Blender plugin 工具（含 `blender_op` / `blender_py` / `blender_see` / `blender_run` 等），并说明 shell/独立脚本仅作为插件未覆盖时的 fallback
+
+#### Scenario: bpy/3D 操作不绕过插件
+
+- **WHEN** 需要执行 bpy 或其他 Blender 3D 处理
+- **THEN** 提示词要求优先通过插件工具（如 `blender_op`、`blender_py`、`blender_run`）执行，而不是直接通过 shell 调用独立 Blender/Python 绕过插件
+
+### Requirement: 提示词不内联 skill 的常见坑与深水经验
+
+persona MUST NOT 包含从 bundled `blender-modeling` skill 或后续技能蒸馏的 `Common pitfalls` / 常见坑列表、深水 API 异常清单（如 Blender 5.2 API quirks）、渲染/光流/取景等经验条目；动画的预览与渲染段 SHALL 只保留最小操作流程（预览 → 量化验收 → 渲染/收集），MUST NOT 展开为坑列表。建模/动画的最小流程骨架、角色与硬约束、跨工具政策、插件工具优先规则与交付/输出纪律 SHALL 保留；待后续专门的建模/动画 skill 完成后另开改动评估接入方式。
+
+#### Scenario: persona 不含 skill 坑列表
+
+- **WHEN** 检查 persona 文本
+- **THEN** 不包含 `Common pitfalls` / 常见坑段落或 skill 深水经验/API 异常清单；动画预览/渲染段仅为最小流程
+
+#### Scenario: 保留最小流程骨架与政策
+
+- **WHEN** 移除坑内容后检查 persona 文本
+- **THEN** 仍包含建模与动画最小工作流骨架、角色与硬约束、跨工具政策、插件工具优先规则及交付/输出纪律
+
 ### Requirement: 预设提示词 token 预算硬上限
 
 persona prefix + suffix 的 token 数 MUST ≤ 16,000 tokens（按实际 tokenizer 或宿主/模型 usage 统计；离线单元测试可用保守估算作为上界护栏）。8,000–10,000 tokens 仅为设计目标，不作为验收阈值。
@@ -167,7 +195,7 @@ persona prefix + suffix 的 token 数 MUST ≤ 16,000 tokens（按实际 tokeniz
 
 ### Requirement: 文档说明预设使用方式与预算条件
 
-README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示名、原生工具组成、不拦截第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持 / 未验证）、desktop 完全退出重启与 web 刷新生效、已有会话保持原预设，以及“预设新增提示词”的 token 预算口径与成立条件（优先 ≤16K、硬上限 ≤20K tokens；persona ≤16K；统计范围与排除项；实测 token 数）；如文档描述 persona 提示词，SHALL 说明其为英文精简版、对齐 DSH 预设风格且不复述自动注入的工具手册。
+README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示名、原生工具组成、不拦截第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持 / 未验证）、desktop 完全退出重启与 web 刷新生效、已有会话保持原预设，以及“预设新增提示词”的 token 预算口径与成立条件（优先 ≤16K、硬上限 ≤20K tokens；persona ≤16K；统计范围与排除项；实测 token 数）；如文档描述 persona 提示词，SHALL 说明其为英文精简版、对齐 DSH 预设风格且不复述自动注入的工具手册、优先使用 DSH Blender 插件工具处理 Blender/3D 工作、不内联 skill 常见坑/深水经验。
 
 #### Scenario: 文档覆盖预设使用方式
 
@@ -177,4 +205,4 @@ README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示
 #### Scenario: 文档说明 token 预算与统计范围
 
 - **WHEN** 检查 README 与操作教程中的预算说明
-- **THEN** 写明 tokens 口径、预设新增提示词的组成（persona、挂载工具 guidance、PTC 固定说明与 SDK 固定说明、`run_code` schema、挂载的 DSH 工具 SDK 声明）、16K 目标 / 20K 硬上限、排除项（DSH base/web 固定 sections、Computer Use、Blender 6 工具声明、其他全局/第三方插件），以及整个系统提示词总量受宿主与其他插件影响、不作为本预算对象；如描述 persona，写明英文精简提示词与新的保守估算值
+- **THEN** 写明 tokens 口径、预设新增提示词的组成（persona、挂载工具 guidance、PTC 固定说明与 SDK 固定说明、`run_code` schema、挂载的 DSH 工具 SDK 声明）、16K 目标 / 20K 硬上限、排除项（DSH base/web 固定 sections、Computer Use、Blender 6 工具声明、其他全局/第三方插件），以及整个系统提示词总量受宿主与其他插件影响、不作为本预算对象；如描述 persona，写明英文精简提示词、新的保守估算值、插件工具优先规则与不内联 skill 常见坑/深水经验
