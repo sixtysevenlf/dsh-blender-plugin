@@ -186,7 +186,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 - **不过滤第三方插件：** 预设不声明作用于全局工具的 allow / deny / restrict 过滤规则，也不禁用或改写其他插件行；用户额外安装的 profile 插件注册的工具仍会出现在 SDK 中并可在 `run_code` 内调用。
 - **宿主支持：** 仅 DSH 0.3.x（验证于 DSH Desktop 0.3.0-rc.3）；旧版本不支持、行为未验证。
 - **生效方式：** 预设随 bundle patch 分发。DSH Desktop 需完全退出并重启应用，DSH Web 需刷新页面才会加载；已有会话保持各自记录的预设，新建会话才会使用 `blender-all`。
-- **提示词预算（tokens 口径，不是字符数）：** persona prefix + suffix 硬上限 16,000 tokens（保守估算 6,662 tokens）。提示词为英文精简版，对齐 DSH 内置与 Flash 预设思路，不复述自动注入的 PTC 指令、工具 guidance 与 PTC SDK 声明，也不重复 `blender_op(op="catalog")` / 家族 help / `animation_help` 可查的 op 清单与参数表。本预设新增的提示词——persona prefix/suffix、预设挂载工具插件注入的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具的 PTC SDK 声明——优先 ≤16,000 tokens，硬上限 ≤20,000 tokens。不计入：DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明，以及其他全局/第三方插件工具与提示词。整个系统提示词总量受宿主与额外插件影响，不作为本预算对象。统计口径、条件与实测值见 [操作教程](../操作教程.md)。
+- **提示词预算（tokens 口径，不是字符数）：** persona prefix + suffix 硬上限 16,000 tokens（保守估算 6,685 tokens）。提示词为英文精简版，对齐 DSH 内置与 Flash 预设思路，不复述自动注入的 PTC 指令、工具 guidance 与 PTC SDK 声明，也不重复 `blender_op(op="catalog")` / 家族 help / `animation_help` 可查的 op 清单与参数表。本预设新增的提示词——persona prefix/suffix、预设挂载工具插件注入的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具的 PTC SDK 声明——优先 ≤16,000 tokens，硬上限 ≤20,000 tokens。不计入：DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明，以及其他全局/第三方插件工具与提示词。整个系统提示词总量受宿主与额外插件影响，不作为本预算对象。统计口径、条件与实测值见 [操作教程](../操作教程.md)。
 
 ## Agent 观察视锥
 
