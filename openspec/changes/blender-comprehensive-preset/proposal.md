@@ -1,0 +1,32 @@
+# Proposal
+
+## Why
+
+DSH Blender 插件已经提供 6 个模型工具与 bundled 的 `blender-modeling` 技能，但 DSH 现有的标准 / PTC / 精简混合预设面向通用编码任务：本会话中仅 PTC 的 `tools:sdk` 工具声明段就约占 20K tokens，且没有覆盖“建模 + 动画”的 Blender 专用工作流。需要一个综合预设，原生只挂载 Blender 工具及必要的通用能力（终端 / 文件 / 后台作业 / 联网搜索），不干扰用户额外安装插件，并把**本预设新增的提示词**控制在 20K tokens 以内、最好 16K tokens 以内（tokens 口径，不是整个系统提示词）。
+
+## What Changes
+
+- 在 `cordis.patch.yml` 的 bundle patch 中新增一条 `@deepseek-ai/dsh-agent-preset` 预设行（预设 id 建议 `blender-all`，显示名为“Blender 综合（建模 + 动画）”，order 在实现时确定）。
+- 该预设的 `config.plugins` 只挂载：`persona`（prefix + 建模/动画综合提示词 suffix）、`tool-registry-ptc`、平台条件二选一的 `tool-bash` / `tool-pwsh`、`tool-jobs`、`tool-fs`（`applyPatch: false`）、`tool-fs-search`、`tool-web`（`fetch: true`）、`compaction`（`compaction-basic` / `command-compact` / `tool-result-pruner`）。
+- 不挂载 `agent-instructions`、`time-context`、`tool-skill` / `skill-filesystem`、subagent、plan-mode、goal、todo、ask-user、present、document 等其余 DSH 内置工具行。
+- 不编写任何全局工具 allow/deny 过滤逻辑，也不修改插件 host 代码：Blender 6 个工具沿用插件在 profile 级注册的全局工具，用户额外安装插件注册的工具照常可见、可用。
+- 预设提示词覆盖建模与动画的综合工作流：persona 提示词硬上限 16K tokens（约 8–10K tokens 为设计目标，非验收阈值）；**本预设新增的提示词**（persona prefix/suffix、预设显式挂载工具的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明）优先 ≤16K tokens、硬上限 ≤20K tokens；均以 tokens 而非字符数计，不含 DSH base/web 固定 sections、Computer Use、Blender 6 工具声明与其他全局/第三方插件工具；不引入 skill 工具，建模部分从现有 `blender-modeling` 技能蒸馏出必要内容，动画部分新写。
+- 新增预设结构 / 提示词预算的自动化测试，并在文档（README、操作教程、CHANGELOG）说明预设用法与 DSH 0.3.x 兼容范围。
+- 非目标：本次不实现单独的“纯建模”与“纯动画”预设，只为其预留同一机制下的扩展方式；不改变 Blender 插件的 6 个模型工具、addon、协议与路由。
+
+## Capabilities
+
+### New Capabilities
+
+- `blender/agent-preset`: DSH Blender 综合预设的声明组成、原生工具面、提示词预算、对第三方插件工具的可见性以及宿主兼容范围。
+
+### Modified Capabilities
+
+无。
+
+## Impact
+
+- 受影响文件：`cordis.patch.yml`、新增的 `openspec/specs/blender/agent-preset/spec.md`、新增的预设测试、README / docs / CHANGELOG；不改动现有 6 个模型工具或协议计数（6 tools / 36 families / 239 ops / 25 addon commands / protocol 13 / 29 routes 均不变）。
+- 依赖与兼容性：预设行使用 DSH 0.3.x 的 `@deepseek-ai/dsh-agent-preset`、`@deepseek-ai/dsh-tool-registry-ptc` 等宿主包；支持范围为 DSH 0.3.x（验证于桌面端 0.3.0-rc.3），旧宿主不在支持范围、行为未验证，文档如实写明。
+- 提示词体积：本 preset 新增提示词由 persona、预设挂载的通用工具 guidance 与 SDK 声明、PTC 固定说明和 `run_code` schema 组成（tokens 口径与统计范围见 design）；不含 DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明以及其他全局/第三方插件工具。按当前捕获数据的保守估算约 15.6K tokens，实际 tokenizer / `count_tokens` 数值由 E2E 任务实测并写入文档；整个系统提示词总量受宿主与所用插件影响，不作为本预设的验收预算。
+- 部署生效方式：preset 行随插件 bundle patch 生效，desktop profile 需完全退出重启，web profile 刷新页面；已有会话保留各自记录的预设。
