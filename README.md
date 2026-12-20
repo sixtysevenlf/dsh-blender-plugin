@@ -19,6 +19,7 @@ plugin 3.1.0-alpha.2 · addon 2.1.1
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Tools](#tools)
+- [Agent preset (`blender-all`)](#agent-preset-blender-all)
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -179,6 +180,16 @@ The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, 
 | blender_inspect | Lists the addon's executable read-only commands and runs one with `command=` + `args=`; removed write commands return a `wrong_tool` hint.                                                                                 |
 
 Old 3.0 tool names are no longer registered; the migration table is in [MIGRATIONS.md](MIGRATIONS.md) §0.3.
+
+## Agent preset (`blender-all`)
+
+The plugin bundle ships one DSH agent preset: id `blender-all`, display name **Blender 综合（建模 + 动画）** (Blender comprehensive: modeling + animation), order 40. It is a PTC session: the only directly callable tool is `run_code`; the six `blender_*` tools and the preset's general tools (the platform shell, file read/read_image/write/edit, glob/grep, background jobs, web search/fetch) are called through the generated `tools.*` SDK inside `run_code`.
+
+- **Native composition:** `persona` (a one-sentence English prefix plus a concise English suffix aligned with DSH's built-in and Flash preset style), `tool-registry-ptc`, `tool-bash` (disabled on Windows) / `tool-pwsh` (disabled off Windows), `tool-jobs`, `tool-fs` (`applyPatch: false`), `tool-fs-search` (`sampleOverCapGlobResults: false`), `tool-web` (`fetch: true`), and the compaction group (`compaction-basic`, `command-compact`, `tool-result-pruner` with thresholds 8192 / 4096 / 1024).
+- **No third-party filtering:** the preset declares no allow/deny/restrict rules for global tools and does not disable or rewrite other plugins' rows; tools registered by additional profile plugins stay visible in the SDK and callable from `run_code`.
+- **Host support:** DSH 0.3.x only, verified on DSH Desktop 0.3.0-rc.3. Older DSH versions are unsupported and unverified.
+- **Activation:** the preset ships in the bundle patch. Fully quit and restart DSH Desktop, or refresh the DSH Web page, for it to load; existing sessions keep their recorded preset, so create a new session to use `blender-all`.
+- **Prompt budget (tokens, not characters):** the persona prefix + suffix is capped at 16,000 tokens (conservative estimate: 4,943 tokens). The prompt is a concise English version aligned with DSH's built-in and Flash presets; it keeps the minimal modeling/animation workflow skeleton and hard constraints, prioritizes DSH Blender plugin tools for Blender/3D work (bpy/Blender Python goes through `blender_py` or `blender_run(kind="headless")`, with shell/CLI only as a fallback for tasks the plugin tools do not cover), does not inline skill pitfalls or deep-experience lists, and does not restate auto-injected PTC instructions, tool guidance, or PTC SDK declarations, nor repeat op lists or parameter tables available from `blender_op(op="catalog")` / family help / `animation_help`. For the prompt added by this preset—persona prefix/suffix, guidance from the preset's mounted tool plugins, the PTC-only instruction and fixed SDK prose, the `run_code` schema, and the PTC SDK declarations of the preset's mounted DSH tools—the target is ≤16,000 tokens and the hard cap is ≤20,000 tokens. In a clean profile with only `dsh-blender-plugin` installed (DSH 0.3.0-rc.3), the measured preset-added prompt is 8,517 tokens with DeepSeek Messages `count_tokens`. Excluded from this budget: DSH base/web fixed sections, Computer Use (`computer-use:dsh-cua` and `cua_run_code`), the six Blender tool declarations, and other global or third-party plugin tools and prompts. The whole system prompt total depends on the host and extra plugins and is not the object of this budget. Measurement scope, conditions, and the measured value are documented in [docs/操作教程.md](docs/操作教程.md).
 
 ## Agent presence frusta
 
