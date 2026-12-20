@@ -59,11 +59,11 @@
 
 ## 4. 提示词修订：移除 skill 坑与插件工具优先
 
-- [ ] 4.1 更新 `tests/unit/js/preset-contract.test.ts`：保留现有英文/主题标记/预算/模板变量/`skill`/`blender-modeling` 断言，并新增断言 persona 文本不包含 `Common pitfalls` / `pitfall` 段落（如 `expect(text).not.toMatch(/pitfall/i)`），包含 `DSH Blender plugin`（大小写不敏感）以及插件工具优先相关标识；测试输出记录新的 persona 保守估算值。
+- [x] 4.1 更新 `tests/unit/js/preset-contract.test.ts`：保留现有英文/主题标记/预算/模板变量/`skill`/`blender-modeling` 断言，并新增断言 persona 文本不包含 `Common pitfalls` / `pitfall` 段落（如 `expect(text).not.toMatch(/pitfall/i)`），包含 `DSH Blender plugin`（大小写不敏感）以及插件工具优先相关标识；测试输出记录新的 persona 保守估算值。
   - Scope: `tests/unit/js/preset-contract.test.ts`
   - Out: 不修改 `cordis.patch.yml`、`src/` 与文档
   - Verify: 在 4.2 完成前运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts` 应因提示词仍含坑段/缺少插件工具优先标记而失败（exit 非 0）；4.2 后通过（exit 0），输出新保守估算值 ≤16,000。
-- [ ] 4.2 修订 `cordis.patch.yml` 的 `blender-all` persona.suffix：
+- [x] 4.2 修订 `cordis.patch.yml` 的 `blender-all` persona.suffix：
   - 删除建模段的 `Common pitfalls` 整段（9 条）以及动画段 `Preview, render, and pitfalls` 中属于常见坑/深水经验/API 异常/渲染或光流经验值的条目（如光流阈值、取景 NDC/bounds 单位、爆炸幅度、60% 渲染开销、`use_persistent_data`、Blender 5.2 API 坑等）；动画预览/渲染段压缩为最小操作流程（预览 → `animation_report` 量化验收 → `blender_run` 渲染/收集），不保留坑列表；
   - 保留建模/动画最小工作流骨架、角色与硬约束、跨工具政策（GUI 优先/转后台、写作用域、verdict 三态/证据、两套 job 注册表、未支持功能）、交付与输出纪律；
   - 新增/强化**插件工具优先**规则：凡涉及 Blender / 3D 的工作（建模、动画、检查、渲染、装配、导出、`bpy` / Blender Python、3D 数据处理）优先使用 DSH Blender 插件提供的工具（`blender_op` 的 plan ops/catalog、`blender_py`、`blender_see`、`blender_run`、`blender_session`、`blender_inspect`）；Python/bpy 操作优先通过 `blender_py` 或 `blender_run(kind="headless")` 执行，不要用裸 shell/独立 Blender/Python 脚本或外部 3D 工具绕过插件；shell/CLI 仅作为插件工具未覆盖场景（如宿主层命令、视频编码等）的 fallback，且仍遵循插件 gates 与证据；
@@ -71,17 +71,17 @@
   - Scope: `cordis.patch.yml`
   - Out: 不修改技能文件、`src/`、测试文件与文档
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts` 全部通过（exit 0）；测试输出新保守估算值 ≤16,000；prompt 自查无 `Common pitfalls`/`pitfall` 段且含明确插件工具优先规则。
-- [ ] 4.3 自查并重测 token：
+- [x] 4.3 自查并重测 token：
   - 对照 OpenSpec 与已捕获的提示词，确认移除的是 skill 坑/深水经验，保留最小流程骨架、跨工具政策、硬约束与交付纪律，且插件工具优先规则表述清晰（fallback 仅限插件未覆盖场景）；
   - 使用最终英文 persona 重新捕获/筛选本预设新增提示词（persona、预设挂载工具 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明），用实际 tokenizer 或 `count_tokens` 接口统计，确认优先 ≤16,000、硬上限 ≤20,000 tokens；不得用整个系统提示词或字符数替代；
   - Scope: `temp/preset-e2e/`
   - Out: 不修改产品代码、`cordis.patch.yml`、已提交测试与文档；不写入 `temp/preset-e2e/` 之外的路径
   - Verify: `temp/preset-e2e/report.md` 记录新的 persona 保守估算、预设新增提示词实测 tokens、统计口径/筛选规则/排除项和 profile 条件，总数 ≤20,000（优先 ≤16,000），并记录自查结论。
-- [ ] 4.4 同步文档（按 4.2/4.3 结果）：`README.md`、`docs/zh/README.md`、`docs/操作教程.md`、`CHANGELOG.md` 更新 persona 新保守估算值与预设新增提示词实测值；若描述提示词，写明不内联 skill 常见坑/深水经验、保留最小建模/动画流程骨架与硬约束，并说明优先使用 DSH Blender 插件工具处理 Blender/3D 工作；中英文保持一致。
+- [x] 4.4 同步文档（按 4.2/4.3 结果）：`README.md`、`docs/zh/README.md`、`docs/操作教程.md`、`CHANGELOG.md` 更新 persona 新保守估算值与预设新增提示词实测值；若描述提示词，写明不内联 skill 常见坑/深水经验、保留最小建模/动画流程骨架与硬约束，并说明优先使用 DSH Blender 插件工具处理 Blender/3D 工作；中英文保持一致。
   - Scope: `README.md`、`docs/zh/README.md`、`docs/操作教程.md`、`CHANGELOG.md`
   - Out: 不修改 `cordis.patch.yml`、`src/`、测试、版本号与其它文档
   - Verify: 4 个文件中相关数值与 `tests/unit/js/preset-contract.test.ts` 输出及 `temp/preset-e2e/report.md` 一致；`README.md` 与 `docs/zh/README.md` 表述一致；`docs/操作教程.md` 含新预算实测值、统计口径与排除项；`CHANGELOG.md` 已更新。
-- [ ] 4.5 最终校验：`npm pack --dry-run` 输出包含 `cordis.patch.yml`；运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts`、`npm run typecheck`、`npm run format:check`、`npm run gate` 均 exit 0；确认工具/协议计数不变（6 tools / 36 families / 239 ops / 25 addon commands / protocol 13 / 29 routes）。
+- [x] 4.5 最终校验：`npm pack --dry-run` 输出包含 `cordis.patch.yml`；运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts`、`npm run typecheck`、`npm run format:check`、`npm run gate` 均 exit 0；确认工具/协议计数不变（6 tools / 36 families / 239 ops / 25 addon commands / protocol 13 / 29 routes）。
   - Scope: 仅允许修复本次失败时改动 `cordis.patch.yml`、`tests/unit/js/preset-contract.test.ts`、`README.md`、`docs/zh/README.md`、`docs/操作教程.md`、`CHANGELOG.md`
   - Out: 不修改与预设无关的代码、生成物或契约基线来让检查通过
   - Verify: 上述命令 exit 0；计数不变；`cordis.patch.yml` 在 pack 输出中。
