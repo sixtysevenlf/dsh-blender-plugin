@@ -484,6 +484,32 @@ describe('blender-all persona prompt contract', () => {
     expect(text).not.toMatch(/\bskill\b/i)
   })
 
+  it('does not inline skill pitfalls or deep-experience lists', () => {
+    const { text } = personaText()
+    expect(text).not.toMatch(/pitfall/i)
+  })
+
+  it('prioritizes DSH Blender plugin tools for Blender and 3D work', () => {
+    const { text } = personaText()
+    expect(text).toMatch(/DSH Blender plugin/i)
+    for (const marker of [
+      'blender_session',
+      'blender_op',
+      'blender_py',
+      'blender_see',
+      'blender_run',
+      'blender_inspect',
+    ]) {
+      expect(text, `persona prompt must mention ${marker}`).toContain(marker)
+    }
+    expect(text).toContain('blender_run(kind="headless")')
+    expect(text).toContain('3D')
+    const lower = text.toLowerCase()
+    expect(lower).toMatch(/prioritize|prioritizes|prefer|prefers/)
+    expect(lower).toContain('shell')
+    expect(lower).toContain('fallback')
+  })
+
   it('only uses whitelisted template variables', () => {
     const { text } = personaText()
     const allowed = new Set(['provider', 'model'])
