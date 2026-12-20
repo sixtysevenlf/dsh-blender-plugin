@@ -13,18 +13,22 @@
 
 ## 2. 综合提示词与文档
 
-- [ ] 2.1 在 `tests/unit/js/preset-contract.test.ts` 追加提示词契约测试：从 `cordis.patch.yml` 提取 `persona.prefix` 与 `persona.suffix` 文本，按保守估算（非 ASCII 字符每字 1 token、ASCII 每 3 字符 1 token 向上取整）断言合计 ≤ 16,000 tokens；断言文本包含建模流程、动画流程、交付/验收纪律三个主题标记（如「建模」「动画」「交付」及 `blender_py` / `animation_report` 等关键标识）；断言提示词不要求调用 `skill` 加载 `blender-modeling`；断言文本中出现的 `{{…}}` 模板变量均在已注册白名单内（例如 `provider` / `model`），出现其他变量即失败。
+- [ ] 2.1 追加/修订 `tests/unit/js/preset-contract.test.ts` 的提示词契约测试：从 `cordis.patch.yml` 提取 `persona.prefix` 与 `persona.suffix` 文本，按保守估算（非 ASCII 字符每字 1 token、ASCII 每 3 字符 1 token 向上取整）断言合计 ≤ 16,000 tokens；断言文本为英文（不含 CJK 字符），包含 `modeling` / `animation` / `delivery` 主题标记及 `blender_py` / `animation_report` 关键标识；断言不出现 `skill` 词（不区分大小写）与 `blender-modeling`；断言文本中出现的 `{{…}}` 模板变量均在已注册白名单内（例如 `provider` / `model`），出现其他变量即失败。
   - Scope: `tests/unit/js/preset-contract.test.ts`
   - Out: 不修改 `cordis.patch.yml`、`src/` 与文档
-  - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts`，此时应对 1.2 的占位 suffix 以主题缺失/预算断言失败（exit 非 0），失败断言可定位到提示词契约。
-- [ ] 2.2 在 `cordis.patch.yml` 的 `persona.prefix` / `persona.suffix` 写入综合提示词：角色与硬约束、PTC 与 6 个 Blender 工具及通用工具（shell/fs/glob-grep/jobs/web）的调用契约（不重复 SDK 参数说明）、建模工作流（从 `skills/blender-modeling/SKILL.md` 蒸馏决策树、标准流程、关键 op 与常见坑）、动画工作流（fps/帧范围、rig/约束/关键帧/action/NLA/drivers、`animation_report` 验收、预览与渲染、常见坑）、交付与输出纪律（gate 三态、`require_gate`、真实产物与证据、控制图片/日志体积）；以简体中文为主，工具名/op 名保留英文；避免使用未注册的 `{{…}}` 模板变量；设计目标约 8,000–10,000 tokens，硬上限 16,000 tokens；不挂 skill、不引用 `skill` 工具。
+  - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts`，在 2.2 重写完成前应对当前中文/冗余提示词以英文断言失败（exit 非 0），失败断言可定位到提示词契约。
+- [ ] 2.2 将 `cordis.patch.yml` 中 `persona.prefix` 与 `persona.suffix` 重写为英文精简版（替换已有中文版）：对齐 DSH 内置预设（ptc：短 prefix，工具说明由插件/SDK 自动注入）与 DSH Flash Preset（行为纪律，不写工具目录）的思路。prefix 用一句英文声明 Blender 综合代理（可含 `{{model}}`）；suffix 保留角色与硬约束/跨工具政策、建模工作流（从 `skills/blender-modeling/SKILL.md` 蒸馏决策树、标准流程、关键门与常见坑）、动画工作流（fps/帧范围、rig/约束/关键帧/action/NLA/drivers、`animation_report` 验收、预览与渲染、常见坑）、交付与输出纪律（gate 三态、`require_gate`、真实产物与证据、控制图片/日志体积）。必须删除/压缩：PTC 与通用工具调用手册（`run_code` 语法、shell/fs/search/jobs/web 用法）、六个 `blender_*` 工具 action/参数/默认值速查、建模段长 op 清单、`animation_report` 参数表及重复表述；保留 SDK/guidance 未覆盖的跨工具规则（GUI 优先/何时转后台、写作用域声明、`blender_run` jobId 与 `job_*` 注册表区分、verdict 三态/证据、未支持功能、交付门要求）以及领域工作流与常见坑。Markdown 仅在提升结构时保留（标题、短列表、工具名/标识符反引号），不用大表格或大量装饰符号。正文为英文，仅允许已注册模板变量 `provider` / `model`，不出现 `skill` 词或 `blender-modeling`；硬上限 16,000 tokens，记录新的保守估算值。
   - Scope: `cordis.patch.yml`
   - Out: 不修改技能文件、`src/`、测试文件与文档
-  - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts` 全部通过（exit 0）；测试输出中打印的 persona 保守估算值 ≤ 16,000；记录该估算值供 2.3 与 3.3 使用。
-- [ ] 2.3 更新/修订文档：`README.md`（英文）与 `docs/zh/README.md`（中文）说明 `blender-all` 预设的 id/显示名、原生工具组成、不拦截/不过滤第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持/未验证）、desktop 需完全退出重启 / web 刷新页面、已有会话保持原预设；`docs/操作教程.md` 增加/修订预设使用章节，写明 persona 保守估算值与 token 预算口径（persona ≤16,000 tokens；本预设新增的提示词——persona prefix/suffix、预设显式挂载工具的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明——优先 ≤16,000 tokens、硬上限 ≤20,000 tokens；tokens 而非字符数；不计入 DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明、其他全局/第三方插件工具与提示词；整个系统提示词总量受宿主与额外插件影响，不作为本预算对象）；`CHANGELOG.md` 增加/修订本次条目。已提交文档若仍按旧的“干净 profile 初始系统提示词总量”口径书写，在本任务中修订。
+  - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts` 全部通过（exit 0）；测试输出中打印的 persona 保守估算值 ≤ 16,000；记录该估算值供 2.3、2.4 与 3.3 使用。
+- [ ] 2.3 更新/修订文档：`README.md`（英文）与 `docs/zh/README.md`（中文）说明 `blender-all` 预设的 id/显示名、原生工具组成、不拦截/不过滤第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持/未验证）、desktop 需完全退出重启 / web 刷新页面、已有会话保持原预设；`docs/操作教程.md` 增加/修订预设使用章节，写明 persona 保守估算值与 token 预算口径（persona ≤16,000 tokens；本预设新增的提示词——persona prefix/suffix、预设显式挂载工具的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明——优先 ≤16,000 tokens、硬上限 ≤20,000 tokens；tokens 而非字符数；不计入 DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明、其他全局/第三方插件工具与提示词；整个系统提示词总量受宿主与额外插件影响，不作为本预算对象）；`CHANGELOG.md` 增加/修订本次条目。已提交文档若仍按旧的“干净 profile 初始系统提示词总量”口径书写，在本任务中修订；按 2.2 的新估算值更新 persona 保守估算值；若文档描述提示词语言/风格，写明英文精简版、对齐 DSH 内置/Flash 预设思路、不复述自动注入的工具手册。
   - Scope: `README.md`、`docs/zh/README.md`、`docs/操作教程.md`、`CHANGELOG.md`
   - Out: 不修改 `cordis.patch.yml`、`src/`、测试、版本号与其它文档；不改变既有版本引用（除版本同步需要外）
-  - Verify: 在这 4 个文件中检索到 `blender-all`；`README.md` 与 `docs/zh/README.md` 的预设说明中英文对应一致；`docs/操作教程.md` 含 persona 估算值（≤16,000）、预设新增提示词的 `16,000` 目标 / `20,000` 硬上限 tokens 表述、计入范围与排除范围；`CHANGELOG.md` 新条目列出预设组成与兼容版本。
+  - Verify: 在这 4 个文件中检索到 `blender-all`；`README.md` 与 `docs/zh/README.md` 的预设说明中英文对应一致；`docs/操作教程.md` 含与契约测试一致的 persona 新估算值（≤16,000）、预设新增提示词的 `16,000` 目标 / `20,000` 硬上限 tokens 表述、计入范围与排除范围；描述提示词时写明英文精简版与 DSH 预设风格对齐；`CHANGELOG.md` 新条目列出预设组成与兼容版本。
+- [ ] 2.4 自查提示词去重与风格：逐节对照已捕获的系统提示词（`tools:ptc-only`、`tool:pwsh`/`read`/`write`/`edit`/`glob`/`grep`/`jobs`/`web_search`/`web_fetch` guidance、`tools:sdk` 工具声明）与 `blender_op(op="catalog")` / 家族 help / `animation_help`，确认 `cordis.patch.yml` 的 persona 不再包含独立通用工具调用手册、六工具参数/action 速查、完整 op 长清单或 `animation_report` 参数表；确认英文、轻量 Markdown、跨工具政策与建模/动画工作流仍在。
+  - Scope: `cordis.patch.yml`
+  - Out: 不修改技能文件、`src/`、测试与文档；不改写已捕获的宿主内容
+  - Verify: 逐节自查结论记录在 `temp/preset-e2e/report.md`（或任务备注）中；`node node_modules/vitest/vitest.mjs run tests/unit/js/preset-contract.test.ts` 仍通过（exit 0）；抽查提示词符合 OpenSpec 的英文/精简结构要求。
 
 ## 3. 干净 profile 实测与集成验收
 
@@ -36,10 +40,10 @@
   - Scope: `temp/preset-e2e/`
   - Out: 不修改产品代码、`cordis.patch.yml`、已提交测试与文档；不写入 `temp/preset-e2e/` 之外的路径
   - Verify: `temp/preset-e2e/report.md` 记录三条结果及原始输出：shell 输出与退出码符合预期、Blender 工具调用返回可观察回执/结构化错误、直接调用非 `run_code` 工具返回失败；任一不成立即任务未完成。
-- [ ] 3.3 按 design 的测量接缝捕获会话首轮 system prompt 与 tools 全文，再按 section / tool 归属只筛出本预设新增的提示词（persona prefix/suffix、预设挂载工具 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明），用实际 tokenizer 或 `count_tokens` 接口统计 tokens：断言 MUST ≤ 20,000 tokens；优先 ≤ 16,000 tokens；若 16,000 < 总数 ≤ 20,000，记录实际数值与原因；若 > 20,000 判失败。MUST NOT 计入 DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明、其他全局/第三方插件工具与提示词；不得用整个干净 profile 系统提示词总 token 数替代本预算。
+- [ ] 3.3 使用最终英文精简版提示词，按 design 的测量接缝捕获会话首轮 system prompt 与 tools 全文，再按 section / tool 归属只筛出本预设新增的提示词（persona prefix/suffix、预设挂载工具 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具 SDK 声明），用实际 tokenizer 或 `count_tokens` 接口统计 tokens：断言 MUST ≤ 20,000 tokens；优先 ≤ 16,000 tokens；若 16,000 < 总数 ≤ 20,000，记录实际数值与原因；若 > 20,000 判失败。MUST NOT 计入 DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明、其他全局/第三方插件工具与提示词；不得用整个干净 profile 系统提示词总 token 数替代本预算。
   - Scope: `temp/preset-e2e/`
   - Out: 不修改产品代码、`cordis.patch.yml`、已提交测试与文档；不写入 `temp/preset-e2e/` 之外的路径
-  - Verify: `temp/preset-e2e/report.md` 记录捕获方式、section/tool 筛选规则、token 统计口径（tokenizer 或 `count_tokens`）、实际预设新增提示词 token 总数与 profile 条件，且总数 ≤ 20,000（若 >16,000 附原因），并明确列出被排除的非预设内容（Computer Use、DSH base/web、Blender 6 工具、第三方工具）；若用整个系统提示词总数、字符数或未标注的近似值冒充 token 预算，任务未完成。
+  - Verify: `temp/preset-e2e/report.md` 记录捕获方式、英文精简版 persona 的保守估算与实测 tokens、section/tool 筛选规则、token 统计口径（tokenizer 或 `count_tokens`）、实际预设新增提示词 token 总数与 profile 条件，且总数 ≤ 20,000（若 >16,000 附原因），并明确列出被排除的非预设内容（Computer Use、DSH base/web、Blender 6 工具、第三方工具）；若用整个系统提示词总数、字符数或未标注的近似值冒充 token 预算，任务未完成。
 - [ ] 3.4 在干净 profile 中安装一个注册新工具 `demo_probe` 的测试插件（插件代码放在 `temp/preset-e2e/`），使用 `blender-all` 预设新建会话：断言 `demo_probe` 出现在 PTC SDK 声明中且可在 `run_code` 程序内调用，预设无需修改。
   - Scope: `temp/preset-e2e/`
   - Out: 不修改产品代码、`cordis.patch.yml`、已提交测试与文档；不写入 `temp/preset-e2e/` 之外的路径

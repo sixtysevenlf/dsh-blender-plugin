@@ -97,17 +97,36 @@
 
 ### Requirement: 预设提示词内容覆盖建模与动画综合工作流
 
-persona 的 prefix + suffix 提示词 SHALL 包含角色与硬约束、Blender 与通用工具调用契约、建模工作流、动画工作流以及交付与输出纪律；MUST NOT 依赖 `skill` 工具或加载 `blender-modeling` 技能正文才能工作。
+persona 的 prefix + suffix 提示词 SHALL 包含角色与硬约束、跨工具使用政策、建模工作流、动画工作流以及交付与输出纪律；MUST NOT 依赖 `skill` 工具或加载 `blender-modeling` 技能正文才能工作。
 
 #### Scenario: 提示词覆盖两个领域
 
 - **WHEN** 检查 persona 提示词文本
-- **THEN** 文本包含建模流程、动画流程与交付/验收纪律三个主题，并说明 `blender_*` 工具与通用工具的调用方式
+- **THEN** 文本包含建模流程、动画流程与交付/验收纪律三个主题
 
 #### Scenario: 不依赖 skill 工具
 
 - **WHEN** 解析预设组成与提示词文本
 - **THEN** 不包含 `tool-skill` 与 `skill-filesystem`，提示词不要求调用 `skill` 加载 `blender-modeling`
+
+### Requirement: 预设提示词语言与精简结构对齐 DSH 预设
+
+persona 的 prefix 与 suffix MUST 以英文书写（工具名、op 名、参数名等标识符保持原样），并 MUST 采用与 DSH 内置预设及 DSH Flash Preset 一致的精简思路：短角色声明 + 跨工具行为政策 + Blender 建模/动画领域工作流。提示词 MUST NOT 重复 DSH 自动注入的内容（PTC 固定指令、预设挂载工具的 guidance、PTC SDK 工具声明），也 MUST NOT 重复可从 `blender_op(op="catalog")` / 家族 help / `animation_help` 按需获取的完整 op 清单或 `animation_report` 参数表。Markdown（标题、列表、行内代码）SHALL 只在提升结构清晰度时按需使用，不作为强制格式。
+
+#### Scenario: persona 为英文且模板变量合法
+
+- **WHEN** 检查 persona prefix + suffix 文本
+- **THEN** 正文为英文且不含中文字符，工具/op 标识符保持原样，出现的 `{{…}}` 模板变量仅限已注册白名单（`provider`、`model`）
+
+#### Scenario: 不复述自动注入的工具手册
+
+- **WHEN** 将 persona 文本与 DSH 自动注入的 PTC 说明、各工具 guidance、PTC SDK 工具声明及 `catalog` / `animation_help` 对照
+- **THEN** persona 不包含独立的通用工具调用手册、六个 Blender 工具的参数/action 速查表、完整 op 清单或 `animation_report` 参数表；保留 SDK/guidance 未覆盖的跨工具政策与建模/动画领域工作流
+
+#### Scenario: 轻量 Markdown 按需使用
+
+- **WHEN** 检查 persona 文本的排版
+- **THEN** 允许使用标题、列表与工具名/标识符行内代码等轻量 Markdown，但不得以 Markdown 作为验收要求或引入大表格/大量装饰性标记
 
 ### Requirement: 预设提示词 token 预算硬上限
 
@@ -148,7 +167,7 @@ persona prefix + suffix 的 token 数 MUST ≤ 16,000 tokens（按实际 tokeniz
 
 ### Requirement: 文档说明预设使用方式与预算条件
 
-README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示名、原生工具组成、不拦截第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持 / 未验证）、desktop 完全退出重启与 web 刷新生效、已有会话保持原预设，以及“预设新增提示词”的 token 预算口径与成立条件（优先 ≤16K、硬上限 ≤20K tokens；persona ≤16K；统计范围与排除项；实测 token 数）。
+README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示名、原生工具组成、不拦截第三方插件工具、DSH 0.3.x 支持范围（验证于 0.3.0-rc.3，旧版本不支持 / 未验证）、desktop 完全退出重启与 web 刷新生效、已有会话保持原预设，以及“预设新增提示词”的 token 预算口径与成立条件（优先 ≤16K、硬上限 ≤20K tokens；persona ≤16K；统计范围与排除项；实测 token 数）；如文档描述 persona 提示词，SHALL 说明其为英文精简版、对齐 DSH 预设风格且不复述自动注入的工具手册。
 
 #### Scenario: 文档覆盖预设使用方式
 
@@ -158,4 +177,4 @@ README、操作教程与 CHANGELOG SHALL 说明预设 id `blender-all` 与显示
 #### Scenario: 文档说明 token 预算与统计范围
 
 - **WHEN** 检查 README 与操作教程中的预算说明
-- **THEN** 写明 tokens 口径、预设新增提示词的组成（persona、挂载工具 guidance、PTC 固定说明与 SDK 固定说明、`run_code` schema、挂载的 DSH 工具 SDK 声明）、16K 目标 / 20K 硬上限、排除项（DSH base/web 固定 sections、Computer Use、Blender 6 工具声明、其他全局/第三方插件），以及整个系统提示词总量受宿主与其他插件影响、不作为本预算对象
+- **THEN** 写明 tokens 口径、预设新增提示词的组成（persona、挂载工具 guidance、PTC 固定说明与 SDK 固定说明、`run_code` schema、挂载的 DSH 工具 SDK 声明）、16K 目标 / 20K 硬上限、排除项（DSH base/web 固定 sections、Computer Use、Blender 6 工具声明、其他全局/第三方插件），以及整个系统提示词总量受宿主与其他插件影响、不作为本预算对象；如描述 persona，写明英文精简提示词与新的保守估算值
