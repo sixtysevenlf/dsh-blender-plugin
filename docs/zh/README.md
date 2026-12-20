@@ -19,6 +19,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - [功能](#功能)
 - [快速开始](#快速开始)
 - [工具](#工具)
+- [Agent 预设（`blender-all`）](#agent-预设blender-all)
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
@@ -176,6 +177,16 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 | blender_inspect | 列出并执行 addon 的可执行只读命令（`command=` + `args=`）；已删除的写命令返回 `wrong_tool` 提示。 |
 
 3.0 的旧工具名不再注册；迁移表见 [MIGRATIONS.md](../../MIGRATIONS.md) §0.3.
+
+## Agent 预设（`blender-all`）
+
+插件 bundle 自带一条 DSH agent 预设：id `blender-all`，显示名 **Blender 综合（建模 + 动画）**，order 40。该预设是 PTC 会话：顶层唯一可直接调用的工具是 `run_code`；6 个 `blender_*` 工具与预设内的通用工具（当前平台 shell、文件 read/read_image/write/edit、glob/grep、后台作业、联网搜索/fetch）都在 `run_code` 内通过生成的 `tools.*` SDK 调用。
+
+- **原生组成：** `persona`（简短 prefix + 建模/动画综合提示词）、`tool-registry-ptc`、`tool-bash`（Windows 禁用）/ `tool-pwsh`（非 Windows 禁用）、`tool-jobs`、`tool-fs`（`applyPatch: false`）、`tool-fs-search`（`sampleOverCapGlobResults: false`）、`tool-web`（`fetch: true`），以及 compaction 组（`compaction-basic`、`command-compact`、`tool-result-pruner`，阈值 8192 / 4096 / 1024）。
+- **不过滤第三方插件：** 预设不声明作用于全局工具的 allow / deny / restrict 过滤规则，也不禁用或改写其他插件行；用户额外安装的 profile 插件注册的工具仍会出现在 SDK 中并可在 `run_code` 内调用。
+- **宿主支持：** 仅 DSH 0.3.x（验证于 DSH Desktop 0.3.0-rc.3）；旧版本不支持、行为未验证。
+- **生效方式：** 预设随 bundle patch 分发。DSH Desktop 需完全退出并重启应用，DSH Web 需刷新页面才会加载；已有会话保持各自记录的预设，新建会话才会使用 `blender-all`。
+- **提示词预算（tokens 口径，不是字符数）：** persona prefix + suffix 硬上限 16,000 tokens（保守估算 9,176 tokens）。只安装 `dsh-blender-plugin` 的干净 profile 下，新会话首轮初始系统提示词优先 ≤16,000 tokens、硬上限 ≤20,000 tokens；统计范围含 persona、DSH base 固定 system sections、固定 PTC 指令、工具声明与 guidance，不含用户消息与运行期动态 context。额外全局插件会增加工具与提示词段，且不受预设过滤。统计口径、条件与实测值见 [操作教程](../操作教程.md)。
 
 ## Agent 观察视锥
 
