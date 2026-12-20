@@ -465,10 +465,16 @@ describe('blender-all persona prompt contract', () => {
     expect(estimate).toBeLessThanOrEqual(16_000)
   })
 
+  it('is written in English without CJK characters', () => {
+    const { text } = personaText()
+    expect(text).not.toMatch(/[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/u)
+  })
+
   it('covers modeling, animation and delivery topics with key identifiers', () => {
     const { text } = personaText()
-    for (const marker of ['建模', '动画', '交付', 'blender_py', 'animation_report']) {
-      expect(text, `persona prompt must mention ${marker}`).toContain(marker)
+    const normalized = text.toLowerCase()
+    for (const marker of ['modeling', 'animation', 'delivery', 'blender_py', 'animation_report']) {
+      expect(normalized, `persona prompt must mention ${marker}`).toContain(marker)
     }
   })
 
