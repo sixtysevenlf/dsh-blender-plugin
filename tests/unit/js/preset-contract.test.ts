@@ -321,6 +321,27 @@ function presetConfig(): { config: YamlMap; plugins: YamlMap[] } {
   return { config, plugins }
 }
 
+function personaText(): { prefix: string; suffix: string; text: string } {
+  const { plugins } = presetConfig()
+  const persona = plugins.find((plugin) => plugin.id === 'persona')
+  const config = asMap(persona?.config, 'persona.config')
+  const { prefix, suffix } = config
+  expect(typeof prefix, 'persona.prefix must be a string').toBe('string')
+  expect(typeof suffix, 'persona.suffix must be a string').toBe('string')
+  if (typeof prefix !== 'string' || typeof suffix !== 'string') throw new Error('unreachable')
+  return { prefix, suffix, text: `${prefix}\n${suffix}` }
+}
+
+function estimateTokensConservative(text: string): number {
+  let ascii = 0
+  let nonAscii = 0
+  for (const char of text) {
+    if ((char.codePointAt(0) ?? 0) < 128) ascii += 1
+    else nonAscii += 1
+  }
+  return nonAscii + Math.ceil(ascii / 3)
+}
+
 function collectKeys(value: YamlValue, keys: string[] = []): string[] {
   if (Array.isArray(value)) {
     for (const item of value) collectKeys(item, keys)
@@ -433,5 +454,37 @@ describe('blender-all preset contract', () => {
       /(allow|deny|restrict|whitelist|blacklist|filter)/i.test(key),
     )
     expect(offending).toEqual([])
+  })
+})
+
+describe('blender-all persona prompt contract', () => {
+  it('keeps persona prefix + suffix within the 16,000-token conservative budget', () => {
+    const { prefix, suffix } = personaText()
+    const estimate = estimateTokensConservative(prefix) + estimateTokensConservative(suffix)
+    console.log(`[preset-contract] persona conservative token estimate: ${estimate}`)
+    expect(estimate).toBeLessThanOrEqual(16_000)
+  })
+
+  it('covers modeling, animation and delivery topics with key identifiers', () => {
+    const { text } = personaText()
+    for (const marker of ['建模', '动画', '交付', 'blender_py', 'animation_report']) {
+      expect(text, `persona prompt must mention ${marker}`).toContain(marker)
+    }
+  })
+
+  it('does not require the skill tool to load blender-modeling', () => {
+    const { text } = personaText()
+    expect(text).not.toContain('blender-modeling')
+    expect(text).not.toMatch(/\bskill\b/i)
+  })
+
+  it('only uses whitelisted template variables', () => {
+    const { text } = personaText()
+    const allowed = new Set(['provider', 'model'])
+    const variables = [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((match) => match[1].trim())
+    for (const variable of variables) {
+      expect(allowed.has(variable), `unregistered persona template variable ${variable}`).toBe(true)
+    }
+    expect(text.replace(/\{\{[^{}]+\}\}/g, '')).not.toMatch(/\{\{|\}\}/)
   })
 })
