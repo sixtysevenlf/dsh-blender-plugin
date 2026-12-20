@@ -106,6 +106,8 @@ Python `montage(paths, cols=None, tile=..., out=None, labels=None, grid=None, sc
 
 ## Risks / Trade-offs
 
+**9.3 gate 误报的最小豁免。** 既有 ignored `temp/` 评估证据会被两个仓库扫描器命中；本次只在扫描 ignore 列表补 `temp` 并加回归断言，不改扫描器判定语义或基线。长期修复（扫描器从 git 可见文件集取候选，自动继承 `.gitignore`）作为 parked change 记录在 `openspec/future/gitignore-aware-gate-scans/`，不在本 change 处理。
+
 - **共享 enum 本来就允许跨 action 的子动作名**：当前生成器已把 `apply/export/start` 等所有子动作并入 enum，并非 D1 新暴露；漏洞是这些名字可能被误传给 plan 后被静默当作 status/analyze。Mitigation：D1 后仍需 D2 在宿主按 action 收窄并单测，且 D2 紧随生成投影落地；不把多 action 分字段重构塞进本 change。
 - **把 AttachmentRef 定为 closed object**：若宿主 saveImage 将来增加字段，当前 `toAttachment` 仍只投影六个字段，所以不会受额外字段影响；若宿主修改这六个字段名则合同测试失败，需要同步 plugin 的类型。绝不以放宽为任何 object 来掩盖生产者错误。
 - **session-free 扩大攻击面**：只允许显式声明表的并集在 `/plan` 前置短路；不以 `op.startsWith('vision_')`、`readOnly` 或 `dryRun` 推断。保留 owner 校验给场景只读；对每次新增清单要求证明处理器没有 session/lease 依赖。`ext_mesh_check` 当前不在 readOnly 生成表，但因纯本地将进入新清单；生成校验确保它不会被当成写操作或授予写权限。

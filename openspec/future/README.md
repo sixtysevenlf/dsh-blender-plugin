@@ -8,4 +8,5 @@ They are excluded from `openspec list`; move one back to `openspec/changes/` (or
 - `single-source-contracts-and-one-gate`: superseded 2026-11-15 by the alpha 2 architecture change (0/40). Its P0 `kit.api` bug and contract/gate direction are retained in the new plan; this copy is historical.
 - `asset-library-v1`: parked 2026-11-15. It was designed against the alpha 1 `runtime/py` + `dsh_*_api`/`ensure*` surface; re-plan it on the alpha 2 module and contract model before moving it back.
 - `selection-event`: proposal-only; depends on gateway-topology-3-1 and asset-library-v1; parked 2026-11-13.
+- `gitignore-aware-gate-scans`: parked 2026-12-21. Root-cause follow-up so `check-plan-ids`/`check-ports` derive candidate files from git-visible paths instead of hand-maintained skip lists; `fix-tool-surface-contract-defects` only adds the minimal `temp` ignore entry.
 - `vision-motion-analysis` was merged into `changes/blender-vision-opencv` on 2026-11-11.
