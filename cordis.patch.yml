@@ -13,3 +13,58 @@
     - id: dsh-blender-plugin
       name: 'dsh-blender-plugin'
       config: {}
+    # Blender 综合预设：只挂载 Blender 6 工具（profile 级全局注册）与必要的通用能力，
+    # 不做任何全局/第三方工具过滤。仅面向 DSH 0.3.x（验证于桌面端 0.3.0-rc.3）。
+    - id: preset-blender-all
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: blender-all
+        name: 'Blender 综合（建模 + 动画）'
+        description: 'Blender 建模 + 动画综合工作流：PTC 单入口，保留终端、文件、后台作业与联网搜索；不拦截第三方插件工具。'
+        order: 40
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: '你是 Blender 综合（建模 + 动画）代理，当前模型为 {{model}}。'
+              suffix: |-
+                占位：综合提示词待写入。
+          - id: tool-registry-ptc
+            name: '@deepseek-ai/dsh-tool-registry-ptc'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
