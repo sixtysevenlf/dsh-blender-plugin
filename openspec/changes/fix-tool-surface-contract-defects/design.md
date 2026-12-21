@@ -70,6 +70,8 @@
 3. **同步 `/headless` 变薄 facade。** 它调用同一核心并保留原回执/ledger；`as_job/auto_job_ms` 的判断、转交与提交由 `runtime/http/routes/headless.ts` 或等价 transport 外层负责，不再让深层 runner 自行再投队列（具体任务见 D8 与 tasks 5.10）。核心的同步纯执行分支与 queued adapter 都不得在生产路径调用 `jobStart`。旧简化 `headlessArgs` 与 HeadlessJobExecutor 内部 raw-spawn 分支删除，render 的 `RenderJobExecutor/Spawn` 保持现有专用路径。
 4. 失败关闭与兼容：同步入口既有输出/字段顺序保持；公开 `blender_run` 使用 route C 后 `workdir` 同目录 import、`script_file` 原身份、`expect` 负向失败、env/args/run_id/hard_exit/gpu 等真实生效。非法 `args` 在 host/Gateway 入口返回 invalid_params，不启动 Blender。
 
+**shots 的 canonical 调用与失败收口（9.5 E 真实验收补充）。** headless 的 shots 前导由 `runtime/core/scripts.ts` 的 `shotsBlock` 生成 Python 片段。preload 只执行 `import dsh_blender_runtime.render.qc_render`，不会把模块级函数名注入脚本 globals，所以此前生成的裸名 `qc_render_views(...)` 在真实 queued/sync 运行中必报 `NameError`；同时异常被 `try/except` 收成 `DSH_SHOTS {"ok":false,...}` 后进程仍 exit 0，`runOk`/queued `outcomeFailure` 未消费 `shotsSummary.ok`，作业看起来成功。修复采用路线 A：`shotsBlock` 改为与 `plan-call` 的 GUI/asJob 路径相同的唯一 canonical 入口 `K.api("render.qc_render")["render_views"](...)`；不选 B（新增 `from ... import qc_render_views` 第二入口，模块拆分/改名即断）或 C（让 preload 注入 globals，恢复已废弃的隐式约定并掩盖同类裸名错误）。同时把 `shotsSummary.ok === false` 纳入 `runOk`，并让 queued 的 `outcomeFailure` 返回 `script_error`（root cause 取 shots error），使同步回执与 queued 结果都不把 shots 失败当成功。回归测试必须断言 canonical `K.api` 调用并覆盖 `DSH_SHOTS ok:false` 的失败映射，不能再只检查字符串包含 `qc_render_views`。
+
 ### D6. 将会话无关显式声明为第四个互斥维度，只在 /plan 会话门前短路
 
 `PLAN_READ_ONLY_OPS` 同时包含纯本地读取（catalog/gltf/render_state/render_wait）与必须在 Blender 内读取的检查（audit_*/montage），所以不能以 `readOnly` 直接等于“免会话”。新增 `contracts/source/op-policy.json` 的 `PLAN_SESSION_FREE_OPS`，生成同名常量/判定函数；初始成员精确为：
@@ -107,6 +109,8 @@ Python `montage(paths, cols=None, tile=..., out=None, labels=None, grid=None, sc
 ## Risks / Trade-offs
 
 **9.3 gate 误报的最小豁免。** 既有 ignored `temp/` 评估证据会被两个仓库扫描器命中；本次只在扫描 ignore 列表补 `temp` 并加回归断言，不改扫描器判定语义或基线。长期修复（扫描器从 git 可见文件集取候选，自动继承 `.gitignore`）作为 parked change 记录在 `openspec/future/gitignore-aware-gate-scans/`，不在本 change 处理。
+
+**生成 Python 片段的裸名调用是类风险。** 本次只修正 `shotsBlock` 并加回归，无法在编译期阻止未来新增的 TS→Python 片段再次调用 preload 模块的裸名函数；统一的 Python 调用生成 helper / 结构性约束作为 parked change 记录在 `openspec/future/canonical-python-api-call-generation/`，不在本 change 处理。
 
 - **共享 enum 本来就允许跨 action 的子动作名**：当前生成器已把 `apply/export/start` 等所有子动作并入 enum，并非 D1 新暴露；漏洞是这些名字可能被误传给 plan 后被静默当作 status/analyze。Mitigation：D1 后仍需 D2 在宿主按 action 收窄并单测，且 D2 紧随生成投影落地；不把多 action 分字段重构塞进本 change。
 - **把 AttachmentRef 定为 closed object**：若宿主 saveImage 将来增加字段，当前 `toAttachment` 仍只投影六个字段，所以不会受额外字段影响；若宿主修改这六个字段名则合同测试失败，需要同步 plugin 的类型。绝不以放宽为任何 object 来掩盖生产者错误。

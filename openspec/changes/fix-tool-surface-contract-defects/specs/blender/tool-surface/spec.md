@@ -133,7 +133,7 @@
 - **THEN** 作业不得报告 completed/success，诊断包含该初始化异常（非零退出或明确 `script_error`/失败回执），且不把缺少 cwd、import 根或 `__file__` 的上下文当作已生效后继续报告成功
 
 ### Requirement: 公开 queued headless 必须真实执行文档化的全部选项
-`blender_run(action="submit", kind="headless")` 经 `/job` 调度的作业 MUST 与同步无头入口共用同一份选项规范化、脚本/前导生成、执行收集与失败分类实现；Queue 只拥有准入、取消、持久化和终态。`expect` 不满足、GPU 必需项不可用或超时必须使作业终态为失败且带对应失败理由，MUST NOT 以 `completed`/ok 返回到模型。`env`、`args`、`run_id`、`gpu`、`hard_exit`、`include_noise`、`out_json`、`shots` 等文档字段 MUST 对真实子进程、回执或解析结果产生其文档所述作用，不得只停留在 HTTP 请求体或 schema。对 queued 作业，`JobRecord.id` 始终是队列分配的 `job.id`；显式合法的公开 `run_id` 只保证作为子进程的 `DSH_RUN_ID`（经 `os.environ` 可观察）生效，不改变队列身份，也不要求 queued 核心写同步 ledger 或 collect 回执新增同名字段。
+`blender_run(action="submit", kind="headless")` 经 `/job` 调度的作业 MUST 与同步无头入口共用同一份选项规范化、脚本/前导生成、执行收集与失败分类实现；Queue 只拥有准入、取消、持久化和终态。`expect` 不满足、GPU 必需项不可用或超时必须使作业终态为失败且带对应失败理由，MUST NOT 以 `completed`/ok 返回到模型。`env`、`args`、`run_id`、`gpu`、`hard_exit`、`include_noise`、`out_json`、`shots` 等文档字段 MUST 对真实子进程、回执或解析结果产生其文档所述作用，不得只停留在 HTTP 请求体或 schema。`shots` MUST 经与 GUI/asJob 相同的 `K.api("render.qc_render")["render_views"]` 公开入口执行，MUST NOT 依赖 preload 把模块函数名注入脚本 globals；`DSH_SHOTS` 返回 `ok:false` 时该作业 MUST 以 `script_error` 失败（同步回执 `ok` 为 false），MUST NOT 以 exit 0/completed 表示成功。对 queued 作业，`JobRecord.id` 始终是队列分配的 `job.id`；显式合法的公开 `run_id` 只保证作为子进程的 `DSH_RUN_ID`（经 `os.environ` 可观察）生效，不改变队列身份，也不要求 queued 核心写同步 ledger 或 collect 回执新增同名字段。
 
 #### Scenario: queued 作业的 expect 负向断言使作业失败
 - **GIVEN** 一个使用 `engine="none"`、不创建任何 Blender 对象的小脚本，经 `blender_run(action="submit", kind="headless", script=…, expect={"minNewObjects":1})` 提交到 `/job`
@@ -152,3 +152,8 @@
 - **GIVEN** 经公开 queued 路径提交的小型 headless 作业分别提供有效的 `shots` 配置、一个包含普通输出和应过滤文件（如 `__pycache__`）的 `outdir` 并切换 `include_noise`，以及指向临时路径的 `out_json`
 - **WHEN** 作业完成并由 wait/collect 读取结果与产物清单
 - **THEN** `shots` 的观察结果出现在解析/回执中而不是被忽略；`out_json` 指定文件被写出并可解析为结构化结果；`include_noise=false` 时过滤项不进入产物清单，为 true 时按文档保留；每项都必须有该 queued 路径的独立证据，不能以只验证其中一项或同步入口结果代替
+
+#### Scenario: queued shots 失败按 script_error 收口
+- **GIVEN** 经 queued 路径提交的 headless 作业产生了 `DSH_SHOTS {"ok":false,"error":"…"}`（例如视图或渲染失败），子进程仍 exit 0
+- **WHEN** queued adapter 收集并映射作业结果
+- **THEN** 结果 `error.code` 为 `script_error` 且根因包含 shots 错误，队列终态不是 completed/ok；同配置成功 `DSH_SHOTS ok:true` 对照无 error；生成脚本中的 shots 调用必须使用 `K.api("render.qc_render")["render_views"]`，不能出现裸名 `qc_render_views(` 调用
