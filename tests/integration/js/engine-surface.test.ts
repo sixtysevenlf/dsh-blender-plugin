@@ -51,7 +51,7 @@ afterAll(async () => {
 
 describe('engine surface characterization', () => {
   it('keeps the frozen surface keys', () => {
-    expect(Object.keys(engine)).toHaveLength(32)
+    expect(Object.keys(engine)).toHaveLength(33)
     expect(engine.addon).toBeTruthy()
     expect(engine.vision).toBeTruthy()
     expect(Object.keys(engine.worker).sort()).toEqual([

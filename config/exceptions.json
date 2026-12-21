@@ -122,6 +122,22 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "id": "EXC-FILE-BUDGET-SESSIONS-REGISTRY",
+      "kind": "file-budget",
+      "path": "runtime/core/sessions/registry.ts",
+      "reason": "SessionRegistry is the single owner of caller-scoped session records, ownership/lease checks, occupancy aggregation and boot/switch guards; splitting it would separate the in-memory state machine from the invariants asserted across session and port-switch tests.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-PORT-SWITCH",
+      "kind": "file-budget",
+      "path": "src/host/port-switch.ts",
+      "reason": "The host port-switch transaction keeps occupancy validation, confirmation, session cleanup, old/new Gateway lifecycle, config/shared-record commit and truthful rollback in one ordered state machine; splitting would sever the stage/rollback invariants from the transaction that owns them.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "id": "EXC-FILE-BUDGET-VISION-RUNTIME-CONFIG",
       "kind": "file-budget",
       "path": "runtime/vision/runtime-config.ts",
@@ -132,7 +148,7 @@
     {
       "id": "EXC-FILE-BUDGET-DNN-CONFIG",
       "kind": "file-budget",
-      "path": "src/host/dnn-config.ts",
+      "path": "src/features/dnn/config.ts",
       "reason": "The owner-only /dsh-blender dnn RPC keeps apply/status/cancel-pending/rollback/download/probe in one handler so the runtime.json write, monotonic revision, forced reconcile and gateway_unreachable fallback share one transaction boundary; splitting would duplicate the write ordering the integration tests assert on.",
       "owner": "vision",
       "reviewBy": "2027-06-30"
@@ -140,7 +156,7 @@
     {
       "id": "EXC-FILE-BUDGET-DNN-PROBE",
       "kind": "file-budget",
-      "path": "src/host/dnn-probe.ts",
+      "path": "src/features/dnn/probe.ts",
       "reason": "DNN probe is a one-shot availability probe whose lifecycle (candidate normalization, interpreter resolution, spawn/timer/stdio/close handling, result assembly) stays in one module so the 10 s timeout, 1 MiB stdout cap, exit-code handling and check merging share one transaction boundary; splitting the probe process state machine from candidate/interpreter resolution would duplicate the invariants the probe tests assert on.",
       "owner": "vision",
       "reviewBy": "2027-06-30"

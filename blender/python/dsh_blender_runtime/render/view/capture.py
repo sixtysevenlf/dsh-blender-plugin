@@ -17,7 +17,6 @@ from .matrices import (
     _camera_matrices,
     _current_matrices,
     WIN_DEFAULT,
-    _j,
     _pose_from_view_matrix,
     _spec,
     make_proj_matrix,
@@ -171,12 +170,12 @@ def capture(spec_json):
         if wanted and wanted.lower() != "true":
             cam = bpy.data.objects.get(wanted)
             if cam is None or getattr(cam, "type", "") != "CAMERA":
-                return _j({"ok": False, "mode": mode,
+                return _dump({"ok": False, "mode": mode,
                            "error": "unsupported: 没有名为 %s 的相机对象" % wanted})
         else:
             cam = bpy.context.scene.camera
         if cam is None:
-            return _j({"ok": False, "mode": mode, "error": "unsupported: 场景没有活动相机（scene.camera 为空）"})
+            return _dump({"ok": False, "mode": mode, "error": "unsupported: 场景没有活动相机（scene.camera 为空）"})
         try:
             vm, pm, w, h, extra = _camera_matrices(s, bpy.context.scene, cam)
             s["width"], s["height"] = w, h
@@ -214,7 +213,7 @@ def capture(spec_json):
         rgba, meta2 = _capture_render(s)
         meta.update(meta2 or {})
         if not os.path.isfile(path):
-            return _j({"ok": False, "error": err or "出图失败（viewport 与 render 两条路都没产出）", "mode": mode})
+            return _dump({"ok": False, "error": err or "出图失败（viewport 与 render 两条路都没产出）", "mode": mode})
         size = os.path.getsize(path)
         # 近空帧/显式 diagnostics 才补跑诊断（原实现这里连调两次 _scene_bbox，403 物体 ~18 ms×2）。
         need_diag_r = bool(s.get("diagnostics")) or int(size) < EMPTY_PNG_BYTES
@@ -231,7 +230,7 @@ def capture(spec_json):
                                   s["sensor_fit"], s["ortho"], s["ortho_scale"], s["shift_x"], s["shift_y"])]},
                  "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
         early.update(_receipt_extras(s, readback, t0))
-        return _j(early)
+        return _dump(early)
     n = write_png(path, s["width"], s["height"], rgba)
     need_diag = bool(s.get("diagnostics")) or int(n) < EMPTY_PNG_BYTES
     if need_diag:
@@ -259,7 +258,7 @@ def capture(spec_json):
            "meta": meta, "ms": int((time.perf_counter() - t0) * 1000), "spec": s}
     out.update(extra)
     out.update(_receipt_extras(s, readback, t0))
-    return _j(out)
+    return _dump(out)
 
 
 def selftest():
@@ -312,11 +311,11 @@ def selftest():
     out["first_px"] = list(rgba[:4])
     out["ok"] = (out.get("proj_max_delta", 9) < 1e-5 and out.get("view_max_delta", 9) < 1e-5
                  and out.get("ortho_max_delta", 9) < 1e-5 and bool(judgement.get("ok")))
-    return _j(out)
+    return _dump(out)
 
 
 def help():
-    return _j({
+    return _dump({
         "version": VIEW_VERSION,
         "capture": "capture({from, look_at, lens, ortho, ortho_scale, width, height, shading, overlays, mode, path})",
         "fields": {
@@ -350,3 +349,5 @@ def help():
         },
         "notes": "viewport 模式完全不改场景（物体/相机/选择都不动）；render 模式临时加相机，结束即删并逐项还原渲染设置",
     })
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

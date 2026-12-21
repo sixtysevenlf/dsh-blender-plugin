@@ -114,7 +114,7 @@ const ENGINE_SELF: EngineSelf = (() => {
  * 按内容哈希（不是 size+mtime）—— 缓存键仍然是 (size, mtime) 以省 IO，但**返回的是内容指纹**。
  *
  * 键集合保持不变：Python 资产仍用模块名 `<name>.py` 作键，但实现文件一律按
- * `blender/python/dsh_blender_runtime/modules.json` 清单解析（现在没有扁平 shim，generator / uv_tools
+ * `generated/registry.py` 清单解析（现在没有扁平 shim，generator / uv_tools
  * 也在 geometry 领域包），不会随目录里有没有 shim 而漂移。
  */
 const _fpCache = new Map<string, { key: string; hash: string }>()
@@ -136,7 +136,7 @@ function runtimeFingerprint(paths: RuntimePaths): Record<string, string> {
       if (!/\.(js|ts)$/.test(f) || /\.d\.ts$/.test(f)) continue
       add(path.join(RUNTIME_DIR, f), f)
     }
-    // Python 实现：唯一清单 blender/python/dsh_blender_runtime/modules.json；键名沿用模块名（<name>.py）。
+    // Python 实现：唯一清单 blender/python/dsh_blender_runtime/generated/registry.py；键名沿用模块名（<name>.py）。
     for (const name of paths.pyModuleNames()) add(paths.pyModuleFile(name), name + '.py')
   } catch (e) {
     /* ignore */

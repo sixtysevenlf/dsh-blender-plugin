@@ -32,12 +32,10 @@ const tsc = (printed.stdout || '').trim()
 
 function buildClient() {
   const script = path.join(HERE, 'build-client.mjs')
-  console.log('build: client half (src/client → lib/client.js)')
+  console.log('build: client half (src/surfaces/web → lib/client.next.js)')
   if (!fs.existsSync(script)) {
-    console.log(
-      'build: scripts/build-client.mjs 不存在 —— 跳过客户端半边（lib/client.js 不会更新）',
-    )
-    return 0
+    console.error('build: scripts/build-client.mjs 不存在 —— 客户端半边无法构建')
+    return 1
   }
   const r = spawnSync(process.execPath, [script], { cwd: ROOT, stdio: 'inherit', env: process.env })
   return typeof r.status === 'number' ? r.status : 1

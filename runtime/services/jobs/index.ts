@@ -33,8 +33,6 @@ export type {
 export {
   EVENTS_MAX_BYTES,
   JobStore,
-  LEGACY_LEDGER_MARKER,
-  LEGACY_QUEUE_MARKER,
   LOG_CAP,
   MAX_EVENTS_PER_JOB,
   MAX_JOBS,

@@ -173,7 +173,8 @@ describe('footer against a real backend and a fake addon', () => {
             status: 'success',
             result: { name: 'fake', version: '2.1.1', protocol: 13, paused: paused },
           }
-        if (paused) return { status: 'error', message: 'AI 操作已暂停（fake addon）' }
+        if (paused)
+          return { status: 'error', code: 'human_paused', message: 'AI 操作已暂停（fake addon）' }
         return { status: 'success', result: { type } }
       },
     })

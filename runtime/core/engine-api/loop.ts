@@ -10,7 +10,7 @@ export function createLoopApi(E: EngineApiDeps) {
       const body =
         'import json as _json' +
         '\n' +
-        'print("LOOP " + K.api("core.runner")["start"](_json.loads(' +
+        'print("LOOP " + K.api("kernel.runner")["start"](_json.loads(' +
         JSON.stringify(j) +
         ')))'
       return extractLoop(
@@ -19,20 +19,22 @@ export function createLoopApi(E: EngineApiDeps) {
     },
     async loopStatus(history = 8) {
       const body =
-        'print("LOOP " + K.api("core.runner")["status"](' + String(Number(history) || 8) + '))'
+        'print("LOOP " + K.api("kernel.runner")["status"](' + String(Number(history) || 8) + '))'
       return extractLoop(
         await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     async loopStop() {
-      const body = 'print("LOOP " + K.api("core.runner")["stop"]())'
+      const body = 'print("LOOP " + K.api("kernel.runner")["stop"]())'
       return extractLoop(
         await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
     },
     async loopBench(iterations = 2000) {
       const body =
-        'print("LOOP " + K.api("core.runner")["bench"](' + String(Number(iterations) || 2000) + '))'
+        'print("LOOP " + K.api("kernel.runner")["bench"](' +
+        String(Number(iterations) || 2000) +
+        '))'
       return extractLoop(
         await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )
@@ -40,7 +42,7 @@ export function createLoopApi(E: EngineApiDeps) {
     /** 候选表：top_k / 分组（跨对象批量）结果 */
     async loopBoard(limit = 10, groups = true) {
       const body =
-        'print("LOOP " + K.api("core.runner")["board"](' +
+        'print("LOOP " + K.api("kernel.runner")["board"](' +
         String(Number(limit) || 10) +
         ', ' +
         (groups === false ? 'False' : 'True') +
@@ -56,7 +58,7 @@ export function createLoopApi(E: EngineApiDeps) {
       const variants = opts.includeVariants ? 'True' : 'False'
       const note = JSON.stringify(String(opts.note || ''))
       const body =
-        'print("LOOP " + K.api("core.runner")["export"](path=' +
+        'print("LOOP " + K.api("kernel.runner")["export"](path=' +
         pathLit +
         ', top=' +
         top +
@@ -71,7 +73,7 @@ export function createLoopApi(E: EngineApiDeps) {
     },
     /** 内环契约速查（spec 字段 + ns 预置 + 辅助函数） */
     async loopHelp() {
-      const body = 'print("LOOP " + K.api("core.runner")["help"]())'
+      const body = 'print("LOOP " + K.api("kernel.runner")["help"]())'
       return extractLoop(
         await addon.send('execute_code', { code: E.kernelBootstrap + '\n' + body }, 60000),
       )

@@ -1,6 +1,7 @@
 // 启动解析：Windows 代理 / addon 名字提示 / 注入脚本
 import type { Config } from '../config/types.js'
 import { errorMessage } from '../core/json.js'
+import { ADDON_MINIMUM_VERSION } from '../transport/gateway-schema.generated.js'
 
 export interface LaunchOpts {
   waitMs?: unknown
@@ -171,23 +172,30 @@ export const LAUNCH_BOOT_PY = [
   '        _set_issue("addon_single_file", "single-file addon installs are unsupported", "Install the packaged blender/addon/dsh_blender_bridge.zip as a Blender 4.2 extension, then relaunch GUI Blender.")',
   '        _res["errors"].append("addon metadata unavailable: single-file installs are unsupported")',
   '        return',
-  '    version = getattr(mod, "ADDON_VERSION", None)',
-  '    if isinstance(version, str):',
-  '        try:',
-  '            version = tuple(int(part) for part in version.split("."))',
-  '        except Exception:',
-  '            version = None',
+  '    raw_version = getattr(mod, "ADDON_VERSION", None)',
+  `    minimum = "${ADDON_MINIMUM_VERSION}"`,
+  '    version = None',
+  '    if isinstance(raw_version, str):',
+  '        parts = raw_version.split(".")',
+  '        if 2 <= len(parts) <= 3 and all(part.isdigit() for part in parts):',
+  '            while len(parts) < 3:',
+  '                parts.append("0")',
+  '            version = tuple(int(part) for part in parts)',
+  '    minimum_parts = minimum.split(".")',
+  '    while len(minimum_parts) < 3:',
+  '        minimum_parts.append("0")',
+  '    minimum_tuple = tuple(int(part) for part in minimum_parts)',
   '    protocol = getattr(mod, "ADDON_PROTOCOL_VERSION", None)',
   '    _res["addon_module"] = getattr(mod, "__name__", None)',
   '    _res["addon_version"] = list(version) if version else None',
   '    _res["addon_protocol"] = protocol',
   '    try:',
-  '        _res["addon_ok"] = bool(protocol == 13 and version and tuple(version) >= (2, 1))',
+  '        _res["addon_ok"] = bool(protocol == 13 and version and tuple(version) >= minimum_tuple)',
   '    except Exception:',
   '        _res["addon_ok"] = False',
   '    if not _res["addon_ok"]:',
-  '        _set_issue("addon_version_mismatch", "addon contract mismatch: version=%r protocol=%r (need >=2.1 / 13)" % (version, protocol), "Replace the addon with the packaged dsh_blender_bridge.zip 2.1.1 (protocol 13), then restart Blender.")',
-  '        _res["errors"].append("addon contract mismatch: version=%r protocol=%r (need >=2.1 / 13)" % (version, protocol))',
+  '        _set_issue("addon_version_mismatch", "addon contract mismatch: version=%r protocol=%r (need >=%s / 13)" % (version, protocol, minimum), "Replace the addon with the packaged dsh_blender_bridge.zip 2.1.1 (protocol 13), then restart Blender.")',
+  '        _res["errors"].append("addon contract mismatch: version=%r protocol=%r (need >=%s / 13)" % (version, protocol, minimum))',
   '',
   '',
   'def _report():',

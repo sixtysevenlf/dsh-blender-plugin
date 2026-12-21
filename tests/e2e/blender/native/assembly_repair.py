@@ -12,7 +12,7 @@ from support_api import ensure_kernel  # 3.1：K.api 地址访问
 
 def _ensure_kernel():
     """preload 已注入就用现成的；否则从包根自举（3.1：K.api 地址访问）。"""
-    return ensure_kernel(["assembly.assembly", "geometry.mesh_fix", "geometry.geo", "core.txn"])
+    return ensure_kernel(["assembly.assembly", "geometry.mesh_fix", "geometry.geo", "workflow.txn"])
 
 
 K = _ensure_kernel()

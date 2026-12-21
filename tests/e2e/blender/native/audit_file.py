@@ -49,7 +49,7 @@ def _st_checks(ctx: Any) -> None:
     D = _os.path.join(tmp, "D_far.blend")
     ST_BLENDS.update({"dir": tmp, "A": A, "B": B, "C": C, "D": D})
     print("== audit 文件级算子自检（C1/C2）；API 来自 %s ==" % ST_API_SRC)
-    st_check("api_present", ST_API is not None, "拿不到 K.api(\"core.audit\")；preload 里要带 core.audit")
+    st_check("api_present", ST_API is not None, "拿不到 K.api(\"workflow.audit\")；preload 里要带 workflow.audit")
 
     # ---- 合成四个 .blend（会话里留一份与 B 相同位置的参照件，供 ⑤ 会话侧对照）----
     st_clean_scene()
@@ -337,7 +337,7 @@ def _st_checks(ctx: Any) -> None:
     # ================= 附：B1/B2 API 形态（可调用 dict；dispatch 仍返回 str） =================
     st_check("api_is_dict", isinstance(ST_API, dict),
              {"src": ST_API_SRC, "type": type(ST_API).__name__})
-    if ST_API_SRC == "core.audit":
+    if ST_API_SRC == "workflow.audit":
         st_check("api_is_callable", callable(ST_API), "v0.9.1：dict 子类可调用 api(op, args) → dict")
         h = ST_API("help")
         st_check("api_call_returns_dict_and_version",
@@ -349,7 +349,7 @@ def _st_checks(ctx: Any) -> None:
         st_check("dispatch_still_returns_str", isinstance(d, str) and isinstance(_json.loads(d), dict),
                  type(d).__name__)
     else:
-        st_note("api_callable_clauses", "API 不是 K.api(\"core.audit\") 拿到的（preload 没生效）→ 跳过形态断言")
+        st_note("api_callable_clauses", "API 不是 K.api(\"workflow.audit\") 拿到的（preload 没生效）→ 跳过形态断言")
     st_check("new_ops_in_help",
              all(k in (ST_API("help").get("ops") or {}) for k in ("overlap", "interference")),
              sorted((ST_API("help").get("ops") or {}).keys()))
@@ -392,7 +392,7 @@ def test_audit_file(ctx):
     global ST_API, ST_API_SRC
     bind(ctx)
     ST_API = ctx.api("audit")
-    ST_API_SRC = "core.audit"
+    ST_API_SRC = "workflow.audit"
     _st_checks(ctx)
     if not _sf.ST_FAILS:
         _shutil.rmtree(ST_BLENDS.get("dir") or "", ignore_errors=True)

@@ -1,6 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolRegistry } from '@deepseek-ai/dsh-tools'
 
+/** Host-injected profile identity (DSH 0.3.0-rc.2+). */
+export interface HostProfileContext {
+  name?: string
+  dir?: string
+}
+
 /** Minimal shape of the host skill service used by the optional bundled-skill mount. */
 export interface HostSkillService {
   registerProvider(provider: () => unknown): unknown
@@ -16,4 +22,5 @@ export interface HostSkillService {
 export type HostContext = Context & {
   tools: ToolRegistry
   skills?: HostSkillService
+  profileContext?: HostProfileContext
 }

@@ -9,9 +9,10 @@ import {
 } from '../../../src/tui/index'
 import { pkgPath } from '../../helpers/pkg'
 import { startFakeHost, type FakeHost } from '../../helpers/fake-http'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 // v2.3 Blender native selection -> DSH draft. Two halves must agree byte for byte:
-// the TUI host picker text (src/tui/index.ts) and the Web bundle (src/client/index.js).
+// the TUI host picker text (src/tui/index.ts) and the built Web bundle (lib/client.js).
 // Also pins the CAS consume protocol: only a staged chip consumes ok:true, a failed
 // attach retries, and the third failure consumes ok:false with a reason.
 
@@ -136,7 +137,7 @@ const FIXTURES: any[] = [
 ]
 
 function loadClientSelftest(): any {
-  const code = fs.readFileSync(pkgPath('src', 'client', 'index.js'), 'utf8')
+  const code = fs.readFileSync(pkgPath('lib', 'client.js'), 'utf8')
   let entry: any = null
   const sandbox: any = {
     window: {
@@ -245,7 +246,7 @@ describe('selection tick and consume CAS', () => {
       selection: { kind: 'objects', count: 2, names: ['Cube', 'Lamp'], active: 'Cube' },
     }
     await selectionTick({
-      port: host.port,
+      gateway: testGatewayBinding(host.port),
       chips: {
         attachContext: (input: any) => {
           attached.push(input)
@@ -269,7 +270,7 @@ describe('selection tick and consume CAS', () => {
     const before = host.requests.filter((r) => r.path.startsWith('/host/selection/consume')).length
     const attached: any[] = []
     await selectionTick({
-      port: host.port,
+      gateway: testGatewayBinding(host.port),
       chips: {
         attachContext: (input: any) => {
           attached.push(input)
@@ -294,14 +295,19 @@ describe('selection tick and consume CAS', () => {
     state = { lastSeq: 0, fails: 0 }
     const notices: any[] = []
     const chips = { attachContext: () => false }
-    await selectionTick({ port: host.port, chips, notify: (t: string) => notices.push(t), state })
-    await selectionTick({ port: host.port, chips, state })
+    await selectionTick({
+      gateway: testGatewayBinding(host.port),
+      chips,
+      notify: (t: string) => notices.push(t),
+      state,
+    })
+    await selectionTick({ gateway: testGatewayBinding(host.port), chips, state })
     const baseline = host.requests.filter((r) =>
       r.path.startsWith('/host/selection/consume'),
     ).length
     let consumes = host.requests.filter((r) => r.path.startsWith('/host/selection/consume'))
     expect(consumes).toHaveLength(baseline)
-    await selectionTick({ port: host.port, chips, state })
+    await selectionTick({ gateway: testGatewayBinding(host.port), chips, state })
     consumes = host.requests.filter((r) => r.path.startsWith('/host/selection/consume'))
     expect(consumes[consumes.length - 1].body).toMatchObject({ seq: 8, ok: false })
     expect(String(consumes[consumes.length - 1].body.reason)).toContain('没挂上')
@@ -318,7 +324,7 @@ describe('selection tick and consume CAS', () => {
     state = { lastSeq: 0, fails: 0 }
     const attached: any[] = []
     await selectionTick({
-      port: host.port,
+      gateway: testGatewayBinding(host.port),
       chips: {
         attachContext: (input: any) => {
           attached.push(input)
@@ -336,7 +342,7 @@ describe('selection tick and consume CAS', () => {
   it('never throws when the backend is unreachable', async () => {
     await expect(
       selectionTick({
-        port: 1,
+        gateway: testGatewayBinding(1),
         chips: { attachContext: () => true },
         state: { lastSeq: 0, fails: 0 },
       }),

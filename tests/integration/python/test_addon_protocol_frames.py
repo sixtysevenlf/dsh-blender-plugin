@@ -19,14 +19,14 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
-transport = importlib.import_module("blender.addon.dsh_blender_bridge.transport")
-command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.command_registry")
+transport = importlib.import_module("blender.addon.dsh_blender_bridge.connection")
+command_registry = importlib.import_module("blender.addon.dsh_blender_bridge.generated.commands")
 
 
 class _FakeGateway:
     """Accepts one WebSocket upgrade, then speaks the handshake + framing."""
 
-    def __init__(self, handshake_reply="ok"):
+    def __init__(self, handshake_reply="ok", settings=None):
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.listener.bind(("127.0.0.1", 0))
@@ -37,6 +37,7 @@ class _FakeGateway:
         self.buffer = b""
         self.handshake = None
         self.handshake_reply = handshake_reply
+        self.settings = settings
         self.ready = threading.Event()
         self.error = None
 
@@ -52,7 +53,10 @@ class _FakeGateway:
                     "fix": "update the add-on",
                 }))
             else:
-                self.send_text(json.dumps({"type": "handshake_ok"}))
+                body = {"type": "handshake_ok"}
+                if self.settings is not None:
+                    body["settings"] = self.settings
+                self.send_text(json.dumps(body, ensure_ascii=False))
             self.ready.set()
         except BaseException as exc:  # surfaced through .error by the tests
             self.error = exc
@@ -116,10 +120,10 @@ class _FakeGateway:
 
 
 @contextlib.contextmanager
-def _running(handshake_reply="ok"):
+def _running(handshake_reply="ok", settings=None):
     previous_background = bpy.app.background
     bpy.app.background = False
-    gateway = _FakeGateway(handshake_reply)
+    gateway = _FakeGateway(handshake_reply, settings=settings)
     gateway_thread = threading.Thread(target=gateway.serve, daemon=True)
     gateway_thread.start()
     server = server_module.DSHBlenderBridgeServer(gateway_port=gateway.port)
@@ -139,15 +143,15 @@ def _running(handshake_reply="ok"):
 
 def _wait_for_command(server, timeout=3.0):
     deadline = time.time() + timeout
-    while server.command_queue.qsize() == 0 and time.time() < deadline:
+    while server.dispatcher.qsize() == 0 and time.time() < deadline:
         time.sleep(0.01)
-    assert server.command_queue.qsize() > 0, "the Gateway frame did not reach the command queue"
+    assert server.dispatcher.qsize() > 0, "the Gateway frame did not reach the command queue"
 
 
 def _drain_and_read(gateway, server):
     _wait_for_command(server)
     while True:
-        server._drain_command_queue()
+        server.dispatcher.tick()
         message = gateway.read_json()
         # The first tick after a (re)connect also publishes the pause snapshot
         # Gateway needs; tests read the command response, so skip events.
@@ -166,7 +170,7 @@ def test_handshake_is_sent_before_serving_and_carries_the_31_contract():
         assert handshake["instanceId"] == server_module._INSTANCE_ID
         assert handshake["instanceId"]
         assert handshake["project"] == ""
-        assert handshake["capabilities"] == sorted(command_registry.COMMAND_NAMES)
+        assert handshake["capabilities"] == sorted(set(command_registry.COMMAND_NAMES) | {"presence_update"})
         assert server.connected is True
 
 
@@ -179,10 +183,10 @@ def test_a_frame_split_across_two_chunks_is_assembled():
         )
         gateway.client.sendall(frame[:7])
         time.sleep(0.05)
-        assert server.command_queue.qsize() == 0, "half a frame must not dispatch"
+        assert server.dispatcher.qsize() == 0, "half a frame must not dispatch"
         gateway.client.sendall(frame[7:])
         _wait_for_command(server)
-        command, _send, _request_id = server.command_queue.get_nowait()
+        command, _send, _request_id = server.dispatcher.get_nowait()
         assert command == {"type": "get_scene_info", "params": {"tag": "split"}}
 
 
@@ -195,10 +199,10 @@ def test_a_multibyte_utf8_character_split_across_chunks_does_not_crash():
         split_at = frame.index(marker) + 1
         gateway.client.sendall(frame[:split_at])
         time.sleep(0.05)
-        assert server.command_queue.qsize() == 0
+        assert server.dispatcher.qsize() == 0
         gateway.client.sendall(frame[split_at:])
         _wait_for_command(server)
-        command, _send, _request_id = server.command_queue.get_nowait()
+        command, _send, _request_id = server.dispatcher.get_nowait()
         assert command["params"]["code"] == "print('\u4e2d\u6587')"
 
 
@@ -222,11 +226,73 @@ def test_response_is_one_json_document_per_command():
         assert set(decoded) == {"status", "result"}
 
 
+def test_unknown_command_over_the_gateway_returns_a_failure_envelope():
+    with _running() as (gateway, server):
+        gateway.send_text(json.dumps({"type": "definitely_not_a_command", "requestId": "req-404"}))
+        decoded = _drain_and_read(gateway, server)
+        assert decoded["status"] == "error"
+        assert decoded["ok"] is False
+        assert decoded["code"] == "unknown_command"
+        assert decoded["stage"] == "dispatch"
+        assert decoded["fix"]
+        assert decoded["retryable"] is False
+        assert decoded["requestId"] == "req-404"
+
+
+def test_drain_wraps_an_unexpected_execute_error_in_the_shared_failure(monkeypatch):
+    server = server_module.DSHBlenderBridgeServer()
+    sent = []
+    server.running = True
+    server.dispatcher.put(({"type": "ping"}, sent.append, "req-drain"))
+    monkeypatch.setattr(
+        server.dispatcher, "execute", lambda _command: (_ for _ in ()).throw(RuntimeError("drain boom"))
+    )
+    try:
+        server.dispatcher.tick()
+    finally:
+        server.running = False
+    assert len(sent) == 1
+    failure = json.loads(sent[0])
+    assert failure["status"] == "error"
+    assert failure["ok"] is False
+    assert failure["code"] == "internal_error"
+    assert failure["stage"]
+    assert failure["fix"]
+    assert failure["retryable"] is False
+    assert failure["message"] == "drain boom"
+    assert failure["requestId"] == "req-drain"
+
+
+def test_stop_rejects_pending_before_closing_the_connection():
+    server = server_module.DSHBlenderBridgeServer()
+    events = []
+
+    class Connection:
+        def close(self):
+            events.append("close")
+
+    server.connection._connection = Connection()
+    server.dispatcher.put((
+        {"type": "ping"},
+        lambda raw: events.append(("send", json.loads(raw))),
+        "req-stop",
+    ))
+    server.stop()
+    assert events[0][0] == "send"
+    failure = events[0][1]
+    assert failure["ok"] is False
+    assert failure["code"] == "queue_stopped"
+    assert failure["stage"] == "queue"
+    assert failure["retryable"] is False
+    assert failure["requestId"] == "req-stop"
+    assert events[-1] == "close"
+
+
 def test_invalid_json_does_not_dispatch_or_crash_the_server():
     with _running() as (gateway, server):
         gateway.send_text("{not json")
         time.sleep(0.1)
-        assert server.command_queue.qsize() == 0
+        assert server.dispatcher.qsize() == 0
         gateway.send_text(json.dumps({"type": "ping"}))
         assert _drain_and_read(gateway, server)["status"] == "success"
 

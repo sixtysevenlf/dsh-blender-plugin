@@ -1,7 +1,5 @@
 // Job-argument helpers kept out of spawn-executor.ts (file budget): frame range
 // parsing, headless CLI assembly, and the string coercion they share.
-import fs from 'node:fs'
-import path from 'node:path'
 
 export function asString(value: unknown): string {
   return value === undefined || value === null ? '' : String(value)
@@ -91,39 +89,4 @@ export function frameRange(params: Record<string, unknown>): { start: number; en
   }
   if (typeof raw === 'number') return span(raw, raw)
   return null
-}
-
-export function headlessArgs(
-  params: Record<string, unknown>,
-  tempDir: string,
-  mapPath: (p: string) => string = (p: string): string => p,
-  preloadExpr?: (addrs: readonly unknown[]) => string,
-): string[] {
-  const args: string[] = []
-  const file = asString(params.file)
-  // The scene path is opened by the Blender process, so it travels in that
-  // process's form (WSL host + Windows Blender -> UNC). Callers pass
-  // `blenderPath`; the identity default keeps this helper pure for tests.
-  if (file) args.push(mapPath(file))
-  args.push('-b', '--factory-startup')
-  const scriptPath = path.join(tempDir, 'job.py')
-  const script = asString(params.script)
-  if (script) fs.writeFileSync(scriptPath, script, 'utf8')
-  // preload: 地址（<domain>.<module>）在同一个新 Blender 里先装包根再 import。
-  // 每个地址都按 modules.json 校验 —— 拼错在宿主侧就报，不会静默少装。
-  const preload = asString(params.preload)
-    .split(/[,\s]+/)
-    .map((m) => m.trim())
-    .filter(Boolean)
-  if (preload.length) {
-    if (!preloadExpr)
-      throw new JobParamError('preload requires a runtime preload expression', 'preload')
-    args.push('--python-expr', preloadExpr(preload))
-  }
-  const scriptFile = asString(params.script_file)
-  if (scriptFile) args.push('--python', scriptFile)
-  else if (script) args.push('--python', scriptPath)
-  const extra = params.args
-  if (Array.isArray(extra)) args.push(...extra.map(asString))
-  return args
 }

@@ -38,6 +38,7 @@ describe('gateway handshake schema', () => {
     expect(result.files).toEqual([
       'runtime/transport/gateway-schema.generated.ts',
       'blender/addon/dsh_blender_bridge/gateway_schema.py',
+      'blender/addon/dsh_blender_bridge/generated/settings_schema.py',
     ])
   })
 

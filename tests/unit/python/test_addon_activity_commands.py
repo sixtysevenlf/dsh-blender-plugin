@@ -27,7 +27,7 @@ def _install_doubles(snapshot=None, paused=False, raise_on=None):
 
     module.get_activity_tracker = lambda: _Tracker()
     module.ai_paused = lambda: paused
-    return module.ActivityCommands, original
+    return original
 
 
 def _restore(original):
@@ -35,23 +35,23 @@ def _restore(original):
 
 
 def test_get_activity_state_adds_paused_flag():
-    commands, original = _install_doubles(snapshot={"state": "idle"}, paused=True)
+    original = _install_doubles(snapshot={"state": "idle"}, paused=True)
     try:
-        result = commands().get_activity_state()
+        result = activity_commands.get_activity_state(None)
     finally:
         _restore(original)
     assert result == {"state": "idle", "paused": True}
 
 
 def test_get_activity_state_reports_errors():
-    commands, original = _install_doubles(raise_on="snapshot")
+    original = _install_doubles(raise_on="snapshot")
     try:
-        result = commands().get_activity_state()
+        result = activity_commands.get_activity_state(None)
     finally:
         _restore(original)
     assert result == {"error": "tracker exploded"}
 
 
 def test_drain_human_activity_is_gone():
-    assert not hasattr(activity_commands.ActivityCommands, "drain_human_activity")
-    assert not hasattr(activity_commands.ActivityCommands, "get_telemetry_consent")
+    assert not hasattr(activity_commands, "drain_human_activity")
+    assert not hasattr(activity_commands, "get_telemetry_consent")

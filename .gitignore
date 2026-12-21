@@ -9,6 +9,9 @@ __pycache__/
 # pytest basetemp（在仓库根跑 npm run test:python 时会生成）
 pytest-of-*/
 
+# 自动化生成的临时产物（项目内唯一临时根；运行时创建）
+/temp/
+
 # 本地覆盖配置
 dsh-blender.config.json
 

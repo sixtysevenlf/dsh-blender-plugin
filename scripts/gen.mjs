@@ -9,7 +9,7 @@
  * carry the source path and source-sha256 in their provenance header.
  *
  * Order (fixed): protocol -> availability -> dispatch -> catalog -> routes ->
- * op-policy -> tools -> errors -> counts -> fixture. Later steps append their
+ * op-policy -> tools -> errors -> python-registry -> boot -> vision -> counts. Later steps append their
  * generator here; no other entry may write a generated file.
  *
  * Usage:
@@ -28,8 +28,12 @@ import { render as renderHttpRoutes } from './gen/http-routes.mjs'
 import { render as renderOpPolicy } from './gen/op-policy.mjs'
 import { render as renderTools } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
+import { render as renderPythonRegistry, ADDRESSES, addressDrift } from './gen/python-registry.mjs'
+import { render as renderBoot } from './gen/boot.mjs'
+import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
+import { renderDocs } from './gen-docs.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -38,6 +42,7 @@ export const DEFAULT_ROOT = path.resolve(HERE, '..')
 export const GENERATED = [
   'runtime/transport/gateway-schema.generated.ts',
   'blender/addon/dsh_blender_bridge/gateway_schema.py',
+  'blender/addon/dsh_blender_bridge/generated/settings_schema.py',
   'shared/protocol/availability.generated.ts',
   'blender/addon/dsh_blender_bridge/availability_schema.py',
   'runtime/core/dispatcher/routes.generated.ts',
@@ -46,6 +51,13 @@ export const GENERATED = [
   'shared/protocol/op-policy.generated.ts',
   'shared/protocol/tool-surface.generated.ts',
   'shared/protocol/failure-codes.generated.ts',
+  'contracts/derived/addresses.json',
+  'shared/protocol/addresses.generated.ts',
+  'contracts/derived/ops.json',
+  'blender/python/dsh_blender_runtime/generated/registry.py',
+  'shared/protocol/boot.generated.ts',
+  'blender/addon/dsh_blender_bridge/generated/commands.py',
+  'runtime/catalog/commands.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',
   'contracts/derived/counts.json',
@@ -56,11 +68,14 @@ const STEPS = [
   { id: 'protocol', render: renderProtocol },
   { id: 'availability', render: renderAvailability },
   { id: 'dispatch', render: renderDispatch },
-  { id: 'catalog', render: renderCatalog },
+  { id: 'python-registry', render: renderPythonRegistry },
   { id: 'routes', render: renderHttpRoutes },
   { id: 'op-policy', render: renderOpPolicy },
   { id: 'tools', render: renderTools },
   { id: 'errors', render: renderErrors },
+  { id: 'catalog', render: renderCatalog },
+  { id: 'boot', render: renderBoot },
+  { id: 'commands', render: renderCommands },
   { id: 'vision', render: renderVision },
   { id: 'counts', render: renderCounts },
 ]
@@ -99,6 +114,7 @@ export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
 
   const stale = []
   const written = []
+  const docs = renderDocs(root)
   for (const entry of files) {
     const target = path.join(root, entry.file)
     if (check) {
@@ -112,6 +128,22 @@ export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
       if (actual !== entry.content) stale.push({ file: entry.file, reason: 'stale' })
     } else {
       fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, entry.content, 'utf8')
+      written.push(entry.file)
+    }
+  }
+  for (const entry of docs) {
+    const target = path.join(root, entry.file)
+    if (check) {
+      let actual
+      try {
+        actual = fs.readFileSync(target, 'utf8')
+      } catch {
+        stale.push({ file: entry.file, reason: 'missing' })
+        continue
+      }
+      if (actual !== entry.content) stale.push({ file: entry.file, reason: 'stale' })
+    } else {
       fs.writeFileSync(target, entry.content, 'utf8')
       written.push(entry.file)
     }
@@ -142,6 +174,19 @@ async function main() {
       if (!result.ok) {
         for (const entry of result.stale)
           console.error('gen: ' + entry.file + ' is ' + entry.reason)
+        const rendered = result.files.find((entry) => entry.file === ADDRESSES)
+        if (rendered) {
+          try {
+            const actual = JSON.parse(fs.readFileSync(path.join(root, ADDRESSES), 'utf8'))
+            const drift = addressDrift(actual, JSON.parse(rendered.content))
+            for (const address of drift.removed)
+              console.error('gen: address removed from ' + ADDRESSES + ': ' + address)
+            for (const address of drift.added)
+              console.error('gen: address added to ' + ADDRESSES + ': ' + address)
+          } catch {
+            // A missing or unreadable document is already reported as stale.
+          }
+        }
         process.exit(1)
       }
       console.log('gen: OK (' + result.files.length + ' files)')

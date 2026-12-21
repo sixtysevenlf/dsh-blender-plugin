@@ -21,8 +21,7 @@ API 由 K.api("render.render_guard") 取；install() 幂等（重复调用不会
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
-
+__version__ = "2.0.2"
 import json
 import os
 import time
@@ -35,18 +34,14 @@ _STATE = {"state": "idle", "since": None, "scene": None, "frame": None, "pid": N
 _INSTALLED = False
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.render_guard")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _flag_path():
-    """标记文件路径由引擎注入（K.dsh_render_flag_win，Windows 形式；Blender 就在 Windows 上跑）。
+    """标记文件路径由引擎注入（K.paths.render_flag_win，Windows 形式；Blender 就在 Windows 上跑）。
 
     3.1 起模块不再由 preload 的 prelude 注入 globals，而是 `K.api("render.render_guard")`
-    import 后由引擎在同一次 execute_code 里给 K 挂路径；装了旧脚本时仍认 globals 里的
+    import 后由引擎在同一次 execute_code 里给 K.paths 挂路径；装了旧脚本时仍认 globals 里的
     DSH_RENDER_FLAG_WIN。都没有时（无头/自检）退回 DSH_RENDER_FLAG 环境变量 → 临时目录。
     """
     import sys as _sys_reg
@@ -54,7 +49,7 @@ def _flag_path():
     p = None
     if _K is not None:
         try:
-            p = getattr(_K, "dsh_render_flag_win", None)
+            p = _K.paths.render_flag_win
         except AttributeError:
             p = None
     if not p:
@@ -169,7 +164,7 @@ def state():
     age_ms = None
     if disk and disk.get("since"):
         age_ms = int((time.time() - float(disk["since"])) * 1000)
-    return _j({"ok": True, "installed": _INSTALLED, "local": _STATE, "flag_path": p,
+    return _dump({"ok": True, "installed": _INSTALLED, "local": _STATE, "flag_path": p,
                "flag": disk, "age_ms": age_ms, "stale": bool(age_ms is not None and age_ms > STALE_MS),
                "in_sync": (disk is None) == (_STATE.get("state") != "rendering"),
                "handlers": {n: sum(1 for h in getattr(bpy.app.handlers, n, []) if getattr(h, "__name__", "").startswith("_on_"))
@@ -185,7 +180,7 @@ def selftest():
         p = _flag_path()
         ev["flag_path"] = p
         if not p:
-            return _j({"ok": False, "evidence": ev, "error": "没有注入渲染标记路径（K.dsh_render_flag_win；引擎侧要给路径）"})
+            return _dump({"ok": False, "evidence": ev, "error": "没有注入渲染标记路径（K.paths.render_flag_win；引擎侧要给路径）"})
         if os.path.exists(p):
             os.remove(p)
         mark_rendering(note="selftest")
@@ -201,13 +196,13 @@ def selftest():
         ok = (bool(ev["after_mark_exists"]) and ev["state_while_marked"]["state"] == "rendering"
               and not ev["after_clear_exists"]
               and all(v >= 1 for v in (ev["install"].get("handlers") or {}).values()))
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:200])})
 
 
 def help_():
-    return _j({
+    return _dump({
         "module": "render_guard.py", "version": RG_VERSION,
         "what": "渲染状态跟踪：渲染开始写磁盘标记、结束/取消/换文件时删掉；后端读文件秒判 busy（不占 Blender 往返）",
         "api": {"install": "注册 4 个 handler（幂等）", "state": "本地状态 + 磁盘标记 + stale 判定",
@@ -224,11 +219,11 @@ def dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {k: v for k, v in args.items() if k != "args"}
-    ops = {"install": lambda **k: _j(install(bool(k.get("force")))),
+    ops = {"install": lambda **k: _dump(install(bool(k.get("force")))),
            "state": lambda **k: state(),
            "mark": lambda **k: mark_rendering(note=k.get("note")),
            "clear": lambda **k: mark_idle(k.get("why") or "manual"),
@@ -236,14 +231,15 @@ def dispatch(op, args_json):
            "help": lambda **k: help_()}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown render op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown render op", "op": op, "ops": sorted(ops)})
     try:
         return fn(**kw)
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]), "op": op})
 
 
-API = _KIT.Api({"version": RG_VERSION, "dispatch": dispatch, "install": install,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": RG_VERSION, "dispatch": dispatch, "install": install,
                 "state": state, "mark": mark_rendering, "clear": mark_idle,
                 "selftest": selftest, "help": help_})
 
@@ -252,3 +248,5 @@ try:
     install()
 except Exception:
     pass
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

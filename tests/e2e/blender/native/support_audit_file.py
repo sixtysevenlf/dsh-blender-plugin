@@ -37,13 +37,13 @@ def bind(ctx: Any) -> None:
 
 
 def st_get_api() -> tuple[Any, str | None]:
-    """Audit module API (3.1: K.api("core.audit")); boots the package root when standalone."""
+    """Audit module API (3.1: K.api("workflow.audit")); boots the package root when standalone."""
     try:
-        kernel = ensure_kernel(["core.audit"])
+        kernel = ensure_kernel(["workflow.audit"])
     except Exception:
         return None, None
-    api = api_of(kernel, "core.audit")
-    return (api, "core.audit") if api is not None else (None, None)
+    api = api_of(kernel, "workflow.audit")
+    return (api, "workflow.audit") if api is not None else (None, None)
 
 
 def st_clean_scene():

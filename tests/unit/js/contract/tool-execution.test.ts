@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import * as plugin from '../../../../src/index'
 import { createFakeContext, type CapturedTool } from '../../../helpers/fake-context'
 import { startFakeBackend } from '../../../helpers/fake-backend.mjs'
+import { TOOL_OP_SUBACTIONS } from '../../../../shared/protocol/tool-surface.generated.js'
 
 let backend: Awaited<ReturnType<typeof startFakeBackend>>
 let fake: ReturnType<typeof createFakeContext>
@@ -117,7 +118,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
   it('refuses a virtual-gui start before touching the backend unless the host allowed it', async () => {
     const mark = backend.requests.length
     const out = await run('blender_session', { action: 'start', kind: 'virtual-gui' })
-    expect(out.envelope.error.code).toBe('virtual_gui_not_allowed')
+    expect(out.envelope.code).toBe('virtual_gui_not_allowed')
     expect(requestsSince(mark)).toEqual([])
   })
 
@@ -156,12 +157,12 @@ describe('model tool execution semantics (six-tool surface)', () => {
     const mark = backend.requests.length
     const out = await run('blender_op', {
       action: 'plan',
-      op: 'gate_deliver',
+      op: 'gate_run',
       args: { dry_run: true },
     })
-    expect(out.text).toContain('OP gate_deliver ok')
+    expect(out.text).toContain('OP gate_run ok')
     const body = requestSince(mark, 'POST', '/plan')?.body
-    expect(body.op).toBe('gate_deliver')
+    expect(body.op).toBe('gate_run')
     expect(body.write_scope).toBeUndefined()
     expect(body.sessionId).toBeUndefined()
     expect(
@@ -172,7 +173,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
 
   it('blender_op rejects an executing op without a ready session', async () => {
     hideSessions()
-    const out = await run('blender_op', { action: 'plan', op: 'gate_deliver' })
+    const out = await run('blender_op', { action: 'plan', op: 'gate_run' })
     expect(out.text).toContain('Blender 未附着')
     expect(out.text).toContain('session_required')
     expect(out.envelope?.stage).toBe('session')
@@ -184,14 +185,14 @@ describe('model tool execution semantics (six-tool surface)', () => {
     const mark = backend.requests.length
     const out = await run('blender_op', {
       action: 'plan',
-      op: 'gate_deliver',
+      op: 'gate_run',
       args: { dry_run: false },
       session_id: 'sess-b',
       write_scope: 'collection:COL_Lights',
     })
-    expect(out.text).toContain('OP gate_deliver ok')
+    expect(out.text).toContain('OP gate_run ok')
     expect(requestSince(mark, 'POST', '/plan')?.body).toMatchObject({
-      op: 'gate_deliver',
+      op: 'gate_run',
       sessionId: 'sess-b',
       write_scope: 'collection:COL_Lights',
     })
@@ -200,7 +201,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
   it('blender_op never guesses between two ready sessions for a write op', async () => {
     backend.setHandler('POST /lease', twoReadySessions)
     const mark = backend.requests.length
-    const out = await run('blender_op', { action: 'plan', op: 'gate_deliver' })
+    const out = await run('blender_op', { action: 'plan', op: 'gate_run' })
     expect(out.text).toContain('session_ambiguous')
     expect(requestsSince(mark).some((r: any) => r.path === '/plan')).toBe(false)
   })
@@ -415,7 +416,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     backend.setHandler('POST /job', () => ({
       status: 200,
       headers: { 'content-type': 'application/json' },
-      body: Buffer.from(JSON.stringify({ ok: true, op: 'submit', job: QUEUED_JOB })),
+      body: Buffer.from(JSON.stringify({ ok: true, op: 'start', job: QUEUED_JOB })),
     }))
     const mark = backend.requests.length
     const out = await run('blender_run', {
@@ -427,7 +428,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN job-1 · render · queued')
     expect(out.text).toContain('next  blender_run action=wait id=job-1')
     const body = requestSince(mark, 'POST', '/job')?.body
-    expect(body).toMatchObject({ surface: 'queue', op: 'submit', kind: 'render' })
+    expect(body).toMatchObject({ op: 'start', kind: 'render' })
     backend.setHandler('POST /job')
   })
 
@@ -565,8 +566,7 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN')
     const body = requestSince(mark, 'POST', '/job')?.body
     expect(body).toMatchObject({
-      surface: 'queue',
-      op: 'submit',
+      op: 'start',
       kind: 'headless',
       outdir: '/tmp/out',
     })
@@ -579,5 +579,68 @@ describe('model tool execution semantics (six-tool surface)', () => {
     expect(out.text).toContain('RUN tune status')
     expect(requestSince(mark, 'POST', '/perf')?.body.op).toBe('status')
     expect(requestSince(mark, 'POST', '/job')).toBeUndefined()
+  })
+
+  it('blender_op opt help returns help text instead of analysing the scene', async () => {
+    const mark = backend.requests.length
+    const out = await run('blender_op', { action: 'opt', op: 'help' })
+    expect(out.text).toContain('OPT help')
+    expect(out.text).not.toContain('objects')
+    expect(out.text).not.toContain('groups')
+    expect(out.text).not.toContain('joinable')
+    expect(requestSince(mark, 'POST', '/opt')).toBeUndefined()
+    expect(out.envelope).toBeUndefined()
+  })
+
+  it('blender_op routes every action-scoped subaction to its own handler', async () => {
+    for (const op of TOOL_OP_SUBACTIONS.loop) {
+      const mark = backend.requests.length
+      const out = await run('blender_op', { action: 'loop', op })
+      expect(out.text, 'loop:' + op).toContain('LOOP ' + op)
+      expect(requestSince(mark, 'POST', '/loop')?.body.op, 'loop:' + op).toBe(op)
+    }
+    for (const op of TOOL_OP_SUBACTIONS.opt) {
+      const mark = backend.requests.length
+      const out = await run('blender_op', { action: 'opt', op })
+      if (op === 'help') {
+        expect(out.text, 'opt:' + op).toContain('OPT help')
+        expect(requestSince(mark, 'POST', '/opt'), 'opt:' + op).toBeUndefined()
+      } else {
+        expect(out.text, 'opt:' + op).toContain('OPT ' + op)
+        expect(requestSince(mark, 'POST', '/opt')?.body.op, 'opt:' + op).toBe(
+          op === 'join' ? 'opt_join' : 'opt_analyze',
+        )
+      }
+    }
+    for (const op of TOOL_OP_SUBACTIONS.preset) {
+      const mark = backend.requests.length
+      const out = await run('blender_op', { action: 'preset', op })
+      expect(out.text, 'preset:' + op).toContain('PRESET ' + op + ' ok')
+      expect(requestSince(mark, 'POST', '/preset')?.body.op, 'preset:' + op).toBe(op)
+    }
+  })
+
+  it('blender_op rejects cross-action subactions before any backend request', async () => {
+    const cases: Array<[string | undefined, string, string]> = [
+      ['loop', 'apply', 'preset'],
+      ['loop', 'analyze', 'opt'],
+      ['opt', 'start', 'loop'],
+      ['opt', 'list', 'preset'],
+      ['preset', 'join', 'opt'],
+      ['preset', 'start', 'loop'],
+      ['plan', 'apply', 'preset'],
+      ['plan', 'start', 'loop'],
+      ['plan', 'bench', 'loop'],
+      [undefined, 'apply', 'preset'],
+    ]
+    for (const [action, op, suggested] of cases) {
+      const mark = backend.requests.length
+      const out = await run('blender_op', action === undefined ? { op } : { action, op })
+      const label = String(action) + ':' + op
+      expect(out.envelope?.code, label).toBe('invalid_params')
+      expect(out.text, label).toContain('invalid_params')
+      expect(out.text, label).toContain('action=' + suggested)
+      expect(requestsSince(mark), label).toEqual([])
+    }
   })
 })

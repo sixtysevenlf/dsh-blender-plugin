@@ -7,7 +7,7 @@ import type { RuntimePaths } from '../../app-context.js'
 
 /**
  * 3.1 起 Python 模块只有一条装载通路：包根在 `sys.path` 上，`K.api("<domain>.<module>")`
- * 按 `blender/python/dsh_blender_runtime/modules.json` import 模块、取模块级 `API`。
+ * 按生成的 Python 地址表 import 模块、取模块级 `API`。
  * 这里只留下与「内核会话」相关、但**不注入源码**的三件事：读源码（示例/诊断用）、
  * 解析脚本路径、取场景 epoch。
  */
@@ -38,16 +38,8 @@ export function readScriptPath(p: unknown): { win: string; wsl: string } {
 
 /** 模块地址（`<domain>.<module>`）→ 完整模块名；未知/非法地址直接报错。 */
 export function pyModuleNameOf(paths: RuntimePaths, addr: unknown): string {
-  return moduleNameOf(
-    {
-      version: 0,
-      domains: [],
-      modules: paths.PY_MODULE_DOMAIN,
-      nonAddresses: paths.PY_NON_ADDRESSES,
-      packages: [],
-    },
-    addr,
-  )
+  void paths
+  return moduleNameOf(addr)
 }
 
 export async function sceneEpoch(deps: KernelIoDeps): Promise<unknown> {

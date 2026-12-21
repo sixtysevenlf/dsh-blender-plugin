@@ -6,12 +6,14 @@
  */
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendJson, backendPost, jsonPayload, leasedText } from '../../host/http.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayJson, gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 import { requireReadySession } from '../shared/session.js'
 import { formatCommandResult, formatHelp, rowsOf, type CommandRow } from './presenter.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 interface WrongToolTarget {
   tool: string
@@ -82,14 +84,14 @@ const WRONG_TOOL: Record<string, WrongToolTarget> = {
 }
 
 function wrongTool(name: string, target: WrongToolTarget, detail?: string): ToolFailure {
-  return toolError(
-    'wrong_tool',
-    'INSPECT ' + name + ' 不是只读模型命令（' + target.hint + '）',
-    target.tool === 'none'
-      ? '没有替代工具：' + target.hint
-      : '改用 ' + target.tool + '：' + target.hint,
-    detail,
-  )
+  return toolError('wrong_tool', {
+    message: 'INSPECT ' + name + ' 不是只读模型命令（' + target.hint + '）',
+    next_action:
+      target.tool === 'none'
+        ? '没有替代工具：' + target.hint
+        : '改用 ' + target.tool + '：' + target.hint,
+    detail: detail,
+  })
 }
 
 function levenshtein(a: string, b: string): number {
@@ -115,68 +117,64 @@ function didYouMean(name: string, rows: CommandRow[]): string[] {
 }
 
 async function fetchRows(
-  port: number,
+  binding: GatewayBinding,
 ): Promise<{ ok: true; body: Record<string, unknown> } | ToolFailure> {
   let body: Record<string, unknown>
   try {
-    body = await backendJson(port, '/commands', 45000)
+    body = await gatewayJson(binding.client, '/commands', 45000)
   } catch (e: unknown) {
-    return toolError(
-      'addon_unreachable',
-      'INSPECT help 失败 · ' + text(e instanceof Error ? e.message : e),
-      '先切回 Blender N 面板点 Connect（addon 主动连 Gateway 39877）；再 blender_session action=doctor',
-    )
+    return toolError('addon_unreachable', {
+      message: 'INSPECT help 失败 · ' + text(e instanceof Error ? e.message : e),
+      next_action:
+        '先切回 Blender N 面板点 Connect（addon 主动连 Gateway ' +
+        String(binding.endpoint().port) +
+        '）；再 blender_session action=doctor',
+    })
   }
   if (body.ok === false && !Array.isArray(body.commands))
-    return toolError(
-      'addon_unreachable',
-      'INSPECT help 失败 · ' + text(body.error || body.raw || 'unknown'),
-      'blender_session action=status 看 addon 是否 connected；未连接时让用户在 Blender N 面板点 Connect',
-    )
+    return toolError('addon_unreachable', {
+      message: 'INSPECT help 失败 · ' + text(body.error || body.raw || 'unknown'),
+      next_action:
+        'blender_session action=status 看 addon 是否 connected；未连接时让用户在 Blender N 面板点 Connect',
+    })
   return { ok: true, body }
 }
 
 export async function executeInspect(
-  port: number,
+  binding: GatewayBinding,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const command = text(args.command).trim() || 'help'
   if (command === 'help') {
-    const got = await fetchRows(port)
+    const got = await fetchRows(binding)
     if (!('ok' in got)) return got
     const rows = rowsOf(got.body)
     return { text: formatHelp(rows, got.body.scene, got.body.file) }
   }
   const target = WRONG_TOOL[command]
   if (target) return wrongTool(command, target)
-  const got = await fetchRows(port)
+  const got = await fetchRows(binding)
   if (!('ok' in got)) return got
   const rows = rowsOf(got.body)
   const row = rows.find((r) => r.name === command)
   if (!row) {
     if (command === 'ping')
-      return toolError(
-        'unknown_command',
-        'ping 只是 wire 级 liveness 探测，不是模型命令',
-        'addon 连通性用 blender_session action=status / doctor',
-      )
+      return toolError('unknown_command', {
+        message: 'ping 只是 wire 级 liveness 探测，不是模型命令',
+        next_action: 'addon 连通性用 blender_session action=status / doctor',
+      })
     const suggest = didYouMean(
       command,
       rows.filter((r) => r.access === 'read'),
     )
-    return toolError(
-      'unknown_command',
-      'INSPECT 未知命令：' + command,
-      suggest.length
+    return toolError('unknown_command', {
+      message: 'INSPECT 未知命令：' + command,
+      next_action: suggest.length
         ? 'did_you_mean: ' + suggest.join(', ') + '；command=help 看完整列表'
         : 'command=help 看可执行命令列表',
-    )
+    })
   }
   if (row.access === 'internal')
     return wrongTool(
@@ -184,12 +182,11 @@ export async function executeInspect(
       WRONG_TOOL[command] ?? { tool: 'none', hint: '内部传输命令，不面向模型' },
     )
   if (!row.enabled)
-    return toolError(
-      'command_disabled',
-      'INSPECT ' + command + ' 被集成开关挡住（' + String(row.gate || 'gate') + '）',
-      '在 Blender N 面板打开对应集成开关后重试；command=help 看哪些命令被禁用',
-    )
-  const ready = await requireReadySession(port, undefined, text(args.session_id).trim())
+    return toolError('command_disabled', {
+      message: 'INSPECT ' + command + ' 被集成开关挡住（' + String(row.gate || 'gate') + '）',
+      next_action: '在 Blender N 面板打开对应集成开关后重试；command=help 看哪些命令被禁用',
+    })
+  const ready = await requireReadySession(binding, undefined, text(args.session_id).trim())
   if (!ready.ok) return ready.failure
   const params = jsonPayload(args.args)
   const body: Record<string, unknown> = {
@@ -201,18 +198,20 @@ export async function executeInspect(
   }
   let r: Record<string, unknown>
   try {
-    r = await backendPost(port, '/cmd', body, 300000)
+    r = await gatewayPost(binding.client, '/cmd', body, 300000)
   } catch (e: unknown) {
-    return toolError('addon_unreachable', 'INSPECT ' + command + ' 失败 · ' + text(e), BACKEND_HINT)
+    return toolError('addon_unreachable', {
+      message: 'INSPECT ' + command + ' 失败 · ' + text(e),
+      next_action: BACKEND_HINT,
+    })
   }
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'INSPECT ' + command + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '看参数名与 args（command=help 里有参数列表）；参数错时按命令自检修正',
-    )
+    return toolError('backend_error', {
+      message: 'INSPECT ' + command + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '看参数名与 args（command=help 里有参数列表）；参数错时按命令自检修正',
+    })
   const merged = { ...r, ms: asRecord(r).ms }
   return { text: formatCommandResult(command, merged) }
 }

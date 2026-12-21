@@ -11,6 +11,7 @@ bpy = bpy_stub.install()
 
 selection_caps = importlib.import_module("blender.addon.dsh_blender_bridge.selection.caps")
 selection = importlib.import_module("blender.addon.dsh_blender_bridge.commands.selection")
+config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
 
 
 def _mesh(name, collections=("SetA",), dimensions=(1.0, 2.0, 3.0)):
@@ -218,6 +219,9 @@ class _Response:
 
 
 def test_post_selection_payload_posts_to_backend_and_reports_seq(monkeypatch):
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    base = "http://127.0.0.1:%d" % config.GATEWAY_DEFAULT_PORT
     calls = {}
     response = _Response(200, {"ok": True, "seq": 7, "received_at": "now"})
 
@@ -226,58 +230,72 @@ def test_post_selection_payload_posts_to_backend_and_reports_seq(monkeypatch):
         return response
 
     monkeypatch.setattr(selection.requests, "post", fake_post)
-    bpy.context.scene.dshbb_backend_url = ""
-    try:
-        result = selection._post_selection_payload({"v": 1}, timeout=1.5)
-        assert calls["url"] == "http://127.0.0.1:39877/host/selection"
-        assert calls["json"] == {"v": 1}
-        assert calls["timeout"] == 1.5
-        assert result["ok"] is True
-        assert result["status_code"] == 200
-        assert result["seq"] == 7
-        assert result["received_at"] == "now"
-        assert result["payload"] == {"v": 1}
-    finally:
-        bpy.context.scene.dshbb_backend_url = ""
+    result = selection._post_selection_payload({"v": 1}, timeout=1.5)
+    assert calls["url"] == base + "/host/selection"
+    assert calls["json"] == {"v": 1}
+    assert calls["timeout"] == 1.5
+    assert result["ok"] is True
+    assert result["status_code"] == 200
+    assert result["seq"] == 7
+    assert result["received_at"] == "now"
+    assert result["payload"] == {"v": 1}
+
+
+def test_selection_http_uses_the_same_resolved_endpoint_as_ws(monkeypatch):
+    assert not hasattr(selection, "dshbb_backend_url")
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    calls = {}
+
+    def fake_post(url, json=None, timeout=None):
+        calls["url"] = url
+        return _Response(200, {"ok": True, "seq": 2})
+
+    monkeypatch.setattr(selection.requests, "post", fake_post)
+    assert config.gateway_url() == "ws://127.0.0.1:41234/addon"
+    assert config.gateway_http_url() == "http://127.0.0.1:41234"
+    result = selection._post_selection_payload({"v": 1})
+    assert calls["url"] == "http://127.0.0.1:41234/host/selection"
+    assert result["ok"] is True
 
 
 def test_post_selection_payload_reports_http_and_body_errors(monkeypatch):
-    bpy.context.scene.dshbb_backend_url = ""
-    try:
-        monkeypatch.setattr(
-            selection.requests, "post",
-            lambda *a, **k: _Response(200, {"ok": False, "error": "rejected"}),
-        )
-        rejected = selection._post_selection_payload({})
-        assert rejected["ok"] is False
-        assert rejected["error"] == "rejected"
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    monkeypatch.setattr(
+        selection.requests, "post",
+        lambda *a, **k: _Response(200, {"ok": False, "error": "rejected"}),
+    )
+    rejected = selection._post_selection_payload({})
+    assert rejected["ok"] is False
+    assert rejected["error"] == "rejected"
 
-        monkeypatch.setattr(selection.requests, "post", lambda *a, **k: _Response(500, {"ok": False}))
-        failed = selection._post_selection_payload({})
-        assert failed["ok"] is False
-        assert failed["error"] == "HTTP 500"
+    monkeypatch.setattr(selection.requests, "post", lambda *a, **k: _Response(500, {"ok": False}))
+    failed = selection._post_selection_payload({})
+    assert failed["ok"] is False
+    assert failed["error"] == "HTTP 500"
 
-        monkeypatch.setattr(selection.requests, "post", lambda *a, **k: _Response(200, None, json_error=True))
-        garbage = selection._post_selection_payload({})
-        assert garbage["ok"] is False
-        assert "响应不是 JSON" in garbage["error"]
-    finally:
-        bpy.context.scene.dshbb_backend_url = ""
+    monkeypatch.setattr(selection.requests, "post", lambda *a, **k: _Response(200, None, json_error=True))
+    garbage = selection._post_selection_payload({})
+    assert garbage["ok"] is False
+    assert "响应不是 JSON" in garbage["error"]
 
 
 def test_post_selection_payload_network_failure_has_hint(monkeypatch):
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+
     def boom(*args, **kwargs):
         raise ConnectionError("backend down")
 
-    bpy.context.scene.dshbb_backend_url = ""
     monkeypatch.setattr(selection.requests, "post", boom)
-    try:
-        result = selection._post_selection_payload({})
-        assert result["ok"] is False
-        assert result["error"] == "backend down"
-        assert "127.0.0.1:39877" in result["hint"]
-    finally:
-        bpy.context.scene.dshbb_backend_url = ""
+    result = selection._post_selection_payload({})
+    assert result["ok"] is False
+    assert result["error"] == "backend down"
+    assert "127.0.0.1:41234" in result["hint"]
+    assert "DSHBB_GATEWAY_PORT" in result["hint"]
+    assert "DSH_BLENDER_BACKEND_URL" not in result["hint"]
+    assert "dshbb_backend_url" not in result["hint"]
 
 
 def test_send_collection_to_dsh_does_not_post_an_unknown_collection(monkeypatch):
@@ -286,7 +304,7 @@ def test_send_collection_to_dsh_does_not_post_an_unknown_collection(monkeypatch)
 
     monkeypatch.setattr(selection.requests, "post", no_post)
     bpy.data.collections = {}
-    result = selection.send_collection_to_dsh(collection_name="Missing")
+    result = selection._post_collection(collection_name="Missing")
     assert result["ok"] is False
     assert result["error"] == "collection_not_found"
     assert result["collection"] == "Missing"
@@ -314,8 +332,7 @@ def test_selection_commands_delegate_with_scene_and_file(monkeypatch):
     bpy.context.scene.name = "Scene"
     bpy.data.filepath = "/tmp/model.blend"
     try:
-        commands = selection.SelectionCommands()
-        selection_info = commands.get_selection()
+        selection_info = selection.get_selection(None)
         assert selection_info["count"] == 1
         assert selection_info["names"] == ["Cube"]
         assert selection_info["scene"] == "Scene"
@@ -323,10 +340,10 @@ def test_selection_commands_delegate_with_scene_and_file(monkeypatch):
         assert "activity" in selection_info
 
         monkeypatch.setattr(selection, "_post_selection_payload", lambda payload, timeout=3.0: {"ok": True})
-        sent = commands.send_selection_to_dsh(timeout=2.0)
+        sent = selection.send_selection_to_dsh(None, timeout=2.0)
         assert sent["ok"] is True
 
-        listed = commands.get_collections(limit=5)
+        listed = selection.get_collections(None, limit=5)
         assert listed["returned"] <= 5
     finally:
         _reset_scene()

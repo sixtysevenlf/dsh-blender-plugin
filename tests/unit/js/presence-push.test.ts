@@ -1,88 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import { publishPresence } from '../../../runtime/core/sessions/presence-publish.js'
 import { createPresencePublisher } from '../../../runtime/gateway/presence-push.js'
-import type { SessionRecord } from '../../../runtime/core/sessions/types.js'
+import type { PresencePush } from '../../../runtime/core/sessions/presence-publish.js'
 
-const session = (over: Record<string, unknown> = {}): SessionRecord =>
-  ({ kind: 'user-gui', instanceId: 'inst-1', paused: false, ...over }) as unknown as SessionRecord
-
-interface SendCall {
-  type: string
-  params: Record<string, unknown>
-  timeoutMs: number | undefined
-  opts: unknown
+const push: PresencePush = {
+  instanceId: 'inst-1',
+  agents: [{ id: 'a', displayName: 'agent' }],
+  paused: false,
 }
 
-function fakeClient(impl?: (call: SendCall) => Promise<unknown>): {
-  calls: SendCall[]
-  publisher: ReturnType<typeof createPresencePublisher>
-} {
-  const calls: SendCall[] = []
+function fakeClient(supports: boolean) {
+  const calls: { notify: unknown[][]; send: unknown[][] } = { notify: [], send: [] }
   const client = {
-    async send(type: string, params: unknown, timeoutMs?: number, opts?: unknown) {
-      const call = { type, params: params as Record<string, unknown>, timeoutMs, opts }
-      calls.push(call)
-      return impl ? impl(call) : null
+    supports: () => supports,
+    notify: (...args: unknown[]) => {
+      calls.notify.push(args)
+      return true
+    },
+    send: (...args: unknown[]) => {
+      calls.send.push(args)
+      return Promise.resolve()
     },
   }
-  return { calls, publisher: createPresencePublisher(client as never) }
+  return { client, calls }
 }
 
-describe('3.1 presence delivery', () => {
-  it('delivers the snapshot through the pause-safe internal command', () => {
-    const { calls, publisher } = fakeClient()
-
-    publishPresence(publisher, session({ paused: true }), [
-      { displayName: 'agent-main', view: { viewpoint: 'viewport' } },
-    ])
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0].type).toBe('get_viewport_screenshot')
-    expect(calls[0].timeoutMs).toBe(3000)
-    expect(calls[0].opts).toEqual({ instanceId: 'inst-1' })
-    expect(JSON.parse(String(calls[0].params.presence))).toEqual({
-      instanceId: 'inst-1',
-      paused: true,
-      agents: [{ displayName: 'agent-main', view: { viewpoint: 'viewport' } }],
+describe('presence publisher', () => {
+  it('uses fire-and-forget presence_update when the addon declares the capability', () => {
+    const { client, calls } = fakeClient(true)
+    createPresencePublisher(client as never)(push)
+    expect(calls.send).toEqual([])
+    expect(calls.notify).toHaveLength(1)
+    const [type, params, opts] = calls.notify[0]
+    expect(type).toBe('presence_update')
+    expect(params).toEqual({
+      presence: { instanceId: 'inst-1', paused: false, agents: push.agents },
     })
+    expect(opts).toEqual({ instanceId: 'inst-1' })
   })
 
-  it('forwards a transient notice when the snapshot has one', () => {
-    const { calls, publisher } = fakeClient()
-
-    publishPresence(
-      publisher,
-      session({ notice: { seq: 7, text: 'SEE full · 整窗口截图，未记录观察位姿', at: 1 } }),
-      [],
-    )
-
-    expect(JSON.parse(String(calls[0].params.presence))).toMatchObject({
-      notice: { seq: 7, text: 'SEE full · 整窗口截图，未记录观察位姿' },
-    })
-  })
-
-  it('publishes user-gui snapshots and ignores headless sessions', () => {
-    const { calls, publisher } = fakeClient()
-
-    publishPresence(publisher, session({ paused: true }), [{ displayName: 'agent-main' }])
-    publishPresence(publisher, session({ kind: 'headless' }), [{ displayName: 'agent-main' }])
-
-    expect(calls).toHaveLength(1)
-    expect(JSON.parse(String(calls[0].params.presence))).toMatchObject({
-      instanceId: 'inst-1',
-      paused: true,
-    })
-  })
-
-  it('does not publish when the App has no bound publisher', () => {
-    expect(() => publishPresence(null, session(), [])).not.toThrow()
-  })
-
-  it('swallows add-on delivery failures instead of failing the session', async () => {
-    const { publisher } = fakeClient(async () => {
-      throw new Error('AI 操作已暂停')
-    })
-    publishPresence(publisher, session(), [])
-    await Promise.resolve()
+  it('keeps the legacy screenshot path when the capability is missing', () => {
+    const { client, calls } = fakeClient(false)
+    createPresencePublisher(client as never)(push)
+    expect(calls.notify).toEqual([])
+    expect(calls.send).toHaveLength(1)
+    const [type, params, timeout] = calls.send[0]
+    expect(type).toBe('get_viewport_screenshot')
+    expect(params).toMatchObject({ presence: expect.any(String) })
+    expect(timeout).toBe(3000)
   })
 })

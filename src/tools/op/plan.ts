@@ -1,13 +1,14 @@
 /** blender_op action=plan：catalog 契约算子执行（会话门由 dispatcher 先做）。 */
-import { BACKEND_HINT, T } from '../../constants.js'
-import { ensureBackend } from '../../host/backend/index.js'
-import { backendPost, jsonPayload, leasedText } from '../../host/http.js'
+import { T } from '../../constants.js'
+import { ensureGateway } from '../shared/gateway.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { jsonPayload, leasedText } from '../../gateway-client/payload.js'
 import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { toolError } from '../errors.js'
 import { finishPlanResponse } from './plan-response.js'
-import { isHostLocalOp } from './read-only.js'
-import { isSessionRead } from './session-read.js'
+import { planGateMode } from '#shared/protocol/op-policy.generated.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
  * Build the /plan body. Session-read ops (animation_report/help) must not
@@ -25,8 +26,8 @@ export function planRequestBody(
   const body: Record<string, unknown> = { op: op, args: payload }
   // dry-run is a local validation pass: the Gateway skips its session gate for
   // it, so declaring a write scope here would look like a write request.
-  const dryRun = payload.dry_run === true
-  if (!isSessionRead(op) && !isHostLocalOp(op) && !dryRun)
+  const mode = planGateMode(op, payload.dry_run === true)
+  if (!mode.sessionRead && !mode.readOnly)
     body.write_scope = text(argsIn.write_scope).trim() || 'exclusive'
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId
@@ -35,16 +36,12 @@ export function planRequestBody(
 
 export async function executePlan(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   argsIn: Record<string, unknown>,
   routed: { sessionId?: string; instanceId?: string } = {},
 ): Promise<unknown> {
-  if (!(await ensureBackend(port)))
-    return toolError(
-      'gateway_unreachable',
-      'Gateway 不可用（127.0.0.1:' + String(port) + '）',
-      BACKEND_HINT,
-    )
+  const unavailable = await ensureGateway(binding, 'gateway_unreachable')
+  if (unavailable) return unavailable
   const op = text(argsIn.op) || 'status'
   const payload = jsonPayload(argsIn.args)
   if (
@@ -53,21 +50,19 @@ export async function executePlan(
     argsIn.args.trim() &&
     argsIn.args.trim() !== '{}'
   )
-    return toolError(
-      'invalid_params',
-      'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + argsIn.args.slice(0, 200),
-      'args 传 JSON 对象，例如 {"family":"audit"}',
-    )
+    return toolError('invalid_params', {
+      message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + argsIn.args.slice(0, 200),
+      next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
+    })
   if (op === 'report' && argsIn.path) payload.path = text(argsIn.path)
   const body = planRequestBody(op, argsIn, payload, routed)
-  const r = await backendPost(port, '/plan', body, T.plan)
+  const r = await gatewayPost(binding.client, '/plan', body, T.plan)
   const lt = leasedText(r)
   if (lt) return { text: lt }
   if (!r || r.ok !== true)
-    return toolError(
-      'backend_error',
-      'OP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
-      '检查 /plan op 名与参数；不确定先 blender_op action=plan op=catalog',
-    )
+    return toolError('backend_error', {
+      message: 'OP ' + op + ' 失败 · ' + text(r.error || r.raw || 'unknown'),
+      next_action: '检查 /plan op 名与参数；不确定先 blender_op action=plan op=catalog',
+    })
   return await finishPlanResponse(ctx, op, r.result, argsIn)
 }

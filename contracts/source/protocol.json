@@ -14,10 +14,11 @@
     "wsPath": "/addon",
     "heartbeatMs": 15000,
     "deadMs": 45000,
-    "maxMessageBytes": 16777216
+    "maxMessageBytes": 16777216,
+    "minimumVersion": "2.1.1"
   },
   "gateway": {
-    "defaultPort": 39877
+    "defaultPort": 29877
   },
   "handshake": {
     "requiredFields": [
@@ -67,7 +68,7 @@
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
-                "^(modules\\.json|([a-z]+)/([a-z0-9_]+)\\.py|([a-z]+)/([a-z0-9_]+)/__init__\\.py)$": {
+                "^(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.py$": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
                 }

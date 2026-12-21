@@ -11,7 +11,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 // The client bundle is a verbatim copy of the hand-written source; test the
 // source so the suite does not depend on a stale build artifact under lib/.
-const BUNDLE = pkgPath('src', 'client', 'index.js')
+const BUNDLE = pkgPath('lib', 'client.js')
 
 function loadModule() {
   let entry: any
@@ -108,7 +108,8 @@ function makeHost(withTriggers: boolean, withCommandUi = false, connection?: any
         assert.ok(
           name === 'conversation.input.dock' ||
             name === 'sidebar.right.pane.tab' ||
-            name === 'plugins.item',
+            name === 'plugins.row.config' ||
+            name === 'settings.section',
           'unexpected slot: ' + name,
         )
         return callback()
@@ -134,6 +135,9 @@ describe('optional client services', () => {
     expect(source).toContain('blender-selection-bridge')
     expect(source).toContain('blender-presence')
     expect(source).toContain('sidebar.right.pane.tab')
+    expect(source).toContain('plugins.row.config')
+    expect(source).toContain('settings.section')
+    expect(source).not.toContain('plugins.item')
     expect(source).not.toContain('conversation.view')
     expect(source).not.toContain('sidebar.panellist')
   })
@@ -158,11 +162,19 @@ describe('optional client services', () => {
     expect(body!.options.key).toBe('blender-presence')
     expect(body!.component).toBeTruthy()
 
-    const config = host.panels.find((panel) => panel.slot === 'plugins.item')
-    expect(config).toBeTruthy()
-    expect(config!.options.id).toBe('blender')
-    expect(config!.options.order).toBe(60)
-    expect(config!.component).toBeTruthy()
+    const rowConfig = host.panels.find((panel) => panel.slot === 'plugins.row.config')
+    expect(rowConfig).toBeTruthy()
+    expect(rowConfig!.options.key).toBe('dsh-blender-plugin#dsh-blender-plugin')
+    expect(rowConfig!.component).toBeTruthy()
+
+    const settingsSection = host.panels.find((panel) => panel.slot === 'settings.section')
+    expect(settingsSection).toBeTruthy()
+    expect(settingsSection!.options.id).toBe('blender')
+    expect(settingsSection!.options.order).toBe(60)
+    expect(settingsSection!.options.label()).toBe('Blender')
+    expect(settingsSection!.component).toBeTruthy()
+
+    expect(host.panels.some((panel) => panel.slot === 'plugins.item')).toBe(false)
     expect(host.panels.some((panel) => panel.slot === 'main')).toBe(false)
     expect(host.panels.some((panel) => panel.slot === 'sidebar.panellist')).toBe(false)
 
@@ -311,11 +323,11 @@ describe('optional client services', () => {
     const host = makeHost(false)
     mod.apply(host.ctx)
     mod.apply(host.ctx)
-    expect(host.panels).toHaveLength(3)
+    expect(host.panels).toHaveLength(4)
     const reset = host.effects.find((effect) => String(effect.name).includes('reset apply guard'))
     expect(reset).toBeTruthy()
     reset!.callback()()
     mod.apply(host.ctx)
-    expect(host.panels).toHaveLength(6)
+    expect(host.panels).toHaveLength(8)
   })
 })

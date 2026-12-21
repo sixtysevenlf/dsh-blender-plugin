@@ -2,7 +2,7 @@
   "version": 2,
   "baselineCommit": "e9ba5b5",
   "baselineDate": "2026-12-01",
-  "policy": "v5 (2026-12-01, post-change tree e9ba5b5 + task 8.3): re-measured with @vitest/coverage-v8 5 in single-file mode: JS 82.93 lines / 67.91 branches / 83.60 functions, changed lines 87.92 (7047 changed / 851 missing against origin/main). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 81.4 / branches 66.4 / functions 82.1 and changed lines 86.4. Floors only move up; no module floor was lowered. The worker facade and router error branches are covered by tests/unit/js/execution-workers-api.test.ts and tests/contract/route-gate.test.ts. Critical contract modules keep >=90/75 and execution-lifecycle modules keep their ratchet floors. The jobs entry remains runtime/services/jobs/index.ts (100/100). Python pure logic stays 82.5/74.36 with floors 80/70. E2E 100%. The +2/PR ratchet remains a manual release-window policy.",
+  "policy": "v5 (2026-12-01, post-change tree e9ba5b5 + task 8.3): re-measured with @vitest/coverage-v8 5 in single-file mode: JS 82.93 lines / 67.91 branches / 83.60 functions, changed lines 87.92 (7047 changed / 851 missing against origin/main). Applying the unchanged rule (round down to 0.1pp, subtract 1.5pp) gives floors lines 81.4 / branches 66.4 / functions 82.1 and changed lines 86.4. Floors only move up; no module floor was lowered. The worker facade and router error branches are covered by tests/unit/js/execution-workers-api.test.ts and tests/contract/route-gate.test.ts. Critical contract modules keep >=90/75 and execution-lifecycle modules keep their ratchet floors. The jobs entry remains runtime/services/jobs/index.ts (100/100). Python pure logic has a recorded baseline of 82.5/74.36 and floors 80/70; after W1 added generated/commands.py, the measured value is 82.07/73.03, above the floors; the baseline is retained. E2E 100%. The +2/PR ratchet remains a manual release-window policy.",
   "javascript": {
     "globalFloor": {
       "lines": 81.4,
@@ -93,8 +93,7 @@
   },
   "python": {
     "scope": [
-      "blender/addon/dsh_blender_bridge/command_registry.py",
-      "blender/addon/dsh_blender_bridge/protocol.py",
+      "blender/addon/dsh_blender_bridge/protocol/__init__.py",
       "blender/addon/dsh_blender_bridge/config.py",
       "blender/addon/dsh_blender_bridge/recorders/activity.py",
       "blender/addon/dsh_blender_bridge/commands/selection.py",
@@ -102,7 +101,8 @@
       "blender/addon/dsh_blender_bridge/integrations/hyper3d_client.py",
       "blender/addon/dsh_blender_bridge/integrations/sketchfab_client.py",
       "blender/addon/dsh_blender_bridge/assets/io.py",
-      "blender/addon/dsh_blender_bridge/selection/caps.py"
+      "blender/addon/dsh_blender_bridge/selection/caps.py",
+      "blender/addon/dsh_blender_bridge/generated/commands.py"
     ],
     "floor": {
       "lines": 80,
@@ -112,7 +112,7 @@
       "lines": 82.5,
       "branches": 74.36
     },
-    "omitReason": "UI 绘制/注册样板（registration.py、ui/**）、真 bpy 编辑模式上下文（selection/payload.py）与 bpy/网络命令实现（commands/** 除 selection/activity）由 E2E 覆盖，不并入行覆盖率。纯逻辑命令表 command_registry.py 与 selection/caps.py 已纳入 scope，并按最终代码重新基线（coverage policy notes）。"
+    "omitReason": "UI 绘制/注册样板（registration.py、ui/**）、真 bpy 编辑模式上下文（selection/payload.py）与 bpy/网络命令实现（commands/** 除 selection/activity）由 E2E 覆盖，不并入行覆盖率。纯逻辑命令表（generated/commands.py）与 selection/caps.py 已纳入 python.scope（见上），实测 82.07/73.03，高于 floor 80/70；baseline 82.5/74.36 保留，未重定。"
   },
   "e2e": {
     "behaviorMatrixRelease": true,

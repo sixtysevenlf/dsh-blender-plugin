@@ -116,15 +116,22 @@ catalog 总数必须为 36 family / 239 op（vision 8 + animation 3），6 工�
 
 ### Requirement: plan 分派路由来自声明表
 
-`contracts/source/dispatch.json` MUST 保存 Gateway 到 Python 的 42 条 GUI 分派路由（main 7、module 11、ext 24）；`runtime/core/dispatcher/routes.generated.ts` MUST 由 `scripts/gen.mjs` 生成，MUST NOT 再出现手写的 `MAIN_ROUTES`、`MODULE_ROUTES` 或 `EXT_ROUTES`。路由的 `id`、`kind`、`match`、`op`、`prefix`、`strip`、`addr`、`timeoutMs`、`sub`、`preload` 和 `subAliases` MUST 与现有表逐项一致。
+`contracts/source/dispatch.json` MUST 保存 Gateway 到 Python 的 GUI 分派路由（当前 42 条：main 7、module 11、ext 24）；`runtime/core/dispatcher/routes.generated.ts` MUST 由 `scripts/gen.mjs` 生成，MUST NOT 再出现手写的 `MAIN_ROUTES`、`MODULE_ROUTES` 或 `EXT_ROUTES`。每条路由的 `addr` MUST 出现在由 Python 声明生成的 `contracts/derived/addresses.json` 中；路由的 `id`、`kind`、`match`、`op`、`prefix`、`strip`、`addr`、`timeoutMs`、`sub`、`preload` 和 `subAliases` MUST 与现有表逐项一致。
 
 #### Scenario: 生成表覆盖 42 条
+
 - **WHEN** 生成器运行
 - **THEN** 生成的 GUI 路由总数为 42，分 family 计数为 7/11/24
 
 #### Scenario: 生成物替代手写表
+
 - **WHEN** 搜索 dispatcher 目录
 - **THEN** 没有手写的 `MAIN_ROUTES`/`MODULE_ROUTES`/`EXT_ROUTES` 数组，只有生成的表和消费代码
+
+#### Scenario: 路由地址必须存在
+
+- **WHEN** 某条路由的 `addr` 不在 `addresses.json` 中
+- **THEN** 生成失败并列出 route id、地址和最近的合法地址
 
 ### Requirement: catalog 是 plan op 元数据的唯一源
 
@@ -173,3 +180,132 @@ catalog 总数必须为 36 family / 239 op（vision 8 + animation 3），6 工�
 #### Scenario: 文档计数来自派生值
 - **WHEN** 运行计数生成器并检查 public-contract fixture
 - **THEN** fixture 的计数字段与 `counts.json` 完全一致
+
+### Requirement: Python declarations are the source of op existence and addresses
+
+系统 MUST 从 Python 模块的字面 `API = api({...})` 声明、函数签名以及模块声明的 Python dispatch 表生成 `contracts/derived/ops.json`；`contracts/derived/addresses.json` MUST 只从字面 API 声明生成。生成过程 MUST NOT import bpy。catalog 的 Python-backed op 存在性、路由地址、preload 和 parity 检查 MUST 消费这两个生成物；host-only catalog op MUST 用 `hostOps` 元数据表达，不进入 `ops.json`；dispatch-only op MUST 通过模块声明的 dispatch 表解析，不要求新增 API key；API 已存在的 op MUST 保持 API 来源；alias MUST 指向已存在的 op。不得再维护手写 op 名单或第二份地址表。
+
+#### Scenario: New op is generated
+
+- **WHEN** 一个模块的字面 `API` 声明或声明的 Python dispatch 表新增 op
+- **THEN** `ops.json` 与 catalog 看到新 op；API 新增时 `addresses.json` 同步更新，dispatch-only 新增不要求新地址
+
+#### Scenario: Dispatch table declaration is explicit
+
+- **WHEN** `DISPATCH_SPECS` 声明一个模块的 dispatch 表
+- **THEN** 声明只包含模块/文件/函数位置并被测试校验；它不包含 op 名，也不成为第二份 op 名单
+
+#### Scenario: An address requires a literal API declaration
+
+- **WHEN** `contracts/source/python.json` lists a module that is not in `target.nonAddresses` and that module has no literal `API = api({...})` declaration
+- **THEN** `addresses.json` does not contain that address; the generator fails and names the module instead of deriving an address from its name
+
+#### Scenario: Removing an API removes its address
+
+- **WHEN** a literal API key is removed from a module
+- **THEN** `addresses.json` and `shared/protocol/addresses.generated.ts` lose the address, and any route or preload that still references it fails validation
+
+#### Scenario: Non-catalog API row is preserved
+
+- **WHEN** 一个字面 API op 不在 catalog 的 opOrder 或 pythonExtras 中
+- **THEN** ops.json 仍保留该行且 catalog:false，catalog 不把它列为成员
+
+#### Scenario: Shared API key uses an alias
+
+- **WHEN** 两个 catalog family 指向同一个 literal API key
+- **THEN** ops.json 只有一条 API 行，另一个 catalog 条目用 alias 指向它
+
+#### Scenario: Host-only op stays catalog metadata
+
+- **WHEN** catalog 的某个 family 声明 host-only op
+- **THEN** 该 op 只出现在 `hostOps` 中并带 reason，不进入 `ops.json`，239 总数不变
+
+#### Scenario: Removed op fails parity
+
+- **WHEN** catalog 仍列出一个已从 Python API 声明或 dispatch 表删除的 op
+- **THEN** parity gate 失败并指名 family、op 和缺失的声明
+
+#### Scenario: Generator does not import bpy
+
+- **WHEN** 生成器在无 bpy 的进程运行
+- **THEN** 它只解析源码并成功产出两个 JSON，不执行模块
+
+### Requirement: The address table is the only route address source
+
+所有 GUI 路由、worker/headless 入口和 `preload` MUST 使用同一个 `addresses.json` 中的 `<domain>.<module>` 地址。`core.*` 与 `*_impl` 地址 MUST 被拒绝，并给出迁移后的地址；不得有路由白名单或按 family 的第二套地址解析。
+
+#### Scenario: core address is rejected
+
+- **WHEN** `dispatch.json` 或 `preload` 仍写 `core.motion`
+- **THEN** 生成失败并提示 `animation.motion`
+
+#### Scenario: impl address is rejected
+
+- **WHEN** 路由写 `render.qc_impl`
+- **THEN** 生成失败并提示公开地址 `render.qc`
+
+### Requirement: modules.json retirement is one atomic unit
+
+`blender/python/dsh_blender_runtime/modules.json` 及其所有读取器 MUST 在同一个原子单元内退役：生成器先产出 `ops.json`、`addresses.json` 和 `generated/registry.py`，addon 2.1.1 与 manifest 切换完成，然后删除 `modules.json`、`--compat`/`--shadow` 生成模式、过渡投影和 D-owned expected-fail 条目。删除后 MUST NOT 有 runtime、addon 或测试再读取该文件。
+
+#### Scenario: Retirement unit is green
+
+- **WHEN** 原子单元完成后运行完整 gate
+- **THEN** 没有 `modules.json` 文件或读取器，没有 `--compat`/`--shadow` 模式，7 域 registry 与 2.1.1 addon 的 manifest 一致
+
+#### Scenario: Partial retirement fails
+
+- **WHEN** 只删除 `modules.json` 但仍有读取器
+- **THEN** gate 失败并指名读取器，而不是让运行时静默回退
+
+### Requirement: 会话无关的本地 plan op 必须在会话门前执行
+
+`/plan` MUST 区分会话无关的 Gateway-local op、需要场景的只读 op 与写 op。声明为会话无关的 op MUST 在 HTTP 中间件的会话/租约 gate 之前本地短路，并到达自己的处理器返回结果或领域内失败（如依赖缺失、视觉未装配），MUST NOT 因没有已 attach 的 GUI 返回 `session_unavailable`。host 与 Gateway MUST 消费同一份生成分类；需要 Blender 的只读 op 仍必须附加会话但不需要写 grant。
+
+#### Scenario: 未附加任何会话时读取目录
+
+- **GIVEN** Gateway 运行但当前 caller 尚未 attach 任何 GUI 会话
+- **WHEN** 调用 `blender_op(action="plan", op="catalog", args={"family":"all"})`、`op="catalog_help"` 或 `op="help_all"`
+- **THEN** 得到 `receipt.v2` 的目录结果而非 session_unavailable；不启动、不占用任何 Blender 进程
+
+#### Scenario: host-local vision op 在会话门前放行
+
+- **GIVEN** 没有已连接的 Blender 或 caller 没有 GUI 会话
+- **WHEN** 调用 `blender_op(action="plan", op="vision_status")` 或其他 `vision_*`
+- **THEN** 请求到达 Gateway 的 vision dispatcher，返回状态或 stage=vision/config 的领域失败；不得返回 stage=session 或 session_unavailable，addon 收不到请求
+
+#### Scenario: 纯本地外部检查与渲染标志读取不依赖会话
+
+- **WHEN** 未 attach GUI 时调用 `gltf_validate`、`ext_mesh_check`、`render_state` 或 `render_wait`
+- **THEN** 分别由 ext-check / render-guard 本地处理器响应：`render_state` 返回 busy/stale 字段，`render_wait` 返回 idle/timeout 结果，外部检查返回自身 verdict 或依赖缺失说明；不因 session gate 被提前拒绝，也不获取写租约
+
+#### Scenario: 需要场景的只读检查仍走会话只读门
+
+- **GIVEN** 没有已附加的 GUI 会话，或该 caller 不是会话的 owner/attached agent
+- **WHEN** 调用 `audit_mesh`、`audit_connectivity`、`montage` 等需要在 Blender 内读取场景的只读 op
+- **THEN** Gateway 仍按 session read gate 拒绝无会话或非 owner 的请求，不将其当作 session-free；有合法会话时无需写 grant 即可执行
+
+#### Scenario: 写 op 不因本规则获得旁路
+
+- **WHEN** 未授权时调用 `material_apply`、`shape_loft` 或其他写作用域 op，或调用未列入会话无关清单的 op
+- **THEN** 仍执行原有写 gate 或只读会话 gate，不会因 `isReadOnlyRouteOp`、host-local 或 hash 名字相近而跳过
+
+### Requirement: 声明式 plan 特种处理器必须遵守目标 API 的调用契约
+
+`blender_op(action="plan")` 的特殊分派处理器 MUST 以目标 Python API 的真实参数名与返回类型调用。`montage` MUST 接受 catalog 承诺的 `images`（并兼容 API 的 `paths` 别名）及 `cols`/`tile`/`out`/`labels`/`grid`/`scale_m`，以关键字参数调用真正生成拼图的函数，并把字典结果序列化为单行 JSON 回执；MUST NOT 把整个 payload 当作单个位置参数再对字典做字符串拼接。
+
+#### Scenario: 使用 catalog 示例生成 PNG 拼图
+
+- **GIVEN** 已有 ready GUI 会话且磁盘上有两张可读 PNG
+- **WHEN** 调用 `blender_op(action="plan", op="montage", args={"images":[a,b],"cols":2,"tile":256,"out":"…/montage.png"})`
+- **THEN** 返回 verdict=pass 的 receipt 与文本，无 `TypeError: can only concatenate str (not "dict") to str`；输出文件存在、可读且为包含两张输入的拼图
+
+#### Scenario: Python API 的 paths 别名同样可用
+
+- **WHEN** 同一请求用 `args={"paths":[a,b],"out":…}`，或同时给 `images` 与不同的 `paths`
+- **THEN** 只给 `paths` 时被接受并与 `images` 产生相同结果；两套别名冲突时返回 invalid_params，不猜测用哪组图
+
+#### Scenario: montage 无效输入按领域失败返回
+
+- **WHEN** images/paths 为空、文件不可读、输出目录不可写或输出路径无效
+- **THEN** 返回结构化失败/带 ok=false 的结果并说明原因，不会显示成功回执或生成损坏的产物

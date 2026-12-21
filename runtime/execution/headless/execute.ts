@@ -39,6 +39,7 @@ export async function executeHeadless(input: {
   runRec: HeadlessRunRec
   logStreams: HeadlessLogStreams
   t0: number
+  onHandle?: (handle: { pid: number | null; cancel: () => Promise<void> }) => void
 }): Promise<ExecutionOutcome> {
   const { p, built, childEnv, runRec, logStreams, t0 } = input
   const res = await spawnHeadless(
@@ -49,6 +50,7 @@ export async function executeHeadless(input: {
     logStreams,
     p.blenderExe,
     p.supervisor,
+    input.onHandle,
   )
   const logsClosed = closeHeadlessLogStreams(logStreams)
   const ms = Date.now() - t0

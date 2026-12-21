@@ -19,7 +19,7 @@
 | 显示名（Blender 插件列表里） | **DSH Blender Bridge** |
 | 版本 / 协议 | extension **v2.1.1 / protocol 13**；extension manifest v2.1.1 |
 | 标识前缀 | `dshbb_`（注册类 `bpy.types.dshbb_server`、5 个集成开关 `dshbb_use_*`） |
-| TCP 端口 | Gateway `127.0.0.1:39877`；addon 主动连接，不监听入站端口 |
+| TCP 端口 | Gateway `127.0.0.1:29877`；addon 主动连接，不监听入站端口 |
 | 命令面 | 25 条（18 条常驻 + 7 条集成门控；其中 21 条只读、4 条内部传输；命令名、参数与返回结构向后不兼容，见 MIGRATIONS） |
 
 ## 来源与许可（GPL-3.0-or-later，上游 MIT）
@@ -54,7 +54,7 @@ zip 内只有一个包根 `dsh_blender_bridge/`，含 `blender_manifest.toml`、
    - 如果列表里有旧单文件扩展（模块 `dsh_blender_bridge` 的 `.py` 版本）、旧 `MCP for Blender` /
      `blender_mcp` / `blender_mcp_addon`：**先取消勾选并卸载/移除**（同一模块名不能同时装两份，两个扩展也会同时向 Gateway 注册）。
 2. 勾选启用 **DSH Blender Bridge**。
-3. 3D 视图按 `N` → 找到「DSH Blender Bridge」面板 → 连接到本地 Gateway（`127.0.0.1:39877`）。
+3. 3D 视图按 `N` → 找到「DSH Blender Bridge」面板 → 连接到本地 Gateway（`127.0.0.1:29877`）。
 
 > Blender 与 Gateway 的启动/连接由用户与宿主管理：模型面没有 launch 工具。先打开 Blender 并启用本扩展，
 > 再在面板里 Connect；Gateway 由 DSH 宿主启动。
@@ -73,6 +73,12 @@ N 面板的对象 / 成员列表默认折叠，展开后带滚动条且高度可
 面板结构：活动状态置顶（AI 操作时显示红色警告）+「暂停 AI 操作」按钮；
 「环境与角色模型API调用」为父面板，内含「环境生成」（Poly Haven / Sketchfab / Poly Pizza）与
 「模型生成」（Hyper3D / Hunyuan3D）两个子面板，默认全部折叠。暂停期间 socket 只放行只读命令。
+
+## Gateway 端点、host 绑定与重连
+
+Gateway 默认端口为 **29877**。add-on 偏好包含 `gateway_port`（0 = 未设置，非 0 = 手工端口）、`bound_host_id` / `bound_port`、`auto_follow`（默认关闭）与可选 `shared_home`。解析优先级为 `DSHBB_GATEWAY_PORT`（锁定）→ 手工 `gateway_port` > 0（锁定）→ `bound_host_id`/`bound_port` → 默认 29877。选择发现的 host 会清空手工端口；设置手工端口会清空绑定；旧的非零手工端口仍按手工端口处理。
+
+add-on 从 `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` 只读发现活跃 host（共享 root 来自 `DSH_BLENDER_SHARED_HOME`，否则 `$DSH_HOME/dsh-blender`，否则 `~/.dsh/dsh-blender`；环境变量优先于 `shared_home` 偏好）。记录校验 schema、回环地址、端口、大小与 TTL；N 面板列出多个 host 并提供 Bind。绑定 host 的端口变化时，面板提供 Confirm/Reject；开启 `auto_follow` 时自动跟随。显式 env/手工端口锁定不提示，未绑定 host 也不提示。偏好只在 Blender 主线程写入为不可变快照，连接线程只读快照并通过回调上报变化。发现/重连不改变 add-on 协议与命令面（仍为 25 条注册命令 / protocol 13）。
 
 ## 环境变量（旧名仍兼容）
 

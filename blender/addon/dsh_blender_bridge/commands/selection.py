@@ -7,7 +7,7 @@ import os
 
 from ..selection.caps import SELECTION_COLLECTION_ROWS, SELECTION_PAYLOAD_NAMES, SELECTION_PAYLOAD_OBJECTS
 from ..selection.payload import read_sub_selection
-from ..config import dshbb_backend_url
+from ..config import gateway_http_url
 from ..recorders.activity import get_activity_tracker
 
 def _scene_meta():
@@ -213,7 +213,7 @@ def build_collections_payload(limit=200):
 
 def _post_selection_payload(payload, timeout=3.0):
     """POST one selection payload to the DSH backend (never raises)."""
-    url = dshbb_backend_url() + "/host/selection"
+    url = gateway_http_url() + "/host/selection"
     result = {"ok": False, "backend_url": url, "payload": payload}
     try:
         response = requests.post(url, json=payload, timeout=float(timeout))
@@ -236,17 +236,18 @@ def _post_selection_payload(payload, timeout=3.0):
         return result
     except Exception as exc:
         result["error"] = str(exc)
-        result["hint"] = ("Gateway 未运行或端口不同：确认 DSH 插件已加载且 127.0.0.1:39877 在监听；"
-                          "可用 DSH_BLENDER_BACKEND_URL 或场景属性 dshbb_backend_url 覆盖")
+        result["hint"] = ("Gateway 未运行或端口不同：确认 DSH 插件已加载且 %s 在监听；"
+                          "可用 DSHBB_GATEWAY_PORT 或插件偏好 Gateway Port 覆盖"
+                          % gateway_http_url())
         return result
 
 
-def send_selection_to_dsh(timeout=3.0):
+def _post_current_selection(timeout=3.0):
     """POST the current native selection to the DSH backend (used by the N-panel button)."""
     return _post_selection_payload(build_selection_payload(), timeout)
 
 
-def send_collection_to_dsh(collection_name=None, timeout=3.0):
+def _post_collection(collection_name=None, timeout=3.0):
     """POST one collection (the whole set) to the DSH backend."""
     name = collection_name
     if not name:
@@ -281,41 +282,40 @@ def record_selection_send(result):
     return result
 
 
-class SelectionCommands:
-    def get_selection(self):
-        """v1.8：当前 Blender 原生选中（名字/类型/活动对象/模式/场景），供模型或面板查询。"""
-        try:
-            payload = build_selection_payload(include_current_command=False)
-            out = dict(payload.get("selection") or {})
-            scene = payload.get("scene") or {}
-            out["scene"] = scene.get("name")
-            out["file"] = scene.get("file")
-            out["activity"] = payload.get("activity")
-            return out
-        except Exception as e:
-            print(f"Error getting selection: {str(e)}")
-            return {"error": str(e)}
+def get_selection(ctx):
+    """v1.8：当前 Blender 原生选中（名字/类型/活动对象/模式/场景），供模型或面板查询。"""
+    try:
+        payload = build_selection_payload(include_current_command=False)
+        out = dict(payload.get("selection") or {})
+        scene = payload.get("scene") or {}
+        out["scene"] = scene.get("name")
+        out["file"] = scene.get("file")
+        out["activity"] = payload.get("activity")
+        return out
+    except Exception as e:
+        print(f"Error getting selection: {str(e)}")
+        return {"error": str(e)}
 
-    def send_selection_to_dsh(self, timeout: float = 3.0):
-        """v1.8：把当前原生选中 POST 给 DSH 后端（N 面板按钮 / 模型调用同一实现）。"""
-        try:
-            return record_selection_send(send_selection_to_dsh(timeout=timeout))
-        except Exception as e:
-            print(f"Error sending selection to DSH: {str(e)}")
-            return {"ok": False, "error": str(e)}
+def send_selection_to_dsh(ctx, timeout: float = 3.0):
+    """v1.8：把当前原生选中 POST 给 DSH 后端（N 面板按钮 / 模型调用同一实现）。"""
+    try:
+        return record_selection_send(_post_current_selection(timeout=timeout))
+    except Exception as e:
+        print(f"Error sending selection to DSH: {str(e)}")
+        return {"ok": False, "error": str(e)}
 
-    def get_collections(self, limit: int = 200):
-        """v1.8：列场景集合（名字 / 对象数 / 其中被选中的数量），大装配体先选集合再发送。"""
-        try:
-            return build_collections_payload(limit=limit)
-        except Exception as e:
-            print(f"Error listing collections: {str(e)}")
-            return {"error": str(e)}
+def get_collections(ctx, limit: int = 200):
+    """v1.8：列场景集合（名字 / 对象数 / 其中被选中的数量），大装配体先选集合再发送。"""
+    try:
+        return build_collections_payload(limit=limit)
+    except Exception as e:
+        print(f"Error listing collections: {str(e)}")
+        return {"error": str(e)}
 
-    def send_collection_to_dsh(self, collection=None, timeout: float = 3.0):
-        """v1.8：把一个集合整体 POST 给 DSH（集合名缺省取 N 面板下拉的 dshbb_collection_target）。"""
-        try:
-            return record_selection_send(send_collection_to_dsh(collection_name=collection, timeout=timeout))
-        except Exception as e:
-            print(f"Error sending collection to DSH: {str(e)}")
-            return {"ok": False, "error": str(e)}
+def send_collection_to_dsh(ctx, collection=None, timeout: float = 3.0):
+    """v1.8：把一个集合整体 POST 给 DSH（集合名缺省取 N 面板下拉的 dshbb_collection_target）。"""
+    try:
+        return record_selection_send(_post_collection(collection_name=collection, timeout=timeout))
+    except Exception as e:
+        print(f"Error sending collection to DSH: {str(e)}")
+        return {"ok": False, "error": str(e)}

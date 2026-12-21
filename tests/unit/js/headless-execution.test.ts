@@ -33,6 +33,12 @@ const PY_ROOT = createRuntimeEnv().paths.PY_ROOT
 
 const { pyImportExpr } = createPySource({ pyRoot: PY_ROOT, blenderExe: null, isWsl: false })
 import { createHeadlessRun } from '../../../runtime/execution/headless/index.js'
+import {
+  PATH_GUARD,
+  PATH_GUARD_HINT,
+  scriptFileBlock,
+  workdirBlock,
+} from '../../../runtime/core/scripts.js'
 import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 class FakeChild extends EventEmitter {
@@ -70,7 +76,6 @@ function makeHarness(tmp: string): Harness {
     LEDGER: path.join(tmp, 'ledger.jsonl'),
     SESSION_NAME: 'test-session',
     dumpResult: vi.fn(() => ({ path: path.join(tmp, 'result.json'), bytes: 12 })),
-    jobStart: vi.fn(() => ({ id: 'job-1', stdoutLog: 'job-out.log', stderrLog: 'job-err.log' })),
     ledgerAppend: (rec: Record<string, unknown>) => ledger.push(rec),
     metrics,
     pyImportExpr,
@@ -236,6 +241,18 @@ describe('headless run: success and process contract', () => {
     expect(r.resultJson).toMatchObject({ ok: true, count: 1 })
   })
 
+  it('marks the sync receipt failed when DSH_SHOTS reports ok=false', async () => {
+    spawnChild()
+    const h = makeHarness(tmp)
+    const r = await runHeadless(
+      h,
+      { shots: { views: [{ view: 'front' }] } },
+      { stdout: 'DSH_SHOTS {"ok":false,"error":"boom"}\nHEADLESS {"ok":true}\n' },
+    )
+    expect(r.ok).toBe(false)
+    expect(r.shots).toMatchObject({ ok: false, error: 'boom' })
+  })
+
   it('writes the structured result to outJson when requested', async () => {
     spawnChild()
     const h = makeHarness(tmp)
@@ -280,6 +297,45 @@ describe('headless run: success and process contract', () => {
     )
     expect(r.ok).toBe(true)
     expect(r.expect).toMatchObject({ ok: true })
+  })
+})
+
+describe('headless prelude uses K.paths and fails closed', () => {
+  function exceptBlock(code: string, errMarker: string): string {
+    const errAt = code.indexOf(errMarker)
+    expect(errAt, 'missing ' + errMarker).toBeGreaterThanOrEqual(0)
+    const exceptAt = code.lastIndexOf('except Exception as _e:', errAt)
+    expect(exceptAt, 'missing except before ' + errMarker).toBeGreaterThanOrEqual(0)
+    return code.slice(exceptAt)
+  }
+  it('generates K.paths.win_path calls in workdirBlock and scriptFileBlock', () => {
+    const work = workdirBlock('D:/probe/work')
+    expect(work).toContain('K.paths.win_path(')
+    expect(work).not.toContain('K.win_path(')
+    const sf = scriptFileBlock('D:/probe/entry.py')
+    expect(sf).toContain('K.paths.win_path(')
+    expect(sf).not.toContain('K.win_path(')
+    expect(sf).toContain('__file__ = _sf')
+  })
+  it('prints DSH_WORKDIR_ERR / DSH_SCRIPT_FILE_ERR and re-raises instead of swallowing failures', () => {
+    const work = exceptBlock(workdirBlock('D:/probe/work'), 'DSH_WORKDIR_ERR')
+    expect(work).toMatch(/print\("DSH_WORKDIR_ERR "/)
+    const workRaise = work.indexOf('raise')
+    expect(workRaise, 'workdir except must re-raise').toBeGreaterThan(
+      work.indexOf('DSH_WORKDIR_ERR'),
+    )
+    const sf = exceptBlock(scriptFileBlock('D:/probe/entry.py'), 'DSH_SCRIPT_FILE_ERR')
+    expect(sf).toMatch(/print\("DSH_SCRIPT_FILE_ERR "/)
+    const sfRaise = sf.indexOf('raise')
+    expect(sfRaise, 'scriptFile except must re-raise').toBeGreaterThan(
+      sf.indexOf('DSH_SCRIPT_FILE_ERR'),
+    )
+  })
+  it('keeps PATH_GUARD hint on K.paths.win_path(p)', () => {
+    // PATH_GUARD is empty on Windows/macOS by design; the exported hint is the interface.
+    expect(PATH_GUARD_HINT).toContain('用 K.paths.win_path(p) 换成 Windows 形式')
+    expect(PATH_GUARD_HINT).not.toContain('用 K.win_path(p) 换成 Windows 形式')
+    expect(PATH_GUARD === '' || PATH_GUARD.includes('K.paths.win_path(p)')).toBe(true)
   })
 })
 
@@ -342,30 +398,28 @@ describe('headless run: failure modes', () => {
     expect(r.status).toBe('gpu_required_missing')
   })
 
-  it('converts to the job layer when asJob is set without spawning', async () => {
+  it('executes the pure sync core normally even when asJob is set', async () => {
+    spawnChild()
     const h = makeHarness(tmp)
-    const r = (await createHeadlessRun(h.deps).headless({
-      script: 'print(1)',
-      outdir: tmp,
-      asJob: true,
-    })) as Record<string, unknown>
-    expect(r.mode).toBe('job')
-    expect(r.jobId).toBe('job-1')
-    expect(H.spawn).not.toHaveBeenCalled()
-    expect(h.deps.jobStart).toHaveBeenCalledTimes(1)
-    expect(h.ledger.map((x) => x.status)).toEqual(['running'])
+    const r = await runHeadless(h, { asJob: true }, { stdout: 'HEADLESS {"ok":true}\n' })
+    expect(r.ok).toBe(true)
+    expect(r.mode).toBeUndefined()
+    expect(H.spawn).toHaveBeenCalledTimes(1)
+    expect('jobStart' in h.deps).toBe(false)
   })
 
-  it('converts to the job layer when the timeout crosses autoJobMs', async () => {
+  it('ignores autoJobMs in the pure sync core', async () => {
+    spawnChild()
     const h = makeHarness(tmp)
-    const r = (await createHeadlessRun(h.deps).headless({
-      script: 'print(1)',
-      outdir: tmp,
-      timeoutMs: 1000,
-      autoJobMs: 500,
-    })) as Record<string, unknown>
-    expect(r.mode).toBe('job')
-    expect(H.spawn).not.toHaveBeenCalled()
+    const r = await runHeadless(
+      h,
+      { timeoutMs: 1000, autoJobMs: 500 },
+      { stdout: 'HEADLESS {"ok":true}\n' },
+    )
+    expect(r.ok).toBe(true)
+    expect(r.mode).toBeUndefined()
+    expect(H.spawn).toHaveBeenCalledTimes(1)
+    expect('jobStart' in h.deps).toBe(false)
   })
 })
 

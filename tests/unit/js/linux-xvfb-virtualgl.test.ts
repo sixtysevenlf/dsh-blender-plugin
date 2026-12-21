@@ -15,6 +15,7 @@ class FakeChild extends EventEmitter {
   stdout = new PassThrough()
   stderr = new PassThrough()
   exitCode: number | null = null
+  signalCode: NodeJS.Signals | null = null
   killed = false
   constructor(pid: number) {
     super()
@@ -26,9 +27,21 @@ class FakeChild extends EventEmitter {
     return true
   }
   exit(code: number | null): void {
-    if (this.exitCode !== null) return
+    if (this.exitCode !== null || this.signalCode !== null) return
     this.exitCode = code
     this.emit('exit', code, null)
+  }
+  exitBySignal(signal: NodeJS.Signals): void {
+    if (this.exitCode !== null || this.signalCode !== null) return
+    this.signalCode = signal
+    this.emit('exit', null, signal)
+  }
+}
+
+class HungChild extends FakeChild {
+  override kill(): boolean {
+    this.killed = true
+    return true
   }
 }
 
@@ -183,7 +196,7 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
     expect(env.GDK_BACKEND).toBe('x11')
     expect(env.DSHBB_SESSION_KIND).toBe('virtual-gui')
     expect(env.DSHBB_INSTANCE_ID).toBe('vgui-abc')
-    expect(env.DSHBB_GATEWAY_PORT).toBeTruthy()
+    expect(env.DSHBB_GATEWAY_PORT).toBe('39877')
     expect('WAYLAND_DISPLAY' in env).toBe(false)
     expect(provider.output(instance)).toMatchObject({
       hardware_gl: false,
@@ -228,6 +241,35 @@ describe('LinuxXvfbVirtualGlProvider start', () => {
     await provider.stop(first)
     const third = await provider.start({ sessionId: 's3' })
     expect(third.display).toBe(':90')
+  })
+
+  it('settles stop when a child was already killed by signal', async () => {
+    const xvfb = new FakeChild(4160)
+    const blender = new FakeChild(4161)
+    const { provider } = providerWith([xvfb, blender], { signalGroup: () => {} })
+    const instance = await provider.start({ sessionId: 's1' })
+    xvfb.exitBySignal('SIGTERM')
+    blender.exitBySignal('SIGTERM')
+    const outcome = await Promise.race([
+      provider.stop(instance).then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    expect(outcome).toBe('done')
+  })
+
+  it('fails with a structured error when display children cannot be confirmed stopped', async () => {
+    const xvfb = new HungChild(4190)
+    const blender = new HungChild(4191)
+    const { provider } = providerWith([xvfb, blender], {
+      signalGroup: () => {},
+      stopTimeoutMs: 20,
+    })
+    const instance = await provider.start({ sessionId: 's1' })
+    await expect(provider.stop(instance)).rejects.toMatchObject({
+      name: 'DisplayProviderError',
+      code: 'provider_stop_failed',
+    })
+    expect((await provider.health(instance)).ok).toBe(true)
   })
 
   it('stops both children and reports the handle as unowned afterwards', async () => {

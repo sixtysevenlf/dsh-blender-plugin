@@ -3,12 +3,15 @@
 // the socket or process-wide caller/registry state.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { CallerIdentity } from '../core/sessions/types.js'
+import type { CallerHeaderSnapshot } from './caller.js'
 import type { RouteSpec } from './routes.generated.js'
 import { json, streamJson } from './response.js'
 
 export interface RequestContext {
   id: number
   caller: CallerIdentity | null
+  /** Raw caller/host header values and presence (host-scoped switch gate). */
+  headerSnapshot: CallerHeaderSnapshot
   route: RouteSpec
   body: string
   payload: Record<string, unknown>

@@ -20,7 +20,7 @@ on:
       version:
         description: 'Release version; must match package.json and PLUGIN_VERSION'
         required: true
-        default: '3.1.0-alpha.1'
+        default: '3.1.0-alpha.2'
         type: string
       dry_run:
         description: 'Verify and package only; do not create a tag or release'
@@ -58,6 +58,8 @@ env:
 jobs:
   verify:
     name: Verify release gates
+    needs:
+      - windows-helper
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -65,6 +67,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Download the Windows hidden-desktop helper
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-hidden-desktop
+          path: vendor/win-hidden-desktop
       - name: Fetch the main ref for the coverage base
         run: git fetch --no-tags origin main:refs/remotes/origin/main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -77,30 +84,28 @@ jobs:
           cache: pip
       - name: Set up development environment
         run: node scripts/setup-dev.mjs
-      - name: Cache Blender 4.2.10 LTS
+      - name: Cache Blender 4.2.23 LTS
         id: blender-cache
         uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
         with:
-          path: .cache/blender-4.2.10
-          key: blender-4.2.10-linux-x64
-      - name: Download Blender 4.2.10 LTS
+          path: .cache/blender-4.2.23
+          key: blender-4.2.23-linux-x64
+      - name: Download Blender 4.2.23 LTS
         if: steps.blender-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p .cache
-          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.10-linux-x64.tar.xz -o /tmp/blender-4.2.10.tar.xz
-          echo "7b888b36cf5bd7e35d495eb9717f7a9b645ea5f2fb4fe9850991800b8f08d531  /tmp/blender-4.2.10.tar.xz" | sha256sum -c -
-          mkdir -p .cache/blender-4.2.10
-          tar -xJf /tmp/blender-4.2.10.tar.xz -C .cache/blender-4.2.10 --strip-components=1
+          curl -fsSL https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz -o /tmp/blender-4.2.23.tar.xz
+          echo "bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404  /tmp/blender-4.2.23.tar.xz" | sha256sum -c -
+          mkdir -p .cache/blender-4.2.23
+          tar -xJf /tmp/blender-4.2.23.tar.xz -C .cache/blender-4.2.23 --strip-components=1
       - name: Run the gate
         env:
           VERSION: ${{ inputs.version }}
-          BLENDER_BIN: ${{ github.workspace }}/.cache/blender-4.2.10/blender
-          DSH_BLENDER_EXE: ${{ github.workspace }}/.cache/blender-4.2.10/blender
+          BLENDER_BIN: ${{ github.workspace }}/.cache/blender-4.2.23/blender
+          DSH_BLENDER_EXE: ${{ github.workspace }}/.cache/blender-4.2.23/blender
         run: |
           npm run gate
-          npm run gate -- --only release-consistency,parity,blender-validate,coverage-js,coverage-python,coverage-check
-      - name: Clean-install smoke
-        run: npm run smoke:install
+          npm run gate -- --only release-consistency,parity,smoke-install,blender-validate,coverage-js,coverage-python,coverage-check
 
   windows-helper:
     name: Build the Windows hidden-desktop helper

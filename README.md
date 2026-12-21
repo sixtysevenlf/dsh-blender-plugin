@@ -4,11 +4,22 @@
 
 DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspect, validate, and export 3D scenes in a real Blender session. The normal workflow is GUI-first: start Blender, connect the addon, and let the agent look, change, and verify. When no GUI is available, background headless jobs (`blender_run(kind="headless")`) still execute scripts and return rendered frames.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## Contents
 
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Tools](#tools)
+- [Agent preset (`blender-all`)](#agent-preset-blender-all)
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -50,19 +61,19 @@ This is the supported installation path. It does not require `git clone`, `npm c
 
    - **DSH Web or DSH TUI:** install into the profile you actually run:
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
 
      Then restart DSH in step 3.
 
-   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.1`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
+   - **DSH Desktop:** open the Plugins page and install the bundle `dsh-blender-plugin@3.1.0-alpha.2`. DSH Desktop applies the bundle from the Plugins page and does not need a DSH restart.
 
 3. **Restart DSH (DSH Web and DSH TUI only).** If you installed from the DSH Desktop Plugins page, skip this step.
 
 4. **Verify the installation.** The only acceptance criterion for the GUI route is `doctor` returning `kind` equal to `ok`:
 
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/doctor
 
-   GUI route: `curl -sS http://127.0.0.1:39877/health` and `/doctor`; `doctor.kind` must be `ok`.
+   GUI route: `curl -sS http://127.0.0.1:29877/health` and `/doctor`; `doctor.kind` must be `ok`.
 
    Headless-only route (no addon): `blender_run(action="submit", kind="headless", script="print('ok')")` followed by `wait`/`collect` must return the job and its outputs.
 
@@ -78,7 +89,7 @@ Copy this prompt into an agent that can run commands:
     ), disable it; do not uninstall the user's other addons and
     do not ask them to.
     Then install the DSH × Blender plugin from npm for my DSH profile:
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
     Read docs/AI-安装提示词.md first, follow it exactly,
     and finish with the acceptance check: doctor must return kind=ok for the
     GUI route, or a blender_run headless submit + wait must return outputs for the headless-only route.
@@ -96,7 +107,7 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
 1. **Install the bundled addon first.**
 
-   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. The addon dials the DSH Gateway at 127.0.0.1:39877 after Connect; it does not listen on a port. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
+   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. The addon dials the DSH Gateway at 127.0.0.1:29877 after Connect; it does not listen on a port. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
 
    Keep this addon as your only agent bridge. If `MCP for Blender` / `blender_mcp` (or any other Blender-side agent bridge) is enabled, turn it off — uninstalling is not required. Your other addons can stay. If the rest of the installation does not work, check this step first.
 
@@ -133,8 +144,8 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
    GUI route:
 
-        curl -sS http://127.0.0.1:39877/health
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/health
+        curl -sS http://127.0.0.1:29877/doctor
 
    The only acceptance criterion for the GUI route is doctor returning kind equal to ok. If it does not, the plugin is not installed correctly.
 
@@ -146,6 +157,14 @@ Install the standalone modeling skill (only needed for hosts that do not load th
         blender_run(action="wait", id="<jobId>")
 
    A returned job whose outputs include the script log means the headless path is working. The doctor bpy round-trip is expected to be unreachable in this mode.
+
+## Profiles, configuration, and port switching
+
+Each DSH profile gets a private home (priority: `DSH_BLENDER_HOME` → host-injected `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy fallback). The shared root (`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`) holds cross-profile runtime endpoint records and shared vision assets; overriding it does **not** move the profile home, profile lock, queue or jobs. A profile single-writer lock (`.dsh-blender-profile.lock`, failure `profile_in_use`) stops two live hosts from sharing one profile's queue/jobs/state.
+
+- **Gateway port**: default **29877**. The DSH Web settings page (Settings → Blender, and the installed plugin row config) edits the current profile's port, confirms stopping active sessions (stopped sessions are **not** automatically restored), and hot-restarts the Gateway without reloading the plugin. Requests during a switch fail fast with `switch_in_progress` (HTTP 409); failed switches report `switch_failed` and restore the old Gateway/config where possible. The host's Gateway children exit with the host (no guard or orphan left behind).
+- **Blender add-on discovery**: the add-on reads shared endpoint records (`host-<sha256(hostId)[:16]>.json`) from `DSH_BLENDER_SHARED_HOME` (or its `shared_home` preference), lists multiple hosts in the N-panel, and stores `bound_host_id`/`bound_port` or a manual `gateway_port`. `auto_follow` defaults off: bound-host port changes ask for Confirm/Reject unless enabled; explicit env/manual ports lock the endpoint.
+- **Migration and vision**: profile mode migrates old user/shared config once into the profile home and writes `.dsh-blender-config-migration.json`; old port/listener keys are not migrated and old files are never modified. Shared vision assets live under `<shared root>/vision/` and are reused across profiles; current only supports YOLOv5 (`YOLOv5 only`), defaults to `yolov5n` per profile, and never downloads models automatically. See [docs/配置参考.md](docs/配置参考.md) §2.2 and §6, [docs/vision-custom-backend.md](docs/vision-custom-backend.md), and [MIGRATIONS.md](MIGRATIONS.md).
 
 ## Tools
 
@@ -161,6 +180,16 @@ The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, 
 | blender_inspect | Lists the addon's executable read-only commands and runs one with `command=` + `args=`; removed write commands return a `wrong_tool` hint.                                                                                 |
 
 Old 3.0 tool names are no longer registered; the migration table is in [MIGRATIONS.md](MIGRATIONS.md) §0.3.
+
+## Agent preset (`blender-all`)
+
+The plugin bundle ships one DSH agent preset: id `blender-all`, display name **Blender 综合（建模 + 动画）** (Blender comprehensive: modeling + animation), order 40. It is a PTC session: the only directly callable tool is `run_code`; the six `blender_*` tools and the preset's general tools (the platform shell, file read/read_image/write/edit, glob/grep, background jobs, web search/fetch) are called through the generated `tools.*` SDK inside `run_code`.
+
+- **Native composition:** `persona` (a one-sentence English prefix plus a concise English suffix aligned with DSH's built-in and Flash preset style), `tool-registry-ptc`, `tool-bash` (disabled on Windows) / `tool-pwsh` (disabled off Windows), `tool-jobs`, `tool-fs` (`applyPatch: false`), `tool-fs-search` (`sampleOverCapGlobResults: false`), `tool-web` (`fetch: true`), and the compaction group (`compaction-basic`, `command-compact`, `tool-result-pruner` with thresholds 8192 / 4096 / 1024).
+- **No third-party filtering:** the preset declares no allow/deny/restrict rules for global tools and does not disable or rewrite other plugins' rows; tools registered by additional profile plugins stay visible in the SDK and callable from `run_code`.
+- **Host support:** DSH 0.3.x only, verified on DSH Desktop 0.3.0-rc.3. Older DSH versions are unsupported and unverified.
+- **Activation:** the preset ships in the bundle patch. Fully quit and restart DSH Desktop, or refresh the DSH Web page, for it to load; existing sessions keep their recorded preset, so create a new session to use `blender-all`.
+- **Prompt budget (tokens, not characters):** the persona prefix + suffix is capped at 16,000 tokens (conservative estimate: 4,943 tokens). The prompt is a concise English version aligned with DSH's built-in and Flash presets; it keeps the minimal modeling/animation workflow skeleton and hard constraints, prioritizes DSH Blender plugin tools for Blender/3D work (bpy/Blender Python goes through `blender_py` or `blender_run(kind="headless")`, with shell/CLI only as a fallback for tasks the plugin tools do not cover), does not inline skill pitfalls or deep-experience lists, and does not restate auto-injected PTC instructions, tool guidance, or PTC SDK declarations, nor repeat op lists or parameter tables available from `blender_op(op="catalog")` / family help / `animation_help`. For the prompt added by this preset—persona prefix/suffix, guidance from the preset's mounted tool plugins, the PTC-only instruction and fixed SDK prose, the `run_code` schema, and the PTC SDK declarations of the preset's mounted DSH tools—the target is ≤16,000 tokens and the hard cap is ≤20,000 tokens. In a clean profile with only `dsh-blender-plugin` installed (DSH 0.3.0-rc.3), the measured preset-added prompt is 8,517 tokens with DeepSeek Messages `count_tokens`. Excluded from this budget: DSH base/web fixed sections, Computer Use (`computer-use:dsh-cua` and `cua_run_code`), the six Blender tool declarations, and other global or third-party plugin tools and prompts. The whole system prompt total depends on the host and extra plugins and is not the object of this budget. Measurement scope, conditions, and the measured value are documented in [docs/操作教程.md](docs/操作教程.md).
 
 ## Agent presence frusta
 
@@ -194,7 +223,7 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 | Another session is writing to the same scene                | Claim a write scope with `blender_session(action="grant", scopes=...)`, or attach a separate GUI session; parallel jobs are fine through `blender_run`.                                                                               |
 | An old MCP for Blender / blender_mcp addon is still enabled | Disable it (uninstalling is not required) and use the bundled DSH Blender Bridge addon; the 3.1 bridge dials the Gateway, but two Blender-side agent bridges still confuse the host; the legacy MCP bridge listens on 127.0.0.1:9876. |
 | Images are generated but not attached                       | Update to the latest build; the Windows path fix is included. If it persists, open the returned path directly.                                                                                                                        |
-| Followed the steps and it still does not work               | Check the bundled addon first: only blender/addon/dsh_blender_bridge.zip is supported, and it must be enabled and connected.                                                                                                              |
+| Followed the steps and it still does not work               | Check the bundled addon first: only blender/addon/dsh_blender_bridge.zip is supported, and it must be enabled and connected.                                                                                                          |
 
 ## Development
 

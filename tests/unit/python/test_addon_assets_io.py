@@ -38,7 +38,7 @@ def test_clean_imported_glb_returns_none_when_nothing_was_imported(tmp_path):
 
 def test_core_get_aabb_rejects_non_mesh_objects():
     try:
-        core.CoreCommands._get_aabb(SimpleNamespace(type="EMPTY"))
+        core._get_aabb(SimpleNamespace(type="EMPTY"))
     except TypeError as exc:
         assert str(exc) == "Object must be a mesh"
     else:

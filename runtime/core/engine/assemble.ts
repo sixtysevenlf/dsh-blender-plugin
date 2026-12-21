@@ -63,7 +63,6 @@ export function assembleEngine(ctx: EngineContext): {
     ...shared,
     ...engineApi,
     metrics: ctx.metrics,
-    jobStart,
   })
   const surface: EngineSurface = {
     ...engineApi,
@@ -97,6 +96,7 @@ export function assembleEngine(ctx: EngineContext): {
     perf: (op: string, payload?: unknown) => perfCall(op, payload),
     opt: (op: string, payload?: unknown) => perfCall(op, payload),
     headless: headlessApi.headless,
+    headlessJob: headlessApi.headlessJob,
     start: engineApi.start,
     stop: engineApi.stop,
     vision,

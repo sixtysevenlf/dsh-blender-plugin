@@ -5,12 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
 
 // createHeadlessRun().headless() is split into stages; these tests
-// exercise the stage seams directly (setup/job branch/ledger completion/warnings);
+// exercise the stage seams directly (setup/ledger completion/warnings);
 // headless-execution.test.ts keeps the end-to-end createHeadlessRun behavior.
 
 import {
   finishRunRecord,
-  headlessJobReceipt,
   prepareRun,
   recordCompletedRun,
 } from '../../../runtime/execution/headless/run-stages.js'
@@ -35,7 +34,6 @@ function makeDeps(dir: string): HeadlessDeps {
     LEDGER: path.join(dir, 'ledger.jsonl'),
     SESSION_NAME: 'test-session',
     dumpResult: vi.fn(() => ({ path: path.join(dir, 'result.json'), bytes: 12 })),
-    jobStart: vi.fn(() => ({ id: 'job-1', stdoutLog: 'job-out.log', stderrLog: 'job-err.log' })),
     ledgerAppend: (rec: Record<string, unknown>) => ledger.push(rec),
     metrics,
     preloadChunk: (name: string) => '# preload ' + name,
@@ -90,48 +88,6 @@ describe('prepareRun stage', () => {
       status: 'running',
       stage: null,
     })
-  })
-})
-
-describe('headlessJobReceipt stage', () => {
-  it('returns null and keeps the run in synchronous mode', async () => {
-    const run = prepareRun({ script: 'print(1)', outdir: tmp, runId: 'run-sync' }, deps)
-    live.push(run)
-    const job = await headlessJobReceipt({
-      opts: { script: 'print(1)' },
-      p: run.p,
-      t0: run.t0,
-      logStreams: run.logStreams,
-      jobStore: store,
-      jobStart: deps.jobStart,
-    })
-    expect(job).toBeNull()
-    expect(store.get('run-sync')).toBeTruthy()
-    expect(deps.jobStart).not.toHaveBeenCalled()
-  })
-
-  it('keeps the record and returns the job receipt in job mode', async () => {
-    const run = prepareRun({ script: 'print(1)', outdir: tmp, asJob: true }, deps)
-    expect(store.get(run.p.runId)).toBeTruthy()
-    const job = (await headlessJobReceipt({
-      opts: { asJob: true },
-      p: run.p,
-      t0: run.t0,
-      logStreams: run.logStreams,
-      jobStore: store,
-      jobStart: deps.jobStart,
-    })) as Record<string, unknown>
-    expect(job).toMatchObject({ ok: true, mode: 'job', kind: 'job', jobId: 'job-1' })
-    expect(store.get(run.p.runId)).toBeTruthy()
-    const jobArgs = vi.mocked(deps.jobStart).mock.calls[0][0] as Record<string, unknown>
-    expect(jobArgs.runId).toBe(run.p.runId)
-    expect(jobArgs.timeoutMs).toBeGreaterThanOrEqual(3600000)
-    // Streams were closed by the stage; the heartbeat still needs stopping.
-    try {
-      run.stopRunHb()
-    } catch {
-      /* already stopped */
-    }
   })
 })
 

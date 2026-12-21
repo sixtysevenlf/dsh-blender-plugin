@@ -9,7 +9,11 @@ import {
   RenderJobExecutor,
   SpawnJobExecutor,
 } from '../../../runtime/services/jobs/executors/index.js'
-import type { JobRecord } from '../../../runtime/services/jobs/model.js'
+import type {
+  JobExecutionResult,
+  JobHandle,
+  JobRecord,
+} from '../../../runtime/services/jobs/model.js'
 import { createProcessSupervisor } from '../../../runtime/capabilities/process-supervisor.js'
 
 const HOME_DIR = vi.hoisted(() => {
@@ -19,7 +23,6 @@ const HOME_DIR = vi.hoisted(() => {
   process.env.DSH_BLENDER_HOME = dir
   return dir
 })
-
 afterAll(() => {
   vi.useRealTimers()
   fs.rmSync(HOME_DIR, { recursive: true, force: true })
@@ -40,11 +43,9 @@ class FakeChild extends EventEmitter {
     return true
   }
 }
-
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-jobs-exec-'))
 }
-
 function job(kind: 'render' | 'headless', params: Record<string, unknown> = {}): JobRecord {
   return {
     id: 'job-exec-' + kind,
@@ -68,10 +69,9 @@ function job(kind: 'render' | 'headless', params: Record<string, unknown> = {}):
     events: [],
   }
 }
-
-function executor(kind: 'render' | 'headless', child: FakeChild) {
+function renderOptions(child: FakeChild) {
   const spawnImpl = (() => child) as unknown as typeof import('node:child_process').spawn
-  const opts = {
+  return {
     blenderExe: 'C:/fake/blender.exe',
     spawnImpl,
     tempRoot: tempDir(),
@@ -84,13 +84,16 @@ function executor(kind: 'render' | 'headless', child: FakeChild) {
       },
     }),
   }
-  return kind === 'render' ? new RenderJobExecutor(opts) : new HeadlessJobExecutor(opts)
+}
+function fakeHandle(over: Partial<JobHandle> = {}): JobHandle {
+  const done: JobExecutionResult = { exitCode: null, signal: null, stdout: '', stderr: '' }
+  return { pid: 8123, done: Promise.resolve(done), cancel: vi.fn(async () => {}), ...over }
 }
 
 describe('jobs executors', () => {
   it('maps a successful render process to exitCode/parsed/artifacts', async () => {
     const child = new FakeChild(8101)
-    const executorApi = executor('render', child)
+    const executorApi = new RenderJobExecutor(renderOptions(child))
     const outdir = tempDir()
     const handle = executorApi.start(job('render', { outdir, file: 'C:/scene.blend' }))
     expect(handle.pid).toBe(8101)
@@ -107,50 +110,77 @@ describe('jobs executors', () => {
     expect(result.artifacts).toContain(path.join(outdir, 'frame_0001.png'))
     expect(result.error).toBeUndefined()
   })
-
-  it('maps a headless result and keeps stderr on a non-zero exit', async () => {
-    const child = new FakeChild(8102)
-    const executorApi = executor('headless', child)
-    const handle = executorApi.start(job('headless', { script: 'print(1)' }))
-    child.stdout.write('HEADLESS {"ok":true,"value":7}\n')
-    child.stderr.write('boom\n')
-    child.emit('close', 3, null)
-    const result = await handle.done
-    expect(result.exitCode).toBe(3)
-    expect(result.parsed).toEqual({ ok: true, value: 7 })
-    expect(result.stderr).toContain('boom')
-  })
-
-  it('maps a supervisor timeout to job_timeout and kills the child', async () => {
-    vi.useFakeTimers()
-    const child = new FakeChild(8103)
-    const executorApi = executor('headless', child)
-    const handle = executorApi.start(job('headless', { script: 'print(1)', timeout_ms: 1000 }))
-    await vi.advanceTimersByTimeAsync(1000)
-    const result = await handle.done
-    expect(child.killed).toBe(true)
-    expect(result.exitCode).toBeNull()
-    expect(result.error).toMatchObject({ code: 'job_timeout' })
-  })
-
-  it('dispatches by kind and rejects a job given to the wrong executor', () => {
-    const child = new FakeChild(8104)
-    const spawnImpl = (() => child) as unknown as typeof import('node:child_process').spawn
-    const composite = new SpawnJobExecutor({
-      blenderExe: 'C:/fake/blender.exe',
-      spawnImpl,
-      tempRoot: tempDir(),
-      supervisor: createProcessSupervisor({
-        homeDir: tempDir(),
-        spawnImpl,
-        preflight: false,
-        killTreeImpl: async () => {
-          child.kill()
-        },
-      }),
+  it('delegates the entire headless JobRecord to the shared core and returns its handle unchanged', async () => {
+    const seen: JobRecord[] = []
+    const handle = fakeHandle({ pid: 8102 })
+    const run = vi.fn((j: JobRecord) => {
+      seen.push(j)
+      return handle
     })
-    expect(() => composite.start(job('render', { outdir: tempDir() }))).not.toThrow()
-    expect(() => executor('render', child).start(job('headless'))).toThrow(/render jobs/)
-    expect(() => executor('headless', child).start(job('render'))).toThrow(/headless jobs/)
+    const executorApi = new HeadlessJobExecutor(run)
+    const record = job('headless', {
+      script: 'print(1)',
+      workdir: 'temp/probe',
+      expect: { minNewObjects: 1 },
+    })
+    const got = executorApi.start(record)
+    expect(got).toBe(handle)
+    expect(got.pid).toBe(8102)
+    expect(got.done).toBe(handle.done)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(seen[0]).toBe(record)
+    expect(seen[0]?.params).toMatchObject({ workdir: 'temp/probe', expect: { minNewObjects: 1 } })
+  })
+  it('does not hide structured errors or cancellation returned through the core handle', async () => {
+    const cancel = vi.fn(async () => {})
+    const done: Promise<JobExecutionResult> = Promise.resolve({
+      exitCode: 0,
+      signal: null,
+      stdout: 'fail',
+      stderr: '',
+      error: { code: 'expect_failed' } as never,
+    })
+    const handle = fakeHandle({ done, cancel })
+    const executorApi = new HeadlessJobExecutor(() => handle)
+    const got = executorApi.start(job('headless'))
+    expect((await got.done).error?.code).toBe('expect_failed')
+    await got.cancel()
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+  it('forwards cancellation to the injected handle and keeps the canceled result non-success', async () => {
+    const cancel = vi.fn(async () => {})
+    const done: Promise<JobExecutionResult> = Promise.resolve({
+      exitCode: null,
+      signal: 'SIGKILL',
+      stdout: '',
+      stderr: 'canceled',
+      error: {
+        stage: 'spawn',
+        code: 'job_canceled',
+        rootCause: 'headless job was canceled',
+        fix: 'resubmit',
+        fallback: { kind: 'unavailable', summary: 'canceled' },
+        evidence: {},
+      } as never,
+    })
+    const handle = fakeHandle({ done, cancel })
+    const executorApi = new HeadlessJobExecutor(() => handle)
+    const got = executorApi.start(job('headless'))
+    await got.cancel()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    const result = await got.done
+    expect(result.exitCode).toBeNull()
+    expect(result.error?.code).toBe('job_canceled')
+  })
+  it('dispatches by kind, requires a headless core adapter, and rejects the wrong kind', () => {
+    const child = new FakeChild(8104)
+    const opts = renderOptions(child)
+    expect(() => new SpawnJobExecutor(opts).start(job('headless'))).toThrow(/headlessRun/)
+    const headlessRun = vi.fn(() => fakeHandle({ pid: 8104 }))
+    const composite = new SpawnJobExecutor({ ...opts, headlessRun })
+    expect(composite.start(job('headless')).pid).toBe(8104)
+    expect(headlessRun).toHaveBeenCalledTimes(1)
+    expect(() => new RenderJobExecutor(opts).start(job('headless'))).toThrow(/render jobs/)
+    expect(() => new HeadlessJobExecutor(headlessRun).start(job('render'))).toThrow(/headless jobs/)
   })
 })

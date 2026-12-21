@@ -117,7 +117,7 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 
 - Every tracked Python file must live under one of the static roots: `blender/python/dsh_blender_runtime`, `tests`,
   `blender/addon/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
-  root and domain; a new domain must be registered in `blender/python/dsh_blender_runtime/modules.json` and in the import-linter
+  root and domain; a new domain must be registered in `contracts/source/python.json` (which generates `blender/python/dsh_blender_runtime/generated/registry.py`) and in the import-linter
   layers contract in `pyproject.toml`.
 - `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that
   does not exist. `npm run check:python-imports` runs the import-linter contracts: runtime domains stay
@@ -125,7 +125,7 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 - TypeScript boundaries live in `eslint.config.mjs`: every `src` / `runtime` directory and root-file
   category is registered as an element or file category, and `boundaries/dependencies` defaults to
   disallow. A new directory, root file, or cross-element import needs a declaration and a matrix
-  policy in the same change. `npm run gate` enforces it; `src/client/**/*.js` has its own block.
+  policy in the same change. `npm run gate` enforces it; `src/surfaces/web/**` is a separate TypeScript project (`tsconfig.web.json`).
 - `src` and `runtime` may not import `lib/` internals; cross-process primitives come from `shared/` via `#shared`.
 - There are no per-file waivers. If a boundary blocks an import, change the import or register a real
   allowed edge; do not add an allowlist entry for one file.

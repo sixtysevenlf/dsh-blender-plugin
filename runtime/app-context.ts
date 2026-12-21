@@ -10,7 +10,6 @@ import { isWsl } from './config/platform.js'
 import { getHome } from './home.js'
 import { createPaths } from './paths/create.js'
 import type { RuntimePaths } from './paths/create.js'
-import { readPyManifest } from './paths/manifest.js'
 import type { Config } from './config/types.js'
 
 export interface RuntimeEnv {
@@ -61,9 +60,6 @@ export function createRuntimeEnv(): RuntimeEnv {
     pkgRoot,
     readFile: (p) => fs.readFileSync(p, 'utf8'),
   })
-  const manifest = readPyManifest(
-    JSON.parse(fs.readFileSync(path.join(pyRoot, 'dsh_blender_runtime', 'modules.json'), 'utf8')),
-  )
   const paths = createPaths({
     pkgRoot,
     pyRoot,
@@ -72,7 +68,6 @@ export function createRuntimeEnv(): RuntimeEnv {
     isWsl: isWsl(),
     distro: env.WSL_DISTRO_NAME || 'Ubuntu',
     hasWindowsMount: fs.existsSync('/mnt/c'),
-    manifest,
     exists: fs.existsSync,
   })
   return { config: loaded.config, paths }

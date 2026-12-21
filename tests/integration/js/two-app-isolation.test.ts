@@ -21,6 +21,7 @@ function fakeClient(instances: Array<Record<string, unknown>> = []) {
   const client = {
     gatewayId: 'gw-test',
     instances,
+    supports: () => false,
     send: async (type: string, params: unknown, timeoutMs?: number, opts?: unknown) => {
       calls.push({ type, params: params as Record<string, unknown>, timeoutMs, opts })
       return {}

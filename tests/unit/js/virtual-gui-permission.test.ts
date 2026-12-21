@@ -7,6 +7,7 @@ import {
   virtualGuiAllowed,
   virtualGuiPermissionView,
 } from '../../../src/host/virtual-gui-permission.js'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 const OWNER = { principal: { kind: 'owner' } }
 const BROWSER_GUEST = { principal: { kind: 'guest' } }
@@ -82,7 +83,7 @@ describe('host virtual-gui permission', () => {
       },
       logger: { warn() {} },
     }
-    registerVirtualGuiPermissionRpc(ctx as never, 0)
+    registerVirtualGuiPermissionRpc(ctx as never, testGatewayBinding(0))
     expect(registered.channel).toBe('/dsh-blender')
     expect(registered.handler).toBeTypeOf('function')
     const handler = registered.handler as (
@@ -96,7 +97,7 @@ describe('host virtual-gui permission', () => {
     expect(out.value).toEqual({ allowed: false, source: 'config', updatedAt: null })
     const panel = await handler('virtual-gui', { op: 'status' }, null, OWNER)
     expect(panel.ok).toBe(false)
-    expect(panel.error?.code).toBe('backend_unavailable')
+    expect(panel.error?.code).toBe('doctor_failed')
   })
 
   it('validates the endpoint, op and allow type', async () => {

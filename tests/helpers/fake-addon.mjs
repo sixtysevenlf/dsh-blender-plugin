@@ -18,7 +18,8 @@ function defaultBehavior(type, params) {
     }
   }
   if (type === 'fail') return { status: 'error', message: 'fake addon failure' }
-  if (type === 'paused') return { status: 'error', message: 'AI 操作已暂停（fake addon）' }
+  if (type === 'paused')
+    return { status: 'error', code: 'human_paused', message: 'AI 操作已暂停（fake addon）' }
   if (type === 'slow') return { status: 'success', result: { slow: true, params } }
   return { status: 'success', result: { type, params: params || {} } }
 }

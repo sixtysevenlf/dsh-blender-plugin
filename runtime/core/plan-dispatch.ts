@@ -98,7 +98,7 @@ export function createPlanDispatch(E: PlanDispatchDeps) {
     const body =
       'import json as _json' +
       '\n' +
-      'print("LOOP " + K.api("core.perf")["dispatch"](' +
+      'print("LOOP " + K.api("render.perf")["dispatch"](' +
       JSON.stringify(op) +
       ', ' +
       JSON.stringify(JSON.stringify(payload === undefined ? {} : payload)) +

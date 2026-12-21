@@ -20,13 +20,13 @@ HEADLESS_MODULES = (
     {
         "id": "plan",
         "path": "tests/e2e/blender/native/plan.py",
-        "preloads": ("render.view", "core.planner", "core.contract"),
+        "preloads": ("render.view", "workflow.plan", "workflow.contract"),
         "timeout": 600,
     },
     {
         "id": "contract",
         "path": "tests/e2e/blender/native/contract.py",
-        "preloads": ("core.contract",),
+        "preloads": ("workflow.contract",),
         "timeout": 600,
     },
     {
@@ -38,43 +38,43 @@ HEADLESS_MODULES = (
     {
         "id": "audit_review",
         "path": "tests/e2e/blender/native/audit_review.py",
-        "preloads": ("core.audit", "render.calib", "core.gate", "export.printcheck"),
+        "preloads": ("workflow.audit", "render.calib", "workflow.gate", "export.printcheck"),
         "timeout": 600,
     },
     {
         "id": "gate_review",
         "path": "tests/e2e/blender/native/gate_review.py",
-        "preloads": ("core.audit", "core.gate", "export.printcheck", "geometry.uv_tools", "render.material"),
+        "preloads": ("workflow.audit", "workflow.gate", "export.printcheck", "geometry.uv_tools", "render.material"),
         "timeout": 600,
     },
     {
         "id": "assembly",
         "path": "tests/e2e/blender/native/assembly.py",
-        "preloads": ("assembly.assembly", "core.audit", "core.contract", "assembly.clearance", "core.gate"),
+        "preloads": ("assembly.assembly", "workflow.audit", "workflow.contract", "assembly.clearance", "workflow.gate"),
         "timeout": 600,
     },
     {
         "id": "assembly_export",
         "path": "tests/e2e/blender/native/assembly_export.py",
-        "preloads": ("assembly.assembly", "core.audit", "core.contract", "assembly.clearance", "core.gate", "geometry.mesh_fix", "geometry.geo", "core.txn", "export.deliver"),
+        "preloads": ("assembly.assembly", "workflow.audit", "workflow.contract", "assembly.clearance", "workflow.gate", "geometry.mesh_fix", "geometry.geo", "workflow.txn", "export.deliver"),
         "timeout": 600,
     },
     {
         "id": "assembly_repair",
         "path": "tests/e2e/blender/native/assembly_repair.py",
-        "preloads": ("assembly.assembly", "core.audit", "core.contract", "assembly.clearance", "core.gate", "geometry.mesh_fix", "geometry.geo", "core.txn"),
+        "preloads": ("assembly.assembly", "workflow.audit", "workflow.contract", "assembly.clearance", "workflow.gate", "geometry.mesh_fix", "geometry.geo", "workflow.txn"),
         "timeout": 600,
     },
     {
         "id": "mate",
         "path": "tests/e2e/blender/native/mate.py",
-        "preloads": ("render.view", "core.contract"),
+        "preloads": ("render.view", "workflow.contract"),
         "timeout": 600,
     },
     {
         "id": "audit_file",
         "path": "tests/e2e/blender/native/audit_file.py",
-        "preloads": ("core.audit",),
+        "preloads": ("workflow.audit",),
         "timeout": 600,
     },
     {
@@ -86,7 +86,7 @@ HEADLESS_MODULES = (
     {
         "id": "surface",
         "path": "tests/e2e/blender/native/surface.py",
-        "preloads": ("geometry.surface", "core.audit"),
+        "preloads": ("geometry.surface", "workflow.audit"),
         "timeout": 600,
     },
     {
@@ -134,25 +134,25 @@ HEADLESS_MODULES = (
     {
         "id": "evalharness",
         "path": "tests/e2e/blender/native/evalharness.py",
-        "preloads": ("core.evalharness", "assembly.assembly", "core.audit", "core.contract", "assembly.clearance", "core.gate", "render.imgtools", "render.calib", "geometry.mesh_fix"),
+        "preloads": ("workflow.evalharness", "assembly.assembly", "workflow.audit", "workflow.contract", "assembly.clearance", "workflow.gate", "render.imgtools", "render.calib", "geometry.mesh_fix"),
         "timeout": 600,
     },
     {
         "id": "txn",
         "path": "tests/e2e/blender/native/txn.py",
-        "preloads": ("core.txn",),
+        "preloads": ("workflow.txn",),
         "timeout": 600,
     },
     {
         "id": "txn_restore",
         "path": "tests/e2e/blender/native/txn_restore.py",
-        "preloads": ("core.txn",),
+        "preloads": ("workflow.txn",),
         "timeout": 600,
     },
     {
         "id": "motion",
         "path": "tests/e2e/blender/native/motion.py",
-        "preloads": ("core.motion",),
+        "preloads": ("animation.motion",),
         "timeout": 600,
     },
     {
@@ -176,67 +176,67 @@ HEADLESS_MODULES = (
     {
         "id": "upstream_sculpt",
         "path": "tests/e2e/blender/native/upstream/upstream_sculpt.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_mesh_fix",
         "path": "tests/e2e/blender/native/upstream/upstream_mesh_fix.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_uv",
         "path": "tests/e2e/blender/native/upstream/upstream_uv.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_print",
         "path": "tests/e2e/blender/native/upstream/upstream_print.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_sweep",
         "path": "tests/e2e/blender/native/upstream/upstream_sweep.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_audit_smoke",
         "path": "tests/e2e/blender/native/upstream/upstream_audit_smoke.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_material_render",
         "path": "tests/e2e/blender/native/upstream/upstream_material_render.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_gate",
         "path": "tests/e2e/blender/native/upstream/upstream_gate.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_assembly_vehicle",
         "path": "tests/e2e/blender/native/upstream/upstream_assembly_vehicle.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_shape",
         "path": "tests/e2e/blender/native/upstream/upstream_shape.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
     {
         "id": "upstream_pipeline",
         "path": "tests/e2e/blender/native/upstream/upstream_pipeline.py",
-        "preloads": ("core.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "core.sweep", "render.material", "render.render_guard", "core.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "core.pipeline"),
+        "preloads": ("workflow.audit", "geometry.sculpt", "geometry.mesh_fix", "geometry.uv_tools", "export.printcheck", "geometry.sweep", "render.material", "render.render_guard", "workflow.gate", "assembly.human", "assembly.vehicle", "assembly.clearance", "geometry.shapegen", "geometry.faceeval", "render.imgtools", "workflow.pipeline"),
         "timeout": 600,
     },
 )
@@ -245,7 +245,7 @@ GUI_MODULES = (
     {
         "id": "contract_evidence",
         "path": "tests/e2e/gui/native/contract_evidence.py",
-        "preloads": ("render.view", "core.contract"),
+        "preloads": ("render.view", "workflow.contract"),
         "timeout": 600,
     },
     {

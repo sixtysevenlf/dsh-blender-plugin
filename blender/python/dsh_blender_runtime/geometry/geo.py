@@ -32,12 +32,11 @@
   自检：geo_selftest()   速查：geo_help()
 
 单位：几何坐标用**当前场景单位**；要按 mm 建模就把 scene.unit_settings.scale_length 设成 0.001
-（此时 K.dsh_kit.units() 回报 1.0 mm/unit）。本模块所有 `*_mm` 参数按毫米解释并自动换算。
+（此时 kernel.kit.units() 回报 1.0 mm/unit）。本模块所有 `*_mm` 参数按毫米解释并自动换算。
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.0"
-
+__version__ = "2.2.2"
 import math
 import sys
 
@@ -48,10 +47,7 @@ from mathutils import Vector, Matrix
 GEO_VERSION = 1
 
 _K = sys.modules.get("dsh_rt_kernel")
-_KIT = getattr(_K, "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "geometry.geo")
-_j = _KIT.j
+from dsh_blender_runtime.kernel import kit as _KIT
 _err = _KIT.err
 _receipt = _KIT.receipt
 _units = _KIT.units
@@ -460,7 +456,7 @@ def boolean(target, cutter, op="DIFFERENCE", solver="EXACT", delete_cutter=True,
                 % (bad, top))
         info["guard"] = "pass"
     try:
-        target["dsh_boolean_guard"] = _j(info)
+        target["dsh_boolean_guard"] = _dump(info)
     except Exception:
         pass
     return target
@@ -687,7 +683,7 @@ def quick_views(outdir, views, res=(1280, 720), engine="BLENDER_WORKBENCH", pref
 # 自检 / 速查 / 注册
 # ══════════════════════════════════════════════════════════════════════
 def geo_help():
-    return _j({
+    return _dump({
         "module": "geo.py", "version": GEO_VERSION,
         "what": "几何底座 —— 机制层：只给动词，不给名词（不含任何形状默认值）",
         "where": "KERNEL_BOOTSTRAP 已注入（公开名直接可用）；也注册为 K.api('geometry.geo')；或 preload=\"geo\"",
@@ -834,7 +830,7 @@ def geo_selftest():
                 bpy.context.scene.unit_settings.scale_length = prev_scale
         except Exception:
             pass
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:300]),
                    "version": GEO_VERSION, "evidence": ev, "canary": canary})
     _clean()
     try:
@@ -843,7 +839,7 @@ def geo_selftest():
     except Exception:
         pass
     ok = all(v is True for v in ev.values())
-    return _j({"ok": bool(ok), "version": GEO_VERSION, "evidence": ev, "canary": canary})
+    return _dump({"ok": bool(ok), "version": GEO_VERSION, "evidence": ev, "canary": canary})
 
 
 
@@ -860,6 +856,9 @@ OPS = {
     "tri_count": tri_count, "bbox_all": bbox_all, "quick_views": quick_views,
 }
 
-# 注册：既挂 K.dsh_geo_api（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
-API = _KIT.register("geo", GEO_VERSION, ops=OPS,
-                    extra={"get": lambda n: OPS.get(str(n)), "help_text": geo_help})
+# 注册：既挂 K.api("geometry.geo")（可 dispatch），公开名也随 bootstrap 进脚本 globals（直接可用）
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": GEO_VERSION, "ops": OPS,
+           "extra": {"get": lambda n: OPS.get(str(n)), "help_text": geo_help}})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

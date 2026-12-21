@@ -25,24 +25,22 @@ class _Connection:
         self.messages.append(json.loads(text))
 
 
-def _server(monkeypatch, paused):
+def _server(paused):
     server = server_module.DSHBlenderBridgeServer()
-    server.connected = True
+    server.connection.connected = True
     connection = _Connection()
-    server._connection = connection
-    monkeypatch.setattr(server_module, "ai_paused", lambda: paused)
+    server.connection._connection = connection
     return server, connection
 
 
-def test_reports_only_pause_changes(monkeypatch):
-    server, connection = _server(monkeypatch, False)
-    server._report_pause_change()
+def test_reports_only_pause_changes():
+    server, connection = _server(False)
+    server.dispatcher._report_pause_change(lambda: False)
     assert connection.messages == []
 
-    server._reported_pause = None
-    monkeypatch.setattr(server_module, "ai_paused", lambda: True)
-    server._report_pause_change()
-    server._report_pause_change()
+    server.dispatcher.reported_pause = None
+    server.dispatcher._report_pause_change(lambda: True)
+    server.dispatcher._report_pause_change(lambda: True)
     assert connection.messages == [
         {
             "type": "event",
@@ -52,25 +50,24 @@ def test_reports_only_pause_changes(monkeypatch):
         }
     ]
 
-    monkeypatch.setattr(server_module, "ai_paused", lambda: False)
-    server._report_pause_change()
+    server.dispatcher._report_pause_change(lambda: False)
     assert connection.messages[-1]["paused"] is False
     assert len(connection.messages) == 2
 
 
-def test_retries_a_pause_change_that_happened_while_disconnected(monkeypatch):
-    server, connection = _server(monkeypatch, True)
-    server._reported_pause = False
-    server.connected = False
-    server._report_pause_change()
+def test_retries_a_pause_change_that_happened_while_disconnected():
+    server, connection = _server(True)
+    server.dispatcher.reported_pause = False
+    server.connection.connected = False
+    server.dispatcher._report_pause_change(lambda: True)
     assert connection.messages == []
     # Nothing was written, so the state must stay unreported and be retried on
     # the next tick / after the reconnect instead of being marked as delivered.
-    assert server._reported_pause is False
+    assert server.dispatcher.reported_pause is False
 
-    server.connected = True
-    server._report_pause_change()
+    server.connection.connected = True
+    server.dispatcher._report_pause_change(lambda: True)
     assert [message["paused"] for message in connection.messages] == [True]
-    assert server._reported_pause is True
-    server._report_pause_change()
+    assert server.dispatcher.reported_pause is True
+    server.dispatcher._report_pause_change(lambda: True)
     assert len(connection.messages) == 1

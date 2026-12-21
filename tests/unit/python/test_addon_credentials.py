@@ -20,7 +20,7 @@ import bpy_stub
 bpy = bpy_stub.install()
 
 config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
-server_module = importlib.import_module("blender.addon.dsh_blender_bridge.server")
+context_module = importlib.import_module("blender.addon.dsh_blender_bridge.commands.context")
 operators = importlib.import_module("blender.addon.dsh_blender_bridge.ui.operators")
 
 CRED_ATTRS = (
@@ -62,7 +62,7 @@ def _clear_env(monkeypatch):
 
 
 def _server():
-    return server_module.DSHBlenderBridgeServer()
+    return context_module.CommandContext()
 
 
 def test_a_legacy_scene_credential_is_no_longer_read(monkeypatch):
@@ -70,7 +70,7 @@ def test_a_legacy_scene_credential_is_no_longer_read(monkeypatch):
     _clear_env(monkeypatch)
     bpy.context.scene.dshbb_hyper3d_api_key = "legacy-value-from-old-blend"
     try:
-        assert _server()._get_hyper3d_api_key() == ""
+        assert _server().hyper3d_api_key() == ""
     finally:
         del bpy.context.scene.dshbb_hyper3d_api_key
 
@@ -79,13 +79,13 @@ def test_preferences_are_the_single_owner_and_env_stays_the_fallback(monkeypatch
     prefs = _prefs(monkeypatch, hyper3d_api_key="prefs-key")
     _clear_env(monkeypatch)
     server = _server()
-    assert server._get_hyper3d_api_key() == "prefs-key"
+    assert server.hyper3d_api_key() == "prefs-key"
 
     monkeypatch.setenv("DSHBB_SKETCHFAB_API_KEY", "env-key")
-    assert server._get_sketchfab_api_key() == "env-key"
+    assert server.sketchfab_api_key() == "env-key"
 
     monkeypatch.setenv("BLENDERMCP_POLYPIZZA_API_KEY", "legacy-env-key")
-    assert server._get_polypizza_api_key() == "legacy-env-key"
+    assert server.polypizza_api_key() == "legacy-env-key"
 
     assert prefs.hyper3d_api_key == "prefs-key"
 
@@ -100,7 +100,7 @@ def test_free_trial_overrides_the_session_without_overwriting_the_saved_key(monk
     try:
         assert operator.execute(context) == {"FINISHED"}
         assert prefs.hyper3d_api_key == "saved-private-key"
-        assert _server()._get_hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
+        assert _server().hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
         assert bpy.context.scene.dshbb_hyper3d_mode == "MAIN_SITE"
         assert not hasattr(bpy.context.scene, "dshbb_hyper3d_api_key")
         assert any("session only" in str(message) for _level, message in reports)
@@ -109,7 +109,7 @@ def test_free_trial_overrides_the_session_without_overwriting_the_saved_key(monk
         if hasattr(bpy.context.scene, "dshbb_hyper3d_mode"):
             del bpy.context.scene.dshbb_hyper3d_mode
 
-    assert _server()._get_hyper3d_api_key() == "saved-private-key"
+    assert _server().hyper3d_api_key() == "saved-private-key"
 
 
 def test_free_trial_persists_into_empty_preferences(monkeypatch):
@@ -121,9 +121,9 @@ def test_free_trial_persists_into_empty_preferences(monkeypatch):
     try:
         operator.execute(context)
         assert prefs.hyper3d_api_key == config.RODIN_FREE_TRIAL_KEY
-        assert _server()._get_hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
+        assert _server().hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
         config.clear_session_credentials()
-        assert _server()._get_hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
+        assert _server().hyper3d_api_key() == config.RODIN_FREE_TRIAL_KEY
     finally:
         config.clear_session_credentials()
         if hasattr(bpy.context.scene, "dshbb_hyper3d_mode"):
@@ -134,11 +134,11 @@ def test_hunyuan_url_keeps_its_default_and_env_fallback(monkeypatch):
     _prefs(monkeypatch)
     _clear_env(monkeypatch)
     server = _server()
-    assert server._get_hunyuan3d_api_url() == "http://localhost:8081"
+    assert server.hunyuan3d_api_url() == "http://localhost:8081"
 
     monkeypatch.setenv("DSHBB_HUNYUAN3D_API_URL", "http://127.0.0.1:9100")
-    assert server._get_hunyuan3d_api_url() == "http://127.0.0.1:9100"
+    assert server.hunyuan3d_api_url() == "http://127.0.0.1:9100"
 
     monkeypatch.delenv("DSHBB_HUNYUAN3D_API_URL")
     monkeypatch.setenv("BLENDERMCP_HUNYUAN3D_API_URL", "http://127.0.0.1:9200")
-    assert server._get_hunyuan3d_api_url() == "http://127.0.0.1:9200"
+    assert server.hunyuan3d_api_url() == "http://127.0.0.1:9200"

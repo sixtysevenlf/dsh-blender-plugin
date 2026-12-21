@@ -6,7 +6,7 @@ from .commands.selection import on_selection_mode_update
 from .config import register_auto_start, unregister_auto_start
 from .recorders.activity import unregister_activity_handlers
 from .ui.lists import DSHBB_SelectionItem, DSHBB_UL_ObjectList, dshbb_ui_list_timer, on_show_collection_list_update, on_show_selection_list_update
-from .ui.operators import DSHBB_OT_InstallVirtualDisplayDeps, DSHBB_OT_ListRowsDec, DSHBB_OT_ListRowsInc, DSHBB_OT_SendCollectionToDSH, DSHBB_OT_SendSelectionToDSH, DSHBB_OT_SetFreeTrialHyper3DAPIKey, DSHBB_OT_StartServer, DSHBB_OT_StopServer, DSHBB_OT_ToggleAIPause, DSHBB_OT_TogglePresence, DSHBB_OT_UseSelectionCollection
+from .ui.operators import DSHBB_OT_ConfirmGatewayPortFollow, DSHBB_OT_InstallVirtualDisplayDeps, DSHBB_OT_ListRowsDec, DSHBB_OT_ListRowsInc, DSHBB_OT_RejectGatewayPortFollow, DSHBB_OT_SelectGatewayHost, DSHBB_OT_SendCollectionToDSH, DSHBB_OT_SendSelectionToDSH, DSHBB_OT_SetFreeTrialHyper3DAPIKey, DSHBB_OT_SetGatewayPort, DSHBB_OT_StartServer, DSHBB_OT_StopServer, DSHBB_OT_ToggleAIPause, DSHBB_OT_TogglePresence, DSHBB_OT_UseSelectionCollection
 from .ui.panels import DSHBB_PT_EnvGen, DSHBB_PT_EnvModelAPI, DSHBB_PT_ModelGen, DSHBB_PT_Panel
 from .ui.preferences import DSHBB_AddonPreferences
 
@@ -31,12 +31,6 @@ def _register_connection_properties():
         name="Auto-Start Server",
         description="Automatically start the DSH Blender Bridge server when Blender loads",
         default=True
-    )
-
-    bpy.types.Scene.dshbb_backend_url = bpy.props.StringProperty(
-        name="DSH Backend URL",
-        description="Gateway 地址（默认 http://127.0.0.1:39877；留空用默认 / 环境变量 DSH_BLENDER_BACKEND_URL）",
-        default=""
     )
 
     bpy.types.Scene.dshbb_collection_target = bpy.props.PointerProperty(
@@ -202,6 +196,10 @@ def _register_classes():
     bpy.utils.register_class(DSHBB_OT_UseSelectionCollection)
     bpy.utils.register_class(DSHBB_OT_StopServer)
     bpy.utils.register_class(DSHBB_OT_InstallVirtualDisplayDeps)
+    bpy.utils.register_class(DSHBB_OT_SelectGatewayHost)
+    bpy.utils.register_class(DSHBB_OT_SetGatewayPort)
+    bpy.utils.register_class(DSHBB_OT_ConfirmGatewayPortFollow)
+    bpy.utils.register_class(DSHBB_OT_RejectGatewayPortFollow)
     
 
 def register():
@@ -253,11 +251,14 @@ def unregister():
     bpy.utils.unregister_class(DSHBB_OT_UseSelectionCollection)
     bpy.utils.unregister_class(DSHBB_OT_StopServer)
     bpy.utils.unregister_class(DSHBB_OT_InstallVirtualDisplayDeps)
+    bpy.utils.unregister_class(DSHBB_OT_SelectGatewayHost)
+    bpy.utils.unregister_class(DSHBB_OT_SetGatewayPort)
+    bpy.utils.unregister_class(DSHBB_OT_ConfirmGatewayPortFollow)
+    bpy.utils.unregister_class(DSHBB_OT_RejectGatewayPortFollow)
     bpy.utils.unregister_class(DSHBB_AddonPreferences)
 
     del bpy.types.Scene.dshbb_server_running
     del bpy.types.Scene.dshbb_auto_start_server
-    del bpy.types.Scene.dshbb_backend_url
     del bpy.types.Scene.dshbb_collection_target
     del bpy.types.Scene.dshbb_selection_mode
     del bpy.types.Scene.dshbb_selection_items

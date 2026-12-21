@@ -10,6 +10,11 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    # DSH uses TypeScript 6 (^6.0.3); TS 7 breaks the current toolchain, so only allow 6.x updates.
+    ignore:
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
   - package-ecosystem: github-actions
     directory: '/'
     schedule:

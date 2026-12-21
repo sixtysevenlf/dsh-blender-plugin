@@ -32,6 +32,8 @@ import type { Config } from '../../config/types.js'
 export interface EngineApiDeps {
   paths: import('../../app-context.js').RuntimePaths
   kernelBootstrap: string
+  pythonInvoker: import('../../kernel/python-source.js').PythonInvoker
+  bootPayload: import('../../kernel/python-source.js').BootPayload
   config: Config
   LEDGER: string
   RESULTS_DIR: string

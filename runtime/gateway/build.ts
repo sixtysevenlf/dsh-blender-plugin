@@ -15,7 +15,7 @@ import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
-import { getHome } from '../home.js'
+import { getHome, resolveSharedHome } from '../home.js'
 import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
 import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
@@ -45,6 +45,7 @@ function createAppJobQueue(
       pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
       engineDefault: engineDefault(runtime.config),
       supervisor,
+      headlessRun: (job) => engine.headlessJob(job),
     }),
     reservedGpu: () => sessions.virtualGuiCount(),
     renderCache:
@@ -94,7 +95,12 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   // reaps only children left by a previous Gateway that used the same home.
   const supervisor = createProcessSupervisor({ homeDir: getHome() })
   const supervisorReady = supervisor.reapOrphans()
-  const vision = createVisionService({ homeDir: getHome(), config: runtime.config, supervisor })
+  const vision = createVisionService({
+    homeDir: getHome(),
+    sharedRoot: resolveSharedHome(process.env).root,
+    config: runtime.config,
+    supervisor,
+  })
   const jobStore = new JobStore({ homeDir: getHome() })
   let jobQueue: JobQueue | null = null
   const jobStart = (opts?: object): { id: string } => {
@@ -114,6 +120,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
       jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
     },
   )
+  const bootGuardStartedAt = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
   const sessions = new SessionRegistry(
     () =>
       (gatewayInstances(addonClient) || []).map((x) => ({
@@ -122,7 +129,15 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
         ready: x.ready,
         project: x.project,
       })),
-    { config: runtime.config, supervisor },
+    {
+      config: runtime.config,
+      supervisor,
+      bootGuardId: process.env.DSH_BLENDER_SWITCH_GUARD_ID,
+      bootGuardStartedAt:
+        Number.isFinite(bootGuardStartedAt) && bootGuardStartedAt > 0
+          ? bootGuardStartedAt
+          : undefined,
+    },
   )
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null

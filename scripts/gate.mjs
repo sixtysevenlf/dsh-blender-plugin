@@ -13,6 +13,9 @@
  *   npm run gate -- --list               # JSON table
  *   npm run gate -- --self-test          # in-memory self test
  *
+ * In GitHub Actions the runner appends the result table to
+ * GITHUB_STEP_SUMMARY; local runs do not write a summary.
+ *
  * Working-tree convention: the build row compares the index with the
  * worktree. Before running the gate for a change, stage it with `git add -A`
  * (do not commit); otherwise the generated files look inconsistent.
@@ -192,6 +195,19 @@ export const ROWS = [
     id: 'old-paths',
     title: 'Old path and package guard',
     commands: [['node', 'scripts/checks/old-paths.mjs', '--blocking']],
+    layer: 'static',
+    local: true,
+    runsOn: ['ubuntu', 'windows'],
+    network: false,
+    timeoutMs: 120000,
+    requires: [],
+    needs: [],
+    writes: [],
+  },
+  {
+    id: 'no-transitional-job',
+    title: 'No transitional job layer',
+    commands: [['node', 'scripts/checks/no-transitional-job.mjs', '--blocking']],
     layer: 'static',
     local: true,
     runsOn: ['ubuntu', 'windows'],
@@ -440,6 +456,32 @@ export const ROWS = [
     writes: [],
   },
   {
+    id: 'blender-native-animation',
+    title: 'Blender native animation end-to-end',
+    commands: [
+      [
+        'python',
+        '-m',
+        'pytest',
+        '-o',
+        'addopts=',
+        '-m',
+        'blender',
+        'tests/e2e/blender/test_native_e2e.py',
+        '-k',
+        'animation',
+      ],
+    ],
+    layer: 'platform',
+    local: false,
+    runsOn: ['ubuntu', 'windows'],
+    network: false,
+    timeoutMs: 900000,
+    requires: ['blender', 'venv'],
+    needs: [],
+    writes: [],
+  },
+  {
     id: 'win-helper-build',
     title: 'Build Windows helper',
     commands: [['node', 'scripts/build-win-helper.mjs']],
@@ -487,6 +529,19 @@ export const ROWS = [
     requires: [],
     needs: ['win-helper-build'],
     writes: ['vendor/win-hidden-desktop/'],
+  },
+  {
+    id: 'smoke-install',
+    title: 'Install smoke',
+    commands: [['node', 'scripts/install-smoke.mjs']],
+    layer: 'package',
+    local: true,
+    runsOn: ['ubuntu', 'windows'],
+    network: false,
+    timeoutMs: 600000,
+    requires: [],
+    needs: ['build', 'package', 'extension-build'],
+    writes: [],
   },
   {
     id: 'linux-preview',
@@ -778,7 +833,7 @@ export function resolveRequires(name, options = {}) {
     const candidates = [
       env.BLENDER_BIN,
       env.DSH_BLENDER_EXE,
-      path.join(ROOT, '.cache/blender-4.2.10/blender'),
+      path.join(ROOT, '.cache/blender-4.2.23/blender'),
     ].filter(Boolean)
     const found = candidates.find((candidate) => executable(candidate))
     return found ? { ok: true, path: found, candidates } : { ok: false, candidates }
@@ -1134,6 +1189,57 @@ function requiresStatus(name) {
   return ['venv', 'blender', 'msvc'].includes(name) ? 'passed' : 'blocked'
 }
 
+/* --------------------------------------------------------------- summary */
+
+function escapeSummaryCell(value) {
+  return String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
+}
+
+export function renderStepSummary(platform, outcomes) {
+  const counts = { passed: 0, failed: 0, blocked: 0 }
+  for (const outcome of outcomes) counts[outcome.status] += 1
+  const rows = outcomes.map((outcome) => {
+    const check = outcome.id + ' — ' + outcome.title
+    return (
+      '| ' +
+      escapeSummaryCell(check) +
+      ' | ' +
+      outcome.status +
+      ' | ' +
+      escapeSummaryCell(outcome.detail || '') +
+      ' |'
+    )
+  })
+  return [
+    '## Gate (' + platform + ')',
+    '',
+    '| Check | Status | Detail |',
+    '| --- | --- | --- |',
+    ...rows,
+    '',
+    '**Result:** ' +
+      counts.passed +
+      ' passed, ' +
+      counts.failed +
+      ' failed, ' +
+      counts.blocked +
+      ' blocked',
+    '',
+  ].join('\n')
+}
+
+export function writeStepSummary(markdown, target = process.env.GITHUB_STEP_SUMMARY) {
+  if (!target) return
+  try {
+    fs.appendFileSync(target, markdown, 'utf8')
+  } catch (error) {
+    console.error(
+      'gate: failed to write step summary: ' +
+        String(error && error.message ? error.message : error),
+    )
+  }
+}
+
 /* ------------------------------------------------------------------ main */
 
 async function main() {
@@ -1169,6 +1275,7 @@ async function main() {
     ROWS,
   )
   const statuses = new Map()
+  const outcomes = []
   let failed = false
   for (const id of order) {
     if (failed) break
@@ -1178,7 +1285,9 @@ async function main() {
     const decision = rowDecision(row, needs, PLATFORM)
     if (decision === 'blocked') {
       statuses.set(id, 'blocked')
-      console.error('BLOCKED ' + title + ' (needs ' + row.needs.join(', ') + ')')
+      const detail = 'needs ' + row.needs.join(', ')
+      outcomes.push({ id, title: row.title, status: 'blocked', detail })
+      console.error('BLOCKED ' + title + ' (' + detail + ')')
       continue
     }
     console.log('RUN ' + title)
@@ -1186,6 +1295,13 @@ async function main() {
     const result = await runRow(row)
     statuses.set(id, result.status)
     const seconds = ((Date.now() - started) / 1000).toFixed(1)
+    const detail =
+      result.status === 'passed'
+        ? seconds + 's'
+        : result.status === 'blocked'
+          ? result.detail
+          : result.detail + ' (' + seconds + 's)'
+    outcomes.push({ id, title: row.title, status: result.status, detail })
     if (result.status === 'passed') console.log('PASS ' + title + ' (' + seconds + 's)')
     else if (result.status === 'blocked') console.error('BLOCKED ' + title + ': ' + result.detail)
     else {
@@ -1204,6 +1320,7 @@ async function main() {
       values.filter((value) => value === 'blocked').length +
       ' blocked',
   )
+  writeStepSummary(renderStepSummary(PLATFORM, outcomes))
   process.exit(exit)
 }
 

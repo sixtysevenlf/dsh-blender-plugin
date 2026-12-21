@@ -43,7 +43,8 @@ function npm(args: string[]): string {
     env: npmEnv,
     encoding: 'utf8',
     shell: true,
-    timeout: 60000,
+    // Temporary watch period: npm update-notifier can hold a Windows runner past 60s.
+    timeout: 120000,
   })
 }
 
@@ -60,7 +61,7 @@ afterAll(() => {
 })
 
 describe('npm package install contract', () => {
-  it('packs the runtime, addon, docs, skills, and tests without bundled environments', () => {
+  it('packs only the allowlisted runtime, addon, skills, and vendor assets', () => {
     const outDir = path.join(tmpRoot, 'pack')
     fs.mkdirSync(outDir, { recursive: true })
     const raw = npm(['pack', '--json', '--pack-destination', outDir])
@@ -72,14 +73,38 @@ describe('npm package install contract', () => {
     expect(files).toContain('lib/runtime/gateway.js')
     expect(files).toContain('lib/runtime/catalog/index.js')
     expect(files).toContain('blender/addon/dsh_blender_bridge.zip')
+    // npm auto-includes the addon docs next to the zip; declare them explicitly so
+    // the tarball has no undeclared path.
+    expect(files).toContain('blender/addon/README.md')
+    expect(files).toContain('blender/addon/LICENSE')
+    expect(files.filter((f: string) => f.startsWith('blender/addon/')).sort()).toEqual([
+      'blender/addon/LICENSE',
+      'blender/addon/README.md',
+      'blender/addon/dsh_blender_bridge.zip',
+    ])
     expect(files.filter((f: string) => f.endsWith('.zip'))).toEqual([
       'blender/addon/dsh_blender_bridge.zip',
     ])
-    expect(files).toContain('blender/addon/dsh_blender_bridge/__init__.py')
     expect(files).toContain('package.json')
+    expect(files).toContain('lib/client.js')
+    expect(files).toContain('lib/client.js.map')
+    expect(files).toContain('runtime/vision/worker/main.py')
+    expect(files).toContain('runtime/vision/requirements.lock')
+    expect(files).toContain('runtime/vision/assets/GPU-DIY.md')
+    // vendor/ is gitignored and staged only by the Windows helper build; assert it
+    // when present, and keep the allowlist assertion in addon-pack.test.ts.
+    if (fs.existsSync(pkgPath('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe'))) {
+      expect(files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
+      expect(files).toContain('vendor/win-hidden-desktop/build.json')
+    }
     expect(files.some((f: string) => f.startsWith('skills/'))).toBe(true)
-    expect(files.some((f: string) => f.startsWith('docs/'))).toBe(true)
-    expect(files.some((f: string) => f.startsWith('tests/'))).toBe(true)
+    expect(files.some((f: string) => f.startsWith('docs/'))).toBe(false)
+    expect(files.some((f: string) => f.startsWith('tests/'))).toBe(false)
+    expect(files.some((f: string) => f.startsWith('src/'))).toBe(false)
+    expect(files.some((f: string) => f.startsWith('contracts/'))).toBe(false)
+    expect(files.some((f: string) => f.startsWith('lib/surfaces/web/'))).toBe(false)
+    expect(files.some((f: string) => f.includes('client.next'))).toBe(false)
+    expect(files.some((f: string) => f.endsWith('.tsbuildinfo'))).toBe(false)
     expect(files.some((f: string) => f.includes('ext/venv'))).toBe(false)
     expect(files.some((f: string) => f.includes('node_modules'))).toBe(false)
     expect(files.some((f: string) => f.includes('pkg.tgz'))).toBe(false)
@@ -92,7 +117,7 @@ describe('npm package install contract', () => {
     expect(files.some((f: string) => f.startsWith('runtime/') && f.endsWith('.py'))).toBe(true)
     expect(meta.size).toBeLessThan(10 * 1024 * 1024)
     expect(meta.entryCount).toBeGreaterThan(200)
-  }, 60000)
+  }, 120000)
 
   it('installs the tarball offline and exposes a syntax-valid entry point', () => {
     const outDir = path.join(tmpRoot, 'install-pack')
@@ -126,40 +151,16 @@ describe('npm package install contract', () => {
     expect(fs.existsSync(path.join(installed, 'blender', 'addon', 'dsh_blender_bridge.zip'))).toBe(
       true,
     )
-    expect(
-      fs.existsSync(path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', '__init__.py')),
-    ).toBe(true)
-    expect(
-      fs.existsSync(
-        path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'blender_manifest.toml'),
-      ),
-    ).toBe(true)
     expect(fs.existsSync(path.join(installed, 'skills', 'blender-modeling', 'SKILL.md'))).toBe(true)
 
     execFileSync(process.execPath, ['--check', path.join(installed, 'lib', 'index.js')], {
       encoding: 'utf8',
     })
 
-    const addonInit = fs.readFileSync(
-      path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', '__init__.py'),
-      'utf8',
-    )
-    const addonProtocol = fs.readFileSync(
-      path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'gateway_schema.py'),
-      'utf8',
-    )
-    expect(addonProtocol).toContain('ADDON_PROTOCOL_VERSION = 13')
-    expect(addonInit).not.toContain('bl_info = {')
-    expect(
-      fs.readFileSync(
-        path.join(installed, 'blender', 'addon', 'dsh_blender_bridge', 'blender_manifest.toml'),
-        'utf8',
-      ),
-    ).toContain('version = "2.1.1"')
     const addonDir = path.join(installed, 'blender', 'addon')
     expect(fs.readdirSync(addonDir).filter((f) => f.endsWith('.py'))).toEqual([])
     expect(fs.statSync(path.join(addonDir, 'dsh_blender_bridge.zip')).size).toBeGreaterThan(100000)
-  }, 120000)
+  }, 180000)
 
   it('keeps the old-addon removal path documented', () => {
     const migrations = fs.readFileSync(pkgPath('MIGRATIONS.md'), 'utf8')

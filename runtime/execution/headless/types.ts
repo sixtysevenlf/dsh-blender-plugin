@@ -1,4 +1,5 @@
 import type { RuntimePaths } from '../../app-context.js'
+import type { AvailabilityFailure } from '../../core/availability.js'
 import type { ChildProcess } from 'node:child_process'
 import type { StageRecord } from '../../core/progress.js'
 import type { StagingInfo } from '../../staging.js'
@@ -8,10 +9,38 @@ export interface HeadlessOpts {
   [k: string]: unknown
 }
 
+/** Structural queued-job view: keeps runtime/execution free of runtime/services imports. */
+export interface HeadlessJobRecord {
+  id: string
+  kind: string
+  params: Record<string, unknown>
+}
+
+export interface HeadlessJobResult {
+  exitCode: number | null
+  signal: string | null
+  stdout: string
+  stderr: string
+  artifacts?: string[]
+  parsed?: unknown
+  error?: AvailabilityFailure
+}
+
+export interface HeadlessJobHandle {
+  pid: number | null
+  done: Promise<HeadlessJobResult>
+  cancel: () => Promise<void>
+}
+
 export interface HeadlessJobStore {
   newId(): string
   put(record: object): void
   applyTransition(id: string, to: 'completed' | 'failed', meta: object): unknown
+}
+
+export interface SpawnedHandle {
+  pid: number | null
+  cancel: () => Promise<void>
 }
 
 export interface SpawnResult {
@@ -21,6 +50,7 @@ export interface SpawnResult {
   signal: NodeJS.Signals | null
   spawnErr: Error | null
   timedOut: boolean
+  canceled?: boolean
 }
 
 export interface HeadlessRunRec extends StageRecord {
@@ -44,7 +74,6 @@ export interface HeadlessDeps {
     obj: unknown,
     runId?: string,
   ) => { path: string | null; bytes: number; error?: string }
-  jobStart: (opts?: Record<string, unknown>) => Record<string, unknown> & { id: string }
   ledgerAppend: (rec: Record<string, unknown>) => void
   metrics: { headlessRuns: number; lastHeadlessMs?: number | null; [k: string]: unknown }
   pyImportExpr: (addr: string) => string

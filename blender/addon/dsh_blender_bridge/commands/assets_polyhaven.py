@@ -2,7 +2,6 @@
 
 import bpy
 
-from .polyhaven import PolyHavenImportMixin
 from ..integrations.polyhaven_client import (
     POLYHAVEN_SEARCH_LIMIT,
     POLYHAVEN_SEARCH_MAX_LIMIT,
@@ -122,91 +121,90 @@ def _rank_assets(assets, query, asset_type):
     return [slug for slug in ranked if slug in assets], None, None
 
 
-class PolyHavenCommands(PolyHavenImportMixin):
-    def get_polyhaven_status(self):
-        """Get the current status of PolyHaven integration"""
-        enabled = bpy.context.scene.dshbb_use_polyhaven
-        if enabled:
-            return {"enabled": True, "message": "PolyHaven integration is enabled and ready to use."}
-        else:
+def get_polyhaven_status(ctx):
+    """Get the current status of PolyHaven integration"""
+    enabled = bpy.context.scene.dshbb_use_polyhaven
+    if enabled:
+        return {"enabled": True, "message": "PolyHaven integration is enabled and ready to use."}
+    else:
+        return {
+            "enabled": False,
+            "message": """PolyHaven integration is currently disabled. To enable it:
+                        1. In the 3D Viewport, find the DSH Blender Bridge panel in the sidebar (press N if hidden)
+                        2. Check the 'Use assets from Poly Haven' checkbox
+                        3. Restart the DSH Blender Bridge connection"""
+        }
+
+def get_polyhaven_categories(ctx, asset_type):
+    """Get the category taxonomy and attribute schema for an asset type."""
+    try:
+        if asset_type not in ["hdris", "textures", "models", "all"]:
+            return {"error": f"Invalid asset type: {asset_type}. Must be one of: hdris, textures, models, all"}
+
+        if asset_type == "all":
+            # Three full trees at once is 30KB of paths, so this one is cut
+            # to the top two levels. Filtering is inclusive, so those still
+            # select everything beneath them.
             return {
-                "enabled": False,
-                "message": """PolyHaven integration is currently disabled. To enable it:
-                            1. In the 3D Viewport, find the DSH Blender Bridge panel in the sidebar (press N if hidden)
-                            2. Check the 'Use assets from Poly Haven' checkbox
-                            3. Restart the DSH Blender Bridge connection"""
+                "taxonomy": [
+                    _polyhaven_taxonomy(one, depth=POLYHAVEN_TAXONOMY_DEPTH_ALL)
+                    for one in ("hdris", "textures", "models")
+                ],
+                "truncated": True,
             }
 
-    def get_polyhaven_categories(self, asset_type):
-        """Get the category taxonomy and attribute schema for an asset type."""
+        return {"taxonomy": [_polyhaven_taxonomy(asset_type)], "truncated": False}
+    except Exception as e:
+        return {"error": str(e)}
+
+def search_polyhaven_assets(ctx, asset_type=None, category=None, attributes=None,
+                            query=None, limit=None, min_size_m=None):
+    """Search for assets from Polyhaven with optional filtering"""
+    try:
+        params, error = _search_params(asset_type, category, attributes)
+        if error:
+            return error
+
+        limit = _search_limit(limit)
+
         try:
-            if asset_type not in ["hdris", "textures", "models", "all"]:
-                return {"error": f"Invalid asset type: {asset_type}. Must be one of: hdris, textures, models, all"}
+            assets = _polyhaven_api_get("assets", params=params, cache=True)
+        except PolyHavenAPIError as e:
+            if e.status == 400:
+                # The category and attribute filters answer an unrecognised
+                # value with 400 precisely so it is not a silent empty page.
+                return {"error": "Poly Haven did not recognise that category or attribute "
+                                 "filter. Call get_polyhaven_categories for the values each "
+                                 "asset type accepts."}
+            raise
 
-            if asset_type == "all":
-                # Three full trees at once is 30KB of paths, so this one is cut
-                # to the top two levels. Filtering is inclusive, so those still
-                # select everything beneath them.
-                return {
-                    "taxonomy": [
-                        _polyhaven_taxonomy(one, depth=POLYHAVEN_TAXONOMY_DEPTH_ALL)
-                        for one in ("hdris", "textures", "models")
-                    ],
-                    "truncated": True,
-                }
+        assets, note, error = _filter_min_size(assets, min_size_m)
+        if error:
+            return error
+        assert assets is not None
 
-            return {"taxonomy": [_polyhaven_taxonomy(asset_type)], "truncated": False}
-        except Exception as e:
-            return {"error": str(e)}
+        # Trimmed and lower-cased so equivalent queries share a cache entry,
+        # both here and at Poly Haven's edge.
+        query = (query or "").strip().lower()
 
-    def search_polyhaven_assets(self, asset_type=None, category=None, attributes=None,
-                                query=None, limit=None, min_size_m=None):
-        """Search for assets from Polyhaven with optional filtering"""
-        try:
-            params, error = _search_params(asset_type, category, attributes)
-            if error:
-                return error
+        ordered, rank_note, error = _rank_assets(assets, query, asset_type)
+        if error:
+            return error
+        if rank_note is not None:
+            note = rank_note
+        assert ordered is not None
 
-            limit = _search_limit(limit)
+        selected = ordered[:limit]
 
-            try:
-                assets = _polyhaven_api_get("assets", params=params, cache=True)
-            except PolyHavenAPIError as e:
-                if e.status == 400:
-                    # The category and attribute filters answer an unrecognised
-                    # value with 400 precisely so it is not a silent empty page.
-                    return {"error": "Poly Haven did not recognise that category or attribute "
-                                     "filter. Call get_polyhaven_categories for the values each "
-                                     "asset type accepts."}
-                raise
-
-            assets, note, error = _filter_min_size(assets, min_size_m)
-            if error:
-                return error
-            assert assets is not None
-
-            # Trimmed and lower-cased so equivalent queries share a cache entry,
-            # both here and at Poly Haven's edge.
-            query = (query or "").strip().lower()
-
-            ordered, rank_note, error = _rank_assets(assets, query, asset_type)
-            if error:
-                return error
-            if rank_note is not None:
-                note = rank_note
-            assert ordered is not None
-
-            selected = ordered[:limit]
-
-            return {
-                "assets": [_polyhaven_summarize_asset(slug, assets[slug]) for slug in selected],
-                # Everything matching every filter, so the count and the page it
-                # heads describe the same population.
-                "total_count": len(ordered),
-                "returned_count": len(selected),
-                "query": query or None,
-                "note": note,
-            }
-        except Exception as e:
-            return {"error": str(e)}
+        return {
+            "assets": [_polyhaven_summarize_asset(slug, assets[slug]) for slug in selected],
+            # Everything matching every filter, so the count and the page it
+            # heads describe the same population.
+            "total_count": len(ordered),
+            "returned_count": len(selected),
+            "query": query or None,
+            "note": note,
+        }
+    except Exception as e:
+        return {"error": str(e)}
 

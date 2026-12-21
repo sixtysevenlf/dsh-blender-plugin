@@ -10,7 +10,7 @@ import bpy_stub
 
 bpy_stub.install()
 
-settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.settings_apply")
+settings_apply = importlib.import_module("blender.addon.dsh_blender_bridge.session.settings")
 
 
 def _corpus():

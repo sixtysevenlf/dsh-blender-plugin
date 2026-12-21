@@ -15,6 +15,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +23,15 @@ import { LAYERS } from './checks/test-layers.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG = path.resolve(HERE, '..')
+const RUN_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-test-run-'))
+for (const key of ['TEMP', 'TMP', 'TMPDIR']) process.env[key] = RUN_TEMP
+process.on('exit', () => {
+  try {
+    fs.rmSync(RUN_TEMP, { recursive: true, force: true })
+  } catch {
+    /* best effort */
+  }
+})
 const rawArgs = process.argv.slice(2)
 const mode = (rawArgs[0] || 'all').toLowerCase()
 const separator = rawArgs.indexOf('--')
@@ -75,7 +85,13 @@ function runJs() {
     args.push(...LAYERS.unit.vitest)
     LAYERS.unit.vitestExclude.forEach((pattern) => args.push('--exclude', pattern))
   }
-  if (mode === 'integration') args.push(...LAYERS.integration.vitest)
+  if (mode === 'integration') {
+    // The port-conflict contract asserts a 3s wall-clock budget; oversubscribed
+    // workers on a small machine add enough CPU contention to miss it. Cap the
+    // pool instead of relaxing the assertion.
+    args.push('--maxWorkers=4')
+    args.push(...LAYERS.integration.vitest)
+  }
   if (mode === 'contract') args.push(...LAYERS.contract.vitest)
   args.push(...filters)
   run(process.execPath, args, 'Vitest (' + (mode === 'all' ? 'unit + integration' : mode) + ')')

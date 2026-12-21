@@ -1,6 +1,5 @@
-// Headless run stages: job hand-off, process result collection, ledger
-// completion and receipt assembly. Extracted verbatim from createHeadlessRun().headless()
-// with behavior frozen; index.ts only sequences these stages.
+// Headless run stages: process result collection, ledger completion and receipt
+// assembly. Extracted from createHeadlessRun().headless(); index.ts only sequences these stages.
 import { winToWsl } from '../../config/platform.js'
 import { PLUGIN_VERSION, pathAudit, sceneHygieneAudit } from '../../core/evidence.js'
 import { buildChildEnv } from './child-env.js'
@@ -8,8 +7,7 @@ import { buildHeadlessScript } from './script.js'
 import { createHeadlessLogStreams } from './process.js'
 import { prepareHeadlessOptions } from './options/index.js'
 import { createRunState } from './run-state.js'
-import { closeHeadlessLogStreams, executeHeadless } from './execute.js'
-import { isJobMode, jobModeReceipt } from './job-mode.js'
+import { executeHeadless } from './execute.js'
 import { writeFallbackLogs } from './logs.js'
 import { buildHeadlessReceipt } from './receipt.js'
 import {
@@ -100,31 +98,6 @@ export interface HeadlessOutcome {
   built: BuiltHeadlessScript
 }
 
-export interface JobModeInput {
-  opts: HeadlessOpts
-  p: PreparedHeadless
-  t0: number
-  logStreams: HeadlessLogStreams
-  jobStore: HeadlessDeps['jobStore']
-  jobStart: HeadlessDeps['jobStart']
-}
-
-/** Long-task hand-off: delete the fake running record and return the job receipt (null when synchronous). */
-export async function headlessJobReceipt(
-  input: JobModeInput,
-): Promise<Record<string, unknown> | null> {
-  const { opts, p, t0, logStreams, jobStart } = input
-  if (!isJobMode(opts, p)) return null
-  try {
-    const j = jobStart(
-      Object.assign({}, opts, { timeoutMs: Math.max(p.timeoutMs, 3600000), runId: p.runId }),
-    )
-    return jobModeReceipt({ opts, p, t0, job: j })
-  } finally {
-    await closeHeadlessLogStreams(logStreams)
-  }
-}
-
 export interface CollectInput {
   p: PreparedHeadless
   built: BuiltHeadlessScript
@@ -137,6 +110,7 @@ export interface CollectInput {
   metrics: HeadlessDeps['metrics']
   dumpResult: HeadlessDeps['dumpResult']
   readScriptPath: HeadlessDeps['readScriptPath']
+  onHandle?: (handle: { pid: number | null; cancel: () => Promise<void> }) => void
 }
 
 /** Spawn, parse, classify and collect artifacts — the synchronous body of the run. */
@@ -151,6 +125,7 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
     runRec,
     logStreams,
     t0,
+    onHandle: input.onHandle,
   })
   metrics.lastHeadlessMs = ms
   const parsedOut = parseHeadlessStdout(stdout)
@@ -169,11 +144,16 @@ export async function collectHeadlessOutcome(input: CollectInput): Promise<Headl
   const artifacts = collectArtifacts(p.outdirWsl, t0, opts.includeNoise)
   const gpuFailed = p.gpuManual && parsedOut.gpu && parsedOut.gpu.ok === false
   const expectEval = evaluateExpect(p.exp, stdout)
-  const runOk = !res.timedOut && res.exitCode === 0 && !gpuFailed && (!expectEval || expectEval.ok)
-  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
-  const FAIL_HINT = failureHint(failureClass)
   // ---- v0.9.3：shots 行 + 取景自诊断（主体占画面 <5% → warning）
   const shotsSummary = parsedOut.shotsRes ? summarizeShots(parsedOut.shotsRes) : null
+  const runOk =
+    !res.timedOut &&
+    res.exitCode === 0 &&
+    !gpuFailed &&
+    (!expectEval || expectEval.ok) &&
+    (!shotsSummary || shotsSummary.ok)
+  const failureClass = classifyFailure(res, !!gpuFailed, failure.lastException)
+  const FAIL_HINT = failureHint(failureClass)
   parsed = applyShotsResult(parsed, shotsSummary)
   const outJsonInfo = writeResultJson(
     parsed,

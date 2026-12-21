@@ -68,7 +68,7 @@ describe('animation session-read ops', () => {
     const report = opGateMode('animation_report', true, readOnly)
     expect(report).toEqual({ readOnly: false, sessionRead: true, needsSession: true })
     const selftest = opGateMode('animation_selftest', true, readOnly)
-    expect(selftest).toEqual({ readOnly: false, sessionRead: false, needsSession: false })
+    expect(selftest).toEqual({ readOnly: true, sessionRead: false, needsSession: false })
     const selftestLive = opGateMode('animation_selftest', false, readOnly)
     expect(selftestLive.needsSession).toBe(true)
   })
@@ -86,7 +86,7 @@ describe('animation session-read ops', () => {
     })
   })
 
-  it('omits write_scope for session-read ops only', () => {
+  it('omits write_scope for session-read and other no-grant ops', () => {
     const report = planRequestBody('animation_report', {}, { objects: ['Cube'] }, {})
     expect(report).toEqual({ op: 'animation_report', args: { objects: ['Cube'] } })
     const selftest = planRequestBody('animation_selftest', {}, {}, {})
@@ -94,7 +94,7 @@ describe('animation session-read ops', () => {
     const declared = planRequestBody('animation_report', { write_scope: 'collection:rig' }, {}, {})
     expect(declared.write_scope).toBeUndefined()
     const custom = planRequestBody('audit_mesh', { write_scope: 'collection:mesh' }, {}, {})
-    expect(custom.write_scope).toBe('collection:mesh')
+    expect(custom.write_scope).toBeUndefined()
   })
 
   it('passes the session-read gate without a write grant and refuses a foreign session', () => {

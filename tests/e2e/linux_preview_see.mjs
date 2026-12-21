@@ -47,20 +47,67 @@ const tempDir = path.join(workDir, 'tmp')
 const checks = []
 const record = (name, ok, detail) => {
   checks.push({ name, ok: !!ok, detail: detail || '' })
+  if (!ok) process.exitCode = 1
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''))
 }
 
+const CLOSE_TIMEOUT_MS = 15000
+/** Wait for a cleanup/stop promise and return its value, recording a timeout/failure. */
+async function boundedResult(name, task, timeoutMs) {
+  let timer
+  try {
+    const outcome = await Promise.race([
+      Promise.resolve(task).then((value) => ({ kind: 'value', value })),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs)
+      }),
+    ])
+    if (outcome.kind === 'timeout') {
+      record(name, false, 'timed out after ' + String(timeoutMs) + 'ms')
+      return { ok: false, value: undefined }
+    }
+    return { ok: true, value: outcome.value }
+  } catch (error) {
+    record(name, false, String(error && error.message ? error.message : error))
+    return { ok: false, value: undefined }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+/** Wait for a cleanup promise, record a timeout, and never hang the E2E. */
+async function bounded(name, task, timeoutMs) {
+  let timer
+  try {
+    const result = await Promise.race([
+      Promise.resolve(task).then(() => 'done'),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs)
+      }),
+    ])
+    if (result === 'timeout') {
+      record(name, false, 'timed out after ' + String(timeoutMs) + 'ms')
+      return false
+    }
+    return true
+  } catch (error) {
+    record(name, false, String(error && error.message ? error.message : error))
+    return false
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 if (process.platform !== 'linux') {
-  console.log('SKIP Linux preview see E2E: Linux only')
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: Linux only (platform=' + process.platform + ')')
+  process.exit(1)
 }
 if (!existsSync(exe)) {
-  console.log('SKIP Linux preview see E2E: no Blender executable at ' + exe)
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: no Blender executable at ' + exe)
+  process.exit(1)
 }
 if (!existsSync(zip)) {
-  console.log('SKIP Linux preview see E2E: add-on zip missing (run npm run build:extension)')
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: add-on zip missing (run npm run build:extension)')
+  process.exit(1)
 }
 
 rmSync(workDir, { recursive: true, force: true })
@@ -244,14 +291,14 @@ record(
   extensionDir,
 )
 if (!existsSync(path.join(extensionDir, '__init__.py'))) {
-  console.log('SKIP Linux preview see E2E: add-on install did not produce ' + extensionDir)
-  process.exit(0)
+  console.log('FAIL Linux preview see E2E: add-on install did not produce ' + extensionDir)
+  process.exit(1)
 }
 runBlender([
   '--background',
   '--factory-startup',
   '--python-expr',
-  'import addon_utils, bpy; addon_utils.enable("bl_ext.user_default.dsh_blender_bridge", default_set=True, persistent=True); bpy.ops.wm.save_userpref()',
+  'import addon_utils, bpy; addon_utils.modules(refresh=True); assert addon_utils.enable("bl_ext.user_default.dsh_blender_bridge", default_set=True, persistent=True) is not None, "add-on enable failed"; bpy.ops.wm.save_userpref()',
 ])
 record(
   'persisted the enabled add-on in throw-away user preferences',
@@ -275,6 +322,7 @@ const CFG = createRuntimeEnv().config
 const { buildGatewayApp } = await import('../../lib/runtime/gateway/build.js')
 const { ensureHomeLayout } = await import('../../lib/runtime/home.js')
 const { executeSee } = await import('../../lib/tools/see/execute.js')
+const { gatewayBindingFor } = await import('../../lib/host/supervisor-wiring.js')
 
 record(
   'the Gateway port follows DSH_BLENDER_GATEWAY_PORT',
@@ -326,14 +374,20 @@ const caller = {
   displayName: 'E2E-Linux',
 }
 let session = null
+let binding = null
 let stopped = false
+let capability = null
+let renderer = ''
+let vendor = ''
+let image = null
+let stats = null
 const startedAt = Date.now()
 try {
   const startResult = await app.start()
   if (!startResult.ok) throw new Error(JSON.stringify(startResult.error))
   record('Gateway listens on the chosen loopback port', true, '127.0.0.1:' + String(port))
   const registry = app.sessionRegistry
-  const capability = registry.display()
+  capability = registry.display()
   record(
     'the Linux preview capability is ready with the feature explicitly on',
     capability.ready === true && capability.preview === true,
@@ -383,9 +437,15 @@ try {
     const line = stdout.split(/\n/).find((item) => item.startsWith(name + '='))
     return line ? line.slice(name.length + 1) : ''
   }
-  const renderer = field('DSH_RENDERER')
+  renderer = field('DSH_RENDERER')
+  vendor = field('DSH_VENDOR')
   const softwareGl = /llvmpipe|softpipe|swrast|software/i.test(renderer)
-  record('Blender runs as a real GUI process (not background)', field('DSH_BG') === 'False', stdout)
+  console.log('DSH_DIAG act=' + JSON.stringify(out))
+  record(
+    'Blender runs as a real GUI process (not background)',
+    field('DSH_BG') === 'False',
+    stdout || String(out.error || out.marker_missing || ''),
+  )
   if (capability.hardware_gl) {
     record(
       'the hardware GL capability reports a real GPU renderer',
@@ -401,15 +461,19 @@ try {
   }
 
   const pngs = []
-  const see = await executeSee(seeContext(pngs), port, { aspect: '16:9', max_size: 1024 }, session)
+  binding = gatewayBindingFor(port)
+  const see = await executeSee(
+    seeContext(pngs),
+    binding,
+    { aspect: '16:9', max_size: 1024 },
+    session,
+  )
   // Temporary failure diagnostics: the Gateway ownership and the last backend
   // failure explain whether a failed see is transport or view-path related.
   const healthDiag = await fetch('http://127.0.0.1:' + String(port) + '/health')
     .then((r) => r.json())
     .catch((e) => ({ error: String(e) }))
-  const { getLastBackendFailure } = await import('../../lib/host/backend/index.js')
   console.log('DSH_DIAG health.gateway=' + JSON.stringify(healthDiag.gateway))
-  console.log('DSH_DIAG lastBackendFailure=' + JSON.stringify(getLastBackendFailure()))
   record(
     'blender_see returned a GUI PNG through the Gateway',
     pngs.length === 1 && pngs[0].length > 1000 && !!see.image,
@@ -419,8 +483,8 @@ try {
       String(see.text || '').slice(0, 160),
   )
   if (pngs.length !== 1) throw new Error('blender_see returned no PNG')
-  const image = decodePng(pngs[0])
-  const stats = pixelStats(image)
+  image = decodePng(pngs[0])
+  stats = pixelStats(image)
   record(
     'the PNG is a valid decoded frame with a sensible size',
     image.width >= 500 && image.height >= 300,
@@ -437,11 +501,22 @@ try {
     JSON.stringify({ distinct: stats.distinct_approx, min: stats.min, max: stats.max }),
   )
 
-  stopped = true
-  const stop = await registry.stop(caller, String(session.id))
+  const stopOutcome = await boundedResult(
+    'session stop completed',
+    registry.stop(caller, String(session.id)),
+    30000,
+  )
+  const stop = stopOutcome.ok ? stopOutcome.value : { ok: false }
+  if (stopOutcome.ok && stop && stop.ok === true) stopped = true
+  else process.exitCode = 1
   record(
     'stop removes the session',
-    stop.ok === true && stop.stopped === true && registry.getSession(String(session.id)) === null,
+    !!(
+      stop &&
+      stop.ok === true &&
+      stop.stopped === true &&
+      registry.getSession(String(session.id)) === null
+    ),
     JSON.stringify(stop),
   )
   const pidGone = await waitFor(() => !processAlive(display.pid), 15000)
@@ -459,7 +534,7 @@ try {
   const pngsAfter = []
   const after = await executeSee(
     seeContext(pngsAfter),
-    port,
+    binding,
     { aspect: '16:9', max_size: 1024 },
     session,
   )
@@ -475,7 +550,51 @@ try {
     afterCount <= before,
     'before=' + String(before) + ' after=' + String(afterCount),
   )
-
+} catch (error) {
+  record(
+    'the E2E completed without an unexpected error',
+    false,
+    String(error && error.message ? error.message : error),
+  )
+  process.exitCode = 1
+} finally {
+  if (session && !stopped) {
+    const cleaned = await bounded(
+      'session/display cleanup completed',
+      app.sessionRegistry.stop(caller, String(session.id)),
+      30000,
+    )
+    if (cleaned) stopped = true
+    else process.exitCode = 1
+  }
+  // Record leftovers even when the happy path threw before its own checks.
+  const display = session && session.display ? session.display : null
+  if (display && Number(display.pid) > 0) {
+    record(
+      'no Blender process is left after shutdown',
+      !processAlive(display.pid),
+      String(display.pid),
+    )
+  }
+  if (display && display.display) {
+    record(
+      'no Xvfb process is left after shutdown',
+      pgrep('Xvfb ' + String(display.display)).length === 0,
+      String(display.display),
+    )
+  }
+  const closed = await bounded('app.close() completed', app.close(), CLOSE_TIMEOUT_MS)
+  if (!closed) process.exitCode = 1
+  // executeSee() uses the host binding, whose health watchdog is a live timer.
+  // app.close() only owns the runtime app; stop this binding's supervisor too.
+  const hostStopped = await bounded(
+    'host supervisor stopped',
+    binding ? binding.supervisor.stop() : Promise.resolve(),
+    CLOSE_TIMEOUT_MS,
+  )
+  if (!hostStopped) process.exitCode = 1
+  // A failed shutdown must be visible to CI; a successful run exits naturally.
+  if (checks.some((c) => !c.ok)) process.exitCode = 1
   const elapsedMs = Date.now() - startedAt
   console.log(
     'Linux preview see E2E: ' +
@@ -495,15 +614,19 @@ try {
           generatedAt: new Date().toISOString(),
           platform: process.platform,
           blender: exe,
-          capability: {
-            hardware_gl: capability.hardware_gl,
-            missing: capability.missing,
-            preview: capability.preview,
-          },
+          capability: capability
+            ? {
+                hardware_gl: capability.hardware_gl,
+                missing: capability.missing,
+                preview: capability.preview,
+              }
+            : null,
           renderer,
-          vendor: field('DSH_VENDOR'),
+          vendor,
           session,
-          image: { width: image.width, height: image.height, channels: image.channels },
+          image: image
+            ? { width: image.width, height: image.height, channels: image.channels }
+            : null,
           stats,
           checks,
           elapsedMs,
@@ -513,21 +636,5 @@ try {
       ) + '\n',
     )
   }
-  if (checks.some((c) => !c.ok)) process.exitCode = 1
-} catch (error) {
-  record(
-    'the E2E completed without an unexpected error',
-    false,
-    String(error && error.message ? error.message : error),
-  )
-  if (session) {
-    try {
-      if (!stopped) await app.sessionRegistry.stop(caller, String(session.id))
-    } catch (e) {
-      /* best effort */
-    }
-  }
-  process.exitCode = 1
-} finally {
-  app.close()
+  if (process.exitCode) process.exit(process.exitCode)
 }

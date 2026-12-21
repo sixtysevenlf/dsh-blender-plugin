@@ -2,7 +2,7 @@
 import type { HomeResolution, HomeUnwritable } from '../home.js'
 
 export interface ConfigLayer {
-  id: 'package' | 'legacy-home' | 'home' | 'file' | 'plugin' | string
+  id: 'package' | 'home' | 'file' | 'plugin' | string
   path: string | null
   label: string
   cfg: Record<string, unknown>

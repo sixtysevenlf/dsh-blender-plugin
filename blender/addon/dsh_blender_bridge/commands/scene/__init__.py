@@ -1,8 +1,6 @@
-""" Scene commands: world-state snapshot and scene export. """
+""" Scene command functions (handler(ctx, **params)). """
 
-from .export import SceneExportMixin as SceneExportMixin
-from .world import WorldSnapshotCommands
+from .export import export_scene
+from .world import get_world_state_snapshot
 
-
-class SceneCommands(WorldSnapshotCommands):
-    """World snapshot + export surface composed into the bridge server."""
+__all__ = ["export_scene", "get_world_state_snapshot"]

@@ -23,7 +23,7 @@ const counts = JSON.parse(fs.readFileSync('tests/fixtures/public-contract.json',
 const GUI_ROUTES = [...MAIN_ROUTES, ...MODULE_ROUTES, ...EXT_ROUTES]
 const HOST_SIDE_FAMILIES = new Set(['ext', 'render_guard', 'vision'])
 const PREFIXLESS_ADDR: Record<string, string> = {
-  contract: 'core.contract',
+  contract: 'workflow.contract',
   montage: 'render.montage',
 }
 

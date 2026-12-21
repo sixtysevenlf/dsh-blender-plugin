@@ -10,7 +10,7 @@ Runtime code read contracts and documentation to discover declarations, and docu
 
 ## Decision
 
-Runtime, src, and blender code never import or read contracts. Published packages contain only generated projections. docs/reference and count fragments are generated, and hand-written top-level docs use generated fragments or explicit placeholders. ESLint boundary data is a data file consumed by the config; Python boundaries use the same data through an AST scan. The generator does not emit eslint config or pyproject.
+Runtime, src, and blender code never import or read contracts. Published packages contain only generated projections. Count fragments are generated in place by `scripts/gen-docs.mjs` markers; there is no `docs/reference` directory. Hand-written top-level docs use generated fragments or explicit placeholders. ESLint boundary data is a data file consumed by the config; Python boundaries use the same data through an AST scan. The generator does not emit eslint config or pyproject.
 
 ## Consequences
 

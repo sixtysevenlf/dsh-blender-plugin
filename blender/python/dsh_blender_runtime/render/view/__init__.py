@@ -11,11 +11,8 @@ proj 在 AUTO 时 sensor 贴长边，与 `Object.calc_matrix_camera()` 逐元素
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.2.0"
-
-import sys as _sys_kit
-
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
+__version__ = "2.2.4"
+from dsh_blender_runtime.kernel import kit as _KIT
 
 from .capture import capture, help, selftest
 from .diagnostics import (
@@ -91,7 +88,41 @@ __all__ = [
 
 # 模块级 API：宿主 K.api("render.view") 直接取。冷路径（kit 还没注入）退回普通 dict，
 # 这样 add-on 在暂停 / 未连接时也能 import 本包拿 capture。
-_table = {
+_VIEW_OPS = {
+    "capture": capture, "matrices": matrices_json,
+    "targets": targets, "selftest": selftest, "help": help,
+    "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
+    # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
+    "host_capture": host_capture, "host_pick": host_pick, "host_scene_items": host_scene_items,
+}
+
+
+def _view_dispatch(op, args=None):
+    """Explicit dispatch: the API table keeps its historical keys and answers help/selftest."""
+    import json
+    fn = _VIEW_OPS.get(str(op))
+    if fn is None:
+        return json.dumps({"ok": False, "error": "unknown render.view op: %s" % op}, ensure_ascii=False)
+    if isinstance(args, str):
+        try:
+            payload = json.loads(args) if args.strip() else {}
+        except Exception:
+            payload = {}
+    elif isinstance(args, dict):
+        payload = args
+    else:
+        payload = {}
+    try:
+        return fn(**(payload or {}))
+    except TypeError:
+        return fn()
+    except Exception as error:
+        return json.dumps({"ok": False, "error": "%s: %s" % (type(error).__name__, str(error)[:200])},
+                          ensure_ascii=False)
+
+
+api = _KIT.api  # 2.6 declaration factory
+API = api({
     "version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
     "targets": targets, "selftest": selftest, "help": help,
     "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open, "gui_help": gui_help,
@@ -102,5 +133,5 @@ _table = {
                     "objects_in_frame": _objects_in_frame,
                     "empty_frame_note": _empty_frame_note,
                     "empty_png_bytes": EMPTY_PNG_BYTES},
-}
-API = _KIT.Api(_table) if _KIT is not None else _table
+    "dispatch": _view_dispatch,
+})

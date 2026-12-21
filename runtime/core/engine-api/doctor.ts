@@ -21,14 +21,16 @@ import type {
   RenderCacheLimitIssue,
   RenderCacheLimits,
 } from '../../services/jobs/render-cache-key.js'
-import { listConfiguredModelIds } from '../../vision/models.js'
-import { getHome } from '../../home.js'
+import { listConfiguredModelIds, visionPaths } from '../../vision/models.js'
+import { getHome, homeProfileView, resolveSharedHome } from '../../home.js'
+import { listSharedEndpointRecords } from '../../gateway/owner.js'
 import { COMMAND_CATALOG } from '../../catalog/index.js'
 import { errorMessage } from '../json.js'
 import type { EngineApiDeps } from './index.js'
 import { metricsView } from './metrics.js'
 import { displayCapabilities } from '../../display/prerequisites.js'
 import { buildInstallPlans } from '../../display/install.js'
+import { migrationDoctorView } from '../../config/probe.js'
 
 /**
  * addon 侧阶段预算。宿主 backendJson 默认 20s、T.commands 静态截止 60s；
@@ -378,9 +380,12 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
       ([key]) => key === 'features.dnn' || key.startsWith('vision.'),
     ),
   )
+  const profileHome = getHome()
+  const sharedRoot = resolveSharedHome(process.env).root
+  const paths = visionPaths(profileHome, sharedRoot)
   return {
     experimental: true,
-    docs: ['docs/vision-custom-backend.md', '<home>/vision/models/GPU-DIY.md'],
+    docs: ['docs/vision-custom-backend.md', paths.gpuDiyPath],
     features: {
       dnn: E.config.features.dnn,
       source: E.config.features.dnnSource,
@@ -389,6 +394,18 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
     },
     config: {
       home: E.config.source.home,
+      profile: homeProfileView(process.env),
+      vision: {
+        profileHome: paths.profileHome,
+        profileVisionDir: paths.visionDir,
+        sharedRoot: paths.sharedRoot,
+        sharedVisionDir: paths.sharedVisionDir,
+        modelsDir: paths.modelsDir,
+      },
+      migration: migrationDoctorView({
+        home: E.config.source.home.home,
+        env: process.env,
+      }),
       layers: E.config.source.configLayers.map((layer) => ({
         id: layer.id,
         label: layer.label,
@@ -404,7 +421,7 @@ async function visionDoctorView(E: EngineApiDeps): Promise<Record<string, unknow
       ? {
           features: dnn.features ?? null,
           envLocked: dnn.envLocked === true,
-          configuredModels: listConfiguredModelIds(getHome()),
+          configuredModels: listConfiguredModelIds(profileHome, sharedRoot),
           config: {
             activeRevision: dnn.activeRevision ?? null,
             pendingRevision: dnn.pendingRevision ?? null,
@@ -447,6 +464,7 @@ export function createDoctorApi(E: EngineApiDeps) {
       const gateway = gatewayInstances(E.addon)
       // vision/DNN 是 host-local 能力：无论 addon 是否在线都要报告（vision/DNN 设计）。
       const vision = await visionDoctorView(E)
+      const endpoints = listSharedEndpointRecords(process.env)
       if (!gateway) {
         return {
           ok: false,
@@ -460,6 +478,7 @@ export function createDoctorApi(E: EngineApiDeps) {
           vision,
           // 顶层别名：设计/配置卡按 /doctor.dnn 读；真实数据仍在 vision.dnn。
           dnn: vision.dnn,
+          endpoints,
           metrics: metricsView(E),
           error: 'gateway addon client required',
         }
@@ -470,6 +489,7 @@ export function createDoctorApi(E: EngineApiDeps) {
         virtualGui: virtualGuiView(E.config as Config),
         vision,
         dnn: vision.dnn,
+        endpoints,
       }
     },
     /** 3D 视口区域 rect / 窗口尺寸 / 着色模式 */

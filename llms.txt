@@ -2,7 +2,17 @@
 
 > DSH（DeepSeek Harness）插件：让 AI 模型通过一条 TCP 直连通道驱动 **GUI Blender** —— 看视口 / 改场景 / 连续观察 / 内环搜索 / 渲染性能 / 对象精简 / 无头跑重活 / 事务回滚 / 契约层与规划器，共 6 个模型工具（`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`；v2.3 已删除视口面板与 pick 工具）。
 > 本包**附带且只支持** Blender addon 包 `blender/addon/dsh_blender_bridge.zip`（v2.1.1 / protocol 13）；旧单文件 `dsh_blender_bridge.py` 与旧 `MCP for Blender` 均不再支持（迁移见 MIGRATIONS.md）。
-> 当前版本 **v3.1.0-alpha.1**：6 model tools / 36 family / 239 op / addon 25 command（+ping=26 wire）/ protocol 13；addon v2.1.1（Blender 4.2 extension）；runtime TypeScript；src + runtime 显式 any = 0。
+> 当前版本 **v3.1.0-alpha.2**：6 model tools / 36 family / 239 op / addon 25 command（+ping=26 wire）/ protocol 13；addon v2.1.1（Blender 4.2 extension）；runtime TypeScript；src + runtime 显式 any = 0。
+
+<!-- dsh:counts:model:start -->
+6 个工具 · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 个命令 · 26 条 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+插件 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
 
 ## Blender 原生选中 → DSH（v2.3）
 
@@ -24,6 +34,14 @@
 - [AGENTS.md](https://raw.githubusercontent.com/sixtysevenlf/dsh-blender-plugin/main/AGENTS.md): 助手自动加载的仓库约定
 - [配置参考](https://raw.githubusercontent.com/sixtysevenlf/dsh-blender-plugin/main/docs/配置参考.md): 配置文件 / 环境变量 / 路径映射 / 自动探测
 
+## Profile home、共享 root 与端口切换（3.2）
+
+- **profile 私有 home**：`DSH_BLENDER_HOME`（显式，最高）→ `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>`（无 profile 身份时回退 legacy）；**共享 root**：`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`。覆盖共享 root 只影响共享 runtime/vision，不移动 profile home、锁或 queue/jobs。profile 单写者锁 `.dsh-blender-profile.lock` 冲突返回 `profile_in_use`；hostId 优先取 `DSH_HOST_ID`，否则由 profile/pid/进程启动时间派生；共享端点登记在 `<shared root>/runtime/host-<sha256(hostId)[:16]>.json`。
+- **端口与配置页**：默认 **29877**；DSH 设置 → Blender 与已安装插件行配置提供同一份 Gateway 端口卡（owner-only RPC `gateway-port-get` / `gateway-port-set`），确认后停止活跃会话（已停止会话不会自动恢复）并热重启 Gateway，不需重载插件；切换期间请求快速返回 `switch_in_progress`（HTTP 409），失败返回 `switch_failed` 并如实报告恢复与已停止会话；host 崩溃时 Gateway 子进程随之退出，不留 guard/孤儿。
+- **addon 发现与重连**：addon 只读共享端点记录，N 面板列出多个 hosts 并保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`；`auto_follow` 默认关闭，端口变化默认 Confirm/Reject，显式 env/手工端口锁定优先；偏好仅主线程写为不可变快照。
+- **迁移与视觉**：profile 首次启动一次性迁移旧用户/旧共享配置非端口/监听键到 profile home，写 `.dsh-blender-config-migration.json`，端口/监听键不迁移，旧文件不改写；共享视觉资产位于 `<shared root>/vision/`（共享 `models/`、venv、cache、唯一 `install.lock`），profile 只保存自己的 `vision/runtime.json`/活动选择；当前 **YOLOv5 only**，默认 `yolov5n` 按 profile 独立，默认关闭 DNN、不自动下载、相同模型 id 跨 profile 复用；旧共享视觉资产保留。
+- 详细配置与升级步骤见 `docs/配置参考.md` §2.2/§6/§12、`docs/操作教程.md`、`docs/vision-custom-backend.md` 与 `MIGRATIONS.md`。
+
 ## 随包 skill（v2.2.0+，无需另装）
 
 - **`blender-modeling`** —— 建模 / 装配流程与验收判据（选形决策树 · 24 条编号配方 · 六条必踩的坑 · 数值门清单 · 多 Agent 分工协议）。
@@ -32,7 +50,7 @@
 
 ## 验收判据（没到就是没装好）
 
-- `curl -sS http://127.0.0.1:39877/doctor` → `kind=ok`
+- `curl -sS http://127.0.0.1:29877/doctor` → `kind=ok`
 - `blender_session(action="doctor")` → `kind=ok`；`blender_see(max_size=560)` → 能回一帧图
 
 ## 文档

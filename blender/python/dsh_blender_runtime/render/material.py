@@ -21,7 +21,7 @@ ops：
 """
 
 #: 模块版本（改代码必须 bump；config/py-versions.json 由 scripts/gen-py-versions.mjs 维护）
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import math
@@ -36,13 +36,9 @@ PRESETS = ("metal_brushed", "metal_paint", "rust", "plastic", "glass", "fabric",
 BAKE_TYPES = ("DIFFUSE", "ROUGHNESS", "NORMAL", "AO", "EMIT", "COMBINED")
 
 
-import sys as _sys_kit
-_KIT = getattr(_sys_kit.modules.get("dsh_rt_kernel"), "dsh_kit", None)
-from dsh_blender_runtime import _kit  # noqa: E402  （冷导入占位）
-_KIT = _kit.or_placeholder(_KIT, "render.material")
+from dsh_blender_runtime.kernel import kit as _KIT
 
 
-_j = _KIT.j  # 共享内核（原自带实现已删）
 def _num(v, name, lo=None, hi=None, default=None):
     if v is None:
         if default is None:
@@ -396,7 +392,7 @@ def material_scan(materials=None, objects=None, scope="ACTIVE"):
                     "principled": has_principled, "procedural": procedural, "images": images,
                     "needs_uv": any(k in hist for k in ("ShaderNodeTexCoord", "ShaderNodeTexImage"))})
         rows.append(row)
-    return _j({"ok": True, "count": len(rows), "materials": rows,
+    return _dump({"ok": True, "count": len(rows), "materials": rows,
                "note": "procedural=true 的材质在 OBJ/MTL 交付里会丢节点 —— 用 material_bake 烘成贴图再交付"})
 
 
@@ -420,7 +416,7 @@ def material_build(name, preset="metal_paint", params=None, use_backface_culling
             pass
     xmin = min((nd.location[0] for nd in nt.nodes), default=0.0)
     xmax = max((nd.location[0] for nd in nt.nodes), default=0.0)
-    return _j({"ok": True, "material": m.name, "preset": ps, "nodes": len(nt.nodes), "links": len(nt.links),
+    return _dump({"ok": True, "material": m.name, "preset": ps, "nodes": len(nt.nodes), "links": len(nt.links),
                "params_used": params or {}, "x_span": [round(xmin, 1), round(xmax, 1)],
                "ms": int((time.time() - t0) * 1000),
                "note": "要交付 OBJ/MTL 就先 material_bake（程序化节点带不走）"})
@@ -448,7 +444,7 @@ def material_apply(material, objects=None, scope="ACTIVE", slot=0, replace=True)
                         "slots_after": len(ob.material_slots)})
         except Exception as e:
             out.append({"name": ob.name, "ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:120])})
-    return _j({"ok": all(r.get("ok") for r in out), "material": m.name, "objects": out})
+    return _dump({"ok": all(r.get("ok") for r in out), "material": m.name, "objects": out})
 
 
 def material_bake(objects=None, scope="ACTIVE", bake_type="DIFFUSE", resolution=1024, samples=16,
@@ -486,7 +482,7 @@ def material_bake(objects=None, scope="ACTIVE", bake_type="DIFFUSE", resolution=
                 if hasattr(sc.render.bake, attr):
                     setattr(sc.render.bake, attr, val)
     except Exception as e:
-        return _j({"ok": False, "error": "切 Cycles 失败：%s" % str(e)[:160]})
+        return _dump({"ok": False, "error": "切 Cycles 失败：%s" % str(e)[:160]})
     out = []
     try:
         for ob in obs:
@@ -564,7 +560,7 @@ def material_bake(objects=None, scope="ACTIVE", bake_type="DIFFUSE", resolution=
                 sc.cycles.bake_type = prev_bake
         except Exception:
             pass
-    return _j({"ok": all(r.get("ok") for r in out), "objects": out,
+    return _dump({"ok": all(r.get("ok") for r in out), "objects": out,
                "note": "烘出的 PNG 是 UV 展开后的贴图：交付时用 deliver_export（OBJ+MTL+贴图一起走）；"
                        "程序化节点仍留在 .blend 里，两者并存"})
 
@@ -613,9 +609,9 @@ def material_selftest():
         ok = (ev["build"]["ok"] and ev["build"]["nodes"] >= 5 and ev["apply"]
               and ev["scan"]["procedural"] and ev["scan"]["principled"]
               and bool(ev["bake"]["ok"]) and bool(ev["bake"]["bytes"]))
-        return _j({"ok": bool(ok), "evidence": ev})
+        return _dump({"ok": bool(ok), "evidence": ev})
     except Exception as e:
-        return _j({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
+        return _dump({"ok": False, "evidence": ev, "error": "%s: %s" % (type(e).__name__, str(e)[:220])})
     finally:
         for nm in made:
             o = bpy.data.objects.get(nm)
@@ -638,7 +634,7 @@ def material_selftest():
 
 
 def material_help():
-    return _j({
+    return _dump({
         "module": "material.py", "version": MAT_VERSION,
         "ops": {
             "material_scan": "只读：节点数/类型分布/贴图依赖/是否程序化/是否需要 UV/被谁用",
@@ -665,9 +661,9 @@ def material_dispatch(op, args_json):
         try:
             args = json.loads(args_json)
         except Exception as e:
-            return _j({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
+            return _dump({"ok": False, "error": "args 不是合法 JSON: %s" % str(e)[:120]})
     if not isinstance(args, dict):
-        return _j({"ok": False, "error": "args 需要对象"})
+        return _dump({"ok": False, "error": "args 需要对象"})
     kw = {}
     for k, v in args.items():
         if k == "args" and isinstance(v, dict):
@@ -678,26 +674,28 @@ def material_dispatch(op, args_json):
            "bake": material_bake, "selftest": material_selftest, "help": material_help}
     fn = ops.get(str(op))
     if fn is None:
-        return _j({"ok": False, "error": "unknown material op", "op": op, "ops": sorted(ops)})
+        return _dump({"ok": False, "error": "unknown material op", "op": op, "ops": sorted(ops)})
     import inspect
     try:
         allowed = set(inspect.signature(fn).parameters)
         unknown = sorted(set(kw) - allowed)
         if unknown:
-            return _j({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
+            return _dump({"ok": False, "error": "不认识的参数 %s" % unknown, "op": op, "allowed": sorted(allowed)})
     except (TypeError, ValueError):
         pass
     try:
         return fn(**kw)
     except TypeError as e:
-        return _j({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": material_help()})
+        return _dump({"ok": False, "error": "参数不匹配: %s" % str(e)[:200], "op": op, "help": material_help()})
     except Exception as e:
-        return _j({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
+        return _dump({"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:220]), "op": op})
 
 
-_DshApi = _KIT.Api  # 共享内核（尾部注册行无需改）
 import sys as _sys
 _K = _sys.modules.get("dsh_rt_kernel")
-API = _DshApi({"version": MAT_VERSION, "dispatch": material_dispatch,
+api = _KIT.api  # 2.6 declaration factory
+API = api({"version": MAT_VERSION, "dispatch": material_dispatch,
                                "scan": material_scan, "build": material_build, "apply": material_apply,
                                "bake": material_bake, "selftest": material_selftest, "help": material_help})
+
+from dsh_blender_runtime.kernel.result import dumps as _dump  # 3.3: one serializer

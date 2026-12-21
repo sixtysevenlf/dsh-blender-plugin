@@ -2,12 +2,11 @@
 """NURBS/曲面建模 public facade。
 
 公开契约不变：headless preload 仍按文件名加载本文件，平铺 runtime/surface/__init__.py shim、
-K.api('geometry.surface') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/geometry/surface_impl/，避免单文件继续膨胀。"""
+K.api('geometry.surface') 仍从本文件进入。实现已拆到 blender/python/dsh_blender_runtime/geometry/surface/，避免单文件继续膨胀。"""
 
-__version__ = "3.0.0"
-
-from ..surface_impl import common, build, objects, validate, api  # noqa: F401  （按原实现顺序导入子模块）
-from ..surface_impl.api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
+__version__ = "3.0.3"
+from . import common, build, objects, validate, api  # noqa: F401  （按原实现顺序导入子模块）
+from .api import API  # noqa: F401  （模块级 API 的定义文件，`K.api("<addr>")` 的入口）
 
 __all__ = []
 for _module in (common, build, objects, validate, api,):

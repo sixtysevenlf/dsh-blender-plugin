@@ -5,7 +5,7 @@ import { extractLoop } from '../core/output/index.js'
 export interface TxnDeps {
   kernelBootstrap: string
   addon: import('../transport/probes.js').AddonClient
-  /** 3.1：不再需要预注入；脚本里用 K.api("core.txn")。 */
+  /** 3.1：不再需要预注入；脚本里用 K.api("workflow.txn")。 */
 }
 
 export function createTxnApi(E: TxnDeps) {
@@ -13,7 +13,7 @@ export function createTxnApi(E: TxnDeps) {
   /** 事务：snapshot / restore / list / prune / mark / revert / marks / drop / help */
   async function txnCall(op: unknown, payload: unknown): Promise<unknown> {
     const body =
-      'print("LOOP " + K.api("core.txn")["dispatch"](' +
+      'print("LOOP " + K.api("workflow.txn")["dispatch"](' +
       JSON.stringify(String(op || 'list')) +
       ', _json.dumps(_json.loads(' +
       JSON.stringify(JSON.stringify(payload || {})) +

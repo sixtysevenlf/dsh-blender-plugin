@@ -21,7 +21,7 @@ import type { RuntimeConfigStore } from './runtime-config.js'
 import type { DnnConfigValues, SwitchError, WaitingFor } from './runtime-config.js'
 import { VisionError } from './protocol.js'
 import type { VisionErrorPayload, VisionFailureReceipt } from './protocol.js'
-import { scanModelFiles } from './models.js'
+import { scanModelFiles, visionPaths } from './models.js'
 import {
   MAX_CONTOURS,
   MAX_DETECTIONS,
@@ -96,8 +96,10 @@ export interface VisionDnnStatus {
 }
 
 export interface VisionDispatchDeps {
-  /** DSH home；缺省用 getHome()。 */
+  /** DSH profile home；缺省用 getHome()。 */
   homeDir?: string
+  /** Shared visual root; defaults to the profile home for legacy/isolated callers. */
+  sharedRoot?: string
   store: RuntimeConfigStore
   manager?: VisionDispatchManager
   /** 图片相对路径按这个 cwd 解析；缺省 process.cwd()。 */
@@ -165,7 +167,7 @@ function defaultFix(code: string): string {
     case 'dnn_device_unavailable':
       return 'opencv 后端只支持 device=cpu；要用 GPU 请显式设置 backend=onnxruntime + 自备带 GPU provider 的 venv（device=auto 可回退 CPU 并给出 reason）。'
     case 'dnn_no_model':
-      return '把 .onnx 模型放进 <home>/vision/models/ 并配置 vision.model / models.yml；插件不会自动下载。'
+      return '把 .onnx 模型放进 <shared root>/vision/models/ 并配置 vision.model / models.yml；插件不会自动下载。'
     case 'vision_invalid_image':
       return '传已存在的本地图片路径（不支持 URL/通配符），并确认文件可解码。'
     case 'vision_input_invalid':
@@ -244,16 +246,20 @@ function homeDirOf(ctx: VisionDispatchContext): string {
   return ctx.deps.homeDir ?? String(ctx.store.homeDir ?? '')
 }
 
-function visionDirOf(ctx: VisionDispatchContext): string {
-  return path.join(homeDirOf(ctx), 'vision')
+function sharedRootOf(ctx: VisionDispatchContext): string {
+  return ctx.deps.sharedRoot ?? homeDirOf(ctx)
+}
+
+function visionPathsOf(ctx: VisionDispatchContext) {
+  return visionPaths(homeDirOf(ctx), sharedRootOf(ctx))
 }
 
 function modelsDirOf(ctx: VisionDispatchContext): string {
-  return path.join(visionDirOf(ctx), 'models')
+  return visionPathsOf(ctx).modelsDir
 }
 
 function docsLocalPathOf(ctx: VisionDispatchContext): string {
-  return path.join(modelsDirOf(ctx), 'GPU-DIY.md')
+  return visionPathsOf(ctx).gpuDiyPath
 }
 
 function dnnStatus(ctx: VisionDispatchContext): VisionDnnStatus {
@@ -581,7 +587,7 @@ async function handleStatus(ctx: VisionDispatchContext, payload: unknown): Promi
   })() as Json | null
   const env: Json = {
     source: status.venv ? 'custom' : 'managed',
-    venv: status.venv || path.join(visionDirOf(ctx), 'venv'),
+    venv: status.venv || visionPathsOf(ctx).venvDir,
     python: status.python || null,
     cv2: null,
     numpy: null,
@@ -862,7 +868,7 @@ const HELP_LINES = [
   'vision_selftest()：在合成图上检查 import/颜色/轮廓/ECC/前后向；DNN 关闭或无模型时该检查 skipped、不算失败；切换 pending 时返回 dnn_config_switching 而不是启动旧 worker。',
   'vision_help()：本说明。',
   '',
-  'models.yml 字段（OpenCV 5 models.yml 语义；key 是模型 id；放在 <home>/vision/models/ 下，路径必须是 models 目录内相对路径）：',
+  'models.yml 字段（OpenCV 5 models.yml 语义；key 是模型 id；放在 <shared root>/vision/models/ 下，路径必须是 models 目录内相对路径）：',
   '  yolov5n:',
   '    model: yolov5n.onnx        # 必填，models 目录内相对路径',
   '    width: 640                 # 必填，推理输入宽',

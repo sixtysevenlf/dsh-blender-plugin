@@ -6,7 +6,8 @@ import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import { winToWsl } from '../../config/platform.js'
 import { createRuntimeEnv } from '../../app-context.js'
 import type { RuntimeEnv } from '../../app-context.js'
-import { createPySource, kernelBootstrap } from '../../kernel/python-source.js'
+import { createPySource, createPythonInvoker } from '../../kernel/python-source.js'
+import type { BootPayload, PythonInvoker } from '../../kernel/python-source.js'
 import { isWsl } from '../../config/platform.js'
 import { createRenderState } from '../render-state.js'
 import type { EngineMetrics } from './index.js'
@@ -73,6 +74,8 @@ export interface EngineContext {
     clearRenderFlag: () => boolean
   }
   kernelBootstrap: string
+  pythonInvoker: PythonInvoker
+  bootPayload: BootPayload
   pySource: ReturnType<typeof createPySource>
   ledger?: LedgerApi
   jobs?: JobStoreApi
@@ -103,13 +106,17 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
   installAddonSend(addon, metrics, readRenderFlag)
   const SESSION_NAME = String(process.env.DSH_SESSION || 'plugin-pid-' + process.pid)
   const RESULTS_DIR = path.join(winToWsl(paths.WIN_TMP), 'results')
-  const kernel = kernelBootstrap({
-    winTmp: paths.WIN_TMP,
+  const pythonInvoker = createPythonInvoker({
     pyRoot: paths.PY_ROOT,
-    envSettings: paths.ENV_SETTINGS,
     blenderExe: config.blenderExe,
     isWsl: isWsl(),
   })
+  const bootPayload: BootPayload = {
+    runtime_dir: pythonInvoker.runtimeDir,
+    win_tmp: paths.WIN_TMP,
+    env: paths.ENV_SETTINGS,
+  }
+  const kernel = pythonInvoker.boot(bootPayload)
   const pySource = createPySource({
     pyRoot: paths.PY_ROOT,
     blenderExe: config.blenderExe,
@@ -143,6 +150,8 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     clearRenderFlag,
     flags: { RENDER_FLAG_WSL, RENDER_FLAG_WIN, RENDER_STALE_MS, clearRenderFlag },
     kernelBootstrap: kernel,
+    pythonInvoker,
+    bootPayload,
     pySource,
     ledger: input.ledger,
     jobs: input.jobs,

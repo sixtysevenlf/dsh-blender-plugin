@@ -1,16 +1,13 @@
-// Headless jobs: the synchronous and queued paths share this one executor.
+// Headless jobs: the queue is only the lifecycle adapter around the canonical headless core.
 import type { JobExecutor, JobHandle, JobRecord } from '../model.js'
-import { SupervisedJobExecutor } from './spawn.js'
-import type { SpawnExecutorOptions } from './types.js'
+
+export type HeadlessRun = (job: JobRecord) => JobHandle
 
 export class HeadlessJobExecutor implements JobExecutor {
-  private readonly inner: SupervisedJobExecutor
-  constructor(opts: SpawnExecutorOptions = {}) {
-    this.inner = new SupervisedJobExecutor(opts)
-  }
+  constructor(private readonly run: HeadlessRun) {}
 
   start(job: JobRecord): JobHandle {
     if (job.kind !== 'headless') throw new Error('HeadlessJobExecutor only accepts headless jobs')
-    return this.inner.start(job)
+    return this.run(job)
   }
 }

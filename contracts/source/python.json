@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "target": {
+    "domains": ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"],
+    "nonAddresses": ["engine", "kit", "offline_bootstrap", "open3d_check", "worker"],
+    "packages": [
+      "animation",
+      "assembly",
+      "audit",
+      "blockout",
+      "contract",
+      "deliver",
+      "gate",
+      "imgtools",
+      "motion",
+      "qc",
+      "qc_render",
+      "surface",
+      "vehicle",
+      "view",
+      "visualreport"
+    ],
+    "packageRoot": {
+      "path": "blender/python/dsh_blender_runtime",
+      "module": "<domain>/<module>.py",
+      "package": "<domain>/<module>/__init__.py"
+    }
+  },
+  "compat": {
+    "version": 1,
+    "domains": ["core", "geometry", "assembly", "render", "export", "animation"],
+    "domainMap": {
+      "kernel": "core",
+      "workflow": "core",
+      "geometry": "geometry",
+      "assembly": "assembly",
+      "render": "render",
+      "export": "export",
+      "animation": "animation"
+    },
+    "nonAddresses": ["engine", "kit", "offline_bootstrap", "open3d_check", "worker"],
+    "packages": [
+      "animation",
+      "assembly",
+      "audit",
+      "blockout",
+      "contract",
+      "deliver",
+      "gate",
+      "imgtools",
+      "motion",
+      "qc",
+      "qc_render",
+      "surface",
+      "vehicle",
+      "view",
+      "visualreport"
+    ],
+    "moduleMap": {
+      "animation": "animation.animation",
+      "assembly": "assembly.assembly",
+      "audit": "core.audit",
+      "blockout": "geometry.blockout",
+      "calib": "render.calib",
+      "clearance": "assembly.clearance",
+      "contract": "core.contract",
+      "deliver": "export.deliver",
+      "engine": "core.engine",
+      "evalharness": "core.evalharness",
+      "faceeval": "geometry.faceeval",
+      "gate": "core.gate",
+      "generator": "geometry.generator",
+      "geo": "geometry.geo",
+      "human": "assembly.human",
+      "imgtools": "render.imgtools",
+      "kit": "core.kit",
+      "material": "render.material",
+      "mesh_fix": "geometry.mesh_fix",
+      "montage": "render.montage",
+      "motion": "core.motion",
+      "offline_bootstrap": "core.offline_bootstrap",
+      "open3d_check": "export.open3d_check",
+      "perf": "core.perf",
+      "pipeline": "core.pipeline",
+      "plan": "core.planner",
+      "presets": "core.presets",
+      "printcheck": "export.printcheck",
+      "qc": "render.qc",
+      "qc_render": "render.qc_render",
+      "render_guard": "render.render_guard",
+      "runner": "core.runner",
+      "sculpt": "geometry.sculpt",
+      "shapegen": "geometry.shapegen",
+      "shapesolve": "geometry.shapesolve",
+      "surface": "geometry.surface",
+      "sweep": "core.sweep",
+      "txn": "core.txn",
+      "uv_tools": "geometry.uv_tools",
+      "vehicle": "assembly.vehicle",
+      "view": "render.view",
+      "visualreport": "render.visualreport",
+      "worker": "core.worker"
+    }
+  },
+  "modules": {
+    "animation": {
+      "targetDomain": "animation",
+      "legacyDomain": "animation",
+      "legacyModule": "animation"
+    },
+    "assembly": {
+      "targetDomain": "assembly",
+      "legacyDomain": "assembly",
+      "legacyModule": "assembly"
+    },
+    "audit": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "audit"
+    },
+    "blockout": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "blockout"
+    },
+    "calib": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "calib"
+    },
+    "clearance": {
+      "targetDomain": "assembly",
+      "legacyDomain": "assembly",
+      "legacyModule": "clearance"
+    },
+    "contract": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "contract"
+    },
+    "deliver": {
+      "targetDomain": "export",
+      "legacyDomain": "export",
+      "legacyModule": "deliver"
+    },
+    "engine": {
+      "targetDomain": "kernel",
+      "legacyDomain": "core",
+      "legacyModule": "engine"
+    },
+    "evalharness": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "evalharness"
+    },
+    "faceeval": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "faceeval"
+    },
+    "gate": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "gate"
+    },
+    "generator": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "generator"
+    },
+    "geo": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "geo"
+    },
+    "human": {
+      "targetDomain": "assembly",
+      "legacyDomain": "assembly",
+      "legacyModule": "human"
+    },
+    "imgtools": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "imgtools"
+    },
+    "kit": {
+      "targetDomain": "kernel",
+      "legacyDomain": "core",
+      "legacyModule": "kit"
+    },
+    "material": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "material"
+    },
+    "mesh_fix": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "mesh_fix"
+    },
+    "montage": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "montage"
+    },
+    "motion": {
+      "targetDomain": "animation",
+      "legacyDomain": "core",
+      "legacyModule": "motion"
+    },
+    "offline_bootstrap": {
+      "targetDomain": "kernel",
+      "legacyDomain": "core",
+      "legacyModule": "offline_bootstrap"
+    },
+    "open3d_check": {
+      "targetDomain": "export",
+      "legacyDomain": "export",
+      "legacyModule": "open3d_check"
+    },
+    "perf": {
+      "targetDomain": "render",
+      "legacyDomain": "core",
+      "legacyModule": "perf"
+    },
+    "pipeline": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "pipeline"
+    },
+    "plan": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "planner"
+    },
+    "presets": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "presets"
+    },
+    "printcheck": {
+      "targetDomain": "export",
+      "legacyDomain": "export",
+      "legacyModule": "printcheck"
+    },
+    "qc": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "qc"
+    },
+    "qc_render": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "qc_render"
+    },
+    "render_guard": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "render_guard"
+    },
+    "runner": {
+      "targetDomain": "kernel",
+      "legacyDomain": "core",
+      "legacyModule": "runner"
+    },
+    "sculpt": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "sculpt"
+    },
+    "shapegen": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "shapegen"
+    },
+    "shapesolve": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "shapesolve"
+    },
+    "surface": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "surface"
+    },
+    "sweep": {
+      "targetDomain": "geometry",
+      "legacyDomain": "core",
+      "legacyModule": "sweep"
+    },
+    "txn": {
+      "targetDomain": "workflow",
+      "legacyDomain": "core",
+      "legacyModule": "txn"
+    },
+    "uv_tools": {
+      "targetDomain": "geometry",
+      "legacyDomain": "geometry",
+      "legacyModule": "uv_tools"
+    },
+    "vehicle": {
+      "targetDomain": "assembly",
+      "legacyDomain": "assembly",
+      "legacyModule": "vehicle"
+    },
+    "view": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "view"
+    },
+    "visualreport": {
+      "targetDomain": "render",
+      "legacyDomain": "render",
+      "legacyModule": "visualreport"
+    },
+    "worker": {
+      "targetDomain": "kernel",
+      "legacyDomain": "core",
+      "legacyModule": "worker"
+    }
+  }
+}

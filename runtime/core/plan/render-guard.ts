@@ -9,7 +9,7 @@ export interface RenderGuardDeps {
   RENDER_STALE_MS: number
   addon: AddonClient
   clearRenderFlag: () => boolean
-  /** Blender 进程侧可写的标记文件路径（K.dsh_render_flag_win；render_guard 从这里读）。 */
+  /** Blender 进程侧可写的标记文件路径（K.paths.render_flag_win；render_guard 从这里读）。 */
   RENDER_FLAG_WIN: string
   readRenderFlag: () => {
     present: boolean
@@ -34,7 +34,7 @@ export function createRenderGuardOp(
   /** v0.9.6：渲染 guard 的本地 op（读/等/清标记；install/selftest 走 Blender 一次） */
   async function renderGuardCall(modOp: unknown, payload?: unknown): Promise<unknown> {
     const body =
-      'K.dsh_render_flag_win = ' +
+      'K.paths.render_flag_win = ' +
       JSON.stringify(RENDER_FLAG_WIN) +
       String.fromCharCode(10) +
       'print("LOOP " + K.api("render.render_guard")["dispatch"](' +

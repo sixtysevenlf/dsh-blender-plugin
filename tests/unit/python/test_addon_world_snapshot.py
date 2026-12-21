@@ -187,7 +187,7 @@ def test_snapshot_animation_reads_layered_action(anim_utils):
         _FCurve("location", 1, [1.0, 11.0, 21.0], 2),
     )
 
-    animation = world.WorldSnapshotCommands._snapshot_animation(_object_with(action, slot))["animation"]
+    animation = world._snapshot_animation(_object_with(action, slot))["animation"]
 
     assert animation["action"] == "Anim"
     assert animation["keyframe_count"] == 5
@@ -200,7 +200,7 @@ def test_snapshot_animation_scope_is_the_assigned_slot(anim_utils):
     own = action.curves("OBCube", _FCurve("location", 0, [1.0, 2.0], 1))
     action.curves("OBCube.001", _FCurve("location", 0, [5.0], 2))
 
-    animation = world.WorldSnapshotCommands._snapshot_animation(_object_with(action, own))["animation"]
+    animation = world._snapshot_animation(_object_with(action, own))["animation"]
 
     assert animation["keyframe_count"] == 2
     assert animation["frame_range"] == [1.0, 2.0]
@@ -211,7 +211,7 @@ def test_snapshot_animation_still_reads_legacy_actions(monkeypatch):
     monkeypatch.setattr(world, "_ANIM_UTILS_PROBED", True)
     legacy = _legacy_action(_FCurve("location", 0, [1.0, 3.0], 1))
 
-    animation = world.WorldSnapshotCommands._snapshot_animation(_object_with(legacy, None))["animation"]
+    animation = world._snapshot_animation(_object_with(legacy, None))["animation"]
 
     assert animation["keyframe_count"] == 2
     assert animation["frame_range"] == [1.0, 3.0]

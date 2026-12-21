@@ -91,13 +91,19 @@ export default defineConfig([
         { type: 'ui', pattern: 'src/ui' },
         { type: 'tui', pattern: 'src/tui' },
         { type: 'headless', pattern: 'src/headless' },
-        { type: 'client', pattern: 'src/client' },
         { type: 'utils', pattern: 'src/utils' },
+        { type: 'gateway-client', pattern: 'src/gateway-client' },
+        { type: 'surfaces-web', pattern: 'src/surfaces/web' },
+        { type: 'surfaces', pattern: 'src/surfaces' },
+        { type: 'features-dnn', pattern: 'src/features/dnn' },
+        { type: 'features', pattern: 'src/features' },
       ],
       'boundaries/files': [
         { pattern: 'src/index.ts', category: 'entry' },
         { pattern: 'src/constants.ts', category: 'constants' },
         { pattern: 'src/plugin*.ts', category: 'plugin' },
+        { pattern: 'src/supervisor.ts', category: 'supervisor' },
+        { pattern: 'src/surfaces/core/**', category: 'surfaces-core' },
       ],
       'boundaries/ignore': ['lib/**'],
       'import/resolver': { typescript: { project: './tsconfig.json' } },
@@ -119,18 +125,40 @@ export default defineConfig([
             {
               from: { element: { type: 'tools' } },
               allow: {
-                to: { element: { types: ['constants', 'contracts', 'host', 'ui', 'utils'] } },
+                to: {
+                  element: {
+                    types: [
+                      'constants',
+                      'contracts',
+                      'gateway-client',
+                      'host',
+                      'supervisor',
+                      'ui',
+                      'utils',
+                    ],
+                  },
+                },
               },
             },
             {
               from: { element: { type: 'headless' } },
               allow: {
-                to: { element: { types: ['constants', 'contracts', 'host', 'tools', 'ui'] } },
+                to: {
+                  element: {
+                    types: ['constants', 'contracts', 'gateway-client', 'host', 'tools', 'ui'],
+                  },
+                },
               },
             },
             {
               from: { element: { type: 'host' } },
-              allow: { to: { element: { types: ['constants', 'contracts', 'tui'] } } },
+              allow: {
+                to: {
+                  element: {
+                    types: ['constants', 'contracts', 'gateway-client', 'supervisor', 'tui'],
+                  },
+                },
+              },
             },
             {
               from: { element: { type: 'contracts' } },
@@ -142,7 +170,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'tui' } },
-              allow: { to: { element: { types: ['contracts'] } } },
+              allow: { to: { element: { types: ['contracts', 'gateway-client'] } } },
             },
             {
               from: { element: { type: 'utils' } },
@@ -162,6 +190,7 @@ export default defineConfig([
                       'contracts',
                       'headless',
                       'host',
+                      'supervisor',
                       'tools',
                       'tui',
                       'ui',
@@ -194,6 +223,84 @@ export default defineConfig([
             {
               from: { element: { type: 'contracts' } },
               allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { element: { type: 'tools' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'tui' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: { to: { file: { categories: 'surfaces-core' } } },
+            },
+            {
+              from: { element: { type: 'surfaces' } },
+              allow: { to: { element: { types: ['contracts'] } } },
+            },
+            {
+              from: { element: { type: 'surfaces-web' } },
+              allow: {
+                to: { element: { types: ['constants', 'contracts', 'features', 'features-dnn'] } },
+              },
+            },
+            {
+              from: { element: { type: 'features' } },
+              allow: {
+                to: {
+                  element: { types: ['constants', 'contracts', 'host', 'gateway-client', 'utils'] },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'features-dnn' } },
+              allow: {
+                to: {
+                  element: { types: ['constants', 'contracts', 'host', 'gateway-client', 'utils'] },
+                },
+              },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { element: { types: ['features-dnn'] } } },
+            },
+            {
+              from: { element: { type: 'host' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { file: { categories: 'supervisor' } } },
+            },
+            {
+              from: { file: { categories: 'plugin' } },
+              allow: { to: { element: { types: ['features-dnn'] } } },
+            },
+            {
+              from: { file: { categories: 'supervisor' } },
+              allow: {
+                to: { element: { types: ['contracts', 'host'] } },
+              },
+            },
+            {
+              from: { file: { categories: 'supervisor' } },
+              allow: { to: { file: { categories: 'constants' } } },
+            },
+            {
+              from: { element: { type: 'gateway-client' } },
+              allow: { to: { element: { types: ['contracts', 'utils'] } } },
+            },
+            {
+              from: { element: { type: 'gateway-client' } },
+              allow: {
+                to: { file: { categories: ['constants'] } },
+              },
             },
           ],
         },
@@ -303,6 +410,12 @@ export default defineConfig([
               allow: { to: { element: { types: ['runtime-config', 'runtime-paths'] } } },
             },
             {
+              // Doctor discovers active hosts from the shared endpoint records
+              // owned by the gateway module (shared registry).
+              from: { element: { type: 'runtime-core' } },
+              allow: { to: { element: { types: ['runtime-gateway'] } } },
+            },
+            {
               from: { element: { type: 'runtime-gateway' } },
               allow: { to: { element: { types: ['runtime-config', 'runtime-vision'] } } },
             },
@@ -316,7 +429,7 @@ export default defineConfig([
             },
             {
               from: { element: { type: 'runtime-launch' } },
-              allow: { to: { element: { types: ['runtime-config'] } } },
+              allow: { to: { element: { types: ['runtime-config', 'runtime-transport'] } } },
             },
             {
               from: { element: { type: 'runtime-execution' } },
@@ -410,6 +523,11 @@ export default defineConfig([
               },
             },
             {
+              // /headless outer route normalizes the canonical request before queue hand-off.
+              from: { element: { type: 'runtime-http' } },
+              allow: { to: { element: { types: ['runtime-execution'] } } },
+            },
+            {
               from: { element: { type: 'runtime-http' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
@@ -496,26 +614,6 @@ export default defineConfig([
           ],
         },
       ],
-    },
-  },
-  {
-    // src/client is a browser bundle source (CommonJS, no TypeScript project).
-    // It still gets lint and the same default-deny boundary check.
-    files: ['src/client/**/*.js'],
-    extends: [js.configs.recommended],
-    plugins: { boundaries },
-    languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'script',
-      globals: { ...globals.browser, require: 'readonly' },
-    },
-    settings: {
-      'boundaries/elements': [{ type: 'client', pattern: 'src/client' }],
-    },
-    rules: {
-      'no-unused-vars': noUnused,
-      'boundaries/dependencies': ['error', { default: 'disallow', policies: [] }],
-      'boundaries/no-unknown-files': ['error'],
     },
   },
   {
