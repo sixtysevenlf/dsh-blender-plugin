@@ -4,6 +4,7 @@
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
+import type { JobHandle, JobRecord } from '../../services/jobs/model.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -62,6 +63,8 @@ export interface EngineSurface {
   sceneEpoch: () => Promise<unknown>
   renderFlag: () => unknown
   headless: (opts?: Record<string, unknown>) => Promise<Record<string, unknown>>
+  /** Canonical queued headless adapter: the queue keeps lifecycle ownership. */
+  headlessJob: (job: JobRecord) => JobHandle
   start: () => Promise<unknown>
   stop: () => unknown
   metrics: () => unknown

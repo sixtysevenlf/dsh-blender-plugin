@@ -47,7 +47,7 @@ function splitList(v: unknown): string[] {
     .filter(Boolean)
 }
 
-function buildPresetArgs(
+export function buildPresetArgs(
   args: Record<string, unknown>,
 ): { args: Record<string, unknown> } | { error: unknown } {
   const a: Record<string, unknown> = {}
@@ -58,18 +58,30 @@ function buildPresetArgs(
   if (text(args.tags)) a.tags = splitList(args.tags)
   if (text(args.names)) a.names = splitList(args.names)
   if (text(args.targets)) a.targets = splitList(args.targets)
-  if (args.data) {
-    try {
-      a.data = JSON.parse(String(args.data))
-    } catch (e: unknown) {
+  if (args.data !== undefined && args.data !== null) {
+    let parsed: unknown = args.data
+    if (typeof args.data === 'string') {
+      try {
+        parsed = JSON.parse(args.data)
+      } catch (e: unknown) {
+        return {
+          error: toolError('invalid_params', {
+            message:
+              'data 不是合法 JSON: ' + (e instanceof Error ? e.message.slice(0, 120) : 'unknown'),
+            next_action: '传 JSON 对象或对象字符串，例如 data={"k":1}',
+          }),
+        }
+      }
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {
         error: toolError('invalid_params', {
-          message:
-            'data 不是合法 JSON: ' + (e instanceof Error ? e.message.slice(0, 120) : 'unknown'),
-          next_action: '传 JSON 对象字符串，例如 data={"k":1}',
+          message: 'data 必须是 JSON 对象，不能是数组或标量',
+          next_action: '传 JSON 对象或对象字符串，例如 data={"k":1}',
         }),
       }
     }
+    a.data = { ...(parsed as Record<string, unknown>) }
   }
   if (args.overwrite === false) a.overwrite = false
   return { args: a }

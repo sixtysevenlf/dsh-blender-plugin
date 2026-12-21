@@ -117,13 +117,52 @@ async function handleQcRender(
   return dispatchViaKernelModule(E, route.addr, routeSubOp(route, o), p, route.timeoutMs)
 }
 
+const MONTAGE_KEYS = ['cols', 'tile', 'out', 'labels', 'grid', 'scale_m'] as const
+
+function montageInvalid(error: string): Record<string, unknown> {
+  return { ok: false, op: 'montage', code: 'invalid_params', error: 'montage: ' + error }
+}
+
+/** Adapt the public declarative payload to real Python kwargs; never forward unknown keys. */
+export function montageKwargs(payload: unknown): Record<string, unknown> {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+    return montageInvalid('args 必须是对象')
+  const p = payload as Record<string, unknown>
+  const unknown = Object.keys(p).filter(
+    (k) => k !== 'images' && k !== 'paths' && !(MONTAGE_KEYS as readonly string[]).includes(k),
+  )
+  if (unknown.length) return montageInvalid('未知参数：' + unknown.join(', '))
+  const imageList = p.images
+  const pathList = p.paths
+  if (imageList !== undefined && !Array.isArray(imageList))
+    return montageInvalid('images 必须是路径数组')
+  if (pathList !== undefined && !Array.isArray(pathList))
+    return montageInvalid('paths 必须是路径数组')
+  if (
+    imageList !== undefined &&
+    pathList !== undefined &&
+    JSON.stringify(imageList) !== JSON.stringify(pathList)
+  )
+    return montageInvalid('images 与 paths 别名冲突，不能同时给不同列表')
+  const paths = imageList !== undefined ? imageList : pathList
+  if (!Array.isArray(paths) || paths.length === 0)
+    return montageInvalid('必须提供非空的 images（或 paths）数组')
+  const kwargs: Record<string, unknown> = { paths }
+  for (const k of MONTAGE_KEYS) if (p[k] !== undefined) kwargs[k] = p[k]
+  return kwargs
+}
+
 async function handleMontage(E: PlanCallDeps, route: GuiRoute, payload: unknown): Promise<unknown> {
+  const kwargs = montageKwargs(payload)
+  if (kwargs.ok === false) return kwargs
   const body =
-    'print("LOOP " + K.api(' +
+    'print("LOOP " + _json.dumps(K.api(' +
     JSON.stringify(route.addr) +
-    ')["montage"](_json.loads(' +
-    JSON.stringify(JSON.stringify(payload || {})) +
-    ')))'
+    ')[' +
+    JSON.stringify('montage') +
+    '](**_json.loads(' +
+    JSON.stringify(JSON.stringify(kwargs)) +
+    ')), ensure_ascii=False))'
   return extractLoop(
     await E.addon.send(
       'execute_code',

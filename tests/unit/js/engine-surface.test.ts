@@ -24,7 +24,7 @@ afterAll(() => engine.stop())
 
 describe('engine assembly', () => {
   it('exposes the frozen public surface', () => {
-    expect(Object.keys(engine)).toHaveLength(32)
+    expect(Object.keys(engine)).toHaveLength(33)
     expect(engine.addon).toBeTruthy()
     expect(engine.vision).toBeTruthy()
     expect(typeof engine.vision.statusReport).toBe('function')
@@ -55,6 +55,7 @@ describe('engine assembly', () => {
       'view',
       'hostSceneItems',
       'headless',
+      'headlessJob',
       'start',
       'stop',
     ]) {

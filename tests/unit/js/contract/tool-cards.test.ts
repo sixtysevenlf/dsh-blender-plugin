@@ -96,7 +96,7 @@ describe('tool cards', () => {
       type: 'image',
       attachment: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 10, width: 4, height: 4 },
     }
-    const op = result('blender_op', { action: 'plan', op: 'gate' }, [
+    const op = result('blender_op', { action: 'plan', op: 'audit_mesh' }, [
       { type: 'text', text: envelope },
       { type: 'text', text: 'OP gate ok · 12 件' + NL + '明细…' },
       image,

@@ -9,7 +9,6 @@ import type { AvailabilityStage } from '../../contracts/availability.js'
 import { text } from '../../contracts/dynamic.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { gatewayPost } from '../../gateway-client/index.js'
-import { jsonPayload } from '../../gateway-client/payload.js'
 import { toolError } from '../errors.js'
 import {
   formatCancel,
@@ -167,13 +166,47 @@ export function submitPayload(args: Record<string, unknown>): Record<string, unk
     return 'passes 只用于 kind=render；headless 请在脚本内自己保存产物'
   if (!present(args.script) && !present(args.script_file) && !present(args.file))
     return 'headless 需要 script / script_file / file 之一'
-  for (const k of HEADLESS_KEYS) if (present(args[k])) payload[k] = args[k]
+  for (const k of HEADLESS_KEYS) {
+    if (k === 'args') continue
+    if (present(args[k])) payload[k] = args[k]
+  }
+  if (args.args !== undefined && args.args !== null) {
+    if (typeof args.args !== 'string')
+      return 'headless args 必须是命令行字符串（成对引号不拆），不能传对象/数组'
+    if (args.args !== '') payload.args = args.args
+  }
   return payload
+}
+
+/** tune args: plain JSON object or a JSON-object string become the same record. */
+export function tuneArgs(
+  raw: unknown,
+): { ok: true; value?: Record<string, unknown> } | { ok: false; message: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true }
+  let v: unknown = raw
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v) as unknown
+    } catch {
+      return { ok: false, message: 'tune args 不是合法 JSON 对象' }
+    }
+  }
+  if (typeof v !== 'object' || v === null || Array.isArray(v))
+    return { ok: false, message: 'tune args 必须是 JSON 对象或对象字符串，不能是数组/标量' }
+  return Object.keys(v as Record<string, unknown>).length
+    ? { ok: true, value: { ...(v as Record<string, unknown>) } }
+    : { ok: true }
 }
 
 async function tune(binding: GatewayBinding, args: Record<string, unknown>): Promise<unknown> {
   const op = text(args.op).trim() || 'status'
-  const pargs = jsonPayload(args.args)
+  const normalized = tuneArgs(args.args)
+  if (!normalized.ok)
+    return toolError('invalid_params', {
+      message: normalized.message,
+      next_action: 'tune args 传对象，例如 {"engine":"cycles"}，或等价的 JSON 对象字符串',
+    })
+  const pargs = normalized.value || {}
   let r: Record<string, unknown>
   try {
     r = await gatewayPost(

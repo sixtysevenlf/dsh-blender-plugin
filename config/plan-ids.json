@@ -31,7 +31,8 @@
       "docs/adr",
       "runtime/ext",
       ".dsh-ops",
-      ".cache"
+      ".cache",
+      "temp"
     ],
     "skipFiles": ["package-lock.json", "package.json"]
   },

@@ -131,19 +131,47 @@ function catalogOps(root) {
   const { config } = readJson(root, CATALOG)
   const ops = []
   for (const family of config.families || []) {
-    for (const op of family.opOrder || []) ops.push(op)
+    for (const op of family.opOrder || []) ops.push((family.prefix || '') + op)
   }
   if (!ops.length) fail('catalog has no opOrder entries')
   return ops
 }
 
-/** catalog 239 (plan source) union the fixed loop/opt/preset subactions. */
+/** Gateway-local catalog aliases are not PLAN_CATALOG entries but are real public op values. */
+const GATEWAY_META_OPS = ['catalog', 'catalog_help', 'help_all']
+
+/** Public catalog names + meta ops union the fixed loop/opt/preset subactions. */
 function opEnum(tool, ops) {
-  const union = [...new Set(ops)]
+  const union = [...new Set([...ops, ...GATEWAY_META_OPS])]
   for (const values of Object.values(tool.opSubactions || {})) {
     for (const op of values) if (!union.includes(op)) union.push(op)
   }
   return union
+}
+
+/** Expand the one shared closed AttachmentRef definition into each success output branch. */
+function expandRefs(value, attachmentRef) {
+  if (Array.isArray(value)) return value.map((v) => expandRefs(v, attachmentRef))
+  if (!value || typeof value !== 'object') return value
+  if (value.$ref !== undefined) {
+    if (value.$ref !== 'AttachmentRef' || !attachmentRef)
+      fail('unknown schema $ref ' + String(value.$ref))
+    return JSON.parse(JSON.stringify(attachmentRef))
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, expandRefs(v, attachmentRef)]),
+  )
+}
+
+function expandConfig(config) {
+  return {
+    ...config,
+    tools: config.tools.map((tool) => ({
+      ...tool,
+      parameters: expandRefs(tool.parameters, config.attachmentRef),
+      output: { ...tool.output, success: expandRefs(tool.output.success, config.attachmentRef) },
+    })),
+  }
 }
 
 function errorCodes(root) {
@@ -202,6 +230,18 @@ function renderCode(config, hash, ops, codes) {
     ),
     '}',
     '',
+    'export const TOOL_OP_PLAN_OPS: readonly string[] = ' +
+      JSON.stringify([...new Set([...ops, ...GATEWAY_META_OPS])]) +
+      ' as const',
+    '',
+    "export const TOOL_OP_SUBACTIONS: Readonly<Record<'loop' | 'opt' | 'preset', readonly string[]>> = " +
+      JSON.stringify(
+        config.tools.find((tool) => tool.name === 'blender_op')?.opSubactions || {},
+        null,
+        2,
+      ) +
+      ' as const',
+    '',
     'export const TOOL_PARAM_SCHEMAS = ' +
       JSON.stringify(params, null, 2) +
       ' as const satisfies Record<ToolName, ParameterSchemaSpec>',
@@ -222,7 +262,8 @@ async function prettierOptions(root) {
 }
 
 export async function render(root) {
-  const { raw, config } = readJson(root, SOURCE)
+  const { raw, config: sourceConfig } = readJson(root, SOURCE)
+  const config = expandConfig(sourceConfig)
   validate(config)
   const hash = sourceSha256(raw)
   const ops = catalogOps(root)

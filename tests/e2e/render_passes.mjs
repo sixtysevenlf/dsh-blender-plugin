@@ -33,6 +33,7 @@ const { SpawnJobExecutor } = await import('../../lib/runtime/services/jobs/execu
 const { JobStore } = await import('../../lib/runtime/services/jobs/store.js')
 const { createRenderCache } = await import('../../lib/runtime/services/jobs/render-cache.js')
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const { createHeadlessRun } = await import('./headless-adapter.mjs')
 const CFG = createRuntimeEnv().config
 
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
@@ -64,9 +65,10 @@ const store = new JobStore({
   queueFile: path.join(workDir, 'queue', 'queue.json'),
 })
 await store.load()
+const headlessRun = await createHeadlessRun(exe, workDir)
 const queue = new JobQueue({
   executor: (() => {
-    const executor = new SpawnJobExecutor({ blenderExe: exe })
+    const executor = new SpawnJobExecutor({ blenderExe: exe, headlessRun })
     const startOriginal = executor.start.bind(executor)
     executor.start = (job) => {
       spawnStarts += 1

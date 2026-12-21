@@ -58,6 +58,7 @@ export async function spawnHeadless(
   streams: HeadlessLogStreams,
   blenderExe: string | null,
   supervisorArg?: ProcessSupervisor,
+  onHandle?: (handle: { pid: number | null; cancel: () => Promise<void> }) => void,
 ): Promise<SpawnResult> {
   let so = '',
     se = ''
@@ -98,6 +99,7 @@ export async function spawnHeadless(
   })
   runRec.child = processChildShim(handle)
   runRec.pid = handle.pid
+  onHandle?.({ pid: handle.pid, cancel: () => handle.cancel() })
   const result = await handle.done
   let spawnErr: Error | null = null
   if (result.failure) {
@@ -112,5 +114,6 @@ export async function spawnHeadless(
     signal: result.signal,
     spawnErr,
     timedOut: result.timedOut,
+    canceled: result.canceled,
   }
 }

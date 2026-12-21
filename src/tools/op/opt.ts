@@ -15,6 +15,13 @@ export async function executeOpt(
   const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   const op = text(args.op) || 'analyze'
+  if (op === 'help')
+    return { text: 'OPT help：analyze 分析对象精简候选；join 合并精简后的对象；help 显示本帮助。' }
+  if (op !== 'analyze' && op !== 'join')
+    return toolError('invalid_params', {
+      message: '未知 opt 子动作：' + op,
+      next_action: '可用：analyze | join | help',
+    })
   const oargs = jsonPayload(args.args)
   const body: Record<string, unknown> = {
     op: op === 'join' ? 'opt_join' : 'opt_analyze',

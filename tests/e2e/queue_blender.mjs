@@ -26,6 +26,7 @@ const { JobQueue } = await import('../../lib/runtime/services/jobs/queue.js')
 const { SpawnJobExecutor } = await import('../../lib/runtime/services/jobs/executors/index.js')
 const { JobStore } = await import('../../lib/runtime/services/jobs/store.js')
 const { createRuntimeEnv } = await import('../../lib/runtime/app-context.js')
+const { createHeadlessRun } = await import('./headless-adapter.mjs')
 const CFG = createRuntimeEnv().config
 const exe = process.env.DSH_BLENDER_EXE || CFG.blenderExe
 if (!exe || !existsSync(exe)) {
@@ -39,8 +40,9 @@ const store = new JobStore({
   queueFile: path.join(workDir, 'queue', 'queue.json'),
 })
 await store.load()
+const headlessRun = await createHeadlessRun(exe, workDir)
 const queue = new JobQueue({
-  executor: new SpawnJobExecutor({ blenderExe: exe }),
+  executor: new SpawnJobExecutor({ blenderExe: exe, headlessRun }),
   store,
 })
 const checks = []

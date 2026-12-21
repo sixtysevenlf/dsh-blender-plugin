@@ -71,6 +71,7 @@ const DEFAULT_SCAN = {
     '.review-tmp',
     'openspec',
     'runtime/ext',
+    'temp',
   ],
   skipFiles: ['package-lock.json', 'package.json'],
 }

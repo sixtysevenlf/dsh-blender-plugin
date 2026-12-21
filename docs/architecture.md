@@ -145,6 +145,15 @@ preset, dispatch, engine API and headless APIs from it. The mutable `E` bag and 
 supervisor or vision owner. `/status` reads jobs from the same `JobQueue`/`JobStore` instance
 that serves `/job`; synchronous headless runs publish and transition a job row there too.
 
+Queued headless has one canonical execution engine (`runtime/execution/headless/**`) behind a thin lifecycle
+adapter. `JobQueue` owns admission, priority, capacity, persistence, cancellation and every transition of the
+queued `JobRecord`. `HeadlessJobExecutor` only delegates to `engine.headlessJob(job)` and exposes the native
+pid/done/cancel handle; the core runs the full generated prelude, disables its own store/ledger writes for a
+queued job, and never calls `jobStart`. The synchronous `/headless` facade calls the same normalizer and stages.
+`runtime/execution/headless/request.ts` is the single declaration of accepted fields and aliases, including
+quoted `args` tokenization, `env`/`expect`/`shots` parsing and the `gpu`/`hard_exit`/`run_id` semantics. Render jobs
+use their separate declarative executor; they do not enter this headless core.
+
 ### GUI sessions and presence
 
 The Gateway keeps an in-memory session per attached GUI Blender instance: owner, caller agents,
@@ -555,6 +564,23 @@ from the size scanners and validated by that row.
   `op-policy.json` renders `shared/protocol/op-policy.generated.ts`; `tools.json` and `errors.json`
   render their `shared/protocol/*.generated.ts` projections; `protocol.json` and `availability.json`
   render both the TypeScript projection and the addon's Python schema.
+- `tools.json` is the one source for the six public tool schemas. The `blender_op.op` enum is projected from
+the runtime catalog's public `prefix + local name` values, three local meta ops and the action-scoped
+`loop`/`opt`/`preset` subactions: 239 raw catalog entries collapse to 238 unique public names, plus 3 meta and
+13 unique subactions gives 254 values. The host uses the generated plan-name set for early validation, and each
+HTTP subaction route validates against its own group before dispatch. `AttachmentRef` is an expanded object
+schema (`attachmentId`, `mediaType`, `bytes`, `width`, `height`; optional `name`) on all six tools; host producers
+return that shape directly rather than error strings. `blender_run` preserves the boolean-or-name `camera` union,
+plain-object-or-JSON-string `tune.args`, and the full headless field set documented in the tutorial.
+- `op-policy.json` separates three axes: no write grant (`readOnly`), whether a real GUI scene is needed
+(`needsSession` / `sessionRead`), and membership in the explicit 15-op `sessionFreeOps` allowlist. The generated
+`planGateMode` and Gateway middleware both consume it. Session-free ops bypass only the `/plan` session gate;
+`audit_mesh` and other scene reads still need an attached session without acquiring a write lease, and writes
+remain gated. Unknown or cross-action names are rejected as `invalid_params`, not guessed.
+- `runtime/core/dispatcher/plan-call.ts` adapts declarative `montage` arguments at the TypeScript boundary:
+`images` and the `paths` alias normalize to keyword `paths`, only documented keys pass, conflicts/empty lists are
+rejected before sending, and the Python dict result is JSON-serialized in a `LOOP` line. The Python
+`montage(paths, cols, tile, out, labels, grid, scale_m)` signature is unchanged.
 
 Python-side parity keeps one more declaration outside `contracts/source/`:
 

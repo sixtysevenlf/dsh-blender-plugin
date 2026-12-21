@@ -6,7 +6,10 @@
  * blender_op must resolve a session even for dry_run, while the Gateway /plan
  * route sends them through sessionReadGate (leaseGate readOnly).
  */
-import { PLAN_SESSION_READ_OPS } from '#shared/protocol/op-policy.generated.js'
+import {
+  PLAN_SESSION_READ_OPS,
+  planGateMode as generatedPlanGateMode,
+} from '#shared/protocol/op-policy.generated.js'
 
 export const SESSION_READ_OPS: string[] = [...PLAN_SESSION_READ_OPS]
 export const SESSION_READ = new Set<string>(SESSION_READ_OPS)
@@ -28,14 +31,10 @@ export interface OpGateMode {
 export function opGateMode(
   op: unknown,
   dryRun: boolean,
-  readOnlyOps: ReadonlySet<string>,
+  _legacyReadOnlyOps?: ReadonlySet<string>,
 ): OpGateMode {
-  const name = String(op ?? '')
-  const readOnly = readOnlyOps.has(name)
-  const sessionRead = !readOnly && isSessionRead(name)
-  return {
-    readOnly,
-    sessionRead,
-    needsSession: readOnly ? false : sessionRead ? true : !dryRun,
-  }
+  // One generated evaluator is shared with Gateway /plan; the optional third argument
+  // remains only for historical callers/tests and is intentionally ignored.
+  const mode = generatedPlanGateMode(String(op ?? ''), dryRun)
+  return { readOnly: mode.readOnly, sessionRead: mode.sessionRead, needsSession: mode.needsSession }
 }

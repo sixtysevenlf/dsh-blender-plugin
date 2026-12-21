@@ -6,7 +6,7 @@ import type { LeaseStore } from './lease-store.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
 import { isReadOnlyRouteOp } from '#shared/protocol/op-policy.generated.js'
 import { COMMAND_CATALOG } from '../catalog/commands.generated.js'
-import { PLAN_SESSION_READ_OPS } from '#shared/protocol/op-policy.generated.js'
+import { PLAN_SESSION_READ_OPS, isSessionFreePlanOp } from '#shared/protocol/op-policy.generated.js'
 import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
 
@@ -62,6 +62,7 @@ export function createRouteGate(deps: {
     }
     const op = spec.id === 'cmd' ? String(payload.name || '') : opOf(payload)
     if (spec.opPolicy === 'plan') {
+      if (isSessionFreePlanOp(op)) return null
       const args = (payload.args || {}) as Record<string, unknown>
       const sessionReadOp = sessionRead.has(op)
       if (args.dry_run === true && !sessionReadOp) return null

@@ -45,6 +45,7 @@ function createAppJobQueue(
       pyPreloadExpr: engine.pyPreloadExpr as (addrs: readonly unknown[]) => string,
       engineDefault: engineDefault(runtime.config),
       supervisor,
+      headlessRun: (job) => engine.headlessJob(job),
     }),
     reservedGpu: () => sessions.virtualGuiCount(),
     renderCache:

@@ -22,6 +22,13 @@ Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addo
 - 旧共享 home 的旧 `queue`/`jobs`/`config`/`state`/`logs` 与旧 `vision/runtime.json` 保留为只读遗留来源，不删除、不覆盖、不复制到多个 profile；默认共享 root 与旧共享根重合时，共享视觉模型/venv/cache 继续保留并可按共享资产规则复用。
 - 旧默认端口若在升级前被显式写在 host 或 addon 侧，仍须把两侧同时改为 **29877** 或同一自定义端口并重启 host/重新 Connect（默认值已迁移，不会静默接受两侧不一致）。
 
+### 0.0c 工具契约与 queued headless 现行约定
+
+- 当前 `blender_py(file=…)` 走 `K.paths.run(path)`；路径辅助函数是 `K.paths.win_path` / `K.paths.wsl_path` / `K.paths.blend_path` / `K.paths.out_dir`。下文 CHANGELOG 或旧版本迁移记录里出现的 `K.run` / `K.win_path` 等顶层写法仅描述当时版本，不应当在新脚本中调用；当前内核也不会复活这些旧别名。
+- `blender_run(action="submit", kind="headless", …)` 不再经过简化的第二套 headless 拼装，而是与同步 `/headless` 共用 `runtime/execution/headless/**`。迁移后的脚本若依赖旧 executors 的隐式行为（例如只拼 Blender CLI、忽略 `workdir` / `env` / `args` / `expect` / `shots` / `hard_exit` / `gpu` / `run_id`），现在会真实生效：空跑 `expect` 会得到 `script_error`，`hard_exit` 默认 true，`gpu=false` 可关闭 GPU 前导。
+- 调用面仍是六个模型工具；`blender_op` 的可用算子名以生成 enum / catalog 的公开前缀名为准（例如 `audit_mesh`、`material_build`、`gate_run`），子动作 `loop` / `opt` / `preset` 只接受各自的词表，旧的无前缀名字不再被猜成合法算子。
+- `preset` 的 `data` 可用对象或等价 JSON 字符串；`tune` 的 `args` 接受对象或等价 JSON 字符串；声明式渲染 `camera` 接受 `true` 或相机名；附件输出是真正的 `AttachmentRef` 对象（`attachmentId` / `mediaType` / `bytes` / `width` / `height`，可选 `name`），不是裸字符串。
+
 ## 0. 3.1 连接模型与端口迁移
 
 > 3.1 起唯一入站端口是 Gateway `127.0.0.1:29877`；addon 改为主动连接 Gateway，**不再监听 9876**。

@@ -35,6 +35,7 @@ const SKIP_DIRS = new Set([
   'docs/archive',
   'pytest-of-villa',
   'tmp',
+  'temp',
 ])
 const SKIP_FILES = new Set(['CHANGELOG.md', 'package-lock.json', 'scripts/check-ports.mjs'])
 // Only explicitly labelled historical lines may keep a retired default in

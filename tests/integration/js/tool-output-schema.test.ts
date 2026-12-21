@@ -90,11 +90,18 @@ describe('tool output schemas at the registry boundary', () => {
           action + ' text-only success',
         ).toEqual([])
       }
+      const ref = {
+        attachmentId: 'att-1',
+        mediaType: 'image/png',
+        bytes: 68,
+        width: 1,
+        height: 1,
+      }
       expect(
         validateJsonSchemaValue(op.output.schema, {
           text: 'loop output',
-          image: 'frame.png',
-          images: ['a.png'],
+          image: ref,
+          images: [ref],
         }),
       ).toEqual([])
       // plan returns a receipt-bearing success; the receipt has no `ok` field.

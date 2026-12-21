@@ -523,6 +523,11 @@ export default defineConfig([
               },
             },
             {
+              // /headless outer route normalizes the canonical request before queue hand-off.
+              from: { element: { type: 'runtime-http' } },
+              allow: { to: { element: { types: ['runtime-execution'] } } },
+            },
+            {
               from: { element: { type: 'runtime-http' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },

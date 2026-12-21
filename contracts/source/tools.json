@@ -80,6 +80,35 @@
       }
     }
   },
+  "attachmentRef": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "attachmentId": {
+        "type": "string",
+        "required": true
+      },
+      "mediaType": {
+        "type": "string",
+        "required": true
+      },
+      "bytes": {
+        "type": "integer",
+        "required": true
+      },
+      "width": {
+        "type": "integer",
+        "required": true
+      },
+      "height": {
+        "type": "integer",
+        "required": true
+      },
+      "name": {
+        "type": "string"
+      }
+    }
+  },
   "tools": [
     {
       "name": "blender_inspect",
@@ -108,12 +137,12 @@
               "required": true
             },
             "image": {
-              "type": "string"
+              "$ref": "AttachmentRef"
             },
             "images": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "AttachmentRef"
               }
             }
           }
@@ -242,7 +271,7 @@
         },
         "data": {
           "type": "json",
-          "description": "preset save：点路径 JSON，如 {\"inputs.Roughness\":0.4}"
+          "description": "preset save：点路径 JSON 对象，或对象字符串，如 {\"inputs.Roughness\":0.4}"
         },
         "overwrite": {
           "type": "boolean",
@@ -269,12 +298,12 @@
                   "required": true
                 },
                 "image": {
-                  "type": "string"
+                  "$ref": "AttachmentRef"
                 },
                 "images": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "AttachmentRef"
                   }
                 }
               }
@@ -288,12 +317,12 @@
                   "required": true
                 },
                 "image": {
-                  "type": "string"
+                  "$ref": "AttachmentRef"
                 },
                 "images": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "AttachmentRef"
                   }
                 },
                 "envelope": {
@@ -511,12 +540,12 @@
               "required": true
             },
             "image": {
-              "type": "string"
+              "$ref": "AttachmentRef"
             },
             "images": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "AttachmentRef"
               }
             }
           }
@@ -575,7 +604,7 @@
         },
         "output": {
           "type": "string",
-          "description": "render：输出模板。合法形态只有两种 —— 绝对路径（目录式以 / 结尾，如 D:/out/frames/；文件模板如 D:/out/frame_####），或 //render/frame_####（相对 .blend 所在目录）；纯相对路径被拒绝"
+          "description": "render：输出模板（绝对路径目录/文件模板，或 // 相对 .blend 路径）；纯相对路径拒绝"
         },
         "outdir": {
           "type": "string",
@@ -595,19 +624,26 @@
         },
         "engine": {
           "type": "string",
-          "description": "render/headless：渲染引擎（eevee / BLENDER_EEVEE / BLENDER_EEVEE_NEXT / CYCLES / BLENDER_WORKBENCH）。三个 EEVEE 别名等价：实际标识按 Blender 版本选（4.2–4.9 为 BLENDER_EEVEE_NEXT，5.0+ 为 BLENDER_EEVEE），选错时在另一段自动回退；其他值在启动 Blender 前即被拒绝"
+          "description": "render/headless：渲染引擎（eevee / CYCLES / BLENDER_WORKBENCH 等；EEVEE 别名按 Blender 版本解析，未知值启动前拒绝）"
         },
         "format": {
           "type": "string",
           "description": "render：图片格式（PNG/JPEG/OPEN_EXR…）"
         },
         "camera": {
-          "type": "string",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
           "description": "render：camera=true 用场景相机，或相机对象名"
         },
         "passes": {
           "type": "json",
-          "description": "render：可选 pass 数组（beauty/depth/normal/object_index/alpha，非空不重复）；给出时每帧写 manifest 并启用缓存，不给时保持旧行为。给了 passes 时 output 不生效 —— pass 入口自己管帧循环与产物目录（用 outdir 或内部 staging）"
+          "description": "render：可选 pass 数组（beauty/depth/normal/object_index/alpha；给出时每帧写 manifest 并启用缓存）"
         },
         "script": {
           "type": "string",
@@ -641,9 +677,44 @@
           "type": "string",
           "description": "headless：结构化结果落盘路径"
         },
-        "args": {
+        "shots": {
+          "type": "json",
+          "description": "headless：多视角一体化 shots（数组或带 views 的对象；可传 JSON 字符串）；走内置 qc_render_views harness"
+        },
+        "expect": {
+          "type": "json",
+          "description": "headless：断言对象（或 JSON 对象字符串），如 {\"minNewObjects\":1}；不满足时作业失败"
+        },
+        "hard_exit": {
+          "type": "boolean",
+          "description": "headless：完成后直接退出（默认 true；false 恢复正常 teardown 行为）"
+        },
+        "gpu": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "headless：GPU 前导语义；false 关闭，true/\"required\" 要求 GPU 可用，兼容 auto 等字符串"
+        },
+        "run_id": {
           "type": "string",
-          "description": "headless：追加到 -- 之后的命令行参数；tune：参数对象"
+          "description": "headless：显式 run id（写入 DSH_RUN_ID 与运行台账）"
+        },
+        "args": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "headless：追加到 -- 之后的命令行字符串（成对引号不拆）；tune：参数对象或 JSON 对象字符串"
         },
         "env": {
           "type": "json",
@@ -664,12 +735,12 @@
               "required": true
             },
             "image": {
-              "type": "string"
+              "$ref": "AttachmentRef"
             },
             "images": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "AttachmentRef"
               }
             }
           }
@@ -774,12 +845,12 @@
               "required": true
             },
             "image": {
-              "type": "string"
+              "$ref": "AttachmentRef"
             },
             "images": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "AttachmentRef"
               }
             }
           }
@@ -894,12 +965,12 @@
               "required": true
             },
             "image": {
-              "type": "string"
+              "$ref": "AttachmentRef"
             },
             "images": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "AttachmentRef"
               }
             }
           }

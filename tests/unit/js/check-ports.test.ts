@@ -94,4 +94,13 @@ describe('check-ports legacy default port gate', () => {
     })
     expect(findLegacyPortReferences(root)).toEqual([])
   })
+
+  it('ignores old port evidence under temp/', () => {
+    const root = fixture({
+      'temp/cua-eval/os-specs/blender__gateway.json': '{"gatewayPort": 39877}\n',
+      'temp/mug-eval/notes.md': 'Legacy Gateway default: 9877\n',
+      'docs/active.md': 'Current Gateway default: 29877\n',
+    })
+    expect(findLegacyPortReferences(root)).toEqual([])
+  })
 })

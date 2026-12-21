@@ -48,6 +48,27 @@ function validate(config) {
       seen.set(op, key)
     }
   }
+  // Session-free ops are an explicit subset of the existing read-only/local lists.
+  // They are not a fourth disjoint storage list: catalog and vision_* already live in
+  // readOnlyOps/hostLocalOps; this subset says which of those may skip the /plan session gate.
+  if (config.sessionFreeOps !== undefined) {
+    if (!Array.isArray(config.sessionFreeOps)) fail('sessionFreeOps must be an array')
+    const free = new Set()
+    for (const op of config.sessionFreeOps) {
+      if (typeof op !== 'string' || !op) fail('sessionFreeOps entries must be non-empty strings')
+      if (free.has(op)) fail('duplicate sessionFreeOps op ' + op)
+      const owner = seen.get(op)
+      // ext_mesh_check is a pure local checker that predates the readOnly/hostLocal tables.
+      const knownLocalExtra = op === 'ext_mesh_check'
+      if (owner === 'sessionReadOps' || (!owner && !knownLocalExtra))
+        fail(
+          'sessionFreeOps op ' +
+            op +
+            ' must be explicitly known local (readOnlyOps, hostLocalOps, or ext_mesh_check)',
+        )
+      free.add(op)
+    }
+  }
   const policies = config.routePolicies
   if (!policies || typeof policies !== 'object' || Array.isArray(policies))
     fail('routePolicies must be an object')
@@ -124,6 +145,15 @@ function renderCode(config, hash) {
     '',
     'export const PLAN_HOST_LOCAL: ReadonlySet<string> = new Set(PLAN_HOST_LOCAL_OPS)',
     '',
+    listLiteral('PLAN_SESSION_FREE_OPS', config.sessionFreeOps || []),
+    '',
+    'export const PLAN_SESSION_FREE: ReadonlySet<string> = new Set(PLAN_SESSION_FREE_OPS)',
+    '',
+    '/** Explicit opt-in for Gateway-local /plan handlers that never touch a session or lease. */',
+    'export function isSessionFreePlanOp(op: string): boolean {',
+    '  return PLAN_SESSION_FREE.has(op)',
+    '}',
+    '',
     listLiteral('PLAN_SESSION_READ_OPS', config.sessionReadOps),
     '',
     'export const PLAN_SESSION_READ: ReadonlySet<string> = new Set(PLAN_SESSION_READ_OPS)',
@@ -156,11 +186,14 @@ function renderCode(config, hash) {
     '/** Single evaluator for /plan: catalog reads, dry-run and session-read rules. */',
     'export function planGateMode(op: string, dryRun: boolean): PlanGateMode {',
     '  const catalogRead = PLAN_READ_ONLY.has(op) || PLAN_HOST_LOCAL.has(op)',
-    '  const sessionReadOp = !catalogRead && PLAN_SESSION_READ.has(op)',
+    '  const sessionFree = PLAN_SESSION_FREE.has(op)',
+    '  const noSession = sessionFree || PLAN_HOST_LOCAL.has(op)',
+    '  const sessionReadOp = !catalogRead && !sessionFree && PLAN_SESSION_READ.has(op)',
     '  const dryRunRead = dryRun && !sessionReadOp',
-    '  const readOnly = dryRunRead || catalogRead',
+    '  // readOnly here means "no write grant", not "no GUI session": audit_mesh is readOnly but needs a scene.',
+    '  const readOnly = dryRunRead || catalogRead || sessionFree',
     '  const sessionRead = !readOnly && sessionReadOp',
-    '  return { readOnly, sessionRead, needsSession: readOnly ? false : sessionRead ? true : !dryRun }',
+    '  return { readOnly, sessionRead, needsSession: noSession ? false : sessionRead ? true : !dryRun }',
     '}',
     '',
     '/** Read-only op list declared for a route policy, if that route has one. */',

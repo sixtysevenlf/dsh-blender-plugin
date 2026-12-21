@@ -110,7 +110,10 @@
     "vision_selftest",
     "vision_help"
   ],
-  "sessionReadOps": ["animation_report", "animation_help"],
+  "sessionReadOps": [
+    "animation_report",
+    "animation_help"
+  ],
   "routePolicies": {
     "act": {
       "pyLock": {
@@ -118,20 +121,39 @@
       }
     },
     "cmd": {
-      "readOnlyCommands": ["ping"],
+      "readOnlyCommands": [
+        "ping"
+      ],
       "readOnlyCommandAccess": "read"
     },
     "job": {
-      "readOnlyOps": ["status", "collect", "list", "wait", "perf"]
+      "readOnlyOps": [
+        "status",
+        "collect",
+        "list",
+        "wait",
+        "perf"
+      ]
     },
     "loop": {
-      "readOnlyOps": ["status", "board", "help"]
+      "readOnlyOps": [
+        "status",
+        "board",
+        "help"
+      ]
     },
     "opt": {
-      "readOnlyOps": ["opt_analyze", "analyze", "help"]
+      "readOnlyOps": [
+        "opt_analyze",
+        "analyze",
+        "help"
+      ]
     },
     "perf": {
-      "readOnlyOps": ["status", "help"]
+      "readOnlyOps": [
+        "status",
+        "help"
+      ]
     },
     "plan": {
       "readOnlyOpsRef": "readOnlyOps",
@@ -143,15 +165,46 @@
       }
     },
     "preset": {
-      "readOnlyOps": ["list", "get", "help"]
+      "readOnlyOps": [
+        "list",
+        "get",
+        "help"
+      ]
     },
     "txn": {
-      "readOnlyOps": ["list", "marks", "help", "edit_status"],
+      "readOnlyOps": [
+        "list",
+        "marks",
+        "help",
+        "edit_status"
+      ],
       "writeScope": "exclusive"
     },
     "worker": {
-      "readOnlyOps": ["status", "list", "see", "ping"],
+      "readOnlyOps": [
+        "status",
+        "list",
+        "see",
+        "ping"
+      ],
       "isolatedBypass": true
     }
-  }
+  },
+  "sessionFreeOps": [
+    "catalog",
+    "catalog_help",
+    "help_all",
+    "gltf_validate",
+    "ext_mesh_check",
+    "render_state",
+    "render_wait",
+    "vision_status",
+    "vision_analyze",
+    "vision_compare",
+    "vision_detect",
+    "vision_track",
+    "vision_pass",
+    "vision_selftest",
+    "vision_help"
+  ]
 }

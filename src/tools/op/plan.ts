@@ -7,8 +7,7 @@ import { text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { toolError } from '../errors.js'
 import { finishPlanResponse } from './plan-response.js'
-import { isHostLocalOp } from './read-only.js'
-import { isSessionRead } from './session-read.js'
+import { planGateMode } from '#shared/protocol/op-policy.generated.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 /**
@@ -27,8 +26,8 @@ export function planRequestBody(
   const body: Record<string, unknown> = { op: op, args: payload }
   // dry-run is a local validation pass: the Gateway skips its session gate for
   // it, so declaring a write scope here would look like a write request.
-  const dryRun = payload.dry_run === true
-  if (!isSessionRead(op) && !isHostLocalOp(op) && !dryRun)
+  const mode = planGateMode(op, payload.dry_run === true)
+  if (!mode.sessionRead && !mode.readOnly)
     body.write_scope = text(argsIn.write_scope).trim() || 'exclusive'
   if (routed.sessionId) body.sessionId = routed.sessionId
   if (routed.instanceId) body.instanceId = routed.instanceId

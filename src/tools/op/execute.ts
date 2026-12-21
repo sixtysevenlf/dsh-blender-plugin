@@ -18,6 +18,7 @@ import { executePreset } from './preset.js'
 import { READ_ONLY } from './read-only.js'
 import { opGateMode } from './session-read.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
+import { TOOL_OP_PLAN_OPS, TOOL_OP_SUBACTIONS } from '#shared/protocol/tool-surface.generated.js'
 
 export function opHelp(): string {
   return [
@@ -52,6 +53,36 @@ export interface RoutedOp {
   instanceId: string
 }
 
+const PLAN_OP_SET = new Set<string>(TOOL_OP_PLAN_OPS)
+
+/** Returns null when op belongs to action (or is omitted and the action has a default). */
+export function actionOpError(
+  action: 'plan' | 'loop' | 'opt' | 'preset',
+  raw: unknown,
+): string | null {
+  const op = text(raw).trim()
+  if (!op) return null
+  const allowed: readonly string[] =
+    action === 'plan' ? [...PLAN_OP_SET] : (TOOL_OP_SUBACTIONS[action] as readonly string[])
+  if (allowed.includes(op)) return null
+  for (const other of ['loop', 'opt', 'preset'] as const) {
+    if (other !== action && (TOOL_OP_SUBACTIONS[other] as readonly string[]).includes(op))
+      return (
+        'op "' +
+        op +
+        '" 不属于 action=' +
+        action +
+        '；应改用 action=' +
+        other +
+        '。action=' +
+        action +
+        ' 可用：' +
+        allowed.join(' | ')
+      )
+  }
+  return '未知 ' + action + ' 子动作 op="' + op + '"；可用：' + allowed.join(' | ')
+}
+
 type GateResult = ({ ok: true } & RoutedOp) | { ok: false; failure: unknown }
 
 /** Resolve the session named by session_id (or the only ready one). */
@@ -77,6 +108,17 @@ export async function executeOp(
 ): Promise<unknown> {
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') return { text: opHelp() }
+  if (action === 'plan' || action === 'loop' || action === 'opt' || action === 'preset') {
+    const bad = actionOpError(action, args.op)
+    if (bad)
+      return toolError('invalid_params', {
+        message: 'OP ' + text(args.op) + ' 失败 · ' + bad,
+        next_action:
+          action === 'plan'
+            ? '用 catalog 查公开算子；loop/opt/preset 子动作须传对应 action'
+            : '核对 action 与 op 组合',
+      })
+  }
   const unavailable = await ensureGateway(binding, 'gateway_unreachable')
   if (unavailable) return unavailable
   if (action === 'plan') {

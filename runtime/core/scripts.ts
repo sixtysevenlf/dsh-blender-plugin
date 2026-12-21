@@ -10,12 +10,13 @@ function workdirBlock(p: unknown): string {
     '# ---- DSH workdir ----',
     'try:',
     '    import os as _os, sys as _sys',
-    '    _wd = K.win_path(' + JSON.stringify(String(p)) + ')',
+    '    _wd = K.paths.win_path(' + JSON.stringify(String(p)) + ')',
     '    _os.chdir(_wd)',
     '    if _wd not in _sys.path: _sys.path.insert(0, _wd)',
     '    print("DSH_WORKDIR " + _wd)',
     'except Exception as _e:',
     '    print("DSH_WORKDIR_ERR " + str(_e)[:120])',
+    '    raise',
   ].join('\n')
 }
 
@@ -29,7 +30,7 @@ function scriptFileBlock(origWinPath: unknown): string {
     '# ---- DSH script-file context（v0.9.6 · 反馈 #4）----',
     'try:',
     '    import os as _osf, sys as _sysf',
-    '    _sf = K.win_path(' + JSON.stringify(String(origWinPath)) + ')',
+    '    _sf = K.paths.win_path(' + JSON.stringify(String(origWinPath)) + ')',
     '    __file__ = _sf',
     '    _sfd = _osf.path.dirname(_sf)',
     '    if _sfd and _sfd not in _sysf.path:',
@@ -37,6 +38,7 @@ function scriptFileBlock(origWinPath: unknown): string {
     '    print("DSH_SCRIPT_FILE " + _sf)',
     'except Exception as _e:',
     '    print("DSH_SCRIPT_FILE_ERR " + str(_e)[:120])',
+    '    raise',
   ].join('\n')
 }
 
@@ -77,6 +79,9 @@ function envPrelude(envPairs: unknown): string {
  * 原生 Linux 上 Blender 与宿主同机同 OS，'/home/x' 本来就是对的 ⇒ 必须关掉，否则每个正常脚本
  * 都回一条 `render_filepath_posix` 假警告，还把人往"改成 Windows 形式"的错方向引（issue #11）。
  */
+export const PATH_GUARD_HINT =
+  'scene.render.filepath 是 POSIX 绝对路径；Windows Blender 会把它写到 C:\\home\\… —— 用 K.paths.win_path(p) 换成 Windows 形式'
+
 export const PATH_GUARD =
   IS_MAC || IS_WIN || !isWsl()
     ? ''
@@ -89,7 +94,7 @@ export const PATH_GUARD =
         '    _dsh_fp0 = globals().get("_DSH_FP0")',
         '    if isinstance(_dsh_fp, str) and _dsh_fp.startswith("/") and not _dsh_fp.startswith("//") and _dsh_fp != _dsh_fp0:',
         '        _dsh_pw.append({"code": "render_filepath_posix", "value": _dsh_fp[:200],',
-        '                        "hint": "scene.render.filepath 是 POSIX 绝对路径；Windows Blender 会把它写到 C:\\\\home\\\\… —— 用 K.win_path(p) 换成 Windows 形式"})',
+        '                        "hint": ' + JSON.stringify(PATH_GUARD_HINT) + '})',
         '    if _dsh_pw:',
         '        print("DSH_PATH_WARN " + _dsh_pj.dumps({"warnings": _dsh_pw}, ensure_ascii=False), flush=True)',
         'except Exception:',
@@ -108,7 +113,7 @@ function shotsBlock(args: unknown): string {
     '    _dsh_shots_args.setdefault("res", [int(_dsh_sc.render.resolution_x), int(_dsh_sc.render.resolution_y)])',
     '    _dsh_shots_args.setdefault("samples", int(getattr(getattr(_dsh_sc, "eevee", None), "taa_render_samples", 0)',
     '                                              or getattr(getattr(_dsh_sc, "cycles", None), "samples", 0) or 64))',
-    '    _dsh_sr = qc_render_views(_dsh_shots_args)',
+    '    _dsh_sr = K.api("render.qc_render")["render_views"](_dsh_shots_args)',
     '    _dsh_shots_res = _dsh_sjson.loads(_dsh_sr) if isinstance(_dsh_sr, str) else _dsh_sr',
     'except Exception as _dsh_se:',
     '    import traceback as _dsh_stb',
