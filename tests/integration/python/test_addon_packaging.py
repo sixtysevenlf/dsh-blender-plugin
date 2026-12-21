@@ -198,7 +198,7 @@ def test_register_unregister_leaves_no_residue_and_can_run_twice(tmp_path, monke
             assert bpy.app.timers._registered == {}
             assert bpy.app.handlers.load_post == []
             for attribute in ("dshbb_port", "dshbb_server_running", "dshbb_auto_start_server",
-                              "dshbb_backend_url", "dshbb_ai_paused", "dshbb_selection_mode",
+                              "dshbb_ai_paused", "dshbb_selection_mode",
                               "dshbb_selection_items", "dshbb_use_polyhaven", "dshbb_use_hunyuan3d"):
                 assert not hasattr(bpy.types.Scene, attribute), attribute
     finally:

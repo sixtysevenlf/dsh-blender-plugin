@@ -4,6 +4,7 @@
 // exactly once by App.stop(); the engine no longer constructs or releases it.
 import type { Config } from '../config/types.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
+import path from 'node:path'
 import { pluginSettingsFromEnv } from '../config/load.js'
 import { createRuntimeConfigStore } from './runtime-config.js'
 import { createVisionManager } from './manager.js'
@@ -11,7 +12,12 @@ import { createVisionDispatch } from './dispatch.js'
 import { DEFAULT_INSTALL_TIMEOUTS, createVisionInstaller } from './installer.js'
 
 export interface VisionServiceDeps {
+  /** Profile-private home (runtime.json / runtime-state.json). */
   homeDir: string
+  /** Shared root for models/venv/cache/install.lock. */
+  sharedRoot?: string
+  /** Explicit shared vision directory (`<shared root>/vision`). */
+  sharedVisionRoot?: string
   config: Config
   supervisor: ProcessSupervisor
 }
@@ -30,6 +36,9 @@ export interface VisionService {
 }
 
 export function createVisionService(deps: VisionServiceDeps): VisionService {
+  const sharedRoot =
+    deps.sharedRoot ??
+    (deps.sharedVisionRoot ? path.dirname(path.resolve(deps.sharedVisionRoot)) : deps.homeDir)
   const store = createRuntimeConfigStore({
     homeDir: deps.homeDir,
     fileConfig: deps.config.fileConfig,
@@ -37,11 +46,13 @@ export function createVisionService(deps: VisionServiceDeps): VisionService {
   })
   const manager = createVisionManager({
     homeDir: deps.homeDir,
+    sharedRoot,
     store,
     supervisor: deps.supervisor,
   })
   const installer = createVisionInstaller({
     homeDir: deps.homeDir,
+    sharedRoot,
     supervisor: deps.supervisor,
     timeouts: DEFAULT_INSTALL_TIMEOUTS,
     values: () => {
@@ -55,6 +66,7 @@ export function createVisionService(deps: VisionServiceDeps): VisionService {
   })
   const dispatch = createVisionDispatch({
     homeDir: deps.homeDir,
+    sharedRoot,
     store,
     manager,
     installStatus: () => installer.status() as unknown as Record<string, unknown>,

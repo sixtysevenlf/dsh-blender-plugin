@@ -84,7 +84,7 @@ export function dimsFor(aspect: string, maxSize?: unknown): Dims | null {
 }
 
 function invalidParams(message: string, fix: string): Failure {
-  return toolError('invalid_params', message, fix) as unknown as Failure
+  return toolError('invalid_params', { message: message, next_action: fix }) as unknown as Failure
 }
 
 /** A field counts as present unless it is missing, empty, or an explicit `false`. */

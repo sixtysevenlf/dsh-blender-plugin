@@ -122,8 +122,22 @@ def main():
         httpd = HTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
+        previous_env = os.environ.get("DSHBB_GATEWAY_PORT")
+        previous_target = (
+            server.gateway_host,
+            server.gateway_port,
+            server.connection.host,
+            server.connection.port,
+        )
         try:
-            bpy.context.scene.dshbb_backend_url = "http://127.0.0.1:%d" % httpd.server_port
+            # WS and host HTTP now share one resolver; inject the temporary
+            # endpoint through the env var and refresh the WS dial target too.
+            os.environ["DSHBB_GATEWAY_PORT"] = str(httpd.server_port)
+            config_module = importlib.import_module(PACKAGE_NAME + ".config")
+            server.gateway_host = config_module.get_gateway_host()
+            server.gateway_port = config_module.get_gateway_port()
+            server.connection.host = server.gateway_host
+            server.connection.port = server.gateway_port
             bpy.ops.object.select_all(action="SELECT")
             if bpy.context.object is not None:
                 bpy.context.view_layer.objects.active = bpy.context.object
@@ -132,7 +146,16 @@ def main():
         finally:
             httpd.shutdown()
             httpd.server_close()
-            bpy.context.scene.dshbb_backend_url = ""
+            if previous_env is None:
+                os.environ.pop("DSHBB_GATEWAY_PORT", None)
+            else:
+                os.environ["DSHBB_GATEWAY_PORT"] = previous_env
+            (
+                server.gateway_host,
+                server.gateway_port,
+                server.connection.host,
+                server.connection.port,
+            ) = previous_target
         return {
             "response": response,
             "selection_query": query,

@@ -3,6 +3,7 @@ import { createRuntimeEnv } from '../../../runtime/app-context.js'
 import { createPlanCallInner, type PlanCallDeps } from '../../../runtime/core/dispatcher/index.js'
 import {
   prepareEvidencePayload,
+  montageKwargs,
   routeMainPlanOps,
 } from '../../../runtime/core/dispatcher/plan-call.js'
 
@@ -25,15 +26,59 @@ function makeDeps() {
 }
 
 describe('dispatcher regression guards', () => {
-  it('routes montage through the direct montage API, not generic dispatch', async () => {
+  it('routes public montage through kwargs and serializes its result', async () => {
     const { deps, sends } = makeDeps()
-    const decision = await routeMainPlanOps(deps, 'montage_create', { label: 'x' })
+    const decision = await routeMainPlanOps(deps, 'montage', {
+      images: ['a.png', 'b.png'],
+      cols: 2,
+      tile: 256,
+      out: 'out.png',
+    })
     expect(decision.matched).toBe(true)
     await (decision as { result: Promise<unknown> }).result
     expect(sends).toHaveLength(1)
     const code = String((sends[0].payload as Record<string, unknown>).code)
-    expect(code).toContain('K.api("render.montage")["montage"]')
+    expect(code).toContain('K.api("render.montage")["montage"](**_json.loads(')
+    expect(code).toContain('print("LOOP " + _json.dumps(')
     expect(code).not.toContain('K.api("render.montage")["dispatch"]')
+    expect(code).toContain('a.png')
+    expect(code).toContain('b.png')
+    expect(
+      montageKwargs({ images: ['a.png', 'b.png'], cols: 2, tile: 256, out: 'out.png' }),
+    ).toEqual({ paths: ['a.png', 'b.png'], cols: 2, tile: 256, out: 'out.png' })
+  })
+
+  it('accepts the paths alias with the same result and rejects conflicts/empty input without sending', async () => {
+    const { deps, sends } = makeDeps()
+    const viaImages = await routeMainPlanOps(deps, 'montage', { images: ['a.png'], out: 'o.png' })
+    const viaPaths = await routeMainPlanOps(deps, 'montage', { paths: ['a.png'], out: 'o.png' })
+    await (viaImages as { result: Promise<unknown> }).result
+    await (viaPaths as { result: Promise<unknown> }).result
+    expect(sends).toHaveLength(2)
+    expect((sends[0]?.payload as Record<string, unknown>).code).toBe(
+      (sends[1]?.payload as Record<string, unknown>).code,
+    )
+    expect(montageKwargs({ paths: ['a.png'], out: 'o.png' })).toEqual({
+      paths: ['a.png'],
+      out: 'o.png',
+    })
+    expect(montageKwargs({ images: ['a.png'], paths: ['a.png'], out: 'o.png' })).toEqual({
+      paths: ['a.png'],
+      out: 'o.png',
+    })
+    const before = sends.length
+    for (const payload of [
+      {},
+      { images: [] },
+      { images: ['a.png'], paths: ['b.png'] },
+      { images: ['a.png'], magic: 1 },
+    ]) {
+      const decision = await routeMainPlanOps(deps, 'montage', payload)
+      const out = await (decision as { result: Promise<Record<string, unknown>> }).result
+      expect(out.ok, JSON.stringify(payload)).toBe(false)
+      expect(out.code).toBe('invalid_params')
+    }
+    expect(sends).toHaveLength(before)
   })
 
   it('prepares the evidence payload without a preload round-trip', async () => {

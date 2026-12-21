@@ -7,7 +7,7 @@ import * as plugin from '../../../src/index.js'
 import { resetHomeCache } from '../../../runtime/home.js'
 import { loadConfigLayers, mergeConfigLayers } from '../../../runtime/config/load.js'
 import { getHome } from '../../../runtime/home.js'
-import { resetDnnHomeCache } from '../../../src/host/dnn-home.js'
+import { resetDnnHomeCache } from '../../../src/features/dnn/home.js'
 import {
   DEFAULT_PLUGIN_SETTINGS,
   PLUGIN_SETTINGS_ENV,

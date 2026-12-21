@@ -22,5 +22,6 @@
     {
       "path": "./shared"
     }
-  ]
+  ],
+  "exclude": ["src/surfaces/web", "src/features/dnn/client.ts"]
 }

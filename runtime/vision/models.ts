@@ -13,6 +13,51 @@ import path from 'node:path'
 export const VISION_DIR = 'vision'
 export const MODELS_DIR = 'models'
 export const MODELS_YML = 'models.yml'
+export const GPU_DIY_FILE = 'GPU-DIY.md'
+
+/** Dual-root vision paths (shared vision): profile-private runtime files, shared assets. */
+export interface VisionPaths {
+  profileHome: string
+  visionDir: string
+  runtimeJson: string
+  runtimeState: string
+  sharedRoot: string
+  sharedVisionDir: string
+  modelsDir: string
+  modelsYml: string
+  gpuDiyPath: string
+  venvDir: string
+  cacheDir: string
+  installLock: string
+  installState: string
+  installLog: string
+  noticesPath: string
+}
+
+export function visionPaths(profileHome: string, sharedRoot: string = profileHome): VisionPaths {
+  const profile = path.resolve(profileHome)
+  const shared = path.resolve(sharedRoot)
+  const visionDir = path.join(profile, VISION_DIR)
+  const sharedVisionDir = path.join(shared, VISION_DIR)
+  const modelsDir = path.join(sharedVisionDir, MODELS_DIR)
+  return {
+    profileHome: profile,
+    visionDir,
+    runtimeJson: path.join(visionDir, 'runtime.json'),
+    runtimeState: path.join(visionDir, 'runtime-state.json'),
+    sharedRoot: shared,
+    sharedVisionDir,
+    modelsDir,
+    modelsYml: path.join(modelsDir, MODELS_YML),
+    gpuDiyPath: path.join(modelsDir, GPU_DIY_FILE),
+    venvDir: path.join(sharedVisionDir, 'venv'),
+    cacheDir: path.join(sharedVisionDir, 'cache'),
+    installLock: path.join(sharedVisionDir, 'install.lock'),
+    installState: path.join(sharedVisionDir, 'install-state.json'),
+    installLog: path.join(sharedVisionDir, 'install.log'),
+    noticesPath: path.join(sharedVisionDir, 'THIRD_PARTY_NOTICES.md'),
+  }
+}
 
 /** Model ids are keys in models.yml; they are never paths or URLs. */
 export const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -41,8 +86,8 @@ export interface VisionModelsSnapshot {
   names: string[]
 }
 
-export function visionModelsDir(homeDir: string): string {
-  return path.join(homeDir, VISION_DIR, MODELS_DIR)
+export function visionModelsDir(profileHome: string, sharedRoot: string = profileHome): string {
+  return visionPaths(profileHome, sharedRoot).modelsDir
 }
 
 export function isModelId(value: string): boolean {
@@ -85,8 +130,11 @@ export function scanModelFiles(modelsDir: string): VisionModelFile[] {
   return files
 }
 
-export function scanVisionModels(homeDir: string): VisionModelsScan {
-  const dir = visionModelsDir(homeDir)
+export function scanVisionModels(
+  profileHome: string,
+  sharedRoot: string = profileHome,
+): VisionModelsScan {
+  const dir = visionModelsDir(profileHome, sharedRoot)
   let exists: boolean
   try {
     exists = fs.statSync(dir).isDirectory()
@@ -111,8 +159,11 @@ export function scanVisionModels(homeDir: string): VisionModelsScan {
 }
 
 /** Bounded snapshot used by vision_status and /doctor. */
-export function modelsSnapshot(homeDir: string): VisionModelsSnapshot {
-  const scan = scanVisionModels(homeDir)
+export function modelsSnapshot(
+  profileHome: string,
+  sharedRoot: string = profileHome,
+): VisionModelsSnapshot {
+  const scan = scanVisionModels(profileHome, sharedRoot)
   return { dir: scan.dir, modelsYml: scan.modelsYml, onnxCount: scan.onnxCount, names: scan.names }
 }
 
@@ -125,10 +176,13 @@ const TOP_LEVEL_KEY = /^([A-Za-z0-9][A-Za-z0-9._-]{0,63}):\s*(?:#.*)?$/
  * non-ASCII ids are intentionally ignored, and the worker remains the single
  * authority for whether a model is usable.
  */
-export function listConfiguredModelIds(homeDir: string): string[] {
+export function listConfiguredModelIds(
+  profileHome: string,
+  sharedRoot: string = profileHome,
+): string[] {
   let text: string
   try {
-    text = fs.readFileSync(path.join(visionModelsDir(homeDir), MODELS_YML), 'utf8')
+    text = fs.readFileSync(path.join(visionModelsDir(profileHome, sharedRoot), MODELS_YML), 'utf8')
   } catch {
     return []
   }

@@ -1,6 +1,7 @@
 /** headless 回执信封：等待窗口控制 + 结构化信封 + promoted 回执。 */
-import { HOLDER } from '../../constants.js'
-import { backendJson, backendPost, leasedText } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import type { GatewayClient } from '../../gateway-client/index.js'
+import { leasedText } from '../../gateway-client/payload.js'
 import { clipText, safeStringify } from '../../ui/cards.js'
 import { toolError } from '../../tools/errors.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
@@ -23,12 +24,12 @@ export function newRunId(): string {
 
 /** 后台化 + 可选等待：POST /headless asJob:true 拿 jobId，再 op=wait 等一小会儿 */
 export async function startJobThenMaybeWait(
-  port: number,
+  client: GatewayClient,
   body: unknown,
   waitS: number | null,
 ): Promise<Record<string, unknown>> {
-  const jr = await backendPost(
-    port,
+  const jr = await gatewayPost(
+    client,
     '/headless',
     Object.assign({}, asRecord(body), { asJob: true }),
     60000,
@@ -36,11 +37,10 @@ export async function startJobThenMaybeWait(
   const lt = leasedText(jr)
   if (lt) return { text: lt }
   if (jr.error)
-    return toolError(
-      'backend_error',
-      'HEADLESS 转作业层失败 · ' + text(jr.error || jr.raw || 'unknown'),
-      '检查 Gateway /job 路由；或改用 blender_run action=list 查看是否已建作业',
-    ) as unknown as Record<string, unknown>
+    return toolError('backend_error', {
+      message: 'HEADLESS 转作业层失败 · ' + text(jr.root_cause || jr.error || jr.raw || 'unknown'),
+      next_action: '检查 Gateway /job 路由；或改用 blender_run action=list 查看是否已建作业',
+    }) as unknown as Record<string, unknown>
   // 后端 /headless 的回包是 {ok, ms, result:<引擎回执>} —— jobId 在 result 里
   const inner = isRecord(jr.result) ? jr.result : jr
   const job = asRecord(inner.job)
@@ -48,8 +48,8 @@ export async function startJobThenMaybeWait(
   const budget =
     waitS && waitS > 0 ? Math.min(Math.round(waitS * 1000), HEADLESS_WAIT_MS + 2000) : 0
   if (!budget) return { jobId: jobId, job: inner.job || null, waited: false }
-  const wr = await backendPost(
-    port,
+  const wr = await gatewayPost(
+    client,
     '/job',
     { op: 'wait', id: jobId, timeoutMs: budget },
     budget + 30000,
@@ -273,12 +273,12 @@ export function promotedReceipt(job: unknown, jobId: string, why: string): ToolR
  *   已结束 → 直接 collect 把结果拿回来；还在跑 → 回 promoted 回执（runId 客户端生成，句柄一定有效）。
  */
 export async function promotedFromTimeout(
-  port: number,
+  client: GatewayClient,
   runId: string,
   err: unknown,
 ): Promise<Record<string, unknown>> {
   const msg = text(isRecord(err) ? err.message : err)
-  const job = await fetchJobStatus(port, runId)
+  const job = await fetchJobStatus(client, runId)
   const jobRecord = asRecord(job)
   if (
     typeof jobRecord.status === 'string' &&
@@ -286,11 +286,7 @@ export async function promotedFromTimeout(
     jobRecord.status !== 'unknown'
   ) {
     try {
-      const cr = await backendJson(port, '/job', 15000, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ op: 'collect', id: runId, holder: HOLDER }),
-      })
+      const cr = await gatewayPost(client, '/job', { op: 'collect', id: runId }, 15000)
       const cj = asRecord(asRecord(cr).job)
       if (typeof cj.status === 'string' && cj.status !== 'running') {
         return headlessReceipt(cj, {
@@ -308,13 +304,9 @@ export async function promotedFromTimeout(
 }
 
 /** 取某个 id（run-… / job-…）的状态快照（拿不到就返回 null，绝不抛） */
-export async function fetchJobStatus(port: number, id: string): Promise<unknown> {
+export async function fetchJobStatus(client: GatewayClient, id: string): Promise<unknown> {
   try {
-    const r = await backendJson(port, '/job', 8000, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ op: 'status', id: id, holder: HOLDER }),
-    })
+    const r = await gatewayPost(client, '/job', { op: 'status', id: id }, 8000)
     return r.job || null
   } catch {
     return null

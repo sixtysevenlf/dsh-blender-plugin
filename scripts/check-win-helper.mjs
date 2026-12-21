@@ -69,7 +69,15 @@ if (head.status !== 0) {
   fail('git rev-parse --short HEAD failed: ' + (head.stderr || '').trim())
 }
 const commit = (head.stdout || '').trim()
-if (info.commit !== commit) {
+// git derives the abbreviation length from the object database, so the helper
+// build job and this check can print the same commit at different widths (7 vs
+// 8). A shared prefix means the same commit; the sourceSha256 check below is
+// the real proof that the binary matches helper.cpp.
+const sameCommit =
+  String(info.commit) === commit ||
+  String(info.commit).startsWith(commit) ||
+  commit.startsWith(String(info.commit))
+if (!sameCommit) {
   fail('helper commit ' + String(info.commit) + ' != HEAD ' + commit + ' (rebuild the helper)')
 }
 

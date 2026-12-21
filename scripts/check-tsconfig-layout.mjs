@@ -6,7 +6,8 @@
  *   R1 coverage   every tracked .ts/.mts/.cts file (except .d.ts) belongs to exactly one project.
  *                  Whitelist: root vitest.config.ts, a fixed-location tool entry that imports
  *                  vitest/config and deliberately belongs to no runtime or test project.
- *   R2 existence  the four projects exist and parse; the repository root has no tsconfig.*.json.
+ *   R2 existence  the five projects exist and parse; the root only allows tsconfig.build.json
+ *                  and the web project config.
  *   R3 references package.json -p targets, ensure-build WATCH_FILES and check-doc-paths
  *                  ROOT_FILES point at files that exist.
  *   R4 old names  live files do not mention tsconfig.runtime.json / tsconfig.test.json /
@@ -37,6 +38,7 @@ const PROJECTS = [
   { name: 'runtime', config: 'runtime/tsconfig.json' },
   { name: 'tests', config: 'tests/tsconfig.json' },
   { name: 'scripts', config: 'scripts/tsconfig.json' },
+  { name: 'web', config: 'tsconfig.web.json' },
 ]
 
 const SOURCE_FILE = /\.(?:ts|mts|cts)$/
@@ -116,7 +118,11 @@ function loadProject(project) {
 // R2 — projects exist and the root is clean.
 const projects = PROJECTS.map(loadProject)
 const strayRootConfigs = fs.readdirSync(ROOT).filter(function (name) {
-  return /^tsconfig\..+\.json$/.test(name) && name !== 'tsconfig.build.json'
+  return (
+    /^tsconfig\..+\.json$/.test(name) &&
+    name !== 'tsconfig.build.json' &&
+    name !== 'tsconfig.web.json'
+  )
 })
 for (const name of strayRootConfigs) fail('R2', 'root-level project config is not allowed: ' + name)
 const solutionConfig = readText('tsconfig.build.json')

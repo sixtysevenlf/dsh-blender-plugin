@@ -2,14 +2,6 @@ import { asArray, asRecord, text } from '../contracts/dynamic.js'
 
 export type CardBlock = { type: 'text'; text: string } | { type: 'image'; attachment: unknown }
 
-export function renderOne(_args: unknown, value: unknown): CardBlock[] {
-  const v = asRecord(value)
-  const blocks: CardBlock[] = [{ type: 'text', text: String(v.text || '') }]
-  if (v.image) blocks.push({ type: 'image', attachment: v.image })
-  for (const im of asArray(v.images)) blocks.push({ type: 'image', attachment: im })
-  return blocks
-}
-
 /* ────────────────────────────────────────────────────────────────────────────
  * v0.9.3：结构化回执 —— **两个 text block**
  *   block 0 = 单行 JSON 信封（可直接 JSON.parse，字段稳定；不必再手写正则从
@@ -42,26 +34,12 @@ export function clipText(s: unknown, head: number, tail: number): string {
     t.slice(-tail)
   )
 }
-/** 带结构化信封的工具回执：value = {text, envelope?, image?, images?} */
-export function renderStructured(_args: unknown, value: unknown): CardBlock[] {
-  const v = asRecord(value)
-  const blocks: CardBlock[] = []
-  if (v.envelope) {
-    const s = safeStringify(v.envelope)
-    if (s) blocks.push({ type: 'text', text: s })
-  }
-  blocks.push({ type: 'text', text: String(v.text || '') })
-  if (v.image) blocks.push({ type: 'image', attachment: v.image })
-  for (const im of asArray(v.images)) blocks.push({ type: 'image', attachment: im })
-  return blocks
-}
-
 /* ────────────────────────────────────────────────────────────────────────────
  * v2.6.1（工具卡片）：presentCall / presentResult —— **只管给人看的卡片**，模型侧回执
  * （render 的输出）一个字节都不动。宿主（dsh-TUI / Web）没有这两个方法时显示的是
  * 'Blender_rt_do({"code":"import bpy\n…"})' 这种整段 JSON 参数 + 原始回执（含单行 JSON 信封）。
  *   - 调用卡片：标题写成「Blender <动作> · <要点>」；带代码的调用把代码放进卡片正文。
- *   - 结果卡片：去掉 renderStructured 的单行 JSON 信封（那是给模型 JSON.parse 的），
+ *   - 结果卡片：去掉模型 render 的单行 JSON 信封（那是给模型 JSON.parse 的），
  *     人读摘要放最前（TUI 折叠态只显示前 3 行），代码附在后面，图片块原样透传。
  * 纯函数、只依赖 args / result（宿主回放会话日志时也会调）；任何异常都回 undefined ⇒ 宿主退回通用卡片。
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -177,7 +155,7 @@ function cardCodeSection(code: { label: string; code: string }): string {
     clipText(body, CARD_CODE_HEAD, CARD_CODE_TAIL)
   )
 }
-/** renderStructured 的第 0 块：单行、能 parse 成普通对象的 JSON */
+/** 模型 render 的第 0 块：单行、能 parse 成普通对象的 JSON */
 function isEnvelopeBlock(b: unknown): boolean {
   const block = asRecord(b)
   if (block.type !== 'text' || typeof block.text !== 'string') return false

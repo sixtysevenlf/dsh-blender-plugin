@@ -6,7 +6,7 @@
 import { BACKEND_HINT } from '../../constants.js'
 import { asRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
-import { fetchFrame, fetchView } from '../../host/http.js'
+import { fetchFrame, fetchView } from '../../gateway-client/frame.js'
 import { dedupeNote, frameDedupe } from '../../utils/frame-cache.js'
 import { toAttachment } from '../../utils/image.js'
 import { toolError } from '../errors.js'
@@ -14,6 +14,7 @@ import { publishNotice, publishView } from '../shared/session.js'
 import { vec3 } from './pose.js'
 import { appendCaptureWarning, formatViewText, pngSize, type ViewLike } from './presenter.js'
 import type { FramePlan } from './validate.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 const DEFAULT_WIDTH = 1024
 const DEFAULT_HEIGHT = 576
@@ -70,7 +71,7 @@ async function attach(
 /** 相机视角：当前帧 evaluated 相机；PANO 明确指向 blender_run。 */
 export async function captureCamera(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   plan: FramePlan,
   maxSize: unknown,
   sessionId?: string,
@@ -79,7 +80,7 @@ export async function captureCamera(
   let fv
   try {
     fv = await fetchView(
-      port,
+      binding.client,
       {
         mode: 'camera',
         camera: plan.camera || '',
@@ -92,12 +93,14 @@ export async function captureCamera(
   } catch (e: unknown) {
     const msg = failureFromView(e)
     if (/unsupported|pano|panorama/i.test(msg))
-      return toolError(
-        'unsupported',
-        '相机视角不支持：' + text(msg),
-        'PANO 相机请用 blender_run(kind=render) 走最终渲染',
-      )
-    return toolError('backend_error', 'SEE camera 失败 · ' + text(msg), BACKEND_HINT)
+      return toolError('unsupported', {
+        message: '相机视角不支持：' + text(msg),
+        next_action: 'PANO 相机请用 blender_run(kind=render) 走最终渲染',
+      })
+    return toolError('backend_error', {
+      message: 'SEE camera 失败 · ' + text(msg),
+      next_action: BACKEND_HINT,
+    })
   }
   const mt = asRecord(fv.meta)
   const width = Number(mt.width) || 0
@@ -113,7 +116,7 @@ export async function captureCamera(
   }
   if (sessionId)
     await publishView(
-      port,
+      binding,
       sessionId,
       poseFromMeta(mt, 'camera', {
         camera: text(mt.camera) || plan.camera || '',
@@ -126,7 +129,7 @@ export async function captureCamera(
 /** 整窗口截图（仅 frame + viewport + full=true，固定 1024 长边）。 */
 export async function captureFull(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   plan: FramePlan,
   sessionId?: string,
   instanceId = '',
@@ -136,9 +139,12 @@ export async function captureFull(
   const area = plan.area === undefined || plan.area === null ? null : Number(plan.area)
   let fr
   try {
-    fr = await fetchFrame(port, DEFAULT_WIDTH, true, area, instanceId, sessionId)
+    fr = await fetchFrame(binding.client, DEFAULT_WIDTH, true, area, instanceId, sessionId)
   } catch (e: unknown) {
-    return toolError('backend_error', 'SEE full 失败 · ' + text(failureFromView(e)), BACKEND_HINT)
+    return toolError('backend_error', {
+      message: 'SEE full 失败 · ' + text(failureFromView(e)),
+      next_action: BACKEND_HINT,
+    })
   }
   const [width, height] = pngSize(fr.png)
   const dedupe = frameDedupe('see:full:' + String(area ?? 'window'), fr.hash, plan.force)
@@ -163,7 +169,7 @@ export async function captureFull(
     const img = await attach(ctx, fr.png, 'see-full-' + String(Date.now()) + '.png')
     if (img) out.image = img.ref
   }
-  if (sessionId) await publishNotice(port, sessionId, 'SEE full · 整窗口截图，未记录观察位姿')
+  if (sessionId) await publishNotice(binding, sessionId, 'SEE full · 整窗口截图，未记录观察位姿')
   return out
 }
 
@@ -192,18 +198,18 @@ function viewSpec(plan: FramePlan): Record<string, unknown> {
 }
 
 async function publishPlanView(
-  port: number,
+  binding: GatewayBinding,
   sessionId: string,
   plan: FramePlan,
   mt: Record<string, unknown>,
 ): Promise<void> {
-  await publishView(port, sessionId, poseFromMeta(mt, plan.viewpoint))
+  await publishView(binding, sessionId, poseFromMeta(mt, plan.viewpoint))
 }
 
 /** viewport（离屏当前视口）或 custom（离屏固定机位）。 */
 export async function captureView(
   ctx: HostContext,
-  port: number,
+  binding: GatewayBinding,
   plan: FramePlan,
   sessionId?: string,
   instanceId = '',
@@ -211,13 +217,12 @@ export async function captureView(
   const spec = viewSpec(plan)
   let fv
   try {
-    fv = await fetchView(port, spec, 180000, instanceId, sessionId)
+    fv = await fetchView(binding.client, spec, 180000, instanceId, sessionId)
   } catch (e: unknown) {
-    return toolError(
-      'backend_error',
-      'SEE ' + plan.viewpoint + ' 失败 · ' + text(failureFromView(e)),
-      BACKEND_HINT,
-    )
+    return toolError('backend_error', {
+      message: 'SEE ' + plan.viewpoint + ' 失败 · ' + text(failureFromView(e)),
+      next_action: BACKEND_HINT,
+    })
   }
   const dims = plan.dims || {
     aspect: '16:9',
@@ -243,6 +248,6 @@ export async function captureView(
     )
     if (img) out.image = img.ref
   }
-  if (sessionId) await publishPlanView(port, sessionId, plan, mt)
+  if (sessionId) await publishPlanView(binding, sessionId, plan, mt)
   return out
 }

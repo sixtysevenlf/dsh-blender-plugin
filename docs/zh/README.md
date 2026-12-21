@@ -4,11 +4,22 @@
 
 DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender 会话里建模、检查、验收和导出。默认走 GUI：先打开 Blender、连接 addon，AI 对着你正在看的场景做“看一眼 → 改一步 → 再确认”。没有 GUI 时，后台无头作业（`blender_run(kind="headless")`）仍能执行脚本并返回渲染图。
 
+<!-- dsh:counts:model:start -->
+6 个工具 · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 个命令 · 26 条 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+插件 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 目录
 
 - [功能](#功能)
 - [快速开始](#快速开始)
 - [工具](#工具)
+- [Agent 预设（`blender-all`）](#agent-预设blender-all)
 - [文档](#文档)
 - [常见问题](#常见问题)
 - [开发](#开发)
@@ -50,19 +61,19 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 
    - **DSH Web / DSH TUI：** 使用你实际运行的 profile：
 
-         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+         dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
 
      装完后按第 3 步重启 DSH。
 
-   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.1`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
+   - **DSH Desktop：** 打开 Plugins 页面，安装 bundle `dsh-blender-plugin@3.1.0-alpha.2`。DSH Desktop 通过 Plugins 页面安装后不需要重启 DSH。
 
 3. **重启 DSH（仅 DSH Web / DSH TUI）。** 从 DSH Desktop 的 Plugins 页面安装的用户跳过这一步。
 
 4. **验证安装。** GUI 路线的唯一验收判据是 `doctor` 返回 `kind` 等于 `ok`：
 
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/doctor
 
-   GUI 路线：`curl -sS http://127.0.0.1:39877/health` 和 `/doctor`，`doctor.kind` 必须是 `ok`。
+   GUI 路线：`curl -sS http://127.0.0.1:29877/health` 和 `/doctor`，`doctor.kind` 必须是 `ok`。
 
    纯无头路线（不装 addon）：`blender_run(action="submit", kind="headless", script="print('ok')")` 后接 `wait`/`collect`，必须返回作业及其产物。
 
@@ -76,7 +87,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
     如果已有桥接类 addon（MCP for Blender / blender_mcp，或任何 Blender 侧桥接服务
     提供服务的 addon），先停用它；不要卸载用户的其他 addon，也不要要求用户这么做。
     然后从 npm 安装 DSH × Blender 插件到我的 DSH profile：
-    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.1
+    dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2
     先读 docs/AI-安装提示词.md 并严格照做；
     最后必须验收：GUI 路线 doctor 返回 kind=ok，
     纯无头路线用 blender_run 的 headless 提交 + wait 能返回产物。
@@ -94,7 +105,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 1. **先安装随包 addon。**
 
-   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:39877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
+   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:29877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
 
    只能用这个 addon 作为 agent 桥。若已启用 `MCP for Blender` / `blender_mcp`（或其他 Blender 侧 agent 桥），停用它即可，不必卸载；其他 addon 可以留着。如果后面的安装用不了，先回来检查这一步。
 
@@ -130,8 +141,8 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
     GUI 路线：
 
-        curl -sS http://127.0.0.1:39877/health
-        curl -sS http://127.0.0.1:39877/doctor
+        curl -sS http://127.0.0.1:29877/health
+        curl -sS http://127.0.0.1:29877/doctor
 
     GUI 路线唯一验收判据：doctor 返回 kind=ok。没到就是没装好。
 
@@ -143,6 +154,14 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
         blender_run(action="wait", id="<jobId>")
 
     作业返回且产物里带脚本日志，就说明无头通路正常。此时 doctor 的 bpy 往返不可达是预期现象。
+
+## Profile、配置与端口切换
+
+每个 DSH profile 拥有私有 home（优先级：`DSH_BLENDER_HOME` → 宿主注入的 `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy 回退）；共享 root（`DSH_BLENDER_SHARED_HOME` → `$DSH_HOME/dsh-blender` → `~/.dsh/dsh-blender`）存放跨 profile 的端点登记与共享视觉资产，覆盖它**不移动** profile home、profile 锁、queue/jobs。profile 单写者锁（`.dsh-blender-profile.lock`，失败 `profile_in_use`）阻止两个活宿主共享同一 profile 的 queue/jobs/state。
+
+- **Gateway 端口**：默认 **29877**。DSH Web 配置页（设置 → Blender 与已安装插件行配置）修改当前 profile 的端口，确认停止活跃会话（已停止会话**不会自动恢复**），无需重载插件即可热重启 Gateway。切换期间请求快速返回 `switch_in_progress`（HTTP 409）；失败返回 `switch_failed` 并尽可能恢复旧 Gateway/配置。宿主崩溃时 Gateway 子进程随之退出，不留 guard 或孤儿。
+- **Blender add-on 发现**：addon 从 `DSH_BLENDER_SHARED_HOME`（或偏好 `shared_home`）只读共享端点记录（`host-<sha256(hostId)[:16]>.json`），在 N 面板列出多个 host，保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`。`auto_follow` 默认关闭：绑定 host 端口变化需确认/拒绝，开启后自动跟随；显式 env/手工端口锁定优先。
+- **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；当前仅支持 YOLOv5（`YOLOv5 only`），每个 profile 默认 `yolov5n`，绝不自动下载模型。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
 
 ## 工具
 
@@ -158,6 +177,16 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 | blender_inspect | 列出并执行 addon 的可执行只读命令（`command=` + `args=`）；已删除的写命令返回 `wrong_tool` 提示。 |
 
 3.0 的旧工具名不再注册；迁移表见 [MIGRATIONS.md](../../MIGRATIONS.md) §0.3.
+
+## Agent 预设（`blender-all`）
+
+插件 bundle 自带一条 DSH agent 预设：id `blender-all`，显示名 **Blender 综合（建模 + 动画）**，order 40。该预设是 PTC 会话：顶层唯一可直接调用的工具是 `run_code`；6 个 `blender_*` 工具与预设内的通用工具（当前平台 shell、文件 read/read_image/write/edit、glob/grep、后台作业、联网搜索/fetch）都在 `run_code` 内通过生成的 `tools.*` SDK 调用。
+
+- **原生组成：** `persona`（一句英文 prefix + 英文精简版 suffix，对齐 DSH 内置与 Flash 预设思路）、`tool-registry-ptc`、`tool-bash`（Windows 禁用）/ `tool-pwsh`（非 Windows 禁用）、`tool-jobs`、`tool-fs`（`applyPatch: false`）、`tool-fs-search`（`sampleOverCapGlobResults: false`）、`tool-web`（`fetch: true`），以及 compaction 组（`compaction-basic`、`command-compact`、`tool-result-pruner`，阈值 8192 / 4096 / 1024）。
+- **不过滤第三方插件：** 预设不声明作用于全局工具的 allow / deny / restrict 过滤规则，也不禁用或改写其他插件行；用户额外安装的 profile 插件注册的工具仍会出现在 SDK 中并可在 `run_code` 内调用。
+- **宿主支持：** 仅 DSH 0.3.x（验证于 DSH Desktop 0.3.0-rc.3）；旧版本不支持、行为未验证。
+- **生效方式：** 预设随 bundle patch 分发。DSH Desktop 需完全退出并重启应用，DSH Web 需刷新页面才会加载；已有会话保持各自记录的预设，新建会话才会使用 `blender-all`。
+- **提示词预算（tokens 口径，不是字符数）：** persona prefix + suffix 硬上限 16,000 tokens（保守估算 4,943 tokens）。提示词为英文精简版，对齐 DSH 内置与 Flash 预设思路，保留最小建模/动画流程骨架与硬约束，Blender / 3D 工作优先使用 DSH Blender 插件工具（bpy/Blender Python 通过 `blender_py` 或 `blender_run(kind="headless")` 执行，shell/CLI 仅作为插件未覆盖场景的 fallback），不内联 skill 常见坑/深水经验，不复述自动注入的 PTC 指令、工具 guidance 与 PTC SDK 声明，也不重复 `blender_op(op="catalog")` / 家族 help / `animation_help` 可查的 op 清单与参数表。本预设新增的提示词——persona prefix/suffix、预设挂载工具插件注入的 guidance、PTC-only 指令与 SDK 固定说明、`run_code` schema、预设挂载的 DSH 工具的 PTC SDK 声明——优先 ≤16,000 tokens，硬上限 ≤20,000 tokens。只安装 `dsh-blender-plugin` 的干净 profile（DSH 0.3.0-rc.3）下，DeepSeek Messages `count_tokens` 实测预设新增提示词为 8,517 tokens。不计入：DSH base/web 固定 sections、Computer Use（`computer-use:dsh-cua` 与 `cua_run_code`）、Blender 6 工具声明，以及其他全局/第三方插件工具与提示词。整个系统提示词总量受宿主与额外插件影响，不作为本预算对象。统计口径、条件与实测值见 [操作教程](../操作教程.md)。
 
 ## Agent 观察视锥
 

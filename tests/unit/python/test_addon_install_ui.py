@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import importlib
 import subprocess
+from types import SimpleNamespace
 
 import bpy_stub
 
 bpy = bpy_stub.install()
 
 install = importlib.import_module("blender.addon.dsh_blender_bridge.ui.install")
+config = importlib.import_module("blender.addon.dsh_blender_bridge.config")
 
 
 def doctor(*plans, ready=False, missing=None):
@@ -42,6 +44,32 @@ def plan(pid="xvfb", *, ok=False, supported=False, one_click=None, command=None,
 
 def test_doctor_url_is_loopback_http():
     assert install.doctor_url("127.0.0.1", 39877) == "http://127.0.0.1:39877/doctor"
+
+
+def test_doctor_url_uses_the_shared_resolved_gateway_endpoint(monkeypatch):
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert config.gateway_url() == "ws://127.0.0.1:41234/addon"
+    assert install.doctor_url() == "http://127.0.0.1:41234/doctor"
+    assert install.doctor_url() == config.gateway_http_url() + "/doctor"
+
+
+def test_doctor_url_uses_bound_host_port_and_env_lock(monkeypatch):
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    prefs = SimpleNamespace(
+        gateway_port=0,
+        bound_host_id="host-a",
+        bound_port=31001,
+        auto_follow=False,
+        shared_home="",
+    )
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: prefs)
+    assert config.gateway_http_url() == "http://127.0.0.1:31001"
+    assert install.doctor_url() == "http://127.0.0.1:31001/doctor"
+    prefs.gateway_port = 40111
+    assert install.doctor_url() == "http://127.0.0.1:40111/doctor"
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert install.doctor_url() == "http://127.0.0.1:41234/doctor"
 
 
 def test_missing_plans_filters_satisfied_rows():

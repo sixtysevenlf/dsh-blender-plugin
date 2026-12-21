@@ -8,10 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { legacyWorkDirs } from '../../config/probe.js'
-import { winToWsl, wslToWin } from '../../config/platform.js'
-import { pidAlive } from '../../core/evidence.js'
-import { reconcileLedger } from '../../execution/ledger/recover.js'
-import { homePath } from '../../home.js'
+import { getHomeResolution, homePath } from '../../home.js'
 import type { LegacyMigration } from '../../home.js'
 import { migrateLegacyFile } from '../../home.js'
 import { availabilityFailure } from '../../core/availability.js'
@@ -33,8 +30,6 @@ export const MAX_JOBS = 200
 export const MAX_EVENTS_PER_JOB = 50
 export const LOG_CAP = 65536
 export const EVENTS_MAX_BYTES = 8 * 1024 * 1024
-export const LEGACY_QUEUE_MARKER = '.legacy-queue-v1'
-export const LEGACY_LEDGER_MARKER = '.legacy-import-v1'
 
 export interface JobListFilter {
   state?: JobState
@@ -81,10 +76,15 @@ export function defaultQueueFile(): string {
  * Copy the legacy workDir state file once when the home queue is still
  * missing. The legacy file is read-only input: it is never modified or deleted.
  */
-export function migrateLegacyQueueState(target: string): LegacyMigration[] {
+export function migrateLegacyQueueState(
+  target: string,
+  dirs: string[] = legacyWorkDirs(),
+): LegacyMigration[] {
   const out: LegacyMigration[] = []
+  // 3.4: profile homes must not inherit legacy workDir queue/jobs copies.
+  if (getHomeResolution().source === 'profile') return out
   if (fs.existsSync(target)) return out
-  for (const dir of legacyWorkDirs()) {
+  for (const dir of dirs) {
     const from = path.join(dir, 'state', 'queue.json')
     if (path.resolve(from) === path.resolve(target)) continue
     const migration = migrateLegacyFile(from, target)
@@ -255,67 +255,6 @@ function sanitizeRow(value: unknown): JobRecord | null {
   }
 }
 
-const LEGACY_OWNER: JobRecord['owner'] = {
-  hostId: 'legacy',
-  dshSessionId: 'legacy',
-  agentId: 'legacy',
-}
-
-function ledgerState(value: unknown): JobState {
-  const state = String(value || '')
-  if (STATES.includes(state)) return state as JobState
-  if (state === 'done' || state === 'ok' || state === 'pass') return 'completed'
-  return 'failed'
-}
-
-function ledgerRecord(row: Record<string, unknown>): JobRecord | null {
-  const id = text(row.id)
-  if (!id) return null
-  const kind: JobKind = row.kind === 'render' ? 'render' : 'headless'
-  const owner = ownerRow(row.owner) || LEGACY_OWNER
-  const createdAt = num(row.createdAt ?? row.startedAt ?? row.at)
-  const logs = isRecord(row.logs) ? row.logs : null
-  const result = isRecord(row.result) ? row.result : null
-  const error = isRecord(row.error) ? (row.error as unknown as AvailabilityFailure) : null
-  const state = ledgerState(row.status ?? row.state)
-  const exitCode = numOrNull(row.exitCode ?? result?.exitCode)
-  const resultShape =
-    exitCode !== null || num(row.ms) > 0
-      ? {
-          exitCode,
-          signal: text(row.signal) || null,
-          ms: num(row.ms),
-        }
-      : null
-  return {
-    id,
-    kind,
-    readOnly: true,
-    params: isRecord(row.params) ? row.params : { kind },
-    state,
-    priority: Math.max(-100, Math.min(100, Math.trunc(num(row.priority)))),
-    slot: null,
-    owner,
-    createdAt,
-    updatedAt: num(row.updatedAt ?? row.at ?? createdAt),
-    assignedAt: numOrNull(row.assignedAt ?? row.startedAt),
-    startedAt: numOrNull(row.startedAt),
-    finishedAt: numOrNull(row.finishedAt) ?? (state === 'running' ? null : numOrNull(row.at)),
-    pid: state === 'running' ? numOrNull(row.pid) : null,
-    decision: null,
-    result: resultShape,
-    artifacts: Array.isArray(row.artifacts)
-      ? row.artifacts.filter((x): x is string => typeof x === 'string')
-      : [],
-    logs: {
-      stdout: logs ? text(logs.stdout) : text(row.stdout),
-      stderr: logs ? text(logs.stderr) : text(row.stderr),
-    },
-    error,
-    events: [],
-  }
-}
-
 /**
  * One JobStore. All methods are synchronous except `cancel`/`close`; the
  * snapshot and the event log are written inline so a crash never observes a
@@ -325,9 +264,6 @@ export class JobStore implements JobStoreApi {
   readonly queueFile: string
   private readonly homeDir: string
   private readonly eventsFile: string
-  private readonly ledgerFile: string
-  private readonly queueMarker: string
-  private readonly ledgerMarker: string
   private readonly now: () => number
   private readonly newIdFactory: () => string
   private readonly logCap: number
@@ -343,9 +279,6 @@ export class JobStore implements JobStoreApi {
     this.homeDir = opts.homeDir || homePath()
     this.queueFile = opts.queueFile || defaultQueueFile()
     this.eventsFile = path.join(path.dirname(this.queueFile), 'events.jsonl')
-    this.ledgerFile = path.join(this.homeDir, 'jobs', 'index.jsonl')
-    this.queueMarker = path.join(path.dirname(this.queueFile), LEGACY_QUEUE_MARKER)
-    this.ledgerMarker = path.join(path.dirname(this.queueFile), LEGACY_LEDGER_MARKER)
     this.now = opts.now || (() => Date.now())
     this.newIdFactory = opts.id || (() => 'job-' + randomUUID())
     this.logCap = Math.max(1, opts.logCap ?? LOG_CAP)
@@ -497,9 +430,7 @@ export class JobStore implements JobStoreApi {
     if (this.loaded) return
     this.loaded = true
     this.loadSnapshot()
-    const imported = this.importLedger()
     this.trim()
-    if (imported) this.persist()
   }
 
   private loadSnapshot(): void {
@@ -521,73 +452,15 @@ export class JobStore implements JobStoreApi {
       this.quarantine()
       return
     }
-    const legacy = parsed.schema !== SNAPSHOT_SCHEMA
-    let changed = false
+    if (parsed.schema !== SNAPSHOT_SCHEMA) {
+      this.quarantine()
+      return
+    }
     for (const item of parsed.jobs) {
       const row = sanitizeRow(item)
       if (!row) continue
-      const restored = legacy ? this.restoreLegacyRow(row) : row
-      if (restored !== row) changed = true
-      if (!this.records.has(restored.id)) this.records.set(restored.id, this.normalize(restored))
+      if (!this.records.has(row.id)) this.records.set(row.id, this.normalize(row))
     }
-    if (legacy) {
-      this.touch(this.queueMarker)
-      changed = true
-    }
-    if (changed) this.persist()
-  }
-
-  /** v1 rows: assigned/running lost their process; terminal/queued rows survive. */
-  private restoreLegacyRow(row: JobRecord): JobRecord {
-    if (row.state !== 'assigned' && row.state !== 'running') return row
-    const at = this.now()
-    const result = transition(
-      row,
-      'failed',
-      { reason: 'gateway_restart' },
-      { at, restore: 'gateway_restart' },
-    )
-    if (!result) return row
-    return {
-      ...result.record,
-      error: failureForRestart(),
-      finishedAt: at,
-      events: [...row.events, result.event].slice(-this.maxEventsPerJob),
-    }
-  }
-
-  private importLedger(): boolean {
-    if (fs.existsSync(this.ledgerMarker)) return false
-    let raw = ''
-    try {
-      raw = fs.readFileSync(this.ledgerFile, 'utf8')
-    } catch {
-      // No legacy ledger: still mark the import done, otherwise a later append
-      // by an old version would be imported as if it were current data.
-    }
-    const byId = new Map<string, Record<string, unknown>>()
-    for (const line of raw.split(/\r?\n/)) {
-      if (!line.trim()) continue
-      try {
-        const row: unknown = JSON.parse(line)
-        if (!isRecord(row) || !text(row.id)) continue
-        byId.set(text(row.id), Object.assign(byId.get(text(row.id)) || {}, row))
-      } catch {
-        /* half-written ledger line: skip */
-      }
-    }
-    for (const row of byId.values()) {
-      const reconciled = reconcileLedger(row, { winToWsl, wslToWin }, pidAlive) || row
-      const record = ledgerRecord(reconciled)
-      if (!record || this.records.has(record.id)) continue
-      if (String(reconciled.status || '') === 'stale') {
-        record.error = failureForRestart()
-        record.finishedAt = this.now()
-      }
-      this.records.set(record.id, this.normalize(record))
-    }
-    this.touch(this.ledgerMarker)
-    return true
   }
 
   private quarantine(): void {
@@ -661,15 +534,6 @@ export class JobStore implements JobStoreApi {
       fs.renameSync(this.eventsFile, rotated)
     } catch {
       /* missing file: nothing to rotate */
-    }
-  }
-
-  private touch(file: string): void {
-    try {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, '', 'utf8')
-    } catch {
-      /* marker is an optimization; import stays idempotent by id */
     }
   }
 }

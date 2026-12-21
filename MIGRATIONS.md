@@ -1,14 +1,39 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
-> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
-> addon command **25**（+ping = 26 wire）· addon **v2.1.0**（protocol **13**）· Gateway `127.0.0.1:39877` · addon 主动连接 Gateway（无入站监听）。
+> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
+> addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
+
+## 0.0 addon 2.1.0 → 2.1.1（3.1.0-alpha.2）
+
+从 3.1.0-alpha.2 起握手要求 addon **>= 2.1.1**；2.1.0 仍会连接但以
+`unsupported_addon_version` 被拒绝（`upgrade_required: true`）。在 Blender 4.2 的
+Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addon/dsh_blender_bridge.zip`（2.1.1），
+重启 Blender 后重新连接；`blender_inspect(command="get_addon_info")` 应显示 `[2,1,1]` / protocol 13。
+
+### 0.0b 旧配置一次性迁移到 profile home（3.2）
+
+3.2 起每个 DSH profile 使用独立的 profile 私有 home（`DSH_BLENDER_PROFILE_HOME` 或 `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>`），共享 runtime/vision 资产位于共享 root（`DSH_BLENDER_SHARED_HOME` 或 `$DSH_HOME/dsh-blender`，默认端口 **29877**）。
+
+- 升级后每个尚未迁移的 profile 首次启动时，会在 profile 单写者锁内、解析有效端口之前执行一次旧配置迁移：只读读取旧用户配置 `~/.dsh/dsh-blender.config.json` 与旧共享 home 配置 `$DSH_HOME/dsh-blender/dsh-blender.config.json`，把已识别的非**端口/监听键**设置合并进当前 profile 的 `dsh-blender.config.json`（旧共享覆盖旧用户同键，已有 profile 键不覆盖）。
+- `gatewayPort`/`httpPort`/`workerPort`/`addonHost`/`addonPort` 等**端口/监听键不迁移**，旧配置迁移不会改变当前默认 29877 或 profile 已写的端口；未知/非法键也不迁移并记录在 marker 中。
+- 成功后写入 `<profile home>/.dsh-blender-config-migration.json`（`{version:1,completedAt,sources,ignoredPortKeys,ignoredKeys}`）即标记完成；**旧文件不被改写**，迁移后不再读取旧配置层，后续修改或删除旧文件不会影响已迁移 profile，也不会再次迁移（每个 profile 只 seed 一次）。
+- 迁移失败不回退旧配置层，不写完成标记；`doctor` 的 home/migration 视图报告 legacy 路径、可重试状态与 ignored keys，下次同一 profile 启动可重试。显式 `DSH_BLENDER_HOME` 与无 profile 的 legacy 回退不执行迁移、不取 profile 锁，也不读取旧配置。
+- 旧共享 home 的旧 `queue`/`jobs`/`config`/`state`/`logs` 与旧 `vision/runtime.json` 保留为只读遗留来源，不删除、不覆盖、不复制到多个 profile；默认共享 root 与旧共享根重合时，共享视觉模型/venv/cache 继续保留并可按共享资产规则复用。
+- 旧默认端口若在升级前被显式写在 host 或 addon 侧，仍须把两侧同时改为 **29877** 或同一自定义端口并重启 host/重新 Connect（默认值已迁移，不会静默接受两侧不一致）。
+
+### 0.0c 工具契约与 queued headless 现行约定
+
+- 当前 `blender_py(file=…)` 走 `K.paths.run(path)`；路径辅助函数是 `K.paths.win_path` / `K.paths.wsl_path` / `K.paths.blend_path` / `K.paths.out_dir`。下文 CHANGELOG 或旧版本迁移记录里出现的 `K.run` / `K.win_path` 等顶层写法仅描述当时版本，不应当在新脚本中调用；当前内核也不会复活这些旧别名。
+- `blender_run(action="submit", kind="headless", …)` 不再经过简化的第二套 headless 拼装，而是与同步 `/headless` 共用 `runtime/execution/headless/**`。迁移后的脚本若依赖旧 executors 的隐式行为（例如只拼 Blender CLI、忽略 `workdir` / `env` / `args` / `expect` / `shots` / `hard_exit` / `gpu` / `run_id`），现在会真实生效：空跑 `expect` 会得到 `script_error`，`hard_exit` 默认 true，`gpu=false` 可关闭 GPU 前导。
+- 调用面仍是六个模型工具；`blender_op` 的可用算子名以生成 enum / catalog 的公开前缀名为准（例如 `audit_mesh`、`material_build`、`gate_run`），子动作 `loop` / `opt` / `preset` 只接受各自的词表，旧的无前缀名字不再被猜成合法算子。
+- `preset` 的 `data` 可用对象或等价 JSON 字符串；`tune` 的 `args` 接受对象或等价 JSON 字符串；声明式渲染 `camera` 接受 `true` 或相机名；附件输出是真正的 `AttachmentRef` 对象（`attachmentId` / `mediaType` / `bytes` / `width` / `height`，可选 `name`），不是裸字符串。
 
 ## 0. 3.1 连接模型与端口迁移
 
-> 3.1 起唯一入站端口是 Gateway `127.0.0.1:39877`；addon 改为主动连接 Gateway，**不再监听 9876**。
+> 3.1 起唯一入站端口是 Gateway `127.0.0.1:29877`；addon 改为主动连接 Gateway，**不再监听 9876**。
 > 升级/替换 addon 后必须重启 Blender：addon 没有热重载，旧 3.0.x addon 的 9876 listener 不会自动释放。
-> 3.0.x 的后端 9877 → 3.1 的 Gateway 39877；`9877` 只在显式配置时生效。
+> 历史说明：3.0.x 的后端 9877 与 3.1 的旧默认 39877 已退役；旧配置若显式保留旧端口，需把 host 与 addon 两侧同时改为 29877 或同一自定义端口，然后重启 host 并让 Blender 重新 Connect。
 > 旧 `MCP for Blender` 仍不受支持；它可能继续监听 9876，但不要与本 addon 同时启用。
 
 ## 0.1 最短路径（任何旧版 → v3.0.0）
@@ -16,7 +41,7 @@
 1. 更新 DSH 插件包到 **v3.0.0**：`dsh plugin --profile <profile> add dsh-blender-plugin@3.0.0` → **重启 DSH**；旧「Blender 视口」tab / 点击进消息在 v2.3 已删除，这是预期。
 2. Blender 里停用并移除旧 addon（含旧的单文件 `dsh_blender_bridge.py`）→ 安装本仓 `extension/dsh_blender_bridge.zip`（**v2.1.0**）→ 启用 → N → Connect。
 3. `blender_inspect(command="get_addon_info")` → `addon_version=[2,1,0]`、`protocol=13`；
-   GUI 路线 `curl http://127.0.0.1:39877/doctor` → `kind=ok`（纯无头路线用 `blender_run(action="submit", kind="headless", …)` + `wait`/`collect` 取产物自证）；
+   GUI 路线 `curl http://127.0.0.1:29877/doctor` → `kind=ok`（纯无头路线用 `blender_run(action="submit", kind="headless", …)` + `wait`/`collect` 取产物自证）；
    `blender_op(op="catalog")` → **36 family / 239 op**。
 4. 选中入口：Blender 原生选中 → `N` →「Selection → DSH」→ 发送（多选 / 集合）；编辑模式选点/面、姿态选骨骼也会一起发。
 5. 新能力（交互式无头、`img_*`、`asm_*`、`blockout`、`visualreport`、`shapesolve`、`eval_run`、强制门等）用
@@ -110,7 +135,7 @@ v2.3 的原生选中 / 集合 / activity 依赖本仓 addon 的 5 条命令与 N
 
 1. `Edit ▸ Preferences ▸ Add-ons` → 停用旧条目（`MCP for Blender` / `blender_mcp` / `blender_mcp_addon`）。
 2. `Extensions ▸ Install from Disk...` → 选本仓 [`blender/addon/dsh_blender_bridge.zip`](blender/addon/dsh_blender_bridge.zip) → 勾选启用 **DSH Blender Bridge**（v2.1.0 / protocol 13）。v3.0 起不再支持单文件安装。
-3. 3D 视图按 `N` →「DSH Blender Bridge」→ **Connect**（addon 主动连接 Gateway，默认 `39877`）；Gateway/Blender 生命周期由宿主管理，不再有模型侧启动工具。
+3. 3D 视图按 `N` →「DSH Blender Bridge」→ **Connect**（addon 主动连接 Gateway，默认 `29877`）；Gateway/Blender 生命周期由宿主管理，不再有模型侧启动工具。
 4. `blender_inspect(command="get_addon_info")` → `addon_version` 应为 `[2,1,0]`、`protocol=13`，capabilities 含
    `get_activity_state` / `get_selection` / `get_collections` / `send_*_to_dsh`。
 

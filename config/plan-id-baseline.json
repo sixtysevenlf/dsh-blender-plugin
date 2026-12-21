@@ -471,7 +471,7 @@
       "exempt": 1,
       "residual": 0
     },
-    "tests/unit/js/contract/surface-fit.test.ts": {
+    "tests/integration/js/contract/surface-fit.test.ts": {
       "count": 1,
       "exempt": 1,
       "residual": 0

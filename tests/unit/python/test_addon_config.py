@@ -33,18 +33,28 @@ def test_read_env_var_prefers_new_name_then_legacy(monkeypatch):
     }
 
 
-def test_backend_url_defaults_and_strips_trailing_slash():
-    previous = bpy.context.scene.dshbb_backend_url
-    try:
-        bpy.context.scene.dshbb_backend_url = ""
-        assert config.DEFAULT_DSH_BACKEND == "http://127.0.0.1:39877"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:39877"
-        bpy.context.scene.dshbb_backend_url = "http://127.0.0.1:9999/"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:9999"
-        bpy.context.scene.dshbb_backend_url = "http://127.0.0.1:9999///"
-        assert config.dshbb_backend_url() == "http://127.0.0.1:9999"
-    finally:
-        bpy.context.scene.dshbb_backend_url = previous
+def test_backend_override_is_structural_removed_and_http_shares_gateway_port(monkeypatch):
+    assert not hasattr(config, "DEFAULT_DSH_BACKEND")
+    assert not hasattr(config, "dshbb_backend_url")
+    assert not hasattr(bpy.context.scene, "dshbb_backend_url")
+
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    preferences = SimpleNamespace(gateway_port=0)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: preferences)
+    assert config.GATEWAY_DEFAULT_PORT == 29877
+    assert config.get_gateway_port() == 29877
+    assert callable(getattr(config, "gateway_http_url", None))
+    assert config.gateway_http_url() == "http://127.0.0.1:%d" % config.get_gateway_port()
+
+    preferences.gateway_port = 40123
+    assert config.gateway_url() == "ws://127.0.0.1:40123/addon"
+    assert config.gateway_http_url() == "http://127.0.0.1:40123"
+
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert config.gateway_url() == "ws://127.0.0.1:41234/addon"
+    assert config.gateway_http_url() == "http://127.0.0.1:41234"
+
+    assert config.gateway_http_url(40456) == "http://127.0.0.1:40456"
 
 
 def test_addon_preferences_are_read_from_the_module_entry():
@@ -74,13 +84,52 @@ def test_gateway_port_prefers_env_then_preference_then_default(monkeypatch):
 
     preferences.gateway_port = 0
     monkeypatch.setenv("DSHBB_GATEWAY_PORT", "70000")
-    assert config.get_gateway_port() == config.GATEWAY_DEFAULT_PORT == 39877
+    assert config.get_gateway_port() == config.GATEWAY_DEFAULT_PORT == 29877
 
 
 def test_gateway_url_uses_the_resolved_port():
     assert config.get_gateway_host() == "127.0.0.1"
     assert config.gateway_url() == "ws://127.0.0.1:%d/addon" % config.get_gateway_port()
     assert config.gateway_url(41234) == "ws://127.0.0.1:41234/addon"
+
+
+def test_manual_port_bound_host_and_env_precedence(monkeypatch):
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT", raising=False)
+    monkeypatch.setattr(config, "get_dshbb_addon_preferences", lambda context=None: None)
+    prefs = SimpleNamespace(
+        gateway_port=0,
+        bound_host_id="host-a",
+        bound_port=31001,
+        auto_follow=False,
+        shared_home="",
+    )
+    assert config.get_gateway_port(preferences=prefs) == 31001
+    # Old non-zero preference stays a locked manual port.
+    prefs.gateway_port = 39877
+    endpoint = config.get_gateway_endpoint(preferences=prefs, env={})
+    assert (endpoint.port, endpoint.source, endpoint.locked) == (39877, "manual", True)
+    # Env always wins, including over manual and bound values.
+    monkeypatch.setenv("DSHBB_GATEWAY_PORT", "41234")
+    assert config.get_gateway_port(preferences=prefs) == 41234
+    assert config.get_gateway_endpoint(preferences=prefs).locked is True
+    monkeypatch.delenv("DSHBB_GATEWAY_PORT")
+    # Manual input clears binding; selecting a host clears the manual port.
+    assert config.set_manual_gateway_port(prefs, 40111) is not None
+    assert prefs.gateway_port == 40111
+    assert prefs.bound_host_id == "" and prefs.bound_port == 0
+    host = {
+        "schemaVersion": 1,
+        "hostId": "host-b",
+        "profile": {"label": "work"},
+        "pid": 1234,
+        "port": 31002,
+        "address": "127.0.0.1",
+        "startedAt": 1_800_000_000_000,
+        "heartbeatAt": 1_800_000_000_000,
+    }
+    assert config.select_gateway_host(prefs, host) is not None
+    assert prefs.gateway_port == 0
+    assert prefs.bound_host_id == "host-b" and prefs.bound_port == 31002
 
 
 def test_auto_start_registers_one_persistent_timer_and_handler(monkeypatch):

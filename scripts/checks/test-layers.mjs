@@ -4,16 +4,17 @@
  *
  * The four layers are defined here and imported by scripts/test.mjs, so the
  * runner and the checker cannot drift apart. Layer entries in
- * tests/expected-fail.json are a complete baseline; behaviour exemptions in the
- * same file are preserved and owned by the runtime change.
+ * tests/expected-fail.json must stay empty; --check fails on every violation.
+ * --write is a local diagnostic only: its output never passes the gate.
  *
  * Usage:
- *   node scripts/checks/test-layers.mjs --write
- *   node scripts/checks/test-layers.mjs --assign
  *   node scripts/checks/test-layers.mjs --check
+ *   node scripts/checks/test-layers.mjs --write        (local diagnostic to stdout)
+ *   node scripts/checks/test-layers.mjs --self-test
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -47,25 +48,6 @@ export const LAYERS = {
   },
 }
 
-export const A_REPAIRED_FILES = ['tests/unit/js/contract/addon-pack.test.ts']
-export const OWNERS = new Set([
-  'alpha-2b-runtime',
-  'alpha-2c-execution',
-  'alpha-2d-blender',
-  'alpha-2e-host-release',
-])
-const FORCED_GATE_OWNER = new Set([
-  'tests/unit/js/contract/behavior-matrix.test.ts',
-  'tests/unit/js/contract/doc-paths-gates.test.ts',
-  'tests/unit/js/contract/exceptions-registry.test.ts',
-  'tests/unit/js/contract/function-budget-registry.test.ts',
-  'tests/unit/js/contract/plan-ids-gates.test.ts',
-  'tests/unit/js/contract/ports-gate.test.ts',
-  'tests/unit/js/contract/python-static-scope.test.ts',
-  'tests/unit/js/contract/routes-generated.test.ts',
-  'tests/unit/js/contract/tsconfig-layout.test.ts',
-  'tests/unit/js/check-git-hygiene.test.ts',
-])
 const SOURCE_ROOTS = [
   'src',
   'runtime',
@@ -524,14 +506,27 @@ export function scan() {
   return { violations, files }
 }
 
-function readFixture() {
-  if (!fs.existsSync(EXPECTED)) return { version: 1, entries: [] }
-  const parsed = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'))
-  return { version: parsed.version || 1, entries: parsed.entries || [] }
-}
-
-function writeFixture(entries) {
-  fs.writeFileSync(EXPECTED, JSON.stringify({ version: 1, entries }, null, 2) + '\n', 'utf8')
+function readFixture(file = EXPECTED) {
+  if (!fs.existsSync(file)) throw new Error(file + ': file is missing')
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(
+      file + ': invalid JSON (' + String(error && error.message ? error.message : error) + ')',
+      { cause: error },
+    )
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(file + ': top-level value must be an object')
+  }
+  if (parsed.version !== 1) {
+    throw new Error(file + ': version must be 1 (got ' + JSON.stringify(parsed.version) + ')')
+  }
+  if (!Array.isArray(parsed.entries)) {
+    throw new Error(file + ': entries must be an array')
+  }
+  return { version: 1, entries: parsed.entries }
 }
 
 function uniqueScans(violations) {
@@ -544,9 +539,6 @@ function uniqueScans(violations) {
         layer: violation.layer,
         file: violation.file,
         rule: violation.rule,
-        owner: 'UNASSIGNED',
-        expires: '2027-06-30',
-        reason: '',
         lines: [],
       })
     }
@@ -561,88 +553,158 @@ function uniqueScans(violations) {
   )
 }
 
-function suggestOwner(entry) {
-  if (entry.rule.endsWith('no-gate-spawn')) {
-    return FORCED_GATE_OWNER.has(entry.file) ? 'alpha-2e-host-release' : 'alpha-2e-host-release'
+/**
+ * The gate verdict is a pure function of the ledger and the scan: entries are
+ * never an expected set, and any non-empty ledger fails on its own.
+ */
+export function evaluate(entries, violations) {
+  const problems = []
+  if (entries.length > 0)
+    problems.push(
+      'tests/expected-fail.json must have zero entries; found ' +
+        entries.length +
+        ' (entries never suppress a violation)',
+    )
+  for (const entry of uniqueScans(violations))
+    problems.push(
+      'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
+    )
+  return problems
+}
+
+function selfTest() {
+  const violation = {
+    kind: 'layer',
+    layer: 'unit',
+    rule: 'unit/no-repo-source',
+    file: 'tests/unit/js/probe.test.ts',
+    line: 2,
+    detail: 'reads src/constants.ts',
   }
-  if (entry.rule === 'contract/no-source-text' || entry.rule === 'contract/no-literal-count') {
-    return 'alpha-2b-runtime'
+  const matching = {
+    kind: 'layer',
+    layer: 'unit',
+    file: 'tests/unit/js/probe.test.ts',
+    rule: 'unit/no-repo-source',
+    lines: [2],
   }
-  if (
-    /(?:^|\/)(?:tests\/(?:unit|contract)\/python|blender)/.test(entry.file) &&
-    /addon|blender/.test(entry.file)
-  ) {
-    return 'alpha-2d-blender'
+  const cases = [
+    ['matching entry does not suppress a violation', [matching], [violation], true],
+    ['a non-empty ledger fails before scanning', [matching], [], true],
+    ['a clean tree with an empty ledger passes', [], [], false],
+  ]
+  let failures = 0
+  for (const [name, entries, violations, expectProblems] of cases) {
+    const problems = evaluate(entries, violations)
+    const ok = expectProblems ? problems.length > 0 : problems.length === 0
+    if (!ok) {
+      failures += 1
+      console.error('test-layers self-test failed: ' + name + ' → ' + JSON.stringify(problems))
+    }
   }
-  if (/runtime\/(?:execution|jobs|vision)/.test(entry.file)) return 'alpha-2c-execution'
-  if (/tests\/(?:unit|contract)\/python/.test(entry.file)) return 'alpha-2e-host-release'
-  return 'alpha-2e-host-release'
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-test-layers-'))
+  const writeFixture = (name, content) => {
+    const file = path.join(dir, name)
+    fs.writeFileSync(file, content, 'utf8')
+    return file
+  }
+  try {
+    const expectThrow = (name, fn, fragment) => {
+      try {
+        fn()
+        failures += 1
+        console.error('test-layers self-test failed: ' + name + ' → did not throw')
+      } catch (error) {
+        const message = String(error && error.message ? error.message : error)
+        if (!message.includes(fragment)) {
+          failures += 1
+          console.error(
+            'test-layers self-test failed: ' + name + ' → expected ' + fragment + ' in ' + message,
+          )
+        }
+      }
+    }
+    expectThrow(
+      'missing ledger fails with its path',
+      () => readFixture(path.join(dir, 'missing.json')),
+      'missing.json',
+    )
+    const wrongVersion = writeFixture(
+      'wrong-version.json',
+      JSON.stringify({ version: 2, entries: [] }),
+    )
+    expectThrow('wrong ledger version fails', () => readFixture(wrongVersion), 'version')
+    const badEntries = writeFixture(
+      'bad-entries.json',
+      JSON.stringify({ version: 1, entries: { owner: 'x' } }),
+    )
+    expectThrow('non-array entries fail', () => readFixture(badEntries), 'entries')
+    const notObject = writeFixture('not-object.json', '[]')
+    expectThrow('non-object ledger fails', () => readFixture(notObject), 'object')
+    const empty = writeFixture('empty.json', JSON.stringify({ version: 1, entries: [] }))
+    const parsed = readFixture(empty)
+    if (parsed.version !== 1 || parsed.entries.length !== 0) {
+      failures += 1
+      console.error('test-layers self-test failed: valid empty ledger did not parse')
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+  if (failures > 0) {
+    process.exit(1)
+  }
+  console.log('test-layers: self-test ok (' + (cases.length + 5) + ' cases)')
 }
 
 function main() {
   const mode = process.argv[2] || '--check'
-  const existing = readFixture()
-  const behaviour = existing.entries.filter((entry) => entry.kind === 'behavior')
-  const layer = existing.entries.filter((entry) => entry.kind === 'layer')
-  const scanned = scan()
-  const entries = uniqueScans(scanned.violations)
-  const today = new Date().toISOString().slice(0, 10)
 
-  if (mode === '--write') {
-    const previous = new Map(layer.map((entry) => [entry.file + '::' + entry.rule, entry]))
-    const merged = entries.map((entry) => {
-      const old = previous.get(entry.file + '::' + entry.rule)
-      return old ? { ...old, layer: entry.layer, lines: entry.lines } : entry
-    })
-    writeFixture([...behaviour, ...merged])
-    console.log(
-      'test-layers: wrote ' + merged.length + ' layer entries (' + behaviour.length + ' behaviour)',
-    )
+  if (mode === '--self-test') {
+    selfTest()
     return
   }
 
-  if (mode === '--assign') {
-    const merged = layer.map((entry) => ({
-      ...entry,
-      owner: entry.owner === 'UNASSIGNED' ? suggestOwner(entry) : entry.owner,
-    }))
-    writeFixture([...behaviour, ...merged])
-    console.log('test-layers: assigned owners for ' + merged.length + ' layer entries')
-    return
+  if (mode === '--write') {
+    const diagnostics = uniqueScans(scan().violations)
+    console.log(JSON.stringify({ version: 1, entries: diagnostics }, null, 2))
+    console.log('test-layers: diagnostic snapshot only; --check never reads it')
+    process.exit(diagnostics.length > 0 ? 1 : 0)
   }
 
   if (mode !== '--check') {
-    console.error('test-layers: expected --write, --assign or --check')
+    console.error('test-layers: expected --check, --write or --self-test')
     process.exit(2)
   }
 
-  const expected = new Map(layer.map((entry) => [entry.file + '::' + entry.rule, entry]))
-  const problems = []
-  entries.forEach((entry) => {
-    if (!expected.has(entry.file + '::' + entry.rule)) {
-      problems.push(
-        'new violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
-      )
-    }
-  })
-  expected.forEach((entry, key) => {
-    if (!entries.some((candidate) => candidate.file + '::' + candidate.rule === key)) {
-      problems.push('stale entry: ' + entry.file + ' [' + entry.rule + ']')
-    }
-    if (!OWNERS.has(entry.owner))
-      problems.push('illegal owner for ' + entry.file + ': ' + entry.owner)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.expires)) || String(entry.expires) < today) {
-      problems.push('expired entry: ' + entry.file + ' expires ' + entry.expires)
-    }
-    if (A_REPAIRED_FILES.includes(entry.file)) {
-      problems.push('A-repaired file must not have a layer entry: ' + entry.file)
-    }
-  })
-  if (problems.length > 0) {
-    console.error(problems.join('\n'))
+  let existing
+  try {
+    existing = readFixture()
+  } catch (error) {
+    console.error('test-layers: ' + String(error && error.message ? error.message : error))
     process.exit(1)
   }
-  console.log('test-layers: ' + entries.length + ' layer entries are current')
+  if (existing.entries.length > 0) {
+    console.error(
+      'tests/expected-fail.json must have zero entries; found ' +
+        existing.entries.length +
+        ' (entries never suppress a violation)',
+    )
+    process.exit(1)
+  }
+
+  const entries = uniqueScans(scan().violations)
+  if (entries.length > 0) {
+    console.error(
+      entries
+        .map(
+          (entry) =>
+            'violation: ' + entry.file + ' [' + entry.rule + '] line ' + entry.lines.join(','),
+        )
+        .join('\n'),
+    )
+    process.exit(1)
+  }
+  console.log('test-layers: 0 layer entries are current')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

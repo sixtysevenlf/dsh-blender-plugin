@@ -6,6 +6,19 @@ from bpy.props import BoolProperty, FloatVectorProperty, IntProperty
 from ..compat import ADDON_MODULE
 from ..gateway_schema import GATEWAY_DEFAULT_PORT
 
+
+def _on_gateway_port_update(preferences, _context=None):
+    from .. import config
+
+    config.on_gateway_port_property_update(preferences)
+
+
+def _on_bound_host_update(preferences, _context=None):
+    from .. import config
+
+    config.on_bound_host_property_update(preferences)
+
+
 class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
     bl_idname = ADDON_MODULE  # pyright: ignore[reportAssignmentType]
 
@@ -29,13 +42,42 @@ class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
         default=True,
     )
     gateway_port: IntProperty(
-        name="Gateway Port",
-        description="Port of the local DSH Gateway WebSocket endpoint (default "
-                    f"{GATEWAY_DEFAULT_PORT}; the DSHBB_GATEWAY_PORT environment "
-                    "variable overrides this)",
-        default=GATEWAY_DEFAULT_PORT,
-        min=1024,
+        name="Manual Gateway Port",
+        description="Manual port of the local DSH Gateway WebSocket endpoint; 0 means "
+                    "unset (use the selected host or default "
+                    f"{GATEWAY_DEFAULT_PORT}). A non-zero value locks the port and "
+                    "clears any bound host. DSHBB_GATEWAY_PORT overrides this)",
+        default=0,
+        min=0,
         max=65535,
+        update=_on_gateway_port_update,
+    )
+    bound_host_id: bpy.props.StringProperty(
+        name="Bound Host ID",
+        description="Discovered DSH host this Blender instance follows; mutually exclusive "
+                    "with a manual Gateway Port",
+        default="",
+        update=_on_bound_host_update,
+    )
+    bound_port: IntProperty(
+        name="Bound Host Port",
+        description="Gateway port saved for the bound DSH host",
+        default=0,
+        min=0,
+        max=65535,
+    )
+    auto_follow: BoolProperty(
+        name="Auto Follow Bound Host Port",
+        description="When enabled, follow a bound host's new port from the shared registry "
+                    "automatically instead of asking first; default is off",
+        default=False,
+    )
+    shared_home: bpy.props.StringProperty(
+        name="Shared Home",
+        description="Optional shared root holding runtime/host-*.json; DSH_BLENDER_SHARED_HOME "
+                    "overrides this value",
+        default="",
+        subtype="DIR_PATH",
     )
     hyper3d_api_key: bpy.props.StringProperty(
         name="Hyper3D API Key",
@@ -84,7 +126,17 @@ class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
         # Connection section
         layout.label(text="DSH Gateway:", icon='URL')
         connection_box = layout.box()
-        connection_box.prop(self, "gateway_port", text="Gateway Port")
+        connection_box.prop(self, "gateway_port", text="Manual Gateway Port (0 = unset)")
+        if getattr(self, "bound_host_id", ""):
+            connection_box.label(
+                text="Bound host: %s : %d"
+                % (str(self.bound_host_id), int(getattr(self, "bound_port", 0) or 0)),
+                icon='LINKED',
+            )
+        else:
+            connection_box.label(text="No bound host (manual port / default)", icon='UNLINKED')
+        connection_box.prop(self, "auto_follow", text="Auto follow bound host port")
+        connection_box.prop(self, "shared_home", text="Shared Home (optional)")
 
         layout.separator()
         layout.label(text="Agent Presence:", icon='CAMERA_DATA')

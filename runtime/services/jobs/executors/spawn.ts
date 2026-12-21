@@ -8,14 +8,7 @@ import type { AvailabilityFailure } from '../../../core/availability.js'
 import { homePath } from '../../../home.js'
 import type { EngineDefault } from '../../../settings-values.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from '../render-passes-script.js'
-import {
-  JobParamError,
-  asString,
-  frameRange,
-  headlessArgs,
-  planEngine,
-  type EnginePlan,
-} from './args.js'
+import { JobParamError, asString, frameRange, planEngine, type EnginePlan } from './args.js'
 import { RenderOutputError, resolveRenderOutput } from './render-output.js'
 import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from '../model.js'
 import type { SpawnExecutorOptions } from './types.js'
@@ -206,8 +199,11 @@ export function buildJobArgs(
     if (frames) args.push('-s', String(frames.start), '-e', String(frames.end), '-a')
     return { args, outdir: plan.hostOutdir }
   }
-  if (outdir) ensureDir(outdir)
-  return { args: headlessArgs(params, tempDir, mapPath, pyPreloadExpr), outdir }
+  // kind=headless is executed by the canonical headless core through HeadlessJobExecutor.
+  // This spawner only assembles declarative render jobs; a headless record here is a wiring bug.
+  throw new Error(
+    'SupervisedJobExecutor only assembles render jobs; headless must use HeadlessJobExecutor',
+  )
 }
 
 function removeTempDir(dir: string | null): void {

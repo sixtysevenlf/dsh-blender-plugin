@@ -6,13 +6,77 @@
 // exited; `cancel()` resolves only after that same guarantee.
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { availabilityFailure } from '#shared/protocol/availability.js'
 import type { AvailabilityFailure } from '#shared/protocol/availability.js'
 
 const DEFAULT_LOG_CAP = 64 * 1024
+const PROCESS_START_TIMEOUT_MS = 5000
+const processStartCache = new Map<number, number>()
+
+function floorSecond(ms: number): number | null {
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) * 1000 : null
+}
+
+function parseDateToSecond(text: string): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const normalized = trimmed.replace(/\.(\d{3})\d+/, '.$1')
+  return floorSecond(Date.parse(normalized))
+}
+
+/**
+ * Read a process's start time (floored to a second) with a bounded sync probe.
+ * Failures return null and callers must fail closed (never steal a live lock).
+ */
+export function readProcessStartedAt(pid: number): number | null {
+  if (!Number.isInteger(pid) || pid <= 0) return null
+  const cached = processStartCache.get(pid)
+  if (cached !== undefined) return cached
+  try {
+    let value: number | null
+    if (process.platform === 'linux') {
+      const stat = fs.readFileSync('/proc/' + String(pid) + '/stat', 'utf8')
+      const closeParen = stat.lastIndexOf(')')
+      if (closeParen < 0) return null
+      const fields = stat
+        .slice(closeParen + 1)
+        .trim()
+        .split(/\s+/)
+      const ticks = Number(fields[19])
+      if (!Number.isFinite(ticks) || ticks < 0) return null
+      const procStat = fs.readFileSync('/proc/stat', 'utf8')
+      const match = /^btime\s+(\d+)/m.exec(procStat)
+      if (!match) return null
+      const btime = Number(match[1])
+      if (!Number.isFinite(btime) || btime <= 0) return null
+      value = floorSecond((btime + ticks / 100) * 1000)
+    } else if (process.platform === 'win32') {
+      const command =
+        '(Get-Process -Id ' +
+        String(pid) +
+        " -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')"
+      const out = execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', command],
+        { encoding: 'utf8', timeout: PROCESS_START_TIMEOUT_MS, windowsHide: true },
+      )
+      value = parseDateToSecond(String(out))
+    } else {
+      const out = execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], {
+        encoding: 'utf8',
+        timeout: PROCESS_START_TIMEOUT_MS,
+      })
+      value = parseDateToSecond(String(out))
+    }
+    if (value !== null) processStartCache.set(pid, value)
+    return value
+  } catch {
+    return null
+  }
+}
 
 export interface ProcessSpec {
   command: string
@@ -72,6 +136,8 @@ export interface ProcessSupervisorOptions {
   platform?: NodeJS.Platform
   now?: () => number
   supervisorId?: string
+  /** Busy timeout for dispose: a child that never emits close must not hang shutdown. */
+  disposeTimeoutMs?: number
   /** Skip executable preflight (tests that inject a fake spawn). */
   preflight?: boolean
 }
@@ -198,6 +264,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
   private readonly now: () => number
   private readonly pidFile: string
   private readonly checkPreflight: boolean
+  private readonly disposeTimeoutMs: number
   private readonly pids = new Map<number, PidEntry>()
   private readonly handles = new Set<ProcessHandle>()
   private closed = false
@@ -218,6 +285,7 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
       this.supervisorId + '.json',
     )
     this.killTreeImpl = opts.killTreeImpl || ((pid) => this.defaultKillTree(pid))
+    this.disposeTimeoutMs = Math.max(1, opts.disposeTimeoutMs ?? 5000)
   }
 
   start(spec: ProcessSpec): ProcessHandle {
@@ -464,10 +532,19 @@ export class LocalProcessSupervisor implements ProcessSupervisor {
     const live = Array.from(this.handles)
     await Promise.all(
       live.map(async (handle) => {
+        let timer: NodeJS.Timeout | undefined
         try {
-          await handle.cancel()
+          await Promise.race([
+            handle.cancel(),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, this.disposeTimeoutMs)
+              timer.unref?.()
+            }),
+          ])
         } catch {
           /* dispose must not throw */
+        } finally {
+          if (timer) clearTimeout(timer)
         }
       }),
     )

@@ -9,12 +9,18 @@ keeps the wire.
 from __future__ import annotations
 
 import json
+import os
 import threading
-import time
 import traceback
 
 from . import WebSocketClient, WebSocketError
-from .reconnect import RETRY_MIN_SECONDS, next_backoff
+from .reconnect import (
+    RETRY_MIN_SECONDS,
+    detect_port_change,
+    list_registered_hosts,
+    next_backoff,
+    resolve_shared_home,
+)
 from ..gateway_schema import ADDON_WS_PATH
 
 HANDSHAKE_TIMEOUT_SECONDS = 5.0
@@ -45,6 +51,8 @@ class GatewayConnection:
         receive_timeout=RECV_POLL_SECONDS,
         retry_min=RETRY_MIN_SECONDS,
         client_factory=WebSocketClient,
+        preferences=None,
+        on_port_change=None,
     ):
         self.host = host
         self.port = int(port)
@@ -63,6 +71,11 @@ class GatewayConnection:
         self.receive_timeout = receive_timeout
         self.retry_min = retry_min
         self.client_factory = client_factory
+        # Immutable preference snapshot; the main thread replaces this ref.
+        self.preferences = preferences
+        self.on_port_change = on_port_change
+        self._pending_change = None
+        self._reconnect_event = threading.Event()
 
         self.running = False
         self.connected = False
@@ -101,6 +114,66 @@ class GatewayConnection:
             except Exception:
                 pass
 
+    def update_preferences(self, snapshot):
+        """Replace the immutable preference snapshot read by this thread."""
+        self.preferences = snapshot
+        self._pending_change = None
+
+    def reconnect(self, port=None):
+        """Switch target port (optional) and wake the loop to retry now."""
+        if port is not None:
+            try:
+                value = int(port)
+                if 1 <= value <= 65535:
+                    self.port = value
+            except (TypeError, ValueError):
+                pass
+        self._pending_change = None
+        with self._lock:
+            connection, self._connection = self._connection, None
+        self.connected = False
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                pass
+        self._reconnect_event.set()
+
+    def _wait_backoff(self, backoff):
+        if self._reconnect_event.wait(backoff):
+            self._reconnect_event.clear()
+            return True
+        return False
+
+    def _check_bound_port_change(self):
+        snapshot = self.preferences
+        if snapshot is None:
+            return
+        if getattr(snapshot, "gateway_port", 0) or not getattr(snapshot, "bound_host_id", ""):
+            return
+        shared_root, _source = resolve_shared_home(
+            env=os.environ,
+            preference_shared_home=getattr(snapshot, "shared_home", ""),
+        )
+        pending = detect_port_change(
+            snapshot,
+            list_registered_hosts(shared_root),
+            env=os.environ,
+        )
+        if pending is None:
+            self._pending_change = None
+            return
+        signature = (pending.get("hostId"), pending.get("newPort"))
+        if signature == self._pending_change:
+            return
+        self._pending_change = signature
+        callback = self.on_port_change
+        if callback is not None:
+            try:
+                callback(pending)
+            except Exception:
+                traceback.print_exc()
+
     # -- send path ---------------------------------------------------------
     def send_text(self, text):
         """Write one frame; False when the Gateway is not connected."""
@@ -126,6 +199,7 @@ class GatewayConnection:
     def _gateway_loop(self):
         backoff = self.retry_min
         while self.running:
+            self._check_bound_port_change()
             connection = None
             try:
                 connection = self.client_factory(self.host, self.port, path=self.path)
@@ -179,8 +253,10 @@ class GatewayConnection:
 
             if not self.running:
                 break
-            time.sleep(backoff)
-            backoff = next_backoff(backoff)
+            if self._wait_backoff(backoff):
+                backoff = self.retry_min
+            else:
+                backoff = next_backoff(backoff)
 
     def _send_handshake(self, connection):
         handshake = {

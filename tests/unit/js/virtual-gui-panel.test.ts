@@ -7,6 +7,7 @@ import {
   virtualGuiInstallView,
 } from '../../../src/host/virtual-gui-panel.js'
 import type { HostInstallPlan } from '../../../src/tui/install.js'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 const OWNER = { principal: { kind: 'owner' } }
 const GUEST = { principal: { kind: 'guest' } }
@@ -93,10 +94,16 @@ describe('virtual-gui host install panel', () => {
   })
 
   it('returns permission, capability and install plans to the owner', async () => {
-    const out = await handleVirtualGuiPanel({ op: 'status' }, OWNER, 39877, PERMISSION, {
-      ensureBackend: async () => true,
-      doctor: doctorWith([plan()]),
-    })
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      OWNER,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: doctorWith([plan()]),
+      },
+    )
     expect(out.ok).toBe(true)
     if (!out.ok) return
     expect(out.value.permission).toEqual(PERMISSION)
@@ -107,14 +114,50 @@ describe('virtual-gui host install panel', () => {
     expect(out.value.install).toMatchObject({ state: 'idle' })
   })
 
+  it('maps a transport Failure from /doctor to doctor_failed', async () => {
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      OWNER,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: async () => ({
+          ok: false,
+          code: 'gateway_unreachable',
+          error: 'gateway_unreachable',
+          hint: 'start the Gateway',
+          stage: 'transport',
+          http: 0,
+          retryable: true,
+          root_cause: 'Gateway 连接失败：connect ECONNREFUSED 127.0.0.1:39877',
+          transport: true,
+        }),
+      },
+    )
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.error.code).toBe('doctor_failed')
+    expect(out.error.message).toContain('ECONNREFUSED')
+    expect(out.error.details).toEqual(expect.any(Object))
+    expect(Object.getPrototypeOf(out.error.details)).toBe(Object.prototype)
+  })
+
   it('rejects a non-owner peer before touching the Gateway', async () => {
-    const out = await handleVirtualGuiPanel({ op: 'status' }, GUEST, 39877, PERMISSION, {
-      ensureBackend: async () => true,
-      doctor: doctorWith([plan()]),
-    })
+    const out = await handleVirtualGuiPanel(
+      { op: 'status' },
+      GUEST,
+      testGatewayBinding(39877),
+      PERMISSION,
+      {
+        ensureReady: async () => true,
+        doctor: doctorWith([plan()]),
+      },
+    )
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.error.code).toBe('forbidden')
+    expect(out.error.details).toEqual({})
   })
 
   it('returns manual_install_required with the displayed command and steps', async () => {
@@ -129,9 +172,9 @@ describe('virtual-gui host install panel', () => {
     const out = await handleVirtualGuiPanel(
       { op: 'install', planId: 'virtualgl' },
       OWNER,
-      39877,
+      testGatewayBinding(39877),
       PERMISSION,
-      { ensureBackend: async () => true, doctor: doctorWith([manual]) },
+      { ensureReady: async () => true, doctor: doctorWith([manual]) },
     )
     expect(out.ok).toBe(false)
     if (out.ok) return
@@ -141,12 +184,13 @@ describe('virtual-gui host install panel', () => {
       command: 'install virtualgl manually',
       steps: [{ description: 'read docs', command: 'open docs' }],
     })
+    expect(Object.getPrototypeOf(out.error.details)).toBe(Object.prototype)
   })
 
   it('starts a supported plan and rejects a second concurrent install', async () => {
     let starts = 0
     const deps = {
-      ensureBackend: async () => true,
+      ensureReady: async () => true,
       doctor: doctorWith([plan()]),
       startInstall: (next: HostInstallPlan) => {
         starts += 1
@@ -156,7 +200,7 @@ describe('virtual-gui host install panel', () => {
     const first = await handleVirtualGuiPanel(
       { op: 'install', planId: 'xvfb' },
       OWNER,
-      39877,
+      testGatewayBinding(39877),
       PERMISSION,
       deps,
     )
@@ -165,27 +209,28 @@ describe('virtual-gui host install panel', () => {
     const second = await handleVirtualGuiPanel(
       { op: 'install', planId: 'xvfb' },
       OWNER,
-      39877,
+      testGatewayBinding(39877),
       PERMISSION,
       deps,
     )
     expect(second.ok).toBe(false)
     if (second.ok) return
     expect(second.error.code).toBe('install_in_progress')
+    expect(second.error.details).toEqual({})
   })
 
-  it('rejects unknown plans and missing backend ports', async () => {
+  it('rejects unknown plans', async () => {
     const unknown = await handleVirtualGuiPanel(
       { op: 'install', planId: 'nope' },
       OWNER,
-      39877,
+      testGatewayBinding(39877),
       PERMISSION,
-      { ensureBackend: async () => true, doctor: doctorWith([plan()]) },
+      { ensureReady: async () => true, doctor: doctorWith([plan()]) },
     )
     expect(unknown.ok).toBe(false)
-    if (!unknown.ok) expect(unknown.error.code).toBe('plan_not_found')
-    const noPort = await handleVirtualGuiPanel({ op: 'status' }, OWNER, 0, PERMISSION)
-    expect(noPort.ok).toBe(false)
-    if (!noPort.ok) expect(noPort.error.code).toBe('backend_unavailable')
+    if (!unknown.ok) {
+      expect(unknown.error.code).toBe('plan_not_found')
+      expect(unknown.error.details).toEqual({ planId: 'nope' })
+    }
   })
 })

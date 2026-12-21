@@ -210,7 +210,7 @@ describe('generated route gates', () => {
     const { url, handler } = await serve((specRow, ctx) =>
       createRouteGate({ leases: store, sessions: {} as never })(specRow, ctx),
     )
-    const body = JSON.stringify({ surface: 'queue', op: 'list' })
+    const body = JSON.stringify({ op: 'list' })
     const denied = await fetch(url + '/job', { method: 'POST', body })
     expect(denied.status).toBe(409)
     expect(await denied.json()).toMatchObject({
@@ -319,7 +319,7 @@ describe('generated route gates', () => {
             'x-dsh-agent-id': 'agent-main',
             'x-dsh-agent-role': 'main',
           },
-          body: JSON.stringify({ surface: 'queue', op: 'wait', id: 'job-1' }),
+          body: JSON.stringify({ op: 'wait', id: 'job-1' }),
         }),
       )
       expect(queueLines.some((line) => line.heartbeat === true)).toBe(true)

@@ -85,7 +85,13 @@ function runJs() {
     args.push(...LAYERS.unit.vitest)
     LAYERS.unit.vitestExclude.forEach((pattern) => args.push('--exclude', pattern))
   }
-  if (mode === 'integration') args.push(...LAYERS.integration.vitest)
+  if (mode === 'integration') {
+    // The port-conflict contract asserts a 3s wall-clock budget; oversubscribed
+    // workers on a small machine add enough CPU contention to miss it. Cap the
+    // pool instead of relaxing the assertion.
+    args.push('--maxWorkers=4')
+    args.push(...LAYERS.integration.vitest)
+  }
   if (mode === 'contract') args.push(...LAYERS.contract.vitest)
   args.push(...filters)
   run(process.execPath, args, 'Vitest (' + (mode === 'all' ? 'unit + integration' : mode) + ')')

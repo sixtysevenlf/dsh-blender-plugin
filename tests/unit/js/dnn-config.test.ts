@@ -8,10 +8,10 @@ import {
   readRuntimeSnapshot,
   writeRuntimeSnapshot,
   type DnnRpcDeps,
-} from '../../../src/host/dnn-config.js'
-import { resetDnnDownloadForTests } from '../../../src/host/dnn-download.js'
-import type { ProbeOptions } from '../../../src/host/dnn-probe.js'
-import { dispatchVirtualGuiRpc } from '../../../src/host/virtual-gui-permission.js'
+} from '../../../src/features/dnn/config.js'
+import { resetDnnDownloadForTests } from '../../../src/features/dnn/download.js'
+import type { ProbeOptions } from '../../../src/features/dnn/probe.js'
+import { testGatewayBinding } from '../../helpers/gateway-binding'
 
 const OWNER = { principal: { kind: 'owner' } }
 const OTHER = { principal: { kind: 'agent' } }
@@ -88,7 +88,7 @@ function echoingDoctor(home: string, extra: Record<string, unknown> = {}) {
 }
 
 function deps(home: string, overrides: Partial<DnnRpcDeps> = {}): DnnRpcDeps {
-  return { home, env: {}, port: 39877, now: () => 5000, ...overrides }
+  return { home, env: {}, now: () => 5000, ...overrides }
 }
 
 async function call(
@@ -97,10 +97,12 @@ async function call(
   overrides: Partial<DnnRpcDeps> = {},
   peer: unknown = OWNER,
 ) {
-  return (await handleDnnRpc(payload, peer, 39877, deps(home, overrides))) as Record<
-    string,
-    unknown
-  >
+  return (await handleDnnRpc(
+    payload,
+    peer,
+    testGatewayBinding(39877),
+    deps(home, overrides),
+  )) as Record<string, unknown>
 }
 
 afterEach(() => {
@@ -167,6 +169,7 @@ describe('dnn config rpc', () => {
     const error = result.error as Record<string, unknown>
     expect(error.code).toBe('gateway_unreachable')
     expect(error.details).toMatchObject({ savedForNextStart: true, applied: false, revision: 5000 })
+    expect(Object.getPrototypeOf(error.details)).toBe(Object.prototype)
     expect(fs.existsSync(snapshotPath(home))).toBe(true)
   })
 
@@ -794,20 +797,21 @@ describe('dnn config rpc', () => {
     expect(captured[1]).toMatchObject({ envLocked: false, envDnnValue: null })
   })
 
-  it('returns gateway_not_configured instead of gateway_unreachable when no port exists', async () => {
-    const dispatch = dispatchVirtualGuiRpc(undefined)
-    const result = (await dispatch('dnn', { op: 'status' }, undefined, OWNER)) as {
-      ok: boolean
-      error: { code: string }
-    }
-    expect(result.ok).toBe(false)
-    expect(result.error.code).toBe('gateway_not_configured')
-
-    const zero = dispatchVirtualGuiRpc(0)
-    const status = (await zero('dnn', { op: 'status' }, undefined, OWNER)) as {
-      ok: boolean
-      error: { code: string }
-    }
-    expect(status.error.code).toBe('gateway_not_configured')
+  it('reads /doctor through the binding client without a port fallback', async () => {
+    const home = tempDir()
+    let requested = ''
+    const client = {
+      requestJson: async (req: { path: string }) => {
+        requested = req.path
+        return { ok: true as const, value: { ok: true, vision: { dnn: { envLocked: false } } } }
+      },
+    } as never
+    const binding = testGatewayBinding(39877, client)
+    const result = (await handleDnnRpc({ op: 'status' }, OWNER, binding, { home })) as Record<
+      string,
+      unknown
+    >
+    expect(requested).toBe('/doctor')
+    expect(result.ok).toBe(true)
   })
 })

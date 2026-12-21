@@ -33,11 +33,13 @@ def test_launcher_requires_the_package_install_not_the_old_single_file():
     )
 
 
-def test_launcher_requires_protocol_13_and_version_at_least_2_1():
+def test_launcher_requires_protocol_13_and_the_generated_minimum():
     assert "protocol == 13" in LAUNCH_SOURCE
-    assert "tuple(version) >= (2, 1)" in LAUNCH_SOURCE
+    assert "minimum_tuple" in LAUNCH_SOURCE
+    assert "tuple(version) >= minimum_tuple" in LAUNCH_SOURCE
+    assert "(2, 1)" not in LAUNCH_SOURCE
     assert "addon contract mismatch" in LAUNCH_SOURCE
-    assert "need >=2.1 / 13" in LAUNCH_SOURCE
+    assert "need >=%s / 13" in LAUNCH_SOURCE
 
 
 def test_real_addon_satisfies_the_launcher_contract():

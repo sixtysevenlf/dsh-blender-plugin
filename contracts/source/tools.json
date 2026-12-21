@@ -1,25 +1,861 @@
 {
   "version": 1,
+  "failure": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string",
+        "required": true
+      },
+      "envelope": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": true,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": false,
+            "required": true
+          },
+          "code": {
+            "type": "string",
+            "required": true
+          },
+          "error": {
+            "type": "string",
+            "required": true
+          },
+          "hint": {
+            "type": "string",
+            "required": true
+          },
+          "stage": {
+            "type": "string",
+            "required": true
+          },
+          "http": {
+            "type": "integer",
+            "required": true
+          },
+          "retryable": {
+            "type": "boolean",
+            "required": true
+          },
+          "message": {
+            "type": "string",
+            "required": true
+          },
+          "next_action": {
+            "type": "string",
+            "required": true
+          },
+          "detail": {
+            "type": "string"
+          },
+          "root_cause": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "required": true
+              },
+              "summary": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "evidence": {
+            "type": "json"
+          }
+        }
+      }
+    }
+  },
+  "attachmentRef": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "attachmentId": {
+        "type": "string",
+        "required": true
+      },
+      "mediaType": {
+        "type": "string",
+        "required": true
+      },
+      "bytes": {
+        "type": "integer",
+        "required": true
+      },
+      "width": {
+        "type": "integer",
+        "required": true
+      },
+      "height": {
+        "type": "integer",
+        "required": true
+      },
+      "name": {
+        "type": "string"
+      }
+    }
+  },
   "tools": [
     {
       "name": "blender_inspect",
-      "actions": []
+      "actions": [],
+      "parameters": {
+        "command": {
+          "type": "string",
+          "description": "只读命令名；省略=help（列目录）。参数见 help 的 name(args)"
+        },
+        "args": {
+          "type": "json",
+          "description": "命令参数对象，例如 {\"name\":\"Cube\"}（可选）"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "目标 GUI 会话 id；多实例必填（action=list 可看）"
+        }
+      },
+      "output": {
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "image": {
+              "$ref": "AttachmentRef"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "AttachmentRef"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "name": "blender_op",
-      "actions": ["plan", "loop", "opt", "preset", "help"]
+      "actions": [
+        "plan",
+        "loop",
+        "opt",
+        "preset",
+        "help"
+      ],
+      "opSubactions": {
+        "loop": [
+          "start",
+          "status",
+          "stop",
+          "board",
+          "export",
+          "bench",
+          "help"
+        ],
+        "opt": [
+          "analyze",
+          "join",
+          "help"
+        ],
+        "preset": [
+          "list",
+          "get",
+          "apply",
+          "save",
+          "delete",
+          "export",
+          "import",
+          "help"
+        ]
+      },
+      "parameters": {
+        "action": {
+          "type": "string",
+          "description": "plan | loop | opt | preset | help（默认 plan）"
+        },
+        "op": {
+          "type": "string",
+          "description": "plan：catalog 算子名（如 audit_mesh / img_digest / shape_solve；op=help 列 family）；loop: start|status|stop|board|export|help|bench；opt: analyze|join|help；preset: list|get|apply|save|delete|export|import|help"
+        },
+        "args": {
+          "type": "json",
+          "description": "plan/opt/preset 的参数对象（JSON），例如 {\"family\":\"audit\"}"
+        },
+        "path": {
+          "type": "string",
+          "description": "plan report / loop export 的输出路径（可选）"
+        },
+        "attach_images": {
+          "type": "boolean",
+          "description": "plan：是否把结果里的图附图（默认按 op 决定）"
+        },
+        "session": {
+          "type": "string",
+          "description": "loop target=session 时的无头 worker 名（默认 dsh-loop）"
+        },
+        "target": {
+          "type": "string",
+          "description": "loop：gui（默认，GUI 内环）| session（持久无头 worker）"
+        },
+        "spec": {
+          "type": "json",
+          "description": "loop start：{setup, step, measure, iterations, budget_ms, ...}"
+        },
+        "history": {
+          "type": "integer",
+          "description": "loop status：返回的指标尾迹长度，默认 8"
+        },
+        "board": {
+          "type": "integer",
+          "description": "loop status：同时返回前 N 个候选，默认 0"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "loop board：候选条数，默认 10"
+        },
+        "groups": {
+          "type": "boolean",
+          "description": "loop board：是否包含分组候选（默认 true）"
+        },
+        "top": {
+          "type": "integer",
+          "description": "loop export：变体数量，默认 1"
+        },
+        "include_variants": {
+          "type": "boolean",
+          "description": "loop export：是否导出候选表"
+        },
+        "note": {
+          "type": "string",
+          "description": "loop export / preset save：备注"
+        },
+        "iterations": {
+          "type": "integer",
+          "description": "loop bench：迭代次数，默认 5000"
+        },
+        "name": {
+          "type": "string",
+          "description": "preset：配方名（get/apply/delete/save）"
+        },
+        "kind": {
+          "type": "string",
+          "description": "preset：分类（material/object/scene）"
+        },
+        "tags": {
+          "type": "string",
+          "description": "preset：标签（逗号分隔）"
+        },
+        "names": {
+          "type": "string",
+          "description": "preset export：要导出的配方名（逗号分隔；省略=全部）"
+        },
+        "targets": {
+          "type": "string",
+          "description": "preset apply：MAT:名 / OBJ:名 / SCENE（逗号分隔）"
+        },
+        "data": {
+          "type": "json",
+          "description": "preset save：点路径 JSON 对象，或对象字符串，如 {\"inputs.Roughness\":0.4}"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "preset save/import：是否覆盖同名（默认 true）"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "目标 GUI 会话 id；多实例必填"
+        },
+        "write_scope": {
+          "type": "string",
+          "description": "exclusive（默认）| collection:<名> | prefix:<前缀> | object:<名>；只读 op 不需要"
+        }
+      },
+      "output": {
+        "success": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "required": true
+                },
+                "image": {
+                  "$ref": "AttachmentRef"
+                },
+                "images": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "AttachmentRef"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "required": true
+                },
+                "image": {
+                  "$ref": "AttachmentRef"
+                },
+                "images": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "AttachmentRef"
+                  }
+                },
+                "envelope": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": true,
+                  "properties": {
+                    "contract": {
+                      "type": "string",
+                      "const": "receipt.v2",
+                      "required": true
+                    },
+                    "op": {
+                      "type": "string",
+                      "required": true
+                    },
+                    "verdict": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "required": true
+                    },
+                    "summary": {
+                      "type": "string",
+                      "required": true
+                    },
+                    "top_defects": {
+                      "type": "array",
+                      "required": true,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "code": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "severity": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "object": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "measured": {
+                            "type": "json"
+                          },
+                          "fix_hint": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "array",
+                      "required": true,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "required": true
+                          },
+                          "args": {
+                            "type": "json"
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "required": true
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": true,
+                      "properties": {
+                        "ms": {
+                          "oneOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "required": true
+                        }
+                      }
+                    },
+                    "counts": {
+                      "type": "json"
+                    },
+                    "detail": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bytes": {
+                          "oneOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "name": "blender_py",
-      "actions": []
+      "actions": [],
+      "parameters": {
+        "code": {
+          "type": "string",
+          "description": "要执行的 Python 源码（与 file 二选一）"
+        },
+        "file": {
+          "type": "string",
+          "description": "要执行的 .py 文件路径（与 code 二选一）"
+        },
+        "see": {
+          "type": "boolean",
+          "description": "跑完是否抓当前视口一帧（默认 true）"
+        },
+        "max_size": {
+          "type": "integer",
+          "description": "see 的最长边像素，默认 560"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "see：同画面默认不重复附图，true 强制重发"
+        },
+        "wait_ms": {
+          "type": "integer",
+          "description": "等待其它 py 释放的毫秒数（0–5000，默认 0；占用中返回 py_busy）"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "目标 GUI 会话 id；多实例必填，blender_session action=list 可看"
+        }
+      },
+      "output": {
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "image": {
+              "$ref": "AttachmentRef"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "AttachmentRef"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "name": "blender_run",
-      "actions": ["submit", "status", "wait", "collect", "cancel", "list", "perf", "tune", "help"]
+      "actions": [
+        "submit",
+        "status",
+        "wait",
+        "collect",
+        "cancel",
+        "list",
+        "perf",
+        "tune",
+        "help"
+      ],
+      "parameters": {
+        "action": {
+          "type": "string",
+          "description": "submit | status | wait | collect | cancel | list | perf | tune | help（默认：带 kind 则 submit，否则 list）"
+        },
+        "kind": {
+          "type": "string",
+          "description": "submit：render（声明式渲染）| headless（跑脚本）"
+        },
+        "id": {
+          "type": "string",
+          "description": "status/wait/collect/cancel 的 jobId"
+        },
+        "priority": {
+          "type": "integer",
+          "description": "submit：队列优先级（-100..100，默认 0；越大越优先）"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "description": "wait：等待上限毫秒（默认 120000，最大 600000，超时不取消）；headless：进程上限"
+        },
+        "tail": {
+          "type": "integer",
+          "description": "collect：日志尾部字符数，默认 4000"
+        },
+        "state": {
+          "type": "string",
+          "description": "list：按状态过滤 queued/assigned/running/completed/failed/canceled"
+        },
+        "owner": {
+          "type": "string",
+          "description": "list：按 DSH session id 过滤"
+        },
+        "file": {
+          "type": "string",
+          "description": "render：.blend 路径；headless：可选 .blend"
+        },
+        "output": {
+          "type": "string",
+          "description": "render：输出模板（绝对路径目录/文件模板，或 // 相对 .blend 路径）；纯相对路径拒绝"
+        },
+        "outdir": {
+          "type": "string",
+          "description": "render/headless：输出目录。render 时只能“确认” output 解析出的目录（两者必须一致，否则拒绝）；headless 不受此限"
+        },
+        "frames": {
+          "type": "json",
+          "description": "render：帧区间 [start,end]、\"1-10\" 或单帧 5；给了区间自动加 -a（相机动画）"
+        },
+        "resolution": {
+          "type": "json",
+          "description": "render：[width,height]"
+        },
+        "samples": {
+          "type": "integer",
+          "description": "render：采样数（Cycles samples / EEVEE taa_render_samples）"
+        },
+        "engine": {
+          "type": "string",
+          "description": "render/headless：渲染引擎（eevee / CYCLES / BLENDER_WORKBENCH 等；EEVEE 别名按 Blender 版本解析，未知值启动前拒绝）"
+        },
+        "format": {
+          "type": "string",
+          "description": "render：图片格式（PNG/JPEG/OPEN_EXR…）"
+        },
+        "camera": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "render：camera=true 用场景相机，或相机对象名"
+        },
+        "passes": {
+          "type": "json",
+          "description": "render：可选 pass 数组（beauty/depth/normal/object_index/alpha；给出时每帧写 manifest 并启用缓存）"
+        },
+        "script": {
+          "type": "string",
+          "description": "headless：Python 脚本内容（--python 临时文件）"
+        },
+        "script_file": {
+          "type": "string",
+          "description": "headless：磁盘上的 .py 脚本路径"
+        },
+        "preload": {
+          "type": "string",
+          "description": "headless：预载模块（逗号分隔）"
+        },
+        "factory_startup": {
+          "type": "boolean",
+          "description": "headless：--factory-startup（默认 true）"
+        },
+        "bootstrap": {
+          "type": "boolean",
+          "description": "headless：是否注入持久内核 K（默认 true）"
+        },
+        "workdir": {
+          "type": "string",
+          "description": "headless：chdir + sys.path 首位"
+        },
+        "include_noise": {
+          "type": "boolean",
+          "description": "headless：产物清单是否含噪音文件"
+        },
+        "out_json": {
+          "type": "string",
+          "description": "headless：结构化结果落盘路径"
+        },
+        "shots": {
+          "type": "json",
+          "description": "headless：多视角一体化 shots（数组或带 views 的对象；可传 JSON 字符串）；走内置 qc_render_views harness"
+        },
+        "expect": {
+          "type": "json",
+          "description": "headless：断言对象（或 JSON 对象字符串），如 {\"minNewObjects\":1}；不满足时作业失败"
+        },
+        "hard_exit": {
+          "type": "boolean",
+          "description": "headless：完成后直接退出（默认 true；false 恢复正常 teardown 行为）"
+        },
+        "gpu": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "headless：GPU 前导语义；false 关闭，true/\"required\" 要求 GPU 可用，兼容 auto 等字符串"
+        },
+        "run_id": {
+          "type": "string",
+          "description": "headless：显式 run id（写入 DSH_RUN_ID 与运行台账）"
+        },
+        "args": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "headless：追加到 -- 之后的命令行字符串（成对引号不拆）；tune：参数对象或 JSON 对象字符串"
+        },
+        "env": {
+          "type": "json",
+          "description": "headless：子进程环境变量 {KEY:\"VALUE\"}"
+        },
+        "op": {
+          "type": "string",
+          "description": "tune：status | analyze | apply | revert | help（默认 status）"
+        }
+      },
+      "output": {
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "image": {
+              "$ref": "AttachmentRef"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "AttachmentRef"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "name": "blender_see",
-      "actions": []
+      "actions": [],
+      "parameters": {
+        "viewpoint": {
+          "type": "string",
+          "description": "viewport（默认，当前 GUI 视口）| camera（当前帧相机）| custom（from+look_at）"
+        },
+        "mode": {
+          "type": "string",
+          "description": "frame（默认，单帧）| sequence（固定机位序列帧）"
+        },
+        "camera": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "viewpoint=camera 时可选相机名；省略或 true = scene.camera。其他 viewpoint 不接受"
+        },
+        "aspect": {
+          "type": "string",
+          "description": "1:1 | 4:3 | 16:9（默认 16:9）。viewport/custom/sequence 用；camera 不接受"
+        },
+        "max_size": {
+          "type": "integer",
+          "description": "固定档位：1:1 544/768/1024/1280；4:3 640/960/1280；16:9 1024/1152/1280；camera 544/768/1024/1280。默认 1024"
+        },
+        "from": {
+          "type": "string",
+          "description": "【custom】相机位置 \"x,y,z\"（世界坐标）"
+        },
+        "look_at": {
+          "type": "string",
+          "description": "【custom】看向的点 \"x,y,z\""
+        },
+        "lens": {
+          "type": "number",
+          "description": "【custom】焦距 mm，默认 50"
+        },
+        "ortho": {
+          "type": "boolean",
+          "description": "【custom】正交投影（配合 ortho_scale）"
+        },
+        "ortho_scale": {
+          "type": "number",
+          "description": "【custom】正交尺度（贴长边），默认 10"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "frame+viewport：整窗口/区域截图（固定 1024 长边，看 Blender UI 时用）"
+        },
+        "area": {
+          "type": "integer",
+          "description": "full=true 时的区域序号，默认 0（第 1 个区域）"
+        },
+        "shading": {
+          "type": "string",
+          "description": "【custom/sequence】临时着色 WIREFRAME/SOLID/MATERIAL/RENDERED，出图后还原"
+        },
+        "overlays": {
+          "type": "boolean",
+          "description": "【custom/sequence】临时开关覆盖物，出图后还原"
+        },
+        "diagnostics": {
+          "type": "boolean",
+          "description": "【frame+custom】强制跑覆盖率/空帧诊断（默认按需）"
+        },
+        "seconds": {
+          "type": "number",
+          "description": "【sequence】采样时长，0.2–20 秒，默认 2"
+        },
+        "fps": {
+          "type": "number",
+          "description": "【sequence】采样频率，0.5–8，默认 4；帧数 round(seconds*fps) ≤32"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "同画面默认不重复附图；true 强制重发"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "目标 GUI 会话 id；多实例必填，blender_session action=list 可看"
+        }
+      },
+      "output": {
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "image": {
+              "$ref": "AttachmentRef"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "AttachmentRef"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "name": "blender_session",
@@ -43,7 +879,103 @@
         "stop",
         "txn",
         "help"
-      ]
+      ],
+      "parameters": {
+        "action": {
+          "type": "string",
+          "required": true,
+          "description": "list | status | doctor | attach | claim | detach | release | grant | revoke | grants | pause | resume | mark_read | presence | heartbeat | start | stop | txn | help"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "会话 id（大多数会话级动作必填）"
+        },
+        "instance_id": {
+          "type": "string",
+          "description": "attach/claim 时的 addon 实例 id（多实例必填；status 里能看到 instanceId）"
+        },
+        "kind": {
+          "type": "string",
+          "description": "start 的会话类型，只接受 virtual-gui"
+        },
+        "scopes": {
+          "type": "string",
+          "description": "grant / mark_read 的 scope 列表：exclusive、collection:COL、prefix:OBJ_、object:Cube；多个用逗号分隔"
+        },
+        "target_agent_id": {
+          "type": "string",
+          "description": "grant 的目标 agent id（同 DSH session 内）"
+        },
+        "target_dsh_session_id": {
+          "type": "string",
+          "description": "grant 的目标 DSH session id"
+        },
+        "target_host_id": {
+          "type": "string",
+          "description": "grant 的目标 host id"
+        },
+        "grant_id": {
+          "type": "string",
+          "description": "revoke 的 grant id"
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "description": "grant 有效期毫秒（默认由 Gateway 决定）"
+        },
+        "op": {
+          "type": "string",
+          "description": "txn 子动作：snapshot | restore | list | prune | mark | revert | marks | drop | help（默认 list）"
+        },
+        "label": {
+          "type": "string",
+          "description": "txn：快照 / mark 的名字"
+        },
+        "note": {
+          "type": "string",
+          "description": "txn：snapshot 备注"
+        },
+        "objects": {
+          "type": "string",
+          "description": "txn：mark 限定的对象（逗号分隔）"
+        },
+        "keep": {
+          "type": "integer",
+          "description": "txn prune：保留最近 N 个快照"
+        },
+        "into": {
+          "type": "string",
+          "description": "txn restore：auto | snapshot | original"
+        },
+        "backup": {
+          "type": "boolean",
+          "description": "txn restore：是否先留 pre_restore 备份"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "保留参数：由 Gateway 决定是否接受强抢语义"
+        }
+      },
+      "output": {
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "image": {
+              "$ref": "AttachmentRef"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "AttachmentRef"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

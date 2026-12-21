@@ -1,0 +1,491 @@
+/**
+ * Host-side Gateway supervisor: the single owner of the Gateway *process*.
+ *
+ * Spawn, listener probing, health, host ownership (`GATEWAY_IN_USE`), the 15 s
+ * watchdog, bounded restart/backoff and exit cleanup all live here. Tools,
+ * plugin lifecycle, the virtual-gui panel and (later) the TUI obtain a ready
+ * Gateway through `ensureReady()` and the address through `endpoint()`; they
+ * never spawn, restart or build a base URL themselves.
+ *
+ * One supervisor instance belongs to one port. The production construction point
+ * (`supervisorFor`) lives in `host/supervisor-wiring.ts`, the composition root
+ * that injects the Gateway client's health probe; this module never imports it.
+ */
+import net from 'node:net'
+import { HOSTNAME, baseUrlForPort } from './constants.js'
+import { asRecord } from './contracts/dynamic.js'
+import { isPaused } from './host/backend/index.js'
+import { killBackendByCmd } from './host/backend/process-scan.js'
+import {
+  canRestartGateway,
+  noteGatewayRestartFailure,
+  noteGatewayRestartSuccess,
+} from './host/backend/restart.js'
+
+export type Timer = ReturnType<typeof setTimeout>
+export type HealthPayload = Record<string, unknown>
+
+/** Minimal process handle the supervisor needs; `ChildProcess` satisfies it. */
+export interface GatewayChild {
+  readonly pid?: number
+  readonly exitCode: number | null
+  readonly signalCode: NodeJS.Signals | null
+  kill(signal?: NodeJS.Signals): boolean
+  once(event: 'exit' | 'error', listener: (...args: unknown[]) => void): this
+}
+
+export interface SupervisorDeps {
+  port: number
+  spawnGateway(port: number): GatewayChild
+  probePort(port: number): Promise<'free' | 'listening'>
+  healthProbe(signal?: AbortSignal): Promise<HealthPayload | null>
+  hostId(): string
+  killTree(child: GatewayChild): Promise<void>
+  now(): number
+  setTimeout(handler: () => void, ms: number): Timer
+  clearTimeout(timer: Timer): void
+}
+
+/** Structured refusal: the port belongs to another DSH host (or an unknown service). */
+export interface BackendOwnerFailure {
+  ok: false
+  stage: 'config'
+  code: 'GATEWAY_IN_USE'
+  root_cause: string
+  fix: string
+  fallback: { kind: 'unavailable'; summary: string }
+  evidence: { port: number; owner: Record<string, unknown> }
+}
+
+export type SwitchPhase =
+  'guarding' | 'stopping_sessions' | 'stopping_old_gateway' | 'starting_new_gateway' | 'committing'
+
+/** switch in-progress: a port switch is in progress; callers must fail fast, never hit old/new target. */
+export interface SwitchInProgressFailure {
+  ok: false
+  stage: 'config'
+  code: 'switch_in_progress'
+  root_cause: string
+  fix: string
+  fallback: { kind: 'unavailable'; summary: string }
+  evidence: { phase: SwitchPhase; startedAt: number; targetPort?: number }
+  retryable: true
+}
+
+export type GatewayEnsureFailure = BackendOwnerFailure | SwitchInProgressFailure
+
+export type EnsureResult =
+  { ok: true; adopted: boolean; failure?: null } | { ok: false; failure?: GatewayEnsureFailure }
+
+export interface HostSupervisor {
+  ensureReady(): Promise<EnsureResult>
+  endpoint(): { port: number; baseUrl: string }
+  lastFailure(): GatewayEnsureFailure | null
+  stop(): Promise<void>
+}
+
+const WATCHDOG_INTERVAL_MS = 15000
+const PROBE_MISSES_BEFORE_RESTART = 2
+const SPAWN_RETRY_ATTEMPT = 5
+const READY_POLL_MS = 300
+const READY_ATTEMPTS = 25
+const STOP_WAIT_MS = 2000
+const PORT_FREE_WAIT_MS = 1000
+const PORT_FREE_POLL_MS = 100
+const LISTENER_PROBE_MS = 800
+
+interface SupervisorState {
+  deps: SupervisorDeps
+  child: GatewayChild | null
+  stopped: boolean
+  starting: Promise<EnsureResult> | null
+  watchdog: Timer | null
+  ticking: boolean
+  tick: Promise<void> | null
+  stopping: Promise<void> | null
+  probeMisses: number
+  lastFailure: GatewayEnsureFailure | null
+}
+
+function alive(child: GatewayChild | null): boolean {
+  return !!child && child.exitCode === null && child.signalCode === null
+}
+
+function gatewayInUse(
+  port: number,
+  owner: Record<string, unknown>,
+  detail: string,
+): BackendOwnerFailure {
+  return {
+    ok: false,
+    stage: 'config',
+    code: 'GATEWAY_IN_USE',
+    root_cause: '端口 ' + String(port) + ' ' + detail,
+    fix:
+      '停止占用该端口的另一个 DSH host（或未知服务），或为本 host 设置不同的 ' +
+      'DSH_BLENDER_GATEWAY_PORT。',
+    fallback: {
+      kind: 'unavailable',
+      summary: '本 host 未接管端口上的 Gateway；需要独立端口或先停止对方。',
+    },
+    evidence: { port, owner },
+  }
+}
+
+/** One ownership rule: an empty owner is a legacy/test Gateway we may adopt. */
+function ownershipFailure(
+  state: SupervisorState,
+  health: HealthPayload,
+): BackendOwnerFailure | null {
+  const gateway = asRecord(asRecord(health).gateway)
+  const ownerHost = typeof gateway.hostId === 'string' ? gateway.hostId : ''
+  if (!ownerHost || ownerHost === state.deps.hostId()) return null
+  const ownerPid = typeof gateway.pid === 'number' ? gateway.pid : null
+  return gatewayInUse(
+    state.deps.port,
+    gateway,
+    '上的 Gateway 属于另一个 DSH host（hostId=' +
+      ownerHost +
+      (ownerPid === null ? '' : ' pid=' + String(ownerPid)) +
+      '）；本 host 不共享、不 attach、不复用该 Gateway。',
+  )
+}
+
+function unknownListenerFailure(state: SupervisorState): BackendOwnerFailure {
+  return gatewayInUse(
+    state.deps.port,
+    {},
+    '正在监听，但 /health 没有返回可识别的 Gateway 健康信息；本 host 不复用未知服务。',
+  )
+}
+
+async function safeHealth(
+  state: SupervisorState,
+  signal?: AbortSignal,
+): Promise<HealthPayload | null> {
+  try {
+    return await state.deps.healthProbe(signal)
+  } catch {
+    return null
+  }
+}
+
+function sleepTimer(state: SupervisorState, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    state.deps.setTimeout(resolve, ms)
+  })
+}
+
+async function waitForHealth(state: SupervisorState): Promise<HealthPayload | null> {
+  for (let attempt = 0; attempt < READY_ATTEMPTS; attempt += 1) {
+    if (state.stopped) return null
+    const health = await safeHealth(state)
+    if (state.stopped) return null
+    if (health) return health
+    // alpha.1 retried the spawn once mid-window (i === 5): a previous Gateway may
+    // still be releasing the port, so one respawn is cheaper than waiting for the
+    // watchdog. After the retry, keep probing rather than spawning again.
+    if (attempt === SPAWN_RETRY_ATTEMPT) {
+      await retrySpawnDuringWait(state)
+      if (state.stopped) return null
+    }
+    await sleepTimer(state, READY_POLL_MS)
+    if (state.stopped) return null
+  }
+  return null
+}
+
+/** One bounded respawn while waiting for /health; stale owned handles are reaped. */
+async function retrySpawnDuringWait(state: SupervisorState): Promise<void> {
+  if (state.stopped) return
+  // alpha.1 probed /health once more before killing the child at the retry
+  // point: a Gateway that recovered its listener must be adopted, not killed.
+  const recovered = await safeHealth(state)
+  if (state.stopped || recovered) return
+  const stale = state.child
+  state.child = null
+  if (stale && alive(stale)) {
+    try {
+      await state.deps.killTree(stale)
+    } catch {
+      /* keep probing; the next spawn may still win the port */
+    }
+  }
+  if (state.stopped) return
+  try {
+    const spawned = state.deps.spawnGateway(state.deps.port)
+    state.child = spawned
+    watchChild(state, spawned)
+  } catch {
+    /* keep probing */
+  }
+}
+
+function watchChild(state: SupervisorState, target: GatewayChild): void {
+  const forget = () => {
+    if (state.child === target) state.child = null
+  }
+  target.once('exit', forget)
+  target.once('error', forget)
+}
+
+function armWatchdog(state: SupervisorState): void {
+  if (state.stopped || state.ticking || state.watchdog !== null) return
+  state.watchdog = state.deps.setTimeout(() => {
+    state.watchdog = null
+    const tracked = watchdogTick(state).finally(() => {
+      if (state.tick === tracked) state.tick = null
+    })
+    state.tick = tracked
+  }, WATCHDOG_INTERVAL_MS)
+}
+
+async function restartOwnedGateway(state: SupervisorState): Promise<void> {
+  if (state.stopped) return
+  const current = state.child
+  state.child = null
+  if (current && alive(current)) {
+    try {
+      await state.deps.killTree(current)
+    } catch {
+      /* the port probe decides whether the old process is really gone */
+    }
+    if (state.stopped) return
+  } else if (!current) {
+    // An adopted Gateway (same host / legacy, no owner) has no child handle. Clear
+    // a hung listener the same way the alpha.1 watchdog did: SIGTERM, then SIGKILL.
+    try {
+      killBackendByCmd(state.deps.port, 'SIGTERM')
+    } catch {
+      /* best effort */
+    }
+    await sleepTimer(state, 1200)
+    if (state.stopped) return
+    try {
+      killBackendByCmd(state.deps.port, 'SIGKILL')
+    } catch {
+      /* best effort */
+    }
+  }
+  if (state.stopped) return
+  // alpha.1 killed/cleaned the hung Gateway before checking the restart budget, so
+  // an exhausted budget never leaves an unresponsive owned process behind.
+  if (!canRestartGateway(state.deps.now())) return
+  const result = await ensureReadyImpl(state)
+  if (state.stopped) return
+  if (result.ok) noteGatewayRestartSuccess()
+  else noteGatewayRestartFailure(state.deps.now())
+}
+
+async function watchdogTick(state: SupervisorState): Promise<void> {
+  if (state.stopped) return
+  state.ticking = true
+  try {
+    if (isPaused()) return
+    const health = await safeHealth(state)
+    if (state.stopped) return
+    if (health) {
+      state.probeMisses = 0
+      state.lastFailure = null
+      noteGatewayRestartSuccess()
+      return
+    }
+    state.probeMisses += 1
+    if (state.probeMisses < PROBE_MISSES_BEFORE_RESTART) return
+    state.probeMisses = 0
+    await restartOwnedGateway(state)
+  } finally {
+    state.ticking = false
+    if (!state.stopped) armWatchdog(state)
+  }
+}
+
+function adoptGateway(state: SupervisorState): EnsureResult {
+  state.lastFailure = null
+  state.probeMisses = 0
+  // Ordinary ensureReady calls (including tools) must not reset the restart
+  // budget; only watchdog health/restart results and explicit user actions do.
+  armWatchdog(state)
+  return { ok: true, adopted: true }
+}
+
+function failEnsure(state: SupervisorState, failure?: GatewayEnsureFailure): EnsureResult {
+  state.lastFailure = failure ?? null
+  return failure ? { ok: false, failure } : { ok: false }
+}
+
+/** Adopt a listening Gateway after the hostId check, or fail closed. */
+async function adoptFromPort(state: SupervisorState): Promise<EnsureResult> {
+  if (state.stopped) return { ok: false }
+  const health = await safeHealth(state)
+  if (state.stopped) return { ok: false }
+  if (!health) return failEnsure(state, unknownListenerFailure(state))
+  const failure = ownershipFailure(state, health)
+  if (failure) return failEnsure(state, failure)
+  return adoptGateway(state)
+}
+
+/** Spawn one parent, wait for /health, then apply the same ownership rule. */
+async function spawnAndWait(state: SupervisorState): Promise<EnsureResult> {
+  if (state.stopped || isPaused()) return { ok: false }
+  const stale = state.child
+  if (stale) {
+    state.child = null
+    if (alive(stale)) {
+      // The handle says "running" but nothing listens: kill the stale process so a
+      // fresh spawn can take the port instead of spinning on EADDRINUSE.
+      try {
+        await state.deps.killTree(stale)
+      } catch {
+        /* keep going; the next probe decides */
+      }
+    }
+  }
+  if (state.stopped) return { ok: false }
+  let spawned: GatewayChild
+  try {
+    spawned = state.deps.spawnGateway(state.deps.port)
+  } catch {
+    return failEnsure(state)
+  }
+  state.child = spawned
+  watchChild(state, spawned)
+  const health = await waitForHealth(state)
+  if (state.stopped) return { ok: false }
+  if (!health) return failEnsure(state)
+  const failure = ownershipFailure(state, health)
+  if (failure) return failEnsure(state, failure)
+  state.lastFailure = null
+  state.probeMisses = 0
+  armWatchdog(state)
+  return { ok: true, adopted: false }
+}
+
+async function runEnsure(state: SupervisorState): Promise<EnsureResult> {
+  if (state.stopped) return { ok: false }
+  const listening = (await state.deps.probePort(state.deps.port)) === 'listening'
+  if (state.stopped) return { ok: false }
+  return listening ? adoptFromPort(state) : spawnAndWait(state)
+}
+
+function ensureReadyImpl(state: SupervisorState): Promise<EnsureResult> {
+  if (state.stopped) return Promise.resolve({ ok: false })
+  if (state.starting) return state.starting
+  const run = runEnsure(state)
+  state.starting = run.finally(() => {
+    state.starting = null
+  })
+  return state.starting
+}
+
+function waitForExit(
+  state: SupervisorState,
+  target: GatewayChild,
+  timeoutMs: number,
+): Promise<void> {
+  if (!alive(target)) return Promise.resolve()
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      state.deps.clearTimeout(timer)
+      resolve()
+    }
+    const timer = state.deps.setTimeout(finish, timeoutMs)
+    target.once('exit', finish)
+  })
+}
+
+async function waitForPortFree(state: SupervisorState): Promise<void> {
+  const deadline = Date.now() + PORT_FREE_WAIT_MS
+  for (;;) {
+    try {
+      if ((await state.deps.probePort(state.deps.port)) === 'free') return
+    } catch {
+      /* keep polling until the bounded deadline */
+    }
+    if (Date.now() >= deadline) return
+    await sleepTimer(state, PORT_FREE_POLL_MS)
+  }
+}
+
+async function stopSupervisor(state: SupervisorState): Promise<void> {
+  if (state.stopping) return state.stopping
+  const stopping = (async () => {
+    state.stopped = true
+    if (state.watchdog !== null) {
+      state.deps.clearTimeout(state.watchdog)
+      state.watchdog = null
+    }
+    // Let in-flight ensure/watchdog work observe `stopped` before we collect the
+    // child; either path is bounded by the probe/health timeouts it already uses.
+    const starting = state.starting
+    if (starting) await starting.catch(() => undefined)
+    const tick = state.tick
+    if (tick) await tick.catch(() => undefined)
+    const current = state.child
+    state.child = null
+    if (!current) return
+    try {
+      await state.deps.killTree(current)
+    } catch {
+      /* stop is best effort; the waits below still bound the call */
+    }
+    await waitForExit(state, current, STOP_WAIT_MS)
+    await waitForPortFree(state)
+  })()
+  state.stopping = stopping
+  try {
+    await stopping
+  } finally {
+    if (state.stopping === stopping) state.stopping = null
+  }
+}
+
+export function createSupervisor(deps: SupervisorDeps): HostSupervisor {
+  const endpoint = { port: deps.port, baseUrl: baseUrlForPort(deps.port) }
+  const state: SupervisorState = {
+    deps,
+    child: null,
+    stopped: false,
+    starting: null,
+    watchdog: null,
+    ticking: false,
+    tick: null,
+    stopping: null,
+    probeMisses: 0,
+    lastFailure: null,
+  }
+  // alpha.1 kept the watchdog armed even when autoStart=false; autoStart only
+  // controls the initial ensureReady. Arm here so the health-maintenance loop does
+  // not depend on a tool call or on the autoStart flag.
+  armWatchdog(state)
+  return {
+    ensureReady: () => ensureReadyImpl(state),
+    endpoint: () => ({ ...endpoint }),
+    lastFailure: () => state.lastFailure,
+    stop: () => stopSupervisor(state),
+  }
+}
+
+/** TCP listener probe: only answers "is something bound here", never speaks HTTP. */
+export function probePortListener(
+  port: number,
+  timeoutMs = LISTENER_PROBE_MS,
+): Promise<'free' | 'listening'> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: HOSTNAME, port })
+    let settled = false
+    const finish = (value: 'free' | 'listening') => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(value)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => finish('listening'))
+    socket.once('timeout', () => finish('free'))
+    socket.once('error', () => finish('free'))
+  })
+}

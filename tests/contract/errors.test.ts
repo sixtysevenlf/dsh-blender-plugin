@@ -18,6 +18,35 @@ describe('failure contract', () => {
     }
   })
 
+  it('registers GATEWAY_IN_USE as a config failure', () => {
+    expect(isFailureCode('GATEWAY_IN_USE')).toBe(true)
+    expect(failure('GATEWAY_IN_USE')).toMatchObject({
+      ok: false,
+      code: 'GATEWAY_IN_USE',
+      stage: 'config',
+      retryable: false,
+    })
+  })
+
+  it('registers the port-switch protocol failure codes', () => {
+    for (const code of [
+      'forbidden',
+      'confirmation_required',
+      'confirmation_stale',
+      'switch_blocked',
+      'switch_in_progress',
+      'switch_failed',
+    ]) {
+      expect(isFailureCode(code), code).toBe(true)
+      expect(failure(code as never)).toMatchObject({ ok: false, code })
+    }
+    expect(failure('switch_in_progress')).toMatchObject({
+      stage: 'config',
+      http: 409,
+      retryable: true,
+    })
+  })
+
   it('constructs defaults from the code and lets details override aliases', () => {
     const f = failure(
       'session_in_use',

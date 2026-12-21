@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { errorMessage, readString } from '../core/json.js'
-import { ensureHomeLayout, type HomeLayoutResult } from '../home.js'
+import { ensureHomeLayout, resolveHome, type HomeLayoutResult } from '../home.js'
 import { detectBlenderExe } from '../blender-detect.js'
 import { IS_MAC, IS_WIN, blenderPath, isWsl, winToWsl } from './platform.js'
 import type { ConfigWarning, PathShare, ProbeResult, WorkDirInfo } from './types.js'
@@ -242,5 +242,78 @@ export function wslPathShared(
     source: best.source,
     fstype: best.fstype,
     mount: best.target,
+  }
+}
+
+export interface MigrationDoctorView {
+  status: 'complete' | 'retryable' | 'not_applicable'
+  retryable: boolean
+  legacyPaths: { userConfig: string; sharedConfig: string }
+  marker: Record<string, unknown> | null
+  legacyPresent?: boolean
+  markerPath?: string
+  error?: string
+}
+
+/** Doctor view of legacy config paths and one-time profile migration state. */
+export function migrationDoctorView(options: {
+  home: string
+  env?: NodeJS.ProcessEnv
+  homedir?: string
+}): MigrationDoctorView {
+  const env = options.env || process.env
+  const homedir = options.homedir || os.homedir()
+  const resolution = resolveHome(env, homedir)
+  const dshHome = String(env.DSH_HOME || '').trim()
+  const sharedRoot = dshHome
+    ? path.resolve(dshHome, 'dsh-blender')
+    : path.join(homedir, '.dsh', 'dsh-blender')
+  const legacyPaths = {
+    userConfig: path.join(homedir, '.dsh', 'dsh-blender.config.json'),
+    sharedConfig: path.join(sharedRoot, 'dsh-blender.config.json'),
+  }
+  if (resolution.source !== 'profile') {
+    return { status: 'not_applicable', retryable: false, legacyPaths, marker: null }
+  }
+  const home = path.resolve(options.home || resolution.home)
+  const markerPath = path.join(home, '.dsh-blender-config-migration.json')
+  if (fs.existsSync(markerPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(markerPath, 'utf8'))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return {
+          status: 'complete',
+          retryable: false,
+          legacyPaths,
+          marker: parsed as Record<string, unknown>,
+          markerPath,
+        }
+      }
+      return {
+        status: 'retryable',
+        retryable: true,
+        legacyPaths,
+        marker: null,
+        markerPath,
+        error: 'migration marker is not an object',
+      }
+    } catch (error) {
+      return {
+        status: 'retryable',
+        retryable: true,
+        legacyPaths,
+        marker: null,
+        markerPath,
+        error: errorMessage(error),
+      }
+    }
+  }
+  return {
+    status: 'retryable',
+    retryable: true,
+    legacyPaths,
+    marker: null,
+    markerPath,
+    legacyPresent: fs.existsSync(legacyPaths.userConfig) || fs.existsSync(legacyPaths.sharedConfig),
   }
 }

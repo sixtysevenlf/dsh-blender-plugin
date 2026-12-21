@@ -8,8 +8,10 @@
  * slightly different session gates.
  */
 import type { AvailabilityStage } from '../../contracts/availability.js'
+import type { GatewayBinding } from '../../host/gateway-binding.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
-import { backendPost } from '../../host/http.js'
+import { gatewayPost } from '../../gateway-client/index.js'
+import { isFailureCode } from '#shared/protocol/failure.js'
 import { toolError } from '../errors.js'
 import type { ToolFailure } from '../errors.js'
 
@@ -27,13 +29,13 @@ export interface SessionListFailure {
 
 /** POST /lease { action, ... } — the Gateway route is the session transport. */
 export async function sessionAction(
-  port: number,
+  binding: GatewayBinding,
   action: string,
   payload: Record<string, unknown> = {},
   timeoutMs = 20000,
 ): Promise<Record<string, unknown>> {
   try {
-    return await backendPost(port, '/lease', { action, ...payload }, timeoutMs)
+    return await gatewayPost(binding.client, '/lease', { action, ...payload }, timeoutMs)
   } catch (e) {
     return {
       ok: false,
@@ -42,7 +44,7 @@ export async function sessionAction(
       root_cause: 'Gateway 不可达 · ' + text(e),
       fix:
         '确认 DSH 插件已启动本地 Gateway（127.0.0.1:' +
-        String(port) +
+        String(binding.endpoint().port) +
         '）；Gateway 由宿主管理，不要启动第二个 Blender 进程。',
       evidence: { action },
     }
@@ -51,12 +53,17 @@ export async function sessionAction(
 
 /** Map one Gateway availability failure body to the tool error channel. */
 export function gatewayFailure(body: Record<string, unknown>, what: string): ToolFailure {
-  const code = String(body.code || body.error || 'session_error')
+  const candidate = String(body.code || body.error || '')
+  const code = isFailureCode(candidate) ? candidate : 'backend_error'
   const stage = typeof body.stage === 'string' ? (body.stage as AvailabilityStage) : undefined
   const root = String(body.root_cause || body.error || what + ' 失败')
   const fix = String(body.fix || body.hint || '会话或 Gateway 状态变化后重试')
   const evidence = isRecord(body.evidence) ? JSON.stringify(body.evidence) : undefined
-  return toolError(code, what + ' 失败 · ' + root, fix, evidence, stage)
+  return toolError(
+    code,
+    { message: what + ' 失败 · ' + root, next_action: fix, detail: evidence },
+    stage,
+  )
 }
 
 export function isFailureBody(body: Record<string, unknown>): boolean {
@@ -64,8 +71,10 @@ export function isFailureBody(body: Record<string, unknown>): boolean {
 }
 
 /** Visible sessions for this caller. */
-export async function listSessions(port: number): Promise<SessionList | SessionListFailure> {
-  const r = await sessionAction(port, 'list')
+export async function listSessions(
+  binding: GatewayBinding,
+): Promise<SessionList | SessionListFailure> {
+  const r = await sessionAction(binding, 'list')
   if (r.ok !== true) return { ok: false, failure: gatewayFailure(r, 'session list') }
   const rows = Array.isArray(r.sessions) ? r.sessions : []
   return { ok: true, sessions: rows.filter(isRecord).map(asRecord) }
@@ -116,9 +125,12 @@ export function sessionRequiredFailure(detail?: string): ToolFailure {
   ]
   return toolError(
     'session_required',
-    'Blender 未附着：没有 ready 的 GUI 会话（不会自动启动 Blender 或转 headless）',
-    '先让用户打开 Blender 并连接（blender_session action=attach），或经用户同意启动 virtual-gui（blender_session action=start kind=virtual-gui）。',
-    JSON.stringify({ choices, detail: detail || null }),
+    {
+      message: 'Blender 未附着：没有 ready 的 GUI 会话（不会自动启动 Blender 或转 headless）',
+      next_action:
+        '先让用户打开 Blender 并连接（blender_session action=attach），或经用户同意启动 virtual-gui（blender_session action=start kind=virtual-gui）。',
+      detail: JSON.stringify({ choices, detail: detail || null }),
+    },
     'session',
   )
 }
@@ -147,11 +159,11 @@ function sessionChoice(row: SessionRow): string {
  * must not reintroduce that guess one layer up.
  */
 export async function requireReadySession(
-  port: number,
+  binding: GatewayBinding,
   kind?: string,
   sessionId?: string,
 ): Promise<ReadySession | NoReadySession> {
-  const listed = await listSessions(port)
+  const listed = await listSessions(binding)
   if (!listed.ok) return listed
   const rows = readyRows(listed.sessions, kind)
   if (sessionId) {
@@ -161,33 +173,34 @@ export async function requireReadySession(
     if (!any)
       return {
         ok: false,
-        failure: toolError(
-          'session_not_found',
-          '会话不存在：' + sessionId,
-          'blender_session action=list 查看当前会话 id，再用 session_id 指定；单实例可省略。',
-        ),
+        failure: toolError('session_not_found', {
+          message: '会话不存在：' + sessionId,
+          next_action:
+            'blender_session action=list 查看当前会话 id，再用 session_id 指定；单实例可省略。',
+        }),
       }
     return {
       ok: false,
-      failure: toolError(
-        'session_not_ready',
-        '会话未就绪：' + sessionChoice(any),
-        '在 Blender N 面板重新 Connect，或 blender_session action=status 确认实例已连接后重试。',
-      ),
+      failure: toolError('session_not_ready', {
+        message: '会话未就绪：' + sessionChoice(any),
+        next_action:
+          '在 Blender N 面板重新 Connect，或 blender_session action=status 确认实例已连接后重试。',
+      }),
     }
   }
   if (!rows.length) return { ok: false, failure: sessionRequiredFailure() }
   if (rows.length > 1)
     return {
       ok: false,
-      failure: toolError(
-        'session_ambiguous',
-        '有 ' +
+      failure: toolError('session_ambiguous', {
+        message:
+          '有 ' +
           String(rows.length) +
           ' 个 ready 的 GUI 会话，必须用 session_id 明确选择：' +
           rows.map(sessionChoice).join(' | '),
-        '先 blender_session action=list 查看会话 id，再在调用里传 session_id=<id>；单实例可省略。',
-      ),
+        next_action:
+          '先 blender_session action=list 查看会话 id，再在调用里传 session_id=<id>；单实例可省略。',
+      }),
     }
   const row = rows[0]
   return { ok: true, session: row, instanceId: String(row.instanceId || '') }
@@ -203,22 +216,26 @@ export function sessionIdOf(row: SessionRow): string {
  * read-only data; a failure here must never turn a good frame into an error.
  */
 export async function publishView(
-  port: number,
+  binding: GatewayBinding,
   sessionId: string,
   view: Record<string, unknown>,
 ): Promise<void> {
   if (!sessionId) return
   try {
-    await sessionAction(port, 'update_view', { sessionId, view }, 5000)
+    await sessionAction(binding, 'update_view', { sessionId, view }, 5000)
   } catch {
     /* presence is observational */
   }
 }
 /** Best-effort transient notice (full-window capture). Never throws. */
-export async function publishNotice(port: number, sessionId: string, text: string): Promise<void> {
+export async function publishNotice(
+  binding: GatewayBinding,
+  sessionId: string,
+  text: string,
+): Promise<void> {
   if (!sessionId) return
   try {
-    await sessionAction(port, 'presence_notice', { sessionId, text }, 5000)
+    await sessionAction(binding, 'presence_notice', { sessionId, text }, 5000)
   } catch {
     /* notice is observational */
   }

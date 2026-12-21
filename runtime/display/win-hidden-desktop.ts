@@ -437,19 +437,32 @@ export class WinHiddenDesktopProvider implements DisplayProvider {
     })
   }
 
-  private killTree(record: ProviderRecord): void {
+  private async killTree(record: ProviderRecord): Promise<void> {
     // cancel() is the supervisor's tree kill (taskkill /T /F on Windows).
-    void record.process.cancel().catch(() => undefined)
+    await record.process.cancel().catch(() => undefined)
   }
 
   /** Release the helper and therefore Blender (job object kill-on-close). */
   async stop(instance: DisplayInstance): Promise<void> {
     const record = this.records.get(instance.id)
     if (!record) return
-    this.records.delete(instance.id)
+    const timeoutMs = this.options.stopTimeoutMs ?? STOP_TIMEOUT_MS
     this.terminate(record.child)
-    const exited = await this.waitExit(record.child, this.options.stopTimeoutMs ?? STOP_TIMEOUT_MS)
-    if (!exited) this.killTree(record)
+    let exited = await this.waitExit(record.child, timeoutMs)
+    if (!exited) {
+      await this.killTree(record)
+      exited = await this.waitExit(record.child, Math.min(1000, timeoutMs))
+    }
+    if (!exited) {
+      throw new DisplayProviderError(
+        'session',
+        'provider_stop_failed',
+        'the hidden-desktop helper is still running after bounded stop',
+        'inspect the helper process and stop it before retrying',
+        { provider: this.kind, instanceId: instance.id, pid: record.child.pid ?? null },
+      )
+    }
+    this.records.delete(instance.id)
   }
 
   async health(instance: DisplayInstance): Promise<DisplayHealth> {

@@ -17,7 +17,7 @@ export function createActApi(E: EngineApiDeps) {
   return {
     async act(code: unknown, timeoutMs = 120000, file: unknown = null, instanceId = '') {
       const src = file
-        ? 'K.run(' + JSON.stringify(String(file)) + ')'
+        ? 'K.paths.run(' + JSON.stringify(String(file)) + ')'
         : code === undefined || code === null
           ? ''
           : String(code)

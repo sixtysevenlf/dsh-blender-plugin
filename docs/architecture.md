@@ -4,13 +4,23 @@ This is the single architecture guide for the DSH x Blender plugin. It explains 
 shape, the boundaries that must stay stable, and the constraints that determine how changes are made.
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
+<!-- dsh:counts:model:start -->
+6 tools · 36 families · 239 ops
+<!-- dsh:counts:model:end -->
+<!-- dsh:counts:addon:start -->
+25 commands · 26 wire · protocol 13
+<!-- dsh:counts:addon:end -->
+<!-- dsh:counts:version:start -->
+plugin 3.1.0-alpha.2 · addon 2.1.1
+<!-- dsh:counts:version:end -->
+
 ## 1. System shape
 
 The plugin is a DeepSeek Harness host plugin, not a standalone Blender add-on.
 
     DSH host
       -> src/ tools
-      -> Gateway HTTP (127.0.0.1:39877)
+      -> Gateway HTTP (127.0.0.1:29877)
       -> engine dispatch
       ^ WebSocket /addon (the addon dials out)
       -> Blender addon
@@ -46,7 +56,11 @@ split by responsibility:
 
 - src/tools/: one model-facing tool per directory (registration, execution, presenter/receipt
   pieces) plus a shared session helper;
-- src/host/: backend lifecycle and HTTP client;
+- src/host/: backend port and lifecycle helpers, profile resolution (`profile.ts`), profile single-writer lock (`profile-lock.ts`), host identity, shared endpoint registry, Gateway binding and port-switch transaction, and host-scoped RPC; HTTP transport lives in `src/gateway-client/`;
+- src/gateway-client/: the single Gateway HTTP/NDJSON client;
+- src/supervisor.ts: per-port Gateway supervisor (spawn/probe/restart/stop);
+- src/features/dnn/: DNN config, probe, download, home, pins, and card schema;
+- src/surfaces/: TUI/Web shared core and the Web bundle;
 - src/contracts/: typed contracts and schema helpers;
 - src/ui/ and src/tui/: DSH UI cards and terminal behavior;
 - src/plugin*.ts: plugin lifecycle and surfaces.
@@ -131,6 +145,15 @@ preset, dispatch, engine API and headless APIs from it. The mutable `E` bag and 
 supervisor or vision owner. `/status` reads jobs from the same `JobQueue`/`JobStore` instance
 that serves `/job`; synchronous headless runs publish and transition a job row there too.
 
+Queued headless has one canonical execution engine (`runtime/execution/headless/**`) behind a thin lifecycle
+adapter. `JobQueue` owns admission, priority, capacity, persistence, cancellation and every transition of the
+queued `JobRecord`. `HeadlessJobExecutor` only delegates to `engine.headlessJob(job)` and exposes the native
+pid/done/cancel handle; the core runs the full generated prelude, disables its own store/ledger writes for a
+queued job, and never calls `jobStart`. The synchronous `/headless` facade calls the same normalizer and stages.
+`runtime/execution/headless/request.ts` is the single declaration of accepted fields and aliases, including
+quoted `args` tokenization, `env`/`expect`/`shots` parsing and the `gpu`/`hard_exit`/`run_id` semantics. Render jobs
+use their separate declarative executor; they do not enter this headless core.
+
 ### GUI sessions and presence
 
 The Gateway keeps an in-memory session per attached GUI Blender instance: owner, caller agents,
@@ -165,7 +188,9 @@ viewport overlay cannot disagree.
 
 ### Persistent home and layered configuration
 
-Everything the plugin persists lives under one resolved home: `DSH_BLENDER_HOME`, else `$DSH_HOME/dsh-blender`, else `~/.dsh/dsh-blender`. Resolution happens once per process (`runtime/home.ts`); `ensureHomeLayout()` idempotently creates `logs/`, `state/`, `jobs/`, `sessions/`, `queue/`, `cache/`, and `vision/`, then probes a real write. It runs from plugin `apply()` and from Gateway startup, never at import. An unwritable root returns a structured `home_unwritable` error instead of falling back to the package directory or the OS temp dir; doctor exposes it as `config.home.layout = {code, path, reason, fix}`, read-only ops keep working, and write-heavy subsystems (for example the render cache) skip their own directory instead of failing the whole process.
+Every profile resolves a private home independently from the shared root. Private home priority is `DSH_BLENDER_HOME` (explicit, no profile mode), else host-injected `DSH_BLENDER_PROFILE_HOME`, else `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` for the host profile (or the legacy `$DSH_HOME/dsh-blender` / `~/.dsh/dsh-blender` when no profile identity exists). The shared root is `DSH_BLENDER_SHARED_HOME`, else `$DSH_HOME/dsh-blender`, else `~/.dsh/dsh-blender`; overriding it never moves the profile home, profile lock, or queue/jobs. Resolution happens once per process (`runtime/home.ts`); `ensureHomeLayout()` idempotently creates `logs/`, `state/`, `jobs/`, `sessions/`, `queue/`, `cache/`, and `vision/`, then probes a real write. It runs from plugin `apply()` and from Gateway startup, never at import. An unwritable root returns a structured `home_unwritable` error instead of falling back to the package directory or the OS temp dir; doctor exposes it as `config.home.layout = {code, path, reason, fix}`, read-only ops keep working, and write-heavy subsystems (for example the render cache) skip their own directory instead of failing the whole process.
+
+In profile mode the plugin acquires a single-writer lock at `<profile home>/.dsh-blender-profile.lock` at the front of `apply()`, before any home write or Gateway spawn. The lock records hostId, pid, processStartedAt and an ownership token; a live second host fails closed with `profile_in_use`, while a stale lock is reclaimed only after proving the pid is dead or its start time differs (an unreadable start time fails closed). Same-host reload waits a bounded time for the previous disposer. Explicit `DSH_BLENDER_HOME` and legacy homes take no profile lock and do not support concurrent hosts. Host identity comes from DSH-injected `DSH_HOST_ID` or a stable derivation of profile, pid and process start time. Each host publishes its own endpoint record at `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` (strict schema, loopback only, 4 KiB limit, 5 s heartbeat, 20 s TTL, atomic write); add-ons read these records without writing the shared directory.
 
 The jobs service (`runtime/services/jobs`) is the single owner of queue state and job identity: `JobStore` persists one snapshot at `home/queue/queue.json`, new ids are `job-<uuid>`, and `/job` is one surface with canonical `start`/`status`/`wait`/`collect`/`cancel`/`list`/`perf` ops (`submit`/`kill` are input aliases). `home/jobs/index.jsonl` is imported once, reconciled and then read-only; imported `run-` ids stay queryable but cannot be canceled. `runtime/execution/ledger` is a view over the store, not a second writer; synchronous headless runs
 publish a `job-` row and apply the terminal transition there too, so `/job` can query them.
@@ -173,9 +198,19 @@ publish a `job-` row and apply the terminal transition there too, so `/job` can 
 
 `runtime/capabilities/process-supervisor.ts` is the single child-process boundary. It resolves the executable/PATH without spawning, owns the timeout, bounded stdout/stderr capture, tree kill (`taskkill /T /F` on Windows, process group on POSIX), the per-App pid table under `home/state/supervisor/pids/`, and orphan cleanup. Launch, workers, headless, job executors, vision and display call it instead of `child_process`; the only synchronous probe exemptions are declared in `scripts/check-process-boundary.mjs`.
 
-Queue state, the job ledger, job artifacts, sessions, render-cache entries, and the vision venv/models all use home paths. Legacy `dsh-blender-rt` directories are read-only migration sources: `queue.json`, `jobs/index.jsonl`, and gateway state JSON are copied only when the home target is missing, and the old directory is never deleted, so downgrading keeps working. `workDir` remains a deprecated alias for the temporary-artifact directory (GUI frame PNGs, headless scripts) and defaults to home; `DSH_BLENDER_WORKDIR` no longer moves persistent data.
+Queue state, the job ledger, job artifacts, sessions, render-cache entries and the profile DNN runtime snapshot live under the profile home; shared runtime records and shared visual assets live under the shared root. Legacy `dsh-blender-rt` directories are read-only compatibility sources and are never deleted. In profile mode old shared-home `queue`/`jobs`/`config`/`state`/`logs` and old `vision/runtime.json` are preserved read-only, never copied across profiles or automatically read as runtime fallbacks; when the default shared root overlaps the legacy root, existing shared models/venv/cache remain reusable under the shared-asset rules. `workDir` remains a deprecated alias for the temporary-artifact directory and defaults to the profile home; `DSH_BLENDER_WORKDIR` no longer moves persistent data.
 
-Configuration is merged in layers (`runtime/config/load.ts`): built-in defaults, the package `dsh-blender.config.json`, the legacy `~/.dsh/dsh-blender.config.json` (compatibility only), the home config, `DSH_BLENDER_CONFIG`, the serialized DSH plugin settings (`DSH_BLENDER_PLUGIN_CONFIG`), and per-key `DSH_BLENDER_*` overrides. The plugin-settings layer contains only keys whose value differs from the plugin defaults (deleted or untouched fields are not serialized), so it cannot shadow the home config with stale defaults and `configSource()` reports `home`/`default`/`plugin` truthfully. Later layers win per key and every effective value keeps a source label; doctor reports the layer list, the per-key sources, the resolved home, and the DNN feature flag with its source and lock state. DNN fields are additionally hot-applied through `$DSH_HOME/dsh-blender/vision/runtime.json` (host-written atomically with a monotonic revision), which outranks the startup plugin snapshot; `DSH_BLENDER_DNN` stays highest and locks `features.dnn`. The Gateway reconciles that snapshot at `/doctor` and at each `vision_*` boundary; see the vision section below and [配置参考](配置参考.md).
+Configuration is merged in layers (`runtime/config/load.ts`): built-in defaults, the package `dsh-blender.config.json`, the current profile home config, explicit `DSH_BLENDER_CONFIG`, the serialized DSH plugin settings (`DSH_BLENDER_PLUGIN_CONFIG`), and per-key `DSH_BLENDER_*` overrides; legacy user/shared config files are not runtime fallback layers. Port/listener keys are resolved only from package, explicit file, and a profile home (never an explicit/legacy home) plus host port source precedence. The plugin-settings layer contains only keys whose value differs from the plugin defaults (deleted or untouched fields are not serialized), so it cannot shadow the home config with stale defaults and `configSource()` reports `home`/`default`/`plugin` truthfully. Later layers win per key and every effective value keeps a source label; doctor reports the layer list, the per-key sources, the resolved home, and the DNN feature flag with its source and lock state. DNN fields are additionally hot-applied through `<profile home>/vision/runtime.json` (host-written atomically with a monotonic revision), which outranks the startup plugin snapshot; `DSH_BLENDER_DNN` stays highest and locks `features.dnn`. The Gateway reconciles that snapshot at `/doctor` and at each `vision_*` boundary; see the vision section below and [配置参考](配置参考.md).
+
+On a profile's first start, while holding the profile lock and before resolving the effective port, host migrates recognized, valid, non-port/listener settings once from the legacy user config and legacy shared-home config into the profile's `dsh-blender.config.json` (legacy shared overrides legacy user for the same key, existing profile keys never overwritten), then writes `.dsh-blender-config-migration.json` last. The port/listener keys (`gatewayPort`, `httpPort`, `workerPort`, `addonHost`, `addonPort`) are ignored and recorded in the marker. The old files are untouched; after success they are never read again, so editing or deleting them cannot change the profile. Failed migration leaves no marker and is retryable via doctor; explicit/legacy homes do not migrate. `doctor` reports legacy paths, migration complete/retryable state and ignored keys.
+
+### Gateway binding, port switching, and add-on reconnect
+
+`src/host/gateway-binding.ts` holds one mutable target behind the unchanged public binding shape (`supervisor`/`client`/`endpoint()`/`ensureReady()`). During a switch the control layer records a phase and makes consumer requests fail fast with `switch_in_progress` (HTTP 409, `retryable: true`) rather than reaching the old or new Gateway; `health()` stays raw for supervisor probes. The port-switch transaction in `src/host/port-switch.ts` queries occupancy (`switch_occupancy`), sets the switching guard (`switch_begin`), stops confirmed sessions with host-scoped `/lease` actions (`switch_release`/`switch_stop`), stops the old Gateway and waits for its port to free, starts a new Gateway with a boot guard, atomically commits profile config and the shared endpoint record, then activates it with `switch_end` and swaps the binding. Confirmation discloses interrupted headless jobs/vision workers and reports stopped sessions truthfully: sessions are not restored automatically.
+
+The switch is exposed only through owner-only web RPC `gateway-port-get` / `gateway-port-set` on `/dsh-blender` (no standalone Gateway UI); failures use the common error envelope with stable `details` fields (`switch_in_progress` phase/startedAt/targetPort, `switch_failed` failedStage/retryable/recovery, `confirmation_*` occupancy, `gateway_unreachable` operation/targetPort/cause). A failed switch stops any new Gateway and restores the old Gateway/config/shared record where possible; it never reports the new port active. Every Gateway child is tied to the host process lifetime: if the host exits or crashes, old and replacement Gateways terminate with no guard, listener or orphan; the next start uses the committed profile config and rebuilds shared records without synthesizing sessions. Process supervision uses the App-level `ProcessSupervisor` pid table and tree kill for cleanup.
+
+The add-on reads the shared registry through `DSH_BLENDER_SHARED_HOME` or its own `shared_home` preference (env wins) and validates file names, schema, TTL, loopback address and port. Preferences are written only on Blender's main thread as an immutable snapshot; the connection thread only reads that snapshot and reports a bound-host port change through a callback. The main-thread state machine surfaces confirm/reject actions by default (`auto_follow` default off) or follows automatically when enabled; explicit env/manual port locks suppress prompts, and unbound connections never prompt. Selecting a host clears the manual port and a manual port clears the binding; old non-zero manual ports remain manual. Discovery and reconnect do not change the add-on protocol version.
 ### Render passes and the render-pass cache
 
 `blender_run(kind="render", passes=[...])` is the only path that produces per-frame pass
@@ -237,7 +272,9 @@ behaviour (one beauty output, no manifest, no cache lookup).
 
 ### Vision worker and DNN runtime snapshot
 
-`runtime/vision/` owns the long-lived Python worker and the DNN configuration state machine. The host exposes no new HTTP route: the owner-only `/dsh-blender` RPC multiplexes `virtual-gui`, `permission`, and `dnn` (`src/host/dnn-config.ts`). The host writes `$DSH_HOME/dsh-blender/vision/runtime.json` atomically with a monotonic revision and no secrets; the Gateway only reads it, at `/doctor` and at each `vision_*` boundary, and reconciles. Fields that need a new worker (`vision.python`, `vision.venv`, `backend`, `device`) use two-phase switching: idle applies immediately, whereas in-flight requests keep the old revision and new worker-backed calls get `dnn_config_switching` (retryable). A failed start keeps the old active configuration and reports `dnn_config_switch_failed` with a pending revision that can be cancelled or rolled back. Changing only `features.dnn` or `vision.model` does not restart the worker. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
+`runtime/vision/` owns the long-lived Python worker and the DNN configuration state machine. The host exposes no new HTTP route: the owner-only `/dsh-blender` RPC multiplexes `virtual-gui`, `permission`, `dnn` (`src/features/dnn/config.ts`) and the Gateway port RPCs. The host writes `<profile home>/vision/runtime.json` atomically with a monotonic revision and no secrets; the Gateway only reads it, at `/doctor` and at each `vision_*` boundary, and reconciles. Fields that need a new worker (`vision.python`, `vision.venv`, `backend`, `device`) use two-phase switching: idle applies immediately, whereas in-flight requests keep the old revision and new worker-backed calls get `dnn_config_switching` (retryable). A failed start keeps the old active configuration and reports `dnn_config_switch_failed` with a pending revision that can be cancelled or rolled back. Changing only `features.dnn` or `vision.model` does not restart the worker.
+
+The shared visual assets live under `<shared root>/vision/` (models, `models.yml`, labels, managed venv, cache, the single cross-process `install.lock`, install state/log and notices), while each profile keeps only its runtime snapshot, active model selection and private caches. A profile reuses matching shared model files instead of copying or re-downloading them; other profiles' selections never change a profile's default (`yolov5n`). `features.dnn` defaults off and there is no automatic download or model substitution: only human-confirmed fixed YOLOv5 presets may be downloaded, only YOLOv5 `postprocessing` is supported, and missing default models fail explicitly (`vision_model_unconfigured` / `vision_model_missing`) with no automatic download. All shared model/manifest/venv writes serialize on the one `install.lock` with atomic renames and never overwrite existing same-name manifest keys; legacy shared vision assets (models, venv, cache) stay in place and remain reusable. Probe is a one-shot Python process with a 10 s timeout; it validates imports, execution providers, and `models.yml` without loading ONNX, writing snapshots, or using the network. Model downloads are host-side and single-concurrency, use `.part` → byte/SHA-256 check → atomic rename, and never bypass the pinned URL table.
 
 ### Vision ops and pass analysis
 
@@ -376,6 +413,16 @@ variable with the legacy `BLENDERMCP_*` name as fallback. There is no Scene-prop
 .blend cannot silently override the stored key, and the panels point at preferences instead of
 rendering a second editor.
 
+The add-on also holds endpoint preferences (`gateway_port=0` unset, `bound_host_id`, `bound_port`,
+`auto_follow=false` default, optional `shared_home`). It discovers active hosts read-only from
+`<shared root>/runtime/host-<sha256(hostId)[:16]>.json` (`DSH_BLENDER_SHARED_HOME` overrides its
+preference), validates schema/TTL/loopback/port/file name, and presents multiple hosts plus bind,
+manual-port, and confirm/reject controls in the N-panel. Preferences are written on the Blender main
+thread and published as an immutable snapshot; the connection thread only reads that snapshot and
+reports bound-port changes through a callback. `auto_follow` is off by default, explicit env/manual
+port locks suppress prompts, and unbound hosts never prompt. This discovery/reconnect layer does not
+change the handshake or protocol version (still 2.1.1 / protocol 13).
+
 ## 6. Build, package, and release
 
 - npm run build regenerates the route tables from contracts/source/dispatch.json, then runs one
@@ -385,7 +432,7 @@ rendering a second editor.
 - The build graph is `shared -> runtime -> src`; `tsc -b` owns ordering and `lib/` is only an output.
 - prepack builds lib/; the build-check gate row verifies the artifact.
 - CI workflows only install toolchains and call `npm run gate`; the gate table is the single CI signal.
-- npm pack produces the published tarball: lib/, runtime Python, addon package, skills, docs, and tests.
+- npm pack produces the published tarball from a positive allowlist: `lib/` (entry, client bundle, compiled JS/declarations), the Blender python tree and extension zip, the vision worker/requirements/GPU-DIY asset, the Windows helper under `vendor/`, skills, and the root documentation/config files. `docs/`, `tests/`, `src/`, and TypeScript sources are excluded.
 - The extension zip is built from blender/addon/dsh_blender_bridge/ and attached to the release.
 - npm run smoke:install installs the tarball into a clean directory and checks that the entry loads,
   the Gateway starts from lib/runtime/gateway.js, and doctor returns kind=ok.
@@ -473,8 +520,8 @@ TypeScript boundaries use `eslint-plugin-boundaries` in `eslint.config.mjs`:
   `boundaries/dependencies` matrix is default-deny, and `boundaries/no-unknown-files` rejects a file
   that belongs to no registered element or category. `eslint-import-resolver-typescript` resolves
   `.js` specifiers to `.ts` before classification, so the matrix sees real targets.
-- `src/client/**/*.js` has its own lint block (browser globals, CommonJS, client element). It is not
-  part of the TypeScript project.
+- `src/surfaces/web/**` is a separate TypeScript project (`tsconfig.web.json`: DOM + React types)
+  bundled by esbuild into `lib/client.js`.
 - `src` and `runtime` may not import any `lib/` path directly; cross-process primitives live in
   `shared/` and are imported through `#shared`. The `shared/` block is the mirror rule: it may import
   node built-ins and shared-internal files, never `src/`, `runtime/`, or `lib/`. The removed bridge
@@ -517,6 +564,23 @@ from the size scanners and validated by that row.
   `op-policy.json` renders `shared/protocol/op-policy.generated.ts`; `tools.json` and `errors.json`
   render their `shared/protocol/*.generated.ts` projections; `protocol.json` and `availability.json`
   render both the TypeScript projection and the addon's Python schema.
+- `tools.json` is the one source for the six public tool schemas. The `blender_op.op` enum is projected from
+the runtime catalog's public `prefix + local name` values, three local meta ops and the action-scoped
+`loop`/`opt`/`preset` subactions: 239 raw catalog entries collapse to 238 unique public names, plus 3 meta and
+13 unique subactions gives 254 values. The host uses the generated plan-name set for early validation, and each
+HTTP subaction route validates against its own group before dispatch. `AttachmentRef` is an expanded object
+schema (`attachmentId`, `mediaType`, `bytes`, `width`, `height`; optional `name`) on all six tools; host producers
+return that shape directly rather than error strings. `blender_run` preserves the boolean-or-name `camera` union,
+plain-object-or-JSON-string `tune.args`, and the full headless field set documented in the tutorial.
+- `op-policy.json` separates three axes: no write grant (`readOnly`), whether a real GUI scene is needed
+(`needsSession` / `sessionRead`), and membership in the explicit 15-op `sessionFreeOps` allowlist. The generated
+`planGateMode` and Gateway middleware both consume it. Session-free ops bypass only the `/plan` session gate;
+`audit_mesh` and other scene reads still need an attached session without acquiring a write lease, and writes
+remain gated. Unknown or cross-action names are rejected as `invalid_params`, not guessed.
+- `runtime/core/dispatcher/plan-call.ts` adapts declarative `montage` arguments at the TypeScript boundary:
+`images` and the `paths` alias normalize to keyword `paths`, only documented keys pass, conflicts/empty lists are
+rejected before sending, and the Python dict result is JSON-serialized in a `LOOP` line. The Python
+`montage(paths, cols, tile, out, labels, grid, scale_m)` signature is unchanged.
 
 Python-side parity keeps one more declaration outside `contracts/source/`:
 
@@ -541,7 +605,7 @@ a reason shorter than 16 characters, and an expired `reviewBy`. Kinds: `file-bud
 `runtime/catalog/data.generated.ts`; `single-line-reexport` for `runtime/catalog/index.ts` and
 `src/headless/receipts/index.ts` (two barrels); and eight `python-private-import` entries for the addon command modules
 that reuse private `_polyhaven_*` / `_polypizza_*` helpers from `integrations/*_client.py`.
-`tests/unit/python/test_private_import_contract.py` scans the addon with `ast` for every
+`tests/integration/python/test_private_import_contract.py` scans the addon with `ast` for every
 `_`-prefixed name imported from `integrations/*_client.py`, derives the expected count from
 `config/exceptions.json`, and fails on an unregistered pair or a stale entry, so the registry and
 the source tree cannot drift apart.

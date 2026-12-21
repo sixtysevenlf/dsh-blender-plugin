@@ -1,6 +1,6 @@
 # 视觉检测自定义后端（DNN / ONNX Runtime） · Vision custom backend
 
-适用版本：v3.1.0-alpha.1（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
+适用版本：v3.1.0-alpha.2（OpenSpec change `blender-vision-opencv`）。本文件是 DNN 自定义推理环境的完整事实源；模型目录里的 `GPU-DIY.md` 是同一内容的快捷版。
 
 ## 中文
 
@@ -18,15 +18,22 @@ DNN（`vision_detect`）默认使用 **OpenCV DNN + CPU**，不安装、不打�
 
 ### 2. 模型目录与 `models.yml`
 
-默认模型目录（`vision_status.dnn.docs.localPath` 会给出真实路径）：
+模型与托管环境属于**共享视觉资产**，默认位于共享 root 下（不是某个 profile 的私有 home；`DSH_BLENDER_SHARED_HOME` 可覆盖，且只改变共享 root，不移动 profile home）：
 
 ```text
-$DSH_HOME/dsh-blender/vision/models/
+<shared root>/vision/models/      # 默认 $DSH_HOME/dsh-blender/vision/models
   GPU-DIY.md              # 本文件的快捷版，插件激活时缺失才复制，不覆盖用户文件
   coco80.txt              # 预设下载时补齐的 80 类标签
   models.yml              # 模型清单（OpenCV FileStorage 可读）
   <你的子目录>/*.onnx      # 任意深度，宿主递归扫描
 ```
+
+- 当前只支持 **YOLOv5 only**（`postprocessing: yolov5`），不新增 YOLO26/YOLOv8 支持。
+- 每个 profile 的默认 `vision.model` 仍为 `yolov5n`、`features.dnn` 默认关闭，活动选择与 DNN 快照保存在当前 profile 的 `<profile home>/vision/runtime.json`（不共享）。共享目录已有其他模型不会改变当前 profile 的默认选择。
+- **不自动下载**，也不自动切换模型：只有人类在下载弹窗明确确认后才下载固定 YOLOv5 预设；当前默认 id 缺失时返回未配置/缺失错误。
+- **复用**：任一 profile 已放入共享目录的模型或下载的预设，其他 profile 使用相同 id 时直接复用，不复制到 profile home、不重复下载；仅存在于共享目录但无 `models.yml` 条目的 `.onnx` 不会自动注册。
+- 共享写入（`models.yml`/labels/模型下载与共享 venv 安装）统一使用 `<shared root>/vision/install.lock`（含 pid/进程启动时间/hostId/获取时间，支持忙/超时/过期回收），原子 rename，已有同名 key 不覆盖。
+- **旧共享视觉资产**（模型、`models.yml`/labels、venv、cache）保留在原位，可继续复用并原子新增/更新。
 
 `models.yml` 用 OpenCV 5 `samples/dnn/models.yml` 的键名与语义；宿主不解析 YAML，worker 用 `cv.FileStorage` 读取。顶层 key 就是模型 id（对应 `vision.model`）：
 
@@ -70,7 +77,7 @@ yolov5n:
 | `opencv` | ✅ | 本机 CPU | 托管 venv 内的 `opencv-python-headless` + `numpy` | 不开 GPU，不 import `onnxruntime`；`device` 必须是 `cpu` |
 | `onnxruntime` |  | 你提供的 venv | 你自行安装的 `onnxruntime` 发行包 | 插件只校验 import 与 providers；`device=cpu/auto/gpu` |
 
-托管 venv 由插件创建与维护（默认在 `$DSH_HOME/dsh-blender/vision/venv`）。一旦设置非空 `vision.venv`，插件**完全使用你的 venv**：不创建、不 pip、不回退。因此你的 venv 里必须至少有：
+托管 venv 由插件创建与维护（默认在共享 `<shared root>/vision/venv`；profile home 只保留 `runtime.json`/`runtime-state.json` 与私有缓存）。一旦设置非空 `vision.venv`，插件**完全使用你的 venv**：不创建、不 pip、不回退。因此你的 venv 里必须至少有：
 
 ```text
 numpy
@@ -151,7 +158,7 @@ onnxruntime CPU 包可用；CoreML EP 需对应构建。本仓库当前只承诺
 
 保存 DNN 配置不需要重启 Gateway：
 
-1. 配置卡把字段写成 `$DSH_HOME/dsh-blender/vision/runtime.json`（原子写：临时文件 + rename；revision 单调递增；不含密钥）。
+1. 配置卡把字段写成当前 profile 的 `<profile home>/vision/runtime.json`（原子写：临时文件 + rename；revision 单调递增；不含密钥；不共享）。
 2. Gateway 在下一次 `/doctor` 与每个 `vision_*` 请求边界读取快照并 reconcile。
 3. 需要换 worker 的字段（`vision.python`、`vision.venv`、`vision.dnn.backend`、`vision.dnn.device`）走两阶段切换：空闲时立即切换；有在途请求时只登记 pending，新 worker-backed 请求返回 `dnn_config_switching`（`retryable=true`，带 active/pending revision 与 `waitingFor`），在途请求用旧 revision 完成。
 4. 只改 `features.dnn` 或 `vision.model` 不重启 worker，也不重启 Gateway：`vision.model` 随每个 worker-backed 请求下发（`frame.config = {revision, model}`），下一次请求即用新模型；`vision_status` 与成功回执都回显生效的 `configRevision`/`activeRevision`。切换失败时 phase=`failed`、保留 pending，新请求返回 `dnn_config_switch_failed`；可以“取消等待”用当前生效配置覆盖，或“回滚上一版”。
@@ -167,7 +174,7 @@ worker 协议：stdin/stdout 各一行一个 JSON（`{id, op, args, configRevisi
 - `ok` = 没有 fail；warn 不阻止保存。
 - 超时 → `dnn_probe_timeout`；进程/解析异常 → `dnn_probe_failed`。
 
-预设下载（仅在人类确认后）：URL / 字节数 / SHA-256 固定在 `src/host/dnn-pins.ts`；单并发；先写 `.part`，校验字节数与 SHA-256 后原子 rename；写 `coco80.txt`；向 `models.yml` 追加不覆盖已有 key；失败清理 `.part`。下载进程不联网（worker 也不联网）。
+预设下载（仅在人类确认后）：URL / 字节数 / SHA-256 固定在 `src/features/dnn/pins.ts`；单并发；先写 `.part`，校验字节数与 SHA-256 后原子 rename；写 `coco80.txt`；向 `models.yml` 追加不覆盖已有 key；失败清理 `.part`。下载进程不联网（worker 也不联网）。
 
 ### 7. 验证与排障
 
@@ -215,15 +222,22 @@ DNN (`vision_detect`) defaults to **OpenCV DNN on CPU**. The plugin does not ins
 
 ### 2. Model directory and `models.yml`
 
-Default model directory (the real path is reported as `vision_status.dnn.docs.localPath`):
+Models and the managed runtime are **shared visual assets** under the shared root (not inside any profile's private home; `DSH_BLENDER_SHARED_HOME` can override it without moving profile home):
 
 ```text
-$DSH_HOME/dsh-blender/vision/models/
+<shared root>/vision/models/      # default $DSH_HOME/dsh-blender/vision/models
   GPU-DIY.md              # quick-start copy of this document; created when missing, never overwrites
   coco80.txt              # 80 COCO labels, written together with preset downloads
   models.yml              # model manifest (readable by OpenCV FileStorage)
   <your subdirs>/*.onnx    # any depth; the host scans recursively
 ```
+
+- **YOLOv5 only**: `postprocessing: yolov5` is the only accepted postprocessing; YOLO26/YOLOv8 are not supported.
+- Each profile keeps its default `vision.model` as `yolov5n`, `features.dnn` defaults off, and its own active selection and DNN snapshot in `<profile home>/vision/runtime.json` (never shared). Shared files from another profile never change this profile's default selection.
+- There is **no automatic download** and no automatic model switch: fixed YOLOv5 presets download only after explicit human confirmation, and a missing default id fails explicitly.
+- Shared models are **reused**: once any profile puts a model or preset into the shared directory with its `models.yml` entry, other profiles using the same id reuse it without copying it into profile home or re-downloading. An `.onnx` with no manifest entry is never registered automatically.
+- All shared writes (`models.yml`/labels/model downloads and managed venv installs) serialize on the single `<shared root>/vision/install.lock` (pid/process start time/hostId/acquiredAt, busy/timeout/stale recovery) with atomic renames; existing same-name manifest keys are never overwritten.
+- **Legacy shared vision assets** (models, `models.yml`/labels, venv, cache) — legacy shared vision assets stay in place: they remain reusable and atomically extendable.
 
 `models.yml` follows the key names and semantics of OpenCV 5 `samples/dnn/models.yml`. The host does not parse YAML; the worker reads it with `cv.FileStorage`. The top-level key is the model id used by `vision.model`:
 
@@ -267,7 +281,7 @@ The download dialog only appends `models.yml` keys that do not already exist; ex
 | `opencv` | ✅ | Local CPU | `opencv-python-headless` + `numpy` in the managed venv | No GPU, never imports `onnxruntime`; `device` must be `cpu` |
 | `onnxruntime` |  | A venv you provide | An ONNX Runtime distribution you install | The plugin only checks imports/providers; `device=cpu/auto/gpu` |
 
-The managed venv is created and maintained by the plugin (default `$DSH_HOME/dsh-blender/vision/venv`). Once `vision.venv` is non-empty, the plugin **uses that venv exclusively**: it does not create it, pip-install into it, or fall back. Your venv must contain at least:
+The managed venv is created and maintained by the plugin (default shared `<shared root>/vision/venv`; profile home keeps only `runtime.json`/`runtime-state.json` and private caches). Once `vision.venv` is non-empty, the plugin **uses that venv exclusively**: it does not create it, pip-install into it, or fall back. Your venv must contain at least:
 
 ```text
 numpy
@@ -346,7 +360,7 @@ ONNX Runtime CPU wheels work; the CoreML EP requires a matching build. This repo
 
 Saving DNN configuration does not require a Gateway restart:
 
-1. The config card writes `$DSH_HOME/dsh-blender/vision/runtime.json` atomically (temp file + rename, monotonic revision, no secrets).
+1. The config card writes the current profile's `<profile home>/vision/runtime.json` atomically (temp file + rename, monotonic revision, no secrets; never shared).
 2. The Gateway reads the snapshot at the next `/doctor` and at every `vision_*` request boundary.
 3. Fields that require a new worker (`vision.python`, `vision.venv`, `vision.dnn.backend`, `vision.dnn.device`) use a two-phase switch. When idle the switch happens immediately. When requests are in flight only a pending revision is registered; new worker-backed requests return `dnn_config_switching` (`retryable=true` with active/pending revisions and `waitingFor`), and in-flight requests finish on the old revision.
 4. Changing only `features.dnn` or `vision.model` restarts neither the worker nor the Gateway: `vision.model` travels with every worker-backed request (`frame.config = {revision, model}`), so the next request uses the new model, and `vision_status` plus successful receipts echo the applied `configRevision`/`activeRevision`. A failed switch leaves phase=`failed` and keeps the pending revision; new requests return `dnn_config_switch_failed`. Use “cancel waiting” to overwrite pending with the active configuration, or “roll back” to the previous revision.
@@ -362,7 +376,7 @@ The config card and `vision_status.dnn.config` expose `activeRevision`, `pending
 - `ok` means no failures; warnings do not block saving.
 - Timeout → `dnn_probe_timeout`; process/parse failures → `dnn_probe_failed`.
 
-Preset downloads (only after explicit human confirmation): URL, byte count, and SHA-256 live in `src/host/dnn-pins.ts`; downloads are single-concurrency; bytes go to `.part`, are verified, then atomically renamed; `coco80.txt` is written; `models.yml` entries are appended without overwriting; `.part` files are cleaned up on failure. The download process does not use the network beyond the pinned URLs, and the worker never uses the network.
+Preset downloads (only after explicit human confirmation): URL, byte count, and SHA-256 live in `src/features/dnn/pins.ts`; downloads are single-concurrency; bytes go to `.part`, are verified, then atomically renamed; `coco80.txt` is written; `models.yml` entries are appended without overwriting; `.part` files are cleaned up on failure. The download process does not use the network beyond the pinned URLs, and the worker never uses the network.
 
 ### 7. Verification and troubleshooting
 

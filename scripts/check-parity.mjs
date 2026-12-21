@@ -45,6 +45,39 @@ const DECLARED_TOOL_SURFACE_3_1 = {
   tables: ['TOOL_DETAIL', 'PLAN_TOOL_MAP', 'MODEL_FACING_TOOLS'],
   catalogPayloadForms: ['default', 'family', 'tool', 'full', 'handoff', 'verify'],
 }
+
+// Declared catalog growth on top of the parity base. The base (b8778c8) is the
+// pre-TypeScript runtime: 34 families / 228 ops / 39 command catalog entries.
+// v3.1 landed two things the base cannot know about — the six-tool surface
+// (COMMAND_CATALOG 39 -> 25, TOOL_DETAIL 7 -> 6, family metadata grows the
+// target fields) and the vision + animation families (+2 families / +11 ops,
+// commit 839ceb8e). Both sides are pinned here: the base may not drift, and the
+// current side must match the declared numbers exactly, so an accidental add or
+// drop still fails the gate. The same numbers are frozen independently by
+// tests/fixtures/capability.lock.json, tests/unit/js/tool-surface-3-1.test.ts
+// and tests/unit/js/contract/op-contract.test.ts.
+const DECLARED_CATALOG_3_1 = {
+  base: { families: 34, ops: 228 },
+  current: { families: 36, ops: 239 },
+  addedFamilies: ['animation', 'vision'],
+  addedOps: [
+    'animation_help',
+    'animation_report',
+    'animation_selftest',
+    'vision_analyze',
+    'vision_compare',
+    'vision_detect',
+    'vision_help',
+    'vision_pass',
+    'vision_selftest',
+    'vision_status',
+    'vision_track',
+  ],
+  // Tables whose key count changed with the declared 3.1 surface.
+  tableCounts: {
+    PLAN_CATALOG: { base: 34, current: 36 },
+  },
+}
 const DECLARED_CATALOG_REMOVALS = [
   'get_tripo_status',
   'export_scene',
@@ -210,6 +243,23 @@ function ok(id, label, detail) {
   checks.push({ id, label, ok: true, ...(detail === undefined ? {} : { detail }) })
 }
 
+/**
+ * Compare an op-name list against the parity base while allowing exactly the
+ * declared additions: every base entry must survive, and the surplus must be a
+ * subset of DECLARED_CATALOG_3_1.addedOps. Order is not part of the contract.
+ */
+function eqOpList(id, label, baseList, curList) {
+  const b = [...new Set(baseList)].sort()
+  const c = [...new Set(curList)].sort()
+  const missing = b.filter((n) => !c.includes(n))
+  if (missing.length) throw new Error(label + ' dropped base entries: ' + missing.join(', '))
+  const extra = c.filter((n) => !b.includes(n))
+  const undeclared = extra.filter((n) => !DECLARED_CATALOG_3_1.addedOps.includes(n))
+  if (undeclared.length)
+    throw new Error(label + ' added undeclared entries: ' + undeclared.join(', '))
+  checks.push({ id, label, ok: true, detail: { base: b.length, added: extra.length } })
+}
+
 const tmp = fs.mkdtempSync(path.join(TMP_ROOT, 'dsh-parity-'))
 let exitCode = 0
 let report
@@ -302,17 +352,38 @@ try {
   // the structural contract counts are.
   const bFp = baseEngine.catalogFingerprint()
   const cFp = curEngine.catalogFingerprint()
-  if (bFp.families !== cFp.families || bFp.opsCount !== cFp.opsCount)
+  const declared = DECLARED_CATALOG_3_1
+  if (bFp.families !== declared.base.families || bFp.opsCount !== declared.base.ops)
     throw new Error(
-      'catalog fingerprint counts changed: ' +
+      'base catalog counts changed: ' +
         bFp.families +
         '/' +
         bFp.opsCount +
-        ' -> ' +
+        ' (declared ' +
+        declared.base.families +
+        '/' +
+        declared.base.ops +
+        ')',
+    )
+  if (cFp.families !== declared.current.families || cFp.opsCount !== declared.current.ops)
+    throw new Error(
+      'current catalog counts changed: ' +
         cFp.families +
         '/' +
-        cFp.opsCount,
+        cFp.opsCount +
+        ' (declared ' +
+        declared.current.families +
+        '/' +
+        declared.current.ops +
+        ')',
     )
+  ok('declared-catalog-growth-3-1', 'declared 34/228 -> 36/239 catalog growth', {
+    from: bFp.families + '/' + bFp.opsCount,
+    to: cFp.families + '/' + cFp.opsCount,
+  })
+  // The command catalog stays byte-equal: the declared removals are applied to
+  // the base source before it is imported, so both sides must land on the same
+  // 25 entries once the six-tool surface is declared.
   if (bFp.commandCatalogKeys !== cFp.commandCatalogKeys)
     throw new Error(
       'command catalog keys changed: ' + bFp.commandCatalogKeys + ' -> ' + cFp.commandCatalogKeys,
@@ -342,10 +413,43 @@ try {
     // leaking back into the model-facing text (the old names are migration-only).
     const body = curEngine.catalogPayload(opts)
     const baseBody = baseEngine.catalogPayload(opts)
-    if (JSON.stringify(body.families ?? null) !== JSON.stringify(baseBody.families ?? null))
-      throw new Error('catalog-' + id + ' family list drifted')
-    if (body.ops_count !== baseBody.ops_count)
-      throw new Error('catalog-' + id + ' op count drifted')
+    // Declared 3.1 growth: the two new families are the only allowed additions
+    // and every base family must survive. Forms that carry no family list or no
+    // op count (family / handoff) are compared for shape only.
+    const bFamilies = Array.isArray(baseBody.families) ? baseBody.families : null
+    const cFamilies = Array.isArray(body.families) ? body.families : null
+    if (bFamilies && cFamilies) {
+      const droppedFamilies = bFamilies.filter((f) => !cFamilies.includes(f))
+      if (droppedFamilies.length)
+        throw new Error('catalog-' + id + ' dropped base families: ' + droppedFamilies.join(', '))
+      const addedFamilies = cFamilies.filter((f) => !bFamilies.includes(f)).sort()
+      const declaredFamilies = [...DECLARED_CATALOG_3_1.addedFamilies].sort()
+      if (JSON.stringify(addedFamilies) !== JSON.stringify(declaredFamilies))
+        throw new Error(
+          'catalog-' +
+            id +
+            ' undeclared family growth: ' +
+            (addedFamilies.join(',') || '(none)') +
+            ' (declared ' +
+            declaredFamilies.join(',') +
+            ')',
+        )
+    } else if (JSON.stringify(cFamilies) !== JSON.stringify(bFamilies)) {
+      throw new Error('catalog-' + id + ' family shape drifted')
+    }
+    if (baseBody.ops_count !== undefined || body.ops_count !== undefined) {
+      if (baseBody.ops_count !== DECLARED_CATALOG_3_1.base.ops)
+        throw new Error('catalog-' + id + ' base op count changed: ' + baseBody.ops_count)
+      if (body.ops_count !== DECLARED_CATALOG_3_1.current.ops)
+        throw new Error(
+          'catalog-' +
+            id +
+            ' op count must be ' +
+            DECLARED_CATALOG_3_1.current.ops +
+            ', got ' +
+            body.ops_count,
+        )
+    }
     if (!body.text || typeof body.text !== 'string')
       throw new Error('catalog-' + id + ' has no text')
     if (
@@ -399,6 +503,26 @@ try {
       ok('table-' + name + '-declared', name + ' declared 3.1 surface', k)
       continue
     }
+    const declaredTable = DECLARED_CATALOG_3_1.tableCounts[name]
+    if (declaredTable) {
+      // Declared 3.1 surface change: the command catalog shrank with the
+      // six-tool contract and the plan catalog grew with vision / animation.
+      // Both sides are pinned, so an accidental entry still fails.
+      const bk = Object.keys(baseEngine[name] || {}).length
+      const ck = Object.keys(curEngine[name] || {}).length
+      if (bk !== declaredTable.base)
+        throw new Error(
+          name + ' base entries changed: ' + bk + ' (declared ' + declaredTable.base + ')',
+        )
+      if (ck !== declaredTable.current)
+        throw new Error(name + ' must expose ' + declaredTable.current + ' entries, got ' + ck)
+      ok(
+        'table-' + name + '-declared',
+        name + ' declared ' + declaredTable.base + ' -> ' + declaredTable.current,
+        ck,
+      )
+      continue
+    }
     eq(
       'table-' + name,
       name,
@@ -409,11 +533,18 @@ try {
   }
 
   // 5. Route contract (29 routes).
-  eq('routes', 'CONTRACT_PATHS', baseRoutes.CONTRACT_PATHS, curRoutes.CONTRACT_PATHS)
+  // 5. Route contract (29 routes). v3.1 renamed the export CONTRACT_ROUTES ->
+  // CONTRACT_PATHS; the 29 paths are identical, so compare them by name.
+  const baseRoutePaths = (baseRoutes.CONTRACT_ROUTES ?? [])
+    .map((r) => (typeof r === 'string' ? r : r.path))
+    .filter(Boolean)
+    .sort()
+  const curRoutePaths = [...curRoutes.CONTRACT_PATHS].sort()
+  eq('routes', 'CONTRACT_PATHS', baseRoutePaths, curRoutePaths)
   ok('routes-count', 'CONTRACT_PATHS routes', curRoutes.CONTRACT_PATHS.length)
 
   // 6. Pure helpers called by tooling / matrix.
-  eq('plan-op-names', 'planOpNames()', baseEngine.planOpNames(), curEngine.planOpNames())
+  eqOpList('plan-op-names', 'planOpNames()', baseEngine.planOpNames(), curEngine.planOpNames())
   eq(
     'plan-op-suggestion',
     'planOpSuggestion()',

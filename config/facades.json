@@ -99,7 +99,7 @@
           "consumers": [
             "scripts/check-parity.mjs",
             "tests/unit/js/contract/catalog.test.ts",
-            "tests/unit/js/contract/description-budget.test.ts",
+            "tests/integration/js/contract/description-budget.test.ts",
             "tests/unit/js/contract/guidance.test.ts",
             "tests/unit/js/shape-search.test.ts"
           ]
@@ -108,14 +108,14 @@
           "name": "planOpSuggestion",
           "consumers": [
             "scripts/check-parity.mjs",
-            "tests/unit/js/contract/description-budget.test.ts"
+            "tests/integration/js/contract/description-budget.test.ts"
           ]
         },
         {
           "name": "planOpCrossChannelHint",
           "consumers": [
             "scripts/check-parity.mjs",
-            "tests/unit/js/contract/description-budget.test.ts"
+            "tests/integration/js/contract/description-budget.test.ts"
           ]
         },
         {
@@ -178,11 +178,11 @@
           "consumers": [
             "scripts/check-parity.mjs",
             "tests/unit/js/contract/catalog.test.ts",
-            "tests/unit/js/contract/description-budget.test.ts",
+            "tests/integration/js/contract/description-budget.test.ts",
             "tests/unit/js/contract/guidance.test.ts",
             "tests/unit/js/contract/op-contract.test.ts",
             "tests/unit/js/contract/single-source.test.ts",
-            "tests/unit/js/contract/surface-fit.test.ts",
+            "tests/integration/js/contract/surface-fit.test.ts",
             "tests/unit/js/shape-search.test.ts"
           ]
         },

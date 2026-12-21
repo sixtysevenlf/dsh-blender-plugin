@@ -2,14 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DnnPin } from '../../../src/host/dnn-pins.js'
+import type { DnnPin } from '../../../src/features/dnn/pins.js'
 import {
   COCO80_LABELS,
   appendModelsYamlEntries,
   downloadDnnPins,
   dnnDownloadStatus,
   resetDnnDownloadForTests,
-} from '../../../src/host/dnn-download.js'
+} from '../../../src/features/dnn/download.js'
 
 const tempDirs: string[] = []
 
