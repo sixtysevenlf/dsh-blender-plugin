@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。
+
 - 工程（发布门 parity 与 3.1 目录增长）：`scripts/check-parity.mjs` 一直拿 TS 迁移前的 base `b8778c8` 要求目录计数与 op 名逐字节相等，vision / animation 两族进来后（`839ceb8e`，2026-11-13）就变成 `34/228 -> 36/239` 红色，而 11-08 之后没有跑过 CD，直到 3.1.0-alpha.2 发布才暴露。现在按 3.1 工具面同样的声明式写法收口：base 与 current 的 families/ops 两侧都钉死（34/228、36/239）、只放行 `animation` / `vision` 及其 11 个 op、`PLAN_CATALOG` 钉 34 -> 36、`planOpNames()` 允许声明增项，`CONTRACT_ROUTES` → `CONTRACT_PATHS` 的改名按 29 条路径比对；命令目录在应用声明删除后两侧仍是 25，继续严格相等。数值与 `tests/fixtures/capability.lock.json`、`tests/unit/js/tool-surface-3-1.test.ts`、`tests/unit/js/contract/op-contract.test.ts` 一致。回归：`node scripts/check-parity.mjs`（base b8778c8）PASS。
 
 - 行为修复（工具契约与 queued headless 单核，六工具边界）：`blender_op.op` enum 改由 runtime 公开名 + meta + 分组子动作生成（254 个唯一值，替换 140 个含 98 个无效项及缺失公开名的旧投影）；host/Gateway 对非法或跨动作子动作统一 `invalid_params`；六个工具的 `image`/`images` 输出改为真实闭合 `AttachmentRef` 对象；`blender_run` 支持 `camera: bool|string`、`tune.args` 对象或 JSON 字符串并补齐 queued headless 全部字段；`preset.data` 对象不再二次字符串化；失效的 `K.win_path`/`K.run` 前导改用 `K.paths.*`（含 `K.paths.run`）且初始化失败先打印再抛出；`/plan` 对显式 15 项 session-free 算子短路，场景只读仍需会话但无需写授权；`montage` 在 TS 边界规范化 kwargs 并序列化返回。queued headless 删除第二套简化拼装，与同步入口共用 `runtime/execution/headless/**`，JobQueue 仍独占队列与 JobRecord 迁移，真实执行 workdir/env/args/expect/shots/hard_exit/gpu/run_id 等选项。验证范围与最终实测以 `openspec/changes/fix-tool-surface-contract-defects/tasks.md` 第 9 组结果为准。
