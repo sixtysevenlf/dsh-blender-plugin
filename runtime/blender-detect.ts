@@ -8,7 +8,8 @@
  * 优先级（高 → 低，与 docs/配置参考.md §4 一致）：
  *   1) DSH_BLENDER_EXE 环境变量    → from='config'
  *   2) 配置文件 blenderExe        → from='config'
- *   3) 自动扫描安装位置           → from='auto:install'（官方安装器）/ 'auto:steam'（Steam 库）
+ *   3) 自动扫描安装位置           → from='auto:install'（官方安装器）/ 'auto:steam'（Steam 库）；
+ *      顺序：%ProgramFiles% 官方安装 → Steam → %ProgramW6432% 与 C–H:\Program Files 官方安装
  *   4) PATH（Windows where / Linux which）→ from='auto:path'
  *   5) 都没有                     → { exe: null, from: 'not-found' }
  *
@@ -200,21 +201,28 @@ function steamRoots(d: BlenderDetectDeps): string[] {
   return all.filter((root) => d.exists(root))
 }
 
-/**
- * Windows 候选：官方安装器（版本化目录）优先，然后每个 Steam 根 / 库。
- * 路径用 path.join（Windows 上就是 path.win32.join），盘符根显式带分隔符，
- * 避免 path.win32.join('C:', …) 变成驱动器相对路径。
- */
-function winCandidates(d: BlenderDetectDeps): Candidate[] {
-  const out: Candidate[] = []
-  const pf = readString(d.env.ProgramFiles) || 'C:\\Program Files'
-  const foundation = path.join(pf, 'Blender Foundation')
+/** 一个 Program Files 根下的官方安装：Blender Foundation\Blender*（目录列表顺序）+ 固定的 Blender\ 候选 */
+function pushOfficialInstall(out: Candidate[], d: BlenderDetectDeps, programFiles: string): void {
+  const foundation = path.join(programFiles, 'Blender Foundation')
   for (const dir of d.listDir(foundation)) {
     if (/^Blender/i.test(dir)) {
       out.push({ exe: path.join(foundation, dir, 'blender.exe'), from: 'auto:install' })
     }
   }
   out.push({ exe: path.join(foundation, 'Blender', 'blender.exe'), from: 'auto:install' })
+}
+
+/**
+ * Windows 候选：%ProgramFiles% 下的官方安装器（版本化目录）优先，然后每个 Steam 根 / 库，
+ * 最后是其它 Program Files 根下的官方安装（issue #108：装到 D:\Program Files 时 %ProgramFiles%
+ * 仍是 C:）。其它根排在 Steam 之后，今天已经能探测到的机器结果不变。
+ * 路径用 path.join（Windows 上就是 path.win32.join），盘符根显式带分隔符，
+ * 避免 path.win32.join('C:', …) 变成驱动器相对路径。
+ */
+function winCandidates(d: BlenderDetectDeps): Candidate[] {
+  const out: Candidate[] = []
+  const pf = readString(d.env.ProgramFiles) || 'C:\\Program Files'
+  pushOfficialInstall(out, d, pf)
   for (const root of steamRoots(d)) {
     for (const lib of steamLibraries(d, root)) {
       out.push({
@@ -223,6 +231,14 @@ function winCandidates(d: BlenderDetectDeps): Candidate[] {
       })
     }
   }
+  // 其它 Program Files 根：pf 只用来去重（上面已扫过），所以从第二项开始
+  const roots: string[] = [pf]
+  const w6432 = readString(d.env.ProgramW6432)
+  if (w6432) pushUnique(roots, w6432)
+  for (const drive of DRIVE_LETTERS) {
+    pushUnique(roots, path.join(drive + ':' + path.sep, 'Program Files'))
+  }
+  for (const root of roots.slice(1)) pushOfficialInstall(out, d, root)
   return out
 }
 

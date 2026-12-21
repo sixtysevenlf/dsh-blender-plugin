@@ -16,7 +16,7 @@ const R4_ADDON_LINES: Array<[string, number]> = [
   ['docs/architecture.md', 396],
   ['docs/AI-安装提示词.md', 97],
   ['docs/操作教程.md', 79],
-  ['docs/配置参考.md', 349],
+  ['docs/配置参考.md', 350],
   ['docs/给第三方的安装清单.md', 18],
   ['docs/给第三方的安装清单.md', 53],
   ['AGENTS.md', 66],

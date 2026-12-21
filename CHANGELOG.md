@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（issue #108：Windows 上 Blender 装在非 C 盘时自动探测返回 `not-found`）：`detectBlenderExe` 的官方安装只扫 `%ProgramFiles%\Blender Foundation`，而 `%ProgramFiles%` 在装到 `D:\Program Files` 的机器上仍是 `C:\Program Files`，于是 `blender_run` 报 `blender_exe_missing`。现在 Steam 之后再扫 `%ProgramW6432%` 与 `C:`–`H:` 的 `Program Files\Blender Foundation\Blender*`（来源仍为 `auto:install`）。`%ProgramFiles%` 和 Steam 仍优先，新候选排在 `PATH` 之前。
+
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。
 
 - 工程（发布门 parity 与 3.1 目录增长）：`scripts/check-parity.mjs` 一直拿 TS 迁移前的 base `b8778c8` 要求目录计数与 op 名逐字节相等，vision / animation 两族进来后（`839ceb8e`，2026-11-13）就变成 `34/228 -> 36/239` 红色，而 11-08 之后没有跑过 CD，直到 3.1.0-alpha.2 发布才暴露。现在按 3.1 工具面同样的声明式写法收口：base 与 current 的 families/ops 两侧都钉死（34/228、36/239）、只放行 `animation` / `vision` 及其 11 个 op、`PLAN_CATALOG` 钉 34 -> 36、`planOpNames()` 允许声明增项，`CONTRACT_ROUTES` → `CONTRACT_PATHS` 的改名按 29 条路径比对；命令目录在应用声明删除后两侧仍是 25，继续严格相等。数值与 `tests/fixtures/capability.lock.json`、`tests/unit/js/tool-surface-3-1.test.ts`、`tests/unit/js/contract/op-contract.test.ts` 一致。回归：`node scripts/check-parity.mjs`（base b8778c8）PASS。
