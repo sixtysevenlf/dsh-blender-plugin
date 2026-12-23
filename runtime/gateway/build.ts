@@ -15,6 +15,7 @@ import type { AddonGatewayOptions } from '../transport/addon-ws.js'
 import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
+import type { VisionService } from '../vision/service.js'
 import { getHome, resolveSharedHome } from '../home.js'
 import { resolveGatewayTripo } from '../tripo/wire.js'
 import type { TripoRuntime } from '../tripo/wire.js'
@@ -91,6 +92,82 @@ function addonEventSink(
   }
 }
 
+interface JobQueueRef {
+  current: JobQueue | null
+}
+
+function createJobStart(queueRef: JobQueueRef): (opts?: object) => { id: string } {
+  return (opts) => {
+    if (!queueRef.current) throw new Error('job queue is not ready')
+    const input = (opts ?? {}) as Record<string, unknown>
+    const caller = input.caller as CallerIdentity | undefined
+    if (!caller) throw new Error('jobStart requires a caller identity')
+    return { id: queueRef.current.submit(caller, input).id }
+  }
+}
+
+function resolveBuildTripo(opts: BuildGatewayOptions): TripoRuntime {
+  const tripoOptions: Partial<TripoModuleOptions> = {
+    ...(opts.tripoModuleOptions ?? {}),
+    ...(opts.tripoOptions ?? {}),
+  }
+  return resolveGatewayTripo({
+    home: getHome(),
+    env: process.env,
+    ...(opts.tripo ? { tripo: opts.tripo } : {}),
+    ...(Object.keys(tripoOptions).length > 0 ? { tripoOptions } : {}),
+  })
+}
+
+function createGatewayEngine(
+  addonClient: GatewayAddonClient,
+  runtime: RuntimeEnv,
+  supervisor: ProcessSupervisor,
+  vision: VisionService,
+  jobStore: JobStore,
+  jobStart: (opts?: object) => { id: string },
+  queueRef: JobQueueRef,
+  tripo: TripoRuntime,
+): EngineSurface {
+  return createEngine(
+    { addonClient, runtime },
+    {
+      supervisor,
+      vision,
+      jobStore,
+      jobStart,
+      jobQueue: { snapshot: () => queueRef.current?.list() ?? [] },
+      tripo,
+    },
+  )
+}
+
+function createGatewaySessions(
+  runtime: RuntimeEnv,
+  addonClient: GatewayAddonClient,
+  supervisor: ProcessSupervisor,
+): SessionRegistry {
+  const bootGuardStartedAt = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
+  return new SessionRegistry(
+    () =>
+      (gatewayInstances(addonClient) || []).map((x) => ({
+        instanceId: x.instanceId,
+        kind: x.kind,
+        ready: x.ready,
+        project: x.project,
+      })),
+    {
+      config: runtime.config,
+      supervisor,
+      bootGuardId: process.env.DSH_BLENDER_SWITCH_GUARD_ID,
+      bootGuardStartedAt:
+        Number.isFinite(bootGuardStartedAt) && bootGuardStartedAt > 0
+          ? bootGuardStartedAt
+          : undefined,
+    },
+  )
+}
+
 export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const { runtime, port, host, homeLayout } = opts
   const registryRef: { current: SessionRegistry | null } = { current: null }
@@ -111,57 +188,24 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     supervisor,
   })
   const jobStore = new JobStore({ homeDir: getHome() })
-  let jobQueue: JobQueue | null = null
-  const jobStart = (opts?: object): { id: string } => {
-    if (!jobQueue) throw new Error('job queue is not ready')
-    const input = (opts ?? {}) as Record<string, unknown>
-    const caller = input.caller as CallerIdentity | undefined
-    if (!caller) throw new Error('jobStart requires a caller identity')
-    return { id: jobQueue.submit(caller, input).id }
-  }
-  const tripoOptions: Partial<TripoModuleOptions> = {
-    ...(opts.tripoModuleOptions ?? {}),
-    ...(opts.tripoOptions ?? {}),
-  }
-  const tripo = resolveGatewayTripo({
-    home: getHome(),
-    env: process.env,
-    ...(opts.tripo ? { tripo: opts.tripo } : {}),
-    ...(Object.keys(tripoOptions).length > 0 ? { tripoOptions } : {}),
-  })
-  const engine = createEngine(
-    { addonClient, runtime },
-    {
-      supervisor,
-      vision,
-      jobStore,
-      jobStart,
-      jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
-      tripo,
-    },
+  const queueRef: JobQueueRef = { current: null }
+  const jobStart = createJobStart(queueRef)
+  const tripo = resolveBuildTripo(opts)
+  const engine = createGatewayEngine(
+    addonClient,
+    runtime,
+    supervisor,
+    vision,
+    jobStore,
+    jobStart,
+    queueRef,
+    tripo,
   )
-  const bootGuardStartedAt = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
-  const sessions = new SessionRegistry(
-    () =>
-      (gatewayInstances(addonClient) || []).map((x) => ({
-        instanceId: x.instanceId,
-        kind: x.kind,
-        ready: x.ready,
-        project: x.project,
-      })),
-    {
-      config: runtime.config,
-      supervisor,
-      bootGuardId: process.env.DSH_BLENDER_SWITCH_GUARD_ID,
-      bootGuardStartedAt:
-        Number.isFinite(bootGuardStartedAt) && bootGuardStartedAt > 0
-          ? bootGuardStartedAt
-          : undefined,
-    },
-  )
+  const sessions = createGatewaySessions(runtime, addonClient, supervisor)
   registryRef.current = sessions
   const cache = homeLayout.ok ? undefined : null
-  jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
+  const jobQueue = createAppJobQueue(sessions, runtime, engine, cache, supervisor, jobStore)
+  queueRef.current = jobQueue
   return createApp({
     runtimeEnv: runtime,
     engine,
