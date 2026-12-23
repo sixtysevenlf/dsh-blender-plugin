@@ -176,9 +176,7 @@ describe('npm package install contract', () => {
     expect(keyringPkg.name).toBe('@napi-rs/keyring')
     expect(keyringPkg.version).toBe('2.1.3')
     const scopeDir = path.dirname(keyringDir)
-    const nativePackages = fs
-      .readdirSync(scopeDir)
-      .filter((name) => name.startsWith('keyring-'))
+    const nativePackages = fs.readdirSync(scopeDir).filter((name) => name.startsWith('keyring-'))
     expect(nativePackages.length).toBeGreaterThan(0)
     let nativeBinaryFound = false
     for (const name of nativePackages) {

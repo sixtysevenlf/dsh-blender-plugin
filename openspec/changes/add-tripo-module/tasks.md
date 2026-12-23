@@ -160,7 +160,7 @@
   - Scope: `tests/unit/js/contracts-generated.test.ts`、`tests/integration/js/contract/release-consistency.test.ts`
   - Out: 不改生成器/生成物、release检查逻辑或有效版本；不放宽hash/header/活跃文档检测断言；只登记新增合法`runtime/tripo/capabilities.generated.ts`使生成产物22→23，并把因真实新增Tripo架构文档而位移的R4规范addon行号更新为当前真实值（如docs/architecture.md:416），确保其余R4坐标仍指向唯一2.1.1行
   - Verify: `node scripts/gen.mjs --check`退出0；`node node_modules/vitest/vitest.mjs run tests/unit/js/contracts-generated.test.ts tests/integration/js/contract/release-consistency.test.ts`退出0（包括每个真实active-doc addon行漂移2.1.0仍能失败）
-- [ ] 5.7 让安装诊断/离线package contract真实支持已批准的production原生依赖
+- [x] 5.7 让安装诊断/离线package contract真实支持已批准的production原生依赖
   - Scope: `scripts/checks/install-smoke-contract.mjs`、`scripts/install-smoke.mjs`、`tests/integration/js/install-smoke-diagnosis.test.ts`、`tests/integration/js/package-contract.test.ts`、`.github/workflows/pr.yml`（仅在需要显式预热CI npm cache时）
   - Out: D4的`@napi-rs/keyring`精确2.1.3继续是必需production dependency，不删除/改optional/降级fake/绕开原生安装；install-smoke只允许明确批准的该运行时依赖，其他未声明依赖仍拒绝，必需Tripo构建产物仍须真实ship；package-contract必须继续真实pack并在隔离环境用registry缓存完成--offline安装，不skip、不改成联网安装、不制造伪包或把测试改成added>1掩盖依赖；不得读取/写真实keyring或秘密；实际`scripts/install-smoke.mjs`也须复用真实预热缓存并以`--offline`完成真实打包安装与加载验证，只允许调整缓存定位/准备与测试接缝，不得跳过真实安装、放宽包内容/版本/入口检查或改成不隔离的联网安装
   - Verify: `node node_modules/vitest/vitest.mjs run tests/integration/js/install-smoke-diagnosis.test.ts tests/integration/js/package-contract.test.ts`退出0；`node scripts/install-smoke.mjs`真实退出0并记录实际tarball安装/入口/原生依赖解析证据；离线安装测试在已由真实npm ci预热的缓存上仍严格offline，能解析/安装pinned keyring原生包并验证插件入口；新增allowlist/测试能在移除依赖声明或改成未批准依赖时失败；记录CI Linux可用的缓存机制证据
