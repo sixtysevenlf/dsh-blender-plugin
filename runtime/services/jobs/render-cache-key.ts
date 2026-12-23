@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseResolution } from './executors/args.js'
 import { RENDER_PASSES_MANIFEST_VERSION } from './render-passes-script.js'
 
 export interface RenderCacheLimits {
@@ -250,12 +251,9 @@ function cameraOf(params: Record<string, unknown>): string | null {
  * can never share a key with a real one, and no NaN/negative value is hashed.
  */
 function resolutionOf(params: Record<string, unknown>): [number, number] | null {
-  const raw = params.resolution
-  if (!Array.isArray(raw) || raw.length !== 2) return null
-  const width = numberOrNull(raw[0])
-  const height = numberOrNull(raw[1])
-  if (width === null || height === null || width <= 0 || height <= 0) return null
-  return [Math.round(width), Math.round(height)]
+  const size = parseResolution(params.resolution)
+  if (!size) return null
+  return [Math.round(size[0]), Math.round(size[1])]
 }
 
 /** Blender's default still format is PNG; a format change must never reuse pixels. */

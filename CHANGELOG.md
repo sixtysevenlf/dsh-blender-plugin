@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 新功能（插件图标）：新增方形透明底 `icon.svg`，并在 `package.json` 的 `icon` 与 `files` 中声明，DSH 插件管理器的已安装列表不再显示默认拼图占位图。回归：`package-contract`（打包清单包含 `icon.svg`，且 SVG 尺寸不超过 256 KiB、viewBox 为方形）。
+- 行为修复（issue #110 评论：字符串形式的 `resolution` 被静默丢弃）：`blender_run(kind="render")` 现在把 `"[256, 256]"` 这类 JSON 字符串按数组处理（含 `passes` 路径与缓存键）；其它无法识别的值（如 `"256x256"`、非正数）在启动 Blender 前以 `invalid_params` 拒绝，不再沿用 .blend 分辨率并报 `completed`。回归：`tests/unit/js/{render-pass-executor,render-cache-key,jobs-cache}.test.ts`。
 
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
@@ -86,11 +86,6 @@
 - 动画采样统一用 `dt = frame_step / effective_fps`，`frame_step > 1` 不再把速度放大（加速度也不再平方放大）；输入校验失败归 `stage=input`，非骨架对象返回 `animation_input_invalid`，无法解析的网格穿插记 `skipped` + degraded。
 - `DSH_BLENDER_DNN` 只接受 `on/true/1` 与 `off/false/0`，其它值忽略并报 `dnn_env_invalid`；`DSH_BLENDER_PLUGIN_CONFIG` 只序列化非默认键，不再用旧默认值遮蔽 home 配置。
 - `vision_pass` 增加预算：单 PNG ≤ 256 MiB、单 manifest ≤ 8 MiB、每次调用 4×10^8 像素与 60 s，超限返回 `vision_pass_budget_exceeded`，意外错误返回 `vision_pass_failed`。
-
-## v3.1.0-alpha.2.1（2026-12-24）
-
-- 插件随包提供建模技能 R54。此版本沿用 Blender Bridge 2.1.1 和协议 13。
-- 建模技能 R54 更新参考图还原 SOP 与验收清单，将长篇配方拆到 `HANDBOOK.md`，补充实物建模、静态场景和摄影指引。随包脚本支持检查剖面、支承、整机连通和多处接点，分区测线保留间隙、重叠和不确定项。独立安装脚本同步下载分册和检查脚本。
 
 ## v3.1.0-alpha.1（2026-11-09）
 
