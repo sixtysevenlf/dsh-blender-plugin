@@ -169,10 +169,10 @@ describe('Tripo non-task manifest', () => {
       'usdz',
     ])
     expect(files.multipart.formats).toEqual(['jpeg', 'png', 'glb', 'gltf', 'fbx', 'obj', 'stl'])
-    for (const format of ['webp', 'bmp', 'tiff', '3mf', 'usdz']) {
+    for (const format of ['webp', 'bmp', 'tiff', '3mf', 'usdz'] as const) {
       expect(files.formats[format]).toMatchObject({ multipart: false, presign: true })
     }
-    for (const format of ['jpeg', 'png', 'glb', 'gltf', 'fbx', 'obj', 'stl']) {
+    for (const format of ['jpeg', 'png', 'glb', 'gltf', 'fbx', 'obj', 'stl'] as const) {
       expect(files.formats[format]).toMatchObject({ multipart: true, presign: true })
     }
   })
