@@ -49,25 +49,13 @@ describe('Tripo module boundaries and manifest provenance', () => {
     expect(config).toContain("{ type: 'runtime-trio', pattern: 'runtime/tripo' }")
     // Existing layers may reach the new module (assembly / owner wiring).
     expect(
-      hasPolicyEdge(
-        config,
-        "from: { element: { type: 'runtime-gateway' } }",
-        "'runtime-trio'",
-      ),
+      hasPolicyEdge(config, "from: { element: { type: 'runtime-gateway' } }", "'runtime-trio'"),
     ).toBe(true)
     expect(
-      hasPolicyEdge(
-        config,
-        "from: { element: { type: 'runtime-core' } }",
-        "'runtime-trio'",
-      ),
+      hasPolicyEdge(config, "from: { element: { type: 'runtime-core' } }", "'runtime-trio'"),
     ).toBe(true)
     expect(
-      hasPolicyEdge(
-        config,
-        "from: { file: { categories: 'runtime-root' } }",
-        "'runtime-trio'",
-      ),
+      hasPolicyEdge(config, "from: { file: { categories: 'runtime-root' } }", "'runtime-trio'"),
     ).toBe(true)
     // runtime/tripo may import only its own files and registered runtime root modules.
     expect(
@@ -117,10 +105,7 @@ describe('Tripo module boundaries and manifest provenance', () => {
     expect(TRIPO_OPERATION_IDS).toHaveLength(30)
     const source = fs.readFileSync(path.join(ROOT, TRIPO_SOURCE_PATH), 'utf8')
     expect(TRIPO_SOURCE_SHA256).toBe(sourceSha256(source))
-    const generated = fs.readFileSync(
-      path.join(TRIPO_DIR, 'capabilities.generated.ts'),
-      'utf8',
-    )
+    const generated = fs.readFileSync(path.join(TRIPO_DIR, 'capabilities.generated.ts'), 'utf8')
     expect(generated).toContain(`source-sha256: ${TRIPO_SOURCE_SHA256}`)
     expect(generated).toContain(`Source: ${TRIPO_SOURCE_PATH}`)
     // All capability ids are present in the generated id list in order.

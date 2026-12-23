@@ -14,41 +14,23 @@ import type {
   TripoStoredCredential,
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
-import {
-  createTripoDownloader,
-} from '../../../../runtime/tripo/download.js'
-import type {
-  TripoDownloaderOptions,
-} from '../../../../runtime/tripo/download.js'
+import { createTripoDownloader } from '../../../../runtime/tripo/download.js'
+import type { TripoDownloaderOptions } from '../../../../runtime/tripo/download.js'
 import {
   buildArtifactRelativePath,
   sanitizeArtifactFilename,
 } from '../../../../runtime/tripo/download.js'
-import {
-  extractTripoTaskResult,
-  selectTripoOutput,
-} from '../../../../runtime/tripo/results.js'
+import { extractTripoTaskResult, selectTripoOutput } from '../../../../runtime/tripo/results.js'
 import type {
   TripoExtractedArtifact,
   TripoExtractedResult,
 } from '../../../../runtime/tripo/results.js'
-import type {
-  TripoClock,
-} from '../../../../runtime/tripo/reconciler.js'
-import {
-  createTripoTaskStore,
-} from '../../../../runtime/tripo/store.js'
+import type { TripoClock } from '../../../../runtime/tripo/reconciler.js'
+import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
-import type {
-  TripoSubmitClientBundle,
-} from '../../../../runtime/tripo/tasks.js'
-import type {
-  TripoRequestOptions,
-} from '../../../../runtime/tripo/transport.js'
-import type {
-  TripoCapabilityId,
-  TripoTaskView,
-} from '../../../../runtime/tripo/types.js'
+import type { TripoSubmitClientBundle } from '../../../../runtime/tripo/tasks.js'
+import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
+import type { TripoCapabilityId, TripoTaskView } from '../../../../runtime/tripo/types.js'
 
 const KEY = 'tsk_live_download_test_secret_123456'
 const SIGNATURE_SECRET = 'download-signed-secret-value'
@@ -171,10 +153,7 @@ interface FetchCall {
   init?: RequestInit
 }
 
-type FetchHandler = (
-  url: string,
-  init?: RequestInit,
-) => Response | Promise<Response>
+type FetchHandler = (url: string, init?: RequestInit) => Response | Promise<Response>
 
 function createFetchMock(handler: FetchHandler): {
   fetchImpl: typeof fetch
@@ -196,9 +175,7 @@ function responseFor(content: Buffer, status = 200): Response {
   })
 }
 
-function makeArtifact(
-  overrides: Partial<TripoExtractedArtifact> = {},
-): TripoExtractedArtifact {
+function makeArtifact(overrides: Partial<TripoExtractedArtifact> = {}): TripoExtractedArtifact {
   return {
     role: 'model',
     url: 'https://cdn.example.com/output/model.glb',
@@ -369,7 +346,11 @@ describe('Tripo results extraction: all 20 official capabilities', () => {
       }
       if (extracted.data !== undefined) {
         const allowedFields = new Set(cap.outcome.data.map((item) => item.field))
-        expect(Object.keys(extracted.data as Record<string, unknown>).every((key) => allowedFields.has(key))).toBe(true)
+        expect(
+          Object.keys(extracted.data as Record<string, unknown>).every((key) =>
+            allowedFields.has(key),
+          ),
+        ).toBe(true)
       }
     }
   })
@@ -460,9 +441,20 @@ describe('Tripo results extraction: all 20 official capabilities', () => {
     })
 
     // Post-processing optional rendered_image_url
-    for (const capability of ['texture_model', 'convert_model', 'import_model', 'mesh_segment', 'mesh_complete', 'mesh_decimate'] as const) {
+    for (const capability of [
+      'texture_model',
+      'convert_model',
+      'import_model',
+      'mesh_segment',
+      'mesh_complete',
+      'mesh_decimate',
+    ] as const) {
       const extracted = extractTripoTaskResult(capability, loadFixture(capability))
-      expect(extracted.artifacts.some((entry) => entry.role === 'rendered_image' && entry.required === false)).toBe(true)
+      expect(
+        extracted.artifacts.some(
+          (entry) => entry.role === 'rendered_image' && entry.required === false,
+        ),
+      ).toBe(true)
     }
 
     // Optional artifact omitted from response is not required and not invented.
@@ -637,7 +629,9 @@ describe('Tripo downloader streaming validation and publication', () => {
       if (capability === 'convert_model') {
         const model = record?.publication?.expected.find((entry) => entry.role === 'model')
         expect(model?.relativePath).toBe('model.zip')
-        const bytes = fs.readFileSync(path.join(record!.publication!.targetDir, model!.relativePath))
+        const bytes = fs.readFileSync(
+          path.join(record!.publication!.targetDir, model!.relativePath),
+        )
         expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04])
       }
       const raw = fs.readFileSync(
@@ -735,9 +729,7 @@ describe('Tripo downloader streaming validation and publication', () => {
     ])
     expect(repairRecord?.inlineData).toEqual(checkRecord?.inlineData)
     expect(
-      fs.readFileSync(
-        path.join(repairRecord!.publication!.targetDir, 'model.glb'),
-      ).toString(),
+      fs.readFileSync(path.join(repairRecord!.publication!.targetDir, 'model.glb')).toString(),
     ).toBe('repaired-binary-model')
   })
 
@@ -854,7 +846,9 @@ describe('Tripo downloader failures, retries and target safety', () => {
     expect(stored?.localStatus).toBe('stored')
     expect(stored?.publication?.state).toBe('stored')
     expect(getCalls).toHaveLength(2)
-    expect(getCalls.every((call) => call.method === 'GET' && call.path === `/tasks/${SOURCE_ID}`)).toBe(true)
+    expect(
+      getCalls.every((call) => call.method === 'GET' && call.path === `/tasks/${SOURCE_ID}`),
+    ).toBe(true)
     const files = listFilesRecursive(stored!.publication!.targetDir)
     expect(files).toHaveLength(3)
     for (const entry of stored!.publication!.expected) {
@@ -985,9 +979,7 @@ describe('Tripo downloader failures, retries and target safety', () => {
     )
     expect(listFilesRecursive(foreignDir)).toEqual([path.join(foreignDir, 'foreign.txt')])
     for (const entry of stored!.publication!.expected) {
-      const bytes = fs.readFileSync(
-        path.join(stored!.publication!.targetDir, entry.relativePath),
-      )
+      const bytes = fs.readFileSync(path.join(stored!.publication!.targetDir, entry.relativePath))
       expect(sha256(bytes)).toBe(entry.sha256)
     }
     // No artifact/secrets copied to profile home.

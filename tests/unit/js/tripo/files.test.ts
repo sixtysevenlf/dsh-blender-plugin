@@ -38,7 +38,11 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
   })
 }
 
-function textResponse(body: string, status: number, headers: Record<string, string> = {}): Response {
+function textResponse(
+  body: string,
+  status: number,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(body, { status, headers })
 }
 
@@ -53,7 +57,11 @@ function writeSparseFile(relativePath: string, header: Buffer | string, size?: n
   return full
 }
 
-function writeFormatFile(relativePath: string, format: keyof typeof HEADERS, size?: number): string {
+function writeFormatFile(
+  relativePath: string,
+  format: keyof typeof HEADERS,
+  size?: number,
+): string {
   return writeSparseFile(relativePath, HEADERS[format], size)
 }
 
@@ -175,7 +183,9 @@ describe('Tripo files format × mode upload matrix', () => {
         expect(presignCall[0]).toBe('https://openapi.tripo3d.ai/v3/files/presign')
         expect(presignCall[1].method).toBe('POST')
         expect(JSON.parse(String(presignCall[1].body))).toEqual({ format: entry.format })
-        expect((presignCall[1].headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`)
+        expect((presignCall[1].headers as Record<string, string>).Authorization).toBe(
+          `Bearer ${KEY}`,
+        )
         const putCall = fetchMock.mock.calls[1] as [string, Record<string, unknown>]
         expect(putCall[0]).toBe('https://storage.example/put/1?X-Amz-Signature=secret-1')
         expect(putCall[1].method).toBe('PUT')
@@ -560,7 +570,9 @@ describe('Tripo files presign retry budget and redaction', () => {
         return jsonResponse({
           code: 0,
           status: 'success',
-          data: { presigned_url: `https://storage.example/never-put/${presignCalls}?sig=secret-${presignCalls}` },
+          data: {
+            presigned_url: `https://storage.example/never-put/${presignCalls}?sig=secret-${presignCalls}`,
+          },
         })
       }
       if (url.startsWith('https://storage.example/never-put/')) {

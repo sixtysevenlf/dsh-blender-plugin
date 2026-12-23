@@ -3,10 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  TRIPO_ERROR_RETRYABLE,
-  TripoModuleError,
-} from '../../../../runtime/tripo/errors.js'
+import { TRIPO_ERROR_RETRYABLE, TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import { validateTripoRequest } from '../../../../runtime/tripo/capabilities.js'
 import type {
   TripoCallContext,
@@ -109,11 +106,7 @@ function captureError(fn: () => unknown): TripoModuleError {
   throw new Error('expected TripoModuleError')
 }
 
-function expectInvalid(
-  request: TripoRequest,
-  field: string,
-  ruleId?: string,
-): TripoModuleError {
+function expectInvalid(request: TripoRequest, field: string, ruleId?: string): TripoModuleError {
   const error = captureError(() => validateTripoRequest(request, context))
   expect(error.code).toBe('tripo_invalid_request')
   expect(error.retryable).toBe(TRIPO_ERROR_RETRYABLE.tripo_invalid_request)
@@ -129,7 +122,10 @@ function expectModelError(request: TripoRequest): TripoModuleError {
   return error
 }
 
-function assertOutcomeMatchesOracle(cap: string, validated: ReturnType<typeof validateTripoRequest>) {
+function assertOutcomeMatchesOracle(
+  cap: string,
+  validated: ReturnType<typeof validateTripoRequest>,
+) {
   const spec = oracle.capabilities[cap]
   expect(validated.outcome.kind).toBe(spec.outcome.kind)
   expect(validated.outcome.fileRoles).toEqual(
@@ -181,7 +177,10 @@ describe('Tripo generation validation (table-driven)', () => {
           expect(validated.model).toBe(model)
           assertOutcomeMatchesOracle(cap, validated)
           assertParamsAgainstOracle(cap, validated.params)
-          assertInputsAgainstOracle(cap, request.inputs as Record<string, TripoInput | TripoInput[]>)
+          assertInputsAgainstOracle(
+            cap,
+            request.inputs as Record<string, TripoInput | TripoInput[]>,
+          )
         }
       } else {
         const validated = validateTripoRequest(baseRequest(cap), context)
@@ -190,12 +189,12 @@ describe('Tripo generation validation (table-driven)', () => {
       }
     }
     // Model defaults are the documented ones, not invented.
-    expect(
-      validateTripoRequest(baseRequest('text_to_image'), context).model,
-    ).toBe(oracle.capabilities.text_to_image.defaultModel)
-    expect(
-      validateTripoRequest(baseRequest('image_to_image'), context).model,
-    ).toBe(oracle.capabilities.image_to_image.defaultModel)
+    expect(validateTripoRequest(baseRequest('text_to_image'), context).model).toBe(
+      oracle.capabilities.text_to_image.defaultModel,
+    )
+    expect(validateTripoRequest(baseRequest('image_to_image'), context).model).toBe(
+      oracle.capabilities.image_to_image.defaultModel,
+    )
     expect(oracle.capabilities.text_to_image.defaultModel).toBe('seedream_v4')
     expect(oracle.capabilities.image_to_image.defaultModel).toBe('seedream_v5')
   })
@@ -203,10 +202,7 @@ describe('Tripo generation validation (table-driven)', () => {
   it('rejects missing required models and unsupported/retired/non-listed models', () => {
     for (const cap of THREED_CAPS) {
       const inputs = baseInputs(cap)
-      expectInvalid(
-        { capability: cap, inputs, params: {} },
-        'model',
-      )
+      expectInvalid({ capability: cap, inputs, params: {} }, 'model')
     }
     // retired H model and retired image model are never selectable
     for (const cap of ['text_to_model', 'image_to_model', 'multiview_to_model'] as const) {
@@ -223,9 +219,14 @@ describe('Tripo generation validation (table-driven)', () => {
     // image_to_multiview accepts task_id/file_token/url; edit_multiview only task_id
     expectInvalid(baseRequest('image_to_multiview', undefined, {}, {}), 'input')
     expectInvalid(
-      baseRequest('image_to_multiview', undefined, {}, {
-        input: { kind: 'text', value: 'x' },
-      }),
+      baseRequest(
+        'image_to_multiview',
+        undefined,
+        {},
+        {
+          input: { kind: 'text', value: 'x' },
+        },
+      ),
       'input',
     )
     expectInvalid(
@@ -237,10 +238,7 @@ describe('Tripo generation validation (table-driven)', () => {
       ),
       'input',
     )
-    expectInvalid(
-      baseRequest('edit_multiview', undefined, {}, { input: TOKEN_A }),
-      'input',
-    )
+    expectInvalid(baseRequest('edit_multiview', undefined, {}, { input: TOKEN_A }), 'input')
     expectInvalid(
       baseRequest(
         'edit_multiview',
@@ -251,12 +249,7 @@ describe('Tripo generation validation (table-driven)', () => {
       'input',
     )
     expectInvalid(
-      baseRequest(
-        'edit_multiview',
-        undefined,
-        {},
-        { input: { kind: 'task_id', value: 'bad' } },
-      ),
+      baseRequest('edit_multiview', undefined, {}, { input: { kind: 'task_id', value: 'bad' } }),
       'input',
     )
     expect(oracle.capabilities.edit_multiview.inputPolicy.input.taskIdUpstreamTypes).toEqual([
@@ -298,7 +291,12 @@ describe('Tripo generation validation (table-driven)', () => {
         params: { generate_parts: true, texture: false },
         field: 'pbr',
       },
-      { rule: 'upscale_h35_only', model: 'v3.1-20260211', params: { upscale: true }, field: 'upscale' },
+      {
+        rule: 'upscale_h35_only',
+        model: 'v3.1-20260211',
+        params: { upscale: true },
+        field: 'upscale',
+      },
       {
         rule: 'texture_quality_s_v1',
         model: 'v3.5-20261108',
@@ -359,7 +357,12 @@ describe('Tripo generation validation (table-driven)', () => {
         params: { smart_low_poly: true, face_limit: 20_001 },
         field: 'face_limit',
       },
-      { rule: 'p1_face_limit', model: 'P1-20260311', params: { face_limit: 20_001 }, field: 'face_limit' },
+      {
+        rule: 'p1_face_limit',
+        model: 'P1-20260311',
+        params: { face_limit: 20_001 },
+        field: 'face_limit',
+      },
       {
         rule: 'p2_face_limit_quad',
         model: 'P2-20260801',
@@ -589,14 +592,8 @@ describe('Tripo generation validation (table-driven)', () => {
       'prompt',
     )
     // integer / enum / string length boundaries
-    expectInvalid(
-      baseRequest('text_to_model', 'v3.5-20261108', { face_limit: 1.5 }),
-      'face_limit',
-    )
-    expectInvalid(
-      baseRequest('text_to_model', 'v3.5-20261108', { face_limit: 0 }),
-      'face_limit',
-    )
+    expectInvalid(baseRequest('text_to_model', 'v3.5-20261108', { face_limit: 1.5 }), 'face_limit')
+    expectInvalid(baseRequest('text_to_model', 'v3.5-20261108', { face_limit: 0 }), 'face_limit')
     expectInvalid(
       baseRequest('text_to_model', 'v3.5-20261108', { model_seed: '7' as unknown as number }),
       'model_seed',
@@ -618,38 +615,55 @@ describe('Tripo generation validation (table-driven)', () => {
       baseRequest('text_to_model', 'v3.5-20261108', { negative_prompt: 'blurry' }),
       'negative_prompt',
     )
-    expectInvalid(
-      baseRequest('text_to_model', 'v3.5-20261108', { image_seed: 1 }),
-      'image_seed',
-    )
+    expectInvalid(baseRequest('text_to_model', 'v3.5-20261108', { image_seed: 1 }), 'image_seed')
     expectInvalid(
       baseRequest('text_to_model', 'P2-20260801', { geometry_quality: 'standard' }),
       'geometry_quality',
     )
     // image inputs: format and public URL constraints
     expectInvalid(
-      baseRequest('image_to_model', 'v3.5-20261108', {}, {
-        input: { kind: 'url', value: 'http://127.0.0.1/local.png' },
-      }),
+      baseRequest(
+        'image_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          input: { kind: 'url', value: 'http://127.0.0.1/local.png' },
+        },
+      ),
       'input',
     )
     expectInvalid(
-      baseRequest('image_to_model', 'v3.5-20261108', {}, {
-        input: { kind: 'file_token', value: 'bad-token' },
-      }),
+      baseRequest(
+        'image_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          input: { kind: 'file_token', value: 'bad-token' },
+        },
+      ),
       'input',
     )
     const imageUrl = validateTripoRequest(
-      baseRequest('image_to_model', 'v3.5-20261108', {}, {
-        input: { kind: 'url', value: 'https://example.com/a.png' },
-      }),
+      baseRequest(
+        'image_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          input: { kind: 'url', value: 'https://example.com/a.png' },
+        },
+      ),
       context,
     )
     expect(imageUrl.inputs.input).toMatchObject({ kind: 'url', value: 'https://example.com/a.png' })
     const taskIdInput = validateTripoRequest(
-      baseRequest('image_to_model', 'v3.5-20261108', {}, {
-        input: { kind: 'task_id', value: UUID },
-      }),
+      baseRequest(
+        'image_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          input: { kind: 'task_id', value: UUID },
+        },
+      ),
       context,
     )
     expect(taskIdInput.inputs.input).toMatchObject({ kind: 'task_id', value: UUID })
@@ -663,43 +677,79 @@ describe('Tripo generation validation (table-driven)', () => {
       'inputs',
     )
     expectInvalid(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, {
-        inputs: [TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D, { kind: 'file_token', value: 'file_image05' }],
-      }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          inputs: [
+            TOKEN_A,
+            TOKEN_B,
+            TOKEN_C,
+            TOKEN_D,
+            { kind: 'file_token', value: 'file_image05' },
+          ],
+        },
+      ),
       'inputs',
     )
     const maxMultiview = validateTripoRequest(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, {
-        inputs: [TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D],
-      }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          inputs: [TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D],
+        },
+      ),
       context,
     )
     expect((maxMultiview.inputs.inputs as TripoInput[]).length).toBe(4)
     // task_id single-element only, cannot mix with images
     const singleTaskId = validateTripoRequest(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, {
-        inputs: [{ kind: 'task_id', value: UUID }],
-      }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          inputs: [{ kind: 'task_id', value: UUID }],
+        },
+      ),
       context,
     )
     expect(singleTaskId.inputs.inputs).toMatchObject([{ kind: 'task_id', value: UUID }])
     expectInvalid(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, {
-        inputs: [{ kind: 'task_id', value: UUID }, TOKEN_A],
-      }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          inputs: [{ kind: 'task_id', value: UUID }, TOKEN_A],
+        },
+      ),
       'inputs',
     )
     expectInvalid(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, {
-        inputs: [
-          { kind: 'task_id', value: UUID },
-          { kind: 'task_id', value: '550e8400-e29b-41d4-a716-446655440001' },
-        ],
-      }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        {
+          inputs: [
+            { kind: 'task_id', value: UUID },
+            { kind: 'task_id', value: '550e8400-e29b-41d4-a716-446655440001' },
+          ],
+        },
+      ),
       'inputs',
     )
     expectInvalid(
-      baseRequest('multiview_to_model', 'v3.5-20261108', {}, { inputs: TOKEN_A as unknown as TripoInput[] }),
+      baseRequest(
+        'multiview_to_model',
+        'v3.5-20261108',
+        {},
+        { inputs: TOKEN_A as unknown as TripoInput[] },
+      ),
       'inputs',
     )
     // splat options and input
@@ -711,10 +761,7 @@ describe('Tripo generation validation (table-driven)', () => {
     expect(splat.params).toEqual({ model_seed: 42 })
     expect(splat.outcome.fileRoles).toEqual(['model'])
     expectInvalid(baseRequest('image_to_splat', undefined, { model_seed: 4.2 }), 'model_seed')
-    expectInvalid(
-      baseRequest('image_to_splat', undefined, { model_seed: 1 }, {}),
-      'input',
-    )
+    expectInvalid(baseRequest('image_to_splat', undefined, { model_seed: 1 }, {}), 'input')
     expectInvalid(
       baseRequest('image_to_splat', undefined, { model_seed: 1, unknown: true }),
       'unknown',
@@ -775,19 +822,21 @@ describe('Tripo generation validation (table-driven)', () => {
       ]
       for (const [model, size] of sizeInvalid) {
         if (!(oracle.capabilities[cap].models as string[]).includes(model)) continue
-        expectInvalid(
-          imageRequest(cap, model, { size }),
-          'size',
-        )
+        expectInvalid(imageRequest(cap, model, { size }), 'size')
         mark(cap, 'size_' + model)
       }
     }
     // image_to_image-specific rules
     expectInvalid(
-      baseRequest('image_to_image', 'banana', { prompt: 'x' }, {
-        input: TOKEN_A,
-        inputs: [TOKEN_A],
-      }),
+      baseRequest(
+        'image_to_image',
+        'banana',
+        { prompt: 'x' },
+        {
+          input: TOKEN_A,
+          inputs: [TOKEN_A],
+        },
+      ),
       'inputs',
       'image_source_exactly_one',
     )
@@ -866,17 +915,11 @@ describe('Tripo generation validation (table-driven)', () => {
       for (const entry of sizeCases) {
         if (!(oracle.capabilities[cap].models as string[]).includes(entry.model)) continue
         for (const size of entry.valid) {
-          const validated = validateTripoRequest(
-            imageRequest(cap, entry.model, { size }),
-            context,
-          )
+          const validated = validateTripoRequest(imageRequest(cap, entry.model, { size }), context)
           expect(validated.params.size, `${cap} ${entry.model} ${size}`).toBe(size)
         }
         for (const size of entry.invalid) {
-          expectInvalid(
-            imageRequest(cap, entry.model, { size }),
-            'size',
-          )
+          expectInvalid(imageRequest(cap, entry.model, { size }), 'size')
         }
       }
     }
@@ -898,33 +941,46 @@ describe('Tripo generation validation (table-driven)', () => {
       )
       expect((validated.inputs.inputs as TripoInput[]).length).toBe(max)
       expectInvalid(
-        imageRequest('image_to_image', model, {}, {
-          inputs: [...items, { kind: 'file_token', value: 'file_over1' }],
-        }),
+        imageRequest(
+          'image_to_image',
+          model,
+          {},
+          {
+            inputs: [...items, { kind: 'file_token', value: 'file_over1' }],
+          },
+        ),
         'inputs',
       )
     }
     // image_to_image inputs array rejects task_id and prompt still required semantics
     expectInvalid(
-      imageRequest('image_to_image', 'seedream_v5', {}, {
-        inputs: [{ kind: 'task_id', value: UUID }],
-      }),
+      imageRequest(
+        'image_to_image',
+        'seedream_v5',
+        {},
+        {
+          inputs: [{ kind: 'task_id', value: UUID }],
+        },
+      ),
       'inputs[0]',
     )
     const singleTaskId = validateTripoRequest(
-      imageRequest('image_to_image', 'seedream_v5', {}, {
-        input: { kind: 'task_id', value: UUID },
-      }),
+      imageRequest(
+        'image_to_image',
+        'seedream_v5',
+        {},
+        {
+          input: { kind: 'task_id', value: UUID },
+        },
+      ),
       context,
     )
     expect(singleTaskId.inputs.input).toMatchObject({ kind: 'task_id', value: UUID })
     // quality values: chat_image_2 limited to low/medium/high; 2.5 allows xhigh/max
     for (const quality of ['low', 'medium', 'high']) {
       expect(
-        validateTripoRequest(
-          imageRequest('text_to_image', 'chat_image_2', { quality }),
-          context,
-        ).params.quality,
+        validateTripoRequest(imageRequest('text_to_image', 'chat_image_2', { quality }), context)
+          .params.quality,
       ).toBe(quality)
     }
     expectInvalid(
@@ -961,33 +1017,32 @@ describe('Tripo generation validation (table-driven)', () => {
       'transparent_requires_png',
     )
     // template values and aspect_ratio enum
-    for (const template of ['asset_extraction', 'character_completion', 't_pose', 'variants', 'figure']) {
+    for (const template of [
+      'asset_extraction',
+      'character_completion',
+      't_pose',
+      'variants',
+      'figure',
+    ]) {
       expect(
-        validateTripoRequest(
-          imageRequest('text_to_image', 'seedream_v4', { template }),
-          context,
-        ).params.template,
+        validateTripoRequest(imageRequest('text_to_image', 'seedream_v4', { template }), context)
+          .params.template,
       ).toBe(template)
     }
+    expectInvalid(imageRequest('text_to_image', 'seedream_v4', { template: 'unknown' }), 'template')
+    expectInvalid(imageRequest('text_to_image', 'banana2', { aspect_ratio: '1:2' }), 'aspect_ratio')
     expectInvalid(
-      imageRequest('text_to_image', 'seedream_v4', { template: 'unknown' }),
-      'template',
-    )
-    expectInvalid(
-      imageRequest('text_to_image', 'banana2', { aspect_ratio: '1:2' }),
-      'aspect_ratio',
-    )
-    expectInvalid(
-      imageRequest('text_to_image', 'seedream_v4', { background: 'transparent', output_format: 'webp' }),
+      imageRequest('text_to_image', 'seedream_v4', {
+        background: 'transparent',
+        output_format: 'webp',
+      }),
       'output_format',
     )
     // image_to_image template values
     for (const template of ['t_pose', 'character_completion', '3d_enhance', 'variants', 'figure']) {
       expect(
-        validateTripoRequest(
-          baseRequest('image_to_image', 'seedream_v5', { template }),
-          context,
-        ).params.template,
+        validateTripoRequest(baseRequest('image_to_image', 'seedream_v5', { template }), context)
+          .params.template,
       ).toBe(template)
     }
     expectInvalid(
@@ -1022,10 +1077,7 @@ describe('Tripo generation validation (table-driven)', () => {
       context,
     )
     expect((validFour.params.prompts as TripoJson[]).length).toBe(4)
-    expectInvalid(
-      baseRequest('edit_multiview', undefined, { prompts: [] }),
-      'prompts',
-    )
+    expectInvalid(baseRequest('edit_multiview', undefined, { prompts: [] }), 'prompts')
     expectInvalid(
       baseRequest('edit_multiview', undefined, {
         prompts: [

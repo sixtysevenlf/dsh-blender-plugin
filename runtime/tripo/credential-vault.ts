@@ -27,7 +27,8 @@ export interface TripoCredentialVault {
   delete(): Promise<boolean>
 }
 
-const CONNECTION_ID = /^conn-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const CONNECTION_ID =
+  /^conn-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 const PAYLOAD_KEYS = new Set(['version', 'id', 'region', 'apiKey', 'label'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {

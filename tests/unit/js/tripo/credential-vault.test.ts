@@ -11,10 +11,7 @@ import {
   serializeTripoCredential,
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoCredentialSaveInput } from '../../../../runtime/tripo/credential-vault.js'
-import {
-  OsKeyringVault,
-  createOsKeyringVault,
-} from '../../../../runtime/tripo/os-keyring-vault.js'
+import { OsKeyringVault, createOsKeyringVault } from '../../../../runtime/tripo/os-keyring-vault.js'
 import type {
   KeyringBackendLike,
   KeyringEntryLike,
@@ -326,16 +323,14 @@ describe('OsKeyringVault with injected backend', () => {
     const loadError = await rejectError(vault.load())
     expect(loadError.code).toBe('tripo_credential_store_unavailable')
     expect(JSON.stringify(loadError)).not.toContain('Cannot find native binding')
-    const saveError = await rejectError(
-      vault.save({ id: ID, region: 'ov', apiKey: KEY }),
-    )
+    const saveError = await rejectError(vault.save({ id: ID, region: 'ov', apiKey: KEY }))
     expect(saveError.code).toBe('tripo_credential_store_unavailable')
     expect(JSON.stringify(saveError)).not.toContain(KEY)
     const deleteError = await rejectError(vault.delete())
     expect(deleteError.code).toBe('tripo_credential_store_unavailable')
     expect(listFilesRecursive(profileHome)).toEqual([])
 
-    const malformedLoader = vi.fn(async () => ({} as unknown as KeyringModuleLike))
+    const malformedLoader = vi.fn(async () => ({}) as unknown as KeyringModuleLike)
     const malformedVault = new OsKeyringVault({ profileHome, moduleLoader: malformedLoader })
     expect(await malformedVault.available()).toBe(false)
     expect((await rejectError(malformedVault.load())).code).toBe(
@@ -375,9 +370,7 @@ describe('OsKeyringVault with injected backend', () => {
   })
 
   it('validates options locally and exposes the store error helper', async () => {
-    const missingProfile = captureError(
-      () => new OsKeyringVault({ profileHome: '' }),
-    )
+    const missingProfile = captureError(() => new OsKeyringVault({ profileHome: '' }))
     expect(missingProfile.code).toBe('tripo_invalid_request')
     expect(missingProfile.details).toMatchObject({ field: 'profileHome' })
     const badLoader = captureError(

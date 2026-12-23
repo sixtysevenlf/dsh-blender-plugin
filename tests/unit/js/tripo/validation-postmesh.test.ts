@@ -3,10 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  TRIPO_ERROR_RETRYABLE,
-  TripoModuleError,
-} from '../../../../runtime/tripo/errors.js'
+import { TRIPO_ERROR_RETRYABLE, TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import { validateTripoRequest } from '../../../../runtime/tripo/capabilities.js'
 import type {
   TripoCallContext,
@@ -26,12 +23,7 @@ const oracle = JSON.parse(
 const UUID = '550e8400-e29b-41d4-a716-446655440000'
 const TOKEN_MODEL: TripoInput = { kind: 'file_token', value: 'file_model01' }
 const TOKEN_IMAGE: TripoInput = { kind: 'file_token', value: 'file_image01' }
-const IDENTITY = [
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, 0, 0, 1,
-]
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 const POSTMESH_CAPS = [
   'texture_model',
@@ -131,7 +123,10 @@ function expectModelError(request: TripoRequest): void {
   expect(error.details).toMatchObject({ field: 'model' })
 }
 
-function assertOutcomeMatchesOracle(cap: string, validated: ReturnType<typeof validateTripoRequest>) {
+function assertOutcomeMatchesOracle(
+  cap: string,
+  validated: ReturnType<typeof validateTripoRequest>,
+) {
   const spec = oracle.capabilities[cap]
   expect(validated.outcome.kind).toBe(spec.outcome.kind)
   expect(validated.outcome.fileRoles).toEqual(
@@ -206,17 +201,11 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     expect(oracle.capabilities.mesh_uv.defaultModel).toBe('default')
     expect(oracle.capabilities.print_autofix.defaultModel).toBe('default')
     // defaults resolved for optional model capabilities
-    expect(validateTripoRequest(baseRequest('texture_model'), context).model).toBe(
-      'v3.5-20260815',
-    )
+    expect(validateTripoRequest(baseRequest('texture_model'), context).model).toBe('v3.5-20260815')
     expect(validateTripoRequest(baseRequest('rig_model'), context).model).toBe('v1.0-20240301')
     expect(validateTripoRequest(baseRequest('mesh_decimate'), context).model).toBe('v2.0')
-    expect(validateTripoRequest(baseRequest('mesh_segment'), context).model).toBe(
-      'v2.0-20260430',
-    )
-    expect(validateTripoRequest(baseRequest('mesh_complete'), context).model).toBe(
-      'v1.0-20250506',
-    )
+    expect(validateTripoRequest(baseRequest('mesh_segment'), context).model).toBe('v2.0-20260430')
+    expect(validateTripoRequest(baseRequest('mesh_complete'), context).model).toBe('v1.0-20250506')
     expect(validateTripoRequest(baseRequest('mesh_uv'), context).model).toBe('default')
     expect(validateTripoRequest(baseRequest('print_autofix'), context).model).toBe('default')
   })
@@ -318,7 +307,10 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     // option enums / booleans / seed integer
     expectInvalid(baseRequest(cap, 'v3.5-20260815', { pbr: 'yes' as unknown as boolean }), 'pbr')
     expectInvalid(baseRequest(cap, 'v3.5-20260815', { texture_seed: 1.2 }), 'texture_seed')
-    expectInvalid(baseRequest(cap, 'v3.5-20260815', { texture_alignment: 'bad' }), 'texture_alignment')
+    expectInvalid(
+      baseRequest(cap, 'v3.5-20260815', { texture_alignment: 'bad' }),
+      'texture_alignment',
+    )
     expectInvalid(baseRequest(cap, 'v3.5-20260815', { compress: 'zip' }), 'compress')
     expectInvalid(baseRequest(cap, 'v3.5-20260815', { part_names: [''] }), 'part_names')
     expectInvalid(
@@ -465,7 +457,10 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     // other parameter constraints
     expectInvalid(baseRequest(cap, undefined, {}), 'format')
     expectInvalid(baseRequest(cap, undefined, { format: 'glb' }), 'format')
-    expectInvalid(baseRequest(cap, undefined, { format: 'FBX', quad: 'yes' as unknown as boolean }), 'quad')
+    expectInvalid(
+      baseRequest(cap, undefined, { format: 'FBX', quad: 'yes' as unknown as boolean }),
+      'quad',
+    )
     expectInvalid(baseRequest(cap, undefined, { format: 'FBX', scale_value: 0 }), 'scale_value')
     expectInvalid(
       baseRequest(cap, undefined, { format: 'FBX', fbx_preset: 'unknown' }),
@@ -493,7 +488,12 @@ describe('Tripo post-processing, animation and mesh validation', () => {
       'input',
     )
     expectInvalid(
-      baseRequest('import_model', undefined, {}, { input: { kind: 'url', value: 'https://example.com/a.png' } }),
+      baseRequest(
+        'import_model',
+        undefined,
+        {},
+        { input: { kind: 'url', value: 'https://example.com/a.png' } },
+      ),
       'input',
     )
     expect(oracle.capabilities.import_model.inputPolicy.input.taskIdAllowed).toBe(false)
@@ -523,7 +523,12 @@ describe('Tripo post-processing, animation and mesh validation', () => {
       'input',
     )
     expectInvalid(
-      baseRequest('rig_check', undefined, {}, { input: { kind: 'url', value: 'https://example.com/a.gltf' } }),
+      baseRequest(
+        'rig_check',
+        undefined,
+        {},
+        { input: { kind: 'url', value: 'https://example.com/a.gltf' } },
+      ),
       'input',
     )
     // rig_check is a free data-only task
@@ -667,9 +672,15 @@ describe('Tripo post-processing, animation and mesh validation', () => {
       baseRequest(cap, undefined, { animations: [...batch, 'preset:anim5'] }),
       'animations',
     )
-    expectInvalid(baseRequest(cap, undefined, { animation: 'preset:walk', out_format: 'obj' }), 'out_format')
     expectInvalid(
-      baseRequest(cap, undefined, { animation: 'preset:walk', export_with_geometry: 'yes' as unknown as boolean }),
+      baseRequest(cap, undefined, { animation: 'preset:walk', out_format: 'obj' }),
+      'out_format',
+    )
+    expectInvalid(
+      baseRequest(cap, undefined, {
+        animation: 'preset:walk',
+        export_with_geometry: 'yes' as unknown as boolean,
+      }),
       'export_with_geometry',
     )
     const meta = oracle.capabilities[cap].inputPolicy.input
@@ -710,24 +721,39 @@ describe('Tripo post-processing, animation and mesh validation', () => {
       assertAgainstOracle(cap, request, validated)
     }
     expectInvalid(
-      baseRequest(cap, undefined, {}, {
-        input: TOKEN_MODEL,
-        ref_image: { kind: 'file', path: 'image.png' },
-      }),
+      baseRequest(
+        cap,
+        undefined,
+        {},
+        {
+          input: TOKEN_MODEL,
+          ref_image: { kind: 'file', path: 'image.png' },
+        },
+      ),
       'ref_image',
     )
     expectInvalid(
-      baseRequest(cap, undefined, {}, {
-        input: TOKEN_MODEL,
-        ref_image: { kind: 'session_id', value: 'bad-session' },
-      }),
+      baseRequest(
+        cap,
+        undefined,
+        {},
+        {
+          input: TOKEN_MODEL,
+          ref_image: { kind: 'session_id', value: 'bad-session' },
+        },
+      ),
       'ref_image',
     )
     expectInvalid(
-      baseRequest(cap, undefined, {}, {
-        input: TOKEN_MODEL,
-        ref_image: { kind: 'task_id', value: UUID },
-      }),
+      baseRequest(
+        cap,
+        undefined,
+        {},
+        {
+          input: TOKEN_MODEL,
+          ref_image: { kind: 'task_id', value: UUID },
+        },
+      ),
       'ref_image',
     )
     // color rules
@@ -776,10 +802,8 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     expect(colorOk.params).toEqual({ segmentation_mode: 'color', prompt: 'head, body' })
     // part mode allows no prompt and ref_image; granularity/connectivity/type checks
     expect(
-      validateTripoRequest(
-        baseRequest(cap, undefined, { segmentation_mode: 'part' }),
-        context,
-      ).params.segmentation_mode,
+      validateTripoRequest(baseRequest(cap, undefined, { segmentation_mode: 'part' }), context)
+        .params.segmentation_mode,
     ).toBe('part')
     expect(
       validateTripoRequest(
@@ -790,13 +814,19 @@ describe('Tripo post-processing, animation and mesh validation', () => {
         context,
       ).params,
     ).toEqual({ segmentation_granularity: 'detailed', split_by_connectivity: false })
-    expectInvalid(baseRequest(cap, undefined, { segmentation_mode: 'by_color' }), 'segmentation_mode')
-    expectInvalid(baseRequest(cap, undefined, { segmentation_granularity: 'fine' }), 'segmentation_granularity')
-    expectInvalid(baseRequest(cap, undefined, { split_by_connectivity: 1 as unknown as boolean }), 'split_by_connectivity')
     expectInvalid(
-      baseRequest(cap, undefined, { prompt: 'x'.repeat(1025) }),
-      'prompt',
+      baseRequest(cap, undefined, { segmentation_mode: 'by_color' }),
+      'segmentation_mode',
     )
+    expectInvalid(
+      baseRequest(cap, undefined, { segmentation_granularity: 'fine' }),
+      'segmentation_granularity',
+    )
+    expectInvalid(
+      baseRequest(cap, undefined, { split_by_connectivity: 1 as unknown as boolean }),
+      'split_by_connectivity',
+    )
+    expectInvalid(baseRequest(cap, undefined, { prompt: 'x'.repeat(1025) }), 'prompt')
     const rules = (oracle.capabilities[cap].validation.rules as Array<{ id: string }>).map(
       (rule) => rule.id,
     )
@@ -866,11 +896,7 @@ describe('Tripo post-processing, animation and mesh validation', () => {
       assertAgainstOracle(cap, request, validated)
     }
     // v1 required face_limit
-    expectInvalid(
-      baseRequest(cap, 'v1.0', {}),
-      'face_limit',
-      'v1_face_limit_required',
-    )
+    expectInvalid(baseRequest(cap, 'v1.0', {}), 'face_limit', 'v1_face_limit_required')
     covered.add('v1_face_limit_required')
     // smart_uv only v3/v4
     expectInvalid(
@@ -885,22 +911,12 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     )
     covered.add('smart_uv_v3_v4_only')
     expect(
-      validateTripoRequest(
-        baseRequest(cap, 'v2.0', { face_limit: 5000, smart_uv: false }),
-        context,
-      ).params.smart_uv,
+      validateTripoRequest(baseRequest(cap, 'v2.0', { face_limit: 5000, smart_uv: false }), context)
+        .params.smart_uv,
     ).toBe(false)
     // v1 rejects bake/part_names presence
-    expectInvalid(
-      baseRequest(cap, 'v1.0', { face_limit: 5000, bake: true }),
-      'bake',
-      'v1_no_bake',
-    )
-    expectInvalid(
-      baseRequest(cap, 'v1.0', { face_limit: 5000, bake: false }),
-      'bake',
-      'v1_no_bake',
-    )
+    expectInvalid(baseRequest(cap, 'v1.0', { face_limit: 5000, bake: true }), 'bake', 'v1_no_bake')
+    expectInvalid(baseRequest(cap, 'v1.0', { face_limit: 5000, bake: false }), 'bake', 'v1_no_bake')
     covered.add('v1_no_bake')
     expectInvalid(
       baseRequest(cap, 'v1.0', { face_limit: 5000, part_names: ['p'] }),
@@ -1049,9 +1065,18 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     // required/type/enum
     expectInvalid(baseRequest(cap, undefined, {}), 'seg_type')
     expectInvalid(baseRequest(cap, undefined, { seg_type: 'video' }), 'seg_type')
-    expectInvalid(baseRequest(cap, undefined, { seg_type: 'image', granularity: 'ultra' }), 'granularity')
-    expectInvalid(baseRequest(cap, undefined, { seg_type: 'image', hint: 42 as unknown as TripoJson }), 'hint')
-    expectInvalid(baseRequest(cap, undefined, { seg_type: 'image', transform: [1, 2, 3] }), 'transform')
+    expectInvalid(
+      baseRequest(cap, undefined, { seg_type: 'image', granularity: 'ultra' }),
+      'granularity',
+    )
+    expectInvalid(
+      baseRequest(cap, undefined, { seg_type: 'image', hint: 42 as unknown as TripoJson }),
+      'hint',
+    )
+    expectInvalid(
+      baseRequest(cap, undefined, { seg_type: 'image', transform: [1, 2, 3] }),
+      'transform',
+    )
     const meta = oracle.capabilities[cap].inputPolicy.input
     expect(meta.formatsBySegType).toEqual({ image: ['png', 'jpeg', 'webp'], model: ['glb'] })
     expect(meta.taskIdAnySuccessful).toBe(true)
@@ -1083,7 +1108,15 @@ describe('Tripo post-processing, animation and mesh validation', () => {
     expectInvalid(baseRequest(uv, undefined, { bake: 'yes' as unknown as boolean }), 'bake')
     expectInvalid(baseRequest(uv, undefined, { export_orientation: 'z' }), 'export_orientation')
     expectInvalid(baseRequest(uv, undefined, { compress: 'zip' }), 'compress')
-    expectInvalid(baseRequest(uv, undefined, {}, { input: { kind: 'url', value: 'https://example.com/a.png' } }), 'input')
+    expectInvalid(
+      baseRequest(
+        uv,
+        undefined,
+        {},
+        { input: { kind: 'url', value: 'https://example.com/a.png' } },
+      ),
+      'input',
+    )
     expectInvalid(baseRequest(uv, undefined, {}, {}), 'input')
     expect(oracle.capabilities[uv].inputPolicy.input.maxEquivalentTriangles).toBe(80000)
     expect(oracle.capabilities[uv].billing.notes).toContain('20 credits')

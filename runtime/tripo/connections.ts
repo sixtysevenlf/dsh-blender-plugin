@@ -2,14 +2,8 @@
 // complete; the keyring stores at most one connection per profile; connect
 // verifies with the free balance endpoint before saving and never leaks keys.
 import crypto from 'node:crypto'
-import {
-  normalizeTripoCredential,
-  parseTripoCredentialPayload,
-} from './credential-vault.js'
-import type {
-  TripoCredentialVault,
-  TripoStoredCredential,
-} from './credential-vault.js'
+import { normalizeTripoCredential, parseTripoCredentialPayload } from './credential-vault.js'
+import type { TripoCredentialVault, TripoStoredCredential } from './credential-vault.js'
 import {
   connectionReadonlyError,
   envConnectionView,
@@ -61,7 +55,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function storeUnavailableError(operation: 'load' | 'save' | 'delete' | 'connect'): TripoModuleError {
+function storeUnavailableError(
+  operation: 'load' | 'save' | 'delete' | 'connect',
+): TripoModuleError {
   return new TripoModuleError({
     code: 'tripo_credential_store_unavailable',
     message: 'OS credential store is unavailable',
@@ -95,7 +91,10 @@ export class TripoConnections {
     ) {
       throw invalidConfigurationError('vault', 'a credential vault is required')
     }
-    if (options.profileHome !== undefined && (typeof options.profileHome !== 'string' || options.profileHome.trim().length === 0)) {
+    if (
+      options.profileHome !== undefined &&
+      (typeof options.profileHome !== 'string' || options.profileHome.trim().length === 0)
+    ) {
       throw invalidConfigurationError('profileHome', 'profileHome must be a non-empty string')
     }
     this.vault = options.vault
@@ -107,9 +106,7 @@ export class TripoConnections {
           region: credential.region,
           apiKey: credential.apiKey,
         }))
-    this.generateId =
-      options.generateId ??
-      (() => `conn-${crypto.randomUUID()}`)
+    this.generateId = options.generateId ?? (() => `conn-${crypto.randomUUID()}`)
   }
 
   async start(): Promise<void> {

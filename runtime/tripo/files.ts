@@ -2,12 +2,7 @@
 // local (zero HTTP) until the file, mode and workspace boundary are proven.
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  filesManifest,
-  formatInfo,
-  isFileToken,
-  normalizeFormat,
-} from './capabilities.js'
+import { filesManifest, formatInfo, isFileToken, normalizeFormat } from './capabilities.js'
 import { invalidRequest, TripoModuleError } from './errors.js'
 import type { TripoTransport } from './transport.js'
 import type { TripoFileInput, TripoFileTokenView } from './types.js'
@@ -67,7 +62,10 @@ function startsWithBytes(header: Buffer, bytes: readonly number[]): boolean {
 }
 
 function headerText(header: Buffer): string {
-  return header.toString('utf8').replace(/^\uFEFF/, '').trimStart()
+  return header
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .trimStart()
 }
 
 function matchesSignature(format: string, header: Buffer, size: number, filePath: string): boolean {
@@ -78,11 +76,7 @@ function matchesSignature(format: string, header: Buffer, size: number, filePath
     case 'jpeg':
       return startsWithBytes(header, [0xff, 0xd8, 0xff])
     case 'webp':
-      return (
-        header.length >= 12 &&
-        ascii.slice(0, 4) === 'RIFF' &&
-        ascii.slice(8, 12) === 'WEBP'
-      )
+      return header.length >= 12 && ascii.slice(0, 4) === 'RIFF' && ascii.slice(8, 12) === 'WEBP'
     case 'bmp':
       return startsWithBytes(header, [0x42, 0x4d])
     case 'tiff':
@@ -94,7 +88,10 @@ function matchesSignature(format: string, header: Buffer, size: number, filePath
       return ascii.slice(0, 4) === 'glTF'
     case '3mf':
     case 'usdz':
-      return startsWithBytes(header, [0x50, 0x4b, 0x03, 0x04]) || startsWithBytes(header, [0x50, 0x4b, 0x05, 0x06])
+      return (
+        startsWithBytes(header, [0x50, 0x4b, 0x03, 0x04]) ||
+        startsWithBytes(header, [0x50, 0x4b, 0x05, 0x06])
+      )
     case 'fbx': {
       const text = headerText(header)
       return text.startsWith('Kaydara FBX Binary') || text.startsWith('FBX')
@@ -105,7 +102,8 @@ function matchesSignature(format: string, header: Buffer, size: number, filePath
     }
     case 'obj': {
       const text = headerText(header)
-      if (/^(?:#|v\s|vn\s|vt\s|vp\s|f\s|l\s|p\s|o\s|g\s|s\s|mtllib\s|usemtl\s)/.test(text)) return true
+      if (/^(?:#|v\s|vn\s|vt\s|vp\s|f\s|l\s|p\s|o\s|g\s|s\s|mtllib\s|usemtl\s)/.test(text))
+        return true
       return header.length > 0 && !header.includes(0)
     }
     case 'stl': {
@@ -190,7 +188,10 @@ function probeUploadFile(inputPath: string, workspaceDir: string): UploadFileInf
     fs.closeSync(fd)
   }
   if (!matchesSignature(format, header, stat.size, real)) {
-    throw invalidRequest(field, `file content does not match extension ${rawExtension.toLowerCase()}`)
+    throw invalidRequest(
+      field,
+      `file content does not match extension ${rawExtension.toLowerCase()}`,
+    )
   }
   return {
     path: real,
@@ -245,11 +246,10 @@ function resolveUploadMode(info: UploadFileInfo, requested: unknown): 'multipart
   }
   if (mode === 'multipart') {
     if (!matrix.multipart) {
-      throw invalidRequest(
-        'mode',
-        `multipart upload is not supported for ${info.format}`,
-        { format: info.format, mode },
-      )
+      throw invalidRequest('mode', `multipart upload is not supported for ${info.format}`, {
+        format: info.format,
+        mode,
+      })
     }
     return 'multipart'
   }
@@ -301,11 +301,7 @@ export class TripoFilesService {
     input: TripoFileInput,
     opts: TripoFileUploadOptions = {},
   ): Promise<TripoFileTokenView> {
-    if (
-      opts !== undefined &&
-      opts !== null &&
-      (typeof opts !== 'object' || Array.isArray(opts))
-    ) {
+    if (opts !== undefined && opts !== null && (typeof opts !== 'object' || Array.isArray(opts))) {
       throw invalidRequest('options', 'upload options must be an object')
     }
     const info = validateFileInput(input)

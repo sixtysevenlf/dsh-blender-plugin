@@ -281,11 +281,9 @@ describe('Tripo App lifecycle', () => {
     const visionDispose = vi.spyOn(app.vision!, 'dispose').mockImplementation(async () => {
       order.push('vision-dispose')
     })
-    const supervisorDispose = vi
-      .spyOn(app.supervisor!, 'dispose')
-      .mockImplementation(async () => {
-        order.push('supervisor-dispose')
-      })
+    const supervisorDispose = vi.spyOn(app.supervisor!, 'dispose').mockImplementation(async () => {
+      order.push('supervisor-dispose')
+    })
     const stop1 = app.stop()
     const stop2 = app.stop()
     expect(stop1).toBe(stop2)
@@ -295,15 +293,9 @@ describe('Tripo App lifecycle', () => {
     expect(supervisorDispose).not.toHaveBeenCalled()
     resolveDispose?.()
     await Promise.all([stop1, stop2])
-    expect(order.indexOf('tripo-dispose-end')).toBeGreaterThan(
-      order.indexOf('tripo-dispose-start'),
-    )
-    expect(order.indexOf('vision-dispose')).toBeGreaterThan(
-      order.indexOf('tripo-dispose-end'),
-    )
-    expect(order.indexOf('supervisor-dispose')).toBeGreaterThan(
-      order.indexOf('vision-dispose'),
-    )
+    expect(order.indexOf('tripo-dispose-end')).toBeGreaterThan(order.indexOf('tripo-dispose-start'))
+    expect(order.indexOf('vision-dispose')).toBeGreaterThan(order.indexOf('tripo-dispose-end'))
+    expect(order.indexOf('supervisor-dispose')).toBeGreaterThan(order.indexOf('vision-dispose'))
     expect(controls.disposeCalls).toBe(1)
     await app.stop()
     expect(controls.disposeCalls).toBe(1)
@@ -389,7 +381,9 @@ describe('Tripo App lifecycle', () => {
       list: () => realStore.list(),
       remove: (ref: string) => realStore.remove(ref),
       write: async (next: TripoTaskRecord) => {
-        events.push(`store-write:${next.publication?.state ?? 'none'}:${next.localStatus ?? 'none'}`)
+        events.push(
+          `store-write:${next.publication?.state ?? 'none'}:${next.localStatus ?? 'none'}`,
+        )
         return realStore.write(next)
       },
     } as unknown as TripoTaskStore
@@ -423,9 +417,7 @@ describe('Tripo App lifecycle', () => {
     expect(stored?.publication?.state).toBe('stored')
     expect(fs.readFileSync(path.join(targetDir, 'model.glb'))).toEqual(content)
     expect(transportCalls).toBe(0)
-    const storeWriteIndex = events.findIndex((entry) =>
-      entry.startsWith('store-write:stored'),
-    )
+    const storeWriteIndex = events.findIndex((entry) => entry.startsWith('store-write:stored'))
     expect(storeWriteIndex).toBeGreaterThanOrEqual(0)
     const vaultLoadIndex = events.indexOf('vault-load')
     expect(vaultLoadIndex).toBeGreaterThanOrEqual(0)

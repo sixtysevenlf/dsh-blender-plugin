@@ -30,7 +30,9 @@ export type TripoErrorCode = keyof typeof TRIPO_ERROR_RETRYABLE
 export const TRIPO_ERROR_CODES = Object.keys(TRIPO_ERROR_RETRYABLE) as TripoErrorCode[]
 
 export function isTripoErrorCode(value: unknown): value is TripoErrorCode {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TRIPO_ERROR_RETRYABLE, value)
+  return (
+    typeof value === 'string' && Object.prototype.hasOwnProperty.call(TRIPO_ERROR_RETRYABLE, value)
+  )
 }
 
 export function isRetryableTripoCode(code: string): boolean {
@@ -131,7 +133,9 @@ export function toTripoErrorData(error: unknown, secrets: readonly string[] = []
     return data
   }
   const message =
-    error instanceof Error ? redactTripoText(error.message, secrets) : redactTripoText(String(error), secrets)
+    error instanceof Error
+      ? redactTripoText(error.message, secrets)
+      : redactTripoText(String(error), secrets)
   return {
     code: 'tripo_upstream_unavailable',
     message: message || 'tripo_upstream_unavailable',
@@ -139,7 +143,11 @@ export function toTripoErrorData(error: unknown, secrets: readonly string[] = []
   }
 }
 
-export function invalidRequest(field: string, message: string, extra: Record<string, TripoJson> = {}) {
+export function invalidRequest(
+  field: string,
+  message: string,
+  extra: Record<string, TripoJson> = {},
+) {
   return new TripoModuleError({
     code: 'tripo_invalid_request',
     message,
@@ -147,7 +155,11 @@ export function invalidRequest(field: string, message: string, extra: Record<str
   })
 }
 
-export function unsupportedModel(field: string, message: string, extra: Record<string, TripoJson> = {}) {
+export function unsupportedModel(
+  field: string,
+  message: string,
+  extra: Record<string, TripoJson> = {},
+) {
   return new TripoModuleError({
     code: 'tripo_model_unsupported',
     message,
@@ -155,7 +167,11 @@ export function unsupportedModel(field: string, message: string, extra: Record<s
   })
 }
 
-export function unsupportedCapability(field: string, message: string, extra: Record<string, TripoJson> = {}) {
+export function unsupportedCapability(
+  field: string,
+  message: string,
+  extra: Record<string, TripoJson> = {},
+) {
   return new TripoModuleError({
     code: 'tripo_capability_unsupported',
     message,

@@ -109,7 +109,10 @@ describe('Tripo model processing and animation manifest', () => {
       'texture_packaging_fbx_only',
       'parameters_rejected',
     ]) {
-      expect(rules.some((rule) => rule.id === id), id).toBe(true)
+      expect(
+        rules.some((rule) => rule.id === id),
+        id,
+      ).toBe(true)
     }
     const modelFile = cap.outcome.files.find((entry: any) => entry.role === 'model')
     expect(modelFile).toMatchObject({
