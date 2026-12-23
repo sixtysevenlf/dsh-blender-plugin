@@ -420,13 +420,13 @@ export class TripoReconciler {
   ): Promise<TripoTaskView> {
     let current = record
     if (current.publication?.state === 'publishing') {
-      if (this.downloadInFlight.has(current.localRef)) {
+      // Local publication recovery shares the same single-flight guard as the
+      // background trigger: concurrent refresh/wait/cycle must never call
+      // requestDownload twice. A stale latch from a prior failed stored-record
+      // write is re-armed only when no recovery is currently in flight.
+      if (!this.beginDownload(current.localRef, true)) {
         return taskRecordToView((await this.store.read(current.localRef)) ?? current)
       }
-      // Local publication recovery never needs a task GET or redownload when the
-      // final files are already complete. Clear any stale in-process latch so
-      // the recovery can run after a stored-record write failure.
-      this.downloadRequested.delete(current.localRef)
       try {
         await this.downloadPort.requestDownload(current.localRef)
       } catch (error) {
@@ -435,6 +435,8 @@ export class TripoReconciler {
           return taskRecordToView(latest)
         }
         throw error
+      } finally {
+        this.endDownload(current.localRef)
       }
       const latest = await this.store.read(current.localRef)
       if (!latest) return taskRecordToView(current)
@@ -607,8 +609,22 @@ export class TripoReconciler {
     return persisted
   }
 
+  private beginDownload(localRef: string, rearm: boolean): boolean {
+    if (this.downloadInFlight.has(localRef)) return false
+    if (this.downloadRequested.has(localRef)) {
+      if (!rearm) return false
+      this.downloadRequested.delete(localRef)
+    }
+    this.downloadRequested.add(localRef)
+    this.downloadInFlight.add(localRef)
+    return true
+  }
+
+  private endDownload(localRef: string): void {
+    this.downloadInFlight.delete(localRef)
+  }
+
   private async triggerDownload(record: TripoTaskRecord): Promise<void> {
-    if (this.downloadRequested.has(record.localRef)) return
     if (
       record.localStatus === 'stored' ||
       record.localStatus === 'completed_inline' ||
@@ -616,8 +632,7 @@ export class TripoReconciler {
     ) {
       return
     }
-    this.downloadRequested.add(record.localRef)
-    this.downloadInFlight.add(record.localRef)
+    if (!this.beginDownload(record.localRef, false)) return
     try {
       await this.downloadPort.requestDownload(record.localRef)
     } catch {
@@ -644,7 +659,7 @@ export class TripoReconciler {
       }
       await this.persistRecord(next)
     } finally {
-      this.downloadInFlight.delete(record.localRef)
+      this.endDownload(record.localRef)
     }
   }
 
