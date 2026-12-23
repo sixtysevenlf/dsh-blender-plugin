@@ -14,6 +14,7 @@ import type {
   TripoStoredCredential,
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
+import { createTripoReconciler } from '../../../../runtime/tripo/reconciler.js'
 import type { TripoClock, TripoDownloadPort } from '../../../../runtime/tripo/reconciler.js'
 import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
@@ -1358,5 +1359,178 @@ describe('Tripo explicit refresh in-flight download single-flight', () => {
       await harness.module.dispose()
     }
     expect(deferred.attempts).toEqual(['inflight_wait'])
+  })
+})
+
+describe('Tripo publishing recovery single-flight guard', () => {
+  function createRecoveryPort(): {
+    port: TripoDownloadPort
+    attempts: string[]
+    resolveAll: () => void
+    rejectAll: (error: Error) => void
+  } {
+    const attempts: string[] = []
+    const waiters: Array<{ resolve: () => void; reject: (error: Error) => void }> = []
+    const port: TripoDownloadPort = {
+      async requestDownload(localRef) {
+        attempts.push(localRef)
+        if (attempts.length === 1) {
+          await new Promise<void>((resolve, reject) => waiters.push({ resolve, reject }))
+        }
+      },
+    }
+    return {
+      port,
+      attempts,
+      resolveAll: () => {
+        for (const waiter of waiters.splice(0)) waiter.resolve()
+      },
+      rejectAll: (error) => {
+        for (const waiter of waiters.splice(0)) waiter.reject(error)
+      },
+    }
+  }
+
+  async function seedPublishingRecord(
+    localRef: string,
+    remoteTaskId: string,
+  ): Promise<{ clock: FakeClock; store: TripoTaskStore }> {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const base = baseRecord(localRef, remoteTaskId, clock)
+    await seed(store, localRef, remoteTaskId, clock, {
+      remoteStatus: 'success',
+      localStatus: 'pending_download',
+      capability: 'text_to_model',
+      model: 'v3.5-20261108',
+      outcomeKind: 'files',
+      publication: {
+        state: 'publishing',
+        targetDir: base.finalDir,
+        expected: [
+          {
+            role: 'model',
+            relativePath: 'model.glb',
+            bytes: 1,
+            sha256: 'a'.repeat(64),
+          },
+        ],
+      },
+    })
+    return { clock, store }
+  }
+
+  it('two concurrent getTask(refresh:true) calls on a publishing record invoke requestDownload once', async () => {
+    const localRef = 'publishing_refresh_pair'
+    const remoteTaskId = uuidFor(97)
+    const { clock, store } = await seedPublishingRecord(localRef, remoteTaskId)
+    const deferred = createRecoveryPort()
+    const harness = createHarness({
+      clock,
+      store,
+      downloadPort: deferred.port,
+      handler: () => {
+        throw new Error('publishing recovery must not GET a signed URL')
+      },
+    })
+    let first: Promise<TripoTaskView> | undefined
+    let second: Promise<TripoTaskView> | undefined
+    try {
+      first = harness.module.task(localRef, { refresh: true })
+      second = harness.module.task(localRef, { refresh: true })
+      await flushAsync()
+      expect(deferred.attempts).toEqual([localRef])
+      expect(harness.calls).toEqual([])
+      deferred.resolveAll()
+      const [view1, view2] = await Promise.all([first, second])
+      expect(view1.localStatus).toBe('pending_download')
+      expect(view2.localStatus).toBe('pending_download')
+      expect(deferred.attempts).toEqual([localRef])
+      expect(harness.calls).toEqual([])
+    } finally {
+      deferred.resolveAll()
+      await Promise.allSettled([first, second])
+      await harness.module.dispose()
+    }
+  })
+
+  it('two concurrent wait(ref) refresh segments on a publishing record invoke requestDownload once', async () => {
+    const localRef = 'publishing_wait_pair'
+    const remoteTaskId = uuidFor(98)
+    const { clock, store } = await seedPublishingRecord(localRef, remoteTaskId)
+    const deferred = createRecoveryPort()
+    const harness = createHarness({
+      clock,
+      store,
+      downloadPort: deferred.port,
+      handler: () => {
+        throw new Error('publishing wait recovery must not GET a signed URL')
+      },
+    })
+    let first: Promise<TripoTaskView> | undefined
+    let second: Promise<TripoTaskView> | undefined
+    try {
+      first = harness.module.wait(localRef)
+      second = harness.module.wait(localRef)
+      await flushAsync()
+      expect(deferred.attempts).toEqual([localRef])
+      expect(harness.calls).toEqual([])
+      deferred.resolveAll()
+      const [view1, view2] = await Promise.all([first, second])
+      expect(view1.localStatus).toBe('pending_download')
+      expect(view2.localStatus).toBe('pending_download')
+      expect(deferred.attempts).toEqual([localRef])
+      expect(harness.calls).toEqual([])
+    } finally {
+      deferred.resolveAll()
+      await Promise.allSettled([first, second])
+      await harness.module.dispose()
+    }
+  })
+
+  it('blocks background reconcile trigger during direct publishing recovery and allows one retry after finally release', async () => {
+    const localRef = 'publishing_background_guard'
+    const remoteTaskId = uuidFor(99)
+    const { clock, store } = await seedPublishingRecord(localRef, remoteTaskId)
+    const deferred = createRecoveryPort()
+    let getCalls = 0
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => {
+        getCalls += 1
+        throw new Error('publishing recovery must not GET a signed URL')
+      },
+      downloadPort: deferred.port,
+      clock,
+      random: () => 0.5,
+    })
+    let first: Promise<TripoTaskView> | undefined
+    let second: Promise<TripoTaskView> | undefined
+    try {
+      await reconciler.start()
+      first = reconciler.getTask(localRef, { refresh: true })
+      await flushAsync()
+      expect(deferred.attempts).toEqual([localRef])
+      // Background cycle must see the same guard and not enter requestDownload.
+      await clock.advanceNext()
+      expect(deferred.attempts).toEqual([localRef])
+      expect(getCalls).toBe(0)
+      deferred.rejectAll(new Error('injected publishing recovery failure'))
+      await expect(first).rejects.toThrow('injected publishing recovery failure')
+      expect(deferred.attempts).toEqual([localRef])
+
+      // The in-flight guard is released in finally; the next explicit refresh may re-arm once.
+      second = reconciler.getTask(localRef, { refresh: true })
+      await flushAsync()
+      expect(deferred.attempts).toEqual([localRef, localRef])
+      deferred.resolveAll()
+      await expect(second).resolves.toMatchObject({ ref: localRef })
+      expect(deferred.attempts).toEqual([localRef, localRef])
+      expect(getCalls).toBe(0)
+    } finally {
+      deferred.resolveAll()
+      await Promise.allSettled([first, second])
+      await reconciler.dispose()
+    }
   })
 })
