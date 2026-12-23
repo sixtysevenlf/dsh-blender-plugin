@@ -2,6 +2,7 @@
 // per-attempt timeout, bounded retry/backoff with Retry-After, unified
 // {code,status?,data} decoding and stable error normalization.
 import { TRIPO_BASE_URL } from './capabilities.generated.js'
+import { isFileToken } from './capabilities.js'
 import { TripoModuleError, redactTripoText } from './errors.js'
 import type { TripoJson, TripoRegion } from './types.js'
 
@@ -85,6 +86,16 @@ export interface TripoPutOptions {
   signal?: AbortSignal
   contentType?: string
   timeoutMs?: number
+}
+
+export interface TripoPresignedUploadOptions {
+  format: string
+  body: Blob | Uint8Array | ArrayBuffer
+  signal?: AbortSignal
+}
+
+export interface TripoPresignedUploadResult {
+  fileToken: string
 }
 
 interface AttemptResult {
@@ -506,9 +517,12 @@ export class TripoTransport {
       }
       return options.timeoutMs
     }
-    const timeoutClass =
-      options.timeoutClass ?? (options.safetyClass === 'token-upload' ? 'file' : 'request')
-    return timeoutClass === 'file' ? this.retry.fileTimeoutMs : this.retry.requestTimeoutMs
+    const fileUpload =
+      options.timeoutClass === 'file' ||
+      (options.timeoutClass === undefined &&
+        options.safetyClass === 'token-upload' &&
+        (options.path === '/files' || isFormData(options.body)))
+    return fileUpload ? this.retry.fileTimeoutMs : this.retry.requestTimeoutMs
   }
 
   private buildHeaders(options: TripoRequestOptions, body: unknown): Record<string, string> {
@@ -1012,20 +1026,79 @@ export class TripoTransport {
     }
   }
 
+  private async performPutAttempt(
+    url: string,
+    body: Blob | Uint8Array | ArrayBuffer,
+    opts: { contentType?: string; timeoutMs: number; signal?: AbortSignal },
+  ): Promise<AttemptResult> {
+    const controller = new AbortController()
+    let timedOut = false
+    let external = false
+    const externalSignal = opts.signal ?? this.signal
+    const onExternalAbort = () => {
+      external = true
+      controller.abort()
+    }
+    if (externalSignal?.aborted) {
+      external = true
+      controller.abort()
+    } else {
+      externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
+    }
+    const timer = setTimeout(() => {
+      if (!controller.signal.aborted) {
+        timedOut = true
+        controller.abort()
+      }
+    }, opts.timeoutMs)
+    try {
+      const headers = mergeHeaders(
+        { 'Content-Type': opts.contentType ?? 'application/octet-stream' },
+        undefined,
+        true,
+      )
+      const init: FetchInit = {
+        method: 'PUT',
+        headers,
+        body: body as unknown as FetchInit['body'],
+        signal: controller.signal,
+        redirect: 'manual',
+      }
+      const response = await this.fetchImpl(url, init)
+      const status = response.status
+      await response.text()
+      return { ok: true, status, headers: response.headers }
+    } catch (error) {
+      if (external) return { ok: false, failureKind: 'aborted', error }
+      return { ok: false, failureKind: timedOut ? 'timeout' : 'network', error }
+    } finally {
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
+    }
+  }
+
+  private assertPresignedUrl(url: unknown): string {
+    if (typeof url !== 'string' || url.length === 0 || url.length > 8192) {
+      throw invalidConfiguration('url', 'presigned upload URL is invalid')
+    }
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      throw invalidConfiguration('url', 'presigned upload URL is invalid')
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw invalidConfiguration('url', 'presigned upload URL must use http(s)')
+    }
+    return url
+  }
+
   /**
    * Uploads to a presigned storage URL without the Tripo Authorization header.
    * Retries only safe token-upload failures within the shared budget.
    */
   async putObject(url: string, body: Blob | Uint8Array | ArrayBuffer, opts: TripoPutOptions = {}): Promise<void> {
-    let parsedUrl: URL
-    try {
-      parsedUrl = new URL(url)
-    } catch {
-      throw invalidConfiguration('url', 'presigned upload URL is invalid')
-    }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      throw invalidConfiguration('url', 'presigned upload URL must use http(s)')
-    }
+    this.assertPresignedUrl(url)
     if (opts.timeoutMs !== undefined) {
       validatePositiveFinite('timeoutMs', opts.timeoutMs)
     }
@@ -1034,61 +1107,11 @@ export class TripoTransport {
     for (;;) {
       attempt += 1
       if ((opts.signal ?? this.signal)?.aborted) throw abortedError('token-upload')
-      const controller = new AbortController()
-      let timedOut = false
-      let external = false
-      const externalSignal = opts.signal ?? this.signal
-      const onExternalAbort = () => {
-        external = true
-        controller.abort()
-      }
-      if (externalSignal?.aborted) {
-        external = true
-        controller.abort()
-      } else {
-        externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
-      }
-      const timer = setTimeout(() => {
-        if (!controller.signal.aborted) {
-          timedOut = true
-          controller.abort()
-        }
-      }, timeoutMs)
-      const cleanup = () => {
-        clearTimeout(timer)
-        externalSignal?.removeEventListener('abort', onExternalAbort)
-      }
-      let result: AttemptResult
-      try {
-        const headers = mergeHeaders(
-          { 'Content-Type': opts.contentType ?? 'application/octet-stream' },
-          undefined,
-          true,
-        )
-        const init: FetchInit = {
-          method: 'PUT',
-          headers,
-          body: body as unknown as FetchInit['body'],
-          signal: controller.signal,
-          redirect: 'manual',
-        }
-        const response = await this.fetchImpl(url, init)
-        const status = response.status
-        await response.text()
-        result = { ok: true, status, headers: response.headers }
-      } catch (error) {
-        if (external) {
-          cleanup()
-          throw abortedError('token-upload')
-        }
-        result = {
-          ok: false,
-          failureKind: timedOut ? 'timeout' : 'network',
-          error,
-        }
-      } finally {
-        cleanup()
-      }
+      const result = await this.performPutAttempt(url, body, {
+        contentType: opts.contentType,
+        timeoutMs,
+        signal: opts.signal,
+      })
       if (result.ok) {
         const status = result.status ?? 0
         if (status >= 200 && status < 300) return
@@ -1114,12 +1137,13 @@ export class TripoTransport {
         }, 'token-upload')
         continue
       }
+      if (result.failureKind === 'aborted') throw abortedError('token-upload')
       const failure: Failure = {
         code: 'tripo_upstream_unavailable',
         retryable: true,
         autoRetry: true,
         retryAfterMs: null,
-        message: timedOut ? 'Presigned upload timed out' : 'Presigned upload failed',
+        message: result.failureKind === 'timeout' ? 'Presigned upload timed out' : 'Presigned upload failed',
         whitelist: {},
       }
       await this.throwOrRetry(
@@ -1128,6 +1152,159 @@ export class TripoTransport {
         { path: '/', safetyClass: 'token-upload', signal: opts.signal },
         'token-upload',
       )
+    }
+  }
+
+  /**
+   * Runs the D8 presign branch with one shared maxAttempts budget covering
+   * every presign + storage PUT cycle (including the first). Failed cycles'
+   * URLs/tokens live only in local variables and are never returned or logged.
+   */
+  async uploadPresigned(options: TripoPresignedUploadOptions): Promise<TripoPresignedUploadResult> {
+    if (
+      !isRecord(options) ||
+      typeof options.format !== 'string' ||
+      options.format.length === 0 ||
+      !(isBlob(options.body) || options.body instanceof Uint8Array || options.body instanceof ArrayBuffer)
+    ) {
+      throw invalidConfiguration('options', 'presigned upload requires format and file body')
+    }
+    const presignOptions: TripoRequestOptions = {
+      method: 'POST',
+      path: '/files/presign',
+      body: { format: options.format },
+      safetyClass: 'token-upload',
+      timeoutClass: 'request',
+      signal: options.signal,
+    }
+    let attempt = 0
+    for (;;) {
+      attempt += 1
+      if ((options.signal ?? this.signal)?.aborted) throw abortedError('token-upload')
+      const presignUrl = this.buildUrl('/files/presign')
+      const presignResult = await this.performAttempt(presignUrl, presignOptions, true)
+      let failure: Failure
+      let presignedUrl: string | undefined
+      let fileToken: string | undefined
+      if (presignResult.ok) {
+        const classified = this.classifyResponse(presignResult, 'token-upload')
+        if (classified.ok) {
+          const data = classified.data
+          if (
+            isRecord(data) &&
+            typeof data.presigned_url === 'string' &&
+            isFileToken(data.file_token)
+          ) {
+            try {
+              presignedUrl = this.assertPresignedUrl(data.presigned_url)
+              fileToken = data.file_token
+            } catch {
+              presignedUrl = undefined
+            }
+          }
+          if (!presignedUrl || !fileToken) {
+            failure = {
+              code: 'tripo_upstream_unavailable',
+              retryable: true,
+              autoRetry: true,
+              retryAfterMs: null,
+              httpStatus: presignResult.status,
+              requestId: classified.requestId,
+              message: 'Tripo presign response is malformed',
+              whitelist: {},
+            }
+          }
+        } else {
+          failure = classified.failure
+        }
+      } else if (presignResult.failureKind === 'aborted') {
+        throw abortedError('token-upload')
+      } else {
+        failure = {
+          code: 'tripo_upstream_unavailable',
+          retryable: true,
+          autoRetry: true,
+          retryAfterMs: null,
+          message: presignResult.failureKind === 'timeout' ? 'Tripo presign request timed out' : 'Tripo presign request failed',
+          whitelist: {},
+        }
+      }
+      if (!presignedUrl || !fileToken) {
+        await this.throwOrRetry(failure!, attempt, presignOptions, 'token-upload')
+        continue
+      }
+      const putResult = await this.performPutAttempt(presignedUrl, options.body, {
+        contentType: 'application/octet-stream',
+        timeoutMs: this.retry.fileTimeoutMs,
+        signal: options.signal,
+      })
+      if (putResult.ok && (putResult.status ?? 0) >= 200 && (putResult.status ?? 0) < 300) {
+        return { fileToken }
+      }
+      let putFailure: Failure
+      if (putResult.ok) {
+        const status = putResult.status ?? 0
+        const retryAfterMs =
+          status === 429 || status === 503
+            ? parseRetryAfterHeader(headerValue(putResult.headers, 'retry-after'), this.nowImpl)
+            : null
+        if (status === 403 || status === 404 || status === 410) {
+          putFailure = {
+            code: 'tripo_upstream_unavailable',
+            retryable: true,
+            autoRetry: true,
+            retryAfterMs,
+            httpStatus: status,
+            message: 'Presigned upload URL expired',
+            whitelist: {},
+          }
+        } else if (status === 429) {
+          putFailure = {
+            code: 'tripo_rate_limited',
+            retryable: true,
+            autoRetry: true,
+            retryAfterMs,
+            httpStatus: status,
+            message: 'Presigned upload rate limited',
+            whitelist: {},
+          }
+        } else if (status >= 500 || status === 503) {
+          putFailure = {
+            code: 'tripo_upstream_unavailable',
+            retryable: true,
+            autoRetry: true,
+            retryAfterMs,
+            httpStatus: status,
+            message: 'Presigned upload service unavailable',
+            whitelist: {},
+          }
+        } else {
+          putFailure = {
+            code: 'tripo_invalid_request',
+            retryable: false,
+            autoRetry: false,
+            retryAfterMs,
+            httpStatus: status,
+            message: `Presigned upload failed with HTTP ${status}`,
+            whitelist: {},
+          }
+        }
+      } else if (putResult.failureKind === 'aborted') {
+        throw abortedError('token-upload')
+      } else {
+        putFailure = {
+          code: 'tripo_upstream_unavailable',
+          retryable: true,
+          autoRetry: true,
+          retryAfterMs: null,
+          message:
+            putResult.failureKind === 'timeout'
+              ? 'Presigned upload timed out'
+              : 'Presigned upload failed',
+          whitelist: {},
+        }
+      }
+      await this.throwOrRetry(putFailure, attempt, presignOptions, 'token-upload')
     }
   }
 }
