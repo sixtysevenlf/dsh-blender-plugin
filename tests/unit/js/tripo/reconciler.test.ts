@@ -1165,7 +1165,7 @@ describe('Tripo delivery retry, restart and explicit refresh recovery', () => {
 })
 
 describe('Tripo wait timeout contract', () => {
-  it('rejects non-positive, non-integer, non-finite and non-number timeouts locally with zero network calls', async () => {
+  it('rejects non-positive, non-finite and non-number timeouts locally with zero network calls', async () => {
     const clock = new FakeClock(0)
     const store = createTripoTaskStore(home)
     await seed(store, 'wait_contract', uuidFor(90), clock, {
@@ -1186,7 +1186,6 @@ describe('Tripo wait timeout contract', () => {
       Number.NaN,
       Number.POSITIVE_INFINITY,
       Number.NEGATIVE_INFINITY,
-      1.5,
       '100',
       null,
       {},
@@ -1207,25 +1206,28 @@ describe('Tripo wait timeout contract', () => {
     await module.dispose()
   })
 
-  it('still accepts positive integer timeout and default timeout', async () => {
-    const clock = new FakeClock(0)
-    const store = createTripoTaskStore(home)
-    await seed(store, 'wait_positive', uuidFor(91), clock, {
-      remoteStatus: 'running',
-      localStatus: null,
-    })
-    const { module, calls } = createHarness({
-      clock,
-      store,
-      handler: () => ({ task_id: uuidFor(91), status: 'running', progress: 10 }),
-    })
-    const waitPromise = module.wait('wait_positive', 123)
-    await flushAsync()
-    expect(calls).toHaveLength(1)
-    await clock.advance(123)
-    const view = await waitPromise
-    expect(view.ref).toBe('wait_positive')
-    expect(view.remoteStatus).toBe('running')
-    await module.dispose()
+  it('still accepts positive integer, positive fractional and default timeouts', async () => {
+    for (const timeout of [123, 0.5, 1.5]) {
+      const clock = new FakeClock(0)
+      const store = createTripoTaskStore(home)
+      await seed(store, 'wait_positive', uuidFor(91), clock, {
+        remoteStatus: 'running',
+        localStatus: null,
+      })
+      const { module, calls } = createHarness({
+        clock,
+        store,
+        handler: () => ({ task_id: uuidFor(91), status: 'running', progress: 10 }),
+      })
+      const waitPromise = module.wait('wait_positive', timeout)
+      await flushAsync()
+      expect(calls).toHaveLength(1)
+      expect(clock.scheduledDelays).toContain(timeout)
+      await clock.advance(timeout)
+      const view = await waitPromise
+      expect(view.ref).toBe('wait_positive')
+      expect(view.remoteStatus).toBe('running')
+      await module.dispose()
+    }
   })
 })
