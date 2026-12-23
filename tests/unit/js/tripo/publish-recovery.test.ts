@@ -19,33 +19,21 @@ import {
   recoverTripoPublications,
   verifyExpectedFiles,
 } from '../../../../runtime/tripo/download.js'
-import type {
-  TripoDownloaderOptions,
-} from '../../../../runtime/tripo/download.js'
-import {
-  createTripoTaskStore,
-} from '../../../../runtime/tripo/store.js'
+import type { TripoDownloaderOptions } from '../../../../runtime/tripo/download.js'
+import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type {
   TripoTaskPublicationExpected,
   TripoTaskRecord,
   TripoTaskStore,
 } from '../../../../runtime/tripo/store.js'
-import type {
-  TripoClock,
-} from '../../../../runtime/tripo/reconciler.js'
-import type {
-  TripoSubmitClientBundle,
-} from '../../../../runtime/tripo/tasks.js'
-import type {
-  TripoRequestOptions,
-} from '../../../../runtime/tripo/transport.js'
+import { createTripoReconciler } from '../../../../runtime/tripo/reconciler.js'
+import type { TripoClock } from '../../../../runtime/tripo/reconciler.js'
+import type { TripoSubmitClientBundle } from '../../../../runtime/tripo/tasks.js'
+import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
 
 const KEY = 'tsk_live_publish_test_secret_123456'
 const SOURCE_ID = '123e4567-e89b-42d3-a456-426614174000'
-const FIXTURE_PATH = path.resolve(
-  process.cwd(),
-  'tests/fixtures/tripo/responses/rig_model.json',
-)
+const FIXTURE_PATH = path.resolve(process.cwd(), 'tests/fixtures/tripo/responses/rig_model.json')
 
 interface Fixture {
   code: number
@@ -134,10 +122,7 @@ function createFakeFetch(contents: Map<string, Buffer>): {
   return { fetchImpl, calls }
 }
 
-function makeRecord(
-  localRef: string,
-  overrides: Partial<TripoTaskRecord> = {},
-): TripoTaskRecord {
+function makeRecord(localRef: string, overrides: Partial<TripoTaskRecord> = {}): TripoTaskRecord {
   const iso = '2026-12-23T00:00:00.000Z'
   return {
     schemaVersion: 1,
@@ -262,9 +247,7 @@ afterEach(() => {
 describe('Tripo publication crash recovery after rename + stored-record write failure', () => {
   it('leaves publishing with complete final files after stored write fails and restart records stored without GET/rename/download', async () => {
     const fixture = loadRigFixture()
-    const modelUrl = String(
-      (fixture.data.output as Record<string, unknown>).model_url,
-    )
+    const modelUrl = String((fixture.data.output as Record<string, unknown>).model_url)
     const modelBytes = Buffer.from('published-model-bytes-before-record-failure')
     const fetchMock = createFakeFetch(new Map([[modelUrl, modelBytes]]))
     const realStore = createTripoTaskStore(home)
@@ -478,14 +461,15 @@ describe('Tripo publishing recovery without network', () => {
     expect(fs.readFileSync(path.join(base.finalDir, 'foreign.bin'), 'utf8')).toBe(
       'foreign-data-stays',
     )
-    expect(listFilesRecursive(base.finalDir)).toEqual([
-      path.join(base.finalDir, 'foreign.bin'),
-    ])
+    expect(listFilesRecursive(base.finalDir)).toEqual([path.join(base.finalDir, 'foreign.bin')])
     expect(verifyExpectedFiles(newTarget, expected)).toBe(true)
     expect(fs.existsSync(base.stagingDir)).toBe(false)
-    expect(fs.readdirSync(workspace).filter((name) => name.startsWith('tripo-')).sort()).toEqual(
-      [path.basename(base.finalDir), path.basename(newTarget)].sort(),
-    )
+    expect(
+      fs
+        .readdirSync(workspace)
+        .filter((name) => name.startsWith('tripo-'))
+        .sort(),
+    ).toEqual([path.basename(base.finalDir), path.basename(newTarget)].sort())
   })
 
   it('keeps download_failed when staging is corrupt on recovery, then retry refreshes URL and redownloads', async () => {
@@ -529,9 +513,7 @@ describe('Tripo publishing recovery without network', () => {
 
     // Retry refreshes the target task URL and redownloads fresh content.
     const fixture = loadRigFixture()
-    const freshUrl = String(
-      (fixture.data.output as Record<string, unknown>).model_url,
-    )
+    const freshUrl = String((fixture.data.output as Record<string, unknown>).model_url)
     const freshBytes = Buffer.from('fresh-redownloaded-content')
     const fetchMock = createFakeFetch(new Map([[freshUrl, freshBytes]]))
     const retryCalls: TripoRequestOptions[] = []
@@ -589,5 +571,127 @@ describe('Tripo publishing recovery without network', () => {
     expect(stored?.localStatus).toBe('stored')
     expect(stored?.publication?.state).toBe('stored')
     expect(verifyExpectedFiles(base.finalDir, expected)).toBe(true)
+  })
+})
+
+describe('Tripo real downloader single-flight during explicit refresh', () => {
+  it('does not start a second real download or touch staging twice while the first artifact fetch is pending', async () => {
+    const fixture = loadRigFixture()
+    const modelUrl = String((fixture.data.output as Record<string, unknown>).model_url)
+    const modelBytes = Buffer.from('single-flight-real-downloader-bytes')
+    const store = createTripoTaskStore(home)
+    const localRef = 'real_inflight_singleflight'
+    const record = makeRecord(localRef, {
+      capability: 'rig_model',
+      model: 'v1.0-20240301',
+      outcomeKind: 'files-and-data',
+      publication: null,
+      localStatus: 'pending_download',
+    })
+    await store.write(record)
+    const fetchCalls: string[] = []
+    const releases: Array<() => void> = []
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      fetchCalls.push(url)
+      await new Promise<void>((resolve) => releases.push(resolve))
+      return new Response(new Uint8Array(modelBytes), { status: 200 })
+    }) as typeof fetch
+    const transportCalls: TripoRequestOptions[] = []
+    const client: TripoModuleRequestClient = {
+      async requestJson<T = unknown>(requestOptions: TripoRequestOptions): Promise<T> {
+        transportCalls.push(requestOptions)
+        return { ...(fixture.data as Record<string, unknown>), task_id: SOURCE_ID } as unknown as T
+      },
+    }
+    const getClient = async (): Promise<TripoSubmitClientBundle> => ({
+      client,
+      apiKey: KEY,
+      files: dummyFiles(),
+    })
+    const downloader = createTripoDownloader({
+      store,
+      getClient,
+      fetch: fetchImpl,
+      now: () => 1_700_000_000_000,
+    })
+    let requestDownloadCalls = 0
+    const port = {
+      async requestDownload(localRefArg: string): Promise<void> {
+        requestDownloadCalls += 1
+        return downloader.requestDownload(localRefArg)
+      },
+    }
+    const timers: Array<{ id: number; due: number; handler: () => void }> = []
+    let nextTimerId = 1
+    const clock: TripoClock = {
+      now: () => 1_700_000_000_000,
+      setTimeout(handler, timeoutMs) {
+        const id = nextTimerId
+        nextTimerId += 1
+        timers.push({ id, due: 1_700_000_000_000 + timeoutMs, handler })
+        return id
+      },
+      clearTimeout(handle) {
+        const index = timers.findIndex((timer) => timer.id === handle)
+        if (index >= 0) timers.splice(index, 1)
+      },
+    }
+    const flushTicks = async (): Promise<void> => {
+      for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve))
+    }
+    const reconciler = createTripoReconciler({
+      store,
+      getClient,
+      downloadPort: port,
+      clock,
+      random: () => 0.5,
+    })
+    let refreshing: Promise<unknown> | undefined
+    try {
+      await reconciler.start()
+      const timer = timers.splice(0, 1)[0]
+      expect(timer).toBeTruthy()
+      timer!.handler()
+      await flushTicks()
+      expect(requestDownloadCalls).toBe(1)
+      expect(fetchCalls).toEqual([modelUrl])
+      expect(transportCalls).toHaveLength(1)
+      expect(transportCalls[0]).toMatchObject({ method: 'GET', safetyClass: 'safe-read' })
+
+      refreshing = reconciler.getTask(localRef, { refresh: true })
+      await flushTicks()
+      expect(requestDownloadCalls).toBe(1)
+      expect(fetchCalls).toEqual([modelUrl])
+      expect(transportCalls).toHaveLength(2)
+      expect(transportCalls.every((call) => call.method === 'GET')).toBe(true)
+      const during = (await refreshing) as { localStatus?: string; result?: unknown }
+      expect(during.localStatus).toBe('pending_download')
+      expect(during.result).toBeUndefined()
+
+      for (const release of releases.splice(0)) release()
+      for (let i = 0; i < 30; i += 1) {
+        const latest = await store.read(localRef)
+        if (latest?.localStatus === 'stored') break
+        await flushTicks()
+      }
+      const stored = await store.read(localRef)
+      expect(stored?.localStatus).toBe('stored')
+      expect(stored?.publication?.state).toBe('stored')
+      expect(
+        verifyExpectedFiles(stored!.publication!.targetDir, stored!.publication!.expected),
+      ).toBe(true)
+      expect(requestDownloadCalls).toBe(1)
+      expect(fetchCalls).toEqual([modelUrl])
+      expect(transportCalls.every((call) => call.method === 'GET')).toBe(true)
+      const workspaceDirs = fs.readdirSync(workspace).filter((name) => name.startsWith('tripo-'))
+      expect(workspaceDirs).toEqual([path.basename(stored!.publication!.targetDir)])
+      const stagingParent = path.join(workspace, '.tripo-staging')
+      expect(fs.existsSync(stagingParent) ? fs.readdirSync(stagingParent) : []).toEqual([])
+    } finally {
+      for (const release of releases.splice(0)) release()
+      refreshing?.catch(() => undefined)
+      await reconciler.dispose()
+    }
   })
 })

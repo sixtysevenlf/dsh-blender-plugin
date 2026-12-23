@@ -1231,3 +1231,132 @@ describe('Tripo wait timeout contract', () => {
     }
   })
 })
+
+describe('Tripo explicit refresh in-flight download single-flight', () => {
+  const REFRESH_TASK_OUTPUT = {
+    model_url: 'https://cdn.tripo3d.ai/output/fresh.glb',
+    rendered_image_url: 'https://cdn.tripo3d.ai/output/fresh.png',
+  }
+
+  function createDeferredPort(): {
+    port: TripoDownloadPort
+    attempts: string[]
+    releaseAll: () => void
+  } {
+    const attempts: string[] = []
+    const releases: Array<() => void> = []
+    const port: TripoDownloadPort = {
+      async requestDownload(localRef) {
+        attempts.push(localRef)
+        if (attempts.length === 1) {
+          await new Promise<void>((resolve) => releases.push(resolve))
+        }
+      },
+    }
+    return {
+      port,
+      attempts,
+      releaseAll: () => {
+        for (const release of releases.splice(0)) release()
+      },
+    }
+  }
+
+  it('getTask(refresh:true) on an in-flight pending_download keeps the latch and never re-enters requestDownload', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const remoteTaskId = uuidFor(95)
+    await seed(store, 'inflight_refresh', remoteTaskId, clock, {
+      remoteStatus: 'success',
+      localStatus: 'pending_download',
+      capability: 'text_to_model',
+      model: 'v3.5-20261108',
+      outcomeKind: 'files',
+    })
+    const deferred = createDeferredPort()
+    const harness = createHarness({
+      clock,
+      store,
+      downloadPort: deferred.port,
+      handler: () => ({
+        task_id: remoteTaskId,
+        status: 'success',
+        progress: 100,
+        output: REFRESH_TASK_OUTPUT,
+      }),
+    })
+    await harness.module.start()
+    await clock.advanceNext()
+    expect(deferred.attempts).toEqual(['inflight_refresh'])
+    expect(harness.calls).toHaveLength(0)
+    let refreshing: Promise<TripoTaskView> | undefined
+    try {
+      refreshing = harness.module.task('inflight_refresh', { refresh: true })
+      await flushAsync()
+      expect(deferred.attempts).toEqual(['inflight_refresh'])
+      expect(harness.calls).toHaveLength(1)
+      expect(harness.calls[0]?.options).toMatchObject({ method: 'GET', safetyClass: 'safe-read' })
+      const view = await refreshing
+      expect(view.ref).toBe('inflight_refresh')
+      expect(view.localStatus).toBe('pending_download')
+      expect(view.result).toBeUndefined()
+      expect(harness.calls.every((call) => call.options.method === 'GET')).toBe(true)
+    } finally {
+      deferred.releaseAll()
+      await Promise.race([
+        refreshing?.catch(() => undefined) ?? Promise.resolve(),
+        new Promise((resolve) => setTimeout(resolve, 20)),
+      ])
+      await harness.module.dispose()
+    }
+    expect(deferred.attempts).toEqual(['inflight_refresh'])
+  })
+
+  it('wait explicit refresh on an in-flight pending_download keeps the latch and returns the current view', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const remoteTaskId = uuidFor(96)
+    await seed(store, 'inflight_wait', remoteTaskId, clock, {
+      remoteStatus: 'success',
+      localStatus: 'pending_download',
+      capability: 'text_to_model',
+      model: 'v3.5-20261108',
+      outcomeKind: 'files',
+    })
+    const deferred = createDeferredPort()
+    const harness = createHarness({
+      clock,
+      store,
+      downloadPort: deferred.port,
+      handler: () => ({
+        task_id: remoteTaskId,
+        status: 'success',
+        progress: 100,
+        output: REFRESH_TASK_OUTPUT,
+      }),
+    })
+    await harness.module.start()
+    await clock.advanceNext()
+    expect(deferred.attempts).toEqual(['inflight_wait'])
+    let waiting: Promise<TripoTaskView> | undefined
+    try {
+      waiting = harness.module.wait('inflight_wait', 1.5)
+      await flushAsync()
+      expect(deferred.attempts).toEqual(['inflight_wait'])
+      expect(harness.calls).toHaveLength(1)
+      const view = await waiting
+      expect(view.ref).toBe('inflight_wait')
+      expect(view.localStatus).toBe('pending_download')
+      expect(deferred.attempts).toEqual(['inflight_wait'])
+      expect(harness.calls.every((call) => call.options.method === 'GET')).toBe(true)
+    } finally {
+      deferred.releaseAll()
+      await Promise.race([
+        waiting?.catch(() => undefined) ?? Promise.resolve(),
+        new Promise((resolve) => setTimeout(resolve, 20)),
+      ])
+      await harness.module.dispose()
+    }
+    expect(deferred.attempts).toEqual(['inflight_wait'])
+  })
+})
