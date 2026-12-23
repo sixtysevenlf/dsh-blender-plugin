@@ -219,6 +219,7 @@ export class TripoReconciler {
   private wakeAfterCycle = false
   private step = 0
   private readonly downloadRequested = new Set<string>()
+  private readonly downloadInFlight = new Set<string>()
   private readonly unknownSince = new Map<string, number>()
   private readonly inflightControllers = new Set<AbortController>()
   private readonly waiters = new Map<string, Set<Waiter>>()
@@ -419,6 +420,9 @@ export class TripoReconciler {
   ): Promise<TripoTaskView> {
     let current = record
     if (current.publication?.state === 'publishing') {
+      if (this.downloadInFlight.has(current.localRef)) {
+        return taskRecordToView((await this.store.read(current.localRef)) ?? current)
+      }
       // Local publication recovery never needs a task GET or redownload when the
       // final files are already complete. Clear any stale in-process latch so
       // the recovery can run after a stored-record write failure.
@@ -535,6 +539,11 @@ export class TripoReconciler {
     if (typeof raw.cost_amount === 'string') next.costAmount = raw.cost_amount
     if (typeof raw.currency === 'string') next.currency = raw.currency
 
+    const rearmDownloadFailed =
+      normalized === 'success' &&
+      explicitReset &&
+      record.localStatus === 'download_failed' &&
+      hasFileOutcome(record.capability)
     if (normalized === 'success') {
       delete next.error
       delete next.pollPausedReason
@@ -548,11 +557,7 @@ export class TripoReconciler {
           next.localStatus = 'pending_download'
         }
       }
-      if (
-        explicitReset &&
-        record.localStatus === 'download_failed' &&
-        hasFileOutcome(record.capability)
-      ) {
+      if (rearmDownloadFailed) {
         next.localStatus = 'pending_download'
       }
     } else if (normalized === 'failed') {
@@ -594,7 +599,9 @@ export class TripoReconciler {
 
     const persisted = await this.persistRecord(next)
     if (triggerDownload && normalized === 'success' && hasFileOutcome(record.capability)) {
-      if (explicitReset) this.downloadRequested.delete(record.localRef)
+      if (rearmDownloadFailed && !this.downloadInFlight.has(record.localRef)) {
+        this.downloadRequested.delete(record.localRef)
+      }
       await this.triggerDownload(persisted)
     }
     return persisted
@@ -610,6 +617,7 @@ export class TripoReconciler {
       return
     }
     this.downloadRequested.add(record.localRef)
+    this.downloadInFlight.add(record.localRef)
     try {
       await this.downloadPort.requestDownload(record.localRef)
     } catch {
@@ -635,6 +643,8 @@ export class TripoReconciler {
         updatedAt: isoTime(this.clock.now()),
       }
       await this.persistRecord(next)
+    } finally {
+      this.downloadInFlight.delete(record.localRef)
     }
   }
 
