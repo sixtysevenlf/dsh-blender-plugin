@@ -56,13 +56,7 @@ export interface TripoTransportOptions {
   retry?: TripoRetryConfig
 }
 
-export type TripoRequestBody =
-  | TripoJson
-  | FormData
-  | Blob
-  | Uint8Array
-  | URLSearchParams
-  | string
+export type TripoRequestBody = TripoJson | FormData | Blob | Uint8Array | URLSearchParams | string
 
 export interface TripoRequestOptions {
   method?: 'GET' | 'POST'
@@ -122,6 +116,9 @@ interface Failure {
   explicitUnaccepted429?: boolean
   billableUncertain?: boolean
 }
+
+type ClassifiedResponse =
+  { ok: true; data: unknown; requestId?: string } | { ok: false; failure: Failure }
 
 const SUCCESSFUL_429_CODES = new Set([1007, 2000])
 const RETIRED_MODEL_CODE = 2015
@@ -274,7 +271,11 @@ function extractWhitelist(
     if (typeof source.suggestion === 'string' && out.suggestion === undefined) {
       out.suggestion = source.suggestion
     }
-    if (typeof source.progress === 'number' && Number.isFinite(source.progress) && out.progress === undefined) {
+    if (
+      typeof source.progress === 'number' &&
+      Number.isFinite(source.progress) &&
+      out.progress === undefined
+    ) {
       out.progress = source.progress
     }
     if (
@@ -297,6 +298,26 @@ function extractWhitelist(
   return out
 }
 
+function streamRequestFailure(safetyClass: TripoSafetyClass, timedOut: boolean): Failure {
+  const billable = safetyClass === 'billable-submit'
+  return {
+    code: billable ? 'tripo_submission_uncertain' : 'tripo_upstream_unavailable',
+    retryable: !billable,
+    autoRetry: !billable,
+    retryAfterMs: null,
+    message: timedOut ? 'Tripo request timed out' : 'Tripo request failed',
+    whitelist: {},
+    billableUncertain: billable,
+  }
+}
+
+interface StreamAttemptContext {
+  init: FetchInit
+  cleanup: () => void
+  wasTimedOut: () => boolean
+  wasExternal: () => boolean
+}
+
 function normalizeUpstreamCode(value: unknown): string | number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'string' && value.trim().length > 0) {
@@ -310,57 +331,29 @@ function isSuccessCode(code: string | number | undefined): boolean {
   return code === 0 || code === '0'
 }
 
-function classifyBusinessError(input: {
-  httpStatus: number
-  upstreamCode?: string | number
-  message: string
-  requestId?: string
-  suggestion?: string
-  whitelist: Record<string, TripoJson>
-  rawRemoteStatus?: string
-  retryAfterMs: number | null
-  safetyClass: TripoSafetyClass
-}): Failure {
-  const {
-    httpStatus,
-    upstreamCode,
-    message,
-    requestId,
-    suggestion,
-    whitelist,
-    rawRemoteStatus,
-    retryAfterMs,
-    safetyClass,
-  } = input
-  const base = {
-    requestId,
-    suggestion,
-    whitelist,
-    rawRemoteStatus,
-    retryAfterMs,
-    httpStatus,
-    upstreamCode,
-    message: message || 'Tripo request failed',
+type BusinessErrorBase = Omit<Failure, 'code' | 'retryable' | 'autoRetry'>
+
+function classifyRateLimitedBusinessError(
+  base: BusinessErrorBase,
+  isBillable: boolean,
+  explicitUnaccepted: boolean,
+): Failure {
+  return {
+    ...base,
+    code: 'tripo_rate_limited',
+    retryable: true,
+    autoRetry: !isBillable || explicitUnaccepted,
+    explicitUnaccepted429: explicitUnaccepted,
   }
-  const codeNumber = typeof upstreamCode === 'number' ? upstreamCode : undefined
-  const rateLimited =
-    httpStatus === 429 || (upstreamCode !== undefined && SUCCESSFUL_429_CODES.has(Number(upstreamCode)))
-  if (rateLimited) {
-    const explicitUnaccepted =
-      codeNumber !== undefined
-        ? SUCCESSFUL_429_CODES.has(codeNumber)
-        : upstreamCode !== undefined && SUCCESSFUL_429_CODES.has(Number(upstreamCode))
-    const isBillable = safetyClass === 'billable-submit'
-    return {
-      ...base,
-      code: 'tripo_rate_limited',
-      retryable: true,
-      autoRetry: !isBillable || explicitUnaccepted,
-      explicitUnaccepted429: explicitUnaccepted,
-    }
-  }
+}
+
+function classifyTransientBusinessError(
+  base: BusinessErrorBase,
+  httpStatus: number,
+  codeNumber: number | undefined,
+  isBillable: boolean,
+): Failure | undefined {
   if (httpStatus === 408 || httpStatus === 425) {
-    const isBillable = safetyClass === 'billable-submit'
     return {
       ...base,
       code: isBillable ? 'tripo_submission_uncertain' : 'tripo_upstream_unavailable',
@@ -369,13 +362,7 @@ function classifyBusinessError(input: {
       billableUncertain: isBillable,
     }
   }
-  if (
-    httpStatus >= 500 ||
-    codeNumber === 1000 ||
-    codeNumber === 1001 ||
-    codeNumber === 1008
-  ) {
-    const isBillable = safetyClass === 'billable-submit'
+  if (httpStatus >= 500 || codeNumber === 1000 || codeNumber === 1001 || codeNumber === 1008) {
     if (isBillable) {
       return {
         ...base,
@@ -392,29 +379,15 @@ function classifyBusinessError(input: {
       autoRetry: true,
     }
   }
-  if (upstreamCode === 2 || upstreamCode === 1002 || httpStatus === 401) {
-    return { ...base, code: 'tripo_auth_invalid', retryable: false, autoRetry: false }
-  }
-  if (upstreamCode === 2010 || (httpStatus === 403 && /insufficient balance/i.test(message))) {
-    return { ...base, code: 'tripo_insufficient_balance', retryable: false, autoRetry: false }
-  }
-  if (httpStatus === 403) {
-    return { ...base, code: 'tripo_auth_invalid', retryable: false, autoRetry: false }
-  }
-  if (upstreamCode === EXPIRED_OUTPUT_CODE) {
-    return { ...base, code: 'tripo_output_expired', retryable: false, autoRetry: false }
-  }
-  if (upstreamCode === RETIRED_MODEL_CODE) {
-    return { ...base, code: 'tripo_model_unsupported', retryable: false, autoRetry: false }
-  }
-  if (
-    upstreamCode === 4001 ||
-    httpStatus === 400 ||
-    httpStatus === 404 ||
-    httpStatus === 409 ||
-    httpStatus === 422 ||
-    (httpStatus >= 400 && httpStatus < 500)
-  ) {
+  return undefined
+}
+
+function classifyClientOrRedirectBusinessError(
+  base: BusinessErrorBase,
+  httpStatus: number,
+  upstreamCode: string | number | undefined,
+): Failure | undefined {
+  if (upstreamCode === 4001 || (httpStatus >= 400 && httpStatus <= 499)) {
     const notFound =
       upstreamCode === 2001 ||
       TASK_NOT_FOUND_CODES.has(Number(upstreamCode)) ||
@@ -434,6 +407,62 @@ function classifyBusinessError(input: {
       autoRetry: false,
     }
   }
+  return undefined
+}
+
+function classifyBusinessError(input: {
+  httpStatus: number
+  upstreamCode?: string | number
+  message: string
+  requestId?: string
+  suggestion?: string
+  whitelist: Record<string, TripoJson>
+  rawRemoteStatus?: string
+  retryAfterMs: number | null
+  safetyClass: TripoSafetyClass
+}): Failure {
+  const { httpStatus, upstreamCode, message, safetyClass } = input
+  const base: BusinessErrorBase = {
+    requestId: input.requestId,
+    suggestion: input.suggestion,
+    whitelist: input.whitelist,
+    rawRemoteStatus: input.rawRemoteStatus,
+    retryAfterMs: input.retryAfterMs,
+    httpStatus,
+    upstreamCode,
+    message: message || 'Tripo request failed',
+  }
+  const codeNumber = typeof upstreamCode === 'number' ? upstreamCode : undefined
+  const isBillable = safetyClass === 'billable-submit'
+  const rateLimited =
+    httpStatus === 429 ||
+    (upstreamCode !== undefined && SUCCESSFUL_429_CODES.has(Number(upstreamCode)))
+  if (rateLimited) {
+    const explicitUnaccepted =
+      codeNumber !== undefined
+        ? SUCCESSFUL_429_CODES.has(codeNumber)
+        : upstreamCode !== undefined && SUCCESSFUL_429_CODES.has(Number(upstreamCode))
+    return classifyRateLimitedBusinessError(base, isBillable, explicitUnaccepted)
+  }
+  const transient = classifyTransientBusinessError(base, httpStatus, codeNumber, isBillable)
+  if (transient) return transient
+  if (upstreamCode === 2 || upstreamCode === 1002 || httpStatus === 401) {
+    return { ...base, code: 'tripo_auth_invalid', retryable: false, autoRetry: false }
+  }
+  if (upstreamCode === 2010 || (httpStatus === 403 && /insufficient balance/i.test(message))) {
+    return { ...base, code: 'tripo_insufficient_balance', retryable: false, autoRetry: false }
+  }
+  if (httpStatus === 403) {
+    return { ...base, code: 'tripo_auth_invalid', retryable: false, autoRetry: false }
+  }
+  if (upstreamCode === EXPIRED_OUTPUT_CODE) {
+    return { ...base, code: 'tripo_output_expired', retryable: false, autoRetry: false }
+  }
+  if (upstreamCode === RETIRED_MODEL_CODE) {
+    return { ...base, code: 'tripo_model_unsupported', retryable: false, autoRetry: false }
+  }
+  const clientOrRedirect = classifyClientOrRedirectBusinessError(base, httpStatus, upstreamCode)
+  if (clientOrRedirect) return clientOrRedirect
   // A non-zero business code on a 2xx response: definite rejection, never
   // guessed as a local business code; upstreamCode is preserved.
   return { ...base, code: 'tripo_invalid_request', retryable: false, autoRetry: false }
@@ -565,7 +594,12 @@ export class TripoTransport {
     options: TripoRequestOptions,
     url: string,
     headers: Record<string, string>,
-  ): { init: FetchInit; cleanup: () => void; didTimeout: () => boolean; externalAborted: () => boolean } {
+  ): {
+    init: FetchInit
+    cleanup: () => void
+    didTimeout: () => boolean
+    externalAborted: () => boolean
+  } {
     const controller = new AbortController()
     let timedOut = false
     let external = false
@@ -689,8 +723,7 @@ export class TripoTransport {
     }
     const backoff = this.computeBackoff(attempt)
     const retryAfter = failure.retryAfterMs
-    const delay =
-      retryAfter !== null && retryAfter > 0 ? Math.max(backoff, retryAfter) : backoff
+    const delay = retryAfter !== null && retryAfter > 0 ? Math.max(backoff, retryAfter) : backoff
     const externalSignal = options.signal ?? this.signal
     if (externalSignal?.aborted) throw abortedError(safetyClass)
     try {
@@ -764,14 +797,95 @@ export class TripoTransport {
     }
   }
 
+  private retryAfterHeaderFor(status: number, headers: AttemptResult['headers']): number | null {
+    return status === 429 || status === 503
+      ? parseRetryAfterHeader(headerValue(headers, 'retry-after'), this.nowImpl)
+      : null
+  }
+
+  private classifyParsedEnvelope(
+    parsed: Record<string, unknown>,
+    status: number,
+    headerRequestId: string | undefined,
+    headers: AttemptResult['headers'],
+    safetyClass: TripoSafetyClass,
+  ): ClassifiedResponse {
+    const code = normalizeUpstreamCode(parsed.code)
+    const statusField = typeof parsed.status === 'string' ? parsed.status : undefined
+    const bodyRequestId = typeof parsed.request_id === 'string' ? parsed.request_id : undefined
+    const requestId = bodyRequestId ?? headerRequestId
+    const data = parsed.data
+    const message =
+      typeof parsed.message === 'string'
+        ? parsed.message
+        : typeof parsed.msg === 'string'
+          ? parsed.msg
+          : `HTTP ${status}`
+    const suggestion = typeof parsed.suggestion === 'string' ? parsed.suggestion : undefined
+    const whitelist = extractWhitelist(parsed, data)
+    const rawRemoteStatus =
+      isRecord(data) && typeof data.status === 'string' ? data.status : undefined
+    const isHttpSuccess = status >= 200 && status < 300
+    if (
+      isHttpSuccess &&
+      isSuccessCode(code) &&
+      statusField !== 'error' &&
+      Object.prototype.hasOwnProperty.call(parsed, 'data')
+    ) {
+      return { ok: true, data, requestId }
+    }
+    if (isHttpSuccess && isSuccessCode(code) && statusField !== 'error') {
+      return { ok: false, failure: this.classifyMalformed(safetyClass, status, requestId) }
+    }
+    const retryAfterMs = this.retryAfterHeaderFor(status, headers)
+    if (isHttpSuccess && code === undefined && statusField !== 'error') {
+      return { ok: false, failure: this.classifyMalformed(safetyClass, status, requestId) }
+    }
+    return {
+      ok: false,
+      failure: classifyBusinessError({
+        httpStatus: status,
+        upstreamCode: code,
+        message,
+        requestId,
+        suggestion,
+        whitelist,
+        rawRemoteStatus,
+        retryAfterMs,
+        safetyClass,
+      }),
+    }
+  }
+
+  private classifyNonEnvelopeHttpError(
+    status: number,
+    headers: AttemptResult['headers'],
+    headerRequestId: string | undefined,
+    safetyClass: TripoSafetyClass,
+  ): ClassifiedResponse {
+    return {
+      ok: false,
+      failure: classifyBusinessError({
+        httpStatus: status,
+        upstreamCode: undefined,
+        message: `HTTP ${status}`,
+        requestId: headerRequestId,
+        whitelist: {},
+        retryAfterMs: this.retryAfterHeaderFor(status, headers),
+        safetyClass,
+      }),
+    }
+  }
+
   private classifyResponse(
     result: AttemptResult,
     safetyClass: TripoSafetyClass,
-  ): { ok: true; data: unknown; requestId?: string } | { ok: false; failure: Failure } {
+  ): ClassifiedResponse {
     const status = result.status ?? 0
     const text = result.text ?? ''
     const headers = result.headers
-    const headerRequestId = headerValue(headers, 'x-request-id') ?? headerValue(headers, 'request-id')
+    const headerRequestId =
+      headerValue(headers, 'x-request-id') ?? headerValue(headers, 'request-id')
     let parsed: unknown
     try {
       parsed = text.trim().length === 0 ? undefined : JSON.parse(text)
@@ -782,96 +896,20 @@ export class TripoTransport {
       parsed = undefined
     }
     if (isRecord(parsed)) {
-      const code = normalizeUpstreamCode(parsed.code)
-      const statusField = typeof parsed.status === 'string' ? parsed.status : undefined
-      const bodyRequestId = typeof parsed.request_id === 'string' ? parsed.request_id : undefined
-      const requestId = bodyRequestId ?? headerRequestId
-      const data = parsed.data
-      const message =
-        typeof parsed.message === 'string'
-          ? parsed.message
-          : typeof parsed.msg === 'string'
-            ? parsed.msg
-            : `HTTP ${status}`
-      const suggestion = typeof parsed.suggestion === 'string' ? parsed.suggestion : undefined
-      const whitelist = extractWhitelist(parsed, data)
-      const rawRemoteStatus =
-        isRecord(data) && typeof data.status === 'string' ? data.status : undefined
-      if (
-        status >= 200 &&
-        status < 300 &&
-        isSuccessCode(code) &&
-        statusField !== 'error' &&
-        Object.prototype.hasOwnProperty.call(parsed, 'data')
-      ) {
-        return { ok: true, data, requestId }
-      }
-      if (status >= 200 && status < 300 && isSuccessCode(code) && statusField !== 'error') {
-        return { ok: false, failure: this.classifyMalformed(safetyClass, status, requestId) }
-      }
-      const retryAfterMs =
-        status === 429 || status === 503
-          ? parseRetryAfterHeader(headerValue(headers, 'retry-after'), this.nowImpl)
-          : null
-      if (status >= 200 && status < 300 && code === undefined) {
-        // non-envelope 2xx object (unexpected shape)
-        if (statusField === 'error') {
-          return {
-            ok: false,
-            failure: classifyBusinessError({
-              httpStatus: status,
-              upstreamCode: code,
-              message,
-              requestId,
-              suggestion,
-              whitelist,
-              rawRemoteStatus,
-              retryAfterMs,
-              safetyClass,
-            }),
-          }
-        }
-        return { ok: false, failure: this.classifyMalformed(safetyClass, status, requestId) }
-      }
-      return {
-        ok: false,
-        failure: classifyBusinessError({
-          httpStatus: status,
-          upstreamCode: code,
-          message,
-          requestId,
-          suggestion,
-          whitelist,
-          rawRemoteStatus,
-          retryAfterMs,
-          safetyClass,
-        }),
-      }
+      return this.classifyParsedEnvelope(parsed, status, headerRequestId, headers, safetyClass)
     }
     if (status < 200 || status >= 300) {
-      const retryAfterMs =
-        status === 429 || status === 503
-          ? parseRetryAfterHeader(headerValue(headers, 'retry-after'), this.nowImpl)
-          : null
-      return {
-        ok: false,
-        failure: classifyBusinessError({
-          httpStatus: status,
-          upstreamCode: undefined,
-          message: `HTTP ${status}`,
-          requestId: headerRequestId,
-          whitelist: {},
-          retryAfterMs,
-          safetyClass,
-        }),
-      }
+      return this.classifyNonEnvelopeHttpError(status, headers, headerRequestId, safetyClass)
     }
     return { ok: false, failure: this.classifyMalformed(safetyClass, status, headerRequestId) }
   }
 
   async requestJson<T = TripoJson>(options: TripoRequestOptions): Promise<T> {
     if (!isRecord(options) || typeof options.path !== 'string' || !options.safetyClass) {
-      throw invalidConfiguration('options', 'request options with path and safetyClass are required')
+      throw invalidConfiguration(
+        'options',
+        'request options with path and safetyClass are required',
+      )
     }
     const url = this.buildUrl(options.path, options.query)
     this.timeoutFor(options)
@@ -895,7 +933,8 @@ export class TripoTransport {
           retryable: !billable,
           autoRetry: !billable,
           retryAfterMs: null,
-          message: result.failureKind === 'timeout' ? 'Tripo request timed out' : 'Tripo request failed',
+          message:
+            result.failureKind === 'timeout' ? 'Tripo request timed out' : 'Tripo request failed',
           whitelist: {},
           billableUncertain: billable,
         }
@@ -915,9 +954,61 @@ export class TripoTransport {
    * The caller owns the returned handle and must call close() when finished;
    * the per-attempt timeout covers the whole stream until close().
    */
+  private prepareStreamAttempt(
+    options: TripoRequestOptions,
+    timeoutMs: number,
+  ): StreamAttemptContext {
+    const headers = this.buildHeaders(options, options.body)
+    if (isFormData(options.body)) {
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === 'content-type') delete headers[key]
+      }
+    }
+    const controller = new AbortController()
+    let timedOut = false
+    let external = false
+    const externalSignal = options.signal ?? this.signal
+    const onExternalAbort = () => {
+      external = true
+      controller.abort()
+    }
+    if (externalSignal?.aborted) {
+      external = true
+      controller.abort()
+    } else {
+      externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
+    }
+    const timer = setTimeout(() => {
+      if (!controller.signal.aborted) {
+        timedOut = true
+        controller.abort()
+      }
+    }, timeoutMs)
+    const cleanup = () => {
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
+    }
+    const init: FetchInit = {
+      method: options.method ?? 'POST',
+      headers,
+      body: this.serializeBody(options.body),
+      signal: controller.signal,
+      redirect: 'manual',
+    }
+    return {
+      init,
+      cleanup,
+      wasTimedOut: () => timedOut,
+      wasExternal: () => external,
+    }
+  }
+
   async requestStream(options: TripoRequestOptions): Promise<TripoStreamHandle> {
     if (!isRecord(options) || typeof options.path !== 'string' || !options.safetyClass) {
-      throw invalidConfiguration('options', 'request options with path and safetyClass are required')
+      throw invalidConfiguration(
+        'options',
+        'request options with path and safetyClass are required',
+      )
     }
     const url = this.buildUrl(options.path, options.query)
     const safetyClass = options.safetyClass
@@ -929,59 +1020,14 @@ export class TripoTransport {
     for (;;) {
       attempt += 1
       if ((options.signal ?? this.signal)?.aborted) throw abortedError(safetyClass)
-      const headers = this.buildHeaders(options, options.body)
-      if (isFormData(options.body)) {
-        for (const key of Object.keys(headers)) {
-          if (key.toLowerCase() === 'content-type') delete headers[key]
-        }
-      }
-      const controller = new AbortController()
-      let timedOut = false
-      let external = false
-      const externalSignal = options.signal ?? this.signal
-      const onExternalAbort = () => {
-        external = true
-        controller.abort()
-      }
-      if (externalSignal?.aborted) {
-        external = true
-        controller.abort()
-      } else {
-        externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
-      }
-      const timer = setTimeout(() => {
-        if (!controller.signal.aborted) {
-          timedOut = true
-          controller.abort()
-        }
-      }, timeoutMs)
-      const cleanup = () => {
-        clearTimeout(timer)
-        externalSignal?.removeEventListener('abort', onExternalAbort)
-      }
+      const prepared = this.prepareStreamAttempt(options, timeoutMs)
       let response: FetchResponse | undefined
       try {
-        const init: FetchInit = {
-          method: options.method ?? 'POST',
-          headers,
-          body: this.serializeBody(options.body),
-          signal: controller.signal,
-          redirect: 'manual',
-        }
-        response = await this.fetchImpl(url, init)
+        response = await this.fetchImpl(url, prepared.init)
       } catch {
-        cleanup()
-        if (external) throw abortedError(safetyClass)
-        const billable = safetyClass === 'billable-submit'
-        const failure: Failure = {
-          code: billable ? 'tripo_submission_uncertain' : 'tripo_upstream_unavailable',
-          retryable: !billable,
-          autoRetry: !billable,
-          retryAfterMs: null,
-          message: timedOut ? 'Tripo request timed out' : 'Tripo request failed',
-          whitelist: {},
-          billableUncertain: billable,
-        }
+        prepared.cleanup()
+        if (prepared.wasExternal()) throw abortedError(safetyClass)
+        const failure = streamRequestFailure(safetyClass, prepared.wasTimedOut())
         await this.throwOrRetry(failure, attempt, options, safetyClass)
         continue
       }
@@ -992,29 +1038,20 @@ export class TripoTransport {
         return {
           response,
           requestId: requestId ? redactTripoText(requestId, [this.apiKey]) : undefined,
-          close: cleanup,
+          close: prepared.cleanup,
         }
       }
       let text: string
       try {
         text = await response.text()
       } catch {
-        cleanup()
-        if (external) throw abortedError(safetyClass)
-        const billable = safetyClass === 'billable-submit'
-        const failure: Failure = {
-          code: billable ? 'tripo_submission_uncertain' : 'tripo_upstream_unavailable',
-          retryable: !billable,
-          autoRetry: !billable,
-          retryAfterMs: null,
-          message: timedOut ? 'Tripo request timed out' : 'Tripo request failed',
-          whitelist: {},
-          billableUncertain: billable,
-        }
+        prepared.cleanup()
+        if (prepared.wasExternal()) throw abortedError(safetyClass)
+        const failure = streamRequestFailure(safetyClass, prepared.wasTimedOut())
         await this.throwOrRetry(failure, attempt, options, safetyClass)
         continue
       }
-      cleanup()
+      prepared.cleanup()
       const classified = this.classifyResponse(
         { ok: true, status: response.status, headers: response.headers, text },
         safetyClass,
@@ -1097,7 +1134,11 @@ export class TripoTransport {
    * Uploads to a presigned storage URL without the Tripo Authorization header.
    * Retries only safe token-upload failures within the shared budget.
    */
-  async putObject(url: string, body: Blob | Uint8Array | ArrayBuffer, opts: TripoPutOptions = {}): Promise<void> {
+  async putObject(
+    url: string,
+    body: Blob | Uint8Array | ArrayBuffer,
+    opts: TripoPutOptions = {},
+  ): Promise<void> {
     this.assertPresignedUrl(url)
     if (opts.timeoutMs !== undefined) {
       validatePositiveFinite('timeoutMs', opts.timeoutMs)
@@ -1130,11 +1171,16 @@ export class TripoTransport {
           retryAfterMs,
           safetyClass: 'token-upload',
         })
-        await this.throwOrRetry(failure, attempt, {
-          path: '/',
-          safetyClass: 'token-upload',
-          signal: opts.signal,
-        }, 'token-upload')
+        await this.throwOrRetry(
+          failure,
+          attempt,
+          {
+            path: '/',
+            safetyClass: 'token-upload',
+            signal: opts.signal,
+          },
+          'token-upload',
+        )
         continue
       }
       if (result.failureKind === 'aborted') throw abortedError('token-upload')
@@ -1143,7 +1189,10 @@ export class TripoTransport {
         retryable: true,
         autoRetry: true,
         retryAfterMs: null,
-        message: result.failureKind === 'timeout' ? 'Presigned upload timed out' : 'Presigned upload failed',
+        message:
+          result.failureKind === 'timeout'
+            ? 'Presigned upload timed out'
+            : 'Presigned upload failed',
         whitelist: {},
       }
       await this.throwOrRetry(
@@ -1160,12 +1209,153 @@ export class TripoTransport {
    * every presign + storage PUT cycle (including the first). Failed cycles'
    * URLs/tokens live only in local variables and are never returned or logged.
    */
+  private parsePresignedResponse(
+    data: unknown,
+  ): { presignedUrl: string; fileToken: string } | null {
+    if (
+      !isRecord(data) ||
+      typeof data.presigned_url !== 'string' ||
+      !isFileToken(data.file_token)
+    ) {
+      return null
+    }
+    try {
+      return {
+        presignedUrl: this.assertPresignedUrl(data.presigned_url),
+        fileToken: data.file_token,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  private async presignForUpload(
+    presignOptions: TripoRequestOptions,
+  ): Promise<
+    | { kind: 'ok'; presignedUrl: string; fileToken: string }
+    | { kind: 'failure'; failure: Failure }
+    | { kind: 'aborted' }
+  > {
+    const presignUrl = this.buildUrl('/files/presign')
+    const presignResult = await this.performAttempt(presignUrl, presignOptions, true)
+    if (!presignResult.ok) {
+      if (presignResult.failureKind === 'aborted') return { kind: 'aborted' }
+      return {
+        kind: 'failure',
+        failure: {
+          code: 'tripo_upstream_unavailable',
+          retryable: true,
+          autoRetry: true,
+          retryAfterMs: null,
+          message:
+            presignResult.failureKind === 'timeout'
+              ? 'Tripo presign request timed out'
+              : 'Tripo presign request failed',
+          whitelist: {},
+        },
+      }
+    }
+    const classified = this.classifyResponse(presignResult, 'token-upload')
+    if (!classified.ok) return { kind: 'failure', failure: classified.failure }
+    const parsed = this.parsePresignedResponse(classified.data)
+    if (parsed) {
+      return { kind: 'ok', presignedUrl: parsed.presignedUrl, fileToken: parsed.fileToken }
+    }
+    return {
+      kind: 'failure',
+      failure: {
+        code: 'tripo_upstream_unavailable',
+        retryable: true,
+        autoRetry: true,
+        retryAfterMs: null,
+        httpStatus: presignResult.status,
+        requestId: classified.requestId,
+        message: 'Tripo presign response is malformed',
+        whitelist: {},
+      },
+    }
+  }
+
+  private putStatusFailure(status: number, retryAfterMs: number | null): Failure {
+    if (status === 403 || status === 404 || status === 410) {
+      return {
+        code: 'tripo_upstream_unavailable',
+        retryable: true,
+        autoRetry: true,
+        retryAfterMs,
+        httpStatus: status,
+        message: 'Presigned upload URL expired',
+        whitelist: {},
+      }
+    }
+    if (status === 429) {
+      return {
+        code: 'tripo_rate_limited',
+        retryable: true,
+        autoRetry: true,
+        retryAfterMs,
+        httpStatus: status,
+        message: 'Presigned upload rate limited',
+        whitelist: {},
+      }
+    }
+    if (status >= 500 || status === 503) {
+      return {
+        code: 'tripo_upstream_unavailable',
+        retryable: true,
+        autoRetry: true,
+        retryAfterMs,
+        httpStatus: status,
+        message: 'Presigned upload service unavailable',
+        whitelist: {},
+      }
+    }
+    return {
+      code: 'tripo_invalid_request',
+      retryable: false,
+      autoRetry: false,
+      retryAfterMs,
+      httpStatus: status,
+      message: `Presigned upload failed with HTTP ${status}`,
+      whitelist: {},
+    }
+  }
+
+  private classifyPutAttempt(
+    putResult: AttemptResult,
+  ): { kind: 'aborted' } | { kind: 'failure'; failure: Failure } {
+    if (putResult.ok) {
+      const status = putResult.status ?? 0
+      const retryAfterMs = this.retryAfterHeaderFor(status, putResult.headers)
+      return { kind: 'failure', failure: this.putStatusFailure(status, retryAfterMs) }
+    }
+    if (putResult.failureKind === 'aborted') return { kind: 'aborted' }
+    return {
+      kind: 'failure',
+      failure: {
+        code: 'tripo_upstream_unavailable',
+        retryable: true,
+        autoRetry: true,
+        retryAfterMs: null,
+        message:
+          putResult.failureKind === 'timeout'
+            ? 'Presigned upload timed out'
+            : 'Presigned upload failed',
+        whitelist: {},
+      },
+    }
+  }
+
   async uploadPresigned(options: TripoPresignedUploadOptions): Promise<TripoPresignedUploadResult> {
     if (
       !isRecord(options) ||
       typeof options.format !== 'string' ||
       options.format.length === 0 ||
-      !(isBlob(options.body) || options.body instanceof Uint8Array || options.body instanceof ArrayBuffer)
+      !(
+        isBlob(options.body) ||
+        options.body instanceof Uint8Array ||
+        options.body instanceof ArrayBuffer
+      )
     ) {
       throw invalidConfiguration('options', 'presigned upload requires format and file body')
     }
@@ -1181,130 +1371,23 @@ export class TripoTransport {
     for (;;) {
       attempt += 1
       if ((options.signal ?? this.signal)?.aborted) throw abortedError('token-upload')
-      const presignUrl = this.buildUrl('/files/presign')
-      const presignResult = await this.performAttempt(presignUrl, presignOptions, true)
-      let failure: Failure
-      let presignedUrl: string | undefined
-      let fileToken: string | undefined
-      if (presignResult.ok) {
-        const classified = this.classifyResponse(presignResult, 'token-upload')
-        if (classified.ok) {
-          const data = classified.data
-          if (
-            isRecord(data) &&
-            typeof data.presigned_url === 'string' &&
-            isFileToken(data.file_token)
-          ) {
-            try {
-              presignedUrl = this.assertPresignedUrl(data.presigned_url)
-              fileToken = data.file_token
-            } catch {
-              presignedUrl = undefined
-            }
-          }
-          if (!presignedUrl || !fileToken) {
-            failure = {
-              code: 'tripo_upstream_unavailable',
-              retryable: true,
-              autoRetry: true,
-              retryAfterMs: null,
-              httpStatus: presignResult.status,
-              requestId: classified.requestId,
-              message: 'Tripo presign response is malformed',
-              whitelist: {},
-            }
-          }
-        } else {
-          failure = classified.failure
-        }
-      } else if (presignResult.failureKind === 'aborted') {
-        throw abortedError('token-upload')
-      } else {
-        failure = {
-          code: 'tripo_upstream_unavailable',
-          retryable: true,
-          autoRetry: true,
-          retryAfterMs: null,
-          message: presignResult.failureKind === 'timeout' ? 'Tripo presign request timed out' : 'Tripo presign request failed',
-          whitelist: {},
-        }
-      }
-      if (!presignedUrl || !fileToken) {
-        await this.throwOrRetry(failure!, attempt, presignOptions, 'token-upload')
+      const presign = await this.presignForUpload(presignOptions)
+      if (presign.kind === 'aborted') throw abortedError('token-upload')
+      if (presign.kind === 'failure') {
+        await this.throwOrRetry(presign.failure, attempt, presignOptions, 'token-upload')
         continue
       }
-      const putResult = await this.performPutAttempt(presignedUrl, options.body, {
+      const putResult = await this.performPutAttempt(presign.presignedUrl, options.body, {
         contentType: 'application/octet-stream',
         timeoutMs: this.retry.fileTimeoutMs,
         signal: options.signal,
       })
       if (putResult.ok && (putResult.status ?? 0) >= 200 && (putResult.status ?? 0) < 300) {
-        return { fileToken }
+        return { fileToken: presign.fileToken }
       }
-      let putFailure: Failure
-      if (putResult.ok) {
-        const status = putResult.status ?? 0
-        const retryAfterMs =
-          status === 429 || status === 503
-            ? parseRetryAfterHeader(headerValue(putResult.headers, 'retry-after'), this.nowImpl)
-            : null
-        if (status === 403 || status === 404 || status === 410) {
-          putFailure = {
-            code: 'tripo_upstream_unavailable',
-            retryable: true,
-            autoRetry: true,
-            retryAfterMs,
-            httpStatus: status,
-            message: 'Presigned upload URL expired',
-            whitelist: {},
-          }
-        } else if (status === 429) {
-          putFailure = {
-            code: 'tripo_rate_limited',
-            retryable: true,
-            autoRetry: true,
-            retryAfterMs,
-            httpStatus: status,
-            message: 'Presigned upload rate limited',
-            whitelist: {},
-          }
-        } else if (status >= 500 || status === 503) {
-          putFailure = {
-            code: 'tripo_upstream_unavailable',
-            retryable: true,
-            autoRetry: true,
-            retryAfterMs,
-            httpStatus: status,
-            message: 'Presigned upload service unavailable',
-            whitelist: {},
-          }
-        } else {
-          putFailure = {
-            code: 'tripo_invalid_request',
-            retryable: false,
-            autoRetry: false,
-            retryAfterMs,
-            httpStatus: status,
-            message: `Presigned upload failed with HTTP ${status}`,
-            whitelist: {},
-          }
-        }
-      } else if (putResult.failureKind === 'aborted') {
-        throw abortedError('token-upload')
-      } else {
-        putFailure = {
-          code: 'tripo_upstream_unavailable',
-          retryable: true,
-          autoRetry: true,
-          retryAfterMs: null,
-          message:
-            putResult.failureKind === 'timeout'
-              ? 'Presigned upload timed out'
-              : 'Presigned upload failed',
-          whitelist: {},
-        }
-      }
-      await this.throwOrRetry(putFailure, attempt, presignOptions, 'token-upload')
+      const putOutcome = this.classifyPutAttempt(putResult)
+      if (putOutcome.kind === 'aborted') throw abortedError('token-upload')
+      await this.throwOrRetry(putOutcome.failure, attempt, presignOptions, 'token-upload')
     }
   }
 }

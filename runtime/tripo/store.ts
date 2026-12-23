@@ -22,10 +22,7 @@ import type {
 
 export const TRIPO_TASK_SCHEMA_VERSION = 1 as const
 
-export type TripoRecordLocalStatus =
-  | TripoLocalStatus
-  | 'submission_uncertain'
-  | null
+export type TripoRecordLocalStatus = TripoLocalStatus | 'submission_uncertain' | null
 
 export interface TripoTaskPublicationExpected {
   role: string
@@ -199,17 +196,19 @@ function validateExpected(value: unknown): TripoTaskPublicationExpected[] {
       path.win32.isAbsolute(entry.relativePath) ||
       /^[A-Za-z]:/.test(entry.relativePath)
     ) {
-      throw invalidRequest(`${field}.relativePath`, 'artifact relativePath must stay inside targetDir')
+      throw invalidRequest(
+        `${field}.relativePath`,
+        'artifact relativePath must stay inside targetDir',
+      )
     }
     const segments = entry.relativePath.split(/[\\/]/)
     if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
-      throw invalidRequest(`${field}.relativePath`, 'artifact relativePath must stay inside targetDir')
+      throw invalidRequest(
+        `${field}.relativePath`,
+        'artifact relativePath must stay inside targetDir',
+      )
     }
-    if (
-      typeof entry.bytes !== 'number' ||
-      !Number.isInteger(entry.bytes) ||
-      entry.bytes <= 0
-    ) {
+    if (typeof entry.bytes !== 'number' || !Number.isInteger(entry.bytes) || entry.bytes <= 0) {
       throw invalidRequest(`${field}.bytes`, 'artifact bytes must be a positive integer')
     }
     if (typeof entry.sha256 !== 'string' || !SHA256.test(entry.sha256)) {
@@ -234,7 +233,10 @@ function validatePublication(value: unknown): TripoTaskPublication | null | unde
     throw invalidRequest('publication.state', 'publication state must be publishing or stored')
   }
   if (typeof value.targetDir !== 'string' || value.targetDir.trim().length === 0) {
-    throw invalidRequest('publication.targetDir', 'publication targetDir must be a non-empty string')
+    throw invalidRequest(
+      'publication.targetDir',
+      'publication targetDir must be a non-empty string',
+    )
   }
   return {
     state: value.state as 'publishing' | 'stored',
@@ -280,11 +282,7 @@ function validateError(value: unknown): TripoErrorData {
   return out
 }
 
-/** Validate, whitelist and sanitize a record before it is written. */
-export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
-  if (!isRecord(input)) {
-    throw invalidRequest('record', 'task record must be an object')
-  }
+function normalizeRecordBase(input: Record<string, unknown>): TripoTaskRecord {
   if (input.schemaVersion !== undefined && input.schemaVersion !== TRIPO_TASK_SCHEMA_VERSION) {
     throw invalidRequest('schemaVersion', 'unsupported task record schemaVersion')
   }
@@ -310,8 +308,7 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
   }
   const localStatus: TripoRecordLocalStatus =
     input.localStatus === undefined ? null : (input.localStatus as TripoRecordLocalStatus)
-
-  const record: TripoTaskRecord = {
+  return {
     schemaVersion: TRIPO_TASK_SCHEMA_VERSION,
     localRef,
     capability: input.capability as TripoCapabilityId,
@@ -320,7 +317,12 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
     finalDir: sanitizeStoredString(input.finalDir, 'finalDir'),
     localStatus,
   }
+}
 
+function applyNormalizedIdentityFields(
+  record: TripoTaskRecord,
+  input: Record<string, unknown>,
+): void {
   if (input.remoteTaskId !== undefined) {
     if (typeof input.remoteTaskId !== 'string' || input.remoteTaskId.trim().length === 0) {
       throw invalidRequest('remoteTaskId', 'remoteTaskId must be a non-empty string')
@@ -355,21 +357,27 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
     }
     record.updatedAt = sanitizeStoredString(input.updatedAt, 'updatedAt')
   }
+}
+
+function applyNormalizedPollingFields(
+  record: TripoTaskRecord,
+  input: Record<string, unknown>,
+): void {
   if (input.pollWindowStartedAt !== undefined) {
     if (
       typeof input.pollWindowStartedAt !== 'number' ||
       !Number.isFinite(input.pollWindowStartedAt) ||
       input.pollWindowStartedAt < 0
     ) {
-      throw invalidRequest('pollWindowStartedAt', 'pollWindowStartedAt must be a non-negative number')
+      throw invalidRequest(
+        'pollWindowStartedAt',
+        'pollWindowStartedAt must be a non-negative number',
+      )
     }
     record.pollWindowStartedAt = input.pollWindowStartedAt
   }
   if (input.pollPausedReason !== undefined) {
-    if (
-      typeof input.pollPausedReason !== 'string' ||
-      !PAUSED_REASONS.has(input.pollPausedReason)
-    ) {
+    if (typeof input.pollPausedReason !== 'string' || !PAUSED_REASONS.has(input.pollPausedReason)) {
       throw invalidRequest('pollPausedReason', 'unsupported pollPausedReason')
     }
     record.pollPausedReason = input.pollPausedReason as TripoPollPausedReason
@@ -395,6 +403,9 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
     }
     record.progress = input.progress
   }
+}
+
+function applyNormalizedCostFields(record: TripoTaskRecord, input: Record<string, unknown>): void {
   if (input.creditsConsumed !== undefined) {
     if (typeof input.creditsConsumed !== 'number' || !Number.isFinite(input.creditsConsumed)) {
       throw invalidRequest('creditsConsumed', 'creditsConsumed must be a finite number')
@@ -413,6 +424,12 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
     }
     record.currency = sanitizeStoredString(input.currency, 'currency')
   }
+}
+
+function applyNormalizedOutcomeFields(
+  record: TripoTaskRecord,
+  input: Record<string, unknown>,
+): void {
   if (input.outcomeKind !== undefined) {
     if (typeof input.outcomeKind !== 'string' || !OUTCOME_KINDS.has(input.outcomeKind)) {
       throw invalidRequest('outcomeKind', 'unsupported outcomeKind')
@@ -426,23 +443,29 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
     const publication = validatePublication(input.publication)
     if (publication !== undefined) record.publication = publication
   }
-  if (input.error !== undefined) {
-    record.error = validateError(input.error)
-  }
+  if (input.error !== undefined) record.error = validateError(input.error)
   if (input.submissionUncertain !== undefined) {
     if (typeof input.submissionUncertain !== 'boolean') {
       throw invalidRequest('submissionUncertain', 'submissionUncertain must be a boolean')
     }
     record.submissionUncertain = input.submissionUncertain
   }
+}
+
+/** Validate, whitelist and sanitize a record before it is written. */
+export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
+  if (!isRecord(input)) {
+    throw invalidRequest('record', 'task record must be an object')
+  }
+  const record = normalizeRecordBase(input)
+  applyNormalizedIdentityFields(record, input)
+  applyNormalizedPollingFields(record, input)
+  applyNormalizedCostFields(record, input)
+  applyNormalizedOutcomeFields(record, input)
   return record
 }
 
-function normalizeLoadedRecord(
-  raw: unknown,
-  localRef: string,
-  file: string,
-): TripoTaskRecord {
+function normalizeLoadedRecord(raw: unknown, localRef: string, file: string): TripoTaskRecord {
   if (!isRecord(raw)) throw corruptError(localRef, file, 'not an object')
   if (raw.schemaVersion !== TRIPO_TASK_SCHEMA_VERSION) {
     throw corruptError(localRef, file, 'unsupported schemaVersion')
