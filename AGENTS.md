@@ -41,7 +41,7 @@ Every other document links here instead of repeating commands.
 
 Addon typing: install `requirements-typecheck.txt` (fake-bpy stubs + NumPy for legacy imports; type-only; behavior is real-Blender E2E). Addon IDE: root `pyrightconfig.json` = whole-addon editor config; it ignores legacy `tests/e2e/blender/native` and `blender/python/dsh_blender_runtime` diagnostics. `pyrightconfig.extension.json` = typed-core gate; `pyrightconfig.python.json` = pure-logic runtime scope; `pyproject.toml` = pytest/Ruff/import-linter configuration.
 
-Node **24.9** is the minimum supported version; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON` (`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
+Node `^24.22.3 || >=26.13.1` (24.22.3+ on the 24.x line, or 26.13.1+; aligned with upstream DSH) is the supported range; CI runs on Node 24. Python tests need a venv with `pytest`, selected through `PYTHON` (`PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1` on Windows); layers and fixtures: [tests/README.md](tests/README.md).
 
 ## 2. Architecture map
 

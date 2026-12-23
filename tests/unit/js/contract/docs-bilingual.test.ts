@@ -52,7 +52,7 @@ describe('human entry cross-links', () => {
 
   it('keeps the development sections synchronized', () => {
     for (const text of [README, ZH_README]) {
-      expect(text).toContain('Node.js **24.9**')
+      expect(text).toContain('Node.js `^24.22.3 || >=26.13.1`')
       expect(text).toContain('PYTHON')
       expect(text).toContain('pytest')
       expect(text).toMatch(/virtualenv|venv/i)

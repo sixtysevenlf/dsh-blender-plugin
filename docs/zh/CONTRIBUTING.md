@@ -28,7 +28,7 @@ AGENTS.md 说明各层怎么拼在一起、什么算“装好了”，以及命�
 
 前置条件：
 
-- 开发与测试使用 Node.js **24.9** 或更高版本；CI 使用 Node 24。
+- 开发与测试使用 Node.js `^24.22.3 || >=26.13.1`（24.x 需 24.22.3 及以上，或 26.13.1 及以上），与上游 DSH 对齐；CI 使用 Node 24。
 - Blender **4.2 LTS**（已验证）；Blender 5.x 尚未验证（GUI 模式需要随包 addon；无头模式只需要可执行文件）。
 - Python **3.11+**；`npm run setup:dev` 会创建 `.venv` 并装好 Python 测试依赖。测试会自动
   探测 `.venv`；只有需要换解释器时才把 `PYTHON` 指向别处（Windows 另设

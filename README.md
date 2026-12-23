@@ -46,7 +46,7 @@ plugin 3.1.0-alpha.2 · addon 2.1.1
 ### Requirements
 
 - DSH (DeepSeek Harness) installed and working.
-- Node.js 24.9 or newer is needed only for source builds; installing from npm uses the runtime bundled with DSH. Node.js 24.9 is the minimum supported version; CI runs on Node 24.
+- Node.js `^24.22.3 || >=26.13.1` (24.22.3+ on the 24.x line, or 26.13.1+) is needed only for source builds; installing from npm uses the runtime bundled with DSH. This matches upstream DSH's `engines.node`; CI runs on Node 24.
 - Blender 4.2 LTS is the tested version. Blender 4.x may work; Blender 5.x is not yet validated. GUI mode requires the bundled addon (install it first); headless mode only needs the Blender executable.
 - Addon compatibility: the bundled addon is the only required addon and the only supported agent bridge. Other addons do not conflict; an old `MCP for Blender` / `blender_mcp` is unsupported (it still listens on 127.0.0.1:9876) — disable it, no need to uninstall.
 - Optional: a DSH source checkout when rebuilding the host side; otherwise the build links against this repository's installed dependencies.
@@ -227,7 +227,7 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 
 ## Development
 
-- Node.js **24.9** is the minimum supported version; CI runs on Node 24.
+- Node.js `^24.22.3 || >=26.13.1` is the supported range, aligned with upstream DSH; CI runs on Node 24.
 - Development environment: `npm run setup:dev` after cloning discovers Python 3.11+, creates or reuses
   `.venv`, installs `requirements-dev.txt`, `requirements-typecheck.txt`, and npm dependencies
   (`npm ci --legacy-peer-deps` only when `node_modules` is missing). `npm run setup:dev -- --check`

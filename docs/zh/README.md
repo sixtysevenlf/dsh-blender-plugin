@@ -46,7 +46,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 ### 前置条件
 
 - 已安装并可用的 DSH（DeepSeek Harness）。
-- 从 npm 安装时不需要单独安装 Node.js；只有从源码构建才需要 Node.js **24.9** 或更高版本。Node.js **24.9** 是最低支持版本，CI 使用 Node 24。
+- 从 npm 安装时不需要单独安装 Node.js；只有从源码构建才需要 Node.js `^24.22.3 || >=26.13.1`（24.x 需 24.22.3 及以上，或 26.13.1 及以上），与上游 DSH 的 `engines.node` 一致；CI 使用 Node 24。
 - Blender **4.2 LTS** 是已验证版本；4.x 可能可用，5.x 尚未验证。GUI 模式必须先安装随包 addon；无头模式只需要能找到 Blender 可执行文件。
 - addon 兼容性：随包 addon 是唯一需要、也是唯一支持的 agent 桥。其他 addon 与之不冲突；旧的 `MCP for Blender` / `blender_mcp` 不受支持（仍可能占用 127.0.0.1:9876），停用即可，不必卸载。
 - 可选：如果你想重新构建插件，需要 DSH 源码 checkout。
@@ -224,7 +224,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 
 ## 开发
 
-- Node.js **24.9** 是最低支持版本；CI 使用 Node 24。
+- Node.js `^24.22.3 || >=26.13.1` 是支持的版本范围，与上游 DSH 对齐；CI 使用 Node 24。
 - 开发环境：克隆后运行 `npm run setup:dev`，它会探测 Python 3.11+、创建或复用 `.venv`，安装
   `requirements-dev.txt`、`requirements-typecheck.txt` 与 npm 依赖（仅当 `node_modules` 缺失时才跑
   `npm ci --legacy-peer-deps`）。`npm run setup:dev -- --check` 只验证不写入；
