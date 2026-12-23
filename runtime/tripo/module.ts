@@ -23,10 +23,17 @@ import {
 import { createTripoFiles } from './files.js'
 import type { TripoFilesUploader } from './inputs.js'
 import { OsKeyringVault } from './os-keyring-vault.js'
+import {
+  createTripoReconciler,
+} from './reconciler.js'
+import type {
+  TripoClock,
+  TripoDownloadPort,
+  TripoReconciler,
+} from './reconciler.js'
 import { createTripoTaskStore } from './store.js'
 import type { TripoTaskStore } from './store.js'
 import {
-  getTaskViewByRef,
   listTaskViews,
   submitTripoTask,
 } from './tasks.js'
@@ -61,6 +68,12 @@ export interface TripoModuleOptions {
   transportFactory?: TripoModuleTransportFactory
   store?: TripoTaskStore
   files?: TripoFilesUploader
+  clock?: TripoClock
+  random?: () => number
+  downloadPort?: TripoDownloadPort
+  activePollTimeoutMs?: number
+  unknownTimeoutMs?: number
+  reconciler?: TripoReconciler
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -235,6 +248,22 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     return { client, apiKey: credential.apiKey, files }
   }
 
+  const reconciler =
+    options.reconciler ??
+    createTripoReconciler({
+      store,
+      getClient: resolveBundle,
+      ...(options.downloadPort ? { downloadPort: options.downloadPort } : {}),
+      ...(options.clock ? { clock: options.clock } : {}),
+      ...(options.random ? { random: options.random } : {}),
+      ...(options.activePollTimeoutMs !== undefined
+        ? { activePollTimeoutMs: options.activePollTimeoutMs }
+        : {}),
+      ...(options.unknownTimeoutMs !== undefined
+        ? { unknownTimeoutMs: options.unknownTimeoutMs }
+        : {}),
+    })
+
   async function withActiveClient<T>(
     operation: string,
     fn: (client: TripoModuleRequestClient, apiKey: string) => Promise<T>,
@@ -257,16 +286,20 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
   const module: TripoModule = {
     catalog: async (query) => buildCatalogView(query),
     prepare: async (request, context) => prepareRequest(request, context),
-    submit: async (request, context) =>
-      submitTripoTask(
+    submit: async (request, context) => {
+      const view = await submitTripoTask(
         {
           store,
           getClient: resolveBundle,
         },
         request,
         context,
-      ),
-    task: async (ref): Promise<TripoTaskView> => getTaskViewByRef(store, ref),
+      )
+      reconciler.wake()
+      return view
+    },
+    task: async (ref, opts): Promise<TripoTaskView> =>
+      reconciler.getTask(ref, opts),
     queryTasks: async (refs): Promise<TripoBatchTasksView> => {
       const taskIds = validateTaskRefs(refs)
       return withActiveClient('tasks.list', async (client, apiKey) => {
@@ -298,8 +331,44 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
         }
       })
     },
-    tasks: async () => listTaskViews(store),
-    wait: async (ref): Promise<TripoTaskView> => getTaskViewByRef(store, ref),
+    tasks: async (filter) => {
+      const views = await listTaskViews(store)
+      if (filter === undefined) return views
+      if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+        throw invalidRequest('filter', 'tasks filter must be an object')
+      }
+      let result = views
+      if (filter.active !== undefined) {
+        if (typeof filter.active !== 'boolean') {
+          throw invalidRequest('filter.active', 'filter.active must be a boolean')
+        }
+        if (filter.active) {
+          result = result.filter(
+            (view) =>
+              !view.submissionUncertain &&
+              ((view.remoteStatus === 'queued' ||
+                view.remoteStatus === 'running' ||
+                view.remoteStatus === 'unknown') &&
+                !view.pollPausedReason ||
+                view.localStatus === 'pending_download' ||
+                view.localStatus === 'download_failed'),
+          )
+        }
+      }
+      if (filter.limit !== undefined) {
+        if (
+          typeof filter.limit !== 'number' ||
+          !Number.isInteger(filter.limit) ||
+          filter.limit < 0
+        ) {
+          throw invalidRequest('filter.limit', 'filter.limit must be a non-negative integer')
+        }
+        result = result.slice(0, filter.limit)
+      }
+      return result
+    },
+    wait: async (ref, timeoutMs): Promise<TripoTaskView> =>
+      reconciler.wait(ref, timeoutMs),
     account: {
       balance: async () =>
         withActiveClient('account.balance', (client) => fetchTripoBalance(client)),
@@ -337,8 +406,11 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     },
     start: async () => {
       await connections.start()
+      await reconciler.start()
     },
-    dispose: async () => {},
+    dispose: async () => {
+      await reconciler.dispose()
+    },
   }
   return Object.freeze(module)
 }
