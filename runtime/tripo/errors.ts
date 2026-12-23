@@ -79,6 +79,12 @@ export interface TripoModuleErrorInit {
   upstreamCode?: string | number
   details?: TripoJson
   secrets?: readonly string[]
+  /** Raw remote status retained for reconciliation (D2); never replaces the stable code. */
+  rawRemoteStatus?: string
+  /** Call side-effect class that produced the error (D2). */
+  safetyClass?: string
+  /** Upstream HTTP status when the error originated from an HTTP response. */
+  httpStatus?: number
 }
 
 export class TripoModuleError extends Error {
@@ -87,6 +93,9 @@ export class TripoModuleError extends Error {
   readonly requestId?: string
   readonly upstreamCode?: string | number
   readonly details?: TripoJson
+  readonly rawRemoteStatus?: string
+  readonly safetyClass?: string
+  readonly httpStatus?: number
 
   constructor(init: TripoModuleErrorInit) {
     const message = redactTripoText(init.message || init.code, init.secrets)
@@ -99,6 +108,9 @@ export class TripoModuleError extends Error {
     if (init.details !== undefined) {
       this.details = redactTripoJson(init.details, init.secrets)
     }
+    if (init.rawRemoteStatus !== undefined) this.rawRemoteStatus = init.rawRemoteStatus
+    if (init.safetyClass !== undefined) this.safetyClass = init.safetyClass
+    if (init.httpStatus !== undefined) this.httpStatus = init.httpStatus
   }
 }
 
