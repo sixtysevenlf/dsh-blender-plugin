@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新集成（Meshy 3D 生成）：addon 新增 Meshy（https://docs.meshy.ai）作为模型生成服务，与 Hyper3D Rodin / Hunyuan3D 并列。key 存 add-on preferences（`meshy_api_key`，密码字段），环境变量 `DSHBB_MESHY_API_KEY` 为后备；「模型生成」面板新增 `dshbb_use_meshy` 开关与默认模型（`latest` / `meshy-6` / `meshy-6-lite`）。server 新增 `get_meshy_status` / `create_meshy_job` / `poll_meshy_job_status` / `import_generated_asset_meshy`，走 Meshy API v2：Text to 3D / Image to 3D / Multi-Image to 3D 各一次调用生成带贴图模型（`should_texture` + `texture_model`，默认 `meshy-7`，Meshy 6 Lite 几何配 `meshy-6-lite`；不用 2027-03-15 停用的 preview / refine 与 v1 接口），状态统一读 `GET /openapi/v2/tasks/{id}`；错误按 v2 `code` 给出说明，并返回 `retryable` / `retry_after`（只有 429、5xx、网络错误可重试）；结果 GLB 下载不带 API key，导入沿用 `clean_imported_glb`。与 Hyper3D / Hunyuan3D 的生成一样不注册 wire 命令，经 `blender_py` 调用；命令计数、protocol 13 与 6 tools 不变。扩展 zip 重建为 82 entries。回归：`tests/unit/python/test_addon_meshy.py`（假 HTTP：提交 → 轮询 → GLB 导入、v2 错误码分支与可否重试、失败信息透出、下载不带 key、开关与 online access 门控）。
+
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。

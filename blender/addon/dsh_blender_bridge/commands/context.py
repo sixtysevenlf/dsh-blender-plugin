@@ -30,6 +30,9 @@ class CommandContext:
     def hyper3d_api_key(self):
         return get_credential("hyper3d_api_key", "DSHBB_HYPER3D_API_KEY")
 
+    def meshy_api_key(self):
+        return get_credential("meshy_api_key", "DSHBB_MESHY_API_KEY")
+
     def sketchfab_api_key(self):
         return get_credential("sketchfab_api_key", "DSHBB_SKETCHFAB_API_KEY")
 

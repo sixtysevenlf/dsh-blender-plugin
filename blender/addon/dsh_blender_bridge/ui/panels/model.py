@@ -29,6 +29,15 @@ class DSHBB_PT_ModelGen(bpy.types.Panel):
                 col.label(text="API keys live in the add-on preferences", icon="INFO")
             sub.operator("dshbb.set_hyper3d_free_trial_api_key", text="Set Free Trial API Key")
 
+        sub = draw_api_toggle(layout, scene, "dshbb_use_meshy", "Meshy")
+        if sub:
+            col = sub.column(align=True)
+            col.prop(scene, "dshbb_meshy_ai_model", text="Model")
+            if prefs:
+                col.prop(prefs, "meshy_api_key", text="API Key")
+            else:
+                col.label(text="API keys live in the add-on preferences", icon="INFO")
+
         sub = draw_api_toggle(layout, scene, "dshbb_use_hunyuan3d", "Tencent Hunyuan 3D")
         if sub:
             col = sub.column(align=True)
