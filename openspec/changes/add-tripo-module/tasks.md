@@ -117,7 +117,7 @@
   - Scope: `runtime/tripo/reconciler.ts`、`runtime/tripo/module.ts`、`runtime/tripo/tasks.ts`、`tests/unit/js/tripo/reconciler.test.ts`、`tests/unit/js/tripo/module-read.test.ts`、`tests/unit/js/tripo/tasks.test.ts`
   - Out: 不改变wait缺省30000ms、到期只返当前视图的语义；不新增公开字段/方法、不改错误码表、不改变active过滤与任务持久化格式、不改变已完成文件任务的artifact/result展示
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/reconciler.test.ts tests/unit/js/tripo/module-read.test.ts tests/unit/js/tripo/tasks.test.ts` 退出0：①`wait(ref,0)`、负数、NaN、±Infinity及非number timeout在本地返回`tripo_invalid_request`、GET/POST为0，缺省和正有限值仍工作；②写入文件名顺序与updatedAt顺序相反的本地记录，`tasks({limit:1})`返回最近更新者，更多记录按updatedAt倒序稳定排列且active/limit过滤不回归；③rig_check等纯数据任务在remoteStatus=null/queued/running/failed/cancelled时无`result`字段，仅远端成功且实际交付inline data后出现result/data，文件任务仍在stored后出现artifacts
-- [ ] 4.2.4 修复mask会话uncertain仅由真实上一轮进展解除
+- [x] 4.2.4 修复mask会话uncertain仅由真实上一轮进展解除
   - Scope: `runtime/tripo/mask-sessions.ts`、`tests/unit/js/tripo/mask-sessions.test.ts`
   - Out: 不自动重发任何send、不将GET失败当成已对账、不放宽计费不确定性；不新增公开方法/字段，不持久化会话或签名URL
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/mask-sessions.test.ts` 退出0：send超时/中止/断流标`tripo_session_uncertain`后，①GET仍返回与发送前相同的ready/turnCount且无新assistant消息或mask时继续保持uncertain，下一次显式send在本地拒绝且POST计数不增；②GET实际显示上一轮进展（turnCount增加、新assistant回复或新mask/明确终态）才清除，随后显式send可正常发出；③GET本身失败不清除、仍零新send；④不自动发送或重放，已通过的有结果GET恢复和history元数据行为不回归

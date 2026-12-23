@@ -2,18 +2,9 @@
 // interactive namespace: sessions are memory-only and never written to the
 // task store, never polled by the reconciler, and billable writes are never
 // automatically replayed after timeout/network/5xx/abort.
-import {
-  isFileToken,
-  isPublicHttpUrl,
-  isUuid,
-  requireWorkspace,
-} from './capabilities.js'
+import { isFileToken, isPublicHttpUrl, isUuid, requireWorkspace } from './capabilities.js'
 import { downloadTripoMaskArtifact } from './download.js'
-import {
-  invalidRequest,
-  redactTripoText,
-  TripoModuleError,
-} from './errors.js'
+import { invalidRequest, redactTripoText, TripoModuleError } from './errors.js'
 import { TripoSseParser } from './mask-sse.js'
 import type { TripoSseRawEvent } from './mask-sse.js'
 import type { TripoFilesUploader } from './inputs.js'
@@ -96,12 +87,20 @@ export interface TripoMaskSessions {
   dispose(): void
 }
 
+interface MaskSessionBaseline {
+  status: TripoMaskSessionView['status']
+  turnCount: number
+  assistantMessages: string[]
+  masks: string[]
+}
+
 interface SessionState {
   sessionId: string
   view?: TripoMaskSessionView
   inFlight: boolean
   uncertain: boolean
   closed: boolean
+  uncertainBaseline?: MaskSessionBaseline
 }
 
 class MaskGuardError extends Error {
@@ -145,8 +144,7 @@ function defaultClock(): TripoMaskClock {
 }
 
 function redactMaskText(text: string, secrets: readonly string[] = []): string {
-  return redactTripoText(text, secrets)
-    .replace(/https?:\/\/[^\s"'<>]+/g, '[REDACTED_URL]')
+  return redactTripoText(text, secrets).replace(/https?:\/\/[^\s"'<>]+/g, '[REDACTED_URL]')
 }
 
 function redactMaskJson(value: TripoJson, secrets: readonly string[]): TripoJson {
@@ -172,9 +170,7 @@ function sanitizeMaskError(error: unknown, apiKey: string | undefined): TripoMod
       retryable: error.retryable,
       ...(error.requestId !== undefined ? { requestId: error.requestId } : {}),
       ...(error.upstreamCode !== undefined ? { upstreamCode: error.upstreamCode } : {}),
-      ...(error.details !== undefined
-        ? { details: redactMaskJson(error.details, secrets) }
-        : {}),
+      ...(error.details !== undefined ? { details: redactMaskJson(error.details, secrets) } : {}),
       secrets,
       ...(error.rawRemoteStatus !== undefined ? { rawRemoteStatus: error.rawRemoteStatus } : {}),
       ...(error.safetyClass !== undefined ? { safetyClass: error.safetyClass } : {}),
@@ -231,8 +227,7 @@ function isUncertainWriteError(error: unknown): boolean {
   if (error instanceof MaskGuardError) return true
   if (error instanceof TripoModuleError) {
     return (
-      error.code === 'tripo_submission_uncertain' ||
-      error.code === 'tripo_upstream_unavailable'
+      error.code === 'tripo_submission_uncertain' || error.code === 'tripo_upstream_unavailable'
     )
   }
   if (error instanceof Error) {
@@ -246,10 +241,7 @@ async function guardCall<T>(
   outerSignal: AbortSignal | undefined,
   clock: TripoMaskClock,
   controllers: Set<AbortController>,
-  task: (
-    signal: AbortSignal,
-    registerCleanup: (cleanup: () => void) => void,
-  ) => Promise<T>,
+  task: (signal: AbortSignal, registerCleanup: (cleanup: () => void) => void) => Promise<T>,
 ): Promise<T> {
   if (outerSignal?.aborted) throw new MaskGuardError('aborted')
   const controller = new AbortController()
@@ -324,22 +316,14 @@ function requireSessionId(id: unknown): string {
   return id
 }
 
-function requirePositiveIntegerField(
-  value: unknown,
-  field: string,
-  operation: string,
-): number {
+function requirePositiveIntegerField(value: unknown, field: string, operation: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
     throw malformedMask(operation, field)
   }
   return value
 }
 
-function requireNonNegativeIntegerField(
-  value: unknown,
-  field: string,
-  operation: string,
-): number {
+function requireNonNegativeIntegerField(value: unknown, field: string, operation: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw malformedMask(operation, field)
   }
@@ -390,10 +374,7 @@ function unwrapEnvelope(raw: unknown): unknown {
   return raw
 }
 
-function parseMaskVersion(
-  raw: unknown,
-  operation: string,
-): TripoMaskVersion {
+function parseMaskVersion(raw: unknown, operation: string): TripoMaskVersion {
   if (!isRecord(raw)) throw malformedMask(operation, 'masks')
   return {
     version: requirePositiveIntegerField(raw.version, 'masks.version', operation),
@@ -466,9 +447,7 @@ function parseLimitReached(
     masks: requireNonNegativeIntegerField(data.masks, 'masks', operation),
     llmTurns: requireNonNegativeIntegerField(data.llm_turns, 'llm_turns', operation),
     chargedCredits: requireNumberField(data.charged_credits, 'charged_credits', operation),
-    ...(typeof data.assistant_reply === 'string'
-      ? { assistantReply: data.assistant_reply }
-      : {}),
+    ...(typeof data.assistant_reply === 'string' ? { assistantReply: data.assistant_reply } : {}),
   }
   if (data.task_status === 'success') {
     const maskVersion = requirePositiveIntegerField(data.mask_version, 'mask_version', operation)
@@ -489,10 +468,7 @@ function parseLimitReached(
   return result
 }
 
-function parseMaskMessageResult(
-  raw: unknown,
-  operation: string,
-): TripoMaskTerminalResult {
+function parseMaskMessageResult(raw: unknown, operation: string): TripoMaskTerminalResult {
   const data = unwrapEnvelope(raw)
   if (!isRecord(data)) throw malformedMask(operation)
   const type = data.type
@@ -580,14 +556,11 @@ function classifyMaskHttpError(status: number, bodyText: string, apiKey: string)
       : status >= 500
         ? ''
         : bodyText.slice(0, 500)
-  const message = redactMaskText(
-    messageText || `Tripo request failed with HTTP ${status}`,
-    [apiKey],
-  )
+  const message = redactMaskText(messageText || `Tripo request failed with HTTP ${status}`, [
+    apiKey,
+  ])
   const code =
-    typeof parsed?.code === 'number' || typeof parsed?.code === 'string'
-      ? parsed.code
-      : undefined
+    typeof parsed?.code === 'number' || typeof parsed?.code === 'string' ? parsed.code : undefined
   const numeric = typeof code === 'number' ? code : code !== undefined ? Number(code) : undefined
   const details: Record<string, TripoJson> = {
     httpStatus: status,
@@ -675,10 +648,7 @@ function classifyMaskHttpError(status: number, bodyText: string, apiKey: string)
   })
 }
 
-function classifySseEventError(
-  data: Record<string, unknown>,
-  apiKey: string,
-): TripoModuleError {
+function classifySseEventError(data: Record<string, unknown>, apiKey: string): TripoModuleError {
   const message = redactMaskText(
     typeof data.message === 'string'
       ? data.message
@@ -688,9 +658,9 @@ function classifySseEventError(
     [apiKey],
   )
   const rawCode = data.code
-  const code =
-    typeof rawCode === 'string' || typeof rawCode === 'number' ? rawCode : undefined
-  const numeric = typeof rawCode === 'number' ? rawCode : rawCode !== undefined ? Number(rawCode) : undefined
+  const code = typeof rawCode === 'string' || typeof rawCode === 'number' ? rawCode : undefined
+  const numeric =
+    typeof rawCode === 'number' ? rawCode : rawCode !== undefined ? Number(rawCode) : undefined
   if (previousMessageStillRunning(message)) {
     return new TripoModuleError({
       code: 'tripo_session_busy',
@@ -763,11 +733,15 @@ async function readStreamBody(
     | Uint8Array
     | undefined
   if (body && typeof (body as { getReader?: unknown }).getReader === 'function') {
-    const reader = (body as { getReader: () => {
-      read: () => Promise<{ done: boolean; value?: unknown }>
-      cancel?: () => Promise<void>
-      releaseLock?: () => void
-    } }).getReader()
+    const reader = (
+      body as {
+        getReader: () => {
+          read: () => Promise<{ done: boolean; value?: unknown }>
+          cancel?: () => Promise<void>
+          releaseLock?: () => void
+        }
+      }
+    ).getReader()
     registerCleanup(() => {
       try {
         void reader.cancel?.()
@@ -898,9 +872,7 @@ function normalizeStreamEvent(
     eventName === 'mask_failed' ||
     eventName === 'limit_reached'
   ) {
-    const withType = isRecord(data)
-      ? { ...data, type: data.type ?? eventName }
-      : data
+    const withType = isRecord(data) ? { ...data, type: data.type ?? eventName } : data
     return {
       kind: 'terminal',
       event: parseMaskMessageResult(withType, 'maskSessions.send'),
@@ -939,9 +911,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
     throw invalidRequest('deps', 'mask session dependencies are required')
   }
   const clock = deps.clock ?? defaultClock()
-  const fetchImpl =
-    deps.fetch ??
-    (globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined)
+  const fetchImpl = deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined)
   const sendTimeoutMs = deps.sendTimeoutMs ?? DEFAULT_SEND_TIMEOUT_MS
   const requestTimeoutMs = deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
   for (const [name, value] of [
@@ -972,6 +942,44 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
   function updateViewState(view: TripoMaskSessionView, state: SessionState): void {
     state.view = view
     state.closed = view.status === 'closed'
+  }
+
+  function snapshotMaskBaseline(view: TripoMaskSessionView): MaskSessionBaseline {
+    return {
+      status: view.status,
+      turnCount: view.turnCount,
+      assistantMessages: view.messages
+        .filter((message) => message.role === 'assistant')
+        .map((message) => `${message.createdAt}\u0000${message.content}`),
+      masks: view.masks.map(
+        (mask) => `${mask.version}\u0000${mask.maskUrl}\u0000${mask.prompt}\u0000${mask.createdAt}`,
+      ),
+    }
+  }
+
+  function recordUncertainBaseline(state: SessionState): void {
+    if (state.uncertainBaseline !== undefined && state.uncertain) return
+    state.uncertainBaseline = state.view ? snapshotMaskBaseline(state.view) : undefined
+  }
+
+  function viewProgressedSinceBaseline(
+    view: TripoMaskSessionView,
+    baseline: MaskSessionBaseline,
+  ): boolean {
+    if (view.status === 'closed' && baseline.status !== 'closed') return true
+    if (view.turnCount > baseline.turnCount) return true
+    const previousAssistants = new Set(baseline.assistantMessages)
+    for (const message of view.messages) {
+      if (message.role !== 'assistant') continue
+      const key = `${message.createdAt}\u0000${message.content}`
+      if (!previousAssistants.has(key)) return true
+    }
+    const previousMasks = new Set(baseline.masks)
+    for (const mask of view.masks) {
+      const key = `${mask.version}\u0000${mask.maskUrl}\u0000${mask.prompt}\u0000${mask.createdAt}`
+      if (!previousMasks.has(key)) return true
+    }
+    return false
   }
 
   async function resolveBundle(): Promise<TripoMaskClientBundle> {
@@ -1102,9 +1110,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
             secrets: [bundle.apiKey],
           })
         }
-        throw new MaskDefiniteError(
-          classifyMaskHttpError(status, text, bundle.apiKey),
-        )
+        throw new MaskDefiniteError(classifyMaskHttpError(status, text, bundle.apiKey))
       }
     } else {
       if (!fetchImpl) {
@@ -1198,8 +1204,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       if (!isRecord(input)) {
         throw invalidRequest('input', 'maskSessions.open input must be an object')
       }
-      const autoAnalyze =
-        validateOptionalBoolean(input.autoAnalyze, 'input.autoAnalyze') ?? true
+      const autoAnalyze = validateOptionalBoolean(input.autoAnalyze, 'input.autoAnalyze') ?? true
       const image = input.image
       if (!isRecord(image) || typeof image.kind !== 'string') {
         throw invalidRequest('input.image', 'input.image must be a TripoInput')
@@ -1259,15 +1264,20 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
 
       let raw: unknown
       try {
-        raw = await guardCall(requestTimeoutMs, context.signal, clock, controllers, async (signal) =>
-          bundle.client.requestJson<unknown>({
-            method: 'POST',
-            path: OPEN_PATH,
-            body: { image: imageValue, auto_analyze: autoAnalyze },
-            safetyClass: 'billable-submit',
-            timeoutMs: requestTimeoutMs,
-            signal,
-          }),
+        raw = await guardCall(
+          requestTimeoutMs,
+          context.signal,
+          clock,
+          controllers,
+          async (signal) =>
+            bundle.client.requestJson<unknown>({
+              method: 'POST',
+              path: OPEN_PATH,
+              body: { image: imageValue, auto_analyze: autoAnalyze },
+              safetyClass: 'billable-submit',
+              timeoutMs: requestTimeoutMs,
+              signal,
+            }),
         )
       } catch (error) {
         classifyWriteFailure(error, bundle.apiKey, undefined)
@@ -1301,6 +1311,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       }
       if (state.inFlight) throw sessionBusyError(sessionId)
       state.inFlight = true
+      recordUncertainBaseline(state)
       try {
         const bundle = await resolveBundle()
         let rawResult: TripoMaskTerminalResult
@@ -1393,9 +1404,19 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
         throw malformedMask('maskSessions.get', 'session_id')
       }
       const state = getOrCreateState(sessionId)
+      if (state.uncertain) {
+        const baseline = state.uncertainBaseline
+        // A GET only clears uncertainty when the server proves the previous turn
+        // actually advanced past the confirmed pre-write baseline. Legacy states
+        // without a stored baseline keep the historical successful-read behavior.
+        if (baseline && !viewProgressedSinceBaseline(view, baseline)) {
+          updateViewState(view, state)
+          return view
+        }
+        state.uncertain = false
+        state.uncertainBaseline = undefined
+      }
       updateViewState(view, state)
-      // A successful real read is the only thing that clears the uncertainty marker.
-      state.uncertain = false
       return view
     },
 
@@ -1421,18 +1442,24 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       }
       const workspaceDir = requireWorkspace(context)
       const state = getOrCreateState(sessionId)
+      recordUncertainBaseline(state)
       const bundle = await resolveBundle()
       let raw: unknown
       try {
-        raw = await guardCall(requestTimeoutMs, context.signal, clock, controllers, async (signal) =>
-          bundle.client.requestJson<unknown>({
-            method: 'POST',
-            path: `${OPEN_PATH}/${sessionId}/finish`,
-            body,
-            safetyClass: 'billable-submit',
-            timeoutMs: requestTimeoutMs,
-            signal,
-          }),
+        raw = await guardCall(
+          requestTimeoutMs,
+          context.signal,
+          clock,
+          controllers,
+          async (signal) =>
+            bundle.client.requestJson<unknown>({
+              method: 'POST',
+              path: `${OPEN_PATH}/${sessionId}/finish`,
+              body,
+              safetyClass: 'billable-submit',
+              timeoutMs: requestTimeoutMs,
+              signal,
+            }),
         )
       } catch (error) {
         classifyWriteFailure(error, bundle.apiKey, sessionId)
@@ -1464,6 +1491,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       }
       state.closed = true
       state.uncertain = false
+      state.uncertainBaseline = undefined
       if (state.view) {
         state.view = {
           ...state.view,
