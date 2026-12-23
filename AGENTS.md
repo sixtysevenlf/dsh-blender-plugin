@@ -4,7 +4,7 @@
 > Humans: [README.md](README.md) (English) · [docs/zh/README.md](docs/zh/README.md) (Chinese).
 > Contribution entry: [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/zh/CONTRIBUTING.md](docs/zh/CONTRIBUTING.md).
 
-This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2): a DeepSeek Harness plugin that drives a live
+This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2.1): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
 **36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
@@ -15,7 +15,7 @@ Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2.1 · addon 2.1.1
 <!-- dsh:counts:version:end -->
 
 ## 1. Commands (single source)

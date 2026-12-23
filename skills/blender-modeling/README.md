@@ -25,7 +25,7 @@ ln -s "$PLUGIN/skills/blender-modeling" ~/.dsh/skills/blender-modeling   # 或�
 
 > ⚠ `SKILL.md` **必须保留 YAML frontmatter**（`name` / `description` / `license`）——加载器靠它建技能目录。
 
-## 结构复核版 R54 · 适配 3.1.0-alpha.2
+## 结构复核版 R54 · 适配 3.1.0-alpha.2.1
 
 先用 [还原 SOP](references/参考图通用还原SOP.md#workflow) 对照原片和同机位成图，再按 [主形首检](references/multiview-calibration.md#primary-form) 与 [验收清单](references/验收清单.md#fidelity-check) 复核灰模、装配和第二视角。
 
@@ -43,7 +43,7 @@ ln -s "$PLUGIN/skills/blender-modeling" ~/.dsh/skills/blender-modeling   # 或�
 - 使用本地 ZIP 时保留 `skills/blender-modeling/` 内全部文件。不要运行会从远程拉取其他版本的 `install.sh`。保留原有用户副本并放到技能扫描目录外。重新加载后核对正文开头出现“结构复核版 R54”，同时实际读取 [指定车型检查](references/参考图通用还原SOP.md#shell-review) 及 [等比对照](references/multiview-calibration.md#registration)。
 - `references/shape-check.mjs` 用本机 Node.js 检查已记录的点位及分件证据，`--self-test` 自检，`--example` 显示输入格式。它不运行 Blender，不形成最终验收结论。附带 [凹腔检查和导流条自检](references/曲面算法.md#recess)。
 
-## 高还原建模快速入口（适配 3.1.0-alpha.2）
+## 高还原建模快速入口（适配 3.1.0-alpha.2.1）
 
 - [通用建模 SOP](references/参考图通用还原SOP.md#workflow) 按 S0–S8 执行，先锁定辨识特征和空隙，随后分件、做白模、原位对比、修形与验收。
 - [品类专项卡](references/参考图通用还原SOP.md#categories) 按产品、机械、软装、建筑、人物、自然等实际品类选择形体方法。另有 [回转灯罩和柜门示例](references/参考图通用还原SOP.md#product-example)。

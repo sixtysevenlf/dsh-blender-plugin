@@ -1,13 +1,13 @@
 ---
 name: blender-modeling
-description: DSH Blender 插件自带的建模与验收技能（3.1.0-alpha.2）。用于从文字或参考图构建可编辑的 Blender 场景、迭代造型、装配与材质、制作白模、检查动画、渲染和导出。按需使用 OpenCV 图像量测与配准、时序跟踪、骨骼和碰撞分析及多通道渲染。用于对照原生 Blender 与不同插件版本的建模效果，按同一提示词独立创作并用统一视角评审。
+description: DSH Blender 插件自带的建模与验收技能（3.1.0-alpha.2.1）。用于从文字或参考图构建可编辑的 Blender 场景、迭代造型、装配与材质、制作白模、检查动画、渲染和导出。按需使用 OpenCV 图像量测与配准、时序跟踪、骨骼和碰撞分析及多通道渲染。用于对照原生 Blender 与不同插件版本的建模效果，按同一提示词独立创作并用统一视角评审。
 license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，见 NOTICE.md）
 ---
 
 # Blender 建模流程
 
-> **v3.1.0-alpha.2 · 2026-11-08**：配套插件 dsh-blender-plugin v3.1.0-alpha.2，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.1 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
-> **Alpha 2 · 结构复核版 R54**。先看本节，长文被省略时也按此执行。已有 GUI 场景先核实连接、归属与未保存改动，保留原件。批处理走 `blender_run`。不要擅自关闭、重置用户场景。
+> **v3.1.0-alpha.2.1 · 2026-12-24**：配套插件 dsh-blender-plugin v3.1.0-alpha.2.1，6 个模型工具，plan 通道 36 个 family / 239 个 op，addon v2.1.1 / protocol 13。**默认 GUI 优先**：先开 GUI Blender + Connect；无头用于批处理/长活/全新场景，通过 blender_run 后台作业提交、按 id 收图与产物。
+> **Alpha 2.1 · 结构复核版 R54**。先看本节，长文被省略时也按此执行。已有 GUI 场景先核实连接、归属与未保存改动，保留原件。批处理走 `blender_run`。不要擅自关闭、重置用户场景。
 
 ## 还原任务入口
 
