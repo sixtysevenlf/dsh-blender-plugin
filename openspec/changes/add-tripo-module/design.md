@@ -303,4 +303,5 @@ interface TripoCredentialStoreView { available: boolean; error?: TripoErrorData 
 
 - 代码功能测试通过不等于仓库全部交付门通过。PR首轮 `Gate (windows)` 在unit的function-budget静态门失败：12个hard函数>120（含runtime/app.ts::startApp123与11个runtime/tripo实现）与18个未登记81–120行band函数（含本次触及的runtime/app.ts::createApp96、runtime/gateway/build.ts::buildGatewayApp88）。硬上限无waiver；本轮不新增allowlist债务：把本次新增/触及的函数真实拆小到≤80行，行为与测试不变，不改checker/限制/baseline。
 - `Gate (coverage)` 的4项失败与缓存均为交付接缝：新增合法生成物令generated-contract的固定数22过时；Tripo架构文档真实增长令release-consistency的固定行定位过时（断言本身有效，应更新真实坐标而不放宽）；D4批准的production依赖使旧install-smoke allowlist与空隔离cache的offline安装假设过时，实际`scripts/install-smoke.mjs`与`package-contract.test.ts`都需要可定位的离线registry缓存。PR第二轮实跑证明GitHub Windows/Linux runner仅靠`npm ci`后的默认cache仍缺`@napi-rs/keyring` packument/tarball而ENOTCACHED；因此准备方案必须确定且可复现（显式预热/供应pinned包及当前平台可选native包到隔离cache，并能在全新cache复测），不能依赖开发者本机历史cache，测试安装过程保持严格`--offline`。修复必须保留真实验证强度：依赖仍必需且锁定2.1.3、离线安装仍真实离线且可解析原生包、未批准依赖仍拒绝。
-- 这些是完成PR验收的修复项5.1–5.8，不是功能需求变更；重构后的语义由既有单测和lead对抗探针双重回归，最终由推送后的真实PR CI重跑确认平台差异。
+- PR第三轮Gate(ubuntu)在Windows与coverage已通过后首次跑到全量format门，发现早期27个`runtime/tripo`/对应单测文件未经过项目固定Prettier（Windows行与定向lint不覆盖全量format）。这是纯形式债务：新增5.9只做固定格式化，再验证函数预算、生成物零漂移、类型/测试/构建/探针不回归，绝不顺手改逻辑或规则。
+- 这些是完成PR验收的修复项5.1–5.9，不是功能需求变更；重构后的语义由既有单测和lead对抗探针双重回归，最终由推送后的真实PR CI重跑确认平台差异。
