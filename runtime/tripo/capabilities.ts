@@ -789,29 +789,27 @@ function applyRules(
       const constrain = rule.constrain
       const raw = params[constrain.field]
       if (raw === undefined) continue
+      const fail = (message: string): never => {
+        throw new TripoModuleError({
+          code: 'tripo_invalid_request',
+          message,
+          details: { field: constrain.field, ruleId: rule.id ?? null },
+        })
+      }
       if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-        throw invalidRequest(constrain.field, `${constrain.field} must be a finite number`)
+        fail(`${constrain.field} must be a finite number`)
       }
-      if (constrain.min !== undefined && raw < constrain.min) {
-        throw invalidRequest(
-          constrain.field,
-          `${constrain.field} must be >= ${constrain.min} for this request`,
-        )
+      if (constrain.min !== undefined && (raw as number) < constrain.min) {
+        fail(`${constrain.field} must be >= ${constrain.min} for this request`)
       }
-      if (constrain.max !== undefined && raw > constrain.max) {
-        throw invalidRequest(
-          constrain.field,
-          `${constrain.field} must be <= ${constrain.max} for this request`,
-        )
+      if (constrain.max !== undefined && (raw as number) > constrain.max) {
+        fail(`${constrain.field} must be <= ${constrain.max} for this request`)
       }
-      if (constrain.exclusiveMin !== undefined && raw <= constrain.exclusiveMin) {
-        throw invalidRequest(constrain.field, `${constrain.field} must be > ${constrain.exclusiveMin}`)
+      if (constrain.exclusiveMin !== undefined && (raw as number) <= constrain.exclusiveMin) {
+        fail(`${constrain.field} must be > ${constrain.exclusiveMin}`)
       }
       if (constrain.values && !constrain.values.includes(String(raw))) {
-        throw invalidRequest(
-          constrain.field,
-          `${constrain.field} must be one of ${constrain.values.join(', ')}`,
-        )
+        fail(`${constrain.field} must be one of ${constrain.values.join(', ')}`)
       }
     }
   }
@@ -1051,16 +1049,23 @@ export function validateTripoRequest(
       if (policy.array !== true) {
         throw invalidRequest(field, `array input is not allowed for ${field}`)
       }
-      const maxItems =
-        (model !== undefined ? policy.maxItemsByModel?.[model] : undefined) ??
-        policy.maxItems ??
-        undefined
-      const minItems = policy.minItems ?? 1
-      if (raw.length < minItems) {
-        throw invalidRequest(field, `${field} must have at least ${minItems} items`)
-      }
-      if (maxItems !== undefined && raw.length > maxItems) {
-        throw invalidRequest(field, `${field} must have at most ${maxItems} items`)
+      const singleTaskIdArray =
+        policy.taskIdSingleOnly === true &&
+        raw.length === 1 &&
+        isRecord(raw[0]) &&
+        raw[0].kind === 'task_id'
+      if (!singleTaskIdArray) {
+        const maxItems =
+          (model !== undefined ? policy.maxItemsByModel?.[model] : undefined) ??
+          policy.maxItems ??
+          undefined
+        const minItems = policy.minItems ?? 1
+        if (raw.length < minItems) {
+          throw invalidRequest(field, `${field} must have at least ${minItems} items`)
+        }
+        if (maxItems !== undefined && raw.length > maxItems) {
+          throw invalidRequest(field, `${field} must have at most ${maxItems} items`)
+        }
       }
       const items = raw.map((entry, index) =>
         validateInputItem(field, entry, policy, workspaceReal, rawParams, index),
