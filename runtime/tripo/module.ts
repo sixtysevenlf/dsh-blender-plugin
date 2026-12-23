@@ -1,15 +1,7 @@
 // Public TripoModule facade. Internal mutable services stay closed over this
 // factory; only public methods, DTOs and stable errors are exposed to callers.
-import {
-  buildCatalogView,
-  isUuid,
-  prepareRequest,
-} from './capabilities.js'
-import {
-  fetchTripoBalance,
-  fetchTripoUsage,
-  validateTripoUsageQuery,
-} from './account.js'
+import { buildCatalogView, isUuid, prepareRequest } from './capabilities.js'
+import { fetchTripoBalance, fetchTripoUsage, validateTripoUsageQuery } from './account.js'
 import { createTripoConnections } from './connections.js'
 import type { TripoConnections } from './connections.js'
 import { invalidConfigurationError } from './credentials.js'
@@ -20,30 +12,18 @@ import {
   redactTripoText,
   TripoModuleError,
 } from './errors.js'
-import {
-  createTripoDownloader,
-  recoverTripoPublications,
-} from './download.js'
+import { createTripoDownloader, recoverTripoPublications } from './download.js'
 import type { TripoDownloader } from './download.js'
 import { createTripoFiles } from './files.js'
 import type { TripoFilesUploader } from './inputs.js'
 import { createTripoMaskSessions } from './mask-sessions.js'
 import type { TripoMaskStreamHandle } from './mask-sessions.js'
 import { OsKeyringVault } from './os-keyring-vault.js'
-import {
-  createTripoReconciler,
-} from './reconciler.js'
-import type {
-  TripoClock,
-  TripoDownloadPort,
-  TripoReconciler,
-} from './reconciler.js'
+import { createTripoReconciler } from './reconciler.js'
+import type { TripoClock, TripoDownloadPort, TripoReconciler } from './reconciler.js'
 import { createTripoTaskStore } from './store.js'
 import type { TripoTaskStore } from './store.js'
-import {
-  listTaskViews,
-  submitTripoTask,
-} from './tasks.js'
+import { listTaskViews, submitTripoTask } from './tasks.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import { createTripoTransport } from './transport.js'
 import type { TripoRequestOptions, TripoTransport } from './transport.js'
@@ -95,7 +75,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function normalizeTripoRemoteStatus(raw: unknown): TripoRemoteStatus {
-  if (raw === 'queued' || raw === 'running' || raw === 'success' || raw === 'failed' || raw === 'cancelled') {
+  if (
+    raw === 'queued' ||
+    raw === 'running' ||
+    raw === 'success' ||
+    raw === 'failed' ||
+    raw === 'cancelled'
+  ) {
     return raw
   }
   if (raw === 'banned' || raw === 'expired') return 'failed'
@@ -123,11 +109,7 @@ function malformed(operation: string): TripoModuleError {
   })
 }
 
-function normalizeRemoteTask(
-  key: string,
-  raw: unknown,
-  secret: string,
-): TripoRemoteTaskView {
+function normalizeRemoteTask(key: string, raw: unknown, secret: string): TripoRemoteTaskView {
   if (!isRecord(raw)) throw malformed('tasks.list')
   const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
   const task: TripoRemoteTaskView = {
@@ -213,7 +195,19 @@ function sanitizeClientError(error: unknown, apiKey: string, operation: string):
   })
 }
 
-export function createTripoModule(options: TripoModuleOptions): TripoModule {
+interface TripoModuleRuntime {
+  options: TripoModuleOptions
+  transportFactory: TripoModuleTransportFactory
+  connections: TripoConnections
+  store: TripoTaskStore
+}
+
+interface TripoModuleLifecycleState {
+  startPromise?: Promise<void>
+  disposePromise?: Promise<void>
+}
+
+function createModuleRuntime(options: TripoModuleOptions): TripoModuleRuntime {
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw invalidConfigurationError('options', 'module options are required')
   }
@@ -238,35 +232,50 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       transportFactory,
     })
   const store = options.store ?? createTripoTaskStore(home)
+  return { options, transportFactory, connections, store }
+}
 
-  async function resolveBundle(): Promise<TripoSubmitClientBundle> {
-    const credential = await connections.activeCredential()
-    const client = transportFactory({
-      region: credential.region,
-      apiKey: credential.apiKey,
-    })
-    const files =
-      options.files ??
-      (createTripoFiles(client as unknown as TripoTransport) as TripoFilesUploader)
-    return { client, apiKey: credential.apiKey, files }
-  }
+async function resolveModuleBundle(runtime: TripoModuleRuntime): Promise<TripoSubmitClientBundle> {
+  const credential = await runtime.connections.activeCredential()
+  const client = runtime.transportFactory({
+    region: credential.region,
+    apiKey: credential.apiKey,
+  })
+  const files =
+    runtime.options.files ??
+    (createTripoFiles(client as unknown as TripoTransport) as TripoFilesUploader)
+  return { client, apiKey: credential.apiKey, files }
+}
 
+function createModuleDownload(
+  options: TripoModuleOptions,
+  store: TripoTaskStore,
+  getClient: () => Promise<TripoSubmitClientBundle>,
+): { downloadPort: TripoDownloadPort; defaultDownloader: TripoDownloader | undefined } {
   const downloadFetch = options.downloadFetch ?? options.fetch
-  let defaultDownloader: TripoDownloader | undefined
-  const downloadPort =
-    options.downloadPort ??
-    (defaultDownloader = createTripoDownloader({
-      store,
-      getClient: resolveBundle,
-      ...(downloadFetch ? { fetch: downloadFetch } : {}),
-      ...(options.clock ? { now: () => options.clock!.now() } : {}),
-    }))
+  if (options.downloadPort) {
+    return { downloadPort: options.downloadPort, defaultDownloader: undefined }
+  }
+  const defaultDownloader = createTripoDownloader({
+    store,
+    getClient,
+    ...(downloadFetch ? { fetch: downloadFetch } : {}),
+    ...(options.clock ? { now: () => options.clock!.now() } : {}),
+  })
+  return { downloadPort: defaultDownloader, defaultDownloader }
+}
 
-  const reconciler =
+function createModuleReconciler(
+  options: TripoModuleOptions,
+  store: TripoTaskStore,
+  getClient: () => Promise<TripoSubmitClientBundle>,
+  downloadPort: TripoDownloadPort,
+): TripoReconciler {
+  return (
     options.reconciler ??
     createTripoReconciler({
       store,
-      getClient: resolveBundle,
+      getClient,
       downloadPort,
       ...(options.clock ? { clock: options.clock } : {}),
       ...(options.random ? { random: options.random } : {}),
@@ -277,150 +286,203 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
         ? { unknownTimeoutMs: options.unknownTimeoutMs }
         : {}),
     })
+  )
+}
 
+function createModuleMaskSessions(
+  options: TripoModuleOptions,
+  getClient: () => Promise<TripoSubmitClientBundle>,
+) {
   const maskFetch = options.maskFetch ?? options.fetch
-  const rawMaskSendTimeout =
-    options.maskSessionTimeoutMs ?? options.maskSendTimeoutMs
-  const maskSessions = createTripoMaskSessions({
-    getClient: resolveBundle,
+  const rawMaskSendTimeout = options.maskSessionTimeoutMs ?? options.maskSendTimeoutMs
+  return createTripoMaskSessions({
+    getClient,
     ...(maskFetch ? { fetch: maskFetch } : {}),
     ...(options.clock ? { clock: options.clock } : {}),
-    ...(rawMaskSendTimeout !== undefined
-      ? { sendTimeoutMs: rawMaskSendTimeout }
-      : {}),
+    ...(rawMaskSendTimeout !== undefined ? { sendTimeoutMs: rawMaskSendTimeout } : {}),
     ...(options.maskRequestTimeoutMs !== undefined
       ? { requestTimeoutMs: options.maskRequestTimeoutMs }
       : {}),
   })
+}
 
-  async function withActiveClient<T>(
-    operation: string,
-    fn: (client: TripoModuleRequestClient, apiKey: string) => Promise<T>,
-  ): Promise<T> {
-    const credential = await connections.activeCredential()
-    try {
-      const client = transportFactory({
-        region: credential.region,
-        apiKey: credential.apiKey,
-      })
-      return await fn(client, credential.apiKey)
-    } catch (error) {
-      throw sanitizeClientError(error, credential.apiKey, operation)
+async function withModuleActiveClient<T>(
+  runtime: TripoModuleRuntime,
+  operation: string,
+  fn: (client: TripoModuleRequestClient, apiKey: string) => Promise<T>,
+): Promise<T> {
+  const credential = await runtime.connections.activeCredential()
+  try {
+    const client = runtime.transportFactory({
+      region: credential.region,
+      apiKey: credential.apiKey,
+    })
+    return await fn(client, credential.apiKey)
+  } catch (error) {
+    throw sanitizeClientError(error, credential.apiKey, operation)
+  }
+}
+
+function parseQueryTasksResponse(data: unknown, apiKey: string): TripoBatchTasksView {
+  if (!isRecord(data) || !isRecord(data.tasks)) throw malformed('tasks.list')
+  const entries = Object.entries(data.tasks).map(([id, raw]) => [
+    id,
+    normalizeRemoteTask(id, raw, apiKey),
+  ])
+  let missed: string[]
+  if (data.missed === null || data.missed === undefined) {
+    missed = []
+  } else if (
+    Array.isArray(data.missed) &&
+    data.missed.every((entry) => typeof entry === 'string')
+  ) {
+    missed = [...data.missed]
+  } else {
+    throw malformed('tasks.list')
+  }
+  return {
+    tasks: Object.fromEntries(entries) as Record<string, TripoRemoteTaskView>,
+    missed,
+  }
+}
+
+async function queryModuleTasks(
+  runtime: TripoModuleRuntime,
+  refs: unknown,
+): Promise<TripoBatchTasksView> {
+  const taskIds = validateTaskRefs(refs)
+  return withModuleActiveClient(runtime, 'tasks.list', async (client, apiKey) => {
+    const data = await client.requestJson<unknown>({
+      method: 'POST',
+      path: '/tasks/list',
+      body: { task_ids: taskIds },
+      safetyClass: 'safe-read',
+    })
+    return parseQueryTasksResponse(data, apiKey)
+  })
+}
+
+function filterModuleTasks(
+  views: TripoTaskView[],
+  filter: { active?: unknown; limit?: unknown } | undefined,
+): TripoTaskView[] {
+  if (filter === undefined) return views
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+    throw invalidRequest('filter', 'tasks filter must be an object')
+  }
+  let result = views
+  if (filter.active !== undefined) {
+    if (typeof filter.active !== 'boolean') {
+      throw invalidRequest('filter.active', 'filter.active must be a boolean')
+    }
+    if (filter.active) {
+      result = result.filter(
+        (view) =>
+          !view.submissionUncertain &&
+          (((view.remoteStatus === 'queued' ||
+            view.remoteStatus === 'running' ||
+            view.remoteStatus === 'unknown') &&
+            !view.pollPausedReason) ||
+            view.localStatus === 'pending_download' ||
+            view.localStatus === 'download_failed'),
+      )
     }
   }
+  if (filter.limit !== undefined) {
+    if (typeof filter.limit !== 'number' || !Number.isInteger(filter.limit) || filter.limit < 0) {
+      throw invalidRequest('filter.limit', 'filter.limit must be a non-negative integer')
+    }
+    result = result.slice(0, filter.limit)
+  }
+  return result
+}
 
-  let startPromise: Promise<void> | undefined
-  let disposePromise: Promise<void> | undefined
+async function uploadModuleFile(
+  runtime: TripoModuleRuntime,
+  input: Parameters<TripoModule['files']['upload']>[0],
+  opts: Parameters<TripoModule['files']['upload']>[1],
+): Promise<Awaited<ReturnType<TripoModule['files']['upload']>>> {
+  if (runtime.options.files) return runtime.options.files.upload(input, opts)
+  const credential = await runtime.connections.activeCredential()
+  try {
+    const client = runtime.transportFactory({
+      region: credential.region,
+      apiKey: credential.apiKey,
+    })
+    return await createTripoFiles(client as unknown as TripoTransport).upload(input, opts)
+  } catch (error) {
+    throw sanitizeClientError(error, credential.apiKey, 'files.upload')
+  }
+}
 
+async function startModule(
+  runtime: TripoModuleRuntime,
+  reconciler: TripoReconciler,
+  state: TripoModuleLifecycleState,
+): Promise<void> {
+  if (state.disposePromise) return
+  if (!state.startPromise) {
+    state.startPromise = (async () => {
+      // Restart: finish two-phase publishing recovery before credential/task reconciliation.
+      await recoverTripoPublications(runtime.store, {
+        now: runtime.options.clock ? () => runtime.options.clock!.now() : undefined,
+      })
+      await runtime.connections.start()
+      await reconciler.start()
+    })()
+  }
+  await state.startPromise
+}
+
+async function disposeModule(
+  maskSessions: ReturnType<typeof createTripoMaskSessions>,
+  defaultDownloader: TripoDownloader | undefined,
+  reconciler: TripoReconciler,
+  state: TripoModuleLifecycleState,
+): Promise<void> {
+  if (!state.disposePromise) {
+    state.disposePromise = (async () => {
+      maskSessions.dispose()
+      defaultDownloader?.abort()
+      await reconciler.dispose()
+    })()
+  }
+  await state.disposePromise
+}
+
+export function createTripoModule(options: TripoModuleOptions): TripoModule {
+  const runtime = createModuleRuntime(options)
+  const store = runtime.store
+  const resolveBundle = () => resolveModuleBundle(runtime)
+  const { downloadPort, defaultDownloader } = createModuleDownload(options, store, resolveBundle)
+  const reconciler = createModuleReconciler(options, store, resolveBundle, downloadPort)
+  const maskSessions = createModuleMaskSessions(options, resolveBundle)
+  const lifecycle: TripoModuleLifecycleState = {}
   const module: TripoModule = {
     catalog: async (query) => buildCatalogView(query),
     prepare: async (request, context) => prepareRequest(request, context),
     submit: async (request, context) => {
-      const view = await submitTripoTask(
-        {
-          store,
-          getClient: resolveBundle,
-        },
-        request,
-        context,
-      )
+      const view = await submitTripoTask({ store, getClient: resolveBundle }, request, context)
       reconciler.wake()
       return view
     },
-    task: async (ref, opts): Promise<TripoTaskView> =>
-      reconciler.getTask(ref, opts),
-    queryTasks: async (refs): Promise<TripoBatchTasksView> => {
-      const taskIds = validateTaskRefs(refs)
-      return withActiveClient('tasks.list', async (client, apiKey) => {
-        const data = await client.requestJson<unknown>({
-          method: 'POST',
-          path: '/tasks/list',
-          body: { task_ids: taskIds },
-          safetyClass: 'safe-read',
-        })
-        if (!isRecord(data) || !isRecord(data.tasks)) throw malformed('tasks.list')
-        const entries = Object.entries(data.tasks).map(([id, raw]) => [
-          id,
-          normalizeRemoteTask(id, raw, apiKey),
-        ])
-        let missed: string[]
-        if (data.missed === null || data.missed === undefined) {
-          missed = []
-        } else if (
-          Array.isArray(data.missed) &&
-          data.missed.every((entry) => typeof entry === 'string')
-        ) {
-          missed = [...data.missed]
-        } else {
-          throw malformed('tasks.list')
-        }
-        return {
-          tasks: Object.fromEntries(entries) as Record<string, TripoRemoteTaskView>,
-          missed,
-        }
-      })
-    },
-    tasks: async (filter) => {
-      const views = await listTaskViews(store)
-      if (filter === undefined) return views
-      if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
-        throw invalidRequest('filter', 'tasks filter must be an object')
-      }
-      let result = views
-      if (filter.active !== undefined) {
-        if (typeof filter.active !== 'boolean') {
-          throw invalidRequest('filter.active', 'filter.active must be a boolean')
-        }
-        if (filter.active) {
-          result = result.filter(
-            (view) =>
-              !view.submissionUncertain &&
-              ((view.remoteStatus === 'queued' ||
-                view.remoteStatus === 'running' ||
-                view.remoteStatus === 'unknown') &&
-                !view.pollPausedReason ||
-                view.localStatus === 'pending_download' ||
-                view.localStatus === 'download_failed'),
-          )
-        }
-      }
-      if (filter.limit !== undefined) {
-        if (
-          typeof filter.limit !== 'number' ||
-          !Number.isInteger(filter.limit) ||
-          filter.limit < 0
-        ) {
-          throw invalidRequest('filter.limit', 'filter.limit must be a non-negative integer')
-        }
-        result = result.slice(0, filter.limit)
-      }
-      return result
-    },
-    wait: async (ref, timeoutMs): Promise<TripoTaskView> =>
-      reconciler.wait(ref, timeoutMs),
+    task: async (ref, opts): Promise<TripoTaskView> => reconciler.getTask(ref, opts),
+    queryTasks: async (refs): Promise<TripoBatchTasksView> => queryModuleTasks(runtime, refs),
+    tasks: async (filter) => filterModuleTasks(await listTaskViews(store), filter),
+    wait: async (ref, timeoutMs): Promise<TripoTaskView> => reconciler.wait(ref, timeoutMs),
     account: {
       balance: async () =>
-        withActiveClient('account.balance', (client) => fetchTripoBalance(client)),
+        withModuleActiveClient(runtime, 'account.balance', (client) => fetchTripoBalance(client)),
       usage: async (query) => {
         // Validate locally before resolving credentials or touching the network.
         validateTripoUsageQuery(query)
-        return withActiveClient('account.usage', (client) => fetchTripoUsage(client, query))
+        return withModuleActiveClient(runtime, 'account.usage', (client) =>
+          fetchTripoUsage(client, query),
+        )
       },
     },
     files: {
-      upload: async (input, opts) => {
-        if (options.files) return options.files.upload(input, opts)
-        const credential = await connections.activeCredential()
-        try {
-          const client = transportFactory({
-            region: credential.region,
-            apiKey: credential.apiKey,
-          })
-          return await createTripoFiles(client as unknown as TripoTransport).upload(input, opts)
-        } catch (error) {
-          throw sanitizeClientError(error, credential.apiKey, 'files.upload')
-        }
-      },
+      upload: async (input, opts) => uploadModuleFile(runtime, input, opts),
     },
     maskSessions: {
       open: (input, context) => maskSessions.open(input, context),
@@ -429,34 +491,12 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       finish: (id, input, context) => maskSessions.finish(id, input, context),
     },
     connections: {
-      state: () => connections.state(),
-      connect: (input) => connections.connect(input),
-      disconnect: (id) => connections.disconnect(id),
+      state: () => runtime.connections.state(),
+      connect: (input) => runtime.connections.connect(input),
+      disconnect: (id) => runtime.connections.disconnect(id),
     },
-    start: async () => {
-      if (disposePromise) return
-      if (!startPromise) {
-        startPromise = (async () => {
-          // Restart: finish two-phase publishing recovery before credential/task reconciliation.
-          await recoverTripoPublications(store, {
-            now: options.clock ? () => options.clock!.now() : undefined,
-          })
-          await connections.start()
-          await reconciler.start()
-        })()
-      }
-      await startPromise
-    },
-    dispose: async () => {
-      if (!disposePromise) {
-        disposePromise = (async () => {
-          maskSessions.dispose()
-          defaultDownloader?.abort()
-          await reconciler.dispose()
-        })()
-      }
-      await disposePromise
-    },
+    start: async () => startModule(runtime, reconciler, lifecycle),
+    dispose: async () => disposeModule(maskSessions, defaultDownloader, reconciler, lifecycle),
   }
   return Object.freeze(module)
 }

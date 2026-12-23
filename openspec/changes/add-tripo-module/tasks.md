@@ -152,7 +152,7 @@
   - Scope: `runtime/tripo/mask-sessions.ts`、`tests/unit/js/tripo/mask-sessions.test.ts`
   - Out: 不改变D9四操作/公共DTO、串行锁、SSE解析与错误分类、成功send后的确认基线失效、冷/陈旧/重签URL保守解除规则或已有history；不改checker/allowlist；每个生产函数（含闭包/匿名）≤80行
   - Verify: createTripoMaskSessions(618)、performStreamSend(138)及该文件所有81–120行band函数（classifyMaskHttpError/readStreamBody/normalizeStreamEvent/open/send/finish等）全部真实拆为≤80；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/mask-sessions.test.ts`退出0；`node scripts/build.mjs all`后lead R11三种trip-wire探针仍tripo_session_uncertain且POST计数不增
-- [ ] 5.5 拆解Tripo模块装配与tasks提交编排长函数，保持公共facade和计费边界
+- [x] 5.5 拆解Tripo模块装配与tasks提交编排长函数，保持公共facade和计费边界
   - Scope: `runtime/tripo/module.ts`、`runtime/tripo/tasks.ts`、`tests/unit/js/tripo/module-read.test.ts`、`tests/unit/js/tripo/tasks.test.ts`、`tests/unit/js/tripo/lifecycle.test.ts`、`tests/unit/js/tripo/files.test.ts`
   - Out: 不改变TripoModule公共方法/DTO/错误码、catalog/prepare纯本地、submit唯一写入口/不确定状态/过期恢复/重试预算/预算计数或App装配；不改checker/allowlist；每个生产函数（含闭包/匿名）≤80行
   - Verify: createTripoModule(247)、submitTripoTask(292)均真实拆为≤80；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/module-read.test.ts tests/unit/js/tripo/tasks.test.ts tests/unit/js/tripo/lifecycle.test.ts tests/unit/js/tripo/files.test.ts`退出0；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo`全23文件不回归

@@ -554,19 +554,26 @@ async function updateRecordBestEffort(
   }
 }
 
-export async function submitTripoTask(
-  deps: TripoTaskSubmitDeps,
-  request: TripoRequest,
-  context: TripoCallContext,
-): Promise<TripoTaskView> {
-  const validated = validateTripoRequest(request, context)
-  const cap = getCapabilitySpec(validated.capability)
-  if (!cap) {
-    throw invalidRequest('capability', 'unknown Tripo capability')
-  }
-  const operation = getTaskOperation(cap.id)
-  const taskSlots = collectTaskRefSlots(validated, cap)
+interface SubmitRecoveryPreparation {
+  records: TripoTaskRecord[]
+  replacements: Map<string, InputReplacement>
+  recovery: RecoveryNote[]
+}
 
+function canRecoverExpiredPolicy(policy: InputPolicySpec): boolean {
+  return !(
+    policy.onExpired === 'restricted' ||
+    policy.onExpired !== 'reupload-file_token' ||
+    !policy.accepts.includes('file_token')
+  )
+}
+
+async function prepareSubmitExpiry(
+  deps: TripoTaskSubmitDeps,
+  validated: ValidatedTripoRequest,
+  cap: CapabilitySpec,
+  taskSlots: TaskRefSlot[],
+): Promise<SubmitRecoveryPreparation> {
   // Local-only expiry preflight: restricted capabilities and missing backups
   // must never trigger an upload or a billable POST.
   const scan = await deps.store.list()
@@ -575,11 +582,7 @@ export async function submitTripoTask(
   for (const slot of taskSlots) {
     const source = findSourceRecord(scan.records, slot.value)
     if (!source || !isRecordExpired(source)) continue
-    if (
-      slot.policy.onExpired === 'restricted' ||
-      slot.policy.onExpired !== 'reupload-file_token' ||
-      !slot.policy.accepts.includes('file_token')
-    ) {
+    if (!canRecoverExpiredPolicy(slot.policy)) {
       throw outputExpiredError(slot.field, cap.id, slot.policy, {
         upstreamTaskId: slot.value,
         reason: 'task_reference_expired',
@@ -602,28 +605,18 @@ export async function submitTripoTask(
       action: 'reupload-file_token',
     })
   }
+  return { records: scan.records, replacements, recovery }
+}
 
-  ensureBaseDirectory(validated.outputDir)
-  const paths = allocateLocalPaths(validated.outputDir, deps)
-
-  // Files uploads happen before the billable POST; validation above already
-  // rejected bad kinds/paths, and auth/not_connected fails before any upload.
-  const bundle = await deps.getClient()
-  let built
-  try {
-    built = await buildTripoSubmitBody(validated, {
-      files: bundle.files,
-      workspaceDir: context.workspaceDir,
-      signal: context.signal,
-      replacements,
-    })
-  } catch (error) {
-    throw sanitizeError(error, bundle.apiKey)
-  }
-
-  const createdMs = nowMs(deps)
+function buildInitialTaskRecord(
+  validated: ValidatedTripoRequest,
+  cap: CapabilitySpec,
+  paths: ReturnType<typeof allocateLocalPaths>,
+  recovery: RecoveryNote[],
+  createdMs: number,
+): TripoTaskRecord {
   const createdIso = isoTime(createdMs)
-  const initialRecord: TripoTaskRecord = {
+  return {
     schemaVersion: 1,
     localRef: paths.localRef,
     capability: validated.capability,
@@ -642,178 +635,226 @@ export async function submitTripoTask(
     publication: null,
     submissionUncertain: false,
   }
-  let record: TripoTaskRecord
-  try {
-    record = await deps.store.write(initialRecord)
-  } catch (error) {
-    // Pre-submit record write failure means no billable POST.
-    throw sanitizeError(error, bundle.apiKey)
-  }
+}
 
-  let body = built.body
-  let response: unknown
+function isExpiredSubmitError(error: TripoModuleError): boolean {
+  return (
+    error.code === 'tripo_output_expired' ||
+    error.upstreamCode === 2006 ||
+    error.upstreamCode === '2006'
+  )
+}
+
+function isUncertainSubmitOutcome(error: TripoModuleError): boolean {
+  return (
+    error.code === 'tripo_submission_uncertain' ||
+    !(error instanceof TripoModuleError) ||
+    !DEFINITE_SUBMIT_REJECTION_CODES.has(error.code)
+  )
+}
+
+async function markSubmitRecordError(
+  deps: TripoTaskSubmitDeps,
+  record: TripoTaskRecord,
+  error: TripoModuleError,
+  apiKey: string,
+): Promise<void> {
+  await updateRecordBestEffort(deps.store, {
+    ...record,
+    error: toTripoErrorData(error, [apiKey]),
+    updatedAt: isoTime(nowMs(deps)),
+  })
+}
+
+async function throwSubmissionUncertain(
+  deps: TripoTaskSubmitDeps,
+  record: TripoTaskRecord,
+  uncertain: TripoModuleError,
+  apiKey: string,
+  refreshUpdatedAt = true,
+): Promise<never> {
+  await updateRecordBestEffort(deps.store, {
+    ...record,
+    localStatus: 'submission_uncertain',
+    submissionUncertain: true,
+    error: toTripoErrorData(uncertain, [apiKey]),
+    ...(refreshUpdatedAt ? { updatedAt: isoTime(nowMs(deps)) } : {}),
+  })
+  throw uncertain
+}
+
+async function buildRecoveredSubmissionBody(
+  validated: ValidatedTripoRequest,
+  taskSlots: TaskRefSlot[],
+  scanRecords: TripoTaskRecord[],
+  bundle: TripoSubmitClientBundle,
+  context: TripoCallContext,
+): Promise<{ body: Record<string, TripoJson>; notes: RecoveryNote[] } | null> {
+  if (taskSlots.length === 0) return null
+  const replacements = new Map<string, InputReplacement>()
+  const notes: RecoveryNote[] = []
+  for (const slot of taskSlots) {
+    const source = findSourceRecord(scanRecords, slot.value)
+    const backup = source
+      ? findCompleteBackup(source, effectiveFileKind(slot.policy, validated))
+      : null
+    if (!backup) return null
+    replacements.set(slot.key, {
+      uploadPath: backup.path,
+      uploadWorkspaceDir: backup.workspaceDir,
+    })
+    notes.push({
+      field: slot.field,
+      fromTaskId: slot.value,
+      action: 'reupload-file_token',
+    })
+  }
   try {
-    response = await postSubmit(bundle, operation, body, context)
-  } catch (rawError) {
-    const error = sanitizeError(rawError, bundle.apiKey)
-    const expired =
-      error.code === 'tripo_output_expired' ||
-      error.upstreamCode === 2006 ||
-      error.upstreamCode === '2006'
-    if (expired) {
-      const firstSlot = taskSlots[0]
-      const field = firstSlot?.field ?? 'input'
-      const policy = firstSlot?.policy
-      let recovered = false
-      if (policy) {
-        const blocked =
-          policy.onExpired === 'restricted' ||
-          policy.onExpired !== 'reupload-file_token' ||
-          !policy.accepts.includes('file_token')
-        if (!blocked && taskSlots.length > 0) {
-          const recoveredReplacements = new Map<string, InputReplacement>()
-          const recoveredNotes: RecoveryNote[] = []
-          for (const slot of taskSlots) {
-            const source = findSourceRecord(scan.records, slot.value)
-            const backup = source
-              ? findCompleteBackup(source, effectiveFileKind(slot.policy, validated))
-              : null
-            if (!backup) {
-              recovered = false
-              recoveredReplacements.clear()
-              recoveredNotes.length = 0
-              break
-            }
-            recoveredReplacements.set(slot.key, {
-              uploadPath: backup.path,
-              uploadWorkspaceDir: backup.workspaceDir,
-            })
-            recoveredNotes.push({
-              field: slot.field,
-              fromTaskId: slot.value,
-              action: 'reupload-file_token',
-            })
-            recovered = true
-          }
-          if (recovered && recoveredReplacements.size === taskSlots.length) {
-            let rebuiltBody: Record<string, TripoJson>
-            try {
-              const rebuilt = await buildTripoSubmitBody(validated, {
-                files: bundle.files,
-                workspaceDir: context.workspaceDir,
-                signal: context.signal,
-                replacements: recoveredReplacements,
-              })
-              rebuiltBody = rebuilt.body
-            } catch (uploadError) {
-              throw sanitizeError(uploadError, bundle.apiKey)
-            }
-            const recoveryMs = nowMs(deps)
-            const recoveredRecord: TripoTaskRecord = {
-              ...record,
-              requestSummary: buildRequestSummary(validated, recoveredNotes),
-              updatedAt: isoTime(recoveryMs),
-            }
-            try {
-              record = await deps.store.write(recoveredRecord)
-            } catch (writeError) {
-              await updateRecordBestEffort(deps.store, {
-                ...record,
-                error: toTripoErrorData(error, [bundle.apiKey]),
-                updatedAt: isoTime(nowMs(deps)),
-              })
-              throw sanitizeError(writeError, bundle.apiKey)
-            }
-            body = rebuiltBody
-            recovery.push(...recoveredNotes)
-            try {
-              response = await postSubmit(bundle, operation, body, context)
-            } catch (secondRaw) {
-              const secondError = sanitizeError(secondRaw, bundle.apiKey)
-              const secondExpired =
-                secondError.code === 'tripo_output_expired' ||
-                secondError.upstreamCode === 2006 ||
-                secondError.upstreamCode === '2006'
-              if (secondExpired) {
-                const expiredError = outputExpiredError(field, cap.id, policy, {
-                  upstreamTaskId: firstSlot?.value,
-                  original: secondError,
-                  reason: 'task_reference_expired',
-                })
-                await updateRecordBestEffort(deps.store, {
-                  ...record,
-                  error: toTripoErrorData(expiredError, [bundle.apiKey]),
-                  updatedAt: isoTime(nowMs(deps)),
-                })
-                throw expiredError
-              }
-              await handleSubmitFailure(deps, record, secondError, bundle.apiKey)
-            }
-          }
-        }
-      }
-      if (!recovered) {
-        const expiredError = outputExpiredError(
-          field,
-          cap.id,
-          policy ?? {
-            accepts: [],
-            recoveryHint:
-              'The referenced task output has expired. Re-run the upstream task to get a fresh task_id.',
-          },
-          {
-            upstreamTaskId: firstSlot?.value,
-            original: error,
-            reason: 'task_reference_expired',
-          },
-        )
-        await updateRecordBestEffort(deps.store, {
-          ...record,
-          error: toTripoErrorData(expiredError, [bundle.apiKey]),
-          updatedAt: isoTime(nowMs(deps)),
-        })
-        throw expiredError
-      }
-    } else if (
-      error.code === 'tripo_submission_uncertain' ||
-      !(error instanceof TripoModuleError) ||
-      !DEFINITE_SUBMIT_REJECTION_CODES.has(error.code)
-    ) {
-      const uncertain = submissionUncertainError(
-        'Tripo task submission outcome is uncertain; check the account/tasks before retrying',
-        { localRef: record.localRef },
-        error,
+    const rebuilt = await buildTripoSubmitBody(validated, {
+      files: bundle.files,
+      workspaceDir: context.workspaceDir,
+      signal: context.signal,
+      replacements,
+    })
+    return { body: rebuilt.body, notes }
+  } catch (uploadError) {
+    throw sanitizeError(uploadError, bundle.apiKey)
+  }
+}
+
+async function writeRecoveredSubmissionRecord(
+  deps: TripoTaskSubmitDeps,
+  validated: ValidatedTripoRequest,
+  record: TripoTaskRecord,
+  notes: RecoveryNote[],
+  bundle: TripoSubmitClientBundle,
+  firstError: TripoModuleError,
+): Promise<TripoTaskRecord> {
+  const recoveryMs = nowMs(deps)
+  const recoveredRecord: TripoTaskRecord = {
+    ...record,
+    requestSummary: buildRequestSummary(validated, notes),
+    updatedAt: isoTime(recoveryMs),
+  }
+  try {
+    return await deps.store.write(recoveredRecord)
+  } catch (writeError) {
+    await markSubmitRecordError(deps, record, firstError, bundle.apiKey)
+    throw sanitizeError(writeError, bundle.apiKey)
+  }
+}
+
+async function submitRecoveredTask(
+  deps: TripoTaskSubmitDeps,
+  cap: CapabilitySpec,
+  taskSlots: TaskRefSlot[],
+  field: string,
+  policy: InputPolicySpec,
+  bundle: TripoSubmitClientBundle,
+  record: TripoTaskRecord,
+  operation: TaskOperationSpec,
+  body: Record<string, TripoJson>,
+  context: TripoCallContext,
+): Promise<{ response: unknown; record: TripoTaskRecord }> {
+  try {
+    const response = await postSubmit(bundle, operation, body, context)
+    return { response, record }
+  } catch (secondRaw) {
+    const secondError = sanitizeError(secondRaw, bundle.apiKey)
+    if (isExpiredSubmitError(secondError)) {
+      const expiredError = outputExpiredError(field, cap.id, policy, {
+        upstreamTaskId: taskSlots[0]?.value,
+        original: secondError,
+        reason: 'task_reference_expired',
+      })
+      await markSubmitRecordError(deps, record, expiredError, bundle.apiKey)
+      throw expiredError
+    }
+    return await handleSubmitFailure(deps, record, secondError, bundle.apiKey)
+  }
+}
+
+async function handleExpiredOutputSubmit(
+  deps: TripoTaskSubmitDeps,
+  validated: ValidatedTripoRequest,
+  cap: CapabilitySpec,
+  taskSlots: TaskRefSlot[],
+  scanRecords: TripoTaskRecord[],
+  recovery: RecoveryNote[],
+  bundle: TripoSubmitClientBundle,
+  record: TripoTaskRecord,
+  operation: TaskOperationSpec,
+  context: TripoCallContext,
+  firstError: TripoModuleError,
+): Promise<{ response: unknown; record: TripoTaskRecord }> {
+  const firstSlot = taskSlots[0]
+  const field = firstSlot?.field ?? 'input'
+  const policy = firstSlot?.policy
+  if (policy && canRecoverExpiredPolicy(policy)) {
+    const rebuilt = await buildRecoveredSubmissionBody(
+      validated,
+      taskSlots,
+      scanRecords,
+      bundle,
+      context,
+    )
+    if (rebuilt) {
+      const recoveredRecord = await writeRecoveredSubmissionRecord(
+        deps,
+        validated,
+        record,
+        rebuilt.notes,
+        bundle,
+        firstError,
       )
-      const uncertainRecord: TripoTaskRecord = {
-        ...record,
-        localStatus: 'submission_uncertain',
-        submissionUncertain: true,
-        error: toTripoErrorData(uncertain, [bundle.apiKey]),
-        updatedAt: isoTime(nowMs(deps)),
-      }
-      await updateRecordBestEffort(deps.store, uncertainRecord)
-      throw uncertain
-    } else {
-      await handleSubmitFailure(deps, record, error, bundle.apiKey)
+      recovery.push(...rebuilt.notes)
+      return submitRecoveredTask(
+        deps,
+        cap,
+        taskSlots,
+        field,
+        policy,
+        bundle,
+        recoveredRecord,
+        operation,
+        rebuilt.body,
+        context,
+      )
     }
   }
+  const expiredError = outputExpiredError(
+    field,
+    cap.id,
+    policy ?? {
+      accepts: [],
+      recoveryHint:
+        'The referenced task output has expired. Re-run the upstream task to get a fresh task_id.',
+    },
+    {
+      upstreamTaskId: firstSlot?.value,
+      original: firstError,
+      reason: 'task_reference_expired',
+    },
+  )
+  await markSubmitRecordError(deps, record, expiredError, bundle.apiKey)
+  throw expiredError
+}
 
+async function finalizeSubmittedTask(
+  deps: TripoTaskSubmitDeps,
+  cap: CapabilitySpec,
+  record: TripoTaskRecord,
+  response: unknown,
+  apiKey: string,
+): Promise<TripoTaskView> {
   const remoteTaskId = extractTaskId(response)
   if (!remoteTaskId) {
     const uncertain = submissionUncertainError(
       'Tripo task submission returned no usable task_id; outcome is uncertain',
       { localRef: record.localRef },
     )
-    await updateRecordBestEffort(deps.store, {
-      ...record,
-      localStatus: 'submission_uncertain',
-      submissionUncertain: true,
-      error: toTripoErrorData(uncertain, [bundle.apiKey]),
-      updatedAt: isoTime(nowMs(deps)),
-    })
-    throw uncertain
+    return await throwSubmissionUncertain(deps, record, uncertain, apiKey)
   }
-
   const successMs = nowMs(deps)
   const submittedRecord: TripoTaskRecord = {
     ...record,
@@ -836,15 +877,82 @@ export async function submitTripoTask(
       undefined,
       remoteTaskId,
     )
-    await updateRecordBestEffort(deps.store, {
-      ...submittedRecord,
-      localStatus: 'submission_uncertain',
-      submissionUncertain: true,
-      error: toTripoErrorData(uncertain, [bundle.apiKey]),
-    })
-    throw uncertain
+    return await throwSubmissionUncertain(deps, submittedRecord, uncertain, apiKey, false)
   }
   return taskRecordToView(saved)
+}
+
+export async function submitTripoTask(
+  deps: TripoTaskSubmitDeps,
+  request: TripoRequest,
+  context: TripoCallContext,
+): Promise<TripoTaskView> {
+  const validated = validateTripoRequest(request, context)
+  const cap = getCapabilitySpec(validated.capability)
+  if (!cap) {
+    throw invalidRequest('capability', 'unknown Tripo capability')
+  }
+  const operation = getTaskOperation(cap.id)
+  const taskSlots = collectTaskRefSlots(validated, cap)
+  const expiry = await prepareSubmitExpiry(deps, validated, cap, taskSlots)
+  ensureBaseDirectory(validated.outputDir)
+  const paths = allocateLocalPaths(validated.outputDir, deps)
+  // Files uploads happen before the billable POST; validation above already
+  // rejected bad kinds/paths, and auth/not_connected fails before any upload.
+  const bundle = await deps.getClient()
+  let built
+  try {
+    built = await buildTripoSubmitBody(validated, {
+      files: bundle.files,
+      workspaceDir: context.workspaceDir,
+      signal: context.signal,
+      replacements: expiry.replacements,
+    })
+  } catch (error) {
+    throw sanitizeError(error, bundle.apiKey)
+  }
+  const createdMs = nowMs(deps)
+  const initialRecord = buildInitialTaskRecord(validated, cap, paths, expiry.recovery, createdMs)
+  let record: TripoTaskRecord
+  try {
+    record = await deps.store.write(initialRecord)
+  } catch (error) {
+    // Pre-submit record write failure means no billable POST.
+    throw sanitizeError(error, bundle.apiKey)
+  }
+  let response: unknown
+  try {
+    response = await postSubmit(bundle, operation, built.body, context)
+  } catch (rawError) {
+    const error = sanitizeError(rawError, bundle.apiKey)
+    if (isExpiredSubmitError(error)) {
+      const recovered = await handleExpiredOutputSubmit(
+        deps,
+        validated,
+        cap,
+        taskSlots,
+        expiry.records,
+        expiry.recovery,
+        bundle,
+        record,
+        operation,
+        context,
+        error,
+      )
+      record = recovered.record
+      response = recovered.response
+    } else if (isUncertainSubmitOutcome(error)) {
+      const uncertain = submissionUncertainError(
+        'Tripo task submission outcome is uncertain; check the account/tasks before retrying',
+        { localRef: record.localRef },
+        error,
+      )
+      return await throwSubmissionUncertain(deps, record, uncertain, bundle.apiKey)
+    } else {
+      return await handleSubmitFailure(deps, record, error, bundle.apiKey)
+    }
+  }
+  return finalizeSubmittedTask(deps, cap, record, response, bundle.apiKey)
 }
 
 async function handleSubmitFailure(
