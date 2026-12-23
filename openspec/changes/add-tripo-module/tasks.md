@@ -148,7 +148,7 @@
   - Scope: `runtime/tripo/download.ts`、`runtime/tripo/reconciler.ts`、`tests/unit/js/tripo/download.test.ts`、`tests/unit/js/tripo/reconciler.test.ts`、`tests/unit/js/tripo/publish-recovery.test.ts`、`tests/unit/js/tripo/lifecycle.test.ts`
   - Out: 不改变D6/D7预算、退避/显式恢复、single-flight latch与inflight生命周期、签名URL/文件校验/两阶段原子发布、错误归一化或任何既有测试断言；不改checker/allowlist；每个生产函数（含嵌套/匿名回调）≤80行
   - Verify: requestDownload(182)、downloadTripoMaskArtifact(246)、reconcileCycle(182)及download/reconciler内所有band函数和匿名93行回调降至≤80，不改行为；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/download.test.ts tests/unit/js/tripo/reconciler.test.ts tests/unit/js/tripo/publish-recovery.test.ts tests/unit/js/tripo/lifecycle.test.ts`退出0；`node scripts/build.mjs all`后重跑lead对抗探针`local-workspace/tripo-rereview-probes.mjs`和`local-workspace/tripo-flight-probe.mjs`结果仍分别全部修复/R12 attempts1
-- [ ] 5.4 拆解mask会话工厂与SSE/发送长函数，保持uncertain边界完全不变
+- [x] 5.4 拆解mask会话工厂与SSE/发送长函数，保持uncertain边界完全不变
   - Scope: `runtime/tripo/mask-sessions.ts`、`tests/unit/js/tripo/mask-sessions.test.ts`
   - Out: 不改变D9四操作/公共DTO、串行锁、SSE解析与错误分类、成功send后的确认基线失效、冷/陈旧/重签URL保守解除规则或已有history；不改checker/allowlist；每个生产函数（含闭包/匿名）≤80行
   - Verify: createTripoMaskSessions(618)、performStreamSend(138)及该文件所有81–120行band函数（classifyMaskHttpError/readStreamBody/normalizeStreamEvent/open/send/finish等）全部真实拆为≤80；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/mask-sessions.test.ts`退出0；`node scripts/build.mjs all`后lead R11三种trip-wire探针仍tripo_session_uncertain且POST计数不增
