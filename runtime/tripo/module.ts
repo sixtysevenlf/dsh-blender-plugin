@@ -1,0 +1,317 @@
+// Public TripoModule facade. Internal mutable services stay closed over this
+// factory; only D1 methods, DTOs and stable errors are exposed to callers.
+import {
+  buildCatalogView,
+  isUuid,
+  prepareRequest,
+  validateTripoRequest,
+} from './capabilities.js'
+import {
+  fetchTripoBalance,
+  fetchTripoUsage,
+  validateTripoUsageQuery,
+} from './account.js'
+import { createTripoConnections } from './connections.js'
+import type { TripoConnections } from './connections.js'
+import { invalidConfigurationError } from './credentials.js'
+import type { TripoCredentialVault } from './credential-vault.js'
+import {
+  invalidRequest,
+  isRetryableTripoCode,
+  redactTripoText,
+  TripoModuleError,
+} from './errors.js'
+import { createTripoFiles } from './files.js'
+import { OsKeyringVault } from './os-keyring-vault.js'
+import { createTripoTransport } from './transport.js'
+import type { TripoRequestOptions, TripoTransport } from './transport.js'
+import type {
+  TripoBatchTasksView,
+  TripoErrorData,
+  TripoModule,
+  TripoRemoteStatus,
+  TripoRemoteTaskView,
+  TripoTaskView,
+  TripoRegion,
+} from './types.js'
+
+export interface TripoModuleRequestClient {
+  requestJson<T = unknown>(options: TripoRequestOptions): Promise<T>
+}
+
+export type TripoModuleTransportFactory = (credential: {
+  region: TripoRegion
+  apiKey: string
+}) => TripoModuleRequestClient
+
+export interface TripoModuleOptions {
+  home?: string
+  profileHome?: string
+  env?: Record<string, string | undefined>
+  vault?: TripoCredentialVault
+  connections?: TripoConnections
+  transportFactory?: TripoModuleTransportFactory
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function normalizeTripoRemoteStatus(raw: unknown): TripoRemoteStatus {
+  if (raw === 'queued' || raw === 'running' || raw === 'success' || raw === 'failed' || raw === 'cancelled') {
+    return raw
+  }
+  if (raw === 'banned' || raw === 'expired') return 'failed'
+  return 'unknown'
+}
+
+function mapRemoteTaskErrorCode(upstreamCode: string | number | undefined): string {
+  const numeric = typeof upstreamCode === 'number' ? upstreamCode : Number(upstreamCode)
+  if (numeric === 2 || numeric === 1002) return 'tripo_auth_invalid'
+  if (numeric === 1007 || numeric === 2000) return 'tripo_rate_limited'
+  if (numeric === 1000 || numeric === 1001 || numeric === 1008) return 'tripo_upstream_unavailable'
+  if (numeric === 2010) return 'tripo_insufficient_balance'
+  if (numeric === 2015) return 'tripo_model_unsupported'
+  if (numeric === 2006) return 'tripo_output_expired'
+  if (numeric === 2001) return 'tripo_task_not_found'
+  return 'tripo_invalid_request'
+}
+
+function malformed(operation: string): TripoModuleError {
+  return new TripoModuleError({
+    code: 'tripo_upstream_unavailable',
+    message: `Tripo ${operation} response is malformed`,
+    retryable: true,
+    details: { operation },
+  })
+}
+
+function normalizeRemoteTask(
+  key: string,
+  raw: unknown,
+  secret: string,
+): TripoRemoteTaskView {
+  if (!isRecord(raw)) throw malformed('tasks.list')
+  const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
+  const task: TripoRemoteTaskView = {
+    taskId: typeof raw.task_id === 'string' ? raw.task_id : key,
+    rawStatus,
+    normalizedStatus: normalizeTripoRemoteStatus(rawStatus),
+  }
+  if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
+    task.progress = raw.progress
+  }
+  if (typeof raw.files_expired === 'boolean') task.filesExpired = raw.files_expired
+  if (typeof raw.credits_consumed === 'number' && Number.isFinite(raw.credits_consumed)) {
+    task.creditsConsumed = raw.credits_consumed
+  }
+  if (typeof raw.cost_amount === 'string') task.costAmount = raw.cost_amount
+  if (typeof raw.currency === 'string') task.currency = raw.currency
+  if (raw.error_code !== undefined || typeof raw.error_message === 'string') {
+    const upstreamCode =
+      typeof raw.error_code === 'number' || typeof raw.error_code === 'string'
+        ? raw.error_code
+        : undefined
+    const code = mapRemoteTaskErrorCode(upstreamCode)
+    const message = redactTripoText(
+      typeof raw.error_message === 'string' ? raw.error_message : 'Tripo task failed',
+      [secret],
+    )
+    const error: TripoErrorData = {
+      code,
+      message,
+      retryable: isRetryableTripoCode(code),
+      ...(upstreamCode !== undefined ? { upstreamCode } : {}),
+    }
+    task.error = error
+  }
+  return task
+}
+
+function validateTaskRefs(refs: unknown): string[] {
+  if (!Array.isArray(refs)) {
+    throw invalidRequest('refs', 'refs must be an array of official task IDs')
+  }
+  if (refs.length < 1 || refs.length > 100) {
+    throw invalidRequest('refs', 'refs must contain 1 to 100 task IDs')
+  }
+  const unique: string[] = []
+  const seen = new Set<string>()
+  for (const [index, ref] of refs.entries()) {
+    if (typeof ref !== 'string' || !isUuid(ref)) {
+      throw invalidRequest('refs', 'refs must contain official task IDs', { index })
+    }
+    if (!seen.has(ref)) {
+      seen.add(ref)
+      unique.push(ref)
+    }
+  }
+  if (unique.length === 0) {
+    throw invalidRequest('refs', 'refs must contain at least one task ID')
+  }
+  return unique
+}
+
+function sanitizeClientError(error: unknown, apiKey: string, operation: string): TripoModuleError {
+  if (error instanceof TripoModuleError) {
+    return new TripoModuleError({
+      code: error.code,
+      message: error.message,
+      retryable: error.retryable,
+      requestId: error.requestId,
+      upstreamCode: error.upstreamCode,
+      details: error.details,
+      secrets: [apiKey],
+      rawRemoteStatus: error.rawRemoteStatus,
+      safetyClass: error.safetyClass,
+      httpStatus: error.httpStatus,
+    })
+  }
+  return new TripoModuleError({
+    code: 'tripo_upstream_unavailable',
+    message: `Tripo ${operation} failed`,
+    retryable: true,
+    details: { operation },
+    secrets: [apiKey],
+  })
+}
+
+function unavailable(method: string): Promise<never> {
+  return Promise.reject(
+    new TripoModuleError({
+      code: 'tripo_invalid_request',
+      message: `Tripo ${method} is not available in this build`,
+      retryable: false,
+      details: { method },
+    }),
+  )
+}
+
+export function createTripoModule(options: TripoModuleOptions): TripoModule {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw invalidConfigurationError('options', 'module options are required')
+  }
+  const home = options.home ?? options.profileHome
+  if (typeof home !== 'string' || home.trim().length === 0) {
+    throw invalidConfigurationError('home', 'profile home is required')
+  }
+  const vault = options.vault ?? new OsKeyringVault({ profileHome: home })
+  const transportFactory: TripoModuleTransportFactory =
+    options.transportFactory ??
+    ((credential) =>
+      createTripoTransport({
+        region: credential.region,
+        apiKey: credential.apiKey,
+      }))
+  const connections =
+    options.connections ??
+    createTripoConnections({
+      profileHome: home,
+      vault,
+      env: options.env ?? process.env,
+      transportFactory,
+    })
+
+  async function withActiveClient<T>(
+    operation: string,
+    fn: (client: TripoModuleRequestClient, apiKey: string) => Promise<T>,
+  ): Promise<T> {
+    const credential = await connections.activeCredential()
+    try {
+      const client = transportFactory({
+        region: credential.region,
+        apiKey: credential.apiKey,
+      })
+      return await fn(client, credential.apiKey)
+    } catch (error) {
+      throw sanitizeClientError(error, credential.apiKey, operation)
+    }
+  }
+
+  // Keep the D1 method surface only; closures hold connections/vault/transport.
+  const taskStub = (method: string) => (): Promise<never> => unavailable(method)
+
+  const module: TripoModule = {
+    catalog: async (query) => buildCatalogView(query),
+    prepare: async (request, context) => prepareRequest(request, context),
+    submit: async (request, context) => {
+      // Local validation matches prepare before a future task-creation slice
+      // adds persistence and HTTP submission.
+      validateTripoRequest(request, context)
+      return unavailable('submit')
+    },
+    task: async (): Promise<TripoTaskView> => unavailable('task'),
+    queryTasks: async (refs): Promise<TripoBatchTasksView> => {
+      const taskIds = validateTaskRefs(refs)
+      return withActiveClient('tasks.list', async (client, apiKey) => {
+        const data = await client.requestJson<unknown>({
+          method: 'POST',
+          path: '/tasks/list',
+          body: { task_ids: taskIds },
+          safetyClass: 'safe-read',
+        })
+        if (!isRecord(data) || !isRecord(data.tasks)) throw malformed('tasks.list')
+        const entries = Object.entries(data.tasks).map(([id, raw]) => [
+          id,
+          normalizeRemoteTask(id, raw, apiKey),
+        ])
+        let missed: string[]
+        if (data.missed === null || data.missed === undefined) {
+          missed = []
+        } else if (
+          Array.isArray(data.missed) &&
+          data.missed.every((entry) => typeof entry === 'string')
+        ) {
+          missed = [...data.missed]
+        } else {
+          throw malformed('tasks.list')
+        }
+        return {
+          tasks: Object.fromEntries(entries) as Record<string, TripoRemoteTaskView>,
+          missed,
+        }
+      })
+    },
+    tasks: async () => [],
+    wait: async (): Promise<TripoTaskView> => unavailable('wait'),
+    account: {
+      balance: async () =>
+        withActiveClient('account.balance', (client) => fetchTripoBalance(client)),
+      usage: async (query) => {
+        // Validate locally before resolving credentials or touching the network.
+        validateTripoUsageQuery(query)
+        return withActiveClient('account.usage', (client) => fetchTripoUsage(client, query))
+      },
+    },
+    files: {
+      upload: async (input, opts) => {
+        const credential = await connections.activeCredential()
+        try {
+          const client = transportFactory({
+            region: credential.region,
+            apiKey: credential.apiKey,
+          })
+          return await createTripoFiles(client as unknown as TripoTransport).upload(input, opts)
+        } catch (error) {
+          throw sanitizeClientError(error, credential.apiKey, 'files.upload')
+        }
+      },
+    },
+    maskSessions: {
+      open: taskStub('maskSessions.open'),
+      send: taskStub('maskSessions.send'),
+      get: taskStub('maskSessions.get'),
+      finish: taskStub('maskSessions.finish'),
+    },
+    connections: {
+      state: () => connections.state(),
+      connect: (input) => connections.connect(input),
+      disconnect: (id) => connections.disconnect(id),
+    },
+    start: async () => {
+      await connections.start()
+    },
+    dispose: async () => {},
+  }
+  return Object.freeze(module)
+}
