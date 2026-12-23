@@ -30,7 +30,7 @@ export const REQUIRED_FILES = [
   'vendor/win-hidden-desktop/build.json',
 ]
 
-// D4: only the explicitly approved production native dependency may ship.
+// Only the explicitly approved production native dependency may ship.
 export const ALLOWED_RUNTIME_DEPENDENCIES = ['@napi-rs/keyring']
 
 export const REQUIRED_RUNTIME_DEPENDENCIES = {
