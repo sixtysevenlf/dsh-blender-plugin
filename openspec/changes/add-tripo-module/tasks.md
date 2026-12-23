@@ -99,7 +99,7 @@
   - Scope: `runtime/tripo/index.ts`、`runtime/tripo/wire.ts`、`runtime/core/engine/context.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/engine/index.ts`、`runtime/gateway/build.ts`、`runtime/app.ts`、`tests/unit/js/tripo/wire.test.ts`、`tests/unit/js/tripo/lifecycle.test.ts`
   - Out: 不新增 HTTP route/model tool/addon command/plan op/RPC/UI；不写插件设置秘密；不在 build/createApp 构造阶段启动 timer；不改启动/关闭协议外部行为；不导出 Tripo 到 runtime/engine.ts 公共入口
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/wire.test.ts tests/unit/js/tripo/lifecycle.test.ts` 退出 0：Gateway 装配在 engine deps 与 App 取同一 TripoModule 实例且公共方法与 D1 类型一致，生产默认注入 OS keyring vault+env，测试注入 fake vault/transport/env 不访问真实 keyring；构造/build 不产生 timer，监听成功写 owner 后 `tripo.start()` 恰一次，listening/start失败回滚 listener/owner不启动后台，stop 在释放其它服务前 await dispose、abort/等待在途下载/对账且幂等，旧disposer不伤新实例，重启先恢复publishing再恢复凭据/任务；无凭据catalog可用、其它认证调用 `tripo_not_connected`；`contracts/derived/counts.json` 仍6/36/239、25/26命令、协议13、路由数不变；`npm run typecheck` 退出0
-- [ ] 4.2 同步全量模块、公共契约、文件矩阵、OS凭据、生命周期与边界文档
+- [x] 4.2 同步全量模块、公共契约、文件矩阵、OS凭据、生命周期与边界文档
   - Scope: `docs/architecture.md`、`docs/配置参考.md`、`CHANGELOG.md`、`MIGRATIONS.md`、`tests/unit/js/tripo/manifest.test.ts`（仅文档断言如需）
   - Out: 不改 Agent persona/skill/preset/prompt 或加保存位置指令；不把 future UI写成已可用；不宣称OAuth/CLI登录/Webhooks/SSO已实现，不宣称cn已核实；不把usage写成模型库
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/manifest.test.ts` 退出0；`npx prettier --check docs/architecture.md docs/配置参考.md CHANGELOG.md MIGRATIONS.md`退出0；文档覆盖 host模块30项全量API、print免费/条件收费、multipart/presign格式矩阵与自动阈值、@napi-rs/keyring独立持久化/每profile一条/env只读优先与connect不抢active/无明文降级、公共错误/引用/DTO入口、D2请求/重试默认预算、App-owned start/dispose、全结果/过期恢复/两阶段原子发布与崩溃补记、usage只账单、无模型库/无提示词，且不含未核实事实
