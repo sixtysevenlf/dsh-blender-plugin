@@ -1,6 +1,6 @@
 # MIGRATIONS —— 从旧版本迁到 v3.1
 
-> **当前版本（2026-12-24）**：插件 **v3.1.0-alpha.2.1** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
+> **当前版本（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 239 op** ·
 > addon command **25**（+ping = 26 wire）· addon **v2.1.1**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站监听）。
 > **旧 `MCP for Blender` 自 v2.3 起不再支持**；v3.0 是工程重构 + addon 安装方式 breaking，按下文 §0/§1 迁。
 
@@ -28,6 +28,12 @@ Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addo
 - `blender_run(action="submit", kind="headless", …)` 不再经过简化的第二套 headless 拼装，而是与同步 `/headless` 共用 `runtime/execution/headless/**`。迁移后的脚本若依赖旧 executors 的隐式行为（例如只拼 Blender CLI、忽略 `workdir` / `env` / `args` / `expect` / `shots` / `hard_exit` / `gpu` / `run_id`），现在会真实生效：空跑 `expect` 会得到 `script_error`，`hard_exit` 默认 true，`gpu=false` 可关闭 GPU 前导。
 - 调用面仍是六个模型工具；`blender_op` 的可用算子名以生成 enum / catalog 的公开前缀名为准（例如 `audit_mesh`、`material_build`、`gate_run`），子动作 `loop` / `opt` / `preset` 只接受各自的词表，旧的无前缀名字不再被猜成合法算子。
 - `preset` 的 `data` 可用对象或等价 JSON 字符串；`tune` 的 `args` 接受对象或等价 JSON 字符串；声明式渲染 `camera` 接受 `true` 或相机名；附件输出是真正的 `AttachmentRef` 对象（`attachmentId` / `mediaType` / `bytes` / `width` / `height`，可选 `name`），不是裸字符串。
+
+### 0.0d Tripo host 模块（host-owned BYOK）
+
+- 新增 Tripo host 模块（`runtime/tripo/`）是 Gateway 内部装配的 BYOK 路径，**不是** v3.0 移除的旧 Tripo 通道的恢复：旧 `get_tripo_status` / `create_tripo_job` / `poll_tripo_job_status` / `import_generated_asset_tripo` 与 N 面板开关仍然不存在，也不新增模型工具、addon 命令、HTTP 路由或连接 UI（6 tools / 36 families / 239 ops / 29 路由保持不变）。
+- 现有配置无需迁移：模块从 `TRIPO_API_KEY` + `TRIPO_REGION`（`ov`/`cn`，必须成对）读取只读且优先的环境连接；`connect` 保存的连接写入当前 profile 对应的 OS keyring（service `dsh-blender.tripo`，每个 profile 一条，payload version 1 白名单，不写明文文件）。不设置环境变量时 `catalog()` 仍可离线使用，其它认证调用返回 `tripo_not_connected`。
+- `cn` 区域仅由 schema/代码接受，本机未做在线实机验证；旧 v3.0 的 Tripo 命令迁移提示保持不变。模块配置、错误码、重试/对账默认值、上传矩阵、mask 会话与生命周期细节见 `docs/配置参考.md` §13。
 
 ## 0. 3.1 连接模型与端口迁移
 

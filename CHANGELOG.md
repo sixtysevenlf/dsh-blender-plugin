@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 新功能（插件图标）：新增方形透明底 `icon.svg`，并在 `package.json` 的 `icon` 与 `files` 中声明，DSH 插件管理器的已安装列表不再显示默认拼图占位图。回归：`package-contract`（打包清单包含 `icon.svg`，且 SVG 尺寸不超过 256 KiB、viewBox 为方形）。
+- 新功能（Tripo host 模块，BYOK，内部装配）：新增 `runtime/tripo/` host 模块及 manifest 契约（`contracts/source/tripo.json` / `runtime/tripo/capabilities.generated.ts`，30 操作 / 20 capability / 28 模型，快照 2026-12-23）；提供离线 `catalog`、`prepare`/`submit`/`task`/`queryTasks`/`tasks`/`wait`、`account`（balance/usage，其中 usage 仅账单历史）、`files`（multipart/presign 矩阵与 60 MiB 自动阈值）、`connections`（`TRIPO_API_KEY`/`TRIPO_REGION` 环境只读优先 + 每 profile 一条 OS keyring 记录，无明文 fallback）与 `maskSessions`（SSE 增量解析、四分支终态、最终 mask 两阶段原子发布）。结果下载校验字节数/SHA-256，支持过期恢复与两阶段发布崩溃补记；`billable-submit` 仅对明确未受理的 429（1007/2000）重试，其它网络/超时/5xx 返回 `tripo_submission_uncertain`，`print_autofix` 检查免费、修复预扣 10 credits 且未产出 `model_url` 全额退回。App 拥有单个模块实例（engine deps 与 App 共享），构造不启动 timer，listen+owner 后才 `start()`，stop 先 `await dispose()`（中止在途请求/下载/对账并幂等），启动失败回滚 listener/owner；重启先补记 publishing 再恢复凭据/任务。`docs/配置参考.md` §13、`docs/architecture.md` 与 `MIGRATIONS.md` §0.0d 已同步；不新增模型工具/addon 命令/HTTP 路由/连接 UI，旧 v3.0 Tripo 通道不恢复。回归：`tests/unit/js/tripo/{validation-core,validation-generation,validation-model-processing,validation-conversion,manifest,transport,files,module-read,credential-vault,connections,account,store,tasks,reconciler,results,download,publish-recovery,mask-sessions,wire,lifecycle}.test.ts`。
 
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
@@ -86,11 +86,6 @@
 - 动画采样统一用 `dt = frame_step / effective_fps`，`frame_step > 1` 不再把速度放大（加速度也不再平方放大）；输入校验失败归 `stage=input`，非骨架对象返回 `animation_input_invalid`，无法解析的网格穿插记 `skipped` + degraded。
 - `DSH_BLENDER_DNN` 只接受 `on/true/1` 与 `off/false/0`，其它值忽略并报 `dnn_env_invalid`；`DSH_BLENDER_PLUGIN_CONFIG` 只序列化非默认键，不再用旧默认值遮蔽 home 配置。
 - `vision_pass` 增加预算：单 PNG ≤ 256 MiB、单 manifest ≤ 8 MiB、每次调用 4×10^8 像素与 60 s，超限返回 `vision_pass_budget_exceeded`，意外错误返回 `vision_pass_failed`。
-
-## v3.1.0-alpha.2.1（2026-12-24）
-
-- 插件随包提供建模技能 R54。此版本沿用 Blender Bridge 2.1.1 和协议 13。
-- 建模技能 R54 更新参考图还原 SOP 与验收清单，将长篇配方拆到 `HANDBOOK.md`，补充实物建模、静态场景和摄影指引。随包脚本支持检查剖面、支承、整机连通和多处接点，分区测线保留间隙、重叠和不确定项。独立安装脚本同步下载分册和检查脚本。
 
 ## v3.1.0-alpha.1（2026-11-09）
 
