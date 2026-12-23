@@ -951,9 +951,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       assistantMessages: view.messages
         .filter((message) => message.role === 'assistant')
         .map((message) => `${message.createdAt}\u0000${message.content}`),
-      masks: view.masks.map(
-        (mask) => `${mask.version}\u0000${mask.maskUrl}\u0000${mask.prompt}\u0000${mask.createdAt}`,
-      ),
+      masks: view.masks.map((mask) => `${mask.version}\u0000${mask.prompt}\u0000${mask.createdAt}`),
     }
   }
 
@@ -976,7 +974,7 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
     }
     const previousMasks = new Set(baseline.masks)
     for (const mask of view.masks) {
-      const key = `${mask.version}\u0000${mask.maskUrl}\u0000${mask.prompt}\u0000${mask.createdAt}`
+      const key = `${mask.version}\u0000${mask.prompt}\u0000${mask.createdAt}`
       if (!previousMasks.has(key)) return true
     }
     return false
@@ -1371,6 +1369,10 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
         } else if (result.type === 'mask') {
           if (state.view) state.view = { ...state.view, status: 'awaiting_confirm' }
         }
+        // A confirmed send changes the server-side session state; the cached
+        // view/baseline is stale until a fresh GET establishes it again.
+        delete state.view
+        state.uncertainBaseline = undefined
         return result
       } finally {
         state.inFlight = false
@@ -1406,10 +1408,16 @@ export function createTripoMaskSessions(deps: TripoMaskSessionsDeps): TripoMaskS
       const state = getOrCreateState(sessionId)
       if (state.uncertain) {
         const baseline = state.uncertainBaseline
-        // A GET only clears uncertainty when the server proves the previous turn
-        // actually advanced past the confirmed pre-write baseline. Legacy states
-        // without a stored baseline keep the historical successful-read behavior.
-        if (baseline && !viewProgressedSinceBaseline(view, baseline)) {
+        if (!baseline) {
+          // Cold start or invalidated cache: this safe read establishes a new
+          // confirmed baseline but must not clear uncertainty by itself.
+          state.uncertainBaseline = snapshotMaskBaseline(view)
+          updateViewState(view, state)
+          return view
+        }
+        // Only stable previous-turn progress clears uncertainty; a re-signed
+        // mask URL or unchanged view cannot unlock another billable send.
+        if (!viewProgressedSinceBaseline(view, baseline)) {
           updateViewState(view, state)
           return view
         }
