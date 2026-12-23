@@ -3,10 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as tripoIndex from '../../../../runtime/tripo/index.js'
-import {
-  TripoModuleError,
-  createTripoModule,
-} from '../../../../runtime/tripo/index.js'
+import { TripoModuleError, createTripoModule } from '../../../../runtime/tripo/index.js'
 import type {
   TripoBatchTasksView,
   TripoBalanceView,
@@ -21,8 +18,13 @@ import type {
   TripoUsagePage,
   TripoUsageQuery,
 } from '../../../../runtime/tripo/index.js'
-import type { TripoCredentialVault, TripoStoredCredential } from '../../../../runtime/tripo/credential-vault.js'
+import type {
+  TripoCredentialVault,
+  TripoStoredCredential,
+} from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
+import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
+import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoRegion } from '../../../../runtime/tripo/types.js'
 
 const KEY = 'nonsecret-module-read-key-123456'
@@ -90,11 +92,14 @@ type Handler = (
   credential: { region: TripoRegion; apiKey: string },
 ) => unknown | Promise<unknown>
 
-function makeHarness(options: {
-  env?: Record<string, string | undefined>
-  vault?: FakeVaultState
-  handler?: Handler
-} = {}): {
+function makeHarness(
+  options: {
+    env?: Record<string, string | undefined>
+    vault?: FakeVaultState
+    handler?: Handler
+    store?: TripoTaskStore
+  } = {},
+): {
   module: TripoModule
   calls: RecordedCall[]
   factoryMock: ReturnType<typeof vi.fn>
@@ -124,6 +129,7 @@ function makeHarness(options: {
     home,
     env: options.env ?? { TRIPO_API_KEY: KEY, TRIPO_REGION: 'ov' },
     vault: vault.vault,
+    ...(options.store ? { store: options.store } : {}),
     transportFactory: factoryMock as unknown as TripoModuleTransportFactory,
   })
   return { module, calls, factoryMock, vault }
@@ -177,10 +183,8 @@ describe('Tripo module public facade and offline catalog/prepare', () => {
         m.prepare(r, c),
       catalog: (m: TripoModule): Promise<TripoCatalogView> => m.catalog(),
       balance: (m: TripoModule): Promise<TripoBalanceView> => m.account.balance(),
-      usage: (m: TripoModule, q: TripoUsageQuery): Promise<TripoUsagePage> =>
-        m.account.usage(q),
-      batch: (m: TripoModule, refs: string[]): Promise<TripoBatchTasksView> =>
-        m.queryTasks(refs),
+      usage: (m: TripoModule, q: TripoUsageQuery): Promise<TripoUsagePage> => m.account.usage(q),
+      batch: (m: TripoModule, refs: string[]): Promise<TripoBatchTasksView> => m.queryTasks(refs),
       errorCtor: TripoModuleError,
     }
     const { module } = makeHarness({
@@ -246,7 +250,10 @@ describe('Tripo module public facade and offline catalog/prepare', () => {
     expect(byCapability.operations.length).toBeGreaterThan(0)
     expect(
       byCapability.operations.every(
-        (op) => op.taskCapability === 'text_to_model' || op.id === 'text_to_model' || op.entry === 'text_to_model',
+        (op) =>
+          op.taskCapability === 'text_to_model' ||
+          op.id === 'text_to_model' ||
+          op.entry === 'text_to_model',
       ),
     ).toBe(true)
     expect(byCapability.models.length).toBeLessThanOrEqual(full.models.length)
@@ -332,9 +339,7 @@ describe('Tripo module public facade and offline catalog/prepare', () => {
       ],
     ]
     for (const [request, code, field] of invalidRequests) {
-      const prepareError = await rejectError(
-        module.prepare(request, { workspaceDir: workspace }),
-      )
+      const prepareError = await rejectError(module.prepare(request, { workspaceDir: workspace }))
       const submitError = await rejectError(module.submit(request, { workspaceDir: workspace }))
       expect(prepareError.code).toBe(code)
       expect(submitError.code).toBe(code)
@@ -748,6 +753,55 @@ describe('Tripo facade export surface', () => {
     for (const internal of ['vault', 'transport', 'store', 'reconciler', 'credentials']) {
       expect(Object.prototype.hasOwnProperty.call(module, internal)).toBe(false)
     }
+  })
+})
+
+describe('Tripo local task listing order contract', () => {
+  function listRecord(
+    localRef: string,
+    updatedAt: string,
+    overrides: Partial<TripoTaskRecord> = {},
+  ): TripoTaskRecord {
+    return {
+      schemaVersion: 1,
+      localRef,
+      capability: 'text_to_model',
+      createdAt: updatedAt,
+      updatedAt,
+      pollWindowStartedAt: 0,
+      remoteStatus: 'queued',
+      outcomeKind: 'files',
+      outputDir: workspace,
+      stagingDir: path.join(workspace, '.tripo-staging', localRef),
+      finalDir: path.join(workspace, `tripo-${localRef.slice(0, 8)}`),
+      localStatus: null,
+      publication: null,
+      ...overrides,
+    }
+  }
+
+  it('sorts tasks by updatedAt descending stably and applies active/limit filters after sorting', async () => {
+    const store = createTripoTaskStore(home)
+    await store.write(listRecord('a_old', '2026-01-01T00:00:00.000Z', { remoteStatus: 'running' }))
+    await store.write(
+      listRecord('b_new', '2026-03-01T00:00:00.000Z', {
+        remoteStatus: 'success',
+        localStatus: 'stored',
+      }),
+    )
+    await store.write(listRecord('c_mid', '2026-02-02T00:00:00.000Z', { remoteStatus: 'queued' }))
+    await store.write(listRecord('d_mid', '2026-02-01T00:00:00.000Z', { remoteStatus: 'running' }))
+    await store.write(listRecord('e_mid', '2026-02-01T00:00:00.000Z', { remoteStatus: 'running' }))
+    const { module } = makeHarness({ store })
+    const latest = await module.tasks({ limit: 1 })
+    expect(latest.map((view) => view.ref)).toEqual(['b_new'])
+    const all = await module.tasks()
+    expect(all.map((view) => view.ref)).toEqual(['b_new', 'c_mid', 'd_mid', 'e_mid', 'a_old'])
+    const activeLimited = await module.tasks({ active: true, limit: 2 })
+    expect(activeLimited.map((view) => view.ref)).toEqual(['c_mid', 'd_mid'])
+    const activeAll = await module.tasks({ active: true })
+    expect(activeAll.map((view) => view.ref)).toEqual(['c_mid', 'd_mid', 'e_mid', 'a_old'])
+    expect(await module.tasks({ limit: 0 })).toEqual([])
   })
 })
 

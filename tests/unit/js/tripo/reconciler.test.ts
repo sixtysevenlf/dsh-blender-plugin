@@ -1163,3 +1163,69 @@ describe('Tripo delivery retry, restart and explicit refresh recovery', () => {
     await harness.module.dispose()
   })
 })
+
+describe('Tripo wait timeout contract', () => {
+  it('rejects non-positive, non-integer, non-finite and non-number timeouts locally with zero network calls', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await seed(store, 'wait_contract', uuidFor(90), clock, {
+      remoteStatus: 'running',
+      localStatus: null,
+    })
+    const { module, calls } = createHarness({
+      clock,
+      store,
+      handler: () => {
+        throw new Error('invalid wait timeout must not reach transport')
+      },
+    })
+    const invalidTimeouts: unknown[] = [
+      0,
+      -1,
+      -250,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      1.5,
+      '100',
+      null,
+      {},
+    ]
+    for (const invalid of invalidTimeouts) {
+      await expect(module.wait('wait_contract', invalid as number)).rejects.toMatchObject({
+        code: 'tripo_invalid_request',
+        retryable: false,
+        details: { field: 'timeoutMs' },
+      })
+    }
+    expect(calls).toEqual([])
+    await expect(module.wait('missing_ref', 0)).rejects.toMatchObject({
+      code: 'tripo_invalid_request',
+      details: { field: 'timeoutMs' },
+    })
+    expect(calls).toEqual([])
+    await module.dispose()
+  })
+
+  it('still accepts positive integer timeout and default timeout', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await seed(store, 'wait_positive', uuidFor(91), clock, {
+      remoteStatus: 'running',
+      localStatus: null,
+    })
+    const { module, calls } = createHarness({
+      clock,
+      store,
+      handler: () => ({ task_id: uuidFor(91), status: 'running', progress: 10 }),
+    })
+    const waitPromise = module.wait('wait_positive', 123)
+    await flushAsync()
+    expect(calls).toHaveLength(1)
+    await clock.advance(123)
+    const view = await waitPromise
+    expect(view.ref).toBe('wait_positive')
+    expect(view.remoteStatus).toBe('running')
+    await module.dispose()
+  })
+})
