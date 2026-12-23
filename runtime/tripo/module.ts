@@ -24,8 +24,11 @@ import {
   createTripoDownloader,
   recoverTripoPublications,
 } from './download.js'
+import type { TripoDownloader } from './download.js'
 import { createTripoFiles } from './files.js'
 import type { TripoFilesUploader } from './inputs.js'
+import { createTripoMaskSessions } from './mask-sessions.js'
+import type { TripoMaskStreamHandle } from './mask-sessions.js'
 import { OsKeyringVault } from './os-keyring-vault.js'
 import {
   createTripoReconciler,
@@ -56,6 +59,7 @@ import type {
 
 export interface TripoModuleRequestClient {
   requestJson<T = unknown>(options: TripoRequestOptions): Promise<T>
+  requestStream?(options: TripoRequestOptions): Promise<TripoMaskStreamHandle>
 }
 
 export type TripoModuleTransportFactory = (credential: {
@@ -80,6 +84,10 @@ export interface TripoModuleOptions {
   reconciler?: TripoReconciler
   fetch?: typeof fetch
   downloadFetch?: typeof fetch
+  maskFetch?: typeof fetch
+  maskSessionTimeoutMs?: number
+  maskSendTimeoutMs?: number
+  maskRequestTimeoutMs?: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -205,17 +213,6 @@ function sanitizeClientError(error: unknown, apiKey: string, operation: string):
   })
 }
 
-function unavailable(method: string): Promise<never> {
-  return Promise.reject(
-    new TripoModuleError({
-      code: 'tripo_invalid_request',
-      message: `Tripo ${method} is not available in this build`,
-      retryable: false,
-      details: { method },
-    }),
-  )
-}
-
 export function createTripoModule(options: TripoModuleOptions): TripoModule {
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw invalidConfigurationError('options', 'module options are required')
@@ -255,14 +252,15 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
   }
 
   const downloadFetch = options.downloadFetch ?? options.fetch
+  let defaultDownloader: TripoDownloader | undefined
   const downloadPort =
     options.downloadPort ??
-    createTripoDownloader({
+    (defaultDownloader = createTripoDownloader({
       store,
       getClient: resolveBundle,
       ...(downloadFetch ? { fetch: downloadFetch } : {}),
       ...(options.clock ? { now: () => options.clock!.now() } : {}),
-    })
+    }))
 
   const reconciler =
     options.reconciler ??
@@ -280,6 +278,21 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
         : {}),
     })
 
+  const maskFetch = options.maskFetch ?? options.fetch
+  const rawMaskSendTimeout =
+    options.maskSessionTimeoutMs ?? options.maskSendTimeoutMs
+  const maskSessions = createTripoMaskSessions({
+    getClient: resolveBundle,
+    ...(maskFetch ? { fetch: maskFetch } : {}),
+    ...(options.clock ? { clock: options.clock } : {}),
+    ...(rawMaskSendTimeout !== undefined
+      ? { sendTimeoutMs: rawMaskSendTimeout }
+      : {}),
+    ...(options.maskRequestTimeoutMs !== undefined
+      ? { requestTimeoutMs: options.maskRequestTimeoutMs }
+      : {}),
+  })
+
   async function withActiveClient<T>(
     operation: string,
     fn: (client: TripoModuleRequestClient, apiKey: string) => Promise<T>,
@@ -296,8 +309,8 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     }
   }
 
-  // Keep the D1 method surface only; closures hold connections/vault/transport.
-  const taskStub = (method: string) => (): Promise<never> => unavailable(method)
+  let startPromise: Promise<void> | undefined
+  let disposePromise: Promise<void> | undefined
 
   const module: TripoModule = {
     catalog: async (query) => buildCatalogView(query),
@@ -410,10 +423,10 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       },
     },
     maskSessions: {
-      open: taskStub('maskSessions.open'),
-      send: taskStub('maskSessions.send'),
-      get: taskStub('maskSessions.get'),
-      finish: taskStub('maskSessions.finish'),
+      open: (input, context) => maskSessions.open(input, context),
+      send: (id, input, context) => maskSessions.send(id, input, context),
+      get: (id) => maskSessions.get(id),
+      finish: (id, input, context) => maskSessions.finish(id, input, context),
     },
     connections: {
       state: () => connections.state(),
@@ -421,14 +434,28 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       disconnect: (id) => connections.disconnect(id),
     },
     start: async () => {
-      await connections.start()
-      await recoverTripoPublications(store, {
-        now: options.clock ? () => options.clock!.now() : undefined,
-      })
-      await reconciler.start()
+      if (disposePromise) return
+      if (!startPromise) {
+        startPromise = (async () => {
+          // Restart: finish D7 publishing recovery before credential/task reconciliation.
+          await recoverTripoPublications(store, {
+            now: options.clock ? () => options.clock!.now() : undefined,
+          })
+          await connections.start()
+          await reconciler.start()
+        })()
+      }
+      await startPromise
     },
     dispose: async () => {
-      await reconciler.dispose()
+      if (!disposePromise) {
+        disposePromise = (async () => {
+          maskSessions.dispose()
+          defaultDownloader?.abort()
+          await reconciler.dispose()
+        })()
+      }
+      await disposePromise
     },
   }
   return Object.freeze(module)
