@@ -4,7 +4,6 @@ import {
   buildCatalogView,
   isUuid,
   prepareRequest,
-  validateTripoRequest,
 } from './capabilities.js'
 import {
   fetchTripoBalance,
@@ -22,7 +21,16 @@ import {
   TripoModuleError,
 } from './errors.js'
 import { createTripoFiles } from './files.js'
+import type { TripoFilesUploader } from './inputs.js'
 import { OsKeyringVault } from './os-keyring-vault.js'
+import { createTripoTaskStore } from './store.js'
+import type { TripoTaskStore } from './store.js'
+import {
+  getTaskViewByRef,
+  listTaskViews,
+  submitTripoTask,
+} from './tasks.js'
+import type { TripoSubmitClientBundle } from './tasks.js'
 import { createTripoTransport } from './transport.js'
 import type { TripoRequestOptions, TripoTransport } from './transport.js'
 import type {
@@ -51,6 +59,8 @@ export interface TripoModuleOptions {
   vault?: TripoCredentialVault
   connections?: TripoConnections
   transportFactory?: TripoModuleTransportFactory
+  store?: TripoTaskStore
+  files?: TripoFilesUploader
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -211,6 +221,19 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       env: options.env ?? process.env,
       transportFactory,
     })
+  const store = options.store ?? createTripoTaskStore(home)
+
+  async function resolveBundle(): Promise<TripoSubmitClientBundle> {
+    const credential = await connections.activeCredential()
+    const client = transportFactory({
+      region: credential.region,
+      apiKey: credential.apiKey,
+    })
+    const files =
+      options.files ??
+      (createTripoFiles(client as unknown as TripoTransport) as TripoFilesUploader)
+    return { client, apiKey: credential.apiKey, files }
+  }
 
   async function withActiveClient<T>(
     operation: string,
@@ -234,13 +257,16 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
   const module: TripoModule = {
     catalog: async (query) => buildCatalogView(query),
     prepare: async (request, context) => prepareRequest(request, context),
-    submit: async (request, context) => {
-      // Local validation matches prepare before a future task-creation slice
-      // adds persistence and HTTP submission.
-      validateTripoRequest(request, context)
-      return unavailable('submit')
-    },
-    task: async (): Promise<TripoTaskView> => unavailable('task'),
+    submit: async (request, context) =>
+      submitTripoTask(
+        {
+          store,
+          getClient: resolveBundle,
+        },
+        request,
+        context,
+      ),
+    task: async (ref): Promise<TripoTaskView> => getTaskViewByRef(store, ref),
     queryTasks: async (refs): Promise<TripoBatchTasksView> => {
       const taskIds = validateTaskRefs(refs)
       return withActiveClient('tasks.list', async (client, apiKey) => {
@@ -272,8 +298,8 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
         }
       })
     },
-    tasks: async () => [],
-    wait: async (): Promise<TripoTaskView> => unavailable('wait'),
+    tasks: async () => listTaskViews(store),
+    wait: async (ref): Promise<TripoTaskView> => getTaskViewByRef(store, ref),
     account: {
       balance: async () =>
         withActiveClient('account.balance', (client) => fetchTripoBalance(client)),
@@ -285,6 +311,7 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     },
     files: {
       upload: async (input, opts) => {
+        if (options.files) return options.files.upload(input, opts)
         const credential = await connections.activeCredential()
         try {
           const client = transportFactory({
