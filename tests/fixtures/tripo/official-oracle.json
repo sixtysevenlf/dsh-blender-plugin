@@ -1009,6 +1009,479 @@
         "https://developers.tripo3d.ai/en/docs/models-and-versions",
         "https://developers.tripo3d.ai/en/docs/changelog"
       ]
+    },
+    {
+      "id": "seedream_v4",
+      "selectable": true,
+      "family": "seedream",
+      "version": "seedream_v4",
+      "params": {
+        "supports": [
+          "text_to_image"
+        ],
+        "defaultFor": [
+          "text_to_image"
+        ],
+        "maxReferenceImages": 0,
+        "size": {
+          "keywords": [
+            "2K",
+            "4K"
+          ],
+          "custom": {
+            "pixelMin": 3690000,
+            "pixelMax": 16780000,
+            "aspectMin": 0.0625,
+            "aspectMax": 16
+          },
+          "default": "2048x2048"
+        },
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ],
+        "quality": [],
+        "background": [],
+        "aspectRatio": [],
+        "watermark": true
+      },
+      "billing": "Official pricing: $0.05 per image; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "seedream_v5",
+      "selectable": true,
+      "family": "seedream",
+      "version": "seedream_v5",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "defaultFor": [
+          "image_to_image"
+        ],
+        "maxReferenceImages": 4,
+        "size": {
+          "keywords": [
+            "2K",
+            "3K"
+          ],
+          "custom": {
+            "pixelMin": 3690000,
+            "pixelMax": 10400000,
+            "aspectMin": 0.0625,
+            "aspectMax": 16
+          },
+          "default": "2048x2048"
+        },
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ],
+        "quality": [],
+        "background": [],
+        "aspectRatio": [],
+        "watermark": true
+      },
+      "billing": "Official pricing: $0.05 per image; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "banana",
+      "selectable": true,
+      "family": "banana",
+      "version": "banana",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 10,
+        "size": {
+          "fixedSizes": [
+            "1024x1024",
+            "832x1248",
+            "1248x832",
+            "864x1184",
+            "1184x864",
+            "896x1152",
+            "1152x896",
+            "768x1344",
+            "1344x768",
+            "1536x672"
+          ],
+          "custom": false,
+          "default": "2048x2048"
+        },
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ],
+        "quality": [],
+        "background": [],
+        "aspectRatio": [
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9"
+        ],
+        "watermark": false
+      },
+      "billing": "Official pricing: $0.05 per image; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "banana_pro",
+      "selectable": true,
+      "family": "banana",
+      "version": "banana_pro",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 10,
+        "size": {
+          "keywords": [
+            "1K",
+            "2K",
+            "4K"
+          ],
+          "custom": {
+            "maxEdge": 3840,
+            "multipleOf": 16,
+            "maxLongShortRatio": 3,
+            "pixelMin": 655360,
+            "pixelMax": 8294400
+          },
+          "default": "2K"
+        },
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ],
+        "quality": [],
+        "background": [],
+        "aspectRatio": [
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9"
+        ],
+        "watermark": false
+      },
+      "billing": "Official pricing: $0.15 (<=2K) / $0.20 (4K); actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "banana2",
+      "selectable": true,
+      "family": "banana",
+      "version": "banana2",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 10,
+        "size": {
+          "keywords": [
+            "0.5K",
+            "1K",
+            "2K",
+            "4K"
+          ],
+          "custom": false,
+          "default": "2K"
+        },
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ],
+        "quality": [],
+        "background": [],
+        "aspectRatio": [
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "1:8",
+          "1:4",
+          "4:1",
+          "8:1"
+        ],
+        "watermark": false
+      },
+      "billing": "Official pricing: $0.10 (<=2K) / $0.15 (4K); actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "chat_image_1",
+      "selectable": false,
+      "family": "chat_image",
+      "version": "chat_image_1",
+      "params": {
+        "retiring": true,
+        "retiringDate": "2026-10-23",
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 16,
+        "size": {
+          "fixedSizes": [
+            "1024x1024",
+            "1024x1536",
+            "1536x1024",
+            "auto"
+          ],
+          "custom": false,
+          "default": "auto"
+        },
+        "quality": [],
+        "background": [],
+        "aspectRatio": []
+      },
+      "billing": "Retiring 2026-10-23; not selectable.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "chat_image_1.5",
+      "selectable": false,
+      "family": "chat_image",
+      "version": "chat_image_1.5",
+      "params": {
+        "retiring": true,
+        "retiringDate": "2026-12-01",
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 16,
+        "size": {
+          "fixedSizes": [
+            "1024x1024",
+            "1024x1536",
+            "1536x1024",
+            "auto"
+          ],
+          "custom": false,
+          "default": "auto"
+        },
+        "quality": [],
+        "background": [],
+        "aspectRatio": []
+      },
+      "billing": "Retiring 2026-12-01; not selectable.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "chat_image_2",
+      "selectable": true,
+      "family": "chat_image",
+      "version": "chat_image_2",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 16,
+        "size": {
+          "presets": [
+            "1024x1024",
+            "1536x1024",
+            "1024x1536",
+            "2048x2048",
+            "2048x1152",
+            "3840x2160",
+            "2160x3840",
+            "auto"
+          ],
+          "custom": {
+            "maxEdge": 3840,
+            "multipleOf": 16,
+            "maxLongShortRatio": 3,
+            "pixelMin": 655360,
+            "pixelMax": 8294400
+          },
+          "default": "2048x2048"
+        },
+        "quality": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "background": [],
+        "aspectRatio": [],
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ]
+      },
+      "billing": "Official pricing: $0.10 (<=2K) / $0.15 (4K); high quality costs more; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "chat_image_2.5_flare",
+      "selectable": true,
+      "family": "chat_image",
+      "version": "chat_image_2.5_flare",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 16,
+        "size": {
+          "presets": [
+            "1024x1024",
+            "1536x1024",
+            "1024x1536",
+            "2048x2048",
+            "2048x1152",
+            "3840x2160",
+            "2160x3840",
+            "auto"
+          ],
+          "custom": {
+            "maxEdge": 3840,
+            "multipleOf": 16,
+            "maxLongShortRatio": 3,
+            "pixelMin": 655360,
+            "pixelMax": 8294400
+          },
+          "default": "2048x2048"
+        },
+        "quality": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "background": [
+          "auto",
+          "opaque",
+          "transparent"
+        ],
+        "aspectRatio": [],
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ]
+      },
+      "billing": "Official pricing: $0.10 (<=2K) / $0.15 (4K); quality tiers cost more; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
+    },
+    {
+      "id": "chat_image_2.5_sunburst",
+      "selectable": true,
+      "family": "chat_image",
+      "version": "chat_image_2.5_sunburst",
+      "params": {
+        "supports": [
+          "text_to_image",
+          "image_to_image"
+        ],
+        "maxReferenceImages": 16,
+        "size": {
+          "presets": [
+            "1024x1024",
+            "1536x1024",
+            "1024x1536",
+            "2048x2048",
+            "2048x1152",
+            "3840x2160",
+            "2160x3840",
+            "auto"
+          ],
+          "custom": {
+            "maxEdge": 3840,
+            "multipleOf": 16,
+            "maxLongShortRatio": 3,
+            "pixelMin": 655360,
+            "pixelMax": 8294400
+          },
+          "default": "2048x2048"
+        },
+        "quality": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "background": [
+          "auto",
+          "opaque",
+          "transparent"
+        ],
+        "aspectRatio": [],
+        "outputFormats": [
+          "png",
+          "jpeg"
+        ]
+      },
+      "billing": "Official pricing: $0.10 (<=2K) / $0.15 (4K); quality tiers cost more; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image",
+        "https://developers.tripo3d.ai/en/pricing"
+      ]
     }
   ],
   "capabilities": {
@@ -3030,12 +3503,1259 @@
       "sourceUrls": [
         "https://developers.tripo3d.ai/en/docs/generation-image-to-splat"
       ]
+    },
+    "text_to_image": {
+      "id": "text_to_image",
+      "taskType": "text_to_image",
+      "group": "image-generation",
+      "models": [
+        "seedream_v5",
+        "seedream_v4",
+        "banana",
+        "banana_pro",
+        "banana2",
+        "chat_image_2",
+        "chat_image_2.5_flare",
+        "chat_image_2.5_sunburst"
+      ],
+      "modelRequired": false,
+      "defaultModel": "seedream_v4",
+      "inputPolicy": {
+        "prompt": {
+          "accepts": [
+            "text"
+          ],
+          "required": true,
+          "minLength": 1
+        }
+      },
+      "validation": {
+        "fields": {
+          "size": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "background": {
+            "type": "enum",
+            "values": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          "aspect_ratio": {
+            "type": "enum",
+            "values": [
+              "1:1",
+              "2:3",
+              "3:2",
+              "3:4",
+              "4:3",
+              "4:5",
+              "5:4",
+              "9:16",
+              "16:9",
+              "21:9",
+              "1:8",
+              "1:4",
+              "4:1",
+              "8:1"
+            ]
+          },
+          "output_format": {
+            "type": "enum",
+            "values": [
+              "png",
+              "jpeg"
+            ],
+            "default": "png"
+          },
+          "watermark": {
+            "type": "boolean",
+            "default": false
+          },
+          "template": {
+            "type": "enum",
+            "values": [
+              "asset_extraction",
+              "character_completion",
+              "t_pose",
+              "variants",
+              "figure"
+            ]
+          }
+        },
+        "rules": [
+          {
+            "id": "quality_requires_chat_image",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "chat_image_2",
+                      "chat_image_2.5_flare",
+                      "chat_image_2.5_sunburst"
+                    ]
+                  }
+                },
+                {
+                  "param": "quality",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quality",
+              "message": "quality is only accepted by chat_image_2 and chat_image_2.5 models"
+            }
+          },
+          {
+            "id": "chat_image_2_quality_values",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "chat_image_2"
+                  ]
+                },
+                {
+                  "param": "quality",
+                  "in": [
+                    "xhigh",
+                    "max"
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quality",
+              "message": "chat_image_2 supports low, medium, high only"
+            }
+          },
+          {
+            "id": "transparent_requires_png",
+            "when": {
+              "all": [
+                {
+                  "param": "background",
+                  "eq": "transparent"
+                },
+                {
+                  "any": [
+                    {
+                      "param": "output_format",
+                      "eq": "jpeg"
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "output_format",
+              "message": "transparent background requires output_format=png"
+            }
+          },
+          {
+            "id": "size_seedream_v4",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "seedream_v4"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "2K",
+                  "4K"
+                ],
+                "custom": {
+                  "pixelMin": 3690000,
+                  "pixelMax": 16780000,
+                  "aspectMin": 0.0625,
+                  "aspectMax": 16
+                },
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_seedream_v5",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "seedream_v5"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "2K",
+                  "3K"
+                ],
+                "custom": {
+                  "pixelMin": 3690000,
+                  "pixelMax": 10400000,
+                  "aspectMin": 0.0625,
+                  "aspectMax": 16
+                },
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana"
+              ]
+            },
+            "spec": {
+              "size": {
+                "fixedSizes": [
+                  "1024x1024",
+                  "832x1248",
+                  "1248x832",
+                  "864x1184",
+                  "1184x864",
+                  "896x1152",
+                  "1152x896",
+                  "768x1344",
+                  "1344x768",
+                  "1536x672"
+                ],
+                "custom": false,
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana_pro",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana_pro"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "1K",
+                  "2K",
+                  "4K"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2K"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana2",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana2"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "0.5K",
+                  "1K",
+                  "2K",
+                  "4K"
+                ],
+                "custom": false,
+                "default": "2K"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2.5_flare",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2.5_flare"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2.5_sunburst",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2.5_sunburst"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "generated_image",
+            "selector": "output.generated_image_url",
+            "required": true,
+            "extensions": [
+              ".png",
+              ".jpg",
+              ".jpeg"
+            ],
+            "basename": "generated_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; see official pricing (seedream/banana/chat_image tiers; high/xhigh/max quality costs more). Real credits_consumed/cost_amount/currency come from the task response.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/pricing"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image"
+      ]
+    },
+    "image_to_image": {
+      "id": "image_to_image",
+      "taskType": "image_to_image",
+      "group": "image-generation",
+      "models": [
+        "seedream_v5",
+        "banana",
+        "banana_pro",
+        "banana2",
+        "chat_image_2",
+        "chat_image_2.5_flare",
+        "chat_image_2.5_sunburst"
+      ],
+      "modelRequired": false,
+      "defaultModel": "seedream_v5",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": false,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520,
+          "taskIdUpstreamTypes": [
+            "text_to_image",
+            "image_to_image",
+            "image_to_multiview",
+            "edit_multiview"
+          ],
+          "onExpired": "reupload-file_token"
+        },
+        "inputs": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url"
+          ],
+          "required": false,
+          "array": true,
+          "minItems": 1,
+          "maxItemsByModel": {
+            "seedream_v5": 4,
+            "banana": 10,
+            "banana_pro": 10,
+            "banana2": 10,
+            "chat_image_2": 16,
+            "chat_image_2.5_flare": 16,
+            "chat_image_2.5_sunburst": 16
+          },
+          "taskIdAllowed": false,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520
+        }
+      },
+      "validation": {
+        "fields": {
+          "prompt": {
+            "type": "string",
+            "required": false
+          },
+          "size": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "background": {
+            "type": "enum",
+            "values": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          "aspect_ratio": {
+            "type": "enum",
+            "values": [
+              "1:1",
+              "2:3",
+              "3:2",
+              "3:4",
+              "4:3",
+              "4:5",
+              "5:4",
+              "9:16",
+              "16:9",
+              "21:9",
+              "1:8",
+              "1:4",
+              "4:1",
+              "8:1"
+            ]
+          },
+          "template": {
+            "type": "enum",
+            "values": [
+              "t_pose",
+              "character_completion",
+              "3d_enhance",
+              "variants",
+              "figure"
+            ]
+          },
+          "output_format": {
+            "type": "enum",
+            "values": [
+              "png",
+              "jpeg"
+            ],
+            "default": "png"
+          }
+        },
+        "rules": [
+          {
+            "id": "image_source_exactly_one",
+            "when": {
+              "all": [
+                {
+                  "param": "input",
+                  "present": true
+                },
+                {
+                  "param": "inputs",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "inputs",
+              "message": "input and inputs are mutually exclusive"
+            }
+          },
+          {
+            "id": "image_source_required",
+            "when": {
+              "all": [
+                {
+                  "param": "input",
+                  "absent": true
+                },
+                {
+                  "param": "inputs",
+                  "absent": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "input",
+              "message": "one of input or inputs is required"
+            }
+          },
+          {
+            "id": "prompt_required_without_template",
+            "when": {
+              "all": [
+                {
+                  "param": "prompt",
+                  "absent": true
+                },
+                {
+                  "param": "template",
+                  "absent": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "prompt",
+              "message": "prompt is required when template is not set"
+            }
+          },
+          {
+            "id": "quality_requires_chat_image",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "chat_image_2",
+                      "chat_image_2.5_flare",
+                      "chat_image_2.5_sunburst"
+                    ]
+                  }
+                },
+                {
+                  "param": "quality",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quality",
+              "message": "quality is only accepted by chat_image_2 and chat_image_2.5 models"
+            }
+          },
+          {
+            "id": "chat_image_2_quality_values",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "chat_image_2"
+                  ]
+                },
+                {
+                  "param": "quality",
+                  "in": [
+                    "xhigh",
+                    "max"
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quality",
+              "message": "chat_image_2 supports low, medium, high only"
+            }
+          },
+          {
+            "id": "transparent_requires_png",
+            "when": {
+              "all": [
+                {
+                  "param": "background",
+                  "eq": "transparent"
+                },
+                {
+                  "any": [
+                    {
+                      "param": "output_format",
+                      "eq": "jpeg"
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "output_format",
+              "message": "transparent background requires output_format=png"
+            }
+          },
+          {
+            "id": "size_seedream_v4",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "seedream_v4"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "2K",
+                  "4K"
+                ],
+                "custom": {
+                  "pixelMin": 3690000,
+                  "pixelMax": 16780000,
+                  "aspectMin": 0.0625,
+                  "aspectMax": 16
+                },
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_seedream_v5",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "seedream_v5"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "2K",
+                  "3K"
+                ],
+                "custom": {
+                  "pixelMin": 3690000,
+                  "pixelMax": 10400000,
+                  "aspectMin": 0.0625,
+                  "aspectMax": 16
+                },
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana"
+              ]
+            },
+            "spec": {
+              "size": {
+                "fixedSizes": [
+                  "1024x1024",
+                  "832x1248",
+                  "1248x832",
+                  "864x1184",
+                  "1184x864",
+                  "896x1152",
+                  "1152x896",
+                  "768x1344",
+                  "1344x768",
+                  "1536x672"
+                ],
+                "custom": false,
+                "default": "2048x2048"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana_pro",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana_pro"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "1K",
+                  "2K",
+                  "4K"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2K"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_banana2",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "banana2"
+              ]
+            },
+            "spec": {
+              "size": {
+                "keywords": [
+                  "0.5K",
+                  "1K",
+                  "2K",
+                  "4K"
+                ],
+                "custom": false,
+                "default": "2K"
+              },
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2.5_flare",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2.5_flare"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          },
+          {
+            "id": "size_chat_image_2.5_sunburst",
+            "type": "imageSize",
+            "when": {
+              "modelIn": [
+                "chat_image_2.5_sunburst"
+              ]
+            },
+            "spec": {
+              "size": {
+                "presets": [
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "2048x2048",
+                  "2048x1152",
+                  "3840x2160",
+                  "2160x3840",
+                  "auto"
+                ],
+                "custom": {
+                  "maxEdge": 3840,
+                  "multipleOf": 16,
+                  "maxLongShortRatio": 3,
+                  "pixelMin": 655360,
+                  "pixelMax": 8294400
+                },
+                "default": "2048x2048"
+              },
+              "presets": [
+                "1024x1024",
+                "1536x1024",
+                "1024x1536",
+                "2048x2048",
+                "2048x1152",
+                "3840x2160",
+                "2160x3840",
+                "auto"
+              ],
+              "outputFormats": [
+                "png",
+                "jpeg"
+              ]
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "generated_image",
+            "selector": "output.generated_image_url",
+            "required": true,
+            "extensions": [
+              ".png",
+              ".jpg",
+              ".jpeg"
+            ],
+            "basename": "generated_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; see official pricing (seedream/banana/chat_image tiers; high/xhigh/max quality costs more). Real credits_consumed/cost_amount/currency come from the task response.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/pricing"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image"
+      ]
+    },
+    "image_to_multiview": {
+      "id": "image_to_multiview",
+      "taskType": "image_to_multiview",
+      "group": "image-generation",
+      "models": [],
+      "modelRequired": false,
+      "modelAllowed": false,
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520,
+          "taskIdUpstreamTypes": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "onExpired": "reupload-file_token"
+        }
+      },
+      "validation": {
+        "fields": {},
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "front_view",
+            "selector": "output.generate_multiview_image.front_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "front_view"
+          },
+          {
+            "role": "left_view",
+            "selector": "output.generate_multiview_image.left_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "left_view"
+          },
+          {
+            "role": "back_view",
+            "selector": "output.generate_multiview_image.back_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "back_view"
+          },
+          {
+            "role": "right_view",
+            "selector": "output.generate_multiview_image.right_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "right_view"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; official pricing lists Image to Multiview at $0.10. Real charge from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/pricing"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-multiview"
+      ]
+    },
+    "edit_multiview": {
+      "id": "edit_multiview",
+      "taskType": "edit_multiview",
+      "group": "image-generation",
+      "models": [],
+      "modelRequired": false,
+      "modelAllowed": false,
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "task_id"
+          ],
+          "required": true,
+          "taskIdUpstreamTypes": [
+            "image_to_multiview"
+          ],
+          "onExpired": "restricted",
+          "recoveryHint": "Run Image to Multiview again with the original image and use the new task_id after it succeeds."
+        }
+      },
+      "validation": {
+        "fields": {
+          "prompts": {
+            "type": "object[]",
+            "required": true,
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueBy": "view",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "required": true,
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "view": {
+                  "type": "enum",
+                  "required": true,
+                  "values": [
+                    "front",
+                    "left",
+                    "back",
+                    "right"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "front_view",
+            "selector": "output.generate_multiview_image.front_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "front_view"
+          },
+          {
+            "role": "left_view",
+            "selector": "output.generate_multiview_image.left_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "left_view"
+          },
+          {
+            "role": "back_view",
+            "selector": "output.generate_multiview_image.back_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "back_view"
+          },
+          {
+            "role": "right_view",
+            "selector": "output.generate_multiview_image.right_view_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "right_view"
+          }
+        ],
+        "data": [],
+        "diagnostics": [],
+        "shapeSource": "image_to_multiview"
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; official pricing lists Edit Multiview at $0.05 per edited image. Real charge from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/pricing"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-edit-multiview",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-multiview"
+      ]
     }
   },
   "taskTypes": {
     "text_to_model": "text_to_model",
     "image_to_model": "image_to_model",
     "multiview_to_model": "multiview_to_model",
-    "image_to_splat": "image_to_splat"
+    "image_to_splat": "image_to_splat",
+    "text_to_image": "text_to_image",
+    "image_to_image": "image_to_image",
+    "image_to_multiview": "image_to_multiview",
+    "edit_multiview": "edit_multiview"
   }
 }
