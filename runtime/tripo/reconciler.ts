@@ -319,10 +319,10 @@ export class TripoReconciler {
 
   private validateTimeout(timeoutMs: number | undefined): number {
     if (timeoutMs === undefined) return this.waitTimeoutMs
-    if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
       throw new TripoModuleError({
         code: 'tripo_invalid_request',
-        message: 'timeoutMs must be a positive integer',
+        message: 'timeoutMs must be a positive finite number',
         retryable: false,
         details: { field: 'timeoutMs' },
       })
