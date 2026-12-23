@@ -4,7 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   diagnoseTarball,
+  keyringNativePackage,
+  offlineDependencySpecs,
   readTarballEntries,
+  requirePreparedOfflineCache,
   REQUIRED_FILES,
 } from '../../../scripts/checks/install-smoke-contract.mjs'
 import { pkgPath } from '../../helpers/pkg'
@@ -90,5 +93,36 @@ describe('install smoke tarball diagnosis fixtures', () => {
     expect(unapproved.errors.join('\n')).toContain(
       'tarball adds runtime dependency: unapproved-runtime',
     )
+  })
+
+  it('selects pinned keyring and current-platform native cache specs', () => {
+    expect(offlineDependencySpecs({ platform: 'win32', arch: 'x64' })).toEqual({
+      packages: ['@napi-rs/keyring', '@napi-rs/keyring-win32-x64-msvc'],
+      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-win32-x64-msvc@2.1.3'],
+    })
+    expect(offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'glibc' })).toEqual({
+      packages: ['@napi-rs/keyring', '@napi-rs/keyring-linux-x64-gnu'],
+      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-linux-x64-gnu@2.1.3'],
+    })
+    expect(offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'musl' })).toEqual({
+      packages: ['@napi-rs/keyring', '@napi-rs/keyring-linux-x64-musl'],
+      specs: ['@napi-rs/keyring@2.1.3', '@napi-rs/keyring-linux-x64-musl@2.1.3'],
+    })
+    expect(keyringNativePackage({ platform: 'darwin', arch: 'arm64' })).toBe(
+      '@napi-rs/keyring-darwin-arm64',
+    )
+    expect(() => keyringNativePackage({ platform: 'aix', arch: 'ppc64' })).toThrow(
+      /unsupported @napi-rs\/keyring native platform/,
+    )
+  })
+
+  it('requires a prepared non-empty offline cache directory', () => {
+    const dir = tempDir()
+    expect(() => requirePreparedOfflineCache(dir)).toThrow(/empty/)
+    const cache = path.join(dir, 'prepared-cache')
+    fs.mkdirSync(cache)
+    fs.writeFileSync(path.join(cache, 'entry'), 'prepared')
+    expect(requirePreparedOfflineCache(cache)).toBe(path.resolve(cache))
+    expect(() => requirePreparedOfflineCache(path.join(dir, 'missing'))).toThrow(/missing/)
   })
 })
