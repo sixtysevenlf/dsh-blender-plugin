@@ -867,6 +867,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
     const response = envelope({ type: 'reply', assistant_reply: 'ok' })
     let pendingFirst: (() => void) | undefined
     let hang = true
+    let getCalls = 0
     const h = createHarness({
       root,
       workspace,
@@ -881,31 +882,36 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
           return response
         }
         if (options.method === 'GET') {
-          return envelope(sessionWithHistoryData())
+          getCalls += 1
+          return envelope(getCalls === 1 ? baseSessionData() : sessionWithHistoryData())
         }
         throw new Error('unexpected')
       },
     })
+    // Confirmed baseline before the timed-out send; later GET shows real progress.
+    const baseline = await h.module.maskSessions.get(SESSION_ID)
+    expect(baseline.turnCount).toBe(0)
+    expect(h.calls).toHaveLength(1)
     const first = h.module.maskSessions.send(SESSION_ID, { content: 'hanging send' }, context())
     await new Promise((resolve) => setImmediate(resolve))
-    expect(h.calls).toHaveLength(1)
-    expect(h.calls[0].options.timeoutMs).toBe(300000)
+    expect(h.calls).toHaveLength(2)
+    expect(h.calls[1].options.timeoutMs).toBe(300000)
     expect(h.clock.pendingCount()).toBeGreaterThan(0)
     h.clock.advanceNext()
     await expect(first).rejects.toMatchObject({
       code: 'tripo_session_uncertain',
       retryable: false,
     })
-    expect(h.calls).toHaveLength(1)
+    expect(h.calls).toHaveLength(2)
     await expect(
       h.module.maskSessions.send(SESSION_ID, { content: 'blocked' }, context()),
     ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
-    expect(h.calls).toHaveLength(1)
-    // get is only GET; a successful read clears uncertainty.
+    expect(h.calls).toHaveLength(2)
+    // A GET showing real previous-turn progress clears uncertainty.
     const view = await h.module.maskSessions.get(SESSION_ID)
     expect(view.sessionId).toBe(SESSION_ID)
-    expect(h.calls).toHaveLength(2)
-    expect(h.calls[1].options).toMatchObject({
+    expect(h.calls).toHaveLength(3)
+    expect(h.calls[2].options).toMatchObject({
       method: 'GET',
       path: `/mesh/segment-mask/sessions/${SESSION_ID}`,
       safetyClass: 'safe-read',
@@ -913,7 +919,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
     hang = false
     const second = await h.module.maskSessions.send(SESSION_ID, { content: 'after get' }, context())
     expect(second).toEqual({ type: 'reply', assistantReply: 'ok' })
-    expect(h.calls).toHaveLength(3)
+    expect(h.calls).toHaveLength(4)
     expect(pendingFirst).toBeTypeOf('function')
 
     // Streaming uses configured timeout and abort; no automatic resend.
@@ -1555,5 +1561,275 @@ describe('Tripo mask session uncertainty baseline progression', () => {
       }
       await state.h.module.dispose()
     }
+  })
+})
+
+describe('Tripo mask uncertainty adversarial baseline guards', () => {
+  async function timeoutSend(h: ReturnType<typeof createHarness>, content: string): Promise<void> {
+    const pending = h.module.maskSessions.send(SESSION_ID, { content }, context())
+    await new Promise((resolve) => setImmediate(resolve))
+    h.clock.advanceNext()
+    await expect(pending).rejects.toMatchObject({
+      code: 'tripo_session_uncertain',
+      retryable: false,
+    })
+  }
+
+  it('cold send timeout without open/get never unlocks on an unchanged GET; only real progress clears', async () => {
+    let currentGet = baseSessionData()
+    let messagePosts = 0
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      maskSessionTimeoutMs: 1000,
+      jsonHandler(options) {
+        if (options.path.endsWith('/messages')) {
+          messagePosts += 1
+          if (messagePosts === 1) {
+            return new Promise(() => {
+              // never settles: timed-out billable send
+            })
+          }
+          return envelope({ type: 'reply', assistant_reply: 'ok' })
+        }
+        if (options.method === 'GET') return envelope(currentGet)
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+    })
+    await timeoutSend(h, 'cold send without baseline')
+    expect(messagePosts).toBe(1)
+    const unchanged = await h.module.maskSessions.get(SESSION_ID)
+    expect(unchanged.status).toBe('ready')
+    expect(unchanged.turnCount).toBe(0)
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'must stay blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(messagePosts).toBe(1)
+    await h.module.maskSessions.get(SESSION_ID)
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'still blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(messagePosts).toBe(1)
+
+    currentGet = baseSessionData({
+      turn_count: 1,
+      messages: [
+        {
+          role: 'assistant',
+          content: 'cold send eventually completed',
+          created_at: '2026-12-24T00:45:00.000Z',
+        },
+      ],
+    })
+    await h.module.maskSessions.get(SESSION_ID)
+    const sent = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'after real progress' },
+      context(),
+    )
+    expect(sent).toEqual({ type: 'reply', assistantReply: 'ok' })
+    expect(messagePosts).toBe(2)
+    await h.module.dispose()
+  })
+
+  it('successful mask send invalidates the stale cache so an old confirmed mask/turn is not next timeout progress', async () => {
+    const firstMaskUrl = 'https://cdn.example.com/mask.png?X-Amz-Signature=old'
+    const initialMessages = [
+      {
+        role: 'user',
+        content: 'first request',
+        created_at: '2026-12-24T00:40:30.000Z',
+      },
+      {
+        role: 'assistant',
+        content: 'prior confirmed',
+        created_at: '2026-12-24T00:41:00.000Z',
+      },
+    ]
+    const initial = baseSessionData({
+      status: 'ready',
+      turn_count: 1,
+      messages: initialMessages,
+    })
+    let current = initial
+    let messagePosts = 0
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      maskSessionTimeoutMs: 1000,
+      jsonHandler(options) {
+        if (options.method === 'POST' && options.path === '/mesh/segment-mask/sessions') {
+          return envelope(current)
+        }
+        if (options.method === 'GET') return envelope(current)
+        if (options.path.endsWith('/messages')) {
+          messagePosts += 1
+          if (messagePosts === 1) {
+            current = baseSessionData({
+              status: 'awaiting_confirm',
+              turn_count: 2,
+              masks: [
+                {
+                  version: 1,
+                  mask_url: firstMaskUrl,
+                  prompt: 'first mask',
+                  created_at: '2026-12-24T00:42:00.000Z',
+                },
+              ],
+              messages: [
+                ...initialMessages,
+                {
+                  role: 'assistant',
+                  content: 'made first mask',
+                  created_at: '2026-12-24T00:42:00.000Z',
+                },
+              ],
+            })
+            return envelope({
+              type: 'mask',
+              assistant_reply: 'made first mask',
+              mask_version: 1,
+              mask_url: firstMaskUrl,
+            })
+          }
+          if (messagePosts === 2) {
+            return new Promise(() => {
+              // never settles: second timed-out billable send
+            })
+          }
+          return envelope({ type: 'reply', assistant_reply: 'third allowed' })
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+    })
+    await h.module.maskSessions.open(
+      { image: { kind: 'url', value: 'https://example.com/source.png' } },
+      context(),
+    )
+    const first = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'produce mask 1' },
+      context(),
+    )
+    expect(first.type).toBe('mask')
+    expect(messagePosts).toBe(1)
+    // No get between confirmed mask success and the next timed-out send.
+    await timeoutSend(h, 'second ambiguous')
+    expect(messagePosts).toBe(2)
+    const firstGet = await h.module.maskSessions.get(SESSION_ID)
+    expect(firstGet.status).toBe('awaiting_confirm')
+    expect(firstGet.turnCount).toBe(2)
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'must stay blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(messagePosts).toBe(2)
+    await h.module.maskSessions.get(SESSION_ID)
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'still blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(messagePosts).toBe(2)
+
+    current = baseSessionData({
+      ...current,
+      status: 'awaiting_confirm',
+      turn_count: 3,
+      messages: [
+        ...((current.messages as Array<Record<string, unknown>>) ?? []),
+        {
+          role: 'assistant',
+          content: 'second send eventually completed',
+          created_at: '2026-12-24T00:46:00.000Z',
+        },
+      ],
+    })
+    await h.module.maskSessions.get(SESSION_ID)
+    const third = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'third allowed' },
+      context(),
+    )
+    expect(third).toEqual({ type: 'reply', assistantReply: 'third allowed' })
+    expect(messagePosts).toBe(3)
+    await h.module.dispose()
+  })
+
+  it('does not treat a re-signed mask URL for the same version/prompt/createdAt as new mask progress', async () => {
+    const oldMaskUrl = 'https://cdn.example.com/mask.png?X-Amz-Signature=old'
+    const rotatedMaskUrl = 'https://cdn.example.com/mask.png?X-Amz-Signature=rotated'
+    const mask = {
+      version: 1,
+      mask_url: oldMaskUrl,
+      prompt: 'existing mask',
+      created_at: '2026-12-24T00:42:00.000Z',
+    }
+    const initial = baseSessionData({
+      status: 'awaiting_confirm',
+      turn_count: 1,
+      masks: [mask],
+    })
+    let currentGet = baseSessionData({
+      ...initial,
+      masks: [{ ...mask, mask_url: rotatedMaskUrl }],
+    })
+    let messagePosts = 0
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      maskSessionTimeoutMs: 1000,
+      jsonHandler(options) {
+        if (options.method === 'POST' && options.path === '/mesh/segment-mask/sessions') {
+          return envelope(initial)
+        }
+        if (options.method === 'GET') return envelope(currentGet)
+        if (options.path.endsWith('/messages')) {
+          messagePosts += 1
+          if (messagePosts === 1) {
+            return new Promise(() => {
+              // never settles: timed-out billable send
+            })
+          }
+          return envelope({ type: 'reply', assistant_reply: 'allowed' })
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+    })
+    await h.module.maskSessions.open(
+      { image: { kind: 'url', value: 'https://example.com/source.png' } },
+      context(),
+    )
+    await timeoutSend(h, 'ambiguous with old mask baseline')
+    expect(messagePosts).toBe(1)
+    const refreshed = await h.module.maskSessions.get(SESSION_ID)
+    expect(refreshed.masks[0]?.maskUrl).toBe(rotatedMaskUrl)
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'must stay blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(messagePosts).toBe(1)
+
+    currentGet = baseSessionData({
+      ...initial,
+      turn_count: 2,
+      masks: [
+        mask,
+        {
+          version: 2,
+          mask_url: 'https://cdn.example.com/mask2.png?X-Amz-Signature=new',
+          prompt: 'new mask',
+          created_at: '2026-12-24T00:47:00.000Z',
+        },
+      ],
+    })
+    await h.module.maskSessions.get(SESSION_ID)
+    const sent = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'after new mask' },
+      context(),
+    )
+    expect(sent).toEqual({ type: 'reply', assistantReply: 'allowed' })
+    expect(messagePosts).toBe(2)
+    await h.module.dispose()
   })
 })
