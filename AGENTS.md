@@ -70,7 +70,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 - **Verdicts are three-state** (`pass` / `fail` / `degraded`); `degraded` is not a pass; delivery gates use `gate_preflight` / `gate_checkpoint` / `gate_deliver` and `deliver_export(require_gate=true)`.
 - **Migrate in slices** ([architecture](docs/architecture.md)): one module or boundary per change,
   no behavior change while moving code, and the old file is deleted in the same change.
-- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
+- **Boundaries are explicit.** Every tracked `.py` must live under a declared ruff root (`blender/python/dsh_blender_runtime`, `runtime/vision/worker`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`, `skills/blender-modeling/references`) and respect the declared import-linter contracts; every `src` / `runtime` directory and root-file category is registered in `eslint.config.mjs`. New scope or a cross-element import updates the declaration, never a per-file waiver.
 - **Workspace hygiene.** Test artifacts go under `temp/test-artifacts` (gitignored, created on
   demand, cleaned automatically) and must not be left at the repository root. Do not redirect the
   product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix

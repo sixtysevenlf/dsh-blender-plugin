@@ -211,7 +211,7 @@ On Windows and Linux the Gateway can launch an isolated Blender GUI for the agen
 - Third-party checklist: [docs/给第三方的安装清单.md](docs/给第三方的安装清单.md)
 - DSH upgrade compatibility: [docs/DSH-更新适配.md](docs/DSH-更新适配.md)
 - Architecture: [docs/architecture.md](docs/architecture.md)
-- Modeling skill: [skills/blender-modeling/](skills/blender-modeling/)
+- [R54 modeling skill](skills/blender-modeling/) with a [reference image workflow](skills/blender-modeling/references/参考图通用还原SOP.md), [hands-on modeling guide](skills/blender-modeling/references/实物建模实战.md) and [handbook](skills/blender-modeling/HANDBOOK.md)
 - Release notes: [GitHub Releases](https://github.com/sixtysevenlf/dsh-blender-plugin/releases) and [CHANGELOG.md](CHANGELOG.md)
 
 ## Troubleshooting
