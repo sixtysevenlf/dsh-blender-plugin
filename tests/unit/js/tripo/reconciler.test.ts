@@ -2,9 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createTripoModule,
-} from '../../../../runtime/tripo/index.js'
+import { createTripoModule } from '../../../../runtime/tripo/index.js'
 import type {
   TripoModuleOptions,
   TripoModuleRequestClient,
@@ -16,18 +14,11 @@ import type {
   TripoStoredCredential,
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
-import type {
-  TripoClock,
-  TripoDownloadPort,
-} from '../../../../runtime/tripo/reconciler.js'
-import {
-  createTripoTaskStore,
-} from '../../../../runtime/tripo/store.js'
+import type { TripoClock, TripoDownloadPort } from '../../../../runtime/tripo/reconciler.js'
+import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
 import { createTripoTransport } from '../../../../runtime/tripo/transport.js'
-import type {
-  TripoRequestOptions,
-} from '../../../../runtime/tripo/transport.js'
+import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
 
 const KEY = 'tsk_live_reconciler_test_secret_123456'
 
@@ -77,7 +68,11 @@ class FakeClock implements TripoClock {
     let best: [number, { due: number; handler: () => void }] | null = null
     for (const entry of this.timers.entries()) {
       if (limit !== undefined && entry[1].due > limit) continue
-      if (!best || entry[1].due < best[1].due || (entry[1].due === best[1].due && entry[0] < best[0])) {
+      if (
+        !best ||
+        entry[1].due < best[1].due ||
+        (entry[1].due === best[1].due && entry[0] < best[0])
+      ) {
         best = entry
       }
     }
@@ -156,10 +151,7 @@ interface TransportCall {
 }
 
 interface HarnessOptions {
-  handler?: (
-    options: TripoRequestOptions,
-    index: number,
-  ) => unknown | Promise<unknown>
+  handler?: (options: TripoRequestOptions, index: number) => unknown | Promise<unknown>
   clock?: FakeClock
   random?: () => number
   downloadPort?: TripoDownloadPort
@@ -191,9 +183,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
   const downloadPort: TripoDownloadPort = options.downloadPort ?? {
     requestDownload: downloadSpy,
   }
-  const handler =
-    options.handler ??
-    (() => ({ tasks: {}, missed: null }))
+  const handler = options.handler ?? (() => ({ tasks: {}, missed: null }))
   const fakeTransportFactory = vi.fn(
     (_credential: { region: string; apiKey: string }): TripoModuleRequestClient => ({
       async requestJson<T = unknown>(requestOptions: TripoRequestOptions): Promise<T> {
@@ -204,8 +194,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
     }),
   )
   const transportFactory =
-    options.transportFactory ??
-    (fakeTransportFactory as unknown as TripoModuleTransportFactory)
+    options.transportFactory ?? (fakeTransportFactory as unknown as TripoModuleTransportFactory)
   const moduleOptions: TripoModuleOptions = {
     home,
     env: options.env ?? { TRIPO_API_KEY: KEY, TRIPO_REGION: 'ov' },
@@ -277,9 +266,10 @@ async function seed(
   return record
 }
 
-function taskListResponse(
-  entries: Array<[string, Record<string, unknown>]>,
-): { tasks: Record<string, Record<string, unknown>>; missed: string[] } {
+function taskListResponse(entries: Array<[string, Record<string, unknown>]>): {
+  tasks: Record<string, Record<string, unknown>>
+  missed: string[]
+} {
   return {
     tasks: Object.fromEntries(entries),
     missed: [],
@@ -547,7 +537,7 @@ describe('Tripo reconciler status normalization and batching', () => {
     // Terminal tasks are not polled again; running and unknown remain active.
     await clock.advanceNext()
     expect(calls).toHaveLength(2)
-    const secondIds = ((calls[1].options.body as { task_ids: string[] }).task_ids).sort()
+    const secondIds = (calls[1].options.body as { task_ids: string[] }).task_ids.sort()
     expect(secondIds).toEqual([uuidFor(10), uuidFor(16)].sort())
     await module.dispose()
   })
@@ -614,10 +604,7 @@ describe('Tripo reconciler poll windows and unknown/timeout pauses', () => {
       handler: (options) => {
         if (options.path === '/tasks/list') {
           return taskListResponse([
-            [
-              uuidFor(30),
-              { task_id: uuidFor(30), status: 'unrecognized_status', progress: 7 },
-            ],
+            [uuidFor(30), { task_id: uuidFor(30), status: 'unrecognized_status', progress: 7 }],
           ])
         }
         return { tasks: {}, missed: null }
@@ -917,5 +904,262 @@ describe('Tripo reconciler uncertainty and lifecycle', () => {
     expect(calls.length).toBe(callsAfterDispose)
     await module.dispose()
     expect(clock.pendingCount()).toBe(0)
+  })
+})
+
+describe('Tripo delivery retry, restart and explicit refresh recovery', () => {
+  const RIG_FIXTURE = JSON.parse(
+    fs.readFileSync(
+      path.resolve(process.cwd(), 'tests/fixtures/tripo/responses/rig_model.json'),
+      'utf8',
+    ),
+  ) as { code: number; data: Record<string, unknown> }
+
+  function rigResponse(taskId: string, url: string): Record<string, unknown> {
+    return {
+      ...RIG_FIXTURE.data,
+      task_id: taskId,
+      output: { model_url: url },
+    }
+  }
+
+  function createDeliveryHarness(options: {
+    clock: FakeClock
+    store: TripoTaskStore
+    remoteTaskId: string
+    fetchImpl: typeof fetch
+    urlTag?: string
+  }): {
+    module: ReturnType<typeof createTripoModule>
+    calls: TripoRequestOptions[]
+    taskGets: () => number
+  } {
+    const calls: TripoRequestOptions[] = []
+    let taskGets = 0
+    const transportFactory = (() => ({
+      async requestJson<T = unknown>(requestOptions: TripoRequestOptions): Promise<T> {
+        calls.push(requestOptions)
+        if (
+          requestOptions.method === 'GET' &&
+          requestOptions.path === `/tasks/${options.remoteTaskId}`
+        ) {
+          taskGets += 1
+          const tag = options.urlTag ?? 'run'
+          const url = `https://cdn.tripo3d.ai/output/rigged.glb?token=${tag}-${taskGets}`
+          return rigResponse(options.remoteTaskId, url) as T
+        }
+        throw new Error(
+          `unexpected transport request ${requestOptions.method} ${requestOptions.path}`,
+        )
+      },
+    })) as unknown as TripoModuleTransportFactory
+    const module = createTripoModule({
+      home,
+      env: { TRIPO_API_KEY: KEY, TRIPO_REGION: 'ov' },
+      vault: createFakeVault(),
+      store: options.store,
+      files: createFakeFiles(),
+      transportFactory,
+      clock: options.clock,
+      random: () => 0.5,
+      downloadFetch: options.fetchImpl,
+    })
+    return { module, calls, taskGets: () => taskGets }
+  }
+
+  function fetchRecorder(options: { fail: () => boolean }): {
+    fetchImpl: typeof fetch
+    urls: string[]
+  } {
+    const urls: string[] = []
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      urls.push(url)
+      if (options.fail()) throw new TypeError('offline artifact host')
+      return new Response(new Uint8Array(Buffer.from('downloaded-model-bytes')), {
+        status: 200,
+      })
+    }) as typeof fetch
+    return { fetchImpl, urls }
+  }
+
+  const rigRecordOverrides: Partial<TripoTaskRecord> = {
+    capability: 'rig_model',
+    model: 'v1.0-20240301',
+    remoteStatus: 'success',
+    outcomeKind: 'files-and-data',
+    localStatus: 'pending_download',
+  }
+
+  it('persists download_failed, retries once on a new reconciler instance with a refreshed URL, and never loops', async () => {
+    const remoteTaskId = uuidFor(30)
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await seed(store, 'delivery_restart', remoteTaskId, clock, rigRecordOverrides)
+    const firstFetch = fetchRecorder({ fail: () => true })
+    const first = createDeliveryHarness({
+      clock,
+      store,
+      remoteTaskId,
+      fetchImpl: firstFetch.fetchImpl,
+    })
+    await first.module.start()
+    await clock.advanceNext()
+    expect(first.calls).toHaveLength(1)
+    expect(firstFetch.urls).toHaveLength(1)
+    const failed = await store.read('delivery_restart')
+    expect(failed?.localStatus).toBe('download_failed')
+    expect(failed?.publication).toBeNull()
+    expect(failed?.error).toMatchObject({
+      code: 'tripo_download_failed',
+      retryable: true,
+    })
+    // Same process: no automatic busy loop after a failure.
+    await clock.advance(20000)
+    expect(first.calls).toHaveLength(1)
+    expect(firstFetch.urls).toHaveLength(1)
+    await first.module.dispose()
+
+    const restartClock = new FakeClock(1000)
+    const restartedStore = createTripoTaskStore(home)
+    const restartFetch = fetchRecorder({ fail: () => true })
+    const restarted = createDeliveryHarness({
+      clock: restartClock,
+      store: restartedStore,
+      remoteTaskId,
+      fetchImpl: restartFetch.fetchImpl,
+      urlTag: 'restart',
+    })
+    await restarted.module.start()
+    await restartClock.advanceNext()
+    // One refreshed task GET and one artifact attempt; the URL is freshly signed.
+    expect(restarted.calls).toHaveLength(1)
+    expect(restarted.calls[0]).toMatchObject({
+      method: 'GET',
+      path: `/tasks/${remoteTaskId}`,
+      safetyClass: 'safe-read',
+    })
+    expect(restarted.taskGets()).toBe(1)
+    expect(restartFetch.urls).toHaveLength(1)
+    expect(restartFetch.urls[0]).toContain('token=restart-1')
+    expect(restartFetch.urls[0]).not.toBe(firstFetch.urls[0])
+    const stillFailed = await restartedStore.read('delivery_restart')
+    expect(stillFailed?.localStatus).toBe('download_failed')
+    expect(stillFailed?.error?.retryable).toBe(true)
+    await restartClock.advance(30000)
+    expect(restarted.calls).toHaveLength(1)
+    expect(restartFetch.urls).toHaveLength(1)
+    await restarted.module.dispose()
+  })
+
+  it('explicit task refresh rearms failed delivery, downloads with a new URL, publishes stored and never posts billable creates', async () => {
+    const remoteTaskId = uuidFor(31)
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await seed(store, 'delivery_refresh', remoteTaskId, clock, rigRecordOverrides)
+    let shouldFail = true
+    const fetchMock = fetchRecorder({ fail: () => shouldFail })
+    const harness = createDeliveryHarness({
+      clock,
+      store,
+      remoteTaskId,
+      fetchImpl: fetchMock.fetchImpl,
+    })
+    await harness.module.start()
+    await clock.advanceNext()
+    expect(fetchMock.urls).toHaveLength(1)
+    const failedRecord = await store.read('delivery_refresh')
+    expect(failedRecord?.localStatus).toBe('download_failed')
+    const failedView = await harness.module.task('delivery_refresh')
+    expect(failedView.result).toBeUndefined()
+    expect(fs.existsSync(failedRecord!.stagingDir)).toBe(false)
+    expect(fs.existsSync(failedRecord!.finalDir)).toBe(false)
+
+    shouldFail = false
+    const refreshed = await harness.module.task('delivery_refresh', { refresh: true })
+    expect(refreshed.localStatus).toBe('stored')
+    expect(refreshed.result?.artifacts).toHaveLength(1)
+    const artifact = refreshed.result!.artifacts![0]!
+    expect(artifact.role).toBe('model')
+    expect(fs.existsSync(artifact.path)).toBe(true)
+    const stored = await store.read('delivery_refresh')
+    expect(stored?.localStatus).toBe('stored')
+    expect(stored?.publication?.state).toBe('stored')
+    expect(fetchMock.urls).toHaveLength(2)
+    expect(fetchMock.urls[1]).not.toBe(fetchMock.urls[0])
+    expect(fetchMock.urls[1]).toContain('token=')
+    expect(harness.calls.every((call) => call.method === 'GET')).toBe(true)
+    expect(
+      harness.calls.filter((call) => (call.safetyClass as string) === 'billable-submit'),
+    ).toEqual([])
+    await harness.module.dispose()
+  })
+
+  it('explicit refresh recovers a publishing record from complete final files without GET, download or rename', async () => {
+    const remoteTaskId = uuidFor(32)
+    const clock = new FakeClock(0)
+    const realStore = createTripoTaskStore(home)
+    await seed(realStore, 'delivery_publishing', remoteTaskId, clock, rigRecordOverrides)
+    let failStoredWrites = 1
+    let storedWrites = 0
+    const store = {
+      profileHome: realStore.profileHome,
+      tasksDir: realStore.tasksDir,
+      read: (ref: string) => realStore.read(ref),
+      list: () => realStore.list(),
+      remove: (ref: string) => realStore.remove(ref),
+      write: async (record: TripoTaskRecord) => {
+        if (record.publication?.state === 'stored') {
+          storedWrites += 1
+          if (failStoredWrites > 0) {
+            failStoredWrites -= 1
+            throw new Error('injected stored record write failure')
+          }
+        }
+        return realStore.write(record)
+      },
+    } as unknown as TripoTaskStore
+    const fetchMock = fetchRecorder({ fail: () => false })
+    const harness = createDeliveryHarness({
+      clock,
+      store,
+      remoteTaskId,
+      fetchImpl: fetchMock.fetchImpl,
+    })
+    await harness.module.start()
+    await clock.advanceNext()
+    expect(storedWrites).toBe(1)
+    expect(harness.calls).toHaveLength(1)
+    expect(fetchMock.urls).toHaveLength(1)
+    const publishing = await realStore.read('delivery_publishing')
+    expect(publishing?.publication?.state).toBe('publishing')
+    expect(publishing?.localStatus).toBe('pending_download')
+    const targetDir = publishing!.publication!.targetDir
+    expect(fs.existsSync(targetDir)).toBe(true)
+    expect(fs.existsSync(publishing!.stagingDir)).toBe(false)
+    const viewBefore = await harness.module.task('delivery_publishing')
+    expect(viewBefore.result).toBeUndefined()
+
+    const originalRename = fs.renameSync.bind(fs)
+    const refreshRenames: Array<[string, string]> = []
+    const renameSpy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(from) === publishing!.stagingDir || String(to) === targetDir) {
+        refreshRenames.push([String(from), String(to)])
+      }
+      return originalRename(from, to)
+    })
+    const refreshed = await harness.module.task('delivery_publishing', { refresh: true })
+    renameSpy.mockRestore()
+    expect(refreshRenames).toEqual([])
+    expect(harness.calls).toHaveLength(1)
+    expect(fetchMock.urls).toHaveLength(1)
+    expect(refreshed.localStatus).toBe('stored')
+    expect(refreshed.result?.artifacts).toHaveLength(1)
+    expect(fs.existsSync(refreshed.result!.artifacts![0]!.path)).toBe(true)
+    const stored = await realStore.read('delivery_publishing')
+    expect(stored?.publication?.state).toBe('stored')
+    expect(stored?.localStatus).toBe('stored')
+    expect(harness.calls.every((call) => call.method === 'GET')).toBe(true)
+    await harness.module.dispose()
   })
 })
