@@ -28,14 +28,16 @@ import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { planEditorConfig } from './editor-config.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
 const IS_WIN = process.platform === 'win32'
 const LOG = 'setup-dev'
-const NODE_MIN = [24, 9, 0]
+export const NODE_RANGE = '^24.22.3 || >=26.13.1'
+const NODE_24_MIN = [24, 22, 3]
+const NODE_26_MIN = [26, 13, 1]
 const PYTHON_MIN = [3, 11, 0]
 const VENV_DIR = path.join(ROOT, '.venv')
 const VENV_PYTHON = path.join(VENV_DIR, IS_WIN ? 'Scripts/python.exe' : 'bin/python')
@@ -130,6 +132,16 @@ function versionAtLeast(found, minimum) {
   return true
 }
 
+// Same support range as package.json engines.node (and upstream DSH):
+// ^24.22.3 means 24.22.3+ on the 24.x line; >=26.13.1 starts again at Node 26.
+// Node 25 and Node 26.0-26.12 are outside the supported range.
+export function isSupportedNodeVersion(version) {
+  const found = Array.isArray(version) ? version : parseVersion(version)
+  if (!found) return false
+  if (found[0] === 24) return versionAtLeast(found, NODE_24_MIN)
+  return found[0] >= 26 && versionAtLeast(found, NODE_26_MIN)
+}
+
 function formatVersion(parts) {
   return parts.join('.')
 }
@@ -153,20 +165,14 @@ function isManagedVenvPython(value) {
 // ── Node.js and npm dependencies ───────────────────────────────────────────
 
 function checkNodeVersion() {
-  const found = parseVersion(process.versions.node)
-  if (!found || !versionAtLeast(found, NODE_MIN)) {
-    die(
-      'Node.js ' +
-        process.versions.node +
-        ' is too old: >= ' +
-        formatVersion(NODE_MIN) +
-        ' is required.',
-      [
-        'Install Node.js 24.9 or newer (https://nodejs.org/en/download) and re-run: npm run setup:dev',
-      ],
-    )
+  if (!isSupportedNodeVersion(process.versions.node)) {
+    die('Node.js ' + process.versions.node + ' is not supported: ' + NODE_RANGE + ' is required.', [
+      'Install a supported Node.js version (' +
+        NODE_RANGE +
+        ') (https://nodejs.org/en/download) and re-run: npm run setup:dev',
+    ])
   }
-  info('Node.js ' + process.versions.node + ' (>= ' + formatVersion(NODE_MIN) + ') OK')
+  info('Node.js ' + process.versions.node + ' (' + NODE_RANGE + ') OK')
 }
 
 function nodeModulesState() {
@@ -700,4 +706,4 @@ function main() {
   printReady(venv)
 }
 
-main()
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main()
