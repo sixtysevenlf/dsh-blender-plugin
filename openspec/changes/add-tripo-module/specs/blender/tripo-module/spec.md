@@ -170,6 +170,9 @@
 - **WHEN** 一个已知远端任务持续 `queued`/`running` 超过可配置的 `activePollTimeoutMs`（默认 30 分钟）
 - **THEN** 停止自动轮询并返回可重试的 `tripo_task_poll_timeout`，仍保留真实 `remoteStatus`/进度、不标远端失败也不下载或重提；显式 `task(ref,{refresh:true})`/`wait` 可手动只读刷新并重置窗口
 
+#### Scenario: 下载失败后可显式重试或重启恢复
+- **WHEN** 已知远端任务已 success 且有必需文件，但下载或最终记录写失败使本地为 `download_failed`／仍为 `publishing`，随后调用方显式刷新或重建 reconciler 重启
+- **THEN** 新实例对持久 `download_failed` 自动重新读取任务并用新的签名 URL 尝试下载一次；同一进程内显式刷新重新挂起未完成交付并触发一次尝试，成功后原子发布且标 `stored`。仅 stored 记录写失败而最终文件完整时只校验并补记，不重新下载或 rename；不重新创建远端任务，重复失败不形成无界自动忙重试
 #### Scenario: App 停止后无 timer、无在途写入悬挂
 - **WHEN** App 正在对账/下载时调用 `stop`/`dispose`，再次调用或并发调用停止
 - **THEN** 启动阶段创建的 timer 被取消、在途 fetch/流被中止并等待收敛，停止后查询/写入次数不再增加；重复调用幂等，旧 App 的 disposer 不影响新 App，下次启动可幂等恢复
