@@ -1,0 +1,345 @@
+{
+  "docsAsOf": "2026-12-23",
+  "baseUrl": "https://openapi.tripo3d.ai/v3",
+  "operations": [
+    {
+      "id": "generation.text_to_model",
+      "category": "async-task",
+      "group": "generation",
+      "method": "POST",
+      "path": "/generation/text-to-model",
+      "entry": "submit",
+      "taskCapability": "text_to_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p"
+      ]
+    },
+    {
+      "id": "generation.image_to_model",
+      "category": "async-task",
+      "group": "generation",
+      "method": "POST",
+      "path": "/generation/image-to-model",
+      "entry": "submit",
+      "taskCapability": "image_to_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/p"
+      ]
+    },
+    {
+      "id": "generation.multiview_to_model",
+      "category": "async-task",
+      "group": "generation",
+      "method": "POST",
+      "path": "/generation/multiview-to-model",
+      "entry": "submit",
+      "taskCapability": "multiview_to_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/p"
+      ]
+    },
+    {
+      "id": "generation.image_to_splat",
+      "category": "async-task",
+      "group": "generation",
+      "method": "POST",
+      "path": "/generation/image-to-splat",
+      "entry": "submit",
+      "taskCapability": "image_to_splat",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-splat"]
+    },
+    {
+      "id": "image_generation.text_to_image",
+      "category": "async-task",
+      "group": "image-generation",
+      "method": "POST",
+      "path": "/generation/text-to-image",
+      "entry": "submit",
+      "taskCapability": "text_to_image",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-text-to-image"]
+    },
+    {
+      "id": "image_generation.image_to_image",
+      "category": "async-task",
+      "group": "image-generation",
+      "method": "POST",
+      "path": "/generation/image-to-image",
+      "entry": "submit",
+      "taskCapability": "image_to_image",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-image"]
+    },
+    {
+      "id": "image_generation.image_to_multiview",
+      "category": "async-task",
+      "group": "image-generation",
+      "method": "POST",
+      "path": "/generation/image-to-multiview",
+      "entry": "submit",
+      "taskCapability": "image_to_multiview",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-multiview"]
+    },
+    {
+      "id": "image_generation.edit_multiview",
+      "category": "async-task",
+      "group": "image-generation",
+      "method": "POST",
+      "path": "/generation/edit-multiview",
+      "entry": "submit",
+      "taskCapability": "edit_multiview",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-edit-multiview"]
+    },
+    {
+      "id": "model_processing.texture_model",
+      "category": "async-task",
+      "group": "model-processing",
+      "method": "POST",
+      "path": "/models/texture",
+      "entry": "submit",
+      "taskCapability": "texture_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-texture"]
+    },
+    {
+      "id": "model_processing.convert_model",
+      "category": "async-task",
+      "group": "model-processing",
+      "method": "POST",
+      "path": "/models/convert",
+      "entry": "submit",
+      "taskCapability": "convert_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-convert"]
+    },
+    {
+      "id": "model_processing.import_model",
+      "category": "async-task",
+      "group": "model-processing",
+      "method": "POST",
+      "path": "/models/import",
+      "entry": "submit",
+      "taskCapability": "import_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-import"]
+    },
+    {
+      "id": "animation.rig_check",
+      "category": "async-task",
+      "group": "animation",
+      "method": "POST",
+      "path": "/animations/rig-check",
+      "entry": "submit",
+      "taskCapability": "rig_check",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-rig-check"]
+    },
+    {
+      "id": "animation.rig_model",
+      "category": "async-task",
+      "group": "animation",
+      "method": "POST",
+      "path": "/animations/rig",
+      "entry": "submit",
+      "taskCapability": "rig_model",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-rig"]
+    },
+    {
+      "id": "animation.retarget_animation",
+      "category": "async-task",
+      "group": "animation",
+      "method": "POST",
+      "path": "/animations/retarget",
+      "entry": "submit",
+      "taskCapability": "retarget_animation",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-retarget"]
+    },
+    {
+      "id": "mesh.mesh_segment",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/segment",
+      "entry": "submit",
+      "taskCapability": "mesh_segment",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment"]
+    },
+    {
+      "id": "mesh.mesh_complete",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/complete",
+      "entry": "submit",
+      "taskCapability": "mesh_complete",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-complete"]
+    },
+    {
+      "id": "mesh.mesh_decimate",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/decimate",
+      "entry": "submit",
+      "taskCapability": "mesh_decimate",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-decimate"]
+    },
+    {
+      "id": "mesh.mesh_smartsegment",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/smartsegment",
+      "entry": "submit",
+      "taskCapability": "mesh_smartsegment",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-smartsegment"]
+    },
+    {
+      "id": "mesh.mesh_uv",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/uv",
+      "entry": "submit",
+      "taskCapability": "mesh_uv",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-uv"]
+    },
+    {
+      "id": "mesh.print_autofix",
+      "category": "async-task",
+      "group": "mesh",
+      "method": "POST",
+      "path": "/mesh/print-autofix",
+      "entry": "submit",
+      "taskCapability": "print_autofix",
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-print-autofix"]
+    },
+    {
+      "id": "mask_sessions.open",
+      "category": "mask-session",
+      "group": "mask-sessions",
+      "method": "POST",
+      "path": "/mesh/segment-mask/sessions",
+      "entry": "maskSessions.open",
+      "taskCapability": null,
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+    },
+    {
+      "id": "mask_sessions.send",
+      "category": "mask-session",
+      "group": "mask-sessions",
+      "method": "POST",
+      "path": "/mesh/segment-mask/sessions/{session_id}/messages",
+      "entry": "maskSessions.send",
+      "taskCapability": null,
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+    },
+    {
+      "id": "mask_sessions.get",
+      "category": "mask-session",
+      "group": "mask-sessions",
+      "method": "GET",
+      "path": "/mesh/segment-mask/sessions/{session_id}",
+      "entry": "maskSessions.get",
+      "taskCapability": null,
+      "retryClass": "safe-read",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+    },
+    {
+      "id": "mask_sessions.finish",
+      "category": "mask-session",
+      "group": "mask-sessions",
+      "method": "POST",
+      "path": "/mesh/segment-mask/sessions/{session_id}/finish",
+      "entry": "maskSessions.finish",
+      "taskCapability": null,
+      "retryClass": "billable-submit",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+    },
+    {
+      "id": "tasks.get",
+      "category": "task-query",
+      "group": "tasks",
+      "method": "GET",
+      "path": "/tasks/{task_id}",
+      "entry": "task",
+      "taskCapability": null,
+      "retryClass": "safe-read",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/task-query"]
+    },
+    {
+      "id": "tasks.list",
+      "category": "task-query",
+      "group": "tasks",
+      "method": "POST",
+      "path": "/tasks/list",
+      "entry": "queryTasks",
+      "taskCapability": null,
+      "retryClass": "safe-read",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/task-batch-query"]
+    },
+    {
+      "id": "files.upload",
+      "category": "file-upload",
+      "group": "files",
+      "method": "POST",
+      "path": "/files",
+      "entry": "files.upload",
+      "taskCapability": null,
+      "retryClass": "token-upload",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/files"]
+    },
+    {
+      "id": "files.presign",
+      "category": "file-upload",
+      "group": "files",
+      "method": "POST",
+      "path": "/files/presign",
+      "entry": "files.upload",
+      "taskCapability": null,
+      "retryClass": "token-upload",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/files-presign"]
+    },
+    {
+      "id": "account.balance",
+      "category": "account",
+      "group": "account",
+      "method": "GET",
+      "path": "/account/balance",
+      "entry": "account.balance",
+      "taskCapability": null,
+      "retryClass": "safe-read",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/account"]
+    },
+    {
+      "id": "account.usage",
+      "category": "account",
+      "group": "account",
+      "method": "GET",
+      "path": "/account/usage/history",
+      "entry": "account.usage",
+      "taskCapability": null,
+      "retryClass": "safe-read",
+      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/account-usage-history"]
+    }
+  ]
+}
