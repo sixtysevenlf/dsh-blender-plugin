@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 行为修复（issue #110 评论：字符串形式的 `resolution` 被静默丢弃）：`blender_run(kind="render")` 现在把 `"[256, 256]"` 这类 JSON 字符串按数组处理（含 `passes` 路径与缓存键）；其它无法识别的值（如 `"256x256"`、非正数）在启动 Blender 前以 `invalid_params` 拒绝，不再沿用 .blend 分辨率并报 `completed`。回归：`tests/unit/js/{render-pass-executor,render-cache-key,jobs-cache}.test.ts`。
+
 - 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。

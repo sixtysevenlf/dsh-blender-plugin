@@ -107,6 +107,13 @@ describe('render cache key', () => {
     expect(plan?.keys[0]).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('keys a JSON-string resolution like the array it spells', () => {
+    const home = tempHome()
+    const params = { file: sceneFile(home), passes: ['beauty'], frames: [1] }
+    const text = planRenderCache({ ...params, resolution: '[64, 48]' })
+    expect(text?.keys[0]).toBe(planRenderCache({ ...params, resolution: [64, 48] })?.keys[0])
+  })
+
   it('refuses to cache an unsaved or unstattable scene, an empty pass set, or a bad frame range', () => {
     const home = tempHome()
     const file = sceneFile(home)
