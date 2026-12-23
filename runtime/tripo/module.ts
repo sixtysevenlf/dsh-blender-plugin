@@ -20,6 +20,10 @@ import {
   redactTripoText,
   TripoModuleError,
 } from './errors.js'
+import {
+  createTripoDownloader,
+  recoverTripoPublications,
+} from './download.js'
 import { createTripoFiles } from './files.js'
 import type { TripoFilesUploader } from './inputs.js'
 import { OsKeyringVault } from './os-keyring-vault.js'
@@ -74,6 +78,8 @@ export interface TripoModuleOptions {
   activePollTimeoutMs?: number
   unknownTimeoutMs?: number
   reconciler?: TripoReconciler
+  fetch?: typeof fetch
+  downloadFetch?: typeof fetch
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -248,12 +254,22 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     return { client, apiKey: credential.apiKey, files }
   }
 
+  const downloadFetch = options.downloadFetch ?? options.fetch
+  const downloadPort =
+    options.downloadPort ??
+    createTripoDownloader({
+      store,
+      getClient: resolveBundle,
+      ...(downloadFetch ? { fetch: downloadFetch } : {}),
+      ...(options.clock ? { now: () => options.clock!.now() } : {}),
+    })
+
   const reconciler =
     options.reconciler ??
     createTripoReconciler({
       store,
       getClient: resolveBundle,
-      ...(options.downloadPort ? { downloadPort: options.downloadPort } : {}),
+      downloadPort,
       ...(options.clock ? { clock: options.clock } : {}),
       ...(options.random ? { random: options.random } : {}),
       ...(options.activePollTimeoutMs !== undefined
@@ -406,6 +422,9 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
     },
     start: async () => {
       await connections.start()
+      await recoverTripoPublications(store, {
+        now: options.clock ? () => options.clock!.now() : undefined,
+      })
       await reconciler.start()
     },
     dispose: async () => {

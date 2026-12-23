@@ -601,9 +601,20 @@ export class TripoReconciler {
     try {
       await this.downloadPort.requestDownload(record.localRef)
     } catch {
+      // The real downloader owns its failure state and may deliberately leave a
+      // publishing record intact after rename so recovery can record stored.
+      const latest = (await this.store.read(record.localRef)) ?? record
+      if (latest.publication?.state === 'stored' || latest.localStatus === 'stored') {
+        return
+      }
+      if (latest.publication?.state === 'publishing') {
+        return
+      }
+      if (latest.localStatus === 'download_failed') return
       const next: TripoTaskRecord = {
-        ...record,
+        ...latest,
         localStatus: 'download_failed',
+        publication: null,
         error: {
           code: 'tripo_download_failed',
           message: 'Tripo result download request failed',
