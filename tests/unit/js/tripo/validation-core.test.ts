@@ -19,7 +19,7 @@ import {
 import { TRIPO_MANIFEST } from '../../../../runtime/tripo/capabilities.generated.js'
 import type { TripoCallContext, TripoRequest } from '../../../../runtime/tripo/types.js'
 
-const D1_RETRYABLE = {
+const EXPECTED_RETRYABLE = {
   tripo_auth_invalid: false,
   tripo_not_connected: false,
   tripo_invalid_configuration: false,
@@ -84,7 +84,7 @@ function expectError(
 ): TripoModuleError {
   const error = captureError(fn)
   expect(error.code).toBe(code)
-  expect(error.retryable).toBe(D1_RETRYABLE[code as keyof typeof D1_RETRYABLE])
+  expect(error.retryable).toBe(EXPECTED_RETRYABLE[code as keyof typeof EXPECTED_RETRYABLE])
   expect(error.details).toMatchObject({ field })
   return error
 }
@@ -110,9 +110,9 @@ afterEach(() => {
 })
 
 describe('Tripo stable error catalogue', () => {
-  it('matches D1 exactly for codes and retryability', () => {
-    expect([...TRIPO_ERROR_CODES].sort()).toEqual(Object.keys(D1_RETRYABLE).sort())
-    for (const [code, retryable] of Object.entries(D1_RETRYABLE)) {
+  it('matches the stable error catalogue exactly for codes and retryability', () => {
+    expect([...TRIPO_ERROR_CODES].sort()).toEqual(Object.keys(EXPECTED_RETRYABLE).sort())
+    for (const [code, retryable] of Object.entries(EXPECTED_RETRYABLE)) {
       expect(TRIPO_ERROR_RETRYABLE[code as keyof typeof TRIPO_ERROR_RETRYABLE]).toBe(retryable)
       expect(isRetryableTripoCode(code)).toBe(retryable)
     }

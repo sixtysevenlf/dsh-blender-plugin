@@ -155,7 +155,7 @@ function buildAppWithTripo(tripo: TripoRuntime): App {
 }
 
 describe('Tripo Gateway wiring', () => {
-  it('injects the same Tripo module into engine deps and App with the D1 public surface', async () => {
+  it('injects the same Tripo module into engine deps and App with the public surface', async () => {
     const vault = createFakeVault()
     const transportCalls: TripoRequestOptions[] = []
     const clock = new FakeClock()

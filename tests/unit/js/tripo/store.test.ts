@@ -110,7 +110,7 @@ afterEach(() => {
 })
 
 describe('Tripo task store whitelist roundtrip and atomic persistence', () => {
-  it('atomically writes and reads the full D5 whitelist under state/tripo/tasks', async () => {
+  it('atomically writes and reads the full task-record whitelist under state/tripo/tasks', async () => {
     const store = createTripoTaskStore(home)
     expect(store).toBeInstanceOf(TripoTaskStore)
     const record = makeRecord()

@@ -125,7 +125,7 @@ afterEach(() => {
   fs.rmSync(workspace, { recursive: true, force: true })
 })
 
-describe('Tripo files D8 format × mode matrix', () => {
+describe('Tripo files format × mode upload matrix', () => {
   it('routes every format row at representative sizes and normalizes .jpg to jpeg', async () => {
     const cases: Array<{
       file: string

@@ -1,4 +1,4 @@
-// Conversational segmentation mask sessions (D9). This is an independent
+// Conversational segmentation mask sessions. This is an independent
 // interactive namespace: sessions are memory-only and never written to the
 // task store, never polled by the reconciler, and billable writes are never
 // automatically replayed after timeout/network/5xx/abort.

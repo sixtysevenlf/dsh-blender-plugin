@@ -1,4 +1,4 @@
-// Environment parsing and connection input/view helpers implementing D4.
+// Environment parsing and connection input/view helpers for connection management.
 // Secret values stay in memory only and never enter public views or errors.
 import { redactTripoText, TripoModuleError } from './errors.js'
 import type {

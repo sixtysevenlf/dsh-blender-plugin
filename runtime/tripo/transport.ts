@@ -1,4 +1,4 @@
-// The single Tripo v3 REST transport (D2): strict base-URL/auth routing,
+// The single Tripo v3 REST transport: strict base-URL/auth routing,
 // per-attempt timeout, bounded retry/backoff with Retry-After, unified
 // {code,status?,data} decoding and stable error normalization.
 import { TRIPO_BASE_URL } from './capabilities.generated.js'
@@ -1156,7 +1156,7 @@ export class TripoTransport {
   }
 
   /**
-   * Runs the D8 presign branch with one shared maxAttempts budget covering
+   * Runs the format-matrix presign branch with one shared maxAttempts budget covering
    * every presign + storage PUT cycle (including the first). Failed cycles'
    * URLs/tokens live only in local variables and are never returned or logged.
    */

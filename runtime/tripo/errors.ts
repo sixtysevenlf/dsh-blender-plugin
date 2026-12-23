@@ -1,4 +1,4 @@
-// Stable Tripo error catalogue (D1). Upstream numeric business codes never
+// Stable Tripo error catalogue. Upstream numeric business codes never
 // replace these local codes; they are preserved in `upstreamCode`.
 import type { TripoErrorData, TripoJson } from './types.js'
 
@@ -79,9 +79,9 @@ export interface TripoModuleErrorInit {
   upstreamCode?: string | number
   details?: TripoJson
   secrets?: readonly string[]
-  /** Raw remote status retained for reconciliation (D2); never replaces the stable code. */
+  /** Raw remote status retained for reconciliation; never replaces the stable code. */
   rawRemoteStatus?: string
-  /** Call side-effect class that produced the error (D2). */
+  /** Call side-effect class that produced the error. */
   safetyClass?: string
   /** Upstream HTTP status when the error originated from an HTTP response. */
   httpStatus?: number

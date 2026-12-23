@@ -165,7 +165,7 @@ afterEach(() => {
 })
 
 describe('Tripo module public facade and offline catalog/prepare', () => {
-  it('exposes the D1 type fixture through the public module facade', async () => {
+  it('exposes the public type fixture through the public module facade', async () => {
     const fixture = {
       module: null as unknown as TripoModule,
       request: {
@@ -348,7 +348,7 @@ describe('Tripo module public facade and offline catalog/prepare', () => {
 })
 
 describe('Tripo module account balance and usage history', () => {
-  it('reads balance with GET only and maps the D1 whitelist', async () => {
+  it('reads balance with GET only and maps the public balance whitelist', async () => {
     const { module, calls, factoryMock } = makeHarness({
       handler: () => ({
         balance: 10000.5,
@@ -712,7 +712,7 @@ describe('Tripo module read-only batch task query', () => {
 })
 
 describe('Tripo facade export surface', () => {
-  it('does not export internal mutable services and freezes the D1 method surface', () => {
+  it('does not export internal mutable services and freezes the public method surface', () => {
     const exported = Object.keys(tripoIndex).sort()
     expect(exported).toContain('createTripoModule')
     expect(exported).toContain('TripoModuleError')

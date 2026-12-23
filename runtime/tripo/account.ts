@@ -1,4 +1,4 @@
-// Read-only account balance and usage-history facade (D8). Usage is a billing
+// Read-only account balance and usage-history facade. Usage is a billing
 // reconciliation view only: no prompts/URLs, no disk writes, no asset library.
 import { invalidRequest, TripoModuleError } from './errors.js'
 import type {

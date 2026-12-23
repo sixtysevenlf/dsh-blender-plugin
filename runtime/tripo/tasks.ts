@@ -1,4 +1,4 @@
-// Task submission, local task views, D2 billable uncertainty and D7 path
+// Task submission, local task views, billable submission uncertainty and path
 // pre-allocation. Expiry recovery is manifest-driven per inputPolicy.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -659,7 +659,7 @@ export async function submitTripoTask(
   try {
     record = await deps.store.write(initialRecord)
   } catch (error) {
-    // D6: pre-submit record write failure means no billable POST.
+    // Pre-submit record write failure means no billable POST.
     throw sanitizeError(error, bundle.apiKey)
   }
 

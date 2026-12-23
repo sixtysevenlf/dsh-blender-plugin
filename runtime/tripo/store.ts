@@ -1,4 +1,4 @@
-// Task record persistence (D5/D7): one atomic JSON file per localRef under
+// Task record persistence and publication state: one atomic JSON file per localRef under
 // <profile home>/state/tripo/tasks/, strict whitelist, no artifacts/secrets.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -464,7 +464,7 @@ function normalizeLoadedRecord(
   }
 }
 
-/** Serialize exactly the D5 whitelist (used by atomic writes and tests). */
+/** Serialize exactly the saved task-record whitelist (used by atomic writes and tests). */
 export function serializeTripoTaskRecord(input: unknown): string {
   const record = normalizeTripoTaskRecord(input)
   const out: Record<string, unknown> = {

@@ -1,4 +1,4 @@
-// Module-owned connection management (D4): env is read-only and wins when
+// Module-owned connection management: env is read-only and wins when
 // complete; the keyring stores at most one connection per profile; connect
 // verifies with the free balance endpoint before saving and never leaks keys.
 import crypto from 'node:crypto'
