@@ -298,3 +298,9 @@ interface TripoCredentialStoreView { available: boolean; error?: TripoErrorData 
 
 - 官方中国区独立 API base 在实现时若仍无法从一手资料确认，继续 `tripo_region_unavailable` 并在交付说明；不阻塞 ov、catalog 或 env 只读机制。
 - `@napi-rs/keyring` 在当前宿主 Node 的实际加载与 Windows 成功率作为实现首步实测门，不是产品范围未决；若失败停止按风险预案报告选项。无其它会影响规格的产品未决问题。
+
+## CI delivery gates（PR #140 首轮实证）
+
+- 代码功能测试通过不等于仓库全部交付门通过。PR首轮 `Gate (windows)` 在unit的function-budget静态门失败：12个hard函数>120（含runtime/app.ts::startApp123与11个runtime/tripo实现）与18个未登记81–120行band函数（含本次触及的runtime/app.ts::createApp96、runtime/gateway/build.ts::buildGatewayApp88）。硬上限无waiver；本轮不新增allowlist债务：把本次新增/触及的函数真实拆小到≤80行，行为与测试不变，不改checker/限制/baseline。
+- `Gate (coverage)` 的4项失败与缓存均为交付接缝：新增合法生成物令generated-contract的固定数22过时；Tripo架构文档真实增长令release-consistency的固定行定位过时（断言本身有效，应更新真实坐标而不放宽）；D4批准的production依赖使旧install-smoke allowlist与空隔离cache的offline安装假设过时。修复必须保留真实验证强度：依赖仍必需且锁定2.1.3、离线安装仍真实离线且可解析原生包、未批准依赖仍拒绝。
+- 这些是完成PR验收的修复项5.1–5.8，不是功能需求变更；重构后的语义由既有单测和lead对抗探针双重回归，最终由推送后的真实PR CI重跑确认平台差异。
