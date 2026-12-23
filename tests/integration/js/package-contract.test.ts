@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,10 +27,29 @@ function npmEnvFor(extra: Record<string, string>): NodeJS.ProcessEnv {
   return { ...env, ...extra }
 }
 
+function resolveWarmedNpmCache(): string {
+  const raw = execFileSync('npm', ['config', 'get', 'cache'], {
+    cwd: PKG_ROOT,
+    env: process.env,
+    encoding: 'utf8',
+    shell: true,
+    timeout: 120000,
+  })
+  const cache = raw.trim().split(/\r?\n/).filter(Boolean).pop() || ''
+  if (!cache) throw new Error('unable to resolve npm cache for offline install')
+  const resolved = path.resolve(cache)
+  if (!fs.existsSync(resolved)) {
+    throw new Error('warmed npm cache missing at ' + resolved + '; run npm ci first')
+  }
+  return resolved
+}
+
 const npmEnv = npmEnvFor({
   TEMP: tmpRoot,
   TMP: tmpRoot,
-  npm_config_cache: path.join(tmpRoot, 'npm-cache'),
+  // Reuse the real npm ci-warmed registry cache (CI runs npm ci before the gate);
+  // never create an empty cache that forces ENOTCACHED in --offline installs.
+  npm_config_cache: resolveWarmedNpmCache(),
   npm_config_offline: 'true',
   npm_config_audit: 'false',
   npm_config_fund: 'false',
@@ -88,6 +108,9 @@ describe('npm package install contract', () => {
     expect(files).toContain('package.json')
     expect(files).toContain('lib/client.js')
     expect(files).toContain('lib/client.js.map')
+    expect(files).toContain('lib/runtime/tripo/module.js')
+    expect(files).toContain('lib/runtime/tripo/os-keyring-vault.js')
+    expect(files).toContain('lib/runtime/tripo/capabilities.generated.js')
     expect(files).toContain('runtime/vision/worker/main.py')
     expect(files).toContain('runtime/vision/requirements.lock')
     expect(files).toContain('runtime/vision/assets/GPU-DIY.md')
@@ -129,7 +152,7 @@ describe('npm package install contract', () => {
 
     const app = path.join(tmpRoot, 'app')
     fs.mkdirSync(app, { recursive: true })
-    const installOut = npm([
+    npm([
       'install',
       '--prefix',
       app,
@@ -140,11 +163,34 @@ describe('npm package install contract', () => {
       '--offline',
       tgz,
     ])
-    expect(installOut).toContain('added 1 package')
 
     const installed = path.join(app, 'node_modules', 'dsh-blender-plugin')
     const pkg = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
     expect(pkg.name).toBe('dsh-blender-plugin')
+    expect(pkg.dependencies).toMatchObject({ '@napi-rs/keyring': '2.1.3' })
+    const requireFromInstalled = createRequire(path.join(installed, 'package.json'))
+    const keyringEntry = requireFromInstalled.resolve('@napi-rs/keyring')
+    expect(fs.existsSync(keyringEntry)).toBe(true)
+    const keyringDir = path.dirname(keyringEntry)
+    const keyringPkg = JSON.parse(fs.readFileSync(path.join(keyringDir, 'package.json'), 'utf8'))
+    expect(keyringPkg.name).toBe('@napi-rs/keyring')
+    expect(keyringPkg.version).toBe('2.1.3')
+    const scopeDir = path.dirname(keyringDir)
+    const nativePackages = fs
+      .readdirSync(scopeDir)
+      .filter((name) => name.startsWith('keyring-'))
+    expect(nativePackages.length).toBeGreaterThan(0)
+    let nativeBinaryFound = false
+    for (const name of nativePackages) {
+      const nativeDir = path.join(scopeDir, name)
+      const nativePkg = JSON.parse(fs.readFileSync(path.join(nativeDir, 'package.json'), 'utf8'))
+      expect(nativePkg.name).toBe('@napi-rs/' + name)
+      expect(nativePkg.version).toBe('2.1.3')
+      if (fs.readdirSync(nativeDir).some((entry) => entry.endsWith('.node'))) {
+        nativeBinaryFound = true
+      }
+    }
+    expect(nativeBinaryFound).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'index.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'runtime', 'gateway.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'runtime', 'server.mjs'))).toBe(false)
