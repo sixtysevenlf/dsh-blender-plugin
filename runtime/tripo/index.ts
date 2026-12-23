@@ -1,7 +1,13 @@
 // Tripo runtime module surface. Public DTOs, stable errors and the module
 // factory are re-exported here; internal mutable transport/vault/store/
 // reconciler stay unexported.
-export { createTripoModule } from './module.js'
+import { createTripoModule as createTripoModuleImpl } from './module.js'
+import type { TripoModuleOptions } from './module.js'
+import type { TripoModule } from './types.js'
+
+export function createTripoModule(options: TripoModuleOptions): TripoModule {
+  return createTripoModuleImpl(options)
+}
 export type { TripoRuntime } from './wire.js'
 export type {
   TripoModuleOptions,
