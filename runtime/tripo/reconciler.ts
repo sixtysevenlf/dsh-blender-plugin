@@ -1,4 +1,4 @@
-// App-owned background reconciler (D6). It polls only known local remote task
+// App-owned background reconciler. It polls only known local remote task
 // IDs with a single bounded backoff timer, normalizes remote status, enforces
 // poll windows and triggers an injected download port immediately on success.
 import {

@@ -1,4 +1,4 @@
-// File upload routing for the D8 format × mode matrix. Validation stays
+// File upload routing for the format × mode upload matrix. Validation stays
 // local (zero HTTP) until the file, mode and workspace boundary are proven.
 import fs from 'node:fs'
 import path from 'node:path'

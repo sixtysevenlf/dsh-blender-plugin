@@ -1,4 +1,4 @@
-// Resolve validated D1 inputs into the official Tripo v3 request body. Local
+// Resolve validated request inputs into the official Tripo v3 request body. Local
 // files are uploaded through the injected files service before the billable
 // POST; raw local paths and upload tokens never go into task records/logs.
 import {

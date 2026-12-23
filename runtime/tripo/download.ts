@@ -1,4 +1,4 @@
-// Manifest-driven result downloader and D7 two-phase atomic publication.
+// Manifest-driven result downloader and two-phase atomic publication.
 // Signed URLs stay in memory only; records persist only non-sensitive paths,
 // bytes and sha256. Crash recovery verifies a publishing target/staging before
 // completing the transaction without re-downloading or renaming twice.

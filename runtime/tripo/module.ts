@@ -1,5 +1,5 @@
 // Public TripoModule facade. Internal mutable services stay closed over this
-// factory; only D1 methods, DTOs and stable errors are exposed to callers.
+// factory; only public methods, DTOs and stable errors are exposed to callers.
 import {
   buildCatalogView,
   isUuid,
@@ -437,7 +437,7 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       if (disposePromise) return
       if (!startPromise) {
         startPromise = (async () => {
-          // Restart: finish D7 publishing recovery before credential/task reconciliation.
+          // Restart: finish two-phase publishing recovery before credential/task reconciliation.
           await recoverTripoPublications(store, {
             now: options.clock ? () => options.clock!.now() : undefined,
           })

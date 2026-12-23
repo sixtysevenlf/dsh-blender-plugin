@@ -1,4 +1,4 @@
-// Internal credential vault port and versioned payload codec for D4.
+// Internal credential vault port and versioned payload codec for stored credentials.
 // Secrets are stored only by the OS keyring adapter; this module writes no files.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -82,7 +82,7 @@ export function normalizeTripoCredential(input: unknown): TripoStoredCredential 
   return credential
 }
 
-/** Serializes only the versioned D4 whitelist; unknown properties are dropped. */
+/** Serializes only the versioned credential whitelist; unknown properties are dropped. */
 export function serializeTripoCredential(input: unknown): string {
   return JSON.stringify(normalizeTripoCredential(input))
 }

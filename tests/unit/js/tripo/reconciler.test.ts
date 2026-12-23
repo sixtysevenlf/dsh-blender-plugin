@@ -414,7 +414,7 @@ describe('Tripo reconciler backoff, success wake and download port', () => {
     await module.dispose()
   })
 
-  it('uses only the D2 transport retry budget per reconcile cycle', async () => {
+  it('uses only the transport retry budget per reconcile cycle', async () => {
     const clock = new FakeClock(0)
     const store = createTripoTaskStore(home)
     await seed(store, 'rec_retry', uuidFor(4), clock)

@@ -429,7 +429,7 @@ describe('Tripo SSE incremental parser', () => {
   })
 })
 
-describe('Tripo maskSessions.open and local image D8 upload matrix', () => {
+describe('Tripo maskSessions.open and local image upload matrix', () => {
   it('opens with URL/file_token, normalizes every session field, and only POSTs sessions', async () => {
     const seenBodies: unknown[] = []
     const h = createHarness({
@@ -527,7 +527,7 @@ describe('Tripo maskSessions.open and local image D8 upload matrix', () => {
     })
   })
 
-  it('uploads local WebP/BMP/TIFF images via presign and small PNG via multipart per D8 matrix', async () => {
+  it('uploads local WebP/BMP/TIFF images via presign and small PNG via multipart per the upload format matrix', async () => {
     const signatures: Record<string, Buffer> = {
       'input.webp': Buffer.concat([
         Buffer.from('RIFF'),

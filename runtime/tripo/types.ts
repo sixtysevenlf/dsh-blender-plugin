@@ -1,4 +1,4 @@
-// Public Tripo module contracts (D1). Keep field names and shapes stable:
+// Public Tripo module contracts. Keep field names and shapes stable:
 // later operator/UI changes depend on these types, not on internal modules.
 import type { TripoCapabilityId } from './capabilities.generated.js'
 
