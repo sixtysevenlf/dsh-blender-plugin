@@ -1,18 +1,9 @@
 // App-owned background reconciler. It polls only known local remote task
 // IDs with a single bounded backoff timer, normalizes remote status, enforces
 // poll windows and triggers an injected download port immediately on success.
-import {
-  getCapabilitySpec,
-} from './capabilities.js'
-import {
-  isRetryableTripoCode,
-  redactTripoText,
-  TripoModuleError,
-} from './errors.js'
-import {
-  findTaskRecordByRef,
-  taskRecordToView,
-} from './tasks.js'
+import { getCapabilitySpec } from './capabilities.js'
+import { isRetryableTripoCode, redactTripoText, TripoModuleError } from './errors.js'
+import { findTaskRecordByRef, taskRecordToView } from './tasks.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import type { TripoTaskRecord, TripoTaskStore } from './store.js'
 import type {
@@ -110,11 +101,7 @@ function hasRequiredFiles(capability: string): boolean {
 function hasFileOutcome(capability: string): boolean {
   const cap = getCapabilitySpec(capability)
   if (!cap) return false
-  return (
-    cap.outcome.kind !== 'data' &&
-    cap.outcome.kind !== 'none' &&
-    cap.outcome.files.length > 0
-  )
+  return cap.outcome.kind !== 'data' && cap.outcome.kind !== 'none' && cap.outcome.files.length > 0
 }
 
 function mapRemoteTaskErrorCode(upstreamCode: string | number | undefined): string {
@@ -137,9 +124,7 @@ function remoteErrorFromRaw(
   apiKey: string | undefined,
 ): TripoErrorData | undefined {
   const hasError =
-    raw.error_code !== undefined ||
-    typeof raw.error_message === 'string' ||
-    rawStatus === 'failed'
+    raw.error_code !== undefined || typeof raw.error_message === 'string' || rawStatus === 'failed'
   if (!hasError) return undefined
   const upstreamCode =
     typeof raw.error_code === 'number' || typeof raw.error_code === 'string'
@@ -402,10 +387,7 @@ export class TripoReconciler {
             .then((record) => {
               if (settled || !record) return
               const nextView = taskRecordToView(record)
-              if (
-                stateSignature(record) !== baselineSignature ||
-                viewIsTerminal(nextView)
-              ) {
+              if (stateSignature(record) !== baselineSignature || viewIsTerminal(nextView)) {
                 waiter.cleanup()
                 resolve(nextView)
               }
@@ -435,7 +417,32 @@ export class TripoReconciler {
     record: TripoTaskRecord,
     explicitReset: boolean,
   ): Promise<TripoTaskView> {
-    if (!record.remoteTaskId) return taskRecordToView(record)
+    let current = record
+    if (current.publication?.state === 'publishing') {
+      // Local publication recovery never needs a task GET or redownload when the
+      // final files are already complete. Clear any stale in-process latch so
+      // the recovery can run after a stored-record write failure.
+      this.downloadRequested.delete(current.localRef)
+      try {
+        await this.downloadPort.requestDownload(current.localRef)
+      } catch (error) {
+        const latest = await this.store.read(current.localRef)
+        if (latest?.publication?.state === 'stored' && latest.localStatus === 'stored') {
+          return taskRecordToView(latest)
+        }
+        throw error
+      }
+      const latest = await this.store.read(current.localRef)
+      if (!latest) return taskRecordToView(current)
+      if (latest.publication?.state === 'stored' || latest.localStatus === 'stored') {
+        return taskRecordToView(latest)
+      }
+      if (latest.localStatus !== 'download_failed') {
+        return taskRecordToView(latest)
+      }
+      current = latest
+    }
+    if (!current.remoteTaskId) return taskRecordToView(current)
     const bundle = await this.getClient()
     const controller = new AbortController()
     this.inflightControllers.add(controller)
@@ -443,7 +450,7 @@ export class TripoReconciler {
     try {
       raw = await bundle.client.requestJson<unknown>({
         method: 'GET',
-        path: `/tasks/${encodeURIComponent(record.remoteTaskId)}`,
+        path: `/tasks/${encodeURIComponent(current.remoteTaskId)}`,
         safetyClass: 'safe-read',
         signal: controller.signal,
       })
@@ -466,7 +473,7 @@ export class TripoReconciler {
         details: { operation: 'task.get' },
       })
     }
-    let updated = await this.applyRemoteState(record, raw, bundle.apiKey, true)
+    let updated = await this.applyRemoteState(current, raw, bundle.apiKey, true, explicitReset)
     if (
       explicitReset &&
       (updated.remoteStatus === 'queued' ||
@@ -495,7 +502,8 @@ export class TripoReconciler {
       updated = await this.persistRecord(next)
     }
     this.wake()
-    return taskRecordToView(updated)
+    const latest = (await this.store.read(current.localRef)) ?? updated
+    return taskRecordToView(latest)
   }
 
   private async applyRemoteState(
@@ -503,6 +511,7 @@ export class TripoReconciler {
     raw: Record<string, unknown>,
     apiKey: string | undefined,
     triggerDownload: boolean,
+    explicitReset = false,
   ): Promise<TripoTaskRecord> {
     const now = this.clock.now()
     const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
@@ -538,6 +547,13 @@ export class TripoReconciler {
         if (hasRequiredFiles(record.capability)) {
           next.localStatus = 'pending_download'
         }
+      }
+      if (
+        explicitReset &&
+        record.localStatus === 'download_failed' &&
+        hasFileOutcome(record.capability)
+      ) {
+        next.localStatus = 'pending_download'
       }
     } else if (normalized === 'failed') {
       next.error = remoteErrorFromRaw(raw, rawStatus, apiKey)
@@ -577,11 +593,8 @@ export class TripoReconciler {
     }
 
     const persisted = await this.persistRecord(next)
-    if (
-      triggerDownload &&
-      normalized === 'success' &&
-      hasFileOutcome(record.capability)
-    ) {
+    if (triggerDownload && normalized === 'success' && hasFileOutcome(record.capability)) {
+      if (explicitReset) this.downloadRequested.delete(record.localRef)
       await this.triggerDownload(persisted)
     }
     return persisted
@@ -592,8 +605,7 @@ export class TripoReconciler {
     if (
       record.localStatus === 'stored' ||
       record.localStatus === 'completed_inline' ||
-      record.localStatus === 'expired' ||
-      record.localStatus === 'download_failed'
+      record.localStatus === 'expired'
     ) {
       return
     }
@@ -641,8 +653,7 @@ export class TripoReconciler {
     reason: 'active_timeout' | 'unknown_timeout',
     elapsedMs: number,
   ): Promise<void> {
-    const timeoutMs =
-      reason === 'active_timeout' ? this.activePollTimeoutMs : this.unknownTimeoutMs
+    const timeoutMs = reason === 'active_timeout' ? this.activePollTimeoutMs : this.unknownTimeoutMs
     const next: TripoTaskRecord = {
       ...record,
       pollPausedReason: reason,
@@ -666,17 +677,13 @@ export class TripoReconciler {
   }
 
   private computeDelay(step: number): number {
-    const raw =
-      this.initialDelayMs * Math.pow(TRIPO_RECONCILER_DEFAULTS.backoffFactor, step)
+    const raw = this.initialDelayMs * Math.pow(TRIPO_RECONCILER_DEFAULTS.backoffFactor, step)
     const base = Math.min(this.maxDelayMs, raw)
     let r = Number(this.random())
     if (!Number.isFinite(r)) r = 0.5
     r = Math.min(1, Math.max(0, r))
-    const jittered =
-      base * (1 + (r * 2 - 1) * TRIPO_RECONCILER_DEFAULTS.jitterRatio)
-    return Math.round(
-      Math.min(this.maxDelayMs, Math.max(this.initialDelayMs, jittered)),
-    )
+    const jittered = base * (1 + (r * 2 - 1) * TRIPO_RECONCILER_DEFAULTS.jitterRatio)
+    return Math.round(Math.min(this.maxDelayMs, Math.max(this.initialDelayMs, jittered)))
   }
 
   private clearTimer(): void {
@@ -819,10 +826,7 @@ export class TripoReconciler {
             offset += TRIPO_RECONCILER_DEFAULTS.batchSize
           ) {
             if (this.disposed || controller.signal.aborted) break
-            const chunk = orderedIds.slice(
-              offset,
-              offset + TRIPO_RECONCILER_DEFAULTS.batchSize,
-            )
+            const chunk = orderedIds.slice(offset, offset + TRIPO_RECONCILER_DEFAULTS.batchSize)
             try {
               const data = await bundle.client.requestJson<unknown>({
                 method: 'POST',
@@ -872,10 +876,7 @@ export class TripoReconciler {
                     hadError = true
                     return target
                   })
-                  if (
-                    isActiveRemoteStatus(updated.remoteStatus) &&
-                    !updated.pollPausedReason
-                  ) {
+                  if (isActiveRemoteStatus(updated.remoteStatus) && !updated.pollPausedReason) {
                     hasRemainingActive = true
                   }
                 }
@@ -927,11 +928,7 @@ export class TripoReconciler {
   }
 }
 
-function validatePositive(
-  value: number | undefined,
-  fallback: number,
-  field: string,
-): number {
+function validatePositive(value: number | undefined, fallback: number, field: string): number {
   if (value === undefined) return fallback
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     throw new TripoModuleError({
