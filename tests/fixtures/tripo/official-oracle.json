@@ -5476,6 +5476,10 @@
                   ]
                 },
                 {
+                  "param": "fbx_preset",
+                  "present": true
+                },
+                {
                   "not": {
                     "param": "fbx_preset",
                     "in": [
@@ -6083,7 +6087,8 @@
             "mesh_segment",
             "mesh_smartsegment",
             "mesh_decimate",
-            "convert_model"
+            "convert_model",
+            "import_model"
           ],
           "onExpired": "restricted",
           "recoveryHint": "Upload the backed-up rigged GLB via POST /files, call POST /models/import until success, then pass the new task_id to retarget."
