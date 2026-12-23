@@ -2,6 +2,7 @@
 // factory are re-exported here; internal mutable transport/vault/store/
 // reconciler stay unexported.
 export { createTripoModule } from './module.js'
+export type { TripoRuntime } from './wire.js'
 export type {
   TripoModuleOptions,
   TripoModuleRequestClient,

@@ -16,6 +16,9 @@ import { createProcessSupervisor } from '../capabilities/process-supervisor.js'
 import type { ProcessSupervisor } from '../capabilities/process-supervisor.js'
 import { createVisionService } from '../vision/service.js'
 import { getHome, resolveSharedHome } from '../home.js'
+import { resolveGatewayTripo } from '../tripo/wire.js'
+import type { TripoRuntime } from '../tripo/wire.js'
+import type { TripoModuleOptions } from '../tripo/index.js'
 import { JobQueue, JobStore, createRenderCache } from '../services/jobs/index.js'
 import type { RenderCache } from '../services/jobs/index.js'
 import type { JobStoreApi } from '../services/jobs/index.js'
@@ -27,6 +30,12 @@ export interface BuildGatewayOptions extends AddonGatewayOptions {
   port: number
   host: string
   homeLayout: HomeLayoutResult
+  /** Injected module instance (tests/fakes); otherwise built from profile home + env. */
+  tripo?: TripoRuntime
+  /** Options forwarded to createTripoModule (vault/transport/env/fakes). */
+  tripoOptions?: Partial<TripoModuleOptions>
+  /** Alias kept for callers/tests that name the options bag explicitly. */
+  tripoModuleOptions?: Partial<TripoModuleOptions>
 }
 
 function createAppJobQueue(
@@ -110,6 +119,16 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     if (!caller) throw new Error('jobStart requires a caller identity')
     return { id: jobQueue.submit(caller, input).id }
   }
+  const tripoOptions: Partial<TripoModuleOptions> = {
+    ...(opts.tripoModuleOptions ?? {}),
+    ...(opts.tripoOptions ?? {}),
+  }
+  const tripo = resolveGatewayTripo({
+    home: getHome(),
+    env: process.env,
+    ...(opts.tripo ? { tripo: opts.tripo } : {}),
+    ...(Object.keys(tripoOptions).length > 0 ? { tripoOptions } : {}),
+  })
   const engine = createEngine(
     { addonClient, runtime },
     {
@@ -118,6 +137,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
       jobStore,
       jobStart,
       jobQueue: { snapshot: () => jobQueue?.list() ?? [] },
+      tripo,
     },
   )
   const bootGuardStartedAt = Number(process.env.DSH_BLENDER_SWITCH_STARTED_AT)
@@ -156,5 +176,6 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     port,
     host,
     homeLayout,
+    tripo,
   })
 }

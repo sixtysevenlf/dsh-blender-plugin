@@ -36,6 +36,7 @@ import type { HttpState } from './http/state.js'
 import type { GatewayOwner } from './gateway/owner.js'
 import type { ProcessSupervisor } from './capabilities/process-supervisor.js'
 import type { VisionService } from './vision/service.js'
+import type { TripoRuntime } from './tripo/wire.js'
 
 export interface CreateAppDeps {
   runtimeEnv: RuntimeEnv
@@ -56,6 +57,8 @@ export interface CreateAppDeps {
   homeLayout: AppContext['homeLayout']
   clock?: () => number
   logger?: (line: string) => void
+  /** Optional Gateway-owned Tripo runtime; started after listen/owner and disposed before other services. */
+  tripo?: TripoRuntime
 }
 
 export interface App {
@@ -76,6 +79,7 @@ export interface App {
   /** Resolves after orphan reaping; start waits before listen. */
   supervisorReady?: Promise<unknown>
   vision?: VisionService
+  tripo?: TripoRuntime
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
 }
@@ -128,8 +132,10 @@ async function startApp(
   server: Server,
   portRef: { value: number },
   ownerRef: { current: GatewayOwner | null },
+  tripo: TripoRuntime | undefined,
   markStarted: () => void,
 ): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }> {
+  if (server.listening) return { ok: true, port: context.port }
   await app.supervisorReady
   addonGateway.attach(server)
   const presence = createPresencePublisher(context.addonClient)
@@ -192,6 +198,53 @@ async function startApp(
     } catch (e) {
       /* rollback */
     }
+    return result
+  }
+
+  if (tripo) {
+    try {
+      await tripo.start()
+    } catch (error) {
+      // Start failure after listen/owner must roll everything back and cancel
+      // any partial background work started by the module.
+      context.presence = null
+      context.sessions.bindPresence(null)
+      try {
+        await tripo.dispose()
+      } catch {
+        /* rollback best effort */
+      }
+      try {
+        addonGateway.close()
+      } catch {
+        /* rollback best effort */
+      }
+      try {
+        server.close()
+        server.closeAllConnections()
+      } catch {
+        /* rollback best effort */
+      }
+      const owned = ownerRef.current
+      if (owned) {
+        const current = readGatewayOwner(context.port)
+        if (!current || current.gatewayId === owned.gatewayId) {
+          removeGatewayOwner(context.port)
+        }
+      }
+      app.owner = null
+      ownerRef.current = null
+      const message = error instanceof Error ? error.message : String(error)
+      return {
+        ok: false,
+        port: context.port,
+        error: {
+          stage: 'startup',
+          code: 'tripo_start_failed',
+          message: message.slice(0, 200),
+        },
+      }
+    }
   }
   return result
 }
@@ -204,13 +257,27 @@ async function stopApp(
   engine: EngineSurface,
   addonGateway: AddonGateway,
   server: Server,
+  tripo?: TripoRuntime,
   vision?: VisionService,
   supervisor?: ProcessSupervisor,
 ): Promise<void> {
   if (stopped.value) return
   stopped.value = true
-  removeGatewayOwner(port)
+  const owned = ownerRef.current
+  if (owned) {
+    const current = readGatewayOwner(port)
+    if (!current || current.gatewayId === owned.gatewayId) {
+      removeGatewayOwner(port)
+    }
+  }
   ownerRef.current = null
+  // Tripo first: stop querying/writing and abort in-flight work before other
+  // App-owned services are released.
+  try {
+    await tripo?.dispose()
+  } catch (e) {
+    /* shutdown is best effort */
+  }
   // Vision first: its worker must stop before the shared supervisor is disposed.
   try {
     await vision?.dispose()
@@ -287,8 +354,10 @@ export function createApp(deps: CreateAppDeps): App {
     port,
     host,
     homeLayout: deps.homeLayout,
+    ...(deps.tripo ? { tripo: deps.tripo } : {}),
   }
   const stoppedRef = { value: false }
+  let stopPromise: Promise<void> | null = null
   const app: App = {
     server,
     context,
@@ -303,23 +372,38 @@ export function createApp(deps: CreateAppDeps): App {
     supervisor: deps.supervisor,
     supervisorReady: deps.supervisorReady,
     vision: deps.vision,
+    ...(deps.tripo ? { tripo: deps.tripo } : {}),
     addonGateway,
     addonClient,
-    start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
+    start: () =>
+      startApp(
+        app,
+        context,
+        addonGateway,
+        server,
+        portRef,
+        ownerRef,
+        deps.tripo,
+        () => {},
+      ),
     stop: () => {
       context.presence = null
       sessions.bindPresence(null)
-      return stopApp(
-        stoppedRef,
-        context.port,
-        ownerRef,
-        jobQueue,
-        engine,
-        addonGateway,
-        server,
-        deps.vision,
-        deps.supervisor,
-      )
+      if (!stopPromise) {
+        stopPromise = stopApp(
+          stoppedRef,
+          context.port,
+          ownerRef,
+          jobQueue,
+          engine,
+          addonGateway,
+          server,
+          deps.tripo,
+          deps.vision,
+          deps.supervisor,
+        )
+      }
+      return stopPromise
     },
     close: () => app.stop(),
   }
