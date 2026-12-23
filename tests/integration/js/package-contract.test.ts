@@ -6,6 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { pkgPath, PKG_ROOT } from '../../helpers/pkg'
 import { ensureBuild } from '../../helpers/ensure-build'
+import {
+  OFFLINE_CACHE_ENV,
+  prepareOfflineDependencyCache,
+  requirePreparedOfflineCache,
+} from '../../../scripts/checks/install-smoke-contract.mjs'
 
 ensureBuild()
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-t14-pack-'))
@@ -27,29 +32,17 @@ function npmEnvFor(extra: Record<string, string>): NodeJS.ProcessEnv {
   return { ...env, ...extra }
 }
 
-function resolveWarmedNpmCache(): string {
-  const raw = execFileSync('npm', ['config', 'get', 'cache'], {
-    cwd: PKG_ROOT,
-    env: process.env,
-    encoding: 'utf8',
-    shell: true,
-    timeout: 120000,
-  })
-  const cache = raw.trim().split(/\r?\n/).filter(Boolean).pop() || ''
-  if (!cache) throw new Error('unable to resolve npm cache for offline install')
-  const resolved = path.resolve(cache)
-  if (!fs.existsSync(resolved)) {
-    throw new Error('warmed npm cache missing at ' + resolved + '; run npm ci first')
-  }
-  return resolved
-}
+const configuredOfflineCache = process.env[OFFLINE_CACHE_ENV]?.trim()
+const offlineCache = configuredOfflineCache
+  ? requirePreparedOfflineCache(configuredOfflineCache)
+  : prepareOfflineDependencyCache(path.join(tmpRoot, 'offline-npm-cache')).cacheDir
 
 const npmEnv = npmEnvFor({
   TEMP: tmpRoot,
   TMP: tmpRoot,
-  // Reuse the real npm ci-warmed registry cache (CI runs npm ci before the gate);
-  // never create an empty cache that forces ENOTCACHED in --offline installs.
-  npm_config_cache: resolveWarmedNpmCache(),
+  // Dedicated registry cache holding the pinned keyring packuments/tarballs;
+  // never trust a developer/default cache and never contact the network offline.
+  npm_config_cache: offlineCache,
   npm_config_offline: 'true',
   npm_config_audit: 'false',
   npm_config_fund: 'false',

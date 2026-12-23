@@ -11,10 +11,12 @@
  *                               WS addon, and assert /health, /status, and
  *                               /doctor agree on a ready protocol-13 instance.
  *
- * All child npm calls run with npm_config_* stripped and explicitly reuse the
- * real npm ci-warmed registry cache, so strict --offline installs can resolve
- * the pinned native production dependency without mutating inherited config.
- * Prints SMOKE lines; exits non-zero on any failure. Nothing is left behind.
+ * All child npm calls run with npm_config_* stripped and use an isolated
+ * prepared registry cache (TRIPO_OFFLINE_NPM_CACHE) or a fresh temp cache
+ * explicitly warmed from the public registry for the pinned native dependency,
+ * so strict --offline installs resolve without trusting developer caches.
+ * Prints SMOKE lines; exits non-zero on any failure. Nothing is left behind
+ * except a cache explicitly requested via --prepare-offline-cache.
  */
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -23,35 +25,65 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureBuild } from './ensure-build.mjs'
-import { checkVersion, diagnoseTarball, selfTest } from './checks/install-smoke-contract.mjs'
+import {
+  OFFLINE_CACHE_ENV,
+  checkVersion,
+  diagnoseTarball,
+  offlineDependencySpecs,
+  prepareOfflineDependencyCache,
+  requirePreparedOfflineCache,
+  selfTest,
+} from './checks/install-smoke-contract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-install-smoke-'))
-
-function resolveWarmedNpmCache() {
-  const r = spawnSync('npm', ['config', 'get', 'cache'], {
-    cwd: ROOT,
-    env: process.env,
-    encoding: 'utf8',
-    shell: true,
-    timeout: 120000,
-  })
-  if (r.status !== 0) throw new Error('unable to resolve npm cache for offline smoke')
-  const cache =
-    String(r.stdout || '')
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop() || ''
-  if (!cache) throw new Error('npm config get cache returned empty')
-  const resolved = path.resolve(cache)
-  if (!fs.existsSync(resolved)) {
-    throw new Error('warmed npm cache missing at ' + resolved + '; run npm ci first')
+const args = process.argv.slice(2)
+const prepareIndex = args.indexOf('--prepare-offline-cache')
+if (prepareIndex !== -1) {
+  const cacheDir = args[prepareIndex + 1]
+  if (!cacheDir) {
+    console.error('SMOKE cache FAIL --prepare-offline-cache requires a directory')
+    process.exit(2)
   }
-  return resolved
+  try {
+    const prepared = prepareOfflineDependencyCache(cacheDir)
+    console.log(
+      'SMOKE cache-prepared ' +
+        JSON.stringify({ cacheDir: prepared.cacheDir, packages: prepared.packages }),
+    )
+    process.exit(0)
+  } catch (error) {
+    console.error('SMOKE cache FAIL ' + String((error && error.message) || error))
+    process.exit(1)
+  }
 }
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-install-smoke-'))
+let offlineNpmCache = ''
 
-const warmedNpmCache = resolveWarmedNpmCache()
+function resolveOfflineNpmCache() {
+  const configured = process.env[OFFLINE_CACHE_ENV]?.trim()
+  if (configured) {
+    const cacheDir = requirePreparedOfflineCache(configured)
+    console.log(
+      'SMOKE cache ' +
+        JSON.stringify({
+          cacheDir,
+          source: 'prepared-env',
+          packages: offlineDependencySpecs().packages,
+        }),
+    )
+    return cacheDir
+  }
+  const prepared = prepareOfflineDependencyCache(path.join(tmp, 'offline-npm-cache'))
+  console.log(
+    'SMOKE cache ' +
+      JSON.stringify({
+        cacheDir: prepared.cacheDir,
+        source: 'fresh-temp',
+        packages: prepared.packages,
+      }),
+  )
+  return prepared.cacheDir
+}
 
 const DRIVER = `
 import { spawn, spawnSync } from 'node:child_process'
@@ -263,7 +295,7 @@ function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, {
     cwd: ROOT,
     shell: cmd === 'npm',
-    env: cleanEnv({ npm_config_cache: warmedNpmCache, npm_config_offline: 'true' }),
+    env: cleanEnv({ npm_config_cache: offlineNpmCache, npm_config_offline: 'true' }),
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     ...opts,
@@ -288,6 +320,7 @@ let exitCode = 0
 try {
   const self = selfTest()
   if (!self.ok) throw new Error('install-smoke self-test failed: ' + self.errors.join('; '))
+  offlineNpmCache = resolveOfflineNpmCache()
   ensureBuild()
   const packDir = path.join(tmp, 'pack')
   fs.mkdirSync(packDir, { recursive: true })
