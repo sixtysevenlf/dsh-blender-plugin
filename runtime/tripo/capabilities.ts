@@ -762,15 +762,25 @@ function applyRules(
         const field = String(validator.field ?? '')
         const raw = params[field]
         if (raw !== undefined) {
-          if (!isRecord(raw)) throw invalidRequest(field, `${field} must be an object`)
-          const keys = Array.isArray(validator.keys) ? (validator.keys as string[]) : []
-          const present = keys.filter((key) => raw[key] !== undefined)
-          if (present.length !== 1) {
-            throw invalidRequest(field, `${field} requires exactly one of ${keys.join(', ')}`)
+          const fail = (message: string): never => {
+            throw new TripoModuleError({
+              code: 'tripo_invalid_request',
+              message,
+              details: { field, ruleId: rule.id ?? null },
+            })
           }
-          if (validator.styleImageOnlyWith !== undefined && raw.style_image !== undefined) {
+          if (!isRecord(raw)) fail(`${field} must be an object`)
+          const keys = Array.isArray(validator.keys) ? (validator.keys as string[]) : []
+          const present = keys.filter((key) => (raw as JsonObject)[key] !== undefined)
+          if (present.length !== 1) {
+            fail(`${field} requires exactly one of ${keys.join(', ')}`)
+          }
+          if (
+            validator.styleImageOnlyWith !== undefined &&
+            (raw as JsonObject).style_image !== undefined
+          ) {
             if (present[0] !== validator.styleImageOnlyWith) {
-              throw invalidRequest(field, 'style_image is only allowed with text mode')
+              fail('style_image is only allowed with text mode')
             }
           }
         }
@@ -811,6 +821,52 @@ function applyRules(
       if (constrain.values && !constrain.values.includes(String(raw))) {
         fail(`${constrain.field} must be one of ${constrain.values.join(', ')}`)
       }
+    }
+  }
+}
+
+function validateUrlInputFormat(
+  label: string,
+  value: string,
+  policy: InputPolicySpec,
+  params: Record<string, unknown>,
+): void {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return
+  }
+  const rawExt = path.posix.extname(url.pathname).replace(/^\./, '')
+  if (!rawExt) return
+  const extWithDot = '.' + rawExt.toLowerCase()
+  if (policy.lowercaseExtensionOnly && rawExt !== rawExt.toLowerCase()) {
+    throw invalidRequest(label, 'file extension must be lowercase')
+  }
+  if (
+    policy.rejectExtensions?.some(
+      (ext) => ext.toLowerCase() === extWithDot,
+    )
+  ) {
+    throw invalidRequest(label, `file extension ${extWithDot} is not supported`)
+  }
+  if (
+    policy.allowedExtensions &&
+    policy.allowedExtensions.length > 0 &&
+    !policy.allowedExtensions.some((ext) => ext.toLowerCase() === extWithDot)
+  ) {
+    throw invalidRequest(label, `file extension ${extWithDot} is not supported`)
+  }
+  const segType = typeof params.seg_type === 'string' ? params.seg_type : undefined
+  const formats =
+    (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
+  if (formats && formats.length > 0) {
+    const normalized = normalizeFormat(rawExt)
+    if (!formats.includes(normalized)) {
+      throw invalidRequest(
+        label,
+        `input format ${normalized} is not accepted for ${segType ? `seg_type=${segType}` : label}`,
+      )
     }
   }
 }
@@ -893,6 +949,7 @@ function validateInputItem(
       if (!isPublicHttpUrl(value)) {
         throw invalidRequest(label, `${label} must be a public http(s) URL`)
       }
+      validateUrlInputFormat(label, value, policy, params)
       break
     }
     case 'file_token': {
