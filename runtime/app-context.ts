@@ -28,6 +28,7 @@ import type { HttpState } from './http/state.js'
 import type { SelectionStoreView } from './http/host/index.js'
 import type { HomeLayoutResult } from './home.js'
 import type { PresencePublisher } from './core/sessions/presence-publish.js'
+import type { TripoRuntime } from './tripo/wire.js'
 
 /** Read-only view handed to the App and its handlers. */
 export interface AppContext extends RuntimeEnv {
@@ -45,6 +46,7 @@ export interface AppContext extends RuntimeEnv {
   port: number
   host: string
   homeLayout: HomeLayoutResult
+  tripo?: TripoRuntime
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
