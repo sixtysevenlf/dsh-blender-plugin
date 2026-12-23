@@ -53,7 +53,9 @@
       "entry": "submit",
       "taskCapability": "image_to_splat",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-splat"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-splat"
+      ]
     },
     {
       "id": "image_generation.text_to_image",
@@ -64,7 +66,9 @@
       "entry": "submit",
       "taskCapability": "text_to_image",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-text-to-image"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-image"
+      ]
     },
     {
       "id": "image_generation.image_to_image",
@@ -75,7 +79,9 @@
       "entry": "submit",
       "taskCapability": "image_to_image",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-image"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-image"
+      ]
     },
     {
       "id": "image_generation.image_to_multiview",
@@ -86,7 +92,9 @@
       "entry": "submit",
       "taskCapability": "image_to_multiview",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-image-to-multiview"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-multiview"
+      ]
     },
     {
       "id": "image_generation.edit_multiview",
@@ -97,7 +105,9 @@
       "entry": "submit",
       "taskCapability": "edit_multiview",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/generation-edit-multiview"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-edit-multiview"
+      ]
     },
     {
       "id": "model_processing.texture_model",
@@ -108,7 +118,9 @@
       "entry": "submit",
       "taskCapability": "texture_model",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-texture"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/models-texture"
+      ]
     },
     {
       "id": "model_processing.convert_model",
@@ -119,7 +131,9 @@
       "entry": "submit",
       "taskCapability": "convert_model",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-convert"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/models-convert"
+      ]
     },
     {
       "id": "model_processing.import_model",
@@ -130,7 +144,9 @@
       "entry": "submit",
       "taskCapability": "import_model",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/models-import"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/models-import"
+      ]
     },
     {
       "id": "animation.rig_check",
@@ -141,7 +157,9 @@
       "entry": "submit",
       "taskCapability": "rig_check",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-rig-check"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/animations-rig-check"
+      ]
     },
     {
       "id": "animation.rig_model",
@@ -152,7 +170,9 @@
       "entry": "submit",
       "taskCapability": "rig_model",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-rig"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/animations-rig"
+      ]
     },
     {
       "id": "animation.retarget_animation",
@@ -163,7 +183,9 @@
       "entry": "submit",
       "taskCapability": "retarget_animation",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/animations-retarget"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/animations-retarget"
+      ]
     },
     {
       "id": "mesh.mesh_segment",
@@ -174,7 +196,9 @@
       "entry": "submit",
       "taskCapability": "mesh_segment",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment"
+      ]
     },
     {
       "id": "mesh.mesh_complete",
@@ -185,7 +209,9 @@
       "entry": "submit",
       "taskCapability": "mesh_complete",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-complete"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-complete"
+      ]
     },
     {
       "id": "mesh.mesh_decimate",
@@ -196,7 +222,9 @@
       "entry": "submit",
       "taskCapability": "mesh_decimate",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-decimate"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate"
+      ]
     },
     {
       "id": "mesh.mesh_smartsegment",
@@ -207,7 +235,9 @@
       "entry": "submit",
       "taskCapability": "mesh_smartsegment",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-smartsegment"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-smartsegment"
+      ]
     },
     {
       "id": "mesh.mesh_uv",
@@ -218,7 +248,9 @@
       "entry": "submit",
       "taskCapability": "mesh_uv",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-uv"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-uv"
+      ]
     },
     {
       "id": "mesh.print_autofix",
@@ -229,7 +261,9 @@
       "entry": "submit",
       "taskCapability": "print_autofix",
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-print-autofix"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-print-autofix"
+      ]
     },
     {
       "id": "mask_sessions.open",
@@ -240,7 +274,9 @@
       "entry": "maskSessions.open",
       "taskCapability": null,
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"
+      ]
     },
     {
       "id": "mask_sessions.send",
@@ -251,7 +287,9 @@
       "entry": "maskSessions.send",
       "taskCapability": null,
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"
+      ]
     },
     {
       "id": "mask_sessions.get",
@@ -262,7 +300,9 @@
       "entry": "maskSessions.get",
       "taskCapability": null,
       "retryClass": "safe-read",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"
+      ]
     },
     {
       "id": "mask_sessions.finish",
@@ -273,7 +313,9 @@
       "entry": "maskSessions.finish",
       "taskCapability": null,
       "retryClass": "billable-submit",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment-mask-session"
+      ]
     },
     {
       "id": "tasks.get",
@@ -284,7 +326,9 @@
       "entry": "task",
       "taskCapability": null,
       "retryClass": "safe-read",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/task-query"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/task-query"
+      ]
     },
     {
       "id": "tasks.list",
@@ -295,7 +339,9 @@
       "entry": "queryTasks",
       "taskCapability": null,
       "retryClass": "safe-read",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/task-batch-query"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/task-batch-query"
+      ]
     },
     {
       "id": "files.upload",
@@ -306,7 +352,9 @@
       "entry": "files.upload",
       "taskCapability": null,
       "retryClass": "token-upload",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/files"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/files"
+      ]
     },
     {
       "id": "files.presign",
@@ -317,7 +365,9 @@
       "entry": "files.upload",
       "taskCapability": null,
       "retryClass": "token-upload",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/files-presign"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/files-presign"
+      ]
     },
     {
       "id": "account.balance",
@@ -328,7 +378,9 @@
       "entry": "account.balance",
       "taskCapability": null,
       "retryClass": "safe-read",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/account"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/account"
+      ]
     },
     {
       "id": "account.usage",
@@ -339,46 +391,2651 @@
       "entry": "account.usage",
       "taskCapability": null,
       "retryClass": "safe-read",
-      "sourceUrls": ["https://developers.tripo3d.ai/en/docs/account-usage-history"]
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/account-usage-history"
+      ]
     }
   ],
   "nonTask": {
     "maskSessions": {
       "taskType": "segment_mask_session",
-      "statuses": ["ready", "awaiting_confirm", "closed"],
-      "limits": { "maxMasks": 8, "maxTurns": 20, "maxOpenPerAccount": 10, "expiresMinutes": 20, "contentMaxLength": 4000, "holdCredits": 200, "creditsPerMask": 15, "creditsPerTurn": 4, "maxChargeCredits": 200 },
-      "open": { "requestFields": ["image", "auto_analyze"], "defaultAutoAnalyze": true, "imageKinds": ["file_token", "url"], "responseFields": ["session_id", "status", "turn_count", "max_turns", "max_masks", "final_mask_version", "expires_at", "created_at", "masks", "messages"] },
-      "send": { "requestFields": ["content", "stream"], "content": { "minLength": 1, "maxLength": 4000 }, "stream": { "default": false, "transport": "text/event-stream" }, "resultTypes": { "reply": ["type", "assistant_reply"], "mask": ["type", "assistant_reply", "mask_version", "mask_url"], "mask_failed": ["type", "assistant_reply"], "limit_reached": ["type", "limit_reason", "assistant_reply", "task_status", "mask_version", "mask_url", "masks", "llm_turns", "charged_credits"] }, "limitReasons": ["max_masks", "max_turns"], "streamEvents": { "progress": "progress", "terminal": ["reply", "mask", "mask_failed", "limit_reached", "error"], "errorFields": ["code", "message"], "commentPrefix": ":", "heartbeatSeconds": 15 } },
-      "get": { "responseFields": ["session_id", "status", "turn_count", "max_turns", "max_masks", "final_mask_version", "expires_at", "created_at", "masks", "messages"] },
-      "finish": { "requestFields": ["mask_version"], "maskVersion": { "type": "positive-integer", "nullable": true, "omittedMeans": "cancelled" }, "responseFields": ["session_id", "task_status", "mask_version", "mask_url", "masks", "llm_turns", "charged_credits"], "taskStatuses": ["success", "cancelled"] }
+      "statuses": [
+        "ready",
+        "awaiting_confirm",
+        "closed"
+      ],
+      "limits": {
+        "maxMasks": 8,
+        "maxTurns": 20,
+        "maxOpenPerAccount": 10,
+        "expiresMinutes": 20,
+        "contentMaxLength": 4000,
+        "holdCredits": 200,
+        "creditsPerMask": 15,
+        "creditsPerTurn": 4,
+        "maxChargeCredits": 200
+      },
+      "open": {
+        "requestFields": [
+          "image",
+          "auto_analyze"
+        ],
+        "defaultAutoAnalyze": true,
+        "imageKinds": [
+          "file_token",
+          "url"
+        ],
+        "responseFields": [
+          "session_id",
+          "status",
+          "turn_count",
+          "max_turns",
+          "max_masks",
+          "final_mask_version",
+          "expires_at",
+          "created_at",
+          "masks",
+          "messages"
+        ]
+      },
+      "send": {
+        "requestFields": [
+          "content",
+          "stream"
+        ],
+        "content": {
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "stream": {
+          "default": false,
+          "transport": "text/event-stream"
+        },
+        "resultTypes": {
+          "reply": [
+            "type",
+            "assistant_reply"
+          ],
+          "mask": [
+            "type",
+            "assistant_reply",
+            "mask_version",
+            "mask_url"
+          ],
+          "mask_failed": [
+            "type",
+            "assistant_reply"
+          ],
+          "limit_reached": [
+            "type",
+            "limit_reason",
+            "assistant_reply",
+            "task_status",
+            "mask_version",
+            "mask_url",
+            "masks",
+            "llm_turns",
+            "charged_credits"
+          ]
+        },
+        "limitReasons": [
+          "max_masks",
+          "max_turns"
+        ],
+        "streamEvents": {
+          "progress": "progress",
+          "terminal": [
+            "reply",
+            "mask",
+            "mask_failed",
+            "limit_reached",
+            "error"
+          ],
+          "errorFields": [
+            "code",
+            "message"
+          ],
+          "commentPrefix": ":",
+          "heartbeatSeconds": 15
+        }
+      },
+      "get": {
+        "responseFields": [
+          "session_id",
+          "status",
+          "turn_count",
+          "max_turns",
+          "max_masks",
+          "final_mask_version",
+          "expires_at",
+          "created_at",
+          "masks",
+          "messages"
+        ]
+      },
+      "finish": {
+        "requestFields": [
+          "mask_version"
+        ],
+        "maskVersion": {
+          "type": "positive-integer",
+          "nullable": true,
+          "omittedMeans": "cancelled"
+        },
+        "responseFields": [
+          "session_id",
+          "task_status",
+          "mask_version",
+          "mask_url",
+          "masks",
+          "llm_turns",
+          "charged_credits"
+        ],
+        "taskStatuses": [
+          "success",
+          "cancelled"
+        ]
+      }
     },
     "tasks": {
-      "get": { "responseFields": ["task_id", "type", "status", "progress", "input", "error_code", "error_message", "output", "credits_consumed", "cost_amount", "currency", "files_expired", "files_expire_at", "created_at", "completed_at"], "canonicalStatuses": ["queued", "running", "success", "failed", "cancelled"], "legacyFailedStatuses": ["banned", "expired"], "unknownStatusNonTerminal": true },
-      "list": { "requestFields": ["task_ids"], "minItems": 1, "maxItems": 100, "responseFields": ["tasks", "missed"], "missedWhenAllFound": "null-or-omitted", "readOnly": true }
+      "get": {
+        "responseFields": [
+          "task_id",
+          "type",
+          "status",
+          "progress",
+          "input",
+          "error_code",
+          "error_message",
+          "output",
+          "credits_consumed",
+          "cost_amount",
+          "currency",
+          "files_expired",
+          "files_expire_at",
+          "created_at",
+          "completed_at"
+        ],
+        "canonicalStatuses": [
+          "queued",
+          "running",
+          "success",
+          "failed",
+          "cancelled"
+        ],
+        "legacyFailedStatuses": [
+          "banned",
+          "expired"
+        ],
+        "unknownStatusNonTerminal": true
+      },
+      "list": {
+        "requestFields": [
+          "task_ids"
+        ],
+        "minItems": 1,
+        "maxItems": 100,
+        "responseFields": [
+          "tasks",
+          "missed"
+        ],
+        "missedWhenAllFound": "null-or-omitted",
+        "readOnly": true
+      }
     },
     "files": {
-      "productLimits": { "imageMaxBytes": 20971520, "modelMaxBytes": 157286400, "multipartAutoThresholdBytes": 62914560 },
-      "formats": {
-        "jpeg": { "kind": "image", "multipart": true, "presign": true },
-        "png": { "kind": "image", "multipart": true, "presign": true },
-        "webp": { "kind": "image", "multipart": false, "presign": true },
-        "bmp": { "kind": "image", "multipart": false, "presign": true },
-        "tiff": { "kind": "image", "multipart": false, "presign": true },
-        "glb": { "kind": "model", "multipart": true, "presign": true },
-        "gltf": { "kind": "model", "multipart": true, "presign": true },
-        "fbx": { "kind": "model", "multipart": true, "presign": true },
-        "obj": { "kind": "model", "multipart": true, "presign": true },
-        "stl": { "kind": "model", "multipart": true, "presign": true },
-        "3mf": { "kind": "model", "multipart": false, "presign": true },
-        "usdz": { "kind": "model", "multipart": false, "presign": true }
+      "productLimits": {
+        "imageMaxBytes": 20971520,
+        "modelMaxBytes": 157286400,
+        "multipartAutoThresholdBytes": 62914560
       },
-      "aliases": { "jpg": "jpeg" },
-      "multipart": { "method": "POST", "path": "/files", "formField": "file", "responseFields": ["file_token"], "formats": ["jpeg", "png", "glb", "gltf", "fbx", "obj", "stl"] },
-      "presign": { "method": "POST", "path": "/files/presign", "requestFields": ["format"], "formatCase": "lowercase-no-dot", "responseFields": ["presigned_url", "file_token", "expires_in"], "putMethod": "PUT", "putAuthorization": false, "putContentType": "application/octet-stream", "formats": ["jpeg", "png", "webp", "bmp", "tiff", "glb", "gltf", "fbx", "obj", "stl", "3mf", "usdz"] }
+      "formats": {
+        "jpeg": {
+          "kind": "image",
+          "multipart": true,
+          "presign": true
+        },
+        "png": {
+          "kind": "image",
+          "multipart": true,
+          "presign": true
+        },
+        "webp": {
+          "kind": "image",
+          "multipart": false,
+          "presign": true
+        },
+        "bmp": {
+          "kind": "image",
+          "multipart": false,
+          "presign": true
+        },
+        "tiff": {
+          "kind": "image",
+          "multipart": false,
+          "presign": true
+        },
+        "glb": {
+          "kind": "model",
+          "multipart": true,
+          "presign": true
+        },
+        "gltf": {
+          "kind": "model",
+          "multipart": true,
+          "presign": true
+        },
+        "fbx": {
+          "kind": "model",
+          "multipart": true,
+          "presign": true
+        },
+        "obj": {
+          "kind": "model",
+          "multipart": true,
+          "presign": true
+        },
+        "stl": {
+          "kind": "model",
+          "multipart": true,
+          "presign": true
+        },
+        "3mf": {
+          "kind": "model",
+          "multipart": false,
+          "presign": true
+        },
+        "usdz": {
+          "kind": "model",
+          "multipart": false,
+          "presign": true
+        }
+      },
+      "aliases": {
+        "jpg": "jpeg"
+      },
+      "multipart": {
+        "method": "POST",
+        "path": "/files",
+        "formField": "file",
+        "responseFields": [
+          "file_token"
+        ],
+        "formats": [
+          "jpeg",
+          "png",
+          "glb",
+          "gltf",
+          "fbx",
+          "obj",
+          "stl"
+        ]
+      },
+      "presign": {
+        "method": "POST",
+        "path": "/files/presign",
+        "requestFields": [
+          "format"
+        ],
+        "formatCase": "lowercase-no-dot",
+        "responseFields": [
+          "presigned_url",
+          "file_token",
+          "expires_in"
+        ],
+        "putMethod": "PUT",
+        "putAuthorization": false,
+        "putContentType": "application/octet-stream",
+        "formats": [
+          "jpeg",
+          "png",
+          "webp",
+          "bmp",
+          "tiff",
+          "glb",
+          "gltf",
+          "fbx",
+          "obj",
+          "stl",
+          "3mf",
+          "usdz"
+        ]
+      }
     },
     "account": {
-      "balance": { "method": "GET", "path": "/account/balance", "free": true, "responseFields": ["balance", "frozen", "currency", "balance_amount", "frozen_amount"] },
-      "usage": { "method": "GET", "path": "/account/usage/history", "queryFields": ["start_time", "end_time", "page_size", "cursor"], "defaults": { "page_size": 100 }, "constraints": { "rfc3339WithOffset": true, "endAfterStart": true, "maxRangeDays": 31, "pageSizeMin": 1, "pageSizeMax": 100, "cursorNonEmptyString": true }, "itemWhitelist": ["task_id", "type", "model_version", "status", "created_at", "completed_at", "credits_consumed", "cost_amount", "currency"], "pageFields": ["items", "has_more", "next_cursor"], "forbiddenFields": ["prompt", "prompts", "input", "inputs", "output", "outputs", "thumbnail", "thumbnails", "download_url", "download_urls", "model_url", "generated_image_url", "assets"] }
+      "balance": {
+        "method": "GET",
+        "path": "/account/balance",
+        "free": true,
+        "responseFields": [
+          "balance",
+          "frozen",
+          "currency",
+          "balance_amount",
+          "frozen_amount"
+        ]
+      },
+      "usage": {
+        "method": "GET",
+        "path": "/account/usage/history",
+        "queryFields": [
+          "start_time",
+          "end_time",
+          "page_size",
+          "cursor"
+        ],
+        "defaults": {
+          "page_size": 100
+        },
+        "constraints": {
+          "rfc3339WithOffset": true,
+          "endAfterStart": true,
+          "maxRangeDays": 31,
+          "pageSizeMin": 1,
+          "pageSizeMax": 100,
+          "cursorNonEmptyString": true
+        },
+        "itemWhitelist": [
+          "task_id",
+          "type",
+          "model_version",
+          "status",
+          "created_at",
+          "completed_at",
+          "credits_consumed",
+          "cost_amount",
+          "currency"
+        ],
+        "pageFields": [
+          "items",
+          "has_more",
+          "next_cursor"
+        ],
+        "forbiddenFields": [
+          "prompt",
+          "prompts",
+          "input",
+          "inputs",
+          "output",
+          "outputs",
+          "thumbnail",
+          "thumbnails",
+          "download_url",
+          "download_urls",
+          "model_url",
+          "generated_image_url",
+          "assets"
+        ]
+      }
     }
+  },
+  "models": [
+    {
+      "id": "v3.5-20261108",
+      "selectable": true,
+      "family": "H",
+      "version": "H3.5",
+      "params": {
+        "supports": [
+          "text_to_model",
+          "image_to_model",
+          "multiview_to_model"
+        ],
+        "faceLimit": {
+          "standard": 2000000,
+          "detailed": 5000000
+        },
+        "geometryQuality": [
+          "standard",
+          "detailed"
+        ],
+        "quad": false,
+        "smartLowPoly": false,
+        "upscale": true,
+        "generateParts": true,
+        "texture": true,
+        "pbr": true,
+        "textureQuality": [
+          "fast",
+          "standard",
+          "detailed",
+          "extreme"
+        ],
+        "textureVersions": [
+          "v3.5-20260815",
+          "S-v1.0-20261209",
+          "v3.0-20250812"
+        ]
+      },
+      "billing": "Billable; credits depend on texture/quality/options; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "v3.1-20260211",
+      "selectable": true,
+      "family": "H",
+      "version": "H3.1",
+      "params": {
+        "supports": [
+          "text_to_model",
+          "image_to_model",
+          "multiview_to_model"
+        ],
+        "faceLimit": {
+          "standard": 1500000,
+          "detailed": 2000000,
+          "quad": 150000
+        },
+        "geometryQuality": [
+          "standard",
+          "detailed"
+        ],
+        "quad": true,
+        "smartLowPoly": true,
+        "upscale": false,
+        "generateParts": true,
+        "texture": true,
+        "pbr": true,
+        "textureQuality": [
+          "fast",
+          "standard",
+          "detailed",
+          "extreme"
+        ],
+        "textureVersions": [
+          "v3.5-20260815",
+          "S-v1.0-20261209",
+          "v3.0-20250812"
+        ]
+      },
+      "billing": "Billable; credits depend on texture/quality/options; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "v3.0-20250812",
+      "selectable": true,
+      "family": "H",
+      "version": "H3.0",
+      "params": {
+        "supports": [
+          "text_to_model",
+          "image_to_model",
+          "multiview_to_model"
+        ],
+        "faceLimit": {
+          "standard": 1000000,
+          "detailed": 2000000,
+          "quad": 150000
+        },
+        "geometryQuality": [
+          "standard",
+          "detailed"
+        ],
+        "quad": true,
+        "smartLowPoly": true,
+        "upscale": false,
+        "generateParts": true,
+        "texture": true,
+        "pbr": true,
+        "textureQuality": [
+          "fast",
+          "standard",
+          "detailed",
+          "extreme"
+        ],
+        "textureVersions": [
+          "v3.5-20260815",
+          "S-v1.0-20261209",
+          "v3.0-20250812"
+        ]
+      },
+      "billing": "Billable; credits depend on texture/quality/options; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "P2-20260801",
+      "selectable": true,
+      "family": "P",
+      "version": "P2",
+      "params": {
+        "supports": [
+          "text_to_model",
+          "image_to_model",
+          "multiview_to_model"
+        ],
+        "faceLimit": {
+          "minTriangle": 48,
+          "triangle": 50000,
+          "minQuad": 48,
+          "quad": 25000
+        },
+        "geometryQuality": false,
+        "quad": true,
+        "smartLowPoly": false,
+        "upscale": false,
+        "generateParts": false,
+        "texture": true,
+        "pbr": true,
+        "textureQuality": [
+          "fast",
+          "standard",
+          "detailed",
+          "extreme"
+        ],
+        "textureVersions": [
+          "v3.5-20260815",
+          "S-v1.0-20261209",
+          "v3.0-20250812"
+        ]
+      },
+      "billing": "Billable; credits depend on texture/quality/options; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "P1-20260311",
+      "selectable": true,
+      "family": "P",
+      "version": "P1",
+      "params": {
+        "supports": [
+          "text_to_model",
+          "image_to_model",
+          "multiview_to_model"
+        ],
+        "faceLimit": {
+          "min": 50,
+          "max": 20000
+        },
+        "geometryQuality": false,
+        "quad": false,
+        "smartLowPoly": false,
+        "upscale": false,
+        "generateParts": false,
+        "texture": true,
+        "pbr": true,
+        "textureQuality": [
+          "fast",
+          "standard",
+          "detailed",
+          "extreme"
+        ],
+        "textureVersions": [
+          "v3.5-20260815",
+          "S-v1.0-20261209",
+          "v3.0-20250812"
+        ]
+      },
+      "billing": "Billable; credits depend on texture/quality/options; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/p",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "v2.5-20250123",
+      "selectable": false,
+      "family": "H",
+      "version": "H2.5 (retired)",
+      "params": {
+        "retired": true,
+        "retiredAt": "2026-12-01",
+        "httpStatus": 400,
+        "code": 2015
+      },
+      "billing": "Retired; requests are rejected before precharge.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/models-and-versions",
+        "https://developers.tripo3d.ai/en/docs/changelog"
+      ]
+    }
+  ],
+  "capabilities": {
+    "text_to_model": {
+      "id": "text_to_model",
+      "taskType": "text_to_model",
+      "group": "generation",
+      "models": [
+        "v3.5-20261108",
+        "v3.1-20260211",
+        "v3.0-20250812",
+        "P2-20260801",
+        "P1-20260311"
+      ],
+      "modelRequired": true,
+      "inputPolicy": {
+        "prompt": {
+          "accepts": [
+            "text"
+          ],
+          "required": true,
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "validation": {
+        "fields": {
+          "face_limit": {
+            "type": "integer",
+            "min": 1
+          },
+          "texture": {
+            "type": "boolean",
+            "default": true
+          },
+          "pbr": {
+            "type": "boolean",
+            "default": true
+          },
+          "texture_quality": {
+            "type": "enum",
+            "values": [
+              "fast",
+              "standard",
+              "detailed",
+              "extreme"
+            ],
+            "default": "standard"
+          },
+          "texture_version": {
+            "type": "enum",
+            "values": [
+              "v3.5-20260815",
+              "S-v1.0-20261209",
+              "v3.0-20250812"
+            ]
+          },
+          "delight": {
+            "type": "boolean"
+          },
+          "geometry_quality": {
+            "type": "enum",
+            "values": [
+              "standard",
+              "detailed"
+            ],
+            "default": "standard",
+            "models": [
+              "v3.5-20261108",
+              "v3.1-20260211",
+              "v3.0-20250812"
+            ]
+          },
+          "auto_size": {
+            "type": "boolean",
+            "default": false
+          },
+          "export_uv": {
+            "type": "boolean",
+            "default": true
+          },
+          "export_orientation": {
+            "type": "enum",
+            "values": [
+              "+x",
+              "-x",
+              "-y",
+              "+y"
+            ],
+            "default": "+x"
+          },
+          "model_seed": {
+            "type": "integer"
+          },
+          "texture_seed": {
+            "type": "integer"
+          },
+          "negative_prompt": {
+            "type": "string",
+            "maxLength": 255,
+            "models": [
+              "P2-20260801",
+              "P1-20260311"
+            ]
+          },
+          "image_seed": {
+            "type": "integer",
+            "models": [
+              "P2-20260801",
+              "P1-20260311"
+            ]
+          },
+          "quad": {
+            "type": "boolean",
+            "default": false
+          },
+          "smart_low_poly": {
+            "type": "boolean",
+            "default": false
+          },
+          "generate_parts": {
+            "type": "boolean",
+            "default": false
+          },
+          "upscale": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "rules": [
+          {
+            "id": "h35_no_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is not supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "quad_model_support",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P1-20260311"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is only supported on P2, H3.1 and H3.0"
+            }
+          },
+          {
+            "id": "smart_low_poly_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "smart_low_poly",
+              "message": "smart_low_poly is only supported on v3.1-20260211 and v3.0-20250812"
+            }
+          },
+          {
+            "id": "generate_parts_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108",
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "generate_parts",
+              "message": "generate_parts is only supported on H series models"
+            }
+          },
+          {
+            "id": "generate_parts_requires_texture_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture",
+                      "absent": true
+                    },
+                    {
+                      "param": "texture",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture",
+              "message": "generate_parts requires texture=false"
+            }
+          },
+          {
+            "id": "generate_parts_requires_pbr_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "pbr",
+                      "absent": true
+                    },
+                    {
+                      "param": "pbr",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "pbr",
+              "message": "generate_parts requires pbr=false"
+            }
+          },
+          {
+            "id": "upscale_h35_only",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108"
+                    ]
+                  }
+                },
+                {
+                  "param": "upscale",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "upscale",
+              "message": "upscale=true is only supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "texture_quality_s_v1",
+            "when": {
+              "all": [
+                {
+                  "param": "texture_version",
+                  "eq": "S-v1.0-20261209"
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture_quality",
+                      "in": [
+                        "fast",
+                        "detailed",
+                        "extreme"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture_quality",
+              "message": "S-v1.0-20261209 supports texture_quality=standard only"
+            }
+          },
+          {
+            "id": "h35_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h35_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 5000000
+            }
+          },
+          {
+            "id": "h31_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1500000
+            }
+          },
+          {
+            "id": "h31_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h30_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1000000
+            }
+          },
+          {
+            "id": "h30_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h_quad_face_limit",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "smart_low_poly",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 150000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 10000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p1_face_limit",
+            "when": {
+              "modelIn": [
+                "P1-20260311"
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 50,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p2_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 25000
+            }
+          },
+          {
+            "id": "p2_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 50000
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb",
+              ".fbx"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": true,
+            "extensions": [
+              ".png",
+              ".webp"
+            ],
+            "basename": "rendered_image"
+          },
+          {
+            "role": "generated_image",
+            "selector": "output.generated_image_url",
+            "required": false,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "generated_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Credits depend on model, texture and options; use task credits_consumed/cost_amount/currency.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+          "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p"
+      ]
+    },
+    "image_to_model": {
+      "id": "image_to_model",
+      "taskType": "image_to_model",
+      "group": "generation",
+      "models": [
+        "v3.5-20261108",
+        "v3.1-20260211",
+        "v3.0-20250812",
+        "P2-20260801",
+        "P1-20260311"
+      ],
+      "modelRequired": true,
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520,
+          "taskIdUpstreamTypes": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "onExpired": "reupload-file_token"
+        }
+      },
+      "validation": {
+        "fields": {
+          "face_limit": {
+            "type": "integer",
+            "min": 1
+          },
+          "texture": {
+            "type": "boolean",
+            "default": true
+          },
+          "pbr": {
+            "type": "boolean",
+            "default": true
+          },
+          "texture_quality": {
+            "type": "enum",
+            "values": [
+              "fast",
+              "standard",
+              "detailed",
+              "extreme"
+            ],
+            "default": "standard"
+          },
+          "texture_version": {
+            "type": "enum",
+            "values": [
+              "v3.5-20260815",
+              "S-v1.0-20261209",
+              "v3.0-20250812"
+            ]
+          },
+          "delight": {
+            "type": "boolean"
+          },
+          "geometry_quality": {
+            "type": "enum",
+            "values": [
+              "standard",
+              "detailed"
+            ],
+            "default": "standard",
+            "models": [
+              "v3.5-20261108",
+              "v3.1-20260211",
+              "v3.0-20250812"
+            ]
+          },
+          "auto_size": {
+            "type": "boolean",
+            "default": false
+          },
+          "export_uv": {
+            "type": "boolean",
+            "default": true
+          },
+          "export_orientation": {
+            "type": "enum",
+            "values": [
+              "+x",
+              "-x",
+              "-y",
+              "+y"
+            ],
+            "default": "+x"
+          },
+          "model_seed": {
+            "type": "integer"
+          },
+          "texture_seed": {
+            "type": "integer"
+          },
+          "enable_image_autofix": {
+            "type": "boolean",
+            "default": false
+          },
+          "texture_alignment": {
+            "type": "enum",
+            "values": [
+              "original_image",
+              "geometry"
+            ],
+            "default": "original_image"
+          },
+          "orientation": {
+            "type": "enum",
+            "values": [
+              "default",
+              "align_image"
+            ],
+            "default": "default"
+          },
+          "quad": {
+            "type": "boolean",
+            "default": false
+          },
+          "smart_low_poly": {
+            "type": "boolean",
+            "default": false
+          },
+          "generate_parts": {
+            "type": "boolean",
+            "default": false
+          },
+          "upscale": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "rules": [
+          {
+            "id": "h35_no_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is not supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "quad_model_support",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P1-20260311"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is only supported on P2, H3.1 and H3.0"
+            }
+          },
+          {
+            "id": "smart_low_poly_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "smart_low_poly",
+              "message": "smart_low_poly is only supported on v3.1-20260211 and v3.0-20250812"
+            }
+          },
+          {
+            "id": "generate_parts_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108",
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "generate_parts",
+              "message": "generate_parts is only supported on H series models"
+            }
+          },
+          {
+            "id": "generate_parts_requires_texture_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture",
+                      "absent": true
+                    },
+                    {
+                      "param": "texture",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture",
+              "message": "generate_parts requires texture=false"
+            }
+          },
+          {
+            "id": "generate_parts_requires_pbr_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "pbr",
+                      "absent": true
+                    },
+                    {
+                      "param": "pbr",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "pbr",
+              "message": "generate_parts requires pbr=false"
+            }
+          },
+          {
+            "id": "upscale_h35_only",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108"
+                    ]
+                  }
+                },
+                {
+                  "param": "upscale",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "upscale",
+              "message": "upscale=true is only supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "texture_quality_s_v1",
+            "when": {
+              "all": [
+                {
+                  "param": "texture_version",
+                  "eq": "S-v1.0-20261209"
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture_quality",
+                      "in": [
+                        "fast",
+                        "detailed",
+                        "extreme"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture_quality",
+              "message": "S-v1.0-20261209 supports texture_quality=standard only"
+            }
+          },
+          {
+            "id": "h35_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h35_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 5000000
+            }
+          },
+          {
+            "id": "h31_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1500000
+            }
+          },
+          {
+            "id": "h31_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h30_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1000000
+            }
+          },
+          {
+            "id": "h30_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h_quad_face_limit",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "smart_low_poly",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 150000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 10000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p1_face_limit",
+            "when": {
+              "modelIn": [
+                "P1-20260311"
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 50,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p2_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 25000
+            }
+          },
+          {
+            "id": "p2_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 50000
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb",
+              ".fbx"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": true,
+            "extensions": [
+              ".png",
+              ".webp"
+            ],
+            "basename": "rendered_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Credits depend on model, texture and options; use task credits_consumed/cost_amount/currency.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+          "https://developers.tripo3d.ai/en/docs/generation-image-to-model/p"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-model/p"
+      ]
+    },
+    "multiview_to_model": {
+      "id": "multiview_to_model",
+      "taskType": "multiview_to_model",
+      "group": "generation",
+      "models": [
+        "v3.5-20261108",
+        "v3.1-20260211",
+        "v3.0-20250812",
+        "P2-20260801",
+        "P1-20260311"
+      ],
+      "modelRequired": true,
+      "inputPolicy": {
+        "inputs": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "array": true,
+          "viewOrder": [
+            "front",
+            "left",
+            "back",
+            "right"
+          ],
+          "minItems": 2,
+          "maxItems": 4,
+          "frontRequired": true,
+          "taskIdUpstreamTypes": [
+            "image_to_multiview",
+            "edit_multiview"
+          ],
+          "taskIdSingleOnly": true,
+          "taskIdCannotMix": true,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520,
+          "onExpired": "restricted",
+          "recoveryHint": "Re-upload the four view images or re-run image_to_multiview."
+        }
+      },
+      "validation": {
+        "fields": {
+          "face_limit": {
+            "type": "integer",
+            "min": 1
+          },
+          "texture": {
+            "type": "boolean",
+            "default": true
+          },
+          "pbr": {
+            "type": "boolean",
+            "default": true
+          },
+          "texture_quality": {
+            "type": "enum",
+            "values": [
+              "fast",
+              "standard",
+              "detailed",
+              "extreme"
+            ],
+            "default": "standard"
+          },
+          "texture_version": {
+            "type": "enum",
+            "values": [
+              "v3.5-20260815",
+              "S-v1.0-20261209",
+              "v3.0-20250812"
+            ]
+          },
+          "delight": {
+            "type": "boolean"
+          },
+          "geometry_quality": {
+            "type": "enum",
+            "values": [
+              "standard",
+              "detailed"
+            ],
+            "default": "standard",
+            "models": [
+              "v3.5-20261108",
+              "v3.1-20260211",
+              "v3.0-20250812"
+            ]
+          },
+          "auto_size": {
+            "type": "boolean",
+            "default": false
+          },
+          "export_uv": {
+            "type": "boolean",
+            "default": true
+          },
+          "export_orientation": {
+            "type": "enum",
+            "values": [
+              "+x",
+              "-x",
+              "-y",
+              "+y"
+            ],
+            "default": "+x"
+          },
+          "model_seed": {
+            "type": "integer"
+          },
+          "texture_seed": {
+            "type": "integer"
+          },
+          "quad": {
+            "type": "boolean",
+            "default": false
+          },
+          "smart_low_poly": {
+            "type": "boolean",
+            "default": false
+          },
+          "generate_parts": {
+            "type": "boolean",
+            "default": false
+          },
+          "upscale": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "rules": [
+          {
+            "id": "h35_no_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is not supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "quad_model_support",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P1-20260311"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "quad",
+              "message": "quad is only supported on P2, H3.1 and H3.0"
+            }
+          },
+          {
+            "id": "smart_low_poly_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "smart_low_poly",
+              "message": "smart_low_poly is only supported on v3.1-20260211 and v3.0-20250812"
+            }
+          },
+          {
+            "id": "generate_parts_model_support",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108",
+                      "v3.1-20260211",
+                      "v3.0-20250812"
+                    ]
+                  }
+                },
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "generate_parts",
+              "message": "generate_parts is only supported on H series models"
+            }
+          },
+          {
+            "id": "generate_parts_requires_texture_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture",
+                      "absent": true
+                    },
+                    {
+                      "param": "texture",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture",
+              "message": "generate_parts requires texture=false"
+            }
+          },
+          {
+            "id": "generate_parts_requires_pbr_false",
+            "when": {
+              "all": [
+                {
+                  "param": "generate_parts",
+                  "eq": true
+                },
+                {
+                  "any": [
+                    {
+                      "param": "pbr",
+                      "absent": true
+                    },
+                    {
+                      "param": "pbr",
+                      "eq": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "pbr",
+              "message": "generate_parts requires pbr=false"
+            }
+          },
+          {
+            "id": "upscale_h35_only",
+            "when": {
+              "all": [
+                {
+                  "not": {
+                    "modelIn": [
+                      "v3.5-20261108"
+                    ]
+                  }
+                },
+                {
+                  "param": "upscale",
+                  "eq": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "upscale",
+              "message": "upscale=true is only supported on v3.5-20261108"
+            }
+          },
+          {
+            "id": "texture_quality_s_v1",
+            "when": {
+              "all": [
+                {
+                  "param": "texture_version",
+                  "eq": "S-v1.0-20261209"
+                },
+                {
+                  "any": [
+                    {
+                      "param": "texture_quality",
+                      "in": [
+                        "fast",
+                        "detailed",
+                        "extreme"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "texture_quality",
+              "message": "S-v1.0-20261209 supports texture_quality=standard only"
+            }
+          },
+          {
+            "id": "h35_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h35_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.5-20261108"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 5000000
+            }
+          },
+          {
+            "id": "h31_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1500000
+            }
+          },
+          {
+            "id": "h31_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h30_face_limit_standard",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "geometry_quality",
+                    "eq": "detailed"
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 1000000
+            }
+          },
+          {
+            "id": "h30_face_limit_detailed",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "geometry_quality",
+                  "eq": "detailed"
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "h_quad_face_limit",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "smart_low_poly",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 150000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 10000
+            }
+          },
+          {
+            "id": "h_smart_low_poly_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "v3.1-20260211",
+                    "v3.0-20250812"
+                  ]
+                },
+                {
+                  "param": "smart_low_poly",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p1_face_limit",
+            "when": {
+              "modelIn": [
+                "P1-20260311"
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 50,
+              "max": 20000
+            }
+          },
+          {
+            "id": "p2_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 25000
+            }
+          },
+          {
+            "id": "p2_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "modelIn": [
+                    "P2-20260801"
+                  ]
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 48,
+              "max": 50000
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb",
+              ".fbx"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": true,
+            "extensions": [
+              ".png",
+              ".webp"
+            ],
+            "basename": "rendered_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Credits depend on model, texture and options; use task credits_consumed/cost_amount/currency.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+          "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/p"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/p"
+      ]
+    },
+    "image_to_splat": {
+      "id": "image_to_splat",
+      "taskType": "image_to_splat",
+      "group": "generation",
+      "models": [],
+      "modelRequired": false,
+      "modelAllowed": false,
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "image",
+          "formats": [
+            "png",
+            "jpeg",
+            "webp"
+          ],
+          "maxBytes": 20971520,
+          "taskIdUpstreamTypes": [
+            "text_to_image",
+            "image_to_image",
+            "image_to_multiview",
+            "edit_multiview"
+          ],
+          "onExpired": "reupload-file_token"
+        }
+      },
+      "validation": {
+        "fields": {
+          "model_seed": {
+            "type": "integer"
+          }
+        },
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".splat"
+            ],
+            "basename": "model"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Fixed 30 credits per generation; real credits_consumed from task response.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/generation-image-to-splat"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/generation-image-to-splat"
+      ]
+    }
+  },
+  "taskTypes": {
+    "text_to_model": "text_to_model",
+    "image_to_model": "image_to_model",
+    "multiview_to_model": "multiview_to_model",
+    "image_to_splat": "image_to_splat"
   }
 }
