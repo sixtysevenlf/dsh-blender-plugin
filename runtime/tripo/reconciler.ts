@@ -93,6 +93,54 @@ function isActiveRemoteStatus(status: TripoRemoteStatus | undefined | null): boo
   return status === 'queued' || status === 'running' || status === 'unknown'
 }
 
+function parseTasksListResponse(data: unknown): {
+  tasks: Record<string, unknown>
+  missed: string[]
+} {
+  if (!isRecord(data) || !isRecord(data.tasks)) {
+    throw new TripoModuleError({
+      code: 'tripo_upstream_unavailable',
+      message: 'Tripo tasks.list response is malformed',
+      retryable: true,
+    })
+  }
+  let missed: string[]
+  if (data.missed === null || data.missed === undefined) {
+    missed = []
+  } else if (
+    Array.isArray(data.missed) &&
+    data.missed.every((entry) => typeof entry === 'string')
+  ) {
+    missed = [...data.missed]
+  } else {
+    throw new TripoModuleError({
+      code: 'tripo_upstream_unavailable',
+      message: 'Tripo tasks.list missed is malformed',
+      retryable: true,
+    })
+  }
+  return { tasks: data.tasks, missed }
+}
+
+function groupPollableRecords(pollable: TripoTaskRecord[]): {
+  byRemoteId: Map<string, TripoTaskRecord[]>
+  orderedIds: string[]
+} {
+  const byRemoteId = new Map<string, TripoTaskRecord[]>()
+  const orderedIds: string[] = []
+  for (const record of pollable) {
+    const id = record.remoteTaskId as string
+    const existing = byRemoteId.get(id)
+    if (existing) {
+      existing.push(record)
+    } else {
+      byRemoteId.set(id, [record])
+      orderedIds.push(id)
+    }
+  }
+  return { byRemoteId, orderedIds }
+}
+
 function hasRequiredFiles(capability: string): boolean {
   const cap = getCapabilitySpec(capability)
   return Boolean(cap?.outcome.files.some((file) => file.required))
@@ -148,6 +196,27 @@ function remoteErrorFromRaw(
   }
   if (upstreamCode !== undefined) error.upstreamCode = upstreamCode
   return error
+}
+
+function clearPollingTimeoutError(record: TripoTaskRecord): void {
+  if (
+    record.error &&
+    (record.error.code === 'tripo_task_poll_timeout' ||
+      record.error.code === 'tripo_task_status_unknown')
+  ) {
+    delete record.error
+  }
+}
+
+function applyRemoteProgressFields(next: TripoTaskRecord, raw: Record<string, unknown>): void {
+  if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
+    next.progress = raw.progress
+  }
+  if (typeof raw.credits_consumed === 'number' && Number.isFinite(raw.credits_consumed)) {
+    next.creditsConsumed = raw.credits_consumed
+  }
+  if (typeof raw.cost_amount === 'string') next.costAmount = raw.cost_amount
+  if (typeof raw.currency === 'string') next.currency = raw.currency
 }
 
 function stateSignature(record: TripoTaskRecord): string {
@@ -414,49 +483,52 @@ export class TripoReconciler {
     })
   }
 
-  private async refreshRecord(
+  private async tryRecoverPublishingRefresh(
     record: TripoTaskRecord,
-    explicitReset: boolean,
-  ): Promise<TripoTaskView> {
-    let current = record
-    if (current.publication?.state === 'publishing') {
-      // Local publication recovery shares the same single-flight guard as the
-      // background trigger: concurrent refresh/wait/cycle must never call
-      // requestDownload twice. A stale latch from a prior failed stored-record
-      // write is re-armed only when no recovery is currently in flight.
-      if (!this.beginDownload(current.localRef, true)) {
-        return taskRecordToView((await this.store.read(current.localRef)) ?? current)
+  ): Promise<{ done: true; view: TripoTaskView } | { done: false; record: TripoTaskRecord }> {
+    if (record.publication?.state !== 'publishing') return { done: false, record }
+    // Local publication recovery shares the same single-flight guard as the
+    // background trigger: concurrent refresh/wait/cycle must never call
+    // requestDownload twice. A stale latch from a prior failed stored-record
+    // write is re-armed only when no recovery is currently in flight.
+    if (!this.beginDownload(record.localRef, true)) {
+      return {
+        done: true,
+        view: taskRecordToView((await this.store.read(record.localRef)) ?? record),
       }
-      try {
-        await this.downloadPort.requestDownload(current.localRef)
-      } catch (error) {
-        const latest = await this.store.read(current.localRef)
-        if (latest?.publication?.state === 'stored' && latest.localStatus === 'stored') {
-          return taskRecordToView(latest)
-        }
-        throw error
-      } finally {
-        this.endDownload(current.localRef)
-      }
-      const latest = await this.store.read(current.localRef)
-      if (!latest) return taskRecordToView(current)
-      if (latest.publication?.state === 'stored' || latest.localStatus === 'stored') {
-        return taskRecordToView(latest)
-      }
-      if (latest.localStatus !== 'download_failed') {
-        return taskRecordToView(latest)
-      }
-      current = latest
     }
-    if (!current.remoteTaskId) return taskRecordToView(current)
-    const bundle = await this.getClient()
+    try {
+      await this.downloadPort.requestDownload(record.localRef)
+    } catch (error) {
+      const latest = await this.store.read(record.localRef)
+      if (latest?.publication?.state === 'stored' && latest.localStatus === 'stored') {
+        return { done: true, view: taskRecordToView(latest) }
+      }
+      throw error
+    } finally {
+      this.endDownload(record.localRef)
+    }
+    const latest = await this.store.read(record.localRef)
+    if (!latest) return { done: true, view: taskRecordToView(record) }
+    if (latest.publication?.state === 'stored' || latest.localStatus === 'stored') {
+      return { done: true, view: taskRecordToView(latest) }
+    }
+    if (latest.localStatus !== 'download_failed') {
+      return { done: true, view: taskRecordToView(latest) }
+    }
+    return { done: false, record: latest }
+  }
+
+  private async requestRemoteTask(
+    bundle: TripoSubmitClientBundle,
+    remoteTaskId: string,
+  ): Promise<unknown> {
     const controller = new AbortController()
     this.inflightControllers.add(controller)
-    let raw: unknown
     try {
-      raw = await bundle.client.requestJson<unknown>({
+      return await bundle.client.requestJson<unknown>({
         method: 'GET',
-        path: `/tasks/${encodeURIComponent(current.remoteTaskId)}`,
+        path: `/tasks/${encodeURIComponent(remoteTaskId)}`,
         safetyClass: 'safe-read',
         signal: controller.signal,
       })
@@ -471,6 +543,46 @@ export class TripoReconciler {
     } finally {
       this.inflightControllers.delete(controller)
     }
+  }
+
+  private async resetExplicitPollingWindow(
+    updated: TripoTaskRecord,
+    explicitReset: boolean,
+  ): Promise<TripoTaskRecord> {
+    if (
+      !explicitReset ||
+      (updated.remoteStatus !== 'queued' &&
+        updated.remoteStatus !== 'running' &&
+        updated.remoteStatus !== 'unknown')
+    ) {
+      return updated
+    }
+    const resetMs = this.clock.now()
+    const next: TripoTaskRecord = {
+      ...updated,
+      pollWindowStartedAt: resetMs,
+      updatedAt: isoTime(resetMs),
+    }
+    delete next.pollPausedReason
+    clearPollingTimeoutError(next)
+    if (next.remoteStatus === 'unknown') {
+      this.unknownSince.set(next.localRef, resetMs)
+    } else {
+      this.unknownSince.delete(next.localRef)
+    }
+    return this.persistRecord(next)
+  }
+
+  private async refreshRecord(
+    record: TripoTaskRecord,
+    explicitReset: boolean,
+  ): Promise<TripoTaskView> {
+    const recovery = await this.tryRecoverPublishingRefresh(record)
+    if (recovery.done) return recovery.view
+    const current = recovery.record
+    if (!current.remoteTaskId) return taskRecordToView(current)
+    const bundle = await this.getClient()
+    const raw = await this.requestRemoteTask(bundle, current.remoteTaskId)
     if (!isRecord(raw) || typeof raw.status !== 'string') {
       throw new TripoModuleError({
         code: 'tripo_upstream_unavailable',
@@ -480,36 +592,60 @@ export class TripoReconciler {
       })
     }
     let updated = await this.applyRemoteState(current, raw, bundle.apiKey, true, explicitReset)
-    if (
-      explicitReset &&
-      (updated.remoteStatus === 'queued' ||
-        updated.remoteStatus === 'running' ||
-        updated.remoteStatus === 'unknown')
-    ) {
-      const resetMs = this.clock.now()
-      const next: TripoTaskRecord = {
-        ...updated,
-        pollWindowStartedAt: resetMs,
-        updatedAt: isoTime(resetMs),
-      }
-      delete next.pollPausedReason
-      if (
-        next.error &&
-        (next.error.code === 'tripo_task_poll_timeout' ||
-          next.error.code === 'tripo_task_status_unknown')
-      ) {
-        delete next.error
-      }
-      if (next.remoteStatus === 'unknown') {
-        this.unknownSince.set(next.localRef, resetMs)
-      } else {
-        this.unknownSince.delete(next.localRef)
-      }
-      updated = await this.persistRecord(next)
-    }
+    updated = await this.resetExplicitPollingWindow(updated, explicitReset)
     this.wake()
     const latest = (await this.store.read(current.localRef)) ?? updated
     return taskRecordToView(latest)
+  }
+
+  private applyRemoteStatusTransition(
+    record: TripoTaskRecord,
+    next: TripoTaskRecord,
+    normalized: TripoRemoteStatus,
+    rawStatus: string,
+    raw: Record<string, unknown>,
+    apiKey: string | undefined,
+    now: number,
+    explicitReset: boolean,
+  ): boolean {
+    const rearmDownloadFailed =
+      normalized === 'success' &&
+      explicitReset &&
+      record.localStatus === 'download_failed' &&
+      hasFileOutcome(record.capability)
+    if (normalized === 'success') {
+      delete next.error
+      delete next.pollPausedReason
+      this.unknownSince.delete(record.localRef)
+      if (
+        next.localStatus === null ||
+        next.localStatus === 'pending_download' ||
+        next.localStatus === 'submission_uncertain'
+      ) {
+        if (hasRequiredFiles(record.capability)) {
+          next.localStatus = 'pending_download'
+        }
+      }
+      if (rearmDownloadFailed) next.localStatus = 'pending_download'
+    } else if (normalized === 'failed') {
+      next.error = remoteErrorFromRaw(raw, rawStatus, apiKey)
+      delete next.pollPausedReason
+      this.unknownSince.delete(record.localRef)
+    } else if (normalized === 'cancelled') {
+      delete next.pollPausedReason
+      this.unknownSince.delete(record.localRef)
+      clearPollingTimeoutError(next)
+    } else if (normalized === 'queued' || normalized === 'running') {
+      this.unknownSince.delete(record.localRef)
+      clearPollingTimeoutError(next)
+    } else {
+      // unknown nonterminal
+      clearPollingTimeoutError(next)
+      if (!this.unknownSince.has(record.localRef)) {
+        this.unknownSince.set(record.localRef, now)
+      }
+    }
+    return rearmDownloadFailed
   }
 
   private async applyRemoteState(
@@ -532,73 +668,17 @@ export class TripoReconciler {
     } else {
       delete next.rawRemoteStatus
     }
-    if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
-      next.progress = raw.progress
-    }
-    if (typeof raw.credits_consumed === 'number' && Number.isFinite(raw.credits_consumed)) {
-      next.creditsConsumed = raw.credits_consumed
-    }
-    if (typeof raw.cost_amount === 'string') next.costAmount = raw.cost_amount
-    if (typeof raw.currency === 'string') next.currency = raw.currency
-
-    const rearmDownloadFailed =
-      normalized === 'success' &&
-      explicitReset &&
-      record.localStatus === 'download_failed' &&
-      hasFileOutcome(record.capability)
-    if (normalized === 'success') {
-      delete next.error
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-      if (
-        next.localStatus === null ||
-        next.localStatus === 'pending_download' ||
-        next.localStatus === 'submission_uncertain'
-      ) {
-        if (hasRequiredFiles(record.capability)) {
-          next.localStatus = 'pending_download'
-        }
-      }
-      if (rearmDownloadFailed) {
-        next.localStatus = 'pending_download'
-      }
-    } else if (normalized === 'failed') {
-      next.error = remoteErrorFromRaw(raw, rawStatus, apiKey)
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-    } else if (normalized === 'cancelled') {
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-      if (
-        next.error &&
-        (next.error.code === 'tripo_task_poll_timeout' ||
-          next.error.code === 'tripo_task_status_unknown')
-      ) {
-        delete next.error
-      }
-    } else if (normalized === 'queued' || normalized === 'running') {
-      this.unknownSince.delete(record.localRef)
-      if (
-        next.error &&
-        (next.error.code === 'tripo_task_poll_timeout' ||
-          next.error.code === 'tripo_task_status_unknown')
-      ) {
-        delete next.error
-      }
-    } else {
-      // unknown nonterminal
-      if (
-        next.error &&
-        (next.error.code === 'tripo_task_poll_timeout' ||
-          next.error.code === 'tripo_task_status_unknown')
-      ) {
-        delete next.error
-      }
-      if (!this.unknownSince.has(record.localRef)) {
-        this.unknownSince.set(record.localRef, now)
-      }
-    }
-
+    applyRemoteProgressFields(next, raw)
+    const rearmDownloadFailed = this.applyRemoteStatusTransition(
+      record,
+      next,
+      normalized,
+      rawStatus,
+      raw,
+      apiKey,
+      now,
+      explicitReset,
+    )
     const persisted = await this.persistRecord(next)
     if (triggerDownload && normalized === 'success' && hasFileOutcome(record.capability)) {
       if (rearmDownloadFailed && !this.downloadInFlight.has(record.localRef)) {
@@ -752,6 +832,176 @@ export class TripoReconciler {
     }
   }
 
+  private async pauseCycleRecord(
+    record: TripoTaskRecord,
+    reason: 'active_timeout' | 'unknown_timeout',
+    elapsed: number,
+  ): Promise<boolean> {
+    try {
+      await this.pauseRecord(record, reason, elapsed)
+      return false
+    } catch {
+      return true
+    }
+  }
+
+  private async classifyCycleRecord(
+    record: TripoTaskRecord,
+    now: number,
+  ): Promise<{ pollable: TripoTaskRecord | null; pendingSuccess: boolean; hadError: boolean }> {
+    if (!record.remoteTaskId) return { pollable: null, pendingSuccess: false, hadError: false }
+    if (
+      !record.pollPausedReason &&
+      isActiveRemoteStatus(record.remoteStatus) &&
+      (record.remoteStatus === 'queued' || record.remoteStatus === 'running')
+    ) {
+      if (record.pollWindowStartedAt === undefined) {
+        const seeded: TripoTaskRecord = {
+          ...record,
+          pollWindowStartedAt: now,
+          updatedAt: isoTime(now),
+        }
+        const written = await this.persistRecord(seeded).catch(() => record)
+        return { pollable: written, pendingSuccess: false, hadError: false }
+      }
+      const elapsed = now - record.pollWindowStartedAt
+      if (elapsed >= this.activePollTimeoutMs) {
+        return {
+          pollable: null,
+          pendingSuccess: false,
+          hadError: await this.pauseCycleRecord(record, 'active_timeout', elapsed),
+        }
+      }
+      return { pollable: record, pendingSuccess: false, hadError: false }
+    }
+    if (!record.pollPausedReason && isActiveRemoteStatus(record.remoteStatus)) {
+      let since = this.unknownSince.get(record.localRef)
+      if (since === undefined) {
+        since = now
+        this.unknownSince.set(record.localRef, since)
+      }
+      const elapsed = now - since
+      if (elapsed >= this.unknownTimeoutMs) {
+        return {
+          pollable: null,
+          pendingSuccess: false,
+          hadError: await this.pauseCycleRecord(record, 'unknown_timeout', elapsed),
+        }
+      }
+      return { pollable: record, pendingSuccess: false, hadError: false }
+    }
+    if (
+      record.remoteStatus === 'success' &&
+      hasFileOutcome(record.capability) &&
+      !this.downloadRequested.has(record.localRef)
+    ) {
+      return { pollable: null, pendingSuccess: true, hadError: false }
+    }
+    return { pollable: null, pendingSuccess: false, hadError: false }
+  }
+
+  private async collectCycleCandidates(
+    records: TripoTaskRecord[],
+    now: number,
+  ): Promise<{
+    pollable: TripoTaskRecord[]
+    pendingSuccess: TripoTaskRecord[]
+    hadError: boolean
+  }> {
+    const pollable: TripoTaskRecord[] = []
+    const pendingSuccess: TripoTaskRecord[] = []
+    let hadError = false
+    for (const record of records) {
+      const item = await this.classifyCycleRecord(record, now)
+      if (item.hadError) hadError = true
+      if (item.pollable) pollable.push(item.pollable)
+      if (item.pendingSuccess) pendingSuccess.push(record)
+    }
+    return { pollable, pendingSuccess, hadError }
+  }
+
+  private async pollTasksBatch(
+    bundle: TripoSubmitClientBundle,
+    chunk: string[],
+    byRemoteId: Map<string, TripoTaskRecord[]>,
+    controller: AbortController,
+  ): Promise<{ hadError: boolean; hasRemainingActive: boolean; failed: boolean }> {
+    try {
+      const data = await bundle.client.requestJson<unknown>({
+        method: 'POST',
+        path: '/tasks/list',
+        body: { task_ids: chunk },
+        safetyClass: 'safe-read',
+        signal: controller.signal,
+      })
+      const parsed = parseTasksListResponse(data)
+      const foundIds = new Set<string>()
+      let hadError = false
+      let hasRemainingActive = false
+      for (const [id, raw] of Object.entries(parsed.tasks)) {
+        const targets = byRemoteId.get(id)
+        if (!targets) continue
+        foundIds.add(id)
+        if (!isRecord(raw)) {
+          hadError = true
+          continue
+        }
+        for (const target of targets) {
+          const updated = await this.applyRemoteState(target, raw, bundle.apiKey, true).catch(
+            () => {
+              hadError = true
+              return target
+            },
+          )
+          if (isActiveRemoteStatus(updated.remoteStatus) && !updated.pollPausedReason) {
+            hasRemainingActive = true
+          }
+        }
+      }
+      for (const id of chunk) {
+        if (foundIds.has(id)) continue
+        // missed or absent: preserve local waiting/uncertain state.
+        if (parsed.missed.includes(id) || !foundIds.has(id)) {
+          const targets = byRemoteId.get(id) ?? []
+          if (targets.some((target) => !target.pollPausedReason)) {
+            hasRemainingActive = true
+          }
+        }
+      }
+      return { hadError, hasRemainingActive, failed: false }
+    } catch {
+      return { hadError: true, hasRemainingActive: true, failed: true }
+    }
+  }
+
+  private async pollActiveRecords(
+    pollable: TripoTaskRecord[],
+    controller: AbortController,
+  ): Promise<{ hadError: boolean; hasRemainingActive: boolean }> {
+    const { byRemoteId, orderedIds } = groupPollableRecords(pollable)
+    let bundle: TripoSubmitClientBundle
+    try {
+      bundle = await this.getClient()
+    } catch {
+      return { hadError: true, hasRemainingActive: true }
+    }
+    let hadError = false
+    let hasRemainingActive = false
+    for (
+      let offset = 0;
+      offset < orderedIds.length;
+      offset += TRIPO_RECONCILER_DEFAULTS.batchSize
+    ) {
+      if (this.disposed || controller.signal.aborted) break
+      const chunk = orderedIds.slice(offset, offset + TRIPO_RECONCILER_DEFAULTS.batchSize)
+      const result = await this.pollTasksBatch(bundle, chunk, byRemoteId, controller)
+      if (result.hadError) hadError = true
+      if (result.hasRemainingActive) hasRemainingActive = true
+      if (result.failed) break
+    }
+    return { hadError, hasRemainingActive }
+  }
+
   private async reconcileCycle(): Promise<void> {
     const controller = new AbortController()
     this.inflightControllers.add(controller)
@@ -765,166 +1015,17 @@ export class TripoReconciler {
         hadError = true
       }
       const now = this.clock.now()
-      const pollable: TripoTaskRecord[] = []
-      const pendingSuccess: TripoTaskRecord[] = []
-      for (const record of records) {
-        if (!record.remoteTaskId) continue
-        if (
-          !record.pollPausedReason &&
-          isActiveRemoteStatus(record.remoteStatus) &&
-          (record.remoteStatus === 'queued' || record.remoteStatus === 'running')
-        ) {
-          if (record.pollWindowStartedAt === undefined) {
-            const seeded: TripoTaskRecord = {
-              ...record,
-              pollWindowStartedAt: now,
-              updatedAt: isoTime(now),
-            }
-            const written = await this.persistRecord(seeded).catch(() => record)
-            pollable.push(written)
-            continue
-          }
-          const elapsed = now - record.pollWindowStartedAt
-          if (elapsed >= this.activePollTimeoutMs) {
-            await this.pauseRecord(record, 'active_timeout', elapsed).catch(() => {
-              hadError = true
-            })
-            continue
-          }
-          pollable.push(record)
-          continue
-        }
-        if (!record.pollPausedReason && isActiveRemoteStatus(record.remoteStatus)) {
-          let since = this.unknownSince.get(record.localRef)
-          if (since === undefined) {
-            since = now
-            this.unknownSince.set(record.localRef, since)
-          }
-          const elapsed = now - since
-          if (elapsed >= this.unknownTimeoutMs) {
-            await this.pauseRecord(record, 'unknown_timeout', elapsed).catch(() => {
-              hadError = true
-            })
-            continue
-          }
-          pollable.push(record)
-          continue
-        }
-        if (
-          record.remoteStatus === 'success' &&
-          hasFileOutcome(record.capability) &&
-          !this.downloadRequested.has(record.localRef)
-        ) {
-          pendingSuccess.push(record)
-        }
-      }
-
+      const candidates = await this.collectCycleCandidates(records, now)
+      if (candidates.hadError) hadError = true
       // Trigger already-known success downloads without waiting for a query.
-      for (const record of pendingSuccess) {
+      for (const record of candidates.pendingSuccess) {
         await this.triggerDownload(record)
       }
-
-      if (pollable.length > 0 && !this.disposed) {
-        const byRemoteId = new Map<string, TripoTaskRecord[]>()
-        const orderedIds: string[] = []
-        for (const record of pollable) {
-          const id = record.remoteTaskId as string
-          const existing = byRemoteId.get(id)
-          if (existing) {
-            existing.push(record)
-          } else {
-            byRemoteId.set(id, [record])
-            orderedIds.push(id)
-          }
-        }
-        let bundle: TripoSubmitClientBundle | null = null
-        try {
-          bundle = await this.getClient()
-        } catch {
-          hadError = true
-          hasRemainingActive = true
-        }
-        if (bundle) {
-          for (
-            let offset = 0;
-            offset < orderedIds.length;
-            offset += TRIPO_RECONCILER_DEFAULTS.batchSize
-          ) {
-            if (this.disposed || controller.signal.aborted) break
-            const chunk = orderedIds.slice(offset, offset + TRIPO_RECONCILER_DEFAULTS.batchSize)
-            try {
-              const data = await bundle.client.requestJson<unknown>({
-                method: 'POST',
-                path: '/tasks/list',
-                body: { task_ids: chunk },
-                safetyClass: 'safe-read',
-                signal: controller.signal,
-              })
-              if (!isRecord(data) || !isRecord(data.tasks)) {
-                throw new TripoModuleError({
-                  code: 'tripo_upstream_unavailable',
-                  message: 'Tripo tasks.list response is malformed',
-                  retryable: true,
-                })
-              }
-              let missed: string[] = []
-              if (data.missed === null || data.missed === undefined) {
-                missed = []
-              } else if (
-                Array.isArray(data.missed) &&
-                data.missed.every((entry) => typeof entry === 'string')
-              ) {
-                missed = [...data.missed]
-              } else {
-                throw new TripoModuleError({
-                  code: 'tripo_upstream_unavailable',
-                  message: 'Tripo tasks.list missed is malformed',
-                  retryable: true,
-                })
-              }
-              const foundIds = new Set<string>()
-              for (const [id, raw] of Object.entries(data.tasks)) {
-                const targets = byRemoteId.get(id)
-                if (!targets) continue
-                foundIds.add(id)
-                if (!isRecord(raw)) {
-                  hadError = true
-                  continue
-                }
-                for (const target of targets) {
-                  const updated = await this.applyRemoteState(
-                    target,
-                    raw,
-                    bundle.apiKey,
-                    true,
-                  ).catch(() => {
-                    hadError = true
-                    return target
-                  })
-                  if (isActiveRemoteStatus(updated.remoteStatus) && !updated.pollPausedReason) {
-                    hasRemainingActive = true
-                  }
-                }
-              }
-              for (const id of chunk) {
-                if (foundIds.has(id)) continue
-                // missed or absent: preserve local waiting/uncertain state.
-                if (missed.includes(id) || !foundIds.has(id)) {
-                  const targets = byRemoteId.get(id) ?? []
-                  if (targets.some((target) => !target.pollPausedReason)) {
-                    hasRemainingActive = true
-                  }
-                }
-              }
-            } catch {
-              hadError = true
-              hasRemainingActive = true
-              break
-            }
-          }
-        }
+      if (candidates.pollable.length > 0 && !this.disposed) {
+        const pollResult = await this.pollActiveRecords(candidates.pollable, controller)
+        if (pollResult.hadError) hadError = true
+        if (pollResult.hasRemainingActive) hasRemainingActive = true
       }
-
       if (hadError || hasRemainingActive) {
         this.step = Math.min(this.step + 1, 64)
       } else {
