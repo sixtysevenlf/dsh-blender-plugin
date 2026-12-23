@@ -57,7 +57,7 @@ describe('Tripo mesh manifest', () => {
     expect(TRIPO_MANIFEST.capabilities).toHaveLength(20)
     const taskIds = TRIPO_MANIFEST.operations
       .map((op) => op.taskCapability)
-      .filter((id): id is string => typeof id === 'string')
+      .filter((id) => typeof id === 'string')
     expect(new Set(TRIPO_MANIFEST.capabilities.map((cap) => cap.id))).toEqual(new Set(taskIds))
     expect(oracle.taskTypes.mesh_segmentation).toBe('mesh_segment')
     expect(oracle.taskTypes.mesh_completion).toBe('mesh_complete')
