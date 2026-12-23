@@ -4768,34 +4768,6 @@
             }
           },
           {
-            "id": "size_seedream_v4",
-            "type": "imageSize",
-            "when": {
-              "modelIn": [
-                "seedream_v4"
-              ]
-            },
-            "spec": {
-              "size": {
-                "keywords": [
-                  "2K",
-                  "4K"
-                ],
-                "custom": {
-                  "pixelMin": 3690000,
-                  "pixelMax": 16780000,
-                  "aspectMin": 0.0625,
-                  "aspectMax": 16
-                },
-                "default": "2048x2048"
-              },
-              "outputFormats": [
-                "png",
-                "jpeg"
-              ]
-            }
-          },
-          {
             "id": "size_seedream_v5",
             "type": "imageSize",
             "when": {
