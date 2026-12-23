@@ -136,7 +136,7 @@
 
 ## 5. CI 交付门禁修复（PR #140 首轮失败）
 
-- [ ] 5.1 拆解App/Gateway装配函数，恢复函数预算且不新增allowlist债务
+- [x] 5.1 拆解App/Gateway装配函数，恢复函数预算且不新增allowlist债务
   - Scope: `runtime/app.ts`、`runtime/gateway/build.ts`、`tests/integration/js/gateway-lifecycle.test.ts`、`tests/integration/js/host-gateway-lifecycle.test.ts`、`tests/unit/js/gateway-restart.test.ts`
   - Out: 不改变Gateway/App生命周期、start/dispose幂等、Tripo仅App-owned装配、env-only可用或任何既有服务行为；不改checker/限制/baseline；不把新增长函数登记到allowlist；不改公共导出或模块API
   - Verify: `node scripts/check-function-budget.mjs --json --out temp/test-artifacts/tripo-budget-5.1.json`（最终目标全绿；本提交确认报告不再列出runtime/app.ts::startApp/createApp与runtime/gateway/build.ts::buildGatewayApp）；scope内每个生产函数≤80行，其中startApp必须从123行真实拆分降到≤80；`node node_modules/vitest/vitest.mjs run tests/integration/js/gateway-lifecycle.test.ts tests/integration/js/host-gateway-lifecycle.test.ts tests/unit/js/gateway-restart.test.ts tests/unit/js/tripo/lifecycle.test.ts`退出0；`npm run typecheck`退出0
