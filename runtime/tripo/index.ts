@@ -1,5 +1,12 @@
-// Tripo runtime module surface. Public DTOs and stable errors are re-exported
-// here; internal mutable transport/vault/store/reconciler stay unexported.
+// Tripo runtime module surface. Public DTOs, stable errors and the module
+// factory are re-exported here; internal mutable transport/vault/store/
+// reconciler stay unexported.
+export { createTripoModule } from './module.js'
+export type {
+  TripoModuleOptions,
+  TripoModuleRequestClient,
+  TripoModuleTransportFactory,
+} from './module.js'
 export {
   TRIPO_ERROR_CODES,
   TRIPO_ERROR_RETRYABLE,
