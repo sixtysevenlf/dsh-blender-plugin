@@ -18,6 +18,8 @@ export const REQUIRED_FILES = [
   'lib/client.js',
   'lib/runtime/gateway.js',
   'lib/runtime/catalog/index.js',
+  'lib/runtime/tripo/module.js',
+  'lib/runtime/tripo/os-keyring-vault.js',
   'blender/addon/dsh_blender_bridge.zip',
   'blender/addon/README.md',
   'blender/addon/LICENSE',
@@ -28,13 +30,20 @@ export const REQUIRED_FILES = [
   'vendor/win-hidden-desktop/build.json',
 ]
 
-export const ALLOWED_RUNTIME_DEPENDENCIES = []
+// D4: only the explicitly approved production native dependency may ship.
+export const ALLOWED_RUNTIME_DEPENDENCIES = ['@napi-rs/keyring']
+
+export const REQUIRED_RUNTIME_DEPENDENCIES = {
+  '@napi-rs/keyring': '2.1.3',
+}
 
 export const FIX_HINTS = {
   'lib/index.js': 'run npm run build',
   'lib/client.js': 'run npm run build',
   'lib/runtime/gateway.js': 'run npm run build',
   'lib/runtime/catalog/index.js': 'run npm run build',
+  'lib/runtime/tripo/module.js': 'run npm run build',
+  'lib/runtime/tripo/os-keyring-vault.js': 'run npm run build',
   'blender/addon/dsh_blender_bridge.zip': 'run npm run build:extension',
   'blender/addon/README.md': 'restore the committed addon docs',
   'blender/addon/LICENSE': 'restore the committed addon docs',
@@ -218,10 +227,30 @@ export function checkPackFiles(files, pkg) {
   if (list.some((file) => file.startsWith('runtime/') && /\.(?:ts|mts)$/.test(file))) {
     errors.push('tarball ships runtime TypeScript')
   }
-  const dependencies = Object.keys((pkg && pkg.dependencies) || {})
+  const runtimeDependencies = (pkg && pkg.dependencies) || {}
+  const dependencies = Object.keys(runtimeDependencies)
   for (const dependency of dependencies) {
     if (!ALLOWED_RUNTIME_DEPENDENCIES.includes(dependency)) {
       errors.push('tarball adds runtime dependency: ' + dependency)
+    }
+  }
+  for (const [dependency, expectedVersion] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
+    if (!Object.prototype.hasOwnProperty.call(runtimeDependencies, dependency)) {
+      errors.push(
+        'tarball missing required runtime dependency: ' + dependency + '@' + expectedVersion,
+      )
+      continue
+    }
+    if (runtimeDependencies[dependency] !== expectedVersion) {
+      errors.push(
+        'tarball runtime dependency ' +
+          dependency +
+          ' must be pinned to ' +
+          expectedVersion +
+          ' (found ' +
+          String(runtimeDependencies[dependency]) +
+          ')',
+      )
     }
   }
   return { ok: errors.length === 0, errors }
@@ -247,6 +276,7 @@ export function selfTest() {
       '!lib/surfaces/web/**',
       '!lib/client.next.js',
     ],
+    dependencies: { '@napi-rs/keyring': '2.1.3' },
   }
   const valid = [
     'package.json',
@@ -254,6 +284,8 @@ export function selfTest() {
     'lib/client.js',
     'lib/runtime/gateway.js',
     'lib/runtime/catalog/index.js',
+    'lib/runtime/tripo/module.js',
+    'lib/runtime/tripo/os-keyring-vault.js',
     'blender/addon/dsh_blender_bridge.zip',
     'blender/addon/README.md',
     'blender/addon/LICENSE',
@@ -279,6 +311,24 @@ export function selfTest() {
     false,
   )
   expectCase('excluded client.next', checkPackFiles([...valid, 'lib/client.next.js'], pkg), false)
+  expectCase(
+    'missing required runtime dependency',
+    checkPackFiles(valid, { ...pkg, dependencies: {} }),
+    false,
+  )
+  expectCase(
+    'wrong runtime dependency pin',
+    checkPackFiles(valid, { ...pkg, dependencies: { '@napi-rs/keyring': '2.1.2' } }),
+    false,
+  )
+  expectCase(
+    'unapproved runtime dependency',
+    checkPackFiles(valid, {
+      ...pkg,
+      dependencies: { '@napi-rs/keyring': '2.1.3', 'unapproved-runtime': '1.0.0' },
+    }),
+    false,
+  )
   expectCase('wrong version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.1'), false)
   expectCase('matching version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.2'), true)
   return { ok: failures.length === 0, errors: failures }

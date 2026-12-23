@@ -63,4 +63,32 @@ describe('install smoke tarball diagnosis fixtures', () => {
       expect(text, missing).not.toMatch(/ENOENT/)
     }
   })
+
+  it('requires the pinned approved production runtime dependency', () => {
+    const dir = tempDir()
+    const complete = path.join(dir, 'deps.tgz')
+    writeTarGz(complete, fixtureEntries())
+
+    const missing = diagnoseTarball(complete, { ...pkg, dependencies: {} })
+    expect(missing.ok).toBe(false)
+    expect(missing.errors.join('\n')).toContain(
+      'missing required runtime dependency: @napi-rs/keyring@2.1.3',
+    )
+
+    const wrongPin = diagnoseTarball(complete, {
+      ...pkg,
+      dependencies: { '@napi-rs/keyring': '2.1.2' },
+    })
+    expect(wrongPin.ok).toBe(false)
+    expect(wrongPin.errors.join('\n')).toContain('must be pinned to 2.1.3')
+
+    const unapproved = diagnoseTarball(complete, {
+      ...pkg,
+      dependencies: { '@napi-rs/keyring': '2.1.3', 'unapproved-runtime': '1.0.0' },
+    })
+    expect(unapproved.ok).toBe(false)
+    expect(unapproved.errors.join('\n')).toContain(
+      'tarball adds runtime dependency: unapproved-runtime',
+    )
+  })
 })
