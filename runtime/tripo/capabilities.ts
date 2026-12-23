@@ -213,8 +213,7 @@ const CAPABILITIES = new Map<string, CapabilitySpec>(
 const MODELS = new Map<string, ModelSpec>(MANIFEST.models.map((model) => [model.id, model]))
 const OPERATIONS = MANIFEST.operations
 
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILE_TOKEN = /^file_[A-Za-z0-9._-]{3,}$/
 
 function isRecord(value: unknown): value is JsonObject {
@@ -223,10 +222,50 @@ function isRecord(value: unknown): value is JsonObject {
 
 function cloneJson<T extends TripoJson>(value: T): T {
   if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map((entry) => cloneJson(entry as TripoJson)) as unknown as T
+  if (Array.isArray(value))
+    return value.map((entry) => cloneJson(entry as TripoJson)) as unknown as T
   const out: { [key: string]: TripoJson } = {}
   for (const [key, entry] of Object.entries(value)) out[key] = cloneJson(entry as TripoJson)
   return out as unknown as T
+}
+
+function cloneJsonStrict(value: unknown, field: string, seen: WeakSet<object>): TripoJson {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw invalidRequest(field, `${field} must contain only JSON-serializable values`)
+    }
+    return value
+  }
+  if (Array.isArray(value)) {
+    if (seen.has(value)) {
+      throw invalidRequest(field, `${field} must not contain circular references`)
+    }
+    seen.add(value)
+    const out = value.map((entry) => cloneJsonStrict(entry, field, seen))
+    seen.delete(value)
+    return out
+  }
+  if (typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw invalidRequest(field, `${field} must contain only JSON-serializable values`)
+    }
+    if (seen.has(value)) {
+      throw invalidRequest(field, `${field} must not contain circular references`)
+    }
+    seen.add(value)
+    const out: { [key: string]: TripoJson } = {}
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry === undefined) {
+        throw invalidRequest(field, `${field} must contain only JSON-serializable values`)
+      }
+      out[key] = cloneJsonStrict(entry, field, seen)
+    }
+    seen.delete(value)
+    return out
+  }
+  throw invalidRequest(field, `${field} must contain only JSON-serializable values`)
 }
 
 export function listCapabilities(): readonly CapabilitySpec[] {
@@ -256,13 +295,16 @@ export function getInputFieldSpecs(id: string): Record<string, InputPolicySpec> 
 }
 
 export function normalizeFormat(value: string): string {
-  const cleaned = String(value ?? '').trim().toLowerCase().replace(/^\./, '')
+  const cleaned = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\./, '')
   return MANIFEST.nonTask.files.aliases[cleaned] ?? cleaned
 }
 
-export function formatInfo(normalized: string):
-  | { kind: 'image' | 'model'; multipart: boolean; presign: boolean }
-  | undefined {
+export function formatInfo(
+  normalized: string,
+): { kind: 'image' | 'model'; multipart: boolean; presign: boolean } | undefined {
   return MANIFEST.nonTask.files.formats[normalized]
 }
 
@@ -278,6 +320,102 @@ export function isFileToken(value: unknown): value is string {
   return typeof value === 'string' && FILE_TOKEN.test(value)
 }
 
+function parseIPv4Host(host: string): number[] | null {
+  const parts = host.split('.')
+  if (parts.length !== 4) return null
+  const octets: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null
+    const value = Number(part)
+    if (!Number.isInteger(value) || value < 0 || value > 255) return null
+    octets.push(value)
+  }
+  return octets
+}
+
+function parseIPv6Host(host: string): number[] | null {
+  let address = host.toLowerCase()
+  if (address.startsWith('[') && address.endsWith(']')) address = address.slice(1, -1)
+  if (!address || address.includes('%')) return null
+  if (address.includes('.')) {
+    const lastColon = address.lastIndexOf(':')
+    if (lastColon < 0) return null
+    const tail = parseIPv4Host(address.slice(lastColon + 1))
+    if (!tail) return null
+    address =
+      address.slice(0, lastColon + 1) +
+      ((tail[0] << 8) | tail[1]).toString(16) +
+      ':' +
+      ((tail[2] << 8) | tail[3]).toString(16)
+  }
+  const doubleColon = address.indexOf('::')
+  if (doubleColon !== -1) {
+    if (address.indexOf('::', doubleColon + 2) !== -1) return null
+    const left = address.slice(0, doubleColon)
+    const right = address.slice(doubleColon + 2)
+    const leftParts = left ? left.split(':') : []
+    const rightParts = right ? right.split(':') : []
+    const valid = (part: string): boolean => /^[0-9a-f]{1,4}$/.test(part)
+    if (!leftParts.every(valid) || !rightParts.every(valid)) return null
+    if (leftParts.length + rightParts.length >= 8) return null
+    const zeroCount = 8 - leftParts.length - rightParts.length
+    return [...leftParts, ...Array<string>(zeroCount).fill('0'), ...rightParts].map((part) =>
+      parseInt(part, 16),
+    )
+  }
+  const parts = address.split(':')
+  if (parts.length !== 8 || !parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) return null
+  return parts.map((part) => parseInt(part, 16))
+}
+
+function isNonPublicIPv4(octets: readonly number[]): boolean {
+  const [first, second, third] = octets
+  if (first === 0) return true
+  if (first === 10) return true
+  if (first === 100 && second >= 64 && second <= 127) return true
+  if (first === 127) return true
+  if (first === 169 && second === 254) return true
+  if (first === 172 && second >= 16 && second <= 31) return true
+  if (first === 192 && second === 168) return true
+  if (first === 192 && second === 0 && (third === 0 || third === 2)) return true
+  if (first === 198 && (second === 18 || second === 19)) return true
+  if (first === 198 && second === 51 && third === 100) return true
+  if (first === 203 && second === 0 && third === 113) return true
+  if (first >= 224) return true
+  return false
+}
+
+function isNonPublicIPv6(groups: readonly number[]): boolean {
+  if (groups.length !== 8) return true
+  const allZero = groups.every((group) => group === 0)
+  if (allZero) return true
+  const loopback = groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1
+  if (loopback) return true
+  if ((groups[0] & 0xfe00) === 0xfc00) return true
+  if ((groups[0] & 0xffc0) === 0xfe80) return true
+  if ((groups[0] & 0xffc0) === 0xfec0) return true
+  if ((groups[0] & 0xff00) === 0xff00) return true
+  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true
+  // IPv4-mapped, IPv4-compatible and NAT64 embedded addresses inherit IPv4 rules.
+  const embeddedPrefix = groups.slice(0, 5).every((group) => group === 0)
+  const embeddedIPv4 = (high: number, low: number): boolean =>
+    isNonPublicIPv4([(high >> 8) & 0xff, high & 0xff, (low >> 8) & 0xff, low & 0xff])
+  if (embeddedPrefix && (groups[5] === 0xffff || groups[5] === 0)) {
+    if (groups[5] === 0xffff || groups[6] !== 0 || groups[7] !== 0) {
+      return embeddedIPv4(groups[6], groups[7])
+    }
+  }
+  if (
+    groups[0] === 0x0064 &&
+    groups[1] === 0xff9b &&
+    groups.slice(2, 6).every((group) => group === 0)
+  ) {
+    return embeddedIPv4(groups[6], groups[7])
+  }
+  if (groups[0] === 0x2002) return embeddedIPv4(groups[1], groups[2])
+  return false
+}
+
 export function isPublicHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 4096) return false
   let url: URL
@@ -288,16 +426,20 @@ export function isPublicHttpUrl(value: unknown): value is string {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
   if (url.username || url.password) return false
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  let host = url.hostname.toLowerCase()
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.slice(1, -1)
+  } else {
+    host = host.replace(/\.+$/, '')
+  }
   if (!host) return false
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false
-  if (host === '::1' || host === '0:0:0:0:0:0:0:1' || host === '0.0.0.0') return false
-  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return false
-  if (/^169\.254\./.test(host)) return false
-  const private172 = /^172\.(\d+)\./.exec(host)
-  if (private172 && Number(private172[1]) >= 16 && Number(private172[1]) <= 31) return false
-  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return false
-  if (/^[a-z][a-z0-9+.-]*:/.test(host)) return false
+  if (host.includes(':')) {
+    const groups = parseIPv6Host(host)
+    return groups !== null && !isNonPublicIPv6(groups)
+  }
+  const ipv4 = parseIPv4Host(host)
+  if (ipv4) return !isNonPublicIPv4(ipv4)
   return true
 }
 
@@ -339,7 +481,10 @@ function sniffFormat(header: Buffer, size: number): string | 'text' | 'unknown' 
   if (starts([0x49, 0x49, 0x2a, 0x00]) || starts([0x4d, 0x4d, 0x00, 0x2a])) return 'tiff'
   if (header.subarray(0, 4).toString('ascii') === 'glTF') return 'glb'
   if (starts([0x50, 0x4b, 0x03, 0x04])) return 'zip'
-  const text = header.toString('utf8').replace(/^\uFEFF/, '').trimStart()
+  const text = header
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .trimStart()
   if (text.startsWith('Kaydara FBX Binary') || text.startsWith('FBX')) return 'fbx'
   if (text.startsWith('solid') || text.startsWith('SOLID')) return 'stl'
   if (text.startsWith('ply')) return 'ply'
@@ -433,11 +578,7 @@ export function probeLocalFile(
   if (options.lowercaseExtensionOnly && originalExt !== originalExt.toLowerCase()) {
     throw invalidRequest(field, 'file extension must be lowercase')
   }
-  if (
-    options.rejectExtensions?.some(
-      (ext) => ext.toLowerCase() === rawExt.toLowerCase(),
-    )
-  ) {
+  if (options.rejectExtensions?.some((ext) => ext.toLowerCase() === rawExt.toLowerCase())) {
     throw invalidRequest(field, `file extension ${rawExt.toLowerCase()} is not supported`)
   }
   if (options.allowedExtensions && options.allowedExtensions.length > 0) {
@@ -584,7 +725,11 @@ function validateFieldValue(value: unknown, field: string, spec: FieldSpec): Tri
       }
       return value
     case 'enum':
-      if (typeof value !== 'string' || !Array.isArray(spec.values) || !spec.values.includes(value)) {
+      if (
+        typeof value !== 'string' ||
+        !Array.isArray(spec.values) ||
+        !spec.values.includes(value)
+      ) {
         throw invalidRequest(field, `${field} must be one of ${(spec.values ?? []).join(', ')}`)
       }
       return value
@@ -633,7 +778,7 @@ function validateFieldValue(value: unknown, field: string, spec: FieldSpec): Tri
     }
     case 'object': {
       if (!isRecord(value)) throw invalidRequest(field, `${field} must be an object`)
-      return cloneJson(value as TripoJson)
+      return cloneJsonStrict(value, field, new WeakSet<object>())
     }
     case 'object[]': {
       if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
@@ -699,7 +844,8 @@ function validateImageSize(value: string, field: string, spec: JsonObject): void
   }
   const match = /^(\d+)x(\d+)$/.exec(value)
   if (!match) throw invalidRequest(field, `${field} is not a supported size value`)
-  if (custom === false) throw invalidRequest(field, `${field} only accepts fixed sizes/keywords for this model`)
+  if (custom === false)
+    throw invalidRequest(field, `${field} only accepts fixed sizes/keywords for this model`)
   const width = Number(match[1])
   const height = Number(match[2])
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
@@ -737,6 +883,152 @@ function validateImageSize(value: string, field: string, spec: JsonObject): void
     if (typeof custom.aspectMax === 'number' && ratio > custom.aspectMax) {
       throw invalidRequest(field, `${field} aspect ratio is above the model maximum`)
     }
+  }
+}
+
+function validateTexturePromptImageRef(
+  value: unknown,
+  field: string,
+  fail: (message: string) => never,
+): void {
+  if (!isRecord(value)) fail(`${field} must be an object with url or file_token`)
+  const keys = Object.keys(value)
+  if (keys.length !== 1) fail(`${field} must contain exactly one of url or file_token`)
+  const key = keys[0]
+  if (key === 'url') {
+    if (typeof value.url !== 'string' || !isPublicHttpUrl(value.url)) {
+      fail(`${field}.url must be a public http(s) URL`)
+    }
+    return
+  }
+  if (key === 'file_token') {
+    if (!isFileToken(value.file_token)) fail(`${field}.file_token is not a valid file_token`)
+    return
+  }
+  fail(`${field} must contain exactly one of url or file_token`)
+}
+
+function validateTexturePromptImageView(
+  value: unknown,
+  field: string,
+  fail: (message: string) => never,
+): void {
+  if (typeof value === 'string') {
+    if (!isPublicHttpUrl(value) && !isFileToken(value)) {
+      fail(`${field} must be a public http(s) URL or valid file_token`)
+    }
+    return
+  }
+  if (!isRecord(value)) fail(`${field} must be an image reference`)
+  const keys = Object.keys(value)
+  if (keys.length !== 1) fail(`${field} must contain exactly one image reference`)
+  const key = keys[0]
+  if (key === 'url' || key === 'file_token') {
+    validateTexturePromptImageRef(value, field, fail)
+    return
+  }
+  if (key === 'object') {
+    const object = value.object
+    if (!isRecord(object)) fail(`${field}.object must be an object`)
+    const objectKeys = Object.keys(object)
+    if (objectKeys.length !== 2 || !objectKeys.includes('bucket') || !objectKeys.includes('key')) {
+      fail(`${field}.object must contain exactly bucket and key`)
+    }
+    if (
+      typeof object.bucket !== 'string' ||
+      object.bucket.trim().length === 0 ||
+      typeof object.key !== 'string' ||
+      object.key.trim().length === 0
+    ) {
+      fail(`${field}.object requires non-empty bucket and key strings`)
+    }
+    return
+  }
+  fail(`${field} must be a URL, file_token, {url}, {file_token} or {object}`)
+}
+
+function validateTexturePromptImages(value: unknown, fail: (message: string) => never): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    fail('texture_prompt.images must be a non-empty array')
+  }
+  const items = value as unknown[]
+  const allViewKey = items.every((entry) => isRecord(entry))
+  const allPositional = items.every((entry) => entry === null || typeof entry === 'string')
+  if (!allViewKey && !allPositional) {
+    fail('texture_prompt.images must not mix view-key and positional forms')
+  }
+  if (allViewKey) {
+    if (items.length < 2) {
+      fail('texture_prompt.images must provide at least 2 views')
+    }
+    const allowedViews = new Set(['front', 'left', 'back', 'right'])
+    const seenViews = new Set<string>()
+    for (const [index, entry] of items.entries()) {
+      const record = entry as Record<string, unknown>
+      const keys = Object.keys(record)
+      if (keys.length !== 1 || !allowedViews.has(keys[0])) {
+        fail(
+          'texture_prompt.images view-key entries must each contain exactly one of front, left, back, right',
+        )
+      }
+      const view = keys[0]
+      if (seenViews.has(view)) {
+        fail(`texture_prompt.images contains duplicate ${view} view`)
+      }
+      seenViews.add(view)
+      validateTexturePromptImageView(record[view], `texture_prompt.images[${index}].${view}`, fail)
+    }
+    if (!seenViews.has('front')) {
+      fail('texture_prompt.images view-key form requires a front view')
+    }
+    if (seenViews.size < 2) {
+      fail('texture_prompt.images must provide at least 2 views')
+    }
+    return
+  }
+  if (items.length !== 4) {
+    fail('texture_prompt.images positional form must contain exactly 4 items')
+  }
+  let presentViews = 0
+  for (const [index, entry] of items.entries()) {
+    if (entry === null || entry === '') continue
+    const field = `texture_prompt.images[${index}]`
+    if (typeof entry !== 'string') fail(`${field} must be a string, null or empty string`)
+    if (!isPublicHttpUrl(entry) && !isFileToken(entry)) {
+      fail(`${field} must be a public http(s) URL or valid file_token`)
+    }
+    presentViews += 1
+  }
+  if (items[0] === null || items[0] === '') {
+    fail('texture_prompt.images positional form requires a front view')
+  }
+  if (presentViews < 2) {
+    fail('texture_prompt.images must provide at least 2 views')
+  }
+}
+
+function validateTexturePromptShape(
+  raw: Record<string, unknown>,
+  field: string,
+  fail: (message: string) => never,
+): void {
+  const allowed = new Set(['text', 'image', 'images', 'style_image'])
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) fail(`${field} contains unknown field ${key}`)
+  }
+  if (raw.text !== undefined) {
+    if (typeof raw.text !== 'string' || raw.text.trim().length === 0) {
+      fail(`${field}.text must be a non-empty string`)
+    }
+  }
+  if (raw.image !== undefined) {
+    validateTexturePromptImageRef(raw.image, `${field}.image`, fail)
+  }
+  if (raw.images !== undefined) {
+    validateTexturePromptImages(raw.images, fail)
+  }
+  if (raw.style_image !== undefined) {
+    validateTexturePromptImageRef(raw.style_image, `${field}.style_image`, fail)
   }
 }
 
@@ -782,6 +1074,19 @@ function applyRules(
             if (present[0] !== validator.styleImageOnlyWith) {
               fail('style_image is only allowed with text mode')
             }
+          }
+          const allowExtra = Array.isArray(validator.allowExtra)
+            ? (validator.allowExtra as unknown[]).filter(
+                (key): key is string => typeof key === 'string',
+              )
+            : []
+          for (const key of Object.keys(raw as JsonObject)) {
+            if (!keys.includes(key) && !allowExtra.includes(key)) {
+              fail(`${field} contains unknown field ${key}`)
+            }
+          }
+          if (field === 'texture_prompt') {
+            validateTexturePromptShape(raw as Record<string, unknown>, field, fail)
           }
         }
       }
@@ -843,11 +1148,7 @@ function validateUrlInputFormat(
   if (policy.lowercaseExtensionOnly && rawExt !== rawExt.toLowerCase()) {
     throw invalidRequest(label, 'file extension must be lowercase')
   }
-  if (
-    policy.rejectExtensions?.some(
-      (ext) => ext.toLowerCase() === extWithDot,
-    )
-  ) {
+  if (policy.rejectExtensions?.some((ext) => ext.toLowerCase() === extWithDot)) {
     throw invalidRequest(label, `file extension ${extWithDot} is not supported`)
   }
   if (
@@ -858,8 +1159,7 @@ function validateUrlInputFormat(
     throw invalidRequest(label, `file extension ${extWithDot} is not supported`)
   }
   const segType = typeof params.seg_type === 'string' ? params.seg_type : undefined
-  const formats =
-    (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
+  const formats = (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
   if (formats && formats.length > 0) {
     const normalized = normalizeFormat(rawExt)
     if (!formats.includes(normalized)) {
@@ -882,14 +1182,7 @@ function validateInputItem(
   const label = arrayIndex === undefined ? field : `${field}[${arrayIndex}]`
   if (!isRecord(raw)) throw invalidRequest(label, `${label} must be an input object`)
   const kind = raw.kind
-  const allowedKinds = new Set([
-    'text',
-    'url',
-    'file',
-    'file_token',
-    'task_id',
-    'session_id',
-  ])
+  const allowedKinds = new Set(['text', 'url', 'file', 'file_token', 'task_id', 'session_id'])
   if (typeof kind !== 'string' || !allowedKinds.has(kind)) {
     throw invalidRequest(label, `${label}.kind is not a supported input kind`)
   }
@@ -902,14 +1195,9 @@ function validateInputItem(
       throw invalidRequest(label, `${label}.path must be a string`)
     }
     const segType = typeof params.seg_type === 'string' ? params.seg_type : undefined
-    const formats =
-      (segType && policy.formatsBySegType?.[segType]) ||
-      policy.formats ||
-      undefined
+    const formats = (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
     const maxBytes =
-      (segType && policy.maxBytesBySegType?.[segType]) ||
-      policy.maxBytes ||
-      undefined
+      (segType && policy.maxBytesBySegType?.[segType]) || policy.maxBytes || undefined
     const localFile = probeLocalFile(filePath, workspaceDir, {
       field: label,
       formats,
@@ -1013,7 +1301,11 @@ function resolveOutputBaseDir(workspaceReal: string, outputDir?: string): string
 }
 
 export function requireWorkspace(context: TripoCallContext): string {
-  if (!isRecord(context) || typeof context.workspaceDir !== 'string' || !context.workspaceDir.trim()) {
+  if (
+    !isRecord(context) ||
+    typeof context.workspaceDir !== 'string' ||
+    !context.workspaceDir.trim()
+  ) {
     throw invalidRequest('context.workspaceDir', 'context.workspaceDir is required')
   }
   let real: string
@@ -1216,7 +1508,10 @@ function summarizeInput(input: ValidatedInput, label: string): string {
   }
 }
 
-export function prepareRequest(request: TripoRequest, context: TripoCallContext): TripoPreparedView {
+export function prepareRequest(
+  request: TripoRequest,
+  context: TripoCallContext,
+): TripoPreparedView {
   const validated = validateTripoRequest(request, context)
   const cap = CAPABILITIES.get(validated.capability) as CapabilitySpec
   const summaries: TripoPreparedView['inputs'] = []
@@ -1316,12 +1611,13 @@ export function buildCatalogView(query?: {
     models = models.filter((model) => model.id === modelId)
     capabilities = capabilities.filter((cap) => {
       const spec = MANIFEST.capabilities.find((entry) => entry.id === cap.id)
-      return spec?.models.includes(modelId) || (modelId === 'default' && spec?.models.includes('default'))
+      return (
+        spec?.models.includes(modelId) ||
+        (modelId === 'default' && spec?.models.includes('default'))
+      )
     })
     const capIds = new Set(capabilities.map((cap) => cap.id))
-    operations = operations.filter(
-      (op) => !op.taskCapability || capIds.has(op.taskCapability),
-    )
+    operations = operations.filter((op) => !op.taskCapability || capIds.has(op.taskCapability))
   }
   return {
     docsAsOf: TRIPO_DOCS_AS_OF,

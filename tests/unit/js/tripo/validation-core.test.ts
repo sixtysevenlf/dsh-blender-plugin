@@ -77,11 +77,7 @@ function captureError(fn: () => unknown): TripoModuleError {
   throw new Error('expected TripoModuleError')
 }
 
-function expectError(
-  fn: () => unknown,
-  code: string,
-  field: string,
-): TripoModuleError {
+function expectError(fn: () => unknown, code: string, field: string): TripoModuleError {
   const error = captureError(fn)
   expect(error.code).toBe(code)
   expect(error.retryable).toBe(EXPECTED_RETRYABLE[code as keyof typeof EXPECTED_RETRYABLE])
@@ -125,7 +121,12 @@ describe('Tripo stable error catalogue', () => {
       message: `upstream failed Authorization: Bearer abc.def key=${secretKey} token=secret-value`,
       requestId: 'req_123',
       upstreamCode: 2015,
-      details: { field: 'model', bearer: 'Bearer xyz', authorization: 'Bearer zzz', apiKey: secretKey },
+      details: {
+        field: 'model',
+        bearer: 'Bearer xyz',
+        authorization: 'Bearer zzz',
+        apiKey: secretKey,
+      },
       secrets: ['secret-value'],
     })
     expect(error).toBeInstanceOf(Error)
@@ -171,7 +172,11 @@ describe('Tripo declarative validation core', () => {
     expectError(
       () =>
         validateTripoRequest(
-          { capability: 'text_to_model', model: 'made-up', inputs: { prompt: { kind: 'text', value: 'cat' } } },
+          {
+            capability: 'text_to_model',
+            model: 'made-up',
+            inputs: { prompt: { kind: 'text', value: 'cat' } },
+          },
           context,
         ),
       'tripo_model_unsupported',
@@ -199,7 +204,11 @@ describe('Tripo declarative validation core', () => {
     expectError(
       () =>
         validateTripoRequest(
-          { capability: 'mesh_uv', model: 'v3.5-20261108', inputs: { input: { kind: 'file_token', value: 'file_abc123' } } },
+          {
+            capability: 'mesh_uv',
+            model: 'v3.5-20261108',
+            inputs: { input: { kind: 'file_token', value: 'file_abc123' } },
+          },
           context,
         ),
       'tripo_model_unsupported',
@@ -358,7 +367,10 @@ describe('Tripo declarative validation core', () => {
       'tripo_invalid_request',
       'texture',
     )
-    expect(partsError.details).toMatchObject({ field: 'texture', ruleId: 'generate_parts_requires_texture_false' })
+    expect(partsError.details).toMatchObject({
+      field: 'texture',
+      ruleId: 'generate_parts_requires_texture_false',
+    })
     // conditional required (input/output source): image source missing, prompt missing
     expectError(
       () =>
@@ -421,13 +433,15 @@ describe('Tripo declarative validation core', () => {
         capability: 'texture_model',
         model: 'v3.5-20260815',
         inputs: { input: { kind: 'file_token', value: 'file_abc123' } },
-        params: { texture_prompt: { text: 'leather', style_image: { kind: 'url', value: 'https://example.com/a.png' } } },
+        params: {
+          texture_prompt: { text: 'leather', style_image: { url: 'https://example.com/a.png' } },
+        },
       },
       context,
     )
     expect(validTexture.params.texture_prompt).toEqual({
       text: 'leather',
-      style_image: { kind: 'url', value: 'https://example.com/a.png' },
+      style_image: { url: 'https://example.com/a.png' },
     })
     expectError(
       () =>
@@ -435,7 +449,9 @@ describe('Tripo declarative validation core', () => {
           {
             capability: 'texture_model',
             inputs: { input: { kind: 'file_token', value: 'file_abc123' } },
-            params: { texture_prompt: { text: 'leather', image: { kind: 'url', value: 'https://example.com/a.png' } } },
+            params: {
+              texture_prompt: { text: 'leather', image: { url: 'https://example.com/a.png' } },
+            },
           },
           context,
         ),
@@ -450,8 +466,8 @@ describe('Tripo declarative validation core', () => {
             inputs: { input: { kind: 'file_token', value: 'file_abc123' } },
             params: {
               texture_prompt: {
-                image: { kind: 'url', value: 'https://example.com/a.png' },
-                style_image: { kind: 'url', value: 'https://example.com/b.png' },
+                image: { url: 'https://example.com/a.png' },
+                style_image: { url: 'https://example.com/b.png' },
               },
             },
           },
@@ -478,11 +494,18 @@ describe('Tripo declarative validation core', () => {
       context,
     )
     expect(variant.model).toBe('banana')
-    expect(variant.params).toEqual({ prompt: 'make it blue', size: '1024x1024', output_format: 'png' })
+    expect(variant.params).toEqual({
+      prompt: 'make it blue',
+      size: '1024x1024',
+      output_format: 'png',
+    })
     expect(Array.isArray(variant.inputs.inputs)).toBe(true)
     const arrayItems = variant.inputs.inputs as unknown as Array<Record<string, unknown>>
     expect(arrayItems).toHaveLength(2)
-    expect(arrayItems[0]).toMatchObject({ kind: 'file', localFile: { format: 'png', kind: 'image' } })
+    expect(arrayItems[0]).toMatchObject({
+      kind: 'file',
+      localFile: { format: 'png', kind: 'image' },
+    })
     expect(arrayItems[1]).toMatchObject({ kind: 'url', value: 'https://example.com/two.png' })
 
     // image source exactly one
@@ -679,7 +702,12 @@ describe('Tripo declarative validation core', () => {
           {
             capability: 'text_to_model',
             model: 'v3.5-20261108',
-            inputs: { prompt: [{ kind: 'text', value: 'x' }, { kind: 'text', value: 'y' }] },
+            inputs: {
+              prompt: [
+                { kind: 'text', value: 'x' },
+                { kind: 'text', value: 'y' },
+              ],
+            },
           },
           context,
         ),
@@ -923,6 +951,191 @@ describe('Tripo declarative validation core', () => {
     expect(filtered.operations.length).toBeGreaterThan(0)
     const byGroup = buildCatalogView({ group: 'mesh' })
     expect(byGroup.capabilities).toHaveLength(6)
-    expect(byGroup.capabilities.every((cap) => TRIPO_MANIFEST.capabilities.some((c) => c.id === cap.id))).toBe(true)
+    expect(
+      byGroup.capabilities.every((cap) => TRIPO_MANIFEST.capabilities.some((c) => c.id === cap.id)),
+    ).toBe(true)
+  })
+})
+
+describe('Tripo strict public URL and texture_prompt validation', () => {
+  function textureRequest(prompt: unknown): TripoRequest {
+    return {
+      capability: 'texture_model',
+      model: 'v3.5-20260815',
+      inputs: { input: { kind: 'file_token', value: 'file_ref001' } },
+      params: { texture_prompt: prompt as never },
+    }
+  }
+
+  function urlRequest(value: string): TripoRequest {
+    return {
+      capability: 'image_to_model',
+      model: 'v3.5-20261108',
+      inputs: { input: { kind: 'url', value } },
+      params: {},
+    }
+  }
+
+  function expectInvalidPrompt(prompt: unknown): TripoModuleError {
+    const error = captureError(() => validateTripoRequest(textureRequest(prompt), context))
+    expect(error.code).toBe('tripo_invalid_request')
+    expect(error.retryable).toBe(false)
+    expect(error.details).toMatchObject({ field: 'texture_prompt' })
+    return error
+  }
+
+  it('accepts official texture_prompt shapes and keeps sendable shapes unchanged', () => {
+    const prompts = [
+      { text: 'leather' },
+      { text: 'leather', style_image: { url: 'https://example.com/style.png' } },
+      { text: 'leather', style_image: { file_token: 'file_style1' } },
+      { image: { url: 'https://example.com/a.png' } },
+      { image: { file_token: 'file_ref001' } },
+      { images: [{ front: 'https://example.com/f.png' }, { left: 'file_left1' }] },
+      {
+        images: [
+          { front: { url: 'https://example.com/f.png' } },
+          { back: { file_token: 'file_ref002' } },
+        ],
+      },
+      {
+        images: [
+          { front: { object: { bucket: 'my-bucket', key: 'front.png' } } },
+          { right: { url: 'https://example.com/r.png' } },
+        ],
+      },
+      { images: ['https://example.com/f.png', 'file_left1', null, ''] },
+      { images: ['file_front1', '', 'file_back1', null] },
+    ]
+    for (const prompt of prompts) {
+      const validated = validateTripoRequest(textureRequest(prompt), context)
+      expect(validated.params.texture_prompt).toEqual(prompt)
+    }
+    const prepared = prepareRequest(textureRequest(prompts[1]), context)
+    expect(prepared.capability).toBe('texture_model')
+  })
+
+  it('rejects malformed texture_prompt types, mutual exclusion, unknown fields and non-JSON values', () => {
+    const invalid: unknown[] = [
+      { text: 123 },
+      { image: 42 },
+      { text: 'leather', style_image: 42 },
+      { text: 'leather', image: { url: 'https://example.com/a.png' } },
+      {
+        text: 'leather',
+        images: [{ front: 'https://example.com/f.png' }, { left: 'https://example.com/l.png' }],
+      },
+      {
+        image: { url: 'https://example.com/a.png' },
+        images: [{ front: 'https://example.com/f.png' }, { left: 'https://example.com/l.png' }],
+      },
+      { style_image: { url: 'https://example.com/style.png' } },
+      {
+        image: { url: 'https://example.com/a.png' },
+        style_image: { url: 'https://example.com/style.png' },
+      },
+      { text: 'leather', unknown: true },
+      { text: 'leather', style_image: { kind: 'url', value: 'https://example.com/a.png' } },
+      { image: { kind: 'url', value: 'https://example.com/a.png' } },
+      { image: { url: 'http://127.0.0.1/a.png' } },
+      { text: 'leather', style_image: { file_token: 'bad-token' } },
+      { image: {} },
+      { image: { url: 'https://example.com/a.png', file_token: 'file_a1' } },
+      { image: { url: 'https://example.com/a.png', extra: 1 } },
+      { text: '' },
+      { images: [] },
+      { images: [{ front: 'https://example.com/f.png' }] },
+      { images: [{ left: 'https://example.com/l.png' }] },
+      { images: [{ front: 'https://example.com/f.png' }, { front: 'https://example.com/f2.png' }] },
+      { images: [{ front: 'https://example.com/f.png' }, { top: 'https://example.com/t.png' }] },
+      {
+        images: [
+          { front: 'https://example.com/f.png', left: 'https://example.com/l.png' },
+          { back: 'https://example.com/b.png' },
+        ],
+      },
+      { images: [{ front: 'https://example.com/f.png' }, 'https://example.com/l.png'] },
+      { images: ['https://example.com/f.png', 'https://example.com/l.png'] },
+      { images: ['https://example.com/f.png', 'https://example.com/l.png', null, null, null] },
+      { images: [null, 'https://example.com/l.png', null, null] },
+      { images: ['https://example.com/f.png', null, null, null] },
+      { images: ['https://example.com/f.png', 123, null, null] },
+      {
+        images: [
+          { front: 'http://[::ffff:127.0.0.1]/f.png' },
+          { left: 'https://example.com/l.png' },
+        ],
+      },
+      {
+        images: [
+          { front: { url: 'http://localhost./f.png' } },
+          { left: 'https://example.com/l.png' },
+        ],
+      },
+      { images: [{ front: '', left: 'https://example.com/l.png' }] },
+    ]
+    for (const prompt of invalid) expectInvalidPrompt(prompt)
+
+    const cyclic: Record<string, unknown> = { text: 'leather' }
+    cyclic.self = cyclic
+    const nonJson: unknown[] = [
+      cyclic,
+      { text: () => 'leather' },
+      { text: undefined },
+      { text: BigInt(1) },
+      { text: new Date() },
+      { text: Number.NaN },
+    ]
+    for (const prompt of nonJson) expectInvalidPrompt(prompt)
+    expectError(
+      () => prepareRequest(textureRequest(cyclic), context),
+      'tripo_invalid_request',
+      'texture_prompt',
+    )
+  })
+
+  it('rejects loopback, private, link-local and encoded non-public URLs for inbound url inputs', () => {
+    const blocked = [
+      'http://localhost/x',
+      'http://localhost./x',
+      'http://LOCALHOST./x',
+      'http://foo.localhost/x',
+      'http://127.0.0.1/x',
+      'http://127.1/x',
+      'http://0177.0.0.1/x',
+      'http://2130706433/x',
+      'http://[::1]/x',
+      'http://[::]/x',
+      'http://[::ffff:127.0.0.1]/x',
+      'http://[::ffff:7f00:1]/x',
+      'http://[::ffff:10.0.0.1]/x',
+      'http://10.0.0.1/x',
+      'http://172.16.0.1/x',
+      'http://192.168.1.1/x',
+      'http://169.254.1.1/x',
+      'http://0.0.0.0/x',
+      'http://[fe80::1]/x',
+      'http://[fc00::1]/x',
+      'http://[fd12::1]/x',
+      'http://[::ffff:192.168.1.1]/x',
+    ]
+    for (const url of blocked) {
+      const error = captureError(() => validateTripoRequest(urlRequest(url), context))
+      expect(error.code).toBe('tripo_invalid_request')
+      expect(error.details).toMatchObject({ field: 'input' })
+      expect(() => prepareRequest(urlRequest(url), context)).toThrowError(
+        expect.objectContaining({ code: 'tripo_invalid_request' }) as Error,
+      )
+    }
+    const allowed = [
+      'https://example.com/a.png',
+      'https://sub.example.com/a.png',
+      'https://8.8.8.8/a.png',
+      'https://[2606:4700:4700::1111]/a.png',
+    ]
+    for (const url of allowed) {
+      const validated = validateTripoRequest(urlRequest(url), context)
+      expect(validated.inputs.input).toMatchObject({ kind: 'url', value: url })
+    }
   })
 })
