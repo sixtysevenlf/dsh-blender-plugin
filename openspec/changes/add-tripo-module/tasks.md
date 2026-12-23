@@ -156,7 +156,7 @@
   - Scope: `runtime/tripo/module.ts`、`runtime/tripo/tasks.ts`、`tests/unit/js/tripo/module-read.test.ts`、`tests/unit/js/tripo/tasks.test.ts`、`tests/unit/js/tripo/lifecycle.test.ts`、`tests/unit/js/tripo/files.test.ts`
   - Out: 不改变TripoModule公共方法/DTO/错误码、catalog/prepare纯本地、submit唯一写入口/不确定状态/过期恢复/重试预算/预算计数或App装配；不改checker/allowlist；每个生产函数（含闭包/匿名）≤80行
   - Verify: createTripoModule(247)、submitTripoTask(292)均真实拆为≤80；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/module-read.test.ts tests/unit/js/tripo/tasks.test.ts tests/unit/js/tripo/lifecycle.test.ts tests/unit/js/tripo/files.test.ts`退出0；`node node_modules/vitest/vitest.mjs run tests/unit/js/tripo`全23文件不回归
-- [ ] 5.6 同步增长后的真实生成物计数与规范文档行定位测试，不削弱断言
+- [x] 5.6 同步增长后的真实生成物计数与规范文档行定位测试，不削弱断言
   - Scope: `tests/unit/js/contracts-generated.test.ts`、`tests/integration/js/contract/release-consistency.test.ts`
   - Out: 不改生成器/生成物、release检查逻辑或有效版本；不放宽hash/header/活跃文档检测断言；只登记新增合法`runtime/tripo/capabilities.generated.ts`使生成产物22→23，并把因真实新增Tripo架构文档而位移的R4规范addon行号更新为当前真实值（如docs/architecture.md:416），确保其余R4坐标仍指向唯一2.1.1行
   - Verify: `node scripts/gen.mjs --check`退出0；`node node_modules/vitest/vitest.mjs run tests/unit/js/contracts-generated.test.ts tests/integration/js/contract/release-consistency.test.ts`退出0（包括每个真实active-doc addon行漂移2.1.0仍能失败）
