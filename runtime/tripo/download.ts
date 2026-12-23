@@ -21,7 +21,7 @@ import type {
 import { TripoModuleError } from './errors.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import type { TripoDownloadPort } from './reconciler.js'
-import type { TripoJson } from './types.js'
+import type { TripoArtifact, TripoJson } from './types.js'
 
 export interface TripoDownloaderOptions {
   store: TripoTaskStore
@@ -276,6 +276,7 @@ function cleanupStagingDir(record: TripoTaskRecord): void {
   if (!isContainedDirectory(record.outputDir, record.stagingDir)) return
   try {
     fs.rmSync(record.stagingDir, { recursive: true, force: true })
+    fs.rmdirSync(path.dirname(record.stagingDir))
   } catch {
     // Retry will replace staging files.
   }
@@ -300,9 +301,35 @@ async function prepareStagingDir(record: TripoTaskRecord): Promise<void> {
   }
 }
 
+function downloadAbortError(): Error {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(downloadAbortError())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(downloadAbortError())
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
 async function streamResponseToFile(
   response: Response,
   filePath: string,
+  signal?: AbortSignal,
 ): Promise<{ bytes: number; sha256: string }> {
   const tempPath = `${filePath}.partial`
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
@@ -325,7 +352,8 @@ async function streamResponseToFile(
     if (body && typeof body.getReader === 'function') {
       const reader = body.getReader()
       for (;;) {
-        const chunk = await reader.read()
+        if (signal?.aborted) throw downloadAbortError()
+        const chunk = await raceWithAbort(reader.read(), signal)
         if (chunk.done) break
         if (chunk.value === undefined) continue
         const buffer = Buffer.from(
@@ -338,11 +366,12 @@ async function streamResponseToFile(
         fs.writeSync(fd, buffer)
       }
     } else {
-      const buffer = Buffer.from(await response.arrayBuffer())
+      const buffer = Buffer.from(await raceWithAbort(response.arrayBuffer(), signal))
       bytes = buffer.length
       hash.update(buffer)
       fs.writeSync(fd, buffer)
     }
+    if (signal?.aborted) throw downloadAbortError()
     if (bytes <= 0) {
       throw new Error('empty artifact')
     }
@@ -377,10 +406,14 @@ async function fetchArtifactToStaging(
 ): Promise<{ bytes: number; sha256: string }> {
   let response: Response
   try {
-    response = await fetchImpl(artifact.url, {
-      method: 'GET',
-      ...(signal ? { signal } : {}),
-    })
+    if (signal?.aborted) throw downloadAbortError()
+    response = await raceWithAbort(
+      fetchImpl(artifact.url, {
+        method: 'GET',
+        ...(signal ? { signal } : {}),
+      }),
+      signal,
+    )
   } catch {
     throw downloadFailure('Tripo artifact download failed', {
       role: artifact.role,
@@ -404,8 +437,14 @@ async function fetchArtifactToStaging(
     })
   }
   try {
-    return await streamResponseToFile(response, destination)
-  } catch {
+    return await streamResponseToFile(response, destination, signal)
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw downloadFailure('Tripo artifact download was aborted', {
+        role: artifact.role,
+        reason: 'aborted',
+      })
+    }
     throw downloadFailure('Tripo artifact could not be written to staging', {
       role: artifact.role,
       reason: 'write',
@@ -618,7 +657,8 @@ export class TripoDownloader implements TripoDownloadPort {
   private readonly getClient: () => Promise<TripoSubmitClientBundle>
   private readonly fetchImpl: typeof fetch
   private readonly nowFn: () => number
-  private readonly signal: AbortSignal | undefined
+  private readonly abortController = new AbortController()
+  private readonly signal: AbortSignal
 
   constructor(options: TripoDownloaderOptions) {
     this.store = options.store
@@ -626,7 +666,26 @@ export class TripoDownloader implements TripoDownloadPort {
     this.fetchImpl =
       options.fetch ?? globalThis.fetch.bind(globalThis)
     this.nowFn = options.now ?? Date.now
-    this.signal = options.signal
+    this.signal = this.abortController.signal
+    if (options.signal) {
+      if (options.signal.aborted) this.abortController.abort()
+      else {
+        options.signal.addEventListener(
+          'abort',
+          () => this.abortController.abort(),
+          { once: true },
+        )
+      }
+    }
+  }
+
+  /** Abort in-flight task refresh/download fetches; safe to call repeatedly. */
+  abort(): void {
+    try {
+      this.abortController.abort()
+    } catch {
+      // ignore already-aborted
+    }
   }
 
   async requestDownload(localRef: string): Promise<void> {
@@ -679,12 +738,15 @@ export class TripoDownloader implements TripoDownloadPort {
     let current = record
     try {
       const bundle = await this.getClient()
-      const raw = await bundle.client.requestJson<unknown>({
-        method: 'GET',
-        path: `/tasks/${encodeURIComponent(record.remoteTaskId)}`,
-        safetyClass: 'safe-read',
-        ...(this.signal ? { signal: this.signal } : {}),
-      })
+      const raw = await raceWithAbort(
+        bundle.client.requestJson<unknown>({
+          method: 'GET',
+          path: `/tasks/${encodeURIComponent(record.remoteTaskId)}`,
+          safetyClass: 'safe-read',
+          signal: this.signal,
+        }),
+        this.signal,
+      )
       current = (await this.store.read(localRef)) ?? current
       const extracted = extractTripoTaskResult(current.capability, raw)
       const cap = getCapabilitySpec(current.capability)
@@ -807,6 +869,272 @@ export class TripoDownloader implements TripoDownloadPort {
         this.nowFn(),
       )
     }
+  }
+}
+
+export interface TripoMaskArtifactDownloadOptions {
+  workspaceDir: string
+  sessionId: string
+  url: string
+  fetch: typeof fetch
+  signal?: AbortSignal
+  timeoutMs?: number
+  clock?: {
+    setTimeout(handler: () => void, timeoutMs: number): unknown
+    clearTimeout(handle: unknown): void
+  }
+}
+
+/**
+ * Downloads a session's final selected mask into caller workspace staging,
+ * verifies bytes/sha256 and atomically renames one complete directory into a
+ * unique final target. Session state is never persisted and signed URLs stay
+ * in memory only.
+ */
+export async function downloadTripoMaskArtifact(
+  options: TripoMaskArtifactDownloadOptions,
+): Promise<TripoArtifact> {
+  if (!options || typeof options !== 'object') {
+    throw new TripoModuleError({
+      code: 'tripo_invalid_request',
+      message: 'mask artifact download options are required',
+      retryable: false,
+    })
+  }
+  if (typeof options.workspaceDir !== 'string' || options.workspaceDir.trim().length === 0) {
+    throw new TripoModuleError({
+      code: 'tripo_invalid_request',
+      message: 'workspaceDir is required',
+      retryable: false,
+      details: { field: 'workspaceDir' },
+    })
+  }
+  let workspaceReal: string
+  try {
+    workspaceReal = fs.realpathSync(options.workspaceDir)
+    if (!fs.statSync(workspaceReal).isDirectory()) throw new Error('not a directory')
+  } catch {
+    throw new TripoModuleError({
+      code: 'tripo_invalid_request',
+      message: 'workspaceDir does not exist',
+      retryable: false,
+      details: { field: 'workspaceDir' },
+    })
+  }
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(options.url)
+  } catch {
+    throw new TripoModuleError({
+      code: 'tripo_download_failed',
+      message: 'Tripo mask URL is invalid',
+      retryable: true,
+    })
+  }
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    throw new TripoModuleError({
+      code: 'tripo_download_failed',
+      message: 'Tripo mask URL must use http(s)',
+      retryable: true,
+    })
+  }
+  const timeoutMs = options.timeoutMs ?? 300_000
+  if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new TripoModuleError({
+      code: 'tripo_invalid_configuration',
+      message: 'mask download timeout must be a positive finite number',
+      retryable: false,
+    })
+  }
+  const safeId =
+    String(options.sessionId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 8) || 'session'
+  const stagingDir = path.join(
+    workspaceReal,
+    '.tripo-staging',
+    `mask-${safeId}-${crypto.randomBytes(6).toString('hex')}`,
+  )
+  const finalBase = path.join(workspaceReal, `tripo-mask-${safeId}`)
+  const relativePath = 'mask.png'
+  let finalDir: string | undefined
+  const controller = new AbortController()
+  let timedOut = false
+  let aborted = false
+  const outerSignal = options.signal
+  const onAbort = () => {
+    aborted = true
+    controller.abort()
+  }
+  if (outerSignal?.aborted) {
+    throw new TripoModuleError({
+      code: 'tripo_download_failed',
+      message: 'Tripo mask download was aborted',
+      retryable: true,
+      details: { reason: 'aborted' },
+    })
+  }
+  outerSignal?.addEventListener('abort', onAbort, { once: true })
+  const clock = options.clock ?? {
+    setTimeout: (handler: () => void, ms: number) => setTimeout(handler, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  }
+  let timerHandle: unknown
+  let rejectGuard: ((error: TripoModuleError) => void) | undefined
+  const guardPromise = new Promise<never>((_, reject) => {
+    rejectGuard = reject
+    timerHandle = clock.setTimeout(() => {
+      if (controller.signal.aborted) return
+      timedOut = true
+      controller.abort()
+      reject(
+        new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask download timed out',
+          retryable: true,
+          details: { reason: 'timeout' },
+        }),
+      )
+    }, timeoutMs)
+  })
+  guardPromise.catch(() => {})
+  const abortReject = () => {
+    rejectGuard?.(
+      new TripoModuleError({
+        code: 'tripo_download_failed',
+        message: 'Tripo mask download was aborted',
+        retryable: true,
+        details: { reason: 'aborted' },
+      }),
+    )
+  }
+  if (outerSignal) {
+    if (outerSignal.aborted) abortReject()
+    else outerSignal.addEventListener('abort', abortReject, { once: true })
+  }
+  try {
+    fs.mkdirSync(stagingDir, { recursive: true })
+    if (!isContainedDirectory(workspaceReal, stagingDir)) {
+      throw new TripoModuleError({
+        code: 'tripo_download_failed',
+        message: 'Tripo mask staging escapes workspace',
+        retryable: true,
+        details: { reason: 'path_escape' },
+      })
+    }
+    const fetchTask = (async () => {
+      let response: Response
+      try {
+        response = await options.fetch(options.url, {
+          method: 'GET',
+          signal: controller.signal,
+        })
+      } catch {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask download failed',
+          retryable: true,
+          details: { reason: aborted ? 'aborted' : timedOut ? 'timeout' : 'network' },
+        })
+      }
+      if (!response || typeof response.ok !== 'boolean' || !response.ok) {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask download returned an HTTP error',
+          retryable: true,
+          details: {
+            reason: 'http',
+            ...(typeof response?.status === 'number' ? { httpStatus: response.status } : {}),
+          },
+        })
+      }
+      const destination = path.join(stagingDir, relativePath)
+      let digest: { bytes: number; sha256: string }
+      try {
+        digest = await streamResponseToFile(response, destination, controller.signal)
+      } catch {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask could not be written to staging',
+          retryable: true,
+          details: { reason: 'write' },
+        })
+      }
+      const expected: TripoTaskPublicationExpected[] = [
+        { role: 'mask', relativePath, bytes: digest.bytes, sha256: digest.sha256 },
+      ]
+      if (!verifyExpectedFiles(stagingDir, expected)) {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask staging verification failed',
+          retryable: true,
+          details: { reason: 'verify' },
+        })
+      }
+      finalDir = chooseUniqueTargetDir(finalBase)
+      let renamed = false
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          fs.renameSync(stagingDir, finalDir!)
+          renamed = true
+          break
+        } catch {
+          if (fs.existsSync(finalDir)) {
+            finalDir = chooseUniqueTargetDir(finalDir)
+            continue
+          }
+          break
+        }
+      }
+      if (!renamed || !finalDir) {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask staging could not be published',
+          retryable: true,
+          details: { reason: 'rename' },
+        })
+      }
+      if (!isContainedDirectory(workspaceReal, finalDir)) {
+        throw new TripoModuleError({
+          code: 'tripo_download_failed',
+          message: 'Tripo mask target escapes workspace',
+          retryable: true,
+          details: { reason: 'path_escape' },
+        })
+      }
+      try {
+        fs.rmdirSync(path.dirname(stagingDir))
+      } catch {
+        // Parent staging directory may still hold other tasks' directories.
+      }
+      const artifactPath = path.join(finalDir, relativePath)
+      return {
+        role: 'mask',
+        path: artifactPath,
+        bytes: digest.bytes,
+        sha256: digest.sha256,
+      } satisfies TripoArtifact
+    })()
+    fetchTask.catch(() => {})
+    return await Promise.race([fetchTask, guardPromise])
+  } catch (error) {
+    try {
+      if (isContainedDirectory(workspaceReal, stagingDir)) {
+        fs.rmSync(stagingDir, { recursive: true, force: true })
+        fs.rmdirSync(path.dirname(stagingDir))
+      }
+    } catch {
+      // ignore cleanup
+    }
+    if (error instanceof TripoModuleError) throw error
+    throw new TripoModuleError({
+      code: 'tripo_download_failed',
+      message: 'Tripo mask download failed',
+      retryable: true,
+      details: { reason: 'download' },
+    })
+  } finally {
+    clock.clearTimeout(timerHandle)
+    outerSignal?.removeEventListener('abort', onAbort)
+    outerSignal?.removeEventListener('abort', abortReject)
   }
 }
 
