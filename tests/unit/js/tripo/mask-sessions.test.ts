@@ -3,10 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createTripoModule,
-  TripoModuleError,
-} from '../../../../runtime/tripo/index.js'
+import { createTripoModule, TripoModuleError } from '../../../../runtime/tripo/index.js'
 import type {
   TripoCallContext,
   TripoMaskMessageResult,
@@ -114,9 +111,7 @@ class FakeClock implements TripoMaskClock {
   }
 }
 
-function baseSessionData(
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
+function baseSessionData(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     session_id: SESSION_ID,
     status: 'ready',
@@ -233,8 +228,7 @@ function createHarness(options: HarnessOptions): Harness {
   const filesCalls: Array<{ path: string; workspaceDir: string }> = []
   const clock = new FakeClock()
   const store = createTripoTaskStore(options.home)
-  let jsonHandler: JsonHandler =
-    options.jsonHandler ?? (() => envelope(baseSessionData()))
+  let jsonHandler: JsonHandler = options.jsonHandler ?? (() => envelope(baseSessionData()))
   let streamHandler: StreamHandler | undefined = options.streamHandler
 
   const client = {
@@ -289,7 +283,7 @@ function createHarness(options: HarnessOptions): Harness {
     const bytes =
       typeof selected === 'function'
         ? selected(url)
-        : selected ?? Buffer.from(`mask-bytes-${url.split('?')[0]}`)
+        : (selected ?? Buffer.from(`mask-bytes-${url.split('?')[0]}`))
     return responseFor(bytes)
   }) as typeof fetch
   const factory = vi.fn(
@@ -351,10 +345,7 @@ function makeChunkedStream(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
   })
 }
 
-function streamHandle(
-  chunks: Uint8Array[],
-  close = vi.fn(),
-): TripoMaskStreamHandle {
+function streamHandle(chunks: Uint8Array[], close = vi.fn()): TripoMaskStreamHandle {
   return {
     response: {
       ok: true,
@@ -423,7 +414,9 @@ describe('Tripo SSE incremental parser', () => {
     expect(events[3].data).toBe('{"type":"reply","assistant_reply":"tail"}')
     expect(parseTripoSseText(text)).toEqual(events)
     // UTF-8 split across chunks and CRLF split across chunks on 2-byte boundaries.
-    const utf8Events = parseTripoSseText('event: reply\r\ndata: {"type":"reply","assistant_reply":"中文回复"}\r\n\r\n')
+    const utf8Events = parseTripoSseText(
+      'event: reply\r\ndata: {"type":"reply","assistant_reply":"中文回复"}\r\n\r\n',
+    )
     expect(utf8Events).toHaveLength(1)
     expect(JSON.parse(utf8Events[0].data).assistant_reply).toBe('中文回复')
   })
@@ -535,10 +528,7 @@ describe('Tripo maskSessions.open and local image upload matrix', () => {
         Buffer.from('WEBP'),
         Buffer.alloc(2 * 1024 * 1024, 1),
       ]),
-      'input.bmp': Buffer.concat([
-        Buffer.from('BM'),
-        Buffer.alloc(2 * 1024 * 1024, 2),
-      ]),
+      'input.bmp': Buffer.concat([Buffer.from('BM'), Buffer.alloc(2 * 1024 * 1024, 2)]),
       'input.tiff': Buffer.concat([
         Buffer.from([0x49, 0x49, 0x2a, 0x00]),
         Buffer.alloc(2 * 1024 * 1024, 3),
@@ -608,9 +598,9 @@ describe('Tripo maskSessions.open and local image upload matrix', () => {
       { image: { kind: 'file', path: '../escape.png' } },
     ]
     for (const input of cases) {
-      await expect(
-        h.module.maskSessions.open(input as never, context()),
-      ).rejects.toMatchObject({ code: 'tripo_invalid_request' })
+      await expect(h.module.maskSessions.open(input as never, context())).rejects.toMatchObject({
+        code: 'tripo_invalid_request',
+      })
     }
     expect(h.calls).toEqual([])
     expect(h.presignCalls).toEqual([])
@@ -867,9 +857,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
     expect(artifactPath).toBeTruthy()
     const bytes = fs.readFileSync(artifactPath!)
     expect(bytes.length).toBe(maskBytes.length)
-    expect(sha256(bytes)).toBe(
-      result.type === 'limit_reached' ? result.artifact?.sha256 : '',
-    )
+    expect(sha256(bytes)).toBe(result.type === 'limit_reached' ? result.artifact?.sha256 : '')
     expect(h.fetchCalls).toEqual([MASK_URL_2])
     expect(listFilesRecursive(home)).toEqual([])
   })
@@ -898,11 +886,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
         throw new Error('unexpected')
       },
     })
-    const first = h.module.maskSessions.send(
-      SESSION_ID,
-      { content: 'hanging send' },
-      context(),
-    )
+    const first = h.module.maskSessions.send(SESSION_ID, { content: 'hanging send' }, context())
     await new Promise((resolve) => setImmediate(resolve))
     expect(h.calls).toHaveLength(1)
     expect(h.calls[0].options.timeoutMs).toBe(300000)
@@ -927,11 +911,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
       safetyClass: 'safe-read',
     })
     hang = false
-    const second = await h.module.maskSessions.send(
-      SESSION_ID,
-      { content: 'after get' },
-      context(),
-    )
+    const second = await h.module.maskSessions.send(SESSION_ID, { content: 'after get' }, context())
     expect(second).toEqual({ type: 'reply', assistantReply: 'ok' })
     expect(h.calls).toHaveLength(3)
     expect(pendingFirst).toBeTypeOf('function')
@@ -1062,11 +1042,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
       },
     })
     await expect(
-      h2.module.maskSessions.send(
-        SESSION_ID,
-        { content: 'stream 500', stream: true },
-        context(),
-      ),
+      h2.module.maskSessions.send(SESSION_ID, { content: 'stream 500', stream: true }, context()),
     ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
     expect(h2.streamCalls).toHaveLength(1)
 
@@ -1082,11 +1058,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
       },
     })
     await expect(
-      h3.module.maskSessions.send(
-        SESSION_ID,
-        { content: 'interrupted', stream: true },
-        context(),
-      ),
+      h3.module.maskSessions.send(SESSION_ID, { content: 'interrupted', stream: true }, context()),
     ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
     expect(h3.streamCalls).toHaveLength(1)
   })
@@ -1111,11 +1083,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
         throw new Error('unexpected')
       },
     })
-    const first = h.module.maskSessions.send(
-      SESSION_ID,
-      { content: 'first' },
-      context(),
-    )
+    const first = h.module.maskSessions.send(SESSION_ID, { content: 'first' }, context())
     await new Promise((resolve) => setImmediate(resolve))
     await expect(
       h.module.maskSessions.send(SESSION_ID, { content: 'parallel' }, context()),
@@ -1123,11 +1091,7 @@ describe('Tripo maskSessions streaming SSE and failure semantics', () => {
     expect(h.calls).toHaveLength(1)
     releaseFirst?.()
     await expect(first).resolves.toEqual({ type: 'reply', assistantReply: 'first' })
-    const second = await h.module.maskSessions.send(
-      SESSION_ID,
-      { content: 'second' },
-      context(),
-    )
+    const second = await h.module.maskSessions.send(SESSION_ID, { content: 'second' }, context())
     expect(second).toEqual({ type: 'reply', assistantReply: 'second' })
     expect(h.calls).toHaveLength(2)
 
@@ -1171,7 +1135,10 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
       workspace,
       home,
       jsonHandler(options) {
-        if (options.method === 'GET' && options.path === `/mesh/segment-mask/sessions/${SESSION_ID}`) {
+        if (
+          options.method === 'GET' &&
+          options.path === `/mesh/segment-mask/sessions/${SESSION_ID}`
+        ) {
           return envelope({ ...sessionWithHistoryData(), ignored: true })
         }
         throw new Error(`unexpected ${options.method} ${options.path}`)
@@ -1250,11 +1217,7 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
         throw new Error(`unexpected ${options.path}`)
       },
     })
-    const success = await h.module.maskSessions.finish(
-      SESSION_ID,
-      { maskVersion: 2 },
-      context(),
-    )
+    const success = await h.module.maskSessions.finish(SESSION_ID, { maskVersion: 2 }, context())
     expect(success).toMatchObject({
       sessionId: SESSION_ID,
       taskStatus: 'success',
@@ -1282,11 +1245,7 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
     expect((await h.store.list()).records).toEqual([])
 
     const workspaceBefore = listFilesRecursive(workspace)
-    const cancelledOmitted = await h.module.maskSessions.finish(
-      SESSION_ID,
-      undefined,
-      context(),
-    )
+    const cancelledOmitted = await h.module.maskSessions.finish(SESSION_ID, undefined, context())
     expect(cancelledOmitted).toEqual({
       sessionId: SESSION_ID,
       taskStatus: 'cancelled',
@@ -1312,11 +1271,7 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
     const callsBefore = h.calls.length
     for (const invalid of [0, -1, 1.5, '2', Number.NaN]) {
       await expect(
-        h.module.maskSessions.finish(
-          SESSION_ID,
-          { maskVersion: invalid as never },
-          context(),
-        ),
+        h.module.maskSessions.finish(SESSION_ID, { maskVersion: invalid as never }, context()),
       ).rejects.toMatchObject({ code: 'tripo_invalid_request' })
     }
     expect(h.calls).toHaveLength(callsBefore)
@@ -1411,5 +1366,194 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
     await expect(
       h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context()),
     ).rejects.toMatchObject({ code: 'tripo_upstream_unavailable' })
+  })
+})
+
+describe('Tripo mask session uncertainty baseline progression', () => {
+  function baselineData(): Record<string, unknown> {
+    return baseSessionData({
+      status: 'ready',
+      turn_count: 1,
+      masks: [],
+      messages: [
+        {
+          role: 'user',
+          content: 'first request',
+          created_at: '2026-12-24T00:40:30.000Z',
+        },
+        {
+          role: 'assistant',
+          content: 'ready for next',
+          created_at: '2026-12-24T00:41:00.000Z',
+        },
+      ],
+    })
+  }
+
+  async function timedUncertainSend(getView: () => unknown): Promise<{
+    h: Harness
+    postCount: () => number
+    getCount: () => number
+    setGetView: (next: () => unknown) => void
+  }> {
+    const baseline = baselineData()
+    let currentGetView = getView
+    let postCount = 0
+    let getCount = 0
+    let hangFirst = true
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      maskSessionTimeoutMs: 1000,
+      jsonHandler(options) {
+        if (options.method === 'POST' && options.path === '/mesh/segment-mask/sessions') {
+          return envelope(baseline)
+        }
+        if (options.path.endsWith('/messages')) {
+          postCount += 1
+          if (hangFirst) {
+            hangFirst = false
+            return new Promise(() => {
+              // never resolves: guard timeout marks the session uncertain
+            })
+          }
+          return envelope({ type: 'reply', assistant_reply: 'ok' })
+        }
+        if (options.method === 'GET') {
+          getCount += 1
+          return currentGetView()
+        }
+        throw new Error(`unexpected request ${options.method} ${options.path}`)
+      },
+    })
+    await h.module.maskSessions.open(
+      { image: { kind: 'url', value: 'https://example.com/source.png' } },
+      context(),
+    )
+    const pending = h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'ambiguous message' },
+      context(),
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    h.clock.advanceNext()
+    await expect(pending).rejects.toMatchObject({
+      code: 'tripo_session_uncertain',
+      retryable: false,
+    })
+    return {
+      h,
+      postCount: () => postCount,
+      getCount: () => getCount,
+      setGetView: (next) => {
+        currentGetView = next
+      },
+    }
+  }
+
+  it('keeps uncertain for unchanged GET and failed GET, clears only after real progress, and never replays sends', async () => {
+    const baseline = baselineData()
+    const state = await timedUncertainSend(() => envelope(baseline))
+    expect(state.postCount()).toBe(1)
+
+    // Same ready/turnCount/no new assistant or mask: still uncertain.
+    const same = await state.h.module.maskSessions.get(SESSION_ID)
+    expect(same.status).toBe('ready')
+    expect(same.turnCount).toBe(1)
+    await expect(
+      state.h.module.maskSessions.send(SESSION_ID, { content: 'blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(state.postCount()).toBe(1)
+    expect(state.getCount()).toBe(1)
+
+    // GET itself failing never clears uncertainty.
+    state.setGetView(() => {
+      throw new Error('get unavailable')
+    })
+    await expect(state.h.module.maskSessions.get(SESSION_ID)).rejects.toBeTruthy()
+    await expect(
+      state.h.module.maskSessions.send(SESSION_ID, { content: 'still blocked' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain' })
+    expect(state.postCount()).toBe(1)
+    expect(state.getCount()).toBe(2)
+
+    // Real previous-turn progress clears uncertainty; the next explicit send works.
+    state.setGetView(() =>
+      envelope({
+        ...baseline,
+        turn_count: 2,
+        messages: [
+          ...(baseline.messages as Array<Record<string, unknown>>),
+          {
+            role: 'assistant',
+            content: 'new assistant result',
+            created_at: '2026-12-24T00:43:00.000Z',
+          },
+        ],
+      }),
+    )
+    const progressed = await state.h.module.maskSessions.get(SESSION_ID)
+    expect(progressed.turnCount).toBe(2)
+    const sent = await state.h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'now allowed' },
+      context(),
+    )
+    expect(sent).toEqual({ type: 'reply', assistantReply: 'ok' })
+    expect(state.postCount()).toBe(2)
+  })
+
+  it('clears uncertainty for each documented progress form (turnCount, assistant reply, new mask, closed)', async () => {
+    const baseline = baselineData()
+    const variants: Array<Record<string, unknown>> = [
+      { ...baseline, turn_count: 2 },
+      {
+        ...baseline,
+        messages: [
+          ...(baseline.messages as Array<Record<string, unknown>>),
+          {
+            role: 'assistant',
+            content: 'progress reply',
+            created_at: '2026-12-24T00:43:00.000Z',
+          },
+        ],
+      },
+      {
+        ...baseline,
+        masks: [
+          {
+            version: 1,
+            mask_url: MASK_URL,
+            prompt: 'new mask',
+            created_at: '2026-12-24T00:44:00.000Z',
+          },
+        ],
+      },
+      { ...baseline, status: 'closed' },
+    ]
+    for (const variant of variants) {
+      const state = await timedUncertainSend(() => envelope(variant))
+      await state.h.module.maskSessions.get(SESSION_ID)
+      if (variant.status === 'closed') {
+        await expect(
+          state.h.module.maskSessions.send(
+            SESSION_ID,
+            { content: 'after closed terminal' },
+            context(),
+          ),
+        ).rejects.toMatchObject({ code: 'tripo_invalid_request' })
+        expect(state.postCount()).toBe(1)
+      } else {
+        const sent = await state.h.module.maskSessions.send(
+          SESSION_ID,
+          { content: 'after progress' },
+          context(),
+        )
+        expect(sent).toEqual({ type: 'reply', assistantReply: 'ok' })
+        expect(state.postCount()).toBe(2)
+      }
+      await state.h.module.dispose()
+    }
   })
 })
