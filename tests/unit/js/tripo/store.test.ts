@@ -9,10 +9,7 @@ import {
   normalizeTripoTaskRecord,
   serializeTripoTaskRecord,
 } from '../../../../runtime/tripo/store.js'
-import type {
-  TripoTaskRecord,
-  TripoTaskStoreIssue,
-} from '../../../../runtime/tripo/store.js'
+import type { TripoTaskRecord, TripoTaskStoreIssue } from '../../../../runtime/tripo/store.js'
 import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import type { TripoLocalStatus } from '../../../../runtime/tripo/types.js'
 
@@ -264,49 +261,94 @@ describe('Tripo task store whitelist roundtrip and atomic persistence', () => {
       [{ ...basePublication, state: 'unknown' }, 'publication.state'],
       [{ ...basePublication, targetDir: '' }, 'publication.targetDir'],
       [{ ...basePublication, expected: [] }, 'publication.expected'],
-      [{ ...basePublication, expected: [{ role: '', relativePath: 'a', bytes: 1, sha256: SHA_A }] }, 'publication.expected[0].role'],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: '../escape', bytes: 1, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: '', relativePath: 'a', bytes: 1, sha256: SHA_A }],
+        },
+        'publication.expected[0].role',
+      ],
+      [
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: '../escape', bytes: 1, sha256: SHA_A }],
+        },
         'publication.expected[0].relativePath',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: '/abs/path', bytes: 1, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: '/abs/path', bytes: 1, sha256: SHA_A }],
+        },
         'publication.expected[0].relativePath',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'C:\\abs\\path', bytes: 1, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'C:\\abs\\path', bytes: 1, sha256: SHA_A }],
+        },
         'publication.expected[0].relativePath',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'a/../b', bytes: 1, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'a/../b', bytes: 1, sha256: SHA_A }],
+        },
         'publication.expected[0].relativePath',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: 0, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'model.glb', bytes: 0, sha256: SHA_A }],
+        },
         'publication.expected[0].bytes',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: -1, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'model.glb', bytes: -1, sha256: SHA_A }],
+        },
         'publication.expected[0].bytes',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: 1.5, sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'model.glb', bytes: 1.5, sha256: SHA_A }],
+        },
         'publication.expected[0].bytes',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: '10', sha256: SHA_A }] },
+        {
+          ...basePublication,
+          expected: [{ role: 'model', relativePath: 'model.glb', bytes: '10', sha256: SHA_A }],
+        },
         'publication.expected[0].bytes',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'a'.repeat(63) }] },
+        {
+          ...basePublication,
+          expected: [
+            { role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'a'.repeat(63) },
+          ],
+        },
         'publication.expected[0].sha256',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'A'.repeat(64) }] },
+        {
+          ...basePublication,
+          expected: [
+            { role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'A'.repeat(64) },
+          ],
+        },
         'publication.expected[0].sha256',
       ],
       [
-        { ...basePublication, expected: [{ role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'z'.repeat(64) }] },
+        {
+          ...basePublication,
+          expected: [
+            { role: 'model', relativePath: 'model.glb', bytes: 10, sha256: 'z'.repeat(64) },
+          ],
+        },
         'publication.expected[0].sha256',
       ],
     ]
@@ -422,7 +464,13 @@ describe('Tripo task store corruption isolation and missing entries', () => {
     ])
     const errorFiles = scan.errors.map((issue: TripoTaskStoreIssue) => issue.file).sort()
     expect(errorFiles).toEqual(
-      ['bad name.json', 'trp_bad_shape.json', 'trp_corrupt_json.json', 'trp_extra_field.json', 'trp_wrong_ref.json'].sort(),
+      [
+        'bad name.json',
+        'trp_bad_shape.json',
+        'trp_corrupt_json.json',
+        'trp_extra_field.json',
+        'trp_wrong_ref.json',
+      ].sort(),
     )
     for (const issue of scan.errors) {
       expect(issue.error).toBeInstanceOf(TripoModuleError)

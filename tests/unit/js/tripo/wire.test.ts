@@ -187,7 +187,17 @@ describe('Tripo Gateway wiring', () => {
       'tasks',
       'wait',
     ])
-    for (const key of ['catalog', 'prepare', 'submit', 'task', 'queryTasks', 'tasks', 'wait', 'start', 'dispose']) {
+    for (const key of [
+      'catalog',
+      'prepare',
+      'submit',
+      'task',
+      'queryTasks',
+      'tasks',
+      'wait',
+      'start',
+      'dispose',
+    ]) {
       expect(typeof (tripo as unknown as Record<string, unknown>)[key]).toBe('function')
     }
     for (const key of ['account', 'files', 'maskSessions', 'connections']) {
@@ -206,7 +216,9 @@ describe('Tripo Gateway wiring', () => {
     })
     expect(vault.availableCalls).toBeGreaterThan(0)
     expect(transportCalls).toEqual([])
-    expect(fs.existsSync(path.join(process.env.DSH_BLENDER_HOME!, 'state', 'tripo', 'tasks'))).toBe(false)
+    expect(fs.existsSync(path.join(process.env.DSH_BLENDER_HOME!, 'state', 'tripo', 'tasks'))).toBe(
+      false,
+    )
   })
 
   it('supports fake vault/transport/env via tripoOptions without real keyring or construction timers', async () => {

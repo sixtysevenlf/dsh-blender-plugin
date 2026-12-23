@@ -1,11 +1,7 @@
 // Environment parsing and connection input/view helpers for connection management.
 // Secret values stay in memory only and never enter public views or errors.
 import { redactTripoText, TripoModuleError } from './errors.js'
-import type {
-  TripoConnectionView,
-  TripoRegion,
-  TripoSource,
-} from './types.js'
+import type { TripoConnectionView, TripoRegion, TripoSource } from './types.js'
 
 export const TRIPO_ENV_API_KEY = 'TRIPO_API_KEY'
 export const TRIPO_ENV_REGION = 'TRIPO_REGION'
@@ -72,14 +68,15 @@ function isValidEnvString(value: unknown): value is string {
   return typeof value === 'string'
 }
 
-export function parseTripoEnv(
-  env: Record<string, string | undefined> = {},
-): TripoEnvParseResult {
+export function parseTripoEnv(env: Record<string, string | undefined> = {}): TripoEnvParseResult {
   const rawKey = env?.[TRIPO_ENV_API_KEY]
   const rawRegion = env?.[TRIPO_ENV_REGION]
   const keyText = isValidEnvString(rawKey) ? rawKey.trim() : rawKey === undefined ? '' : null
-  const regionText =
-    isValidEnvString(rawRegion) ? rawRegion.trim() : rawRegion === undefined ? '' : null
+  const regionText = isValidEnvString(rawRegion)
+    ? rawRegion.trim()
+    : rawRegion === undefined
+      ? ''
+      : null
   const keyPresent = keyText !== null && keyText.length > 0
   const regionPresent = regionText !== null && regionText.length > 0
   if (!keyPresent && !regionPresent) return { state: 'none' }
@@ -126,11 +123,7 @@ export function validateConnectInput(input: unknown): TripoConnectInput {
     throw invalidConfigurationError('apiKey', 'apiKey must be a non-empty single-line string')
   }
   if (input.label !== undefined) {
-    if (
-      typeof input.label !== 'string' ||
-      input.label.length > 256 ||
-      /[\r\n]/.test(input.label)
-    ) {
+    if (typeof input.label !== 'string' || input.label.length > 256 || /[\r\n]/.test(input.label)) {
       throw invalidConfigurationError('label', 'label must be a single-line string')
     }
   }

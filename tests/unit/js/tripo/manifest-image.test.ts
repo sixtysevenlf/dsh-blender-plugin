@@ -103,10 +103,14 @@ describe('Tripo 2D image manifest', () => {
     expect(textRules.some((rule) => rule.id === 'quality_requires_chat_image')).toBe(true)
     expect(textRules.some((rule) => rule.id === 'transparent_requires_png')).toBe(true)
     expect(
-      textRules.some((rule) => rule.type === 'imageSize' && rule.when?.modelIn?.includes('seedream_v4')),
+      textRules.some(
+        (rule) => rule.type === 'imageSize' && rule.when?.modelIn?.includes('seedream_v4'),
+      ),
     ).toBe(true)
     expect(
-      textRules.some((rule) => rule.type === 'imageSize' && rule.when?.modelIn?.includes('banana2')),
+      textRules.some(
+        (rule) => rule.type === 'imageSize' && rule.when?.modelIn?.includes('banana2'),
+      ),
     ).toBe(true)
   })
 

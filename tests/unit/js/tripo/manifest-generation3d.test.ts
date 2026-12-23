@@ -194,8 +194,9 @@ describe('Tripo 3D generation manifest', () => {
       'model',
       'rendered_image',
     ])
-    expect(capability('multiview_to_model').outcome.files.map((entry: any) => entry.role)).toEqual(
-      ['model', 'rendered_image'],
-    )
+    expect(capability('multiview_to_model').outcome.files.map((entry: any) => entry.role)).toEqual([
+      'model',
+      'rendered_image',
+    ])
   })
 })

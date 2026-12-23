@@ -1,21 +1,10 @@
 // Resolve validated request inputs into the official Tripo v3 request body. Local
 // files are uploaded through the injected files service before the billable
 // POST; raw local paths and upload tokens never go into task records/logs.
-import {
-  getCapabilitySpec,
-  isFileToken,
-} from './capabilities.js'
-import type {
-  CapabilitySpec,
-  ValidatedInput,
-  ValidatedTripoRequest,
-} from './capabilities.js'
+import { getCapabilitySpec, isFileToken } from './capabilities.js'
+import type { CapabilitySpec, ValidatedInput, ValidatedTripoRequest } from './capabilities.js'
 import { invalidRequest, TripoModuleError } from './errors.js'
-import type {
-  TripoFileInput,
-  TripoFileTokenView,
-  TripoJson,
-} from './types.js'
+import type { TripoFileInput, TripoFileTokenView, TripoJson } from './types.js'
 
 export interface TripoFileUploadOptionsLike {
   mode?: 'auto' | 'multipart' | 'presign'
@@ -23,10 +12,7 @@ export interface TripoFileUploadOptionsLike {
 }
 
 export interface TripoFilesUploader {
-  upload(
-    input: TripoFileInput,
-    opts?: TripoFileUploadOptionsLike,
-  ): Promise<TripoFileTokenView>
+  upload(input: TripoFileInput, opts?: TripoFileUploadOptionsLike): Promise<TripoFileTokenView>
 }
 
 export interface InputReplacement {

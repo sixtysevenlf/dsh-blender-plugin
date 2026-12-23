@@ -221,5 +221,4 @@ describe('Tripo non-task manifest', () => {
       expect(account.usage.itemWhitelist).not.toContain(field)
     }
   })
-
 })

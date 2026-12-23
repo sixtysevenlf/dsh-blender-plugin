@@ -5,10 +5,7 @@ import {
   createTripoTransport,
   resolveTripoRetryConfig,
 } from '../../../../runtime/tripo/transport.js'
-import {
-  TripoModuleError,
-  isRetryableTripoCode,
-} from '../../../../runtime/tripo/errors.js'
+import { TripoModuleError, isRetryableTripoCode } from '../../../../runtime/tripo/errors.js'
 import type { TripoRetryConfig } from '../../../../runtime/tripo/transport.js'
 
 const KEY = 'ov-test-secret-key-123456'
@@ -16,18 +13,18 @@ const KEY = 'ov-test-secret-key-123456'
 type FetchMock = ReturnType<typeof vi.fn>
 type ResolvedTransport = TripoTransport
 
-function jsonResponse(
-  body: unknown,
-  status = 200,
-  headers: Record<string, string> = {},
-): Response {
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', ...headers },
   })
 }
 
-function textResponse(body: string, status: number, headers: Record<string, string> = {}): Response {
+function textResponse(
+  body: string,
+  status: number,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(body, { status, headers })
 }
 
@@ -61,7 +58,10 @@ async function rejectError(promise: Promise<unknown>): Promise<TripoModuleError>
   throw new Error('expected a rejected TripoModuleError')
 }
 
-function capturedCall(fetchMock: FetchMock, index = 0): { url: string; init: Record<string, unknown> } {
+function capturedCall(
+  fetchMock: FetchMock,
+  index = 0,
+): { url: string; init: Record<string, unknown> } {
   const call = fetchMock.mock.calls[index] as [string, Record<string, unknown>]
   return { url: call[0], init: call[1] }
 }
@@ -202,7 +202,9 @@ describe('Tripo transport configuration and security routing', () => {
     expect(filesCall.init.body).toBe(form)
     const filesHeaders = filesCall.init.headers as Record<string, string>
     expect(filesHeaders.Authorization).toBe(`Bearer ${KEY}`)
-    expect(Object.keys(filesHeaders).some((key) => key.toLowerCase() === 'content-type')).toBe(false)
+    expect(Object.keys(filesHeaders).some((key) => key.toLowerCase() === 'content-type')).toBe(
+      false,
+    )
 
     await transport.putObject('https://storage.example/upload?sig=abc', new Uint8Array([9, 8]))
     const putCall = capturedCall(fetchMock, 2)
@@ -245,7 +247,10 @@ describe('Tripo transport configuration and security routing', () => {
 describe('Tripo transport retry, backoff and timeouts', () => {
   it('computes bounded exponential backoff with ±20% jitter and cap', async () => {
     const fetchMock = vi.fn(async () => {
-      return jsonResponse({ code: 1008, status: 'error', message: 'Service temporarily unavailable' }, 503)
+      return jsonResponse(
+        { code: 1008, status: 'error', message: 'Service temporarily unavailable' },
+        503,
+      )
     })
     const delays: number[] = []
     const transport = makeTransport({
@@ -270,7 +275,10 @@ describe('Tripo transport retry, backoff and timeouts', () => {
 
     const lowDelays: number[] = []
     const lowFetch = vi.fn(async () => {
-      return jsonResponse({ code: 1008, status: 'error', message: 'Service temporarily unavailable' }, 503)
+      return jsonResponse(
+        { code: 1008, status: 'error', message: 'Service temporarily unavailable' },
+        503,
+      )
     })
     await rejectError(
       makeTransport({
@@ -286,7 +294,10 @@ describe('Tripo transport retry, backoff and timeouts', () => {
 
     const highDelays: number[] = []
     const highFetch = vi.fn(async () => {
-      return jsonResponse({ code: 1008, status: 'error', message: 'Service temporarily unavailable' }, 503)
+      return jsonResponse(
+        { code: 1008, status: 'error', message: 'Service temporarily unavailable' },
+        503,
+      )
     })
     const highTransport = makeTransport({
       fetch: highFetch,
@@ -297,7 +308,11 @@ describe('Tripo transport retry, backoff and timeouts', () => {
       retry: { maxAttempts: 5 },
     })
     const highError = await rejectError(
-      highTransport.requestJson({ method: 'GET', path: '/account/balance', safetyClass: 'safe-read' }),
+      highTransport.requestJson({
+        method: 'GET',
+        path: '/account/balance',
+        safetyClass: 'safe-read',
+      }),
     )
     expect(highError.details).toMatchObject({ attempts: 5 })
     expect(highFetch).toHaveBeenCalledTimes(5)
@@ -306,7 +321,10 @@ describe('Tripo transport retry, backoff and timeouts', () => {
 
     const customDelays: number[] = []
     const customFetch = vi.fn(async () => {
-      return jsonResponse({ code: 1008, status: 'error', message: 'Service temporarily unavailable' }, 503)
+      return jsonResponse(
+        { code: 1008, status: 'error', message: 'Service temporarily unavailable' },
+        503,
+      )
     })
     await rejectError(
       makeTransport({
@@ -343,7 +361,11 @@ describe('Tripo transport retry, backoff and timeouts', () => {
 
     for (const [status, body, expectedCode] of [
       [429, { code: 1007, message: 'Rate limit exceeded' }, 'tripo_rate_limited'],
-      [503, { code: 1008, message: 'Service temporarily unavailable' }, 'tripo_upstream_unavailable'],
+      [
+        503,
+        { code: 1008, message: 'Service temporarily unavailable' },
+        'tripo_upstream_unavailable',
+      ],
     ] as Array<[number, Record<string, unknown>, string]>) {
       const fetchMock = vi.fn(async () => jsonResponse(body, status))
       const sleep = vi.fn(async () => {})
@@ -387,7 +409,9 @@ describe('Tripo transport retry, backoff and timeouts', () => {
     const fetchMock = vi.fn(async () => {
       call += 1
       if (call === 1) {
-        return jsonResponse({ code: 1007, message: 'Rate limit exceeded' }, 429, { 'Retry-After': '2' })
+        return jsonResponse({ code: 1007, message: 'Rate limit exceeded' }, 429, {
+          'Retry-After': '2',
+        })
       }
       return jsonResponse({ code: 0, status: 'success', data: { ok: true } })
     })
@@ -425,7 +449,11 @@ describe('Tripo transport retry, backoff and timeouts', () => {
 
     for (const [status, body, expectedCode] of [
       [429, { code: 1007, message: 'Rate limit exceeded' }, 'tripo_rate_limited'],
-      [503, { code: 1008, message: 'Service temporarily unavailable' }, 'tripo_upstream_unavailable'],
+      [
+        503,
+        { code: 1008, message: 'Service temporarily unavailable' },
+        'tripo_upstream_unavailable',
+      ],
     ] as Array<[number, Record<string, unknown>, string]>) {
       const overFetch = vi.fn(async () => jsonResponse(body, status, { 'Retry-After': '6' }))
       const overSleep = vi.fn(async () => {})
@@ -715,7 +743,10 @@ describe('Tripo transport billable-submit, response decoding and redaction', () 
         return jsonResponse({ code: 1007, message: 'Rate limit exceeded' }, 429)
       }
       if (fetchMock.mock.calls.length === 2) {
-        return jsonResponse({ code: 2000, message: 'You have exceeded the limit of generation' }, 429)
+        return jsonResponse(
+          { code: 2000, message: 'You have exceeded the limit of generation' },
+          429,
+        )
       }
       return jsonResponse({ code: 0, status: 'success', data: { task_id: 't1' } })
     })
@@ -771,9 +802,7 @@ describe('Tripo transport billable-submit, response decoding and redaction', () 
     expect(capSleep).not.toHaveBeenCalled()
 
     // A 429 without an explicit unaccepted code is not replayed automatically.
-    const implicitFetch = vi.fn(async () =>
-      jsonResponse({ code: 9999, message: 'busy' }, 429),
-    )
+    const implicitFetch = vi.fn(async () => jsonResponse({ code: 9999, message: 'busy' }, 429))
     const implicitSleep = vi.fn(async () => {})
     const implicit = await rejectError(
       makeTransport({ fetch: implicitFetch, sleep: implicitSleep }).requestJson({
@@ -790,7 +819,10 @@ describe('Tripo transport billable-submit, response decoding and redaction', () 
 
     // 4xx business rejection is a definite failure and never replayed.
     const invalidFetch = vi.fn(async () =>
-      jsonResponse({ code: 1004, status: 'error', message: 'bad prompt', request_id: 'req_bad' }, 400),
+      jsonResponse(
+        { code: 1004, status: 'error', message: 'bad prompt', request_id: 'req_bad' },
+        400,
+      ),
     )
     const invalid = await rejectError(
       makeTransport({ fetch: invalidFetch }).requestJson({
@@ -873,10 +905,20 @@ describe('Tripo transport billable-submit, response decoding and redaction', () 
     const mappings: Array<[number, Record<string, unknown>, string, boolean]> = [
       [401, { code: 2, message: 'Authentication required' }, 'tripo_auth_invalid', false],
       [403, { code: 2010, message: 'Insufficient balance' }, 'tripo_insufficient_balance', false],
-      [400, { code: 2006, message: 'Task output files have expired' }, 'tripo_output_expired', false],
+      [
+        400,
+        { code: 2006, message: 'Task output files have expired' },
+        'tripo_output_expired',
+        false,
+      ],
       [404, { code: 2001, message: 'The task is not found' }, 'tripo_task_not_found', false],
       [400, { code: 2015, message: 'deprecated' }, 'tripo_model_unsupported', false],
-      [200, { code: 2010, status: 'error', message: 'Insufficient balance' }, 'tripo_insufficient_balance', false],
+      [
+        200,
+        { code: 2010, status: 'error', message: 'Insufficient balance' },
+        'tripo_insufficient_balance',
+        false,
+      ],
     ]
     for (const [status, body, expectedCode, retryable] of mappings) {
       const mappingFetch = vi.fn(async () =>

@@ -5,12 +5,7 @@ import type { TripoCapabilityId } from './capabilities.generated.js'
 export type { TripoCapabilityId }
 
 export type TripoJson =
-  | null
-  | boolean
-  | number
-  | string
-  | TripoJson[]
-  | { [key: string]: TripoJson }
+  null | boolean | number | string | TripoJson[] | { [key: string]: TripoJson }
 
 export type TripoRegion = 'ov' | 'cn'
 export type TripoSource = 'env' | 'keyring'
@@ -49,13 +44,10 @@ export interface TripoPreparedView {
   outputDir: string
 }
 
-export type TripoRemoteStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'unknown'
+export type TripoRemoteStatus =
+  'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'unknown'
 export type TripoLocalStatus =
-  | 'pending_download'
-  | 'stored'
-  | 'completed_inline'
-  | 'download_failed'
-  | 'expired'
+  'pending_download' | 'stored' | 'completed_inline' | 'download_failed' | 'expired'
 export type TripoPollPausedReason = 'unknown_timeout' | 'active_timeout'
 
 export interface TripoErrorData {
@@ -261,8 +253,7 @@ export type TripoMaskTerminalResult =
 export type TripoMaskMessageResult = TripoMaskTerminalResult
 
 export type TripoMaskStreamEvent =
-  | { type: 'progress'; assistantReply?: string }
-  | TripoMaskTerminalResult
+  { type: 'progress'; assistantReply?: string } | TripoMaskTerminalResult
 
 export interface TripoMaskFinishView {
   sessionId: string
@@ -275,7 +266,11 @@ export interface TripoMaskFinishView {
 }
 
 export interface TripoModule {
-  catalog(query?: { group?: string; capability?: string; model?: string }): Promise<TripoCatalogView>
+  catalog(query?: {
+    group?: string
+    capability?: string
+    model?: string
+  }): Promise<TripoCatalogView>
   prepare(request: TripoRequest, context: TripoCallContext): Promise<TripoPreparedView>
   submit(request: TripoRequest, context: TripoCallContext): Promise<TripoTaskView>
 
@@ -314,7 +309,11 @@ export interface TripoModule {
 
   connections: {
     state(): Promise<{ connections: TripoConnectionView[]; store: TripoCredentialStoreView }>
-    connect(input: { region: TripoRegion; apiKey: string; label?: string }): Promise<TripoConnectionView>
+    connect(input: {
+      region: TripoRegion
+      apiKey: string
+      label?: string
+    }): Promise<TripoConnectionView>
     disconnect(id: string): Promise<void>
   }
 

@@ -1,18 +1,10 @@
 // Manifest-driven extraction of successful task results. Only official
 // selectors from the capability outcome are read; unknown fields/URLs are
 // ignored and data is restricted to the JSON whitelist with a bounded size.
-import {
-  getCapabilitySpec,
-} from './capabilities.js'
-import type {
-  DataOutcomeSpec,
-  FileOutcomeSpec,
-} from './capabilities.js'
+import { getCapabilitySpec } from './capabilities.js'
+import type { DataOutcomeSpec, FileOutcomeSpec } from './capabilities.js'
 import { TripoModuleError } from './errors.js'
-import type {
-  TripoCapabilityId,
-  TripoJson,
-} from './types.js'
+import type { TripoCapabilityId, TripoJson } from './types.js'
 
 const MAX_INLINE_DATA_BYTES = 262_144
 
@@ -131,9 +123,7 @@ export function extractTripoTaskResult(
         required: file.required,
         ...(file.extensions ? { extensions: file.extensions } : {}),
         ...(file.basename !== undefined ? { basename: file.basename } : {}),
-        ...(file.allowNoExtension !== undefined
-          ? { allowNoExtension: file.allowNoExtension }
-          : {}),
+        ...(file.allowNoExtension !== undefined ? { allowNoExtension: file.allowNoExtension } : {}),
         ...(file.preserveAsIs !== undefined ? { preserveAsIs: file.preserveAsIs } : {}),
       })
     } else if (file.required) {

@@ -1,12 +1,7 @@
 // Read-only account balance and usage-history facade. Usage is a billing
 // reconciliation view only: no prompts/URLs, no disk writes, no asset library.
 import { invalidRequest, TripoModuleError } from './errors.js'
-import type {
-  TripoBalanceView,
-  TripoUsageItem,
-  TripoUsagePage,
-  TripoUsageQuery,
-} from './types.js'
+import type { TripoBalanceView, TripoUsageItem, TripoUsagePage, TripoUsageQuery } from './types.js'
 import type { TripoRequestOptions } from './transport.js'
 
 export interface TripoAccountClient {
@@ -126,8 +121,13 @@ export function validateTripoUsageQuery(query: unknown): NormalizedTripoUsageQue
 
 export function normalizeTripoBalance(data: unknown): TripoBalanceView {
   if (!isRecord(data)) throw malformed('account.balance')
-  const { balance, frozen, currency, balance_amount: balanceAmount, frozen_amount: frozenAmount } =
-    data
+  const {
+    balance,
+    frozen,
+    currency,
+    balance_amount: balanceAmount,
+    frozen_amount: frozenAmount,
+  } = data
   if (
     typeof balance !== 'number' ||
     !Number.isFinite(balance) ||
@@ -234,4 +234,3 @@ export async function fetchTripoUsage(
   })
   return normalizeTripoUsagePage(data)
 }
-

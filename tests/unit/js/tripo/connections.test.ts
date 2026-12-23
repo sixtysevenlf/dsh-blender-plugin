@@ -319,7 +319,14 @@ describe('Tripo connections connect flow and persistence', () => {
     expect(vault.stored).toEqual(seedCredential())
     let state = await manager.state()
     expect(state.connections).toEqual([
-      { id: oldId, label: 'old', region: 'ov', source: 'keyring', status: 'connected', active: true },
+      {
+        id: oldId,
+        label: 'old',
+        region: 'ov',
+        source: 'keyring',
+        status: 'connected',
+        active: true,
+      },
     ])
     expect((await manager.activeCredential()).apiKey).toBe(KEY)
 
@@ -376,7 +383,7 @@ describe('Tripo connections connect flow and persistence', () => {
     })
     expect(transport.calls[0].credential).toEqual({ region: 'ov', apiKey: NEW_KEY })
     expect(vault.saveCalls).toBe(1)
-    expect((await manager.activeCredential())).toMatchObject({
+    expect(await manager.activeCredential()).toMatchObject({
       source: 'env',
       id: 'env',
       apiKey: ENV_KEY,
@@ -503,9 +510,7 @@ describe('Tripo connections vault failures, disconnect and redaction', () => {
     const loadState = await loadManager.state()
     expect(loadState.store.available).toBe(false)
     expect(loadState.store.error?.code).toBe('tripo_credential_store_unavailable')
-    const loadConnect = await rejectError(
-      loadManager.connect({ region: 'ov', apiKey: KEY }),
-    )
+    const loadConnect = await rejectError(loadManager.connect({ region: 'ov', apiKey: KEY }))
     expect(loadConnect.code).toBe('tripo_credential_store_unavailable')
     expect(loadTransport.mock).not.toHaveBeenCalled()
     expect(loadVault.saveCalls).toBe(0)
@@ -514,16 +519,18 @@ describe('Tripo connections vault failures, disconnect and redaction', () => {
     const envVault = new FakeVault()
     envVault.availableFlag = false
     const envTransport = makeTransportFactory()
-    const envManager = makeManager(envVault, { TRIPO_API_KEY: ENV_KEY, TRIPO_REGION: 'ov' }, envTransport)
+    const envManager = makeManager(
+      envVault,
+      { TRIPO_API_KEY: ENV_KEY, TRIPO_REGION: 'ov' },
+      envTransport,
+    )
     const envState = await envManager.state()
     expect(envState.connections).toEqual([
       { id: 'env', region: 'ov', source: 'env', status: 'connected', active: true },
     ])
     expect(envState.store.available).toBe(false)
     expect((await envManager.activeCredential()).apiKey).toBe(ENV_KEY)
-    const envConnect = await rejectError(
-      envManager.connect({ region: 'ov', apiKey: NEW_KEY }),
-    )
+    const envConnect = await rejectError(envManager.connect({ region: 'ov', apiKey: NEW_KEY }))
     expect(envConnect.code).toBe('tripo_credential_store_unavailable')
     expect(envTransport.mock).not.toHaveBeenCalled()
     expect(JSON.stringify(envState)).not.toContain(ENV_KEY)

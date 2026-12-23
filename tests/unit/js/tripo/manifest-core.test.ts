@@ -79,9 +79,7 @@ describe('Tripo manifest core', () => {
     expect(tasks.every((op) => op.entry === 'submit' && op.method === 'POST')).toBe(true)
     const nonTasks = oracle.operations.filter((op) => op.taskCapability === null)
     expect(nonTasks.some((op) => op.entry === 'submit')).toBe(false)
-    expect(
-      oracle.operations.some((op) => String(op.path).includes('print-autofix')),
-    ).toBe(true)
+    expect(oracle.operations.some((op) => String(op.path).includes('print-autofix'))).toBe(true)
   })
 
   it('sources every operation from the declared snapshot and excludes Console/CLI-only APIs', () => {

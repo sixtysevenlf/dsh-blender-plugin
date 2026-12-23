@@ -128,7 +128,10 @@ describe('Tripo mesh manifest', () => {
       'v2_face_limit_quad',
       'v1_face_limit_quad',
     ]) {
-      expect(rules.some((rule) => rule.id === id), id).toBe(true)
+      expect(
+        rules.some((rule) => rule.id === id),
+        id,
+      ).toBe(true)
     }
     expect(model('v4.0').params.faceLimit).toMatchObject({ triangleMax: 20000, quadMax: 25000 })
     expect(model('v3.0').params).toMatchObject({ smartUv: true, bake: true, partNames: true })

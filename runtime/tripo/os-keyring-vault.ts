@@ -55,7 +55,10 @@ export class OsKeyringVault implements TripoCredentialVault {
     if (typeof options.profileHome !== 'string' || options.profileHome.trim().length === 0) {
       throw invalidRequest('profileHome', 'profileHome is required')
     }
-    if (options.service !== undefined && (typeof options.service !== 'string' || options.service.trim().length === 0)) {
+    if (
+      options.service !== undefined &&
+      (typeof options.service !== 'string' || options.service.trim().length === 0)
+    ) {
       throw invalidRequest('service', 'service must be a non-empty string')
     }
     if (options.backend !== undefined && !isRecord(options.backend)) {
@@ -68,8 +71,7 @@ export class OsKeyringVault implements TripoCredentialVault {
     this.service = options.service ?? TRIPO_KEYRING_SERVICE
     this.injectedBackend = options.backend
     this.moduleLoader =
-      options.moduleLoader ??
-      (() => import('@napi-rs/keyring') as Promise<KeyringModuleLike>)
+      options.moduleLoader ?? (() => import('@napi-rs/keyring') as Promise<KeyringModuleLike>)
   }
 
   private async loadBackend(): Promise<KeyringBackendLike> {
