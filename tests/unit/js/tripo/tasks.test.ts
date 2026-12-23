@@ -9,11 +9,12 @@ import type {
   TripoModuleRequestClient,
   TripoModuleTransportFactory,
 } from '../../../../runtime/tripo/index.js'
-import type { TripoCredentialVault, TripoStoredCredential } from '../../../../runtime/tripo/credential-vault.js'
+import type {
+  TripoCredentialVault,
+  TripoStoredCredential,
+} from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
-import {
-  createTripoTaskStore,
-} from '../../../../runtime/tripo/store.js'
+import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
 import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
@@ -76,10 +77,12 @@ interface FilesCall {
   opts?: { mode?: string; signal?: AbortSignal }
 }
 
-function createFakeFiles(options: {
-  token?: string
-  downloads?: string[]
-} = {}): {
+function createFakeFiles(
+  options: {
+    token?: string
+    downloads?: string[]
+  } = {},
+): {
   files: TripoFilesUploader
   calls: FilesCall[]
 } {
@@ -206,7 +209,10 @@ async function writeSourceRecord(
   },
 ): Promise<{ record: TripoTaskRecord; backupPath?: string }> {
   const sourceId = options.remoteTaskId ?? SOURCE_ID
-  const targetDir = path.join(workspace, `backup-${sourceId.slice(0, 4)}-${options.withBackup ? 'yes' : 'no'}`)
+  const targetDir = path.join(
+    workspace,
+    `backup-${sourceId.slice(0, 4)}-${options.withBackup ? 'yes' : 'no'}`,
+  )
   let backupPath: string | undefined
   let publication: TripoTaskRecord['publication'] = null
   if (options.withBackup) {
@@ -361,7 +367,11 @@ describe('Tripo submit envelope and input kinds', () => {
     // text
     const textHarness = createHarness({ handler: () => ({ task_id: NEW_ID }) })
     await textHarness.module.submit(
-      { capability: 'text_to_image', model: 'seedream_v5', inputs: { prompt: { kind: 'text', value: 'cat' } } },
+      {
+        capability: 'text_to_image',
+        model: 'seedream_v5',
+        inputs: { prompt: { kind: 'text', value: 'cat' } },
+      },
       baseContext(),
     )
     expect(textHarness.calls[0].options.body).toEqual({
@@ -915,11 +925,116 @@ describe('Tripo submit failure handling and view surface', () => {
     const record = await store.read(view.localRef)
     expect(record?.publication).toBeNull()
     const files = listFilesRecursive(home)
-    expect(files).toEqual([
-      path.join(home, 'state', 'tripo', 'tasks', `${view.localRef}.json`),
-    ])
+    expect(files).toEqual([path.join(home, 'state', 'tripo', 'tasks', `${view.localRef}.json`)])
     const parsed = JSON.parse(fs.readFileSync(files[0], 'utf8')) as Record<string, TripoJson>
     expect(parsed.publication).toBeNull()
     expect(parsed.localStatus).toBeNull()
+  })
+})
+
+describe('Tripo task view result visibility contract', () => {
+  function viewRecord(localRef: string, overrides: Partial<TripoTaskRecord> = {}): TripoTaskRecord {
+    return {
+      schemaVersion: 1,
+      localRef,
+      capability: 'rig_check',
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+      pollWindowStartedAt: 0,
+      remoteStatus: null,
+      outcomeKind: 'data',
+      outputDir: workspace,
+      stagingDir: path.join(workspace, '.tripo-staging', localRef),
+      finalDir: path.join(workspace, `tripo-${localRef.slice(0, 8)}`),
+      localStatus: null,
+      publication: null,
+      ...overrides,
+    }
+  }
+
+  it('hides result for pure-data tasks until remote success with delivered inline data, while file tasks expose artifacts only after stored', async () => {
+    const store = createTripoTaskStore(home)
+    const nonSuccessStatuses: Array<TripoTaskRecord['remoteStatus']> = [
+      null,
+      'queued',
+      'running',
+      'failed',
+      'cancelled',
+    ]
+    for (const [index, status] of nonSuccessStatuses.entries()) {
+      const ref = `rig_non_success_${index}`
+      await store.write(
+        viewRecord(ref, {
+          remoteStatus: status,
+          outcomeKind: 'data',
+          localStatus: null,
+        }),
+      )
+    }
+    await store.write(
+      viewRecord('rig_success_no_data', {
+        remoteStatus: 'success',
+        outcomeKind: 'data',
+        localStatus: null,
+      }),
+    )
+    await store.write(
+      viewRecord('rig_success_inline', {
+        remoteStatus: 'success',
+        outcomeKind: 'data',
+        localStatus: 'completed_inline',
+        inlineData: { riggable: true, rig_type: 'biped' },
+      }),
+    )
+    await store.write(
+      viewRecord('rig_file_pending', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'files',
+        localStatus: 'pending_download',
+      }),
+    )
+    await store.write(
+      viewRecord('rig_file_stored', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'files',
+        localStatus: 'stored',
+        publication: {
+          state: 'stored',
+          targetDir: path.join(workspace, 'tripo-stored'),
+          expected: [
+            {
+              role: 'model',
+              relativePath: 'model.glb',
+              bytes: 4,
+              sha256: 'a'.repeat(64),
+            },
+          ],
+        },
+      }),
+    )
+    const { module } = createHarness({ store })
+    for (const [index] of nonSuccessStatuses.entries()) {
+      const view = await module.task(`rig_non_success_${index}`)
+      expect(view.result).toBeUndefined()
+      expect(view.localStatus).toBeNull()
+    }
+    expect((await module.task('rig_success_no_data')).result).toBeUndefined()
+    const inline = await module.task('rig_success_inline')
+    expect(inline.result).toEqual({
+      outcomeKind: 'data',
+      data: { riggable: true, rig_type: 'biped' },
+    })
+    expect(inline.result?.artifacts).toBeUndefined()
+    expect((await module.task('rig_file_pending')).result).toBeUndefined()
+    const stored = await module.task('rig_file_stored')
+    expect(stored.result?.artifacts).toHaveLength(1)
+    expect(stored.result?.artifacts?.[0]).toMatchObject({
+      role: 'model',
+      path: path.join(workspace, 'tripo-stored', 'model.glb'),
+    })
   })
 })

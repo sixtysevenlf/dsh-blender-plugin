@@ -4,33 +4,17 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { TRIPO_MANIFEST } from './capabilities.generated.js'
-import {
-  getCapabilitySpec,
-  validateTripoRequest,
-} from './capabilities.js'
+import { getCapabilitySpec, validateTripoRequest } from './capabilities.js'
 import type {
   CapabilitySpec,
   InputPolicySpec,
   ValidatedInput,
   ValidatedTripoRequest,
 } from './capabilities.js'
-import {
-  invalidRequest,
-  toTripoErrorData,
-  TripoModuleError,
-} from './errors.js'
-import {
-  buildTripoSubmitBody,
-  inputSlot,
-} from './inputs.js'
-import type {
-  InputReplacement,
-  TripoFilesUploader,
-} from './inputs.js'
-import type {
-  TripoTaskRecord,
-  TripoTaskStore,
-} from './store.js'
+import { invalidRequest, toTripoErrorData, TripoModuleError } from './errors.js'
+import { buildTripoSubmitBody, inputSlot } from './inputs.js'
+import type { InputReplacement, TripoFilesUploader } from './inputs.js'
+import type { TripoTaskRecord, TripoTaskStore } from './store.js'
 import type { TripoRequestOptions } from './transport.js'
 import type {
   TripoCallContext,
@@ -85,15 +69,17 @@ interface CompleteBackup {
   workspaceDir: string
 }
 
-const TASK_OPERATIONS = (TRIPO_MANIFEST as unknown as {
-  operations: ReadonlyArray<{
-    id: string
-    path: string
-    method: string
-    entry: string
-    taskCapability: string | null
-  }>
-}).operations
+const TASK_OPERATIONS = (
+  TRIPO_MANIFEST as unknown as {
+    operations: ReadonlyArray<{
+      id: string
+      path: string
+      method: string
+      entry: string
+      taskCapability: string | null
+    }>
+  }
+).operations
 
 const DEFINITE_SUBMIT_REJECTION_CODES = new Set([
   'tripo_auth_invalid',
@@ -240,10 +226,7 @@ function buildRequestSummary(
   return summary
 }
 
-function collectTaskRefSlots(
-  validated: ValidatedTripoRequest,
-  cap: CapabilitySpec,
-): TaskRefSlot[] {
+function collectTaskRefSlots(validated: ValidatedTripoRequest, cap: CapabilitySpec): TaskRefSlot[] {
   const slots: TaskRefSlot[] = []
   for (const [field, value] of Object.entries(validated.inputs)) {
     const policy = cap.inputPolicy[field]
@@ -319,11 +302,7 @@ function safePublicationPath(targetDir: string, relativePath: string): string | 
   }
   const resolved = path.resolve(targetDir, relativePath)
   const relative = path.relative(targetDir, resolved)
-  if (
-    relative.startsWith('..' + path.sep) ||
-    relative === '..' ||
-    path.isAbsolute(relative)
-  ) {
+  if (relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)) {
     return null
   }
   return resolved
@@ -498,8 +477,9 @@ export function taskRecordToView(record: TripoTaskRecord): TripoTaskView {
   if (record.costAmount !== undefined) view.costAmount = record.costAmount
   if (record.currency !== undefined) view.currency = record.currency
   if (record.error !== undefined) view.error = record.error
+  const resultAvailable = record.remoteStatus === 'success'
   const artifacts =
-    record.publication?.state === 'stored'
+    resultAvailable && record.publication?.state === 'stored'
       ? record.publication.expected.map((expected) => ({
           role: expected.role,
           path: path.resolve(record.publication!.targetDir, expected.relativePath),
@@ -507,24 +487,34 @@ export function taskRecordToView(record: TripoTaskRecord): TripoTaskView {
           sha256: expected.sha256,
         }))
       : undefined
-  const hasResult =
-    record.inlineData !== undefined ||
-    artifacts !== undefined ||
-    record.outcomeKind === 'data' ||
-    record.localStatus === 'completed_inline'
+  const inlineData = resultAvailable ? record.inlineData : undefined
+  const hasResult = resultAvailable && (inlineData !== undefined || artifacts !== undefined)
   if (hasResult) {
     view.result = {
       outcomeKind: record.outcomeKind ?? (artifacts ? 'files' : 'data'),
       ...(artifacts && artifacts.length > 0 ? { artifacts } : {}),
-      ...(record.inlineData !== undefined ? { data: record.inlineData } : {}),
+      ...(inlineData !== undefined ? { data: inlineData } : {}),
     }
   }
   return view
 }
 
+function taskUpdatedAtMs(record: TripoTaskRecord): number {
+  const raw = record.updatedAt ?? record.createdAt
+  if (typeof raw !== 'string') return 0
+  const ms = Date.parse(raw)
+  return Number.isFinite(ms) ? ms : 0
+}
+
 export async function listTaskViews(store: TripoTaskStore): Promise<TripoTaskView[]> {
   const scan = await store.list()
-  return scan.records.map((record) => taskRecordToView(record))
+  return scan.records
+    .map((record, index) => ({ record, index }))
+    .sort((left, right) => {
+      const byTime = taskUpdatedAtMs(right.record) - taskUpdatedAtMs(left.record)
+      return byTime !== 0 ? byTime : left.index - right.index
+    })
+    .map(({ record }) => taskRecordToView(record))
 }
 
 export async function findTaskRecordByRef(
@@ -547,10 +537,7 @@ export async function findTaskRecordByRef(
   return matches[0]
 }
 
-export async function getTaskViewByRef(
-  store: TripoTaskStore,
-  ref: string,
-): Promise<TripoTaskView> {
+export async function getTaskViewByRef(store: TripoTaskStore, ref: string): Promise<TripoTaskView> {
   const record = await findTaskRecordByRef(store, ref)
   if (!record) throw taskNotFoundError(ref)
   return taskRecordToView(record)
@@ -766,15 +753,20 @@ export async function submitTripoTask(
         }
       }
       if (!recovered) {
-        const expiredError = outputExpiredError(field, cap.id, policy ?? {
-          accepts: [],
-          recoveryHint:
-            'The referenced task output has expired. Re-run the upstream task to get a fresh task_id.',
-        }, {
-          upstreamTaskId: firstSlot?.value,
-          original: error,
-          reason: 'task_reference_expired',
-        })
+        const expiredError = outputExpiredError(
+          field,
+          cap.id,
+          policy ?? {
+            accepts: [],
+            recoveryHint:
+              'The referenced task output has expired. Re-run the upstream task to get a fresh task_id.',
+          },
+          {
+            upstreamTaskId: firstSlot?.value,
+            original: error,
+            reason: 'task_reference_expired',
+          },
+        )
         await updateRecordBestEffort(deps.store, {
           ...record,
           error: toTripoErrorData(expiredError, [bundle.apiKey]),
@@ -894,12 +886,7 @@ async function postSubmit(
 function extractTaskId(response: unknown): string | null {
   if (!isRecord(response)) return null
   const id = response.task_id
-  if (
-    typeof id !== 'string' ||
-    id.trim().length === 0 ||
-    id.length > 256 ||
-    /[\s\0]/.test(id)
-  ) {
+  if (typeof id !== 'string' || id.trim().length === 0 || id.length > 256 || /[\s\0]/.test(id)) {
     return null
   }
   return id
