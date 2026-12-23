@@ -173,5 +173,8 @@
       "types": "./lib/types/shared/*.d.ts",
       "default": "./lib/shared/*.js"
     }
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.3"
   }
 }
