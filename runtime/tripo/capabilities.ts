@@ -536,12 +536,17 @@ function signatureMatches(format: string, header: Buffer, size: number, filePath
   return false
 }
 
-export function probeLocalFile(
+interface ProbedFileTarget {
+  workspaceReal: string
+  real: string
+  stat: fs.Stats
+}
+
+function resolveProbedFile(
   inputPath: string,
   workspaceDir: string,
-  options: ProbeOptions = {},
-): LocalFileInfo {
-  const field = options.field ?? 'file'
+  field: string,
+): ProbedFileTarget {
   if (typeof inputPath !== 'string' || inputPath.trim().length === 0) {
     throw invalidRequest(field, 'file path must be a non-empty string')
   }
@@ -572,6 +577,18 @@ export function probeLocalFile(
   }
   if (!stat.isFile()) throw invalidRequest(field, 'path is not a regular file')
   if (stat.size <= 0) throw invalidRequest(field, 'file is empty')
+  return { workspaceReal, real, stat }
+}
+
+function validateProbedFormat(
+  real: string,
+  options: ProbeOptions,
+  field: string,
+): {
+  rawExt: string
+  format: string
+  info: { kind: 'image' | 'model'; multipart: boolean; presign: boolean }
+} {
   const rawExt = path.extname(real)
   if (!rawExt) throw invalidRequest(field, 'file has no extension')
   const originalExt = rawExt.slice(1)
@@ -601,6 +618,17 @@ export function probeLocalFile(
   } else if (info.kind === 'image' && !['jpeg', 'png', 'webp', 'bmp', 'tiff'].includes(format)) {
     throw invalidRequest(field, `unsupported image format: ${format}`)
   }
+  return { rawExt, format, info }
+}
+
+export function probeLocalFile(
+  inputPath: string,
+  workspaceDir: string,
+  options: ProbeOptions = {},
+): LocalFileInfo {
+  const field = options.field ?? 'file'
+  const { workspaceReal, real, stat } = resolveProbedFile(inputPath, workspaceDir, field)
+  const { rawExt, format, info } = validateProbedFormat(real, options, field)
   const maxBytes =
     options.maxBytes ??
     (info.kind === 'image'
@@ -710,118 +738,137 @@ function validateNumber(value: unknown, field: string, spec: FieldSpec): void {
   }
 }
 
+function validateStringFieldValue(value: unknown, field: string, spec: FieldSpec): TripoJson {
+  if (typeof value !== 'string') throw invalidRequest(field, `${field} must be a string`)
+  if (spec.minLength !== undefined && value.length < spec.minLength) {
+    throw invalidRequest(field, `${field} must have at least ${spec.minLength} characters`)
+  }
+  if (spec.maxLength !== undefined && value.length > spec.maxLength) {
+    throw invalidRequest(field, `${field} must have at most ${spec.maxLength} characters`)
+  }
+  return value
+}
+
+function validateEnumFieldValue(value: unknown, field: string, spec: FieldSpec): TripoJson {
+  if (typeof value !== 'string' || !Array.isArray(spec.values) || !spec.values.includes(value)) {
+    throw invalidRequest(field, `${field} must be one of ${(spec.values ?? []).join(', ')}`)
+  }
+  return value
+}
+
+function validateFieldArrayBounds(value: unknown[], field: string, spec: FieldSpec): void {
+  if (spec.minItems !== undefined && value.length < spec.minItems) {
+    throw invalidRequest(field, `${field} must have at least ${spec.minItems} items`)
+  }
+  if (spec.maxItems !== undefined && value.length > spec.maxItems) {
+    throw invalidRequest(field, `${field} must have at most ${spec.maxItems} items`)
+  }
+}
+
+function validateStringArrayField(value: unknown, field: string, spec: FieldSpec): TripoJson {
+  if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
+  validateFieldArrayBounds(value, field, spec)
+  const out: string[] = []
+  for (const [index, entry] of value.entries()) {
+    if (typeof entry !== 'string') {
+      throw invalidRequest(field, `${field}[${index}] must be a string`)
+    }
+    const itemSpec = spec.items ?? {}
+    if (itemSpec.minLength !== undefined && entry.length < itemSpec.minLength) {
+      throw invalidRequest(field, `${field}[${index}] is too short`)
+    }
+    if (itemSpec.maxLength !== undefined && entry.length > itemSpec.maxLength) {
+      throw invalidRequest(field, `${field}[${index}] is too long`)
+    }
+    out.push(entry)
+  }
+  return out
+}
+
+function validateNumberArrayField(value: unknown, field: string, spec: FieldSpec): TripoJson {
+  if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
+  validateFieldArrayBounds(value, field, spec)
+  return value.map((entry, index) => {
+    if (typeof entry !== 'number' || !Number.isFinite(entry)) {
+      throw invalidRequest(field, `${field}[${index}] must be a finite number`)
+    }
+    return entry
+  })
+}
+
+function validateObjectArrayEntry(
+  entry: unknown,
+  index: number,
+  field: string,
+  properties: Record<string, FieldSpec>,
+  allowedProps: Set<string>,
+  uniqueBy: string | undefined,
+  seen: Set<string>,
+): TripoJson {
+  if (!isRecord(entry)) throw invalidRequest(field, `${field}[${index}] must be an object`)
+  for (const key of Object.keys(entry)) {
+    if (allowedProps.size > 0 && !allowedProps.has(key)) {
+      throw invalidRequest(`${field}[${index}].${key}`, `unknown field ${key}`)
+    }
+  }
+  const out: { [key: string]: TripoJson } = {}
+  for (const [key, propSpec] of Object.entries(properties)) {
+    const raw = entry[key]
+    if (raw === undefined) {
+      if (propSpec.required) {
+        throw invalidRequest(`${field}[${index}].${key}`, `missing required field ${key}`)
+      }
+      continue
+    }
+    out[key] = validateFieldValue(raw, `${field}[${index}].${key}`, propSpec)
+  }
+  if (uniqueBy) {
+    const uniqueValue = out[uniqueBy]
+    if (typeof uniqueValue === 'string') {
+      if (seen.has(uniqueValue)) {
+        throw invalidRequest(field, `${field} contains duplicate ${uniqueBy}: ${uniqueValue}`)
+      }
+      seen.add(uniqueValue)
+    }
+  }
+  return out
+}
+
+function validateObjectArrayField(value: unknown, field: string, spec: FieldSpec): TripoJson {
+  if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
+  validateFieldArrayBounds(value, field, spec)
+  const properties = spec.properties ?? spec.items?.properties ?? {}
+  const allowedProps = new Set(Object.keys(properties))
+  const uniqueBy = spec.uniqueBy
+  const seen = new Set<string>()
+  return value.map((entry, index) =>
+    validateObjectArrayEntry(entry, index, field, properties, allowedProps, uniqueBy, seen),
+  )
+}
+
 function validateFieldValue(value: unknown, field: string, spec: FieldSpec): TripoJson {
   switch (spec.type) {
     case 'boolean':
       if (typeof value !== 'boolean') throw invalidRequest(field, `${field} must be a boolean`)
       return value
     case 'string':
-      if (typeof value !== 'string') throw invalidRequest(field, `${field} must be a string`)
-      if (spec.minLength !== undefined && value.length < spec.minLength) {
-        throw invalidRequest(field, `${field} must have at least ${spec.minLength} characters`)
-      }
-      if (spec.maxLength !== undefined && value.length > spec.maxLength) {
-        throw invalidRequest(field, `${field} must have at most ${spec.maxLength} characters`)
-      }
-      return value
+      return validateStringFieldValue(value, field, spec)
     case 'enum':
-      if (
-        typeof value !== 'string' ||
-        !Array.isArray(spec.values) ||
-        !spec.values.includes(value)
-      ) {
-        throw invalidRequest(field, `${field} must be one of ${(spec.values ?? []).join(', ')}`)
-      }
-      return value
+      return validateEnumFieldValue(value, field, spec)
     case 'integer':
     case 'number':
       validateNumber(value, field, spec)
       return value as number
-    case 'string[]': {
-      if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
-      if (spec.minItems !== undefined && value.length < spec.minItems) {
-        throw invalidRequest(field, `${field} must have at least ${spec.minItems} items`)
-      }
-      if (spec.maxItems !== undefined && value.length > spec.maxItems) {
-        throw invalidRequest(field, `${field} must have at most ${spec.maxItems} items`)
-      }
-      const out: string[] = []
-      for (const [index, entry] of value.entries()) {
-        if (typeof entry !== 'string') {
-          throw invalidRequest(field, `${field}[${index}] must be a string`)
-        }
-        const itemSpec = spec.items ?? {}
-        if (itemSpec.minLength !== undefined && entry.length < itemSpec.minLength) {
-          throw invalidRequest(field, `${field}[${index}] is too short`)
-        }
-        if (itemSpec.maxLength !== undefined && entry.length > itemSpec.maxLength) {
-          throw invalidRequest(field, `${field}[${index}] is too long`)
-        }
-        out.push(entry)
-      }
-      return out
-    }
-    case 'number[]': {
-      if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
-      if (spec.minItems !== undefined && value.length < spec.minItems) {
-        throw invalidRequest(field, `${field} must have at least ${spec.minItems} items`)
-      }
-      if (spec.maxItems !== undefined && value.length > spec.maxItems) {
-        throw invalidRequest(field, `${field} must have at most ${spec.maxItems} items`)
-      }
-      return value.map((entry, index) => {
-        if (typeof entry !== 'number' || !Number.isFinite(entry)) {
-          throw invalidRequest(field, `${field}[${index}] must be a finite number`)
-        }
-        return entry
-      })
-    }
+    case 'string[]':
+      return validateStringArrayField(value, field, spec)
+    case 'number[]':
+      return validateNumberArrayField(value, field, spec)
     case 'object': {
       if (!isRecord(value)) throw invalidRequest(field, `${field} must be an object`)
       return cloneJsonStrict(value, field, new WeakSet<object>())
     }
-    case 'object[]': {
-      if (!Array.isArray(value)) throw invalidRequest(field, `${field} must be an array`)
-      if (spec.minItems !== undefined && value.length < spec.minItems) {
-        throw invalidRequest(field, `${field} must have at least ${spec.minItems} items`)
-      }
-      if (spec.maxItems !== undefined && value.length > spec.maxItems) {
-        throw invalidRequest(field, `${field} must have at most ${spec.maxItems} items`)
-      }
-      const properties = spec.properties ?? spec.items?.properties ?? {}
-      const allowedProps = new Set(Object.keys(properties))
-      const uniqueBy = spec.uniqueBy
-      const seen = new Set<string>()
-      return value.map((entry, index) => {
-        if (!isRecord(entry)) throw invalidRequest(field, `${field}[${index}] must be an object`)
-        for (const key of Object.keys(entry)) {
-          if (allowedProps.size > 0 && !allowedProps.has(key)) {
-            throw invalidRequest(`${field}[${index}].${key}`, `unknown field ${key}`)
-          }
-        }
-        const out: { [key: string]: TripoJson } = {}
-        for (const [key, propSpec] of Object.entries(properties)) {
-          const raw = entry[key]
-          if (raw === undefined) {
-            if (propSpec.required) {
-              throw invalidRequest(`${field}[${index}].${key}`, `missing required field ${key}`)
-            }
-            continue
-          }
-          out[key] = validateFieldValue(raw, `${field}[${index}].${key}`, propSpec)
-        }
-        if (uniqueBy) {
-          const uniqueValue = out[uniqueBy]
-          if (typeof uniqueValue === 'string') {
-            if (seen.has(uniqueValue)) {
-              throw invalidRequest(field, `${field} contains duplicate ${uniqueBy}: ${uniqueValue}`)
-            }
-            seen.add(uniqueValue)
-          }
-        }
-        return out
-      })
-    }
+    case 'object[]':
+      return validateObjectArrayField(value, field, spec)
     default:
       return cloneJson(value as TripoJson)
   }
@@ -1032,6 +1079,74 @@ function validateTexturePromptShape(
   }
 }
 
+function ruleFail(field: string, rule: RuleSpec): (message: string) => never {
+  return (message: string): never => {
+    throw new TripoModuleError({
+      code: 'tripo_invalid_request',
+      message,
+      details: { field, ruleId: rule.id ?? null },
+    })
+  }
+}
+
+function validateMutuallyExclusiveObjectRule(
+  validator: JsonObject,
+  params: Record<string, unknown>,
+  rule: RuleSpec,
+): void {
+  const field = String(validator.field ?? '')
+  const raw = params[field]
+  if (raw === undefined) return
+  const fail = ruleFail(field, rule)
+  if (!isRecord(raw)) fail(`${field} must be an object`)
+  const keys = Array.isArray(validator.keys) ? (validator.keys as string[]) : []
+  const present = keys.filter((key) => (raw as JsonObject)[key] !== undefined)
+  if (present.length !== 1) fail(`${field} requires exactly one of ${keys.join(', ')}`)
+  if (
+    validator.styleImageOnlyWith !== undefined &&
+    (raw as JsonObject).style_image !== undefined &&
+    present[0] !== validator.styleImageOnlyWith
+  ) {
+    fail('style_image is only allowed with text mode')
+  }
+  const allowExtra = Array.isArray(validator.allowExtra)
+    ? (validator.allowExtra as unknown[]).filter((key): key is string => typeof key === 'string')
+    : []
+  for (const key of Object.keys(raw as JsonObject)) {
+    if (!keys.includes(key) && !allowExtra.includes(key)) {
+      fail(`${field} contains unknown field ${key}`)
+    }
+  }
+  if (field === 'texture_prompt') {
+    validateTexturePromptShape(raw as Record<string, unknown>, field, fail)
+  }
+}
+
+function validateConstrainedParam(
+  constrain: NonNullable<RuleSpec['constrain']>,
+  params: Record<string, unknown>,
+  rule: RuleSpec,
+): void {
+  const raw = params[constrain.field]
+  if (raw === undefined) return
+  const fail = ruleFail(constrain.field, rule)
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    fail(`${constrain.field} must be a finite number`)
+  }
+  if (constrain.min !== undefined && (raw as number) < constrain.min) {
+    fail(`${constrain.field} must be >= ${constrain.min} for this request`)
+  }
+  if (constrain.max !== undefined && (raw as number) > constrain.max) {
+    fail(`${constrain.field} must be <= ${constrain.max} for this request`)
+  }
+  if (constrain.exclusiveMin !== undefined && (raw as number) <= constrain.exclusiveMin) {
+    fail(`${constrain.field} must be > ${constrain.exclusiveMin}`)
+  }
+  if (constrain.values && !constrain.values.includes(String(raw))) {
+    fail(`${constrain.field} must be one of ${constrain.values.join(', ')}`)
+  }
+}
+
 function applyRules(
   cap: CapabilitySpec,
   model: string | undefined,
@@ -1049,46 +1164,8 @@ function applyRules(
     }
     if (rule.validator) {
       if (!evalCondition(rule.when, model, params)) continue
-      const validator = rule.validator
-      if (validator.type === 'objectMutuallyExclusiveOneOf') {
-        const field = String(validator.field ?? '')
-        const raw = params[field]
-        if (raw !== undefined) {
-          const fail = (message: string): never => {
-            throw new TripoModuleError({
-              code: 'tripo_invalid_request',
-              message,
-              details: { field, ruleId: rule.id ?? null },
-            })
-          }
-          if (!isRecord(raw)) fail(`${field} must be an object`)
-          const keys = Array.isArray(validator.keys) ? (validator.keys as string[]) : []
-          const present = keys.filter((key) => (raw as JsonObject)[key] !== undefined)
-          if (present.length !== 1) {
-            fail(`${field} requires exactly one of ${keys.join(', ')}`)
-          }
-          if (
-            validator.styleImageOnlyWith !== undefined &&
-            (raw as JsonObject).style_image !== undefined
-          ) {
-            if (present[0] !== validator.styleImageOnlyWith) {
-              fail('style_image is only allowed with text mode')
-            }
-          }
-          const allowExtra = Array.isArray(validator.allowExtra)
-            ? (validator.allowExtra as unknown[]).filter(
-                (key): key is string => typeof key === 'string',
-              )
-            : []
-          for (const key of Object.keys(raw as JsonObject)) {
-            if (!keys.includes(key) && !allowExtra.includes(key)) {
-              fail(`${field} contains unknown field ${key}`)
-            }
-          }
-          if (field === 'texture_prompt') {
-            validateTexturePromptShape(raw as Record<string, unknown>, field, fail)
-          }
-        }
+      if (rule.validator.type === 'objectMutuallyExclusiveOneOf') {
+        validateMutuallyExclusiveObjectRule(rule.validator, params, rule)
       }
       continue
     }
@@ -1100,33 +1177,7 @@ function applyRules(
     }
     if (!evalCondition(rule.when, model, params)) continue
     if (rule.reject) rejectRule(rule)
-    if (rule.constrain) {
-      const constrain = rule.constrain
-      const raw = params[constrain.field]
-      if (raw === undefined) continue
-      const fail = (message: string): never => {
-        throw new TripoModuleError({
-          code: 'tripo_invalid_request',
-          message,
-          details: { field: constrain.field, ruleId: rule.id ?? null },
-        })
-      }
-      if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-        fail(`${constrain.field} must be a finite number`)
-      }
-      if (constrain.min !== undefined && (raw as number) < constrain.min) {
-        fail(`${constrain.field} must be >= ${constrain.min} for this request`)
-      }
-      if (constrain.max !== undefined && (raw as number) > constrain.max) {
-        fail(`${constrain.field} must be <= ${constrain.max} for this request`)
-      }
-      if (constrain.exclusiveMin !== undefined && (raw as number) <= constrain.exclusiveMin) {
-        fail(`${constrain.field} must be > ${constrain.exclusiveMin}`)
-      }
-      if (constrain.values && !constrain.values.includes(String(raw))) {
-        fail(`${constrain.field} must be one of ${constrain.values.join(', ')}`)
-      }
-    }
+    if (rule.constrain) validateConstrainedParam(rule.constrain, params, rule)
   }
 }
 
@@ -1171,6 +1222,88 @@ function validateUrlInputFormat(
   }
 }
 
+function validateFileInputItem(
+  field: string,
+  label: string,
+  raw: Record<string, unknown>,
+  policy: InputPolicySpec,
+  workspaceDir: string,
+  params: Record<string, unknown>,
+  arrayIndex: number | undefined,
+): ValidatedInput {
+  const filePath = raw.path
+  if (typeof filePath !== 'string') {
+    throw invalidRequest(label, `${label}.path must be a string`)
+  }
+  const segType = typeof params.seg_type === 'string' ? params.seg_type : undefined
+  const formats = (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
+  const maxBytes = (segType && policy.maxBytesBySegType?.[segType]) || policy.maxBytes || undefined
+  const localFile = probeLocalFile(filePath, workspaceDir, {
+    field: label,
+    formats,
+    maxBytes,
+    fileKind: policy.fileKind,
+    allowedExtensions: policy.allowedExtensions,
+    lowercaseExtensionOnly: policy.lowercaseExtensionOnly,
+    rejectExtensions: policy.rejectExtensions,
+  })
+  return {
+    field,
+    arrayIndex,
+    input: { kind: 'file', path: filePath },
+    kind: 'file',
+    value: localFile.path,
+    localFile,
+    upstreamTaskTypes: policy.taskIdUpstreamTypes,
+  }
+}
+
+function validateStringInputValue(
+  label: string,
+  field: string,
+  kind: string,
+  value: string,
+  policy: InputPolicySpec,
+  params: Record<string, unknown>,
+): void {
+  switch (kind) {
+    case 'text': {
+      if (policy.minLength !== undefined && value.length < policy.minLength) {
+        throw invalidRequest(label, `${label} must have at least ${policy.minLength} characters`)
+      }
+      if (policy.maxLength !== undefined && value.length > policy.maxLength) {
+        throw invalidRequest(label, `${label} must have at most ${policy.maxLength} characters`)
+      }
+      if (value.trim().length === 0) throw invalidRequest(label, `${label} must not be empty`)
+      return
+    }
+    case 'url': {
+      if (!isPublicHttpUrl(value)) {
+        throw invalidRequest(label, `${label} must be a public http(s) URL`)
+      }
+      validateUrlInputFormat(label, value, policy, params)
+      return
+    }
+    case 'file_token': {
+      if (!isFileToken(value)) throw invalidRequest(label, `${label} is not a valid file_token`)
+      return
+    }
+    case 'task_id': {
+      if (policy.taskIdAllowed === false) {
+        throw invalidRequest(label, `task_id is not accepted for ${field}`)
+      }
+      if (!isUuid(value)) throw invalidRequest(label, `${label} is not a valid task_id`)
+      return
+    }
+    case 'session_id': {
+      if (!isUuid(value)) throw invalidRequest(label, `${label} is not a valid session_id`)
+      return
+    }
+    default:
+      return
+  }
+}
+
 function validateInputItem(
   field: string,
   raw: unknown,
@@ -1190,74 +1323,11 @@ function validateInputItem(
     throw invalidRequest(label, `input kind ${kind} is not accepted for ${field}`)
   }
   if (kind === 'file') {
-    const filePath = raw.path
-    if (typeof filePath !== 'string') {
-      throw invalidRequest(label, `${label}.path must be a string`)
-    }
-    const segType = typeof params.seg_type === 'string' ? params.seg_type : undefined
-    const formats = (segType && policy.formatsBySegType?.[segType]) || policy.formats || undefined
-    const maxBytes =
-      (segType && policy.maxBytesBySegType?.[segType]) || policy.maxBytes || undefined
-    const localFile = probeLocalFile(filePath, workspaceDir, {
-      field: label,
-      formats,
-      maxBytes,
-      fileKind: policy.fileKind,
-      allowedExtensions: policy.allowedExtensions,
-      lowercaseExtensionOnly: policy.lowercaseExtensionOnly,
-      rejectExtensions: policy.rejectExtensions,
-    })
-    if (policy.allowedExtensions && policy.allowedExtensions.length > 0) {
-      // allowedExtensions is checked in probeLocalFile; keep explicit here for clarity.
-    }
-    return {
-      field,
-      arrayIndex,
-      input: { kind: 'file', path: filePath },
-      kind: 'file',
-      value: localFile.path,
-      localFile,
-      upstreamTaskTypes: policy.taskIdUpstreamTypes,
-    }
+    return validateFileInputItem(field, label, raw, policy, workspaceDir, params, arrayIndex)
   }
   const value = raw.value
   if (typeof value !== 'string') throw invalidRequest(label, `${label}.value must be a string`)
-  switch (kind) {
-    case 'text': {
-      if (policy.minLength !== undefined && value.length < policy.minLength) {
-        throw invalidRequest(label, `${label} must have at least ${policy.minLength} characters`)
-      }
-      if (policy.maxLength !== undefined && value.length > policy.maxLength) {
-        throw invalidRequest(label, `${label} must have at most ${policy.maxLength} characters`)
-      }
-      if (value.trim().length === 0) throw invalidRequest(label, `${label} must not be empty`)
-      break
-    }
-    case 'url': {
-      if (!isPublicHttpUrl(value)) {
-        throw invalidRequest(label, `${label} must be a public http(s) URL`)
-      }
-      validateUrlInputFormat(label, value, policy, params)
-      break
-    }
-    case 'file_token': {
-      if (!isFileToken(value)) throw invalidRequest(label, `${label} is not a valid file_token`)
-      break
-    }
-    case 'task_id': {
-      if (policy.taskIdAllowed === false) {
-        throw invalidRequest(label, `task_id is not accepted for ${field}`)
-      }
-      if (!isUuid(value)) throw invalidRequest(label, `${label} is not a valid task_id`)
-      break
-    }
-    case 'session_id': {
-      if (!isUuid(value)) throw invalidRequest(label, `${label} is not a valid session_id`)
-      break
-    }
-    default:
-      break
-  }
+  validateStringInputValue(label, field, kind, value, policy, params)
   return {
     field,
     arrayIndex,
@@ -1320,72 +1390,96 @@ export function requireWorkspace(context: TripoCallContext): string {
   return real
 }
 
-export function validateTripoRequest(
-  request: TripoRequest,
-  context: TripoCallContext,
-): ValidatedTripoRequest {
-  if (!isRecord(request)) throw invalidRequest('request', 'request must be an object')
-  const capabilityId = request.capability
-  if (typeof capabilityId !== 'string' || !CAPABILITIES.has(capabilityId)) {
-    throw unsupportedCapability('capability', `unsupported capability: ${String(capabilityId)}`, {
-      capability: typeof capabilityId === 'string' ? capabilityId : null,
-    })
-  }
-  const cap = CAPABILITIES.get(capabilityId) as CapabilitySpec
-  const workspaceReal = requireWorkspace(context)
-
+function resolveValidatedModel(cap: CapabilitySpec, request: TripoRequest): string | undefined {
   if (request.model !== undefined && typeof request.model !== 'string') {
     throw invalidRequest('model', 'model must be a string')
   }
-  let model: string | undefined
-  const modelAllowed = cap.modelAllowed !== false
-  if (!modelAllowed) {
+  if (cap.modelAllowed === false) {
     if (request.model !== undefined) {
       throw invalidRequest('model', 'model is not accepted for this capability')
     }
-  } else if (cap.models.length > 0) {
-    if (request.model === undefined) {
-      if (cap.modelRequired === true) {
-        throw invalidRequest('model', 'model is required')
-      }
-      model = cap.defaultModel
-    } else {
-      const modelSpec = MODELS.get(request.model)
-      if (!modelSpec || !modelSpec.selectable) {
-        const retired = modelSpec?.params?.retired === true || modelSpec?.params?.retiring === true
-        throw unsupportedModel(
-          'model',
-          retired
-            ? `model ${request.model} is retired/retiring`
-            : `unknown model: ${request.model}`,
-          {
-            model: request.model,
-            reason: retired ? 'retired' : 'unknown',
-          },
-        )
-      }
-      if (!cap.models.includes(request.model)) {
-        throw unsupportedModel('model', `model ${request.model} is not supported for ${cap.id}`, {
-          model: request.model,
-          allowed: [...cap.models],
-        })
-      }
-      model = request.model
+    return undefined
+  }
+  if (cap.models.length === 0) return undefined
+  if (request.model === undefined) {
+    if (cap.modelRequired === true) throw invalidRequest('model', 'model is required')
+    return cap.defaultModel
+  }
+  const modelSpec = MODELS.get(request.model)
+  if (!modelSpec || !modelSpec.selectable) {
+    const retired = modelSpec?.params?.retired === true || modelSpec?.params?.retiring === true
+    throw unsupportedModel(
+      'model',
+      retired ? `model ${request.model} is retired/retiring` : `unknown model: ${request.model}`,
+      { model: request.model, reason: retired ? 'retired' : 'unknown' },
+    )
+  }
+  if (!cap.models.includes(request.model)) {
+    throw unsupportedModel('model', `model ${request.model} is not supported for ${cap.id}`, {
+      model: request.model,
+      allowed: [...cap.models],
+    })
+  }
+  return request.model
+}
+
+function validateArrayInputField(
+  field: string,
+  raw: unknown[],
+  policy: InputPolicySpec,
+  model: string | undefined,
+  workspaceReal: string,
+  rawParams: Record<string, unknown>,
+): ValidatedInput[] {
+  if (policy.array !== true) {
+    throw invalidRequest(field, `array input is not allowed for ${field}`)
+  }
+  const singleTaskIdArray =
+    policy.taskIdSingleOnly === true &&
+    raw.length === 1 &&
+    isRecord(raw[0]) &&
+    raw[0].kind === 'task_id'
+  if (!singleTaskIdArray) {
+    const maxItems =
+      (model !== undefined ? policy.maxItemsByModel?.[model] : undefined) ??
+      policy.maxItems ??
+      undefined
+    const minItems = policy.minItems ?? 1
+    if (raw.length < minItems) {
+      throw invalidRequest(field, `${field} must have at least ${minItems} items`)
+    }
+    if (maxItems !== undefined && raw.length > maxItems) {
+      throw invalidRequest(field, `${field} must have at most ${maxItems} items`)
     }
   }
-
-  // Inputs
-  if (request.inputs !== undefined && !isRecord(request.inputs)) {
-    throw invalidRequest('inputs', 'inputs must be an object')
+  const items = raw.map((entry, index) =>
+    validateInputItem(field, entry, policy, workspaceReal, rawParams, index),
+  )
+  const hasTaskId = items.some((item) => item.kind === 'task_id')
+  if (hasTaskId) {
+    if (policy.taskIdSingleOnly === true && items.length !== 1) {
+      throw invalidRequest(field, 'task_id input must be the only item in the array')
+    }
+    if (policy.taskIdCannotMix === true && items.some((item) => item.kind !== 'task_id')) {
+      throw invalidRequest(field, 'task_id cannot be mixed with image inputs')
+    }
   }
-  const rawInputs = (request.inputs ?? {}) as Record<string, unknown>
-  const validatedInputs: Record<string, ValidatedInput | ValidatedInput[]> = {}
+  return items
+}
+
+function validateRequestInputs(
+  cap: CapabilitySpec,
+  rawInputs: Record<string, unknown>,
+  model: string | undefined,
+  workspaceReal: string,
+  rawParams: Record<string, unknown>,
+): Record<string, ValidatedInput | ValidatedInput[]> {
   for (const key of Object.keys(rawInputs)) {
     if (!Object.prototype.hasOwnProperty.call(cap.inputPolicy, key)) {
       throw invalidRequest(key, `unknown input field: ${key}`)
     }
   }
-  const rawParams: Record<string, unknown> = isRecord(request.params) ? request.params : {}
+  const validatedInputs: Record<string, ValidatedInput | ValidatedInput[]> = {}
   for (const [field, policy] of Object.entries(cap.inputPolicy)) {
     const raw = rawInputs[field]
     if (raw === undefined) {
@@ -1395,40 +1489,14 @@ export function validateTripoRequest(
       continue
     }
     if (Array.isArray(raw)) {
-      if (policy.array !== true) {
-        throw invalidRequest(field, `array input is not allowed for ${field}`)
-      }
-      const singleTaskIdArray =
-        policy.taskIdSingleOnly === true &&
-        raw.length === 1 &&
-        isRecord(raw[0]) &&
-        raw[0].kind === 'task_id'
-      if (!singleTaskIdArray) {
-        const maxItems =
-          (model !== undefined ? policy.maxItemsByModel?.[model] : undefined) ??
-          policy.maxItems ??
-          undefined
-        const minItems = policy.minItems ?? 1
-        if (raw.length < minItems) {
-          throw invalidRequest(field, `${field} must have at least ${minItems} items`)
-        }
-        if (maxItems !== undefined && raw.length > maxItems) {
-          throw invalidRequest(field, `${field} must have at most ${maxItems} items`)
-        }
-      }
-      const items = raw.map((entry, index) =>
-        validateInputItem(field, entry, policy, workspaceReal, rawParams, index),
+      validatedInputs[field] = validateArrayInputField(
+        field,
+        raw,
+        policy,
+        model,
+        workspaceReal,
+        rawParams,
       )
-      const hasTaskId = items.some((item) => item.kind === 'task_id')
-      if (hasTaskId) {
-        if (policy.taskIdSingleOnly === true && items.length !== 1) {
-          throw invalidRequest(field, 'task_id input must be the only item in the array')
-        }
-        if (policy.taskIdCannotMix === true && items.some((item) => item.kind !== 'task_id')) {
-          throw invalidRequest(field, 'task_id cannot be mixed with image inputs')
-        }
-      }
-      validatedInputs[field] = items
     } else {
       if (policy.array === true) {
         throw invalidRequest(field, `${field} must be an array`)
@@ -1436,8 +1504,14 @@ export function validateTripoRequest(
       validatedInputs[field] = validateInputItem(field, raw, policy, workspaceReal, rawParams)
     }
   }
+  return validatedInputs
+}
 
-  // Params
+function validateRequestParams(
+  cap: CapabilitySpec,
+  request: TripoRequest,
+  model: string | undefined,
+): Record<string, TripoJson> {
   if (request.params !== undefined && !isRecord(request.params)) {
     throw invalidRequest('params', 'params must be an object')
   }
@@ -1464,11 +1538,34 @@ export function validateTripoRequest(
     }
     validatedParams[field] = validateFieldValue(raw, field, spec)
   }
+  return validatedParams
+}
+
+export function validateTripoRequest(
+  request: TripoRequest,
+  context: TripoCallContext,
+): ValidatedTripoRequest {
+  if (!isRecord(request)) throw invalidRequest('request', 'request must be an object')
+  const capabilityId = request.capability
+  if (typeof capabilityId !== 'string' || !CAPABILITIES.has(capabilityId)) {
+    throw unsupportedCapability('capability', `unsupported capability: ${String(capabilityId)}`, {
+      capability: typeof capabilityId === 'string' ? capabilityId : null,
+    })
+  }
+  const cap = CAPABILITIES.get(capabilityId) as CapabilitySpec
+  const workspaceReal = requireWorkspace(context)
+  const model = resolveValidatedModel(cap, request)
+  if (request.inputs !== undefined && !isRecord(request.inputs)) {
+    throw invalidRequest('inputs', 'inputs must be an object')
+  }
+  const rawInputs = (request.inputs ?? {}) as Record<string, unknown>
+  const rawParams: Record<string, unknown> = isRecord(request.params) ? request.params : {}
+  const validatedInputs = validateRequestInputs(cap, rawInputs, model, workspaceReal, rawParams)
+  const validatedParams = validateRequestParams(cap, request, model)
   // Rules see both request sources under their shared field namespace:
   // inputPolicy fields (input/inputs/prompt/ref_image...) and params.
   const ruleContext: Record<string, unknown> = { ...rawInputs, ...validatedParams }
   applyRules(cap, model, ruleContext)
-
   const outputDir = resolveOutputBaseDir(workspaceReal, request.outputDir)
   return {
     capability: capabilityId as PublicCapabilityId,
