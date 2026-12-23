@@ -1842,6 +1842,171 @@
         "https://developers.tripo3d.ai/en/docs/animations-rig",
         "https://developers.tripo3d.ai/en/docs/models-and-versions"
       ]
+    },
+    {
+      "id": "v2.0-20260430",
+      "selectable": true,
+      "family": "mesh-segmentation",
+      "version": "segmentation v2.0",
+      "params": {
+        "supports": [
+          "mesh_segment"
+        ],
+        "defaultFor": [
+          "mesh_segment"
+        ]
+      },
+      "billing": "Billable; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "v1.0-20250506",
+      "selectable": true,
+      "family": "mesh-completion",
+      "version": "segmentation v1.0 / completion v1.0",
+      "params": {
+        "supports": [
+          "mesh_complete"
+        ],
+        "retiredFor": [
+          "mesh_segment"
+        ],
+        "retiredForCode": 2015,
+        "defaultFor": [
+          "mesh_complete"
+        ]
+      },
+      "billing": "Billable for mesh completion; retired for segmentation.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-complete",
+        "https://developers.tripo3d.ai/en/docs/mesh-segment",
+        "https://developers.tripo3d.ai/en/docs/models-and-versions"
+      ]
+    },
+    {
+      "id": "v4.0",
+      "selectable": true,
+      "family": "retopology",
+      "version": "retopology v4.0",
+      "params": {
+        "supports": [
+          "mesh_decimate"
+        ],
+        "faceLimit": {
+          "triangleMin": 500,
+          "triangleMax": 20000,
+          "quadMin": 500,
+          "quadMax": 25000
+        },
+        "quad": true,
+        "smartUv": true,
+        "bake": true,
+        "partNames": true
+      },
+      "billing": "35 credits triangle / 40 credits quad; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate",
+        "https://developers.tripo3d.ai/en/docs/changelog"
+      ]
+    },
+    {
+      "id": "v3.0",
+      "selectable": true,
+      "family": "retopology",
+      "version": "retopology v3.0",
+      "params": {
+        "supports": [
+          "mesh_decimate"
+        ],
+        "faceLimit": {
+          "triangleMin": 500,
+          "triangleMax": 20000,
+          "quadMin": 500,
+          "quadMax": 10000
+        },
+        "quad": true,
+        "smartUv": true,
+        "bake": true,
+        "partNames": true
+      },
+      "billing": "35 credits triangle / 40 credits quad; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate",
+        "https://developers.tripo3d.ai/en/docs/changelog"
+      ]
+    },
+    {
+      "id": "v2.0",
+      "selectable": true,
+      "family": "retopology",
+      "version": "retopology v2.0",
+      "params": {
+        "supports": [
+          "mesh_decimate"
+        ],
+        "defaultFor": [
+          "mesh_decimate"
+        ],
+        "faceLimit": {
+          "triangleMin": 500,
+          "triangleMax": 20000,
+          "quadMin": 500,
+          "quadMax": 10000
+        },
+        "quad": true,
+        "smartUv": false,
+        "bake": true,
+        "partNames": true
+      },
+      "billing": "30 credits; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate"
+      ]
+    },
+    {
+      "id": "v1.0",
+      "selectable": true,
+      "family": "retopology",
+      "version": "retopology v1.0",
+      "params": {
+        "supports": [
+          "mesh_decimate"
+        ],
+        "faceLimit": {
+          "triangleMax": 2000000,
+          "quadMax": 150000,
+          "required": true
+        },
+        "quad": true,
+        "smartUv": false,
+        "bake": false,
+        "partNames": false
+      },
+      "billing": "10 credits; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate"
+      ]
+    },
+    {
+      "id": "default",
+      "selectable": true,
+      "family": "mesh-tools",
+      "version": "default",
+      "params": {
+        "supports": [
+          "mesh_uv",
+          "print_autofix"
+        ],
+        "literal": "default"
+      },
+      "billing": "Billable per operation; actual charge from task fields.",
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-uv",
+        "https://developers.tripo3d.ai/en/docs/mesh-print-autofix"
+      ]
     }
   ],
   "capabilities": [
@@ -6272,6 +6437,1029 @@
       },
       "sourceUrls": [
         "https://developers.tripo3d.ai/en/docs/animations-retarget"
+      ]
+    },
+    {
+      "id": "mesh_segment",
+      "taskType": "mesh_segmentation",
+      "group": "mesh",
+      "models": [
+        "v2.0-20260430"
+      ],
+      "modelRequired": false,
+      "defaultModel": "v2.0-20260430",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "model",
+          "formats": [
+            "glb",
+            "gltf",
+            "fbx",
+            "obj",
+            "stl"
+          ],
+          "maxBytes": 157286400,
+          "taskIdUpstreamTypes": [
+            "text_to_model",
+            "image_to_model",
+            "multiview_to_model"
+          ],
+          "onExpired": "reupload-file_token"
+        },
+        "ref_image": {
+          "accepts": [
+            "file_token",
+            "url",
+            "session_id"
+          ],
+          "required": false,
+          "sessionTaskTypes": [
+            "segment_mask_session"
+          ],
+          "sessionMustEndStatus": "success"
+        }
+      },
+      "validation": {
+        "fields": {
+          "segmentation_mode": {
+            "type": "enum",
+            "values": [
+              "part",
+              "color"
+            ],
+            "default": "part"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "segmentation_granularity": {
+            "type": "enum",
+            "values": [
+              "simple",
+              "balanced",
+              "detailed"
+            ],
+            "default": "balanced"
+          },
+          "split_by_connectivity": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "rules": [
+          {
+            "id": "color_requires_prompt",
+            "when": {
+              "all": [
+                {
+                  "param": "segmentation_mode",
+                  "eq": "color"
+                },
+                {
+                  "param": "prompt",
+                  "absent": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "prompt",
+              "message": "segmentation_mode 'color' requires prompt"
+            }
+          },
+          {
+            "id": "color_prompt_nonempty",
+            "when": {
+              "all": [
+                {
+                  "param": "segmentation_mode",
+                  "eq": "color"
+                },
+                {
+                  "param": "prompt",
+                  "present": true
+                },
+                {
+                  "not": {
+                    "param": "prompt",
+                    "nonEmpty": true
+                  }
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "prompt",
+              "message": "segmentation_mode 'color' requires a non-empty prompt"
+            }
+          },
+          {
+            "id": "color_cannot_combine_ref_image",
+            "when": {
+              "all": [
+                {
+                  "param": "segmentation_mode",
+                  "eq": "color"
+                },
+                {
+                  "param": "ref_image",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "ref_image",
+              "message": "segmentation_mode 'color' cannot be combined with ref_image"
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files-and-data",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": false,
+            "extensions": [
+              ".webp",
+              ".png"
+            ],
+            "basename": "rendered_image"
+          }
+        ],
+        "data": [
+          {
+            "field": "normalize_scale",
+            "selector": "output.normalize_scale",
+            "required": false,
+            "type": "number"
+          },
+          {
+            "field": "normalize_translation",
+            "selector": "output.normalize_translation",
+            "required": false,
+            "type": "number[]"
+          }
+        ],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; real credits_consumed/cost_amount/currency from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-segment"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-segment"
+      ]
+    },
+    {
+      "id": "mesh_complete",
+      "taskType": "mesh_completion",
+      "group": "mesh",
+      "models": [
+        "v1.0-20250506"
+      ],
+      "modelRequired": false,
+      "defaultModel": "v1.0-20250506",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "task_id"
+          ],
+          "required": true,
+          "taskIdUpstreamTypes": [
+            "mesh_segment"
+          ],
+          "onExpired": "restricted",
+          "recoveryHint": "Upload the backed-up model via POST /files, call POST /mesh/segment until success, then pass the fresh segmentation task_id to mesh/complete."
+        }
+      },
+      "validation": {
+        "fields": {
+          "part_names": {
+            "type": "string[]",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "completion_mode": {
+            "type": "enum",
+            "values": [
+              "ai_completion",
+              "quick_cap"
+            ],
+            "default": "ai_completion"
+          }
+        },
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": false,
+            "extensions": [
+              ".png",
+              ".webp"
+            ],
+            "basename": "rendered_image"
+          }
+        ],
+        "data": [],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; real credits_consumed/cost_amount/currency from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-complete"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-complete"
+      ]
+    },
+    {
+      "id": "mesh_decimate",
+      "taskType": "highpoly_to_lowpoly",
+      "group": "mesh",
+      "models": [
+        "v4.0",
+        "v3.0",
+        "v2.0",
+        "v1.0"
+      ],
+      "modelRequired": false,
+      "defaultModel": "v2.0",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "model",
+          "formats": [
+            "glb",
+            "gltf",
+            "fbx",
+            "obj",
+            "stl"
+          ],
+          "maxBytes": 157286400,
+          "taskIdUpstreamTypes": [
+            "text_to_model",
+            "image_to_model",
+            "multiview_to_model"
+          ],
+          "onExpired": "reupload-file_token"
+        }
+      },
+      "validation": {
+        "fields": {
+          "face_limit": {
+            "type": "integer",
+            "min": 1
+          },
+          "quad": {
+            "type": "boolean",
+            "default": false
+          },
+          "smart_uv": {
+            "type": "boolean",
+            "default": false
+          },
+          "bake": {
+            "type": "boolean",
+            "default": true
+          },
+          "part_names": {
+            "type": "string[]",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "rules": [
+          {
+            "id": "v1_face_limit_required",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v1.0"
+                },
+                {
+                  "param": "face_limit",
+                  "absent": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "face_limit",
+              "message": "face_limit is required for model v1.0"
+            }
+          },
+          {
+            "id": "smart_uv_v3_v4_only",
+            "when": {
+              "all": [
+                {
+                  "param": "smart_uv",
+                  "eq": true
+                },
+                {
+                  "not": {
+                    "param": "model",
+                    "in": [
+                      "v3.0",
+                      "v4.0"
+                    ]
+                  }
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "smart_uv",
+              "message": "smart_uv is only supported by model v3.0 or v4.0"
+            }
+          },
+          {
+            "id": "v1_no_bake",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v1.0"
+                },
+                {
+                  "param": "bake",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "bake",
+              "message": "bake is not supported by model v1.0"
+            }
+          },
+          {
+            "id": "v1_no_part_names",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v1.0"
+                },
+                {
+                  "param": "part_names",
+                  "present": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "part_names",
+              "message": "part_names is not supported by model v1.0"
+            }
+          },
+          {
+            "id": "v4_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v4.0"
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "v4_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v4.0"
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 25000
+            }
+          },
+          {
+            "id": "v3_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v3.0"
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "v3_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v3.0"
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 10000
+            }
+          },
+          {
+            "id": "v2_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v2.0"
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 20000
+            }
+          },
+          {
+            "id": "v2_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v2.0"
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 500,
+              "max": 10000
+            }
+          },
+          {
+            "id": "v1_face_limit_tri",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v1.0"
+                },
+                {
+                  "not": {
+                    "param": "quad",
+                    "eq": true
+                  }
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 2000000
+            }
+          },
+          {
+            "id": "v1_face_limit_quad",
+            "when": {
+              "all": [
+                {
+                  "param": "model",
+                  "eq": "v1.0"
+                },
+                {
+                  "param": "quad",
+                  "eq": true
+                }
+              ]
+            },
+            "constrain": {
+              "field": "face_limit",
+              "min": 1,
+              "max": 150000
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files-and-data",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb",
+              ".fbx"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "rendered_image",
+            "selector": "output.rendered_image_url",
+            "required": false,
+            "extensions": [
+              ".png",
+              ".webp"
+            ],
+            "basename": "rendered_image"
+          }
+        ],
+        "data": [
+          {
+            "field": "normalize_scale",
+            "selector": "output.normalize_scale",
+            "required": false,
+            "type": "number"
+          },
+          {
+            "field": "normalize_translation",
+            "selector": "output.normalize_translation",
+            "required": false,
+            "type": "number[]"
+          }
+        ],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable by topology: v4/v3 35 credits triangle or 40 quad; v2 30 credits; v1 10 credits. Use task fields for actual charges.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-decimate"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-decimate"
+      ]
+    },
+    {
+      "id": "mesh_smartsegment",
+      "taskType": "smartsegment_image",
+      "taskTypes": [
+        "smartsegment_image",
+        "smartsegment_model"
+      ],
+      "group": "mesh",
+      "models": [],
+      "modelRequired": false,
+      "modelAllowed": false,
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "taskIdAnySuccessful": true,
+          "onExpired": "reupload-file_token",
+          "formatsBySegType": {
+            "image": [
+              "png",
+              "jpeg",
+              "webp"
+            ],
+            "model": [
+              "glb"
+            ]
+          },
+          "maxBytesBySegType": {
+            "image": 20971520,
+            "model": 157286400
+          }
+        }
+      },
+      "validation": {
+        "fields": {
+          "seg_type": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "image",
+              "model"
+            ]
+          },
+          "granularity": {
+            "type": "enum",
+            "values": [
+              "coarse",
+              "medium",
+              "fine"
+            ],
+            "default": "medium"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "transform": {
+            "type": "number[]",
+            "minItems": 16,
+            "maxItems": 16,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "rules": [
+          {
+            "id": "transform_required_for_model",
+            "when": {
+              "all": [
+                {
+                  "param": "seg_type",
+                  "eq": "model"
+                },
+                {
+                  "param": "transform",
+                  "absent": true
+                }
+              ]
+            },
+            "reject": {
+              "code": "tripo_invalid_request",
+              "field": "transform",
+              "message": "transform is required when seg_type=model"
+            }
+          }
+        ]
+      },
+      "outcome": {
+        "kind": "files-and-data",
+        "files": [
+          {
+            "role": "mask",
+            "selector": "output.mask_url",
+            "required": true,
+            "extensions": [
+              ".png"
+            ],
+            "basename": "mask"
+          },
+          {
+            "role": "seg_model",
+            "selector": "output.seg_model_url",
+            "required": true,
+            "extensions": [
+              ".glb"
+            ],
+            "basename": "seg_model"
+          }
+        ],
+        "data": [
+          {
+            "field": "prompt",
+            "selector": "output.prompt",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "field": "seg_task_id",
+            "selector": "output.seg_task_id",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "field": "model_task_id",
+            "selector": "output.model_task_id",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; real credits_consumed/cost_amount/currency from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-smartsegment"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-smartsegment"
+      ]
+    },
+    {
+      "id": "mesh_uv",
+      "taskType": "mesh_uv",
+      "group": "mesh",
+      "models": [
+        "default"
+      ],
+      "modelRequired": false,
+      "defaultModel": "default",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "model",
+          "formats": [
+            "glb",
+            "gltf",
+            "fbx",
+            "obj",
+            "stl"
+          ],
+          "maxBytes": 157286400,
+          "taskIdUpstreamTypes": [
+            "text_to_model",
+            "image_to_model",
+            "multiview_to_model"
+          ],
+          "onExpired": "reupload-file_token",
+          "maxEquivalentTriangles": 80000
+        }
+      },
+      "validation": {
+        "fields": {
+          "bake": {
+            "type": "boolean",
+            "default": true
+          },
+          "export_orientation": {
+            "type": "enum",
+            "values": [
+              "+x",
+              "-x",
+              "+y",
+              "-y"
+            ]
+          },
+          "compress": {
+            "type": "enum",
+            "values": [
+              "geometry"
+            ]
+          }
+        },
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files-and-data",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": true,
+            "extensions": [
+              ".glb"
+            ],
+            "basename": "model"
+          },
+          {
+            "role": "uv_render",
+            "selector": "output.uv_render_url",
+            "required": false,
+            "extensions": [
+              ".webp",
+              ".png"
+            ],
+            "basename": "uv_render"
+          }
+        ],
+        "data": [
+          {
+            "field": "normalize_scale",
+            "selector": "output.normalize_scale",
+            "required": false,
+            "type": "number"
+          },
+          {
+            "field": "normalize_translation",
+            "selector": "output.normalize_translation",
+            "required": false,
+            "type": "number[]"
+          }
+        ],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "billable",
+        "notes": "Billable; Smart UV is 20 credits per task; real charge from task fields.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-uv"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-uv"
+      ]
+    },
+    {
+      "id": "print_autofix",
+      "taskType": "autofix_3d_printer",
+      "group": "mesh",
+      "models": [
+        "default"
+      ],
+      "modelRequired": false,
+      "defaultModel": "default",
+      "inputPolicy": {
+        "input": {
+          "accepts": [
+            "file",
+            "file_token",
+            "url",
+            "task_id"
+          ],
+          "required": true,
+          "fileKind": "model",
+          "formats": [
+            "glb",
+            "fbx",
+            "stl",
+            "ply",
+            "obj",
+            "usd",
+            "usdz"
+          ],
+          "maxBytes": 157286400,
+          "taskIdUpstreamTypes": [
+            "text_to_model",
+            "image_to_model",
+            "multiview_to_model",
+            "texture_model",
+            "convert_model",
+            "import_model",
+            "rig_model",
+            "retarget_animation",
+            "mesh_segment",
+            "mesh_complete",
+            "mesh_decimate",
+            "mesh_smartsegment",
+            "mesh_uv"
+          ],
+          "onExpired": "reupload-file_token",
+          "allowedExtensions": [
+            ".glb",
+            ".fbx",
+            ".stl",
+            ".ply",
+            ".obj",
+            ".usd",
+            ".usdz"
+          ],
+          "lowercaseExtensionOnly": true,
+          "rejectExtensions": [
+            ".gltf"
+          ]
+        }
+      },
+      "validation": {
+        "fields": {
+          "autofix_3d_printer": {
+            "type": "boolean",
+            "default": false
+          },
+          "max_size_3d_printer": {
+            "type": "number",
+            "required": true,
+            "exclusiveMin": 0
+          }
+        },
+        "rules": []
+      },
+      "outcome": {
+        "kind": "files-and-data",
+        "files": [
+          {
+            "role": "model",
+            "selector": "output.model_url",
+            "required": false,
+            "extensions": [
+              ".glb",
+              ".fbx",
+              ".stl"
+            ],
+            "basename": "model"
+          }
+        ],
+        "data": [
+          {
+            "field": "watertight",
+            "selector": "output.printable.watertight",
+            "required": true,
+            "type": "boolean"
+          },
+          {
+            "field": "non_manifold",
+            "selector": "output.printable.non_manifold",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "field": "thinwall_ratio",
+            "selector": "output.printable.thinwall_ratio",
+            "required": true,
+            "type": "number"
+          }
+        ],
+        "diagnostics": []
+      },
+      "billing": {
+        "kind": "conditional",
+        "notes": "Check-only (autofix_3d_printer omitted/false) is free. Repair (true) precharges 10 credits, charged only if model_url is produced; otherwise refunded in full. Task credits_consumed is omitted on free/refunded runs.",
+        "sourceUrls": [
+          "https://developers.tripo3d.ai/en/docs/mesh-print-autofix"
+        ]
+      },
+      "sourceUrls": [
+        "https://developers.tripo3d.ai/en/docs/mesh-print-autofix"
       ]
     }
   ]
