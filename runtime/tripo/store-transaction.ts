@@ -70,7 +70,7 @@ export class TaskRecordTransactionCoordinator {
     })
     const tail = previous.then(() => gate)
     this.tails.set(safe, tail)
-    let committed: TripoTaskRecord | null = null
+    let committed: TripoTaskRecord | null
     let wrote = false
     try {
       await previous
