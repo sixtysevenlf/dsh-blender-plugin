@@ -3,11 +3,48 @@
 import json
 import re
 from collections import Counter
+from importlib import import_module
 from pathlib import Path
 
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 INVENTORY = FIXTURES / "modeling" / "legacy-operator-inventory.json"
+GOLDEN = FIXTURES / "modeling" / "legacy-geometry-golden.json"
+
+# Baseline families and public prefixes. Module names alone are not plan op names.
+PLAN = {
+    "assembly": ("assembly.assembly", "asm_"),
+    "audit": ("workflow.audit", "audit_"),
+    "blockout": ("geometry.blockout", "blockout_"),
+    "clearance": ("assembly.clearance", "clear_"),
+    "contract": ("workflow.contract", ""),
+    "face": ("geometry.faceeval", "face_"),
+    "fix": ("geometry.mesh_fix", "fix_"),
+    "gate": ("workflow.gate", "gate_"),
+    "generator": ("geometry.generator", "generator_"),
+    "human": ("assembly.human", "human_"),
+    "material": ("render.material", "material_"),
+    "pipe": ("workflow.pipeline", "pipe_"),
+    "plan": ("workflow.plan", "plan_"),
+    "print": ("export.printcheck", "print_"),
+    "sculpt": ("geometry.sculpt", "sculpt_"),
+    "shape": ("geometry.shapegen", "shape_"),
+    "shapesolve": ("geometry.shapesolve", "shapesolve_"),
+    "surface": ("geometry.surface", "surface_"),
+    "sweep": ("geometry.sweep", "sweep_"),
+    "uv": ("geometry.uv_tools", "uv_"),
+    "vehicle": ("assembly.vehicle", "vehicle_"),
+}
+HOST = {"plan.shape_search": "host.shape_search", "opt.help": "host.opt"}
+ROUTES = {
+    "audit_clash_all": "plan.asm_scan",
+    "fix_clash": "plan.asm_repair",
+    "fix_interference": "assembly.assembly.fix_interference",
+    "shape_solve": "plan.shapesolve_solve",
+    "model_preflight": "plan.gate_preflight",
+    "model_checkpoint": "plan.gate_checkpoint",
+    "model_deliver": "plan.gate_deliver",
+}
 
 
 def inventory():
@@ -28,10 +65,12 @@ def test_catalog_is_partitioned_by_family_and_name():
     slots = included + excluded
     assert len(slots) == len(set(slots)) == lock["ops_count"]
     assert Counter(family for family, _ in slots) == expected
-    assert {"sculpt", "fix", "shape", "shapesolve", "surface", "blockout", "uv", "sweep", "generator"} <= {
-        family for family, _ in included
-    } - {family for family, _ in excluded}
+    assert {family for family, _ in included} == set(PLAN)
+    assert {family for family, _ in excluded} == expected.keys() - PLAN.keys()
     assert ("vision", "vision_detect") in excluded
+    assert all(name.startswith("vision_") for family, name in excluded if family == "vision")
+    assert {op for _, op in included} & {op for _, op in excluded} == {"help"}
+    assert {op for _, op in slots}.isdisjoint(ROUTES)
 
 
 def test_inventory_metadata_and_policy_are_explicit(booted_runtime):
@@ -45,17 +84,22 @@ def test_inventory_metadata_and_policy_are_explicit(booted_runtime):
     for row in rows:
         op, channel, owner = row["op"], row["channel"], row["owner"]
         assert row["family"] != "vision" and not op.startswith("vision_")
-        assert re.fullmatch(r"[a-z][a-z0-9_]*", op)
+        assert re.fullmatch(r"_?[a-z][a-z0-9_]*" if row["binding"] == "module" else r"[a-z][a-z0-9_]*", op)
         assert channel in {"plan", "route", "opt", "python"}
         assert row["id"] == f"{owner if channel == 'python' else channel}.{op}"
-        assert owner in MODULES or owner == "host.shape_search"
+        if row["id"] in HOST:
+            assert owner == HOST[row["id"]] and row["binding"] == "host"
+        else:
+            assert owner in MODULES and row["binding"] != "host"
         if channel in {"plan", "route"}:
             assert row["policy"] == ("read" if op in readonly else "write"), op
         elif channel == "opt":
             assert row["policy"] == ("write" if op == "join" else "read")
         else:
             assert row["policy"] == "caller"
-        assert row["mode"] in {"immediate", "live", "mixed", "pure", "observe", "io", "workflow", "unsupported", "unknown"}
+        assert row["mode"] in {
+            "immediate", "live", "mixed", "pure", "observe", "io", "workflow", "unsupported", "unknown"
+        }
         assert row["access"] in {"read", "write", "conditional", "unknown"}
         assert row["classification"] in {"candidate", "correction", "complementary", "pending"}
         assert row["candidate"] in data["candidates"] and data["candidates"][row["candidate"]].strip()
@@ -69,6 +113,58 @@ def test_inventory_metadata_and_policy_are_explicit(booted_runtime):
             assert row["evidence"] == "needs_review" and row["classification"] == "pending"
 
 
+def test_public_names_resolve_to_the_right_module_exports(booted_runtime):
+    from dsh_blender_runtime.generated.registry import DISPATCH
+    from dsh_blender_runtime.kernel.dispatch import api_for
+
+    rows = inventory()["operators"]
+    assert {row["id"] for row in rows if row["binding"] == "host"} == HOST.keys()
+    assert {row["op"] for row in rows if row["channel"] == "opt"} == {"analyze", "join", "help"}
+    for row in rows:
+        owner, key, binding = row["owner"], row["key"], row["binding"]
+        if row["channel"] == "plan":
+            module, prefix = PLAN[row["family"]]
+            assert owner == HOST.get(row["id"], module)
+            assert row["op"] == prefix + key
+            assert binding in {"api", "dispatch", "host"}
+        elif row["channel"] == "opt" and binding != "host":
+            assert (owner, key, binding) == ("render.perf", "opt_" + row["op"], "api")
+        elif row["channel"] == "python":
+            assert key == row["op"] and binding in {"api", "api_extra", "module"}
+        if binding in {"route", "host"}:
+            continue
+        table = api_for(owner)
+        if binding == "module":
+            assert key not in table and callable(getattr(import_module("dsh_blender_runtime." + owner), key))
+        elif binding == "dispatch":
+            assert key in DISPATCH[owner] and key not in table and callable(table["dispatch"])
+        else:
+            assert callable(table[key]), row["id"]
+
+    assert {r["id"] for r in rows if r["binding"] == "module"} == {
+        "geometry.blockout._add_bevel",
+        "geometry.blockout._mirror_object",
+        "geometry.surface.surface_spec_normalize",
+        "geometry.surface.surface_mesh_data",
+    }
+    # Enumerate API keys independently so a typo or a swap with an extra cannot preserve coverage.
+    extras = {
+        "assembly.assembly": {"asm_export", "audit_clash_all", "fix_clash", "fix_interference", "merge_gate"},
+        "assembly.clearance": {"pairwise_clearance"},
+        "workflow.contract": {"fingerprint", "selftest"},
+        "workflow.plan": {"selftest"},
+    }
+    for family, (owner, _) in PLAN.items():
+        api = {k for k, v in api_for(owner).items() if callable(v) and k != "dispatch"}
+        if owner == "workflow.contract":
+            api.discard("plan_diag")  # added dynamically when workflow.plan is imported
+        expected = (api | DISPATCH.get(owner, {}).keys()) - extras.get(owner, set())
+        actual = {r["key"] for r in rows if r["channel"] == "plan" and r["owner"] == owner}
+        assert actual == expected, family
+        helpers = {r["key"] for r in rows if r["owner"] == owner and r["binding"] == "api_extra"}
+        assert helpers == extras.get(owner, set()), family
+
+
 def test_geo_helpers_and_non_catalog_routes_stay_separate(booted_runtime):
     from dsh_blender_runtime.kernel.dispatch import api_for
 
@@ -80,6 +176,12 @@ def test_geo_helpers_and_non_catalog_routes_stay_separate(booted_runtime):
     assert all(row["channel"] == "python" for row in helpers)
     assert {row["op"] for row in rows if row["channel"] == "plan"}.isdisjoint(keys - {"help"})
     by_id = {row["id"]: row for row in rows}
+    assert {row["op"]: row["target"] for row in rows if row["channel"] == "route"} == ROUTES
+    for op, target in ROUTES.items():
+        route = by_id["route." + op]
+        assert route["binding"] == "route"
+        for field in ("owner", "key", "mode", "access", "consumes", "source"):
+            assert route[field] == by_id[target][field], (op, field)
     assert by_id["opt.join"]["owner"] == "render.perf"
     assert by_id["route.shape_solve"]["owner"] == by_id["plan.shapesolve_solve"]["owner"] == "geometry.shapesolve"
     assert by_id["plan.shape_search"]["owner"] == "host.shape_search"
@@ -98,8 +200,12 @@ def test_geometry_references_and_persistence_boundaries():
         "geometry.geo.join": "join",
         "geometry.geo.shade_auto": "shade_auto",
     }
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert set(cases.values()) == golden.keys()
     for key in cases:
         assert rows[key]["mode"] == "immediate" and rows[key]["access"] == "write"
+    for name in ("bevel", "mirror", "array"):
+        assert {"immediate", "live"} <= golden[name].keys()
     assert "cutter" in rows["geometry.geo.boolean"]["consumes"]
     assert rows["geometry.geo.join"]["classification"] == "correction"
     assert rows["geometry.geo.join"]["consumes"]
@@ -107,6 +213,12 @@ def test_geometry_references_and_persistence_boundaries():
         assert rows[f"geometry.geo.{name}"]["classification"] == "complementary"
     for name in ("blockout_base", "sculpt_setup"):
         assert rows[f"plan.{name}"]["mode"] == "mixed"
+    assert rows["plan.blockout_base"]["variants"] == {"mirror": "immediate", "bevel_mm>0": "live"}
+    assert rows["geometry.blockout._add_bevel"]["mode"] == "live"
+    assert rows["geometry.blockout._mirror_object"]["mode"] == "immediate"
+    assert rows["geometry.surface.surface_mesh_data"]["mode"] == "pure"
+    assert rows["plan.sculpt_setup"]["variants"]["MULTIRES"] == "live"
+    assert rows["plan.sculpt_setup"]["variants"]["VOXEL"] == "immediate"
     for name in ("fix_decimate", "sculpt_remesh", "surface_loft", "shape_revolve"):
         assert rows[f"plan.{name}"]["mode"] == "immediate"
         assert rows[f"plan.{name}"]["access"] == "write"
