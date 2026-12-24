@@ -520,6 +520,11 @@
         "modeling_recovery_required",
         "modeling_resource_missing",
         "modeling_revision_conflict"
+      ],
+      "requireOneOf": [
+        "width_mm",
+        "segments",
+        "angle_deg"
       ]
     },
     {
@@ -651,7 +656,8 @@
         },
         "persistence": {
           "type": "persistence",
-          "required": true
+          "required": true,
+          "const": "bake"
         }
       },
       "errors": [
@@ -697,7 +703,8 @@
         },
         "consume_cutter": {
           "type": "bool",
-          "required": false
+          "required": false,
+          "default": false
         }
       },
       "errors": [
@@ -712,7 +719,12 @@
         "modeling_resource_missing",
         "modeling_revision_conflict",
         "modeling_invalid_order"
-      ]
+      ],
+      "requiresWhenConsuming": {
+        "persistence": "bake",
+        "requiresScope": true,
+        "requiresCheckpoint": true
+      }
     }
   ],
   "errors": {
@@ -866,6 +878,7 @@
     "request": [
       "v",
       "op",
+      "decision_id",
       "user_id",
       "session_id",
       "task_id",
@@ -887,9 +900,15 @@
       "scope",
       "expires_at"
     ],
-    "canonical": "Flat JSON objects only, ASCII field names in lexicographic order, exact field sets, no duplicates, no whitespace or BOM; v, iat and exp safe integers in seconds where applicable; remaining strings printable ASCII without quote or backslash, no coercion. SHA-256 over UTF-8 as 64 lowercase hex characters.",
+    "canonical": "Flat JSON objects only, ASCII field names in lexicographic order, exact field sets, no duplicates, no whitespace or BOM; v is the integer 1; iat, exp and expires_at are safe integer UTC seconds; remaining strings printable ASCII without quote or backslash, no coercion. SHA-256 over UTF-8 as 64 lowercase hex characters.",
     "encoding": "JWS compact with unpadded base64url segments; canonical protected {alg,kid,typ} and canonical payload; RSASSA-PKCS1-v1_5 with SHA-256 over ASCII(header.payload)",
     "publicMaterial": "Pinned public RSA (n,e) by kid from the trusted Host context. No key selected by user input, embedded URL or header material.",
-    "transport": "After authenticating the caller, Host strips all model-supplied grant, identity and trust fields, then injects a protected sidecar outside the action arguments. Only Host holds private material. Python verifies before using all bindings. Fail closed on any unavailable evidence or mismatch."
+    "transport": "After authenticating the caller, Host strips all model-supplied grant, identity and trust fields, then injects a protected sidecar outside the action arguments. Only Host holds private material. Python verifies before using all bindings. Fail closed on any unavailable evidence or mismatch.",
+    "expectedDecision": "Host selects the reference from its authenticated, unexpired decision record. The trusted request projection binds that independent decision_id. Evaluation must compare it with the signed claim and recompute request_sha256 from the trusted request. Neither value is derived from the received grant.",
+    "constraints": [
+      "iat <= now < exp <= reference.expires_at",
+      "request.decision_id = reference.decision_id = claims.decision_id",
+      "all binding fields match the trusted request, reference and grant"
+    ]
   }
 }

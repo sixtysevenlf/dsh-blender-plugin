@@ -6,8 +6,8 @@
 
 | 对象 | SHA-256，按仓库 UTF-8 与 LF 原字节计算 |
 | --- | --- |
-| `contracts/source/modeling.json` | `26334c30ef74d60889a8d7e992be4635c39f449f91ec73e35825622cb67e6dd0` |
-| `tests/fixtures/modeling/human-decision-contract.json` | `527b9182e550c2796b5a9b77659b2b3b45efb225b7f509447284a1af8ecf53eb` |
+| `contracts/source/modeling.json` | `0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` |
+| `tests/fixtures/modeling/human-decision-contract.json` | `62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d` |
 
 ## 入口与知识
 
@@ -73,7 +73,7 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 
 `DecisionGrant` v1 是短期 JWS，只有 H 线的受信服务签发，P 线仅验证并消费。受保护头的键集合固定为 `alg`、`kid`、`typ`，算法仅 RS256，类型为 DecisionGrant。`iss` 为 `dsh.modeling.host`，`aud` 为 `dsh.modeling.evaluation`。载荷字段为 `v`、`iss`、`aud`、`decision_id`、`request_sha256`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`iat`、`exp`。`v` 为 1，`iat` 与 `exp` 采用整数 UTC 秒，要求 `iat ≤ now < exp`，且不得晚于决定到期时刻。凭据绑定本次评估请求，任何绑定、版本、授权范围或摘要不符都要拒绝。
 
-请求投影为 `v`、`op`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`input_sha256`。`input_sha256` 绑定本次受信输入原字节，`request_sha256` 是整个规范请求投影的 SHA-256 小写十六进制。头、请求、载荷均为扁平 JSON 对象，只允许规定键集合，无重复键。ASCII 字段名按字典序排列，无空白、无 BOM，UTF-8 编码。`v`、`iat`、`exp` 为安全整数，其余字段采用不含双引号或反斜线的非空可打印 ASCII 标识，摘要为 64 位小写十六进制。用户可见文字放在引用之外。禁止隐式类型转换。Python 与 Node 复算时都用紧凑排序 JSON 和相同字节。
+请求投影为 `v`、`op`、`decision_id`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`input_sha256`。Host 先从已认证的人工事件和未过期的 `HumanDecisionRef` 取得预期 `decision_id`，通过受保护的请求上下文传递。Python 用该上下文重算请求摘要，并核对请求、原始引用和签名载荷的决定编号与绑定字段完全相同。不得从传入令牌反推预期编号或预期摘要。要求 `exp ≤ expires_at`。`input_sha256` 绑定本次受信输入原字节，`request_sha256` 是整个规范请求投影的 SHA-256 小写十六进制。头、请求、载荷均为扁平 JSON 对象，只允许规定键集合，无重复键。ASCII 字段名按字典序排列，无空白、无 BOM，UTF-8 编码。`v`、`iat`、`exp` 为安全整数，其余字段采用不含双引号或反斜线的非空可打印 ASCII 标识，摘要为 64 位小写十六进制。用户可见文字放在引用之外。禁止隐式类型转换。Python 与 Node 复算时都用紧凑排序 JSON 和相同字节。
 
 签名输入为 `base64url(header).base64url(payload)` 的 ASCII 字节，采用 RSASSA-PKCS1-v1_5 与 SHA-256，第三段为原始签名字节的无填充 base64url。三个段均不带填充。只允许从已认证的 Host 上下文按已知 `kid` 获取固定 RSA 公钥，不能信任参数或令牌内附的密钥、网址和算法。调用器先识别调用者并剔除伪造字段，再从受保护的独立上下文注入授权。私钥只留 Host。错误算法、未知键、无受信来源、过期、未生效、签名或任一绑定不符时均维持阻断。
 
