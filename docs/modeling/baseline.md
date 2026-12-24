@@ -14,6 +14,12 @@
 | DSH Desktop | `0.4.0-alpha.1` | Windows 应用 FileVersion 与随附 desktop-host CLI 版本相符。此处不推断桌面视图或会话可用性 |
 | OpenSpec | `2.4.1` | 本机 CLI 识别 `rebuild-agent-modeling-workflow`。不修改全局安装 |
 
+## 后续独立证据
+
+- [双端入口与协同实验](early-host-probes.md)分别记录宿主、只读界面、实际模型与离线几何结果。
+- [接口冻结草案](interface-freeze-v1.md)只约定后续实现边界。
+- [旧算子清单](legacy-operator-inventory.md)区分实际副作用、发布状态和待核记录。
+
 ## 改动前执行记录
 
 | 命令 | 结果 | 范围 |
