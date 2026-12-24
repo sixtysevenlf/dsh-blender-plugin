@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -161,6 +162,8 @@ interface HarnessOptions {
   unknownTimeoutMs?: number
   transportFactory?: TripoModuleTransportFactory
   env?: Record<string, string | undefined>
+  realDownloader?: boolean
+  downloadFetch?: typeof fetch
 }
 
 interface Harness {
@@ -205,7 +208,8 @@ function createHarness(options: HarnessOptions = {}): Harness {
     transportFactory,
     clock,
     random: options.random ?? (() => 0.5),
-    downloadPort,
+    ...(options.realDownloader ? {} : { downloadPort }),
+    ...(options.downloadFetch ? { downloadFetch: options.downloadFetch } : {}),
     ...(options.activePollTimeoutMs !== undefined
       ? { activePollTimeoutMs: options.activePollTimeoutMs }
       : {}),
@@ -500,7 +504,7 @@ describe('Tripo reconciler status normalization and batching', () => {
     const success = await store.read('rec_success')
     expect(success?.remoteStatus).toBe('success')
     expect(success?.localStatus).toBe('pending_download')
-    expect(downloads).toEqual(['rec_success'])
+    expect(downloads).toEqual(['rec_success', 'rec_data'])
 
     const failed = await store.read('rec_failed')
     expect(failed?.remoteStatus).toBe('failed')
@@ -532,8 +536,7 @@ describe('Tripo reconciler status normalization and batching', () => {
 
     const dataOnly = await store.read('rec_data')
     expect(dataOnly?.remoteStatus).toBe('success')
-    expect(dataOnly?.localStatus).toBeNull()
-    expect(downloads).toEqual(['rec_success'])
+    expect(downloads).toEqual(['rec_success', 'rec_data'])
 
     // Terminal tasks are not polled again; running and unknown remain active.
     await clock.advanceNext()
@@ -588,6 +591,238 @@ describe('Tripo reconciler status normalization and batching', () => {
     expect(runningRecords).toHaveLength(100)
     expect(downloads).toEqual([])
     await module.dispose()
+  })
+})
+
+describe('Tripo reconciler automatic pure-data and no-file settlement', () => {
+  function fixtureData(name: string): Record<string, unknown> {
+    const parsed = JSON.parse(
+      fs.readFileSync(
+        path.resolve(process.cwd(), `tests/fixtures/tripo/responses/${name}.json`),
+        'utf8',
+      ),
+    ) as { code: number; data: Record<string, unknown> }
+    return parsed.data
+  }
+
+  it('settles rig_check pure data observed by the background cycle into completed_inline with inlineData', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const remoteTaskId = uuidFor(190)
+    const output = { riggable: true, rig_type: 'biped', ignored_extra: 'must-not-persist' }
+    const rawSuccess = {
+      task_id: remoteTaskId,
+      status: 'success',
+      progress: 100,
+      output,
+      prompt: 'ignored prompt',
+    }
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('pure-data success must not download files')
+    })
+    const { module, calls } = createHarness({
+      clock,
+      store,
+      realDownloader: true,
+      downloadFetch: fetchSpy as unknown as typeof fetch,
+      handler: (options) => {
+        if (options.path === '/animations/rig-check') return { task_id: remoteTaskId }
+        if (options.path === '/tasks/list') {
+          return taskListResponse([[remoteTaskId, rawSuccess]])
+        }
+        if (options.method === 'GET' && options.path === `/tasks/${remoteTaskId}`) {
+          return rawSuccess
+        }
+        throw new Error(`unexpected request ${options.method} ${options.path}`)
+      },
+    })
+    await module.start()
+    const submitted = await module.submit(
+      {
+        capability: 'rig_check',
+        inputs: { input: { kind: 'file_token', value: 'file_probe123' } },
+      },
+      { workspaceDir: workspace },
+    )
+    expect(submitted.remoteStatus).toBe('queued')
+    await clock.advanceNext()
+    const record = await store.read(submitted.localRef)
+    expect(record?.remoteStatus).toBe('success')
+    expect(record?.localStatus).toBe('completed_inline')
+    expect(record?.inlineData).toEqual({ riggable: true, rig_type: 'biped' })
+    expect(record?.publication).toBeNull()
+    expect(fs.existsSync(record!.finalDir)).toBe(false)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    const expectedData = { riggable: true, rig_type: 'biped' }
+    const view = await module.task(submitted.localRef)
+    expect(view.localStatus).toBe('completed_inline')
+    expect(view.result).toEqual({ outcomeKind: 'data', data: expectedData })
+    const listed = await module.tasks()
+    expect(listed[0]?.localStatus).toBe('completed_inline')
+    expect(listed[0]?.result).toEqual({ outcomeKind: 'data', data: expectedData })
+    const waited = await module.wait(submitted.localRef, 50)
+    expect(waited.localStatus).toBe('completed_inline')
+    expect(waited.result).toEqual({ outcomeKind: 'data', data: expectedData })
+    expect(
+      calls.some((call) => call.options.method === 'POST' && call.options.path === '/tasks/list'),
+    ).toBe(true)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    await module.dispose()
+  })
+
+  it('settles pure data observed by explicit task refresh without a background timer', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const remoteTaskId = uuidFor(191)
+    const rawSuccess = {
+      task_id: remoteTaskId,
+      status: 'success',
+      progress: 100,
+      output: { riggable: false, rig_type: 'quadruped' },
+    }
+    await seed(store, 'rec_data_refresh', remoteTaskId, clock, {
+      remoteStatus: 'queued',
+      capability: 'rig_check',
+      outcomeKind: 'data',
+      model: undefined,
+    })
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('pure-data refresh must not download files')
+    })
+    const { module, calls } = createHarness({
+      clock,
+      store,
+      realDownloader: true,
+      downloadFetch: fetchSpy as unknown as typeof fetch,
+      handler: (options) => {
+        if (options.method === 'GET' && options.path === `/tasks/${remoteTaskId}`) {
+          return rawSuccess
+        }
+        throw new Error(`unexpected request ${options.method} ${options.path}`)
+      },
+    })
+    const view = await module.task('rec_data_refresh', { refresh: true })
+    expect(calls.length).toBeGreaterThanOrEqual(2)
+    expect((await store.read('rec_data_refresh'))?.localStatus).toBe('completed_inline')
+    expect(view.localStatus).toBe('completed_inline')
+    expect(view.result).toEqual({
+      outcomeKind: 'data',
+      data: { riggable: false, rig_type: 'quadruped' },
+    })
+    expect(await store.read('rec_data_refresh')).toMatchObject({
+      inlineData: { riggable: false, rig_type: 'quadruped' },
+      publication: null,
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    await module.dispose()
+  })
+
+  it('settles optional-only print_autofix with no model into completed_inline and keeps mixed data before publishing files', async () => {
+    // check-only print_autofix: optional model role is absent, data is complete.
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    const checkId = uuidFor(192)
+    const printData = fixtureData('print_autofix')
+    const checkOutput = {
+      printable: { ...(printData.output as Record<string, Record<string, unknown>>).printable },
+    }
+    const checkRaw = { ...printData, task_id: checkId, status: 'success', output: checkOutput }
+    const checkFetch = vi.fn(async () => {
+      throw new Error('check-only print success must not download files')
+    })
+    const check = createHarness({
+      clock,
+      store,
+      realDownloader: true,
+      downloadFetch: checkFetch as unknown as typeof fetch,
+      handler: (options) => {
+        if (options.path === '/tasks/list') {
+          return taskListResponse([[checkId, checkRaw]])
+        }
+        if (options.method === 'GET' && options.path === `/tasks/${checkId}`) return checkRaw
+        throw new Error(`unexpected request ${options.method} ${options.path}`)
+      },
+    })
+    await seed(store, 'rec_print_check', checkId, clock, {
+      remoteStatus: 'queued',
+      capability: 'print_autofix',
+      outcomeKind: 'files-and-data',
+      model: undefined,
+    })
+    await check.module.start()
+    await clock.advanceNext()
+    const checkRecord = await store.read('rec_print_check')
+    expect(checkRecord?.localStatus).toBe('completed_inline')
+    expect(checkRecord?.publication).toBeNull()
+    expect(checkRecord?.inlineData).toEqual({
+      watertight: true,
+      non_manifold: 0,
+      thinwall_ratio: 0.000005,
+    })
+    expect(fs.existsSync(checkRecord!.finalDir)).toBe(false)
+    expect(checkFetch).not.toHaveBeenCalled()
+    const checkView = await check.module.task('rec_print_check')
+    expect(checkView.result).toEqual({
+      outcomeKind: 'files-and-data',
+      data: { watertight: true, non_manifold: 0, thinwall_ratio: 0.000005 },
+    })
+    await check.module.dispose()
+
+    // repair print_autofix with model: data is persisted and the model is published.
+    fs.rmSync(home, { recursive: true, force: true })
+    fs.mkdirSync(home)
+    const mixedClock = new FakeClock(0)
+    const mixedStore = createTripoTaskStore(home)
+    const repairId = uuidFor(193)
+    const repairRaw = { ...printData, task_id: repairId, status: 'success' }
+    const body = Buffer.from('reconciled-repaired-model')
+    const repairFetch = vi.fn(async () => new Response(new Uint8Array(body), { status: 200 }))
+    const mixed = createHarness({
+      clock: mixedClock,
+      store: mixedStore,
+      realDownloader: true,
+      downloadFetch: repairFetch as unknown as typeof fetch,
+      handler: (options) => {
+        if (options.path === '/tasks/list') {
+          return taskListResponse([[repairId, repairRaw]])
+        }
+        if (options.method === 'GET' && options.path === `/tasks/${repairId}`) return repairRaw
+        throw new Error(`unexpected request ${options.method} ${options.path}`)
+      },
+    })
+    await seed(mixedStore, 'rec_print_repair', repairId, mixedClock, {
+      remoteStatus: 'queued',
+      capability: 'print_autofix',
+      outcomeKind: 'files-and-data',
+      model: undefined,
+    })
+    await mixed.module.start()
+    await mixedClock.advanceNext()
+    const repairRecord = await mixedStore.read('rec_print_repair')
+    expect(repairRecord?.localStatus).toBe('stored')
+    expect(repairRecord?.publication?.state).toBe('stored')
+    expect(repairRecord?.publication?.expected).toEqual([
+      {
+        role: 'model',
+        relativePath: 'model.glb',
+        bytes: body.length,
+        sha256: crypto.createHash('sha256').update(body).digest('hex'),
+      },
+    ])
+    expect(repairRecord?.inlineData).toEqual({
+      watertight: true,
+      non_manifold: 0,
+      thinwall_ratio: 0.000005,
+    })
+    expect(repairFetch).toHaveBeenCalledTimes(1)
+    const repairView = await mixed.module.task('rec_print_repair')
+    expect(repairView.result).toMatchObject({
+      outcomeKind: 'files-and-data',
+      data: { watertight: true, non_manifold: 0, thinwall_ratio: 0.000005 },
+    })
+    expect(repairView.result?.artifacts?.[0]?.role).toBe('model')
+    expect(fs.existsSync(repairView.result!.artifacts![0]!.path)).toBe(true)
+    await mixed.module.dispose()
   })
 })
 

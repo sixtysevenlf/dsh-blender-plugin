@@ -139,10 +139,21 @@ export function hasRequiredFiles(capability: string): boolean {
   return Boolean(cap?.outcome.files.some((file) => file.required))
 }
 
-export function hasFileOutcome(capability: string): boolean {
+export function hasDeliveryOutcome(capability: string): boolean {
   const cap = getCapabilitySpec(capability)
   if (!cap) return false
-  return cap.outcome.kind !== 'data' && cap.outcome.kind !== 'none' && cap.outcome.files.length > 0
+  return (
+    cap.outcome.kind !== 'none' && (cap.outcome.files.length > 0 || cap.outcome.data.length > 0)
+  )
+}
+
+export function needsAutomaticDelivery(record: TripoTaskRecord): boolean {
+  if (record.remoteStatus !== 'success' || !hasDeliveryOutcome(record.capability)) return false
+  return (
+    record.localStatus !== 'stored' &&
+    record.localStatus !== 'completed_inline' &&
+    record.localStatus !== 'expired'
+  )
 }
 
 export function mapRemoteTaskErrorCode(upstreamCode: string | number | undefined): string {
