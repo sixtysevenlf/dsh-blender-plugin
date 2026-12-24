@@ -218,7 +218,7 @@ interface HarnessOptions {
   maskRequestTimeoutMs?: number
   uploadPresigned?: (format: string) => Promise<{ fileToken: string }>
   maskBytes?: Buffer | ((url: string) => Buffer)
-  maskResponse?: (url: string, bytes: Buffer) => Response
+  maskResponse?: (url: string, bytes: Buffer) => Response | Promise<Response>
 }
 
 function createHarness(options: HarnessOptions): Harness {
@@ -759,6 +759,15 @@ describe('Tripo maskSessions non-streaming branches and final-mask publication',
     expect(cancelled.type === 'limit_reached' && cancelled.artifact).toBeUndefined()
     expect(listFilesRecursive(workspace)).toEqual(workspaceBefore)
     expect(h.fetchCalls).toHaveLength(1)
+    // Cancelled limit_reached has no pending local delivery: closed calls stay local rejects.
+    await expect(
+      h.module.maskSessions.finish(OTHER_SESSION_ID, undefined, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    await expect(
+      h.module.maskSessions.send(OTHER_SESSION_ID, { content: 'closed cancelled' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    expect(h.fetchCalls).toHaveLength(1)
+    expect(h.calls).toHaveLength(2)
   })
 })
 
@@ -1463,7 +1472,472 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
     )
     await expect(
       h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context()),
-    ).rejects.toMatchObject({ code: 'tripo_upstream_unavailable' })
+    ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
+  })
+})
+
+describe('Tripo mask limit_reached local recovery and malformed finish uncertainty', () => {
+  function limitSuccessResponse(): Record<string, unknown> {
+    return envelope({
+      type: 'limit_reached',
+      limit_reason: 'max_masks',
+      assistant_reply: 'limit reached, kept latest',
+      task_status: 'success',
+      mask_version: 8,
+      mask_url: MASK_URL,
+      masks: 8,
+      llm_turns: 10,
+      charged_credits: 160,
+    })
+  }
+
+  function finishSuccessResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return envelope({
+      session_id: SESSION_ID,
+      task_status: 'success',
+      mask_version: 8,
+      mask_url: MASK_URL,
+      masks: 8,
+      llm_turns: 10,
+      charged_credits: 160,
+      ...overrides,
+    })
+  }
+
+  function readyBaseline(): Record<string, unknown> {
+    return baseSessionData({
+      status: 'ready',
+      turn_count: 1,
+      masks: [],
+      messages: [
+        {
+          role: 'user',
+          content: 'first request',
+          created_at: '2026-12-24T00:40:30.000Z',
+        },
+        {
+          role: 'assistant',
+          content: 'ready for next',
+          created_at: '2026-12-24T00:41:00.000Z',
+        },
+      ],
+    })
+  }
+
+  it('recovers a failed limit_reached final mask through local send retry without new API calls', async () => {
+    const maskBytes = Buffer.from('limit-retry-mask-bytes')
+    let fetchMode: 'fail' | 'ok' = 'fail'
+    let messagePosts = 0
+    let finishPosts = 0
+    const messageBodies: unknown[] = []
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      jsonHandler(options) {
+        if (options.path.endsWith('/messages')) {
+          messagePosts += 1
+          messageBodies.push(options.body)
+          return limitSuccessResponse()
+        }
+        if (options.path.endsWith('/finish')) {
+          finishPosts += 1
+          throw new Error('local retry must not POST finish')
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+      maskResponse() {
+        if (fetchMode === 'fail') throw new Error('mask artifact host offline')
+        return responseFor(maskBytes)
+      },
+    })
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'first limit' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(messagePosts).toBe(1)
+    expect(h.fetchCalls).toHaveLength(1)
+    expect(listFilesRecursive(workspace)).toEqual([])
+
+    // Retry still failing keeps pending and remains retryable.
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'must not be consumed' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(messagePosts).toBe(1)
+    expect(h.fetchCalls).toHaveLength(2)
+    expect(listFilesRecursive(workspace)).toEqual([])
+
+    // finish with omitted/null/version only retries local publish; no finish POST.
+    for (const input of [undefined, { maskVersion: null }]) {
+      await expect(
+        h.module.maskSessions.finish(SESSION_ID, input, context()),
+      ).rejects.toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    }
+    expect(finishPosts).toBe(0)
+    expect(messagePosts).toBe(1)
+    expect(h.calls).toHaveLength(1)
+    expect(h.fetchCalls).toHaveLength(4)
+
+    fetchMode = 'ok'
+    const result = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'different content' },
+      context(),
+    )
+    expect(result).toMatchObject({
+      type: 'limit_reached',
+      limitReason: 'max_masks',
+      taskStatus: 'success',
+      assistantReply: 'limit reached, kept latest',
+      maskVersion: 8,
+      maskUrl: MASK_URL,
+      masks: 8,
+      llmTurns: 10,
+      chargedCredits: 160,
+    })
+    expect(result.type === 'limit_reached' && result.artifact).toMatchObject({
+      role: 'mask',
+      bytes: maskBytes.length,
+      sha256: sha256(maskBytes),
+    })
+    expect(messagePosts).toBe(1)
+    expect(finishPosts).toBe(0)
+    expect(h.calls).toHaveLength(1)
+    expect(h.streamCalls).toEqual([])
+    expect(h.fetchCalls).toHaveLength(5)
+    expect(messageBodies).toHaveLength(1)
+    const artifactPath = result.type === 'limit_reached' ? result.artifact?.path : undefined
+    expect(fs.readFileSync(artifactPath!)).toEqual(maskBytes)
+    expect(listFilesRecursive(home)).toEqual([])
+    expect((await h.store.list()).records).toEqual([])
+
+    // Pending cleared: duplicate closed calls are local invalid_request with zero fetch/POST.
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'after success' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    await expect(
+      h.module.maskSessions.finish(SESSION_ID, undefined, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    expect(messagePosts).toBe(1)
+    expect(finishPosts).toBe(0)
+    expect(h.fetchCalls).toHaveLength(5)
+  })
+
+  it('recovers limit_reached pending through finish as TripoMaskFinishView and safely rejects overlap', async () => {
+    const maskBytes = Buffer.from('limit-finish-retry-mask-bytes')
+    let fetchMode: 'fail' | 'deferred' | 'ok' = 'fail'
+    let releaseFetch: (() => void) | undefined
+    let messagePosts = 0
+    let finishPosts = 0
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      jsonHandler(options) {
+        if (options.path.endsWith('/messages')) {
+          messagePosts += 1
+          return limitSuccessResponse()
+        }
+        if (options.path.endsWith('/finish')) {
+          finishPosts += 1
+          throw new Error('local retry must not POST finish')
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+      async maskResponse() {
+        if (fetchMode === 'fail') throw new Error('mask artifact host offline')
+        if (fetchMode === 'deferred') {
+          await new Promise<void>((resolve) => {
+            releaseFetch = resolve
+          })
+        }
+        return responseFor(maskBytes)
+      },
+    })
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'first limit' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(messagePosts).toBe(1)
+    expect(h.fetchCalls).toHaveLength(1)
+
+    fetchMode = 'deferred'
+    const retrying = h.module.maskSessions.finish(SESSION_ID, undefined, context())
+    await new Promise((resolve) => setImmediate(resolve))
+    await expect(
+      h.module.maskSessions.finish(SESSION_ID, { maskVersion: 8 }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_busy', retryable: true })
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'overlap' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_session_busy', retryable: true })
+    expect(h.fetchCalls).toHaveLength(2)
+    expect(messagePosts).toBe(1)
+    expect(finishPosts).toBe(0)
+
+    releaseFetch?.()
+    const view = await retrying
+    expect(view).toMatchObject({
+      sessionId: SESSION_ID,
+      taskStatus: 'success',
+      maskVersion: 8,
+      masks: 8,
+      llmTurns: 10,
+      chargedCredits: 160,
+    })
+    expect(view.artifact).toMatchObject({
+      role: 'mask',
+      bytes: maskBytes.length,
+      sha256: sha256(maskBytes),
+    })
+    expect(fs.readFileSync(view.artifact!.path)).toEqual(maskBytes)
+    expect(messagePosts).toBe(1)
+    expect(finishPosts).toBe(0)
+    expect(h.calls).toHaveLength(1)
+    expect(h.fetchCalls).toHaveLength(2)
+
+    await expect(
+      h.module.maskSessions.finish(SESSION_ID, { maskVersion: 8 }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'after success' }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_invalid_request', retryable: false })
+    expect(h.fetchCalls).toHaveLength(2)
+    expect(messagePosts).toBe(1)
+    expect(finishPosts).toBe(0)
+  })
+
+  it('recovers a failed streaming limit_reached through local send retry without another stream POST', async () => {
+    const maskBytes = Buffer.from('stream-limit-retry-mask-bytes')
+    const sseText =
+      'event: limit_reached\n' +
+      'data: {"type":"limit_reached","limit_reason":"max_masks","task_status":"success",' +
+      '"mask_version":2,"mask_url":"' +
+      MASK_URL_2 +
+      '","masks":8,"llm_turns":12,"charged_credits":168,"assistant_reply":"limit"}\n\n'
+    let fetchMode: 'fail' | 'ok' = 'fail'
+    const streamHandler = () => streamHandle(encodeChunks(sseText, [5, 3]))
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      streamHandler,
+      maskResponse() {
+        if (fetchMode === 'fail') throw new Error('mask artifact host offline')
+        return responseFor(maskBytes)
+      },
+    })
+    await expect(
+      h.module.maskSessions.send(SESSION_ID, { content: 'stream limit', stream: true }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(h.streamCalls).toHaveLength(1)
+    expect(h.calls).toEqual([])
+    expect(h.fetchCalls).toHaveLength(1)
+
+    fetchMode = 'ok'
+    const result = await h.module.maskSessions.send(
+      SESSION_ID,
+      { content: 'new content ignored', stream: true },
+      context(),
+    )
+    expect(result).toMatchObject({
+      type: 'limit_reached',
+      limitReason: 'max_masks',
+      taskStatus: 'success',
+      maskVersion: 2,
+      maskUrl: MASK_URL_2,
+      masks: 8,
+      llmTurns: 12,
+      chargedCredits: 168,
+      assistantReply: 'limit',
+    })
+    expect(result.type === 'limit_reached' && result.artifact).toMatchObject({
+      role: 'mask',
+      bytes: maskBytes.length,
+      sha256: sha256(maskBytes),
+    })
+    expect(h.streamCalls).toHaveLength(1)
+    expect(h.calls).toEqual([])
+    expect(h.fetchCalls).toHaveLength(2)
+  })
+
+  it('marks finish malformed or mismatched success responses uncertain and unlocks only on real progress', async () => {
+    const cases: Array<{
+      name: string
+      malformed: Record<string, unknown>
+      reason: string
+    }> = [
+      {
+        name: 'malformed missing required fields',
+        malformed: envelope({
+          session_id: SESSION_ID,
+          task_status: 'success',
+          mask_version: 1,
+          mask_url: MASK_URL,
+          masks: 1,
+          llm_turns: 1,
+        }),
+        reason: 'malformed_response',
+      },
+      {
+        name: 'session_id mismatch',
+        malformed: envelope({
+          session_id: OTHER_SESSION_ID,
+          task_status: 'success',
+          mask_version: 1,
+          mask_url: MASK_URL,
+          masks: 1,
+          llm_turns: 1,
+          charged_credits: 1,
+        }),
+        reason: 'session_mismatch',
+      },
+    ]
+    for (const testCase of cases) {
+      const baseline = readyBaseline()
+      let currentGet = baseline
+      let finishPosts = 0
+      let messagePosts = 0
+      let failFinish = true
+      const h = createHarness({
+        root,
+        workspace,
+        home,
+        jsonHandler(options) {
+          if (options.path.endsWith('/finish')) {
+            finishPosts += 1
+            if (failFinish) return testCase.malformed
+            return envelope({
+              session_id: SESSION_ID,
+              task_status: 'cancelled',
+              mask_version: null,
+              masks: 1,
+              llm_turns: 1,
+              charged_credits: 0,
+            })
+          }
+          if (options.path.endsWith('/messages')) {
+            messagePosts += 1
+            return envelope({ type: 'reply', assistant_reply: 'must not post' })
+          }
+          if (options.method === 'GET') return envelope(currentGet)
+          throw new Error(`unexpected ${options.method} ${options.path}`)
+        },
+        maskResponse: () => {
+          throw new Error('malformed finish must not download artifacts')
+        },
+      })
+      await h.module.maskSessions.get(SESSION_ID)
+      expect(messagePosts).toBe(0)
+      const error = await h.module.maskSessions
+        .finish(SESSION_ID, { maskVersion: 1 }, context())
+        .then(
+          () => {
+            throw new Error(`expected uncertain for ${testCase.name}`)
+          },
+          (caught: unknown) => caught as { code: string; retryable: boolean; details?: unknown },
+        )
+      expect(error.code, testCase.name).toBe('tripo_session_uncertain')
+      expect(error.retryable, testCase.name).toBe(false)
+      expect(error.details, testCase.name).toMatchObject({ reason: testCase.reason })
+      expect(finishPosts).toBe(1)
+      expect(h.fetchCalls).toEqual([])
+
+      for (const input of [{ maskVersion: 1 }, { maskVersion: null }, undefined]) {
+        await expect(
+          h.module.maskSessions.finish(SESSION_ID, input, context()),
+        ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
+      }
+      await expect(
+        h.module.maskSessions.send(SESSION_ID, { content: 'blocked' }, context()),
+      ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
+      expect(finishPosts).toBe(1)
+      expect(messagePosts).toBe(0)
+      expect(h.calls).toHaveLength(2)
+
+      // Unchanged GET does not clear uncertainty.
+      await h.module.maskSessions.get(SESSION_ID)
+      await expect(
+        h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context()),
+      ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
+      expect(finishPosts).toBe(1)
+
+      // Failed GET does not clear uncertainty either.
+      h.setJsonHandler(() => {
+        throw new Error('get unavailable')
+      })
+      await expect(h.module.maskSessions.get(SESSION_ID)).rejects.toBeTruthy()
+      await expect(
+        h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context()),
+      ).rejects.toMatchObject({ code: 'tripo_session_uncertain', retryable: false })
+      expect(finishPosts).toBe(1)
+
+      // Real progress unlocks an explicit finish write.
+      currentGet = { ...baseline, turn_count: 2 }
+      h.setJsonHandler((options) => {
+        if (options.method === 'GET') return envelope(currentGet)
+        if (options.path.endsWith('/finish')) {
+          finishPosts += 1
+          failFinish = false
+          return envelope({
+            session_id: SESSION_ID,
+            task_status: 'cancelled',
+            mask_version: null,
+            masks: 1,
+            llm_turns: 1,
+            charged_credits: 0,
+          })
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      })
+      const progressed = await h.module.maskSessions.get(SESSION_ID)
+      expect(progressed.turnCount).toBe(2)
+      const finished = await h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context())
+      expect(finished.taskStatus).toBe('cancelled')
+      expect(finishPosts).toBe(2)
+      expect(messagePosts).toBe(0)
+      await h.module.dispose()
+    }
+  })
+
+  it('keeps definite HTTP finish rejection certain while confirmed success and cancel remain normal', async () => {
+    let finishPosts = 0
+    let failFirst = true
+    const h = createHarness({
+      root,
+      workspace,
+      home,
+      jsonHandler(options) {
+        if (options.path.endsWith('/finish')) {
+          finishPosts += 1
+          if (failFirst) {
+            failFirst = false
+            throw new TripoModuleError({
+              code: 'tripo_insufficient_balance',
+              message: 'insufficient balance',
+              retryable: false,
+            })
+          }
+          return envelope({
+            session_id: SESSION_ID,
+            task_status: 'cancelled',
+            mask_version: null,
+            masks: 1,
+            llm_turns: 1,
+            charged_credits: 0,
+          })
+        }
+        throw new Error(`unexpected ${options.method} ${options.path}`)
+      },
+    })
+    await expect(
+      h.module.maskSessions.finish(SESSION_ID, { maskVersion: 1 }, context()),
+    ).rejects.toMatchObject({ code: 'tripo_insufficient_balance', retryable: false })
+    expect(finishPosts).toBe(1)
+    const cancelled = await h.module.maskSessions.finish(SESSION_ID, undefined, context())
+    expect(cancelled).toMatchObject({
+      sessionId: SESSION_ID,
+      taskStatus: 'cancelled',
+      maskVersion: null,
+    })
+    expect(finishPosts).toBe(2)
   })
 })
 

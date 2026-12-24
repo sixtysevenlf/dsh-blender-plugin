@@ -95,6 +95,20 @@ export interface MaskFinishResponse {
   chargedCredits: number
 }
 
+export type MaskLimitReachedResult = Extract<TripoMaskMessageResult, { type: 'limit_reached' }>
+
+export interface PendingFinishDelivery {
+  kind: 'finish'
+  parsed: MaskFinishResponse
+}
+
+export interface PendingLimitDelivery {
+  kind: 'limit_reached'
+  result: MaskLimitReachedResult
+}
+
+export type PendingMaskDelivery = PendingFinishDelivery | PendingLimitDelivery
+
 export interface SessionState {
   sessionId: string
   view?: TripoMaskSessionView
@@ -102,7 +116,7 @@ export interface SessionState {
   uncertain: boolean
   closed: boolean
   uncertainBaseline?: MaskSessionBaseline
-  pendingFinish?: MaskFinishResponse
+  pendingDelivery?: PendingMaskDelivery
 }
 
 export class MaskGuardError extends Error {
@@ -203,12 +217,6 @@ export function maskSessionClosedError(sessionId?: string): TripoModuleError {
   return invalidRequest('id', 'session is closed and cannot accept writes', {
     ...(sessionId ? { sessionId } : {}),
   })
-}
-
-export function assertMaskWriteGuard(state: SessionState, sessionId?: string): void {
-  if (state.uncertain) throw sessionUncertainError(sessionId, 'needs_reconcile')
-  if (state.inFlight) throw sessionBusyError(sessionId)
-  if (state.closed) throw maskSessionClosedError(sessionId)
 }
 
 export function sessionBusyError(sessionId?: string): TripoModuleError {
