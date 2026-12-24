@@ -187,6 +187,20 @@ async function throwSubmissionUncertain(
   throw uncertain
 }
 
+async function throwUncertainSubmit(
+  deps: TripoTaskSubmitDeps,
+  record: TripoTaskRecord,
+  error: TripoModuleError,
+  apiKey: string,
+): Promise<never> {
+  const uncertain = submissionUncertainError(
+    'Tripo task submission outcome is uncertain; check the account/tasks before retrying',
+    { localRef: record.localRef },
+    error,
+  )
+  return throwSubmissionUncertain(deps, record, uncertain, apiKey)
+}
+
 async function buildRecoveredSubmissionBody(
   validated: ValidatedTripoRequest,
   taskSlots: TaskRefSlot[],
@@ -273,6 +287,9 @@ async function submitRecoveredTask(
       })
       await markSubmitRecordError(deps, record, expiredError, bundle.apiKey)
       throw expiredError
+    }
+    if (isUncertainSubmitOutcome(secondError)) {
+      return await throwUncertainSubmit(deps, record, secondError, bundle.apiKey)
     }
     return await handleSubmitFailure(deps, record, secondError, bundle.apiKey)
   }
@@ -446,12 +463,7 @@ export async function submitTripoTask(
       record = recovered.record
       response = recovered.response
     } else if (isUncertainSubmitOutcome(error)) {
-      const uncertain = submissionUncertainError(
-        'Tripo task submission outcome is uncertain; check the account/tasks before retrying',
-        { localRef: record.localRef },
-        error,
-      )
-      return await throwSubmissionUncertain(deps, record, uncertain, bundle.apiKey)
+      return await throwUncertainSubmit(deps, record, error, bundle.apiKey)
     } else {
       return await handleSubmitFailure(deps, record, error, bundle.apiKey)
     }
