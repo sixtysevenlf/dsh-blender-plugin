@@ -15,7 +15,10 @@ const map = 'references/foundation/README.md'
 const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
 function collect(dir = root, prefix = '', files = new Map()) {
-  for (const f of readdirSync(dir, { withFileTypes: true })) {
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name, 'en'),
+  )
+  for (const f of entries) {
     const name = prefix + f.name
     const src = path.join(dir, f.name)
     if (f.name === '__pycache__') continue
@@ -34,7 +37,7 @@ function metadata(name, raw) {
     const m = /^([a-z_]+): (.+)$/.exec(line)
     assert(m && !(m[1] in meta), `invalid or duplicate key: ${name}: ${line}`)
     const value = m[2]
-    meta[m[1]] = /^["[]/.test(value) ? JSON.parse(value) : value
+    meta[m[1]] = value.startsWith('"') || value.startsWith('[') ? JSON.parse(value) : value
   }
   for (const key of ['id', 'kind', 'title', 'applies_to', 'not_for', 'stability']) {
     assert(typeof meta[key] === 'string' && meta[key].trim(), `missing ${key}: ${name}`)
@@ -84,6 +87,53 @@ function getLinks(files, name, text) {
   return targets
 }
 
+// These are regressions we observed in the earlier migration. This cannot
+// establish quality, compatibility with a host or semantic correctness.
+function checkScope(name, value) {
+  if (!name.startsWith('references/') && name !== fixture.entry) return
+  assert(name.endsWith('.md'), `non-document resource: ${name}`)
+  const legacy = /\bR\d{2,}\b|\bS[0-8]\b|Blender\s+5\.2\b|^source:|\bHANDBOOK\.md\b/im
+  const api =
+    /vehicle_|assembly\.vehicle|dsh_blender_runtime|runpy\b|\bbpy\.|rail_guides|interface_checks|panel_checks|wheel_pairs|shape-check\.mjs|\.py\b/i
+  assert(!legacy.test(value), `historical dependency: ${name}`)
+  assert(!api.test(value), `private API or script: ${name}`)
+  if (!name.startsWith('references/recipes/'))
+    assert(!/汽车|车型|车壳|轮胎|\bvehicle\b/i.test(value), `domain-specific route: ${name}`)
+  assert(
+    !/boundary\s*[=＝]\s*0|程序化材质必须烘焙|每个操作必须截图|最长边\s*2\.5%/i.test(value),
+    `unscoped acceptance rule: ${name}`,
+  )
+}
+
+function checkRoutes(files, entry, ids) {
+  const rows = new Map()
+  for (const line of prose(fixture.entry, entry).split('\n')) {
+    if (!line.startsWith('|')) continue
+    const targets = getLinks(files, fixture.entry, line)
+    if (!targets.length) continue
+    const label = line.split('|')[1].trim()
+    assert(label && !rows.has(label), `ambiguous route: ${label}`)
+    rows.set(label, targets)
+  }
+  const exercised = new Set()
+  let checkedPaths = 0
+  assert(fixture.version === 2 && fixture.cases.length, 'empty router fixture')
+  for (const c of fixture.cases) {
+    assert(c.task && c.review && Array.isArray(c.read) && c.read.length, `invalid case: ${c.task}`)
+    const row = rows.get(c.route)
+    assert(row, `missing question: ${c.route}`)
+    const expected = c.read.map((id) => {
+      assert(ids.has(id), `missing article for ${c.task}: ${id}`)
+      return ids.get(id).path
+    })
+    assert.deepEqual(row, expected, `wrong reading route: ${c.task}`)
+    exercised.add(c.route)
+    checkedPaths += row.length
+  }
+  assert.equal(exercised.size, rows.size, 'untested reading route')
+  return { checkedPaths, routes: rows.size }
+}
+
 function inspect(files) {
   const entry = files.get(fixture.entry)
   assert(
@@ -96,12 +146,14 @@ function inspect(files) {
   const bodies = new Set()
   const graph = new Map()
   for (const [name, value] of files) {
+    checkScope(name, value)
     if (!name.endsWith('.md')) continue
     assert(name === fixture.entry || !name.endsWith('/SKILL.md'), `nested entry: ${name}`)
     const text = prose(name, value)
     const anchors = [...text.matchAll(/<a id="([^"]+)"><\/a>/g)].map((m) => m[1])
     assert(new Set(anchors).size === anchors.length, `duplicate anchor: ${name}`)
-    graph.set(name, getLinks(files, name, text))
+    const links = getLinks(files, name, text)
+    graph.set(name, links)
     if (name === map || !name.startsWith('references/')) continue
     if (name.split('/').length === 2) {
       assert(
@@ -133,18 +185,13 @@ function inspect(files) {
       `no direct ${kind} route`,
     )
   }
-  assert(
-    fixture.cases.length && fixture.cases.every((c) => c.task && c.read.length),
-    'empty router fixture',
-  )
-  for (const c of fixture.cases) {
-    for (const id of c.read) assert(ids.has(id), `missing route for ${c.task}: ${id}`)
-  }
+  const routing = checkRoutes(files, entry, ids)
   const modules = [...ids.values()].sort((a, b) => a.id.localeCompare(b.id, 'en'))
   const counts = Object.fromEntries(
     Object.values(kinds).map((k) => [k, modules.filter((m) => m.kind === k).length]),
   )
   return {
+    ...routing,
     entryBytes: Buffer.byteLength(entry),
     counts,
     links: [...graph.values()].flat().length,
@@ -156,10 +203,14 @@ function inspect(files) {
 function negativeChecks(files) {
   const first = 'references/foundation/hard-surface-and-shading.md'
   const second = 'references/foundation/organic-soft-procedural.md'
+  let checked = 0
   const check = (target, change, error) => {
     const modified = new Map(files)
-    modified.set(target, change(files.get(target)))
+    const value = change(files.get(target))
+    assert.notEqual(value, files.get(target), `ineffective mutation: ${target}`)
+    modified.set(target, value)
     assert.throws(() => inspect(modified), error)
+    checked++
   }
   check(
     second,
@@ -174,19 +225,43 @@ function negativeChecks(files) {
   check(first, (s) => s + '\n[outside](../../../other.md)\n', /broken link/)
   check(first, (s) => s + '\n```python\n', /unclosed fence/)
   check(fixture.entry, (s) => s + 'x'.repeat(8192), /long entry/)
-  return 9
+  check(first, (s) => s + '\n读取 `vehicle_package.inspection`。', /private API/)
+  check(first, (s) => s + '\n参照 R54 的原笔记。', /historical dependency/)
+  check(second, (s) => s + '\n按车型检查所有对象。', /domain-specific route/)
+  check(first, (s) => s + '\n程序化材质必须烘焙。', /unscoped acceptance rule/)
+  check(fixture.entry, (s) => s.replace('开孔后高光扭曲', 'missing'), /missing question/)
+  check(
+    fixture.entry,
+    (s) => s.replace('methods/hard-surface-judgement.md', 'methods/registration.md'),
+    /wrong reading route/,
+  )
+  check('references/helper.py', () => '# no scripts in the knowledge tree', /non-document resource/)
+  check(first, (s) => s.replace('tags: [', 'tags: [false,'), /invalid tags/)
+  check(
+    first,
+    (s) => s.replace('id: hard-surface-and-shading', 'id: misnamed-asset'),
+    /id\/path mismatch/,
+  )
+  check(
+    map,
+    (s) => s.replace('[硬表面与着色](hard-surface-and-shading.md)', '缺少基础条目'),
+    /missing from map/,
+  )
+  return checked
 }
 
-const files = collect()
-const report = inspect(files)
-const negative = process.argv.includes('--self-test') ? negativeChecks(files) : 0
-if (process.argv.includes('--json')) console.log(JSON.stringify({ ...report, negative }, null, 2))
-else
+export function checkKnowledge(selfTest = false) {
+  const files = collect()
+  const report = inspect(files)
+  const negative = selfTest ? negativeChecks(files) : 0
+  return { ...report, negative, contentApproval: 'not assessed' }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const report = checkKnowledge(process.argv.includes('--self-test'))
   console.log(
-    JSON.stringify({
-      ...report,
-      modules: report.modules.length,
-      negative,
-      contentApproval: 'not assessed',
-    }),
+    process.argv.includes('--json')
+      ? JSON.stringify(report, null, 2)
+      : JSON.stringify({ ...report, modules: report.modules.length }),
   )
+}
