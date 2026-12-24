@@ -290,6 +290,15 @@ interface TripoCredentialStoreView { available: boolean; error?: TripoErrorData 
 - **凭据泄漏** → OS keyring 为唯一持久存储；权限边界同 OS 用户。防日志/DTO/任务泄漏，测试密钥扫描；原生模块与 Node 内存保护能力有限，不声称防同用户恶意进程。
 - **App 停机挂起** → 单一 owner start/dispose，abort+await，取消 timer；既有 App 生命周期测试回归。
 
+### 第三轮独立 Verify 补充契约（F1–F6）
+
+- **F1 纯数据/无实际文件成功的自动交付**：reconciler 无论通过后台批量刷新、显式 `task({refresh:true})` 还是等待观察到一个 `success`，都必须进入结果归一化与交付判定，不能只对可能产生文件的 capability 调用交付路径。对纯 `data` 或所有文件角色可选而本次确无文件的成功，必须提取 manifest 白名单 `inlineData`、持久化并进入 `completed_inline`，随后 `task/tasks/wait` 返回成功的 `result.data`；不得停在 `remoteStatus=success && localStatus=null`、无 `result`，不得创建空最终目录。混合结果仍先保存 data，再按 D7 交付实际文件。
+- **F2 所有计费 POST 同一边界，包括过期恢复的后续 POST**：提交路径在首个 POST 明确返回输出过期后，可按 manifest 做本地备份重传并发起恢复 POST；该后续 POST 与首次创建 POST 受同一不确定分类约束。超时、断网、5xx、响应无法解析等无法确认是否受理的结果，必须把最终任务记录写为 `submissionUncertain:true`/本地 `submission_uncertain`，返回结构化 `tripo_submission_uncertain`，不得写 `submissionUncertain:false` 或把它视作确定拒绝。只有明确不可自动重试的官方拒绝才可记录确定失败；异常即使已被包装成 `tripo_submission_uncertain`，恢复路径也不得走清空不确定标志的通用失败分支。
+- **F3 mask 串行与待对账边界覆盖 finish**：同一 session 的计费写入都必须先过状态/串行守卫，再进行凭据解析或任何网络调用。`send` 因超时/断流/5xx/无法解析结果进入 uncertain 后，仅 `get` 只读对账可解除；`finish` 与后续 `send` 都必须本地返回 `tripo_session_uncertain`、HTTP=0，包含有效 `maskVersion` 或取消值也不例外。与在途 send 重叠的 finish 返回可重试 `tripo_session_busy` 且不发 POST；finish 自身仍在途或会话已确认 closed 时重叠写入同样不得发 POST。finish 一旦已获确认的成功/取消响应，应先记住 closed 终态再下载/发布最终 artifact；artifact 发布失败可以返回可重试 download 错误，但不得让再次 finish 重发已经确认的结算/取消 POST。
+- **F4 dispose 后拒绝新工作**：`dispose()` 被调用即进入不可逆 disposed 状态（先于等待在途任务）；此后新的 `submit`、`task(refresh:true)`、`wait`、`queryTasks`、`account.*`、`files.upload`、`maskSessions.open/send/get/finish`、`connections.connect/disconnect` 必须本地拒绝且零 HTTP、零任务/会话写入。拒绝使用既有稳定 `tripo_invalid_configuration`、`retryable:false`，details 可带 state=`disposed` 与 operation，不新增公开模态/错误码。纯同步只读 `catalog/prepare` 与纯本地 `tasks/task(refresh:false)/connections.state` 可继续读取历史；已由共享 App owner 停止的模块不会被重新唤醒，重复 dispose 幂等。
+- **F5 声明的传输长度必须核验**：artifact（普通任务与 mask）读取成功响应体时，若未发生内容解码（无 `Content-Encoding` 或等价 identity）且存在合法非负十进制 `Content-Length`，实际写入 staging 的字节数必须与之完全相等；不等即 `tripo_download_failed` retryable，清理 `.partial`/staging，不得 rename 或返回 artifact。缺少长度（如 chunked）不能伪造期望值，继续按正常流终止、非空、实际 bytes 与内容 sha256 核验；有压缩/内容解码时不得把解码后的字节数与编码长度直接比较。普通任务下载与 mask 下载共享此长度语义。
+- **F6 queryTasks 先校验成员、再去重、后限量**：每个传入元素先校验为官方 UUID 格式；按首次出现顺序去重；去重后的数量必须为 1–100。原始数组可因重复而超过 100 项，只要去重后合法；超过 100 个唯一 ID、去重后为空、非数组或任一格式非法均在零 HTTP 本地 `tripo_invalid_request`。请求体只发送去重后的官方 `task_ids`。
+
 ## Migration Plan
 
 纯新增 Gateway host 模块与 OS keyring 条目，不迁移旧 Premium 数据。新增 production 依赖及 lockfile；在实现全部落地后的最终验收任务 4.3 执行项目 build/pack/install smoke：打包物必须含生成后的 `lib/runtime/tripo/**` 与依赖声明，在临时目录干净安装 tarball 后能解析 `@napi-rs/keyring` 并在当前 Windows Node 对 adapter 做随机非秘密 dummy smoke，最后清理临时包/条目；任一失败停下报告，不降级明文。env-only 用户无需 keyring。首次写入 stored 前无旧条目；回滚代码/装配并还原依赖后，env 和用户工作区文件不受影响，已保存的 OS 凭据条目可由系统凭据管理器手工删除（不自动删除其它 profile 数据）。旧 `state/tripo` 任务记录不危及运行，可保留诊断或手工清理。先模块、后算子/owner RPC，future UI 再经模块 connections 使用；本 change 不调用真实 Tripo/付费生成。

@@ -292,3 +292,31 @@
 #### Scenario: 不新增提示词或可见表面
 - **WHEN** 模块装配到插件并检查工具/路由/提示词来源
 - **THEN** 工具/路由/addon command/catalog family 计数不变，没有 tripo mention、模型库、保存位置 guidance 或 persona/skill/preset/system prompt 改动；回执只表达实际本地路径与状态
+
+### Requirement: 第三轮独立复核的自动交付、后续计费写入与生命周期边界
+
+模块必须（MUST）让所有成功观察路径自动完成 manifest 声明的结果交付，让每一次计费 POST（含过期恢复的第二 POST）采用同一不确定分类，并让 mask 串行/待对账、dispose、传输长度核验及批量查询限额在公开 API 上可观察且不可绕过。
+
+#### Scenario: 后台成功观察自动交付纯数据
+- **WHEN** 后台 reconcile 或显式只读刷新/等待观察到 `rig_check` 的远端 `success`，输出仅含 `riggable`/`rig_type` 等白名单纯数据，或另一个按 manifest 只有可选文件且实际无文件的结果为成功
+- **THEN** 无需调用方再手动调用 downloader 或进入另一个 timer，自动归一化并持久化 `inlineData`，任务记录与 `task/tasks/wait` 的 `localStatus=completed_inline` 且 `result.data` 可读；不创建空 artifact/最终目录，不报 `download_failed`，不停在 `remoteStatus=success` 且 `localStatus=null`/`result` 缺失；mixed 结果仍先保存 data 再交付文件
+
+#### Scenario: 过期恢复的第二次计费 POST 模糊结果也待对账
+- **WHEN** 首个创建 POST 明确返回输出过期，模块按 manifest 上传仍完整的本地备份并发起恢复 POST，而该后续 POST 在收到响应前超时、断网、返回 5xx 或无法解析结果
+- **THEN** 最终记录持久化 `submissionUncertain:true`、`localStatus=submission_uncertain` 与稳定错误并返回 `tripo_submission_uncertain`；不得写 `submissionUncertain:false`、`localStatus:null`，不得把它呈现为确定失败或重启自动重提。明确的官方确定拒绝仍按确定失败处理
+
+#### Scenario: mask 待对账或写入冲突时 finish 不发 POST
+- **WHEN** 一个会话的 send 因超时/断流/5xx/无法解析进入待对账，或一个已在途的 send/finish 尚未完成，或会话已 confirmed closed，调用方随后调用 finish（包括有效版本或取消）
+- **THEN** 对待对账会话 finish 本地返回 `tripo_session_uncertain` 且 HTTP=0，只有只读 get/任务查询观察到真实进展解除后才能显式写入；与在途写入冲突返回可重试 `tripo_session_busy` 且 HTTP=0，已确认 closed 的重叠 finish 也不发 POST。已确认的 finish 响应先记录 closed 终态，后续最终 artifact 下载/发布失败不得引发第二次结算 POST
+
+#### Scenario: dispose 后的新请求不触达网络或持久状态
+- **WHEN** App 已调用模块 dispose，或对同一模块并发/重复调用 dispose，之后调用方调用 submit、带刷新的 task、wait、批量查询、账户/上传、mask open/send/get/finish 或 connections connect/disconnect
+- **THEN** dispose 从调用开始即不可逆；上述新工作均在本地被拒绝，HTTP 调用、任务/会话写入及新记录计数不增加，使用既有 `tripo_invalid_configuration`（`retryable:false`，details 可含 disposed/operation），不新增错误码；纯同步 catalog/prepare 与纯本地历史读取可继续，重复 dispose 幂等
+
+#### Scenario: 声明长度与实际 staging 字节不符不能发布
+- **WHEN** 普通任务或 mask 的文件下载收到成功响应，未进行内容解码且响应给出合法非负十进制 `Content-Length`，但流实际结束前写入的字节数与声明不等（包括截断或超出）
+- **THEN** 返回可重试 `tripo_download_failed`，清理 partial/staging，绝不 rename、持久化 stored 或返回本地 artifact；声明匹配、无声明或压缩解码响应不得被错误拒绝，后者不以编码长度直接比较解码字节数
+
+#### Scenario: queryTasks 校验成员后去重再应用数量限制
+- **WHEN** 调用方传入重复的官方格式 task_id，例如 101 项均为同一 UUID，或传入超过 100 个唯一 ID、空数组、非数组或一个非法元素
+- **THEN** 每个元素先校验格式并按首次出现顺序去重，再要求唯一数量 1–100；101 个同 UUID 去重为 1 个并只发送一次去重后的只读请求；超过 100 个唯一项、空/非数组/非法成员均在零 HTTP 返回 `tripo_invalid_request`
