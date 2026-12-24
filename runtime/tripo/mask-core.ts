@@ -2,7 +2,7 @@
 // interactive namespace: sessions are memory-only and never written to the
 // task store, never polled by the reconciler, and billable writes are never
 // automatically replayed after timeout/network/5xx/abort.
-import { redactTripoText, TripoModuleError } from './errors.js'
+import { invalidRequest, redactTripoText, TripoModuleError } from './errors.js'
 import type { TripoFilesUploader } from './inputs.js'
 import type { TripoRequestOptions } from './transport.js'
 import type {
@@ -85,6 +85,16 @@ export interface MaskSessionBaseline {
   masks: string[]
 }
 
+export interface MaskFinishResponse {
+  sessionId: string
+  taskStatus: 'success' | 'cancelled'
+  maskVersion: number | null
+  maskUrl?: string
+  masks: number
+  llmTurns: number
+  chargedCredits: number
+}
+
 export interface SessionState {
   sessionId: string
   view?: TripoMaskSessionView
@@ -92,6 +102,7 @@ export interface SessionState {
   uncertain: boolean
   closed: boolean
   uncertainBaseline?: MaskSessionBaseline
+  pendingFinish?: MaskFinishResponse
 }
 
 export class MaskGuardError extends Error {
@@ -186,6 +197,18 @@ export function sessionUncertainError(sessionId?: string, reason?: string): Trip
       ...(reason ? { reason } : {}),
     },
   })
+}
+
+export function maskSessionClosedError(sessionId?: string): TripoModuleError {
+  return invalidRequest('id', 'session is closed and cannot accept writes', {
+    ...(sessionId ? { sessionId } : {}),
+  })
+}
+
+export function assertMaskWriteGuard(state: SessionState, sessionId?: string): void {
+  if (state.uncertain) throw sessionUncertainError(sessionId, 'needs_reconcile')
+  if (state.inFlight) throw sessionBusyError(sessionId)
+  if (state.closed) throw maskSessionClosedError(sessionId)
 }
 
 export function sessionBusyError(sessionId?: string): TripoModuleError {

@@ -94,7 +94,7 @@ export function getOrCreateState(runtime: MaskRuntime, sessionId: string): Sessi
 
 export function updateViewState(view: TripoMaskSessionView, state: SessionState): void {
   state.view = view
-  state.closed = view.status === 'closed'
+  state.closed = state.closed || view.status === 'closed'
 }
 
 export function snapshotMaskBaseline(view: TripoMaskSessionView): MaskSessionBaseline {
