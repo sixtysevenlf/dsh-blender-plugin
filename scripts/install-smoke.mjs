@@ -11,79 +11,21 @@
  *                               WS addon, and assert /health, /status, and
  *                               /doctor agree on a ready protocol-13 instance.
  *
- * All child npm calls run with npm_config_* stripped and use an isolated
- * prepared registry cache (TRIPO_OFFLINE_NPM_CACHE) or a fresh temp cache
- * explicitly warmed from the public registry for the pinned native dependency,
- * so strict --offline installs resolve without trusting developer caches.
- * Prints SMOKE lines; exits non-zero on any failure. Nothing is left behind
- * except a cache explicitly requested via --prepare-offline-cache.
+ * All child npm calls run with npm_config_* stripped: under 'npm test' npm
+ * exports both NPM_CONFIG_CACHE and npm_config_cache, and on Windows the
+ * inherited uppercase default cache would otherwise win over our temp cache.
+ * Prints SMOKE lines; exits non-zero on any failure. Nothing is left behind.
  */
 import { spawnSync } from 'node:child_process'
-import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureBuild } from './ensure-build.mjs'
-import {
-  OFFLINE_CACHE_ENV,
-  checkVersion,
-  diagnoseTarball,
-  offlineDependencySpecs,
-  prepareOfflineDependencyCache,
-  requirePreparedOfflineCache,
-  selfTest,
-} from './checks/install-smoke-contract.mjs'
+import { checkVersion, diagnoseTarball, selfTest } from './checks/install-smoke-contract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const args = process.argv.slice(2)
-const prepareIndex = args.indexOf('--prepare-offline-cache')
-if (prepareIndex !== -1) {
-  const cacheDir = args[prepareIndex + 1]
-  if (!cacheDir) {
-    console.error('SMOKE cache FAIL --prepare-offline-cache requires a directory')
-    process.exit(2)
-  }
-  try {
-    const prepared = prepareOfflineDependencyCache(cacheDir)
-    console.log(
-      'SMOKE cache-prepared ' +
-        JSON.stringify({ cacheDir: prepared.cacheDir, packages: prepared.packages }),
-    )
-    process.exit(0)
-  } catch (error) {
-    console.error('SMOKE cache FAIL ' + String((error && error.message) || error))
-    process.exit(1)
-  }
-}
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-install-smoke-'))
-let offlineNpmCache = ''
-
-function resolveOfflineNpmCache() {
-  const configured = process.env[OFFLINE_CACHE_ENV]?.trim()
-  if (configured) {
-    const cacheDir = requirePreparedOfflineCache(configured)
-    console.log(
-      'SMOKE cache ' +
-        JSON.stringify({
-          cacheDir,
-          source: 'prepared-env',
-          packages: offlineDependencySpecs().packages,
-        }),
-    )
-    return cacheDir
-  }
-  const prepared = prepareOfflineDependencyCache(path.join(tmp, 'offline-npm-cache'))
-  console.log(
-    'SMOKE cache ' +
-      JSON.stringify({
-        cacheDir: prepared.cacheDir,
-        source: 'fresh-temp',
-        packages: prepared.packages,
-      }),
-  )
-  return prepared.cacheDir
-}
 
 const DRIVER = `
 import { spawn, spawnSync } from 'node:child_process'
@@ -295,7 +237,7 @@ function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, {
     cwd: ROOT,
     shell: cmd === 'npm',
-    env: cleanEnv({ npm_config_cache: offlineNpmCache, npm_config_offline: 'true' }),
+    env: cleanEnv({ npm_config_cache: path.join(tmp, 'npm-cache'), npm_config_offline: 'true' }),
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     ...opts,
@@ -320,7 +262,6 @@ let exitCode = 0
 try {
   const self = selfTest()
   if (!self.ok) throw new Error('install-smoke self-test failed: ' + self.errors.join('; '))
-  offlineNpmCache = resolveOfflineNpmCache()
   ensureBuild()
   const packDir = path.join(tmp, 'pack')
   fs.mkdirSync(packDir, { recursive: true })
@@ -367,42 +308,9 @@ try {
   const got = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
   const installedVersion = checkVersion(meta.version, got.version, 'installed version')
   if (!installedVersion.ok) throw new Error(installedVersion.errors.join('; '))
-  if (!got.dependencies || got.dependencies['@napi-rs/keyring'] !== '2.1.3') {
-    throw new Error('installed package must require pinned @napi-rs/keyring@2.1.3')
-  }
-  const requireFromInstalled = createRequire(path.join(installed, 'package.json'))
-  const keyringEntry = requireFromInstalled.resolve('@napi-rs/keyring')
-  if (!fs.existsSync(keyringEntry)) {
-    throw new Error('installed @napi-rs/keyring entry is missing: ' + keyringEntry)
-  }
-  const keyringDir = path.dirname(keyringEntry)
-  const keyringPkg = JSON.parse(fs.readFileSync(path.join(keyringDir, 'package.json'), 'utf8'))
-  if (keyringPkg.name !== '@napi-rs/keyring' || keyringPkg.version !== '2.1.3') {
-    throw new Error('installed @napi-rs/keyring must be 2.1.3, got ' + String(keyringPkg.version))
-  }
-  const scopeDir = path.dirname(keyringDir)
-  const nativePackages = fs.readdirSync(scopeDir).filter((name) => name.startsWith('keyring-'))
-  const nativePackagesValid = nativePackages.filter((name) => {
-    const dir = path.join(scopeDir, name)
-    const nativePkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
-    return (
-      nativePkg.version === '2.1.3' && fs.readdirSync(dir).some((file) => file.endsWith('.node'))
-    )
-  })
-  if (nativePackagesValid.length === 0) {
-    throw new Error('installed @napi-rs/keyring is missing its 2.1.3 native binary package')
-  }
   console.log(
     'SMOKE install ' +
       JSON.stringify({ version: got.version, entry: got.main, files: meta.entryCount }),
-  )
-  console.log(
-    'SMOKE native-dependency ' +
-      JSON.stringify({
-        keyringVersion: keyringPkg.version,
-        entry: path.relative(app, keyringEntry).split(path.sep).join('/'),
-        nativePackages: nativePackagesValid,
-      }),
   )
   for (const [rel, fix] of [
     ['blender/addon/dsh_blender_bridge.zip', 'run npm run build:extension'],

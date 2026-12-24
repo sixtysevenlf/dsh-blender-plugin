@@ -36,7 +36,6 @@ import type { HttpState } from './http/state.js'
 import type { GatewayOwner } from './gateway/owner.js'
 import type { ProcessSupervisor } from './capabilities/process-supervisor.js'
 import type { VisionService } from './vision/service.js'
-import type { TripoRuntime } from './tripo/wire.js'
 
 export interface CreateAppDeps {
   runtimeEnv: RuntimeEnv
@@ -57,8 +56,6 @@ export interface CreateAppDeps {
   homeLayout: AppContext['homeLayout']
   clock?: () => number
   logger?: (line: string) => void
-  /** Optional Gateway-owned Tripo runtime; started after listen/owner and disposed before other services. */
-  tripo?: TripoRuntime
 }
 
 export interface App {
@@ -79,7 +76,6 @@ export interface App {
   /** Resolves after orphan reaping; start waits before listen. */
   supervisorReady?: Promise<unknown>
   vision?: VisionService
-  tripo?: TripoRuntime
   addonGateway: AddonGateway
   addonClient: GatewayAddonClient
 }
@@ -125,144 +121,6 @@ function routeDeps(
   }
 }
 
-type AppStartResult = { ok: boolean; port: number; error?: Record<string, unknown> }
-
-function listenFailureResult(context: AppContext, error: NodeJS.ErrnoException): AppStartResult {
-  return {
-    ok: false,
-    port: context.port,
-    error:
-      error && error.code === 'EADDRINUSE'
-        ? conflictError(context.port, readGatewayOwner(context.port), {
-            port: context.port,
-            pid: null,
-            process: null,
-          })
-        : { code: 'listen_failed', error: String(error) },
-  }
-}
-
-function publishListeningOwner(
-  app: App,
-  context: AppContext,
-  ownerRef: { current: GatewayOwner | null },
-): void {
-  const owner = {
-    gatewayId: context.addonGateway.gatewayId,
-    hostId: gatewayHostId(),
-    pid: process.pid,
-    endpoint: 'ws://' + context.host + ':' + String(context.port) + '/addon',
-    startedAt: Date.now(),
-    port: context.port,
-  }
-  app.owner = owner
-  ownerRef.current = owner
-  // A port-switch target starts under a boot guard; the host publishes the
-  // shared endpoint only after it commits the profile config (port-switch step 6).
-  if (!process.env.DSH_BLENDER_SWITCH_GUARD_ID) writeGatewayOwner(owner)
-}
-
-function listenAppServer(
-  app: App,
-  context: AppContext,
-  server: Server,
-  portRef: { value: number },
-  ownerRef: { current: GatewayOwner | null },
-  markStarted: () => void,
-): Promise<AppStartResult> {
-  return new Promise<AppStartResult>((resolve) => {
-    server.once('error', (e: NodeJS.ErrnoException) => {
-      resolve(listenFailureResult(context, e))
-    })
-    server.listen(context.port, context.host, () => {
-      const address = server.address()
-      if (address && typeof address === 'object' && address.port) {
-        context.port = address.port
-        portRef.value = address.port
-      }
-      app.port = context.port
-      // port priority: the actual listening port is the effective runtime port.
-      context.config.gatewayPort = context.port
-      context.config.httpPort = context.port
-      publishListeningOwner(app, context, ownerRef)
-      markStarted()
-      resolve({ ok: true, port: context.port })
-    })
-  })
-}
-
-function resetAppPresence(context: AppContext): void {
-  context.presence = null
-  context.sessions.bindPresence(null)
-}
-
-function closeBestEffort(close: () => void): void {
-  try {
-    close()
-  } catch {
-    /* rollback/shutdown best effort */
-  }
-}
-
-function rollbackListenFailure(
-  context: AppContext,
-  addonGateway: AddonGateway,
-  server: Server,
-): void {
-  resetAppPresence(context)
-  closeBestEffort(() => addonGateway.close())
-  closeBestEffort(() => server.close())
-}
-
-function removeOwnedGatewayRecord(
-  context: AppContext,
-  ownerRef: { current: GatewayOwner | null },
-): void {
-  const owned = ownerRef.current
-  if (!owned) return
-  const current = readGatewayOwner(context.port)
-  if (!current || current.gatewayId === owned.gatewayId) {
-    removeGatewayOwner(context.port)
-  }
-}
-
-async function rollbackTripoStart(
-  app: App,
-  context: AppContext,
-  addonGateway: AddonGateway,
-  server: Server,
-  ownerRef: { current: GatewayOwner | null },
-  tripo: TripoRuntime,
-): Promise<void> {
-  resetAppPresence(context)
-  try {
-    await tripo.dispose()
-  } catch {
-    /* rollback best effort */
-  }
-  closeBestEffort(() => addonGateway.close())
-  closeBestEffort(() => {
-    server.close()
-    server.closeAllConnections()
-  })
-  removeOwnedGatewayRecord(context, ownerRef)
-  app.owner = null
-  ownerRef.current = null
-}
-
-function tripoStartFailure(error: unknown, port: number): AppStartResult {
-  const message = error instanceof Error ? error.message : String(error)
-  return {
-    ok: false,
-    port,
-    error: {
-      stage: 'startup',
-      code: 'tripo_start_failed',
-      message: message.slice(0, 200),
-    },
-  }
-}
-
 async function startApp(
   app: App,
   context: AppContext,
@@ -270,28 +128,69 @@ async function startApp(
   server: Server,
   portRef: { value: number },
   ownerRef: { current: GatewayOwner | null },
-  tripo: TripoRuntime | undefined,
   markStarted: () => void,
-): Promise<AppStartResult> {
-  if (server.listening) return { ok: true, port: context.port }
+): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }> {
   await app.supervisorReady
   addonGateway.attach(server)
   const presence = createPresencePublisher(context.addonClient)
   context.presence = presence
   context.sessions.bindPresence(presence)
-  const result = await listenAppServer(app, context, server, portRef, ownerRef, markStarted)
+  const result = await new Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>(
+    (resolve) => {
+      server.once('error', (e: NodeJS.ErrnoException) => {
+        resolve({
+          ok: false,
+          port: context.port,
+          error:
+            e && e.code === 'EADDRINUSE'
+              ? conflictError(context.port, readGatewayOwner(context.port), {
+                  port: context.port,
+                  pid: null,
+                  process: null,
+                })
+              : { code: 'listen_failed', error: String(e) },
+        })
+      })
+      server.listen(context.port, context.host, () => {
+        const address = server.address()
+        if (address && typeof address === 'object' && address.port) {
+          context.port = address.port
+          portRef.value = address.port
+        }
+        app.port = context.port
+        // port priority: the actual listening port is the effective runtime port.
+        context.config.gatewayPort = context.port
+        context.config.httpPort = context.port
+        const owner = {
+          gatewayId: context.addonGateway.gatewayId,
+          hostId: gatewayHostId(),
+          pid: process.pid,
+          endpoint: 'ws://' + context.host + ':' + String(context.port) + '/addon',
+          startedAt: Date.now(),
+          port: context.port,
+        }
+        app.owner = owner
+        ownerRef.current = owner
+        // A port-switch target starts under a boot guard; the host publishes the
+        // shared endpoint only after it commits the profile config (port-switch step 6).
+        if (!process.env.DSH_BLENDER_SWITCH_GUARD_ID) writeGatewayOwner(owner)
+        markStarted()
+        resolve({ ok: true, port: context.port })
+      })
+    },
+  )
   if (!result.ok) {
-    rollbackListenFailure(context, addonGateway, server)
-    return result
-  }
-  if (tripo) {
+    context.presence = null
+    context.sessions.bindPresence(null)
     try {
-      await tripo.start()
-    } catch (error) {
-      // Start failure after listen/owner must roll everything back and cancel
-      // any partial background work started by the module.
-      await rollbackTripoStart(app, context, addonGateway, server, ownerRef, tripo)
-      return tripoStartFailure(error, context.port)
+      addonGateway.close()
+    } catch (e) {
+      /* rollback */
+    }
+    try {
+      server.close()
+    } catch (e) {
+      /* rollback */
     }
   }
   return result
@@ -305,27 +204,13 @@ async function stopApp(
   engine: EngineSurface,
   addonGateway: AddonGateway,
   server: Server,
-  tripo?: TripoRuntime,
   vision?: VisionService,
   supervisor?: ProcessSupervisor,
 ): Promise<void> {
   if (stopped.value) return
   stopped.value = true
-  const owned = ownerRef.current
-  if (owned) {
-    const current = readGatewayOwner(port)
-    if (!current || current.gatewayId === owned.gatewayId) {
-      removeGatewayOwner(port)
-    }
-  }
+  removeGatewayOwner(port)
   ownerRef.current = null
-  // Tripo first: stop querying/writing and abort in-flight work before other
-  // App-owned services are released.
-  try {
-    await tripo?.dispose()
-  } catch (e) {
-    /* shutdown is best effort */
-  }
   // Vision first: its worker must stop before the shared supervisor is disposed.
   try {
     await vision?.dispose()
@@ -361,54 +246,37 @@ async function stopApp(
   })
 }
 
-function resolveCreateAppSessions(
-  deps: CreateAppDeps,
-  runtimeEnv: RuntimeEnv,
-  addonClient: CreateAppDeps['addonClient'],
-): SessionRegistry {
-  if (deps.sessions) return deps.sessions
-  return new SessionRegistry(
-    () =>
-      (gatewayInstances(addonClient) || []).map((x) => ({
-        instanceId: x.instanceId,
-        kind: x.kind,
-        ready: x.ready,
-        project: x.project,
-      })),
-    { config: runtimeEnv.config },
-  )
-}
-
-function createAppHttpServer(
-  deps: CreateAppDeps,
-  httpState: HttpState,
-  leases: LeaseStore,
-  sessions: SessionRegistry,
-  selectionStore: SelectionStoreView,
-  portRef: { value: number },
-  ownerRef: { current: GatewayOwner | null },
-): Server {
+export function createApp(deps: CreateAppDeps): App {
+  const { runtimeEnv, engine, jobQueue, addonGateway, addonClient, port, host } = deps
+  const httpState = createHttpState()
+  const leases = new LeaseStore(runtimeEnv.config.leaseTtlMs, httpState.stats)
+  const selectionStore = deps.selectionStore ?? createSelectionStore()
+  const sessions =
+    deps.sessions ??
+    new SessionRegistry(
+      () =>
+        (gatewayInstances(addonClient) || []).map((x) => ({
+          instanceId: x.instanceId,
+          kind: x.kind,
+          ready: x.ready,
+          project: x.project,
+        })),
+      { config: runtimeEnv.config },
+    )
+  const portRef = { value: port }
+  const ownerRef: { current: GatewayOwner | null } = { current: null }
   const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
   const table = createRouteTable(E)
   const gate = createRouteGate({ leases, sessions })
-  return http.createServer(
-    createRouter({ HOST: deps.host, PORT: deps.port, table, state: httpState, gate }),
+  const server = http.createServer(
+    createRouter({ HOST: host, PORT: port, table, state: httpState, gate }),
   )
-}
-
-function createAppContext(
-  deps: CreateAppDeps,
-  sessions: SessionRegistry,
-  leases: LeaseStore,
-  httpState: HttpState,
-  selectionStore: SelectionStoreView,
-): AppContext {
-  return {
-    ...deps.runtimeEnv,
-    engine: deps.engine,
-    jobQueue: deps.jobQueue,
-    addonGateway: deps.addonGateway,
-    addonClient: deps.addonClient,
+  const context: AppContext = {
+    ...runtimeEnv,
+    engine,
+    jobQueue,
+    addonGateway,
+    addonClient,
     sessions,
     leases,
     httpState,
@@ -416,23 +284,11 @@ function createAppContext(
     presence: null,
     clock: deps.clock ?? Date.now,
     logger: deps.logger ?? ((line) => console.log(line)),
-    port: deps.port,
-    host: deps.host,
+    port,
+    host,
     homeLayout: deps.homeLayout,
-    ...(deps.tripo ? { tripo: deps.tripo } : {}),
   }
-}
-
-function createAppFacade(
-  deps: CreateAppDeps,
-  server: Server,
-  context: AppContext,
-  sessions: SessionRegistry,
-  portRef: { value: number },
-  ownerRef: { current: GatewayOwner | null },
-): App {
   const stoppedRef = { value: false }
-  let stopPromise: Promise<void> | null = null
   const app: App = {
     server,
     context,
@@ -441,56 +297,31 @@ function createAppFacade(
     homeLayout: deps.homeLayout,
     port: context.port,
     host: context.host,
-    engine: deps.engine,
+    engine,
     sessionRegistry: sessions,
-    jobQueue: deps.jobQueue,
+    jobQueue,
     supervisor: deps.supervisor,
     supervisorReady: deps.supervisorReady,
     vision: deps.vision,
-    ...(deps.tripo ? { tripo: deps.tripo } : {}),
-    addonGateway: deps.addonGateway,
-    addonClient: deps.addonClient,
-    start: () =>
-      startApp(app, context, deps.addonGateway, server, portRef, ownerRef, deps.tripo, () => {}),
+    addonGateway,
+    addonClient,
+    start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
     stop: () => {
-      resetAppPresence(context)
-      if (!stopPromise) {
-        stopPromise = stopApp(
-          stoppedRef,
-          context.port,
-          ownerRef,
-          deps.jobQueue,
-          deps.engine,
-          deps.addonGateway,
-          server,
-          deps.tripo,
-          deps.vision,
-          deps.supervisor,
-        )
-      }
-      return stopPromise
+      context.presence = null
+      sessions.bindPresence(null)
+      return stopApp(
+        stoppedRef,
+        context.port,
+        ownerRef,
+        jobQueue,
+        engine,
+        addonGateway,
+        server,
+        deps.vision,
+        deps.supervisor,
+      )
     },
     close: () => app.stop(),
   }
   return app
-}
-
-export function createApp(deps: CreateAppDeps): App {
-  const httpState = createHttpState()
-  const leases = new LeaseStore(deps.runtimeEnv.config.leaseTtlMs, httpState.stats)
-  const selectionStore = deps.selectionStore ?? createSelectionStore()
-  const sessions = resolveCreateAppSessions(deps, deps.runtimeEnv, deps.addonClient)
-  const portRef = { value: deps.port }
-  const ownerRef: { current: GatewayOwner | null } = { current: null }
-  const server = createAppHttpServer(
-    deps,
-    httpState,
-    leases,
-    sessions,
-    selectionStore,
-    portRef,
-    ownerRef,
-  )
-  const context = createAppContext(deps, sessions, leases, httpState, selectionStore)
-  return createAppFacade(deps, server, context, sessions, portRef, ownerRef)
 }

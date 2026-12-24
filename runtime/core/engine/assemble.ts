@@ -100,7 +100,6 @@ export function assembleEngine(ctx: EngineContext): {
     start: engineApi.start,
     stop: engineApi.stop,
     vision,
-    ...(ctx.tripo ? { tripo: ctx.tripo } : {}),
   }
   return { surface, trajectory }
 }
