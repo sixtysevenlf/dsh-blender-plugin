@@ -71,7 +71,124 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     assert(Object.hasOwn(types, p.type), 'unknown type')
     assert.equal(typeof p.required, 'boolean')
   }
+  const mainOnly = [
+    'task_create',
+    'task_assign',
+    'task_complete',
+    'task_reopen',
+    'task_revise',
+  ].map((name) => 'modeling_' + name)
+  if (mainOnly.includes(a.op)) assert.deepEqual(a.roles, ['main'])
+  if (host && a.op !== 'modeling_task_create') {
+    const task = a.parameters.task_id
+    complete(task, ['type', 'required'])
+    assert.equal(task.required, true)
+    assert.equal(task.type, 'id')
+  }
+  if (a.op === 'modeling_bevel_set')
+    assert.deepEqual(a.requireOneOf, ['width_mm', 'segments', 'angle_deg'])
+  if (a.op === 'modeling_modifier_bake') {
+    const p = a.parameters.persistence
+    complete(p, ['const'])
+    assert.equal(p.const, 'bake')
+  }
+  if (a.op === 'modeling_boolean_add') {
+    const p = a.parameters.consume_cutter
+    complete(p, ['default'])
+    assert.equal(p.default, false)
+    assert.deepEqual(a.requiresWhenConsuming, {
+      persistence: 'bake',
+      requiresScope: true,
+      requiresCheckpoint: true,
+    })
+  }
   for (const code of a.errors) assert(codes.has(code), 'unknown error ' + code)
+}
+function inspectReceipt(r: unknown) {
+  complete(r, [
+    'version',
+    'owner',
+    'required',
+    'targets',
+    'affected',
+    'persistence',
+    'observations',
+    'artifacts',
+    'failure',
+    'scene_changed',
+    'recovery',
+    'constraints',
+  ])
+  assert.equal(r.version, 1)
+  assert.equal(r.owner, 'I')
+  strings(r.constraints)
+  for (const k of ['targets', 'affected', 'persistence', 'artifacts']) text(r[k])
+  assert.deepEqual(r.required, [
+    'version',
+    'ok',
+    'op',
+    'targets',
+    'affected',
+    'persistence',
+    'observations',
+    'artifacts',
+    'failure',
+  ])
+  assert.deepEqual(r.observations, ['target', 'view', 'revisions', 'digest', 'coverage', 'data'])
+  assert.deepEqual(r.failure, ['code', 'scene_changed', 'recovery'])
+  assert.deepEqual(r.scene_changed, [false, true, 'unknown'])
+  assert.deepEqual(r.recovery, ['rejected_before_write', 'compensated', 'needs_recovery'])
+}
+function inspectDecision(d: unknown) {
+  complete(d, [
+    'version',
+    'owner',
+    'alg',
+    'issuer',
+    'audience',
+    'type',
+    'binding',
+    'request',
+    'claims',
+    'reference',
+    'canonical',
+    'encoding',
+    'publicMaterial',
+    'transport',
+    'expectedDecision',
+    'constraints',
+  ])
+  assert.equal(d.version, 1)
+  assert.equal(d.owner, 'H')
+  assert.equal(d.alg, 'RS256')
+  assert.equal(d.type, 'DecisionGrant')
+  assert.equal(d.issuer, 'dsh.modeling.host')
+  assert.equal(d.audience, 'dsh.modeling.evaluation')
+  for (const k of ['encoding', 'canonical', 'transport', 'publicMaterial', 'expectedDecision'])
+    text(d[k])
+  strings(d.constraints)
+  const binding = [
+    'user_id',
+    'session_id',
+    'task_id',
+    'finding_id',
+    'geometry_sha256',
+    'rule_version',
+    'scope',
+  ]
+  assert.deepEqual(d.binding, binding)
+  assert.deepEqual(d.claims, [
+    'v',
+    'iss',
+    'aud',
+    'decision_id',
+    'request_sha256',
+    ...binding,
+    'iat',
+    'exp',
+  ])
+  assert.deepEqual(d.request, ['v', 'op', 'decision_id', ...binding, 'input_sha256'])
+  assert.deepEqual(d.reference, ['decision_id', 'origin_event', ...binding, 'expires_at'])
 }
 function validate(data: unknown) {
   complete(data, [
@@ -128,58 +245,15 @@ function validate(data: unknown) {
     'bevel_add',
     'bevel_set',
     'boolean_add',
+    'modifier_list',
+    'modifier_move',
+    'modifier_enable',
+    'modifier_remove',
     'modifier_bake',
   ])
     assert(ids.has('modeling_' + op), 'missing action ' + op)
-  complete(data.receipt, ['required', 'failure', 'recovery'])
-  strings(data.receipt.required)
-  for (const key of [
-    'ok',
-    'op',
-    'targets',
-    'affected',
-    'observations',
-    'artifacts',
-    'persistence',
-    'failure',
-  ])
-    assert(data.receipt.required.includes(key), 'receipt missing ' + key)
-  assert.deepEqual(data.receipt.failure, ['code', 'scene_changed', 'recovery'])
-  assert.deepEqual(data.receipt.recovery, [
-    'rejected_before_write',
-    'compensated',
-    'needs_recovery',
-  ])
-  complete(data.decision, [
-    'alg',
-    'issuer',
-    'audience',
-    'type',
-    'claims',
-    'binding',
-    'request',
-    'canonical',
-    'owner',
-    'publicMaterial',
-    'transport',
-  ])
-  assert.equal(data.decision.alg, 'RS256')
-  assert.equal(data.decision.owner, 'H')
-  strings(data.decision.claims)
-  strings(data.decision.binding)
-  for (const key of [
-    'user_id',
-    'session_id',
-    'task_id',
-    'finding_id',
-    'geometry_sha256',
-    'rule_version',
-    'scope',
-  ])
-    assert(
-      data.decision.binding.includes(key) && data.decision.claims.includes(key),
-      'binding missing ' + key,
-    )
+  inspectReceipt(data.receipt)
+  inspectDecision(data.decision)
   return ids
 }
 
@@ -203,6 +277,10 @@ function checkVectors() {
   expect(v.expected.iss).toBe(d.issuer)
   expect(v.expected.aud).toBe(d.audience)
   expect(Object.keys(v.expected).sort()).toEqual([...d.claims].sort())
+  expect(Object.keys(v.reference).sort()).toEqual([...d.reference].sort())
+  expect(v.reference.decision_id).toBe(v.request.decision_id)
+  expect(v.reference.expires_at).toBeGreaterThanOrEqual(v.expected.exp)
+  for (const field of d.binding) expect(v.reference[field]).toBe(v.request[field])
   const cases = new Set<string>()
   for (const sample of v.samples) {
     expect(cases.has(sample.id)).toBe(false)
