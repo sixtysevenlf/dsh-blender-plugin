@@ -760,6 +760,161 @@ describe('Tripo submit expiry recovery by capability policy', () => {
     expect(record?.remoteTaskId).toBe(NEW_ID)
   })
 
+  it('records submission_uncertain when a recovered billable POST has an ambiguous outcome', async () => {
+    const cases: Array<{ label: string; fail: () => unknown }> = [
+      {
+        label: 'wrapped uncertain error',
+        fail: () => {
+          throw new TripoModuleError({
+            code: 'tripo_submission_uncertain',
+            message: 'recovered POST timeout',
+            retryable: false,
+            safetyClass: 'billable-submit',
+          })
+        },
+      },
+      {
+        label: 'upstream 5xx unavailable',
+        fail: () => {
+          throw new TripoModuleError({
+            code: 'tripo_upstream_unavailable',
+            message: 'recovered POST failed with 503',
+            retryable: true,
+            httpStatus: 503,
+            safetyClass: 'billable-submit',
+          })
+        },
+      },
+      {
+        label: 'network error',
+        fail: () => {
+          throw new Error('socket hang up')
+        },
+      },
+      {
+        label: 'unparseable success response',
+        fail: () => ({ accepted: true }),
+      },
+    ]
+    for (const testCase of cases) {
+      fs.rmSync(path.join(home, 'state'), { recursive: true, force: true })
+      const store = createTripoTaskStore(home)
+      await writeSourceRecord(store, { expired: false, withBackup: true })
+      const { module, calls, filesCalls } = createHarness({
+        store,
+        handler: (_options, callIndex) => {
+          if (callIndex === 1) {
+            throw new TripoModuleError({
+              code: 'tripo_output_expired',
+              message: `source expired before ${testCase.label}`,
+              retryable: false,
+              upstreamCode: 2006,
+              safetyClass: 'billable-submit',
+            })
+          }
+          return testCase.fail()
+        },
+      })
+      const error = await rejectError(
+        module.submit(
+          {
+            capability: 'texture_model',
+            model: 'v3.5-20260815',
+            inputs: { input: { kind: 'task_id', value: SOURCE_ID } },
+          },
+          baseContext(),
+        ),
+      )
+      expect(error.code).toBe('tripo_submission_uncertain')
+      expect(error.retryable).toBe(false)
+      const billable = calls.filter((call) => call.options.safetyClass === 'billable-submit')
+      expect(billable).toHaveLength(2)
+      expect(billable[0].options.path).toBe('/models/texture')
+      expect(billable[1].options.path).toBe('/models/texture')
+      expect((billable[0].options.body as Record<string, unknown>).input).toBe(SOURCE_ID)
+      expect((billable[1].options.body as Record<string, unknown>).input).toBe(FILES_TOKEN)
+      expect(filesCalls).toHaveLength(1)
+      const record = (await store.list()).records.find(
+        (entry) => entry.capability === 'texture_model',
+      )
+      expect(record).toBeTruthy()
+      expect(record?.localStatus).toBe('submission_uncertain')
+      expect(record?.submissionUncertain).toBe(true)
+      expect(record?.error?.code).toBe('tripo_submission_uncertain')
+      expect(record?.remoteTaskId).toBeUndefined()
+      expect(record?.requestSummary).toMatchObject({
+        recovery: [{ field: 'input', fromTaskId: SOURCE_ID, action: 'reupload-file_token' }],
+      })
+      const view = await module.task(record!.localRef)
+      expect(view.submissionUncertain).toBe(true)
+      expect(view.localStatus).toBeNull()
+      expect(view.remoteStatus).toBeNull()
+      expect(view.error?.code).toBe('tripo_submission_uncertain')
+      expect((await module.task(record!.localRef, { refresh: true })).submissionUncertain).toBe(
+        true,
+      )
+      expect(calls).toHaveLength(2)
+
+      const restarted = createHarness({
+        store,
+        handler: () => {
+          throw new Error('restart refresh must not POST')
+        },
+      })
+      const restartedView = await restarted.module.task(record!.localRef, { refresh: true })
+      expect(restartedView.submissionUncertain).toBe(true)
+      expect(restarted.calls).toEqual([])
+    }
+  })
+
+  it('keeps a definite rejection of a recovered billable POST as a certain failure', async () => {
+    const store = createTripoTaskStore(home)
+    await writeSourceRecord(store, { expired: false, withBackup: true })
+    const { module, calls } = createHarness({
+      store,
+      handler: (_options, callIndex) => {
+        if (callIndex === 1) {
+          throw new TripoModuleError({
+            code: 'tripo_output_expired',
+            message: 'source expired',
+            retryable: false,
+            upstreamCode: 2006,
+            safetyClass: 'billable-submit',
+          })
+        }
+        throw new TripoModuleError({
+          code: 'tripo_insufficient_balance',
+          message: 'insufficient balance',
+          retryable: false,
+          upstreamCode: 2010,
+          safetyClass: 'billable-submit',
+        })
+      },
+    })
+    const error = await rejectError(
+      module.submit(
+        {
+          capability: 'texture_model',
+          model: 'v3.5-20260815',
+          inputs: { input: { kind: 'task_id', value: SOURCE_ID } },
+        },
+        baseContext(),
+      ),
+    )
+    expect(error.code).toBe('tripo_insufficient_balance')
+    expect(calls.filter((call) => call.options.safetyClass === 'billable-submit')).toHaveLength(2)
+    const record = (await store.list()).records.find(
+      (entry) => entry.capability === 'texture_model',
+    )
+    expect(record?.localStatus).toBeNull()
+    expect(record?.submissionUncertain).toBe(false)
+    expect(record?.remoteTaskId).toBeUndefined()
+    expect(record?.error?.code).toBe('tripo_insufficient_balance')
+    const view = await module.task(record!.localRef)
+    expect(view.submissionUncertain).toBe(false)
+    expect(view.error?.code).toBe('tripo_insufficient_balance')
+  })
+
   it('returns tripo_output_expired with recovery hints and zero target POST/upload for restricted capabilities even with backups', async () => {
     const cases: Array<{
       capability: TripoRequest['capability']
