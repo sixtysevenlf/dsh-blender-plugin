@@ -5,16 +5,14 @@ import {
   TRIPO_RECONCILER_DEFAULTS,
   isRecord,
   needsAutomaticDelivery,
-  buildRemoteStateTransition,
   applyExplicitPollReset,
+  applyPollPause,
   commitRemoteObservation,
   extractRemoteObservationFields,
   stateSignature,
   viewIsTerminal,
-  timeoutError,
   validatePositive,
   taskNotFound,
-  isoTime,
   createNodeTripoClock,
   normalizeTripoRemoteStatus,
 } from './reconciler-support.js'
@@ -331,7 +329,7 @@ export abstract class TripoReconcilerBase {
     return result
   }
 
-  private updateUnknownTracking(
+  protected updateUnknownTracking(
     localRef: string,
     normalized: TripoRemoteStatus,
     now: number,
@@ -401,32 +399,6 @@ export abstract class TripoReconcilerBase {
     return taskRecordToView(latest)
   }
 
-  protected async applyRemoteState(
-    record: TripoTaskRecord,
-    raw: Record<string, unknown>,
-    apiKey: string | undefined,
-    triggerDownload: boolean,
-    explicitReset = false,
-  ): Promise<TripoTaskRecord> {
-    const now = this.clock.now()
-    const { next, normalized, rearmDownloadFailed } = buildRemoteStateTransition(
-      record,
-      raw,
-      apiKey,
-      now,
-      explicitReset,
-      this.unknownSince,
-    )
-    const persisted = await this.persistRecord(next)
-    if (triggerDownload && normalized === 'success' && needsAutomaticDelivery(persisted)) {
-      if (rearmDownloadFailed && !this.downloadInFlight.has(record.localRef)) {
-        this.downloadRequested.delete(record.localRef)
-      }
-      await this.triggerDownload(persisted)
-    }
-    return persisted
-  }
-
   protected beginDownload(localRef: string, rearm: boolean): boolean {
     if (this.downloadInFlight.has(localRef)) return false
     if (this.downloadRequested.has(localRef)) {
@@ -477,42 +449,24 @@ export abstract class TripoReconcilerBase {
     }
   }
 
-  protected async persistRecord(record: TripoTaskRecord): Promise<TripoTaskRecord> {
-    const existing = await this.store.read(record.localRef)
-    if (existing && stateSignature(existing) === stateSignature(record)) {
-      return existing
-    }
-    const written = await this.store.write(record)
-    this.notifyWaiters(record.localRef)
-    return written
-  }
-
   protected async pauseRecord(
     record: TripoTaskRecord,
     reason: 'active_timeout' | 'unknown_timeout',
     elapsedMs: number,
   ): Promise<void> {
     const timeoutMs = reason === 'active_timeout' ? this.activePollTimeoutMs : this.unknownTimeoutMs
-    const next: TripoTaskRecord = {
-      ...record,
-      pollPausedReason: reason,
-      error:
-        reason === 'active_timeout'
-          ? timeoutError(
-              'tripo_task_poll_timeout',
-              timeoutMs,
-              elapsedMs,
-              'Tripo active task polling window expired',
-            )
-          : timeoutError(
-              'tripo_task_status_unknown',
-              timeoutMs,
-              elapsedMs,
-              'Tripo task status remained unknown past the polling window',
-            ),
-      updatedAt: isoTime(this.clock.now()),
-    }
-    await this.persistRecord(next)
+    const now = this.clock.now()
+    let applied = false
+    await this.store.transact(record.localRef, (latest) => {
+      if (!latest) return null
+      const elapsed =
+        reason === 'active_timeout' ? now - (latest.pollWindowStartedAt ?? now) : elapsedMs
+      const next = applyPollPause(latest, reason, timeoutMs, elapsed, now)
+      if (!next) return null
+      applied = true
+      return next
+    })
+    if (applied) this.notifyWaiters(record.localRef)
   }
 
   protected computeDelay(step: number): number {

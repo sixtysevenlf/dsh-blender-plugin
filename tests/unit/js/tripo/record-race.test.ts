@@ -158,6 +158,7 @@ function createHarness(options: {
   downloadPort?: TripoDownloadPort
   realDownloader?: boolean
   downloadFetch?: typeof fetch
+  activePollTimeoutMs?: number
 }): {
   module: ReturnType<typeof createTripoModule>
   calls: FakeCall[]
@@ -190,6 +191,9 @@ function createHarness(options: {
       ? {}
       : { downloadPort: options.downloadPort ?? { requestDownload: downloadSpy } }),
     ...(options.downloadFetch ? { downloadFetch: options.downloadFetch } : {}),
+    ...(options.activePollTimeoutMs !== undefined
+      ? { activePollTimeoutMs: options.activePollTimeoutMs }
+      : {}),
   }
   const module = createTripoModule(moduleOptions)
   return { module, calls, downloads, clock }
@@ -593,4 +597,408 @@ describe('Tripo refresh after a real downloader stores delivery', () => {
       expect(artifactFetch.calls).toHaveLength(expected.length)
     })
   }
+})
+
+describe('Tripo background batch reconciliation races', () => {
+  function makeArtifactFetch(): { fetchImpl: typeof fetch; calls: string[] } {
+    const calls: string[] = []
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      calls.push(url)
+      return new Response(new Uint8Array(Buffer.from(`artifact:${url}`)), { status: 200 })
+    }) as typeof fetch
+    return { fetchImpl, calls }
+  }
+
+  for (const status of ['success', 'running'] as const) {
+    it(`keeps a real stored delivery when a slow batch response arrives with ${status}`, async () => {
+      const clock = new FakeClock(0)
+      const store = createTripoTaskStore(home)
+      await store.write(
+        baseRecord('race_slow_batch', {
+          remoteStatus: 'running',
+          pollWindowStartedAt: 0,
+        }),
+      )
+      const fixture = fixtureData()
+      const artifactFetch = makeArtifactFetch()
+      const listDeferred = deferred<unknown>()
+      const harness = createHarness({
+        clock,
+        store,
+        realDownloader: true,
+        downloadFetch: artifactFetch.fetchImpl,
+        handler: (options) => {
+          if (options.path === '/tasks/list') return listDeferred.promise
+          if (options.method === 'GET' && options.path === `/tasks/${REMOTE_ID}`) {
+            return fixture
+          }
+          throw new Error(`unexpected request ${options.path}`)
+        },
+      })
+      await harness.module.start()
+      await clock.advance(1000)
+      expect(harness.calls).toHaveLength(1)
+      expect(harness.calls[0]?.options.path).toBe('/tasks/list')
+      expect((await store.read('race_slow_batch'))?.observationIssued).toBe(1)
+
+      const refreshed = await harness.module.task('race_slow_batch', { refresh: true })
+      expect(refreshed.localStatus).toBe('stored')
+      expect(refreshed.result?.artifacts?.length).toBeGreaterThan(0)
+      const stored = await store.read('race_slow_batch')
+      expect(stored?.localStatus).toBe('stored')
+      expect(stored?.publication?.state).toBe('stored')
+      const targetDir = stored!.publication!.targetDir
+      const expected = stored!.publication!.expected
+      const fetchCount = artifactFetch.calls.length
+      expect(fetchCount).toBe(expected.length)
+      expect(stored?.observationAccepted).toBe(2)
+
+      listDeferred.resolve({
+        tasks: {
+          [REMOTE_ID]: {
+            task_id: REMOTE_ID,
+            status,
+            progress: status === 'success' ? 100 : 50,
+            credits_consumed: status === 'success' ? 30 : 1,
+            cost_amount: status === 'success' ? '0.30' : '0.01',
+            currency: 'USD',
+          },
+        },
+        missed: [],
+      })
+      await flushAsync()
+      await flushAsync()
+      const final = await store.read('race_slow_batch')
+      expect(final?.localStatus).toBe('stored')
+      expect(final?.publication?.state).toBe('stored')
+      expect(final?.publication?.targetDir).toBe(targetDir)
+      expect(final?.publication?.expected).toEqual(expected)
+      expect(final?.observationAccepted).toBe(2)
+      expect(artifactFetch.calls).toHaveLength(fetchCount)
+      const view = await harness.module.task('race_slow_batch')
+      expect(view.localStatus).toBe('stored')
+      expect(view.result?.artifacts).toHaveLength(expected.length)
+      const listed = await harness.module.tasks()
+      expect(listed[0]?.localStatus).toBe('stored')
+      await harness.module.dispose()
+    })
+  }
+
+  it('aborts the whole batch without sending when any target ticket reservation fails', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('rec_batch_res_a', {
+        remoteTaskId: '123e4567-e89b-42d3-a456-426614174001',
+        remoteStatus: 'running',
+        pollWindowStartedAt: 0,
+      }),
+    )
+    await store.write(
+      baseRecord('rec_batch_res_b', {
+        remoteTaskId: '123e4567-e89b-42d3-a456-426614174002',
+        remoteStatus: 'running',
+        pollWindowStartedAt: 0,
+      }),
+    )
+    const harness = createHarness({
+      clock,
+      store,
+      handler: () => {
+        throw new Error('/tasks/list must not be sent after reservation failure')
+      },
+    })
+    await harness.module.start()
+    const originalWrite = store.write.bind(store)
+    let writes = 0
+    const writeSpy = vi.spyOn(store, 'write').mockImplementation(async (record) => {
+      writes += 1
+      if (writes === 2) throw new Error('injected reservation write failure')
+      return originalWrite(record)
+    })
+    await clock.advance(1000)
+    await flushAsync()
+    writeSpy.mockRestore()
+    expect(harness.calls).toEqual([])
+    expect(writes).toBe(2)
+    const first = await store.read('rec_batch_res_a')
+    const second = await store.read('rec_batch_res_b')
+    expect(first?.observationIssued).toBe(1)
+    expect(first?.observationAccepted).toBeUndefined()
+    expect(second?.observationIssued).toBeUndefined()
+    expect(second?.observationAccepted).toBeUndefined()
+    expect(first?.remoteStatus).toBe('running')
+    expect(second?.remoteStatus).toBe('running')
+    await harness.module.dispose()
+  })
+
+  it('rejects an older batch observation after a newer explicit success and still advances newer batches', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('race_batch_order', {
+        remoteStatus: 'running',
+        pollWindowStartedAt: 0,
+      }),
+    )
+    const listDeferred = deferred<unknown>()
+    let listCalls = 0
+    const harness = createHarness({
+      clock,
+      store,
+      handler: (options) => {
+        if (options.path === '/tasks/list') {
+          listCalls += 1
+          return listDeferred.promise
+        }
+        if (options.path === `/tasks/${REMOTE_ID}`) {
+          return {
+            task_id: REMOTE_ID,
+            status: 'success',
+            progress: 100,
+            credits_consumed: 30,
+            cost_amount: '0.30',
+            currency: 'USD',
+          }
+        }
+        throw new Error(`unexpected path ${options.path}`)
+      },
+    })
+    await harness.module.start()
+    await clock.advance(1000)
+    expect(listCalls).toBe(1)
+    expect((await store.read('race_batch_order'))?.observationIssued).toBe(1)
+
+    const refreshed = await harness.module.task('race_batch_order', { refresh: true })
+    expect(refreshed.remoteStatus).toBe('success')
+    expect(refreshed.progress).toBe(100)
+    expect(harness.downloads).toEqual(['race_batch_order'])
+    const afterRefresh = await store.read('race_batch_order')
+    expect(afterRefresh?.observationIssued).toBe(2)
+    expect(afterRefresh?.observationAccepted).toBe(2)
+
+    listDeferred.resolve({
+      tasks: {
+        [REMOTE_ID]: {
+          task_id: REMOTE_ID,
+          status: 'running',
+          progress: 5,
+          credits_consumed: 1,
+          cost_amount: '0.01',
+        },
+      },
+      missed: [],
+    })
+    await flushAsync()
+    await flushAsync()
+    const final = await store.read('race_batch_order')
+    expect(final).toMatchObject({
+      remoteStatus: 'success',
+      progress: 100,
+      creditsConsumed: 30,
+      costAmount: '0.30',
+      observationIssued: 2,
+      observationAccepted: 2,
+    })
+    expect(harness.downloads).toEqual(['race_batch_order'])
+    await harness.module.dispose()
+  })
+
+  it('lets later batches advance progress with fresh tickets', async () => {
+    const clock = new FakeClock(0)
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('race_batch_progress', {
+        remoteStatus: 'running',
+        progress: 10,
+        pollWindowStartedAt: 0,
+      }),
+    )
+    let calls = 0
+    const harness = createHarness({
+      clock,
+      store,
+      handler: () => {
+        calls += 1
+        return {
+          tasks: {
+            [REMOTE_ID]: {
+              task_id: REMOTE_ID,
+              status: 'running',
+              progress: calls === 1 ? 20 : 30,
+            },
+          },
+          missed: [],
+        }
+      },
+    })
+    await harness.module.start()
+    await clock.advance(1000)
+    await flushAsync()
+    expect((await store.read('race_batch_progress'))?.progress).toBe(20)
+    expect((await store.read('race_batch_progress'))?.observationAccepted).toBe(1)
+    await clock.advance(1500)
+    await flushAsync()
+    const final = await store.read('race_batch_progress')
+    expect(final?.progress).toBe(30)
+    expect(final?.observationIssued).toBe(2)
+    expect(final?.observationAccepted).toBe(2)
+    expect(calls).toBe(2)
+    await harness.module.dispose()
+  })
+})
+
+describe('Tripo cycle poll-window and pause conditional writes', () => {
+  function staleSnapshotOf(
+    latest: TripoTaskRecord,
+    overrides: Partial<TripoTaskRecord> = {},
+  ): TripoTaskRecord {
+    const stale: TripoTaskRecord = {
+      ...latest,
+      progress: 20,
+      publication: null,
+      inlineData: { stale: true },
+      externalTaskIdLabel: 'stale-label',
+      error: { code: 'tripo_stale_error', message: 'stale error', retryable: true },
+      ...overrides,
+    }
+    return stale
+  }
+
+  it('seeds pollWindowStartedAt from the latest record without restoring stale snapshot fields', async () => {
+    const clock = new FakeClock(1000)
+    const store = createTripoTaskStore(home)
+    const latest = baseRecord('race_seed_window', {
+      remoteStatus: 'running',
+      pollWindowStartedAt: undefined,
+      progress: 80,
+      publication: {
+        state: 'publishing',
+        targetDir: path.join(workspace, 'target'),
+        expected: [{ role: 'model', relativePath: 'model.glb', bytes: 1, sha256: 'a'.repeat(64) }],
+      },
+      inlineData: { latest: true },
+      error: { code: 'tripo_latest_error', message: 'latest error', retryable: true },
+      externalTaskIdLabel: 'latest-label',
+    })
+    await store.write(latest)
+    const stale = staleSnapshotOf(latest)
+    const harness = createHarness({
+      clock,
+      store,
+      handler: () => ({ tasks: {}, missed: [] }),
+    })
+    const listSpy = vi.spyOn(store, 'list').mockResolvedValue({
+      records: [stale],
+      errors: [],
+    })
+    await harness.module.start()
+    await clock.advance(1000)
+    await flushAsync()
+    listSpy.mockRestore()
+    const record = await store.read('race_seed_window')
+    expect(record?.pollWindowStartedAt).toBe(2000)
+    expect(record?.progress).toBe(80)
+    expect(record?.publication).toEqual(latest.publication)
+    expect(record?.inlineData).toEqual({ latest: true })
+    expect(record?.error?.code).toBe('tripo_latest_error')
+    expect(record?.error?.message).toBe('latest error')
+    expect(record?.externalTaskIdLabel).toBe('latest-label')
+    await harness.module.dispose()
+  })
+
+  it('pauses a timed-out active record from the latest record without restoring stale fields', async () => {
+    const clock = new FakeClock(2000)
+    const store = createTripoTaskStore(home)
+    const latest = baseRecord('race_pause_latest', {
+      remoteStatus: 'running',
+      pollWindowStartedAt: 0,
+      progress: 80,
+      localStatus: 'pending_download',
+      publication: {
+        state: 'publishing',
+        targetDir: path.join(workspace, 'target'),
+        expected: [{ role: 'model', relativePath: 'model.glb', bytes: 1, sha256: 'a'.repeat(64) }],
+      },
+      inlineData: { latest: true },
+      externalTaskIdLabel: 'latest-label',
+    })
+    await store.write(latest)
+    const stale = staleSnapshotOf(latest, { localStatus: null })
+    const harness = createHarness({
+      clock,
+      store,
+      activePollTimeoutMs: 1000,
+      handler: () => ({ tasks: {}, missed: [] }),
+    })
+    const listSpy = vi.spyOn(store, 'list').mockResolvedValue({
+      records: [stale],
+      errors: [],
+    })
+    await harness.module.start()
+    await clock.advance(1000)
+    await flushAsync()
+    listSpy.mockRestore()
+    const record = await store.read('race_pause_latest')
+    expect(record?.pollPausedReason).toBe('active_timeout')
+    expect(record?.error?.code).toBe('tripo_task_poll_timeout')
+    expect(record?.progress).toBe(80)
+    expect(record?.localStatus).toBe('pending_download')
+    expect(record?.publication).toEqual(latest.publication)
+    expect(record?.inlineData).toEqual({ latest: true })
+    expect(record?.externalTaskIdLabel).toBe('latest-label')
+    await harness.module.dispose()
+  })
+
+  it('resets an explicit polling window against the latest committed record', async () => {
+    const clock = new FakeClock(5000)
+    const store = createTripoTaskStore(home)
+    const latest = baseRecord('race_explicit_reset', {
+      remoteStatus: 'running',
+      progress: 10,
+      pollWindowStartedAt: 100,
+      pollPausedReason: 'active_timeout',
+      error: {
+        code: 'tripo_task_poll_timeout',
+        message: 'Tripo active task polling window expired',
+        retryable: true,
+      },
+    })
+    await store.write(latest)
+    const harness = createHarness({
+      clock,
+      store,
+      handler: () => ({ task_id: REMOTE_ID, status: 'running', progress: 20 }),
+    })
+    const originalTransact = store.transact.bind(store)
+    let transactCalls = 0
+    const transactSpy = vi.spyOn(store, 'transact').mockImplementation(async (localRef, change) => {
+      transactCalls += 1
+      if (transactCalls === 2) {
+        await originalTransact(localRef, (current) => ({
+          ...current!,
+          inlineData: { latest: true },
+          publication: {
+            state: 'publishing',
+            targetDir: path.join(workspace, 'target'),
+            expected: [
+              { role: 'model', relativePath: 'model.glb', bytes: 1, sha256: 'a'.repeat(64) },
+            ],
+          },
+        }))
+      }
+      return originalTransact(localRef, change)
+    })
+    const view = await harness.module.task('race_explicit_reset', { refresh: true })
+    transactSpy.mockRestore()
+    expect(view.remoteStatus).toBe('running')
+    expect(view.progress).toBe(20)
+    const record = await store.read('race_explicit_reset')
+    expect(record?.pollWindowStartedAt).toBe(5000)
+    expect(record?.pollPausedReason).toBeUndefined()
+    expect(record?.error).toBeUndefined()
+    expect(record?.inlineData).toEqual({ latest: true })
+    expect(record?.publication?.state).toBe('publishing')
+  })
 })
