@@ -1537,10 +1537,12 @@ describe('Tripo download flags and wait convergence', () => {
     const raw = fixtureData()
     let getCount = 0
     let fetchCount = 0
+    const requests: string[] = []
     const bundle: TripoSubmitClientBundle = {
       client: {
-        async requestJson<T = unknown>(): Promise<T> {
+        async requestJson<T = unknown>(options?: { method?: string; path?: string }): Promise<T> {
           getCount += 1
+          requests.push(`${options?.method ?? 'GET'} ${options?.path ?? ''}`)
           return raw as T
         },
       },
@@ -1568,14 +1570,25 @@ describe('Tripo download flags and wait convergence', () => {
       const view = await reconciler.getTask(localRef, { refresh: true })
       expect(view.localStatus).toBe('stored')
       expect(view.result?.artifacts).toHaveLength(3)
+      for (const artifact of view.result?.artifacts ?? []) {
+        const bytes = fs.readFileSync(artifact.path)
+        expect(bytes.length).toBe(artifact.bytes)
+        expect(sha256(bytes)).toBe(artifact.sha256)
+      }
+      expect(getCount).toBe(2)
+      expect(fetchCount).toBe(3)
+      expect(requests.every((request) => request.startsWith('GET '))).toBe(true)
+      expect(fs.readdirSync(workspace).filter((name) => name.startsWith('tripo-'))).toHaveLength(1)
       const fetchesAfterPublish = fetchCount
       expect([...flags.downloadRequested]).toEqual([])
       expect([...flags.downloadInFlight]).toEqual([])
       await reconciler.start()
       await clock.advance(60000)
+      expect(getCount).toBe(2)
       const again = await reconciler.getTask(localRef, { refresh: true })
       expect(again.localStatus).toBe('stored')
       expect(fetchCount).toBe(fetchesAfterPublish)
+      expect(getCount).toBe(3)
       expect([...flags.downloadRequested]).toEqual([])
       expect([...flags.downloadInFlight]).toEqual([])
     } finally {
@@ -1938,6 +1951,126 @@ describe('Tripo download flags and wait convergence', () => {
       expect(await settleWithin(waiting, 40)).toBeNull()
     } finally {
       await reconciler.dispose()
+    }
+  })
+})
+
+describe('Tripo legacy record compatibility without migration', () => {
+  function writeRawLegacyRecord(store: TripoTaskStore, record: TripoTaskRecord): void {
+    fs.mkdirSync(store.tasksDir, { recursive: true })
+    const raw = { ...record } as Record<string, unknown>
+    delete raw.observationIssued
+    delete raw.observationAccepted
+    fs.writeFileSync(path.join(store.tasksDir, `${record.localRef}.json`), JSON.stringify(raw))
+  }
+
+  it('advances queued, running, pending_download and download_failed legacy files', async () => {
+    const store = createTripoTaskStore(home)
+    const ids = {
+      queued: '123e4567-e89b-42d3-a456-426614174011',
+      running: '123e4567-e89b-42d3-a456-426614174012',
+      pending: '123e4567-e89b-42d3-a456-426614174013',
+      failed: '123e4567-e89b-42d3-a456-426614174014',
+    }
+    const legacyRecords = [
+      baseRecord('legacy_queued', {
+        remoteTaskId: ids.queued,
+        remoteStatus: 'queued',
+        progress: 0,
+      }),
+      baseRecord('legacy_running', {
+        remoteTaskId: ids.running,
+        remoteStatus: 'running',
+        progress: 20,
+      }),
+      baseRecord('legacy_pending', {
+        remoteTaskId: ids.pending,
+        remoteStatus: 'success',
+        localStatus: 'pending_download',
+        outcomeKind: 'files',
+      }),
+      baseRecord('legacy_failed', {
+        remoteTaskId: ids.failed,
+        remoteStatus: 'success',
+        localStatus: 'download_failed',
+        outcomeKind: 'files',
+        publication: null,
+        error: {
+          code: 'tripo_download_failed',
+          message: 'previous failure',
+          retryable: true,
+        },
+      }),
+    ]
+    for (const record of legacyRecords) writeRawLegacyRecord(store, record)
+    for (const record of legacyRecords) {
+      const raw = JSON.parse(
+        fs.readFileSync(path.join(store.tasksDir, `${record.localRef}.json`), 'utf8'),
+      ) as Record<string, unknown>
+      expect(raw.observationIssued).toBeUndefined()
+      expect(raw.observationAccepted).toBeUndefined()
+    }
+    const fixture = fixtureData()
+    let getCalls = 0
+    let fetchCalls = 0
+    const harness = createHarness({
+      store,
+      realDownloader: true,
+      downloadFetch: (async (input: RequestInfo | URL) => {
+        fetchCalls += 1
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        return new Response(Buffer.from(`legacy:${url}`))
+      }) as typeof fetch,
+      handler: (options) => {
+        if (options.method !== 'GET' || !options.path?.startsWith('/tasks/')) {
+          throw new Error(`unexpected request ${options.method} ${options.path}`)
+        }
+        getCalls += 1
+        const id = options.path.slice('/tasks/'.length)
+        if (id === ids.queued) {
+          return {
+            task_id: id,
+            status: 'running',
+            progress: 55,
+            credits_consumed: 3,
+            cost_amount: '0.03',
+            currency: 'USD',
+          }
+        }
+        return { ...fixture, task_id: id }
+      },
+    })
+    try {
+      const queuedView = await harness.module.task('legacy_queued', { refresh: true })
+      expect(queuedView.remoteStatus).toBe('running')
+      expect(queuedView.progress).toBe(55)
+      expect(await store.read('legacy_queued')).toMatchObject({
+        remoteStatus: 'running',
+        progress: 55,
+        observationIssued: 1,
+        observationAccepted: 1,
+      })
+      for (const ref of ['legacy_running', 'legacy_pending', 'legacy_failed']) {
+        const view = await harness.module.task(ref, { refresh: true })
+        expect(view.localStatus).toBe('stored')
+        expect(view.result?.artifacts).toHaveLength(3)
+        const stored = await store.read(ref)
+        expect(stored?.publication?.state).toBe('stored')
+        expect(stored?.observationAccepted).toBeGreaterThanOrEqual(1)
+        for (const expected of stored!.publication!.expected) {
+          const bytes = fs.readFileSync(
+            path.join(stored!.publication!.targetDir, expected.relativePath),
+          )
+          expect(bytes.length).toBe(expected.bytes)
+          expect(sha256(bytes)).toBe(expected.sha256)
+        }
+      }
+      expect(getCalls).toBe(7)
+      expect(fetchCalls).toBe(9)
+      expect(fs.readdirSync(workspace).filter((name) => name.startsWith('tripo-'))).toHaveLength(3)
+    } finally {
+      await harness.module.dispose()
     }
   })
 })

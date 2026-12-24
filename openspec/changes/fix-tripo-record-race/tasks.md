@@ -43,7 +43,7 @@
 
 ## 4. 回归矩阵、文档与整体验收
 
-- [ ] 4.1 补充真实组件的独立对抗回归矩阵、旧记录兼容与生产写边界守卫（仅测试，不是首次红测或实现任务）
+- [x] 4.1 补充真实组件的独立对抗回归矩阵、旧记录兼容与生产写边界守卫（仅测试，不是首次红测或实现任务）
   - Scope: `tests/unit/js/tripo/record-race.test.ts`、`tests/unit/js/tripo/store-transaction.test.ts`、`tests/unit/js/tripo/record-transitions.test.ts`、`tests/unit/js/tripo/publish-recovery.test.ts`
   - Out: 不在本任务修改任何生产代码、配置、阈值或例外；仅对已完成行为扩大对抗组合、覆盖旧版记录/静态写边界。若新测试暴露生产缺口，停止、不自行扩权、回所属实现任务补红测并修订；不得通过降级断言、skip、重试、私有测试开关或测试兼容分支变绿。
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/record-race.test.ts tests/unit/js/tripo/store-transaction.test.ts tests/unit/js/tripo/record-transitions.test.ts tests/unit/js/tripo/publish-recovery.test.ts` 退出0：①矩阵至少覆盖显式 task(refresh:true) 晚于真发布、wait 刷新晚于真发布、后台批量 success/running 晚于真发布、旧进度/旧费用不回退、纯 data 并发、late downloader failure 晚于另一成功恢复、成功后重复触发、同 home 重建模块重启；每个断言检查持久记录字段、公开 view 结果、文件系统唯一目录/内容哈希、网络 GET/POST/artifact fetch 计数与内存标记；②旧版无票据/内部字段的 queued/running/pending_download/download_failed 记录可推进且无需迁移；③静态守卫扫描生产任务写路径，除 store 实现自身/纯创建入口外不存在绕过 `transact` 整条覆盖已有任务记录的调用，例外表为零；故意加入的 fixture 违规能被测试识别。
