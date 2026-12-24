@@ -4,11 +4,11 @@
 
 | 唯一 owner | 路径（子目录随最近匹配的父路径） | 内容与合流条件 |
 | --- | --- | --- |
-| H · Host | `src/modeling/`、`guidance/`、`operators/`、`tasks/`、`web/`（后四者在前者下） | 2.0 首次登记边界并集中管理开关。之后接入预设、按需知识、调用器、账本与只读投影 |
+| H · Host | 规划根为 src 下的 modeling，包含 guidance、operators、tasks、web 子目录 | 2.0 首次登记边界并集中管理开关。之后接入预设、按需知识、调用器、账本与只读投影 |
 | H · Host | `src/host/`、`src/surfaces/web/`、`src/tools/op/`、`src/tools/py/`、`src/tools/see/` | 现有宿主适配文件只修改本任务获准的部分。入口和共享配置由集成负责人串行合入 |
 | H · Host | `skills/blender-modeling/` 及 `references/{foundation,methods,recipes,rules}/` | 内容送开发者审阅。结构检查不替代正文确认，不单独激活叶子 |
-| H · Host | `scripts/modeling-probes/`、`temp/modeling-probes/`、`tests/unit/js/modeling/`、`tests/integration/js/modeling/` | 两端证据分开，临时 profile 与会话资料不入仓，不依赖另一端成功 |
-| P · Blender Python | `blender/python/dsh_blender_runtime/modeling/` 及 `gn/`、`evaluation/`、`actions/`、`adapters/`、`effects/`、`immediate/`、`recipes/` | 领域代码、引用与修订、求值、几何节点、评估和迁移适配。只移交声明，不自行改注册表 |
+| H · Host | `scripts/modeling-probes/`、`temp/modeling-probes/`、`tests/unit/js/` 与 `tests/integration/js/` 下拟增的 modeling 子目录 | 两端证据分开，临时 profile 与会话资料不入仓，不依赖另一端成功 |
+| P · Blender Python | `blender/python/dsh_blender_runtime/` 下拟增的 modeling 及其 gn、evaluation、actions、adapters、effects、immediate、recipes 子目录 | 领域代码、引用与修订、求值、几何节点、评估和迁移适配。只移交声明，不自行改注册表 |
 | P · Blender Python | 同一运行时的 `geometry/`、`workflow/`，`tests/integration/blender/modeling/`、`tests/unit/python/` 中本 change 的文件，`scripts/modeling-bpy-fixture.mjs` | 先测旧语义；输出预期和实测分别保留。一个实际 Blender 实例上的写操作串行 |
 | I · 集成 | `contracts/source/`、`scripts/gen/`、`scripts/gen*.mjs`、`contracts/derived/`、`shared/protocol/`、`runtime/catalog/`、`runtime/core/dispatcher/`、`runtime/http/`、Python `generated/` | 源契约、投影、路由、目录、枚举、计数及生成锁唯一写入者。1.5 只冻结，4.0 才接入生成器 |
 | I · 集成 | `src/plugin.ts`、`cordis.patch.yml`、`package.json`、边界配置、`runtime/core/sessions/`、`blender/addon/`、`scripts/test.mjs` 及通用 `scripts/` 的共享入口 | H、P 分别提交需求和互不重叠的补丁；按任务范围经 I 单写。普通测试入口与 DNN 写面隔离 |
