@@ -1491,19 +1491,6 @@ describe('Tripo mask limit_reached local recovery and malformed finish uncertain
     })
   }
 
-  function finishSuccessResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-    return envelope({
-      session_id: SESSION_ID,
-      task_status: 'success',
-      mask_version: 8,
-      mask_url: MASK_URL,
-      masks: 8,
-      llm_turns: 10,
-      charged_credits: 160,
-      ...overrides,
-    })
-  }
-
   function readyBaseline(): Record<string, unknown> {
     return baseSessionData({
       status: 'ready',
