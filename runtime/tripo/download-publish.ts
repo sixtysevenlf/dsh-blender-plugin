@@ -43,12 +43,14 @@ export async function publishStaging(
       if (created.record && hasStoredDelivery(created.record)) return created.record
       throw downloadFailure('Unable to persist the publication transaction record', {
         reason: 'publication_record',
+        publicationTarget: targetDir,
       })
     }
     publishing = created.record
   } catch {
     throw downloadFailure('Unable to persist the publication transaction record', {
       reason: 'publication_record',
+      publicationTarget: targetDir,
     })
   }
   let renamed = false
@@ -73,24 +75,28 @@ export async function publishStaging(
             if (retarget.record && hasStoredDelivery(retarget.record)) return retarget.record
             throw downloadFailure('Unable to persist a replacement publication target', {
               reason: 'publication_record',
+              publicationTarget: previousTarget,
             })
           }
           publishing = retarget.record
         } catch {
           throw downloadFailure('Unable to persist a replacement publication target', {
             reason: 'publication_record',
+            publicationTarget: previousTarget,
           })
         }
         continue
       }
       throw downloadFailure('Tripo staging could not be renamed into the target directory', {
         reason: 'rename',
+        publicationTarget: targetDir,
       })
     }
   }
   if (!renamed) {
     throw downloadFailure('Tripo staging could not be renamed into the target directory', {
       reason: 'rename',
+      publicationTarget: targetDir,
     })
   }
   try {
@@ -164,6 +170,7 @@ export async function recoverOccupiedTargetPublication(
       'Tripo publication target is occupied and staging is no longer complete',
       'target_occupied_staging_invalid',
       nowFn(),
+      { fromPublicationTarget: targetDir },
     )
     return { kind: 'failed' }
   }
@@ -245,6 +252,7 @@ export async function recoverMissingTargetPublication(
       'Tripo staging is missing or corrupt and must be downloaded again',
       'staging_corrupt',
       nowFn(),
+      { fromPublicationTarget: targetDir },
     )
     return { kind: 'failed' }
   }
@@ -257,6 +265,7 @@ export async function recoverMissingTargetPublication(
       'Tripo staging could not be renamed into the missing target directory',
       'rename',
       nowFn(),
+      { fromPublicationTarget: targetDir },
     )
     return { kind: 'failed' }
   }

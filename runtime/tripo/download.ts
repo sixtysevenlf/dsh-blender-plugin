@@ -90,6 +90,7 @@ export class TripoDownloader implements TripoDownloadPort {
         'Tripo publication recovery failed',
         'recovery_failed',
         this.nowFn(),
+        { fromPublicationTarget: record.publication?.targetDir ?? null },
       )
       return { done: true, record: latest, targetOverride: undefined }
     }
@@ -255,8 +256,7 @@ export class TripoDownloader implements TripoDownloadPort {
     }
     const latest = (await this.store.read(localRef)) ?? current
     // A concurrent successful recovery wins over a stale failure.
-    if (latest.publication?.state === 'stored' && latest.localStatus === 'stored') return
-    cleanupStagingDir(latest)
+    if (hasStoredDelivery(latest)) return
     const reason =
       error instanceof TripoModuleError &&
       isRecord(error.details) &&
@@ -267,13 +267,28 @@ export class TripoDownloader implements TripoDownloadPort {
             typeof error.details.stage === 'string'
           ? error.details.stage
           : 'download'
+    const publicationTarget =
+      error instanceof TripoModuleError &&
+      isRecord(error.details) &&
+      typeof error.details.publicationTarget === 'string'
+        ? error.details.publicationTarget
+        : null
     await markDownloadFailed(
       this.store,
       latest,
       'Tripo result download failed',
       reason,
       this.nowFn(),
+      { fromPublicationTarget: publicationTarget },
     )
+    const after = (await this.store.read(localRef)) ?? latest
+    if (
+      !hasStoredDelivery(after) &&
+      after.localStatus !== 'expired' &&
+      after.publication?.state !== 'publishing'
+    ) {
+      cleanupStagingDir(after)
+    }
   }
 
   async requestDownload(localRef: string): Promise<void> {
@@ -296,6 +311,7 @@ export class TripoDownloader implements TripoDownloadPort {
         'Tripo task has no remote task ID for result download',
         'missing_remote_task_id',
         this.nowFn(),
+        { fromPublicationTarget: null },
       )
       return
     }
