@@ -322,11 +322,24 @@ export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Pro
   })
 }
 
+function declaredContentLength(response: Response): bigint | null {
+  const headers = response?.headers
+  if (!headers || typeof headers.get !== 'function') return null
+  const encoding = headers.get('content-encoding')
+  if (encoding && encoding.trim().toLowerCase() !== 'identity') return null
+  const raw = headers.get('content-length')
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  return BigInt(trimmed)
+}
+
 export async function streamResponseToFile(
   response: Response,
   filePath: string,
   signal?: AbortSignal,
 ): Promise<{ bytes: number; sha256: string }> {
+  const declaredLength = declaredContentLength(response)
   const tempPath = `${filePath}.partial`
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
   try {
@@ -368,6 +381,13 @@ export async function streamResponseToFile(
       fs.writeSync(fd, buffer)
     }
     if (signal?.aborted) throw downloadAbortError()
+    if (declaredLength !== null && BigInt(bytes) !== declaredLength) {
+      throw downloadFailure('Tripo artifact length does not match Content-Length', {
+        reason: 'content_length',
+        declaredLength: declaredLength.toString(),
+        actualBytes: bytes,
+      })
+    }
     if (bytes <= 0) {
       throw new Error('empty artifact')
     }
@@ -439,6 +459,9 @@ export async function fetchArtifactToStaging(
         role: artifact.role,
         reason: 'aborted',
       })
+    }
+    if (error instanceof TripoModuleError && error.code === 'tripo_download_failed') {
+      throw error
     }
     throw downloadFailure('Tripo artifact could not be written to staging', {
       role: artifact.role,

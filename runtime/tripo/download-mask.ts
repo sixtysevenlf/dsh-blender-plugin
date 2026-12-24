@@ -155,7 +155,8 @@ async function streamMaskResponseToStaging(
   let digest: { bytes: number; sha256: string }
   try {
     digest = await streamResponseToFile(response, destination, controller.signal)
-  } catch {
+  } catch (error) {
+    if (error instanceof TripoModuleError && error.code === 'tripo_download_failed') throw error
     throw maskDownloadError('Tripo mask could not be written to staging', { reason: 'write' })
   }
   const expected: TripoTaskPublicationExpected[] = [
