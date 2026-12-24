@@ -16,6 +16,8 @@ import {
   sanitizeMaskError,
   sessionUncertainError,
   sessionBusyError,
+  maskSessionClosedError,
+  assertMaskWriteGuard,
   malformedMask,
   guardCall,
 } from './mask-core.js'
@@ -244,13 +246,7 @@ async function sendMaskSession(
   const stream = validateOptionalBoolean(input.stream, 'input.stream') ?? false
   const workspaceDir = requireWorkspace(context)
   const state = getOrCreateState(runtime, sessionId)
-  if (state.uncertain) throw sessionUncertainError(sessionId, 'needs_reconcile')
-  if (state.closed) {
-    throw invalidRequest('id', 'session is closed and cannot accept messages', {
-      sessionId,
-    })
-  }
-  if (state.inFlight) throw sessionBusyError(sessionId)
+  assertMaskWriteGuard(state, sessionId)
   state.inFlight = true
   recordUncertainBaseline(state)
   try {
@@ -394,15 +390,8 @@ async function requestMaskFinishRaw(
   }
 }
 
-async function finalizeMaskFinishState(
-  runtime: MaskRuntime,
-  state: SessionState,
-  parsed: ReturnType<typeof parseFinishResponse>,
-  workspaceDir: string,
-  sessionId: string,
-  context: TripoCallContext,
-): Promise<TripoMaskFinishView> {
-  const view: TripoMaskFinishView = {
+function buildMaskFinishView(parsed: ReturnType<typeof parseFinishResponse>): TripoMaskFinishView {
+  return {
     sessionId: parsed.sessionId,
     taskStatus: parsed.taskStatus,
     maskVersion: parsed.taskStatus === 'success' ? parsed.maskVersion : null,
@@ -410,15 +399,12 @@ async function finalizeMaskFinishState(
     llmTurns: parsed.llmTurns,
     chargedCredits: parsed.chargedCredits,
   }
-  if (parsed.taskStatus === 'success' && parsed.maskUrl) {
-    view.artifact = await publishFinalMask(
-      runtime,
-      workspaceDir,
-      sessionId,
-      parsed.maskUrl,
-      context.signal,
-    )
-  }
+}
+
+function lockMaskFinishClosed(
+  state: SessionState,
+  parsed: ReturnType<typeof parseFinishResponse>,
+): void {
   state.closed = true
   state.uncertain = false
   state.uncertainBaseline = undefined
@@ -429,7 +415,49 @@ async function finalizeMaskFinishState(
       finalMaskVersion: parsed.taskStatus === 'success' ? parsed.maskVersion : null,
     }
   }
+}
+
+async function finalizeMaskFinishState(
+  runtime: MaskRuntime,
+  state: SessionState,
+  parsed: ReturnType<typeof parseFinishResponse>,
+  workspaceDir: string,
+  sessionId: string,
+  context: TripoCallContext,
+): Promise<TripoMaskFinishView> {
+  lockMaskFinishClosed(state, parsed)
+  const view = buildMaskFinishView(parsed)
+  if (parsed.taskStatus === 'success' && parsed.maskUrl) {
+    state.pendingFinish = parsed
+    view.artifact = await publishFinalMask(
+      runtime,
+      workspaceDir,
+      sessionId,
+      parsed.maskUrl,
+      context.signal,
+    )
+    state.pendingFinish = undefined
+  } else {
+    state.pendingFinish = undefined
+  }
   return view
+}
+
+async function retryLocalMaskFinish(
+  runtime: MaskRuntime,
+  state: SessionState,
+  sessionId: string,
+  workspaceDir: string,
+  context: TripoCallContext,
+): Promise<TripoMaskFinishView> {
+  const pending = state.pendingFinish
+  if (!pending) throw maskSessionClosedError(sessionId)
+  state.inFlight = true
+  try {
+    return await finalizeMaskFinishState(runtime, state, pending, workspaceDir, sessionId, context)
+  } finally {
+    state.inFlight = false
+  }
 }
 
 async function finishMaskSession(
@@ -442,19 +470,29 @@ async function finishMaskSession(
   const body = validateFinishBody(input)
   const workspaceDir = requireWorkspace(context)
   const state = getOrCreateState(runtime, sessionId)
+  if (state.uncertain) throw sessionUncertainError(sessionId, 'needs_reconcile')
+  if (state.inFlight) throw sessionBusyError(sessionId)
+  if (state.closed) {
+    return retryLocalMaskFinish(runtime, state, sessionId, workspaceDir, context)
+  }
+  state.inFlight = true
   recordUncertainBaseline(state)
-  const bundle = await resolveBundle(runtime)
-  const raw = await requestMaskFinishRaw(runtime, bundle, sessionId, body, context)
-  let parsed: ReturnType<typeof parseFinishResponse>
   try {
-    parsed = parseFinishResponse(raw, 'maskSessions.finish')
-  } catch (error) {
-    throw sanitizeMaskError(error, bundle.apiKey)
+    const bundle = await resolveBundle(runtime)
+    const raw = await requestMaskFinishRaw(runtime, bundle, sessionId, body, context)
+    let parsed: ReturnType<typeof parseFinishResponse>
+    try {
+      parsed = parseFinishResponse(raw, 'maskSessions.finish')
+    } catch (error) {
+      throw sanitizeMaskError(error, bundle.apiKey)
+    }
+    if (parsed.sessionId !== sessionId) {
+      throw malformedMask('maskSessions.finish', 'session_id')
+    }
+    return await finalizeMaskFinishState(runtime, state, parsed, workspaceDir, sessionId, context)
+  } finally {
+    state.inFlight = false
   }
-  if (parsed.sessionId !== sessionId) {
-    throw malformedMask('maskSessions.finish', 'session_id')
-  }
-  return finalizeMaskFinishState(runtime, state, parsed, workspaceDir, sessionId, context)
 }
 
 function disposeMaskSessions(runtime: MaskRuntime): void {
