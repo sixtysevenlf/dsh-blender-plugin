@@ -15,9 +15,11 @@ import type {
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
 import { createTripoDownloader } from '../../../../runtime/tripo/download.js'
+import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import type { TripoClock, TripoDownloadPort } from '../../../../runtime/tripo/reconciler.js'
 import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
+import { submitTripoTask } from '../../../../runtime/tripo/tasks.js'
 import type { TripoSubmitClientBundle } from '../../../../runtime/tripo/tasks.js'
 import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
 import type { TripoTaskView } from '../../../../runtime/tripo/types.js'
@@ -1001,4 +1003,121 @@ describe('Tripo cycle poll-window and pause conditional writes', () => {
     expect(record?.inlineData).toEqual({ latest: true })
     expect(record?.publication?.state).toBe('publishing')
   })
+})
+
+describe('Tripo submit concurrent transactions', () => {
+  it('rejects a localRef collision before POST and preserves the existing record', async () => {
+    const store = createTripoTaskStore(home)
+    const existing = baseRecord('fixed_collision', {
+      capability: 'text_to_model',
+      progress: 33,
+    })
+    await store.write(existing)
+    let postCalls = 0
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          postCalls += 1
+          throw new Error('collision must not POST')
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const error = await submitTripoTask(
+      {
+        store,
+        getClient: async () => bundle,
+        generateLocalRef: () => 'fixed_collision',
+      },
+      {
+        capability: 'text_to_model',
+        model: 'v3.5-20261108',
+        inputs: { prompt: { kind: 'text', value: 'a cat' } },
+      },
+      { workspaceDir: workspace },
+    ).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({
+      code: 'tripo_invalid_request',
+      details: { field: 'localRef', reason: 'local_ref_exists' },
+    })
+    expect(postCalls).toBe(0)
+    const preserved = await store.read('fixed_collision')
+    expect(preserved?.progress).toBe(33)
+    expect(preserved?.remoteTaskId).toBe(REMOTE_ID)
+    expect(preserved?.capability).toBe('text_to_model')
+  })
+
+  for (const outcome of ['success', 'failure', 'uncertain'] as const) {
+    it(`preserves an independent concurrent update during a billable POST (${outcome})`, async () => {
+      const store = createTripoTaskStore(home)
+      let concurrentApplied = false
+      const harness = createHarness({
+        store,
+        handler: async () => {
+          const records = (await store.list()).records
+          const target = records.find((entry) => entry.localRef !== 'source')
+          const localRef = target?.localRef ?? records[0]!.localRef
+          await store.transact(localRef, (latest) => ({
+            ...latest!,
+            progress: 77,
+            creditsConsumed: 9,
+          }))
+          concurrentApplied = true
+          if (outcome === 'success') return { task_id: REMOTE_ID }
+          if (outcome === 'failure') {
+            throw new TripoModuleError({
+              code: 'tripo_insufficient_balance',
+              message: 'insufficient balance',
+              retryable: false,
+              upstreamCode: 2010,
+              safetyClass: 'billable-submit',
+            })
+          }
+          throw new TripoModuleError({
+            code: 'tripo_submission_uncertain',
+            message: 'POST timeout',
+            retryable: false,
+            safetyClass: 'billable-submit',
+          })
+        },
+      })
+      const submitted = harness.module.submit(
+        {
+          capability: 'text_to_model',
+          model: 'v3.5-20261108',
+          inputs: { prompt: { kind: 'text', value: 'a cat' } },
+        },
+        { workspaceDir: workspace },
+      )
+      const outcomeResult = await submitted.then(
+        (view) => ({ view }),
+        (error: unknown) => ({ error }),
+      )
+      expect(concurrentApplied).toBe(true)
+      const records = (await store.list()).records
+      const record = records.find((entry) => entry.capability === 'text_to_model')
+      expect(record).toBeTruthy()
+      expect(record?.progress).toBe(77)
+      expect(record?.creditsConsumed).toBe(9)
+      if (outcome === 'success') {
+        expect(record?.remoteTaskId).toBe(REMOTE_ID)
+        expect(record?.remoteStatus).toBe('queued')
+        expect(record?.submissionUncertain).toBe(false)
+        expect('view' in outcomeResult).toBe(true)
+      } else if (outcome === 'failure') {
+        expect(record?.remoteTaskId).toBeUndefined()
+        expect(record?.localStatus).toBeNull()
+        expect(record?.submissionUncertain).toBe(false)
+        expect(record?.error?.code).toBe('tripo_insufficient_balance')
+        expect('error' in outcomeResult).toBe(true)
+      } else {
+        expect(record?.remoteTaskId).toBeUndefined()
+        expect(record?.localStatus).toBe('submission_uncertain')
+        expect(record?.submissionUncertain).toBe(true)
+        expect(record?.error?.code).toBe('tripo_submission_uncertain')
+        expect('error' in outcomeResult).toBe(true)
+      }
+    })
+  }
 })
