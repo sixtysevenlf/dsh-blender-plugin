@@ -48,3 +48,32 @@ node scripts/modeling-probes/host-surface-probe.mjs --verify desktop desktop-tri
 4. 使用用户指定的 Fireworks 路由 `fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast`（max）发送单次只读问题，要求加载入口并解释投影分册的例子。真实 `tool/ptc-dispatch` 显示先 `skill` 返回“眼前要解决什么”，再 `read` 读取 `references/foundation/projection-and-scale.md` 并返回“一把尺能量到哪里”。两次均无工具错误，最终回答包含例中的 160 与 80。没有用预读文本代替模型调用。
 
 本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照确认原生 CLI 可以读取知识。Web 与 Desktop 的独立 UI、用户决定来源及真实自动预载仍缺实证。
+
+## 1.4 · 依赖变化、身份与拒绝证据
+
+### 真实 Blender 的独立对照
+
+`DSH_BLENDER_EXE` 或 `BLENDER_BIN` 指向真实 Blender 4.2。每次换一个新运行名。准备阶段只使用工厂后台进程和独立空场景，退出后不保留活动 Blender 实例。
+
+```sh
+node scripts/modeling-probes/multi-agent-probe.mjs --prepare web joint-web
+node scripts/modeling-probes/multi-agent-probe.mjs --prepare desktop joint-desktop
+node scripts/modeling-probes/multi-agent-probe.mjs --verify web joint-web
+node scripts/modeling-probes/multi-agent-probe.mjs --verify desktop joint-desktop
+```
+
+两份实验分别由 4.2.23 生成。独立差集的目标物体边长 2，基础顶点始终为 8。把切割体的 X 从 1.5 移至 0.5 后，目标求值体积从 6 变为 2 立方场景单位，最右位置从 0.5 变为 −0.5。恢复切割体后，求值顶点摘要与初始一致。`--prepare` 保存恢复后的独立 `probe.blend` 和几何期望，仅证明依赖成立。两个 `--verify` 均因缺少真实同会话证据退出 3。
+
+### 真实 DSH 身份对照
+
+同一 Desktop 发行版的原生 headless 单独试验使用上文的真实插件和同一 Fireworks 模型。主 Agent 请求一次 `blender_session` 列表，用原生 spawn 工具创建子 Agent，子 Agent 再请求一次列表。两条原生历史都包含成功的 `list` 分派，`parentSession` 能反查主会话。工具调用观察到两个不同会话，两个 Agent 各自的 id 与本会话 id 一致；当前插件读取的 `parentAgentId` 等位置没有取到父标识。核对命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual agents`。原始标识和消息留在本地，报告只记录关系。没有修改日常会话、申请独占写入或声称实际授权被拒。
+
+[调用上下文](../../src/host/exec-context.ts#L22)优先读取 `agent.session.id`，并从父 Agent 字段派生角色；[授权校验](../../runtime/core/sessions/grants.ts#L42)禁止跨 DSH 会话。当前 spawn 试验不能直接作为同一授权会话的证据。不能把子会话 id 替换成主会话 id，也不能将 `parentSession` 字符串本身当成授权。先验证正式宿主是否提供受信、可核对的父子关系和共同授权范围。未证实前不放宽现有约束。本发现仅适用于这次运行方式，不能直接推广到 Web 和 Desktop 原生界面。
+
+### 联合实测仍待完成
+
+Web 因本轮未登录而阻塞，Desktop 因没有取得独立 Electron 目标的原生接入证据而阻塞。两端都需要实际通过原生主子 Agent、Gateway 和真实扩展做一次端到端复测。`--verify` 只核对脱敏记录的完备性，不能签发身份或自行判定记录来源。以下步骤必须在明确授权的专用实例上执行。
+
+1. 在独立配置启用本仓库扩展，指定独占测试端口，只打开上述副本。先核对实例、场景和双方真实身份及会话范围。无法证实时立即停止。不要连接已有业务工程。
+2. 主 Agent 记录初始求值结果，向已确认同一授权会话的子 Agent 发放限定时效的 `exclusive`，子 Agent 只移动 `ProbeCutter` 至 0.5。用已获准的读取路径复核 `ProbeTarget`，不能在他人独占期间用主 Agent 的写入接口读取。撤销授权后，原子 Agent 尝试恢复至 1.5 时应被明确拒绝，重新核实几何未变。由主 Agent 单独恢复或丢弃试验副本。
+3. 每端按对应运行目录记录 `joint-session.json`。字段为 `mode=real-dsh-gateway-blender`、`scopeSource=host`、`controlVersion`、`target`、`runId`、`scene`（未编辑副本哈希）、`host`、`session`、`gateway`、`instance`、`main`、`sub`、`parent` 和 `events`。身份只填稳定的匿名别名。事件按 initial、grant、write、observe、revoke、denied、recheck 排列，包含从 1 递增的 `seq`、`kind`、`actor`、相同的四个环境标识、`evidence` 文件标识与 `sha256`。逐事件的脱敏摘录放入不同的 `.evidence` 文件。观测记录含 `observation`，字段和坐标规范与 `control.json` 一致，写入记录含 `resource`、`x`、`ok`，授权记录含 `to`、`scope`、`grant`、`ok`，合法写入与撤销关联同一 `grant`，拒绝记录保留实际 `code`。有缺口就保留原始失败，不编造 trace。
