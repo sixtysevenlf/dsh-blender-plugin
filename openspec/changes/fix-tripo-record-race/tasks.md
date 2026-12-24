@@ -28,7 +28,7 @@
 
 ## 3. 下载、发布与恢复的并发所有权
 
-- [ ] 3.1 先写真实组件并发红测，再将正常下载、内联结算与两阶段发布的每次持久迁移改为从最新记录条件提交
+- [x] 3.1 先写真实组件并发红测，再将正常下载、内联结算与两阶段发布的每次持久迁移改为从最新记录条件提交
   - Scope: `runtime/tripo/download.ts`、`runtime/tripo/download-artifacts.ts`、`runtime/tripo/download-publish.ts`、`runtime/tripo/record-transitions.ts`（仅必要事件）、`runtime/tripo/reconciler-base.ts`（仅成功后的交付衔接）、`tests/unit/js/tripo/download.test.ts`、`tests/unit/js/tripo/publish-recovery.test.ts`、`tests/unit/js/tripo/reconciler.test.ts`、`tests/unit/js/tripo/record-race.test.ts`
   - Out: 不改网络下载/哈希/长度/文件命名/防覆盖算法、staging 与 publishing expected 格式、失败重试预算或目录布局；不把文件/网络 I/O 放进 store mutator，不把 rename 与 JSON 伪称一个 OS 原子；不自动改写或删除既有目录；不修改 `download-mask.ts`。测试先行：先让真实 store/downloader/reconciler、仅 fake 网络与屏障重放已知丢失更新及进度/纯 data 字段被旧快照抹掉的失败，再迁移各写点。
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/download.test.ts tests/unit/js/tripo/publish-recovery.test.ts tests/unit/js/tripo/reconciler.test.ts tests/unit/js/tripo/record-race.test.ts` 退出0：①真实 store、真实 downloader 与 reconciler、仅可控 fake 网络完整重放已知丢失更新：旧显式刷新在真实下载已完成 rename 且记录 stored 后才返回 success，最终记录/视图必须 stored 并含 artifacts、publication.state=stored 与原 targetDir，文件存在且哈希匹配；②同样覆盖旧 wait 刷新与旧进度/running 不降级；③从 pending→publishing→stored 的每步在 latest 上合并，期间新远端 progress/费用被保留，纯 data 完成在此并发下也保持 completed_inline/inlineData 且不会因旧刷新变 pending 或空结果；④仅完整 staging/hash 后能写 publishing，只有 rename 成功后能提交 stored；下载内容、失败注入与现有两阶段测试保持。

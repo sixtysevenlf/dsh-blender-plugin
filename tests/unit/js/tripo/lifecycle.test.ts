@@ -15,6 +15,7 @@ import type {
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoRequestOptions } from '../../../../runtime/tripo/transport.js'
 import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
+import { TaskRecordTransactionCoordinator } from '../../../../runtime/tripo/store-transaction.js'
 import type {
   TripoTaskPublicationExpected,
   TripoTaskRecord,
@@ -374,18 +375,26 @@ describe('Tripo App lifecycle', () => {
     const realStore = createTripoTaskStore(home)
     await realStore.write(record)
     const events: string[] = []
+    const write = async (next: TripoTaskRecord) => {
+      events.push(`store-write:${next.publication?.state ?? 'none'}:${next.localStatus ?? 'none'}`)
+      return realStore.write(next)
+    }
+    const transactions = new TaskRecordTransactionCoordinator(
+      (ref: string) => realStore.read(ref),
+      write,
+    )
     const loggingStore = {
       profileHome: realStore.profileHome,
       tasksDir: realStore.tasksDir,
       read: (ref: string) => realStore.read(ref),
       list: () => realStore.list(),
       remove: (ref: string) => realStore.remove(ref),
-      write: async (next: TripoTaskRecord) => {
-        events.push(
-          `store-write:${next.publication?.state ?? 'none'}:${next.localStatus ?? 'none'}`,
-        )
-        return realStore.write(next)
-      },
+      write,
+      transact: (ref: string, change: Parameters<TripoTaskStore['transact']>[1]) =>
+        transactions.transact(ref, change),
+      subscribe: () => () => {},
+      reserveObservationTicket: (ref: string) => realStore.reserveObservationTicket(ref),
+      pendingTransactionKeys: () => [],
     } as unknown as TripoTaskStore
     let transportCalls = 0
     const transportFactory: TripoModuleTransportFactory = () => {

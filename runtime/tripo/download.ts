@@ -6,8 +6,13 @@ import { TripoModuleError } from './errors.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import type { TripoDownloadPort } from './reconciler.js'
 import {
+  commitRemoteObservation,
+  extractRemoteObservationFields,
+  normalizeTripoRemoteStatus,
+} from './reconciler-support.js'
+import { hasStoredDelivery } from './record-transitions.js'
+import {
   isRecord,
-  isoTime,
   buildArtifactRelativePath,
   verifyExpectedFiles,
   downloadFailure,
@@ -17,6 +22,7 @@ import {
   prepareStagingDir,
   raceWithAbort,
   fetchArtifactToStaging,
+  commitRecordEvent,
 } from './download-artifacts.js'
 import type { TripoDownloaderOptions } from './download-artifacts.js'
 import { publishStaging, recoverRecordPublication } from './download-publish.js'
@@ -100,18 +106,41 @@ export class TripoDownloader implements TripoDownloadPort {
     record: TripoTaskRecord,
     remoteTaskId: string,
   ): Promise<{ current: TripoTaskRecord; extracted: ReturnType<typeof extractTripoTaskResult> }> {
-    let current = record
     const bundle = await this.getClient()
+    const reservation = await this.store.reserveObservationTicket(record.localRef)
+    if (!reservation) {
+      throw downloadFailure('Tripo task record is missing before download', {
+        reason: 'record_missing',
+      })
+    }
+    const targetRemoteId = reservation.record.remoteTaskId ?? remoteTaskId
     const raw = await raceWithAbort(
       bundle.client.requestJson<unknown>({
         method: 'GET',
-        path: `/tasks/${encodeURIComponent(remoteTaskId)}`,
+        path: `/tasks/${encodeURIComponent(targetRemoteId)}`,
         safetyClass: 'safe-read',
         signal: this.signal,
       }),
       this.signal,
     )
-    current = (await this.store.read(record.localRef)) ?? current
+    let current = reservation.record
+    const now = this.nowFn()
+    if (isRecord(raw) && typeof raw.status === 'string') {
+      const rawStatus = raw.status
+      const normalized = normalizeTripoRemoteStatus(rawStatus)
+      const fields = extractRemoteObservationFields(raw, rawStatus, normalized, bundle.apiKey)
+      const committed = await commitRemoteObservation(this.store, record.localRef, {
+        seq: reservation.seq,
+        remoteStatus: normalized,
+        rawStatus,
+        ...fields,
+        explicitRefresh: false,
+        now,
+      })
+      if (committed.record) current = committed.record
+    } else {
+      current = (await this.store.read(record.localRef)) ?? current
+    }
     const extracted = extractTripoTaskResult(current.capability, raw)
     const cap = getCapabilitySpec(current.capability)
     if (!cap) {
@@ -121,12 +150,13 @@ export class TripoDownloader implements TripoDownloadPort {
     }
     // Persist inline data first for mixed data+files results.
     if (extracted.data !== undefined) {
-      current = await this.store.write({
-        ...current,
-        inlineData: extracted.data,
+      const result = await commitRecordEvent(this.store, record.localRef, {
+        type: 'inline-data',
         outcomeKind: extracted.outcomeKind,
-        updatedAt: isoTime(this.nowFn()),
+        data: extracted.data,
+        now: this.nowFn(),
       })
+      if (result.record) current = result.record
     }
     return { current, extracted }
   }
@@ -143,32 +173,30 @@ export class TripoDownloader implements TripoDownloadPort {
         extracted.data,
         this.nowFn(),
       )
-      return { done: true, current }
+      const latest = (await this.store.read(current.localRef)) ?? current
+      return { done: true, current: latest }
     }
     if (extracted.artifacts.length === 0) {
       // Pure data or all-optional-no-files success: no model directory.
-      const completed: TripoTaskRecord = {
-        ...current,
+      const result = await commitRecordEvent(this.store, current.localRef, {
+        type: 'inline-completed',
         outcomeKind: extracted.outcomeKind,
-        localStatus: 'completed_inline',
-        publication: null,
-        ...(extracted.data !== undefined ? { inlineData: extracted.data } : {}),
-        updatedAt: isoTime(this.nowFn()),
-      }
-      delete completed.error
-      await this.store.write(completed)
-      return { done: true, current: completed }
+        ...(extracted.data !== undefined ? { data: extracted.data } : {}),
+        now: this.nowFn(),
+      })
+      const latest = result.record ?? (await this.store.read(current.localRef)) ?? current
+      return { done: true, current: latest }
     }
-    const pending: TripoTaskRecord = {
-      ...current,
+    const result = await commitRecordEvent(this.store, current.localRef, {
+      type: 'delivery-pending',
       outcomeKind: extracted.outcomeKind,
-      localStatus: 'pending_download',
-      publication: null,
-      updatedAt: isoTime(this.nowFn()),
+      now: this.nowFn(),
+    })
+    const latest = result.record ?? (await this.store.read(current.localRef)) ?? current
+    if (!result.changed || hasStoredDelivery(latest) || latest.localStatus === 'expired') {
+      return { done: true, current: latest }
     }
-    delete pending.error
-    const written = await this.store.write(pending)
-    return { done: false, current: written }
+    return { done: false, current: latest }
   }
 
   private async downloadAndPublishArtifacts(
@@ -251,7 +279,7 @@ export class TripoDownloader implements TripoDownloadPort {
   async requestDownload(localRef: string): Promise<void> {
     let record = await this.store.read(localRef)
     if (!record) return
-    if (record.publication?.state === 'stored' && record.localStatus === 'stored') {
+    if (hasStoredDelivery(record)) {
       return
     }
     let targetOverride: string | undefined

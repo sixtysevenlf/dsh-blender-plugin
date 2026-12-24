@@ -44,11 +44,24 @@ export type TripoRecordEvent =
       now: number
     }
   | { type: 'download-failed'; message: string; reason: string; now: number }
-  | { type: 'expired'; message: string; data?: TripoJson; now: number }
+  | {
+      type: 'expired'
+      message: string
+      data?: TripoJson
+      outcomeKind?: TripoTaskRecord['outcomeKind']
+      now: number
+    }
   | {
       type: 'publication-publishing'
       targetDir: string
       expected: TripoTaskPublicationExpected[]
+      now: number
+    }
+  | {
+      type: 'publication-retarget'
+      fromTargetDir: string
+      targetDir: string
+      expected?: TripoTaskPublicationExpected[]
       now: number
     }
   | { type: 'publication-stored'; targetDir: string; now: number }
@@ -329,6 +342,7 @@ function reduceExpired(
     updatedAt: isoTime(event.now),
   }
   if (event.data !== undefined) next.inlineData = event.data
+  if (event.outcomeKind !== undefined) next.outcomeKind = event.outcomeKind
   return { record: next, changed: true }
 }
 
@@ -337,6 +351,7 @@ function reducePublicationPublishing(
   event: Extract<TripoRecordEvent, { type: 'publication-publishing' }>,
 ): TripoTransitionResult {
   if (hasStoredDelivery(latest) || latest.localStatus === 'expired') return unchanged(latest)
+  if (latest.publication?.state === 'publishing') return unchanged(latest)
   const publication: TripoTaskPublication = {
     state: 'publishing',
     targetDir: event.targetDir,
@@ -351,6 +366,27 @@ function reducePublicationPublishing(
   return { record: next, changed: true }
 }
 
+function reducePublicationRetarget(
+  latest: TripoTaskRecord,
+  event: Extract<TripoRecordEvent, { type: 'publication-retarget' }>,
+): TripoTransitionResult {
+  if (hasStoredDelivery(latest) || latest.localStatus === 'expired') return unchanged(latest)
+  const publication = latest.publication
+  if (!publication || publication.state !== 'publishing') return unchanged(latest)
+  if (publication.targetDir !== event.fromTargetDir) return unchanged(latest)
+  const next: TripoTaskRecord = {
+    ...latest,
+    publication: {
+      state: 'publishing',
+      targetDir: event.targetDir,
+      expected: event.expected ?? publication.expected,
+    },
+    localStatus: 'pending_download',
+    updatedAt: isoTime(event.now),
+  }
+  return { record: next, changed: true }
+}
+
 function reducePublicationStored(
   latest: TripoTaskRecord,
   event: Extract<TripoRecordEvent, { type: 'publication-stored' }>,
@@ -358,7 +394,9 @@ function reducePublicationStored(
   if (latest.localStatus === 'stored' || latest.publication?.state === 'stored') {
     return unchanged(latest)
   }
-  if (latest.localStatus === 'completed_inline') return unchanged(latest)
+  if (latest.localStatus === 'completed_inline' || latest.localStatus === 'expired') {
+    return unchanged(latest)
+  }
   const publication = latest.publication
   if (!publication || publication.state !== 'publishing') return unchanged(latest)
   if (publication.targetDir !== event.targetDir) return unchanged(latest)
@@ -391,6 +429,8 @@ export function reduceTaskRecord(
       return reduceExpired(latest, event)
     case 'publication-publishing':
       return reducePublicationPublishing(latest, event)
+    case 'publication-retarget':
+      return reducePublicationRetarget(latest, event)
     case 'publication-stored':
       return reducePublicationStored(latest, event)
   }
