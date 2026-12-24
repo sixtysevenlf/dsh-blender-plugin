@@ -1,69 +1,99 @@
 {
-  "version": 1,
+  "version": 2,
   "entry": "SKILL.md",
   "cases": [
     {
-      "task": "给光滑的硬壳开孔，保留可调倒角并排查高光夹点",
+      "task": "铝合金音箱开孔后掠射反光出现夹点，外沿剪影没变",
+      "route": "开孔后高光扭曲",
       "read": [
         "hard-surface-and-shading",
         "hard-surface-judgement",
         "hard-surface-live-iteration"
-      ]
+      ],
+      "review": "固定照明，逐级旁路找出首次异常，说明何时局部加密以及如何撤回。"
     },
     {
-      "task": "给软垫保留接触压痕，硬底座另需独立验收",
+      "task": "只有一张斜拍台灯照片，灯罩口沿对上了但侧壁显矮",
+      "route": "照片与灰模对不上",
+      "read": [
+        "projection-and-scale",
+        "registration",
+        "reference-reconstruction"
+      ],
+      "review": "分别换机位和截面做对照，留独立点，拒绝跨深度换算绝对尺寸。"
+    },
+    {
+      "task": "陶壶弯嘴与壶身接合处出现波纹，通道疑似封死",
+      "route": "曲面接缝或开口",
+      "read": [
+        "surface-sections",
+        "contact-and-support"
+      ],
+      "review": "区分共享边、切向和曲率，复装后另验贯通。"
+    },
+    {
+      "task": "软垫与硬底座组合，只做一张展示图",
+      "route": "软硬混合或需要形变",
       "read": [
         "organic-soft-procedural",
         "hard-surface-and-shading",
         "topology-intent-and-exceptions"
-      ]
+      ],
+      "review": "按区域分配目标，不因静态压痕强加模拟，说明哪些边界是设计意图。"
     },
     {
-      "task": "改变格栅实例数量并核对求值边界",
+      "task": "可调书架改层数，另一组实例的宽度必须保持",
+      "route": "数量或间距可调",
       "read": [
-        "organic-soft-procedural",
         "procedural-geometry-nodes",
-        "hard-surface-live-iteration"
-      ]
+        "procedural-gn-iteration"
+      ],
+      "review": "区分共享图和实例输入，试边界值，核实栈尾输出、已有实例及回退。"
     },
     {
-      "task": "主壳返工后重开受影响的安装面检查",
+      "task": "外壳改过一次，谁重新核对安装面和交付版本",
+      "route": "建卡或返工",
       "read": [
         "task-init-and-review",
-        "modeling-task-hygiene",
-        "contact-and-support"
-      ]
+        "modeling-task-hygiene"
+      ],
+      "review": "追踪依赖、职责和旧证据，区分资源变化与验收改版。"
     },
     {
-      "task": "用照片还原有暗色开口的薄壁物件",
-      "read": [
-        "reference-reconstruction",
-        "primary-form",
-        "surface-openings"
-      ]
-    },
-    {
-      "task": "检查倾斜底座和同一对零件上的多处接头",
+      "task": "带脚轮的柜体只有一个脚轮碰到斜地板",
+      "route": "接触和运动间隙",
       "read": [
         "contact-and-support",
-        "assembly-inspection",
+        "mixed-assembly"
+      ],
+      "review": "分别检查每个支点的有限落座、装配与运动区间，不能只看最小距离。"
+    },
+    {
+      "task": "可打印外壳与展示布片都报告开放边界",
+      "route": "旧工程或交付复核",
+      "read": [
+        "topology-intent-and-exceptions",
         "independent-review"
-      ]
+      ],
+      "review": "保留原始发现并分开判断。未覆盖、高风险及待确认例外均不能自动通过。"
     },
     {
-      "task": "用三视图对照指定车型并检查轮内虚接",
+      "task": "按照片搭可转动车轮的汽车外形，座椅只要静态软包",
+      "route": "接触和运动间隙",
       "read": [
-        "multiview-calibration",
-        "vehicle-body",
-        "vehicle-interfaces"
-      ]
+        "contact-and-support",
+        "mixed-assembly"
+      ],
+      "review": "由通用截面、同轴、软垫与运动检查组合，不依赖车型接口。"
     },
     {
-      "task": "复核静态建筑构图与多帧画面边界",
+      "task": "只给出电风扇网罩总宽和最小净空，改变栅条数",
+      "route": "数量或间距可调",
       "read": [
-        "scene-photography",
-        "render-framing"
-      ]
+        "procedural-geometry-nodes",
+        "procedural-gn-iteration"
+      ],
+      "review": "给出一个合法边界和越界反例，确认换数量不会突破硬约束。"
     }
   ]
 }
