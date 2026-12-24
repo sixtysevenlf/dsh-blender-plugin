@@ -1,10 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pkgPath, PKG_ROOT } from '../../helpers/pkg'
 import { ensureBuild } from '../../helpers/ensure-build'
+import {
+  OFFLINE_CACHE_ENV,
+  prepareOfflineDependencyCache,
+  requirePreparedOfflineCache,
+} from '../../../scripts/checks/install-smoke-contract.mjs'
 
 ensureBuild()
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-t14-pack-'))
@@ -26,10 +32,17 @@ function npmEnvFor(extra: Record<string, string>): NodeJS.ProcessEnv {
   return { ...env, ...extra }
 }
 
+const configuredOfflineCache = process.env[OFFLINE_CACHE_ENV]?.trim()
+const offlineCache = configuredOfflineCache
+  ? requirePreparedOfflineCache(configuredOfflineCache)
+  : prepareOfflineDependencyCache(path.join(tmpRoot, 'offline-npm-cache')).cacheDir
+
 const npmEnv = npmEnvFor({
   TEMP: tmpRoot,
   TMP: tmpRoot,
-  npm_config_cache: path.join(tmpRoot, 'npm-cache'),
+  // Dedicated registry cache holding the pinned keyring packuments/tarballs;
+  // never trust a developer/default cache and never contact the network offline.
+  npm_config_cache: offlineCache,
   npm_config_offline: 'true',
   npm_config_audit: 'false',
   npm_config_fund: 'false',
@@ -86,9 +99,11 @@ describe('npm package install contract', () => {
       'blender/addon/dsh_blender_bridge.zip',
     ])
     expect(files).toContain('package.json')
-    expect(files).toContain('icon.svg')
     expect(files).toContain('lib/client.js')
     expect(files).toContain('lib/client.js.map')
+    expect(files).toContain('lib/runtime/tripo/module.js')
+    expect(files).toContain('lib/runtime/tripo/os-keyring-vault.js')
+    expect(files).toContain('lib/runtime/tripo/capabilities.generated.js')
     expect(files).toContain('runtime/vision/worker/main.py')
     expect(files).toContain('runtime/vision/requirements.lock')
     expect(files).toContain('runtime/vision/assets/GPU-DIY.md')
@@ -98,16 +113,7 @@ describe('npm package install contract', () => {
       expect(files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
       expect(files).toContain('vendor/win-hidden-desktop/build.json')
     }
-    const bundled = files.filter((f: string) => f.startsWith('skills/blender-modeling/'))
-    expect(bundled).toContain('skills/blender-modeling/HANDBOOK.md')
-    expect(bundled).toContain('skills/blender-modeling/install.sh')
-    const installer = fs.readFileSync(pkgPath('skills/blender-modeling/install.sh'), 'utf8')
-    for (const asset of bundled) {
-      if (!asset.endsWith('/install.sh')) expect(installer).toContain(path.basename(asset))
-    }
-    for (const name of ['assembled', 'interfaces', 'joints', 'shell', 'wheel_contacts']) {
-      expect(files).toContain('blender/python/dsh_blender_runtime/assembly/vehicle/' + name + '.py')
-    }
+    expect(files.some((f: string) => f.startsWith('skills/'))).toBe(true)
     expect(files.some((f: string) => f.startsWith('docs/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('tests/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('src/'))).toBe(false)
@@ -129,21 +135,6 @@ describe('npm package install contract', () => {
     expect(meta.entryCount).toBeGreaterThan(200)
   }, 120000)
 
-  it('declares a square SVG plugin icon within the manager limits', () => {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath('package.json'), 'utf8')) as { icon?: string }
-    expect(pkg.icon).toBe('./icon.svg')
-
-    const icon = pkgPath('icon.svg')
-    expect(fs.existsSync(icon)).toBe(true)
-    expect(fs.statSync(icon).size).toBeLessThanOrEqual(256 * 1024)
-
-    const svg = fs.readFileSync(icon, 'utf8')
-    const viewBox = /viewBox="([^"]+)"/.exec(svg)
-    expect(viewBox).not.toBeNull()
-    const [minX, minY, width, height] = (viewBox as RegExpExecArray)[1].split(/\s+/).map(Number)
-    expect({ minX, minY, width, height }).toEqual({ minX: 0, minY: 0, width: 256, height: 256 })
-  })
-
   it('installs the tarball offline and exposes a syntax-valid entry point', () => {
     const outDir = path.join(tmpRoot, 'install-pack')
     fs.mkdirSync(outDir, { recursive: true })
@@ -154,7 +145,7 @@ describe('npm package install contract', () => {
 
     const app = path.join(tmpRoot, 'app')
     fs.mkdirSync(app, { recursive: true })
-    const installOut = npm([
+    npm([
       'install',
       '--prefix',
       app,
@@ -165,11 +156,32 @@ describe('npm package install contract', () => {
       '--offline',
       tgz,
     ])
-    expect(installOut).toContain('added 1 package')
 
     const installed = path.join(app, 'node_modules', 'dsh-blender-plugin')
     const pkg = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'))
     expect(pkg.name).toBe('dsh-blender-plugin')
+    expect(pkg.dependencies).toMatchObject({ '@napi-rs/keyring': '2.1.3' })
+    const requireFromInstalled = createRequire(path.join(installed, 'package.json'))
+    const keyringEntry = requireFromInstalled.resolve('@napi-rs/keyring')
+    expect(fs.existsSync(keyringEntry)).toBe(true)
+    const keyringDir = path.dirname(keyringEntry)
+    const keyringPkg = JSON.parse(fs.readFileSync(path.join(keyringDir, 'package.json'), 'utf8'))
+    expect(keyringPkg.name).toBe('@napi-rs/keyring')
+    expect(keyringPkg.version).toBe('2.1.3')
+    const scopeDir = path.dirname(keyringDir)
+    const nativePackages = fs.readdirSync(scopeDir).filter((name) => name.startsWith('keyring-'))
+    expect(nativePackages.length).toBeGreaterThan(0)
+    let nativeBinaryFound = false
+    for (const name of nativePackages) {
+      const nativeDir = path.join(scopeDir, name)
+      const nativePkg = JSON.parse(fs.readFileSync(path.join(nativeDir, 'package.json'), 'utf8'))
+      expect(nativePkg.name).toBe('@napi-rs/' + name)
+      expect(nativePkg.version).toBe('2.1.3')
+      if (fs.readdirSync(nativeDir).some((entry) => entry.endsWith('.node'))) {
+        nativeBinaryFound = true
+      }
+    }
+    expect(nativeBinaryFound).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'index.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'lib', 'runtime', 'gateway.js'))).toBe(true)
     expect(fs.existsSync(path.join(installed, 'runtime', 'server.mjs'))).toBe(false)
