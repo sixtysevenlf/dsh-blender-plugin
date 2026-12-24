@@ -389,7 +389,7 @@ async function finalizeSubmittedTask(
     pollWindowStartedAt: successMs,
     updatedAt: isoTime(successMs),
   }
-  let saved: TripoTaskRecord | null = null
+  let saved: TripoTaskRecord | null
   try {
     saved = await deps.store.transact(record.localRef, (latest) => {
       if (!latest) throw new Error('Task record is missing while recording submission')
