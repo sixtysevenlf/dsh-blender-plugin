@@ -35,6 +35,8 @@ export const PYTHON_ROOTS = [
   'blender/addon/dsh_blender_bridge',
   'scripts',
   'docs/examples',
+  // Bundled Blender probes are executable assets, shipped with the modeling skill.
+  'skills/blender-modeling/references',
 ]
 export const PYRIGHT_CONFIGS = ['pyrightconfig.python.json', 'pyrightconfig.extension.json']
 const PYRIGHT_CONFIG = PYRIGHT_CONFIGS[0]
