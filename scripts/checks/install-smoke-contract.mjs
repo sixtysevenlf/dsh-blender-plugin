@@ -8,21 +8,16 @@
  * tarball/installed package. `selfTest` pins the failure cases so a missing
  * asset, wrong version, or undeclared file cannot silently pass.
  */
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-
-const CACHE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export const REQUIRED_FILES = [
   'lib/index.js',
   'lib/client.js',
   'lib/runtime/gateway.js',
   'lib/runtime/catalog/index.js',
-  'lib/runtime/tripo/module.js',
-  'lib/runtime/tripo/os-keyring-vault.js',
   'blender/addon/dsh_blender_bridge.zip',
   'blender/addon/README.md',
   'blender/addon/LICENSE',
@@ -33,140 +28,13 @@ export const REQUIRED_FILES = [
   'vendor/win-hidden-desktop/build.json',
 ]
 
-// Only the explicitly approved production native dependency may ship.
-export const ALLOWED_RUNTIME_DEPENDENCIES = ['@napi-rs/keyring']
-
-export const REQUIRED_RUNTIME_DEPENDENCIES = {
-  '@napi-rs/keyring': '2.1.3',
-}
-
-export const OFFLINE_CACHE_ENV = 'TRIPO_OFFLINE_NPM_CACHE'
-
-const KEYRING_PACKAGE = '@napi-rs/keyring'
-const KEYRING_VERSION = REQUIRED_RUNTIME_DEPENDENCIES[KEYRING_PACKAGE]
-const KEYRING_FIXED_PLATFORM_PACKAGES = {
-  'win32-x64': '@napi-rs/keyring-win32-x64-msvc',
-  'win32-arm64': '@napi-rs/keyring-win32-arm64-msvc',
-  'win32-ia32': '@napi-rs/keyring-win32-ia32-msvc',
-  'darwin-x64': '@napi-rs/keyring-darwin-x64',
-  'darwin-arm64': '@napi-rs/keyring-darwin-arm64',
-  'freebsd-x64': '@napi-rs/keyring-freebsd-x64',
-}
-
-function cleanNpmEnvironment() {
-  const env = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    const lower = key.toLowerCase()
-    if (lower.startsWith('npm_config_') || lower.startsWith('npm_lifecycle_')) continue
-    env[key] = value
-  }
-  return env
-}
-
-function detectNodeLibc() {
-  if (process.platform !== 'linux') return 'gnu'
-  try {
-    const header = process.report && process.report.getReport && process.report.getReport().header
-    return header && header.glibcVersionRuntime ? 'gnu' : 'musl'
-  } catch {
-    return 'musl'
-  }
-}
-
-export function keyringNativePackage(options = {}) {
-  const platform = options.platform || process.platform
-  const arch = options.arch || process.arch
-  const libc = String(options.libc || detectNodeLibc()).toLowerCase()
-  if (platform === 'linux') {
-    const suffix = libc.includes('musl') ? 'musl' : 'gnu'
-    if (arch === 'x64') return '@napi-rs/keyring-linux-x64-' + suffix
-    if (arch === 'arm64') return '@napi-rs/keyring-linux-arm64-' + suffix
-    if (arch === 'arm') return '@napi-rs/keyring-linux-arm-gnueabihf'
-    if (arch === 'riscv64') return '@napi-rs/keyring-linux-riscv64-gnu'
-  }
-  const fixed = KEYRING_FIXED_PLATFORM_PACKAGES[platform + '-' + arch]
-  if (!fixed) {
-    throw new Error(
-      'unsupported @napi-rs/keyring native platform: ' +
-        platform +
-        '/' +
-        arch +
-        ' (libc=' +
-        libc +
-        ')',
-    )
-  }
-  return fixed
-}
-
-export function offlineDependencySpecs(options = {}) {
-  const nativePackage = keyringNativePackage(options)
-  return {
-    packages: [KEYRING_PACKAGE, nativePackage],
-    specs: [KEYRING_PACKAGE + '@' + KEYRING_VERSION, nativePackage + '@' + KEYRING_VERSION],
-  }
-}
-
-export function requirePreparedOfflineCache(cacheDir) {
-  if (typeof cacheDir !== 'string' || cacheDir.trim().length === 0) {
-    throw new Error('prepared offline npm cache path is required')
-  }
-  const resolved = path.resolve(cacheDir.trim())
-  let stat
-  try {
-    stat = fs.statSync(resolved)
-  } catch {
-    throw new Error('prepared offline npm cache is missing at ' + resolved)
-  }
-  if (!stat.isDirectory()) {
-    throw new Error('prepared offline npm cache is not a directory: ' + resolved)
-  }
-  if (fs.readdirSync(resolved).length === 0) {
-    throw new Error('prepared offline npm cache is empty: ' + resolved)
-  }
-  return resolved
-}
-
-export function prepareOfflineDependencyCache(cacheDir, options = {}) {
-  if (typeof cacheDir !== 'string' || cacheDir.trim().length === 0) {
-    throw new Error('offline npm cache directory is required')
-  }
-  const resolved = path.resolve(cacheDir.trim())
-  if (resolved === path.parse(resolved).root) {
-    throw new Error('refusing to use the filesystem root as an offline npm cache')
-  }
-  const selection = offlineDependencySpecs(options)
-  fs.rmSync(resolved, { recursive: true, force: true })
-  fs.mkdirSync(resolved, { recursive: true })
-  const result = spawnSync(
-    'npm',
-    ['cache', 'add', ...selection.specs, '--cache', resolved, '--no-audit', '--no-fund'],
-    {
-      cwd: CACHE_ROOT,
-      env: cleanNpmEnvironment(),
-      encoding: 'utf8',
-      shell: true,
-      timeout: 180000,
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  )
-  if (result.status !== 0) {
-    const detail = result.error
-      ? String(result.error.message || result.error)
-      : String(result.stderr || result.stdout || '').slice(-1200)
-    throw new Error('npm cache add failed (' + result.status + '): ' + detail)
-  }
-  const prepared = requirePreparedOfflineCache(resolved)
-  return { cacheDir: prepared, packages: selection.packages, specs: selection.specs }
-}
+export const ALLOWED_RUNTIME_DEPENDENCIES = []
 
 export const FIX_HINTS = {
   'lib/index.js': 'run npm run build',
   'lib/client.js': 'run npm run build',
   'lib/runtime/gateway.js': 'run npm run build',
   'lib/runtime/catalog/index.js': 'run npm run build',
-  'lib/runtime/tripo/module.js': 'run npm run build',
-  'lib/runtime/tripo/os-keyring-vault.js': 'run npm run build',
   'blender/addon/dsh_blender_bridge.zip': 'run npm run build:extension',
   'blender/addon/README.md': 'restore the committed addon docs',
   'blender/addon/LICENSE': 'restore the committed addon docs',
@@ -350,30 +218,10 @@ export function checkPackFiles(files, pkg) {
   if (list.some((file) => file.startsWith('runtime/') && /\.(?:ts|mts)$/.test(file))) {
     errors.push('tarball ships runtime TypeScript')
   }
-  const runtimeDependencies = (pkg && pkg.dependencies) || {}
-  const dependencies = Object.keys(runtimeDependencies)
+  const dependencies = Object.keys((pkg && pkg.dependencies) || {})
   for (const dependency of dependencies) {
     if (!ALLOWED_RUNTIME_DEPENDENCIES.includes(dependency)) {
       errors.push('tarball adds runtime dependency: ' + dependency)
-    }
-  }
-  for (const [dependency, expectedVersion] of Object.entries(REQUIRED_RUNTIME_DEPENDENCIES)) {
-    if (!Object.prototype.hasOwnProperty.call(runtimeDependencies, dependency)) {
-      errors.push(
-        'tarball missing required runtime dependency: ' + dependency + '@' + expectedVersion,
-      )
-      continue
-    }
-    if (runtimeDependencies[dependency] !== expectedVersion) {
-      errors.push(
-        'tarball runtime dependency ' +
-          dependency +
-          ' must be pinned to ' +
-          expectedVersion +
-          ' (found ' +
-          String(runtimeDependencies[dependency]) +
-          ')',
-      )
     }
   }
   return { ok: errors.length === 0, errors }
@@ -399,7 +247,6 @@ export function selfTest() {
       '!lib/surfaces/web/**',
       '!lib/client.next.js',
     ],
-    dependencies: { '@napi-rs/keyring': '2.1.3' },
   }
   const valid = [
     'package.json',
@@ -407,8 +254,6 @@ export function selfTest() {
     'lib/client.js',
     'lib/runtime/gateway.js',
     'lib/runtime/catalog/index.js',
-    'lib/runtime/tripo/module.js',
-    'lib/runtime/tripo/os-keyring-vault.js',
     'blender/addon/dsh_blender_bridge.zip',
     'blender/addon/README.md',
     'blender/addon/LICENSE',
@@ -434,48 +279,8 @@ export function selfTest() {
     false,
   )
   expectCase('excluded client.next', checkPackFiles([...valid, 'lib/client.next.js'], pkg), false)
-  expectCase(
-    'missing required runtime dependency',
-    checkPackFiles(valid, { ...pkg, dependencies: {} }),
-    false,
-  )
-  expectCase(
-    'wrong runtime dependency pin',
-    checkPackFiles(valid, { ...pkg, dependencies: { '@napi-rs/keyring': '2.1.2' } }),
-    false,
-  )
-  expectCase(
-    'unapproved runtime dependency',
-    checkPackFiles(valid, {
-      ...pkg,
-      dependencies: { '@napi-rs/keyring': '2.1.3', 'unapproved-runtime': '1.0.0' },
-    }),
-    false,
-  )
   expectCase('wrong version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.1'), false)
   expectCase('matching version', checkVersion('3.1.0-alpha.2', '3.1.0-alpha.2'), true)
-  const linuxGnu = offlineDependencySpecs({ platform: 'linux', arch: 'x64', libc: 'glibc' })
-  if (
-    linuxGnu.specs[0] !== '@napi-rs/keyring@2.1.3' ||
-    linuxGnu.specs[1] !== '@napi-rs/keyring-linux-x64-gnu@2.1.3'
-  ) {
-    failures.push('linux gnu platform cache specs mismatch: ' + linuxGnu.specs.join(', '))
-  }
-  const linuxMusl = offlineDependencySpecs({ platform: 'linux', arch: 'arm64', libc: 'musl' })
-  if (linuxMusl.specs[1] !== '@napi-rs/keyring-linux-arm64-musl@2.1.3') {
-    failures.push('linux musl platform cache specs mismatch: ' + linuxMusl.specs.join(', '))
-  }
-  const windows = offlineDependencySpecs({ platform: 'win32', arch: 'x64' })
-  if (windows.specs[1] !== '@napi-rs/keyring-win32-x64-msvc@2.1.3') {
-    failures.push('windows platform cache specs mismatch: ' + windows.specs.join(', '))
-  }
-  let unsupportedThrew = false
-  try {
-    keyringNativePackage({ platform: 'aix', arch: 'ppc64' })
-  } catch {
-    unsupportedThrew = true
-  }
-  if (!unsupportedThrew) failures.push('unsupported platform should fail')
   return { ok: failures.length === 0, errors: failures }
 }
 

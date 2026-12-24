@@ -154,45 +154,6 @@ queued job, and never calls `jobStart`. The synchronous `/headless` facade calls
 quoted `args` tokenization, `env`/`expect`/`shots` parsing and the `gpu`/`hard_exit`/`run_id` semantics. Render jobs
 use their separate declarative executor; they do not enter this headless core.
 
-### Tripo host module (BYOK)
-
-The Gateway owns one host-only Tripo module (`runtime/tripo/`, assembled in
-`runtime/gateway/build.ts` and started/disposed by `runtime/app.ts`). It adds no model tool, addon
-command, HTTP route, or prompt/model library; its public surface is `runtime/tripo/index.ts`
-(factory, stable error codes, DTO types) and the injected `TripoModule` instance on the engine deps
-and `App`. The generated manifest (`runtime/tripo/capabilities.generated.ts`, source
-`contracts/source/tripo.json`) pins 30 OpenAPI operations, 20 capabilities, 28 models, and the
-`docsAsOf=2026-12-23` snapshot. Credentials come from env (`TRIPO_API_KEY` + `TRIPO_REGION`, read-only
-and active-first) or an OS keyring entry per profile (`@napi-rs/keyring`); there is no plaintext
-fallback and `cn` is schema-accepted but not live-verified. Requests use explicit `safe-read`,
-`token-upload`, and `billable-submit` classes; only explicit unaccepted 429 submissions retry,
-network/timeout/5xx billable submissions become `tripo_submission_uncertain`. Task records are per-localRef JSON files updated only through short
-serialized transactions (`runtime/tripo/store.ts`, `runtime/tripo/store-transaction.ts`): a writer
-reads the latest committed record, applies a pure synchronous reducer from
-`runtime/tripo/record-transitions.ts`, and writes the result; file and network I/O stay outside the
-mutator. Explicit task refresh, wait refresh, background batch polls, and downloader reads reserve a
-strictly monotonic per-record observation sequence in a transaction before the network call
-(`observationIssued`/`observationAccepted`, internal and omitted from public DTOs); only a strictly
-newer accepted sequence may merge remote fields (sticky terminal remote status, non-regressing
-progress), and stale or duplicate responses return the latest record without clearing local errors
-or triggering downloads. Submitting creates a new record from `null` in a transaction and rejects an
-existing key instead of overwriting it; submit results and recovery merge only their own fields onto
-the latest record and never replace an existing task's `remoteTaskId`/`externalTaskIdLabel`
-identity. Inline data, delivery pending, download failure/expiry, and two-phase publication
-(`publishing`/retarget/`stored`) also commit through transactions with field ownership. `stored` and
-`completed_inline` are monotonic local delivery terminal states: exactly one result (files with
-verified count/SHA-256, or inline data) is preserved, and late observations, failures, or recovery
-cannot downgrade it or clear publication. This contract covers normal records written by the fixed
-version and legacy records with missing internal fields; it does not repair or claim already
-corrupted historical records, and upgrades never delete or auto-claim leftover directories from the
-old race bug. Task artifacts are downloaded/verified in staging and published by two-phase rename
-with crash-recovery write-back. The App-owned reconciler is single-owner per Gateway process; the
-store transactions serialize writers within that owner and do not provide multi-process or
-cross-host concurrent write coordination. The App start/dispose lifecycle guarantees publishing
-recovery before credentials/tasks, stop after dispose, and idempotent timers. Mask sessions add
-streaming SSE parsing and final-mask publication under the same module; D2 timeouts/retry defaults
-and DTO/error details are in `docs/配置参考.md` §13.
-
 ### GUI sessions and presence
 
 The Gateway keeps an in-memory session per attached GUI Blender instance: owner, caller agents,
