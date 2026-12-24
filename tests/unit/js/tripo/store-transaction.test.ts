@@ -64,9 +64,9 @@ describe('Tripo task store transactions', () => {
       ...latest!,
       progress: 50,
     }))
-    let secondBase: TripoTaskRecord | null = null
+    const secondBaseline: { record: TripoTaskRecord | null } = { record: null }
     const second = store.transact(LOCAL_REF, (latest) => {
-      secondBase = latest
+      secondBaseline.record = latest
       return {
         ...latest!,
         localStatus: 'stored',
@@ -78,7 +78,7 @@ describe('Tripo task store transactions', () => {
       }
     })
     await Promise.all([first, second])
-    expect(secondBase?.progress).toBe(50)
+    expect(secondBaseline.record?.progress).toBe(50)
     const final = await store.read(LOCAL_REF)
     expect(final?.progress).toBe(50)
     expect(final?.localStatus).toBe('stored')

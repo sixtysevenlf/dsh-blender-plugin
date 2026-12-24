@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTripoModule } from '../../../../runtime/tripo/index.js'
 import type {
   TripoModuleOptions,
-  TripoModuleRequestClient,
   TripoModuleTransportFactory,
 } from '../../../../runtime/tripo/index.js'
 import type {
@@ -402,11 +401,11 @@ describe('Tripo single-task refresh observation tickets', () => {
     expect(requests).toHaveLength(1)
     requests[0].resolve({ task_id: REMOTE_ID, status: 'running', progress: 20 })
     await flushAsync()
-    let waited: TripoTaskView | null = null
+    const waiterResult: { view: TripoTaskView | null } = { view: null }
     let waitResolved = false
     void waiting.then((view) => {
       waitResolved = true
-      waited = view
+      waiterResult.view = view
     })
     await flushAsync()
     expect(waitResolved).toBe(false)
@@ -434,7 +433,7 @@ describe('Tripo single-task refresh observation tickets', () => {
     await clock.advance(4900)
     await flushAsync()
     expect(waitResolved).toBe(true)
-    expect(waited?.progress).toBe(20)
+    expect(waiterResult.view?.progress).toBe(20)
     await harness.module.dispose()
   })
 
