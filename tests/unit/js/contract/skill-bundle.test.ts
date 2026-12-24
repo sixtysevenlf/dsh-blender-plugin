@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import * as plugin from '../../../../src/index'
 import { pkgPath } from '../../../helpers/pkg'
@@ -42,15 +43,16 @@ describe('bundled skill asset tree', () => {
       'methods/procedural-geometry-nodes.md',
       'recipes/task-init-and-review.md',
       'recipes/hard-surface-live-iteration.md',
-      'shape-check.mjs',
-      'clay_edges.py',
-      'contact_lines.py',
-      'shape_bands.py',
-      'side_profile.py',
-      'object_fit.py',
-      'plane_seat.py',
-      'joint_gaps.py',
-      'saddle_joint.py',
+      'foundation/projection-and-scale.md',
+      'methods/contact-and-support.md',
+      'methods/surface-sections.md',
+      'methods/registration.md',
+      'methods/modeling-task-hygiene.md',
+      'recipes/reference-reconstruction.md',
+      'recipes/procedural-gn-iteration.md',
+      'recipes/mixed-assembly.md',
+      'recipes/independent-review.md',
+      '曲面算法.md',
       'modeling-overview.md',
       'multiview-calibration.md',
       '参考图通用还原SOP.md',
@@ -71,6 +73,40 @@ describe('bundled skill asset tree', () => {
     }
     walk(SKILL_DIR)
     expect(bad).toEqual([])
+  })
+
+  it('ships only readable knowledge in references and no experimental execution path', () => {
+    const dir = path.join(SKILL_DIR, 'references')
+    const files = fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+    expect(files.filter((f) => !f.name.endsWith('.md')).map((f) => f.name)).toEqual([])
+    for (const f of files) {
+      const body = fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')
+      expect(body, f.name).not.toMatch(
+        /\bR54\b|assembly\.vehicle|vehicle_\w+|\brunpy\b|dsh_blender_runtime|Blender 5\.2/i,
+      )
+    }
+  })
+
+  it('checks the actual reading routes and rejects malformed or stale knowledge', () => {
+    const result = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [pkgPath('scripts', 'check-modeling-knowledge.mjs'), '--json', '--self-test'],
+        { encoding: 'utf8' },
+      ),
+    )
+    const fixture = JSON.parse(
+      fs.readFileSync(pkgPath('tests', 'fixtures', 'modeling', 'knowledge-router.json'), 'utf8'),
+    )
+    expect(result.cases).toBe(fixture.cases.length)
+    expect(result.cases).toBeGreaterThanOrEqual(8)
+    expect(result.negative).toBeGreaterThanOrEqual(14)
+    expect(result.checkedPaths).toBeGreaterThanOrEqual(result.cases)
+    expect(result.modules.map((m: { id: string }) => m.id).sort()).toEqual(
+      [...new Set(fixture.cases.flatMap((c: { read: string[] }) => c.read))].sort(),
+    )
   })
 
   it('packs skills and keeps the package metadata', () => {
