@@ -320,3 +320,19 @@
 #### Scenario: queryTasks 校验成员后去重再应用数量限制
 - **WHEN** 调用方传入重复的官方格式 task_id，例如 101 项均为同一 UUID，或传入超过 100 个唯一 ID、空数组、非数组或一个非法元素
 - **THEN** 每个元素先校验格式并按首次出现顺序去重，再要求唯一数量 1–100；101 个同 UUID 去重为 1 个并只发送一次去重后的只读请求；超过 100 个唯一项、空/非数组/非法成员均在零 HTTP 返回 `tripo_invalid_request`
+
+### Requirement: 第四轮独立复核的最终产物失败恢复、畸形结算响应与已准入读取边界
+
+模块必须（MUST）让已确认但未完成的最终 mask 发布可在原会话内恢复且不重发计费/结束 POST，把无法解析的 finish 成功响应列为待对账写入，并使 dispose 对已准入直接只读请求的边界可观察且诚实。
+
+#### Scenario: limit_reached 的最终 mask 发布失败后只重试本地交付
+- **WHEN** `send` 收到可解析的 `limit_reached`、`taskStatus=success` 且包含最终 `maskUrl`，模块已先标记会话 closed，但随后最终 mask 的 fetch、暂存、哈希或原子发布失败
+- **THEN** 首次调用不返回伪 artifact，而返回可重试 `tripo_download_failed` 并保留进程内 pending 最终结果；随后同一会话显式调用 `send` 或 `finish` 只重试本地发布，messages/finish/open/GET 等网络 POST/GET 计数均不增加、不消费新 content、不创建新轮次；成功后 `send` 返回原 `limit_reached` 终端字段与真实本地 artifact，`finish` 返回对应 `TripoMaskFinishView` 与 artifact；成功后清 pending，再调用为 closed 的 `tripo_invalid_request` 零 HTTP。重试下载再失败继续保留 pending 且仍为可重试错误；重试在途的重叠调用返回 `tripo_session_busy` 零额外下载或 POST；cancelled 分支不产生 pending/文件；pending 与签名 URL 不持久化
+
+#### Scenario: finish 的成功响应无法解析或身份不符也进入待对账
+- **WHEN** finish 的 POST 已获正常 HTTP 响应，但成功体缺少/错误编码必需字段，或返回的 session_id 与请求不符
+- **THEN** 保留发送前基线，将 session 标为 uncertain 并返回 `tripo_session_uncertain`（不自动重试），不得作为普通可重试 upstream 错误允许再次 POST；之后 send/finish（有效版本、null 或缺省）全部本地返回 `tripo_session_uncertain` 且 HTTP=0，直到只读 get 证明相对该基线有真实进展/终态；明确 HTTP 拒绝及可解析 confirmed success/cancel 仍按各自既有规则处理
+
+#### Scenario: dispose 前已准入的直接只读请求可自然结算，新调用仍全部拒绝
+- **WHEN** 调用方在 dispose 前已发起 account.balance/account.usage 等直接只读请求且响应尚未到达，随后（包括并发或重复）调用 dispose
+- **THEN** dispose 从入口不可逆并立即拒绝此后新调用，已准入的只读请求不被强制取消也不阻塞 dispose，仍受其 signal/timeout 约束可在之后成功或结构化失败；晚到结果不触发新 timer、持久写入或新的模块调用。开启该读取之后再次发起任何被拒工作或连接的本地写调用仍 zero HTTP/写，沿用 `tripo_invalid_configuration(retryable:false)`
