@@ -21,7 +21,11 @@ describe('bundled skill asset tree', () => {
   it('ships SKILL.md with a valid frontmatter', () => {
     const raw = fs.readFileSync(SKILL_FILE, 'utf8')
     expect(raw.startsWith('---\n') || raw.startsWith('---\r\n')).toBe(true)
-    expect(raw.length).toBeGreaterThan(50 * 1024)
+    expect(Buffer.byteLength(raw, 'utf8')).toBeLessThan(8 * 1024)
+    expect(raw).toContain('references/foundation/hard-surface-and-shading.md')
+    expect(raw).toContain('references/methods/hard-surface-judgement.md')
+    expect(raw).toContain('references/recipes/task-init-and-review.md')
+    expect(raw).not.toContain('## 3. 工具选择矩阵')
     const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
     expect(match).not.toBeNull()
     expect(raw).toContain('name: blender-modeling')
@@ -30,6 +34,23 @@ describe('bundled skill asset tree', () => {
 
   it('ships references, LICENSE, NOTICE and README without temp files', () => {
     for (const file of [
+      'foundation/README.md',
+      'foundation/hard-surface-and-shading.md',
+      'foundation/organic-soft-procedural.md',
+      'methods/hard-surface-judgement.md',
+      'methods/topology-intent-and-exceptions.md',
+      'methods/procedural-geometry-nodes.md',
+      'recipes/task-init-and-review.md',
+      'recipes/hard-surface-live-iteration.md',
+      'shape-check.mjs',
+      'clay_edges.py',
+      'contact_lines.py',
+      'shape_bands.py',
+      'side_profile.py',
+      'object_fit.py',
+      'plane_seat.py',
+      'joint_gaps.py',
+      'saddle_joint.py',
       'modeling-overview.md',
       'multiview-calibration.md',
       '参考图通用还原SOP.md',
@@ -91,7 +112,19 @@ describe('bundled skill provider', () => {
     const def = await provider.get(candidate, {})
     expect(def.name).toBe(candidate.name)
     expect(def.content.startsWith('---\n')).toBe(false)
-    expect(def.content.length).toBeGreaterThan(50 * 1024)
+    expect(def.content).toContain('任务树')
+    expect(def.content).toContain('blender_see')
+    expect(def.content).not.toContain('## 附录 A.')
+    const leaf = path.join(
+      candidate.resourceBase.path,
+      'references',
+      'methods',
+      'hard-surface-judgement.md',
+    )
+    const method = fs.readFileSync(leaf, 'utf8')
+    expect(method).toMatch(/^kind: method$/m)
+    expect(method).toContain('布尔')
+    expect(def.content).not.toContain(method)
     expect(def.content).toBe(stripFrontmatter(fs.readFileSync(SKILL_FILE, 'utf8')))
     const withSignalGet = provider.get(candidate, { signal: new AbortController().signal })
     expect(typeof withSignalGet.then).toBe('function')
