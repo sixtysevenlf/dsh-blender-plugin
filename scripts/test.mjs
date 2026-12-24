@@ -44,7 +44,7 @@ function pythonFile(value, root) {
   }
   const base = path.join(fs.realpathSync(root), 'tests')
   const file = path.resolve(root, value)
-  for (const target of [file, fs.realpathSync(file)]) {
+  const checkInside = (target) => {
     const relative = path.relative(base, target)
     if (
       path.isAbsolute(relative) ||
@@ -55,6 +55,8 @@ function pythonFile(value, root) {
       throw new Error('Python selection must stay under tests/')
     }
   }
+  checkInside(file)
+  checkInside(fs.realpathSync(file))
   if (!fs.statSync(file).isFile()) throw new Error('expected a regular .py file')
   return path.relative(root, file).split(path.sep).join('/')
 }
@@ -199,7 +201,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (mode === 'all') {
     runBudget()
     runJs(mode, filters)
-    runPython(mode, mode === 'python' ? filters : [])
+    runPython(mode, [])
     runPythonStatic()
   } else if (mode === 'js' || mode === 'unit' || mode === 'integration' || mode === 'contract') {
     runBudget()
