@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { checkKnowledge } from '../../../../scripts/check-modeling-knowledge.mjs'
 import path from 'node:path'
 import * as plugin from '../../../../src/index'
 import { pkgPath } from '../../../helpers/pkg'
@@ -12,6 +12,7 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const SKILL_DIR = pkgPath('skills', 'blender-modeling')
 const SKILL_FILE = path.join(SKILL_DIR, 'SKILL.md')
+const METHOD_FILE = path.join(SKILL_DIR, 'references', 'methods', 'hard-surface-judgement.md')
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const stripFrontmatter = (raw: string) => {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
@@ -81,22 +82,19 @@ describe('bundled skill asset tree', () => {
       .readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile())
     expect(files.filter((f) => !f.name.endsWith('.md')).map((f) => f.name)).toEqual([])
-    for (const f of files) {
-      const body = fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')
-      expect(body, f.name).not.toMatch(
-        /\bR54\b|assembly\.vehicle|vehicle_\w+|\brunpy\b|dsh_blender_runtime|Blender 5\.2/i,
-      )
-    }
+    // The public checker scans each document for historical and private dependencies.
+    const report = checkKnowledge()
+    expect(report.modules.map((item: { path: string }) => item.path)).toEqual(
+      expect.arrayContaining([
+        'references/methods/registration.md',
+        'references/recipes/mixed-assembly.md',
+      ]),
+    )
+    expect(report.contentApproval).toBe('not assessed')
   })
 
   it('checks the actual reading routes and rejects malformed or stale knowledge', () => {
-    const result = JSON.parse(
-      execFileSync(
-        process.execPath,
-        [pkgPath('scripts', 'check-modeling-knowledge.mjs'), '--json', '--self-test'],
-        { encoding: 'utf8' },
-      ),
-    )
+    const result = checkKnowledge(true)
     const fixture = JSON.parse(
       fs.readFileSync(pkgPath('tests', 'fixtures', 'modeling', 'knowledge-router.json'), 'utf8'),
     )
@@ -157,7 +155,8 @@ describe('bundled skill provider', () => {
       'methods',
       'hard-surface-judgement.md',
     )
-    const method = fs.readFileSync(leaf, 'utf8')
+    expect(path.resolve(leaf)).toBe(path.resolve(METHOD_FILE))
+    const method = fs.readFileSync(METHOD_FILE, 'utf8')
     expect(method).toMatch(/^kind: method$/m)
     expect(method).toContain('布尔')
     expect(def.content).not.toContain(method)

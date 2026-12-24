@@ -1,18 +1,15 @@
-# 旧版建模 Skill 归档
+# 建模知识的历史材料
 
-这里保留迁移依据，供开发者追溯。归档不参与发现、自动加载或基础预载。以下历史内容不代表当前目录、参数和默认工作流。
+历史材料只用于追溯和复盘。它们不参与正式知识加载、自动预载或参数发现。使用旧例前必须对照本次运行时，不能据此承诺接口、版本或默认阈值。
 
-| 快照 | 复现位置 |
+| 来源 | 内容 |
 | --- | --- |
-| 个人分支起点 `5288841` | [迁移前 dev 的完整 Skill](https://github.com/sixtysevenlf/dsh-blender-plugin/tree/5288841fb910b5055fc4a00eacebf4e0562ea0af/skills/blender-modeling)，Git 树 `3ec093abe832046c9ece2ab6de377461c5c5f892` |
-| R54 `7eebec7` | [Alpha 2.1 的完整 Skill](https://github.com/sixtysevenlf/dsh-blender-plugin/tree/7eebec7321620d72d9a197c329c0009b6b9bd05a/skills/blender-modeling)，Git 树 `2c625719b0994309a066d98f7c34c11f2efa892f` |
-| 原入口及长手册 | [原入口文本](../archive/blender-modeling-r54/entry.md.txt) · [原手册文本](../archive/blender-modeling-r54/handbook.md.txt)，文件内容保留原版，历史相对路径按上一行的完整源树解释 |
+| [共享分支起点 5288841](https://github.com/sixtysevenlf/dsh-blender-plugin/tree/5288841fb910b5055fc4a00eacebf4e0562ea0af/skills/blender-modeling) | 工作流重构提案落地时的原始目录 |
+| [Alpha 2.1 的 R54 源树](https://github.com/sixtysevenlf/dsh-blender-plugin/tree/7eebec7321620d72d9a197c329c0009b6b9bd05a/skills/blender-modeling) | 原始分册与上游署名。仓库内另存[原入口](../archive/blender-modeling-r54/entry.md.txt)与[原手册](../archive/blender-modeling-r54/handbook.md.txt)，相对链接按原始源树解释 |
+| [首次迁移稿 52b78eb](https://github.com/sixtysevenlf/dsh-blender-plugin/tree/52b78eb3fc3c016815f731ee6eadebd3bf36f0a6/skills/blender-modeling) | 旧分类、专用案例、实验脚本和历史版本笔记，保存在 Git 快照中。该稿没有获得内容验收 |
 
-## 去向
+## 内容取舍
 
-- 旧入口的工具边界、协作、视觉、单位和任务卡移入[阅读地图](../../skills/blender-modeling/references/foundation/README.md)中的开工、图像与任务配方。原状态机用还原阶段表保留，不要求每次操作截图。
-- 原手册里的静态算子全表、固定阈值、旧版命令、性能假设和已过期路径留在归档。主动查询当前目录。网格排错、取景和动画案例按适用场景单独读取。
-- 参考图、实物、验收、摄影、曲面、标定、上游网格备查各自保留同名导航页。原文中的 Python 标定程序已提取为独立 `multiview_calib.py`，其余九个检查脚本沿用 R54。实际几何检查还需相同版本的运行时依赖。
-- 原文中操作和数值属于历史案例。新文档针对可调栈、求值、预算、待确认例外和任务重开补充说明。阅读模型时请以新入口及当前可用工具为准。
+从旧案例提取的是观察问题。例如端点吻合而中段外鼓、几处接点不能被同一个最小距离代表、轮廓相似却有遮挡错误。对应思路重写为[参考配准](../../skills/blender-modeling/references/methods/registration.md)、[接触与支承](../../skills/blender-modeling/references/methods/contact-and-support.md)和[独立复核](../../skills/blender-modeling/references/recipes/independent-review.md)。具体车型只用于[混合装配示例](../../skills/blender-modeling/references/recipes/mixed-assembly.md)，不扩展专用命令或运行时。
 
-版权与许可见 [NOTICE](../../skills/blender-modeling/NOTICE.md) 和 [LICENSE](../../skills/blender-modeling/LICENSE)。
+旧辅助脚本及其运行时依赖已从此次内容增量中撤回。旧版 API 笔记、项目专用量表和静态阶段编号保留在历史材料中。既有外部文档引用的入口仍可从原文件名转到当前分册。贡献者请查看[编写与试读](knowledge-authoring.md)。
