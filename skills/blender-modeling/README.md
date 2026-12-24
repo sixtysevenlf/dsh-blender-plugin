@@ -1,50 +1,22 @@
-# blender-modeling（随插件捆绑）
+# blender-modeling · Alpha 3 知识包
 
-> **这份 skill 已经并进插件仓库**（`dsh-blender-plugin` 的 `skills/blender-modeling/`），
-> 从 **v2.2.0** 起由插件在 DSH 启动时**自动注册为 bundled skill** —— 装插件就自带，
-> **不需要**再单独 clone / 下载 / 软链。
+从[短入口](SKILL.md)开始。这里移植的是 R54 的建模经验、配方和检查工具。插件版本和六个工具的公开接口沿用分支基线。打开[阅读地图](references/foundation/README.md)可以按任务找文章，旧链接保留为导航页。
 
-## 用户怎么用
+## 在个人分支上试读
 
-- 安装插件并**重启 DSH** 后，会话里的技能目录（`skill` 工具的 available skills 列表）会直接出现 `blender-modeling`；
-  模型遇到「建一个 / 捏一个 3D 物体」「按参考图还原外形」「多 agent 分工造一台机器」「装配体检」这类任务时会自动加载。
-- 手动确认：在会话里让模型 `skill` 加载 `blender-modeling`，或看技能目录里是否有这一条。
-- **优先级**：如果你此前已经把独立仓库装进了 `~/.dsh/skills/blender-modeling`（user 级），它会**优先于**本包内的 bundled 副本
-  （DSH 的 rank 规则：user 400 < bundled 600）；两份内容一样，不影响使用。想强制使用包内版本，删掉用户级目录/软链即可。
+此分支用于单独评审知识内容。已有 DSH 插件使用目录内的 `SKILL.md`，本分支构建物会读到短入口。独立使用时保留整个 `blender-modeling` 目录和相对路径，在隔离的测试环境里使用。避免把同名目录覆盖到现有用户配置。新会话核对实际加载路径和“Alpha 3 知识路由 · R54 移植版”标记，再按下列问题选读。
 
-## 不装插件、只想把 skill 给别的宿主（Claude Code / Codex / Cursor…）
+1. “音箱壳体开孔后，斜光下出现夹点。”从入口读硬表面基础、布尔诊断和可调外壳配方，给出一次只改一个变量的实验和回退点。
+2. “壶口看起来对，侧壁偏矮。”读主形首检和灰模复核，分别保留侧壁、口沿及投影误差。
+3. “同一对零件一端贴合，另一端浮空。”读接触与落座、整机复核，分别报告各处的间隙、重叠和未决项。
 
-包安装目录就是一份标准 `skills/<name>/SKILL.md` 目录，直接软链或拷贝即可：
+现有工程优先使用配套插件。本目录中的 Python 探针需要 Blender 和 NumPy，其中 `object_fit.py`、`joint_gaps.py`、`plane_seat.py` 还依赖随本分支或 R54 分发的 `dsh_blender_runtime.assembly.vehicle` 辅助模块。单独拷贝 Skill 不会安装这些模块。仅检查已记录数据时可在本目录运行 `node references/shape-check.mjs --self-test`。
 
-```bash
-# 找到本包安装位置（示例：DSH profile 的 node_modules）
-PLUGIN="$(dirname "$(node -e "console.log(require.resolve('dsh-blender-plugin/package.json'))")")"
-mkdir -p ~/.dsh/skills
-ln -s "$PLUGIN/skills/blender-modeling" ~/.dsh/skills/blender-modeling   # 或者 cp -r
-```
+## 维护与范围
 
-> ⚠ `SKILL.md` **必须保留 YAML frontmatter**（`name` / `description` / `license`）——加载器靠它建技能目录。
+- 在仓库根目录运行 `node scripts/check-modeling-knowledge.mjs` 检查元数据、引用、入口和试读路径。正文修改后需开发者审阅。此检查只验证结构。
+- 这里没有注册新预设、自动预载、持久化账本或几何节点算子。既有的 `blender-all`、Host 注册逻辑和插件版本均保持原状。与共享分支集成前，由 Host 负责人接入统一开关并在 Web 与 Desktop 分别验证关闭旧路径、开启新路径及主动读取。
+- 开发说明及原版快照索引在仓库的 `docs/modeling/knowledge-authoring.md` 和 `docs/modeling/legacy-skill-archive.md`。旧版长文仅供追溯。
+- This is a review build of the R54 knowledge port. Read [SKILL.md](SKILL.md) first. Content review and the two host integration checks remain separate.
 
-## 内容（v2.6 · 架构优先）
-
-- `SKILL.md` —— **插件架构优先的建模/装配作业指导书**：先 catalog → plan op（GUI 会话）→ 回执/verdict → 门/交付；含标准状态机、工具选择矩阵、参考图量测、装配修复/门/导出、白模与 Seedance 参考包、同机位 QC、缺陷评估、blender_see 序列帧、多 Agent 协议与反模式。通用 Blender 配方降为附录 A（深水参考，不是首选路径）。
-- `references/modeling-overview.md` —— 上游英文原文收录（深水参考；不替代插件架构）。
-- `references/multiview-calibration.md` —— 三视图联立标定脚本（可 `--selftest`；与 img_calib/shapesolve 配套）。
-- `references/参考图通用还原SOP.md` —— 参考图还原九步（优先 img_digest/probe/measure/calib；无标定不写 mm）。
-- `references/验收清单.md` —— 独立验证子代理专用（优先 audit/asm_gate/gate_run/visualreport/eval；约 4.2k 字符）。
-- `references/曲面算法.md` —— surface_* 曲面包速查：loft/sweep/patch → tessellate → validate → export，verdict 三态与 M3/M5 限制。
-
-> **架构优先**：有 plugin op 就不许手写等价几何/验收；catalog 里没有对应能力才写 bpy，并且仍必须回插件门验收。
-
-## 许可与来源
-
-- 本目录内容：**MIT**（见 [LICENSE](LICENSE)），Copyright © 2026 sixtyseven67。
-- 派生自两个 MIT 项目（决策树 / 配方 / 坑表 / 六步总纲等），工具调用已改写为本插件 6 个模型工具的直连链：
-  [RobLe3/cc-blender-skill](https://github.com/RobLe3/cc-blender-skill) ·
-  [arjun988/blender-skills](https://github.com/arjun988/blender-skills)。
-- 完整归属与本地改动见 [NOTICE.md](NOTICE.md)。
-- 独立分发镜像（历史仓库，内容与本目录同步）：<https://github.com/sixtysevenlf/dsh-skill-blender-modeling>。
-
----
-
-**同步口径**：v2.6（2026-10-21）已按插件架构重写 SKILL.md 并校正 references；此后**以本仓库为真源**维护，独立仓库仅作镜像/历史。
+派生内容的上游说明见 [NOTICE.md](NOTICE.md)，许可见 [LICENSE](LICENSE)。
