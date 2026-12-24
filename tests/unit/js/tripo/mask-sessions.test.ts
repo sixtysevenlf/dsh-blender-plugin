@@ -218,6 +218,7 @@ interface HarnessOptions {
   maskRequestTimeoutMs?: number
   uploadPresigned?: (format: string) => Promise<{ fileToken: string }>
   maskBytes?: Buffer | ((url: string) => Buffer)
+  maskResponse?: (url: string, bytes: Buffer) => Response
 }
 
 function createHarness(options: HarnessOptions): Harness {
@@ -284,7 +285,7 @@ function createHarness(options: HarnessOptions): Harness {
       typeof selected === 'function'
         ? selected(url)
         : (selected ?? Buffer.from(`mask-bytes-${url.split('?')[0]}`))
-    return responseFor(bytes)
+    return options.maskResponse ? options.maskResponse(url, bytes) : responseFor(bytes)
   }) as typeof fetch
   const factory = vi.fn(
     (credential: { region: 'ov'; apiKey: string }): TripoModuleRequestClient => {
@@ -1281,6 +1282,66 @@ describe('Tripo maskSessions get/finish and secret redaction', () => {
       ).rejects.toMatchObject({ code: 'tripo_invalid_request' })
     }
     expect(h.calls).toHaveLength(callsBefore)
+  })
+
+  it('verifies declared Content-Length for mask downloads and never rejects decoding/absent lengths', async () => {
+    const body = Buffer.from('mask-content-length-body')
+    const finishHandler: JsonHandler = (options) => {
+      if (options.path === `/mesh/segment-mask/sessions/${SESSION_ID}/finish`) {
+        return envelope({
+          session_id: SESSION_ID,
+          task_status: 'success',
+          mask_version: 2,
+          mask_url: MASK_URL,
+          masks: 2,
+          llm_turns: 4,
+          charged_credits: 46,
+        })
+      }
+      throw new Error(`unexpected ${options.path}`)
+    }
+    const cases: Array<[string, HeadersInit, boolean]> = [
+      ['equal', { 'content-length': String(body.length) }, true],
+      ['truncated', { 'content-length': String(body.length + 4) }, false],
+      ['oversized', { 'content-length': String(body.length - 1) }, false],
+      ['missing', {}, true],
+      ['identity', { 'content-encoding': 'identity', 'content-length': String(body.length) }, true],
+      [
+        'identity-mismatch',
+        { 'content-encoding': 'identity', 'content-length': String(body.length + 2) },
+        false,
+      ],
+      ['gzip', { 'content-encoding': 'gzip', 'content-length': String(body.length + 9) }, true],
+    ]
+    for (const [_index, [name, headers, shouldPublish]] of cases.entries()) {
+      const h = createHarness({
+        root,
+        workspace,
+        home,
+        jsonHandler: finishHandler,
+        maskResponse: () => new Response(new Uint8Array(body), { status: 200, headers }),
+      })
+      const beforeFiles = listFilesRecursive(workspace)
+      const beforeDirs = listDirectories(workspace)
+      if (shouldPublish) {
+        const result = await h.module.maskSessions.finish(SESSION_ID, { maskVersion: 2 }, context())
+        expect(result.artifact, name).toMatchObject({
+          role: 'mask',
+          bytes: body.length,
+          sha256: sha256(body),
+        })
+        expect(fs.readFileSync(result.artifact!.path)).toEqual(body)
+      } else {
+        await expect(
+          h.module.maskSessions.finish(SESSION_ID, { maskVersion: 2 }, context()),
+        ).rejects.toMatchObject({
+          code: 'tripo_download_failed',
+          retryable: true,
+        })
+        expect(listFilesRecursive(workspace), name).toEqual(beforeFiles)
+        expect(listDirectories(workspace), name).toEqual(beforeDirs)
+      }
+    }
   })
 
   it('redacts secrets and signed URLs from errors and never persists mask session state or signed URLs', async () => {

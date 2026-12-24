@@ -806,6 +806,147 @@ describe('Tripo downloader streaming validation and publication', () => {
 })
 
 describe('Tripo downloader failures, retries and target safety', () => {
+  it('verifies declared Content-Length for unencoded responses and ignores decoding/absent lengths', async () => {
+    const fixture = loadFixture('rig_model')
+    const body = Buffer.from('declared-length-artifact-body')
+    const cases: Array<[string, HeadersInit, boolean]> = [
+      ['equal', { 'content-length': String(body.length) }, true],
+      ['truncated', { 'content-length': String(body.length + 5) }, false],
+      ['oversized', { 'content-length': String(body.length - 1) }, false],
+      ['missing', {}, true],
+      ['identity', { 'content-encoding': 'identity', 'content-length': String(body.length) }, true],
+      [
+        'identity-mismatch',
+        { 'content-encoding': 'identity', 'content-length': String(body.length + 2) },
+        false,
+      ],
+      ['gzip', { 'content-encoding': 'gzip', 'content-length': String(body.length + 9) }, true],
+      ['br', { 'content-encoding': 'br', 'content-length': String(body.length + 9) }, true],
+      ['invalid-length', { 'content-length': 'not-a-number' }, true],
+    ]
+    for (const [index, [name, headers, shouldStore]] of cases.entries()) {
+      const store = createTripoTaskStore(home)
+      const localRef = `len${index}case`
+      await store.write(
+        baseRecord('rig_model', localRef, {
+          outcomeKind: 'files-and-data',
+        }),
+      )
+      const fetchMock = createFetchMock(
+        () => new Response(new Uint8Array(body), { status: 200, headers }),
+      )
+      const downloader = makeDownloader({
+        store,
+        fixture,
+        fetchImpl: fetchMock.fetchImpl,
+      })
+      await downloader.requestDownload(localRef)
+      const record = await store.read(localRef)
+      if (shouldStore) {
+        expect(record?.localStatus, name).toBe('stored')
+        expect(record?.publication?.state).toBe('stored')
+        const [entry] = record?.publication?.expected ?? []
+        expect(entry?.bytes).toBe(body.length)
+        expect(entry?.sha256).toBe(sha256(body))
+        expect(
+          fs.readFileSync(path.join(record!.publication!.targetDir, entry!.relativePath)),
+        ).toEqual(body)
+      } else {
+        expect(record?.localStatus, name).toBe('download_failed')
+        expect(record?.error).toMatchObject({
+          code: 'tripo_download_failed',
+          retryable: true,
+        })
+        expect(record?.publication).toBeNull()
+        expect(fs.existsSync(record!.finalDir)).toBe(false)
+        expect(fs.existsSync(record!.stagingDir)).toBe(false)
+        expect(listFilesRecursive(workspace).filter((file) => file.endsWith('.partial'))).toEqual(
+          [],
+        )
+      }
+    }
+  })
+
+  it('retries a truncated single artifact with matching Content-Length and publishes only on success', async () => {
+    const fixture = loadFixture('rig_model')
+    const body = Buffer.from('single-truncated-artifact')
+    const localRef = 'lenretry'
+    const store = createTripoTaskStore(home)
+    await store.write(baseRecord('rig_model', localRef, { outcomeKind: 'files-and-data' }))
+    let mode: 'truncated' | 'ok' = 'truncated'
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(new Uint8Array(body), {
+          status: 200,
+          headers: {
+            'content-length': String(mode === 'truncated' ? body.length + 4 : body.length),
+          },
+        }),
+    )
+    const downloader = makeDownloader({ store, fixture, fetchImpl: fetchMock.fetchImpl })
+    await downloader.requestDownload(localRef)
+    const failed = await store.read(localRef)
+    expect(failed?.localStatus).toBe('download_failed')
+    expect(failed?.error).toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(failed?.publication).toBeNull()
+    expect(fs.existsSync(failed!.finalDir)).toBe(false)
+    expect(fs.existsSync(failed!.stagingDir)).toBe(false)
+
+    mode = 'ok'
+    await downloader.requestDownload(localRef)
+    const stored = await store.read(localRef)
+    expect(stored?.localStatus).toBe('stored')
+    expect(stored?.publication?.state).toBe('stored')
+    expect(fs.existsSync(stored!.finalDir)).toBe(true)
+    const [entry] = stored?.publication?.expected ?? []
+    expect(fs.readFileSync(path.join(stored!.publication!.targetDir, entry!.relativePath))).toEqual(
+      body,
+    )
+  })
+
+  it('fails multi-file download when the second artifact is truncated and publishes on a matching retry', async () => {
+    const fixture = loadFixture('text_to_model')
+    const cap = loadOracle().capabilities.text_to_model
+    const expected = expectedArtifacts(cap, fixture)
+    expect(expected).toHaveLength(3)
+    const localRef = 'lenmulti'
+    const store = createTripoTaskStore(home)
+    await store.write(baseRecord('text_to_model', localRef, { outcomeKind: 'files' }))
+    let truncateSecond = true
+    const fetchMock = createFetchMock((url) => {
+      const index = expected.findIndex((entry) => entry.url === url)
+      const bytes = Buffer.from(`multi-length-${index}-${url}`)
+      const declared =
+        index === 1 && truncateSecond ? String(bytes.length + 3) : String(bytes.length)
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: { 'content-length': declared },
+      })
+    })
+    const downloader = makeDownloader({ store, fixture, fetchImpl: fetchMock.fetchImpl })
+    await downloader.requestDownload(localRef)
+    const failed = await store.read(localRef)
+    expect(failed?.localStatus).toBe('download_failed')
+    expect(failed?.error).toMatchObject({ code: 'tripo_download_failed', retryable: true })
+    expect(failed?.publication).toBeNull()
+    expect(fs.existsSync(failed!.finalDir)).toBe(false)
+    expect(fs.existsSync(failed!.stagingDir)).toBe(false)
+    expect(listFilesRecursive(workspace).filter((file) => file.endsWith('.partial'))).toEqual([])
+
+    truncateSecond = false
+    await downloader.requestDownload(localRef)
+    const stored = await store.read(localRef)
+    expect(stored?.localStatus).toBe('stored')
+    expect(stored?.publication?.state).toBe('stored')
+    const files = listFilesRecursive(stored!.publication!.targetDir)
+    expect(files).toHaveLength(3)
+    for (const entry of stored!.publication!.expected) {
+      const bytes = fs.readFileSync(path.join(stored!.publication!.targetDir, entry.relativePath))
+      expect(bytes.length).toBe(entry.bytes)
+      expect(sha256(bytes)).toBe(entry.sha256)
+    }
+  })
+
   it('fails download_failed on second artifact network error and retries with fresh URL to stored', async () => {
     const fixture = loadFixture('text_to_model')
     const cap = loadOracle().capabilities.text_to_model
