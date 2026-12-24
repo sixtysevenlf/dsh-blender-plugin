@@ -2,7 +2,7 @@
 
 ## 1. 持久事务与纯状态归约基础
 
-- [ ] 1.1 以失败测试驱动任务 store 的按 localRef 串行短事务与提交后观察者通知
+- [x] 1.1 以失败测试驱动任务 store 的按 localRef 串行短事务与提交后观察者通知
   - Scope: `runtime/tripo/store.ts`、`runtime/tripo/store-record.ts`、新内部实现 `runtime/tripo/store-transaction.ts`、`tests/unit/js/tripo/store.test.ts`、新 `tests/unit/js/tripo/store-transaction.test.ts`
   - Out: 不改变现有 JSON schema、原子 fsync/rename 与权限语义，不新增跨进程锁/数据库/依赖，不改公共 TripoModule API，不让 mutator 跨网络 await 或重入；其他生产写者迁移留给后续任务，本任务只建立并单独验证基础能力。测试先行：先新增事务/通知测试（必要时只加最小类型入口使失败落在行为断言），确认同键并发仍覆盖或通知缺失后再实现事务、通知与队列释放。
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/store.test.ts tests/unit/js/tripo/store-transaction.test.ts` 退出0：①同键并发多次 `transact` 都在轮到自身时读取最新已提交记录并保留彼此更新的不同字段，不同键不互相长阻塞；②mutator 抛错或注入的持久写失败拒绝调用、不改变磁盘/最后提交值并释放队列，后续事务仍可成功；同步 mutator 内再次进入同键事务被明确拒绝而非死锁；③提交通知只在规范化写成功之后、队列释放后的观察阶段送达，异常通知不破坏已提交状态，退订有效；④队列排空不保留已结束键条目，整文件低层写入/读取兼容测试不回归。

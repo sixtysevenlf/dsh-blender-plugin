@@ -13,6 +13,8 @@ import {
   validateLocalRef,
 } from './store-record.js'
 import type { TripoTaskRecord, TripoTaskStoreIssue, TripoTaskStoreScan } from './store-record.js'
+import { TaskRecordTransactionCoordinator } from './store-transaction.js'
+import type { TripoTaskCommitListener, TripoTaskTransactionChange } from './store-transaction.js'
 
 export {
   TRIPO_TASK_SCHEMA_VERSION,
@@ -20,6 +22,12 @@ export {
   serializeTripoTaskRecord,
   taskRecordErrorData,
 } from './store-record.js'
+
+export type {
+  TripoTaskCommit,
+  TripoTaskCommitListener,
+  TripoTaskTransactionChange,
+} from './store-transaction.js'
 
 export type {
   TripoRecordLocalStatus,
@@ -33,6 +41,7 @@ export type {
 export class TripoTaskStore {
   readonly profileHome: string
   readonly tasksDir: string
+  private readonly transactions: TaskRecordTransactionCoordinator
 
   constructor(profileHome: string) {
     if (typeof profileHome !== 'string' || profileHome.trim().length === 0) {
@@ -40,6 +49,25 @@ export class TripoTaskStore {
     }
     this.profileHome = path.resolve(profileHome)
     this.tasksDir = path.join(this.profileHome, 'state', 'tripo', 'tasks')
+    this.transactions = new TaskRecordTransactionCoordinator(
+      (localRef) => this.read(localRef),
+      (record) => this.write(record),
+    )
+  }
+
+  async transact(
+    localRef: string,
+    change: TripoTaskTransactionChange,
+  ): Promise<TripoTaskRecord | null> {
+    return this.transactions.transact(localRef, change)
+  }
+
+  subscribe(listener: TripoTaskCommitListener): () => void {
+    return this.transactions.subscribe(listener)
+  }
+
+  pendingTransactionKeys(): string[] {
+    return this.transactions.pendingKeys()
   }
 
   private recordPath(localRef: string): string {
