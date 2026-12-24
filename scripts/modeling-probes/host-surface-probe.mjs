@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
+import { zstdDecompressSync } from 'node:zlib'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -319,7 +320,103 @@ function verify(work) {
     JSON.stringify({ target, runId, status: 'ready-for-human-review', notAcceptance: true }),
   )
 }
+// Inspect only a named trial beneath this repository's ignored scratch area.
+// The CLI control is a distinct evidence class, never a Web/Desktop UI substitute.
+function frames(file) {
+  const bytes = fs.readFileSync(file)
+  const magic = Buffer.from([40, 181, 47, 253])
+  const events = []
+  let offset = bytes.indexOf(magic)
+  while (offset !== -1) {
+    const next = bytes.indexOf(magic, offset + magic.length)
+    const frame = bytes.subarray(offset, next < 0 ? bytes.length : next)
+    const value = zstdDecompressSync(frame, { maxOutputLength: 16 * 1024 * 1024 }).toString('utf8')
+    for (const line of value.split('\n').filter(Boolean)) events.push(JSON.parse(line))
+    offset = next
+  }
+  assert(events.length, 'no DSH session events')
+  return events
+}
+function nativeReport() {
+  assert(valid(target) && valid(runId), 'use --native-report <trial> <case>')
+  const run = path.join(scratch, target, runId)
+  for (const dir of [scratch, path.dirname(run), run, path.join(run, 'history')])
+    assert(fs.lstatSync(dir).isDirectory(), 'not an isolated trial directory')
+  const issued = read(path.join(run, 'issued.json'))
+  const binding = fs
+    .readFileSync(path.join(run, 'observed.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map(JSON.parse)
+  const startup = binding.filter(
+    (e) =>
+      e.picked === 'blender-modeling' &&
+      e.recorded === e.picked &&
+      e.composed === e.picked &&
+      e.packageOrigin === true,
+  )
+  assert(startup.length, 'no selected native preset')
+  const dir = path.join(run, 'history')
+  const files = fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.jsonl.zstd'))
+  assert(files.length && files.length <= 8, 'expected one isolated trial')
+  const rows = files.map((f) => {
+    const file = fs.realpathSync(path.join(f.parentPath, f.name))
+    assert(file.startsWith(fs.realpathSync(dir) + path.sep), 'history outside probe')
+    const events = frames(file),
+      session = events.find((e) => e.type === 'session')
+    assert(session && session.id, 'no session header')
+    const marker = hash(session.id).slice(0, 12)
+    const calls = events.filter((e) => e.type === 'tool/ptc-dispatch').map((e) => e.data)
+    const completed = calls.filter((c) => c.isError === false)
+    const has = (tool, query) => completed.some((c) => c.name === tool && query(c))
+    const entry = has('skill', (c) => JSON.stringify(c.content).includes('眼前要解决什么'))
+    const leaf = has(
+      'read',
+      (c) =>
+        JSON.stringify(c.arguments).includes('projection-and-scale.md') &&
+        JSON.stringify(c.content).includes('一把尺能量到哪里'),
+    )
+    const listed = has('blender_session', (c) => c.arguments?.action === 'list')
+    const actors = binding.filter(
+      (e) => e.event === 'exec' && e.session === marker && e.tool === 'blender_session',
+    )
+    return {
+      marker,
+      child: Boolean(session.parentSession),
+      parent:
+        typeof session.parentSession === 'string' ? hash(session.parentSession).slice(0, 12) : null,
+      entry,
+      leaf,
+      listed,
+      spawn: has('subagent', () => true),
+      actorBound: actors.some((e) => e.agent === marker),
+      hasParentAgent: actors.some((e) => Boolean(e.parent)),
+      modelRecorded: events.some((e) => JSON.stringify(e).includes(issued.route.model)),
+    }
+  })
+  const parent = rows.find((r) => r.spawn && !r.child),
+    sub = rows.find((r) => r.child)
+  console.log(
+    JSON.stringify({
+      kind: 'headless-control',
+      sessions: rows.length,
+      selected: startup.length,
+      packageRead: rows.some((r) => r.entry && r.leaf),
+      bothListed: !!(parent?.listed && sub?.listed),
+      childLinked: !!parent && sub?.parent === parent.marker,
+      distinctSessions: !!parent && !!sub && parent.marker !== sub.marker,
+      actorBinding: rows.every((r) => r.actorBound),
+      parentAgentObserved: rows.some((r) => r.hasParentAgent),
+      modelRecorded: rows.every((r) => r.modelRecorded),
+      uiVerified: false,
+      grantVerified: false,
+    }),
+  )
+}
 function main() {
+  if (operation === '--native-report') return nativeReport()
   assert(
     ['web', 'desktop'].includes(target) && valid(runId),
     'use --start|--verify web|desktop <new-run-id>',
