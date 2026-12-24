@@ -11,40 +11,6 @@ import { pkgPath } from '../../../helpers/pkg'
 
 const SKILL_DIR = pkgPath('skills', 'blender-modeling')
 const SKILL_FILE = path.join(SKILL_DIR, 'SKILL.md')
-const HANDBOOK = path.join(SKILL_DIR, 'HANDBOOK.md')
-const REFERENCES = [
-  'modeling-overview.md',
-  'multiview-calibration.md',
-  '参考图通用还原SOP.md',
-  '验收清单.md',
-  '曲面算法.md',
-  '实物建模实战.md',
-  '静态场景与摄影.md',
-  'shape-check.mjs',
-  'shape_bands.py',
-  'object_fit.py',
-  'joint_gaps.py',
-  'clay_edges.py',
-  'side_profile.py',
-  'plane_seat.py',
-  'saddle_joint.py',
-  'contact_lines.py',
-]
-
-// The loader serves the entry, while the long-form recipes remain on disk.
-function checkSplitGuide(entry: string) {
-  const book = fs.readFileSync(HANDBOOK, 'utf8')
-  expect(entry).toContain('还原任务入口')
-  expect(entry).toContain('HANDBOOK.md')
-  expect(entry).toContain('## 2. 标准建模状态机')
-  expect(entry).not.toContain('## 3. 工具选择矩阵')
-  expect(Buffer.byteLength(stripFrontmatter(entry).trim(), 'utf8')).toBeLessThan(41000)
-  expect(book.startsWith('## 3. 工具选择矩阵')).toBe(true)
-  expect(book).toContain('## 7. 交付前最终清单')
-  expect(book).toContain('## 附录 A.')
-  expect((entry + book).length).toBeGreaterThan(50 * 1024)
-}
-
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const stripFrontmatter = (raw: string) => {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
@@ -55,7 +21,11 @@ describe('bundled skill asset tree', () => {
   it('ships SKILL.md with a valid frontmatter', () => {
     const raw = fs.readFileSync(SKILL_FILE, 'utf8')
     expect(raw.startsWith('---\n') || raw.startsWith('---\r\n')).toBe(true)
-    checkSplitGuide(raw)
+    expect(Buffer.byteLength(raw, 'utf8')).toBeLessThan(8 * 1024)
+    expect(raw).toContain('references/foundation/hard-surface-and-shading.md')
+    expect(raw).toContain('references/methods/hard-surface-judgement.md')
+    expect(raw).toContain('references/recipes/task-init-and-review.md')
+    expect(raw).not.toContain('## 3. 工具选择矩阵')
     const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
     expect(match).not.toBeNull()
     expect(raw).toContain('name: blender-modeling')
@@ -63,13 +33,33 @@ describe('bundled skill asset tree', () => {
   })
 
   it('ships references, LICENSE, NOTICE and README without temp files', () => {
-    expect(fs.statSync(path.join(SKILL_DIR, 'install.sh')).size).toBeGreaterThan(0)
-    for (const file of REFERENCES) {
-      expect(fs.statSync(path.join(SKILL_DIR, 'references', file)).size, file).toBeGreaterThan(0)
+    for (const file of [
+      'foundation/README.md',
+      'foundation/hard-surface-and-shading.md',
+      'foundation/organic-soft-procedural.md',
+      'methods/hard-surface-judgement.md',
+      'methods/topology-intent-and-exceptions.md',
+      'methods/procedural-geometry-nodes.md',
+      'recipes/task-init-and-review.md',
+      'recipes/hard-surface-live-iteration.md',
+      'shape-check.mjs',
+      'clay_edges.py',
+      'contact_lines.py',
+      'shape_bands.py',
+      'side_profile.py',
+      'object_fit.py',
+      'plane_seat.py',
+      'joint_gaps.py',
+      'saddle_joint.py',
+      'modeling-overview.md',
+      'multiview-calibration.md',
+      '参考图通用还原SOP.md',
+      '验收清单.md',
+    ]) {
+      expect(fs.existsSync(path.join(SKILL_DIR, 'references', file)), file).toBe(true)
     }
-    for (const file of ['LICENSE', 'NOTICE.md', 'README.md', 'SKILL.md', 'HANDBOOK.md']) {
-      expect(fs.statSync(path.join(SKILL_DIR, file)).size, file).toBeGreaterThan(0)
-    }
+    for (const file of ['LICENSE', 'NOTICE.md', 'README.md'])
+      expect(fs.existsSync(path.join(SKILL_DIR, file)), file).toBe(true)
     const bad: string[] = []
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -122,7 +112,19 @@ describe('bundled skill provider', () => {
     const def = await provider.get(candidate, {})
     expect(def.name).toBe(candidate.name)
     expect(def.content.startsWith('---\n')).toBe(false)
-    checkSplitGuide(def.content)
+    expect(def.content).toContain('任务树')
+    expect(def.content).toContain('blender_see')
+    expect(def.content).not.toContain('## 附录 A.')
+    const leaf = path.join(
+      candidate.resourceBase.path,
+      'references',
+      'methods',
+      'hard-surface-judgement.md',
+    )
+    const method = fs.readFileSync(leaf, 'utf8')
+    expect(method).toMatch(/^kind: method$/m)
+    expect(method).toContain('布尔')
+    expect(def.content).not.toContain(method)
     expect(def.content).toBe(stripFrontmatter(fs.readFileSync(SKILL_FILE, 'utf8')))
     const withSignalGet = provider.get(candidate, { signal: new AbortController().signal })
     expect(typeof withSignalGet.then).toBe('function')

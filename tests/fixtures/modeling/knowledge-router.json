@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "entry": "SKILL.md",
+  "cases": [
+    {
+      "task": "给光滑的硬壳开孔，保留可调倒角并排查高光夹点",
+      "read": [
+        "hard-surface-and-shading",
+        "hard-surface-judgement",
+        "hard-surface-live-iteration"
+      ]
+    },
+    {
+      "task": "给软垫保留接触压痕，硬底座另需独立验收",
+      "read": [
+        "organic-soft-procedural",
+        "hard-surface-and-shading",
+        "topology-intent-and-exceptions"
+      ]
+    },
+    {
+      "task": "改变格栅实例数量并核对求值边界",
+      "read": [
+        "organic-soft-procedural",
+        "procedural-geometry-nodes",
+        "hard-surface-live-iteration"
+      ]
+    },
+    {
+      "task": "主壳返工后重开受影响的安装面检查",
+      "read": [
+        "task-init-and-review",
+        "modeling-task-hygiene",
+        "contact-and-support"
+      ]
+    },
+    {
+      "task": "用照片还原有暗色开口的薄壁物件",
+      "read": [
+        "reference-reconstruction",
+        "primary-form",
+        "surface-openings"
+      ]
+    },
+    {
+      "task": "检查倾斜底座和同一对零件上的多处接头",
+      "read": [
+        "contact-and-support",
+        "assembly-inspection",
+        "independent-review"
+      ]
+    },
+    {
+      "task": "用三视图对照指定车型并检查轮内虚接",
+      "read": [
+        "multiview-calibration",
+        "vehicle-body",
+        "vehicle-interfaces"
+      ]
+    },
+    {
+      "task": "复核静态建筑构图与多帧画面边界",
+      "read": [
+        "scene-photography",
+        "render-framing"
+      ]
+    }
+  ]
+}
