@@ -97,7 +97,7 @@
 
 ## 4. Gateway 装配、文档与最终验收
 
-- [ ] 4.1 把模块（env+vault）装配为 Gateway App-owned 服务并接入 start/dispose（重新打开：F4 dispose后公共写/网络操作拒绝；第四轮：明确已准入直接只读请求的结算边界）
+- [x] 4.1 把模块（env+vault）装配为 Gateway App-owned 服务并接入 start/dispose（重新打开：F4 dispose后公共写/网络操作拒绝；第四轮：明确已准入直接只读请求的结算边界）
   - Scope: `runtime/tripo/index.ts`、`runtime/tripo/module.ts`、`runtime/tripo/wire.ts`、`runtime/tripo/errors.ts`、`runtime/app-context.ts`、`runtime/core/engine/context.ts`、`runtime/core/engine/assemble.ts`、`runtime/core/engine/index.ts`、`runtime/gateway/build.ts`、`runtime/app.ts`、`tests/unit/js/tripo/wire.test.ts`、`tests/unit/js/tripo/lifecycle.test.ts`、`tests/unit/js/tripo/module-read.test.ts`、`tests/unit/js/tripo/module-lifecycle.test.ts`
   - Out: 不新增 HTTP route/model tool/addon command/plan op/RPC/UI；不写插件设置秘密；不在 build/createApp 构造阶段启动 timer；不改启动/关闭协议外部行为；不导出 Tripo 到 runtime/engine.ts 公共入口；不把已准入的直接只读请求强制取消或让dispose等待其结束，不改变其signal/timeout/错误归一化或新增后台活动；调用方可用自己的signal中止已准入读取
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/wire.test.ts tests/unit/js/tripo/lifecycle.test.ts` 退出 0：Gateway 装配在 engine deps 与 App 取同一 TripoModule 实例且公共方法与 D1 类型一致，生产默认注入 OS keyring vault+env，测试注入 fake vault/transport/env 不访问真实 keyring；构造/build 不产生 timer，监听成功写 owner 后 `tripo.start()` 恰一次，listening/start失败回滚 listener/owner不启动后台，stop 在释放其它服务前 await dispose、abort/等待在途下载/对账且幂等，旧disposer不伤新实例，重启先恢复publishing再恢复凭据/任务；无凭据catalog可用、其它认证调用 `tripo_not_connected`；`contracts/derived/counts.json` 仍6/36/239、25/26命令、协议13、路由数不变；`npm run typecheck` 退出0；第四轮补充：用可控挂起的注入transport/promise在dispose前获准发起account.balance并确认已发起一次请求且响应未到，调用dispose立即完成而不等待该读取；之后释放有效余额响应，原调用仍成功返回金额，晚到结果不启动新timer、不写任务记录、不触发新模块调用；dispose后新发起的balance/usage仍本地tripo_invalid_configuration零HTTP，重复dispose仍幂等。若实现选择更强的取消语义而非本契约，必须停止并报告，不得自行改变已批准口径
