@@ -11,7 +11,7 @@ import { inputSlot } from './inputs.js'
 import type { TripoFilesUploader } from './inputs.js'
 import type { TripoTaskRecord, TripoTaskStore } from './store.js'
 import type { TripoRequestOptions } from './transport.js'
-import type { TripoJson } from './types.js'
+import type { TripoErrorData, TripoJson } from './types.js'
 
 export interface TripoSubmitClient {
   requestJson<T = unknown>(options: TripoRequestOptions): Promise<T>
@@ -437,4 +437,78 @@ export function taskNotFoundError(ref: string): TripoModuleError {
     retryable: false,
     details: { ref },
   })
+}
+
+export interface SubmitSuccessFields {
+  remoteTaskId: string
+  externalTaskIdLabel: string
+  pollWindowStartedAt: number
+  updatedAt: string
+}
+
+export function applySubmitError(
+  latest: TripoTaskRecord,
+  error: TripoErrorData,
+  updatedAt?: string,
+): TripoTaskRecord {
+  return {
+    ...latest,
+    error,
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  }
+}
+
+export function applySubmissionUncertain(
+  latest: TripoTaskRecord,
+  error: TripoErrorData,
+  updatedAt?: string,
+): TripoTaskRecord {
+  return {
+    ...latest,
+    localStatus: 'submission_uncertain',
+    submissionUncertain: true,
+    error,
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  }
+}
+
+export function applySubmitFailure(
+  latest: TripoTaskRecord,
+  error: TripoErrorData,
+  updatedAt: string,
+): TripoTaskRecord {
+  return {
+    ...latest,
+    localStatus: null,
+    submissionUncertain: false,
+    remoteStatus: null,
+    error,
+    updatedAt,
+  }
+}
+
+export function applySubmitSuccess(
+  latest: TripoTaskRecord,
+  fields: SubmitSuccessFields,
+): TripoTaskRecord {
+  const next: TripoTaskRecord = {
+    ...latest,
+    remoteTaskId: fields.remoteTaskId,
+    externalTaskIdLabel: fields.externalTaskIdLabel,
+    remoteStatus: 'queued',
+    localStatus: null,
+    submissionUncertain: false,
+    pollWindowStartedAt: fields.pollWindowStartedAt,
+    updatedAt: fields.updatedAt,
+  }
+  delete next.error
+  return next
+}
+
+export function applyRecoveredSummary(
+  latest: TripoTaskRecord,
+  requestSummary: TripoJson,
+  updatedAt: string,
+): TripoTaskRecord {
+  return { ...latest, requestSummary, updatedAt }
 }

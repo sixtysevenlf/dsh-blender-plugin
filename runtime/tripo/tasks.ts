@@ -24,11 +24,17 @@ import {
   outputExpiredError,
   sanitizeError,
   submissionUncertainError,
+  applyRecoveredSummary,
+  applySubmitError,
+  applySubmitFailure,
+  applySubmitSuccess,
+  applySubmissionUncertain,
 } from './tasks-support.js'
 import type {
   TaskOperationSpec,
   TaskRefSlot,
   RecoveryNote,
+  SubmitSuccessFields,
   TripoSubmitClientBundle,
   TripoTaskSubmitDeps,
 } from './tasks-support.js'
@@ -49,10 +55,11 @@ export type { TripoErrorData } from './types.js'
 
 async function updateRecordBestEffort(
   store: TripoTaskStore,
-  record: TripoTaskRecord,
+  localRef: string,
+  change: (latest: TripoTaskRecord) => TripoTaskRecord,
 ): Promise<void> {
   try {
-    await store.write(record)
+    await store.transact(localRef, (latest) => (latest ? change(latest) : null))
   } catch {
     // Preserve the primary error; the caller still surfaces the real failure.
   }
@@ -159,31 +166,29 @@ function isUncertainSubmitOutcome(error: TripoModuleError): boolean {
 
 async function markSubmitRecordError(
   deps: TripoTaskSubmitDeps,
-  record: TripoTaskRecord,
+  localRef: string,
   error: TripoModuleError,
   apiKey: string,
 ): Promise<void> {
-  await updateRecordBestEffort(deps.store, {
-    ...record,
-    error: toTripoErrorData(error, [apiKey]),
-    updatedAt: isoTime(nowMs(deps)),
-  })
+  const data = toTripoErrorData(error, [apiKey])
+  const updatedAt = isoTime(nowMs(deps))
+  await updateRecordBestEffort(deps.store, localRef, (latest) =>
+    applySubmitError(latest, data, updatedAt),
+  )
 }
 
 async function throwSubmissionUncertain(
   deps: TripoTaskSubmitDeps,
-  record: TripoTaskRecord,
+  localRef: string,
   uncertain: TripoModuleError,
   apiKey: string,
   refreshUpdatedAt = true,
 ): Promise<never> {
-  await updateRecordBestEffort(deps.store, {
-    ...record,
-    localStatus: 'submission_uncertain',
-    submissionUncertain: true,
-    error: toTripoErrorData(uncertain, [apiKey]),
-    ...(refreshUpdatedAt ? { updatedAt: isoTime(nowMs(deps)) } : {}),
-  })
+  const data = toTripoErrorData(uncertain, [apiKey])
+  const updatedAt = refreshUpdatedAt ? isoTime(nowMs(deps)) : undefined
+  await updateRecordBestEffort(deps.store, localRef, (latest) =>
+    applySubmissionUncertain(latest, data, updatedAt),
+  )
   throw uncertain
 }
 
@@ -198,7 +203,7 @@ async function throwUncertainSubmit(
     { localRef: record.localRef },
     error,
   )
-  return throwSubmissionUncertain(deps, record, uncertain, apiKey)
+  return throwSubmissionUncertain(deps, record.localRef, uncertain, apiKey)
 }
 
 async function buildRecoveredSubmissionBody(
@@ -249,15 +254,16 @@ async function writeRecoveredSubmissionRecord(
   firstError: TripoModuleError,
 ): Promise<TripoTaskRecord> {
   const recoveryMs = nowMs(deps)
-  const recoveredRecord: TripoTaskRecord = {
-    ...record,
-    requestSummary: buildRequestSummary(validated, notes),
-    updatedAt: isoTime(recoveryMs),
-  }
+  const requestSummary = buildRequestSummary(validated, notes)
   try {
-    return await deps.store.write(recoveredRecord)
+    const recovered = await deps.store.transact(record.localRef, (latest) => {
+      if (!latest) throw new Error('Task record is missing during recovery')
+      return applyRecoveredSummary(latest, requestSummary, isoTime(recoveryMs))
+    })
+    if (!recovered) throw new Error('Task record is missing during recovery')
+    return recovered
   } catch (writeError) {
-    await markSubmitRecordError(deps, record, firstError, bundle.apiKey)
+    await markSubmitRecordError(deps, record.localRef, firstError, bundle.apiKey)
     throw sanitizeError(writeError, bundle.apiKey)
   }
 }
@@ -285,7 +291,7 @@ async function submitRecoveredTask(
         original: secondError,
         reason: 'task_reference_expired',
       })
-      await markSubmitRecordError(deps, record, expiredError, bundle.apiKey)
+      await markSubmitRecordError(deps, record.localRef, expiredError, bundle.apiKey)
       throw expiredError
     }
     if (isUncertainSubmitOutcome(secondError)) {
@@ -357,7 +363,7 @@ async function handleExpiredOutputSubmit(
       reason: 'task_reference_expired',
     },
   )
-  await markSubmitRecordError(deps, record, expiredError, bundle.apiKey)
+  await markSubmitRecordError(deps, record.localRef, expiredError, bundle.apiKey)
   throw expiredError
 }
 
@@ -374,31 +380,41 @@ async function finalizeSubmittedTask(
       'Tripo task submission returned no usable task_id; outcome is uncertain',
       { localRef: record.localRef },
     )
-    return await throwSubmissionUncertain(deps, record, uncertain, apiKey)
+    return await throwSubmissionUncertain(deps, record.localRef, uncertain, apiKey)
   }
   const successMs = nowMs(deps)
-  const submittedRecord: TripoTaskRecord = {
-    ...record,
+  const fields: SubmitSuccessFields = {
     remoteTaskId,
     externalTaskIdLabel: `${cap.taskType}:${remoteTaskId}`,
-    remoteStatus: 'queued',
-    localStatus: null,
-    submissionUncertain: false,
     pollWindowStartedAt: successMs,
     updatedAt: isoTime(successMs),
   }
-  delete submittedRecord.error
-  let saved: TripoTaskRecord
+  let saved: TripoTaskRecord | null = null
   try {
-    saved = await deps.store.write(submittedRecord)
-  } catch (writeError) {
+    saved = await deps.store.transact(record.localRef, (latest) => {
+      if (!latest) throw new Error('Task record is missing while recording submission')
+      return applySubmitSuccess(latest, fields)
+    })
+  } catch {
     const uncertain = submissionUncertainError(
       'Tripo task was submitted but the local record could not be updated; verify before retrying',
       { localRef: record.localRef },
       undefined,
       remoteTaskId,
     )
-    return await throwSubmissionUncertain(deps, submittedRecord, uncertain, apiKey, false)
+    const data = toTripoErrorData(uncertain, [apiKey])
+    await updateRecordBestEffort(deps.store, record.localRef, (latest) =>
+      applySubmissionUncertain(applySubmitSuccess(latest, fields), data),
+    )
+    throw uncertain
+  }
+  if (!saved) {
+    throw new TripoModuleError({
+      code: 'tripo_submission_uncertain',
+      message: 'Tripo task submission record is missing',
+      retryable: false,
+      details: { localRef: record.localRef },
+    })
   }
   return taskRecordToView(saved)
 }
@@ -436,7 +452,20 @@ export async function submitTripoTask(
   const initialRecord = buildInitialTaskRecord(validated, cap, paths, expiry.recovery, createdMs)
   let record: TripoTaskRecord
   try {
-    record = await deps.store.write(initialRecord)
+    const created = await deps.store.transact(initialRecord.localRef, (latest) => {
+      if (latest) {
+        throw invalidRequest('localRef', 'localRef already exists in the task store', {
+          reason: 'local_ref_exists',
+        })
+      }
+      return initialRecord
+    })
+    if (!created) {
+      throw invalidRequest('localRef', 'unable to create the task record', {
+        reason: 'local_ref_create_failed',
+      })
+    }
+    record = created
   } catch (error) {
     // Pre-submit record write failure means no billable POST.
     throw sanitizeError(error, bundle.apiKey)
@@ -477,14 +506,11 @@ async function handleSubmitFailure(
   error: TripoModuleError,
   apiKey: string,
 ): Promise<never> {
-  await updateRecordBestEffort(deps.store, {
-    ...record,
-    localStatus: null,
-    submissionUncertain: false,
-    remoteStatus: null,
-    error: toTripoErrorData(error, [apiKey]),
-    updatedAt: isoTime(nowMs(deps)),
-  })
+  const data = toTripoErrorData(error, [apiKey])
+  const updatedAt = isoTime(nowMs(deps))
+  await updateRecordBestEffort(deps.store, record.localRef, (latest) =>
+    applySubmitFailure(latest, data, updatedAt),
+  )
   throw error
 }
 

@@ -760,6 +760,92 @@ describe('Tripo submit expiry recovery by capability policy', () => {
     expect(record?.remoteTaskId).toBe(NEW_ID)
   })
 
+  it('preserves concurrent transaction updates across an expired recovery second POST', async () => {
+    for (const outcome of ['success', 'failure', 'uncertain'] as const) {
+      fs.rmSync(path.join(home, 'state'), { recursive: true, force: true })
+      const store = createTripoTaskStore(home)
+      await writeSourceRecord(store, { expired: false, withBackup: true })
+      const { module, calls } = createHarness({
+        store,
+        handler: async (_options, callIndex) => {
+          const records = (await store.list()).records
+          const target = records.find((entry) => entry.capability === 'texture_model')
+          if (target) {
+            await store.transact(target.localRef, (latest) => ({
+              ...latest!,
+              progress: callIndex === 1 ? 55 : 66,
+              creditsConsumed: callIndex === 1 ? 5 : 7,
+            }))
+          }
+          if (callIndex === 1) {
+            throw new TripoModuleError({
+              code: 'tripo_output_expired',
+              message: 'source expired',
+              retryable: false,
+              upstreamCode: 2006,
+              safetyClass: 'billable-submit',
+            })
+          }
+          if (outcome === 'success') return { task_id: NEW_ID }
+          if (outcome === 'failure') {
+            throw new TripoModuleError({
+              code: 'tripo_insufficient_balance',
+              message: 'insufficient balance',
+              retryable: false,
+              upstreamCode: 2010,
+              safetyClass: 'billable-submit',
+            })
+          }
+          throw new TripoModuleError({
+            code: 'tripo_submission_uncertain',
+            message: 'recovered POST timeout',
+            retryable: false,
+            safetyClass: 'billable-submit',
+          })
+        },
+      })
+      const result = await module
+        .submit(
+          {
+            capability: 'texture_model',
+            model: 'v3.5-20260815',
+            inputs: { input: { kind: 'task_id', value: SOURCE_ID } },
+          },
+          baseContext(),
+        )
+        .then(
+          (view) => ({ view }),
+          (error: unknown) => ({ error }),
+        )
+      expect(calls.filter((call) => call.options.safetyClass === 'billable-submit')).toHaveLength(2)
+      const record = (await store.list()).records.find(
+        (entry) => entry.capability === 'texture_model',
+      )
+      expect(record).toBeTruthy()
+      expect(record?.progress).toBe(66)
+      expect(record?.creditsConsumed).toBe(7)
+      expect(record?.requestSummary).toMatchObject({
+        recovery: [{ field: 'input', fromTaskId: SOURCE_ID, action: 'reupload-file_token' }],
+      })
+      if (outcome === 'success') {
+        expect(record?.remoteTaskId).toBe(NEW_ID)
+        expect(record?.remoteStatus).toBe('queued')
+        expect('view' in result).toBe(true)
+      } else if (outcome === 'failure') {
+        expect(record?.remoteTaskId).toBeUndefined()
+        expect(record?.localStatus).toBeNull()
+        expect(record?.error?.code).toBe('tripo_insufficient_balance')
+        expect('error' in result).toBe(true)
+      } else {
+        expect(record?.remoteTaskId).toBeUndefined()
+        expect(record?.localStatus).toBe('submission_uncertain')
+        expect(record?.submissionUncertain).toBe(true)
+        expect(record?.error?.code).toBe('tripo_submission_uncertain')
+        expect('error' in result).toBe(true)
+      }
+    }
+  })
+
   it('records submission_uncertain when a recovered billable POST has an ambiguous outcome', async () => {
     const cases: Array<{ label: string; fail: () => unknown }> = [
       {
@@ -1046,7 +1132,8 @@ describe('Tripo submit failure handling and view surface', () => {
   it('skips billable POST when the pre-submit record write fails', async () => {
     const realStore = createTripoTaskStore(home)
     const failingStore = {
-      ...realStore,
+      profileHome: realStore.profileHome,
+      tasksDir: realStore.tasksDir,
       async write(): Promise<never> {
         throw new TripoModuleError({
           code: 'tripo_invalid_request',
@@ -1054,11 +1141,28 @@ describe('Tripo submit failure handling and view surface', () => {
           retryable: false,
         })
       },
+      async transact(
+        ref: string,
+        change: Parameters<TripoTaskStore['transact']>[1],
+      ): Promise<TripoTaskRecord | null> {
+        const latest = await realStore.read(ref)
+        const next = change(latest)
+        if (next === null || next === undefined) return latest
+        return failingStore.write(next)
+      },
+      subscribe() {
+        return () => {}
+      },
+      reserveObservationTicket: (ref: string) => realStore.reserveObservationTicket(ref),
+      pendingTransactionKeys: () => [],
       async list() {
         return realStore.list()
       },
       async read(ref: string) {
         return realStore.read(ref)
+      },
+      async remove(ref: string) {
+        return realStore.remove(ref)
       },
     } as unknown as TripoTaskStore
     const { module, calls, filesCalls } = createHarness({
