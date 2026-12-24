@@ -682,6 +682,41 @@ describe('Tripo module read-only batch task query', () => {
     expect(result.missed).toEqual([])
   })
 
+  it('validates every member, deduplicates in first-seen order, then applies the 1..100 unique limit', async () => {
+    const uuidAt = (index: number): string =>
+      `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`
+    const repeated = makeHarness({ handler: () => ({ tasks: {}, missed: [] }) })
+    await repeated.module.queryTasks(Array.from({ length: 101 }, () => ID_1))
+    expect(repeated.calls).toHaveLength(1)
+    expect(repeated.calls[0].options.body).toEqual({ task_ids: [ID_1] })
+
+    const ordered = makeHarness({ handler: () => ({ tasks: {}, missed: [] }) })
+    await ordered.module.queryTasks([ID_2, ID_1, ID_2, ID_1])
+    expect(ordered.calls).toHaveLength(1)
+    expect(ordered.calls[0].options.body).toEqual({ task_ids: [ID_2, ID_1] })
+
+    const boundary = makeHarness({ handler: () => ({ tasks: {}, missed: [] }) })
+    const hundred = Array.from({ length: 100 }, (_, index) => uuidAt(index))
+    await boundary.module.queryTasks(hundred)
+    expect(boundary.calls).toHaveLength(1)
+    expect(boundary.calls[0].options.body).toEqual({ task_ids: hundred })
+
+    const rejected: Array<unknown> = [
+      [ID_1, ID_1, 'not-a-task-id'],
+      Array.from({ length: 101 }, (_, index) => uuidAt(index)),
+    ]
+    for (const refs of rejected) {
+      const fresh = makeHarness()
+      const error = await rejectError(fresh.module.queryTasks(refs as string[]))
+      expect(error.code).toBe('tripo_invalid_request')
+      expect(error.details).toMatchObject({ field: 'refs' })
+      expect(fresh.factoryMock).not.toHaveBeenCalled()
+      expect(fresh.calls).toEqual([])
+      expect(fresh.vault.availableCalls).toBe(0)
+      expect(fresh.vault.loadCalls).toBe(0)
+    }
+  })
+
   it('rejects invalid refs locally before credentials/HTTP and never probes unknown IDs', async () => {
     const invalidRefs: Array<[unknown, string]> = [
       [[], 'refs'],

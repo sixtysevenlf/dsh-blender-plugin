@@ -151,9 +151,6 @@ function validateTaskRefs(refs: unknown): string[] {
   if (!Array.isArray(refs)) {
     throw invalidRequest('refs', 'refs must be an array of official task IDs')
   }
-  if (refs.length < 1 || refs.length > 100) {
-    throw invalidRequest('refs', 'refs must contain 1 to 100 task IDs')
-  }
   const unique: string[] = []
   const seen = new Set<string>()
   for (const [index, ref] of refs.entries()) {
@@ -165,8 +162,8 @@ function validateTaskRefs(refs: unknown): string[] {
       unique.push(ref)
     }
   }
-  if (unique.length === 0) {
-    throw invalidRequest('refs', 'refs must contain at least one task ID')
+  if (unique.length < 1 || unique.length > 100) {
+    throw invalidRequest('refs', 'refs must contain 1 to 100 unique task IDs')
   }
   return unique
 }
