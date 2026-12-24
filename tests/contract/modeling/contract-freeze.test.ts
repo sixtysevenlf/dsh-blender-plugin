@@ -1,0 +1,292 @@
+import { createHash, createPublicKey, verify } from 'node:crypto'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import { describe, expect, it } from 'vitest'
+import { pkgPath } from '../../helpers/pkg'
+
+type Row = Record<string, unknown>
+function row(v: unknown): asserts v is Row {
+  assert(v && typeof v === 'object' && !Array.isArray(v), 'object expected')
+}
+function strings(v: unknown): asserts v is string[] {
+  assert(
+    Array.isArray(v) &&
+      v.length &&
+      v.every((x) => typeof x === 'string' && x.length) &&
+      new Set(v).size === v.length,
+    'non-empty unique list',
+  )
+}
+function text(v: unknown): asserts v is string {
+  assert(typeof v === 'string' && v.trim().length, 'missing string')
+}
+function complete(obj: unknown, keys: string[]): asserts obj is Row {
+  row(obj)
+  for (const key of keys) assert(Object.hasOwn(obj, key), 'missing ' + key)
+}
+const digest = (b: string | Buffer) => createHash('sha256').update(b).digest('hex')
+const source = () => fs.readFileSync(pkgPath('contracts', 'source', 'modeling.json'), 'utf8')
+const vectors = () =>
+  fs.readFileSync(pkgPath('tests', 'fixtures', 'modeling', 'human-decision-contract.json'), 'utf8')
+const doc = () => fs.readFileSync(pkgPath('docs', 'modeling', 'interface-freeze-v1.md'), 'utf8')
+const errors = JSON.parse(
+  fs.readFileSync(pkgPath('contracts', 'source', 'errors.json'), 'utf8'),
+) as { codes: { code: string }[] }
+const catalog = JSON.parse(
+  fs.readFileSync(pkgPath('contracts', 'source', 'catalog.json'), 'utf8'),
+) as { families: { prefix: string; opOrder: string[] }[] }
+const published = new Set(catalog.families.flatMap((f) => f.opOrder.map((k) => f.prefix + k)))
+
+function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
+  complete(a, ['op', 'owner', 'tier', 'effect', 'roles', 'parameters', 'errors', 'summary'])
+  text(a.op)
+  text(a.summary)
+  strings(a.roles)
+  strings(a.errors)
+  row(a.parameters)
+  assert(
+    /^modeling_[a-z]+(?:_[a-z]+)*$/.test(a.op) && !published.has(a.op),
+    'invalid name or collision',
+  )
+  assert(!ids.has(a.op), 'duplicate action')
+  ids.add(a.op)
+  const host = a.op.startsWith('modeling_task_')
+  assert.equal(a.owner, host ? 'H' : 'P')
+  assert.equal(a.tier, host ? 'host-local' : 'blender-session')
+  assert(
+    ['read', 'write'].includes(String(a.effect)) &&
+      a.roles.every((x) => ['main', 'sub'].includes(x)),
+  )
+  assert(Object.keys(a.parameters).length > 0, 'missing parameters')
+  for (const [key, p] of Object.entries(a.parameters)) {
+    assert(
+      /^[a-z][a-z0-9_]*$/.test(key) &&
+        !['actor', 'role', 'user_accepted', 'decision_grant', 'public_key', 'agent_id'].includes(
+          key,
+        ),
+      'protected parameter',
+    )
+    complete(p, ['type', 'required'])
+    text(p.type)
+    assert(Object.hasOwn(types, p.type), 'unknown type')
+    assert.equal(typeof p.required, 'boolean')
+  }
+  for (const code of a.errors) assert(codes.has(code), 'unknown error ' + code)
+}
+function validate(data: unknown) {
+  complete(data, [
+    'version',
+    'owner',
+    'status',
+    'tool',
+    'prefix',
+    'guidance',
+    'types',
+    'actions',
+    'errors',
+    'receipt',
+    'decision',
+  ])
+  assert.equal(data.version, 1)
+  assert.equal(data.owner, 'I')
+  assert.equal(data.status, 'declaration-only')
+  assert.equal(data.tool, 'blender_op')
+  assert.equal(data.prefix, 'modeling_')
+  complete(data.guidance, ['preset', 'skill', 'resources'])
+  assert.equal(data.guidance.preset, 'blender-modeling')
+  assert.equal(data.guidance.skill, 'blender-modeling')
+  strings(data.guidance.resources)
+  row(data.types)
+  assert.deepEqual(data.types.view, ['base', 'evaluated'])
+  assert.deepEqual(data.types.persistence, ['keep_live', 'bake'])
+  complete(data.errors, ['existing', 'domain'])
+  strings(data.errors.existing)
+  row(data.errors.domain)
+  const inherited = new Set(errors.codes.map((x) => x.code))
+  for (const id of data.errors.existing) assert(inherited.has(id), 'unregistered base error')
+  for (const [key, err] of Object.entries(data.errors.domain)) {
+    assert(/^modeling_[a-z_]+$/.test(key) && !inherited.has(key))
+    complete(err, ['owner', 'description', 'retryable'])
+    text(err.description)
+    assert(['H', 'P', 'I'].includes(String(err.owner)))
+    assert.equal(typeof err.retryable, 'boolean')
+  }
+  const codes = new Set([...Object.keys(data.errors.domain), ...data.errors.existing])
+  const ids = new Set<string>()
+  assert(Array.isArray(data.actions) && data.actions.length > 0)
+  for (const item of data.actions) action(item, ids, codes, data.types)
+  for (const op of [
+    'task_create',
+    'task_read',
+    'task_assign',
+    'task_progress',
+    'task_evidence',
+    'task_complete',
+    'task_reopen',
+    'task_revise',
+    'observe',
+    'bevel_add',
+    'bevel_set',
+    'boolean_add',
+    'modifier_bake',
+  ])
+    assert(ids.has('modeling_' + op), 'missing action ' + op)
+  complete(data.receipt, ['required', 'failure', 'recovery'])
+  strings(data.receipt.required)
+  for (const key of [
+    'ok',
+    'op',
+    'targets',
+    'affected',
+    'observations',
+    'artifacts',
+    'persistence',
+    'failure',
+  ])
+    assert(data.receipt.required.includes(key), 'receipt missing ' + key)
+  assert.deepEqual(data.receipt.failure, ['code', 'scene_changed', 'recovery'])
+  assert.deepEqual(data.receipt.recovery, [
+    'rejected_before_write',
+    'compensated',
+    'needs_recovery',
+  ])
+  complete(data.decision, [
+    'alg',
+    'issuer',
+    'audience',
+    'type',
+    'claims',
+    'binding',
+    'request',
+    'canonical',
+    'owner',
+    'publicMaterial',
+    'transport',
+  ])
+  assert.equal(data.decision.alg, 'RS256')
+  assert.equal(data.decision.owner, 'H')
+  strings(data.decision.claims)
+  strings(data.decision.binding)
+  for (const key of [
+    'user_id',
+    'session_id',
+    'task_id',
+    'finding_id',
+    'geometry_sha256',
+    'rule_version',
+    'scope',
+  ])
+    assert(
+      data.decision.binding.includes(key) && data.decision.claims.includes(key),
+      'binding missing ' + key,
+    )
+  return ids
+}
+
+// Only a public test-vector oracle. No application signing, key lookup, or runtime acceptance.
+function checkVectors() {
+  const v = JSON.parse(vectors())
+  const d = JSON.parse(source()).decision
+  const key = createPublicKey({ key: v.publicJwk, format: 'jwk' })
+  expect(key.asymmetricKeyType).toBe('rsa')
+  expect(key.asymmetricKeyDetails?.modulusLength).toBeGreaterThanOrEqual(2048)
+  expect(Object.keys(v.publicJwk).sort()).toEqual(['e', 'kty', 'n'])
+  expect(v.publicJwk.kty).toBe('RSA')
+  const enc = (part: Record<string, string | number>) =>
+    Buffer.from(JSON.stringify(part, Object.keys(part).sort()), 'utf8').toString('base64url')
+  const request = JSON.stringify(v.request, Object.keys(v.request).sort())
+  expect(digest(request)).toBe(v.expected.request_sha256)
+  expect(v.expected.iss).toBe(d.issuer)
+  expect(v.expected.aud).toBe(d.audience)
+  expect(Object.keys(v.expected).sort()).toEqual([...d.claims].sort())
+  const cases = new Set<string>()
+  for (const sample of v.samples) {
+    expect(cases.has(sample.id)).toBe(false)
+    cases.add(sample.id)
+    const [head, payload, signature] = sample.token.split('.')
+    const h = JSON.parse(Buffer.from(head, 'base64url').toString())
+    const p = JSON.parse(Buffer.from(payload, 'base64url').toString())
+    expect(sample.token).toBe(`${enc(h)}.${enc(p)}.${signature}`)
+    const signed = verify(
+      'RSA-SHA256',
+      Buffer.from(`${head}.${payload}`),
+      key,
+      Buffer.from(signature, 'base64url'),
+    )
+    expect(signed, sample.id).toBe(sample.signatureValid)
+    expect(h).toEqual(sample.header)
+    expect(p).toEqual({ ...v.expected, ...sample.overrides })
+    expect(sample.accept, sample.id).toBe(sample.id === 'valid')
+    if (sample.id === 'valid') {
+      expect(signed).toBe(true)
+      expect(h).toEqual({ alg: d.alg, kid: v.kid, typ: d.type })
+      expect(p.iat).toBeLessThanOrEqual(v.now)
+      expect(p.exp).toBeGreaterThan(v.now)
+    } else if (sample.id === 'bad-signature') expect(signed).toBe(false)
+    else if (sample.id === 'expired') expect(p.exp).toBeLessThanOrEqual(v.now)
+    else if (sample.id === 'not-yet-valid') expect(p.iat).toBeGreaterThan(v.now)
+    else if (sample.id === 'wrong-key') expect(h.kid).not.toBe(v.kid)
+    else if (sample.id === 'wrong-alg') expect(h.alg).not.toBe(d.alg)
+    else {
+      const field = sample.id.slice('wrong-'.length)
+      expect(d.claims).toContain(field)
+      expect(p[field]).not.toBe(v.expected[field])
+    }
+  }
+  for (const name of [
+    'valid',
+    'wrong-alg',
+    'wrong-key',
+    'bad-signature',
+    'expired',
+    'not-yet-valid',
+    'wrong-aud',
+    'wrong-iss',
+    'wrong-request_sha256',
+    'wrong-decision_id',
+    'wrong-v',
+    ...d.binding.map((k: string) => 'wrong-' + k),
+  ])
+    expect(cases.has(name), name).toBe(true)
+}
+
+describe('modeling v1 declaration freeze', () => {
+  it('validates the authoritative input and the independent documentation digest', () => {
+    const data = JSON.parse(source()),
+      ids = validate(data),
+      md = doc()
+    expect(md).toContain(digest(source()))
+    expect(md).toContain(digest(vectors()))
+    for (const a of data.actions) {
+      const parameters = Object.entries(a.parameters)
+        .map(([k, p]) => {
+          const x = p as { type: string; required: boolean }
+          return `${k}${x.required ? '' : '?'}:${x.type}`
+        })
+        .join(', ')
+      expect(md).toContain(`| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` |`)
+    }
+    for (const code of [...Object.keys(data.errors.domain), ...data.errors.existing])
+      expect(md).toContain('`' + code + '`')
+    for (const id of data.guidance.resources) expect(md).toContain('`' + id + '`')
+    expect(ids.size).toBe(data.actions.length)
+  })
+  it('rejects incomplete, ambiguous, unowned and undeclared contracts', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy)).toThrow()
+    }
+    mutate((x) => delete x.receipt)
+    mutate((x) => delete x.actions[0].parameters)
+    mutate((x) => x.actions.push(x.actions[0]))
+    mutate((x) => x.actions[0].errors.push('invented_error'))
+    mutate((x) => (x.actions[0].owner = 'other'))
+    mutate((x) => (x.version = 9))
+    mutate((x) => (x.actions[0].parameters.actor = { type: 'string', required: false }))
+    mutate((x) => (x.actions[0].parameters.task_id.type = 'not_a_type'))
+    mutate((x) => x.decision.binding.pop())
+  })
+  it('checks public interoperability vectors without a signing key', checkVectors)
+})
