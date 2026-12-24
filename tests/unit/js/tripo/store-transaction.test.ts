@@ -246,3 +246,50 @@ describe('Tripo task store transactions', () => {
     expect(store.pendingTransactionKeys()).toEqual([])
   })
 })
+
+const TASK_WRITE_EXCEPTIONS = new Set<string>()
+
+function scanTaskWriteViolations(source: string, file: string): string[] {
+  if (file === 'store.ts' || file === 'store-transaction.ts') return []
+  const violations: string[] = []
+  const lines = source.split(/\r?\n/)
+  const patterns = [/\.write\s*\(/g, /\[\s*['"]write['"]\s*\]\s*\(/g]
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0
+      if (pattern.test(line)) violations.push(`${file}:${index + 1}: ${line.trim()}`)
+    }
+  }
+  return violations
+}
+
+function walkTsFiles(root: string): string[] {
+  const files: string[] = []
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    const absolute = path.join(root, entry.name)
+    if (entry.isDirectory()) files.push(...walkTsFiles(absolute))
+    else if (entry.name.endsWith('.ts')) files.push(absolute)
+  }
+  return files
+}
+
+describe('Tripo production task write guard', () => {
+  it('requires every production task writer outside the store to use transact with zero exceptions', () => {
+    expect([...TASK_WRITE_EXCEPTIONS]).toEqual([])
+    const root = path.resolve(process.cwd(), 'runtime/tripo')
+    const violations: string[] = []
+    for (const absolute of walkTsFiles(root)) {
+      const relative = path.relative(root, absolute).split(path.sep).join('/')
+      const source = fs.readFileSync(absolute, 'utf8')
+      violations.push(...scanTaskWriteViolations(source, relative))
+    }
+    expect(violations).toEqual([])
+    expect(scanTaskWriteViolations('await store.write(record)\n', 'fixture-writer.ts')).toEqual([
+      'fixture-writer.ts:1: await store.write(record)',
+    ])
+    expect(
+      scanTaskWriteViolations("await (store as any)['write'](next)\n", 'fixture-writer.ts'),
+    ).toEqual(["fixture-writer.ts:1: await (store as any)['write'](next)"])
+  })
+})
