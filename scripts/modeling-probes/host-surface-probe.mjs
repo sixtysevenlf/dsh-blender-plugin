@@ -4,8 +4,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
-import { zstdDecompressSync } from 'node:zlib'
+import { nativeReport } from './multi-agent-probe.mjs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 
 const root = path.resolve(import.meta.dirname, '../..')
@@ -320,103 +322,171 @@ function verify(work) {
     JSON.stringify({ target, runId, status: 'ready-for-human-review', notAcceptance: true }),
   )
 }
-// Inspect only a named trial beneath this repository's ignored scratch area.
-// The CLI control is a distinct evidence class, never a Web/Desktop UI substitute.
-function frames(file) {
-  const bytes = fs.readFileSync(file)
-  const magic = Buffer.from([40, 181, 47, 253])
-  const events = []
-  let offset = bytes.indexOf(magic)
-  while (offset !== -1) {
-    const next = bytes.indexOf(magic, offset + magic.length)
-    const frame = bytes.subarray(offset, next < 0 ? bytes.length : next)
-    const value = zstdDecompressSync(frame, { maxOutputLength: 16 * 1024 * 1024 }).toString('utf8')
-    for (const line of value.split('\n').filter(Boolean)) events.push(JSON.parse(line))
-    offset = next
-  }
-  assert(events.length, 'no DSH session events')
-  return events
-}
-function nativeReport() {
-  assert(valid(target) && valid(runId), 'use --native-report <trial> <case>')
-  const run = path.join(scratch, target, runId)
-  for (const dir of [scratch, path.dirname(run), run, path.join(run, 'history')])
-    assert(fs.lstatSync(dir).isDirectory(), 'not an isolated trial directory')
-  const issued = read(path.join(run, 'issued.json'))
-  const binding = fs
-    .readFileSync(path.join(run, 'observed.jsonl'), 'utf8')
-    .trim()
-    .split('\n')
-    .map(JSON.parse)
-  const startup = binding.filter(
-    (e) =>
-      e.picked === 'blender-modeling' &&
-      e.recorded === e.picked &&
-      e.composed === e.picked &&
-      e.packageOrigin === true,
-  )
-  assert(startup.length, 'no selected native preset')
-  const dir = path.join(run, 'history')
-  const files = fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.jsonl.zstd'))
-  assert(files.length && files.length <= 8, 'expected one isolated trial')
-  const rows = files.map((f) => {
-    const file = fs.realpathSync(path.join(f.parentPath, f.name))
-    assert(file.startsWith(fs.realpathSync(dir) + path.sep), 'history outside probe')
-    const events = frames(file),
-      session = events.find((e) => e.type === 'session')
-    assert(session && session.id, 'no session header')
-    const marker = hash(session.id).slice(0, 12)
-    const calls = events.filter((e) => e.type === 'tool/ptc-dispatch').map((e) => e.data)
-    const completed = calls.filter((c) => c.isError === false)
-    const has = (tool, query) => completed.some((c) => c.name === tool && query(c))
-    const entry = has('skill', (c) => JSON.stringify(c.content).includes('眼前要解决什么'))
-    const leaf = has(
-      'read',
-      (c) =>
-        JSON.stringify(c.arguments).includes('projection-and-scale.md') &&
-        JSON.stringify(c.content).includes('一把尺能量到哪里'),
-    )
-    const listed = has('blender_session', (c) => c.arguments?.action === 'list')
-    const actors = binding.filter(
-      (e) => e.event === 'exec' && e.session === marker && e.tool === 'blender_session',
-    )
-    return {
-      marker,
-      child: Boolean(session.parentSession),
-      parent:
-        typeof session.parentSession === 'string' ? hash(session.parentSession).slice(0, 12) : null,
-      entry,
-      leaf,
-      listed,
-      spawn: has('subagent', () => true),
-      actorBound: actors.some((e) => e.agent === marker),
-      hasParentAgent: actors.some((e) => Boolean(e.parent)),
-      modelRecorded: events.some((e) => JSON.stringify(e).includes(issued.route.model)),
-    }
+// Deliberately generates data only. The user must initiate any metered inference separately.
+const bindingSource = String.raw`import fs from 'node:fs'
+import path from 'node:path'
+import {createHash} from 'node:crypto'
+const folder=import.meta.dirname
+const id='blender-modeling'
+const tag=s=>s?createHash('sha256').update(String(s)).digest('hex').slice(0,12):null
+const record=x=>fs.appendFileSync(path.join(folder,'observed.jsonl'),JSON.stringify(x)+'\n')
+export const name='modeling-trial-binder'
+export const inject=['agentPresets','tools','skills','workingDirectory']
+export function apply(ctx){
+  ctx.on('agent/created',async({agent,source})=>{
+    if(source!=='startup')return
+    const registry=ctx.agentPresets
+    if(!(await registry.list()).some(p=>p.id===id&&!p.broken))throw Error('missing test preset')
+    const picked=await registry.select(agent,id), c=agent.ctx
+    const visible=[...(c.get('tools')||ctx.tools).visible(agent).keys()]
+    const svc=c.get('skills')||ctx.skills,host=ctx.workingDirectory.host(agent.session)
+    const query=host?{cwd:host.cwd,host:host.id,scope:agent}:{cwd:process.cwd(),scope:agent}
+    const candidates=(await svc.list(query)).filter(x=>x.name===id)
+    const item=await svc.get(id,query)
+    const expected=path.resolve(folder,'package/skills/blender-modeling/SKILL.md')
+    const origin=path.resolve(item?.path||'.')===expected
+    const tools=visible.filter(n=>/^(?:blender_\w+|run_code|skill|read|subagent)$/.test(n)).sort()
+    const composed=registry.composedPreset(c),recorded=registry.presetForSession(agent.session)
+    record({source,picked,composed,recorded,tools,candidates:candidates.length,packageOrigin:origin})
+    if(!origin||picked!==id||composed!==id||recorded!==id||candidates.length!==1||!tools.includes('skill'))throw Error('unexpected trial binding')
   })
-  const parent = rows.find((r) => r.spawn && !r.child),
-    sub = rows.find((r) => r.child)
+  ctx.on('tools/post-execute',async(e,result,next)=>{
+    if(['blender_session','skill','read','run_code','subagent'].includes(e.name)){
+      const a=e.agent
+      record({event:'exec',tool:e.name,agent:tag(a.id||a.agentId),session:tag(a.session?.id||a.sessionId),parent:tag(a.parentAgentId||a.parent?.id||a.session?.parentAgentId),ok:!result.isError})
+    }
+    return next()
+  })
+}`
+function buildOverlay(run, route, port, folder) {
+  const plugins = ['fs', 'skill', 'registry-ptc'].map((n) => ({
+    id: 'tool-' + n,
+    name: '@deepseek-ai/dsh-tool-' + n,
+  }))
+  if (runId === 'agents')
+    plugins.push(
+      {
+        id: 'tool-subagent',
+        name: '@deepseek-ai/dsh-tool-subagent',
+        config: {
+          provider: 'spawn',
+          toolName: 'subagent',
+          modelSelection: false,
+          modelDiscovery: false,
+        },
+      },
+      {
+        id: 'tool-subagent-control',
+        name: '@deepseek-ai/dsh-tool-subagent-control',
+        config: { interrupt: false },
+      },
+    )
+  const disable =
+    'tool-skill tool-fs skill-filesystem tool-registry-ptc tool-bash tool-pwsh tool-web tool-jobs tool-subagent tool-subagent-control tool-subagent-fork command-goal tool-goal tool-agent-team tool-fs-search agent-instructions session-title-llm'.split(
+      ' ',
+    )
+  return [
+    ...disable.map((id) => ({ id, disabled: true })),
+    { id: 'agent-default-model', config: route },
+    {
+      id: 'session-persistence-jsonl',
+      config: { root: path.join(run, 'history').split(path.sep).join('/') },
+    },
+    { id: 'agent-preset-registry', config: { default: 'blender-modeling' } },
+    {
+      insert: [
+        {
+          id: 'dsh-blender-plugin',
+          name: pathToFileURL(path.join(folder, 'lib/index.js')).href,
+          config: { port, autoStart: runId === 'agents', tui: false },
+        },
+        {
+          id: 'preset-modeling-probe',
+          name: '@deepseek-ai/dsh-agent-preset',
+          config: { id: 'blender-modeling', name: 'Modeling Probe', order: 50, plugins },
+        },
+        {
+          id: 'modeling-trial-binder',
+          name: pathToFileURL(path.join(run, 'bind.mjs')).href,
+          config: {},
+        },
+      ],
+    },
+  ]
+}
+async function prepareNative() {
+  assert(
+    valid(target) && ['control', 'agents'].includes(runId),
+    'use --native-prepare <fresh-trial> control|agents',
+  )
+  const route = {
+    provider: process.env.MODELING_TRIAL_PROVIDER,
+    model: process.env.MODELING_TRIAL_MODEL,
+    reasoningEffort: process.env.MODELING_TRIAL_EFFORT,
+  }
+  for (const value of Object.values(route))
+    assert(
+      typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,160}$/.test(value),
+      'supply approved route names, never credentials',
+    )
+  const trial = path.join(scratch, target),
+    run = path.join(trial, runId)
+  fs.mkdirSync(scratch, { recursive: true })
+  fs.mkdirSync(trial)
+  fs.mkdirSync(run)
+  for (const leaf of ['package', 'work', 'history', 'plugin', 'shared'])
+    fs.mkdirSync(path.join(run, leaf))
+  assert(fs.existsSync(path.join(root, 'lib/index.js')), 'build the plugin before preparing')
+  const npm = process.env.MODELING_NPM_CLI || process.env.npm_execpath
+  const packed = spawnSync(
+    npm ? process.execPath : 'npm',
+    [
+      ...(npm ? [npm] : []),
+      'pack',
+      '--offline',
+      '--ignore-scripts',
+      '--pack-destination',
+      run,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8', windowsHide: true },
+  )
+  assert.equal(packed.status, 0, 'offline pack failed')
+  const archive = path.join(run, path.basename(JSON.parse(packed.stdout)[0].filename)),
+    folder = path.join(run, 'package')
+  assert.equal(
+    spawnSync('tar', ['-xf', archive, '--strip-components=1', '-C', folder], {
+      cwd: run,
+      windowsHide: true,
+    }).status,
+    0,
+    'tar failed',
+  )
+  const port = await new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const chosen = server.address().port
+      server.close(() => resolve(chosen))
+    })
+  })
+  const overlay = buildOverlay(run, route, port, folder)
+  put(path.join(run, 'bind.mjs'), bindingSource + '\n')
+  put(path.join(run, 'isolated.yml'), overlay)
+  put(path.join(run, 'issued.json'), {
+    route,
+    port,
+    packageSHA256: hash(fs.readFileSync(archive)),
+    entry: hash(fs.readFileSync(path.join(folder, 'skills/blender-modeling/SKILL.md'))),
+    patched: hash(fs.readFileSync(path.join(run, 'isolated.yml'))),
+  })
   console.log(
-    JSON.stringify({
-      kind: 'headless-control',
-      sessions: rows.length,
-      selected: startup.length,
-      packageRead: rows.some((r) => r.entry && r.leaf),
-      bothListed: !!(parent?.listed && sub?.listed),
-      childLinked: !!parent && sub?.parent === parent.marker,
-      distinctSessions: !!parent && !!sub && parent.marker !== sub.marker,
-      actorBinding: rows.every((r) => r.actorBound),
-      parentAgentObserved: rows.some((r) => r.hasParentAgent),
-      modelRecorded: rows.every((r) => r.modelRecorded),
-      uiVerified: false,
-      grantVerified: false,
-    }),
+    JSON.stringify({ trial: target, mode: runId, port, prepared: true, modelStarted: false }),
   )
 }
-function main() {
-  if (operation === '--native-report') return nativeReport()
+async function main() {
+  if (operation === '--native-prepare') return prepareNative()
+  if (operation === '--native-report') return nativeReport(target, runId)
   assert(
     ['web', 'desktop'].includes(target) && valid(runId),
     'use --start|--verify web|desktop <new-run-id>',
@@ -497,7 +567,7 @@ function main() {
   })
 }
 try {
-  main()
+  await main()
 } catch (error) {
   console.error('probe blocked:', error.code || error.message)
   process.exitCode = 3
