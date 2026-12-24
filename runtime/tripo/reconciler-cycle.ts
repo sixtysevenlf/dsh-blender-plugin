@@ -7,7 +7,10 @@ import {
   isActiveRemoteStatus,
   isRecord,
   needsAutomaticDelivery,
-  isoTime,
+  applyCyclePollWindowSeed,
+  commitRemoteObservation,
+  extractRemoteObservationFields,
+  normalizeTripoRemoteStatus,
 } from './reconciler-support.js'
 import type { TripoReconcilerOptions } from './reconciler-support.js'
 import { TripoReconcilerBase } from './reconciler-base.js'
@@ -53,6 +56,7 @@ export class TripoReconciler extends TripoReconcilerBase {
   private async classifyCycleRecord(
     record: TripoTaskRecord,
     now: number,
+    seedAttempted = false,
   ): Promise<{ pollable: TripoTaskRecord | null; pendingSuccess: boolean; hadError: boolean }> {
     if (!record.remoteTaskId) return { pollable: null, pendingSuccess: false, hadError: false }
     if (
@@ -61,13 +65,18 @@ export class TripoReconciler extends TripoReconcilerBase {
       (record.remoteStatus === 'queued' || record.remoteStatus === 'running')
     ) {
       if (record.pollWindowStartedAt === undefined) {
-        const seeded: TripoTaskRecord = {
-          ...record,
-          pollWindowStartedAt: now,
-          updatedAt: isoTime(now),
+        if (seedAttempted) return { pollable: null, pendingSuccess: false, hadError: false }
+        let written: TripoTaskRecord | null
+        try {
+          written = await this.store.transact(record.localRef, (latest) => {
+            if (!latest) return null
+            return applyCyclePollWindowSeed(latest, now)
+          })
+        } catch {
+          return { pollable: record, pendingSuccess: false, hadError: false }
         }
-        const written = await this.persistRecord(seeded).catch(() => record)
-        return { pollable: written, pendingSuccess: false, hadError: false }
+        if (!written) return { pollable: null, pendingSuccess: false, hadError: false }
+        return this.classifyCycleRecord(written, now, true)
       }
       const elapsed = now - record.pollWindowStartedAt
       if (elapsed >= this.activePollTimeoutMs) {
@@ -121,12 +130,67 @@ export class TripoReconciler extends TripoReconcilerBase {
     return { pollable, pendingSuccess, hadError }
   }
 
+  private async reserveBatchTickets(
+    chunk: string[],
+    byRemoteId: Map<string, TripoTaskRecord[]>,
+  ): Promise<Map<string, number> | null> {
+    const tickets = new Map<string, number>()
+    for (const id of chunk) {
+      for (const target of byRemoteId.get(id) ?? []) {
+        let reservation: { record: TripoTaskRecord; seq: number } | null
+        try {
+          reservation = await this.store.reserveObservationTicket(target.localRef)
+        } catch {
+          return null
+        }
+        if (!reservation) return null
+        tickets.set(target.localRef, reservation.seq)
+      }
+    }
+    return tickets
+  }
+
+  private async commitBatchTarget(
+    bundle: TripoSubmitClientBundle,
+    raw: Record<string, unknown>,
+    target: TripoTaskRecord,
+    seq: number,
+    now: number,
+  ): Promise<{ hadError: boolean; updated: TripoTaskRecord | null }> {
+    const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
+    const normalized = normalizeTripoRemoteStatus(rawStatus)
+    const fields = extractRemoteObservationFields(raw, rawStatus, normalized, bundle.apiKey)
+    try {
+      const { record, transition } = await commitRemoteObservation(this.store, target.localRef, {
+        seq,
+        remoteStatus: normalized,
+        rawStatus,
+        ...fields,
+        explicitRefresh: false,
+        now,
+      })
+      let updated = record
+      if (transition?.accepted === true) {
+        this.updateUnknownTracking(target.localRef, normalized, now)
+        if (updated && normalized === 'success' && needsAutomaticDelivery(updated)) {
+          await this.triggerDownload(updated)
+          updated = (await this.store.read(target.localRef)) ?? updated
+        }
+      }
+      return { hadError: false, updated: updated ?? target }
+    } catch {
+      return { hadError: true, updated: null }
+    }
+  }
+
   private async pollTasksBatch(
     bundle: TripoSubmitClientBundle,
     chunk: string[],
     byRemoteId: Map<string, TripoTaskRecord[]>,
     controller: AbortController,
   ): Promise<{ hadError: boolean; hasRemainingActive: boolean; failed: boolean }> {
+    const tickets = await this.reserveBatchTickets(chunk, byRemoteId)
+    if (!tickets) return { hadError: true, hasRemainingActive: true, failed: true }
     try {
       const data = await bundle.client.requestJson<unknown>({
         method: 'POST',
@@ -139,6 +203,7 @@ export class TripoReconciler extends TripoReconcilerBase {
       const foundIds = new Set<string>()
       let hadError = false
       let hasRemainingActive = false
+      const now = this.clock.now()
       for (const [id, raw] of Object.entries(parsed.tasks)) {
         const targets = byRemoteId.get(id)
         if (!targets) continue
@@ -148,13 +213,12 @@ export class TripoReconciler extends TripoReconcilerBase {
           continue
         }
         for (const target of targets) {
-          const updated = await this.applyRemoteState(target, raw, bundle.apiKey, true).catch(
-            () => {
-              hadError = true
-              return target
-            },
-          )
-          if (isActiveRemoteStatus(updated.remoteStatus) && !updated.pollPausedReason) {
+          const seq = tickets.get(target.localRef)
+          if (seq === undefined) continue
+          const applied = await this.commitBatchTarget(bundle, raw, target, seq, now)
+          if (applied.hadError) hadError = true
+          const updated = applied.updated
+          if (updated && isActiveRemoteStatus(updated.remoteStatus) && !updated.pollPausedReason) {
             hasRemainingActive = true
           }
         }
