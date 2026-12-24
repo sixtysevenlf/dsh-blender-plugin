@@ -49,6 +49,14 @@ node scripts/modeling-probes/host-surface-probe.mjs --verify desktop desktop-tri
 
 本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照确认原生 CLI 可以读取知识。Web 与 Desktop 的独立 UI、用户决定来源及真实自动预载仍缺实证。
 
+### 可复现的原生 CLI 对照准备
+
+准备命令只会在 `temp/modeling-probes/` 下创建新目录、离线打包已编译的本仓库插件、生成观察回调和一次性配置，不启动模型、不开启虚拟 GUI，不收集旧会话。旧入口尚不支持这条命令时退出 3。验证时应检查准备成功、新目录无模型事件、同一试验标识不可覆盖、报告命令在没有调用时保持阻塞。
+
+1. 先在仓库完成构建。用进程环境 `MODELING_TRIAL_PROVIDER`、`MODELING_TRIAL_MODEL`、`MODELING_TRIAL_EFFORT` 指定已批准的模型名和推理档位，只传名称，不传凭据。Windows 指定 `MODELING_NPM_CLI`。命令 `node scripts/modeling-probes/host-surface-probe.mjs --native-prepare native-safe control` 为入口与分册试读准备配置，`control` 可换成 `agents` 做只读身份对照。每个试验使用新的目录名。
+2. 在试验输出的 `work` 目录启动宿主，单次 `--patch` 指向同级的 `isolated.yml`。只给测试进程设置 `DSH_BLENDER_PROFILE_HOME`、`DSH_BLENDER_SHARED_HOME` 和 `DSH_BLENDER_WORKDIR`，分别指向该次运行的 plugin、shared 和 work 子目录，`DSH_BLENDER_GATEWAY_PORT` 使用 `issued.json` 中的测试端口。用 `dsh headless --patch <绝对路径> --dump-config` 核对模型、预设、隔离历史和包来源。不要保存配置全文。端口已被占用时换一个新试验。
+3. 真实试读需要单独确认模型费用和数据范围。仅手动调用 `dsh headless --patch <绝对路径> --json --permission-mode read-only --approval-policy never -`，将上文只读问题送到标准输入。身份对照只要求主 Agent 和一个原生子 Agent 各做一次会话列表查询。不要使用日常工程，不发送未授权内容，不执行额外写入。对照只以实际原生事件为证。调用结束后使用同一试验名与模式执行 `--native-report`，该命令只汇总已经存在的记录。
+
 ## 1.4 · 依赖变化、身份与拒绝证据
 
 ### 真实 Blender 的独立对照
