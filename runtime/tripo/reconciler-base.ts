@@ -51,6 +51,7 @@ export abstract class TripoReconcilerBase {
   protected readonly unknownSince = new Map<string, number>()
   protected readonly inflightControllers = new Set<AbortController>()
   protected readonly waiters = new Map<string, Set<Waiter>>()
+  private unsubscribeStore: (() => void) | null = null
 
   constructor(options: TripoReconcilerOptions) {
     this.store = options.store
@@ -83,6 +84,11 @@ export abstract class TripoReconcilerBase {
       TRIPO_RECONCILER_DEFAULTS.waitTimeoutMs,
       'waitTimeoutMs',
     )
+    if (typeof this.store.subscribe === 'function') {
+      this.unsubscribeStore = this.store.subscribe((commit) => {
+        this.handleStoreCommit(commit)
+      })
+    }
   }
 
   async start(): Promise<void> {
@@ -128,6 +134,10 @@ export abstract class TripoReconcilerBase {
     const wasDisposed = this.disposed
     this.disposed = true
     this.running = false
+    if (this.unsubscribeStore) {
+      this.unsubscribeStore()
+      this.unsubscribeStore = null
+    }
     this.clearTimer()
     for (const controller of this.inflightControllers) {
       controller.abort()
@@ -265,7 +275,7 @@ export abstract class TripoReconcilerBase {
       }
       throw error
     } finally {
-      this.endDownload(record.localRef)
+      await this.settleDownloadFlags(record.localRef)
     }
     const latest = await this.store.read(record.localRef)
     if (!latest) return { done: true, view: taskRecordToView(record) }
@@ -410,8 +420,34 @@ export abstract class TripoReconcilerBase {
     return true
   }
 
-  protected endDownload(localRef: string): void {
+  private async settleDownloadFlags(localRef: string): Promise<void> {
     this.downloadInFlight.delete(localRef)
+    try {
+      const latest = await this.store.read(localRef)
+      if (!latest) {
+        this.downloadRequested.delete(localRef)
+        return
+      }
+      if (latest.localStatus === 'stored' || latest.localStatus === 'completed_inline') {
+        this.downloadRequested.delete(localRef)
+      }
+    } catch {
+      // Keep requested on read failure; in-flight is still released.
+    }
+  }
+
+  private handleStoreCommit(commit: { localRef: string; record: TripoTaskRecord }): void {
+    if (this.disposed) return
+    if (
+      commit.record.localStatus === 'stored' ||
+      commit.record.localStatus === 'completed_inline'
+    ) {
+      this.downloadRequested.delete(commit.localRef)
+      this.downloadInFlight.delete(commit.localRef)
+    }
+    if (this.waiters.has(commit.localRef)) {
+      this.notifyWaiters(commit.localRef)
+    }
   }
 
   protected async triggerDownload(record: TripoTaskRecord): Promise<void> {
@@ -420,6 +456,8 @@ export abstract class TripoReconcilerBase {
       record.localStatus === 'completed_inline' ||
       record.localStatus === 'expired'
     ) {
+      this.downloadRequested.delete(record.localRef)
+      this.downloadInFlight.delete(record.localRef)
       return
     }
     if (!this.beginDownload(record.localRef, false)) return
@@ -445,7 +483,7 @@ export abstract class TripoReconcilerBase {
       })
       if (applied) this.notifyWaiters(record.localRef)
     } finally {
-      this.endDownload(record.localRef)
+      await this.settleDownloadFlags(record.localRef)
     }
   }
 

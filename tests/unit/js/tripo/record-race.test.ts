@@ -19,6 +19,7 @@ import {
   recoverTripoPublications,
 } from '../../../../runtime/tripo/download.js'
 import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
+import { createTripoReconciler } from '../../../../runtime/tripo/reconciler.js'
 import type { TripoClock, TripoDownloadPort } from '../../../../runtime/tripo/reconciler.js'
 import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
 import type { TripoTaskRecord, TripoTaskStore } from '../../../../runtime/tripo/store.js'
@@ -1501,5 +1502,442 @@ describe('Tripo late failure and recovery conditional transitions', () => {
     expect(recovered?.publication?.state).toBe('stored')
     expect(recovered?.publication?.targetDir).toBe(target2)
     expect(fs.readFileSync(path.join(target2, 'model.glb'))).toEqual(content)
+  })
+})
+
+describe('Tripo download flags and wait convergence', () => {
+  interface InspectableFlags {
+    downloadRequested: Set<string>
+    downloadInFlight: Set<string>
+  }
+
+  function flagsOf(reconciler: ReturnType<typeof createTripoReconciler>): InspectableFlags {
+    return reconciler as unknown as InspectableFlags
+  }
+
+  async function settleWithin<T>(promise: Promise<T>, ms = 50): Promise<T | null> {
+    return Promise.race([
+      promise,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+    ])
+  }
+
+  it('clears both flags after a real stored publish and avoids duplicate downloads later', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(0)
+    const localRef = 'flags_stored'
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'text_to_model',
+        remoteStatus: 'success',
+        localStatus: null,
+        outcomeKind: 'files',
+      }),
+    )
+    const raw = fixtureData()
+    let getCount = 0
+    let fetchCount = 0
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          getCount += 1
+          return raw as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const downloader = createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: (async () => {
+        fetchCount += 1
+        return new Response(Buffer.from(`stored-artifact-${fetchCount}`))
+      }) as typeof fetch,
+      now: () => clock.now(),
+    })
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: downloader,
+      clock,
+      random: () => 0.5,
+    })
+    const flags = flagsOf(reconciler)
+    try {
+      const view = await reconciler.getTask(localRef, { refresh: true })
+      expect(view.localStatus).toBe('stored')
+      expect(view.result?.artifacts).toHaveLength(3)
+      const fetchesAfterPublish = fetchCount
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+      await reconciler.start()
+      await clock.advance(60000)
+      const again = await reconciler.getTask(localRef, { refresh: true })
+      expect(again.localStatus).toBe('stored')
+      expect(fetchCount).toBe(fetchesAfterPublish)
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('clears both flags after a real completed_inline publish without fetching files', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(0)
+    const localRef = 'flags_inline'
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'rig_check',
+        model: undefined,
+        outcomeKind: 'data',
+        remoteStatus: 'success',
+        localStatus: null,
+      }),
+    )
+    const raw = {
+      task_id: REMOTE_ID,
+      status: 'success',
+      progress: 100,
+      output: { riggable: true, rig_type: 'biped' },
+    }
+    let fetchCount = 0
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return raw as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const downloader = createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: (async () => {
+        fetchCount += 1
+        throw new Error('pure data must not fetch')
+      }) as typeof fetch,
+      now: () => clock.now(),
+    })
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: downloader,
+      clock,
+      random: () => 0.5,
+    })
+    const flags = flagsOf(reconciler)
+    try {
+      const view = await reconciler.getTask(localRef, { refresh: true })
+      expect(view.localStatus).toBe('completed_inline')
+      expect(view.result).toEqual({
+        outcomeKind: 'data',
+        data: { riggable: true, rig_type: 'biped' },
+      })
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+      await reconciler.start()
+      await clock.advance(60000)
+      expect(fetchCount).toBe(0)
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('keeps requested but clears in-flight after real failure, then retries once on explicit refresh', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(0)
+    const localRef = 'flags_fail'
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'text_to_model',
+        remoteStatus: 'success',
+        localStatus: null,
+        outcomeKind: 'files',
+      }),
+    )
+    const raw = fixtureData()
+    let fetchCount = 0
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return raw as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const downloader = createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: (async () => {
+        fetchCount += 1
+        if (fetchCount === 1) throw new Error('network down')
+        return new Response(Buffer.from(`retry-artifact-${fetchCount}`))
+      }) as typeof fetch,
+      now: () => clock.now(),
+    })
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: downloader,
+      clock,
+      random: () => 0.5,
+    })
+    const flags = flagsOf(reconciler)
+    try {
+      const failedView = await reconciler.getTask(localRef, { refresh: true })
+      expect(failedView.localStatus).toBe('download_failed')
+      expect(flags.downloadRequested.has(localRef)).toBe(true)
+      expect(flags.downloadInFlight.has(localRef)).toBe(false)
+      const fetchesAfterFailure = fetchCount
+      await reconciler.start()
+      await clock.advance(60000)
+      expect(fetchCount).toBe(fetchesAfterFailure)
+      expect(flags.downloadRequested.has(localRef)).toBe(true)
+
+      const retried = await reconciler.getTask(localRef, { refresh: true })
+      expect(retried.localStatus).toBe('stored')
+      expect(fetchCount).toBeGreaterThan(fetchesAfterFailure)
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('clears both flags when direct publishing recovery commits stored', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(0)
+    const localRef = 'flags_recovery'
+    const content = Buffer.from('recovery-flags-content')
+    const targetDir = path.join(workspace, 'flags-recovery-target')
+    fs.mkdirSync(targetDir, { recursive: true })
+    fs.writeFileSync(path.join(targetDir, 'model.glb'), content)
+    const expected = [
+      {
+        role: 'model',
+        relativePath: 'model.glb',
+        bytes: content.length,
+        sha256: sha256(content),
+      },
+    ]
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'rig_model',
+        remoteStatus: 'success',
+        localStatus: 'pending_download',
+        outcomeKind: 'files-and-data',
+        publication: { state: 'publishing', targetDir, expected },
+      }),
+    )
+    let getCalls = 0
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          getCalls += 1
+          throw new Error('publishing recovery must not GET')
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const downloader = createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: (async () => {
+        throw new Error('publishing recovery must not fetch')
+      }) as typeof fetch,
+      now: () => clock.now(),
+    })
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: downloader,
+      clock,
+      random: () => 0.5,
+    })
+    const flags = flagsOf(reconciler)
+    try {
+      const view = await reconciler.getTask(localRef, { refresh: true })
+      expect(view.localStatus).toBe('stored')
+      expect(getCalls).toBe(0)
+      expect([...flags.downloadRequested]).toEqual([])
+      expect([...flags.downloadInFlight]).toEqual([])
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('wakes wait when a non-ticket transaction commits stored with matching artifact view', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(5000)
+    const localRef = 'wait_wake_stored'
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'text_to_model',
+        remoteStatus: 'running',
+        localStatus: null,
+        outcomeKind: 'files',
+        pollWindowStartedAt: 5000,
+      }),
+    )
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return {
+            task_id: REMOTE_ID,
+            status: 'running',
+            progress: 50,
+          } as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: { requestDownload: async () => {} },
+      clock,
+      random: () => 0.5,
+    })
+    try {
+      const waiting = reconciler.wait(localRef, 5000)
+      await flushAsync()
+      const content = Buffer.from('wait-stored-artifact')
+      const targetDir = path.join(workspace, 'wait-stored-target')
+      fs.mkdirSync(targetDir, { recursive: true })
+      fs.writeFileSync(path.join(targetDir, 'model.glb'), content)
+      const expected = [
+        {
+          role: 'model',
+          relativePath: 'model.glb',
+          bytes: content.length,
+          sha256: sha256(content),
+        },
+      ]
+      await store.transact(localRef, (latest) => ({
+        ...latest!,
+        remoteStatus: 'success',
+        localStatus: 'stored',
+        publication: { state: 'stored', targetDir, expected },
+      }))
+      const resolved = await settleWithin(waiting)
+      expect(resolved).not.toBeNull()
+      expect(resolved?.localStatus).toBe('stored')
+      expect(resolved?.result?.artifacts).toEqual([
+        {
+          role: 'model',
+          path: path.resolve(targetDir, 'model.glb'),
+          bytes: content.length,
+          sha256: sha256(content),
+        },
+      ])
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('wakes wait when a non-ticket transaction commits completed_inline with data result', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(5000)
+    const localRef = 'wait_wake_inline'
+    await store.write(
+      baseRecord(localRef, {
+        capability: 'rig_check',
+        model: undefined,
+        remoteStatus: 'running',
+        localStatus: null,
+        outcomeKind: 'data',
+        pollWindowStartedAt: 5000,
+      }),
+    )
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return {
+            task_id: REMOTE_ID,
+            status: 'running',
+            progress: 40,
+          } as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: { requestDownload: async () => {} },
+      clock,
+      random: () => 0.5,
+    })
+    try {
+      const waiting = reconciler.wait(localRef, 5000)
+      await flushAsync()
+      await store.transact(localRef, (latest) => ({
+        ...latest!,
+        remoteStatus: 'success',
+        localStatus: 'completed_inline',
+        inlineData: { riggable: true, rig_type: 'biped' },
+        publication: null,
+      }))
+      const resolved = await settleWithin(waiting)
+      expect(resolved).not.toBeNull()
+      expect(resolved?.localStatus).toBe('completed_inline')
+      expect(resolved?.result).toEqual({
+        outcomeKind: 'data',
+        data: { riggable: true, rig_type: 'biped' },
+      })
+    } finally {
+      await reconciler.dispose()
+    }
+  })
+
+  it('does not resolve wait on ticket-only reservation commits', async () => {
+    const store = createTripoTaskStore(home)
+    const clock = new FakeClock(5000)
+    const localRef = 'wait_ticket_only'
+    await store.write(
+      baseRecord(localRef, {
+        remoteStatus: 'running',
+        localStatus: null,
+        pollWindowStartedAt: 5000,
+      }),
+    )
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return {
+            task_id: REMOTE_ID,
+            status: 'running',
+            progress: 30,
+          } as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const reconciler = createTripoReconciler({
+      store,
+      getClient: async () => bundle,
+      downloadPort: { requestDownload: async () => {} },
+      clock,
+      random: () => 0.5,
+    })
+    try {
+      const waiting = reconciler.wait(localRef, 5000)
+      await flushAsync()
+      const reserved = await store.reserveObservationTicket(localRef)
+      expect(reserved).not.toBeNull()
+      expect(await settleWithin(waiting, 40)).toBeNull()
+    } finally {
+      await reconciler.dispose()
+    }
   })
 })
