@@ -1,0 +1,15 @@
+{
+  "code": 0,
+  "data": {
+    "task_id": "d23e4567-e89b-42d3-a456-426614174000",
+    "type": "animate_rig",
+    "status": "success",
+    "progress": 100,
+    "output": {
+      "model_url": "https://cdn.tripo3d.ai/output/rigged.glb"
+    },
+    "credits_consumed": 25.0,
+    "created_at": "2026-04-28T12:00:00Z",
+    "completed_at": "2026-04-28T12:00:30Z"
+  }
+}
