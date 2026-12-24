@@ -195,6 +195,10 @@ function checkVectors() {
   const enc = (part: Record<string, string | number>) =>
     Buffer.from(JSON.stringify(part, Object.keys(part).sort()), 'utf8').toString('base64url')
   const request = JSON.stringify(v.request, Object.keys(v.request).sort())
+  expect(Object.keys(v.request).sort()).toEqual([...d.request].sort())
+  expect(v.request.decision_id).toEqual(expect.any(String))
+  expect(v.request.decision_id).toBe(v.expected.decision_id)
+  for (const name of d.binding) expect(v.request[name]).toBe(v.expected[name])
   expect(digest(request)).toBe(v.expected.request_sha256)
   expect(v.expected.iss).toBe(d.issuer)
   expect(v.expected.aud).toBe(d.audience)
@@ -214,6 +218,8 @@ function checkVectors() {
       Buffer.from(signature, 'base64url'),
     )
     expect(signed, sample.id).toBe(sample.signatureValid)
+    expect(signed).toBe(sample.id !== 'bad-signature')
+    if (sample.id === 'wrong-decision_id') expect(p.decision_id).not.toBe(v.request.decision_id)
     expect(h).toEqual(sample.header)
     expect(p).toEqual({ ...v.expected, ...sample.overrides })
     expect(sample.accept, sample.id).toBe(sample.id === 'valid')
@@ -287,6 +293,18 @@ describe('modeling v1 declaration freeze', () => {
     mutate((x) => (x.actions[0].parameters.actor = { type: 'string', required: false }))
     mutate((x) => (x.actions[0].parameters.task_id.type = 'not_a_type'))
     mutate((x) => x.decision.binding.pop())
+    mutate((x) => delete x.decision.version)
+    mutate((x) => delete x.decision.reference)
+    mutate((x) => delete x.decision.encoding)
+    mutate((x) => (x.decision.request = []))
+    mutate(
+      (x) => (x.decision.request = x.decision.request.filter((k: string) => k !== 'decision_id')),
+    )
+    mutate((x) => (x.decision.claims = x.decision.claims.filter((k: string) => k !== 'iss')))
+    mutate((x) => delete x.receipt.observations)
+    mutate((x) => (x.receipt.scene_changed = [false, true]))
+    mutate((x) => (x.actions[0].parameters.task_id.required = false))
+    mutate((x) => x.actions.find((a: Row) => a.op === 'modeling_task_complete').roles.push('sub'))
   })
   it('checks public interoperability vectors without a signing key', checkVectors)
 })
