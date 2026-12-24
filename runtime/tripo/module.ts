@@ -202,6 +202,15 @@ interface TripoModuleRuntime {
 interface TripoModuleLifecycleState {
   startPromise?: Promise<void>
   disposePromise?: Promise<void>
+  disposed: boolean
+}
+
+function throwIfDisposed(lifecycle: TripoModuleLifecycleState, operation: string): void {
+  if (!lifecycle.disposed) return
+  throw invalidConfigurationError('state', 'Tripo module has been disposed', {
+    state: 'disposed',
+    operation,
+  })
 }
 
 function createModuleRuntime(options: TripoModuleOptions): TripoModuleRuntime {
@@ -417,7 +426,7 @@ async function startModule(
   reconciler: TripoReconciler,
   state: TripoModuleLifecycleState,
 ): Promise<void> {
-  if (state.disposePromise) return
+  if (state.disposed || state.disposePromise) return
   if (!state.startPromise) {
     state.startPromise = (async () => {
       // Restart: finish two-phase publishing recovery before credential/task reconciliation.
@@ -447,30 +456,50 @@ async function disposeModule(
   await state.disposePromise
 }
 
-export function createTripoModule(options: TripoModuleOptions): TripoModule {
-  const runtime = createModuleRuntime(options)
-  const store = runtime.store
-  const resolveBundle = () => resolveModuleBundle(runtime)
-  const { downloadPort, defaultDownloader } = createModuleDownload(options, store, resolveBundle)
-  const reconciler = createModuleReconciler(options, store, resolveBundle, downloadPort)
-  const maskSessions = createModuleMaskSessions(options, resolveBundle)
-  const lifecycle: TripoModuleLifecycleState = {}
-  const module: TripoModule = {
-    catalog: async (query) => buildCatalogView(query),
-    prepare: async (request, context) => prepareRequest(request, context),
+function createTaskFacade(
+  runtime: TripoModuleRuntime,
+  store: TripoTaskStore,
+  resolveBundle: () => Promise<TripoSubmitClientBundle>,
+  reconciler: TripoReconciler,
+  lifecycle: TripoModuleLifecycleState,
+): Pick<TripoModule, 'submit' | 'task' | 'queryTasks' | 'tasks' | 'wait'> {
+  return {
     submit: async (request, context) => {
+      throwIfDisposed(lifecycle, 'submit')
       const view = await submitTripoTask({ store, getClient: resolveBundle }, request, context)
       reconciler.wake()
       return view
     },
-    task: async (ref, opts): Promise<TripoTaskView> => reconciler.getTask(ref, opts),
-    queryTasks: async (refs): Promise<TripoBatchTasksView> => queryModuleTasks(runtime, refs),
+    task: async (ref, opts): Promise<TripoTaskView> => {
+      if (opts?.refresh) throwIfDisposed(lifecycle, 'task.refresh')
+      return reconciler.getTask(ref, opts)
+    },
+    queryTasks: async (refs): Promise<TripoBatchTasksView> => {
+      throwIfDisposed(lifecycle, 'queryTasks')
+      return queryModuleTasks(runtime, refs)
+    },
     tasks: async (filter) => filterModuleTasks(await listTaskViews(store), filter),
-    wait: async (ref, timeoutMs): Promise<TripoTaskView> => reconciler.wait(ref, timeoutMs),
+    wait: async (ref, timeoutMs): Promise<TripoTaskView> => {
+      throwIfDisposed(lifecycle, 'wait')
+      return reconciler.wait(ref, timeoutMs)
+    },
+  }
+}
+
+function createAccountFilesFacade(
+  runtime: TripoModuleRuntime,
+  lifecycle: TripoModuleLifecycleState,
+): Pick<TripoModule, 'account' | 'files'> {
+  return {
     account: {
-      balance: async () =>
-        withModuleActiveClient(runtime, 'account.balance', (client) => fetchTripoBalance(client)),
+      balance: async () => {
+        throwIfDisposed(lifecycle, 'account.balance')
+        return withModuleActiveClient(runtime, 'account.balance', (client) =>
+          fetchTripoBalance(client),
+        )
+      },
       usage: async (query) => {
+        throwIfDisposed(lifecycle, 'account.usage')
         // Validate locally before resolving credentials or touching the network.
         validateTripoUsageQuery(query)
         return withModuleActiveClient(runtime, 'account.usage', (client) =>
@@ -479,21 +508,83 @@ export function createTripoModule(options: TripoModuleOptions): TripoModule {
       },
     },
     files: {
-      upload: async (input, opts) => uploadModuleFile(runtime, input, opts),
+      upload: async (input, opts) => {
+        throwIfDisposed(lifecycle, 'files.upload')
+        return uploadModuleFile(runtime, input, opts)
+      },
     },
+  }
+}
+
+function createMaskConnectionsFacade(
+  runtime: TripoModuleRuntime,
+  maskSessions: ReturnType<typeof createTripoMaskSessions>,
+  lifecycle: TripoModuleLifecycleState,
+): Pick<TripoModule, 'maskSessions' | 'connections'> {
+  return {
     maskSessions: {
-      open: (input, context) => maskSessions.open(input, context),
-      send: (id, input, context) => maskSessions.send(id, input, context),
-      get: (id) => maskSessions.get(id),
-      finish: (id, input, context) => maskSessions.finish(id, input, context),
+      open: async (input, context) => {
+        throwIfDisposed(lifecycle, 'maskSessions.open')
+        return maskSessions.open(input, context)
+      },
+      send: async (id, input, context) => {
+        throwIfDisposed(lifecycle, 'maskSessions.send')
+        return maskSessions.send(id, input, context)
+      },
+      get: async (id) => {
+        throwIfDisposed(lifecycle, 'maskSessions.get')
+        return maskSessions.get(id)
+      },
+      finish: async (id, input, context) => {
+        throwIfDisposed(lifecycle, 'maskSessions.finish')
+        return maskSessions.finish(id, input, context)
+      },
     },
     connections: {
       state: () => runtime.connections.state(),
-      connect: (input) => runtime.connections.connect(input),
-      disconnect: (id) => runtime.connections.disconnect(id),
+      connect: async (input) => {
+        throwIfDisposed(lifecycle, 'connections.connect')
+        return runtime.connections.connect(input)
+      },
+      disconnect: async (id) => {
+        throwIfDisposed(lifecycle, 'connections.disconnect')
+        return runtime.connections.disconnect(id)
+      },
     },
+  }
+}
+
+function createLifecycleFacade(
+  runtime: TripoModuleRuntime,
+  reconciler: TripoReconciler,
+  maskSessions: ReturnType<typeof createTripoMaskSessions>,
+  defaultDownloader: TripoDownloader | undefined,
+  lifecycle: TripoModuleLifecycleState,
+): Pick<TripoModule, 'start' | 'dispose'> {
+  return {
     start: async () => startModule(runtime, reconciler, lifecycle),
-    dispose: async () => disposeModule(maskSessions, defaultDownloader, reconciler, lifecycle),
+    dispose: async () => {
+      lifecycle.disposed = true
+      await disposeModule(maskSessions, defaultDownloader, reconciler, lifecycle)
+    },
+  }
+}
+
+export function createTripoModule(options: TripoModuleOptions): TripoModule {
+  const runtime = createModuleRuntime(options)
+  const store = runtime.store
+  const resolveBundle = () => resolveModuleBundle(runtime)
+  const { downloadPort, defaultDownloader } = createModuleDownload(options, store, resolveBundle)
+  const reconciler = createModuleReconciler(options, store, resolveBundle, downloadPort)
+  const maskSessions = createModuleMaskSessions(options, resolveBundle)
+  const lifecycle: TripoModuleLifecycleState = { disposed: false }
+  const module: TripoModule = {
+    catalog: async (query) => buildCatalogView(query),
+    prepare: async (request, context) => prepareRequest(request, context),
+    ...createTaskFacade(runtime, store, resolveBundle, reconciler, lifecycle),
+    ...createAccountFilesFacade(runtime, lifecycle),
+    ...createMaskConnectionsFacade(runtime, maskSessions, lifecycle),
+    ...createLifecycleFacade(runtime, reconciler, maskSessions, defaultDownloader, lifecycle),
   }
   return Object.freeze(module)
 }
