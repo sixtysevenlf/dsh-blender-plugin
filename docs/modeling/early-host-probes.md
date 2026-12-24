@@ -72,6 +72,36 @@ node scripts/modeling-probes/multi-agent-probe.mjs --verify desktop joint-deskto
 
 两份实验分别由 4.2.23 生成。独立差集的目标物体边长 2，基础顶点始终为 8。把切割体的 X 从 1.5 移至 0.5 后，目标求值体积从 6 变为 2 立方场景单位，最右位置从 0.5 变为 −0.5。恢复切割体后，求值顶点摘要与初始一致。`--prepare` 保存恢复后的独立 `probe.blend` 和几何期望，仅证明依赖成立。两个 `--verify` 均因缺少真实同会话证据退出 3。
 
+### 真实 Gateway 与 Blender GUI 的独立反连
+
+2026-12-24 在 Windows 上从 `d23af9b` 运行仓库现有的[反连测试](../../tests/e2e/addon_reverse_connect.mjs)，使用 Blender 4.2.23 LTS、仓库随附的扩展包和新 Gateway。按下方步骤换新目录复测后，两次成功运行使用不同的 Blender 进程和 Gateway 端口。两份 `reverse-connect-report.json` 中的同一组 9 项检查均通过。两份 `probe-result.json` 均记录 `background=false`、`enabled=true`、`running=true`。
+
+- Blender 完成扩展安装，Gateway 健康检查通过，GUI 进程启动，扩展启用并执行 Connect。
+- Gateway 恰好识别到一个就绪实例，`doctor` 返回成功且 `protocol_from=gateway`。
+- 按进程核对时，Blender 没有监听 TCP 端口，存在到本次 Gateway 的出站连接。退出后就绪实例数归零。
+
+首次试验未能在隔离目录安装扩展，GUI 中找不到 Connect 算子。改用较短的新路径并独立设置 `BLENDER_USER_RESOURCES` 后通过，尚未分离这两个因素。复测须在仓库根目录的新 PowerShell 进程中进行，预先将 `DSH_BLENDER_EXE` 指向已核实的 4.2 可执行文件。**脚本启动时会递归清空 `DSH_BLENDER_WORKDIR`**，只允许使用全新的专用目录。以下命令只在当前进程设置环境变量。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (-not $env:DSH_BLENDER_EXE -or -not (Test-Path -LiteralPath $env:DSH_BLENDER_EXE -PathType Leaf)) { throw '缺少 Blender 4.2' }
+$root = Join-Path $PWD ('temp/modeling-probes/' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $root | Out-Null
+$env:DSH_HOME = Join-Path $root 'dsh'
+$env:DSH_BLENDER_WORKDIR = Join-Path $root 'w'
+$env:DSH_BLENDER_PROFILE_HOME = Join-Path $root 'p'
+$env:DSH_BLENDER_HOME = $env:DSH_BLENDER_PROFILE_HOME
+$env:DSH_BLENDER_SHARED_HOME = Join-Path $root 'shared'
+$env:BLENDER_USER_RESOURCES = Join-Path $root 'r'
+New-Item -ItemType Directory -Path $env:BLENDER_USER_RESOURCES | Out-Null
+node tests/e2e/addon_reverse_connect.mjs
+if ($LASTEXITCODE -ne 0) { throw '反连测试失败' }
+$report = Get-Content -LiteralPath (Join-Path $env:DSH_BLENDER_WORKDIR 'reverse-connect-report.json') -Raw -Encoding utf8 | ConvertFrom-Json
+if (-not $report.ok -or $report.checks.Count -ne 9 -or @($report.checks | Where-Object { $_.ok -ne $true }).Count) { throw '未通过全部九项检查' }
+```
+
+脚本为 Blender 子进程单独指定脚本、扩展和配置目录。缺少可执行文件或扩展包时，脚本可能以 `SKIP` 退出 0，须检查本次报告。原始输出留在本机。这里没有 DSH 主子 Agent 参与，无法证明双方具备同一会话的授权、写入或撤销能力。
+
 ### 真实 DSH 身份对照
 
 同一 Desktop 发行版的原生 headless 单独试验使用上文的真实插件和同一 Fireworks 模型。主 Agent 请求一次 `blender_session` 列表，用原生 spawn 工具创建子 Agent，子 Agent 再请求一次列表。两条原生历史都包含成功的 `list` 分派，`parentSession` 能反查主会话。工具调用观察到两个不同会话，两个 Agent 各自的 id 与本会话 id 一致；当前插件读取的 `parentAgentId` 等位置没有取到父标识。核对命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual agents`。原始标识和消息留在本地，报告只记录关系。没有修改日常会话、申请独占写入或声称实际授权被拒。
