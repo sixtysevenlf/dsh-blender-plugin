@@ -13,7 +13,7 @@
 
 ## 2. 远端观察与任务生命周期写入迁移
 
-- [ ] 2.1 先以失败测试固定刷新/等待交错，再把显式单任务刷新、wait 刷新段和持久票据预留接入同一事务归约
+- [x] 2.1 先以失败测试固定刷新/等待交错，再把显式单任务刷新、wait 刷新段和持久票据预留接入同一事务归约
   - Scope: `runtime/tripo/reconciler-base.ts`、`runtime/tripo/reconciler-support.ts`、`runtime/tripo/store.ts`（仅观察票据原子预留/提交接线）、`runtime/tripo/store-record.ts`、`runtime/tripo/types.ts`、`tests/unit/js/tripo/reconciler.test.ts`、`tests/unit/js/tripo/module-read.test.ts`、新 `tests/unit/js/tripo/record-race.test.ts`
   - Out: 不改 GET 路径/重试预算、wait 缺省/正有限 timeout/到期返回当前视图语义、不新增计费请求或自动轮询；不得再以调用开始时的记录直接 `persistRecord` 或裸写，回绝响应不可触发下载。测试先行：先在既有公共 refresh/wait 契约上写旧响应晚于真发布及旧票拒绝的红测，观察当前实现覆盖/回退后再接事务。
   - Verify: `node node_modules/vitest/vitest.mjs run tests/unit/js/tripo/reconciler.test.ts tests/unit/js/tripo/module-read.test.ts tests/unit/js/tripo/record-race.test.ts` 退出0：①用真实 store/可控网络启动两个单任务 GET，每次实际请求前原子预留并持久化更高序号；令新票先提交 success/progress/费用、旧票后返回 running 或更小 progress，最终记录/视图保留新观察，旧响应不改业务字段、不清错误、不触发下载；倒置响应顺序仍按持久序号而非墙钟到达；②预留写失败不发送 GET；预留只推进 `observationIssued` 不推进 `observationAccepted`、不误唤醒等待业务进展的 wait；③一个显式刷新/可控 wait 刷新在真正 downloader 已提交 stored 后才返回，最终及所有后续 `task(refresh:false)/tasks` 仍 stored 与原产物；④较新序号票据正常把合法 success 应用于未交付记录并只触发一次交付，失败/被拒响应不推进接受值；⑤`task(refresh:false)` 仍零网络，旧记录可刷新，已经通过的 wait/reconciler 测试全部保持。

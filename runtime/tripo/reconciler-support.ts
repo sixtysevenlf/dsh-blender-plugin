@@ -5,6 +5,8 @@ import { getCapabilitySpec } from './capabilities.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import { redactTripoText, TripoModuleError } from './errors.js'
 import type { TripoTaskRecord, TripoTaskStore } from './store.js'
+import { reduceTaskRecord } from './record-transitions.js'
+import type { TripoRemoteObservationEvent, TripoTransitionResult } from './record-transitions.js'
 import type { TripoErrorData, TripoJson, TripoRemoteStatus, TripoTaskView } from './types.js'
 
 export const TRIPO_RECONCILER_DEFAULTS = {
@@ -200,6 +202,129 @@ export function remoteErrorFromRaw(
   }
   if (upstreamCode !== undefined) error.upstreamCode = upstreamCode
   return error
+}
+
+export type TripoRemoteObservationFields = Pick<
+  TripoRemoteObservationEvent,
+  'progress' | 'creditsConsumed' | 'costAmount' | 'currency' | 'error'
+>
+
+export function extractRemoteObservationFields(
+  raw: Record<string, unknown>,
+  rawStatus: string,
+  normalized: TripoRemoteStatus,
+  apiKey: string | undefined,
+): TripoRemoteObservationFields {
+  const fields: TripoRemoteObservationFields = {}
+  if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
+    fields.progress = raw.progress
+  }
+  if (typeof raw.credits_consumed === 'number' && Number.isFinite(raw.credits_consumed)) {
+    fields.creditsConsumed = raw.credits_consumed
+  }
+  if (typeof raw.cost_amount === 'string') fields.costAmount = raw.cost_amount
+  if (typeof raw.currency === 'string') fields.currency = raw.currency
+  if (normalized === 'failed') {
+    const error = remoteErrorFromRaw(raw, rawStatus, apiKey)
+    if (error) fields.error = error
+  }
+  return fields
+}
+
+export async function commitRemoteObservation(
+  store: TripoTaskStore,
+  localRef: string,
+  event: Omit<TripoRemoteObservationEvent, 'type'>,
+): Promise<{ record: TripoTaskRecord | null; transition: TripoTransitionResult | null }> {
+  let transition: TripoTransitionResult | null = null
+  const committed = await store.transact(localRef, (latest) => {
+    if (!latest) return null
+    const result = reduceTaskRecord(latest, { type: 'remote-observation', ...event })
+    transition = result
+    return result.changed ? result.record : null
+  })
+  return { record: committed, transition }
+}
+
+export function buildRemoteStateTransition(
+  record: TripoTaskRecord,
+  raw: Record<string, unknown>,
+  apiKey: string | undefined,
+  now: number,
+  explicitReset: boolean,
+  unknownSince: Map<string, number>,
+): { next: TripoTaskRecord; normalized: TripoRemoteStatus; rearmDownloadFailed: boolean } {
+  const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
+  const normalized = normalizeTripoRemoteStatus(rawStatus)
+  const next: TripoTaskRecord = {
+    ...record,
+    remoteStatus: normalized,
+    updatedAt: isoTime(now),
+  }
+  if (normalized === 'unknown' || rawStatus !== normalized) {
+    next.rawRemoteStatus = rawStatus
+  } else {
+    delete next.rawRemoteStatus
+  }
+  applyRemoteProgressFields(next, raw)
+  const rearmDownloadFailed =
+    normalized === 'success' &&
+    explicitReset &&
+    record.localStatus === 'download_failed' &&
+    hasDeliveryOutcome(record.capability)
+  if (normalized === 'success') {
+    delete next.error
+    delete next.pollPausedReason
+    unknownSince.delete(record.localRef)
+    if (
+      next.localStatus === null ||
+      next.localStatus === 'pending_download' ||
+      next.localStatus === 'submission_uncertain'
+    ) {
+      if (hasRequiredFiles(record.capability)) {
+        next.localStatus = 'pending_download'
+      }
+    }
+    if (rearmDownloadFailed) next.localStatus = 'pending_download'
+  } else if (normalized === 'failed') {
+    next.error = remoteErrorFromRaw(raw, rawStatus, apiKey)
+    delete next.pollPausedReason
+    unknownSince.delete(record.localRef)
+  } else if (normalized === 'cancelled') {
+    delete next.pollPausedReason
+    unknownSince.delete(record.localRef)
+    clearPollingTimeoutError(next)
+  } else if (normalized === 'queued' || normalized === 'running') {
+    unknownSince.delete(record.localRef)
+    clearPollingTimeoutError(next)
+  } else {
+    clearPollingTimeoutError(next)
+    if (!unknownSince.has(record.localRef)) {
+      unknownSince.set(record.localRef, now)
+    }
+  }
+  return { next, normalized, rearmDownloadFailed }
+}
+
+export function applyExplicitPollReset(
+  latest: TripoTaskRecord,
+  resetMs: number,
+): TripoTaskRecord | null {
+  if (
+    latest.remoteStatus !== 'queued' &&
+    latest.remoteStatus !== 'running' &&
+    latest.remoteStatus !== 'unknown'
+  ) {
+    return null
+  }
+  const next: TripoTaskRecord = {
+    ...latest,
+    pollWindowStartedAt: resetMs,
+    updatedAt: isoTime(resetMs),
+  }
+  delete next.pollPausedReason
+  clearPollingTimeoutError(next)
+  return next
 }
 
 export function clearPollingTimeoutError(record: TripoTaskRecord): void {
