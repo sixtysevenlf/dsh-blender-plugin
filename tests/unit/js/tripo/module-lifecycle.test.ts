@@ -317,6 +317,162 @@ describe('Tripo module dispose lifecycle', () => {
     expect(transportCalls).toBe(baseline.transportCalls)
   })
 
+  it('lets an admitted direct account read settle naturally across dispose without waiting or waking work', async () => {
+    const realStore = createTripoTaskStore(home)
+    await realStore.write(seededRecord(workspace))
+    let storeWrites = 0
+    const store = {
+      profileHome: realStore.profileHome,
+      tasksDir: realStore.tasksDir,
+      read: (ref: string) => realStore.read(ref),
+      list: () => realStore.list(),
+      remove: (ref: string) => realStore.remove(ref),
+      write: async (record: TripoTaskRecord) => {
+        storeWrites += 1
+        return realStore.write(record)
+      },
+    } as unknown as TripoTaskStore
+    const vaultCounts = {
+      availableCalls: 0,
+      loadCalls: 0,
+      saveCalls: 0,
+      deleteCalls: 0,
+    }
+    let releaseBalance: (() => void) | undefined
+    let releaseUsage: (() => void) | undefined
+    let remainingReads = 0
+    const transportCalls: string[] = []
+    const transportFactory = vi.fn((credential: { region: 'ov' | 'cn'; apiKey: string }) => {
+      expect(credential.apiKey).toBe(KEY)
+      const client: TripoModuleRequestClient = {
+        async requestJson<T = unknown>(options: TripoRequestOptions): Promise<T> {
+          transportCalls.push(options.path)
+          if (options.path === '/account/balance') {
+            return await new Promise<T>((resolve) => {
+              releaseBalance = () =>
+                resolve({
+                  balance: 123,
+                  frozen: 4,
+                  currency: 'USD',
+                  balance_amount: '1.23',
+                  frozen_amount: '0.04',
+                } as T)
+            })
+          }
+          if (options.path === '/account/usage/history') {
+            return await new Promise<T>((resolve) => {
+              releaseUsage = () =>
+                resolve({
+                  items: [],
+                  has_more: false,
+                  next_cursor: null,
+                } as T)
+            })
+          }
+          throw new Error(`unexpected path ${options.path}`)
+        },
+      }
+      return client
+    }) as unknown as TripoModuleTransportFactory
+    const clock = new FakeClock()
+    const module = createTripoModule({
+      home,
+      env: { TRIPO_API_KEY: KEY, TRIPO_REGION: 'ov' },
+      vault: createFakeVault(vaultCounts),
+      store,
+      files: createFakeFiles({ uploadCalls: 0 }),
+      transportFactory,
+      clock,
+      random: () => 0.5,
+    })
+    await module.start()
+    expect(clock.pendingCount()).toBe(1)
+    await module.connections.state()
+    const baselineWrites = storeWrites
+    const baselineVault = { ...vaultCounts }
+    const baselineRecords = (await realStore.list()).records.length
+
+    let balanceSettled = false
+    const balancePromise = module.account.balance().finally(() => {
+      balanceSettled = true
+    })
+    let usageSettled = false
+    const usagePromise = module.account
+      .usage({
+        startTime: '2026-10-01T00:00:00Z',
+        endTime: '2026-11-01T00:00:00Z',
+      })
+      .finally(() => {
+        usageSettled = true
+      })
+    for (let i = 0; i < 20 && remainingReads < 2; i += 1) {
+      remainingReads = (releaseBalance ? 1 : 0) + (releaseUsage ? 1 : 0)
+      if (remainingReads < 2) await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(transportCalls).toEqual(['/account/balance', '/account/usage/history'])
+    expect(releaseBalance).toBeTypeOf('function')
+    expect(releaseUsage).toBeTypeOf('function')
+    expect(balanceSettled).toBe(false)
+    expect(usageSettled).toBe(false)
+
+    let disposeSettled = false
+    const disposePromise = Promise.all([module.dispose(), module.dispose()]).then(() => {
+      disposeSettled = true
+    })
+    for (let i = 0; i < 10 && !disposeSettled; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(disposeSettled).toBe(true)
+    await disposePromise
+    expect(balanceSettled).toBe(false)
+    expect(usageSettled).toBe(false)
+    expect(clock.pendingCount()).toBe(0)
+
+    releaseBalance?.()
+    releaseUsage?.()
+    const balance = await balancePromise
+    expect(balance).toEqual({
+      balance: 123,
+      frozen: 4,
+      currency: 'USD',
+      balanceAmount: '1.23',
+      frozenAmount: '0.04',
+    })
+    const usagePage = await usagePromise
+    expect(usagePage).toEqual({ items: [], hasMore: false })
+    expect(balanceSettled).toBe(true)
+    expect(usageSettled).toBe(true)
+    expect(clock.pendingCount()).toBe(0)
+    expect(storeWrites).toBe(baselineWrites)
+    expect(vaultCounts).toEqual(baselineVault)
+    expect((await realStore.list()).records).toHaveLength(baselineRecords)
+    expect(transportCalls).toEqual(['/account/balance', '/account/usage/history'])
+
+    // New direct reads after dispose stay local invalid_configuration with zero HTTP.
+    const balanceError = await rejectError(module.account.balance())
+    expect(balanceError.code).toBe('tripo_invalid_configuration')
+    expect(balanceError.retryable).toBe(false)
+    expect(balanceError.details).toMatchObject({ state: 'disposed' })
+    const usageError = await rejectError(
+      module.account.usage({
+        startTime: '2026-10-01T00:00:00Z',
+        endTime: '2026-11-01T00:00:00Z',
+      }),
+    )
+    expect(usageError.code).toBe('tripo_invalid_configuration')
+    expect(usageError.retryable).toBe(false)
+    expect(usageError.details).toMatchObject({ state: 'disposed' })
+    expect(transportCalls).toEqual(['/account/balance', '/account/usage/history'])
+    expect(storeWrites).toBe(baselineWrites)
+    expect(vaultCounts).toEqual(baselineVault)
+    expect(clock.pendingCount()).toBe(0)
+
+    await module.dispose()
+    await module.start()
+    expect(clock.pendingCount()).toBe(0)
+    expect(transportCalls).toEqual(['/account/balance', '/account/usage/history'])
+  })
+
   it('marks disposed synchronously on entry before awaiting an in-flight dispose', async () => {
     let releaseDispose: (() => void) | undefined
     const disposeGate = new Promise<void>((resolve) => {
