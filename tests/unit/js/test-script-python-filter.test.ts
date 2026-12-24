@@ -64,6 +64,11 @@ describe('test runner argument contract', () => {
   ])('rejects invalid python file %j before spawning', (arg) => {
     expect(() => select('python', arg)).toThrow()
   })
+  it('rejects paths outside the allowed tree before resolving their existence', () => {
+    for (const name of ['other/outside.py', 'other/missing.py', 'tests/../other/missing.py']) {
+      expect(() => select('python', name)).toThrow('Python selection must stay under tests/')
+    }
+  })
   it('rejects mixed option/separator injection and a partly valid list', () => {
     expect(() => select('python', a, '--', '-q')).toThrow()
     expect(() => select('python', '--', a, '--maxfail=1')).toThrow()
