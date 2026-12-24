@@ -1,0 +1,85 @@
+{
+  "bevel": {
+    "immediate": {
+      "base_topology": [56, 108, 54],
+      "evaluated_topology": [56, 108, 54],
+      "inset": 0.125,
+      "modifiers": []
+    },
+    "live": {
+      "base_topology": [8, 12, 6],
+      "evaluated_topology": [56, 108, 54],
+      "inset": 0.125,
+      "modifiers": ["BEVEL"]
+    }
+  },
+  "boolean": {
+    "cutter_consumed": true,
+    "guard": {
+      "guard": "pass",
+      "op": "DIFFERENCE",
+      "pre_degenerate_faces": 0,
+      "pre_nonmanifold_edges": 0
+    },
+    "modifiers": [],
+    "signed_volume": 4
+  },
+  "mirror": {
+    "immediate": {
+      "base_vertices": 16,
+      "evaluated_topology": [16, 24, 12],
+      "meshes": 2,
+      "modifiers": [],
+      "objects": 2,
+      "signed_volume": 2,
+      "world_x": [-2, -1, 1, 2]
+    },
+    "live": {
+      "base_vertices": 8,
+      "evaluated_topology": [16, 24, 12],
+      "meshes": 1,
+      "modifiers": ["MIRROR"],
+      "objects": 1,
+      "signed_volume": 2,
+      "world_x": [-2, -1, 1, 2]
+    }
+  },
+  "array": {
+    "immediate": {
+      "base_vertices": 24,
+      "evaluated_topology": [24, 36, 18],
+      "meshes": 3,
+      "modifiers": [],
+      "objects": 3,
+      "signed_volume": 3,
+      "world_x": [0, 1, 3, 4, 6, 7]
+    },
+    "live": {
+      "base_vertices": 8,
+      "evaluated_topology": [24, 36, 18],
+      "meshes": 1,
+      "modifiers": ["ARRAY"],
+      "objects": 1,
+      "signed_volume": 3,
+      "world_x": [0, 1, 3, 4, 6, 7]
+    }
+  },
+  "join": {
+    "physical_world_x": [0, 1, 3, 4],
+    "legacy": {
+      "base_vertices": 16,
+      "evaluated_topology": [16, 24, 12],
+      "meshes": 1,
+      "modifiers": [],
+      "objects": 1,
+      "signed_volume": 2,
+      "world_x": [0, 1]
+    },
+    "known_defect": "legacy_join_discards_world_transform"
+  },
+  "shade_auto": {
+    "sharp_edges": 12,
+    "smooth_faces": 6,
+    "topology": [8, 12, 6]
+  }
+}
