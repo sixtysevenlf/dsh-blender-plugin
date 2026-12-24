@@ -1,0 +1,895 @@
+{
+  "version": 1,
+  "status": "declaration-only",
+  "owner": "I",
+  "tool": "blender_op",
+  "prefix": "modeling_",
+  "guidance": {
+    "owner": "H",
+    "preset": "blender-modeling",
+    "skill": "blender-modeling",
+    "entry": "skills/blender-modeling/SKILL.md",
+    "resources": [
+      "contact-and-support",
+      "hard-surface-and-shading",
+      "hard-surface-judgement",
+      "hard-surface-live-iteration",
+      "independent-review",
+      "mixed-assembly",
+      "modeling-task-hygiene",
+      "organic-soft-procedural",
+      "procedural-geometry-nodes",
+      "procedural-gn-iteration",
+      "projection-and-scale",
+      "reference-reconstruction",
+      "registration",
+      "surface-sections",
+      "task-init-and-review",
+      "topology-intent-and-exceptions"
+    ],
+    "kinds": [
+      "foundation",
+      "method",
+      "recipe"
+    ]
+  },
+  "types": {
+    "id": "nonempty ASCII opaque identifier, [a-zA-Z0-9._:-]+",
+    "text": "nonempty Unicode text",
+    "bool": "boolean only",
+    "index": "integer >= 0",
+    "revision": "positive safe integer, exact last observed revision",
+    "length_mm": "finite number > 0, millimetres",
+    "angle_deg": "finite number in [0,180], degrees",
+    "segments": "positive integer, additionally limited by runtime descriptor",
+    "view": [
+      "base",
+      "evaluated"
+    ],
+    "persistence": [
+      "keep_live",
+      "bake"
+    ],
+    "resource": {
+      "id": "uuid",
+      "kind": [
+        "object",
+        "mesh",
+        "material",
+        "modifier",
+        "node_tree",
+        "scene_setting"
+      ],
+      "revision": "revision",
+      "generation": "index"
+    },
+    "budget": {
+      "kind": [
+        "hard",
+        "planned"
+      ],
+      "metric": "text",
+      "unit": "text",
+      "scope": "text",
+      "limit": "nonnegative finite number",
+      "source": "text"
+    },
+    "budgets": "array of budget, may be empty; no inferred hard caps",
+    "targets": "nonempty ordered list of distinct resource references",
+    "task_requirements": {
+      "goal": "text",
+      "constraints": "text",
+      "delivery": "text",
+      "acceptance": "text",
+      "parameters": "text",
+      "budgets": "budgets"
+    },
+    "evidence": {
+      "id": "id",
+      "kind": [
+        "observation",
+        "artifact",
+        "receipt",
+        "image"
+      ],
+      "reference": "id",
+      "content_sha256": "lowercase hex SHA-256",
+      "revision_vector": "nonempty resource references",
+      "rule_version": "id",
+      "coverage": [
+        "complete",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "evidence_ids": "nonempty set of evidence identifiers",
+    "progress": [
+      "in_progress",
+      "blocked",
+      "needs_recovery"
+    ],
+    "boolean_operation": [
+      "difference",
+      "union",
+      "intersect"
+    ]
+  },
+  "actions": [
+    {
+      "op": "modeling_task_read",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "读取授权范围内的节点及当前验收",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing"
+      ]
+    },
+    {
+      "op": "modeling_task_create",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main"
+      ],
+      "summary": "创建成果节点或独立根任务",
+      "parameters": {
+        "requirements": {
+          "type": "task_requirements",
+          "required": true
+        },
+        "parent_id": {
+          "type": "id",
+          "required": false
+        },
+        "mandatory": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale"
+      ]
+    },
+    {
+      "op": "modeling_task_assign",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main"
+      ],
+      "summary": "分配可执行的子任务，受让人不决定调用者身份",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "assignee": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale"
+      ]
+    },
+    {
+      "op": "modeling_task_progress",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "在可写节点追加进度或阻塞原因",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "state": {
+          "type": "progress",
+          "required": true
+        },
+        "note": {
+          "type": "text",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale"
+      ]
+    },
+    {
+      "op": "modeling_task_evidence",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "登记与本次资源和规则版本绑定的候选证据",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "evidence": {
+          "type": "evidence",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale",
+        "modeling_evidence_missing"
+      ]
+    },
+    {
+      "op": "modeling_task_complete",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main"
+      ],
+      "summary": "按当前验收和必需子任务判定完成",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "evidence_ids": {
+          "type": "evidence_ids",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale",
+        "modeling_task_blocked",
+        "modeling_evidence_missing",
+        "modeling_decision_unavailable"
+      ]
+    },
+    {
+      "op": "modeling_task_reopen",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main"
+      ],
+      "summary": "保留历史并重开受影响节点",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "reason": {
+          "type": "text",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale"
+      ]
+    },
+    {
+      "op": "modeling_task_revise",
+      "owner": "H",
+      "tier": "host-local",
+      "effect": "write",
+      "roles": [
+        "main"
+      ],
+      "summary": "以新版本追加验收与变更来源",
+      "parameters": {
+        "task_id": {
+          "type": "id",
+          "required": true
+        },
+        "acceptance_version": {
+          "type": "revision",
+          "required": true
+        },
+        "requirements": {
+          "type": "task_requirements",
+          "required": true
+        },
+        "reason": {
+          "type": "text",
+          "required": true
+        },
+        "source": {
+          "type": "text",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "modeling_task_missing",
+        "modeling_task_stale"
+      ]
+    },
+    {
+      "op": "modeling_observe",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "观察基础数据或完整求值产物与覆盖",
+      "parameters": {
+        "targets": {
+          "type": "targets",
+          "required": true
+        },
+        "view": {
+          "type": "view",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_coverage_incomplete"
+      ]
+    },
+    {
+      "op": "modeling_modifier_list",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "查询稳定引用对应的有序修改器栈",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_bevel_add",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "给目标添加可调倒角",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "width_mm": {
+          "type": "length_mm",
+          "required": true
+        },
+        "segments": {
+          "type": "segments",
+          "required": true
+        },
+        "angle_deg": {
+          "type": "angle_deg",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_bevel_set",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "设置倒角参数，至少显式改变一项",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "width_mm": {
+          "type": "length_mm",
+          "required": false
+        },
+        "segments": {
+          "type": "segments",
+          "required": false
+        },
+        "angle_deg": {
+          "type": "angle_deg",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_modifier_move",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "移动到零起点的目标栈位置",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "index": {
+          "type": "index",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    },
+    {
+      "op": "modeling_modifier_enable",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "停用或启用指定修改器",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "enabled": {
+          "type": "bool",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_modifier_remove",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "显式移除单条效果，不消费引用数据",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_modifier_bake",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "仅固化指定效果，保留无关栈项",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "modifier": {
+          "type": "resource",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    },
+    {
+      "op": "modeling_boolean_add",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "声明引用切割体的布尔效果，默认保留输入",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "cutter": {
+          "type": "resource",
+          "required": true
+        },
+        "operation": {
+          "type": "boolean_operation",
+          "required": true
+        },
+        "persistence": {
+          "type": "persistence",
+          "required": true
+        },
+        "consume_cutter": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_invalid_order"
+      ]
+    }
+  ],
+  "errors": {
+    "existing": [
+      "invalid_params",
+      "caller_identity_required",
+      "scope_forbidden",
+      "scope_conflict",
+      "session_required",
+      "session_not_ready",
+      "unsupported"
+    ],
+    "domain": {
+      "modeling_task_missing": {
+        "owner": "H",
+        "retryable": false,
+        "description": "当前会话找不到该节点"
+      },
+      "modeling_task_stale": {
+        "owner": "H",
+        "retryable": true,
+        "description": "验收版本或依赖修订已变化，重读再决定"
+      },
+      "modeling_task_blocked": {
+        "owner": "H",
+        "retryable": false,
+        "description": "自身或必需子任务仍阻塞"
+      },
+      "modeling_evidence_missing": {
+        "owner": "H",
+        "retryable": false,
+        "description": "缺少当前验收所需的有效证据"
+      },
+      "modeling_resource_missing": {
+        "owner": "P",
+        "retryable": false,
+        "description": "资源引用不存在或已删除"
+      },
+      "modeling_revision_conflict": {
+        "owner": "P",
+        "retryable": true,
+        "description": "资源或依赖修订与预期不符"
+      },
+      "modeling_coverage_incomplete": {
+        "owner": "P",
+        "retryable": false,
+        "description": "请求的求值域未完整覆盖"
+      },
+      "modeling_invalid_order": {
+        "owner": "P",
+        "retryable": false,
+        "description": "栈顺序或显式固化位置不合法"
+      },
+      "modeling_recovery_required": {
+        "owner": "P",
+        "retryable": false,
+        "description": "实际写入状态不明或未成功恢复"
+      },
+      "modeling_decision_unavailable": {
+        "owner": "H",
+        "retryable": false,
+        "description": "无有效的受信决定，维持风险阻断"
+      },
+      "modeling_decision_invalid": {
+        "owner": "P",
+        "retryable": false,
+        "description": "接收的决定或上下文不匹配，维持风险阻断"
+      }
+    }
+  },
+  "receipt": {
+    "version": 1,
+    "owner": "I",
+    "required": [
+      "version",
+      "ok",
+      "op",
+      "targets",
+      "affected",
+      "persistence",
+      "observations",
+      "artifacts",
+      "failure"
+    ],
+    "targets": "array of stable references and revisions or task IDs and acceptance versions",
+    "affected": "committed references, including actual writes and consumed resources",
+    "persistence": "keep_live or bake when applicable; null on read, task control and rejection",
+    "observations": [
+      "target",
+      "view",
+      "revisions",
+      "digest",
+      "coverage",
+      "data"
+    ],
+    "artifacts": "references only, no local credentials or raw object pointers",
+    "failure": [
+      "code",
+      "scene_changed",
+      "recovery"
+    ],
+    "scene_changed": [
+      false,
+      true,
+      "unknown"
+    ],
+    "recovery": [
+      "rejected_before_write",
+      "compensated",
+      "needs_recovery"
+    ],
+    "constraints": [
+      "ok=true requires failure=null and a committed result",
+      "ok=false requires failure.code and the actual recovery state",
+      "compensated requires verified restoration; unknown or partial state requires needs_recovery",
+      "evaluation verdict pass/fail/degraded is independent of operation success"
+    ]
+  },
+  "decision": {
+    "version": 1,
+    "owner": "H",
+    "alg": "RS256",
+    "type": "DecisionGrant",
+    "issuer": "dsh.modeling.host",
+    "audience": "dsh.modeling.evaluation",
+    "claims": [
+      "v",
+      "iss",
+      "aud",
+      "decision_id",
+      "request_sha256",
+      "user_id",
+      "session_id",
+      "task_id",
+      "finding_id",
+      "geometry_sha256",
+      "rule_version",
+      "scope",
+      "iat",
+      "exp"
+    ],
+    "binding": [
+      "user_id",
+      "session_id",
+      "task_id",
+      "finding_id",
+      "geometry_sha256",
+      "rule_version",
+      "scope"
+    ],
+    "request": [
+      "v",
+      "op",
+      "user_id",
+      "session_id",
+      "task_id",
+      "finding_id",
+      "geometry_sha256",
+      "rule_version",
+      "scope",
+      "input_sha256"
+    ],
+    "reference": [
+      "decision_id",
+      "origin_event",
+      "user_id",
+      "session_id",
+      "task_id",
+      "finding_id",
+      "geometry_sha256",
+      "rule_version",
+      "scope",
+      "expires_at"
+    ],
+    "canonical": "Flat JSON objects only, ASCII field names in lexicographic order, exact field sets, no duplicates, no whitespace or BOM; v, iat and exp safe integers in seconds where applicable; remaining strings printable ASCII without quote or backslash, no coercion. SHA-256 over UTF-8 as 64 lowercase hex characters.",
+    "encoding": "JWS compact with unpadded base64url segments; canonical protected {alg,kid,typ} and canonical payload; RSASSA-PKCS1-v1_5 with SHA-256 over ASCII(header.payload)",
+    "publicMaterial": "Pinned public RSA (n,e) by kid from the trusted Host context. No key selected by user input, embedded URL or header material.",
+    "transport": "After authenticating the caller, Host strips all model-supplied grant, identity and trust fields, then injects a protected sidecar outside the action arguments. Only Host holds private material. Python verifies before using all bindings. Fail closed on any unavailable evidence or mismatch."
+  }
+}
