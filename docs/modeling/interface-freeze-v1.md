@@ -1,0 +1,80 @@
+# 建模接口冻结草案 v1
+
+[声明源](../../contracts/source/modeling.json) · [测试向量](../../tests/fixtures/modeling/human-decision-contract.json) · [契约测试](../../tests/contract/modeling/contract-freeze.test.ts) · [协作边界](parallel-ownership.md)
+
+本版本冻结个人分支的初始形状，供跨线评审。`declaration-only` 表示当前未注册。既有六工具、预设、目录及网关路由不变。4.0 负责接入生成链，之后各域只按版本化声明移交。不能将下表作为当前可用调用示例。
+
+| 对象 | SHA-256，按仓库 UTF-8 与 LF 原字节计算 |
+| --- | --- |
+| `contracts/source/modeling.json` | `26334c30ef74d60889a8d7e992be4635c39f449f91ec73e35825622cb67e6dd0` |
+| `tests/fixtures/modeling/human-decision-contract.json` | `527b9182e550c2796b5a9b77659b2b3b45efb225b7f509447284a1af8ecf53eb` |
+
+## 入口与知识
+
+H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。
+
+`contact-and-support`、`hard-surface-and-shading`、`hard-surface-judgement`、`hard-surface-live-iteration`、`independent-review`、`mixed-assembly`、`modeling-task-hygiene`、`organic-soft-procedural`、`procedural-geometry-nodes`、`procedural-gn-iteration`、`projection-and-scale`、`reference-reconstruction`、`registration`、`surface-sections`、`task-init-and-review`、`topology-intent-and-exceptions`
+
+## 候选动作
+
+I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blender_op` 承载，参数取显式类型表，`?` 为可选。拒绝额外字段及模型自报的身份、授权或公钥。H 的账本读写仅在 Host 执行，不占用 Blender 租约。P 的观察和修改经已授权会话，写入要覆盖真实作用范围，包括共享数据及消费的资源。以下角色字母指模块归属，调用者身份由宿主提供。
+
+| 动作 | 归属 | 读写 | 参数与类型 | 行为 |
+| --- | --- | --- | --- | --- |
+| `modeling_task_read` | H | read | `task_id:id` | 读取授权范围内的节点及当前验收 |
+| `modeling_task_create` | H | write | `requirements:task_requirements, parent_id?:id, mandatory?:bool` | 创建成果节点或独立根任务 |
+| `modeling_task_assign` | H | write | `task_id:id, acceptance_version:revision, assignee:id` | 分配可执行的子任务，受让人不决定调用者身份 |
+| `modeling_task_progress` | H | write | `task_id:id, acceptance_version:revision, state:progress, note:text` | 在可写节点追加进度或阻塞原因 |
+| `modeling_task_evidence` | H | write | `task_id:id, acceptance_version:revision, evidence:evidence` | 登记与本次资源和规则版本绑定的候选证据 |
+| `modeling_task_complete` | H | write | `task_id:id, acceptance_version:revision, evidence_ids:evidence_ids` | 按当前验收和必需子任务判定完成 |
+| `modeling_task_reopen` | H | write | `task_id:id, acceptance_version:revision, reason:text` | 保留历史并重开受影响节点 |
+| `modeling_task_revise` | H | write | `task_id:id, acceptance_version:revision, requirements:task_requirements, reason:text, source:text` | 以新版本追加验收与变更来源 |
+| `modeling_observe` | P | read | `targets:targets, view:view` | 观察基础数据或完整求值产物与覆盖 |
+| `modeling_modifier_list` | P | read | `target:resource` | 查询稳定引用对应的有序修改器栈 |
+| `modeling_bevel_add` | P | write | `target:resource, width_mm:length_mm, segments:segments, angle_deg:angle_deg, persistence:persistence` | 给目标添加可调倒角 |
+| `modeling_bevel_set` | P | write | `target:resource, modifier:resource, width_mm?:length_mm, segments?:segments, angle_deg?:angle_deg` | 设置倒角参数，至少显式改变一项 |
+| `modeling_modifier_move` | P | write | `target:resource, modifier:resource, index:index` | 移动到零起点的目标栈位置 |
+| `modeling_modifier_enable` | P | write | `target:resource, modifier:resource, enabled:bool` | 停用或启用指定修改器 |
+| `modeling_modifier_remove` | P | write | `target:resource, modifier:resource` | 显式移除单条效果，不消费引用数据 |
+| `modeling_modifier_bake` | P | write | `target:resource, modifier:resource, persistence:persistence` | 仅固化指定效果，保留无关栈项 |
+| `modeling_boolean_add` | P | write | `target:resource, cutter:resource, operation:boolean_operation, persistence:persistence, consume_cutter?:bool` | 声明引用切割体的布尔效果，默认保留输入 |
+
+主 Agent 控制建卡、分配、改验收、重开和完成。子 Agent 只在其分配范围读取、汇报进度和提交证据。`assignee` 只描述分配目标。父项完成要求版本、依赖和所有必需子项有效。进度中的阻塞和待恢复都不能当作完成。
+
+资源引用使用稳定 UUID、类别、修订和代次。传入的修订是乐观并发前置条件。`base` 观察基础数据，`evaluated` 覆盖完整修改器栈及适用实例，未覆盖项显式降级。改变依赖也应使已缓存观察过期。宽度为毫米，角度为度，段数为正整数，栈位置从 0 计。`bevel_set` 至少改变一个声明属性。配置的硬预算源于用户，计划预算要记录口径与原因，未冻结任何通用面数或耗时阈值。
+
+`keep_live` 保留可调效果，`bake` 是显式固化意图。添加操作先验证是否支持所求持久性；明确固化只能选 `bake`。布尔切割默认保留输入，`consume_cutter` 默认为 false，只有显式固化、明确要求消费、权限充足且可恢复时才可能删除。引用仍在使用时拒绝。禁止顺带固化未指定的栈项。
+
+## 统一回执与错误
+
+`OperatorReceipt` v1 必有 `version`、`ok`、`op`、`targets`、`affected`、`persistence`、`observations`、`artifacts`、`failure`。目标和影响带实际引用与修订，观察包含 `target`、`view`、`revisions`、`digest`、`coverage`、`data`。不适用集合为空数组。读操作和未提交结果不声称已完成固化。证据引用不含凭据。领域结果不能覆盖信封的状态。
+
+成功要求结果已提交或读取完成，`failure` 为 null。失败必含已登记 `code`、`scene_changed`（false、true 或 unknown）和 `recovery`。`rejected_before_write` 表示未写入，`compensated` 只有在核对恢复后的身份与摘要后使用。变化不明、部分修改或恢复失败进入 `needs_recovery`，不可继续使用受影响的原证据。执行成功不等于评估 `pass`，原始 `fail` 和 `degraded` 留存。
+
+共享错误由 [errors.json](../../contracts/source/errors.json) 维护，沿用 `invalid_params`、`caller_identity_required`、`scope_forbidden`、`scope_conflict`、`session_required`、`session_not_ready`、`unsupported`。下表是本领域声明，不扩写传输错误表。
+
+| 名称 | 归属 | 含义 | 重试 |
+| --- | --- | --- | --- |
+| `modeling_task_missing` | H | 当前会话找不到该节点 | 不可自动重试 |
+| `modeling_task_stale` | H | 验收版本或依赖修订已变化，重读再决定 | 可重读后再决定 |
+| `modeling_task_blocked` | H | 自身或必需子任务仍阻塞 | 不可自动重试 |
+| `modeling_evidence_missing` | H | 缺少当前验收所需的有效证据 | 不可自动重试 |
+| `modeling_resource_missing` | P | 资源引用不存在或已删除 | 不可自动重试 |
+| `modeling_revision_conflict` | P | 资源或依赖修订与预期不符 | 可重读后再决定 |
+| `modeling_coverage_incomplete` | P | 请求的求值域未完整覆盖 | 不可自动重试 |
+| `modeling_invalid_order` | P | 栈顺序或显式固化位置不合法 | 不可自动重试 |
+| `modeling_recovery_required` | P | 实际写入状态不明或未成功恢复 | 不可自动重试 |
+| `modeling_decision_unavailable` | H | 无有效的受信决定，维持风险阻断 | 不可自动重试 |
+| `modeling_decision_invalid` | P | 接收的决定或上下文不匹配，维持风险阻断 | 不可自动重试 |
+
+## 高风险决定的唯一传递方式
+
+`HumanDecisionRef` 只能由 Host 根据真实人工决定建立。字段为 `decision_id`、`origin_event`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`expires_at`。授权绑定 `user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`。决定必须有效且与当前请求一致。普通文本、Agent 自述、模型参数、用户拒绝或缺失事件均不授予豁免。
+
+`DecisionGrant` v1 是短期 JWS，只有 H 线的受信服务签发，P 线仅验证并消费。受保护头的键集合固定为 `alg`、`kid`、`typ`，算法仅 RS256，类型为 DecisionGrant。`iss` 为 `dsh.modeling.host`，`aud` 为 `dsh.modeling.evaluation`。载荷字段为 `v`、`iss`、`aud`、`decision_id`、`request_sha256`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`iat`、`exp`。`v` 为 1，`iat` 与 `exp` 采用整数 UTC 秒，要求 `iat ≤ now < exp`，且不得晚于决定到期时刻。凭据绑定本次评估请求，任何绑定、版本、授权范围或摘要不符都要拒绝。
+
+请求投影为 `v`、`op`、`user_id`、`session_id`、`task_id`、`finding_id`、`geometry_sha256`、`rule_version`、`scope`、`input_sha256`。`input_sha256` 绑定本次受信输入原字节，`request_sha256` 是整个规范请求投影的 SHA-256 小写十六进制。头、请求、载荷均为扁平 JSON 对象，只允许规定键集合，无重复键。ASCII 字段名按字典序排列，无空白、无 BOM，UTF-8 编码。`v`、`iat`、`exp` 为安全整数，其余字段采用不含双引号或反斜线的非空可打印 ASCII 标识，摘要为 64 位小写十六进制。用户可见文字放在引用之外。禁止隐式类型转换。Python 与 Node 复算时都用紧凑排序 JSON 和相同字节。
+
+签名输入为 `base64url(header).base64url(payload)` 的 ASCII 字节，采用 RSASSA-PKCS1-v1_5 与 SHA-256，第三段为原始签名字节的无填充 base64url。三个段均不带填充。只允许从已认证的 Host 上下文按已知 `kid` 获取固定 RSA 公钥，不能信任参数或令牌内附的密钥、网址和算法。调用器先识别调用者并剔除伪造字段，再从受保护的独立上下文注入授权。私钥只留 Host。错误算法、未知键、无受信来源、过期、未生效、签名或任一绑定不符时均维持阻断。
+
+向量使用仅限测试的临时密钥。提交内容只有公钥与测试数据。固定时钟的正例、错误签名、头部错误、时间边界和逐字段错绑分别核对。`signatureValid` 表示只对固定公钥执行数学验签的结果，不能替代 `accept` 的完整语义。测试不实现产品签发、密钥生命周期或 Python 运行时验证。它们分别归后续的 3.14 和 6.4。`node scripts/gen.mjs --check` 只检查既有生成物，独立运行 `node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-freeze.test.ts` 才会读取本声明。
