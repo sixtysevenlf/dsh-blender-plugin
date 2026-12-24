@@ -37,3 +37,14 @@ node scripts/modeling-probes/host-surface-probe.mjs --verify desktop desktop-tri
 - 在干净会话选择测试预设。让模型列出可见工具，再主动读取 `blender-modeling` 入口与 `references/foundation/projection-and-scale.md`，要求引用一处独立实验和适用边界。使用真实工具记录核实读取路径和返回内容。视图应显示本次运行标识末八位。模型、用户、会话和授权证据需人工对照原始日志；不把 provider 的 get 事件单独算作模型阅读。
 - 手工审阅材料仅在本次隔离目录内整理。`review.json` 包含 `target`、`runId`、`packageSHA256`、`view`（native 或经实测的 controlled-local）、`modelRead`、`leafRead`、`viewOpened`、`trustedSource` 与 `preload`（observed 或 unavailable）。另附 `modelToolEvidence`、`skillCallEvidence`、`leafReadEvidence`、`viewEvidence`、`trustedSourceEvidence`、`preloadEvidence`，每项含独立证据文件的 `id` 和 `sha256`，文件名为该标识加 `.evidence`。无登录资料或令牌进入仓库。核对程序只能检查材料完整性，不能证明人工来源真伪。
 - 本版脚本不会接管 Electron 日常会话，也不自动启动独立桌面界面。若该目标仅可通过原生界面挂载，需要在支持隔离配置的 Desktop 上另取证。没有可复查证据前保持 1.3、桌面视图接入与受信签发待验，不能宣称双端完成。
+
+## 补充对照 · Desktop 发行版的原生 headless 会话
+
+这是用户单独授权的人工试读。没有将模型接入回归测试，未复制密钥或修改默认模型。它独立于前面的干净 Web 和 Desktop 目标。以下是本次记录，复测应使用新的隔离目录、同一提交的打包文件和已批准的原生路由。
+
+1. 从 `1efe0a6` 工作树执行离线 `npm pack --ignore-scripts`，解到本轮独占目录。包 SHA-256 为 `b07a5de95a69df6e75708e8bd244bd23cb534e6d6d4e24813a05824ddec70099`。插件 `SKILL.md` 原字节 SHA-256 为 `f7b34e2d639ee8af2d0c622f1f88dcbfaa165bce2f29b4fc2f4a8fbad137f22f`。本次测试没有使用用户级同名副本。
+2. 使用同一 Desktop 发行版 `0.4.0-alpha.1` 的官方 CLI，选择 `headless`，单次 `--patch` 指向本次插件和测试预设。将插件 home、临时目录、历史与 .blend 工作区分开，每个试验使用空工作区和独立端口。先用 `--dump-config` 在内存核实路由、插件与预设。保留宿主已有的已授权模型配置，不读取或导出认证材料，不把这一步描述为全新宿主账号。工具权限只读，禁止自行批准或执行终端。
+3. 在 `agent/created` 事件检查预设可选、已应用及写入会话的 id 均为 `blender-modeling`。在实际 Agent 上观察到六个 Blender 工具、`skill` 和 `read`。只登记一项同名 Skill，资源根目录与本轮打包目录一致。此检查本身不算模型读回。
+4. 使用用户指定的 Fireworks 路由 `fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast`（max）发送单次只读问题，要求加载入口并解释投影分册的例子。真实 `tool/ptc-dispatch` 显示先 `skill` 返回“眼前要解决什么”，再 `read` 读取 `references/foundation/projection-and-scale.md` 并返回“一把尺能量到哪里”。两次均无工具错误，最终回答包含例中的 160 与 80。没有用预读文本代替模型调用。
+
+本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照确认原生 CLI 可以读取知识。Web 与 Desktop 的独立 UI、用户决定来源及真实自动预载仍缺实证。
