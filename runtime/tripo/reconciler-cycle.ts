@@ -6,7 +6,7 @@ import {
   parseTasksListResponse,
   isActiveRemoteStatus,
   isRecord,
-  hasFileOutcome,
+  needsAutomaticDelivery,
   isoTime,
 } from './reconciler-support.js'
 import type { TripoReconcilerOptions } from './reconciler-support.js'
@@ -95,11 +95,7 @@ export class TripoReconciler extends TripoReconcilerBase {
       }
       return { pollable: record, pendingSuccess: false, hadError: false }
     }
-    if (
-      record.remoteStatus === 'success' &&
-      hasFileOutcome(record.capability) &&
-      !this.downloadRequested.has(record.localRef)
-    ) {
+    if (needsAutomaticDelivery(record) && !this.downloadRequested.has(record.localRef)) {
       return { pollable: null, pendingSuccess: true, hadError: false }
     }
     return { pollable: null, pendingSuccess: false, hadError: false }

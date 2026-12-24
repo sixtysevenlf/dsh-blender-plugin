@@ -5,7 +5,8 @@ import {
   TRIPO_RECONCILER_DEFAULTS,
   isRecord,
   hasRequiredFiles,
-  hasFileOutcome,
+  hasDeliveryOutcome,
+  needsAutomaticDelivery,
   remoteErrorFromRaw,
   clearPollingTimeoutError,
   applyRemoteProgressFields,
@@ -372,7 +373,7 @@ export abstract class TripoReconcilerBase {
       normalized === 'success' &&
       explicitReset &&
       record.localStatus === 'download_failed' &&
-      hasFileOutcome(record.capability)
+      hasDeliveryOutcome(record.capability)
     if (normalized === 'success') {
       delete next.error
       delete next.pollPausedReason
@@ -440,7 +441,7 @@ export abstract class TripoReconcilerBase {
       explicitReset,
     )
     const persisted = await this.persistRecord(next)
-    if (triggerDownload && normalized === 'success' && hasFileOutcome(record.capability)) {
+    if (triggerDownload && normalized === 'success' && needsAutomaticDelivery(persisted)) {
       if (rearmDownloadFailed && !this.downloadInFlight.has(record.localRef)) {
         this.downloadRequested.delete(record.localRef)
       }
