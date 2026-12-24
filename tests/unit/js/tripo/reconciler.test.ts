@@ -1338,28 +1338,18 @@ describe('Tripo delivery retry, restart and explicit refresh recovery', () => {
     await seed(realStore, 'delivery_publishing', remoteTaskId, clock, rigRecordOverrides)
     let failStoredWrites = 1
     let storedWrites = 0
-    const store = {
-      profileHome: realStore.profileHome,
-      tasksDir: realStore.tasksDir,
-      read: (ref: string) => realStore.read(ref),
-      list: () => realStore.list(),
-      remove: (ref: string) => realStore.remove(ref),
-      transact: (ref: string, change: Parameters<TripoTaskStore['transact']>[1]) =>
-        realStore.transact(ref, change),
-      reserveObservationTicket: (ref: string) => realStore.reserveObservationTicket(ref),
-      subscribe: (listener: Parameters<TripoTaskStore['subscribe']>[0]) =>
-        realStore.subscribe(listener),
-      write: async (record: TripoTaskRecord) => {
-        if (record.publication?.state === 'stored') {
-          storedWrites += 1
-          if (failStoredWrites > 0) {
-            failStoredWrites -= 1
-            throw new Error('injected stored record write failure')
-          }
+    const originalWrite = realStore.write.bind(realStore)
+    vi.spyOn(realStore, 'write').mockImplementation(async (record: TripoTaskRecord) => {
+      if (record.publication?.state === 'stored') {
+        storedWrites += 1
+        if (failStoredWrites > 0) {
+          failStoredWrites -= 1
+          throw new Error('injected stored record write failure')
         }
-        return realStore.write(record)
-      },
-    } as unknown as TripoTaskStore
+      }
+      return originalWrite(record)
+    })
+    const store = realStore
     const fetchMock = fetchRecorder({ fail: () => false })
     const harness = createDeliveryHarness({
       clock,

@@ -556,7 +556,7 @@ describe('Tripo refresh after a real downloader stores delivery', () => {
       expect(final?.publication?.state).toBe('stored')
       expect(final?.publication?.targetDir).toBe(targetDir)
       expect(final?.publication?.expected).toEqual(expected)
-      expect(final?.observationAccepted).toBe(1)
+      expect(final?.observationAccepted).toBe(2)
       for (const entry of expected) {
         const filePath = path.resolve(targetDir, entry.relativePath)
         expect(fs.existsSync(filePath)).toBe(true)
@@ -654,7 +654,7 @@ describe('Tripo background batch reconciliation races', () => {
       const expected = stored!.publication!.expected
       const fetchCount = artifactFetch.calls.length
       expect(fetchCount).toBe(expected.length)
-      expect(stored?.observationAccepted).toBe(2)
+      expect(stored?.observationAccepted).toBe(3)
 
       listDeferred.resolve({
         tasks: {
@@ -676,7 +676,7 @@ describe('Tripo background batch reconciliation races', () => {
       expect(final?.publication?.state).toBe('stored')
       expect(final?.publication?.targetDir).toBe(targetDir)
       expect(final?.publication?.expected).toEqual(expected)
-      expect(final?.observationAccepted).toBe(2)
+      expect(final?.observationAccepted).toBe(3)
       expect(artifactFetch.calls).toHaveLength(fetchCount)
       const view = await harness.module.task('race_slow_batch')
       expect(view.localStatus).toBe('stored')
@@ -1120,4 +1120,160 @@ describe('Tripo submit concurrent transactions', () => {
       }
     })
   }
+})
+
+describe('Tripo downloader publication transactions', () => {
+  function rigCheckFixture(): Record<string, unknown> {
+    const file = path.resolve(process.cwd(), 'tests/fixtures/tripo/responses/rig_check.json')
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { data: Record<string, unknown> }
+    return { ...parsed.data, task_id: REMOTE_ID, status: 'success' }
+  }
+
+  function makeDownloader(
+    store: TripoTaskStore,
+    requestHandler: () => Promise<unknown> | unknown,
+    fetchImpl: typeof fetch,
+  ): ReturnType<typeof createTripoDownloader> {
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return (await requestHandler()) as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    return createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: fetchImpl,
+      now: () => 1000,
+    })
+  }
+
+  it('preserves concurrent remote progress and costs through every publication transaction', async () => {
+    const store = createTripoTaskStore(home)
+    const seeded = baseRecord('race_download_fields', {
+      remoteStatus: 'success',
+      progress: 100,
+      localStatus: 'pending_download',
+    })
+    await store.write(seeded)
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      await store.transact('race_download_fields', (latest) => ({
+        ...latest!,
+        progress: 88,
+        creditsConsumed: 44,
+        costAmount: '0.44',
+        currency: 'USD',
+      }))
+      return new Response(new Uint8Array(Buffer.from(`bytes:${url}`)), { status: 200 })
+    }) as typeof fetch
+    const data = fixtureData()
+    const downloader = makeDownloader(store, () => data, fetchImpl)
+    await downloader.requestDownload('race_download_fields')
+    const final = await store.read('race_download_fields')
+    expect(final).toMatchObject({
+      remoteStatus: 'success',
+      progress: 88,
+      creditsConsumed: 44,
+      costAmount: '0.44',
+      currency: 'USD',
+      localStatus: 'stored',
+    })
+    expect(final?.publication?.state).toBe('stored')
+    const view = await createTripoModule({
+      home,
+      env: { TRIPO_API_KEY: KEY, TRIPO_REGION: 'ov' },
+      vault: createFakeVault(),
+      store,
+      files: createFakeFiles(),
+      transportFactory: (() => ({
+        async requestJson() {
+          throw new Error('no network')
+        },
+      })) as unknown as TripoModuleTransportFactory,
+    }).task('race_download_fields')
+    expect(view.localStatus).toBe('stored')
+    expect(view.result?.artifacts).toHaveLength(final!.publication!.expected.length)
+    for (const entry of final!.publication!.expected) {
+      const file = path.resolve(final!.publication!.targetDir, entry.relativePath)
+      expect(fs.existsSync(file)).toBe(true)
+      expect(sha256(fs.readFileSync(file))).toBe(entry.sha256)
+    }
+  })
+
+  it('keeps completed_inline data when progress updates during pure data settlement and a late refresh returns', async () => {
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('race_inline_data', {
+        capability: 'rig_check',
+        model: undefined,
+        remoteStatus: 'success',
+        outcomeKind: 'data',
+        localStatus: null,
+        progress: 100,
+      }),
+    )
+    const data = rigCheckFixture()
+    delete data.progress
+    delete data.credits_consumed
+    let fetchCalls = 0
+    const fetchImpl = (async () => {
+      fetchCalls += 1
+      throw new Error('pure data must not fetch artifacts')
+    }) as typeof fetch
+    const downloader = makeDownloader(
+      store,
+      async () => {
+        await store.transact('race_inline_data', (latest) => ({
+          ...latest!,
+          progress: 66,
+          creditsConsumed: 12,
+        }))
+        return data
+      },
+      fetchImpl,
+    )
+    await downloader.requestDownload('race_inline_data')
+    const completed = await store.read('race_inline_data')
+    expect(completed?.localStatus).toBe('completed_inline')
+    expect(completed?.inlineData).toBeTruthy()
+    expect(completed?.progress).toBe(66)
+    expect(completed?.creditsConsumed).toBe(12)
+    expect(completed?.publication).toBeNull()
+    expect(fetchCalls).toBe(0)
+
+    const refreshDeferred = deferred<unknown>()
+    const harness = createHarness({
+      store,
+      handler: (options) => {
+        if (options.method === 'GET' && options.path === `/tasks/${REMOTE_ID}`) {
+          return refreshDeferred.promise
+        }
+        throw new Error(`unexpected request ${options.path}`)
+      },
+    })
+    const refreshing = harness.module.task('race_inline_data', { refresh: true })
+    await flushAsync()
+    refreshDeferred.resolve({
+      task_id: REMOTE_ID,
+      status: 'success',
+      progress: 100,
+      output: {},
+    })
+    const view = await refreshing
+    expect(view.localStatus).toBe('completed_inline')
+    expect(view.result).toEqual({
+      outcomeKind: 'data',
+      data: completed!.inlineData,
+    })
+    const final = await store.read('race_inline_data')
+    expect(final?.localStatus).toBe('completed_inline')
+    expect(final?.inlineData).toEqual(completed!.inlineData)
+    expect(final?.publication).toBeNull()
+    expect(final?.progress).toBe(100)
+    expect(fetchCalls).toBe(0)
+  })
 })

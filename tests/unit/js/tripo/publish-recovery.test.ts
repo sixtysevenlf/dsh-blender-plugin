@@ -199,21 +199,15 @@ function wrapFailingStoredWrite(realStore: TripoTaskStore): {
   failures: () => number
 } {
   let failed = 0
-  const store = {
-    profileHome: realStore.profileHome,
-    tasksDir: realStore.tasksDir,
-    read: (ref: string) => realStore.read(ref),
-    list: () => realStore.list(),
-    remove: (ref: string) => realStore.remove(ref),
-    write: async (record: TripoTaskRecord) => {
-      if (record.publication?.state === 'stored') {
-        failed += 1
-        throw new Error('injected stored record write failure')
-      }
-      return realStore.write(record)
-    },
-  } as unknown as TripoTaskStore
-  return { store, failures: () => failed }
+  const originalWrite = realStore.write.bind(realStore)
+  vi.spyOn(realStore, 'write').mockImplementation(async (record: TripoTaskRecord) => {
+    if (record.publication?.state === 'stored') {
+      failed += 1
+      throw new Error('injected stored record write failure')
+    }
+    return originalWrite(record)
+  })
+  return { store: realStore, failures: () => failed }
 }
 
 function listFilesRecursive(dir: string): string[] {

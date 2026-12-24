@@ -8,29 +8,15 @@ import type {
 } from './store.js'
 import {
   isRecord,
-  isoTime,
   verifyExpectedFiles,
   chooseUniqueTargetDir,
   downloadFailure,
   storedRecordFailure,
-  storedRecord,
   markDownloadFailed,
+  commitRecordEvent,
 } from './download-artifacts.js'
 import type { TripoRecoveryOptions } from './download-artifacts.js'
-
-export function publishingRecord(
-  record: TripoTaskRecord,
-  targetDir: string,
-  expected: TripoTaskPublicationExpected[],
-  now: number,
-): TripoTaskRecord {
-  return {
-    ...record,
-    publication: { state: 'publishing', targetDir, expected },
-    localStatus: 'pending_download',
-    updatedAt: isoTime(now),
-  }
-}
+import { hasStoredDelivery } from './record-transitions.js'
 
 export async function publishStaging(
   store: TripoTaskStore,
@@ -45,9 +31,21 @@ export async function publishStaging(
     // Never overwrite an externally occupied target directory.
     targetDir = chooseUniqueTargetDir(targetDir)
   }
-  let publishing = publishingRecord(record, targetDir, expected, nowFn())
+  let publishing: TripoTaskRecord
   try {
-    publishing = await store.write(publishing)
+    const created = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-publishing',
+      targetDir,
+      expected,
+      now: nowFn(),
+    })
+    if (!created.changed || !created.record) {
+      if (created.record && hasStoredDelivery(created.record)) return created.record
+      throw downloadFailure('Unable to persist the publication transaction record', {
+        reason: 'publication_record',
+      })
+    }
+    publishing = created.record
   } catch {
     throw downloadFailure('Unable to persist the publication transaction record', {
       reason: 'publication_record',
@@ -61,11 +59,23 @@ export async function publishStaging(
       break
     } catch {
       if (fs.existsSync(targetDir)) {
-        // External/race occupant appeared: preserve it and pick a new unique target.
+        const previousTarget = targetDir
         targetDir = chooseUniqueTargetDir(targetDir)
-        const nextPublishing = publishingRecord(publishing, targetDir, expected, nowFn())
         try {
-          publishing = await store.write(nextPublishing)
+          const retarget = await commitRecordEvent(store, record.localRef, {
+            type: 'publication-retarget',
+            fromTargetDir: previousTarget,
+            targetDir,
+            expected,
+            now: nowFn(),
+          })
+          if (!retarget.changed || !retarget.record) {
+            if (retarget.record && hasStoredDelivery(retarget.record)) return retarget.record
+            throw downloadFailure('Unable to persist a replacement publication target', {
+              reason: 'publication_record',
+            })
+          }
+          publishing = retarget.record
         } catch {
           throw downloadFailure('Unable to persist a replacement publication target', {
             reason: 'publication_record',
@@ -83,9 +93,18 @@ export async function publishStaging(
       reason: 'rename',
     })
   }
-  const stored = storedRecord(publishing, publishing.publication!, nowFn())
   try {
-    return await store.write(stored)
+    const stored = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-stored',
+      targetDir,
+      now: nowFn(),
+    })
+    if (!stored.changed) {
+      if (stored.record && hasStoredDelivery(stored.record)) return stored.record
+      throw storedRecordFailure(record.localRef)
+    }
+    if (!stored.record) throw storedRecordFailure(record.localRef)
+    return stored.record
   } catch {
     throw storedRecordFailure(record.localRef)
   }
@@ -99,23 +118,39 @@ export interface RecoveryOutcome {
 export async function storeUnchangedPublication(
   store: TripoTaskStore,
   record: TripoTaskRecord,
-  publication: TripoTaskPublication,
+  _publication: TripoTaskPublication,
   targetDir: string,
   nowFn: () => number,
 ): Promise<RecoveryOutcome> {
-  const stored = storedRecord(record, publication, nowFn())
   try {
-    await store.write(stored)
-  } catch {
+    const stored = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-stored',
+      targetDir,
+      now: nowFn(),
+    })
+    if (!stored.changed) {
+      if (stored.record && hasStoredDelivery(stored.record)) {
+        return { kind: 'stored', targetDir: stored.record.publication?.targetDir ?? targetDir }
+      }
+      throw storedRecordFailure(record.localRef)
+    }
+    return { kind: 'stored', targetDir }
+  } catch (error) {
+    if (
+      error instanceof TripoModuleError &&
+      isRecord(error.details) &&
+      error.details.stage === 'record-stored'
+    ) {
+      throw error
+    }
     throw storedRecordFailure(record.localRef)
   }
-  return { kind: 'stored', targetDir }
 }
 
 export async function recoverOccupiedTargetPublication(
   store: TripoTaskStore,
   record: TripoTaskRecord,
-  publication: TripoTaskPublication,
+  _publication: TripoTaskPublication,
   stagingDir: string,
   expected: TripoTaskPublicationExpected[],
   targetDir: string,
@@ -133,10 +168,30 @@ export async function recoverOccupiedTargetPublication(
     return { kind: 'failed' }
   }
   const newTarget = chooseUniqueTargetDir(targetDir)
-  let publishing = publishingRecord(record, newTarget, expected, nowFn())
   try {
-    publishing = await store.write(publishing)
-  } catch {
+    const retarget = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-retarget',
+      fromTargetDir: targetDir,
+      targetDir: newTarget,
+      expected,
+      now: nowFn(),
+    })
+    if (!retarget.changed || !retarget.record) {
+      if (retarget.record && hasStoredDelivery(retarget.record)) {
+        return { kind: 'stored', targetDir: retarget.record.publication?.targetDir ?? newTarget }
+      }
+      throw downloadFailure('Unable to persist the replacement publication target', {
+        reason: 'publication_record',
+      })
+    }
+  } catch (error) {
+    if (
+      error instanceof TripoModuleError &&
+      isRecord(error.details) &&
+      error.details.reason === 'publication_record'
+    ) {
+      throw error
+    }
     throw downloadFailure('Unable to persist the replacement publication target', {
       reason: 'publication_record',
     })
@@ -148,10 +203,26 @@ export async function recoverOccupiedTargetPublication(
       reason: 'rename',
     })
   }
-  const stored = storedRecord(publishing, publishing.publication!, nowFn())
   try {
-    await store.write(stored)
-  } catch {
+    const stored = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-stored',
+      targetDir: newTarget,
+      now: nowFn(),
+    })
+    if (!stored.changed) {
+      if (stored.record && hasStoredDelivery(stored.record)) {
+        return { kind: 'stored', targetDir: stored.record.publication?.targetDir ?? newTarget }
+      }
+      throw storedRecordFailure(record.localRef)
+    }
+  } catch (error) {
+    if (
+      error instanceof TripoModuleError &&
+      isRecord(error.details) &&
+      error.details.stage === 'record-stored'
+    ) {
+      throw error
+    }
     throw storedRecordFailure(record.localRef)
   }
   return { kind: 'stored', targetDir: newTarget }
@@ -160,7 +231,7 @@ export async function recoverOccupiedTargetPublication(
 export async function recoverMissingTargetPublication(
   store: TripoTaskStore,
   record: TripoTaskRecord,
-  publication: TripoTaskPublication,
+  _publication: TripoTaskPublication,
   stagingDir: string,
   expected: TripoTaskPublicationExpected[],
   targetDir: string,
@@ -189,10 +260,26 @@ export async function recoverMissingTargetPublication(
     )
     return { kind: 'failed' }
   }
-  const stored = storedRecord(record, publication, nowFn())
   try {
-    await store.write(stored)
-  } catch {
+    const stored = await commitRecordEvent(store, record.localRef, {
+      type: 'publication-stored',
+      targetDir,
+      now: nowFn(),
+    })
+    if (!stored.changed) {
+      if (stored.record && hasStoredDelivery(stored.record)) {
+        return { kind: 'stored', targetDir }
+      }
+      throw storedRecordFailure(record.localRef)
+    }
+  } catch (error) {
+    if (
+      error instanceof TripoModuleError &&
+      isRecord(error.details) &&
+      error.details.stage === 'record-stored'
+    ) {
+      throw error
+    }
     throw storedRecordFailure(record.localRef)
   }
   return { kind: 'stored', targetDir }

@@ -13,6 +13,8 @@ import type {
   TripoTaskStore,
 } from './store.js'
 import { TripoModuleError } from './errors.js'
+import { reduceTaskRecord } from './record-transitions.js'
+import type { TripoRecordEvent } from './record-transitions.js'
 import type { TripoSubmitClientBundle } from './tasks.js'
 import type { TripoJson } from './types.js'
 
@@ -199,6 +201,22 @@ export function storedRecordFailure(localRef: string): TripoModuleError {
   })
 }
 
+export async function commitRecordEvent(
+  store: TripoTaskStore,
+  localRef: string,
+  event: TripoRecordEvent,
+): Promise<{ record: TripoTaskRecord | null; changed: boolean }> {
+  let changed = false
+  const record = await store.transact(localRef, (latest) => {
+    if (!latest) return null
+    const result = reduceTaskRecord(latest, event)
+    if (!result.changed) return null
+    changed = true
+    return result.record
+  })
+  return { record, changed }
+}
+
 export function storedRecord(
   record: TripoTaskRecord,
   publication: TripoTaskPublication,
@@ -221,20 +239,13 @@ export async function markDownloadFailed(
   reason: string,
   now: number,
 ): Promise<void> {
-  const next: TripoTaskRecord = {
-    ...record,
-    localStatus: 'download_failed',
-    publication: null,
-    error: {
-      code: 'tripo_download_failed',
-      message,
-      retryable: true,
-      details: { reason },
-    },
-    updatedAt: isoTime(now),
-  }
   try {
-    await store.write(next)
+    await commitRecordEvent(store, record.localRef, {
+      type: 'download-failed',
+      message,
+      reason,
+      now,
+    })
   } catch {
     // Best effort: the primary failure is surfaced through record state when possible.
   }
@@ -247,22 +258,14 @@ export async function markExpired(
   data: TripoJson | undefined,
   now: number,
 ): Promise<void> {
-  // Never downgrade a previously published complete local delivery.
-  if (record.publication?.state === 'stored' && record.localStatus === 'stored') return
-  const next: TripoTaskRecord = {
-    ...record,
-    localStatus: 'expired',
-    publication: null,
-    ...(data !== undefined ? { inlineData: data } : {}),
-    error: {
-      code: 'tripo_output_expired',
-      message,
-      retryable: false,
-    },
-    updatedAt: isoTime(now),
-  }
   try {
-    await store.write(next)
+    await commitRecordEvent(store, record.localRef, {
+      type: 'expired',
+      message,
+      ...(data !== undefined ? { data } : {}),
+      ...(record.outcomeKind !== undefined ? { outcomeKind: record.outcomeKind } : {}),
+      now,
+    })
   } catch {
     // Best effort on persistence failure.
   }
