@@ -14,7 +14,10 @@ import type {
   TripoStoredCredential,
 } from '../../../../runtime/tripo/credential-vault.js'
 import type { TripoFilesUploader } from '../../../../runtime/tripo/inputs.js'
-import { createTripoDownloader } from '../../../../runtime/tripo/download.js'
+import {
+  createTripoDownloader,
+  recoverTripoPublications,
+} from '../../../../runtime/tripo/download.js'
 import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import type { TripoClock, TripoDownloadPort } from '../../../../runtime/tripo/reconciler.js'
 import { createTripoTaskStore } from '../../../../runtime/tripo/store.js'
@@ -1275,5 +1278,228 @@ describe('Tripo downloader publication transactions', () => {
     expect(final?.publication).toBeNull()
     expect(final?.progress).toBe(100)
     expect(fetchCalls).toBe(0)
+  })
+})
+
+describe('Tripo late failure and recovery conditional transitions', () => {
+  function rigFixtureWithId(): Record<string, unknown> {
+    const file = path.resolve(process.cwd(), 'tests/fixtures/tripo/responses/rig_model.json')
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { data: Record<string, unknown> }
+    return { ...parsed.data, task_id: REMOTE_ID, status: 'success' }
+  }
+
+  function downloaderWithPendingFetch(store: TripoTaskStore): {
+    downloader: ReturnType<typeof createTripoDownloader>
+    rejectFetch: (error: Error) => void
+    fetchStarted: Promise<void>
+  } {
+    let rejectFetch: (error: Error) => void = () => {}
+    let markStarted: () => void = () => {}
+    const fetchStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const fetchImpl = (async () => {
+      markStarted()
+      return await new Promise<Response>((_, reject) => {
+        rejectFetch = reject
+      })
+    }) as typeof fetch
+    const data = rigFixtureWithId()
+    const bundle: TripoSubmitClientBundle = {
+      client: {
+        async requestJson<T = unknown>(): Promise<T> {
+          return data as T
+        },
+      },
+      apiKey: KEY,
+      files: createFakeFiles(),
+    }
+    const downloader = createTripoDownloader({
+      store,
+      getClient: async () => bundle,
+      fetch: fetchImpl,
+      now: () => 1000,
+    })
+    return {
+      downloader,
+      rejectFetch: (error) => rejectFetch(error),
+      fetchStarted,
+    }
+  }
+
+  it('does not clear a concurrent publishing recovery when a late download attempt fails', async () => {
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('race_late_fail_publishing', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'files-and-data',
+        localStatus: 'pending_download',
+      }),
+    )
+    const pending = downloaderWithPendingFetch(store)
+    const downloadPromise = pending.downloader.requestDownload('race_late_fail_publishing')
+    await pending.fetchStarted
+    const content = Buffer.from('recovery-target-complete-file')
+    const recoveryTarget = path.join(workspace, 'recovery-target')
+    fs.mkdirSync(recoveryTarget, { recursive: true })
+    fs.writeFileSync(path.join(recoveryTarget, 'model.glb'), content)
+    const expected = [
+      {
+        role: 'model',
+        relativePath: 'model.glb',
+        bytes: content.length,
+        sha256: sha256(content),
+      },
+    ]
+    await store.transact('race_late_fail_publishing', (latest) => ({
+      ...latest!,
+      publication: { state: 'publishing', targetDir: recoveryTarget, expected },
+      inlineData: { fresh: true },
+    }))
+    const stagingBefore = (await store.read('race_late_fail_publishing'))!.stagingDir
+    pending.rejectFetch(new Error('late artifact fetch failure'))
+    await downloadPromise
+    const during = await store.read('race_late_fail_publishing')
+    expect(during?.publication).toMatchObject({
+      state: 'publishing',
+      targetDir: recoveryTarget,
+    })
+    expect(during?.inlineData).toEqual({ fresh: true })
+    expect(during?.localStatus).toBe('pending_download')
+    expect(during?.error).toBeUndefined()
+    expect(fs.existsSync(stagingBefore)).toBe(true)
+    expect(fs.readFileSync(path.join(recoveryTarget, 'model.glb'))).toEqual(content)
+
+    await recoverTripoPublications(store, { now: () => 1000 })
+    const stored = await store.read('race_late_fail_publishing')
+    expect(stored?.localStatus).toBe('stored')
+    expect(stored?.publication?.state).toBe('stored')
+    expect(stored?.publication?.targetDir).toBe(recoveryTarget)
+    expect(stored?.inlineData).toEqual({ fresh: true })
+    expect(fs.readFileSync(path.join(recoveryTarget, 'model.glb'))).toEqual(content)
+  })
+
+  it('does not downgrade or clean staging when a late failure arrives after completed_inline', async () => {
+    const store = createTripoTaskStore(home)
+    await store.write(
+      baseRecord('race_late_fail_inline', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'data',
+        localStatus: 'pending_download',
+      }),
+    )
+    const pending = downloaderWithPendingFetch(store)
+    const downloadPromise = pending.downloader.requestDownload('race_late_fail_inline')
+    await pending.fetchStarted
+    await store.transact('race_late_fail_inline', (latest) => ({
+      ...latest!,
+      localStatus: 'completed_inline',
+      publication: null,
+      inlineData: { newer: true },
+      outcomeKind: 'data',
+    }))
+    const stagingBefore = (await store.read('race_late_fail_inline'))!.stagingDir
+    pending.rejectFetch(new Error('late artifact fetch failure'))
+    await downloadPromise
+    const final = await store.read('race_late_fail_inline')
+    expect(final?.localStatus).toBe('completed_inline')
+    expect(final?.inlineData).toEqual({ newer: true })
+    expect(final?.publication).toBeNull()
+    expect(final?.error).toBeUndefined()
+    expect(fs.existsSync(stagingBefore)).toBe(true)
+  })
+
+  it('merges concurrent remote fields into a recovery stored commit and retries a failed recovery write without rename', async () => {
+    const store = createTripoTaskStore(home)
+    const content = Buffer.from('recovery-merge-content')
+    const expected = [
+      {
+        role: 'model',
+        relativePath: 'model.glb',
+        bytes: content.length,
+        sha256: sha256(content),
+      },
+    ]
+    const targetDir = path.join(workspace, 'recovery-merge-target')
+    fs.mkdirSync(targetDir, { recursive: true })
+    fs.writeFileSync(path.join(targetDir, 'model.glb'), content)
+    await store.write(
+      baseRecord('race_recovery_merge', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'files-and-data',
+        localStatus: 'pending_download',
+        publication: { state: 'publishing', targetDir, expected },
+      }),
+    )
+    const originalTransact = store.transact.bind(store)
+    let injected = false
+    const transactSpy = vi.spyOn(store, 'transact').mockImplementation(async (localRef, change) => {
+      if (!injected) {
+        injected = true
+        await originalTransact(localRef, (current) => ({
+          ...current!,
+          progress: 77,
+          creditsConsumed: 9,
+        }))
+      }
+      return originalTransact(localRef, change)
+    })
+    const renameSpy = vi.spyOn(fs, 'renameSync')
+    await recoverTripoPublications(store, { now: () => 1000 })
+    transactSpy.mockRestore()
+    expect(
+      renameSpy.mock.calls.some(([, to]) => path.resolve(String(to)) === path.resolve(targetDir)),
+    ).toBe(false)
+    renameSpy.mockRestore()
+    const stored = await store.read('race_recovery_merge')
+    expect(stored?.localStatus).toBe('stored')
+    expect(stored?.publication?.state).toBe('stored')
+    expect(stored?.publication?.targetDir).toBe(targetDir)
+    expect(stored?.progress).toBe(77)
+    expect(stored?.creditsConsumed).toBe(9)
+    expect(fs.readFileSync(path.join(targetDir, 'model.glb'))).toEqual(content)
+
+    // A failed recovery stored write stays publishing and a retry succeeds without rename.
+    const target2 = path.join(workspace, 'recovery-retry-target')
+    fs.mkdirSync(target2, { recursive: true })
+    fs.writeFileSync(path.join(target2, 'model.glb'), content)
+    await store.write(
+      baseRecord('race_recovery_retry', {
+        capability: 'rig_model',
+        model: 'v1.0-20240301',
+        remoteStatus: 'success',
+        outcomeKind: 'files-and-data',
+        localStatus: 'pending_download',
+        publication: { state: 'publishing', targetDir: target2, expected },
+      }),
+    )
+    const originalWrite = store.write.bind(store)
+    const failedWrite = vi.spyOn(store, 'write').mockImplementation(async (record) => {
+      if (record.publication?.state === 'stored' && record.localRef === 'race_recovery_retry') {
+        throw new Error('injected stored write failure')
+      }
+      return originalWrite(record)
+    })
+    const renameRetry = vi.spyOn(fs, 'renameSync')
+    await recoverTripoPublications(store, { now: () => 2000 })
+    expect((await store.read('race_recovery_retry'))?.localStatus).toBe('pending_download')
+    expect((await store.read('race_recovery_retry'))?.publication?.state).toBe('publishing')
+    failedWrite.mockRestore()
+    await recoverTripoPublications(store, { now: () => 3000 })
+    renameRetry.mockRestore()
+    expect(
+      renameRetry.mock.calls.some(([, to]) => path.resolve(String(to)) === path.resolve(target2)),
+    ).toBe(false)
+    const recovered = await store.read('race_recovery_retry')
+    expect(recovered?.localStatus).toBe('stored')
+    expect(recovered?.publication?.state).toBe('stored')
+    expect(recovered?.publication?.targetDir).toBe(target2)
+    expect(fs.readFileSync(path.join(target2, 'model.glb'))).toEqual(content)
   })
 })

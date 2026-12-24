@@ -43,7 +43,13 @@ export type TripoRecordEvent =
       data?: TripoJson
       now: number
     }
-  | { type: 'download-failed'; message: string; reason: string; now: number }
+  | {
+      type: 'download-failed'
+      message: string
+      reason: string
+      fromPublicationTarget?: string | null
+      now: number
+    }
   | {
       type: 'expired'
       message: string
@@ -310,6 +316,14 @@ function reduceDownloadFailed(
   event: Extract<TripoRecordEvent, { type: 'download-failed' }>,
 ): TripoTransitionResult {
   if (hasStoredDelivery(latest) || latest.localStatus === 'expired') return unchanged(latest)
+  if (event.fromPublicationTarget !== undefined && latest.publication?.state === 'publishing') {
+    if (
+      event.fromPublicationTarget === null ||
+      event.fromPublicationTarget !== latest.publication.targetDir
+    ) {
+      return unchanged(latest)
+    }
+  }
   const next: TripoTaskRecord = {
     ...latest,
     localStatus: 'download_failed',
@@ -329,7 +343,9 @@ function reduceExpired(
   latest: TripoTaskRecord,
   event: Extract<TripoRecordEvent, { type: 'expired' }>,
 ): TripoTransitionResult {
-  if (hasStoredDelivery(latest)) return unchanged(latest)
+  if (hasStoredDelivery(latest) || latest.publication?.state === 'publishing') {
+    return unchanged(latest)
+  }
   const next: TripoTaskRecord = {
     ...latest,
     localStatus: 'expired',

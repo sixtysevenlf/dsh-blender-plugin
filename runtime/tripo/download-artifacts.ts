@@ -238,16 +238,22 @@ export async function markDownloadFailed(
   message: string,
   reason: string,
   now: number,
-): Promise<void> {
+  options: { fromPublicationTarget?: string | null } = {},
+): Promise<boolean> {
   try {
-    await commitRecordEvent(store, record.localRef, {
+    const result = await commitRecordEvent(store, record.localRef, {
       type: 'download-failed',
       message,
       reason,
+      ...(options.fromPublicationTarget !== undefined
+        ? { fromPublicationTarget: options.fromPublicationTarget }
+        : {}),
       now,
     })
+    return result.changed
   } catch {
     // Best effort: the primary failure is surfaced through record state when possible.
+    return false
   }
 }
 
