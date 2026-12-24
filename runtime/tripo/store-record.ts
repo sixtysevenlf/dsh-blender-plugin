@@ -62,6 +62,8 @@ export interface TripoTaskRecord {
   publication?: TripoTaskPublication | null
   error?: TripoErrorData
   submissionUncertain?: boolean
+  observationIssued?: number
+  observationAccepted?: number
 }
 
 export interface TripoTaskStoreIssue {
@@ -124,6 +126,8 @@ const RECORD_KEYS = new Set([
   'publication',
   'error',
   'submissionUncertain',
+  'observationIssued',
+  'observationAccepted',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -424,6 +428,20 @@ function applyNormalizedCostFields(record: TripoTaskRecord, input: Record<string
   }
 }
 
+function applyNormalizedObservationFields(
+  record: TripoTaskRecord,
+  input: Record<string, unknown>,
+): void {
+  for (const field of ['observationIssued', 'observationAccepted'] as const) {
+    const value = input[field]
+    if (value === undefined) continue
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      throw invalidRequest(field, `${field} must be a non-negative integer`)
+    }
+    record[field] = value
+  }
+}
+
 function applyNormalizedOutcomeFields(
   record: TripoTaskRecord,
   input: Record<string, unknown>,
@@ -460,6 +478,7 @@ export function normalizeTripoTaskRecord(input: unknown): TripoTaskRecord {
   applyNormalizedPollingFields(record, input)
   applyNormalizedCostFields(record, input)
   applyNormalizedOutcomeFields(record, input)
+  applyNormalizedObservationFields(record, input)
   return record
 }
 
@@ -521,6 +540,8 @@ export function serializeTripoTaskRecord(input: unknown): string {
     'publication',
     'error',
     'submissionUncertain',
+    'observationIssued',
+    'observationAccepted',
   ] as const
   for (const key of optionalKeys) {
     if (record[key] !== undefined) out[key] = record[key]

@@ -12,6 +12,7 @@ import {
 import type { TripoTaskRecord, TripoTaskStoreIssue } from '../../../../runtime/tripo/store.js'
 import { TripoModuleError } from '../../../../runtime/tripo/errors.js'
 import type { TripoLocalStatus } from '../../../../runtime/tripo/types.js'
+import { taskRecordToView } from '../../../../runtime/tripo/tasks-views.js'
 
 const SHA_A = 'a'.repeat(64)
 const SHA_B = '0123456789abcdef'.repeat(4)
@@ -494,5 +495,55 @@ describe('Tripo task store corruption isolation and missing entries', () => {
     expect(await store.read('trp_missing')).toBeNull()
     expect(await store.remove('trp_missing')).toBe(false)
     expect(listFilesRecursive(home)).toEqual([])
+  })
+})
+
+describe('Tripo task store internal observation metadata', () => {
+  it('roundtrips optional observation counters, accepts legacy records, and hides them from public views', async () => {
+    const store = createTripoTaskStore(home)
+    const legacy = makeRecord({ localRef: 'trp_legacy_obs' })
+    delete legacy.observationIssued
+    delete legacy.observationAccepted
+    const writtenLegacy = await store.write(legacy)
+    expect(writtenLegacy.observationIssued).toBeUndefined()
+    expect(writtenLegacy.observationAccepted).toBeUndefined()
+    const loadedLegacy = await store.read('trp_legacy_obs')
+    expect(loadedLegacy?.observationIssued).toBeUndefined()
+    expect(loadedLegacy?.observationAccepted).toBeUndefined()
+    const legacyView = taskRecordToView(loadedLegacy!)
+    expect(JSON.stringify(legacyView)).not.toContain('observation')
+
+    const withMetadata = makeRecord({
+      localRef: 'trp_obs_meta',
+      observationIssued: 7,
+      observationAccepted: 4,
+    })
+    const written = await store.write(withMetadata)
+    expect(written.observationIssued).toBe(7)
+    expect(written.observationAccepted).toBe(4)
+    const loaded = await store.read('trp_obs_meta')
+    expect(loaded?.observationIssued).toBe(7)
+    expect(loaded?.observationAccepted).toBe(4)
+    const view = taskRecordToView(loaded!)
+    expect(Object.keys(view)).not.toContain('observationIssued')
+    expect(Object.keys(view)).not.toContain('observationAccepted')
+    expect(JSON.stringify(view)).not.toContain('observationIssued')
+    expect(JSON.stringify(view)).not.toContain('observationAccepted')
+  })
+
+  it('rejects malformed observation counters by field', async () => {
+    const store = createTripoTaskStore(home)
+    for (const [field, value] of [
+      ['observationIssued', -1],
+      ['observationIssued', 1.5],
+      ['observationAccepted', Number.NaN],
+      ['observationAccepted', '2'],
+    ] as Array<[string, unknown]>) {
+      const record = makeRecord({ localRef: 'trp_bad_obs' }) as unknown as Record<string, unknown>
+      record[field] = value
+      const error = await rejectError(store.write(record as unknown as TripoTaskRecord))
+      expect(error.code).toBe('tripo_invalid_request')
+      expect(error.details).toMatchObject({ field })
+    }
   })
 })
