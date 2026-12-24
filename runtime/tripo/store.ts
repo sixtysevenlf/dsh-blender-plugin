@@ -15,6 +15,7 @@ import {
 import type { TripoTaskRecord, TripoTaskStoreIssue, TripoTaskStoreScan } from './store-record.js'
 import { TaskRecordTransactionCoordinator } from './store-transaction.js'
 import type { TripoTaskCommitListener, TripoTaskTransactionChange } from './store-transaction.js'
+import { reserveObservationTicket as reserveRecordObservationTicket } from './record-transitions.js'
 
 export {
   TRIPO_TASK_SCHEMA_VERSION,
@@ -68,6 +69,22 @@ export class TripoTaskStore {
 
   pendingTransactionKeys(): string[] {
     return this.transactions.pendingKeys()
+  }
+
+  async reserveObservationTicket(
+    localRef: string,
+  ): Promise<{ record: TripoTaskRecord; seq: number } | null> {
+    let seq = 0
+    let reserved = false
+    const committed = await this.transactions.transact(localRef, (latest) => {
+      if (!latest) return null
+      const next = reserveRecordObservationTicket(latest)
+      seq = next.seq
+      reserved = true
+      return next.record
+    })
+    if (!committed || !reserved) return null
+    return { record: committed, seq }
   }
 
   private recordPath(localRef: string): string {

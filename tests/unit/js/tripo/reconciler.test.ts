@@ -1344,6 +1344,11 @@ describe('Tripo delivery retry, restart and explicit refresh recovery', () => {
       read: (ref: string) => realStore.read(ref),
       list: () => realStore.list(),
       remove: (ref: string) => realStore.remove(ref),
+      transact: (ref: string, change: Parameters<TripoTaskStore['transact']>[1]) =>
+        realStore.transact(ref, change),
+      reserveObservationTicket: (ref: string) => realStore.reserveObservationTicket(ref),
+      subscribe: (listener: Parameters<TripoTaskStore['subscribe']>[0]) =>
+        realStore.subscribe(listener),
       write: async (record: TripoTaskRecord) => {
         if (record.publication?.state === 'stored') {
           storedWrites += 1

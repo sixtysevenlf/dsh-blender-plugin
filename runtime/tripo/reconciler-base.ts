@@ -4,12 +4,11 @@ import type { TripoTaskRecord, TripoTaskStore } from './store.js'
 import {
   TRIPO_RECONCILER_DEFAULTS,
   isRecord,
-  hasRequiredFiles,
-  hasDeliveryOutcome,
   needsAutomaticDelivery,
-  remoteErrorFromRaw,
-  clearPollingTimeoutError,
-  applyRemoteProgressFields,
+  buildRemoteStateTransition,
+  applyExplicitPollReset,
+  commitRemoteObservation,
+  extractRemoteObservationFields,
   stateSignature,
   viewIsTerminal,
   timeoutError,
@@ -26,6 +25,7 @@ import type {
   Waiter,
 } from './reconciler-support.js'
 import { TripoModuleError } from './errors.js'
+import { reduceTaskRecord } from './record-transitions.js'
 import type { TripoRemoteStatus, TripoTaskView } from './types.js'
 
 export abstract class TripoReconcilerBase {
@@ -307,31 +307,40 @@ export abstract class TripoReconcilerBase {
   }
 
   protected async resetExplicitPollingWindow(
-    updated: TripoTaskRecord,
+    latest: TripoTaskRecord,
     explicitReset: boolean,
   ): Promise<TripoTaskRecord> {
-    if (
-      !explicitReset ||
-      (updated.remoteStatus !== 'queued' &&
-        updated.remoteStatus !== 'running' &&
-        updated.remoteStatus !== 'unknown')
-    ) {
-      return updated
-    }
+    if (!explicitReset) return latest
     const resetMs = this.clock.now()
-    const next: TripoTaskRecord = {
-      ...updated,
-      pollWindowStartedAt: resetMs,
-      updatedAt: isoTime(resetMs),
+    let applied = false
+    const committed = await this.store.transact(latest.localRef, (current) => {
+      if (!current) return null
+      const next = applyExplicitPollReset(current, resetMs)
+      if (!next) return null
+      applied = true
+      return next
+    })
+    const result = committed ?? latest
+    if (applied) {
+      if (result.remoteStatus === 'unknown') {
+        this.unknownSince.set(result.localRef, resetMs)
+      } else {
+        this.unknownSince.delete(result.localRef)
+      }
     }
-    delete next.pollPausedReason
-    clearPollingTimeoutError(next)
-    if (next.remoteStatus === 'unknown') {
-      this.unknownSince.set(next.localRef, resetMs)
+    return result
+  }
+
+  private updateUnknownTracking(
+    localRef: string,
+    normalized: TripoRemoteStatus,
+    now: number,
+  ): void {
+    if (normalized === 'unknown') {
+      if (!this.unknownSince.has(localRef)) this.unknownSince.set(localRef, now)
     } else {
-      this.unknownSince.delete(next.localRef)
+      this.unknownSince.delete(localRef)
     }
-    return this.persistRecord(next)
   }
 
   protected async refreshRecord(
@@ -343,7 +352,14 @@ export abstract class TripoReconcilerBase {
     const current = recovery.record
     if (!current.remoteTaskId) return taskRecordToView(current)
     const bundle = await this.getClient()
-    const raw = await this.requestRemoteTask(bundle, current.remoteTaskId)
+    const reservation = await this.store.reserveObservationTicket(current.localRef)
+    if (!reservation) {
+      const latest = (await this.store.read(current.localRef)) ?? current
+      return taskRecordToView(latest)
+    }
+    const remoteTaskId = reservation.record.remoteTaskId
+    if (!remoteTaskId) return taskRecordToView(reservation.record)
+    const raw = await this.requestRemoteTask(bundle, remoteTaskId)
     if (!isRecord(raw) || typeof raw.status !== 'string') {
       throw new TripoModuleError({
         code: 'tripo_upstream_unavailable',
@@ -352,61 +368,37 @@ export abstract class TripoReconcilerBase {
         details: { operation: 'task.get' },
       })
     }
-    let updated = await this.applyRemoteState(current, raw, bundle.apiKey, true, explicitReset)
-    updated = await this.resetExplicitPollingWindow(updated, explicitReset)
-    this.wake()
-    const latest = (await this.store.read(current.localRef)) ?? updated
-    return taskRecordToView(latest)
-  }
-
-  protected applyRemoteStatusTransition(
-    record: TripoTaskRecord,
-    next: TripoTaskRecord,
-    normalized: TripoRemoteStatus,
-    rawStatus: string,
-    raw: Record<string, unknown>,
-    apiKey: string | undefined,
-    now: number,
-    explicitReset: boolean,
-  ): boolean {
-    const rearmDownloadFailed =
-      normalized === 'success' &&
-      explicitReset &&
-      record.localStatus === 'download_failed' &&
-      hasDeliveryOutcome(record.capability)
-    if (normalized === 'success') {
-      delete next.error
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-      if (
-        next.localStatus === null ||
-        next.localStatus === 'pending_download' ||
-        next.localStatus === 'submission_uncertain'
-      ) {
-        if (hasRequiredFiles(record.capability)) {
-          next.localStatus = 'pending_download'
+    const rawStatus = raw.status
+    const normalized = normalizeTripoRemoteStatus(rawStatus)
+    const now = this.clock.now()
+    const fields = extractRemoteObservationFields(raw, rawStatus, normalized, bundle.apiKey)
+    const { record: committed, transition } = await commitRemoteObservation(
+      this.store,
+      current.localRef,
+      {
+        seq: reservation.seq,
+        remoteStatus: normalized,
+        rawStatus,
+        ...fields,
+        explicitRefresh: explicitReset,
+        now,
+      },
+    )
+    let latest = committed ?? (await this.store.read(current.localRef)) ?? reservation.record
+    if (transition?.accepted === true) {
+      this.updateUnknownTracking(latest.localRef, normalized, now)
+      latest = await this.resetExplicitPollingWindow(latest, explicitReset)
+      if (normalized === 'success' && needsAutomaticDelivery(latest)) {
+        if (transition.rearmDownloadFailed && !this.downloadInFlight.has(latest.localRef)) {
+          this.downloadRequested.delete(latest.localRef)
         }
+        await this.triggerDownload(latest)
+        latest = (await this.store.read(current.localRef)) ?? latest
       }
-      if (rearmDownloadFailed) next.localStatus = 'pending_download'
-    } else if (normalized === 'failed') {
-      next.error = remoteErrorFromRaw(raw, rawStatus, apiKey)
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-    } else if (normalized === 'cancelled') {
-      delete next.pollPausedReason
-      this.unknownSince.delete(record.localRef)
-      clearPollingTimeoutError(next)
-    } else if (normalized === 'queued' || normalized === 'running') {
-      this.unknownSince.delete(record.localRef)
-      clearPollingTimeoutError(next)
-    } else {
-      // unknown nonterminal
-      clearPollingTimeoutError(next)
-      if (!this.unknownSince.has(record.localRef)) {
-        this.unknownSince.set(record.localRef, now)
-      }
+      this.notifyWaiters(latest.localRef)
+      this.wake()
     }
-    return rearmDownloadFailed
+    return taskRecordToView(latest)
   }
 
   protected async applyRemoteState(
@@ -417,28 +409,13 @@ export abstract class TripoReconcilerBase {
     explicitReset = false,
   ): Promise<TripoTaskRecord> {
     const now = this.clock.now()
-    const rawStatus = typeof raw.status === 'string' ? raw.status : 'unknown'
-    const normalized = normalizeTripoRemoteStatus(rawStatus)
-    const next: TripoTaskRecord = {
-      ...record,
-      remoteStatus: normalized,
-      updatedAt: isoTime(now),
-    }
-    if (normalized === 'unknown' || rawStatus !== normalized) {
-      next.rawRemoteStatus = rawStatus
-    } else {
-      delete next.rawRemoteStatus
-    }
-    applyRemoteProgressFields(next, raw)
-    const rearmDownloadFailed = this.applyRemoteStatusTransition(
+    const { next, normalized, rearmDownloadFailed } = buildRemoteStateTransition(
       record,
-      next,
-      normalized,
-      rawStatus,
       raw,
       apiKey,
       now,
       explicitReset,
+      this.unknownSince,
     )
     const persisted = await this.persistRecord(next)
     if (triggerDownload && normalized === 'success' && needsAutomaticDelivery(persisted)) {
@@ -479,26 +456,22 @@ export abstract class TripoReconcilerBase {
     } catch {
       // The real downloader owns its failure state and may deliberately leave a
       // publishing record intact after rename so recovery can record stored.
-      const latest = (await this.store.read(record.localRef)) ?? record
-      if (latest.publication?.state === 'stored' || latest.localStatus === 'stored') {
-        return
-      }
-      if (latest.publication?.state === 'publishing') {
-        return
-      }
-      if (latest.localStatus === 'download_failed') return
-      const next: TripoTaskRecord = {
-        ...latest,
-        localStatus: 'download_failed',
-        publication: null,
-        error: {
-          code: 'tripo_download_failed',
+      let applied = false
+      await this.store.transact(record.localRef, (current) => {
+        if (!current) return null
+        if (current.publication?.state === 'publishing') return null
+        if (current.localStatus === 'download_failed') return null
+        const result = reduceTaskRecord(current, {
+          type: 'download-failed',
           message: 'Tripo result download request failed',
-          retryable: true,
-        },
-        updatedAt: isoTime(this.clock.now()),
-      }
-      await this.persistRecord(next)
+          reason: 'download_request',
+          now: this.clock.now(),
+        })
+        if (!result.changed) return null
+        applied = true
+        return result.record
+      })
+      if (applied) this.notifyWaiters(record.localRef)
     } finally {
       this.endDownload(record.localRef)
     }
