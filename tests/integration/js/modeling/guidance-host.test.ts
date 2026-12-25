@@ -92,3 +92,43 @@ it.each(['web', 'desktop'])(
     }
   },
 )
+
+it('re-evaluates foundation lookup when the injected Skill service arrives after plugin.apply', () => {
+  mkdirSync(root, { recursive: true })
+  const home = mkdtempSync(path.join(root, 'late-'))
+  vi.stubEnv('DSH_BLENDER_HOME', home)
+  vi.stubEnv('DSH_BLENDER_SHARED_HOME', path.join(home, 'shared'))
+  vi.stubEnv('DSH_BLENDER_WORKDIR', path.join(home, 'work'))
+  vi.stubEnv(
+    'DSH_BLENDER_MODELING_ROLLOUT',
+    JSON.stringify({ web: { version: '0.4.0-alpha.1', enable: ['2.2', '2.3', '2.8'] } }),
+  )
+  const fake = createFakeContext()
+  let mount!: (ctx: unknown) => void
+  let release!: () => void
+  Object.assign(fake.ctx, {
+    profileContext: { name: 'web' },
+    inject(keys: string[], attach: typeof mount) {
+      if (keys.includes('skills')) mount = attach
+    },
+  })
+  try {
+    apply(fake.ctx, { autoStart: false, tui: false, port: 19842 })
+    const service = guidanceFor(fake.ctx)
+    expect(service?.query(['mixed'])).toEqual([])
+    mount({
+      skills: { registerProvider: vi.fn() },
+      effect: (start: () => () => void) => {
+        release = start()
+      },
+    })
+    expect(service?.query(['mixed'])).toEqual([
+      'hard-surface-and-shading',
+      'organic-soft-procedural',
+    ])
+    release()
+    expect(service?.query(['mixed'])).toEqual([])
+  } finally {
+    fake.dispose()
+  }
+})
