@@ -105,3 +105,54 @@ it('matches the 1.5 resource IDs and fails closed for an unreadable package', ()
 it('does not expose an opt-in catalog to an unrelated native profile', () => {
   expect(mount('headless', ['2.2', '2.3'], 'desktop').surface.catalog).toBeUndefined()
 })
+
+it('waits for the native provider and records failed or late mounts truthfully', async () => {
+  const policy = modelingSelectors('web', {
+    DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({ web: { version, enable: ['2.2', '2.3'] } }),
+  })
+  const absent = registerModelingKnowledge({} as HostContext, policy)
+  expect(absent).toMatchObject({ status: 'unavailable', routed: false })
+  const broken = registerModelingKnowledge(
+    {
+      skills: {
+        registerProvider() {
+          throw Error('already registered')
+        },
+      },
+    } as unknown as HostContext,
+    policy,
+  )
+  expect(broken).toMatchObject({ status: 'unavailable', routed: false })
+  let mount!: (ctx: unknown) => void
+  const pending = registerModelingKnowledge(
+    {
+      inject: (_: unknown, fn: typeof mount) => {
+        mount = fn
+      },
+    } as unknown as HostContext,
+    policy,
+  )
+  expect(pending).toMatchObject({ status: 'pending', routed: false })
+  mount({ skills: { registerProvider: vi.fn() } })
+  expect(pending).toMatchObject({ status: 'routed', routed: true })
+  const rejected = registerModelingKnowledge(
+    {
+      skills: {
+        registerProvider: async () => {
+          throw Error('rejected')
+        },
+      },
+    } as unknown as HostContext,
+    policy,
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(rejected).toMatchObject({ status: 'unavailable', routed: false })
+})
+
+it('resolves attribution and license from both active resource roots', async () => {
+  for (const ids of [[], ['2.2', '2.3']]) {
+    const item = await mount('desktop', ids).provider.get()
+    for (const f of ['NOTICE.md', 'LICENSE'])
+      expect(existsSync(path.join(item.resourceBase.path, f)), f).toBe(true)
+  }
+})
