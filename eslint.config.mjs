@@ -85,6 +85,7 @@ export default defineConfig([
     plugins: { boundaries },
     settings: {
       'boundaries/elements': [
+        { type: 'modeling', pattern: 'src/modeling' },
         { type: 'tools', pattern: 'src/tools' },
         { type: 'host', pattern: 'src/host' },
         { type: 'contracts', pattern: 'src/contracts' },
@@ -114,6 +115,10 @@ export default defineConfig([
         {
           default: 'disallow',
           policies: [
+            {
+              from: { element: { type: 'modeling' } },
+              allow: { to: { element: { types: ['contracts', 'host', 'tools'] } } },
+            },
             {
               from: { file: { categories: 'entry' } },
               allow: { to: { file: { categories: 'plugin' } } },
@@ -306,6 +311,27 @@ export default defineConfig([
         },
       ],
       'boundaries/no-unknown-files': ['error'],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/modeling/rollout.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'Identifier[name=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          'Literal[value=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          'Identifier[name=/^(ModelingRollout|modelingMatrix)$/]',
+          'ImportDeclaration[source.value=/rollout(\\.js)?$/] ImportNamespaceSpecifier',
+          'ExportAllDeclaration[source.value=/rollout(\\.js)?$/]',
+          'ImportExpression[source.value=/rollout(\\.js)?$/]',
+        ].map((selector) => ({
+          selector,
+          message:
+            'Use modelingSelectors callbacks. Only the rollout policy owns flags and defaults.',
+        })),
+      ],
     },
   },
   {

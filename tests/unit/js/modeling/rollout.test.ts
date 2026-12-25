@@ -6,25 +6,28 @@ const plan = (...enable: string[]) => ({ version, enable })
 const key = 'DSH_BLENDER_MODELING_ROLLOUT'
 
 describe('scoped, reversible modeling selections', () => {
-  it.each(['web', 'desktop'])('keeps %s legacy until explicitly opted in and reads changes on every call', (target) => {
-    const env: NodeJS.ProcessEnv = {}
-    const rollout = new ModelingRollout(env)
-    const old = vi.fn(() => 'legacy')
-    const future = Object.freeze({ schema: 9, userData: Object.freeze(['kept']) })
-    const next = vi.fn(() => future)
-    const choose = rollout.bind(target, '2.1', old, next)
-    expect(choose()).toBe('legacy')
-    expect(next).not.toHaveBeenCalled()
-    env[key] = JSON.stringify({ [target]: plan('2.1') })
-    expect(choose()).toBe(future)
-    expect(old).toHaveBeenCalledTimes(1)
-    env[key] = JSON.stringify({ [target]: plan() })
-    expect(choose()).toBe('legacy')
-    delete env[key]
-    expect(choose()).toBe('legacy')
-    expect(next).toHaveBeenCalledTimes(1)
-    expect(future).toEqual({ schema: 9, userData: ['kept'] })
-  })
+  it.each(['web', 'desktop'])(
+    'keeps %s legacy until explicitly opted in and reads changes on every call',
+    (target) => {
+      const env: NodeJS.ProcessEnv = {}
+      const rollout = new ModelingRollout(env)
+      const old = vi.fn(() => 'legacy')
+      const future = Object.freeze({ schema: 9, userData: Object.freeze(['kept']) })
+      const next = vi.fn(() => future)
+      const choose = rollout.bind(target, '2.1', old, next)
+      expect(choose()).toBe('legacy')
+      expect(next).not.toHaveBeenCalled()
+      env[key] = JSON.stringify({ [target]: plan('2.1') })
+      expect(choose()).toBe(future)
+      expect(old).toHaveBeenCalledTimes(1)
+      env[key] = JSON.stringify({ [target]: plan() })
+      expect(choose()).toBe('legacy')
+      delete env[key]
+      expect(choose()).toBe('legacy')
+      expect(next).toHaveBeenCalledTimes(1)
+      expect(future).toEqual({ schema: 9, userData: ['kept'] })
+    },
+  )
 
   it('never copies a capability across hosts, versions or slices', () => {
     const env = { [key]: JSON.stringify({ web: plan('2.1'), desktop: plan('2.2') }) }
@@ -47,7 +50,12 @@ describe('scoped, reversible modeling selections', () => {
     const p = new ModelingRollout({ [key]: JSON.stringify({ web: plan('2.1') }) })
     for (const target of ['tui', 'headless', '', '__proto__', 'constructor']) {
       expect(p.inspect(target, '2.1')).toMatchObject({ ok: false, code: 'unknown_target' })
-      expect(modelingSelectors(target, {}).preset(() => 'old', () => 'new')).toBe('old')
+      expect(
+        modelingSelectors(target, {}).preset(
+          () => 'old',
+          () => 'new',
+        ),
+      ).toBe('old')
     }
     for (const id of ['2.4', '2.5', '2.6', '2.7', '9.11', 'unlisted', '__proto__']) {
       expect(p.inspect('web', id)).toMatchObject({ ok: false, code: 'unknown_slice' })
@@ -65,13 +73,22 @@ describe('scoped, reversible modeling selections', () => {
   ])('fails closed for invalid scope %s', (value, code) => {
     const env = { [key]: value }
     expect(new ModelingRollout(env).inspect('web', '2.1')).toMatchObject({ ok: false, code })
-    expect(modelingSelectors('web', env).preset(() => 0, () => 1)).toBe(0)
+    expect(
+      modelingSelectors('web', env).preset(
+        () => 0,
+        () => 1,
+      ),
+    ).toBe(0)
   })
 
   it('does not retry a failing new write through its legacy callback', () => {
     const old = vi.fn()
     const policy = modelingSelectors('web', { [key]: JSON.stringify({ web: plan('2.1') }) })
-    expect(() => policy.preset(old, () => { throw new Error('already started') })).toThrow('already started')
+    expect(() =>
+      policy.preset(old, () => {
+        throw new Error('already started')
+      }),
+    ).toThrow('already started')
     expect(old).not.toHaveBeenCalled()
   })
 })
