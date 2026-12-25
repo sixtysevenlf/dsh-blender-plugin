@@ -132,3 +132,15 @@ describe('rollout ownership enforced by the real host lint policy', () => {
     expect(safe.messages.filter((m) => m.ruleId === 'no-restricted-syntax')).toEqual([])
   })
 })
+
+it.each([
+  'process.env[`DSH_BLENDER_MODELING_ROLLOUT`]',
+  'if (modelingSelectors(profile).preset(() => false, () => true)) register()',
+  'const enabled = modelingSelectors(profile).router(() => true, () => false)',
+  'const active = policy.preload(() => false, () => true)',
+  'policy.catalog(legacy, next) ? chooseNew() : stayOld()',
+])('rejects policy branching at the Host boundary: %s', async (source) => {
+  const lint = new ESLint({ cwd: pkgPath() })
+  const [report] = await lint.lintText(source, { filePath: 'src/plugin.ts' })
+  expect(report.messages.map((m) => m.ruleId)).toContain('no-restricted-syntax')
+})
