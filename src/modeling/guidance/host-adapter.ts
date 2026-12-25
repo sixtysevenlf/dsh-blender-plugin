@@ -7,7 +7,13 @@ import { createPreloader } from './preload.js'
 // 1.3 establishes native discovery, not a supported task-scoped injection hook.
 // Keep the unverified adapter explicit and never infer consent or support from systemPrompt.
 function unavailable(surface: KnowledgeSurface) {
-  const service = guidanceService(surface.routed ? (surface.catalog?.modules ?? []) : [])
+  // Cordis may attach the optional Skill service after the plugin has returned from apply.
+  const current = () => guidanceService(surface.routed ? (surface.catalog?.modules ?? []) : [])
+  const service = {
+    query: (tags: readonly string[]) => current().query(tags),
+    read: (id: string) => current().read(id),
+    has: (id: string) => current().has(id),
+  }
   return {
     capability: 'unavailable' as const,
     query: service.query,
