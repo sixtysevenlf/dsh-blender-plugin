@@ -103,7 +103,13 @@ export function getLinks(files: ReadonlyMap<string, string>, name: string, text:
   return targets
 }
 
-function inspect(files: ReadonlyMap<string, string>) {
+const rootFiles = ['SKILL.md', 'NOTICE.md', 'README.md', 'LICENSE']
+function inspect(sourceFiles: ReadonlyMap<string, string>) {
+  const files = new Map<string, string>()
+  for (const [name, text] of sourceFiles) {
+    assert(!name.endsWith('/SKILL.md'), `nested entry: ${name}`)
+    if (rootFiles.includes(name) || name.startsWith('references/')) files.set(name, text)
+  }
   const entry = files.get('SKILL.md')
   assert(
     entry && /^---\nname: blender-modeling\ndescription: .+\nlicense: .+\n---\n/.test(entry),
@@ -197,7 +203,10 @@ export function loadCatalog(root: string): Result {
       assert(stat.isFile() && stat.size <= 512 * 1024 && files.size < 512, 'invalid knowledge file')
       files.set(name, readFileSync(source, 'utf8').replace(/\r\n/g, '\n'))
     }
-    visit('SKILL.md')
+    for (const name of rootFiles) {
+      if (name === 'SKILL.md' || lstatSync(path.join(root, name), { throwIfNoEntry: false }))
+        visit(name)
+    }
     visit('references')
     return parseCatalog(files)
   } catch {

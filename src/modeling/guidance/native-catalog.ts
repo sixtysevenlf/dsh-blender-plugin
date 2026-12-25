@@ -13,7 +13,7 @@ import { loadCatalog, type Catalog } from './catalog.js'
 export interface KnowledgeSurface {
   catalog?: Catalog
   routed: boolean
-  status: 'published' | 'indexed' | 'routed' | 'unavailable'
+  status: 'published' | 'indexed' | 'routed' | 'pending' | 'unavailable'
 }
 
 /** Drop unselected instructions before returning the native Skill. Reject unmatched blocks. */
@@ -69,15 +69,26 @@ export function registerModelingKnowledge(
   ctx: HostContext,
   policy: ModelingSelectors,
 ): KnowledgeSurface {
-  const legacy = (catalog?: Catalog): KnowledgeSurface => {
-    const candidate = published()
-    registerBundledSkill(ctx, candidate)
+  const expose = (
+    candidate: ReturnType<typeof published>,
+    mode: 'published' | 'indexed' | 'routed',
+    catalog?: Catalog,
+  ): KnowledgeSurface => {
+    const handle = registerBundledSkill(ctx, candidate)
     return {
-      catalog,
-      routed: false,
-      status: !candidate ? 'unavailable' : catalog ? 'indexed' : 'published',
+      get catalog() {
+        return handle.status === 'registered' ? catalog : undefined
+      },
+      get routed() {
+        return handle.status === 'registered' && mode === 'routed'
+      },
+      get status() {
+        return handle.status === 'registered' ? mode : handle.status
+      },
     }
   }
+  const legacy = (catalog?: Catalog) =>
+    expose(published(), catalog ? 'indexed' : 'published', catalog)
   return policy.catalog(
     () => legacy(),
     () => {
@@ -94,8 +105,7 @@ export function registerModelingKnowledge(
           if (content === null) return legacy()
           const candidate = provider(BUNDLED_SKILL_DIR, entry, content)
           if (!candidate) return legacy()
-          registerBundledSkill(ctx, candidate)
-          return { catalog, routed: true, status: 'routed' }
+          return expose(candidate, 'routed', catalog)
         },
       )
     },
