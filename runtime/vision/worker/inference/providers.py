@@ -14,6 +14,12 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from inference.ort_native import (
+    emit_native_log,
+    isolate_native_output,
+    raw_reason,
+    sanitize_native_text,
+)
 from protocol import VisionError
 
 PROVIDER_DOCS = "https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/docs/vision-custom-backend.md"
@@ -209,22 +215,37 @@ def _capability(name: str) -> ProviderCapability:
 def discover_providers(ort: Any) -> ProviderDiscovery:
     """Read the actually imported ORT runtime's version and provider names."""
     version, package_path = runtime_package_identity(ort)
-    try:
-        raw_names = ort.get_available_providers()
-    except BaseException as exc:
+    raw_names = None
+    error: BaseException | None = None
+    with isolate_native_output() as native:
+        try:
+            raw_names = ort.get_available_providers()
+        except BaseException as exc:  # noqa: BLE001 - ORT/native can raise many types
+            error = exc
+    if native.has_output():
+        emit_native_log(native, context="provider discovery")
+    if error is not None:
+        reason = sanitize_native_text(
+            str(error).splitlines()[0] if str(error) else error.__class__.__name__,
+            300,
+        )
         raise VisionError(
             "dnn_backend_unavailable",
             "config",
-            "onnxruntime.get_available_providers() failed: " + str(exc).splitlines()[0][:300],
+            "onnxruntime.get_available_providers() failed: " + reason,
             fix="Reinstall a working onnxruntime build in the selected interpreter.",
             retryable=False,
             details={
                 "backend": "onnxruntime",
                 "packageVersion": version,
-                "exceptionType": exc.__class__.__name__,
+                "exceptionType": error.__class__.__name__,
+                "rawReason": raw_reason(native, error),
+                "nativeDiagnostics": native.as_details(),
                 "docs": PROVIDER_DOCS,
             },
-        ) from exc
+        ) from error
+    if raw_names is None:
+        raw_names = []
     names = [str(item) for item in raw_names]
     capabilities = tuple(_capability(name) for name in names)
     return ProviderDiscovery(
@@ -252,6 +273,18 @@ def _device_error(
         "availableProviders": list(discovery.names()),
         "providerCapabilities": [item.as_dict() for item in discovery.providers],
         "packageVersion": discovery.package_version,
+        "requestedProvider": requested_provider,
+        "actualProviders": [],
+        "actualProvider": None,
+        "strictLimitations": [],
+        "optionKeys": [],
+        "rawReason": sanitize_native_text(message, 600),
+        "nativeDiagnostics": {
+            "stdout": "",
+            "stderr": "",
+            "bytes": 0,
+            "truncated": False,
+        },
         "docs": PROVIDER_DOCS,
     }
     if requested_provider is not None:
@@ -309,6 +342,17 @@ def select_builtin_provider(
                 discovery=discovery,
                 requested_provider=requested,
                 reason="gpu_device_requires_accelerator_provider",
+            )
+        if requested not in discovery.names():
+            raise _device_error(
+                "requested onnxruntime provider "
+                + repr(requested)
+                + " is not reported by the runtime; availableProviders="
+                + repr(list(discovery.names())),
+                device=device,
+                discovery=discovery,
+                requested_provider=requested,
+                reason="requested_provider_unavailable",
             )
         device_used = "cpu" if requested == CPU_PROVIDER else "gpu"
         return ProviderSelection(
