@@ -10,7 +10,7 @@
   },
   "stages": ["config", "vision", "input"],
   "builtinOps": ["hello", "status", "shutdown"],
-  "visionOps": ["analyze", "compare", "detect", "track", "selftest"],
+  "visionOps": ["analyze", "compare", "detect", "track", "selftest", "infer"],
   "errorCodes": [
     "vision_protocol_error",
     "vision_worker_failed",

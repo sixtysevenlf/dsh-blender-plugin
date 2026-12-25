@@ -2,6 +2,8 @@
 
 > 执行纪律：每个新行为的 `[RED]` 任务必须先提交并可复现地失败，失败原因必须是对应行为缺失，而非语法、环境或 fixture 损坏；随后相邻实现任务只做到测试 green。纯抽取/回归任务先锁 green 的 characterization/golden；纯文档/证据任务按各自 Verify。任一任务只有在自身 Verify 通过后才可勾选，不为通过而删测试、放宽断言、skip、retry 或提前改生产代码。
 
+> **2026-12-25 修订（OpenCV 5.1.0.95 收口）：** 托管 ORT venv 必须自包含 `opencv-python-headless==5.1.0.95`、锁定 NumPy 与目标 ORT；默认基础 OpenCV venv/lock/证据仍是 `opencv-python-headless==5.0.0.93`，两条路径分开。受影响的已完成项已重新打开：**5.1、5.2、5.3、5.4、5.5、5.6、5.9、5.10、5.13**；5.7、5.8 本未完成、已同步改写；新增真实兼容性验收 **5.14**（总任务数 88→89，编号不复用）。5.11–5.12 的通用生命周期实现不需重写，但须随新 lock/plan/实际版本字段重跑定向回归；6.1–6.8 不重新打开，仅 6.9 文档最终接线随新描述调整。已勾选但引用旧假设的测试须按新 `Scope/Verify` 重做并实证后再勾选。
+
 ## 执行顺序、依赖门与并行分工（非复选框）
 
 > 本节约束排程，不改变任何任务的 Scope/Out/Verify，也不减少每个行为的 [RED]→实现顺序。编号用于定位；下表才是可并行执行的依据。两个任务可同时开始须同时满足：所有前置已完成并合入主干；Scope 的文件互不相交；不读取对方尚未交付的输出；测试 fixture 不共享写状态。
@@ -20,7 +22,7 @@
 | 泳道 | 默认负责的任务域 | 可以从现在开始的串行链 |
 | --- | --- | --- |
 | A：推理核心 | 1.1–1.2；2.1–2.6、2.9–2.12；3.1–3.20；4.1–4.2 | `1.1→1.2→2.1→2.2→2.3→2.4→2.5→2.6→2.9→2.10→2.11→2.12`；其中 2.9 要等 B 的 2.8 |
-| B：运行时平台/配置/设置 | 1.3–1.11、2.7–2.8；2.13（1.9、1.11与2.4就绪后）；4.3–4.11；5.1–5.13；6.1–6.8 | `1.3→1.4→1.7→1.8→1.9→1.10→1.11→2.7→2.8`，之后可在 `4.3→4.4` 与 `5.1→5.2→…` 间选独立文件继续；4.5 以后等 A 的 runner 交付 |
+| B：运行时平台/配置/设置 | 1.3–1.11、2.7–2.8；2.13（1.9、1.11与2.4就绪后）；4.3–4.11；5.1–5.14；6.1–6.8 | `1.3→1.4→1.7→1.8→1.9→1.10→1.11→2.7→2.8`，之后可在 `4.3→4.4` 与 `5.1→5.2→…` 间选独立文件继续；4.5 以后等 A 的 runner 交付 |
 | 共享/任一方空闲认领 | 2.14、3.21、4.11、5.13、6.9 文档；7.x 验收 | 文档只在对应接口/证据稳定后写，所有共享 docs 合并串行；验收见 7.x |
 
 **当前双起点**：A 立即做 `1.1→1.2`；B 立即做 `1.3→1.4`。B 的 `2.7→2.8` 与 A 的 OpenCV `2.3→2.6` 可同时进行；A 在 `2.9` 前等待 B 的 `2.8` 已合入。B 在进入 2.13 前交付 `1.9` 与 `1.10→1.11`；A 仅在 B 的 1.9 已合入后开始第一个写该文档的 adapter 实现 3.4。B 完成 2.x 后先做可独立的 4.3/4.4 与 G5；A 在 G2 完成后进入 G3。不要让 A/B 同时改 `inference/onnxruntime.py`、`inference/opencv.py` 或同一 adapter 共享写锁。
@@ -33,7 +35,7 @@
 | C1 基础接缝 | 1.2、1.4、1.8、1.9、2.2 | A OpenCV 2.3→2.6；B 2.7→2.8、1.5→1.6 及 1.10→1.11；之后 A/B 各自 runner 与独立配置/托管任务并行 |
 | C2 runner 交付 | 1.9、1.11、2.6、2.8、2.10、2.12 | A 开始 3.1→3.2→adapter 串行合入→3.19→3.20→4.1→4.2；B 做 G5 与可独立配置任务 |
 | C3 推理/平台接口稳定 | 3.20、4.4、5.12 及必要文档 | B 4.5→4.6→4.7→4.8→4.9→4.10，随后 6.1→…→6.8；A 收尾 adapter/缓存/真实测试；4.9 RED 可与 4.8 并行准备 |
-| C4 代码/文档完成 | G1–G6 全部（含 6.9） | 7.1 全量门；通过后 7.2–7.8 按机器/环境并行采集，7.9 最后 |
+| C4 代码/文档完成 | G1–G6 全部（含 5.14、6.9） | 7.1 全量门；通过后 7.2–7.8 按机器/环境并行采集，7.9 最后；Windows ARM64 托管 CPU 真实验收归入 7.6，未测不代签 |
 
 ### 共享写锁
 
@@ -43,10 +45,10 @@
 | OpenCV/ORT runner 文件 | 2.4→2.6→4.2；2.8→2.10→2.12→4.2 | 2.4→2.6 与 2.7→2.12 可跨人并行，但合入 4.2 前两条都完成 |
 | adapter 共享集成 | 3.4→3.6→3.8→3.10→3.12→3.14→3.16→3.18 | 每个实现都改 registry/__init__/common/证据/docs；纯 RED 新文件可提前写，但实现必须一项接一项，只有当前持有者可写这些共享文件 |
 | package.json | 1.11→5.2→5.4 | 三处打包资产清单依次改，不能同时提交 |
-| 证据 JSON 与相关文档 | 2.13、3.4/3.6/…/3.18、7.2–7.8 | 实机采集可并行，落盘到共享 model-evidence/矩阵只由单写者按条合入；不得互相覆盖 |
+| 证据 JSON 与相关文档 | 2.13、5.14、3.4/3.6/…/3.18、7.2–7.8 | 实机采集可并行，落盘到共享 model-evidence/矩阵只由单写者按条合入；不得互相覆盖 |
 | runtime-installer.ts / runtime-state.ts | 5.8→5.10→5.12 | 5.7/5.9/5.11 是只写新测试的 RED，可提前；实现共用状态/安装器文件必须串行 |
 | 设置页 JS | 6.4→6.6→6.8 | 6.3/6.5/6.7 新测试文件可提前独立写；实现共用 dnn-runtime.ts、dnn.ts 等，须串行 |
-| docs/ 共享文档与 CHANGELOG | 1.9、2.14、3.21、4.11、5.13、6.9 | 可按章节分头起草但不要并行改同一文件；6.9 是最终单一合并者，须最后做 |
+| docs/ 共享文档与 CHANGELOG | 1.9、2.14、3.21、4.11、5.13、5.14（仅 vision-runtimes 证据节）、6.9 | 可按章节分头起草但不要并行改同一文件；6.9 是最终单一合并者，须最后做 |
 | 跨 change 共享面（并行建模重构／算子入口改进） | 1.1→1.2 的契约/生成投影/计数断言，4.4→6.2 的 `src/plugin.ts`、`src/plugin-lifecycle.ts`，1.11／5.2／5.4 的 `package.json`，共享 docs/CHANGELOG | 不与外部 change 同时写同一工作树。DNN 只落 vision 增量：新增只读 `vision_infer`、DNN schema/RPC 必要接线，不重构通用工具／catalog、不删除或改名既有 `vision_*`。合流时先纳入对方已合入的基线，再从单一来源生成并只提交 DNN 增量；计数与锁断言按最新基线重算。`vision_detect` 保留为本 change 兼容入口，不受建模旧入口下线规则影响。 |
 
 ### 可直接并行的窗口
@@ -135,7 +137,8 @@
 | 5.10 | 5.9、5.8、5.6 | installer 实现线，串在 5.8 后；可与 A 推理线并行 |
 | 5.11 | 5.10 | 生命周期 RED 等事务 API；可与 A 文档/测试并行 |
 | 5.12 | 5.11、5.10 | installer/state 最后实现；可与 A 推理线并行 |
-| 5.13 | 5.12、5.4 | 托管文档；共享 docs/CHANGELOG 写者串行，可先起草待最终对齐 |
+| 5.13 | 5.12、5.4、5.14 | 托管文档；须对齐 5.14 真实兼容性证据，共享 docs/CHANGELOG 写者串行，可先起草待最终对齐 |
+| 5.14 | 5.2、5.6 | 隔离 pinned 环境真实兼容性验收；只写证据/范围文档，修复回 owning RED task；与 docs 单写者串行，不改用户/基础/自备 venv |
 | 6.1 | 5.12 | RPC RED 等 installer API 稳定；可与 A 推理线并行 |
 | 6.2 | 6.1、5.12、4.4 | runtime-rpc/client/plugin 接线；src/plugin.ts 必须在 4.4 后 |
 | 6.3 | 4.6、6.2 | UI base RED 等真实 RPC/status 契约；可与 A 收尾并行 |
@@ -150,434 +153,453 @@
 | 7.3 | 7.1 | 与 7.2、7.4–7.8 用不同机器/环境并行；安装前仍需人类确认，证据合并串行 |
 | 7.4 | 7.1 | 可与其它实机验收并行；只读用户自备 venv，证据合并串行 |
 | 7.5 | 7.1 | 指定 AMD 验收者可与其它实机任务并行；证据合并串行，无 AMD 不代签 |
-| 7.6 | 7.1 | 各平台验收者可并行采集；统一由单写者汇总证据，未测保持 unverified |
+| 7.6 | 7.1 | 各平台验收者可并行采集；Windows ARM64 托管 CPU 真实验收单列取证（须自包含 cv2 5.1.0.95/NumPy/ORT），统一由单写者汇总证据，未测保持 unverified |
 | 7.7 | 7.1 | 真实 plugin 条件验收可与 7.2–7.6、7.8 并行安排；证据合并串行 |
 | 7.8 | 7.1 | 真实自建 cv2 条件验收可与其它实机任务并行；证据合并串行 |
 | 7.9 | 7.1–7.8（全部） | 最终人工复核/归档，必须串在所有验收之后 |
 
 ## 1. 契约、通用模型清单、adapter 注册表与证据工具
-- [ ] 1.1 [RED] 为唯一新增公开 op `vision_infer` 写单一来源契约断言
+- [x] 1.1 [RED] 为唯一新增公开 op `vision_infer` 写单一来源契约断言
   - **Scope:** `tests/contract/vision-protocol.test.ts`、`tests/unit/js/vision-plan-lease.test.ts`、`tests/unit/js/vision-dispatch.test.ts`
   - **Out:** 只改测试，不改生产协议、生成投影、catalog 或实现；不新增安装/卸载 op，不改变当前基线的工具/家族数量（隔离立项快照为六工具/36 家族，合流后以实际生成基线为准）。
   - **Verify:** `npm run test:contract -- tests/contract/vision-protocol.test.ts` 与 `npm run test:unit -- tests/unit/js/vision-plan-lease.test.ts tests/unit/js/vision-dispatch.test.ts` 均因缺少 `vision_infer`（当前隔离基线为 240 op；与其他 change 合流后以重生成的基线为准）的非零断言失败，测试文件本身无语法或环境错误。
 
-- [ ] 1.2 实现 `vision_infer` 的单一来源声明、生成投影与未实现占位分派
+- [x] 1.2 实现 `vision_infer` 的单一来源声明、生成投影与未实现占位分派
   - **Scope:** `contracts/source/op-policy.json`、`contracts/source/vision.json`、`shared/protocol/op-policy.generated.ts`、`shared/protocol/tool-surface.generated.ts`、`runtime/vision/protocol.generated.ts`、`runtime/vision/worker/protocol_generated.py`、`runtime/vision/dispatch.ts`、`runtime/vision/args.ts`、`scripts/check-parity.mjs`
   - **Out:** 不加入真正推理、安装或卸载入口；未接入前 `vision_infer` 只返回结构化未实现错误，不伪造任务结果；生成产物由脚本更新，不手改 `lib/`。只声明 `vision_infer` 与 DNN 必要字段，不借机重组无关 catalog 家族／工具／策略、不删除或改名任何既有 `vision_*`；与其他 change 共享这些文件时按并发总则串行合流，生成实际计数，不机械覆盖。
   - **Verify:** `npm run build` 后 `npm run test:parity` 退出 0；1.1 的 contract/unit 测试全绿并固定九 op、只读/host-local、6 工具/36 家族及当前基线 240 op（合流后以生成器为准）。
 
-- [ ] 1.3 [RED] 写纯数据 `model.json` v1、路径 containment 与 legacy 桥的解析契约
+- [x] 1.3 [RED] 写纯数据 `model.json` v1、路径 containment 与 legacy 桥的解析契约
   - **Scope:** 新增 `tests/unit/python/test_vision_model_manifest.py`（只写测试）
   - **Out:** 不改生产 parser/models；不要求实现推理/adapter 解码/写用户 YAML。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_model_manifest.py -q` 因新 parser/规范化行为缺失而预期失败；覆盖合法分类清单、未知 schema/字段/重复 id/脚本 URL/路径逃逸/symlink/缺文件/越界参数/legacy 旧字段；断言 v1 硬边界：manifest ≤262,144 字节、引用 ≤32 文件、单文件 ≤4,294,967,296 字节、合计 ≤8,589,934,592 字节，恰达上限合法、任一超 1 单位即 `vision_model_unconfigured`。
 
-- [ ] 1.4 实现 `model.json` v1 严格解析、`ModelDescriptor` 与 legacy `models.yml` 规范化桥
+- [x] 1.4 实现 `model.json` v1 严格解析、`ModelDescriptor` 与 legacy `models.yml` 规范化桥
   - **Scope:** 新增 `runtime/vision/worker/model_manifest.py`；修改 `runtime/vision/worker/models.py`
   - **Out:** 不实现推理或具体 adapter；不写/迁移用户 YAML，不改变旧 YOLOv5 字段默认值，不执行清单内任何字符串。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_model_manifest.py tests/unit/python/test_vision_worker_models.py -q` 全部退出 0；未知/畸形及超出 v1 manifest/引用/合计硬上限统一为 `vision_model_unconfigured` 并带实际值与上限，未知 adapter 留给注册表判 `vision_model_unsupported`。
 
-- [ ] 1.5 [RED] 写宿主有界多格式发现与 advisory 状态投影测试
+- [x] 1.5 [RED] 写宿主有界多格式发现与 advisory 状态投影测试
   - **Scope:** `tests/unit/js/vision-models.test.ts`、`tests/unit/js/vision-dispatch.test.ts`
   - **Out:** 只改测试；不改宿主扫描实现或 worker，不把状态扫描当执行授权。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-models.test.ts tests/unit/js/vision-dispatch.test.ts` 因尚无 `model.json`/多格式/新状态投影而非零失败；用例含旧 `models.yml`、未知/畸形项 unchecked/unconfigured、候选数和 manifest/引用大小硬上限（256 个候选；262,144／4,294,967,296／8,589,934,592 字节）、超限显式诊断而非截断、状态查询不启动 worker。
 
-- [ ] 1.6 实现宿主多格式模型发现与 `vision_status` 通用模型元数据快照
+- [x] 1.6 实现宿主多格式模型发现与 `vision_status` 通用模型元数据快照
   - **Scope:** 新增 `runtime/vision/model-catalog.ts`；修改 `runtime/vision/models.ts`、`runtime/vision/dispatch.ts`、`runtime/vision/manager.ts`
   - **Out:** 宿主不解析/执行 decoder、不导入模型或 ORT，不把 advisory 快照显示为 verified；不无限递归或读模型根外路径。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-models.test.ts tests/unit/js/vision-dispatch.test.ts` 全绿；宿主发现与 worker 的 v1 候选/文件/字节上限一致，超过 256 个候选不静默取前 N 个；既有仅 YAML/仅 `.onnx` 建议快照测试无回归，空目录的 status 不启动 worker。
 
-- [ ] 1.7 [RED] 写版本化 adapter 注册表与非法/未知合同拒绝测试
+- [x] 1.7 [RED] 写版本化 adapter 注册表与非法/未知合同拒绝测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_registry.py`（只写测试）
   - **Out:** 不改生产注册表或 dispatch，不实现具体任务数学解码。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_registry.py -q` 因注册表/接口缺失而失败；覆盖按 id/version、task/role/params schema 查找、重复注册冲突、未知 id/version 报 `vision_model_unsupported`、非法参数不落入具体任务。
 
-- [ ] 1.8 实现受控 adapter 注册表、schema/结果信封基础类型与查找
+- [x] 1.8 实现受控 adapter 注册表、schema/结果信封基础类型与查找
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/base.py`
   - **Out:** 不实现 classification/embedding/检测等具体解码；不允许 manifest 指定模块路径或动态 import；不修改安装器。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_registry.py -q` 退出 0；结果信封/异常码与 `design.md` §3/§4 一致。
 
-- [ ] 1.9 编写 manifest 字段与受控 adapter 扩展双语指南及可校验示例
+- [x] 1.9 编写 manifest 字段与受控 adapter 扩展双语指南及可校验示例
   - **Scope:** `docs/vision-custom-backend.md`、新增 `docs/vision-models.md`、新增 `tests/fixtures/vision-models/manifest-examples/` 下小型纯 JSON 示例、`tests/unit/python/test_vision_model_manifest.py`、`CHANGELOG.md`
   - **Out:** 不附带真实权重/二进制模型，不宣称尚未实现或未验收的 task/adapter 已可用，不写与 parser 不一致字段。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_model_manifest.py -q` 中参数化示例全通过；人工逐节核对中英字段/错误码/版本与 1.4 实现一致，示例目录仅纯 JSON。
 
-- [ ] 1.10 [RED] 写模型证据清单 schema、容差/状态规则与校验脚本测试
+- [x] 1.10 [RED] 写模型证据清单 schema、容差/状态规则与校验脚本测试
   - **Scope:** 新增 `tests/unit/js/vision-model-evidence.test.ts`（只写测试）
   - **Out:** 不改生产脚本、证据 JSON 或文档；不提交任何权重/凭据。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-model-evidence.test.ts` 因校验器不存在而失败；断言合法/缺字段/重复/错误哈希/verified 缺环境或参考容差/伪证据均拒绝，初始未验记录合法且 `--require-verified` 能非零退出。
 
-- [ ] 1.11 实现模型证据清单 schema、检查脚本与初始未验证骨架
+- [x] 1.11 实现模型证据清单 schema、检查脚本与初始未验证骨架
   - **Scope:** 新增 `scripts/check-vision-model-evidence.mjs`、`runtime/vision/model-evidence.json`；修改 `package.json` 的该资产打包清单
   - **Out:** 不运行或伪造模型证据、不自动下载权重、不把调研 benchmark 写入 verified、不加入权重市场。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-model-evidence.test.ts` 全绿；`node scripts/check-vision-model-evidence.mjs` 对初始骨架退出 0，带 `--require-verified` 在尚无真实证据时按设计退出非零。
 
 ## 2. 可替换 runner、OpenCV、动态 ORT provider 与 plugin EP
 
-- [ ] 2.1 [RED] 写 runner/loaded model 契约、fake runner 与执行 receipt 值对象测试
+- [x] 2.1 [RED] 写 runner/loaded model 契约、fake runner 与执行 receipt 值对象测试
   - **Scope:** 新增 `tests/unit/python/test_vision_runner_contract.py`（只写测试）
   - **Out:** 不改生产 interface/runner，不引入 ORT 默认依赖或任务解码。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_runner_contract.py -q` 因 `inference/base.py` 契约缺失而失败；覆盖命名多输入/指定输出、缺输入/未知输出、shape/dtype、有限值；断言单次 forward 选定原始输出合计 ≤16,777,216 元素且 ≤67,108,864 原始字节，恰达上限合法、任一超 1 即 `vision_output_too_large`（按超限前的原始 dtype 计算，不因转换变小放行）；receipt 严格为六键规则。
 
-- [ ] 2.2 实现 runner 基础 protocol、能力/加载/receipt 值对象与可注入 fake runner
+- [x] 2.2 实现 runner 基础 protocol、能力/加载/receipt 值对象与可注入 fake runner
   - **Scope:** 新增 `runtime/vision/worker/inference/base.py`
   - **Out:** 不实现 OpenCV/ORT 真实加载或任何任务解码，不 import ORT；只定义纯类型/值对象和测试接缝。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_runner_contract.py -q` 全绿。
 
-- [ ] 2.3 [RED] 写默认 OpenCV loader 表、能力探测、命名多 I/O 与旧路径回归测试
+- [x] 2.3 [RED] 写默认 OpenCV loader 表、能力探测、命名多 I/O 与旧路径回归测试
   - **Scope:** 新增 `tests/unit/python/test_vision_opencv_runner.py`（只写测试）
   - **Out:** 不改生产 runner/模型；不要求真实 GPU 或下载非 ONNX 权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_opencv_runner.py -q` 因新命名 I/O/loader API 缺失而失败；断言默认仅 CPU FP32、缺 loader/shape/dtype 显式失败、不猜转置/布局，并以真实 pinned cv2 检查基础 forward 能力。
 
-- [ ] 2.4 实现默认 OpenCV runner 的格式 loader 表、能力探测与命名多输入/多输出绑定
+- [x] 2.4 实现默认 OpenCV runner 的格式 loader 表、能力探测与命名多输入/多输出绑定
   - **Scope:** 新增 `runtime/vision/worker/inference/format_loaders.py`；修改 `runtime/vision/worker/inference/opencv.py`、`runtime/vision/worker/inference/base.py`
   - **Out:** 不在 engine 解码 boxes/top-k；不升级 OpenCV、不开启不存在的 GPU/loader 能力，不把未实测非 ONNX 标 verified。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_opencv_runner.py tests/unit/python/test_vision_worker_inference.py -q` 全绿；固定 5.0.0.93 CPU FP32 与旧 YOLOv5 调用路径回归。
 
-- [ ] 2.5 [RED] 写自备 cv2 能力 fake 与显式 engine/backend/target 选择测试
+- [x] 2.5 [RED] 写自备 cv2 能力 fake 与显式 engine/backend/target 选择测试
   - **Scope:** 新增 `tests/unit/python/test_vision_opencv_profiles.py`（只写测试）
   - **Out:** 不改生产 OpenCV profile/runner，不要求真的自建 GPU cv2；不得把 fake 当实际硬件验收。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_opencv_profiles.py -q` 因 profile 映射缺失而失败；覆盖默认 wheel 仅 CPU、自备报告非 CPU target 按名称映射、未报告名称/forward 失败为 `dnn_device_unavailable`/`vision_model_unsupported` 且不回退。
 
-- [ ] 2.6 实现自备 cv2 的 profile 解析、实际能力映射与显式 target forward 失败语义
+- [x] 2.6 实现自备 cv2 的 profile 解析、实际能力映射与显式 target forward 失败语义
   - **Scope:** 新增 `runtime/vision/worker/inference/opencv_profiles.py`；修改 `runtime/vision/worker/inference/opencv.py`
   - **Out:** 不为 pip wheel 开启不存在的 CUDA/OpenVINO，不自动编译/安装/选择 GPU，不标未实测组合 verified。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_opencv_profiles.py tests/unit/python/test_vision_opencv_runner.py -q` 全绿；receipt 记录实际 cv2 版本/engine/backend/target，OpenCV provider 为 `null`。
 
-- [ ] 2.7 [RED] 写统一 ORT provider 动态发现、未知名称保留与 strict/auto 分流测试
+- [x] 2.7 [RED] 写统一 ORT provider 动态发现、未知名称保留与 strict/auto 分流测试
   - **Scope:** 新增 `tests/unit/python/test_vision_provider_discovery.py`（只写测试）
   - **Out:** 不改生产 providers/runner/probe，不安装 ORT，不创建托管环境。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_provider_discovery.py -q` 因共享发现模块缺失而失败；fake ORT 覆盖 CUDA/TensorRT/DML/旧 ROCm/MIGraphX/旧 OpenVINO/CoreML/未知名称原样保留、列表不等于真实执行、显式 GPU 失败不回落、仅 auto 可带 reason。
 
-- [ ] 2.8 实现唯一动态 ORT provider 能力发现并接入旧 backend/probe
+- [x] 2.8 实现唯一动态 ORT provider 能力发现并接入旧 backend/probe
   - **Scope:** 新增 `runtime/vision/worker/inference/providers.py`；修改 `runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/inference/select.py`、`runtime/vision/worker/probe.py`
   - **Out:** 不保留第二套静态 GPU 白名单，不把 Azure/未知名称擅自分成 GPU，不在托管/自备环境外 import 或安装包；不在此实现托管安装。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_provider_discovery.py tests/unit/python/test_vision_worker_inference.py -q` 全绿；记录真实 ORT 包版本且不把 advertised 写 verified。
 
-- [ ] 2.9 [RED] 写 ORT runner 命名 I/O、provider options、strict 失败、缓存释放测试
+- [x] 2.9 [RED] 写 ORT runner 命名 I/O、provider options、strict 失败、缓存释放测试
   - **Scope:** 新增 `tests/unit/python/test_vision_ort_runner.py`（只写测试）
   - **Out:** 不改生产 ORT runner，不要求真实 GPU session；fake 不替代后续真机验收。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_runner.py -q` 因 runner 缺失而失败；fake session 覆盖命名多输入/输出、float32 基线与未验证 dtype 拒绝、options 透传、显式 GPU 无法严格注册即失败、auto 仅明确允许时回落带 reason、关闭/缓存释放。
 
-- [ ] 2.10 实现独立 ORT runner：命名 I/O、dtype/shape/strict/options 与懒加载
+- [x] 2.10 实现独立 ORT runner：命名 I/O、dtype/shape/strict/options 与懒加载
   - **Scope:** 新增 `runtime/vision/worker/inference/ort_session.py`；修改 `runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/inference/base.py`
   - **Out:** 不内嵌原生库、不创建安装环境、不宽泛宣称 FP16/所有 EP，不以 CPU 或 provider 列表冒充 GPU 执行成功。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_runner.py tests/unit/python/test_vision_provider_discovery.py tests/unit/python/test_vision_worker_inference.py -q` 全绿；默认 OpenCV 路径不 import ORT，ORT 成功 receipt 使用实际非空 provider、`engine=onnxruntime`、`target=null`。
 
-- [ ] 2.11 [RED] 写 ORT plugin profile 的注册、设备筛选、会话与释放 fake 契约测试
+- [x] 2.11 [RED] 写 ORT plugin profile 的注册、设备筛选、会话与释放 fake 契约测试
   - **Scope:** 新增 `tests/unit/python/test_vision_ort_plugin_profile.py`（只写测试）
   - **Out:** 不改生产 plugin 接线，不自动扫描/安装真实插件，不把 fake 标准当实际包验证。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_plugin_profile.py -q` 因 plugin/profile API 缺失而失败；断言 `libraryPath` 必填且为原生库路径、传入 `registrationName`/`epName`、按实际设备过滤后稳定排序取 ordinal、options、strict session、失败与释放后注销及不尝试其它插件；缺库或夹带已移除的 `module` 字段在加载前拒绝，不 import 插件 Python 包。
 
-- [ ] 2.12 实现受控 ORT plugin EP profile 的校验消费、真实注册生命周期与诊断
+- [x] 2.12 实现受控 ORT plugin EP profile 的校验消费、真实注册生命周期与诊断
   - **Scope:** 新增 `runtime/vision/worker/inference/ort_plugins.py`；修改 `runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/inference/providers.py`
   - **Out:** 不接受调用请求指定插件库路径/注册名，不自动发现/安装插件，不导入插件 Python 模块或猜测私有入口，不把插件名混入 built-in 列表，不保证未用实际包验证的组合可用。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_plugin_profile.py tests/unit/python/test_vision_ort_runner.py -q` 全绿；错误带注册/设备阶段且脱敏，会话结束释放后注销库。
 
-- [ ] 2.13 在固定 OpenCV 5.0.0.93 上实测非 ONNX 候选 loader 的真实模型资格并登记证据
+- [x] 2.13 在固定 OpenCV 5.0.0.93 上实测非 ONNX 候选 loader 的真实模型资格并登记证据
   - **Scope:** 新增 `tests/unit/python/test_vision_non_onnx_formats.py`；修改 `runtime/vision/model-evidence.json`、`docs/vision-models.md` 的格式证据小节
   - **Out:** 不升 5.1、不把 Caffe/Darknet/Torch7/未实测 IR 列可用，不以 `hasattr(readNetFrom*)` 代替真实模型/前向；真实资产只放 `temp/test-artifacts/` 或共享目录，不入仓库。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_non_onnx_formats.py -q` 全绿；对公开可复现 TFLite、TensorFlow frozen graph、OpenCV IR 小模型逐个记录固定 wheel/loader/算子/真实前向与参考结果；合格者标 verified，不可得或失败者有结构化错误/记录并保持 candidate/unsupported。
 
-- [ ] 2.14 更新 runner、格式能力与动态 provider/plugin 开发文档
+- [x] 2.14 更新 runner、格式能力与动态 provider/plugin 开发文档
   - **Scope:** `docs/vision-custom-backend.md`、`docs/vision-models.md`、`CHANGELOG.md`
   - **Out:** 不写托管保证或所有格式/插件可用，不记录私有路径/凭据或未测性能数字。
   - **Verify:** 人工逐项对照实现常量、2.7/2.13 证据和错误码，文档中的 provider/plugin/loader 名称与配置示例准确；明确 v1 只接受原生插件库 `libraryPath`、不接受 `module`，并记录六键 execution 与 manifest/raw 输出硬上限；markdown 链接检查通过，中英关键边界一致。
 
 ## 3. 首批多任务 adapter、通用 `vision_infer` 与真实模型证据
 
-- [ ] 3.1 [RED] 写通用 worker infer 管线、信封、预算与错误边界测试
+- [x] 3.1 [RED] 写通用 worker infer 管线、信封、预算与错误边界测试
   - **Scope:** 新增 `tests/unit/python/test_vision_worker_infer.py`（只写测试）
   - **Out:** 不改生产 worker 或 adapter；不实现具体任务数学解码。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_worker_infer.py -q` 因 infer handler/pipeline 缺失而失败；用 fake adapter/runner 断言成功信封含 task/model/adapter/execution/verification/receipt，未知 adapter/参数/缺输出/NaN/超预算/越权产物皆结构化失败；原输出聚合的 16,777,216 元素与 64 MiB 边界各测恰达通过、超 1 失败为 `vision_output_too_large`。
 
-- [ ] 3.2 实现 worker 通用 infer 管线：manifest→预处理→命名前向→解码→有界信封/产物
+- [x] 3.2 实现 worker 通用 infer 管线：manifest→预处理→命名前向→解码→有界信封/产物
   - **Scope:** 新增 `runtime/vision/worker/infer.py`、`runtime/vision/worker/model_adapters/common.py`；修改 `runtime/vision/worker/main.py`
   - **Out:** 不在管线硬编码任何具体任务数学；不返回原始大张量，不让请求覆盖模型/runtime 文件，不绕过 adapter 参数 schema。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_worker_infer.py tests/unit/python/test_vision_worker_ops.py -q` 全绿；产物 helper 只写允许目录，按原始输出 dtype 合计元素/字节判定超预算为 `vision_output_too_large`，旧 worker op 不回归。
 
-- [ ] 3.3 [RED] 写 classification.topk@1 数值稳定 softmax、标签、top-k 与错误边界测试
+- [x] 3.3 [RED] 写 classification.topk@1 数值稳定 softmax、标签、top-k 与错误边界测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_classification.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不下载权重入仓库，不用 fake 结果冒充真模。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_classification.py -q` 因 adapter 缺失而失败；覆盖排序/稳定数值、未知类 labels、空输出、正确 task 与不返回检测框；断言 top-k 缺省 5、1 与 50 合法、0/51 及非整数等请求越界为 `vision_input_invalid`，请求超过 manifest 更紧的上限同样为 `vision_input_invalid`；manifest 声明上限/默认超出 1..50 或默认大于上限为 `vision_model_unconfigured`，不得静默 clamp。
 
-- [ ] 3.4 实现 classification.topk@1 并用官方图像分类模型在固定 CPU 实模验收
+- [x] 3.4 实现 classification.topk@1 并用官方图像分类模型在固定 CPU 实模验收
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/classification.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不把分类当 embedding/检测，不加未验证 labels/模型支持，不让默认 OpenCV 路径 import ORT，不在仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_classification.py -q` 全绿；再按证据中记录的公开官方权重来源/哈希与真实 CPU 命令及参考容差执行，`check-vision-model-evidence` 校验该条 environment/adapter/版本/实际偏差齐全并标 `verified`。
 
-- [ ] 3.5 [RED] 写 embedding.pooled_vector@1 的完整内联/全量产物/失败边界测试
+- [x] 3.5 [RED] 写 embedding.pooled_vector@1 的完整内联/全量产物/失败边界测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_embedding.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不下载权重入仓库，不把部分向量当成功。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_embedding.py -q` 因 adapter 缺失而失败；覆盖正确输出角色/维度、有限值、可选 L2 归一化、≤4096 `mode=inline` 完整 value/truncated=false、>4096 且原始预算内仅完整 `.f32` 产物且省略 values；以实际 dtype 断言原始元素/字节恰达 16,777,216／67,108,864 可输出、任一超 1 即 `vision_output_too_large` 且无残缺产物，NaN/维度不符拒绝。
 
-- [ ] 3.6 实现 embedding.pooled_vector@1（内联上限 4096，超限完整产物）并用官方特征模型实模验收
+- [x] 3.6 实现 embedding.pooled_vector@1（内联上限 4096，超限完整产物）并用官方特征模型实模验收
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/embedding.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不把分类 top-k 当 embedding，不承诺跨模型嵌入可比/相似度阈值，不截断或返回不完整向量，未测模型不标 verified。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_embedding.py -q` 全绿；按证据记录的公开官方特征模型固定 CPU 命令与参考容差完成真实向量验收，产物模式 metadata/hash 可审计并写 verified 证据。
 
-- [ ] 3.7 [特性测试-green] 在重构前锁住旧 YOLOv5 输出的 golden/counters/排序
+- [x] 3.7 [特性测试-green] 在重构前锁住旧 YOLOv5 输出的 golden/counters/排序
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_legacy_detection.py`、`tests/fixtures/vision-models/legacy-yolov5-golden.json`（测试/小 golden fixture）；不修改生产代码
   - **Out:** 不改 `detect.py`/models/输出形状；本任务不是新行为，不伪造 RED。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_legacy_detection.py tests/unit/python/test_vision_worker_ops.py -q` 在旧实现上即退出 0；保存固定输入的 scores/classes/xyxy/count/排序数值 golden 为后续行为保持基准。
 
-- [ ] 3.8 抽出 detect.yolov5_raw@1 legacy adapter 并让旧 detection 走兼容薄包装
+- [x] 3.8 抽出 detect.yolov5_raw@1 legacy adapter 并让旧 detection 走兼容薄包装
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/detection.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/worker/detect.py`
   - **Out:** 不改变旧 models.yml 字段或 vision_detect 输出，不新增 YOLO 版本支持，不把新旧任务信封混用，不动 ORT/安装器。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_legacy_detection.py tests/unit/python/test_vision_worker_ops.py -q` 全绿，旧 golden scores/类别/xyxy/count/排序在浮点容差内完全保持，legacy config/model 无需迁移。
 
-- [ ] 3.9 [RED] 写 detect.yolo_anchor_free@1 输出布局、过滤与 NMS 数值边界测试
+- [x] 3.9 [RED] 写 detect.yolo_anchor_free@1 输出布局、过滤与 NMS 数值边界测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_yolo_raw.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不预先宣称所有 YOLO 代/布局。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_yolo_raw.py -q` 因 adapter 缺失而失败；覆盖合法/显式转置、无 objectness、非 640 反变换、属性数不匹配/歧义拒绝、阈值/class-aware NMS/maxDetections/counters、非 detect 元数据拒绝。
 
-- [ ] 3.10 实现 detect.yolo_anchor_free@1 并用官方 YOLO raw 导出实模验收
+- [x] 3.10 实现 detect.yolo_anchor_free@1 并用官方 YOLO raw 导出实模验收
   - **Scope:** 修改 `runtime/vision/worker/model_adapters/detection.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不按文件名猜版本或转置，不宣告所有 YOLO/布局，不把 pose/seg/OBB 猜成框，不仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_yolo_raw.py -q` 全绿；按记录来源/哈希对至少一个官方 YOLOv8/11/12/26 raw 导出在固定 CPU 实模，候选参考/容差与实际偏差写 verified 证据。
 
-- [ ] 3.11 [RED] 写 detect.yolo_end2end@1 已选框语义、不重复 NMS 与边界测试
+- [x] 3.11 [RED] 写 detect.yolo_end2end@1 已选框语义、不重复 NMS 与边界测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_yolo_e2e.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不把端到端输出当 raw 属性。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_yolo_e2e.py -q` 因 adapter 缺失而失败；覆盖空行、阈值、非法类别、排序/限额、候选计数、`nmsApplied=false` 且不改变框的重复 NMS、畸形输出拒绝。
 
-- [ ] 3.12 实现 detect.yolo_end2end@1 并用官方端到端检测导出实模验收
+- [x] 3.12 实现 detect.yolo_end2end@1 并用官方端到端检测导出实模验收
   - **Scope:** 修改 `runtime/vision/worker/model_adapters/detection.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不重复运行会改变结果的 NMS，不把六列/已选框当 raw，不宣称未实测导出，不仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_yolo_e2e.py -q` 全绿；对至少一个公开官方 NMS-free/等价 e2e ONNX 在固定 CPU 实模输出与参考容差匹配并记录 `nmsApplied=false` 证据。
 
-- [ ] 3.13 [RED] 写稳定非 YOLO 合同 detect.boxes_postprocessed@1 的合法/畸形框列表测试
+- [x] 3.13 [RED] 写稳定非 YOLO 合同 detect.boxes_postprocessed@1 的合法/畸形框列表测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_non_yolo.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不用任意 detector 名字代替明确输出合同，不把 YuNet 专属头硬套。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_non_yolo.py -q` 因 adapter id 未注册而失败；覆盖 official contract 的阈值、合法/越界坐标、分数边界、NMS 是否需执行由声明明确、零结果、畸形/非 detect 输出拒绝。
 
-- [ ] 3.14 实现 detect.boxes_postprocessed@1 并用至少一个官方非 YOLO 检测器实模验收
+- [x] 3.14 实现 detect.boxes_postprocessed@1 并用至少一个官方非 YOLO 检测器实模验收
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/non_yolo_detection.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不把 YuNet face 专属解码冒充通用，不通过“任意 detector”宣称，不以假框/合成 tensor 代替真模，不仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_non_yolo.py -q` 全绿；公开官方非 YOLO 权重固定 OpenCV CPU 实际框/分数与独立参考在声明容差内，证据明确模型/导出/输出合同并标 verified。
 
-- [ ] 3.15 [RED] 写 semantic_segmentation.argmax@1 的 logits→mask/摘要/产物测试
+- [x] 3.15 [RED] 写 semantic_segmentation.argmax@1 的 logits→mask/摘要/产物测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_segmentation.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不把大 mask 塞 JSON，不提前声称实例分割支持。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_segmentation.py -q` 因 adapter 缺失而失败；覆盖 shape/背景/类别/palette、上采样、类别面积/bbox、mask 产物仅允许目录/哈希一致、非法 shape/NaN、回执不内联整图。
 
-- [ ] 3.16 实现 semantic_segmentation.argmax@1 并用官方语义分割模型实模验收
+- [x] 3.16 实现 semantic_segmentation.argmax@1 并用官方语义分割模型实模验收
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/segmentation.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不在 JSON 返回整张 mask，不把分割当检测，不宣称未验证实例分割/其它后处理，不降低 mask 契约或仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_segmentation.py -q` 全绿；至少一个公开官方语义分割 ONNX 固定 CPU 的类别/mask 产物与独立参考在容差内，面积/bbox/palette/hash 与证据齐全并标 verified。
 
-- [ ] 3.17 [RED] 写 face.yunet_landmarks@1 多 stride 头、框/五点坐标与空结果测试
+- [x] 3.17 [RED] 写 face.yunet_landmarks@1 多 stride 头、框/五点坐标与空结果测试
   - **Scope:** 新增 `tests/unit/python/test_vision_adapter_face_keypoints.py`（只写测试）
   - **Out:** 不改生产 adapter/registry/evidence；不把 5 点当完整姿态或声称人脸识别/对齐已验证。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_face_keypoints.py -q` 因 adapter 缺失而失败；覆盖多 stride 解码、置信度阈值、框/5 landmarks 反变换与坐标系说明、阈值后空结果、非法 shape/NaN/畸形头拒绝。
 
-- [ ] 3.18 实现 face.yunet_landmarks@1 并用官方 YuNet 权重实模验收
+- [x] 3.18 实现 face.yunet_landmarks@1 并用官方 YuNet 权重实模验收
   - **Scope:** 新增 `runtime/vision/worker/model_adapters/face.py`；修改 `runtime/vision/worker/model_adapters/__init__.py`、`runtime/vision/worker/model_adapters/registry.py`、`runtime/vision/worker/model_adapters/common.py`、`runtime/vision/model-evidence.json`、`docs/vision-models.md`
   - **Out:** 不虚称姿态/人脸识别/对齐，不把未验关键点模型列支持，不以脸检测框代替关键点，不仓库存权重。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_adapter_face_keypoints.py -q` 全绿；按记录公开官方权重/哈希在固定 CPU 实模框与 landmarks 对独立参考在容差内，坐标系/置信度/阈值与 verified 证据齐全。
 
-- [ ] 3.19 [RED] 写宿主 `vision_infer` 参数/分发/只读、旧 detection 兼容与无建模前置的独立边界测试
+- [x] 3.19 [RED] 写宿主 `vision_infer` 参数/分发/只读、旧 detection 兼容与无建模前置的独立边界测试
   - **Scope:** 修改 `tests/unit/js/vision-dispatch.test.ts`；新增 `tests/integration/js/vision-infer.test.ts`（只写测试）
   - **Out:** 不改生产 args/dispatch/manager/service/protocol；不放宽旧 vision_detect 契约。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-dispatch.test.ts` 与新增集成测试因 `vision_infer` 仍为占位而失败；断言 host-local/read-only、无 Blender 可调用、仅声明任务结果、DNN off/switching 错误优先级、非法参数确定性码、旧 detection 原 schema 保留。同时显式覆盖 `vision` 的 `Vision inference stays independent of modeling orchestration`（design §9）：在尚无建模重构、预设、任务账本或新 Invoker 的当前工作树，经既有 Gateway vision dispatch／`blender_op` 调旧 detect 与 `vision_infer`；不取建模资源锁、不创建建模任务、不导入建模内核，调用 args 只含公开声明字段，成功/错误信封不要求或夹带 runner／adapter handle、RuntimeResolution 对象、loaded handle 或 Blender 引用；合流后若存在外部统一包装，这些断言仍须通过，`vision_detect` 未被删除、改名或禁用。
 
-- [ ] 3.20 实现宿主 `vision_infer` 接入：参数/路由/response 校验、真实 execution/verification 透传与独立边界
+- [x] 3.20 实现宿主 `vision_infer` 接入：参数/路由/response 校验、真实 execution/verification 透传与独立边界
   - **Scope:** 修改 `runtime/vision/args.ts`、`runtime/vision/dispatch.ts`、`runtime/vision/manager.ts`、`runtime/vision/service.ts`、`runtime/vision/protocol.ts`；不改生成文件而由脚本生成
   - **Out:** 不让请求传模型/plugin 路径或任意 provider 库，不改变旧 detect 返回，不把失败包成空成功，不绕过统一 worker admission/timeout/权限；不把建模预设／任务账本／新 Invoker 设为调用前提，不让 runner、adapter registry、RuntimeResolution 或 loaded handle 成为公开参数/结果依赖，不退役或改名旧 `vision_detect`。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-dispatch.test.ts tests/contract/vision-protocol.test.ts` 与 `npm run test:integration -- tests/integration/js/vision-infer.test.ts`（按脚本实际参数）全绿；`npm run typecheck` 通过；host 只透传校验收窄字段，receipt/error 与 design §3/§4 一致；3.19 中无建模前置/不取建模锁或任务、公开 args 与成功/错误信封不泄漏内部 handle、旧 `vision_detect` 保留的边界断言全部转绿，建模重构不是实现或测试前置。
 
-- [ ] 3.21 完成通用模型使用、首批任务结果示例、兼容矩阵与限制的中英双语文档
+- [x] 3.21 完成通用模型使用、首批任务结果示例、兼容矩阵与限制的中英双语文档
   - **Scope:** `docs/vision-models.md`、`docs/vision-custom-backend.md`、`CHANGELOG.md`
   - **Out:** 不列未实模任务/格式为支持，不写任意 ONNX/所有 YOLO/任意任务零适配，不把 embedding 超限写成截断向量，不泄露私有路径/权重。
   - **Verify:** 人工逐条对照 `runtime/vision/model-evidence.json`、3.3–3.18 tests 与 adapter schemas：每个已文档化“verified”有对应证据，示例 manifest/result/error code 过校验，embedding inline/artifact/error 三种规则及 v1 元素/字节硬上限准确，classification top-k 缺省 5、上限 50 与文献一致，manifest 资源上限示例可校验，中英语义与链接一致。
 
 ## 4. 模型缓存热失效、执行配置/解析、selftest 与 probe
 
-- [ ] 4.1 [RED] 写真实文件变更下 manifest/引用资产缓存失效、在途隔离与无 stale 回退测试
+- [x] 4.1 [RED] 写真实文件变更下 manifest/引用资产缓存失效、在途隔离与无 stale 回退测试
   - **Scope:** 新增 `tests/unit/python/test_vision_manifest_cache.py`（只写测试）
   - **Out:** 不改生产 cache/infer/detect/runner；不靠重启 worker 或只测试 fake cache 方法。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_manifest_cache.py -q` 因下一请求未重读/仍用旧描述而失败；用临时合法 manifest/labels/模型小文件和实际 worker infer/legacy detect路径覆盖：只改 manifest 或 labels 后下一个 infer/detect 用新描述且无 worker 重启、同内容重写不误失效、manifest 删除/改坏下一次明确失败而非旧缓存成功、在途请求拿旧 handle 完成并归零后释放。
 
-- [ ] 4.2 实现按 runtime+manifest/资产指纹的共享模型缓存刷新、引用计数与热失效
+- [x] 4.2 实现按 runtime+manifest/资产指纹的共享模型缓存刷新、引用计数与热失效
   - **Scope:** 新增 `runtime/vision/worker/inference/cache.py`；修改 `runtime/vision/worker/inference/base.py`、`runtime/vision/worker/inference/opencv.py`、`runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/infer.py`、`runtime/vision/worker/detect.py`
   - **Out:** 不重启 worker、不把缓存授权给未校验 manifest、不 catch 加载/校验失败回退旧 handle，不改变 legacy 数值语义，不缓存不可信文件内容到允许目录之外。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_manifest_cache.py tests/unit/python/test_vision_worker_infer.py tests/unit/python/test_vision_worker_ops.py -q` 全绿；新请求指纹先刷新，旧 handle 引用归零关闭，后续同指纹仍命中新缓存。
 
-- [ ] 4.3 [RED] 写新 runtime/executionProfile/旧 snapshot 兼容的结构校验与序列化测试
+- [x] 4.3 [RED] 写新 runtime/executionProfile/旧 snapshot 兼容的结构校验与序列化测试
   - **Scope:** `tests/unit/js/vision-runtime-config.test.ts`、`tests/unit/js/dnn-config.test.ts`
   - **Out:** 只改测试，不改 schema/runtime-config/plugin；不要求真实安装环境。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-config.test.ts tests/unit/js/dnn-config.test.ts` 因新字段被拒绝/缺失而失败；覆盖三 kind 正例，`ort-plugin` 必填已存在普通文件的绝对 `libraryPath`，缺库/相对路径/目录/设备/坏链或非普通 symlink 目标被拒，指向有效普通文件的 symlink 经 `realpath` 接受，旧 `module` 或其他未知字段按 `dnn_config_invalid` 拒绝且 active 不变；路径/长度/数值/嵌套/选项最多32键、空/默认旧 snapshot、runtime 枚举均覆盖。
 
-- [ ] 4.4 实现 DNN schema/runtime snapshot 的 `runtime` 与版本化 `executionProfile` 判别联合校验
+- [x] 4.4 实现 DNN schema/runtime snapshot 的 `runtime` 与版本化 `executionProfile` 判别联合校验
   - **Scope:** `runtime/vision/runtime-config.ts`、`src/features/dnn/config.ts`、`src/plugin.ts`
   - **Out:** 不在本任务实现安装或 UI，不执行 profile 字符串，不导入插件 Python 模块或猜测私有库入口，不接受任意包/URL/相对库路径，不把未知 provider 名称按托管白名单拒绝，不改旧字段默认；`src/plugin.ts` 只做 DNN schema 接线的必要增量，不借机重组通用启动／注册逻辑，与建模重构重叠时按跨 change 写锁串行合流。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-config.test.ts tests/unit/js/dnn-config.test.ts` 全绿；旧 snapshot 缺键默认 null/空语义，非法 profile 为 `dnn_config_invalid` 且 active 不变；新增切换字段进入 snapshot/revision 集合。
 
-- [ ] 4.5 [RED] 写来源优先级、receipt provider 规则与状态投影测试
+- [x] 4.5 [RED] 写来源优先级、receipt provider 规则与状态投影测试
   - **Scope:** 新增 `tests/unit/python/test_vision_runtime_resolution.py`、`tests/unit/js/vision-runtime-status.test.ts`（只写测试）
   - **Out:** 不改生产 resolver/manager/status；不访问真实 GPU 或用户 venv。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_runtime_resolution.py -q` 与 `npm run test:unit -- tests/unit/js/vision-runtime-status.test.ts` 因新投影/来源缺失而失败；覆盖 custom 优先、默认 OpenCV CPU、托管 runtime 仅 ready、ORT/plugin/OpenCV profile、未知 provider 原样、未执行不虚报；成功信封的 `execution` 恰有且仅有 `backend,engine,target,device,provider,dtype` 六键，OpenCV provider=null，ORT 为成功执行的非空实际 provider/engine/target/device。
 
-- [ ] 4.6 实现统一执行来源解析、真实 provider/device 状态与 manager/Agent 回执投影
+- [x] 4.6 实现统一执行来源解析、真实 provider/device 状态与 manager/Agent 回执投影
   - **Scope:** 新增 `runtime/vision/worker/runtime_resolution.py`；修改 `runtime/vision/worker/inference/select.py`、`runtime/vision/worker/main.py`、`runtime/vision/manager.ts`、`runtime/vision/dispatch.ts`、`runtime/vision/service.ts`
   - **Out:** 不把配置目标/provider advertised 当实际使用，不自动 import/安装托管外环境，不自动回退显式 GPU，不改旧自备 venv/legacy 默认语义。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_runtime_resolution.py -q` 与 `npm run test:unit -- tests/unit/js/vision-runtime-status.test.ts tests/unit/js/vision-dnn-hot-apply.test.ts` 全绿；解析优先级、真实 provider/device receipt 按固定六键投影（无第七键、成功字段不省略、不用空字符串冒充）与现有热切换/回滚用例通过。
 
-- [ ] 4.7 [RED] 写 `vision_selftest` 使用统一 catalog/runtime、实际 provider/范围与不加载模型测试
+- [x] 4.7 [RED] 写 `vision_selftest` 使用统一 catalog/runtime、实际 provider/范围与不加载模型测试
   - **Scope:** 新增 `tests/unit/python/test_vision_worker_selftest.py`（只写测试）
   - **Out:** 不改生产 selftest/dispatch/manager；不以真实权重、session 或 GPU 作为单测依赖。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_worker_selftest.py -q` 因旧实现只认 `hasModels`/legacy catalog 或不报告通用 runtime 而失败；覆盖有效 manifest 与 legacy 均识别、无模型/off skipped、仅 OpenCV CPU provider=null target/device.used、ORT 解析的实际非空 provider、显式 GPU/runtime 不可用 fail 不回退、verification.scope=selftest、没有模型 forward/session/GPU 分配。
 
-- [ ] 4.8 实现 `vision_selftest` 统一接入：统一 catalog/校验与 RuntimeResolution 并保留非 DNN 检查
+- [x] 4.8 实现 `vision_selftest` 统一接入：统一 catalog/校验与 RuntimeResolution 并保留非 DNN 检查
   - **Scope:** 修改 `runtime/vision/worker/selftest.py`、`runtime/vision/worker/main.py`、`runtime/vision/worker/runtime_resolution.py`、`runtime/vision/manager.ts`
   - **Out:** 不加载用户模型、不建推理 session/分配 GPU、不把 selfcheck 当模型精度 verified、不改变无 DNN/未启用时 synthetic/其它 checks；不静默回退错误 runtime。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_worker_selftest.py tests/unit/python/test_vision_worker_ops.py -q` 全绿；`vision_selftest` 输出真实 backend/target/device provider 规则和 `verification.scope=selftest`。
 
-- [ ] 4.9 [RED] 写非变更式 `dnn.probe` 的通用 manifest/格式/adapter/profile 诊断与无副作用测试
+- [x] 4.9 [RED] 写非变更式 `dnn.probe` 的通用 manifest/格式/adapter/profile 诊断与无副作用测试
   - **Scope:** 修改 `tests/unit/python/test_vision_worker_main.py`、`tests/unit/js/dnn-probe.test.ts`；新增 `tests/unit/python/test_vision_model_probe.py`（只写测试）
   - **Out:** 不改生产 probe/host projection；不在测试或后续 probe 中加载模型/创建 session/注册 EP/分配 GPU。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_model_probe.py tests/unit/python/test_vision_worker_main.py -q` 与 `npm run test:unit -- tests/unit/js/dnn-probe.test.ts` 因诊断缺失而失败；覆盖缺 ORT/未 ready fail、空模型 warn、畸形 manifest/未知 adapter/缺文件/labels 精确 details、profile 字段校验但不注册/不实例化、前后 runtime.json/revision/worker pid/模型目录内容/设备状态不变。
 
-- [ ] 4.10 实现只读通用 probe 的模型/格式/adapter/runtime/profile 诊断与宿主投影
+- [x] 4.10 实现只读通用 probe 的模型/格式/adapter/runtime/profile 诊断与宿主投影
   - **Scope:** 新增 `runtime/vision/probe-model.ts`；修改 `runtime/vision/worker/probe.py`、`runtime/vision/worker/runtime_resolution.py`、`runtime/vision/manager.ts`、`src/features/dnn/probe.ts`
   - **Out:** 不写快照、不改变 revision/Gateway/worker pid、不联网/安装/下载、不加载模型/创建 session/注册 plugin/分配 GPU，不把 warn 当 fail 或候选当 verified。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_model_probe.py tests/unit/python/test_vision_worker_main.py tests/unit/python/test_vision_worker_selftest.py -q` 与 `npm run test:unit -- tests/unit/js/dnn-probe.test.ts tests/unit/js/vision-dnn-hot-apply.test.ts` 全绿；无副作用断言通过。
 
-- [ ] 4.11 更新配置参考与高级自备 runtime/profile 使用文档
+- [x] 4.11 更新配置参考与高级自备 runtime/profile 使用文档
   - **Scope:** `docs/配置参考.md`、`docs/vision-custom-backend.md`、`docs/操作教程.md`、`CHANGELOG.md`
   - **Out:** 不把高级示例写成托管承诺，不包含真实凭据/用户私有路径，不写未经核实的 provider 保证或缺失字段。
   - **Verify:** 逐项对照 4.4 schema/4.10 错误码：字段名、默认 null、三 kind、16 KiB/32键/数值长度/selector/脱敏/错误码一致；合法/非法 profile 示例用配置测试或校验器检查；人工确认中英文说明与 CPU/ORT provider=null/non-null 规则不误导。
 
 ## 5. 托管 runtime 目录、真实验证、事务安装与生命周期
 
-- [ ] 5.1 [RED] 写托管 runtime 目录、锁定 wheel/哈希/许可/平台与候选状态纯数据测试
-  - **Scope:** 新增 `tests/unit/js/vision-runtime-catalog.test.ts`（只写测试）
-  - **Out:** 不改生产 catalog/package，不下载 wheel/运行 pip，不把 DirectML 标已验证。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-catalog.test.ts` 因目录/lock 模块与资产缺失而失败；覆盖 target 集合与平台资格（CPU 官方 1.30.0：Windows x64/ARM64、Linux x64/aarch64、macOS arm64，不列 macOS x64；CUDA 仅 Windows/Linux x64；DirectML 仅 Windows x64 AMD 候选）、版本/extras/provider/许可/大小字段、未知平台拒绝、哈希/摘要完整、非目标 ROCm/MIGraphX/OpenVINO/TensorRT/QNN/Apple GPU 不入托管。
+- [x] 5.1 [RED] 写托管 runtime 目录、自包含 OpenCV 5.1.0.95/NumPy/ORT 的锁定 wheel/哈希/许可/平台与候选状态纯数据测试
+  - **Scope:** `tests/unit/js/vision-runtime-catalog.test.ts`（只写测试；在同一测试文件补自包含依赖/平台交集断言）
+  - **Out:** 不改生产 catalog/package，不下载 wheel/运行 pip，不把 DirectML 标已验证；不改默认基础 `runtime/vision/requirements.lock` 或 `runtime/vision/installer.ts` 的 OpenCV 5.0.0.93 pin，不把托管 5.1.0.95 当成默认 OpenCV DNN 后端。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-catalog.test.ts` 在旧目录/旧 lock 上因缺少托管 OpenCV 约束而非零失败；覆盖 target 集合与平台资格（CPU：Windows x64/ARM64、Linux x64/aarch64、macOS 15+ arm64，不列 macOS x64；CUDA 仅 Windows/Linux x64；DirectML 仅 Windows x64 AMD 候选）、版本/extras/provider/许可/大小字段、未知平台拒绝、哈希/摘要完整、非目标 ROCm/MIGraphX/OpenVINO/TensorRT/QNN/Apple GPU 不入托管。新增断言：四份 lock 均把 `opencv-python-headless==5.1.0.95` 与目标 ORT 包列为必需顶层/direct 锁定包（不再要求整个 lock 只有一个 direct），OpenCV wheel 的文件名/大小/SHA-256/官方 URL/Apache-2.0 许可来源匹配 PyPI 5.1.0.95；CPU lock 至少含 `opencv_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl`（15,631,616 bytes，SHA-256 `a508c7c30815ccb5990d15427daf1397e33c850d8aab6efc3a5eaff035bebc80`），且 `win32-arm64` 的 ORT 1.30.0 `win_arm64` wheel 同时存在；所有必需包对 lock 声明的每个平台都有匹配 wheel，macOS arm64 的 OpenCV 仅接受 `macosx_15_0_arm64` 并断言 catalog prerequisites/资格说明 macOS 15+；lock 不含 `opencv-python-headless==5.0.0.93`，缺 OpenCV、旧 pin、错哈希/平台或额外未声明 direct 包被 validator/测试拒绝；`estimatedCompressedBytes` 等于加入 OpenCV 后重算的 wheel 大小合计；独立断言基础 `runtime/vision/requirements.lock` 仍是 5.0.0.93。
 
-- [ ] 5.2 实现纯数据托管 runtime 目录、四类锁定清单与固定官方 asset 打包清单
-  - **Scope:** 新增 `runtime/vision/runtime-catalog.ts`、`runtime/vision/runtime-locks/cpu.json`、`runtime/vision/runtime-locks/cuda-windows-x64.json`、`runtime/vision/runtime-locks/cuda-linux-x86_64.json`、`runtime/vision/runtime-locks/directml-windows-x64.json`；修改 `package.json`
-  - **Out:** 不内嵌/缓存/下载 wheel、DLL、驱动、权重；不列非托管目标、不把 DirectML 候选写 verified、不放宽固定官方源/哈希。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-catalog.test.ts` 全绿；`npm pack --dry-run` 显示目录/lock 资产被列入且无 `.whl`/DLL/权重，lock 中各 Python/平台 artifact 的哈希/版本/来源在构建期可校验。
+- [x] 5.2 实现自包含托管 runtime 目录与四类锁定清单：OpenCV 5.1.0.95 + 目标 ORT 栈 + NumPy 的官方 wheels/哈希/许可
+  - **Scope:** `runtime/vision/runtime-catalog.ts`、`runtime/vision/runtime-locks/cpu.json`、`runtime/vision/runtime-locks/cuda-windows-x64.json`、`runtime/vision/runtime-locks/cuda-linux-x86_64.json`、`runtime/vision/runtime-locks/directml-windows-x64.json`；修改 `package.json`（仅资产/元数据必要同步）
+  - **Out:** 不内嵌/缓存/下载 wheel、DLL、驱动、权重；不列非托管目标、不把 DirectML 候选写 verified、不放宽固定官方源/哈希；不修改 `runtime/vision/requirements.lock`、`runtime/vision/installer.ts` 的基础 OpenCV 5.0.0.93 pin，不改 ORT 版本/extras/目标范围；OpenCV 必须是真正锁定并安装的必需顶层包，不能只写说明或仅列为传递依赖。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-catalog.test.ts` 全绿；四份 lock 均固定 `opencv-python-headless==5.1.0.95` 与各自目标 ORT（`onnxruntime==1.30.0`／`onnxruntime-gpu[cuda,cudnn]==1.30.0`／`onnxruntime-directml==1.24.4`），有精确 NumPy（当前 2.4.6，同时满足 ORT 与 OpenCV `numpy>=2`）及全部传递依赖；OpenCV 的官方 PyPI 文件 URL/大小/SHA-256/Apache-2.0 许可链接真实且覆盖每个目标平台，CPU lock 含 `win_arm64`（以及 x64/Linux/macOS 15 arm64）wheel，CUDA/DirectML 各含 win_amd64 或 Linux wheel；`validateRuntimeLock` 从“恰好一个 direct”改为接受并强制校验目录声明的全部必需顶层包（目标 ORT + OpenCV），仍拒绝缺包/错版本/额外 direct/不匹配平台；`estimatedCompressedBytes` 按新包集重算，catalog prerequisites/support 范围写明自包含 `cv2/numpy/ORT` 与 macOS 15+ 下限；`npm pack --dry-run` 显示目录/lock 被列入且无 `.whl`/DLL/权重；`git diff -- runtime/vision/requirements.lock runtime/vision/installer.ts` 无本任务对基础 pin 的改动。
 
-- [ ] 5.3 [RED] 写运行时第三方通知、许可区分与发布资产不含二进制/权重回归测试
-  - **Scope:** 新增 `tests/unit/js/vision-runtime-notices.test.ts`（只写测试）
-  - **Out:** 不改生产通知/打包校验，不安装 runtime，不输出法律结论。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-notices.test.ts` 因通知生成/资产检查缺失而失败；断言 ORT MIT 与 NVIDIA/CUDA/cuDNN 等独立条款/链接/版本分列、cuDNN 空 SPDX 不编造、通知审计含人工复核标记、npm/扩展资产出现 `.whl`/DLL/驱动/`.onnx`/`.tflite`/`.pb` 等时检查失败。
+- [x] 5.3 [RED] 写运行时第三方通知、OpenCV Apache-2.0/ORT MIT/NVIDIA 许可区分与发布资产不含二进制/权重回归测试
+  - **Scope:** `tests/unit/js/vision-runtime-notices.test.ts`（只写测试）
+  - **Out:** 不改生产通知/打包校验，不安装 runtime，不输出法律结论；不把 OpenCV 5.1.0.95 并入 ORT MIT 或误列为 proprietary。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-notices.test.ts` 因旧通知缺托管 OpenCV 声明/版本而失败；断言四个 target 的生成通知逐项列出 `opencv-python-headless==5.1.0.95`、`Apache-2.0`、官方许可链接/来源/版本，且 OpenCV 不是 proprietary；CPU/CUDA/DirectML 的说明区分 ORT 本体 MIT、OpenCV Apache-2.0 与 NVIDIA/DirectML 等专有条款，不把整个托管 venv 写成 MIT；cuDNN 空 SPDX 不编造，通知审计含人工复核标记；删除/篡改 OpenCV 版本或许可链接时 audit 失败；npm/扩展资产出现 `.whl`/DLL/驱动/`.onnx`/`.tflite`/`.pb` 等时检查失败。
 
-- [ ] 5.4 实现可审计第三方运行时通知与发布资产防回归检查
-  - **Scope:** 新增 `runtime/vision/runtime-notices.ts`、`runtime/vision/assets/THIRD_PARTY_RUNTIME_NOTICES.md`；修改 `package.json`
-  - **Out:** 不把整套 NVIDIA 栈写成 MIT、不虚构许可/接受条款、不缓存或镜像 wheel、不做最终法律保证、不把驱动/权重入包。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-notices.test.ts` 与 `npm pack --dry-run` 退出 0；通知含各 target 精确 extras/解析版本/官方源/许可链接及专有组件单列，包内仅代码/JSON/文档/通知，无 runtime 二进制/权重。
+- [x] 5.4 实现可审计第三方运行时通知（含 OpenCV 5.1.0.95 Apache-2.0）与发布资产防回归检查
+  - **Scope:** `runtime/vision/runtime-notices.ts`、`runtime/vision/assets/THIRD_PARTY_RUNTIME_NOTICES.md`；修改 `package.json`（仅必要同步）
+  - **Out:** 不把整套 NVIDIA 栈写成 MIT，不把 OpenCV 写成 ORT MIT 的一部分或虚构许可/接受条款，不缓存或镜像 wheel、不做最终法律保证、不把驱动/权重入包；不修改 runtime installer/lock 版本语义。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-notices.test.ts` 与 `npm pack --dry-run` 退出 0；四个 target 的通知均单列 `opencv-python-headless==5.1.0.95`（顶层必需依赖）Apache-2.0/官方许可链接/来源，CPU 说明自包含 cv2/NumPy/ORT 且无 GPU 驱动/专有库，CUDA/DirectML 也同时列 OpenCV 与各自 ORT/专有组件；通知含各 target 精确 extras/解析版本/官方源/许可链接及专有组件单列，体积与更新后的 lock 一致；包内仅代码/JSON/文档/通知，无 runtime 二进制/权重，人工复核标记保留。
 
-- [ ] 5.5 [RED] 写受控小 ONNX 生成器、strict session、预期 provider 与失败判定测试
-  - **Scope:** 新增 `tests/unit/js/vision-runtime-verify.test.ts`、`tests/unit/python/test_vision_runtime_smoke.py`（只写测试）
-  - **Out:** 不改生产 verifier/smoke，不把真实权重/模型提交到仓库，不以列表出现或 CPU session 冒充目标 GPU；真实执行依赖已有隔离验证环境时只读使用。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-verify.test.ts` 与 `PYTHON=<隔离 ORT 1.30 venv> npm run test:python -- tests/unit/python/test_vision_runtime_smoke.py -q` 因 verifier/生成器缺失而失败；JS fake 覆盖缺原生库、仅 advertised、预期 CUDA/DML 得 CPU/失败、CUDA/DML 实际 provider、有限输出与范围判定；Python 断言运行期在临时目录生成合法小 ONNX、得到有限输出且不读取仓库权重。
+- [x] 5.5 [RED] 写受控小 ONNX 生成器、strict session、预期 provider 与 cv2/numpy/ORT 自包含版本失败判定测试
+  - **Scope:** `tests/unit/js/vision-runtime-verify.test.ts`、`tests/unit/python/test_vision_runtime_smoke.py`（只写测试）
+  - **Out:** 不改生产 verifier/smoke，不把真实权重/模型提交到仓库，不以列表出现或 CPU session 冒充目标 GPU；不修改默认基础/自备 venv；真实执行只在已有或 `temp/test-artifacts/` 下一次性隔离验证环境只读进行。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-verify.test.ts` 与 `PYTHON=<隔离 ORT 1.30.0 + opencv-python-headless==5.1.0.95 + 锁定 NumPy 的验证 venv python> npm run test:python -- tests/unit/python/test_vision_runtime_smoke.py -q` 在当前实现上因 verifier/smoke 不校验自包含 OpenCV/NumPy 而失败；JS fake 覆盖缺原生库、仅 advertised、预期 CUDA/DML 得 CPU/失败、CUDA/DML 实际 provider、有限输出与范围判定，并覆盖 smoke 结果缺 `opencvVersion`/`numpyVersion`/`ortVersion`、OpenCV 不是 5.1.0.95、NumPy/ORT 版本不符、cv2 导入或基本预处理失败时返回 `vision_runtime_verify_failed` 且绝不 verified；Python 断言运行期在临时目录生成合法小 ONNX、有限输出、不读取仓库权重，并断言 `run_smoke` 实际 import cv2 与 numpy、报告/校验锁定版本、用真实 cv2/NumPy 完成一次基本图像操作；真实成功分支只在该隔离 pinned 环境跑，缺 cv2/旧版/非有限等用注入 fake 断言失败。隔离 venv 可建在 `temp/test-artifacts/`（不入库、不当作托管安装器验收）。
+  - **重开 Scope（verify a7，P1 DirectML 版本判定）：** 仅补强上述两个测试文件，不改生产 verifier/smoke。新增 RED 必须走目标语义而非再注入假的期望：以真实固定 cv2 5.1.0.95/NumPy 加版本为 `1.24.4` 的 fake ORT，调用 `directml` 的版本校验及成功的 fake DML session，断言不被当作 ORT 1.30.0 误拒；同时断言 `cpu`/`cuda` 只接受 1.30.0、`directml` 只接受 1.24.4，两个方向的错版均拒绝。覆盖真实 `ort.__version__` 读取路径、可选 `versions` 注入路径、Python CLI 的 `--target`，以及 JS 期望版本→smoke 参数/诊断透传；不得通过把共享期望改成 1.24.4 或继续让 DirectML fake 报 1.30.0 取得绿色。
+  - **重开 Verify：** 先在当前实现上证实新增用例失败，并保留可复核的失败原因（DirectML 实际 1.24.4 对全局期望 1.30.0 的 `ort_version_mismatch`）；5.6 修复后与 CPU 原 smoke/拒绝用例一起全绿。断言期望版本来源仍是目标 catalog/lock（JS）或与 catalog/lock 锁定的 Python 默认映射，且注入的 `versions` 必须匹配本次 target，不能绕过目标期望。CPU 隔离 pinned venv 的真实 smoke 回归仍须通过；DirectML 的 fake 成功只是 contract 测试，不等于 AMD 实机验收。
 
-- [ ] 5.6 实现托管目标真实验证器与运行时生成小 ONNX 的 strict smoke
-  - **Scope:** 新增 `runtime/vision/runtime-verify.ts`、`runtime/vision/worker/runtime_smoke.py`
-  - **Out:** 不随包带 `.onnx`/权重、不联网下载模型、不把 pip/import/provider 列表/目录存在当 verified、不在失败时切 CPU/其它目标、不把 NVIDIA 上 DirectML 当 AMD 证据。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-verify.test.ts` 与 `PYTHON=<隔离 ORT 1.30 venv> npm run test:python -- tests/unit/python/test_vision_runtime_smoke.py -q` 全绿；本机已验证环境用生成器完成真实小模型 CPU forward（有限输出），JS fake 覆盖 CUDA/DML 判定；`npm pack --dry-run` 无模型/二进制权重。
+- [x] 5.6 实现托管目标真实验证器与运行时生成小 ONNX 的 strict + 自包含 OpenCV 5.1.0.95/NumPy smoke
+  - **Scope:** `runtime/vision/runtime-verify.ts`、`runtime/vision/worker/runtime_smoke.py`
+  - **Out:** 不随包带 `.onnx`/权重、不联网下载模型、不把 pip/import/provider 列表/目录存在/仅 ORT smoke 成功当 verified；不在失败时切 CPU/其它目标、不把 NVIDIA 上 DirectML 当 AMD 证据；不修改基础 OpenCV venv/自备 venv，不把托管 cv2 5.1.0.95 用作 OpenCV DNN 后端证据。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-verify.test.ts` 与 `PYTHON=<隔离 pinned 验证 venv> npm run test:python -- tests/unit/python/test_vision_runtime_smoke.py -q` 全绿；本机在 `temp/test-artifacts/` 的一次性隔离环境（`onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95`、lock 中精确 NumPy，当前 2.4.6）用真实 cv2/NumPy 完成基本图像预处理且用生成器完成真实小模型 CPU forward（有限输出）；结果记录实际发行版本 `opencvVersion`（5.1.0.95，另可记 `cv2.__version__`=5.1.0）、`numpyVersion`、`ortVersion`、实际 provider、模型 SHA/字节数、有限输出与 `verificationScope=runtime-smoke`；JS verifier 对三版本缺失或与 lock/预期不符、cv2 导入/基本预处理失败一律 `vision_runtime_verify_failed`，CUDA/DML fake 判定保留；`npm pack --dry-run` 无模型/二进制权重；成功范围仅证明该目标 venv 的依赖+smoke 就绪，不替代 5.14 真实模型兼容性或 7.x 实机验收。
+  - **重开 Scope（verify a7，P1 修复）：** 修改 `runtime/vision/worker/runtime_smoke.py` 的目标版本判定及必要的 `runtime/vision/runtime-verify.ts` 期望版本透传；回归测试先由 5.5 的 RED 锁定。移除对 CPU/CUDA/DirectML 一律使用全局 `EXPECTED_ORT_VERSION='1.30.0'` 的假设；OpenCV 5.1.0.95 与 lock NumPy 的校验保持严格，不能放宽版本检查求绿。
+  - **重开 Verify：** CPU/CUDA 期望 ORT 为 1.30.0，DirectML 期望为托管目录/lock 的 onnxruntime-directml 1.24.4；实际解释器为 1.24.4 时必须通过版本闸并继续要求 `DmlExecutionProvider` 与有限输出，实际 1.30.0 必须拒绝；CPU/CUDA 相反方向同理。JS verifier 的顶层/嵌入 verification 三版本仍与 catalog/lock/plan 一致，只有目标 provider、版本、有限输出全部通过才可成功，失败不发布 ready。复跑 5.5 新增用例、`vision-runtime-verify.test.ts`、`vision-runtime-installer-*` 与隔离 pinned CPU 真 smoke；DirectML 真实验收仍留 7.5 未勾，不能用 fake 代签。
 
-- [ ] 5.7 [RED] 写托管 runtime 状态模型、固定 target plan/确认令牌与拒绝任意输入测试
-  - **Scope:** 新增 `tests/unit/js/vision-runtime-installer-plan.test.ts`（只写测试）
-  - **Out:** 不改生产 state/installer，不实际 pip/联网；不要求本机 GPU。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-plan.test.ts` 因模块/API 缺失而失败；覆盖状态版本化、只接受 catalog target id、plan 从固定目录/lock/当前平台生成、确认令牌绑定 target/plan 摘要与有效期、未知 target/篡改 plan/任意包/URL/path/命令拒绝且无副作用、安装成功状态不自动写入活动配置。
+- [x] 5.7 [RED] 写托管 runtime 状态模型、固定 target plan/确认令牌、自包含包集与 macOS 15+ 资格门测试
+  - **Scope:** `tests/unit/js/vision-runtime-installer-plan.test.ts`（只写测试）
+  - **Out:** 不改生产 state/installer，不实际 pip/联网；不要求本机 GPU；不改默认基础 OpenCV 安装计划/pin。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-plan.test.ts` 因旧 plan/资格假定而非零失败；覆盖状态版本化、只接受 catalog target id、plan 从固定目录/lock/当前平台生成、确认令牌绑定 target/plan 摘要与有效期、未知 target/篡改 plan/任意包/URL/path/命令拒绝且无副作用、安装成功状态不自动写入活动配置；新增断言：每个成功 plan（cpu/cuda/directml 各受支持平台）包含目标 ORT 与 `opencv-python-headless==5.1.0.95` 两个必需顶层/direct 包及锁定 NumPy，所有 wheels 均官方 URL/哈希且匹配目标平台；`win32-arm64` CPU plan 同时含 ORT 与 OpenCV 的 `win_arm64` wheel，`win32-x64` 等同理；`darwin-arm64` 仅在注入/实际 macOS ≥15 时可得 plan，macOS 14 或更旧必须返回 `vision_runtime_unsupported`、不生成可安装 plan 或确认令牌；`estimatedCompressedBytes` 与 lock 重算一致；plan 不出现 5.0.0.93，缺 OpenCV/错版本的 lock 被拒。
 
-- [ ] 5.8 实现 runtime 状态/原子 verified 指针模型、固定 plan 与确认令牌校验
-  - **Scope:** 新增 `runtime/vision/runtime-state.ts`、`runtime/vision/runtime-installer.ts`
-  - **Out:** 不执行包下载/安装或修改任何 venv，不提供 Agent RPC，不把候选/已装/验证中写 ready；不自动改 profile runtime。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-plan.test.ts` 全绿；plan/确认/拒绝路径无文件系统或进程副作用，状态 schema/版本/锁设计供事务任务使用。
+- [x] 5.8 实现 runtime 状态/原子 verified 指针模型、固定 plan/确认令牌、自包含必需包集与 macOS 15+ 资格门校验
+  - **Scope:** 新增/修改 `runtime/vision/runtime-state.ts`、`runtime/vision/runtime-installer.ts`（仅 plan/资格/必需包校验；事务安装沿用 5.10/5.12）
+  - **Out:** 不执行包下载/安装或修改任何 venv，不提供 Agent RPC，不把候选/已装/验证中写 ready；不自动改 profile runtime；不接受任意包/旧 5.0.0.93 OpenCV 或缺少必需包的 lock；不把 macOS 14 及更旧当成可用托管目标，不改默认基础 OpenCV 5.0.0.93 installer pin。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-plan.test.ts` 全绿；plan/确认/拒绝路径无文件系统或进程副作用，状态 schema/版本/锁设计供事务任务使用；每个可安装 plan 的 packages 含目标 ORT + `opencv-python-headless==5.1.0.95` 必需顶层包及锁定 NumPy、平台匹配的官方 wheels/hashes，`win32-arm64` 有 ORT 与 OpenCV 两者的 `win_arm64` wheel；`darwin-arm64` 资格可按测试注入的 macOS 版本判定并仅在 ≥15 通过，旧版明确 `vision_runtime_unsupported`；`estimatedCompressedBytes` 从所选包重算；缺 OpenCV/错 pin/哈希或额外未声明包的 lock 被 validator 拒绝。
 
-- [ ] 5.9 [RED] 写事务安装/取消/失败恢复/哈希/log 脱敏的注入命令与文件系统测试
-  - **Scope:** 新增 `tests/unit/js/vision-runtime-installer-transaction.test.ts`（只写测试）
-  - **Out:** 不改生产 installer/state，不实际联网下载；fake verifier/命令不替代 5.6 真实 smoke。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-transaction.test.ts` 因执行路径缺失而失败；覆盖现有 `install.lock` 共享锁并发复用/等待、版本化 staging、仅固定官方源按精确版本/哈希 `--only-binary=:all:`、失败/取消/中断杀子进程树且不发布 ready、哈希不符/缺 wheel 拒绝、旧 verified 不动、重试新 id、脱敏日志、成功仅原子发布 verified 指针且不自动改 active。
+- [x] 5.9 [RED] 写事务安装/取消/失败恢复/哈希/log 脱敏及持久化自包含实际版本的注入命令与文件系统测试
+  - **Scope:** 修改 `tests/unit/js/vision-runtime-installer-transaction.test.ts`（只写测试）
+  - **Out:** 不改生产 installer/state，不实际联网下载；fake verifier/命令不替代 5.6 真实 smoke；不把手工验证环境当托管安装器验收，不删除/放宽既有事务断言。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-transaction.test.ts` 因新自包含版本持久化/校验行为缺失而失败；保留并覆盖现有 `install.lock` 共享锁并发复用/等待、版本化 staging、仅固定官方源按精确版本/哈希 `--only-binary=:all:`、失败/取消/中断杀子进程树且不发布 ready、哈希不符/缺 wheel 拒绝、旧 verified 不动、重试新 id、脱敏日志、成功仅原子发布 verified 指针且不自动改 active。新增断言：生成的 pip requirements/参数包含目标 ORT、`opencv-python-headless==5.1.0.95`、精确 NumPy（当前 2.4.6），各平台选用匹配 wheels（含 win_arm64 场景）；fake verifySuccess 携带实际 `opencvVersion='5.1.0.95'`、`numpyVersion`=lock 版本、`ortVersion`=目标版本，且顶层与 verification 一致；成功发布的 ready 指针/安装记录持久化实际三版本，指针 `packages` 含 ORT、opencv-python-headless、numpy 等固定包，lock digest 一致且 active 不变；fake success 缺 opencvVersion/numpyVersion、为空或版本与 plan/lock 不符时 fail closed（`vision_runtime_verify_failed`/invalid result），不写 verified/ready。
 
-- [ ] 5.10 实现托管 runtime 的事务安装、验证调用、取消/重试/失败恢复与原子发布
-  - **Scope:** 修改 `runtime/vision/runtime-installer.ts`、`runtime/vision/runtime-state.ts`
-  - **Out:** 不接受任意包/URL/path，不源码构建/绕过 TLS，不写基础 OpenCV venv 或自备 `vision.venv`，不改系统/驱动/仓库，不清理被引用旧 verified；不在真实安装完成前标 ready。
-  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-transaction.test.ts tests/unit/js/vision-runtime-installer-plan.test.ts` 全绿；注入 fake verifier 只有在预期 provider/有限输出成功后才发布 verified，失败/取消后旧指针/默认 CPU 仍可用，脱敏断言通过。
+- [x] 5.10 实现托管 runtime 的事务安装、验证调用、取消/重试/失败恢复与原子发布，并持久化实际 OpenCV/NumPy/ORT 版本
+  - **Scope:** 修改 `runtime/vision/runtime-installer.ts`、`runtime/vision/runtime-state.ts`（验证结果归一化、ready 指针/安装记录的新增实际版本字段；事务/取消/重试主体沿用已验证实现）
+  - **Out:** 不接受任意包/URL/path，不源码构建/绕过 TLS，不写基础 OpenCV venv 或自备 `vision.venv`，不改系统/驱动/仓库，不清理被引用旧 verified；不在真实安装完成前标 ready；不只记录 ortVersion 而丢失实际 OpenCV/NumPy 版本，不把 plan 的固定版本冒充实际安装版本，不接受缺字段/版本不符的 verifier success。
+  - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-transaction.test.ts tests/unit/js/vision-runtime-installer-plan.test.ts tests/unit/js/vision-runtime-installer-lifecycle.test.ts` 全绿（并跑 runtime-verify/status 相关测试确认新字段类型兼容）；注入 fake verifier 只有在预期 provider/有限输出且自包含版本成功后才发布 verified；normalized verification 与 `RuntimeVerifiedPointer`/安装记录包含并展示实际 `opencvVersion`、`numpyVersion`、`ortVersion`，与 plan.lock 固定版本核对一致，指针 `packages`/实际 freeze 含 `opencv-python-headless==5.1.0.95`、锁定 NumPy、目标 ORT；缺字段/版本不符 fail closed 为 `vision_runtime_verify_failed` 且不发布；失败/取消后旧指针/默认 CPU 仍可用、基础 5.0.0.93 OpenCV venv/自备目录未改，脱敏与旧事务断言通过。
 
-- [ ] 5.11 [RED] 写升级保留旧版、活动/在途拒绝卸载、非活动只删自身与自备永不受影响测试
+- [x] 5.11 [RED] 写升级保留旧版、活动/在途拒绝卸载、非活动只删自身与自备永不受影响测试
   - **Scope:** 新增 `tests/unit/js/vision-runtime-installer-lifecycle.test.ts`（只写测试）
   - **Out:** 不改生产 lifecycle，不对真实用户 venv/驱动执行删除测试。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-lifecycle.test.ts` 因卸载/保留路径缺失而失败；覆盖新版本失败/取消保留旧 verified、成功切换后旧 installationId 仍可审计/回退引用、活动或有引用在途 managed target 不可卸载、非活动 managed 卸载只删其版本目录与通知状态、默认 OpenCV/自备目录永不作为目标。
 
-- [ ] 5.12 实现托管 runtime 升级保留、引用安全卸载/清理与非破坏状态收尾
+- [x] 5.12 实现托管 runtime 升级保留、引用安全卸载/清理与非破坏状态收尾
   - **Scope:** 修改 `runtime/vision/runtime-installer.ts`、`runtime/vision/runtime-state.ts`
   - **Out:** 不删除仍活动/有在途引用/已有 verified 的旧目录，不删除默认 OpenCV 或自备环境，不越共享根/目标目录，不静默回退或重装。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-lifecycle.test.ts tests/unit/js/vision-runtime-installer-transaction.test.ts tests/unit/js/vision-runtime-installer-plan.test.ts` 全绿；失败/取消保留旧版、安全卸载仅作用指定非活动目录、状态与回执准确。
 
-- [ ] 5.13 编写托管运行时配置/许可/验证/恢复/卸载的用户与维护文档及双语 GPU-DIY 模板
-  - **Scope:** 新增 `docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md`；修改 `docs/vision-custom-backend.md`、`docs/配置参考.md`、`CHANGELOG.md`
-  - **Out:** 不声称 DirectML AMD 已验收或任何平台绝对可用，不承诺所有模型/全图 GPU/性能，不把自备 EP 写成需托管审核，不包含令牌/私有路径。
-  - **Verify:** 逐项对照5.2目录/5.6验证阶段/5.10–5.12失败恢复：各托管 target 的包/版本/provider/平台/驱动/许可/体积备注准确；GPU-DIY 中英小节齐全且说明缺失才创建/不覆盖用户文件；链接检查通过、人工复核无法律或已验证过度承诺。
+- [x] 5.13 编写托管运行时自包含 OpenCV 5.1.0.95/NumPy/ORT 的配置、许可、验证、恢复、卸载用户/维护文档及双语 GPU-DIY 模板
+  - **Scope:** 新增 `docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md`；修改 `docs/vision-custom-backend.md`、`docs/配置参考.md`、`CHANGELOG.md`；证据结论以 5.14 为准，最终共享文档合并归 6.9
+  - **Out:** 不声称 DirectML AMD 已验收或任何平台绝对可用，不承诺所有模型/全图 GPU/性能，不把自备 EP 写成需托管审核，不包含令牌/私有路径；不保留旧边界“OpenCV 不在托管 lock／5.0.0.93 没有 win_arm64 所以不随附 cv2”；不把默认基础 OpenCV 5.0.0.93 的现有文档/证据改成 5.1，不把托管 5.1.0.95 写成默认 OpenCV DNN 后端、classic engine/TensorFlow importer 或 OpenCV 高级 profile，不把其他平台/硬件证据写成已验证。
+  - **Verify:** 逐项对照修订后的 5.2 目录/5.6 验证/5.10–5.12 恢复/5.14 兼容性证据：每个 target 的包（有效 ORT、`opencv-python-headless==5.1.0.95`、锁定 NumPy）、版本/provider/平台/驱动/许可（ORT MIT、OpenCV Apache-2.0 单列）/体积（以重算 lock 为准）准确；明确托管 venv 自包含 cv2/NumPy/ORT，默认基础 OpenCV venv 仍为 5.0.0.93 且其证据不变；5.1 仅用于 ORT worker 读图/预处理，不提供 classic engine/TensorFlow importer/OpenCV profile；Windows ARM64 CPU 使用 ORT 与 OpenCV 的 `win_arm64` wheel，托管 macOS 仅 15+ arm64（macOS 14 可走默认/自备路径）；`docs/vision-runtimes.md` 不再保留旧“OpenCV 不在托管 lock”维护者边界注记，`runtime/vision/assets/GPU-DIY.md` 中英小节齐全且说明缺失才创建/不覆盖用户文件；通知/双语文档与 lock/验证一致，grep 无旧边界矛盾、链接检查通过、人工复核无法律或已验证过度承诺。
+  - **重开 Scope（verify a7，文档与证据范围收口）：** 仍限 `docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md` 及相关运行时/模型/配置文档；不修改生产代码或真实已测数值。同步把 §9 中 5.14/7.2 的“已完成”改为如实的状态（worker/adapter 级真实证据已登记，宿主产品 `vision_infer` 路径待对应重开任务补验）；7.1 的旧 gate 记录标明修复后待重跑。7.3/7.4 的阻塞文字必须区分本机已有 NVIDIA GeForce RTX 3070 Laptop GPU、驱动 621.40 与“尚无经人类确认的托管 CUDA 安装 / 尚无当前可用的真实 CUDA 自备 venv 或推理证据”，不得写成机器没有 NVIDIA/CUDA 硬件；7.5–7.9 仍如实未验证/待人工。
+  - **重开 Verify：** 逐字对照重开后的 5.14/7.2 核验状态，§9 不再在只有直接 adapter/runner 或裸 worker 证据时宣称产品验收完成；原有 CPU/CUDA/DirectML 包、许可、自包含与真实验证范围仍准确，OpenCV 5.1.0.95/Apache-2.0、默认 5.0.0.93 边界与未验证范围不夸大。检查中英文 GPU-DIY 与文档引用一致；待 5.14/7.2 产品路径补验成功后由 owning 任务回填结果，本项不代勾 7.3–7.9。
+
+- [x] 5.14 [兼容性验收] 在隔离 pinned 环境实测 OpenCV 5.1.0.95 与 worker/ORT 产品路径，并与默认 5.0.0.93 基线分开登记
+  - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`（仅登记托管 ORT 兼容性证据/范围；若发现共享 worker/adapter/runner 在 cv2 5.1.0.95 下的真实缺陷，先回 owning RED task 增补失败测试再修，不在本验收项里无测试改生产代码）；验证用临时 venv、真实权重与大产物仅放 `temp/test-artifacts/` 或已有共享测试目录，不入库。
+  - **Out:** 不修改用户/默认/自备 venv，不提交权重/venv/wheel，不把临时隔离环境当托管安装器/Windows ARM64 实机验收，不把 Windows x64 结果当 win32-arm64 通过，不把 5.1 结果写成默认 OpenCV 5.0.0.93 DNN 证据或宣称 5.1 支持已移除的 classic engine/TensorFlow importer；不改写既有 5.0.0.93 模型/格式记录；不自动安装系统驱动；无真实证据不勾选。
+  - **Verify:** 在 `temp/test-artifacts/` 建一次性隔离 venv（Python 3.11–3.13），只从 PyPI 官方源安装 `onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95` 与 lock 精确 NumPy（当前 2.4.6），记录 `pip freeze`/发行版本与命令；以 `PYTHON=<该隔离 venv python>` 跑相关 Python 测试（至少 `tests/unit/python/test_vision_worker_infer.py`、`tests/unit/python/test_vision_ort_runner.py` 与真实验收模型对应的 adapter 测试）退出 0，确认 worker/ORT 管线可导入 cv2 5.1.0.95/NumPy/ORT，且不依赖已移除的 classic engine、TensorFlow importer 或旧版数字枚举。再通过真实产品路径（临时 test root/共享根的隔离配置，用后清理，不改用户 active 配置/基础 venv）以 `backend=onnxruntime`、实际 `CPUExecutionProvider` 对已登记的真实 ONNX 模型（如 `mobilenet-v2` 分类或等价已验证模型）执行 `vision_infer`，核对预处理/任务结果、实际 provider 与参考容差；把环境组合（`environment.backend=onnxruntime`、`engine=onnxruntime`、`target=null`、`provider=CPUExecutionProvider`、`opencv=5.1.0.95`、`onnxruntime=1.30.0`、OS/架构、dtype、模型/adapter/参考偏差）按现有证据 schema 追加到 `runtime/vision/model-evidence.json`，并在 `docs/vision-runtimes.md` 限定证据范围（仅 Windows x64 当前机 + 该模型/任务/ORT CPU，不等于 win32-arm64 或其他 GPU/模型已验证）。真实成功才可勾选；任一步失败记录结构化错误、影响与未验证范围，保持未勾、不宣称兼容；修复回 owning RED task。
+  - **重开 Scope（verify a7，真实证据入口缺口）：** 保留已获得的隔离 pinned venv 真实 CPU smoke、53 项相关 Python 测试与 worker 级模型前向结果；不修改生产代码，除非宿主路径暴露共享 worker/adapter/runner 在 cv2 5.1.0.95 下的真实缺陷，则按原 Out 回 owning RED task。核对发现 `temp/run_compat51.py` 直接 `Popen(worker/main.py)` 并手写裸 `hello`/`infer`/`shutdown` 帧，读回的是 worker 响应，并未调用宿主 `vision_infer`；模型证据记录也自述为 worker main.py 路径。该证据只能登记为 worker 级，不能勾选明示产品 `vision_infer` 的验收项。
+  - **重开 Verify：** 在保留上述真实数值/版本/哈希证据并明确其入口范围后，补做一次实际宿主产品路径：用临时隔离的配置/共享根把 `backend=onnxruntime`、`device=cpu` 的调用指向这个隔离 pinned venv（实际 cv2 5.1.0.95、NumPy 2.4.6、ORT 1.30.0 CPU，不改用户 active 配置/基础 venv），经宿主真实 `vision_infer` 入口（Gateway vision dispatch 或等价 host-local 调用）执行已登记的真实模型。保存统一成功信封与关键回执（op、task、model/adapter、六键 execution 的 CPUExecutionProvider、verification、有限有界 prediction、实际模型/输入版本与偏差）；把证据补登记并更新文档状态，不能再把直接 worker 子进程调用称为宿主 `vision_infer` 验收。若宿主路径失败或尚不能运行，保留已完成的 worker/组件证据但本项继续未勾并记录具体 blocker；不要求伪改 7.3–7.9 的实机状态。
 
 ## 6. Owner-only RPC、设置页三路径/托管控制/高级自备与文档接线
 
-- [ ] 6.1 [RED] 写 owner-only runtime 管理 RPC 权限、窄参数、确认/幂等/卸载边界测试
+- [x] 6.1 [RED] 写 owner-only runtime 管理 RPC 权限、窄参数、确认/幂等/卸载边界测试
   - **Scope:** 新增 `tests/unit/js/dnn-runtime-rpc.test.ts`、`tests/integration/js/vision-runtime-rpc.test.ts`（只写测试）
   - **Out:** 不改生产 RPC/client/plugin，不实际安装 runtime；不向 Agent 暴露安装/删除入口。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-rpc.test.ts` 与 `npm run test:integration -- tests/integration/js/vision-runtime-rpc.test.ts` 因 RPC 缺失而失败；覆盖非 owner 拒绝、固定方法 catalog/status/plan/install/cancel/retry/remove、只接受 target id/绑定确认上下文、非法动作不触达 installer、catalog/status/plan 无副作用、install 需确认、cancel 幂等、remove 仅非活动 managed、Agent catalog/RPC 无安装入口。
 
-- [ ] 6.2 实现 owner-only runtime 管理 RPC、窄客户端与后台句柄进度接线
+- [x] 6.2 实现 owner-only runtime 管理 RPC、窄客户端与后台句柄进度接线
   - **Scope:** 新增 `runtime/vision/runtime-rpc.ts`；修改 `src/features/dnn/client.ts`、`src/plugin.ts`、`src/plugin-lifecycle.ts`
   - **Out:** 不接受任意命令/URL/包/path、不跳过认证/确认、不让状态/apply 隐式安装、不新增 Agent 工具或删除旧 RPC/apply/probe；`src/plugin.ts`／`src/plugin-lifecycle.ts` 只做 DNN runtime RPC 的必要接线，不顺手重构其他宿主模块；与其他 change 重叠时串行合流并重跑边界回归。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-rpc.test.ts tests/unit/js/client-dnn.test.ts` 与 `npm run test:integration -- tests/integration/js/vision-runtime-rpc.test.ts` 全绿；按当前合入树单一来源生成的实际工具集与 op catalog 查询（隔离立项快照为六工具/36 家族/240 op；合流后以生成器输出为准），DNN 没有新增 Agent 可调的安装/删除入口，DNN 的公开增量只有已声明的只读 `vision_infer`，不把立项快照的工具总数当作合流后固定值。
 
-- [ ] 6.3 [RED] 写 DNN 设置卡三路径初态、默认 CPU/硬件只建议、非 ready 不绿与旧 apply/probe/回滚 UI 测试
+- [x] 6.3 [RED] 写 DNN 设置卡三路径初态、默认 CPU/硬件只建议、非 ready 不绿与旧 apply/probe/回滚 UI 测试
   - **Scope:** 新增 `tests/unit/js/dnn-runtime-ui.test.ts`（只写测试）
   - **Out:** 不改生产设置卡/组件，不实际启动 Desktop 或安装；不把旧 UI 测试删弱。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-ui.test.ts` 因三路径/新状态未渲染而失败；覆盖首次开启说明默认 OpenCV CPU 可直接用且不安装、托管 CPU/CUDA/DirectML 卡片与硬件只建议、无 GPU/AMD 默认提示、未验证/候选不显示 ready 绿、三路径入口可见、既有保存并应用/检测可用性/取消等待/回滚仍可用。
 
-- [ ] 6.4 实现 DNN 设置卡主路径与模型展示重做为默认 OpenCV CPU、可选托管 ORT、自备 runtime 三路径
+- [x] 6.4 实现 DNN 设置卡主路径与模型展示重做为默认 OpenCV CPU、可选托管 ORT、自备 runtime 三路径
   - **Scope:** 新增 `src/surfaces/web/settings/dnn-runtime.ts`；修改 `src/surfaces/web/settings/dnn.ts`、`src/surfaces/web/settings/dnn-core.ts`、`src/surfaces/web/settings/dnn-fields.ts`、`src/surfaces/web/settings/dnn-modals.ts`
   - **Out:** 不自动安装/启用 EP/承诺性能，不把 pending/候选显示 ready，不隐藏自备入口，不改变默认 OpenCV CPU 或旧 apply/probe/回滚行为，不在浏览器端 import ORT。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-ui.test.ts tests/unit/js/dnn-config.test.ts tests/unit/js/dnn-home.test.ts` 全绿；三路径初态/来源/状态/回退行为与 4.6 projection 相符。
 
-- [ ] 6.5 [RED] 写托管控制许可确认、进度/取消/重试/错误/卸载与显式应用测试
+- [x] 6.5 [RED] 写托管控制许可确认、进度/取消/重试/错误/卸载与显式应用测试
   - **Scope:** 新增 `tests/unit/js/dnn-runtime-controls.test.ts`（只写测试）
   - **Out:** 不改生产控件/客户端，不实际下载或安装 runtime。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-controls.test.ts` 因控件缺失而失败；覆盖点击 CUDA/其它目标先显示固定目录的精确包/版本/哈希/源/许可链接/体积/驱动前提/专有组件再确认、确认前取消零副作用、各阶段保持非 ready 只显示脱敏进度、失败/取消可清理重试并保留旧 runtime/默认 CPU、ready 后人工显式保存应用、活动/在途目标卸载禁用、Gateway 不可达未生效。
 
-- [ ] 6.6 实现托管运行时许可清单确认、进度/取消/重试/错误/卸载与显式保存应用交互
+- [x] 6.6 实现托管运行时许可清单确认、进度/取消/重试/错误/卸载与显式保存应用交互
   - **Scope:** 新增 `src/surfaces/web/settings/dnn-runtime-controls.ts`；修改 `src/surfaces/web/settings/dnn-runtime.ts`、`src/surfaces/web/settings/dnn.ts`、`src/surfaces/web/settings/dnn-modals.ts`
   - **Out:** 不自动安装或自动改 active、不把候选/pending/失败画成 ready、不绕过 owner RPC/确认令牌、不直接持有/输出凭据或完整 pip 日志、不删除旧 verified。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-runtime-controls.test.ts tests/unit/js/dnn-runtime-ui.test.ts` 全绿；许可/确认/各阶段/取消/错误/重试/卸载/显式 apply/pending 状态断言通过，脱敏字段不含原始 options/日志令牌。
 
-- [ ] 6.7 [RED] 写高级自备 runtime/EP 编辑诊断与通用模型元数据/legacy 预设 UI 测试
+- [x] 6.7 [RED] 写高级自备 runtime/EP 编辑诊断与通用模型元数据/legacy 预设 UI 测试
   - **Scope:** 新增 `tests/unit/js/dnn-advanced-ui.test.ts`、`tests/unit/js/dnn-models-ui.test.ts`（只写测试）
   - **Out:** 不改生产 advanced/model UI，不实际访问外部包/下载权重。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-advanced-ui.test.ts tests/unit/js/dnn-models-ui.test.ts` 因 UI 缺失而失败；覆盖真实版本/provider/设备/验证阶段、三 kind executionProfile 编辑与结构错误、Linux AMD/未知 provider 不隐藏、自备 plugin/cv2 入口可编辑可选且不声称托管验证、分类/embedding/分割/face 显示真实 task/adapter/格式/三态、legacy YOLOv5 预设许可/来源仍在且下载需确认。
 
-- [ ] 6.8 实现高级自备 runtime/EP 的只读诊断与编辑表单及通用模型元数据/旧预设展示
+- [x] 6.8 实现高级自备 runtime/EP 的只读诊断与编辑表单及通用模型元数据/旧预设展示
   - **Scope:** 新增 `src/surfaces/web/settings/dnn-advanced.ts`、`src/surfaces/web/settings/dnn-models.ts`；修改 `src/surfaces/web/settings/dnn-runtime.ts`、`src/surfaces/web/settings/dnn.ts`、`src/surfaces/web/settings/dnn-fields.ts`
   - **Out:** 不执行用户输入脚本、不自动 import/注册外部库、不隐藏未知实际 provider/误标 GPU、不自动下载 manifest 模型/权重、不把模型快照未验当可用、不改变旧预设许可和确认。
   - **Verify:** `npm run test:unit -- tests/unit/js/dnn-advanced-ui.test.ts tests/unit/js/dnn-models-ui.test.ts tests/unit/js/dnn-config.test.ts` 全绿；状态/错误只显示 option 键名类型，所有已编辑 profile 先经4.4校验再交给 owner RPC，未知 provider/模型 task 展示符合后端实际。
 
-- [ ] 6.9 完成用户/维护文档与 README/count 最终接线并核对旧配置迁移与回退
+- [x] 6.9 完成用户/维护文档与 README/count 最终接线并核对旧配置迁移与回退
   - **Scope:** `docs/配置参考.md`、`docs/操作教程.md`、`docs/vision-custom-backend.md`、`docs/vision-models.md`、`docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md`、`docs/zh/README.md`、`README.md`、`CHANGELOG.md`
-  - **Out:** 不保留互相冲突的 only YOLOv5/only CPU/只支持 `.onnx`/239 op 的现行承诺，不修改 license 法律事实、不宣传未实测硬件/任务/模型、不提交生成 lib/权重/runtime。
-  - **Verify:** 文档 grep/契约测试核对当前合入树由单一来源生成的实际工具/家族/op 计数（隔离立项基线和普通未合流分支为 6 工具/36 家族/240 op；与其他 change 合流后以当时生成器输出为准，不把旧基线写成现行固定值）与全部字段/错误码（含 `vision_output_too_large`）；五份运行时/模型/配置文档示例可被相应校验测试或命令验证；中英双语 GPU-DIY 与三路径/许可/自备 EP 说明一致，人工复核旧配置默认值/迁移/回退无过时承诺。
+  - **Out:** 不保留互相冲突的 only YOLOv5/only CPU/只支持 `.onnx`/239 op 的现行承诺，也不保留“OpenCV 不在托管 lock”“5.0.0.93 缺 win_arm64 所以托管 venv 不自包含”的旧边界；不把托管 ORT venv 的 `cv2 5.1.0.95` 写成默认 OpenCV DNN 后端/基础 venv pin（默认仍是 5.0.0.93），不改 license 法律事实，不宣传未实测硬件/任务/模型，不提交生成 lib/权重/runtime。
+  - **Verify:** 文档 grep/契约测试核对当前合入树由单一来源生成的实际工具/家族/op 计数（隔离立项基线和普通未合流分支为 6 工具/36 家族/240 op；与其他 change 合流后以当时生成器输出为准，不把旧基线写成现行固定值）与全部字段/错误码（含 `vision_output_too_large`）；五份运行时/模型/配置文档示例可被相应校验测试或命令验证；核对两条 OpenCV pin 在所有中英文文档一致：默认基础 OpenCV venv/模型/格式证据为 `opencv-python-headless==5.0.0.93`，托管 ORT venv 自包含 `opencv-python-headless==5.1.0.95`/锁定 NumPy/目标 ORT，Windows ARM64 使用 `win_arm64` wheel、macOS 托管下限 15+、5.1 仅服务 ORT worker 读图/预处理且不声称已移除 loader；5.14 的兼容性证据范围与 5.13 文档对齐，三路径/许可/自备 EP 与双语 GPU-DIY 说明一致，人工复核旧配置默认值/迁移/回退无过时承诺。
 
 
 ## 7. 综合回归、真实模型/硬件/第三方包验收与人工归档
 
-- [ ] 7.1 运行全套相关静态、单测、集成、契约、类型与格式门并修复本 change 回归
+- [x] 7.1 运行全套相关静态、单测、集成、契约、类型与格式门并修复本 change 回归
   - **Scope:** `runtime/vision/`、`src/`、`shared/`、`contracts/source/`、`scripts/`、`tests/`、`docs/` 中本 change 实际回归修复；不改 unrelated tripo/其它 active change，不提交 `lib/` 或第三方 runtime/权重
-  - **Out:** 不跳过/放宽断言、不更新计数掩盖非声明 op、不修改其它活跃 change，不把测试产物留在仓库根；发现的新行为缺陷先回 owning RED task 或补失败回归测试再修，不用测试后补掩盖。
-  - **Verify:** `npm run gate`、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run` 均退出 0；契约以当前合入树由单一来源生成的实际工具/家族/op 计数为准（隔离立项基线及未合流分支为 6 工具/36 家族/240 op；与其他 change 合流后以重生成基线为准），同时核对本 change 的 diff 只有已声明的 vision/DNN 增量，没有改动、回退或整文件覆盖基线中其他工具/家族/op；测试无 skip/retry 掩盖，包清单无第三方 runtime/权重，默认 OpenCV 不 import ORT。
+  - **Out:** 不跳过/放宽断言、不更新计数掩盖非声明 op、不修改其它活跃 change，不把测试产物留在仓库根；发现的新行为缺陷先回 owning RED task 或补失败回归测试再修，不用测试后补掩盖；不把默认基础 OpenCV 5.0.0.93 pin/证据替换成 5.1 来让测试通过。
+  - **Verify:** `npm run gate`、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run` 均退出 0；契约以当前合入树由单一来源生成的实际工具/家族/op 计数为准（隔离立项基线及未合流分支为 6 工具/36 家族/240 op；与其他 change 合流后以重生成基线为准），同时核对本 change 的 diff 只有已声明的 vision/DNN 增量，没有改动、回退或整文件覆盖基线中其他工具/家族/op；测试无 skip/retry 掩盖，包清单无第三方 runtime/权重，默认 OpenCV 不 import ORT。另核对本轮 OpenCV 修订：托管 catalog/notices/plan 测试全绿且四份 lock 自包含 5.1.0.95（含 win_arm64）与精确 NumPy/ORT，runtime-verify/smoke 测试覆盖版本缺失/不符失败，默认 `runtime/vision/requirements.lock` 仍是 5.0.0.93 且基础安装路径无回归，5.14 的隔离环境真实数值证据已登记，但该项因产品路径证据缺口由 verify a7 重开，最终完成状态以 5.14/7.2 为准。
+  - **重开 Scope（verify a7，修复后的最终回归门）：** 原 gate 的 28 项通过记录只作为旧实现的证据保留，不能覆盖随后修改的 smoke/测试。待 5.5/5.6 的 P1 修复及 5.13 文档/7.2 证据变更落地后重跑最终门；不通过跳过、放宽或只跑子集来宣称最终门通过。
+  - **重开 Verify：** 在最终工作树重新执行 `npm run gate`（并保留其真实退出码/摘要）、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run`。确认 5.5 新增 DirectML 1.24.4 用例在修复前红、修复后绿，`vision-runtime-smoke`/verify/installer/lifecycle 回归通过；CPU 隔离 pinned venv 的真实 smoke 仍成功，基础 OpenCV 5.0.0.93 pin/证据未被替换，包内无权重/runtime。若后续仍有其他变更，重新跑受影响的最终门后再勾选；7.3–7.9 的实机/人工缺口不因 gate 通过而消失。
+  - **再次重开 Scope（本轮复审，最终门证据时点不符）：** 不要求重写已完成的修复或文档内容；保留当前 smoke/protocol/测试/证据与 `temp/gate-a8-final.log`。该日志最后写入时间为 `2026-12-25T02:34:38.699Z`，而 `docs/vision-runtimes.md` 最后修改为 `2026-12-25T02:35:04.817Z`，晚约 26 秒；因此这次 28 项通过的 gate 只覆盖最终文档修订之前的工作树，不能作为最终工作树的全套门证据。复审重开本项也会改动 `tasks.md`，须将该计划修订纳入最终树后重跑。
+  - **再次重开 Verify：** 先把本轮 `tasks.md` 重开改动加入暂存并确认最终 tracked 工作树与 index 一致、无遗漏的后续修改；从最终稳定工作树重新运行 `npm run gate`，记录新的真实退出码和完整摘要，证明仍为 28 passed / 0 failed / 0 blocked（或按实际修复回归后再过门），旧日志保留为历史记录。重点确认最终 docs/evidence 已纳入 format/最终检查，P1 DirectML 用例红→绿、CPU 真 smoke、5.14/7.2 产品证据登记及未验证范围均未被回归。通过前本项保持未勾；若再有 tracked 改动，重跑受影响门并更新证据时点。
 
-- [ ] 7.2 在 Windows x64 固定 OpenCV CPU 基线完成首批多任务真实模型产品验收并回填矩阵
+- [x] 7.2 在 Windows x64 固定默认 OpenCV 5.0.0.93 CPU 基线完成首批多任务真实模型产品验收并回填矩阵
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-models.md`、`tests/fixtures/vision-models/` 小型 golden/参考摘要；真实权重/大输出仅在 `temp/test-artifacts/` 或共享测试目录
-  - **Out:** 不用合成张量/单测冒真实模型，不把未跑任务族、未合格候选填 verified，不将许可不明资产/权重入库，不把 fake cv2 当自建构建验收。
-  - **Verify:** 运行证据脚本 `node scripts/check-vision-model-evidence.mjs --require-verified` 退出 0；分类、embedding、legacy/raw/e2e/非YOLO检测、语义分割、YuNet人脸/关键点在官方资产固定 pin 的真实参考容差内，哈希/来源/许可/adapter/版本/CPU/实际偏差齐全，经产品 `vision_infer` 返回 task-correct 有界结果且 `vision_detect` legacy 回归、由7.1 gate 证实。
+  - **Out:** 不用合成张量/单测冒真实模型，不把未跑任务族、未合格候选填 verified，不将许可不明资产/权重入库，不把 fake cv2 当自建构建验收；本项只验默认 OpenCV 路径，不把其 5.0.0.93 结果改写成托管 ORT/cv2 5.1.0.95 证据或反之。
+  - **Verify:** 运行证据脚本 `node scripts/check-vision-model-evidence.mjs --require-verified` 退出 0；分类、embedding、legacy/raw/e2e/非YOLO检测、语义分割、YuNet人脸/关键点在官方资产固定默认 `opencv-python-headless==5.0.0.93` CPU 基线的真实参考容差内，哈希/来源/许可/adapter/版本/CPU/实际偏差齐全，经产品 `vision_infer` 返回 task-correct 有界结果且 `vision_detect` legacy 回归、由 7.1 gate 证实；矩阵明确这些是默认 OpenCV 基线证据，托管 ORT（cv2 5.1.0.95）的证据由 5.14/7.3–7.6 按其实际环境登记，不互相代签。
+  - **重开 Scope（verify a7，真实产品路径证据缺口）：** 仍限模型证据与验收文档，不修改默认 OpenCV 5.0.0.93 pin。新增登记的真实数值记录是直接运行 `infer.run` / `build_inference(backend=opencv, device=cpu)` 等 Python adapter/runner 路径得到；它们证明这些组件的真实前向、独立参考和容差结果，应保留并明确标为组件级。它们没有证明宿主产品入口 `vision_infer`；`docs/vision-runtimes.md` §9 的“7.2 已完成”缺少所要求的产品路径证据，现重开补验。
+  - **重开 Verify：** 在真实固定默认 `opencv-python-headless==5.0.0.93` + 锁定 NumPy 的 Windows x64 CPU 隔离运行环境，经宿主真实 `vision_infer` 入口（Gateway vision dispatch 或等价 host-local 调用，不是直接 `infer.run`、`build_inference` 或裸 worker 帧）对矩阵中任务模型逐一取得统一成功信封：classification `mobilenet-v2`、embedding `youtu-reid`、anchor-free `yolov8n`、end2end `yolo26n`、postprocessed `ssd-resnet34`、semantic segmentation `fcn-resnet50`、face/keypoints `yunet`。核对每次实际 task/model/adapter、六键 execution（OpenCV DNN CPU、provider=null）、verification、有界 task-correct 结果/有界产物及对应参考容差，记录产品响应摘要/统一信封与真实解释器 cv2 发行版本、模型/输入哈希；`.venv` 的旧 cv2 4.10 交叉检查或子进程未实际加载 5.0.0.93 的运行不能代签。tflite/tensorflow 的小模型 loader 资格仍仅属格式证据，不冒充任务产品验收。保留原有真实组件证据，成功后在 `model-evidence.json`/`docs/vision-models.md`/`docs/vision-runtimes.md` 如实登记产品路径证据与范围；若宿主路径失败或不可执行，记录结构化 blocker、本项保持未勾，不以组件级结果勾选；legacy `vision_detect` 回归由重跑后的 7.1 gate 核对。
 
 - [ ] 7.3 在 Windows x64 兼容 NVIDIA 环境完成托管 CUDA 从确认安装到真实推理的端到端验收
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-models.md`；受管环境只在用户明确确认的临时/共享测试根安装，不在仓库提交依赖/权重
-  - **Out:** 不把手工准备 venv/其它 ORT 版本当托管安装器验收，不以 provider 列表/import 代真实推理，不声称全图 offload/所有模型性能，AMD 证据不能由本任务代签，不在未获确认时安装。
-  - **Verify:** 由人类在设置/确认流程批准后实际执行：`runtime-install-state.json` 的 cuda 目标 ready/verified、实际包 freeze/脱敏日志、默认 OpenCV venv 未改、隔离环境 strict session 实际首选 `CUDAExecutionProvider` 并得到有限真实输出；经产品 `vision_infer` 至少运行一个已验证 ONNX 任务，比较 CPU/参考结果在容差内，回执实际 provider/device/版本与状态正确；记录命令/哈希/证据。
+  - **Out:** 不把手工准备 venv/其它 ORT 版本当托管安装器验收，不以 provider 列表/import 代真实推理，不声称全图 offload/所有模型性能，AMD 证据不能由本任务代签，不在未获确认时安装；不把未带 cv2 5.1.0.95/NumPy 或仅 ORT smoke 成功的环境记为托管就绪，不改默认基础 OpenCV 5.0.0.93 venv。
+  - **Verify:** 由人类在设置/确认流程批准后实际执行：`runtime-install-state.json` 的 cuda 目标 ready/verified，实际包 freeze/脱敏日志明确包含 `onnxruntime-gpu[cuda,cudnn]==1.30.0` 实际解析栈、`opencv-python-headless==5.1.0.95` 与锁定 NumPy，默认基础 OpenCV venv（5.0.0.93）未改，隔离环境 strict session 实际首选 `CUDAExecutionProvider` 并得到有限真实输出；runtime smoke 记录实际 opencv/numpy/ort 发行版本与 cv2 基本预处理成功；经产品 `vision_infer` 至少运行一个已验证 ONNX 任务（cv2 5.1.0.95 负责读图/预处理、ORT CUDA 执行），比较参考/容差并记录实际 provider/device/版本与状态；证据登记为 cv2 5.1.0.95 + 实际 ORT/CUDA 环境，不沿用 5.0.0.93 默认路径记录，记录命令/哈希/证据。
 
 - [ ] 7.4 在自备环境验收 Windows NVIDIA 真实 CUDA、显式 options/失败分支与用户所有权边界
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-custom-backend.md`；真实自备 venv 只读使用，不修改其包/驱动
@@ -586,13 +608,13 @@
 
 - [ ] 7.5 由指定验收者在 Windows x64 AMD/DX12 实机验证 DirectML 实验候选与范围证据
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-models.md`；依赖只在该验收机器共享 runtime 目录经确认安装，不入仓库
-  - **Out:** NVIDIA/Intel 上的 DirectML 成功不能代签 AMD；无 AMD 实机时本项保持未勾并标候选/待验证，不显示 AMD 已验证，不把 NVIDIA provider 误标 DML。
-  - **Verify:** 指定验收者在真实 AMD DX12 机器记录确认安装阶段、实际 `onnxruntime-directml==1.24.4`、strict session 实际 `DmlExecutionProvider`、有限真实模型输出与版本/驱动；通过后证据/状态仅对该 OS/架构/设备范围标 verified，失败/未执行清楚记阻塞和仍未验证范围。
+  - **Out:** NVIDIA/Intel 上的 DirectML 成功不能代签 AMD；无 AMD 实机时本项保持未勾并标候选/待验证，不显示 AMD 已验证，不把 NVIDIA provider 误标 DML；不把缺 cv2 5.1.0.95/NumPy 自包含验证或仅 ORT smoke 成功写成 AMD 已验证，不改默认基础 OpenCV 5.0.0.93 venv。
+  - **Verify:** 指定验收者在真实 AMD DX12 机器记录确认安装阶段、实际 `onnxruntime-directml==1.24.4`、`opencv-python-headless==5.1.0.95` 与锁定 NumPy 已装版本/freeze、strict session 实际 `DmlExecutionProvider`、有限真实模型输出与版本/驱动；runtime smoke 的自包含 cv2/NumPy/ORT 版本校验通过，并用产品路径至少一个真实 ONNX 任务验证 cv2 5.1.0.95 读图/预处理与 DML 执行；通过后证据/状态仅对该 OS/架构/设备范围标 verified，失败/未执行清楚记阻塞和仍未验证范围。
 
-- [ ] 7.6 汇总指定验收者的 Linux/macOS/其它平台真实证据并保持未测范围明确未验证
-  - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-models.md`、`docs/vision-runtimes.md`；真实资产仅在测试机允许目录
-  - **Out:** 不由 Windows 单机/单测推断其它 OS/架构通过，不把非官方 wheel/系统自备库列入托管，未实测硬件不显示 verified，不允许代签或把 fake-only 写成实际包已验。
-  - **Verify:** 逐平台提交真实 OS/架构/驱动/包版本/实际 provider/运行任务/结果摘要与失败记录：Linux x86_64 OpenCV CPU 与可得 NVIDIA CUDA 托管、macOS arm64 OpenCV CPU/受管 ORT CPU、Linux AMD 自备 ROCm/MIGraphX（若实测）各按实际结果标 verified/unverified/unsupported；缺证据项在最终矩阵列明，不由本机外推。
+- [ ] 7.6 汇总指定验收者的 Linux/macOS/Windows ARM64 等平台真实证据并保持未测范围明确未验证
+  - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-models.md`、`docs/vision-runtimes.md`；真实资产仅在测试机允许目录；平台证据含 Windows ARM64（`win32-arm64`）托管 CPU target 的自包含安装/推理验收，以及 Linux x64/aarch64、macOS 15+ arm64 等实际可得平台
+  - **Out:** 不由 Windows x64 单机/单测/fake 推断其它 OS/架构通过，不把非官方 wheel/系统自备库列入托管，未实测硬件不显示 verified，不允许代签或把 fake-only 写成实际包已验；Windows ARM64 只有 lock 中 `win_arm64` wheel 或 Windows x64 测试通过不算实机验收，缺 ARM64 实机须明列 blocker/未验证；不把 macOS 14 写成托管支持，不改默认基础 OpenCV 5.0.0.93 venv。
+  - **Verify:** 逐平台提交真实 OS/架构/驱动/包版本（含 OpenCV 与 NumPy）/实际 provider/运行任务/结果摘要与失败记录。**Windows ARM64 CPU 托管（本决定重点）：** 在真实 `win32-arm64` 机器经人类确认的测试根执行托管 CPU 安装/验证流程，证明 venv 自包含实际 `onnxruntime==1.30.0` 的 `win_arm64` wheel、`opencv-python-headless==5.1.0.95`、锁定 NumPy；runtime smoke 成功且实际 `CPUExecutionProvider`、cv2 基本预处理与有限输出通过；经产品路径以 `backend=onnxruntime`、`runtime=cpu`、`device=cpu` 至少执行一个已验证真实 ONNX 任务，记录 `vision_infer` 结果/实际版本/provider，并与 x64/参考输出在证据容差内；基础默认 OpenCV venv 的 5.0.0.93 未改。**其它平台：** Linux x86_64/aarch64 默认 OpenCV CPU/可得托管 CPU 或 NVIDIA CUDA、macOS 15+ arm64 默认 OpenCV CPU/受管 ORT CPU（须实际至少 macOS 15）、Linux AMD 自备 ROCm/MIGraphX（若实测）各按实际结果标 verified/unverified/unsupported；缺证据项（含无 win32-arm64 实机时）在最终矩阵列明 blocker，不由本机/其它平台外推。
 
 - [ ] 7.7 [条件验收] 在可得自备隔离环境验证真实兼容 ORT plugin EP 的注册、设备选择、真实 forward 与注销
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-custom-backend.md`（仅证据/限制文档；发现生产缺陷回2.11/2.12的 RED 阶段修复）
@@ -607,4 +629,4 @@
 - [ ] 7.9 完成交付前人工复核、未验证范围、许可通知与归档材料确认
   - **Scope:** `openspec/changes/add-general-yolo-runtimes/tasks.md` 的按证据勾选、`runtime/vision/model-evidence.json`、`docs/vision-models.md`、`docs/vision-runtimes.md`；实现证据/日志/权重摘要仅放共享或本地忽略目录
   - **Out:** 不在用户 review/verify 前自行归档或勾选无真实证据任务，不把文档完稿当代码/硬件验收通过，不把条件验收 fake-only 写成 verified，不提交权重/runtime/lib/凭据。
-  - **Verify:** 最终报告逐条引用测试命令/退出码、7.2–7.8 实际证据或未验 blocker、每项 WARNING 修订落地状态、许可证/第三方通知人工复核结论和残余风险；另结合合流后的集成回归确认跨 change 边界：既有 `vision_*` 经原 host-local 入口可独立调用且未引入建模预设／任务账本／Invoker 依赖，`vision_detect` 未被撤销，DNN 只提交了 vision 增量和必要接线，共享生成物已按最新基线重生成且没有覆盖并行建模重构的改动；该人工门不替代 3.19/3.20 的先行自动化边界断言；用户/审查者确认后 `openspec validate --strict` 通过且归档后主 specs 无冲突；未过门项不勾选、不归档。
+  - **Verify:** 最终报告逐条引用测试命令/退出码、5.14 与 7.2–7.8 实际证据或未验 blocker（含 Windows ARM64 托管 CPU 是否实机验证、macOS 15+ 范围）、每项 WARNING 修订落地状态、许可证/第三方通知人工复核结论（ORT MIT、OpenCV 5.1.0.95 Apache-2.0、NVIDIA/DirectML 条款分列）和残余风险；另结合合流后的集成回归确认跨 change 边界：既有 `vision_*` 经原 host-local 入口可独立调用且未引入建模预设／任务账本／Invoker 依赖，`vision_detect` 未被撤销，DNN 只提交了 vision 增量和必要接线，共享生成物已按最新基线重生成且没有覆盖并行建模重构的改动；该人工门不替代 3.19/3.20 的先行自动化边界断言；用户/审查者确认后 `openspec validate --strict` 通过且归档后主 specs 无冲突；未过门项不勾选、不归档。

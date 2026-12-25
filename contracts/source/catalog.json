@@ -627,7 +627,8 @@
         "track",
         "pass",
         "selftest",
-        "help"
+        "help",
+        "infer"
       ],
       "pythonExtras": [],
       "hostOps": {
@@ -638,7 +639,8 @@
         "track": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
         "pass": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
         "selftest": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
-        "help": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table."
+        "help": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table.",
+        "infer": "Host-local family: plan-dispatch short-circuits every vision_* op to runtime/vision/dispatch.ts before the addon dispatcher; the OpenCV worker is a plain Python subprocess, not a bpy module, so there is no python dispatch table."
       }
     },
     {

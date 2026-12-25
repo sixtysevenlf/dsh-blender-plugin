@@ -43,7 +43,7 @@ describe('catalog surface', () => {
     }
     const total = PLAN_CATALOG.reduce((sum, family) => sum + family.ops.length, 0)
     expect(total, 'PLAN_CATALOG ops total vs ' + contractPath).toBe(contract.ops)
-    expect(total, 'PLAN_CATALOG ops total').toBe(239)
+    expect(total, 'PLAN_CATALOG ops total').toBe(240)
   })
 
   it('matches the catalog-detail fixture family by family', () => {

@@ -11,6 +11,10 @@ describe('final-state addon pack invariants', () => {
     expect(pkg.files).toContain('lib/client.js')
     expect(pkg.files).toContain('blender/python/**')
     expect(pkg.files).toContain('runtime/vision/worker/**/*.py')
+    expect(pkg.files).toContain('runtime/vision/model-evidence.json')
+    expect(pkg.files).toContain('runtime/vision/runtime-locks/*.json')
+    expect(pkg.files).toContain('runtime/vision/assets/GPU-DIY.md')
+    expect(pkg.files).toContain('runtime/vision/assets/THIRD_PARTY_RUNTIME_NOTICES.md')
     expect(pkg.files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
     expect(pkg.files).toContain('vendor/win-hidden-desktop/build.json')
     // npm auto-includes these next to the addon zip; the allowlist declares them.

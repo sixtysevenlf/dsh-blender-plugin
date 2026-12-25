@@ -11,6 +11,7 @@ import {
   dnnApplyPayload,
   dnnCandidateInvalidReason,
   dnnErrorText,
+  callDnnRuntimeRpc,
   dnnRpcPayload,
   dnnShouldApplyAfterDownload,
   type DnnCandidate,
@@ -244,4 +245,75 @@ function handleDnnResult(deps: DnnActions, payload: Obj, res: unknown): void {
     deps.setForm(null)
   }
   void deps.core.loadStatus(false)
+}
+
+export interface DnnRuntimeView {
+  loading: boolean
+  error: string | null
+  catalog: unknown
+  status: unknown
+}
+
+export interface DnnRuntimeCore {
+  view: DnnRuntimeView
+  reload(): Promise<void>
+}
+
+/** Read-only owner RPC state for the managed runtime cards; never installs. */
+export function useDnnRuntimeCore(): DnnRuntimeCore {
+  const [view, setView] = react.useState<DnnRuntimeView>({
+    loading: true,
+    error: null,
+    catalog: null,
+    status: null,
+  })
+  const aliveRef = react.useRef(true)
+
+  function reload(): Promise<void> {
+    const rpc = api.getPresenceRpc()
+    if (!rpc) {
+      setView((prev) => ({ ...prev, loading: false, error: 'DSH 连接服务不可用' }))
+      return Promise.resolve()
+    }
+    setView((prev) => ({ ...prev, loading: true, error: null }))
+    return Promise.all([
+      callDnnRuntimeRpc(rpc, 'vision.runtime.catalog'),
+      callDnnRuntimeRpc(rpc, 'vision.runtime.status'),
+    ])
+      .then(([catalogRes, statusRes]) => {
+        if (!aliveRef.current) return
+        const catalogRecord = asRecord(catalogRes)
+        const statusRecord = asRecord(statusRes)
+        const error =
+          catalogRecord.ok === false
+            ? String(asRecord(catalogRecord.error).message || 'runtime catalog 读取失败')
+            : statusRecord.ok === false
+              ? String(asRecord(statusRecord.error).message || 'runtime status 读取失败')
+              : null
+        setView({
+          loading: false,
+          error,
+          catalog: catalogRecord.ok === true ? catalogRecord.value : null,
+          status: statusRecord.ok === true ? statusRecord.value : null,
+        })
+      })
+      .catch((error: unknown) => {
+        if (!aliveRef.current) return
+        setView((prev) => ({
+          ...prev,
+          loading: false,
+          error: api.errText(error),
+        }))
+      })
+  }
+
+  react.useEffect(() => {
+    aliveRef.current = true
+    void reload()
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  return { view, reload }
 }

@@ -9,6 +9,7 @@ import {
   type DnnProbeCandidate,
   type ProbeSpawn,
 } from '../../../src/features/dnn/probe.js'
+import { probeModelDirectory } from '../../../runtime/vision/probe-model.js'
 
 const tempDirs: string[] = []
 
@@ -19,12 +20,17 @@ function tempDir(): string {
 }
 
 function candidate(overrides: Partial<DnnProbeCandidate> = {}): DnnProbeCandidate {
-  return {
+  const base = {
     features: { dnn: true },
     vision: { python: '', venv: '', model: 'yolov5n' },
-    dnn: { backend: 'opencv', device: 'cpu' },
-    ...overrides,
+    dnn: {
+      backend: 'opencv' as const,
+      device: 'cpu' as const,
+      runtime: '' as const,
+      executionProfile: null,
+    },
   }
+  return { ...base, ...overrides }
 }
 
 interface FakeChild extends EventEmitter {
@@ -448,5 +454,316 @@ describe('dnn probe', () => {
     })
     expect(result.ok).toBe(true)
     expect(result.checks.find((check) => check.id === 'feature')?.status).toBe('pass')
+  })
+
+  it('normalizes runtime/executionProfile and projects the host profile check (4.10)', async () => {
+    const home = tempDir()
+    const child = fakeChild((c) => {
+      c.stdout.emit('data', JSON.stringify(pythonResult()))
+      c.emit('close', 0)
+    })
+    const spawn = spawnWith(child)
+    const probeScript = path.join(tempDir(), 'probe.py')
+    fs.writeFileSync(probeScript, '# probe')
+    const profile = {
+      schemaVersion: 1 as const,
+      kind: 'ort-builtin' as const,
+      provider: 'CPUExecutionProvider',
+      options: { mode: 'x' },
+    }
+    const result = await probeDnn({
+      candidate: candidate({
+        vision: { python: '', venv: 'C:/custom/venv', model: 'm1' },
+        dnn: { backend: 'onnxruntime', device: 'cpu', runtime: '', executionProfile: profile },
+      }),
+      home,
+      spawn,
+      probeScript,
+      resolveInterpreter: () => pythonInterpreter,
+    })
+    expect(result.ok).toBe(true)
+    const payload = JSON.parse(child.stdin.written)
+    expect(payload.candidate.dnn).toEqual({
+      backend: 'onnxruntime',
+      device: 'cpu',
+      runtime: '',
+      executionProfile: profile,
+    })
+    const profileCheck = result.checks.find((item) => item.id === 'profile')
+    expect(profileCheck?.status).toBe('pass')
+    expect(profileCheck?.details).toMatchObject({ kind: 'ort-builtin' })
+  })
+
+  it('rejects invalid runtime/executionProfile candidates before spawning', async () => {
+    const home = tempDir()
+    const spawn = spawnWith(fakeChild())
+    const cases = [
+      candidate({
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: 'metal' as '',
+          executionProfile: null,
+        },
+      }),
+      candidate({
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'ort-builtin',
+            provider: 'CPU',
+            module: 'evil',
+          } as never,
+        },
+      }),
+      candidate({
+        vision: { python: '', venv: 'C:/v', model: 'm1' },
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'ort-builtin',
+            provider: 'CPU',
+            options: { nested: {} },
+          } as never,
+        },
+      }),
+      candidate({
+        vision: { python: '', venv: 'C:/v', model: 'm1' },
+        dnn: {
+          backend: 'opencv',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'ort-plugin',
+            libraryPath: 'C:/x.dll',
+            registrationName: 'r',
+            epName: 'E',
+          } as never,
+        },
+      }),
+      candidate({
+        vision: { python: '', venv: '', model: 'm1' },
+        dnn: {
+          backend: 'opencv',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'opencv',
+            engine: 'E',
+            backend: 'B',
+            target: 'T',
+          },
+        },
+      }),
+    ]
+    for (const bad of cases) {
+      const result = await probeDnn({
+        candidate: bad,
+        home,
+        spawn,
+        resolveInterpreter: () => pythonInterpreter,
+        probeScript: path.join(home, 'probe.py'),
+      })
+      expect(result.ok).toBe(false)
+      expect(result.code).toBe('invalid_params')
+    }
+    // non-custom selectors: opencv profile requires venv, ort-plugin requires backend=onnxruntime
+    const noVenv = await probeDnn({
+      candidate: candidate({
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: { schemaVersion: 1, kind: 'ort-builtin', provider: 'CPU' },
+        },
+      }),
+      home,
+      spawn,
+      resolveInterpreter: () => pythonInterpreter,
+    })
+    expect(noVenv.code).toBe('invalid_params')
+    expect(spawn.calls).toHaveLength(0)
+  })
+
+  it('preserves python check details and never mutates runtime/revision/worker/model state', async () => {
+    const home = tempDir()
+    const shared = tempDir()
+    const models = path.join(shared, 'vision', 'models')
+    fs.mkdirSync(path.join(models, 'm1'), { recursive: true })
+    const manifest = { schemaVersion: 1, id: 'm1' }
+    fs.writeFileSync(path.join(models, 'm1', 'model.json'), JSON.stringify(manifest))
+    fs.writeFileSync(path.join(models, 'm1', 'model.onnx'), 'weights')
+    fs.mkdirSync(path.join(home, 'vision'), { recursive: true })
+    const runtimeFile = path.join(home, 'vision', 'runtime.json')
+    fs.writeFileSync(runtimeFile, JSON.stringify({ version: 1, revision: 7 }))
+    const stateFile = path.join(home, 'vision', 'runtime-state.json')
+    fs.writeFileSync(stateFile, JSON.stringify({ revision: 7, worker: { pid: 4321 } }))
+    const beforeRuntime = fs.readFileSync(runtimeFile)
+    const beforeState = fs.readFileSync(stateFile)
+    const beforeModels = fs.readdirSync(path.join(models, 'm1')).sort()
+    const child = fakeChild((c) => {
+      c.stdout.emit(
+        'data',
+        JSON.stringify(
+          pythonResult([
+            {
+              id: 'model_manifest',
+              label: 'model manifest',
+              status: 'fail',
+              detail: '1 issue',
+              fix: 'fix model',
+              code: 'vision_model_unconfigured',
+              details: {
+                discovered: 1,
+                issues: [
+                  {
+                    model: 'm1',
+                    manifest: 'm1/model.json',
+                    field: 'files.model',
+                    code: 'vision_model_unconfigured',
+                  },
+                ],
+              },
+            },
+          ]),
+        ),
+      )
+      c.emit('close', 0)
+    })
+    const probeScript = path.join(tempDir(), 'probe.py')
+    fs.writeFileSync(probeScript, '# probe')
+    const result = await probeDnn({
+      candidate: candidate(),
+      home,
+      sharedRoot: shared,
+      spawn: spawnWith(child),
+      probeScript,
+      resolveInterpreter: () => pythonInterpreter,
+    })
+    expect(result.ok).toBe(false)
+    const check = result.checks.find((item) => item.id === 'model_manifest')
+    expect(check?.details).toEqual({
+      discovered: 1,
+      issues: [
+        {
+          model: 'm1',
+          manifest: 'm1/model.json',
+          field: 'files.model',
+          code: 'vision_model_unconfigured',
+        },
+      ],
+    })
+    expect(check?.fix).toBe('fix model')
+    expect(fs.readFileSync(runtimeFile)).toEqual(beforeRuntime)
+    expect(fs.readFileSync(stateFile)).toEqual(beforeState)
+    expect(fs.readdirSync(path.join(models, 'm1')).sort()).toEqual(beforeModels)
+    expect(fs.readFileSync(path.join(models, 'm1', 'model.onnx'), 'utf8')).toBe('weights')
+  })
+
+  it('fails a chosen managed runtime without ready pointer and runs its ready interpreter', async () => {
+    const home = tempDir()
+    const shared = tempDir()
+    const probeScript = path.join(tempDir(), 'probe.py')
+    fs.writeFileSync(probeScript, '# probe')
+    const managedCandidate = candidate({
+      dnn: { backend: 'onnxruntime', device: 'cpu', runtime: 'cpu', executionProfile: null },
+    })
+    const spawn = spawnWith(fakeChild())
+    const notReady = await probeDnn({
+      candidate: managedCandidate,
+      home,
+      sharedRoot: shared,
+      spawn,
+      probeScript,
+      resolveInterpreter: () => pythonInterpreter,
+    })
+    expect(notReady.ok).toBe(false)
+    expect(notReady.checks.find((item) => item.id === 'runtime_target')?.status).toBe('fail')
+    expect(spawn.calls).toHaveLength(0)
+
+    const exe = path.join(
+      shared,
+      'vision',
+      'runtimes',
+      'cpu',
+      '1',
+      process.platform === 'win32' ? 'python.exe' : 'bin/python',
+    )
+    fs.mkdirSync(path.dirname(exe), { recursive: true })
+    fs.writeFileSync(exe, '')
+    fs.mkdirSync(path.join(shared, 'vision'), { recursive: true })
+    fs.writeFileSync(
+      path.join(shared, 'vision', 'runtime-install-state.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        targets: {
+          cpu: {
+            ready: {
+              installationId: 'managed-cpu-1',
+              directory: path.dirname(exe),
+              python: exe,
+              provider: 'CPUExecutionProvider',
+              engine: 'onnxruntime',
+              verifiedAt: '2026-01-01T00:00:00Z',
+            },
+          },
+        },
+      }),
+    )
+    const readyChild = fakeChild((c) => {
+      c.stdout.emit('data', JSON.stringify(pythonResult([{ id: 'python', status: 'pass' }])))
+      c.emit('close', 0)
+    })
+    const readySpawn = spawnWith(readyChild)
+    const ready = await probeDnn({
+      candidate: managedCandidate,
+      home,
+      sharedRoot: shared,
+      spawn: readySpawn,
+      probeScript,
+      env: {},
+      which: () => null,
+    })
+    expect(ready.ok).toBe(true)
+    expect(readySpawn.calls[0][0]).toBe(exe)
+    expect(ready.checks.find((item) => item.id === 'runtime_target')?.status).toBe('pass')
+  })
+
+  it('runtime probe model helper reports manifest diagnostics read-only', () => {
+    const root = tempDir()
+    const models = path.join(root, 'models')
+    const validDir = path.join(models, 'mobilenet-v2')
+    fs.mkdirSync(validDir, { recursive: true })
+    const fixture = fs.readFileSync(
+      path.resolve('tests/fixtures/vision-models/manifest-examples/classification.json'),
+      'utf8',
+    )
+    fs.writeFileSync(path.join(validDir, 'model.json'), fixture)
+    fs.writeFileSync(path.join(validDir, 'mobilenetv2.onnx'), 'weights')
+    fs.writeFileSync(path.join(validDir, 'labels.txt'), 'a\nb\n')
+    const ok = probeModelDirectory(models)
+    expect(ok.exists).toBe(true)
+    expect(ok.manifests).toBe(1)
+    expect(ok.valid.map((item) => item.id)).toEqual(['mobilenet-v2'])
+    expect(ok.issues).toEqual([])
+
+    fs.mkdirSync(path.join(models, 'bad'), { recursive: true })
+    fs.writeFileSync(path.join(models, 'bad', 'model.json'), '{bad json')
+    const bad = probeModelDirectory(models)
+    expect(bad.manifests).toBe(2)
+    expect(bad.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'vision_model_unconfigured', field: 'manifest' }),
+      ]),
+    )
+    expect(probeModelDirectory(path.join(root, 'missing')).exists).toBe(false)
   })
 })

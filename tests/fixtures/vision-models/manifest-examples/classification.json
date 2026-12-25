@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "mobilenet-v2",
+  "version": "1.0.0",
+  "format": "onnx",
+  "files": {
+    "model": "mobilenetv2.onnx"
+  },
+  "task": "classification",
+  "adapter": {
+    "id": "classification.topk",
+    "version": 1
+  },
+  "io": {
+    "inputs": [
+      {
+        "name": "input",
+        "dtype": "float32",
+        "layout": "NCHW",
+        "shape": [1, 3, 224, 224],
+        "role": "image"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "logits",
+        "dtype": "float32",
+        "layout": "NC",
+        "shape": [1, 1000],
+        "role": "logits"
+      }
+    ]
+  },
+  "preprocess": {
+    "resize": {
+      "width": 224,
+      "height": 224,
+      "mode": "stretch"
+    },
+    "color": "rgb",
+    "mean": [0.485, 0.456, 0.406],
+    "std": [0.229, 0.224, 0.225],
+    "layout": "NCHW",
+    "dtype": "float32"
+  },
+  "params": {
+    "topK": 5
+  },
+  "assets": {
+    "labels": "labels.txt"
+  },
+  "requires": {
+    "engine": ["opencv.dnn"],
+    "backend": ["opencv"],
+    "target": ["cpu"],
+    "platforms": ["win32-x64", "linux-x64"],
+    "dtype": "float32"
+  }
+}

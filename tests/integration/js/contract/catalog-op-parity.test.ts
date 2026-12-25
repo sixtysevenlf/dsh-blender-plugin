@@ -59,10 +59,10 @@ function syntheticOps() {
 }
 
 describe('real catalog and ops.json parity', () => {
-  it('keeps 36 families and 239 catalog ops', () => {
+  it('keeps 36 families and 240 catalog ops', () => {
     expect(sourceFamilies).toHaveLength(36)
     expect(PLAN_CATALOG).toHaveLength(36)
-    expect(PLAN_CATALOG.flatMap((family) => family.ops)).toHaveLength(239)
+    expect(PLAN_CATALOG.flatMap((family) => family.ops)).toHaveLength(240)
     expect(catalogErrors(source, opsDoc)).toEqual([])
   })
 
@@ -75,7 +75,7 @@ describe('real catalog and ops.json parity', () => {
     }
     expect(
       sourceFamilies.reduce((sum, family) => sum + expectedFamilyOps(family, opsDoc).length, 0),
-    ).toBe(239)
+    ).toBe(240)
   })
 
   it('keeps (address, op) unique and render_help singular', () => {

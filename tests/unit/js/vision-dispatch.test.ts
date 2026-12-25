@@ -136,10 +136,16 @@ function rec(value: unknown): Record<string, unknown> {
 }
 
 describe('vision dispatch routing', () => {
-  it('exposes exactly the 8 catalog op names', () => {
+  it('exposes exactly the 9 catalog op names including vision_infer', () => {
     const { dispatch } = makeHarness()
     expect([...dispatch.ops]).toEqual([...VISION_OPS])
-    expect(VISION_OPS).toHaveLength(8)
+    expect(VISION_OPS).toHaveLength(9)
+    expect([...VISION_OPS]).toContain('vision_infer')
+  })
+
+  it('keeps both legacy vision_detect and vision_infer in the catalog ops', () => {
+    expect([...VISION_OPS]).toContain('vision_detect')
+    expect([...VISION_OPS]).toContain('vision_infer')
   })
 
   it('treats an unknown vision op as an input error instead of falling through', async () => {
@@ -155,6 +161,7 @@ describe('vision dispatch routing', () => {
     expect(out).toMatchObject({ ok: true, op: 'vision_help' })
     const text = String(out.text)
     expect(text).toContain('vision_pass')
+    expect(text).toContain('vision_infer')
     expect(text).toContain('models.yml')
     expect(text).toContain('64 MP')
     expect(text).toContain(VISION_DOCS_URL)
@@ -196,6 +203,57 @@ describe('vision dispatch routing', () => {
     )
     expect(rec(dnn.models).available).toEqual(['yolov5n.onnx'])
     expect(rec(dnn.config)).toMatchObject({ activeRevision: 1, phase: 'idle' })
+    expect(h.calls).toHaveLength(0)
+  })
+
+  it('exposes manifest metadata in vision_status without starting a worker', async () => {
+    const h = makeHarness({ dnn: true, manager: false, models: ['legacy.onnx'] })
+    const modelsDir = path.join(h.shared, 'vision', 'models')
+    const manifestDir = path.join(modelsDir, 'mobilenet-v2')
+    fs.mkdirSync(manifestDir, { recursive: true })
+    fs.writeFileSync(path.join(manifestDir, 'mobilenetv2.onnx'), 'fake-onnx')
+    fs.writeFileSync(
+      path.join(manifestDir, 'model.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'mobilenet-v2',
+        version: '1.0.0',
+        format: 'onnx',
+        files: { model: 'mobilenetv2.onnx' },
+        task: 'classification',
+        adapter: { id: 'classification.topk', version: 1 },
+        io: {
+          inputs: [
+            {
+              name: 'input',
+              dtype: 'float32',
+              layout: 'NCHW',
+              shape: [1, 3, 224, 224],
+              role: 'image',
+            },
+          ],
+          outputs: [
+            { name: 'logits', dtype: 'float32', layout: 'NC', shape: [1, 1000], role: 'logits' },
+          ],
+        },
+      }),
+    )
+    const out = rec(await h.dispatch.handle('vision_status'))
+    expect(out).toMatchObject({ ok: true, op: 'vision_status' })
+    const models = rec(rec(out.dnn).models)
+    expect(rec(models.catalog).entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'mobilenet-v2',
+          format: 'onnx',
+          task: 'classification',
+          adapter: { id: 'classification.topk', version: 1 },
+          source: 'manifest',
+          state: 'unchecked',
+          verification: 'unverified',
+        }),
+      ]),
+    )
     expect(h.calls).toHaveLength(0)
   })
 
@@ -628,5 +686,326 @@ describe('vision_pass dispatch guards', () => {
     expect(out.ok).toBe(false)
     expect(out.op).toBe('vision_pass')
     expect(out.code).toBe('vision_pass_manifest_invalid')
+  })
+})
+
+function validInferEnvelope(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    task: 'classification',
+    model: {
+      id: 'mobilenet-v2',
+      version: '1.0.0',
+      format: 'onnx',
+      adapter: { id: 'classification.topk', version: 1 },
+    },
+    result: {
+      topK: 1,
+      count: 1,
+      labelsAvailable: false,
+      predictions: [{ class: 3, label: null, score: 0.9 }],
+    },
+    execution: {
+      backend: 'opencv',
+      engine: 'opencv.dnn',
+      target: 'cpu',
+      device: 'cpu',
+      provider: null,
+      dtype: 'float32',
+    },
+    verification: { level: 'unverified', scope: 'execution only' },
+    warnings: [],
+    receipt: {
+      revision: 1,
+      elapsedMs: 2,
+      rawOutput: { elements: 4, bytes: 16 },
+      limits: { rawElements: 16777216, rawBytes: 67108864 },
+    },
+    ...over,
+  }
+}
+
+describe('vision_infer host integration (task 3.20)', () => {
+  it('delegates after DNN gates with narrowed public args and returns validated envelope', async () => {
+    const h = makeHarness({
+      dnn: true,
+      models: ['mobilenet/model.onnx'],
+      values: { model: 'mobilenet-v2' },
+    })
+    const file = imageFile(h.dir)
+    h.results.infer = validInferEnvelope()
+    const out = rec(
+      await h.dispatch.handle('vision_infer', {
+        path: file,
+        model: 'mobilenet-v2',
+        options: { topK: 1, label: 'cat', enabled: true },
+      }),
+    )
+    expect(out).toMatchObject({
+      ok: true,
+      op: 'vision_infer',
+      configRevision: 1,
+      task: 'classification',
+      model: {
+        id: 'mobilenet-v2',
+        version: '1.0.0',
+        format: 'onnx',
+        adapter: { id: 'classification.topk', version: 1 },
+      },
+      execution: {
+        backend: 'opencv',
+        engine: 'opencv.dnn',
+        target: 'cpu',
+        device: 'cpu',
+        provider: null,
+        dtype: 'float32',
+      },
+      verification: { level: 'unverified' },
+      warnings: [],
+    })
+    expect(rec(out.result)).toMatchObject({ topK: 1, count: 1 })
+    expect(h.calls).toHaveLength(1)
+    expect(h.calls[0].op).toBe('infer')
+    expect(h.calls[0].args).toEqual({
+      path: file,
+      model: 'mobilenet-v2',
+      options: { topK: 1, label: 'cat', enabled: true },
+    })
+    expect(Object.keys(h.calls[0].args ?? {}).sort()).toEqual(['model', 'options', 'path'])
+    for (const forbidden of [
+      'handle',
+      'loadedHandle',
+      'runner',
+      'runtimeResolution',
+      'adapterSpec',
+      'blender',
+      'lease',
+      'session',
+    ]) {
+      expect(out).not.toHaveProperty(forbidden)
+      expect(rec(out.result)).not.toHaveProperty(forbidden)
+    }
+  })
+
+  it('enforces DNN gate priority over argument validation for vision_infer', async () => {
+    const disabled = makeHarness({ dnn: false })
+    const off = rec(
+      await disabled.dispatch.handle('vision_infer', {
+        path: 'https://example.com/a.png',
+        unknown: true,
+      }),
+    )
+    expect(off).toMatchObject({
+      ok: false,
+      op: 'vision_infer',
+      stage: 'config',
+      code: 'dnn_disabled',
+      retryable: false,
+    })
+    expect(disabled.calls).toHaveLength(0)
+
+    const switching = makeHarness({ dnn: true, models: ['yolo.onnx'] })
+    writeRuntimeSnapshot(switching.dir, {
+      version: 1,
+      revision: 2,
+      updatedAt: new Date(0).toISOString(),
+      values: {
+        ...DEFAULT_VALUES,
+        dnn: true,
+        backend: 'onnxruntime',
+        venv: path.join(switching.dir, 'v2'),
+      },
+    })
+    switching.store.reconcile({
+      workerRunning: true,
+      inFlight: { op: 'analyze', startedAt: '2026-11-11T00:00:01.000Z', requestId: 'r1' },
+    })
+    const pending = rec(
+      await switching.dispatch.handle('vision_infer', {
+        path: path.join(switching.dir, 'missing.png'),
+        model: 'https://example.com/m.onnx',
+      }),
+    )
+    expect(pending).toMatchObject({
+      ok: false,
+      op: 'vision_infer',
+      stage: 'config',
+      code: 'dnn_config_switching',
+      retryable: true,
+    })
+    expect(switching.calls).toHaveLength(0)
+
+    const noModel = makeHarness({ dnn: true, models: [] })
+    const empty = rec(await noModel.dispatch.handle('vision_infer', { path: 123 }))
+    expect(empty).toMatchObject({ ok: false, op: 'vision_infer', code: 'dnn_no_model' })
+    expect(noModel.calls).toHaveLength(0)
+  })
+
+  it('rejects invalid vision_infer fields deterministically before the worker', async () => {
+    const h = makeHarness({ dnn: true, models: ['m.onnx'] })
+    const file = imageFile(h.dir)
+
+    const extra = rec(
+      await h.dispatch.handle('vision_infer', { path: file, task: 'classification' }),
+    )
+    expect(extra).toMatchObject({
+      ok: false,
+      op: 'vision_infer',
+      stage: 'input',
+      code: 'vision_input_invalid',
+    })
+    expect(extra.evidence).toMatchObject({ field: 'task' })
+
+    const badPath = rec(
+      await h.dispatch.handle('vision_infer', { path: 'https://example.com/a.png' }),
+    )
+    expect(badPath).toMatchObject({ ok: false, stage: 'input', code: 'vision_invalid_image' })
+
+    const missingPath = rec(
+      await h.dispatch.handle('vision_infer', { path: path.join(h.dir, 'missing.png') }),
+    )
+    expect(missingPath).toMatchObject({ ok: false, stage: 'input', code: 'vision_invalid_image' })
+
+    const badModel = rec(
+      await h.dispatch.handle('vision_infer', { path: file, model: 'C:/models/m.onnx' }),
+    )
+    expect(badModel).toMatchObject({
+      ok: false,
+      op: 'vision_infer',
+      stage: 'input',
+      code: 'vision_model_unsupported',
+    })
+    expect(badModel.evidence).toMatchObject({ reason: 'invalid_model_id' })
+
+    const tooMany: Record<string, unknown> = {}
+    for (let i = 0; i < 33; i += 1) tooMany['k' + String(i)] = 1
+    const badOptions: unknown[] = [
+      [],
+      null,
+      { nested: { a: 1 } },
+      { nullValue: null },
+      { arrayValue: [1] },
+      { badKey: 1, '-bad': 2 },
+      { url: 'https://example.com/model.onnx' },
+      { library: 'C:/plugins/ep.dll' },
+      { long: 'x'.repeat(257) },
+      { nonFinite: Number.POSITIVE_INFINITY },
+      tooMany,
+    ]
+    for (const options of badOptions) {
+      const out = rec(await h.dispatch.handle('vision_infer', { path: file, options }))
+      expect(out, JSON.stringify(options)).toMatchObject({
+        ok: false,
+        op: 'vision_infer',
+        stage: 'input',
+        code: 'vision_input_invalid',
+      })
+    }
+    expect(h.calls).toHaveLength(0)
+  })
+
+  it('validates the worker infer envelope and never leaks internal handles on failure', async () => {
+    const h = makeHarness({ dnn: true, models: ['m.onnx'] })
+    const file = imageFile(h.dir)
+    const malformed: Record<string, unknown>[] = [
+      { echoed: 'infer' },
+      validInferEnvelope({ execution: { backend: 'opencv' } }),
+      validInferEnvelope({
+        execution: {
+          backend: 'opencv',
+          engine: 'opencv.dnn',
+          target: 'cpu',
+          device: 'cpu',
+          provider: 'CPUExecutionProvider',
+          dtype: 'float32',
+        },
+      }),
+      validInferEnvelope({ task: '' }),
+      validInferEnvelope({ handle: { loaded: true } }),
+    ]
+    for (const envelope of malformed) {
+      h.results.infer = envelope
+      const out = rec(await h.dispatch.handle('vision_infer', { path: file, model: 'm' }))
+      expect(out).toMatchObject({
+        ok: false,
+        op: 'vision_infer',
+        stage: 'vision',
+        code: 'vision_worker_failed',
+      })
+      expect(out).not.toHaveProperty('handle')
+      expect(out).not.toHaveProperty('loadedHandle')
+      expect(out).not.toHaveProperty('runtimeResolution')
+      expect(rec(out.evidence ?? {})).not.toHaveProperty('handle')
+    }
+    expect(h.calls.length).toBe(malformed.length)
+  })
+
+  it('accepts onnxruntime target=null and rejects target/provider rule violations', async () => {
+    const h = makeHarness({ dnn: true, models: ['m.onnx'] })
+    const file = imageFile(h.dir)
+    const ortExecution = {
+      backend: 'onnxruntime',
+      engine: 'onnxruntime',
+      target: null,
+      device: 'cpu',
+      provider: 'CPUExecutionProvider',
+      dtype: 'float32',
+    }
+    h.results.infer = validInferEnvelope({ execution: ortExecution })
+    const ok = rec(await h.dispatch.handle('vision_infer', { path: file, model: 'm' }))
+    expect(ok).toMatchObject({
+      ok: true,
+      op: 'vision_infer',
+      execution: ortExecution,
+    })
+    expect(ok.configRevision).toBe(1)
+
+    const malformed = [
+      validInferEnvelope({ execution: { ...ortExecution, target: 'cpu' } }),
+      validInferEnvelope({
+        execution: {
+          backend: 'opencv',
+          engine: 'opencv.dnn',
+          target: null,
+          device: 'cpu',
+          provider: null,
+          dtype: 'float32',
+        },
+      }),
+    ]
+    for (const envelope of malformed) {
+      h.results.infer = envelope
+      const out = rec(await h.dispatch.handle('vision_infer', { path: file, model: 'm' }))
+      expect(out).toMatchObject({
+        ok: false,
+        op: 'vision_infer',
+        stage: 'vision',
+        code: 'vision_worker_failed',
+      })
+      expect(rec(out.evidence ?? {})).toMatchObject({
+        reason: 'invalid_infer_envelope',
+        field: 'execution.target',
+      })
+    }
+  })
+
+  it('keeps the legacy vision_detect result schema unchanged after vision_infer', async () => {
+    const h = makeHarness({ dnn: true, models: ['yolo.onnx'], values: { model: 'yolo' } })
+    h.results.detect = {
+      detections: [{ class: 0, label: 'person', confidence: 0.91, xyxy: [1, 2, 30, 40] }],
+      backend: 'opencv',
+      device: { requested: 'cpu', used: 'cpu' },
+      provider: 'cpu',
+    }
+    const out = rec(await h.dispatch.handle('vision_detect', { path: imageFile(h.dir), conf: 0.4 }))
+    expect(out).toMatchObject({
+      ok: true,
+      op: 'vision_detect',
+      configRevision: 1,
+      backend: 'opencv',
+      provider: 'cpu',
+      device: { requested: 'cpu', used: 'cpu' },
+    })
+    expect(rec(out).detections).toHaveLength(1)
+    expect(h.calls[0]).toMatchObject({ op: 'detect' })
   })
 })

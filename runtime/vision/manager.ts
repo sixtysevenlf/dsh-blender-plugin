@@ -40,6 +40,8 @@ import {
   type SwitchPhase,
   type SwitchReason,
   type WaitingFor,
+  readManagedRuntimeReady,
+  resolveRuntimeProjection,
 } from './runtime-config.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -50,7 +52,14 @@ const WORKER_LOG_MAX_BYTES = 256 * 1024
 const WORKER_LOG_COMPACT_AT = 2 * WORKER_LOG_MAX_BYTES
 
 /** 需要 worker 的 op（dispatch 侧据此决定要不要走 manager；status/pass 不算）。 */
-export const WORKER_BACKED_OPS = ['analyze', 'compare', 'detect', 'track', 'selftest'] as const
+export const WORKER_BACKED_OPS = [
+  'analyze',
+  'compare',
+  'detect',
+  'infer',
+  'track',
+  'selftest',
+] as const
 export type WorkerBackedOp = (typeof WORKER_BACKED_OPS)[number]
 
 export function isWorkerBackedOp(op: string): op is WorkerBackedOp {
@@ -142,6 +151,13 @@ export function resolveVisionWorkerLaunch(
   } else if (values.python.trim()) {
     python = values.python.trim()
     pythonSource = 'python'
+  } else if (values.backend === 'onnxruntime' && (values.runtime ?? '') !== '') {
+    const ready = readManagedRuntimeReady(sharedRoot, String(values.runtime ?? ''))
+    python =
+      ready && ready.python.trim()
+        ? ready.python
+        : venvPython(path.join(sharedRoot, 'vision', 'venv'))
+    pythonSource = 'managed'
   } else {
     python = venvPython(path.join(sharedRoot, 'vision', 'venv'))
     pythonSource = 'managed'
@@ -175,6 +191,7 @@ export function resolveVisionWorkerLaunch(
   childEnv.PYTHONIOENCODING = 'utf-8'
   childEnv.PYTHONDONTWRITEBYTECODE = '1'
   childEnv.DSH_BLENDER_VISION_HOME = homeDir
+  childEnv.DSH_BLENDER_VISION_SHARED = sharedRoot
   childEnv.DSH_BLENDER_VISION_MODELS = path.join(sharedRoot, 'vision', 'models')
   childEnv.DSH_BLENDER_VISION_LOG_DIR = path.join(homeDir, 'logs')
 
@@ -238,6 +255,7 @@ export interface VisionDnnStatus {
   envLocked: boolean
   experimental: true
   docs: string[]
+  runtime?: Record<string, unknown>
 }
 
 export interface VisionRequestOptions {
@@ -825,6 +843,8 @@ async function startWorker(ctx: VisionManagerContext): Promise<WorkerSession> {
           device: values.device,
           python: values.python,
           venv: values.venv,
+          runtime: values.runtime ?? '',
+          executionProfile: values.executionProfile ?? null,
         },
       },
       HANDSHAKE_TIMEOUT_MS,
@@ -917,6 +937,7 @@ function dnnState(ctx: VisionManagerContext): VisionDnnStatus {
     envLocked: st.envLocked,
     experimental: true,
     docs: st.docs,
+    runtime: resolveRuntimeProjection(values, { sharedRoot: ctx.sharedRoot }),
   }
 }
 

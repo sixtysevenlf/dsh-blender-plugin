@@ -5,7 +5,7 @@ shape, the boundaries that must stay stable, and the constraints that determine 
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 239 ops
+6 tools · 36 families · 240 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
@@ -41,7 +41,7 @@ host and Gateway only; it is not a fifth unit and is never published as a standa
 durable rationale for this split is [ADR-0001](adr/0001-ownership-directories.md).
 
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
-blender_run, blender_inspect), 36 planning families, 239 operations, 25 addon commands
+blender_run, blender_inspect), 36 planning families, 240 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
 protocol 13. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
@@ -507,7 +507,7 @@ all runtime Python is typed. There is no checked-in ruff baseline: every violati
 
 These are the rules that protect the architecture:
 
-- 6 tools / 7 capabilities / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
+- 6 tools / 7 capabilities / 36 families / 240 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by the
@@ -605,8 +605,8 @@ from the size scanners and validated by that row.
   render both the TypeScript projection and the addon's Python schema.
 - `tools.json` is the one source for the six public tool schemas. The `blender_op.op` enum is projected from
 the runtime catalog's public `prefix + local name` values, three local meta ops and the action-scoped
-`loop`/`opt`/`preset` subactions: 239 raw catalog entries collapse to 238 unique public names, plus 3 meta and
-13 unique subactions gives 254 values. The host uses the generated plan-name set for early validation, and each
+`loop`/`opt`/`preset` subactions: 240 raw catalog entries collapse to 239 unique public names, plus 3 meta and
+13 unique subactions gives 255 values. The host uses the generated plan-name set for early validation, and each
 HTTP subaction route validates against its own group before dispatch. `AttachmentRef` is an expanded object
 schema (`attachmentId`, `mediaType`, `bytes`, `width`, `height`; optional `name`) on all six tools; host producers
 return that shape directly rather than error strings. `blender_run` preserves the boolean-or-name `camera` union,

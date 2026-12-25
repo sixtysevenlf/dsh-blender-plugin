@@ -9,6 +9,23 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { scanModelCatalog } from './model-catalog.js'
+import type { ModelCatalogScan } from './model-catalog.js'
+
+export {
+  MAX_MANIFEST_BYTES,
+  MAX_MODEL_CANDIDATES,
+  MAX_REFERENCED_FILES,
+  MAX_REFERENCED_FILE_BYTES,
+  MAX_TOTAL_REFERENCED_BYTES,
+  MODEL_MANIFEST_FILENAME,
+} from './model-catalog.js'
+export type {
+  ModelCatalogDiagnostic,
+  ModelCatalogEntry,
+  ModelCatalogScan,
+  ModelCatalogScanOptions,
+} from './model-catalog.js'
 
 export const VISION_DIR = 'vision'
 export const MODELS_DIR = 'models'
@@ -156,6 +173,17 @@ export function scanVisionModels(
     modelsYml = false
   }
   return { dir, exists, modelsYml, onnxCount: files.length, files, names }
+}
+
+/** Advisory catalog scan (manifest + legacy ids) for vision_status. */
+export function scanVisionCatalog(
+  profileHome: string,
+  sharedRoot: string = profileHome,
+  options: { statSize?: (candidate: string) => number | null } = {},
+): ModelCatalogScan {
+  const dir = visionModelsDir(profileHome, sharedRoot)
+  const legacyIds = listConfiguredModelIds(profileHome, sharedRoot)
+  return scanModelCatalog(dir, { legacyIds, ...options })
 }
 
 /** Bounded snapshot used by vision_status and /doctor. */

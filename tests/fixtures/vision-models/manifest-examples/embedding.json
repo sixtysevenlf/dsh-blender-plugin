@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "mobilenet-v2-embedding",
+  "version": "1.0.0",
+  "format": "onnx",
+  "files": {
+    "model": "mobilenetv2_embedding.onnx"
+  },
+  "task": "embedding",
+  "adapter": {
+    "id": "embedding.pooled_vector",
+    "version": 1
+  },
+  "io": {
+    "inputs": [
+      {
+        "name": "input",
+        "dtype": "float32",
+        "layout": "NCHW",
+        "shape": [1, 3, 224, 224],
+        "role": "image"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "features",
+        "dtype": "float32",
+        "layout": "NC",
+        "shape": [1, 1280],
+        "role": "embedding"
+      }
+    ]
+  },
+  "preprocess": {
+    "resize": {
+      "width": 224,
+      "height": 224,
+      "mode": "stretch"
+    },
+    "color": "rgb",
+    "layout": "NCHW",
+    "dtype": "float32"
+  },
+  "params": {
+    "normalizeL2": false
+  },
+  "requires": {
+    "engine": ["opencv.dnn"],
+    "backend": ["opencv"],
+    "target": ["cpu"],
+    "dtype": "float32"
+  }
+}

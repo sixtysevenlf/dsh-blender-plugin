@@ -5,7 +5,7 @@
 DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender 会话里建模、检查、验收和导出。默认走 GUI：先打开 Blender、连接 addon，AI 对着你正在看的场景做“看一眼 → 改一步 → 再确认”。没有 GUI 时，后台无头作业（`blender_run(kind="headless")`）仍能执行脚本并返回渲染图。
 
 <!-- dsh:counts:model:start -->
-6 个工具 · 36 families · 239 ops
+6 个工具 · 36 families · 240 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 个命令 · 26 条 wire · protocol 13
@@ -161,16 +161,16 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 - **Gateway 端口**：默认 **29877**。DSH Web 配置页（设置 → Blender 与已安装插件行配置）修改当前 profile 的端口，确认停止活跃会话（已停止会话**不会自动恢复**），无需重载插件即可热重启 Gateway。切换期间请求快速返回 `switch_in_progress`（HTTP 409）；失败返回 `switch_failed` 并尽可能恢复旧 Gateway/配置。宿主崩溃时 Gateway 子进程随之退出，不留 guard 或孤儿。
 - **Blender add-on 发现**：addon 从 `DSH_BLENDER_SHARED_HOME`（或偏好 `shared_home`）只读共享端点记录（`host-<sha256(hostId)[:16]>.json`），在 N 面板列出多个 host，保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`。`auto_follow` 默认关闭：绑定 host 端口变化需确认/拒绝，开启后自动跟随；显式 env/手工端口锁定优先。
-- **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；当前仅支持 YOLOv5（`YOLOv5 only`），每个 profile 默认 `yolov5n`，绝不自动下载模型。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
+- **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；旧 `vision_detect` / `models.yml` 路径仍为 YOLOv5 only（`YOLOv5 only`，每个 profile 默认 `yolov5n`），通用 `vision_infer` 通过 `model.json` manifest 支持 classification、embedding、object_detection、semantic_segmentation、face_detection 等已验收任务（见 [vision-models.md](../vision-models.md)）。DNN 有三条并行路径——默认 OpenCV CPU、可选托管 ONNX Runtime（CPU/CUDA/DirectML，仅人工确认后安装）、自备 `vision.venv` / 高级 `executionProfile`——绝不自动下载模型或自动安装运行时。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md)、[vision-runtimes.md](../vision-runtimes.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
 
 ## 工具
 
-插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（36 family / 239 op）里，所以工具面保持很小。
+插件提供 6 个模型工具；plan、审计、装配、导出、评估等操作都收在 `blender_op`（36 family / 240 op）里，所以工具面保持很小。
 
 | 工具 | 它能给你什么 |
 |---|---|
 | blender_session | GUI 会话生命周期与归属：list/status/doctor、attach、claim/release、写作用域 grant/revoke、暂停状态、presence，以及 `action=txn` 快照/标记回滚。Blender 与 Gateway 由宿主管理。 |
-| blender_op | 能力目录（`op="catalog"`，36 family / 239 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
+| blender_op | 能力目录（`op="catalog"`，36 family / 240 op）与执行入口，覆盖建模、审计、装配、交付、评估；另有 `action=loop|opt|preset`。执行 op 需要 ready 的 GUI 会话。 |
 | blender_py | 在已 attach 的 GUI 会话里执行 Python，内核跨调用保留；`see=true` 顺带回一帧。仅 GUI，没有无头回退。 |
 | blender_see | 仅用于 GUI 取帧：`viewpoint=viewport|camera|custom`、`mode=frame|sequence`，固定宽高比分档。相机动画与批量渲染走 `blender_run(kind="render")`。 |
 | blender_run | 唯一作业入口：`action=submit` 配 `kind=render|headless` 立即返回 job id；`status/wait/collect/cancel/list` 管理作业；`action=tune` 管渲染性能。 |

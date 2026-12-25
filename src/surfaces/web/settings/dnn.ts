@@ -21,13 +21,29 @@ import { ConfigButton, ConfigNotice } from './shell.js'
 import {
   runDnnAction,
   useDnnConfigCore,
+  useDnnRuntimeCore,
   type DnnActions,
   type DnnCore,
   type DnnFeedbackState,
   type DnnModalKind,
 } from './dnn-core.js'
 import { DnnFeedback, DnnField, DnnSelect, DnnStatusDetails } from './dnn-fields.js'
-import { DnnDownloadModal, DnnProbeModal } from './dnn-modals.js'
+import { DnnDownloadModal, DnnProbeModal, DnnRuntimeJobDetails } from './dnn-modals.js'
+import {
+  activeManagedTargets,
+  bindDnnRuntime,
+  DnnRuntimePaths,
+  inFlightManagedTargets,
+} from './dnn-runtime.js'
+import {
+  bindDnnRuntimeControlsWithApi,
+  runtimeApplyPatch,
+  useDnnRuntimeControls,
+  type DnnRuntimeControlsHook,
+  type RuntimeControlState,
+} from './dnn-runtime-controls.js'
+import { advancedApplyBlockReason } from './dnn-advanced.js'
+import { bindDnnModels, DnnModelsPanel } from './dnn-models.js'
 
 type Element = ReturnType<ReactLike['createElement']>
 
@@ -37,6 +53,9 @@ let api: DataApi
 export function bindDnn(React: ReactLike, data: DataApi): void {
   react = React
   api = data
+  bindDnnRuntime(React)
+  bindDnnRuntimeControlsWithApi(React, data)
+  bindDnnModels(React)
 }
 
 function dnnHeadIntroChildren(): Element[] {
@@ -162,7 +181,7 @@ function DnnSwitchRow(props: DnnSwitchRowProps): Element {
         props.onToggle(!!asRecord(asRecord(e).target).checked)
       },
     }),
-    react.createElement('span', null, '启用 features.dnn（YOLOv5 目标检测）'),
+    react.createElement('span', null, '启用 features.dnn（视觉 DNN：预设与通用模型）'),
   )
 }
 
@@ -343,6 +362,13 @@ interface DnnSectionProps {
   modal: DnnModalKind
   selection: string[]
   probe: unknown
+  runtimeCatalog: unknown
+  runtimeStatus: unknown
+  runtimeControl: RuntimeControlState
+  activeTargets: readonly string[]
+  inFlightTargets: readonly string[]
+  gatewayReachable: boolean
+  advancedValidationError: string | null
   feedback: DnnFeedbackState | null
   downloadError: string | null
   envLocked: boolean
@@ -356,6 +382,16 @@ interface DnnSectionProps {
   onRunAction(payload: Obj): void
   onCancelDownload(): void
   onCloseProbe(): void
+  onSelectManaged(target: string): void
+  onSelectByo(): void
+  onSelectDefault(): void
+  onConfirmRuntime(): void
+  onCancelReview(): void
+  onCancelInstall(): void
+  onRetryRuntime(): void
+  onPollRuntime(): void
+  onRemoveRuntime(target: string): void
+  onApplyRuntime(target: string): void
 }
 
 function dnnEnabledChildren(props: DnnSectionProps): Element[] {
@@ -377,30 +413,13 @@ function dnnEnabledChildren(props: DnnSectionProps): Element[] {
     }),
   )
   children.push(
-    react.createElement(DnnActionRow, {
-      key: 'dnn-actions',
-      busy: props.busy,
-      disabled: props.controls.fieldDisabled,
+    react.createElement(DnnModelsPanel, {
+      key: 'dnn-models-panel',
       status: props.status,
-      onApply: () => {
-        props.onRunAction(dnnApplyPayload(props.effective))
-      },
-      onProbe: () => {
-        props.onRunAction(dnnRpcPayload('probe', { candidate: props.effective }))
-      },
-      onCancelPending: () => {
-        props.onRunAction(dnnRpcPayload('cancel-pending'))
-      },
-      onRollback: () => {
-        props.onRunAction(dnnRpcPayload('rollback'))
-      },
-      onDownload: props.onOpenDownload,
-      onRefresh: () => {
-        void props.core.loadStatus(false)
-      },
+      disabled: props.controls.fieldDisabled,
+      onOpenDownload: props.onOpenDownload,
     }),
   )
-  children.push(react.createElement(DnnFeedback, { key: 'dnn-feedback', feedback: props.feedback }))
   return children
 }
 
@@ -447,6 +466,34 @@ function dnnSectionChildren(props: DnnSectionProps): Element[] {
       onToggle: props.onToggleEnabled,
     }),
   )
+  children.push(
+    react.createElement(DnnRuntimePaths, {
+      key: 'dnn-runtime-paths',
+      status: props.status,
+      runtimeCatalog: props.runtimeCatalog,
+      runtimeStatus: props.runtimeStatus,
+      disabled: props.controls.fieldDisabled,
+      control: props.runtimeControl,
+      activeTargets: props.activeTargets,
+      inFlightTargets: props.inFlightTargets,
+      gatewayReachable: props.gatewayReachable,
+      onSelectManaged: props.onSelectManaged,
+      onSelectByo: props.onSelectByo,
+      onSelectDefault: props.onSelectDefault,
+      onConfirmRuntime: props.onConfirmRuntime,
+      onCancelReview: props.onCancelReview,
+      onCancelInstall: props.onCancelInstall,
+      onRetryInstall: props.onRetryRuntime,
+      onPollRuntime: props.onPollRuntime,
+      onRemoveRuntime: props.onRemoveRuntime,
+      onApplyRuntime: props.onApplyRuntime,
+      profile: props.effective.vision.dnn.executionProfile,
+      advancedValidationError: props.advancedValidationError,
+      onProfileChange: (profile: unknown) => {
+        props.onPatch({ executionProfile: profile })
+      },
+    }),
+  )
   if (props.enabled) {
     children.push(...dnnEnabledChildren(props))
   } else {
@@ -461,6 +508,37 @@ function dnnSectionChildren(props: DnnSectionProps): Element[] {
       ),
     )
   }
+  children.push(
+    react.createElement(DnnRuntimeJobDetails, {
+      key: 'dnn-runtime-job-details',
+      control: props.runtimeControl,
+    }),
+  )
+  children.push(
+    react.createElement(DnnActionRow, {
+      key: 'dnn-actions',
+      busy: props.busy,
+      disabled: props.controls.fieldDisabled,
+      status: props.status,
+      onApply: () => {
+        props.onRunAction(dnnApplyPayload(props.effective))
+      },
+      onProbe: () => {
+        props.onRunAction(dnnRpcPayload('probe', { candidate: props.effective }))
+      },
+      onCancelPending: () => {
+        props.onRunAction(dnnRpcPayload('cancel-pending'))
+      },
+      onRollback: () => {
+        props.onRunAction(dnnRpcPayload('rollback'))
+      },
+      onDownload: props.onOpenDownload,
+      onRefresh: () => {
+        void props.core.loadStatus(false)
+      },
+    }),
+  )
+  children.push(react.createElement(DnnFeedback, { key: 'dnn-feedback', feedback: props.feedback }))
   children.push(...dnnModalChildren(props))
   return children
 }
@@ -471,21 +549,41 @@ function nextSelection(selection: string[], id: string): string[] {
   return next
 }
 
-function useDnnSection(): DnnSectionProps {
-  const core = useDnnConfigCore()
-  const status = core.view.status
-  const [form, setForm] = react.useState<DnnCandidate | null>(null)
-  const [modal, setModal] = react.useState<DnnModalKind>(null)
-  const [selection, setSelection] = react.useState<string[]>(dnnDefaultSelection)
-  const [probe, setProbe] = react.useState<unknown>(null)
-  const [feedback, setFeedback] = react.useState<DnnFeedbackState | null>(null)
-  const [downloadError, setDownloadError] = react.useState<string | null>(null)
+interface DnnSectionActionArgs {
+  core: DnnCore
+  effective: DnnCandidate
+  status: unknown
+  selection: string[]
+  setForm(value: DnnCandidate | null): void
+  setModal(value: DnnModalKind): void
+  setSelection(value: string[]): void
+  setProbe(value: unknown): void
+  setFeedback(value: DnnFeedbackState | null): void
+  setDownloadError(value: string | null): void
+}
 
-  const effective = form || dnnCandidateFromStatus(status)
-  const envLocked = !!asRecord(status).envLocked
-  const controls = dnnControlState(status, core.view.busy, !!api.getPresenceRpc())
-  const enabled = effective.features.dnn === true
+interface DnnSectionActions {
+  patch(value: Obj): void
+  openDownload(): void
+  toggleEnabled(next: boolean): void
+  toggleSelection(id: string): void
+  runAction(payload: Obj): void
+  applyRuntime(target: string): void
+}
 
+function dnnSectionFormActions(
+  args: DnnSectionActionArgs,
+): Pick<DnnSectionActions, 'patch' | 'openDownload' | 'toggleEnabled' | 'toggleSelection'> {
+  const {
+    effective,
+    status,
+    selection,
+    setForm,
+    setModal,
+    setSelection,
+    setFeedback,
+    setDownloadError,
+  } = args
   function patch(value: Obj): void {
     setForm(dnnFormUpdate(effective, value))
     setFeedback(null)
@@ -506,6 +604,14 @@ function useDnnSection(): DnnSectionProps {
     else setDownloadError(null)
     setSelection(next)
   }
+  return { patch, openDownload, toggleEnabled, toggleSelection }
+}
+
+function dnnSectionRunActions(
+  args: DnnSectionActionArgs,
+): Pick<DnnSectionActions, 'runAction' | 'applyRuntime'> {
+  const { core, effective, status, setProbe, setModal, setForm, setFeedback, setDownloadError } =
+    args
   const deps: DnnActions = {
     core,
     effective,
@@ -517,8 +623,111 @@ function useDnnSection(): DnnSectionProps {
     setDownloadError,
   }
   function runAction(payload: Obj): void {
+    if (payload.op === 'apply' || payload.op === 'probe') {
+      const block = advancedApplyBlockReason(payload.candidate)
+      if (block) {
+        setFeedback({ kind: 'error', text: block })
+        return
+      }
+    }
     runDnnAction(deps, payload)
   }
+  function applyRuntime(target: string): void {
+    const next = dnnFormUpdate(effective, runtimeApplyPatch(target))
+    setForm(next)
+    setFeedback(null)
+    runDnnAction(deps, dnnApplyPayload(next))
+  }
+  return { runAction, applyRuntime }
+}
+
+function dnnRuntimeHandlers(
+  runtimeControls: DnnRuntimeControlsHook,
+  setFeedback: (value: DnnFeedbackState | null) => void,
+  patch: (value: Obj) => void,
+  applyRuntime: (target: string) => void,
+): Pick<
+  DnnSectionProps,
+  | 'onSelectManaged'
+  | 'onSelectByo'
+  | 'onSelectDefault'
+  | 'onConfirmRuntime'
+  | 'onCancelReview'
+  | 'onCancelInstall'
+  | 'onRetryRuntime'
+  | 'onPollRuntime'
+  | 'onRemoveRuntime'
+  | 'onApplyRuntime'
+> {
+  return {
+    onSelectManaged: (target: string) => {
+      void runtimeControls.review(target)
+    },
+    onSelectByo: () => {
+      setFeedback({
+        kind: 'warning',
+        text: '自备 runtime / 高级 profile 请在高级自备区域编辑；默认 OpenCV CPU 保持不变。',
+      })
+    },
+    onSelectDefault: () => {
+      patch({ backend: 'opencv', device: 'cpu', runtime: '', executionProfile: null })
+    },
+    onConfirmRuntime: () => {
+      void runtimeControls.confirm()
+    },
+    onCancelReview: () => {
+      runtimeControls.cancelReview()
+    },
+    onCancelInstall: () => {
+      void runtimeControls.cancel()
+    },
+    onRetryRuntime: () => {
+      void runtimeControls.retry()
+    },
+    onPollRuntime: () => {
+      void runtimeControls.poll()
+    },
+    onRemoveRuntime: (target: string) => {
+      void runtimeControls.remove(target)
+    },
+    onApplyRuntime: applyRuntime,
+  }
+}
+
+function useDnnSection(): DnnSectionProps {
+  const core = useDnnConfigCore()
+  const runtimeCore = useDnnRuntimeCore()
+  const status = core.view.status
+  const activeTargets = activeManagedTargets(status)
+  const inFlightTargets = inFlightManagedTargets(runtimeCore.view.status)
+  const runtimeControls = useDnnRuntimeControls(activeTargets, inFlightTargets)
+  const [form, setForm] = react.useState<DnnCandidate | null>(null)
+  const [modal, setModal] = react.useState<DnnModalKind>(null)
+  const [selection, setSelection] = react.useState<string[]>(dnnDefaultSelection)
+  const [probe, setProbe] = react.useState<unknown>(null)
+  const [feedback, setFeedback] = react.useState<DnnFeedbackState | null>(null)
+  const [downloadError, setDownloadError] = react.useState<string | null>(null)
+
+  const effective = form || dnnCandidateFromStatus(status)
+  const envLocked = !!asRecord(status).envLocked
+  const controls = dnnControlState(status, core.view.busy, !!api.getPresenceRpc())
+  const enabled = effective.features.dnn === true
+  const actionArgs: DnnSectionActionArgs = {
+    core,
+    effective,
+    status,
+    selection,
+    setForm,
+    setModal,
+    setSelection,
+    setProbe,
+    setFeedback,
+    setDownloadError,
+  }
+  const { patch, openDownload, toggleEnabled, toggleSelection } = dnnSectionFormActions(actionArgs)
+  const { runAction, applyRuntime } = dnnSectionRunActions(actionArgs)
+  const gatewayRecord = asRecord(asRecord(status).gateway)
+  const gatewayReachable = gatewayRecord.reachable !== false
 
   return {
     core,
@@ -527,6 +736,13 @@ function useDnnSection(): DnnSectionProps {
     modal,
     selection,
     probe,
+    runtimeCatalog: runtimeCore.view.catalog,
+    runtimeStatus: runtimeCore.view.status,
+    runtimeControl: runtimeControls.state,
+    activeTargets,
+    inFlightTargets,
+    gatewayReachable,
+    advancedValidationError: advancedApplyBlockReason(effective),
     feedback,
     downloadError,
     envLocked,
@@ -545,6 +761,7 @@ function useDnnSection(): DnnSectionProps {
     onCloseProbe: () => {
       setModal(null)
     },
+    ...dnnRuntimeHandlers(runtimeControls, setFeedback, patch, applyRuntime),
   }
 }
 

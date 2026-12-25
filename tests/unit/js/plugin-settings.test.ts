@@ -28,7 +28,7 @@ describe('plugin config schema', () => {
     const out = resolve({})
     expect(out.features.dnn).toBe(false)
     expect(out.cache.render).toEqual({ maxEntries: 8, maxBytes: 4 * 1024 ** 3, ttlDays: 7 })
-    expect(out.vision.dnn).toEqual({ backend: 'opencv', device: 'cpu' })
+    expect(out.vision.dnn).toEqual({ backend: 'opencv', device: 'cpu', runtime: '' })
     expect(out.vision.model).toBe('yolov5n')
   })
 })

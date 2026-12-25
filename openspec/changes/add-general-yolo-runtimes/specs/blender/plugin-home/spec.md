@@ -24,11 +24,11 @@ DNN 分组必须（SHALL）提供“保存并应用”“检测可用性”“�
 
 ### Requirement: DNN experimental status and DIY docs are discoverable
 
-DSH 插件设置必须（SHALL）把 `features.dnn` 标为“实验性”，显示影响说明（OpenCV DNN 通用模型接入而非只 YOLO、默认 CPU、结果/模型兼容差异、可选 ONNX Runtime 与硬件边界），并链接到 `https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/docs/vision-custom-backend.md`。共享视觉资产初始化时在 `vision/models/GPU-DIY.md` 缺失才创建中英双语快捷说明，已存在不得覆盖；`vision_status.dnn.docs` 返回该路径与同一 URL。打开 DNN 或页面不安装 runtime、驱动、模型权重。
+DSH 插件设置必须（SHALL）把 `features.dnn` 标为“实验性”，显示影响说明（OpenCV DNN 通用模型接入而非只 YOLO、默认 CPU、结果/模型兼容差异、可选 ONNX Runtime 与硬件边界），并链接到 `https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/docs/vision-custom-backend.md`；说明托管 ORT venv 自包含 `opencv-python-headless==5.1.0.95`/NumPy/ORT，而默认基础 OpenCV venv 仍固定 `5.0.0.93`，二者不混用。共享视觉资产初始化时在 `vision/models/GPU-DIY.md` 缺失才创建中英双语快捷说明，已存在不得覆盖；`vision_status.dnn.docs` 返回该路径与同一 URL。打开 DNN 或页面不安装 runtime、驱动、模型权重。
 
 #### Scenario: Experimental badge and link are visible
 - **WHEN** 用户打开 Blender 配置页的 DNN 分组
-- **THEN** 开关旁显示“实验性”与通用模型/默认 CPU/结果边界说明和可点击文档链接，并区分默认 OpenCV、可选托管 ORT、自备 runtime/EP 三种路径；不自动安装或 import ONNX Runtime
+- **THEN** 开关旁显示“实验性”与通用模型/默认 CPU/结果边界说明和可点击文档链接，并区分默认 OpenCV（基础 venv 5.0.0.93）、可选托管 ORT（自包含 cv2 5.1.0.95/NumPy/ORT）、自备 runtime/EP 三种路径；不自动安装或 import ONNX Runtime
 
 #### Scenario: Model directory has a bilingual quickstart
 - **WHEN** 插件首次初始化共享视觉资产目录且 `vision/models/GPU-DIY.md` 不存在
@@ -48,7 +48,7 @@ DSH 插件设置必须（SHALL）把 `features.dnn` 标为“实验性”，显�
 
 #### Scenario: Managed CPU is a distinct valid target
 - **WHEN** 用户在配置页确认并成功安装受管 CPU 目标，保存 `backend=onnxruntime`、`runtime=cpu`、`device=cpu`
-- **THEN** worker 使用该 verified CPU venv 的真实 CPU provider，状态显示托管来源与 `runtime=cpu`，不改默认 OpenCV venv
+- **THEN** worker 使用该 verified CPU venv 的真实 CPU provider 及其自包含的 `opencv-python-headless==5.1.0.95`/锁定 NumPy/`onnxruntime==1.30.0`，状态显示托管来源、实际依赖版本与 `runtime=cpu`，默认基础 OpenCV venv（5.0.0.93）包集合不变
 
 #### Scenario: Default inference remains CPU
 - **WHEN** 用户启用 `features.dnn` 但未修改 backend/device/venv/runtime/profile
@@ -86,7 +86,7 @@ DSH Blender 配置页必须（SHALL）提供托管运行时区域：按当前 OS
 
 #### Scenario: License review precedes install
 - **WHEN** 用户点击 CUDA 或其它托管目标的安装入口
-- **THEN** 先展示由目录生成的精确包/版本/哈希、官方源、许可证链接、体积、驱动/平台前提与 NVIDIA 等专有组件提示，再次确认才开始；取消不改变磁盘、安装状态或 active 配置
+- **THEN** 先展示由目录生成的精确包/版本/哈希、官方源、许可证链接、体积、驱动/平台前提与 NVIDIA 等专有组件提示，其中每个目标都单列 `opencv-python-headless==5.1.0.95`（Apache-2.0）、锁定 NumPy 与目标 ORT 栈，并区分 ORT MIT、OpenCV Apache-2.0 与 NVIDIA/DirectML 等专有条款；再次确认才开始，取消不改变磁盘、安装状态或 active 配置
 
 #### Scenario: Installing reports progress without claiming success
 - **WHEN** 安装处于创建环境、下载依赖、安装、加载原生库或真实模型验证任一阶段

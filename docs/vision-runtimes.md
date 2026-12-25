@@ -1,0 +1,162 @@
+# 托管 ONNX Runtime 运行时（vision.dnn.runtime）
+
+> 面向用户与维护者：说明托管的 CPU / CUDA / DirectML 运行时目录、自包含 OpenCV 5.1.0.95 + NumPy + ORT 锁定清单、安装确认、真实验证、失败恢复、升级保留与安全卸载。默认路径仍是 **OpenCV DNN + CPU**（基础 venv 固定 `opencv-python-headless==5.0.0.93` + NumPy）；托管运行时只在人类确认后可选安装，不会自动安装、不会自动改动当前 profile 的 active 配置。相关文档：[配置参考.md](配置参考.md) §12、[vision-custom-backend.md](vision-custom-backend.md)、[vision-models.md](vision-models.md)、[操作教程.md](操作教程.md)。
+
+## 1. 三条路径与边界
+
+| 路径 | 何时使用 | 安装/所有权 |
+|---|---|---|
+| 默认 OpenCV CPU | 不配置 `vision.venv` 且 `vision.dnn.backend=opencv`（默认） | 基础共享 venv `<shared root>/vision/venv/` 只装 `opencv-python-headless==5.0.0.93` + NumPy；不需要 ONNX Runtime / GPU 驱动 |
+| 托管 ONNX Runtime 目标 | `vision.venv` 为空、`vision.dnn.backend=onnxruntime` 且选择 `vision.dnn.runtime=cpu\|cuda\|directml` | 仅在 owner-only 设置 RPC 中由人类确认固定清单后安装到 `<shared root>/vision/runtimes/<target>/<installationId>/`；venv 自包含 `opencv-python-headless==5.1.0.95` + 锁定 NumPy + 目标 ORT |
+| 自备 venv / 高级 profile | 用户已有环境，或需要使用任意实际 provider / 插件 EP / 自建 OpenCV 构建 | `vision.venv` 只读使用；插件不安装、升级、修改或删除其中任何文件；不要求版本落在托管 pin 内 |
+
+边界：
+
+- 打开 `features.dnn`、保存其它 DNN 配置、启动 Gateway、probe、Agent 调用推理都**不会自动安装**托管运行时，也不会自动切换 active 配置。
+- 托管安装器不接受请求里的任意包名、URL、路径、命令或 pip 参数；只接受固定 catalog target id 与绑定该 target/plan 的确认令牌。
+- 安装器不修改系统 Python、Blender、默认 OpenCV venv、自备 `vision.venv`、驱动或仓库；不源码构建、不绕过 TLS。默认基础 venv 仍固定 `opencv-python-headless==5.0.0.93`，其模型/格式证据保持不变；托管 venv 的 `cv2 5.1.0.95` 只服务 ORT worker 的读图、预处理与 labels，不充当默认 OpenCV DNN 后端，也不声称支持已移除的 classic engine / TensorFlow importer 路径。
+- DirectML 是 **Windows x64 AMD/DX12 待实机验证候选**：在真实 AMD 设备证据回填前不显示 AMD 已验证，也不承诺 AMD 性能；目录中 `supportLevel=candidate`。
+- 目录只承诺官方 wheel 可得的组合；ROCm、MIGraphX、OpenVINO、TensorRT、QNN、Apple GPU、macOS x64 等不在托管目录中，但仍可通过自备环境/高级 profile 使用。Windows ARM64 CPU 使用官方 `win_arm64` wheel（ORT 与 OpenCV 均包含）；托管 macOS 仅支持 macOS 15+ arm64（OpenCV wheel 为 `macosx_15_0_arm64`，macOS 14 及更旧返回 `vision_runtime_unsupported`，可走默认/自备路径）。
+- 托管目录不打包、不缓存、不下载 wheel/DLL/驱动/权重到插件发行物；运行时文件只存在用户共享数据目录或自备环境。
+
+## 2. 固定目录与锁定清单
+
+纯数据目录在 `runtime/vision/runtime-catalog.ts`；四份锁定清单在 `runtime/vision/runtime-locks/`：
+
+| target | 必需顶层/direct 包（固定版本） | 平台 | 预期 provider | 支持级别 | 锁定清单 | 包数/文件数 | 锁定压缩下载大小（合计 wheel 大小） |
+|---|---|---|---|---|---|---|---|
+| `cpu` | `onnxruntime==1.30.0` + `opencv-python-headless==5.1.0.95` | `win32-x64`、`win32-arm64`、`linux-x64`、`linux-arm64`、`darwin-arm64`（仅 macOS 15+，不含 macOS x64） | `CPUExecutionProvider` | `verified`（官方 CPU 基线） | `cpu.json` | 6 / 38 | 688,186,042 B（656.3 MiB） |
+| `cuda` | `onnxruntime-gpu[cuda,cudnn]==1.30.0` + `opencv-python-headless==5.1.0.95` | `win32-x64`、`linux-x64` | `CUDAExecutionProvider` | `verified`（仅兼容 NVIDIA 路径；不代表 AMD/其它 OS） | `cuda-windows-x64.json` | 13 / 17 | 1,696,046,546 B（1.58 GiB） |
+| `cuda` | 同上 | 同上 | 同上 | 同上 | `cuda-linux-x86_64.json` | 13 / 17 | 2,106,130,916 B（1.96 GiB） |
+| `directml` | `onnxruntime-directml==1.24.4` + `opencv-python-headless==5.1.0.95` | `win32-x64`（DX12） | `DmlExecutionProvider` | `candidate`（AMD 实机未验收） | `directml-windows-x64.json` | 8 / 12 | 167,556,356 B（159.8 MiB） |
+
+每个 lock 现在都强制把目标 ORT 包与 `opencv-python-headless==5.1.0.95` 作为必需顶层/direct 包，并含精确 `numpy==2.4.6`（同时满足 ORT 与 OpenCV `numpy>=2`）；validator 拒绝缺 OpenCV、旧 `5.0.0.93` pin、错版本/哈希/平台或额外未声明 direct 包。各清单解析出的固定包版本（以 JSON 为准）：
+
+- **CPU**：`onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95`、`numpy==2.4.6`、`flatbuffers==26.12.11`、`packaging==26.4`、`protobuf==7.37.1`。含 `win32-arm64` 的 ORT `win_arm64` 与 OpenCV `win_arm64` wheel；无 GPU 库；支持 Python 3.11–3.13。
+- **CUDA（Windows/Linux）**：`onnxruntime-gpu[cuda,cudnn]==1.30.0`、`opencv-python-headless==5.1.0.95`、`numpy==2.4.6`、`flatbuffers==26.12.11`、`packaging==26.4`、`protobuf==7.37.1`，以及 NVIDIA 运行库 `nvidia-cuda-runtime==13.5.76`、`nvidia-cuda-nvrtc==13.5.79`、`nvidia-cufft==12.5.0.65`、`nvidia-curand==10.4.5.76`、`nvidia-cudnn-cu13==9.29.0.40`、`nvidia-cublas==13.11.0.59`、`nvidia-nvjitlink==13.5.79`。前提是兼容 NVIDIA GPU、CUDA 13.x、cuDNN 9.x 与匹配驱动（调研基线 R580+ 分支，以 NVIDIA 官方兼容表为准）；清单不含 GPU 驱动与 TensorRT SDK。
+- **DirectML**：`onnxruntime-directml==1.24.4`、`opencv-python-headless==5.1.0.95`、`numpy==2.4.6`、`flatbuffers==26.12.11`、`packaging==26.4`、`protobuf==7.37.1`、`sympy==1.14.0`、`mpmath==1.3.0`。Windows 10 1903+、DX12 GPU；`DirectML.dll` / sustained engineering 属 Microsoft 专有组件。
+
+每个 lock 条目记录 `name`、精确 `version`、`requirement`、`direct`、`extras`、`license`、`licenseUrl`、`proprietary`、`source`、每个 wheel 的 `filename`/`sha256`/`size`/`pythonTag`/`abiTag`/`platforms`/`url`；所有文件 URL 指向官方 `files.pythonhosted.org`（NVIDIA 包使用其官方发布源；不列任意镜像）。固定官方 index 为 `https://pypi.org/simple`。`opencv-python-headless==5.1.0.95` 的 wheel 文件名/大小/SHA-256/官方 URL/Apache-2.0 许可来源按 PyPI 5.1.0.95 校验；CPU lock 含 `opencv_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl`（15,631,616 bytes，SHA-256 `a508c7c30815ccb5990d15427daf1397e33c850d8aab6efc3a5eaff035bebc80`）；macOS arm64 的 OpenCV 仅接受 `macosx_15_0_arm64`。独立于托管 lock，默认基础 `runtime/vision/requirements.lock` 仍是 `opencv-python-headless==5.0.0.93`，基础安装路径不改。
+
+许可与通知：
+
+- ONNX Runtime 本体为 MIT；**OpenCV 5.1.0.95 为独立必需顶层包，Apache-2.0**（官方许可链接 `https://github.com/opencv/opencv/blob/4.x/LICENSE`，官方来源 `https://pypi.org/project/opencv-python-headless/5.1.0.95/`），不并入 ORT MIT；NVIDIA CUDA/cuDNN 运行库为各自独立 NVIDIA 专有许可（cuDNN 元数据未声明 SPDX，文档/通知不虚构 SPDX，指向官方 EULA/SLA 链接）；DirectML 含 Microsoft 专有组件。不得把整套依赖概括为 MIT。
+- 逐包版本的许可链接、来源、专有标记和人工复核清单见 `runtime/vision/assets/THIRD_PARTY_RUNTIME_NOTICES.md`（由 `runtime/vision/runtime-notices.ts` 从 catalog/locks 确定性生成）。该文件是发布前人工复核项，不是法律结论，也不代替用户接受第三方条款。
+
+> 维护者注意：每份托管 lock 都自包含目标 ORT + `opencv-python-headless==5.1.0.95` + 锁定 NumPy；默认基础 OpenCV venv 与托管 runtime venv 分离。修改 catalog/lock 时必须同步重生成 lock、通知、`estimatedCompressedBytes`、README/文档与测试；不要把托管 5.1.0.95 写成默认 OpenCV DNN 后端，不要把 5.0.0.93 或旧平台边界写回托管 lock 文档。
+
+## 3. 隔离布局、状态与日志
+
+所有托管资产位于共享视觉根（默认 `~/.dsh/dsh-blender/vision`，可用 `DSH_BLENDER_SHARED_HOME` 覆盖）：
+
+```text
+<shared root>/vision/
+  install.lock                         # 既有唯一共享锁（{version:1,pid,processStartedAt,hostId,acquiredAt}）
+  runtime-install-state.json           # schemaVersion:1 状态与 verified 指针（原子写）
+  runtime-install.log                  # 脱敏安装/验证/卸载日志（不记录令牌、完整 env 或 pip 原始大日志）
+  runtimes/<target>/<installationId>/  # 版本化隔离 venv（自包含 cv2 5.1.0.95 + NumPy + 目标 ORT）
+    requirements-runtime.txt           # 本次安装生成的精确版本 + hash 要求
+  venv/                                # 基础 OpenCV CPU venv（5.0.0.93，不因托管安装而改写）
+```
+
+状态文件 `runtime-install-state.json`（版本 1）：
+
+- `targets.<cpu|cuda|directml>.ready`：唯一可被 worker 解析的 **已验证** 指针，字段含 `installationId`、`target`、`directory`、`python`、`provider`、`engine`（`onnxruntime`）、`verifiedAt`、`supportLevel`、`ortVersion`、`opencvVersion`、`numpyVersion`（可含 `cv2Version`）、`modelSha256`、`modelBytes`、`lockFile`、`lockSha256`、`packages`、`verification`。`packages` 含目标 ORT、`opencv-python-headless`、`numpy` 等固定包；`verification` 与安装记录的顶部实际三版本一致。
+- `targets.<target>.history`：升级后被替换的旧 verified 指针，保留旧 `installationId`/目录供审计与显式回退引用。
+- `targets.<target>.installations.<installationId>`：安装记录，`status` 为 `staged` / `verified` / `failed` / `cancelled` / `removed`，含 `stage`、起止时间、`lockFile`/`lockSha256`、`planDigest`、实际 `opencvVersion`/`numpyVersion`/`ortVersion`、脱敏 `error`、`logPath`、`removedAt`。
+- 只有真实 smoke 通过、且实际 `opencvVersion` / `numpyVersion` / `ortVersion` 与 lock/plan 固定版本一致时，才会把 ready 指针与 verified 记录在同一次原子状态写入中发布；staged/failed/cancelled/candidate 永远不会被解析为 ready。
+- 成功安装**不会**自动改写任何 profile 的 `<profile home>/vision/runtime.json`；需用户在设置页显式“保存并应用”后 active 才改变。
+
+## 4. 安装流程、确认与取消
+
+宿主流程（owner-only RPC，设置页控制；Agent 工具目录没有安装/卸载入口）：
+
+1. **查看 catalog/status/plan**：只读，无文件/进程/网络副作用。`plan` 只接受 `{target}`（拒绝额外字段、任意包/URL/path/命令/pip 参数），从固定 catalog/lock 与当前平台生成 `planDigest`、精确直接/传递包、wheel 哈希/来源、许可链接、大小、平台/驱动前提、专有组件与支持级别；`darwin-arm64` 仅在注入/实际 macOS ≥15 时可生成 plan，旧版返回 `vision_runtime_unsupported`；未知/不支持目标或平台返回 `vision_runtime_unsupported`。
+2. **人类确认**：签发绑定 `target` + `planDigest` 的确认令牌（HMAC，默认 10 分钟 TTL），回显清单后用户确认。确认前拒绝/取消零副作用。
+3. **后台事务安装**（`runtime/vision/runtime-installer.ts` 的 `installManagedRuntime`）：
+   - 先校验固定 plan 与绑定确认（过期/篡改/不匹配分别返回 `vision_runtime_confirm_expired` / `vision_runtime_confirm_invalid` / `vision_runtime_plan_invalid`），再获取既有 `<shared root>/vision/install.lock`；并发安装等待/复用该锁，超时返回 `vision_install_busy` 且不触达 pip。
+   - 生成新的 `installationId`，在状态里登记 `staged` 记录，创建版本化目录；重试总是使用新 id，不复用失败/取消记录目录。
+   - 用找到的 Python 3.11–3.13 创建隔离 venv；写 `requirements-runtime.txt`（每个锁定包精确 `==version` 与该平台全部允许 wheel 的 `--hash=sha256:...`，不含任何 URL/任意包；必需包含目标 ORT、`opencv-python-headless==5.1.0.95` 与精确 NumPy）。
+   - 运行固定 pip 参数：`--isolated --disable-pip-version-check --no-input --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-runtime.txt`；不源码构建、不绕过 TLS、不接受用户附加 pip 参数。子进程环境使用最小白名单（剔除 `DSH_TOKEN`/`OPENAI_API_KEY`/`PIP_INDEX_URL` 等 token/PIP 覆盖变量）。
+
+## 4.1 设置页与 owner-only RPC 接线
+
+- 托管管理走 owner-only presence RPC（通道 `dsh-blender-runtime`，endpoint `runtime`，固定方法 `vision.runtime.catalog` / `status` / `plan` / `install` / `cancel` / `retry` / `remove`）；非 owner 拒绝，只接受 `target` 与绑定确认令牌，不接受任意包/URL/path/命令/pip 参数；Agent 工具目录与普通 RPC 没有安装/删除入口。
+- DNN 设置页同时呈现三条并行路径：默认 OpenCV CPU（可直接使用、无需安装）、托管 ONNX Runtime 卡片（硬件只建议、不自动选择/安装，候选/未准备/验证中不显示 ready 绿）和自备 runtime / 高级 profile 入口（只读诊断 + 可选编辑，不声称托管验证）。
+- 点击托管 target 先调用 `plan` 展示固定清单（包/版本/wheel SHA-256/官方源/许可链接/体积/驱动前提/专有组件/支持级别）并显示确认按钮；确认前取消零副作用。安装/验证阶段只显示脱敏进度（不含完整 pip 日志、凭据或原始 options），支持取消/刷新/失败或取消后重试（新 installationId）；活动/在途目标卸载禁用。验证成功后只标记“已验证（需手动保存并应用；尚未应用）”，保存并应用仍走既有 `dnn` apply RPC；Gateway 不可达时明确显示尚未生效。
+- 高级自备区域只展示真实 backend/engine/target/device/provider/版本/验证阶段和 options 的键名/类型（不回显值或完整私有路径）；`ort-builtin` / `ort-plugin` / `opencv` 三种 profile 可选编辑，提交前先做结构校验（`ort-plugin` 的现存普通文件检查由 owner RPC 4.4 完成），不自动 import/注册原生库、不执行用户脚本、不自动下载。
+
+## 5. 验证层级与范围
+
+不要把下列阶段混为一谈：
+
+- `import`/`get_available_providers()`：只表示包能导入、provider 被广告，不是 executed/verified。
+- `probe`：只读诊断，不建 session、不加载模型、不注册 plugin、不分配 GPU；会检查托管 ready 指针是否存在，未 ready 时失败且不回退其它解释器。
+- `vision_selftest`：不加载模型、不建 session 的 worker 自检；不能代替真实模型/GPU smoke。
+- **托管运行时 smoke（本模块）**：`verification.scope=runtime-smoke`、`level=verified`，证明该安装目录在 strict session 中可用预期 provider 运行小图并得到有限输出；同时实际 import `cv2`/`numpy`/ORT，要求实际发行版本 `opencvVersion=5.1.0.95`、`numpyVersion=2.4.6`、`ortVersion` 与目标 lock/plan 一致（另记录 `cv2Version`），用 cv2/NumPy 完成一次基本预处理，缺版本/版本不符/cv2 导入或预处理失败一律 `vision_runtime_verify_failed`，不发布 verified。
+- **模型推理验证**：具体模型/任务的真实执行证据另见 [vision-models.md](vision-models.md) 与 `runtime/vision/model-evidence.json`；runtime smoke 不代表所有模型/全图 GPU/性能已验证。
+- **5.14 兼容性证据（与默认 5.0.0.93 基线分开）**：在 Windows x64 的隔离 pinned venv（`python 3.11.1`、`opencv-python-headless==5.1.0.95` → `cv2 5.1.0`、`numpy==2.4.6`、`onnxruntime==1.30.0`）跑 worker/ORT 定向测试并通过产品 worker `vision_infer` 对已登记真实 `mobilenet-v2`（`classification.topk@1`，Apache-2.0）以 `backend=onnxruntime`、`CPUExecutionProvider`、`cv2 5.1.0.95` 读取/预处理图像完成推理；top-5 类别与默认 5.0.0.93 基线一致，独立 NumPy softmax/top-k 参考 `maxAbs=5.1989906e-7`（容差 `1e-5`），与 5.0.0.93 基线分数最大差约 `2.81e-6`。证据仅覆盖 Windows x64 + 该模型/adapter + ORT CPU + 该隔离环境，**不等于** win32-arm64、Linux、macOS 15+、CUDA/DirectML 或默认 OpenCV DNN 后端已验证。5.1.0.95 仅用于 ORT worker 的读图/预处理/labels；不用于 classic engine/TensorFlow importer 或 OpenCV 高级 profile 的证据；相关 5.1 已移除的 loader 行为不写成默认 OpenCV 路径能力。
+
+DirectML 即使在其它 DX12 设备（如 NVIDIA/Intel）通过通用 smoke，也仍然只是 Windows x64 AMD 候选路径的未完成验收；必须在真实 AMD 机器记录 strict session 实际 `DmlExecutionProvider` 与有限推理输出后，才能按该范围标 AMD verified。
+
+## 6. 升级保留、回退引用与安全卸载
+
+- **升级**：重新安装先创建新 `installationId`；成功时新指针成为 ready，旧 ready 指针进入 `history`，旧版本目录与 `verified` 记录保留不动，旧 `installationId` 仍可按历史引用审计/回退。新版本失败或取消时旧 ready 指针、目录和记录保持不变。
+- **卸载边界**：只允许针对托管 target（`cpu|cuda|directml`）的非活动、非在途安装，并且在既有共享 `install.lock` 内原子完成。调用方明确传入 `activeTargets` / `activeInstallations` / `inFlightTargets` / `inFlightInstallations`；活动目标返回 `vision_runtime_active`，在途/staged 返回 `vision_runtime_in_progress`，锁忙返回 `vision_install_busy`，均不改动文件与状态。
+- **只删自身**：`removeManagedRuntime` 只接受窄参数（`sharedRoot`、`target`、可选 `installationId` 等；拒绝 `directory`/自定义路径等额外字段）。删除前逐一校验目标记录与 ready/history 指针的目录必须严格等于 `<shared root>/vision/runtimes/<target>/<installationId>/`；越界/被篡改目录返回 `vision_runtime_remove_unsafe` 且不删除任何文件。目标级卸载只影响该 target 的版本目录与状态记录，不影响其它 target、默认基础 `vision/venv` 或自备目录；用户自备 venv 与默认 OpenCV venv 永远不是托管卸载对象。
+- **删除后状态**：被删记录标为 `removed` 并写 `removedAt`；若删除的是 ready 指针，清空该 target 的 ready（**不**静默把旧 history 提升为 ready，也不自动重装），删除的 history 引用同步清理；日志追加脱敏 `removed` 行。缺失安装 id 返回 `vision_runtime_remove_not_found`。
+- **损坏状态**：`runtime-install-state.json` 非法/未知 schema/字段时返回 `vision_runtime_state_invalid`，不会静默覆盖或基于坏状态删除目录；需要人工修复/恢复状态文件后再操作。
+
+## 7. 配置、错误码与排障
+
+配置字段：
+
+- `vision.dnn.runtime`：默认 `""`，可选 `cpu` / `cuda` / `directml`；仅当 `vision.venv` 为空且 `vision.dnn.backend=onnxruntime` 时解析托管 ready 指针。未选择返回 `dnn_backend_unavailable`；选中但无完整 ready 指针返回 `vision_runtime_not_ready`；不自动回退默认 OpenCV/CPU 或其它 target。`vision.venv` 非空时自备环境优先，托管 runtime 休眠。
+- `vision.dnn.executionProfile`：仅是自备环境的高级 profile；托管目标与 profile 不能互相覆盖/混用。
+
+常见错误：
+
+| code | 含义与处理 |
+|---|---|
+| `vision_runtime_unsupported` | target/平台不在固定托管目录（如 ROCm/MIGraphX/OpenVINO/TensorRT/QNN/macOS x64/CUDA ARM、macOS 14 及更旧等）；使用自备环境或高级 profile |
+| `vision_runtime_plan_invalid` | plan/请求字段非法、被篡改或与固定 catalog 不一致；重新请求 plan，不要手改 |
+| `vision_runtime_confirm_invalid` / `vision_runtime_confirm_expired` | 确认令牌被篡改/不匹配或过期；重新查看清单并确认 |
+| `vision_install_busy` | 共享 `install.lock` 被占用；等待其它共享写入/安装完成后重试，不手删有效锁 |
+| `vision_runtime_install_failed` | venv/pip/哈希/缺 wheel/网络/磁盘失败；查看脱敏日志中的阶段与 `reason`，修复后重试（新 id），旧 ready 仍可用 |
+| `vision_runtime_install_cancelled` | 用户取消/中止；不发布 ready，旧 ready 仍可用，可重新发起安装 |
+| `vision_runtime_verify_failed` | 真实 smoke 失败、预期 provider 未使用/回退 CPU、输出非有限、超时，或实际 `opencvVersion`/`numpyVersion`/`ortVersion` 缺失/与 lock/plan 不符、cv2 导入/基本预处理失败；检查驱动/CUDA/cuDNN/包与隔离 venv，禁止把 advertised 列表当成功 |
+| `vision_runtime_state_invalid` | 状态文件损坏或写入失败；先诊断/恢复状态文件，不自动覆盖 |
+| `vision_runtime_active` / `vision_runtime_in_progress` | 卸载被拒：先切换到其它运行路径或等待在途完成 |
+| `vision_runtime_remove_unsafe` / `vision_runtime_remove_not_found` | 卸载路径不在托管目标根内/记录不存在；不要手工改状态指向外部目录 |
+| `vision_runtime_not_ready` | 选中的托管目标无已验证指针；完成安装并成功 smoke，或在设置页切回默认 OpenCV CPU/自备环境 |
+| `dnn_backend_unavailable` / `dnn_device_unavailable` / `dnn_config_invalid` | worker 解析阶段错误；见 [配置参考.md](配置参考.md) §12.6 |
+
+排障顺序：先看设置页 catalog/status 的支持级别、阶段、脱敏日志路径，再看 `runtime-install-state.json` 的 ready/history/installations 与实际版本字段，最后检查实际环境（Python 版本、驱动、CUDA/cuDNN、是否把 `vision.venv` 与 `vision.dnn.runtime` 混用）。默认 OpenCV CPU 始终是可用的回退路径（用户显式切回，不由插件静默切换）。
+
+## 8. 维护者清单
+
+- 修改 catalog/lock 时同步更新 `runtime-catalog.ts`、四份 `runtime-locks/*.json`、`runtime-notices.ts` 生成资产、catalog/notices/installer 测试和本文档；检查 `npm pack --dry-run` 只包含 JSON/代码/文档/许可元数据，不含 `.whl`、DLL、驱动或权重；保持基础 `runtime/vision/requirements.lock` 的 `opencv-python-headless==5.0.0.93` 不变。
+- 运行定向测试：
+
+```bash
+npm run test:unit -- tests/unit/js/vision-runtime-catalog.test.ts tests/unit/js/vision-runtime-notices.test.ts tests/unit/js/vision-runtime-verify.test.ts tests/unit/js/vision-runtime-installer-plan.test.ts tests/unit/js/vision-runtime-installer-transaction.test.ts tests/unit/js/vision-runtime-installer-lifecycle.test.ts
+PYTHON=temp/ispinned-ort-venv/Scripts/python.exe npm run test:python -- tests/unit/python/test_vision_runtime_smoke.py -q
+```
+
+- `runtime_smoke.py` 的真实 ORT 验证只证明 smoke 图在该解释器/环境下的 provider、版本与有限输出；不要把它写成全模型/全硬件已验证。DirectML 的 AMD 实机验收与 CUDA 实机验收按任务清单保留独立证据；未测范围保持未验证，不代签。
+- `docs/vision-runtimes.md`、`docs/vision-custom-backend.md`、`runtime/vision/assets/GPU-DIY.md` 与中英说明同步维护；不要把“默认 OpenCV CPU（5.0.0.93）”与托管 venv 的自包含 OpenCV 5.1.0.95 混写，也不要把自备 EP 写成需要托管审核。
+
+## 9. 实机验收状态与未验证范围（7.x 收尾记录）
+
+| 验收项 | 当前状态 | 证据或阻塞 |
+|---|---|---|
+| 7.1 静态/类型/格式/单测/集成/契约/Python/扩展/打包门禁 | 已执行通过（修复后最终重跑） | 最终 `npm run gate` 退出 0、全部门禁行通过（包含 typecheck/lint/format/build/structure/process-boundary/unit/integration/contract/python/matrix/extension/package/win-helper/smoke-install）；定向 `npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports` 退出 0；`npm pack --dry-run` 退出 0；默认 Python 全量中真实 ORT smoke 的 2 个环境条件跳过已在隔离 pinned venv 单独跑通（14 passed），不用于掩盖失败。 |
+| 7.2 默认 OpenCV 5.0.0.93 CPU 基线首批真实模型验收 | 已完成（宿主产品 `vision_infer` 入口） | 用临时隔离 home/sharedRoot 与临时基线 venv（Windows x64、Python 3.11.1、`opencv-python-headless==5.0.0.93`/cv2 5.0.0、`numpy==2.4.6`）经宿主产品 `vision_infer`（Gateway host-local `createVisionDispatch` → 真实 manager → worker）逐一验证 classification `mobilenet-v2`、embedding `youtu-reid`、anchor-free `yolov8n`、end2end `yolo26n`、postprocessed `ssd-resnet34`、segmentation `fcn-resnet50`、face `yunet`，统一成功信封含 `op=vision_infer`、`task`、`model`、`execution`、`verification`、`warnings`、`receipt`，结果与既有独立参考/证据值一致且为有界 JSON；`node scripts/check-vision-model-evidence.mjs --require-verified` 通过（10 records / 9 verified）；`tflite`/`tensorflow` 仍只算 loader 资格，`vision_detect` legacy 回归由 7.1 门禁测试证实。 |
+| 5.14 ORT 兼容性证据（隔离环境，宿主产品入口） | 已完成（限该范围） | Windows x64 临时隔离 home/sharedRoot + 隔离 pinned venv（`opencv-python-headless==5.1.0.95`/cv2 5.1.0、`numpy==2.4.6`、`onnxruntime==1.30.0`）经宿主产品 `vision_infer`（Gateway host-local `createVisionDispatch` → 真实 manager → worker）执行 `mobilenet-v2` `classification.topk@1`：统一成功信封 `ok=true`、`op=vision_infer`、`execution={backend:onnxruntime,engine:onnxruntime,target:null,device:cpu,provider:CPUExecutionProvider,dtype:float32}`、`verification.level=unverified`、有界 top5 结果、有限回执；top5 与 5.0.0.93 基线一致，独立参考 `maxAbs=5.199e-7` ≤ `1e-5`。宿主信封校验原先拒绝 ORT `target=null` 的共享缺陷已按 RED 测试（`tests/unit/js/vision-dispatch.test.ts`）修复并验证。仅覆盖该模型/adapter/ORT CPU/Windows x64 隔离环境。 |
+| 7.3 托管 CUDA 端到端 | 阻塞 / 未验证 | 本机有 NVIDIA GeForce RTX 3070 Laptop GPU、驱动 621.40；缺人类确认的托管 CUDA 安装，且尚无当前可用的真实 CUDA 自备 venv/推理证据；`cuda` 目标的 bundle、plan 与安装器事务单测覆盖不等于实机 CUDA 验收；不勾选。 |
+| 7.4 自备 NVIDIA CUDA / 失败分支 | 阻塞 / 未验证 | 本机有 NVIDIA GeForce RTX 3070 Laptop GPU、驱动 621.40，但尚无经人类确认可用的真实自备 CUDA venv/strict session/forward 推理证据；fake 与契约测试只覆盖接口规则，不能替代实机证据；不勾选。 |
+| 7.5 DirectML AMD/DX12 候选 | 阻塞 / 未验证 | 没有指定 AMD/DX12 实机验收者；DirectML 仍为 `candidate`，未显示 AMD verified，不承诺性能；不勾选。 |
+| 7.6 Linux / macOS 15+ / Windows ARM64 等平台 | 阻塞 / 未验证 | 无这些平台的真实机器证据；`win32-arm64` 只在 lock 中固定了 ORT/OpenCV `win_arm64` wheel 与平台/gate 测试，不算实机验收；Linux x64/aarch64、macOS 15+ arm64 同样未实机验证；不勾选。 |
+| 7.7 真实 ORT plugin EP | 阻塞 / fake-only | 当前环境没有可用的真实兼容 ORT plugin EP 包/设备；mock/契约测试不写成真实验收；不勾选。 |
+| 7.8 真实自备 cv2 非默认 target/profile | 阻塞 / fake-only | 当前环境没有真实自备 cv2 非 CPU DNN 构建；pinned CPU wheel/fake capabilities 不作为非 CPU target 证据；不勾选。 |
+| 7.9 交付前人工复核/许可通知/归档 | 待人工确认 | 未归档、未推送、未开 PR；许可通知 `runtime/vision/assets/THIRD_PARTY_RUNTIME_NOTICES.md` 与未验证范围需用户/审查者复核后决定是否勾选/归档。 |

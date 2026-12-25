@@ -30,6 +30,51 @@ const DNN_MODEL_NOTES: Record<string, string> = {
 /** Poll interval while pending / switching. */
 export const DNN_STATUS_POLL_MS = 1500
 
+/** Owner-only managed runtime RPC channel/endpoint and fixed methods. */
+export const RUNTIME_RPC_CHANNEL = '/dsh-blender-runtime'
+export const RUNTIME_RPC_ENDPOINT = 'runtime'
+export const RUNTIME_RPC_METHODS = [
+  'vision.runtime.catalog',
+  'vision.runtime.status',
+  'vision.runtime.plan',
+  'vision.runtime.install',
+  'vision.runtime.cancel',
+  'vision.runtime.retry',
+  'vision.runtime.remove',
+] as const
+export type RuntimeRpcMethod = (typeof RUNTIME_RPC_METHODS)[number]
+
+export function dnnRuntimeRpcPayload(method: string, extra?: Obj): Obj {
+  const out: Obj = { method }
+  if (extra) {
+    for (const key of Object.keys(extra)) {
+      if (key === 'method') continue
+      if (extra[key] !== undefined) out[key] = extra[key]
+    }
+  }
+  return out
+}
+
+export type PresenceRpcCall = (
+  channel: string,
+  endpoint: string,
+  payload: unknown,
+) => Promise<unknown> | unknown
+
+export function callDnnRuntimeRpc(
+  rpc: PresenceRpcCall,
+  method: string,
+  extra?: Obj,
+): Promise<unknown> {
+  try {
+    return Promise.resolve(
+      rpc(RUNTIME_RPC_CHANNEL, RUNTIME_RPC_ENDPOINT, dnnRuntimeRpcPayload(method, extra)),
+    )
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -39,7 +84,7 @@ export interface DnnCandidate {
     python: string
     venv: string
     model: string
-    dnn: { backend: string; device: string }
+    dnn: { backend: string; device: string; runtime?: string; executionProfile?: unknown }
   }
 }
 
@@ -89,6 +134,8 @@ export function dnnCandidateFromStatus(status: unknown): DnnCandidate {
         model: vision.model,
         backend: savedDnn.backend,
         device: savedDnn.device,
+        runtime: savedDnn.runtime,
+        executionProfile: savedDnn.executionProfile,
       }
     }
   }
@@ -100,13 +147,21 @@ export function dnnCandidateFromStatus(status: unknown): DnnCandidate {
   const features = isObj(s.features) ? s.features : {}
   const effectiveEnabled = typeof features.dnn === 'boolean' ? features.dnn : null
   const enabled = effectiveEnabled !== null ? effectiveEnabled : flat.dnn === true
+  const dnn: { backend: string; device: string; runtime?: string; executionProfile?: unknown } = {
+    backend,
+    device,
+  }
+  if (flat.runtime === 'cpu' || flat.runtime === 'cuda' || flat.runtime === 'directml') {
+    dnn.runtime = flat.runtime
+  }
+  if (isObj(flat.executionProfile)) dnn.executionProfile = flat.executionProfile
   return {
     features: { dnn: enabled },
     vision: {
       python: typeof flat.python === 'string' ? flat.python : '',
       venv: typeof flat.venv === 'string' ? flat.venv : '',
       model,
-      dnn: { backend, device },
+      dnn,
     },
   }
 }
@@ -123,6 +178,8 @@ function dnnCandidateSignature(candidate: unknown): string {
     String(vision.model || ''),
     String(dnn.backend || 'opencv'),
     String(dnn.device || 'cpu'),
+    String(dnn.runtime || ''),
+    JSON.stringify(dnn.executionProfile ?? null),
   ])
 }
 
@@ -148,6 +205,20 @@ export function dnnCandidateInvalidReason(candidate: unknown): string | null {
     return 'device 只能是 cpu / auto / gpu'
   if (backend === 'opencv' && device !== 'cpu')
     return 'backend=opencv 只支持 device=cpu；GPU 需要自备 vision.venv + backend=onnxruntime'
+  if (
+    dnn.runtime !== undefined &&
+    dnn.runtime !== '' &&
+    dnn.runtime !== 'cpu' &&
+    dnn.runtime !== 'cuda' &&
+    dnn.runtime !== 'directml'
+  )
+    return 'runtime 只能是空 / cpu / cuda / directml'
+  if (
+    dnn.executionProfile !== undefined &&
+    dnn.executionProfile !== null &&
+    !isObj(dnn.executionProfile)
+  )
+    return 'executionProfile 必须是 JSON 对象或 null'
   const model = String(vision.model || '')
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(model))
     return '模型 id 非法（只能是字母/数字/._-，不允许路径或 URL）'
@@ -164,9 +235,24 @@ export function dnnFormUpdate(form: unknown, patch: unknown): DnnCandidate {
   const p = isObj(patch) ? patch : {}
   const vision = isObj(base.vision) ? base.vision : {}
   const baseDnn = isObj(vision.dnn) ? vision.dnn : { backend: 'opencv', device: 'cpu' }
-  const nextDnn = {
-    backend: p.backend !== undefined ? p.backend : baseDnn.backend,
-    device: p.device !== undefined ? p.device : baseDnn.device,
+  const nextDnn: { backend: string; device: string; runtime?: string; executionProfile?: unknown } =
+    {
+      backend: String(p.backend !== undefined ? p.backend : baseDnn.backend),
+      device: String(p.device !== undefined ? p.device : baseDnn.device),
+    }
+  const runtimeValue = p.runtime !== undefined ? p.runtime : baseDnn.runtime
+  if (
+    runtimeValue === '' ||
+    runtimeValue === 'cpu' ||
+    runtimeValue === 'cuda' ||
+    runtimeValue === 'directml'
+  ) {
+    nextDnn.runtime = runtimeValue
+  }
+  if (p.executionProfile !== undefined) {
+    if (p.executionProfile !== null) nextDnn.executionProfile = p.executionProfile
+  } else if (baseDnn.executionProfile !== undefined && baseDnn.executionProfile !== null) {
+    nextDnn.executionProfile = baseDnn.executionProfile
   }
   if (nextDnn.backend === 'opencv') nextDnn.device = 'cpu'
   const features = isObj(base.features) ? base.features : {}
