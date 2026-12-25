@@ -9,7 +9,7 @@ interface PresetRow {
   isolate?: Record<string, boolean>
 }
 
-function persona() {
+function persona(policy: ModelingSelectors) {
   return {
     prefix: 'You are the Blender modeling agent for DSH, running on {{model}}.',
     suffix: [
@@ -18,6 +18,12 @@ function persona() {
       'Check blender_session for the intended instance and permissions. Use blender_inspect for read-only facts. Discover names, inputs and side effects with the blender_op catalog. Prefer supported operations and keep important controls editable unless the task calls for baking.',
       'Use blender_py only for an authorized, bounded gap. Use blender_run for background jobs and renders, then collect the result. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
       'Stop writes on pause, conflicts or uncertain ownership. Before destructive edits preserve a recovery point. Check evaluated geometry against the request and use blender_see for visual questions. Distinguish evidence from estimates. Report coverage, unresolved failures, degraded results and saved artifacts honestly.',
+      ...policy.softNorms(
+        () => [],
+        () => [
+          '收到需求先自建建模任务树，按成果和验收证据拆分，小修一张卡即可。通过本端原生 Skill 主动读取入口和相关分册。改形后倾向在同一个 `run_code` 中用 `blender_see` 看关键结果。尺寸等问题可用数值回读，按任务选择证据，无需逐步截图或等待审批。',
+        ],
+      ),
     ].join('\n\n'),
   }
 }
@@ -32,11 +38,11 @@ function tool(name: string, config?: Record<string, unknown>): PresetRow {
 
 /** Same native definition shape as the Cordis agent-preset plugin. No global filters. */
 export function modelingPreset(
-  _selectors: ModelingSelectors,
+  selectors: ModelingSelectors,
   platform: NodeJS.Platform = process.platform,
 ) {
   const plugins: PresetRow[] = [
-    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: persona() },
+    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: persona(selectors) },
     tool('registry-ptc'),
     tool('skill'),
     tool(platform === 'win32' ? 'pwsh' : 'bash'),
