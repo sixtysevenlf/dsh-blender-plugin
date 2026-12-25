@@ -41,6 +41,12 @@ function planFor(target: 'cpu' | 'cuda' | 'directml', platform = 'win32-x64'): R
   return result.plan
 }
 
+function nodePlatformForPlan(plan: RuntimeInstallPlan): NodeJS.Platform {
+  if (plan.platform.startsWith('win32-')) return 'win32'
+  if (plan.platform.startsWith('darwin-')) return 'darwin'
+  return 'linux'
+}
+
 function confirmFor(plan: RuntimeInstallPlan, now = NOW) {
   const result = issueRuntimeInstallConfirmation(plan, { now, ttlMs: 60_000 })
   if (!result.ok) throw new Error(result.message)
@@ -101,8 +107,8 @@ function verifySuccess(provider: string, overrides: Record<string, unknown> = {}
   }
 }
 
-function writeFakeVenv(installDir: string): string {
-  const python = venvPythonPath(installDir, process.platform)
+function writeFakeVenv(installDir: string, platform: NodeJS.Platform = 'win32'): string {
+  const python = venvPythonPath(installDir, platform)
   fs.mkdirSync(path.dirname(python), { recursive: true })
   fs.writeFileSync(python, 'fake-python', 'utf8')
   return python
@@ -119,12 +125,13 @@ function makeRunner(
     call: Call,
     base: RuntimeInstallCommandRunner,
   ) => Promise<RuntimeInstallCommandResult> | RuntimeInstallCommandResult,
+  platform: NodeJS.Platform = 'win32',
 ): { calls: Call[]; run: RuntimeInstallCommandRunner } {
   const calls: Call[] = []
   const base: RuntimeInstallCommandRunner = async (command, args, _options) => {
     if (args.includes('venv')) {
       const dir = args[args.length - 1]
-      writeFakeVenv(dir)
+      writeFakeVenv(dir, platform)
       return okStub()
     }
     return okStub()
@@ -152,7 +159,7 @@ function transaction(
     platform: plan.platform,
     plan,
     confirmation: confirmFor(plan),
-    basePython: process.platform === 'win32' ? 'C:\\fake\\python.exe' : '/fake/python',
+    basePython: nodePlatformForPlan(plan) === 'win32' ? 'C:\\fake\\python.exe' : '/fake/python',
     now: () => NOW,
     ...overrides,
   }
@@ -203,7 +210,7 @@ describe('managed runtime install transaction (task 5.9)', () => {
     if (!result.ok) return
     const installationId = result.installationId
     const directory = runtimeInstallDir(sharedRoot, 'cpu', installationId)
-    const python = venvPythonPath(directory, process.platform)
+    const python = venvPythonPath(directory, nodePlatformForPlan(plan))
     expect(result.directory).toBe(directory)
     expect(result.python).toBe(python)
     expect(result.provider).toBe('CPUExecutionProvider')
