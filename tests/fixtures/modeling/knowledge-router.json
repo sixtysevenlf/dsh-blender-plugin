@@ -3,6 +3,18 @@
   "entry": "SKILL.md",
   "cases": [
     {
+      "task": "同一个圆环在小图看着圆，放大后外沿有折线，平滑着色没有改善",
+      "route": "放大后轮廓有折线",
+      "read": ["hard-surface-and-shading", "hard-surface-judgement"],
+      "review": "按目标机位估算轮廓偏差，固定半径比较采样与法线，保留满足预算的最小有效改动。"
+    },
+    {
+      "task": "舞台道具的预留开口在重拓扑后换了位置，旧例外还能沿用吗",
+      "route": "改形后复查旧例外",
+      "read": ["topology-intent-and-exceptions", "modeling-task-hygiene", "task-init-and-review"],
+      "review": "对照新旧几何、原始发现与规则版本，重开受影响的验收并说明哪些证据仍可用。"
+    },
+    {
       "task": "铝合金音箱开孔后掠射反光出现夹点，外沿剪影没变",
       "route": "开孔后高光扭曲",
       "read": [
