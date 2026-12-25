@@ -116,25 +116,62 @@ function warn(ctx: HostContext, message: string): void {
 export function registerBundledSkill(
   ctx: HostContext,
   provider: BundledSkillProvider | null = createBundledSkillProvider(),
-): void {
+): { readonly status: 'pending' | 'registered' | 'unavailable' } {
+  let status: 'pending' | 'registered' | 'unavailable' = 'unavailable'
+  const handle = {
+    get status() {
+      return status
+    },
+  }
   if (provider === null) {
     if (!bundledSkillWarned) {
       bundledSkillWarned = true
       warn(ctx, 'bundled skill 未注册，所选入口缺失或 frontmatter 不合法（不影响工具面）')
     }
-    return
+    return handle
   }
+  let generation = 0
   const mount = (c: HostContext) => {
+    const current = ++generation
+    const failed = (error: unknown) => {
+      if (current !== generation) return
+      status = 'unavailable'
+      warn(ctx, 'bundled skill 注册失败：' + errorMessage(error) + '（不影响工具面）')
+    }
     try {
-      c.skills?.registerProvider(() => provider)
+      if (!c.skills?.registerProvider) {
+        status = 'unavailable'
+        return
+      }
+      status = 'pending'
+      c.effect?.(
+        () => () => {
+          if (current === generation) {
+            generation++
+            status = 'unavailable'
+          }
+        },
+        'bundled skill availability',
+      )
+      const result = c.skills.registerProvider(() => provider)
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(result).then(() => {
+          if (current === generation) status = 'registered'
+        }, failed)
+      } else status = 'registered'
     } catch (e: unknown) {
-      warn(ctx, 'bundled skill 注册失败：' + errorMessage(e) + '（不影响工具面）')
+      failed(e)
     }
   }
   try {
-    if (typeof ctx.inject === 'function') ctx.inject(['skills'], (c: HostContext) => mount(c))
-    else if (ctx.skills && typeof ctx.skills.registerProvider === 'function') mount(ctx)
+    if (typeof ctx.inject === 'function') {
+      status = 'pending'
+      ctx.inject(['skills'], (c: HostContext) => mount(c))
+    } else if (ctx.skills && typeof ctx.skills.registerProvider === 'function') mount(ctx)
   } catch (e: unknown) {
+    generation++
+    status = 'unavailable'
     warn(ctx, 'bundled skill 挂载失败：' + errorMessage(e) + '（不影响工具面）')
   }
+  return handle
 }
