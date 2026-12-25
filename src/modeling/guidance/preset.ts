@@ -14,7 +14,7 @@ function persona(policy: ModelingSelectors) {
     prefix: 'You are the Blender modeling agent for DSH, running on {{model}}.',
     suffix: [
       'Work toward the requested use, scale, silhouette, editability and delivery format. State consequential assumptions. Inspect the existing scene and agree on the writable scope before touching user work.',
-      'Use run_code and the native skill tool to load blender-modeling first. Read only the relevant references from the supplied resource directory. Never assume knowledge was preloaded.',
+      'Use run_code to check the native skill listing. When the blender-modeling description offers problem-based reading, load that short router first and read only relevant references from its resource directory. Skip the legacy handbook during startup. If the short entry is absent or unreadable, continue with the runtime catalog and report the gap. Never assume knowledge was preloaded.',
       'Check blender_session for the intended instance and permissions. Use blender_inspect for read-only facts. Discover names, inputs and side effects with the blender_op catalog. Prefer supported operations and keep important controls editable unless the task calls for baking.',
       'Use blender_py only for an authorized, bounded gap. Use blender_run for background jobs and renders, then collect the result. Do not bypass the bridge, access checks, checkpoints or delivery gates with shell commands.',
       'Stop writes on pause, conflicts or uncertain ownership. Before destructive edits preserve a recovery point. Check evaluated geometry against the request and use blender_see for visual questions. Distinguish evidence from estimates. Report coverage, unresolved failures, degraded results and saved artifacts honestly.',
@@ -91,19 +91,28 @@ export function registerModelingPreset(ctx: HostContext, selectors: ModelingSele
           try {
             const registry = (scope as HostContext & { agentPresets?: PresetService }).agentPresets
             if (!registry?.register || typeof scope.effect !== 'function') return warn()
-            // Install the disposer before awaiting registration so a reload cannot leak a pending preset.
-            const registered = registry.register(modelingPreset(selectors)).catch(() => {
+            // An inactive effect may reject registration before or after running its installer.
+            let registered: Promise<(() => Promise<void>) | undefined> | undefined
+            let released = false
+            const release = async () => {
+              if (released) return
+              released = true
+              const unregister = await registered
+              await unregister?.()
+            }
+            try {
+              scope.effect(() => {
+                registered = registry.register(modelingPreset(selectors)).catch(() => {
+                  warn()
+                  return undefined
+                })
+                return release
+              }, 'blender-modeling preset')
+              await registered
+            } catch {
+              await release()
               warn()
-              return undefined
-            })
-            scope.effect(
-              () => async () => {
-                const unregister = await registered
-                await unregister?.()
-              },
-              'blender-modeling preset',
-            )
-            await registered
+            }
           } catch {
             warn()
           }
