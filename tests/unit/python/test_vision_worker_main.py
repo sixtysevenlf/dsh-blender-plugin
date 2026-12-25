@@ -278,6 +278,10 @@ def test_malformed_second_frame_exits_with_protocol_error(monkeypatch):
 def test_probe_main_emits_model_runtime_checks_without_side_effects(tmp_path, monkeypatch):
     import probe as probe_module
 
+    # Probe behavior is specified for Python 3.11-3.13; keep the test stable
+    # when CI runs the suite on a newer host interpreter.
+    monkeypatch.setattr(sys, "version_info", (3, 11, 0))
+    monkeypatch.setattr(sys, "version", "3.11.0 (supported)")
     home = tmp_path / "home"
     shared = tmp_path / "shared"
     vision = home / "vision"

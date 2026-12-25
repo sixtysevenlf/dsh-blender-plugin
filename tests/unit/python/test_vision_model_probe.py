@@ -106,7 +106,30 @@ def install_fake_cv2(monkeypatch) -> types.ModuleType:
     return module
 
 
-def test_empty_models_are_warn_not_fail_and_model_manifest_check_exists(tmp_path: Path) -> None:
+def simulate_supported_python(monkeypatch) -> None:
+    """Run the probe checks as a supported 3.11 interpreter.
+
+    The worker/probe support contract is Python 3.11-3.13; CI may run these
+    tests on a newer host interpreter, so normal-path assertions must not
+    depend on the host version. The version guard itself is tested separately.
+    """
+    monkeypatch.setattr(sys, "version_info", (3, 11, 0))
+    monkeypatch.setattr(sys, "version", "3.11.0 (supported)")
+
+
+def test_probe_python_version_guard_and_supported_range(tmp_path: Path, monkeypatch) -> None:
+    models = tmp_path / "models"
+    models.mkdir()
+    install_fake_cv2(monkeypatch)
+    for version_info, expected in (((3, 10, 9), "fail"), ((3, 11, 0), "pass"), ((3, 13, 9), "pass"), ((3, 14, 0), "fail")):
+        monkeypatch.setattr(sys, "version_info", version_info)
+        monkeypatch.setattr(sys, "version", ".".join(str(part) for part in version_info))
+        checks, _ = probe.probe(candidate(), str(tmp_path), str(models), str(WORKER), shared_root=str(tmp_path))
+        assert check_by_id(checks, "python")["status"] == expected
+
+
+def test_empty_models_are_warn_not_fail_and_model_manifest_check_exists(tmp_path: Path, monkeypatch) -> None:
+    simulate_supported_python(monkeypatch)
     models = tmp_path / "models"
     models.mkdir()
     checks, _ = probe.probe(candidate(), str(tmp_path), str(models), str(WORKER), shared_root=str(tmp_path))
@@ -316,6 +339,7 @@ def test_missing_ort_and_unready_managed_runtime_fail(
 
 
 def test_probe_and_main_leave_runtime_revision_worker_pid_and_model_files_unchanged(tmp_path: Path, monkeypatch) -> None:
+    simulate_supported_python(monkeypatch)
     home = tmp_path / "home"
     shared = tmp_path / "shared"
     vision = home / "vision"
