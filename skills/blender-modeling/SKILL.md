@@ -6,7 +6,7 @@ license: MIT
 
 # Blender 建模流程
 
-先确定交付用途和不可改变的条件，自建一棵以成果为节点的任务树。小修只需一张卡。已有工程先确认目标实例、未保存的改动、可写范围和回退点。只读委托保持只读。
+先确定用途、交付格式和不可改变的条件。已有工程先确认目标实例、未保存的改动、可写范围和回退点。只读委托保持只读。已有任务树时先核对当前成果和验收版本。
 
 ## 眼前要解决什么
 
@@ -14,6 +14,8 @@ license: MIT
 
 | 问题 | 建议阅读顺序 |
 | --- | --- |
+| 放大后轮廓有折线 | [轮廓采样](references/foundation/hard-surface-and-shading.md) → [单变量比较](references/methods/hard-surface-judgement.md) |
+| 改形后复查旧例外 | [例外依据](references/methods/topology-intent-and-exceptions.md) → [依赖和证据](references/methods/modeling-task-hygiene.md) → [重开示例](references/recipes/task-init-and-review.md) |
 | 建卡或返工 | [任务卡示例](references/recipes/task-init-and-review.md) → [证据与重开](references/methods/modeling-task-hygiene.md) |
 | 开孔后高光扭曲 | [刚性形体与着色](references/foundation/hard-surface-and-shading.md) → [布尔与夹点诊断](references/methods/hard-surface-judgement.md) → [可调外壳](references/recipes/hard-surface-live-iteration.md) |
 | 照片与灰模对不上 | [投影与尺度](references/foundation/projection-and-scale.md) → [同机位对照](references/methods/registration.md) → [还原示例](references/recipes/reference-reconstruction.md) |
@@ -29,4 +31,4 @@ license: MIT
 
 以 `blender_op(op="catalog")` 和本次会话的帮助为准，先确认输入、读写权限、执行条件及是否保留可调结构。优先组合已提供的能力。明确缺口且拥有相应授权时，才用 `blender_py` 局部补充。批处理与长作业走 `blender_run`，核对终态和实际产物。遇暂停、冲突或未确认的场景变化先停写。
 
-关键改形后，倾向在同一 `run_code` 里用 `blender_see` 看结果。尺寸问题可直接复测，无需逐步截图。交接时说清当前成果、观察事实、覆盖与遗漏、结论和下一步。检查不足保留 `degraded`，不以一张图或一次调用成功代替验收。
+外观问题可用 `blender_see` 比较关键角度，尺寸问题可直接复测。交接时给出当前成果和文件位置，对照验收要求逐项列出观察事实、覆盖与遗漏、结论和下一步。检查不足保留 `degraded`，不以一张图或一次调用成功代替验收。
