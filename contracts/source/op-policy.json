@@ -108,7 +108,8 @@
     "vision_track",
     "vision_pass",
     "vision_selftest",
-    "vision_help"
+    "vision_help",
+    "vision_infer"
   ],
   "sessionReadOps": [
     "animation_report",
@@ -205,6 +206,7 @@
     "vision_track",
     "vision_pass",
     "vision_selftest",
-    "vision_help"
+    "vision_help",
+    "vision_infer"
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "data": {
+    "task_id": "c23e4567-e89b-42d3-a456-426614174000",
+    "type": "animate_prerigcheck",
+    "status": "success",
+    "progress": 100,
+    "output": {
+      "riggable": true,
+      "rig_type": "biped"
+    },
+    "credits_consumed": 0.0,
+    "created_at": "2026-04-28T12:00:00Z",
+    "completed_at": "2026-04-28T12:00:04Z"
+  }
+}

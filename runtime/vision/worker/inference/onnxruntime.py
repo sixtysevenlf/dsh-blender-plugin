@@ -2,30 +2,30 @@
 """ONNX Runtime inference backend (user-provided venv only).
 
 The plugin never installs onnxruntime and never imports it on the default
-opencv path. An explicit gpu request without a GPU provider fails instead of
-falling back; auto is the only mode allowed to fall back (to CPU) and it
-records the reason for the caller.
+opencv path. Provider discovery is shared with probe.py through
+inference.providers; advertised names are recorded as unverified capabilities,
+not as proof that a provider can create a session. An explicit gpu request
+without a known accelerator fails instead of falling back; auto is the only
+mode allowed to fall back (to CPU) and it records the reason for the caller.
 """
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
-from protocol import VisionError
-
-#: GPU-capable execution providers, in preference order.
-GPU_PROVIDERS = (
-    "CUDAExecutionProvider",
-    "DmlExecutionProvider",
-    "ROCMExecutionProvider",
-    "MIGraphXExecutionProvider",
-    "OpenVINOExecutionProvider",
+from inference.base import LoadedModel, RuntimeCapabilities
+from inference.ort_plugins import OrtPluginProfile, parse_ort_plugin_profile
+from inference.providers import (
+    CPU_PROVIDER,
+    PROVIDER_DOCS,
+    ProviderDiscovery,
+    discover_providers,
+    runtime_package_identity,
+    select_builtin_provider,
 )
-CPU_PROVIDER = "CPUExecutionProvider"
-
-PROVIDER_DOCS = "https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/docs/vision-custom-backend.md"
+from protocol import VisionError
 
 
 def _require_ort() -> Any:
@@ -46,7 +46,7 @@ def _require_ort() -> Any:
 class OnnxRuntimeBackend:
     name = "onnxruntime"
 
-    def __init__(self, device: str) -> None:
+    def __init__(self, device: str, *, profile: Any = None) -> None:
         self.device = device or "cpu"
         if self.device not in ("cpu", "auto", "gpu"):
             raise VisionError(
@@ -57,40 +57,92 @@ class OnnxRuntimeBackend:
                 retryable=False,
                 details={"device": self.device},
             )
-        self._ort = _require_ort()
-        self.available_providers = tuple(str(item) for item in self._ort.get_available_providers())
-        self.device_used = "cpu"
-        self.reason: str | None = None
-        self._primary: str | None = None
-        if self.device == "cpu":
-            self._primary = CPU_PROVIDER
-        elif self.device == "gpu":
-            primary = _first_gpu_provider(self.available_providers)
-            if primary is None:
+        self._profile = profile
+        self._plugin_profile: OrtPluginProfile | None = None
+        self._builtin_provider: str | None = None
+        self._builtin_options: dict[str, Any] | None = None
+        if profile is not None:
+            if not isinstance(profile, Mapping):
                 raise VisionError(
-                    "dnn_device_unavailable",
+                    "dnn_config_invalid",
                     "config",
-                    "device=gpu but onnxruntime exposes no GPU provider",
-                    fix="Install a matching onnxruntime GPU build and driver, or set vision.dnn.device=cpu.",
+                    "executionProfile must be a JSON object",
                     retryable=False,
-                    details={
-                        "backend": "onnxruntime",
-                        "device": "gpu",
-                        "availableProviders": list(self.available_providers),
-                        "docs": PROVIDER_DOCS,
-                    },
+                    details={"field": "executionProfile", "reason": "type"},
                 )
-            self._primary = primary
-            self.device_used = "gpu"
-        else:
-            primary = _first_gpu_provider(self.available_providers)
-            if primary is None:
-                self._primary = CPU_PROVIDER
-                self.device_used = "cpu"
-                self.reason = "no GPU provider reported by onnxruntime; device=auto fell back to CPU"
+            kind = profile.get("kind")
+            if kind == "ort-plugin":
+                self._plugin_profile = parse_ort_plugin_profile(profile)
+            elif kind == "ort-builtin":
+                allowed = {"schemaVersion", "kind", "provider", "options"}
+                unknown = sorted(str(key) for key in profile if key not in allowed)
+                if unknown:
+                    raise VisionError(
+                        "dnn_config_invalid",
+                        "config",
+                        "executionProfile has unknown field: " + unknown[0],
+                        retryable=False,
+                        details={"field": "executionProfile." + unknown[0], "reason": "unknown_field"},
+                    )
+                if profile.get("schemaVersion") != 1 or isinstance(profile.get("schemaVersion"), bool):
+                    raise VisionError(
+                        "dnn_config_invalid",
+                        "config",
+                        "executionProfile.schemaVersion must be the integer 1",
+                        retryable=False,
+                        details={"field": "executionProfile.schemaVersion", "reason": "schema_version"},
+                    )
+                raw_provider = profile.get("provider")
+                if not isinstance(raw_provider, str) or not raw_provider.strip() or len(raw_provider) > 128 or raw_provider != raw_provider.strip():
+                    raise VisionError(
+                        "dnn_config_invalid",
+                        "config",
+                        "ort-builtin.provider must be a non-empty string <=128",
+                        retryable=False,
+                        details={"field": "executionProfile.provider", "reason": "value"},
+                    )
+                from inference.providers import validate_provider_options
+
+                self._builtin_provider = raw_provider
+                self._builtin_options = validate_provider_options(profile.get("options"))
             else:
-                self._primary = primary
-                self.device_used = "gpu"
+                raise VisionError(
+                    "dnn_config_invalid",
+                    "config",
+                    "unsupported executionProfile kind: " + repr(profile.get("kind")),
+                    retryable=False,
+                    details={"field": "executionProfile.kind", "reason": "kind"},
+                )
+        self._ort = _require_ort()
+        self._named_runner: Any = None
+        if self._plugin_profile is not None:
+            version, package_path = runtime_package_identity(self._ort)
+            self.discovery = ProviderDiscovery(
+                package_version=version,
+                package_path=package_path,
+                providers=(),
+            )
+            self.package_version = version
+            self.package_path = package_path
+            self.provider_capabilities = []
+            self.available_providers = ()
+            self._primary = None
+            self.device_used = "gpu" if self.device == "gpu" else self.device
+            self.reason = None
+        else:
+            self.discovery = discover_providers(self._ort)
+            self.package_version = self.discovery.package_version
+            self.package_path = self.discovery.package_path
+            self.provider_capabilities = [item.as_dict() for item in self.discovery.providers]
+            self.available_providers = self.discovery.names()
+            selection = select_builtin_provider(
+                self.discovery,
+                self.device,
+                requested_provider=self._builtin_provider,
+            )
+            self._primary = selection.primary
+            self.device_used = selection.device_used
+            self.reason = selection.reason
 
     def available(self) -> bool:
         return self._ort is not None
@@ -101,7 +153,43 @@ class OnnxRuntimeBackend:
     def provider(self) -> str | None:
         return self._primary
 
-    def load(self, model_path: str, input_size: tuple[int, int] | None = None) -> Any:
+    def probe(self) -> RuntimeCapabilities:
+        return RuntimeCapabilities(
+            backend="onnxruntime",
+            engine="onnxruntime",
+            package="onnxruntime",
+            package_version=self.discovery.package_version,
+            target=None,
+            formats=("onnx",),
+            providers=self.discovery.names(),
+        )
+
+    def _runner(self) -> Any:
+        if self._named_runner is None:
+            from inference.ort_session import OnnxRuntimeRunner
+
+            self._named_runner = OnnxRuntimeRunner(
+                self.device,
+                ort=self._ort,
+                provider=self._builtin_provider,
+                options=self._builtin_options,
+                discovery=self.discovery,
+                profile=self._profile if self._plugin_profile is not None else None,
+            )
+        return self._named_runner
+
+    def load(self, model_or_descriptor: Any, input_size: tuple[int, int] | None = None) -> Any:
+        if not isinstance(model_or_descriptor, str):
+            return self._runner().load(model_or_descriptor)
+        if self._plugin_profile is not None:
+            raise VisionError(
+                "vision_model_unsupported",
+                "config",
+                "legacy models.yml entries cannot use an ort-plugin executionProfile; use a model manifest",
+                retryable=False,
+                details={"backend": "onnxruntime", "field": "executionProfile"},
+            )
+        model_path = model_or_descriptor
         providers = [self._primary] if self._primary else [CPU_PROVIDER]
         try:
             session = self._ort.InferenceSession(model_path, providers=providers)
@@ -111,7 +199,14 @@ class OnnxRuntimeBackend:
         input_name = inputs[0].name if inputs else None
         return {"session": session, "inputName": input_name, "inputSize": input_size}
 
-    def infer(self, handle: Any, blob: Any) -> list[Any]:
+    def infer(
+        self,
+        handle: Any,
+        blob: Any,
+        requested_outputs: list[str] | None = None,
+    ) -> Any:
+        if isinstance(handle, LoadedModel):
+            return self._runner().infer(handle, blob, requested_outputs)
         input_name = handle["inputName"]
         if input_name is None:
             raise VisionError(
@@ -122,6 +217,10 @@ class OnnxRuntimeBackend:
             )
         data = np.ascontiguousarray(blob, dtype=np.float32)
         return list(handle["session"].run(None, {input_name: data}))
+
+    def close(self, loaded: LoadedModel | None = None) -> None:
+        if self._named_runner is not None:
+            self._named_runner.close(loaded)
 
 
 def _session_error(
@@ -175,10 +274,3 @@ def _session_error(
             "docs": PROVIDER_DOCS,
         },
     )
-
-
-def _first_gpu_provider(available: tuple[str, ...]) -> str | None:
-    for provider in GPU_PROVIDERS:
-        if provider in available:
-            return provider
-    return None

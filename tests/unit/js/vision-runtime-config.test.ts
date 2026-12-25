@@ -82,6 +82,8 @@ describe('parseRuntimeSnapshot', () => {
       model: 'yolov5s.onnx',
       backend: 'onnxruntime',
       device: 'gpu',
+      runtime: '',
+      executionProfile: null,
     })
   })
 
@@ -135,7 +137,12 @@ describe('readRuntimeSnapshot / writeRuntimeSnapshot', () => {
     expect(raw.revision).toBe(4)
     expect(raw.features).toEqual({ dnn: true })
     expect(raw.vision.model).toBe('m.onnx')
-    expect(raw.vision.dnn).toEqual({ backend: 'opencv', device: 'cpu' })
+    expect(raw.vision.dnn).toEqual({
+      backend: 'opencv',
+      device: 'cpu',
+      runtime: '',
+      executionProfile: null,
+    })
     const read = readRuntimeSnapshot(home)
     expect(read.ok).toBe(true)
     if (read.ok) expect(read.snapshot?.revision).toBe(4)
@@ -424,5 +431,234 @@ describe('createRuntimeConfigStore', () => {
     const raw = JSON.parse(fs.readFileSync(path.join(home, 'vision', RUNTIME_STATE_FILE), 'utf8'))
     expect(raw.previousRevision).toBe(5)
     expect(raw.previous.values.venv).toBe('')
+  })
+})
+
+describe('runtime and executionProfile (tasks 4.3/4.4)', () => {
+  function profileHome(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-profile-'))
+    const lib = path.join(dir, 'vendor-ep.dll')
+    fs.writeFileSync(lib, 'fake-library')
+    return lib
+  }
+
+  it('defaults runtime/runtime profile for old snapshots and accepts all three profile kinds', () => {
+    const old = parseRuntimeSnapshot({ version: 1, revision: 1, updatedAt: 'x' })
+    expect(old.ok).toBe(true)
+    if (old.ok) {
+      expect(old.snapshot.values.runtime).toBe('')
+      expect(old.snapshot.values.executionProfile).toBeNull()
+    }
+    const lib = profileHome()
+    const profiles = [
+      {
+        schemaVersion: 1,
+        kind: 'ort-builtin',
+        provider: 'UnknownExecutionProvider',
+        options: { device_id: 0, enable_mem_pattern: true, tag: 'x' },
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: lib,
+        registrationName: 'vendor_reg',
+        epName: 'VendorExecutionProvider',
+        deviceSelector: { epVendor: 'vendor', deviceType: 'GPU', ordinal: 1 },
+        options: { mode: 'fast', threads: 2, enabled: false },
+      },
+      {
+        schemaVersion: 1,
+        kind: 'opencv',
+        engine: 'opencv.dnn',
+        backend: 'OpenCV',
+        target: 'CUDA',
+      },
+    ]
+    const runtimes = ['', 'cpu', 'cuda', 'directml']
+    for (let i = 0; i < profiles.length; i += 1) {
+      const parsed = parseRuntimeSnapshot({
+        version: 1,
+        revision: i + 2,
+        updatedAt: 'x',
+        vision: {
+          dnn: {
+            backend: 'onnxruntime',
+            device: 'gpu',
+            runtime: runtimes[i],
+            executionProfile: profiles[i],
+          },
+        },
+      })
+      expect(parsed.ok, JSON.stringify(profiles[i])).toBe(true)
+      if (parsed.ok) {
+        expect(parsed.snapshot.values.runtime).toBe(runtimes[i])
+        expect(parsed.snapshot.values.executionProfile).toEqual(profiles[i])
+      }
+    }
+  })
+
+  it('rejects malformed profiles, unknown fields and unsafe options as dnn_config_invalid', () => {
+    const lib = profileHome()
+    const tooMany: Record<string, unknown> = {}
+    for (let i = 0; i < 33; i += 1) tooMany['k' + String(i)] = 1
+    const badProfiles: unknown[] = [
+      { schemaVersion: 2, kind: 'opencv', engine: 'a', backend: 'b', target: 'c' },
+      { schemaVersion: 1, kind: 'nope' },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: '' },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', extra: 1 },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: lib,
+        registrationName: 'r',
+        epName: 'e',
+        module: 'x',
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: 'relative/ep.dll',
+        registrationName: 'r',
+        epName: 'e',
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: path.dirname(lib),
+        registrationName: 'r',
+        epName: 'e',
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: lib,
+        registrationName: 'r\n',
+        epName: 'e',
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: lib,
+        registrationName: 'r',
+        epName: 'e',
+        deviceSelector: { ordinal: 256 },
+      },
+      {
+        schemaVersion: 1,
+        kind: 'ort-plugin',
+        libraryPath: lib,
+        registrationName: 'r',
+        epName: 'e',
+        deviceSelector: { nope: 1 },
+      },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: { nullValue: null } },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: { nested: { a: 1 } } },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: { long: 'x'.repeat(257) } },
+      {
+        schemaVersion: 1,
+        kind: 'ort-builtin',
+        provider: 'p',
+        options: { bad: Number.POSITIVE_INFINITY },
+      },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: tooMany },
+      { schemaVersion: 1, kind: 'opencv', engine: 'a', backend: 'b', target: 'c', options: {} },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: { ['x'.repeat(65)]: 1 } },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', pad: 'x'.repeat(17000) },
+    ]
+    for (const profile of badProfiles) {
+      const parsed = parseRuntimeSnapshot({
+        version: 1,
+        revision: 1,
+        updatedAt: 'x',
+        vision: { dnn: { backend: 'onnxruntime', device: 'cpu', executionProfile: profile } },
+      })
+      expect(parsed.ok, JSON.stringify(profile).slice(0, 120)).toBe(false)
+      if (!parsed.ok) expect(parsed.error.code).toBe('dnn_config_invalid')
+    }
+    for (const runtime of ['rocm', 'gpu', 1]) {
+      const parsed = parseRuntimeSnapshot({
+        version: 1,
+        revision: 1,
+        updatedAt: 'x',
+        vision: { dnn: { backend: 'opencv', device: 'cpu', runtime } },
+      })
+      expect(parsed.ok).toBe(false)
+    }
+  })
+
+  it('round-trips runtime and executionProfile through snapshot serialization', () => {
+    const lib = profileHome()
+    const profile = {
+      schemaVersion: 1 as const,
+      kind: 'ort-plugin' as const,
+      libraryPath: lib,
+      registrationName: 'registration',
+      epName: 'VendorExecutionProvider',
+      deviceSelector: { ordinal: 0 },
+    }
+    writeRuntimeSnapshot(home, {
+      version: 1,
+      revision: 9,
+      updatedAt: 'x',
+      values: {
+        ...DEFAULT_DNN_VALUES,
+        dnn: true,
+        backend: 'onnxruntime',
+        device: 'gpu',
+        runtime: 'cuda',
+        executionProfile: profile,
+      },
+    })
+    const raw = JSON.parse(fs.readFileSync(path.join(home, 'vision', 'runtime.json'), 'utf8'))
+    expect(raw.vision.dnn).toMatchObject({ runtime: 'cuda', executionProfile: profile })
+    const read = readRuntimeSnapshot(home)
+    expect(read.ok).toBe(true)
+    if (read.ok) {
+      expect(read.snapshot?.values.runtime).toBe('cuda')
+      expect(read.snapshot?.values.executionProfile).toEqual(profile)
+    }
+  })
+
+  it('puts new profile/runtime changes into the two-phase worker restart path', () => {
+    snapshotFile(
+      1,
+      {
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: '',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'ort-builtin',
+            provider: 'CPUExecutionProvider',
+          },
+        },
+      },
+      true,
+    )
+    const s = store()
+    expect(s.reconcile({ workerRunning: false }).status).toBe('committed')
+    snapshotFile(
+      2,
+      {
+        dnn: {
+          backend: 'onnxruntime',
+          device: 'cpu',
+          runtime: 'cpu',
+          executionProfile: {
+            schemaVersion: 1,
+            kind: 'ort-builtin',
+            provider: 'CPUExecutionProvider',
+          },
+        },
+      },
+      true,
+    )
+    const out = s.reconcile({
+      workerRunning: true,
+      inFlight: { op: 'vision_infer', startedAt: '2026-11-11T00:00:00Z', requestId: 'r1' },
+    })
+    expect(out.status).toBe('pending')
+    expect(out.needsWorkerRestart).toBe(true)
   })
 })

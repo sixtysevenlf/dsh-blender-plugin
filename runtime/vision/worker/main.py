@@ -4,9 +4,13 @@
 The host starts this file with the vision venv interpreter (cwd = DSH home,
 stdin/stdout are pipes). It speaks the newline-delimited JSON protocol from
 protocol.py, serves hello/status/shutdown itself and delegates the vision ops
-(analyze/compare/detect/track/selftest) to flat modules of the same name:
+(analyze/compare/detect/track/selftest/infer) to flat modules of the same name:
 
     def run(args: dict, ctx: dict) -> dict
+
+``infer`` runs the generic manifest -> adapter preprocess -> named runner
+forward -> adapter decode pipeline with bounded JSON envelopes; legacy
+detection stays on the ``detect`` op.
 
 ctx keys: home, models_dir, config, inference, versions, log. The worker never
 listens on a port, never imports bpy and never makes network requests.
@@ -85,6 +89,11 @@ def build_context(hello_args: Mapping[str, Any], env: Mapping[str, str]) -> dict
     )
     raw_config = hello_args.get("config")
     raw_values = raw_config if isinstance(raw_config, dict) else {}
+    raw_profile = raw_values.get("executionProfile")
+    shared_root = _as_str(hello_args.get("sharedRoot")) or _as_str(env.get("DSH_BLENDER_VISION_SHARED"))
+    if not shared_root:
+        parent = os.path.dirname(os.path.abspath(models_dir))
+        shared_root = os.path.dirname(parent) if os.path.basename(parent) == "vision" else home
     config = {
         "revision": _as_int(raw_values.get("revision"), 0),
         "model": _as_str(raw_values.get("model")),
@@ -92,6 +101,9 @@ def build_context(hello_args: Mapping[str, Any], env: Mapping[str, str]) -> dict
         "device": _as_str(raw_values.get("device"), "cpu") or "cpu",
         "python": _as_str(raw_values.get("python")),
         "venv": _as_str(raw_values.get("venv")),
+        "runtime": _as_str(raw_values.get("runtime"), ""),
+        "executionProfile": raw_profile if raw_profile not in (None, "") else None,
+        "sharedRoot": shared_root,
     }
     return {
         "home": home,
@@ -141,6 +153,7 @@ def _hello_result(ctx: Mapping[str, Any]) -> dict[str, Any]:
         "reason": inferred.get("reason"),
         "provider": inferred.get("provider"),
         "providers": inferred.get("providers"),
+        "runtime": inferred.get("runtime"),
         "configRevision": ctx["config"].get("revision"),
     }
 
@@ -160,6 +173,7 @@ def _status_result(ctx: Mapping[str, Any]) -> dict[str, Any]:
         "config": dict(ctx["config"]),
         "versions": dict(ctx["versions"]),
         "inference": inferred,
+        "runtime": inferred.get("runtime"),
     }
 
 
