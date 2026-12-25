@@ -37,6 +37,12 @@ function planFor(target: 'cpu' | 'cuda' | 'directml', platform = 'win32-x64'): R
   return result.plan
 }
 
+function nodePlatformForPlan(plan: RuntimeInstallPlan): NodeJS.Platform {
+  if (plan.platform.startsWith('win32-')) return 'win32'
+  if (plan.platform.startsWith('darwin-')) return 'darwin'
+  return 'linux'
+}
+
 function confirmationFor(plan: RuntimeInstallPlan) {
   const result = issueRuntimeInstallConfirmation(plan, { now: NOW, ttlMs: 60_000 })
   if (!result.ok) throw new Error(result.message)
@@ -61,7 +67,7 @@ function pointer(
     installationId: id,
     target,
     directory: dir,
-    python: venvPythonPath(dir, process.platform),
+    python: venvPythonPath(dir, nodePlatformForPlan(plan)),
     provider: target === 'cpu' ? 'CPUExecutionProvider' : 'DmlExecutionProvider',
     engine: 'onnxruntime',
     verifiedAt,
@@ -160,6 +166,7 @@ function makeRunner(
   handler?: (call: {
     args: string[]
   }) => Promise<{ code: number | null; stdout: string; stderr: string }>,
+  platform: NodeJS.Platform = 'win32',
 ): {
   run: RuntimeInstallCommandRunner
 } {
@@ -170,7 +177,7 @@ function makeRunner(
     }
     if (args.includes('venv')) {
       const dir = args[args.length - 1]
-      const python = venvPythonPath(dir, process.platform)
+      const python = venvPythonPath(dir, platform)
       fs.mkdirSync(path.dirname(python), { recursive: true })
       fs.writeFileSync(python, 'fake', 'utf8')
     }
@@ -193,7 +200,7 @@ function optionsFor(
     platform: plan.platform,
     plan,
     confirmation: confirmationFor(plan),
-    basePython: process.platform === 'win32' ? 'C:\\fake\\python.exe' : '/fake/python',
+    basePython: nodePlatformForPlan(plan) === 'win32' ? 'C:\\fake\\python.exe' : '/fake/python',
     now: () => NOW,
     ...overrides,
   }
@@ -393,7 +400,7 @@ describe('managed runtime install lifecycle (task 5.11)', () => {
     const dmlPointer = {
       ...pointer(dmlId, 'directml', dmlPlan, new Date(NOW - 10_000).toISOString()),
       directory: dmlDir,
-      python: venvPythonPath(dmlDir, process.platform),
+      python: venvPythonPath(dmlDir, nodePlatformForPlan(dmlPlan)),
     }
     state.targets.directml = {
       ready: dmlPointer,
