@@ -16,6 +16,16 @@ from typing import Any, Mapping
 import numpy as np
 
 from inference.base import LoadedModel, RuntimeCapabilities
+from inference.ort_native import (
+    NativeOutput,
+    combine_native_outputs,
+    emit_native_log,
+    isolate_native_output,
+    preload_ort_libraries,
+    raw_reason,
+    run_native,
+    sanitize_native_text,
+)
 from inference.ort_plugins import OrtPluginProfile, parse_ort_plugin_profile
 from inference.providers import (
     CPU_PROVIDER,
@@ -29,9 +39,33 @@ from protocol import VisionError
 
 
 def _require_ort() -> Any:
-    try:
-        import onnxruntime as ort  # pyright: ignore[reportMissingImports]
-    except ImportError as exc:
+    ort = None
+    error: BaseException | None = None
+    with isolate_native_output() as native:
+        try:
+            import onnxruntime as ort  # pyright: ignore[reportMissingImports]
+        except BaseException as exc:  # noqa: BLE001 - native import can fail in several ways
+            error = exc
+    if native.has_output():
+        emit_native_log(native, context="import")
+    if error is not None:
+        if isinstance(error, ImportError):
+            raise VisionError(
+                "dnn_backend_unavailable",
+                "config",
+                "backend=onnxruntime but the worker interpreter cannot import onnxruntime",
+                fix="Point vision.venv at a venv that has onnxruntime installed, or switch back to backend=opencv.",
+                retryable=False,
+                details={
+                    "backend": "onnxruntime",
+                    "exceptionType": "ImportError",
+                    "rawReason": raw_reason(native, error),
+                    "nativeDiagnostics": native.as_details(),
+                    "docs": PROVIDER_DOCS,
+                },
+            ) from error
+        raise error
+    if ort is None:
         raise VisionError(
             "dnn_backend_unavailable",
             "config",
@@ -39,7 +73,7 @@ def _require_ort() -> Any:
             fix="Point vision.venv at a venv that has onnxruntime installed, or switch back to backend=opencv.",
             retryable=False,
             details={"backend": "onnxruntime", "exceptionType": "ImportError", "docs": PROVIDER_DOCS},
-        ) from exc
+        )
     return ort
 
 
@@ -58,6 +92,7 @@ class OnnxRuntimeBackend:
                 details={"device": self.device},
             )
         self._profile = profile
+        self._native_handles: list[Any] = []
         self._plugin_profile: OrtPluginProfile | None = None
         self._builtin_provider: str | None = None
         self._builtin_options: dict[str, Any] | None = None
@@ -191,13 +226,139 @@ class OnnxRuntimeBackend:
             )
         model_path = model_or_descriptor
         providers = [self._primary] if self._primary else [CPU_PROVIDER]
-        try:
-            session = self._ort.InferenceSession(model_path, providers=providers)
-        except BaseException as exc:  # ORT raises its own exception hierarchy
-            raise _session_error(exc, model_path, providers, self.device, self.available_providers) from exc
+        primary = providers[0]
+        native_parts: list[NativeOutput] = []
+        if primary != CPU_PROVIDER:
+            result, preload_error, preload_native = run_native(
+                lambda: preload_ort_libraries(self._ort)
+            )
+            native_parts.append(preload_native)
+            if preload_native.has_output():
+                emit_native_log(preload_native, context="cuda preload")
+            if preload_error is not None:
+                raise self._legacy_device_error(
+                    "onnxruntime native library preload failed for provider " + primary,
+                    provider=primary,
+                    actual=[],
+                    raw=preload_error,
+                    native=combine_native_outputs(*native_parts),
+                    fix="Install matching CUDA/cuDNN wheels inside the selected venv, or set vision.dnn.device=cpu.",
+                ) from preload_error
+            if isinstance(result, list):
+                self._native_handles.extend(result)
+        session: Any = None
+        create_error: BaseException | None = None
+        with isolate_native_output() as session_native:
+            try:
+                session = self._ort.InferenceSession(model_path, providers=providers)
+            except BaseException as exc:  # noqa: BLE001 - ORT raises many native error types
+                create_error = exc
+        native_parts.append(session_native)
+        if session_native.has_output():
+            emit_native_log(session_native, context="session create")
+        combined = combine_native_outputs(*native_parts)
+        if create_error is not None:
+            raise _session_error(
+                create_error,
+                model_path,
+                providers,
+                self.device,
+                self.available_providers,
+                package_version=self.package_version,
+                native=combined,
+            ) from create_error
+        actual = [primary]
+        get_providers = getattr(session, "get_providers", None)
+        if callable(get_providers):
+            providers_result, providers_error, providers_native = run_native(get_providers)
+            native_parts.append(providers_native)
+            if providers_native.has_output():
+                emit_native_log(providers_native, context="session create")
+            combined = combine_native_outputs(*native_parts)
+            if providers_error is not None:
+                self._close_legacy_session(session)
+                raise self._legacy_device_error(
+                    "onnxruntime session provider check failed for " + primary,
+                    provider=primary,
+                    actual=[],
+                    raw=providers_error,
+                    native=combined,
+                ) from providers_error
+            provider_names: list[str] = []
+            if isinstance(providers_result, (list, tuple)):
+                provider_names = [str(item) for item in providers_result]
+            actual = provider_names
+            if not actual or actual[0] != primary:
+                self._close_legacy_session(session)
+                raise self._legacy_device_error(
+                    "onnxruntime session used provider "
+                    + (actual[0] if actual else "none")
+                    + " instead of requested "
+                    + primary,
+                    provider=primary,
+                    actual=actual,
+                    raw="requestedProvider=" + primary + " actualProviders=" + repr(actual),
+                    native=combined,
+                )
         inputs = session.get_inputs()
         input_name = inputs[0].name if inputs else None
-        return {"session": session, "inputName": input_name, "inputSize": input_size}
+        return {
+            "session": session,
+            "inputName": input_name,
+            "inputSize": input_size,
+            "provider": actual[0] if actual else primary,
+            "actualProviders": list(actual),
+        }
+
+    def _close_legacy_session(self, session: Any) -> None:
+        close_fn = getattr(session, "close", None)
+        if callable(close_fn):
+            _, _, native = run_native(close_fn)
+            if native.has_output():
+                emit_native_log(native, context="session close")
+
+    def _legacy_device_error(
+        self,
+        message: str,
+        *,
+        provider: str,
+        actual: list[str],
+        raw: Any,
+        native: NativeOutput | None,
+        fix: str | None = None,
+    ) -> VisionError:
+        base = sanitize_native_text(message, 400)
+        reason = raw_reason(native, raw)
+        full = sanitize_native_text(
+            base + (": " + reason if reason and reason not in base else ""), 500
+        )
+        return VisionError(
+            "dnn_device_unavailable",
+            "config",
+            full,
+            fix=fix
+            or "Install/register the selected provider or choose an available provider; no CPU fallback is attempted for explicit GPU requests.",
+            retryable=False,
+            details={
+                "backend": "onnxruntime",
+                "engine": "onnxruntime",
+                "device": self.device,
+                "provider": provider,
+                "requestedProvider": provider,
+                "availableProviders": list(self.available_providers),
+                "actualProviders": [str(item) for item in actual],
+                "actualProvider": str(actual[0]) if actual else None,
+                "packageVersion": self.package_version,
+                "strictLimitations": ["disable_fallback"],
+                "optionKeys": [],
+                "rawReason": reason,
+                "message": full,
+                "nativeDiagnostics": native.as_details()
+                if native is not None and native.has_output()
+                else {"stdout": "", "stderr": "", "bytes": 0, "truncated": False},
+                "docs": PROVIDER_DOCS,
+            },
+        )
 
     def infer(
         self,
@@ -216,7 +377,46 @@ class OnnxRuntimeBackend:
                 retryable=False,
             )
         data = np.ascontiguousarray(blob, dtype=np.float32)
-        return list(handle["session"].run(None, {input_name: data}))
+        result = None
+        run_error: BaseException | None = None
+        with isolate_native_output() as forward_native:
+            try:
+                result = handle["session"].run(None, {input_name: data})
+            except BaseException as exc:  # noqa: BLE001 - native forward failures vary
+                run_error = exc
+        if forward_native.has_output():
+            emit_native_log(forward_native, context="forward")
+        if run_error is not None:
+            provider = str(handle.get("provider") or self._primary or CPU_PROVIDER)
+            if provider != CPU_PROVIDER:
+                raise self._legacy_device_error(
+                    "ONNX Runtime forward failed on provider " + provider,
+                    provider=provider,
+                    actual=list(handle.get("actualProviders") or [provider]),
+                    raw=run_error,
+                    native=forward_native,
+                    fix="Inspect CUDA/cuDNN and provider options; no CPU forward was attempted for this GPU failure.",
+                ) from run_error
+            message = sanitize_native_text(
+                str(run_error).splitlines()[0] if str(run_error) else run_error.__class__.__name__,
+                400,
+            )
+            raise VisionError(
+                "vision_worker_failed",
+                "vision",
+                "ONNX Runtime forward failed: " + message,
+                retryable=False,
+                details={
+                    "backend": "onnxruntime",
+                    "provider": provider,
+                    "rawReason": raw_reason(forward_native, run_error),
+                    "nativeDiagnostics": forward_native.as_details(),
+                    "exceptionType": run_error.__class__.__name__,
+                },
+            ) from run_error
+        if result is None:
+            return []
+        return list(result)
 
     def close(self, loaded: LoadedModel | None = None) -> None:
         if self._named_runner is not None:
@@ -229,9 +429,25 @@ def _session_error(
     providers: list[str],
     device: str,
     available: tuple[str, ...],
+    *,
+    package_version: str = "unknown",
+    native: NativeOutput | None = None,
 ) -> VisionError:
     """Attribute an InferenceSession failure to the model file or to the device."""
-    message = str(exc).splitlines()[0][:300] if str(exc) else exc.__class__.__name__
+    message = sanitize_native_text(
+        str(exc).splitlines()[0] if str(exc) else exc.__class__.__name__,
+        400,
+    )
+    raw = raw_reason(native, exc)
+    combined_message = sanitize_native_text(
+        message + (": " + raw if raw and raw not in message else ""), 500
+    )
+    diagnostics = native.as_details() if native is not None and native.has_output() else {
+        "stdout": "",
+        "stderr": "",
+        "bytes": 0,
+        "truncated": False,
+    }
     missing = not isinstance(model_path, str) or not model_path or not os.path.isfile(model_path)
     if missing:
         return VisionError(
@@ -240,21 +456,36 @@ def _session_error(
             "onnxruntime cannot load the model file: " + str(model_path),
             fix="Check models.yml and place the .onnx under vision/models/.",
             retryable=False,
-            details={"modelPath": str(model_path), "exceptionType": exc.__class__.__name__},
+            details={
+                "modelPath": str(model_path),
+                "exceptionType": exc.__class__.__name__,
+                "rawReason": raw,
+                "nativeDiagnostics": diagnostics,
+            },
         )
     if device in ("gpu", "auto"):
+        requested = providers[0] if providers else None
         return VisionError(
             "dnn_device_unavailable",
             "config",
-            "onnxruntime InferenceSession failed with device=" + device + ": " + message,
+            "onnxruntime InferenceSession failed with device=" + device + ": " + combined_message,
             fix="Install a matching onnxruntime GPU build/driver, or set vision.dnn.device=cpu.",
             retryable=False,
             details={
                 "backend": "onnxruntime",
+                "engine": "onnxruntime",
                 "device": device,
-                "provider": providers[0] if providers else None,
+                "provider": requested,
+                "requestedProvider": requested,
                 "availableProviders": list(available),
-                "message": message,
+                "actualProviders": [],
+                "actualProvider": None,
+                "packageVersion": package_version,
+                "strictLimitations": ["disable_fallback"],
+                "optionKeys": [],
+                "rawReason": raw,
+                "message": combined_message,
+                "nativeDiagnostics": diagnostics,
                 "exceptionType": exc.__class__.__name__,
                 "docs": PROVIDER_DOCS,
             },
@@ -269,7 +500,12 @@ def _session_error(
             "backend": "onnxruntime",
             "device": device,
             "modelPath": model_path,
+            "provider": providers[0] if providers else None,
+            "availableProviders": list(available),
+            "packageVersion": package_version,
             "message": message,
+            "rawReason": raw,
+            "nativeDiagnostics": diagnostics,
             "exceptionType": exc.__class__.__name__,
             "docs": PROVIDER_DOCS,
         },

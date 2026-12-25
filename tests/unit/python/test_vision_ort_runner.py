@@ -413,9 +413,9 @@ def test_explicit_gpu_failure_and_silent_provider_fallback_fail_explicitly(tmp_p
     error = raised.value
     assert error.code == "dnn_device_unavailable"
     assert error.details["provider"] == "CustomExecutionProvider"
-    assert error.details["actualProviders"] == [CPU]
-    assert len(fake_actual.session_calls) == 1
-    assert fake_actual.session_calls[0]["providers"] == ["CustomExecutionProvider"]
+    assert error.details["availableProviders"] == [CUDA, CPU]
+    assert error.details["actualProviders"] == []
+    assert len(fake_actual.session_calls) == 0
 
     fake_old = FakeOrtFactory([CPU], strict_slots=True)
     runner3 = OnnxRuntimeRunner("cpu", ort=fake_old.module())
