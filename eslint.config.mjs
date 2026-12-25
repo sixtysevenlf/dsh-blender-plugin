@@ -323,6 +323,9 @@ export default defineConfig([
         ...[
           'Identifier[name=/^DSH_BLENDER_MODELING_ROLLOUT/]',
           'Literal[value=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          'TemplateElement[value.raw=/^DSH_BLENDER_MODELING_ROLLOUT/]',
+          ':matches(IfStatement, ConditionalExpression, WhileStatement, DoWhileStatement) > CallExpression.test[callee.property.name=/^(preset|catalog|router|preload|softNorms)$/]',
+          'CallExpression[callee.property.name=/^(preset|catalog|router|preload|softNorms)$/] > ArrowFunctionExpression > Literal[raw=/^(true|false)$/]',
           'Identifier[name=/^(ModelingRollout|modelingMatrix)$/]',
           'ImportDeclaration[source.value=/rollout(\\.js)?$/] ImportNamespaceSpecifier',
           'ExportAllDeclaration[source.value=/rollout(\\.js)?$/]',
