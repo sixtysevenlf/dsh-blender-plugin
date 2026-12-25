@@ -6,7 +6,27 @@ import { pkgPath } from '../../../helpers/pkg'
 import type { HostContext } from '../../../../src/host/context.js'
 import { modelingSelectors } from '../../../../src/modeling/rollout.js'
 import { loadCatalog } from '../../../../src/modeling/guidance/catalog.js'
-import { registerModelingKnowledge } from '../../../../src/modeling/guidance/native-catalog.js'
+import {
+  registerModelingKnowledge,
+  projectEntry,
+} from '../../../../src/modeling/guidance/native-catalog.js'
+
+it('projects optional guidance only into the selected native entry, with balanced markers', () => {
+  const entry = 'Before\n<!-- guidance:start -->\nOptional\n<!-- guidance:end -->\nAfter'
+  const policy = (enable: string[]) =>
+    modelingSelectors('web', {
+      DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({ web: { version: '0.4.0-alpha.1', enable } }),
+    })
+  expect(projectEntry(entry, policy([]))).toBe('Before\nAfter')
+  expect(projectEntry(entry, policy(['2.9']))).toBe('Before\nOptional\nAfter')
+  for (const invalid of [
+    '<!-- guidance:start -->\nleak',
+    '<!-- guidance:end -->',
+    entry.replace('Optional', '<!-- guidance:start -->'),
+  ]) {
+    expect(projectEntry(invalid, policy([]))).toBeNull()
+  }
+})
 
 const dir = pkgPath('skills', 'blender-modeling')
 const version = '0.4.0-alpha.1'
