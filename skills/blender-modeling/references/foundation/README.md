@@ -4,7 +4,7 @@
 
 ## 基础知识 · 先解释看见的现象
 
-- [硬表面与着色](hard-surface-and-shading.md) · 区分轮廓折线、几何转折与反射异常。
+- [硬表面与着色](hard-surface-and-shading.md) · 用同一圆弧的三组采样区分轮廓折线、几何转折与反射异常。
 - [有机、软表面与程序化结构](organic-soft-procedural.md) · 从形态、受力和可变参数选择表达方式。
 - [投影与尺度](projection-and-scale.md) · 确定一张图可以约束什么，以及误差如何随深度改变。
 
