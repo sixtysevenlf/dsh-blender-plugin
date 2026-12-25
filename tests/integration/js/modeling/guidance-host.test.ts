@@ -1,0 +1,81 @@
+import { mkdtempSync, mkdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createFakeContext } from '../../../helpers/fake-context'
+import { pkgPath } from '../../../helpers/pkg'
+import { apply } from '../../../../src/index.js'
+
+const root = pkgPath('temp', 'test-artifacts', 'modeling-host')
+afterEach(() => vi.unstubAllEnvs())
+
+it.each(['web', 'desktop'])(
+  'runs the real composition root on %s with preloading opted out and unavailable',
+  async (target) => {
+    mkdirSync(root, { recursive: true })
+    for (const optIn of [false, true]) {
+      const home = mkdtempSync(path.join(root, 'profile-'))
+      vi.stubEnv('DSH_BLENDER_HOME', home)
+      vi.stubEnv('DSH_BLENDER_SHARED_HOME', path.join(home, 'shared'))
+      vi.stubEnv('DSH_BLENDER_WORKDIR', path.join(home, 'work'))
+      vi.stubEnv(
+        'DSH_BLENDER_MODELING_ROLLOUT',
+        JSON.stringify({
+          [target]: {
+            version: '0.4.0-alpha.1',
+            enable: optIn ? ['2.1', '2.2', '2.3', '2.8'] : ['2.1', '2.2', '2.3'],
+          },
+        }),
+      )
+      const fake = createFakeContext()
+      const providers: any[] = []
+      const definitions: any[] = []
+      const scopes: string[] = []
+      Object.assign(fake.ctx, {
+        profileContext: { name: target },
+        inject(keys: string[], attach: (scope: unknown) => void) {
+          scopes.push(...keys)
+          if (keys.includes('skills'))
+            attach({
+              skills: { registerProvider: (factory: () => unknown) => providers.push(factory()) },
+            })
+          if (keys.includes('agentPresets'))
+            attach({
+              effect: fake.ctx.effect,
+              agentPresets: {
+                register: async (p: unknown) => {
+                  definitions.push(p)
+                  return async () => {}
+                },
+              },
+            })
+        },
+      })
+      try {
+        apply(fake.ctx, { autoStart: false, tui: false, port: 19842 })
+        expect(fake.tools).toHaveLength(6)
+        expect(definitions.map((d) => d.id)).toEqual(['blender-modeling'])
+        expect(providers).toHaveLength(1)
+        const [candidate] = await providers[0].list()
+        const entry = await providers[0].get(candidate, {})
+        expect(entry.content).toContain('眼前要解决什么')
+        expect(
+          readFileSync(
+            path.join(entry.resourceBase.path, 'references/foundation/projection-and-scale.md'),
+            'utf8',
+          ),
+        ).toContain('一把尺能量到哪里')
+        expect(scopes).not.toContain('systemPrompt')
+        const status = fake.logs.filter((s) => s.includes('modeling.preload'))
+        expect(status).toEqual(
+          optIn
+            ? [
+                `modeling.preload target=${target} capability=unavailable reason=unverified_host_hook`,
+              ]
+            : [],
+        )
+      } finally {
+        fake.dispose()
+      }
+    }
+  },
+)
