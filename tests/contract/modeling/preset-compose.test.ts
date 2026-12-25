@@ -23,22 +23,42 @@ it('ships a Cordis bundle, runtime declaration and the Skill as one package', ()
   expect(manifest.exports['./modeling-preset'].default).toBe('./lib/modeling/guidance/preset.js')
 })
 
-// DSH Web 0.4.0-alpha.1 on Windows, isolated package, 2026-12-25. No model request.
+// DSH Web 0.4.0-alpha.1 on Windows, isolated package, 2026-12-26. No model request.
 // First assembled tool step, DeepSeek-V4-Flash tokenizer 60d8d70770c6776ff598c94bb586a859a38244f1.
 // Count prefix/suffix with deepseek-v4-flash, native guidance, SDK preamble + 11 active
 // preset tools (no web provider), and compact run_code schema. Exclude six global bindings.
-// This pins a measured profile, not a Desktop, live provider or future host guarantee.
-it('requires remeasurement on Windows preset definition drift', () => {
-  const row = modelingPreset(modelingSelectors('web', {}), 'win32')
-  expect(createHash('sha256').update(JSON.stringify(row)).digest('hex')).toBe(
-    '6adf48bdd9c2eaa54d3108e5110338aa7a82f6a4231e0ba60b19fb4abbebad6a',
-  )
-  const measured = { persona: 234, guidance: 293, sdk: 2887, schema: 919 }
-  const total = Object.values(measured).reduce((sum, value) => sum + value, 0)
-  expect(measured.persona).toBeLessThanOrEqual(16_000)
-  expect(total).toBeLessThanOrEqual(20_000)
-  console.log('[modeling] Web 0.4.0-alpha.1', { ...measured, total, withinTarget: total <= 16_000 })
-})
+// Pin the measured definition, not a Desktop, live provider or future host guarantee.
+it.each([
+  {
+    soft: false,
+    persona: 272,
+    digest: 'eb35a740483a76204512e28672c1eb769203689aa1bfcdaa4d7b83b3bfda3672',
+  },
+  {
+    soft: true,
+    persona: 349,
+    digest: '2f2eef233b487cb49792cf960ba6e181d5f10efb327a07794538e193ae0e0c6c',
+  },
+])(
+  'requires remeasurement on Windows preset definition drift (soft=$soft)',
+  ({ soft, persona, digest }) => {
+    const enable = ['2.1', '2.2', '2.3', '2.8', ...(soft ? ['2.9'] : [])]
+    const policy = modelingSelectors('web', {
+      DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({ web: { version: '0.4.0-alpha.1', enable } }),
+    })
+    const row = modelingPreset(policy, 'win32')
+    expect(createHash('sha256').update(JSON.stringify(row)).digest('hex')).toBe(digest)
+    const measured = { persona, guidance: 293, sdk: 2887, schema: 919 }
+    const total = Object.values(measured).reduce((sum, value) => sum + value, 0)
+    expect(measured.persona).toBeLessThanOrEqual(16_000)
+    expect(total).toBeLessThanOrEqual(20_000)
+    console.log('[modeling] Web 0.4.0-alpha.1', {
+      ...measured,
+      total,
+      withinTarget: total <= 16_000,
+    })
+  },
+)
 
 it.each(['web', 'desktop'])(
   'composes the public modeling declaration on %s 0.4.0-alpha.1',
