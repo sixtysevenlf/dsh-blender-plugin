@@ -83,3 +83,42 @@ it.each(['win32', 'linux'] as const)(
     expect(row.plugins.find((p) => p.id === 'tool-skill')?.name).toBe('@deepseek-ai/dsh-tool-skill')
   },
 )
+
+it('does not prescribe the long compatibility handbook when only the preset is enabled', () => {
+  const row = modelingPreset(selection('web'))
+  const prompt = row.plugins.find((p) => p.id === 'persona')?.config as { suffix: string }
+  expect(prompt.suffix).not.toContain('load blender-modeling first')
+  expect(prompt.suffix).toContain('legacy handbook')
+  expect(prompt.suffix).toContain('short router')
+})
+
+it.each([false, true])(
+  'leaves no active preset if effect registration fails (ran installer: %s)',
+  async (run) => {
+    let active = 0
+    const warn = vi.fn()
+    const mount = vi.fn(async (_keys: string[], fn: (scope: unknown) => unknown) => {
+      await fn({
+        agentPresets: {
+          register: async () => {
+            active++
+            return async () => {
+              active--
+            }
+          },
+        },
+        effect: (installer: () => unknown) => {
+          if (run) installer()
+          throw Error('INACTIVE_EFFECT')
+        },
+      })
+    })
+    registerModelingPreset(
+      { inject: mount, logger: { warn } } as unknown as HostContext,
+      selection('web'),
+    )
+    await Promise.all(mount.mock.results.map((r) => r.value))
+    expect(active).toBe(0)
+    expect(warn).toHaveBeenCalled()
+  },
+)
