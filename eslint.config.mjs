@@ -195,6 +195,7 @@ export default defineConfig([
                       'contracts',
                       'headless',
                       'host',
+                      'modeling',
                       'supervisor',
                       'tools',
                       'tui',

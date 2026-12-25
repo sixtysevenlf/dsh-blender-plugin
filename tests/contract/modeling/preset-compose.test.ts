@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { pkgPath } from '../../helpers/pkg'
@@ -22,6 +23,23 @@ it('ships a Cordis bundle, runtime declaration and the Skill as one package', ()
   expect(manifest.exports['./modeling-preset'].default).toBe('./lib/modeling/guidance/preset.js')
 })
 
+// DSH Web 0.4.0-alpha.1 on Windows, isolated package, 2026-12-25. No model request.
+// First assembled tool step, DeepSeek-V4-Flash tokenizer 60d8d70770c6776ff598c94bb586a859a38244f1.
+// Count prefix/suffix with deepseek-v4-flash, native guidance, SDK preamble + 11 active
+// preset tools (no web provider), and compact run_code schema. Exclude six global bindings.
+// This pins a measured profile, not a Desktop, live provider or future host guarantee.
+it('requires remeasurement on Windows preset definition drift', () => {
+  const row = modelingPreset(modelingSelectors('web', {}), 'win32')
+  expect(createHash('sha256').update(JSON.stringify(row)).digest('hex')).toBe(
+    '6adf48bdd9c2eaa54d3108e5110338aa7a82f6a4231e0ba60b19fb4abbebad6a',
+  )
+  const measured = { persona: 234, guidance: 293, sdk: 2887, schema: 919 }
+  const total = Object.values(measured).reduce((sum, value) => sum + value, 0)
+  expect(measured.persona).toBeLessThanOrEqual(16_000)
+  expect(total).toBeLessThanOrEqual(20_000)
+  console.log('[modeling] Web 0.4.0-alpha.1', { ...measured, total, withinTarget: total <= 16_000 })
+})
+
 it.each(['web', 'desktop'])(
   'composes the public modeling declaration on %s 0.4.0-alpha.1',
   (target) => {
@@ -41,7 +59,7 @@ it.each(['web', 'desktop'])(
     expect(text).toContain('blender-modeling')
     for (const id of [...required, 'run_code', 'skill']) expect(text).toContain(id)
     expect(text).not.toMatch(/GeometryNode[A-Z]|ShaderNode[A-Z]|\|\s*op\s*\||## 附录/)
-    const ascii = text.replace(/[^\x00-\x7f]/gu, '').length
+    const ascii = Array.from(text).filter((char) => char.charCodeAt(0) < 128).length
     const guard = Array.from(text).length - ascii + Math.ceil(ascii / 3)
     console.log(`[modeling] ${target} persona offline estimate ${guard}`)
     expect(guard).toBeLessThanOrEqual(16000)

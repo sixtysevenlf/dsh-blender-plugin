@@ -166,6 +166,10 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./modeling-preset": {
+      "types": "./lib/types/modeling/guidance/preset.d.ts",
+      "default": "./lib/modeling/guidance/preset.js"
+    },
     "./package.json": "./package.json"
   },
   "imports": {
