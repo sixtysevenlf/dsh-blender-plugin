@@ -63,11 +63,13 @@ export function readBundledSkill(): BundledSkill | null {
   }
 }
 
-export function createBundledSkillProvider(): BundledSkillProvider | null {
-  const skill = readBundledSkill()
+export function createBundledSkillProvider(
+  skill: BundledSkill | null = readBundledSkill(),
+  directory = BUNDLED_SKILL_DIR,
+  skillFile = path.join(directory, 'SKILL.md'),
+): BundledSkillProvider | null {
   if (!skill) return null
-  const skillFile = path.join(BUNDLED_SKILL_DIR, 'SKILL.md')
-  const resourceBase = { kind: 'directory', path: BUNDLED_SKILL_DIR.split(path.sep).join('/') }
+  const resourceBase = { kind: 'directory', path: directory.split(path.sep).join('/') }
   const candidate = {
     name: skill.name,
     description: skill.description,
@@ -111,15 +113,14 @@ function warn(ctx: HostContext, message: string): void {
  * 用 ctx.inject(['skills'], cb) 延迟到服务可用时再注册：宿主若没有 skill 服务，
  * 这个子 fiber 一直待命即可，**不会**让插件本身起不来。
  */
-export function registerBundledSkill(ctx: HostContext): void {
-  const provider = createBundledSkillProvider()
+export function registerBundledSkill(
+  ctx: HostContext,
+  provider: BundledSkillProvider | null = createBundledSkillProvider(),
+): void {
   if (provider === null) {
     if (!bundledSkillWarned) {
       bundledSkillWarned = true
-      warn(
-        ctx,
-        'bundled skill 未注册：skills/blender-modeling/SKILL.md 缺失或 frontmatter 不合法（不影响工具面）',
-      )
+      warn(ctx, 'bundled skill 未注册，所选入口缺失或 frontmatter 不合法（不影响工具面）')
     }
     return
   }

@@ -7,6 +7,7 @@
 import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors } from './modeling/rollout.js'
 import { registerModelingPreset } from './modeling/guidance/preset.js'
+import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
 import path from 'node:path'
 import { z, schemaResolve } from './contracts/tool.js'
 import { losslessSanitize } from './contracts/lossless.js'
@@ -188,7 +189,7 @@ export function apply(ctx: HostContext, config: Config): void {
   // v2.2.0：随包 skill 自动注册（可选能力；失败不影响工具面）。
   // 放在 degraded 分支之前 —— 即使 schemastery 解析失败、工具降级，技能内容也仍然可用。
   const modeling = modelingSelectors(ctx.profileContext?.name)
-  registerBundledSkill(ctx)
+  registerModelingKnowledge(ctx, modeling)
   registerModelingPreset(ctx, modeling)
   // 3.2：即使 schemastery 不可用也要把用户设置交给网关子进程。
   applyPluginSettings(config)
