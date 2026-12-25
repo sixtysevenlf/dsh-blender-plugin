@@ -262,3 +262,21 @@ backend/device 配置错误、provider 或 plugin 不可用、真实 session 创
 - **WHEN** 建模重构按自己的规则下线被替代的旧建模入口
 - **THEN** 该规则不删除、改名或禁用 `vision_detect`；若将来 DNN 自己确需改变其兼容承诺，须单独给出迁移决定，不由本 change 或并行 change 顺带执行
 
+
+## ADDED Requirements
+
+### Requirement: GPU native libraries load read-only
+
+托管或自备 ORT 使用 CUDA 等由 pip 安装的原生运行库时，worker 必须（SHALL）在创建 session 前于当前解释器内只读预加载该环境已有库，使默认不在进程搜索路径的 CUDA/cuDNN DLL 对 ORT 可见；不得修改 venv、系统 PATH 或安装驱动/系统库。provider 列表与预加载成功均不等于 GPU 执行，成功必须有实际首选加速 provider 与真实前向证据。
+
+#### Scenario: Pip-installed NVIDIA libraries load read-only on the real GPU path
+- **WHEN** 托管或自备隔离 venv 安装了 CUDA 版 ORT 及 pip 分发的 CUDA/cuDNN 库，库文件位于该环境 `site-packages` 下且默认不在进程 DLL 搜索路径
+- **THEN** worker 在创建 session 前只读预加载该解释器环境内已有库，不修改 venv 或系统 PATH；显式 GPU 成功时实际 session 首选 provider 为请求的加速 provider，真实模型回执 provider 非空；库无法加载或实际 session 首选 CPU 时返回带原始原因的 `dnn_device_unavailable`，不得用 CPU 前向结果充当 GPU 成功
+
+### Requirement: Native runtime diagnostics never corrupt worker protocol
+
+worker 的 JSON-lines stdout 必须（SHALL）只包含合法协议帧。ORT/CUDA/cuDNN 等原生依赖在 import 后的探测、预加载、session 构造、前向或关闭期间写到原生 stdout/stderr 的警告、EP Error、options 解析或回退诊断，必须与协议流隔离、有界收集并脱敏到日志或结构化错误；显式 GPU 失败必须返回含请求/实际/可用 provider 与原始原因摘要的 `dnn_device_unavailable`，不得在 CPU session 上执行推理或仅因原生输出返回 `vision_protocol_error`；仅 `device=auto` 可按既有规则以 CPU 完成并报告 reason。
+
+#### Scenario: Native runtime diagnostics cannot corrupt worker protocol or hide the cause
+- **WHEN** ORT/CUDA/cuDNN 在探测、库预加载、session 构造或前向期间向原生 stdout/stderr 输出警告、`EP Error`、provider 不匹配、options 解析失败或回退提示（包括未知 provider、错误 options 或缺失原生 DLL）
+- **THEN** worker 的 JSON-lines stdout 仍只包含合法协议帧，请求收到结构化 `dnn_device_unavailable`，details 至少含请求 provider、实际可用/实际选中的 provider、脱敏后的 ORT 原始失败原因摘要及修复；原生诊断仅进入有界日志/stderr，不因第三方输出而报 `vision_protocol_error`，且不在回落到 CPU 的 session 上执行模型前向

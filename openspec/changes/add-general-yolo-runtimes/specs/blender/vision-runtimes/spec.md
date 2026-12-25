@@ -157,3 +157,11 @@ OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级�
 #### Scenario: Installed versions can be audited without secrets
 - **WHEN** 安装/验证完成或失败
 - **THEN** 状态与脱敏日志列出实际已安装版本（含目标 ORT、OpenCV 5.1.0.95、NumPy）和与计划的偏差，不记录认证令牌或完整环境变量；失败目标不伪造 lock/freeze，发布前许可/通知人工复核项保持可追溯
+
+### Requirement: Verified CUDA remains executable by the production worker
+
+托管 CUDA 目标的验证与生产 worker 必须（SHALL）采用同等原生库加载契约：对同一隔离 venv，smoke 能加载的已安装 CUDA/cuDNN 库在生产 worker 中也必须无需用户激活 shell、改系统 PATH 或额外手工设置即可加载。仅 smoke 单独预加载成功不能发布会被真实推理回落 CPU 的 `ready/verified` 指针。
+
+#### Scenario: Verified CUDA remains loadable by the production worker
+- **WHEN** Windows x64 或 Linux x86_64 的 CUDA 目标 venv 安装了 pip 分发的 CUDA/cuDNN 库，安装 smoke 成功并准备发布 ready/verified
+- **THEN** 生产 worker 用同一目标解释器加载其已安装库并以实际 `CUDAExecutionProvider` 为首选 provider 建立 session 运行真实模型；smoke 与 worker 的加载策略一致，仅有 smoke 的独立预加载成功不算该环境已可被生产路径使用
