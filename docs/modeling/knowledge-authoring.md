@@ -1,6 +1,6 @@
 # 建模知识的编写和试读
 
-内容范围见[工作流设计](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)、[知识规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-guidance/spec.md)和[评估规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-evaluation/spec.md)。本分支供知识审阅，不改变宿主、预设、运行时、算子或版本声明。原始版本、实验脚本和取舍记录见[历史材料索引](legacy-skill-archive.md)。
+内容范围见[工作流设计](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)、[知识规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-guidance/spec.md)和[评估规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-evaluation/spec.md)。本分支的知识正文供开发者审阅，Host 的选择逻辑按[分片策略](rollout-and-rollback.md)接入。原始版本、实验脚本和取舍记录见[历史材料索引](legacy-skill-archive.md)。
 
 ## 从问题出发
 
@@ -24,6 +24,12 @@
 
 ## 集成边界
 
-当前个人分支直接提供可试读的内容。接入共享版本前由宿主开发线统一实现目录、入口和提示的启用策略。关闭时继续原有发现及加载行为，开启后分别在 DSH Web 和 Desktop 核对模型实际发现、读取入口与子文档，记录安装来源和版本。可选预载仅限显式标签对应的基础知识，去重、限量，失败时仍允许主动读取；方法和配方不自动注入。不得将单端结果扩展到另一端。
+在原生插件内，2.2 负责索引，2.3 负责切换入口。两者同时启用时才能从新入口发现分册。只启用索引时仍使用原资源根。2.4 至 2.7 的基础、方法与配方只放在 `references` 下，不独立注册。可选预载仅限与显式标签匹配的基础知识。方法和配方由 Agent 按需读。直接把知识包复制进全局 Skill 目录会绕开插件选择器，不能用这种方式验收产品接入。
 
-This branch contains reviewable guidance only. Static checks cover resource integrity and fixture routes. Developer acceptance and native reads on both hosts are separate steps.
+在 0.4.0-alpha.1 的隔离 Web 进程中，用同一份测试包比较全关、只开索引、启用预设加索引和路由三种组合。前两组原生注册表读回旧入口，第三组读回短路由，每次仅有一个同名候选。该结果来自服务查询，未观察到此包在登录后的 Web 或独立 Desktop 中由模型实际读完入口和分册。验收时逐端记录版本、安装包摘要、模型可见工具、原生读取事件及可复查摘录。
+
+### 内容确认记录
+
+2.3 至 2.7 和 2.9 的正文均为待审。开发者明确认可某一项后，记录任务号、对应提交、审阅人、日期、授权原文所指范围和未覆盖项，再按授权勾选。仅通过 Gate、结构检查或编码 Agent 的试读不能改变内容状态。
+
+The native registry exposes one Skill. The catalog and router opt in separately. Only an explicit developer decision accepts content. Real model reads on Web and Desktop require separate evidence.
