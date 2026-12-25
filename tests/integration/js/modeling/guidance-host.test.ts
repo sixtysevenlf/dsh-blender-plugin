@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeContext } from '../../../helpers/fake-context'
 import { pkgPath } from '../../../helpers/pkg'
 import { apply } from '../../../../src/index.js'
+import { guidanceFor } from '../../../../src/modeling/guidance/host-adapter.js'
 
 const root = pkgPath('temp', 'test-artifacts', 'modeling-host')
 afterEach(() => vi.unstubAllEnvs())
@@ -64,6 +65,17 @@ it.each(['web', 'desktop'])(
             'utf8',
           ),
         ).toContain('一把尺能量到哪里')
+        const service = guidanceFor(fake.ctx)
+        if (optIn) {
+          expect(service?.query(['mixed'])).toEqual([
+            'hard-surface-and-shading',
+            'organic-soft-procedural',
+          ])
+          expect(await service?.preload({ session: {}, tags: ['mixed'] })).toMatchObject({
+            status: 'unavailable',
+            loaded: [],
+          })
+        } else expect(service).toBeUndefined()
         expect(scopes).not.toContain('systemPrompt')
         const status = fake.logs.filter((s) => s.includes('modeling.preload'))
         expect(status).toEqual(
@@ -76,6 +88,7 @@ it.each(['web', 'desktop'])(
       } finally {
         fake.dispose()
       }
+      expect(guidanceFor(fake.ctx)).toBeUndefined()
     }
   },
 )
