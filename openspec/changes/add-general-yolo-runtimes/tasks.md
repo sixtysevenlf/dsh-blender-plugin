@@ -4,6 +4,8 @@
 
 > **2026-12-25 修订（OpenCV 5.1.0.95 收口）：** 托管 ORT venv 必须自包含 `opencv-python-headless==5.1.0.95`、锁定 NumPy 与目标 ORT；默认基础 OpenCV venv/lock/证据仍是 `opencv-python-headless==5.0.0.93`，两条路径分开。受影响的已完成项已重新打开：**5.1、5.2、5.3、5.4、5.5、5.6、5.9、5.10、5.13**；5.7、5.8 本未完成、已同步改写；新增真实兼容性验收 **5.14**（总任务数 88→89，编号不复用）。5.11–5.12 的通用生命周期实现不需重写，但须随新 lock/plan/实际版本字段重跑定向回归；6.1–6.8 不重新打开，仅 6.9 文档最终接线随新描述调整。已勾选但引用旧假设的测试须按新 `Scope/Verify` 重做并实证后再勾选。
 
+> **2026-12-25 修订（CUDA 实测缺陷，回退已完成任务）：** 7.4 在本机 Windows x64 + NVIDIA GeForce RTX 3070 Laptop GPU（驱动 621.40 / CUDA UMD 13.5）的现有自备 ORT GPU venv 上实测发现产品质量缺陷：① 生产 worker 只用 `import onnxruntime`，没有调用 ORT 公开的库预加载；pip 安装在 venv 内的 `cublasLt64_13.dll` 等不在进程搜索路径，ORT 实际回落到 `CPUExecutionProvider`，而安装 smoke 单独调用了 `preload_dlls()`，两条验证路径不一致；② ORT 1.30.0 Python 的 `SessionOptions` 不暴露 `disable_fallback`，未知 provider／错误 options 触发 ORT 原生 stdout 写出 `EP Error ... Falling back to CPU`，污染 worker 的 JSON-lines stdout，父进程报 `vision_protocol_error` 而拿不到带原始原因的结构化 `dnn_device_unavailable`。本修订只重开修复与重验所需的已完成项：**2.9、2.10、2.14、5.13、5.14、7.1**（总任务数仍为 89，编号不复用）；7.3–7.9 本未完成，保持未勾并更新阻塞关系。2.10 修复后先重跑 2.9 的真实 ORT 回归与 5.14 的 CPU 产品路径兼容性，再按 7.4/7.3 分别做真实自备 CUDA 与托管 CUDA 验收；只有新 Scope/Verify 在最终树实证通过后才可重新勾选，旧 smoke、fake、CPU 证据或本次失败原始输出均不得代签。
+
 ## 执行顺序、依赖门与并行分工（非复选框）
 
 > 本节约束排程，不改变任何任务的 Scope/Out/Verify，也不减少每个行为的 [RED]→实现顺序。编号用于定位；下表才是可并行执行的依据。两个任务可同时开始须同时满足：所有前置已完成并合入主干；Scope 的文件互不相交；不读取对方尚未交付的输出；测试 fixture 不共享写状态。
@@ -256,15 +258,19 @@
   - **Out:** 不保留第二套静态 GPU 白名单，不把 Azure/未知名称擅自分成 GPU，不在托管/自备环境外 import 或安装包；不在此实现托管安装。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_provider_discovery.py tests/unit/python/test_vision_worker_inference.py -q` 全绿；记录真实 ORT 包版本且不把 advertised 写 verified。
 
-- [x] 2.9 [RED] 写 ORT runner 命名 I/O、provider options、strict 失败、缓存释放测试
+- [ ] 2.9 [RED] 写 ORT runner 命名 I/O、provider options、strict 失败、缓存释放测试
   - **Scope:** 新增 `tests/unit/python/test_vision_ort_runner.py`（只写测试）
   - **Out:** 不改生产 ORT runner，不要求真实 GPU session；fake 不替代后续真机验收。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_runner.py -q` 因 runner 缺失而失败；fake session 覆盖命名多输入/输出、float32 基线与未验证 dtype 拒绝、options 透传、显式 GPU 无法严格注册即失败、auto 仅明确允许时回落带 reason、关闭/缓存释放。
+  - **重开 Scope（2026-12-25 CUDA 实测缺陷：原生库加载与错误通道）：** 保留既有 fake 用例，修改 `tests/unit/python/test_vision_ort_runner.py` 并新增 `tests/unit/python/test_vision_ort_runtime_failures.py`（只写测试，不改生产）。至少覆盖：① fake `ort` 提供可调用的 `preload_dlls` 并模拟 venv 内 pip CUDA/cuDNN 目录布局，Windows/Linux 显式 CUDA 路径必须在首次 `InferenceSession` 前调用公开预加载（spy 断言调用及先后次序，只允许加载当前解释器环境已有库）；当前生产未调用必须红。② fake `InferenceSession` 用 `os.write(1, ...)` 直接写 ORT 原生 `EP Error`/`Falling back to CPU` 文本，然后返回 CPU session 或抛错；经真实 worker JSON-lines 协议边界断言父进程只收到合法 JSON、不出现 `vision_protocol_error`，原生文本只允许进入有界日志/脱敏后的结构化错误，当前实现必须红。③ 显式请求名不在真实报告列表、或显式 CUDA options 非法时，返回结构化 `dnn_device_unavailable`，含请求/可用/实际 provider、脱敏原始原因（缺原生 DLL 或 provider option 解析失败）且不执行任何 CPU 前向；`auto` 的既有带 reason CPU 回退与 CPU/默认 OpenCV 不 import/不 preload ORT 不回归。
+  - **重开 Verify：** 先在当前生产代码上记录新增用例的预期 RED（行为缺失或协议污染，不是语法/fixture 错误）；2.10 修复后 `tests/unit/python/test_vision_ort_runner.py`、`tests/unit/python/test_vision_ort_runtime_failures.py`、`tests/unit/python/test_vision_ort_plugin_profile.py`、`tests/unit/python/test_vision_provider_discovery.py` 与 `tests/unit/python/test_vision_worker_inference.py` 全绿。fake/unit 通过不替代 7.4 的真实 RTX 3070/CUDA forward 与失败分支；真实 ORT 回归可只读指向现有自备 venv 或 `temp/test-artifacts/` 隔离环境。
 
-- [x] 2.10 实现独立 ORT runner：命名 I/O、dtype/shape/strict/options 与懒加载
+- [ ] 2.10 实现独立 ORT runner：命名 I/O、dtype/shape/strict/options 与懒加载
   - **Scope:** 新增 `runtime/vision/worker/inference/ort_session.py`；修改 `runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/inference/base.py`
   - **Out:** 不内嵌原生库、不创建安装环境、不宽泛宣称 FP16/所有 EP，不以 CPU 或 provider 列表冒充 GPU 执行成功。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_ort_runner.py tests/unit/python/test_vision_provider_discovery.py tests/unit/python/test_vision_worker_inference.py -q` 全绿；默认 OpenCV 路径不 import ORT，ORT 成功 receipt 使用实际非空 provider、`engine=onnxruntime`、`target=null`。
+  - **重开 Scope（修 2.9 的 CUDA 实测缺陷）：** 修改 `runtime/vision/worker/inference/onnxruntime.py`、`runtime/vision/worker/inference/ort_session.py`，必要时仅同步修改 `runtime/vision/worker/inference/providers.py` 与本缺陷直接相关的 runner 辅助代码；不改托管安装器、不把 ORT 加进默认 OpenCV 路径。要求：① 对显式 CUDA／实际选择加速 provider 的 ORT 路径，在创建首个 session 前仅对当前解释器环境已安装的原生库做只读可见性准备（有公开 `preload_dlls` 时按该 API 调用，兼容 Windows pip `nvidia/cu13/bin/x86_64`、`nvidia/cudnn/bin` 等布局；加载失败不安装、不改 venv/PATH/驱动）。② 显式请求的 built-in provider 不在真实报告列表时在调用 ORT 前确定性拒绝为 `dnn_device_unavailable`，保留原始可用列表；不得靠 ORT 内部重试 CPU 后再判。③ 无论 ORT Python 是否支持 `disable_fallback`，其调用期间写到原生 stdout/stderr 的警告、`EP Error`、回退或 options 解析文本都必须与协议 stdout 隔离：stdout 只有合法 worker 帧，原生日志有界收集、脱敏并可写入日志/结构化错误；这适用于 import 后的探测、预加载、session 构造、前向与关闭，不能仅靠 `contextlib.redirect_stdout` 捕获 Python 层文本。④ 创建后仍核对实际首选 provider；ORT 返回 CPU 回落 session 时在加载/前向之前拒绝，返回 `dnn_device_unavailable`，details 含请求/实际/可用 provider、实际包版本、严格能力限制、optionKeys 和可解释的原始原因摘要（缺 `cublasLt64_13.dll`、未知 provider、provider option 解析失败等）；不再只返回泛化的“silently used a different provider”而丢失原因，也绝不返回 `vision_protocol_error` 或 CPU 推理结果。`auto` 仍只按既有规则以 CPU 真正完成并记录 reason；显式 GPU 失败无任何 CPU 前向。
+  - **重开 Verify：** 2.9 新增回归及既有 ORT/provider/worker 测试全绿；另跑 `tests/unit/python/test_vision_worker_inference.py`、`tests/unit/python/test_vision_worker_main.py`、`tests/unit/python/test_vision_worker_infer.py`、`tests/unit/python/test_vision_runtime_smoke.py`（用隔离 pinned venv 的真实 CPU smoke 回归可沿用 5.14 环境）并在最终树重跑 5.14 的产品 CPU ORT 路径。`disable_fallback` 等真实限制必须留在回执/错误证据中，不通过改 fake 放宽断言。真实 CUDA 成功与错误 options/不可用 provider 的端到端验收仍由 7.4 重做，托管 CUDA 由 7.3 重做。
 
 - [x] 2.11 [RED] 写 ORT plugin profile 的注册、设备筛选、会话与释放 fake 契约测试
   - **Scope:** 新增 `tests/unit/python/test_vision_ort_plugin_profile.py`（只写测试）
@@ -281,7 +287,7 @@
   - **Out:** 不升 5.1、不把 Caffe/Darknet/Torch7/未实测 IR 列可用，不以 `hasattr(readNetFrom*)` 代替真实模型/前向；真实资产只放 `temp/test-artifacts/` 或共享目录，不入仓库。
   - **Verify:** `PYTHON=<固定 venv python> npm run test:python -- tests/unit/python/test_vision_non_onnx_formats.py -q` 全绿；对公开可复现 TFLite、TensorFlow frozen graph、OpenCV IR 小模型逐个记录固定 wheel/loader/算子/真实前向与参考结果；合格者标 verified，不可得或失败者有结构化错误/记录并保持 candidate/unsupported。
 
-- [x] 2.14 更新 runner、格式能力与动态 provider/plugin 开发文档
+- [ ] 2.14 更新 runner、格式能力与动态 provider/plugin 开发文档
   - **Scope:** `docs/vision-custom-backend.md`、`docs/vision-models.md`、`CHANGELOG.md`
   - **Out:** 不写托管保证或所有格式/插件可用，不记录私有路径/凭据或未测性能数字。
   - **Verify:** 人工逐项对照实现常量、2.7/2.13 证据和错误码，文档中的 provider/plugin/loader 名称与配置示例准确；明确 v1 只接受原生插件库 `libraryPath`、不接受 `module`，并记录六键 execution 与 manifest/raw 输出硬上限；markdown 链接检查通过，中英关键边界一致。
@@ -449,6 +455,8 @@
   - **Scope:** `docs/配置参考.md`、`docs/vision-custom-backend.md`、`docs/操作教程.md`、`CHANGELOG.md`
   - **Out:** 不把高级示例写成托管承诺，不包含真实凭据/用户私有路径，不写未经核实的 provider 保证或缺失字段。
   - **Verify:** 逐项对照 4.4 schema/4.10 错误码：字段名、默认 null、三 kind、16 KiB/32键/数值长度/selector/脱敏/错误码一致；合法/非法 profile 示例用配置测试或校验器检查；人工确认中英文说明与 CPU/ORT provider=null/non-null 规则不误导。
+  - **重开 Scope（CUDA 实测缺陷后的文档）：** 更新 `docs/vision-custom-backend.md` 与 `CHANGELOG.md` 中自备 ORT GPU/runner 说明：明确 pip 安装的 CUDA/cuDNN 库必须由 worker 在产品路径内以只读方式准备/预加载，无需用户修改系统 PATH 或激活 venv；`availableProviders` 列出名字不代表 GPU 已验证；说明 `disable_fallback` 等 ORT Python 能力限制、结构化 `dnn_device_unavailable` 的原因诊断，以及显式 GPU 不执行 CPU 回退前向而 `device=auto` 才可报告 reason 后使用 CPU。不得把运行时安装/驱动安装说成插件行为，不夸大所有自备环境可用。
+  - **重开 Verify：** 对照 2.10 最终实现/测试与 7.4 的脱敏实测证据逐项核对文档中的 provider 名称、预加载范围、错误码/原因字段与回退边界；确认没有把 `provider` 列表当真实执行或把托管 CUDA 写成已验收，Markdown 链接与中英关键边界一致。
 
 ## 5. 托管 runtime 目录、真实验证、事务安装与生命周期
 
@@ -516,19 +524,23 @@
   - **Out:** 不删除仍活动/有在途引用/已有 verified 的旧目录，不删除默认 OpenCV 或自备环境，不越共享根/目标目录，不静默回退或重装。
   - **Verify:** `npm run test:unit -- tests/unit/js/vision-runtime-installer-lifecycle.test.ts tests/unit/js/vision-runtime-installer-transaction.test.ts tests/unit/js/vision-runtime-installer-plan.test.ts` 全绿；失败/取消保留旧版、安全卸载仅作用指定非活动目录、状态与回执准确。
 
-- [x] 5.13 编写托管运行时自包含 OpenCV 5.1.0.95/NumPy/ORT 的配置、许可、验证、恢复、卸载用户/维护文档及双语 GPU-DIY 模板
+- [ ] 5.13 编写托管运行时自包含 OpenCV 5.1.0.95/NumPy/ORT 的配置、许可、验证、恢复、卸载用户/维护文档及双语 GPU-DIY 模板
   - **Scope:** 新增 `docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md`；修改 `docs/vision-custom-backend.md`、`docs/配置参考.md`、`CHANGELOG.md`；证据结论以 5.14 为准，最终共享文档合并归 6.9
   - **Out:** 不声称 DirectML AMD 已验收或任何平台绝对可用，不承诺所有模型/全图 GPU/性能，不把自备 EP 写成需托管审核，不包含令牌/私有路径；不保留旧边界“OpenCV 不在托管 lock／5.0.0.93 没有 win_arm64 所以不随附 cv2”；不把默认基础 OpenCV 5.0.0.93 的现有文档/证据改成 5.1，不把托管 5.1.0.95 写成默认 OpenCV DNN 后端、classic engine/TensorFlow importer 或 OpenCV 高级 profile，不把其他平台/硬件证据写成已验证。
   - **Verify:** 逐项对照修订后的 5.2 目录/5.6 验证/5.10–5.12 恢复/5.14 兼容性证据：每个 target 的包（有效 ORT、`opencv-python-headless==5.1.0.95`、锁定 NumPy）、版本/provider/平台/驱动/许可（ORT MIT、OpenCV Apache-2.0 单列）/体积（以重算 lock 为准）准确；明确托管 venv 自包含 cv2/NumPy/ORT，默认基础 OpenCV venv 仍为 5.0.0.93 且其证据不变；5.1 仅用于 ORT worker 读图/预处理，不提供 classic engine/TensorFlow importer/OpenCV profile；Windows ARM64 CPU 使用 ORT 与 OpenCV 的 `win_arm64` wheel，托管 macOS 仅 15+ arm64（macOS 14 可走默认/自备路径）；`docs/vision-runtimes.md` 不再保留旧“OpenCV 不在托管 lock”维护者边界注记，`runtime/vision/assets/GPU-DIY.md` 中英小节齐全且说明缺失才创建/不覆盖用户文件；通知/双语文档与 lock/验证一致，grep 无旧边界矛盾、链接检查通过、人工复核无法律或已验证过度承诺。
   - **重开 Scope（verify a7，文档与证据范围收口）：** 仍限 `docs/vision-runtimes.md`、`runtime/vision/assets/GPU-DIY.md` 及相关运行时/模型/配置文档；不修改生产代码或真实已测数值。同步把 §9 中 5.14/7.2 的“已完成”改为如实的状态（worker/adapter 级真实证据已登记，宿主产品 `vision_infer` 路径待对应重开任务补验）；7.1 的旧 gate 记录标明修复后待重跑。7.3/7.4 的阻塞文字必须区分本机已有 NVIDIA GeForce RTX 3070 Laptop GPU、驱动 621.40 与“尚无经人类确认的托管 CUDA 安装 / 尚无当前可用的真实 CUDA 自备 venv 或推理证据”，不得写成机器没有 NVIDIA/CUDA 硬件；7.5–7.9 仍如实未验证/待人工。
   - **重开 Verify：** 逐字对照重开后的 5.14/7.2 核验状态，§9 不再在只有直接 adapter/runner 或裸 worker 证据时宣称产品验收完成；原有 CPU/CUDA/DirectML 包、许可、自包含与真实验证范围仍准确，OpenCV 5.1.0.95/Apache-2.0、默认 5.0.0.93 边界与未验证范围不夸大。检查中英文 GPU-DIY 与文档引用一致；待 5.14/7.2 产品路径补验成功后由 owning 任务回填结果，本项不代勾 7.3–7.9。
+  - **重开 Scope（CUDA 实测缺陷后的托管文档）：** 修改 `docs/vision-runtimes.md`（必要时同步 `runtime/vision/assets/GPU-DIY.md` 相关排障小节与 `CHANGELOG.md`）：说明托管 CUDA venv 自包含的 NVIDIA pip 库位于该 venv 内，生产 worker 在 session 前只读预加载这些已安装库；安装 smoke 与生产 worker 必须使用同等加载契约，smoke 通过不等于真实 GPU 推理已验收。补充 pip DLL 搜索路径/缺 `cublasLt64_13.dll`、ORT 原生 EP Error/options 解析失败的可能现象、结构化错误与日志查看方式，明确插件不自动安装驱动/系统库。§9 把 7.3/7.4 保持为未验证并指向重开任务，不把旧 smoke、CPU 5.14 或本次失败诊断写成 GPU 验收。
+  - **重开 Verify：** 对照 2.10/5.6 的最终加载契约、7.3/7.4 脱敏真实证据及锁清单逐项核对文档；保留默认 OpenCV 5.0.0.93 与托管 cv2 5.1.0.95 分界、许可与未测平台边界；Markdown 链接检查通过，中英 GPU-DIY 与实际行为一致，无“列出 CUDA provider/安装 smoke 通过即真实 GPU 已验证”的承诺。
 
-- [x] 5.14 [兼容性验收] 在隔离 pinned 环境实测 OpenCV 5.1.0.95 与 worker/ORT 产品路径，并与默认 5.0.0.93 基线分开登记
+- [ ] 5.14 [兼容性验收] 在隔离 pinned 环境实测 OpenCV 5.1.0.95 与 worker/ORT 产品路径，并与默认 5.0.0.93 基线分开登记
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`（仅登记托管 ORT 兼容性证据/范围；若发现共享 worker/adapter/runner 在 cv2 5.1.0.95 下的真实缺陷，先回 owning RED task 增补失败测试再修，不在本验收项里无测试改生产代码）；验证用临时 venv、真实权重与大产物仅放 `temp/test-artifacts/` 或已有共享测试目录，不入库。
   - **Out:** 不修改用户/默认/自备 venv，不提交权重/venv/wheel，不把临时隔离环境当托管安装器/Windows ARM64 实机验收，不把 Windows x64 结果当 win32-arm64 通过，不把 5.1 结果写成默认 OpenCV 5.0.0.93 DNN 证据或宣称 5.1 支持已移除的 classic engine/TensorFlow importer；不改写既有 5.0.0.93 模型/格式记录；不自动安装系统驱动；无真实证据不勾选。
   - **Verify:** 在 `temp/test-artifacts/` 建一次性隔离 venv（Python 3.11–3.13），只从 PyPI 官方源安装 `onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95` 与 lock 精确 NumPy（当前 2.4.6），记录 `pip freeze`/发行版本与命令；以 `PYTHON=<该隔离 venv python>` 跑相关 Python 测试（至少 `tests/unit/python/test_vision_worker_infer.py`、`tests/unit/python/test_vision_ort_runner.py` 与真实验收模型对应的 adapter 测试）退出 0，确认 worker/ORT 管线可导入 cv2 5.1.0.95/NumPy/ORT，且不依赖已移除的 classic engine、TensorFlow importer 或旧版数字枚举。再通过真实产品路径（临时 test root/共享根的隔离配置，用后清理，不改用户 active 配置/基础 venv）以 `backend=onnxruntime`、实际 `CPUExecutionProvider` 对已登记的真实 ONNX 模型（如 `mobilenet-v2` 分类或等价已验证模型）执行 `vision_infer`，核对预处理/任务结果、实际 provider 与参考容差；把环境组合（`environment.backend=onnxruntime`、`engine=onnxruntime`、`target=null`、`provider=CPUExecutionProvider`、`opencv=5.1.0.95`、`onnxruntime=1.30.0`、OS/架构、dtype、模型/adapter/参考偏差）按现有证据 schema 追加到 `runtime/vision/model-evidence.json`，并在 `docs/vision-runtimes.md` 限定证据范围（仅 Windows x64 当前机 + 该模型/任务/ORT CPU，不等于 win32-arm64 或其他 GPU/模型已验证）。真实成功才可勾选；任一步失败记录结构化错误、影响与未验证范围，保持未勾、不宣称兼容；修复回 owning RED task。
   - **重开 Scope（verify a7，真实证据入口缺口）：** 保留已获得的隔离 pinned venv 真实 CPU smoke、53 项相关 Python 测试与 worker 级模型前向结果；不修改生产代码，除非宿主路径暴露共享 worker/adapter/runner 在 cv2 5.1.0.95 下的真实缺陷，则按原 Out 回 owning RED task。核对发现 `temp/run_compat51.py` 直接 `Popen(worker/main.py)` 并手写裸 `hello`/`infer`/`shutdown` 帧，读回的是 worker 响应，并未调用宿主 `vision_infer`；模型证据记录也自述为 worker main.py 路径。该证据只能登记为 worker 级，不能勾选明示产品 `vision_infer` 的验收项。
   - **重开 Verify：** 在保留上述真实数值/版本/哈希证据并明确其入口范围后，补做一次实际宿主产品路径：用临时隔离的配置/共享根把 `backend=onnxruntime`、`device=cpu` 的调用指向这个隔离 pinned venv（实际 cv2 5.1.0.95、NumPy 2.4.6、ORT 1.30.0 CPU，不改用户 active 配置/基础 venv），经宿主真实 `vision_infer` 入口（Gateway vision dispatch 或等价 host-local 调用）执行已登记的真实模型。保存统一成功信封与关键回执（op、task、model/adapter、六键 execution 的 CPUExecutionProvider、verification、有限有界 prediction、实际模型/输入版本与偏差）；把证据补登记并更新文档状态，不能再把直接 worker 子进程调用称为宿主 `vision_infer` 验收。若宿主路径失败或尚不能运行，保留已完成的 worker/组件证据但本项继续未勾并记录具体 blocker；不要求伪改 7.3–7.9 的实机状态。
+  - **重开 Scope（2026-12-25 CUDA 实测缺陷后重验 CPU 兼容性）：** 2.9/2.10 修改共享 ORT runner/worker 后，旧 5.14 证据只保留为修复前历史，不得直接作为最终树通过。本轮不要求重写 5.14 的数值结论或改生产代码；在 `temp/test-artifacts/` 的隔离 pinned venv（`onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95`、`numpy==2.4.6`、cv2 5.1.0）只读复跑相关 Python 回归和经真实宿主产品 `vision_infer` 的 CPU `mobilenet-v2` 前向，确认 native stdout 防护/库预加载没有破坏 ORT CPU 路径、默认 OpenCV 5.0.0.93 路径或独立性。若数值/版本/入口证据仍一致，更新 `docs/vision-runtimes.md`/`runtime/vision/model-evidence.json` 的最终树重验说明与时间戳；若变了则如实更新数值/证据，不沿用旧值。
+  - **重开 Verify：** 按原 Verify 在新最终树重跑隔离 pinned CPU 的测试与真实产品 `vision_infer`，核对统一成功信封、六键 execution `provider=CPUExecutionProvider`、task-correct 有界预测、有限值与参考偏差在容差内，实际解释器/发行版本为 cv2 5.1.0/OpenCV 5.1.0.95、NumPy 2.4.6、ORT 1.30.0；`npm run test:python` 的 targeted ORT runner/native failures/runtime smoke 回归通过。失败则保持未勾并回 owning 任务；本项不验证也不代勾 CUDA/DirectML/其它平台。
 
 ## 6. Owner-only RPC、设置页三路径/托管控制/高级自备与文档接线
 
@@ -580,7 +592,7 @@
 
 ## 7. 综合回归、真实模型/硬件/第三方包验收与人工归档
 
-- [x] 7.1 运行全套相关静态、单测、集成、契约、类型与格式门并修复本 change 回归
+- [ ] 7.1 运行全套相关静态、单测、集成、契约、类型与格式门并修复本 change 回归
   - **Scope:** `runtime/vision/`、`src/`、`shared/`、`contracts/source/`、`scripts/`、`tests/`、`docs/` 中本 change 实际回归修复；不改 unrelated tripo/其它 active change，不提交 `lib/` 或第三方 runtime/权重
   - **Out:** 不跳过/放宽断言、不更新计数掩盖非声明 op、不修改其它活跃 change，不把测试产物留在仓库根；发现的新行为缺陷先回 owning RED task 或补失败回归测试再修，不用测试后补掩盖；不把默认基础 OpenCV 5.0.0.93 pin/证据替换成 5.1 来让测试通过。
   - **Verify:** `npm run gate`、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run` 均退出 0；契约以当前合入树由单一来源生成的实际工具/家族/op 计数为准（隔离立项基线及未合流分支为 6 工具/36 家族/240 op；与其他 change 合流后以重生成基线为准），同时核对本 change 的 diff 只有已声明的 vision/DNN 增量，没有改动、回退或整文件覆盖基线中其他工具/家族/op；测试无 skip/retry 掩盖，包清单无第三方 runtime/权重，默认 OpenCV 不 import ORT。另核对本轮 OpenCV 修订：托管 catalog/notices/plan 测试全绿且四份 lock 自包含 5.1.0.95（含 win_arm64）与精确 NumPy/ORT，runtime-verify/smoke 测试覆盖版本缺失/不符失败，默认 `runtime/vision/requirements.lock` 仍是 5.0.0.93 且基础安装路径无回归，5.14 的隔离环境真实数值证据已登记，但该项因产品路径证据缺口由 verify a7 重开，最终完成状态以 5.14/7.2 为准。
@@ -588,6 +600,8 @@
   - **重开 Verify：** 在最终工作树重新执行 `npm run gate`（并保留其真实退出码/摘要）、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run`。确认 5.5 新增 DirectML 1.24.4 用例在修复前红、修复后绿，`vision-runtime-smoke`/verify/installer/lifecycle 回归通过；CPU 隔离 pinned venv 的真实 smoke 仍成功，基础 OpenCV 5.0.0.93 pin/证据未被替换，包内无权重/runtime。若后续仍有其他变更，重新跑受影响的最终门后再勾选；7.3–7.9 的实机/人工缺口不因 gate 通过而消失。
   - **再次重开 Scope（本轮复审，最终门证据时点不符）：** 不要求重写已完成的修复或文档内容；保留当前 smoke/protocol/测试/证据与 `temp/gate-a8-final.log`。该日志最后写入时间为 `2026-12-25T02:34:38.699Z`，而 `docs/vision-runtimes.md` 最后修改为 `2026-12-25T02:35:04.817Z`，晚约 26 秒；因此这次 28 项通过的 gate 只覆盖最终文档修订之前的工作树，不能作为最终工作树的全套门证据。复审重开本项也会改动 `tasks.md`，须将该计划修订纳入最终树后重跑。
   - **再次重开 Verify：** 先把本轮 `tasks.md` 重开改动加入暂存并确认最终 tracked 工作树与 index 一致、无遗漏的后续修改；从最终稳定工作树重新运行 `npm run gate`，记录新的真实退出码和完整摘要，证明仍为 28 passed / 0 failed / 0 blocked（或按实际修复回归后再过门），旧日志保留为历史记录。重点确认最终 docs/evidence 已纳入 format/最终检查，P1 DirectML 用例红→绿、CPU 真 smoke、5.14/7.2 产品证据登记及未验证范围均未被回归。通过前本项保持未勾；若再有 tracked 改动，重跑受影响门并更新证据时点。
+  - **再次重开 Scope（2026-12-25 CUDA 实测缺陷修复后的最终门）：** 前次 gate 记录只覆盖缺陷修复前的 worker/ort_session 与旧文档，不能作为修复后的最终证据。待重开的 2.9/2.10 实现与测试、2.14/5.13 文档、5.14 CPU 隔离重验、7.4/7.3 真实 CUDA 证据依次落地并稳定最终 tracked 工作树后重跑全套门；不得只跑新增子集、skip/retry、删断言或把 GPU 实机失败改成 fake 绿灯后宣称最终门通过。
+  - **再次重开 Verify：** 从最终稳定树（含本 tasks.md 修订与最终 docs/evidence）重新执行 `npm run gate`、`npm run typecheck`、`npm run check:python-static`、`npm run check:python-imports`、`npm pack --dry-run` 并保存真实退出码/完整摘要/时点；确认 gate 实际通过数较旧记录不降、2.9 新增真实 ORT 行为回归先红后绿、5.14 CPU 真实验证仍通过、7.4/7.3 真实 CUDA 成功与失败分支证据已登记且未验证平台保持未勾。若之后再改 tracked 文件须重跑受影响门；本项与 7.3/7.4 的实机签收互不替代，gate 通过不会让未实测验的 CUDA 自动变绿。
 
 - [x] 7.2 在 Windows x64 固定默认 OpenCV 5.0.0.93 CPU 基线完成首批多任务真实模型产品验收并回填矩阵
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-models.md`、`tests/fixtures/vision-models/` 小型 golden/参考摘要；真实权重/大输出仅在 `temp/test-artifacts/` 或共享测试目录
@@ -600,11 +614,13 @@
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-models.md`；受管环境只在用户明确确认的临时/共享测试根安装，不在仓库提交依赖/权重
   - **Out:** 不把手工准备 venv/其它 ORT 版本当托管安装器验收，不以 provider 列表/import 代真实推理，不声称全图 offload/所有模型性能，AMD 证据不能由本任务代签，不在未获确认时安装；不把未带 cv2 5.1.0.95/NumPy 或仅 ORT smoke 成功的环境记为托管就绪，不改默认基础 OpenCV 5.0.0.93 venv。
   - **Verify:** 由人类在设置/确认流程批准后实际执行：`runtime-install-state.json` 的 cuda 目标 ready/verified，实际包 freeze/脱敏日志明确包含 `onnxruntime-gpu[cuda,cudnn]==1.30.0` 实际解析栈、`opencv-python-headless==5.1.0.95` 与锁定 NumPy，默认基础 OpenCV venv（5.0.0.93）未改，隔离环境 strict session 实际首选 `CUDAExecutionProvider` 并得到有限真实输出；runtime smoke 记录实际 opencv/numpy/ort 发行版本与 cv2 基本预处理成功；经产品 `vision_infer` 至少运行一个已验证 ONNX 任务（cv2 5.1.0.95 负责读图/预处理、ORT CUDA 执行），比较参考/容差并记录实际 provider/device/版本与状态；证据登记为 cv2 5.1.0.95 + 实际 ORT/CUDA 环境，不沿用 5.0.0.93 默认路径记录，记录命令/哈希/证据。
+  - **阻塞关系（2026-12-25 修订）：** 尚未开始安装验收。必须先完成重开的 2.9/2.10 修复与 7.1 最终门：生产 worker 要能以该托管 venv 自包含的 pip CUDA/cuDNN 库只读预加载并真实首选 CUDA；不能只凭 `runtime_smoke.py` 单独调用 `preload_dlls()` 后的 verified 指针或 provider 列表勾选。安装 smoke 通过后仍须以产品 `vision_infer` 实际运行成功且无 CPU 回退，失败则记录结构化原因保持未勾，修复回 owning 任务。
 
 - [ ] 7.4 在自备环境验收 Windows NVIDIA 真实 CUDA、显式 options/失败分支与用户所有权边界
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-custom-backend.md`；真实自备 venv 只读使用，不修改其包/驱动
   - **Out:** 不把 fake provider 单测当真实 ROCm/AMD 实机，不要求自备版本等于托管 pin，不自动安装系统库/驱动，不改写自备环境或把自备版本纳入托管 lock，不静默回退 CPU。
   - **Verify:** 以现有隔离自备 venv 经产品设置/worker 路径验证：状态显示真实 ORT 版本/available provider，显式 CUDA/options strict session 与推理成功且回执 provider 非空、默认 OpenCV 仍 provider=null；构造不可用 provider/错误 options 得 `dnn_device_unavailable` 实际原因且无 CPU/其它 provider 回退，自备目录包清单前后不变；记录成功/失败证据。
+  - **实测失败与重验要求（2026-12-25 修订）：** 现有 `yolo26-gpu` 自备 venv 曾真实复现：显式 CUDA 因缺 `cublasLt64_13.dll` 的加载路径被 ORT 回落到 CPU，产品 post-check 得 `dnn_device_unavailable` 但原因是泛化 provider mismatch；未知 provider／错误 CUDA options 触发原生 `EP Error ... Falling back to CPU` 写 stdout，使 manager 得 `vision_protocol_error`；仅包清单未变，不能勾选。2.9/2.10 修复后必须重跑：预加载只读使用 venv 内已安装库且不修改包清单；显式 `CUDAExecutionProvider` + 合法 options 实际首 provider 为 CUDA、真实 `mobilenet-v2` 前向有限输出与参考在容差内、回执 `provider=CUDAExecutionProvider`；不可用 provider/错误 options 分别返回结构化 `dnn_device_unavailable` 且 details 保留脱敏真实原因（未知请求名/options 解析失败）、无 CPU 前向；`device=auto` 才允许报告 reason 后 CPU 执行；默认 OpenCV 路径仍 `provider=null`。修复前失败记录只作为缺陷证据保留，不得代签通过。
 
 - [ ] 7.5 由指定验收者在 Windows x64 AMD/DX12 实机验证 DirectML 实验候选与范围证据
   - **Scope:** `runtime/vision/model-evidence.json`、`docs/vision-runtimes.md`、`docs/vision-models.md`；依赖只在该验收机器共享 runtime 目录经确认安装，不入仓库
