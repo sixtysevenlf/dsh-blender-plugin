@@ -6,9 +6,10 @@ import { createPreloader } from './preload.js'
 
 // 1.3 establishes native discovery, not a supported task-scoped injection hook.
 // Keep the unverified adapter explicit and never infer consent or support from systemPrompt.
-function unavailable(surface: KnowledgeSurface) {
-  // Cordis may attach the optional Skill service after the plugin has returned from apply.
-  const current = () => guidanceService(surface.routed ? (surface.catalog?.modules ?? []) : [])
+function unavailable(surface: KnowledgeSurface, isCurrent: () => boolean) {
+  // Both the plugin registration and the late-mounted Skill must still be live.
+  const current = () =>
+    guidanceService(isCurrent() && surface.routed ? (surface.catalog?.modules ?? []) : [])
   const service = {
     query: (tags: readonly string[]) => current().query(tags),
     read: (id: string) => current().read(id),
@@ -33,23 +34,31 @@ export function registerGuidance(
   surface: KnowledgeSurface,
 ): void {
   policy.preload(
-    () => undefined,
+    () => services.delete(ctx),
     () => {
-      const service = unavailable(surface)
-      const reason = surface.routed ? 'unverified_host_hook' : 'catalog_not_routed'
+      const isCurrent = (): boolean => services.get(ctx) === service
+      const service = unavailable(surface, isCurrent)
+      const dispose = () => {
+        if (isCurrent()) services.delete(ctx)
+      }
       try {
         ctx.effect(() => {
           services.set(ctx, service)
-          return () => {
-            if (services.get(ctx) === service) services.delete(ctx)
-          }
+          return dispose
         }, 'modeling guidance')
+      } catch {
+        dispose()
+        return
+      }
+      try {
+        const name = ctx.profileContext?.name
+        const target = name === 'web' || name === 'desktop' ? name : 'unknown'
+        const reason = surface.routed ? 'unverified_host_hook' : 'catalog_not_routed'
         ctx.logger?.info?.(
-          `modeling.preload target=${ctx.profileContext?.name} capability=${service.capability} reason=${reason}`,
+          `modeling.preload target=${target} capability=${service.capability} reason=${reason}`,
         )
       } catch {
-        // Logging or an optional Cordis effect may be missing. Never block native Skill reads.
-        services.delete(ctx)
+        // Optional diagnostics must not roll back a working registration.
       }
     },
   )

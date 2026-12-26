@@ -1,9 +1,9 @@
 import type { GuidanceService } from './service.js'
 
 export type GuidanceHostAdapter =
-  | { available: false }
+  | { readonly available: false }
   | {
-      available: true
+      readonly available: boolean
       inject(session: object, item: { id: string; body: string }): Promise<boolean>
     }
 export interface FoundationRequest {
@@ -39,9 +39,10 @@ async function deliver(
   const loaded: string[] = [],
     limited: string[] = []
   const unavailable = (): Result => ({ status: 'unavailable', loaded, limited })
-  if (!adapter.available) return unavailable()
   try {
+    // Explicit reads survive a failed capability probe and never consume preload budget.
     for (const id of request.alreadyRead ?? []) if (service.has(id)) state.seen.add(id)
+    if (adapter.available !== true || !('inject' in adapter)) return unavailable()
     for (const id of service.query(request.tags)) {
       if (state.seen.has(id)) continue
       if (state.documents >= limits.maxDocuments) {
