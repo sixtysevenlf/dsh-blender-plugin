@@ -26,7 +26,7 @@ import { render as renderDispatch } from './gen-routes.mjs'
 import { render as renderCatalog } from './gen/catalog.mjs'
 import { render as renderHttpRoutes } from './gen/http-routes.mjs'
 import { render as renderOpPolicy } from './gen/op-policy.mjs'
-import { render as renderTools } from './gen/tools.mjs'
+import { render as renderTools, errorCodes } from './gen/tools.mjs'
 import { render as renderErrors } from './gen/errors.mjs'
 import { render as renderPythonRegistry, ADDRESSES, addressDrift } from './gen/python-registry.mjs'
 import { render as renderBoot } from './gen/boot.mjs'
@@ -34,6 +34,7 @@ import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 import { renderDocs } from './gen-docs.mjs'
+import { loadModeling, parseModeling } from './gen/modeling.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -68,16 +69,16 @@ const STEPS = [
   { id: 'protocol', render: renderProtocol },
   { id: 'availability', render: renderAvailability },
   { id: 'dispatch', render: renderDispatch },
-  { id: 'python-registry', render: renderPythonRegistry },
+  { id: 'python-registry', render: renderPythonRegistry, modeling: true },
   { id: 'routes', render: renderHttpRoutes },
-  { id: 'op-policy', render: renderOpPolicy },
-  { id: 'tools', render: renderTools },
+  { id: 'op-policy', render: renderOpPolicy, modeling: true },
+  { id: 'tools', render: renderTools, modeling: true },
   { id: 'errors', render: renderErrors },
-  { id: 'catalog', render: renderCatalog },
+  { id: 'catalog', render: renderCatalog, modeling: true },
   { id: 'boot', render: renderBoot },
   { id: 'commands', render: renderCommands },
   { id: 'vision', render: renderVision },
-  { id: 'counts', render: renderCounts },
+  { id: 'counts', render: renderCounts, modeling: true },
 ]
 
 const fail = (message) => {
@@ -85,17 +86,13 @@ const fail = (message) => {
   process.exit(1)
 }
 
-/**
- * Render every projection and optionally compare it with the worktree.
- * Returns { ok, files, stale, written } where files is [{ file, content, step }].
- */
-export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
+async function renderAll(root, modeling) {
   const files = []
   const seen = new Set()
   for (const step of STEPS) {
     let rendered
     try {
-      rendered = await step.render(root)
+      rendered = step.modeling ? await step.render(root, modeling) : await step.render(root)
     } catch (error) {
       throw new Error(step.id + ': ' + (error instanceof Error ? error.message : String(error)), {
         cause: error,
@@ -111,7 +108,20 @@ export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
   }
   const missing = GENERATED.filter((file) => !seen.has(file))
   if (missing.length) throw new Error('registered but never generated: ' + missing.join(', '))
+  return files
+}
 
+/** Pure render with explicit modeling source text: same chain as generate(), no writes. */
+export async function renderContracts(root = DEFAULT_ROOT, modelingSourceText) {
+  return renderAll(root, parseModeling(modelingSourceText, new Set(errorCodes(root))))
+}
+
+/**
+ * Render every projection and optionally compare it with the worktree.
+ * Returns { ok, files, stale, written } where files is [{ file, content, step }].
+ */
+export async function generate(root = DEFAULT_ROOT, { check = false } = {}) {
+  const files = await renderAll(root, loadModeling(root, new Set(errorCodes(root))))
   const stale = []
   const written = []
   const docs = renderDocs(root)

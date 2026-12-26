@@ -2730,3 +2730,2004 @@ export const TOOL_OUTPUT_SCHEMAS = {
     ],
   },
 } as const satisfies Record<ToolName, ValueSchemaSpec>
+
+// Modeling-Source: contracts/source/modeling.json
+// modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+
+export const MODELING_ACTION_ENUM = [
+  'modeling_task_read',
+  'modeling_task_create',
+  'modeling_task_assign',
+  'modeling_task_progress',
+  'modeling_task_evidence',
+  'modeling_task_complete',
+  'modeling_task_reopen',
+  'modeling_task_revise',
+  'modeling_observe',
+  'modeling_modifier_list',
+  'modeling_bevel_add',
+  'modeling_bevel_set',
+  'modeling_modifier_move',
+  'modeling_modifier_enable',
+  'modeling_modifier_remove',
+  'modeling_modifier_bake',
+  'modeling_boolean_add',
+] as const
+
+export const MODELING_ACTION_SCHEMAS = {
+  modeling_task_read: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+    },
+    required: ['task_id'],
+    additionalProperties: false,
+  },
+  modeling_task_create: {
+    type: 'object',
+    properties: {
+      requirements: {
+        type: 'object',
+        properties: {
+          goal: {
+            type: 'string',
+          },
+          constraints: {
+            type: 'string',
+          },
+          delivery: {
+            type: 'string',
+          },
+          acceptance: {
+            type: 'string',
+          },
+          parameters: {
+            type: 'string',
+          },
+          budgets: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['hard', 'planned'],
+                },
+                metric: {
+                  type: 'string',
+                },
+                unit: {
+                  type: 'string',
+                },
+                scope: {
+                  type: 'string',
+                },
+                limit: {
+                  type: 'number',
+                },
+                source: {
+                  type: 'string',
+                },
+              },
+              required: ['kind', 'metric', 'unit', 'scope', 'limit', 'source'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['goal', 'constraints', 'delivery', 'acceptance', 'parameters', 'budgets'],
+        additionalProperties: false,
+      },
+      parent_id: {
+        type: 'string',
+      },
+      mandatory: {
+        type: 'boolean',
+      },
+    },
+    required: ['requirements'],
+    additionalProperties: false,
+  },
+  modeling_task_assign: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      assignee: {
+        type: 'string',
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'assignee'],
+    additionalProperties: false,
+  },
+  modeling_task_progress: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      state: {
+        type: 'string',
+        enum: ['in_progress', 'blocked', 'needs_recovery'],
+      },
+      note: {
+        type: 'string',
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'state', 'note'],
+    additionalProperties: false,
+  },
+  modeling_task_evidence: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      evidence: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['observation', 'artifact', 'receipt', 'image'],
+          },
+          reference: {
+            type: 'string',
+          },
+          content_sha256: {
+            type: 'string',
+          },
+          revision_vector: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: {
+                  type: 'string',
+                },
+                kind: {
+                  type: 'string',
+                  enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+                },
+                revision: {
+                  type: 'integer',
+                },
+                generation: {
+                  type: 'integer',
+                },
+              },
+              required: ['id', 'kind', 'revision', 'generation'],
+              additionalProperties: false,
+            },
+          },
+          rule_version: {
+            type: 'string',
+          },
+          coverage: {
+            type: 'string',
+            enum: ['complete', 'partial', 'unavailable'],
+          },
+        },
+        required: [
+          'id',
+          'kind',
+          'reference',
+          'content_sha256',
+          'revision_vector',
+          'rule_version',
+          'coverage',
+        ],
+        additionalProperties: false,
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'evidence'],
+    additionalProperties: false,
+  },
+  modeling_task_complete: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      evidence_ids: {
+        type: 'array',
+        items: {
+          type: 'string',
+        },
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'evidence_ids'],
+    additionalProperties: false,
+  },
+  modeling_task_reopen: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      reason: {
+        type: 'string',
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'reason'],
+    additionalProperties: false,
+  },
+  modeling_task_revise: {
+    type: 'object',
+    properties: {
+      task_id: {
+        type: 'string',
+      },
+      acceptance_version: {
+        type: 'integer',
+      },
+      requirements: {
+        type: 'object',
+        properties: {
+          goal: {
+            type: 'string',
+          },
+          constraints: {
+            type: 'string',
+          },
+          delivery: {
+            type: 'string',
+          },
+          acceptance: {
+            type: 'string',
+          },
+          parameters: {
+            type: 'string',
+          },
+          budgets: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['hard', 'planned'],
+                },
+                metric: {
+                  type: 'string',
+                },
+                unit: {
+                  type: 'string',
+                },
+                scope: {
+                  type: 'string',
+                },
+                limit: {
+                  type: 'number',
+                },
+                source: {
+                  type: 'string',
+                },
+              },
+              required: ['kind', 'metric', 'unit', 'scope', 'limit', 'source'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['goal', 'constraints', 'delivery', 'acceptance', 'parameters', 'budgets'],
+        additionalProperties: false,
+      },
+      reason: {
+        type: 'string',
+      },
+      source: {
+        type: 'string',
+      },
+    },
+    required: ['task_id', 'acceptance_version', 'requirements', 'reason', 'source'],
+    additionalProperties: false,
+  },
+  modeling_observe: {
+    type: 'object',
+    properties: {
+      targets: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: {
+              type: 'string',
+            },
+            kind: {
+              type: 'string',
+              enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+            },
+            revision: {
+              type: 'integer',
+            },
+            generation: {
+              type: 'integer',
+            },
+          },
+          required: ['id', 'kind', 'revision', 'generation'],
+          additionalProperties: false,
+        },
+      },
+      view: {
+        type: 'string',
+        enum: ['base', 'evaluated'],
+      },
+    },
+    required: ['targets', 'view'],
+    additionalProperties: false,
+  },
+  modeling_modifier_list: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+    },
+    required: ['target'],
+    additionalProperties: false,
+  },
+  modeling_bevel_add: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      width_mm: {
+        type: 'number',
+      },
+      segments: {
+        type: 'integer',
+      },
+      angle_deg: {
+        type: 'number',
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+      },
+    },
+    required: ['target', 'width_mm', 'segments', 'angle_deg', 'persistence'],
+    additionalProperties: false,
+  },
+  modeling_bevel_set: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      modifier: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      width_mm: {
+        type: 'number',
+      },
+      segments: {
+        type: 'integer',
+      },
+      angle_deg: {
+        type: 'number',
+      },
+    },
+    required: ['target', 'modifier'],
+    additionalProperties: false,
+  },
+  modeling_modifier_move: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      modifier: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      index: {
+        type: 'integer',
+      },
+    },
+    required: ['target', 'modifier', 'index'],
+    additionalProperties: false,
+  },
+  modeling_modifier_enable: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      modifier: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      enabled: {
+        type: 'boolean',
+      },
+    },
+    required: ['target', 'modifier', 'enabled'],
+    additionalProperties: false,
+  },
+  modeling_modifier_remove: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      modifier: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+    },
+    required: ['target', 'modifier'],
+    additionalProperties: false,
+  },
+  modeling_modifier_bake: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      modifier: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      persistence: {
+        type: 'string',
+        const: 'bake',
+      },
+    },
+    required: ['target', 'modifier', 'persistence'],
+    additionalProperties: false,
+  },
+  modeling_boolean_add: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      cutter: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+          },
+          generation: {
+            type: 'integer',
+          },
+        },
+        required: ['id', 'kind', 'revision', 'generation'],
+        additionalProperties: false,
+      },
+      operation: {
+        type: 'string',
+        enum: ['difference', 'union', 'intersect'],
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+      },
+      consume_cutter: {
+        type: 'boolean',
+        default: false,
+      },
+    },
+    required: ['target', 'cutter', 'operation', 'persistence'],
+    additionalProperties: false,
+  },
+} as const
+
+export const MODELING_ACTION_VALIDATION = {
+  modeling_task_read: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+    },
+  },
+  modeling_task_create: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['requirements'],
+    properties: {
+      requirements: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['goal', 'constraints', 'delivery', 'acceptance', 'parameters', 'budgets'],
+        properties: {
+          goal: {
+            type: 'string',
+            minLength: 1,
+          },
+          constraints: {
+            type: 'string',
+            minLength: 1,
+          },
+          delivery: {
+            type: 'string',
+            minLength: 1,
+          },
+          acceptance: {
+            type: 'string',
+            minLength: 1,
+          },
+          parameters: {
+            type: 'string',
+            minLength: 1,
+          },
+          budgets: {
+            type: 'array',
+            minItems: 0,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'metric', 'unit', 'scope', 'limit', 'source'],
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['hard', 'planned'],
+                },
+                metric: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                unit: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                scope: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                limit: {
+                  type: 'number',
+                  minimum: 0,
+                },
+                source: {
+                  type: 'string',
+                  minLength: 1,
+                },
+              },
+            },
+          },
+        },
+      },
+      parent_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      mandatory: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_task_assign: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'assignee'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      assignee: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+    },
+  },
+  modeling_task_progress: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'state', 'note'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      state: {
+        type: 'string',
+        enum: ['in_progress', 'blocked', 'needs_recovery'],
+      },
+      note: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_task_evidence: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'evidence'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      evidence: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'kind',
+          'reference',
+          'content_sha256',
+          'revision_vector',
+          'rule_version',
+          'coverage',
+        ],
+        properties: {
+          id: {
+            type: 'string',
+            minLength: 1,
+            pattern: '^[a-zA-Z0-9._:-]+$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['observation', 'artifact', 'receipt', 'image'],
+          },
+          reference: {
+            type: 'string',
+            minLength: 1,
+            pattern: '^[a-zA-Z0-9._:-]+$',
+          },
+          content_sha256: {
+            type: 'string',
+            pattern: '^[0-9a-f]{64}$',
+          },
+          revision_vector: {
+            type: 'array',
+            minItems: 1,
+            uniqueItems: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'kind', 'revision', 'generation'],
+              properties: {
+                id: {
+                  type: 'string',
+                  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+                },
+                kind: {
+                  type: 'string',
+                  enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+                },
+                revision: {
+                  type: 'integer',
+                  minimum: 1,
+                  maximum: 9007199254740991,
+                },
+                generation: {
+                  type: 'integer',
+                  minimum: 0,
+                  maximum: 9007199254740991,
+                },
+              },
+            },
+          },
+          rule_version: {
+            type: 'string',
+            minLength: 1,
+            pattern: '^[a-zA-Z0-9._:-]+$',
+          },
+          coverage: {
+            type: 'string',
+            enum: ['complete', 'partial', 'unavailable'],
+          },
+        },
+      },
+    },
+  },
+  modeling_task_complete: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'evidence_ids'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      evidence_ids: {
+        type: 'array',
+        minItems: 1,
+        uniqueItems: true,
+        items: {
+          type: 'string',
+          minLength: 1,
+          pattern: '^[a-zA-Z0-9._:-]+$',
+        },
+      },
+    },
+  },
+  modeling_task_reopen: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'reason'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      reason: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_task_revise: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['task_id', 'acceptance_version', 'requirements', 'reason', 'source'],
+    properties: {
+      task_id: {
+        type: 'string',
+        minLength: 1,
+        pattern: '^[a-zA-Z0-9._:-]+$',
+      },
+      acceptance_version: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      requirements: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['goal', 'constraints', 'delivery', 'acceptance', 'parameters', 'budgets'],
+        properties: {
+          goal: {
+            type: 'string',
+            minLength: 1,
+          },
+          constraints: {
+            type: 'string',
+            minLength: 1,
+          },
+          delivery: {
+            type: 'string',
+            minLength: 1,
+          },
+          acceptance: {
+            type: 'string',
+            minLength: 1,
+          },
+          parameters: {
+            type: 'string',
+            minLength: 1,
+          },
+          budgets: {
+            type: 'array',
+            minItems: 0,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'metric', 'unit', 'scope', 'limit', 'source'],
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['hard', 'planned'],
+                },
+                metric: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                unit: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                scope: {
+                  type: 'string',
+                  minLength: 1,
+                },
+                limit: {
+                  type: 'number',
+                  minimum: 0,
+                },
+                source: {
+                  type: 'string',
+                  minLength: 1,
+                },
+              },
+            },
+          },
+        },
+      },
+      reason: {
+        type: 'string',
+        minLength: 1,
+      },
+      source: {
+        type: 'string',
+        minLength: 1,
+      },
+    },
+  },
+  modeling_observe: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['targets', 'view'],
+    properties: {
+      targets: {
+        type: 'array',
+        minItems: 1,
+        uniqueItems: true,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'kind', 'revision', 'generation'],
+          properties: {
+            id: {
+              type: 'string',
+              pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+            },
+            kind: {
+              type: 'string',
+              enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+            },
+            revision: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 9007199254740991,
+            },
+            generation: {
+              type: 'integer',
+              minimum: 0,
+              maximum: 9007199254740991,
+            },
+          },
+        },
+      },
+      view: {
+        type: 'string',
+        enum: ['base', 'evaluated'],
+      },
+    },
+  },
+  modeling_modifier_list: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+    },
+  },
+  modeling_bevel_add: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'width_mm', 'segments', 'angle_deg', 'persistence'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      width_mm: {
+        type: 'number',
+        exclusiveMinimum: 0,
+      },
+      segments: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      angle_deg: {
+        type: 'number',
+        minimum: 0,
+        maximum: 180,
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+      },
+    },
+  },
+  modeling_bevel_set: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'modifier'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      modifier: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      width_mm: {
+        type: 'number',
+        exclusiveMinimum: 0,
+      },
+      segments: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 9007199254740991,
+      },
+      angle_deg: {
+        type: 'number',
+        minimum: 0,
+        maximum: 180,
+      },
+    },
+    anyOf: [
+      {
+        required: ['width_mm'],
+      },
+      {
+        required: ['segments'],
+      },
+      {
+        required: ['angle_deg'],
+      },
+    ],
+  },
+  modeling_modifier_move: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'modifier', 'index'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      modifier: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      index: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 9007199254740991,
+      },
+    },
+  },
+  modeling_modifier_enable: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'modifier', 'enabled'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      modifier: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      enabled: {
+        type: 'boolean',
+      },
+    },
+  },
+  modeling_modifier_remove: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'modifier'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      modifier: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+    },
+  },
+  modeling_modifier_bake: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'modifier', 'persistence'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      modifier: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+        const: 'bake',
+      },
+    },
+  },
+  modeling_boolean_add: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['target', 'cutter', 'operation', 'persistence'],
+    properties: {
+      target: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      cutter: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'revision', 'generation'],
+        properties: {
+          id: {
+            type: 'string',
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          },
+          kind: {
+            type: 'string',
+            enum: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+          },
+          revision: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 9007199254740991,
+          },
+          generation: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 9007199254740991,
+          },
+        },
+      },
+      operation: {
+        type: 'string',
+        enum: ['difference', 'union', 'intersect'],
+      },
+      persistence: {
+        type: 'string',
+        enum: ['keep_live', 'bake'],
+      },
+      consume_cutter: {
+        type: 'boolean',
+        default: false,
+      },
+    },
+    requiresWhenConsuming: {
+      persistence: 'bake',
+      requiresScope: true,
+      requiresCheckpoint: true,
+    },
+  },
+} as const
+
+export const MODELING_ERROR_CATALOG = {
+  existing: [
+    'invalid_params',
+    'caller_identity_required',
+    'scope_forbidden',
+    'scope_conflict',
+    'session_required',
+    'session_not_ready',
+    'unsupported',
+  ],
+  domain: {
+    modeling_task_missing: {
+      owner: 'H',
+      retryable: false,
+      description: '当前会话找不到该节点',
+    },
+    modeling_task_stale: {
+      owner: 'H',
+      retryable: true,
+      description: '验收版本或依赖修订已变化，重读再决定',
+    },
+    modeling_task_blocked: {
+      owner: 'H',
+      retryable: false,
+      description: '自身或必需子任务仍阻塞',
+    },
+    modeling_evidence_missing: {
+      owner: 'H',
+      retryable: false,
+      description: '缺少当前验收所需的有效证据',
+    },
+    modeling_resource_missing: {
+      owner: 'P',
+      retryable: false,
+      description: '资源引用不存在或已删除',
+    },
+    modeling_revision_conflict: {
+      owner: 'P',
+      retryable: true,
+      description: '资源或依赖修订与预期不符',
+    },
+    modeling_coverage_incomplete: {
+      owner: 'P',
+      retryable: false,
+      description: '请求的求值域未完整覆盖',
+    },
+    modeling_invalid_order: {
+      owner: 'P',
+      retryable: false,
+      description: '栈顺序或显式固化位置不合法',
+    },
+    modeling_recovery_required: {
+      owner: 'P',
+      retryable: false,
+      description: '实际写入状态不明或未成功恢复',
+    },
+    modeling_decision_unavailable: {
+      owner: 'H',
+      retryable: false,
+      description: '无有效的受信决定，维持风险阻断',
+    },
+    modeling_decision_invalid: {
+      owner: 'P',
+      retryable: false,
+      description: '接收的决定或上下文不匹配，维持风险阻断',
+    },
+  },
+} as const
+
+export const MODELING_ACTION_DESCRIPTORS = [
+  {
+    op: 'modeling_task_read',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '读取授权范围内的节点及当前验收',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_create',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    summary: '创建成果节点或独立根任务',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_assign',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    summary: '分配可执行的子任务，受让人不决定调用者身份',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_progress',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '在可写节点追加进度或阻塞原因',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_evidence',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '登记与本次资源和规则版本绑定的候选证据',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+      'modeling_evidence_missing',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_complete',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    summary: '按当前验收和必需子任务判定完成',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+      'modeling_task_blocked',
+      'modeling_evidence_missing',
+      'modeling_decision_unavailable',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_reopen',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    summary: '保留历史并重开受影响节点',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_task_revise',
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    summary: '以新版本追加验收与变更来源',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'modeling_task_missing',
+      'modeling_task_stale',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_observe',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '观察基础数据或完整求值产物与覆盖',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_modifier_list',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    summary: '查询稳定引用对应的有序修改器栈',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_bevel_add',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '给目标添加可调倒角',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_bevel_set',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '设置倒角参数，至少显式改变一项',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_modifier_move',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '移动到零起点的目标栈位置',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_invalid_order',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_modifier_enable',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '停用或启用指定修改器',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_modifier_remove',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '显式移除单条效果，不消费引用数据',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_modifier_bake',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '仅固化指定效果，保留无关栈项',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_invalid_order',
+    ],
+    status: 'declaration-only',
+  },
+  {
+    op: 'modeling_boolean_add',
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    summary: '声明引用切割体的布尔效果，默认保留输入',
+    errors: [
+      'invalid_params',
+      'caller_identity_required',
+      'scope_forbidden',
+      'session_required',
+      'session_not_ready',
+      'unsupported',
+      'scope_conflict',
+      'modeling_recovery_required',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_invalid_order',
+    ],
+    status: 'declaration-only',
+  },
+] as const

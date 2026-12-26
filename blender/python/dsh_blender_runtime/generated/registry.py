@@ -281,3 +281,225 @@ MODULES = {
         'file': 'kernel/worker.py'
     }
 }
+
+# Modeling-Source: contracts/source/modeling.json
+# modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+
+MODELING_ACTIONS = {
+    "modeling_observe": {
+        "op": "modeling_observe",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "观察基础数据或完整求值产物与覆盖",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_coverage_incomplete"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_modifier_list": {
+        "op": "modeling_modifier_list",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "查询稳定引用对应的有序修改器栈",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_bevel_add": {
+        "op": "modeling_bevel_add",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "给目标添加可调倒角",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_bevel_set": {
+        "op": "modeling_bevel_set",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "设置倒角参数，至少显式改变一项",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_modifier_move": {
+        "op": "modeling_modifier_move",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "移动到零起点的目标栈位置",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_invalid_order"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_modifier_enable": {
+        "op": "modeling_modifier_enable",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "停用或启用指定修改器",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_modifier_remove": {
+        "op": "modeling_modifier_remove",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "显式移除单条效果，不消费引用数据",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_modifier_bake": {
+        "op": "modeling_modifier_bake",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "仅固化指定效果，保留无关栈项",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_invalid_order"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_boolean_add": {
+        "op": "modeling_boolean_add",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "声明引用切割体的布尔效果，默认保留输入",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_invalid_order"
+        ],
+        "status": "declaration-only"
+    }
+}
