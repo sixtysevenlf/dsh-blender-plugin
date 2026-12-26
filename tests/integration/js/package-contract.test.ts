@@ -97,7 +97,16 @@ describe('npm package install contract', () => {
       expect(files).toContain('vendor/win-hidden-desktop/dsh-blender-hidden-desktop.exe')
       expect(files).toContain('vendor/win-hidden-desktop/build.json')
     }
-    expect(files.some((f: string) => f.startsWith('skills/'))).toBe(true)
+    const bundled = files.filter((f: string) => f.startsWith('skills/blender-modeling/'))
+    expect(bundled).toContain('skills/blender-modeling/HANDBOOK.md')
+    expect(bundled).toContain('skills/blender-modeling/install.sh')
+    const installer = fs.readFileSync(pkgPath('skills/blender-modeling/install.sh'), 'utf8')
+    for (const asset of bundled) {
+      if (!asset.endsWith('/install.sh')) expect(installer).toContain(path.basename(asset))
+    }
+    for (const name of ['assembled', 'interfaces', 'joints', 'shell', 'wheel_contacts']) {
+      expect(files).toContain('blender/python/dsh_blender_runtime/assembly/vehicle/' + name + '.py')
+    }
     expect(files.some((f: string) => f.startsWith('docs/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('tests/'))).toBe(false)
     expect(files.some((f: string) => f.startsWith('src/'))).toBe(false)

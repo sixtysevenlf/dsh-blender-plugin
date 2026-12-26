@@ -31,7 +31,7 @@ so the shape can be agreed before you spend time on the implementation.
 
 Requirements:
 
-- Node.js **24.9** or newer for development and tests; CI runs on Node 24.
+- Node.js `^24.22.3 || >=26.13.1` (24.22.3+ on the 24.x line, or 26.13.1+) for development and tests, aligned with upstream DSH; CI runs on Node 24.
 - Blender **4.2 LTS** (tested); Blender 5.x is not yet validated. GUI mode needs the bundled addon; headless mode only needs the executable.
 - Python **3.11+**; `npm run setup:dev` creates `.venv` and installs the Python test stack.
   Tests auto-detect `.venv`; point `PYTHON` at another interpreter only when needed
@@ -116,7 +116,8 @@ the cause or report it. Flaky tests need an issue, an owner, and an expiry date.
 ## Boundary rules
 
 - Every tracked Python file must live under one of the static roots: `blender/python/dsh_blender_runtime`, `tests`,
-  `blender/addon/dsh_blender_bridge`, `scripts`, or `docs/examples`. A new module goes under an existing
+  `blender/addon/dsh_blender_bridge`, `runtime/vision/worker`, `scripts`, `docs/examples`, or
+  `skills/blender-modeling/references`. A new module goes under an existing
   root and domain; a new domain must be registered in `contracts/source/python.json` (which generates `blender/python/dsh_blender_runtime/generated/registry.py`) and in the import-linter
   layers contract in `pyproject.toml`.
 - `npm run check:python-static` rejects a tracked file outside those roots and a pyright include that

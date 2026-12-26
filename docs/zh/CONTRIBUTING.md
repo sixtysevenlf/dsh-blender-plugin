@@ -28,7 +28,7 @@ AGENTS.md 说明各层怎么拼在一起、什么算“装好了”，以及命�
 
 前置条件：
 
-- 开发与测试使用 Node.js **24.9** 或更高版本；CI 使用 Node 24。
+- 开发与测试使用 Node.js `^24.22.3 || >=26.13.1`（24.x 需 24.22.3 及以上，或 26.13.1 及以上），与上游 DSH 对齐；CI 使用 Node 24。
 - Blender **4.2 LTS**（已验证）；Blender 5.x 尚未验证（GUI 模式需要随包 addon；无头模式只需要可执行文件）。
 - Python **3.11+**；`npm run setup:dev` 会创建 `.venv` 并装好 Python 测试依赖。测试会自动
   探测 `.venv`；只有需要换解释器时才把 `PYTHON` 指向别处（Windows 另设
@@ -106,7 +106,8 @@ Blender 侧：从 release 的 zip 安装 addon，启用并点 **Connect**。只�
 ## 边界规则
 
 - 每个已入库的 Python 文件都必须落在静态根之一：`blender/python/dsh_blender_runtime`、`tests`、
-  `blender/addon/dsh_blender_bridge`、`scripts` 或 `docs/examples`。新模块放进已有的根与域；新域必须同时
+  `blender/addon/dsh_blender_bridge`、`runtime/vision/worker`、`scripts`、`docs/examples` 或
+  `skills/blender-modeling/references`。新模块放进已有的根与域。新域必须同时
   登记到 `contracts/source/python.json`（生成 `blender/python/dsh_blender_runtime/generated/registry.py`）和 `pyproject.toml` 的 import-linter layers 契约。
 - `npm run check:python-static` 会拒绝落在这些根之外的已入库文件，以及不存在的 pyright include。
   `npm run check:python-imports` 运行 import-linter 契约：runtime 五个域互相独立且穷尽检查，addon 已声明

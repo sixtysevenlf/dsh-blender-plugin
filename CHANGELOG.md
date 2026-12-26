@@ -2,11 +2,7 @@
 
 ## Unreleased
 
-- 新功能（远程会话提供方接缝）：新增可选 `blenderRemoteSessions` cordis 服务与远程会话 provider 注册表。会话绑定工具在无 ready GUI 会话时可请求 provider `ensure`，等待返回的 addon instance 连接后自动 attach；provider 负责创建/停止外部会话及清理。没有 provider 时保持原有 `session_required` 行为。回归：`tests/unit/js/remote-session-provider.test.ts`、`tool-surface-3-1.test.ts`。
-
-- 新功能（可选外部桌面/会话身份）：addon 可通过 `DSHBB_TARGET_ID` 在握手中上报可选的 `targetId`；DSH 会话与 Web presence 展示该标识，供外部生命周期/桌面插件关联 Blender 会话。未设置时行为不变，不影响会话归属或写权限。回归：`tests/unit/python/test_addon_remote_gateway.py`、`tests/unit/js/addon-version.test.ts`、`session-registry.test.ts`、`web-presence.test.ts`。
-
-- 新功能（远程 Gateway 与打包运行时）：addon 可用 `DSHBB_GATEWAY_URL`（`ws://`/`wss://`，支持反向代理路径前缀）、`DSHBB_GATEWAY_CA` 和成对的 `DSHBB_GATEWAY_CERT`/`DSHBB_GATEWAY_KEY` 连接远端 DSH Gateway；`DSHBB_RUNTIME_ROOT` 可指向镜像内的 `dsh_blender_runtime`。本地 loopback/发现仍是默认路径，远端模式跳过本地发现；宿主 Gateway 的监听边界不变，TLS 由部署方终结。该传输不绑定任何远程桌面产品。回归：`tests/unit/python/test_addon_remote_gateway.py`、`test_addon_tls.py`。
+- 工程（Node 版本范围对齐上游 DSH）：`package.json` 的 `engines.node` 从 `>=24.9.0` 改为 `^24.22.3 || >=26.13.1`，与 `deepseek-ai/deepseek-harness` master（0.3.0-rc.4）一致；`scripts/setup-dev.mjs` 按同一范围校验，README、CONTRIBUTING、AGENTS 与操作教程同步更新，CI 继续使用 Node 24。回归：`tests/unit/js/scripts/setup-dev-node-range.test.ts`。
 
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。
 
@@ -88,6 +84,11 @@
 - 动画采样统一用 `dt = frame_step / effective_fps`，`frame_step > 1` 不再把速度放大（加速度也不再平方放大）；输入校验失败归 `stage=input`，非骨架对象返回 `animation_input_invalid`，无法解析的网格穿插记 `skipped` + degraded。
 - `DSH_BLENDER_DNN` 只接受 `on/true/1` 与 `off/false/0`，其它值忽略并报 `dnn_env_invalid`；`DSH_BLENDER_PLUGIN_CONFIG` 只序列化非默认键，不再用旧默认值遮蔽 home 配置。
 - `vision_pass` 增加预算：单 PNG ≤ 256 MiB、单 manifest ≤ 8 MiB、每次调用 4×10^8 像素与 60 s，超限返回 `vision_pass_budget_exceeded`，意外错误返回 `vision_pass_failed`。
+
+## v3.1.0-alpha.2.1（2026-12-24）
+
+- 插件随包提供建模技能 R54。此版本沿用 Blender Bridge 2.1.1 和协议 13。
+- 建模技能 R54 更新参考图还原 SOP 与验收清单，将长篇配方拆到 `HANDBOOK.md`，补充实物建模、静态场景和摄影指引。随包脚本支持检查剖面、支承、整机连通和多处接点，分区测线保留间隙、重叠和不确定项。独立安装脚本同步下载分册和检查脚本。
 
 ## v3.1.0-alpha.1（2026-11-09）
 

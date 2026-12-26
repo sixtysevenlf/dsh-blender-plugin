@@ -52,7 +52,7 @@ describe('human entry cross-links', () => {
 
   it('keeps the development sections synchronized', () => {
     for (const text of [README, ZH_README]) {
-      expect(text).toContain('Node.js **24.9**')
+      expect(text).toContain('Node.js `^24.22.3 || >=26.13.1`')
       expect(text).toContain('PYTHON')
       expect(text).toContain('pytest')
       expect(text).toMatch(/virtualenv|venv/i)
@@ -61,13 +61,13 @@ describe('human entry cross-links', () => {
   })
 
   it('documents the npm install path for both languages', () => {
-    const npmInstall = 'dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2'
+    const npmInstall = 'dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2.1'
     for (const text of [README, ZH_README]) {
       expect(text).toContain(npmInstall)
-      expect(text).toContain('dsh-blender-plugin@3.1.0-alpha.2')
+      expect(text).toContain('dsh-blender-plugin@3.1.0-alpha.2.1')
     }
     expect(readText('docs/给第三方的安装清单.md')).toContain(npmInstall)
-    expect(readText('docs/AI-安装提示词.md')).toContain('dsh-blender-plugin@3.1.0-alpha.2')
+    expect(readText('docs/AI-安装提示词.md')).toContain('dsh-blender-plugin@3.1.0-alpha.2.1')
   })
 
   it('keeps both language versions structurally paired', () => {

@@ -1098,7 +1098,7 @@ on:
     inputs:
       version:
         required: true
-        default: '3.1.0-alpha.2'
+        default: '3.1.0-alpha.2.1'
         type: string
       dry_run:
         required: true

@@ -11,7 +11,7 @@ Git history and the local refactor workspace keep older rationale outside the pu
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2.1 · addon 2.1.1
 <!-- dsh:counts:version:end -->
 
 ## 1. System shape
@@ -465,7 +465,7 @@ and an expiry, `--write` preserves them, and `--check` fails on a new violation,
 expired entry, or an unowned entry. `tests/README.md` documents the schema and lifecycle.
 
 Python static checks are part of the same quality surface: ruff over every tracked Python root
-(`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`), plus a narrow
+(`blender/python/dsh_blender_runtime`, `tests`, `blender/addon/dsh_blender_bridge`, `runtime/vision/worker`, `scripts`, `docs/examples`, `skills/blender-modeling/references`), plus a narrow
 pyright scope over pure-logic runtime modules. The pyright scope is explicit; it is not a claim that
 all runtime Python is typed. There is no checked-in ruff baseline: every violation fails the gate.
 
@@ -502,7 +502,7 @@ These are the rules that protect the architecture:
 Python scope and import boundaries are enforced at three points:
 
 - `npm run check:python-static` runs ruff over every tracked Python root (`blender/python/dsh_blender_runtime`, `tests`,
-  `blender/addon/dsh_blender_bridge`, `scripts`, `docs/examples`), asserts that every tracked `.py`
+  `blender/addon/dsh_blender_bridge`, `runtime/vision/worker`, `scripts`, `docs/examples`, `skills/blender-modeling/references`), asserts that every tracked `.py`
   lives under one of those roots, and asserts that every include in `pyrightconfig.python.json` and
   `pyrightconfig.extension.json` exists, is a file, and is unique. There is no ruff baseline and no
   per-file waiver.
