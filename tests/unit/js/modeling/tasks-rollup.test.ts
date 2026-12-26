@@ -54,13 +54,16 @@ const stores: Array<ReturnType<typeof openLedgerStore>> = []
 const archiveKey = (taskId: string, evidenceId: string) => taskId + ':' + evidenceId
 const ruleKey = (taskId: string, kind: string) => taskId + ':' + kind
 
-function setup(): Ctx {
+function setup(onResource?: (id: string) => void): Ctx {
   const store = openLedgerStore(':memory:')
   stores.push(store)
   const state: ProviderState = { archive: new Map(), resources: new Map(), rules: new Map() }
   const provider = {
     resolveEvidence: (taskId: string, id: string) => state.archive.get(archiveKey(taskId, id)),
-    currentResource: (id: string) => state.resources.get(id),
+    currentResource: (id: string) => {
+      onResource?.(id)
+      return state.resources.get(id)
+    },
     currentRuleVersion: (taskId: string, kind: string) => state.rules.get(ruleKey(taskId, kind)),
   }
   return { store, svc: createTaskLedgerService(store, provider), state }
@@ -74,8 +77,8 @@ const acceptance = (version: number): AcceptanceVersion => ({
   parentVersion: version === 1 ? null : version - 1,
 })
 
-function tree(): Ctx {
-  const ctx = setup()
+function tree(onResource?: (id: string) => void): Ctx {
+  const ctx = setup(onResource)
   NODES.forEach(([taskId, parentTaskId, required], order) => {
     ctx.svc.createTask(main, {
       taskId,
@@ -166,6 +169,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const store of stores.splice(0)) store.close()
 })
 
@@ -376,5 +380,52 @@ describe('递归父任务汇总、阻塞与恢复状态约束', () => {
       actor: subActor,
     })
     expect(audited.svc.read().tasks.hood.evidence).toEqual([])
+  })
+
+  it('事务开始前被同库改派的旧 sub 证据提交被拒并留审计', () => {
+    const ctx = tree()
+    ctx.svc.assign(main, { taskId: 'hood', assignee: subActor })
+    const otherSub = { id: 'sub-2', role: 'sub' } as const
+    const otherMain = createTaskLedgerService(ctx.store)
+    const record = E(ev('hood'), [S(R.hood, 1)])
+    ctx.state.resources.set(R.hood, S(R.hood, 1))
+    ctx.state.archive.set(archiveKey('hood', record.id), record)
+    const original = ctx.store.transaction.bind(ctx.store)
+    const spy = vi.spyOn(ctx.store, 'transaction').mockImplementationOnce((run) => {
+      otherMain.assign(main, { taskId: 'hood', assignee: otherSub })
+      return original(run)
+    })
+    const error = captureError(() =>
+      ctx.svc.submitEvidence(sub, { taskId: 'hood', evidence: record }),
+    )
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(error).toBeInstanceOf(LedgerServiceError)
+    expect((error as LedgerServiceError).code).toBe('not-assigned')
+    const events = ctx.store.read()
+    expect(events.some((event) => event.type === 'evidence/submitted')).toBe(false)
+    expect(ctx.svc.read().tasks.hood.assignee).toEqual(otherSub)
+    expect(events.at(-1)).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: 'hood',
+      attempted: 'submitEvidence',
+      actor: subActor,
+    })
+  })
+
+  it('完成事务内 provider 回调改写 evidenceIds 时落账仍使用原快照', () => {
+    let target: string[] | null = null
+    const ctx = tree(() => {
+      if (target) target[0] = 'ev-mutated'
+    })
+    give(ctx, 'hood')
+    target = [ev('hood')]
+    complete(ctx, 'hood', target)
+    expect(target[0]).toBe('ev-mutated')
+    const accepted = ctx.store.read().filter((event) => event.type === 'task/accepted')
+    expect(accepted).toHaveLength(1)
+    expect(accepted).toMatchObject([
+      { taskId: 'hood', acceptanceVersion: 1, evidenceIds: [ev('hood')] },
+    ])
+    expect(ctx.svc.read().tasks.hood).toMatchObject({ done: true, staleDone: false })
   })
 })
