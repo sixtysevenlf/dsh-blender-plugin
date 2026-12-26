@@ -79,7 +79,8 @@ function hostPlugin() {
         ctx.on('ready', listPresets)
         setTimeout(listPresets, 2500).unref()
       })
-      ctx.inject(['connection'], (scope) => {
+      // Native RPC registers a route on the active WebServer. Both services must exist.
+      ctx.inject(['connection', 'webServer'], (scope) => {
         scope.connection.rpc.handle('/modeling-probe', async (endpoint, payload, _signal, peer) => {
           if (peer?.principal?.kind !== 'owner') return { ok: false, reason: 'forbidden' }
           if (
