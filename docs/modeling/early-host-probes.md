@@ -145,6 +145,18 @@ if (-not $report.ok -or $report.checks.Count -ne 9 -or @($report.checks | Where-
 
 [调用上下文](../../src/host/exec-context.ts#L22)优先读取 `agent.session.id`，并从父 Agent 字段派生角色；[授权校验](../../runtime/core/sessions/grants.ts#L42)禁止跨 DSH 会话。当前 spawn 试验不能直接作为同一授权会话的证据。不能把子会话 id 替换成主会话 id，也不能将 `parentSession` 字符串本身当成授权。先验证正式宿主是否提供受信、可核对的父子关系和共同授权范围。未证实前不放宽现有约束。本发现仅适用于这次运行方式，不能直接推广到 Web 和 Desktop 原生界面。
 
+### Web 0.4.0-alpha.2 原生 spawn 实测
+
+使用 2.9 候选包 `be4aa0c48ff3ab252969363d4d3bcc98c2cd9b8cf141d5462517be5b00ba866e`。两次各启独立 Web profile，使用真实 `ctx.agents.create()` 创建主 Agent 并选择 `blender-modeling`。当前预设未向模型暴露 `subagent`，本次由测试扩展通过宿主的原生 `ctx.subagents.startActivation` 调用本地 `spawn`。父对象来自运行中的注册表，不传自定 childId。子 Agent 在 `agent/created` 期间完成原生 `run_code` → `blender_session(action="list")`，随后由试验调用者取消空提示的启动，在首次推理前停止。没有发模型消息，不将此次称为模型自主委派。
+
+两次均观察到父、子各一次成功的真实 Gateway 列表查询，隔离网关无已附着的 GUI 会话。子项的 `session.header.origin` 为 `subagent`，`parentSession` 指向真实父会话。父、子各自的 `agent.id` 均等于本人的 `session.id`，两个会话不同。第二轮还在 `tools/post-execute` 逐次核实了实际执行对象、`callerFromExec` 的主机及会话归属、取消后的子项注销与网关端口释放。宿主 ID 相同，调用上下文保留各自不同的会话，两次调用的角色都为 `main`，没有可供当前映射直接使用的父 Agent 字段。生产授权要求相同 DSH 会话。**到此停止，未尝试跨会话授权，未取得任何一次真实授权后的写入或拒绝。**
+
+### 独占期间怎样对照求值
+
+在上面的恢复副本中，用 4.2.23 从随包扩展调用 [get_object_info](../../blender/addon/dsh_blender_bridge/commands/core/__init__.py#L75)，以只读 `world_bounding_box` 和 `mesh.vertices` 核对 `ProbeTarget`。切割体移入再恢复，右侧 X 为 0.5 → −0.5 → 0.5，基础顶点均为 8。同时独立求值，体积及排序顶点摘要与两份对照相符。本试验调用真实扩展的命令函数，没有经过持有租约的 GUI 通道。
+
+后续联合试验中，独占持有者在授权的同一程序内移动切具并对实际求值网格取体积和顶点摘要。主 Agent 应通过 `blender_inspect(command="get_object_info", args={name:"ProbeTarget"})` 独立核对包围盒和基础顶点，并只读比对持有者返回的完整求值记录。保留这两份观测的实际来源，撤销并确认拒绝后再由主 Agent 独立完整重测。主 Agent 在子项独占时不得运行 `blender_py`。只读包围盒本身不给出体积或顶点摘要，不能从方块假设反造这些值。任一记录不完整都应继续阻塞。
+
 ### 撤销证据复核
 
 `node scripts/modeling-probes/multi-agent-probe.mjs --check-revocation` 只检查独立判定函数，不构造联合记录。原判定会接受五种未证明单笔命中的撤销回执及四种无关的拒绝。现按[实际撤销返回值](../../runtime/core/sessions/grant-ops.ts#L69)核对 `revoked` 恰含这笔授权，按[写入授权检查](../../runtime/core/sessions/registry.ts#L569)要求仍附着的原子 Agent 重试同一切割体时收到 `scope_required`。只有成功提示、空列表、已脱离会话的 `session_in_use` 或其他拒绝须另记，不能替代此项。拒绝时仍须核对动作、对象、位置和复测结果。现场证据要保留 Gateway 脱敏结构，不能从工具显示文本推测撤销是否命中。
