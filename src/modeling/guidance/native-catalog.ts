@@ -8,7 +8,7 @@ import {
   registerBundledSkill,
 } from '../../host/skill.js'
 import type { ModelingSelectors } from '../rollout.js'
-import { loadCatalog, type Catalog } from './catalog.js'
+import { loadCatalog, splitGuidanceEntry, type Catalog } from './catalog.js'
 
 export interface KnowledgeSurface {
   catalog?: Catalog
@@ -18,29 +18,12 @@ export interface KnowledgeSurface {
 
 /** Drop unselected instructions before returning the native Skill. Reject unmatched blocks. */
 export function projectEntry(text: string, policy: ModelingSelectors): string | null {
-  const output: string[] = []
-  let optional: string[] | null = null
-  for (const line of text.split('\n')) {
-    if (line === '<!-- guidance:start -->') {
-      if (optional) return null
-      optional = []
-    } else if (line === '<!-- guidance:end -->') {
-      if (!optional) return null
-      const block = optional
-      output.push(
-        ...policy.softNorms(
-          () => [],
-          () => block,
-        ),
-      )
-      optional = null
-    } else {
-      if (line.includes('<!-- guidance:')) return null
-      const destination = optional ?? output
-      destination.push(line)
-    }
-  }
-  return optional ? null : output.join('\n')
+  const entry = splitGuidanceEntry(text)
+  if (!entry) return null
+  return policy.softNorms(
+    () => entry.base,
+    () => entry.guided,
+  )
 }
 
 function published() {
@@ -54,7 +37,7 @@ function published() {
   }
 }
 
-function provider(base: string, file: string, raw: string) {
+function provider(base: string, file: string | null, raw: string) {
   const { meta, body } = parseSkillFrontmatter(raw)
   if (meta.name !== 'blender-modeling' || !meta.description?.trim() || !body.trim()) return null
   return createBundledSkillProvider(
@@ -100,10 +83,9 @@ export function registerModelingKnowledge(
       return policy.router(
         () => legacy(catalog),
         (): KnowledgeSurface => {
-          const entry = path.join(BUNDLED_SKILL_DIR, 'SKILL.md')
           const content = projectEntry(catalog.entry, policy)
           if (content === null) return legacy()
-          const candidate = provider(BUNDLED_SKILL_DIR, entry, content)
+          const candidate = provider(BUNDLED_SKILL_DIR, null, content)
           if (!candidate) return legacy()
           return expose(candidate, 'routed', catalog)
         },
