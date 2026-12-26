@@ -32,7 +32,7 @@ DNN（`vision_detect`）默认使用 **OpenCV DNN + CPU**，不安装、不打�
 - 每个 profile 的默认 `vision.model` 仍为 `yolov5n`、`features.dnn` 默认关闭，活动选择与 DNN 快照保存在当前 profile 的 `<profile home>/vision/runtime.json`（不共享）。共享目录已有其他模型不会改变当前 profile 的默认选择。
 - **不自动下载**，也不自动切换模型：只有人类在下载弹窗明确确认后才下载固定 YOLOv5 预设；当前默认 id 缺失时返回未配置/缺失错误。
 - **复用**：任一 profile 已放入共享目录的模型或下载的预设，其他 profile 使用相同 id 时直接复用，不复制到 profile home、不重复下载；仅存在于共享目录但无 `models.yml` 条目的 `.onnx` 不会自动注册。
-- 共享写入（`models.yml`/labels/模型下载与共享 venv 安装）统一使用 `<shared root>/vision/install.lock`（含 pid/进程启动时间/hostId/获取时间，支持忙/超时/过期回收），原子 rename，已有同名 key 不覆盖。
+- 共享写入（`models.yml`/labels/模型下载与共享 venv 安装）统一使用 `<shared root>/vision/install.lock`（含 pid/进程启动时间/hostId/获取时间，支持忙/超时/过期回收；空/损坏残余锁超过 30 秒宽限期后隔离为 `install.lock.malformed-*` 保留证据，新锁在宽限期内仍 fail closed），原子 rename，已有同名 key 不覆盖。
 - **旧共享视觉资产**（模型、`models.yml`/labels、venv、cache）保留在原位，可继续复用并原子新增/更新。
 
 `models.yml` 用 OpenCV 5 `samples/dnn/models.yml` 的键名与语义；宿主不解析 YAML，worker 用 `cv.FileStorage` 读取。顶层 key 就是模型 id（对应 `vision.model`）：
@@ -290,7 +290,7 @@ Models and the managed runtime are **shared visual assets** under the shared roo
 - Each profile keeps its default `vision.model` as `yolov5n`, `features.dnn` defaults off, and its own active selection and DNN snapshot in `<profile home>/vision/runtime.json` (never shared). Shared files from another profile never change this profile's default selection.
 - There is **no automatic download** and no automatic model switch: fixed YOLOv5 presets download only after explicit human confirmation, and a missing default id fails explicitly.
 - Shared models are **reused**: once any profile puts a model or preset into the shared directory with its `models.yml` entry, other profiles using the same id reuse it without copying it into profile home or re-downloading. An `.onnx` with no manifest entry is never registered automatically.
-- All shared writes (`models.yml`/labels/model downloads and managed venv installs) serialize on the single `<shared root>/vision/install.lock` (pid/process start time/hostId/acquiredAt, busy/timeout/stale recovery) with atomic renames; existing same-name manifest keys are never overwritten.
+- All shared writes (`models.yml`/labels/model downloads and managed venv installs) serialize on the single `<shared root>/vision/install.lock` (pid/process start time/hostId/acquiredAt, busy/timeout/stale recovery; an empty or corrupt residual older than the 30-second write grace is quarantined as `install.lock.malformed-*` without destroying evidence, while fresh locks still fail closed) with atomic renames; existing same-name manifest keys are never overwritten.
 - **Legacy shared vision assets** (models, `models.yml`/labels, venv, cache) — legacy shared vision assets stay in place: they remain reusable and atomically extendable.
 
 `models.yml` follows the key names and semantics of OpenCV 5 `samples/dnn/models.yml`. The host does not parse YAML; the worker reads it with `cv.FileStorage`. The top-level key is the model id used by `vision.model`:
