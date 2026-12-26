@@ -25,7 +25,7 @@
   - Out: 不在此任务实现执行逻辑或生成模型 enum；不继承实验原型 16 个 op 名／字符串回执为正式承诺；不冻结尚未测量的预算数值；不把既有生成物无漂移当新契约已验证，不改 scripts/gen*（4.0 拥有）；不实现令牌签发或验签逻辑（3.14／6.4 拥有），不引入新的密码学依赖
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-freeze.test.ts 退出 0：validator 真正读取 modeling.json，核对声明 schema、唯一标识、动作／参数／错误码字段完整、文档与源一致并记录冻结版本 hash；测试拒绝缺字段、重名动作与未登记错误码。node scripts/gen.mjs --check 退出 0 仅作既有生成物回归，不作为新契约被读取的证明。文档与 JSON 列出建模预设与知识资源标识、建模 ops 命名前缀与首批参数、持久性 keep_live／bake、观察 base／evaluated、统一回执字段、失败状态、账本动作与错误码的权威来源及 owner；同时冻结可信决定的单一跨语言契约：只采用 Host 签发、Python 仅验签的 RS256 非对称签名 DecisionGrant 令牌，不再保留 Host 预验后传布尔值／上下文的替代路线；schema 版本、决定引用与 Grant 载荷字段、issuer／audience、用户／会话／任务／finding／几何指纹／规则版本／允许范围／有效期绑定、规范化 UTF-8 载荷与摘要、RSASSA-PKCS1-v1_5＋SHA-256 签名编码、alg／密钥标识、公开验证材料如何经受信通道交付及私钥只留 Host 的边界；Host 用 Node.js 内置 crypto、Python 用标准库 hashlib 与内置模幂验签，不新增运行时依赖。正反共享 fixture 只含公开验证材料、由测试专用密钥产生的签名向量和拒绝样例，绝不含真实私钥；后续实现不得私造第二名称、第二算法或第二套接受格式
 
-- [ ] 1.6 为测试入口增加受验证的 Python 单文件／子集过滤并保留其他模式拒绝规则
+- [x] 1.6 为测试入口增加受验证的 Python 单文件／子集过滤并保留其他模式拒绝规则
   - Scope: scripts/test.mjs、tests/unit/js/test-script-python-filter.test.ts、tests/unit/python/test_modeling_python_filter_smoke.py
   - Out: 不改变 npm run test:python 无过滤时运行全量 pytest 的语义、不放宽 python-contract／python-static 等非 Vitest 模式的拒绝规则、不引入 shell 拼接或任意命令注入；不改产品建模代码
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/test-script-python-filter.test.ts 退出 0：只接受仓库 tests/ 下存在的 .py 文件参数并传为 pytest 位置参数，拒绝选项注入／不存在路径并 exit2，原 Vitest 模式行为与 python 无参全量路径回归；npm run test:python -- tests/unit/python/test_modeling_python_filter_smoke.py 实际只运行该夹具并退出 0，后续任务的 Python 文件级 Verify 因而可执行
