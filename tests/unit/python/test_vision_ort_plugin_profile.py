@@ -193,6 +193,11 @@ class PluginOrtHarness:
                 raise RuntimeError(
                     "cannot load " + str(library_path) + " SECRET_OPTION_VALUE"
                 )
+            if registration_name in harness.registered:
+                raise RuntimeError(
+                    "[ONNXRuntimeError] : 1 : FAIL : library is already registered under "
+                    + str(registration_name)
+                )
             harness.registered.add(registration_name)
 
         def unregister(registration_name):
@@ -562,3 +567,60 @@ def test_backend_plugin_profile_descriptor_path_and_release(tmp_path, monkeypatc
     backend.close(loaded)
     assert harness.sessions[0].closed == 1
     assert harness.unregister_calls == ["my_ep_registration"]
+
+
+def test_plugin_sessions_share_one_registration_and_release_only_after_last_close(tmp_path):
+    harness = PluginOrtHarness(tmp_path)
+    runner = OnnxRuntimeRunner("cpu", ort=harness.module(), profile=harness.profile())
+    first = runner.load(descriptor(tmp_path))
+    second = runner.load(descriptor(tmp_path))
+    assert len(harness.sessions) == 2
+    assert harness.register_calls == [("my_ep_registration", str(harness.lib))]
+    assert harness.registered == {"my_ep_registration"}
+    assert harness.unregister_calls == []
+    assert first.metadata["provider"] == EP
+    assert second.metadata["provider"] == EP
+
+    runner.close(first)
+    assert harness.sessions[0].closed == 1
+    assert harness.sessions[1].closed == 0
+    assert harness.registered == {"my_ep_registration"}
+    assert harness.unregister_calls == []
+
+    runner.close(second)
+    assert harness.sessions[1].closed == 1
+    assert harness.unregister_calls == ["my_ep_registration"]
+    assert harness.registered == set()
+    assert first.handle["session"] is None and second.handle["session"] is None
+    assert first.handle["plugin"] is None and second.handle["plugin"] is None
+    assert first.metadata["pluginRegistrationReleased"] is True
+    assert second.metadata["pluginRegistrationReleased"] is True
+    runner.close(second)
+    assert harness.unregister_calls == ["my_ep_registration"]
+
+
+def test_plugin_failed_new_session_keeps_existing_registration_and_can_retry(tmp_path):
+    harness = PluginOrtHarness(tmp_path)
+    runner = OnnxRuntimeRunner("cpu", ort=harness.module(), profile=harness.profile())
+    live = runner.load(descriptor(tmp_path))
+    harness.fail_session = True
+    with pytest.raises(VisionError) as raised:
+        runner.load(descriptor(tmp_path))
+    assert raised.value.code == "dnn_device_unavailable"
+    assert raised.value.details["registrationStage"] == "create_session"
+    assert harness.register_calls == [("my_ep_registration", str(harness.lib))]
+    assert harness.registered == {"my_ep_registration"}
+    assert harness.unregister_calls == []
+    assert live.metadata["pluginRegistrationReleased"] is False
+    assert runner.open_model_count == 1
+
+    harness.fail_session = False
+    recovered = runner.load(descriptor(tmp_path))
+    assert harness.register_calls == [("my_ep_registration", str(harness.lib))]
+    assert harness.registered == {"my_ep_registration"}
+    assert recovered.metadata["provider"] == EP
+    runner.close(live)
+    assert harness.unregister_calls == []
+    runner.close(recovered)
+    assert harness.unregister_calls == ["my_ep_registration"]
+    assert harness.registered == set()
