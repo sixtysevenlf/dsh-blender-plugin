@@ -25,23 +25,14 @@ function readEventCount(db: DatabaseSync): number {
 }
 
 function eventExists(db: DatabaseSync, id: string): boolean {
-  const row = db
-    .prepare('SELECT 1 AS present FROM events WHERE id = ? LIMIT 1')
-    .get(id)
+  const row = db.prepare('SELECT 1 AS present FROM events WHERE id = ? LIMIT 1').get(id)
   return row !== undefined
 }
 
 function insertEvent(db: DatabaseSync, event: TaskEvent): void {
   db.prepare(
     'INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(
-    event.seq,
-    event.id,
-    event.at,
-    event.type,
-    event.taskId,
-    JSON.stringify(event),
-  )
+  ).run(event.seq, event.id, event.at, event.type, event.taskId, JSON.stringify(event))
 }
 
 /** 读取时重新解析并校验 payload，畸形记录直接抛错。 */
@@ -138,9 +129,7 @@ class SqliteLedgerStore implements LedgerStore {
 
   read(): TaskEvent[] {
     this.assertOpen()
-    const rows = this.db
-      .prepare('SELECT payload FROM events ORDER BY seq ASC')
-      .all()
+    const rows = this.db.prepare('SELECT payload FROM events ORDER BY seq ASC').all()
     return rows.map((row) => parseStoredEvent(row.payload))
   }
 
@@ -152,10 +141,7 @@ class SqliteLedgerStore implements LedgerStore {
       if (parsed.seq !== count) {
         throw new LedgerStoreError(
           'seq-mismatch',
-          'event seq ' +
-            String(parsed.seq) +
-            ' does not match ledger length ' +
-            String(count),
+          'event seq ' + String(parsed.seq) + ' does not match ledger length ' + String(count),
         )
       }
       if (eventExists(this.db, parsed.id)) {
@@ -178,17 +164,11 @@ class SqliteLedgerStore implements LedgerStore {
         if (event.seq !== expected) {
           throw new LedgerStoreError(
             'seq-mismatch',
-            'event seq ' +
-              String(event.seq) +
-              ' does not match ledger length ' +
-              String(expected),
+            'event seq ' + String(event.seq) + ' does not match ledger length ' + String(expected),
           )
         }
         if (seen.has(event.id) || eventExists(this.db, event.id)) {
-          throw new LedgerStoreError(
-            'duplicate-event',
-            'event id already exists: ' + event.id,
-          )
+          throw new LedgerStoreError('duplicate-event', 'event id already exists: ' + event.id)
         }
         seen.add(event.id)
       }

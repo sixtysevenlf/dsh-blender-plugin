@@ -23,9 +23,7 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
     up(db: DatabaseSync): void {
-      db.exec(
-        'CREATE TABLE ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
-      )
+      db.exec('CREATE TABLE ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
       db.exec(
         'CREATE TABLE events (' +
           'seq INTEGER PRIMARY KEY, ' +
@@ -74,9 +72,7 @@ function tableExists(db: DatabaseSync, name: string): boolean {
 /** 读取当前 schema 版本；尚未建表的空库视为版本 0。 */
 function readSchemaVersion(db: DatabaseSync): number {
   if (!tableExists(db, 'ledger_meta')) return 0
-  const row = db
-    .prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'")
-    .get()
+  const row = db.prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'").get()
   if (!row) return 0
   const value = String(row.value)
   if (!/^\d+$/.test(value)) {
