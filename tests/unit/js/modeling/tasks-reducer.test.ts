@@ -1,0 +1,593 @@
+import { describe, expect, it } from 'vitest'
+import { canAccept, deriveLedger } from '../../../../src/modeling/tasks/reducer.js'
+import { LedgerEventError, parseTaskEvent } from '../../../../src/modeling/tasks/schema.js'
+import {
+  LEDGER_SCHEMA_VERSION,
+  type AcceptanceVersion,
+  type Actor,
+  type EvidenceRecord,
+  type ResourceStamp,
+  type TaskEvent,
+} from '../../../../src/modeling/tasks/types.js'
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+type NewEvent = DistributiveOmit<TaskEvent, 'seq' | 'id' | 'at'>
+type EventOf<T extends TaskEvent['type']> = Extract<TaskEvent, { type: T }>
+
+const main: Actor = { id: 'main-1', role: 'main' }
+const sub: Actor = { id: 'sub-1', role: 'sub' }
+
+/** 按追加顺序自动补齐 seq / id / at 的事件构造器。 */
+function ledgerBuilder() {
+  const events: TaskEvent[] = []
+  const push = (event: NewEvent): TaskEvent => {
+    const full = Object.assign({}, event, {
+      seq: events.length,
+      id: 'event-' + events.length,
+      at: 1_700_000_000_000 + events.length,
+    }) as TaskEvent
+    events.push(full)
+    return full
+  }
+  return { events, push }
+}
+
+function withSeq(event: TaskEvent, seq: number): TaskEvent {
+  return Object.assign({}, event, { seq }) as TaskEvent
+}
+
+function acceptance(version: number, overrides: Partial<AcceptanceVersion> = {}): AcceptanceVersion {
+  return {
+    version,
+    criteria: ['水密闭合', '面数不超过预算'],
+    source: version === 1 ? 'user-request' : 'main-decision',
+    reason: version === 1 ? '用户交付要求' : '按新条件重验',
+    parentVersion: version === 1 ? null : version - 1,
+    ...overrides,
+  }
+}
+
+function evidence(id: string, acceptanceVersion: number, resources: ResourceStamp[] = []): EvidenceRecord {
+  return { id, kind: 'observation', ref: 'asset://scene/mesh', digest: 'sha256:abc123', resources, ruleVersion: 'rules-v1', acceptanceVersion }
+}
+
+function created(
+  taskId: string,
+  options: { parentId?: string; order?: number; title?: string; required?: boolean } = {},
+): NewEvent {
+  const parentId = options.parentId ?? null
+  return {
+    type: 'task/created',
+    taskId,
+    parentId,
+    rootId: parentId ?? taskId,
+    order: options.order ?? 0,
+    title: options.title ?? taskId,
+    required: options.required ?? true,
+    acceptance: acceptance(1),
+    actor: main,
+  }
+}
+
+function revised(taskId: string, version: number, criteria?: string[]): NewEvent {
+  return { type: 'acceptance/revised', taskId, acceptance: acceptance(version, criteria ? { criteria } : {}), actor: main }
+}
+
+function submitted(taskId: string, record: EvidenceRecord, actor: Actor = sub): NewEvent {
+  return { type: 'evidence/submitted', taskId, evidence: record, actor }
+}
+
+function accepted(taskId: string, evidenceIds: string[], acceptanceVersion = 1): NewEvent {
+  return { type: 'task/accepted', taskId, acceptanceVersion, evidenceIds, actor: main }
+}
+
+function progress(taskId: string, note: string, percent?: number, actor: Actor = sub): NewEvent {
+  const event = { type: 'progress/reported' as const, taskId, note, actor }
+  return percent === undefined ? event : { ...event, percent }
+}
+
+function resource(resourceId: string, revision: number): NewEvent {
+  return { type: 'resource/revised', taskId: null, resourceId, revision, actor: main }
+}
+
+describe('deriveLedger', () => {
+  it('derives task, acceptance, assignment, progress, completion and history', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car', { title: '建模整车' }))
+    push({ type: 'task/assigned', taskId: 'car', assignee: sub, actor: main })
+    push(progress('car', '完成大形', 40))
+    push(resource('scene', 1))
+    push(submitted('car', evidence('ev-1', 1, [{ resourceId: 'scene', revision: 1 }])))
+    push(accepted('car', ['ev-1']))
+
+    const ledger = deriveLedger(events)
+    expect(ledger.schemaVersion).toBe(LEDGER_SCHEMA_VERSION)
+    expect(ledger.roots).toEqual(['car'])
+    expect(ledger.resources).toEqual({ scene: 1 })
+    const task = ledger.tasks.car
+    expect(task).toMatchObject({
+      id: 'car', parentId: null, rootId: 'car', order: 0, title: '建模整车', required: true,
+      blocked: false, needsRecovery: false, done: true, staleDone: false, staleReasons: [], unmetChildren: [],
+    })
+    expect(task.acceptance).toEqual(acceptance(1))
+    expect(task.acceptanceHistory).toEqual([acceptance(1)])
+    expect(task.assignee).toEqual(sub)
+    expect(task.progress).toMatchObject({ note: '完成大形', percent: 40, actor: sub, seq: 2 })
+    expect(task.evidence).toEqual([
+      { ...evidence('ev-1', 1, [{ resourceId: 'scene', revision: 1 }]), fresh: true, staleReasons: [] },
+    ])
+    expect(task.completion).toEqual({ acceptanceVersion: 1, evidenceIds: ['ev-1'], at: events[5].at, actor: main, seq: 5 })
+    // 历史保留该任务全部事件；账本级 resource/revised（taskId 为 null）不进任务历史。
+    expect(task.history.map((event) => event.seq)).toEqual([0, 1, 2, 4, 5])
+    expect(task.history[0].type).toBe('task/created')
+    expect(canAccept(ledger, 'car')).toEqual({ ok: true })
+
+    // 账本未记录的资源视为修订一致。
+    const unrecorded = ledgerBuilder()
+    unrecorded.push(created('car'))
+    unrecorded.push(submitted('car', evidence('ev-1', 1, [{ resourceId: 'unrecorded', revision: 7 }])))
+    expect(deriveLedger(unrecorded.events).tasks.car.evidence[0]).toMatchObject({ fresh: true, staleReasons: [] })
+  })
+
+  it('reports acceptance preconditions before and after completion', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car'))
+    expect(canAccept(deriveLedger(events), 'car')).toEqual({ ok: true })
+    push(created('wheel', { parentId: 'car', order: 1 }))
+    expect(canAccept(deriveLedger(events), 'car')).toEqual({
+      ok: false, reasons: ['children-not-fresh'], unmetChildren: ['wheel'],
+    })
+    push(submitted('wheel', evidence('ev-wheel', 1)))
+    push(accepted('wheel', ['ev-wheel']))
+    expect(canAccept(deriveLedger(events), 'car')).toEqual({ ok: true })
+    push({ type: 'task/blocked', taskId: 'car', reason: '缺少授权', dependsOn: [], actor: sub })
+    expect(canAccept(deriveLedger(events), 'car')).toEqual({ ok: false, reasons: ['blocked'], unmetChildren: [] })
+    push(progress('car', '解除阻塞'))
+    push({ type: 'task/needs-recovery', taskId: 'car', reason: '资源需恢复', actor: sub })
+    expect(canAccept(deriveLedger(events), 'car')).toEqual({ ok: false, reasons: ['needs-recovery'], unmetChildren: [] })
+    expect(() => canAccept(deriveLedger(events), 'missing')).toThrow()
+  })
+
+  it('appends a new acceptance version on revision and invalidates older evidence', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car'))
+    push(resource('scene', 1))
+    push(submitted('car', evidence('ev-1', 1, [{ resourceId: 'scene', revision: 1 }])))
+    push(accepted('car', ['ev-1']))
+    expect(deriveLedger(events).tasks.car.done).toBe(true)
+
+    push(revised('car', 2, ['水密闭合', '面数不超过预算', '法线一致']))
+    const revisedLedger = deriveLedger(events)
+    const task = revisedLedger.tasks.car
+    expect(task.acceptance.version).toBe(2)
+    expect(task.acceptance.parentVersion).toBe(1)
+    expect(task.acceptance.criteria).toContain('法线一致')
+    expect(task.acceptanceHistory.map((item) => item.version)).toEqual([1, 2])
+    expect(task.acceptanceHistory[0].criteria).toEqual(['水密闭合', '面数不超过预算'])
+    expect(task.evidence[0]).toMatchObject({ fresh: false })
+    expect(task.evidence[0].staleReasons).toContain('acceptance-version')
+    expect(task.completion?.acceptanceVersion).toBe(1)
+    expect(task.done).toBe(false)
+    expect(task.staleDone).toBe(true)
+    expect(task.staleReasons).toContain('acceptance-version')
+    expect(canAccept(revisedLedger, 'car')).toEqual({ ok: true }) // 结构条件满足；旧证据绑定在派生时判过期
+
+    // 新版本证据重新登记并再次完成，旧证据仍保留在历史里。
+    push(submitted('car', evidence('ev-2', 2, [{ resourceId: 'scene', revision: 1 }])))
+    push(accepted('car', ['ev-2'], 2))
+    const completed = deriveLedger(events)
+    expect(completed.tasks.car.evidence.map((item) => item.id)).toEqual(['ev-1', 'ev-2'])
+    expect(completed.tasks.car.evidence.map((item) => item.fresh)).toEqual([false, true])
+    expect(completed.tasks.car.completion?.acceptanceVersion).toBe(2)
+    expect(completed.tasks.car.done).toBe(true)
+    expect(completed.tasks.car.staleDone).toBe(false)
+    expect(completed.tasks.car.history.filter((event) => event.type === 'task/accepted')).toHaveLength(2)
+    expect(completed.tasks.car.history.filter((event) => event.type === 'acceptance/revised')).toHaveLength(1)
+
+    // 版本号必须紧跟当前版本。
+    const broken = ledgerBuilder()
+    broken.push(created('car'))
+    broken.push(revised('car', 3))
+    expect(() => deriveLedger(broken.events)).toThrow()
+  })
+
+  it('blocks a parent completion when a required child is stale', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car', { title: '整车' }))
+    push(created('wheel', { parentId: 'car', order: 1, title: '车轮' }))
+    push(resource('wheel-mesh', 1))
+    push(submitted('wheel', evidence('wheel-ev-1', 1, [{ resourceId: 'wheel-mesh', revision: 1 }])))
+    push(accepted('wheel', ['wheel-ev-1']))
+    push(submitted('car', evidence('car-ev-1', 1, [{ resourceId: 'car-body', revision: 1 }])))
+    push(accepted('car', ['car-ev-1']))
+
+    const fresh = deriveLedger(events)
+    expect(fresh.tasks.wheel.done).toBe(true)
+    expect(fresh.tasks.car.done).toBe(true)
+    expect(fresh.tasks.car.unmetChildren).toEqual([])
+
+    push(resource('wheel-mesh', 2))
+    const stale = deriveLedger(events)
+    expect(stale.tasks.wheel.done).toBe(false)
+    expect(stale.tasks.wheel.staleDone).toBe(true)
+    expect(stale.tasks.wheel.staleReasons).toContain('resource-revision')
+    expect(stale.tasks.car.completion).not.toBeNull()
+    expect(stale.tasks.car.done).toBe(false)
+    expect(stale.tasks.car.staleDone).toBe(true)
+    expect(stale.tasks.car.staleReasons).toContain('children-not-fresh')
+    expect(stale.tasks.car.unmetChildren).toEqual(['wheel'])
+    expect(canAccept(stale, 'car')).toMatchObject({ ok: false, unmetChildren: ['wheel'] })
+    expect(canAccept(stale, 'wheel')).toEqual({ ok: true }) // 补证后可再次受理
+
+    // 子卡补证并重新完成后，父卡无需新事件即重新满足完成条件。
+    push(submitted('wheel', evidence('wheel-ev-2', 1, [{ resourceId: 'wheel-mesh', revision: 2 }])))
+    push(accepted('wheel', ['wheel-ev-2']))
+    const recovered = deriveLedger(events)
+    expect(recovered.tasks.wheel.done).toBe(true)
+    expect(recovered.tasks.car.done).toBe(true)
+    expect(recovered.tasks.car.staleDone).toBe(false)
+    expect(recovered.tasks.car.unmetChildren).toEqual([])
+  })
+
+  it('does not let a non-required child block parent completion', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car', { title: '整车' }))
+    push(created('paint', { parentId: 'car', order: 1, required: false }))
+    push(created('wheel', { parentId: 'car', order: 2 }))
+    push(submitted('wheel', evidence('wheel-ev-1', 1)))
+    push(accepted('wheel', ['wheel-ev-1']))
+    push(submitted('car', evidence('car-ev-1', 1)))
+    push(accepted('car', ['car-ev-1']))
+
+    const ledger = deriveLedger(events)
+    expect(ledger.roots).toEqual(['car'])
+    expect(ledger.tasks.paint.done).toBe(false)
+    expect(ledger.tasks.car.unmetChildren).toEqual([])
+    expect(ledger.tasks.car.staleReasons).toEqual([])
+    expect(ledger.tasks.car.done).toBe(true)
+  })
+
+  it('keeps the old completion chain on reopen and allows a fresh completion', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('wheel'))
+    push(resource('mesh', 1))
+    push(submitted('wheel', evidence('ev-1', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    push(accepted('wheel', ['ev-1']))
+    const first = deriveLedger(events)
+    const firstCompletion = first.tasks.wheel.completion
+    expect(first.tasks.wheel.done).toBe(true)
+
+    push({ type: 'task/reopened', taskId: 'wheel', reason: '资源已更新需重验', actor: main })
+    const reopened = deriveLedger(events)
+    expect(reopened.tasks.wheel.completion).toEqual(firstCompletion)
+    expect(reopened.tasks.wheel.done).toBe(false)
+    expect(reopened.tasks.wheel.staleDone).toBe(true)
+    expect(reopened.tasks.wheel.staleReasons).toContain('reopened')
+    expect(reopened.tasks.wheel.evidence.map((item) => item.id)).toEqual(['ev-1'])
+
+    push(progress('wheel', '按新要求补证'))
+    push(submitted('wheel', evidence('ev-2', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    const awaiting = deriveLedger(events)
+    expect(awaiting.tasks.wheel.done).toBe(false)
+    expect(awaiting.tasks.wheel.staleReasons).toContain('reopened')
+
+    push(accepted('wheel', ['ev-2']))
+    const final = deriveLedger(events)
+    expect(final.tasks.wheel.done).toBe(true)
+    expect(final.tasks.wheel.staleDone).toBe(false)
+    expect(final.tasks.wheel.staleReasons).toEqual([])
+    expect(final.tasks.wheel.completion?.seq).toBe(events.length - 1)
+    expect(final.tasks.wheel.completion?.evidenceIds).toEqual(['ev-2'])
+    expect(final.tasks.wheel.evidence.map((item) => item.id)).toEqual(['ev-1', 'ev-2'])
+    const acceptedEvents = final.tasks.wheel.history.filter((event) => event.type === 'task/accepted')
+    expect(acceptedEvents).toHaveLength(2)
+    expect(final.tasks.wheel.history.some((event) => event.type === 'task/reopened')).toBe(true)
+  })
+
+  it('makes an old completion stale when a bound resource revision changes', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('wheel'))
+    push(resource('mesh', 1))
+    push(submitted('wheel', evidence('ev-1', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    push(accepted('wheel', ['ev-1']))
+    expect(deriveLedger(events).tasks.wheel.done).toBe(true)
+
+    push(resource('mesh', 2))
+    const ledger = deriveLedger(events)
+    const task = ledger.tasks.wheel
+    expect(task.completion).not.toBeNull()
+    expect(task.evidence[0]).toMatchObject({ fresh: false })
+    expect(task.evidence[0].staleReasons).toEqual(['resource-revision'])
+    expect(task.done).toBe(false)
+    expect(task.staleDone).toBe(true)
+    expect(task.staleReasons).toEqual(['resource-revision'])
+    expect(canAccept(ledger, 'wheel')).toEqual({ ok: true }) // 补证后可再次受理
+  })
+
+  it('never reports blocked or needs-recovery tasks as done', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car', { title: '整车' }))
+    const pending = deriveLedger(events)
+    expect(pending.tasks.car.done).toBe(false)
+    expect(pending.tasks.car.staleDone).toBe(false)
+
+    push({ type: 'task/blocked', taskId: 'car', reason: '缺少授权', dependsOn: ['asset://car'], actor: sub })
+    const blockedBefore = deriveLedger(events)
+    expect(blockedBefore.tasks.car.blocked).toBe(true)
+    expect(blockedBefore.tasks.car.done).toBe(false)
+    expect(blockedBefore.tasks.car.staleDone).toBe(false)
+
+    push(progress('car', '授权已到位'))
+    expect(deriveLedger(events).tasks.car.blocked).toBe(false)
+    push(submitted('car', evidence('ev-1', 1)))
+    push(accepted('car', ['ev-1']))
+    expect(deriveLedger(events).tasks.car.done).toBe(true)
+
+    push({ type: 'task/blocked', taskId: 'car', reason: '等待外部输入', dependsOn: [], actor: sub })
+    const blocked = deriveLedger(events)
+    expect(blocked.tasks.car.blocked).toBe(true)
+    expect(blocked.tasks.car.done).toBe(false)
+    expect(blocked.tasks.car.staleDone).toBe(true)
+    expect(blocked.tasks.car.staleReasons).toContain('blocked')
+    expect(blocked.tasks.car.completion).not.toBeNull()
+
+    // progress/reported 与 evidence/submitted 都会清除 blocked。
+    push(progress('car', '阻塞已解除'))
+    const unblocked = deriveLedger(events)
+    expect(unblocked.tasks.car.blocked).toBe(false)
+    expect(unblocked.tasks.car.done).toBe(true)
+    push({ type: 'task/blocked', taskId: 'car', reason: '再次阻塞', dependsOn: [], actor: sub })
+    expect(deriveLedger(events).tasks.car.done).toBe(false)
+    push(submitted('car', evidence('ev-3', 1)))
+    const clearedByEvidence = deriveLedger(events)
+    expect(clearedByEvidence.tasks.car.blocked).toBe(false)
+    expect(clearedByEvidence.tasks.car.done).toBe(true)
+
+    // needs-recovery 只能由 task/accepted 清除。
+    push({ type: 'task/needs-recovery', taskId: 'car', reason: '内核需要恢复', actor: main })
+    const recovery = deriveLedger(events)
+    expect(recovery.tasks.car.needsRecovery).toBe(true)
+    expect(recovery.tasks.car.done).toBe(false)
+    expect(recovery.tasks.car.staleDone).toBe(true)
+    expect(recovery.tasks.car.staleReasons).toContain('needs-recovery')
+    push(progress('car', '尝试恢复中'))
+    push(submitted('car', evidence('ev-2', 1)))
+    const stillRecovering = deriveLedger(events)
+    expect(stillRecovering.tasks.car.needsRecovery).toBe(true)
+    expect(stillRecovering.tasks.car.done).toBe(false)
+
+    push(accepted('car', ['ev-1']))
+    const recovered = deriveLedger(events)
+    expect(recovered.tasks.car.needsRecovery).toBe(false)
+    expect(recovered.tasks.car.done).toBe(true)
+    expect(recovered.tasks.car.staleDone).toBe(false)
+  })
+
+  it('records attempt/rejected and decision/referenced in history without changing state', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car'))
+    push(submitted('car', evidence('ev-1', 1)))
+    push(accepted('car', ['ev-1']))
+    const before = deriveLedger(events).tasks.car
+
+    push({ type: 'attempt/rejected', taskId: 'car', attempted: 'task/accepted', reason: 'sub 无权完成', actor: sub })
+    const decision = { decisionId: 'd-1', scope: 'delivery', sessionId: 's-1', taskId: 'car', fingerprint: 'sha256:geo' }
+    push({ type: 'decision/referenced', taskId: 'car', decision, actor: main })
+    const after = deriveLedger(events).tasks.car
+    expect(after.done).toBe(before.done)
+    expect(after.completion).toEqual(before.completion)
+    expect(after.staleReasons).toEqual([])
+    expect(after.history.map((event) => event.type)).toEqual([
+      'task/created',
+      'evidence/submitted',
+      'task/accepted',
+      'attempt/rejected',
+      'decision/referenced',
+    ])
+  })
+
+  it('derives earlier states from event prefixes without overwriting history', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('wheel'))
+    push({ type: 'task/assigned', taskId: 'wheel', assignee: sub, actor: main })
+    push(progress('wheel', '开始'))
+    push(submitted('wheel', evidence('ev-1', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    push(resource('mesh', 1))
+    push(accepted('wheel', ['ev-1']))
+    push({ type: 'task/reopened', taskId: 'wheel', reason: '需重验', actor: main })
+    push(submitted('wheel', evidence('ev-2', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    push(accepted('wheel', ['ev-2']))
+    push(resource('mesh', 2))
+
+    const prefixBefore = deriveLedger(events.slice(0, 6))
+    const full = deriveLedger(events)
+
+    const at3 = deriveLedger(events.slice(0, 3))
+    expect(at3.tasks.wheel.done).toBe(false)
+    expect(at3.tasks.wheel.progress).toMatchObject({ note: '开始', percent: null, seq: 2 })
+    expect(at3.tasks.wheel.assignee).toEqual(sub)
+    expect(at3.tasks.wheel.evidence).toEqual([])
+    expect(at3.tasks.wheel.completion).toBeNull()
+    expect(at3.tasks.wheel.history.map((event) => event.seq)).toEqual([0, 1, 2])
+
+    expect(prefixBefore.tasks.wheel.done).toBe(true)
+    expect(prefixBefore.tasks.wheel.completion?.seq).toBe(5)
+    expect(prefixBefore.tasks.wheel.evidence.map((item) => item.id)).toEqual(['ev-1'])
+
+    const at7 = deriveLedger(events.slice(0, 7))
+    expect(at7.tasks.wheel.done).toBe(false)
+    expect(at7.tasks.wheel.staleDone).toBe(true)
+    expect(at7.tasks.wheel.staleReasons).toEqual(['reopened'])
+
+    const at9 = deriveLedger(events.slice(0, 9))
+    expect(at9.tasks.wheel.done).toBe(true)
+    expect(at9.tasks.wheel.completion?.seq).toBe(8)
+    expect(at9.tasks.wheel.history.filter((event) => event.type === 'task/accepted')).toHaveLength(2)
+
+    const at10 = deriveLedger(events.slice(0, 10))
+    expect(at10.tasks.wheel.done).toBe(false)
+    expect(at10.tasks.wheel.staleDone).toBe(true)
+    expect(at10.tasks.wheel.staleReasons).toEqual(['resource-revision'])
+
+    // 只追加：前缀推导不改变已追加事件，也不污染先前或完整账本的派生结果。
+    expect(events).toHaveLength(10)
+    expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(deriveLedger(events)).toEqual(full)
+    expect(deriveLedger(events.slice(0, 6))).toEqual(prefixBefore)
+  })
+
+  it('rejects duplicate, non-increasing or invalid seq values', () => {
+    const { events, push } = ledgerBuilder()
+    push(created('car'))
+    push({ type: 'task/assigned', taskId: 'car', assignee: sub, actor: main })
+    push(progress('car', '继续'))
+
+    expect(() => deriveLedger([events[0], withSeq(events[1], 0)])).toThrow()
+    expect(() => deriveLedger([events[1], events[0]])).toThrow()
+    expect(() => deriveLedger([events[0], events[2], events[1]])).toThrow()
+    expect(() => deriveLedger([events[0], withSeq(events[1], 2)])).toThrow()
+    expect(() => deriveLedger([withSeq(events[0], -1)])).toThrow()
+    expect(() => deriveLedger([withSeq(events[0], 0.5)])).toThrow()
+  })
+})
+
+describe('parseTaskEvent schema', () => {
+  function sampleEvents(): TaskEvent[] {
+    const { events, push } = ledgerBuilder()
+    push(created('car', { title: '整车' }))
+    push(revised('car', 2))
+    push({ type: 'task/assigned', taskId: 'car', assignee: sub, actor: main })
+    push(progress('car', '进行中', 50))
+    push(progress('car', '无百分比'))
+    push(submitted('car', evidence('ev-1', 2, [{ resourceId: 'scene', revision: 1 }])))
+    push(resource('scene', 1))
+    push({ type: 'task/blocked', taskId: 'car', reason: '缺少权限', dependsOn: ['asset://x'], actor: sub })
+    push({ type: 'task/needs-recovery', taskId: 'car', reason: '需恢复', actor: main })
+    push(accepted('car', ['ev-1'], 2))
+    push({ type: 'task/reopened', taskId: 'car', reason: '需重验', actor: main })
+    push({ type: 'attempt/rejected', taskId: 'car', attempted: 'acceptance/revised', reason: '无权改验收', actor: sub })
+    const decision = { decisionId: 'd-1', scope: 'delivery', sessionId: 's-1', taskId: 'car', fingerprint: 'sha256:abc' }
+    push({ type: 'decision/referenced', taskId: 'car', decision, actor: main })
+    return events
+  }
+
+  function expectRejected(value: unknown): void {
+    let caught: unknown
+    try {
+      parseTaskEvent(value)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(LedgerEventError)
+    const error = caught as LedgerEventError
+    expect(error.name).toBe('LedgerEventError')
+    expect(error.code.length).toBeGreaterThan(0)
+  }
+
+  function without(event: TaskEvent, key: string): Record<string, unknown> {
+    const copy: Record<string, unknown> = { ...event }
+    delete copy[key]
+    return copy
+  }
+
+  it('accepts every declared event type and boundary values', () => {
+    const events = sampleEvents()
+    for (const event of events) expect(parseTaskEvent(event)).toEqual(event)
+    expect(events.map((event) => event.type)).toEqual([
+      'task/created', 'acceptance/revised', 'task/assigned', 'progress/reported',
+      'progress/reported', 'evidence/submitted', 'resource/revised', 'task/blocked',
+      'task/needs-recovery', 'task/accepted', 'task/reopened', 'attempt/rejected',
+      'decision/referenced',
+    ])
+    const progressEvent = events[3] as EventOf<'progress/reported'>
+    const evidenceEvent = events[5] as EventOf<'evidence/submitted'>
+    const blocked = events[7] as EventOf<'task/blocked'>
+    const acceptedEvent = events[9] as EventOf<'task/accepted'>
+    expect(parseTaskEvent({ ...progressEvent, percent: 0 })).toMatchObject({ percent: 0 })
+    expect(parseTaskEvent({ ...progressEvent, percent: 100 })).toMatchObject({ percent: 100 })
+    const nullDigest = { ...evidenceEvent.evidence, digest: null, resources: [] }
+    expect(parseTaskEvent({ ...evidenceEvent, evidence: nullDigest })).toMatchObject({
+      evidence: { digest: null, resources: [] },
+    })
+    expect(parseTaskEvent({ ...blocked, dependsOn: [] })).toMatchObject({ dependsOn: [] })
+    expect(parseTaskEvent({ ...acceptedEvent, evidenceIds: ['ev-1', 'ev-2'] })).toMatchObject({
+      evidenceIds: ['ev-1', 'ev-2'],
+    })
+  })
+
+  it('rejects non-objects, missing fields, wrong types and unknown fields', () => {
+    for (const value of [null, undefined, 'task/created', 42, [], true]) expectRejected(value)
+
+    const events = sampleEvents()
+    const createdEvent = events[0] as EventOf<'task/created'>
+    const assigned = events[2] as EventOf<'task/assigned'>
+    const progressEvent = events[3] as EventOf<'progress/reported'>
+    const evidenceEvent = events[5] as EventOf<'evidence/submitted'>
+    const resourceEvent = events[6] as EventOf<'resource/revised'>
+    const blocked = events[7] as EventOf<'task/blocked'>
+    const acceptedEvent = events[9] as EventOf<'task/accepted'>
+    const decisionEvent = events[12] as EventOf<'decision/referenced'>
+
+    for (const key of ['seq', 'id', 'at', 'actor', 'taskId', 'type']) {
+      expectRejected(without(createdEvent, key))
+    }
+    for (const [event, key] of [
+      [createdEvent, 'acceptance'], [assigned, 'assignee'], [progressEvent, 'note'],
+      [evidenceEvent, 'evidence'], [resourceEvent, 'resourceId'], [blocked, 'dependsOn'],
+      [acceptedEvent, 'evidenceIds'], [decisionEvent, 'decision'],
+    ] as const) {
+      expectRejected(without(event, key))
+    }
+
+    expectRejected({ ...createdEvent, type: 'task/deleted' })
+    expectRejected({ ...createdEvent, extra: true })
+    expectRejected({ ...createdEvent, acceptance: { ...createdEvent.acceptance, extra: 1 } })
+    expectRejected({ ...createdEvent, actor: { id: 'x', role: 'main', extra: 1 } })
+    expectRejected({ ...evidenceEvent, evidence: { ...evidenceEvent.evidence, extra: 1 } })
+    expectRejected({ ...decisionEvent, decision: { ...decisionEvent.decision, extra: 1 } })
+
+    expectRejected({ ...createdEvent, seq: '0' })
+    expectRejected({ ...createdEvent, id: 7 })
+    expectRejected({ ...createdEvent, id: '' })
+    expectRejected({ ...createdEvent, at: 'now' })
+    expectRejected({ ...createdEvent, order: 1.5 })
+    expectRejected({ ...createdEvent, required: 'yes' })
+    expectRejected({ ...createdEvent, parentId: 3 })
+    expectRejected({ ...createdEvent, acceptance: { ...createdEvent.acceptance, criteria: '水密' } })
+    expectRejected({ ...progressEvent, note: '' })
+    expectRejected({ ...progressEvent, percent: '50' })
+    expectRejected({ ...evidenceEvent, evidence: { ...evidenceEvent.evidence, digest: 9 } })
+    expectRejected({ ...evidenceEvent, evidence: { ...evidenceEvent.evidence, resources: 'mesh' } })
+    expectRejected({ ...blocked, dependsOn: 'asset://x' })
+    expectRejected({ ...blocked, dependsOn: [''] })
+    expectRejected({ ...acceptedEvent, evidenceIds: 'ev-1' })
+    expectRejected({ ...decisionEvent, decision: { ...decisionEvent.decision, fingerprint: 7 } })
+    expectRejected({ ...assigned, taskId: null })
+    expectRejected({ ...resourceEvent, taskId: 'car' })
+  })
+
+  it('rejects invalid seq, actor role, criteria, evidenceIds, percent and acceptance versions', () => {
+    const events = sampleEvents()
+    const createdEvent = events[0] as EventOf<'task/created'>
+    const revisedEvent = events[1] as EventOf<'acceptance/revised'>
+    const progressEvent = events[3] as EventOf<'progress/reported'>
+    const acceptedEvent = events[9] as EventOf<'task/accepted'>
+
+    expectRejected({ ...createdEvent, seq: -1 })
+    expectRejected({ ...createdEvent, seq: 1.5 })
+    expectRejected({ ...createdEvent, seq: '0' })
+    expectRejected({ ...createdEvent, actor: { id: 'x', role: 'owner' } })
+    expectRejected({ ...createdEvent, acceptance: acceptance(1, { criteria: [] }) })
+    expectRejected({ ...createdEvent, acceptance: acceptance(1, { criteria: [''] }) })
+    expectRejected({ ...acceptedEvent, evidenceIds: [] })
+    expectRejected({ ...acceptedEvent, evidenceIds: [''] })
+    expectRejected({ ...progressEvent, percent: -1 })
+    expectRejected({ ...progressEvent, percent: 101 })
+    expectRejected({ ...progressEvent, percent: 50.5 })
+    const discontinuous = { version: 3, criteria: ['x'], source: 'main-decision', reason: 'r', parentVersion: 1 }
+    expectRejected({ ...revisedEvent, acceptance: discontinuous })
+    expectRejected({ ...revisedEvent, acceptance: { ...discontinuous, version: 2, parentVersion: null } })
+    expectRejected({ ...createdEvent, acceptance: acceptance(2) })
+    expectRejected({ ...createdEvent, acceptance: { ...acceptance(1), parentVersion: 1 } })
+  })
+})
