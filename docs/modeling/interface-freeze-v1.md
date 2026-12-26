@@ -9,6 +9,12 @@
 | `contracts/source/modeling.json` | `0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` |
 | `tests/fixtures/modeling/human-decision-contract.json` | `62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d` |
 
+## 2026-12-26 · 两侧独立复核
+
+对 `4f68221` 的同一声明分别从 Host 与 Blender Python 消费端检查。17 个动作共 54 个参数，Host 8 个动作、Python 9 个动作。Node 对照测试公钥，Blender 4.2.23 随附的 CPython 3.11.7 和项目 CPython 3.13.12 独立复算 18 组公开样例，两个解释器各得到 1 个接受和 17 个拒绝。`valid` 是唯一接受项。两侧均未运行生产签发器。
+
+原校验器允许移除完成操作的验收版本和证据集，也遗漏了部分嵌套字段和角色。新增负例先复现失败，随后逐动作比对字段名称、类型、必填性、读写效果与角色，逐结构核对资源、预算、任务要求和证据。此处未改变声明和样例摘要。声明中的可选 `mandatory` 尚未规定省略语义。后续接线须明确必需子项的默认规则与显式任务标签来源，不能从正文推测标签，不能据缺省值认定父任务完成。这是独立技术复核结果，未代替协作者的人工评审。
+
 ## 入口与知识
 
 H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。

@@ -37,6 +37,68 @@ const catalog = JSON.parse(
 ) as { families: { prefix: string; opOrder: string[] }[] }
 const published = new Set(catalog.families.flatMap((f) => f.opOrder.map((k) => f.prefix + k)))
 
+// Independent v1 release expectations. A new digest alone cannot approve a changed signature.
+const signatures: Record<string, string> = {
+  task_read: 'task_id:id',
+  task_create: 'requirements:task_requirements parent_id?:id mandatory?:bool',
+  task_assign: 'task_id:id acceptance_version:revision assignee:id',
+  task_progress: 'task_id:id acceptance_version:revision state:progress note:text',
+  task_evidence: 'task_id:id acceptance_version:revision evidence:evidence',
+  task_complete: 'task_id:id acceptance_version:revision evidence_ids:evidence_ids',
+  task_reopen: 'task_id:id acceptance_version:revision reason:text',
+  task_revise:
+    'task_id:id acceptance_version:revision requirements:task_requirements reason:text source:text',
+  observe: 'targets:targets view:view',
+  modifier_list: 'target:resource',
+  bevel_add:
+    'target:resource width_mm:length_mm segments:segments angle_deg:angle_deg persistence:persistence',
+  bevel_set:
+    'target:resource modifier:resource width_mm?:length_mm segments?:segments angle_deg?:angle_deg',
+  modifier_move: 'target:resource modifier:resource index:index',
+  modifier_enable: 'target:resource modifier:resource enabled:bool',
+  modifier_remove: 'target:resource modifier:resource',
+  modifier_bake: 'target:resource modifier:resource persistence:persistence',
+  boolean_add:
+    'target:resource cutter:resource operation:boolean_operation persistence:persistence consume_cutter?:bool',
+}
+
+function inspectTaskTypes(types: Row) {
+  assert.deepEqual(types.resource, {
+    id: 'uuid',
+    kind: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
+    revision: 'revision',
+    generation: 'index',
+  })
+  assert.deepEqual(types.budget, {
+    kind: ['hard', 'planned'],
+    metric: 'text',
+    unit: 'text',
+    scope: 'text',
+    limit: 'nonnegative finite number',
+    source: 'text',
+  })
+  assert.deepEqual(types.task_requirements, {
+    goal: 'text',
+    constraints: 'text',
+    delivery: 'text',
+    acceptance: 'text',
+    parameters: 'text',
+    budgets: 'budgets',
+  })
+  assert.deepEqual(types.evidence, {
+    id: 'id',
+    kind: ['observation', 'artifact', 'receipt', 'image'],
+    reference: 'id',
+    content_sha256: 'lowercase hex SHA-256',
+    revision_vector: 'nonempty resource references',
+    rule_version: 'id',
+    coverage: ['complete', 'partial', 'unavailable'],
+  })
+  assert.equal(types.evidence_ids, 'nonempty set of evidence identifiers')
+  assert.deepEqual(types.progress, ['in_progress', 'blocked', 'needs_recovery'])
+  assert.deepEqual(types.boolean_operation, ['difference', 'union', 'intersect'])
+}
+
 function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
   complete(a, ['op', 'owner', 'tier', 'effect', 'roles', 'parameters', 'errors', 'summary'])
   text(a.op)
@@ -78,7 +140,15 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     'task_reopen',
     'task_revise',
   ].map((name) => 'modeling_' + name)
-  if (mainOnly.includes(a.op)) assert.deepEqual(a.roles, ['main'])
+  assert.deepEqual(a.roles, mainOnly.includes(a.op) ? ['main'] : ['main', 'sub'])
+  const key = a.op.slice('modeling_'.length)
+  assert(Object.hasOwn(signatures, key), 'unexpected action ' + key)
+  assert.equal(a.effect, ['task_read', 'observe', 'modifier_list'].includes(key) ? 'read' : 'write')
+  const actual = Object.entries(a.parameters).map(([name, p]) => {
+    row(p)
+    return `${name}${p.required ? '' : '?'}:${p.type}`
+  })
+  assert.deepEqual(actual.sort(), signatures[key].split(' ').sort(), 'signature mismatch: ' + key)
   if (host && a.op !== 'modeling_task_create') {
     const task = a.parameters.task_id
     complete(task, ['type', 'required'])
@@ -214,6 +284,7 @@ function validate(data: unknown) {
   assert.equal(data.guidance.skill, 'blender-modeling')
   strings(data.guidance.resources)
   row(data.types)
+  inspectTaskTypes(data.types)
   assert.deepEqual(data.types.view, ['base', 'evaluated'])
   assert.deepEqual(data.types.persistence, ['keep_live', 'bake'])
   complete(data.errors, ['existing', 'domain'])
@@ -232,26 +303,12 @@ function validate(data: unknown) {
   const ids = new Set<string>()
   assert(Array.isArray(data.actions) && data.actions.length > 0)
   for (const item of data.actions) action(item, ids, codes, data.types)
-  for (const op of [
-    'task_create',
-    'task_read',
-    'task_assign',
-    'task_progress',
-    'task_evidence',
-    'task_complete',
-    'task_reopen',
-    'task_revise',
-    'observe',
-    'bevel_add',
-    'bevel_set',
-    'boolean_add',
-    'modifier_list',
-    'modifier_move',
-    'modifier_enable',
-    'modifier_remove',
-    'modifier_bake',
-  ])
-    assert(ids.has('modeling_' + op), 'missing action ' + op)
+  assert.deepEqual(
+    [...ids].sort(),
+    Object.keys(signatures)
+      .map((name) => 'modeling_' + name)
+      .sort(),
+  )
   inspectReceipt(data.receipt)
   inspectDecision(data.decision)
   return ids
