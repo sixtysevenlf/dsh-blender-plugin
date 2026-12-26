@@ -61,14 +61,27 @@ export function issueDelegation(
 export function bindChildChannel(child: ChildProcess, port: number, hostId: string) {
   if (!child.connected || !child.send) return
   const channel = { hostId, store: createTicketStore() }
-  const registered = new WeakSet<Delegation>()
+  const registered = new Map<Delegation, void | (() => void)>()
+  let closed = false
   channels.set(port, channel)
   const cleanup = () => {
+    if (closed) return
+    closed = true
+    child.off('message', receive)
+    for (const remove of registered.values()) remove?.()
+    registered.clear()
     channel.store.clear()
     if (channels.get(port) === channel) channels.delete(port)
+    if (child.connected) {
+      try {
+        child.disconnect()
+      } catch {
+        /* Already closed by the parent. */
+      }
+    }
   }
   const send = (msg: Record<string, unknown>) => {
-    if (!child.connected) return
+    if (!child.connected || closed) return
     try {
       child.send(msg, (err) => {
         if (err) cleanup()
@@ -80,7 +93,7 @@ export function bindChildChannel(child: ChildProcess, port: number, hostId: stri
   child.once('exit', cleanup)
   child.once('disconnect', cleanup)
   child.once('error', cleanup)
-  child.on('message', (message: unknown) => {
+  function receive(message: unknown) {
     if (!message || typeof message !== 'object') return
     const { kind, id, key, digest } = message as Record<string, unknown>
     if (
@@ -97,9 +110,15 @@ export function bindChildChannel(child: ChildProcess, port: number, hostId: stri
     }
     const { parentId, childId, runId } = link
     if (!registered.has(link)) {
-      registered.add(link)
-      link.onEnd(() => send({ kind: 'ended', runId }))
+      registered.set(
+        link,
+        link.onEnd(() => {
+          registered.delete(link)
+          send({ kind: 'ended', runId })
+        }),
+      )
     }
     send({ kind: 'binding', id, proof: { parentId, childId, runId } })
-  })
+  }
+  child.on('message', receive)
 }

@@ -32,7 +32,7 @@ export interface Delegation {
   readonly childId: string
   readonly runId: string
   live(): boolean
-  onEnd(listener: () => void): void
+  onEnd(listener: () => void): void | (() => void)
 }
 // Native object capabilities, never a process-wide lookup by a model-supplied name.
 const children = new WeakMap<object, Delegation>()
@@ -135,6 +135,9 @@ function observe(ctx: Services) {
       onEnd(listener) {
         if (ended) listener()
         else listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
       },
     }
     active.set(child.id, { parent, child, link, end })
