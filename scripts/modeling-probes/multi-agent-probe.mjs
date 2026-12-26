@@ -142,6 +142,48 @@ function ident(value) {
     !/^unknown/i.test(value)
   )
 }
+function verifyRevocation(grant, revoke, denied) {
+  assert(
+    revoke.ok === true &&
+      revoke.grant === grant.grant &&
+      denied.ok === false &&
+      [
+        'scope_forbidden',
+        'scope_required',
+        'owner_required',
+        'scope_conflict',
+        'session_in_use',
+      ].includes(denied.code) &&
+      denied.resource === 'ProbeCutter' &&
+      denied.x === 1.5,
+    'missing revocation/denial',
+  )
+}
+// Predicate regression only. No actor, host, Blender session or joint log is constructed.
+function checkRevocation() {
+  const grant = { grant: 'unit-id' }
+  const revoke = { ...grant, ok: true, revoked: [grant.grant] }
+  const denied = { ok: false, code: 'scope_required', resource: 'ProbeCutter', x: 1.5 }
+  verifyRevocation(grant, revoke, denied)
+  const accepted = []
+  const reject = (label, r, d) => {
+    try {
+      verifyRevocation(grant, r, d)
+      accepted.push(label)
+    } catch (error) {
+      if (error.code !== 'ERR_ASSERTION') throw error
+    }
+  }
+  for (const revoked of [undefined, false, [], ['other'], [grant.grant, 'other']])
+    reject('revoked=' + JSON.stringify(revoked), { ...revoke, revoked }, denied)
+  for (const code of ['session_in_use', 'owner_required', 'scope_conflict', 'scope_forbidden'])
+    reject(code, revoke, { ...denied, code })
+  reject('wrong grant', { ...revoke, grant: 'other' }, denied)
+  reject('wrong object', revoke, { ...denied, resource: 'ProbeTarget' })
+  reject('wrong coordinate', revoke, { ...denied, x: 0.5 })
+  if (accepted.length) throw new Error('unexpectedly accepted ' + accepted.join(', '))
+  console.log('Revocation checks passed (offline predicate only)')
+}
 function verify(work) {
   const meta = read(work, 'preparation.json')
   assert(meta.runId === runId && meta.target === target && meta.mode === 'offline-control-only')
@@ -201,21 +243,7 @@ function verify(work) {
       write.grant === grant.grant,
     'missing authorized change',
   )
-  assert(
-    revoke.ok === true &&
-      revoke.grant === grant.grant &&
-      denied.ok === false &&
-      [
-        'scope_forbidden',
-        'scope_required',
-        'owner_required',
-        'scope_conflict',
-        'session_in_use',
-      ].includes(denied.code) &&
-      denied.resource === 'ProbeCutter' &&
-      denied.x === 1.5,
-    'missing revocation/denial',
-  )
+  verifyRevocation(grant, revoke, denied)
   assert.deepEqual(first.observation, meta.control.before)
   assert.deepEqual(after.observation, meta.control.changed)
   assert.deepEqual(last.observation, after.observation)
@@ -336,14 +364,17 @@ export function nativeReport(target, runId) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    assert(
-      ['web', 'desktop'].includes(target) && /^[a-z0-9][a-z0-9-]{0,63}$/.test(runId || ''),
-      'expected --prepare or --verify, target and run id',
-    )
-    const work = path.join(base, runId)
-    if (operation === '--prepare') prepare(work)
-    else if (operation === '--verify') verify(work)
-    else throw new Error('unknown operation')
+    if (operation === '--check-revocation') checkRevocation()
+    else {
+      assert(
+        ['web', 'desktop'].includes(target) && /^[a-z0-9][a-z0-9-]{0,63}$/.test(runId || ''),
+        'expected --prepare or --verify, target and run id',
+      )
+      const work = path.join(base, runId)
+      if (operation === '--prepare') prepare(work)
+      else if (operation === '--verify') verify(work)
+      else throw new Error('unknown operation')
+    }
   } catch (error) {
     console.error('joint probe blocked:', error.code || error.message)
     process.exitCode = 3
