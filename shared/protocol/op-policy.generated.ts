@@ -268,3 +268,134 @@ export function txnWriteScope(): 'exclusive' {
 export function actSkipsPyLock(waitMs: number): boolean {
   return ROUTE_POLICIES.act?.pyLock?.skipWhen === 'waitMs>0' && waitMs > 0
 }
+
+// Modeling-Source: contracts/source/modeling.json
+// modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+
+export const MODELING_OP_POLICY = {
+  modeling_task_read: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_task_create: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    status: 'declaration-only',
+  },
+  modeling_task_assign: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    status: 'declaration-only',
+  },
+  modeling_task_progress: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_task_evidence: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_task_complete: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    status: 'declaration-only',
+  },
+  modeling_task_reopen: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    status: 'declaration-only',
+  },
+  modeling_task_revise: {
+    owner: 'H',
+    tier: 'host-local',
+    effect: 'write',
+    roles: ['main'],
+    status: 'declaration-only',
+  },
+  modeling_observe: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_modifier_list: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_bevel_add: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_bevel_set: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+    requireOneOf: ['width_mm', 'segments', 'angle_deg'],
+  },
+  modeling_modifier_move: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_modifier_enable: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_modifier_remove: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_modifier_bake: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_boolean_add: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+    requiresWhenConsuming: {
+      persistence: 'bake',
+      requiresScope: true,
+      requiresCheckpoint: true,
+    },
+  },
+} as const
