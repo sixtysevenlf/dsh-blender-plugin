@@ -14,6 +14,8 @@
 
 ## 不装插件、只想把 skill 给别的宿主（Claude Code / Codex / Cursor…）
 
+如果只是想先浏览或走一遍这套 90 KB 中文建模 SOP 与 5 份参考规范，也可以[在线打开 blender-modeling 建模 SOP](https://socialistic.ai/zh/skill/blender-modeling-2790d5?utm_source=github&utm_medium=readme&utm_campaign=20261204-3d-modeling-social-skills&utm_content=hyperlink)（托管会话按 SOP 与无头作业流程跑，不直接连接本机 Blender GUI）。
+
 包安装目录就是一份标准 `skills/<name>/SKILL.md` 目录，直接软链或拷贝即可：
 
 ```bash
