@@ -632,4 +632,81 @@ describe('证据登记、资源戳核对、过期派生与重开补证', () => {
     expectRejectedWithoutWrite(ctx.store, () => complete(ctx, 'car', [eid(93)]))
     expect(ctx.service.read().tasks.car.done).toBe(false)
   })
+
+  function mutating(onResource: () => void): Fixture {
+    const store = openLedgerStore(':memory:')
+    stores.push(store)
+    const { provider, state } = createProvider()
+    const read = provider.currentResource.bind(provider)
+    const service = createEvidenceLedger(store, {
+      ...provider,
+      currentResource: (id) => {
+        const stamp = read(id)
+        onResource()
+        return stamp
+      },
+    })
+    return { store, service, state }
+  }
+
+  it('currentResource 回调改写提交证据引用时落账仍为原验证内容', () => {
+    const input = E(eid(130), [S(R.wheel, 1)])
+    const originalRef = input.ref
+    const ctx = mutating(() => {
+      input.ref = 'observation:' + eid(999)
+    })
+    createTask(ctx, 'task')
+    ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+    submitEvidence(ctx, mainCaller, 'task', input)
+    const submitted = ctx.store.read().find((event) => event.type === 'evidence/submitted')
+    expect(submitted).toMatchObject({ evidence: { ref: originalRef } })
+  })
+
+  it('recordCompletion 期间 evidenceIds 被改写时落账仍为原数组内容', () => {
+    let target: string[] | null = null
+    let replacement = ''
+    const ctx = mutating(() => {
+      if (target && replacement) target[0] = replacement
+    })
+    createTask(ctx, 'task')
+    ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+    const first = E(eid(131), [S(R.wheel, 1)])
+    const second = E(eid(132), [S(R.wheel, 1)], { digest: sha('b') })
+    submitEvidence(ctx, mainCaller, 'task', first)
+    submitEvidence(ctx, mainCaller, 'task', second)
+    target = [first.id]
+    replacement = second.id
+    complete(ctx, 'task', target)
+    const accepted = ctx.store.read().find((event) => event.type === 'task/accepted')
+    expect(accepted).toMatchObject({ evidenceIds: [first.id] })
+  })
+
+  it('provider 返回非法修订时安全失败为过期且不受理完成', () => {
+    for (const revision of [0, Number.NaN]) {
+      const ctx = setupMemory()
+      createTask(ctx, 'task')
+      ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+      const record = E(eid(133), [S(R.wheel, 1)])
+      submitEvidence(ctx, mainCaller, 'task', record)
+      complete(ctx, 'task', [record.id])
+      ctx.state.resources.set(R.wheel, { ...S(R.wheel, 1), revision })
+      expect(ctx.service.read().tasks.task).toMatchObject({ done: false, staleDone: true })
+      expectRejectedWithoutWrite(ctx.store, () => complete(ctx, 'task', [record.id]))
+    }
+  })
+
+  it('旧服务写入的同卡重复历史 id 不按第一条放行', () => {
+    const ctx = setupMemory()
+    createTask(ctx, 'task')
+    ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+    const first = E(eid(134), [S(R.wheel, 1)])
+    const second = E(eid(134), [S(R.wheel, 1)], { digest: sha('b') })
+    const legacy = createTaskLedgerService(ctx.store)
+    legacy.submitEvidence(mainCaller, { taskId: 'task', evidence: first })
+    legacy.submitEvidence(mainCaller, { taskId: 'task', evidence: second })
+    ctx.state.archive.set(archiveKey('task', first.id), cloneEvidence(first))
+    const ledger = ctx.service.read()
+    expect(ledger.tasks.task.evidence.every((item) => !item.fresh)).toBe(true)
+    expectRejectedWithoutWrite(ctx.store, () => complete(ctx, 'task', [first.id]))
+  })
 })
