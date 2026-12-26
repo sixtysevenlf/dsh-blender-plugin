@@ -13,7 +13,7 @@ const ACTIVE_DOCS = [
 ]
 
 const R4_ADDON_LINES: Array<[string, number]> = [
-  ['docs/architecture.md', 396],
+  ['docs/architecture.md', 435],
   ['docs/AI-安装提示词.md', 97],
   ['docs/操作教程.md', 79],
   ['docs/配置参考.md', 349],

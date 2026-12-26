@@ -5,6 +5,7 @@ import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
 import type { JobHandle, JobRecord } from '../../services/jobs/model.js'
+import type { TripoRuntime } from '../../tripo/wire.js'
 
 /** 通道侧指标：谁在写 / 忙不忙 / 队列多深（供 /status、/who 用） */
 export interface EngineMetrics {
@@ -94,6 +95,8 @@ export interface EngineSurface {
   hostSceneItems: (spec?: Record<string, unknown>) => Promise<unknown>
   /** vision worker / DNN 配置 / Python 安装器（assemble.ts 注入）。 */
   vision?: EngineVisionDeps
+  /** Tripo host module injected by the Gateway App; no timer starts here. */
+  tripo?: TripoRuntime
 }
 
 import { createEngineContext } from './context.js'
@@ -110,5 +113,9 @@ import type { EngineVisionDeps } from '../engine-api/index.js'
 export function createEngine(opts: EngineOptions = {}, deps: EngineDepsInput = {}): EngineSurface {
   const ctx = createEngineContext({ ...opts, ...deps })
   const { surface, trajectory } = assembleEngine(ctx)
-  return trajectory.withTrajectory(surface) as EngineSurface
+  const wrapped = trajectory.withTrajectory(surface) as EngineSurface
+  // Preserve the injected Tripo module identity; trajectory wrapping must not
+  // clone or instrument the App-owned runtime instance.
+  if (deps.tripo) wrapped.tripo = deps.tripo
+  return wrapped
 }
