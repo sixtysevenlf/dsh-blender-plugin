@@ -65,7 +65,7 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 
 另一次关闭 `bootstrap` 的对照在[引擎前导](../../runtime/execution/headless/options/gpu.ts#L67)报 `_dsh_boot` 未定义，未产出数值文件。上表三组使用默认引导。1.3 未修改作业运行时。
 
-### Desktop 真实 Host 与仍待实测的窗口
+### Desktop 真实 Host 与可见窗口
 
 同版 CLI 执行 `--profile desktop` 仍返回由 Electron 独占管理，`--start desktop rc13-final-desktop` 记录 `composed=false`、`exclusive=true`、`cliExit=1`。随后取得独立测试许可并拉取官方标签 `dsh-v0.4.0-alpha.2`，固定提交 `22f5e5ba5fe4990824a6d5101e75d752763d9ac0`。依据[官方 Desktop 运行时测试](https://github.com/deepseek-ai/deepseek-harness/blob/22f5e5ba5fe4990824a6d5101e75d752763d9ac0/apps/desktop/scripts/smoke-runtime.ts#L51)从未修改的同版源码编译 `DesktopHostProcess` 与 `createPluginProfile`，用本机正式发行版的 Electron 44.11.5、Node 24.22.3、原装 Desktop Host 和随附 primary-runtime 启动独立后端。每轮均指定全新的 home、`profiles/desktop`、插件目录、临时目录与回环端口。按上游测试方法把解包后的真实依赖放入该 profile 并登记 bundle，由官方父进程类管理启动、鉴权和关闭。未启动或接管日常窗口，未复制个人资料。
 
@@ -77,11 +77,21 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 | 初次失败及复测 | 默认工作区权限两次在 PTC 初始化时出现 `windows-acl`、Win32 5，未到达 `skill`。使用独立测试进程的 `read-only` 后读回成功。第一次直装数值试验没取得 jobId，保留为失败，另建 profile 后直装完整跑通。未修改系统 ACL、日常权限或插件授权。 |
 | 预载与软指引 | 观察组按真实包的 Cordis 层委托原始 `apply` 并读取该注册上下文。仅 2.1–2.3 时没有预载服务。追加 2.8 时，`mixed` 命中相同的两篇基础知识，未知标签命中零篇。重复两次和传已读集合的第三次均为 `unavailable`，`loaded`、`limited` 均为空。追加 2.9 后降级保持，正式 persona 与入口才出现软指引。三组均在降级或关闭后成功主动读并完成数值作业。卸载后注册失效，旧查询为空。未验证自动成功注入。 |
 | 首步计量 | 用相同的官方 Flash tokenizer 与首步增量口径，Desktop 的 persona 为 272／349，guidance 为 327，12 个预设工具与 SDK 前导 2999，`run_code` schema 919，共 4517／4594 tokens。本次多出 `web_fetch`，未计六个全局 Blender 工具及不属于预设的 `cua_run_code`、`load_workspace_dependencies`。该数字不是整场会话用量。 |
-| 只读面板最小包 | 另装 `357d94b6346e25797822c71b9e54a8723fda4e4e27138f475efe88876349a65b`。实得 `mounted`、`skills-registered`、`rpc-registered`、`preset-listed`，正式启动返回的客户端注入表包含该包。没有窗口打开、`owner-read` 或页面编号证据。 |
+| 只读面板最小包 | 另装 `357d94b6346e25797822c71b9e54a8723fda4e4e27138f475efe88876349a65b`。实得 `mounted`、`skills-registered`、`rpc-registered`、`preset-listed`，正式启动返回的客户端注入表包含该包。可见窗口的打开与 `owner-read` 见下节。 |
 
 `SystemPrompt` 提供通用分段与合并上下文，尚未确认可在首轮获得显式建模任务标签并安全注入的公开入口。官方 `approval/asked` 与 `approval/decided` 是工具审批审计对，决定事件仅带 id 和 outcome，不能单独证明高风险 finding 对应的用户、任务、几何与规则绑定。两端均未取得 3.14 所需的专项人工事件。
 
-**证据边界。** 这里是原生 Desktop profile 的真实后端和工具执行，由试验程序发起。没有让模型在 Desktop 实际选择并读回，没有打开独立 Electron 前端验证视图或 owner 查询。不能将宿主注入表当成任务 1.3 的 (a)，也没有足够证据判为 (b) 或 (c)。1.3、2.2 保持待验，两端 2.8 均有实际降级后主动读取的记录。
+#### 可见窗口：模型读取与只读面板
+
+2026-12-27 在已安装的发行版上启动第二个 Electron 实例，用 `--user-data-dir` 和独立 `DSH_HOME` 隔离。日常窗口保持最小化且未改动。两个实例的权限模式都是 `read-only`，切片 2.1、2.2、2.3、2.8、2.9 开启。模型、推理等级和费用由用户本人确认。
+
+窗口 A 装正式插件包 `0d20914b02a634fecaea4bd90be58724cbf5b8a80772395aed33e2a747796a89`，隔离会话 `session-055f7767-17af-43be-82de-8e71590e56da`。会话记录显示预设由 `blender-all` 切换为 `blender-modeling`，模型为 `magpie / fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast`，`reasoningEffort=max`，`permission/preset=read-only`。用户在窗口内发送一条读取指令。模型先列出六个 Skill 目录项（`blender-modeling`、`computer-use`、`diagnose-windows-sandbox-acl`、`office`、`official-plugins`、`personalized-pages`），随后在 `run_code` 内调用原生 `skill(name="blender-modeling")`，回执 `isError=false`，provider 为 `dsh-blender-plugin`，资源根是插件的 `skills/blender-modeling` 目录，再用原生 `read` 读取 `references/foundation/hard-surface-and-shading.md`。两步都成功，`turn/end` 为 completed。读回正文包含“眼前要解决什么”“自建建模任务树”“只在副本上固化”“保留可编辑母版”。模型答复复述了入口的按症状查表路由和该分册主题，并声明未修改文件。
+
+窗口 B 只装只读面板包，并设置 `MODELING_PROBE_ID=probe1` 与事件文件。事件依次为 `mounted`、`skills-registered`、`rpc-registered`、`preset-listed`、`listed`、`owner-read`。面板在右侧边栏以 `Modeling Probe` 标签打开，显示“建模只读探针 · probe1”。公开入口是 `sidebarRightTabs.register` 加 `sidebar.right.pane.tab` 槽，查询通道是原生 RPC `/modeling-probe` 的 `read {op:"snapshot"}`，鉴权要求调用方是宿主认定的 owner 主体，本次通过并记录 `owner-read`。打包要求是 profile bundle 声明 `dsh.bundle.patch` 与客户端注入。
+
+据此，Desktop 端的只读视图取得结论 (a)。可选自动预载仍是 `unavailable`，按端降级的记录不变。宿主提供的真实用户决定来源在这里表现为 owner 主体，`approval/asked` 与 `approval/decided` 仍不足以支撑 3.14 的专项人工事件。
+
+**证据边界。** 上面的 Host 层结果由试验程序发起。可见的窗口读取由用户本人在隔离窗口内发起，证据取自该实例的会话记录和面板事件文件，没有使用日常资料。Web 端的模型读取和面板证据来自更早的包，其后入口正文只增加 2.9 的双交付句，本次没有在 Web 端用当前包重做模型读取。只读视图两端都有打开与查询记录，Desktop 本次取得 (a)。
 
 ### 复查方式
 
