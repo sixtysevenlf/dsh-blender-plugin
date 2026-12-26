@@ -6,6 +6,18 @@
 
 ## ADDED Requirements
 
+### Requirement: Default managed vision installation enforces pinned hashes and recovers safely
+
+默认基础 OpenCV 托管安装必须（SHALL）以固定 `requirements.lock` 生成 pip 可执行的 hashed requirements，并在共享锁内串行化创建隔离 venv、安装与验证。每个锁定包的全部 SHA-256 必须作为该包 requirement 自身的 `--hash=sha256:...` 约束，不得成为被 pip `--require-hashes --only-binary=:all:` 忽略的孤立选项；pip 失败不得发布 `ready`。中断留下的临时或备份 venv 不得直接发布为就绪；最终 venv 只有通过实际 import、OpenCV/NumPy 基本图像操作并返回实际版本后才可验证恢复为 `ready`，否则由后续完整安装清理或替换。
+
+#### Scenario: Pinned digests are attached to and enforced for each requirement
+- **WHEN** 安装器为支持的平台与 Python 版本生成默认基础环境的 requirements 并调用 pip
+- **THEN** 每个固定包的全部 `--hash=sha256:...` 都与该包的 requirement 在同一逻辑行，pip 将其作为该包的摘要约束而非无 requirement 的孤立选项；`--require-hashes --only-binary=:all:` 下摘要缺失、被忽略或不匹配不得安装成功，只有真实安装及 OpenCV/NumPy 轮廓验证通过才写入 `ready`、`hashVerified=true`
+
+#### Scenario: Interrupted base environment is not mistaken for ready
+- **WHEN** 上次安装在创建或安装阶段中断，留下 `venv.tmp-*`、不完整依赖或 `.old-*` 备份，随后重试获得共享锁
+- **THEN** 未验证的临时目录不会被直接复用为就绪；已有最终 venv（含仅在验证通过后才恢复的备份）必须实际 import OpenCV/NumPy、可读取实际版本并完成基本图像操作才可恢复 `ready`，否则清理陈旧临时/备份目录并按完整锁定依赖重装；全过程不修改用户自备 venv
+
 ### Requirement: Managed runtime catalog only governs plugin-installed targets
 
 托管目录必须（SHALL）只列插件可安装并承诺的目标，区分 OS/架构、硬件、精确包/版本与验证级别。每个托管目标使用自包含隔离 venv，锁定目标 ORT 栈、`opencv-python-headless==5.1.0.95` 与精确 NumPy；所有 lock 都必须把 OpenCV 5.1.0.95 列为必需顶层包，带官方 wheel 文件名、SHA-256、大小、来源与许可。精确支持矩阵与未支持组合的返回值见下列场景。
@@ -152,7 +164,7 @@ OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级�
 
 ### Requirement: License and distribution metadata are explicit and reproducible
 
-每个托管目标必须（SHALL）固定官方发行源、直接/传递版本与哈希、许可名称/链接和第三方通知，并在确认前展示；安装后记录实际 freeze 与通知。每个托管 venv 的 `opencv-python-headless==5.1.0.95`（Apache-2.0）及其官方许可链接必须单列，ORT 本体 MIT 不得概括 OpenCV 或 NVIDIA/CUDA/cuDNN 等原生依赖，cuDNN 元数据为空时按其官方 SLA 说明而非虚构 SPDX。插件发行物不含 ORT/厂商 wheel、DLL、驱动、权重或运营镜像，不替用户接受条款；该边界不是法律结论，发布前人工复核。
+每个托管目标必须（SHALL）固定官方发行源、直接/传递版本与哈希、许可名称/链接和第三方通知，并在确认前展示；安装后记录实际 freeze 与通知。每个托管 venv 的 `opencv-python-headless==5.1.0.95`（Apache-2.0）及其官方许可链接必须单列，ORT 本体 MIT 不得概括 OpenCV 或 NVIDIA/CUDA/cuDNN 等原生依赖，cuDNN 元数据为空时按其官方 SLA 说明而非虚构 SPDX。插件发行物不含 ORT/厂商 wheel、DLL、驱动、权重或运营镜像，不替用户接受条款；默认基础 OpenCV venv 必须（SHALL）由实际探针记录 `pythonVersion` 与 `pythonOrigin`（宿主机检测为 `detected`，插件下载为 `python-build-standalone`）；`vision_status`、licenses 与 `THIRD_PARTY_NOTICES.md` 的 Python 版本和来源必须同源准确，不得把宿主解释器写成下载版本。该边界不是法律结论，发布前人工复核。
 
 #### Scenario: CUDA plan discloses proprietary libraries
 - **WHEN** 用户展开 Windows/Linux NVIDIA CUDA 清单
@@ -165,6 +177,14 @@ OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级�
 #### Scenario: Installed versions can be audited without secrets
 - **WHEN** 安装/验证完成或失败
 - **THEN** 状态与脱敏日志列出实际已安装版本（含目标 ORT、OpenCV 5.1.0.95、NumPy）和与计划的偏差，不记录认证令牌或完整环境变量；失败目标不伪造 lock/freeze，发布前许可/通知人工复核项保持可追溯
+
+#### Scenario: Default interpreter version and provenance are truthful
+- **WHEN** 插件在宿主机检测到可用解释器并成功创建默认基础 OpenCV venv，或没有可用宿主解释器而下载 python-build-standalone，随后上报状态并生成许可通知
+- **THEN** 安装器从实际 venv 解释器探针读取版本并记录 `pythonVersion`；宿主检测来源记 `pythonOrigin=detected`，只有下载的托管解释器记 `pythonOrigin=python-build-standalone`。`vision_status`（含 env）、licenses 的 Python version 与 `THIRD_PARTY_NOTICES.md` 的 Python 行必须使用同一实际版本与对应来源，宿主 Python 标为宿主环境提供而非插件下载，下载解释器才标 python-build-standalone 官方来源
+
+#### Scenario: Recovery refreshes notices from the actual interpreter
+- **WHEN** Gateway 再次调用安装器检查或恢复一个已存在的托管 venv，需要重新探测依赖并发布/保持 `ready`
+- **THEN** 安装器重新读取 venv 的实际 Python 版本，并保留有效来源或对旧状态依据实际基础解释器判断，重新生成与真实版本/来源一致的 licenses 与 notices；旧的硬编码或过期通知不得覆盖恢复结果，缺少来源的旧状态不得仅因曾下载过而把宿主解释器误标为 python-build-standalone
 
 ### Requirement: Verified CUDA remains executable by the production worker
 
