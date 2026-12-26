@@ -32,7 +32,7 @@
             "runtime": "opencv_extra expected npy",
             "version": "master",
             "tolerance": {
-              "maxAbs": 1e-5
+              "maxAbs": 0.00001
             },
             "actualDeviation": {
               "maxAbs": 0
@@ -74,7 +74,7 @@
             "runtime": "opencv_extra expected npy",
             "version": "master",
             "tolerance": {
-              "maxAbs": 1e-5
+              "maxAbs": 0.00001
             },
             "actualDeviation": {
               "maxAbs": 0
@@ -131,7 +131,7 @@
             "runtime": "numpy softmax/top-k",
             "version": "2.4.6",
             "tolerance": {
-              "maxAbs": 1e-6
+              "maxAbs": 0.000001
             },
             "actualDeviation": {
               "maxAbs": 0
@@ -157,7 +157,7 @@
             "runtime": "numpy softmax/top-k over ORT CPU raw logits (cv2 5.1.0.95 preprocessing; ORT 1.30.0 CPUExecutionProvider)",
             "version": "numpy 2.4.6 / onnxruntime 1.30.0 / opencv-python-headless 5.1.0.95 (cv2 5.1.0)",
             "tolerance": {
-              "maxAbs": 1e-5
+              "maxAbs": 0.00001
             },
             "actualDeviation": {
               "maxAbs": 5.198990581101182e-7
@@ -190,6 +190,32 @@
             },
             "inputSummary": "task 7.4 final-code self-provided yolo26-gpu venv on Windows x64 (NVIDIA GeForce RTX 3070 Laptop GPU, driver 621.40; Python 3.11.1, onnxruntime-gpu==1.30.0, opencv-python==5.1.0.95/cv2 5.1.0, numpy==2.4.6, nvidia CUDA 13.5/cuDNN 9.29 wheels); host product vision_infer via createVisionDispatch -> createVisionManager -> self-provided worker with temp isolated home/sharedRoot; config backend=onnxruntime, device=gpu, executionProfile ort-builtin provider CUDAExecutionProvider options {\"device_id\":0}; model mobilenet-v2 (real model sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5, image sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44); worker read-only public preload_dlls loaded venv-installed NVIDIA CUDA/cuDNN libraries before first session, real session get_providers first=CUDAExecutionProvider, execution receipt={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}; real ORT UTF-16LE stderr warning (524 bytes, 262 NULs, ANSI SGR 1b 00 5b 00 shape) captured via fd isolation and written to worker log as readable sanitized text without NUL/ESC/per-character space garble; same product path failure branches: unavailable provider MissingExecutionProvider -> dnn_device_unavailable with requested/available/actualProviders=[] and no session/forward; invalid CUDA options {\"definitely_bad_option\":1} -> ORT native EP Error captured via stdout/stderr fd isolation, CPU fallback session detected actualProviders=[CPUExecutionProvider], structured dnn_device_unavailable with optionKeys/rawReason/readable nativeDiagnostics/strictLimitations=[\"disable_fallback\"] and no CPU forward (never vision_protocol_error); self-provided venv package manifest unchanged before/after (pip freeze sha256=10d304521270dd9be61c2447a996214fb24f0b6d7580b548ec11094629617113, 27,737-file site-packages inventory and 45 dist-info METADATA hashes unchanged); independent harness applied tolerance maxAbs=1e-3 (actual deviation 0.0009876938843072225 <= 1e-3); product run timestamps 2026-12-25T15:28:53Z-15:29:00Z (verified checkedAt 2026-12-25T15:29:00.442Z); worker log readability/redaction assertions in verification script",
             "resultSummary": "host product vision_infer success envelope ok=true, op=vision_infer, task=classification, model={id:mobilenet-v2,version:1.0.0,format:onnx,adapter:classification.topk@1}, execution={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}, bounded top-5 finite predictions matching CPUExecutionProvider independent reference classes 834/457/652/667/451, score maxAbs=9.876938843072225e-4 <= 1e-3 (actual applied harness threshold 1e-3); failure unavailable-provider and invalid-options both returned structured dnn_device_unavailable (no CPU forward, no vision_protocol_error) with readable sanitized logs/details; 7.4 remains unchecked pending dsh review; scope only this self-provided venv/model/adapter/Windows x64 environment, not managed CUDA (7.3), other GPUs/models or other platforms."
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "onnxruntime",
+            "engine": "onnxruntime",
+            "target": null,
+            "device": "gpu",
+            "provider": "CUDAExecutionProvider",
+            "dtype": "float32",
+            "opencv": "5.1.0.95",
+            "onnxruntime": "1.30.0"
+          },
+          "reference": {
+            "runtime": "independent NumPy softmax/top-k over real CPUExecutionProvider ONNX Runtime raw logits inside the same managed venv; cv2 5.1.0.95 reads/preprocesses input",
+            "version": "Python 3.13.13 / onnxruntime-gpu 1.30.0 (reference CPUExecutionProvider) / opencv-python-headless 5.1.0.95 (cv2 5.1.0) / NumPy 2.4.6",
+            "tolerance": {
+              "maxAbs": 0.001
+            },
+            "actualDeviation": {
+              "maxAbs": 0.0009876938843072225
+            },
+            "inputSummary": "task 7.3 independent acceptance on Windows x64 with NVIDIA GeForce RTX 3070 Laptop GPU and driver 621.40; human explicitly approved installation (可以安装) for the isolated workspace scratch scope after the fixed plan and sizes were presented; the actual product runtime installer planRuntimeInstall + issueRuntimeInstallConfirmation + installManagedRuntime first succeeded under transient workspace temp/test-artifacts/accept73-managed-cuda/shared, which the final full gate later removed as part of temporary test-artifact cleanup; the same real installer and fixed plan were rerun under the retained workspace-ignored evidence root temp/accept73-evidence/managed-cuda/shared, and every receipt, state, hash and timestamp cited here is from that final retained run. Nothing was installed into or modified in the user's active vision directory or default OpenCV base venv. Plan: target=cuda, platform=win32-x64, supportLevel=verified, provider=CUDAExecutionProvider, package=onnxruntime-gpu[cuda,cudnn]==1.30.0, lock=cuda-windows-x64.json sha256=96c2950db1006afd81d484221a73643043c6b5d8d21e95507759f9d88f26ab6d, 13 locked packages, estimatedCompressedBytes=1696046546, includesProprietary=true, planDigest=27428a74e661c35ce95668330055d9deb69fe825d69471a4f42e0558701d3352. Clean successful installation rt-my3vhvq3-84a96f4b9a04: staging 2026-12-26T03:41:50.431Z, creating_venv 2026-12-26T03:41:52.788Z, installing locked hashed wheels from fixed official PyPI index 2026-12-26T03:42:04.683Z, verifying real CUDA smoke 2026-12-26T03:43:02.144Z, verified 2026-12-26T03:43:22.624Z; installer result ok=true, provider=CUDAExecutionProvider, verifiedAt=2026-12-26T03:43:22.621Z. runtime-install-state.json targets.cuda.ready points to that sole verified installation with supportLevel=verified; installation record status=verified, stage=verified, finishedAt=2026-12-26T03:43:22.621Z, error=null. Actual self-contained managed venv: Python 3.13.13 at the managed prefix, cv2 5.1.0 from <managed>/Lib/site-packages/cv2/__init__.py, opencv-python-headless==5.1.0.95, numpy 2.4.6 from the managed site-packages, onnxruntime 1.30.0 / onnxruntime-gpu==1.30.0 from the managed site-packages, availableProviders=[TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider], prefix/module-path containment asserted. Actual pip freeze (including pip==26.0.1) before and after host run SHA-256=b805c0f397eb9f4f290f8d1c042a5c33201bf1aa1395ab0afdde325a588af4d8 identical; locked NVIDIA runtime stack includes nvidia-cuda-runtime==13.5.76, nvidia-cublas==13.11.0.59, nvidia-cudnn-cu13==9.29.0.40, nvidia-cufft==12.5.0.65, nvidia-curand==10.4.5.76, nvidia-cuda-nvrtc==13.5.79, nvidia-nvjitlink==13.5.79. Installer's verified pointer verification records scope=runtime-smoke, actualProviders=[CUDAExecutionProvider,CPUExecutionProvider], expected/actual first=CUDAExecutionProvider, finite real forward and cv2 basic preprocessing. Independently reran managed Python runtime/vision/worker/runtime_smoke.py --target cuda --expected-opencv-version 5.1.0.95 --expected-numpy-version 2.4.6 --expected-ort-version 1.30.0: exit 0, stdout 591 bytes pure JSON, stderr 0 bytes, ok=true, provider=CUDAExecutionProvider, actualProviders=[CUDAExecutionProvider,CPUExecutionProvider], finite=true, outputs=[1.5,1.0], opencvVersion=5.1.0.95, cv2Version=5.1.0, numpyVersion=2.4.6, ortVersion=1.30.0, tiny model sha256=4c6a6df1a5b8552a29d4d0ec5853a3d1e3c0aadf6e1e93c4b86d0040aa34843f. ORT 1.30 Python SessionOptions does not accept disable_fallback: smoke receipt honestly reports strictFallbackDisabled=false and limitations=[disable_fallback]; actual first provider is still CUDA and the product success path independently shows actual CUDA inference. Then real host product createVisionDispatch -> createVisionManager -> managed ready pointer -> real worker (not direct infer.run or naked smoke) with temp isolated home and the installed sharedRoot: values={dnn:true,python:'',venv:'',model:'mobilenet-v2',backend:'onnxruntime',device:'gpu',runtime:'cuda',executionProfile:null}, startedAt=2026-12-26T03:43:37.660Z, finishedAt=2026-12-26T03:43:40.069Z. Real assets: model.onnx 13964571 B sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5; labels.txt sha256=8d1ac687aae5d42ff3bcb55b5f4115e88288faef596006588c43f49f256d89af; grace_hopper.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44. Product envelope ok=true, op=vision_infer, task=classification, model mobilenet-v2/1.0.0 ONNX classification.topk@1, execution={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}, warnings=[], bounded raw output 1000 float32 elements/4000 bytes, worker state=ready protocolVersion=1 restarts=0 lastStartError=null; workerLogBytes=0 (no warnings/errors logged). Envelope verification.level=unverified is the execution-only receipt; this registered evidence record is separate and bound to the actual environment. Independent reference executed inside the same managed venv: managed cv2 5.1.0 decodes grace_hopper.png, converts BGR->RGB, stretches to 224x224, scales and normalizes with manifest mean/std to NCHW float32; managed onnxruntime-gpu 1.30.0 creates real CPUExecutionProvider reference session for raw logits; managed NumPy 2.4.6 performs float64 softmax/top-k. Applied tolerance maxAbs=1e-3; actual product GPU vs CPU reference maxAbs=0.0009876938843072225 <= 0.001. Scope is only this Windows x64 RTX3070 Laptop host, isolated installer-owned managed CUDA venv, mobilenet-v2 and classification.topk@1; no other GPUs/models/platforms/performance/all-graph claims, not default OpenCV DNN and not self-provided 7.4 evidence.",
+            "resultSummary": "vision_infer real GPU result: top-5 classes/labels/scores 834 suit 0.2207023676067421, 457 bow tie 0.20663723812178203, 652 military uniform 0.1598492028608579, 667 mortarboard 0.07487788464783446, 451 bolo tie 0.03647332603904616; independent managed CPUExecutionProvider raw-logit reference top-5 scores 0.2206388024619439/0.2056495442374748/0.16023702580768126/0.07477761867624756/0.036447593567228535; class IDs and labels all match, maxAbs=0.0009876938843072225 <= tolerance0.001. Managed runtime-state ready verified, actual first CUDAExecutionProvider from installer strict smoke and independent smoke rerun; actual product worker GPU execution returned target=null/provider=CUDAExecutionProvider/device=gpu and finite bounded top-5; all three imported runtime libraries came from the managed venv. This is genuine managed CUDA inference evidence only for stated host/model/adapter; it does not verify TensorRT, AMD/DirectML, other models, other OS/ARM64 or performance."
           }
         }
       ]
@@ -225,7 +251,7 @@
             "runtime": "numpy L2 reference",
             "version": "2.4.6",
             "tolerance": {
-              "maxAbs": 1e-5
+              "maxAbs": 0.00001
             },
             "actualDeviation": {
               "maxAbs": 7.450580596923828e-9
@@ -267,7 +293,7 @@
             "runtime": "independent numpy decode/NMS reference",
             "version": "2.4.6",
             "tolerance": {
-              "maxConfidenceAbs": 1e-6,
+              "maxConfidenceAbs": 0.000001,
               "maxBoxPx": 0.05
             },
             "actualDeviation": {
@@ -311,7 +337,7 @@
             "runtime": "independent numpy decode/filter/sort reference",
             "version": "2.4.6",
             "tolerance": {
-              "maxConfidenceAbs": 1e-6,
+              "maxConfidenceAbs": 0.000001,
               "maxBoxPx": 0.05
             },
             "actualDeviation": {
@@ -355,7 +381,7 @@
             "runtime": "independent numpy preprocess/decode/filter/sort reference",
             "version": "2.4.6",
             "tolerance": {
-              "maxConfidenceAbs": 1e-6,
+              "maxConfidenceAbs": 0.000001,
               "maxBoxPx": 0.05
             },
             "actualDeviation": {
@@ -441,7 +467,7 @@
             "runtime": "OpenCV 5.0.0 FaceDetectorYN built-in reference",
             "version": "5.0.0.93",
             "tolerance": {
-              "maxConfidenceAbs": 1e-6,
+              "maxConfidenceAbs": 0.000001,
               "maxBoxPx": 0.05,
               "maxLandmarkPx": 0.05
             },
