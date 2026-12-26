@@ -6,6 +6,7 @@
  */
 import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors } from './modeling/rollout.js'
+import { installNativeDelegation } from './host/native-delegation.js'
 import { registerModelingPreset } from './modeling/guidance/preset.js'
 import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
 import { registerGuidance } from './modeling/guidance/host-adapter.js'
@@ -243,6 +244,7 @@ export function apply(ctx: HostContext, config: Config): void {
   // 失败只影响可发现性，不阻断插件激活；home 不可写时跳过写盘。
   if (homeLayout.ok) ensureGpuDiyAsset()
   const binding = gatewayBindingFor(port)
+  installNativeDelegation(ctx)
   registerVirtualGuiPermissionRpc(ctx, binding)
 
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。

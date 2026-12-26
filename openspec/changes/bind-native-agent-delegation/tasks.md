@@ -4,7 +4,7 @@
 
 ## 1. 原生身份和私有传递
 
-- [ ] 1.1 核对直属 spawn 的活跃身份与降权
+- [x] 1.1 核对直属 spawn 的活跃身份与降权
   - Scope: src/host/native-delegation.ts、src/host/exec-context.ts、src/plugin.ts、tests/unit/js/native-delegation.test.ts、openspec/changes/bind-native-agent-delegation/tasks.md
   - Out: 不改 Gateway、Host 内核或预设，不用字符串声称亲属关系，不把原始子会话标识替换为父标识
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/native-delegation.test.ts tests/unit/js/caller-identity.test.ts 退出 0。核对直属一层、早期创建、无来源、错误根、不同对象、冷恢复、孙级、注销和卸载。两端另用真实宿主试验交叉核对生命周期。
