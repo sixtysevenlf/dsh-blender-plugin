@@ -1,10 +1,13 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { assertSupportedJsonSchema, validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_ROOT, GENERATED, generate } from '../../../scripts/gen.mjs'
 import { pkgPath } from '../../helpers/pkg'
 
@@ -79,13 +82,77 @@ const countsOf = (actions: Action[]) => ({
 })
 const words = (text: string) => text.split(' ')
 const pairs = (text: string) => text.split(' ').map((entry) => entry.split(':'))
+
+let isolatedRoot = DEFAULT_ROOT
+
+function copyFromDisk(root: string, relative: string) {
+  const source = pkgPath(...relative.split('/'))
+  const target = path.join(root, ...relative.split('/'))
+  if (!fs.existsSync(source)) {
+    fs.rmSync(target, { force: true })
+    return
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.copyFileSync(source, target)
+}
+
+function copyDirFromDisk(root: string, relative: string) {
+  const source = pkgPath(...relative.split('/'))
+  const target = path.join(root, ...relative.split('/'))
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.cpSync(source, target, { recursive: true, force: true })
+}
+
+function makeIsolatedRoot(): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-modeling-gen-'))
+  try {
+    const prefix = root.replaceAll('\\', '/') + '/'
+    execFileSync(
+      'git',
+      [
+        'checkout-index',
+        '--prefix=' + prefix,
+        '--',
+        'blender/addon/dsh_blender_bridge/protocol/commands.py',
+      ],
+      { cwd: DEFAULT_ROOT, stdio: 'pipe' },
+    )
+    copyDirFromDisk(root, 'contracts/source')
+    copyDirFromDisk(root, 'blender/python')
+    for (const file of [
+      '.prettierrc.json',
+      'package.json',
+      'README.md',
+      'docs/zh/README.md',
+      'docs/architecture.md',
+      'AGENTS.md',
+      'llms.txt',
+      'tests/fixtures/addon/dsh_blender_bridge-2.1.0.zip',
+    ]) {
+      copyFromDisk(root, file)
+    }
+    for (const file of generatedFiles) copyFromDisk(root, file)
+    return root
+  } catch (error) {
+    fs.rmSync(root, { recursive: true, force: true })
+    throw error
+  }
+}
+
+beforeAll(() => {
+  isolatedRoot = makeIsolatedRoot()
+})
+
+afterAll(() => {
+  if (isolatedRoot !== DEFAULT_ROOT) fs.rmSync(isolatedRoot, { recursive: true, force: true })
+})
 const CATALOG_KEYS = words('op owner tier effect roles summary errors')
 const POLICY_KEYS = words('owner tier effect roles')
 const PYTHON_KEYS = words('op owner tier effect roles summary errors')
 const PYTHON_ROW_KEYS = words('effect errors op owner roles status summary tier')
 
 let realGeneration: Promise<Gen> | undefined
-const loadReal = () => (realGeneration ??= generate(DEFAULT_ROOT, { check: true }) as Promise<Gen>)
+const loadReal = () => (realGeneration ??= generate(isolatedRoot, { check: true }) as Promise<Gen>)
 async function loadRender(): Promise<(root: string, text: string) => Promise<File[]>> {
   const module = await import('../../../scripts/gen.mjs')
   const render = Reflect.get(module, 'renderContracts')
@@ -368,7 +435,7 @@ describe('modeling contract generation', () => {
   it('keeps pure renderContracts equal to generate and the legacy 22-file baseline for an empty action set', async () => {
     const render = await loadRender()
     const result = await loadReal()
-    const renderedReal = await render(DEFAULT_ROOT, realText)
+    const renderedReal = await render(isolatedRoot, realText)
     eq(renderedReal.map((e) => e.file).sort(), [...generatedFiles].sort())
     eq(renderedReal.map((e) => e.file).sort(), result.files.map((e) => e.file).sort())
     const realMap = filesMap(result.files)
@@ -376,7 +443,7 @@ describe('modeling contract generation', () => {
     const before = snapshotGenerated()
     const empty = structuredClone(realSource)
     empty.actions = []
-    const renderedEmpty = await render(DEFAULT_ROOT, JSON.stringify(empty, null, 2))
+    const renderedEmpty = await render(isolatedRoot, JSON.stringify(empty, null, 2))
     eq(renderedEmpty.length, fixture.baseline.fileCount)
     eq(aggregateSha(renderedEmpty), fixture.baseline.aggregateSha256)
     eq(snapshotGenerated(), before)
@@ -412,7 +479,7 @@ describe('modeling contract generation', () => {
     const text = JSON.stringify(controlled, null, 2)
     const ops = controlled.actions.map((action) => action.op)
     const before = snapshotGenerated()
-    const rendered = await render(DEFAULT_ROOT, text)
+    const rendered = await render(isolatedRoot, text)
     eq(snapshotGenerated(), before)
     const map = filesMap(rendered)
     eq(rendered.map((e) => e.file).sort(), [...generatedFiles].sort())
@@ -527,7 +594,7 @@ describe('modeling contract generation', () => {
       const copy = structuredClone(realSource)
       mutate?.(copy)
       await expect(
-        Promise.resolve().then(() => render(DEFAULT_ROOT, JSON.stringify(copy, null, 2))),
+        Promise.resolve().then(() => render(isolatedRoot, JSON.stringify(copy, null, 2))),
         name,
       ).rejects.toThrow()
     }
@@ -542,7 +609,7 @@ describe('modeling contract generation', () => {
       const copy = structuredClone(realSource)
       mutate(copy)
       const pending = Promise.resolve().then(() =>
-        render(DEFAULT_ROOT, JSON.stringify(copy, null, 2)),
+        render(isolatedRoot, JSON.stringify(copy, null, 2)),
       )
       await expect(pending, name).rejects.toThrow(pattern ?? /./)
       eq(snapshotGenerated(), before)
