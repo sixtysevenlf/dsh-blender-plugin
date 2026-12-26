@@ -27,6 +27,12 @@ interface ProviderState {
   resources: Map<string, ResourceStamp>
   rules: Map<string, string>
 }
+interface RecoveryProof {
+  taskId: string
+  failureEventId: string
+  receiptId: string
+}
+type RecoveryVerifier = (taskId: string, failureEventId: string) => RecoveryProof | undefined
 interface Ctx {
   store: ReturnType<typeof openLedgerStore>
   svc: ReturnType<typeof createTaskLedgerService>
@@ -54,7 +60,7 @@ const stores: Array<ReturnType<typeof openLedgerStore>> = []
 const archiveKey = (taskId: string, evidenceId: string) => taskId + ':' + evidenceId
 const ruleKey = (taskId: string, kind: string) => taskId + ':' + kind
 
-function setup(onResource?: (id: string) => void): Ctx {
+function setup(onResource?: (id: string) => void, verifiedRecovery?: RecoveryVerifier): Ctx {
   const store = openLedgerStore(':memory:')
   stores.push(store)
   const state: ProviderState = { archive: new Map(), resources: new Map(), rules: new Map() }
@@ -65,6 +71,7 @@ function setup(onResource?: (id: string) => void): Ctx {
       return state.resources.get(id)
     },
     currentRuleVersion: (taskId: string, kind: string) => state.rules.get(ruleKey(taskId, kind)),
+    ...(verifiedRecovery ? { verifiedRecovery } : {}),
   }
   return { store, svc: createTaskLedgerService(store, provider), state }
 }
@@ -77,8 +84,8 @@ const acceptance = (version: number): AcceptanceVersion => ({
   parentVersion: version === 1 ? null : version - 1,
 })
 
-function tree(onResource?: (id: string) => void): Ctx {
-  const ctx = setup(onResource)
+function tree(onResource?: (id: string) => void, verifiedRecovery?: RecoveryVerifier): Ctx {
+  const ctx = setup(onResource, verifiedRecovery)
   NODES.forEach(([taskId, parentTaskId, required], order) => {
     ctx.svc.createTask(main, {
       taskId,
@@ -116,8 +123,8 @@ function complete(ctx: Ctx, taskId: NodeId, evidenceIds: string[], acceptanceVer
   ctx.svc.recordCompletion(main, { taskId, acceptanceVersion, evidenceIds })
 }
 
-function completedTree(): Ctx {
-  const ctx = tree()
+function completedTree(verifiedRecovery?: RecoveryVerifier): Ctx {
+  const ctx = tree(undefined, verifiedRecovery)
   provide(ctx, 'car', 'chassis', 'hood', 'trunk', 'trim', 'stripe')
   complete(ctx, 'hood', [ev('hood')])
   complete(ctx, 'trunk', [ev('trunk')])
@@ -133,6 +140,16 @@ function captureError(run: () => void): unknown {
     return error
   }
   return undefined
+}
+
+function lastNeedsRecoveryId(ctx: Ctx): string {
+  const event = ctx.store.read().at(-1)
+  expect(event).toBeDefined()
+  expect(event).toMatchObject({ type: 'task/needs-recovery' })
+  if (!event || event.type !== 'task/needs-recovery') {
+    throw new Error('missing task/needs-recovery event')
+  }
+  return event.id
 }
 
 function expectRejection(ctx: Ctx, run: () => void): LedgerServiceError {
@@ -494,5 +511,118 @@ describe('递归父任务汇总、阻塞与恢复状态约束', () => {
         }),
       ).toThrow(LedgerServiceError)
     }
+  })
+
+  it('合法预存恢复回执重开清待恢复但不立即完成，旧证拒绝，补证再验收且旧回执不清二次故障', () => {
+    const calls: Array<[string, string]> = []
+    const ctx = completedTree((taskId, failureEventId) => {
+      calls.push([taskId, failureEventId])
+      return proof
+    })
+    ctx.svc.assign(main, { taskId: 'hood', assignee: subActor })
+    ctx.svc.reportNeedsRecovery(main, { taskId: 'hood', reason: '故障一' })
+    const failureId1 = lastNeedsRecoveryId(ctx)
+    const proof: RecoveryProof = {
+      taskId: 'hood',
+      failureEventId: failureId1,
+      receiptId: 'receipt-1',
+    }
+    const subError = captureError(() => ctx.svc.reopen(sub, { taskId: 'hood', reason: 'sub 重开' }))
+    expect(subError).toBeInstanceOf(LedgerServiceError)
+    expect((subError as LedgerServiceError).code).toBe('forbidden')
+    expect(calls).toEqual([])
+    expect(ctx.store.read().at(-1)).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: 'hood',
+      attempted: 'reopen',
+      actor: subActor,
+    })
+    ctx.svc.reopen(main, { taskId: 'hood', reason: '恢复重开' })
+    expect(calls).toEqual([['hood', failureId1]])
+    const reopened = ctx.store.read().filter((event) => event.type === 'task/reopened')
+    expect(reopened).toHaveLength(1)
+    expect(reopened[0]).toMatchObject({
+      taskId: 'hood',
+      recovery: { failureEventId: failureId1, receiptId: 'receipt-1' },
+    })
+    let ledger = ctx.svc.read()
+    expect(ledger.tasks.hood).toMatchObject({
+      needsRecovery: false,
+      done: false,
+      staleDone: true,
+    })
+    expect(ledger.tasks.hood.completion).not.toBeNull()
+    expect(ledger.tasks.hood.evidence.find((item) => item.id === ev('hood'))?.fresh).toBe(false)
+    expectRejection(ctx, () => complete(ctx, 'hood', [ev('hood')]))
+    const hood2 = E('ev-hood-2', [S(R.hood, 1)], { digest: sha('b') })
+    ctx.state.archive.set(archiveKey('hood', hood2.id), hood2)
+    ctx.svc.submitEvidence(sub, { taskId: 'hood', evidence: hood2 })
+    complete(ctx, 'hood', ['ev-hood-2'])
+    ledger = ctx.svc.read()
+    expect(ledger.tasks.hood).toMatchObject({ done: true, staleDone: false, needsRecovery: false })
+    expect(ledger.tasks.hood.evidence.map((item) => item.id)).toEqual([ev('hood'), 'ev-hood-2'])
+    ctx.svc.reportNeedsRecovery(main, { taskId: 'hood', reason: '故障二' })
+    const failureId2 = lastNeedsRecoveryId(ctx)
+    ctx.svc.reopen(main, { taskId: 'hood', reason: '再次重开' })
+    expect(calls).toEqual([
+      ['hood', failureId1],
+      ['hood', failureId2],
+    ])
+    const allReopened = ctx.store.read().filter((event) => event.type === 'task/reopened')
+    expect(allReopened).toHaveLength(2)
+    expect(allReopened[1]).not.toHaveProperty('recovery')
+    ledger = ctx.svc.read()
+    expect(ledger.tasks.hood.needsRecovery).toBe(true)
+  })
+
+  it('无有效预存证明时仅普通重开并保持 needsRecovery，未待恢复不查询提供者', () => {
+    const idleCalls: string[] = []
+    const idle = tree(undefined, (taskId) => {
+      idleCalls.push(taskId)
+      return undefined
+    })
+    idle.svc.reopen(main, { taskId: 'hood', reason: '普通重开' })
+    expect(idleCalls).toEqual([])
+
+    const missing = tree()
+    missing.svc.reportNeedsRecovery(main, { taskId: 'hood', reason: '故障' })
+    missing.svc.reopen(main, { taskId: 'hood', reason: '普通重开' })
+    expect(missing.store.read().at(-1)).not.toHaveProperty('recovery')
+    expect(missing.svc.read().tasks.hood.needsRecovery).toBe(true)
+
+    const modes = ['无效回执', '过时故障', '跨卡回执', '提供者异常'] as const
+    for (const mode of modes) {
+      const calls: string[] = []
+      const ctx = tree(undefined, (taskId, failureEventId) => {
+        calls.push(taskId + ':' + failureEventId)
+        if (mode === '提供者异常') throw new Error('provider down')
+        if (mode === '无效回执') return { taskId: 'hood', failureEventId, receiptId: 'bad receipt' }
+        if (mode === '过时故障') return { taskId: 'hood', failureEventId: 'stale', receiptId: 'r1' }
+        return { taskId: 'chassis', failureEventId, receiptId: 'receipt-1' }
+      })
+      ctx.svc.reportNeedsRecovery(main, { taskId: 'hood', reason: '故障' })
+      const failureId = lastNeedsRecoveryId(ctx)
+      ctx.svc.reopen(main, { taskId: 'hood', reason: '普通重开' })
+      expect(calls, mode).toEqual(['hood:' + failureId])
+      const reopened = ctx.store.read().filter((event) => event.type === 'task/reopened')
+      expect(reopened, mode).toHaveLength(1)
+      expect(reopened[0], mode).not.toHaveProperty('recovery')
+      expect(ctx.svc.read().tasks.hood.needsRecovery, mode).toBe(true)
+    }
+  })
+
+  it('reopen 载荷携带 recovery、failureEventId 或 receiptId 被拒且不写业务事件', () => {
+    const ctx = tree()
+    ctx.svc.reportNeedsRecovery(main, { taskId: 'hood', reason: '故障' })
+    const before = ctx.store.read()
+    const payloads = [
+      { taskId: 'hood', reason: '重开', recovery: { failureEventId: 'x', receiptId: 'r' } },
+      { taskId: 'hood', reason: '重开', failureEventId: 'x' },
+      { taskId: 'hood', reason: '重开', receiptId: 'r' },
+    ]
+    for (const payload of payloads) {
+      expect(captureError(() => ctx.svc.reopen(main, payload))).toBeInstanceOf(LedgerServiceError)
+    }
+    expect(ctx.store.read()).toEqual(before)
   })
 })
