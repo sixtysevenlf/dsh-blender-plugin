@@ -49,23 +49,23 @@
   - Scope: src/modeling/guidance/catalog.ts、src/modeling/guidance/native-catalog.ts、src/modeling/guidance/native-host-*.ts、src/host/skill.ts、src/plugin.ts、package.json、scripts/check-modeling-knowledge.mjs、tests/unit/js/modeling/guidance-catalog.test.ts、tests/integration/js/modeling/guidance-native-host.test.ts、skills/blender-modeling/**
   - Out: 不接程序自动预载（2.8）、不改指南正文质量判断、不改 DSH 宿主内部；校验器或 provider 注册不替开发者勾内容、不把静态包存在或注册成功当模型已读到；不以仅 Web 可用算双端完成
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-catalog.test.ts 退出 0，覆盖解析 kind、单一来源、拒绝重复 id／断链／缺类型与畸形包不崩；node scripts/check-modeling-knowledge.mjs 退出 0。实际产品接线必须是逐目标实现的两端适配：按 1.3 证实的原生 Skill 接口把插件拥有的入口与 references 注册为模型可发现目录；在 DSH Web 与 DSH Desktop 各自真实打包安装会话中，模型实际列出并显式读取 blender-modeling 入口及至少一份子文档，证据含目标版本、可见工具、目录条目、加载调用与读回内容；仅任一端或仅 fake 测试通过不得勾选；本切片接入 ModelingRollout：关闭时不向原生目录注册新的插件知识，旧 Skill 发现保持该片前行为；显式开启后才可发现新目录，分别记录 DSH Web 与 DSH Desktop 能力。
-- [ ] 2.3 将旧长篇 Skill 归档并把主入口改为短路由
+- [x] 2.3 将旧长篇 Skill 归档并把主入口改为短路由
   - Scope: skills/blender-modeling/SKILL.md、skills/blender-modeling/references/**、docs/modeling/legacy-skill-archive.md、docs/modeling/knowledge-authoring.md、tests/fixtures/modeling/knowledge-router.json
   - Out: 不继续把旧长文留在可被新预设自动加载的主入口；不删除旧经验内容，仅移入明确不自动加载的归档供编写参考；不一次写完全部百科，不把软规范做成程序门
   - Verify: node scripts/check-modeling-knowledge.mjs 退出 0；路由入口列出三类知识、何时读、首批叶子路径与输出方式且不含完整 op／节点全表，links 无断链；归档保留原经验并在新正文取代前明确 legacy 非权威；contribution 文档写明编码 Agent 可协助写、只有开发者明确告知可勾才勾，自动 lint 只报技术问题；主入口改写内容须经开发者明确验收并记录授权后才可标本任务完成；本切片接入 ModelingRollout：关闭时保留旧入口及发现行为，显式开启才换成短路由；off/on 均验证旧经验归档不丢、新路由可读。
-- [ ] 2.4 编写并验收首批硬表面与着色基础知识正文
+- [x] 2.4 编写并验收首批硬表面与着色基础知识正文
   - Scope: skills/blender-modeling/references/foundation/hard-surface-and-shading.md、skills/blender-modeling/references/foundation/README.md
   - Out: 不规定所有硬表面必须布尔或非破坏；不把未经测量的预算／阈值写成定论，不写低模禁细化；不在正文复制完整 op 清单
   - Verify: node scripts/check-modeling-knowledge.mjs 退出 0 且文档经开发者审阅后明确告知可标完成并记录授权；正文解释刚性形体、轮廓采样、平面／倒角／支撑边与着色基本现象、哪些是客观问题哪些依语境，区分正常采样不足与掩盖根因，含适用与不适用；本任务只产正文，不新增运行注册、程序预载或独立激活路径；Verify 记录所属门控切片（目录／路由），确认文件仅位于已门控资源目录的 references 下且不单独列为模型可见入口，关闭时整体目录不可发现、开启时由对应拥有者按需加载。
-- [ ] 2.5 编写并验收判断方法与常见做法正文
+- [x] 2.5 编写并验收判断方法与常见做法正文
   - Scope: skills/blender-modeling/references/methods/hard-surface-judgement.md、skills/blender-modeling/references/methods/topology-intent-and-exceptions.md
   - Out: 不把拓扑指标写成唯一审美分数或自动通过规则；不把静态软外观等同布料模拟；不跳过开发者内容验收
   - Verify: 开发者明确内容验收并记录授权、node scripts/check-modeling-knowledge.mjs 退出 0；文档用具体判断框架讲支撑边与高光、布尔后清理、细分异常根因、何时加面合法；第二篇说明不同对象与用途的拓扑目标、混合件分区、合理待确认例外的位置理由影响及改拓扑后重审，与 modeling-evaluation 契约不矛盾；本任务只产判断方法正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不被发现，开启时只经允许路由按需加载。
-- [ ] 2.6 编写并验收有机、软表面与程序化路线的基础／方法文档
+- [x] 2.6 编写并验收有机、软表面与程序化路线的基础／方法文档
   - Scope: skills/blender-modeling/references/foundation/organic-soft-procedural.md、skills/blender-modeling/references/methods/procedural-geometry-nodes.md
   - Out: 不声称有机只能雕刻或必须破坏性；不把 GN 写成只点模板或全节点百科；不写未在目标 Blender 验证的节点接口；不自行验收
   - Verify: 开发者明确内容验收、node scripts/check-modeling-knowledge.mjs 退出 0；正文区分有机、静态软外观、真实形变软体与常见拓扑目标；GN 方法篇说明可参数化任务、场／实例基本思维、何时 readback 与看图、realize 的代价及典型误区，具体节点名提示以运行时目录为准；本任务只产有机与 GN 方法正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不暴露，开启时由拥有者按需加载。
-- [ ] 2.7 编写并验收首份按任务取知识的建模 SOP 示例
+- [x] 2.7 编写并验收首份按任务取知识的建模 SOP 示例
   - Scope: skills/blender-modeling/references/recipes/hard-surface-live-iteration.md、skills/blender-modeling/references/recipes/task-init-and-review.md
   - Out: 不把 SOP 写成唯一合法路线、不强制每 op 截图、不重复长篇百科正文；不预先勾选内容
   - Verify: 开发者明确内容验收、node scripts/check-modeling-knowledge.mjs 退出 0；首份说明硬表面物体建任务树、选基体／live 修改器或 GN、看反馈、核对预算与拓扑、显式固化与交付的检查点及回退；第二份说明建模卡字段、何时重开／细分、证据与验收如何对照；软规范为自然语言非硬门；本任务只产 SOP 正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不暴露，开启时可由拥有者按需读到。
