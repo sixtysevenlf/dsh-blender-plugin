@@ -4,12 +4,20 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getLinks, parseCatalog, prose } from '../src/modeling/guidance/catalog.ts'
+import {
+  decodeKnowledgeText,
+  getLinks,
+  parseCatalog,
+  prose,
+  splitGuidanceEntry,
+} from '../src/modeling/guidance/catalog.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const root = path.join(repo, 'skills/blender-modeling')
 const fixture = JSON.parse(
-  readFileSync(path.join(repo, 'tests/fixtures/modeling/knowledge-router.json'), 'utf8'),
+  decodeKnowledgeText(
+    readFileSync(path.join(repo, 'tests/fixtures/modeling/knowledge-router.json')),
+  ),
 )
 const map = 'references/foundation/README.md'
 
@@ -23,7 +31,7 @@ function collect(dir = root, prefix = '', files = new Map()) {
     if (f.name === '__pycache__') continue
     assert(!f.isSymbolicLink(), `symlink: ${name}`)
     if (f.isDirectory()) collect(src, name + '/', files)
-    else if (f.isFile()) files.set(name, readFileSync(src, 'utf8').replace(/\r\n/g, '\n'))
+    else if (f.isFile()) files.set(name, decodeKnowledgeText(readFileSync(src)))
   }
   return files
 }
@@ -81,7 +89,11 @@ function inspect(files) {
   assert(result.ok, result.reason)
   const { entry, modules, links } = result
   const ids = new Map(modules.map((item) => [item.id, item]))
-  const routing = checkRoutes(files, entry, ids)
+  const views = splitGuidanceEntry(entry)
+  assert(views, 'invalid guidance block or changed reading routes')
+  const verify = (text) => checkRoutes(new Map(files).set(fixture.entry, text), text, ids)
+  const routing = verify(views.base)
+  assert.deepEqual(verify(views.guided), routing, 'inconsistent reading routes')
   const counts = Object.fromEntries(
     ['foundation', 'method', 'recipe'].map((k) => [k, modules.filter((m) => m.kind === k).length]),
   )
@@ -142,6 +154,30 @@ function negativeChecks(files) {
     (s) => s.replace('[硬表面与着色](hard-surface-and-shading.md)', '缺少基础条目'),
     /missing from map/,
   )
+  check(first, (s) => s.replace(/^title: .*$/m, 'title: "   "'), /missing title/)
+  const { base } = splitGuidanceEntry(files.get(fixture.entry))
+  const start = '<!-- guidance:start -->'
+  const end = '<!-- guidance:end -->'
+  const wrap = (text) => `${start}\n${text}\n${end}`
+  const invalid = /invalid guidance block or changed reading routes/
+  for (const block of [
+    `${wrap('A')}\n${wrap('B')}`,
+    wrap(wrap('nested')),
+    `${start}\nmissing end`,
+    `missing start\n${end}`,
+    `inline ${wrap('text')}`,
+    wrap(`[again](${map})`),
+  ]) {
+    check(fixture.entry, () => `${base}\n${block}`, invalid)
+  }
+  check(fixture.entry, () => base.replace(/^\|.*(?:\n\|.*)*/m, wrap), invalid)
+  check(fixture.entry, () => base.replace(/^\|.*$/m, wrap), invalid)
+  check(fixture.entry, () => base.replace(/^\|.*$/m, `$&\n${wrap('break')}`), invalid)
+  const anchor = '<a id="optional"></a>'
+  check(fixture.entry, () => `${base}\n${wrap(anchor)}\n[link](#optional)`, /missing anchor/)
+  check(fixture.entry, () => `${base}\n${anchor}\n${wrap(anchor)}`, /duplicate anchor/)
+  assert.throws(() => decodeKnowledgeText(Buffer.from([0xff])), /invalid UTF-8/)
+  checked++
   return checked
 }
 

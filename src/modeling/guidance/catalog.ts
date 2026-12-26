@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { isUtf8 } from 'node:buffer'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 export type Kind = 'foundation' | 'method' | 'recipe'
 export interface KnowledgeModule {
@@ -85,10 +87,44 @@ export function prose(name: string, value: string) {
   return out.join('\n')
 }
 
+function* localLinks(text: string) {
+  for (const [, raw] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
+    if (!/^https?:\/\//.test(raw)) yield raw
+  }
+}
+
+function entryRoutes(entry: string) {
+  const text = prose('SKILL.md', entry)
+  return {
+    // Keep adjacent rows together so optional prose cannot split the reading table.
+    tables: text.match(/^[ \t]*\|.*(?:\n[ \t]*\|.*)*/gm) ?? [],
+    links: [...localLinks(text)],
+  }
+}
+
+/** Only a single, complete block of optional prose may differ between the two entries. */
+export function splitGuidanceEntry(text: string): { base: string; guided: string } | null {
+  if (!text.includes('<!-- guidance:')) return { base: text, guided: text }
+  const base: string[] = []
+  const guided: string[] = []
+  let state: 'before' | 'inside' | 'after' = 'before'
+  for (const line of text.split('\n')) {
+    if (line === '<!-- guidance:start -->' && state === 'before') state = 'inside'
+    else if (line === '<!-- guidance:end -->' && state === 'inside') state = 'after'
+    else {
+      if (line.includes('<!-- guidance:')) return null
+      if (state !== 'inside') base.push(line)
+      guided.push(line)
+    }
+  }
+  if (state !== 'after' || text.includes('```')) return null
+  const result = { base: base.join('\n'), guided: guided.join('\n') }
+  return isDeepStrictEqual(entryRoutes(result.base), entryRoutes(result.guided)) ? result : null
+}
+
 export function getLinks(files: ReadonlyMap<string, string>, name: string, text: string) {
   const targets: string[] = []
-  for (const [, raw] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
-    if (/^https?:\/\//.test(raw)) continue
+  for (const raw of localLinks(text)) {
     const [file, id] = decodeURIComponent(raw).split('#')
     assert(!file.includes('\\') && !/^(?:\/|[a-z]+:)/i.test(file), `invalid path: ${raw}`)
     const target = file ? path.posix.join(path.posix.dirname(name), file) : name
@@ -103,6 +139,14 @@ export function getLinks(files: ReadonlyMap<string, string>, name: string, text:
   return targets
 }
 
+function validateEntry(entry: string | undefined): asserts entry is string {
+  assert(
+    entry && /^---\nname: blender-modeling\ndescription: .+\nlicense: .+\n---\n/.test(entry),
+    'invalid skill entry',
+  )
+  assert(Buffer.byteLength(entry) < 8192 && !entry.includes('```'), 'long entry or embedded code')
+}
+
 const rootFiles = ['SKILL.md', 'NOTICE.md', 'README.md', 'LICENSE']
 function inspect(sourceFiles: ReadonlyMap<string, string>) {
   const files = new Map<string, string>()
@@ -111,11 +155,7 @@ function inspect(sourceFiles: ReadonlyMap<string, string>) {
     if (rootFiles.includes(name) || name.startsWith('references/')) files.set(name, text)
   }
   const entry = files.get('SKILL.md')
-  assert(
-    entry && /^---\nname: blender-modeling\ndescription: .+\nlicense: .+\n---\n/.test(entry),
-    'invalid skill entry',
-  )
-  assert(Buffer.byteLength(entry) < 8192 && !entry.includes('```'), 'long entry or embedded code')
+  validateEntry(entry)
   assert(files.has(map), 'missing navigation map')
   const ids = new Map<string, KnowledgeModule>()
   const bodies = new Set()
@@ -178,13 +218,27 @@ function inspect(sourceFiles: ReadonlyMap<string, string>) {
 
 export function parseCatalog(files: ReadonlyMap<string, string>): Result {
   try {
-    return inspect(files)
+    const entry = files.get('SKILL.md')
+    validateEntry(entry)
+    const views = splitGuidanceEntry(entry)
+    assert(views, 'invalid guidance block or changed reading routes')
+    if (views.base === entry) return inspect(files)
+    // Check inbound links and anchors against the actual entry seen in each mode.
+    const projected = new Map(files)
+    const catalog = inspect(projected.set('SKILL.md', views.base))
+    inspect(projected.set('SKILL.md', views.guided))
+    return { ...catalog, entry }
   } catch (error) {
     return {
       ok: false,
       reason: error instanceof Error ? error.message : 'invalid knowledge package',
     }
   }
+}
+
+export function decodeKnowledgeText(bytes: Buffer): string {
+  assert(isUtf8(bytes), 'invalid UTF-8 in knowledge package')
+  return bytes.toString('utf8').replace(/\r\n/g, '\n')
 }
 
 /** Fixed package inputs only. No user path or symlink becomes a reference. */
@@ -201,7 +255,7 @@ export function loadCatalog(root: string): Result {
         return
       }
       assert(stat.isFile() && stat.size <= 512 * 1024 && files.size < 512, 'invalid knowledge file')
-      files.set(name, readFileSync(source, 'utf8').replace(/\r\n/g, '\n'))
+      files.set(name, decodeKnowledgeText(readFileSync(source)))
     }
     for (const name of rootFiles) {
       if (name === 'SKILL.md' || lstatSync(path.join(root, name), { throwIfNoEntry: false }))
