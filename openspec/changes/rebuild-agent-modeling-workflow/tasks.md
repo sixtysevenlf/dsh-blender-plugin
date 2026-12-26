@@ -4,7 +4,7 @@
 
 ## 1. 基线、协议与早期真实探针（串行优先）
 
-- [ ] 1.1 建立实现基线、验证入口与双人写面约定
+- [x] 1.1 建立实现基线、验证入口与双人写面约定
   - Scope: docs/modeling/baseline.md、docs/modeling/parallel-ownership.md
   - Out: 不修改产品代码、生成物、既有 OpenSpec、依赖或测试断言；不把 Q20 临时脚本直接复制成产品模块
   - Verify: 两份文档存在且列出起点 commit、Node／Python／Blender／DSH Web 与 DSH Desktop 各自版本、npm run typecheck 与 test:contract 基线结果；ownership 表为每个拟新增目录列出唯一 owner、H／P 线、共享生成面与串行合流规则
