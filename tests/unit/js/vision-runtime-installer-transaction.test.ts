@@ -1,7 +1,19 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// This suite tests install transactions, not the OS process-start probe. Keep
+// lock identity deterministic so cold PowerShell/WMI startup on Windows CI
+// cannot race the production probe's five-second timeout.
+const LOCK_PROCESS_STARTED_AT = vi.hoisted(() => 1_700_000_000_000)
+
+vi.mock('../../../runtime/capabilities/process-supervisor.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../../runtime/capabilities/process-supervisor.js')>()
+  return { ...actual, readProcessStartedAt: () => LOCK_PROCESS_STARTED_AT }
+})
+
 import {
   issueRuntimeInstallConfirmation,
   planRuntimeInstall,
@@ -334,6 +346,10 @@ describe('managed runtime install transaction (task 5.9)', () => {
     )
     await firstPipStartedPromise
     expect(fs.existsSync(sharedLockPath(sharedRoot))).toBe(true)
+    expect(JSON.parse(fs.readFileSync(sharedLockPath(sharedRoot), 'utf8'))).toMatchObject({
+      pid: process.pid,
+      processStartedAt: LOCK_PROCESS_STARTED_AT,
+    })
 
     const busy = makeRunner()
     const busyResult = await installManagedRuntime(
