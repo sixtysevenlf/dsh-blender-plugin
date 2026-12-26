@@ -384,5 +384,53 @@ describe('modeling v1 declaration freeze', () => {
     mutate((x) => (x.actions[0].parameters.task_id.required = false))
     mutate((x) => x.actions.find((a: Row) => a.op === 'modeling_task_complete').roles.push('sub'))
   })
+  it('protects all v1 parameter names, types and mandatory flags independently of the digest', () => {
+    const data = JSON.parse(source())
+    for (const definition of data.actions) {
+      for (const key of Object.keys(definition.parameters)) {
+        for (const change of ['missing', 'required', 'type']) {
+          const copy = structuredClone(data)
+          const params = copy.actions.find((a: Row) => a.op === definition.op).parameters
+          if (change === 'missing') delete params[key]
+          if (change === 'required') params[key].required = !params[key].required
+          if (change === 'type') params[key].type = params[key].type === 'text' ? 'id' : 'text'
+          expect(() => validate(copy), `${definition.op}.${key}: ${change}`).toThrow()
+        }
+      }
+    }
+  })
+  it.each(['evidence', 'task_requirements', 'resource', 'budget'])(
+    'checks every field of the %s structure',
+    (name) => {
+      const data = JSON.parse(source())
+      for (const key of Object.keys(data.types[name])) {
+        const copy = structuredClone(data)
+        delete copy.types[name][key]
+        expect(() => validate(copy), `${name}.${key}`).toThrow()
+        copy.types[name][key] = 'invalid-type'
+        expect(() => validate(copy), `${name}.${key}`).toThrow()
+      }
+    },
+  )
+  it.each([
+    'modeling_task_read',
+    'modeling_task_progress',
+    'modeling_task_evidence',
+    'modeling_observe',
+  ])('preserves the declared sub role for %s', (op) => {
+    const copy = JSON.parse(source())
+    copy.actions.find((a: Row) => a.op === op).roles = ['main']
+    expect(() => validate(copy)).toThrow()
+  })
+  it('rejects changes to operation effects, unknown actions and additional parameters', () => {
+    for (const change of ['effect', 'newAction', 'extraParam']) {
+      const copy = JSON.parse(source())
+      const target = copy.actions.find((a: Row) => a.op === 'modeling_task_complete')
+      if (change === 'effect') target.effect = 'read'
+      if (change === 'newAction') copy.actions.push({ ...target, op: 'modeling_task_other' })
+      if (change === 'extraParam') target.parameters.approval = { type: 'bool', required: false }
+      expect(() => validate(copy), change).toThrow()
+    }
+  })
   it('checks public interoperability vectors without a signing key', checkVectors)
 })
