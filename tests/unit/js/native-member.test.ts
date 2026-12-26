@@ -220,3 +220,29 @@ it('does not return sibling scopes when updating an attached delegate presence',
     expect(JSON.stringify(result)).not.toContain('private-scope')
   }
 })
+
+it('checks instance selection even if a caller omitted its session id', () => {
+  const { r, main, child, grant, attach } = setup()
+  expect(sessionWriteGateFor(main, r, { instanceId: 'two', py: true })).toMatchObject({
+    code: 'session_in_use',
+  })
+  expect(sessionWriteGateFor(main, r, { instanceId: 'one', py: true })).toBeNull()
+  attach()
+  grant()
+  expect(sessionWriteGateFor(child, r, { instanceId: 'one', py: true })).toBeTruthy()
+})
+it('only lets the owner on record reclaim an expired lease through heartbeat', () => {
+  vi.useFakeTimers()
+  const { r, main, child, attach } = setup()
+  attach()
+  const stranger = { ...main, agentId: 'stranger', dshSessionId: 'stranger' }
+  vi.advanceTimersByTime(121000)
+  expect(r.heartbeat(stranger, sid).ok).toBe(false)
+  expect(r.heartbeat(child, sid).ok).toBe(false)
+  expect(r.heartbeat(main, sid).ok).toBe(true)
+  expect(r.listFor(child)).toEqual([])
+  r.release(main, sid)
+  expect(r.heartbeat(main, sid).ok).toBe(false)
+  expect(r.attach(stranger, { instanceId: 'one' }).ok).toBe(true)
+  expect(r.listFor(main)).toEqual([])
+})
