@@ -344,6 +344,7 @@ export class SessionRegistry {
   releaseSession(s: SessionRecord): void {
     if (s.agents.size > 0) publishPresence(this.presencePublisher, s, [])
     s.owner = null
+    delete s.expiredOwner
     s.agents.clear()
     s.grants.clear()
     pruneMembers(s)
@@ -398,7 +399,18 @@ export class SessionRegistry {
   ): SessionResult<{ session: Record<string, unknown> }> {
     this.prune()
     const found = sessionId ? this.sessions.get(String(sessionId)) : this.findForCaller(c)
-    return heartbeatSession(found ?? null, c)
+    if (
+      found &&
+      !found.owner &&
+      (!found.expiredOwner ||
+        !ownerMatches(found.expiredOwner, c) ||
+        found.expiredOwner.agentId !== c.agentId ||
+        !attached(found, c))
+    )
+      return foreignSession(found)
+    const result = heartbeatSession(found ?? null, c)
+    if (found && result.ok) delete found.expiredOwner
+    return result
   }
 
   doctor(
@@ -549,6 +561,7 @@ export class SessionRegistry {
     const refused = writeMemberFailure(session, c)
     if (refused) return refused
     if (!session.owner) {
+      delete session.expiredOwner
       session.owner = ownerOf(c)
       touchAgent(session, c)
     }

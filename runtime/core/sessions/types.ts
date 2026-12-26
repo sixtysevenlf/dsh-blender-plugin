@@ -112,6 +112,8 @@ export interface SessionRecord {
   instanceId: string | null
   status: SessionStatus
   owner: Owner | null
+  /** Set only on lease expiry. Never grants authority after release or disconnect. */
+  expiredOwner?: Owner
   agents: Map<string, AgentPresence>
   /** Every caller that ever attached: read-only visibility after ownership lapses. */
   claimants: Set<string>

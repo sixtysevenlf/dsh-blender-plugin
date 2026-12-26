@@ -33,7 +33,7 @@ export function sessionWriteGateFor(
   if (!caller || !registry) return null
   const body = (payload || {}) as Record<string, unknown>
   const sessionId = body.sessionId === undefined ? undefined : String(body.sessionId)
-  const s = sessionId ? registry.getSession(sessionId) : null
+  const s = sessionId ? registry.getSession(sessionId) : registry.findForCaller(caller)
   if (s && body.instanceId && s.instanceId !== body.instanceId)
     return fail(
       'session_in_use',
@@ -44,6 +44,7 @@ export function sessionWriteGateFor(
     )
   if (isNativeRequest(caller)) {
     if (
+      !sessionId ||
       !s ||
       !isMember(s, caller) ||
       !body.instanceId ||
