@@ -20,7 +20,7 @@
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/multi-agent-probe.mjs、temp/modeling-probes/**
   - Out: 不以 fake ws addon 或仅有授权单测替代；不改产品内核、不提前承诺完整 WritePlan 已完成；探针不触碰用户未保存业务场景，只在本任务专用临时目录与新建实验场景
   - Verify: 分别在真实 DSH Web 与 DSH Desktop 会话运行，报告按端记录 main 与子 Agent 在真实会话中各自身份、授权范围、一次依赖资源合法改动使另一对象求值改变的日志与摘要，以及一次无权限或冲突被拒证据；若某端环境不可达如实记阻塞原因和复现命令，作为相应正式任务前置而不伪造通过或略过该端。
-- [ ] 1.5 冻结首批模型可见与内部契约名称、错误码及所有权
+- [x] 1.5 冻结首批模型可见与内部契约名称、错误码及所有权
   - Scope: docs/modeling/interface-freeze-v1.md、contracts/source/modeling.json、tests/fixtures/modeling/human-decision-contract.json、tests/contract/modeling/contract-freeze.test.ts
   - Out: 不在此任务实现执行逻辑或生成模型 enum；不继承实验原型 16 个 op 名／字符串回执为正式承诺；不冻结尚未测量的预算数值；不把既有生成物无漂移当新契约已验证，不改 scripts/gen*（4.0 拥有）；不实现令牌签发或验签逻辑（3.14／6.4 拥有），不引入新的密码学依赖
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-freeze.test.ts 退出 0：validator 真正读取 modeling.json，核对声明 schema、唯一标识、动作／参数／错误码字段完整、文档与源一致并记录冻结版本 hash；测试拒绝缺字段、重名动作与未登记错误码。node scripts/gen.mjs --check 退出 0 仅作既有生成物回归，不作为新契约被读取的证明。文档与 JSON 列出建模预设与知识资源标识、建模 ops 命名前缀与首批参数、持久性 keep_live／bake、观察 base／evaluated、统一回执字段、失败状态、账本动作与错误码的权威来源及 owner；同时冻结可信决定的单一跨语言契约：只采用 Host 签发、Python 仅验签的 RS256 非对称签名 DecisionGrant 令牌，不再保留 Host 预验后传布尔值／上下文的替代路线；schema 版本、决定引用与 Grant 载荷字段、issuer／audience、用户／会话／任务／finding／几何指纹／规则版本／允许范围／有效期绑定、规范化 UTF-8 载荷与摘要、RSASSA-PKCS1-v1_5＋SHA-256 签名编码、alg／密钥标识、公开验证材料如何经受信通道交付及私钥只留 Host 的边界；Host 用 Node.js 内置 crypto、Python 用标准库 hashlib 与内置模幂验签，不新增运行时依赖。正反共享 fixture 只含公开验证材料、由测试专用密钥产生的签名向量和拒绝样例，绝不含真实私钥；后续实现不得私造第二名称、第二算法或第二套接受格式
