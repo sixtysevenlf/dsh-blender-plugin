@@ -248,12 +248,9 @@ async function stopApp(
   })
 }
 
-export function createApp(deps: CreateAppDeps): App {
-  const { runtimeEnv, engine, jobQueue, addonGateway, addonClient, port, host } = deps
-  const httpState = createHttpState()
-  const leases = new LeaseStore(runtimeEnv.config.leaseTtlMs, httpState.stats)
-  const selectionStore = deps.selectionStore ?? createSelectionStore()
-  const sessions =
+function appSessions(deps: CreateAppDeps) {
+  const { addonClient, runtimeEnv } = deps
+  return (
     deps.sessions ??
     new SessionRegistry(
       () =>
@@ -265,6 +262,15 @@ export function createApp(deps: CreateAppDeps): App {
         })),
       { config: runtimeEnv.config },
     )
+  )
+}
+
+export function createApp(deps: CreateAppDeps): App {
+  const { runtimeEnv, engine, jobQueue, addonGateway, addonClient, port, host } = deps
+  const httpState = createHttpState()
+  const leases = new LeaseStore(runtimeEnv.config.leaseTtlMs, httpState.stats)
+  const selectionStore = deps.selectionStore ?? createSelectionStore()
+  const sessions = appSessions(deps)
   const portRef = { value: port }
   const ownerRef: { current: GatewayOwner | null } = { current: null }
   const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
