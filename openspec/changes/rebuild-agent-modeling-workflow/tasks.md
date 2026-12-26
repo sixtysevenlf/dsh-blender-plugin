@@ -91,7 +91,7 @@
   - Scope: src/modeling/tasks/store.ts、src/modeling/tasks/migrations.ts、tests/unit/js/modeling/tasks-store.test.ts、tests/integration/js/modeling/tasks-durability.test.ts
   - Out: 不改建模内核、不把数据写进 .blend 或临时作业表、不使用无事务平面 JSON 当权威；不承诺跨机同步
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-store.test.ts tests/integration/js/modeling/tasks-durability.test.ts 退出 0：在测试专用临时目录实际建库，事务提交后新连接可读、未提交回滚不留半条事件、并发操作串行无重复追加、schema 从上一版本迁入可查询且旧库备份／降级路径明确；子进程强制退出再开启不丢已提交状态
-- [ ] 3.3 实现角色与范围门：main 验收、sub 提交与拒绝审计
+- [x] 3.3 实现角色与范围门：main 验收、sub 提交与拒绝审计
   - Scope: src/modeling/tasks/service.ts、tests/unit/js/modeling/tasks-roles.test.ts
   - Out: 不信任调用者字符串身份、不用提示词代替权限判断；不把 sub 证据当自动完成；不让任何角色直接删历史。人工来源的不可伪造宿主接口与记录由 3.14 实现；本任务不伪造真实用户授权
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-roles.test.ts 退出 0：main 创建／分配／记录完成／接受或重开与改验收版本成功；sub 在已分配节点加进度与证据成功而自行 complete、改验收、写别节点均被拒并产生审计事件；未知／父角色不匹配被拒且无半写
