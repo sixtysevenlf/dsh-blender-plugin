@@ -8,7 +8,7 @@
   - Scope: src/host/native-delegation.ts、src/host/exec-context.ts、src/plugin.ts、tests/unit/js/native-delegation.test.ts、openspec/changes/bind-native-agent-delegation/tasks.md
   - Out: 不改 Gateway、Host 内核或预设，不用字符串声称亲属关系，不把原始子会话标识替换为父标识
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/native-delegation.test.ts tests/unit/js/caller-identity.test.ts 退出 0。核对直属一层、早期创建、无来源、错误根、不同对象、冷恢复、孙级、注销和卸载。两端另用真实宿主试验交叉核对生命周期。
-- [ ] 1.2 将请求绑定到插件自管的进程通道
+- [x] 1.2 将请求绑定到插件自管的进程通道
   - Scope: src/host/native-delegation.ts、src/host/backend/delegation-channel.ts、src/host/backend/spawn.ts、src/contracts/exec-context.ts、src/contracts/tool.ts、src/gateway-client/index.ts、runtime/app.ts、runtime/gateway.ts、runtime/http/router.ts、runtime/http/delegation-channel.ts、runtime/core/sessions/native-delegation.ts、runtime/core/sessions/types.ts、tests/unit/js/delegation-channel.test.ts、tests/integration/js/delegation-channel.test.ts、openspec/changes/bind-native-agent-delegation/tasks.md
   - Out: 不新增公开 HTTP 路由、用户配置或模型身份参数，不改变无证明路径的权限，不泄露凭据或请求证明，不写生成物
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/delegation-channel.test.ts tests/integration/js/delegation-channel.test.ts tests/unit/js/src-backend-spawn.test.ts 退出 0。独立核对一次性、目标绑定、错身份、超时、通道断开和真实子进程传递，未证明调用不能取得委派。

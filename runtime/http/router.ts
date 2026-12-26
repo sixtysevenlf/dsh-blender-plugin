@@ -11,6 +11,7 @@ import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
 import type { RouteTableEntry } from './route-handlers.js'
 import type { HttpState } from './state.js'
+import type { DelegationChannel } from './delegation-channel.js'
 
 export interface RouteDef {
   method?: string | null
@@ -25,6 +26,7 @@ export interface RouterDeps {
   PORT: number
   table: readonly RouteTableEntry[]
   state: HttpState
+  delegation?: DelegationChannel
   gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null
 }
 
@@ -62,11 +64,31 @@ export function createRouter(deps: RouterDeps) {
         json(res, 400, legacyEnvelope({ ok: false, error: errorDetail(e) }))
         return
       }
+      const caller = callerFromRequest(req)
+      const key = req.headers['x-dsh-delegation']
+      if (
+        key !== undefined &&
+        (!caller ||
+          typeof key !== 'string' ||
+          !(await deps.delegation?.verify(caller, key, req.method || '', req.url || '/', body)))
+      ) {
+        json(
+          res,
+          409,
+          legacyEnvelope({
+            ok: false,
+            code: 'scope_forbidden',
+            error: 'unverified native delegation',
+            stage: 'session',
+          }),
+        )
+        return
+      }
       const payload = payloadOf(body)
       seq += 1
       const ctx = createContext(req, res, {
         id: seq,
-        caller: callerFromRequest(req),
+        caller,
         headerSnapshot: callerHeaderSnapshot(req),
         route: spec,
         body,

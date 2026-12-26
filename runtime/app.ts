@@ -4,6 +4,7 @@
 import http from 'node:http'
 import type { Server } from 'node:http'
 import { createRouter } from './http/router.js'
+import { DelegationChannel } from './http/delegation-channel.js'
 import { createRouteTable } from './http/route-handlers.js'
 import { createRouteGate } from './http/middleware.js'
 import { CONTRACT_PATHS } from './http/routes.generated.js'
@@ -59,6 +60,7 @@ export interface CreateAppDeps {
 }
 
 export interface App {
+  delegation: DelegationChannel
   start(): Promise<{ ok: boolean; port: number; error?: Record<string, unknown> }>
   stop(): Promise<void>
   close(): Promise<void>
@@ -268,8 +270,9 @@ export function createApp(deps: CreateAppDeps): App {
   const E = routeDeps(deps, httpState, leases, sessions, selectionStore, portRef, ownerRef)
   const table = createRouteTable(E)
   const gate = createRouteGate({ leases, sessions })
+  const delegation = new DelegationChannel()
   const server = http.createServer(
-    createRouter({ HOST: host, PORT: port, table, state: httpState, gate }),
+    createRouter({ HOST: host, PORT: port, table, state: httpState, gate, delegation }),
   )
   const context: AppContext = {
     ...runtimeEnv,
@@ -290,6 +293,7 @@ export function createApp(deps: CreateAppDeps): App {
   }
   const stoppedRef = { value: false }
   const app: App = {
+    delegation,
     server,
     context,
     routes: CONTRACT_PATHS,
@@ -307,6 +311,7 @@ export function createApp(deps: CreateAppDeps): App {
     addonClient,
     start: () => startApp(app, context, addonGateway, server, portRef, ownerRef, () => {}),
     stop: () => {
+      delegation.close()
       context.presence = null
       sessions.bindPresence(null)
       return stopApp(
