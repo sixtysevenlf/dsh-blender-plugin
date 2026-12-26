@@ -19,7 +19,7 @@ The Blender-side add-on for the [`dsh-blender-plugin`](../README.md) host plugin
 | Display name | **DSH Blender Bridge** |
 | Version / protocol | extension **v2.1.1 / protocol 13** |
 | Identifier prefix | `dshbb_` (registered type `bpy.types.dshbb_server`, five `dshbb_use_*` integration switches) |
-| Transport | Gateway `127.0.0.1:29877`; the extension dials the Gateway and never listens for inbound connections |
+| Transport | Gateway `127.0.0.1:29877` by default; the extension dials the Gateway and never listens for inbound connections. `DSHBB_GATEWAY_URL` selects an explicit local or remote endpoint |
 | Command surface | 25 registered commands (18 always-on + 7 integration-gated); see MIGRATIONS for the 3.0 -> 3.1 breaking changes |
 
 ## Source and license (GPL-3.0-or-later, upstream MIT)
@@ -84,6 +84,8 @@ lets read-only commands through.
 ## Gateway endpoint, host binding, and reconnect
 
 The default Gateway port is **29877**. Add-on preferences hold `gateway_port` (0 = unset, non-zero = manual port), `bound_host_id` / `bound_port`, `auto_follow` (default off), and optional `shared_home`. Resolution priority is `DSHBB_GATEWAY_PORT` (locked) → manual `gateway_port` > 0 (locked) → `bound_host_id`/`bound_port` → default 29877. Selecting a discovered host clears the manual port; setting a manual port clears the binding; an old non-zero manual port stays manual.
+
+For a container/orchestrated deployment, set `DSHBB_GATEWAY_URL` to the full `ws://` or `wss://` URL (path ending `/addon`, optionally behind a reversed-proxy prefix). It bypasses local discovery and port preferences. `DSHBB_GATEWAY_CA` supplies an optional CA for `wss://`; the server certificate is always verified. `DSHBB_GATEWAY_CERT` and `DSHBB_GATEWAY_KEY` optionally provide a client certificate/key for mutual TLS at the TLS terminator. Set `DSHBB_RUNTIME_ROOT` to the image's `dsh_blender_runtime` package root so the add-on does not depend on a DSH host path. Set `DSHBB_TARGET_ID` to an optional external desktop/session identifier; the handshake reports it as `targetId` so DSH can correlate the Blender session with its desktop session. The host Gateway still binds loopback by default; expose it through your mesh or authenticated reverse proxy, and restrict who can reach it. The transport authenticates the server with TLS and can authenticate the add-on with mTLS; the deployment must terminate and enforce that TLS path. There is no separate add-on bearer token in this mode, and the desktop transport itself is independent of the Blender remote bridge.
 
 The add-on reads active hosts read-only from `<shared root>/runtime/host-<sha256(hostId)[:16]>.json` (shared root from `DSH_BLENDER_SHARED_HOME`, else `$DSH_HOME/dsh-blender`, else `~/.dsh/dsh-blender`; the env overrides the `shared_home` preference). Records are validated for schema, loopback address, port, size and TTL; the N-panel lists multiple hosts with Bind actions. When a bound host's port changes, the panel offers Confirm/Reject unless `auto_follow` is enabled; explicit env/manual locks never prompt and unbound connections do not prompt. Preferences are written on Blender's main thread as an immutable snapshot; the connection thread only reads the snapshot and reports changes through a callback. Discovery/reconnect does not change the add-on protocol (still 25 registered commands / protocol 13).
 

@@ -105,7 +105,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 
 1. **先安装随包 addon。**
 
-   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 会在 Connect 后主动连接 DSH Gateway（默认 127.0.0.1:29877），不监听端口；升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
+   从本仓库的 blender/addon/ 目录下载 **blender/addon/dsh_blender_bridge.zip**。打开 Blender，进入 Edit > Preferences > Extensions > Install from Disk...，选择该 zip，启用 DSH Blender Bridge；在 3D 视图按 N 打开面板，点 Connect。addon 通常会在 Connect 后主动连接本机 DSH Gateway（默认 127.0.0.1:29877），不监听端口。容器/编排部署可用 `DSHBB_GATEWAY_URL` 指向本机或远程 `ws://`/`wss://` 端点，并用 `DSHBB_RUNTIME_ROOT` 指定镜像内运行时；可选 `DSHBB_GATEWAY_CA` 与 `DSHBB_GATEWAY_CERT`/`DSHBB_GATEWAY_KEY` 配置 TLS/mTLS（见 [配置参考](../配置参考.md) §2.2.3.1）。该远程桥不依赖具体远程桌面传输。升级/替换 addon 后必须重启 Blender（无热重载，旧 3.0.x addon 的 9876 listener 不会自动释放）。如果之前装过单文件 `dsh_blender_bridge.py`，请先停用并移除：3.1 只通过 Blender Extensions 安装这个扩展包。
 
    只能用这个 addon 作为 agent 桥。若已启用 `MCP for Blender` / `blender_mcp`（或其他 Blender 侧 agent 桥），停用它即可，不必卸载；其他 addon 可以留着。如果后面的安装用不了，先回来检查这一步。
 
@@ -200,6 +200,7 @@ Windows 与 Linux 上 Gateway 可以为 agent 拉起一个隔离的 Blender GUI�
 
 ## 文档
 
+- 远程会话提供方（English）：[docs/remote-session-provider.md](../remote-session-provider.md)
 - 曲面算法：[skills/blender-modeling/references/曲面算法.md](../../skills/blender-modeling/references/曲面算法.md)
 - 操作教程：[docs/操作教程.md](../操作教程.md)
 - 配置参考：[docs/配置参考.md](../配置参考.md)

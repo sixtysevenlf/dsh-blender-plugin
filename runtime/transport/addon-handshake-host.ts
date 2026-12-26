@@ -219,6 +219,8 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
       protocol: hs.protocol,
       project: hs.project,
       capabilities: hs.capabilities.slice(),
+      ...(hs.targetId === undefined ? {} : { targetId: hs.targetId }),
+      ...(hs.access === undefined ? {} : { access: hs.access }),
       ready: true,
       connectedAt: Date.now(),
       lastSeen: Date.now(),

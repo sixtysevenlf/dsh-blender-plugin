@@ -10,7 +10,7 @@ import type { AvailabilityFailure } from '../core/availability.js'
 import type { CallerIdentity } from '../core/sessions/types.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
-import { OWNER_TTL_MS, callerKey, fail, ownerMatches } from '../core/sessions/types.js'
+import { OWNER_TTL_MS, callerKey, fail, holdsGrant, ownerMatches } from '../core/sessions/types.js'
 
 function scopePayload(payload: Record<string, unknown>): unknown {
   return payload.write_scope ?? payload.write_scopes ?? payload.scope
@@ -31,7 +31,22 @@ export function sessionWriteGateFor(
 ): AvailabilityFailure | null {
   if (!caller || !registry) return null
   const body = (payload || {}) as Record<string, unknown>
-  const sessionId = body.sessionId === undefined ? undefined : String(body.sessionId)
+  let sessionId = body.sessionId === undefined ? undefined : String(body.sessionId)
+  const instanceId = body.instanceId === undefined ? undefined : String(body.instanceId)
+  if (!sessionId && !instanceId) {
+    const found = registry.findForCaller(caller)
+    if (found) sessionId = found.id
+  }
+  const access = registry.instanceAccess(instanceId, sessionId)
+  if (access === 'observe-only') {
+    return fail(
+      'scope_forbidden',
+      'session',
+      'agent control is disabled for this Blender session (observe-only)',
+      'ask the human to enable agent control or use screenshot/read-only tools',
+      { sessionId: sessionId || null, instanceId: instanceId || null, access },
+    )
+  }
   const result = registry.authorizeWrite(caller, sessionId, writeScopesFor(body, fallbackScope), {
     py: body.py === true,
     pyLock: opts.pyLock,
@@ -77,7 +92,8 @@ export function sessionReadGateFor(
   if (
     session.owner &&
     !ownerMatches(session.owner, caller) &&
-    !session.agents.has(callerKey(caller))
+    !session.agents.has(callerKey(caller)) &&
+    !holdsGrant(session, caller)
   )
     return fail(
       'session_in_use',

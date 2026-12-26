@@ -28,6 +28,7 @@ export function createFakeContext() {
   const guards: Array<(exec: { name?: unknown }) => string | undefined> = []
   const disposers: Array<() => void> = []
   const logs: string[] = []
+  const provided = new Map<string, unknown>()
   /** Ordered effect keys and tool names, for registration-order contracts. */
   const events: string[] = []
 
@@ -59,8 +60,14 @@ export function createFakeContext() {
     on() {
       return () => {}
     },
-    get() {
-      return undefined
+    get(name: string) {
+      return provided.get(name)
+    },
+    provide(name: string, value: unknown) {
+      provided.set(name, value)
+      return () => {
+        if (provided.get(name) === value) provided.delete(name)
+      }
     },
     logger: {
       info: (msg: unknown) => logs.push(String(msg)),
@@ -76,6 +83,7 @@ export function createFakeContext() {
     guards,
     logs,
     events,
+    provided,
     dispose() {
       while (disposers.length) {
         const fn = disposers.pop()

@@ -16,6 +16,7 @@ export interface PresenceRow {
   sessionKind: string
   isVirtualGui: boolean
   instanceId: string
+  targetId?: string
   shortId: string
   id: string
   displayName: string
