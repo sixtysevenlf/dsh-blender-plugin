@@ -92,6 +92,19 @@ function expectServiceError(run: () => unknown, code: string): LedgerServiceErro
   return error
 }
 
+type Ctx = { store: LedgerStore; service: TaskLedgerService }
+function expectRejected(ctx: Ctx, run: () => void, audit: Record<string, unknown>): void {
+  const before = ctx.service.read()
+  expectServiceError(run, 'not-assigned')
+  const after = ctx.service.read()
+  expect(after.events.slice(0, -1)).toEqual(before.events)
+  expect(ctx.store.read()).toEqual(after.events)
+  const appended = after.events[after.events.length - 1]
+  expect(appended).toMatchObject({ type: 'attempt/rejected', taskId: 'car', ...audit })
+  expect(appended).toMatchObject({ reason: expect.stringMatching(/\S/) })
+  expect(after.tasks.car).toEqual({ ...before.tasks.car, history: after.tasks.car.history })
+}
+
 afterEach(() => {
   for (const store of stores.splice(0)) {
     try {
@@ -567,5 +580,102 @@ describe('任务账本角色与范围门', () => {
       taskId: 'car',
       attempted: 'createTask',
     })
+  })
+
+  it('角色与 id 缺一不可：同 id 但角色不匹配的指派不授权 sub，合法改派后才可写', () => {
+    const { store, service } = setupAssignedTask()
+    const taskId = 'car'
+    const mismatchedAssignee: Actor = { id: 'sub-1', role: 'main' }
+    service.assign(mainCaller, { taskId, assignee: mismatchedAssignee })
+    const otherSubCaller: LedgerCaller = { id: 'sub-2', role: 'sub', parentId: 'main-1' }
+    const svc = service
+    const sub = subCaller
+    const attempts: Array<[string, () => void]> = [
+      ['reportProgress', () => svc.reportProgress(sub, { taskId, note: 'x' })],
+      ['submitEvidence', () => svc.submitEvidence(sub, { taskId, evidence: evidence('x') })],
+      ['reportBlocked', () => svc.reportBlocked(sub, { taskId, reason: 'x', dependsOn: [] })],
+      ['reportNeedsRecovery', () => svc.reportNeedsRecovery(sub, { taskId, reason: 'x' })],
+    ]
+    for (const [attempted, run] of attempts) {
+      expectRejected({ store, service }, run, { attempted, actor: subActor })
+    }
+    expect(store.read().filter((event) => event.type === 'attempt/rejected')).toHaveLength(4)
+    service.assign(mainCaller, { taskId, assignee: subActor })
+    expectRejected(
+      { store, service },
+      () => svc.reportProgress(otherSubCaller, { taskId, note: 'x' }),
+      {
+        attempted: 'reportProgress',
+        actor: { id: 'sub-2', role: 'sub' },
+      },
+    )
+    svc.reportProgress(sub, { taskId, note: '合法推进', percent: 30 })
+    svc.submitEvidence(sub, { taskId, evidence: evidence('ev-legal') })
+    svc.reportBlocked(sub, { taskId, reason: '等待参考图', dependsOn: [] })
+    svc.reportNeedsRecovery(sub, { taskId, reason: '资源需恢复' })
+    const task = service.read().tasks[taskId]
+    expect(task.assignee).toEqual(subActor)
+    expect(task.progress).toMatchObject({ note: '合法推进', percent: 30, actor: subActor })
+    expect(task.evidence.map((item) => item.id)).toEqual(['ev-legal'])
+    expect(task).toMatchObject({ blocked: true, needsRecovery: true })
+    expect(task).toMatchObject({ done: false, completion: null })
+    expect(task.history.filter((event) => event.type === 'attempt/rejected')).toHaveLength(5)
+  })
+
+  it('main 以全空白理由修订验收被拒且不产生新版本，非空理由才入账', () => {
+    const { store, service } = setupAssignedTask()
+    const taskId = 'car'
+    const beforeEvents = store.read()
+    const beforeTask = service.read().tasks[taskId]
+    const revise = (reason: string) =>
+      service.reviseAcceptance(mainCaller, { taskId, acceptance: { ...acceptance(2), reason } })
+    for (const reason of ['', '   ', '\t\n ']) {
+      expectServiceError(() => revise(reason), 'invalid-acceptance')
+      expect(store.read()).toEqual(beforeEvents)
+    }
+    expect(service.read().tasks[taskId]).toEqual(beforeTask)
+    const newReason = '按新条件重验'
+    const next = { ...acceptance(2, ['水密闭合', '无穿插']), reason: newReason }
+    service.reviseAcceptance(mainCaller, { taskId, acceptance: next })
+    const afterEvents = store.read()
+    expect(afterEvents.slice(0, -1)).toEqual(beforeEvents)
+    const last = afterEvents[afterEvents.length - 1]
+    expect(last).toMatchObject({ type: 'acceptance/revised', taskId })
+    expect(last).toMatchObject({ acceptance: { version: 2, reason: newReason } })
+    const revised = service.read().tasks[taskId]
+    expect(revised.acceptance).toMatchObject({ version: 2, parentVersion: 1, reason: newReason })
+    expect(revised.acceptanceHistory.map(({ version, reason }) => [version, reason])).toEqual([
+      [1, '用户交付要求'],
+      [2, newReason],
+    ])
+  })
+
+  it('main 以全空白理由重开被拒且不产生重开，非空理由才入账', () => {
+    const { store, service } = setupAssignedTask()
+    const taskId = 'car'
+    service.reportProgress(subCaller, { taskId, note: '完成大形', percent: 100 })
+    service.submitEvidence(subCaller, { taskId, evidence: evidence('ev-1', 1) })
+    service.recordCompletion(mainCaller, { taskId, acceptanceVersion: 1, evidenceIds: ['ev-1'] })
+    const beforeEvents = store.read()
+    const completed = service.read().tasks[taskId]
+    expect(completed).toMatchObject({ done: true, completion: { acceptanceVersion: 1 } })
+    for (const reason of ['', '   ', '\t\n ']) {
+      expectServiceError(() => service.reopen(mainCaller, { taskId, reason }), 'invalid-input')
+      expect(store.read()).toEqual(beforeEvents)
+    }
+    expect(service.read().tasks[taskId]).toEqual(completed)
+    const reopenReason = '资源已更新需重验'
+    service.reopen(mainCaller, { taskId, reason: reopenReason })
+    const afterEvents = store.read()
+    expect(afterEvents.slice(0, -1)).toEqual(beforeEvents)
+    const last = afterEvents[afterEvents.length - 1]
+    expect(last).toMatchObject({ type: 'task/reopened', taskId })
+    expect(last).toMatchObject({ reason: reopenReason, actor: mainActor })
+    const reopened = service.read().tasks[taskId]
+    expect(reopened).toMatchObject({ done: false, staleDone: true })
+    expect(reopened.completion).toEqual(completed.completion)
+    expect(reopened.staleReasons).toContain('reopened')
+    expect(reopened.evidence).toHaveLength(1)
+    expect(reopened.history.filter((event) => event.type === 'task/reopened')).toHaveLength(1)
   })
 })
