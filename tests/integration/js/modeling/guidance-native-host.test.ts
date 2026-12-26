@@ -30,22 +30,54 @@ it('projects optional guidance only into the selected native entry, with balance
 
 const dir = pkgPath('skills', 'blender-modeling')
 const version = '0.4.0-alpha.1'
-function mount(target: string, enable: string[], owner = target) {
-  const providers: any[] = []
+type NativeCandidate = { name: string; locator: string; path?: string }
+type NativeFactory = (context: { signal: AbortSignal; invalidate: () => void }) => {
+  list(options?: { signal?: AbortSignal }): Promise<NativeCandidate[]>
+  get(
+    candidate?: NativeCandidate,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ content: string; resourceBase: { path: string }; path?: string } | undefined>
+}
+
+function nativeHost(target: string, enable: string[], owner = target) {
+  let attach!: (host: unknown) => void
   const ctx = {
     profileContext: { name: target },
     logger: { warn: vi.fn() },
-    inject(keys: string[], cb: (host: unknown) => void) {
+    inject(keys: string[], cb: typeof attach) {
       expect(keys).toEqual(['skills'])
-      cb({ skills: { registerProvider: (make: () => unknown) => providers.push(make()) } })
+      attach = cb
     },
   } as unknown as HostContext
   const selectors = modelingSelectors(target, {
     DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({ [owner]: { version, enable } }),
   })
   const surface = registerModelingKnowledge(ctx, selectors)
-  expect(providers).toHaveLength(1)
-  return { provider: providers[0], surface }
+  function connect(registration?: Promise<void>) {
+    const controller = new AbortController()
+    let dispose!: () => void
+    let create!: NativeFactory
+    let provider!: ReturnType<NativeFactory>
+    const registerProvider = vi.fn((factory: NativeFactory) => {
+      create = factory
+      provider = create({ signal: controller.signal, invalidate: vi.fn() })
+      return registration
+    })
+    attach({
+      skills: { registerProvider },
+      effect(start: () => () => void) {
+        dispose = start()
+      },
+    })
+    expect(registerProvider).toHaveBeenCalledTimes(1)
+    return { provider, create, controller, dispose }
+  }
+  return { surface, connect }
+}
+
+function mount(target: string, enable: string[], owner = target) {
+  const { surface, connect } = nativeHost(target, enable, owner)
+  return { provider: connect().provider, surface }
 }
 
 it.each(['web', 'desktop'])(
@@ -61,6 +93,7 @@ it.each(['web', 'desktop'])(
       const [candidate] = await run.provider.list()
       expect(candidate.name).toBe('blender-modeling')
       const item = await run.provider.get(candidate, {})
+      if (!item?.path) throw Error('missing published Skill path')
       const data = readFileSync(item.path)
       expect(createHash('sha256').update(data).digest('hex')).toBe(
         '2ba55009e17000049a6d692aaf9e5fc4fc2c6e419f62c4d6dd2bb00060aa46a4',
@@ -78,6 +111,7 @@ it.each(['web', 'desktop'])(
     const list = await provider.list({ signal: new AbortController().signal })
     expect(list).toHaveLength(1)
     const item = await provider.get(list[0], {})
+    if (!item) throw Error('missing routed Skill')
     expect(item.content).toContain('眼前要解决什么')
     expect(item.content).not.toContain('## 附录 A.')
     expect(path.resolve(item.resourceBase.path)).toBe(path.resolve(dir))
@@ -91,6 +125,87 @@ it.each(['web', 'desktop'])(
     expect(mount(target, ['2.2']).surface.catalog?.modules).toHaveLength(16)
   },
 )
+
+it.each(['web', 'desktop'])('checks native candidates and direct get on %s', async (target) => {
+  for (const ids of [[], ['2.2', '2.3']]) {
+    const { provider } = mount(target, ids)
+    const options = { signal: new AbortController().signal }
+    const [candidate] = await provider.list(options)
+    expect(candidate.locator).toBeTruthy()
+    const item = await provider.get({ ...candidate }, options)
+    expect(item).toMatchObject({ name: 'blender-modeling', content: expect.any(String) })
+    await expect(provider.get()).resolves.toEqual(item)
+    for (const mismatch of [{ name: 'another-skill' }, { locator: 'another-entry' }]) {
+      await expect(provider.get({ ...candidate, ...mismatch }, options)).resolves.toBeUndefined()
+    }
+  }
+})
+
+it.each(['web', 'desktop'])('hides the raw Skill on the base route on %s', async (target) => {
+  const { provider } = mount(target, ['2.2', '2.3'])
+  const [candidate] = await provider.list()
+  const item = await provider.get(candidate, {})
+  expect(item?.content).toContain('眼前要解决什么')
+  expect(item?.content).not.toContain('自建建模任务树')
+  expect(candidate.locator).not.toMatch(/SKILL\.md/i)
+  for (const file of [candidate.path, item?.path]) {
+    if (file !== undefined) expect(readFileSync(file, 'utf8')).not.toContain('自建建模任务树')
+  }
+})
+
+async function expectRevoked(
+  old: { create: NativeFactory; provider: ReturnType<NativeFactory> },
+  candidate?: NativeCandidate,
+) {
+  const late = old.create({ signal: new AbortController().signal, invalidate: vi.fn() })
+  for (const provider of [old.provider, late]) {
+    await expect(provider.list()).resolves.toEqual([])
+    await expect(provider.get()).resolves.toBeUndefined()
+    if (candidate) await expect(provider.get(candidate, {})).resolves.toBeUndefined()
+  }
+}
+
+it('revokes a pending native mount even when registration completes after disposal', async () => {
+  const { surface, connect } = nativeHost('web', ['2.2', '2.3'])
+  let complete!: () => void
+  const registration = new Promise<void>((resolve) => {
+    complete = resolve
+  })
+  const old = connect(registration)
+  expect(surface.status).toBe('pending')
+  old.dispose()
+  await expectRevoked(old)
+  complete()
+  await registration
+  expect(surface).toMatchObject({ status: 'unavailable', routed: false })
+  expect(surface.catalog).toBeUndefined()
+  await expectRevoked(old)
+})
+
+it('retires only the previous native factory and provider when the service remounts', async () => {
+  const { surface, connect } = nativeHost('desktop', ['2.2', '2.3'])
+  const old = connect()
+  const [candidate] = await old.provider.list()
+  expect(candidate.name).toBe('blender-modeling')
+  const current = connect()
+  await expectRevoked(old, candidate)
+  old.dispose()
+  old.controller.abort()
+  expect(surface).toMatchObject({ status: 'routed', routed: true })
+  const [active] = await current.provider.list()
+  expect((await current.provider.get(active, {}))?.content).toContain('眼前要解决什么')
+})
+
+it.each(['web', 'desktop'])('revokes the mount on factory abort on %s', async (target) => {
+  const { surface, connect } = nativeHost(target, ['2.2', '2.3'])
+  const old = connect()
+  const [candidate] = await old.provider.list()
+  expect(candidate.name).toBe('blender-modeling')
+  old.controller.abort()
+  await expectRevoked(old, candidate)
+  expect(surface).toMatchObject({ status: 'unavailable', routed: false })
+  expect(surface.catalog).toBeUndefined()
+})
 
 it('matches the 1.5 resource IDs and fails closed for an unreadable package', () => {
   const catalog = loadCatalog(dir)
@@ -152,6 +267,7 @@ it('waits for the native provider and records failed or late mounts truthfully',
 it('resolves attribution and license from both active resource roots', async () => {
   for (const ids of [[], ['2.2', '2.3']]) {
     const item = await mount('desktop', ids).provider.get()
+    if (!item) throw Error('missing Skill on direct lookup')
     for (const f of ['NOTICE.md', 'LICENSE'])
       expect(existsSync(path.join(item.resourceBase.path, f)), f).toBe(true)
   }
