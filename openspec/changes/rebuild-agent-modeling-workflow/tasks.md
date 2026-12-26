@@ -8,7 +8,7 @@
   - Scope: docs/modeling/baseline.md、docs/modeling/parallel-ownership.md
   - Out: 不修改产品代码、生成物、既有 OpenSpec、依赖或测试断言；不把 Q20 临时脚本直接复制成产品模块
   - Verify: 两份文档存在且列出起点 commit、Node／Python／Blender／DSH Web 与 DSH Desktop 各自版本、npm run typecheck 与 test:contract 基线结果；ownership 表为每个拟新增目录列出唯一 owner、H／P 线、共享生成面与串行合流规则
-- [ ] 1.2 建立真实 Blender 语义夹具运行器并固化旧几何语义黄金
+- [x] 1.2 建立真实 Blender 语义夹具运行器并固化旧几何语义黄金
   - Scope: scripts/modeling-bpy-fixture.mjs、tests/integration/blender/modeling/legacy_geometry_semantics.py、tests/fixtures/modeling/legacy-geometry-golden.json
   - Out: 不建立或猜填旧 op 全量清单（独立任务 1.7）、不删改任何旧 op、不宣称 Q19 替代已通过、不改 DNN vision_* 清单
   - Verify: node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/legacy_geometry_semantics.py 在真实 Blender 4.2 退出 0，覆盖倒角、布尔消费 cutter、立即／live 镜像阵列、旧 join world-space、shade_auto 六组并输出稳定可重复比较的语义快照；对旧结果与独立期望逐项断言，不依赖实现临时ID
