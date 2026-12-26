@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import { nativeReport } from './multi-agent-probe.mjs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -175,6 +176,24 @@ function envFor(work) {
     MODELING_PROBE_EVENTS: path.join(work, 'events.jsonl'),
   }
 }
+function launcher(work) {
+  const env = envFor(work)
+  const program = process.env.MODELING_DSH_BIN || 'dsh'
+  const args = []
+  if (process.env.MODELING_DSH_ENTRY) {
+    env.ELECTRON_RUN_AS_NODE = '1'
+    args.push('--expose-internals', process.env.MODELING_DSH_ENTRY)
+  }
+  const opts = { env, cwd: work, encoding: 'utf8', windowsHide: true }
+  const result = spawnSync(program, [...args, '--version'], { ...opts, timeout: 15000 })
+  const version = result.stdout?.trim()
+  assert(
+    result.status === 0 && /^\d+\.\d+\.\d+[a-z0-9.-]*$/i.test(version),
+    'unavailable dsh launcher',
+  )
+  return { env, program, args, opts, version }
+}
+const webArgs = ['--host', '127.0.0.1', '--port', '0', '--no-open']
 function pack(work) {
   const src = path.join(work, 'src')
   fs.mkdirSync(path.join(src, 'lib'), { recursive: true })
@@ -219,32 +238,32 @@ function pack(work) {
     path.join(src, 'cordis.patch.yml'),
     JSON.stringify([{ insert: [{ id: pkgName, name: pkgName, config: {} }, preset] }]) + '\n',
   )
-  const npm = process.env.npm_execpath || process.env.MODELING_NPM_CLI
-  const result = spawnSync(
-    npm ? process.execPath : 'npm',
-    [
-      ...(npm ? [npm] : []),
-      'pack',
-      '--ignore-scripts',
-      '--offline',
-      '--json',
-      '--pack-destination',
-      work,
-    ],
-    { cwd: src, encoding: 'utf8', windowsHide: true },
-  )
-  assert(result.status === 0, 'local npm pack failed; set MODELING_NPM_CLI to npm-cli.js')
-  const archive = path.join(work, JSON.parse(result.stdout)[0].filename)
+  const archive = packArchive(src, work)
   const dest = path.join(work, 'node_modules', pkgName)
   fs.mkdirSync(dest, { recursive: true })
+  unpack(archive, dest, work)
+  const layer = read(path.join(dest, 'cordis.patch.yml'))
+  put(path.join(work, 'probe.yml'), JSON.stringify(layer) + '\n')
+  return hash(fs.readFileSync(archive))
+}
+function packArchive(src, work) {
+  const npm = process.env.npm_execpath || process.env.MODELING_NPM_CLI
+  const args = ['pack', '--ignore-scripts', '--offline', '--json', '--pack-destination', work]
+  if (npm) args.unshift(npm)
+  const result = spawnSync(npm ? process.execPath : 'npm', args, {
+    cwd: src,
+    encoding: 'utf8',
+    windowsHide: true,
+  })
+  assert(result.status === 0, 'local npm pack failed; set MODELING_NPM_CLI to npm-cli.js')
+  return path.join(work, path.basename(JSON.parse(result.stdout)[0].filename))
+}
+function unpack(archive, dest, work) {
   const tar = spawnSync('tar', ['-xf', archive, '--strip-components=1', '-C', dest], {
     cwd: work,
     windowsHide: true,
   })
   assert(tar.status === 0, 'tar failed')
-  const layer = read(path.join(dest, 'cordis.patch.yml'))
-  put(path.join(work, 'probe.yml'), JSON.stringify(layer) + '\n')
-  return hash(fs.readFileSync(archive))
 }
 function verify(work) {
   const summary = read(path.join(work, 'target.json'))
@@ -344,8 +363,33 @@ export async function checkProjection(){
 const tag=s=>s?createHash('sha256').update(String(s)).digest('hex').slice(0,12):null
 const record=x=>fs.appendFileSync(path.join(folder,'observed.jsonl'),JSON.stringify(x)+'\n')
 export const name='modeling-trial-binder'
-export const inject=['agentPresets','tools','skills','workingDirectory']
+export const inject=['agentPresets','tools','skills','workingDirectory','agents']
 export function apply(ctx){
+  let verified
+  if(process.env.MODELING_PROBE_CHECK==='web')setTimeout(async()=>{
+    const result={profile:ctx.profileContext?.name,ok:false,modelRead:false,uiVerified:false}
+    let handle
+    try{
+      handle=await ctx.agents.create({signal:AbortSignal.timeout(8000)})
+      const agent=handle.agent
+      if(verified!==agent||result.profile!=='web')throw Error('unverified binding')
+      const run=async code=>{
+        const calls=[{type:'tool-call',id:crypto.randomUUID(),name:'run_code',arguments:JSON.stringify({description:'Check the bundled modeling entry',code})}]
+        const response=await (agent.ctx.get('tools')||ctx.tools).execute({calls,agent,signal:AbortSignal.timeout(6000)})
+        return response.results.length===1&&!response.results[0].isError&&JSON.stringify(response.results[0]).includes('read-confirmed')
+      }
+      result.entry=await run("const s=await tools.skill({name:'blender-modeling'});inspect(s.provider==='dsh-blender-plugin'&&s.content.includes('眼前要解决什么')?'read-confirmed':'wrong-entry')")
+      const leaf=path.join(base,'references/foundation/projection-and-scale.md')
+      if(result.entry)result.leaf=await run('const d=await tools.read({file_path:'+JSON.stringify(leaf)+'});inspect(JSON.stringify(d).includes("一把尺能量到哪里")?"read-confirmed":"wrong-leaf")')
+      const logs=fs.readFileSync(path.join(folder,'observed.jsonl'),'utf8').trim().split('\n').map(JSON.parse)
+      const calls=logs.filter(x=>x.event==='exec'&&x.session===tag(agent.session.id))
+      result.tools=calls.map(x=>x.tool)
+      result.ok=!!(result.entry&&result.leaf&&calls.every(x=>x.ok)&&result.tools.join(',')==='skill,run_code,read,run_code')
+    }catch{result.ok=false}finally{
+      await handle?.dispose()
+      fs.writeFileSync(path.join(folder,'native-check.json'),JSON.stringify(result),{flag:'wx'})
+    }
+  },3100).unref()
   ctx.on('agent/created',async({agent,source})=>{
     if(source!=='startup')return
     const registry=ctx.agentPresets
@@ -361,6 +405,7 @@ export function apply(ctx){
     const composed=registry.composedPreset(c),recorded=registry.presetForSession(agent.session)
     record({source,picked,composed,recorded,tools,candidates:candidates.length,packageOrigin:origin})
     if(!origin||picked!==id||composed!==id||recorded!==id||candidates.length!==1||!tools.includes('skill'))throw Error('unexpected trial binding')
+    verified=agent
   })
   ctx.on('tools/post-execute',async(e,result,next)=>{
     if(['blender_session','skill','read','run_code','subagent'].includes(e.name)){
@@ -370,72 +415,63 @@ export function apply(ctx){
     return next()
   })
 }`
-function buildOverlay(run, route, port, folder) {
-  const plugins = ['fs', 'skill', 'registry-ptc'].map((n) => ({
-    id: 'tool-' + n,
-    name: '@deepseek-ai/dsh-tool-' + n,
-  }))
-  if (runId === 'agents')
-    plugins.push(
-      {
-        id: 'tool-subagent',
-        name: '@deepseek-ai/dsh-tool-subagent',
-        config: {
-          provider: 'spawn',
-          toolName: 'subagent',
-          modelSelection: false,
-          modelDiscovery: false,
-        },
-      },
-      {
-        id: 'tool-subagent-control',
-        name: '@deepseek-ai/dsh-tool-subagent-control',
-        config: { interrupt: false },
-      },
-    )
-  const disable =
-    'tool-skill tool-fs skill-filesystem tool-registry-ptc tool-bash tool-pwsh tool-web tool-jobs tool-subagent tool-subagent-control tool-subagent-fork command-goal tool-goal tool-agent-team tool-fs-search agent-instructions session-title-llm'.split(
-      ' ',
-    )
-  return [
-    ...disable.map((id) => ({ id, disabled: true })),
-    { id: 'agent-default-model', config: route },
-    {
-      id: 'session-persistence-jsonl',
-      config: { root: path.join(run, 'history').split(path.sep).join('/') },
-    },
-    { id: 'agent-preset-registry', config: { default: 'blender-modeling' } },
-    {
-      insert: [
-        {
-          id: 'dsh-blender-plugin',
-          name: pathToFileURL(path.join(folder, 'lib/index.js')).href,
-          config: { port, autoStart: runId === 'agents', tui: false },
-        },
-        {
-          id: 'preset-modeling-probe',
-          name: '@deepseek-ai/dsh-agent-preset',
-          config: { id: 'blender-modeling', name: 'Modeling Probe', order: 50, plugins },
-        },
-        {
-          id: 'modeling-trial-binder',
-          name: pathToFileURL(path.join(run, 'bind.mjs')).href,
-          config: {},
-        },
-      ],
-    },
-  ]
+function buildOverlay(run, port, folder) {
+  const url = (p) => pathToFileURL(p).href
+  const bundle = fs.readFileSync(path.join(folder, 'cordis.patch.yml'), 'utf8')
+  const entry = url(path.join(folder, 'lib/index.js'))
+  const observer = url(path.join(run, 'bind.mjs'))
+  const layer = bundle
+    .replace("name: 'dsh-blender-plugin'", `name: '${entry}'`)
+    .replace('      config: {}', `      config: { port: ${port}, autoStart: false, tui: false }`)
+  return (
+    layer.trimEnd() +
+    `\n    - id: modeling-trial-binder\n      name: '${observer}'\n      config: {}\n`
+  )
+}
+async function checkWeb(run, port) {
+  const { env, program, args, version } = launcher(run)
+  env.DSH_BLENDER_PROFILE_HOME = path.join(run, 'plugin')
+  env.DSH_BLENDER_SHARED_HOME = path.join(run, 'shared')
+  env.DSH_BLENDER_WORKDIR = path.join(run, 'work')
+  env.DSH_BLENDER_GATEWAY_PORT = String(port)
+  env.MODELING_PROBE_CHECK = 'web'
+  for (const key of ['DSH_BLENDER_MODELING_ROLLOUT', 'DSH_PERMISSION_MODE'])
+    if (process.env[key]) env[key] = process.env[key]
+  args.push('--profile', 'web', '--patch', path.join(run, 'isolated.yml'), ...webArgs)
+  const child = spawn(program, args, {
+    env,
+    cwd: run,
+    windowsHide: true,
+    stdio: 'ignore',
+  })
+  const done = new Promise((resolve) => child.once('exit', resolve).once('error', resolve))
+  const file = path.join(run, 'native-check.json')
+  try {
+    const end = Date.now() + 30000
+    while (!fs.existsSync(file) && child.exitCode === null && child.pid && Date.now() < end)
+      await delay(150)
+    const report = read(file)
+    console.log(JSON.stringify({ version, ...report }))
+    assert(report.ok && report.entry && report.leaf && report.profile === 'web')
+  } finally {
+    if (child.exitCode === null && child.pid) child.kill()
+    await done
+  }
 }
 async function prepareNative() {
   assert(
     valid(target) && ['control', 'agents'].includes(runId),
     'use --native-prepare <fresh-trial> control|agents',
   )
-  const route = {
-    provider: process.env.MODELING_TRIAL_PROVIDER,
-    model: process.env.MODELING_TRIAL_MODEL,
-    reasoningEffort: process.env.MODELING_TRIAL_EFFORT,
-  }
+  if (operation === '--native-web-check') assert.equal(runId, 'control')
+  const route =
+    operation === '--native-web-check'
+      ? {}
+      : {
+          provider: process.env.MODELING_TRIAL_PROVIDER,
+          model: process.env.MODELING_TRIAL_MODEL,
+          reasoningEffort: process.env.MODELING_TRIAL_EFFORT,
+        }
   for (const value of Object.values(route))
     assert(
       typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,160}$/.test(value),
@@ -449,31 +485,9 @@ async function prepareNative() {
   for (const leaf of ['package', 'work', 'history', 'plugin', 'shared'])
     fs.mkdirSync(path.join(run, leaf))
   assert(fs.existsSync(path.join(root, 'lib/index.js')), 'build the plugin before preparing')
-  const npm = process.env.MODELING_NPM_CLI || process.env.npm_execpath
-  const packed = spawnSync(
-    npm ? process.execPath : 'npm',
-    [
-      ...(npm ? [npm] : []),
-      'pack',
-      '--offline',
-      '--ignore-scripts',
-      '--pack-destination',
-      run,
-      '--json',
-    ],
-    { cwd: root, encoding: 'utf8', windowsHide: true },
-  )
-  assert.equal(packed.status, 0, 'offline pack failed')
-  const archive = path.join(run, path.basename(JSON.parse(packed.stdout)[0].filename)),
-    folder = path.join(run, 'package')
-  assert.equal(
-    spawnSync('tar', ['-xf', archive, '--strip-components=1', '-C', folder], {
-      cwd: run,
-      windowsHide: true,
-    }).status,
-    0,
-    'tar failed',
-  )
+  const archive = packArchive(root, run)
+  const folder = path.join(run, 'package')
+  unpack(archive, folder, run)
   const port = await new Promise((resolve, reject) => {
     const server = createServer()
     server.once('error', reject)
@@ -482,7 +496,7 @@ async function prepareNative() {
       server.close(() => resolve(chosen))
     })
   })
-  const overlay = buildOverlay(run, route, port, folder)
+  const overlay = buildOverlay(run, port, folder)
   put(path.join(run, 'bind.mjs'), bindingSource + '\n')
   await (await import(pathToFileURL(path.join(run, 'bind.mjs')).href)).checkProjection()
   put(path.join(run, 'isolated.yml'), overlay)
@@ -501,6 +515,7 @@ async function prepareNative() {
   console.log(
     JSON.stringify({ trial: target, mode: runId, port, prepared: true, modelStarted: false }),
   )
+  if (operation === '--native-web-check') await checkWeb(run, port)
 }
 async function main() {
   if (operation === '--check-rpc') {
@@ -517,7 +532,7 @@ async function main() {
     assert.deepEqual(events, ['owner-read'])
     return console.log('RPC envelope checks passed (offline only)')
   }
-  if (operation === '--native-prepare') return prepareNative()
+  if (operation === '--native-prepare' || operation === '--native-web-check') return prepareNative()
   if (operation === '--native-report') return nativeReport(target, runId)
   assert(
     ['web', 'desktop'].includes(target) && valid(runId),
@@ -529,20 +544,7 @@ async function main() {
   fs.mkdirSync(scratch, { recursive: true })
   fs.mkdirSync(work)
   const packageSHA256 = pack(work)
-  const env = envFor(work)
-  const program = process.env.MODELING_DSH_BIN || 'dsh'
-  const args = []
-  if (process.env.MODELING_DSH_ENTRY) {
-    env.ELECTRON_RUN_AS_NODE = '1'
-    args.push('--expose-internals', process.env.MODELING_DSH_ENTRY)
-  }
-  const opts = { env, cwd: work, encoding: 'utf8', windowsHide: true }
-  const result = spawnSync(program, [...args, '--version'], { ...opts, timeout: 15000 })
-  const version = result.stdout?.trim()
-  assert(
-    result.status === 0 && /^\d+\.\d+\.\d+[a-z0-9.-]*$/i.test(version),
-    'unavailable dsh launcher',
-  )
+  const { env, program, args, opts, version } = launcher(work)
   const metadata = { target, runId, packageSHA256, version }
   put(path.join(work, 'target.json'), metadata)
   console.log(JSON.stringify(metadata))
@@ -558,7 +560,7 @@ async function main() {
     process.exitCode = 3
     return
   }
-  const child = spawn(program, [...profile, '--host', '127.0.0.1', '--port', '0', '--no-open'], {
+  const child = spawn(program, [...profile, ...webArgs], {
     env,
     cwd: work,
     stdio: ['ignore', 'pipe', 'pipe'],
