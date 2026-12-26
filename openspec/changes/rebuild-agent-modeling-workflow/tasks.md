@@ -30,7 +30,7 @@
   - Out: 不改变 npm run test:python 无过滤时运行全量 pytest 的语义、不放宽 python-contract／python-static 等非 Vitest 模式的拒绝规则、不引入 shell 拼接或任意命令注入；不改产品建模代码
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/test-script-python-filter.test.ts 退出 0：只接受仓库 tests/ 下存在的 .py 文件参数并传为 pytest 位置参数，拒绝选项注入／不存在路径并 exit2，原 Vitest 模式行为与 python 无参全量路径回归；npm run test:python -- tests/unit/python/test_modeling_python_filter_smoke.py 实际只运行该夹具并退出 0，后续任务的 Python 文件级 Verify 因而可执行
 
-- [ ] 1.7 完成旧建模 op 全量清单、能力分类与替代候选台账
+- [x] 1.7 完成旧建模 op 全量清单、能力分类与替代候选台账
   - Scope: docs/modeling/legacy-operator-inventory.md、tests/fixtures/modeling/legacy-operator-inventory.json、tests/unit/python/test_modeling_inventory.py
   - Out: 不修改任何旧 op 或宣称 Q19 替代已通过；不枚举未读源码的猜测行为；不改 DNN vision_* 清单；不复做 1.2 的真实语义夹具
   - Verify: npm run test:python -- tests/unit/python/test_modeling_inventory.py 退出 0：清单逐项列出当前建模 op 的发布通道、立即／live／纯计算、读写与外部消费、候选替代和证据状态，每项有唯一 id、owner 与稳定分类，未知项明示待核而非编造；与 1.2 黄金夹具引用可关联
