@@ -177,9 +177,7 @@ function assertBinding(caller: LedgerCaller, ledgerMain: Actor | null): void {
 }
 
 function hasTask(ledger: DerivedLedger, taskId: unknown): taskId is string {
-  return (
-    typeof taskId === 'string' && taskId.trim() !== '' && Object.hasOwn(ledger.tasks, taskId)
-  )
+  return typeof taskId === 'string' && taskId.trim() !== '' && Object.hasOwn(ledger.tasks, taskId)
 }
 
 function requireTask(ledger: DerivedLedger, taskId: string): DerivedTask {
@@ -280,17 +278,21 @@ function requireScope(
 }
 
 /** 越权创建时把审计挂到已存在的节点：优先父任务，其次第一个根任务；空账本无可挂节点。 */
-function createAuditTarget(
-  ledger: DerivedLedger,
-  parentTaskId: string | null | undefined,
-): string {
+function createAuditTarget(ledger: DerivedLedger, parentTaskId: string | null | undefined): string {
   if (typeof parentTaskId === 'string' && hasTask(ledger, parentTaskId)) return parentTaskId
   return ledger.roots[0] ?? ''
 }
 
 function createTask(store: LedgerStore, caller: LedgerCaller, input: CreateTaskInput): void {
   const { events, ledger } = prepare(store, caller, input)
-  requireMain(store, events, ledger, caller, createAuditTarget(ledger, input.parentTaskId), 'createTask')
+  requireMain(
+    store,
+    events,
+    ledger,
+    caller,
+    createAuditTarget(ledger, input.parentTaskId),
+    'createTask',
+  )
   const taskId = input.taskId
   if (typeof taskId !== 'string' || taskId.trim() === '') {
     fail('invalid-input', 'taskId must be a non-empty string')
@@ -394,11 +396,7 @@ function submitEvidence(
   })
 }
 
-function reportBlocked(
-  store: LedgerStore,
-  caller: LedgerCaller,
-  input: ReportBlockedInput,
-): void {
+function reportBlocked(store: LedgerStore, caller: LedgerCaller, input: ReportBlockedInput): void {
   const { events, ledger } = prepare(store, caller, input)
   const task = requireTask(ledger, input.taskId)
   requireScope(store, events, task, caller, 'reportBlocked')
