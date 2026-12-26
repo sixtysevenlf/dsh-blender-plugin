@@ -17,6 +17,39 @@ export class JobParamError extends Error {
   }
 }
 
+/**
+ * resolution is [width, height], or that array as a JSON string (the parameter is
+ * free-form JSON, so models send both). null = not given, false = unusable.
+ */
+export function parseResolution(value: unknown): [number, number] | null | false {
+  if (value === undefined || value === null || value === '') return null
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value) as unknown
+    } catch {
+      return false
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 2) return false
+  const width = Number(parsed[0])
+  const height = Number(parsed[1])
+  const usable = [width, height].every((n) => Number.isFinite(n) && n > 0)
+  return usable ? [width, height] : false
+}
+
+/** parseResolution for the executor: an unusable value is rejected, never dropped. */
+export function renderResolution(value: unknown): [number, number] | null {
+  const size = parseResolution(value)
+  if (size !== false) return size
+  throw new JobParamError(
+    'resolution=' +
+      JSON.stringify(value) +
+      ' is invalid: pass [width, height] with positive numbers',
+    'resolution',
+  )
+}
+
 /** What `engine=` accepts; aliases are normalised host-side so one call works on every era. */
 export const ENGINE_CHOICES = [
   'eevee',

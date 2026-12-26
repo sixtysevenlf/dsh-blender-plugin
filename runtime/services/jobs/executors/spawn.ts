@@ -8,7 +8,14 @@ import type { AvailabilityFailure } from '../../../core/availability.js'
 import { homePath } from '../../../home.js'
 import type { EngineDefault } from '../../../settings-values.js'
 import { RENDER_PASSES_MANIFEST_VERSION, RENDER_PASSES_PY } from '../render-passes-script.js'
-import { JobParamError, asString, frameRange, planEngine, type EnginePlan } from './args.js'
+import {
+  JobParamError,
+  asString,
+  frameRange,
+  planEngine,
+  renderResolution,
+  type EnginePlan,
+} from './args.js'
 import { RenderOutputError, resolveRenderOutput } from './render-output.js'
 import type { JobExecutionResult, JobExecutor, JobHandle, JobRecord } from '../model.js'
 import type { SpawnExecutorOptions } from './types.js'
@@ -32,11 +39,11 @@ interface Prepared {
 
 function renderPrelude(params: Record<string, unknown>, engine: EnginePlan | null): string {
   const lines = ['import bpy, json, os', 's=bpy.context.scene']
-  const res = params.resolution
-  if (Array.isArray(res) && res.length === 2)
+  const res = renderResolution(params.resolution)
+  if (res)
     lines.push(
-      's.render.resolution_x=' + Number(res[0]),
-      's.render.resolution_y=' + Number(res[1]),
+      's.render.resolution_x=' + res[0],
+      's.render.resolution_y=' + res[1],
       's.render.resolution_percentage=100',
     )
   if (engine) lines.push('s.render.engine=' + engine.expr)
@@ -112,10 +119,7 @@ function writePassEntry(
   const scriptPath = path.join(tempDir, 'render_passes.py')
   fs.writeFileSync(scriptPath, RENDER_PASSES_PY, 'utf8')
   const frames = frameRange(params)
-  const resolution =
-    Array.isArray(params.resolution) && params.resolution.length === 2
-      ? [Number(params.resolution[0]), Number(params.resolution[1])]
-      : null
+  const resolution = renderResolution(params.resolution)
   const camera = params.camera === true ? true : asString(params.camera) || null
   const config = {
     version: 1,

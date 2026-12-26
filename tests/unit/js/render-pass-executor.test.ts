@@ -154,3 +154,32 @@ describe('render passes: fixed executor entry (5.2)', () => {
     fs.rmSync(built.outdir as string, { recursive: true, force: true })
   })
 })
+
+describe('render resolution parameter (issue #110)', () => {
+  const file = 'C:/scenes/room.blend'
+
+  it('applies a JSON-string resolution on both render paths instead of dropping it', () => {
+    const legacy = buildJobArgs(job({ file, resolution: '[256, 128]' }), tempDir())
+    const prelude = legacy.args[legacy.args.indexOf('--python-expr') + 1]
+    expect(prelude).toContain('s.render.resolution_x=256\ns.render.resolution_y=128')
+
+    const dir = tempDir()
+    buildJobArgs(job({ file, passes: ['beauty'], resolution: '[256, 128]' }), dir)
+    const config = JSON.parse(fs.readFileSync(path.join(dir, 'render-config.json'), 'utf8'))
+    expect(config.resolution).toEqual([256, 128])
+  })
+
+  it('rejects an unusable resolution before Blender starts', async () => {
+    const executor = new SpawnJobExecutor({ blenderExe: 'C:/blender.exe', tempRoot: tempDir() })
+    for (const resolution of ['256x128', '[256]', [256], [0, 128], [256, 'tall'], { w: 256 }]) {
+      for (const passes of [undefined, ['beauty']]) {
+        const handle = executor.start(job({ file, passes, resolution }))
+        expect(handle.pid).toBeNull()
+        const result = await handle.done
+        expect(result.error?.code).toBe('invalid_params')
+        expect(result.error?.stage).toBe('config')
+        expect(result.error?.evidence).toMatchObject({ param: 'resolution' })
+      }
+    }
+  })
+})
