@@ -23,7 +23,17 @@ const read = (name) => JSON.parse(fs.readFileSync(name, 'utf8'))
 const valid = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)
 
 // The host only records probe events. Neither RPC nor logging accepts a user prompt or a path.
-function hostPlugin() {
+function probeHandler(stamp, record) {
+  return async (endpoint, payload, _signal, peer) => {
+    if (peer?.principal?.kind !== 'owner') return { ok: false, reason: 'forbidden' }
+    if (endpoint !== 'read' || payload?.op !== 'snapshot' || Object.keys(payload).length !== 1)
+      return { ok: false, reason: 'unsupported' }
+    record('owner-read')
+    return { ok: true, revision: stamp.slice(-8), title: '建模只读探针' }
+  }
+}
+
+function hostPlugin(makeHandler) {
   const fs = require('node:fs')
   const path = require('node:path')
   const base = path.resolve(__dirname, '../skills/blender-modeling')
@@ -81,17 +91,7 @@ function hostPlugin() {
       })
       // Native RPC registers a route on the active WebServer. Both services must exist.
       ctx.inject(['connection', 'webServer'], (scope) => {
-        scope.connection.rpc.handle('/modeling-probe', async (endpoint, payload, _signal, peer) => {
-          if (peer?.principal?.kind !== 'owner') return { ok: false, reason: 'forbidden' }
-          if (
-            endpoint !== 'read' ||
-            payload?.op !== 'snapshot' ||
-            Object.keys(payload).length !== 1
-          )
-            return { ok: false, reason: 'unsupported' }
-          record('owner-read')
-          return { ok: true, revision: stamp.slice(-8), title: '建模只读探针' }
-        })
+        scope.connection.rpc.handle('/modeling-probe', makeHandler(stamp, record))
         record('rpc-registered')
       })
     },
@@ -206,7 +206,10 @@ function pack(work) {
     dsh: { bundle: { patch: './cordis.patch.yml' }, client: { inject: [], platform: 'web' } },
   }
   put(path.join(src, 'package.json'), manifest)
-  put(path.join(src, 'lib/index.cjs'), `module.exports = (${hostPlugin.toString()})();\n`)
+  put(
+    path.join(src, 'lib/index.cjs'),
+    `module.exports = (${hostPlugin.toString()})(${probeHandler.toString()});\n`,
+  )
   put(
     path.join(src, 'lib/client.js'),
     `window.__ModuleLoader__.load({id:'${pkgName}',factory:${clientPlugin.toString()}});\n`,
@@ -493,6 +496,20 @@ async function prepareNative() {
   )
 }
 async function main() {
+  if (operation === '--check-rpc') {
+    const events = []
+    const handle = probeHandler('trial-12345678', (event) => events.push(event))
+    const read = (op, kind) => handle('read', { op }, undefined, { principal: { kind } })
+    const result = await read('snapshot', 'owner')
+    assert.deepEqual(result, { ok: true, value: { title: '建模只读探针', revision: '12345678' } })
+    for (const rejected of [await read('snapshot', 'guest'), await read('write', 'owner')]) {
+      assert(
+        rejected.ok === false && rejected.error?.code && rejected.error.message && !rejected.value,
+      )
+    }
+    assert.deepEqual(events, ['owner-read'])
+    return console.log('RPC envelope checks passed (offline only)')
+  }
   if (operation === '--native-prepare') return prepareNative()
   if (operation === '--native-report') return nativeReport(target, runId)
   assert(
