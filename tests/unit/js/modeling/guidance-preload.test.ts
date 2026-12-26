@@ -90,3 +90,79 @@ it('reports no success for an unavailable adapter, missing file, exception or ne
   })
   expect(inject).toHaveBeenCalledTimes(3)
 })
+
+it.each(['false', 'throw'])(
+  'remembers explicit reads and allows retry after a failed capability check (%s)',
+  async (failure) => {
+    let offline = true
+    const read = vi.fn((id: string) => id)
+    const inject = vi.fn(async () => true)
+    const send = createPreloader(guidanceService(docs, read), {
+      get available() {
+        if (offline && failure === 'throw') throw Error('capability unavailable')
+        return !offline
+      },
+      inject,
+    })
+    const req = { session: {}, tags: ['mixed'] }
+    expect(await send({ ...req, alreadyRead: ['alpha'] })).toMatchObject({
+      status: 'unavailable',
+      loaded: [],
+    })
+    expect(read).not.toHaveBeenCalled()
+    expect(inject).not.toHaveBeenCalled()
+    offline = false
+    expect(await send(req)).toMatchObject({ status: 'loaded', loaded: ['beta', 'zeta'] })
+    expect(inject).toHaveBeenCalledTimes(2)
+  },
+)
+
+it('counts only confirmed articles toward the three-leaf cap across retries', async () => {
+  const inject = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false)
+    .mockResolvedValue(true)
+  const catalog = guidanceService([...docs, book('zoom')], contents)
+  const send = createPreloader(catalog, { available: true, inject })
+  const req = { session: {}, tags: ['mixed'] }
+  expect(await send(req)).toEqual({ status: 'unavailable', loaded: ['alpha'], limited: [] })
+  expect(await send(req)).toEqual({
+    status: 'limited',
+    loaded: ['beta', 'zeta'],
+    limited: ['zoom'],
+  })
+  expect(inject.mock.calls.map(([, item]) => item.id)).toEqual(['alpha', 'beta', 'beta', 'zeta'])
+})
+
+it('accepts exactly 12 KiB of UTF-8 by default and rejects even one more byte', async () => {
+  const body = '图'.repeat(4096)
+  const catalog = guidanceService(docs, (id) => (id === 'beta' ? body : 'x'))
+  const inject = vi.fn(async () => true)
+  const send = createPreloader(catalog, { available: true, inject })
+  const session = {}
+  expect((await send({ session, tags: ['scale'] })).loaded).toEqual(['beta'])
+  expect(await send({ session, tags: ['mixed'] })).toEqual({
+    status: 'limited',
+    loaded: [],
+    limited: ['alpha', 'zeta'],
+  })
+  expect(inject).toHaveBeenCalledExactlyOnceWith(session, { id: 'beta', body })
+})
+
+it('skips unmatched tags and never injects a blank foundation leaf', async () => {
+  const read = vi.fn(() => '  \n')
+  const inject = vi.fn(async () => true)
+  const send = createPreloader(guidanceService(docs, read), { available: true, inject })
+  const session = {}
+  expect(await send({ session, tags: ['prototype'] })).toMatchObject({
+    status: 'unchanged',
+    loaded: [],
+  })
+  expect(read).not.toHaveBeenCalled()
+  expect(await send({ session, tags: ['scale'] })).toMatchObject({
+    status: 'unavailable',
+    loaded: [],
+  })
+  expect(inject).not.toHaveBeenCalled()
+})
