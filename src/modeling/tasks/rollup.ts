@@ -1,5 +1,6 @@
-import { checkTaskCompletion } from './freshness.js'
-import type { DerivedLedger, DerivedTask } from './types.js'
+import { checkTaskCompletion, deriveFreshLedger, type RevisionProvider } from './freshness.js'
+import { deriveLedger } from './reducer.js'
+import type { DerivedLedger, DerivedTask, EvidenceIssue, TaskEvent } from './types.js'
 
 /** 完成拒绝时指向具体未满足节点及原因。 */
 export interface TaskBlocker {
@@ -12,6 +13,21 @@ export interface CompletionBlockers {
   reasons: string[]
   unmetChildren: string[]
   blockers: TaskBlocker[]
+}
+
+/** read 与 recordCompletion 共用的派生：有 provider 走受信新鲜度，无 provider 仅保留无资源旧回放。 */
+export function deriveServiceLedger(
+  events: readonly TaskEvent[],
+  provider?: RevisionProvider,
+): DerivedLedger {
+  if (provider) return deriveFreshLedger(events, provider)
+  const checks = new Map<number, readonly EvidenceIssue[]>()
+  for (const event of events) {
+    if (event.type !== 'evidence/submitted') continue
+    const untrusted = event.evidence.coverage !== undefined || event.evidence.resources.length > 0
+    checks.set(event.seq, untrusted ? ['resource-unavailable'] : [])
+  }
+  return deriveLedger(events, checks)
 }
 
 function childReasons(task: DerivedTask): string[] {

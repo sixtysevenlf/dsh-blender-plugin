@@ -5,13 +5,9 @@
  * read 每次重新派生，不缓存过期结果；提交/受理在事务内快照、校验并写入。
  */
 import { randomUUID } from 'node:crypto'
-import {
-  deriveFreshLedger,
-  validateEvidenceSubmission,
-  type RevisionProvider,
-} from './freshness.js'
+import { validateEvidenceSubmission, type RevisionProvider } from './freshness.js'
 import { deriveLedger } from './reducer.js'
-import { collectCompletionBlockers, type TaskBlocker } from './rollup.js'
+import { collectCompletionBlockers, deriveServiceLedger, type TaskBlocker } from './rollup.js'
 import { parseTaskEvent } from './schema.js'
 import type { LedgerStore } from './store.js'
 import type {
@@ -60,7 +56,8 @@ export class LedgerRejectionError extends LedgerServiceError {
   }
 }
 
-const AUDITED_ERRORS = new WeakSet<LedgerServiceError>()
+/** 内部带审计权限拒绝；继承 LedgerServiceError，保持对外 name/code 不变。 */
+class AuditedDenial extends LedgerServiceError {}
 
 /** 调用者身份上下文；由宿主可信通道构造，不从输入载荷推断。 */
 export interface LedgerCaller {
@@ -288,31 +285,20 @@ function rejectWithAudit(
     attempted,
     reason,
   })
-  const error = new LedgerServiceError(code, reason)
-  AUDITED_ERRORS.add(error)
-  throw error
-}
-
-/** 仅识别带审计的权限拒绝，供事务带出审计后再抛出。 */
-function isAuditedDenial(error: unknown): error is LedgerServiceError {
-  return (
-    error instanceof LedgerServiceError &&
-    AUDITED_ERRORS.has(error) &&
-    (error.code === 'not-assigned' || error.code === 'forbidden')
-  )
+  throw new AuditedDenial(code, reason)
 }
 
 /** 事务内捕获带审计拒绝并作为返回值提交审计，事务结束后再抛出；其他错误原样回滚。 */
 function runAuditedTransaction<T>(store: LedgerStore, run: () => T): T {
-  const outcome = store.transaction((): T | LedgerServiceError => {
+  const outcome = store.transaction((): T | AuditedDenial => {
     try {
       return run()
     } catch (error) {
-      if (isAuditedDenial(error)) return error
+      if (error instanceof AuditedDenial) return error
       throw error
     }
   })
-  if (outcome instanceof LedgerServiceError) throw outcome
+  if (outcome instanceof AuditedDenial) throw outcome
   return outcome
 }
 
@@ -543,7 +529,7 @@ function recordCompletion(
       acceptanceVersion: input.acceptanceVersion,
       evidenceIds: input.evidenceIds,
     }) as Extract<TaskEvent, { type: 'task/accepted' }>
-    const currentLedger = provider ? deriveFreshLedger(current, provider) : deriveLedger(current)
+    const currentLedger = deriveServiceLedger(current, provider)
     const result = collectCompletionBlockers(
       currentLedger,
       task.id,
@@ -588,6 +574,6 @@ export function createTaskLedgerService(
     reportNeedsRecovery: (caller, input) => reportNeedsRecovery(store, caller, input),
     recordCompletion: (caller, input) => recordCompletion(store, caller, input, provider),
     reopen: (caller, input) => reopen(store, caller, input),
-    read: () => (provider ? deriveFreshLedger(store.read(), provider) : deriveLedger(store.read())),
+    read: () => deriveServiceLedger(store.read(), provider),
   }
 }
