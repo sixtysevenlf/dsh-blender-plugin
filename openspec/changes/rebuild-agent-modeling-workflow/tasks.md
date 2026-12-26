@@ -16,7 +16,7 @@
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/host-surface-probe.mjs、temp/modeling-probes/**
   - Out: 不改 DSH 安装目录或宿主内部；不把 provider 注册或静态文件存在当模型已读；不凭探针给运行时性能或 Flash 成功率背书；不改两端的交付范围；不把可选自动预载的按端降级套用到必需交付的只读视图；未完成 Desktop 视图路径的实证不宣称双端可用
   - Verify: 用当次构建的最小打包插件分别在真实 DSH Web 与真实 DSH Desktop 各自干净 profile 运行，报告按端列实际模型可见工具、Skill 目录、显式读取调用与读到入口的证据，以及可选基础预载能力、宿主可提供的真实用户决定事件来源。两端主动 Skill 读取都必须可行；可选自动预载缺失只记该端降级。只读视图必须在 DSH Web 实际打开最小只读面板并验证其插件槽与查询通道；对 DSH Desktop 必须取得三类可复核结论之一：(a) 用最小打包插件实际挂载并打开自定义只读视图，记录公开入口、查询通道、鉴权与打包要求；(b) 不支持自定义挂载但可用宿主受支持入口打开插件提供的本机受控只读页面，记录入口、URL／访问控制、投影来源与打包方式；(c) 两者都不可用，附可复核探测证据。仅 (a)／(b) 可按已证实薄适配继续 3.10 对应出口；(c) 必须在实现 Desktop 视图前停下并向用户报告，由用户在授权扩展宿主接入范围或暂时接受仅 Web 缩减交付之间明确选择，未获决定不得改宿主、不得伪报双端完成。受信人工来源若某端 API 不同同样记录确切接口、薄适配或不可用降级；具体 Desktop 视图入口不得靠假设填写。
-- [ ] 1.4 双端真实 DSH 多 Agent → 真实 Gateway → 真实 Blender 联合探针
+- [x] 1.4 双端真实 DSH 多 Agent → 真实 Gateway → 真实 Blender 联合探针
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/multi-agent-probe.mjs、temp/modeling-probes/**
   - Out: 不以 fake ws addon 或仅有授权单测替代；不改产品内核、不提前承诺完整 WritePlan 已完成；探针不触碰用户未保存业务场景，只在本任务专用临时目录与新建实验场景
   - Verify: 分别在真实 DSH Web 与 DSH Desktop 会话运行，报告按端记录 main 与子 Agent 在真实会话中各自身份、授权范围、一次依赖资源合法改动使另一对象求值改变的日志与摘要，以及一次无权限或冲突被拒证据；若某端环境不可达如实记阻塞原因和复现命令，作为相应正式任务前置而不伪造通过或略过该端。
