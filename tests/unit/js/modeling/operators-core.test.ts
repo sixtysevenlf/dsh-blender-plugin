@@ -1262,6 +1262,16 @@ describe('modeling operator invoker', () => {
     complete: true,
     artifacts: [{ reference: 'invalid' }],
   } as unknown as OperatorDomainResult
+  const readRevisionsEmpty: OperatorDomainResult = {
+    ok: true,
+    complete: true,
+    observations: [{ ...OBSERVATION, revisions: {} }],
+  }
+  const readRevisionsMismatch: OperatorDomainResult = {
+    ok: true,
+    complete: true,
+    observations: [{ ...OBSERVATION, revisions: { [ID1]: 4 } }],
+  }
   const thrownReadCases: Array<[string, string, DomainHandler, string, Scene, Recovery, unknown]> =
     [
       [
@@ -1343,6 +1353,24 @@ describe('modeling operator invoker', () => {
         readArtifactInvalid,
       ],
       [
+        'read revisions empty',
+        OBSERVE,
+        async () => readRevisionsEmpty,
+        'unsupported',
+        false,
+        REJECTED,
+        readRevisionsEmpty,
+      ],
+      [
+        'read revisions mismatch',
+        OBSERVE,
+        async () => readRevisionsMismatch,
+        'unsupported',
+        false,
+        REJECTED,
+        readRevisionsMismatch,
+      ],
+      [
         'read illegal code',
         OBSERVE,
         async () => illegalRead,
@@ -1384,6 +1412,13 @@ describe('modeling operator invoker', () => {
       observations: 1,
       artifacts: 1,
     })
+    const multiRevision: OperatorDomainResult = {
+      ok: true,
+      complete: true,
+      observations: [{ ...OBSERVATION, revisions: { [ID1]: 3, [ID2]: 5 } }],
+    }
+    const multiReceipt = await invokeHandler(OBSERVE, async () => multiRevision)
+    expectSuccess(multiReceipt, OBSERVE, null, multiRevision, 'read multiple revisions')
   })
 
   it('keeps verdicts out of operation status and never lets domain data overwrite the envelope', async () => {
