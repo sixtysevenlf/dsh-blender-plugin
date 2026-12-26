@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from 'node:fs'
+import { closeSync, openSync, rmSync, statSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 
 /** 账本存储错误；code 是稳定的拒绝标识。 */
@@ -90,11 +90,34 @@ function hasStoredEvents(db: DatabaseSync): boolean {
   return row !== undefined && Number(row.count) > 0
 }
 
-/** 用 VACUUM INTO 生成一致性备份；目标已存在时先删除旧备份。 */
+/** 用排他创建预留备份路径；默认名已被占用（含空文件）时改用带序号的唯一名称。 */
+function reserveBackupPath(file: string, from: number): string {
+  const base = file + '.v' + String(from) + '.bak'
+  for (let attempt = 0; ; attempt += 1) {
+    const candidate = attempt === 0 ? base : base + '.' + String(attempt)
+    try {
+      const fd = openSync(candidate, 'wx')
+      closeSync(fd)
+      return candidate
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
+/** 用 VACUUM INTO 生成一致性备份；仅清理本次预留且仍为空的失败备份。 */
 function createBackup(db: DatabaseSync, file: string, from: number): string {
-  const backup = file + '.v' + String(from) + '.bak'
-  if (existsSync(backup)) rmSync(backup, { force: true })
-  db.exec("VACUUM INTO '" + backup.replace(/'/g, "''") + "'")
+  const backup = reserveBackupPath(file, from)
+  try {
+    db.exec("VACUUM INTO '" + backup.replace(/'/g, "''") + "'")
+  } catch (error) {
+    try {
+      if (statSync(backup).size === 0) rmSync(backup, { force: true })
+    } catch {
+      /* 保留原始迁移错误 */
+    }
+    throw error
+  }
   return backup
 }
 

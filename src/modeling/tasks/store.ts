@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
+import { types } from 'node:util'
 import { applyMigrations, LedgerStoreError } from './migrations.js'
 import { parseTaskEvent } from './schema.js'
 import type { TaskEvent } from './types.js'
@@ -29,6 +31,17 @@ function eventExists(db: DatabaseSync, id: string): boolean {
   return row !== undefined
 }
 
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  if (value === null) return false
+  const kind = typeof value
+  if (kind !== 'object' && kind !== 'function') return false
+  return typeof (value as { then?: unknown }).then === 'function'
+}
+
+interface TransactionScope {
+  active: boolean
+}
+
 function insertEvent(db: DatabaseSync, event: TaskEvent): void {
   db.prepare(
     'INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)',
@@ -56,6 +69,7 @@ class SqliteLedgerStore implements LedgerStore {
   readonly file: string
   readonly schemaVersion: number
   private readonly db: DatabaseSync
+  private readonly transactionScopes = new AsyncLocalStorage<TransactionScope>()
   private depth = 0
   private savepointSeq = 0
   private closed = false
@@ -81,6 +95,10 @@ class SqliteLedgerStore implements LedgerStore {
     if (this.closed) {
       throw new LedgerStoreError('store-closed', 'ledger store is closed: ' + this.file)
     }
+  }
+
+  private asyncTransactionError(message: string): LedgerStoreError {
+    return new LedgerStoreError('async-transaction', message + ': ' + this.file)
   }
 
   private runTransaction<T>(run: () => T): T {
@@ -123,6 +141,13 @@ class SqliteLedgerStore implements LedgerStore {
 
   private atomicWrite<T>(run: () => T): T {
     this.assertOpen()
+    const scope = this.transactionScopes.getStore()
+    if (scope !== undefined && !scope.active) {
+      // 显式事务只覆盖同步回调段；从该回调衍生、越过边界的延时写入与重开事务在此拒绝。
+      throw this.asyncTransactionError(
+        'ledger writes cannot cross a synchronous transaction boundary',
+      )
+    }
     if (this.depth > 0) return this.runSavepoint(run)
     return this.runTransaction(run)
   }
@@ -176,10 +201,36 @@ class SqliteLedgerStore implements LedgerStore {
     })
   }
 
+  private runSyncTransactionCallback<T>(run: () => T): T {
+    const result = run()
+    if (types.isPromise(result)) {
+      // 仅对真实 Promise 用原生 then 安装拒绝处理，避免产生额外 unhandled rejection；
+      // 不调用 Promise.resolve(任意 thenable)，以免误执行惰性 then。
+      void Promise.prototype.then.call(result, undefined, () => undefined)
+      throw this.asyncTransactionError('ledger transaction callbacks must be synchronous')
+    }
+    if (isPromiseLike(result)) {
+      throw this.asyncTransactionError('ledger transaction callbacks must be synchronous')
+    }
+    return result
+  }
+
+  private runScopedTransactionCallback<T>(run: () => T): T {
+    const scope: TransactionScope = { active: true }
+    try {
+      return this.transactionScopes.run(scope, () => this.runSyncTransactionCallback(run))
+    } finally {
+      // 同步段在回调返回时结束；此后沿该回调异步上下文执行的写入不再属于本事务。
+      scope.active = false
+    }
+  }
+
   transaction<T>(run: () => T): T {
     this.assertOpen()
-    if (this.depth > 0) return run()
-    return this.runTransaction(run)
+    if (types.isAsyncFunction(run)) {
+      throw this.asyncTransactionError('ledger transaction callbacks must be synchronous')
+    }
+    return this.atomicWrite(() => this.runScopedTransactionCallback(run))
   }
 
   close(): void {
