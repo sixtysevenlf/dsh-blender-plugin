@@ -29,12 +29,6 @@ Extensions 里移除旧的 `dsh_blender_bridge.zip`，安装本仓 `blender/addo
 - 调用面仍是六个模型工具；`blender_op` 的可用算子名以生成 enum / catalog 的公开前缀名为准（例如 `audit_mesh`、`material_build`、`gate_run`），子动作 `loop` / `opt` / `preset` 只接受各自的词表，旧的无前缀名字不再被猜成合法算子。
 - `preset` 的 `data` 可用对象或等价 JSON 字符串；`tune` 的 `args` 接受对象或等价 JSON 字符串；声明式渲染 `camera` 接受 `true` 或相机名；附件输出是真正的 `AttachmentRef` 对象（`attachmentId` / `mediaType` / `bytes` / `width` / `height`，可选 `name`），不是裸字符串。
 
-### 0.0d Tripo host 模块（host-owned BYOK）
-
-- 新增 Tripo host 模块（`runtime/tripo/`）是 Gateway 内部装配的 BYOK 路径，**不是** v3.0 移除的旧 Tripo 通道的恢复：旧 `get_tripo_status` / `create_tripo_job` / `poll_tripo_job_status` / `import_generated_asset_tripo` 与 N 面板开关仍然不存在，也不新增模型工具、addon 命令、HTTP 路由或连接 UI（6 tools / 36 families / 239 ops / 29 路由保持不变）。
-- 现有配置无需迁移：模块从 `TRIPO_API_KEY` + `TRIPO_REGION`（`ov`/`cn`，必须成对）读取只读且优先的环境连接；`connect` 保存的连接写入当前 profile 对应的 OS keyring（service `dsh-blender.tripo`，每个 profile 一条，payload version 1 白名单，不写明文文件）。不设置环境变量时 `catalog()` 仍可离线使用，其它认证调用返回 `tripo_not_connected`。
-- `cn` 区域仅由 schema/代码接受，本机未做在线实机验证；旧 v3.0 的 Tripo 命令迁移提示保持不变。模块配置、错误码、重试/对账默认值、上传矩阵、mask 会话与生命周期细节见 `docs/配置参考.md` §13。
-
 ## 0. 3.1 连接模型与端口迁移
 
 > 3.1 起唯一入站端口是 Gateway `127.0.0.1:29877`；addon 改为主动连接 Gateway，**不再监听 9876**。

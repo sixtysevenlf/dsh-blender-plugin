@@ -219,31 +219,6 @@
       "path": "blender/addon/dsh_blender_bridge/presence_draw.py",
       "prefixes": ["F"],
       "reason": "GPU 绘制：F32 是 Blender gpu.types.GPUVertFormat 的顶点分量类型常量，不是计划 feature ID。"
-    },
-    {
-      "path": "contracts/source/tripo.json",
-      "prefixes": ["P"],
-      "reason": "Tripo 官方模型名/版本：P1-20260311、P2-20260801 是官方模型系列名，不是计划优先级 ID。"
-    },
-    {
-      "path": "runtime/tripo/capabilities.generated.ts",
-      "prefixes": ["P"],
-      "reason": "Tripo 官方模型名投影：P1-20260311、P2-20260801 由源清单生成，是官方模型系列名，不是计划优先级 ID。"
-    },
-    {
-      "path": "tests/fixtures/tripo/official-oracle.json",
-      "prefixes": ["P"],
-      "reason": "Tripo 官方响应夹具：P1-20260311、P2-20260801 是官方模型系列名/版本，不是计划优先级 ID。"
-    },
-    {
-      "path": "tests/unit/js/tripo/manifest-generation3d.test.ts",
-      "prefixes": ["P"],
-      "reason": "Tripo 清单测试：断言官方模型名 P1-20260311、P2-20260801，属于官方模型系列名，不是计划优先级 ID。"
-    },
-    {
-      "path": "tests/unit/js/tripo/validation-generation.test.ts",
-      "prefixes": ["P"],
-      "reason": "Tripo 校验测试：围绕官方模型名 P1-20260311、P2-20260801 的参数断言，属于官方模型系列名，不是计划优先级 ID。"
     }
   ]
 }
