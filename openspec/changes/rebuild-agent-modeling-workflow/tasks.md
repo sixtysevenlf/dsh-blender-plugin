@@ -73,7 +73,7 @@
   - Scope: src/modeling/guidance/service.ts、src/modeling/guidance/preload.ts、src/modeling/guidance/host-adapter*.ts、src/plugin.ts、cordis.patch.yml、src/host/**（仅程序预载接入与 1.3 证实的原生 hook 薄适配）、tests/unit/js/modeling/guidance-preload.test.ts、tests/integration/js/modeling/guidance-host.test.ts
   - Out: 不独立判断域标签、不强塞判断方法或 SOP、不依赖未验证宿主内部 API；不把适配库或 fake adapter 当真实接通；宿主不支持或注入失败不阻断建模、不伪报已预载；1.3 证实无公开安全预载接口的一端只交付 capability=unavailable 与降级验证，不发明注入路径
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-preload.test.ts tests/integration/js/modeling/guidance-host.test.ts 退出 0：只按任务节点显式 foundation 标签确定性映射、同会话去重、有数量／大小上限、不返回高级正文；适配器 capability 为假或抛错时返回 unavailable 降级且 2.2 的显式 Skill 读取路径仍可用；从真实 composition root（src/plugin.ts／cordis 与 1.3 证实的宿主 hook）注册并对具备接口的一端观察首轮真实注入／去重；无安全接口的一端实测 unavailable 且显式主动读取仍可用。真实宿主证据与 1.3 报告按 DSH Web、DSH Desktop 分别一致，一端支持自动预载不能推断另一端，不把 fake adapter 或仅直接调库当真实自动注入已验证；本切片接入 ModelingRollout：关闭时保持无程序预载的旧路径，显式开启且宿主能力可用时才启用预载与降级；off/on 两态及两端分别断言。
-- [ ] 2.9 将双端一致的建模软规范与首步写入预设／入口并补操作文档
+- [x] 2.9 将双端一致的建模软规范与首步写入预设／入口并补操作文档
   - Scope: src/modeling/guidance/preset.ts、skills/blender-modeling/SKILL.md、docs/modeling/knowledge-authoring.md、tests/unit/js/modeling/guidance-soft-norms.test.ts
   - Out: 不增加逐 op 强制截图或审批中间件、不要求用户先批准任务树；不把软规范编码成失败条件
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-soft-norms.test.ts 退出 0：DSH Web 与 DSH Desktop 两端最终 prompt 与同一入口都含先自建建模任务树、改后倾向同一 run_code 用 blender_see 看关键结果、按各自原生 Skill 主动读取的指引；测试确认无截图／未预载不会触发调用拒绝；文档说明知识贡献与完成勾选授权流程；入口／预设中改写后的软规范文本须由开发者明确内容验收并记录授权后，才可标本任务完成；本切片接入 ModelingRollout：关闭时保持旧 prompt／入口原内容与行为，开启才加入并生效新软规范；两态断言通过后再记录开发者内容授权。
