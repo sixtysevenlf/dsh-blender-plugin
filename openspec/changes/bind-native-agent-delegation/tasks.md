@@ -15,7 +15,7 @@
 
 ## 2. GUI 成员与实测
 
-- [ ] 2.1 接入显式附着、授予、读写和立即失效
+- [x] 2.1 接入显式附着、授予、读写和立即失效
   - Scope: runtime/core/sessions/native-delegation.ts、runtime/core/sessions/types.ts、runtime/core/sessions/attach.ts、runtime/core/sessions/grants.ts、runtime/core/sessions/grant-ops.ts、runtime/core/sessions/registry.ts、runtime/core/sessions/lookup.ts、runtime/core/sessions/visibility.ts、runtime/core/sessions/presence.ts、runtime/core/sessions/presence-ops.ts、runtime/core/sessions/virtual-gui.ts、runtime/core/sessions/write-gate.ts、runtime/http/session-gate.ts、runtime/http/routes/session/api.ts、runtime/http/delegation-channel.ts、src/tools/session/presenter.ts、tests/unit/js/native-member.test.ts、tests/integration/js/native-member.test.ts、openspec/changes/bind-native-agent-delegation/tasks.md
   - Out: 不放宽 ownerMatches 或 isMain，不给予子项虚拟控制、转授、首领或自动续租能力，不改真实调用者及作业身份，不改暂停、人工冲突和锁的安全条件
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/native-member.test.ts tests/integration/js/native-member.test.ts tests/unit/js/session-registry.test.ts tests/integration/js/lease-scope.test.ts 退出 0。核对未授权拒绝、显式授予、冲突、撤销和复测，验证失活、过期、串实例、异 Host、换主、重新附着与原有同会话隔离，检查撤销的实际命中。

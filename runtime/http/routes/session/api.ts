@@ -4,6 +4,7 @@
 // route table keeps its frozen 29 entries; section 7 can expose the family
 // without inventing a parallel transport.
 
+import { nativeRelation } from '../../../core/sessions/native-delegation.js'
 import type { AvailabilityFailure } from '../../../core/availability.js'
 import type { SessionRegistry } from '../../../core/sessions/registry.js'
 import type { CallerIdentity, SessionResult, ViewPose } from '../../../core/sessions/types.js'
@@ -20,7 +21,9 @@ function targetCaller(payload: Record<string, unknown>, base: CallerIdentity): C
   const hostId = String(payload.targetHostId || base.hostId)
   const dshSessionId = String(payload.targetDshSessionId || base.dshSessionId)
   const agentId = String(payload.targetAgentId || payload.agentId || base.agentId)
-  const parentAgentId = String(payload.targetParentAgentId || '')
+  const native = nativeRelation(base)
+  const parentAgentId =
+    native?.childId === agentId ? native.parentId : String(payload.targetParentAgentId || '')
   return { hostId, dshSessionId, agentId, parentAgentId, role: 'subagent' }
 }
 

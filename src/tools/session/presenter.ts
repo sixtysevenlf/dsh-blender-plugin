@@ -71,7 +71,13 @@ export function formatSessionResult(action: string, body: Record<string, unknown
         : LF + clip(body))
     )
   if (action === 'grant') return head + LF + clip(body.grant ?? body.grants ?? body)
-  if (action === 'revoke') return head + (body.revoked === false ? ' · 未找到该 grant' : '')
+  if (action === 'revoke') {
+    if (Array.isArray(body.revoked))
+      return (
+        head + (body.revoked.length ? LF + clip({ revoked: body.revoked }) : ' · 未找到该 grant')
+      )
+    return head + (body.revoked === false ? ' · 未找到该 grant' : '')
+  }
   const rest: Record<string, unknown> = {}
   for (const k of Object.keys(body)) if (k !== 'ok') rest[k] = body[k]
   return head + (Object.keys(rest).length ? LF + clip(rest) : '')

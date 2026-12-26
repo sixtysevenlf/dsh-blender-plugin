@@ -10,6 +10,7 @@ import type { AvailabilityFailure } from '../core/availability.js'
 import type { CallerIdentity } from '../core/sessions/types.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { SessionRegistry } from '../core/sessions/registry.js'
+import { attached, isMember, isNativeRequest } from '../core/sessions/native-delegation.js'
 import { OWNER_TTL_MS, callerKey, fail, ownerMatches } from '../core/sessions/types.js'
 
 function scopePayload(payload: Record<string, unknown>): unknown {
@@ -32,6 +33,31 @@ export function sessionWriteGateFor(
   if (!caller || !registry) return null
   const body = (payload || {}) as Record<string, unknown>
   const sessionId = body.sessionId === undefined ? undefined : String(body.sessionId)
+  const s = sessionId ? registry.getSession(sessionId) : null
+  if (s && body.instanceId && s.instanceId !== body.instanceId)
+    return fail(
+      'session_in_use',
+      'session',
+      'instance and session do not match',
+      'select the same instance',
+      {},
+    )
+  if (isNativeRequest(caller)) {
+    if (
+      !s ||
+      !isMember(s, caller) ||
+      !body.instanceId ||
+      body.instanceId !== s.instanceId ||
+      body.py !== true
+    )
+      return fail(
+        'scope_forbidden',
+        'session',
+        'delegation is limited to the attached GUI Python request',
+        'use the approved instance and session',
+        {},
+      )
+  }
   const result = registry.authorizeWrite(caller, sessionId, writeScopesFor(body, fallbackScope), {
     py: body.py === true,
     pyLock: opts.pyLock,
@@ -75,10 +101,32 @@ export function sessionReadGateFor(
       { sessionId: requested || null },
     )
   if (
-    session.owner &&
-    !ownerMatches(session.owner, caller) &&
-    !session.agents.has(callerKey(caller))
+    (instanceId && instanceId !== session.instanceId) ||
+    (!session.owner && !attached(session, caller) && !session.claimants.has(callerKey(caller)))
   )
+    return fail(
+      'session_in_use',
+      'session',
+      'caller cannot read this session and instance',
+      'attach the selected instance',
+      {},
+    )
+  if (
+    isNativeRequest(caller) &&
+    (!isMember(session, caller) ||
+      instanceId !== session.instanceId ||
+      requested !== session.id ||
+      !session.owner ||
+      Date.now() - session.owner.heartbeatAt > OWNER_TTL_MS)
+  )
+    return fail(
+      'session_in_use',
+      'session',
+      'delegation is not current for this instance',
+      're-attach to the current owner',
+      {},
+    )
+  if (session.owner && !ownerMatches(session.owner, caller) && !attached(session, caller))
     return fail(
       'session_in_use',
       'session',

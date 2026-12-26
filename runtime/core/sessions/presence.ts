@@ -5,6 +5,7 @@
 // draws the frusta from the same payload.
 
 import { createHash } from 'node:crypto'
+import { isNativeRequest } from './native-delegation.js'
 import { publishPresence } from './presence-publish.js'
 import type { PresencePublisher } from './presence-publish.js'
 import type { AgentPresence, CallerIdentity, SessionRecord, ViewPose } from './types.js'
@@ -35,7 +36,7 @@ export function touchAgent(s: SessionRecord, c: CallerIdentity): AgentPresence {
   const now = Date.now()
   // Visibility outlives presence: a session that loses its owner (instance drop,
   // TTL) must stay readable by the agents that were attached to it.
-  s.claimants.add(key)
+  if (!isNativeRequest(c)) s.claimants.add(key)
   s.orphanedAt = null
   let agent = s.agents.get(key)
   if (!agent) {

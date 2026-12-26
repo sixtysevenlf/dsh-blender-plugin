@@ -1,5 +1,6 @@
 // Session-map maintenance extracted from the registry so the class stays inside
 // its module budget: pruning expired owners/grants and instance disconnects.
+import { attached, pruneMembers } from './native-delegation.js'
 import { callerKey, NOTICE_TTL_MS, OWNER_TTL_MS } from './types.js'
 import type { CallerIdentity, InstanceRef, SessionRecord } from './types.js'
 
@@ -39,6 +40,7 @@ export function pruneSessions(
         s.status = inst ? 'starting' : 'stopped'
       }
     }
+    pruneMembers(s)
   }
   return instances
 }
@@ -49,7 +51,7 @@ export function findCallerSession(
 ): SessionRecord | null {
   for (const s of sessions.values()) {
     if (s.owner && s.owner.hostId === c.hostId && s.owner.dshSessionId === c.dshSessionId) return s
-    if (s.agents.has(callerKey(c))) return s
+    if (attached(s, c)) return s
   }
   return null
 }

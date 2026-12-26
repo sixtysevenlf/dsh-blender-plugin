@@ -43,7 +43,10 @@ export function evaluateWriteGate(
   // py is a session-wide mutex, not a per-agent one: a second py call from the
   // same holder must also fail (overwriting activePy would let its endPy clear
   // the other call's lock). Same-holder retries go through waitMs in beginPy.
-  if (opts.py && opts.pyLock !== false && session.activePy) {
+  if (
+    session.activePy &&
+    ((opts.py && opts.pyLock !== false) || (!opts.py && session.activePy.delegated))
+  ) {
     return fail(
       'py_busy',
       'session',

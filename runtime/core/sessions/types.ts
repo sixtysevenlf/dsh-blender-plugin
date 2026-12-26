@@ -118,7 +118,7 @@ export interface SessionRecord {
   grants: Map<string, GrantRecord>
   paused: boolean
   pausedAt: number | null
-  activePy: { caller: CallerIdentity; startedAt: number } | null
+  activePy: { caller: CallerIdentity; startedAt: number; delegated?: boolean } | null
   humanEdits: Map<string, HumanEdit>
   humanModifiedAt: number | null
   /** When the owner lease lapsed; a virtual-gui with no owner and no agents is reaped. */
