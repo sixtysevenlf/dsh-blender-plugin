@@ -1,13 +1,13 @@
 # 建模工作流的启用和回退
 
-[第 2 组](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)从策略开始。[版本 1 的矩阵](../../src/modeling/rollout.ts)逐项记录任务号、旧路径、候选行为、Web 与 Desktop 的目标版本。两个目标均按 `0.4.0-alpha.1` 规划，依据见[早期探针](early-host-probes.md)。矩阵行表示预留的选择位置。是否已接入、是否被真实宿主验证由各片测试和实测记录说明。登记本身不会安装预设、执行新动作或改变推荐顺序。
+[第 2 组](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)从策略开始。[版本 1 的矩阵](../../src/modeling/rollout.ts)逐项记录任务号、旧路径、候选行为、Web 与 Desktop 的目标版本。两个目标的 `targets` 保留 `0.4.0-alpha.1` 基线。`versions` 按任务和目标分别列出可试用版本。2.1、2.2、2.3、2.8、2.9 另接受 `0.4.0-alpha.2`，未实现的后续切片没有随同扩展版本。版本必须精确匹配，混入其它版本的切片会拒绝该端整份计划。另一目标独立生效。宿主试验与限制见[早期探针](early-host-probes.md)。矩阵行表示预留的选择位置。是否已接入、是否被真实宿主验证由各片测试和实测记录说明。登记本身不会安装预设、执行新动作或改变推荐顺序。
 
 ## 如何在隔离测试进程中选择
 
 启动前给 **本次进程** 的 `DSH_BLENDER_MODELING_ROLLOUT` 传 JSON。下例只让 Web 选择预设、目录与短入口，Desktop 维持原路径。`version` 是操作者核实后填写的目标版本，不是自动识别或对宿主版本的证明。目标取自宿主的 profile，不能用环境声明替换实际 profile。未识别的目标保留原路径。
 
 ```json
-{"web":{"version":"0.4.0-alpha.1","enable":["2.1","2.2","2.3"]},"desktop":{"version":"0.4.0-alpha.1","enable":[]}}
+{"web":{"version":"0.4.0-alpha.2","enable":["2.1","2.2","2.3"]},"desktop":{"version":"0.4.0-alpha.1","enable":[]}}
 ```
 
 - `2.1` 增加可选的 `blender-modeling`，旧 `blender-all` 保留。`2.2` 选择原生知识目录。`2.3` 只在该目录内选择短路由。`2.4` 至 `2.7` 的正文由目录和入口控制，无独立开关。
