@@ -11,6 +11,10 @@
 - Desktop 试验 `d-joint3c` 的同名摘要为 `5a13555809da18a6b3cbd9bd97ef86477346e71ca5b440c27ab0d66b14785fc2`。采用[上游同版集成入口](https://github.com/deepseek-ai/deepseek-harness/blob/22f5e5ba5fe4990824a6d5101e75d752763d9ac0/apps/desktop/scripts/smoke-runtime.ts#L51)，使用独立只读 profile。没有打开桌面聊天窗口。
 - 首轮已见七步结果，但缺少逐次工具回调编号及完整恢复字段，严格校验拒绝。第二轮补齐后两端都通过，随后修复隐式实例匹配和失主心跳问题，又用以上新包重跑。启动时 `status` 核实仅一个就绪扩展且实例相符，`doctor` 返回 `ok=true`，未返回顶层 `kind`，不据此声称安装状态验收通过。
 
+## 函数预算整理后复验
+
+`f47e74b730ac9538493bd067fb76506f09f772c7` 将初始化和虚拟控制检查拆出，未新增预算豁免。打包 SHA-256 为 `0d20914b02a634fecaea4bd90be58724cbf5b8a80772395aed33e2a747796a89`。在该包上再次运行两套独立实景。Web 的 `w-joint4d` 报告 SHA-256 为 `fe7d584e64aa3a0b74d4f45021f7b734a638a6d3d0b8685b20f7f572f9f1da60`，Desktop Host 的 `d-joint4d` 为 `79450b173408a38cda20ab9d94f72d8573cbb6eb82f87337ec0f09d5fbed0f82`。两份均复现下表全部步骤，独立场景、实际身份、只读观测、拒绝码、恢复结果和关闭记录均重新核对。主变更的 1.4 勾选以此次复验为依据。
+
 ## 现场记录
 
 两个试验各自仅使用专用工程副本、独立测试进程、不同回环端口与资料目录。官方 `spawn` 生成不同的会话与 Agent 标识。只有直接子项具备真实父级、深度 1、同一活跃根和原生对象，在同一 Host 的同一 Blender 实例内附着。每步 `callerSession` 记各自真实 DSH 会话的匿名摘要，`session` 单独记共享 GUI 会话摘要，不能互换。所有权记录不变。每个试验的七步如下。
@@ -29,7 +33,7 @@
 
 ## 复查
 
-在项目 `temp/modeling-probes/` 内按试验名放置同轮的几何副本、`preparation.json`、`control.json`、扩展启动元数据、`native-evidence.json` 和七份独立 `.evidence` 文件。示例使用最终复测的名称。
+在项目 `temp/modeling-probes/` 内按试验名放置同轮的几何副本、`preparation.json`、`control.json`、扩展启动元数据、`native-evidence.json` 和七份独立 `.evidence` 文件。示例使用完成隔离修正后的第三轮名称。检查最终构建时，分别将试验名替换为 `w-joint4d` 和 `d-joint4d`。
 
 ```sh
 node scripts/modeling-probes/native-delegation-probe.mjs --check
