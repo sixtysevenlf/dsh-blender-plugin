@@ -272,7 +272,7 @@ function requireScope(
   attempted: string,
 ): void {
   if (caller.role === 'main') return
-  if (task.assignee?.id === caller.id) return
+  if (task.assignee?.id === caller.id && task.assignee.role === caller.role) return
   const reason = 'task ' + task.id + ' is not assigned to sub ' + caller.id
   rejectWithAudit(store, events, caller, task.id, attempted, 'not-assigned', reason)
 }
@@ -341,6 +341,9 @@ function reviseAcceptance(
     next.parentVersion !== task.acceptance.version
   ) {
     fail('invalid-acceptance', 'acceptance revision must follow version ' + task.acceptance.version)
+  }
+  if (typeof next.reason !== 'string' || next.reason.trim() === '') {
+    fail('invalid-acceptance', 'acceptance revision reason must be a non-empty string')
   }
   store.append({
     ...envelope(events, caller),
@@ -447,6 +450,9 @@ function reopen(store: LedgerStore, caller: LedgerCaller, input: ReopenInput): v
   const { events, ledger } = prepare(store, caller, input)
   requireMain(store, events, ledger, caller, input.taskId, 'reopen')
   const task = requireTask(ledger, input.taskId)
+  if (typeof input.reason !== 'string' || input.reason.trim() === '') {
+    fail('invalid-input', 'reopen reason must be a non-empty string')
+  }
   store.append({
     ...envelope(events, caller),
     type: 'task/reopened',
