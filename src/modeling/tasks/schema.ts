@@ -4,11 +4,13 @@ import type {
   EvidenceCoverage,
   EvidenceRecord,
   HumanDecisionRef,
+  RecoveryReceipt,
   ResourceKind,
   ResourceStamp,
   TaskEvent,
 } from './types.js'
 
+const OPAQUE_ID = /^[A-Za-z0-9._:-]+$/
 const RESOURCE_KINDS: readonly ResourceKind[] = [
   'object',
   'mesh',
@@ -67,6 +69,12 @@ function string(value: unknown, path: string): string {
 function nonEmptyString(value: unknown, path: string): string {
   const text = string(value, path)
   if (text.trim() === '') fail('invalid-value', path, 'expected non-empty string')
+  return text
+}
+
+function opaqueId(value: unknown, path: string): string {
+  const text = string(value, path)
+  if (!OPAQUE_ID.test(text)) fail('invalid-opaque-id', path, 'expected non-empty opaque id')
   return text
 }
 
@@ -273,7 +281,7 @@ const SPECS: Record<EventType, FieldSpec> = {
   'task/blocked': { required: ['reason', 'dependsOn'], optional: [] },
   'task/needs-recovery': { required: ['reason'], optional: [] },
   'task/accepted': { required: ['acceptanceVersion', 'evidenceIds'], optional: [] },
-  'task/reopened': { required: ['reason'], optional: [] },
+  'task/reopened': { required: ['reason'], optional: ['recovery'] },
   'attempt/rejected': { required: ['attempted', 'reason'], optional: [] },
   'decision/referenced': { required: ['decision'], optional: [] },
 }
@@ -355,8 +363,25 @@ function buildAccepted(base: EventBase, taskId: string, raw: Raw): TaskEvent {
   }
 }
 
+/** 解析恢复回执：精确字段形状与不透明 id，拒绝空白、路径或多余字段。 */
+function parseRecovery(value: unknown, path: string): RecoveryReceipt {
+  const raw = object(value, path, ['failureEventId', 'receiptId'])
+  return {
+    failureEventId: opaqueId(raw.failureEventId, path + '.failureEventId'),
+    receiptId: opaqueId(raw.receiptId, path + '.receiptId'),
+  }
+}
+
 function buildReopened(base: EventBase, taskId: string, raw: Raw): TaskEvent {
-  return { ...base, type: 'task/reopened', taskId, reason: string(raw.reason, 'reason') }
+  return {
+    ...base,
+    type: 'task/reopened',
+    taskId,
+    reason: string(raw.reason, 'reason'),
+    ...(Object.hasOwn(raw, 'recovery')
+      ? { recovery: parseRecovery(raw.recovery, 'recovery') }
+      : {}),
+  }
 }
 
 function buildRejected(base: EventBase, taskId: string, raw: Raw): TaskEvent {

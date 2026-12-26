@@ -61,6 +61,12 @@ interface EventEnvelope {
   actor: Actor
 }
 
+/** 重开时携带的恢复回执；仅 main 精确引用本任务最近未解决故障时生效。 */
+export interface RecoveryReceipt {
+  failureEventId: string
+  receiptId: string
+}
+
 /** 12 类账本事件；resource/revised 的 taskId 固定为 null。 */
 export type TaskEvent =
   | (EventEnvelope & {
@@ -91,7 +97,12 @@ export type TaskEvent =
       acceptanceVersion: number
       evidenceIds: string[]
     })
-  | (EventEnvelope & { type: 'task/reopened'; taskId: string; reason: string })
+  | (EventEnvelope & {
+      type: 'task/reopened'
+      taskId: string
+      reason: string
+      recovery?: RecoveryReceipt
+    })
   | (EventEnvelope & {
       type: 'attempt/rejected'
       taskId: string

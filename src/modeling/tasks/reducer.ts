@@ -32,6 +32,8 @@ interface TaskState {
   progress: DerivedTask['progress']
   blocked: boolean
   needsRecovery: boolean
+  /** 最近一次仍待恢复的 task/needs-recovery 事件 id；仅匹配的 main 恢复重开可清空。 */
+  pendingRecoveryFailureId: string | null
   evidence: EvidenceEntry[]
   completion: DerivedTask['completion']
   reopenedSeq: number | null
@@ -108,6 +110,7 @@ function createTask(state: LedgerState, event: Extract<TaskEvent, { type: 'task/
     progress: null,
     blocked: false,
     needsRecovery: false,
+    pendingRecoveryFailureId: null,
     evidence: [],
     completion: null,
     reopenedSeq: null,
@@ -157,6 +160,7 @@ function applyTaskEvent(
       return
     case 'task/needs-recovery':
       task.needsRecovery = true
+      task.pendingRecoveryFailureId = event.id
       return
     case 'task/accepted':
       task.completion = {
@@ -168,9 +172,19 @@ function applyTaskEvent(
       }
       task.blocked = false
       task.needsRecovery = false
+      task.pendingRecoveryFailureId = null
       return
     case 'task/reopened':
       task.reopenedSeq = event.seq
+      if (
+        event.actor.role === 'main' &&
+        event.recovery !== undefined &&
+        task.needsRecovery &&
+        event.recovery.failureEventId === task.pendingRecoveryFailureId
+      ) {
+        task.needsRecovery = false
+        task.pendingRecoveryFailureId = null
+      }
       return
     case 'attempt/rejected':
     case 'decision/referenced':
