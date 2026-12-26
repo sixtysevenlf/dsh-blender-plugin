@@ -17,6 +17,13 @@
     "resource": "第 4、7 组资源与写集边界，等价性待核",
     "review": "待核，未确定替代能力或目标名称"
   },
+  "review_run": {
+    "baseline": "53bff48c1838f7e4caa47b3c16beef9866af86ab",
+    "blender": "4.2.23 LTS (d0cbe84903e8)",
+    "runs": 2,
+    "cases_per_run": 51,
+    "scope": "仅复验原 needs_review 的指定输入。review 记录观察，evidence 保留初始证据级别，classification 保留迁移状态。"
+  },
   "operators": [
     {
       "id": "plan.sculpt_scan",
@@ -844,7 +851,13 @@
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/workflow/pipeline.py:124"
+      "source": "blender/python/dsh_blender_runtime/workflow/pipeline.py:124",
+      "review": {
+        "cases": 5,
+        "outcome": "stored_failure",
+        "observed": "初次 dry_run 不产工件。实际失败仍存 second 与 bad。后续用 @helped.module 成功复制工件。",
+        "limit": "其他步骤可写场景或文件，不能从本例外推。"
+      }
     },
     {
       "id": "plan.pipe_put",
@@ -1027,11 +1040,19 @@
       "mode": "unknown",
       "access": "unknown",
       "consumes": [],
-      "effects": "尝试用短地址 vehicle 委托 sections。解析与完整地址要求冲突，实际取图和站表结果待核。 离线 API 调用在解析 vehicle 时返回 AttributeError。",
+      "effects": "尝试用短地址 vehicle 委托 sections。模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "numeric",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:159"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:159",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "vehicle",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.shape_loft",
@@ -1047,11 +1068,19 @@
       "consumes": [
         "potential_same_name_object"
       ],
-      "effects": "尝试用短地址 vehicle 委托 loft。解析待核，目标实现有删除同名件和固化栈的路径。 离线 API 调用在解析 vehicle 时返回 AttributeError。",
+      "effects": "尝试用短地址 vehicle 委托 loft。模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:169"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:169",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "vehicle",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.shape_fit",
@@ -1065,11 +1094,19 @@
       "mode": "unknown",
       "access": "unknown",
       "consumes": [],
-      "effects": "尝试用短地址 vehicle 委托 fit，拟用 polyline 族。地址不符，数值和图片分支均待核。 离线 API 调用在解析 vehicle 时返回 AttributeError。",
+      "effects": "尝试用短地址 vehicle 委托 fit，拟用 polyline 族。模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "numeric",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:179"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:179",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "vehicle",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.shape_search",
@@ -1085,11 +1122,22 @@
       "consumes": [
         "script_dependent"
       ],
-      "effects": "Host 编排 Blender 内环。dry_run 只组装规格，执行可写场景、导出排行并应用最优参数，脚本写集待核。",
+      "effects": "Host 生成搜索规格，执行可写场景，内环终值和最优值可不同，回放需单独核实。",
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "runtime/core/plan/shape-search/index.ts:33"
+      "source": "runtime/core/plan/shape-search/index.ts:33",
+      "review": {
+        "cases": 2,
+        "outcome": "sync_and_export",
+        "observed": "Host 生成三点网格，真实同步内环最优 sx=2、误差 0，末次为 3。导出脚本回放为 2。",
+        "widths": {
+          "last": 3,
+          "best": 2,
+          "replayed": 2
+        },
+        "limit": "未执行 GUI 异步轮询和 Host 自动恢复。"
+      }
     },
     {
       "id": "plan.shape_regions",
@@ -1105,11 +1153,19 @@
       "consumes": [
         "potential_same_name_objects"
       ],
-      "effects": "尝试用短地址 vehicle 委托 regions。解析待核，目标按区间放样独立件。 离线 API 调用在解析 vehicle 时返回 AttributeError。",
+      "effects": "尝试用短地址 vehicle 委托 regions。模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:190"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:190",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "vehicle",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.shape_panels",
@@ -1125,11 +1181,19 @@
       "consumes": [
         "potential_modifier_stack"
       ],
-      "effects": "尝试用短地址 vehicle 委托 panels。解析待核，目标可能应用原有栈并切分对象。 离线 API 调用在解析 vehicle 时返回 AttributeError。",
+      "effects": "尝试用短地址 vehicle 委托 panels。模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:200"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapegen.py:200",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "vehicle",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 vehicle 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.shape_revolve",
@@ -1238,11 +1302,19 @@
       "mode": "unknown",
       "access": "unknown",
       "consumes": [],
-      "effects": "尝试经短地址 img 扫描参考图得到站表，解析与完整地址要求冲突，实际读图待核。 离线 API 调用在解析 img 时返回 AttributeError。",
+      "effects": "尝试经短地址 img 扫描参考图得到站表，解析与完整地址要求冲突，实际读图待核。模块 dispatch 在 img 短地址解析时报 AttributeError。内核 dispatch 传字典时另报缺 side。",
       "classification": "pending",
       "candidate": "numeric",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/base.py:415"
+      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/base.py:415",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "img",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 img 短地址解析时报 AttributeError。内核 dispatch 传字典时另报缺 side。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.vehicle_loft",
@@ -1300,11 +1372,20 @@
       "consumes": [
         "same_name_objects"
       ],
-      "effects": "按区间反复调用 vehicle_loft 创建独立对象。直接给站表与可选的 side 读图路径不同，后者待核。",
+      "effects": "区间独立放样，整体失败时可残留部分新对象。side 经 vehicle_sections 的 img 短地址失败。",
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/panels.py:72"
+      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/panels.py:72",
+      "review": {
+        "cases": 3,
+        "outcome": "partial_write",
+        "observed": "直接站表成功建两件。零起点样例第一段漏掉 x=0，整体失败仍建一件。side 经 img 失败。",
+        "partial_objects": [
+          "Edge_rear"
+        ],
+        "limit": "未测试同名对象替换和所有修改器组合。"
+      }
     },
     {
       "id": "plan.vehicle_fit",
@@ -1318,11 +1399,17 @@
       "mode": "observe",
       "access": "read",
       "consumes": [],
-      "effects": "直接传站表时用二维数值搜索拟合形状。缺站表时还可能转调 vehicle_sections，读图路径待核。",
+      "effects": "显式站表可走二维数值搜索。使用 side 时 vehicle_sections 的 img 短地址失败。",
       "classification": "pending",
       "candidate": "numeric",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/fit.py:220"
+      "source": "blender/python/dsh_blender_runtime/assembly/vehicle/fit.py:220",
+      "review": {
+        "cases": 5,
+        "outcome": "stations_only",
+        "observed": "直接站表两次各得 IoU 0.7301、0.8786，均未达 0.92。side 经 img 失败。",
+        "limit": "不能据此证明图像拟合可用。"
+      }
     },
     {
       "id": "plan.vehicle_base",
@@ -1491,11 +1578,19 @@
       "mode": "unknown",
       "access": "unknown",
       "consumes": [],
-      "effects": "通过短地址 img 请求轮廓扫描，地址解析不符，读图和比例推导待核。 离线 API 调用在解析 img 时返回 AttributeError。",
+      "effects": "通过短地址 img 请求轮廓扫描，地址解析不符，读图和比例推导待核。模块 dispatch 在 img 短地址解析时报 AttributeError。",
       "classification": "pending",
       "candidate": "numeric",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/assembly/human.py:340"
+      "source": "blender/python/dsh_blender_runtime/assembly/human.py:340",
+      "review": {
+        "cases": 2,
+        "outcome": "address_error",
+        "address": "img",
+        "mesh_changed": false,
+        "observed": "模块 dispatch 在 img 短地址解析时报 AttributeError。",
+        "limit": "未达到委托目标，保留未知成功语义。"
+      }
     },
     {
       "id": "plan.human_head",
@@ -1950,7 +2045,19 @@
       "classification": "pending",
       "candidate": "recipe",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/shapesolve.py:752"
+      "source": "blender/python/dsh_blender_runtime/geometry/shapesolve.py:752",
+      "review": {
+        "cases": 3,
+        "outcome": "replay_mismatch",
+        "observed": "两视图正常拟合与实际尺寸相符。末次 apply 抛错后仍报 ok=true，实际 Z 少约 0.55。空参数拒绝。",
+        "iou": [
+          1,
+          1
+        ],
+        "reported_z": 30.080236,
+        "failed_replay_z": 29.530235,
+        "limit": "只覆盖合成盒体与受控回放异常，不约束其他 setup。"
+      }
     },
     {
       "id": "plan.shapesolve_selftest",
@@ -2207,11 +2314,17 @@
       "consumes": [
         "spec_dependent"
       ],
-      "effects": "归一化规格并列判据，不跑子门。spec_path 可读 JSON 或执行 Python 规格，其副作用待核。",
+      "effects": "归一化并列判据，不跑子门。Python 规格会执行，实测可在只读策略下写入场景属性。",
       "classification": "pending",
       "candidate": "review",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/workflow/gate/plan.py:348"
+      "source": "blender/python/dsh_blender_runtime/workflow/gate/plan.py:348",
+      "review": {
+        "cases": 2,
+        "outcome": "spec_side_effect",
+        "observed": "内联规格仅列一门。自编 Python 规格加载时写入场景属性，已断言并移除。",
+        "limit": "场景网格摘要不含自定义属性。"
+      }
     },
     {
       "id": "plan.gate_run",
@@ -2232,7 +2345,18 @@
       "classification": "pending",
       "candidate": "evaluation",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/workflow/gate/run.py:205"
+      "source": "blender/python/dsh_blender_runtime/workflow/gate/run.py:205",
+      "review": {
+        "cases": 3,
+        "outcome": "three_verdicts",
+        "observed": "空场景、未查自交、完整检查分别为 fail、degraded、pass，JSON 与回执一致。",
+        "verdicts": [
+          "fail",
+          "degraded",
+          "pass"
+        ],
+        "limit": "限 audit_scene，不涵盖修复动作。"
+      }
     },
     {
       "id": "plan.gate_preflight",
@@ -2285,11 +2409,22 @@
         "spec_dependent",
         "possible_delivery_files"
       ],
-      "effects": "先跑门，按判定与强制参数尝试导出和验证。该函数内 K 的绑定未见定义，实际导出待核。",
+      "effects": "先跑门。未放行时阻断，放行后尝试调用 export.deliver 时 K 未定义，未写出对象。",
       "classification": "pending",
       "candidate": "review",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/workflow/gate/api.py:75"
+      "source": "blender/python/dsh_blender_runtime/workflow/gate/api.py:75",
+      "review": {
+        "cases": 3,
+        "outcome": "export_error",
+        "observed": "fail 和 degraded 阻断，pass 后 K 未定义，三次均未写出模型。",
+        "file_counts": [
+          0,
+          0,
+          0
+        ],
+        "limit": "未强制导出，未到达实际交付和文件校验。"
+      }
     },
     {
       "id": "plan.gate_selftest",
@@ -2482,11 +2617,21 @@
         "previous_run_metadata",
         "script_dependent"
       ],
-      "effects": "命中有效缓存可直接返回。否则写脚本，在新无头 Blender 进程中执行并更新元数据，脚本外部写集待核。",
+      "effects": "无头子进程写脚本、回执和元数据。旧缓存复用 supported 时未重新核对变更的 expect。",
       "classification": "pending",
       "candidate": "review",
       "evidence": "needs_review",
-      "source": "blender/python/dsh_blender_runtime/geometry/generator.py:316"
+      "source": "blender/python/dsh_blender_runtime/geometry/generator.py:316",
+      "review": {
+        "cases": 5,
+        "outcome": "stale_expectation",
+        "observed": "缺文件早退。工厂进程缺包时 refuted。显式加入仓库运行时后生成 1 件 12 三角形，预期改为 2 件后缓存沿用旧判定。",
+        "changed_expect": {
+          "cached": "supported",
+          "fresh": "refuted"
+        },
+        "limit": "只比较同源码、同参数、不同 expect 的自编方块生成器。"
+      }
     },
     {
       "id": "plan.generator_list",
@@ -3231,7 +3376,19 @@
       "evidence": "needs_review",
       "source": "blender/python/dsh_blender_runtime/geometry/shapesolve.py:752",
       "target": "plan.shapesolve_solve",
-      "route_source": "contracts/source/dispatch.json:197"
+      "route_source": "contracts/source/dispatch.json:197",
+      "review": {
+        "cases": 3,
+        "outcome": "replay_mismatch",
+        "observed": "两视图正常拟合与实际尺寸相符。末次 apply 抛错后仍报 ok=true，实际 Z 少约 0.55。空参数拒绝。",
+        "iou": [
+          1,
+          1
+        ],
+        "reported_z": 30.080236,
+        "failed_replay_z": 29.530235,
+        "limit": "只覆盖合成盒体与受控回放异常，不约束其他 setup。"
+      }
     },
     {
       "id": "route.model_preflight",
@@ -3288,13 +3445,24 @@
         "spec_dependent",
         "possible_delivery_files"
       ],
-      "effects": "先跑门，按判定与强制参数尝试导出和验证。该函数内 K 的绑定未见定义，实际导出待核。",
+      "effects": "先跑门。未放行时阻断，放行后尝试调用 export.deliver 时 K 未定义，未写出对象。",
       "classification": "pending",
       "candidate": "review",
       "evidence": "needs_review",
       "source": "blender/python/dsh_blender_runtime/workflow/gate/api.py:75",
       "target": "plan.gate_deliver",
-      "route_source": "contracts/source/dispatch.json:239"
+      "route_source": "contracts/source/dispatch.json:239",
+      "review": {
+        "cases": 3,
+        "outcome": "export_error",
+        "observed": "fail 和 degraded 阻断，pass 后 K 未定义，三次均未写出模型。",
+        "file_counts": [
+          0,
+          0,
+          0
+        ],
+        "limit": "未强制导出，未到达实际交付和文件校验。"
+      }
     },
     {
       "id": "geometry.geo.mm2u",
