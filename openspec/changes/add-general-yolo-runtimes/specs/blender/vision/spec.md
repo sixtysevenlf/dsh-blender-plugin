@@ -122,7 +122,7 @@ DNN 配置（`features.dnn`、`vision.python`、`vision.venv`、`vision.model`�
 
 ### Requirement: DNN inference is CPU-only by default
 
-`features.dnn` 启用后默认 `vision.dnn.backend` 必须（SHALL）为 `opencv`、`vision.dnn.device` 为 `cpu`；默认路径与基础 OpenCV venv（固定 `opencv-python-headless==5.0.0.93` + NumPy）不安装、打包或 import `onnxruntime`，不安装 GPU runtime，也不被托管 ORT 的 OpenCV 5.1.0.95 改写。只有用户显式选择 `backend=onnxruntime` 并指向已安装验证的托管目标或自备环境，worker 才从该隔离环境 import ORT；已验证的托管 ORT venv 自包含锁定版本的 `opencv-python-headless==5.1.0.95`、NumPy 与目标 ORT，不能借用默认基础 venv 的 cv2；其中的 cv2 仅用于 worker 读图/预处理等，不改变默认 OpenCV DNN 后端，也不作为自备高级 OpenCV profile。`vision_status` 必须报告 `dnn.experimental=true`、backend、请求/实际 device、执行来源与验证范围；曾安装或使用 ORT 不改变默认选择，也不自动探测切换 GPU。
+`features.dnn` 启用后默认 `vision.dnn.backend` 必须（SHALL）为 `opencv`、`vision.dnn.device` 为 `cpu`；默认路径与基础 OpenCV venv（固定 `opencv-python-headless==5.0.0.93` + NumPy）不安装、打包或 import `onnxruntime`，不安装 GPU runtime，也不被托管 ORT 的 OpenCV 5.1.0.95 改写。`vision_status` 必须报告 `dnn.experimental=true`、backend、请求/实际 device、执行来源与验证范围；安装或使用 ORT 不改变默认选择，也不自动探测切换 GPU。
 
 #### Scenario: Default install stays CPU-only
 - **WHEN** 全新安装启用 `features.dnn`，用户未设置 backend/device/venv/runtime/execution profile，且已有一个可用模型
@@ -138,7 +138,7 @@ DNN 配置（`features.dnn`、`vision.python`、`vision.venv`、`vision.model`�
 
 ### Requirement: GPU inference is an opt-in user-managed backend
 
-`vision.venv` 非空时必须（SHALL）只读使用该自备解释器，跳过托管 venv 的创建、pip、升级与删除；校验可执行、Python 3.11–3.13、`cv2`/`numpy`，`backend=onnxruntime` 还需可导入 ORT，失败返回 `vision_custom_env_invalid` 且不回退。自备环境不要求 cv2/NumPy/ORT 版本等于任何托管 pin。自备环境的实际标准 provider（按报告名称显式选择并传支持的 options）及声明的 plugin profile 不得被托管白名单拒绝。`vision.venv` 为空且 `backend=onnxruntime` 时必须选择当前 profile 的已验证托管目标：未选返回 `dnn_backend_unavailable`，未就绪返回 `vision_runtime_not_ready`；已验证的托管 ORT venv 自包含锁定版本的 `opencv-python-headless==5.1.0.95`、NumPy 与目标 ORT，缺失/版本不符或验证失败不得视为就绪、不得借用默认基础 OpenCV venv，均不自动安装。只有 `device=auto` 可回退 CPU 并报告原因；插件不安装、升级或删除用户 venv 与驱动。
+`vision.venv` 非空时必须（SHALL）只读使用该自备解释器，不创建、pip、升级或删除它，也不改用户驱动；校验可执行、Python 3.11–3.13 及 backend 所需模块，失败返回 `vision_custom_env_invalid` 且不回退。自备版本不受托管 pin 限制，实际报告的 provider/profile 不受托管白名单拒绝。`vision.venv` 为空且 `backend=onnxruntime` 时必须选择已验证托管目标，不自动安装或借用默认 venv；仅 `device=auto` 可回退 CPU 并报告原因，显式或固定 GPU 目标不静默回退，托管 ORT 隔离 venv 的锁定依赖与失败码见下列场景。
 
 #### Scenario: Custom venv is used as-is
 - **WHEN** 用户把 `vision.venv` 指向一个已安装 OpenCV/NumPy/ONNX Runtime 的 venv

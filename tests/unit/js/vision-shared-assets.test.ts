@@ -609,6 +609,65 @@ describe('shared install.lock semantics', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('{broken')
   })
 
+  it('quarantines stale malformed locks while failing closed on a fresh empty lock', async () => {
+    const lock = await loadSharedLock()
+    expect(lock).not.toBeNull()
+    expect(lock.DEFAULT_LOCK_MALFORMED_STALE_MS).toBe(30_000)
+    for (const raw of ['', '{broken']) {
+      const { shared } = layout()
+      const file = path.join(shared, 'vision', 'install.lock')
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, raw)
+      const old = new Date(Date.now() - 120_000)
+      fs.utimesSync(file, old, old)
+      const handle = await lock.acquireSharedVisionLock(shared, {
+        pid: 4242,
+        hostId: 'host-new',
+        selfProcessStartedAt: () => 5000,
+        now: () => Date.now(),
+        timeoutMs: 100,
+        retryMs: 5,
+      })
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
+        version: 1,
+        pid: 4242,
+        hostId: 'host-new',
+      })
+      const dir = path.dirname(file)
+      const quarantined = fs
+        .readdirSync(dir)
+        .filter((name: string) => name.startsWith('install.lock.malformed-'))
+      expect(quarantined).toHaveLength(1)
+      expect(fs.readFileSync(path.join(dir, quarantined[0] as string), 'utf8')).toBe(raw)
+      handle.release()
+      expect(fs.existsSync(file)).toBe(false)
+    }
+
+    const { shared } = layout()
+    const file = path.join(shared, 'vision', 'install.lock')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, '')
+    await expect(
+      lock.acquireSharedVisionLock(shared, {
+        pid: 4242,
+        hostId: 'host-new',
+        selfProcessStartedAt: () => 5000,
+        now: () => Date.now(),
+        timeoutMs: 40,
+        retryMs: 5,
+      }),
+    ).rejects.toMatchObject({
+      code: 'vision_install_busy',
+      details: { reason: 'lock_malformed' },
+    })
+    expect(fs.statSync(file).size).toBe(0)
+    expect(
+      fs
+        .readdirSync(path.dirname(file))
+        .filter((name: string) => name.startsWith('install.lock.malformed-')),
+    ).toEqual([])
+  })
+
   it('fails closed when its own process start time is unavailable', async () => {
     const lock = await loadSharedLock()
     expect(lock).not.toBeNull()

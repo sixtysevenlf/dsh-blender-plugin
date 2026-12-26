@@ -8,7 +8,7 @@
 
 ### Requirement: Managed runtime catalog only governs plugin-installed targets
 
-托管目录必须（SHALL）只列插件可安装并愿意承诺的目标，区分 OS/架构、硬件、精确包/版本和验证级别。每个托管目标使用自包含隔离 venv，锁定目标 ORT 栈、`opencv-python-headless==5.1.0.95` 与精确 NumPy 版本；所有托管 lock 都必须把 OpenCV 5.1.0.95 列为必需的顶层安装包，带官方 wheel 文件名、SHA-256、大小、来源与许可。首批：CPU 仅列 ORT 1.30.0、OpenCV 5.1.0.95 与锁定 NumPy 均有匹配官方 wheel 的受支持 OS/架构/Python，即 Windows x64/ARM64、Linux x64/aarch64、macOS 15+ arm64（macOS 14 arm64 不满足 OpenCV 5.1.0.95 的 `macosx_15_0_arm64` wheel 标签，列入托管前必须按实际 OS 版本拒绝；macOS x64 不列）；GPU 托管聚焦 Windows x64 与 Linux x86_64 的兼容 NVIDIA，固定 `onnxruntime-gpu[cuda,cudnn]==1.30.0`（CUDA 13.x/cuDNN 9.x）并同样随目标 venv 锁定 OpenCV 5.1.0.95/NumPy；Windows x64 AMD 的 `onnxruntime-directml==1.24.4` 只作待实机验证的实验候选，也自包含这三个组件。其它组合请求托管安装返回 `vision_runtime_unsupported`，但仍可使用自备路径。
+托管目录必须（SHALL）只列插件可安装并承诺的目标，区分 OS/架构、硬件、精确包/版本与验证级别。每个托管目标使用自包含隔离 venv，锁定目标 ORT 栈、`opencv-python-headless==5.1.0.95` 与精确 NumPy；所有 lock 都必须把 OpenCV 5.1.0.95 列为必需顶层包，带官方 wheel 文件名、SHA-256、大小、来源与许可。精确支持矩阵与未支持组合的返回值见下列场景。
 
 #### Scenario: CPU target remains available without a GPU
 - **WHEN** 机器没有受支持 GPU，或用户主动选择 CPU runtime
@@ -26,6 +26,10 @@
 - **WHEN** Linux AMD 用户请求 ROCm/MIGraphX 一键安装，或 macOS／Windows ARM64 用户请求托管 GPU
 - **THEN** 托管接口返回 `vision_runtime_unsupported` 并说明不在承诺范围，不启动 pip；同一页面/文档明确保留自备兼容 runtime、实际 provider 或插件 profile 的选择与诊断，不将其写成不支持或隐藏
 
+
+#### Scenario: Managed support matrix is exact
+- **WHEN** 调用方查询或请求托管目标矩阵
+- **THEN** CPU 仅列 ORT 1.30.0、OpenCV 5.1.0.95 与锁定 NumPy 均有匹配官方 wheel 的 Windows x64/ARM64、Linux x64/aarch64、macOS 15+ arm64；macOS 14 arm64 因 `macosx_15_0_arm64` 标签不满足而拒绝，macOS x64 不列。GPU 仅列 Windows x64 与 Linux x86_64 的兼容 NVIDIA，固定 `onnxruntime-gpu[cuda,cudnn]==1.30.0`（CUDA 13.x/cuDNN 9.x）；Windows x64 AMD/DX12 仅列 `onnxruntime-directml==1.24.4` 实验候选。每个目标都锁定 OpenCV 5.1.0.95 与 NumPy，其它组合返回 `vision_runtime_unsupported`。
 ### Requirement: Runtime install is one explicit user action
 
 只有人类在 DSH Blender 设置页选择目标并确认清单后，宿主才可以（SHALL）启动托管安装；打开 `features.dnn`、保存其它 DNN 配置、启动 Gateway、Agent 调用推理或探测都不得自动安装。确认清单必须列出目标、精确直接/传递包版本与锁定来源、许可证链接、大致体积、平台/驱动前提、是否含专有组件与安装后的验证范围；用户可取消，拒绝后仍可用默认 OpenCV CPU。
@@ -64,7 +68,7 @@
 
 ### Requirement: Managed readiness requires verified real execution
 
-托管目标只有在（SHALL）新解释器成功 import 全部锁定依赖、实际发行版本与 lock 一致（至少目标 ORT 包、`opencv-python-headless==5.1.0.95` 与锁定 NumPy），并用真实 cv2/NumPy 完成一次图像预处理基本操作、按目标加载原生库、以真实小 ONNX 模型建立 strict session 并运行得到有限输出后才是 `verified`。cv2 缺失、导入失败、实际版本不是 5.1.0.95、NumPy/ORT 与 lock 不符或基本操作失败必须为 failed/`vision_runtime_verify_failed`，不得发布 ready/verified。CPU 必须实际用 `CPUExecutionProvider`，CUDA 必须实际用 `CUDAExecutionProvider`，DirectML 必须实际用 `DmlExecutionProvider`；显式 GPU 目标不得以 CPU session 成功充数。仅 pip 成功、目录存在、`get_available_providers()`/注册列表包含名字、仅 ORT smoke 成功但未验证 cv2/NumPy 或合成模型加载都不够。
+托管目标只有在（SHALL）新解释器成功 import 全部锁定依赖、实际发行版本与 lock 一致，并用真实 cv2/NumPy 完成图像预处理、按目标加载原生库、以真实小 ONNX 模型建立 strict session 得到有限输出后才是 `verified`。CPU/CUDA/DirectML 必须分别实际使用 `CPUExecutionProvider`/`CUDAExecutionProvider`/`DmlExecutionProvider`；显式 GPU 不得以 CPU session 充数。仅 pip 成功、目录存在、provider 名出现或只通过 ORT smoke 都不够，失败条件与报错见下列场景。
 
 #### Scenario: Managed venv is self-contained and version-verified
 - **WHEN** 托管目标安装后的解释器缺少 `cv2`，OpenCV/NumPy/目标 ORT 的实际发行版本与 lock 不符，`import cv2` 或图像预处理基本操作失败，或只有 ORT smoke 通过而没有验证这些依赖
@@ -112,7 +116,7 @@
 
 ### Requirement: Self-supplied OpenCV builds keep advanced targets available
 
-OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备构建：探测用户环境的 cv2 版本、实际可用 backend/target 与 engine，并允许显式选择构建实际报告的 engine/backend/target。默认基础 OpenCV DNN 路径只承诺固定 `opencv-python-headless==5.0.0.93` CPU；其 `requirements.lock`、模型/格式证据和默认选择不被 5.1 改写。托管 ORT runtime venv 自带的 `cv2 5.1.0.95` 只服务 `backend=onnxruntime` 的 worker/图像预处理，不是可选 OpenCV DNN engine/backend/target，不给默认路径新增 5.1 的 classic engine、TensorFlow importer 或 loader 承诺；只有 `vision.venv` 非空且 backend=opencv 的自备环境可以声明 `executionProfile.kind=opencv`。自备构建的 GPU/其他 engine 不进入托管安装或默认选择，不以托管 CPU-only 结论禁止用户选用自己的构建。所选组合不在探测列表或真实 forward 失败时显式报 `dnn_device_unavailable`/`vision_model_unsupported`，不自动切回 CPU。
+OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备构建：探测用户环境的 cv2 版本、实际可用 engine/backend/target，并允许显式选择构建实际报告的 engine/backend/target。只有 `vision.venv` 非空且 `backend=opencv` 的自备环境可以声明 `executionProfile.kind=opencv`；所选组合不在探测列表或真实 forward 失败时显式报 `dnn_device_unavailable`/`vision_model_unsupported`，不自动切回 CPU。默认与托管边界见下列场景。
 
 #### Scenario: Managed ORT venv OpenCV is not a DNN backend profile
 - **WHEN** `backend=onnxruntime` 使用已验证托管目标，或试图在 `vision.venv` 为空时声明 OpenCV execution profile
@@ -126,6 +130,10 @@ OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级�
 - **WHEN** 用户未配置高级 OpenCV profile，只请求 GPU，或所选名不在实际探测结果中
 - **THEN** 返回 `dnn_device_unavailable` 并列出实际构建的可用 targets；不按枚举存在、OpenCL 编译标志或教程假设开启 GPU，不自动 import ORT 替代
 
+
+#### Scenario: Advanced OpenCV support does not widen defaults
+- **WHEN** 用户未提供自备 `vision.venv` 或 OpenCV execution profile
+- **THEN** 默认基础 OpenCV DNN 路径只承诺固定 `opencv-python-headless==5.0.0.93` CPU，其 `requirements.lock`、模型/格式证据和默认选择不被 5.1 改写。托管 ORT runtime venv 自带的 cv2 5.1.0.95 只服务 `backend=onnxruntime` 的 worker/图像预处理，不是可选 OpenCV DNN engine/backend/target，不新增 5.1 classic engine、TensorFlow importer 或 loader 承诺；自备 GPU 或其他 engine 不进入托管安装或默认选择，也不以托管 CPU-only 结论禁止用户选用自己的构建。
 ### Requirement: Runtime status and removal are non-destructive
 
 `vision_status` 必须（SHALL）报告所选来源、托管目标的支持级别/安装与验证阶段/固定与实际包版本（至少目标 ORT、OpenCV 5.1.0.95、NumPy）/实际 provider，或自备环境的版本、实际 provider 列表、显式 profile 与验证范围；不得泄露令牌、完整 pip 日志或无关环境变量。解除选择不删除文件；卸载只允许针对非活动、非在途使用的托管目标并在共享锁内进行；用户自备 venv、自定义库与默认 OpenCV venv 永不作为托管卸载对象。
