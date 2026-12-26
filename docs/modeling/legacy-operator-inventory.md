@@ -57,7 +57,7 @@
 
 ### 六组旧语义对照
 
-`golden_fixture` 指向 [1.2 黄金夹具](../../tests/fixtures/modeling/legacy-geometry-golden.json)。`golden_case` 逐项对应其顶层键。以下观察来自已有夹具和[真实 Blender 语义测试](../../tests/integration/blender/modeling/legacy_geometry_semantics.py)，1.7 未重新运行 Blender。
+`golden_fixture` 指向 [1.2 黄金夹具](../../tests/fixtures/modeling/legacy-geometry-golden.json)。`golden_case` 逐项对应其顶层键。以下观察来自已有夹具和[真实 Blender 语义测试](../../tests/integration/blender/modeling/legacy_geometry_semantics.py)，1.7 不复做这六组黄金夹具。下节另测当时缺少实机证据的 18 条记录。
 
 | 用例 | Python 主项 | 必须保留的差别与后续核对点 |
 | --- | --- | --- |
@@ -70,11 +70,23 @@
 
 镜像和阵列的 live 对照由测试直接创建原生修改器，未发布额外算子。另见 [sculpt_setup](../../blender/python/dsh_blender_runtime/geometry/sculpt.py#L418) 的 MULTIRES 保留路径和 VOXEL 重构路径。[fix_decimate](../../blender/python/dsh_blender_runtime/geometry/mesh_fix.py#L190) 及 [sculpt_remesh](../../blender/python/dsh_blender_runtime/geometry/sculpt.py#L642) 的修改器分支会尝试 apply，不能将异常后残留的修改器算作承诺的 live 结果。
 
-## 仍待核实
+## 18 条记录的独立复验
 
-218 条中 200 条为源码证据，18 条标为 `needs_review`，包含 16 个公开目录项和 2 条指向同一实现的后端路由。
+以 `53bff48` 为复验起点，使用 Windows 上的 Blender 4.2.23 LTS `d0cbe84903e8`、内置 Python 3.11.7 和 Node 24.22.3。两次新建工厂进程，每次覆盖 16 个公开目录项和 2 个后端别名，共 51 个观察点。每次均有 20 个 `ok=true`、31 个 `ok=false`、8 个场景网格摘要改变。包含刻意失败的对照，不能据此计算算子通过率。两轮的路由、几何和业务结果相符，目录、耗时等运行信息不作相等要求。
 
-- 7 个公开项的目标效果未知。`shape_sections`、`shape_loft`、`shape_fit`、`shape_regions`、`shape_panels` 用 [vehicle 短地址](../../blender/python/dsh_blender_runtime/geometry/shapegen.py#L159)，`vehicle_sections` 和 `human_spec` 用 `img`。离线导入真实模块并调用其 API，均在[地址解析](../../blender/python/dsh_blender_runtime/kernel/dispatch.py#L31)返回 `AttributeError`，需要 `<domain>.<module>`。未据委托目标推定当前调用成功。`vehicle_fit`、`vehicle_regions` 还需分别验证直接站表和读图支路。
-- `pipe_run`、`shape_search`、`shapesolve_solve`、`generator_run` 的实写资源取决于步骤或脚本。`gate_plan` 即使不运行子门，也可[执行 Python 规格](../../blender/python/dsh_blender_runtime/workflow/gate/plan.py#L24)。`gate_run` 可调用修复动作。`gate_deliver` 在[导出分支](../../blender/python/dsh_blender_runtime/workflow/gate/api.py#L102)使用 `K`，函数内未见绑定，实际导出待核。`route.shape_solve`、`route.model_deliver` 继承相应疑点。
+`evidence` 保留基线的 200 条 `source` 和 18 条 `needs_review`。这 18 条均有 `review`，其 `cases`、`observed`、`outcome` 和 `limit` 分别给出每轮观察点数、观察、结果分类和边界。`pending` 仍指替代决策未定。七个短地址失败项的预期成功行为仍未知。没有改动旧实现或确认任何替代、下线。
+
+复测时用 `--background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1`，隔离用户目录、扩展、脚本及所有输出。按 [分派顺序](../../runtime/core/dispatcher/index.ts#L15)从构建产物的 MAIN、MODULE、EXT 三表取第一个命中，核对地址和键。按 Host 形式用 `K.api(addr)["dispatch"](sub, JSON 字符串)` 运行，短地址项另用内核 `dispatch` 传字典。专用分支 `shape_search` 走 Host 生成的规格。没有连接用户场景，未模拟 DSH 身份。网格摘要包含对象名、顶点、面、世界矩阵及修改器类型和名称，属性、工件、文件按分支另查。摘要未变不能证明零写入。
+
+| 入口及每轮观察点 | 输入与可复核结果 |
+| --- | --- |
+| `shape_sections`、`shape_loft`、`shape_fit`、`shape_regions`、`shape_panels`、`vehicle_sections`、`human_spec` 共 14 | 准备合成侧视图、站表和方块。模块分派前五项报短地址 `vehicle`、后两项报 `img` 的 `AttributeError`，均未改变网格摘要。内核字典调用的 `vehicle_sections` 另报缺 `side`。未据委托目标填写成功效果。 |
+| `vehicle_fit` 5、`vehicle_regions` 3 | 11 站 x 从 0 到 4000，间隔 400，顶高依次为 700、810、880、1090、1320、1400、1400、1330、1050、890、760，底高 120，半宽 800，单位 mm。seed 3、80 轮，cargen 由 0.7225 到 0.7301，polyline 用 4、6 控制点得 0.8786，均未达 0.92。两类均重复一次。正常区间 400–1600 和 2000–4000 生成 338、530 顶点两件。首段改为 0–800 时，数值 0 被过滤，首段只剩 2 站，整体失败仍留下 `Edge_rear`。两项的 side 路径均报 `img`。 |
+| `pipe_run` 5 | 先 `clearance.help` 存 `helped`，再引用它。dry-run 的第二步缺工件，实际运行故意加错参，失败回执仍存 `second`。未知操作存 `bad` 并止于首步。已有工件可解析，实跑 `workflow.pipeline.put` 成功复制 `@helped.module`。 |
+| `shape_search` 2 | 单位方块，`aabb_err` 目标 `[2,1,1]`，sx 取 1、2、3。由真实 Host 的 `dry_run` 生成规格，再由真实 `dsh_loop_sync` 运行。第 2 步误差 0，末次宽 3，导出并回放最佳脚本后宽 2。未测 GUI 轮询或 Host 自动恢复。 |
+| `shapesolve_solve`、`route.shape_solve` 共 6 | 复用模块的解析矩形参考，正面和顶面各 128 px，正交范围 100，目标 40×20×30，初值均为 30，范围 5–60，seed 3、90 轮、8000 ms。两视图 IoU 均为 1，实测尺寸约 40.221626×19.864544×30.080236。只让自编 `apply` 在第 99 次即最后重放时抛错，仍返回成功及原最优值，实际 Z 为 29.530235。空参数均被拒绝。 |
+| `gate_plan` 2、`gate_run` 3 | 只含 `audit_scene` 且判据为 `clean == True`。内联 plan 只列一门，加载自编 Python 规格时场景属性被写成 17，断言后移除。空场景为 fail，闭合方块未查自交为 degraded，开启自交检查为 pass。三份 `out_json` 与回执的判定一致。 |
+| `gate_deliver`、`route.model_deliver` 共 6 | 同三组输入，不强制。前两组被阻断，pass 后 [导出入口](../../blender/python/dsh_blender_runtime/workflow/gate/api.py#L102)报 `name 'K' is not defined`，两条入口的六个输出目录均为空。 |
+| `generator_run` 5 | 缺文件正常早退。自编单方块在工厂子进程因缺运行时包而 refuted，进程仍退出 0。脚本显式加入本仓库 Python 包根后得到 1 件、12 三角形。保持源码和参数，`expect.objects` 从 1 改为 2，命中缓存仍为 supported，禁用缓存后为 refuted。 |
 
 按[仓库测试分层](../../tests/README.md)执行 `npm run test:python -- tests/unit/python/test_modeling_inventory.py`。单测只读取测试夹具与导出对象，检查目录分区、归属、可调用键、派发表、策略、消费项和六组黄金引用。生成目录与工具枚举的逐名比对在本次盘点中另行完成。真实替代仍需按[算子面规范](../../openspec/changes/rebuild-agent-modeling-workflow/specs/blender/modeling-operator-surface/spec.md)与第 8 组任务核对结果、错误、写集、副作用和调用者迁移。
