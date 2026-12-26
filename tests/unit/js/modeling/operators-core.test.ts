@@ -9,9 +9,14 @@ import {
   MODELING_ERROR_CATALOG,
 } from '../../../../shared/protocol/tool-surface.generated.js'
 import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
-import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
+import {
+  createOperatorRegistry,
+  resolveRegistered,
+} from '../../../../src/modeling/operators/registry.js'
 import type {
   OperatorArtifact,
+  OperatorCheckpointFact,
+  OperatorCompensation,
   OperatorContext,
   OperatorDescription,
   OperatorDomainResult,
@@ -32,6 +37,8 @@ type DomainHandler = (
   args: Readonly<JsonObject>,
   context: OperatorContext,
 ) => OperatorDomainResult | Promise<OperatorDomainResult>
+type VerifyRestoration = (checkpoint: OperatorCheckpointFact) => OperatorCompensation | undefined
+type TestContext = OperatorContext & { verifyRestoration?: VerifyRestoration }
 interface TestArgs extends JsonObject {
   task_id?: string
   acceptance_version?: unknown
@@ -152,14 +159,14 @@ const scopeFor = (...resources: string[]) => ({
 })
 const CHECKPOINT = { id: 'cp-1', verified: true, identity: 'identity-fp', digest: 'digest-fp' }
 const RESTORED = { checkpoint_id: 'cp-1', identity: 'identity-fp', digest: 'digest-fp' }
-const ctx = (caller: OperatorContext['caller'] = MAIN, extra: Partial<OperatorContext> = {}) =>
+const ctx = (caller: OperatorContext['caller'] = MAIN, extra: Partial<TestContext> = {}) =>
   ({
     caller,
     session: SESSION,
     scope: EXCLUSIVE,
     checkpoint: CHECKPOINT,
     ...extra,
-  }) as OperatorContext
+  }) as TestContext
 const OBSERVATION: OperatorObservation = {
   target: ref(),
   view: 'evaluated',
@@ -432,11 +439,14 @@ describe('modeling operator registry', () => {
     }
     const withoutAnyOf = clone(validation[BEVEL_SET])
     delete withoutAnyOf.anyOf
+    const sparseRequired = clone(validation[TASK_READ])
+    sparseRequired.required = new Array(1)
     const badOptions: Array<[string, { tags?: unknown; schema?: unknown }, string]> = [
       [TASK_READ, { tags: ['   '] }, 'invalid_registration'],
       [TASK_READ, { tags: ['x', 'x'] }, 'invalid_registration'],
       [TASK_READ, { schema: clone(schemas[TASK_READ]) }, 'schema_mismatch'],
       [TASK_READ, { schema: { ...clone(validation[TASK_READ]), maxLength: 9 } }, 'schema_mismatch'],
+      [TASK_READ, { schema: sparseRequired }, 'schema_mismatch'],
       [BEVEL_SET, { schema: withoutAnyOf }, 'schema_mismatch'],
       [TASK_READ, { schema: null }, 'schema_mismatch'],
     ]
@@ -509,6 +519,39 @@ describe('modeling operator registry', () => {
     expect(original).toHaveBeenCalledTimes(1)
     expect(replacement).not.toHaveBeenCalled()
     expect(generated()).toBe(before)
+  })
+
+  it('keeps resolved registration capabilities immutable and rejects sub on main-only ops', async () => {
+    const registry = createOperatorRegistry()
+    const handler = vi.fn(async (args: Readonly<JsonObject>) =>
+      domainOk(TASK_CREATE, args as TestArgs),
+    )
+    registry.register(TASK_CREATE, handler)
+    const entry = resolveRegistered(registry, TASK_CREATE)
+    expect(entry).toBeDefined()
+    const original = entry!.descriptor
+    try {
+      Reflect.set(entry!, 'descriptor', { ...original, roles: ['main', 'sub'] })
+      const receipt = await createOperatorInvoker(registry).invoke(
+        TASK_CREATE,
+        VALID[TASK_CREATE],
+        ctx(SUB),
+      )
+      expectFailure(
+        receipt,
+        TASK_CREATE,
+        'scope_forbidden',
+        false,
+        REJECTED,
+        null,
+        'sub after resolved mutation',
+      )
+      expect(handler).not.toHaveBeenCalled()
+      expect(resolveRegistered(registry, TASK_CREATE)!.descriptor.roles).toStrictEqual(['main'])
+      expect(original.roles).toStrictEqual(['main'])
+    } finally {
+      Reflect.set(entry!, 'descriptor', original)
+    }
   })
 })
 
@@ -616,8 +659,18 @@ describe('modeling operator invoker', () => {
     ['ref revision zero', OBSERVE, (a) => (a.targets![0].revision = 0)],
     ['targets empty', OBSERVE, (a) => (a.targets = [])],
     ['targets duplicate', OBSERVE, (a) => (a.targets = [ref(), ref()])],
+    [
+      'targets same id revision',
+      OBSERVE,
+      (a) => (a.targets = [ref(ID1, 'object', 3, 0), ref(ID1, 'object', 4, 0)]),
+    ],
     ['evidence ids duplicate', TASK_COMPLETE, (a) => (a.evidence_ids = ['ev-1', 'ev-1'])],
     ['vector duplicate', TASK_EVIDENCE, (a) => (a.evidence!.revision_vector = [ref(), ref()])],
+    [
+      'vector same id revision',
+      TASK_EVIDENCE,
+      (a) => (a.evidence!.revision_vector = [ref(ID1, 'object', 3, 0), ref(ID1, 'object', 4, 0)]),
+    ],
     ['nested missing', TASK_CREATE, (a) => delete a.requirements!.budgets],
     ['nested extra', TASK_CREATE, (a) => (a.requirements!.extra = 'x')],
     [
@@ -723,6 +776,13 @@ describe('modeling operator invoker', () => {
   const inactive = ctx(MAIN, { session: { id: 's', active: false, authorized: true } })
   const unauthorized = ctx(MAIN, { session: { id: 's', active: true, authorized: false } })
   const noSession: OperatorContext = { caller: MAIN, scope: EXCLUSIVE }
+  const blankCaller: OperatorContext = {
+    caller: { id: '   ', role: 'main' },
+    session: SESSION,
+    scope: EXCLUSIVE,
+  }
+  const blankSession = ctx(MAIN, { session: { id: '   ', active: true, authorized: true } })
+  const blankScope = ctx(MAIN, { scope: { id: '   ', kind: 'exclusive' } })
   const preconditionCases: Array<[string, string, TestArgs, OperatorContext, string, boolean]> = [
     ['unknown op', 'modeling_nope', {}, ctx(MAIN), 'unsupported', false],
     ['prototype op', 'toString', {}, ctx(MAIN), 'unsupported', false],
@@ -749,6 +809,9 @@ describe('modeling operator invoker', () => {
       'scope_forbidden',
       true,
     ],
+    ['blank caller id', TASK_READ, VALID[TASK_READ], blankCaller, 'caller_identity_required', true],
+    ['blank session id', OBSERVE, VALID[OBSERVE], blankSession, 'session_required', true],
+    ['blank scope id', BEVEL_ADD, VALID[BEVEL_ADD], blankScope, 'scope_forbidden', true],
   ]
   it.each(preconditionCases)(
     'rejects %s before dispatch',
@@ -777,18 +840,70 @@ describe('modeling operator invoker', () => {
     expect(p.handlers.get(BEVEL_SET)).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps host-local task write exceptions off the Blender scene', async () => {
+    const registry = createOperatorRegistry()
+    const handler = vi.fn(async () => {
+      throw new Error('ledger write failed')
+    })
+    registry.register(TASK_PROGRESS, handler)
+    const receipt = await createOperatorInvoker(registry).invoke(
+      TASK_PROGRESS,
+      VALID[TASK_PROGRESS],
+      { caller: MAIN },
+    )
+    expectFailure(receipt, TASK_PROGRESS, null, false, NEEDS, null, 'host-local write throw')
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(receipt)).not.toContain('ledger write failed')
+  })
+
+  it('accepts valid host-local task targets and rejects invalid ones', async () => {
+    const validDomain = {
+      ok: true,
+      committed: true,
+      targets: [{ task_id: 'task-1', acceptance_version: 1 }],
+    } as OperatorDomainResult
+    const okRegistry = createOperatorRegistry()
+    okRegistry.register(
+      TASK_PROGRESS,
+      vi.fn(async () => validDomain),
+    )
+    const okReceipt = await createOperatorInvoker(okRegistry).invoke(
+      TASK_PROGRESS,
+      VALID[TASK_PROGRESS],
+      { caller: MAIN },
+    )
+    expectSuccess(okReceipt, TASK_PROGRESS, null, validDomain, 'valid task target')
+    const badDomain = {
+      ok: true,
+      committed: true,
+      targets: [{ task_id: 'task-1', acceptance_version: 0 }],
+    } as OperatorDomainResult
+    const badRegistry = createOperatorRegistry()
+    const badHandler = vi.fn(async () => badDomain)
+    badRegistry.register(TASK_PROGRESS, badHandler)
+    const badReceipt = await createOperatorInvoker(badRegistry).invoke(
+      TASK_PROGRESS,
+      VALID[TASK_PROGRESS],
+      { caller: MAIN },
+    )
+    expectFailure(badReceipt, TASK_PROGRESS, null, false, NEEDS, badDomain, 'invalid task target')
+    expect(badHandler).toHaveBeenCalledTimes(1)
+  })
+
   it('never reports a precondition rejection as compensated', async () => {
     const { invoker, handlers } = setup([BEVEL_ADD])
+    const verifyRestoration = vi.fn(() => RESTORED)
     const args = { ...clone(VALID[BEVEL_ADD]), width_mm: 0 }
     const receipt = await reject(
       invoker,
       BEVEL_ADD,
       args,
-      ctx(MAIN, { verifiedRestoration: RESTORED }),
+      ctx(MAIN, { verifyRestoration }),
       'invalid_params',
       'precondition with restoration fact',
     )
     expect(receipt.failure?.recovery).toBe(REJECTED)
+    expect(verifyRestoration).not.toHaveBeenCalled()
     expectNoHandlersCalled(handlers, 'precondition with restoration fact')
   })
 
@@ -923,7 +1038,13 @@ describe('modeling operator invoker', () => {
   const claimed = domainFail(CONFLICT, false, 'compensated', { raw: 'claim' })
   const mismatched = { ...claimed, compensation: { ...RESTORED, digest: 'other' } }
   const verified = { ...claimed, compensation: RESTORED, raw: 'restored' }
-  const restoredCtx = ctx(MAIN, { verifiedRestoration: RESTORED })
+  const invalidAffected = {
+    ok: true,
+    committed: true,
+    persistence: 'keep_live',
+    affected: [{ ...ref(), revision: 0 }],
+  } as unknown as OperatorDomainResult
+  const restoredCtx = ctx(MAIN, { verifyRestoration: () => RESTORED })
   const writeFailureCases: Array<
     [string, OperatorDomainResult, string, Scene, Recovery, OperatorContext]
   > = [
@@ -936,6 +1057,7 @@ describe('modeling operator invoker', () => {
     ['missing persistence', missingPersistence, RECOVERY, true, NEEDS, ctx(MAIN)],
     ['wrong persistence', wrongPersistence, RECOVERY, true, NEEDS, ctx(MAIN)],
     ['malformed targets', malformedTargets, RECOVERY, true, NEEDS, ctx(MAIN)],
+    ['invalid affected revision', invalidAffected, RECOVERY, true, NEEDS, ctx(MAIN)],
     ['contradictory failure', contradictory, CONFLICT, true, NEEDS, ctx(MAIN)],
     [
       'rejected with restoration proof',
@@ -946,7 +1068,7 @@ describe('modeling operator invoker', () => {
       restoredCtx,
     ],
     ['self-asserted compensation', claimed, CONFLICT, 'unknown', NEEDS, ctx(MAIN)],
-    ['replay only', verified, CONFLICT, 'unknown', NEEDS, ctx(MAIN, { verifiedRestoration: null })],
+    ['replay only', verified, CONFLICT, 'unknown', NEEDS, ctx(MAIN)],
     ['mismatched proof', mismatched, CONFLICT, 'unknown', NEEDS, restoredCtx],
     [
       'no checkpoint',
@@ -954,7 +1076,7 @@ describe('modeling operator invoker', () => {
       CONFLICT,
       'unknown',
       NEEDS,
-      ctx(MAIN, { checkpoint: null, verifiedRestoration: RESTORED }),
+      ctx(MAIN, { checkpoint: null, verifyRestoration: () => RESTORED }),
     ],
     [
       'unverified checkpoint',
@@ -962,7 +1084,10 @@ describe('modeling operator invoker', () => {
       CONFLICT,
       'unknown',
       NEEDS,
-      ctx(MAIN, { checkpoint: { ...CHECKPOINT, verified: false }, verifiedRestoration: RESTORED }),
+      ctx(MAIN, {
+        checkpoint: { ...CHECKPOINT, verified: false },
+        verifyRestoration: () => RESTORED,
+      }),
     ],
     [
       'other checkpoint',
@@ -970,7 +1095,10 @@ describe('modeling operator invoker', () => {
       CONFLICT,
       'unknown',
       NEEDS,
-      ctx(MAIN, { checkpoint: { ...CHECKPOINT, id: 'cp-other' }, verifiedRestoration: RESTORED }),
+      ctx(MAIN, {
+        checkpoint: { ...CHECKPOINT, id: 'cp-other' },
+        verifyRestoration: () => RESTORED,
+      }),
     ],
     [
       'restoration digest mismatch',
@@ -978,7 +1106,7 @@ describe('modeling operator invoker', () => {
       CONFLICT,
       'unknown',
       NEEDS,
-      ctx(MAIN, { verifiedRestoration: { ...RESTORED, digest: 'other' } }),
+      ctx(MAIN, { verifyRestoration: () => ({ ...RESTORED, digest: 'other' }) }),
     ],
     [
       'restoration checkpoint mismatch',
@@ -986,7 +1114,7 @@ describe('modeling operator invoker', () => {
       CONFLICT,
       'unknown',
       NEEDS,
-      ctx(MAIN, { verifiedRestoration: { ...RESTORED, checkpoint_id: 'cp-other' } }),
+      ctx(MAIN, { verifyRestoration: () => ({ ...RESTORED, checkpoint_id: 'cp-other' }) }),
     ],
     ['verified compensation', verified, CONFLICT, false, 'compensated', restoredCtx],
   ]
@@ -999,6 +1127,90 @@ describe('modeling operator invoker', () => {
       expect(JSON.stringify(receipt.summary), name).not.toContain('SECRET_')
     },
   )
+
+  it('calls verifyRestoration only after a compensation claim needs review', async () => {
+    const order: string[] = []
+    const seen: OperatorCheckpointFact[] = []
+    const verifyRestoration = vi.fn((checkpoint: OperatorCheckpointFact) => {
+      order.push('verify')
+      seen.push(checkpoint)
+      return RESTORED
+    })
+    const context = ctx(MAIN, { verifyRestoration })
+    const run = async (op: string, handler: DomainHandler) => {
+      const registry = createOperatorRegistry()
+      registry.register(op, vi.fn(handler))
+      return createOperatorInvoker(registry).invoke(op, VALID[op], context)
+    }
+    const claimed = domainFail(CONFLICT, false, 'compensated', { compensation: RESTORED })
+    const receipt = await run(BEVEL_ADD, async () => {
+      order.push('handler')
+      return claimed
+    })
+    expectFailure(
+      receipt,
+      BEVEL_ADD,
+      CONFLICT,
+      false,
+      'compensated',
+      claimed,
+      'ordered verification',
+    )
+    expect(order).toStrictEqual(['handler', 'verify'])
+    expect(seen).toStrictEqual([CHECKPOINT])
+    verifyRestoration.mockClear()
+    const successDomain = domainOk(BEVEL_ADD, VALID[BEVEL_ADD])
+    const success = await run(BEVEL_ADD, async () => successDomain)
+    expectSuccess(success, BEVEL_ADD, 'keep_live', successDomain, 'no verify on success')
+    expect(verifyRestoration).not.toHaveBeenCalled()
+    const rejectedDomain = domainFail(MISSING, false, REJECTED)
+    const rejected = await run(BEVEL_ADD, async () => rejectedDomain)
+    expectFailure(
+      rejected,
+      BEVEL_ADD,
+      MISSING,
+      false,
+      REJECTED,
+      rejectedDomain,
+      'no verify on rejection',
+    )
+    expect(verifyRestoration).not.toHaveBeenCalled()
+    const readDomain: OperatorDomainResult = { ok: true, complete: true, targets: [ref()] }
+    const read = await run(OBSERVE, async () => readDomain)
+    expectSuccess(read, OBSERVE, null, readDomain, 'no verify on read')
+    expect(verifyRestoration).not.toHaveBeenCalled()
+    const readClaim = domainFail(CONFLICT, false, 'compensated', { compensation: RESTORED })
+    const readFailed = await run(OBSERVE, async () => readClaim)
+    expectFailure(
+      readFailed,
+      OBSERVE,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      readClaim,
+      'no verify on read claim',
+    )
+    expect(verifyRestoration).not.toHaveBeenCalled()
+  })
+
+  it('stays conservative when verifyRestoration throws', async () => {
+    const verifyRestoration = vi.fn(() => {
+      throw new Error('verification failed')
+    })
+    const claimed = domainFail(CONFLICT, false, 'compensated', { compensation: RESTORED })
+    const registry = createOperatorRegistry()
+    registry.register(
+      BEVEL_ADD,
+      vi.fn(async () => claimed),
+    )
+    const receipt = await createOperatorInvoker(registry).invoke(
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      ctx(MAIN, { verifyRestoration }),
+    )
+    expectFailure(receipt, BEVEL_ADD, CONFLICT, 'unknown', NEEDS, claimed, 'verification throws')
+    expect(verifyRestoration).toHaveBeenCalledTimes(1)
+  })
 
   const nonObjectDomains: Array<[string, unknown]> = [
     ['null', null],
@@ -1029,6 +1241,27 @@ describe('modeling operator invoker', () => {
     ok: false,
     failure: { code: 'SECRET_READ_STACK', scene_changed: false, recovery: REJECTED },
   }
+  const readUnknownScene: OperatorDomainResult = {
+    ok: false,
+    complete: false,
+    failure: { code: MISSING, scene_changed: 'unknown', recovery: REJECTED },
+    raw: 'unknown-scene',
+  }
+  const readTargetNull = {
+    ok: true,
+    complete: true,
+    targets: [null],
+  } as unknown as OperatorDomainResult
+  const readObservationInvalid = {
+    ok: true,
+    complete: true,
+    observations: [{ coverage: 'invalid' }],
+  } as unknown as OperatorDomainResult
+  const readArtifactInvalid = {
+    ok: true,
+    complete: true,
+    artifacts: [{ reference: 'invalid' }],
+  } as unknown as OperatorDomainResult
   const thrownReadCases: Array<[string, string, DomainHandler, string, Scene, Recovery, unknown]> =
     [
       [
@@ -1073,6 +1306,42 @@ describe('modeling operator invoker', () => {
         incomplete,
       ],
       ['read failed', OBSERVE, async () => readFailed, MISSING, false, REJECTED, readFailed],
+      [
+        'read unknown scene',
+        OBSERVE,
+        async () => readUnknownScene,
+        MISSING,
+        'unknown',
+        NEEDS,
+        readUnknownScene,
+      ],
+      [
+        'read target null',
+        OBSERVE,
+        async () => readTargetNull,
+        'unsupported',
+        false,
+        REJECTED,
+        readTargetNull,
+      ],
+      [
+        'read invalid observation',
+        OBSERVE,
+        async () => readObservationInvalid,
+        'unsupported',
+        false,
+        REJECTED,
+        readObservationInvalid,
+      ],
+      [
+        'read invalid artifact',
+        OBSERVE,
+        async () => readArtifactInvalid,
+        'unsupported',
+        false,
+        REJECTED,
+        readArtifactInvalid,
+      ],
       [
         'read illegal code',
         OBSERVE,
