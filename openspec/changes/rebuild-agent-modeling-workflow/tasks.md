@@ -36,7 +36,7 @@
   - Verify: npm run test:python -- tests/unit/python/test_modeling_inventory.py 退出 0：清单逐项列出当前建模 op 的发布通道、立即／live／纯计算、读写与外部消费、候选替代和证据状态，每项有唯一 id、owner 与稳定分类，未知项明示待核而非编造；与 1.2 黄金夹具引用可关联
 ## 2. Host：建模预设、知识入口与 Guidance（H 线，可与 P 线并行）
 
-- [ ] 2.0 建立 ModelingRollout 最小分片策略、开关注册契约与双端切片矩阵
+- [x] 2.0 建立 ModelingRollout 最小分片策略、开关注册契约与双端切片矩阵
   - Scope: src/modeling/rollout.ts、eslint.config.mjs、tests/unit/js/modeling/rollout.test.ts、tests/contract/modeling/rollout-contract.test.ts、docs/modeling/rollout-and-rollback.md
   - Out: 不造通用远程配置平台、不永久双轨、不改已退役旧 op 可用性、不默认提前推荐未验片；不在本任务接入尚未实现的产品切片或修改 preset.ts／plugin.ts，各切片须在自己的 Scope 内接入；不把仅 Web 的开关结果当 DSH Desktop 已验
   - Verify: npx eslint src/modeling/rollout.ts 退出 0；eslint.config.mjs 在本任务这一首个 Host 建模提交即登记整个 src/modeling/** 为 declared element 并明确允许到 contracts／host／tools 等架构允许的依赖边，不放宽既有规则；node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/rollout.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0：版本化切片矩阵逐一预告 2.1 起各切片的 id、旧路径、新能力、适用目标版本与默认关闭状态；默认选择保持旧已发布行为且不暴露未启用能力，显式 opt-in 才走新路径，关闭立即回旧回调，删除开关状态不损坏已写入的向前兼容数据；Web 与 DSH Desktop 各自能力状态独立可查询，未知片或目标结构化拒绝。用测试探针证明注册／关闭／开启契约，本任务自身不激活产品功能；contract 测试还须证明旗标定义、默认值与分支只在 src/modeling 的 rollout 策略模块，外部入口只经稳定选择器消费而不能自行读取旗标；文档写清各纵向片在自己的 Scope 里接入矩阵并加 off/on 回归的方式与最终 9.11 清旗标条件
