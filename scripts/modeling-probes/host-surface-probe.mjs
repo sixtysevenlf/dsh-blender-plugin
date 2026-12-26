@@ -270,26 +270,14 @@ function verify(work) {
     console.log(JSON.stringify({ target, registration: true, uiVerified: false, modelRead: false }))
     return
   }
-  const missing = [
-    'mounted',
-    'skills-registered',
-    'preset-listed',
-    'listed',
-    'get',
-    'rpc-registered',
-    'owner-read',
-  ].filter((k) => !seen.has(k))
+  const required = 'mounted skills-registered preset-listed listed get rpc-registered owner-read'
+  const missing = required.split(' ').filter((k) => !seen.has(k))
   if (!fs.existsSync(path.join(work, 'review.json')))
     throw new Error('no independent review; missing events: ' + missing.join(','))
   const report = read(path.join(work, 'review.json'))
-  for (const key of [
-    'modelToolEvidence',
-    'skillCallEvidence',
-    'leafReadEvidence',
-    'viewEvidence',
-    'trustedSourceEvidence',
-    'preloadEvidence',
-  ]) {
+  const fields =
+    'modelToolEvidence skillCallEvidence leafReadEvidence viewEvidence trustedSourceEvidence preloadEvidence'
+  for (const key of fields.split(' ')) {
     const row = report[key]
     if (!row || !valid(row.id) || !/^[a-f0-9]{64}$/.test(row.sha256)) {
       missing.push(key)
@@ -328,13 +316,18 @@ import {createHash} from 'node:crypto'
 const folder=import.meta.dirname
 const id='blender-modeling'
 const base=path.resolve(folder,'package/skills/blender-modeling')
-export function packageOrigin(item){
-  return path.resolve(item?.path||'.')===path.join(base,'SKILL.md')
+import {createBundledSkillProvider,parseSkillFrontmatter} from './package/lib/host/skill.js'
+import {projectEntry} from './package/lib/modeling/guidance/native-catalog.js'
+import {modelingSelectors} from './package/lib/modeling/rollout.js'
+const entry=fs.readFileSync(path.join(base,'SKILL.md'),'utf8')
+export function packageOrigin(item,policy){
+  if(!policy.catalog(()=>false,()=>policy.router(()=>false,()=>true)))return false
+  if(item?.provider!=='dsh-blender-plugin'||item.name!==id||'path' in item)return false
+  const resource=item.resourceBase, projected=projectEntry(entry,policy)
+  return resource?.kind==='directory'&&typeof resource.path==='string'&&path.isAbsolute(resource.path)&&
+    path.resolve(resource.path)===base&&!!projected&&item.content===parseSkillFrontmatter(projected).body
 }
 export async function checkProjection(){
-  const {createBundledSkillProvider,parseSkillFrontmatter}=await import('./package/lib/host/skill.js')
-  const {projectEntry}=await import('./package/lib/modeling/guidance/native-catalog.js')
-  const {modelingSelectors}=await import('./package/lib/modeling/rollout.js')
   for(const profile of ['web','desktop'])for(const soft of [false,true]){
     const enable=['2.1','2.2','2.3',...(soft?['2.9']:[])]
     const env={DSH_BLENDER_MODELING_ROLLOUT:JSON.stringify({[profile]:{version:'0.4.0-alpha.2',enable}})}
@@ -343,6 +336,7 @@ export async function checkProjection(){
     const provider=createBundledSkillProvider({name:id,description:meta.description,content:body},base,null)
     const item=await provider.get((await provider.list())[0])
     if(!packageOrigin(item,policy))throw Error('projected package entry rejected')
+    if(packageOrigin(item,modelingSelectors(profile,{})))throw Error('disabled catalog accepted')
     const bad=[{name:'other'},{provider:'other'},{resourceBase:{kind:'directory',path:folder}},{path:path.join(base,'SKILL.md')},{content:body+'x'}]
     for(const change of bad)if(packageOrigin({...item,...change},policy))throw Error('wrong package binding accepted')
   }
@@ -362,7 +356,7 @@ export function apply(ctx){
     const query=host?{cwd:host.cwd,host:host.id,scope:agent}:{cwd:process.cwd(),scope:agent}
     const candidates=(await svc.list(query)).filter(x=>x.name===id)
     const item=await svc.get(id,query)
-    const origin=packageOrigin(item)
+    const origin=packageOrigin(item,modelingSelectors(ctx.profileContext?.name))
     const tools=visible.filter(n=>/^(?:blender_\w+|run_code|skill|read|subagent)$/.test(n)).sort()
     const composed=registry.composedPreset(c),recorded=registry.presetForSession(agent.session)
     record({source,picked,composed,recorded,tools,candidates:candidates.length,packageOrigin:origin})
