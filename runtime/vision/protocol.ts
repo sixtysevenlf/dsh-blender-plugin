@@ -173,6 +173,143 @@ export function encodeFrame(value: unknown): Buffer {
   return Buffer.from(text + '\n', 'utf8')
 }
 
+const INFER_ENVELOPE_KEYS = [
+  'task',
+  'model',
+  'result',
+  'execution',
+  'verification',
+  'warnings',
+  'receipt',
+] as const
+const EXECUTION_KEYS = ['backend', 'engine', 'target', 'device', 'provider', 'dtype'] as const
+const MODEL_KEYS = ['id', 'version', 'format', 'adapter'] as const
+const MODEL_ADAPTER_KEYS = ['id', 'version'] as const
+
+function invalidInferEnvelope(field: string, reason: string): VisionError {
+  return new VisionError({
+    code: 'vision_worker_failed',
+    stage: 'vision',
+    message: 'worker infer envelope 无效：' + field + '（' + reason + '）',
+    retryable: false,
+    details: { reason: 'invalid_infer_envelope', field, detail: reason },
+  })
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+/**
+ * worker `infer` 成功回执的 host 侧封闭校验：只接受公开的 7 个 envelope 字段，
+ * 不把 raw runner/handle/runtimeResolution 等内部对象转发给 blender_op 或模型。
+ */
+export function validateInferEnvelope(raw: unknown): Record<string, unknown> {
+  if (!isRecord(raw)) throw invalidInferEnvelope('envelope', 'not_object')
+  const keys = Object.keys(raw)
+  for (const key of keys) {
+    if (!(INFER_ENVELOPE_KEYS as readonly string[]).includes(key)) {
+      throw invalidInferEnvelope(key, 'unexpected_field')
+    }
+  }
+  for (const key of INFER_ENVELOPE_KEYS) {
+    if (!(key in raw)) throw invalidInferEnvelope(key, 'missing_field')
+  }
+  if (!isNonEmptyString(raw.task)) {
+    throw invalidInferEnvelope('task', 'expected_non_empty_string')
+  }
+  if (!isRecord(raw.result)) throw invalidInferEnvelope('result', 'expected_object')
+
+  const model = raw.model
+  if (!isRecord(model)) throw invalidInferEnvelope('model', 'expected_object')
+  for (const key of MODEL_KEYS) {
+    if (!(key in model)) throw invalidInferEnvelope('model.' + key, 'missing_field')
+  }
+  for (const key of Object.keys(model)) {
+    if (!(MODEL_KEYS as readonly string[]).includes(key)) {
+      throw invalidInferEnvelope('model.' + key, 'unexpected_field')
+    }
+  }
+  for (const key of ['id', 'version', 'format'] as const) {
+    if (!isNonEmptyString(model[key])) {
+      throw invalidInferEnvelope('model.' + key, 'expected_non_empty_string')
+    }
+  }
+  const adapter = model.adapter
+  if (!isRecord(adapter)) throw invalidInferEnvelope('model.adapter', 'expected_object')
+  for (const key of MODEL_ADAPTER_KEYS) {
+    if (!(key in adapter)) throw invalidInferEnvelope('model.adapter.' + key, 'missing_field')
+  }
+  for (const key of Object.keys(adapter)) {
+    if (!(MODEL_ADAPTER_KEYS as readonly string[]).includes(key)) {
+      throw invalidInferEnvelope('model.adapter.' + key, 'unexpected_field')
+    }
+  }
+  if (
+    !isNonEmptyString(adapter.id) ||
+    !Number.isInteger(adapter.version) ||
+    (adapter.version as number) < 1
+  ) {
+    throw invalidInferEnvelope('model.adapter', 'expected_id_and_positive_integer_version')
+  }
+
+  const execution = raw.execution
+  if (!isRecord(execution)) throw invalidInferEnvelope('execution', 'expected_object')
+  for (const key of EXECUTION_KEYS) {
+    if (!(key in execution)) throw invalidInferEnvelope('execution.' + key, 'missing_field')
+  }
+  for (const key of Object.keys(execution)) {
+    if (!(EXECUTION_KEYS as readonly string[]).includes(key)) {
+      throw invalidInferEnvelope('execution.' + key, 'unexpected_field')
+    }
+  }
+  for (const key of ['backend', 'engine', 'device', 'dtype'] as const) {
+    if (!isNonEmptyString(execution[key])) {
+      throw invalidInferEnvelope('execution.' + key, 'expected_non_empty_string')
+    }
+  }
+  if (execution.backend === 'onnxruntime') {
+    if (execution.target !== null) {
+      throw invalidInferEnvelope('execution.target', 'onnxruntime_requires_null_target')
+    }
+  } else if (!isNonEmptyString(execution.target)) {
+    throw invalidInferEnvelope('execution.target', 'expected_non_empty_string')
+  }
+  const provider = execution.provider
+  if (provider !== null && !isNonEmptyString(provider)) {
+    throw invalidInferEnvelope('execution.provider', 'expected_null_or_non_empty_string')
+  }
+  if (execution.backend === 'opencv' && provider !== null) {
+    throw invalidInferEnvelope('execution.provider', 'opencv_requires_null_provider')
+  }
+  if (execution.backend === 'onnxruntime' && !isNonEmptyString(provider)) {
+    throw invalidInferEnvelope('execution.provider', 'onnxruntime_requires_provider')
+  }
+
+  const verification = raw.verification
+  if (!isRecord(verification)) throw invalidInferEnvelope('verification', 'expected_object')
+  if (!isNonEmptyString(verification.level) || !isNonEmptyString(verification.scope)) {
+    throw invalidInferEnvelope('verification', 'expected_level_and_scope')
+  }
+  if (!Array.isArray(raw.warnings) || raw.warnings.some((item) => typeof item !== 'string')) {
+    throw invalidInferEnvelope('warnings', 'expected_string_array')
+  }
+  const receipt = raw.receipt
+  if (!isRecord(receipt)) throw invalidInferEnvelope('receipt', 'expected_object')
+  if (
+    typeof receipt.revision !== 'number' ||
+    !Number.isInteger(receipt.revision) ||
+    typeof receipt.elapsedMs !== 'number' ||
+    !Number.isFinite(receipt.elapsedMs) ||
+    receipt.elapsedMs < 0 ||
+    !isRecord(receipt.rawOutput) ||
+    !isRecord(receipt.limits)
+  ) {
+    throw invalidInferEnvelope('receipt', 'invalid_shape')
+  }
+  return raw
+}
+
 export interface JsonLinesDecoderOptions {
   maxFrameBytes?: number
 }

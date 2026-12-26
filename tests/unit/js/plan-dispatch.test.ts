@@ -257,7 +257,7 @@ describe('render guard ops', () => {
 })
 
 describe('vision ops', () => {
-  it('routes all 8 vision ops to the injected dispatcher without a Blender round-trip', async () => {
+  it('routes all 9 vision ops to the injected dispatcher without a Blender round-trip', async () => {
     const visionOp = vi.fn(async (op: string) => ({ ok: true, op }))
     const { deps, addonSend, dispatch } = makeDeps({ visionOp })
     for (const op of [
@@ -269,11 +269,12 @@ describe('vision ops', () => {
       'vision_pass',
       'vision_selftest',
       'vision_help',
+      'vision_infer',
     ]) {
       const out = rec(await dispatch.planCall(op, { probe: true }))
       expect(out).toEqual({ ok: true, op })
     }
-    expect(visionOp).toHaveBeenCalledTimes(8)
+    expect(visionOp).toHaveBeenCalledTimes(9)
     expect(deps.planCallInner).not.toHaveBeenCalled()
     expect(addonSend).not.toHaveBeenCalled()
   })

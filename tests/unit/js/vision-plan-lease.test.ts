@@ -49,6 +49,18 @@ describe('/plan host-local vision ops', () => {
     expect(response?.obj).not.toHaveProperty('code', 'session_unavailable')
   })
 
+  it('declares nine host-local vision ops including vision_infer', () => {
+    expect([...VISION_OPS]).toHaveLength(9)
+    expect([...VISION_OPS]).toContain('vision_infer')
+  })
+
+  it('serves vision_infer without a session', async () => {
+    await route().plan(context({ op: 'vision_infer', args: {}, write_scope: 'exclusive' }))
+    expect(response?.code).toBe(200)
+    expect(response?.obj).toMatchObject({ ok: true, op: 'vision_infer' })
+    expect(response?.obj).not.toMatchObject({ stage: 'session' })
+  })
+
   it('serves every host-local vision op without a session', async () => {
     for (const op of VISION_OPS) {
       response = null

@@ -10,6 +10,7 @@
  * If the start time cannot be read, acquisition fails closed (busy/timeout)
  * instead of guessing or stealing a live lock.
  */
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { readProcessStartedAt } from '../capabilities/process-supervisor.js'
@@ -19,6 +20,8 @@ export const SHARED_LOCK_FILE = 'install.lock'
 export const DEFAULT_LOCK_TIMEOUT_MS = 5_000
 export const DEFAULT_LOCK_RETRY_MS = 25
 export const DEFAULT_LOCK_MAX_RETRY_MS = 200
+/** A malformed lock must outlive this grace period before it is treated as stale. */
+export const DEFAULT_LOCK_MALFORMED_STALE_MS = 30_000
 
 export interface SharedVisionLockRecord {
   version: 1
@@ -41,6 +44,7 @@ export interface SharedVisionLockOptions {
   timeoutMs?: number
   retryMs?: number
   maxRetryMs?: number
+  malformedStaleMs?: number
 }
 
 export interface SharedVisionLockHandle {
@@ -157,6 +161,44 @@ function reclaimIfUnchanged(lockPath: string, expectedRaw: string): void {
   }
 }
 
+/**
+ * A creator opens the lock with O_EXCL and then writes its record. A killed or
+ * interrupted writer can therefore leave an empty/partial file that can never
+ * become a valid record. Keep fail-closed behavior during the write grace
+ * window, then quarantine such a record without destroying its evidence.
+ */
+function quarantineIfStaleMalformed(
+  lockPath: string,
+  expectedRaw: string,
+  now: number,
+  staleMs: number,
+): boolean {
+  let currentRaw: string
+  let mtimeMs: number
+  try {
+    currentRaw = fs.readFileSync(lockPath, 'utf8')
+    if (currentRaw !== expectedRaw) return false
+    mtimeMs = fs.statSync(lockPath).mtimeMs
+  } catch {
+    return false
+  }
+  if (!Number.isFinite(mtimeMs) || now - mtimeMs < staleMs) return false
+  const quarantinePath =
+    lockPath +
+    '.malformed-' +
+    String(now) +
+    '-' +
+    String(process.pid) +
+    '-' +
+    randomBytes(6).toString('hex')
+  try {
+    fs.renameSync(lockPath, quarantinePath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function resolveSharedLockIdentity(
   lockPath: string,
   ownPid: number,
@@ -231,6 +273,7 @@ export async function acquireSharedVisionLock(
   const timeoutMs = Math.max(0, options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS)
   const retryMs = Math.max(1, options.retryMs ?? DEFAULT_LOCK_RETRY_MS)
   const maxRetryMs = Math.max(retryMs, options.maxRetryMs ?? DEFAULT_LOCK_MAX_RETRY_MS)
+  const malformedStaleMs = Math.max(0, options.malformedStaleMs ?? DEFAULT_LOCK_MALFORMED_STALE_MS)
   const readStarted = options.readProcessStartedAt ?? ((pid: number) => readProcessStartedAt(pid))
   const probeAlive = options.isProcessAlive ?? defaultProcessAlive
   const deadline = nowFn() + timeoutMs
@@ -278,6 +321,9 @@ export async function acquireSharedVisionLock(
     }
     let busyReason: string
     if (!existing || !existingRaw) {
+      if (quarantineIfStaleMalformed(lockPath, existingRaw ?? '', nowFn(), malformedStaleMs)) {
+        continue
+      }
       busyReason = 'lock_malformed'
     } else {
       const alive = probeAlive(existing.pid)

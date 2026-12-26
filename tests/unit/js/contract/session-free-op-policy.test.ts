@@ -8,7 +8,7 @@ import {
   planGateMode,
 } from '../../../../shared/protocol/op-policy.generated.js'
 describe('session-free plan op policy', () => {
-  it('declares exactly the 15 explicit local ops and never includes scene/write ops', () => {
+  it('declares exactly the 16 explicit local ops and never includes scene/write ops', () => {
     expect([...PLAN_SESSION_FREE_OPS].sort()).toEqual(
       [
         'catalog',
@@ -26,9 +26,10 @@ describe('session-free plan op policy', () => {
         'vision_pass',
         'vision_selftest',
         'vision_help',
+        'vision_infer',
       ].sort(),
     )
-    expect(PLAN_SESSION_FREE_OPS).toHaveLength(15)
+    expect(PLAN_SESSION_FREE_OPS).toHaveLength(16)
     for (const op of PLAN_SESSION_FREE_OPS)
       expect(PLAN_SESSION_READ_OPS as readonly string[]).not.toContain(op)
     expect(PLAN_SESSION_FREE_OPS as readonly string[]).toContain('ext_mesh_check')

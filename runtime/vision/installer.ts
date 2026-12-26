@@ -53,6 +53,14 @@ export type InstallStatus =
 
 export type InstallSource = 'managed' | 'custom' | null
 
+/** Where managed mode obtained the base interpreter recorded in notices. */
+export type ManagedPythonOrigin = 'detected' | 'python-build-standalone'
+
+export interface ManagedPythonRuntime {
+  pythonVersion: string
+  pythonOrigin: ManagedPythonOrigin
+}
+
 export type InstallError = VisionErrorPayload
 
 export interface InstallLicense {
@@ -79,6 +87,7 @@ export interface VisionInstallState {
   source: InstallSource
   python: string | null
   pythonVersion: string | null
+  pythonOrigin: ManagedPythonOrigin | null
   venv: string | null
   backend: string
   cv2: string | null
@@ -310,7 +319,9 @@ export function buildRequirementsText(
       }
       hashes.push('--hash=sha256:' + digest)
     }
-    lines.push(pkg.requirement + ' \n  ' + hashes.join(' \n  '))
+    // pip accepts multiple --hash options on the requirement line; a bare
+    // indented continuation is parsed as an orphan option and ignored.
+    lines.push(pkg.requirement + ' ' + hashes.join(' '))
   }
   return {
     requirements: lines.join('\n') + '\n',
@@ -372,6 +383,7 @@ export const PBS_PINS: Record<string, { url: string; sha256: string; bytes: numb
 
 const VERIFY_SCRIPT = [
   'import json',
+  'import sys',
   'import cv2',
   'import numpy as np',
   'image = np.zeros((8, 8), dtype="uint8")',
@@ -380,7 +392,7 @@ const VERIFY_SCRIPT = [
   'contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)',
   'if len(contours) != 1:',
   '    raise SystemExit("contour check failed: " + str(len(contours)))',
-  'out = {"cv2": getattr(cv2, "__version__", None), "numpy": getattr(np, "__version__", None), "onnxruntime": None}',
+  'out = {"python": ".".join(str(part) for part in sys.version_info[:3]), "cv2": getattr(cv2, "__version__", None), "numpy": getattr(np, "__version__", None), "onnxruntime": None}',
   'try:',
   '    import onnxruntime',
   '    out["onnxruntime"] = getattr(onnxruntime, "__version__", None)',
@@ -396,6 +408,7 @@ function defaultState(sharedRoot: string): VisionInstallState {
     source: null,
     python: null,
     pythonVersion: null,
+    pythonOrigin: null,
     venv: null,
     backend: 'opencv',
     cv2: null,
@@ -458,7 +471,15 @@ function defaultDownload(url: string, dest: string): Promise<{ bytes: number }> 
 }
 
 /** THIRD_PARTY_NOTICES.md is written once per successful managed install. */
-export function noticesText(): string {
+export function noticesText(python: ManagedPythonRuntime): string {
+  const interpreter =
+    python.pythonOrigin === 'python-build-standalone'
+      ? '| Python | ' +
+        python.pythonVersion +
+        ' (python-build-standalone) | PSF-2.0 | https://github.com/astral-sh/python-build-standalone |'
+      : '| Python | ' +
+        python.pythonVersion +
+        ' (detected interpreter in host environment) | PSF-2.0 | supplied by host environment; not installed or downloaded by plugin |'
   return [
     '# Third-party notices',
     '',
@@ -466,9 +487,7 @@ export function noticesText(): string {
     '',
     '| Package | Version | License | Source |',
     '| --- | --- | --- | --- |',
-    '| Python | ' +
-      PBS_PYTHON_VERSION +
-      ' (python-build-standalone) | PSF-2.0 | https://github.com/astral-sh/python-build-standalone |',
+    interpreter,
     '| opencv-python-headless | 5.0.0.93 | Apache-2.0 | https://pypi.org/project/opencv-python-headless/5.0.0.93/ |',
     '| numpy | 2.4.6 | BSD-3-Clause | https://pypi.org/project/numpy/2.4.6/ |',
     '',
@@ -635,13 +654,20 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 async function probeVenvModules(
   ctx: VisionInstallerContext,
   python: string,
-): Promise<{ cv2: string; numpy: string; onnxruntime: string | null } | null> {
+): Promise<{ python: string; cv2: string; numpy: string; onnxruntime: string | null } | null> {
   const result = await runCommand(ctx, python, ['-c', VERIFY_SCRIPT], ctx.timeouts.probeMs)
   if (result.code !== 0) return null
   try {
     const raw = JSON.parse(result.stdout.trim()) as Record<string, unknown>
-    if (typeof raw.cv2 !== 'string' || typeof raw.numpy !== 'string') return null
+    if (
+      typeof raw.python !== 'string' ||
+      !raw.python ||
+      typeof raw.cv2 !== 'string' ||
+      typeof raw.numpy !== 'string'
+    )
+      return null
     return {
+      python: raw.python,
       cv2: raw.cv2,
       numpy: raw.numpy,
       onnxruntime: typeof raw.onnxruntime === 'string' ? raw.onnxruntime : null,
@@ -653,11 +679,14 @@ async function probeVenvModules(
 
 function finishReady(
   ctx: VisionInstallerContext,
-  patch: Partial<VisionInstallState>,
+  patch: Partial<VisionInstallState> & ManagedPythonRuntime,
 ): VisionInstallStatus {
   try {
     fs.mkdirSync(path.dirname(noticesPath(ctx.sharedRoot)), { recursive: true })
-    writeFileAtomic(noticesPath(ctx.sharedRoot), noticesText())
+    writeFileAtomic(
+      noticesPath(ctx.sharedRoot),
+      noticesText({ pythonVersion: patch.pythonVersion, pythonOrigin: patch.pythonOrigin }),
+    )
   } catch {
     /* notices are best effort; state still reports the path */
   }
@@ -680,7 +709,7 @@ function finishReady(
       },
       {
         name: 'Python',
-        version: PBS_PYTHON_VERSION,
+        version: patch.pythonVersion,
         license: 'PSF-2.0',
         path: noticesPath(ctx.sharedRoot),
       },
@@ -691,7 +720,7 @@ function finishReady(
 
 async function downloadManagedPython(
   ctx: VisionInstallerContext,
-): Promise<{ interpreter: string; minor: number }> {
+): Promise<{ interpreter: string; minor: number } & ManagedPythonRuntime> {
   const key = platformKey(ctx.platform, ctx.arch)
   const pin = key ? PBS_PINS[key] : undefined
   if (!pin) {
@@ -786,7 +815,32 @@ async function downloadManagedPython(
       details: { reason: 'verify_failed', interpreter },
     })
   }
-  return { interpreter, minor: 13 }
+  return {
+    interpreter,
+    minor: 13,
+    pythonVersion: probe.versionText,
+    pythonOrigin: 'python-build-standalone',
+  }
+}
+
+/** Prefer the persisted origin; legacy state without it is classified from pyvenv.cfg. */
+function inferManagedPythonOrigin(ctx: VisionInstallerContext): ManagedPythonOrigin {
+  const saved = ctx.current.pythonOrigin
+  if (saved === 'detected' || saved === 'python-build-standalone') return saved
+  try {
+    const config = fs.readFileSync(path.join(managedVenvPath(ctx.sharedRoot), 'pyvenv.cfg'), 'utf8')
+    const home = /^\s*home\s*=\s*(.+?)\s*$/m.exec(config)?.[1]
+    if (home) {
+      const root = path.resolve(path.join(ctx.sharedRoot, 'vision', 'python'))
+      const relative = path.relative(root, path.resolve(home.trim()))
+      if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) {
+        return 'python-build-standalone'
+      }
+    }
+  } catch {
+    /* Older state or tests without pyvenv.cfg: a managed base was detected, not downloaded. */
+  }
+  return 'detected'
 }
 
 /** 断点恢复：已有托管 venv 且 cv2/numpy 可用时只做验证，不重复 pip。 */
@@ -804,7 +858,8 @@ async function resumeManagedVenv(
     status: 'ready',
     venv,
     python,
-    pythonVersion: null,
+    pythonVersion: modules.python,
+    pythonOrigin: inferManagedPythonOrigin(ctx),
     cv2: modules.cv2,
     numpy: modules.numpy,
     onnxruntime: modules.onnxruntime,
@@ -815,7 +870,7 @@ async function resumeManagedVenv(
 
 async function resolveManagedBase(
   ctx: VisionInstallerContext,
-): Promise<{ interpreter: string; minor: number }> {
+): Promise<{ interpreter: string; minor: number } & ManagedPythonRuntime> {
   save(ctx, { status: 'resolving_python', source: 'managed', error: null })
   try {
     const detected = await discoverPython({
@@ -826,12 +881,17 @@ async function resolveManagedBase(
       timeoutMs: ctx.timeoutMs,
     })
     save(ctx, { backend: ctx.values().backend })
-    return { interpreter: detected.interpreter, minor: detected.version.minor }
+    return {
+      interpreter: detected.interpreter,
+      minor: detected.version.minor,
+      pythonVersion: detected.versionText,
+      pythonOrigin: 'detected',
+    }
   } catch (error) {
     const missing = error instanceof VisionError ? error : VisionError.from(error)
     if (missing.code !== 'python_missing') throw error
     const downloaded = await downloadManagedPython(ctx)
-    return { interpreter: downloaded.interpreter, minor: downloaded.minor }
+    return downloaded
   }
 }
 
@@ -982,6 +1042,7 @@ async function finalizeManagedInstall(
   tmp: string,
   attempts: number,
   selection: LockSelection,
+  base: ManagedPythonRuntime,
 ): Promise<VisionInstallStatus> {
   swapInVenv(venv, tmp)
   const finalPython = venvPythonPath(venv, ctx.platform)
@@ -1016,7 +1077,8 @@ async function finalizeManagedInstall(
     status: 'ready',
     venv,
     python: finalPython,
-    pythonVersion: null,
+    pythonVersion: modules.python,
+    pythonOrigin: base.pythonOrigin,
     cv2: modules.cv2,
     numpy: modules.numpy,
     onnxruntime: modules.onnxruntime,
@@ -1088,7 +1150,7 @@ async function managedInstall(ctx: VisionInstallerContext): Promise<VisionInstal
       })
     }
 
-    return await finalizeManagedInstall(ctx, venv, tmp, attempts, selection)
+    return await finalizeManagedInstall(ctx, venv, tmp, attempts, selection, base)
   } finally {
     // 成功时 tmp 已被 rename 成 venv；失败时清掉残留 venv.tmp-<pid>。
     try {

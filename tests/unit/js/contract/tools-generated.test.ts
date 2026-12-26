@@ -55,23 +55,23 @@ describe('generated tool surface', () => {
       expect(params.action?.enum, name).toEqual([...TOOL_ACTION_SETS[name]])
     }
   })
-  it('projects runtime public names, meta ops and subactions into the 254-value enum', () => {
+  it('projects runtime public names, meta ops and subactions into the 255-value enum', () => {
     const runtimeNames = PLAN_CATALOG.flatMap((family) =>
       family.ops.map((op) => family.prefix + op),
     )
     expect(PLAN_CATALOG).toHaveLength(36)
-    expect(runtimeNames).toHaveLength(239)
-    expect(new Set(runtimeNames).size).toBe(238)
+    expect(runtimeNames).toHaveLength(240)
+    expect(new Set(runtimeNames).size).toBe(239)
     const opTool = sourceTools().tools.find((tool) => tool.name === 'blender_op')!
     const subactions = Object.values(opTool.opSubactions ?? {}).flat()
     const expected = [
       ...new Set([...runtimeNames, 'catalog', 'catalog_help', 'help_all', ...subactions]),
     ]
-    expect(expected).toHaveLength(254)
+    expect(expected).toHaveLength(255)
     const param = TOOL_PARAM_SCHEMAS.blender_op as { op?: { enum?: readonly string[] } }
     const enumOps = [...(param.op?.enum ?? [])]
     expect(new Set(enumOps)).toEqual(new Set(expected))
-    expect(enumOps).toHaveLength(254)
+    expect(enumOps).toHaveLength(255)
     expect([...TOOL_OP_PLAN_OPS].sort()).toEqual(
       [...new Set([...runtimeNames, 'catalog', 'catalog_help', 'help_all'])].sort(),
     )

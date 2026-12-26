@@ -33,4 +33,9 @@ describe('vision protocol projection', () => {
     expect([...ALL_OPS]).toEqual([...source.builtinOps, ...source.visionOps])
     expect([...VISION_ERROR_CODES]).toEqual(source.errorCodes)
   })
+
+  it('declares vision_infer in the single vision protocol source', () => {
+    expect(source.visionOps).toContain('infer')
+    expect([...VISION_OPS]).toContain('infer')
+  })
 })

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from protocol import VisionError
+import model_manifest
 
 MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 SUPPORTED_POSTPROCESSING = frozenset({"yolov5"})
@@ -76,11 +77,13 @@ class ModelCatalog:
     models_dir: str
     models_yml: str
     entries: dict[str, ModelEntry] = field(default_factory=dict)
+    manifests: dict[str, model_manifest.ModelDescriptor] = field(default_factory=dict)
     issues: dict[str, ModelIssue] = field(default_factory=dict)
     onnx_files: tuple[str, ...] = ()
+    manifest_candidates: tuple[str, ...] = ()
 
     def ids(self) -> list[str]:
-        return sorted(self.entries)
+        return sorted(set(self.entries) | set(self.manifests))
 
     def has_onnx(self, model_id: str) -> bool:
         for path in self.onnx_files:
@@ -88,7 +91,14 @@ class ModelCatalog:
                 return True
         return False
 
-    def get(self, model_id: str) -> ModelEntry:
+    def get_descriptor(self, model_id: str) -> model_manifest.ModelDescriptor:
+        """Return the normalized descriptor for a manifest or legacy model."""
+        model = self.get(model_id)
+        if isinstance(model, model_manifest.ModelDescriptor):
+            return model
+        return _legacy_descriptor(model, self.models_dir)
+
+    def get(self, model_id: str) -> ModelEntry | model_manifest.ModelDescriptor:
         """Resolve a requested model id or raise the documented error code."""
         if not validate_model_id(model_id):
             raise VisionError(
@@ -102,6 +112,9 @@ class ModelCatalog:
         entry = self.entries.get(model_id)
         if entry is not None:
             return entry
+        descriptor = self.manifests.get(model_id)
+        if descriptor is not None:
+            return descriptor
         issue = self.issues.get(model_id)
         if issue is not None:
             raise VisionError(
@@ -136,20 +149,31 @@ def validate_model_id(model_id: object) -> bool:
 
 
 def load_catalog(models_dir: str, *, storage_factory: StorageFactory | None = None) -> ModelCatalog:
-    """Read and validate models.yml under models_dir.
+    """Read and validate models.yml and model.json manifests under models_dir.
 
-    File-level problems (missing file, duplicate keys, unparsable YAML) raise
+    File-level problems (missing models.yml with no manifests, duplicate keys,
+    unparsable YAML, global manifest limits/duplicates) raise
     vision_model_unconfigured. Entry-level problems are recorded in
     ModelCatalog.issues and raised only when that model is requested.
     """
     root_dir = os.path.abspath(models_dir)
     yml_path = os.path.join(root_dir, MODELS_YML)
     onnx_files = _scan_onnx(root_dir)
+    manifest_catalog = model_manifest.load_catalog_manifests(root_dir)
     if not os.path.isfile(yml_path):
+        if manifest_catalog.candidates:
+            catalog = ModelCatalog(
+                models_dir=root_dir,
+                models_yml=yml_path,
+                onnx_files=onnx_files,
+                manifest_candidates=manifest_catalog.candidates,
+            )
+            _merge_manifests(catalog, manifest_catalog)
+            return catalog
         raise VisionError(
             "vision_model_unconfigured",
             "config",
-            "vision/models/models.yml does not exist",
+            "vision/models/models.yml does not exist and no model.json manifest was found",
             fix=_example_fix("yolov5n"),
             retryable=False,
             details={"modelsDir": root_dir, "modelsYml": yml_path, "onnxCount": len(onnx_files)},
@@ -193,11 +217,14 @@ def load_catalog(models_dir: str, *, storage_factory: StorageFactory | None = No
             details={"modelsYml": yml_path},
         )
     try:
-        return _parse_root(node, root_dir, yml_path, onnx_files)
+        catalog = _parse_root(node, root_dir, yml_path, onnx_files)
     except VisionError:
         raise
     except BaseException as exc:
         raise _storage_error(yml_path, exc) from exc
+    catalog.manifest_candidates = manifest_catalog.candidates
+    _merge_manifests(catalog, manifest_catalog)
+    return catalog
 
 
 def _storage_error(yml_path: str, exc: BaseException) -> VisionError:
@@ -269,6 +296,92 @@ def _open_storage(yml_path: str, storage_factory: StorageFactory | None) -> Any:
             details={"modelsYml": yml_path},
         )
     return storage
+
+
+def _merge_manifests(catalog: ModelCatalog, manifest_catalog: model_manifest.ManifestCatalog) -> None:
+    for key, issue in manifest_catalog.issues.items():
+        catalog.issues[key] = ModelIssue(
+            id=issue.model_id or key,
+            code=issue.code,
+            message=issue.message,
+            fix=issue.fix,
+            details=dict(issue.details),
+        )
+    for model_id, descriptor in manifest_catalog.manifests.items():
+        if model_id in catalog.entries:
+            catalog.entries.pop(model_id, None)
+            catalog.issues[model_id] = ModelIssue(
+                id=model_id,
+                code="vision_model_unconfigured",
+                message="duplicate model id across legacy models.yml and model.json: " + model_id,
+                fix="Give the manifest and models.yml entries distinct ids.",
+                details={
+                    "model": model_id,
+                    "field": "id",
+                    "manifest": descriptor.manifest_path,
+                    "modelsYml": catalog.models_yml,
+                },
+            )
+            continue
+        catalog.manifests[model_id] = descriptor
+
+
+def _legacy_descriptor(entry: ModelEntry, models_dir: str) -> model_manifest.ModelDescriptor:
+    labels_asset = {"labels": entry.labels_path} if entry.labels_path else {}
+    params: dict[str, Any] = {"scale": entry.scale}
+    if entry.background_label_id is not None:
+        params["background_label_id"] = entry.background_label_id
+    return model_manifest.ModelDescriptor(
+        schema_version=model_manifest.SCHEMA_VERSION,
+        id=entry.id,
+        version="legacy",
+        format="onnx",
+        task="object_detection",
+        adapter_id="detect.yolov5_raw",
+        adapter_version=1,
+        manifest_path=None,
+        directory=os.path.dirname(entry.path),
+        files={"model": entry.path},
+        assets=labels_asset,
+        inputs=(
+            model_manifest.TensorContract(
+                name="input",
+                dtype="float32",
+                layout="NCHW",
+                shape=(
+                    model_manifest.ShapeDim(1, 1),
+                    model_manifest.ShapeDim(3, 3),
+                    model_manifest.ShapeDim(entry.height, entry.height),
+                    model_manifest.ShapeDim(entry.width, entry.width),
+                ),
+                role="image",
+            ),
+        ),
+        outputs=(
+            model_manifest.TensorContract(
+                name="output",
+                dtype="float32",
+                layout="3D",
+                shape=(
+                    model_manifest.ShapeDim(1, 1),
+                    model_manifest.ShapeDim(1, model_manifest.MAX_SHAPE_DIM),
+                    model_manifest.ShapeDim(1, model_manifest.MAX_SHAPE_DIM),
+                ),
+                role="detections",
+            ),
+        ),
+        preprocess={
+            "resize": {"width": entry.width, "height": entry.height, "mode": "letterbox", "stride": INPUT_DIMENSION_STEP},
+            "color": "rgb" if entry.rgb else "bgr",
+            "mean": list(entry.mean),
+            "scale": entry.scale,
+            "layout": "NCHW",
+            "dtype": "float32",
+        },
+        params=params,
+        requires={"engine": ["opencv.dnn"], "backend": ["opencv"], "target": ["cpu"], "dtype": "float32"},
+        source="legacy",
+    )
 
 
 def _parse_root(root: Any, models_dir: str, yml_path: str, onnx_files: tuple[str, ...]) -> ModelCatalog:

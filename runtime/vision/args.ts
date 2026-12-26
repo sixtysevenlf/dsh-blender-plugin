@@ -25,6 +25,17 @@ export const MAX_LINES = 32
 export const MAX_DETECTIONS = 100
 export const MAX_TRACK_FRAMES = 120
 export const MAX_TRACK_POINTS = 20
+export const MAX_INFER_OPTIONS_KEYS = 32
+export const MAX_INFER_OPTION_STRING = 256
+const INFER_OPTION_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+const DANGEROUS_OPTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+function hasControlChars(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
 
 const GLOB_CHARS = /[*?[\]{}]/
 
@@ -171,6 +182,89 @@ export function checkOptionalId(raw: unknown, label: string): Checked<string | n
     }
   }
   return { ok: true, value }
+}
+
+/**
+ * vision_infer 的有界扁平 options：只允许 ≤32 个合法键，值仅 bool / 有限 number /
+ * 无控制字符且不含 URL/路径的字符串；拒绝 null/array/嵌套对象/脚本。
+ */
+export function checkInferOptions(
+  raw: unknown,
+): Checked<Record<string, string | number | boolean>> {
+  if (!isPlainObject(raw)) {
+    return {
+      ok: false,
+      message: 'options 必须是扁平的键值对象（不允许 null/数组/非对象）',
+      details: { field: 'options' },
+    }
+  }
+  const entries = Object.entries(raw)
+  if (entries.length > MAX_INFER_OPTIONS_KEYS) {
+    return {
+      ok: false,
+      message:
+        'options 最多 ' + String(MAX_INFER_OPTIONS_KEYS) + ' 个键，收到 ' + String(entries.length),
+      details: {
+        field: 'options',
+        reason: 'too_many_keys',
+        count: entries.length,
+        limit: MAX_INFER_OPTIONS_KEYS,
+      },
+    }
+  }
+  const out: Record<string, string | number | boolean> = {}
+  for (const [key, value] of entries) {
+    if (!INFER_OPTION_KEY.test(key) || DANGEROUS_OPTION_KEYS.has(key)) {
+      return {
+        ok: false,
+        message: 'options 的键不合法：' + key,
+        details: { field: 'options.' + key, reason: 'invalid_key', key },
+      }
+    }
+    if (typeof value === 'boolean') {
+      out[key] = value
+      continue
+    }
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+        return {
+          ok: false,
+          message: 'options.' + key + ' 必须是有限且有界的数字',
+          details: { field: 'options.' + key, reason: 'invalid_number' },
+        }
+      }
+      out[key] = value
+      continue
+    }
+    if (typeof value === 'string') {
+      if (
+        value.length > MAX_INFER_OPTION_STRING ||
+        hasControlChars(value) ||
+        value.includes('://') ||
+        value.includes('/') ||
+        value.includes('\\')
+      ) {
+        return {
+          ok: false,
+          message:
+            'options.' +
+            key +
+            ' 必须是不含控制字符/URL/路径且不超过 ' +
+            String(MAX_INFER_OPTION_STRING) +
+            ' 字符的字符串',
+          details: { field: 'options.' + key, reason: 'invalid_string' },
+        }
+      }
+      out[key] = value
+      continue
+    }
+    return {
+      ok: false,
+      message: 'options.' + key + ' 只能是 bool / 有限 number / 有界 string',
+      details: { field: 'options.' + key, reason: 'invalid_value' },
+    }
+  }
+  return { ok: true, value: out }
 }
 
 /** 1–120 个已存在帧文件；manifest 路径与图片同等处理（worker 决定语义）。 */

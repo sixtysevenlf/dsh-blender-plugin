@@ -37,6 +37,34 @@ export function DnnStatusDetails(props: DnnStatusDetailsProps): Element | null {
     parts.push(
       '模型目录 ' + String(models.modelsDir) + '（onnx ' + Number(models.onnxCount || 0) + '）',
     )
+  const runtimeRaw = Object.keys(asRecord(asRecord(status.dnn).runtime)).length
+    ? asRecord(asRecord(status.dnn).runtime)
+    : asRecord(status.runtime)
+  if (Object.keys(runtimeRaw).length > 0) {
+    if (runtimeRaw.source) parts.push('执行来源 ' + String(runtimeRaw.source))
+    if (runtimeRaw.backend || runtimeRaw.engine)
+      parts.push(
+        '执行路径 ' +
+          String(runtimeRaw.backend || '?') +
+          '/' +
+          String(runtimeRaw.engine || '?') +
+          (runtimeRaw.target ? ' · target ' + String(runtimeRaw.target) : ''),
+      )
+    if ('provider' in runtimeRaw)
+      parts.push(
+        'provider ' + (runtimeRaw.provider === null ? 'null' : String(runtimeRaw.provider)),
+      )
+    const runtimeDevice = asRecord(runtimeRaw.device)
+    if (Object.keys(runtimeDevice).length > 0)
+      parts.push(
+        'device.used ' +
+          (runtimeDevice.used === null || runtimeDevice.used === undefined
+            ? '未执行'
+            : String(runtimeDevice.used)),
+      )
+    if (runtimeRaw.verified === true) parts.push('验证 已验证')
+    else parts.push('验证 未验证（' + String(runtimeRaw.evidenceStage || 'configured') + '）')
+  }
   if (!parts.length) return null
   return react.createElement(
     'div',
