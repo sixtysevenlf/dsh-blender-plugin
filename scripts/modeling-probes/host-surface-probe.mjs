@@ -486,6 +486,11 @@ async function prepareNative() {
   put(path.join(run, 'bind.mjs'), bindingSource + '\n')
   await (await import(pathToFileURL(path.join(run, 'bind.mjs')).href)).checkProjection()
   put(path.join(run, 'isolated.yml'), overlay)
+  const actual = fs.readFileSync(path.join(run, 'isolated.yml'), 'utf8')
+  if (!actual.includes('preset-blender-all') || actual.includes('preset-modeling-probe'))
+    throw new Error('trial must load the production preset layer')
+  assert(actual.includes(pathToFileURL(path.join(folder, 'lib/index.js')).href))
+  assert(actual.includes(pathToFileURL(path.join(run, 'bind.mjs')).href))
   put(path.join(run, 'issued.json'), {
     route,
     port,
