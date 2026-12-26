@@ -144,3 +144,16 @@ it.each([
   const [report] = await lint.lintText(source, { filePath: 'src/plugin.ts' })
   expect(report.messages.map((m) => m.ruleId)).toContain('no-restricted-syntax')
 })
+
+it('publishes per-target exact candidate versions only for implemented guidance slices', () => {
+  for (const row of modelingMatrix.slices) {
+    for (const target of ['web', 'desktop'] as const) {
+      const versions = row.versions[target]
+      expect(versions).toEqual(
+        row.id.startsWith('2.') ? ['0.4.0-alpha.1', '0.4.0-alpha.2'] : ['0.4.0-alpha.1'],
+      )
+      expect(Object.isFrozen(versions)).toBe(true)
+      expect(Object.isFrozen(row.versions)).toBe(true)
+    }
+  }
+})
