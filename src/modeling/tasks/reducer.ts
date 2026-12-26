@@ -5,6 +5,7 @@ import type {
   DerivedEvidence,
   DerivedLedger,
   DerivedTask,
+  EvidenceIssue,
   EvidenceRecord,
   StaleReason,
   TaskEvent,
@@ -46,7 +47,10 @@ interface LedgerState {
 const REASON_ORDER: readonly StaleReason[] = [
   'acceptance-version',
   'resource-revision',
+  'resource-unavailable',
+  'rule-version',
   'evidence-missing',
+  'coverage-incomplete',
   'reopened',
   'blocked',
   'needs-recovery',
@@ -76,9 +80,12 @@ function cloneEvidence(record: EvidenceRecord): EvidenceRecord {
     resources: record.resources.map((stamp) => ({
       resourceId: stamp.resourceId,
       revision: stamp.revision,
+      ...(stamp.kind === undefined ? {} : { kind: stamp.kind }),
+      ...(stamp.generation === undefined ? {} : { generation: stamp.generation }),
     })),
     ruleVersion: record.ruleVersion,
     acceptanceVersion: record.acceptanceVersion,
+    ...(record.coverage === undefined ? {} : { coverage: record.coverage }),
   }
 }
 
@@ -186,26 +193,39 @@ function applyEvent(state: LedgerState, event: TaskEvent): void {
   applyTaskEvent(task, event)
 }
 
-/** 证据新鲜度：验收版本与提交上下文一致、晚于最近重开，且资源修订与账本当前修订一致。 */
+/** 证据新鲜度：验收版本与提交上下文一致、晚于最近重开，且资源与覆盖有效。 */
 function deriveEvidence(
   entry: EvidenceEntry,
   acceptanceVersion: number,
   resources: Map<string, number>,
   reopenedSeq: number | null,
+  checks: ReadonlyMap<number, readonly EvidenceIssue[]> | undefined,
 ): DerivedEvidence {
-  const staleReasons: StaleReason[] = []
+  const reasons = new Set<StaleReason>()
   const versionStale =
     entry.record.acceptanceVersion !== acceptanceVersion ||
     entry.acceptanceVersion !== acceptanceVersion
-  if (versionStale) staleReasons.push('acceptance-version')
-  const resourceStale = entry.record.resources.some((stamp) => {
-    const current = resources.get(stamp.resourceId)
-    return current !== undefined && current !== stamp.revision
-  })
-  if (resourceStale) staleReasons.push('resource-revision')
-  if (!versionStale && reopenedSeq !== null && entry.seq <= reopenedSeq) {
-    staleReasons.push('reopened')
+  if (versionStale) reasons.add('acceptance-version')
+  if (entry.record.coverage === 'partial' || entry.record.coverage === 'unavailable') {
+    reasons.add('coverage-incomplete')
   }
+  if (checks) {
+    const issues = checks.get(entry.seq)
+    if (issues === undefined) reasons.add('resource-unavailable')
+    else {
+      for (const issue of issues) reasons.add(issue)
+    }
+  } else {
+    const resourceStale = entry.record.resources.some((stamp) => {
+      const current = resources.get(stamp.resourceId)
+      return current !== undefined && current !== stamp.revision
+    })
+    if (resourceStale) reasons.add('resource-revision')
+  }
+  if (!versionStale && reopenedSeq !== null && entry.seq <= reopenedSeq) {
+    reasons.add('reopened')
+  }
+  const staleReasons = REASON_ORDER.filter((reason) => reasons.has(reason))
   return { ...cloneEvidence(entry.record), fresh: staleReasons.length === 0, staleReasons }
 }
 
@@ -244,6 +264,7 @@ interface DeriveContext {
   tasks: Map<string, TaskState>
   children: Map<string, TaskState[]>
   resources: Map<string, number>
+  checks: ReadonlyMap<number, readonly EvidenceIssue[]> | undefined
   memo: Map<string, DerivedTask>
   visiting: Set<string>
 }
@@ -263,7 +284,7 @@ function deriveTask(ctx: DeriveContext, id: string): DerivedTask {
     .filter((entry) => entry.state.required && !entry.task.done)
     .map((entry) => entry.state.id)
   const evidence = state.evidence.map((entry) =>
-    deriveEvidence(entry, state.acceptance.version, ctx.resources, state.reopenedSeq),
+    deriveEvidence(entry, state.acceptance.version, ctx.resources, state.reopenedSeq, ctx.checks),
   )
   const staleReasons = computeStaleReasons(state, evidence, unmetChildren.length > 0)
   const done = state.completion !== null && staleReasons.length === 0
@@ -307,7 +328,11 @@ function compareTasks(a: TaskState, b: TaskState): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-function finalize(state: LedgerState, events: readonly TaskEvent[]): DerivedLedger {
+function finalize(
+  state: LedgerState,
+  events: readonly TaskEvent[],
+  checks: ReadonlyMap<number, readonly EvidenceIssue[]> | undefined,
+): DerivedLedger {
   const children = new Map<string, TaskState[]>()
   const roots: TaskState[] = []
   for (const task of state.tasks.values()) {
@@ -328,6 +353,7 @@ function finalize(state: LedgerState, events: readonly TaskEvent[]): DerivedLedg
     tasks: state.tasks,
     children,
     resources: state.resources,
+    checks,
     memo: new Map(),
     visiting: new Set(),
   }
@@ -346,7 +372,10 @@ function finalize(state: LedgerState, events: readonly TaskEvent[]): DerivedLedg
  * 纯状态派生：按 seq 从 0 起连续递增应用追加事件，不修改入参，也不以当前状态覆盖历史。
  * 重复、跳号、倒退或非法 seq 直接抛错。
  */
-export function deriveLedger(events: readonly TaskEvent[]): DerivedLedger {
+export function deriveLedger(
+  events: readonly TaskEvent[],
+  checks?: ReadonlyMap<number, readonly EvidenceIssue[]>,
+): DerivedLedger {
   const state: LedgerState = { resources: new Map(), tasks: new Map() }
   let expected = 0
   for (const event of events) {
@@ -361,7 +390,7 @@ export function deriveLedger(events: readonly TaskEvent[]): DerivedLedger {
     applyEvent(state, event)
     expected += 1
   }
-  return finalize(state, events)
+  return finalize(state, events, checks)
 }
 
 /**
