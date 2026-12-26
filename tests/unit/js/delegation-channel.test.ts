@@ -1,3 +1,7 @@
+import { EventEmitter } from 'node:events'
+import type { ChildProcess } from 'node:child_process'
+import { EXEC_CTX, delegationHeader } from '../../../src/contracts/exec-context.js'
+import { bindChildChannel, issueDelegation } from '../../../src/host/backend/delegation-channel.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTicketStore, fingerprint } from '../../../src/host/backend/delegation-channel.js'
 import { DelegationChannel } from '../../../runtime/http/delegation-channel.js'
@@ -114,4 +118,51 @@ it('binds the exact caller only, then invalidates all its references on exit or 
   expect(await channel.verify(next, 'opaque2', 'POST', '/lease', '{}')).toBe(true)
   channel.close()
   expect(nativeRelation(next)).toBeUndefined()
+})
+
+it('keeps independent job operations and catalog reads outside the delegation channel', () => {
+  const proof = vi.fn(() => {
+    throw Error('no private channel')
+  })
+  EXEC_CTX.run({ caller: child, proof }, () => {
+    for (const path of ['/job', '/health', '/doctor', '/commands', '/status', '/perf'])
+      expect(delegationHeader('http://127.0.0.1:2345', 'POST', path, '{}')).toEqual({})
+    expect(delegationHeader('http://127.0.0.1:2345', 'POST', '/plan', '{"op":"catalog"}')).toEqual(
+      {},
+    )
+    expect(proof).not.toHaveBeenCalled()
+    expect(() => delegationHeader('http://127.0.0.1:2345', 'POST', '/act', '{}')).toThrow()
+  })
+})
+it('binds the canonical HTTP port to the real Gateway', () => {
+  const proof = vi.fn(() => 'reference')
+  EXEC_CTX.run({ caller: child, proof }, () => {
+    expect(delegationHeader('http://127.0.0.1:80', 'POST', '/lease', '{}')).toHaveProperty(
+      'x-dsh-delegation',
+    )
+  })
+  expect(proof).toHaveBeenCalledWith(80, 'POST', '/lease', '{}')
+})
+it('disconnects and removes lifecycle observers if the supervised IPC cannot send', () => {
+  const unsubscribe = vi.fn(),
+    link = { ...setup().current, onEnd: () => unsubscribe }
+  const proc = Object.assign(new EventEmitter(), {
+    connected: true,
+    disconnect: vi.fn(),
+    send: () => {
+      throw Error('closed')
+    },
+  })
+  bindChildChannel(proc as unknown as ChildProcess, 54321, 'local')
+  const key = issueDelegation(54321, link, child, req.method, req.path, req.body)
+  proc.emit('message', {
+    kind: 'check',
+    id: 'request',
+    key,
+    digest: fingerprint(child, req.method, req.path, req.body),
+  })
+  expect(proc.disconnect).toHaveBeenCalledOnce()
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  expect(proc.listenerCount('message')).toBe(0)
+  expect(() => issueDelegation(54321, link, child, req.method, req.path, req.body)).toThrow()
 })
