@@ -1,10 +1,18 @@
 /**
- * 任务账本的角色与范围门。
+ * 任务账本服务：角色/范围门与可选受信 provider 的证据、递归完成汇总校验。
  * 身份只来自调用者上下文 caller，不接受载荷自报身份；越权尝试在目标节点存在时留下审计事件。
- * 证据登记与新鲜度归 3.4，递归父任务汇总与阻塞恢复约束归 3.5，本服务不做这些检查。
+ * 未传 provider 时只执行版本、证据归属与结构完成门，不代表已核验真实资源或存档。
+ * read 每次重新派生，不缓存过期结果；提交/受理在事务内快照、校验并写入。
  */
 import { randomUUID } from 'node:crypto'
+import {
+  deriveFreshLedger,
+  validateEvidenceSubmission,
+  type RevisionProvider,
+} from './freshness.js'
 import { deriveLedger } from './reducer.js'
+import { collectCompletionBlockers, type TaskBlocker } from './rollup.js'
+import { parseTaskEvent } from './schema.js'
 import type { LedgerStore } from './store.js'
 import type {
   AcceptanceVersion,
@@ -25,6 +33,34 @@ export class LedgerServiceError extends Error {
     this.code = code
   }
 }
+
+/** 证据/完成校验拒绝；携带具体节点原因与 blockers，兼容 LedgerServiceError。 */
+export class LedgerRejectionError extends LedgerServiceError {
+  readonly taskId: string
+  readonly reasons: readonly string[]
+  readonly unmetChildren: readonly string[]
+  readonly blockers: readonly TaskBlocker[]
+
+  constructor(
+    taskId: string,
+    reasons: readonly string[],
+    unmetChildren: readonly string[] = [],
+    blockers: readonly TaskBlocker[] = [],
+  ) {
+    const unique = [...new Set(reasons)]
+    super('evidence-rejected', 'task ' + taskId + ' rejected: ' + (unique.join(', ') || 'rejected'))
+    this.name = 'LedgerRejectionError'
+    this.taskId = taskId
+    this.reasons = unique
+    this.unmetChildren = [...unmetChildren]
+    this.blockers = blockers.map((blocker) => ({
+      taskId: blocker.taskId,
+      reasons: [...blocker.reasons],
+    }))
+  }
+}
+
+const AUDITED_ERRORS = new WeakSet<LedgerServiceError>()
 
 /** 调用者身份上下文；由宿主可信通道构造，不从输入载荷推断。 */
 export interface LedgerCaller {
@@ -126,6 +162,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** 解析并快照事件；畸形事件统一包装为 LedgerServiceError。 */
+function parseServiceEvent(value: unknown): TaskEvent {
+  try {
+    return parseTaskEvent(value)
+  } catch (error) {
+    fail('invalid-input', error instanceof Error ? error.message : String(error))
+  }
+}
+
 /** 载荷不得携带任何身份字段；发现即拒绝且不写事件。 */
 function assertNoIdentityPayload(input: unknown): void {
   if (!isRecord(input)) fail('invalid-input', 'input must be an object')
@@ -212,15 +257,15 @@ function envelope(events: readonly TaskEvent[], caller: LedgerCaller): EventEnve
   }
 }
 
-/** 每次操作重新读取账本并校验载荷身份、调用者形状与 main/sub 绑定。 */
+/** 校验载荷身份、调用者形状与 main/sub 绑定；事务调用可传入已读取的 events。 */
 function prepare(
   store: LedgerStore,
   caller: LedgerCaller,
   input: unknown,
+  events: TaskEvent[] = store.read(),
 ): { events: TaskEvent[]; ledger: DerivedLedger } {
   assertNoIdentityPayload(input)
   assertCaller(caller)
-  const events = store.read()
   const ledger = deriveLedger(events)
   assertBinding(caller, findLedgerMain(events))
   return { events, ledger }
@@ -243,7 +288,32 @@ function rejectWithAudit(
     attempted,
     reason,
   })
-  throw new LedgerServiceError(code, reason)
+  const error = new LedgerServiceError(code, reason)
+  AUDITED_ERRORS.add(error)
+  throw error
+}
+
+/** 仅识别带审计的权限拒绝，供事务带出审计后再抛出。 */
+function isAuditedDenial(error: unknown): error is LedgerServiceError {
+  return (
+    error instanceof LedgerServiceError &&
+    AUDITED_ERRORS.has(error) &&
+    (error.code === 'not-assigned' || error.code === 'forbidden')
+  )
+}
+
+/** 事务内捕获带审计拒绝并作为返回值提交审计，事务结束后再抛出；其他错误原样回滚。 */
+function runAuditedTransaction<T>(store: LedgerStore, run: () => T): T {
+  const outcome = store.transaction((): T | LedgerServiceError => {
+    try {
+      return run()
+    } catch (error) {
+      if (isAuditedDenial(error)) return error
+      throw error
+    }
+  })
+  if (outcome instanceof LedgerServiceError) throw outcome
+  return outcome
 }
 
 /** main 专属操作门：sub 发起时拒绝，目标节点存在则追加审计事件。 */
@@ -386,16 +456,43 @@ function submitEvidence(
   store: LedgerStore,
   caller: LedgerCaller,
   input: SubmitEvidenceInput,
+  provider?: RevisionProvider,
 ): void {
-  const { events, ledger } = prepare(store, caller, input)
-  const task = requireTask(ledger, input.taskId)
-  requireScope(store, events, task, caller, 'submitEvidence')
-  // 提交证据只登记证据，绝不自动追加完成事件。
-  store.append({
-    ...envelope(events, caller),
-    type: 'evidence/submitted',
-    taskId: task.id,
-    evidence: input.evidence,
+  runAuditedTransaction(store, () => {
+    const current = store.read()
+    const { events, ledger } = prepare(store, caller, input, current)
+    const task = requireTask(ledger, input.taskId)
+    requireScope(store, events, task, caller, 'submitEvidence')
+    // 提交证据只登记证据，绝不自动追加完成事件。
+    const event = parseServiceEvent({
+      ...envelope(events, caller),
+      type: 'evidence/submitted',
+      taskId: task.id,
+      evidence: input.evidence,
+    }) as Extract<TaskEvent, { type: 'evidence/submitted' }>
+    if (provider) {
+      const check = validateEvidenceSubmission(current, event, provider)
+      if (!check.ok) {
+        throw new LedgerRejectionError(
+          task.id,
+          check.reasons,
+          [],
+          [{ taskId: task.id, reasons: check.reasons }],
+        )
+      }
+    } else {
+      const currentTask = requireTask(deriveLedger(current), task.id)
+      if (event.evidence.acceptanceVersion !== currentTask.acceptance.version) {
+        throw new LedgerRejectionError(
+          task.id,
+          ['acceptance-version'],
+          [],
+          [{ taskId: task.id, reasons: ['acceptance-version'] }],
+        )
+      }
+    }
+    store.append(event)
+    return event
   })
 }
 
@@ -432,17 +529,32 @@ function recordCompletion(
   store: LedgerStore,
   caller: LedgerCaller,
   input: RecordCompletionInput,
+  provider?: RevisionProvider,
 ): void {
-  const { events, ledger } = prepare(store, caller, input)
-  requireMain(store, events, ledger, caller, input.taskId, 'recordCompletion')
-  const task = requireTask(ledger, input.taskId)
-  // 受理前置条件与新鲜度由 3.4／3.5 负责，这里只登记 main 的完成决定。
-  store.append({
-    ...envelope(events, caller),
-    type: 'task/accepted',
-    taskId: task.id,
-    acceptanceVersion: input.acceptanceVersion,
-    evidenceIds: input.evidenceIds,
+  runAuditedTransaction(store, () => {
+    const current = store.read()
+    const { events, ledger } = prepare(store, caller, input, current)
+    requireMain(store, events, ledger, caller, input.taskId, 'recordCompletion')
+    const task = requireTask(ledger, input.taskId)
+    const event = parseServiceEvent({
+      ...envelope(events, caller),
+      type: 'task/accepted',
+      taskId: task.id,
+      acceptanceVersion: input.acceptanceVersion,
+      evidenceIds: input.evidenceIds,
+    }) as Extract<TaskEvent, { type: 'task/accepted' }>
+    const currentLedger = provider ? deriveFreshLedger(current, provider) : deriveLedger(current)
+    const result = collectCompletionBlockers(
+      currentLedger,
+      task.id,
+      event.acceptanceVersion,
+      event.evidenceIds,
+    )
+    if (!result.ok) {
+      throw new LedgerRejectionError(task.id, result.reasons, result.unmetChildren, result.blockers)
+    }
+    store.append(event)
+    return event
   })
 }
 
@@ -462,17 +574,20 @@ function reopen(store: LedgerStore, caller: LedgerCaller, input: ReopenInput): v
 }
 
 /** 创建绑定到指定存储的账本服务；服务对象只暴露规定的十个方法。 */
-export function createTaskLedgerService(store: LedgerStore): TaskLedgerService {
+export function createTaskLedgerService(
+  store: LedgerStore,
+  provider?: RevisionProvider,
+): TaskLedgerService {
   return {
     createTask: (caller, input) => createTask(store, caller, input),
     reviseAcceptance: (caller, input) => reviseAcceptance(store, caller, input),
     assign: (caller, input) => assign(store, caller, input),
     reportProgress: (caller, input) => reportProgress(store, caller, input),
-    submitEvidence: (caller, input) => submitEvidence(store, caller, input),
+    submitEvidence: (caller, input) => submitEvidence(store, caller, input, provider),
     reportBlocked: (caller, input) => reportBlocked(store, caller, input),
     reportNeedsRecovery: (caller, input) => reportNeedsRecovery(store, caller, input),
-    recordCompletion: (caller, input) => recordCompletion(store, caller, input),
+    recordCompletion: (caller, input) => recordCompletion(store, caller, input, provider),
     reopen: (caller, input) => reopen(store, caller, input),
-    read: () => deriveLedger(store.read()),
+    read: () => (provider ? deriveFreshLedger(store.read(), provider) : deriveLedger(store.read())),
   }
 }
