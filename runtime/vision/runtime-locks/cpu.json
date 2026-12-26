@@ -1,0 +1,474 @@
+{
+  "format": "dsh-vision-runtime-lock/1",
+  "schemaVersion": 1,
+  "target": "cpu",
+  "supportLevel": "verified",
+  "provider": "CPUExecutionProvider",
+  "platforms": ["darwin-arm64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"],
+  "prerequisites": [
+    "Self-contained managed venv: onnxruntime 1.30.0 + opencv-python-headless 5.1.0.95 + locked NumPy official wheels; no GPU/driver required",
+    "Supported Python 3.11-3.13; macOS 15+ arm64 only (no macOS x64 wheel)"
+  ],
+  "includesProprietary": false,
+  "estimatedCompressedBytes": 688186042,
+  "packages": [
+    {
+      "name": "onnxruntime",
+      "version": "1.30.0",
+      "requirement": "onnxruntime==1.30.0",
+      "direct": true,
+      "extras": [],
+      "license": "MIT",
+      "licenseUrl": "https://github.com/microsoft/onnxruntime/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/onnxruntime/1.30.0/",
+      "files": [
+        {
+          "filename": "onnxruntime-1.30.0-cp311-cp311-macosx_14_0_arm64.whl",
+          "sha256": "f36c87ec504f4f328e968ee322e4ba9682abe66280b3425625afcbed5333fed7",
+          "size": 21533037,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/73/b6/e2fa6dfc8c3cd19639d452c3120fb0e02f5176b4e24ecabb24b5362be725/onnxruntime-1.30.0-cp311-cp311-macosx_14_0_arm64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_aarch64.whl",
+          "sha256": "bac3aee7b40acd805659fd81a2acd6096312d5b0f014c97ddfe75fb4c1644627",
+          "size": 21332697,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/4f/1a/4d197d2676a866f6239cd2d06a95b6db40d47dc29d5bec9fb1493a13dd94/onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_x86_64.whl",
+          "sha256": "fd54b314ea385bcecac69ab431f020ba503e3878dad4ebb645fec5a24b041242",
+          "size": 23561046,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/4f/2e/4c96278a99140d0307ccda6fd51e6e9d1ca7c9f6fdd1fa96ff375acfc713/onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp311-cp311-win_amd64.whl",
+          "sha256": "0edd0145a6e3fce8a1276491dc784d615e3c58bcb952c9b4e5c876d5c6a12ad7",
+          "size": 14309136,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/66/68/b8aaade8c1883f569228f4b57201cce922bb7d4af6f977d619520a733430/onnxruntime-1.30.0-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp311-cp311-win_arm64.whl",
+          "sha256": "16506cfa5d218850f2b46e0edce1b952121f2f84f8e0074dafe15f4787f0c8fb",
+          "size": 14167408,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/96/f1/fbda6fb08ac4db6c5c6f7c3e128e4d8fb398b52fe2fc3282c45cadedd18b/onnxruntime-1.30.0-cp311-cp311-win_arm64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp312-cp312-macosx_14_0_arm64.whl",
+          "sha256": "001ed726c9bd5e2bc92faade7d37d889e9606a350b7d5529f0227df2e3bb57fd",
+          "size": 21544867,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/31/6f/48169f2e62b405bff5053cbd1d73fb5ce41ef7ecd13bb3bfcc191e689b8a/onnxruntime-1.30.0-cp312-cp312-macosx_14_0_arm64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+          "sha256": "6c32a000d5139a38ba9349030b0032e3331acb559d596b22738d9d2b343a2b83",
+          "size": 21345202,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/16/bd/cbc5b8f91963689fdd622f463508c01d0aa95d3f944747b1e0b1eb2160b8/onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "fa688e7891a6aa206636fe7372e27ee75fd17713289f6b4fc7b190e0a7de9328",
+          "size": 23585654,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/34/35/e7f862dbacbc99fadd9b14a614e49c99bf0f35fd9927a82f096e3de33531/onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp312-cp312-win_amd64.whl",
+          "sha256": "f3501472571f1b1eee50e017851e7929f5ea37312d2d8c2494a19e8fc58b4a38",
+          "size": 14311470,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/a6/13/0f1699f6de549c9324bc9112a2a85b14c517904cd11b562a654643b755a1/onnxruntime-1.30.0-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp312-cp312-win_arm64.whl",
+          "sha256": "dc4c706f1935ebb62356e6a095b047859badd854482c40560888e95c328ed262",
+          "size": 14175072,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/a2/17/02b13e5f51461f0453b18ab854e2d0bc1b6ec353241b05a2ee6b79e35d87/onnxruntime-1.30.0-cp312-cp312-win_arm64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp313-cp313-macosx_14_0_arm64.whl",
+          "sha256": "05e4fc41711d1f4abd19a9124b5be7a65a506cb2670a7f14b16162ef13c58134",
+          "size": 21544990,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/f0/75/508454c5d01f31641dabc597fe559594c931a520a2673031179319d0afd8/onnxruntime-1.30.0-cp313-cp313-macosx_14_0_arm64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp313-cp313-manylinux_2_28_aarch64.whl",
+          "sha256": "5327cf6aa15a02bad805fac8bd6882a62571e8b72f6f2938a8f37e6bd1966ce9",
+          "size": 21344996,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/89/06/e603c71f43f4fe3fd156a053af79cbed6e27a2c649f0988a67d97fedd39f/onnxruntime-1.30.0-cp313-cp313-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+          "sha256": "86f940afc801ea9681a4da8af84fbe95e1d9ea7d80903952cc1bfad54faad38f",
+          "size": 23585560,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/f1/a1/ede48ab5dc54907a2999362777f541e132639fb06628ded1932058aa8a36/onnxruntime-1.30.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp313-cp313-win_amd64.whl",
+          "sha256": "4b63041bd623a9a9ac5e353948436c6fa7f43edd12d6b4a4ebc340bca959ba93",
+          "size": 14311378,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/3c/dd/c57c529dbc6dd55eca24b12cfbeab1b6a690de72083824eca689085f55b0/onnxruntime-1.30.0-cp313-cp313-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime-1.30.0-cp313-cp313-win_arm64.whl",
+          "sha256": "c389b6887fc95e0fcb80e89b156bc2cb18e662c29df55e9326fe64140e7d7b4f",
+          "size": 14175134,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/11/2f/ef00b45b911e7f2115273a24ed1b43e73c8c6c9ec17f9bfa13f8492581f8/onnxruntime-1.30.0-cp313-cp313-win_arm64.whl"
+        }
+      ]
+    },
+    {
+      "name": "opencv-python-headless",
+      "version": "5.1.0.95",
+      "requirement": "opencv-python-headless==5.1.0.95",
+      "direct": true,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/opencv/opencv/blob/5.x/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/opencv-python-headless/5.1.0.95/",
+      "files": [
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl",
+          "sha256": "512f5c704eeedd0c550cf2daca42e4312f6d30bb047680f1563c661eb9ee7e82",
+          "size": 25824488,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/a7/76/95bb6ecdb317bf839fc653d26055df7355b9290876ffebc0a8a68f0c8740/opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl"
+        },
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_aarch64.whl",
+          "sha256": "11d9753e15b8b3c56e6aa765139f722ca19ff26016d43bc81035f5d122731a81",
+          "size": 40022516,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/26/db/73313673e5c07eb4023c929022e6ef5f7cfd7885f7ea14019b1e1f74540a/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl",
+          "sha256": "7d387d4a64abe0c737440d38b5a90822f9bbcc10c8ce06a35904d6ecf7a2fb30",
+          "size": 63704594,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/c2/be/cdf44e32b580af6c0e8f237665c538e6a5a37872f865e92e08fb854d5fd9/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl",
+          "sha256": "2fd11ce2e88feb28869ad5762a31546ce0062e7c55c130c425ccd3918a19e4fa",
+          "size": 47789463,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/26/d1/a52c8d8e1cecf86725930170dfba1c7c1f59674ac8f131e96583aa41433d/opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl"
+        },
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl",
+          "sha256": "a508c7c30815ccb5990d15427daf1397e33c850d8aab6efc3a5eaff035bebc80",
+          "size": 15631616,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/a5/72/0af4755ec5ea9fd7d478900405193f6e2d895383f26a31875e7fc7d22a12/opencv_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl"
+        }
+      ]
+    },
+    {
+      "name": "flatbuffers",
+      "version": "26.12.11",
+      "requirement": "flatbuffers==26.12.11",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/google/flatbuffers/blob/master/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/flatbuffers/26.12.11/",
+      "files": [
+        {
+          "filename": "flatbuffers-26.12.11-py3-none-any.whl",
+          "sha256": "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3",
+          "size": 30962,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["darwin-arm64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "requirement": "numpy==2.4.6",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://numpy.org/doc/stable/license.html",
+      "proprietary": false,
+      "source": "https://pypi.org/project/numpy/2.4.6/",
+      "files": [
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl",
+          "sha256": "110f8b71aacb688ec69062bb7f6938a0f8acb01b7c1c4beb453c65b6d234584d",
+          "size": 14964111,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/0e/0d/f5957185c0ee2f3e12f78715aa9e3b353fd83633316c8532b38faa37e3f6/numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "0ab0a9c4ffb1a6d95ef519fe4247dba8eb6b18ad93999f76b7f657039acabd47",
+          "size": 15966692,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/33/a8/6fa8c1a345a8c85dbb21932c447bee07c30a2c2a3f31e369c0a84b300147/numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93",
+          "size": 16918164,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/02/03/74fe2a4cb3817d94d86402f2506554130a2f01414e299b5a843e5a8a957f/numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-win_amd64.whl",
+          "sha256": "1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147",
+          "size": 12608406,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-win_arm64.whl",
+          "sha256": "ed9749eef4cbd126da3dc1d6bcb3a57f5eb7ac6a6484146bdbf743f552dfc577",
+          "size": 10479528,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/27/83/140f85a466595a16382996a1bf06b2b54bcd597488921b0c9daaeeda72af/numpy-2.4.6-cp311-cp311-win_arm64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-macosx_11_0_arm64.whl",
+          "sha256": "ebfb099f8dcf083deef3ac1ca4c1503f387cf76296fcb3816b66f5ecb5f54fdb",
+          "size": 14699246,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/ea/12/92c4c131527599e8288d6918e888d88726f84d805d784b771f32408aeaef/numpy-2.4.6-cp312-cp312-macosx_11_0_arm64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "5f9fb9157b4ce2971008323afe46053787b526ef624fea915b261468a8421a0f",
+          "size": 15671012,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/c9/c6/50a46a6205feba2343f1d6d17438107c5dc491ed1c736e6ea68689fd906b/numpy-2.4.6-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "90f9849678c75fe7afa2d348ac842c168b0a4d3d61919687216dfc547976d853",
+          "size": 16645538,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/99/60/14115e6364fa676c5397c2ad3004e527e9aa487abf5d0706ec81bbd08529/numpy-2.4.6-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-win_amd64.whl",
+          "sha256": "d8e8286dd7cea7895157318d1b91cdacac64c479f3cbc8dce548331728484751",
+          "size": 12321687,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ab/ca/feab00bd44aa5fe1ad2c18f08b4d3bb92e26484b0b1d1443897809ed528c/numpy-2.4.6-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-win_arm64.whl",
+          "sha256": "4081eb135ac24158bd51cdfbef16f1c64df7063b1143f24731387137c092bec8",
+          "size": 10221482,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/63/cf/5a6d34850a39d1093558564f77ee8e8e0bee5061151b8f05a55711001ec7/numpy-2.4.6-cp312-cp312-win_arm64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-macosx_11_0_arm64.whl",
+          "sha256": "bf162abab1c1a736333192707cef898e735a5ca00f38f27eeedf44b39d9e85eb",
+          "size": 14693902,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["darwin-arm64"],
+          "url": "https://files.pythonhosted.org/packages/1b/30/a80189bcc7f5e4258b3fbc3968d909d1756f54d023299ecc39ad6fdb9ef8/numpy-2.4.6-cp313-cp313-macosx_11_0_arm64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "72fbe16c6fac95aedf5937fa873445cec2110be35d8a4e9433d7501fd98dae6b",
+          "size": 15669392,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["linux-arm64"],
+          "url": "https://files.pythonhosted.org/packages/bb/c5/7b863a97a91671a0338f4253bd3b5a3d3852f0692dae91711c9f4a10e787/numpy-2.4.6-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "a7830bab239b79cda9c08c2da014761cafb48da6150e1da17ac06283f43b6089",
+          "size": 16633220,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["linux-x64"],
+          "url": "https://files.pythonhosted.org/packages/a5/9d/3584b9984ca4c047aea75214ce1a4c4c73d849bd71b604264b7f5653f8a8/numpy-2.4.6-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-win_amd64.whl",
+          "sha256": "c4fc99836233ea196540b17ab0983aff60ed07941751930f5f4d05bc3b3b7359",
+          "size": 12318598,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/b5/cd/9cc4dc876fb065d5c220aae4d5e14826b2715331bb7618ce1fb07a679d99/numpy-2.4.6-cp313-cp313-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-win_arm64.whl",
+          "sha256": "a7c711e21628b52034bb5ab8d1bce291f752fcc5e92accc615778acee1ff4778",
+          "size": 10222272,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-arm64"],
+          "url": "https://files.pythonhosted.org/packages/39/1e/c0bcba1f8694116485fe28fd1be698c278fcda4141c5b0e53a2aed8b12a8/numpy-2.4.6-cp313-cp313-win_arm64.whl"
+        }
+      ]
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "requirement": "packaging==26.4",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "licenseUrl": "https://github.com/pypa/packaging/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/packaging/26.4/",
+      "files": [
+        {
+          "filename": "packaging-26.4-py3-none-any.whl",
+          "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+          "size": 140049,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["darwin-arm64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "protobuf",
+      "version": "7.37.1",
+      "requirement": "protobuf==7.37.1",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/protobuf/7.37.1/",
+      "files": [
+        {
+          "filename": "protobuf-7.37.1-py3-none-any.whl",
+          "sha256": "4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d",
+          "size": 181457,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["darwin-arm64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl"
+        }
+      ]
+    }
+  ]
+}

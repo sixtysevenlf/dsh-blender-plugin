@@ -6,10 +6,10 @@
 
 This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
-**36 families / 239 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
+**36 families / 240 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 239 ops
+6 tools · 36 families · 240 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
@@ -93,7 +93,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 ## 5. Definition of done
 
 - Typecheck and the tests for the touched layer pass; contract counts stay 6 tools / 36 families /
-  239 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
+  240 ops / 25 addon commands / 29 routes / protocol 13 unless the change declares a new count.
   The addon count is 25 **registered** commands; the transport-only `ping` makes 26 wire commands.
   The single truth is `blender/addon/dsh_blender_bridge/protocol/commands.py` (see architecture §5).
 - Every spec MUST has a task and a verification that can fail; the plan review checks it.

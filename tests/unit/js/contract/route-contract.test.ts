@@ -133,6 +133,6 @@ describe('backend route contract', () => {
       expect(new Set(family.ops).size, family.f).toBe(family.ops.length)
     }
     expect(PLAN_CATALOG).toHaveLength(counts.families)
-    expect(PLAN_CATALOG.reduce((n: any, f: any) => n + f.ops.length, 0)).toBe(239)
+    expect(PLAN_CATALOG.reduce((n: any, f: any) => n + f.ops.length, 0)).toBe(240)
   })
 })

@@ -4,7 +4,7 @@
  * 边界（vision 设计）：
  *   - vision_status / vision_help / vision_pass 是纯 host-local：不需要 worker、不需要
  *     Blender、不会因为调用而启动 worker。
- *   - vision_analyze / vision_compare / vision_track / vision_detect / vision_selftest 由
+ *   - vision_analyze / vision_compare / vision_track / vision_detect / vision_infer / vision_selftest 由
  *     manager 的私有 worker 执行；dispatch 只做参数校验与 DNN 门（feature / 切换中 /
  *     切换失败 / 自定义环境 / backend / device / 模型目录为空），然后委托 manager.request。
  *   - DNN 门顺序（DNN 门顺序与 task 4.4）：
@@ -19,15 +19,17 @@ import path from 'node:path'
 import { type DnnBackend, type DnnDevice } from './runtime-config.js'
 import type { RuntimeConfigStore } from './runtime-config.js'
 import type { DnnConfigValues, SwitchError, WaitingFor } from './runtime-config.js'
-import { VisionError } from './protocol.js'
+import { resolveRuntimeProjection } from './runtime-config.js'
+import { VisionError, validateInferEnvelope } from './protocol.js'
 import type { VisionErrorPayload, VisionFailureReceipt } from './protocol.js'
-import { scanModelFiles, visionPaths } from './models.js'
+import { scanModelFiles, scanVisionCatalog, visionPaths } from './models.js'
 import {
   MAX_CONTOURS,
   MAX_DETECTIONS,
   checkEnum,
   checkFramePaths,
   checkImagePath,
+  checkInferOptions,
   checkIntInRange,
   checkOptionalId,
   checkRoi,
@@ -93,6 +95,7 @@ export interface VisionDnnStatus {
   envLocked: boolean
   experimental: true
   docs: string[]
+  runtime?: Record<string, unknown>
 }
 
 export interface VisionDispatchDeps {
@@ -176,6 +179,8 @@ function defaultFix(code: string): string {
       return '读取 vision_status.worker.lastStartError 与 <home>/logs/vision-worker.log；修好后重试。'
     case 'vision_unavailable':
       return '视觉 worker 未安装/未就绪：先看 vision_status 的 env/install 状态。'
+    case 'vision_runtime_not_ready':
+      return '托管 runtime 目标尚未验证/就绪：先在设置页安装并验证对应目标，或改用自备 vision.venv。'
     default:
       return '按 stage 修正输入或配置后重试；不要让调用方把失败当成功。'
   }
@@ -186,7 +191,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** 由 store 状态推断 dnnStatus（manager 缺席时的后备；测试也用它构造假 manager）。 */
-export function deriveDnnStatus(store: RuntimeConfigStore, docs: string[] = []): VisionDnnStatus {
+export function deriveDnnStatus(
+  store: RuntimeConfigStore,
+  docs: string[] = [],
+  opts: { sharedRoot?: string } = {},
+): VisionDnnStatus {
   const state = store.getState()
   const values: DnnConfigValues = state.active?.values ?? {
     dnn: false,
@@ -215,6 +224,7 @@ export function deriveDnnStatus(store: RuntimeConfigStore, docs: string[] = []):
     envLocked: state.envLocked,
     experimental: true,
     docs,
+    runtime: resolveRuntimeProjection(values, { sharedRoot: opts.sharedRoot }),
   }
 }
 
@@ -270,7 +280,9 @@ function dnnStatus(ctx: VisionDispatchContext): VisionDnnStatus {
       /* manager 状态坏了也不能让 status/help 抛错：退回 store 推断值。 */
     }
   }
-  return deriveDnnStatus(ctx.store, [ctx.docsUrl, docsLocalPathOf(ctx)])
+  return deriveDnnStatus(ctx.store, [ctx.docsUrl, docsLocalPathOf(ctx)], {
+    sharedRoot: sharedRootOf(ctx),
+  })
 }
 
 /** models 目录快照：mtime 未变且未过 TTL 时复用，避免每次 detect/status 都扫目录。 */
@@ -313,10 +325,10 @@ function modelsSnapshot(ctx: VisionDispatchContext): {
   return { dir, names, modelsYml: fs.existsSync(path.join(dir, 'models.yml')) }
 }
 
-function switchFailure(status: VisionDnnStatus): VisionFailure | null {
+function switchFailure(status: VisionDnnStatus, op: VisionOp): VisionFailure | null {
   if (status.phase === 'pending' || status.phase === 'switching') {
     return failure(
-      'vision_analyze',
+      op,
       'dnn_config_switching',
       'config',
       '视觉配置正在切换（phase=' + status.phase + '），新请求暂不启动 worker。',
@@ -332,7 +344,7 @@ function switchFailure(status: VisionDnnStatus): VisionFailure | null {
   }
   if (status.phase === 'failed' && status.lastSwitchError?.code === 'dnn_config_switch_failed') {
     return failure(
-      'vision_analyze',
+      op,
       'dnn_config_switch_failed',
       'config',
       '上一次切换 worker 失败：' + status.lastSwitchError.message,
@@ -351,7 +363,7 @@ function switchFailure(status: VisionDnnStatus): VisionFailure | null {
 }
 
 /** 自定义 venv 的静态校验：目录 + 解释器存在；不 import（那由 worker probe 负责）。 */
-function customEnvFailure(status: VisionDnnStatus): VisionFailure | null {
+function customEnvFailure(status: VisionDnnStatus, op: VisionOp): VisionFailure | null {
   if (status.backend !== 'onnxruntime') return null
   if (!status.venv) return null // backend_unavailable 会处理空 venv
   const venv = path.resolve(status.venv)
@@ -359,26 +371,14 @@ function customEnvFailure(status: VisionDnnStatus): VisionFailure | null {
   try {
     stat = fs.statSync(venv)
   } catch {
-    return failure(
-      'vision_detect',
-      'vision_custom_env_invalid',
-      'config',
-      'vision.venv 不存在：' + venv,
-      {
-        evidence: { venv },
-      },
-    )
+    return failure(op, 'vision_custom_env_invalid', 'config', 'vision.venv 不存在：' + venv, {
+      evidence: { venv },
+    })
   }
   if (!stat.isDirectory()) {
-    return failure(
-      'vision_detect',
-      'vision_custom_env_invalid',
-      'config',
-      'vision.venv 不是目录：' + venv,
-      {
-        evidence: { venv },
-      },
-    )
+    return failure(op, 'vision_custom_env_invalid', 'config', 'vision.venv 不是目录：' + venv, {
+      evidence: { venv },
+    })
   }
   const candidates =
     process.platform === 'win32'
@@ -386,7 +386,7 @@ function customEnvFailure(status: VisionDnnStatus): VisionFailure | null {
       : [path.join(venv, 'bin', 'python3'), path.join(venv, 'bin', 'python')]
   if (!candidates.some((candidate) => fs.existsSync(candidate))) {
     return failure(
-      'vision_detect',
+      op,
       'vision_custom_env_invalid',
       'config',
       'vision.venv 里没有可执行的 python：' + venv,
@@ -398,10 +398,10 @@ function customEnvFailure(status: VisionDnnStatus): VisionFailure | null {
   return null
 }
 
-function backendFailure(status: VisionDnnStatus): VisionFailure | null {
+function backendFailure(status: VisionDnnStatus, op: VisionOp): VisionFailure | null {
   if (status.backend === 'onnxruntime' && !status.venv) {
     return failure(
-      'vision_detect',
+      op,
       'dnn_backend_unavailable',
       'config',
       'backend=onnxruntime 需要 vision.venv 指向自备 venv（含 onnxruntime），当前为空。',
@@ -413,10 +413,10 @@ function backendFailure(status: VisionDnnStatus): VisionFailure | null {
   return null
 }
 
-function deviceFailure(status: VisionDnnStatus): VisionFailure | null {
+function deviceFailure(status: VisionDnnStatus, op: VisionOp): VisionFailure | null {
   if (status.backend === 'opencv' && status.device !== 'cpu') {
     return failure(
-      'vision_detect',
+      op,
       'dnn_device_unavailable',
       'config',
       'opencv 后端只支持 device=cpu；device=' + status.device + ' 不会静默回退。',
@@ -428,48 +428,65 @@ function deviceFailure(status: VisionDnnStatus): VisionFailure | null {
   return null
 }
 
-/** detect 的 host 门（顺序即 task 4.4 的优先级），返回 null 表示可以交给 worker。 */
-function detectGate(ctx: VisionDispatchContext, status: VisionDnnStatus): VisionFailure | null {
+/** DNN 推理的 host 门（顺序即 task 4.4 的优先级），返回 null 表示可以交给 worker。 */
+function dnnGate(
+  ctx: VisionDispatchContext,
+  status: VisionDnnStatus,
+  op: VisionOp,
+): VisionFailure | null {
   if (!status.dnn) {
     return failure(
-      'vision_detect',
+      op,
       'dnn_disabled',
       'config',
-      'features.dnn 关闭，vision_detect 不启动 worker 也不下载模型。',
+      'features.dnn 关闭，' + op + ' 不启动 worker 也不下载模型。',
       {
         retryable: false,
         evidence: { featuresDnn: false, envLocked: status.envLocked },
       },
     )
   }
-  const switching = switchFailure(status)
-  if (switching) return { ...switching, op: 'vision_detect' }
-  const customEnv = customEnvFailure(status)
+  const switching = switchFailure(status, op)
+  if (switching) return switching
+  const customEnv = customEnvFailure(status, op)
   if (customEnv) return customEnv
-  const backend = backendFailure(status)
-  if (backend) return backend
-  const device = deviceFailure(status)
-  if (device) return device
+  if (isRecord(status.runtime) && status.runtime.ready === false) {
+    const reason = String(status.runtime.reason || 'dnn_device_unavailable')
+    const message =
+      reason === 'vision_runtime_not_ready'
+        ? '托管 runtime 目标尚未验证/就绪，' + op + ' 不会回退到默认 CPU/其它目标。'
+        : reason === 'dnn_backend_unavailable'
+          ? 'backend=onnxruntime 需要自备 vision.venv 或已验证的托管 runtime 目标。'
+          : reason === 'dnn_config_invalid'
+            ? 'vision.dnn 配置（backend/device/executionProfile/runtime）非法或互相冲突。'
+            : 'opencv 后端只支持默认 CPU，或需要自备 venv + 显式 opencv executionProfile；' +
+              op +
+              ' 不会静默回退。'
+    return failure(op, reason, 'config', message, {
+      retryable: false,
+      evidence: { ...status.runtime },
+    })
+  }
+  if (!isRecord(status.runtime)) {
+    const backend = backendFailure(status, op)
+    if (backend) return backend
+    const device = deviceFailure(status, op)
+    if (device) return device
+  }
   const models = modelsSnapshot(ctx)
   if (models.names.length === 0) {
-    return failure(
-      'vision_detect',
-      'dnn_no_model',
-      'config',
-      '模型目录里没有任何 .onnx 模型：' + models.dir,
-      {
-        retryable: false,
-        evidence: { modelsDir: models.dir, modelsYml: models.modelsYml },
-      },
-    )
+    return failure(op, 'dnn_no_model', 'config', '模型目录里没有任何 .onnx 模型：' + models.dir, {
+      retryable: false,
+      evidence: { modelsDir: models.dir, modelsYml: models.modelsYml },
+    })
   }
   return null
 }
 
 /** 通用 worker-backed 门：只有切换状态门（analyze/compare/track/selftest 不需要 DNN feature）。 */
 function workerGate(op: VisionOp, status: VisionDnnStatus): VisionFailure | null {
-  const switching = switchFailure(status)
-  return switching ? { ...switching, op } : null
+  const switching = switchFailure(status, op)
+  return switching
 }
 
 function invalidInput(
@@ -558,6 +575,7 @@ async function handleStatus(ctx: VisionDispatchContext, payload: unknown): Promi
   void payload
   const status = dnnStatus(ctx)
   const models = modelsSnapshot(ctx)
+  const catalog = scanVisionCatalog(homeDirOf(ctx), sharedRootOf(ctx))
   let worker: Json = {
     state: 'stopped',
     pid: null,
@@ -610,11 +628,17 @@ async function handleStatus(ctx: VisionDispatchContext, payload: unknown): Promi
       backend: status.backend,
       device: {
         requested: status.device,
-        // opencv 只有 CPU；onnxruntime 的实际 provider 只能由 worker probe 给出。
-        used: status.backend === 'opencv' ? 'cpu' : null,
-        provider: null,
-        availableProviders: null,
+        // 未执行时不虚报 provider；opencv/custom profile 的 used 来自配置投影。
+        used:
+          isRecord(status.runtime) && isRecord(status.runtime.device)
+            ? (status.runtime.device.used as string | null)
+            : status.backend === 'opencv'
+              ? 'cpu'
+              : null,
+        provider: isRecord(status.runtime) ? (status.runtime.provider ?? null) : null,
+        availableProviders: isRecord(status.runtime) ? status.runtime.availableProviders : null,
       },
+      runtime: isRecord(status.runtime) ? status.runtime : null,
       reason:
         status.backend === 'opencv'
           ? '默认路径：OpenCV DNN CPU，不 import onnxruntime。'
@@ -630,6 +654,11 @@ async function handleStatus(ctx: VisionDispatchContext, payload: unknown): Promi
         configured: status.model || null,
         available: models.names,
         availableCount: models.names.length,
+        catalog: {
+          manifestCandidates: catalog.manifestCandidates,
+          entries: catalog.entries,
+          diagnostics: catalog.diagnostics,
+        },
       },
       downloadStatus: null,
       config: {
@@ -721,7 +750,7 @@ async function handleDetect(ctx: VisionDispatchContext, payload: Json): Promise<
   const op: VisionOp = 'vision_detect'
   const status = dnnStatus(ctx)
   // 1) DNN feature / 切换 / 环境 / backend / device / 模型目录：host 门先全部走完。
-  const gate = detectGate(ctx, status)
+  const gate = dnnGate(ctx, status, op)
   if (gate) return gate
   const pathChecked = checkImagePath(payload.path, ctx.cwdFn())
   if (!pathChecked.ok) return imageFailure(op, pathChecked)
@@ -807,6 +836,81 @@ async function handlePass(ctx: VisionDispatchContext, payload: Json): Promise<un
   }
 }
 
+const INFER_ALLOWED_FIELDS = ['path', 'model', 'options'] as const
+
+async function callInferWorker(
+  ctx: VisionDispatchContext,
+  op: VisionOp,
+  opName: string,
+  args: Record<string, unknown>,
+  revision: number,
+): Promise<unknown> {
+  if (!ctx.deps.manager) {
+    return failure(
+      op,
+      'vision_unavailable',
+      'vision',
+      '视觉 worker 未装配（Gateway 未注入 manager），该 op 当前不可用。',
+      { retryable: true },
+    )
+  }
+  try {
+    const result = await ctx.deps.manager.request(opName, args)
+    const envelope = validateInferEnvelope(result)
+    const out = okResult(op, envelope)
+    out.configRevision = revision
+    return out
+  } catch (e) {
+    return requestFailure(op, e)
+  }
+}
+
+async function handleInfer(ctx: VisionDispatchContext, payload: Json): Promise<unknown> {
+  const op: VisionOp = 'vision_infer'
+  const status = dnnStatus(ctx)
+  const gate = dnnGate(ctx, status, op)
+  if (gate) return gate
+  const unknown = Object.keys(payload).filter(
+    (key) => !(INFER_ALLOWED_FIELDS as readonly string[]).includes(key),
+  )
+  if (unknown.length > 0) {
+    return invalidInput(
+      op,
+      'vision_infer 只接受 path/model/options，未知字段：' + unknown.join(', '),
+      {
+        field: unknown[0],
+        unknownFields: unknown,
+        allowed: [...INFER_ALLOWED_FIELDS],
+      },
+    )
+  }
+  const args: Json = {}
+  if (payload.path !== undefined) {
+    const pathChecked = checkImagePath(payload.path, ctx.cwdFn())
+    if (!pathChecked.ok) return imageFailure(op, pathChecked)
+    args.path = pathChecked.value.absolute
+  }
+  if (payload.model !== undefined) {
+    const model = checkOptionalId(payload.model, 'model')
+    if (!model.ok) {
+      if (model.details?.reason === 'invalid_model_id') {
+        return failure(op, 'vision_model_unsupported', 'input', model.message, {
+          evidence: model.details,
+          fix: 'model 只传 models.yml 的 key（模型 id）；路径/URL 无效，也从不代表可用模型。',
+        })
+      }
+      return invalidInput(op, model.message, model.details)
+    }
+    if (model.value) args.model = model.value
+  }
+  if (payload.options !== undefined) {
+    const options = checkInferOptions(payload.options)
+    if (!options.ok) return invalidInput(op, options.message, options.details)
+    args.options = options.value
+  }
+  return callInferWorker(ctx, op, 'infer', args, status.activeRevision)
+}
+
 async function dispatchHandle(
   ctx: VisionDispatchContext,
   op: string,
@@ -830,6 +934,8 @@ async function dispatchHandle(
       return handleDetect(ctx, body)
     case 'vision_selftest':
       return handleSelftest(ctx, body)
+    case 'vision_infer':
+      return handleInfer(ctx, body)
     default:
       return failure('vision_status', 'vision_input_invalid', 'input', '未知 vision op：' + op, {
         evidence: { op, supported: [...VISION_OPS] },
@@ -865,6 +971,7 @@ const HELP_LINES = [
   'vision_track({frames, method?, reference?})：frames 为 1–120 个图片或 manifest 路径；method=farneback|lk（默认 farneback）。返回每帧运动摘要/有限轨迹（最多 20 条）、序列稳定性（闪烁/抖动/跳变）与可选参考序列偏差；参考长度不一致时显式列出缺失帧，不把缺帧当 0，不返回完整光流场。',
   'vision_detect({path, model?, conf?, iou?, maxDetections?})：features.dnn 开启后按 models.yml 的模型 id 推理（默认 backend=opencv、device=cpu；onnxruntime 需 vision.venv 自备）。返回 class/可选 label/confidence/xyxy（最多 100 条）、backend、device.used、provider、configRevision。',
   'vision_pass({manifests, passes?, roi?, objects?})：读 1–240 个 manifest.json（render 产物），按 manifest 声明的 dtype/range/near+far/space/objects 解码；depth 用 depth_m=near+(raw/max)*(far-near) 还原为米并给分位数，normal 给相机空间均值/角离散，object_index 给每对象可见像素/占比/bbox/中位深度顺序，alpha 给覆盖率；不返回原始数组。',
+  'vision_infer({path?, model?, options?})：通用模型推理入口；按 manifest 的 task/adapter 返回 task-specific result/execution/verification/warnings/receipt，model 只传模型 id，options 为有界扁平请求参数（bool/有限 number/无 URL 或路径的短 string），不接受模型路径/URL/脚本；与 vision_detect 同为 host-local/read-only，不取 lease、不写资源。',
   'vision_selftest()：在合成图上检查 import/颜色/轮廓/ECC/前后向；DNN 关闭或无模型时该检查 skipped、不算失败；切换 pending 时返回 dnn_config_switching 而不是启动旧 worker。',
   'vision_help()：本说明。',
   '',

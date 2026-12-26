@@ -23,6 +23,7 @@ export function registerLifecycle(
   binding: GatewayBinding,
   autoStart: boolean,
   endpoint?: LifecycleEndpoint,
+  onDispose?: () => void,
 ): void {
   // Consumers never hold a stale supervisor: switching replaces the holder
   // target, so endpoint publishing and disposal always read the current target.
@@ -102,6 +103,11 @@ export function registerLifecycle(
   // Cordis 逆序释放 effects：先释放工具，最后停当前 binding 的 Gateway 并等待子进程退出。
   ctx.effect(
     () => () => {
+      try {
+        onDispose?.()
+      } catch {
+        /* runtime RPC cleanup must not block plugin shutdown */
+      }
       disposed = true
       cleanupEndpoint()
       return binding.supervisor.stop()

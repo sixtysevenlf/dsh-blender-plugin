@@ -278,7 +278,7 @@ describe('Tripo Gateway wiring', () => {
     expect(counts).toMatchObject({
       tools: 6,
       families: 36,
-      ops: 239,
+      ops: 240,
       commands: 25,
       wireCommands: 26,
       protocol: 13,

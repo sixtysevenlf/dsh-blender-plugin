@@ -194,6 +194,54 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "id": "EXC-FILE-BUDGET-VISION-RUNTIME-INSTALLER",
+      "kind": "file-budget",
+      "path": "runtime/vision/runtime-installer.ts",
+      "reason": "Managed runtime transactions keep fixed catalog plan/confirmation, shared-lock ownership, staged venv and hash-pinned pip install, strict smoke/version verification, atomic ready-pointer publish, upgrade history retention and safe removal in one state machine; splitting would separate the lock/stage/verify/publish invariants from the transaction that owns them.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-RUNTIME-RPC",
+      "kind": "file-budget",
+      "path": "runtime/vision/runtime-rpc.ts",
+      "reason": "The owner-only runtime RPC handler keeps fixed method validation, plan/confirmation checks, background job lifecycle, cancellation/retry semantics and redacted status projection in one boundary so no caller can reach arbitrary package or path inputs.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-DNN-ADVANCED",
+      "kind": "file-budget",
+      "path": "src/surfaces/web/settings/dnn-advanced.ts",
+      "reason": "The self-provided runtime/executionProfile editor keeps schema validation, redacted option diagnostics, JSON/draft conversion and form rendering together so the scrub and validation rules stay aligned with the UI contract.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-DNN-RUNTIME-CONTROLS",
+      "kind": "file-budget",
+      "path": "src/surfaces/web/settings/dnn-runtime-controls.ts",
+      "reason": "The managed runtime settings panel keeps manifest review/confirmation, background progress polling, cancel/retry/remove transitions, redaction and explicit save/apply state in one hook/panel so the UI cannot skip human confirmation or imply unapplied readiness.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-VISION-RUNTIME-CATALOG",
+      "kind": "file-budget",
+      "path": "runtime/vision/runtime-catalog.ts",
+      "reason": "The managed runtime catalog keeps fixed target/platform metadata, lock validation against the self-contained ORT/OpenCV/NumPy contracts and platform resolution gates in one data authority so host, installer and tracer cannot drift.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "id": "EXC-FILE-BUDGET-DNN-SHELL",
+      "kind": "file-budget",
+      "path": "src/surfaces/web/settings/dnn.ts",
+      "reason": "The DNN settings shell composes the three parallel runtime paths (default OpenCV CPU, managed ONNX Runtime and custom profile) and owns their apply/validation boundary in one integration shell so status mapping and save behavior stay coherent.",
+      "owner": "vision",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "id": "EXC-SINGLE-LINE-REEXPORT-JOBS-CACHE",
       "kind": "single-line-reexport",
       "path": "runtime/services/jobs/cache.ts",
