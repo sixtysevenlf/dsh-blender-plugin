@@ -123,6 +123,10 @@ function stamped(resourceId: string, revision = 1, kind: ResourceKind = 'mesh'):
   return { resourceId, revision, kind, generation: 0 }
 }
 
+function needsRecovery(taskId: string, reason: string): NewEvent {
+  return { type: 'task/needs-recovery', taskId, reason, actor: sub }
+}
+
 function checksOf(entries: Array<[number, readonly EvidenceIssue[]]>) {
   return new Map(entries)
 }
@@ -870,6 +874,71 @@ describe('deriveLedger', () => {
       expectFreshness(ledger, taskId, evidenceReasons, taskReasons)
     }
   })
+
+  it('clears needs-recovery only on main reopen with matching recovery receipt and keeps history', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('car'))
+    push(submitted('car', evidence('ev-1', 1)))
+    push(accepted('car', ['ev-1']))
+    const failure = push(needsRecovery('car', '内核需恢复'))
+    const recovery = { failureEventId: failure.id, receiptId: 'receipt-opaque-1' }
+    push({ type: 'task/reopened', taskId: 'car', reason: '普通重开', actor: main })
+    push(progress('car', '继续'))
+    push(submitted('car', evidence('ev-2', 1)))
+    expect(deriveLedger(events).tasks.car.needsRecovery).toBe(true)
+    push({ type: 'task/reopened', taskId: 'car', reason: '恢复', actor: main, recovery })
+    const ledger = deriveLedger(events)
+    expect(ledger.tasks.car.needsRecovery).toBe(false)
+    expect(ledger.tasks.car.staleDone).toBe(true)
+    expect(canAccept(ledger, 'car')).toEqual({ ok: true })
+    const h = ledger.tasks.car.history
+    expect(h.some((e) => e.type === 'task/needs-recovery' && e.id === failure.id)).toBe(true)
+    expect(h.filter((e) => e.type === 'task/reopened').at(-1)).toMatchObject({ recovery })
+    expect(deriveLedger(jsonRoundtrip(events))).toEqual(ledger)
+    push(accepted('car', ['ev-2']))
+    expect(deriveLedger(events).tasks.car.done).toBe(false)
+    push(submitted('car', evidence('ev-3', 1)))
+    push(accepted('car', ['ev-3']))
+    expect(deriveLedger(events).tasks.car.done).toBe(true)
+  })
+
+  it('ignores stale, cross-task and sub recovery proofs and prevents replay', () => {
+    const expectNotRecovered = (events: TaskEvent[]) => {
+      const ledger = deriveLedger(events)
+      expect(ledger.tasks.car.needsRecovery).toBe(true)
+      expect(ledger.tasks.car.history.at(-1)?.id).toBe(events.at(-1)?.id)
+      expect(ledger.tasks.car.history.some((e) => e.type === 'task/needs-recovery')).toBe(true)
+    }
+    const setup = () => {
+      const b = ledgerBuilder(1_700_000_000_000)
+      b.push(created('car'))
+      b.push(created('wheel', { parentId: 'car', order: 1 }))
+      const oldFailure = b.push(needsRecovery('car', '旧故障'))
+      const wheelFailure = b.push(needsRecovery('wheel', '车轮故障'))
+      const currentFailure = b.push(needsRecovery('car', '当前故障'))
+      return { ...b, oldFailure, wheelFailure, currentFailure }
+    }
+    const reopen = (
+      b: ReturnType<typeof ledgerBuilder>,
+      recovery: { failureEventId: string; receiptId: string },
+      actor: Actor = main,
+    ) => b.push({ type: 'task/reopened', taskId: 'car', reason: '恢复', actor, recovery })
+    const old = setup()
+    reopen(old, { failureEventId: old.oldFailure.id, receiptId: 'r-old' })
+    expectNotRecovered(old.events)
+    const cross = setup()
+    reopen(cross, { failureEventId: cross.wheelFailure.id, receiptId: 'r-cross' })
+    expectNotRecovered(cross.events)
+    const subProof = setup()
+    reopen(subProof, { failureEventId: subProof.currentFailure.id, receiptId: 'r-sub' }, sub)
+    expectNotRecovered(subProof.events)
+    const replay = setup()
+    reopen(replay, { failureEventId: replay.currentFailure.id, receiptId: 'r-current' })
+    expect(deriveLedger(replay.events).tasks.car.needsRecovery).toBe(false)
+    replay.push(needsRecovery('car', '新故障'))
+    reopen(replay, { failureEventId: replay.currentFailure.id, receiptId: 'r-current' })
+    expectNotRecovered(replay.events)
+  })
 })
 
 describe('parseTaskEvent schema', () => {
@@ -1094,5 +1163,26 @@ describe('parseTaskEvent schema', () => {
       invalid.push(withEvidence({ resources: [resource] }))
     }
     for (const event of invalid) expectRejected(event)
+  })
+
+  it('validates optional reopen recovery receipt shape and JSON roundtrip', () => {
+    const reopened = sampleEvents()[10] as EventOf<'task/reopened'>
+    const recovery = { failureEventId: 'event-8', receiptId: 'receipt-opaque-1' }
+    const valid = { ...reopened, recovery }
+    expect(parseTaskEvent(JSON.parse(JSON.stringify(valid)))).toEqual(valid)
+    for (const bad of [
+      {},
+      { failureEventId: 'event-8' },
+      { receiptId: 'receipt-1' },
+      { failureEventId: 'event-8', receiptId: 'receipt-1', extra: true },
+      { failureEventId: ' ', receiptId: 'receipt-1' },
+      { failureEventId: 'event-8', receiptId: '  ' },
+      { failureEventId: 'event 8', receiptId: 'receipt-1' },
+      { failureEventId: 'event/8', receiptId: 'receipt-1' },
+      { failureEventId: 'event-8', receiptId: 'receipt 1' },
+      { failureEventId: 'event-8', receiptId: 'dir/receipt-1' },
+    ]) {
+      expectRejected({ ...reopened, recovery: bad })
+    }
   })
 })
