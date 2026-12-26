@@ -92,3 +92,53 @@ describe('scoped, reversible modeling selections', () => {
     expect(old).not.toHaveBeenCalled()
   })
 })
+
+it.each(['web', 'desktop'] as const)(
+  'permits the five declared alpha.2 opt-ins only for %s and returns the selected version',
+  (target) => {
+    const ids = ['2.1', '2.2', '2.3', '2.8', '2.9']
+    const next = '0.4.0-alpha.2'
+    const env = { [key]: JSON.stringify({ [target]: { version: next, enable: ids } }) }
+    const p = new ModelingRollout(env)
+    const selectors = modelingSelectors(target, env)
+    const other = target === 'web' ? 'desktop' : 'web'
+    for (const id of ids) {
+      expect(p.inspect(target, id)).toEqual({ ok: true, enabled: true, target, version: next })
+      expect(p.inspect(other, id)).toMatchObject({ ok: true, enabled: false })
+    }
+    for (const choose of Object.values(selectors))
+      expect(
+        choose(
+          () => 0,
+          () => 1,
+        ),
+      ).toBe(1)
+    env[key] = JSON.stringify({ [target]: { version: next, enable: ['2.1'] } })
+    expect(
+      selectors.catalog(
+        () => 0,
+        () => 1,
+      ),
+    ).toBe(0)
+    expect(p.inspect(target, '2.2')).toMatchObject({ ok: true, enabled: false, version: next })
+    env[key] = JSON.stringify({ [target]: { version: next, enable: ['2.1', '3.1'] } })
+    expect(p.inspect(target, '3.1')).toMatchObject({ ok: false, code: 'unsupported_version' })
+    expect(
+      selectors.preset(
+        () => 0,
+        () => 1,
+      ),
+    ).toBe(0)
+    for (const version of [
+      '0.4.0-alpha.20',
+      '0.4.0-alpha.3',
+      '0.4.0-alpha.2+local',
+      '0.4.0',
+      '0.4.0-alpha.2 ',
+      ['0.4.0-alpha.2'],
+    ]) {
+      env[key] = JSON.stringify({ [target]: { version, enable: ids } })
+      expect(p.inspect(target, '2.1')).toMatchObject({ ok: false, code: 'unsupported_version' })
+    }
+  },
+)
