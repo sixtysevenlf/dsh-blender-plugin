@@ -1,0 +1,475 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { assertSupportedJsonSchema, validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
+import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_ROOT, GENERATED, generate } from '../../../scripts/gen.mjs'
+import { pkgPath } from '../../helpers/pkg'
+
+type Param = { type: string; required: boolean; const?: unknown; default?: unknown }
+type Action = {
+  op: string
+  owner: string
+  tier: string
+  effect: string
+  roles: string[]
+  summary: string
+  parameters: Record<string, Param>
+  errors: string[]
+  requireOneOf?: string[]
+  requiresWhenConsuming?: Record<string, unknown>
+}
+type Source = {
+  version: number
+  status: string
+  tool: string
+  types: Record<string, unknown>
+  actions: Action[]
+  errors: { existing: string[]; domain: Record<string, unknown> }
+}
+type File = { file: string; content: string }
+type Gen = { ok: boolean; stale: unknown[]; files: File[] }
+type J = Record<string, unknown>
+type Fixture = {
+  source: { sha256: string; tool: string; counts: Record<string, number> }
+  baseline: { fileCount: number; aggregateSha256: string }
+  projections: Record<string, string>
+  exports: Record<string, string>
+  controlled: { hostLocal: string; blenderSession: string }
+  rejections: string[]
+}
+
+const readJson = (file: string) => JSON.parse(fs.readFileSync(pkgPath(file), 'utf8'))
+const fixture = readJson('tests/fixtures/modeling/contract-generation.json') as Fixture
+const realText = fs.readFileSync(pkgPath('contracts/source/modeling.json'), 'utf8')
+const realSource = JSON.parse(realText) as Source
+const toolsSource = readJson('contracts/source/tools.json') as {
+  tools: Array<{ name: string; actions: string[] }>
+}
+const publicContract = readJson('tests/fixtures/public-contract.json') as J
+const generatedFiles = GENERATED as string[]
+const lf = (text: string) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
+const sourceSha = (text: string) => sha256(lf(text))
+
+const eq = (actual: unknown, expected: unknown, label = 'value') =>
+  expect(actual, label).toEqual(expected)
+const obj = (v: unknown, atLabel: string): J => {
+  expect(v !== null && typeof v === 'object' && !Array.isArray(v), atLabel).toBe(true)
+  return v as J
+}
+const arr = (v: unknown, atLabel: string): unknown[] => {
+  expect(Array.isArray(v), atLabel).toBe(true)
+  return v as unknown[]
+}
+const pr = (v: unknown, key: string) => obj(obj(v, key).properties, key)[key]
+const itm = (v: unknown) => obj(v, 'items').items
+const filesMap = (files: File[]) => new Map(files.map((e) => [e.file, e.content]))
+const contentOf = (files: Map<string, string>, file: string) => {
+  const content = files.get(file)
+  expect(content, 'missing generated file ' + file).toBeDefined()
+  return content ?? ''
+}
+const countsOf = (actions: Action[]) => ({
+  total: actions.length,
+  hostLocal: actions.filter((a) => a.owner === 'H' && a.tier === 'host-local').length,
+  blenderSession: actions.filter((a) => a.owner === 'P' && a.tier === 'blender-session').length,
+})
+const words = (text: string) => text.split(' ')
+const pairs = (text: string) => text.split(' ').map((entry) => entry.split(':'))
+const CATALOG_KEYS = words('op owner tier effect roles summary errors')
+const POLICY_KEYS = words('owner tier effect roles')
+const PYTHON_KEYS = words('op owner tier effect roles summary errors')
+const PYTHON_ROW_KEYS = words('effect errors op owner roles status summary tier')
+
+let realGeneration: Promise<Gen> | undefined
+const loadReal = () => (realGeneration ??= generate(DEFAULT_ROOT, { check: true }) as Promise<Gen>)
+async function loadRender(): Promise<(root: string, text: string) => Promise<File[]>> {
+  const module = await import('../../../scripts/gen.mjs')
+  const render = Reflect.get(module, 'renderContracts')
+  expect(typeof render, 'scripts/gen.mjs must export renderContracts(root, text)').toBe('function')
+  return render as (root: string, text: string) => Promise<File[]>
+}
+function aggregateSha(files: File[]): string {
+  const rows: [string, string][] = files.map((e) => [e.file, sha256(e.content)])
+  rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return sha256(JSON.stringify(rows))
+}
+function sdkSchema(value: unknown, atLabel: string): JsonSchemaNode {
+  const schema = obj(value, atLabel)
+  assertSupportedJsonSchema(schema)
+  return schema
+}
+const bad = (schema: JsonSchemaNode, value: unknown) =>
+  expect(validateJsonSchemaValue(schema, value).length, 'expected violation').toBeGreaterThan(0)
+function readRenderedTs(source: string): J {
+  const index = source.indexOf('\n// Modeling-Source: ')
+  expect(index, 'rendered TypeScript must append a Modeling-Source section').toBeGreaterThan(-1)
+  const output = ts.transpileModule(source.slice(index + 1), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const exports: J = {}
+  vm.runInNewContext(output, { exports }, { timeout: 1000 })
+  return JSON.parse(JSON.stringify(exports)) as J
+}
+function trailingJsonAssignment(source: string, name: string): unknown {
+  const marker = '\n' + name + ' = '
+  const index = source.lastIndexOf(marker)
+  expect(index, name + ' must be the final Python assignment').toBeGreaterThan(-1)
+  return JSON.parse(source.slice(index + marker.length).trim())
+}
+function provenance(content: string, comment: '//' | '#'): string {
+  expect(content).toContain('\n' + comment + ' Modeling-Source: contracts/source/modeling.json')
+  const match = new RegExp('\n' + comment + ' modeling-source-sha256: ([0-9a-f]{64})').exec(content)
+  expect(match, 'modeling provenance sha line').not.toBeNull()
+  return match?.[1] ?? ''
+}
+function snapshotGenerated() {
+  return {
+    stats: generatedFiles.map((file) => {
+      const stat = fs.statSync(pkgPath(...file.split('/')))
+      return [file, stat.size, stat.mtimeMs] as const
+    }),
+    watched: [
+      fs.readFileSync(pkgPath('shared', 'protocol', 'tool-surface.generated.ts'), 'utf8'),
+      fs.readFileSync(pkgPath('contracts', 'derived', 'counts.json'), 'utf8'),
+    ],
+  }
+}
+function closedSchema(value: unknown, action: Action) {
+  const schema = sdkSchema(value, action.op + ' SDK schema')
+  eq(schema.type, 'object', action.op)
+  eq(schema.additionalProperties, false, action.op)
+  const names = Object.keys(action.parameters)
+  eq(Object.keys(obj(schema.properties, action.op)).sort(), [...names].sort(), action.op)
+  const required = names.filter((name) => action.parameters[name].required)
+  eq([...(arr(schema.required, action.op) as string[])].sort(), [...required].sort(), action.op)
+  return { schema, names, required }
+}
+function checkRow(row: unknown, action: Action, keys: string[]) {
+  const entry = obj(row, action.op + ' row')
+  for (const key of keys) eq(entry[key], action[key as keyof Action], action.op + '.' + key)
+  eq(entry.status, 'declaration-only', action.op + '.status')
+  return entry
+}
+
+describe('modeling contract generation', () => {
+  it('projects every frozen declaration-only action into all five generated surfaces', async () => {
+    const result = await loadReal()
+    eq(result.ok, true)
+    eq(result.stale, [])
+    eq(result.files.length, fixture.baseline.fileCount)
+    eq(result.files.map((e) => e.file).sort(), [...generatedFiles].sort())
+    const files = filesMap(result.files)
+    const actions = realSource.actions
+    const ops = actions.map((action) => action.op)
+    eq(realSource.version, 1)
+    eq(realSource.status, 'declaration-only')
+    eq(realSource.tool, fixture.source.tool)
+    eq(sourceSha(realText), fixture.source.sha256)
+    eq(countsOf(actions), fixture.source.counts)
+
+    const P = fixture.projections
+    const E = fixture.exports
+    const surface = (await import('../../../shared/protocol/tool-surface.generated.js')) as J
+    const policyModule = (await import('../../../shared/protocol/op-policy.generated.js')) as J
+    const catalogModule = (await import('../../../runtime/catalog/data.generated.js')) as J
+    eq(Reflect.get(surface, E.actionEnum), ops)
+    const sc = obj(Reflect.get(surface, E.actionSchemas), 'schemas')
+    const va = obj(Reflect.get(surface, E.validation), 'validation')
+    eq(Reflect.get(surface, E.errorCatalog), realSource.errors)
+    eq(Object.keys(sc), ops)
+    eq(Object.keys(va), ops)
+    const codes = new Set([...realSource.errors.existing, ...Object.keys(realSource.errors.domain)])
+    const catalog = arr(Reflect.get(catalogModule, E.catalog), 'catalog').map((r) => obj(r, 'row'))
+    const policy = obj(Reflect.get(policyModule, E.opPolicy), 'policy')
+    eq(
+      catalog.map((row) => row.op),
+      ops,
+    )
+    eq(Object.keys(policy), ops)
+
+    for (const action of actions) {
+      const { schema, names, required } = closedSchema(sc[action.op], action)
+      const properties = obj(schema.properties, action.op)
+      for (const name of names) {
+        const parameter = action.parameters[name]
+        const property = obj(properties[name], action.op + '.' + name)
+        eq(typeof property.type, 'string', action.op + '.' + name)
+        if (Object.hasOwn(parameter, 'const')) eq(property.const, parameter.const, action.op)
+        if (Object.hasOwn(parameter, 'default')) eq(property.default, parameter.default, action.op)
+      }
+      const rich = obj(va[action.op], action.op + ' validation')
+      eq(rich.type, 'object', action.op)
+      eq(rich.additionalProperties, false, action.op)
+      eq(Object.keys(obj(rich.properties, action.op)).sort(), [...names].sort(), action.op)
+      eq([...(arr(rich.required, action.op) as string[])].sort(), [...required].sort(), action.op)
+      checkRow(
+        catalog.find((row) => row.op === action.op),
+        action,
+        CATALOG_KEYS,
+      )
+      const entry = checkRow(policy[action.op], action, POLICY_KEYS)
+      eq(entry.requireOneOf, action.requireOneOf, action.op)
+      eq(entry.requiresWhenConsuming, action.requiresWhenConsuming, action.op)
+      for (const code of action.errors) eq(codes.has(code), true, action.op + ' ' + code)
+    }
+
+    const scCreate = sc.modeling_task_create
+    const vaCreate = va.modeling_task_create
+    eq(obj(pr(itm(pr(pr(scCreate, 'requirements'), 'budgets')), 'limit'), 'l').type, 'number')
+    eq(obj(pr(itm(pr(pr(vaCreate, 'requirements'), 'budgets')), 'limit'), 'l').minimum, 0)
+    eq(obj(pr(vaCreate, 'requirements'), 'r').additionalProperties, false)
+    const scObserve = sc.modeling_observe
+    eq(obj(pr(scObserve, 'view'), 'v').enum, realSource.types.view)
+    const resourceKind = obj(realSource.types.resource, 'r').kind
+    eq(obj(pr(itm(pr(scObserve, 'targets')), 'kind'), 'k').enum, resourceKind)
+    eq(obj(pr(va.modeling_observe, 'targets'), 't').minItems, 1)
+    eq(obj(pr(va.modeling_observe, 'targets'), 't').uniqueItems, true)
+    eq(obj(pr(sc.modeling_modifier_bake, 'persistence'), 'p').const, 'bake')
+    eq(obj(pr(sc.modeling_boolean_add, 'consume_cutter'), 'c').default, false)
+    eq(obj(pr(va.modeling_bevel_add, 'width_mm'), 'w').exclusiveMinimum, 0)
+    eq(obj(pr(va.modeling_bevel_add, 'angle_deg'), 'a').maximum, 180)
+    eq(obj(pr(va.modeling_bevel_add, 'segments'), 's').minimum, 1)
+    eq(obj(pr(va.modeling_task_assign, 'acceptance_version'), 'v').minimum, 1)
+    const evidence = pr(va.modeling_task_evidence, 'evidence')
+    eq(obj(itm(pr(evidence, 'revision_vector')), 'rv').type, 'object')
+    eq(obj(pr(evidence, 'content_sha256'), 'sha').pattern, '^[0-9a-f]{64}$')
+    const booleanAdd = actions.find((action) => action.op === 'modeling_boolean_add')!
+    eq(obj(va.modeling_boolean_add, 'b').requiresWhenConsuming, booleanAdd.requiresWhenConsuming)
+    eq(Object.hasOwn(obj(sc.modeling_boolean_add, 'b'), 'requiresWhenConsuming'), false)
+    const bevelSet = actions.find((action) => action.op === 'modeling_bevel_set')!
+    eq(
+      obj(va.modeling_bevel_set, 'b').anyOf,
+      bevelSet.requireOneOf?.map((name) => ({ required: [name] })),
+    )
+    eq(Object.hasOwn(obj(sc.modeling_bevel_set, 'b'), 'anyOf'), false)
+
+    const resource = { id: 'r', kind: 'object', revision: 1, generation: 0 }
+    const observeSdk = sdkSchema(scObserve, 'observe SDK')
+    const validObserve = { targets: [resource], view: 'base' }
+    eq(validateJsonSchemaValue(observeSdk, validObserve), [])
+    bad(observeSdk, { ...validObserve, view: 'other' })
+    bad(observeSdk, { ...validObserve, extra: true })
+    bad(observeSdk, { targets: [resource] })
+    const bake = sdkSchema(sc.modeling_modifier_bake, 'bake SDK')
+    const bakeInput = { target: resource, modifier: resource }
+    eq(validateJsonSchemaValue(bake, { ...bakeInput, persistence: 'bake' }), [])
+    bad(bake, { ...bakeInput, persistence: 'keep_live' })
+    // SDK does not execute requireOneOf; MODELING_ACTION_VALIDATION owns that rule.
+    eq(validateJsonSchemaValue(sdkSchema(sc.modeling_bevel_set, 'bevel SDK'), bakeInput), [])
+
+    eq(
+      Reflect.get(surface, 'TOOL_NAMES'),
+      toolsSource.tools.map((tool) => tool.name),
+    )
+    const actionSets = obj(Reflect.get(surface, 'TOOL_ACTION_SETS'), 'TOOL_ACTION_SETS')
+    for (const tool of toolsSource.tools) eq(actionSets[tool.name], tool.actions, tool.name)
+    const families = arr(Reflect.get(catalogModule, 'PLAN_CATALOG'), 'c').map((f) => obj(f, 'f'))
+    eq(families.length, Number(publicContract.families))
+    const legacyOps = families.flatMap((f) => arr(f.ops, 'o').map((op) => String(f.prefix) + op))
+    eq(legacyOps.length, Number(publicContract.ops))
+    const legacyLists = [
+      arr(Reflect.get(surface, 'TOOL_OP_PLAN_OPS'), 'plan ops'),
+      ...words(
+        'PLAN_READ_ONLY_OPS PLAN_HOST_LOCAL_OPS PLAN_SESSION_FREE_OPS PLAN_SESSION_READ_OPS',
+      ).map((name) => arr(Reflect.get(policyModule, name), name)),
+      legacyOps,
+    ]
+    for (const list of legacyLists) for (const op of ops) eq(list.includes(op), false)
+
+    const pyContent = contentOf(files, P.pythonRegistry)
+    eq(/^def\s/m.test(pyContent), false)
+    const pyActions = obj(trailingJsonAssignment(pyContent, E.pythonActions), 'python')
+    const pActions = actions.filter((action) => action.owner === 'P')
+    eq(
+      Object.keys(pyActions),
+      pActions.map((action) => action.op),
+    )
+    for (const action of actions) if (action.owner !== 'P') eq(pyActions[action.op], undefined)
+    for (const action of pActions) {
+      const entry = checkRow(pyActions[action.op], action, PYTHON_KEYS)
+      eq(Object.keys(entry).sort(), PYTHON_ROW_KEYS)
+    }
+
+    const counts = obj(JSON.parse(contentOf(files, P.counts)), 'counts')
+    eq(counts.modeling, countsOf(actions))
+    const countText =
+      'tools:tools families:families ops:ops contractPaths:routes routeDefs:routeDefs ' +
+      'commands:commands wireCommands:wireCommands protocol:protocol addonVersion:addon ' +
+      'legacyAddonVersion:legacyAddon legacyAddonSha256:legacyAddonSha256'
+    for (const [countKey, fixtureKey] of pairs(countText))
+      eq(counts[countKey], publicContract[fixtureKey], countKey)
+    const realHash = sourceSha(realText)
+    for (const file of [P.toolSurface, P.catalog, P.opPolicy])
+      eq(provenance(contentOf(files, file), '//'), realHash, file)
+    eq(provenance(pyContent, '#'), realHash)
+  })
+
+  it('keeps pure renderContracts equal to generate and the legacy 22-file baseline for an empty action set', async () => {
+    const render = await loadRender()
+    const result = await loadReal()
+    const renderedReal = await render(DEFAULT_ROOT, realText)
+    eq(renderedReal.map((e) => e.file).sort(), [...generatedFiles].sort())
+    eq(renderedReal.map((e) => e.file).sort(), result.files.map((e) => e.file).sort())
+    const realMap = filesMap(result.files)
+    for (const entry of renderedReal) eq(entry.content, realMap.get(entry.file), entry.file)
+    const before = snapshotGenerated()
+    const empty = structuredClone(realSource)
+    empty.actions = []
+    const renderedEmpty = await render(DEFAULT_ROOT, JSON.stringify(empty, null, 2))
+    eq(renderedEmpty.length, fixture.baseline.fileCount)
+    eq(aggregateSha(renderedEmpty), fixture.baseline.aggregateSha256)
+    eq(snapshotGenerated(), before)
+    const emptyMap = filesMap(renderedEmpty)
+    for (const file of Object.values(fixture.projections)) {
+      if (file === fixture.projections.counts) continue
+      eq(contentOf(realMap, file).startsWith(contentOf(emptyMap, file)), true, file)
+    }
+    const strip = (value: unknown) => {
+      const copy = { ...obj(value, 'counts') }
+      delete copy.modeling
+      return copy
+    }
+    const realCounts = JSON.parse(contentOf(realMap, fixture.projections.counts))
+    const emptyCounts = JSON.parse(contentOf(emptyMap, fixture.projections.counts))
+    eq(strip(realCounts), strip(emptyCounts))
+  })
+
+  it('projects controlled host-local and blender-session declarations without polluting legacy output', async () => {
+    const render = await loadRender()
+    const result = await loadReal()
+    const realMap = filesMap(result.files)
+    const P = fixture.projections
+    const E = fixture.exports
+    const hostOp = fixture.controlled.hostLocal
+    const pOp = fixture.controlled.blenderSession
+    const controlled = structuredClone(realSource)
+    const hostTemplate = realSource.actions.find((a) => a.op === 'modeling_task_read')!
+    const pTemplate = realSource.actions.find((a) => a.op === 'modeling_observe')!
+    const hostAction: Action = { ...structuredClone(hostTemplate), op: hostOp }
+    const pAction: Action = { ...structuredClone(pTemplate), op: pOp }
+    controlled.actions.push(hostAction, pAction)
+    const text = JSON.stringify(controlled, null, 2)
+    const ops = controlled.actions.map((action) => action.op)
+    const before = snapshotGenerated()
+    const rendered = await render(DEFAULT_ROOT, text)
+    eq(snapshotGenerated(), before)
+    const map = filesMap(rendered)
+    eq(rendered.map((e) => e.file).sort(), [...generatedFiles].sort())
+
+    const tool = readRenderedTs(contentOf(map, P.toolSurface))
+    eq(tool[E.actionEnum], ops)
+    const sc = obj(tool[E.actionSchemas], 'schemas')
+    const va = obj(tool[E.validation], 'validation')
+    eq(tool[E.errorCatalog], realSource.errors)
+    eq(Object.keys(sc), ops)
+    eq(Object.keys(va), ops)
+    const hostSchema = closedSchema(sc[hostOp], hostAction).schema
+    const pSchema = closedSchema(sc[pOp], pAction).schema
+    eq(obj(pr(hostSchema, 'task_id'), 'id').type, 'string')
+    eq(obj(pr(pSchema, 'targets'), 't').type, 'array')
+    eq(obj(pr(pSchema, 'view'), 'v').enum, realSource.types.view)
+    eq(obj(pr(va[pOp], 'view'), 'v').enum, realSource.types.view)
+
+    const catalog = arr(readRenderedTs(contentOf(map, P.catalog))[E.catalog], 'catalog')
+    eq(
+      catalog.map((row) => obj(row, 'row').op),
+      ops,
+    )
+    checkRow(
+      catalog.find((row) => obj(row, 'row').op === hostOp),
+      hostAction,
+      CATALOG_KEYS.slice(0, 5),
+    )
+    checkRow(
+      catalog.find((row) => obj(row, 'row').op === pOp),
+      pAction,
+      CATALOG_KEYS.slice(0, 5),
+    )
+    const policy = obj(readRenderedTs(contentOf(map, P.opPolicy))[E.opPolicy], 'policy')
+    eq(Object.keys(policy), ops)
+    checkRow(policy[hostOp], hostAction, POLICY_KEYS)
+    checkRow(policy[pOp], pAction, POLICY_KEYS)
+    const py = obj(
+      trailingJsonAssignment(contentOf(map, P.pythonRegistry), E.pythonActions),
+      'python',
+    )
+    eq(
+      Object.keys(py),
+      controlled.actions.filter((a) => a.owner === 'P').map((a) => a.op),
+    )
+    eq(py[hostOp], undefined)
+    checkRow(py[pOp], pAction, PYTHON_KEYS)
+
+    const counts = obj(JSON.parse(contentOf(map, P.counts)), 'counts')
+    const realCounts = obj(JSON.parse(contentOf(realMap, P.counts)), 'real counts')
+    eq(counts.modeling, countsOf(controlled.actions))
+    const strip = (value: J) => {
+      const copy = { ...value }
+      delete copy.modeling
+      return copy
+    }
+    eq(strip(counts), strip(realCounts))
+    const controlledHash = sourceSha(text)
+    for (const file of [P.toolSurface, P.catalog, P.opPolicy])
+      eq(provenance(contentOf(map, file), '//'), controlledHash, file)
+    eq(provenance(contentOf(map, P.pythonRegistry), '#'), controlledHash)
+    const extended = new Set(Object.values(P))
+    for (const [file, content] of realMap)
+      if (!extended.has(file)) eq(contentOf(map, file), content, file)
+    const prefix = (content: string, marker: string) => content.slice(0, content.indexOf(marker))
+    for (const file of [P.toolSurface, P.catalog, P.opPolicy]) {
+      const marker = '\n// Modeling-Source: '
+      expect(contentOf(map, file).indexOf(marker), file).toBeGreaterThan(-1)
+      eq(prefix(contentOf(map, file), marker), prefix(contentOf(realMap, file), marker), file)
+    }
+    const pyMarker = '\n# Modeling-Source: '
+    expect(contentOf(map, P.pythonRegistry).indexOf(pyMarker)).toBeGreaterThan(-1)
+    eq(
+      prefix(contentOf(map, P.pythonRegistry), pyMarker),
+      prefix(contentOf(realMap, P.pythonRegistry), pyMarker),
+    )
+  })
+
+  it('rejects the seven invalid declaration classes without writing generated files', async () => {
+    const render = await loadRender()
+    const mutations: Record<string, (source: Source) => void> = {
+      'duplicate-action': (s) => {
+        s.actions.push(structuredClone(s.actions[0]))
+      },
+      'wrong-version': (s) => {
+        s.version = 9
+      },
+      'unknown-type': (s) => {
+        s.actions[0].parameters.task_id.type = 'not_a_type'
+      },
+      'unregistered-owner': (s) => {
+        s.actions[0].owner = 'Z'
+      },
+      'invalid-role': (s) => {
+        s.actions[0].roles = ['admin']
+      },
+      'unregistered-error': (s) => {
+        s.actions[0].errors.push('modeling_unregistered_error')
+      },
+      'protected-parameter': (s) => {
+        s.actions[0].parameters.actor = { type: 'id', required: false }
+      },
+    }
+    const before = snapshotGenerated()
+    for (const name of fixture.rejections) {
+      const mutate = mutations[name]
+      expect(mutate, 'missing rejection case ' + name).toBeDefined()
+      const copy = structuredClone(realSource)
+      mutate?.(copy)
+      await expect(
+        Promise.resolve().then(() => render(DEFAULT_ROOT, JSON.stringify(copy, null, 2))),
+        name,
+      ).rejects.toThrow()
+    }
+    eq(snapshotGenerated(), before)
+  })
+})

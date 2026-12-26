@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "source": {
+    "path": "contracts/source/modeling.json",
+    "sha256": "0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe",
+    "status": "declaration-only",
+    "tool": "blender_op",
+    "prefix": "modeling_",
+    "counts": {
+      "total": 17,
+      "hostLocal": 8,
+      "blenderSession": 9
+    }
+  },
+  "baseline": {
+    "fileCount": 22,
+    "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
+    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
+  },
+  "projections": {
+    "toolSurface": "shared/protocol/tool-surface.generated.ts",
+    "catalog": "runtime/catalog/data.generated.ts",
+    "opPolicy": "shared/protocol/op-policy.generated.ts",
+    "pythonRegistry": "blender/python/dsh_blender_runtime/generated/registry.py",
+    "counts": "contracts/derived/counts.json"
+  },
+  "exports": {
+    "actionEnum": "MODELING_ACTION_ENUM",
+    "actionSchemas": "MODELING_ACTION_SCHEMAS",
+    "validation": "MODELING_ACTION_VALIDATION",
+    "errorCatalog": "MODELING_ERROR_CATALOG",
+    "catalog": "MODELING_CATALOG",
+    "opPolicy": "MODELING_OP_POLICY",
+    "pythonActions": "MODELING_ACTIONS"
+  },
+  "sdk": {
+    "package": "@deepseek-ai/dsh-tools",
+    "assert": "assertSupportedJsonSchema",
+    "validate": "validateJsonSchemaValue"
+  },
+  "renderers": [
+    "scripts/gen.mjs",
+    "scripts/gen/modeling.mjs",
+    "scripts/gen/modeling-schema.mjs",
+    "scripts/gen/tools.mjs",
+    "scripts/gen/op-policy.mjs",
+    "scripts/gen/catalog.mjs",
+    "scripts/gen/python-registry.mjs",
+    "scripts/gen-counts.mjs"
+  ],
+  "controlled": {
+    "hostLocal": "modeling_task_generation_probe",
+    "blenderSession": "modeling_generation_probe"
+  },
+  "rejections": [
+    "duplicate-action",
+    "wrong-version",
+    "unknown-type",
+    "unregistered-owner",
+    "invalid-role",
+    "unregistered-error",
+    "protected-parameter"
+  ]
+}
