@@ -69,7 +69,7 @@
   - Scope: skills/blender-modeling/references/recipes/hard-surface-live-iteration.md、skills/blender-modeling/references/recipes/task-init-and-review.md
   - Out: 不把 SOP 写成唯一合法路线、不强制每 op 截图、不重复长篇百科正文；不预先勾选内容
   - Verify: 开发者明确内容验收、node scripts/check-modeling-knowledge.mjs 退出 0；首份说明硬表面物体建任务树、选基体／live 修改器或 GN、看反馈、核对预算与拓扑、显式固化与交付的检查点及回退；第二份说明建模卡字段、何时重开／细分、证据与验收如何对照；软规范为自然语言非硬门；本任务只产 SOP 正文，不新增运行注册或独立激活；Verify 记录所属门控切片 2.2／2.3，确认文件仅存入已门控 references 目录且不单独列为模型可见 Skill，整体开关关闭时不暴露，开启时可由拥有者按需读到。
-- [ ] 2.8 实现 Guidance 查询与可选基础预载适配、去重、限额与降级
+- [x] 2.8 实现 Guidance 查询与可选基础预载适配、去重、限额与降级
   - Scope: src/modeling/guidance/service.ts、src/modeling/guidance/preload.ts、src/modeling/guidance/host-adapter*.ts、src/plugin.ts、cordis.patch.yml、src/host/**（仅程序预载接入与 1.3 证实的原生 hook 薄适配）、tests/unit/js/modeling/guidance-preload.test.ts、tests/integration/js/modeling/guidance-host.test.ts
   - Out: 不独立判断域标签、不强塞判断方法或 SOP、不依赖未验证宿主内部 API；不把适配库或 fake adapter 当真实接通；宿主不支持或注入失败不阻断建模、不伪报已预载；1.3 证实无公开安全预载接口的一端只交付 capability=unavailable 与降级验证，不发明注入路径
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/guidance-preload.test.ts tests/integration/js/modeling/guidance-host.test.ts 退出 0：只按任务节点显式 foundation 标签确定性映射、同会话去重、有数量／大小上限、不返回高级正文；适配器 capability 为假或抛错时返回 unavailable 降级且 2.2 的显式 Skill 读取路径仍可用；从真实 composition root（src/plugin.ts／cordis 与 1.3 证实的宿主 hook）注册并对具备接口的一端观察首轮真实注入／去重；无安全接口的一端实测 unavailable 且显式主动读取仍可用。真实宿主证据与 1.3 报告按 DSH Web、DSH Desktop 分别一致，一端支持自动预载不能推断另一端，不把 fake adapter 或仅直接调库当真实自动注入已验证；本切片接入 ModelingRollout：关闭时保持无程序预载的旧路径，显式开启且宿主能力可用时才启用预载与降级；off/on 两态及两端分别断言。
