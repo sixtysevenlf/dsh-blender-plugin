@@ -65,9 +65,23 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 
 另一次关闭 `bootstrap` 的对照在[引擎前导](../../runtime/execution/headless/options/gpu.ts#L67)报 `_dsh_boot` 未定义，未产出数值文件。上表三组使用默认引导。1.3 未修改作业运行时。
 
-### Desktop 与验收边界
+### Desktop 真实 Host 与仍待实测的窗口
 
-已经取得另开隔离测试实例的许可。Windows 桌面工具仅列出正在使用的同一 Desktop 启动项，没有可指定独立 Electron 应用数据及 DSH profile 的参数。本轮 `--start desktop review13-desktop` 的打包预检记录为 `composed=false`、`exclusive=true`、`cliExit=1`，探针退出 3。没有接管日常桌面资料，不能由此推断桌面没有受支持的面板或受控页面入口。Desktop 面板、原生模型入口与分册读回、可选预载和用户决定来源仍待单独实测。Web 的成功结果不替代 Desktop 或 1.4 的主子授权试验。上述记录仅填补对应实测缺口，未自动勾选任务。
+同版 CLI 执行 `--profile desktop` 仍返回由 Electron 独占管理，`--start desktop rc13-final-desktop` 记录 `composed=false`、`exclusive=true`、`cliExit=1`。随后取得独立测试许可并拉取官方标签 `dsh-v0.4.0-alpha.2`，固定提交 `22f5e5ba5fe4990824a6d5101e75d752763d9ac0`。依据[官方 Desktop 运行时测试](https://github.com/deepseek-ai/deepseek-harness/blob/22f5e5ba5fe4990824a6d5101e75d752763d9ac0/apps/desktop/scripts/smoke-runtime.ts#L51)从未修改的同版源码编译 `DesktopHostProcess` 与 `createPluginProfile`，用本机正式发行版的 Electron 44.11.5、Node 24.22.3、原装 Desktop Host 和随附 primary-runtime 启动独立后端。每轮均指定全新的 home、`profiles/desktop`、插件目录、临时目录与回环端口。按上游测试方法把解包后的真实依赖放入该 profile 并登记 bundle，由官方父进程类管理启动、鉴权和关闭。未启动或接管日常窗口，未复制个人资料。
+
+| 样本 | 实际结果 |
+| --- | --- |
+| 关闭全部候选切片 | 汇总这两个预设时只出现 `blender-all`，同名知识返回 `compat/entry.md.txt`。 |
+| 直接登记正式插件包 | SHA-256 `be4aa0c48ff3ab252969363d4d3bcc98c2cd9b8cf141d5462517be5b00ba866e`。两个预设都可用。新建的正式 Agent 能选择、组合并回读 `blender-modeling`。只有一个同名 Skill，provider、资源根和投影内容均与解包文件相符，没有裸 `path`。 |
+| 工具调用 | 实际首步对外为 `run_code`，可见 `skill`、`read` 和六个 Blender 工具。目录服务的实际投影含双交付句。用原生 PTC 调用 `skill` 核对 provider 和“眼前要解决什么”，`read` 读回投影分册“一把尺能量到哪里”，再并读硬表面、有机与可编辑硬表面配方，检查 `blender_op` 帮助。另经 `blender_run` 提交、等待、收集 Blender 4.2.23 的工厂只读作业，默认 Cube 求值为 2000×2000×2000 mm、8 顶点。确认单笔队列归属和实际 Agent、会话一致，作业退出 0，无截图。 |
+| 初次失败及复测 | 默认工作区权限两次在 PTC 初始化时出现 `windows-acl`、Win32 5，未到达 `skill`。使用独立测试进程的 `read-only` 后读回成功。第一次直装数值试验没取得 jobId，保留为失败，另建 profile 后直装完整跑通。未修改系统 ACL、日常权限或插件授权。 |
+| 预载与软指引 | 观察组按真实包的 Cordis 层委托原始 `apply` 并读取该注册上下文。仅 2.1–2.3 时没有预载服务。追加 2.8 时，`mixed` 命中相同的两篇基础知识，未知标签命中零篇。重复两次和传已读集合的第三次均为 `unavailable`，`loaded`、`limited` 均为空。追加 2.9 后降级保持，正式 persona 与入口才出现软指引。三组均在降级或关闭后成功主动读并完成数值作业。卸载后注册失效，旧查询为空。未验证自动成功注入。 |
+| 首步计量 | 用相同的官方 Flash tokenizer 与首步增量口径，Desktop 的 persona 为 272／349，guidance 为 327，12 个预设工具与 SDK 前导 2999，`run_code` schema 919，共 4517／4594 tokens。本次多出 `web_fetch`，未计六个全局 Blender 工具及不属于预设的 `cua_run_code`、`load_workspace_dependencies`。该数字不是整场会话用量。 |
+| 只读面板最小包 | 另装 `357d94b6346e25797822c71b9e54a8723fda4e4e27138f475efe88876349a65b`。实得 `mounted`、`skills-registered`、`rpc-registered`、`preset-listed`，正式启动返回的客户端注入表包含该包。没有窗口打开、`owner-read` 或页面编号证据。 |
+
+`SystemPrompt` 提供通用分段与合并上下文，尚未确认可在首轮获得显式建模任务标签并安全注入的公开入口。官方 `approval/asked` 与 `approval/decided` 是工具审批审计对，决定事件仅带 id 和 outcome，不能单独证明高风险 finding 对应的用户、任务、几何与规则绑定。两端均未取得 3.14 所需的专项人工事件。
+
+**证据边界。** 这里是原生 Desktop profile 的真实后端和工具执行，由试验程序发起。没有让模型在 Desktop 实际选择并读回，没有打开独立 Electron 前端验证视图或 owner 查询。不能将宿主注入表当成任务 1.3 的 (a)，也没有足够证据判为 (b) 或 (c)。1.3、2.2 保持待验，两端 2.8 均有实际降级后主动读取的记录。
 
 ### 复查方式
 
