@@ -126,6 +126,22 @@ function handshakeFailure(
   })
 }
 
+function restrictedDelegate(caller: CallerIdentity) {
+  return (
+    isNativeRequest(caller) ||
+    (caller.role === 'subagent' && caller.agentId === caller.dshSessionId)
+  )
+}
+function virtualControlDenied(action: 'create' | 'stop') {
+  return fail(
+    'scope_forbidden',
+    'session',
+    `subagents cannot ${action} virtual sessions`,
+    'ask the main agent',
+    {},
+  )
+}
+
 export class VirtualGuiLifecycle {
   private readonly host: VirtualGuiHost
   private readonly selectProvider: ProviderSelector
@@ -146,17 +162,7 @@ export class VirtualGuiLifecycle {
     caller: CallerIdentity,
     opts: VirtualGuiStartOptions = {},
   ): Promise<SessionResult<{ session: Record<string, unknown> }>> {
-    if (
-      isNativeRequest(caller) ||
-      (caller.role === 'subagent' && caller.agentId === caller.dshSessionId)
-    )
-      return fail(
-        'scope_forbidden',
-        'session',
-        'subagents cannot create virtual sessions',
-        'ask the main agent',
-        {},
-      )
+    if (restrictedDelegate(caller)) return virtualControlDenied('create')
     const capability = this.host.display()
     const gated = startVirtualGuiGate({
       caller,
@@ -242,17 +248,7 @@ export class VirtualGuiLifecycle {
         { sessionId: session.id },
       )
     }
-    if (
-      isNativeRequest(caller) ||
-      (caller.role === 'subagent' && caller.agentId === caller.dshSessionId)
-    )
-      return fail(
-        'scope_forbidden',
-        'session',
-        'subagents cannot stop virtual sessions',
-        'ask the main agent',
-        {},
-      )
+    if (restrictedDelegate(caller)) return virtualControlDenied('stop')
     const attached = session.agents.has(callerKey(caller))
     if (!ownerMatches(session.owner, caller) && !attached) {
       return fail(
