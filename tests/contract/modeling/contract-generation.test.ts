@@ -155,6 +155,62 @@ function checkRow(row: unknown, action: Action, keys: string[]) {
   return entry
 }
 
+type ExtraRejection = [string, (source: Source) => void, RegExp?]
+const boolAction = (s: Source) => s.actions.find((a) => a.op === 'modeling_boolean_add')!
+const revisionParam = (s: Source) =>
+  s.actions.flatMap((a) => Object.values(a.parameters)).find((p) => p.type === 'revision')!
+const constParam = (s: Source) =>
+  s.actions.flatMap((a) => Object.values(a.parameters)).find((p) => Object.hasOwn(p, 'const'))!
+const extraRejections: ExtraRejection[] = [
+  ['unresolved target list', (s) => (s.types.targets = 'unresolved target list')],
+  ['non-string nested enum', (s) => (obj(s.types.evidence, 'evidence').kind = [42])],
+  ['empty nested enum', (s) => (obj(s.types.evidence, 'evidence').kind = [])],
+  [
+    'duplicate nested enum',
+    (s) => (obj(s.types.evidence, 'evidence').kind = ['observation', 'observation']),
+  ],
+  [
+    'recursive type cycle',
+    (s) => (obj(s.types.resource, 'resource').id = 'resource'),
+    /cycle|circular|recursive/i,
+  ],
+  ['array owner', (s) => (s.actions[0].owner = ['H'] as unknown as string)],
+  [
+    'task action assigned to blender session',
+    (s) => ((s.actions[0].owner = 'P'), (s.actions[0].tier = 'blender-session')),
+  ],
+  [
+    'unregistered existing error',
+    (s) => (
+      s.errors.existing.push('fake_not_registered'),
+      s.actions[0].errors.push('fake_not_registered')
+    ),
+  ],
+  [
+    'consume cutter default true',
+    (s) => (obj(boolAction(s).parameters.consume_cutter, 'c').default = true),
+  ],
+  ['missing consumption constraint', (s) => delete boolAction(s).requiresWhenConsuming],
+  [
+    'disabled consumption scope',
+    (s) => (boolAction(s).requiresWhenConsuming!.requiresScope = false),
+  ],
+  ['non-bake consumption', (s) => (boolAction(s).requiresWhenConsuming!.persistence = 'keep_live')],
+  [
+    'revision default beyond safe integer',
+    (s) => (revisionParam(s).default = Number.MAX_SAFE_INTEGER + 1),
+  ],
+  [
+    'const default conflict',
+    (s) => {
+      const parameter = constParam(s)
+      parameter.default = arr(s.types[parameter.type], 'enum').find(
+        (value) => value !== parameter.const,
+      )
+    },
+  ],
+]
+
 describe('modeling contract generation', () => {
   it('projects every frozen declaration-only action into all five generated surfaces', async () => {
     const result = await loadReal()
@@ -190,6 +246,7 @@ describe('modeling contract generation', () => {
       ops,
     )
     eq(Object.keys(policy), ops)
+    eq(Reflect.get(surface, 'MODELING_ACTION_DESCRIPTORS'), catalog)
 
     for (const action of actions) {
       const { schema, names, required } = closedSchema(sc[action.op], action)
@@ -379,6 +436,10 @@ describe('modeling contract generation', () => {
       catalog.map((row) => obj(row, 'row').op),
       ops,
     )
+    eq(
+      tool.MODELING_ACTION_DESCRIPTORS,
+      catalog.map((row) => obj(row, 'row')),
+    )
     checkRow(
       catalog.find((row) => obj(row, 'row').op === hostOp),
       hostAction,
@@ -472,4 +533,19 @@ describe('modeling contract generation', () => {
     }
     eq(snapshotGenerated(), before)
   })
+
+  it.each(extraRejections)(
+    'extra rejection: %s',
+    async (name: string, mutate: (source: Source) => void, pattern?: RegExp) => {
+      const render = await loadRender()
+      const before = snapshotGenerated()
+      const copy = structuredClone(realSource)
+      mutate(copy)
+      const pending = Promise.resolve().then(() =>
+        render(DEFAULT_ROOT, JSON.stringify(copy, null, 2)),
+      )
+      await expect(pending, name).rejects.toThrow(pattern ?? /./)
+      eq(snapshotGenerated(), before)
+    },
+  )
 })
