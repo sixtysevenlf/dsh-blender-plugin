@@ -1,6 +1,12 @@
 import { checkTaskCompletion, deriveFreshLedger, type RevisionProvider } from './freshness.js'
 import { deriveLedger } from './reducer.js'
-import type { DerivedLedger, DerivedTask, EvidenceIssue, TaskEvent } from './types.js'
+import type {
+  DerivedLedger,
+  DerivedTask,
+  EvidenceIssue,
+  RecoveryReceipt,
+  TaskEvent,
+} from './types.js'
 
 /** 完成拒绝时指向具体未满足节点及原因。 */
 export interface TaskBlocker {
@@ -13,6 +19,50 @@ export interface CompletionBlockers {
   reasons: string[]
   unmetChildren: string[]
   blockers: TaskBlocker[]
+}
+
+export interface RecoveryProof extends RecoveryReceipt {
+  taskId: string
+}
+
+export interface RecoveryProvider extends RevisionProvider {
+  verifiedRecovery?(taskId: string, failureEventId: string): RecoveryProof | undefined
+}
+
+const OPAQUE_ID = /^[A-Za-z0-9._:-]+$/
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function latestFailureEventId(task: DerivedTask): string | null {
+  for (let index = task.history.length - 1; index >= 0; index -= 1) {
+    const event = task.history[index]
+    if (event.type === 'task/needs-recovery') return event.id
+  }
+  return null
+}
+
+/** 仅当任务当前待恢复且提供者给出严格匹配的独立回执时返回可写入的 RecoveryReceipt。 */
+export function resolveRecoveryReceipt(
+  provider: RecoveryProvider | undefined,
+  task: DerivedTask,
+): RecoveryReceipt | undefined {
+  if (!provider || !task.needsRecovery) return undefined
+  const verify = provider.verifiedRecovery
+  if (typeof verify !== 'function') return undefined
+  const failureEventId = latestFailureEventId(task)
+  if (failureEventId === null) return undefined
+  let proof: unknown
+  try {
+    proof = verify.call(provider, task.id, failureEventId)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(proof)) return undefined
+  if (proof.taskId !== task.id || proof.failureEventId !== failureEventId) return undefined
+  if (typeof proof.receiptId !== 'string' || !OPAQUE_ID.test(proof.receiptId)) return undefined
+  return { failureEventId, receiptId: proof.receiptId }
 }
 
 /** read 与 recordCompletion 共用的派生：有 provider 走受信新鲜度，无 provider 仅保留无资源旧回放。 */

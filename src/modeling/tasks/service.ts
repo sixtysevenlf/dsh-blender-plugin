@@ -1,13 +1,18 @@
 /**
- * 任务账本服务：角色/范围门与可选受信 provider 的证据、递归完成汇总校验。
- * 身份只来自调用者上下文 caller，不接受载荷自报身份；越权尝试在目标节点存在时留下审计事件。
- * 未传 provider 时只执行版本、证据归属与结构完成门，不代表已核验真实资源或存档。
- * read 每次重新派生，不缓存过期结果；提交/受理在事务内快照、校验并写入。
+ * 任务账本服务：角色/范围门与可选受信 provider 的证据、递归完成汇总及恢复回执校验。
+ * 身份只来自 caller；越权尝试在目标节点存在时留下审计事件；未传 provider 仅执行基本门，不代表核验真实资源。
+ * read 每次重新派生；提交/受理/重开在事务内快照、校验并写入。
  */
 import { randomUUID } from 'node:crypto'
-import { validateEvidenceSubmission, type RevisionProvider } from './freshness.js'
+import { validateEvidenceSubmission } from './freshness.js'
 import { deriveLedger } from './reducer.js'
-import { collectCompletionBlockers, deriveServiceLedger, type TaskBlocker } from './rollup.js'
+import {
+  collectCompletionBlockers,
+  deriveServiceLedger,
+  resolveRecoveryReceipt,
+  type RecoveryProvider,
+  type TaskBlocker,
+} from './rollup.js'
 import { parseTaskEvent } from './schema.js'
 import type { LedgerStore } from './store.js'
 import type {
@@ -29,7 +34,6 @@ export class LedgerServiceError extends Error {
     this.code = code
   }
 }
-
 /** 证据/完成校验拒绝；携带具体节点原因与 blockers，兼容 LedgerServiceError。 */
 export class LedgerRejectionError extends LedgerServiceError {
   readonly taskId: string
@@ -58,7 +62,6 @@ export class LedgerRejectionError extends LedgerServiceError {
 
 /** 内部带审计权限拒绝；继承 LedgerServiceError，保持对外 name/code 不变。 */
 class AuditedDenial extends LedgerServiceError {}
-
 /** 调用者身份上下文；由宿主可信通道构造，不从输入载荷推断。 */
 export interface LedgerCaller {
   id: string
@@ -133,7 +136,7 @@ export interface TaskLedgerService {
   read(): DerivedLedger
 }
 
-/** 载荷中禁止出现的身份字段；身份只能来自 caller。 */
+/** 载荷中禁止出现的身份与恢复证明字段；身份只能来自 caller，恢复证明只能来自受信提供者。 */
 const IDENTITY_PAYLOAD_KEYS = new Set([
   'actor',
   'caller',
@@ -142,6 +145,9 @@ const IDENTITY_PAYLOAD_KEYS = new Set([
   'role',
   'parentId',
   'parent_id',
+  'recovery',
+  'failureEventId',
+  'receiptId',
 ])
 
 interface EventEnvelope {
@@ -442,7 +448,7 @@ function submitEvidence(
   store: LedgerStore,
   caller: LedgerCaller,
   input: SubmitEvidenceInput,
-  provider?: RevisionProvider,
+  provider?: RecoveryProvider,
 ): void {
   runAuditedTransaction(store, () => {
     const current = store.read()
@@ -515,7 +521,7 @@ function recordCompletion(
   store: LedgerStore,
   caller: LedgerCaller,
   input: RecordCompletionInput,
-  provider?: RevisionProvider,
+  provider?: RecoveryProvider,
 ): void {
   runAuditedTransaction(store, () => {
     const current = store.read()
@@ -544,25 +550,37 @@ function recordCompletion(
   })
 }
 
-function reopen(store: LedgerStore, caller: LedgerCaller, input: ReopenInput): void {
-  const { events, ledger } = prepare(store, caller, input)
-  requireMain(store, events, ledger, caller, input.taskId, 'reopen')
-  const task = requireTask(ledger, input.taskId)
-  if (typeof input.reason !== 'string' || input.reason.trim() === '') {
-    fail('invalid-input', 'reopen reason must be a non-empty string')
-  }
-  store.append({
-    ...envelope(events, caller),
-    type: 'task/reopened',
-    taskId: task.id,
-    reason: input.reason,
+function reopen(
+  store: LedgerStore,
+  caller: LedgerCaller,
+  input: ReopenInput,
+  provider?: RecoveryProvider,
+): void {
+  runAuditedTransaction(store, () => {
+    const current = store.read()
+    const { events, ledger } = prepare(store, caller, input, current)
+    requireMain(store, events, ledger, caller, input.taskId, 'reopen')
+    const task = requireTask(ledger, input.taskId)
+    if (typeof input.reason !== 'string' || input.reason.trim() === '') {
+      fail('invalid-input', 'reopen reason must be a non-empty string')
+    }
+    const base = {
+      ...envelope(events, caller),
+      type: 'task/reopened' as const,
+      taskId: task.id,
+      reason: input.reason,
+    }
+    const recovery = resolveRecoveryReceipt(provider, task)
+    const event = parseServiceEvent(recovery ? { ...base, recovery } : base)
+    store.append(event)
+    return event
   })
 }
 
 /** 创建绑定到指定存储的账本服务；服务对象只暴露规定的十个方法。 */
 export function createTaskLedgerService(
   store: LedgerStore,
-  provider?: RevisionProvider,
+  provider?: RecoveryProvider,
 ): TaskLedgerService {
   return {
     createTask: (caller, input) => createTask(store, caller, input),
@@ -573,7 +591,7 @@ export function createTaskLedgerService(
     reportBlocked: (caller, input) => reportBlocked(store, caller, input),
     reportNeedsRecovery: (caller, input) => reportNeedsRecovery(store, caller, input),
     recordCompletion: (caller, input) => recordCompletion(store, caller, input, provider),
-    reopen: (caller, input) => reopen(store, caller, input),
+    reopen: (caller, input) => reopen(store, caller, input, provider),
     read: () => deriveServiceLedger(store.read(), provider),
   }
 }
