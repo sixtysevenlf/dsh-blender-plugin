@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -195,6 +195,90 @@ describe('ledger store', () => {
     expect(store.read().map((event) => event.seq)).toEqual([0, 1])
   })
 
+  it('rolls back an inner transaction error caught by the outer transaction', () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    store.append(created(0, 'car', 'id-0'))
+
+    store.transaction(() => {
+      expect(() =>
+        store.transaction(() => {
+          store.append(assigned(1, 'car', 'inner-1'))
+          throw new Error('内层回滚')
+        }),
+      ).toThrow('内层回滚')
+      store.append(assigned(1, 'car', 'outer-1'))
+    })
+
+    const expected = [created(0, 'car', 'id-0'), assigned(1, 'car', 'outer-1')]
+    expect(store.read()).toEqual(expected)
+    expect(store.read().map((event) => event.seq)).toEqual([0, 1])
+    const other = new DatabaseSync(file, { readOnly: true })
+    try {
+      const rows = other.prepare('SELECT seq, id FROM events ORDER BY seq ASC').all()
+      expect(rows.map((row) => ({ seq: Number(row.seq), id: String(row.id) }))).toEqual([
+        { seq: 0, id: 'id-0' },
+        { seq: 1, id: 'outer-1' },
+      ])
+    } finally {
+      other.close()
+    }
+  })
+
+  it('rejects native async transaction callbacks before executing them', () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    let executed = false
+    const callback = async () => {
+      executed = true
+      store.append(created(0))
+    }
+
+    expectStoreError(() => store.transaction(callback), 'async-transaction')
+    expect(executed).toBe(false)
+    expect(store.read()).toEqual([])
+  })
+
+  it('rejects a promise returned from a transaction callback and rolls back its writes', () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    expectStoreError(
+      () =>
+        store.transaction(() => {
+          store.append(created(0))
+          return Promise.resolve('later')
+        }),
+      'async-transaction',
+    )
+    expect(store.read()).toEqual([])
+    const other = new DatabaseSync(file, { readOnly: true })
+    try {
+      expect(other.prepare('SELECT COUNT(*) AS count FROM events').get()).toMatchObject({
+        count: 0,
+      })
+    } finally {
+      other.close()
+    }
+    store.append(created(0))
+    expect(store.read()).toEqual([created(0)])
+  })
+
+  it('returns synchronous results and keeps successful nested transactions', () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    const result = store.transaction(() => {
+      store.append(created(0))
+      const inner = store.transaction(() => {
+        store.append(assigned(1))
+        return 'inner'
+      })
+      expect(inner).toBe('inner')
+      return 42
+    })
+    expect(result).toBe(42)
+    expect(store.read()).toEqual([created(0), assigned(1)])
+  })
+
   it('migrates an existing v1 database, backs it up and keeps old events readable', () => {
     const dir = tempDir()
     const file = path.join(dir, 'ledger.db')
@@ -240,6 +324,66 @@ describe('ledger store', () => {
       ).toMatchObject({ value: '1' })
     } finally {
       backupDb.close()
+    }
+  })
+
+  it('preserves an existing v1 backup and writes a fresh backup to another path', () => {
+    const dir = tempDir()
+    const file = path.join(dir, 'ledger.db')
+    const legacy = new DatabaseSync(file)
+    legacy.exec('PRAGMA busy_timeout=5000')
+    expect(applyMigrations(legacy, file, { upTo: 1 })).toEqual({
+      from: 0,
+      to: 1,
+      backup: null,
+    })
+    const oldEvent = created(0, 'car', 'legacy-0')
+    legacy
+      .prepare('INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(
+        oldEvent.seq,
+        oldEvent.id,
+        oldEvent.at,
+        oldEvent.type,
+        oldEvent.taskId,
+        JSON.stringify(oldEvent),
+      )
+    legacy.close()
+
+    const existingBackup = file + '.v1.bak'
+    const sentinel = Buffer.from('已有 v1 备份，不得覆盖\n', 'utf8')
+    writeFileSync(existingBackup, sentinel)
+
+    const db = new DatabaseSync(file)
+    try {
+      const result = applyMigrations(db, file)
+      expect(result.from).toBe(1)
+      expect(result.to).toBe(LATEST_SCHEMA_VERSION)
+      const backup = result.backup
+      expect(backup).not.toBeNull()
+      if (backup === null) throw new Error('migration did not return a backup path')
+      expect(backup).not.toBe(existingBackup)
+      expect(existsSync(backup)).toBe(true)
+      expect(readFileSync(existingBackup).equals(sentinel)).toBe(true)
+
+      const backupDb = new DatabaseSync(backup, { readOnly: true })
+      try {
+        expect(backupDb.prepare('SELECT COUNT(*) AS count FROM events').get()).toMatchObject({
+          count: 1,
+        })
+        expect(
+          backupDb.prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'").get(),
+        ).toMatchObject({ value: '1' })
+        const stored = backupDb.prepare('SELECT payload FROM events WHERE id = ?').get('legacy-0')
+        expect(JSON.parse(String(stored?.payload))).toEqual(oldEvent)
+      } finally {
+        backupDb.close()
+      }
+      expect(
+        db.prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'").get(),
+      ).toMatchObject({ value: String(LATEST_SCHEMA_VERSION) })
+    } finally {
+      db.close()
     }
   })
 
