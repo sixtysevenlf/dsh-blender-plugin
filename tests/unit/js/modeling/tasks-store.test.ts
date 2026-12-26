@@ -148,11 +148,7 @@ describe('ledger store', () => {
     store.append(created(0, 'car', 'event-a'))
     expectStoreError(() => store.append(created(1, 'truck', 'event-a')), 'duplicate-event')
     expectStoreError(
-      () =>
-        store.appendMany([
-          assigned(1, 'car', 'event-b'),
-          assigned(2, 'car', 'event-b'),
-        ]),
+      () => store.appendMany([assigned(1, 'car', 'event-b'), assigned(2, 'car', 'event-b')]),
       'duplicate-event',
     )
     const malformed = { ...created(1, 'truck', 'event-c'), type: 'task/deleted' }
@@ -211,9 +207,7 @@ describe('ledger store', () => {
     })
     const oldEvent = created(0)
     legacy
-      .prepare(
-        'INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)',
-      )
+      .prepare('INSERT INTO events (seq, id, at, type, task_id, payload) VALUES (?, ?, ?, ?, ?, ?)')
       .run(
         oldEvent.seq,
         oldEvent.id,
@@ -242,9 +236,7 @@ describe('ledger store', () => {
         count: 1,
       })
       expect(
-        backupDb
-          .prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'")
-          .get(),
+        backupDb.prepare("SELECT value FROM ledger_meta WHERE key = 'schema_version'").get(),
       ).toMatchObject({ value: '1' })
     } finally {
       backupDb.close()
@@ -260,9 +252,7 @@ describe('ledger store', () => {
 
     const future = LATEST_SCHEMA_VERSION + 1
     const db = new DatabaseSync(file)
-    db.prepare("UPDATE ledger_meta SET value = ? WHERE key = 'schema_version'").run(
-      String(future),
-    )
+    db.prepare("UPDATE ledger_meta SET value = ? WHERE key = 'schema_version'").run(String(future))
     db.close()
 
     const before = readFileSync(file)

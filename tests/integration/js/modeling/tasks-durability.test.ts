@@ -150,62 +150,54 @@ afterEach(() => {
 })
 
 describe('ledger durability across forced exits', () => {
-  it(
-    'keeps every committed event after a child is killed immediately after commit',
-    async () => {
-      const dir = tempDir()
-      const file = path.join(dir, 'ledger.db')
-      const events = committedEvents()
-      const script = path.join(dir, 'commit-then-kill.mjs')
-      writeFileSync(script, commitThenKillScript(events), 'utf8')
+  it('keeps every committed event after a child is killed immediately after commit', async () => {
+    const dir = tempDir()
+    const file = path.join(dir, 'ledger.db')
+    const events = committedEvents()
+    const script = path.join(dir, 'commit-then-kill.mjs')
+    writeFileSync(script, commitThenKillScript(events), 'utf8')
 
-      const result = await runChild(script, file)
-      expect(result.signal === 'SIGKILL' || result.code !== 0).toBe(true)
+    const result = await runChild(script, file)
+    expect(result.signal === 'SIGKILL' || result.code !== 0).toBe(true)
 
-      const store = openLedgerStore(file)
-      try {
-        expect(store.read()).toEqual(events)
-        const ledger = deriveLedger(store.read())
-        expect(ledger.resources).toEqual({ scene: 1 })
-        expect(ledger.tasks.car).toMatchObject({
-          id: 'car',
-          title: '建模整车',
-          done: true,
-          staleDone: false,
-          staleReasons: [],
-        })
-        expect(ledger.tasks.car.assignee).toEqual(sub)
-        expect(ledger.tasks.car.progress).toMatchObject({ note: '完成大形', percent: 40 })
-        expect(ledger.tasks.car.evidence).toEqual([
-          expect.objectContaining({ id: 'ev-1', fresh: true }),
-        ])
-      } finally {
-        store.close()
-      }
-    },
-    20000,
-  )
+    const store = openLedgerStore(file)
+    try {
+      expect(store.read()).toEqual(events)
+      const ledger = deriveLedger(store.read())
+      expect(ledger.resources).toEqual({ scene: 1 })
+      expect(ledger.tasks.car).toMatchObject({
+        id: 'car',
+        title: '建模整车',
+        done: true,
+        staleDone: false,
+        staleReasons: [],
+      })
+      expect(ledger.tasks.car.assignee).toEqual(sub)
+      expect(ledger.tasks.car.progress).toMatchObject({ note: '完成大形', percent: 40 })
+      expect(ledger.tasks.car.evidence).toEqual([
+        expect.objectContaining({ id: 'ev-1', fresh: true }),
+      ])
+    } finally {
+      store.close()
+    }
+  }, 20000)
 
-  it(
-    'keeps no uncommitted events after a child dies inside a transaction',
-    async () => {
-      const dir = tempDir()
-      const file = path.join(dir, 'ledger.db')
-      const events = [created(0, 'car', 'id-0'), assigned(1, 'car', 'id-1')]
-      const script = path.join(dir, 'uncommitted-then-kill.mjs')
-      writeFileSync(script, uncommittedThenKillScript(events), 'utf8')
+  it('keeps no uncommitted events after a child dies inside a transaction', async () => {
+    const dir = tempDir()
+    const file = path.join(dir, 'ledger.db')
+    const events = [created(0, 'car', 'id-0'), assigned(1, 'car', 'id-1')]
+    const script = path.join(dir, 'uncommitted-then-kill.mjs')
+    writeFileSync(script, uncommittedThenKillScript(events), 'utf8')
 
-      const result = await runChild(script, file)
-      expect(result.signal === 'SIGKILL' || result.code !== 0).toBe(true)
+    const result = await runChild(script, file)
+    expect(result.signal === 'SIGKILL' || result.code !== 0).toBe(true)
 
-      const store = openLedgerStore(file)
-      try {
-        expect(store.read()).toEqual([])
-        expect(deriveLedger([]).tasks).toEqual({})
-      } finally {
-        store.close()
-      }
-    },
-    20000,
-  )
+    const store = openLedgerStore(file)
+    try {
+      expect(store.read()).toEqual([])
+      expect(deriveLedger([]).tasks).toEqual({})
+    } finally {
+      store.close()
+    }
+  }, 20000)
 })
