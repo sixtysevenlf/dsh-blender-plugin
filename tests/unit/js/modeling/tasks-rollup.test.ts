@@ -428,4 +428,71 @@ describe('递归父任务汇总、阻塞与恢复状态约束', () => {
     ])
     expect(ctx.svc.read().tasks.hood).toMatchObject({ done: true, staleDone: false })
   })
+
+  it('无 provider 读取把完整资源证据判 resource-unavailable，拒绝本卡与父级再完成且 provider 入口仍 fresh', () => {
+    const ctx = completedTree()
+    const history = ctx.store.read()
+    const legacy = createTaskLedgerService(ctx.store)
+    const stale = legacy.read()
+    const hoodEvidence = stale.tasks.hood.evidence.find((item) => item.id === ev('hood'))
+    expect(stale.tasks.hood).toMatchObject({ done: false, staleDone: true })
+    expect(stale.tasks.hood.completion).not.toBeNull()
+    expect(hoodEvidence).toMatchObject({ fresh: false })
+    expect(hoodEvidence?.staleReasons).toContain('resource-unavailable')
+    expect(stale.tasks.chassis).toMatchObject({ done: false, staleDone: true })
+    expect(stale.tasks.car).toMatchObject({ done: false, staleDone: true })
+    expect(stale.events).toEqual(history)
+    expectRejection(ctx, () =>
+      legacy.recordCompletion(main, {
+        taskId: 'hood',
+        acceptanceVersion: 1,
+        evidenceIds: [ev('hood')],
+      }),
+    )
+    expectRejection(ctx, () =>
+      legacy.recordCompletion(main, {
+        taskId: 'chassis',
+        acceptanceVersion: 1,
+        evidenceIds: [ev('chassis')],
+      }),
+    )
+    expect(ctx.store.read()).toEqual(history)
+    const fresh = ctx.svc.read()
+    expect(fresh.tasks.hood).toMatchObject({ done: true, staleDone: false })
+    expect(fresh.tasks.hood.evidence.find((item) => item.id === ev('hood'))?.fresh).toBe(true)
+    expect(fresh.tasks.chassis).toMatchObject({ done: true, staleDone: false })
+    expect(fresh.tasks.car).toMatchObject({ done: true, staleDone: false })
+  })
+
+  it('无 provider 读取把仅带 coverage 或仅非空 resources 的证据判 resource-unavailable', () => {
+    const cases: Array<[string, Partial<EvidenceRecord>]> = [
+      ['带 coverage', { coverage: 'complete' }],
+      ['非空 resources', { resources: [S(R.hood, 1)] }],
+    ]
+    for (const [name, overrides] of cases) {
+      const ctx = tree()
+      const legacy = createTaskLedgerService(ctx.store)
+      const record: EvidenceRecord = {
+        id: ev('hood'),
+        kind: 'observation',
+        ref: 'obs:legacy',
+        digest: 'sha256:abc123',
+        resources: [],
+        ruleVersion: 'rv1',
+        acceptanceVersion: 1,
+        ...overrides,
+      }
+      legacy.submitEvidence(main, { taskId: 'hood', evidence: record })
+      const stale = legacy.read()
+      expect(stale.tasks.hood.evidence[0], name).toMatchObject({ fresh: false })
+      expect(stale.tasks.hood.evidence[0].staleReasons, name).toContain('resource-unavailable')
+      expect(() =>
+        legacy.recordCompletion(main, {
+          taskId: 'hood',
+          acceptanceVersion: 1,
+          evidenceIds: [record.id],
+        }),
+      ).toThrow(LedgerServiceError)
+    }
+  })
 })
