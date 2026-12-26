@@ -17,14 +17,14 @@ type EventOf<T extends TaskEvent['type']> = Extract<TaskEvent, { type: T }>
 const main: Actor = { id: 'main-1', role: 'main' }
 const sub: Actor = { id: 'sub-1', role: 'sub' }
 
-/** 按追加顺序自动补齐 seq / id / at 的事件构造器。 */
-function ledgerBuilder() {
+/** 按追加顺序自动补齐 seq / id / at 的事件构造器；fixedAt 用于生成相同时间戳的事件。 */
+function ledgerBuilder(fixedAt?: number) {
   const events: TaskEvent[] = []
   const push = (event: NewEvent): TaskEvent => {
     const full = Object.assign({}, event, {
       seq: events.length,
       id: 'event-' + events.length,
-      at: 1_700_000_000_000 + events.length,
+      at: fixedAt ?? 1_700_000_000_000 + events.length,
     }) as TaskEvent
     events.push(full)
     return full
@@ -529,6 +529,137 @@ describe('deriveLedger', () => {
     expect(() => deriveLedger([events[0], withSeq(events[1], 2)])).toThrow()
     expect(() => deriveLedger([withSeq(events[0], -1)])).toThrow()
     expect(() => deriveLedger([withSeq(events[0], 0.5)])).toThrow()
+  })
+
+  it('keeps an evidence-missing completion stale until main accepts again after late evidence', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('car', { title: '整车' }))
+    push(created('wheel', { parentId: 'car', order: 1, title: '车轮' }))
+    push(accepted('wheel', ['ev-late']))
+
+    const missing = deriveLedger(events)
+    const firstCompletion = missing.tasks.wheel.completion
+    expect(firstCompletion).toMatchObject({
+      acceptanceVersion: 1,
+      evidenceIds: ['ev-late'],
+      seq: 2,
+    })
+    expect(missing.tasks.wheel.done).toBe(false)
+    expect(missing.tasks.wheel.staleDone).toBe(true)
+    expect(missing.tasks.wheel.staleReasons).toEqual(['evidence-missing'])
+    expect(canAccept(missing, 'car')).toEqual({
+      ok: false,
+      reasons: ['children-not-fresh'],
+      unmetChildren: ['wheel'],
+    })
+
+    push(submitted('car', evidence('car-ev', 1)))
+    push(submitted('wheel', evidence('ev-late', 1)))
+    const late = deriveLedger(events)
+    expect(late.tasks.wheel.completion).toEqual(firstCompletion)
+    expect(late.tasks.wheel.evidence.map((item) => item.id)).toEqual(['ev-late'])
+    expect(late.tasks.wheel.done).toBe(false)
+    expect(late.tasks.wheel.staleDone).toBe(true)
+    expect(late.tasks.wheel.staleReasons).toEqual(['evidence-missing'])
+    expect(canAccept(late, 'car')).toEqual({
+      ok: false,
+      reasons: ['children-not-fresh'],
+      unmetChildren: ['wheel'],
+    })
+
+    push(accepted('wheel', ['ev-late']))
+    const reaccepted = deriveLedger(events)
+    expect(reaccepted.tasks.wheel.completion?.seq).toBe(events.length - 1)
+    expect(reaccepted.tasks.wheel.done).toBe(true)
+    expect(reaccepted.tasks.wheel.staleDone).toBe(false)
+    expect(reaccepted.tasks.wheel.staleReasons).toEqual([])
+    expect(canAccept(reaccepted, 'car')).toEqual({ ok: true })
+
+    push(accepted('car', ['car-ev']))
+    expect(deriveLedger(events).tasks.car.done).toBe(true)
+  })
+
+  it('does not complete from evidence submitted before a reopen and preserves the old completion chain', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('wheel'))
+    push(resource('mesh', 1))
+    push(submitted('wheel', evidence('ev-old', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    push(accepted('wheel', ['ev-old']))
+
+    const beforeReopen = deriveLedger(events)
+    const oldCompletion = beforeReopen.tasks.wheel.completion
+    expect(oldCompletion?.seq).toBe(3)
+    expect(beforeReopen.tasks.wheel.done).toBe(true)
+
+    push({ type: 'task/reopened', taskId: 'wheel', reason: '质量不达标需重验', actor: main })
+    push(accepted('wheel', ['ev-old']))
+    const reused = deriveLedger(events)
+    expect(reused.tasks.wheel.done).toBe(false)
+    expect(reused.tasks.wheel.staleDone).toBe(true)
+    expect(reused.tasks.wheel.staleReasons).toEqual(['reopened'])
+
+    push(progress('wheel', '重做并提交新证据'))
+    push(submitted('wheel', evidence('ev-new', 1, [{ resourceId: 'mesh', revision: 1 }])))
+    const awaiting = deriveLedger(events)
+    expect(awaiting.tasks.wheel.done).toBe(false)
+    expect(awaiting.tasks.wheel.staleDone).toBe(true)
+
+    push(accepted('wheel', ['ev-new']))
+    const final = deriveLedger(events)
+    expect(final.tasks.wheel.done).toBe(true)
+    expect(final.tasks.wheel.staleDone).toBe(false)
+    expect(final.tasks.wheel.staleReasons).toEqual([])
+    expect(final.tasks.wheel.completion?.seq).toBe(events.length - 1)
+    expect(final.tasks.wheel.completion?.evidenceIds).toEqual(['ev-new'])
+    expect(final.tasks.wheel.evidence.map((item) => item.id)).toEqual(['ev-old', 'ev-new'])
+    expect(
+      final.tasks.wheel.history
+        .filter((event) => event.type === 'task/accepted')
+        .map((event) => event.seq),
+    ).toEqual([3, 5, events.length - 1])
+    expect(final.tasks.wheel.history.some((event) => event.type === 'task/reopened')).toBe(true)
+
+    const oldPrefix = deriveLedger(events.slice(0, 4))
+    expect(oldPrefix.tasks.wheel.done).toBe(true)
+    expect(oldPrefix.tasks.wheel.completion).toEqual(oldCompletion)
+    const reopenedPrefix = deriveLedger(events.slice(0, 5))
+    expect(reopenedPrefix.tasks.wheel.done).toBe(false)
+    expect(reopenedPrefix.tasks.wheel.completion).toEqual(oldCompletion)
+    expect(reopenedPrefix.tasks.wheel.staleDone).toBe(true)
+  })
+
+  it('does not reuse evidence submitted for a future acceptance version before it takes effect', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('car'))
+    push(resource('scene', 1))
+    push(submitted('car', evidence('ev-future', 2, [{ resourceId: 'scene', revision: 1 }])))
+    push(revised('car', 2, ['水密闭合', '面数不超过预算', '法线一致']))
+
+    const afterRevision = deriveLedger(events)
+    const future = afterRevision.tasks.car.evidence.find((item) => item.id === 'ev-future')
+    expect(future).toMatchObject({ fresh: false })
+    expect(future?.staleReasons).toEqual(['acceptance-version'])
+
+    push(accepted('car', ['ev-future'], 2))
+    const reused = deriveLedger(events)
+    expect(reused.tasks.car.done).toBe(false)
+    expect(reused.tasks.car.staleDone).toBe(true)
+    expect(reused.tasks.car.staleReasons).toEqual(['acceptance-version'])
+
+    push(submitted('car', evidence('ev-new', 2, [{ resourceId: 'scene', revision: 1 }])))
+    const awaiting = deriveLedger(events)
+    const fresh = awaiting.tasks.car.evidence.find((item) => item.id === 'ev-new')
+    expect(fresh).toMatchObject({ fresh: true, staleReasons: [] })
+    expect(awaiting.tasks.car.done).toBe(false)
+    expect(awaiting.tasks.car.staleDone).toBe(true)
+
+    push(accepted('car', ['ev-new'], 2))
+    const final = deriveLedger(events)
+    expect(final.tasks.car.done).toBe(true)
+    expect(final.tasks.car.staleDone).toBe(false)
+    expect(final.tasks.car.staleReasons).toEqual([])
+    expect(final.tasks.car.completion?.seq).toBe(events.length - 1)
+    expect(final.tasks.car.completion?.evidenceIds).toEqual(['ev-new'])
   })
 })
 
