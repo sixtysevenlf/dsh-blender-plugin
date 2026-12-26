@@ -127,10 +127,16 @@ if (-not $report.ok -or $report.checks.Count -ne 9 -or @($report.checks | Where-
 
 [调用上下文](../../src/host/exec-context.ts#L22)优先读取 `agent.session.id`，并从父 Agent 字段派生角色；[授权校验](../../runtime/core/sessions/grants.ts#L42)禁止跨 DSH 会话。当前 spawn 试验不能直接作为同一授权会话的证据。不能把子会话 id 替换成主会话 id，也不能将 `parentSession` 字符串本身当成授权。先验证正式宿主是否提供受信、可核对的父子关系和共同授权范围。未证实前不放宽现有约束。本发现仅适用于这次运行方式，不能直接推广到 Web 和 Desktop 原生界面。
 
+### 撤销证据复核
+
+`node scripts/modeling-probes/multi-agent-probe.mjs --check-revocation` 只检查独立判定函数，不构造联合记录。原判定会接受五种未证明单笔命中的撤销回执及四种无关的拒绝。现按[实际撤销返回值](../../runtime/core/sessions/grant-ops.ts#L69)核对 `revoked` 恰含这笔授权，按[写入授权检查](../../runtime/core/sessions/registry.ts#L569)要求仍附着的原子 Agent 重试同一切割体时收到 `scope_required`。只有成功提示、空列表、已脱离会话的 `session_in_use` 或其他拒绝须另记，不能替代此项。拒绝时仍须核对动作、对象、位置和复测结果。现场证据要保留 Gateway 脱敏结构，不能从工具显示文本推测撤销是否命中。
+
+修正后重新生成两份 Blender 4.2.23 对照，均观察到体积 6 → 2 并恢复，未附联合记录时两端均退出 3。离线判定用例和场景对照不计为联合实测。
+
 ### 联合实测仍待完成
 
-Web 因本轮未登录而阻塞，Desktop 因没有取得独立 Electron 目标的原生接入证据而阻塞。两端都需要实际通过原生主子 Agent、Gateway 和真实扩展做一次端到端复测。`--verify` 只核对脱敏记录的完备性，不能签发身份或自行判定记录来源。以下步骤必须在明确授权的专用实例上执行。
+Web 已单独完成登录、面板和原生模型读取。当前缺口是同一授权会话下的两个受信 Agent 身份及真实联合记录。Desktop 已获准另开隔离测试实例，现有桌面启动入口只列出日常应用，无法给新实例分别指定应用资料目录和独立 DSH profile，官方 CLI 也拒绝启动 Desktop。尚未取得独立 Electron 实例或该端的联合记录。两端都需要实际通过原生主子 Agent、Gateway 和真实扩展做一次端到端复测。`--verify` 只核对脱敏记录的完备性，不能签发身份或自行判定记录来源。以下步骤必须在明确授权的专用实例上执行。
 
 1. 在独立配置启用本仓库扩展，指定独占测试端口，只打开上述副本。先核对实例、场景和双方真实身份及会话范围。无法证实时立即停止。不要连接已有业务工程。
 2. 主 Agent 记录初始求值结果，向已确认同一授权会话的子 Agent 发放限定时效的 `exclusive`，子 Agent 只移动 `ProbeCutter` 至 0.5。用已获准的读取路径复核 `ProbeTarget`，不能在他人独占期间用主 Agent 的写入接口读取。撤销授权后，原子 Agent 尝试恢复至 1.5 时应被明确拒绝，重新核实几何未变。由主 Agent 单独恢复或丢弃试验副本。
-3. 每端按对应运行目录记录 `joint-session.json`。字段为 `mode=real-dsh-gateway-blender`、`scopeSource=host`、`controlVersion`、`target`、`runId`、`scene`（未编辑副本哈希）、`host`、`session`、`gateway`、`instance`、`main`、`sub`、`parent` 和 `events`。身份只填稳定的匿名别名。事件按 initial、grant、write、observe、revoke、denied、recheck 排列，包含从 1 递增的 `seq`、`kind`、`actor`、相同的四个环境标识、`evidence` 文件标识与 `sha256`。逐事件的脱敏摘录放入不同的 `.evidence` 文件。观测记录含 `observation`，字段和坐标规范与 `control.json` 一致，写入记录含 `resource`、`x`、`ok`，授权记录含 `to`、`scope`、`grant`、`ok`，合法写入与撤销关联同一 `grant`，拒绝记录保留实际 `code`。有缺口就保留原始失败，不编造 trace。
+3. 每端按对应运行目录记录 `joint-session.json`。字段为 `mode=real-dsh-gateway-blender`、`scopeSource=host`、`controlVersion`、`target`、`runId`、`scene`（未编辑副本哈希）、`host`、`session`、`gateway`、`instance`、`main`、`sub`、`parent` 和 `events`。身份只填稳定的匿名别名。事件按 initial、grant、write、observe、revoke、denied、recheck 排列，包含从 1 递增的 `seq`、`kind`、`actor`、相同的四个环境标识、`evidence` 文件标识与 `sha256`。逐事件的脱敏摘录放入不同的 `.evidence` 文件。观测记录含 `observation`，字段和坐标规范与 `control.json` 一致，写入记录含 `resource`、`x`、`ok`，授权记录含 `to`、`scope`、`grant`、`ok`，合法写入与撤销关联同一 `grant`，撤销记录还须保留真实返回的 `revoked` 数组，逐 ID 使用与 grant 相同的匿名映射，拒绝记录保留实际 `code`。有缺口就保留原始失败，不编造 trace。

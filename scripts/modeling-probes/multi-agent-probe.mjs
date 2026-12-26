@@ -146,14 +146,11 @@ function verifyRevocation(grant, revoke, denied) {
   assert(
     revoke.ok === true &&
       revoke.grant === grant.grant &&
+      Array.isArray(revoke.revoked) &&
+      revoke.revoked.length === 1 &&
+      revoke.revoked[0] === grant.grant &&
       denied.ok === false &&
-      [
-        'scope_forbidden',
-        'scope_required',
-        'owner_required',
-        'scope_conflict',
-        'session_in_use',
-      ].includes(denied.code) &&
+      denied.code === 'scope_required' &&
       denied.resource === 'ProbeCutter' &&
       denied.x === 1.5,
     'missing revocation/denial',
