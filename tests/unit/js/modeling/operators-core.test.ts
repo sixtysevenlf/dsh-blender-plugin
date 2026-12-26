@@ -1,0 +1,1182 @@
+import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import { describe, expect, it, vi } from 'vitest'
+import { MODELING_OP_POLICY } from '../../../../shared/protocol/op-policy.generated.js'
+import {
+  MODELING_ACTION_DESCRIPTORS,
+  MODELING_ACTION_ENUM,
+  MODELING_ACTION_SCHEMAS,
+  MODELING_ACTION_VALIDATION,
+  MODELING_ERROR_CATALOG,
+} from '../../../../shared/protocol/tool-surface.generated.js'
+import { createOperatorInvoker } from '../../../../src/modeling/operators/invoker.js'
+import { createOperatorRegistry } from '../../../../src/modeling/operators/registry.js'
+import type {
+  OperatorArtifact,
+  OperatorContext,
+  OperatorDescription,
+  OperatorDomainResult,
+  OperatorFailure,
+  OperatorInvoker,
+  OperatorObservation,
+  OperatorPersistence,
+  OperatorReceipt,
+  OperatorRegistry,
+  OperatorResourceRef,
+} from '../../../../src/modeling/operators/types.js'
+
+type JsonObject = Record<string, unknown>
+type Scene = OperatorFailure['scene_changed']
+type Recovery = OperatorFailure['recovery']
+type ActionDescriptor = (typeof MODELING_ACTION_DESCRIPTORS)[number]
+type DomainHandler = (
+  args: Readonly<JsonObject>,
+  context: OperatorContext,
+) => OperatorDomainResult | Promise<OperatorDomainResult>
+interface TestArgs extends JsonObject {
+  task_id?: string
+  acceptance_version?: unknown
+  targets?: OperatorResourceRef[]
+  evidence?: JsonObject
+  requirements?: JsonObject
+  width_mm?: unknown
+  angle_deg?: unknown
+  segments?: unknown
+  enabled?: unknown
+  index?: unknown
+  persistence?: unknown
+  consume_cutter?: unknown
+}
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+const MAX = Number.MAX_SAFE_INTEGER
+const TASK_READ = 'modeling_task_read'
+const TASK_CREATE = 'modeling_task_create'
+const TASK_PROGRESS = 'modeling_task_progress'
+const TASK_EVIDENCE = 'modeling_task_evidence'
+const TASK_COMPLETE = 'modeling_task_complete'
+const OBSERVE = 'modeling_observe'
+const BEVEL_ADD = 'modeling_bevel_add'
+const BEVEL_SET = 'modeling_bevel_set'
+const MOD_MOVE = 'modeling_modifier_move'
+const MOD_ENABLE = 'modeling_modifier_enable'
+const MOD_BAKE = 'modeling_modifier_bake'
+const BOOL_ADD = 'modeling_boolean_add'
+const RECOVERY = 'modeling_recovery_required'
+const CONFLICT = 'modeling_revision_conflict'
+const MISSING = 'modeling_resource_missing'
+const REJECTED = 'rejected_before_write'
+const NEEDS = 'needs_recovery'
+const LOSSLESS_SCHEMA = {} as JsonSchemaNode
+const descriptors = new Map<string, ActionDescriptor>(
+  MODELING_ACTION_DESCRIPTORS.map((entry): [string, ActionDescriptor] => [entry.op, entry]),
+)
+const order = [...MODELING_ACTION_ENUM] as string[]
+const catalog = MODELING_ERROR_CATALOG
+const catalogCodes = new Set<string>([...catalog.existing, ...Object.keys(catalog.domain)])
+const schemas = MODELING_ACTION_SCHEMAS as unknown as Record<string, JsonSchemaNode>
+const validation = MODELING_ACTION_VALIDATION as unknown as Record<string, JsonObject>
+const policies = MODELING_OP_POLICY as unknown as Record<string, JsonObject>
+const ID1 = '11111111-2222-4333-8444-555555555555'
+const ID2 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const SHA = 'a'.repeat(64)
+
+const ref = (id = ID1, kind = 'object', revision = 3, generation = 0): OperatorResourceRef => ({
+  id,
+  kind,
+  revision,
+  generation,
+})
+const BUDGET = { kind: 'hard', metric: 'm', unit: 'u', scope: 's', limit: 1, source: 'user' }
+const budget = (extra: JsonObject = {}): JsonObject => ({ ...BUDGET, ...extra })
+const requirements = (extra: JsonObject = {}): JsonObject => ({
+  goal: 'g',
+  constraints: 'c',
+  delivery: 'd',
+  acceptance: 'a',
+  parameters: 'p',
+  budgets: [],
+  ...extra,
+})
+const evidence = (extra: JsonObject = {}): JsonObject => ({
+  id: 'ev-1',
+  kind: 'observation',
+  reference: 'obs-1',
+  content_sha256: SHA,
+  revision_vector: [ref()],
+  rule_version: 'r1',
+  coverage: 'complete',
+  ...extra,
+})
+function legalPersistence(op: string): OperatorPersistence[] {
+  const schema = validation[op] as {
+    properties?: { persistence?: { const?: OperatorPersistence; enum?: OperatorPersistence[] } }
+  }
+  const prop = schema.properties?.persistence
+  if (!prop) return []
+  return typeof prop.const === 'string' ? [prop.const] : [...(prop.enum ?? [])]
+}
+
+const VALID: Record<string, TestArgs> = {
+  [TASK_READ]: { task_id: 'task-1' },
+  [TASK_CREATE]: { requirements: requirements() },
+  [TASK_PROGRESS]: { task_id: 'task-1', acceptance_version: 1, state: 'in_progress', note: 'w' },
+  [TASK_EVIDENCE]: { task_id: 'task-1', acceptance_version: 1, evidence: evidence() },
+  [TASK_COMPLETE]: { task_id: 'task-1', acceptance_version: 1, evidence_ids: ['ev-1'] },
+  [OBSERVE]: { targets: [ref()], view: 'evaluated' },
+  [BEVEL_ADD]: {
+    target: ref(),
+    width_mm: 2.5,
+    segments: 3,
+    angle_deg: 30,
+    persistence: 'keep_live',
+  },
+  [BEVEL_SET]: { target: ref(), modifier: ref(ID2, 'modifier', 2, 0), width_mm: 1.5 },
+  [MOD_MOVE]: { target: ref(), modifier: ref(ID2, 'modifier', 2, 0), index: 0 },
+  [MOD_ENABLE]: { target: ref(), modifier: ref(ID2, 'modifier', 2, 0), enabled: true },
+  [MOD_BAKE]: { target: ref(), modifier: ref(ID2, 'modifier', 2, 0), persistence: 'bake' },
+  [BOOL_ADD]: {
+    target: ref(),
+    cutter: ref(ID2, 'object', 1, 0),
+    operation: 'difference',
+    persistence: 'keep_live',
+  },
+}
+const MAIN = { id: 'agent-main', role: 'main' as const }
+const SUB = { id: 'agent-sub', role: 'sub' as const }
+const SESSION = { id: 'session-1', active: true, authorized: true }
+const EXCLUSIVE = { id: 'scope-1', kind: 'exclusive' as const }
+const scopeFor = (...resources: string[]) => ({
+  id: 'scope-2',
+  kind: 'resources' as const,
+  resources,
+})
+const CHECKPOINT = { id: 'cp-1', verified: true, identity: 'identity-fp', digest: 'digest-fp' }
+const RESTORED = { checkpoint_id: 'cp-1', identity: 'identity-fp', digest: 'digest-fp' }
+const ctx = (caller: OperatorContext['caller'] = MAIN, extra: Partial<OperatorContext> = {}) =>
+  ({
+    caller,
+    session: SESSION,
+    scope: EXCLUSIVE,
+    checkpoint: CHECKPOINT,
+    ...extra,
+  }) as OperatorContext
+const OBSERVATION: OperatorObservation = {
+  target: ref(),
+  view: 'evaluated',
+  revisions: { [ID1]: 3 },
+  digest: 'b'.repeat(64),
+  coverage: 'complete',
+  data: { scene_marker: 'FULL_SCENE_PAYLOAD', verdict: 'degraded' },
+}
+const ARTIFACT: OperatorArtifact = { id: 'ev-1', kind: 'receipt', reference: 'receipt-1' }
+
+function domainOk(
+  op: string,
+  args: TestArgs = VALID[op],
+  extra: Partial<OperatorDomainResult> = {},
+): OperatorDomainResult {
+  const read = descriptors.get(op)!.effect === 'read'
+  const base: OperatorDomainResult = read
+    ? { ok: true, complete: true }
+    : { ok: true, committed: true }
+  const requested = args.persistence
+  if (!read && typeof requested === 'string') base.persistence = requested as OperatorPersistence
+  return { targets: [], affected: [], observations: [], artifacts: [], ...base, ...extra }
+}
+function domainFail(
+  code: string,
+  scene_changed: Scene,
+  recovery: Recovery,
+  extra: Partial<OperatorDomainResult> = {},
+): OperatorDomainResult {
+  return { ok: false, committed: false, failure: { code, scene_changed, recovery }, ...extra }
+}
+function setup(ops: string[] = Object.keys(VALID), tags: Record<string, string[]> = {}) {
+  const registry = createOperatorRegistry()
+  const handlers = new Map<string, ReturnType<typeof vi.fn>>()
+  for (const op of ops) {
+    const handler = vi.fn(async (args: Readonly<JsonObject>) => domainOk(op, args as TestArgs))
+    handlers.set(op, handler)
+    registry.register(op, handler, { tags: tags[op] ?? [] })
+  }
+  return { registry, invoker: createOperatorInvoker(registry), handlers }
+}
+
+function expectLossless(value: unknown): void {
+  expect(validateJsonSchemaValue(LOSSLESS_SCHEMA, value), 'lossless JSON').toStrictEqual([])
+}
+function expectSuccess(
+  receipt: OperatorReceipt,
+  op: string,
+  persistence: OperatorPersistence | null,
+  domain: OperatorDomainResult,
+  label = op,
+): void {
+  const targets = domain.targets ?? []
+  const affected = domain.affected ?? []
+  const observations = domain.observations ?? []
+  const artifacts = domain.artifacts ?? []
+  expect(receipt, label).toMatchObject({ version: 1, ok: true, op, persistence, failure: null })
+  expect(receipt.targets, label).toStrictEqual(targets)
+  expect(receipt.affected, label).toStrictEqual(affected)
+  expect(receipt.observations, label).toStrictEqual(observations)
+  expect(receipt.artifacts, label).toStrictEqual(artifacts)
+  expect(receipt.domain, label).toStrictEqual(domain)
+  expect(receipt.summary, label).toStrictEqual({
+    ok: true,
+    op,
+    persistence,
+    targets: targets.length,
+    affected: affected.length,
+    observations: observations.length,
+    artifacts: artifacts.length,
+    failure: null,
+  })
+  expectLossless(receipt)
+  expectLossless(domain)
+}
+function expectFailure(
+  receipt: OperatorReceipt,
+  op: string,
+  code: string | null,
+  scene_changed: Scene,
+  recovery: Recovery,
+  domain: unknown,
+  label = op,
+  registered = true,
+): void {
+  expect(receipt, label).toMatchObject({
+    version: 1,
+    ok: false,
+    op,
+    persistence: null,
+    failure: { scene_changed, recovery },
+  })
+  expect(
+    [receipt.targets, receipt.affected, receipt.observations, receipt.artifacts],
+    label,
+  ).toStrictEqual([[], [], [], []])
+  const failure = receipt.failure
+  expect(failure, label).not.toBeNull()
+  if (!failure) return
+  expect(catalogCodes.has(failure.code), label + ' catalog code').toBe(true)
+  if (registered) {
+    const source = descriptors.get(op)
+    expect(source, label + ' descriptor').toBeDefined()
+    expect(source!.errors, label + ' declared code').toContain(failure.code)
+  }
+  if (code) expect(failure.code, label).toBe(code)
+  expect(receipt.summary, label).toStrictEqual({
+    ok: false,
+    op,
+    persistence: null,
+    targets: 0,
+    affected: 0,
+    observations: 0,
+    artifacts: 0,
+    failure,
+  })
+  expect(receipt.domain, label).toStrictEqual(domain)
+  expectLossless(receipt)
+  if (domain !== null) expectLossless(domain)
+}
+async function reject(
+  invoker: OperatorInvoker,
+  op: string,
+  args: unknown,
+  context: OperatorContext,
+  code: string,
+  label = op,
+  registered = true,
+): Promise<OperatorReceipt> {
+  const receipt = await invoker.invoke(op, args, context)
+  expectFailure(receipt, op, code, false, REJECTED, null, label, registered)
+  return receipt
+}
+async function succeed(
+  invoker: OperatorInvoker,
+  op: string,
+  args: TestArgs,
+  context: OperatorContext,
+  domain = domainOk(op, args),
+  label = op,
+): Promise<OperatorReceipt> {
+  const persistence = legalPersistence(op).length ? (args.persistence as OperatorPersistence) : null
+  const receipt = await invoker.invoke(op, args, context)
+  expectSuccess(receipt, op, persistence, domain, label)
+  return receipt
+}
+function expectNoHandlersCalled(
+  handlers: Map<string, ReturnType<typeof vi.fn>>,
+  label: string,
+): void {
+  for (const handler of handlers.values()) expect(handler, label).not.toHaveBeenCalled()
+}
+function expectRegisterError(run: () => unknown, code: string): void {
+  let caught: unknown
+  try {
+    run()
+  } catch (error) {
+    caught = error
+  }
+  expect(caught, 'register must throw').toBeInstanceOf(Error)
+  expect((caught as { code?: unknown }).code).toBe(code)
+}
+
+const TAGS: Record<string, string[]> = {
+  [TASK_READ]: ['ledger', 'read-only'],
+  [TASK_CREATE]: ['ledger'],
+  [TASK_PROGRESS]: ['ledger'],
+  [OBSERVE]: ['scene', 'read-only'],
+  [BEVEL_ADD]: ['bevel', 'live'],
+  [BEVEL_SET]: ['bevel', 'live'],
+  [MOD_BAKE]: ['modifier', 'bake'],
+  [BOOL_ADD]: ['boolean', 'live'],
+}
+
+describe('modeling operator registry', () => {
+  it('describes and discovers only registered operators from generated authority', () => {
+    const registry: OperatorRegistry = createOperatorRegistry()
+    for (const [op, tags] of Object.entries(TAGS)) {
+      const schema = op === BEVEL_SET || op === BOOL_ADD ? clone(validation[op]) : undefined
+      registry.register(
+        op,
+        vi.fn(async (args: Readonly<JsonObject>) => domainOk(op, args as TestArgs)),
+        { tags, schema },
+      )
+    }
+    const registered = order.filter((op) => Object.hasOwn(TAGS, op))
+    const listed = (filter?: Parameters<OperatorRegistry['discover']>[0]) =>
+      registry.discover(filter).map((entry) => entry.op)
+    expect(listed()).toStrictEqual(registered)
+    for (const op of registered) {
+      const description = registry.describe(op) as OperatorDescription
+      const source = descriptors.get(op)!
+      expect(description, op).toMatchObject({
+        op,
+        summary: source.summary,
+        owner: source.owner,
+        tier: source.tier,
+        effect: source.effect,
+        roles: [...source.roles],
+        family: op.slice('modeling_'.length).split('_')[0],
+        tags: TAGS[op],
+        policy: policies[op],
+        persistence: legalPersistence(op),
+      })
+      expect(description.input.sdk, op).toStrictEqual(schemas[op])
+      expect(description.input.validation, op).toStrictEqual(validation[op])
+      expect(
+        description.errors.map((entry) => entry.code),
+        op,
+      ).toStrictEqual([...source.errors])
+    }
+    expect(registry.describe(MOD_MOVE)).toBeUndefined()
+    expect(registry.describe('modeling_nope')).toBeUndefined()
+    const bevelAdd = registry.describe(BEVEL_ADD)!
+    expect(bevelAdd.persistence).toStrictEqual(['keep_live', 'bake'])
+    expect(registry.describe(BEVEL_SET)!.persistence).toStrictEqual([])
+    expect(registry.describe(MOD_BAKE)!.persistence).toStrictEqual(['bake'])
+    expect(registry.describe(BOOL_ADD)!.persistence).toStrictEqual(['keep_live', 'bake'])
+    expect(registry.describe(TASK_READ)!.persistence).toStrictEqual([])
+    expect(bevelAdd.errors.find((entry) => entry.code === RECOVERY)).toMatchObject({
+      source: 'domain',
+      ...catalog.domain.modeling_recovery_required,
+    })
+    expect(bevelAdd.errors.find((entry) => entry.code === 'invalid_params')).toMatchObject({
+      code: 'invalid_params',
+      source: 'shared',
+    })
+    expect(registry.describe(BEVEL_SET)!.input.validation).toMatchObject({
+      anyOf: (policies.modeling_bevel_set.requireOneOf as string[]).map((name) => ({
+        required: [name],
+      })),
+    })
+    expect(registry.describe(BOOL_ADD)!.input.validation).toMatchObject({
+      requiresWhenConsuming: policies.modeling_boolean_add.requiresWhenConsuming,
+    })
+    const pick = (fn: (op: string) => boolean) => registered.filter(fn)
+    const tier = (value: string) => pick((op) => descriptors.get(op)!.tier === value)
+    expect(listed({ tag: 'live' })).toStrictEqual(pick((op) => TAGS[op].includes('live')))
+    expect(listed({ tier: 'host-local' })).toStrictEqual(tier('host-local'))
+    expect(listed({ effect: 'read' })).toStrictEqual(
+      pick((op) => descriptors.get(op)!.effect === 'read'),
+    )
+    expect(listed({ owner: 'P' })).toStrictEqual(pick((op) => descriptors.get(op)!.owner === 'P'))
+    expect(listed({ family: 'modifier' })).toStrictEqual(
+      pick((op) => op.startsWith('modeling_modifier_')),
+    )
+    expect(listed({ tier: 'blender-session', effect: 'write', tag: 'bevel' })).toStrictEqual(
+      tier('blender-session').filter(
+        (op) => descriptors.get(op)!.effect === 'write' && TAGS[op].includes('bevel'),
+      ),
+    )
+    expect(listed({ tag: 'missing' })).toStrictEqual([])
+  })
+
+  it('rejects bad registrations atomically and keeps authority immutable', async () => {
+    const generated = () =>
+      JSON.stringify([
+        MODELING_ACTION_DESCRIPTORS,
+        MODELING_ACTION_SCHEMAS,
+        MODELING_ACTION_VALIDATION,
+        MODELING_ERROR_CATALOG,
+        MODELING_OP_POLICY,
+      ])
+    const before = generated()
+    const registry = createOperatorRegistry()
+    const invoker = createOperatorInvoker(registry)
+    const handler = vi.fn(async () => domainOk(TASK_READ))
+    for (const op of ['modeling_nope', 'toString', '__proto__', '']) {
+      expectRegisterError(() => registry.register(op, handler), 'unknown_operator')
+    }
+    const withoutAnyOf = clone(validation[BEVEL_SET])
+    delete withoutAnyOf.anyOf
+    const badOptions: Array<[string, { tags?: unknown; schema?: unknown }, string]> = [
+      [TASK_READ, { tags: ['   '] }, 'invalid_registration'],
+      [TASK_READ, { tags: ['x', 'x'] }, 'invalid_registration'],
+      [TASK_READ, { schema: clone(schemas[TASK_READ]) }, 'schema_mismatch'],
+      [TASK_READ, { schema: { ...clone(validation[TASK_READ]), maxLength: 9 } }, 'schema_mismatch'],
+      [BEVEL_SET, { schema: withoutAnyOf }, 'schema_mismatch'],
+      [TASK_READ, { schema: null }, 'schema_mismatch'],
+    ]
+    for (const [op, options, code] of badOptions) {
+      expectRegisterError(() => registry.register(op, handler, options), code)
+    }
+    expectRegisterError(() => registry.register(TASK_READ, null as never), 'invalid_registration')
+    expect(registry.describe(TASK_READ)).toBeUndefined()
+    expect(registry.describe(BEVEL_SET)).toBeUndefined()
+    expect(registry.discover()).toStrictEqual([])
+    await reject(
+      invoker,
+      TASK_READ,
+      VALID[TASK_READ],
+      ctx(MAIN),
+      'unsupported',
+      'unregistered TASK_READ',
+      false,
+    )
+    expect(handler).not.toHaveBeenCalled()
+    const declared = clone(validation[BEVEL_ADD])
+    const options = { tags: ['bevel', 'live'], schema: declared }
+    registry.register(
+      BEVEL_ADD,
+      vi.fn(async (args: Readonly<JsonObject>) => domainOk(BEVEL_ADD, args as TestArgs)),
+      options,
+    )
+    options.tags.push('mutated')
+    declared.properties = { ...(declared.properties as JsonObject), angle_deg: { maximum: 999 } }
+    expect(registry.describe(BEVEL_ADD)!.tags).toStrictEqual(['bevel', 'live'])
+    expect(registry.describe(BEVEL_ADD)!.input.validation).toStrictEqual(validation[BEVEL_ADD])
+    const baseline = clone(registry.describe(BEVEL_ADD))
+    const view = registry.describe(BEVEL_ADD)!
+    const mutators: Array<() => void> = [
+      () => view.tags.push('evil'),
+      () => view.errors.push({ code: 'hacked', source: 'shared' }),
+      () => (view.input.validation as unknown as { required: string[] }).required.push('hacked'),
+      () => ((view.policy as unknown as { effect: string }).effect = 'read'),
+      () => registry.discover()[0].tags.push('evil'),
+    ]
+    for (const mutate of mutators) {
+      try {
+        mutate()
+      } catch {
+        // frozen views are immutable too
+      }
+    }
+    expect(registry.describe(BEVEL_ADD)).toStrictEqual(baseline)
+    expect(registry.discover()).toStrictEqual([baseline])
+    const args = clone(VALID[BEVEL_ADD])
+    args.angle_deg = 999
+    await reject(invoker, BEVEL_ADD, args, ctx(MAIN), 'invalid_params')
+    args.angle_deg = 30
+    args.width_mm = -5
+    await reject(invoker, BEVEL_ADD, args, ctx(MAIN), 'invalid_params')
+    const original = vi.fn(async (args: Readonly<JsonObject>) =>
+      domainOk(TASK_READ, args as TestArgs),
+    )
+    registry.register(TASK_READ, original, {
+      tags: ['ledger'],
+      schema: clone(validation[TASK_READ]),
+    })
+    const replacement = vi.fn(async () => ({ ok: false }))
+    expectRegisterError(
+      () => registry.register(TASK_READ, replacement, { tags: ['other'] }),
+      'duplicate_operator',
+    )
+    expect(registry.describe(TASK_READ)!.tags).toStrictEqual(['ledger'])
+    await succeed(invoker, TASK_READ, VALID[TASK_READ], ctx(MAIN))
+    expect(original).toHaveBeenCalledTimes(1)
+    expect(replacement).not.toHaveBeenCalled()
+    expect(generated()).toBe(before)
+  })
+})
+
+describe('modeling operator invoker', () => {
+  const validCases: Array<[string, string, (args: TestArgs) => void]> = [
+    ['task read', TASK_READ, () => {}],
+    [
+      'task create',
+      TASK_CREATE,
+      (a) => {
+        a.parent_id = 'root.1'
+        a.mandatory = false
+        a.requirements = requirements({ budgets: [budget({ kind: 'planned', limit: 0 })] })
+      },
+    ],
+    [
+      'task progress',
+      TASK_PROGRESS,
+      (a) => {
+        a.acceptance_version = MAX
+        a.state = 'needs_recovery'
+      },
+    ],
+    ['observe base', OBSERVE, (a) => (a.view = 'base')],
+    ['bevel add keep live', BEVEL_ADD, () => {}],
+    [
+      'bevel add bake bounds',
+      BEVEL_ADD,
+      (a) => {
+        a.width_mm = 0.0001
+        a.segments = 1
+        a.angle_deg = 180
+        a.persistence = 'bake'
+      },
+    ],
+    [
+      'bevel set segments',
+      BEVEL_SET,
+      (a) => {
+        delete a.width_mm
+        a.segments = 2
+      },
+    ],
+    [
+      'bevel set angle',
+      BEVEL_SET,
+      (a) => {
+        delete a.width_mm
+        a.angle_deg = 0
+      },
+    ],
+    ['modifier enable false', MOD_ENABLE, (a) => (a.enabled = false)],
+    ['modifier bake', MOD_BAKE, () => {}],
+    [
+      'boolean add keep',
+      BOOL_ADD,
+      (a) => {
+        a.consume_cutter = false
+        a.persistence = 'keep_live'
+      },
+    ],
+  ]
+  it.each(validCases)(
+    'accepts valid %s arguments and reports persistence from the request',
+    async (_name, op, mutate) => {
+      const args = clone(VALID[op])
+      mutate(args)
+      expect(validateJsonSchemaValue(schemas[op], args), op + ' sdk').toStrictEqual([])
+      const { invoker, handlers } = setup([op])
+      await succeed(invoker, op, args, ctx(MAIN))
+      const handler = handlers.get(op)!
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect(handler.mock.calls[0][0], op).toStrictEqual(args)
+    },
+  )
+
+  const gaps: Array<[string, string, TestArgs]> = [
+    ['task id pattern', TASK_READ, { task_id: 'bad id!' }],
+    ['zero revision', TASK_PROGRESS, { ...VALID[TASK_PROGRESS], acceptance_version: 0 }],
+    [
+      'missing bevel set tuning',
+      BEVEL_SET,
+      { target: ref(), modifier: ref(ID2, 'modifier', 2, 0) },
+    ],
+    ['empty targets', OBSERVE, { targets: [], view: 'evaluated' }],
+  ]
+  it.each(gaps)(
+    'enforces full generated constraints for %s beyond the SDK validator',
+    async (_name, op, args) => {
+      expect(validateJsonSchemaValue(schemas[op], args), op + ' sdk gap').toStrictEqual([])
+      const { invoker, handlers } = setup([op])
+      await reject(invoker, op, args, ctx(MAIN), 'invalid_params')
+      expectNoHandlersCalled(handlers, op)
+    },
+  )
+
+  const invalidCases: Array<[string, string, (args: TestArgs) => void]> = [
+    ['missing required', TASK_READ, (a) => delete a.task_id],
+    ['unknown field', TASK_READ, (a) => (a.extra = true)],
+    ['self caller field', TASK_READ, (a) => (a.caller = MAIN)],
+    ['self role field', TASK_PROGRESS, (a) => (a.role = 'main')],
+    ['invalid uuid', OBSERVE, (a) => (a.targets![0].id = '11111111-2222-4333-8444-55555555555g')],
+    ['revision zero', TASK_PROGRESS, (a) => (a.acceptance_version = 0)],
+    ['revision unsafe', TASK_PROGRESS, (a) => (a.acceptance_version = MAX + 1)],
+    ['ref revision zero', OBSERVE, (a) => (a.targets![0].revision = 0)],
+    ['targets empty', OBSERVE, (a) => (a.targets = [])],
+    ['targets duplicate', OBSERVE, (a) => (a.targets = [ref(), ref()])],
+    ['evidence ids duplicate', TASK_COMPLETE, (a) => (a.evidence_ids = ['ev-1', 'ev-1'])],
+    ['vector duplicate', TASK_EVIDENCE, (a) => (a.evidence!.revision_vector = [ref(), ref()])],
+    ['nested missing', TASK_CREATE, (a) => delete a.requirements!.budgets],
+    ['nested extra', TASK_CREATE, (a) => (a.requirements!.extra = 'x')],
+    [
+      'nested negative budget',
+      TASK_CREATE,
+      (a) => (a.requirements!.budgets = [budget({ limit: -0.01 })]),
+    ],
+    ['evidence bad digest', TASK_EVIDENCE, (a) => (a.evidence!.content_sha256 = 'A'.repeat(64))],
+    ['width zero', BEVEL_ADD, (a) => (a.width_mm = 0)],
+    ['angle high', BEVEL_ADD, (a) => (a.angle_deg = 180.1)],
+    ['segments fraction', BEVEL_ADD, (a) => (a.segments = 1.5)],
+    ['boolean string', MOD_ENABLE, (a) => (a.enabled = 'true')],
+    ['const keep live', MOD_BAKE, (a) => (a.persistence = 'keep_live')],
+    ['persistence enum', BOOL_ADD, (a) => (a.persistence = 'later')],
+    ['bevel set no tuning', BEVEL_SET, (a) => delete a.width_mm],
+    ['bevel set bad tuning', BEVEL_SET, (a) => (a.width_mm = 0)],
+  ]
+  it.each(invalidCases)(
+    'rejects %s with invalid_params before dispatch',
+    async (name, op, mutate) => {
+      const args = clone(VALID[op])
+      mutate(args)
+      const { invoker, handlers } = setup([op])
+      await reject(invoker, op, args, ctx(MAIN), 'invalid_params', name)
+      expectNoHandlersCalled(handlers, name)
+    },
+  )
+
+  const circular = clone(VALID[TASK_CREATE])
+  const cycle = requirements()
+  cycle.self = cycle
+  circular.requirements = cycle
+  const nonLosslessCases: Array<[string, string, unknown]> = [
+    ['optional undefined', TASK_CREATE, { ...clone(VALID[TASK_CREATE]), parent_id: undefined }],
+    [
+      'nested undefined',
+      TASK_CREATE,
+      {
+        ...clone(VALID[TASK_CREATE]),
+        requirements: requirements({ budgets: [budget({ source: undefined })] }),
+      },
+    ],
+    [
+      'date object',
+      TASK_CREATE,
+      { ...clone(VALID[TASK_CREATE]), parent_id: new Date('2026-01-01T00:00:00.000Z') },
+    ],
+    ['bigint value', TASK_CREATE, { ...clone(VALID[TASK_CREATE]), parent_id: 1n }],
+    ['circular value', TASK_CREATE, circular],
+    ['nan width', BEVEL_ADD, { ...clone(VALID[BEVEL_ADD]), width_mm: Number.NaN }],
+  ]
+  it.each(nonLosslessCases)('rejects non-lossless %s before dispatch', async (name, op, args) => {
+    const { invoker, handlers } = setup([op])
+    await reject(invoker, op, args, ctx(MAIN), 'invalid_params', name)
+    expectNoHandlersCalled(handlers, name)
+  })
+
+  it('rejects caller-supplied identity and invalid caller facts', async () => {
+    const { invoker, handlers } = setup([TASK_READ, TASK_PROGRESS])
+    const noCaller = { session: SESSION, scope: EXCLUSIVE } as unknown as OperatorContext
+    const forgedCaller = { ...clone(VALID[TASK_READ]), caller: MAIN, role: 'main' }
+    await reject(
+      invoker,
+      TASK_READ,
+      forgedCaller,
+      noCaller,
+      'caller_identity_required',
+      'forged caller',
+    )
+    const forgedRole = {
+      ...clone(VALID[TASK_PROGRESS]),
+      caller: MAIN,
+      role: 'main',
+      authorization: 'exclusive',
+    }
+    await reject(invoker, TASK_PROGRESS, forgedRole, ctx(SUB), 'invalid_params', 'forged role')
+    await reject(
+      invoker,
+      TASK_READ,
+      { task_id: 't1', authorization: 'exclusive' },
+      ctx(MAIN),
+      'invalid_params',
+      'forged auth',
+    )
+    expectNoHandlersCalled(handlers, 'forged identity')
+    for (const caller of [{ id: '', role: 'main' }, { id: 'x', role: 'admin' }, null]) {
+      const receipt = await invoker.invoke(TASK_READ, VALID[TASK_READ], {
+        caller,
+      } as unknown as OperatorContext)
+      expectFailure(
+        receipt,
+        TASK_READ,
+        'caller_identity_required',
+        false,
+        REJECTED,
+        null,
+        'invalid caller fact',
+      )
+    }
+  })
+
+  const noCaller = { session: SESSION, scope: EXCLUSIVE } as unknown as OperatorContext
+  const inactive = ctx(MAIN, { session: { id: 's', active: false, authorized: true } })
+  const unauthorized = ctx(MAIN, { session: { id: 's', active: true, authorized: false } })
+  const noSession: OperatorContext = { caller: MAIN, scope: EXCLUSIVE }
+  const preconditionCases: Array<[string, string, TestArgs, OperatorContext, string, boolean]> = [
+    ['unknown op', 'modeling_nope', {}, ctx(MAIN), 'unsupported', false],
+    ['prototype op', 'toString', {}, ctx(MAIN), 'unsupported', false],
+    ['unregistered op', TASK_READ, VALID[TASK_READ], ctx(MAIN), 'unsupported', false],
+    ['missing caller', TASK_READ, VALID[TASK_READ], noCaller, 'caller_identity_required', true],
+    ['sub main-only', TASK_CREATE, VALID[TASK_CREATE], ctx(SUB), 'scope_forbidden', true],
+    ['P read no session', OBSERVE, VALID[OBSERVE], noSession, 'session_required', true],
+    ['P read inactive', OBSERVE, VALID[OBSERVE], inactive, 'session_not_ready', true],
+    ['P read unauthorized', OBSERVE, VALID[OBSERVE], unauthorized, 'scope_forbidden', true],
+    ['P write no session', BEVEL_ADD, VALID[BEVEL_ADD], noSession, 'session_required', true],
+    [
+      'P write no scope',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      ctx(MAIN, { scope: null }),
+      'scope_forbidden',
+      true,
+    ],
+    [
+      'P write narrow scope',
+      BEVEL_SET,
+      VALID[BEVEL_SET],
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      'scope_forbidden',
+      true,
+    ],
+  ]
+  it.each(preconditionCases)(
+    'rejects %s before dispatch',
+    async (name, op, args, context, code, registered) => {
+      const { invoker, handlers } = setup(registered ? [op] : [TASK_CREATE])
+      await reject(invoker, op, args, context, code, name, registered)
+      expectNoHandlersCalled(handlers, name)
+    },
+  )
+
+  it('runs host-local without Blender session and P actions within authorized session and scope', async () => {
+    const host = setup([TASK_PROGRESS, TASK_CREATE])
+    await succeed(host.invoker, TASK_PROGRESS, VALID[TASK_PROGRESS], { caller: SUB })
+    const dead = ctx(MAIN, {
+      session: { id: 's', active: false, authorized: false },
+      scope: null,
+      checkpoint: null,
+    })
+    await succeed(host.invoker, TASK_CREATE, VALID[TASK_CREATE], dead)
+    const p = setup([OBSERVE, BEVEL_SET])
+    await succeed(p.invoker, OBSERVE, VALID[OBSERVE], { caller: SUB, session: SESSION })
+    await succeed(p.invoker, BEVEL_SET, VALID[BEVEL_SET], ctx(MAIN, { scope: scopeFor(ID1, ID2) }))
+    expect(host.handlers.get(TASK_PROGRESS)).toHaveBeenCalledTimes(1)
+    expect(host.handlers.get(TASK_CREATE)).toHaveBeenCalledTimes(1)
+    expect(p.handlers.get(OBSERVE)).toHaveBeenCalledTimes(1)
+    expect(p.handlers.get(BEVEL_SET)).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reports a precondition rejection as compensated', async () => {
+    const { invoker, handlers } = setup([BEVEL_ADD])
+    const args = { ...clone(VALID[BEVEL_ADD]), width_mm: 0 }
+    const receipt = await reject(
+      invoker,
+      BEVEL_ADD,
+      args,
+      ctx(MAIN, { verifiedRestoration: RESTORED }),
+      'invalid_params',
+      'precondition with restoration fact',
+    )
+    expect(receipt.failure?.recovery).toBe(REJECTED)
+    expectNoHandlersCalled(handlers, 'precondition with restoration fact')
+  })
+
+  const consumeRun = async (
+    consume: boolean | undefined,
+    persistence: OperatorPersistence,
+    context: OperatorContext,
+  ) => {
+    const registry = createOperatorRegistry()
+    const handler = vi.fn(async (args: Readonly<JsonObject>) =>
+      domainOk(BOOL_ADD, args as TestArgs),
+    )
+    registry.register(BOOL_ADD, handler)
+    const args: TestArgs = { ...clone(VALID[BOOL_ADD]), persistence }
+    if (consume === undefined) delete args.consume_cutter
+    else args.consume_cutter = consume
+    const receipt = await createOperatorInvoker(registry).invoke(BOOL_ADD, args, context)
+    return { receipt, handler, args }
+  }
+  const noCheckpoint = ctx(MAIN, { checkpoint: null })
+  const consumeRejected: Array<[string, boolean, OperatorPersistence, OperatorContext, string]> = [
+    ['without bake', true, 'keep_live', ctx(MAIN), 'invalid_params'],
+    ['without checkpoint', true, 'bake', noCheckpoint, 'unsupported'],
+    [
+      'with unverified checkpoint',
+      true,
+      'bake',
+      ctx(MAIN, { checkpoint: { ...CHECKPOINT, verified: false } }),
+      'unsupported',
+    ],
+    [
+      'with cutter out of scope',
+      true,
+      'bake',
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      'scope_forbidden',
+    ],
+  ]
+  it.each(consumeRejected)(
+    'rejects consuming the cutter %s',
+    async (name, consume, persistence, context, code) => {
+      const { receipt, handler } = await consumeRun(consume, persistence, context)
+      expectFailure(receipt, BOOL_ADD, code, false, REJECTED, null, name)
+      expect(handler, name).not.toHaveBeenCalled()
+    },
+  )
+  const consumeAccepted: Array<
+    [string, boolean | undefined, OperatorPersistence, OperatorContext]
+  > = [
+    ['consume with all facts', true, 'bake', ctx(MAIN, { scope: scopeFor(ID1, ID2) })],
+    ['default keeps cutter', undefined, 'keep_live', noCheckpoint],
+  ]
+  it.each(consumeAccepted)(
+    'accepts boolean add when it %s',
+    async (name, consume, persistence, context) => {
+      const { receipt, handler, args } = await consumeRun(consume, persistence, context)
+      expectSuccess(receipt, BOOL_ADD, persistence, domainOk(BOOL_ADD, args), name)
+      expect(handler, name).toHaveBeenCalledTimes(1)
+      expect(handler.mock.calls[0][0], name).toStrictEqual(args)
+      if (consume === undefined)
+        expect('consume_cutter' in handler.mock.calls[0][0], name).toBe(false)
+    },
+  )
+
+  const writeRun = async (domain: unknown, context: OperatorContext = ctx(MAIN)) => {
+    const registry = createOperatorRegistry()
+    const handler = vi.fn(async () => domain as OperatorDomainResult)
+    registry.register(BEVEL_ADD, handler)
+    const receipt = await createOperatorInvoker(registry).invoke(
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      context,
+    )
+    return { receipt, handler }
+  }
+  it('forms write success only on explicit ok, committed and matching persistence', async () => {
+    const success: OperatorDomainResult = {
+      ok: true,
+      committed: true,
+      persistence: 'keep_live',
+      targets: [ref()],
+      affected: [ref(ID1, 'object', 4, 0)],
+      observations: [OBSERVATION],
+      artifacts: [ARTIFACT],
+      raw_extra: { note: 'kept' },
+    }
+    const { receipt, handler } = await writeRun(success)
+    expectSuccess(receipt, BEVEL_ADD, 'keep_live', success)
+    const summary = JSON.stringify(receipt.summary)
+    expect(summary).not.toContain('FULL_SCENE_PAYLOAD')
+    expect(summary).not.toContain('raw_extra')
+    expect(summary).not.toContain('degraded')
+    expect(receipt.summary).toMatchObject({
+      targets: 1,
+      affected: 1,
+      observations: 1,
+      artifacts: 1,
+    })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  const uncommitted: OperatorDomainResult = {
+    ok: true,
+    committed: false,
+    persistence: 'keep_live',
+    raw: 'uncommitted',
+  }
+  const partial = domainFail(CONFLICT, true, NEEDS, { raw: 'partial' })
+  const rejected = domainFail(MISSING, false, REJECTED, { raw: 'rejected' })
+  const illegalCode = domainFail('SECRET_BACKEND_STACK', false, REJECTED)
+  const missingPersistence: OperatorDomainResult = { ok: true, committed: true, targets: [ref()] }
+  const wrongPersistence: OperatorDomainResult = {
+    ok: true,
+    committed: true,
+    persistence: 'bake',
+    raw: 'mismatch',
+  }
+  const okTrueOnly: OperatorDomainResult = { ok: true }
+  const emptyDomain: OperatorDomainResult = {}
+  const contradictory: OperatorDomainResult = {
+    ok: true,
+    committed: true,
+    persistence: 'keep_live',
+    failure: { code: CONFLICT, scene_changed: true, recovery: NEEDS },
+  }
+  const malformedTargets = {
+    ok: true,
+    committed: true,
+    persistence: 'keep_live',
+    targets: 'bad',
+  } as unknown as OperatorDomainResult
+  const claimed = domainFail(CONFLICT, false, 'compensated', { raw: 'claim' })
+  const mismatched = { ...claimed, compensation: { ...RESTORED, digest: 'other' } }
+  const verified = { ...claimed, compensation: RESTORED, raw: 'restored' }
+  const restoredCtx = ctx(MAIN, { verifiedRestoration: RESTORED })
+  const writeFailureCases: Array<
+    [string, OperatorDomainResult, string, Scene, Recovery, OperatorContext]
+  > = [
+    ['uncommitted', uncommitted, RECOVERY, 'unknown', NEEDS, ctx(MAIN)],
+    ['ok true without committed', okTrueOnly, RECOVERY, 'unknown', NEEDS, ctx(MAIN)],
+    ['empty domain', emptyDomain, RECOVERY, 'unknown', NEEDS, ctx(MAIN)],
+    ['partial failure', partial, CONFLICT, true, NEEDS, ctx(MAIN)],
+    ['domain rejected', rejected, MISSING, false, REJECTED, ctx(MAIN)],
+    ['illegal code', illegalCode, RECOVERY, false, REJECTED, ctx(MAIN)],
+    ['missing persistence', missingPersistence, RECOVERY, true, NEEDS, ctx(MAIN)],
+    ['wrong persistence', wrongPersistence, RECOVERY, true, NEEDS, ctx(MAIN)],
+    ['malformed targets', malformedTargets, RECOVERY, true, NEEDS, ctx(MAIN)],
+    ['contradictory failure', contradictory, CONFLICT, true, NEEDS, ctx(MAIN)],
+    [
+      'rejected with restoration proof',
+      domainFail(MISSING, false, REJECTED, { compensation: RESTORED }),
+      MISSING,
+      false,
+      REJECTED,
+      restoredCtx,
+    ],
+    ['self-asserted compensation', claimed, CONFLICT, 'unknown', NEEDS, ctx(MAIN)],
+    ['replay only', verified, CONFLICT, 'unknown', NEEDS, ctx(MAIN, { verifiedRestoration: null })],
+    ['mismatched proof', mismatched, CONFLICT, 'unknown', NEEDS, restoredCtx],
+    [
+      'no checkpoint',
+      verified,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      ctx(MAIN, { checkpoint: null, verifiedRestoration: RESTORED }),
+    ],
+    [
+      'unverified checkpoint',
+      verified,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      ctx(MAIN, { checkpoint: { ...CHECKPOINT, verified: false }, verifiedRestoration: RESTORED }),
+    ],
+    [
+      'other checkpoint',
+      verified,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      ctx(MAIN, { checkpoint: { ...CHECKPOINT, id: 'cp-other' }, verifiedRestoration: RESTORED }),
+    ],
+    [
+      'restoration digest mismatch',
+      verified,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      ctx(MAIN, { verifiedRestoration: { ...RESTORED, digest: 'other' } }),
+    ],
+    [
+      'restoration checkpoint mismatch',
+      verified,
+      CONFLICT,
+      'unknown',
+      NEEDS,
+      ctx(MAIN, { verifiedRestoration: { ...RESTORED, checkpoint_id: 'cp-other' } }),
+    ],
+    ['verified compensation', verified, CONFLICT, false, 'compensated', restoredCtx],
+  ]
+  it.each(writeFailureCases)(
+    'maps write outcome %s',
+    async (name, domain, code, scene, recovery, context) => {
+      const { receipt, handler } = await writeRun(domain, context)
+      expectFailure(receipt, BEVEL_ADD, code, scene, recovery, domain, name)
+      expect(handler, name).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(receipt.summary), name).not.toContain('SECRET_')
+    },
+  )
+
+  const nonObjectDomains: Array<[string, unknown]> = [
+    ['null', null],
+    ['array', []],
+    ['string', 'ok'],
+    ['undefined', undefined],
+    ['non-lossless', { ok: true, committed: true, bad: 1n }],
+  ]
+  it.each(nonObjectDomains)('does not treat %s domain result as success', async (name, domain) => {
+    const { receipt, handler } = await writeRun(domain)
+    expectFailure(receipt, BEVEL_ADD, RECOVERY, 'unknown', NEEDS, null, name)
+    expect(handler, name).toHaveBeenCalledTimes(1)
+  })
+
+  const invokeHandler = async (op: string, handler: DomainHandler) => {
+    const registry = createOperatorRegistry()
+    registry.register(op, vi.fn(handler))
+    return createOperatorInvoker(registry).invoke(op, VALID[op], ctx(MAIN))
+  }
+  const incomplete: OperatorDomainResult = { ok: true, targets: [ref()], raw: 'incomplete' }
+  const readFailed: OperatorDomainResult = {
+    ok: false,
+    complete: false,
+    failure: { code: MISSING, scene_changed: false, recovery: REJECTED },
+    raw: 'missing',
+  }
+  const illegalRead: OperatorDomainResult = {
+    ok: false,
+    failure: { code: 'SECRET_READ_STACK', scene_changed: false, recovery: REJECTED },
+  }
+  const thrownReadCases: Array<[string, string, DomainHandler, string, Scene, Recovery, unknown]> =
+    [
+      [
+        'write throw',
+        BEVEL_ADD,
+        () => {
+          throw new Error('SECRET_STACK_DUMP')
+        },
+        RECOVERY,
+        'unknown',
+        NEEDS,
+        null,
+      ],
+      [
+        'read throw',
+        OBSERVE,
+        async () => {
+          throw new Error('SECRET_READ_DUMP')
+        },
+        'unsupported',
+        false,
+        REJECTED,
+        null,
+      ],
+      [
+        'read null',
+        OBSERVE,
+        async () => null as unknown as OperatorDomainResult,
+        'unsupported',
+        false,
+        REJECTED,
+        null,
+      ],
+      ['read empty', OBSERVE, async () => ({}), 'unsupported', false, REJECTED, {}],
+      [
+        'read incomplete',
+        OBSERVE,
+        async () => incomplete,
+        'modeling_coverage_incomplete',
+        false,
+        REJECTED,
+        incomplete,
+      ],
+      ['read failed', OBSERVE, async () => readFailed, MISSING, false, REJECTED, readFailed],
+      [
+        'read illegal code',
+        OBSERVE,
+        async () => illegalRead,
+        'unsupported',
+        false,
+        REJECTED,
+        illegalRead,
+      ],
+    ]
+  it.each(thrownReadCases)(
+    'maps %s strictly',
+    async (name, op, handler, code, scene, recovery, domain) => {
+      const receipt = await invokeHandler(op, handler)
+      expectFailure(receipt, op, code, scene, recovery, domain, name)
+      expect(JSON.stringify(receipt.summary), name).not.toContain('SECRET_')
+      if (name.includes('throw')) expect(JSON.stringify(receipt), name).not.toContain('DUMP')
+    },
+  )
+
+  it('reports read success only on explicit complete with null persistence', async () => {
+    const readSuccess: OperatorDomainResult = {
+      ok: true,
+      complete: true,
+      targets: [ref()],
+      observations: [OBSERVATION],
+      artifacts: [ARTIFACT],
+      persistence: 'bake',
+      raw: 'read',
+    }
+    const receipt = await invokeHandler(OBSERVE, async () => readSuccess)
+    expectSuccess(receipt, OBSERVE, null, readSuccess, 'read ok')
+    const summary = JSON.stringify(receipt.summary)
+    expect(summary).not.toContain('FULL_SCENE_PAYLOAD')
+    expect(summary).not.toContain('raw')
+    expect(summary).not.toContain('degraded')
+    expect(receipt.summary).toMatchObject({
+      targets: 1,
+      affected: 0,
+      observations: 1,
+      artifacts: 1,
+    })
+  })
+
+  it('keeps verdicts out of operation status and never lets domain data overwrite the envelope', async () => {
+    const failEval = domainOk(BEVEL_ADD, VALID[BEVEL_ADD], {
+      evaluation: { verdict: 'fail' },
+      observations: [OBSERVATION],
+      raw: 'kept',
+    })
+    const okReceipt = await invokeHandler(BEVEL_ADD, async () => failEval)
+    expectSuccess(okReceipt, BEVEL_ADD, 'keep_live', failEval)
+    expect(okReceipt.ok).toBe(true)
+    expect(JSON.stringify(okReceipt.summary)).not.toContain('FULL_SCENE_PAYLOAD')
+    expect(JSON.stringify(okReceipt.summary)).not.toContain('degraded')
+    expect(JSON.stringify(okReceipt.summary)).not.toContain('evaluation')
+    const passOnFailure = domainFail(CONFLICT, false, REJECTED, {
+      evaluation: { verdict: 'pass' },
+      raw: 'kept',
+    })
+    const failedReceipt = await invokeHandler(BEVEL_ADD, async () => passOnFailure)
+    expectFailure(failedReceipt, BEVEL_ADD, CONFLICT, false, REJECTED, passOnFailure, 'pass eval')
+    expect(failedReceipt.ok).toBe(false)
+    expect(JSON.stringify(failedReceipt.summary)).not.toContain('evaluation')
+    const forged = domainOk(BEVEL_ADD, VALID[BEVEL_ADD], {
+      version: 99,
+      op: TASK_CREATE,
+      receipt: { ok: false, version: 7 },
+      summary: 'forged',
+      raw: 'kept',
+    })
+    const forgedReceipt = await invokeHandler(BEVEL_ADD, async () => forged)
+    expectSuccess(forgedReceipt, BEVEL_ADD, 'keep_live', forged, 'forged')
+    expect(forgedReceipt.version).toBe(1)
+    expect(forgedReceipt.op).toBe(BEVEL_ADD)
+    expect(forgedReceipt.summary).not.toBe('forged')
+    expect(forgedReceipt.failure).toBeNull()
+  })
+
+  it('snapshots arguments before deferred execution so later caller mutation cannot change the call', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const received: Array<Readonly<JsonObject>> = []
+    const handler = vi.fn(async (args: Readonly<JsonObject>) => {
+      received.push(args)
+      await gate
+      return domainOk(BEVEL_ADD, args as TestArgs)
+    })
+    const registry = createOperatorRegistry()
+    registry.register(BEVEL_ADD, handler)
+    const args = clone(VALID[BEVEL_ADD])
+    const pending = createOperatorInvoker(registry).invoke(BEVEL_ADD, args, ctx(MAIN))
+    args.target = ref(ID2, 'object', 99, 1)
+    args.width_mm = 999
+    args.persistence = 'bake'
+    delete args.segments
+    args.injected = true
+    release()
+    const receipt = await pending
+    expectSuccess(receipt, BEVEL_ADD, 'keep_live', domainOk(BEVEL_ADD, VALID[BEVEL_ADD]))
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(received[0]).toStrictEqual(VALID[BEVEL_ADD])
+    expect(received[0]).not.toBe(args)
+  })
+})
