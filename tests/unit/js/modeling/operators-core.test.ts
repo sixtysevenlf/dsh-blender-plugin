@@ -27,6 +27,7 @@ import type {
   OperatorReceipt,
   OperatorRegistry,
   OperatorResourceRef,
+  OperatorTier,
 } from '../../../../src/modeling/operators/types.js'
 
 type JsonObject = Record<string, unknown>
@@ -85,6 +86,7 @@ const validation = MODELING_ACTION_VALIDATION as unknown as Record<string, JsonO
 const policies = MODELING_OP_POLICY as unknown as Record<string, JsonObject>
 const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const ID3 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const SHA = 'a'.repeat(64)
 
 const ref = (id = ID1, kind = 'object', revision = 3, generation = 0): OperatorResourceRef => ({
@@ -167,28 +169,102 @@ const ctx = (caller: OperatorContext['caller'] = MAIN, extra: Partial<TestContex
     checkpoint: CHECKPOINT,
     ...extra,
   }) as TestContext
-const OBSERVATION: OperatorObservation = {
-  target: ref(),
-  view: 'evaluated',
-  revisions: { [ID1]: 3 },
-  digest: 'b'.repeat(64),
-  coverage: 'complete',
-  data: { scene_marker: 'FULL_SCENE_PAYLOAD', verdict: 'degraded' },
+const taskRef = (task_id: string, acceptance_version = 1) => ({ task_id, acceptance_version })
+function asRef(value: unknown): OperatorResourceRef | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as JsonObject
+  if (
+    typeof record.id === 'string' &&
+    typeof record.kind === 'string' &&
+    typeof record.revision === 'number' &&
+    typeof record.generation === 'number'
+  ) {
+    return record as unknown as OperatorResourceRef
+  }
+  return null
 }
+function requestedRefs(args: TestArgs): OperatorResourceRef[] {
+  return [asRef(args.target), asRef(args.modifier), asRef(args.cutter)].filter(
+    (entry): entry is OperatorResourceRef => entry !== null,
+  )
+}
+function advancedRef(target: OperatorResourceRef): OperatorResourceRef {
+  return { ...target, revision: target.revision + 1 }
+}
+function observationFor(
+  target: OperatorResourceRef,
+  view: OperatorObservation['view'],
+): OperatorObservation {
+  return {
+    target,
+    view,
+    revisions: { [target.id]: target.revision },
+    digest: 'b'.repeat(64),
+    coverage: 'complete',
+    data: { scene_marker: 'FULL_SCENE_PAYLOAD', verdict: 'degraded' },
+  }
+}
+const OBSERVATION: OperatorObservation = observationFor(ref(), 'evaluated')
 const ARTIFACT: OperatorArtifact = { id: 'ev-1', kind: 'receipt', reference: 'receipt-1' }
 
+type DomainFacts = Pick<OperatorDomainResult, 'targets' | 'affected' | 'observations' | 'artifacts'>
+function hostFacts(op: string, args: TestArgs): DomainFacts {
+  if (op === TASK_CREATE) {
+    const created = taskRef('task-new', 1)
+    return { targets: [created], affected: [created], observations: [], artifacts: [] }
+  }
+  const taskId = typeof args.task_id === 'string' ? args.task_id : 'task-1'
+  if (op === TASK_READ) {
+    return { targets: [taskRef(taskId, 1)], affected: [], observations: [], artifacts: [] }
+  }
+  const version = typeof args.acceptance_version === 'number' ? args.acceptance_version : 1
+  const task = taskRef(taskId, version)
+  return { targets: [task], affected: [task], observations: [], artifacts: [] }
+}
+function observeFacts(args: TestArgs): DomainFacts {
+  const targets =
+    Array.isArray(args.targets) && args.targets.length > 0
+      ? args.targets.map((entry) => ({ ...entry }))
+      : [ref()]
+  const view: OperatorObservation['view'] = args.view === 'base' ? 'base' : 'evaluated'
+  return {
+    targets,
+    affected: [],
+    observations: targets.map((target) => observationFor(target, view)),
+    artifacts: [],
+  }
+}
+function resourceWriteFacts(op: string, args: TestArgs): DomainFacts {
+  const targets = requestedRefs(args)
+  const primary = asRef(args.target)
+  const modifier = asRef(args.modifier)
+  const affected: OperatorResourceRef[] = []
+  if (primary) affected.push(advancedRef(primary))
+  if (modifier) affected.push(advancedRef(modifier))
+  if (op === BOOL_ADD && args.consume_cutter === true) {
+    const cutter = asRef(args.cutter)
+    if (cutter) affected.push({ ...cutter })
+  }
+  return { targets, affected, observations: [], artifacts: [] }
+}
+function successFacts(op: string, args: TestArgs, tier: OperatorTier, read: boolean): DomainFacts {
+  if (tier === 'host-local') return hostFacts(op, args)
+  return read ? observeFacts(args) : resourceWriteFacts(op, args)
+}
 function domainOk(
   op: string,
   args: TestArgs = VALID[op],
   extra: Partial<OperatorDomainResult> = {},
 ): OperatorDomainResult {
-  const read = descriptors.get(op)!.effect === 'read'
+  const descriptor = descriptors.get(op)!
+  const read = descriptor.effect === 'read'
   const base: OperatorDomainResult = read
     ? { ok: true, complete: true }
     : { ok: true, committed: true }
   const requested = args.persistence
   if (!read && typeof requested === 'string') base.persistence = requested as OperatorPersistence
-  return { targets: [], affected: [], observations: [], artifacts: [], ...base, ...extra }
+  const facts = successFacts(op, args, descriptor.tier, read)
+  return { ...facts, ...base, ...extra }
 }
 function domainFail(
   code: string,
@@ -861,6 +937,7 @@ describe('modeling operator invoker', () => {
       ok: true,
       committed: true,
       targets: [{ task_id: 'task-1', acceptance_version: 1 }],
+      affected: [{ task_id: 'task-1', acceptance_version: 1 }],
     } as OperatorDomainResult
     const okRegistry = createOperatorRegistry()
     okRegistry.register(
@@ -877,6 +954,7 @@ describe('modeling operator invoker', () => {
       ok: true,
       committed: true,
       targets: [{ task_id: 'task-1', acceptance_version: 0 }],
+      affected: [{ task_id: 'task-1', acceptance_version: 1 }],
     } as OperatorDomainResult
     const badRegistry = createOperatorRegistry()
     const badHandler = vi.fn(async () => badDomain)
@@ -968,17 +1046,20 @@ describe('modeling operator invoker', () => {
     },
   )
 
-  const writeRun = async (domain: unknown, context: OperatorContext = ctx(MAIN)) => {
+  const runDomain = async (
+    op: string,
+    args: TestArgs,
+    domain: unknown,
+    context: OperatorContext,
+  ) => {
     const registry = createOperatorRegistry()
     const handler = vi.fn(async () => domain as OperatorDomainResult)
-    registry.register(BEVEL_ADD, handler)
-    const receipt = await createOperatorInvoker(registry).invoke(
-      BEVEL_ADD,
-      VALID[BEVEL_ADD],
-      context,
-    )
+    registry.register(op, handler)
+    const receipt = await createOperatorInvoker(registry).invoke(op, args, context)
     return { receipt, handler }
   }
+  const writeRun = (domain: unknown, context: OperatorContext = ctx(MAIN)) =>
+    runDomain(BEVEL_ADD, VALID[BEVEL_ADD], domain, context)
   it('forms write success only on explicit ok, committed and matching persistence', async () => {
     const success: OperatorDomainResult = {
       ok: true,
@@ -1005,43 +1086,48 @@ describe('modeling operator invoker', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  const bevelSuccess = domainOk(BEVEL_ADD, VALID[BEVEL_ADD])
   const uncommitted: OperatorDomainResult = {
-    ok: true,
+    ...bevelSuccess,
     committed: false,
-    persistence: 'keep_live',
     raw: 'uncommitted',
   }
   const partial = domainFail(CONFLICT, true, NEEDS, { raw: 'partial' })
   const rejected = domainFail(MISSING, false, REJECTED, { raw: 'rejected' })
   const illegalCode = domainFail('SECRET_BACKEND_STACK', false, REJECTED)
-  const missingPersistence: OperatorDomainResult = { ok: true, committed: true, targets: [ref()] }
-  const wrongPersistence: OperatorDomainResult = {
+  const missingPersistence: OperatorDomainResult = {
     ok: true,
     committed: true,
+    targets: bevelSuccess.targets,
+    affected: bevelSuccess.affected,
+  }
+  const wrongPersistence: OperatorDomainResult = {
+    ...bevelSuccess,
     persistence: 'bake',
     raw: 'mismatch',
   }
-  const okTrueOnly: OperatorDomainResult = { ok: true }
+  const okTrueOnly: OperatorDomainResult = {
+    ok: true,
+    persistence: 'keep_live',
+    targets: bevelSuccess.targets,
+    affected: bevelSuccess.affected,
+    observations: [],
+    artifacts: [],
+  }
   const emptyDomain: OperatorDomainResult = {}
   const contradictory: OperatorDomainResult = {
-    ok: true,
-    committed: true,
-    persistence: 'keep_live',
+    ...bevelSuccess,
     failure: { code: CONFLICT, scene_changed: true, recovery: NEEDS },
   }
   const malformedTargets = {
-    ok: true,
-    committed: true,
-    persistence: 'keep_live',
+    ...bevelSuccess,
     targets: 'bad',
   } as unknown as OperatorDomainResult
   const claimed = domainFail(CONFLICT, false, 'compensated', { raw: 'claim' })
   const mismatched = { ...claimed, compensation: { ...RESTORED, digest: 'other' } }
   const verified = { ...claimed, compensation: RESTORED, raw: 'restored' }
   const invalidAffected = {
-    ok: true,
-    committed: true,
-    persistence: 'keep_live',
+    ...bevelSuccess,
     affected: [{ ...ref(), revision: 0 }],
   } as unknown as OperatorDomainResult
   const restoredCtx = ctx(MAIN, { verifyRestoration: () => RESTORED })
@@ -1128,6 +1214,229 @@ describe('modeling operator invoker', () => {
     },
   )
 
+  const consumeArgs: TestArgs = {
+    ...clone(VALID[BOOL_ADD]),
+    consume_cutter: true,
+    persistence: 'bake',
+  }
+  const consumeFacts = domainOk(BOOL_ADD, consumeArgs)
+  const keepArgs = clone(VALID[BOOL_ADD])
+  const keepFacts = domainOk(BOOL_ADD, keepArgs)
+  const keepFalseArgs: TestArgs = { ...clone(VALID[BOOL_ADD]), consume_cutter: false }
+  const keepFalseFacts = domainOk(BOOL_ADD, keepFalseArgs)
+  const taskSuccess = domainOk(TASK_PROGRESS, VALID[TASK_PROGRESS])
+  const incompleteDomainCases: Array<
+    [
+      string,
+      string,
+      TestArgs,
+      OperatorDomainResult,
+      OperatorContext,
+      string | null,
+      Scene,
+      Recovery,
+    ]
+  > = [
+    [
+      'write bare ok committed persistence',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      { ok: true, committed: true, persistence: 'keep_live' },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write empty targets',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      { ...bevelSuccess, targets: [] },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write empty affected',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      { ...bevelSuccess, affected: [] },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write primary target mismatch',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      { ...bevelSuccess, targets: [ref(ID2, 'object', 3, 0)] },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write affected revision not advanced',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      { ...bevelSuccess, affected: [ref()] },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write consumed cutter missing from affected',
+      BOOL_ADD,
+      consumeArgs,
+      {
+        ...consumeFacts,
+        affected: (consumeFacts.affected ?? []).filter(
+          (entry) => !('id' in entry) || entry.id !== ID2,
+        ),
+      },
+      ctx(MAIN, { scope: scopeFor(ID1, ID2) }),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write undeclared cutter reported affected',
+      BOOL_ADD,
+      keepArgs,
+      { ...keepFacts, affected: [...(keepFacts.affected ?? []), ref(ID2, 'object', 1, 0)] },
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write undeclared extra resource reported affected',
+      BOOL_ADD,
+      keepFalseArgs,
+      {
+        ...keepFalseFacts,
+        affected: [...(keepFalseFacts.affected ?? []), ref(ID3, 'mesh', 1, 0)],
+      },
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'host write wrong task id',
+      TASK_PROGRESS,
+      VALID[TASK_PROGRESS],
+      { ...taskSuccess, targets: [taskRef('task-other', 1)] },
+      { caller: MAIN },
+      null,
+      false,
+      NEEDS,
+    ],
+    [
+      'read complete without observations',
+      OBSERVE,
+      VALID[OBSERVE],
+      { ok: true, complete: true, targets: [ref()] },
+      ctx(MAIN),
+      'unsupported',
+      false,
+      REJECTED,
+    ],
+    [
+      'read observation view mismatch',
+      OBSERVE,
+      VALID[OBSERVE],
+      {
+        ok: true,
+        complete: true,
+        targets: [ref()],
+        observations: [{ ...OBSERVATION, view: 'base' }],
+      },
+      ctx(MAIN),
+      'unsupported',
+      false,
+      REJECTED,
+    ],
+    [
+      'read observation target mismatch',
+      OBSERVE,
+      VALID[OBSERVE],
+      {
+        ok: true,
+        complete: true,
+        targets: [ref()],
+        observations: [
+          { ...OBSERVATION, target: ref(ID2, 'object', 3, 0), revisions: { [ID2]: 3 } },
+        ],
+      },
+      ctx(MAIN),
+      'unsupported',
+      false,
+      REJECTED,
+    ],
+    [
+      'read affected must stay empty',
+      OBSERVE,
+      VALID[OBSERVE],
+      {
+        ok: true,
+        complete: true,
+        targets: [ref()],
+        observations: [OBSERVATION],
+        affected: [ref(ID1, 'object', 4, 0)],
+      },
+      ctx(MAIN),
+      'unsupported',
+      true,
+      NEEDS,
+    ],
+    [
+      'host read wrong task id',
+      TASK_READ,
+      VALID[TASK_READ],
+      { ok: true, complete: true, targets: [taskRef('task-other', 1)] },
+      { caller: MAIN },
+      null,
+      false,
+      REJECTED,
+    ],
+  ]
+  it.each(incompleteDomainCases)(
+    'rejects incomplete domain facts: %s',
+    async (name, op, args, domain, context, code, scene, recovery) => {
+      const { receipt, handler } = await runDomain(op, args, domain, context)
+      expectFailure(receipt, op, code, scene, recovery, domain, name)
+      expect(handler, name).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  const retainedCutterCases: Array<[string, boolean | undefined]> = [
+    ['omitted', undefined],
+    ['false', false],
+  ]
+  it.each(retainedCutterCases)(
+    'allows read-only cutter outside write scope when consume_cutter is %s',
+    async (_name, consume) => {
+      const args = clone(VALID[BOOL_ADD])
+      if (consume === undefined) delete args.consume_cutter
+      else args.consume_cutter = consume
+      const domain = domainOk(BOOL_ADD, args)
+      const { receipt, handler } = await runDomain(
+        BOOL_ADD,
+        args,
+        domain,
+        ctx(MAIN, { scope: scopeFor(ID1) }),
+      )
+      expectSuccess(receipt, BOOL_ADD, 'keep_live', domain, 'retained cutter scope')
+      expect(receipt.affected).toStrictEqual([advancedRef(ref())])
+      expect(receipt.affected.some((entry) => 'id' in entry && entry.id === ID2)).toBe(false)
+      expect(handler).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('calls verifyRestoration only after a compensation claim needs review', async () => {
     const order: string[] = []
     const seen: OperatorCheckpointFact[] = []
@@ -1175,7 +1484,12 @@ describe('modeling operator invoker', () => {
       'no verify on rejection',
     )
     expect(verifyRestoration).not.toHaveBeenCalled()
-    const readDomain: OperatorDomainResult = { ok: true, complete: true, targets: [ref()] }
+    const readDomain: OperatorDomainResult = {
+      ok: true,
+      complete: true,
+      targets: [ref()],
+      observations: [OBSERVATION],
+    }
     const read = await run(OBSERVE, async () => readDomain)
     expectSuccess(read, OBSERVE, null, readDomain, 'no verify on read')
     expect(verifyRestoration).not.toHaveBeenCalled()
@@ -1230,7 +1544,12 @@ describe('modeling operator invoker', () => {
     registry.register(op, vi.fn(handler))
     return createOperatorInvoker(registry).invoke(op, VALID[op], ctx(MAIN))
   }
-  const incomplete: OperatorDomainResult = { ok: true, targets: [ref()], raw: 'incomplete' }
+  const incomplete: OperatorDomainResult = {
+    ok: true,
+    targets: [ref()],
+    observations: [OBSERVATION],
+    raw: 'incomplete',
+  }
   const readFailed: OperatorDomainResult = {
     ok: false,
     complete: false,
@@ -1251,25 +1570,31 @@ describe('modeling operator invoker', () => {
     ok: true,
     complete: true,
     targets: [null],
+    observations: [OBSERVATION],
   } as unknown as OperatorDomainResult
   const readObservationInvalid = {
     ok: true,
     complete: true,
+    targets: [ref()],
     observations: [{ coverage: 'invalid' }],
   } as unknown as OperatorDomainResult
   const readArtifactInvalid = {
     ok: true,
     complete: true,
+    targets: [ref()],
+    observations: [OBSERVATION],
     artifacts: [{ reference: 'invalid' }],
   } as unknown as OperatorDomainResult
   const readRevisionsEmpty: OperatorDomainResult = {
     ok: true,
     complete: true,
+    targets: [ref()],
     observations: [{ ...OBSERVATION, revisions: {} }],
   }
   const readRevisionsMismatch: OperatorDomainResult = {
     ok: true,
     complete: true,
+    targets: [ref()],
     observations: [{ ...OBSERVATION, revisions: { [ID1]: 4 } }],
   }
   const thrownReadCases: Array<[string, string, DomainHandler, string, Scene, Recovery, unknown]> =
@@ -1415,10 +1740,48 @@ describe('modeling operator invoker', () => {
     const multiRevision: OperatorDomainResult = {
       ok: true,
       complete: true,
+      targets: [ref()],
       observations: [{ ...OBSERVATION, revisions: { [ID1]: 3, [ID2]: 5 } }],
     }
     const multiReceipt = await invokeHandler(OBSERVE, async () => multiRevision)
     expectSuccess(multiReceipt, OBSERVE, null, multiRevision, 'read multiple revisions')
+  })
+
+  it('projects artifact references and keeps raw extensions only in domain', async () => {
+    const rawArtifactDomain: OperatorDomainResult = {
+      ok: true,
+      complete: true,
+      targets: [ref()],
+      observations: [OBSERVATION],
+      artifacts: [{ id: 'ev-img', kind: 'image', reference: 'img-1', mime: 'image/png' }],
+    }
+    const receipt = await invokeHandler(OBSERVE, async () => rawArtifactDomain)
+    expect(receipt, 'artifact projection').toMatchObject({
+      version: 1,
+      ok: true,
+      op: OBSERVE,
+      persistence: null,
+      failure: null,
+    })
+    expect(receipt.targets).toStrictEqual([ref()])
+    expect(receipt.affected).toStrictEqual([])
+    expect(receipt.observations).toStrictEqual([OBSERVATION])
+    expect(receipt.artifacts).toStrictEqual([{ id: 'ev-img', kind: 'image', reference: 'img-1' }])
+    expect(receipt.domain).toStrictEqual(rawArtifactDomain)
+    expect(receipt.summary).toStrictEqual({
+      ok: true,
+      op: OBSERVE,
+      persistence: null,
+      targets: 1,
+      affected: 0,
+      observations: 1,
+      artifacts: 1,
+      failure: null,
+    })
+    const summary = JSON.stringify(receipt.summary)
+    expect(summary).not.toContain('mime')
+    expect(summary).not.toContain('image/png')
+    expectLossless(receipt)
   })
 
   it('keeps verdicts out of operation status and never lets domain data overwrite the envelope', async () => {
