@@ -32,6 +32,7 @@ export function claimExisting(
       if (member.caller.hostId !== c.hostId || member.caller.dshSessionId !== c.dshSessionId)
         session.agents.delete(key)
     session.claimants.clear()
+    delete session.expiredOwner
     session.owner = ownerOf(c)
   }
   session.status = 'ready'

@@ -12,6 +12,7 @@ export function pruneSessions(
   const instances = listInstances()
   for (const s of sessions.values()) {
     if (s.owner && now - s.owner.heartbeatAt > OWNER_TTL_MS) {
+      s.expiredOwner = s.owner
       s.owner = null
       s.orphanedAt = now
       // Keep activePy: a long-running Python call owns the lock until it ends.
@@ -33,6 +34,7 @@ export function pruneSessions(
         // A disconnected user-gui instance releases ownership immediately; a
         // reconnect claims fresh rather than inheriting a stale writer.
         s.owner = null
+        delete s.expiredOwner
         s.agents.clear()
         s.grants.clear()
         s.activePy = null
