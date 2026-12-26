@@ -38,6 +38,25 @@ node scripts/modeling-probes/host-surface-probe.mjs --verify desktop desktop-tri
 - 手工审阅材料仅在本次隔离目录内整理。`review.json` 包含 `target`、`runId`、`packageSHA256`、`view`（native 或经实测的 controlled-local）、`modelRead`、`leafRead`、`viewOpened`、`trustedSource` 与 `preload`（observed 或 unavailable）。另附 `modelToolEvidence`、`skillCallEvidence`、`leafReadEvidence`、`viewEvidence`、`trustedSourceEvidence`、`preloadEvidence`，每项含独立证据文件的 `id` 和 `sha256`，文件名为该标识加 `.evidence`。无登录资料或令牌进入仓库。核对程序只能检查材料完整性，不能证明人工来源真伪。
 - 本版脚本不会接管 Electron 日常会话，也不自动启动独立桌面界面。若该目标仅可通过原生界面挂载，需要在支持隔离配置的 Desktop 上另取证。没有可复查证据前保持 1.3、桌面视图接入与受信签发待验，不能宣称双端完成。
 
+## 1.3 · 2026-12-26 实测补充（DSH 0.4.0-alpha.2）
+
+Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插件文件执行离线 `npm pack --ignore-scripts`，归档 SHA-256 为 `67fa3ff29e428ff4c399a8a8b96b592726ffcac112bffbc2da28242ef8db0a35`，逐项对照了 1,291 个解包文件。此摘要标识正式插件测试包。面板使用单独的测试扩展，复用本脚本的只读处理函数和客户端，没有再注册第二个同名 Skill 或测试预设。
+
+### Web 实际结果
+
+- **加载与选中。** 试验目录上层有同名旧包。仅改工作目录后，观察记录仍指向旧资源根。用本次解包的绝对入口加载并对比 `resourceBase.path` 后，注册表列出一个同名候选，来源为当前包，返回短路由和开启后的软规范。登录后的菜单同时列出“Blender 综合（建模 + 动画）”和“Blender 建模”，人工试验选择后者。
+- **面板与权限。** 打开右侧 `Modeling Probe`。只等待 `connection` 时，注册阶段报 `RPC channels require a WebServer`，客户端 POST 得到 405。等待 `connection` 和 `webServer` 后，服务端确认 owner 请求。原生 `serverResponseSchema` 会丢弃放在成功结果顶层的自定义字段，旧载荷虽然返回 200，面板却显示两个 `undefined`。将标题和编号放入 `value`，拒绝时返回结构化 `error`，同一已登录页面显示“建模只读探针”和本次运行标识末八位，POST 为 200，并有独立的 `owner-read` 记录。非 owner、错误方法和额外字段只做了离线拒绝验证。此次未验证第二个真实用户。
+- **模型实际读回。** 经用户单独确认，从 Web 新会话向 Magpie 的 Fireworks Nexus DeepSeek V4.1 Flash 1214 Ultra-fast（Max）发送一条只读试题。模型列出了 `blender_session`、`blender_op`、`blender_py`、`blender_see`、`blender_run`、`blender_inspect`。同一会话的脱敏 `tools/post-execute` 事件按顺序记录 `skill` 成功返回“眼前要解决什么”和软指引，随后 `read` 成功返回 `references/foundation/projection-and-scale.md` 的“一把尺能量到哪里”。页面出现分册标题“照片如何约束三维几何”，回答复算出 160 像素及误算的 80 毫米，并解释了透视深度的限制。两次外层 `run_code` 曾失败，首次为 Windows 沙箱工作区 ACL 错误。用户处理授权后完成读取。不能据此推断默认权限下一次即可成功，也未逐个执行六个 Blender 工具。
+- **可选能力。** 独立的开关对照中，关闭时使用兼容入口，启用 2.1、2.2、2.3、2.8 时切换到短入口，加开 2.9 后才返回软指引。任务级自动注入仍为 `unavailable`，主动读取可用。面板的 owner 查询与主机工具权限均不能用作 3.14 高风险缺陷的受信接受决定，未验证该签发来源。
+
+### Desktop 与验收边界
+
+同版官方 CLI 的 `--profile desktop` 检查仍退出 1，提示由 Electron 独占管理。没有接管日常桌面资料。Desktop 面板、原生模型入口与分册读回、可选预载和用户决定来源仍待单独实测。Web 的成功结果不替代 Desktop 或 1.4 的主子授权试验。上述记录仅填补对应实测缺口，未自动勾选任务。
+
+### 复查方式
+
+`node scripts/modeling-probes/host-surface-probe.mjs --check-rpc` 离线核对成功及拒绝回执，检查通过不会启动模型。使用前述 `--start` 产生新的最小测试实例后，执行 `node scripts/modeling-probes/host-surface-probe.mjs --verify-registration web web-trial` 只检查注册事件。完整复测另需真实登录、打开面板、比对编号与请求结果，并在正式插件会话中人工试读。记录时区分最小面板、插件安装来源和模型工具调用。`--verify` 仍要求单独审阅证据，不以专项检查代替。
+
 ## 补充对照 · Desktop 发行版的原生 headless 会话
 
 这是用户单独授权的人工试读。没有将模型接入回归测试，未复制密钥或修改默认模型。它独立于前面的干净 Web 和 Desktop 目标。以下是本次记录，复测应使用新的隔离目录、同一提交的打包文件和已批准的原生路由。
