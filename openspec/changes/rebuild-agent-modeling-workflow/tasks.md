@@ -83,7 +83,7 @@
 
 > 依赖：整组在 2.0 合入后开始（它是首个 Host src/modeling/** 提交并登记 ESLint）；3.1–3.5、3.8、3.13 仅依赖本组前项、2.0 与第 1 组；3.9 消费 3.8 的投影／读 API 与 1.3 的宿主通道结论；3.10 消费 3.9 与 1.3 的 DSH Desktop 视图挂载结论，3.11 起用真实传输验收；3.6–3.7 需要 4.0 的建模契约生成链、4.1–4.2 的统一描述／回执／Invoker 壳，4.0 由集成 owner 完成，4.1–4.2 可在 2.0 后先由 H owner 完成，勿在壳存在前手写平行实现；3.14 依赖1.5 的可信决定契约与4.1–4.2 的 Invoker 壳，待3.7完成后接入，不能早于壳自写一套。
 
-- [ ] 3.1 定义版本化账本数据模型、事件与纯状态派生
+- [x] 3.1 定义版本化账本数据模型、事件与纯状态派生
   - Scope: src/modeling/tasks/types.ts、src/modeling/tasks/schema.ts、src/modeling/tasks/reducer.ts、tests/unit/js/modeling/tasks-reducer.test.ts
   - Out: 不接数据库／HTTP／真实资源；不接受模型自报身份参数；不以当前状态覆盖历史，不把 done 存成永久布尔真相
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-reducer.test.ts 退出 0：从追加事件推导 task、acceptance version、assignee、progress、blocked、needs_recovery、done、stale_done 与历史；改验收生成新版本且旧证据不再新鲜；必需子卡过期阻止父完成，重开保留旧完成链
