@@ -62,8 +62,8 @@
       "sha256": "d4dd9e180de8ce31c52b6791eca01ffee369b594dcffead7e7d9a15e18cc28f1"
     },
     "imgtools": {
-      "version": "3.0.3",
-      "sha256": "4fdf90b27775eba497a681930182094a8d4c0afd3afab1d61b58315a15f759f8"
+      "version": "3.0.4",
+      "sha256": "a4362b9dbf75d2ef4d1de811acdff8e070e3cd23f4072a7d91efeef3543ea812"
     },
     "kit": {
       "version": "1.2.6",
