@@ -271,6 +271,13 @@ function verify(work) {
     .map(JSON.parse)
   assert(events.every((x) => x.stamp === runId))
   const seen = new Set(events.map((x) => x.event))
+  if (operation === '--verify-registration') {
+    for (const event of ['mounted', 'skills-registered', 'preset-listed', 'rpc-registered']) {
+      assert(seen.has(event), 'missing registration: ' + event)
+    }
+    console.log(JSON.stringify({ target, registration: true, uiVerified: false, modelRead: false }))
+    return
+  }
   const missing = [
     'mounted',
     'skills-registered',
@@ -492,7 +499,7 @@ async function main() {
     'use --start|--verify web|desktop <new-run-id>',
   )
   const work = path.join(scratch, runId)
-  if (operation === '--verify') return verify(work)
+  if (operation === '--verify' || operation === '--verify-registration') return verify(work)
   assert.equal(operation, '--start')
   fs.mkdirSync(scratch, { recursive: true })
   fs.mkdirSync(work)
