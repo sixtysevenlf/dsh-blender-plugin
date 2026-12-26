@@ -8,6 +8,7 @@ The default OpenCV path must not import this module's dependency.
 """
 from __future__ import annotations
 
+import gc
 import os
 from typing import Any, Mapping, Sequence
 
@@ -26,9 +27,10 @@ from inference.base import (
 )
 from inference.ort_plugins import (
     OrtPluginProfile,
+    PluginSessionInfo,
     load_plugin_session,
     parse_ort_plugin_profile,
-    release_plugin_session,
+    unregister_plugin_library,
 )
 from inference.ort_native import (
     NativeOutput,
@@ -485,6 +487,8 @@ class OnnxRuntimeRunner:
             self._options = _validate_options(options)
             self.discovery = discovery if discovery is not None else discover_providers(self._ort)
         self._open_models: list[LoadedModel] = []
+        self._plugin_registration_active = False
+        self._plugin_pending_release: list[dict[str, Any]] = []
         self._preload_done = False
         self._preload_output: NativeOutput | None = None
         self._preload_handles: list[Any] = []
@@ -891,27 +895,43 @@ class OnnxRuntimeRunner:
     def _load_plugin_session_loaded(self, descriptor: Any, model_path: str) -> LoadedModel:
         profile = self._plugin_profile
         assert profile is not None
+        # ORT registration is process-global by registration name. Keep one owned
+        # registration alive while any cached plugin session is using it, and
+        # only call the public register API for the first live session.
+        already_registered = self._plugin_registration_active
         info, plugin_error, plugin_native = run_native(
             lambda: load_plugin_session(
                 self._ort,
                 profile,
                 model_path,
                 device=self.device,
+                register=not already_registered,
             )
         )
         if plugin_native.has_output():
             emit_native_log(plugin_native, context="plugin session")
         if plugin_error is not None:
             raise plugin_error
+        if not already_registered:
+            self._plugin_registration_active = True
         try:
             inputs_info, outputs_info = _check_session_metadata(info.session, descriptor)
         except VisionError:
             _close_session_quietly(info.session)
-            _, _, release_native = run_native(
-                lambda: release_plugin_session(self._ort, info)
-            )
-            if release_native.has_output():
-                emit_native_log(release_native, context="plugin release")
+            # Python's real ORT session has no close(); releasing the Python
+            # references destroys the native session before unregistering the
+            # library that owns its EP instances.
+            info.session = None
+            info = None
+            gc.collect()
+            if not already_registered:
+                _, release_error, release_native = run_native(
+                    lambda: unregister_plugin_library(self._ort, profile.registration_name)
+                )
+                if release_native.has_output():
+                    emit_native_log(release_native, context="plugin release")
+                if release_error is None:
+                    self._plugin_registration_active = False
             raise
         loaded = LoadedModel(
             handle={
@@ -1052,28 +1072,55 @@ class OnnxRuntimeRunner:
 
     def close(self, loaded: LoadedModel | None = None) -> None:
         targets = [loaded] if loaded is not None else list(self._open_models)
+        plugin_info: PluginSessionInfo | None = None
         for item in targets:
             if item is None or getattr(item, "closed", False):
                 continue
-            session = item.handle.get("session") if isinstance(item.handle, dict) else None
+            handle = item.handle if isinstance(item.handle, dict) else {}
+            session = handle.get("session")
             close_fn = getattr(session, "close", None)
             if callable(close_fn):
                 _, _, close_native = run_native(close_fn)
                 if close_native.has_output():
                     emit_native_log(close_native, context="session close")
-            plugin_info = item.handle.get("plugin") if isinstance(item.handle, dict) else None
-            if plugin_info is not None and not item.metadata.get("pluginRegistrationReleased"):
-                _, release_error, release_native = run_native(
-                    lambda: release_plugin_session(self._ort, plugin_info)
-                )
-                if release_native.has_output():
-                    emit_native_log(release_native, context="plugin release")
-                if release_error is not None:
-                    item.metadata["unregisterError"] = release_error.__class__.__name__
-                else:
-                    item.metadata["pluginRegistrationReleased"] = True
+            plugin_info = handle.get("plugin")
+            if plugin_info is not None:
+                # Keep only safe metadata while awaiting unregister; never hold
+                # the model or its native session alive past this point.
+                self._plugin_pending_release.append(item.metadata)
             if isinstance(item.handle, dict):
+                item.handle["session"] = None
+                item.handle["plugin"] = None
                 item.handle["closed"] = True
             item.closed = True
             if item in self._open_models:
                 self._open_models.remove(item)
+        session = None
+        close_fn = None
+        plugin_info = None
+        item = None
+        if self._plugin_profile is None or not self._plugin_registration_active:
+            return
+        if any(
+            isinstance(open_item.handle, dict) and open_item.handle.get("plugin") is not None
+            for open_item in self._open_models
+        ):
+            return
+        # ORT requires all OrtSession instances using the plugin EP to be
+        # destroyed before unregister. Real Python sessions expose no close(),
+        # so drop Python references (the handles above are cleared) first.
+        gc.collect()
+        _, release_error, release_native = run_native(
+            lambda: unregister_plugin_library(self._ort, self._plugin_profile.registration_name)
+        )
+        if release_native.has_output():
+            emit_native_log(release_native, context="plugin release")
+        if release_error is not None:
+            for metadata in self._plugin_pending_release:
+                metadata["unregisterError"] = release_error.__class__.__name__
+            return
+        self._plugin_registration_active = False
+        for metadata in self._plugin_pending_release:
+            metadata["pluginRegistrationReleased"] = True
+            metadata.pop("unregisterError", None)
+        self._plugin_pending_release.clear()

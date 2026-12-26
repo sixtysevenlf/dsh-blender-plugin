@@ -468,6 +468,7 @@ def load_plugin_session(
     model_path: str,
     *,
     device: str = "cpu",
+    register: bool = True,
 ) -> PluginSessionInfo:
     for attribute in (
         "register_execution_provider_library",
@@ -492,18 +493,19 @@ def load_plugin_session(
             )
     registered = False
     try:
-        try:
-            ort.register_execution_provider_library(
-                profile.registration_name, profile.library_path
-            )
-        except BaseException as exc:
-            raise _stage_error(
-                "register_library",
-                "failed to register the explicit plugin EP library",
-                profile,
-                exc,
-            ) from exc
-        registered = True
+        if register:
+            try:
+                ort.register_execution_provider_library(
+                    profile.registration_name, profile.library_path
+                )
+            except BaseException as exc:
+                raise _stage_error(
+                    "register_library",
+                    "failed to register the explicit plugin EP library",
+                    profile,
+                    exc,
+                ) from exc
+            registered = True
         try:
             raw_devices = list(ort.get_ep_devices())
         except BaseException as exc:
@@ -633,7 +635,12 @@ def load_plugin_session(
         raise
 
 
-def release_plugin_session(ort: Any, info: PluginSessionInfo) -> None:
+def unregister_plugin_library(ort: Any, registration_name: str) -> None:
+    """Release one registration after all sessions using it have been dropped."""
     unregister = getattr(ort, "unregister_execution_provider_library", None)
     if callable(unregister):
-        unregister(info.profile.registration_name)
+        unregister(registration_name)
+
+
+def release_plugin_session(ort: Any, info: PluginSessionInfo) -> None:
+    unregister_plugin_library(ort, info.profile.registration_name)
