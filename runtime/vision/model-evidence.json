@@ -1,0 +1,538 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "tflite-fully-connected",
+      "version": "1.0.0",
+      "task": "loader_qualification",
+      "adapter": {
+        "id": "loader.qualification",
+        "version": 1
+      },
+      "format": "tflite",
+      "source": "https://github.com/opencv/opencv_extra/blob/master/testdata/dnn/tflite/fully_connected.tflite",
+      "license": "Apache-2.0",
+      "sha256": "1471a7abc0b1a21d91c62305dcb7e8e73d89fffb2f1f6e2e6e1753801c06b264",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "opencv_extra expected npy",
+            "version": "master",
+            "tolerance": {
+              "maxAbs": 0.00001
+            },
+            "actualDeviation": {
+              "maxAbs": 0
+            },
+            "inputSummary": "fully_connected_inp.npy shape=(1,2) float32 sha256=8b484a380d4307e820655a13aeb84cb01eb7bd436221c1063c35d24aadbb9ac4; loader=readNetFromTFLite; ops=Dense(FULLY_CONNECTED)/ReLU/Softmax; input name=inputs, output name=Identity",
+            "resultSummary": "output shape=(1,3) float32 matches fully_connected_out_Identity.npy maxAbs=0.0 on pinned opencv-python-headless==5.0.0.93 (cv2.__version__=5.0.0, Windows x64, CPU)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tensorflow-square",
+      "version": "1.0.0",
+      "task": "loader_qualification",
+      "adapter": {
+        "id": "loader.qualification",
+        "version": 1
+      },
+      "format": "tensorflow",
+      "source": "https://github.com/opencv/opencv_extra/blob/master/testdata/dnn/tensorflow/square_net.pb",
+      "license": "Apache-2.0",
+      "sha256": "f0f16dfbc66cd3a49dcaf363482fe11e7dc3e2ab6723094ddb0e15e250930635",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "opencv_extra expected npy",
+            "version": "master",
+            "tolerance": {
+              "maxAbs": 0.00001
+            },
+            "actualDeviation": {
+              "maxAbs": 0
+            },
+            "inputSummary": "square_in.npy shape=(2,3) float32 sha256=856ed187069cd5f38ba71a5463a2aedc3ab36621e738b042527470b90e2c814b; loader=readNetFromTensorflow; op=Square; input name=input, output name=Square",
+            "resultSummary": "output shape=(2,3) float32 matches square_out.npy maxAbs=0.0 on pinned opencv-python-headless==5.0.0.93 (cv2.__version__=5.0.0, Windows x64, CPU)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "opencv-ir-pip-wheel-candidate",
+      "version": "candidate-unsupported",
+      "task": "loader_qualification",
+      "adapter": {
+        "id": "loader.qualification",
+        "version": 1
+      },
+      "format": "opencv-ir",
+      "source": "https://github.com/openvinotoolkit/open_model_zoo",
+      "license": "Apache-2.0",
+      "sha256": null,
+      "status": "unsupported",
+      "verifications": []
+    },
+    {
+      "id": "mobilenet-v2",
+      "version": "1.0.0",
+      "task": "classification",
+      "adapter": {
+        "id": "classification.topk",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/opencv/opencv_zoo/blob/main/models/image_classification_mobilenet/image_classification_mobilenetv2_2022apr.onnx",
+      "license": "Apache-2.0",
+      "sha256": "c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "numpy softmax/top-k",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxAbs": 0.000001
+            },
+            "actualDeviation": {
+              "maxAbs": 0
+            },
+            "inputSummary": "opencv_zoo MobileNetV2 2022apr ONNX 13964571 B sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5 (downloaded via media.githubusercontent.com LFS); labels=opencv_zoo labelsimagenet1k.h sha256=1352312acbeeddd1df9533d63babd34173a6d65f80c649d7635c00d8c2f69148 converted to labels.txt; image=opencv_extra grace_hopper_227.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44; manifest preprocess resize 224x224 stretch, RGB, mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225], NCHW float32, output NC logits [1,1000]; real CPU command ran infer.run with build_inference(backend=opencv, device=cpu) under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=classification, model={\"id\":\"mobilenet-v2\",\"version\":\"1.0.0\",\"format\":\"onnx\",\"adapter\":{\"id\":\"classification.topk\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":1000,\"bytes\":4000,\"outputs\":{\"output\":{\"dtype\":\"float32\",\"elements\":1000,\"bytes\":4000}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "top-5 classes/labels/scores match independent numpy softmax/top-k over real OpenCV DNN raw logits exactly (maxAbs=0.0): 834 'suit, suit of clothes' 0.22063652047072724, 457 'bow tie, bow-tie, bowtie' 0.20565035910594137, 652 'military uniform' 0.16023781354760025, 667 'mortarboard' 0.07477777234865224, 451 'bolo tie, bolo, bola tie, bola' 0.0364476684691771; OpenCV 4.10.0 cross-check top-5 maxAbs=2.76e-6; 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.topK=5, result.count=5, top1 class=834 label=\"suit, suit of clothes\" score=0.22063652047072724, top5 scores finite and bounded"
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "onnxruntime",
+            "engine": "onnxruntime",
+            "target": null,
+            "device": "cpu",
+            "provider": "CPUExecutionProvider",
+            "dtype": "float32",
+            "opencv": "5.1.0.95",
+            "onnxruntime": "1.30.0"
+          },
+          "reference": {
+            "runtime": "numpy softmax/top-k over ORT CPU raw logits (cv2 5.1.0.95 preprocessing; ORT 1.30.0 CPUExecutionProvider)",
+            "version": "numpy 2.4.6 / onnxruntime 1.30.0 / opencv-python-headless 5.1.0.95 (cv2 5.1.0)",
+            "tolerance": {
+              "maxAbs": 0.00001
+            },
+            "actualDeviation": {
+              "maxAbs": 5.198990581101182e-7
+            },
+            "inputSummary": "task 5.14 isolated pinned venv temp/ispinned-ort-venv (Python 3.11.1) on Windows x64; opencv-python-headless==5.1.0.95, numpy==2.4.6, onnxruntime==1.30.0; real model opencv_zoo image_classification_mobilenetv2_2022apr.onnx 13964571 B sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5; labels.txt sha256=8d1ac687aae5d42ff3bcb55b5f4115e88288faef596006588c43f49f256d89af; image grace_hopper.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44; manifest files.model=model.onnx output name=output role logits shape [1,1000]; product worker main.py hello+infer protocol frame via backend=onnxruntime, device=cpu, isolated venv as custom source; independent cv2 5.1.0.95 + numpy 2.4.6 + ORT 1.30.0 CPUExecutionProvider preprocessing and softmax/top-k reference; reopened a7 5.14 host product entry verified: temp isolated home/sharedRoot + temp isolated pinned venv (Python 3.11.1, opencv-python-headless==5.1.0.95/cv2 5.1.0, numpy==2.4.6, onnxruntime==1.30.0); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> worker), config features.dnn=true/backend=onnxruntime/device=cpu with temp model.json requires backend onnxruntime; unified success envelope ok=true, op=vision_infer, task=classification, model={\"id\":\"mobilenet-v2\",\"version\":\"1.0.0\",\"format\":\"onnx\",\"adapter\":{\"id\":\"classification.topk\",\"version\":1}}, execution={\"backend\":\"onnxruntime\",\"engine\":\"onnxruntime\",\"target\":null,\"device\":\"cpu\",\"provider\":\"CPUExecutionProvider\",\"dtype\":\"float32\"}, verification={\"level\":\"unverified\",\"scope\":\"execution only: backend=onnxruntime; engine=onnxruntime; target=None; device=cpu; provider=CPUExecutionProvider; dtype=float32; no verified evidence binding for model mobilenet-v2 in this environment\"}, warnings=[], receipt.revision=1, rawOutput={\"elements\":1000,\"bytes\":4000,\"outputs\":{\"output\":{\"dtype\":\"float32\",\"elements\":1000,\"bytes\":4000}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}, configRevision=1; host protocol validator fix covered by RED test tests/unit/js/vision-dispatch.test.ts (onnxruntime target=null accepted, wrong target rejected); 2026-12-25 second final-code revalidation after verify-a3 UTF-16LE native logging fix: reused isolated pinned venv temp/ispinned-ort-venv read-only (Python 3.11.1, opencv-python-headless==5.1.0.95/cv2 5.1.0, numpy==2.4.6, onnxruntime==1.30.0, pytest 9.2.0); reran targeted ORT runner/native failures/plugin/provider/worker infer+main+smoke/classification Python tests (106 passed in pinned venv; default .venv same scope 100 passed + 2 environment-skipped smoke tests) and real host product vision_infer via createVisionDispatch -> createVisionManager -> pinned worker with temp isolated home/sharedRoot; unified success envelope unchanged, execution target=null CPUExecutionProvider, top-5 classes 834/457/652/667/451 unchanged, scores and independent reference maxAbs=5.198990581101182e-7 <= 1e-5, host run timestamp 2026-12-25T15:29:36.678Z",
+            "resultSummary": "vision_infer classification.topk@1 top-5 classes/labels match 5.0.0.93 baseline: 834 suit 0.220639322361002, 457 bow tie 0.2056494404482003, 652 military uniform 0.1602370977515838, 667 mortarboard 0.0747776522502214, 451 bolo tie 0.0364475056543251; execution receipt backend=onnxruntime engine=onnxruntime target=null device=cpu provider=CPUExecutionProvider dtype=float32; independent reference maxAbs=5.198990581101182e-7 (tolerance 1e-5); vs default OpenCV 5.0.0.93 baseline top-5 score maxAbs≈2.81e-6; scope only Windows x64 + this model/adapter + ORT CPU + pinned isolated env, not win32-arm64/CUDA/DirectML/macOS/Linux and not default OpenCV DNN backend evidence; 5.14 host product envelope result verified: top5 predictions match the 5.14 worker/adapter baseline and independent NumPy reference (maxAbs=5.198990581101182e-7 <= 1e-5), provider=CPUExecutionProvider, target=null, bounded result count=5, finite scores; 2026-12-25 second final-code revalidation after verify-a3 UTF-16LE native logging fix: reused isolated pinned venv temp/ispinned-ort-venv read-only (Python 3.11.1, opencv-python-headless==5.1.0.95/cv2 5.1.0, numpy==2.4.6, onnxruntime==1.30.0, pytest 9.2.0); reran targeted ORT runner/native failures/plugin/provider/worker infer+main+smoke/classification Python tests (106 passed in pinned venv; default .venv same scope 100 passed + 2 environment-skipped smoke tests) and real host product vision_infer via createVisionDispatch -> createVisionManager -> pinned worker with temp isolated home/sharedRoot; unified success envelope unchanged, execution target=null CPUExecutionProvider, top-5 classes 834/457/652/667/451 unchanged, scores and independent reference maxAbs=5.198990581101182e-7 <= 1e-5, host run timestamp 2026-12-25T15:29:36.678Z"
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "onnxruntime",
+            "engine": "onnxruntime",
+            "target": null,
+            "device": "gpu",
+            "provider": "CUDAExecutionProvider",
+            "dtype": "float32",
+            "opencv": "5.1.0.95",
+            "onnxruntime": "1.30.0"
+          },
+          "reference": {
+            "runtime": "independent NumPy softmax/top-k over real CPUExecutionProvider ONNX Runtime raw logits (same model/image/preprocessing)",
+            "version": "numpy 2.4.6 / onnxruntime 1.30.0 CPUExecutionProvider / opencv-python 5.1.0.95 (cv2 5.1.0)",
+            "tolerance": {
+              "maxAbs": 0.001
+            },
+            "actualDeviation": {
+              "maxAbs": 0.0009876938843072225
+            },
+            "inputSummary": "task 7.4 final-code self-provided yolo26-gpu venv on Windows x64 (NVIDIA GeForce RTX 3070 Laptop GPU, driver 621.40; Python 3.11.1, onnxruntime-gpu==1.30.0, opencv-python==5.1.0.95/cv2 5.1.0, numpy==2.4.6, nvidia CUDA 13.5/cuDNN 9.29 wheels); host product vision_infer via createVisionDispatch -> createVisionManager -> self-provided worker with temp isolated home/sharedRoot; config backend=onnxruntime, device=gpu, executionProfile ort-builtin provider CUDAExecutionProvider options {\"device_id\":0}; model mobilenet-v2 (real model sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5, image sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44); worker read-only public preload_dlls loaded venv-installed NVIDIA CUDA/cuDNN libraries before first session, real session get_providers first=CUDAExecutionProvider, execution receipt={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}; real ORT UTF-16LE stderr warning (524 bytes, 262 NULs, ANSI SGR 1b 00 5b 00 shape) captured via fd isolation and written to worker log as readable sanitized text without NUL/ESC/per-character space garble; same product path failure branches: unavailable provider MissingExecutionProvider -> dnn_device_unavailable with requested/available/actualProviders=[] and no session/forward; invalid CUDA options {\"definitely_bad_option\":1} -> ORT native EP Error captured via stdout/stderr fd isolation, CPU fallback session detected actualProviders=[CPUExecutionProvider], structured dnn_device_unavailable with optionKeys/rawReason/readable nativeDiagnostics/strictLimitations=[\"disable_fallback\"] and no CPU forward (never vision_protocol_error); self-provided venv package manifest unchanged before/after (pip freeze sha256=10d304521270dd9be61c2447a996214fb24f0b6d7580b548ec11094629617113, 27,737-file site-packages inventory and 45 dist-info METADATA hashes unchanged); independent harness applied tolerance maxAbs=1e-3 (actual deviation 0.0009876938843072225 <= 1e-3); product run timestamps 2026-12-25T15:28:53Z-15:29:00Z (verified checkedAt 2026-12-25T15:29:00.442Z); worker log readability/redaction assertions in verification script",
+            "resultSummary": "host product vision_infer success envelope ok=true, op=vision_infer, task=classification, model={id:mobilenet-v2,version:1.0.0,format:onnx,adapter:classification.topk@1}, execution={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}, bounded top-5 finite predictions matching CPUExecutionProvider independent reference classes 834/457/652/667/451, score maxAbs=9.876938843072225e-4 <= 1e-3 (actual applied harness threshold 1e-3); failure unavailable-provider and invalid-options both returned structured dnn_device_unavailable (no CPU forward, no vision_protocol_error) with readable sanitized logs/details; 7.4 remains unchecked pending dsh review; scope only this self-provided venv/model/adapter/Windows x64 environment, not managed CUDA (7.3), other GPUs/models or other platforms."
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "onnxruntime",
+            "engine": "onnxruntime",
+            "target": null,
+            "device": "gpu",
+            "provider": "CUDAExecutionProvider",
+            "dtype": "float32",
+            "opencv": "5.1.0.95",
+            "onnxruntime": "1.30.0"
+          },
+          "reference": {
+            "runtime": "independent NumPy softmax/top-k over real CPUExecutionProvider ONNX Runtime raw logits inside the same managed venv; cv2 5.1.0.95 reads/preprocesses input",
+            "version": "Python 3.13.13 / onnxruntime-gpu 1.30.0 (reference CPUExecutionProvider) / opencv-python-headless 5.1.0.95 (cv2 5.1.0) / NumPy 2.4.6",
+            "tolerance": {
+              "maxAbs": 0.001
+            },
+            "actualDeviation": {
+              "maxAbs": 0.0009876938843072225
+            },
+            "inputSummary": "task 7.3 independent acceptance on Windows x64 with NVIDIA GeForce RTX 3070 Laptop GPU and driver 621.40; human explicitly approved installation (可以安装) for the isolated workspace scratch scope after the fixed plan and sizes were presented; the actual product runtime installer planRuntimeInstall + issueRuntimeInstallConfirmation + installManagedRuntime first succeeded under transient workspace temp/test-artifacts/accept73-managed-cuda/shared, which the final full gate later removed as part of temporary test-artifact cleanup; the same real installer and fixed plan were rerun under the retained workspace-ignored evidence root temp/accept73-evidence/managed-cuda/shared, and every receipt, state, hash and timestamp cited here is from that final retained run. Nothing was installed into or modified in the user's active vision directory or default OpenCV base venv. Plan: target=cuda, platform=win32-x64, supportLevel=verified, provider=CUDAExecutionProvider, package=onnxruntime-gpu[cuda,cudnn]==1.30.0, lock=cuda-windows-x64.json sha256=96c2950db1006afd81d484221a73643043c6b5d8d21e95507759f9d88f26ab6d, 13 locked packages, estimatedCompressedBytes=1696046546, includesProprietary=true, planDigest=27428a74e661c35ce95668330055d9deb69fe825d69471a4f42e0558701d3352. Clean successful installation rt-my3vhvq3-84a96f4b9a04: staging 2026-12-26T03:41:50.431Z, creating_venv 2026-12-26T03:41:52.788Z, installing locked hashed wheels from fixed official PyPI index 2026-12-26T03:42:04.683Z, verifying real CUDA smoke 2026-12-26T03:43:02.144Z, verified 2026-12-26T03:43:22.624Z; installer result ok=true, provider=CUDAExecutionProvider, verifiedAt=2026-12-26T03:43:22.621Z. runtime-install-state.json targets.cuda.ready points to that sole verified installation with supportLevel=verified; installation record status=verified, stage=verified, finishedAt=2026-12-26T03:43:22.621Z, error=null. Actual self-contained managed venv: Python 3.13.13 at the managed prefix, cv2 5.1.0 from <managed>/Lib/site-packages/cv2/__init__.py, opencv-python-headless==5.1.0.95, numpy 2.4.6 from the managed site-packages, onnxruntime 1.30.0 / onnxruntime-gpu==1.30.0 from the managed site-packages, availableProviders=[TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider], prefix/module-path containment asserted. Actual pip freeze (including pip==26.0.1) before and after host run SHA-256=b805c0f397eb9f4f290f8d1c042a5c33201bf1aa1395ab0afdde325a588af4d8 identical; locked NVIDIA runtime stack includes nvidia-cuda-runtime==13.5.76, nvidia-cublas==13.11.0.59, nvidia-cudnn-cu13==9.29.0.40, nvidia-cufft==12.5.0.65, nvidia-curand==10.4.5.76, nvidia-cuda-nvrtc==13.5.79, nvidia-nvjitlink==13.5.79. Installer's verified pointer verification records scope=runtime-smoke, actualProviders=[CUDAExecutionProvider,CPUExecutionProvider], expected/actual first=CUDAExecutionProvider, finite real forward and cv2 basic preprocessing. Independently reran managed Python runtime/vision/worker/runtime_smoke.py --target cuda --expected-opencv-version 5.1.0.95 --expected-numpy-version 2.4.6 --expected-ort-version 1.30.0: exit 0, stdout 591 bytes pure JSON, stderr 0 bytes, ok=true, provider=CUDAExecutionProvider, actualProviders=[CUDAExecutionProvider,CPUExecutionProvider], finite=true, outputs=[1.5,1.0], opencvVersion=5.1.0.95, cv2Version=5.1.0, numpyVersion=2.4.6, ortVersion=1.30.0, tiny model sha256=4c6a6df1a5b8552a29d4d0ec5853a3d1e3c0aadf6e1e93c4b86d0040aa34843f. ORT 1.30 Python SessionOptions does not accept disable_fallback: smoke receipt honestly reports strictFallbackDisabled=false and limitations=[disable_fallback]; actual first provider is still CUDA and the product success path independently shows actual CUDA inference. Then real host product createVisionDispatch -> createVisionManager -> managed ready pointer -> real worker (not direct infer.run or naked smoke) with temp isolated home and the installed sharedRoot: values={dnn:true,python:'',venv:'',model:'mobilenet-v2',backend:'onnxruntime',device:'gpu',runtime:'cuda',executionProfile:null}, startedAt=2026-12-26T03:43:37.660Z, finishedAt=2026-12-26T03:43:40.069Z. Real assets: model.onnx 13964571 B sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5; labels.txt sha256=8d1ac687aae5d42ff3bcb55b5f4115e88288faef596006588c43f49f256d89af; grace_hopper.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44. Product envelope ok=true, op=vision_infer, task=classification, model mobilenet-v2/1.0.0 ONNX classification.topk@1, execution={backend:onnxruntime,engine:onnxruntime,target:null,device:gpu,provider:CUDAExecutionProvider,dtype:float32}, warnings=[], bounded raw output 1000 float32 elements/4000 bytes, worker state=ready protocolVersion=1 restarts=0 lastStartError=null; workerLogBytes=0 (no warnings/errors logged). Envelope verification.level=unverified is the execution-only receipt; this registered evidence record is separate and bound to the actual environment. Independent reference executed inside the same managed venv: managed cv2 5.1.0 decodes grace_hopper.png, converts BGR->RGB, stretches to 224x224, scales and normalizes with manifest mean/std to NCHW float32; managed onnxruntime-gpu 1.30.0 creates real CPUExecutionProvider reference session for raw logits; managed NumPy 2.4.6 performs float64 softmax/top-k. Applied tolerance maxAbs=1e-3; actual product GPU vs CPU reference maxAbs=0.0009876938843072225 <= 0.001. Scope is only this Windows x64 RTX3070 Laptop host, isolated installer-owned managed CUDA venv, mobilenet-v2 and classification.topk@1; no other GPUs/models/platforms/performance/all-graph claims, not default OpenCV DNN and not self-provided 7.4 evidence.",
+            "resultSummary": "vision_infer real GPU result: top-5 classes/labels/scores 834 suit 0.2207023676067421, 457 bow tie 0.20663723812178203, 652 military uniform 0.1598492028608579, 667 mortarboard 0.07487788464783446, 451 bolo tie 0.03647332603904616; independent managed CPUExecutionProvider raw-logit reference top-5 scores 0.2206388024619439/0.2056495442374748/0.16023702580768126/0.07477761867624756/0.036447593567228535; class IDs and labels all match, maxAbs=0.0009876938843072225 <= tolerance0.001. Managed runtime-state ready verified, actual first CUDAExecutionProvider from installer strict smoke and independent smoke rerun; actual product worker GPU execution returned target=null/provider=CUDAExecutionProvider/device=gpu and finite bounded top-5; all three imported runtime libraries came from the managed venv. This is genuine managed CUDA inference evidence only for stated host/model/adapter; it does not verify TensorRT, AMD/DirectML, other models, other OS/ARM64 or performance."
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "onnxruntime",
+            "engine": "onnxruntime",
+            "target": null,
+            "device": "CPU:7",
+            "provider": "OpenVINOExecutionProvider",
+            "dtype": "float32",
+            "opencv": "5.1.0.95",
+            "onnxruntime": "1.30.0"
+          },
+          "reference": {
+            "runtime": "independent NumPy softmax/top-k over real ONNX Runtime 1.30.0 CPUExecutionProvider raw logits on the same scratch venv, model, image and preprocessing",
+            "version": "Python 3.13.13 / NumPy 2.4.6 / ONNX Runtime 1.30.0 CPUExecutionProvider / opencv-python-headless 5.1.0.95 (cv2 5.1.0)",
+            "tolerance": {
+              "maxAbs": 0.00001
+            },
+            "actualDeviation": {
+              "maxAbs": 9.092834584445431e-7
+            },
+            "inputSummary": "task 7.7 strict real acceptance on Windows x64 with Intel Core i7-12700H CPU (product device CPU:7); NVIDIA RTX 3070 Laptop GPU/driver 621.40 was present but this evidence is CPU execution only, not GPU. User explicitly authorized reopening strict acceptance and provisioning isolated scratch dependencies. Official PyPI onnxruntime-ep-openvino==1.9.0 win_amd64 wheel sha256=b972a7f4f8fe1221b51aab8b4caf05b64a88e281e78455357b116eae0d44ddd2 installed with onnxruntime==1.30.0, numpy==2.4.6 and opencv-python-headless==5.1.0.95 in scratch venv temp/strict-accept-20261226/plugin/venvs/ovep190 (Python 3.13.13); no user venv or active configuration was changed. Raw registration first hit an OpenCL.dll native access violation; only in our own scratch venv the optional openvino_intel_gpu_plugin.dll was moved aside to select the package CPU device. Real product path createVisionDispatch -> createVisionManager -> production worker used isolated home/sharedRoot and explicit owner-only ort-plugin profile: absolute scratch libraryPath onnxruntime_providers_openvino_plugin.dll, registrationName=openvino_ep, epName=OpenVINOExecutionProvider, deviceSelector={epVendor:Intel,ordinal:0}, options={}; backend=onnxruntime, device=cpu, runtime empty. Product reported actual provider OpenVINOExecutionProvider and device CPU:7 with 1000 finite float32 output elements / 4000 raw bytes; worker version cv2 5.1.0/NumPy 2.4.6/ORT 1.30.0. Real acceptance exposed four lifecycle defects in tracked product code: repeated registration on a second/retired cached model, failed load or per-model close unregistering a shared library still used by live sessions, unregistering while native sessions still owned references (and real ORT Python sessions have no close()), and no owned cache release on worker shutdown/EOF. RED regression tests and real worker protocol probes reproduced them; fixes in ort_plugins.py, ort_session.py and worker main.py were GREEN, then the final scratch product run and raw worker runs were repeated. Evidence and commands are retained only in ignored temp/strict-accept-20261226/evidence (7.7-product-final.json, plugin-product-final.out, plugin-vs-cpu-reference.json, worker-exit-retire-fixed.json, worker-exit-afterfix-ort129.json, red-plugin-lifecycle.log, green-plugin-lifecycle-final.log).",
+            "resultSummary": "Final real product vision_infer ok=true, op=vision_infer, task=classification, model mobilenet-v2 v1.0.0 adapter classification.topk@1; execution={backend:onnxruntime,engine:onnxruntime,target:null,device:CPU:7,provider:OpenVINOExecutionProvider,dtype:float32}; top-5 classes 834/457/652/667/451 scores 0.22063841307754356, 0.2056485929400026, 0.16023781271985657, 0.07477748670835306, 0.03644773779937522. Independent ORT 1.30.0 CPUExecutionProvider reference maxAbs probability delta 9.092834584445431e-7 <= 1e-5; default OpenCV 5.0.0.93 baseline agrees on the same classes. Raw real worker retire run performed three successful infer calls with OpenVINOExecutionProvider before and after cache-key retirement, replied to shutdown, explicitly released its owned cached model/registration, exited code 0 with empty stderr; newer ORT 1.29.0 and plugin 1.8.1/ORT 1.30.0 isolated probes also exited 0 after the fix. Manager after dispose was stopped/alive=false/inFlight=0, restarts=0, no harness/dispose error. Verified scope is only this Windows x64 Intel CPU OpenVINO plugin CPU device, model and adapter, with scratch-only optional GPU subplugin disabled; not NVIDIA/Intel GPU plugin execution, other EPs, other devices, platforms, production packaging or managed installation. The plugin is not shipped or auto-installed."
+          }
+        },
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cuda",
+            "device": "cuda",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.1.0 (scratch-built; CUDA 12.9; cuDNN 9.29.0)",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "independent direct cv2 5.1.0 built-in DNN CUDA forward in the same scratch-built venv (ENGINE_OPENCV, DNN_BACKEND_CUDA, DNN_TARGET_CUDA), raw float32 logits converted with production-identical NumPy float64 stable softmax/top-k",
+            "version": "Python 3.13.13 / cv2 5.1.0 / NumPy 2.4.6 / OpenCV 5.1.0 source build with nvcc 12.9.41, CUDA runtime 12.9, cuDNN 9.29.0",
+            "tolerance": {
+              "maxAbs": 0.000001
+            },
+            "actualDeviation": {
+              "maxAbs": 0
+            },
+            "inputSummary": "task 7.8 strict real acceptance on Windows x64 with NVIDIA GeForce RTX 3070 Laptop GPU (8192 MiB, driver 621.40); user authorized reopening and explicitly approved building isolated scratch dependencies without touching active user environments or system installation. After the default/pinned/self-provided CPU-only wheels and a first custom OpenCV 4.12.0 probe (which honestly reported no cv2.dnn.ENGINE_* names and was rejected as dnn_device_unavailable without fallback, not accepted), the accepted build is official OpenCV source 5.1.0 with matching contrib cudev, compiled only under ignored temp/strict-accept-20261226/opencv. A scratch CUDA 12.9 root was assembled from official NVIDIA nvcc 12.9.41 and PyPI NVIDIA CUDA/cuDNN runtime components; import libraries were generated from their exported symbols. CMake Ninja Release static build: WITH_CUDA=ON, WITH_CUDNN=ON, OPENCV_DNN_CUDA=ON, CUDA_ARCH_BIN=8.6, BUILD_LIST=core,imgproc,imgcodecs,dnn,python3,cudev, tests/examples/FP16 PTX off, bundled protobuf, MSVC 14.44, Python 3.13.13 + NumPy 2.4.6. Freshly built cv2.cp313-win_amd64.pyd (69,830,656 bytes) and required runtime DLLs live only in scratch venv temp/strict-accept-20261226/opencv/installs/cuda5-venv; nothing was added to plugin assets, system, default base venv, managed runtimes or the active profile. Actual cv2.__version__=5.1.0, cv2.cuda.getCudaEnabledDeviceCount()=1, engine enum ENGINE_AUTO=0/ENGINE_OPENCV=1/ENGINE_ORT=2, DNN_BACKEND_OPENCV(3) targets [0], DNN_BACKEND_CUDA(5) targets [6,7], build info NVIDIA CUDA YES (12.9, CUFFT CUBLAS), cuDNN YES 9.29.0, ONNX Runtime NO. Real product request via createVisionDispatch -> createVisionManager -> scratch production worker with isolated home/sharedRoot: backend=opencv, device=gpu, venv above, runtime empty, executionProfile={schemaVersion:1,kind:opencv,engine:opencv,backend:cuda,target:cuda}; worker versions cv2 5.1.0, NumPy 2.4.6, onnxruntime null/onnxruntimeInstalled=false. Output execution={backend:opencv,engine:opencv.dnn,target:cuda,device:cuda,provider:null,dtype:float32}, providers/availableProviders=[], warnings=[], raw output 1000 float32 elements/4000 bytes, top-5 predictions bounded and finite. Independent direct cv2 script and production product both read the shared real mobilenet-v2 model sha256=c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5 and grace_hopper.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44 with resize224x224 INTER_LINEAR RGB, float32/255, mean/std, NCHW preprocessing. Same cv2 build independent CUDA forward first ~464.783 ms including initialization, second warmed ~5.557 ms; independent CPU forward ~17.065 ms are timing observations only, not a benchmark. Raw float32 tensors cv2-independent-cuda.npy and cv2-independent-cpu.npy, cv2-independent-forward.json, product-vs-independent.json and 7.7/7.8 evidence remain in ignored temp only.",
+            "resultSummary": "Final product ok=true op=vision_infer task=classification: top-5 classes 834 suit, 457 bow tie, 652 military uniform, 667 mortarboard, 451 bolo tie with probabilities 0.2207023676067421, 0.20663723812178203, 0.1598492028608579, 0.07487788464783446, 0.03647332603904616; execution backend=opencv engine=opencv.dnn target=cuda device=cuda provider=null dtype=float32; receipt revision1, elapsedMs568 in final run (first cold run elapsedMs9218), rawOutput output float32 1000 elements/4000 bytes, manager after dispose stopped/alive=false/inFlight0, restarts0, no warnings/dispose/harness error. Independent direct CUDA raw logits -> same NumPy float64 softmax gives exactly these five probabilities (maxAbs delta 0.0 <= 1e-6). CPU-vs-CUDA control on identical input and same cv2 build: all 1000 raw outputs differ, raw logit maxAbs=0.013308525085449219, rms=0.0036454033952369328; CPU softmax probabilities disagree with product by maxAbs=0.0009868790158406582, so the product followed the CUDA output, not CPU fallback. Non-invasive nvidia-smi sampling during the final real product run observed GPU memory rise from baseline 600 MiB to peak 810 MiB (+210 MiB), with 1-2% GPU utilization samples during model load/forward and falling to 666 MiB after the run; this is corroboration, not a performance claim. Worker had no onnxruntime installed/imported and custom build reports ONNX Runtime NO, cuDNN/CUDA were actually used by explicit ENGINE_OPENCV+DNN_BACKEND_CUDA+DNN_TARGET_CUDA. Scope is only Windows x64 RTX 3070 Laptop, this scratch-built cv2 5.1.0 CUDA12.9/cuDNN9.29, CUDA FP32 DNN target 6, mobilenet-v2/classification.topk@1; no claim for CUDA_FP16 target7, other models/hardware/platforms, managed installation, shipped OpenCV/CUDA binaries, or the rejected older4.12 build. Source pins and scratch artifacts are acceptance evidence only, not a new supported or distributed runtime."
+          }
+        }
+      ]
+    },
+    {
+      "id": "youtu-reid",
+      "version": "2021nov",
+      "task": "embedding",
+      "adapter": {
+        "id": "embedding.pooled_vector",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/opencv/opencv_zoo/blob/main/models/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
+      "license": "Apache-2.0",
+      "sha256": "0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "numpy L2 reference",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxAbs": 0.00001
+            },
+            "actualDeviation": {
+              "maxAbs": 7.450580596923828e-9
+            },
+            "inputSummary": "opencv_zoo person_reid_youtu_2021nov.onnx 106878407 B sha256=0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d (downloaded via media.githubusercontent.com LFS); image=opencv_extra grace_hopper_227.png sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44; manifest preprocess resize 128x256 stretch, RGB, mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225], NCHW float32; output name=output layout=NCHW shape=(1,768,1,1) role=embedding; real CPU command infer.run with build_inference(backend=opencv,device=cpu) under pinned opencv-python-headless==5.0.0.93; normalizeL2 false inline and options normalizeL2 true normalized runs; artifact mode metadata/path/sha256/budget covered by test_vision_adapter_embedding.py with 4097 and 16,777,216-element vectors; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=embedding, model={\"id\":\"youtu-reid\",\"version\":\"2021nov\",\"format\":\"onnx\",\"adapter\":{\"id\":\"embedding.pooled_vector\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":768,\"bytes\":3072,\"outputs\":{\"output\":{\"dtype\":\"float32\",\"elements\":768,\"bytes\":3072}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "768-dimensional inline vector matches independent OpenCV DNN raw forward reference exactly (raw maxAbs=0.0, sha256=3bcc0b31a0a99246f6a3803553a6f95ab5316065794e18c458db031db44ebbf0); L2-normalized vector norm=1.0 and matches independent NumPy L2 reference maxAbs=7.45e-9 (sha256=23ad9baa183c983b5e6e81b03ee22f9c30723efafc2bf979138cd255802ad894); mode=inline, truncated=false, no partial vector; 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.dimension=768, normalized=false, mode=inline, truncated=false, values length=768 (bounded small vector, no raw tensors)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "yolov8n",
+      "version": "8.4.0",
+      "task": "object_detection",
+      "adapter": {
+        "id": "detect.yolo_anchor_free",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.onnx",
+      "license": "AGPL-3.0",
+      "sha256": "b2bc52f40e8e1c532427d5bde3575a5d5b571b739fab2c6df443733ed1589cbd",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "independent numpy decode/NMS reference",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxConfidenceAbs": 0.000001,
+              "maxBoxPx": 0.05
+            },
+            "actualDeviation": {
+              "maxConfidenceAbs": 0,
+              "maxBoxPx": 0.01
+            },
+            "inputSummary": "official Ultralytics assets release v8.4.0 yolov8n.onnx 12851049 B sha256=b2bc52f40e8e1c532427d5bde3575a5d5b571b739fab2c6df443733ed1589cbd; image=opencv_extra dog416.png sha256=61db162464c0770138c5136af0e999ce3b6556244cec257945427396480d9caf; labels=Ultralytics coco.yaml 80 COCO names sha256=4d4aaea7bee6be2f675d9b53a9195ca36dfe6429f7479f29155da522a6c85930; manifest preprocess resize 640x640 letterbox padValue=114, RGB, mean=[0,0,0], std=[1,1,1], scale default 1/255, NCHW float32; output name=output0 layout=3D shape=(1,84,8400) role=detections, params.transpose=true; real CPU command infer.run with build_inference(backend=opencv,device=cpu) under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=object_detection, model={\"id\":\"yolov8n\",\"version\":\"8.4.0\",\"format\":\"onnx\",\"adapter\":{\"id\":\"detect.yolo_anchor_free\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":705600,\"bytes\":2822400,\"outputs\":{\"output0\":{\"dtype\":\"float32\",\"elements\":705600,\"bytes\":2822400}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "count=4 counters={raw_candidates:8400,above_conf:30,after_nms:4}; top detections: class 16 dog confidence 0.829 xyxy [71.24,160.58,167.67,390.46], class 1 bicycle 0.8064 [67.05,98.28,307.3,303.79], class 7 truck 0.5765 [252.82,54.2,374.65,123.75], class 2 car 0.4513 [253.08,53.96,374.28,123.72]; labels/classes/order match independent NumPy decode/NMS reference exactly (maxConfidenceAbs=0.0, maxBoxPx=0.01 rounding); 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.count=4, counters={raw_candidates:8400,above_conf:30,after_nms:4}, top dog class=16 confidence=0.829 xyxy=[71.24,160.58,167.67,390.46]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "yolo26n",
+      "version": "8.4.0",
+      "task": "object_detection",
+      "adapter": {
+        "id": "detect.yolo_end2end",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.onnx",
+      "license": "AGPL-3.0",
+      "sha256": "2e947b787d9e787b93a16772a5f55b1d4d8c4d86f53146149c5d6a642442d6f7",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "independent numpy decode/filter/sort reference",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxConfidenceAbs": 0.000001,
+              "maxBoxPx": 0.05
+            },
+            "actualDeviation": {
+              "maxConfidenceAbs": 0,
+              "maxBoxPx": 0.01
+            },
+            "inputSummary": "official Ultralytics assets release v8.4.0 yolo26n.onnx 9941957 B sha256=2e947b787d9e787b93a16772a5f55b1d4d8c4d86f53146149c5d6a642442d6f7; image=opencv_extra dog416.png sha256=61db162464c0770138c5136af0e999ce3b6556244cec257945427396480d9caf; labels=Ultralytics coco.yaml 80 COCO names sha256=4d4aaea7bee6be2f675d9b53a9195ca36dfe6429f7479f29155da522a6c85930; manifest preprocess resize 640x640 letterbox padValue=114, RGB, mean=[0,0,0], std=[1,1,1], scale default 1/255, NCHW float32; output name=output0 layout=3D shape=(1,300,6) role=detections, params={}; real CPU command infer.run with build_inference(backend=opencv,device=cpu) under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=object_detection, model={\"id\":\"yolo26n\",\"version\":\"8.4.0\",\"format\":\"onnx\",\"adapter\":{\"id\":\"detect.yolo_end2end\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":1800,\"bytes\":7200,\"outputs\":{\"output0\":{\"dtype\":\"float32\",\"elements\":1800,\"bytes\":7200}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "nmsApplied=false; count=3 counters={raw_candidates:300,above_conf:3,after_nms:3}; detections: class 16 dog confidence 0.939 xyxy [70.56,161.77,168.91,389.88], class 1 bicycle 0.9309 [65.51,96.02,307.45,301.46], class 7 truck 0.7964 [251.8,54.53,376.08,124.36]; labels/classes/order match independent NumPy reference exactly (maxConfidenceAbs=0.0, maxBoxPx=0.01 rounding); 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.count=3, nmsApplied=false, counters={raw_candidates:300,above_conf:3,after_nms:3}, top dog class=16 confidence=0.939 xyxy=[70.56,161.77,168.91,389.88]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ssd-resnet34",
+      "version": "10",
+      "task": "object_detection",
+      "adapter": {
+        "id": "detect.boxes_postprocessed",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/onnx/models/blob/main/validated/vision/object_detection_segmentation/ssd/model/ssd-10.onnx",
+      "license": "Apache-2.0",
+      "sha256": "80013dd940efc1462c616143b461ef35885bcc1706e0670b66623293b4b52c59",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "independent numpy preprocess/decode/filter/sort reference",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxConfidenceAbs": 0.000001,
+              "maxBoxPx": 0.05
+            },
+            "actualDeviation": {
+              "maxConfidenceAbs": 0,
+              "maxBoxPx": 0
+            },
+            "inputSummary": "official ONNX Model Zoo validated ssd-10.onnx 80363696 B sha256=80013dd940efc1462c616143b461ef35885bcc1706e0670b66623293b4b52c59 (Apache-2.0); image=opencv_extra dog416.png sha256=61db162464c0770138c5136af0e999ce3b6556244cec257945427396480d9caf; labels=80 COCO names sha256=4d4aaea7bee6be2f675d9b53a9195ca36dfe6429f7479f29155da522a6c85930; manifest preprocess resize 1200x1200 stretch, RGB, scale 1/255, mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225], NCHW float32; outputs bboxes float32 (1,200,4) role boxes, scores float32 (1,200) role scores, labels int64 (1,200) role classes; params nmsPreApplied=true, boxFormat=yxyx_normalized, classOffset=1; real CPU command infer.run with options {conf:0.5,maxDetections:10} under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=object_detection, model={\"id\":\"ssd-resnet34\",\"version\":\"10\",\"format\":\"onnx\",\"adapter\":{\"id\":\"detect.boxes_postprocessed\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":1200,\"bytes\":5600,\"outputs\":{\"bboxes\":{\"dtype\":\"float32\",\"elements\":800,\"bytes\":3200},\"scores\":{\"dtype\":\"float32\",\"elements\":200,\"bytes\":800},\"labels\":{\"dtype\":\"int64\",\"elements\":200,\"bytes\":1600}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "nmsApplied=false nmsSource=model; count=2 counters={raw_candidates:200,above_conf:2,after_nms:2}; detections: class 1 bicycle confidence 0.7444 xyxy [110.91,78.6,335.1,338.37], class 74 clock 0.5743 [161.74,190.97,303.38,303.56]; labels/classes/order and coordinates match independent NumPy reference exactly (maxConfidenceAbs=0.0, maxBoxPx=0.0); 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.count=2, nmsApplied=false, nmsSource=model, counters={raw_candidates:200,above_conf:2,after_nms:2}, top bicycle class=1 confidence=0.7444 xyxy=[110.91,78.6,335.1,338.37]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fcn-resnet50",
+      "version": "12-int8",
+      "task": "semantic_segmentation",
+      "adapter": {
+        "id": "semantic_segmentation.argmax",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/onnx/models/blob/main/validated/vision/object_detection_segmentation/fcn/model/fcn-resnet50-12-int8.onnx",
+      "license": "MIT",
+      "sha256": "67fcba8ebd435c2fb6b297d2e7c084f3c3b9ae6bc7ae41453b748ae4ed8c0331",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "independent numpy/OpenCV bilinear-upsample argmax reference",
+            "version": "2.4.6",
+            "tolerance": {
+              "maxMaskMismatchPixels": 1
+            },
+            "actualDeviation": {
+              "maxMaskMismatchPixels": 0
+            },
+            "inputSummary": "official ONNX Model Zoo validated fcn-resnet50-12-int8.onnx 35545058 B sha256=67fcba8ebd435c2fb6b297d2e7c084f3c3b9ae6bc7ae41453b748ae4ed8c0331 (MIT); image=opencv_extra dog416.png sha256=61db162464c0770138c5136af0e999ce3b6556244cec257945427396480d9caf; labels=21 VOC classes sha256=3cb45be7d4bb1a7095565e27949b0168863edd776fea5b68ec31a4a562d78cba; manifest preprocess resize 500x500 stretch, RGB, scale 1/255, mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225], NCHW float32; outputs out float32 (1,21,500,500) role logits and aux float32 (1,21,500,500) role aux; params backgroundClass=0; labels asset voc_classes.txt (generated deterministic palette, no palette asset); real CPU command infer.run under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=semantic_segmentation, model={\"id\":\"fcn-resnet50\",\"version\":\"12-int8\",\"format\":\"onnx\",\"adapter\":{\"id\":\"semantic_segmentation.argmax\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":10500000,\"bytes\":42000000,\"outputs\":{\"out\":{\"dtype\":\"float32\",\"elements\":5250000,\"bytes\":21000000},\"aux\":{\"dtype\":\"float32\",\"elements\":5250000,\"bytes\":21000000}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "width=416 height=416 channels=21 backgroundClass=0 maskEncoding=u8-class-index truncated=false; mask artifact bytes=173056 sha256=00e8c16a25b5eec6d19a654b186a876f1158c38631bb339f3bc2f7288edf4e01 shape=(416,416) dtype=uint8; present classes: class 0 __background__ area 138541 bbox [0,0,416,416], class 2 bicycle area 20110 bbox [67,100,304,301], class 7 car area 414 bbox [337,90,362,116], class 12 dog area 13865 bbox [71,164,167,386], class 20 tvmonitor area 126 bbox [0,94,12,114]; mask mismatch vs independent reference 0 pixels; no inline mask array in result; 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.width=416, height=416, channels=21, backgroundClass=0, maskEncoding=u8-class-index, truncated=false, present classes=5, mask sha256=00e8c16a25b5eec6d19a654b186a876f1158c38631bb339f3bc2f7288edf4e01"
+          }
+        }
+      ]
+    },
+    {
+      "id": "yunet",
+      "version": "2023mar",
+      "task": "face_detection",
+      "adapter": {
+        "id": "face.yunet_landmarks",
+        "version": 1
+      },
+      "format": "onnx",
+      "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+      "license": "Apache-2.0",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "status": "verified",
+      "verifications": [
+        {
+          "environment": {
+            "os": "Windows",
+            "arch": "AMD64",
+            "backend": "opencv",
+            "engine": "opencv.dnn",
+            "target": "cpu",
+            "device": "cpu",
+            "provider": null,
+            "dtype": "float32",
+            "opencv": "5.0.0.93",
+            "onnxruntime": null
+          },
+          "reference": {
+            "runtime": "OpenCV 5.0.0 FaceDetectorYN built-in reference",
+            "version": "5.0.0.93",
+            "tolerance": {
+              "maxConfidenceAbs": 0.000001,
+              "maxBoxPx": 0.05,
+              "maxLandmarkPx": 0.05
+            },
+            "actualDeviation": {
+              "maxConfidenceAbs": 0,
+              "maxBoxPx": 0.0041885376,
+              "maxLandmarkPx": 0.0035748291
+            },
+            "inputSummary": "official OpenCV Zoo face_detection_yunet_2023mar.onnx 232589 B sha256=8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 (Apache-2.0); image=grace_hopper.png 227x227 sha256=f9f5173e165918db972a36b61f73d9548f43a9859ebbcc4b5603c887f5bb6e44; manifest preprocess fixed YuNet BGR 0..255 NCHW float32 with right/bottom zero pad to multiple of 32 (227x227 -> 256x256), no resize; input shape dynamic [1,3,32..4096,32..4096]; outputs 12 head roles cls/obj/bbox/kps for strides 8/16/32; params {}; request options {conf:0.6,nms:0.3,topK:5000}; real CPU command infer.run under pinned opencv-python-headless==5.0.0.93; task 7.2 host product entry verified: temp isolated home/sharedRoot + temp baseline venv (Python 3.11.1, opencv-python-headless==5.0.0.93 cv2=5.0.0, numpy==2.4.6); invoked host product vision_infer via Gateway host-local dispatch (createVisionDispatch -> real vision manager -> pinned worker), config features.dnn=true/backend=opencv/device=cpu; unified success envelope ok=true, op=vision_infer, task=face_detection, model={\"id\":\"yunet\",\"version\":\"2023mar\",\"format\":\"onnx\",\"adapter\":{\"id\":\"face.yunet_landmarks\",\"version\":1}}, execution={\"backend\":\"opencv\",\"engine\":\"opencv.dnn\",\"target\":\"cpu\",\"device\":\"cpu\",\"provider\":null,\"dtype\":\"float32\"}, verification.level=unverified, warnings=[], receipt.revision=1, rawOutput={\"elements\":21504,\"bytes\":86016,\"outputs\":{\"cls_8\":{\"dtype\":\"float32\",\"elements\":1024,\"bytes\":4096},\"cls_16\":{\"dtype\":\"float32\",\"elements\":256,\"bytes\":1024},\"cls_32\":{\"dtype\":\"float32\",\"elements\":64,\"bytes\":256},\"obj_8\":{\"dtype\":\"float32\",\"elements\":1024,\"bytes\":4096},\"obj_16\":{\"dtype\":\"float32\",\"elements\":256,\"bytes\":1024},\"obj_32\":{\"dtype\":\"float32\",\"elements\":64,\"bytes\":256},\"bbox_8\":{\"dtype\":\"float32\",\"elements\":4096,\"bytes\":16384},\"bbox_16\":{\"dtype\":\"float32\",\"elements\":1024,\"bytes\":4096},\"bbox_32\":{\"dtype\":\"float32\",\"elements\":256,\"bytes\":1024},\"kps_8\":{\"dtype\":\"float32\",\"elements\":10240,\"bytes\":40960},\"kps_16\":{\"dtype\":\"float32\",\"elements\":2560,\"bytes\":10240},\"kps_32\":{\"dtype\":\"float32\",\"elements\":640,\"bytes\":2560}}}, limits={\"rawElements\":16777216,\"rawBytes\":67108864}",
+            "resultSummary": "count=1 counters={raw_candidates:1344,above_conf:9,after_nms:1}; detection box [79.01,40.17,78.17,90.56] confidence 0.9338 landmarks [[100.15,70.59],[135.07,70.07],[118.37,89.26],[104.17,104.35],[134.73,103.27]]; coordinateSystem=original image pixel coordinates, origin top-left, x right, y down; box=[x,y,width,height]; landmarkOrder=[right_eye,left_eye,nose_tip,right_mouth_corner,left_mouth_corner]; matches OpenCV FaceDetectorYN reference with maxConfidenceAbs=0.0, maxBoxPx=0.0042, maxLandmarkPx=0.0036 (rounding only); no face recognition/alignment claimed; 7.2 host product envelope result verified (bounded JSON, no raw tensors): result.count=1, counters={raw_candidates:1344,above_conf:9,after_nms:1}, box=[79.01,40.17,78.17,90.56] confidence=0.9338"
+          }
+        }
+      ]
+    }
+  ]
+}

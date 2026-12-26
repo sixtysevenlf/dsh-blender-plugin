@@ -8,6 +8,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 WORKER = Path(__file__).resolve().parents[3] / "runtime" / "vision" / "worker"
 if str(WORKER) not in sys.path:
     sys.path.insert(0, str(WORKER))
@@ -273,3 +275,78 @@ def test_malformed_second_frame_exits_with_protocol_error(monkeypatch):
     lines = [json.loads(line) for line in stdout.getvalue().decode("utf-8").splitlines() if line.strip()]
     assert lines[0]["ok"] is True
     assert lines[-1]["error"]["code"] == "vision_protocol_error"
+
+
+def test_probe_main_emits_model_runtime_checks_without_side_effects(tmp_path, monkeypatch):
+    import probe as probe_module
+
+    # Probe behavior is specified for Python 3.11-3.13; keep the test stable
+    # when CI runs the suite on a newer host interpreter.
+    monkeypatch.setattr(sys, "version_info", (3, 11, 0))
+    monkeypatch.setattr(sys, "version", "3.11.0 (supported)")
+    home = tmp_path / "home"
+    shared = tmp_path / "shared"
+    vision = home / "vision"
+    vision.mkdir(parents=True)
+    runtime_json = vision / "runtime.json"
+    runtime_json.write_text('{"version":1,"revision":4}', encoding="utf-8")
+    models = shared / "vision" / "models"
+    models.mkdir(parents=True)
+    before = runtime_json.read_bytes()
+    payload = {
+        "candidate": {
+            "features": {"dnn": True},
+            "vision": {"python": "", "venv": "", "model": "m1"},
+            "dnn": {"backend": "opencv", "device": "cpu", "runtime": "", "executionProfile": None},
+        },
+        "home": str(home),
+        "modelsDir": str(models),
+        "sharedRoot": str(shared),
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    assert probe_module.main() == 0
+    body = json.loads(out.getvalue())
+    assert body["ok"] is True
+    ids = [item["id"] for item in body["checks"]]
+    assert "runtime_profile" in ids
+    assert "runtime_resolution" in ids
+    assert "model_manifest" in ids
+    assert runtime_json.read_bytes() == before
+    assert not (vision / "runtime-state.json").exists()
+    assert sorted(p.name for p in models.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [[{"id": 2, "op": "shutdown", "args": {}}], []],
+    ids=["graceful_shutdown", "stdin_eof"],
+)
+def test_worker_closes_owned_cached_models_on_shutdown_and_eof(monkeypatch, tmp_path, tail):
+    install_fake_cv2(monkeypatch)
+    from inference.cache import ModelCache
+
+    closed = []
+    original = worker_main.build_context
+
+    def seeded(args, env):
+        ctx = original(args, env)
+        cache = ctx["cache"]
+        assert isinstance(cache, ModelCache)
+        loaded = object()
+        lease = cache.acquire(
+            "plugin-session", lambda: loaded, close_fn=lambda item: closed.append(item)
+        )
+        lease.release()
+        return ctx
+
+    monkeypatch.setattr(worker_main, "build_context", seeded)
+    code, responses = run([hello(modelsDir=str(tmp_path)), *tail])
+    assert code == 0
+    assert responses[0]["ok"] is True
+    assert len(closed) == 1
+    if tail:
+        assert responses[1]["result"] == {"shuttingDown": True}
+        assert isinstance(tail[0]["id"], int)
+        assert responses[1]["id"] == tail[0]["id"]

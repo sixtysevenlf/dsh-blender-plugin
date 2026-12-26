@@ -27,30 +27,28 @@ import json
 import os
 import sys
 import time
+from collections.abc import Mapping
 from typing import Iterable, cast
+
+from protocol import VisionError
 
 sys.dont_write_bytecode = True
 
 PY_MIN = (3, 11)
 PY_MAX = (3, 13)
-GPU_PROVIDERS = (
-    "CUDAExecutionProvider",
-    "DmlExecutionProvider",
-    "ROCMExecutionProvider",
-    "MIGraphXExecutionProvider",
-    "OpenVINOExecutionProvider",
-    "TensorrtExecutionProvider",
-    "CoreMLExecutionProvider",
-    "AzureExecutionProvider",
-)
 DOC_URL = (
     "https://github.com/sixtysevenlf/dsh-blender-plugin/blob/main/"
     "docs/vision-custom-backend.md"
 )
 
 
-def check(checks, cid, label, status, detail, fix=""):
-    checks.append({"id": cid, "label": label, "status": status, "detail": detail, "fix": fix})
+def check(checks, cid, label, status, detail, fix="", code=None, details=None):
+    item = {"id": cid, "label": label, "status": status, "detail": detail, "fix": fix}
+    if code is not None:
+        item["code"] = code
+    if details is not None:
+        item["details"] = details
+    checks.append(item)
 
 
 def summarize(checks):
@@ -254,7 +252,317 @@ def validate_models_yml(cv2, models_dir, model_id, checks, dnn_enabled=True):
     return None
 
 
-def probe(candidate, home, models_dir, worker_dir):
+def _candidate_blocks(candidate):
+    features = candidate.get("features") if isinstance(candidate, dict) else {}
+    vision = candidate.get("vision") if isinstance(candidate, dict) else {}
+    dnn = candidate.get("dnn") if isinstance(candidate, dict) else {}
+    return (
+        features if isinstance(features, dict) else {},
+        vision if isinstance(vision, dict) else {},
+        dnn if isinstance(dnn, dict) else {},
+    )
+
+
+def _validate_profile(candidate, checks):
+    _features, vision, dnn = _candidate_blocks(candidate)
+    backend = str(dnn.get("backend") or "opencv")
+    venv = str(vision.get("venv") or dnn.get("venv") or "")
+    profile = dnn.get("executionProfile") if "executionProfile" in dnn else vision.get("executionProfile")
+    try:
+        from runtime_resolution import validate_execution_profile_structure  # noqa: PLC0415
+
+        normalized, kind = validate_execution_profile_structure(
+            profile,
+            backend=backend,
+            venv=venv,
+        )
+    except VisionError as exc:
+        details = dict(exc.details or {})
+        check(
+            checks,
+            "runtime_profile",
+            "executionProfile",
+            "fail",
+            str(exc),
+            exc.fix or DOC_URL,
+            code=exc.code,
+            details=details,
+        )
+        return None, None
+    except BaseException as exc:  # noqa: BLE001 - diagnostic must stay structured
+        check(
+            checks,
+            "runtime_profile",
+            "executionProfile",
+            "fail",
+            "executionProfile 校验失败: " + exc.__class__.__name__ + ": " + str(exc)[:160],
+            DOC_URL,
+        )
+        return None, None
+    if kind is None:
+        check(
+            checks,
+            "runtime_profile",
+            "executionProfile",
+            "pass",
+            "未配置 executionProfile（默认/按 backend/device 选择）",
+            "",
+            details={"configured": False, "kind": None, "optionKeys": []},
+        )
+        return None, None
+    details: dict = {"configured": True, "kind": kind, "optionKeys": []}
+    if isinstance(profile, Mapping):
+        raw_options = profile.get("options")
+        if isinstance(raw_options, Mapping):
+            details["optionKeys"] = sorted(str(key) for key in raw_options)
+        if kind == "ort-builtin":
+            details["provider"] = profile.get("provider")
+        elif kind == "ort-plugin":
+            details["epName"] = profile.get("epName")
+            details["registrationName"] = profile.get("registrationName")
+    check(
+        checks,
+        "runtime_profile",
+        "executionProfile",
+        "pass",
+        "executionProfile 字段有效（仅结构校验，不注册 plugin、不创建 session、不加载模型）",
+        "",
+        details=details,
+    )
+    return kind, normalized
+
+
+def _probe_runtime(candidate, home, models_dir, shared_root, checks):
+    _features, vision, dnn = _candidate_blocks(candidate)
+    backend = str(dnn.get("backend") or "opencv")
+    device = str(dnn.get("device") or "cpu")
+    venv = str(vision.get("venv") or dnn.get("venv") or "")
+    runtime = dnn.get("runtime") if "runtime" in dnn else vision.get("runtime", "")
+    profile = dnn.get("executionProfile") if "executionProfile" in dnn else vision.get("executionProfile")
+    config = {
+        "backend": backend,
+        "device": device,
+        "venv": venv,
+        "runtime": runtime if isinstance(runtime, str) else "",
+        "executionProfile": profile,
+        "sharedRoot": shared_root,
+        "models_dir": models_dir,
+    }
+    try:
+        from runtime_resolution import resolve_runtime, runtime_projection  # noqa: PLC0415
+
+        resolution = resolve_runtime(config, shared_root=shared_root)
+        projection = runtime_projection(resolution)
+    except VisionError as exc:
+        details = dict(exc.details or {})
+        check(
+            checks,
+            "runtime_resolution",
+            "runtime resolution",
+            "fail",
+            str(exc),
+            exc.fix or DOC_URL,
+            code=exc.code,
+            details=details,
+        )
+        return
+    details = {
+        "source": projection.get("source"),
+        "backend": projection.get("backend"),
+        "engine": projection.get("engine"),
+        "target": projection.get("target"),
+        "device": projection.get("device"),
+        "provider": projection.get("provider"),
+        "requestedProviders": projection.get("requestedProviders", []),
+        "availableProviders": projection.get("availableProviders", []),
+        "evidenceStage": projection.get("evidenceStage"),
+        "verified": False,
+        "ready": projection.get("ready"),
+        "managedTarget": projection.get("managedTarget"),
+        "profileKind": projection.get("profileKind"),
+        "managed": projection.get("managed"),
+    }
+    device_used = (projection.get("device") or {}).get("used")
+    check(
+        checks,
+        "runtime_resolution",
+        "runtime resolution",
+        "pass",
+        "执行来源="
+        + str(details["source"])
+        + "，backend="
+        + str(backend)
+        + "，target="
+        + str(details["target"])
+        + "，deviceUsed="
+        + str(device_used)
+        + "；未执行模型，provider/verified 不虚报。",
+        "",
+        details=details,
+    )
+
+
+def _probe_models(candidate, models_dir, dnn_enabled, cv2, checks):
+    _features, vision, _dnn = _candidate_blocks(candidate)
+    formats_available = None
+    if cv2 is not None:
+        try:
+            from inference.format_loaders import available_loaders  # noqa: PLC0415
+
+            formats_available = list(available_loaders(cv2))
+        except BaseException:  # noqa: BLE001
+            formats_available = None
+    legacy_models = []
+    if os.path.isdir(models_dir) and os.path.isfile(os.path.join(models_dir, "models.yml")):
+        legacy_models = yaml_top_level_keys(os.path.join(models_dir, "models.yml"))
+    details = {
+        "discovered": 0,
+        "valid": [],
+        "issues": [],
+        "availableFormats": formats_available,
+        "legacyModels": legacy_models,
+    }
+    if not os.path.isdir(models_dir):
+        check(
+            checks,
+            "model_manifest",
+            "model manifest",
+            "warn",
+            "models 目录不存在，无法扫描 model.json manifest",
+            "启用 DNN 并放入模型 manifest，或参考 " + DOC_URL,
+            details=details,
+        )
+        return
+    try:
+        from inference.format_loaders import loader_for  # noqa: PLC0415
+        from model_adapters.registry import default_registry  # noqa: PLC0415
+        from model_manifest import discover_manifest_candidates, load_catalog_manifests  # noqa: PLC0415
+
+        candidates = discover_manifest_candidates(models_dir)
+        details["discovered"] = len(candidates)
+        catalog = None
+        try:
+            catalog = load_catalog_manifests(models_dir)
+        except VisionError as exc:
+            raw = dict(exc.details or {})
+            details["issues"].append(
+                {
+                    "manifest": raw.get("manifest") or models_dir,
+                    "model": raw.get("model") or vision.get("model"),
+                    "code": exc.code,
+                    "message": exc.message,
+                    "field": raw.get("field") or raw.get("field_name") or "manifest",
+                    "details": raw,
+                }
+            )
+        if catalog is not None:
+            for key, issue in sorted(catalog.issues.items()):
+                raw = dict(issue.details or {})
+                details["issues"].append(
+                    {
+                        "manifest": raw.get("manifest") or key,
+                        "model": issue.model_id or raw.get("model"),
+                        "code": issue.code,
+                        "message": issue.message,
+                        "field": raw.get("field") or raw.get("field_name") or "manifest",
+                        "details": raw,
+                    }
+                )
+            registry = default_registry()
+            for model_id in sorted(catalog.manifests):
+                descriptor = catalog.manifests[model_id]
+                usable = True
+                try:
+                    registry.resolve_manifest(descriptor)
+                except VisionError as exc:
+                    usable = False
+                    raw = dict(exc.details or {})
+                    details["issues"].append(
+                        {
+                            "manifest": descriptor.manifest_path,
+                            "model": model_id,
+                            "code": exc.code,
+                            "message": exc.message,
+                            "field": "adapter",
+                            "details": raw,
+                        }
+                    )
+                if cv2 is not None:
+                    try:
+                        loader_for(cv2, descriptor.format, model_id)
+                    except VisionError as exc:
+                        usable = False
+                        raw = dict(exc.details or {})
+                        details["issues"].append(
+                            {
+                                "manifest": descriptor.manifest_path,
+                                "model": model_id,
+                                "code": exc.code,
+                                "message": exc.message,
+                                "field": "format",
+                                "details": raw,
+                            }
+                        )
+                if usable:
+                    details["valid"].append(
+                        {
+                            "id": model_id,
+                            "format": descriptor.format,
+                            "task": descriptor.task,
+                            "adapter": {
+                                "id": descriptor.adapter_id,
+                                "version": descriptor.adapter_version,
+                            },
+                        }
+                    )
+        if details["issues"]:
+            status = "fail" if dnn_enabled else "warn"
+            detail = (
+                "发现 "
+                + str(details["discovered"])
+                + " 个 model.json，"
+                + str(len(details["valid"]))
+                + " 个有效，"
+                + str(len(details["issues"]))
+                + " 个问题"
+            )
+            fix = "修正 model.json/引用文件/资产/adapter/格式问题；详见 details.issues"
+        elif details["discovered"]:
+            status = "pass"
+            detail = (
+                "发现 "
+                + str(details["discovered"])
+                + " 个有效 model.json manifest："
+                + ", ".join(item["id"] for item in details["valid"])
+            )
+            fix = ""
+        else:
+            status = "warn"
+            detail = "未发现 model.json manifest；legacy models.yml 单独校验"
+            fix = "如需通用模型，添加 model.json manifest；见 " + DOC_URL
+    except VisionError as exc:
+        raw = dict(exc.details or {})
+        details["issues"].append(
+            {
+                "manifest": raw.get("manifest") or models_dir,
+                "model": raw.get("model"),
+                "code": exc.code,
+                "message": exc.message,
+                "field": raw.get("field") or raw.get("field_name") or "manifest",
+                "details": raw,
+            }
+        )
+        status = "fail" if dnn_enabled else "warn"
+        detail = "model manifest 诊断失败：" + str(exc)
+        fix = exc.fix or DOC_URL
+    except BaseException as exc:  # noqa: BLE001
+        status = "fail" if dnn_enabled else "warn"
+        detail = "model manifest 诊断异常: " + exc.__class__.__name__ + ": " + str(exc)[:160]
+        fix = "检查 model.json 与引用文件；这是只读诊断，不加载模型"
+    check(checks, "model_manifest", "model manifest", status, detail, fix, details=details)
+
+
+def probe(candidate, home, models_dir, worker_dir, shared_root=None):
     checks = []
     started = time.time()
     features = candidate.get("features") if isinstance(candidate, dict) else {}
@@ -298,6 +606,12 @@ def probe(candidate, home, models_dir, worker_dir):
 
     backend = str(dnn.get("backend") or "opencv")
     device = str(dnn.get("device") or "cpu")
+    resolved_shared = shared_root
+    if not resolved_shared:
+        parent = os.path.dirname(os.path.abspath(models_dir))
+        resolved_shared = os.path.dirname(parent) if os.path.basename(parent) == "vision" else home
+    profile_kind, normalized_profile = _validate_profile(candidate, checks)
+    _probe_runtime(candidate, home, models_dir, resolved_shared, checks)
     if backend == "onnxruntime":
         ort_version, ort_error = import_version("onnxruntime")
         if ort_version is None:
@@ -311,45 +625,131 @@ def probe(candidate, home, models_dir, worker_dir):
             )
         else:
             check(checks, "import_onnxruntime", "import onnxruntime", "pass", ort_version)
+            discovery = None
             try:
                 import onnxruntime as ort  # type: ignore[no-redef]
 
-                providers = [str(p) for p in ort.get_available_providers()]
+                from inference.providers import discover_providers
+
+                discovery = discover_providers(ort)
             except BaseException as exc:
-                providers = []
-                check(checks, "ort_providers", "ONNX Runtime providers", "fail", str(exc), "重装 onnxruntime / 检查 CUDA/cuDNN 版本")
-            gpu_providers = [p for p in providers if p in GPU_PROVIDERS]
-            if device == "cpu":
-                ok = "CPUExecutionProvider" in providers
                 check(
                     checks,
                     "ort_providers",
-                    "providers × device",
-                    "pass" if ok else "fail",
-                    "可用 providers: " + (", ".join(providers) or "(none)"),
-                    "" if ok else "该 onnxruntime 构建缺少 CPUExecutionProvider",
+                    "ONNX Runtime providers",
+                    "fail",
+                    str(exc),
+                    "重装 onnxruntime / 检查 CUDA/cuDNN 版本",
                 )
-            elif device == "gpu":
-                check(
-                    checks,
-                    "ort_providers",
-                    "providers × device",
-                    "pass" if gpu_providers else "fail",
-                    "GPU providers: " + (", ".join(gpu_providers) or "(none)") + "；全部: " + ", ".join(providers),
-                    "" if gpu_providers else "device=gpu 但没有 GPU provider；改装 onnxruntime-gpu/directml，或改成 auto/cpu",
-                )
-            else:  # auto
-                if gpu_providers:
-                    check(checks, "ort_providers", "providers × device", "pass", "auto 将使用 " + ", ".join(gpu_providers))
-                else:
+            if discovery is not None:
+                providers = list(discovery.names())
+                accelerators = discovery.accelerator_names()
+                if profile_kind == "ort-plugin":
                     check(
                         checks,
                         "ort_providers",
                         "providers × device",
-                        "warn",
-                        "auto 没有 GPU provider，将回退 CPU：" + ", ".join(providers),
-                        "如需 GPU，安装对应平台的 onnxruntime-gpu/directml；否则保持 auto 或 cpu",
+                        "pass",
+                        "ort-plugin profile 仅做结构与库存在校验；probe 不注册/不实例化 plugin，实际 provider 由 worker session 真实验证。",
+                        "",
+                        details={
+                            "kind": "ort-plugin",
+                            "registrationDeferred": True,
+                            "availableProviders": providers,
+                        },
                     )
+                elif profile_kind == "ort-builtin" and isinstance(normalized_profile, dict):
+                    provider = normalized_profile.get("provider")
+                    requested = str(provider or "")
+                    if requested not in providers:
+                        check(
+                            checks,
+                            "ort_providers",
+                            "providers × device",
+                            "fail",
+                            "显式 ort-builtin provider " + repr(requested) + " 不在实际 provider 列表: " + ", ".join(providers),
+                            "安装对应 onnxruntime 构建，或改成实际列出的 provider",
+                            code="dnn_device_unavailable",
+                            details={
+                                "requestedProvider": requested,
+                                "availableProviders": providers,
+                                "kind": "ort-builtin",
+                            },
+                        )
+                    elif device == "gpu" and requested == "CPUExecutionProvider":
+                        check(
+                            checks,
+                            "ort_providers",
+                            "providers × device",
+                            "fail",
+                            "device=gpu 不能使用显式 CPUExecutionProvider；不会静默接受 CPU",
+                            "选择实际加速 provider，或把 device 改为 cpu",
+                            code="dnn_device_unavailable",
+                            details={
+                                "requestedProvider": requested,
+                                "availableProviders": providers,
+                                "device": device,
+                                "kind": "ort-builtin",
+                            },
+                        )
+                    else:
+                        check(
+                            checks,
+                            "ort_providers",
+                            "providers × device",
+                            "pass",
+                            "显式 ort-builtin provider=" + requested + "（available/advertised，未创建 session，verified=false）",
+                            "",
+                            details={
+                                "requestedProvider": requested,
+                                "availableProviders": providers,
+                                "evidenceStage": "advertised",
+                                "verified": False,
+                                "kind": "ort-builtin",
+                            },
+                        )
+                elif device == "cpu":
+                    ok = "CPUExecutionProvider" in providers
+                    check(
+                        checks,
+                        "ort_providers",
+                        "providers × device",
+                        "pass" if ok else "fail",
+                        "可用 providers: " + (", ".join(providers) or "(none)"),
+                        "" if ok else "该 onnxruntime 构建缺少 CPUExecutionProvider",
+                    )
+                elif device == "gpu":
+                    check(
+                        checks,
+                        "ort_providers",
+                        "providers × device",
+                        "pass" if accelerators else "fail",
+                        "加速 providers: "
+                        + (", ".join(accelerators) or "(none)")
+                        + "；全部: "
+                        + ", ".join(providers),
+                        ""
+                        if accelerators
+                        else "device=gpu 但没有已知加速 provider（未知名称不按 GPU 处理）；改装 onnxruntime-gpu/directml 或显式 profile，或改成 auto/cpu",
+                    )
+                else:  # auto
+                    if accelerators:
+                        check(
+                            checks,
+                            "ort_providers",
+                            "providers × device",
+                            "pass",
+                            "auto 将使用 " + ", ".join(accelerators),
+                        )
+                    else:
+                        check(
+                            checks,
+                            "ort_providers",
+                            "providers × device",
+                            "warn",
+                            "auto 没有已知加速 provider，将回退 CPU：" + ", ".join(providers),
+                            "如需 GPU，安装对应平台的 onnxruntime-gpu/directml；否则保持 auto 或 cpu",
+                        )
     else:
         check(
             checks,
@@ -414,6 +814,7 @@ def probe(candidate, home, models_dir, worker_dir):
             )
         else:
             check(checks, "models_yml", "models.yml", "fail", "缺少 cv2，无法用 cv.FileStorage 解析", "先修复 import cv2")
+    _probe_models(candidate, models_dir, bool(features.get("dnn")), cv2, checks)
     return checks, started
 
 
@@ -428,8 +829,15 @@ def main():
     home = str(payload.get("home") or "")
     models_dir = str(payload.get("modelsDir") or os.path.join(home, "vision", "models"))
     worker_dir = str(payload.get("workerDir") or os.path.dirname(os.path.abspath(__file__)))
+    shared_root = payload.get("sharedRoot") if isinstance(payload, dict) else None
     try:
-        checks, _ = probe(candidate if isinstance(candidate, dict) else {}, home, models_dir, worker_dir)
+        checks, _ = probe(
+            candidate if isinstance(candidate, dict) else {},
+            home,
+            models_dir,
+            worker_dir,
+            str(shared_root) if isinstance(shared_root, str) and shared_root else None,
+        )
     except BaseException as exc:
         # The probe is a one-shot diagnostic: it must always emit parseable JSON,
         # even for an unexpected failure (or features.dnn=false).

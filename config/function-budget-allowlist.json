@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-12-05T10:32:15.414Z",
+  "generatedAt": "2026-12-25T02:23:53.390Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -24,7 +24,7 @@
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/screenshot.py",
       "name": "get_viewport_screenshot",
-      "lines": 104,
+      "lines": 108,
       "classification": "integration-io",
       "reason": "Viewport screenshot adapter: context/area juggling plus image encoding for the host.",
       "owner": "addon",
@@ -499,15 +499,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc/metrics.py",
-      "name": "qc_compare_auto",
-      "lines": 117,
-      "classification": "linear-pipeline",
-      "reason": "QC comparison pipeline: mask/alignment search then metric computation.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "blender/python/dsh_blender_runtime/render/qc_render/selftest.py",
       "name": "_st_batch_parts_color",
       "lines": 102,
@@ -544,24 +535,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
-      "name": "_qv_setup",
-      "lines": 120,
-      "classification": "linear-pipeline",
-      "reason": "QC view setup phase: parts, engine and scene configuration (band edge at 120 lines).",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
-      "name": "_qv_vlist",
-      "lines": 89,
-      "classification": "parsing",
-      "reason": "QC view list normalization: dedupe, canonical order and ortho resolution.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "blender/python/dsh_blender_runtime/render/qc_render/views_render.py",
       "name": "_qv_finish_out",
       "lines": 82,
@@ -594,6 +567,33 @@
       "lines": 85,
       "classification": "linear-pipeline",
       "reason": "QC view render phase: scene and light preparation.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
+      "name": "_qv_setup",
+      "lines": 120,
+      "classification": "linear-pipeline",
+      "reason": "QC view setup phase: parts, engine and scene configuration (band edge at 120 lines).",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/render/qc_render/views.py",
+      "name": "_qv_vlist",
+      "lines": 89,
+      "classification": "parsing",
+      "reason": "QC view list normalization: dedupe, canonical order and ortho resolution.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/render/qc/metrics.py",
+      "name": "qc_compare_auto",
+      "lines": 117,
+      "classification": "linear-pipeline",
+      "reason": "QC comparison pipeline: mask/alignment search then metric computation.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
@@ -796,9 +796,18 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "runtime/config/load.ts",
+      "name": "assembleConfig",
+      "lines": 86,
+      "classification": "parsing",
+      "reason": "Config assembly normalizes layered values and derives resolved defaults/source metadata from validated inputs.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "runtime/core/engine-api/doctor.ts",
       "name": "createDoctorApi",
-      "lines": 101,
+      "lines": 104,
       "classification": "dispatch-table",
       "reason": "Gateway doctor/status API factory: one branch per reported surface (readiness, addon, bpy, virtualGui, sessions, diagnostics).",
       "owner": "runtime",
@@ -807,7 +816,7 @@
     {
       "file": "runtime/core/engine-api/doctor.ts",
       "name": "visionDoctorView",
-      "lines": 83,
+      "lines": 98,
       "classification": "formatting",
       "reason": "Doctor vision view assembles the status/install/model report fields in a fixed order.",
       "owner": "host",
@@ -856,6 +865,15 @@
       "classification": "validation",
       "reason": "Shape-search payload validation: one rule block per optional field and range.",
       "owner": "qa",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/core/sessions/switch.ts",
+      "name": "occupancy",
+      "lines": 102,
+      "classification": "linear-pipeline",
+      "reason": "Occupancy snapshot walks sessions, counts, starting and blocking categories in a fixed evidence order.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
@@ -960,7 +978,7 @@
     {
       "file": "runtime/vision/dispatch.ts",
       "name": "handleStatus",
-      "lines": 94,
+      "lines": 106,
       "classification": "dispatch-table",
       "reason": "vision_status handler projects install/worker/dnn state into one status payload.",
       "owner": "runtime",
@@ -977,11 +995,29 @@
     },
     {
       "file": "runtime/vision/manager.ts",
+      "name": "resolveVisionWorkerLaunch",
+      "lines": 84,
+      "classification": "orchestration",
+      "reason": "Vision worker launch resolution selects interpreter/script/env from runtime.json, managed ready state and custom profile precedence.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/manager.ts",
       "name": "startWorker",
-      "lines": 114,
+      "lines": 116,
       "classification": "orchestration",
       "reason": "Vision worker startup spans spawn, handshake, self-test and failure classification.",
       "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/model-catalog.ts",
+      "name": "scanModelCatalog",
+      "lines": 90,
+      "classification": "parsing",
+      "reason": "Bounded model catalog scan walks manifests/models.yml metadata and enforces path/count/size guards without executing models.",
+      "owner": "host",
       "reviewBy": "2027-06-30"
     },
     {
@@ -1012,12 +1048,75 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "runtime/vision/protocol.ts",
+      "name": "validateInferEnvelope",
+      "lines": 105,
+      "classification": "validation",
+      "reason": "Wire envelope validator checks required result/execution/receipt fields and truthful provider rules as one bounded contract block.",
+      "owner": "qa",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "runtime/vision/runtime-config.ts",
       "name": "parseRuntimeSnapshot",
-      "lines": 86,
+      "lines": 99,
       "classification": "parsing",
       "reason": "Parses and normalizes the vision runtime.json snapshot (cleared/explicit-null semantics) into a validated config slice.",
       "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/runtime-config.ts",
+      "name": "readConfigLayer",
+      "lines": 86,
+      "classification": "parsing",
+      "reason": "Config layer reader normalizes runtime.json fields and corruption diagnostics before projection.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/runtime-config.ts",
+      "name": "resolveRuntimeProjection",
+      "lines": 95,
+      "classification": "orchestration",
+      "reason": "Runtime snapshot projection resolves default/custom/managed runtime precedence and diagnostics for status, probe and worker launch.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/runtime-notices.ts",
+      "name": "auditRuntimeNotices",
+      "lines": 100,
+      "classification": "validation",
+      "reason": "Third-party runtime notice audit verifies target sections, direct ORT/OpenCV packages, license links and manual-review markers against locks.",
+      "owner": "qa",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/runtime-rpc.ts",
+      "name": "startJob",
+      "lines": 98,
+      "classification": "orchestration",
+      "reason": "Owner-only runtime RPC background job starts install/retry, tracks progress/cancel and disposes in-flight jobs with redacted output.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/runtime-verify.ts",
+      "name": "verifyManagedRuntime",
+      "lines": 99,
+      "classification": "orchestration",
+      "reason": "Managed runtime verifier sequences target/smoke argument construction, bounded process execution, envelope validation and version/provider/output checks for one ready decision.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/vision/shared-lock.ts",
+      "name": "acquireSharedVisionLock",
+      "lines": 96,
+      "classification": "orchestration",
+      "reason": "Shared vision install lock acquisition: identity validation, exclusive create, stale reclamation and bounded wait form one lock lifecycle.",
+      "owner": "runtime",
       "reviewBy": "2027-06-30"
     },
     {
@@ -1035,87 +1134,6 @@
       "lines": 81,
       "classification": "parsing",
       "reason": "Recursive walk shared by the lossless sanitizer; rule order mirrors the JSON shape contract.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/gateway-client/index.ts",
-      "name": "createGatewayClient",
-      "lines": 108,
-      "classification": "orchestration",
-      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/features/dnn/probe.ts",
-      "name": "probeDnn",
-      "lines": 114,
-      "classification": "orchestration",
-      "reason": "DNN probe lifecycle: candidate normalization, feature/backend/interpreter/script checks, payload assembly and process hand-off span one probe operation; each check is an ordered stage, not nested branching.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/features/dnn/probe.ts",
-      "name": "runProbeProcess",
-      "lines": 81,
-      "classification": "integration-io",
-      "reason": "Runs the DNN probe child process: spawn, stdin write, JSON-line read, timeout and kill handling.",
-      "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/core/selection.ts",
-      "name": "subSelectionText",
-      "lines": 91,
-      "classification": "formatting",
-      "reason": "Selection payload -> draft sentence: the length is the per-mode vocabulary, not branching logic.",
-      "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/web/presence-bridge.ts",
-      "name": "<anonymous>",
-      "lines": 87,
-      "classification": "integration-io",
-      "reason": "Bridge tick closure: one poll -> read -> insert -> consume pass, no nested branching beyond protocol states.",
-      "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/web/presence-bridge.ts",
-      "name": "BlenderSelectionBridge",
-      "lines": 105,
-      "classification": "integration-io",
-      "reason": "React effect for the native selection bridge: polling, insertion retry and consume are one protocol.",
-      "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/web/presence-bridge.ts",
-      "name": "createSelectionBridge",
-      "lines": 109,
-      "classification": "integration-io",
-      "reason": "Native selection bridge: poll/write/consume sequence kept together so the bridge has one lifecycle.",
-      "owner": "addon",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/surfaces/web/presence.ts",
-      "name": "BlenderPresencePanel",
-      "lines": 106,
-      "classification": "orchestration",
-      "reason": "Presence panel composition: header, permission row, missing-deps and agent rows are one view.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "src/tui/commands.ts",
-      "name": "blenderCommand",
-      "lines": 94,
-      "classification": "formatting",
-      "reason": "TUI command-string formatter: one branch per command shape and argument.",
       "owner": "host",
       "reviewBy": "2027-06-30"
     },
@@ -1138,6 +1156,33 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "src/features/dnn/probe.ts",
+      "name": "probeDnn",
+      "lines": 97,
+      "classification": "orchestration",
+      "reason": "DNN probe lifecycle: candidate normalization, feature/backend/interpreter/script checks, payload assembly and process hand-off span one probe operation; each check is an ordered stage, not nested branching.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/features/dnn/probe.ts",
+      "name": "runProbeProcess",
+      "lines": 81,
+      "classification": "integration-io",
+      "reason": "Runs the DNN probe child process: spawn, stdin write, JSON-line read, timeout and kill handling.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/gateway-client/index.ts",
+      "name": "createGatewayClient",
+      "lines": 109,
+      "classification": "orchestration",
+      "reason": "API factory: four transport entry points share one fetched request context (base URL, fetch, timeout/abort), so splitting would leak mutable state across closures.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "src/host/port-switch.ts",
       "name": "validatePortSwitchRequest",
       "lines": 83,
@@ -1149,7 +1194,7 @@
     {
       "file": "src/plugin-lifecycle.ts",
       "name": "registerLifecycle",
-      "lines": 91,
+      "lines": 97,
       "classification": "orchestration",
       "reason": "Plugin lifecycle effect registration: disposal order, current Gateway binding holder and switch-safe stop share one lifecycle.",
       "owner": "runtime",
@@ -1158,10 +1203,91 @@
     {
       "file": "src/plugin.ts",
       "name": "apply",
-      "lines": 109,
+      "lines": 114,
       "classification": "orchestration",
       "reason": "Plugin apply wires lifecycle effects, Gateway binding context, tools, TUI and web surfaces in one ordered registration sequence.",
       "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/core/selection.ts",
+      "name": "subSelectionText",
+      "lines": 91,
+      "classification": "formatting",
+      "reason": "Selection payload -> draft sentence: the length is the per-mode vocabulary, not branching logic.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "<anonymous>",
+      "lines": 85,
+      "classification": "integration-io",
+      "reason": "Bridge tick closure: one poll -> read -> insert -> consume pass, no nested branching beyond protocol states.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "BlenderSelectionBridge",
+      "lines": 103,
+      "classification": "integration-io",
+      "reason": "React effect for the native selection bridge: polling, insertion retry and consume are one protocol.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence-bridge.ts",
+      "name": "createSelectionBridge",
+      "lines": 107,
+      "classification": "integration-io",
+      "reason": "Native selection bridge: poll/write/consume sequence kept together so the bridge has one lifecycle.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/presence.ts",
+      "name": "BlenderPresencePanel",
+      "lines": 106,
+      "classification": "orchestration",
+      "reason": "Presence panel composition: header, permission row, missing-deps and agent rows are one view.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/settings/dnn-models.ts",
+      "name": "DnnModelsPanel",
+      "lines": 118,
+      "classification": "formatting",
+      "reason": "Model metadata, license and confirmation panel: the rendered sections and order form the UI contract with legacy presets.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/settings/dnn-runtime-controls.ts",
+      "name": "pollRuntimeInstall",
+      "lines": 85,
+      "classification": "orchestration",
+      "reason": "Managed runtime install polling drives plan->install->verify progress, cancellation and retry transitions against RPC job status.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/settings/dnn-runtime.ts",
+      "name": "runtimePathsModel",
+      "lines": 108,
+      "classification": "orchestration",
+      "reason": "DNN three-path runtime model projects default OpenCV, managed target and custom profile state for validation and rendering.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/web/settings/dnn.ts",
+      "name": "dnnSectionChildren",
+      "lines": 90,
+      "classification": "formatting",
+      "reason": "DNN settings section composes the three runtime path panels and apply controls in one ordered render surface.",
+      "owner": "host",
       "reviewBy": "2027-06-30"
     },
     {
@@ -1174,30 +1300,12 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/config/load.ts",
-      "name": "assembleConfig",
-      "lines": 86,
-      "classification": "parsing",
-      "reason": "Config assembly normalizes layered values and derives resolved defaults/source metadata from validated inputs.",
+      "file": "src/tui/commands.ts",
+      "name": "blenderCommand",
+      "lines": 94,
+      "classification": "formatting",
+      "reason": "TUI command-string formatter: one branch per command shape and argument.",
       "owner": "host",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/core/sessions/switch.ts",
-      "name": "occupancy",
-      "lines": 102,
-      "classification": "linear-pipeline",
-      "reason": "Occupancy snapshot walks sessions, counts, starting and blocking categories in a fixed evidence order.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
-      "file": "runtime/vision/shared-lock.ts",
-      "name": "acquireSharedVisionLock",
-      "lines": 96,
-      "classification": "orchestration",
-      "reason": "Shared vision install lock acquisition: identity validation, exclusive create, stale reclamation and bounded wait form one lock lifecycle.",
-      "owner": "runtime",
       "reviewBy": "2027-06-30"
     }
   ]
