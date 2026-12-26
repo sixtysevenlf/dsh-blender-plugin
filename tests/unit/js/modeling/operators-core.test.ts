@@ -62,6 +62,7 @@ const TASK_CREATE = 'modeling_task_create'
 const TASK_PROGRESS = 'modeling_task_progress'
 const TASK_EVIDENCE = 'modeling_task_evidence'
 const TASK_COMPLETE = 'modeling_task_complete'
+const TASK_REVISE = 'modeling_task_revise'
 const OBSERVE = 'modeling_observe'
 const BEVEL_ADD = 'modeling_bevel_add'
 const BEVEL_SET = 'modeling_bevel_set'
@@ -1225,6 +1226,11 @@ describe('modeling operator invoker', () => {
   const keepFalseArgs: TestArgs = { ...clone(VALID[BOOL_ADD]), consume_cutter: false }
   const keepFalseFacts = domainOk(BOOL_ADD, keepFalseArgs)
   const taskSuccess = domainOk(TASK_PROGRESS, VALID[TASK_PROGRESS])
+  const newModifier = ref(ID3, 'modifier', 1, 0)
+  const extraAffected: OperatorDomainResult = {
+    ...bevelSuccess,
+    affected: [...(bevelSuccess.affected ?? []), newModifier],
+  }
   const incompleteDomainCases: Array<
     [
       string,
@@ -1403,6 +1409,56 @@ describe('modeling operator invoker', () => {
       false,
       REJECTED,
     ],
+    [
+      'write extra modifier outside resource scope',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      extraAffected,
+      ctx(MAIN, { scope: scopeFor(ID1) }),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write conflicting affected revisions',
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      {
+        ...bevelSuccess,
+        affected: [ref(ID1, 'object', 4, 0), ref(ID1, 'object', 5, 0)],
+      },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'write retained cutter reported affected under exclusive scope',
+      BOOL_ADD,
+      keepFalseArgs,
+      {
+        ...keepFalseFacts,
+        affected: [...(keepFalseFacts.affected ?? []), ref(ID2, 'object', 1, 0)],
+      },
+      ctx(MAIN),
+      RECOVERY,
+      true,
+      NEEDS,
+    ],
+    [
+      'host write wrong task version',
+      TASK_PROGRESS,
+      VALID[TASK_PROGRESS],
+      {
+        ...taskSuccess,
+        targets: [taskRef('task-1', 4)],
+        affected: [taskRef('task-1', 4)],
+      },
+      { caller: MAIN },
+      null,
+      false,
+      NEEDS,
+    ],
   ]
   it.each(incompleteDomainCases)(
     'rejects incomplete domain facts: %s',
@@ -1436,6 +1492,45 @@ describe('modeling operator invoker', () => {
       expect(handler).toHaveBeenCalledTimes(1)
     },
   )
+
+  const extraModifierCases: Array<[string, OperatorContext]> = [
+    ['exclusive', ctx(MAIN)],
+    ['resource scope covering new modifier', ctx(MAIN, { scope: scopeFor(ID1, ID3) })],
+  ]
+  it.each(extraModifierCases)(
+    'accepts newly created modifier in affected under %s',
+    async (name, context) => {
+      const { receipt, handler } = await runDomain(
+        BEVEL_ADD,
+        VALID[BEVEL_ADD],
+        extraAffected,
+        context,
+      )
+      expectSuccess(receipt, BEVEL_ADD, 'keep_live', extraAffected, name)
+      expect(handler, name).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  const reviseArgs: TestArgs = {
+    task_id: 'task-1',
+    acceptance_version: 1,
+    requirements: requirements(),
+    reason: 'r',
+    source: 's',
+  }
+  const reviseDomain: OperatorDomainResult = {
+    ok: true,
+    committed: true,
+    targets: [taskRef('task-1', 1)],
+    affected: [taskRef('task-1', 2)],
+  }
+  it('accepts task revise advancing only affected acceptance version', async () => {
+    const { receipt, handler } = await runDomain(TASK_REVISE, reviseArgs, reviseDomain, {
+      caller: MAIN,
+    })
+    expectSuccess(receipt, TASK_REVISE, null, reviseDomain, 'task revise')
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
 
   it('calls verifyRestoration only after a compensation claim needs review', async () => {
     const order: string[] = []
