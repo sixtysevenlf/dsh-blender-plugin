@@ -5,7 +5,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import {
+  deepFreeze,
   fullSchema,
+  isPlainRecord,
   policyFor,
   resolveRegistered,
   sdkSchema,
@@ -14,7 +16,10 @@ import {
 import {
   classifyOutcome,
   handlerFailureReceipt,
+  isNonBlank,
+  readResourceRef,
   rejectedReceipt,
+  validCheckpoint,
   type OperatorTrustedContext,
 } from './receipt.js'
 import type {
@@ -22,8 +27,12 @@ import type {
   OperatorContext,
   OperatorDomainResult,
   OperatorInvoker,
+  OperatorReadRequest,
   OperatorReceipt,
   OperatorRegistry,
+  OperatorRequestFacts,
+  OperatorResourceRef,
+  OperatorWriteRequest,
 } from './types.js'
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
@@ -35,20 +44,12 @@ type HandlerOutcome = { ok: true; value: unknown } | { ok: false }
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const MAX_DEPTH = 64
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isJsonRecord(value: JsonValue): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isSchemaNode(value: unknown): value is SchemaNode {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function nonBlankString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
 }
 
 function snapshotJson(value: unknown, stack = new Set<object>(), depth = 0): SnapshotResult {
@@ -86,7 +87,7 @@ function snapshotArray(value: unknown[], stack: Set<object>, depth: number): Sna
 }
 
 function snapshotRecord(value: object, stack: Set<object>, depth: number): SnapshotResult {
-  if (!isPlainObject(value)) return { ok: false }
+  if (!isPlainRecord(value)) return { ok: false }
   if (Object.getPrototypeOf(value) !== Object.prototype) return { ok: false }
   if (Object.getOwnPropertySymbols(value).length > 0) return { ok: false }
   if (Object.getOwnPropertyNames(value).length !== Object.keys(value).length) return { ok: false }
@@ -102,50 +103,41 @@ function snapshotRecord(value: object, stack: Set<object>, depth: number): Snaps
   return { ok: true, value: out }
 }
 
-function deepFreeze<T>(value: T): T {
-  if (typeof value !== 'object' || value === null) return value
-  for (const key of Reflect.ownKeys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    if (descriptor && 'value' in descriptor) deepFreeze(descriptor.value)
-  }
-  return Object.freeze(value)
-}
-
 function snapshotCaller(value: unknown): OperatorTrustedContext['caller'] {
-  if (!isPlainObject(value)) return null
+  if (!isPlainRecord(value)) return null
   const id = value.id
   const role = value.role
-  return nonBlankString(id) && (role === 'main' || role === 'sub') ? { id, role } : null
+  return isNonBlank(id) && (role === 'main' || role === 'sub') ? { id, role } : null
 }
 
 function snapshotSession(value: unknown): OperatorTrustedContext['session'] {
-  if (!isPlainObject(value)) return null
+  if (!isPlainRecord(value)) return null
   const id = value.id
-  if (!nonBlankString(id)) return null
+  if (!isNonBlank(id)) return null
   return { id, active: value.active === true, authorized: value.authorized === true }
 }
 
 function snapshotScope(value: unknown): OperatorTrustedContext['scope'] {
-  if (!isPlainObject(value)) return null
+  if (!isPlainRecord(value)) return null
   const id = value.id
-  if (!nonBlankString(id)) return null
+  if (!isNonBlank(id)) return null
   if (value.kind === 'exclusive') return { id, kind: 'exclusive' }
   if (value.kind !== 'resources' || !Array.isArray(value.resources)) return null
   const resources: string[] = []
   for (const entry of value.resources) {
-    if (!nonBlankString(entry)) return null
+    if (!isNonBlank(entry)) return null
     resources.push(entry)
   }
   return { id, kind: 'resources', resources }
 }
 
 function snapshotCheckpoint(value: unknown): OperatorTrustedContext['checkpoint'] {
-  if (!isPlainObject(value)) return null
+  if (!isPlainRecord(value)) return null
   const id = value.id
   const identity = value.identity
   const digest = value.digest
   const verified = value.verified
-  if (!nonBlankString(id) || !nonBlankString(identity) || !nonBlankString(digest)) return null
+  if (!isNonBlank(id) || !isNonBlank(identity) || !isNonBlank(digest)) return null
   return typeof verified === 'boolean' ? { id, verified, identity, digest } : null
 }
 
@@ -164,7 +156,7 @@ function snapshotContext(context: unknown): OperatorTrustedContext {
     verifyRestoration: null,
   }
   try {
-    if (!isPlainObject(context)) return empty
+    if (!isPlainRecord(context)) return empty
     const caller = context.caller
     const session = context.session
     const scope = context.scope
@@ -317,49 +309,61 @@ function validateArguments(op: string, value: JsonRecord): boolean {
   return matchesSchema(full as SchemaNode, value)
 }
 
-function collectResourceIds(value: JsonValue, out: string[] = []): string[] {
-  if (Array.isArray(value)) {
-    for (const entry of value) collectResourceIds(entry, out)
+function parseReadTargets(args: JsonRecord): OperatorResourceRef[] {
+  if (Array.isArray(args.targets)) {
+    const out: OperatorResourceRef[] = []
+    for (const entry of args.targets) {
+      const ref = readResourceRef(entry)
+      if (ref) out.push(ref)
+    }
     return out
   }
-  if (!isJsonRecord(value)) return out
-  if (
-    typeof value.id === 'string' &&
-    typeof value.kind === 'string' &&
-    typeof value.revision === 'number' &&
-    typeof value.generation === 'number'
-  ) {
-    out.push(value.id)
+  const target = readResourceRef(args.target)
+  return target ? [target] : []
+}
+function analyzeRequest(args: JsonRecord): OperatorRequestFacts {
+  const target = readResourceRef(args.target)
+  const taskId = typeof args.task_id === 'string' ? args.task_id : null
+  const version = typeof args.acceptance_version === 'number' ? args.acceptance_version : null
+  const write: OperatorWriteRequest = {
+    primary: target,
+    modifier: readResourceRef(args.modifier),
+    cutter: readResourceRef(args.cutter),
+    consuming: args.consume_cutter === true,
+    persistence: args.persistence,
+    taskId,
+    acceptanceVersion: version,
+    revises: taskId !== null && isPlainRecord(args.requirements),
   }
-  for (const key of Object.keys(value)) collectResourceIds(value[key], out)
-  return out
+  const read: OperatorReadRequest = {
+    targets: parseReadTargets(args),
+    view: args.view === 'base' || args.view === 'evaluated' ? args.view : null,
+    taskId,
+  }
+  return { write, read }
 }
-
-function validCheckpoint(checkpoint: OperatorTrustedContext['checkpoint']): boolean {
-  return (
-    checkpoint !== null &&
-    checkpoint.verified === true &&
-    nonBlankString(checkpoint.id) &&
-    nonBlankString(checkpoint.identity) &&
-    nonBlankString(checkpoint.digest)
-  )
+function writeScopeResourceIds(request: OperatorWriteRequest): string[] {
+  const ids: string[] = []
+  if (request.primary) ids.push(request.primary.id)
+  if (request.modifier) ids.push(request.modifier.id)
+  if (request.consuming && request.cutter) ids.push(request.cutter.id)
+  return ids
 }
-
 function checkWriteScope(
   descriptor: RegisteredOperator['descriptor'],
-  args: JsonRecord,
+  request: OperatorWriteRequest,
   context: OperatorTrustedContext,
 ): string | null {
   const scope = context.scope
   if (!scope) return 'scope_forbidden'
-  const ids = collectResourceIds(args)
+  const ids = writeScopeResourceIds(request)
   if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id))) {
     return 'scope_forbidden'
   }
-  if (args.consume_cutter !== true) return null
+  if (!request.consuming) return null
   const rule = policyFor(descriptor.op)?.requiresWhenConsuming
-  if (!isPlainObject(rule)) return null
-  if (typeof rule.persistence === 'string' && args.persistence !== rule.persistence) {
+  if (!isPlainRecord(rule)) return null
+  if (typeof rule.persistence === 'string' && request.persistence !== rule.persistence) {
     return 'invalid_params'
   }
   if (rule.requiresCheckpoint === true && !validCheckpoint(context.checkpoint)) {
@@ -374,7 +378,7 @@ function roleAllowed(descriptor: RegisteredOperator['descriptor'], role: string)
 
 function checkAccess(
   descriptor: RegisteredOperator['descriptor'],
-  args: JsonRecord,
+  request: OperatorRequestFacts,
   context: OperatorTrustedContext,
 ): string | null {
   if (descriptor.tier !== 'blender-session') return null
@@ -382,7 +386,7 @@ function checkAccess(
   if (!session) return 'session_required'
   if (!session.active) return 'session_not_ready'
   if (!session.authorized) return 'scope_forbidden'
-  return descriptor.effect === 'write' ? checkWriteScope(descriptor, args, context) : null
+  return descriptor.effect === 'write' ? checkWriteScope(descriptor, request.write, context) : null
 }
 
 function handlerContext(context: OperatorTrustedContext, caller: OperatorCaller): OperatorContext {
@@ -428,7 +432,8 @@ async function dispatch(
   }
   const argsSnap = deepFreeze(argsResult.value)
   if (!validateArguments(opName, argsSnap)) return rejectedReceipt(opName, 'invalid_params')
-  const accessError = checkAccess(entry.descriptor, argsSnap, contextSnap)
+  const request = analyzeRequest(argsSnap)
+  const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
   const outcome = await callHandler(entry, argsSnap, handlerContext(contextSnap, caller))
   if (!outcome.ok) {
@@ -443,7 +448,7 @@ async function dispatch(
     op: opName,
     tier: entry.descriptor.tier,
     effect: entry.descriptor.effect,
-    args: argsSnap,
+    request,
     context: contextSnap,
     domain,
   })

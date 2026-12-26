@@ -71,6 +71,30 @@ export interface OperatorTaskRef {
 
 export type OperatorTargetRef = OperatorResourceRef | OperatorTaskRef
 
+/** Invoker 从已校验参数提取的写请求事实；回执只消费该受信视图。 */
+export interface OperatorWriteRequest {
+  primary: OperatorResourceRef | null
+  modifier: OperatorResourceRef | null
+  cutter: OperatorResourceRef | null
+  consuming: boolean
+  persistence: unknown
+  taskId: string | null
+  acceptanceVersion: number | null
+  revises: boolean
+}
+
+/** Invoker 从已校验参数提取的读请求事实。 */
+export interface OperatorReadRequest {
+  targets: OperatorResourceRef[]
+  view: OperatorView | null
+  taskId: string | null
+}
+
+export interface OperatorRequestFacts {
+  write: OperatorWriteRequest
+  read: OperatorReadRequest
+}
+
 export interface OperatorObservation {
   target: OperatorResourceRef
   view: OperatorView

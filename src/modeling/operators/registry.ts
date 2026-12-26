@@ -40,7 +40,7 @@ export interface RegisteredOperator {
   tags: readonly string[]
 }
 
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   if (typeof value !== 'object' || value === null) return value
   for (const key of Reflect.ownKeys(value)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key)
@@ -90,7 +90,7 @@ function failRegistration(code: OperatorRegistrationErrorCode, message: string):
   throw new OperatorRegistrationError(code, message)
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -124,7 +124,8 @@ function registerOperator(
   handler: OperatorHandler,
   options?: OperatorRegisterOptions,
 ): void {
-  if (typeof op !== 'string' || !ACTION_SET.has(op)) {
+  const descriptor = typeof op === 'string' ? DESCRIPTORS.get(op) : undefined
+  if (!descriptor || !ACTION_SET.has(op)) {
     failRegistration('unknown_operator', 'unknown operator: ' + String(op))
   }
   if (entries.has(op)) failRegistration('duplicate_operator', 'operator already registered: ' + op)
@@ -144,7 +145,7 @@ function registerOperator(
   }
   const entry: RegisteredOperator = Object.freeze({
     op,
-    descriptor: DESCRIPTORS.get(op)!,
+    descriptor,
     handler,
     tags: Object.freeze([...tags]),
   })
@@ -152,7 +153,8 @@ function registerOperator(
 }
 
 function describeErrors(op: string): OperatorErrorDescription[] {
-  const descriptor = DESCRIPTORS.get(op)!
+  const descriptor = DESCRIPTORS.get(op)
+  if (!descriptor) return []
   return (descriptor.errors as readonly string[]).map((code): OperatorErrorDescription => {
     const domain = CATALOG.domain[code]
     if (domain) {

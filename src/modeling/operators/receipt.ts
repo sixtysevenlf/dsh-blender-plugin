@@ -2,7 +2,12 @@
  * OperatorReceipt v1：结果分类、补偿核验、失败映射与数组形状校验都在此完成。
  * 原始域结果只放在 domain 字段；摘要只含计数与失败三元组，不泄露场景或异常文本。
  */
-import { fallbackFailureCode, isDeclaredFailure, legalPersistence } from './registry.js'
+import {
+  fallbackFailureCode,
+  isDeclaredFailure,
+  isPlainRecord as isRecord,
+  legalPersistence,
+} from './registry.js'
 import type {
   OperatorArtifact,
   OperatorCheckpointFact,
@@ -11,8 +16,10 @@ import type {
   OperatorFailure,
   OperatorObservation,
   OperatorPersistence,
+  OperatorReadRequest,
   OperatorReceipt,
   OperatorRecovery,
+  OperatorRequestFacts,
   OperatorResourceRef,
   OperatorRole,
   OperatorSceneChanged,
@@ -21,17 +28,15 @@ import type {
   OperatorTargetRef,
   OperatorTaskRef,
   OperatorTier,
+  OperatorWriteRequest,
 } from './types.js'
-
 export const OPERATOR_RECEIPT_VERSION = 1 as const
-
 export interface OperatorReceiptArrays {
   targets: OperatorTargetRef[]
   affected: OperatorTargetRef[]
   observations: OperatorObservation[]
   artifacts: OperatorArtifact[]
 }
-
 export interface OperatorTrustedContext {
   caller: { id: string; role: OperatorRole } | null
   session: { id: string; active: boolean; authorized: boolean } | null
@@ -40,19 +45,16 @@ export interface OperatorTrustedContext {
   verifyRestoration:
     ((checkpoint: OperatorCheckpointFact) => OperatorCompensation | undefined) | null
 }
-
 export interface OutcomeInput {
   op: string
   tier: OperatorTier
   effect: 'read' | 'write'
-  args: Readonly<Record<string, unknown>>
+  request: OperatorRequestFacts
   context: OperatorTrustedContext
   domain: OperatorDomainResult | null
 }
-
 const RESOURCE_KEYS = ['id', 'kind', 'revision', 'generation'] as const
 const TASK_KEYS = ['task_id', 'acceptance_version'] as const
-const ARTIFACT_KEYS = ['id', 'kind', 'reference'] as const
 const RESOURCE_KINDS = new Set([
   'object',
   'mesh',
@@ -65,29 +67,20 @@ const ARTIFACT_KINDS = new Set(['observation', 'artifact', 'receipt', 'image'])
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ID_PATTERN = /^[a-zA-Z0-9._:-]+$/
 const SHA256_PATTERN = /^[0-9a-f]{64}$/
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isNonBlank(value: unknown): value is string {
+export function isNonBlank(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
-
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 }
-
 function isNonNegativeSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
-
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const own = Object.keys(value)
   return own.length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
-
-function readResourceRef(value: unknown): OperatorResourceRef | null {
+export function readResourceRef(value: unknown): OperatorResourceRef | null {
   if (!isRecord(value) || !hasExactKeys(value, RESOURCE_KEYS)) return null
   const id = value.id
   const kind = value.kind
@@ -98,7 +91,6 @@ function readResourceRef(value: unknown): OperatorResourceRef | null {
   if (!isPositiveSafeInt(revision) || !isNonNegativeSafeInt(generation)) return null
   return { id, kind, revision, generation }
 }
-
 function readTaskRef(value: unknown): OperatorTaskRef | null {
   if (!isRecord(value) || !hasExactKeys(value, TASK_KEYS)) return null
   const taskId = value.task_id
@@ -107,35 +99,26 @@ function readTaskRef(value: unknown): OperatorTaskRef | null {
   if (!isPositiveSafeInt(acceptanceVersion)) return null
   return { task_id: taskId, acceptance_version: acceptanceVersion }
 }
-
 function readTargetRef(value: unknown, tier: OperatorTier): OperatorTargetRef | null {
-  const resource = readResourceRef(value)
-  if (resource) return resource
-  return tier === 'host-local' ? readTaskRef(value) : null
+  return tier === 'host-local' ? readTaskRef(value) : readResourceRef(value)
 }
-
-function readTargetArray(
-  value: unknown,
-  tier: OperatorTier,
-  distinct: boolean,
-): OperatorTargetRef[] | null {
+function targetKey(ref: OperatorTargetRef): string {
+  return isTaskTarget(ref) ? 'task:' + ref.task_id : 'resource:' + ref.id
+}
+function uniqueTargets(entries: OperatorTargetRef[]): boolean {
+  return new Set(entries.map(targetKey)).size === entries.length
+}
+function readTargetArray(value: unknown, tier: OperatorTier): OperatorTargetRef[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
   const out: OperatorTargetRef[] = []
-  const seen = new Set<string>()
   for (const entry of value) {
     const ref = readTargetRef(entry, tier)
     if (!ref) return null
-    if (distinct) {
-      const key = 'task_id' in ref ? 'task:' + ref.task_id : 'resource:' + ref.id
-      if (seen.has(key)) return null
-      seen.add(key)
-    }
     out.push(ref)
   }
   return out
 }
-
 function readRevisions(value: unknown): Record<string, number> | null {
   if (!isRecord(value)) return null
   const out: Record<string, number> = {}
@@ -145,7 +128,6 @@ function readRevisions(value: unknown): Record<string, number> | null {
   }
   return out
 }
-
 function readObservation(value: unknown): OperatorObservation | null {
   if (!isRecord(value) || !Object.hasOwn(value, 'data')) return null
   const target = readResourceRef(value.target)
@@ -162,7 +144,6 @@ function readObservation(value: unknown): OperatorObservation | null {
   if (coverage !== 'complete' && coverage !== 'partial' && coverage !== 'unavailable') return null
   return { target, view, revisions, digest, coverage, data: value.data }
 }
-
 function readObservationArray(value: unknown): OperatorObservation[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
@@ -174,9 +155,8 @@ function readObservationArray(value: unknown): OperatorObservation[] | null {
   }
   return out
 }
-
 function readArtifact(value: unknown): OperatorArtifact | null {
-  if (!isRecord(value) || !hasExactKeys(value, ARTIFACT_KEYS)) return null
+  if (!isRecord(value)) return null
   const id = value.id
   const kind = value.kind
   const reference = value.reference
@@ -185,7 +165,6 @@ function readArtifact(value: unknown): OperatorArtifact | null {
   if (typeof reference !== 'string' || !ID_PATTERN.test(reference)) return null
   return { id, kind, reference }
 }
-
 function readArtifactArray(value: unknown): OperatorArtifact[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
@@ -197,19 +176,128 @@ function readArtifactArray(value: unknown): OperatorArtifact[] | null {
   }
   return out
 }
-
 function readArrays(
   domain: OperatorDomainResult,
   tier: OperatorTier,
 ): OperatorReceiptArrays | null {
-  const targets = readTargetArray(domain.targets, tier, true)
-  const affected = readTargetArray(domain.affected, tier, false)
+  const targets = readTargetArray(domain.targets, tier)
+  const affected = readTargetArray(domain.affected, tier)
   const observations = readObservationArray(domain.observations)
   const artifacts = readArtifactArray(domain.artifacts)
   if (!targets || !affected || !observations || !artifacts) return null
+  if (!uniqueTargets(targets) || !uniqueTargets(affected)) return null
   return { targets, affected, observations, artifacts }
 }
 
+function sameResourceRef(left: OperatorResourceRef, right: OperatorResourceRef): boolean {
+  return (
+    left.id === right.id &&
+    left.kind === right.kind &&
+    left.revision === right.revision &&
+    left.generation === right.generation
+  )
+}
+function sameResourceIdentity(left: OperatorResourceRef, right: OperatorResourceRef): boolean {
+  return left.id === right.id && left.kind === right.kind && left.generation === right.generation
+}
+function isResourceTarget(entry: OperatorTargetRef): entry is OperatorResourceRef {
+  return 'id' in entry
+}
+function isTaskTarget(entry: OperatorTargetRef): entry is OperatorTaskRef {
+  return 'task_id' in entry
+}
+function sameTaskRef(left: OperatorTaskRef, right: OperatorTaskRef): boolean {
+  return left.task_id === right.task_id && left.acceptance_version === right.acceptance_version
+}
+function resourceTargetsCovered(
+  requested: OperatorResourceRef[],
+  arrays: OperatorReceiptArrays,
+): boolean {
+  return requested.every((target) =>
+    arrays.targets.some((entry) => isResourceTarget(entry) && sameResourceRef(entry, target)),
+  )
+}
+function hostReadCovered(request: OperatorReadRequest, arrays: OperatorReceiptArrays): boolean {
+  const taskTargets = arrays.targets.filter(isTaskTarget)
+  if (taskTargets.length === 0 || taskTargets.length !== arrays.targets.length) return false
+  return request.taskId === null || taskTargets.some((entry) => entry.task_id === request.taskId)
+}
+function hostWriteCovered(request: OperatorWriteRequest, arrays: OperatorReceiptArrays): boolean {
+  const taskTargets = arrays.targets.filter(isTaskTarget)
+  const taskAffected = arrays.affected.filter(isTaskTarget)
+  if (taskTargets.length === 0 || taskTargets.length !== arrays.targets.length) return false
+  if (taskAffected.length !== arrays.affected.length) return false
+  if (request.taskId === null) {
+    return taskAffected.every((entry) => taskTargets.some((target) => sameTaskRef(target, entry)))
+  }
+  const version = request.acceptanceVersion
+  if (version === null) return false
+  const targetOk = taskTargets.every(
+    (entry) => entry.task_id === request.taskId && entry.acceptance_version === version,
+  )
+  if (!targetOk || taskAffected.length === 0) return false
+  const affectedVersion = request.revises ? version + 1 : version
+  if (!Number.isSafeInteger(affectedVersion)) return false
+  return taskAffected.every(
+    (entry) => entry.task_id === request.taskId && entry.acceptance_version === affectedVersion,
+  )
+}
+function scopeCovers(scope: OperatorScopeFact | null, entries: OperatorResourceRef[]): boolean {
+  if (!scope) return false
+  if (scope.kind === 'exclusive') return true
+  return entries.every((entry) => scope.resources.includes(entry.id))
+}
+function resourceWriteCovered(
+  request: OperatorWriteRequest,
+  arrays: OperatorReceiptArrays,
+  scope: OperatorScopeFact | null,
+): boolean {
+  const primary = request.primary
+  if (!primary) return false
+  const targets = arrays.targets.filter(isResourceTarget)
+  const affected = arrays.affected.filter(isResourceTarget)
+  if (targets.length !== arrays.targets.length || affected.length !== arrays.affected.length)
+    return false
+  if (!targets.some((entry) => sameResourceRef(entry, primary))) return false
+  if (affected.length === 0) return false
+  const primaryAffected = affected.find((entry) => sameResourceIdentity(entry, primary))
+  if (!primaryAffected || primaryAffected.revision <= primary.revision) return false
+  if (!scopeCovers(scope, affected)) return false
+  const cutter = request.cutter
+  if (cutter && !request.consuming) {
+    if (affected.some((entry) => sameResourceIdentity(entry, cutter))) return false
+  }
+  if (request.consuming) {
+    if (!cutter || !affected.some((entry) => sameResourceIdentity(entry, cutter))) return false
+  }
+  return true
+}
+function readCovered(
+  tier: OperatorTier,
+  request: OperatorRequestFacts,
+  arrays: OperatorReceiptArrays,
+): boolean {
+  if (tier === 'host-local') return hostReadCovered(request.read, arrays)
+  const requested = request.read.targets
+  if (!resourceTargetsCovered(requested, arrays)) return false
+  const view = request.read.view
+  if (view === null) return true
+  return requested.every((target) =>
+    arrays.observations.some(
+      (observation) => observation.view === view && sameResourceRef(observation.target, target),
+    ),
+  )
+}
+function writeCovered(
+  tier: OperatorTier,
+  request: OperatorRequestFacts,
+  arrays: OperatorReceiptArrays,
+  context: OperatorTrustedContext,
+): boolean {
+  return tier === 'host-local'
+    ? hostWriteCovered(request.write, arrays)
+    : resourceWriteCovered(request.write, arrays, context.scope)
+}
 function readCompensation(value: unknown): OperatorCompensation | null {
   if (!isRecord(value)) return null
   const checkpointId = value.checkpoint_id
@@ -218,8 +306,7 @@ function readCompensation(value: unknown): OperatorCompensation | null {
   if (!isNonBlank(checkpointId) || !isNonBlank(identity) || !isNonBlank(digest)) return null
   return { checkpoint_id: checkpointId, identity, digest }
 }
-
-function validCheckpoint(
+export function validCheckpoint(
   checkpoint: OperatorCheckpointFact | null,
 ): checkpoint is OperatorCheckpointFact {
   return (
@@ -230,7 +317,6 @@ function validCheckpoint(
     isNonBlank(checkpoint.digest)
   )
 }
-
 function matchesCompensation(value: OperatorCompensation, expected: OperatorCompensation): boolean {
   return (
     value.checkpoint_id === expected.checkpoint_id &&
@@ -351,19 +437,17 @@ export function handlerFailureReceipt(
   tier: OperatorTier,
   effect: 'read' | 'write',
 ): OperatorReceipt {
-  const failure: OperatorFailure =
-    effect === 'read'
-      ? {
-          code: fallbackFailureCode(op, 'read'),
-          scene_changed: false,
-          recovery: 'rejected_before_write',
-        }
-      : {
-          code: fallbackFailureCode(op, 'write'),
-          scene_changed: tier === 'host-local' ? false : 'unknown',
-          recovery: 'needs_recovery',
-        }
-  return failureReceipt(op, failure, null)
+  if (effect === 'read') {
+    const code = fallbackFailureCode(op, 'read')
+    return failureReceipt(
+      op,
+      { code, scene_changed: false, recovery: 'rejected_before_write' },
+      null,
+    )
+  }
+  const code = fallbackFailureCode(op, 'write')
+  const scene_changed = tier === 'host-local' ? false : 'unknown'
+  return failureReceipt(op, { code, scene_changed, recovery: 'needs_recovery' }, null)
 }
 
 function declaredOrFallback(op: string, code: unknown, kind: 'write' | 'read'): string {
@@ -401,7 +485,7 @@ function writeFailure(
 function classifyWrite(
   op: string,
   tier: OperatorTier,
-  args: Readonly<Record<string, unknown>>,
+  request: OperatorRequestFacts,
   context: OperatorTrustedContext,
   domain: OperatorDomainResult,
 ): OperatorReceipt {
@@ -410,16 +494,22 @@ function classifyWrite(
   const committed = domain.committed === true
   if (arrays && domain.ok === true && committed && !hasFailure) {
     const legal = legalPersistence(op)
-    if (legal.length === 0) return successReceipt(op, null, arrays, domain)
     const persistence = legal.find((value) => value === domain.persistence)
-    if (persistence && persistence === args.persistence) {
-      return successReceipt(op, persistence, arrays, domain)
+    const persistenceOk =
+      legal.length === 0 || (persistence !== undefined && persistence === request.write.persistence)
+    if (persistenceOk && writeCovered(tier, request, arrays, context)) {
+      return successReceipt(op, persistence ?? null, arrays, domain)
     }
   }
   return writeFailure(op, tier, domain, committed, context)
 }
 
-function readFailure(op: string, domain: OperatorDomainResult, arraysOk: boolean): OperatorReceipt {
+function readFailure(
+  op: string,
+  domain: OperatorDomainResult,
+  arraysOk: boolean,
+  changed: boolean,
+): OperatorReceipt {
   const rawFailure = isRecord(domain.failure) ? domain.failure : undefined
   const rawCode = rawFailure?.code
   let code: string
@@ -431,7 +521,10 @@ function readFailure(op: string, domain: OperatorDomainResult, arraysOk: boolean
   const rawRecovery = rawFailure?.recovery
   let scene: OperatorSceneChanged = false
   let recovery: OperatorRecovery = 'rejected_before_write'
-  if (rawScene === true) {
+  if (changed) {
+    scene = true
+    recovery = 'needs_recovery'
+  } else if (rawScene === true) {
     scene = true
     recovery = 'needs_recovery'
   } else if (rawScene !== undefined && rawScene !== false) {
@@ -447,20 +540,24 @@ function readFailure(op: string, domain: OperatorDomainResult, arraysOk: boolean
 function classifyRead(
   op: string,
   tier: OperatorTier,
+  request: OperatorRequestFacts,
   domain: OperatorDomainResult,
 ): OperatorReceipt {
   const arrays = readArrays(domain, tier)
   const hasFailure = domain.failure !== undefined && domain.failure !== null
+  const changed = arrays !== null && arrays.affected.length > 0
   if (arrays && domain.ok === true && domain.complete === true && !hasFailure) {
-    return successReceipt(op, null, arrays, domain)
+    if (changed) return readFailure(op, domain, true, true)
+    if (readCovered(tier, request, arrays)) return successReceipt(op, null, arrays, domain)
+    return readFailure(op, domain, true, false)
   }
-  return readFailure(op, domain, arrays !== null)
+  return readFailure(op, domain, arrays !== null, changed)
 }
 
 export function classifyOutcome(input: OutcomeInput): OperatorReceipt {
-  const { op, tier, effect, args, context, domain } = input
+  const { op, tier, effect, request, context, domain } = input
   if (domain === null) return handlerFailureReceipt(op, tier, effect)
   return effect === 'write'
-    ? classifyWrite(op, tier, args, context, domain)
-    : classifyRead(op, tier, domain)
+    ? classifyWrite(op, tier, request, context, domain)
+    : classifyRead(op, tier, request, domain)
 }
