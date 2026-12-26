@@ -226,3 +226,43 @@ def test_geometry_references_and_persistence_boundaries():
     assert rows["plan.shape_plan"]["mode"] == "pure"
     for name in ("surface_blend", "surface_offset", "surface_fit"):
         assert rows[f"plan.{name}"]["mode"] == "unsupported"
+
+
+def test_reviewed_branches_keep_their_actual_outcome_and_limits():
+    data = inventory()
+    rows = {row["id"]: row for row in data["operators"]}
+    reviewed = {key: row["review"] for key, row in rows.items() if "review" in row}
+    short = {f"plan.shape_{key}": "vehicle" for key in ("sections", "loft", "fit", "regions", "panels")}
+    short.update({"plan.vehicle_sections": "img", "plan.human_spec": "img"})
+    expected = {
+        **dict.fromkeys(short, "address_error"),
+        "plan.vehicle_fit": "stations_only",
+        "plan.vehicle_regions": "partial_write",
+        "plan.pipe_run": "stored_failure",
+        "plan.shape_search": "sync_and_export",
+        "plan.shapesolve_solve": "replay_mismatch",
+        "route.shape_solve": "replay_mismatch",
+        "plan.gate_plan": "spec_side_effect",
+        "plan.gate_run": "three_verdicts",
+        "plan.gate_deliver": "export_error",
+        "route.model_deliver": "export_error",
+        "plan.generator_run": "stale_expectation",
+    }
+    assert {key: item["outcome"] for key, item in reviewed.items()} == expected
+    assert data["review_run"]["blender"] == "4.2.23 LTS (d0cbe84903e8)"
+    assert data["review_run"]["runs"] == 2
+    assert sum(item["cases"] for item in reviewed.values()) == 51
+    for key, item in reviewed.items():
+        assert item["cases"] > 0 and item["limit"].strip() and item["observed"].strip(), key
+        assert rows[key]["classification"] == "pending"
+        if key in short:
+            assert item["address"] == short[key] and item["mesh_changed"] is False
+        if key.startswith("route."):
+            assert item == reviewed[rows[key]["target"]]
+    assert reviewed["plan.vehicle_regions"]["partial_objects"] == ["Edge_rear"]
+    assert reviewed["plan.shape_search"]["widths"] == {"last": 3, "best": 2, "replayed": 2}
+    solved = reviewed["plan.shapesolve_solve"]
+    assert solved["iou"] == [1.0, 1.0] and solved["reported_z"] != solved["failed_replay_z"]
+    assert reviewed["plan.gate_run"]["verdicts"] == ["fail", "degraded", "pass"]
+    assert reviewed["plan.gate_deliver"]["file_counts"] == [0, 0, 0]
+    assert reviewed["plan.generator_run"]["changed_expect"] == {"cached": "supported", "fresh": "refuted"}
