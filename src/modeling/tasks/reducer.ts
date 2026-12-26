@@ -10,6 +10,13 @@ import type {
   TaskEvent,
 } from './types.js'
 
+/** 证据提交时的内部上下文；只在回放派生中使用，不进入对外输出。 */
+interface EvidenceEntry {
+  record: EvidenceRecord
+  seq: number
+  acceptanceVersion: number
+}
+
 /** 事件应用期间的可变工作状态；派生结束后不对外暴露。 */
 interface TaskState {
   id: string
@@ -24,9 +31,9 @@ interface TaskState {
   progress: DerivedTask['progress']
   blocked: boolean
   needsRecovery: boolean
-  evidence: EvidenceRecord[]
+  evidence: EvidenceEntry[]
   completion: DerivedTask['completion']
-  reopenedAfterCompletion: boolean
+  reopenedSeq: number | null
   history: TaskEvent[]
 }
 
@@ -96,7 +103,7 @@ function createTask(state: LedgerState, event: Extract<TaskEvent, { type: 'task/
     needsRecovery: false,
     evidence: [],
     completion: null,
-    reopenedAfterCompletion: false,
+    reopenedSeq: null,
     history: [event],
   })
 }
@@ -131,7 +138,11 @@ function applyTaskEvent(
       task.blocked = false
       return
     case 'evidence/submitted':
-      task.evidence.push(cloneEvidence(event.evidence))
+      task.evidence.push({
+        record: cloneEvidence(event.evidence),
+        seq: event.seq,
+        acceptanceVersion: task.acceptance.version,
+      })
       task.blocked = false
       return
     case 'task/blocked':
@@ -150,10 +161,9 @@ function applyTaskEvent(
       }
       task.blocked = false
       task.needsRecovery = false
-      task.reopenedAfterCompletion = false
       return
     case 'task/reopened':
-      task.reopenedAfterCompletion = true
+      task.reopenedSeq = event.seq
       return
     case 'attempt/rejected':
     case 'decision/referenced':
@@ -176,20 +186,27 @@ function applyEvent(state: LedgerState, event: TaskEvent): void {
   applyTaskEvent(task, event)
 }
 
-/** 证据新鲜度：验收版本与当前一致，且每条已登记资源戳的修订与账本当前修订一致。 */
+/** 证据新鲜度：验收版本与提交上下文一致、晚于最近重开，且资源修订与账本当前修订一致。 */
 function deriveEvidence(
-  record: EvidenceRecord,
+  entry: EvidenceEntry,
   acceptanceVersion: number,
   resources: Map<string, number>,
+  reopenedSeq: number | null,
 ): DerivedEvidence {
   const staleReasons: StaleReason[] = []
-  if (record.acceptanceVersion !== acceptanceVersion) staleReasons.push('acceptance-version')
-  const resourceStale = record.resources.some((stamp) => {
+  const versionStale =
+    entry.record.acceptanceVersion !== acceptanceVersion ||
+    entry.acceptanceVersion !== acceptanceVersion
+  if (versionStale) staleReasons.push('acceptance-version')
+  const resourceStale = entry.record.resources.some((stamp) => {
     const current = resources.get(stamp.resourceId)
     return current !== undefined && current !== stamp.revision
   })
   if (resourceStale) staleReasons.push('resource-revision')
-  return { ...cloneEvidence(record), fresh: staleReasons.length === 0, staleReasons }
+  if (!versionStale && reopenedSeq !== null && entry.seq <= reopenedSeq) {
+    staleReasons.push('reopened')
+  }
+  return { ...cloneEvidence(entry.record), fresh: staleReasons.length === 0, staleReasons }
 }
 
 /** 汇总 done 不成立的原因；completion 不存在本身没有固定标识，不算过期原因。 */
@@ -205,14 +222,17 @@ function computeStaleReasons(
       reasons.add('acceptance-version')
     }
     for (const evidenceId of completion.evidenceIds) {
-      const found = evidence.find((item) => item.id === evidenceId)
-      if (!found) {
+      const index = evidence.findIndex((item) => item.id === evidenceId)
+      const entry = index === -1 ? undefined : state.evidence[index]
+      if (!entry || entry.seq >= completion.seq) {
         reasons.add('evidence-missing')
         continue
       }
-      for (const reason of found.staleReasons) reasons.add(reason)
+      for (const reason of evidence[index].staleReasons) reasons.add(reason)
     }
-    if (state.reopenedAfterCompletion) reasons.add('reopened')
+    if (state.reopenedSeq !== null && completion.seq <= state.reopenedSeq) {
+      reasons.add('reopened')
+    }
   }
   if (state.blocked) reasons.add('blocked')
   if (state.needsRecovery) reasons.add('needs-recovery')
@@ -242,8 +262,8 @@ function deriveTask(ctx: DeriveContext, id: string): DerivedTask {
   const unmetChildren = derivedChildren
     .filter((entry) => entry.state.required && !entry.task.done)
     .map((entry) => entry.state.id)
-  const evidence = state.evidence.map((record) =>
-    deriveEvidence(record, state.acceptance.version, ctx.resources),
+  const evidence = state.evidence.map((entry) =>
+    deriveEvidence(entry, state.acceptance.version, ctx.resources, state.reopenedSeq),
   )
   const staleReasons = computeStaleReasons(state, evidence, unmetChildren.length > 0)
   const done = state.completion !== null && staleReasons.length === 0
