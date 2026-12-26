@@ -49,9 +49,25 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 - **模型实际读回。** 经用户单独确认，从 Web 新会话向 Magpie 的 Fireworks Nexus DeepSeek V4.1 Flash 1214 Ultra-fast（Max）发送一条只读试题。模型列出了 `blender_session`、`blender_op`、`blender_py`、`blender_see`、`blender_run`、`blender_inspect`。同一会话的脱敏 `tools/post-execute` 事件按顺序记录 `skill` 成功返回“眼前要解决什么”和软指引，随后 `read` 成功返回 `references/foundation/projection-and-scale.md` 的“一把尺能量到哪里”。页面出现分册标题“照片如何约束三维几何”，回答复算出 160 像素及误算的 80 毫米，并解释了透视深度的限制。两次外层 `run_code` 曾失败，首次为 Windows 沙箱工作区 ACL 错误。用户处理授权后完成读取。不能据此推断默认权限下一次即可成功，也未逐个执行六个 Blender 工具。
 - **可选能力。** 独立的开关对照中，关闭时使用兼容入口，启用 2.1、2.2、2.3、2.8 时切换到短入口，加开 2.9 后才返回软指引。任务级自动注入仍为 `unavailable`，主动读取可用。面板的 owner 查询与主机工具权限均不能用作 3.14 高风险缺陷的受信接受决定，未验证该签发来源。
 
+### Web 空会话、可选预载与实际工具回读
+
+在 `08375aa` 后的 1.3 探针工作树离线打包，插件包 SHA-256 为 `1acd85a264535a17085ee6bdf194fd1f14eb0cd0b7d8a6e7ed98289d37d45d48`。使用 DSH Web 0.4.0-alpha.2 启动三份独立 profile，Cordis 层指向解包产物，观察回调委托正式 `apply`。仅测试子进程使用完全权限。通过 `ctx.agents.create()` 创建空会话，宿主分配身份，原生预设服务执行选择、组合及会话回读。由测试程序调用宿主 `tools.execute` 的 `run_code`，没有发送模型消息或写入日常工程。此项验证实际工具执行，模型主动选择的证据仍来自上一节的单次试读。
+
+| 在 2.1、2.2、2.3 上追加 | 服务与调用结果 | 实际提示和入口 |
+| --- | --- | --- |
+| 无 | 无预载服务 | 均无软规范 |
+| 2.8 | `unavailable`，三次均未注入 | 均无软规范 |
+| 2.8、2.9 | `unavailable`，三次均未注入 | 均有软规范 |
+
+使用每个真实 Agent 自身的 session 对该插件注册的服务发出两次 `mixed` 和一次带已读集合的重复请求。启用服务的两组中，查询只返回 `hard-surface-and-shading`、`organic-soft-procedural`，未知标签返回空。六次预载结果均为 `status=unavailable`，`loaded` 与 `limited` 为空。未观察到可依赖的任务标签首轮注入钩子。卸载后服务不可取得，留存的旧查询也返回空。此次没有验证有效注入成功分支，去重和上限的正例仍由适配器测试覆盖。
+
+三组都观察到唯一同名目录项、六个 Blender 工具、`skill` 和 `read`，首步对外入口为 `run_code`。依次用 `tools.skill` 检查短路由、`tools.read` 回读投影分册、`tools.blender_op` 取帮助，再经 `blender_run` 提交、等待、收集新的工厂无头作业。每次均从 Blender 4.2.23 LTS 得到 8 顶点的求值方块，尺寸 80×40×20 mm。没有截图。专属 Gateway 队列均只有一笔作业，归属和当前宿主的 Agent、会话一致，状态 completed、退出 0，产物包含独立的数值文件。卸载测试插件后端口释放。此项只测单 Agent，`blender-modeling` 的本次可见工具中没有 `subagent`，不能算入 1.4 的联合链。
+
+另一次关闭 `bootstrap` 的对照在[引擎前导](../../runtime/execution/headless/options/gpu.ts#L67)报 `_dsh_boot` 未定义，未产出数值文件。上表三组使用默认引导。1.3 未修改作业运行时。
+
 ### Desktop 与验收边界
 
-同版官方 CLI 的 `--profile desktop` 检查仍退出 1，提示由 Electron 独占管理。没有接管日常桌面资料。Desktop 面板、原生模型入口与分册读回、可选预载和用户决定来源仍待单独实测。Web 的成功结果不替代 Desktop 或 1.4 的主子授权试验。上述记录仅填补对应实测缺口，未自动勾选任务。
+已经取得另开隔离测试实例的许可。Windows 桌面工具仅列出正在使用的同一 Desktop 启动项，没有可指定独立 Electron 应用数据及 DSH profile 的参数。本轮 `--start desktop review13-desktop` 的打包预检记录为 `composed=false`、`exclusive=true`、`cliExit=1`，探针退出 3。没有接管日常桌面资料，不能由此推断桌面没有受支持的面板或受控页面入口。Desktop 面板、原生模型入口与分册读回、可选预载和用户决定来源仍待单独实测。Web 的成功结果不替代 Desktop 或 1.4 的主子授权试验。上述记录仅填补对应实测缺口，未自动勾选任务。
 
 ### 复查方式
 
@@ -66,9 +82,11 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 3. 在 `agent/created` 事件检查预设可选、已应用及写入会话的 id 均为 `blender-modeling`。在实际 Agent 上观察到六个 Blender 工具、`skill` 和 `read`。只登记一项同名 Skill，资源根目录与本轮打包目录一致。此检查本身不算模型读回。
 4. 使用用户指定的 Fireworks 路由 `fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast`（max）发送单次只读问题，要求加载入口并解释投影分册的例子。真实 `tool/ptc-dispatch` 显示先 `skill` 返回“眼前要解决什么”，再 `read` 读取 `references/foundation/projection-and-scale.md` 并返回“一把尺能量到哪里”。两次均无工具错误，最终回答包含例中的 160 与 80。没有用预读文本代替模型调用。
 
-本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照确认原生 CLI 可以读取知识。Web 与 Desktop 的独立 UI、用户决定来源及真实自动预载仍缺实证。
+本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照只确认当时的原生 CLI 可以读取知识。当前 Web 与 Desktop 的记录分别见前文。
 
 ### 可复现的原生 CLI 对照准备
+
+当前 `--native-prepare` 在离线解包后同时检查两个目标的基础及软指引投影。旧检查只认 `item.path`，实测误拒内存入口。现要求本包 provider、同名 Skill、绝对资源根、无裸入口路径及所选正文逐字相符。切片未启用、同名异源、错误目录、伪造文件路径或正文差异均拒绝。此次打包后离线检查通过，重复目录退出 3，未执行模型的空报告退出 3。这些检查不代表 Desktop 已挂载。下述 headless 试读是历史对照路径，当前开关只对 Web 和 Desktop 生效，headless 没有被授权为新切片目标。不得更名或为复现旧对照而把兼容入口记为新入口。
 
 准备命令只会在 `temp/modeling-probes/` 下创建新目录、离线打包已编译的本仓库插件、生成观察回调和一次性配置，不启动模型、不开启虚拟 GUI，不收集旧会话。旧入口尚不支持这条命令时退出 3。验证时应检查准备成功、新目录无模型事件、同一试验标识不可覆盖、报告命令在没有调用时保持阻塞。
 
