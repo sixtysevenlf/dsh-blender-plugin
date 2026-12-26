@@ -5,7 +5,10 @@ import {
   LEDGER_SCHEMA_VERSION,
   type AcceptanceVersion,
   type Actor,
+  type EvidenceCoverage,
+  type EvidenceIssue,
   type EvidenceRecord,
+  type ResourceKind,
   type ResourceStamp,
   type TaskEvent,
 } from '../../../../src/modeling/tasks/types.js'
@@ -54,6 +57,7 @@ function evidence(
   id: string,
   acceptanceVersion: number,
   resources: ResourceStamp[] = [],
+  coverage?: EvidenceCoverage,
 ): EvidenceRecord {
   return {
     id,
@@ -63,6 +67,7 @@ function evidence(
     resources,
     ruleVersion: 'rules-v1',
     acceptanceVersion,
+    ...(coverage === undefined ? {} : { coverage }),
   }
 }
 
@@ -108,6 +113,31 @@ function progress(taskId: string, note: string, percent?: number, actor: Actor =
 
 function resource(resourceId: string, revision: number): NewEvent {
   return { type: 'resource/revised', taskId: null, resourceId, revision, actor: main }
+}
+
+function jsonRoundtrip(events: TaskEvent[]): TaskEvent[] {
+  return events.map((event) => parseTaskEvent(JSON.parse(JSON.stringify(event))))
+}
+
+function stamped(resourceId: string, revision = 1, kind: ResourceKind = 'mesh'): ResourceStamp {
+  return { resourceId, revision, kind, generation: 0 }
+}
+
+function checksOf(entries: Array<[number, readonly EvidenceIssue[]]>) {
+  return new Map(entries)
+}
+
+/** 断言首个证据与任务的新鲜度；done 由任务过期原因是否为空决定。 */
+function expectFreshness(
+  ledger: ReturnType<typeof deriveLedger>,
+  taskId: string,
+  evidenceReasons: string[],
+  taskReasons: string[] = evidenceReasons,
+): void {
+  const done = taskReasons.length === 0
+  const evidence = { fresh: evidenceReasons.length === 0, staleReasons: evidenceReasons }
+  expect(ledger.tasks[taskId].evidence[0]).toMatchObject(evidence)
+  expect(ledger.tasks[taskId]).toMatchObject({ done, staleDone: !done, staleReasons: taskReasons })
 }
 
 describe('deriveLedger', () => {
@@ -661,6 +691,185 @@ describe('deriveLedger', () => {
     expect(final.tasks.car.completion?.seq).toBe(events.length - 1)
     expect(final.tasks.car.completion?.evidenceIds).toEqual(['ev-new'])
   })
+
+  it('preserves optional coverage and resource kind/generation through parse, derive and JSON roundtrip', () => {
+    const kinds = ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'] as const
+    const resources = kinds.map((kind, index) => ({
+      resourceId: 'res-' + index,
+      revision: index === 0 ? Number.MAX_SAFE_INTEGER : index + 1,
+      kind,
+      generation: index === kinds.length - 1 ? Number.MAX_SAFE_INTEGER : index,
+    }))
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('car'))
+    push(submitted('car', evidence('ev-rich', 1, resources, 'complete')))
+    push(accepted('car', ['ev-rich']))
+
+    const raw = JSON.parse(JSON.stringify(events)) as Array<Record<string, unknown>>
+    const rawEvidence = raw[1] as { evidence: { resources: Array<Record<string, unknown>> } }
+    const parsed = raw.map((event) => parseTaskEvent(event))
+    const parsedEvidence = (parsed[1] as EventOf<'evidence/submitted'>).evidence
+    expect(parsedEvidence).toEqual(evidence('ev-rich', 1, resources, 'complete'))
+    rawEvidence.evidence.resources.push({ resourceId: 'raw-extra', revision: 1 })
+    expect(parsedEvidence.resources).toHaveLength(kinds.length)
+
+    const ledger = deriveLedger(parsed)
+    const derivedEvidence = ledger.tasks.car.evidence[0]
+    expect(derivedEvidence).toEqual({
+      ...evidence('ev-rich', 1, resources, 'complete'),
+      fresh: true,
+      staleReasons: [],
+    })
+    expect(ledger.tasks.car.done).toBe(true)
+    const roundtripped = jsonRoundtrip(parsed)
+    expect(roundtripped).toEqual(parsed)
+    expect(deriveLedger(roundtripped)).toEqual(ledger)
+
+    derivedEvidence.resources[0].revision = 7
+    derivedEvidence.resources.push({ resourceId: 'derived-extra', revision: 1 })
+    expect(parsedEvidence.resources).toEqual(resources)
+    parsedEvidence.resources[1].revision = 99
+    expect(derivedEvidence.resources[1].revision).toBe(2)
+  })
+
+  it('treats explicit partial or unavailable coverage as stale and keeps legacy evidence fresh', () => {
+    const legacy = [{ resourceId: 'mesh', revision: 1 }]
+    const cases: Array<{ coverage: EvidenceCoverage | undefined; stale: string[] }> = [
+      { coverage: undefined, stale: [] },
+      { coverage: 'complete', stale: [] },
+      { coverage: 'partial', stale: ['coverage-incomplete'] },
+      { coverage: 'unavailable', stale: ['coverage-incomplete'] },
+    ]
+    for (const { coverage, stale } of cases) {
+      const { events, push } = ledgerBuilder(1_700_000_000_000)
+      push(created('car'))
+      push(submitted('car', evidence('ev-1', 1, legacy, coverage)))
+      push(accepted('car', ['ev-1']))
+      const parsed = jsonRoundtrip(events)
+      const pure = deriveLedger(parsed)
+      const checked = deriveLedger(parsed, checksOf([[1, []]]))
+      const record = (pure.events[1] as EventOf<'evidence/submitted'>).evidence
+      expect(Object.hasOwn(record, 'coverage')).toBe(coverage !== undefined)
+      expect(pure.tasks.car.evidence[0]).toEqual({
+        ...evidence('ev-1', 1, legacy, coverage),
+        fresh: stale.length === 0,
+        staleReasons: stale,
+      })
+      const stamp = pure.tasks.car.evidence[0].resources[0]
+      expect(Object.keys(stamp).sort()).toEqual(['resourceId', 'revision'])
+      expectFreshness(pure, 'car', stale)
+      expectFreshness(checked, 'car', stale)
+    }
+  })
+
+  it('applies checks by submission seq across nodes and blocks parents recursively', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('car', { title: '整车' }))
+    push(created('wheel', { parentId: 'car', order: 1 }))
+    push(created('seat', { parentId: 'car', order: 2 }))
+    push(submitted('wheel', evidence('ev-shared', 1)))
+    push(accepted('wheel', ['ev-shared']))
+    push(submitted('seat', evidence('ev-shared', 1)))
+    push(accepted('seat', ['ev-shared']))
+    push(submitted('car', evidence('car-ev', 1)))
+    push(accepted('car', ['car-ev']))
+    const snapshot = JSON.parse(JSON.stringify(events))
+    const withIssues = deriveLedger(
+      events,
+      checksOf([
+        [3, []],
+        [5, ['coverage-incomplete']],
+        [7, []],
+      ]),
+    )
+    const missing = deriveLedger(
+      events,
+      checksOf([
+        [3, []],
+        [7, []],
+      ]),
+    )
+    expect(withIssues.tasks.wheel.evidence[0].id).toBe('ev-shared')
+    expect(withIssues.tasks.seat.evidence[0].id).toBe('ev-shared')
+    expectFreshness(withIssues, 'wheel', [])
+    expectFreshness(withIssues, 'seat', ['coverage-incomplete'])
+    expectFreshness(missing, 'wheel', [])
+    expectFreshness(missing, 'seat', ['resource-unavailable'])
+    for (const ledger of [withIssues, missing]) {
+      expect(ledger.tasks.car.unmetChildren).toEqual(['seat'])
+      expect(ledger.tasks.car).toMatchObject({
+        done: false,
+        staleDone: true,
+        staleReasons: ['children-not-fresh'],
+      })
+      expect(canAccept(ledger, 'car')).toMatchObject({
+        ok: false,
+        reasons: ['children-not-fresh'],
+        unmetChildren: ['seat'],
+      })
+      expect(ledger.events).toEqual(snapshot)
+    }
+    expect(events).toEqual(snapshot)
+  })
+
+  it('uses checks as authoritative for offline resource comparison and issue reasons', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('body'))
+    push(resource('mesh', 2))
+    push(submitted('body', evidence('ev-offline-stale', 1, [stamped('mesh', 1)])))
+    push(accepted('body', ['ev-offline-stale']))
+    const ledger = deriveLedger(events, checksOf([[2, []]]))
+    expectFreshness(ledger, 'body', [])
+    expect(ledger.tasks.body.evidence[0].resources).toEqual([stamped('mesh', 1)])
+  })
+
+  it('propagates each upper-layer evidence issue verbatim', () => {
+    const issues: readonly EvidenceIssue[] = [
+      'resource-revision',
+      'resource-unavailable',
+      'rule-version',
+      'evidence-missing',
+      'coverage-incomplete',
+    ]
+    for (const issue of issues) {
+      const { events, push } = ledgerBuilder(1_700_000_000_000)
+      push(created('car'))
+      push(submitted('car', evidence('ev-1', 1)))
+      push(accepted('car', ['ev-1']))
+      expectFreshness(deriveLedger(events, checksOf([[1, [issue]]])), 'car', [issue])
+    }
+  })
+
+  it('keeps reopen, acceptance-version and submission timing gates when checks are empty', () => {
+    const { events, push } = ledgerBuilder(1_700_000_000_000)
+    push(created('hinge'))
+    push(submitted('hinge', evidence('ev-hinge', 1)))
+    push(accepted('hinge', ['ev-hinge']))
+    push({ type: 'task/reopened', taskId: 'hinge', reason: '需重验', actor: main })
+    push(created('panel', { order: 1 }))
+    push(submitted('panel', evidence('ev-panel', 1)))
+    push(accepted('panel', ['ev-panel']))
+    push(revised('panel', 2))
+    push(created('late', { order: 2 }))
+    push(accepted('late', ['ev-late']))
+    push(submitted('late', evidence('ev-late', 1)))
+    const ledger = deriveLedger(
+      events,
+      checksOf([
+        [1, []],
+        [5, []],
+        [10, []],
+      ]),
+    )
+    const expectations: Array<[string, string[], string[]]> = [
+      ['hinge', ['reopened'], ['reopened']],
+      ['panel', ['acceptance-version'], ['acceptance-version']],
+      ['late', [], ['evidence-missing']],
+    ]
+    for (const [taskId, evidenceReasons, taskReasons] of expectations) {
+      expectFreshness(ledger, taskId, evidenceReasons, taskReasons)
+    }
+  })
 })
 
 describe('parseTaskEvent schema', () => {
@@ -845,5 +1054,45 @@ describe('parseTaskEvent schema', () => {
     })
     expectRejected({ ...createdEvent, acceptance: acceptance(2) })
     expectRejected({ ...createdEvent, acceptance: { ...acceptance(1), parentVersion: 1 } })
+  })
+
+  it('validates optional coverage and resource kind/generation pairs with safe integers', () => {
+    const events = sampleEvents()
+    const revised = events[1] as EventOf<'acceptance/revised'>
+    const evidenceEvent = events[5] as EventOf<'evidence/submitted'>
+    const resourceEvent = events[6] as EventOf<'resource/revised'>
+    const acceptedEvent = events[9] as EventOf<'task/accepted'>
+    const base = { resourceId: 'mesh', revision: 1 }
+    const unsafe = Number.MAX_SAFE_INTEGER + 1
+    const withEvidence = (patch: Record<string, unknown>) => ({
+      ...evidenceEvent,
+      evidence: { ...evidenceEvent.evidence, ...patch },
+    })
+    const invalid: unknown[] = [
+      withEvidence({ coverage: 'full' }),
+      withEvidence({ coverage: 7 }),
+      withEvidence({ acceptanceVersion: unsafe }),
+      { ...resourceEvent, revision: unsafe },
+      { ...acceptedEvent, acceptanceVersion: unsafe },
+      {
+        ...revised,
+        acceptance: {
+          ...revised.acceptance,
+          version: unsafe,
+          parentVersion: Number.MAX_SAFE_INTEGER,
+        },
+      },
+    ]
+    for (const resource of [
+      { ...base, kind: 'mesh' },
+      { ...base, generation: 0 },
+      { ...base, kind: 'curve', generation: 0 },
+      { ...base, kind: 'mesh', generation: -1 },
+      { ...base, kind: 'mesh', generation: unsafe },
+      { ...base, revision: unsafe },
+    ]) {
+      invalid.push(withEvidence({ resources: [resource] }))
+    }
+    for (const event of invalid) expectRejected(event)
   })
 })
