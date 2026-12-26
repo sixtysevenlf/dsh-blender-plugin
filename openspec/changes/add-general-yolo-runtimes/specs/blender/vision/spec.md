@@ -224,6 +224,14 @@ backend/device 配置错误、provider 或 plugin 不可用、真实 session 创
 - **WHEN** 一个共享安装/模型写入锁仍由活跃进程持有，或记录指向已死亡进程
 - **THEN** 活跃锁导致等待/超时/忙错误且不覆盖目标，过期锁只在确认原持有者已死亡后回收，不并发写入半文件
 
+#### Scenario: Fresh malformed shared lock fails closed during the write grace period
+- **WHEN** 共享 `install.lock` 已被创建但其内容为空、截断或不是合法锁记录，且其 mtime 距当前不足 30 秒写入宽限期
+- **THEN** 获锁者返回可重试的 `vision_install_busy`（`details.reason=lock_malformed`），不删除、覆盖或改名该锁，也不开始安装；稍后重试或宽限期后的恢复可以继续，不能把正在创建锁的短暂中间状态当成陈旧锁
+
+#### Scenario: Aged malformed shared lock is quarantined with its evidence
+- **WHEN** 空、截断或无法解析的残余 `install.lock` 超过 30 秒写入宽限期未被修改，且获锁者再次读取时内容仍与首次观察到的损坏记录一致
+- **THEN** 获锁者将其原子改名为唯一的 `install.lock.malformed-<timestamp>-<pid>-<random>` 并保留原字节作为证据，随后竞争新锁；安装应能恢复而不是永久卡在 `lock_malformed`，但不得以隔离为由删除或改写有效活锁、忽略 PID 复用或停止校验未知进程存活
+
 #### Scenario: Existing manifest key is never overwritten
 - **WHEN** 两个 host 在锁内先后尝试写入同一模型 key，而第一个已写入该 key
 - **THEN** 第二个保留已有条目与文件，不覆盖或静默改指向另一文件，并报告冲突或复用结果
