@@ -87,7 +87,7 @@
   - Scope: src/modeling/tasks/types.ts、src/modeling/tasks/schema.ts、src/modeling/tasks/reducer.ts、tests/unit/js/modeling/tasks-reducer.test.ts
   - Out: 不接数据库／HTTP／真实资源；不接受模型自报身份参数；不以当前状态覆盖历史，不把 done 存成永久布尔真相
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-reducer.test.ts 退出 0：从追加事件推导 task、acceptance version、assignee、progress、blocked、needs_recovery、done、stale_done 与历史；改验收生成新版本且旧证据不再新鲜；必需子卡过期阻止父完成，重开保留旧完成链
-- [ ] 3.2 实现事务持久存储、schema 迁移与异常重启恢复
+- [x] 3.2 实现事务持久存储、schema 迁移与异常重启恢复
   - Scope: src/modeling/tasks/store.ts、src/modeling/tasks/migrations.ts、tests/unit/js/modeling/tasks-store.test.ts、tests/integration/js/modeling/tasks-durability.test.ts
   - Out: 不改建模内核、不把数据写进 .blend 或临时作业表、不使用无事务平面 JSON 当权威；不承诺跨机同步
   - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-store.test.ts tests/integration/js/modeling/tasks-durability.test.ts 退出 0：在测试专用临时目录实际建库，事务提交后新连接可读、未提交回滚不留半条事件、并发操作串行无重复追加、schema 从上一版本迁入可查询且旧库备份／降级路径明确；子进程强制退出再开启不丢已提交状态
