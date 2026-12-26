@@ -208,8 +208,7 @@ describe('任务账本角色与范围门', () => {
       ],
       [
         'reviseAcceptance',
-        () =>
-          service.reviseAcceptance(subCaller, { taskId: 'car', acceptance: acceptance(2) }),
+        () => service.reviseAcceptance(subCaller, { taskId: 'car', acceptance: acceptance(2) }),
       ],
       ['assign', () => service.assign(subCaller, { taskId: 'car', assignee: mainActor })],
       ['reopen', () => service.reopen(subCaller, { taskId: 'car', reason: 'sub 重开' })],
@@ -286,10 +285,10 @@ describe('任务账本角色与范围门', () => {
     const before = store.read().length
     expectServiceError(
       () =>
-        service.reportProgress(
-          { id: 'x', role: 'admin' } as unknown as LedgerCaller,
-          { taskId: 'car', note: 'x' },
-        ),
+        service.reportProgress({ id: 'x', role: 'admin' } as unknown as LedgerCaller, {
+          taskId: 'car',
+          note: 'x',
+        }),
       'unknown-actor',
     )
     expectServiceError(
@@ -423,7 +422,15 @@ describe('任务账本角色与范围门', () => {
     for (const name of Object.keys(service)) {
       expect(typeof (service as unknown as Record<string, unknown>)[name]).toBe('function')
     }
-    const forbidden = ['delete', 'remove', 'deleteTask', 'rewrite', 'truncate', 'update', 'referenceDecision']
+    const forbidden = [
+      'delete',
+      'remove',
+      'deleteTask',
+      'rewrite',
+      'truncate',
+      'update',
+      'referenceDecision',
+    ]
     for (const name of forbidden) {
       expect(Object.hasOwn(service, name)).toBe(false)
     }
