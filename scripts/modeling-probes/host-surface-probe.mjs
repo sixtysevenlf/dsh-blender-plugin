@@ -24,12 +24,13 @@ const valid = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test
 
 // The host only records probe events. Neither RPC nor logging accepts a user prompt or a path.
 function probeHandler(stamp, record) {
+  const denied = (code) => ({ ok: false, error: { code, message: code, details: {} } })
   return async (endpoint, payload, _signal, peer) => {
-    if (peer?.principal?.kind !== 'owner') return { ok: false, reason: 'forbidden' }
+    if (peer?.principal?.kind !== 'owner') return denied('forbidden')
     if (endpoint !== 'read' || payload?.op !== 'snapshot' || Object.keys(payload).length !== 1)
-      return { ok: false, reason: 'unsupported' }
+      return denied('unsupported')
     record('owner-read')
-    return { ok: true, revision: stamp.slice(-8), title: '建模只读探针' }
+    return { ok: true, value: { revision: stamp.slice(-8), title: '建模只读探针' } }
   }
 }
 
@@ -111,7 +112,12 @@ function clientPlugin(require) {
           ctx.connection.rpc
             .call('/modeling-probe', 'read', { op: 'snapshot' })
             .then((v) => {
-              if (live) update(v.ok ? v.title + ' · ' + v.revision : '访问被拒')
+              if (!live) return
+              if (v?.ok !== true) return update('访问被拒')
+              const { title, revision } = v.value ?? {}
+              if (title !== '建模只读探针' || !/^[a-z0-9-]{1,8}$/.test(revision ?? ''))
+                return update('快照格式异常')
+              update(`${title} · ${revision}`)
             })
             .catch(() => {
               if (live) update('查询失败')
@@ -529,13 +535,8 @@ async function main() {
     env.ELECTRON_RUN_AS_NODE = '1'
     args.push('--expose-internals', process.env.MODELING_DSH_ENTRY)
   }
-  const result = spawnSync(program, [...args, '--version'], {
-    env,
-    cwd: work,
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 15000,
-  })
+  const opts = { env, cwd: work, encoding: 'utf8', windowsHide: true }
+  const result = spawnSync(program, [...args, '--version'], { ...opts, timeout: 15000 })
   const version = result.stdout?.trim()
   assert(
     result.status === 0 && /^\d+\.\d+\.\d+[a-z0-9.-]*$/i.test(version),
@@ -545,13 +546,7 @@ async function main() {
   put(path.join(work, 'target.json'), metadata)
   console.log(JSON.stringify(metadata))
   const profile = [...args, '--profile', target, '--patch', path.join(work, 'probe.yml')]
-  const cfg = spawnSync(program, [...profile, '--dump-config'], {
-    env,
-    cwd: work,
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 20000,
-  })
+  const cfg = spawnSync(program, [...profile, '--dump-config'], { ...opts, timeout: 20000 })
   const exclusive = cfg.stderr?.includes('managed exclusively by the Electron application')
   const composed =
     cfg.status === 0 && cfg.stdout.includes(pkgName) && cfg.stdout.includes('preset-modeling-probe')
