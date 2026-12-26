@@ -210,7 +210,7 @@ afterEach(() => {
 })
 
 describe('证据登记、资源戳核对、过期派生与重开补证', () => {
-  it('E5：外部推进依赖后子卡过期、拒绝父完成，重开补证再验收后可完成', () => {
+  it('外部推进依赖后子卡过期、拒绝父完成，重开补证再验收后可完成', () => {
     const ctx = setupMemory()
     const { store, service, state } = ctx
     expect(Object.keys(service).sort().join(' ')).toBe(METHODS)
