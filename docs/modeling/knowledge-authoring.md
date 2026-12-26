@@ -44,6 +44,10 @@
 
 ### 内容确认记录
 
+2026-12-26，项目开发者 `sixtysevenlf` 明确接受 [4b8e1ec](https://github.com/sixtysevenlf/dsh-blender-plugin/commit/4b8e1ecf787ca423dc7ef48b874c0b13e54decdd) 的 2.9 预设与入口软规范，授权在该项验收条件满足后记录和勾选。范围为先自建任务树、原生按需读取、关键改形后倾向在同一程序看图、数值证据可用、无需逐步截图或逐卡审批，以及双交付时保留可编辑母版、只固化副本、分别复核。对应入口 Git 对象 `82c06ecb09e236ad7b98f874f9b3b57edcfb9929`，预设 `f4eba623eb581f4ff4a7fbba699a9c4ccb653a4a`。
+
+授权前两态断言均已通过。复核时 2.9 指定测试 5 项通过。在独立目录使用 0.4.0-alpha.2 随附 Cordis、原生 `SystemPrompt`、`renderPrompt`、persona 及 `SkillRegistry`，用同一个离线模型名称作为模板变量，分别装配 Web 与 Desktop 目标的预设和入口。两目标的同态渲染文本及原生入口逐字一致。关闭态二者 SHA-256 前 14 位分别为 `4e6048aefef7e7`、`16125353bd2c3f`，开启态为 `468347e7b31ab8`、`e0bc5d7ec71b61`。这是两目标软规范的 SDK 组合验证，未连接模型，未包括整套宿主的其他全局提示。此次授权和勾选只对应 2.9，不代替 1.3、1.4、2.2、2.8 的现场条件或发布验收。
+
 2026-12-26，项目开发者 `sixtysevenlf` 明确接受 [4f68221](https://github.com/sixtysevenlf/dsh-blender-plugin/commit/4f68221f98874562f72d676d571e695536353b34) 的 2.3 至 2.7 正文，并授权在各自其余条件满足后记录和勾选。该次确认只涵盖下列内容。
 
 | 任务 | 开发者认可的内容 | 本次独立复查 |
