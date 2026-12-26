@@ -391,6 +391,10 @@ function checkVectors() {
     expect(cases.has(name), name).toBe(true)
 }
 
+function inspectErrorDocs(domain: Row, md: string) {
+  for (const code of Object.keys(domain)) expect(md).toContain('`' + code + '`')
+}
+
 describe('modeling v1 declaration freeze', () => {
   it('validates the authoritative input and the independent documentation digest', () => {
     const data = JSON.parse(source()),
@@ -407,8 +411,8 @@ describe('modeling v1 declaration freeze', () => {
         .join(', ')
       expect(md).toContain(`| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` |`)
     }
-    for (const code of [...Object.keys(data.errors.domain), ...data.errors.existing])
-      expect(md).toContain('`' + code + '`')
+    inspectErrorDocs(data.errors.domain, md)
+    for (const code of data.errors.existing) expect(md).toContain('`' + code + '`')
     for (const id of data.guidance.resources) expect(md).toContain('`' + id + '`')
     expect(ids.size).toBe(data.actions.length)
   })
@@ -488,6 +492,27 @@ describe('modeling v1 declaration freeze', () => {
       if (change === 'extraParam') target.parameters.approval = { type: 'bool', required: false }
       expect(() => validate(copy), change).toThrow()
     }
+  })
+  it.each(['budgets', 'owner', 'resource', 'entry', 'kind', 'error', 'assignment', 'retry', 'action'])(
+    'rejects drift in the v1 %s declaration even with a refreshed digest',
+    (field) => {
+      const x = JSON.parse(source())
+      if (field === 'budgets') delete x.types.budgets
+      if (field === 'owner') delete x.guidance.owner
+      if (field === 'resource') x.guidance.resources.pop()
+      if (field === 'entry') x.guidance.entry = 'other/SKILL.md'
+      if (field === 'kind') x.guidance.kinds.pop()
+      if (field === 'error') delete x.errors.domain.modeling_decision_invalid
+      if (field === 'assignment') x.errors.domain.modeling_decision_invalid.owner = 'H'
+      if (field === 'retry') x.errors.domain.modeling_task_stale.retryable = false
+      if (field === 'action') x.actions[0].errors.pop()
+      expect(() => validate(x)).toThrow()
+    },
+  )
+  it('rejects a drift in documented error ownership', () => {
+    const changed = doc().replace('`modeling_decision_invalid` | P', '`modeling_decision_invalid` | H')
+    expect(changed).not.toBe(doc())
+    expect(() => inspectErrorDocs(JSON.parse(source()).errors.domain, changed)).toThrow()
   })
   it('checks public interoperability vectors without a signing key', checkVectors)
 })
