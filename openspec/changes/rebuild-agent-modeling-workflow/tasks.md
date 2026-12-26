@@ -12,7 +12,7 @@
   - Scope: scripts/modeling-bpy-fixture.mjs、tests/integration/blender/modeling/legacy_geometry_semantics.py、tests/fixtures/modeling/legacy-geometry-golden.json
   - Out: 不建立或猜填旧 op 全量清单（独立任务 1.7）、不删改任何旧 op、不宣称 Q19 替代已通过、不改 DNN vision_* 清单
   - Verify: node scripts/modeling-bpy-fixture.mjs tests/integration/blender/modeling/legacy_geometry_semantics.py 在真实 Blender 4.2 退出 0，覆盖倒角、布尔消费 cutter、立即／live 镜像阵列、旧 join world-space、shade_auto 六组并输出稳定可重复比较的语义快照；对旧结果与独立期望逐项断言，不依赖实现临时ID
-- [ ] 1.3 双端探针：DSH Web 与 DSH Desktop 的新预设、原生 Skill 读取、只读视图与受信用户来源扩展点
+- [x] 1.3 双端探针：DSH Web 与 DSH Desktop 的新预设、原生 Skill 读取、只读视图与受信用户来源扩展点
   - Scope: docs/modeling/early-host-probes.md、scripts/modeling-probes/host-surface-probe.mjs、temp/modeling-probes/**
   - Out: 不改 DSH 安装目录或宿主内部；不把 provider 注册或静态文件存在当模型已读；不凭探针给运行时性能或 Flash 成功率背书；不改两端的交付范围；不把可选自动预载的按端降级套用到必需交付的只读视图；未完成 Desktop 视图路径的实证不宣称双端可用
   - Verify: 用当次构建的最小打包插件分别在真实 DSH Web 与真实 DSH Desktop 各自干净 profile 运行，报告按端列实际模型可见工具、Skill 目录、显式读取调用与读到入口的证据，以及可选基础预载能力、宿主可提供的真实用户决定事件来源。两端主动 Skill 读取都必须可行；可选自动预载缺失只记该端降级。只读视图必须在 DSH Web 实际打开最小只读面板并验证其插件槽与查询通道；对 DSH Desktop 必须取得三类可复核结论之一：(a) 用最小打包插件实际挂载并打开自定义只读视图，记录公开入口、查询通道、鉴权与打包要求；(b) 不支持自定义挂载但可用宿主受支持入口打开插件提供的本机受控只读页面，记录入口、URL／访问控制、投影来源与打包方式；(c) 两者都不可用，附可复核探测证据。仅 (a)／(b) 可按已证实薄适配继续 3.10 对应出口；(c) 必须在实现 Desktop 视图前停下并向用户报告，由用户在授权扩展宿主接入范围或暂时接受仅 Web 缩减交付之间明确选择，未获决定不得改宿主、不得伪报双端完成。受信人工来源若某端 API 不同同样记录确切接口、薄适配或不可用降级；具体 Desktop 视图入口不得靠假设填写。
