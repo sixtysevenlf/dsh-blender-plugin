@@ -70,15 +70,32 @@ const definitions = [
 ] as const
 
 type Slice = (typeof definitions)[number][0]
+const guidance = new Set<Slice>(['2.1', '2.2', '2.3', '2.8', '2.9'])
+
+// Preserve the v1 target as the off-state baseline. Trial compatibility is scoped per slice.
+function supportedVersions(id: Slice) {
+  const forTarget = (target: Target): readonly string[] =>
+    Object.freeze(guidance.has(id) ? [targets[target], '0.4.0-alpha.2'] : [targets[target]])
+  return Object.freeze({ web: forTarget('web'), desktop: forTarget('desktop') })
+}
 export const modelingMatrix = Object.freeze({
   version: 1,
   slices: Object.freeze(
     definitions.map(([id, legacy, capability]) =>
-      Object.freeze({ id, legacy, capability, targets, defaultEnabled: false as const }),
+      Object.freeze({
+        id,
+        legacy,
+        capability,
+        targets,
+        versions: supportedVersions(id),
+        defaultEnabled: false as const,
+      }),
     ),
   ),
 })
-const ids = new Set<string>(modelingMatrix.slices.map((row) => row.id))
+const supported = new Map<string, ReturnType<typeof supportedVersions>>(
+  modelingMatrix.slices.map((row) => [row.id, row.versions]),
+)
 type Rejection = 'unknown_target' | 'unknown_slice' | 'unsupported_version' | 'invalid_plan'
 type Decision =
   { ok: false; code: Rejection } | { ok: true; target: Target; version: string; enabled: boolean }
@@ -103,14 +120,21 @@ function decide(target: Target, id: string, raw: string | undefined): Decision {
   if (!record(plan) || !Array.isArray(plan.enable) || Object.keys(plan).length !== 2) {
     return { ok: false, code: 'invalid_plan' }
   }
-  if (plan.version !== version) return { ok: false, code: 'unsupported_version' }
+  const requested = plan.version
+  if (typeof requested !== 'string' || !supported.get(id)?.[target].includes(requested)) {
+    return { ok: false, code: 'unsupported_version' }
+  }
   const values: unknown[] = plan.enable
-  if (new Set(values).size !== values.length || values.some((x) => typeof x !== 'string')) {
+  if (new Set(values).size !== values.length) {
     return { ok: false, code: 'invalid_plan' }
   }
-  if (values.some((x) => typeof x === 'string' && !ids.has(x)))
-    return { ok: false, code: 'unknown_slice' }
-  return { ...disabled, enabled: values.includes(id) }
+  for (const value of values) {
+    if (typeof value !== 'string') return { ok: false, code: 'invalid_plan' }
+    const versions = supported.get(value)
+    if (!versions) return { ok: false, code: 'unknown_slice' }
+    if (!versions[target].includes(requested)) return { ok: false, code: 'unsupported_version' }
+  }
+  return { ...disabled, version: requested, enabled: values.includes(id) }
 }
 
 /** Binds two call paths, never persists a flag in a task or retries a failed side effect. */
@@ -119,7 +143,7 @@ export class ModelingRollout {
 
   inspect(target: string, id: string): Decision {
     if (target !== 'web' && target !== 'desktop') return { ok: false, code: 'unknown_target' }
-    if (!ids.has(id)) return { ok: false, code: 'unknown_slice' }
+    if (!supported.has(id)) return { ok: false, code: 'unknown_slice' }
     return decide(target, id, this.env.DSH_BLENDER_MODELING_ROLLOUT)
   }
 
