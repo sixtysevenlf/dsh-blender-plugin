@@ -158,3 +158,65 @@ it('reports exactly which grant was revoked, including a no-op', () => {
   expect(formatSessionResult('revoke', { ok: true, revoked: [] })).toContain('未找到')
   expect(formatSessionResult('revoke', { ok: true, revoked: ['g-1'] })).toContain('g-1')
 })
+
+it('does not let an invocation queued for a revoked grant continue under its replacement', async () => {
+  vi.useFakeTimers()
+  const { r, main, child, attach, grant } = setup()
+  expect(attach().ok).toBe(true)
+  const original = grant()
+  if (!original.ok) throw Error('missing original')
+  expect((await r.beginPy(child, sid)).ok).toBe(true)
+  const queued = r.beginPy(child, sid, 600)
+  r.revoke(main, sid, String(original.grant.id))
+  expect(grant().ok).toBe(true)
+  r.endPy(child, sid)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(await queued).toMatchObject({ ok: false })
+  expect(r.getSession(sid)?.activePy).toBeNull()
+})
+it('holds a running native Python call exclusive even after the relationship ends', async () => {
+  const { r, main, child, link, attach, grant } = setup()
+  attach()
+  grant()
+  expect((await r.beginPy(child, sid)).ok).toBe(true)
+  link.live = false
+  r.list()
+  expect(r.authorizeWrite(main, sid, 'object:Cube')).toMatchObject({ ok: false, code: 'py_busy' })
+  expect(r.endPy(child, sid).ok).toBe(true)
+  expect(r.authorizeWrite(main, sid, 'object:Cube').ok).toBe(true)
+})
+it('limits ownerless reads to legitimate history and drops stale members on replacement', () => {
+  vi.useFakeTimers()
+  const { r, main, child, attach } = setup()
+  attach()
+  const stranger = {
+    hostId: 'host',
+    agentId: 'new-main',
+    dshSessionId: 'new-main',
+    role: 'main' as const,
+  }
+  expect(sessionReadGateFor(main, r, { ...args, instanceId: 'two' })).toBeTruthy()
+  vi.advanceTimersByTime(121000)
+  r.list()
+  expect(sessionReadGateFor(main, r, args)).toBeNull()
+  expect(sessionReadGateFor({ ...child }, r, args)).toBeTruthy()
+  expect(sessionReadGateFor(stranger, r, args)).toBeTruthy()
+  expect(r.attach(stranger, { instanceId: 'one' }).ok).toBe(true)
+  expect(r.listFor(main)).toHaveLength(0)
+  expect(sessionReadGateFor(main, r, args)).toBeTruthy()
+})
+it('does not return sibling scopes when updating an attached delegate presence', () => {
+  const { r, main, child, attach } = setup()
+  attach()
+  const other = { ...main, agentId: 'other', role: 'subagent' as const }
+  r.attach(other, { instanceId: 'one' })
+  expect(r.grant({ ...main }, sid, 'object:private-scope', other).ok).toBe(true)
+  for (const result of [
+    r.updateSelection(child, sid, ['Box']),
+    r.notice(child, sid, 'update'),
+    r.updateView(child, sid, { viewpoint: 'viewport' }),
+  ]) {
+    expect(result.ok).toBe(true)
+    expect(JSON.stringify(result)).not.toContain('private-scope')
+  }
+})
