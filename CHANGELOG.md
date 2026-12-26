@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- 新功能（远程会话提供方接缝）：新增可选 `blenderRemoteSessions` cordis 服务与远程会话 provider 注册表。会话绑定工具在无 ready GUI 会话时可请求 provider `ensure`，等待返回的 addon instance 连接后自动 attach；provider 负责创建/停止外部会话及清理。没有 provider 时保持原有 `session_required` 行为。回归：`tests/unit/js/remote-session-provider.test.ts`、`tool-surface-3-1.test.ts`。
+
+- 新功能（可选外部桌面/会话身份）：addon 可通过 `DSHBB_TARGET_ID` 在握手中上报可选的 `targetId`；DSH 会话与 Web presence 展示该标识，供外部生命周期/桌面插件关联 Blender 会话。未设置时行为不变，不影响会话归属或写权限。回归：`tests/unit/python/test_addon_remote_gateway.py`、`tests/unit/js/addon-version.test.ts`、`session-registry.test.ts`、`web-presence.test.ts`。
+
+- 新功能（远程 Gateway 与打包运行时）：addon 可用 `DSHBB_GATEWAY_URL`（`ws://`/`wss://`，支持反向代理路径前缀）、`DSHBB_GATEWAY_CA` 和成对的 `DSHBB_GATEWAY_CERT`/`DSHBB_GATEWAY_KEY` 连接远端 DSH Gateway；`DSHBB_RUNTIME_ROOT` 可指向镜像内的 `dsh_blender_runtime`。本地 loopback/发现仍是默认路径，远端模式跳过本地发现；宿主 Gateway 的监听边界不变，TLS 由部署方终结。该传输不绑定任何远程桌面产品。回归：`tests/unit/python/test_addon_remote_gateway.py`、`test_addon_tls.py`。
+
 - 工程（发布门 Windows helper 校验）：`scripts/check-win-helper.mjs` 拿 `git rev-parse --short HEAD` 与 helper `build.json` 里的提交逐字比较，但 git 的缩写长度取自各自的对象库（helper 构建 job 给 7 位、校验 job 给 8 位），同一个提交会被判成不一致；现在接受任一侧是另一侧的前缀，真正不同的提交仍然失败，`sourceSha256` 校验不变。
 
 - 工程（发布门 parity 与 3.1 目录增长）：`scripts/check-parity.mjs` 一直拿 TS 迁移前的 base `b8778c8` 要求目录计数与 op 名逐字节相等，vision / animation 两族进来后（`839ceb8e`，2026-11-13）就变成 `34/228 -> 36/239` 红色，而 11-08 之后没有跑过 CD，直到 3.1.0-alpha.2 发布才暴露。现在按 3.1 工具面同样的声明式写法收口：base 与 current 的 families/ops 两侧都钉死（34/228、36/239）、只放行 `animation` / `vision` 及其 11 个 op、`PLAN_CATALOG` 钉 34 -> 36、`planOpNames()` 允许声明增项，`CONTRACT_ROUTES` → `CONTRACT_PATHS` 的改名按 29 条路径比对；命令目录在应用声明删除后两侧仍是 25，继续严格相等。数值与 `tests/fixtures/capability.lock.json`、`tests/unit/js/tool-surface-3-1.test.ts`、`tests/unit/js/contract/op-contract.test.ts` 一致。回归：`node scripts/check-parity.mjs`（base b8778c8）PASS。

@@ -107,7 +107,7 @@ Install the standalone modeling skill (only needed for hosts that do not load th
 
 1. **Install the bundled addon first.**
 
-   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. The addon dials the DSH Gateway at 127.0.0.1:29877 after Connect; it does not listen on a port. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
+   Download **blender/addon/dsh_blender_bridge.zip** from the blender/addon/ folder of this repository. In Blender, open Edit > Preferences > Extensions > Install from Disk..., select that zip, enable DSH Blender Bridge, open the N panel in the 3D view, and click Connect. By default the addon dials the DSH Gateway at 127.0.0.1:29877 after Connect; it does not listen on a port. A container/orchestrated deployment can set `DSHBB_GATEWAY_URL` to a local or remote `ws://`/`wss://` endpoint and `DSHBB_RUNTIME_ROOT` to its packaged runtime; optional `DSHBB_GATEWAY_CA` and `DSHBB_GATEWAY_CERT`/`DSHBB_GATEWAY_KEY` configure TLS/mTLS (see [docs/配置参考.md](docs/配置参考.md) §2.2.3.1). The remote bridge is independent of which remote desktop transport presents the session. Replacing or upgrading the addon requires a Blender restart: there is no hot reload, and a 3.0.x addon keeps its old 9876 listener until Blender exits. If you previously installed the single-file `dsh_blender_bridge.py`, disable and remove it first: 3.1 installs only this Blender extension.
 
    Keep this addon as your only agent bridge. If `MCP for Blender` / `blender_mcp` (or any other Blender-side agent bridge) is enabled, turn it off — uninstalling is not required. Your other addons can stay. If the rest of the installation does not work, check this step first.
 
@@ -202,6 +202,8 @@ The DSH Web client provides a Blender Presence tab in the right sidebar (also re
 On Windows and Linux the Gateway can launch an isolated Blender GUI for the agent. It defaults to `auto` on Windows after the V0 acceptance and is opt-in preview on Linux. Agent starts are still denied by default: the plugin config `allowVirtualGui` defaults to `false`, and a human must enable the switch in the DSH Blender Presence tab (the switch is runtime-only and resets on reload). The tab also shows how many user-started Blender windows are connected. Missing prerequisites never start silently: `blender_session start kind=virtual-gui` returns `stage=config` with the exact command, and `/blender doctor --fix` (or the add-on preferences button) installs only the same plan. One-click is limited to `xvfb` on Ubuntu 22.04/24.04 and Debian 12 through `pkexec`; VirtualGL must come from its official repository, GPU drivers are detected but never installed, and unsupported platforms get the manual command. See [configuration §5.7](docs/配置参考.md).
 
 ## Documentation
+
+- [Remote session providers](docs/remote-session-provider.md) — optional service for adapters that own external Blender session lifecycle.
 
 - Surface algorithm: [skills/blender-modeling/references/曲面算法.md](skills/blender-modeling/references/曲面算法.md)
 - Step-by-step guide: [docs/操作教程.md](docs/操作教程.md)

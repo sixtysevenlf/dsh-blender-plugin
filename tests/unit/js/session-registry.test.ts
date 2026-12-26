@@ -46,6 +46,15 @@ describe('3.1 GUI session registry', () => {
     expect((r.session.agents as unknown[]).length).toBe(1)
   })
 
+  it('carries the optional desktop targetId into the session view', () => {
+    const { registry } = setup([{ instanceId: 'inst-1', ready: true, targetId: 'target-01' }])
+    const r = registry.attach(main())
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.session.targetId).toBe('target-01')
+    expect(registry.list()[0]).toMatchObject({ targetId: 'target-01' })
+  })
+
   it('never creates a user-gui session for a virtual-gui instance', () => {
     const { registry } = setup([{ instanceId: 'vgui-1', kind: 'virtual-gui', ready: true }])
     const r = registry.attach(main(), { instanceId: 'vgui-1' })

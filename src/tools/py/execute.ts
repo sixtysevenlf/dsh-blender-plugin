@@ -78,7 +78,14 @@ async function appendSee(
       String(session.instanceId || ''),
       String(session.id || ''),
     )
-  } catch {
+  } catch (error) {
+    // Keep the script result, but surface why the requested visual check failed
+    // (for example a remote Pod whose workDir is not shared with the DSH host).
+    out.text =
+      text(out.text) +
+      String.fromCharCode(10) +
+      '⚠ SEE capture failed: ' +
+      text(error instanceof Error ? error.message : error)
     return
   }
   const dd = frameDedupe('py-see:' + String(size), f.hash, !!args.force)

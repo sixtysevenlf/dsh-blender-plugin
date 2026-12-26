@@ -28,6 +28,7 @@ import {
   fail,
   grantView,
   heartbeatOwner,
+  holdsGrant,
   isMain,
   ownerMatches,
   ownerOf,
@@ -48,6 +49,7 @@ import { VirtualGuiLifecycle, waitForAddonInstance } from './virtual-gui.js'
 import type { ProviderSelector } from './virtual-gui.js'
 import { SessionSwitchController } from './switch.js'
 import type {
+  AgentAccess,
   CallerIdentity,
   InstanceRef,
   SessionKind,
@@ -223,14 +225,45 @@ export class SessionRegistry {
     return result
   }
 
+  private accessOfInstance(instanceId: string | null | undefined): AgentAccess | undefined {
+    if (!instanceId) return undefined
+    return this.listInstances().find((x) => x.instanceId === instanceId)?.access
+  }
+
+  /** Agent control access for a payload/session, if an instance advertises one. */
+  instanceAccess(instanceId?: string, sessionId?: string): AgentAccess | undefined {
+    const session = sessionId ? this.sessions.get(String(sessionId)) : null
+    const id = instanceId || session?.instanceId || undefined
+    return this.accessOfInstance(id)
+  }
+
+  /** Ready addon instances, including explicit sessions not yet attached. */
+  listConnectedInstances(): Record<string, unknown>[] {
+    this.prune()
+    return this.listInstances()
+      .filter((x) => x.ready === true)
+      .map((x) => ({
+        instanceId: x.instanceId,
+        kind: x.kind || 'user-gui',
+        ready: true,
+        project: x.project || '',
+        ...(x.targetId === undefined ? {} : { targetId: x.targetId }),
+        ...(x.access === undefined ? {} : { access: x.access }),
+      }))
+  }
+
   list(): Record<string, unknown>[] {
     this.prune()
-    return [...this.sessions.values()].map(sessionView)
+    return [...this.sessions.values()].map((s) =>
+      sessionView(s, this.accessOfInstance(s.instanceId)),
+    )
   }
 
   listFor(c: CallerIdentity): Record<string, unknown>[] {
     this.prune()
-    return [...this.sessions.values()].filter((s) => this.visible(c, s)).map(sessionView)
+    return [...this.sessions.values()]
+      .filter((s) => this.visible(c, s))
+      .map((s) => sessionView(s, this.accessOfInstance(s.instanceId)))
   }
 
   /** Owner or attached agent: the only callers allowed to read a session view. */
@@ -257,7 +290,7 @@ export class SessionRegistry {
       )
     if (ownerMatches(session.owner, c)) heartbeatOwner(session, c)
     if (ownerMatches(session.owner, c) || session.agents.has(callerKey(c))) touchAgent(session, c)
-    return { ok: true, session: sessionView(session) }
+    return { ok: true, session: sessionView(session, this.accessOfInstance(session.instanceId)) }
   }
 
   attach(
@@ -277,7 +310,7 @@ export class SessionRegistry {
     }
     const r = this.ensureAttached(c, opts)
     if (!('session' in r)) return r
-    return { ok: true, session: sessionView(r.session) }
+    return { ok: true, session: sessionView(r.session, this.accessOfInstance(r.session.instanceId)) }
   }
 
   claim(
@@ -334,6 +367,9 @@ export class SessionRegistry {
     if (s.kind === 'virtual-gui') {
       this.sessions.delete(s.id)
       disposeInBackground(this.lifecycle, s)
+    } else {
+      // Releasing/stopping a user-gui claim leaves no stale placeholder behind.
+      this.sessions.delete(s.id)
     }
   }
 
@@ -527,7 +563,8 @@ export class SessionRegistry {
     const attached = session.agents.has(callerKey(c))
     const ownerAgent =
       !!session.owner && ownerMatches(session.owner, c) && session.owner.agentId === c.agentId
-    if (!ownerMatches(session.owner, c) || (!attached && !ownerAgent)) {
+    const crossGrant = holdsGrant(session, c) && !ownerMatches(session.owner, c)
+    if (!crossGrant && (!ownerMatches(session.owner, c) || (!attached && !ownerAgent))) {
       if (!session.owner && c.role === 'main' && session.agents.has(callerKey(c))) {
         session.owner = ownerOf(c)
         touchAgent(session, c)
@@ -561,8 +598,9 @@ export class SessionRegistry {
     const grant = coveringGrant(session, c, effective)
     if (grant) {
       const now = Date.now()
+      const maxExtend = grant.crossSession ? 30 * 60_000 : 30_000
       grant.heartbeatAt = now
-      grant.expiresAt = Math.max(grant.expiresAt, now + 30_000)
+      grant.expiresAt = Math.max(grant.expiresAt, now + Math.min(maxExtend, grant.expiresAt - grant.createdAt))
       return { ok: true, sessionId: session.id, mode: 'grant', grantId: grant.id }
     }
     return fail(

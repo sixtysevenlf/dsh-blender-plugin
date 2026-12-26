@@ -10,8 +10,14 @@ function clip(v: unknown, max = CLIP): string {
   return s.length > max ? s.slice(0, max) + ' …' : s
 }
 
-export function formatSessionList(sessions: SessionRow[]): string {
-  if (!sessions.length)
+export function formatSessionList(sessions: SessionRow[], instances: SessionRow[] = []): string {
+  const attachedIds = new Set(sessions.map((s) => String(s.instanceId || '')).filter(Boolean))
+  const visibleInstances = instances.filter((i) => {
+    if (i.ready === false) return false
+    if (String(i.kind || 'user-gui') !== 'user-gui') return false
+    return !attachedIds.has(String(i.instanceId || ''))
+  })
+  if (!sessions.length && !visibleInstances.length)
     return (
       'SESSION list · 0 个会话' +
       LF +
@@ -30,13 +36,28 @@ export function formatSessionList(sessions: SessionRow[]): string {
         text(s.status) +
         ' · instance=' +
         text(s.instanceId || '-') +
+        (text(s.targetId) ? ' · target=' + text(s.targetId) : '') +
         ' · owner=' +
         text(asRecord(s.owner).agentId || '-') +
         ' · agents=' +
         String(agents) +
+        (text(s.agentAccess) ? ' · agent=' + text(s.agentAccess) : '') +
         (s.paused ? ' · PAUSED(human)' : '') +
         (s.humanModified ? ' · human_modified' : ''),
     )
+  }
+  if (visibleInstances.length) {
+    lines.push('未 attach 的 ready 实例 · ' + String(visibleInstances.length))
+    for (const i of visibleInstances) {
+      lines.push(
+        '· user-gui:' +
+          text(i.instanceId) +
+          ' · ready · instance=' +
+          text(i.instanceId) +
+          (text(i.targetId) ? ' · target=' + text(i.targetId) : '') +
+          (text(i.access) ? ' · agent=' + text(i.access) : ''),
+      )
+    }
   }
   return lines.join(LF)
 }
@@ -66,6 +87,7 @@ export function formatSessionResult(action: string, body: Record<string, unknown
           text(s.status) +
           ' · instance=' +
           text(s.instanceId || '-') +
+          (text(s.targetId) ? ' · target=' + text(s.targetId) : '') +
           ' · owner=' +
           text(asRecord(s.owner).agentId || '-')
         : LF + clip(body))

@@ -18,6 +18,10 @@ export interface AddonHandshake {
   protocol: number
   project: string
   capabilities: string[]
+  /** Optional external desktop/session identity used for correlation. */
+  targetId?: string
+  /** Optional orchestrator-advertised agent control policy. */
+  access?: 'control' | 'observe-only'
 }
 
 export type HandshakeResult =
@@ -75,6 +79,76 @@ function validateVersion(raw: Record<string, unknown>): HandshakeResult | null {
   return null
 }
 
+function validateProtocol(raw: Record<string, unknown>): HandshakeResult | null {
+  if (typeof raw.protocol !== 'number' || !Number.isInteger(raw.protocol)) {
+    return fail('invalid_field', '握手字段 protocol 必须是整数。', UPGRADE_FIX, true)
+  }
+  if (raw.protocol !== ADDON_PROTOCOL_VERSION) {
+    return fail(
+      'unsupported_protocol',
+      'addon 协议版本 ' +
+        String(raw.protocol) +
+        ' 不受支持（需要 ' +
+        String(ADDON_PROTOCOL_VERSION) +
+        '）。',
+      UPGRADE_FIX,
+      true,
+    )
+  }
+  return null
+}
+
+function validateKind(raw: Record<string, unknown>): HandshakeResult | null {
+  if (typeof raw.kind !== 'string' || !(ADDON_KINDS as readonly string[]).includes(raw.kind)) {
+    return fail(
+      'unknown_kind',
+      '未知的 addon kind：' + String(raw.kind) + '（允许 ' + ADDON_KINDS.join(' / ') + '）。',
+      'Blender 侧 addon 需要升级到 2.1.1 并重新连接 Gateway。',
+      true,
+    )
+  }
+  return null
+}
+
+function optionalAccess(raw: Record<string, unknown>): {
+  access?: 'control' | 'observe-only'
+  failure?: HandshakeResult
+} {
+  if (raw.access === undefined) return {}
+  if (raw.access !== 'control' && raw.access !== 'observe-only') {
+    return {
+      failure: fail(
+        'invalid_field',
+        '握手字段 access 必须是 control 或 observe-only。',
+        UPGRADE_FIX,
+      ),
+    }
+  }
+  return { access: raw.access }
+}
+
+function optionalTargetId(raw: Record<string, unknown>): {
+  targetId?: string
+  failure?: HandshakeResult
+} {
+  if (raw.targetId === undefined) return {}
+  if (
+    typeof raw.targetId !== 'string' ||
+    raw.targetId.length === 0 ||
+    raw.targetId.length > 128 ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(raw.targetId)
+  ) {
+    return {
+      failure: fail(
+        'invalid_field',
+        '握手字段 targetId 必须是以字母或数字开头、长度不超过 128 的安全标识。',
+        UPGRADE_FIX,
+      ),
+    }
+  }
+  return { targetId: raw.targetId }
+}
+
 /** Validate and normalise one addon handshake; never throws on hostile input. */
 export function validateHandshake(value: unknown): HandshakeResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -98,32 +172,13 @@ export function validateHandshake(value: unknown): HandshakeResult {
       return fail('missing_field', '握手缺少字段 ' + field + '。', UPGRADE_FIX, true)
     }
   }
-  if (typeof raw.protocol !== 'number' || !Number.isInteger(raw.protocol)) {
-    return fail('invalid_field', '握手字段 protocol 必须是整数。', UPGRADE_FIX, true)
-  }
-  if (raw.protocol !== ADDON_PROTOCOL_VERSION) {
-    return fail(
-      'unsupported_protocol',
-      'addon 协议版本 ' +
-        String(raw.protocol) +
-        ' 不受支持（需要 ' +
-        String(ADDON_PROTOCOL_VERSION) +
-        '）。',
-      UPGRADE_FIX,
-      true,
-    )
-  }
+  const protocolFailure = validateProtocol(raw)
+  if (protocolFailure) return protocolFailure
   if (typeof raw.instanceId !== 'string' || raw.instanceId.trim() === '') {
     return fail('invalid_field', '握手字段 instanceId 必须是非空字符串。', UPGRADE_FIX, true)
   }
-  if (typeof raw.kind !== 'string' || !(ADDON_KINDS as readonly string[]).includes(raw.kind)) {
-    return fail(
-      'unknown_kind',
-      '未知的 addon kind：' + String(raw.kind) + '（允许 ' + ADDON_KINDS.join(' / ') + '）。',
-      'Blender 侧 addon 需要升级到 2.1.1 并重新连接 Gateway。',
-      true,
-    )
-  }
+  const kindFailure = validateKind(raw)
+  if (kindFailure) return kindFailure
   if (compareAddonVersion(version, ADDON_MINIMUM_VERSION) < 0) {
     return fail(
       'unsupported_addon_version',
@@ -144,15 +199,21 @@ export function validateHandshake(value: unknown): HandshakeResult {
   if (!Array.isArray(raw.capabilities) || raw.capabilities.some((c) => typeof c !== 'string')) {
     return fail('invalid_field', '握手字段 capabilities 必须是字符串数组。', UPGRADE_FIX)
   }
+  const target = optionalTargetId(raw)
+  if (target.failure) return target.failure
+  const access = optionalAccess(raw)
+  if (access.failure) return access.failure
   return {
     ok: true,
     handshake: {
       instanceId: raw.instanceId,
       kind: raw.kind as AddonKind,
       version,
-      protocol: raw.protocol,
+      protocol: raw.protocol as number,
       project: raw.project,
       capabilities: raw.capabilities.slice() as string[],
+      ...(target.targetId === undefined ? {} : { targetId: target.targetId }),
+      ...(access.access === undefined ? {} : { access: access.access }),
     },
   }
 }
@@ -199,6 +260,8 @@ export interface AddonInstanceView {
   protocol: number
   project: string
   capabilities: string[]
+  targetId?: string
+  access?: 'control' | 'observe-only'
   ready: boolean
   connectedAt: number
   lastSeen: number

@@ -92,7 +92,7 @@ function validate(action: string, args: Record<string, unknown>): string | null 
   if (action === 'start') {
     const kind = present(args.kind) ? text(args.kind) : 'virtual-gui'
     if (kind !== 'virtual-gui')
-      return 'start 只启动 virtual-gui；user-gui 由用户在 Blender 里打开并 Connect 后 action=attach'
+      return 'start 只启动 virtual-gui；user-gui 由用户在 Blender 里打开并 Connect，或由已注册的远程会话提供方启动，再 action=attach'
     return null
   }
   if (NEED_SESSION.includes(action) && !present(args.session_id)) return action + ' 需要 session_id'
@@ -190,7 +190,7 @@ export async function executeSession(
   if (action === 'list') {
     const listed = await listSessions(binding)
     if (!listed.ok) return listed.failure
-    return { text: formatSessionList(listed.sessions) }
+    return { text: formatSessionList(listed.sessions, listed.instances) }
   }
   const body = await sessionAction(binding, action, payloadFor(action, args))
   if (isFailureBody(body)) return gatewayFailure(body, 'SESSION ' + action)

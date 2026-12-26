@@ -57,4 +57,15 @@ describe('addon minimum version gate', () => {
     expect(oldProtocol.ok).toBe(false)
     if (!oldProtocol.ok) expect(oldProtocol.code).toBe('unsupported_protocol')
   })
+
+  it('accepts an optional targetId and rejects malformed identifiers', () => {
+    const withTarget = validateHandshake({ ...base, targetId: 'target-01' })
+    expect(withTarget.ok).toBe(true)
+    if (withTarget.ok) expect(withTarget.handshake.targetId).toBe('target-01')
+    for (const targetId of ['', ' bad', 'bad target', 'x'.repeat(129), 42]) {
+      const result = validateHandshake({ ...base, targetId })
+      expect(result.ok, String(targetId)).toBe(false)
+      if (!result.ok) expect(result.code).toBe('invalid_field')
+    }
+  })
 })

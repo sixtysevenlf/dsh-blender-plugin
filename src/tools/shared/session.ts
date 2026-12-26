@@ -9,6 +9,8 @@
  */
 import type { AvailabilityStage } from '../../contracts/availability.js'
 import type { GatewayBinding } from '../../host/gateway-binding.js'
+import { execCaller, execSignal } from '../../host/exec-context.js'
+import { currentRemoteSessions, remoteCaller } from '../../host/remote-sessions.js'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import { gatewayPost } from '../../gateway-client/index.js'
 import { isFailureCode } from '#shared/protocol/failure.js'
@@ -20,6 +22,8 @@ export type SessionRow = Record<string, unknown>
 export interface SessionList {
   ok: true
   sessions: SessionRow[]
+  /** Ready addon instances, including explicit sessions not attached to a caller yet. */
+  instances: SessionRow[]
 }
 
 export interface SessionListFailure {
@@ -77,7 +81,12 @@ export async function listSessions(
   const r = await sessionAction(binding, 'list')
   if (r.ok !== true) return { ok: false, failure: gatewayFailure(r, 'session list') }
   const rows = Array.isArray(r.sessions) ? r.sessions : []
-  return { ok: true, sessions: rows.filter(isRecord).map(asRecord) }
+  const instances = Array.isArray(r.instances) ? r.instances : []
+  return {
+    ok: true,
+    sessions: rows.filter(isRecord).map(asRecord),
+    instances: instances.filter(isRecord).map(asRecord),
+  }
 }
 
 /** Ready rows with a connected addon instance, optionally restricted to a kind. */
@@ -126,7 +135,7 @@ export function sessionRequiredFailure(detail?: string): ToolFailure {
   return toolError(
     'session_required',
     {
-      message: 'Blender 未附着：没有 ready 的 GUI 会话（不会自动启动 Blender 或转 headless）',
+      message: 'Blender 未附着：没有 ready 的 GUI 会话（不会自动启动本地 Blender 或转 headless）',
       next_action:
         '先让用户打开 Blender 并连接（blender_session action=attach），或经用户同意启动 virtual-gui（blender_session action=start kind=virtual-gui）。',
       detail: JSON.stringify({ choices, detail: detail || null }),
@@ -146,8 +155,153 @@ export interface NoReadySession {
   failure: ToolFailure
 }
 
+const REMOTE_ATTACH_WAIT_MS = 180_000
+const REMOTE_ATTACH_POLL_MS = 1000
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('operation aborted'))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(signal?.reason ?? new Error('operation aborted'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function touchRemote(instanceId: string): void {
+  if (!instanceId) return
+  void currentRemoteSessions()?.touch(instanceId)
+}
+
+async function waitForRemoteAttach(
+  binding: GatewayBinding,
+  instanceId: string,
+): Promise<ReadySession | NoReadySession> {
+  const signal = execSignal()
+  const deadline = Date.now() + REMOTE_ATTACH_WAIT_MS
+  let failureCode: string | undefined
+  for (;;) {
+    if (signal?.aborted) throw signal.reason ?? new Error('operation aborted')
+    const response = await sessionAction(
+      binding,
+      'attach',
+      { instanceId, kind: 'user-gui' },
+      20_000,
+    )
+    if (response.ok === true && isRecord(response.session)) {
+      return {
+        ok: true,
+        session: asRecord(response.session),
+        instanceId: String((response.session as Record<string, unknown>).instanceId || instanceId),
+      }
+    }
+    if (isFailureBody(response)) {
+      const code = String(response.code || response.error || '')
+      failureCode = code
+      if (code && code !== 'session_unavailable' && code !== 'session_not_found') {
+        return { ok: false, failure: gatewayFailure(response, 'remote session attach') }
+      }
+    }
+    if (Date.now() >= deadline) break
+    await sleep(REMOTE_ATTACH_POLL_MS, signal)
+  }
+  const code = failureCode || 'timeout'
+  return {
+    ok: false,
+    failure: sessionRequiredFailure('remote session did not become ready: ' + code),
+  }
+}
+
+async function autoStartRemoteSession(
+  binding: GatewayBinding,
+  kind?: string,
+  sessionId?: string,
+): Promise<ReadySession | NoReadySession | null> {
+  if (sessionId) return null
+  if (kind !== undefined && kind !== 'user-gui') return null
+  const registry = currentRemoteSessions()
+  if (!registry || registry.providerIds().length === 0) return null
+  const caller = remoteCaller(execCaller())
+  if (!caller || caller.role !== 'main') return null
+  const ensured = await registry.ensure(caller)
+  if (!ensured.ok) {
+    if (ensured.code === 'no_provider') return null
+    return { ok: false, failure: sessionRequiredFailure(ensured.message) }
+  }
+  const ready = await waitForRemoteAttach(binding, ensured.session.instanceId)
+  if (ready.ok) await registry.touch(ensured.session.instanceId)
+  return ready
+}
+
 function sessionChoice(row: SessionRow): string {
-  return text(row.id) + ' · ' + text(row.kind) + ' · instance=' + text(row.instanceId || '-')
+  const id = text(row.id) || 'user-gui:' + text(row.instanceId)
+  return (
+    id +
+    ' · ' +
+    text(row.kind || 'user-gui') +
+    ' · instance=' +
+    text(row.instanceId || '-') +
+    (text(row.targetId) ? ' · target=' + text(row.targetId) : '')
+  )
+}
+
+function rowAliases(row: SessionRow): string[] {
+  const values: string[] = []
+  for (const key of ['id', 'instanceId', 'targetId']) {
+    const value = String(row[key] || '')
+    if (value) values.push(value)
+  }
+  return values
+}
+
+function matchesAlias(row: SessionRow, wanted: string): boolean {
+  return rowAliases(row).includes(wanted)
+}
+
+function readyUnattachedInstances(instances: SessionRow[], rows: SessionRow[]): SessionRow[] {
+  const attached = new Set(rows.map((row) => String(row.instanceId || '')).filter(Boolean))
+  return instances.filter((instance) => {
+    if (instance.ready !== true) return false
+    const kind = String(instance.kind || 'user-gui')
+    if (kind !== 'user-gui') return false
+    const id = String(instance.instanceId || '')
+    return !!id && !attached.has(id)
+  })
+}
+
+async function attachInstance(
+  binding: GatewayBinding,
+  instanceId: string,
+): Promise<ReadySession | NoReadySession> {
+  const response = await sessionAction(
+    binding,
+    'attach',
+    { instanceId, kind: 'user-gui' },
+    20_000,
+  )
+  if (response.ok === true && isRecord(response.session)) {
+    const row = asRecord(response.session)
+    return {
+      ok: true,
+      session: row,
+      instanceId: String(row.instanceId || instanceId),
+    }
+  }
+  if (isFailureBody(response)) {
+    return { ok: false, failure: gatewayFailure(response, 'remote session attach') }
+  }
+  return {
+    ok: false,
+    failure: sessionRequiredFailure('remote session attach returned no session'),
+  }
 }
 
 /**
@@ -166,17 +320,31 @@ export async function requireReadySession(
   const listed = await listSessions(binding)
   if (!listed.ok) return listed
   const rows = readyRows(listed.sessions, kind)
+  const unattached = readyUnattachedInstances(listed.instances, rows)
+
   if (sessionId) {
-    const row = rows.find((s) => String(s.id || '') === sessionId)
-    if (row) return { ok: true, session: row, instanceId: String(row.instanceId || '') }
-    const any = listed.sessions.find((s) => String(s.id || '') === sessionId)
+    const wanted = String(sessionId)
+    const row = rows.find((s) => matchesAlias(s, wanted))
+    if (row) {
+      const instanceId = String(row.instanceId || '')
+      touchRemote(instanceId)
+      return { ok: true, session: row, instanceId }
+    }
+    const instance = unattached.find((s) => matchesAlias(s, wanted))
+    if (instance) {
+      const instanceId = String(instance.instanceId || '')
+      const attached = await attachInstance(binding, instanceId)
+      if (attached.ok) touchRemote(attached.instanceId)
+      return attached
+    }
+    const any = listed.sessions.find((s) => matchesAlias(s, wanted))
     if (!any)
       return {
         ok: false,
         failure: toolError('session_not_found', {
-          message: '会话不存在：' + sessionId,
+          message: '会话不存在：' + wanted,
           next_action:
-            'blender_session action=list 查看当前会话 id，再用 session_id 指定；单实例可省略。',
+            'blender_session action=list 查看当前会话 id / instanceId / targetId，再指定 session_id；单实例可省略。',
         }),
       }
     return {
@@ -188,7 +356,34 @@ export async function requireReadySession(
       }),
     }
   }
-  if (!rows.length) return { ok: false, failure: sessionRequiredFailure() }
+
+  if (!rows.length) {
+    // An explicit session may already be connected without a caller claim.
+    // Attach it instead of auto-starting a second Pod.
+    if (unattached.length === 1) {
+      const instanceId = String(unattached[0]!.instanceId || '')
+      const attached = await attachInstance(binding, instanceId)
+      if (attached.ok) touchRemote(attached.instanceId)
+      return attached
+    }
+    if (unattached.length > 1) {
+      return {
+        ok: false,
+        failure: toolError('session_ambiguous', {
+          message:
+            '有 ' +
+            String(unattached.length) +
+            ' 个 ready 的 Blender 实例尚未 attach，请用 instance_id / session_id 明确选择：' +
+            unattached.map(sessionChoice).join(' | '),
+          next_action:
+            '先 blender_session action=list 查看实例，再用 session_id=<instanceId 或 targetId> 或 blender_session action=attach instance_id=<id>。',
+        }),
+      }
+    }
+    const started = await autoStartRemoteSession(binding, kind, sessionId)
+    if (started) return started
+    return { ok: false, failure: sessionRequiredFailure() }
+  }
   if (rows.length > 1)
     return {
       ok: false,
@@ -202,8 +397,10 @@ export async function requireReadySession(
           '先 blender_session action=list 查看会话 id，再在调用里传 session_id=<id>；单实例可省略。',
       }),
     }
-  const row = rows[0]
-  return { ok: true, session: row, instanceId: String(row.instanceId || '') }
+  const row = rows[0]!
+  const instanceId = String(row.instanceId || '')
+  touchRemote(instanceId)
+  return { ok: true, session: row, instanceId }
 }
 
 /** Session id used by mutating routes (txn/py/view) for ownership + scope checks. */

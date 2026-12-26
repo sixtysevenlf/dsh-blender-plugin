@@ -38,6 +38,7 @@ class GatewayConnection:
         port,
         instance_id,
         session_kind,
+        target_id="",
         version,
         protocol,
         capabilities,
@@ -47,6 +48,11 @@ class GatewayConnection:
         on_handshake_error=None,
         project_getter=None,
         path=ADDON_WS_PATH,
+        scheme="ws",
+        cafile="",
+        certfile="",
+        keyfile="",
+        remote=False,
         handshake_timeout=HANDSHAKE_TIMEOUT_SECONDS,
         receive_timeout=RECV_POLL_SECONDS,
         retry_min=RETRY_MIN_SECONDS,
@@ -58,6 +64,7 @@ class GatewayConnection:
         self.port = int(port)
         self.instance_id = instance_id
         self.session_kind = session_kind
+        self.target_id = str(target_id or "")
         self.version = version
         self.protocol = protocol
         self.capabilities = tuple(capabilities)
@@ -67,6 +74,11 @@ class GatewayConnection:
         self.on_handshake_error = on_handshake_error
         self.project_getter = project_getter or (lambda: "")
         self.path = path
+        self.scheme = scheme
+        self.cafile = str(cafile or "")
+        self.certfile = str(certfile or "")
+        self.keyfile = str(keyfile or "")
+        self.remote = bool(remote)
         self.handshake_timeout = handshake_timeout
         self.receive_timeout = receive_timeout
         self.retry_min = retry_min
@@ -146,6 +158,8 @@ class GatewayConnection:
         return False
 
     def _check_bound_port_change(self):
+        if self.remote:
+            return
         snapshot = self.preferences
         if snapshot is None:
             return
@@ -202,7 +216,15 @@ class GatewayConnection:
             self._check_bound_port_change()
             connection = None
             try:
-                connection = self.client_factory(self.host, self.port, path=self.path)
+                connection = self.client_factory(
+                    self.host,
+                    self.port,
+                    path=self.path,
+                    scheme=self.scheme,
+                    cafile=self.cafile,
+                    certfile=self.certfile,
+                    keyfile=self.keyfile,
+                )
                 connection.connect(timeout=self.handshake_timeout)
                 with self._lock:
                     self._connection = connection
@@ -268,6 +290,11 @@ class GatewayConnection:
             "project": self.project_getter(),
             "capabilities": sorted(set(self.capabilities) | {"presence_update"}),
         }
+        if self.target_id:
+            handshake["targetId"] = self.target_id
+        access = (os.getenv("DSHBB_AGENT_ACCESS") or "").strip()
+        if access in ("control", "observe-only"):
+            handshake["access"] = access
         connection.send_text(json.dumps(handshake, ensure_ascii=False))
 
     def _apply_handshake_settings_async(self, payload, connection):
