@@ -45,6 +45,12 @@ function expectStoreError(run: () => unknown, code: string): void {
   expect((caught as LedgerStoreError).code).toBe(code)
 }
 
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+}
+
 function base(seq: number, id: string, actor: Actor = main) {
   return { seq, id, at: 1_700_000_000_000 + seq, actor }
 }
@@ -250,6 +256,45 @@ describe('ledger store', () => {
         }),
       'async-transaction',
     )
+    expect(store.read()).toEqual([])
+    const other = new DatabaseSync(file, { readOnly: true })
+    try {
+      expect(other.prepare('SELECT COUNT(*) AS count FROM events').get()).toMatchObject({
+        count: 0,
+      })
+    } finally {
+      other.close()
+    }
+    store.append(created(0))
+    expect(store.read()).toEqual([created(0)])
+  })
+
+  it('rejects lazy thenables without invoking then or allowing deferred writes', async () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    let thenCalled = false
+    const lazyThenable = {
+      then(resolve: () => void) {
+        thenCalled = true
+        store.append(created(0))
+        resolve()
+      },
+    }
+
+    expectStoreError(() => store.transaction(() => lazyThenable), 'async-transaction')
+    await flushMicrotasks()
+    expect(thenCalled).toBe(false)
+    expect(store.read()).toEqual([])
+  })
+
+  it('rejects queued writes scheduled by a rejected async transaction callback', async () => {
+    const file = path.join(tempDir(), 'ledger.db')
+    const store = open(file)
+    expectStoreError(
+      () => store.transaction(() => Promise.resolve().then(() => store.append(created(0)))),
+      'async-transaction',
+    )
+    await flushMicrotasks()
     expect(store.read()).toEqual([])
     const other = new DatabaseSync(file, { readOnly: true })
     try {
