@@ -84,15 +84,23 @@ Windows 上使用独立测试目录和本机回环地址。用 `531cd24` 的插�
 
 本地对照命令为 `node scripts/modeling-probes/host-surface-probe.mjs --native-report native-manual control`。它只处理本次临时目录的 `issued.json`、`observed.jsonl` 和原生 `.jsonl.zstd` 事件，输出匿名事实；不启动模型、不提交原始记录。复测时将 `native-manual`、`control` 换成新试验标识。此对照只确认当时的原生 CLI 可以读取知识。当前 Web 与 Desktop 的记录分别见前文。
 
-### 可复现的原生 CLI 对照准备
+### 当前版本的正式插件 Web 复测
 
-当前 `--native-prepare` 在离线解包后同时检查两个目标的基础及软指引投影。旧检查只认 `item.path`，实测误拒内存入口。现要求本包 provider、同名 Skill、绝对资源根、无裸入口路径及所选正文逐字相符。切片未启用、同名异源、错误目录、伪造文件路径或正文差异均拒绝。此次打包后离线检查通过，重复目录退出 3，未执行模型的空报告退出 3。这些检查不代表 Desktop 已挂载。下述 headless 试读是历史对照路径，当前开关只对 Web 和 Desktop 生效，headless 没有被授权为新切片目标。不得更名或为复现旧对照而把兼容入口记为新入口。
+从本仓库完成构建后，使用受支持的 Node.js 和 DSH 0.4.0-alpha.2，在仓库根运行下列命令。`MODELING_DSH_BIN` 可以指向官方 CLI，使用随附 CLI 时还须给出 `MODELING_DSH_ENTRY`。`MODELING_NPM_CLI` 指向 npm 的 `npm-cli.js`。每次更换试验名。以下环境仅用于本次测试进程，不写入用户配置。
 
-准备命令只会在 `temp/modeling-probes/` 下创建新目录、离线打包已编译的本仓库插件、生成观察回调和一次性配置，不启动模型、不开启虚拟 GUI，不收集旧会话。旧入口尚不支持这条命令时退出 3。验证时应检查准备成功、新目录无模型事件、同一试验标识不可覆盖、报告命令在没有调用时保持阻塞。
+```powershell
+$env:DSH_BLENDER_MODELING_ROLLOUT='{"web":{"version":"0.4.0-alpha.2","enable":["2.1","2.2","2.3","2.8","2.9"]}}'
+node scripts/modeling-probes/host-surface-probe.mjs --native-web-check web-read-a control
+if ($LASTEXITCODE -ne 0) { throw '未取得正式 Web 入口和分册读回' }
+```
 
-1. 先在仓库完成构建。用进程环境 `MODELING_TRIAL_PROVIDER`、`MODELING_TRIAL_MODEL`、`MODELING_TRIAL_EFFORT` 指定已批准的模型名和推理档位，只传名称，不传凭据。Windows 指定 `MODELING_NPM_CLI`。命令 `node scripts/modeling-probes/host-surface-probe.mjs --native-prepare native-safe control` 为入口与分册试读准备配置，`control` 可换成 `agents` 做只读身份对照。每个试验使用新的目录名。
-2. 在试验输出的 `work` 目录启动宿主，单次 `--patch` 指向同级的 `isolated.yml`。只给测试进程设置 `DSH_BLENDER_PROFILE_HOME`、`DSH_BLENDER_SHARED_HOME` 和 `DSH_BLENDER_WORKDIR`，分别指向该次运行的 plugin、shared 和 work 子目录，`DSH_BLENDER_GATEWAY_PORT` 使用 `issued.json` 中的测试端口。用 `dsh headless --patch <绝对路径> --dump-config` 核对模型、预设、隔离历史和包来源。不要保存配置全文。端口已被占用时换一个新试验。
-3. 真实试读需要单独确认模型费用和数据范围。仅手动调用 `dsh headless --patch <绝对路径> --json --permission-mode read-only --approval-policy never -`，将上文只读问题送到标准输入。身份对照只要求主 Agent 和一个原生子 Agent 各做一次会话列表查询。不要使用日常工程，不发送未授权内容，不执行额外写入。对照只以实际原生事件为证。调用结束后使用同一试验名与模式执行 `--native-report`，该命令只汇总已经存在的记录。
+此命令不需要模型配置，不启动推理。保持宿主权限策略，若测试进程显式提供 `DSH_PERMISSION_MODE`，仅向独立子进程传递。试验中由开发者指定完全权限，未据此推断其他权限环境必然成功。启动路径为离线打包、解包、读取随包 `cordis.patch.yml`、用绝对入口加载本包、追加观察程序。真实插件自行注册 `blender-modeling`，保留 `blender-all`，不注入同名测试预设。仅监听本机回环，使用全新资料目录和端口。观察程序在新建的正式 Agent 上选择预设并检查唯一 provider、无裸 `path`、绝对资源根和逐字投影内容。程序经 PTC 主动读取入口及投影分册，完成后释放会话、关闭本次测试进程。
+
+复验结果为 `entry=true`、`leaf=true`，同一会话的成功回调次序为 `skill`、`run_code`、`read`、`run_code`。取掉 2.9 后再测也通过。关闭全部切片时退出 3，重复试验名拒绝覆盖。实际摘要位于该轮 `control/native-check.json`，`modelRead=false` 和 `uiVerified=false` 始终保留。这条命令只复测原生工具路径。真实模型选择、登录页面、可选预载、数值作业和 1.4 的父子关系按各段分别取证。
+
+`--native-prepare <新试验名> control` 仅离线准备本包、观察回调和 `isolated.yml`，同样检查两端两态的来源绑定。`MODELING_TRIAL_PROVIDER`、`MODELING_TRIAL_MODEL`、`MODELING_TRIAL_EFFORT` 只接受已批准的名称作为准备记录，不传凭据，不能证明模型执行。`agents` 只是另一种准备目录标识，不向正式预设加工具。旧的 `dsh headless --patch ...` 流程仅解释历史数据，当前 headless 没有新切片，不可据此复测新版。`--native-report` 用于已有的独立历史材料，缺证时退出 3。另一个 `--start web` 命令只启动最小视图试验，不能取代本节的正式包试验。
+
+上游的[桌面说明](https://github.com/deepseek-ai/deepseek-harness/blob/22f5e5ba5fe4990824a6d5101e75d752763d9ac0/apps/desktop/README.zh.md)说明单实例锁按 `userData` 区分，并行调试还要设置独立 `DSH_HOME`。这是上游开发模式说明。当前 Windows 发行版 0.4.0-alpha.2 有 `requestSingleInstanceLock`，桌面工具没有找到独立 Harness Dev 入口。未启动、接管或退出日常窗口。不将启动入口欠缺解释为任务 1.3 的视图不可用结论 (c)。
 
 ## 1.4 · 依赖变化、身份与拒绝证据
 
