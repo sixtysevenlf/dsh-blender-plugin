@@ -3,7 +3,8 @@
 // never authorize a scene write and never require a grant.
 import { presenceRows, setNotice, setSelection, setView } from './presence.js'
 import type { PresencePublisher } from './presence-publish.js'
-import { callerKey, callerView, fail, sessionView } from './types.js'
+import { attached, callerSessionView, isMember } from './native-delegation.js'
+import { callerKey, callerView, fail } from './types.js'
 import type { CallerIdentity, SessionRecord, SessionResult, ViewPose } from './types.js'
 
 export interface ObservableHost {
@@ -20,7 +21,7 @@ export function observableSession(
   const session = host.sessions.get(String(sessionId))
   if (!session)
     return fail('session_not_found', 'session', 'the session does not exist', 'attach first', {})
-  if (!session.agents.has(callerKey(c)))
+  if (!attached(session, c))
     return fail(
       'session_in_use',
       'session',
@@ -29,6 +30,10 @@ export function observableSession(
       {},
     )
   return { ok: true, session }
+}
+
+function forCaller(s: SessionRecord, c: CallerIdentity, rows: Record<string, unknown>[]) {
+  return isMember(s, c) ? rows.filter((row) => row.id === s.agents.get(callerKey(c))?.id) : rows
 }
 
 export function updateViewFor(
@@ -40,7 +45,7 @@ export function updateViewFor(
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setView(r.session, c, view, publisher) }
+  return { ok: true, presence: forCaller(r.session, c, setView(r.session, c, view, publisher)) }
 }
 
 export function noticeFor(
@@ -52,7 +57,7 @@ export function noticeFor(
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setNotice(r.session, text, publisher) }
+  return { ok: true, presence: forCaller(r.session, c, setNotice(r.session, text, publisher)) }
 }
 
 export function updateSelectionFor(
@@ -65,7 +70,10 @@ export function updateSelectionFor(
 ): SessionResult<{ presence: Record<string, unknown>[] }> {
   const r = observableSession(host, c, sessionId)
   if (!('session' in r)) return r
-  return { ok: true, presence: setSelection(r.session, c, selected, activity, publisher) }
+  return {
+    ok: true,
+    presence: forCaller(r.session, c, setSelection(r.session, c, selected, activity, publisher)),
+  }
 }
 
 export function doctorFor(
@@ -83,8 +91,7 @@ export function doctorFor(
         !!session &&
         session.status === 'ready' &&
         !!session.owner &&
-        session.owner.hostId === c.hostId &&
-        session.owner.dshSessionId === c.dshSessionId,
+        (hasOwner(c, session) || isMember(session, c)),
       session_ready: !!session && session.status === 'ready',
       instances: ready.length,
       sessionId: session ? session.id : null,
@@ -92,7 +99,7 @@ export function doctorFor(
       paused: session ? session.paused : false,
       activePy: session && session.activePy ? callerView(session.activePy.caller) : null,
     },
-    session: session ? sessionView(session) : null,
+    session: session ? callerSessionView(session, c) : null,
   }
 }
 
@@ -111,7 +118,7 @@ export function presenceFor(
       'call blender_session list to see live sessions',
       { sessionId: sessionId || null },
     )
-  if (!session.agents.has(callerKey(c)) && !hasOwner(c, session))
+  if (!attached(session, c) && !hasOwner(c, session))
     return fail(
       'session_in_use',
       'session',
@@ -119,7 +126,13 @@ export function presenceFor(
       'attach this agent to the session first',
       {},
     )
-  return { ok: true, presence: presenceRows(session) }
+  const rows = presenceRows(session)
+  return {
+    ok: true,
+    presence: isMember(session, c)
+      ? rows.filter((row) => row.id === session.agents.get(callerKey(c))?.id)
+      : rows,
+  }
 }
 
 function hasOwner(c: CallerIdentity, session: SessionRecord): boolean {
@@ -132,7 +145,7 @@ function hasOwner(c: CallerIdentity, session: SessionRecord): boolean {
 
 function findVisible(host: ObservableHost, c: CallerIdentity): SessionRecord | null {
   for (const session of host.sessions.values()) {
-    if (hasOwner(c, session) || session.agents.has(callerKey(c))) return session
+    if (hasOwner(c, session) || attached(session, c)) return session
   }
   return null
 }

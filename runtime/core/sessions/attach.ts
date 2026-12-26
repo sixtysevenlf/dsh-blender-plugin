@@ -1,11 +1,13 @@
 import type { CallerIdentity, InstanceRef, SessionRecord, SessionResult } from './types.js'
+import { enroll, isNativeRequest } from './native-delegation.js'
 import { fail, isMain, ownerMatches, ownerOf } from './types.js'
 
 export function claimExisting(
   session: SessionRecord,
   c: CallerIdentity,
 ): SessionResult<{ session: SessionRecord }> {
-  if (session.owner && !ownerMatches(session.owner, c)) {
+  if (isNativeRequest(c) && enroll(session, c)) return { ok: true, session }
+  if (isNativeRequest(c) || (session.owner && !ownerMatches(session.owner, c))) {
     return fail(
       'session_in_use',
       'session',
@@ -26,6 +28,10 @@ export function claimExisting(
         { sessionId: session.id },
       )
     }
+    for (const [key, member] of session.agents)
+      if (member.caller.hostId !== c.hostId || member.caller.dshSessionId !== c.dshSessionId)
+        session.agents.delete(key)
+    session.claimants.clear()
     session.owner = ownerOf(c)
   }
   session.status = 'ready'

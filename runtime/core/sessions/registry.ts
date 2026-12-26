@@ -1,3 +1,13 @@
+import {
+  attached,
+  callerSessionView,
+  isMember,
+  isNativeRequest,
+  leave,
+  pinNativeGrant,
+  pruneMembers,
+  writeMemberFailure,
+} from './native-delegation.js'
 import { claimExisting, createSession, pickInstance } from './attach.js'
 import type { Config } from '../../config/types.js'
 import { selectDisplayProvider } from '../../display/provider.js'
@@ -230,7 +240,9 @@ export class SessionRegistry {
 
   listFor(c: CallerIdentity): Record<string, unknown>[] {
     this.prune()
-    return [...this.sessions.values()].filter((s) => this.visible(c, s)).map(sessionView)
+    return [...this.sessions.values()]
+      .filter((s) => this.visible(c, s))
+      .map((s) => callerSessionView(s, c))
   }
 
   /** Owner or attached agent: the only callers allowed to read a session view. */
@@ -256,8 +268,8 @@ export class SessionRegistry {
         { sessionId: sessionId || null },
       )
     if (ownerMatches(session.owner, c)) heartbeatOwner(session, c)
-    if (ownerMatches(session.owner, c) || session.agents.has(callerKey(c))) touchAgent(session, c)
-    return { ok: true, session: sessionView(session) }
+    if (ownerMatches(session.owner, c) || attached(session, c)) touchAgent(session, c)
+    return { ok: true, session: callerSessionView(session, c) }
   }
 
   attach(
@@ -275,9 +287,17 @@ export class SessionRegistry {
         { kind: opts.kind },
       )
     }
+    if (isNativeRequest(c) && !opts.instanceId)
+      return fail(
+        'invalid_params',
+        'session',
+        'native child attachment requires instanceId',
+        'supply the current owner instance',
+        {},
+      )
     const r = this.ensureAttached(c, opts)
     if (!('session' in r)) return r
-    return { ok: true, session: sessionView(r.session) }
+    return { ok: true, session: callerSessionView(r.session, c) }
   }
 
   claim(
@@ -295,6 +315,7 @@ export class SessionRegistry {
       this.releaseSession(session)
       return { ok: true, released: true }
     }
+    if (!leave(session, c)) return foreignSession(session)
     session.agents.delete(callerKey(c))
     for (const [id, grant] of session.grants)
       if (callerKey(grant.holder) === callerKey(c)) session.grants.delete(id)
@@ -325,7 +346,8 @@ export class SessionRegistry {
     s.owner = null
     s.agents.clear()
     s.grants.clear()
-    s.activePy = null
+    pruneMembers(s)
+    if (!s.activePy?.delegated) s.activePy = null
     s.paused = false
     s.pausedAt = null
     s.humanEdits.clear()
@@ -524,30 +546,11 @@ export class SessionRegistry {
         {},
       )
     }
-    const attached = session.agents.has(callerKey(c))
-    const ownerAgent =
-      !!session.owner && ownerMatches(session.owner, c) && session.owner.agentId === c.agentId
-    if (!ownerMatches(session.owner, c) || (!attached && !ownerAgent)) {
-      if (!session.owner && c.role === 'main' && session.agents.has(callerKey(c))) {
-        session.owner = ownerOf(c)
-        touchAgent(session, c)
-      } else if (ownerMatches(session.owner, c) && !attached) {
-        return fail(
-          'session_in_use',
-          'session',
-          'this agent is not attached to the GUI session (a detached agent cannot write)',
-          'call blender_session action=attach for this session first',
-          { sessionId: session.id, caller: callerView(c) },
-        )
-      } else {
-        return fail(
-          'session_in_use',
-          'session',
-          'another DSH session owns this GUI session',
-          'wait for the owner to release it',
-          { sessionId: session.id, owner: session.owner },
-        )
-      }
+    const refused = writeMemberFailure(session, c)
+    if (refused) return refused
+    if (!session.owner) {
+      session.owner = ownerOf(c)
+      touchAgent(session, c)
     }
     const gate = evaluateWriteGate(session, c, scopes, opts)
     if (!('effective' in gate)) return gate
@@ -562,7 +565,7 @@ export class SessionRegistry {
     if (grant) {
       const now = Date.now()
       grant.heartbeatAt = now
-      grant.expiresAt = Math.max(grant.expiresAt, now + 30_000)
+      if (!isMember(session, c)) grant.expiresAt = Math.max(grant.expiresAt, now + 30_000)
       return { ok: true, sessionId: session.id, mode: 'grant', grantId: grant.id }
     }
     return fail(
@@ -586,6 +589,10 @@ export class SessionRegistry {
   ): Promise<SessionResult<{ sessionId: string }>> {
     const early = this.switchController.guardFailure()
     if (early) return early
+    const pin = pinNativeGrant(
+      sessionId ? this.sessions.get(sessionId) : (this.findForCaller(c) ?? undefined),
+      c,
+    )
     const r = await waitForPyLock(
       () => this.authorizeWrite(c, sessionId, [{ kind: 'exclusive' }], { py: true }),
       waitMs,
@@ -597,7 +604,23 @@ export class SessionRegistry {
     const session = this.sessions.get(r.sessionId)
     if (!session)
       return fail('session_not_found', 'session', 'the session disappeared', 're-attach', {})
-    session.activePy = { caller: { ...c }, startedAt: Date.now() }
+    if (pin) {
+      if (!pin(session))
+        return fail(
+          'scope_required',
+          'session',
+          'delegation changed while waiting',
+          'submit a new authorized call',
+          {},
+        )
+      const checked = this.authorizeWrite(c, session.id, 'exclusive', { py: true })
+      if (!checked.ok) return checked
+    }
+    session.activePy = {
+      caller: { ...c },
+      startedAt: Date.now(),
+      ...(pin ? { delegated: true } : {}),
+    }
     return { ok: true, sessionId: session.id }
   }
 
