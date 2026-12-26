@@ -62,7 +62,46 @@ const signatures: Record<string, string> = {
     'target:resource cutter:resource operation:boolean_operation persistence:persistence consume_cutter?:bool',
 }
 
+const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
+hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
+organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
+reference-reconstruction registration surface-sections task-init-and-review topology-intent-and-exceptions`.split(
+  /\s+/,
+)
+const inheritedErrors =
+  'invalid_params caller_identity_required scope_forbidden scope_conflict session_required session_not_ready unsupported'.split(
+    ' ',
+  )
+const owners = {
+  H: 'task_missing task_stale task_blocked evidence_missing decision_unavailable',
+  P: 'resource_missing revision_conflict coverage_incomplete invalid_order recovery_required decision_invalid',
+}
+function inspectActionErrors(key: string, actual: string[]) {
+  const expected = inheritedErrors.slice(0, 3)
+  if (key.startsWith('task_')) {
+    expected.push('modeling_task_missing')
+    if (key !== 'task_read') expected.push('modeling_task_stale')
+    if (['task_evidence', 'task_complete'].includes(key)) expected.push('modeling_evidence_missing')
+    if (key === 'task_complete')
+      expected.push('modeling_task_blocked', 'modeling_decision_unavailable')
+  } else {
+    expected.push(
+      ...inheritedErrors.slice(4),
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+    )
+    if (key === 'observe') expected.push('modeling_coverage_incomplete')
+    if (!['observe', 'modifier_list'].includes(key))
+      expected.push('scope_conflict', 'modeling_recovery_required')
+    if (['modifier_move', 'modifier_bake', 'boolean_add'].includes(key))
+      expected.push('modeling_invalid_order')
+  }
+  assert.deepEqual([...actual].sort(), expected.sort(), 'error mapping: ' + key)
+}
+
 function inspectTaskTypes(types: Row) {
+  assert.equal(types.budgets, 'array of budget, may be empty; no inferred hard caps')
+  assert.equal(types.targets, 'nonempty ordered list of distinct resource references')
   assert.deepEqual(types.resource, {
     id: 'uuid',
     kind: ['object', 'mesh', 'material', 'modifier', 'node_tree', 'scene_setting'],
@@ -173,6 +212,7 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     })
   }
   for (const code of a.errors) assert(codes.has(code), 'unknown error ' + code)
+  inspectActionErrors(key, a.errors)
 }
 function inspectReceipt(r: unknown) {
   complete(r, [
@@ -279,10 +319,14 @@ function validate(data: unknown) {
   assert.equal(data.status, 'declaration-only')
   assert.equal(data.tool, 'blender_op')
   assert.equal(data.prefix, 'modeling_')
-  complete(data.guidance, ['preset', 'skill', 'resources'])
+  complete(data.guidance, ['owner', 'preset', 'skill', 'resources', 'entry', 'kinds'])
+  assert.equal(data.guidance.owner, 'H')
+  assert.equal(data.guidance.entry, 'skills/blender-modeling/SKILL.md')
+  assert.deepEqual(data.guidance.kinds, ['foundation', 'method', 'recipe'])
   assert.equal(data.guidance.preset, 'blender-modeling')
   assert.equal(data.guidance.skill, 'blender-modeling')
   strings(data.guidance.resources)
+  assert.deepEqual([...data.guidance.resources].sort(), [...resources].sort())
   row(data.types)
   inspectTaskTypes(data.types)
   assert.deepEqual(data.types.view, ['base', 'evaluated'])
@@ -290,6 +334,12 @@ function validate(data: unknown) {
   complete(data.errors, ['existing', 'domain'])
   strings(data.errors.existing)
   row(data.errors.domain)
+  assert.deepEqual([...data.errors.existing].sort(), [...inheritedErrors].sort())
+  const entries = Object.entries(owners).flatMap(([owner, list]) =>
+    list.split(' ').map((name) => ['modeling_' + name, owner]),
+  )
+  const assigned = Object.fromEntries(entries)
+  assert.deepEqual(Object.keys(data.errors.domain).sort(), Object.keys(assigned).sort())
   const inherited = new Set(errors.codes.map((x) => x.code))
   for (const id of data.errors.existing) assert(inherited.has(id), 'unregistered base error')
   for (const [key, err] of Object.entries(data.errors.domain)) {
@@ -298,6 +348,8 @@ function validate(data: unknown) {
     text(err.description)
     assert(['H', 'P', 'I'].includes(String(err.owner)))
     assert.equal(typeof err.retryable, 'boolean')
+    assert.equal(err.owner, assigned[key])
+    assert.equal(err.retryable, ['modeling_task_stale', 'modeling_revision_conflict'].includes(key))
   }
   const codes = new Set([...Object.keys(data.errors.domain), ...data.errors.existing])
   const ids = new Set<string>()
@@ -392,7 +444,15 @@ function checkVectors() {
 }
 
 function inspectErrorDocs(domain: Row, md: string) {
-  for (const code of Object.keys(domain)) expect(md).toContain('`' + code + '`')
+  const lines = md
+    .split('\n')
+    .filter((line) => /^\| `modeling_\w+` \|/.test(line) && !/\| (read|write) \|/.test(line))
+  const expected = Object.entries(domain).map(([code, e]) => {
+    row(e)
+    const retry = e.retryable ? '可重读后再决定' : '不可自动重试'
+    return `| \`${code}\` | ${e.owner} | ${e.description} | ${retry} |`
+  })
+  assert.deepEqual(lines.sort(), expected.sort())
 }
 
 describe('modeling v1 declaration freeze', () => {
@@ -493,24 +553,34 @@ describe('modeling v1 declaration freeze', () => {
       expect(() => validate(copy), change).toThrow()
     }
   })
-  it.each(['budgets', 'owner', 'resource', 'entry', 'kind', 'error', 'assignment', 'retry', 'action'])(
-    'rejects drift in the v1 %s declaration even with a refreshed digest',
-    (field) => {
-      const x = JSON.parse(source())
-      if (field === 'budgets') delete x.types.budgets
-      if (field === 'owner') delete x.guidance.owner
-      if (field === 'resource') x.guidance.resources.pop()
-      if (field === 'entry') x.guidance.entry = 'other/SKILL.md'
-      if (field === 'kind') x.guidance.kinds.pop()
-      if (field === 'error') delete x.errors.domain.modeling_decision_invalid
-      if (field === 'assignment') x.errors.domain.modeling_decision_invalid.owner = 'H'
-      if (field === 'retry') x.errors.domain.modeling_task_stale.retryable = false
-      if (field === 'action') x.actions[0].errors.pop()
-      expect(() => validate(x)).toThrow()
-    },
-  )
+  it.each([
+    'budgets',
+    'owner',
+    'resource',
+    'entry',
+    'kind',
+    'error',
+    'assignment',
+    'retry',
+    'action',
+  ])('rejects drift in the v1 %s declaration even with a refreshed digest', (field) => {
+    const x = JSON.parse(source())
+    if (field === 'budgets') delete x.types.budgets
+    if (field === 'owner') delete x.guidance.owner
+    if (field === 'resource') x.guidance.resources.pop()
+    if (field === 'entry') x.guidance.entry = 'other/SKILL.md'
+    if (field === 'kind') x.guidance.kinds.pop()
+    if (field === 'error') delete x.errors.domain.modeling_decision_invalid
+    if (field === 'assignment') x.errors.domain.modeling_decision_invalid.owner = 'H'
+    if (field === 'retry') x.errors.domain.modeling_task_stale.retryable = false
+    if (field === 'action') x.actions[0].errors.pop()
+    expect(() => validate(x)).toThrow()
+  })
   it('rejects a drift in documented error ownership', () => {
-    const changed = doc().replace('`modeling_decision_invalid` | P', '`modeling_decision_invalid` | H')
+    const changed = doc().replace(
+      '`modeling_decision_invalid` | P',
+      '`modeling_decision_invalid` | H',
+    )
     expect(changed).not.toBe(doc())
     expect(() => inspectErrorDocs(JSON.parse(source()).errors.domain, changed)).toThrow()
   })
