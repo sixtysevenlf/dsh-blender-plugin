@@ -709,4 +709,63 @@ describe('证据登记、资源戳核对、过期派生与重开补证', () => {
     expect(ledger.tasks.task.evidence.every((item) => !item.fresh)).toBe(true)
     expectRejectedWithoutWrite(ctx.store, () => complete(ctx, 'task', [first.id]))
   })
+
+  it('provider 显式等价修订经 createEvidenceLedger 完成成功', () => {
+    const ctx = setupMemory(() => true)
+    createTask(ctx, 'task')
+    ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+    const record = E(eid(140), [S(R.wheel, 1)])
+    submitEvidence(ctx, mainCaller, 'task', record)
+    const events = ctx.store.read()
+    ctx.store.append({
+      seq: events.length,
+      id: eid(141),
+      at: FROZEN_AT,
+      actor: { id: 'main-1', role: 'main' },
+      type: 'resource/revised',
+      taskId: null,
+      resourceId: R.wheel,
+      revision: 2,
+    })
+    ctx.state.resources.set(R.wheel, S(R.wheel, 2))
+    expect(ctx.service.read().tasks.task.evidence[0]).toMatchObject({ fresh: true })
+    complete(ctx, 'task', [record.id])
+    expect(ctx.service.read().tasks.task).toMatchObject({ done: true, staleDone: false })
+  })
+
+  it('createEvidenceLedger 缺 provider 在构造时拒绝', () => {
+    const store = openLedgerStore(':memory:')
+    stores.push(store)
+    expect(() => createEvidenceLedger(store, undefined as unknown as RevisionProvider)).toThrow()
+  })
+
+  it('createEvidenceLedger 子卡过期时父卡拒绝包含叶子与 resource-revision', () => {
+    const ctx = setupMemory()
+    createTask(ctx, 'car')
+    createTask(ctx, 'wheel', 'car', 1)
+    ctx.service.assign(mainCaller, { taskId: 'wheel', assignee: subActor })
+    ctx.state.resources.set(R.wheel, S(R.wheel, 1))
+    ctx.state.resources.set(R.body, S(R.body, 1, 'object'))
+    const wheelEv = E(eid(142), [S(R.wheel, 1)])
+    const carEv = E(eid(143), [S(R.body, 1, 'object')])
+    submitEvidence(ctx, subCaller, 'wheel', wheelEv)
+    submitEvidence(ctx, mainCaller, 'car', carEv)
+    complete(ctx, 'wheel', [wheelEv.id])
+    ctx.state.resources.set(R.wheel, S(R.wheel, 2))
+    let caught: unknown
+    try {
+      complete(ctx, 'car', [carEv.id])
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({
+      taskId: 'car',
+      reasons: expect.arrayContaining(['children-not-fresh']),
+      unmetChildren: ['wheel'],
+      blockers: expect.arrayContaining([
+        { taskId: 'car', reasons: ['children-not-fresh'] },
+        { taskId: 'wheel', reasons: ['resource-revision'] },
+      ]),
+    })
+  })
 })
