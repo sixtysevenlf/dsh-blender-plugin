@@ -1,11 +1,23 @@
 import type {
   AcceptanceVersion,
   Actor,
+  EvidenceCoverage,
   EvidenceRecord,
   HumanDecisionRef,
+  ResourceKind,
   ResourceStamp,
   TaskEvent,
 } from './types.js'
+
+const RESOURCE_KINDS: readonly ResourceKind[] = [
+  'object',
+  'mesh',
+  'material',
+  'modifier',
+  'node_tree',
+  'scene_setting',
+]
+const EVIDENCE_COVERAGES: readonly EvidenceCoverage[] = ['complete', 'partial', 'unavailable']
 
 /** 账本事件校验错误；code 是稳定的拒绝标识。 */
 export class LedgerEventError extends Error {
@@ -78,6 +90,12 @@ function parseTimestamp(value: unknown, path: string): number {
   return value
 }
 
+function safeInteger(value: unknown, path: string, min = Number.NEGATIVE_INFINITY): number {
+  const result = integer(value, path, min)
+  if (!Number.isSafeInteger(result)) fail('unsafe-integer', path, 'expected safe integer')
+  return result
+}
+
 function parseSeq(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     fail('invalid-seq', 'seq', 'expected non-negative integer')
@@ -106,7 +124,7 @@ function parseAcceptance(
   mode: 'created' | 'revised',
 ): AcceptanceVersion {
   const raw = object(value, path, ['version', 'criteria', 'source', 'reason', 'parentVersion'])
-  const version = integer(raw.version, path + '.version', 1)
+  const version = safeInteger(raw.version, path + '.version', 1)
   if (!Array.isArray(raw.criteria)) fail('invalid-type', path + '.criteria', 'expected array')
   if (raw.criteria.length === 0) {
     fail('empty-criteria', path + '.criteria', 'expected at least one criterion')
@@ -120,7 +138,7 @@ function parseAcceptance(
   }
   const reason = string(raw.reason, path + '.reason')
   const parentVersion =
-    raw.parentVersion === null ? null : integer(raw.parentVersion, path + '.parentVersion', 1)
+    raw.parentVersion === null ? null : safeInteger(raw.parentVersion, path + '.parentVersion', 1)
   if (mode === 'created' && (version !== 1 || parentVersion !== null)) {
     fail(
       'acceptance-version-discontinuous',
@@ -134,28 +152,49 @@ function parseAcceptance(
   return { version, criteria, source, reason, parentVersion }
 }
 
+function parseResourceKind(value: unknown, path: string): ResourceKind {
+  if (typeof value !== 'string' || !(RESOURCE_KINDS as readonly string[]).includes(value)) {
+    fail('invalid-resource-kind', path, 'expected resource kind')
+  }
+  return value as ResourceKind
+}
+
 function parseResources(value: unknown, path: string): ResourceStamp[] {
   if (!Array.isArray(value)) fail('invalid-type', path, 'expected array')
   return value.map((item, index) => {
     const itemPath = path + '[' + index + ']'
-    const raw = object(item, itemPath, ['resourceId', 'revision'])
-    return {
-      resourceId: nonEmptyString(raw.resourceId, itemPath + '.resourceId'),
-      revision: integer(raw.revision, itemPath + '.revision', 0),
+    const raw = object(item, itemPath, ['resourceId', 'revision'], ['kind', 'generation'])
+    const hasKind = Object.hasOwn(raw, 'kind')
+    const hasGeneration = Object.hasOwn(raw, 'generation')
+    if (hasKind !== hasGeneration) {
+      fail('invalid-resource-pair', itemPath, 'kind and generation must be paired')
     }
+    const stamp: ResourceStamp = {
+      resourceId: nonEmptyString(raw.resourceId, itemPath + '.resourceId'),
+      revision: safeInteger(raw.revision, itemPath + '.revision', 0),
+    }
+    if (hasKind) {
+      stamp.kind = parseResourceKind(raw.kind, itemPath + '.kind')
+      stamp.generation = safeInteger(raw.generation, itemPath + '.generation', 0)
+    }
+    return stamp
   })
 }
 
+function parseCoverage(value: unknown, path: string): EvidenceCoverage {
+  if (typeof value !== 'string' || !(EVIDENCE_COVERAGES as readonly string[]).includes(value)) {
+    fail('invalid-evidence-coverage', path, 'expected evidence coverage')
+  }
+  return value as EvidenceCoverage
+}
+
 function parseEvidence(value: unknown, path: string): EvidenceRecord {
-  const raw = object(value, path, [
-    'id',
-    'kind',
-    'ref',
-    'digest',
-    'resources',
-    'ruleVersion',
-    'acceptanceVersion',
-  ])
+  const raw = object(
+    value,
+    path,
+    ['id', 'kind', 'ref', 'digest', 'resources', 'ruleVersion', 'acceptanceVersion'],
+    ['coverage'],
+  )
   return {
     id: nonEmptyString(raw.id, path + '.id'),
     kind: nonEmptyString(raw.kind, path + '.kind'),
@@ -163,7 +202,10 @@ function parseEvidence(value: unknown, path: string): EvidenceRecord {
     digest: raw.digest === null ? null : string(raw.digest, path + '.digest'),
     resources: parseResources(raw.resources, path + '.resources'),
     ruleVersion: nonEmptyString(raw.ruleVersion, path + '.ruleVersion'),
-    acceptanceVersion: integer(raw.acceptanceVersion, path + '.acceptanceVersion', 1),
+    acceptanceVersion: safeInteger(raw.acceptanceVersion, path + '.acceptanceVersion', 1),
+    ...(Object.hasOwn(raw, 'coverage')
+      ? { coverage: parseCoverage(raw.coverage, path + '.coverage') }
+      : {}),
   }
 }
 
@@ -308,7 +350,7 @@ function buildAccepted(base: EventBase, taskId: string, raw: Raw): TaskEvent {
     ...base,
     type: 'task/accepted',
     taskId,
-    acceptanceVersion: integer(raw.acceptanceVersion, 'acceptanceVersion', 1),
+    acceptanceVersion: safeInteger(raw.acceptanceVersion, 'acceptanceVersion', 1),
     evidenceIds: parseEvidenceIds(raw.evidenceIds),
   }
 }
@@ -375,7 +417,7 @@ export function parseTaskEvent(value: unknown): TaskEvent {
       type,
       taskId: null,
       resourceId: nonEmptyString(raw.resourceId, 'resourceId'),
-      revision: integer(raw.revision, 'revision', 0),
+      revision: safeInteger(raw.revision, 'revision', 0),
     }
   }
   return BUILDERS[type](base, nonEmptyString(raw.taskId, 'taskId'), raw)

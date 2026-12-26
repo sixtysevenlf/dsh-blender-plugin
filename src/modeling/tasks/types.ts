@@ -19,11 +19,18 @@ export interface AcceptanceVersion {
   parentVersion: number | null
 }
 
-/** 证据绑定的资源修订戳。 */
+export type ResourceKind =
+  'object' | 'mesh' | 'material' | 'modifier' | 'node_tree' | 'scene_setting'
+
+/** 证据绑定的资源修订戳；kind/generation 为可选成对元数据。 */
 export interface ResourceStamp {
   resourceId: string
   revision: number
+  kind?: ResourceKind
+  generation?: number
 }
+
+export type EvidenceCoverage = 'complete' | 'partial' | 'unavailable'
 
 /** 证据登记记录；新鲜度在派生时按当前验收版本与资源修订重算。 */
 export interface EvidenceRecord {
@@ -34,6 +41,7 @@ export interface EvidenceRecord {
   resources: ResourceStamp[]
   ruleVersion: string
   acceptanceVersion: number
+  coverage?: EvidenceCoverage
 }
 
 /** 宿主签发的人工决定引用；本任务只携带，不验签。 */
@@ -92,11 +100,22 @@ export type TaskEvent =
     })
   | (EventEnvelope & { type: 'decision/referenced'; taskId: string; decision: HumanDecisionRef })
 
+/** 上层证据复核可报告的纯事实问题。 */
+export type EvidenceIssue =
+  | 'resource-revision'
+  | 'resource-unavailable'
+  | 'rule-version'
+  | 'evidence-missing'
+  | 'coverage-incomplete'
+
 /** 派生过期原因的固定标识。 */
 export type StaleReason =
   | 'acceptance-version'
   | 'resource-revision'
+  | 'resource-unavailable'
+  | 'rule-version'
   | 'evidence-missing'
+  | 'coverage-incomplete'
   | 'reopened'
   | 'blocked'
   | 'needs-recovery'
