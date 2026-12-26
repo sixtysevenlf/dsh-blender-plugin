@@ -122,7 +122,11 @@ function parseAcceptance(
   const parentVersion =
     raw.parentVersion === null ? null : integer(raw.parentVersion, path + '.parentVersion', 1)
   if (mode === 'created' && (version !== 1 || parentVersion !== null)) {
-    fail('acceptance-version-discontinuous', path, 'created acceptance must be version 1 with null parentVersion')
+    fail(
+      'acceptance-version-discontinuous',
+      path,
+      'created acceptance must be version 1 with null parentVersion',
+    )
   }
   if (mode === 'revised' && (parentVersion === null || version !== parentVersion + 1)) {
     fail('acceptance-version-discontinuous', path, 'revised acceptance must be parentVersion + 1')

@@ -108,10 +108,7 @@ function applyTaskEvent(
   switch (event.type) {
     case 'acceptance/revised': {
       const current = task.acceptance.version
-      if (
-        event.acceptance.parentVersion !== current ||
-        event.acceptance.version !== current + 1
-      ) {
+      if (event.acceptance.parentVersion !== current || event.acceptance.version !== current + 1) {
         throw new Error(
           'ledger: acceptance revision for ' + task.id + ' must follow version ' + current,
         )

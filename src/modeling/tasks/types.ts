@@ -69,7 +69,12 @@ export type TaskEvent =
   | (EventEnvelope & { type: 'task/assigned'; taskId: string; assignee: Actor })
   | (EventEnvelope & { type: 'progress/reported'; taskId: string; note: string; percent?: number })
   | (EventEnvelope & { type: 'evidence/submitted'; taskId: string; evidence: EvidenceRecord })
-  | (EventEnvelope & { type: 'resource/revised'; taskId: null; resourceId: string; revision: number })
+  | (EventEnvelope & {
+      type: 'resource/revised'
+      taskId: null
+      resourceId: string
+      revision: number
+    })
   | (EventEnvelope & { type: 'task/blocked'; taskId: string; reason: string; dependsOn: string[] })
   | (EventEnvelope & { type: 'task/needs-recovery'; taskId: string; reason: string })
   | (EventEnvelope & {
@@ -79,7 +84,12 @@ export type TaskEvent =
       evidenceIds: string[]
     })
   | (EventEnvelope & { type: 'task/reopened'; taskId: string; reason: string })
-  | (EventEnvelope & { type: 'attempt/rejected'; taskId: string; attempted: string; reason: string })
+  | (EventEnvelope & {
+      type: 'attempt/rejected'
+      taskId: string
+      attempted: string
+      reason: string
+    })
   | (EventEnvelope & { type: 'decision/referenced'; taskId: string; decision: HumanDecisionRef })
 
 /** 派生过期原因的固定标识。 */
