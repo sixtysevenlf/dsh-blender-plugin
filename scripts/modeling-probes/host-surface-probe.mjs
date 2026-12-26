@@ -155,32 +155,14 @@ function clientPlugin(require) {
 
 function envFor(work) {
   const env = {}
-  for (const key of [
-    'PATH',
-    'Path',
-    'SystemRoot',
-    'WINDIR',
-    'ComSpec',
-    'PATHEXT',
-    'SystemDrive',
-    'PROCESSOR_ARCHITECTURE',
-    'NUMBER_OF_PROCESSORS',
-    'LANG',
-    'LC_ALL',
-    'OS',
-  ]) {
-    if (process.env[key]) env[key] = process.env[key]
-  }
+  const keep =
+    'PATH Path SystemRoot WINDIR ComSpec PATHEXT SystemDrive PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS LANG LC_ALL OS'
+  for (const key of keep.split(' ')) if (process.env[key]) env[key] = process.env[key]
   const temp = path.join(work, 'tmp')
   fs.mkdirSync(temp, { recursive: true })
-  for (const name of [
-    'HOME',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-  ])
+  for (const name of 'HOME USERPROFILE APPDATA LOCALAPPDATA XDG_CONFIG_HOME XDG_DATA_HOME'.split(
+    ' ',
+  ))
     env[name] = path.join(work, 'home')
   fs.mkdirSync(env.HOME, { recursive: true })
   return {
@@ -345,6 +327,26 @@ import path from 'node:path'
 import {createHash} from 'node:crypto'
 const folder=import.meta.dirname
 const id='blender-modeling'
+const base=path.resolve(folder,'package/skills/blender-modeling')
+export function packageOrigin(item){
+  return path.resolve(item?.path||'.')===path.join(base,'SKILL.md')
+}
+export async function checkProjection(){
+  const {createBundledSkillProvider,parseSkillFrontmatter}=await import('./package/lib/host/skill.js')
+  const {projectEntry}=await import('./package/lib/modeling/guidance/native-catalog.js')
+  const {modelingSelectors}=await import('./package/lib/modeling/rollout.js')
+  for(const profile of ['web','desktop'])for(const soft of [false,true]){
+    const enable=['2.1','2.2','2.3',...(soft?['2.9']:[])]
+    const env={DSH_BLENDER_MODELING_ROLLOUT:JSON.stringify({[profile]:{version:'0.4.0-alpha.2',enable}})}
+    const policy=modelingSelectors(profile,env)
+    const {body,meta}=parseSkillFrontmatter(projectEntry(fs.readFileSync(path.join(base,'SKILL.md'),'utf8'),policy))
+    const provider=createBundledSkillProvider({name:id,description:meta.description,content:body},base,null)
+    const item=await provider.get((await provider.list())[0])
+    if(!packageOrigin(item,policy))throw Error('projected package entry rejected')
+    const bad=[{name:'other'},{provider:'other'},{resourceBase:{kind:'directory',path:folder}},{path:path.join(base,'SKILL.md')},{content:body+'x'}]
+    for(const change of bad)if(packageOrigin({...item,...change},policy))throw Error('wrong package binding accepted')
+  }
+}
 const tag=s=>s?createHash('sha256').update(String(s)).digest('hex').slice(0,12):null
 const record=x=>fs.appendFileSync(path.join(folder,'observed.jsonl'),JSON.stringify(x)+'\n')
 export const name='modeling-trial-binder'
@@ -360,8 +362,7 @@ export function apply(ctx){
     const query=host?{cwd:host.cwd,host:host.id,scope:agent}:{cwd:process.cwd(),scope:agent}
     const candidates=(await svc.list(query)).filter(x=>x.name===id)
     const item=await svc.get(id,query)
-    const expected=path.resolve(folder,'package/skills/blender-modeling/SKILL.md')
-    const origin=path.resolve(item?.path||'.')===expected
+    const origin=packageOrigin(item)
     const tools=visible.filter(n=>/^(?:blender_\w+|run_code|skill|read|subagent)$/.test(n)).sort()
     const composed=registry.composedPreset(c),recorded=registry.presetForSession(agent.session)
     record({source,picked,composed,recorded,tools,candidates:candidates.length,packageOrigin:origin})
@@ -489,6 +490,7 @@ async function prepareNative() {
   })
   const overlay = buildOverlay(run, route, port, folder)
   put(path.join(run, 'bind.mjs'), bindingSource + '\n')
+  await (await import(pathToFileURL(path.join(run, 'bind.mjs')).href)).checkProjection()
   put(path.join(run, 'isolated.yml'), overlay)
   put(path.join(run, 'issued.json'), {
     route,
