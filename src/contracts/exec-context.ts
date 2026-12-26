@@ -21,9 +21,24 @@ export interface CallerInfo {
 export interface ExecContextStore {
   signal?: AbortSignal
   caller?: CallerInfo
+  proof?: (port: number, method: string, path: string, body: string) => string
 }
 
 export const EXEC_CTX = new AsyncLocalStorage<ExecContextStore>()
+
+export function delegationHeader(
+  base: string,
+  method: string,
+  path: string,
+  body?: string,
+): Record<string, string> {
+  const issue = EXEC_CTX.getStore()?.proof
+  if (!issue) return {}
+  const url = new URL(base)
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port)
+    throw Error('expected a supervised loopback Gateway')
+  return { 'x-dsh-delegation': issue(Number(url.port), method, path, body ?? '') }
+}
 
 export function execCaller(): CallerInfo | null {
   const s = EXEC_CTX.getStore()

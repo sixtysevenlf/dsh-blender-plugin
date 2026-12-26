@@ -9,7 +9,7 @@
  */
 import { ABORT_HINT, HOLDER } from '../constants.js'
 import { asRecord, isRecord } from '../contracts/dynamic.js'
-import { callerHeaders, execSignal } from '../contracts/exec-context.js'
+import { callerHeaders, execSignal, delegationHeader } from '../contracts/exec-context.js'
 import { failure, isFailureCode } from '#shared/protocol/failure.js'
 import type { Failure } from '#shared/protocol/failure.js'
 import { parseBackendBody } from './payload.js'
@@ -263,10 +263,14 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   ): Promise<GatewayResult<T>> {
     const ctx = startRequest(req, signal)
     try {
+      const body = requestBody(req)
       const response = await doFetch(baseUrl + req.path, {
         method: req.method,
-        headers: requestHeaders(req),
-        body: requestBody(req),
+        headers: {
+          ...requestHeaders(req),
+          ...(!req.hostScope && delegationHeader(baseUrl, req.method, req.path, body)),
+        },
+        body,
         signal: ctx.signal,
       })
       const text = await response.text()
@@ -289,10 +293,14 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   ): Promise<GatewayResult<void>> {
     const ctx = startRequest(req, signal)
     try {
+      const body = requestBody(req)
       const response = await doFetch(baseUrl + req.path, {
         method: req.method,
-        headers: requestHeaders(req),
-        body: requestBody(req),
+        headers: {
+          ...requestHeaders(req),
+          ...(!req.hostScope && delegationHeader(baseUrl, req.method, req.path, body)),
+        },
+        body,
         signal: ctx.signal,
       })
       return await emitNdjson(response, onEvent)
@@ -313,12 +321,15 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   ): Promise<GatewayResult<BinaryResponse>> {
     const ctx = startRequest(req, signal)
     try {
+      // Binary requests have no lease holder. Bind the exact bytes sent.
+      const body = requestBody(req, false)
       const response = await doFetch(baseUrl + req.path, {
         method: req.method,
-        headers: requestHeaders(req),
-        // Binary responses (frame/view) are read gates; the lease holder belongs
-        // to the JSON/NDJSON write channel only. This keeps the alpha.1 /view body.
-        body: requestBody(req, false),
+        headers: {
+          ...requestHeaders(req),
+          ...(!req.hostScope && delegationHeader(baseUrl, req.method, req.path, body)),
+        },
+        body,
         signal: ctx.signal,
       })
       const bytes = new Uint8Array(await response.arrayBuffer())

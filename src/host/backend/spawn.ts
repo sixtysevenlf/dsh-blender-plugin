@@ -7,6 +7,7 @@ import path from 'node:path'
 import { GATEWAY_PATH } from '../../constants.js'
 import { winKillPids } from '#shared/platform/win-proc.js'
 import { hostIdentity } from './host-id.js'
+import { bindChildChannel } from './delegation-channel.js'
 import { resolveSharedHome } from '../../features/dnn/home.js'
 
 function openGatewayLog(): number | null {
@@ -64,11 +65,12 @@ export function spawnGatewayChild(port: number, extraEnv?: NodeJS.ProcessEnv): C
   //   ② windowsHide：console-subsystem 可执行体在"宿主无控制台"时会新配一个控制台（#38/#43 同族）；
   //   ③ detached=false：Gateway 生命周期归 host/plugin；不 detach、不 unref，host 退出由插件清理。
   const logFd = openGatewayLog()
+  const env = gatewayChildEnv(process.env, port, extraEnv)
   const spawned = spawn(process.execPath, [GATEWAY_PATH, '--port', String(port)], {
     // DSH_HOST_ID makes the Gateway owner record agree with the caller's
     // x-dsh-host-id, so a reload is the same host and another host fails closed.
-    env: gatewayChildEnv(process.env, port, extraEnv),
-    stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
+    env,
+    stdio: ['ignore', logFd ?? 'ignore', logFd ?? 'ignore', 'ipc'],
     detached: false,
     windowsHide: true,
   })
@@ -90,6 +92,7 @@ export function spawnGatewayChild(port: number, extraEnv?: NodeJS.ProcessEnv): C
       /* 日志失败不影响主流程 */
     }
   })
+  bindChildChannel(spawned, port, String(env.DSH_HOST_ID))
   return spawned
 }
 

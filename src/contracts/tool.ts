@@ -11,6 +11,8 @@ import type zt from '@deepseek-ai/schemastery'
 import { PLUGIN_VERSION } from '../constants.js'
 import { callerFromExec, EXEC_CTX } from '../host/exec-context.js'
 import { isRecord } from './dynamic.js'
+import { activeDelegation } from '../host/native-delegation.js'
+import { issueDelegation } from '../host/backend/delegation-channel.js'
 import { losslessSanitize } from './lossless.js'
 import { cardPresenters } from '../ui/cards.js'
 import {
@@ -42,7 +44,18 @@ type AnyExecute = (args: never, exec?: unknown) => Promise<unknown> | unknown
 function wrapExecute(execute: AnyExecute): (args: unknown, exec: unknown) => Promise<unknown> {
   return async (args: unknown, exec: unknown) => {
     const signal = isRecord(exec) && exec.signal instanceof AbortSignal ? exec.signal : undefined
-    const raw = await EXEC_CTX.run({ signal, caller: callerFromExec(exec) }, () =>
+    const caller = callerFromExec(exec)
+    const agent = isRecord(exec) ? exec.agent : undefined
+    const target =
+      isRecord(args) && args.action === 'grant' && typeof args.target_agent_id === 'string'
+        ? args.target_agent_id
+        : undefined
+    const link = activeDelegation(agent, caller.role === 'subagent' ? undefined : target)
+    const proof = link
+      ? (port: number, method: string, path: string, body: string) =>
+          issueDelegation(port, link, caller, method, path, body)
+      : undefined
+    const raw = await EXEC_CTX.run({ signal, caller, proof }, () =>
       execute((isRecord(args) ? args : {}) as never, exec),
     )
     const { value, fixes } = losslessSanitize(raw)
