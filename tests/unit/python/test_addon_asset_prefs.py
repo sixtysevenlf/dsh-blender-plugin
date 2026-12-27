@@ -96,6 +96,30 @@ def library_adds(monkeypatch):
     return calls
 
 
+def _blender_auto_library_name(directory, libraries):
+    """Faithful Blender naming: basename, then .001/.002 on collisions."""
+    base = os.path.basename(os.path.normpath(str(directory).rstrip("/\\")))
+    if not base:
+        base = "assets"
+    used = {str(getattr(library, "name", "")) for library in libraries}
+    name = base
+    suffix = 1
+    while name in used:
+        name = "%s.%03d" % (base, suffix)
+        suffix += 1
+    return name
+
+
+def _faithful_register_root(libraries, library_adds):
+    def register_root(directory):
+        library_adds.append(str(directory))
+        name = _blender_auto_library_name(directory, libraries)
+        libraries.append(_library(name, directory))
+        return {"FINISHED"}
+
+    return register_root
+
+
 def test_preferences_model_defaults_and_readonly_property(asset_facts, tmp_path, monkeypatch):
     annotations = prefs_mod.DSHBB_AddonPreferences.__annotations__
     assert annotations["asset_library_name"].kind == "StringProperty"
@@ -257,23 +281,134 @@ def test_default_library_preview_then_ensure_registers_root_once(
     assert not assets_root.exists()
     assert library_adds == []
 
-    def register_root(directory):
-        library_adds.append(str(directory))
-        libraries.append(_library("DSH Assets", directory))
-        return {"FINISHED"}
-
-    bpy.ops.preferences.asset_library_add = register_root
+    bpy.ops.preferences.asset_library_add = _faithful_register_root(libraries, library_adds)
     created = _resolve(ctx, ensure=True)
     assert created == preview
     assert (assets_root / "saved" / "models").is_dir()
     assert library_adds == [str(assets_root)]
     assert library_adds != [str(assets_root / "saved" / "models")]
+    assert [library.name for library in libraries] == ["assets"]
 
     again = _resolve(ctx, ensure=True)
-    assert again == preview
     assert library_adds == [str(assets_root)]
+    assert [library.name for library in libraries] == ["assets"]
+    # Blender registers the directory basename ("assets"); after the first
+    # registration the resolver must reuse that actual entry by root.
+    assert again == {**preview, "libraryName": "assets"}
     assert prefs.asset_library_name == "DSH Assets"
     assert prefs.asset_subfolder == "saved/models"
+
+
+def test_existing_basename_library_at_managed_root_is_reused_without_reregister(
+    asset_facts, tmp_path, monkeypatch, library_adds
+):
+    assets_root = tmp_path / "private-home" / "assets"
+    assets_root.mkdir(parents=True)
+    asset_facts.assets_root = str(assets_root)
+    user_root = tmp_path / "user-lib"
+    user_root.mkdir()
+    # Blender auto-names a newly added library after the directory basename;
+    # trailing separators in a registered path must normalize to the same root.
+    libraries = [
+        _library("User Library", user_root),
+        _library("assets", str(assets_root) + os.sep),
+    ]
+    prefs = _prefs(name="DSH Assets", subfolder="")
+    ctx = _make_context(prefs, libraries)
+    monkeypatch.setattr(
+        bpy.ops,
+        "preferences",
+        SimpleNamespace(asset_library_add=_faithful_register_root(libraries, library_adds)),
+        raising=False,
+    )
+
+    expected = {
+        "libraryName": "assets",
+        "libraryRoot": str(assets_root),
+        "subfolder": "",
+        "libraryDir": str(assets_root),
+        "source": "dsh",
+    }
+    first = _resolve(ctx, ensure=True)
+    assert library_adds == []
+    assert [library.name for library in libraries] == ["User Library", "assets"]
+    assert "assets.001" not in [library.name for library in libraries]
+    assert first == expected
+    assert _resolve(ctx, ensure=False) == expected
+    assert _resolve(ctx, ensure=True) == expected
+    assert library_adds == []
+
+
+def test_fresh_default_registration_uses_basename_and_reuses_after_restart(
+    asset_facts, tmp_path, monkeypatch, library_adds
+):
+    assets_root = tmp_path / "fresh-profile" / "assets"
+    asset_facts.assets_root = str(assets_root)
+    libraries = []
+    prefs = _prefs(name="DSH Assets", subfolder="saved/models")
+    ctx = _make_context(prefs, libraries)
+    monkeypatch.setattr(
+        bpy.ops,
+        "preferences",
+        SimpleNamespace(asset_library_add=_faithful_register_root(libraries, library_adds)),
+        raising=False,
+    )
+
+    preview = _resolve(ctx, ensure=False)
+    assert preview == {
+        "libraryName": "DSH Assets",
+        "libraryRoot": str(assets_root),
+        "subfolder": "saved/models",
+        "libraryDir": os.path.join(str(assets_root), "saved", "models"),
+        "source": "dsh",
+    }
+    assert not assets_root.exists()
+    assert library_adds == []
+
+    created = _resolve(ctx, ensure=True)
+    assert created == preview
+    assert (assets_root / "saved" / "models").is_dir()
+    assert library_adds == [str(assets_root)]
+    assert [library.name for library in libraries] == ["assets"]
+
+    reused = _resolve(ctx, ensure=True)
+    assert library_adds == [str(assets_root)]
+    assert [library.name for library in libraries] == ["assets"]
+    assert reused == {**preview, "libraryName": "assets"}
+
+    # Simulated Blender restart: a fresh registry/preferences contain the
+    # actual basename-named entry created above and must be recognized by root.
+    restarted_libraries = [
+        _library("User Library", tmp_path / "user-lib"),
+        _library("assets", str(assets_root)),
+    ]
+    restarted_ctx = _make_context(_prefs(name="DSH Assets", subfolder="saved/models"), restarted_libraries)
+    restarted = _resolve(restarted_ctx, ensure=True)
+    assert library_adds == [str(assets_root)]
+    assert [library.name for library in restarted_libraries] == ["User Library", "assets"]
+    assert restarted == {**preview, "libraryName": "assets"}
+
+
+def test_existing_basename_managed_root_readonly_does_not_reregister(
+    asset_facts, tmp_path, monkeypatch, library_adds
+):
+    assets_root = tmp_path / "private-home" / "assets"
+    assets_root.mkdir(parents=True)
+    asset_facts.assets_root = str(assets_root)
+    libraries = [_library("assets", str(assets_root))]
+    ctx = _make_context(_prefs(name="DSH Assets", subfolder="saved"), libraries)
+    monkeypatch.setattr(
+        bpy.ops,
+        "preferences",
+        SimpleNamespace(asset_library_add=_faithful_register_root(libraries, library_adds)),
+        raising=False,
+    )
+    _deny_write(monkeypatch, assets_root)
+    for ensure in (False, True):
+        _assert_failure(_resolve(ctx, ensure=ensure), "asset_library_readonly")
+    assert library_adds == []
+    assert [library.name for library in libraries] == ["assets"]
+    assert not (assets_root / "saved").exists()
 
 
 def test_unregistered_non_default_empty_or_uncreatable_roots_fail_cleanly(
