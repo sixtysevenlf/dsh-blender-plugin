@@ -182,7 +182,7 @@
   - Out: 不新增 wire command/HTTP route；不修改 panel/operator（4.5–4.6）；不在 commands 复制保存/导入/缩略图逻辑；不发送 sourceVersion/thumbnail/原始像素。
   - Verify: 按 D8/D9 实现 `build_asset_payload(selected_assets, include_current_command=True)` 与 `send_asset_to_dsh(selected_assets, timeout=3.0)`，保留现有 objects/collection builder 行为；来源分类与 D7 一致：四类本地来源中内置 Essentials 不被归为在线/not_local，AssetRepresentation 提供的本地路径若存在则保留，否则 null；`build_asset_payload` 在 POST 前对任一在线/未下载或确无本地副本的选中项返回 `ok:false,error:"asset_not_local",stage:"selection"`，`send_asset_to_dsh` 不 POST、不发送部分载荷、不改写为 user；POST 复用 `_post_selection_payload`。task 4.3 pytest 全部通过。
 
-- [ ] 4.5 【Red】为 Asset Browser 面板、发送 operator 与注册/注销写失败测试
+- [x] 4.5 【Red】为 Asset Browser 面板、发送 operator 与注册/注销写失败测试
   - Scope: 仅测试：`tests/unit/python/test_addon_asset_panel.py`（新）, `tests/unit/python/test_addon_registration.py`。
   - Out: 不改 `ui/operators.py`, `ui/panels/__init__.py`, `registration.py` 或新增面板文件；不把面板做成保存/导入入口；不依赖真实 GUI（fake context/area）。
   - Verify: 运行 `python -m pytest tests/unit/python/test_addon_asset_panel.py tests/unit/python/test_addon_registration.py -q` 按预期失败。测试覆盖：新面板位于 Asset Browser 工具侧栏的 `DSH Assets`（FILE_BROWSER/TOOL_PROPS）；draw 使用 `context.selected_assets`（不按来源过滤，不依赖单独 context.asset）；显示 name/id_type/来源/文件与多选数量；0 空态且发送禁用不抛；1–20 启用发送；21+ 禁用并显示/提示最多 20 个，不截断不静默丢弃；draw 异常被捕获写错误标签；侧栏只读不写场景/不改选择/不生成缩略图/不解析版本；发送 operator poll 检查 1–20、execute 调 sender 并 report 成功/失败；注册与注销路径都包含新面板/operator；面板/包不 import `integrations`。
