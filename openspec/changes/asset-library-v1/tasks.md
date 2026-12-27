@@ -157,7 +157,7 @@
   - Out: 不改 `src/surfaces/core/selection.ts`, `src/tui/selection.ts`, `src/surfaces/web/data/selection.ts`；不改 wire 结构；不触碰 SelectionEvent future。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/asset-selection-text.test.ts tests/integration/js/tui-selection.test.ts tests/integration/js/client-selection-notice.test.ts` 按预期失败。测试覆盖 `selectionMessageText` 对 kind=asset 生成含来源标签、名称、数量与导入提示的文本；四个 source 可区分；两件以上显示数量；Web 与 TUI 文本一致且来自同一共享函数（不可各写一份不同文案）；TUI `selectionChipTitle` 对 asset 单件带名称/来源、多件带数量；旧 objects/collection/sub 文本保持不变。
 
-- [ ] 3.10 【Green】实现共享 asset 草稿文本与 TUI chip title 分支
+- [x] 3.10 【Green】实现共享 asset 草稿文本与 TUI chip title 分支
   - Scope: `src/surfaces/core/selection.ts`, `src/tui/selection.ts`, `src/surfaces/web/data/selection.ts`。
   - Out: 不在 Web/TUI 各写一份 asset 文案；不改 selection wire 结构或 selectionstore 校验；不新增 route。
   - Verify: 按 D9 添加 asset 分支与来源标签/导入提示，Web 继续调用共享 `selectionMessageText`，TUI chip title 加 asset 分支；旧文本完全不变。task 3.9 全部 vitest 通过。
