@@ -112,7 +112,7 @@
   - Out: 不做异步后台自检；不写真实库/用户场景；不改其他 op 行为。
   - Verify: 按 spec R “asset_selftest 的隔离验证”实现：构造隔离临时 `SaveTarget` 直接调用与正式路径相同的 `save_core`/list/get/import 核心（不注册/不调用真实 provider、不读 preferences），完成保存→查询→导入闭环、清理自建临时文件、不污染真实库/场景/当前文件、成功/失败结构化摘要；task 2.11 pytest 全部通过；真实 4.2.23 native `asset_selftest` 不污染断言在 6.1 通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 3.1 【Red】为 Gateway 本地 asset 处理器、同步 headless 窄 port 与 ID 类型两侧契约写失败测试
+- [x] 3.1 【Red】为 Gateway 本地 asset 处理器、同步 headless 窄 port 与 ID 类型两侧契约写失败测试
   - Scope: 仅测试：`tests/unit/js/asset-local.test.ts`（新）, `tests/unit/js/contract/asset-id-types.test.ts`（新）。
   - Out: 不改 `runtime/core/plan/asset/`、`plan-dispatch.ts`、`assemble.ts`、`engine-surface` 等生产代码；不调真实 Blender（用注入 fake `runHeadless`）。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/asset-local.test.ts tests/unit/js/contract/asset-id-types.test.ts` 按预期失败。测试覆盖：`localAssetOp(op,payload,{runHeadless,dshRoot})` 处理 `asset_help`（静态六 op 帮助，清单与生成投影一致且无未投影操作）与文件库 `asset_list`/`asset_get`、不处理 current_file（返回未命中）；脚本经 `K.api("workflow.asset")["dispatch"]` 并 `print("HEADLESS "+json)`；env `DSH_ASSET_ROOT` 为映射 dshRoot；`source user` 与 `source all` 都传 `useUserConfig:true,factoryStartup:false`（dsh 不强制）；默认 `timeoutMs:60000`；fake `runHeadless` 返回超时/缺 Blender/脚本错误/非法结果分别映射 `asset_query_timeout`（stage timeout）/可定位失败，不返回空列表；不调用 jobStart/headlessJob；id-types.ts 字面清单与 Python `ID_TYPE_COLLECTIONS` 同为 39 项且逐项一致（当前 TS 文件不存在/为空即失败）。
