@@ -73,12 +73,12 @@
   - Out: 不实现 list/get/import/selftest；除给被保存 ID 标记资产元数据外不修改用户场景数据；不修改 host/UI。
   - Verify: 实现 D3/D6：`save_core(args,target)` 只写注入的 `SaveTarget`；`save.py` 提供 `register_target_provider/get_registered_provider`，`API.save` 无 provider 时返回 `asset_library_unavailable` 且不写文件；provider 注册幂等且每次保存重新读取；成功 hard-link 后立即 unlink temp，正常返回无残留；仅底层 unlink 失败时目标保持成功、顶层 `warnings` 含 `{code:"temp_cleanup_failed",message:<诊断>}`且不回滚（不写 `details.warnings`）；`os.replace` 回退不覆盖他人；零字节预留按 `readable:false/asset_invalid_file` 处理且后续后缀不覆盖；保存回执 thumbnail 对象形状正确。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。task 2.3 的 pytest 全部通过。
 
-- [ ] 2.5 [重开·真实失败分类 Red] 【Red】为文件库扫描与 asset_list 的真实版本失败补失败单测
+- [x] 2.5 [重开·真实失败分类 Red] 【Red】为文件库扫描与 asset_list 的真实版本失败补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_scan.py`（扩展真实形状夹具；不改 `scan.py`／包版本，不回退实现）。
   - Out: 不写业务逻辑或改其它模块；不删除、放宽既有 fake 版本失败/损坏用例；不要求真实 bpy，fake 必须模拟实际抛错；Red 新断言期待正确版本归类与回执，当前实现应失败。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_scan.py -q`，旧测试仍通过、新断言红灯。至少新增：①头为真实形状17字节 `BLENDER17-01v0502`、fake `libraries.load` 抛实际泛化 `OSError`（消息含 `Failed to read blend file` 与 `not a blend file`，无版本关键词）、fake current=4.2；`asset_list` 其他行仍ok，该行 `readable:false,reason=asset_version_unsupported,path=绝对实际路径,sourceVersion=5.2,currentVersion=4.2,hint`可用且不回显原始异常。②同头但 fake 加载成功仍返回readable真行并保留sourceVersion5.2（不得因来源更高预判）。③来源4.2或较旧合法头+泛化OSError、以及数值比较边界（如current=5.10、来源5.2，字符串字典序会算错）仍asset_invalid_file，只有明确版本诊断文本可按设计回退。现有明确消息来源5.2测试继续通过。
 
-- [ ] 2.6 [重开·统一分类 helper，list Green] 【Green】实现文件库扫描与 asset_list
+- [x] 2.6 [重开·统一分类 helper，list Green] 【Green】实现文件库扫描与 asset_list
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（统一数值版本比较/实际失败分类 helper 与 list 接线）及该包实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.5测试。
   - Out: 不实现 get/import 的调用接线（2.8/2.10）；不按来源版本预检跳过 libraries.load；不只给旧关键词加一个 not a blend token；不改其它 op、生成物或文档；仅 bump该包版本并回写冻结。
   - Verify: 实现 D4/D5 的统一判定：对可解析新/旧头文件实际调用加载；仅捕获真实加载失败后，以规范化 `sourceVersion` 与运行 Blender major/minor 的数值比较判定，来源更高即版本不兼容（与关键词无关），保留明确版本文本回退但泛化错误在来源不高于当前时为invalid。helper 放在 scan/importer 可共用的一处，供 get/importer 后续调用，不复制规则。2.5及原scan单测全通过；对真实 `temp/asset-cross-version/from-5.2.blend` 的 same纯逻辑或 native 红测在2.2就绪后可得到unsupported；按D10 bump版本并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
