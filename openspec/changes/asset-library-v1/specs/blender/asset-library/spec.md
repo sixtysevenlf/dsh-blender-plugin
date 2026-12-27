@@ -120,12 +120,27 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 
 ### Requirement: 资产保存目标与默认库注册
 
-保存目标 SHALL 由用户可配置的 addon 资产库名与子目录决定（默认库名 `DSH Assets`、默认 subfolder 为空；解析结果只读显示）。首次保存时，若同名库尚未注册且目标是默认 DSH 库，addon SHALL 用 host 下发的当前 profile 资产根创建并注册该库；addon MUST NOT 重新推导默认库路径。保存只允许写到 addon 配置的可写库；Essentials、当前文件与只读库 MUST 返回 `asset_library_readonly`；目录不可创建或没有可用可写库 MUST 返回 `asset_library_unavailable` 与可执行提示。用户明确选择并已注册的外部可写库是用户管理的资产目的地，保存到该库的资产以 `user` 来源返回，不复制到插件私有 home。
+保存目标 SHALL 由用户可配置的 addon 资产库名与子目录决定（默认库名 `DSH Assets`、默认 subfolder 为空；只读解析 MUST NOT 创建目录）。同名库已注册时 addon SHALL 使用该库目录且不重新注册；已注册可写库下尚不存在的非空 subfolder SHALL 仅在 `ensure=True` 的真实保存时按需创建。首次保存时，若同名库尚未注册且目标是默认 DSH 库，addon SHALL 用 host 下发的当前 profile 资产根创建并注册该库；addon MUST NOT 重新推导默认库路径。保存只允许写到 addon 配置的可写库；Essentials、当前文件、只读库或不可写的目标目录 MUST 返回 `asset_library_readonly`；所需库根或子目录不可创建或没有可用可写库 MUST 返回 `asset_library_unavailable` 与可执行提示。用户明确选择并已注册的外部可写库是用户管理的资产目的地，保存到该库的资产以 `user` 来源返回，不复制到插件私有 home。
 
 #### Scenario: 默认库首次保存
 
 - **WHEN** 用户在 profile `web` 下没有手动配置资产库，执行第一次 `asset_save`
 - **THEN** 系统在该 profile 私有 home 的 `assets/` 下创建并注册默认库，保存成功后可在 Asset Browser 看到；路径不落到共享 home、包目录或 addon 自行推导的目录
+
+#### Scenario: 已注册可写库的子目录只读解析不创建
+
+- **WHEN** addon 配置一个已注册的可写库，`asset_subfolder` 指向该库尚不存在但合法的非空相对子目录，且仅进行只读解析（`ensure=False` 或显示 `resolved_library_path`）
+- **THEN** 系统返回 `libraryRoot` 为该注册库根、`libraryDir=join(libraryRoot,subfolder)` 的预览目标且 `source` 按库位置为 `dsh` 或 `user`，不创建该子目录、不调用 `asset_library_add`、不写文件或偏好
+
+#### Scenario: 已注册可写库首次保存创建缺失子目录
+
+- **WHEN** addon 配置一个已注册的可写库且 `asset_subfolder` 是该库下尚不存在但合法的非空相对子目录，用户对该目标执行真实保存（`ensure=True`）
+- **THEN** 系统只在该已注册库根下按需创建 `libraryRoot/subfolder`（含其中尚不存在的相对父目录），不创建库根、不调用 `asset_library_add`，随后保存到 `libraryDir`，返回的 `source` 按库位置为 `dsh` 或 `user`
+
+#### Scenario: 已注册库的子目录不可用
+
+- **WHEN** 同名库已注册但其库根只读/不可写，或所需子目录已存在但不可写，或 `ensure=True` 无法创建所需子目录
+- **THEN** 只读/不可写返回 `asset_library_readonly`，无法创建返回 `asset_library_unavailable`；均不写资产文件、不注册库、不修改偏好，并清理本次失败创建的空子目录
 
 #### Scenario: 只读库
 
