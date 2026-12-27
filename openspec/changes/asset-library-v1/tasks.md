@@ -187,7 +187,7 @@
   - Out: 不改 `ui/operators.py`, `ui/panels/__init__.py`, `registration.py` 或新增面板文件；不把面板做成保存/导入入口；不依赖真实 GUI（fake context/area）。
   - Verify: 运行 `python -m pytest tests/unit/python/test_addon_asset_panel.py tests/unit/python/test_addon_registration.py -q` 按预期失败。测试覆盖：新面板位于 Asset Browser 工具侧栏的 `DSH Assets`（FILE_BROWSER/TOOL_PROPS）；draw 使用 `context.selected_assets`（不按来源过滤，不依赖单独 context.asset）；显示 name/id_type/来源/文件与多选数量；0 空态且发送禁用不抛；1–20 启用发送；21+ 禁用并显示/提示最多 20 个，不截断不静默丢弃；draw 异常被捕获写错误标签；侧栏只读不写场景/不改选择/不生成缩略图/不解析版本；发送 operator poll 检查 1–20、execute 调 sender 并 report 成功/失败；注册与注销路径都包含新面板/operator；面板/包不 import `integrations`。
 
-- [ ] 4.6 【Green】实现 Asset Browser 面板、发送 operator 与注册/注销挂载
+- [x] 4.6 【Green】实现 Asset Browser 面板、发送 operator 与注册/注销挂载
   - Scope: `blender/addon/dsh_blender_bridge/ui/panels/asset_browser.py`, `blender/addon/dsh_blender_bridge/ui/panels/__init__.py`, `blender/addon/dsh_blender_bridge/ui/operators.py`, `blender/addon/dsh_blender_bridge/registration.py`。
   - Out: 不在面板执行保存/导入/缩略图/版本读取；不按来源过滤；不依赖 context.asset 作为唯一来源；不新增 wire command；不改 addon 版本（4.8）。不运行或修改依赖 committed zip 的 `tests/integration/python/test_addon_packaging.py`（4.7 预期、4.8 重建后验证）。
   - Verify: 按 D8 实现面板/operator/registration，复用 4.4 sender；不 import integrations；`python -m pytest tests/unit/python/test_addon_asset_panel.py tests/unit/python/test_addon_registration.py -q` 全部通过；`npm run check:python-imports` 退出 0。
