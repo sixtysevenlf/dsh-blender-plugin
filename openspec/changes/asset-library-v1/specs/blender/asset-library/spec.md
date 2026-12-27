@@ -196,7 +196,17 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 
 ### Requirement: 用户库约束、损坏文件与分页
 
-`user` 的 `library` MUST 在 Blender 已注册库中，系统 MUST 拒绝任意路径扫描。扫描 MUST 跳过非 `.blend`、符号链接、当前打开文件；损坏文件 MUST NOT 使整次列表失败，返回行内 `readable:false` 与原因。结果 MUST 按 `source, library, id_type, name` 稳定排序后再按 `offset` / `limit` 分页。`asset_list` 只返回缩略图三态；`asset_get` 文件引用在 headless 内读预览并写最多一张临时 PNG，不把像素数组放进 JSON。
+`user` 的 `library` MUST 在 Blender 已注册库中，系统 MUST 拒绝任意路径扫描。`asset_get`／`asset_import` 解析显式文件引用 MUST fail closed：`dsh` 根为空、`user` 注册表为空或路径不在注册库内、`essentials` 根不可用时 MUST NOT 跳过包含检查接受任意绝对路径，非法来源路径返回 `asset_path_invalid`；realpath 检查 MUST 拒绝 `..`／symlink 逃逸且失败时不得调用加载。列表扫描 MUST 跳过非 `.blend`、符号链接、当前打开文件；损坏文件 MUST NOT 使整次列表失败，行内返回 `readable:false` 与原因。结果 MUST 按 `source, library, id_type, name` 稳定排序再按 `offset`／`limit` 分页；缩略图与临时 PNG 约束不变。
+
+#### Scenario: 空根或空注册表也必须拒绝任意路径
+
+- **WHEN** 调用方以 `asset_get` 或 `asset_import` 提交存在的任意绝对 `.blend` 路径：`source="user"` 而 Blender 注册库列表为空，或 `source="dsh"` 而当前 facts 的 `assets_root` 为空，或显式 `source="essentials"` 而捆绑根不可用
+- **THEN** 两者均 fail closed 返回 `asset_path_invalid`（保留各自 `stage`），不把空根／空注册表当成通配授权，不调用 `bpy.data.libraries.load`，不返回元数据或图片、不向场景导入任何数据；混合 refs 中首项合法后遇非法路径仍须全有或全无回滚
+
+#### Scenario: 根外路径与符号链接逃逸被拒绝
+
+- **WHEN** `user` 注册库非空但显式路径位于所有注册根之外，或路径字符串看似在已注册根内但其符号链接／`..` realpath 指向根外，调用方要求 `asset_get` 或 `asset_import`
+- **THEN** 两者均返回 `asset_path_invalid`，不读取该文件内容或导入，合法注册根内普通路径仍可正常访问
 
 #### Scenario: 损坏文件不拖垮整次列表
 
@@ -238,7 +248,7 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 ### Requirement: 资产导入
 
-系统 SHALL 默认 append 导入外部文件资产，允许 `link=true`；返回实际创建的数据块名。名称冲突 MUST 返回源名到实际名映射；集合 MUST 连同子对象导入；失败 MUST 回滚新建数据块。
+系统 SHALL 默认 append 导入外部文件资产，允许 `link=true`；返回实际创建的数据块名。名称冲突 MUST 返回源名到实际名映射；集合 MUST 连同子对象导入；失败 MUST 回滚新建数据块（含新建 Library）。
 
 `asset_import` MUST 接受 1–20 个本地 `AssetRef`；多资产 MUST 全有或全无：任一失败回滚全部并返回 `asset_import_failed`。本地 ref/文件不存在 MUST 返回 `asset_not_found`，不访问网络。内置 Essentials 的本地 `.blend` MUST 按本地文件路径解析并导入，不得仅因 `library:null`/`full_path` 为空误报 `asset_not_found` 或 `asset_not_local`；确实不存在返回 `asset_not_found`，歧义返回 `invalid_params`。`asset_import` MUST NOT 接收在线项；`asset_not_local` 只由 addon 发送边界在 POST 前返回。
 
@@ -274,8 +284,13 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 #### Scenario: 导入失败不产生部分场景
 
-- **WHEN** 资产文件损坏、版本不兼容或导入过程中出错
-- **THEN** 系统返回结构化错误，删除本次新建的数据块，当前场景不残留部分资产
+- **WHEN** 资产文件损坏、版本不兼容或导入过程中出错；或一批混合 refs／单次 `link=true` 导入已经创建新的 linked IDs 与 Library 后才失败
+- **THEN** 系统返回结构化错误，删除本次新建的全部 IDs（objects、meshes 等）及本次新加入 `bpy.data.libraries` 的 Library 条目；即使移除新 IDs 后 Blender 仍保留该库，MUST 显式清理它。回滚后 `bpy.data.libraries` 只含调用前已有条目，当前场景不残留部分资产或本次导入的孤儿 Library
+
+#### Scenario: link=true 导入成功保留其新建 Library
+
+- **WHEN** 导入一个可读本地资产且调用方请求 `link=true`，加载成功
+- **THEN** 回执 `ok:true` 且条目 `linked:true`，新建的 linked IDs 与其 Library 保留，`bpy.data.libraries` 含本次新增库且原有库未被移除；回滚清理不得误作用于成功导入或追加模式
 
 #### Scenario: 当前文件资产直接使用
 
