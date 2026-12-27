@@ -42,7 +42,7 @@
   - Out: 不迁移全部 op 元数据、不加 PlanOpMeta；不把 asset 写入 hostLocalOps；不在 host/middleware 各硬编码 asset 清单；不改其他 op 策略。
   - Verify: 按 D10 实现 `isSessionFreePlanOp(op,args?)`/`planGateMode(op,dryRun,args?)`；middleware 先算 args/mode，`isSessionFreePlanOp(op,args)` 才可免租约，dry_run 仅在 `!mode.sessionRead` 时早退，sessionRead 必须走 leases.gate readOnly:true；host planRequestBody/execute/opGateMode 使用同一 args-aware 结果；baseline 同步新增三项。`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.7 的全部 vitest 通过。
 
-- [ ] 1.9 【Red】为 settings schema 的 `assets.root` 写失败 schema 测试
+- [x] 1.9 【Red】为 settings schema 的 `assets.root` 写失败 schema 测试
   - Scope: 仅测试：`tests/unit/python/test_addon_settings_schema.py`, `tests/unit/python/test_settings_corpus.py`, `tests/contract/settings-corpus.test.ts`。
   - Out: 不改 `contracts/source/protocol.json`、生成 schema、buildSettings 或 addon 消费（分属 1.10/3.4）。
   - Verify: 新增断言 settings schema 含顶层 `assets` 对象、`required:["root"]`、`root` 为非空字符串、`additionalProperties:false`；有效 `{assets:{root:"..."}}` 通过，缺 root/非字符串/额外字段被整包拒绝，旧 payload（无 assets）仍合法。实现前运行 `python -m pytest tests/unit/python/test_addon_settings_schema.py tests/unit/python/test_settings_corpus.py -q` 与 `node node_modules/vitest/vitest.mjs run tests/contract/settings-corpus.test.ts`，新断言按预期失败。
