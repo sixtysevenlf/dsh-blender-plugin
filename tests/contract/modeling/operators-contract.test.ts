@@ -203,7 +203,9 @@ describe('blender_op modeling surface contract', () => {
       const offAdapter = createOperatorAdapter(
         operatorSelectors(profile, {}),
         createOperatorRegistry(),
-        vi.fn(async () => ({ ok: true })),
+        vi.fn(async () => {
+          throw new Error('not invoked')
+        }),
       )
       expect(offAdapter).toBeUndefined()
       const offGateway = failingGateway()
