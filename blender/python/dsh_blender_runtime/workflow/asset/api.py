@@ -68,6 +68,9 @@ def dispatch(op: Any, args_json: Optional[Any] = None) -> Dict[str, Any]:
     if name == "list":
         scan_module = importlib.import_module(__package__ + ".scan")
         return scan_module.list_assets(data)
+    if name == "get":
+        scan_module = importlib.import_module(__package__ + ".scan")
+        return scan_module.get_asset(data)
     return _not_implemented(name)
 
 
@@ -107,7 +110,21 @@ def list(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
 
 
 def get(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
-    return _not_implemented("get")
+    if _args and _kwargs:
+        return _invalid_params("pass asset_get arguments as one object")
+    if _kwargs:
+        data: Any = dict(_kwargs)
+    elif len(_args) > 1:
+        return _invalid_params("pass asset_get arguments as one object")
+    elif _args:
+        data = _args[0]
+    else:
+        data = {}
+    parsed, error = _parse_args(data)
+    if error is not None:
+        return error
+    scan_module = importlib.import_module(__package__ + ".scan")
+    return scan_module.get_asset(parsed)
 
 
 def import_asset(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:

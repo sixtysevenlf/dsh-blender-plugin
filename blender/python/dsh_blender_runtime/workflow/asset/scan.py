@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any, Iterable
 
 from ...kernel import facts
-from . import naming, ref
+from . import naming, ref, thumbs
 
 _ALLOWED_LIST_ARGS = frozenset(
     {"source", "library", "id_type", "query", "tags", "limit", "offset", "refresh"}
@@ -385,71 +386,319 @@ def _empty_result(parsed: dict[str, Any], source: str) -> dict[str, Any]:
     }
 
 
+def _live_collection_items(coll: Any) -> list[Any]:
+    if coll is None:
+        return []
+    values = getattr(coll, "values", None)
+    try:
+        if callable(values):
+            return list(values())
+        return list(coll)
+    except Exception:
+        return []
+
+
+def _live_item_row(
+    bpy: Any,
+    id_type: str,
+    item: Any,
+    library: str | None,
+    path: str,
+    source_version: str,
+) -> dict[str, Any]:
+    asset_data = getattr(item, "asset_data", None)
+    tags: list[str] = []
+    description = ""
+    if asset_data is not None:
+        try:
+            tags = [str(tag.name) for tag in list(getattr(asset_data, "tags", []) or [])]
+        except Exception:
+            tags = []
+        try:
+            description = str(getattr(asset_data, "description", "") or "")
+        except Exception:
+            description = ""
+    name = str(getattr(item, "name", ""))
+    return {
+        "ref": {
+            "source": "current_file",
+            "library": library,
+            "id_type": id_type,
+            "name": name,
+        },
+        "path": path,
+        "id_type": id_type,
+        "name": name,
+        "tags": tags,
+        "description": description,
+        "sourceVersion": source_version,
+        "thumbnail": _thumbnail_state(item),
+        "readable": True,
+    }
+
+
+def _list_current_file_rows(bpy: Any) -> list[dict[str, Any]]:
+    data = getattr(bpy, "data", None)
+    if data is None:
+        return []
+    filepath = str(getattr(data, "filepath", "") or "")
+    library = os.path.abspath(filepath) if filepath else None
+    path = library or ""
+    source_version = _current_version_label(bpy)
+    rows: list[dict[str, Any]] = []
+    for attr, id_type in _ATTR_TO_ID_TYPE.items():
+        for item in _live_collection_items(getattr(data, attr, None)):
+            if getattr(item, "asset_data", None) is None:
+                continue
+            item_type = getattr(item, "id_type", None)
+            row_type = (
+                item_type
+                if isinstance(item_type, str) and item_type in ref.ID_TYPE_COLLECTIONS
+                else id_type
+            )
+            rows.append(
+                _live_item_row(bpy, row_type, item, library, path, source_version)
+            )
+    return rows
+
+
+def _get_failure(code: str, hint: str) -> dict[str, Any]:
+    return {"ok": False, "error": code, "stage": "get", "hint": hint}
+
+
+def _parse_get_args(args: Any) -> dict[str, Any]:
+    if args is None:
+        raise _ListError("invalid_params", "asset_get requires a ref", "get")
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            raise _ListError("invalid_params", "asset_get args must be a JSON object", "get") from None
+    if not isinstance(args, dict):
+        raise _ListError("invalid_params", "asset_get args must be an object", "get")
+    unknown = sorted(set(args) - {"ref"})
+    if unknown:
+        raise _ListError(
+            "invalid_params",
+            "asset_get accepts only ref; unexpected field(s): %s" % ", ".join(unknown),
+            "get",
+        )
+    if "ref" not in args:
+        raise _ListError("invalid_params", "asset_get requires ref", "get")
+    try:
+        normalized = ref.validate_ref(args.get("ref"))
+    except ref.AssetRefError as exc:
+        raise _ListError(exc.code, str(exc), "get") from None
+    return {"ref": normalized}
+
+
+def _get_thumbnail_for_item(item: Any) -> tuple[dict[str, Any], list[str]]:
+    start = time.perf_counter()
+    try:
+        preview = getattr(item, "preview", None)
+    except Exception:
+        return (
+            {
+                "available": False,
+                "ms": round((time.perf_counter() - start) * 1000.0, 3),
+                "reason": "unreadable",
+            },
+            [],
+        )
+    if preview is None:
+        return (
+            {
+                "available": False,
+                "ms": round((time.perf_counter() - start) * 1000.0, 3),
+                "reason": "missing",
+            },
+            [],
+        )
+    exported = thumbs.export_preview_png(preview)
+    elapsed = round((time.perf_counter() - start) * 1000.0, 3)
+    if exported.get("available") and isinstance(exported.get("path"), str):
+        return (
+            {"available": True, "ms": elapsed},
+            [exported["path"]],
+        )
+    reason = exported.get("reason")
+    if reason not in ("missing", "unreadable"):
+        reason = "unreadable"
+    return (
+        {"available": False, "ms": elapsed, "reason": reason},
+        [],
+    )
+
+
+def _live_id_for_ref(bpy: Any, normalized: dict[str, Any]) -> Any | None:
+    try:
+        attr = ref.collection_for(normalized["id_type"])
+    except ref.AssetRefError:
+        return None
+    data = getattr(bpy, "data", None)
+    if data is None:
+        return None
+    for item in _live_collection_items(getattr(data, attr, None)):
+        if getattr(item, "name", None) != normalized["name"]:
+            continue
+        if getattr(item, "asset_data", None) is None:
+            continue
+        return item
+    return None
+
+
+def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
+    source = normalized["source"]
+    library = normalized["library"]
+    if source == "essentials" and library is None:
+        root = _essentials_root(bpy)
+        if not root:
+            return None, _get_failure("asset_not_found", "Essentials asset root is unavailable")
+        candidates: list[str] = []
+        for file_path in _iter_blend_files(root):
+            try:
+                source_version = naming.blend_source_version(file_path)
+                file_rows = _read_file_rows(bpy, file_path, source, source_version)
+            except Exception:
+                continue
+            for row in file_rows:
+                ref_row = row.get("ref") or {}
+                if ref_row.get("id_type") == normalized["id_type"] and ref_row.get("name") == normalized["name"]:
+                    candidates.append(file_path)
+                    break
+        unique = sorted(set(candidates))
+        if not unique:
+            return None, _get_failure("asset_not_found", "Essentials asset was not found")
+        if len(unique) > 1:
+            return None, _get_failure(
+                "invalid_params",
+                "Essentials asset name is ambiguous across bundled files: %s" % ", ".join(unique),
+            )
+        return unique[0], None
+    if library is None:
+        return None, _get_failure("asset_not_found", "AssetRef library is missing")
+    file_path = os.path.abspath(str(library))
+    if source == "dsh":
+        root = _dsh_root()
+        if root and not ref.is_within_root(root, file_path):
+            return None, _get_failure("asset_path_invalid", "asset path escapes the DSH asset root")
+    elif source == "user":
+        libraries = _registered_user_libraries(bpy)
+        if libraries and not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
+            return None, _get_failure(
+                "asset_path_invalid",
+                "asset path is not inside a registered Blender user asset library",
+            )
+    elif source == "essentials":
+        root = _essentials_root(bpy)
+        if root and not ref.is_within_root(root, file_path):
+            return None, _get_failure("asset_path_invalid", "asset path is outside the Essentials root")
+    if not os.path.isfile(file_path):
+        return None, _get_failure("asset_not_found", "asset file does not exist: %s" % file_path)
+    return file_path, None
+
+
+def _load_target_item(
+    bpy: Any,
+    file_path: str,
+    normalized: dict[str, Any],
+    source_version: str,
+) -> tuple[Any | None, list[Any], dict[str, Any] | None]:
+    attr = ref.ID_TYPE_COLLECTIONS[normalized["id_type"]]
+    loaded: list[Any] = []
+    try:
+        with bpy.data.libraries.load(file_path, link=True, assets_only=True) as (data_from, data_to):
+            names = list(getattr(data_from, attr, None) or [])
+            if normalized["name"] not in names:
+                return None, loaded, None
+            setattr(data_to, attr, [normalized["name"]])
+        items = list(getattr(data_to, attr, None) or [])
+        loaded.extend(items)
+        for item in items:
+            if getattr(item, "name", None) != normalized["name"]:
+                continue
+            if getattr(item, "asset_data", None) is None:
+                continue
+            return item, loaded, None
+        return None, loaded, None
+    except Exception as exc:
+        if _looks_like_version_error(exc):
+            return (
+                None,
+                loaded,
+                _get_failure(
+                    "asset_version_unsupported",
+                    "asset file requires a newer Blender version (source %s, current %s)"
+                    % (source_version, _current_version_label(bpy)),
+                ),
+            )
+        return None, loaded, _get_failure(
+            "asset_invalid_file", "asset file could not be read as a blend library"
+        )
+
+
 def list_assets(args: Any = None) -> dict[str, Any]:
     try:
         parsed = _parse_args(args)
     except _ListError as exc:
         return _failure(exc.code, exc.hint, exc.stage)
     source = parsed["source"]
-    if source == "current_file":
-        return _failure(
-            "not_implemented",
-            "asset_list(source=current_file) is implemented by task 2.8",
-            "list",
-        )
     import bpy
 
-    try:
-        targets = _scan_targets(bpy, parsed)
-    except _ListError as exc:
-        return _failure(exc.code, exc.hint, exc.stage)
-    if not targets:
-        return _empty_result(parsed, source)
-    current_file = str(getattr(getattr(bpy, "data", None), "filepath", "") or "")
-    current_version = _current_version_label(bpy)
     rows: list[dict[str, Any]] = []
-    for row_source, scan_root in targets:
-        for file_path in _iter_blend_files(scan_root):
-            if current_file and _same_path(file_path, current_file):
-                continue
-            try:
-                if os.path.getsize(file_path) == 0:
+    if source == "current_file":
+        rows = _list_current_file_rows(bpy)
+    else:
+        try:
+            targets = _scan_targets(bpy, parsed)
+        except _ListError as exc:
+            return _failure(exc.code, exc.hint, exc.stage)
+        if not targets:
+            return _empty_result(parsed, source)
+        current_file = str(getattr(getattr(bpy, "data", None), "filepath", "") or "")
+        current_version = _current_version_label(bpy)
+        for row_source, scan_root in targets:
+            for file_path in _iter_blend_files(scan_root):
+                if current_file and _same_path(file_path, current_file):
+                    continue
+                try:
+                    if os.path.getsize(file_path) == 0:
+                        rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                        continue
+                except OSError:
                     rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
                     continue
-            except OSError:
-                rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
-                continue
-            try:
-                source_version = naming.blend_source_version(file_path)
-            except naming.AssetNamingError:
-                rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
-                continue
-            try:
-                file_rows = _read_file_rows(bpy, file_path, row_source, source_version)
-            except Exception as exc:
-                if _looks_like_version_error(exc):
-                    rows.append(
-                        _unreadable_row(
-                            row_source,
-                            file_path,
-                            "asset_version_unsupported",
-                            source_version,
-                            currentVersion=current_version,
-                            hint="open the asset with a newer Blender version or re-export it from Blender %s"
-                            % (current_version or "current"),
+                try:
+                    source_version = naming.blend_source_version(file_path)
+                except naming.AssetNamingError:
+                    rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                    continue
+                try:
+                    file_rows = _read_file_rows(bpy, file_path, row_source, source_version)
+                except Exception as exc:
+                    if _looks_like_version_error(exc):
+                        rows.append(
+                            _unreadable_row(
+                                row_source,
+                                file_path,
+                                "asset_version_unsupported",
+                                source_version,
+                                currentVersion=current_version,
+                                hint="open the asset with a newer Blender version or re-export it from Blender %s"
+                                % (current_version or "current"),
+                            )
                         )
-                    )
-                else:
-                    rows.append(
-                        _unreadable_row(
-                            row_source,
-                            file_path,
-                            "asset_invalid_file",
-                            source_version,
+                    else:
+                        rows.append(
+                            _unreadable_row(
+                                row_source,
+                                file_path,
+                                "asset_invalid_file",
+                                source_version,
+                            )
                         )
-                    )
-                continue
-            rows.extend(file_rows)
+                    continue
+                rows.extend(file_rows)
 
     if parsed["id_type"] is not None:
         rows = [row for row in rows if row.get("id_type") == parsed["id_type"]]
@@ -487,6 +736,90 @@ def list_assets(args: Any = None) -> dict[str, Any]:
         "offset": offset,
     }
 
-
 def get_asset(args: Any = None) -> dict[str, Any]:
-    raise NotImplementedError("task 2.8")
+    try:
+        parsed = _parse_get_args(args)
+    except _ListError as exc:
+        return _failure(exc.code, exc.hint, exc.stage)
+    normalized = parsed["ref"]
+    import bpy
+
+    if normalized["source"] == "current_file":
+        filepath = str(getattr(getattr(bpy, "data", None), "filepath", "") or "")
+        if normalized["library"] is not None and filepath:
+            if not _same_path(str(normalized["library"]), filepath):
+                return _get_failure(
+                    "asset_not_found",
+                    "current_file AssetRef library does not match the open file",
+                )
+        item = _live_id_for_ref(bpy, normalized)
+        if item is None:
+            return _get_failure("asset_not_found", "current-file asset was not found")
+        thumbnail, images = _get_thumbnail_for_item(item)
+        row = _live_item_row(
+            bpy,
+            normalized["id_type"],
+            item,
+            os.path.abspath(filepath) if filepath else None,
+            os.path.abspath(filepath) if filepath else "",
+            _current_version_label(bpy),
+        )
+        result: dict[str, Any] = {
+            "ok": True,
+            "ref": normalized,
+            "path": row["path"],
+            "id_type": normalized["id_type"],
+            "name": normalized["name"],
+            "tags": row["tags"],
+            "description": row["description"],
+            "sourceVersion": row["sourceVersion"],
+            "readable": True,
+            "thumbnail": thumbnail,
+        }
+        if images:
+            result["images"] = images
+        return result
+
+    file_path, path_error = _resolve_file_path(bpy, normalized)
+    if path_error is not None:
+        return path_error
+    assert file_path is not None
+    try:
+        if os.path.getsize(file_path) == 0:
+            return _get_failure("asset_invalid_file", "asset file is empty")
+        source_version = naming.blend_source_version(file_path)
+    except (OSError, naming.AssetNamingError):
+        return _get_failure("asset_invalid_file", "asset file has an invalid blend header")
+    target, loaded, load_error = _load_target_item(
+        bpy, file_path, normalized, source_version
+    )
+    try:
+        if load_error is not None:
+            return load_error
+        if target is None:
+            return _get_failure("asset_not_found", "asset was not found in the blend file")
+        thumbnail, images = _get_thumbnail_for_item(target)
+        row = _row_from_item(
+            normalized["source"],
+            file_path,
+            normalized["id_type"],
+            target,
+            source_version,
+        )
+        result = {
+            "ok": True,
+            "ref": normalized,
+            "path": row["path"],
+            "id_type": normalized["id_type"],
+            "name": normalized["name"],
+            "tags": row["tags"],
+            "description": row["description"],
+            "sourceVersion": row["sourceVersion"],
+            "readable": True,
+            "thumbnail": thumbnail,
+        }
+        if images:
+            result["images"] = images
+        return result
+    finally:
+        _cleanup_loaded(bpy, loaded)
