@@ -59,6 +59,19 @@ def _is_writable_dir(path):
         return False
 
 
+def _canonical_root(path):
+    try:
+        return os.path.normcase(os.path.realpath(os.path.abspath(str(path)))).rstrip("\\/")
+    except Exception:
+        return os.path.normcase(os.path.abspath(str(path))).rstrip("\\/")
+
+
+def _same_root(left, right):
+    if not left or not right:
+        return False
+    return _canonical_root(left) == _canonical_root(right)
+
+
 def _is_within_root(root, path):
     try:
         root_norm = os.path.normcase(os.path.realpath(str(root))).rstrip(os.sep)
@@ -374,9 +387,22 @@ def resolve_asset_save_target(context, ensure=False, preferences=None):
         if str(getattr(library, "name", "")) == name:
             registered = library
             break
+    assets_root = _current_assets_root()
+    if (
+        registered is None
+        and name == DEFAULT_ASSET_LIBRARY_NAME
+        and assets_root
+        and _is_absolute_path(assets_root)
+    ):
+        for library in libraries:
+            library_path = str(getattr(library, "path", "") or "")
+            if _is_absolute_path(library_path) and _same_root(library_path, assets_root):
+                registered = library
+                break
     if registered is not None:
+        registered_name = str(getattr(registered, "name", "") or "") or name
         return _resolve_registered_asset_target(
-            name, str(getattr(registered, "path", "") or ""), parts, subfolder, ensure
+            registered_name, str(getattr(registered, "path", "") or ""), parts, subfolder, ensure
         )
     if name != DEFAULT_ASSET_LIBRARY_NAME:
         return _failure(
