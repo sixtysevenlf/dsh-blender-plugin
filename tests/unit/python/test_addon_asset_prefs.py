@@ -32,7 +32,7 @@ def _make_context(prefs, libraries=()):
     return SimpleNamespace(
         preferences=SimpleNamespace(
             addons={prefs_mod.ADDON_MODULE: SimpleNamespace(preferences=prefs)},
-            filepaths=SimpleNamespace(asset_libraries=list(libraries)),
+            filepaths=SimpleNamespace(asset_libraries=libraries if isinstance(libraries, list) else list(libraries)),
         )
     )
 
@@ -147,7 +147,8 @@ def test_subfolder_validation_rejects_absolute_and_traversal(asset_facts, tmp_pa
         prefs = _prefs(subfolder=subfolder)
         out = _resolve(_make_context(prefs), ensure=False)
         assert out["libraryRoot"] == str(root)
-        assert out["libraryDir"] == os.path.join(str(root), *subfolder.replace("\\", "/").split("/"))
+        parts = [p for p in subfolder.replace("\\", "/").split("/") if p]
+        assert out["libraryDir"] == (os.path.join(str(root), *parts) if parts else str(root))
         assert not root.exists()
 
 

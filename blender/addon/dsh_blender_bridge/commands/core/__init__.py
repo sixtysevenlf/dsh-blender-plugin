@@ -110,10 +110,42 @@ def get_object_info(ctx, name):
     return obj_info
 
 
+def _asset_target_provider():
+    """Resolve the current save target from live add-on preferences/context."""
+    try:
+        from ...ui import preferences as ui_preferences
+        return ui_preferences.resolve_asset_save_target(bpy.context, ensure=True)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": "asset_library_unavailable",
+            "stage": "preferences",
+            "hint": "Cannot resolve asset save target: %s" % (str(exc).strip() or type(exc).__name__),
+        }
+
+
+def _ensure_asset_target_provider():
+    """Idempotently register the GUI save-target provider when runtime is installed."""
+    try:
+        from dsh_blender_runtime.workflow.asset import save as asset_save
+    except Exception:
+        return None
+    try:
+        getter = getattr(asset_save, "get_registered_provider", None)
+        existing = getter() if callable(getter) else None
+        if existing is not _asset_target_provider:
+            asset_save.register_target_provider(_asset_target_provider)
+        return asset_save
+    except Exception:
+        return None
+
+
 def execute_code(ctx, code):
     """Execute arbitrary Blender Python code"""
     # This is powerful but potentially dangerous - use with caution
     try:
+        # Register the asset save-target seam before user code can call asset_save.
+        _ensure_asset_target_provider()
         # Create a local namespace for execution
         namespace = {"bpy": bpy}
 
