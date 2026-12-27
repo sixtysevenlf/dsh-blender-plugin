@@ -87,7 +87,7 @@
   - Out: 不在 Red 写实现；不要求真实 GUI，可注入 fake bpy live data 与 fake preview；不改其他 op。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_current.py tests/unit/python/test_asset_get.py -q` 按预期失败。测试覆盖 current_file 仅返回有 `asset_data` 的 live ID 且不改变 `bpy.data`/选择；asset_get 成功回执 `thumbnail:{available:true,ms?}`、`images:[绝对路径]` 最多一张 128×128 有效 PNG、不向 JSON 塞像素；预览缺失/不可读返回 `{available:false,reason:"missing"|"unreadable"}` 且不留下半写 PNG；临时文件位于 Python `tempfile.gettempdir()` 下的唯一名，不引用 host `paths.WIN_TMP`/`K.paths.WIN_TMP`；无会话判断不在 Python（由策略层负责）。若本任务新增 helper/改动包内文件，须 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；未改包内文件则无需重生成。
 
-- [ ] 2.8 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
+- [x] 2.8 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/thumbs.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `config/py-versions.json`。
   - Out: 不实现 import/selftest；不在 Python 做 host 会话 gate；不把像素数组放进回执；不按版本号预判。
   - Verify: 按 D4/D6 实现 current_file list/get 与文件引用 get：live 只读；Preview 读取 65536 floats 写唯一临时 PNG 到 Python OS temp，返回 Blender 绝对路径 `images:[path]`；失败清理半成品；thumbnail 对象形状与 list 字符串三态分离。task 2.7 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
