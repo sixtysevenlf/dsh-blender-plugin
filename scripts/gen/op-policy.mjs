@@ -69,6 +69,25 @@ function validate(config) {
       free.add(op)
     }
   }
+  if (config.argSessionRules !== undefined) {
+    const rules = config.argSessionRules
+    if (!rules || typeof rules !== 'object' || Array.isArray(rules))
+      fail('argSessionRules must be an object')
+    for (const [op, rule] of Object.entries(rules)) {
+      if (typeof op !== 'string' || !op) fail('argSessionRules keys must be non-empty strings')
+      if (!(config.sessionFreeOps || []).includes(op))
+        fail('argSessionRules op ' + op + ' must be in sessionFreeOps')
+      if (!rule || typeof rule !== 'object' || Array.isArray(rule))
+        fail('argSessionRules.' + op + ' must be an object')
+      for (const key of Object.keys(rule))
+        if (key !== 'arg' && key !== 'equals')
+          fail('argSessionRules.' + op + ' has unknown field ' + key)
+      if (typeof rule.arg !== 'string' || !/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(rule.arg))
+        fail('argSessionRules.' + op + '.arg must be a dot path')
+      if (!(typeof rule.equals === 'string' || typeof rule.equals === 'boolean'))
+        fail('argSessionRules.' + op + '.equals must be a string or boolean')
+    }
+  }
   const policies = config.routePolicies
   if (!policies || typeof policies !== 'object' || Array.isArray(policies))
     fail('routePolicies must be an object')
@@ -149,8 +168,32 @@ function renderCode(config, hash) {
     '',
     'export const PLAN_SESSION_FREE: ReadonlySet<string> = new Set(PLAN_SESSION_FREE_OPS)',
     '',
+    'export const PLAN_ARG_SESSION_RULES: Readonly<',
+    '  Record<string, { readonly arg: string; readonly equals: string | boolean }>',
+    '> = ' + JSON.stringify(config.argSessionRules || {}, null, 2),
+    '',
+    'function argValue(args: unknown, path: string): unknown {',
+    '  if (!args || typeof args !== \'object\' || Array.isArray(args)) return undefined',
+    '  let current: unknown = args',
+    '  for (const segment of path.split(\'.\')) {',
+    '    if (!current || typeof current !== \'object\' || Array.isArray(current)) return undefined',
+    '    const record = current as Record<string, unknown>',
+    '    if (!Object.prototype.hasOwnProperty.call(record, segment)) return undefined',
+    '    current = record[segment]',
+    '  }',
+    '  return current',
+    '}',
+    '',
+    '/** True when an argSessionRule turns a normally local/session-free op into a session read. */',
+    'export function argSessionRuleMatches(op: string, args?: Record<string, unknown>): boolean {',
+    '  const rule = PLAN_ARG_SESSION_RULES[op]',
+    '  if (!rule) return false',
+    '  return argValue(args, rule.arg) === rule.equals',
+    '}',
+    '',
     '/** Explicit opt-in for Gateway-local /plan handlers that never touch a session or lease. */',
-    'export function isSessionFreePlanOp(op: string): boolean {',
+    'export function isSessionFreePlanOp(op: string, args?: Record<string, unknown>): boolean {',
+    '  if (argSessionRuleMatches(op, args)) return false',
     '  return PLAN_SESSION_FREE.has(op)',
     '}',
     '',
@@ -183,16 +226,21 @@ function renderCode(config, hash) {
     '  needsSession: boolean',
     '}',
     '',
-    '/** Single evaluator for /plan: catalog reads, dry-run and session-read rules. */',
-    'export function planGateMode(op: string, dryRun: boolean): PlanGateMode {',
+    '/** Single evaluator for /plan: catalog reads, dry-run, session-read and arg rules. */',
+    'export function planGateMode(',
+    '  op: string,',
+    '  dryRun: boolean,',
+    '  args?: Record<string, unknown>,',
+    '): PlanGateMode {',
+    '  const argRead = argSessionRuleMatches(op, args)',
     '  const catalogRead = PLAN_READ_ONLY.has(op) || PLAN_HOST_LOCAL.has(op)',
-    '  const sessionFree = PLAN_SESSION_FREE.has(op)',
+    '  const sessionFree = PLAN_SESSION_FREE.has(op) && !argRead',
     '  const noSession = sessionFree || PLAN_HOST_LOCAL.has(op)',
-    '  const sessionReadOp = !catalogRead && !sessionFree && PLAN_SESSION_READ.has(op)',
+    '  const sessionReadOp = argRead || PLAN_SESSION_READ.has(op)',
     '  const dryRunRead = dryRun && !sessionReadOp',
     '  // readOnly here means "no write grant", not "no GUI session": audit_mesh is readOnly but needs a scene.',
     '  const readOnly = dryRunRead || catalogRead || sessionFree',
-    '  const sessionRead = !readOnly && sessionReadOp',
+    '  const sessionRead = sessionReadOp',
     '  return { readOnly, sessionRead, needsSession: noSession ? false : sessionRead ? true : !dryRun }',
     '}',
     '',
