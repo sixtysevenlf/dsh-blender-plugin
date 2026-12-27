@@ -629,3 +629,68 @@ def test_unchanged_only_update_is_answered_once(tmp_path):
     assert sent[1]["applied"] == ["engine"]
     for key in ("applied", "pending", "ignored", "failed", "blocked"):
         assert key in sent[1]
+
+
+def _add_synthetic_facts(root):
+    base = root / "dsh_blender_runtime" / "kernel"
+    _write(base / "__init__.py", '"""synthetic kernel."""\n')
+    _write(
+        base / "facts.py",
+        '"""synthetic facts store for asset settings wiring."""\n'
+        'from types import SimpleNamespace\n'
+        '_STATE = {"assets_root": ""}\n'
+        'def current():\n'
+        '    return SimpleNamespace(assets_root=_STATE["assets_root"])\n'
+        'def apply_session(**blocks):\n'
+        '    assets = blocks.get("assets")\n'
+        '    if isinstance(assets, dict):\n'
+        '        _STATE["assets_root"] = str(assets.get("root") or "")\n'
+        '    return current()\n',
+    )
+
+
+def test_assets_root_is_applied_acked_and_synced_on_hot_update(tmp_path):
+    root = _make_package(tmp_path)
+    _add_synthetic_facts(root)
+    first = tmp_path / "assets-first"
+    second = tmp_path / "assets-second"
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        payload = _payload(root)
+        payload["assets"] = {"root": str(first)}
+        ack, pending = session.apply_payload(payload)
+        assert "assets" in ack["applied"], ack
+        assert pending == {}
+        runtime_facts = importlib.import_module("dsh_blender_runtime.kernel.facts")
+        assert runtime_facts.current().assets_root == str(first)
+        payload2 = _payload(root)
+        payload2["assets"] = {"root": str(second)}
+        ack2, pending2 = session.apply_payload(payload2)
+        assert "assets" in ack2["applied"], ack2
+        assert pending2 == {}
+        assert runtime_facts.current().assets_root == str(second)
+
+
+def test_invalid_assets_payload_is_rejected_wholesale_without_changing_ack(tmp_path):
+    root = _make_package(tmp_path)
+    session = settings_apply.SettingsSession()
+    with _CleanSysModules():
+        good = _payload(root)
+        good["assets"] = {"root": str(tmp_path / "assets-ok")}
+        ack, _ = session.apply_payload(good)
+        assert "assets" in ack["applied"]
+        before_last = session.last_ack
+        before_payload = session.payload
+        for bad_assets in (
+            {"root": ""},
+            {"root": 123},
+            {},
+            {"root": str(tmp_path / "x"), "extra": 1},
+            "not-an-object",
+        ):
+            bad = _payload(root)
+            bad["assets"] = bad_assets
+            with pytest.raises(settings_apply.SettingsApplyError):
+                session.apply_payload(bad)
+            assert session.last_ack is before_last
+            assert session.payload is before_payload
