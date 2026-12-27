@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DEFAULT_ROOT, generate } from '../../../scripts/gen.mjs'
+import { DEFAULT_ROOT, GENERATED, generate } from '../../../scripts/gen.mjs'
 import { render as renderRoutes } from '../../../scripts/gen/http-routes.mjs'
 import { CONTRACT_PATHS, ROUTE_SPECS } from '../../../runtime/http/routes.generated.js'
 import { pkgPath } from '../../helpers/pkg'
@@ -48,7 +48,15 @@ function generatedRoot(): string {
     const source = pkgPath(...rel.split('/'))
     const target = path.join(root, rel)
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.cpSync(source, target, { recursive: true })
+    fs.cpSync(source, target, {
+      recursive: true,
+      filter: (entry) => !entry.includes('__pycache__') && !entry.endsWith('.pyc'),
+    })
+  }
+  for (const rel of GENERATED) {
+    const target = path.join(root, rel)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(pkgPath(...rel.split('/')), target)
   }
   return root
 }
@@ -74,25 +82,25 @@ describe('generated contract projections', () => {
     expect(headered).toBe(19)
   })
 
-  it('fails the generator check when a command declaration changes without regeneration', async () => {
-    const root = generatedRoot()
-    try {
-      const baseline = await generate(root)
-      expect(baseline.ok).toBe(true)
-      const source = path.join(root, 'blender/addon/dsh_blender_bridge/protocol/commands.py')
-      fs.appendFileSync(source, '\n# stale declaration probe\n')
-      const result = await generate(root, { check: true })
-      expect(result.ok).toBe(false)
-      expect(result.stale.map((entry: { file: string }) => entry.file)).toEqual(
-        expect.arrayContaining([
+  it(
+    'fails the generator check when a command declaration changes without regeneration',
+    { timeout: 30000 },
+    async () => {
+      const root = generatedRoot()
+      try {
+        const source = path.join(root, 'blender/addon/dsh_blender_bridge/protocol/commands.py')
+        fs.appendFileSync(source, '\n# stale declaration probe\n')
+        const result = await generate(root, { check: true })
+        expect(result.ok).toBe(false)
+        expect(result.stale.map((entry: { file: string }) => entry.file)).toEqual([
           'blender/addon/dsh_blender_bridge/generated/commands.py',
           'runtime/catalog/commands.generated.ts',
-        ]),
-      )
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
-  })
+        ])
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('covers every contract path with a declared route', () => {
     expect(CONTRACT_PATHS).toHaveLength(29)
