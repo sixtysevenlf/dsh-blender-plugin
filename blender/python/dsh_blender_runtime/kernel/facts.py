@@ -26,6 +26,7 @@ class SessionFacts:
     os: str
     distro: str
     home: str
+    assets_root: str
     engine: Mapping[str, object]
     capture: Mapping[str, object]
     diagnostics: Mapping[str, object]
@@ -37,11 +38,11 @@ def _blank() -> SessionFacts:
     return SessionFacts(
         dsh_env={}, dsh_distro="", env={}, run_id=None, session=None,
         outdir_env=None, os="windows", distro="Ubuntu", home="",
-        engine={}, capture={}, diagnostics={}, features=frozenset(), runtime={},
+        assets_root="", engine={}, capture={}, diagnostics={}, features=frozenset(), runtime={},
     )
 
 
-_RECORDS = {key: {} for key in ("env", "engine", "capture", "diagnostics", "features", "runtime")}
+_RECORDS = {key: {} for key in ("env", "assets", "engine", "capture", "diagnostics", "features", "runtime")}
 _CURRENT = _blank()
 
 
@@ -76,6 +77,11 @@ def from_environment(env: Optional[Mapping[str, str]] = None) -> SessionFacts:
     os_name = str(source.get("DSH_HOST_OS") or env_record.get("os") or "windows")
     distro = str(source.get("DSH_DISTRO") or env_record.get("distro") or "Ubuntu")
     home = str(source.get("DSH_HOME") or env_record.get("home") or "")
+    assets_record = _RECORDS.get("assets") or {}
+    if isinstance(assets_record, dict) and "root" in assets_record:
+        assets_root = str(assets_record.get("root") or "")
+    else:
+        assets_root = str(source.get("DSH_ASSET_ROOT") or "")
     return SessionFacts(
         dsh_env={str(k): str(v) for k, v in source.items() if str(k).startswith("DSH_")},
         dsh_distro=distro,
@@ -86,6 +92,7 @@ def from_environment(env: Optional[Mapping[str, str]] = None) -> SessionFacts:
         os=os_name,
         distro=distro,
         home=home,
+        assets_root=assets_root,
         engine=dict(_RECORDS.get("engine") or {}),
         capture=dict(_RECORDS.get("capture") or {}),
         diagnostics=dict(_RECORDS.get("diagnostics") or {}),
