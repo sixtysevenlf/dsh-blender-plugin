@@ -286,12 +286,13 @@ def _import_one_file(
             }, None
         return None, _failure("asset_import_failed", "asset load produced no data")
     except Exception as exc:
-        if not assigned and scan._looks_like_version_error(exc):
-            return None, _version_failure(bpy, file_path, source_version)
         if not assigned:
+            current_version = scan._current_version_label(bpy)
+            if scan._is_version_load_failure(exc, source_version, current_version):
+                return None, _version_failure(bpy, file_path, source_version)
             return None, _failure(
                 "asset_invalid_file",
-                "asset file could not be loaded: %s" % exc,
+                "asset file could not be loaded as a blend library",
                 path=file_path,
             )
         return None, _failure(
