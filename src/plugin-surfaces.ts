@@ -3,6 +3,7 @@ import { HOLDER } from './constants.js'
 import type { HostContext } from './host/context.js'
 import type { GatewayBinding } from './host/gateway-binding.js'
 import { registerTools } from './tools/index.js'
+import type { ModelingOpBinding } from './tools/op/index.js'
 import { registerTuiHost } from './tui/index.js'
 
 export function registerTuiSurface(
@@ -14,7 +15,11 @@ export function registerTuiSurface(
   if (cfgIn.tui !== false) registerTuiHost(ctx, { gateway: binding, holder: HOLDER })
 }
 
-export function registerToolSurface(ctx: HostContext, binding: GatewayBinding): void {
+export function registerToolSurface(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  modeling?: ModelingOpBinding,
+): void {
   // ---------- 工具面：六个模型工具按固定顺序注册（各工具的 ctx.effect 键不变） ----------
-  registerTools(ctx, binding)
+  registerTools(ctx, binding, modeling)
 }

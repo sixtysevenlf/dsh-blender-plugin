@@ -5,7 +5,8 @@
  * 具体实现按层拆在 contracts/ host/ tools/ plan/ headless/ utils/ ui/。
  */
 import { PLUGIN_VERSION } from './constants.js'
-import { modelingSelectors } from './modeling/rollout.js'
+import { modelingSelectors, operatorSelectors } from './modeling/rollout.js'
+import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
 import { installNativeDelegation } from './host/native-delegation.js'
 import { registerModelingPreset } from './modeling/guidance/preset.js'
 import { registerModelingKnowledge } from './modeling/guidance/native-catalog.js'
@@ -24,8 +25,17 @@ import {
   configureVirtualGuiPermission,
   registerVirtualGuiPermissionRpc,
 } from './host/virtual-gui-permission.js'
-import { ensureGpuDiyAsset, ensureHostHomeLayout, resetDnnHomeCache } from './features/dnn/home.js'
-import { applyProfileEnvironment, resolveHostProfile } from './host/profile.js'
+import {
+  ensureGpuDiyAsset,
+  ensureHostHomeLayout,
+  resetDnnHomeCache,
+  type HostHomeLayoutResult,
+} from './features/dnn/home.js'
+import {
+  applyProfileEnvironment,
+  resolveHostProfile,
+  type HostProfileResolution,
+} from './host/profile.js'
 import { acquireProfileLock } from './host/profile-lock.js'
 import { migrateLegacyConfig } from './host/config-migration.js'
 import { hostIdentity } from './host/backend/host-id.js'
@@ -56,6 +66,7 @@ import {
   validatePluginSettings,
 } from './host/plugin-settings.js'
 import type { HostContext } from './host/context.js'
+import type { ModelingOpBinding } from './tools/op/index.js'
 
 export const name = 'dsh-blender-plugin'
 export const inject = ['tools']
@@ -217,6 +228,27 @@ function registerRuntimeRpcHost(
   }
 }
 
+/**
+ * 1.4：仅在有效 profileMode、hostProfile.profile 与 ctx.profileContext.name 一致（web/desktop）
+ * 且 profile home 布局可用时返回受控建模接入点；不传自报 provider，开关由桥内部惰性判定。
+ */
+function resolveModelingOp(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): ModelingOpBinding | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  return createTaskInvokerBridge(ctx, hostProfile.home, operatorSelectors(profileName))
+}
+
 export function apply(ctx: HostContext, config: Config): void {
   // 3.2：先从宿主 profile 上下文解析私有 home / 共享 root，并注入子进程环境。
   const hostProfile = resolveHostProfile({
@@ -333,7 +365,8 @@ export function apply(ctx: HostContext, config: Config): void {
     /* discovery registry requires process identity; never block activation on it */
   }
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
-  registerToolSurface(ctx, binding)
+  // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
+  registerToolSurface(ctx, binding, resolveModelingOp(ctx, hostProfile, homeLayout))
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
