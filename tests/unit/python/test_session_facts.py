@@ -143,7 +143,7 @@ def test_install_reads_process_asset_root_when_payload_omits_or_blanks_it(monkey
         assert K.facts.assets_root == real_root
         assert facts.current().assets_root == real_root
         assert K.args == expected_args
-        assert "DSH_ARG" not in got.env
+        assert got.env["DSH_ARG"] == "ignored"
 
     facts.apply_session(assets={"root": session_root})
     assert facts.current().assets_root == session_root
