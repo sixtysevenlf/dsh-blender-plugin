@@ -2,7 +2,7 @@
   "version": 1,
   "source": "contracts/source/python.json",
   "counts": {
-    "all": 353,
+    "all": 358,
     "catalog": 221
   },
   "ops": [
@@ -2691,6 +2691,56 @@
       "target": "visualreport_selftest",
       "kind": "api",
       "catalog": true
+    },
+    {
+      "family": "asset",
+      "op": "get",
+      "full_name": "get",
+      "address": "workflow.asset",
+      "signature": "(*_args: Any, **_kwargs: Any)",
+      "target": "get",
+      "kind": "api",
+      "catalog": false
+    },
+    {
+      "family": "asset",
+      "op": "import",
+      "full_name": "import",
+      "address": "workflow.asset",
+      "signature": "(*_args: Any, **_kwargs: Any)",
+      "target": "import_asset",
+      "kind": "api",
+      "catalog": false
+    },
+    {
+      "family": "asset",
+      "op": "list",
+      "full_name": "list",
+      "address": "workflow.asset",
+      "signature": "(*_args: Any, **_kwargs: Any)",
+      "target": "list",
+      "kind": "api",
+      "catalog": false
+    },
+    {
+      "family": "asset",
+      "op": "save",
+      "full_name": "save",
+      "address": "workflow.asset",
+      "signature": "(*_args: Any, **_kwargs: Any)",
+      "target": "save",
+      "kind": "api",
+      "catalog": false
+    },
+    {
+      "family": "asset",
+      "op": "selftest",
+      "full_name": "selftest",
+      "address": "workflow.asset",
+      "signature": "(*_args: Any, **_kwargs: Any)",
+      "target": "selftest",
+      "kind": "api",
+      "catalog": false
     },
     {
       "family": "audit",
