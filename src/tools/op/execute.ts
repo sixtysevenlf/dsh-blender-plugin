@@ -128,7 +128,7 @@ export async function executeOp(
         message: 'OP ' + op + ' 失败 · args 不是合法 JSON 对象：' + text(args.args).slice(0, 200),
         next_action: 'args 传 JSON 对象，例如 {"family":"audit"}',
       })
-    const mode = opGateMode(op, dryRun(args.args), READ_ONLY)
+    const mode = opGateMode(op, dryRun(args.args), asRecord(jsonPayload(args.args)))
     const routed = await gate(binding, mode.needsSession, text(args.session_id).trim())
     if (!routed.ok) return routed.failure
     return executePlan(ctx, binding, args, routed)

@@ -37,7 +37,7 @@
   - Out: 不改 op-policy 源/生成器/消费者、baseline fixture；不实现其他 op 迁移。
   - Verify: 断言 `readOnlyOps`/`sessionFreeOps` 各新增 asset_list/asset_get/asset_help（98→101、16→19），hostLocalOps 仍 9 项仅 vision；arg 规则只匹配 `asset_list.source="current_file"` 与 `asset_get.ref.source="current_file"`，命中时 `planGateMode(op,dryRun,args)` 即使 `dryRun=true` 也返回 sessionRead/needsSession（readOnly 仅无写授权）；host `opGateMode(op,dryRun,args)` 与 Gateway `/plan` middleware 对同一 args 判定一致；无会话 `dry_run=true` current_file 查询在两侧都返回 `session_required` 且不进 headless/addon；asset_save/import/selftest 仍需写门。实现前运行 `node node_modules/vitest/vitest.mjs run <上述测试>` 按预期失败并记录缺 asset 规则/门的断言。
 
-- [ ] 1.8 【Green】实现 asset op-policy 声明、按参数生成 evaluator 并接入全部 host/Gateway 消费者
+- [x] 1.8 【Green】实现 asset op-policy 声明、按参数生成 evaluator 并接入全部 host/Gateway 消费者
   - Scope: `contracts/source/op-policy.json`, `scripts/gen/op-policy.mjs`, `shared/protocol/op-policy.generated.ts`, `src/tools/op/plan.ts`, `src/tools/op/execute.ts`, `src/tools/op/session-read.ts`, `src/tools/op/read-only.ts`, `runtime/http/middleware.ts`, `tests/fixtures/plan_readonly.baseline.json`（测试期望由 1.7 修改）。
   - Out: 不迁移全部 op 元数据、不加 PlanOpMeta；不把 asset 写入 hostLocalOps；不在 host/middleware 各硬编码 asset 清单；不改其他 op 策略。
   - Verify: 按 D10 实现 `isSessionFreePlanOp(op,args?)`/`planGateMode(op,dryRun,args?)`；middleware 先算 args/mode，`isSessionFreePlanOp(op,args)` 才可免租约，dry_run 仅在 `!mode.sessionRead` 时早退，sessionRead 必须走 leases.gate readOnly:true；host planRequestBody/execute/opGateMode 使用同一 args-aware 结果；baseline 同步新增三项。`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.7 的全部 vitest 通过。
