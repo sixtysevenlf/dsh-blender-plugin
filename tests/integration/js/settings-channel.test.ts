@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildGatewayApp } from '../../../runtime/gateway/build.js'
 import { createRuntimeEnv } from '../../../runtime/app-context.js'
-import { ensureHomeLayout } from '../../../runtime/home.js'
+import { ensureHomeLayout, getHome, resetHomeCache } from '../../../runtime/home.js'
+import { buildSettings } from '../../../runtime/transport/settings.js'
+import os from 'node:os'
+import path from 'node:path'
 import type { App } from '../../../runtime/app.js'
 import { startFakeWsAddon } from '../../../tests/helpers/fake-ws-addon.mjs'
 import { useIsolatedHome } from '../../helpers/isolated-home'
@@ -335,5 +338,85 @@ describe('settings channel (protocol 13)', () => {
     expect(String(error.message)).toContain('settings_ack')
     expect(app.addonGateway.list()).toEqual([])
     raw.close()
+  })
+})
+
+
+describe('settings.assets.root', () => {
+  const saved: Record<string, string | undefined> = {}
+  const keys = [
+    'DSH_BLENDER_HOME',
+    'DSH_BLENDER_PROFILE_HOME',
+    'DSH_BLENDER_SHARED_HOME',
+    'DSH_HOME',
+  ]
+
+  function resetEnv(): void {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+    resetHomeCache()
+  }
+
+  for (const key of keys) saved[key] = process.env[key]
+  afterEach(resetEnv)
+
+  it('derives assets.root from explicit DSH_BLENDER_HOME and ignores SHARED_HOME', () => {
+    const root = path.join(os.tmpdir(), 'dsh-assets-settings-tests')
+    const explicit = path.join(root, 'explicit-home')
+    const sharedA = path.join(root, 'shared-a')
+    const sharedB = path.join(root, 'shared-b')
+    delete process.env.DSH_BLENDER_PROFILE_HOME
+    delete process.env.DSH_HOME
+    process.env.DSH_BLENDER_HOME = explicit
+    process.env.DSH_BLENDER_SHARED_HOME = sharedA
+    resetHomeCache()
+    const runtimeA = createRuntimeEnv()
+    const builtA = buildSettings(runtimeA)
+    expect(getHome()).toBe(path.resolve(explicit))
+    expect((builtA.settings as Record<string, any>).assets).toEqual({
+      root: runtimeA.paths.toBlenderPath(path.join(getHome(), 'assets')),
+    })
+    process.env.DSH_BLENDER_SHARED_HOME = sharedB
+    resetHomeCache()
+    const runtimeB = createRuntimeEnv()
+    const builtB = buildSettings(runtimeB)
+    expect(getHome()).toBe(path.resolve(explicit))
+    expect((builtB.settings as Record<string, any>).assets.root).toBe(
+      runtimeB.paths.toBlenderPath(path.join(explicit, 'assets')),
+    )
+    expect((builtB.settings as Record<string, any>).assets.root).toBe(
+      (builtA.settings as Record<string, any>).assets.root,
+    )
+  })
+
+  it('derives assets.root from profile-private DSH_BLENDER_PROFILE_HOME and ignores SHARED_HOME', () => {
+    const root = path.join(os.tmpdir(), 'dsh-assets-settings-tests-profile')
+    const profileHome = path.join(root, 'profile-home')
+    const sharedA = path.join(root, 'shared-a')
+    const sharedB = path.join(root, 'shared-b')
+    delete process.env.DSH_BLENDER_HOME
+    delete process.env.DSH_HOME
+    process.env.DSH_BLENDER_PROFILE_HOME = profileHome
+    process.env.DSH_BLENDER_SHARED_HOME = sharedA
+    resetHomeCache()
+    const runtimeA = createRuntimeEnv()
+    const builtA = buildSettings(runtimeA)
+    expect(getHome()).toBe(path.resolve(profileHome))
+    expect((builtA.settings as Record<string, any>).assets).toEqual({
+      root: runtimeA.paths.toBlenderPath(path.join(getHome(), 'assets')),
+    })
+    process.env.DSH_BLENDER_SHARED_HOME = sharedB
+    resetHomeCache()
+    const runtimeB = createRuntimeEnv()
+    const builtB = buildSettings(runtimeB)
+    expect(getHome()).toBe(path.resolve(profileHome))
+    expect((builtB.settings as Record<string, any>).assets.root).toBe(
+      runtimeB.paths.toBlenderPath(path.join(profileHome, 'assets')),
+    )
+    expect((builtB.settings as Record<string, any>).assets.root).toBe(
+      (builtA.settings as Record<string, any>).assets.root,
+    )
   })
 })

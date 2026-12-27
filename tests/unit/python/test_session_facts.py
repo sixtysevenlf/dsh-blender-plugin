@@ -102,3 +102,27 @@ def test_path_conversion_windows_and_wsl():
             sys.modules["bpy"] = previous_bpy
         else:
             sys.modules.pop("bpy", None)
+
+
+def test_assets_root_defaults_empty_and_does_not_derive_from_home_vars():
+    got = facts.from_environment({})
+    assert got.assets_root == ""
+    got2 = facts.from_environment(
+        {
+            "DSH_BLENDER_HOME": "/blender-home",
+            "DSH_BLENDER_PROFILE_HOME": "/profile-home",
+            "DSH_BLENDER_SHARED_HOME": "/shared-home",
+            "DSH_HOME": "/dsh-home",
+        }
+    )
+    assert got2.assets_root == ""
+
+
+def test_assets_root_comes_from_asset_env_and_apply_session_hot_update():
+    got = facts.from_environment({"DSH_ASSET_ROOT": "/tmp/dsh-assets-a"})
+    assert got.assets_root == "/tmp/dsh-assets-a"
+    facts.apply_session(assets={"root": "/tmp/dsh-assets-b"})
+    assert facts.current().assets_root == "/tmp/dsh-assets-b"
+    assert facts.from_environment({}).assets_root == "/tmp/dsh-assets-b"
+    facts.apply_session(assets={"root": "/tmp/dsh-assets-c"})
+    assert facts.current().assets_root == "/tmp/dsh-assets-c"
