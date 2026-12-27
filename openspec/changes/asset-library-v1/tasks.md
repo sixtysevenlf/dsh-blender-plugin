@@ -2,10 +2,11 @@
 
 > 本文件按 2026-12-27 审查报告与 Essentials 实测修订。所有行为任务采用 Red → Green 顺序：每个 Red 任务先写可失败的测试（新建模块只允许创建仅含导出名/signature/`NotImplementedError` 的空壳，不含业务逻辑），在对应实现任务之前运行并记录预期失败断言；Green 任务只让该 Red 测试转绿，不改断言、不跳过、不放宽。纯文档/生成同步任务无行为 TDD，明确标 N/A 并以可执行 Verify 验证；6.1a 是验收发现实测不符后的条件修正回路，失败的 6.1 真实探针即红测，只有触发时才执行。所有新增或修改 `workflow.asset` 包内 `.py` 的任务（含 Red 空壳/helper 与 6.1a，以及 1.4 初始骨架）必须在同一任务 bump `__init__.py` 的 `__version__` 并运行 `node scripts/gen-py-versions.mjs` 回写 `config/py-versions.json`；各 Verify 以 `node scripts/gen-py-versions.mjs --check` 退出0为准。
 > 每个 task 一个提交意图，Scope 外文件不得夹带；若验证失败或 Scope 不足，按 project apply guidance 停下并报告 owning task。
-- [x] 1.1 【Red·验收】编写真实 Blender 4.2.23 asset headless E2E 与跨库集成验收测试（实现前）
-  - Scope: 仅测试：`tests/e2e/blender/native/asset.py`, `tests/e2e/blender/native_manifest.py`, `tests/e2e/blender/test_native_e2e.py`, `tests/e2e/blender/native_runner.py`, `tests/integration/js/asset-library-flow.test.ts`。
-  - Out: 不改生产代码、不放宽断言、不写 skip；新建资产能力的缺口只能记为预期失败。
-  - Verify: 在 `DSH_BLENDER_EXE` 指到 4.2.23 LTS 时运行 `python -m pytest -o addopts= -m "blender and not gui" tests/e2e/blender/test_native_e2e.py -q -k asset`，测试收集成功且因缺少 asset op/实现而失败，失败原因不是语法/路径/夹具错误；JS 集成测试用 vitest 收集时按预期失败。场景覆盖对象/材质/集合/一个非对象 ID 的保存与重开查询、同名 `-2` 不覆盖、对象/集合名称映射、失败清理与回滚、空集合缩略图、成功保存与 unlink 失败 warning、Windows 保留名/非法字符文件名真实保存、真实 4.2.23 的 `ID_TYPE_COLLECTIONS` 全表逐项核对（集合存在、可标记资产并记录不支持项）、Essentials 本地资产导入、current_file 已存在不复制、selftest 不污染真实库/场景，以及版本头/跨版本入口。
+> **2026-12-27 复审修订（6.4 跨版本兼容红灯，路线 A；仅规划，不授权在复审中改产品）**：真实 Blender 5.2.4 写出 17 字节 `BLENDER17-01v0502`，旧解析只认 12 字节；4.2.23 实际 load 新版只抛泛化 `not a blend file`，旧关键词表漏判；get 版本失败缺上下文；native 夹具误把外部目录塞进 dsh `library`。这是现有跨版本/错误回执要求的实现纠正，不新增产品范围。把已勾的受影响 owning tasks 恢复为 [ ]：**1.1、2.1、2.2、2.5、2.6、2.7、2.8、2.9、2.10（共 9 项）**；**6.4 原本尚未勾选，保持 [ ] 并重写依赖/Scope/Verify**；1.1/2.1/2.5/2.7/2.9 只新增/纠正失败测试，不把已实现模块回退成空壳；各自对应 Green 或 6.4 转绿并记录后再勾。建议顺序：先补 Red 断言（1.1→2.1→2.5→2.7→2.9），再按依赖实现（2.2→2.6 共享分类 helper→2.8 get→2.10 import），随后跑 1.1 的产品 native 期望，最后 6.4 全矩阵、6.5、6.6。2.2/2.6/2.8/2.10 每个实际修改 `workflow.asset` 包内 `.py` 的 Green 都要 bump `__version__` 并回写 `config/py-versions.json`；仅改测试的 Red 不 bump。
+- [ ] 1.1 [重开·6.4 真实跨版本夹具纠正] 【Red·验收】编写真实 Blender 4.2.23 asset headless E2E 与跨库集成验收测试（实现前）
+  - Scope: 仅纠正测试 `tests/e2e/blender/native/asset.py`（原有其它 native 接线只读复用，不改产品源码、不改已通过的其它场景期望）。
+  - Out: 不改 `workflow.asset`、host/Gateway、contracts、生成物或版本；不放宽或跳过既有断言；不把外部夹具文件复制/假装成 DSH root 资产，也不让产品 `dsh` 接受任意外部 `library`；不把“所有读取器读新版都必须失败”写死。
+  - Verify: 先改真实夹具并运行 `DSH_BLENDER_EXE` 指真实 4.2.23＋`DSH_ASSET_CROSS_VERSION_BLEND` 指真实 5.2.4 写出的隔离资产，旧实现应按新断言红灯且非语法/路径错误，随后由 2.x 实现与 6.4 转绿。①版本头场景不再硬编码旧 12 字节期望：按实际写出者断言 4.2.23／4.5.16 的旧头和 5.2.4 的 17 字节 `BLENDER17-01v0502`，并验证 save/list 的 `sourceVersion` 来自真实头。②cross 场景仅在独立 native 进程内把 `facts.current().assets_root` 与该进程 `DSH_ASSET_ROOT` 临时切到夹具父目录，`finally` 恢复 `_prepare_env` 原 root/env；调用保持正常 `asset_list(source="dsh")`，日志必须真正出现目标绝对 path 行而非 cross_row=None。③对实际产品公开操作 list/get/import 分支断言：4.2.23 读真实 5.2.4 文件时分别得到规定的 `asset_version_unsupported` 行／失败回执及 path/sourceVersion=5.2/currentVersion=4.2/可执行 hint，不含底层 not a blend；4.5.16 读同文件时 list/get/import 成功并保留 sourceVersion=5.2（不得仍期待 readable=false；成功导入后按快照清理本次测试对象，不污染后续场景）；5.2.4 自读同文件成功且新头被保留。④保留既有非法截断、保存/重开、selftest 等全部场景并重跑基线 4.2.23。
 
 - [x] 1.2 【Red·验收】编写真实 Asset Browser GUI 场景（实现前）
   - Scope: 仅测试：`tests/e2e/gui/native/asset_browser.py`, `tests/e2e/gui/test_native_gui.py`, `tests/e2e/gui/gui_harness.py`。
@@ -52,15 +53,15 @@
   - Out: 不 bump addon 版本（4.8）；不实现 buildSettings/addon 消费（3.4）；不手改生成物。
   - Verify: 按 D10 给顶层 `assets` 添加 required root 非空字符串、对象 additionalProperties:false；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.9 的 pytest 与 vitest 全部通过，旧 payload 合法。
 
-- [x] 2.1 【Red】为 `workflow.asset` 的 ref/naming 纯逻辑写失败单测与空壳
-  - Scope: 仅测试与空壳：`tests/unit/python/test_asset_ref.py`, `tests/unit/python/test_asset_naming.py`, `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `blender/python/dsh_blender_runtime/workflow/asset/naming.py`（空壳仅签名/NotImplementedError）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
-  - Out: 不在 Red 写真实业务逻辑；测试不依赖真实 bpy 或真实资产库文件；仅允许 bump `__version__` 并回写 `config/py-versions.json` 冻结。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q`，因空壳/断言按预期失败。测试覆盖 39 种 `ID_TYPE_COLLECTIONS`、source 白名单、realpath 包含、`..`/symlink 逃逸拒绝、文件名跨平台清理的明确表（保留名取首个点前基础名，`CON`/`nul.txt`/`com1` 在整个 stem 前加 `_`，`< > : " / \ | ? *` 与控制字符替换 `_`、首尾空白/结尾点去除、空 stem→`asset`）、`-2..-100` 后缀规划（含耗尽）、`.blend` 头 4.2/5.2 与非法头。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.1 [重开·双版本头 Red] 【Red】为 `workflow.asset` 的 ref/naming 双格式版本头补失败单测
+  - Scope: 仅测试 `tests/unit/python/test_asset_naming.py`（保留原 ref/naming 单测；不修改已实现的 `ref.py`／`naming.py` 或版本冻结）。
+  - Out: 不把既有实现回退为空壳／NotImplementedError，不写业务逻辑或改其它模块；不放宽或删除原有旧头和非法头用例；Red 仅新增真实新头期望，使其在当前实现上失败。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_naming.py -q`，原有断言保持通过、新增双格式断言因旧实现只认 12 字节而失败。至少断言 `parse_blend_header` 对真实格式 `BLENDER17-01v0502` → `5.2`，同时旧 `BLENDER-v402`/`-v405` 仍为 4.2/4.5；`blend_source_version(path)` 从构造的“17 字节头＋负载”返回 `5.2`（不是读12字节误判），旧12字节文件仍正确。非法表至少含截断的 `BLENDER17-01`、`BLENDER17-01v0502` 少一字节/多一字节、错误格式标志、非数字新版字段、错误魔法与原有非法输入，全部 `asset_invalid_file`。
 
-- [x] 2.2 【Green】实现 ref/naming 纯逻辑与 39 类型表
-  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `blender/python/dsh_blender_runtime/workflow/asset/naming.py`, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
-  - Out: 不做保存/扫描/导入业务；不依赖 bpy；不创建 GPU/外部服务；不改 TS 镜像、docs 或行为矩阵（实测差异由 task 6.1a 跨 Scope 统一修正）；仅可 bump `__init__.py` 的 `__version__` 并回写 `config/py-versions.json`。
-  - Verify: 实现 AssetRef 校验、39 类型映射、路径 realpath 包含与后缀规划/版本头解析；task 2.1 的 pytest 全部通过；`python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q` 退出 0。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。真实 39 类型核对由 task 1.1 写测试、6.1 运行；若实测与表不符，6.1 只记录差异并交 task 6.1a 统一更正，本任务不跨 Scope 修改；6.1a 完成后再跑本任务测试确认。
+- [ ] 2.2 [重开·双版本头 Green] 【Green】实现 ref/naming 纯逻辑与双格式版本头解析
+  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/naming.py`，以及为该包实际修改所必需的 `__init__.py` 版本 bump／`config/py-versions.json`；不重复改2.1测试。
+  - Out: 不修改扫描、get/importer 或分类规则（2.6/2.8/2.10）；不依赖 bpy，不改 TS 文档或回退已由6.1a实测修正的 ID 类型表；不以 save fallback 或硬编码 5.2.4 取代通用头解析；仅 bump `__version__` 并回写版本冻结。
+  - Verify: 实现 D5 双格式：保留旧12字节兼容/严格校验，正确读真实5.2.4的17字节头归一化为 `5.2`，不截断；2.1全部单测及 `tests/unit/python/test_asset_ref.py` 通过，对 `temp/asset-cross-version/from-5.2.blend` 真实头只读解析得到 `5.2`（旧 from-4.2/from-4.5 仍4.2/4.5）。按 D10 bump `workflow.asset.__version__` 后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；报告记录 Red 失败断言→Green。
 
 - [x] 2.3 【Red】为保存/原子落位/当前文件保护/缩略图回执与清理写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_save.py`, `tests/unit/python/test_asset_thumbnail.py`, `blender/python/dsh_blender_runtime/workflow/asset/save.py`, `blender/python/dsh_blender_runtime/workflow/asset/thumbs.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
@@ -72,35 +73,35 @@
   - Out: 不实现 list/get/import/selftest；除给被保存 ID 标记资产元数据外不修改用户场景数据；不修改 host/UI。
   - Verify: 实现 D3/D6：`save_core(args,target)` 只写注入的 `SaveTarget`；`save.py` 提供 `register_target_provider/get_registered_provider`，`API.save` 无 provider 时返回 `asset_library_unavailable` 且不写文件；provider 注册幂等且每次保存重新读取；成功 hard-link 后立即 unlink temp，正常返回无残留；仅底层 unlink 失败时目标保持成功、顶层 `warnings` 含 `{code:"temp_cleanup_failed",message:<诊断>}`且不回滚（不写 `details.warnings`）；`os.replace` 回退不覆盖他人；零字节预留按 `readable:false/asset_invalid_file` 处理且后续后缀不覆盖；保存回执 thumbnail 对象形状正确。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。task 2.3 的 pytest 全部通过。
 
-- [x] 2.5 【Red】为文件库扫描与 asset_list 写失败单测与空壳
-  - Scope: 仅测试与空壳：`tests/unit/python/test_asset_scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
-  - Out: 不测 current_file 之外实时 GUI 行为，不在 Red 写实现；不改 API 其他 op。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_scan.py -q` 按预期失败。测试覆盖 dsh/user/essentials/all 来源与 `all` 不含 current_file；essentials 从 `system_resource("DATAFILES", path="assets")` 捆绑根发现并返回真实绝对路径；user 只接受已注册库名或根内绝对路径；跳过 `.tmp-*`、非 `.blend`、symlink、当前打开文件；损坏/零字节行 `readable:false` 与原因不拖垮整次；tags 为 AND、query/library/id_type 筛选；排序按 source/library/id_type/name 后分页；limit 默认50、1..200 越界/非整数与 offset 负值/非整数返回 `invalid_params`；refresh 仅接受布尔；列表 `thumbnail` 为字符串三态；查询不创建不存在的 DSH 库；`get` 的缩略图对象与临时 PNG 形状另见 2.7。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.5 [重开·真实失败分类 Red] 【Red】为文件库扫描与 asset_list 的真实版本失败补失败单测
+  - Scope: 仅测试 `tests/unit/python/test_asset_scan.py`（扩展真实形状夹具；不改 `scan.py`／包版本，不回退实现）。
+  - Out: 不写业务逻辑或改其它模块；不删除、放宽既有 fake 版本失败/损坏用例；不要求真实 bpy，fake 必须模拟实际抛错；Red 新断言期待正确版本归类与回执，当前实现应失败。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_scan.py -q`，旧测试仍通过、新断言红灯。至少新增：①头为真实形状17字节 `BLENDER17-01v0502`、fake `libraries.load` 抛实际泛化 `OSError`（消息含 `Failed to read blend file` 与 `not a blend file`，无版本关键词）、fake current=4.2；`asset_list` 其他行仍ok，该行 `readable:false,reason=asset_version_unsupported,path=绝对实际路径,sourceVersion=5.2,currentVersion=4.2,hint`可用且不回显原始异常。②同头但 fake 加载成功仍返回readable真行并保留sourceVersion5.2（不得因来源更高预判）。③来源4.2或较旧合法头+泛化OSError、以及数值比较边界（如current=5.10、来源5.2，字符串字典序会算错）仍asset_invalid_file，只有明确版本诊断文本可按设计回退。现有明确消息来源5.2测试继续通过。
 
-- [x] 2.6 【Green】实现文件库扫描与 asset_list
-  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `blender/python/dsh_blender_runtime/workflow/asset/ref.py`（仅必要时加资源根/包含 helper）, `config/py-versions.json`。
-  - Out: 不实现 current_file/get/import/selftest；不访问网络；不改 host/UI。
-  - Verify: 实现 D4/D6 的 dsh/user/essentials/all 列表：`useUserConfig` 选择由调用方传参；resources 根从 Blender system_resource 推出；行内 `thumbnail` 三态；默认/边界参数校验；不 mkdir DSH 根；不污染真实库。task 2.5 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.6 [重开·统一分类 helper，list Green] 【Green】实现文件库扫描与 asset_list
+  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（统一数值版本比较/实际失败分类 helper 与 list 接线）及该包实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.5测试。
+  - Out: 不实现 get/import 的调用接线（2.8/2.10）；不按来源版本预检跳过 libraries.load；不只给旧关键词加一个 not a blend token；不改其它 op、生成物或文档；仅 bump该包版本并回写冻结。
+  - Verify: 实现 D4/D5 的统一判定：对可解析新/旧头文件实际调用加载；仅捕获真实加载失败后，以规范化 `sourceVersion` 与运行 Blender major/minor 的数值比较判定，来源更高即版本不兼容（与关键词无关），保留明确版本文本回退但泛化错误在来源不高于当前时为invalid。helper 放在 scan/importer 可共用的一处，供 get/importer 后续调用，不复制规则。2.5及原scan单测全通过；对真实 `temp/asset-cross-version/from-5.2.blend` 的 same纯逻辑或 native 红测在2.2就绪后可得到unsupported；按D10 bump版本并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
 
-- [x] 2.7 【Red】为 current_file 只读枚举与 asset_get 的元数据/缩略图对象/临时 PNG 写失败单测
-  - Scope: 仅测试：`tests/unit/python/test_asset_current.py`（新）, `tests/unit/python/test_asset_get.py`。可加仅签名的 get 空壳 helper（在 2.6 的 `scan.py` 或 `api.py` 内，不含逻辑）；若确添加 helper/改动包内文件，还可在 `config/py-versions.json`、`blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）同步冻结，未改包内文件则不动这两项。
-  - Out: 不在 Red 写实现；不要求真实 GUI，可注入 fake bpy live data 与 fake preview；不改其他 op。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_current.py tests/unit/python/test_asset_get.py -q` 按预期失败。测试覆盖 current_file 仅返回有 `asset_data` 的 live ID 且不改变 `bpy.data`/选择；asset_get 成功回执 `thumbnail:{available:true,ms?}`、`images:[绝对路径]` 最多一张 128×128 有效 PNG、不向 JSON 塞像素；预览缺失/不可读返回 `{available:false,reason:"missing"|"unreadable"}` 且不留下半写 PNG；临时文件位于 Python `tempfile.gettempdir()` 下的唯一名，不引用 host `paths.WIN_TMP`/`K.paths.WIN_TMP`；无会话判断不在 Python（由策略层负责）。若本任务新增 helper/改动包内文件，须 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；未改包内文件则无需重生成。
+- [ ] 2.7 [重开·get 实际失败/字段 Red] 【Red】为 asset_get 的版本失败归类与回执字段补失败单测（保留 current_file 与缩略图断言）
+  - Scope: 仅测试 `tests/unit/python/test_asset_get.py`（保留current_file等全部原测试；不改scan/thumbs或包版本）。
+  - Out: 不把既有实现回退为空壳、不改生产逻辑；不放宽现有成功/缩略图/失败回滚断言；新增版本失败断言初始须红。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_get.py -q`，旧断言仍绿、新断言红。用fake bpy/实际形状文件至少覆盖：①真实17字节头、fake current4.2、libraries.load实际抛泛化OSError；文件ref的 `asset_get` 返回top-level `ok:false,error=asset_version_unsupported,stage=get,path=绝对路径,sourceVersion=5.2,currentVersion=4.2`及非空可执行hint，不返回成功metadata/images，不把not a blend原样出现在hint；当前旧实现至少失败于分类/缺字段，不能仅因测试夹具坏而红。②旧合法头来源5.2但泛化失败也须同归类；来源不高于当前且泛化/结构错误仍asset_invalid_file，不伪造版本字段。③来源更高但fake加载成功仍正常get并保留sourceVersion，不预先拒绝。
 
-- [x] 2.8 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
-  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/thumbs.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `config/py-versions.json`。
-  - Out: 不实现 import/selftest；不在 Python 做 host 会话 gate；不把像素数组放进回执；不按版本号预判。
-  - Verify: 按 D4/D6 实现 current_file list/get 与文件引用 get：live 只读；Preview 读取 65536 floats 写唯一临时 PNG 到 Python OS temp，返回 Blender 绝对路径 `images:[path]`；失败清理半成品；thumbnail 对象形状与 list 字符串三态分离。task 2.7 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.8 [重开·get 分类与字段 Green] 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
+  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（get实际失败分支及失败回执附加上下文）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.7测试。
+  - Out: 不实现 import/selftest、不在 Python 做 host session gate、不改 list/分类语义另写一套；不填假图或以UI字段替代顶层回执；不按版本号预判；仅 bump版本并回写冻结。
+  - Verify: `_load_target_item`只在真实libraries.load抛错后调用2.6同一helper；版本不兼容失败由get路径返回D5规定的top-level字段（path为绝对路径，sourceVersion/currentVersion与hint准确且不含底层raw），正常成功、thumbnail三态、current_file及旧测试保持通过；2.7 pytest全绿。按D10 bump版本后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录Red→Green。
 
-- [x] 2.9 【Red】为 asset_import（append/link、集合、回滚、全有或全无、Essentials、current_file）写失败单测与空壳
-  - Scope: 仅测试与空壳：`tests/unit/python/test_asset_import.py`, `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
-  - Out: 不写实现；不访问网络；不把 Essentials 当 not_local；不默认复制 current_file。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q` 按预期失败。测试覆盖 1–20 refs；外部默认 append（`linked:false`）、显式 link=true；集合连同子对象；名称冲突返回 `requestedName/actualNames/renamed/linked`；导入中失败按快照差集回滚本次全部新建数据块并返回 `asset_import_failed`；多资产任一失败全有或全无；current_file 返回 `{ok:true,status:"asset_already_in_scene",name,id_type}` 不产生 `.001`；本地 ref/文件不存在返回 `asset_not_found`、损坏 `asset_invalid_file`、实际版本失败 `asset_version_unsupported`，不得返回 `asset_not_local`；内置 Essentials（含以捆绑根解析、`library` 为 null 时按 `(id_type,name)` 解析）成功本地导入，不得仅因 `library:null`/`full_path` 为空误报 `asset_not_found`/`asset_not_local`；确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；ref 缺字段/未知 source 或 id_type 给 `invalid_params`；1–20 外 `asset_too_many`/参数错误。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.9 [重开·importer真实失败 Red] 【Red】为 asset_import 的版本失败归类、回执与回滚补失败单测（保留既有 append/link、集合、Essentials、current_file 断言）
+  - Scope: 仅测试 `tests/unit/python/test_asset_import.py`（保留已有append/link、集合、Essentials、回滚等全部用例；不改importer实现或包版本）。
+  - Out: 不把已实现模块回退为空壳、不放宽旧断言或仅把旧fixture都改成已知提示；不实际修改系统真实资产；新增用例在旧实现上须因新行为缺失红灯。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q`，原用例仍可通过、新增用例失败。至少：①fake当前4.2，资产用真实形状17字节头 `BLENDER17-01v0502`，fake `libraries.load`实际抛泛化 `OSError`（Failed to read ... not a blend file无版本关键词）；单ref `asset_import` 返回top-level `ok:false,error=asset_version_unsupported,path=绝对路径,sourceVersion=5.2,currentVersion=4.2,hint`（hint可执行不回显raw）、无新增数据块/场景不变。②旧12字节兼容头来源5.2+同泛化失败也须同归类与字段。③混合refs中这样的版本失败仍全有或全无并回滚本次已导入的其它资产。④来源更高但fake加载成功仍成功并保留来源版本；来源不高于当前且泛化失败仍invalid。可保留已有明确版本诊断文本/同major.minor的fake作为诊断回退回归，但新行为不能只靠该文本。
 
-- [x] 2.10 【Green】实现 asset_import 与回滚
-  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/importer.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, 必要时 `ref.py`（Essentials 捆绑根解析/唯一名称 helper）, `config/py-versions.json`。
-  - Out: 不实现 selftest；不访问网络；不覆盖已有对象；不默认复制 current_file；不改 host/UI。
-  - Verify: 实现 D7：外部文件 append/link、集合子对象、快照差集回滚、多资产全有或全无、实际名称映射；Essentials 走本地捆绑文件导入（4.2.23 实测第一文件 26 个 Hair 资产 + 1 个无 `asset_data` helper，即 27 个本地 node group；第二文件 1 个本地资产），library=null 时在捆绑根按 `(id_type,name)` 唯一解析，存在则成功且不误报缺失，确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；`asset_import` 不接收在线项、不返回 `asset_not_local`，本地文件缺失返回 `asset_not_found`。task 2.9 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
+- [ ] 2.10 [重开·importer统一分类 Green] 【Green】实现 asset_import 与回滚
+  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（真实libraries.load失败调用2.6共享helper、版本回执字段）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.9测试。
+  - Out: 不改设计范围以外导入语义，不复制分类token表、不因版本高预判拒绝或跳过实际加载，不把部分已赋值失败误报为未写入成功，不在复审规划任务里改产品；仅 bump该包版本并回写冻结。
+  - Verify: `_import_one_file`在真实加载抛错且尚未赋值时使用2.6统一helper及numeric比较；实际4.2读5.2新头泛化OSError返回D5顶层路径/来源/当前/hint，不泄露raw；成功兼容读取保留来源版本，混合失败全有或全无/回滚仍成立。2.9与既有importer单测全绿；按D10 bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
 
 - [x] 2.11 【Red】为 asset_selftest 隔离/清理/结构化结果写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_selftest.py`, `blender/python/dsh_blender_runtime/workflow/asset/selftest.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
@@ -227,10 +228,10 @@
   - Out: 不做 5.3 专项适配、不做大库性能基准；不把面板变成保存/导入入口；无可用 GUI 时只记录未运行，不标通过。
   - Verify: 在可用 GUI Blender（基线 4.2.23）运行 `python -m pytest -o addopts= -m gui tests/e2e/gui/test_native_gui.py -q -k asset_browser` 退出0并记录版本与日志；证据覆盖 Asset Browser 选中 0/1/20/21 个真实资产的面板空态/可发送/禁用提示/不抛异常；DSH/用户库/Essentials/当前文件均显示并可发送；点击发送后 `/host/selection/latest` 得到 kind=asset、1–20 refs；DSH/TUI/Web 草稿文本出现对应引用与来源/导入提示；面板 draw/发送不修改场景、选择、资产缩略图或版本；记录每项观察结果与数量。
 
-- [ ] 6.4 【矩阵】按可用 Blender 4.5.16 / 5.2.4 复验跨版本读取并写入实测矩阵
-  - Scope: `docs/操作教程.md`（仅资产库限制/版本矩阵段；验证记录 `local-workspace/asset-revision/acceptance/cross-version.md`）。
-  - Out: 不按版本号预判、不自动降级/重存、不改写原始测试资产、不把未测版本写成通过、不改生产代码。
-  - Verify: 在 4.2.23 上 `python -m pytest tests/unit/python/test_asset_naming.py -q` 与 asset native 覆盖 4.2/5.2 头解析/非法头通过；若本机有 `/d/Program Files/Blender Foundation/Blender 4.5/blender.exe` 4.5.16 与 `Blender 5.2/blender.exe` 5.2.4，分别用 `DSH_BLENDER_EXE=<path>` 运行 asset native 跨版本场景：4.2 实读 5.2 资产失败返回 `asset_version_unsupported`（含 path/sourceVersion/currentVersion/hint，不暴露底层“不是 blend 文件”），4.5 实际读取成功并保留来源版本；将日期、Blender 版本、场景、实际输出、通过/失败/未测写入教程矩阵；当前已安装路径存在但真实读跨版本结果以本次输出为准。
+- [ ] 6.4 [未完成·6.4卡点修订，依赖跨版本实现与夹具修复] 【矩阵】按可用 Blender 4.5.16 / 5.2.4 复验跨版本读取并写入实测矩阵
+  - Scope: `docs/操作教程.md`（仅资产库兼容性/版本矩阵段）与验证记录 `local-workspace/asset-revision/acceptance/cross-version.md`；仅验收记录，不修改任何产品/测试代码（缺陷回 owning tasks）。
+  - Out: 不改生产代码来迁就矩阵；不按版本号预判、不自动降级/重存、不改写原始测试资产、不把未测版本写成通过、不跳过/放宽断言；不把4.2旧precheck的cross_row=None当兼容结论；本轮复审仅修订规划，实际实现/重跑由 pi 在对应任务执行。
+  - Verify: **依赖**：2.2双头、2.6共享分类/list、2.8 get字段、2.10 importer与1.1真实夹具全部先完成并各有Red→Green证据；不可用6.4名义改产品。按下述实际重跑并写日期、Blender版本、命令、exit、回执、通过/失败/未测：①在4.2.23先运行 `tests/unit/python/test_asset_naming.py`、`test_asset_scan.py`、`test_asset_get.py`、`test_asset_import.py`全部通过，native `asset`含17字节头严格用例／4.2旧头／非法头基线通过。②用三个真实安装读方4.2.23 LTS、4.5.16 LTS、5.2.4 LTS，对三个真实写方4.2.23、4.5.16、5.2.4各自产出的隔离资产做九格产品验收（每个reader独立factory/隔离进程和临时DSH root；不得改写原夹具或依赖用户真实库）。对每格实际调用 list、get（适用时import），预期：4.2.23读4.2/4.5正常；4.2.23读5.2时list失败行、get失败、import失败均为asset_version_unsupported且含正确绝对path/sourceVersion=5.2/currentVersion=4.2及可执行hint，不泄露not a blend、不导入；4.5.16读4.2/4.5/5.2全部成功保留对应来源版本，其中读5.2的可兼容读取和import成功；5.2.4读4.2/4.5/5.2全部成功并保留来源版本，其中自写真实17字节头，保存/list/get/import保留 `sourceVersion="5.2"`。import成功类需验证实际资产名或场景新增后清理，不污染后续。③若实际任一格与上述原始探针/规范不符，记录真实差异并停下回到对应owning task，不把预期改成实际来放绿灯。④将已运行九格与边界写入教程和验收记录；旧的 `cross-version-4.2-precheck.log` 保留为红灯历史，不覆盖。
 
 - [ ] 6.5 【验证】运行完整构建、门禁与安装冒烟，失败回到 owning task
   - Scope: 无新增功能文件；仅验证运行与 `local-workspace/asset-revision/acceptance/gate.md` 记录；失败修改必须回到对应 owning task，不在本任务修复功能。
