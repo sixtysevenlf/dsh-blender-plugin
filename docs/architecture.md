@@ -5,7 +5,7 @@ shape, the boundaries that must stay stable, and the constraints that determine 
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 240 ops
+6 tools · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
@@ -41,7 +41,7 @@ host and Gateway only; it is not a fifth unit and is never published as a standa
 durable rationale for this split is [ADR-0001](adr/0001-ownership-directories.md).
 
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
-blender_run, blender_inspect), 36 planning families, 240 operations, 25 addon commands
+blender_run, blender_inspect), 37 planning families, 246 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
 protocol 13. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
@@ -507,7 +507,7 @@ all runtime Python is typed. There is no checked-in ruff baseline: every violati
 
 These are the rules that protect the architecture:
 
-- 6 tools / 7 capabilities / 36 families / 240 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
+- 6 tools / 7 capabilities / 37 families / 246 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by the

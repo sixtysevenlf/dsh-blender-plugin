@@ -107,6 +107,19 @@
       "preload": "animation.motion"
     },
     {
+      "id": "asset",
+      "side": "gui",
+      "family": "asset",
+      "group": "module",
+      "kind": "dispatch",
+      "match": "prefix",
+      "prefix": "asset_",
+      "strip": 6,
+      "addr": "workflow.asset",
+      "timeoutMs": 600000,
+      "preload": "workflow.asset"
+    },
+    {
       "id": "animation",
       "side": "gui",
       "family": "animation",
