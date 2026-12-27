@@ -26,6 +26,7 @@ import type {
   OperatorDomainResult,
   OperatorHandler,
   OperatorRegistry,
+  OperatorRole,
 } from './types.js'
 
 function copyRequirements(requirements: TaskRequirements): TaskRequirements {
@@ -80,11 +81,12 @@ function projectAcceptance(acceptance: AcceptanceVersion) {
   }
 }
 
-function projectTask(task: DerivedTask) {
+function projectTask(task: DerivedTask, role: OperatorRole) {
+  const restricted = role === 'sub'
   return {
     id: task.id,
-    parent_id: task.parentId,
-    root_id: task.rootId,
+    parent_id: restricted ? null : task.parentId,
+    root_id: restricted ? (task.rootId === task.id ? task.id : null) : task.rootId,
     order: task.order,
     title: task.title,
     required: task.required,
@@ -99,7 +101,7 @@ function projectTask(task: DerivedTask) {
       stale_reasons: [...task.staleReasons],
       blocked: task.blocked,
       needs_recovery: task.needsRecovery,
-      unmet_children: [...task.unmetChildren],
+      unmet_children: restricted ? [] : [...task.unmetChildren],
     },
     assignee: task.assignee ? { id: task.assignee.id, role: task.assignee.role } : null,
     progress: task.progress
@@ -176,16 +178,17 @@ function failureResult(code: string): OperatorDomainResult {
 }
 
 const presenter: TaskActionPresenter = {
-  read(task) {
+  read(task, role) {
     return {
       ok: true,
       complete: true,
       targets: [{ task_id: task.id, acceptance_version: task.acceptance.version }],
-      task: projectTask(task),
+      task: projectTask(task, role),
     }
   },
   write(
     task: DerivedTask,
+    role: OperatorRole,
     targetVersion: number,
     affectedVersion: number,
     artifacts?: OperatorArtifact[],
@@ -195,7 +198,7 @@ const presenter: TaskActionPresenter = {
       committed: true,
       targets: [{ task_id: task.id, acceptance_version: targetVersion }],
       affected: [{ task_id: task.id, acceptance_version: affectedVersion }],
-      task: projectTask(task),
+      task: projectTask(task, role),
       ...(artifacts ? { artifacts } : {}),
     }
   },
