@@ -35,9 +35,16 @@ type Source = {
 type File = { file: string; content: string }
 type Gen = { ok: boolean; stale: unknown[]; files: File[] }
 type J = Record<string, unknown>
+type Baseline = {
+  sourceCommit?: string
+  fileCount: number
+  aggregateSha256: string
+  method: string
+}
 type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
-  baseline: { fileCount: number; aggregateSha256: string }
+  baseline: Baseline & { sourceCommit: string }
+  previousBaseline: Baseline
   projections: Record<string, string>
   exports: Record<string, string>
   controlled: { hostLocal: string; blenderSession: string }
@@ -432,7 +439,7 @@ describe('modeling contract generation', () => {
     eq(provenance(pyContent, '#'), realHash)
   })
 
-  it('keeps pure renderContracts equal to generate and the legacy 22-file baseline for an empty action set', async () => {
+  it('keeps pure renderContracts equal to generate and the fixture baseline for an empty action set', async () => {
     const render = await loadRender()
     const result = await loadReal()
     const renderedReal = await render(isolatedRoot, realText)
@@ -615,4 +622,186 @@ describe('modeling contract generation', () => {
       eq(snapshotGenerated(), before)
     },
   )
+
+  it('pins the dev baseline and aligns the Vision, Tripo and Modeling public contracts', async () => {
+    const baseline = fixture.baseline
+    eq(baseline.sourceCommit, '06ae144f9a1ae27522d90ff32699f1ede1f8fb99')
+    eq(baseline.fileCount, 23)
+    eq(baseline.aggregateSha256, 'a382f148c568c1bfd28af70a80c8b613aeb48abfeba15c2d456447f86e64ca89')
+    expect(typeof baseline.method, 'baseline.method').toBe('string')
+    const previous = fixture.previousBaseline
+    eq(previous.fileCount, 22)
+    eq(previous.aggregateSha256, '2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33')
+    eq(previous.method, baseline.method)
+
+    const surface = (await import('../../../shared/protocol/tool-surface.generated.js')) as J
+    const policyModule = (await import('../../../shared/protocol/op-policy.generated.js')) as J
+    const catalogModule = (await import('../../../runtime/catalog/data.generated.js')) as J
+    const tripoProjection = (await import('../../../runtime/tripo/capabilities.generated.js')) as J
+    const tripoCore = (await import('../../../runtime/tripo/capabilities-core.js')) as J
+    const tripoCatalog = (await import('../../../runtime/tripo/capabilities.js')) as J
+    const E = fixture.exports
+
+    const toolNames = arr(Reflect.get(surface, 'TOOL_NAMES'), 'TOOL_NAMES').map(String)
+    const contractToolNames = arr(publicContract.toolNames, 'publicContract.toolNames').map(String)
+    eq(new Set(toolNames), new Set(contractToolNames), 'public contract tool names')
+    eq(toolNames.length, Number(publicContract.tools), 'public contract tools')
+    const families = arr(Reflect.get(catalogModule, 'PLAN_CATALOG'), 'PLAN_CATALOG').map((f) =>
+      obj(f, 'family'),
+    )
+    eq(families.length, Number(publicContract.families), 'public contract families')
+    const legacyOps = families.flatMap((f) => arr(f.ops, 'ops').map((op) => String(f.prefix) + op))
+    eq(legacyOps.length, Number(publicContract.ops), 'public contract ops')
+
+    const planOps = arr(Reflect.get(surface, 'TOOL_OP_PLAN_OPS'), 'TOOL_OP_PLAN_OPS')
+    const paramSchemas = obj(Reflect.get(surface, 'TOOL_PARAM_SCHEMAS'), 'TOOL_PARAM_SCHEMAS')
+    const opEnum = arr(
+      obj(obj(obj(paramSchemas, 'params').blender_op, 'blender_op').op, 'op').enum,
+      'blender_op.op.enum',
+    )
+    const readOnlyOps = arr(Reflect.get(policyModule, 'PLAN_READ_ONLY_OPS'), 'PLAN_READ_ONLY_OPS')
+    const hostLocalOps = arr(
+      Reflect.get(policyModule, 'PLAN_HOST_LOCAL_OPS'),
+      'PLAN_HOST_LOCAL_OPS',
+    )
+    const sessionFreeOps = arr(
+      Reflect.get(policyModule, 'PLAN_SESSION_FREE_OPS'),
+      'PLAN_SESSION_FREE_OPS',
+    )
+    const sessionReadOps = arr(
+      Reflect.get(policyModule, 'PLAN_SESSION_READ_OPS'),
+      'PLAN_SESSION_READ_OPS',
+    )
+    const modelingOps = arr(Reflect.get(surface, E.actionEnum), E.actionEnum).map(String)
+    const modelingCatalog = arr(Reflect.get(catalogModule, E.catalog), E.catalog).map((row) =>
+      obj(row, 'modeling row'),
+    )
+    const modelingPolicy = obj(Reflect.get(policyModule, E.opPolicy), E.opPolicy)
+
+    const visionOp = 'vision_infer'
+    expect(planOps, 'TOOL_OP_PLAN_OPS').toContain(visionOp)
+    expect(opEnum, 'blender_op op enum').toContain(visionOp)
+    expect(legacyOps, 'PLAN_CATALOG').toContain(visionOp)
+    expect(hostLocalOps, 'PLAN_HOST_LOCAL_OPS').toContain(visionOp)
+    expect(sessionFreeOps, 'PLAN_SESSION_FREE_OPS').toContain(visionOp)
+    const isSessionFree = Reflect.get(policyModule, 'isSessionFreePlanOp') as (
+      op: string,
+    ) => boolean
+    const isReadOnlyRouteOp = Reflect.get(policyModule, 'isReadOnlyRouteOp') as (
+      route: string,
+      op: string,
+    ) => boolean
+    const planGateMode = Reflect.get(policyModule, 'planGateMode') as (
+      op: string,
+      dryRun: boolean,
+    ) => J
+    eq(isSessionFree(visionOp), true)
+    eq(isReadOnlyRouteOp('plan', visionOp), true)
+    eq(planGateMode(visionOp, false), {
+      readOnly: true,
+      sessionRead: false,
+      needsSession: false,
+    })
+    eq(modelingOps.includes(visionOp), false, 'vision_infer is not a modeling op')
+    eq(
+      modelingCatalog.some((row) => row.op === visionOp),
+      false,
+      'vision_infer is not a modeling op',
+    )
+    eq(Object.hasOwn(modelingPolicy, visionOp), false, 'vision_infer is not a modeling op')
+
+    const tripoText = fs.readFileSync(pkgPath('contracts/source/tripo.json'), 'utf8')
+    const tripoSource = JSON.parse(tripoText) as {
+      docsAsOf: string
+      baseUrl: string
+      operations: Array<{ id: string; category: string; taskCapability: string | null }>
+      models: Array<{ id: string }>
+    }
+    const tripoSourcePath = String(Reflect.get(tripoProjection, 'TRIPO_SOURCE_PATH'))
+    const tripoSourceSha = String(Reflect.get(tripoProjection, 'TRIPO_SOURCE_SHA256'))
+    const tripoDocsAsOf = String(Reflect.get(tripoProjection, 'TRIPO_DOCS_AS_OF'))
+    const tripoBaseUrl = String(Reflect.get(tripoProjection, 'TRIPO_BASE_URL'))
+    const tripoCapabilityIds = arr(
+      Reflect.get(tripoProjection, 'TRIPO_CAPABILITY_IDS'),
+      'TRIPO_CAPABILITY_IDS',
+    ).map(String)
+    const tripoOperationIds = arr(
+      Reflect.get(tripoProjection, 'TRIPO_OPERATION_IDS'),
+      'TRIPO_OPERATION_IDS',
+    ).map(String)
+    const tripoModelIds = arr(
+      Reflect.get(tripoProjection, 'TRIPO_MODEL_IDS'),
+      'TRIPO_MODEL_IDS',
+    ).map(String)
+    eq(tripoSourcePath, 'contracts/source/tripo.json')
+    eq(tripoSourceSha, sourceSha(tripoText))
+    eq(tripoDocsAsOf, tripoSource.docsAsOf)
+    eq(tripoBaseUrl, tripoSource.baseUrl)
+    eq(
+      tripoOperationIds,
+      tripoSource.operations.map((op) => op.id),
+    )
+    eq(
+      tripoCapabilityIds,
+      tripoSource.operations.flatMap((op) => (op.taskCapability ? [op.taskCapability] : [])),
+    )
+    eq(
+      tripoModelIds,
+      tripoSource.models.map((model) => model.id),
+    )
+    const manifest = Reflect.get(tripoProjection, 'TRIPO_MANIFEST')
+    eq(Reflect.get(tripoCore, 'MANIFEST'), manifest)
+    eq(
+      arr(Reflect.get(tripoCore, 'OPERATIONS'), 'OPERATIONS').map((op) => obj(op, 'op').id),
+      tripoOperationIds,
+    )
+    eq(
+      [...(Reflect.get(tripoCore, 'CAPABILITIES') as Map<string, unknown>).keys()],
+      tripoCapabilityIds,
+    )
+    eq([...(Reflect.get(tripoCore, 'MODELS') as Map<string, unknown>).keys()], tripoModelIds)
+    const view = (Reflect.get(tripoCatalog, 'buildCatalogView') as () => J)()
+    eq(view.sourcePath, tripoSourcePath)
+    eq(view.sourceSha256, tripoSourceSha)
+    eq(view.docsAsOf, tripoDocsAsOf)
+    eq(
+      arr(view.operations, 'catalog operations').map((op) => obj(op, 'op').id),
+      tripoOperationIds,
+    )
+    eq(
+      arr(view.capabilities, 'catalog capabilities').map((cap) => obj(cap, 'cap').id),
+      tripoCapabilityIds,
+    )
+    eq(
+      arr(view.models, 'catalog models').map((model) => obj(model, 'model').id),
+      tripoModelIds,
+    )
+
+    const asyncCapabilities = tripoSource.operations
+      .filter((op) => op.category === 'async-task' && op.taskCapability)
+      .map((op) => op.taskCapability as string)
+    const asyncOperations = tripoSource.operations
+      .filter((op) => op.category === 'async-task')
+      .map((op) => op.id)
+    const planTables = [
+      planOps,
+      opEnum,
+      legacyOps,
+      readOnlyOps,
+      hostLocalOps,
+      sessionFreeOps,
+      sessionReadOps,
+    ]
+    for (const id of [...asyncCapabilities, ...asyncOperations]) {
+      for (const table of planTables) eq(table.includes(id), false, id)
+      eq(modelingOps.includes(id), false, id)
+    }
+
+    const modelingTotal = fixture.source.counts.total
+    eq(modelingOps.length, modelingTotal, 'modeling action count')
+    eq(new Set(modelingOps).size, modelingTotal, 'modeling actions are distinct')
+    for (const op of modelingOps) {
+      for (const table of planTables) eq(table.includes(op), false, op)
+    }
+  })
 })
