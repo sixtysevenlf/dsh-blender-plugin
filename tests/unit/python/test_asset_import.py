@@ -606,3 +606,87 @@ def test_import_essentials_bundled_null_resolution_missing_and_ambiguous(monkeyp
     assert ambiguous["error"] == "invalid_params"
     assert ambiguous["error"] != "asset_not_local"
     assert _snapshot(fake) == before
+
+def _generic_load_error(path: Path):
+    return OSError("Error: Failed to read blend file '%s', not a blend file" % path)
+
+
+def _assert_import_version_failure(result, path, current_version="4.2"):
+    assert result["ok"] is False, result
+    assert result["error"] == "asset_version_unsupported", result
+    assert result["stage"] == "import", result
+    assert result["path"] == str(path)
+    assert result["sourceVersion"] == "5.2"
+    assert result["currentVersion"] == current_version
+    hint = result.get("hint")
+    assert isinstance(hint, str) and hint.strip()
+    lowered = hint.lower()
+    assert "not a blend" not in lowered
+    assert "failed to read blend file" not in lowered
+
+
+def test_import_real_generic_version_failure_and_invalid_classification(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    new_fail = _write_blend(tmp_path / "assets" / "from-5.2.blend", b"BLENDER17-01v0502")
+    old_fail = _write_blend(tmp_path / "assets" / "old-header-5.2.blend", b"BLENDER-v502")
+    same_fail = _write_blend(tmp_path / "assets" / "same-4.2.blend", b"BLENDER-v402")
+    boundary_fail = _write_blend(tmp_path / "assets" / "boundary-5.2.blend", b"BLENDER17-01v0502")
+    for path in (new_fail, old_fail, same_fail, boundary_fail):
+        _add_file(registry, path, {("OBJECT", "FutureAsset"): _spec(("OBJECT", "FutureAsset"))})
+        errors[str(path)] = _generic_load_error(path)
+    before = _snapshot(fake)
+
+    for path in (new_fail, old_fail):
+        result = importer.import_assets({"ref": _ref(path, name="FutureAsset")})
+        _assert_import_version_failure(result, path)
+        assert "imported" not in result
+        assert _snapshot(fake) == before
+
+    for path in (same_fail, boundary_fail):
+        if path is boundary_fail:
+            fake.app = SimpleNamespace(version_string="5.10.0 LTS", version=(5, 10, 0))
+        result = importer.import_assets({"ref": _ref(path, name="FutureAsset")})
+        assert result["ok"] is False, result
+        assert result["error"] == "asset_invalid_file", result
+        assert result["stage"] == "import"
+        assert not result.get("currentVersion")
+        assert not result.get("sourceVersion")
+        hint = result.get("hint")
+        assert isinstance(hint, str) and hint.strip()
+        lowered = hint.lower()
+        assert "not a blend" not in lowered
+        assert "failed to read blend file" not in lowered
+        assert _snapshot(fake) == before
+
+
+def test_import_higher_source_success_and_mixed_rollback(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    future = _write_blend(tmp_path / "assets" / "future.blend", b"BLENDER17-01v0502")
+    _add_file(registry, future, {("OBJECT", "FutureAsset"): _spec(("OBJECT", "FutureAsset"))})
+    success = importer.import_assets({"ref": _ref(future, name="FutureAsset")})
+    assert success["ok"] is True, success
+    assert success["imported"][0]["requestedName"] == "FutureAsset"
+    assert "FutureAsset" in [o.name for o in fake.data.objects]
+    listed = importer.scan.list_assets({"source": "dsh", "query": "FutureAsset", "limit": 200})
+    assert listed["ok"] is True
+    rows = [row for row in listed["items"] if row.get("ref", {}).get("name") == "FutureAsset"]
+    assert rows and rows[0]["readable"] is True
+    assert rows[0]["sourceVersion"] == "5.2"
+
+    good = _write_blend(tmp_path / "assets" / "good.blend", b"BLENDER-v402")
+    _add_file(registry, good, {("OBJECT", "Good"): _spec(("OBJECT", "Good"))})
+    failing = _write_blend(tmp_path / "assets" / "mixed-5.2.blend", b"BLENDER17-01v0502")
+    _add_file(registry, failing, {("OBJECT", "FutureAsset"): _spec(("OBJECT", "FutureAsset"))})
+    errors[str(failing)] = _generic_load_error(failing)
+    before = _snapshot(fake)
+    mixed = importer.import_assets(
+        {"refs": [_ref(good, name="Good"), _ref(failing, name="FutureAsset")]}
+    )
+    _assert_import_version_failure(mixed, failing)
+    assert "imported" not in mixed
+    assert _snapshot(fake) == before
+    assert fake.data.objects.get("Good") is None
