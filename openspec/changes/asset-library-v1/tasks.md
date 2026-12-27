@@ -77,7 +77,7 @@
   - Out: 不测 current_file 之外实时 GUI 行为，不在 Red 写实现；不改 API 其他 op。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_scan.py -q` 按预期失败。测试覆盖 dsh/user/essentials/all 来源与 `all` 不含 current_file；essentials 从 `system_resource("DATAFILES", path="assets")` 捆绑根发现并返回真实绝对路径；user 只接受已注册库名或根内绝对路径；跳过 `.tmp-*`、非 `.blend`、symlink、当前打开文件；损坏/零字节行 `readable:false` 与原因不拖垮整次；tags 为 AND、query/library/id_type 筛选；排序按 source/library/id_type/name 后分页；limit 默认50、1..200 越界/非整数与 offset 负值/非整数返回 `invalid_params`；refresh 仅接受布尔；列表 `thumbnail` 为字符串三态；查询不创建不存在的 DSH 库；`get` 的缩略图对象与临时 PNG 形状另见 2.7。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.6 【Green】实现文件库扫描与 asset_list
+- [x] 2.6 【Green】实现文件库扫描与 asset_list
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `blender/python/dsh_blender_runtime/workflow/asset/ref.py`（仅必要时加资源根/包含 helper）, `config/py-versions.json`。
   - Out: 不实现 current_file/get/import/selftest；不访问网络；不改 host/UI。
   - Verify: 实现 D4/D6 的 dsh/user/essentials/all 列表：`useUserConfig` 选择由调用方传参；resources 根从 Blender system_resource 推出；行内 `thumbnail` 三态；默认/边界参数校验；不 mkdir DSH 根；不污染真实库。task 2.5 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
