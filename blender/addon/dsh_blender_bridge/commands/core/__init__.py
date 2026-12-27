@@ -1,7 +1,10 @@
 """ Core inspection, code-execution and liveness commands (handler(ctx, **params)). """
 
 import bpy
+import importlib
+import importlib.util
 import json
+import sys
 import traceback
 import io
 from contextlib import redirect_stdout
@@ -126,18 +129,22 @@ def _asset_target_provider():
 
 def _ensure_asset_target_provider():
     """Idempotently register the GUI save-target provider when runtime is installed."""
-    try:
-        from dsh_blender_runtime.workflow.asset import save as asset_save
-    except Exception:
-        return None
-    try:
-        getter = getattr(asset_save, "get_registered_provider", None)
-        existing = getter() if callable(getter) else None
-        if existing is not _asset_target_provider:
-            asset_save.register_target_provider(_asset_target_provider)
-        return asset_save
-    except Exception:
-        return None
+    if "dsh_blender_runtime" in sys.modules:
+        if sys.modules["dsh_blender_runtime"] is None:
+            return None
+    else:
+        try:
+            spec = importlib.util.find_spec("dsh_blender_runtime")
+        except (ImportError, ValueError):
+            spec = None
+        if spec is None:
+            return None
+    asset_save = importlib.import_module("dsh_blender_runtime.workflow.asset.save")
+    getter = getattr(asset_save, "get_registered_provider", None)
+    existing = getter() if callable(getter) else None
+    if existing is not _asset_target_provider:
+        asset_save.register_target_provider(_asset_target_provider)
+    return asset_save
 
 
 def execute_code(ctx, code):
