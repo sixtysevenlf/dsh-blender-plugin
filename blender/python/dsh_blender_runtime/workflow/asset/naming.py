@@ -5,6 +5,7 @@ import re
 from typing import Callable, Iterable
 
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _RESERVED_NAMES = frozenset(
     {
         "CON",
@@ -90,6 +91,11 @@ def parse_blend_header(header: bytes) -> str:
     if not isinstance(header, (bytes, bytearray, memoryview)):
         raise AssetNamingError("asset_invalid_file", "blend header must be bytes")
     raw = bytes(header)
+    if raw.startswith(_ZSTD_MAGIC):
+        raise AssetNamingError(
+            "asset_version_unknown",
+            "Zstandard-compressed .blend container; version must be resolved by Blender load",
+        )
     if len(raw) == 12:
         if not raw.startswith(b"BLENDER-v"):
             raise AssetNamingError("asset_invalid_file", "blend header does not start with BLENDER-v")
@@ -121,6 +127,11 @@ def blend_source_version(path: str) -> str:
             header = fh.read(17)
     except (OSError, TypeError):
         raise AssetNamingError("asset_invalid_file", "cannot read .blend header: %s" % (path,)) from None
+    if header.startswith(_ZSTD_MAGIC):
+        raise AssetNamingError(
+            "asset_version_unknown",
+            "Zstandard-compressed .blend container; version must be resolved by Blender load",
+        )
     if header.startswith(b"BLENDER-v"):
         return parse_blend_header(header[:12])
     return parse_blend_header(header)
