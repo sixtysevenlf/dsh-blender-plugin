@@ -10,6 +10,7 @@ from pathlib import Path
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 INVENTORY = FIXTURES / "modeling" / "legacy-operator-inventory.json"
 GOLDEN = FIXTURES / "modeling" / "legacy-geometry-golden.json"
+CONTRACT_GENERATION = FIXTURES / "modeling" / "contract-generation.json"
 
 # Baseline families and public prefixes. Module names alone are not plan op names.
 PLAN = {
@@ -52,6 +53,22 @@ def inventory():
     return json.loads(INVENTORY.read_text(encoding="utf-8"))
 
 
+def catalog_additions():
+    assert CONTRACT_GENERATION.is_file(), "missing contract-generation.json"
+    baseline = json.loads(CONTRACT_GENERATION.read_text(encoding="utf-8"))["baseline"]
+    assert baseline["sourceCommit"] == "06ae144f9a1ae27522d90ff32699f1ede1f8fb99"
+    additions = baseline["catalogAdditions"]
+    assert isinstance(additions, list) and additions
+    pairs = []
+    for entry in additions:
+        assert set(entry) == {"family", "op"}, entry
+        family, op = entry["family"], entry["op"]
+        assert isinstance(family, str) and family.strip(), entry
+        assert isinstance(op, str) and op.strip(), entry
+        pairs.append((family, op))
+    return pairs
+
+
 def test_catalog_is_partitioned_by_family_and_name():
     data = inventory()
     lock = json.loads((FIXTURES / "capability.lock.json").read_text(encoding="utf-8"))
@@ -63,14 +80,34 @@ def test_catalog_is_partitioned_by_family_and_name():
         excluded.extend((group["family"], name) for name in group["ops"])
     # The bare name 'help' occurs in both contract and montage.
     slots = included + excluded
-    assert len(slots) == len(set(slots)) == lock["ops_count"]
-    assert Counter(family for family, _ in slots) == expected
+    # Keep the 2f08157 snapshot fixed at 239 slots: 160 included and 79 excluded.
+    assert len(included) == 160
+    assert len(excluded) == 79
+    assert len(slots) == len(set(slots)) == 239
     assert {family for family, _ in included} == set(PLAN)
-    assert {family for family, _ in excluded} == expected.keys() - PLAN.keys()
+    excluded_families = expected.keys() - PLAN.keys()
+    assert {family for family, _ in excluded} == excluded_families
     assert ("vision", "vision_detect") in excluded
     assert all(name.startswith("vision_") for family, name in excluded if family == "vision")
     assert {op for _, op in included} & {op for _, op in excluded} == {"help"}
-    assert {op for _, op in slots}.isdisjoint(ROUTES)
+
+    # The dev 06ae144 delta stays external to PLAN and disjoint from the historical snapshot.
+    additions = catalog_additions()
+    assert len(additions) == len(set(additions)), "duplicate catalog additions"
+    assert set(additions).isdisjoint(slots), "catalog additions overlap historical slots"
+    for family, op in additions:
+        assert family in expected and family in excluded_families and family not in PLAN, (family, op)
+    added_by_family = Counter(family for family, _ in additions)
+    historical_expected = expected.copy()
+    for family, count in added_by_family.items():
+        historical_expected[family] -= count
+    assert all(count >= 0 for count in historical_expected.values()), additions
+    assert Counter(family for family, _ in slots) == historical_expected
+
+    combined = slots + additions
+    assert len(combined) == len(set(combined)) == lock["ops_count"]
+    assert Counter(family for family, _ in combined) == expected
+    assert {op for _, op in combined}.isdisjoint(ROUTES)
 
 
 def test_inventory_metadata_and_policy_are_explicit(booted_runtime):
