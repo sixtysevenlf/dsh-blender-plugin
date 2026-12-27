@@ -190,6 +190,61 @@ describe('architecture guide', () => {
   it('has no broken relative links', () => {
     expect(brokenRelativeLinks(ARCH)).toEqual([])
   })
+
+  it('documents the asset family, root delivery and selection contract', () => {
+    const contract = readText('docs/宿主集成-接口契约-v2.3增补.md')
+    const config = readText('docs/配置参考.md')
+    const guide = readText('docs/操作教程.md')
+    const matrix = readText('tests/BEHAVIOR_MATRIX.md')
+    const ai = readText('docs/AI-安装提示词.md')
+    const zhSecurity = readText('docs/zh/SECURITY.md')
+    for (const needle of [
+      'asset_save',
+      'asset_list',
+      'asset_get',
+      'asset_import',
+      'asset_selftest',
+      'asset_help',
+      'AssetRef',
+      'asset_not_local',
+      'temp_cleanup_failed',
+      'kind=asset',
+      'assets.root',
+      'assetLibraryDir',
+      'DSH_ASSET_ROOT',
+      '39',
+    ]) {
+      expect(readText(ARCH), 'architecture asset docs: ' + needle).toContain(needle)
+    }
+    for (const needle of [
+      '37 family / 246 op',
+      'assets.root',
+      'assetLibraryDir',
+      'SaveTarget',
+      'current_file',
+      'temp_cleanup_failed',
+      'asset_not_local',
+    ]) {
+      expect(config, 'config asset docs: ' + needle).toContain(needle)
+    }
+    for (const needle of ['asset_save', 'asset_selftest', 'DSH Assets', 'dry_run']) {
+      expect(guide, 'guide asset docs: ' + needle).toContain(needle)
+    }
+    for (const needle of [
+      'OP-asset-save',
+      'OP-asset-help',
+      'kind=asset',
+      'temp_cleanup_failed',
+      'assets.root',
+    ]) {
+      expect(matrix, 'matrix asset docs: ' + needle).toContain(needle)
+    }
+    expect(ai).toContain('37 family / 246 op')
+    expect(ai.toLowerCase()).not.toContain('addon v2.1.1')
+    expect(zhSecurity).toContain('DSH Blender Bridge` v2.2.0 / protocol 13')
+    expect(contract).toContain('## §S8')
+    expect(contract).toContain('invalid_asset_selection')
+  })
 })
 
 describe('pull request templates', () => {

@@ -37,6 +37,7 @@ DSH × Blender 把 DeepSeek Harness 接到 Blender，让 AI 能在真实 Blender
 - **视觉验收与交付门。** 同机位对比渲染与参考图，输出带裁剪和量测的缺陷报告，跑缺陷注入评估；门不是 pass 就拦住交付。
 - **自动化与长任务。** `blender_run` 提交渲染或无头作业后立即返回 job id；参数搜索与批量校验在 GUI 会话里通过 `blender_op` 执行。两者都不会全程占用 GUI。
 - **原生选中。** 在 Blender 里选中物体或集合，一键送进当前 DSH 草稿。
+- **资产库与 Asset Browser。** 六个 `asset_*` op（`asset_save` / `asset_list` / `asset_get` / `asset_import` / `asset_selftest` / `asset_help`）统一使用 `AssetRef` `{source, library, id_type, name}`，覆盖 `dsh` / `user` / `essentials` / `current_file` 四类本地来源与 39 种 ID 类型。保存只新建不覆盖、原子落位、保护当前文件、跨平台清理 Windows 文件名、缩略图 best-effort；临时清理失败仍成功并返回 `temp_cleanup_failed` warning 对象。Essentials 是本地可导入来源，`asset_not_local` 只用于 addon 发送边界。Asset Browser 工具侧栏新增只读 `DSH Assets` 面板，把 1–20 个本地资产发送进当前 DSH 草稿（`selection.kind=asset`）。详见 [配置参考](../配置参考.md) §14。
 - **dsh-TUI 里也能用。** 在 dsh-TUI 里，Blender 选中会以上下文 chip 的形式挂到下一条消息上；页脚显示 Blender 通道状态（连接 / AI 暂停 / 渲染 / 作业）；`@` 可以提及场景里的对象、材质和集合；`/blender status|doctor|jobs|presence` 不经过模型直接查状态或列出哪些 agent 观察过 Blender。这些都要 dsh-TUI 提供对应接缝，没有就自动不启用。
 
 ## 快速开始
@@ -162,6 +163,7 @@ addon 仍然是唯一支持的 Blender 侧 agent 桥。其他 Blender 侧 agent 
 - **Gateway 端口**：默认 **29877**。DSH Web 配置页（设置 → Blender 与已安装插件行配置）修改当前 profile 的端口，确认停止活跃会话（已停止会话**不会自动恢复**），无需重载插件即可热重启 Gateway。切换期间请求快速返回 `switch_in_progress`（HTTP 409）；失败返回 `switch_failed` 并尽可能恢复旧 Gateway/配置。宿主崩溃时 Gateway 子进程随之退出，不留 guard 或孤儿。
 - **Blender add-on 发现**：addon 从 `DSH_BLENDER_SHARED_HOME`（或偏好 `shared_home`）只读共享端点记录（`host-<sha256(hostId)[:16]>.json`），在 N 面板列出多个 host，保存 `bound_host_id`/`bound_port` 或手工 `gateway_port`。`auto_follow` 默认关闭：绑定 host 端口变化需确认/拒绝，开启后自动跟随；显式 env/手工端口锁定优先。
 - **迁移与视觉**：profile 模式首次启动一次性把旧用户/旧共享配置迁移到 profile home，并写 `.dsh-blender-config-migration.json`；端口/监听键不迁移，旧文件不被改写。共享视觉资产位于 `<shared root>/vision/` 并被各 profile 复用；旧 `vision_detect` / `models.yml` 路径仍为 YOLOv5 only（`YOLOv5 only`，每个 profile 默认 `yolov5n`），通用 `vision_infer` 通过 `model.json` manifest 支持 classification、embedding、object_detection、semantic_segmentation、face_detection 等已验收任务（见 [vision-models.md](../vision-models.md)）。DNN 有三条并行路径——默认 OpenCV CPU、可选托管 ONNX Runtime（CPU/CUDA/DirectML，仅人工确认后安装）、自备 `vision.venv` / 高级 `executionProfile`——绝不自动下载模型或自动安装运行时。详见 [配置参考](../配置参考.md) §2.2、§6、[vision-custom-backend.md](../vision-custom-backend.md)、[vision-runtimes.md](../vision-runtimes.md) 与 [MIGRATIONS.md](../../MIGRATIONS.md)。
+- **资产库**：DSH 托管库根是 `<profile home>/assets`，由当前 profile 私有 home 派生，经握手 `settings.assets.root` 下发给 addon（headless 读 `DSH_ASSET_ROOT`）；**没有 host `assetLibraryDir` 配置键**。用户选的外部可写 Blender 库保存时资产归属该库；Python saver 只写显式 `SaveTarget`，由 `register_target_provider` seam 注入。`asset_list` / `asset_get` / `asset_help` 对文件库 session-free，但 `current_file` 参数即使 `dry_run` 也要求只读 GUI 会话；`asset_save` / `asset_import` / `asset_selftest` 需写门。`asset_get` 最多附 1 张临时 PNG 并总是 best-effort 清理；列表不返回像素。详见 [配置参考](../配置参考.md) §14 与 [操作教程](../操作教程.md) §13。
 
 ## 工具
 
