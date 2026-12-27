@@ -84,6 +84,10 @@ def test_register_unregister_round_trip_leaves_no_residue():
         assert "dshbb.set_gateway_port" in ids
         assert "dshbb.confirm_gateway_port_follow" in ids
         assert "dshbb.reject_gateway_port_follow" in ids
+        assert "dshbb.send_asset_to_dsh" in ids
+        assert "DSHBB_PT_AssetBrowser" in {
+            cls.__name__ for cls in bpy.utils.registered
+        }
         assert bpy.app.timers._registered
 
         registration.unregister()
