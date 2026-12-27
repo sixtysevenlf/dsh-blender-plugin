@@ -80,6 +80,40 @@ describe('selection draft insertion stays silent on success', () => {
     expect(notices).toEqual([])
   })
 
+  it('inserts shared asset draft text with source label and import hints', async () => {
+    const notices: any[] = []
+    const inserted: string[] = []
+    const out = await selftest.applySelectionToDraft(
+      {
+        sessionId: 'session-1',
+        inputActions: {
+          captureInsertion: () => ({ token: 1 }),
+          insertText: (text: string) => {
+            inserted.push(text)
+            return true
+          },
+        },
+        fallbackInput: { notify: (...args: any[]) => notices.push(args) },
+      },
+      {
+        selection: {
+          kind: 'asset',
+          count: 1,
+          names: ['Chair'],
+          assets: [
+            { source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' },
+          ],
+        },
+      },
+    )
+    expect(out).toMatchObject({ ok: true, how: 'actions' })
+    expect(inserted[0]).toContain('Chair')
+    expect(inserted[0]).toContain('DSH')
+    expect(inserted[0]).toContain('asset_import')
+    expect(inserted[0]).toContain('asset_get')
+    expect(notices).toEqual([])
+  })
+
   it('reports failure as a reason and leaves the notice to the caller', async () => {
     const notices: any[] = []
     const out = await selftest.applySelectionToDraft(

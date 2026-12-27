@@ -152,7 +152,7 @@
   - Out: 不改变 objects/collection 消毒/接收、count/names/truncated 语义；不新增 route；不保存 sourceVersion/thumbnail/原始像素；不改 Web/TUI 文案（3.10）。
   - Verify: 按 D9 增加 `SanitizedSelection.kind: "objects"|"collection"|"asset"` 与 assets 字段，合法 asset 整条清洗并派生 count/names，非法返回 `{ok:false,error:"invalid_asset_selection"}` 供 HTTP 映射 400；旧类型行为保持。task 3.7 vitest 全部通过。
 
-- [ ] 3.9 【Red】为共享 asset 草稿文本与 TUI chip title 写失败测试
+- [x] 3.9 【Red】为共享 asset 草稿文本与 TUI chip title 写失败测试
   - Scope: 仅测试：`tests/unit/js/asset-selection-text.test.ts`（新），必要时追加回归到 `tests/integration/js/tui-selection.test.ts`, `tests/integration/js/client-selection-notice.test.ts`。
   - Out: 不改 `src/surfaces/core/selection.ts`, `src/tui/selection.ts`, `src/surfaces/web/data/selection.ts`；不改 wire 结构；不触碰 SelectionEvent future。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/asset-selection-text.test.ts tests/integration/js/tui-selection.test.ts tests/integration/js/client-selection-notice.test.ts` 按预期失败。测试覆盖 `selectionMessageText` 对 kind=asset 生成含来源标签、名称、数量与导入提示的文本；四个 source 可区分；两件以上显示数量；Web 与 TUI 文本一致且来自同一共享函数（不可各写一份不同文案）；TUI `selectionChipTitle` 对 asset 单件带名称/来源、多件带数量；旧 objects/collection/sub 文本保持不变。
