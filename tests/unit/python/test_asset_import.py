@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import importlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,12 +26,22 @@ class FakeTags(list):
 
 
 class FakeID:
-    def __init__(self, id_type, name, *, asset=True):
+    def __init__(self, id_type, name, *, asset=True, library=None):
         self.id_type = id_type
         self.name = name
+        self.library = library
         self.asset_data = (
             SimpleNamespace(description="", tags=FakeTags()) if asset else None
         )
+
+
+class FakeLibrary:
+    def __init__(self, path):
+        self.filepath = str(path)
+        self.name = Path(path).stem
+
+    def __repr__(self):
+        return "FakeLibrary(%r)" % (self.filepath,)
 
 
 class FakeCollection:
@@ -93,10 +105,11 @@ class FakeDataFrom:
 
 
 class FakeDataTo:
-    def __init__(self, fake, registry, path):
+    def __init__(self, fake, registry, path, link=False):
         object.__setattr__(self, "_fake", fake)
         object.__setattr__(self, "_registry", registry)
         object.__setattr__(self, "_path", str(Path(path)))
+        object.__setattr__(self, "_link", bool(link))
         object.__setattr__(self, "_asked", {})
 
     def __setattr__(self, name, value):
@@ -108,6 +121,10 @@ class FakeDataTo:
 
     def materialize(self):
         specs = self._registry.get(self._path, {})
+        library = None
+        if self._link and self._asked:
+            library = FakeLibrary(self._path)
+            self._fake.data.libraries.items.append(library)
         for attr, names in self._asked.items():
             id_type = _ATTR_ID_TYPES.get(attr, attr)
             targets = []
@@ -119,7 +136,9 @@ class FakeDataTo:
                 for order, (created_type, created_name) in enumerate(spec.created):
                     collection_attr = ref_mod.ID_TYPE_COLLECTIONS[created_type]
                     collection = getattr(self._fake.data, collection_attr)
-                    item = collection.add(FakeID(created_type, created_name))
+                    item = collection.add(
+                        FakeID(created_type, created_name, library=library)
+                    )
                     if order == 0:
                         target = item
                 if target is not None:
@@ -128,18 +147,19 @@ class FakeDataTo:
 
 
 class FakeImportContext:
-    def __init__(self, fake, registry, errors, path):
+    def __init__(self, fake, registry, errors, path, link=False):
         self.fake = fake
         self.registry = registry
         self.errors = errors
         self.path = str(Path(path))
+        self.link = bool(link)
 
     def __enter__(self):
         error = self.errors.get(self.path)
         if isinstance(error, Exception):
             raise error
         self.data_from = FakeDataFrom(self.registry, self.path)
-        self.data_to = FakeDataTo(self.fake, self.registry, self.path)
+        self.data_to = FakeDataTo(self.fake, self.registry, self.path, link=self.link)
         return self.data_from, self.data_to
 
     def __exit__(self, exc_type, exc, tb):
@@ -159,21 +179,28 @@ class FakeLibraries:
         self.errors = errors
         self.loads = []
         self.removed = []
+        self.items = []
 
     def load(self, path, link=False, assets_only=True):
         self.loads.append(
             {"path": str(Path(path)), "link": bool(link), "assets_only": assets_only}
         )
-        return FakeImportContext(self.fake, self.registry, self.errors, path)
+        return FakeImportContext(
+            self.fake, self.registry, self.errors, path, link=link
+        )
 
     def remove(self, library):
         self.removed.append(library)
+        for index, existing in enumerate(self.items):
+            if existing is library:
+                del self.items[index]
+                return
 
     def __iter__(self):
-        return iter(())
+        return iter(list(self.items))
 
     def values(self):
-        return []
+        return list(self.items)
 
 
 class FakeBpy:
@@ -691,3 +718,252 @@ def test_import_higher_source_success_and_mixed_rollback(monkeypatch, tmp_path):
     assert "imported" not in mixed
     assert _snapshot(fake) == before
     assert fake.data.objects.get("Good") is None
+
+def _library_paths(fake):
+    return sorted(lib.filepath for lib in fake.data.libraries.values())
+
+
+def _link_dir(link: Path, target: Path):
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return
+    except OSError:
+        pass
+    if os.name == "nt":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True
+        )
+        assert result.returncode == 0
+        return
+    raise AssertionError("could not create directory link")
+
+
+def test_import_path_boundary_fail_closed_and_realpath_escape(monkeypatch, tmp_path):
+    registry = {}
+    fake = _setup(monkeypatch, tmp_path, registry)
+    outside = _write_blend(tmp_path / "outside.blend")
+    _add_file(registry, outside, {("OBJECT", "Outside"): _spec(("OBJECT", "Outside"))})
+    before = _snapshot(fake)
+
+    res_user = importer.import_assets(
+        {"ref": _ref(outside, name="Outside", source="user")}
+    )
+    assert res_user["ok"] is False, res_user
+    assert res_user["error"] == "asset_path_invalid", res_user
+    assert res_user["stage"] == "import", res_user
+    assert fake.data.libraries.loads == []
+    assert _snapshot(fake) == before and _library_paths(fake) == []
+
+    monkeypatch.setattr(facts, "current", lambda: SimpleNamespace(assets_root=""))
+    res_dsh = importer.import_assets({"ref": _ref(outside, name="Outside")})
+    assert res_dsh["ok"] is False, res_dsh
+    assert res_dsh["error"] == "asset_path_invalid", res_dsh
+    assert res_dsh["stage"] == "import", res_dsh
+    assert fake.data.libraries.loads == []
+    assert _snapshot(fake) == before and _library_paths(fake) == []
+    monkeypatch.setattr(
+        facts, "current", lambda: SimpleNamespace(assets_root=str(tmp_path / "assets"))
+    )
+
+    fake.essentials_root = ""
+    res_ess = importer.import_assets(
+        {"ref": _ref(outside, name="Outside", source="essentials")}
+    )
+    assert res_ess["ok"] is False, res_ess
+    assert res_ess["error"] == "asset_path_invalid", res_ess
+    assert res_ess["stage"] == "import", res_ess
+    assert fake.data.libraries.loads == []
+    assert _snapshot(fake) == before and _library_paths(fake) == []
+
+    lib = tmp_path / "userlib"
+    lib.mkdir()
+    fake.context.preferences.filepaths.asset_libraries = [
+        SimpleNamespace(name="User", path=str(lib))
+    ]
+    res_out = importer.import_assets(
+        {"ref": _ref(outside, name="Outside", source="user")}
+    )
+    assert res_out["ok"] is False, res_out
+    assert res_out["error"] == "asset_path_invalid", res_out
+    assert res_out["stage"] == "import", res_out
+    assert fake.data.libraries.loads == []
+
+    dotdot = os.path.join(str(lib), "..", outside.name)
+    res_dotdot = importer.import_assets(
+        {"ref": _ref(Path(dotdot), name="Outside", source="user")}
+    )
+    assert res_dotdot["ok"] is False, res_dotdot
+    assert res_dotdot["error"] == "asset_path_invalid", res_dotdot
+    assert res_dotdot["stage"] == "import", res_dotdot
+    assert fake.data.libraries.loads == []
+
+    outside_dir = tmp_path / "outside-dir"
+    outside_dir.mkdir()
+    escape_file = _write_blend(outside_dir / "escape.blend")
+    _add_file(
+        registry,
+        escape_file,
+        {("OBJECT", "Outside"): _spec(("OBJECT", "Outside"))},
+    )
+    escape_link = lib / "escape"
+    _link_dir(escape_link, outside_dir)
+    res_link = importer.import_assets(
+        {
+            "ref": {
+                "source": "user",
+                "library": str(escape_link / escape_file.name),
+                "id_type": "OBJECT",
+                "name": "Outside",
+            }
+        }
+    )
+    assert res_link["ok"] is False, res_link
+    assert res_link["error"] == "asset_path_invalid", res_link
+    assert res_link["stage"] == "import", res_link
+    assert fake.data.libraries.loads == []
+    assert _snapshot(fake) == before and _library_paths(fake) == []
+
+    inside = _write_blend(lib / "inside.blend")
+    _add_file(registry, inside, {("OBJECT", "Inside"): _spec(("OBJECT", "Inside"))})
+    res_inside = importer.import_assets(
+        {"ref": _ref(inside, name="Inside", source="user")}
+    )
+    assert res_inside["ok"] is True, res_inside
+    assert "Inside" in res_inside["imported"][0]["actualNames"]
+    assert [call["path"] for call in fake.data.libraries.loads] == [str(inside)]
+
+
+def test_import_mixed_refs_invalid_path_rolls_back_prior_import(monkeypatch, tmp_path):
+    registry = {}
+    fake = _setup(monkeypatch, tmp_path, registry)
+    good = _write_blend(tmp_path / "assets" / "good.blend")
+    _add_file(registry, good, {("OBJECT", "Good"): _spec(("OBJECT", "Good"))})
+    outside = _write_blend(tmp_path / "outside.blend")
+    _add_file(registry, outside, {("OBJECT", "Outside"): _spec(("OBJECT", "Outside"))})
+    before = _snapshot(fake)
+    mixed = importer.import_assets(
+        {
+            "refs": [
+                _ref(good, name="Good"),
+                _ref(outside, name="Outside", source="user"),
+            ]
+        }
+    )
+    assert mixed["ok"] is False, mixed
+    assert mixed["error"] == "asset_path_invalid", mixed
+    assert mixed["stage"] == "import", mixed
+    assert "imported" not in mixed
+    assert _snapshot(fake) == before
+    assert _library_paths(fake) == []
+    assert [call["path"] for call in fake.data.libraries.loads] == [str(good)]
+
+
+def test_import_linked_library_rollback_and_success_preservation(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    sentinel = FakeLibrary(str(tmp_path / "preexisting.blend"))
+    fake.data.libraries.items.append(sentinel)
+
+    ok_path = _write_blend(tmp_path / "assets" / "linked-ok.blend")
+    _add_file(
+        registry,
+        ok_path,
+        {
+            ("OBJECT", "LinkedOk"): _spec(
+                ("OBJECT", "LinkedOk"), ("MESH", "LinkedOkMesh")
+            )
+        },
+    )
+    success = importer.import_assets(
+        {"ref": _ref(ok_path, name="LinkedOk"), "link": True}
+    )
+    assert success["ok"] is True, success
+    assert success["imported"][0]["linked"] is True
+    assert _library_paths(fake) == sorted(
+        [str(tmp_path / "preexisting.blend"), str(ok_path)]
+    )
+    linked_obj = fake.data.objects.get("LinkedOk")
+    assert linked_obj is not None and linked_obj.library is not None
+    assert linked_obj.library.filepath == str(ok_path)
+    success_lib = linked_obj.library
+    assert success_lib in fake.data.libraries.values()
+    assert sentinel in fake.data.libraries.values()
+
+    fail_path = _write_blend(tmp_path / "assets" / "linked-fail.blend")
+    _add_file(
+        registry,
+        fail_path,
+        {
+            ("OBJECT", "LinkedFail"): _spec(
+                ("OBJECT", "LinkedFail"), ("MESH", "LinkedFailMesh")
+            )
+        },
+    )
+    errors[str(fail_path)] = "explode_after"
+    libs_before = _library_paths(fake)
+    objs_before = _snapshot(fake)
+    failed = importer.import_assets(
+        {"ref": _ref(fail_path, name="LinkedFail"), "link": True}
+    )
+    assert failed["ok"] is False, failed
+    assert failed["error"] == "asset_import_failed", failed
+    assert failed["stage"] == "import", failed
+    assert "LinkedFail" not in [o.name for o in fake.data.objects]
+    assert _snapshot(fake) == objs_before
+    assert _library_paths(fake) == libs_before
+    assert [lib.filepath for lib in fake.data.libraries.removed] == [str(fail_path)]
+    assert success_lib in fake.data.libraries.values()
+    assert sentinel in fake.data.libraries.values()
+
+    mixed_ok = _write_blend(tmp_path / "assets" / "mixed-linked-ok.blend")
+    _add_file(
+        registry,
+        mixed_ok,
+        {("OBJECT", "MixedLinked"): _spec(("OBJECT", "MixedLinked"))},
+    )
+    mixed_fail = _write_blend(tmp_path / "assets" / "mixed-linked-fail.blend")
+    _add_file(
+        registry,
+        mixed_fail,
+        {("OBJECT", "MixedFail"): _spec(("OBJECT", "MixedFail"))},
+    )
+    errors[str(mixed_fail)] = "explode_after"
+    libs_before = _library_paths(fake)
+    objs_before = _snapshot(fake)
+    mixed = importer.import_assets(
+        {
+            "refs": [
+                _ref(mixed_ok, name="MixedLinked"),
+                _ref(mixed_fail, name="MixedFail"),
+            ],
+            "link": True,
+        }
+    )
+    assert mixed["ok"] is False, mixed
+    assert mixed["error"] == "asset_import_failed", mixed
+    assert mixed["stage"] == "import", mixed
+    assert "MixedLinked" not in [o.name for o in fake.data.objects]
+    assert "MixedFail" not in [o.name for o in fake.data.objects]
+    assert _snapshot(fake) == objs_before
+    assert _library_paths(fake) == libs_before
+    assert success_lib in fake.data.libraries.values()
+    assert sentinel in fake.data.libraries.values()
+
+    append_fail = _write_blend(tmp_path / "assets" / "append-fail.blend")
+    _add_file(
+        registry,
+        append_fail,
+        {("OBJECT", "AppendFail"): _spec(("OBJECT", "AppendFail"))},
+    )
+    errors[str(append_fail)] = "explode_after"
+    libs_before = _library_paths(fake)
+    failed_append = importer.import_assets(
+        {"ref": _ref(append_fail, name="AppendFail"), "link": False}
+    )
+    assert failed_append["ok"] is False, failed_append
+    assert failed_append["error"] == "asset_import_failed", failed_append
+    assert "AppendFail" not in [o.name for o in fake.data.objects]
+    assert _library_paths(fake) == libs_before
+    assert sentinel in fake.data.libraries.values()
+
