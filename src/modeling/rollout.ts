@@ -70,12 +70,12 @@ const definitions = [
 ] as const
 
 type Slice = (typeof definitions)[number][0]
-const guidance = new Set<Slice>(['2.1', '2.2', '2.3', '2.8', '2.9'])
+const alpha2OptIns = new Set<Slice>(['2.1', '2.2', '2.3', '2.8', '2.9', '4.1', '4.2', '3.6', '3.7'])
 
 // Preserve the v1 target as the off-state baseline. Trial compatibility is scoped per slice.
 function supportedVersions(id: Slice) {
   const forTarget = (target: Target): readonly string[] =>
-    Object.freeze(guidance.has(id) ? [targets[target], '0.4.0-alpha.2'] : [targets[target]])
+    Object.freeze(alpha2OptIns.has(id) ? [targets[target], '0.4.0-alpha.2'] : [targets[target]])
   return Object.freeze({ web: forTarget('web'), desktop: forTarget('desktop') })
 }
 export const modelingMatrix = Object.freeze({
@@ -175,3 +175,36 @@ export function modelingSelectors(
 }
 
 export type ModelingSelectors = ReturnType<typeof modelingSelectors>
+
+const operatorRequirements = Object.freeze({
+  operators: Object.freeze(['4.1', '4.2'] as const),
+  taskActions: Object.freeze(['4.1', '4.2', '3.6'] as const),
+  taskInvocation: Object.freeze(['4.1', '4.2', '3.6', '3.7'] as const),
+})
+
+type OperatorSelector = <A, B>(legacy: () => A, candidate: () => B) => A | B
+
+/** Cumulative operator opt-ins. Each call decides against one environment value. */
+export function operatorSelectors(
+  profile: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const select =
+    (ids: readonly Slice[]): OperatorSelector =>
+    <A, B>(legacy: () => A, candidate: () => B): A | B => {
+      if (profile !== 'web' && profile !== 'desktop') return legacy()
+      const raw = env.DSH_BLENDER_MODELING_ROLLOUT
+      const enabled = ids.every((id) => {
+        const decision = decide(profile, id, raw)
+        return decision.ok && decision.enabled
+      })
+      return enabled ? candidate() : legacy()
+    }
+  return Object.freeze({
+    operators: select(operatorRequirements.operators),
+    taskActions: select(operatorRequirements.taskActions),
+    taskInvocation: select(operatorRequirements.taskInvocation),
+  })
+}
+
+export type OperatorSelectors = ReturnType<typeof operatorSelectors>
