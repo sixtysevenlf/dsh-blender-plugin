@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import type { RuntimeEnv } from '../app-context.js'
 import type { EnvSettings } from '../paths/create.js'
 import { resolvePkgRoot, resolvePyRoot } from '../config/defaults.js'
+import { homePath } from '../home.js'
 import {
   captureDefaults,
   diagnosticsDefaults,
@@ -46,6 +47,8 @@ export interface RuntimeSettings {
 
 export interface SettingsPayload {
   runtime: RuntimeSettings
+  /** 资产库根（profile 私有 home 下的 assets）；由 host 映射为 Blender 侧路径。 */
+  assets: { root: string }
   /** 路径事实：add-on 应用后写进会话记录，Blender 侧 `K.paths` 读它。 */
   env?: EnvSettings
   /** 探针节奏与回执分段耗时（连接线程应用）。 */
@@ -228,6 +231,7 @@ export function buildSettings(runtime: RuntimeEnv): SettingsBuild {
       versions: built.versions,
       manifest_ms: built.manifest_ms,
     },
+    assets: { root: runtime.paths.toBlenderPath(homePath('assets')) },
     env: runtime.paths.ENV_SETTINGS,
     engine: { default: engineDefault(runtime.config) },
     capture: compactCapture(captureDefaults(runtime.config)),
