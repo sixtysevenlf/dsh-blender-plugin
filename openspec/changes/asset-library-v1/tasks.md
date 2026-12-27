@@ -47,7 +47,7 @@
   - Out: 不改 `contracts/source/protocol.json`、生成 schema、buildSettings 或 addon 消费（分属 1.10/3.4）。
   - Verify: 新增断言 settings schema 含顶层 `assets` 对象、`required:["root"]`、`root` 为非空字符串、`additionalProperties:false`；有效 `{assets:{root:"..."}}` 通过，缺 root/非字符串/额外字段被整包拒绝，旧 payload（无 assets）仍合法。实现前运行 `python -m pytest tests/unit/python/test_addon_settings_schema.py tests/unit/python/test_settings_corpus.py -q` 与 `node node_modules/vitest/vitest.mjs run tests/contract/settings-corpus.test.ts`，新断言按预期失败。
 
-- [ ] 1.10 【Green】在 protocol settings schema 增加 `assets.root` 并重生成两端 schema
+- [x] 1.10 【Green】在 protocol settings schema 增加 `assets.root` 并重生成两端 schema
   - Scope: `contracts/source/protocol.json`, `runtime/transport/gateway-schema.generated.ts`, `blender/addon/dsh_blender_bridge/gateway_schema.py`, `blender/addon/dsh_blender_bridge/generated/settings_schema.py`。
   - Out: 不 bump addon 版本（4.8）；不实现 buildSettings/addon 消费（3.4）；不手改生成物。
   - Verify: 按 D10 给顶层 `assets` 添加 required root 非空字符串、对象 additionalProperties:false；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.9 的 pytest 与 vitest 全部通过，旧 payload 合法。
