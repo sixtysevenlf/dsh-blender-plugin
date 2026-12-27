@@ -122,7 +122,7 @@ DNN 配置（`features.dnn`、`vision.python`、`vision.venv`、`vision.model`�
 
 ### Requirement: DNN inference is CPU-only by default
 
-`features.dnn` 启用后默认 `vision.dnn.backend` 必须（SHALL）为 `opencv`、`vision.dnn.device` 为 `cpu`；默认路径与基础托管 venv 不安装、打包或 import `onnxruntime`，不安装 GPU runtime。只有用户显式选择 `backend=onnxruntime` 并指向已安装验证的托管目标或自备环境，worker 才从该隔离环境 import ORT。`vision_status` 必须报告 `dnn.experimental=true`、backend、请求/实际 device、执行来源与验证范围；曾安装或使用 ORT 不改变默认选择，也不自动探测切换 GPU。
+`features.dnn` 启用后默认 `vision.dnn.backend` 必须（SHALL）为 `opencv`、`vision.dnn.device` 为 `cpu`；默认路径与基础 OpenCV venv（固定 `opencv-python-headless==5.0.0.93` + NumPy）不安装、打包或 import `onnxruntime`，不安装 GPU runtime，也不被托管 ORT 的 OpenCV 5.1.0.95 改写。`vision_status` 必须报告 `dnn.experimental=true`、backend、请求/实际 device、执行来源与验证范围；安装或使用 ORT 不改变默认选择，也不自动探测切换 GPU。
 
 #### Scenario: Default install stays CPU-only
 - **WHEN** 全新安装启用 `features.dnn`，用户未设置 backend/device/venv/runtime/execution profile，且已有一个可用模型
@@ -138,7 +138,7 @@ DNN 配置（`features.dnn`、`vision.python`、`vision.venv`、`vision.model`�
 
 ### Requirement: GPU inference is an opt-in user-managed backend
 
-`vision.venv` 非空时必须（SHALL）只读使用该自备解释器，跳过托管 venv 的创建、pip、升级与删除；校验可执行、Python 3.11–3.13、`cv2`/`numpy`，`backend=onnxruntime` 还需可导入 ORT，失败返回 `vision_custom_env_invalid` 且不回退。自备环境的实际标准 provider（按报告名称显式选择并传支持的 options）及声明的 plugin profile 不得被托管白名单拒绝。`vision.venv` 为空且 `backend=onnxruntime` 时必须选择当前 profile 的已验证托管目标：未选返回 `dnn_backend_unavailable`，未就绪返回 `vision_runtime_not_ready`，均不自动安装。只有 `device=auto` 可回退 CPU 并报告原因；插件不安装、升级或删除用户 venv 与驱动。
+`vision.venv` 非空时必须（SHALL）只读使用该自备解释器，不创建、pip、升级或删除它，也不改用户驱动；校验可执行、Python 3.11–3.13 及 backend 所需模块，失败返回 `vision_custom_env_invalid` 且不回退。自备版本不受托管 pin 限制，实际报告的 provider/profile 不受托管白名单拒绝。`vision.venv` 为空且 `backend=onnxruntime` 时必须选择已验证托管目标，不自动安装或借用默认 venv；仅 `device=auto` 可回退 CPU 并报告原因，显式或固定 GPU 目标不静默回退，托管 ORT 隔离 venv 的锁定依赖与失败码见下列场景。
 
 #### Scenario: Custom venv is used as-is
 - **WHEN** 用户把 `vision.venv` 指向一个已安装 OpenCV/NumPy/ONNX Runtime 的 venv
@@ -159,6 +159,10 @@ DNN 配置（`features.dnn`、`vision.python`、`vision.venv`、`vision.model`�
 #### Scenario: Managed Runtime requires a verified target
 - **WHEN** `vision.venv` 为空，用户选 `backend=onnxruntime` 但托管目标为空、未安装或验证失败时调用推理
 - **THEN** 分别返回 `dnn_backend_unavailable` 或 `vision_runtime_not_ready`，带目标、状态与设置修复指引，不在调用内安装或借用其他已安装目标
+
+#### Scenario: Managed ORT runtime carries its own pinned OpenCV and NumPy
+- **WHEN** `vision.venv` 为空且用户选择已验证的托管 `cpu`/`cuda`/`directml` 目标执行 `backend=onnxruntime`
+- **THEN** worker 从该目标隔离 venv 使用实际非空 ORT provider 执行 ONNX，并用其中的 `opencv-python-headless==5.1.0.95` 与锁定 NumPy 读图和预处理，状态/回执报告实际版本与 provider；默认基础 OpenCV venv 的 `opencv-python-headless==5.0.0.93`/NumPy 包集合不变，随附依赖缺失、版本不符或验证失败使目标保持未就绪，不回退默认 venv 或其它 provider
 
 #### Scenario: User chooses another supported managed target
 - **WHEN** 当前 profile 从已验证的 CUDA 目标切换到已验证的 CPU 目标并保存，且没有在途视觉请求
@@ -220,6 +224,14 @@ backend/device 配置错误、provider 或 plugin 不可用、真实 session 创
 - **WHEN** 一个共享安装/模型写入锁仍由活跃进程持有，或记录指向已死亡进程
 - **THEN** 活跃锁导致等待/超时/忙错误且不覆盖目标，过期锁只在确认原持有者已死亡后回收，不并发写入半文件
 
+#### Scenario: Fresh malformed shared lock fails closed during the write grace period
+- **WHEN** 共享 `install.lock` 已被创建但其内容为空、截断或不是合法锁记录，且其 mtime 距当前不足 30 秒写入宽限期
+- **THEN** 获锁者返回可重试的 `vision_install_busy`（`details.reason=lock_malformed`），不删除、覆盖或改名该锁，也不开始安装；稍后重试或宽限期后的恢复可以继续，不能把正在创建锁的短暂中间状态当成陈旧锁
+
+#### Scenario: Aged malformed shared lock is quarantined with its evidence
+- **WHEN** 空、截断或无法解析的残余 `install.lock` 超过 30 秒写入宽限期未被修改，且获锁者再次读取时内容仍与首次观察到的损坏记录一致
+- **THEN** 获锁者将其原子改名为唯一的 `install.lock.malformed-<timestamp>-<pid>-<random>` 并保留原字节作为证据，随后竞争新锁；安装应能恢复而不是永久卡在 `lock_malformed`，但不得以隔离为由删除或改写有效活锁、忽略 PID 复用或停止校验未知进程存活
+
 #### Scenario: Existing manifest key is never overwritten
 - **WHEN** 两个 host 在锁内先后尝试写入同一模型 key，而第一个已写入该 key
 - **THEN** 第二个保留已有条目与文件，不覆盖或静默改指向另一文件，并报告冲突或复用结果
@@ -258,3 +270,21 @@ backend/device 配置错误、provider 或 plugin 不可用、真实 session 创
 - **WHEN** 建模重构按自己的规则下线被替代的旧建模入口
 - **THEN** 该规则不删除、改名或禁用 `vision_detect`；若将来 DNN 自己确需改变其兼容承诺，须单独给出迁移决定，不由本 change 或并行 change 顺带执行
 
+
+## ADDED Requirements
+
+### Requirement: GPU native libraries load read-only
+
+托管或自备 ORT 使用 CUDA 等由 pip 安装的原生运行库时，worker 必须（SHALL）在创建 session 前于当前解释器内只读预加载该环境已有库，使默认不在进程搜索路径的 CUDA/cuDNN DLL 对 ORT 可见；不得修改 venv、系统 PATH 或安装驱动/系统库。provider 列表与预加载成功均不等于 GPU 执行，成功必须有实际首选加速 provider 与真实前向证据。
+
+#### Scenario: Pip-installed NVIDIA libraries load read-only on the real GPU path
+- **WHEN** 托管或自备隔离 venv 安装了 CUDA 版 ORT 及 pip 分发的 CUDA/cuDNN 库，库文件位于该环境 `site-packages` 下且默认不在进程 DLL 搜索路径
+- **THEN** worker 在创建 session 前只读预加载该解释器环境内已有库，不修改 venv 或系统 PATH；显式 GPU 成功时实际 session 首选 provider 为请求的加速 provider，真实模型回执 provider 非空；库无法加载或实际 session 首选 CPU 时返回带原始原因的 `dnn_device_unavailable`，不得用 CPU 前向结果充当 GPU 成功
+
+### Requirement: Native runtime diagnostics never corrupt worker protocol
+
+worker 的 JSON-lines stdout 必须（SHALL）只包含合法协议帧。ORT/CUDA/cuDNN 等原生依赖在 import 后的探测、预加载、session 构造、前向或关闭期间写到原生 stdout/stderr 的警告、EP Error、options 解析或回退诊断，必须与协议流隔离、有界收集并脱敏到日志或结构化错误；显式 GPU 失败必须返回含请求/实际/可用 provider 与原始原因摘要的 `dnn_device_unavailable`，不得在 CPU session 上执行推理或仅因原生输出返回 `vision_protocol_error`；仅 `device=auto` 可按既有规则以 CPU 完成并报告 reason。
+
+#### Scenario: Native runtime diagnostics cannot corrupt worker protocol or hide the cause
+- **WHEN** ORT/CUDA/cuDNN 在探测、库预加载、session 构造或前向期间向原生 stdout/stderr 输出警告、`EP Error`、provider 不匹配、options 解析失败或回退提示（包括未知 provider、错误 options 或缺失原生 DLL）
+- **THEN** worker 的 JSON-lines stdout 仍只包含合法协议帧，请求收到结构化 `dnn_device_unavailable`，details 至少含请求 provider、实际可用/实际选中的 provider、脱敏后的 ORT 原始失败原因摘要及修复；原生诊断仅进入有界日志/stderr，不因第三方输出而报 `vision_protocol_error`，且不在回落到 CPU 的 session 上执行模型前向

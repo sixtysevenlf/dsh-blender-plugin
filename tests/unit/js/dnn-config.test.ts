@@ -137,7 +137,7 @@ describe('dnn config rpc', () => {
       python: '',
       venv: '',
       model: 'yolov5n',
-      dnn: { backend: 'opencv', device: 'cpu' },
+      dnn: { backend: 'opencv', device: 'cpu', runtime: '', executionProfile: null },
     })
     expect(fs.readdirSync(path.join(home, 'vision')).filter((f) => f.includes('.tmp-'))).toEqual([])
   })
@@ -813,5 +813,103 @@ describe('dnn config rpc', () => {
     >
     expect(requested).toBe('/doctor')
     expect(result.ok).toBe(true)
+  })
+})
+
+describe('dnn config runtime/executionProfile (tasks 4.3/4.4)', () => {
+  it('accepts a valid executionProfile and runtime in apply and persists defaults for legacy snapshots', async () => {
+    const home = tempDir()
+    const lib = path.join(home, 'vendor-ep.dll')
+    fs.writeFileSync(lib, 'fake-library')
+    const profile = {
+      schemaVersion: 1,
+      kind: 'ort-plugin',
+      libraryPath: lib,
+      registrationName: 'reg',
+      epName: 'VendorExecutionProvider',
+    }
+    const result = await call(
+      {
+        op: 'apply',
+        candidate: candidate({
+          dnn: {
+            backend: 'onnxruntime',
+            device: 'gpu',
+            runtime: 'cuda',
+            executionProfile: profile,
+          },
+        }),
+      },
+      home,
+      { fetchDoctor: echoingDoctor(home) },
+    )
+    expect(result.ok).toBe(true)
+    const snap = readSnapshot(home)
+    expect((snap.vision as { dnn: Record<string, unknown> }).dnn).toMatchObject({
+      backend: 'onnxruntime',
+      device: 'gpu',
+      runtime: 'cuda',
+      executionProfile: profile,
+    })
+    const read = readRuntimeSnapshot(home)
+    expect(read.ok).toBe(true)
+    if (read.ok) {
+      expect(read.snapshot.vision.dnn.runtime).toBe('cuda')
+      expect(read.snapshot.vision.dnn.executionProfile).toEqual(profile)
+    }
+  })
+
+  it('rejects unknown profile fields and module libraries before writing a snapshot', async () => {
+    const home = tempDir()
+    const badProfiles = [
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', extra: 1 },
+      { schemaVersion: 1, kind: 'ort-plugin', module: 'pkg.module', provider: 'x' },
+      { schemaVersion: 1, kind: 'ort-builtin', provider: 'p', options: { nested: { a: 1 } } },
+    ]
+    for (const executionProfile of badProfiles) {
+      const result = await call(
+        {
+          op: 'apply',
+          candidate: candidate({
+            vision: {
+              python: '',
+              venv: '',
+              model: 'yolov5n',
+              dnn: { backend: 'onnxruntime', device: 'cpu', executionProfile },
+            },
+          }),
+        },
+        home,
+      )
+      expect(result.ok).toBe(false)
+      expect(fs.existsSync(snapshotPath(home))).toBe(false)
+    }
+  })
+
+  it('reads old snapshots without runtime/executionProfile using empty defaults', () => {
+    const home = tempDir()
+    fs.mkdirSync(path.join(home, 'vision'), { recursive: true })
+    fs.writeFileSync(
+      snapshotPath(home),
+      JSON.stringify({
+        version: 1,
+        revision: 2,
+        updatedAt: 'x',
+        features: { dnn: false },
+        vision: {
+          python: '',
+          venv: '',
+          model: 'yolov5n',
+          dnn: { backend: 'opencv', device: 'cpu' },
+        },
+      }),
+      'utf8',
+    )
+    const read = readRuntimeSnapshot(home)
+    expect(read.ok).toBe(true)
+    if (read.ok) {
+      expect(read.snapshot.vision.dnn.runtime).toBe('')
+      expect(read.snapshot.vision.dnn.executionProfile).toBeNull()
+    }
   })
 })
