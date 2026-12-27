@@ -5,7 +5,7 @@ import {
 } from '../../../runtime/selectionstore.js'
 import { ASSET_ID_TYPES } from '../../../runtime/core/plan/asset/id-types.js'
 
-// D9 asset selection contract: kind=asset only accepts valid AssetRef entries
+// Asset selection contract: kind=asset only accepts valid AssetRef entries
 // (1..20, strict fields, deduped, count/names derived), while legacy
 // objects/collection sanitisation keeps its truncation semantics.
 

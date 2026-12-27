@@ -165,7 +165,7 @@ def _get_resolved_library_path(preferences):
 
 
 def resolve_asset_save_target(context, ensure=False, preferences=None):
-    """D2 single resolver for the addon asset save target."""
+    """Single resolver for the addon asset save target."""
     if context is None:
         context = bpy.context
     prefs = _get_preferences(context, preferences)

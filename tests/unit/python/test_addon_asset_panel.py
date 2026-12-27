@@ -1,4 +1,4 @@
-"""D8 Asset Browser panel/operator tests (Red/Green)."""
+"""Asset Browser panel/operator tests (Red/Green)."""
 
 from __future__ import annotations
 

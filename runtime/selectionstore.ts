@@ -30,7 +30,7 @@ export const MAX_SUB_BONES = 500
 export const MAX_SUB_POINTS = 2000
 /** 子元素类型白名单（其他类型只保留 note，不猜测语义）。 */
 const SUB_TYPES = new Set(['MESH', 'ARMATURE', 'CURVE', 'LATTICE', 'OTHER'])
-/** asset 选择（D9）：1..20 个严格 AssetRef；标签/路径长度上限。 */
+/** asset 选择：1..20 个严格 AssetRef；标签/路径长度上限。 */
 export const MAX_ASSET_SELECTION_REFS = 20
 export const MAX_ASSET_TAGS = 20
 export const MAX_ASSET_TAG_CHARS = 100

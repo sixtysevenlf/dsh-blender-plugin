@@ -1,4 +1,4 @@
-"""D8 addon asset selection payload/sender unit tests (Red/Green)."""
+"""Addon asset selection payload/sender unit tests (Red/Green)."""
 
 from __future__ import annotations
 
