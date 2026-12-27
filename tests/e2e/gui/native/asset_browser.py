@@ -101,6 +101,16 @@ class _Rep:
         self.metadata = {"description": "", "tags": []}
 
 
+_ID_URI_SEGMENTS = {"OBJECT": "Object", "NODETREE": "NodeTree", "MATERIAL": "Material"}
+
+
+def _asset_uri(library_path, id_type, name):
+    segment = _ID_URI_SEGMENTS.get(id_type, id_type.title())
+    tail = segment + "\\" + name
+    base = str(library_path).rstrip("/\\") if library_path else ""
+    return base + "\\" + tail if base else tail
+
+
 def _make_object(name, asset=True):
     me = bpy.data.meshes.new(name + "_mesh")
     me.from_pydata([(0, 0, 0), (1, 0, 0), (1, 1, 0)], [], [(0, 1, 2)])
@@ -135,16 +145,26 @@ def test_asset_browser_panel_and_send(ctx):
     panel_mod, operators, selection = _load_addon_modules()
     panel_cls = getattr(panel_mod, "DSHBB_PT_AssetBrowser", None)
     ctx.require("asset.gui.panel_class", panel_cls is not None, "missing DSHBB_PT_AssetBrowser")
-    ctx.check("asset.gui.panel_space", getattr(panel_cls, "bl_space_type", "") == "FILE_BROWSER",
-              getattr(panel_cls, "bl_space_type", ""))
-    ctx.check("asset.gui.panel_region", getattr(panel_cls, "bl_region_type", "") == "TOOL_PROPS",
-              getattr(panel_cls, "bl_region_type", ""))
-    ctx.check("asset.gui.panel_label", getattr(panel_cls, "bl_label", "") == "DSH Assets",
-              getattr(panel_cls, "bl_label", ""))
+    ctx.check(
+        "asset.gui.panel_space",
+        getattr(panel_cls, "bl_space_type", "") == "FILE_BROWSER",
+        getattr(panel_cls, "bl_space_type", ""),
+    )
+    ctx.check(
+        "asset.gui.panel_region",
+        getattr(panel_cls, "bl_region_type", "") == "TOOL_PROPS",
+        getattr(panel_cls, "bl_region_type", ""),
+    )
+    ctx.check(
+        "asset.gui.panel_label", getattr(panel_cls, "bl_label", "") == "DSH Assets", getattr(panel_cls, "bl_label", "")
+    )
     op_cls = getattr(operators, "DSHBB_OT_SendAssetToDSH", None)
     ctx.require("asset.gui.operator_class", op_cls is not None, "missing DSHBB_OT_SendAssetToDSH")
-    ctx.check("asset.gui.operator_idname", getattr(op_cls, "bl_idname", "") == "dshbb.send_asset_to_dsh",
-              getattr(op_cls, "bl_idname", ""))
+    ctx.check(
+        "asset.gui.operator_idname",
+        getattr(op_cls, "bl_idname", "") == "dshbb.send_asset_to_dsh",
+        getattr(op_cls, "bl_idname", ""),
+    )
 
     root = Path(ctx.test_dir) / "libraries"
     dsh_path, user_path, current = _library_files(ctx, root)
@@ -156,10 +176,21 @@ def test_asset_browser_panel_and_send(ctx):
     essentials_file = essentials_files[0]
 
     reps = [
-        _Rep("Chair", "OBJECT", dsh_path, dsh_path),
-        _Rep("UserLamp", "OBJECT", user_path, user_path),
-        _Rep("Smooth by Angle", "NODETREE", essentials_file, ""),
-        _Rep("Current_Chair", "OBJECT", "", "", local_id=current),
+        _Rep("Chair", "OBJECT", dsh_path, _asset_uri(dsh_path, "OBJECT", "Chair")),
+        _Rep("UserLamp", "OBJECT", user_path, _asset_uri(user_path, "OBJECT", "UserLamp")),
+        _Rep(
+            "Smooth by Angle",
+            "NODETREE",
+            essentials_file,
+            _asset_uri(essentials_file, "NODETREE", "Smooth by Angle"),
+        ),
+        _Rep(
+            "Current_Chair",
+            "OBJECT",
+            "",
+            _asset_uri("", "OBJECT", "Current_Chair"),
+            local_id=current,
+        ),
     ]
 
     def draw_with(selected):
@@ -173,42 +204,65 @@ def test_asset_browser_panel_and_send(ctx):
 
     empty_layout = draw_with([])
     ctx.check("asset.gui.empty_draw_no_throw", isinstance(empty_layout.labels, list), empty_layout.labels)
-    ctx.check("asset.gui.empty_hint", any("0" in t or "未选" in t or "没有" in t for t in empty_layout.labels),
-              empty_layout.labels)
-    ctx.check("asset.gui.empty_operator_disabled",
-              bool(empty_layout.operators) and all(op["enabled"] is False for op in empty_layout.operators)
-              and op_cls.poll(_Ctx([])) is False, empty_layout.operators)
+    ctx.check(
+        "asset.gui.empty_hint",
+        any("0" in t or "未选" in t or "没有" in t for t in empty_layout.labels),
+        empty_layout.labels,
+    )
+    ctx.check(
+        "asset.gui.empty_operator_disabled",
+        bool(empty_layout.operators)
+        and all(op["enabled"] is False for op in empty_layout.operators)
+        and op_cls.poll(_Ctx([])) is False,
+        empty_layout.operators,
+    )
 
     one_layout = draw_with(reps[:1])
-    ctx.check("asset.gui.one_enabled", op_cls.poll(_Ctx(reps[:1])) is True
-              and any(op["idname"] == "dshbb.send_asset_to_dsh" and op["enabled"] is True
-                      for op in one_layout.operators), one_layout.operators)
+    ctx.check(
+        "asset.gui.one_enabled",
+        op_cls.poll(_Ctx(reps[:1])) is True
+        and any(op["idname"] == "dshbb.send_asset_to_dsh" and op["enabled"] is True for op in one_layout.operators),
+        one_layout.operators,
+    )
     ctx.check("asset.gui.one_shows_name", any("Chair" in t for t in one_layout.labels), one_layout.labels)
 
-    twenty = [_Rep("Asset%02d" % i, "OBJECT", dsh_path, dsh_path) for i in range(20)]
+    twenty = [
+        _Rep("Asset%02d" % i, "OBJECT", dsh_path, _asset_uri(dsh_path, "OBJECT", "Asset%02d" % i)) for i in range(20)
+    ]
     twenty_layout = draw_with(twenty)
-    ctx.check("asset.gui.twenty_enabled", op_cls.poll(_Ctx(twenty)) is True
-              and any(op["enabled"] is True for op in twenty_layout.operators), twenty_layout.operators)
-    twenty_one = twenty + [_Rep("Asset20", "OBJECT", dsh_path, dsh_path)]
+    ctx.check(
+        "asset.gui.twenty_enabled",
+        op_cls.poll(_Ctx(twenty)) is True and any(op["enabled"] is True for op in twenty_layout.operators),
+        twenty_layout.operators,
+    )
+    twenty_one = twenty + [_Rep("Asset20", "OBJECT", dsh_path, _asset_uri(dsh_path, "OBJECT", "Asset20"))]
     many_layout = draw_with(twenty_one)
-    ctx.check("asset.gui.twentyone_disabled", op_cls.poll(_Ctx(twenty_one)) is False
-              and any(op["enabled"] is False for op in many_layout.operators), many_layout.operators)
+    ctx.check(
+        "asset.gui.twentyone_disabled",
+        op_cls.poll(_Ctx(twenty_one)) is False and any(op["enabled"] is False for op in many_layout.operators),
+        many_layout.operators,
+    )
     ctx.check("asset.gui.twentyone_hint", any("20" in t for t in many_layout.labels), many_layout.labels)
 
     four_layout = draw_with(reps)
     joined = "\n".join(four_layout.labels)
-    ctx.check("asset.gui.four_sources_names", all(name in joined for name in ("Chair", "UserLamp", "Smooth by Angle")),
-              four_layout.labels)
-    ctx.check("asset.gui.four_sources_paths", dsh_path in joined and user_path in joined
-              and (essentials_file in joined or "Essentials" in joined), four_layout.labels)
+    ctx.check(
+        "asset.gui.four_sources_names",
+        all(name in joined for name in ("Chair", "UserLamp", "Smooth by Angle")),
+        four_layout.labels,
+    )
+    ctx.check(
+        "asset.gui.four_sources_paths",
+        dsh_path in joined and user_path in joined and (essentials_file in joined or "Essentials" in joined),
+        four_layout.labels,
+    )
     ctx.check("asset.gui.shows_id_type", "OBJECT" in joined and "NODETREE" in joined, four_layout.labels)
 
     before_objects = sorted(o.name for o in bpy.data.objects)
     before_images = len(bpy.data.images)
     before_filepath = bpy.data.filepath
     before_library_hashes = {
-        path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        for path in (dsh_path, user_path)
+        path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (dsh_path, user_path)
     }
     before_reps = [(rep.name, rep.id_type) for rep in reps]
     calls = []
@@ -220,6 +274,7 @@ def test_asset_browser_panel_and_send(ctx):
 
     selection.send_asset_to_dsh = capture_send
     try:
+
         class _Self:
             reports = []
 
@@ -232,24 +287,36 @@ def test_asset_browser_panel_and_send(ctx):
     finally:
         selection.send_asset_to_dsh = orig_send
 
-    ctx.check("asset.gui.execute_forwards_selection", len(calls) == 1 and len(calls[0]) == 4
-              and status == {"FINISHED"}, {"calls": len(calls), "status": status, "poll": poll_ok})
-    ctx.check("asset.gui.execute_reports", any(
-        level == {"INFO"} and "已发送 4 个资产" in message
-        for level, message in self_obj.reports
-    ), self_obj.reports)
-    ctx.check("asset.gui.read_only_scene", sorted(o.name for o in bpy.data.objects) == before_objects,
-              sorted(o.name for o in bpy.data.objects))
-    ctx.check("asset.gui.read_only_thumbnails", len(bpy.data.images) == before_images,
-              len(bpy.data.images))
-    ctx.check("asset.gui.read_only_current_file", bpy.data.filepath == before_filepath,
-              bpy.data.filepath)
-    ctx.check("asset.gui.read_only_selection", [(rep.name, rep.id_type) for rep in reps] == before_reps,
-              [(rep.name, rep.id_type) for rep in reps])
-    ctx.check("asset.gui.read_only_library_files", all(
-        hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
-        for path, digest in before_library_hashes.items()
-    ), list(before_library_hashes))
+    ctx.check(
+        "asset.gui.execute_forwards_selection",
+        len(calls) == 1 and len(calls[0]) == 4 and status == {"FINISHED"},
+        {"calls": len(calls), "status": status, "poll": poll_ok},
+    )
+    ctx.check(
+        "asset.gui.execute_reports",
+        any(level == {"INFO"} and "已发送 4 个资产" in message for level, message in self_obj.reports),
+        self_obj.reports,
+    )
+    ctx.check(
+        "asset.gui.read_only_scene",
+        sorted(o.name for o in bpy.data.objects) == before_objects,
+        sorted(o.name for o in bpy.data.objects),
+    )
+    ctx.check("asset.gui.read_only_thumbnails", len(bpy.data.images) == before_images, len(bpy.data.images))
+    ctx.check("asset.gui.read_only_current_file", bpy.data.filepath == before_filepath, bpy.data.filepath)
+    ctx.check(
+        "asset.gui.read_only_selection",
+        [(rep.name, rep.id_type) for rep in reps] == before_reps,
+        [(rep.name, rep.id_type) for rep in reps],
+    )
+    ctx.check(
+        "asset.gui.read_only_library_files",
+        all(
+            hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+            for path, digest in before_library_hashes.items()
+        ),
+        list(before_library_hashes),
+    )
 
     base_url = selection.gateway_http_url()
     port = int(base_url.rsplit(":", 1)[1])
@@ -261,19 +328,27 @@ def test_asset_browser_panel_and_send(ctx):
     latest = json.loads(latest_body)
     sel_latest = latest.get("selection") or {}
     latest_assets = sel_latest.get("assets") or []
-    ctx.check("asset.gui.latest_kind_count_refs",
-              latest_response.status == 200 and latest.get("unconsumed") is True
-              and sel_latest.get("kind") == "asset" and sel_latest.get("count") == 4
-              and len(latest_assets) == 4
-              and {item.get("source") for item in latest_assets} == {"dsh", "user", "essentials", "current_file"},
-              latest)
-    ctx.check("asset.gui.latest_names",
-              set(sel_latest.get("names") or []) == {"Chair", "UserLamp", "Smooth by Angle", "Current_Chair"},
-              sel_latest.get("names"))
+    ctx.check(
+        "asset.gui.latest_kind_count_refs",
+        latest_response.status == 200
+        and latest.get("unconsumed") is True
+        and sel_latest.get("kind") == "asset"
+        and sel_latest.get("count") == 4
+        and len(latest_assets) == 4
+        and {item.get("source") for item in latest_assets} == {"dsh", "user", "essentials", "current_file"},
+        latest,
+    )
+    ctx.check(
+        "asset.gui.latest_names",
+        set(sel_latest.get("names") or []) == {"Chair", "UserLamp", "Smooth by Angle", "Current_Chair"},
+        sel_latest.get("names"),
+    )
     latest_encoded = json.dumps(latest, ensure_ascii=False)
-    ctx.check("asset.gui.latest_no_pixels_or_version",
-              "thumbnail" not in latest_encoded and "pixels" not in latest_encoded
-              and "sourceVersion" not in latest_encoded, latest_encoded[:500])
+    ctx.check(
+        "asset.gui.latest_no_pixels_or_version",
+        "thumbnail" not in latest_encoded and "pixels" not in latest_encoded and "sourceVersion" not in latest_encoded,
+        latest_encoded[:500],
+    )
 
     draft_script = (
         "import { selectionMessageText } from './lib/surfaces/core/selection.js';"
@@ -292,23 +367,31 @@ def test_asset_browser_panel_and_send(ctx):
     draft = json.loads(draft_proc.stdout) if draft_proc.returncode == 0 and draft_proc.stdout.strip() else {}
     draft_text = str(draft.get("text") or "")
     chip_text = str(draft.get("chip") or "")
-    ctx.check("asset.gui.draft_text_shared",
-              draft_proc.returncode == 0
-              and all(name in draft_text for name in ("Chair", "UserLamp", "Smooth by Angle", "Current_Chair"))
-              and all(label in draft_text for label in ("DSH 托管库", "用户库", "Essentials 内置库", "当前文件"))
-              and "asset_import" in draft_text and "asset_get" in draft_text,
-              {"rc": draft_proc.returncode, "stderr": draft_proc.stderr[-300:], "text": draft_text})
-    ctx.check("asset.gui.draft_chip_tui",
-              "资产" in chip_text and "4" in chip_text, chip_text)
+    ctx.check(
+        "asset.gui.draft_text_shared",
+        draft_proc.returncode == 0
+        and all(name in draft_text for name in ("Chair", "UserLamp", "Smooth by Angle", "Current_Chair"))
+        and all(label in draft_text for label in ("DSH 托管库", "用户库", "Essentials 内置库", "当前文件"))
+        and "asset_import" in draft_text
+        and "asset_get" in draft_text,
+        {"rc": draft_proc.returncode, "stderr": draft_proc.stderr[-300:], "text": draft_text},
+    )
+    ctx.check("asset.gui.draft_chip_tui", "资产" in chip_text and "4" in chip_text, chip_text)
 
     payload = selection.build_asset_payload(reps, include_current_command=True)
     ctx.require("asset.gui.payload_built", isinstance(payload, dict) and payload.get("ok") is not False, payload)
     sel = payload.get("selection") or {}
     assets = sel.get("assets") or []
-    ctx.check("asset.gui.payload_kind_count", sel.get("kind") == "asset" and sel.get("count") == len(reps)
-              and len(assets) == len(reps), sel)
+    ctx.check(
+        "asset.gui.payload_kind_count",
+        sel.get("kind") == "asset" and sel.get("count") == len(reps) and len(assets) == len(reps),
+        sel,
+    )
     srcs = {a.get("source") for a in assets if isinstance(a, dict)}
     ctx.check("asset.gui.payload_sources", srcs == {"dsh", "user", "essentials", "current_file"}, srcs)
     encoded = json.dumps(payload, ensure_ascii=False)
-    ctx.check("asset.gui.payload_no_pixels_or_version",
-              "thumbnail" not in encoded and "pixels" not in encoded and "sourceVersion" not in encoded, encoded[:500])
+    ctx.check(
+        "asset.gui.payload_no_pixels_or_version",
+        "thumbnail" not in encoded and "pixels" not in encoded and "sourceVersion" not in encoded,
+        encoded[:500],
+    )
