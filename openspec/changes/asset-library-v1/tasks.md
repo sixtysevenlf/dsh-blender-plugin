@@ -142,7 +142,7 @@
   - Out: 不把像素塞 JSON；不改其他 op 默认附图集合与 max=2；不改变 planImagePaths 对已有 `{path|crop|out|file}` 的读取语义；不依赖 Python/host 误引用 paths.WIN_TMP。
   - Verify: 按 D6：对 asset_get 在决定 attachWanted 前记录 `planImagePaths(res)` 的临时路径，try/finally 中无论是否附图、成功/失败/跳过均 best-effort unlink（toWslPath 映射）；清理失败只诊断；其他 op 保持 max=2。task 3.5 vitest 全部通过。
 
-- [ ] 3.7 【Red】为 `runtime/selectionstore.ts` 的 kind=asset 严格校验写失败测试
+- [x] 3.7 【Red】为 `runtime/selectionstore.ts` 的 kind=asset 严格校验写失败测试
   - Scope: 仅测试：`tests/unit/js/selection-asset.test.ts`（新），必要时仅追加回归用例到 `tests/integration/js/selection-store.test.ts`, `tests/integration/js/host-selection.test.ts`。
   - Out: 不改 `runtime/selectionstore.ts` 或 HTTP routes；不删除/放宽旧 objects/collection 测试；不校验/保存 sourceVersion/thumbnail/像素。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/selection-asset.test.ts tests/integration/js/selection-store.test.ts tests/integration/js/host-selection.test.ts` 按预期失败。测试覆盖合法 asset refs 1–20、四 source、id_type 属于 host 39 类型清单、name 非空≤200、library null 或≤500 且 dsh/user 必须非空绝对路径形态（含 Windows 盘符与 POSIX 形态）、可选 tags 类型/每项≤100/最多20/去重；空数组/21 个/未知 source/非法 id_type/非法字段整条 `put` 返回 `{ok:false,error:"invalid_asset_selection"}` 且 seq 不前进；HTTP `POST /host/selection` 返回结构化 400；合法载荷 snapshot 的 kind=asset、count/names 由清洗后的 assets 派生且无像素/缩略图字段；旧 objects/collection 截断/空选中语义不回归。
