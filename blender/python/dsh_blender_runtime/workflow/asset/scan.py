@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from typing import Any, Iterable
 
@@ -299,6 +300,39 @@ def _looks_like_version_error(exc: Exception) -> bool:
             "file version",
         )
     )
+
+
+_VERSION_LABEL = re.compile(r"^\s*(\d+)\.(\d+)")
+
+
+def _version_key(label: Any) -> tuple[int, int] | None:
+    if not isinstance(label, str):
+        return None
+    match = _VERSION_LABEL.match(label)
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2)))
+
+
+def _source_version_is_newer(source_version: Any, current_version: Any) -> bool:
+    source = _version_key(source_version)
+    current = _version_key(current_version)
+    if source is None or current is None:
+        return False
+    return source > current
+
+
+def _is_version_load_failure(
+    exc: Exception, source_version: Any, current_version: Any
+) -> bool:
+    """Classify a real libraries.load failure after the load was attempted.
+
+    Numeric major/minor comparison is the primary rule; explicit version
+    diagnostics remain as a fallback for same-version patch failures.
+    """
+    if _source_version_is_newer(source_version, current_version):
+        return True
+    return _looks_like_version_error(exc)
 
 
 def _cleanup_loaded(bpy: Any, items: list[Any]) -> None:
@@ -676,7 +710,7 @@ def list_assets(args: Any = None) -> dict[str, Any]:
                 try:
                     file_rows = _read_file_rows(bpy, file_path, row_source, source_version)
                 except Exception as exc:
-                    if _looks_like_version_error(exc):
+                    if _is_version_load_failure(exc, source_version, current_version):
                         rows.append(
                             _unreadable_row(
                                 row_source,
