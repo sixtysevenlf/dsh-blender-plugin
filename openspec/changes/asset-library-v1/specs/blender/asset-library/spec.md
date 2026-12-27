@@ -365,7 +365,7 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 ### Requirement: asset 载荷严格拒绝且不影响旧类型
 
-asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数组或超过 20 个 MUST 整条拒绝并返回 HTTP 400，MUST NOT 猜测、截断或部分接收；既有 `objects` / `collection` 的消毒与接收语义不得回归。TUI 与 Web MUST 显示由同一共享实现生成的资产草稿文本，包含来源与导入提示，不得在两个 surface 各写不同文案；TUI chip title MUST 显示资产数量与名称。
+asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数组或超过 20 个 MUST 整条拒绝并返回 HTTP 400，MUST NOT 猜测、截断或部分接收；既有 `objects` / `collection` 的消毒与接收语义不得回归。TUI 与 Web MUST 显示由同一共享实现生成的资产草稿文本，包含来源与导入提示，不得在两个 surface 各写不同文案；TUI chip title MUST 显示资产数量与名称；该 chip 是 TUI 表示，不等同于 Web/desktop 草稿。DSH 公开的 InputActions.insertText 只插入纯文本、不创建原生 reference chip，Web/desktop MUST 向真实输入框呈现共享草稿文本，不得以伪造 chip 替代。
 
 #### Scenario: 超限或非法载荷
 
