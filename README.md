@@ -5,7 +5,7 @@
 DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspect, validate, and export 3D scenes in a real Blender session. The normal workflow is GUI-first: start Blender, connect the addon, and let the agent look, change, and verify. When no GUI is available, background headless jobs (`blender_run(kind="headless")`) still execute scripts and return rendered frames.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 240 ops
+6 tools · 37 families · 246 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
@@ -168,12 +168,12 @@ Each DSH profile gets a private home (priority: `DSH_BLENDER_HOME` → host-inje
 
 ## Tools
 
-The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (36 families / 240 ops), so the surface stays small.
+The plugin exposes exactly 6 model-facing tools; all planning, audit, assembly, export, and evaluation operations live behind `blender_op` (37 families / 246 ops), so the surface stays small.
 
 | Tool            | What it gives you                                                                                                                                                                                                          |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | blender_session | GUI session lifecycle and ownership: list/status/doctor, attach, claim/release, grant/revoke write scopes, pause state, presence, and `action=txn` snapshots/marks for rollback. Blender and the Gateway are host-managed. |
-| blender_op      | The capability catalog (`op="catalog"`, 36 families / 240 ops) and the execution surface for modeling, audit, assembly, delivery, and evaluation; also `action=loop                                                        | opt                                                                                                                       | preset`. Executing ops needs a ready GUI session. |
+| blender_op      | The capability catalog (`op="catalog"`, 37 families / 246 ops) and the execution surface for modeling, audit, assembly, delivery, and evaluation; also `action=loop                                                        | opt                                                                                                                       | preset`. Executing ops needs a ready GUI session. |
 | blender_py      | Runs Python in the attached GUI session with a persistent kernel; `see=true` returns a frame. GUI-only: there is no headless fallback.                                                                                     |
 | blender_see     | GUI capture only: `viewpoint=viewport                                                                                                                                                                                      | camera                                                                                                                    | custom`, `mode=frame                              | sequence`, fixed aspect/size tiers. Camera animation and batch renders go to `blender_run(kind="render")`. |
 | blender_run     | The only job entry point: `action=submit` with `kind=render                                                                                                                                                                | headless`returns a job id immediately;`status/wait/collect/cancel/list`manage it;`action=tune` covers render performance. |
