@@ -548,3 +548,82 @@ def test_list_default_limit_50_and_pagination_bounds(monkeypatch, tmp_path):
     maxed = scan.list_assets({"limit": 200})
     assert maxed["ok"] is True
     assert len(maxed["items"]) == 60
+
+def _rows_by_path(result):
+    return {row["path"]: row for row in result["items"]}
+
+
+def test_list_real_generic_version_failure_with_new_and_old_headers(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    good = _write_blend(assets_root / "good.blend")
+    _assets(fake, good, [("OBJECT", "Good", [], "good", "embedded")])
+    new_fail = _write_blend(assets_root / "from-5.2.blend", b"BLENDER17-01v0502")
+    new_raw = "Error: Failed to read blend file '%s', not a blend file" % new_fail
+    fake.errors[str(new_fail)] = OSError(new_raw)
+    old_fail = _write_blend(assets_root / "old-header-5.2.blend", b"BLENDER-v502")
+    old_raw = "Error: Failed to read blend file '%s', not a blend file" % old_fail
+    fake.errors[str(old_fail)] = OSError(old_raw)
+
+    result = scan.list_assets({"source": "dsh", "limit": 200})
+    assert result["ok"] is True
+    rows = _rows_by_path(result)
+    assert rows[str(good)]["readable"] is True
+    for path, raw in ((new_fail, new_raw), (old_fail, old_raw)):
+        row = rows[str(path)]
+        assert row["readable"] is False
+        assert row["reason"] == "asset_version_unsupported", row
+        assert row["path"] == str(path)
+        assert row["sourceVersion"] == "5.2"
+        assert row["currentVersion"] == "4.2"
+        hint = row.get("hint")
+        assert isinstance(hint, str) and hint.strip()
+        lowered = hint.lower()
+        assert "not a blend" not in lowered
+        assert "failed to read blend file" not in lowered
+        assert raw not in hint
+        assert row.get("ref") is None
+
+
+def test_list_higher_source_still_loads_and_returns_readable_row(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    future = _write_blend(assets_root / "future.blend", b"BLENDER17-01v0502")
+    _assets(fake, future, [("OBJECT", "FutureAsset", ["future"], "future asset", "embedded")])
+    result = scan.list_assets({"source": "dsh", "limit": 200})
+    assert result["ok"] is True
+    row = _rows_by_path(result)[str(future)]
+    assert row["readable"] is True
+    assert row["sourceVersion"] == "5.2"
+    assert row["ref"]["name"] == "FutureAsset"
+    assert row["ref"]["library"] == str(future)
+    assert row["description"] == "future asset"
+
+
+def test_list_generic_failure_stays_invalid_when_source_not_higher(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    same = _write_blend(assets_root / "same-4.2.blend", b"BLENDER-v402")
+    same_raw = "Error: Failed to read blend file '%s', not a blend file" % same
+    fake.errors[str(same)] = OSError(same_raw)
+
+    fake.app = SimpleNamespace(version_string="5.10.0 LTS", version=(5, 10, 0))
+    boundary = _write_blend(assets_root / "boundary-5.2.blend", b"BLENDER17-01v0502")
+    boundary_raw = "Error: Failed to read blend file '%s', not a blend file" % boundary
+    fake.errors[str(boundary)] = OSError(boundary_raw)
+
+    diagnostic = _write_blend(assets_root / "diagnostic.blend", b"BLENDER17-01v0502")
+    fake.errors[str(diagnostic)] = RuntimeError("file was written by a newer version of Blender")
+
+    result = scan.list_assets({"source": "dsh", "limit": 200})
+    assert result["ok"] is True
+    rows = _rows_by_path(result)
+    for path in (same, boundary):
+        row = rows[str(path)]
+        assert row["readable"] is False
+        assert row["reason"] == "asset_invalid_file", row
+        assert not row.get("currentVersion")
+        assert not row.get("hint")
+    diag = rows[str(diagnostic)]
+    assert diag["readable"] is False
+    assert diag["reason"] == "asset_version_unsupported"
+    assert diag["sourceVersion"] == "5.2"
+    assert diag["currentVersion"] == "5.10"
+    assert isinstance(diag.get("hint"), str) and diag["hint"]
