@@ -310,7 +310,7 @@ describe('settings channel (protocol 13)', () => {
         type: 'handshake',
         instanceId: 'bad-ack',
         kind: 'user-gui',
-        version: '2.1.1',
+        version: '2.2.0',
         protocol: 13,
         project: '',
         capabilities: [],
