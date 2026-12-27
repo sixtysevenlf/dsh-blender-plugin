@@ -455,3 +455,18 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 - **WHEN** 经真实 host-local `asset_list(source="essentials")` 与对其中一个 `BRUSH` 的 `asset_get` 查询
 - **THEN** 该合法库不被标为 `asset_invalid_file`，列表能反映可读资产，get 成功或只返回真实版本兼容性领域错误
 
+### Requirement: 托管资产库自动注册幂等
+
+托管库注册 MUST 幂等。已有可写注册项的规范化根等于当前 host 下发的托管资产根时，addon MUST 复用实际条目且 MUST NOT 再调用 `asset_library_add`。Blender 按目录 basename 命名新条目时，显示名不同 MUST NOT 触发重复注册；首次真实保存只注册一次，后续保存、重开或重启 MUST 保持该库根仅一个注册项。
+
+#### Scenario: 已注册托管根但显示名不同
+
+- **GIVEN** Blender 已注册可写的托管根 `assets`，其规范化路径等于当前 `assets_root`，而 addon 偏好名为 `DSH Assets`
+- **WHEN** 真实保存以 `ensure=True` 解析目标并执行 `asset_save`
+- **THEN** 复用现有托管根，不调用 `asset_library_add`，Blender 的资产库列表不新增 `assets.001` 等重复条目
+
+#### Scenario: 首次注册后的连续保存与重启
+
+- **WHEN** 默认托管根尚未注册，真实保存首次创建该注册项，随后再次保存，并在退出重启后继续保存
+- **THEN** 首次只注册一次；后续通过实际注册根识别并复用，进程内和重启后均不新增同根重复项
+
