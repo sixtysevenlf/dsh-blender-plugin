@@ -6,7 +6,7 @@ import {
 } from '../../../src/tui/selection.js'
 import { createSelection } from '../../../src/surfaces/web/data/selection.js'
 
-// D9 shared draft text and TUI chip title for kind=asset selections.
+// Shared draft text and TUI chip title for kind=asset selections.
 // Web and TUI must consume the same shared selectionMessageText implementation;
 // legacy objects/collection/sub text must stay byte-for-byte unchanged.
 

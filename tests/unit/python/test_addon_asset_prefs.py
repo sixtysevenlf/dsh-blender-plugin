@@ -1,4 +1,4 @@
-"""D2 addon asset library preferences, SaveTarget resolver and provider seam (Red/Green)."""
+"""Addon asset library preferences, SaveTarget resolver and provider seam (Red/Green)."""
 
 from __future__ import annotations
 
