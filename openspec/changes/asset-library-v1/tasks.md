@@ -217,7 +217,7 @@
   - Out: 不把 fake 的新增库自动命名成请求的 `DSH Assets`；不声称 fake 能替代真实 bpy 注册，不删旧失败回执；不由测试写真实用户偏好或资产库。
   - Verify: 运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_addon_asset_prefs.py -q`，旧实现应因目标断言真实红灯而非语法/路径错误。至少覆盖：①实际偏好名 `DSH Assets` 而注册表已有 `assets`（规范化根等于 host 下发的 assets_root）时，`resolve_asset_save_target(ensure=True)` 复用可写托管根且不调用 `asset_library_add`、不产生 `assets.001`；连续两次 ensure 不新增条目。②真实首次未注册场景中 operator 按目录 basename 创建条目，后续同进程保存及模拟重启后的注册表能按路径识别该条目，不再注册。③保留同名自定义库、只读/缺失根、subfolder 校验等旧断言。
 
-- [ ] 4.10 [新发现·托管库注册幂等 Green 与重建 addon zip] 【Green】修复 addon resolver 对 Blender 实际命名条目的识别，并提交确定性重建包
+- [x] 4.10 [新发现·托管库注册幂等 Green 与重建 addon zip] 【Green】修复 addon resolver 对 Blender 实际命名条目的识别，并提交确定性重建包
   - Scope: `blender/addon/dsh_blender_bridge/ui/preferences.py`（仅保存目标/托管库注册识别与幂等所需逻辑）及对应重建的 `blender/addon/dsh_blender_bridge.zip`；4.9 回归不得放宽。
   - Out: 不修改 runtime `workflow.asset.save/save_core/SaveTarget` 契约、provider seam、host/Gateway、测试断言或 protocol13；不升级 addon 版本，不硬编码本机用户名；不通过每次先删偏好或忽略真实只读/缺失错误来掩盖重复；不手改 zip。
   - Verify: 4.9新增回归先红后绿且原偏好/resolver/打包测试全绿；运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_addon_asset_prefs.py tests/integration/python/test_addon_packaging.py -q` 退出0；两次 `npm run build:extension` 得相同新 SHA-256，`npm run check:extension` 与 `npm run check:python-static` 退出0，addon 仍2.2.0/protocol13、zip成员与源码一致。记录最终新 SHA；真实 Blender 4.2.23 中已有托管注册项时连续保存与重启后再保存都不新增重复条目的实机验收由6.2/6.3完成，任何 fake-only 绿不得勾完成。
