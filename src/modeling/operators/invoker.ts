@@ -3,7 +3,8 @@
  * 分派到受控域回调；结果分类、补偿核验与回执组装由 receipt.ts 负责。
  */
 import { isDeepStrictEqual } from 'node:util'
-import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import * as dshTools from '@deepseek-ai/dsh-tools'
+import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import {
   deepFreeze,
   fullSchema,
@@ -101,6 +102,13 @@ function snapshotRecord(value: object, stack: Set<object>, depth: number): Snaps
     out[key] = child.value
   }
   return { ok: true, value: out }
+}
+
+/** 受限助手：await 前捕获并冻结建模输入，复用严格 JSON 快照，不做静默消毒。 */
+export function snapshotModelingInput(value: unknown): Readonly<Record<string, unknown>> | null {
+  const snapshot = snapshotJson(value)
+  if (!snapshot.ok || !isJsonRecord(snapshot.value)) return null
+  return deepFreeze(snapshot.value) as unknown as Readonly<Record<string, unknown>>
 }
 
 function snapshotCaller(value: unknown): OperatorTrustedContext['caller'] {
@@ -301,11 +309,22 @@ function matchesSchema(schema: SchemaNode, value: JsonValue): boolean {
   }
 }
 
+type JsonValidator = (schema: JsonSchemaNode, value: unknown) => string[]
+
+/** 旧版宿主只提供 defineTool 时不能因缺失 named export 阻断导入；缺校验器必须失败关闭。 */
+function sdkValidator(): JsonValidator | null {
+  const candidate = (dshTools as unknown as { validateJsonSchemaValue?: unknown })
+    .validateJsonSchemaValue
+  return typeof candidate === 'function' ? (candidate as JsonValidator) : null
+}
+
 function validateArguments(op: string, value: JsonRecord): boolean {
   const sdk = sdkSchema(op)
   const full = fullSchema(op)
   if (!sdk || !full) return false
-  if (validateJsonSchemaValue(sdk as unknown as JsonSchemaNode, value).length > 0) return false
+  const validate = sdkValidator()
+  if (!validate) return false
+  if (validate(sdk as unknown as JsonSchemaNode, value).length > 0) return false
   return matchesSchema(full as SchemaNode, value)
 }
 
