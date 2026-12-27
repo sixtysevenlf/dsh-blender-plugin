@@ -222,7 +222,7 @@
   - Out: 不修改 op-policy 语义来迁就测试；不把 current_file 查询改成 headless 扫描；不访问网络；不用未运行项冒充通过。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/integration/js/asset-library-flow.test.ts tests/unit/js/asset-local.test.ts` 全部通过；在 4.2.23 上 asset native 的跨库/current_file 场景通过；记录断言证据：dsh/user/essentials/current_file 四来源查询与导入（Essentials 本地导入成功；本地文件缺失 `asset_not_found`；在线/未下载项在 addon 发送边界返回 `asset_not_local` 且不 POST/不写选择存储，不进入 importer）；current_file 导入 `asset_already_in_scene` 无 `.001`；无会话 current_file list/get（含 dry_run=true）会话门 `session_required` 且不启 headless；无会话 dsh/all/help 成功且 all 包含注册用户库；持写租约时文件库只读不拒；asset_save/import/selftest 无会话/无授权被拒。
 
-- [ ] 6.3 【验收】在可用 GUI Blender 上运行 Asset Browser 面板与选择草稿真实验收
+- [x] 6.3 【验收】在可用 GUI Blender 上运行 Asset Browser 面板与选择草稿真实验收
   - Scope: 仅验证记录：`local-workspace/asset-revision/acceptance/gui-asset-browser.md`（不改生产代码；GUI 测试缺陷回 1.2 Red 任务）。
   - Out: 不做 5.3 专项适配、不做大库性能基准；不把面板变成保存/导入入口；无可用 GUI 时只记录未运行，不标通过。
   - Verify: 在可用 GUI Blender（基线 4.2.23）运行 `python -m pytest -o addopts= -m gui tests/e2e/gui/test_native_gui.py -q -k asset_browser` 退出0并记录版本与日志；证据覆盖 Asset Browser 选中 0/1/20/21 个真实资产的面板空态/可发送/禁用提示/不抛异常；DSH/用户库/Essentials/当前文件均显示并可发送；点击发送后 `/host/selection/latest` 得到 kind=asset、1–20 refs；DSH/TUI/Web 草稿文本出现对应引用与来源/导入提示；面板 draw/发送不修改场景、选择、资产缩略图或版本；记录每项观察结果与数量。
