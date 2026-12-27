@@ -16,7 +16,13 @@
     "sourceCommit": "06ae144f9a1ae27522d90ff32699f1ede1f8fb99",
     "fileCount": 23,
     "aggregateSha256": "a382f148c568c1bfd28af70a80c8b613aeb48abfeba15c2d456447f86e64ca89",
-    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
+    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))",
+    "catalogAdditions": [
+      {
+        "family": "vision",
+        "op": "vision_infer"
+      }
+    ]
   },
   "previousBaseline": {
     "fileCount": 22,
