@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ModelingRollout, modelingSelectors } from '../../../../src/modeling/rollout.js'
+import {
+  ModelingRollout,
+  modelingSelectors,
+  operatorSelectors,
+} from '../../../../src/modeling/rollout.js'
+import type { OperatorSelectors } from '../../../../src/modeling/rollout.js'
 
 const version = '0.4.0-alpha.1'
 const plan = (...enable: string[]) => ({ version, enable })
@@ -94,9 +99,9 @@ describe('scoped, reversible modeling selections', () => {
 })
 
 it.each(['web', 'desktop'] as const)(
-  'permits the five declared alpha.2 opt-ins only for %s and returns the selected version',
+  'permits the declared alpha.2 opt-ins only for %s and returns the selected version',
   (target) => {
-    const ids = ['2.1', '2.2', '2.3', '2.8', '2.9']
+    const ids = ['2.1', '2.2', '2.3', '2.8', '2.9', '4.1', '4.2', '3.6', '3.7']
     const next = '0.4.0-alpha.2'
     const env = { [key]: JSON.stringify({ [target]: { version: next, enable: ids } }) }
     const p = new ModelingRollout(env)
@@ -142,3 +147,188 @@ it.each(['web', 'desktop'] as const)(
     }
   },
 )
+
+describe('operator selectors', () => {
+  const alpha2 = '0.4.0-alpha.2'
+  const all = ['4.1', '4.2', '3.6', '3.7'] as const
+  const routes = [() => 'legacy', () => 'candidate'] as const
+  const envFor = (target: 'web' | 'desktop', enable: readonly string[], version: unknown = alpha2) => ({
+    [key]: JSON.stringify({ [target]: { version, enable } }),
+  })
+
+  it('returns a frozen three-selector surface that defaults to legacy on both targets', () => {
+    for (const target of ['web', 'desktop'] as const) {
+      const selectors: OperatorSelectors = operatorSelectors(target, {})
+      expect(Object.isFrozen(selectors)).toBe(true)
+      expect(Object.keys(selectors).sort()).toEqual(['operators', 'taskActions', 'taskInvocation'])
+      for (const choose of Object.values(selectors)) {
+        expect(choose.length).toBe(2)
+        const candidate = vi.fn(() => 'candidate')
+        expect(choose(() => 'legacy', candidate)).toBe('legacy')
+        expect(candidate).not.toHaveBeenCalled()
+      }
+    }
+  })
+
+  it.each(['web', 'desktop'] as const)(
+    'enables operator selectors cumulatively on %s only when every prerequisite is opted in',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const partial = operatorSelectors(target, envFor(target, ['4.1', '4.2']))
+      expect(partial.operators(...routes)).toBe('candidate')
+      expect(partial.taskActions(...routes)).toBe('legacy')
+      expect(partial.taskInvocation(...routes)).toBe('legacy')
+      for (const choose of Object.values(operatorSelectors(other, envFor(target, ['4.1', '4.2'])))) {
+        expect(choose(...routes)).toBe('legacy')
+      }
+      const actions = operatorSelectors(target, envFor(target, ['4.1', '4.2', '3.6']))
+      expect(actions.operators(...routes)).toBe('candidate')
+      expect(actions.taskActions(...routes)).toBe('candidate')
+      expect(actions.taskInvocation(...routes)).toBe('legacy')
+      const full = envFor(target, all)
+      for (const choose of Object.values(operatorSelectors(target, full))) {
+        expect(choose(...routes)).toBe('candidate')
+      }
+      for (const choose of Object.values(operatorSelectors(other, full))) {
+        expect(choose(...routes)).toBe('legacy')
+      }
+    },
+  )
+
+  it('closes only selectors whose own prerequisites are missing', () => {
+    const cases: Array<[string[], boolean, boolean, boolean]> = [
+      [['4.1'], false, false, false],
+      [['4.2'], false, false, false],
+      [['4.1', '3.6', '3.7'], false, false, false],
+      [['4.2', '3.6', '3.7'], false, false, false],
+      [['4.1', '4.2'], true, false, false],
+      [['4.1', '4.2', '3.7'], true, false, false],
+      [['4.1', '4.2', '3.6'], true, true, false],
+      [['4.1', '4.2', '3.6', '3.7'], true, true, true],
+    ]
+    for (const [enable, operators, taskActions, taskInvocation] of cases) {
+      const selectors = operatorSelectors('web', envFor('web', enable))
+      expect([
+        selectors.operators(...routes),
+        selectors.taskActions(...routes),
+        selectors.taskInvocation(...routes),
+      ]).toEqual([
+        operators ? 'candidate' : 'legacy',
+        taskActions ? 'candidate' : 'legacy',
+        taskInvocation ? 'candidate' : 'legacy',
+      ])
+    }
+  })
+
+  it('re-reads the environment on every call and skips the candidate while disabled', () => {
+    const env: NodeJS.ProcessEnv = {}
+    const selectors = operatorSelectors('web', env)
+    const legacy = vi.fn(() => 'legacy')
+    const candidate = vi.fn(() => 'candidate')
+    expect(selectors.operators(legacy, candidate)).toBe('legacy')
+    expect(candidate).not.toHaveBeenCalled()
+    env[key] = JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2'] } })
+    expect(selectors.operators(legacy, candidate)).toBe('candidate')
+    env[key] = JSON.stringify({ web: { version: alpha2, enable: ['4.1'] } })
+    expect(selectors.operators(legacy, candidate)).toBe('legacy')
+    delete env[key]
+    expect(selectors.operators(legacy, candidate)).toBe('legacy')
+    expect(candidate).toHaveBeenCalledTimes(1)
+    expect(legacy).toHaveBeenCalledTimes(3)
+  })
+
+  it('evaluates all prerequisites from one environment value per call', () => {
+    let reads = 0
+    const value = JSON.stringify({
+      web: { version: alpha2, enable: ['4.1', '4.2', '3.6', '3.7'] },
+    })
+    const env = {
+      get DSH_BLENDER_MODELING_ROLLOUT() {
+        reads += 1
+        return value
+      },
+    } as NodeJS.ProcessEnv
+    const selectors = operatorSelectors('web', env)
+    expect(selectors.taskInvocation(() => 'legacy', () => 'candidate')).toBe('candidate')
+    expect(reads).toBe(1)
+  })
+
+  it.each([
+    ['{', 'invalid_plan'],
+    ['null', 'invalid_plan'],
+    [JSON.stringify({ web: { version: alpha2, enable: '4.1' } }), 'invalid_plan'],
+    [JSON.stringify({ web: { version: alpha2, enable: [true] } }), 'invalid_plan'],
+    [JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', '4.2'] } }), 'invalid_plan'],
+    [
+      JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', '3.1'] } }),
+      'unsupported_version',
+    ],
+    [JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2', 'bad'] } }), 'unknown_slice'],
+    [JSON.stringify({ web: { version: 'next', enable: ['4.1', '4.2'] } }), 'unsupported_version'],
+    [
+      JSON.stringify({ web: { version: alpha2, enable: ['4.1', '4.2'], extra: true } }),
+      'invalid_plan',
+    ],
+  ])('operator selectors fail closed for invalid scope %s', (value, code) => {
+    const env = { [key]: value }
+    expect(new ModelingRollout(env).inspect('web', '4.1')).toMatchObject({ ok: false, code })
+    for (const choose of Object.values(operatorSelectors('web', env))) {
+      expect(choose(() => 0, () => 1)).toBe(0)
+    }
+  })
+
+  it('keeps 3.1 and other internal slices rejected at alpha.2 and closes dependent selectors', () => {
+    for (const internal of ['3.1', '3.2', '3.3', '3.4', '3.5']) {
+      const env = {
+        [key]: JSON.stringify({ web: { version: alpha2, enable: [...all, internal] } }),
+      }
+      expect(new ModelingRollout(env).inspect('web', internal)).toMatchObject({
+        ok: false,
+        code: 'unsupported_version',
+      })
+      for (const choose of Object.values(operatorSelectors('web', env))) {
+        expect(choose(() => 0, () => 1)).toBe(0)
+      }
+    }
+  })
+
+  it('fails closed for near-miss alpha.2 versions, unknown profiles and independent slices', () => {
+    for (const version of [
+      '0.4.0-alpha.20',
+      '0.4.0-alpha.3',
+      '0.4.0-alpha.2+local',
+      '0.4.0',
+      '0.4.0-alpha.2 ',
+      ['0.4.0-alpha.2'],
+    ]) {
+      const env = envFor('web', all, version)
+      for (const choose of Object.values(operatorSelectors('web', env))) {
+        expect(choose(() => 0, () => 1)).toBe(0)
+      }
+    }
+    const full = envFor('web', all)
+    for (const profile of ['tui', 'headless', '', '__proto__', 'constructor', undefined, null]) {
+      for (const choose of Object.values(operatorSelectors(profile, full))) {
+        expect(choose(() => 'legacy', () => 'candidate')).toBe('legacy')
+      }
+    }
+    const guidanceOnly = envFor('web', ['2.1', '2.2', '2.3', '2.8', '2.9'])
+    for (const choose of Object.values(operatorSelectors('web', guidanceOnly))) {
+      expect(choose(() => 0, () => 1)).toBe(0)
+    }
+    for (const choose of Object.values(modelingSelectors('web', full))) {
+      expect(choose(() => 0, () => 1)).toBe(0)
+    }
+  })
+
+  it('does not retry a failing operator candidate through its legacy callback', () => {
+    const legacy = vi.fn()
+    const selectors = operatorSelectors('web', envFor('web', ['4.1', '4.2']))
+    expect(() =>
+      selectors.operators(legacy, () => {
+        throw new Error('already started')
+      }),
+    ).toThrow('already started')
+    expect(legacy).not.toHaveBeenCalled()
+  })
+})
