@@ -35,6 +35,7 @@ type Source = {
 type File = { file: string; content: string }
 type Gen = { ok: boolean; stale: unknown[]; files: File[] }
 type J = Record<string, unknown>
+type CatalogAddition = { family: string; op: string }
 type Baseline = {
   sourceCommit?: string
   fileCount: number
@@ -43,7 +44,7 @@ type Baseline = {
 }
 type Fixture = {
   source: { sha256: string; tool: string; counts: Record<string, number> }
-  baseline: Baseline & { sourceCommit: string }
+  baseline: Baseline & { sourceCommit: string; catalogAdditions: CatalogAddition[] }
   previousBaseline: Baseline
   projections: Record<string, string>
   exports: Record<string, string>
@@ -803,5 +804,50 @@ describe('modeling contract generation', () => {
     for (const op of modelingOps) {
       for (const table of planTables) eq(table.includes(op), false, op)
     }
+  })
+
+  it('records the single Vision catalog addition against the frozen legacy operator inventory', async () => {
+    const inventory = readJson('tests/fixtures/modeling/legacy-operator-inventory.json') as {
+      baseline: string
+      operators: Array<{ channel: string; family: string; op: string }>
+      excluded: Array<{ family: string; ops: string[] }>
+    }
+    eq(inventory.baseline, '2f08157b4f4e4748cd9fee3e6b01df456bf559a2', 'inventory baseline')
+    const key = ([family, op]: [string, string]) => family + '\u0000' + op
+    const historical = [
+      ...inventory.operators
+        .filter((entry) => entry.channel === 'plan')
+        .map((entry): [string, string] => [entry.family, entry.op]),
+      ...inventory.excluded.flatMap((entry) =>
+        entry.ops.map((op): [string, string] => [entry.family, op]),
+      ),
+    ]
+    const catalogModule = (await import('../../../runtime/catalog/data.generated.js')) as J
+    const actual = arr(Reflect.get(catalogModule, 'PLAN_CATALOG'), 'PLAN_CATALOG').flatMap(
+      (family) => {
+        const row = obj(family, 'family')
+        return arr(row.ops, 'ops').map((op): [string, string] => [
+          String(row.f),
+          String(row.prefix) + String(op),
+        ])
+      },
+    )
+    const historicalKeys = historical.map(key)
+    const actualKeys = actual.map(key)
+    eq(new Set(historicalKeys).size, historicalKeys.length, 'historical pairs must be unique')
+    eq(new Set(actualKeys).size, actualKeys.length, 'PLAN_CATALOG pairs must be unique')
+    const actualSet = new Set(actualKeys)
+    const historicalSet = new Set(historicalKeys)
+    eq(
+      historical.filter((pair) => !actualSet.has(key(pair))),
+      [],
+      'PLAN_CATALOG must not remove historical plan operators',
+    )
+    const additions: CatalogAddition[] = actual
+      .filter((pair) => !historicalSet.has(key(pair)))
+      .map(([family, op]) => ({ family, op }))
+    const expected: CatalogAddition[] = [{ family: 'vision', op: 'vision_infer' }]
+    eq(additions, expected, 'unique catalog addition')
+    eq(fixture.baseline.catalogAdditions, additions, 'fixture.baseline.catalogAdditions')
   })
 })
