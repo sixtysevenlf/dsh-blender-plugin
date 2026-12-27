@@ -486,3 +486,7 @@ def list_assets(args: Any = None) -> dict[str, Any]:
         "limit": limit,
         "offset": offset,
     }
+
+
+def get_asset(args: Any = None) -> dict[str, Any]:
+    raise NotImplementedError("task 2.8")

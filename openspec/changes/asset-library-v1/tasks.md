@@ -82,7 +82,7 @@
   - Out: 不实现 current_file/get/import/selftest；不访问网络；不改 host/UI。
   - Verify: 实现 D4/D6 的 dsh/user/essentials/all 列表：`useUserConfig` 选择由调用方传参；resources 根从 Blender system_resource 推出；行内 `thumbnail` 三态；默认/边界参数校验；不 mkdir DSH 根；不污染真实库。task 2.5 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.7 【Red】为 current_file 只读枚举与 asset_get 的元数据/缩略图对象/临时 PNG 写失败单测
+- [x] 2.7 【Red】为 current_file 只读枚举与 asset_get 的元数据/缩略图对象/临时 PNG 写失败单测
   - Scope: 仅测试：`tests/unit/python/test_asset_current.py`（新）, `tests/unit/python/test_asset_get.py`。可加仅签名的 get 空壳 helper（在 2.6 的 `scan.py` 或 `api.py` 内，不含逻辑）；若确添加 helper/改动包内文件，还可在 `config/py-versions.json`、`blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）同步冻结，未改包内文件则不动这两项。
   - Out: 不在 Red 写实现；不要求真实 GUI，可注入 fake bpy live data 与 fake preview；不改其他 op。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_current.py tests/unit/python/test_asset_get.py -q` 按预期失败。测试覆盖 current_file 仅返回有 `asset_data` 的 live ID 且不改变 `bpy.data`/选择；asset_get 成功回执 `thumbnail:{available:true,ms?}`、`images:[绝对路径]` 最多一张 128×128 有效 PNG、不向 JSON 塞像素；预览缺失/不可读返回 `{available:false,reason:"missing"|"unreadable"}` 且不留下半写 PNG；临时文件位于 Python `tempfile.gettempdir()` 下的唯一名，不引用 host `paths.WIN_TMP`/`K.paths.WIN_TMP`；无会话判断不在 Python（由策略层负责）。若本任务新增 helper/改动包内文件，须 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；未改包内文件则无需重生成。
