@@ -57,12 +57,12 @@
   - Out: 不 bump addon 版本（4.8）；不实现 buildSettings/addon 消费（3.4）；不手改生成物。
   - Verify: 按 D10 给顶层 `assets` 添加 required root 非空字符串、对象 additionalProperties:false；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.9 的 pytest 与 vitest 全部通过，旧 payload 合法。
 
-- [ ] 2.1 [重开·压缩容器识别 Red；保留双格式头断言] 【Red】为 naming 识别原生 Zstandard 压缩 `.blend` 容器补失败单测
+- [x] 2.1 [重开·压缩容器识别 Red；保留双格式头断言] 【Red】为 naming 识别原生 Zstandard 压缩 `.blend` 容器补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_naming.py`，并可在 `tests/fixtures/asset/zstd-v52.blend` 增加一个由真实 Blender 5.2.x 以 Zstandard 压缩保存的最小自有夹具（记录生成版本/命令/来源）；不改 `ref.py`／`naming.py`／版本冻结。保留既有明文旧12字节、新17字节及非法头断言。
   - Out: 不把实现回退为空壳，不写业务逻辑，不改调用方；不新增第三方依赖或用测试侧 monkeypatch 假装解压；不把真实 Essentials 原件复制进仓库或改写；不停止验收真正损坏的压缩输入。
   - Verify: 运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_asset_naming.py -q`，旧明文断言保持绿、新断言因当前只认明文头而红。新增：真实 Zstd 夹具首4字节为 `28 b5 2f fd`，`naming.blend_source_version(path)` 与 `naming.parse_blend_header(前17字节)` 不得抛 `asset_invalid_file`，须发出可被上层区分的“合法压缩候选、版本待 Blender 实际读取”信号（统一为本轮新领域码 `AssetNamingError.code == "asset_version_unknown"`，或同名纯层 helper；Red 按该契约断言）；普通截断/错 magic 明文仍 `asset_invalid_file`。实际损坏的 Zstd 由真实加载层归类，不在纯头函数里凭魔数宣称可读。
 
-- [ ] 2.2 [重开·压缩容器识别 Green；保留双格式头解析] 【Green】在 naming 纯逻辑中区分明文版本头与 Zstandard 压缩候选
+- [x] 2.2 [重开·压缩容器识别 Green；保留双格式头解析] 【Green】在 naming 纯逻辑中区分明文版本头与 Zstandard 压缩候选
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/naming.py`，以及为该包实际修改所必需的 `__init__.py` 版本 bump／`config/py-versions.json`；不重复改2.1测试。
   - Out: 不修改 scan/get/importer、不依赖 bpy、不引入压缩库、不删除既有12/17字节解析或伪造压缩文件版本；不靠硬编码5.2.4/5.2.5取代通用识别；仅 bump `workflow.asset.__version__` 并回写冻结。
   - Verify: 对已识别 Zstandard 帧魔数 `28 b5 2f fd` 的文件返回/抛出统一的 `asset_version_unknown` 候选信号（空版本不得冒充已解析5.2），让上层决定实际加载而不在命名层拒绝；明文旧12字节、新17字节 `BLENDER17-01v0502` 的严格解析及全部非法明文断言保持。2.1 pytest 与 `test_asset_ref.py` 全绿；`node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录 Red→Green。
@@ -77,12 +77,12 @@
   - Out: 不实现 list/get/import/selftest；除给被保存 ID 标记资产元数据外不修改用户场景数据；不修改 host/UI。
   - Verify: 实现 D3/D6：`save_core(args,target)` 只写注入的 `SaveTarget`；`save.py` 提供 `register_target_provider/get_registered_provider`，`API.save` 无 provider 时返回 `asset_library_unavailable` 且不写文件；provider 注册幂等且每次保存重新读取；成功 hard-link 后立即 unlink temp，正常返回无残留；仅底层 unlink 失败时目标保持成功、顶层 `warnings` 含 `{code:"temp_cleanup_failed",message:<诊断>}`且不回滚（不写 `details.warnings`）；`os.replace` 回退不覆盖他人；零字节预留按 `readable:false/asset_invalid_file` 处理且后续后缀不覆盖；保存回执 thumbnail 对象形状正确。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。task 2.3 的 pytest 全部通过。
 
-- [ ] 2.5 [重开·压缩文件扫描/真实加载分类 Red；保留跨版本断言] 【Red】为 asset_list 对真实 Zstandard `.blend` 候选走实际读取并正确分类补失败单测
+- [x] 2.5 [重开·压缩文件扫描/真实加载分类 Red；保留跨版本断言] 【Red】为 asset_list 对真实 Zstandard `.blend` 候选走实际读取并正确分类补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_scan.py`，只读复用2.1的真实压缩夹具并保留已有 fake 版本失败/损坏用例；不改 `scan.py`／包版本。
   - Out: 不写业务逻辑、不只测内部 helper、不以 mock 把 `blend_source_version` 直接改成5.2冒充压缩识别、不按扩展名或来源版本预判可读；旧断言不得放宽。
   - Verify: 运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_asset_scan.py -q`，原版本边界断言保持，新增真实压缩夹具断言在当前实现红。用 fake bpy 建模：①真实 Zstd 文件经 `naming` 只是版本未知候选，`asset_list` 必须进入 fake `libraries.load(..., assets_only=True)` 并返回 `readable:true` 的真实资产行，不得在 naming 阶段落成 `asset_invalid_file`（旧实现及只改2.2后的旧 scan 均应失败）；②同候选实际 load 抛损坏/截断异常时返回结构化 `asset_invalid_file`／不可读行，不能伪造成功或泄漏 raw；③原有明文显式新版本、数值比较、不预判可读等断言保留。
 
-- [ ] 2.6 [重开·压缩文件 list/get Green；保留统一版本失败分类] 【Green】让 scan 的扫描、list 与 get 在版本未知时服从真实 Blender 读取事实
+- [x] 2.6 [重开·压缩文件 list/get Green；保留统一版本失败分类] 【Green】让 scan 的扫描、list 与 get 在版本未知时服从真实 Blender 读取事实
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（仅接收 `asset_version_unknown` 候选、list/get/Essentials 发现的真实加载接线及必要的共享分类 helper）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.5测试。
   - Out: 不修改 importer（2.10）、不靠新增依赖解压、不把未知版本猜成当前/5.2、不跳过实际 `libraries.load`、不对损坏压缩文件兜底成功、不改变既有明文版本不兼容字段或路径归属；仅 bump包版本并冻结。
   - Verify: `list_assets`、`get_asset`（含 `library:null` 的 Essentials 唯一候选发现）识别 `asset_version_unknown` 后以未知版本进入真实加载，不以 `except AssetNamingError` 一概判损坏；fake 读成功返回可读资产及真实元数据（未知版本可保持空/既有未知表示），真实读取抛损坏异常返回 `asset_invalid_file` 且不写缩略图，版本相关错误仍只在真正加载失败后由共享 helper 分类。2.5及既有 scan/list/get 版本/路径测试全绿；真实4.2.23基线不因未知候选放宽明文规则；bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0并记录Red→Green。
@@ -97,12 +97,12 @@
   - Out: 不实现或修改 import／list；不改变当前文件只读、缩略图、版本分类或成功回执形状；不把空根／空注册表当通配，不以字符串前缀替代 realpath，不改其它 op；仅 bump 包版本并回写冻结。
   - Verify: 对显式文件 ref，`source="dsh"` 必须有非空 DSH root并 realpath 包含目标；`source="user"` 必须注册库列表非空且至少一根包含目标；显式 `source="essentials"` 必须有非空捆绑根并包含目标；根缺失、空注册表、库外路径、`..`／symlink 逃逸 MUST 在调用 `_load_target_item` 前返回 `asset_path_invalid`，不得 fail-open；合法注册根内查询与现有当前文件/缩略图/版本失败（含 top-level字段）全部保持。2.7 pytest全绿，按D10 bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录 Red→Green。
 
-- [ ] 2.9 [重开·importer 压缩容器 Red；保留路径边界、linked Library 回滚与跨版本断言] 【Red】为 asset_import 读取真实 Zstandard 压缩资产及损坏时回滚补失败单测
+- [x] 2.9 [重开·importer 压缩容器 Red；保留路径边界、linked Library 回滚与跨版本断言] 【Red】为 asset_import 读取真实 Zstandard 压缩资产及损坏时回滚补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_import.py`，只读复用2.1真实压缩夹具；保留全部既有路径归属、append/link、Library 回滚、Essentials/current_file 和明文跨版本断言，不改 importer／包版本。
   - Out: 不写业务逻辑、不把压缩文件伪报 asset_invalid_file 或 fake 成成功、不复制版本判定表、不改变既有路径安全与回滚断言、不降级真实不可读文件的领域错误。
   - Verify: 运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_asset_import.py -q`，旧断言保持绿，新增压缩用例红灯（只完成2.2后旧 importer 的 precheck 仍应红）。覆盖：①真实 Zstd 夹具、fake bpy current=5.2 且实际 `libraries.load` 成功时，公开 `import_assets` append 成功返回实际名称并创建数据；link=True成功保留新Library（沿用独立 fake）且无回归；②版本未知候选实际 load 抛损坏异常时返回结构化 `asset_invalid_file`、不导入且无部分残留；③混合 refs 首个成功后第二项真实加载失败仍全回滚。保留原有所有路径/版本字段/回滚测试。
 
-- [ ] 2.10 [重开·importer 压缩读取 Green；保留路径 fail-closed、完整回滚与明文版本分类] 【Green】让 asset_import 对 Zstandard 压缩候选先真实加载、成功即导入，失败才分类
+- [x] 2.10 [重开·importer 压缩读取 Green；保留路径 fail-closed、完整回滚与明文版本分类] 【Green】让 asset_import 对 Zstandard 压缩候选先真实加载、成功即导入，失败才分类
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（仅 `_file_version_precheck`／导入失败分类对 `asset_version_unknown` 的处理）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.9测试。
   - Out: 不修改 scan/get、不再改路径边界或 Library 回滚设计、不新增解压依赖、不猜压缩文件版本、不为压缩件绕过 `_resolve_file_path` 或真实 `libraries.load`、不把真正损坏/版本失败伪装成功；仅 bump版本并冻结。
   - Verify: precheck 区分 `asset_invalid_file` 与 `asset_version_unknown`：后者以未知版本进入实际加载，不因版本字符串空触发断言或提前拒绝。fake current=5.2、真实压缩夹具配 fake 成功加载时 append/成功 linked 正常；实际加载失败时非版本错误为 `asset_invalid_file`，有真实版本证据时沿用共享 helper 的数值/明确文本分类并保留字段，失败回滚含新建 Library、零部分导入。既有空根/库外 realpath/路径归属、linked Library 回滚、明确明文版本与字段测试全部保持；2.9及原 importer pytest全绿，bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
@@ -117,22 +117,22 @@
   - Out: 不删除或改名公开 `save`/`selftest` 函数、不改 literal API 的键/别名或公开 op 名称；不把裸 `AttributeError` 捕获后包装成成功摘要，不降低自检步骤/清理要求，不改其他 op 行为或绕过真实 bpy 闭环。
   - Verify: 按 D12「公开 callable 与同名实现子模块的绑定」修复：selftest 内部必须取得真正的 `save.py` 模块或直接绑定其中的 `SaveTarget`/`save_core`，不得再依赖已被公开函数占据的父包 `save` 属性；可用独立 `importlib.import_module(__package__ + ".save")` 或 `from .save import SaveTarget, save_core` 等同样安全的显式绑定，保持 `workflow.asset.API` 七键及 `save`/`selftest` callable 不变。先跑 2.11 的 fresh 子进程回归确认红灯到转绿，再运行 `python -m pytest -o addopts= tests/unit/python/test_asset_selftest.py tests/unit/python/test_asset_api_contract.py -q` 全部通过（既有隔离/清理/保存失败/导入失败/参数校验不得回退）；task 1.1 修正后的真实 Blender 4.2.23 native `asset_selftest` 干净公开入口用例必须通过并实际返回 `ok:true` 的 save/list/get/import 结果且无污染。按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录同一回归先红后绿及版本冻结。
 
-- [ ] 3.1 [重开·GUI 通用模块 dispatch 的 dict 回执 Red] 【Red】为生成 Python 路径的 `dispatchViaKernelModule` 增加结构化 dict 返回回归，保留字符串返回
+- [x] 3.1 [重开·GUI 通用模块 dispatch 的 dict 回执 Red] 【Red】为生成 Python 路径的 `dispatchViaKernelModule` 增加结构化 dict 返回回归，保留字符串返回
   - Scope: 仅测试 `tests/unit/js/dispatcher-routes.test.ts`（可加同层独立 test，不新增依赖）；保留已有范围测试，不修改 `runtime/core/dispatcher/plan-call.ts`、asset runtime 或其他生产代码。
   - Out: 不调用真实 Blender、不改测试宽松跳过、不把 asset `dispatch` 改成返回字符串来绕过、不删除其它模块现有字符串 dispatch 断言。
   - Verify: 先运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/dispatcher-routes.test.ts`，原测试绿、新增断言在旧生成脚本上红。通过对真实 `dispatchViaKernelModule`／路由生成的脚本捕获并验证：asset 自检与 `asset_list current_file` 路径的 `dispatch` 返回 dict 时不得把 dict 直接与 `"LOOP "` 拼接，生成脚本必须对非字符串结构化结果 JSON 编码后再输出，历史字符串结果保持既有语义；至少断言旧脚本的 raw `print("LOOP " + K.api(...)["dispatch"](...))` 不满足新契约且预期为结构化对象。实际 Python 执行结果由6.2真实验收，不以只测一个 fake JSON 字符串替代。
 
-- [ ] 3.2 [重开·GUI 通用模块 dispatch 序列化 Green] 【Green】修复 `plan-call.ts` 的通用模块回执编码并保持其它模块不回归
+- [x] 3.2 [重开·GUI 通用模块 dispatch 序列化 Green] 【Green】修复 `plan-call.ts` 的通用模块回执编码并保持其它模块不回归
   - Scope: `runtime/core/dispatcher/plan-call.ts`（仅 `dispatchViaKernelModule` 生成的 Python 回执编码；必要时同文件内私有 helper），不改 Python asset 业务、不改路由生成表或 `extractLoop` 公共契约。
   - Out: 不把所有 asset op 改成字符串返回，不给 asset 单独写第二条 GUI 通路，不删结构化字段，不改变其它字符串返回模块的输出；不改已生成 routes、不新增依赖或 HTTP route。
   - Verify: 生成的 Python 对 `K.api(addr)["dispatch"](...)` 的结果先区分结构化非字符串（至少 dict/list）并 JSON 编码为文本再写 `LOOP `，字符串结果原样保留，Gateway 既有 `extractLoop` 解析后得到对象而非 TypeError 字符串。3.1 新断言转绿，`dispatcher-routes.test.ts`、`plan-dispatch.test.ts`、`engine-surface.test.ts` 等相关既有测试全绿；`node scripts/gen.mjs --check` 仍退出0（不改生成物）。真实 `/plan asset_selftest`／`current_file` 由6.2验收，不以单测替代。
 
-- [ ] 3.3 [重开·headless facts 的 DSH_ASSET_ROOT Red] 【Red】为 `facts.install(K, payload_env)` 在真实进程环境丢失资产根补失败回归
+- [x] 3.3 [重开·headless facts 的 DSH_ASSET_ROOT Red] 【Red】为 `facts.install(K, payload_env)` 在真实进程环境丢失资产根补失败回归
   - Scope: 仅测试 `tests/unit/python/test_session_facts.py`（保留原 from_environment／apply_session 断言）。不改 `kernel/facts.py`、boot、settings、addon；不新增生产逻辑。
   - Out: 不只重复直接向 `from_environment` 传手写映射的自证测试，不读取或改写真实用户资产；不要求 `install` 从 HOME 推导根，不改变 addon handshake facts 合同。
   - Verify: 运行 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_session_facts.py -q`，原测试绿、新增回归在旧实现红。用 monkeypatch 把真实进程 `os.environ["DSH_ASSET_ROOT"]` 设为隔离绝对根，调用与 `boot.invoke` 相同接缝 `facts.install(K, payload_env)`，其中 `payload_env` 是仅含平台/配置且不含或为空 `DSH_ASSET_ROOT` 的 boot 配置映射；断言返回的 `K.facts.assets_root` 与 `facts.current().assets_root` 均为该真实根，非依赖 HOME 推导。补保留优先级：真实 `apply_session(assets={"root": session_root})` 后 hot update 根优先于进程 env，`from_environment({})` 缺省空；新增断言失败须落在 assets_root 为空而非夹具/导入错误。
 
-- [ ] 3.4 [重开·headless facts 的资产根来源 Green] 【Green】让 boot payload 安装时 headless facts 看见真实进程 DSH_ASSET_ROOT，保持 handshake 优先级
+- [x] 3.4 [重开·headless facts 的资产根来源 Green] 【Green】让 boot payload 安装时 headless facts 看见真实进程 DSH_ASSET_ROOT，保持 handshake 优先级
   - Scope: `blender/python/dsh_blender_runtime/kernel/facts.py`（仅 `install`／环境来源合并及必要私有 helper）；不改 `boot.py`、`runtime/core/plan/asset/index.ts`、home 解析或 addon，不 bump 版本、不改生成物。
   - Out: 不改变 `HOME_LAYOUT_DIRS`、不重读 host home 变量、不从 profile 猜测 assets 根、不让 payload 中的其它配置被 os.environ 意外覆盖、不削弱 addon `apply_session(assets=...)` 既有权威优先级；不新增配置键。
   - Verify: 当 `install(K, env)` 的 env 是 boot payload 静态配置映射时，真实进程 `DSH_ASSET_ROOT` 进入 `SessionFacts.assets_root` 并同步 `K.facts`／`facts.current()`；显式实际 env 值和 `apply_session(assets=...)` 优先级保持，其它既有 facts/outdir/args 测试不回退。3.3 pytest 全绿，另跑 `test_addon_session_settings.py`、`test_addon_settings.py` 及 `tests/integration/js/settings-channel.test.ts` 相关既有验证；真实 Gateway→host-local list/get 跨进程闭环由6.2验收。
@@ -167,12 +167,12 @@
   - Out: 不在 Web/TUI 各写一份 asset 文案；不改 selection wire 结构或 selectionstore 校验；不新增 route。
   - Verify: 按 D9 添加 asset 分支与来源标签/导入提示，Web 继续调用共享 `selectionMessageText`，TUI chip title 加 asset 分支；旧文本完全不变。task 3.9 全部 vitest 通过。
 
-- [ ] 4.1 [重开·真实 provider 注入假绿 Red] 【Red】让 addon 资产 provider 回归忠实公开包属性遮蔽，证明 execute_code 未注册真实 provider
+- [x] 4.1 [重开·真实 provider 注入假绿 Red] 【Red】让 addon 资产 provider 回归忠实公开包属性遮蔽，证明 execute_code 未注册真实 provider
   - Scope: 仅测试 `tests/unit/python/test_addon_asset_prefs.py`（可纠正 `_install_fake_runtime_save` 的失真替身并增真实包 fresh 回归）；不改 addon `commands/core/__init__.py`、runtime 包、preferences 或版本。
   - Out: 不把 `asset_mod.save` 伪造成 module 来掩盖生产公开 callable；不手工注册 provider 绕过 `execute_code`；不放宽原偏好/resolver 测试、不触碰真实用户偏好或真实资产库；旧包未安装时的安全降级须保留。
   - Verify: 先用 `.venv/Scripts/python.exe -m pytest -o addopts= tests/unit/python/test_addon_asset_prefs.py -q` 复现：旧实现原测可绿，但新增以真实 `dsh_blender_runtime.workflow.asset` 包（fresh，父包 `save` 为公开 function，不手动 preimport 子模块）经真实 `execute_code` 的用例失败——`_ensure_asset_target_provider()` 返回 None／`get_registered_provider()` 为 None。断言存在 runtime 时应取得真实 `types.ModuleType` 的 `workflow.asset.save`，注册的是 `commands.core._asset_target_provider`，连续两次 execute_code 仍幂等只注册该闭包；同时验证 runtime 确实未安装时跳过注册且 asset_save 保持结构化 `asset_library_unavailable`。
 
-- [ ] 4.2 [重开·真实 provider 绑定 Green 与扩展包更新] 【Green】修复 addon 对真实实现模块的解析，保留幂等闭包与未安装降级
+- [x] 4.2 [重开·真实 provider 绑定 Green 与扩展包更新] 【Green】修复 addon 对真实实现模块的解析，保留幂等闭包与未安装降级
   - Scope: `blender/addon/dsh_blender_bridge/commands/core/__init__.py`（仅 `_ensure_asset_target_provider` 的模块解析／错误可见性）与该源码对应的已提交 `blender/addon/dsh_blender_bridge.zip` 重建产物；不改 runtime 公开 API／版本、其它 addon 模块或版本号。
   - Out: 不删除或改名公开 `workflow.asset.save` callable，不重新引入父包属性歧义，不手工要求用户注册 provider，不改 `_asset_target_provider` 的偏好/ensure=True 语义；未安装 runtime 不崩溃。存在 runtime 但导入内部模块/注册失败不得再被宽泛 except 静默吞成“无 provider”；只捕获真正的 runtime 未安装情形。不改变 addon 2.2.0／protocol13，只重建 zip 使其与源码一致。
   - Verify: 使用 `importlib.import_module("dsh_blender_runtime.workflow.asset.save")`（或等价真实模块解析）取得 `register_target_provider/get_registered_provider`；真实 fresh 包经 execute_code 前自动注册且第二次幂等仍同一闭包，`get_registered_provider() is _asset_target_provider`，缺失 runtime 的既有降级仍返回结构化不可用；绑定/注册异常有可见失败，不复现 AttributeError 被吞。4.1及原 addon 资产测试全绿；运行项目扩展重建并 `npm run check:extension` 退出0，记录新 zip SHA-256，安装给真实 GUI 的最终证据在6.2／6.5。
