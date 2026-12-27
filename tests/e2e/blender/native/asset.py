@@ -689,22 +689,50 @@ def test_asset_selftest_isolated_no_pollution(ctx):
     ctx.check("asset.selftest.temp_cleaned", new_tmp == [], new_tmp)
 
 
+def _path_key(value):
+    text = str(value or "")
+    if not text:
+        return ""
+    return os.path.normcase(os.path.realpath(os.path.abspath(text)))
+
+
+def _has_version_hint(receipt):
+    hint = receipt.get("hint") if isinstance(receipt, dict) else None
+    if not isinstance(hint, str) or not hint.strip():
+        return False
+    lowered = hint.lower()
+    return "not a blend" not in lowered and "failed to read blend file" not in lowered
+
+
+def _cross_receipt_fields_ok(ctx, prefix, receipt, path, source_version, current_version):
+    ctx.check(prefix + ".path", _path_key(receipt.get("path")) == _path_key(path), receipt)
+    ctx.check(prefix + ".sourceVersion", receipt.get("sourceVersion") == source_version, receipt)
+    ctx.check(prefix + ".currentVersion", receipt.get("currentVersion") == current_version, receipt)
+    ctx.check(prefix + ".hint", _has_version_hint(receipt), receipt)
+
+
 def test_asset_version_header_and_invalid_file(ctx):
     asset, root = _prepare_env(ctx)
     ob = _make_object("VerObj")
     saved = _save(ctx, asset, {"object": ob.name})
     ctx.require("asset.version.save.ok", saved.get("ok") is True, saved)
     path = Path(saved["path"])
-    header = path.read_bytes()[:12]
-    expected_header = ("BLENDER-v%d%02d" % (bpy.app.version[0], bpy.app.version[1])).encode("ascii")
-    ctx.check("asset.version.header_magic", header == expected_header, {"got": header, "expected": expected_header})
-    expected_version = "%d.%d" % (bpy.app.version[0], bpy.app.version[1])
-    ctx.check("asset.version.save_source_version", str(saved.get("sourceVersion", "")).startswith(expected_version),
+    major, minor = bpy.app.version[0], bpy.app.version[1]
+    if major >= 5:
+        expected_header = ("BLENDER17-01v%02d%02d" % (major, minor)).encode("ascii")
+        header = path.read_bytes()[:17]
+    else:
+        expected_header = ("BLENDER-v%d%02d" % (major, minor)).encode("ascii")
+        header = path.read_bytes()[:12]
+    ctx.check("asset.version.header_magic", header == expected_header,
+              {"got": header, "expected": expected_header})
+    expected_version = "%d.%d" % (major, minor)
+    ctx.check("asset.version.save_source_version", saved.get("sourceVersion") == expected_version,
               saved.get("sourceVersion"))
     rows = _items(_list(ctx, asset, {"source": "dsh", "library": root, "query": "VerObj"}))
     row = _find_row(rows, id_type="OBJECT", name="VerObj")
     ctx.require("asset.version.listed", row is not None, rows)
-    ctx.check("asset.version.list_source_version", str(row.get("sourceVersion", "")).startswith(expected_version), row)
+    ctx.check("asset.version.list_source_version", row.get("sourceVersion") == expected_version, row)
 
     broken_path = Path(root) / "broken.blend"
     broken_path.write_bytes(b"NOT-A-BLEND-FILE")
@@ -724,14 +752,124 @@ def test_asset_version_header_and_invalid_file(ctx):
 
     cross = os.environ.get("DSH_ASSET_CROSS_VERSION_BLEND", "")
     if cross:
-        res = _list(ctx, asset, {"source": "dsh", "library": str(Path(cross).parent), "limit": 200})
-        ctx.require("asset.version.cross_list.ok", res.get("ok") is True, res)
-        cross_rows = _items(res)
-        cross_row = next((r for r in cross_rows if isinstance(r, dict) and (
-            str(r.get("path", "")).lower() == os.path.abspath(cross).lower()
-            or (isinstance(r.get("ref"), dict) and str(r["ref"].get("library", "")).lower() == os.path.abspath(cross).lower())
-        )), None)
-        ctx.check("asset.version.cross_readable_false", cross_row is not None and cross_row.get("readable") is False,
-                  cross_row)
-        ctx.check("asset.version.cross_reason", cross_row is not None
-                  and cross_row.get("reason") == "asset_version_unsupported", cross_row)
+        cross_path = os.path.abspath(cross)
+        cross_dir = os.path.dirname(cross_path)
+        reader_version = "%d.%d" % (major, minor)
+        facts = importlib.import_module("dsh_blender_runtime.kernel.facts")
+        old_root = _TARGET_ROOT
+        old_asset_env = os.environ.get("DSH_ASSET_ROOT")
+        os.environ["DSH_ASSET_ROOT"] = cross_dir
+        try:
+            try:
+                facts.apply_session(assets={"root": cross_dir}, env=dict(os.environ))
+            except TypeError:
+                facts.apply_session(assets={"root": cross_dir})
+            res = _list(ctx, asset, {"source": "dsh", "limit": 200})
+            ctx.require("asset.version.cross_list.ok", res.get("ok") is True, res)
+            cross_rows = _items(res)
+            cross_row = None
+            for r in cross_rows:
+                if not isinstance(r, dict):
+                    continue
+                if _path_key(r.get("path")) == _path_key(cross_path):
+                    cross_row = r
+                    break
+                ref = r.get("ref")
+                if isinstance(ref, dict) and _path_key(ref.get("library")) == _path_key(cross_path):
+                    cross_row = r
+                    break
+            ctx.require("asset.version.cross_row_present", cross_row is not None,
+                        {"target": cross_path, "paths": [r.get("path") for r in cross_rows if isinstance(r, dict)]})
+            print("  INFO asset.version.cross_row " + json.dumps({
+                "path": cross_row.get("path"),
+                "ref": cross_row.get("ref"),
+                "readable": cross_row.get("readable"),
+                "reason": cross_row.get("reason"),
+                "sourceVersion": cross_row.get("sourceVersion"),
+                "currentVersion": cross_row.get("currentVersion"),
+                "hint": cross_row.get("hint"),
+            }, ensure_ascii=False))
+            ctx.check("asset.version.cross_row_target_path",
+                      _path_key(cross_row.get("path")) == _path_key(cross_path), cross_row)
+
+            cross_ref = {
+                "source": "dsh",
+                "library": cross_path,
+                "id_type": "OBJECT",
+                "name": "CrossObject",
+            }
+            supports_new = (major, minor) >= (4, 5)
+            if supports_new:
+                ctx.check("asset.version.cross_readable_true", cross_row.get("readable") is True, cross_row)
+                ctx.check("asset.version.cross_list_source_version",
+                          cross_row.get("sourceVersion") == "5.2", cross_row)
+                got = _dispatch(ctx, asset, "get", {"ref": cross_ref})
+                ctx.check("asset.version.cross_get_ok",
+                          got.get("ok") is True and got.get("sourceVersion") == "5.2", got)
+                before_objects = sorted(o.name for o in bpy.data.objects)
+                before_meshes = sorted(m.name for m in bpy.data.meshes)
+                imported = _dispatch(ctx, asset, "import", {"ref": cross_ref})
+                ctx.check("asset.version.cross_import_ok", imported.get("ok") is True, imported)
+                ctx.check("asset.version.cross_import_object",
+                          "CrossObject" in [o.name for o in bpy.data.objects],
+                          [o.name for o in bpy.data.objects])
+                for obj in list(bpy.data.objects):
+                    if obj.name not in before_objects:
+                        try:
+                            bpy.data.objects.remove(obj, do_unlink=True)
+                        except Exception:
+                            pass
+                for mesh in list(bpy.data.meshes):
+                    if mesh.name not in before_meshes and getattr(mesh, "users", 0) == 0:
+                        try:
+                            bpy.data.meshes.remove(mesh)
+                        except Exception:
+                            pass
+                ctx.check("asset.version.cross_import_cleanup",
+                          sorted(o.name for o in bpy.data.objects) == before_objects,
+                          [o.name for o in bpy.data.objects])
+            else:
+                ctx.check("asset.version.cross_readable_false", cross_row.get("readable") is False, cross_row)
+                ctx.check("asset.version.cross_reason",
+                          cross_row.get("reason") == "asset_version_unsupported", cross_row)
+                ctx.check("asset.version.cross_list_source_version",
+                          cross_row.get("sourceVersion") == "5.2", cross_row)
+                ctx.check("asset.version.cross_list_current_version",
+                          cross_row.get("currentVersion") == reader_version, cross_row)
+                ctx.check("asset.version.cross_list_hint", _has_version_hint(cross_row), cross_row)
+                ctx.check("asset.version.cross_list_no_ref", cross_row.get("ref") is None, cross_row)
+
+                failed_get = _dispatch(ctx, asset, "get", {"ref": cross_ref})
+                ctx.check("asset.version.cross_get_failure",
+                          failed_get.get("ok") is False
+                          and failed_get.get("error") == "asset_version_unsupported"
+                          and failed_get.get("stage") == "get", failed_get)
+                _cross_receipt_fields_ok(ctx, "asset.version.cross_get", failed_get,
+                                         cross_path, "5.2", reader_version)
+                ctx.check("asset.version.cross_get_no_success_fields",
+                          "ref" not in failed_get and "images" not in failed_get
+                          and "thumbnail" not in failed_get, failed_get)
+
+                before_objects = sorted(o.name for o in bpy.data.objects)
+                before_meshes = sorted(m.name for m in bpy.data.meshes)
+                failed_import = _dispatch(ctx, asset, "import", {"ref": cross_ref})
+                ctx.check("asset.version.cross_import_failure",
+                          failed_import.get("ok") is False
+                          and failed_import.get("error") == "asset_version_unsupported"
+                          and failed_import.get("stage") == "import", failed_import)
+                _cross_receipt_fields_ok(ctx, "asset.version.cross_import", failed_import,
+                                         cross_path, "5.2", reader_version)
+                ctx.check("asset.version.cross_import_unchanged",
+                          sorted(o.name for o in bpy.data.objects) == before_objects
+                          and sorted(m.name for m in bpy.data.meshes) == before_meshes,
+                          {"objects": [o.name for o in bpy.data.objects],
+                           "meshes": [m.name for m in bpy.data.meshes]})
+        finally:
+            if old_asset_env is None:
+                os.environ.pop("DSH_ASSET_ROOT", None)
+            else:
+                os.environ["DSH_ASSET_ROOT"] = old_asset_env
+            try:
+                facts.apply_session(assets={"root": old_root}, env=dict(os.environ))
+            except TypeError:
+                facts.apply_session(assets={"root": old_root})
