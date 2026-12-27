@@ -107,9 +107,7 @@ describe('session-free plan op policy', () => {
       sessionRead: true,
       needsSession: true,
     })
-    expect(
-      planGateMode('asset_get', true, { ref: { source: 'current_file' } }),
-    ).toMatchObject({
+    expect(planGateMode('asset_get', true, { ref: { source: 'current_file' } })).toMatchObject({
       sessionRead: true,
       needsSession: true,
     })

@@ -156,7 +156,8 @@ describe('asset family contract', () => {
     expect(opsDoc.ops.some((row: any) => row.full_name === 'asset_import_asset')).toBe(false)
     expect(
       opsDoc.ops.some(
-        (row: any) => row.family === 'asset' && (row.full_name === 'asset_help' || row.target === 'help'),
+        (row: any) =>
+          row.family === 'asset' && (row.full_name === 'asset_help' || row.target === 'help'),
       ),
     ).toBe(false)
   })

@@ -65,9 +65,7 @@ function isAbsoluteLibrary(library: string): boolean {
     /^\\\\[^\\]+\\[^\\]+/.test(library)
   )
 }
-type AssetSelectionResult =
-  | { ok: true; assets: SelectionAsset[] }
-  | { ok: false; detail: string }
+type AssetSelectionResult = { ok: true; assets: SelectionAsset[] } | { ok: false; detail: string }
 /** 未消费的选中超过这个年龄只做提示，不阻止消费。 */
 export const STALE_MS = 10 * 60 * 1000
 
@@ -347,7 +345,10 @@ function sanitizeAssetSelection(sel: Record<string, unknown>): AssetSelectionRes
   return { ok: true, assets: assets }
 }
 
-function buildAssetPayload(src: Record<string, unknown>, assets: SelectionAsset[]): SanitizedPayload {
+function buildAssetPayload(
+  src: Record<string, unknown>,
+  assets: SelectionAsset[],
+): SanitizedPayload {
   const sel = asRec(src.selection)
   const scene = asRec(src.scene)
   const activityRec =

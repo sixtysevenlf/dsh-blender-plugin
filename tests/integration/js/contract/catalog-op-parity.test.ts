@@ -78,7 +78,13 @@ describe('real catalog and ops.json parity', () => {
     ).toBe(246)
     expect(sourceFamilies.map((family: any) => family.f)).toContain('asset')
     const assetRows = opsDoc.ops.filter((row: { family?: string }) => row.family === 'asset')
-    expect(assetRows.map((row: { op: string }) => row.op).sort()).toEqual(['get', 'import', 'list', 'save', 'selftest'])
+    expect(assetRows.map((row: { op: string }) => row.op).sort()).toEqual([
+      'get',
+      'import',
+      'list',
+      'save',
+      'selftest',
+    ])
     expect(assetRows.find((row: { op: string }) => row.op === 'import')).toMatchObject({
       family: 'asset',
       op: 'import',
@@ -88,7 +94,12 @@ describe('real catalog and ops.json parity', () => {
       kind: 'api',
       catalog: true,
     })
-    expect(opsDoc.ops.some((row: { op?: string; full_name?: string }) => row.op === 'import_asset' || row.full_name === 'asset_import_asset')).toBe(false)
+    expect(
+      opsDoc.ops.some(
+        (row: { op?: string; full_name?: string }) =>
+          row.op === 'import_asset' || row.full_name === 'asset_import_asset',
+      ),
+    ).toBe(false)
   })
 
   it('keeps (address, op) unique and render_help singular', () => {

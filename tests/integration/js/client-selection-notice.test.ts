@@ -100,9 +100,7 @@ describe('selection draft insertion stays silent on success', () => {
           kind: 'asset',
           count: 1,
           names: ['Chair'],
-          assets: [
-            { source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' },
-          ],
+          assets: [{ source: 'dsh', library: 'D:/dsh-assets', id_type: 'OBJECT', name: 'Chair' }],
         },
       },
     )

@@ -88,7 +88,9 @@ describe('asset library cross-source flow', () => {
       const res = await backend.post('/plan', { op, args }, caller)
       expect(res.status, op).toBe(409)
       expect(res.json.ok, op).toBe(false)
-      expect(String(res.json.code || res.json.error), op).toMatch(/^session_(required|unavailable)$/)
+      expect(String(res.json.code || res.json.error), op).toMatch(
+        /^session_(required|unavailable)$/,
+      )
     }
   })
 
@@ -106,10 +108,7 @@ describe('asset library cross-source flow', () => {
   })
 
   it('stores a valid kind=asset selection and derives count/names without pixels', async () => {
-    const pushed = await backend.post(
-      '/host/selection',
-      assetPayload([DSH_REF, ESSENTIALS_REF]),
-    )
+    const pushed = await backend.post('/host/selection', assetPayload([DSH_REF, ESSENTIALS_REF]))
     expect(pushed.status).toBe(200)
     expect(pushed.json.ok).toBe(true)
     const seq = pushed.json.seq
@@ -144,7 +143,9 @@ describe('asset library cross-source flow', () => {
       assetPayload([{ ...DSH_REF, source: 'online' }]),
       assetPayload([{ ...DSH_REF, id_type: 'NOT_A_TYPE' }]),
       assetPayload([{ ...DSH_REF, library: 'relative/path' }]),
-      assetPayload([DSH_REF], { selection: { kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF], extra: true } }),
+      assetPayload([DSH_REF], {
+        selection: { kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF], extra: true },
+      }),
     ]
     for (const body of bad) {
       const res = await fetch(backend.base + '/host/selection', {
@@ -187,9 +188,15 @@ describe('asset library cross-source flow', () => {
     expect(user).toContain('用户库')
     expect(current).toContain('当前文件')
 
-    expect(selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] })).toContain('资产')
-    expect(selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] })).toContain('Chair')
-    expect(selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] })).toContain('dsh')
+    expect(
+      selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] }),
+    ).toContain('资产')
+    expect(
+      selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] }),
+    ).toContain('Chair')
+    expect(
+      selectionChipTitle({ kind: 'asset', count: 1, names: ['Chair'], assets: [DSH_REF] }),
+    ).toContain('dsh')
     const two = selectionChipTitle({
       kind: 'asset',
       count: 2,

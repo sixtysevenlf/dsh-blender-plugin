@@ -150,7 +150,6 @@ export function planImagePaths(res: unknown): string[] {
   return out
 }
 
-
 /** Best-effort cleanup for temporary PNG paths returned by asset_get. */
 export function cleanupTempImages(paths: readonly unknown[]): {
   removed: string[]
