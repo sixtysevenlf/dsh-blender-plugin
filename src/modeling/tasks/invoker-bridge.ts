@@ -1,10 +1,7 @@
-/**
- * 3.7 账本调用桥：从真实 SDK exec/EXEC_CTX 与 Host agents/subagents 服务解析受信身份，
- * 经 OperatorAdapter/Invoker 统一分派，按 profile + 根会话哈希隔离 SQLite 账本。
- */
+/** 3.7 账本调用桥：受信身份解析、统一分派与按 profile/根会话隔离的账本访问。 */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { EXEC_CTX, type CallerInfo } from '../../contracts/exec-context.js'
 import type { HostContext } from '../../host/context.js'
@@ -61,6 +58,8 @@ interface CallState extends Identity {
   provider: RecoveryProvider
   serviceAudited: boolean
   canAssign(id: string): boolean
+  op: string
+  input: Readonly<Record<string, unknown>>
 }
 interface BridgeRuntime {
   ctx: HostContext
@@ -145,29 +144,30 @@ function readExecAgent(exec: unknown): { agent: HostAgent; signal: AbortSignal |
   const signal = exec.signal instanceof AbortSignal ? exec.signal : null
   return { agent: raw as unknown as HostAgent, signal }
 }
+function buildIdentity(
+  runtime: BridgeRuntime,
+  agent: HostAgent,
+  root: HostAgent,
+  role: 'main' | 'sub',
+  link: Delegation | null,
+): Identity {
+  const caller: OperatorCaller = { id: agent.id, role }
+  const ledgerCaller: LedgerCaller =
+    role === 'main' ? { id: agent.id, role } : { id: agent.id, role, parentId: root.id }
+  const profile = runtime.profile
+  const rootId = root.id
+  return { agent, root, role, caller, ledgerCaller, link, profile, rootId }
+}
 function resolveMain(
   runtime: BridgeRuntime,
   services: HostServices,
   agent: HostAgent,
   caller: CallerInfo,
 ): IdentityResult {
-  if (!isRootAgent(services, agent)) return { ok: false, code: 'caller_identity_required' }
-  if (caller.role !== 'main' || caller.parentAgentId) {
+  if (!isRootAgent(services, agent) || caller.role !== 'main' || caller.parentAgentId) {
     return { ok: false, code: 'caller_identity_required' }
   }
-  return {
-    ok: true,
-    identity: {
-      agent,
-      root: agent,
-      role: 'main',
-      caller: { id: agent.id, role: 'main' },
-      ledgerCaller: { id: agent.id, role: 'main' },
-      link: null,
-      profile: runtime.profile,
-      rootId: agent.id,
-    },
-  }
+  return { ok: true, identity: buildIdentity(runtime, agent, agent, 'main', null) }
 }
 function resolveSub(
   runtime: BridgeRuntime,
@@ -192,19 +192,7 @@ function resolveSub(
   ) {
     return fail
   }
-  return {
-    ok: true,
-    identity: {
-      agent,
-      root,
-      role: 'sub',
-      caller: { id: agent.id, role: 'sub' },
-      ledgerCaller: { id: agent.id, role: 'sub', parentId: root.id },
-      link,
-      profile: runtime.profile,
-      rootId: root.id,
-    },
-  }
+  return { ok: true, identity: buildIdentity(runtime, agent, root, 'sub', link) }
 }
 function resolveIdentityEnabled(runtime: BridgeRuntime, exec: unknown): IdentityResult {
   const read = readExecAgent(exec)
@@ -298,12 +286,10 @@ function canAssignEnabled(runtime: BridgeRuntime, state: CallState, id: string):
     return false
   }
 }
-function deniedAssign(): boolean {
-  return false
-}
+const DENY_ASSIGN = (): boolean => false
 function canAssign(runtime: BridgeRuntime, state: CallState, id: string): boolean {
   return runtime.selectors.taskInvocation(
-    () => deniedAssign(),
+    () => DENY_ASSIGN(),
     () => canAssignEnabled(runtime, state, id),
   )
 }
@@ -370,6 +356,19 @@ function runWithStore(
     closeQuietly(store)
   }
 }
+function freshCreateCode(input: Readonly<Record<string, unknown>>): string | null {
+  const req = input.requirements
+  const keys = ['goal', 'constraints', 'delivery', 'acceptance', 'parameters']
+  if (!isRecord(req) || !keys.every((key) => nonBlank(req[key]))) return 'invalid_params'
+  if (!Array.isArray(req.budgets)) return 'invalid_params'
+  for (const budget of req.budgets) {
+    const ok =
+      isRecord(budget) &&
+      ['metric', 'unit', 'scope', 'source'].every((key) => nonBlank(budget[key]))
+    if (!ok) return 'invalid_params'
+  }
+  return input.parent_id === undefined ? null : 'modeling_task_missing'
+}
 function handleWithSession(
   runtime: BridgeRuntime,
   caller: OperatorCaller,
@@ -381,6 +380,15 @@ function handleWithSession(
   if (!check.ok) return domainFailure(check.code)
   if (caller.id !== state.caller.id || caller.role !== state.caller.role) {
     return domainFailure('scope_forbidden')
+  }
+  if (!existsSync(state.storeFile)) {
+    const code =
+      state.op === 'modeling_task_create'
+        ? caller.role === 'main'
+          ? freshCreateCode(state.input)
+          : 'scope_forbidden'
+        : 'modeling_task_missing'
+    if (code !== null) return domainFailure(code)
   }
   return runWithStore(runtime, state, run)
 }
@@ -406,6 +414,7 @@ function auditRejected(
   if (taskId === null && op !== 'modeling_task_create') return
   const check = recheckState(runtime, state)
   if (!check.ok) return
+  if (!existsSync(state.storeFile)) return
   let store: LedgerStore | undefined
   try {
     mkdirSync(path.dirname(state.storeFile), { recursive: true })
@@ -435,23 +444,6 @@ function auditRejected(
 function needsAudit(receipt: OperatorReceipt): boolean {
   return receipt.ok === false && receipt.failure?.code === 'scope_forbidden'
 }
-function createCallState(
-  runtime: BridgeRuntime,
-  identity: Identity,
-  exec: unknown,
-  storeModule: StoreModule,
-): CallState {
-  const state: CallState = {
-    ...identity,
-    exec,
-    storeModule,
-    storeFile: runtime.storeFile(identity.rootId),
-    provider: runtime.provider,
-    serviceAudited: false,
-    canAssign: (id) => canAssign(runtime, state, id),
-  }
-  return state
-}
 async function invokeEnabled(
   runtime: BridgeRuntime,
   op: string,
@@ -473,7 +465,17 @@ async function invokeEnabled(
   if (!sameIdentity(initial.identity, current.identity)) {
     return rejectedReceipt(op, 'scope_forbidden')
   }
-  const state = createCallState(runtime, current.identity, exec, storeModule)
+  const state: CallState = {
+    ...current.identity,
+    exec,
+    storeModule,
+    storeFile: runtime.storeFile(current.identity.rootId),
+    provider: runtime.provider,
+    serviceAudited: false,
+    canAssign: (id) => canAssign(runtime, state, id),
+    op,
+    input,
+  }
   const receipt = await runtime.callScope.run(state, () =>
     runtime.invoker.invoke(op, input, { caller: state.caller }),
   )
