@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import importlib
+import json
+import os
+import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -477,3 +481,83 @@ def test_selftest_rejects_invalid_args(monkeypatch, tmp_path):
         assert result["ok"] is False, (args, result)
         assert result["error"] == "invalid_params", (args, result)
         assert result["stage"] == "selftest"
+
+
+def test_selftest_fresh_interpreter_public_entry_binds_real_save_module(tmp_path):
+    """Task 2.11 Red: fresh runtime must bind the real save.py module, not the public save callable."""
+    package_root = str(PACKAGE_ROOT)
+    script = textwrap.dedent(
+        """
+        import importlib
+        import json
+        import tempfile
+        import types
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        import dsh_blender_runtime.workflow.asset as asset
+
+        assert callable(asset.save), type(asset.save)
+        assert callable(asset.selftest), type(asset.selftest)
+        assert set(asset.API) == {"version", "dispatch", "save", "list", "get", "import", "selftest"}
+        assert callable(asset.API["save"]) and callable(asset.API["selftest"])
+        assert "dsh_blender_runtime.workflow.asset.save" not in __import__("sys").modules
+
+        selftest_mod = importlib.import_module("dsh_blender_runtime.workflow.asset.selftest")
+        save_mod = selftest_mod.save_mod
+        temp_dir = tempfile.mkdtemp(prefix="dsh-asset-selftest-fresh-")
+        summary = {"save_mod_is_module": isinstance(save_mod, types.ModuleType)}
+        if isinstance(save_mod, types.ModuleType):
+            summary["save_mod_name"] = save_mod.__name__
+            summary["save_target_available"] = callable(getattr(save_mod, "SaveTarget", None))
+            save_mod.save_core = lambda args, target: {
+                "ok": True,
+                "path": str(Path(temp_dir) / "probe.blend"),
+                "ref": {
+                    "source": "dsh",
+                    "library": str(Path(temp_dir) / "probe.blend"),
+                    "id_type": "OBJECT",
+                    "name": args["object"],
+                },
+                "thumbnail": {"available": False},
+            }
+        result, error = selftest_mod._save_step(SimpleNamespace(name="FreshProbe"), temp_dir)
+        summary.update(
+            {
+                "error": error,
+                "result_ok": isinstance(result, dict) and result.get("ok") is True,
+                "save_target_type": type(getattr(save_mod, "SaveTarget", None)).__name__,
+                "public_save_callable_after": callable(asset.save),
+                "public_selftest_callable_after": callable(asset.selftest),
+                "api_public_callables_after": all(
+                    callable(asset.API[key]) for key in ("save", "list", "get", "import", "selftest")
+                ),
+            }
+        )
+        print("FRESH_SELFTEST " + json.dumps(summary, ensure_ascii=False))
+        """
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = package_root + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    completed = subprocess.run(
+        [sys.executable, "-B", "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+        cwd=str(tmp_path),
+    )
+    output = (completed.stdout or "") + (completed.stderr or "")
+    assert completed.returncode == 0, output
+    marker = [line for line in completed.stdout.splitlines() if line.startswith("FRESH_SELFTEST ")]
+    assert marker, output
+    summary = json.loads(marker[-1][len("FRESH_SELFTEST "):])
+    assert summary["save_mod_is_module"] is True, output
+    assert summary["save_mod_name"] == "dsh_blender_runtime.workflow.asset.save", output
+    assert summary["save_target_available"] is True, output
+    assert summary["error"] is None and summary["result_ok"] is True, output
+    assert summary["save_target_type"] == "SaveTarget", output
+    assert summary["public_save_callable_after"] is True, output
+    assert summary["public_selftest_callable_after"] is True, output
+    assert summary["api_public_callables_after"] is True, output
