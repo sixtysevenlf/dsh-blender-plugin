@@ -74,6 +74,9 @@ def dispatch(op: Any, args_json: Optional[Any] = None) -> Dict[str, Any]:
     if name == "import":
         importer_module = importlib.import_module(__package__ + ".importer")
         return importer_module.import_assets(data)
+    if name == "selftest":
+        selftest_module = importlib.import_module(__package__ + ".selftest")
+        return selftest_module.selftest(data)
     return _not_implemented(name)
 
 
@@ -149,4 +152,18 @@ def import_asset(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
 
 
 def selftest(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
-    return _not_implemented("selftest")
+    if _args and _kwargs:
+        return _invalid_params("pass asset_selftest arguments as one object")
+    if _kwargs:
+        data: Any = dict(_kwargs)
+    elif len(_args) > 1:
+        return _invalid_params("pass asset_selftest arguments as one object")
+    elif _args:
+        data = _args[0]
+    else:
+        data = {}
+    parsed, error = _parse_args(data)
+    if error is not None:
+        return error
+    selftest_module = importlib.import_module(__package__ + ".selftest")
+    return selftest_module.selftest(parsed)
