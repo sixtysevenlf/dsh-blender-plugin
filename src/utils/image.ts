@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, unlinkSync } from 'node:fs'
 import { asArray, asRecord, text } from '../contracts/dynamic.js'
 
 /** 宿主 attachments 服务的最小结构（只覆盖本插件用到的字段）。 */
@@ -148,4 +148,40 @@ export function planImagePaths(res: unknown): string[] {
   const sheet = asRecord(r.sheet)
   if (sheet.path) push(sheet.path)
   return out
+}
+
+
+/** Best-effort cleanup for temporary PNG paths returned by asset_get. */
+export function cleanupTempImages(paths: readonly unknown[]): {
+  removed: string[]
+  diagnostics: string[]
+} {
+  const removed: string[] = []
+  const diagnostics: string[] = []
+  const seen = new Set<string>()
+  for (const p of paths || []) {
+    const raw = String(p == null ? '' : p)
+    if (!raw || seen.has(raw)) continue
+    seen.add(raw)
+    const candidates: string[] = []
+    const mapped = toWslPath(raw)
+    if (mapped && !candidates.includes(mapped)) candidates.push(mapped)
+    if (!candidates.includes(raw)) candidates.push(raw)
+    let deleted = false
+    let lastError: string | null = null
+    for (const candidate of candidates) {
+      try {
+        unlinkSync(candidate)
+        removed.push(raw)
+        deleted = true
+        break
+      } catch (e: unknown) {
+        const code = (e as NodeJS.ErrnoException | undefined)?.code
+        if (code === 'ENOENT') continue
+        lastError = e instanceof Error ? e.message : String(e)
+      }
+    }
+    if (!deleted && lastError) diagnostics.push(raw + '：' + lastError)
+  }
+  return { removed, diagnostics }
 }

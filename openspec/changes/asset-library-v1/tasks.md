@@ -137,7 +137,7 @@
   - Out: 不改 `src/tools/op/plan-response.ts` 或 `src/utils/image.ts`；不调真实 Blender；不改其他 op 默认 attachments。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/plan-response-asset.test.ts` 按预期失败。测试用真实临时文件与 mock/真实 image helper 断言：`finishPlanResponse(ctx,"asset_get",res,args)` 默认 `attachWanted`（即使不传 `attach_images`）调用 `attachPaths` 时 max=1；成功/读文件失败/saveImage 失败/显式 `attach_images:false` 且 res.images 有有效临时 PNG/无 images 各情形，`asset_get` 返回的临时路径都被 best-effort unlink；删除失败只记诊断、回执仍成功/不改已附图；Windows 形态路径经 toWslPath 可删；其他 op 默认仍 max=2，不受影响。
 
-- [ ] 3.6 【Green】实现 asset_get 默认附图、max=1 与 finally 清理
+- [x] 3.6 【Green】实现 asset_get 默认附图、max=1 与 finally 清理
   - Scope: `src/tools/op/plan-response.ts`, `src/utils/image.ts`。
   - Out: 不把像素塞 JSON；不改其他 op 默认附图集合与 max=2；不改变 planImagePaths 对已有 `{path|crop|out|file}` 的读取语义；不依赖 Python/host 误引用 paths.WIN_TMP。
   - Verify: 按 D6：对 asset_get 在决定 attachWanted 前记录 `planImagePaths(res)` 的临时路径，try/finally 中无论是否附图、成功/失败/跳过均 best-effort unlink（toWslPath 映射）；清理失败只诊断；其他 op 保持 max=2。task 3.5 vitest 全部通过。
