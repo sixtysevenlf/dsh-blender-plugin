@@ -217,7 +217,7 @@
   - Out: 不改变资产 API、保存/导入行为或其他 ID 类型；不放宽真实探针对拍或把不支持集合伪造为通过；6.1 未发现差异时不执行本任务、不改任何文件；不扩大修改到实现代码或生成器。
   - Verify: 按 6.1 的 Blender 4.2.23 实测差异清单，把 `ID_TYPE_COLLECTIONS`、TS 镜像、Python/TS 测试期望与受影响文档/矩阵统一更新为实测事实（实际数量不再假定为 39）；运行 `python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q`、`node node_modules/vitest/vitest.mjs run tests/unit/js/contract/asset-id-types.test.ts` 退出0，重新在 4.2.23 运行 6.1 的 asset native 全表探针退出0；受影响 docs/矩阵校验通过；验收记录列出差异前后、更新文件与重跑日志。触发时还须 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；若核对确认原表正确，只在 6.1 记录无差异，不触发本任务、也不改上述版本/冻结文件。
 
-- [ ] 6.2 【验收】运行跨库、当前文件与会话门集成/真实 E2E，并记录结果
+- [x] 6.2 【验收】运行跨库、当前文件与会话门集成/真实 E2E，并记录结果
   - Scope: 仅验证记录：`local-workspace/asset-revision/acceptance/cross-source-gates.md`（不改生产/测试代码；测试缺陷回 1.1 或对应 Red task）。
   - Out: 不修改 op-policy 语义来迁就测试；不把 current_file 查询改成 headless 扫描；不访问网络；不用未运行项冒充通过。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/integration/js/asset-library-flow.test.ts tests/unit/js/asset-local.test.ts` 全部通过；在 4.2.23 上 asset native 的跨库/current_file 场景通过；记录断言证据：dsh/user/essentials/current_file 四来源查询与导入（Essentials 本地导入成功；本地文件缺失 `asset_not_found`；在线/未下载项在 addon 发送边界返回 `asset_not_local` 且不 POST/不写选择存储，不进入 importer）；current_file 导入 `asset_already_in_scene` 无 `.001`；无会话 current_file list/get（含 dry_run=true）会话门 `session_required` 且不启 headless；无会话 dsh/all/help 成功且 all 包含注册用户库；持写租约时文件库只读不拒；asset_save/import/selftest 无会话/无授权被拒。
