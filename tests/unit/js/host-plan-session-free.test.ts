@@ -48,7 +48,9 @@ describe('host consumes generated plan gate for session-free ops', () => {
     expect(
       planRequestBody('asset_list', {}, { source: 'current_file', dry_run: true }, {}).write_scope,
     ).toBeUndefined()
-    expect(planRequestBody('asset_get', {}, { ref: { source: 'current_file' } }, {}).write_scope).toBeUndefined()
+    expect(
+      planRequestBody('asset_get', {}, { ref: { source: 'current_file' } }, {}).write_scope,
+    ).toBeUndefined()
     expect(opGateMode('asset_save', false, {})).toEqual({
       readOnly: false,
       sessionRead: false,

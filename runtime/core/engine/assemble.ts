@@ -52,7 +52,8 @@ export function assembleEngine(ctx: EngineContext): {
     perfCall: async () => ({}),
     vision,
   })
-  let headlessRun: ((opts: Record<string, unknown>) => Promise<Record<string, unknown>>) | null = null
+  let headlessRun: ((opts: Record<string, unknown>) => Promise<Record<string, unknown>>) | null =
+    null
   const assetOp = (op: string, payload?: unknown) =>
     localAssetOp(op, payload, {
       runHeadless: (opts) => {

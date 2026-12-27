@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  createSelectionStore,
-  sanitizeSelectionPayload,
-} from '../../../runtime/selectionstore.js'
+import { createSelectionStore, sanitizeSelectionPayload } from '../../../runtime/selectionstore.js'
 import { ASSET_ID_TYPES } from '../../../runtime/core/plan/asset/id-types.js'
 
 // Asset selection contract: kind=asset only accepts valid AssetRef entries
@@ -144,14 +141,14 @@ describe('asset selection sanitising', () => {
     expect(selectionOf(store.snapshot()).names).toEqual([okName.name])
 
     const tags = Array.from({ length: 20 }, (_v, i) => `tag${String(i)}`)
-    expect(store.put(payload([ref({ tags })]) )).toMatchObject({ ok: true })
+    expect(store.put(payload([ref({ tags })]))).toMatchObject({ ok: true })
     expect(selectionOf(store.snapshot()).assets![0].tags).toEqual(tags)
 
     const deduped = store.put(payload([ref({ tags: ['wood', 'chair', 'wood'] })]))
     expect(deduped).toMatchObject({ ok: true })
     expect(selectionOf(store.snapshot()).assets![0].tags).toEqual(['wood', 'chair'])
 
-    expect(store.put(payload([ref({ tags: ['x'.repeat(100)] })]) )).toMatchObject({ ok: true })
+    expect(store.put(payload([ref({ tags: ['x'.repeat(100)] })]))).toMatchObject({ ok: true })
 
     const invalidRefs: unknown[] = [
       ref({ name: '' }),
@@ -176,7 +173,7 @@ describe('asset selection sanitising', () => {
   it('enforces library null or <=500 and absolute non-empty paths for dsh/user', () => {
     const store = createSelectionStore()
     const longAbs = '/' + 'x'.repeat(499)
-    expect(store.put(payload([ref({ library: longAbs })]) )).toMatchObject({ ok: true })
+    expect(store.put(payload([ref({ library: longAbs })]))).toMatchObject({ ok: true })
 
     const invalidRefs = [
       ref({ source: 'dsh', library: null }),

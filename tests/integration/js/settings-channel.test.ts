@@ -341,7 +341,6 @@ describe('settings channel (protocol 13)', () => {
   })
 })
 
-
 describe('settings.assets.root', () => {
   const saved: Record<string, string | undefined> = {}
   const keys = [

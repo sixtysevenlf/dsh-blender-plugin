@@ -202,14 +202,12 @@ describe('legacy selection text remains unchanged', () => {
     expect(selectionChipTitle({ kind: 'objects', count: 1, names: ['Cube'] })).toBe(
       'Blender 选中 · Cube',
     )
-    expect(selectionChipTitle({ kind: 'objects', count: 3, names: [] })).toBe(
-      'Blender 选中 · 3 件',
+    expect(selectionChipTitle({ kind: 'objects', count: 3, names: [] })).toBe('Blender 选中 · 3 件')
+    expect(selectionChipTitle({ kind: 'collection', collection: 'Engine', count: 57 })).toBe(
+      'Blender 集合 · Engine（57 件）',
     )
-    expect(
-      selectionChipTitle({ kind: 'collection', collection: 'Engine', count: 57 }),
-    ).toBe('Blender 集合 · Engine（57 件）')
-    expect(
-      selectionChipTitle({ kind: 'objects', sub: { type: 'MESH', object: 'Cube' } }),
-    ).toBe('Blender 子元素 · Cube')
+    expect(selectionChipTitle({ kind: 'objects', sub: { type: 'MESH', object: 'Cube' } })).toBe(
+      'Blender 子元素 · Cube',
+    )
   })
 })

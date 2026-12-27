@@ -47,7 +47,8 @@ export async function finishPlanResponse(
           att.used.join(' · ') +
           '）'
       if (att.failed.length)
-        attachNote += String.fromCharCode(10) + '⚠ 部分图未附：' + att.failed.slice(0, 2).join(' · ')
+        attachNote +=
+          String.fromCharCode(10) + '⚠ 部分图未附：' + att.failed.slice(0, 2).join(' · ')
     }
   } finally {
     if (op === 'asset_get' && cleanupPaths.length) {

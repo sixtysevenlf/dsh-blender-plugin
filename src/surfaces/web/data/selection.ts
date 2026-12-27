@@ -22,9 +22,7 @@ async function applySelectionToDraft(
   if (!message) {
     const kind = asRecord(asRecord(payload).selection).kind
     const reason =
-      kind === 'asset'
-        ? '没有可插入的资产引用（空选中）'
-        : '没有对象名可插入（空选中）'
+      kind === 'asset' ? '没有可插入的资产引用（空选中）' : '没有对象名可插入（空选中）'
     return { ok: false, reason: reason }
   }
   const sessionId = deps.sessionId

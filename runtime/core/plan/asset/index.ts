@@ -69,7 +69,10 @@ function buildHeadlessScript(op: 'list' | 'get', payload: unknown): string {
   ].join('\n')
 }
 
-function queryContext(op: 'list' | 'get', payload: unknown): { source: string; userConfig: boolean } {
+function queryContext(
+  op: 'list' | 'get',
+  payload: unknown,
+): { source: string; userConfig: boolean } {
   let source = 'dsh'
   if (isRecord(payload)) {
     if (op === 'list') {
@@ -83,7 +86,15 @@ function queryContext(op: 'list' | 'get', payload: unknown): { source: string; u
 
 function receiptHint(receipt: JsonRecord): string {
   const parts: string[] = []
-  for (const key of ['failure_hint', 'hint', 'lastException', 'traceback', 'stderr', 'stdout', 'reason']) {
+  for (const key of [
+    'failure_hint',
+    'hint',
+    'lastException',
+    'traceback',
+    'stderr',
+    'stdout',
+    'reason',
+  ]) {
     const value = receipt[key]
     if (typeof value === 'string' && value.trim()) parts.push(value.trim())
   }
@@ -111,7 +122,8 @@ function missingBlenderError(source: unknown, fallback: string): JsonRecord {
 }
 
 function looksLikeMissingBlender(receipt: JsonRecord): boolean {
-  if (receipt.status === 'blender_exe_missing' || receipt.error === 'blender_exe_missing') return true
+  if (receipt.status === 'blender_exe_missing' || receipt.error === 'blender_exe_missing')
+    return true
   if (isRecord(receipt.error) && receipt.error.code === 'blender_exe_missing') return true
   const text = `${String(receipt.stderr || '')} ${String(receipt.reason || '')}`.toLowerCase()
   return text.includes('blender_exe_missing')
@@ -119,9 +131,17 @@ function looksLikeMissingBlender(receipt: JsonRecord): boolean {
 
 function unwrapReceipt(receipt: unknown): JsonRecord {
   if (!isRecord(receipt)) {
-    return failure('asset_query_failed', 'headless', 'headless asset query returned an invalid receipt')
+    return failure(
+      'asset_query_failed',
+      'headless',
+      'headless asset query returned an invalid receipt',
+    )
   }
-  if (receipt.timedOut === true || receipt.status === 'timeout' || receipt.status === 'job_timeout') {
+  if (
+    receipt.timedOut === true ||
+    receipt.status === 'timeout' ||
+    receipt.status === 'job_timeout'
+  ) {
     return failure(
       'asset_query_timeout',
       'timeout',
@@ -130,7 +150,10 @@ function unwrapReceipt(receipt: unknown): JsonRecord {
     )
   }
   if (looksLikeMissingBlender(receipt)) {
-    return missingBlenderError(isRecord(receipt.error) ? receipt.error : undefined, receiptHint(receipt))
+    return missingBlenderError(
+      isRecord(receipt.error) ? receipt.error : undefined,
+      receiptHint(receipt),
+    )
   }
   const rawResult = receipt.result !== undefined ? receipt.result : receipt.resultJson
   if (receipt.ok !== true) {
@@ -159,14 +182,16 @@ function normalizeResult(result: JsonRecord): JsonRecord {
   const out: JsonRecord = { ...result, ok: false }
   if (typeof out.error !== 'string' || !out.error) out.error = 'asset_query_failed'
   if (typeof out.stage !== 'string' || !out.stage) out.stage = 'headless'
-  if (typeof out.hint !== 'string' || !out.hint) out.hint = 'asset query failed; check Blender stderr and logs'
+  if (typeof out.hint !== 'string' || !out.hint)
+    out.hint = 'asset query failed; check Blender stderr and logs'
   return out
 }
 
 function thrownFailure(exc: unknown): JsonRecord {
   const record = isRecord(exc) ? exc : {}
   const code = typeof record.code === 'string' ? record.code : ''
-  const message = exc instanceof Error ? exc.message : typeof exc === 'string' ? exc : String(exc || '')
+  const message =
+    exc instanceof Error ? exc.message : typeof exc === 'string' ? exc : String(exc || '')
   if (code === 'blender_exe_missing') return missingBlenderError(record, message)
   if (code === 'job_timeout' || /timed?\s*out|timeout/i.test(message)) {
     return failure(

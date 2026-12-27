@@ -211,7 +211,9 @@ export function retiredAddresses(config) {
     const meta = config.modules[name]
     const target = meta.targetDomain + '.' + name
     const compat = config.compat && config.compat.moduleMap ? config.compat.moduleMap[name] : ''
-    const old = compat || (meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : '')
+    const old =
+      compat ||
+      (meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : '')
     if (old && old !== target) retired[old] = target
   }
   return Object.fromEntries(
@@ -731,7 +733,8 @@ function renderOps(root, config) {
       else if (/^[A-Za-z_]\w*$/.test(value)) table = parseNamedDict(text, value)
       if (table) for (const [key, item] of table) if (!entries.has(key)) entries.set(key, item)
     }
-    const legacy = meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : ''
+    const legacy =
+      meta.legacyDomain && meta.legacyModule ? meta.legacyDomain + '.' + meta.legacyModule : ''
     const familyInfo = (legacy && familyByAddress[legacy]) ||
       familyByAddress[address] || { family: name, prefix: '' }
     for (const [op, value] of entries) {

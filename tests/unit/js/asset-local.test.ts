@@ -298,7 +298,10 @@ describe('localAssetOp: headless failures map to structured errors, never empty 
       failure_hint: 'script failed',
     }
     const { deps } = makeDeps(scriptError)
-    const failed = (await localAssetOp('asset_list', { source: 'dsh' }, deps)) as Record<string, any>
+    const failed = (await localAssetOp('asset_list', { source: 'dsh' }, deps)) as Record<
+      string,
+      any
+    >
     expect(failed.ok).toBe(false)
     expect(typeof failed.error).toBe('string')
     expect(failed.error.length).toBeGreaterThan(0)

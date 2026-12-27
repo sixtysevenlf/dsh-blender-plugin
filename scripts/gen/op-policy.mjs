@@ -82,7 +82,10 @@ function validate(config) {
       for (const key of Object.keys(rule))
         if (key !== 'arg' && key !== 'equals')
           fail('argSessionRules.' + op + ' has unknown field ' + key)
-      if (typeof rule.arg !== 'string' || !/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(rule.arg))
+      if (
+        typeof rule.arg !== 'string' ||
+        !/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(rule.arg)
+      )
         fail('argSessionRules.' + op + '.arg must be a dot path')
       if (!(typeof rule.equals === 'string' || typeof rule.equals === 'boolean'))
         fail('argSessionRules.' + op + '.equals must be a string or boolean')
@@ -173,10 +176,10 @@ function renderCode(config, hash) {
     '> = ' + JSON.stringify(config.argSessionRules || {}, null, 2),
     '',
     'function argValue(args: unknown, path: string): unknown {',
-    '  if (!args || typeof args !== \'object\' || Array.isArray(args)) return undefined',
+    "  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined",
     '  let current: unknown = args',
-    '  for (const segment of path.split(\'.\')) {',
-    '    if (!current || typeof current !== \'object\' || Array.isArray(current)) return undefined',
+    "  for (const segment of path.split('.')) {",
+    "    if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined",
     '    const record = current as Record<string, unknown>',
     '    if (!Object.prototype.hasOwnProperty.call(record, segment)) return undefined',
     '    current = record[segment]',
