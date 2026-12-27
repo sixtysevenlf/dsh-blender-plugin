@@ -87,22 +87,40 @@ def choose_filename(
 
 
 def parse_blend_header(header: bytes) -> str:
-    if not isinstance(header, (bytes, bytearray, memoryview)) or len(header) != 12:
-        raise AssetNamingError("asset_invalid_file", "blend header must be exactly 12 bytes")
+    if not isinstance(header, (bytes, bytearray, memoryview)):
+        raise AssetNamingError("asset_invalid_file", "blend header must be bytes")
     raw = bytes(header)
-    if not raw.startswith(b"BLENDER-v"):
-        raise AssetNamingError("asset_invalid_file", "blend header does not start with BLENDER-v")
-    digits = raw[9:12]
-    if not digits.isdigit():
-        raise AssetNamingError("asset_invalid_file", "blend header version digits are not numeric")
-    text = digits.decode("ascii")
-    return "%d.%d" % (int(text[0]), int(text[1:]))
+    if len(raw) == 12:
+        if not raw.startswith(b"BLENDER-v"):
+            raise AssetNamingError("asset_invalid_file", "blend header does not start with BLENDER-v")
+        digits = raw[9:12]
+        if not digits.isdigit():
+            raise AssetNamingError("asset_invalid_file", "blend header version digits are not numeric")
+        text = digits.decode("ascii")
+        return "%d.%d" % (int(text[0]), int(text[1:]))
+    if len(raw) == 17:
+        if not raw.startswith(b"BLENDER17-01v"):
+            raise AssetNamingError(
+                "asset_invalid_file",
+                "17-byte blend header must start with BLENDER17-01v",
+            )
+        digits = raw[13:17]
+        if not digits.isdigit():
+            raise AssetNamingError("asset_invalid_file", "blend header version digits are not numeric")
+        text = digits.decode("ascii")
+        return "%d.%d" % (int(text[:2]), int(text[2:]))
+    raise AssetNamingError(
+        "asset_invalid_file",
+        "blend header must be 12 bytes (legacy) or 17 bytes (new format)",
+    )
 
 
 def blend_source_version(path: str) -> str:
     try:
         with open(path, "rb") as fh:
-            header = fh.read(12)
+            header = fh.read(17)
     except (OSError, TypeError):
         raise AssetNamingError("asset_invalid_file", "cannot read .blend header: %s" % (path,)) from None
+    if header.startswith(b"BLENDER-v"):
+        return parse_blend_header(header[:12])
     return parse_blend_header(header)
