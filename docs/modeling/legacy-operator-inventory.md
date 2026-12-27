@@ -4,6 +4,8 @@
 
 本页对应[任务 1.7](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)，记录 `2f08157` 的旧入口。**239 个目录槽全部有归属，160 个纳入，79 个排除。** 加上目录外入口和对照用的模块函数，清单共有 218 条记录。多个入口可能调用同一实现，记录数不能当作独立能力数。没有任何一项通过替代验收或获准下线。
 
+合流 dev `06ae144` 后，目录在原快照外新增 1 个外部视觉域条目 `('vision', 'vision_infer')`，当前共 **240 个目录槽**：160 个纳入、79 个历史排除、1 个合流增量（`vision` 族由 8 增至 9）。历史清单 JSON 仍保留 `2f08157` 的 239 槽快照；增量以 [contract-generation.json](../../tests/fixtures/modeling/contract-generation.json) 的 `baseline.catalogAdditions` 为准，由 [contract-generation.test.ts](../../tests/contract/modeling/contract-generation.test.ts) 与 [test_modeling_inventory.py](../../tests/unit/python/test_modeling_inventory.py) 校验，并据此与 [capability.lock.json](../../tests/fixtures/capability.lock.json) 的 `ops_count` 和按族计数对拍。
+
 ## 如何查一个名字
 
 先按 `id` 查 JSON 的 `operators`。只有 `plan` 和 `opt` 两类对应下表所列的工具调用。以合并为例，`opt.join` 和 `geometry.geo.join` 的选件、实现及结果不同，不能只按末尾的 `join` 关联。
