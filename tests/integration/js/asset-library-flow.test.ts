@@ -68,7 +68,9 @@ describe('asset library cross-source flow', () => {
     expect(res.status).toBe(200)
     expect(res.json.ok).toBe(true)
     expect(res.json.op).toBe('asset_help')
-    expect(Object.keys(res.json.ops || {}).sort()).toEqual(SIX_OPS)
+    expect(res.json.result.ok).toBe(true)
+    expect(res.json.result.op).toBe('asset_help')
+    expect(Object.keys(res.json.result.ops || {}).sort()).toEqual(SIX_OPS)
   })
 
   it('keeps current_file list/get behind the session-read gate even for dry_run', async () => {
