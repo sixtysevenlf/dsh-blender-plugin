@@ -264,6 +264,13 @@ type SanitizedSelection = {
 - 成功返回 `{ok:true, steps:[{name, ok, ...}], elapsedMs}` 之类结构化摘要；任一步失败返回统一 `{ok:false, error, stage, hint}`，不得以成功掩盖失败。真实 4.2.23 的 `asset_selftest` 不污染场景与真实库由 task 6.1 的真实 E2E 断言。
 - **公开 callable 与同名实现子模块的绑定（修订）**：`__init__.py` 对外的 `save` / `selftest` 是公开函数并进入 literal API 映射，不能为修 bug 删除导出、改名或破坏 API 键。包初始化后，`from . import save as save_mod` 会读取父包的公开 `save` 属性（函数），而不是 `save.py`；正确实现须显式从真实模块解析（例如沿用 `api.py` 的 `importlib.import_module(__package__ + ".save")`）或直接绑定所需类/函数，不依赖父包同名属性。回归测试 MUST 在全新解释器或真实运行时首次只经公开入口调用，不能预先导入 `save` 子模块，因为该导入会把父包 `save` 属性改成 module、掩盖生产失败；直接调用已污染的 `selftest_mod` 或仅测其它 op 也不能证明 fresh 自检可用。
 
+### D13 — 实机验收补充：Gateway/addon/headless 的真实接缝（修订）
+
+- **GUI 路由的返回值协议**：`handleRoute` 的通用 `dispatchViaKernelModule` MUST 将模块 `dispatch` 的返回值（包括 `workflow.asset` 的 `dict` 成功/失败回执）编码为 JSON 文本再写 `LOOP` 标记，由 Gateway 解析回对象；不能把 `dict` 直接与字符串拼接。本修订不改变 asset 方法的统一 `dict` 回执，也不以删去结构化字段绕过；真实 Gateway→addon 路径与 fake backend 均须验证序列化边界。
+- **addon provider 必须绑定真实模块**：`_ensure_asset_target_provider` MUST 从真实 `workflow.asset.save` 模块取得注册函数，不能从包属性 `asset.save` 取（生产为公开 callable）。测试替身必须忠实该函数遮蔽；失败不能静默变成无 provider，真实 GUI `asset_save` 是最终验收。
+- **压缩的合法 `.blend`**：原生 Blender 5.x 可分发的 Zstandard 压缩资产（实测 5.2.5 Essentials）与明文旧/新头一样是有效输入。读头/版本识别、list/get（及同版本 authority 下的 import）MUST 使用 Blender 可读事实或正确解压/探测，不得仅靠前 17 字节明文头判 `asset_invalid_file`；真实压缩夹具必须进入回归，损坏/真正不支持仍不得冒充可读。
+- **headless facts 的根来源**：host 子进程环境 `DSH_ASSET_ROOT` 是 headless 的权威输入；`facts.install(K, env)` 的 `env` 是 boot payload 配置映射时，MUST 让 `facts.current().assets_root` 能从真实进程环境获得该值，同时保留 addon handshake `apply_session` 的既有优先级。仅单测直接传映射给 `from_environment` 不能证明 `K.api("workflow.asset")` 在真实 headless boot 后看到根；验收须从 GUI 保存到 host-local list/get 跨进程闭环。
+
 ## Risks / Trade-offs
 
 - **headless 查询成本 / 超时** → 每个文件库查询启一个短生命周期 Blender；默认只扫 `dsh`，`all` 显式才扫用户库/Essentials；`limit` 默认 50、范围 1–200（`offset` 默认 0），非法返回 `invalid_params`；单次 timeout 固定默认 60_000 ms，超时映射 `asset_query_timeout`，Blender 缺失/脚本错误结构化失败，不返回假空列表；不做大库性能基准但记录实测耗时。

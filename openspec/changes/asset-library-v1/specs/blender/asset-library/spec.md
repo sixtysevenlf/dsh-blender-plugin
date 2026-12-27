@@ -444,3 +444,14 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 
 - **WHEN** 资产库不可写
 - **THEN** 系统返回 `asset_library_unavailable` 和检查权限/切换库的提示，不留下文件
+
+### Requirement: 原生压缩 .blend 资产按 Blender 实际可读性处理
+
+由受支持的 Blender 写出的合法压缩 `.blend`（例如 Zstandard frame 魔数 `28 b5 2f fd`，且 Blender `libraries.load(..., assets_only=True)` 可列出资产）MUST NOT 仅因原始文件头不是明文 `BLENDER` 而被分类为 `asset_invalid_file`。文件库扫描、list/get/同版本 import MUST 能识别并正常读取；版本相关失败在真正读取失败后归类，真正损坏或无法解析的文件仍返回可定位的领域错误，不伪造成功。
+
+#### Scenario: 压缩的原生 Essentials 可列出并获取
+
+- **GIVEN** 当前运行的 headless Blender 的 Essentials 根包含原生 Zstandard 压缩的 brush 库，`bpy.data.libraries.load(..., assets_only=True)` 能列出其中资产
+- **WHEN** 经真实 host-local `asset_list(source="essentials")` 与对其中一个 `BRUSH` 的 `asset_get` 查询
+- **THEN** 该合法库不被标为 `asset_invalid_file`，列表能反映可读资产，get 成功或只返回真实版本兼容性领域错误
+
