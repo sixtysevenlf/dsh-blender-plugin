@@ -3,6 +3,7 @@ import type { InputActions, SelectionDeps } from '../context.js'
 import type { FallbackLike } from './types.js'
 import { selectionMessageText, subSelectionText } from '../../core/selection.js'
 import { errText, readDraftInfo } from './transport.js'
+import { asRecord } from '../../../contracts/dynamic.js'
 
 export interface SelectionApi {
   subSelectionText(selection: unknown): string | null
@@ -18,7 +19,14 @@ async function applySelectionToDraft(
   payload: unknown,
 ): Promise<{ ok: boolean; how?: string; reason?: string; text?: string }> {
   const message = selectionMessageText(payload)
-  if (!message) return { ok: false, reason: '没有对象名可插入（空选中）' }
+  if (!message) {
+    const kind = asRecord(asRecord(payload).selection).kind
+    const reason =
+      kind === 'asset'
+        ? '没有可插入的资产引用（空选中）'
+        : '没有对象名可插入（空选中）'
+    return { ok: false, reason: reason }
+  }
   const sessionId = deps.sessionId
   const actions: InputActions | null = deps.inputActions || null
   const fallback: FallbackLike | null = (deps.fallbackInput as FallbackLike) || null
