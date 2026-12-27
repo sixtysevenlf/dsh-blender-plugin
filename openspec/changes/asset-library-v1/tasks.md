@@ -117,7 +117,7 @@
   - Out: 不改 `runtime/core/plan/asset/`、`plan-dispatch.ts`、`assemble.ts`、`engine-surface` 等生产代码；不调真实 Blender（用注入 fake `runHeadless`）。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/asset-local.test.ts tests/unit/js/contract/asset-id-types.test.ts` 按预期失败。测试覆盖：`localAssetOp(op,payload,{runHeadless,dshRoot})` 处理 `asset_help`（静态六 op 帮助，清单与生成投影一致且无未投影操作）与文件库 `asset_list`/`asset_get`、不处理 current_file（返回未命中）；脚本经 `K.api("workflow.asset")["dispatch"]` 并 `print("HEADLESS "+json)`；env `DSH_ASSET_ROOT` 为映射 dshRoot；`source user` 与 `source all` 都传 `useUserConfig:true,factoryStartup:false`（dsh 不强制）；默认 `timeoutMs:60000`；fake `runHeadless` 返回超时/缺 Blender/脚本错误/非法结果分别映射 `asset_query_timeout`（stage timeout）/可定位失败，不返回空列表；不调用 jobStart/headlessJob；id-types.ts 字面清单与 Python `ID_TYPE_COLLECTIONS` 同为 39 项且逐项一致（当前 TS 文件不存在/为空即失败）。
 
-- [ ] 3.2 【Green】实现 Gateway 本地 asset 处理器、ID 类型镜像并注入同步 headless 窄 port
+- [x] 3.2 【Green】实现 Gateway 本地 asset 处理器、ID 类型镜像并注入同步 headless 窄 port
   - Scope: `runtime/core/plan/asset/index.ts`, `runtime/core/plan/asset/id-types.ts`, `runtime/core/plan-dispatch.ts`, `runtime/core/engine/assemble.ts`。
   - Out: 不在 TypeScript 重写扫描/保存/导入逻辑；不调用 `jobStart`/`headlessJob` 占队列；不新增 engine facade 导出/HTTP route；不改 Python asset 业务。
   - Verify: 实现 D1/D4：`localAssetOp` 窄 port 只依赖 `{runHeadless,dshRoot}`，`assemble.ts` 用延迟闭包/调整顺序注入 `createHeadlessRun(...).headless` 且 plan-dispatch 不直接 import 执行实现；`asset_help` 本地静态帮助；当 source 为 user 或 all 时都传 `useUserConfig:true,factoryStartup:false`（dsh/essentials 不强制），env 映射根；当前文件/未知 op 返回未命中交回 `planCallInner`；超时/错误映射符合 D4/D11。task 3.1 全部 vitest 通过；`node node_modules/vitest/vitest.mjs run tests/unit/js/engine-surface.test.ts` 通过。
