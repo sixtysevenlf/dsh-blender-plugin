@@ -9,8 +9,12 @@ forwards only selected asset refs.
 
 from __future__ import annotations
 
+import hashlib
+import http.client
 import importlib
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -144,6 +148,8 @@ def test_asset_browser_panel_and_send(ctx):
 
     root = Path(ctx.test_dir) / "libraries"
     dsh_path, user_path, current = _library_files(ctx, root)
+    facts = importlib.import_module("dsh_blender_runtime.kernel.facts")
+    facts.apply_session(assets={"root": str(Path(root) / "dsh")}, env=dict(os.environ))
     essentials_root = Path(bpy.utils.system_resource("DATAFILES", path="assets"))
     essentials_files = sorted(str(p) for p in essentials_root.rglob("*.blend")) if essentials_root.is_dir() else []
     ctx.require("asset.gui.essentials_present", bool(essentials_files), str(essentials_root))
@@ -159,7 +165,10 @@ def test_asset_browser_panel_and_send(ctx):
     def draw_with(selected):
         layout = _FakeLayout()
         c = _Ctx(selected)
-        panel_cls.draw(c, layout)
+        view = type("PanelView", (), {})()
+        view.layout = layout
+        view._draw_impl = panel_cls._draw_impl.__get__(view, panel_cls)
+        panel_cls.draw(view, c)
         return layout
 
     empty_layout = draw_with([])
@@ -195,13 +204,19 @@ def test_asset_browser_panel_and_send(ctx):
     ctx.check("asset.gui.shows_id_type", "OBJECT" in joined and "NODETREE" in joined, four_layout.labels)
 
     before_objects = sorted(o.name for o in bpy.data.objects)
+    before_images = len(bpy.data.images)
+    before_filepath = bpy.data.filepath
+    before_library_hashes = {
+        path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        for path in (dsh_path, user_path)
+    }
+    before_reps = [(rep.name, rep.id_type) for rep in reps]
     calls = []
     orig_send = getattr(selection, "send_asset_to_dsh")
-    orig_build = getattr(selection, "build_asset_payload")
 
     def capture_send(selected, *a, **k):
         calls.append(list(selected))
-        return {"ok": True, "seq": 7, "payload": {"selection": {"kind": "asset"}}}
+        return orig_send(selected, *a, **k)
 
     selection.send_asset_to_dsh = capture_send
     try:
@@ -216,14 +231,75 @@ def test_asset_browser_panel_and_send(ctx):
         status = op_cls.execute(self_obj, _Ctx(reps))
     finally:
         selection.send_asset_to_dsh = orig_send
-        if orig_build is not None:
-            selection.build_asset_payload = orig_build
 
     ctx.check("asset.gui.execute_forwards_selection", len(calls) == 1 and len(calls[0]) == 4
               and status == {"FINISHED"}, {"calls": len(calls), "status": status, "poll": poll_ok})
-    ctx.check("asset.gui.execute_reports", bool(self_obj.reports), self_obj.reports)
+    ctx.check("asset.gui.execute_reports", any(
+        level == {"INFO"} and "已发送 4 个资产" in message
+        for level, message in self_obj.reports
+    ), self_obj.reports)
     ctx.check("asset.gui.read_only_scene", sorted(o.name for o in bpy.data.objects) == before_objects,
               sorted(o.name for o in bpy.data.objects))
+    ctx.check("asset.gui.read_only_thumbnails", len(bpy.data.images) == before_images,
+              len(bpy.data.images))
+    ctx.check("asset.gui.read_only_current_file", bpy.data.filepath == before_filepath,
+              bpy.data.filepath)
+    ctx.check("asset.gui.read_only_selection", [(rep.name, rep.id_type) for rep in reps] == before_reps,
+              [(rep.name, rep.id_type) for rep in reps])
+    ctx.check("asset.gui.read_only_library_files", all(
+        hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+        for path, digest in before_library_hashes.items()
+    ), list(before_library_hashes))
+
+    base_url = selection.gateway_http_url()
+    port = int(base_url.rsplit(":", 1)[1])
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", "/host/selection/latest")
+    latest_response = conn.getresponse()
+    latest_body = latest_response.read().decode("utf-8")
+    conn.close()
+    latest = json.loads(latest_body)
+    sel_latest = latest.get("selection") or {}
+    latest_assets = sel_latest.get("assets") or []
+    ctx.check("asset.gui.latest_kind_count_refs",
+              latest_response.status == 200 and latest.get("unconsumed") is True
+              and sel_latest.get("kind") == "asset" and sel_latest.get("count") == 4
+              and len(latest_assets) == 4
+              and {item.get("source") for item in latest_assets} == {"dsh", "user", "essentials", "current_file"},
+              latest)
+    ctx.check("asset.gui.latest_names",
+              set(sel_latest.get("names") or []) == {"Chair", "UserLamp", "Smooth by Angle", "Current_Chair"},
+              sel_latest.get("names"))
+    latest_encoded = json.dumps(latest, ensure_ascii=False)
+    ctx.check("asset.gui.latest_no_pixels_or_version",
+              "thumbnail" not in latest_encoded and "pixels" not in latest_encoded
+              and "sourceVersion" not in latest_encoded, latest_encoded[:500])
+
+    draft_script = (
+        "import { selectionMessageText } from './lib/surfaces/core/selection.js';"
+        " import { selectionChipTitle } from './lib/tui/selection.js';"
+        " const p = JSON.parse(process.argv[1]);"
+        " console.log(JSON.stringify({ text: selectionMessageText(p), chip: selectionChipTitle(p.selection) }));"
+    )
+    draft_proc = subprocess.run(
+        ["node", "--input-type=module", "-e", draft_script, json.dumps(latest, ensure_ascii=False)],
+        cwd=str(_repo_root()),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=15,
+    )
+    draft = json.loads(draft_proc.stdout) if draft_proc.returncode == 0 and draft_proc.stdout.strip() else {}
+    draft_text = str(draft.get("text") or "")
+    chip_text = str(draft.get("chip") or "")
+    ctx.check("asset.gui.draft_text_shared",
+              draft_proc.returncode == 0
+              and all(name in draft_text for name in ("Chair", "UserLamp", "Smooth by Angle", "Current_Chair"))
+              and all(label in draft_text for label in ("DSH 托管库", "用户库", "Essentials 内置库", "当前文件"))
+              and "asset_import" in draft_text and "asset_get" in draft_text,
+              {"rc": draft_proc.returncode, "stderr": draft_proc.stderr[-300:], "text": draft_text})
+    ctx.check("asset.gui.draft_chip_tui",
+              "资产" in chip_text and "4" in chip_text, chip_text)
 
     payload = selection.build_asset_payload(reps, include_current_command=True)
     ctx.require("asset.gui.payload_built", isinstance(payload, dict) and payload.get("ok") is not False, payload)
