@@ -6,7 +6,7 @@
 
 This repository is the **DSH × Blender plugin** (v3.1.0-alpha.2): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender_session` / `blender_op` / `blender_py` / `blender_see` / `blender_run` / `blender_inspect`); planning surface:
-**37 families / 246 ops**; Blender addon **v2.1.1 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
+**37 families / 246 ops**; Blender addon **v2.2.0 / protocol 13** (Blender extension install); Gateway `127.0.0.1:29877`, addon dials the Gateway (no inbound port). Historical note: the retired defaults 39877/9877 appear only in historical records. Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 <!-- dsh:counts:model:start -->
 6 tools · 37 families · 246 ops
@@ -15,7 +15,7 @@ Blender session over a loopback TCP bridge. Model surface: **6 tools** (`blender
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 1. Commands (single source)
@@ -63,7 +63,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 
 - **Installed means verified.** GUI: `doctor` returns `kind=ok`; headless: `blender_run(kind="headless")` submit + `wait`/`collect` returns outputs. Never report success otherwise.
 - **Install, config, and troubleshooting facts** live in [docs/操作教程.md](docs/操作教程.md) and [docs/配置参考.md](docs/配置参考.md); read them before advising.
-- **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.1.1 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
+- **Only the bundled addon is supported** (`blender/addon/dsh_blender_bridge.zip`, v2.2.0 / protocol 13); MCP for Blender is unsupported since v2.3; migration is in [MIGRATIONS.md](MIGRATIONS.md).
 - **Tool and op names come from the catalog**: `blender_op(op="catalog")`; fix from `did_you_mean`.
 - **Not installed / not covered**: landmark and face (no cv2 or MediaPipe), OCR, DXF, Open3D / manifold3d / glTF-Validator. Never document them as supported.
 - **GUI first, headless jobs.** Work over one minute goes to `blender_run(action="submit", kind=render|headless)`; poll by job id — a client timeout is not a failed job.

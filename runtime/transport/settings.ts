@@ -355,7 +355,7 @@ export type SettingsValidation =
     }
 
 const SETTINGS_FIX =
-  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.1.1（protocol 13），或在 contracts/source/protocol.json 修正 settings.schema 后重新生成。'
+  '升级 Blender 中的 DSH Blender Bridge 扩展到 2.2.0（protocol 13），或在 contracts/source/protocol.json 修正 settings.schema 后重新生成。'
 
 /** Validate an outgoing payload (and a handshake that claims to be one). */
 export function validateSettings(value: unknown): SettingsValidation {
