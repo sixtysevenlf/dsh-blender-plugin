@@ -498,7 +498,7 @@ describe('blender_op task invocation bridge', () => {
         { [KEY]: 'not-json' },
         envFor(profile, ['4.1', '4.2']),
         envFor(profile, ['4.1', '4.2', '3.6']),
-        envFor(profile, ['4.1', '4.2', '3.6', '3.7'], '0.4.0-alpha.1'),
+        envFor(profile, ['4.1', '4.2', '3.6', '3.7'], '0.4.0-alpha.3'),
         envFor(profile, ['4.1', '4.2', '3.6', '3.7'], '0.4.0-alpha.20'),
         envFor(other, ENABLE),
       ]
@@ -543,12 +543,9 @@ describe('blender_op task invocation bridge', () => {
       expect(path.dirname(files[0])).toBe(path.join(home, 'modeling', 'tasks'))
       expect(path.basename(files[0])).toMatch(/^ledger-[0-9a-f]{64}\.db$/)
       expect(path.basename(files[0])).not.toContain('root-1')
+      const otherFixture = createHostFixture(other)
       expect(
-        createTaskInvokerBridge(
-          fixture.ctx,
-          home,
-          operatorSelectors(other, envFor(other, ENABLE)),
-        ),
+        createTaskInvokerBridge(otherFixture.ctx, home, operatorSelectors(other, enabledEnv)),
       ).toBeUndefined()
     },
   )
@@ -733,13 +730,13 @@ describe('blender_op task invocation bridge', () => {
       attempted: 'assign',
       actor: { id: 'root-1', role: 'main' },
     })
-    expect(attemptsOf(afterGhost).filter((event) => event.taskId === childId)).toHaveLength(4)
+    expect(attemptsOf(afterGhost).filter((event) => event.taskId === childId)).toHaveLength(3)
 
     const finalRead = await callTask(tool, 'modeling_task_read', { task_id: childId }, root)
     expectOk(finalRead, 'modeling_task_read')
     expect(taskOf(finalRead).assignee).toEqual({ id: 'sub-1', role: 'sub' })
     expect(taskOf(finalRead).progress).toMatchObject({ note: '子代理推进' })
-    expect(taskOf(finalRead).state.done).toBe(false)
+    expect(asRecord(taskOf(finalRead).state).done).toBe(false)
   })
 
   it('rejects forged, unknown, session-mismatched, service-less and parameter identity attempts without opening stores', async () => {
@@ -750,15 +747,25 @@ describe('blender_op task invocation bridge', () => {
     const env = envFor('web', ENABLE)
     const { tool } = setupTool(fixture, home, env)
 
-    const forged = await callTask(tool, 'modeling_task_read', { task_id: 'task-1' }, {
-      ...root,
-    })
+    const forged = await callTask(
+      tool,
+      'modeling_task_read',
+      { task_id: 'task-1' },
+      {
+        ...root,
+      },
+    )
     expectFailure(forged, 'modeling_task_read', 'caller_identity_required', true)
-    const unknown = await callTask(tool, 'modeling_task_read', { task_id: 'task-1' }, {
-      id: 'ghost',
-      options: { subagentDepth: 0 },
-      session: { id: 'ghost', header: { id: 'ghost', origin: 'main', delegationDepth: 0 } },
-    })
+    const unknown = await callTask(
+      tool,
+      'modeling_task_read',
+      { task_id: 'task-1' },
+      {
+        id: 'ghost',
+        options: { subagentDepth: 0 },
+        session: { id: 'ghost', header: { id: 'ghost', origin: 'main', delegationDepth: 0 } },
+      },
+    )
     expectFailure(unknown, 'modeling_task_read', 'caller_identity_required', true)
     const mismatched: FixtureAgent = {
       id: 'root-mismatch',
@@ -807,6 +814,19 @@ describe('blender_op task invocation bridge', () => {
         { agent: root, signal: new AbortController().signal },
       ),
     ).rejects.toThrow()
+    for (const placeholder of ['unknown-agent', 'unknown-session']) {
+      const agent: FixtureAgent = {
+        id: placeholder,
+        options: { subagentDepth: 0 },
+        session: {
+          id: placeholder,
+          header: { id: placeholder, origin: 'main', delegationDepth: 0 },
+        },
+      }
+      fixture.registerRaw(agent, agent)
+      const rejected = await callTask(tool, 'modeling_task_read', { task_id: 'task-1' }, agent)
+      expectFailure(rejected, 'modeling_task_read', 'caller_identity_required', true)
+    }
     expect(existsSync(path.join(home, 'modeling', 'tasks'))).toBe(false)
     expect(ledgerFiles(home)).toEqual([])
 
@@ -839,7 +859,12 @@ describe('blender_op task invocation bridge', () => {
     const root2Task = await createRootTask(tool, root2)
     expect(root2Task.taskId).not.toBe(rootTask1)
     expect(ledgerFiles(home)).toHaveLength(2)
-    const crossRoot = await callTask(tool, 'modeling_task_read', { task_id: root2Task.taskId }, root1)
+    const crossRoot = await callTask(
+      tool,
+      'modeling_task_read',
+      { task_id: root2Task.taskId },
+      root1,
+    )
     expectFailure(crossRoot, 'modeling_task_read', 'modeling_task_missing')
     const childReceipt = await callTask(
       tool,
@@ -892,24 +917,14 @@ describe('blender_op task invocation bridge', () => {
     const profileName = fixture.ctx.profileContext?.name
     if (fixture.ctx.profileContext) fixture.ctx.profileContext.name = 'desktop'
     const beforeProfile = eventsOf(home, rootTask1)
-    const crossProfile = await callTask(
-      tool,
-      'modeling_task_read',
-      { task_id: rootTask1 },
-      root1,
-    )
+    const crossProfile = await callTask(tool, 'modeling_task_read', { task_id: rootTask1 }, root1)
     expectFailure(crossProfile, 'modeling_task_read', 'scope_forbidden', true)
     expect(eventsOf(home, rootTask1)).toEqual(beforeProfile)
     if (fixture.ctx.profileContext) fixture.ctx.profileContext.name = profileName
 
     fixture.dispose()
     const beforeDisposed = eventsOf(home, rootTask1)
-    const disposed = await callTask(
-      tool,
-      'modeling_task_read',
-      { task_id: rootTask1 },
-      root1,
-    )
+    const disposed = await callTask(tool, 'modeling_task_read', { task_id: rootTask1 }, root1)
     expectFailure(disposed, 'modeling_task_read', 'caller_identity_required', true)
     expect(eventsOf(home, rootTask1)).toEqual(beforeDisposed)
   })
@@ -956,7 +971,12 @@ describe('blender_op task invocation bridge', () => {
     const pendingRevoke = tool.execute(
       {
         op: 'modeling_task_progress',
-        modeling: { task_id: childId, acceptance_version: 1, state: 'in_progress', note: '竞态撤销' },
+        modeling: {
+          task_id: childId,
+          acceptance_version: 1,
+          state: 'in_progress',
+          note: '竞态撤销',
+        },
       },
       { agent: sub, signal: new AbortController().signal },
     )
@@ -969,7 +989,12 @@ describe('blender_op task invocation bridge', () => {
     const pendingSwitch = tool.execute(
       {
         op: 'modeling_task_progress',
-        modeling: { task_id: childId, acceptance_version: 1, state: 'in_progress', note: '竞态关旗' },
+        modeling: {
+          task_id: childId,
+          acceptance_version: 1,
+          state: 'in_progress',
+          note: '竞态关旗',
+        },
       },
       { agent: sub, signal: new AbortController().signal },
     )
@@ -986,11 +1011,35 @@ describe('blender_op task invocation bridge', () => {
     )
     expectOk(reenabled, 'modeling_task_progress')
 
+    const mutable = { task_id: taskId }
+    const pendingRead = tool.execute(
+      { op: 'modeling_task_read', modeling: mutable },
+      { agent: sub, signal: new AbortController().signal },
+    )
+    mutable.task_id = childId
+    const readReceipt = asRecord(await pendingRead)
+    expectFailure(readReceipt, 'modeling_task_read', 'scope_forbidden')
+    const rootEvents = eventsOf(home, taskId)
+    expect(rootEvents[rootEvents.length - 1]).toMatchObject({
+      type: 'attempt/rejected',
+      taskId,
+      attempted: 'read',
+      actor: { id: 'sub-1', role: 'sub' },
+    })
+    expect(attemptsOf(eventsOf(home, childId)).filter((event) => event.taskId === childId)).toEqual(
+      [],
+    )
+
     const controller = new AbortController()
     const pendingAbort = tool.execute(
       {
         op: 'modeling_task_progress',
-        modeling: { task_id: childId, acceptance_version: 1, state: 'in_progress', note: '竞态中止' },
+        modeling: {
+          task_id: childId,
+          acceptance_version: 1,
+          state: 'in_progress',
+          note: '竞态中止',
+        },
       },
       { agent: sub, signal: controller.signal },
     )
@@ -998,7 +1047,9 @@ describe('blender_op task invocation bridge', () => {
     const abortedRace = asRecord(await pendingAbort)
     expectFailure(abortedRace, 'modeling_task_progress', 'invalid_params', true)
     const events = eventsOf(home, childId)
-    expect(events.filter((event) => event.type === 'progress/reported')).toHaveLength(2)
+    const reported = events.filter((event) => event.type === 'progress/reported')
+    expect(reported).toHaveLength(1)
+    expect(reported[0]).toMatchObject({ note: '重新开启' })
   })
 
   it('keeps an unavailable provider explicit while create, read, assign and progress still work', async () => {
@@ -1198,7 +1249,7 @@ describe('blender_op task invocation bridge', () => {
     const second = createHostFixture('web')
     second.installDelegation()
     const root2 = second.registerRoot('root-1')
-    const sub2 = second.registerChild('sub-1', 'root-1')
+    second.registerChild('sub-1', 'root-1')
     second.startSub('sub-1', 'root-1', 'run-2')
     const setup2 = setupTool(second, home, env)
     const reopened = await callTask(setup2.tool, 'modeling_task_read', { task_id: taskId }, root2)
@@ -1217,7 +1268,7 @@ describe('blender_op task invocation bridge', () => {
 
     const third = createHostFixture('web')
     third.installDelegation()
-    const root3 = third.registerRoot('root-1')
+    third.registerRoot('root-1')
     const sub3 = third.registerChild('sub-1', 'root-1')
     third.startSub('sub-1', 'root-1', 'run-3')
     const setup3 = setupTool(third, home, env)
@@ -1346,7 +1397,8 @@ describe('blender_op task invocation bridge', () => {
     expect((summary.evidence as Array<Record<string, unknown>>)[0]).toMatchObject({
       id: 'ev-1',
       reference: 'obs-ev-1',
-      fresh: true,
+      fresh: false,
+      stale_reasons: ['acceptance-version'],
     })
 
     const polluted = JSON.parse(JSON.stringify(read)) as Record<string, unknown>
@@ -1377,12 +1429,7 @@ describe('blender_op task invocation bridge', () => {
     expect(renderedText).toContain('[path]')
     expect(renderedText).toContain('[secret]')
 
-    const missing = await callTask(
-      tool,
-      'modeling_task_read',
-      { task_id: 'missing-task' },
-      root,
-    )
+    const missing = await callTask(tool, 'modeling_task_read', { task_id: 'missing-task' }, root)
     expectFailure(missing, 'modeling_task_read', 'modeling_task_missing')
     const failureBlocks = tool.output.render(args, missing)
     expect(Array.isArray(failureBlocks)).toBe(true)
