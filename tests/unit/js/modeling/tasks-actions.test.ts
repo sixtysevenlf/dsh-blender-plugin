@@ -470,20 +470,17 @@ describe('任务账本控制动作', () => {
 
     const created = await createTask(enabled, { goal: '独立根任务' })
     expect(enabled.withSessionCalls).toEqual([MAIN])
-    expect(created.receipt.targets).toEqual([
-      { task_id: created.taskId, acceptance_version: 1 },
-    ])
-    expect(created.receipt.affected).toEqual([
-      { task_id: created.taskId, acceptance_version: 1 },
-    ])
+    expect(created.receipt.targets).toEqual([{ task_id: created.taskId, acceptance_version: 1 }])
+    expect(created.receipt.affected).toEqual([{ task_id: created.taskId, acceptance_version: 1 }])
     expect(created.receipt.persistence).toBeNull()
     expect(created.task.parent_id).toBeNull()
     expect(created.task.required).toBe(true)
     expect(created.task.order).toBe(0)
     expect(created.task.acceptance_version).toBe(1)
     expect(created.task.acceptance.source).toBe('main-decision')
-    expect(created.task.acceptance.criteria).toEqual([makeRequirements().acceptance])
-    expect(created.task.requirements).toEqual(makeRequirements())
+    const createdRequirements = makeRequirements({ goal: '独立根任务' })
+    expect(created.task.acceptance.criteria).toEqual([createdRequirements.acceptance])
+    expect(created.task.requirements).toEqual(createdRequirements)
     expectConsistent(enabled, created.receipt, created.taskId)
     expectNoLeak(created.receipt, enabled)
 
@@ -568,10 +565,13 @@ describe('任务账本控制动作', () => {
     expect(readRoot.affected).toEqual([])
     const readTask = taskOf(readRoot)
     expect(readTask.id).toBe(root.taskId)
+    expect(readTask.state.unmet_children).toEqual([child1.taskId])
     const readText = JSON.stringify(readRoot)
-    expect(readText).not.toContain(child1.taskId)
     expect(readText).not.toContain(child2.taskId)
     expect(readText).not.toContain(secondRoot.taskId)
+    expect(readText).not.toContain('"tasks"')
+    expect(readText).not.toContain('"events"')
+    expect(readText).not.toContain('"history"')
     expect(Object.hasOwn(readTask as unknown as Record<string, unknown>, 'history')).toBe(false)
     expect(Object.hasOwn(readRoot, 'events')).toBe(false)
     expectNoLeak(readRoot, h)
@@ -707,7 +707,12 @@ describe('任务账本控制动作', () => {
     const recovery = await invoke(
       h,
       'modeling_task_progress',
-      { task_id: child1.taskId, acceptance_version: 1, state: 'needs_recovery', note: '资源需恢复' },
+      {
+        task_id: child1.taskId,
+        acceptance_version: 1,
+        state: 'needs_recovery',
+        note: '资源需恢复',
+      },
       SUB,
     )
     expectOk(recovery, 'modeling_task_progress')
@@ -1044,7 +1049,9 @@ describe('任务账本控制动作', () => {
     })
     expect(events.some((event) => event.type === 'decision/referenced')).toBe(false)
     expect(
-      events.some((event) => event.type === 'task/created' && event.acceptance.source === 'user-request'),
+      events.some(
+        (event) => event.type === 'task/created' && event.acceptance.source === 'user-request',
+      ),
     ).toBe(false)
     const createdEvent = events.find((event) => event.type === 'task/created')
     expect(createdEvent).toMatchObject({ acceptance: { version: 1, requirements: v1Req } })
@@ -1069,10 +1076,7 @@ describe('任务账本控制动作', () => {
         'modeling_task_progress',
         { task_id: taskId, acceptance_version: 1, state: 'in_progress', note: '旧验收推进' },
       ],
-      [
-        'modeling_task_evidence',
-        { task_id: taskId, acceptance_version: 1, evidence: oldEvidence },
-      ],
+      ['modeling_task_evidence', { task_id: taskId, acceptance_version: 1, evidence: oldEvidence }],
       [
         'modeling_task_complete',
         { task_id: taskId, acceptance_version: 1, evidence_ids: ['ev-old'] },
@@ -1132,15 +1136,15 @@ describe('任务账本控制动作', () => {
     const before = h.store.read()
     const mainOnly: Array<[string, Record<string, unknown>]> = [
       ['modeling_task_create', { requirements: makeRequirements() }],
-      [
-        'modeling_task_assign',
-        { task_id: child.taskId, acceptance_version: 1, assignee: SUB.id },
-      ],
+      ['modeling_task_assign', { task_id: child.taskId, acceptance_version: 1, assignee: SUB.id }],
       [
         'modeling_task_complete',
         { task_id: child.taskId, acceptance_version: 1, evidence_ids: ['ev-x'] },
       ],
-      ['modeling_task_reopen', { task_id: child.taskId, acceptance_version: 1, reason: 'sub 重开' }],
+      [
+        'modeling_task_reopen',
+        { task_id: child.taskId, acceptance_version: 1, reason: 'sub 重开' },
+      ],
       [
         'modeling_task_revise',
         {
@@ -1159,7 +1163,12 @@ describe('任务账本控制动作', () => {
     }
     expect(h.store.read()).toEqual(before)
 
-    const otherMainRead = await invoke(h, 'modeling_task_read', { task_id: root.taskId }, OTHER_MAIN)
+    const otherMainRead = await invoke(
+      h,
+      'modeling_task_read',
+      { task_id: root.taskId },
+      OTHER_MAIN,
+    )
     expectFailure(otherMainRead, 'modeling_task_read', 'scope_forbidden')
     const otherMainWrite = await invoke(
       h,
@@ -1319,5 +1328,170 @@ describe('任务账本控制动作', () => {
     })
     expectFailure(badSubmit, 'modeling_task_evidence', 'invalid_params', true)
     expect(h.store.read()).toEqual(beforeBlank)
+  })
+
+  it('先核对身份与节点归属再核对版本，sub 不能借版本错误探测未分配节点', async () => {
+    const h = createHarness({ profile: 'web' })
+    const root = await createTask(h)
+    const child = await createTask(h, { goal: '子任务' }, { parent_id: root.taskId })
+    const assigned = await invoke(h, 'modeling_task_assign', {
+      task_id: child.taskId,
+      acceptance_version: 1,
+      assignee: SUB.id,
+    })
+    expectOk(assigned, 'modeling_task_assign')
+
+    const beforeProbe = h.store.read()
+    const probeProgress = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: root.taskId, acceptance_version: 99, state: 'in_progress', note: '探测' },
+      SUB,
+    )
+    expectFailure(probeProgress, 'modeling_task_progress', 'scope_forbidden')
+    const afterProgress = h.store.read()
+    expect(afterProgress).toHaveLength(beforeProbe.length + 1)
+    expect(afterProgress[afterProgress.length - 1]).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: root.taskId,
+      attempted: 'reportProgress',
+    })
+    const probeEvidence = await invoke(
+      h,
+      'modeling_task_evidence',
+      {
+        task_id: root.taskId,
+        acceptance_version: 99,
+        evidence: makeEvidenceInput('ev-probe', [
+          { id: RID(1), kind: 'mesh', revision: 1, generation: 0 },
+        ]),
+      },
+      SUB,
+    )
+    expectFailure(probeEvidence, 'modeling_task_evidence', 'scope_forbidden')
+    const afterEvidence = h.store.read()
+    expect(afterEvidence).toHaveLength(afterProgress.length + 1)
+    expect(afterEvidence[afterEvidence.length - 1]).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: root.taskId,
+      attempted: 'submitEvidence',
+    })
+
+    const assignedStale = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: child.taskId, acceptance_version: 99, state: 'in_progress', note: '旧版本' },
+      SUB,
+    )
+    expectFailure(assignedStale, 'modeling_task_progress', 'modeling_task_stale')
+    const assignedEvidenceStale = await invoke(
+      h,
+      'modeling_task_evidence',
+      {
+        task_id: child.taskId,
+        acceptance_version: 99,
+        evidence: makeEvidenceInput('ev-stale', [
+          { id: RID(1), kind: 'mesh', revision: 1, generation: 0 },
+        ]),
+      },
+      SUB,
+    )
+    expectFailure(assignedEvidenceStale, 'modeling_task_evidence', 'modeling_task_stale')
+    expect(h.store.read()).toEqual(afterEvidence)
+
+    const otherMainRead = await invoke(
+      h,
+      'modeling_task_read',
+      { task_id: root.taskId },
+      OTHER_MAIN,
+    )
+    expectFailure(otherMainRead, 'modeling_task_read', 'scope_forbidden')
+    const otherMainProbe = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: root.taskId, acceptance_version: 99, state: 'in_progress', note: '越域探测' },
+      OTHER_MAIN,
+    )
+    expectFailure(otherMainProbe, 'modeling_task_progress', 'scope_forbidden')
+    expect(h.store.read()).toEqual(afterEvidence)
+
+    const wrongParent = createHarness({
+      profile: 'web',
+      sessionCaller: (caller) =>
+        caller.role === 'sub'
+          ? { id: caller.id, role: 'sub', parentId: 'other-main' }
+          : { id: caller.id, role: 'main' },
+    })
+    const wpRoot = await createTask(wrongParent)
+    const wpAssign = await invoke(wrongParent, 'modeling_task_assign', {
+      task_id: wpRoot.taskId,
+      acceptance_version: 1,
+      assignee: SUB.id,
+    })
+    expectOk(wpAssign, 'modeling_task_assign')
+    const wpBefore = wrongParent.store.read()
+    const wpProbe = await invoke(
+      wrongParent,
+      'modeling_task_progress',
+      { task_id: wpRoot.taskId, acceptance_version: 99, state: 'in_progress', note: '越域探测' },
+      SUB,
+    )
+    expectFailure(wpProbe, 'modeling_task_progress', 'scope_forbidden')
+    expect(wrongParent.store.read()).toEqual(wpBefore)
+  })
+
+  it('缺受信 provider 时旧证据与旧完成按不可用派生，不被当作真实', async () => {
+    const h = createHarness({
+      profile: 'web',
+      provider: {} as unknown as RecoveryProvider,
+    })
+    const realProvider = createProvider(h.state)
+    const service = createEvidenceLedger(h.store, realProvider)
+    const mainLedger = defaultLedgerCaller(MAIN)
+    service.createTask(mainLedger, {
+      taskId: 't-old',
+      order: 0,
+      title: '旧任务',
+      required: true,
+      acceptance: {
+        version: 1,
+        criteria: ['旧验收'],
+        source: 'main-decision',
+        reason: '旧验收',
+        parentVersion: null,
+      },
+    })
+    prepareResource(h, RID(1), 1, 'mesh', 0)
+    h.state.rules.set('t-old:observation', 'rules-v1')
+    const record = toEvidenceRecord(
+      makeEvidenceInput('ev-old', [{ id: RID(1), kind: 'mesh', revision: 1, generation: 0 }]),
+      1,
+    )
+    h.state.archive.set('t-old:ev-old', record)
+    service.submitEvidence(mainLedger, { taskId: 't-old', evidence: record })
+    service.recordCompletion(mainLedger, {
+      taskId: 't-old',
+      acceptanceVersion: 1,
+      evidenceIds: ['ev-old'],
+    })
+    expect(service.read().tasks['t-old'].done).toBe(true)
+
+    const read = await invoke(h, 'modeling_task_read', { task_id: 't-old' })
+    expectOk(read, 'modeling_task_read')
+    const task = taskOf(read)
+    expect(task.state.done).toBe(false)
+    expect(task.state.stale_done).toBe(true)
+    expect(task.state.stale_reasons.length).toBeGreaterThan(0)
+    expect(task.evidence[0]).toMatchObject({ fresh: false })
+    expect(task.evidence[0].stale_reasons.length).toBeGreaterThan(0)
+
+    const beforeComplete = h.store.read()
+    const complete = await invoke(h, 'modeling_task_complete', {
+      task_id: 't-old',
+      acceptance_version: 1,
+      evidence_ids: ['ev-old'],
+    })
+    expectFailure(complete, 'modeling_task_complete', 'modeling_evidence_missing')
+    expect(h.store.read()).toEqual(beforeComplete)
   })
 })

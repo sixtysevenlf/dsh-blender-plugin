@@ -44,9 +44,7 @@ function readJson<T>(relativePath: string): T {
 }
 
 const publicContract = readJson<PublicContract>('tests/fixtures/public-contract.json')
-const generation = readJson<GenerationFixture>(
-  'tests/fixtures/modeling/contract-generation.json',
-)
+const generation = readJson<GenerationFixture>('tests/fixtures/modeling/contract-generation.json')
 const ALPHA2 = '0.4.0-alpha.2'
 const KEY = 'DSH_BLENDER_MODELING_ROLLOUT'
 const TASK_ENABLE = ['4.1', '4.2', '3.6']
@@ -70,11 +68,7 @@ const forbiddenBind: WithTaskSession = () => {
   throw new Error('task action registration must not bind a session')
 }
 
-function envFor(
-  profile: 'web' | 'desktop',
-  enable: string[],
-  version = ALPHA2,
-): NodeJS.ProcessEnv {
+function envFor(profile: 'web' | 'desktop', enable: string[], version = ALPHA2): NodeJS.ProcessEnv {
   return { [KEY]: JSON.stringify({ [profile]: { version, enable } }) }
 }
 
@@ -182,9 +176,7 @@ describe('任务账本控制动作契约', () => {
       expect(registryFor('web', env).discover(), JSON.stringify(env)).toEqual([])
     }
     const webOnly = envFor('web', TASK_ENABLE)
-    expect(registryFor('web', webOnly).discover()).toHaveLength(
-      generation.source.counts.hostLocal,
-    )
+    expect(registryFor('web', webOnly).discover()).toHaveLength(generation.source.counts.hostLocal)
     expect(registryFor('desktop', webOnly).discover()).toEqual([])
     expect(registryFor('desktop', envFor('desktop', TASK_ENABLE)).discover()).toHaveLength(
       generation.source.counts.hostLocal,
