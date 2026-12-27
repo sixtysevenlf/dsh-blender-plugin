@@ -85,7 +85,7 @@ def _item_key(item: Any) -> Any:
 
 
 def _attribute_names() -> list[str]:
-    return sorted(set(ref.ID_TYPE_COLLECTIONS.values()))
+    return sorted(set(ref.ID_TYPE_COLLECTIONS.values()) | {"libraries"})
 
 
 def _snapshot_data(bpy: Any) -> dict[str, dict[Any, Any]]:
@@ -201,18 +201,46 @@ def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None
     file_path = os.path.abspath(str(library))
     if source == "dsh":
         root = scan._dsh_root()
-        if root and not ref.is_within_root(root, file_path):
-            return None, _failure("asset_not_found", "asset path escapes the DSH asset root")
+        if not root:
+            return None, _failure(
+                "asset_path_invalid",
+                "DSH asset root is unavailable; reconnect DSH or set assets.root before asset_import",
+                path=file_path,
+            )
+        if not ref.is_within_root(root, file_path):
+            return None, _failure(
+                "asset_path_invalid",
+                "asset path escapes the DSH asset root",
+                path=file_path,
+            )
     elif source == "user":
         libraries = scan._registered_user_libraries(bpy)
-        if libraries and not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
+        if not libraries:
             return None, _failure(
-                "asset_not_found", "asset path is outside registered Blender user asset libraries"
+                "asset_path_invalid",
+                "no registered Blender user asset libraries; register a library before asset_import",
+                path=file_path,
+            )
+        if not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
+            return None, _failure(
+                "asset_path_invalid",
+                "asset path is outside registered Blender user asset libraries",
+                path=file_path,
             )
     elif source == "essentials":
         root = scan._essentials_root(bpy)
-        if root and not ref.is_within_root(root, file_path):
-            return None, _failure("asset_not_found", "asset path is outside the Essentials root")
+        if not root:
+            return None, _failure(
+                "asset_path_invalid",
+                "Essentials root is unavailable; cannot resolve an explicit Essentials file path",
+                path=file_path,
+            )
+        if not ref.is_within_root(root, file_path):
+            return None, _failure(
+                "asset_path_invalid",
+                "asset path is outside the Essentials root",
+                path=file_path,
+            )
     if not os.path.isfile(file_path):
         return None, _failure("asset_not_found", "asset file does not exist: %s" % file_path)
     return file_path, None

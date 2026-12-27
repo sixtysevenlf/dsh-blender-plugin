@@ -5,7 +5,7 @@ from __future__ import annotations
 from dsh_blender_runtime.kernel.kit import api as _api_factory
 from .api import dispatch, get, import_asset, list, save, selftest
 
-__version__ = "0.1.20"
+__version__ = "0.1.21"
 
 # The implementation submodule shares the ``api`` name with the declaration
 # factory; bind the factory last so the literal ``API = api({...})`` below is
