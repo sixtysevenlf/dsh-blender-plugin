@@ -67,7 +67,7 @@ def test_schema_and_domains():
         "export",
         "animation",
     ]
-    assert len(MODULES) == 43
+    assert len(MODULES) == 44
     for name, dom in MODULES.items():
         assert name.isidentifier(), name
         assert dom in registry.DOMAINS, (name, dom)
@@ -75,6 +75,12 @@ def test_schema_and_domains():
     assert PACKAGES <= set(MODULES)
     assert "generator" in MODULES and "uv_tools" in MODULES
     assert MODULES["generator"] == MODULES["uv_tools"] == "geometry"
+    assert MODULES.get("asset") == "workflow"
+    assert "asset" in PACKAGES
+    with open(os.path.join(ROOT, "contracts", "derived", "addresses.json"), encoding="utf-8") as fh:
+        addresses = json.load(fh)
+    assert addresses["addresses"].get("workflow.asset") == "asset"
+    assert addresses["modules"]["asset"] == {"domain": "workflow", "package": True}
 
 
 def test_registry_matches_domain_directories():
