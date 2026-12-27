@@ -45,6 +45,80 @@ def _parse_args(args: Any) -> tuple[dict[str, Any] | None, dict[str, Any] | None
     return {}, None
 
 
+def _result_failure(result: Any, fallback: str, hint_fallback: str, stage_fallback: str) -> dict[str, Any]:
+    if isinstance(result, dict):
+        return _failure(
+            result.get("error") or fallback,
+            result.get("hint") or hint_fallback,
+            result.get("stage") or stage_fallback,
+        )
+    return _failure(fallback, hint_fallback, stage_fallback)
+
+
+def _save_step(probe: Any, temp_dir: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    target = save_mod.SaveTarget(
+        libraryName="DSH Assets",
+        libraryRoot=temp_dir,
+        subfolder="",
+        libraryDir=temp_dir,
+        source="dsh",
+    )
+    try:
+        saved = save_mod.save_core(
+            {"object": probe.name, "description": "DSH asset selftest probe", "tags": ["dsh-selftest"]},
+            target,
+        )
+    except Exception as exc:
+        return None, _failure("asset_save_failed", "asset_selftest save step raised: %s" % exc, "save")
+    if not isinstance(saved, dict) or saved.get("ok") is not True:
+        return None, _result_failure(saved, "asset_save_failed", "asset_selftest save step failed", "save")
+    return saved, None
+
+
+def _list_step(probe: Any) -> tuple[dict[str, Any] | None, Any, dict[str, Any] | None]:
+    try:
+        listed = scan.list_assets({"source": "dsh", "limit": 200})
+    except Exception as exc:
+        return None, None, _failure("asset_list_failed", "asset_selftest list step raised: %s" % exc, "list")
+    if not isinstance(listed, dict) or listed.get("ok") is not True:
+        return None, None, _result_failure(listed, "asset_list_failed", "asset_selftest list step failed", "list")
+    items = listed.get("items") or []
+    for item in items:
+        row_ref = item.get("ref") if isinstance(item, dict) else None
+        if (
+            isinstance(row_ref, dict)
+            and row_ref.get("source") == "dsh"
+            and row_ref.get("id_type") == "OBJECT"
+            and row_ref.get("name") == probe.name
+        ):
+            return listed, item, None
+    return listed, None, _failure(
+        "asset_not_found", "asset_selftest saved probe was not found in the isolated asset_list result", "list"
+    )
+
+
+def _get_step(row_ref: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    try:
+        got = scan.get_asset({"ref": row_ref})
+    except Exception as exc:
+        return None, _failure("asset_get_failed", "asset_selftest get step raised: %s" % exc, "get")
+    if not isinstance(got, dict) or got.get("ok") is not True:
+        return None, _result_failure(got, "asset_get_failed", "asset_selftest get step failed", "get")
+    return got, None
+
+
+def _import_step(row_ref: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    try:
+        imported = importer.import_assets({"ref": row_ref})
+    except Exception as exc:
+        return None, _failure("asset_import_failed", "asset_selftest import step raised: %s" % exc, "import")
+    if not isinstance(imported, dict) or imported.get("ok") is not True:
+        return None, _result_failure(
+            imported, "asset_import_failed", "asset_selftest import step failed", "import"
+        )
+    return imported, None
+
+
 def selftest(args: Any = None) -> dict[str, Any]:
     parsed, error = _parse_args(args)
     if error is not None:
@@ -75,148 +149,31 @@ def selftest(args: Any = None) -> dict[str, Any]:
                 "asset_selftest could not create its isolated probe datablock: %s" % exc,
                 "save",
             )
-        target = save_mod.SaveTarget(
-            libraryName="DSH Assets",
-            libraryRoot=temp_dir,
-            subfolder="",
-            libraryDir=temp_dir,
-            source="dsh",
-        )
-        try:
-            saved = save_mod.save_core(
-                {
-                    "object": probe.name,
-                    "description": "DSH asset selftest probe",
-                    "tags": ["dsh-selftest"],
-                },
-                target,
-            )
-        except Exception as exc:
-            return _failure(
-                "asset_save_failed",
-                "asset_selftest save step raised: %s" % exc,
-                "save",
-            )
-        if not isinstance(saved, dict) or saved.get("ok") is not True:
-            if isinstance(saved, dict):
-                return _failure(
-                    saved.get("error") or "asset_save_failed",
-                    saved.get("hint") or "asset_selftest save step failed",
-                    saved.get("stage") or "save",
-                )
-            return _failure(
-                "asset_save_failed", "asset_selftest save returned an invalid result", "save"
-            )
+        saved, failed = _save_step(probe, temp_dir)
+        if failed is not None:
+            return failed
+        assert saved is not None
         steps.append(
-            {
-                "step": "save",
-                "ok": True,
-                "path": saved.get("path"),
-                "ref": saved.get("ref"),
-                "thumbnail": saved.get("thumbnail"),
-            }
+            {"step": "save", "ok": True, "path": saved.get("path"), "ref": saved.get("ref"), "thumbnail": saved.get("thumbnail")}
         )
-        try:
-            listed = scan.list_assets({"source": "dsh", "limit": 200})
-        except Exception as exc:
-            return _failure(
-                "asset_list_failed",
-                "asset_selftest list step raised: %s" % exc,
-                "list",
-            )
-        if not isinstance(listed, dict) or listed.get("ok") is not True:
-            return _failure(
-                (listed or {}).get("error") or "asset_list_failed"
-                if isinstance(listed, dict)
-                else "asset_list_failed",
-                (listed or {}).get("hint") or "asset_selftest list step failed"
-                if isinstance(listed, dict)
-                else "asset_selftest list step failed",
-                (listed or {}).get("stage") or "list"
-                if isinstance(listed, dict)
-                else "list",
-            )
-        items = listed.get("items") or []
-        row = None
-        for item in items:
-            row_ref = item.get("ref") if isinstance(item, dict) else None
-            if (
-                isinstance(row_ref, dict)
-                and row_ref.get("source") == "dsh"
-                and row_ref.get("id_type") == "OBJECT"
-                and row_ref.get("name") == probe.name
-            ):
-                row = item
-                break
-        if row is None:
-            return _failure(
-                "asset_not_found",
-                "asset_selftest saved probe was not found in the isolated asset_list result",
-                "list",
-            )
-        steps.append(
-            {
-                "step": "list",
-                "ok": True,
-                "found": True,
-                "count": listed.get("total", len(items)),
-            }
-        )
-        try:
-            got = scan.get_asset({"ref": row["ref"]})
-        except Exception as exc:
-            return _failure(
-                "asset_get_failed",
-                "asset_selftest get step raised: %s" % exc,
-                "get",
-            )
-        if not isinstance(got, dict) or got.get("ok") is not True:
-            if isinstance(got, dict):
-                return _failure(
-                    got.get("error") or "asset_get_failed",
-                    got.get("hint") or "asset_selftest get step failed",
-                    got.get("stage") or "get",
-                )
-            return _failure(
-                "asset_get_failed", "asset_selftest get returned an invalid result", "get"
-            )
+        listed, row, failed = _list_step(probe)
+        if failed is not None:
+            return failed
+        assert listed is not None and row is not None
+        steps.append({"step": "list", "ok": True, "found": True, "count": listed.get("total", len(listed.get("items") or []))})
+        got, failed = _get_step(row["ref"])
+        if failed is not None:
+            return failed
+        assert got is not None
         images = [p for p in (got.get("images") or []) if isinstance(p, str)]
         steps.append(
-            {
-                "step": "get",
-                "ok": True,
-                "ref": got.get("ref"),
-                "thumbnail": got.get("thumbnail"),
-                "images": len(images),
-            }
+            {"step": "get", "ok": True, "ref": got.get("ref"), "thumbnail": got.get("thumbnail"), "images": len(images)}
         )
-        try:
-            imported = importer.import_assets({"ref": row["ref"]})
-        except Exception as exc:
-            return _failure(
-                "asset_import_failed",
-                "asset_selftest import step raised: %s" % exc,
-                "import",
-            )
-        if not isinstance(imported, dict) or imported.get("ok") is not True:
-            if isinstance(imported, dict):
-                return _failure(
-                    imported.get("error") or "asset_import_failed",
-                    imported.get("hint") or "asset_selftest import step failed",
-                    imported.get("stage") or "import",
-                )
-            return _failure(
-                "asset_import_failed",
-                "asset_selftest import returned an invalid result",
-                "import",
-            )
-        steps.append(
-            {
-                "step": "import",
-                "ok": True,
-                "imported": imported.get("imported"),
-            }
-        )
+        imported, failed = _import_step(row["ref"])
+        if failed is not None:
+            return failed
+        assert imported is not None
+        steps.append({"step": "import", "ok": True, "imported": imported.get("imported")})
         return {"ok": True, "steps": steps}
     finally:
         for image_path in images:

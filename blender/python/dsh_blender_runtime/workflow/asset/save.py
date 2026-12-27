@@ -350,6 +350,47 @@ def _ensure_library_dir(library_dir: str) -> None:
         )
 
 
+def _source_version_for_saved(bpy: Any, target_path: str) -> str:
+    try:
+        return naming.blend_source_version(target_path)
+    except naming.AssetNamingError:
+        version_string = str(getattr(getattr(bpy, "app", None), "version_string", "") or "")
+        source_version = version_string.split()[0] if version_string else ""
+        parts = source_version.split(".")
+        if len(parts) >= 2:
+            source_version = "%s.%s" % (parts[0], parts[1])
+        return source_version
+
+
+def _save_success(
+    normalized_target: dict[str, str],
+    resolved: dict[str, Any],
+    target_path: str,
+    source_version: str,
+    thumb: dict[str, Any],
+    warnings: list[dict[str, str]],
+    started: float,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "ok": True,
+        "ref": {
+            "source": normalized_target["source"],
+            "library": target_path,
+            "id_type": resolved["id_type"],
+            "name": resolved["name"],
+        },
+        "path": target_path,
+        "id_type": resolved["id_type"],
+        "name": resolved["name"],
+        "sourceVersion": source_version,
+        "thumbnail": thumb,
+        "elapsedMs": round(max(0.0, (time.perf_counter() - started) * 1000.0), 3),
+    }
+    if warnings:
+        result["warnings"] = warnings
+    return result
+
+
 def save_core(args: Any, target: Any) -> dict[str, Any]:
     """Write one asset into the explicit SaveTarget without reading addon prefs."""
     started = time.perf_counter()
@@ -441,32 +482,8 @@ def save_core(args: Any, target: Any) -> dict[str, Any]:
                 temp_path = None
             except OSError as exc:
                 warnings.append({"code": "temp_cleanup_failed", "message": str(exc)})
-        try:
-            source_version = naming.blend_source_version(target_path)
-        except naming.AssetNamingError:
-            version_string = str(getattr(getattr(bpy, "app", None), "version_string", "") or "")
-            source_version = version_string.split()[0] if version_string else ""
-            parts = source_version.split(".")
-            if len(parts) >= 2:
-                source_version = "%s.%s" % (parts[0], parts[1])
-        result: dict[str, Any] = {
-            "ok": True,
-            "ref": {
-                "source": normalized_target["source"],
-                "library": target_path,
-                "id_type": resolved["id_type"],
-                "name": resolved["name"],
-            },
-            "path": target_path,
-            "id_type": resolved["id_type"],
-            "name": resolved["name"],
-            "sourceVersion": source_version,
-            "thumbnail": thumb,
-            "elapsedMs": round(max(0.0, (time.perf_counter() - started) * 1000.0), 3),
-        }
-        if warnings:
-            result["warnings"] = warnings
-        return result
+        source_version = _source_version_for_saved(bpy, target_path)
+        return _save_success(normalized_target, resolved, target_path, source_version, thumb, warnings, started)
     except _SaveFailure as exc:
         _cleanup_paths(temp_path, reserved_target)
         return _error_from_failure(exc)
