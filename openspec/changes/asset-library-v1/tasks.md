@@ -1,6 +1,6 @@
 # Tasks
 
-> 本文件按 2026-12-27 审查报告与 Essentials 实测修订。所有行为任务采用 Red → Green 顺序：每个 Red 任务先写可失败的测试（新建模块只允许创建仅含导出名/signature/`NotImplementedError` 的空壳，不含业务逻辑），在对应实现任务之前运行并记录预期失败断言；Green 任务只让该 Red 测试转绿，不改断言、不跳过、不放宽。纯文档/生成同步任务无行为 TDD，明确标 N/A 并以可执行 Verify 验证。
+> 本文件按 2026-12-27 审查报告与 Essentials 实测修订。所有行为任务采用 Red → Green 顺序：每个 Red 任务先写可失败的测试（新建模块只允许创建仅含导出名/signature/`NotImplementedError` 的空壳，不含业务逻辑），在对应实现任务之前运行并记录预期失败断言；Green 任务只让该 Red 测试转绿，不改断言、不跳过、不放宽。纯文档/生成同步任务无行为 TDD，明确标 N/A 并以可执行 Verify 验证；6.1a 是验收发现实测不符后的条件修正回路，失败的 6.1 真实探针即红测，只有触发时才执行。
 > 每个 task 一个提交意图，Scope 外文件不得夹带；若验证失败或 Scope 不足，按 project apply guidance 停下并报告 owning task。
 - [ ] 1.1 【Red·验收】编写真实 Blender 4.2.23 asset headless E2E 与跨库集成验收测试（实现前）
   - Scope: 仅测试：`tests/e2e/blender/native/asset.py`, `tests/e2e/blender/native_manifest.py`, `tests/e2e/blender/test_native_e2e.py`, `tests/e2e/blender/native_runner.py`, `tests/integration/js/asset-library-flow.test.ts`。
@@ -59,8 +59,8 @@
 
 - [ ] 2.2 【Green】实现 ref/naming 纯逻辑与 39 类型表
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `blender/python/dsh_blender_runtime/workflow/asset/naming.py`。
-  - Out: 不做保存/扫描/导入业务；不依赖 bpy；不创建 GPU/外部服务。
-  - Verify: 实现 AssetRef 校验、39 类型映射、路径 realpath 包含与后缀规划/版本头解析；task 2.1 的 pytest 全部通过；`python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q` 退出 0。真实 39 类型核对由 task 1.1 写测试、6.1 运行；若实测与表不符，本任务负责更正表并同步 TS 镜像、测试与文档。
+  - Out: 不做保存/扫描/导入业务；不依赖 bpy；不创建 GPU/外部服务；不改 TS 镜像、docs 或行为矩阵（实测差异由 task 6.1a 跨 Scope 统一修正）。
+  - Verify: 实现 AssetRef 校验、39 类型映射、路径 realpath 包含与后缀规划/版本头解析；task 2.1 的 pytest 全部通过；`python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q` 退出 0。真实 39 类型核对由 task 1.1 写测试、6.1 运行；若实测与表不符，6.1 只记录差异并交 task 6.1a 统一更正，本任务不跨 Scope 修改；6.1a 完成后再跑本任务测试确认。
 
 - [ ] 2.3 【Red】为保存/原子落位/当前文件保护/缩略图回执与清理写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_save.py`, `tests/unit/python/test_asset_thumbnail.py`, `blender/python/dsh_blender_runtime/workflow/asset/save.py`, `blender/python/dsh_blender_runtime/workflow/asset/thumbs.py`（空壳签名）。
@@ -95,12 +95,12 @@
 - [ ] 2.9 【Red】为 asset_import（append/link、集合、回滚、全有或全无、Essentials、current_file）写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_import.py`, `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（空壳签名）。
   - Out: 不写实现；不访问网络；不把 Essentials 当 not_local；不默认复制 current_file。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q` 按预期失败。测试覆盖 1–20 refs；外部默认 append（`linked:false`）、显式 link=true；集合连同子对象；名称冲突返回 `requestedName/actualNames/renamed/linked`；导入中失败按快照差集回滚本次全部新建数据块并返回 `asset_import_failed`；多资产任一失败全有或全无；current_file 返回 `{ok:true,status:"asset_already_in_scene",name,id_type}` 不产生 `.001`；本地 ref/文件不存在返回 `asset_not_found`、损坏 `asset_invalid_file`、实际版本失败 `asset_version_unsupported`，不得返回 `asset_not_local`；内置 Essentials（含以捆绑根解析、`library` 为 null 时按 `(id_type,name)` 解析）成功本地导入，不得 not_local/not_found 误报；ref 缺字段/歧义/未知 source 或 id_type 给 `invalid_params`；1–20 外 `asset_too_many`/参数错误。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q` 按预期失败。测试覆盖 1–20 refs；外部默认 append（`linked:false`）、显式 link=true；集合连同子对象；名称冲突返回 `requestedName/actualNames/renamed/linked`；导入中失败按快照差集回滚本次全部新建数据块并返回 `asset_import_failed`；多资产任一失败全有或全无；current_file 返回 `{ok:true,status:"asset_already_in_scene",name,id_type}` 不产生 `.001`；本地 ref/文件不存在返回 `asset_not_found`、损坏 `asset_invalid_file`、实际版本失败 `asset_version_unsupported`，不得返回 `asset_not_local`；内置 Essentials（含以捆绑根解析、`library` 为 null 时按 `(id_type,name)` 解析）成功本地导入，不得仅因 `library:null`/`full_path` 为空误报 `asset_not_found`/`asset_not_local`；确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；ref 缺字段/未知 source 或 id_type 给 `invalid_params`；1–20 外 `asset_too_many`/参数错误。
 
 - [ ] 2.10 【Green】实现 asset_import 与回滚
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/importer.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, 必要时 `ref.py`（Essentials 捆绑根解析/唯一名称 helper）。
   - Out: 不实现 selftest；不访问网络；不覆盖已有对象；不默认复制 current_file；不改 host/UI。
-  - Verify: 实现 D7：外部文件 append/link、集合子对象、快照差集回滚、多资产全有或全无、实际名称映射；Essentials 走本地捆绑文件导入（4.2.23 实测第一文件 26 个 Hair 资产 + 1 个无 `asset_data` helper，即 27 个本地 node group；第二文件 1 个本地资产），library=null 时在捆绑根按 `(id_type,name)` 唯一解析；`asset_import` 不接收在线项、不返回 `asset_not_local`，本地文件缺失返回 `asset_not_found`。task 2.9 pytest 全部通过。
+  - Verify: 实现 D7：外部文件 append/link、集合子对象、快照差集回滚、多资产全有或全无、实际名称映射；Essentials 走本地捆绑文件导入（4.2.23 实测第一文件 26 个 Hair 资产 + 1 个无 `asset_data` helper，即 27 个本地 node group；第二文件 1 个本地资产），library=null 时在捆绑根按 `(id_type,name)` 唯一解析，存在则成功且不误报缺失，确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；`asset_import` 不接收在线项、不返回 `asset_not_local`，本地文件缺失返回 `asset_not_found`。task 2.9 pytest 全部通过。
 
 - [ ] 2.11 【Red】为 asset_selftest 隔离/清理/结构化结果写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_selftest.py`, `blender/python/dsh_blender_runtime/workflow/asset/selftest.py`（空壳签名）。
@@ -165,12 +165,12 @@
 - [ ] 4.1 【Red】为 addon 资产库偏好、默认库懒创建/注册与错误写失败单测
   - Scope: 仅测试：`tests/unit/python/test_addon_asset_prefs.py`（新）。
   - Out: 不改 `blender/addon/dsh_blender_bridge/ui/preferences.py`；不在 addon 读取 home 环境变量或重写 home 解析；不实现面板（4.5）。
-  - Verify: 运行 `python -m pytest tests/unit/python/test_addon_asset_prefs.py -q` 按预期失败。测试用 fake bpy/preferences/facts 覆盖：`asset_library_name` 默认 `DSH Assets`、`asset_subfolder` 默认空；subfolder 拒绝绝对路径、`..`、目录穿越；只读 `resolved_library_path` 与 `resolve_asset_save_target(context, ensure=False)` 只读计算，不 mkdir/注册；`ensure=True` 时同名已注册库用其目录，否则用 `facts.current().assets_root`（注入事实根）建目录并调用 `bpy.ops.preferences.asset_library_add(directory=...)` 注册，返回 `SaveTarget{libraryName,libraryRoot,subfolder,libraryDir,source}`（外部已注册库 source=`user`、DSH 根下=`dsh`）；`ensure=True` 前不建目录/不注册；`assets_root` 为空/不可写/只读库分别给 `asset_library_unavailable`/`asset_library_readonly` 结构化结果；fake runtime 验证 `execute_code` 在 exec 前幂等注册 provider 闭包，provider 每次调用读取当前 preferences 并经 resolver(ensure=True) 取目标；不修改真实偏好文件。
+  - Verify: 运行 `python -m pytest tests/unit/python/test_addon_asset_prefs.py -q` 按预期失败。测试用 fake bpy/preferences/facts 覆盖 D2 判定表：`asset_library_name` 默认 `DSH Assets`、`asset_subfolder` 默认空；subfolder 拒绝绝对路径、`..`、目录穿越；① 同名已注册库存在（DSH 根下或外部）→直接使用它的目录、不建目录/不注册，source 分别 `dsh`/`user`，`libraryDir=join(libraryRoot,subfolder)`；② 同名未注册且库名仍为默认 `DSH Assets` → `ensure=False` 的 `resolved_library_path`/resolver 只读返回预览，不 mkdir/不注册；仅 `ensure=True` 才在 `facts.current().assets_root`（注入事实根）创建库根与 `join(assets_root,subfolder)` 子目录，调用 `bpy.ops.preferences.asset_library_add(directory=assets_root)` 注册库根恰好一次（不把 subfolder 当注册目录），返回 `SaveTarget{libraryName:"DSH Assets",libraryRoot:assets_root,subfolder,libraryDir:join(assets_root,subfolder),source:"dsh"}`，非空 subfolder 只拼一次；③ 非默认库名且未注册 → ensure=False/True 都不 mkdir/不注册/不写，返回 `asset_library_unavailable`；只读库返回 `asset_library_readonly`；`assets_root` 为空/不可写给结构化错误；fake runtime 验证 `execute_code` 在 exec 前幂等注册 provider 闭包，provider 每次调用读取当前 preferences 并经 resolver(ensure=True) 取目标；不修改真实偏好文件。
 
 - [ ] 4.2 【Green】实现 addon 资产库偏好、SaveTarget resolver 与 GUI 执行入口 provider 注入
   - Scope: `blender/addon/dsh_blender_bridge/ui/preferences.py`, `blender/addon/dsh_blender_bridge/commands/core/__init__.py`。
   - Out: 不新增 host 配置键；不在 addon 读取 home 环境变量或重写解析；runtime 不 import addon；不实现面板/发送（4.3–4.6）；不改 addon 版本（4.8）。
-  - Verify: 按 D2 实现偏好字段、subfolder 校验、只读 `resolved_library_path`、`resolve_asset_save_target(context, ensure=False/True)` 返回 `SaveTarget` 或结构化错误、同名已注册外部库→`user`、只在 `ensure=True` 的真实保存路径懒创建/注册默认 DSH 库；`commands/core/__init__.py execute_code` 在 exec 前幂等注册 provider 到 `workflow.asset.save.register_target_provider`，provider 闭包每次保存用最新 context/preferences 调 resolver(ensure=True)；未安装 runtime 时跳过注册且 asset_save 得到 `asset_library_unavailable`。task 4.1 pytest 全部通过；`python -m pytest tests/unit/python/test_addon_asset_prefs.py -q` 退出 0。
+  - Verify: 按 D2 判定表①②③实现偏好字段、subfolder 校验、只读 `resolved_library_path` 与 `resolve_asset_save_target(context, ensure=False/True)`：同名已注册库直接用目录不注册（DSH 根下 `dsh`、外部 `user`）；仅同名未注册且库名仍为默认 `DSH Assets` 时，`ensure=True` 才创建 `assets_root` 与目标 `subfolder` 并用 `asset_library_add(directory=assets_root)` 注册库根一次，subfolder 不注册为单独库根且 `libraryDir` 只拼一次；非默认库名且未注册返回 `asset_library_unavailable` 且不 mkdir/不注册/不写，只读/不可写返回对应错误；`commands/core/__init__.py execute_code` 在 exec 前幂等注册 provider 到 `workflow.asset.save.register_target_provider`，provider 闭包每次保存用最新 context/preferences 调 resolver(ensure=True)；未安装 runtime 时跳过注册且 asset_save 得到 `asset_library_unavailable`。task 4.1 pytest 全部通过；`python -m pytest tests/unit/python/test_addon_asset_prefs.py -q` 退出 0。
 
 - [ ] 4.3 【Red】为 addon asset payload builder/sender 的 refs、来源分类、1–20 与既有 POST 复用写失败单测
   - Scope: 仅测试：`tests/unit/python/test_addon_asset_selection.py`（新）。
@@ -210,7 +210,12 @@
 - [ ] 6.1 【验收】在 Blender 4.2.23 LTS 运行 asset headless native E2E 并记录完整通过证据
   - Scope: 仅验证记录：`local-workspace/asset-revision/acceptance/headless-4.2.23.md`（不改生产/测试代码；若测试断言有缺陷回到 1.1 的 Red 任务修）。
   - Out: 不改生产代码来迁就测试；不把 GUI 场景算作 headless 通过；不声称 4.5/5.2 由此覆盖；不跳过/放宽失败断言。
-  - Verify: `DSH_BLENDER_EXE` 指向已确认的 Blender 4.2.23 LTS，运行 `python -m pytest -o addopts= -m "blender and not gui" tests/e2e/blender/test_native_e2e.py -q -k asset` 退出0；报告含 asset 场景全部通过，至少覆盖 1.1 列出的保存/重开/同名 -2/名称映射/集合子对象/非对象 ID/失败清理与回滚/空集合缩略图/成功保存与 unlink 失败 warning/Windows 保留名（含带扩展的 `nul.txt`）与非法字符文件名真实保存重开/Essentials 本地导入/current_file 已存在不复制/selftest 不污染；必跑 `ID_TYPE_COLLECTIONS` 39 项真实 4.2.23 全表核对并记录每个声明集合存在、可标记资产与任何不支持项，若不符交回 2.2 更正；记录 Blender 版本、命令、日期、关键断言与日志路径。
+  - Verify: `DSH_BLENDER_EXE` 指向已确认的 Blender 4.2.23 LTS，运行 `python -m pytest -o addopts= -m "blender and not gui" tests/e2e/blender/test_native_e2e.py -q -k asset` 退出0；报告含 asset 场景全部通过，至少覆盖 1.1 列出的保存/重开/同名 -2/名称映射/集合子对象/非对象 ID/失败清理与回滚/空集合缩略图/成功保存与 unlink 失败 warning/Windows 保留名（含带扩展的 `nul.txt`）与非法字符文件名真实保存重开/Essentials 本地导入/current_file 已存在不复制/selftest 不污染；必跑 `ID_TYPE_COLLECTIONS` 39 项真实 4.2.23 全表核对并记录每个声明集合存在、可标记资产与任何不支持项；若不符只记录差异清单并交回 task 6.1a 统一修正，不在本任务修改代码/测试或放宽断言；记录 Blender 版本、命令、日期、关键断言与日志路径。
+
+- [ ] 6.1a 【修正】ID 类型表实测差异统一修正（仅当 6.1 记录不符时触发；失败的 6.1 真实探针即红测）
+  - Scope: `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `runtime/core/plan/asset/id-types.ts`, `tests/unit/python/test_asset_ref.py`, `tests/unit/js/contract/asset-id-types.test.ts`, `docs/architecture.md`, `docs/操作教程.md`, `docs/配置参考.md`, `README.md`, `docs/zh/README.md`, `AGENTS.md`, `llms.txt`, `CHANGELOG.md`, `tests/BEHAVIOR_MATRIX.md`, `tests/BEHAVIOR_MATRIX.json`（仅其中实际描述 39 类型/映射的段落）。
+  - Out: 不改变资产 API、保存/导入行为或其他 ID 类型；不放宽真实探针对拍或把不支持集合伪造为通过；6.1 未发现差异时不执行本任务、不改任何文件；不扩大修改到实现代码或生成器。
+  - Verify: 按 6.1 的 Blender 4.2.23 实测差异清单，把 `ID_TYPE_COLLECTIONS`、TS 镜像、Python/TS 测试期望与受影响文档/矩阵统一更新为实测事实（实际数量不再假定为 39）；运行 `python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q`、`node node_modules/vitest/vitest.mjs run tests/unit/js/contract/asset-id-types.test.ts` 退出0，重新在 4.2.23 运行 6.1 的 asset native 全表探针退出0；受影响 docs/矩阵校验通过；验收记录列出差异前后、更新文件与重跑日志。若核对确认原表正确，只在 6.1 记录无差异，不触发本任务。
 
 - [ ] 6.2 【验收】运行跨库、当前文件与会话门集成/真实 E2E，并记录结果
   - Scope: 仅验证记录：`local-workspace/asset-revision/acceptance/cross-source-gates.md`（不改生产/测试代码；测试缺陷回 1.1 或对应 Red task）。

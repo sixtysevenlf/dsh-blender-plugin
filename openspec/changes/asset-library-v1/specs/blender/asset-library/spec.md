@@ -225,7 +225,7 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 系统 SHALL 默认 append 导入外部文件资产，允许 `link=true`；返回实际创建的数据块名。名称冲突 MUST 返回源名到实际名映射；集合 MUST 连同子对象导入；失败 MUST 回滚新建数据块。
 
-`asset_import` MUST 接受 1–20 个本地 `AssetRef`；多资产请求 MUST 全有或全无：任一失败 MUST 回滚全部并返回 `asset_import_failed`。`current_file` MUST 返回 `{ok:true, status:"asset_already_in_scene", name, id_type}`，不默认复制。本地 ref/文件不存在 MUST 返回 `asset_not_found`，不访问网络；内置 Essentials 的本地 `.blend` MUST 按本地文件导入，不得返回 `asset_not_found`/`asset_not_local`。`asset_import` MUST NOT 接收在线项；`asset_not_local` 只由 addon 发送边界在 POST 前返回。
+`asset_import` MUST 接受 1–20 个本地 `AssetRef`；多资产 MUST 全有或全无：任一失败回滚全部并返回 `asset_import_failed`。本地 ref/文件不存在 MUST 返回 `asset_not_found`，不访问网络。内置 Essentials 的本地 `.blend` MUST 按本地文件路径解析并导入，不得仅因 `library:null`/`full_path` 为空误报 `asset_not_found` 或 `asset_not_local`；确实不存在返回 `asset_not_found`，歧义返回 `invalid_params`。`asset_import` MUST NOT 接收在线项；`asset_not_local` 只由 addon 发送边界在 POST 前返回。
 
 #### Scenario: 对象名称冲突
 
@@ -241,6 +241,16 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 - **WHEN** 在 Blender 4.2.23 中导入一个内置 Essentials 的本地资产（例如 Geometry Nodes 的 `Smooth by Angle`）
 - **THEN** 系统以默认 append 成功导入并返回实际创建的名称，不返回 `asset_not_local`，不访问网络
+
+#### Scenario: Essentials 本地资产确实缺失
+
+- **WHEN** Essentials 引用的 `library` 为 `null` 或空，且捆绑根中不存在该 `id_type + name`
+- **THEN** 系统返回 `asset_not_found`，不返回 `asset_not_local`，不访问网络，不创建数据块
+
+#### Scenario: Essentials 同名资产解析歧义
+
+- **WHEN** Essentials 引用的 `library` 为 `null`，多个捆绑 `.blend` 中存在多个相同 `id_type + name` 的候选资产
+- **THEN** 系统返回 `invalid_params`，不任意挑选、不 append、不留下部分导入
 
 #### Scenario: 本地资产文件缺失
 
