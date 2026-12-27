@@ -64,17 +64,28 @@ def _safe_flag(rep: Any, attr: str, default: Any = False) -> Any:
 
 
 def _rep_path(rep):
-    for attr in ("full_path", "full_library_path"):
-        value = _safe_flag(rep, attr, "")
-        if isinstance(value, str) and value.strip():
-            return value
+    """Return the real local library file path for an AssetRepresentation.
+
+    Blender 4.2 file-library representations expose the actual .blend file in
+    full_library_path while full_path is an asset URI such as
+    ``<library.blend>\\Object\\Cube``. Prefer the real library file so
+    local checks and source classification never test the URI with isfile.
+    current_file representations have local_id set and an empty
+    full_library_path; fall back to full_path only for display/legacy cases.
+    """
+    value = _safe_flag(rep, "full_library_path", "")
+    if isinstance(value, str) and value.strip():
+        return os.path.normpath(os.path.abspath(value.strip()))
     library = _safe_flag(rep, "library", None)
     if isinstance(library, str) and library.strip():
-        return library
+        return os.path.normpath(os.path.abspath(library.strip()))
     if library is not None:
         value = _safe_flag(library, "path", "")
         if isinstance(value, str) and value.strip():
-            return value
+            return os.path.normpath(os.path.abspath(value.strip()))
+    value = _safe_flag(rep, "full_path", "")
+    if isinstance(value, str) and value.strip():
+        return value
     return ""
 
 
@@ -117,8 +128,6 @@ def _rep_not_local(rep, path):
     ):
         return True
     if _safe_flag(rep, "local_id", None) is not None:
-        return False
-    if _is_essentials_rep(rep, path):
         return False
     if path and os.path.isfile(path):
         return False
@@ -189,15 +198,15 @@ def _asset_ref_from_rep(rep, assets_root):
     if _rep_not_local(rep, path):
         return None, "asset_not_local"
     local_id = _safe_flag(rep, "local_id", None)
-    if assets_root and path and _is_within_root(assets_root, path):
+    if local_id is not None or _safe_flag(rep, "is_current_file", False) is True:
+        source = "current_file"
+        library = None
+    elif assets_root and path and _is_within_root(assets_root, path):
         source = "dsh"
         library = path
-    elif local_id is not None or _safe_flag(rep, "is_current_file", False) is True:
-        source = "current_file"
-        library = path if path and os.path.isfile(path) else None
     elif _is_essentials_rep(rep, path):
         source = "essentials"
-        library = path or None
+        library = path
     else:
         source = "user"
         library = path
