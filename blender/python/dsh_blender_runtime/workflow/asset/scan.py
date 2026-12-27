@@ -1,13 +1,13 @@
 """Asset file-library scanning and asset_list (dsh/user/essentials/all)."""
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
 import time
 from typing import Any, Iterable
 
-from ...kernel import facts
 from . import naming, ref, thumbs
 
 _ALLOWED_LIST_ARGS = frozenset(
@@ -132,8 +132,12 @@ def _registered_user_libraries(bpy: Any) -> list[dict[str, str]]:
     return out
 
 
+def _current_facts() -> Any:
+    return importlib.import_module("dsh_blender_runtime.kernel.facts").current()
+
+
 def _dsh_root() -> str:
-    root = getattr(facts.current(), "assets_root", "") or ""
+    root = getattr(_current_facts(), "assets_root", "") or ""
     return os.path.abspath(str(root)) if root else ""
 
 

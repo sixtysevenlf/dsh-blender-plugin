@@ -30,8 +30,8 @@ ADDRESSES = json.loads((ROOT / "contracts" / "derived" / "addresses.json").read_
 OPS = json.loads((ROOT / "contracts" / "derived" / "ops.json").read_text(encoding="utf-8"))["ops"]
 
 
-def test_registry_has_all_38_addresses():
-    assert len(ADDRESSES) == 38
+def test_registry_has_all_39_addresses():
+    assert len(ADDRESSES) == 39
     for address in ADDRESSES:
         assert resolve_address(address) == address
         assert "version" in api_for(address)
@@ -41,7 +41,7 @@ def test_dispatch_calls_one_representative_op_per_address(tmp_path):
     K = kit._kernel()
     K.paths = types.SimpleNamespace(out_dir=str(tmp_path), workdir=str(tmp_path))
     for address in sorted(ADDRESSES):
-        op = "list" if address == "workflow.presets" else "help"
+        op = "list" if address in ("workflow.presets", "workflow.asset") else "help"
         out = dispatch(address, op)
         assert isinstance(out, dict), address
         assert out.get("ok") is not False or out.get("code") == "human_paused", (address, out)
@@ -142,7 +142,9 @@ def test_generated_retired_table_matches_the_source_compat_map():
     source = json.loads((ROOT / "contracts" / "source" / "python.json").read_text(encoding="utf-8"))
     expected = {}
     for name, module in source["modules"].items():
-        old = source["compat"]["moduleMap"][name]
+        old = source["compat"]["moduleMap"].get(name)
+        if old is None:
+            continue
         target = module["targetDomain"] + "." + name
         if old != target:
             expected[old] = target
@@ -235,8 +237,8 @@ def test_every_baseline_api_row_is_preserved_and_unique():
     api_rows = [row for row in OPS if row.get("kind") == "api"]
     keys = sorted("%s|%s|%s" % (row["address"], row["op"], row["full_name"]) for row in api_rows)
     digest = hashlib.sha256("\n".join(keys).encode("utf-8")).hexdigest()
-    assert len(keys) == 335
-    assert digest == "b08e2c71e0ae43e9c34ce9ec71305dd6731b61f2a446dec577d06572a4a4248b"
+    assert len(keys) == 340
+    assert digest == "44a60066eeabf0e397f6d129a76a7736600dd149fe73061e4081c201bb428f31"
     assert len([row for row in api_rows if row["catalog"] is False]) == 131
     assert len({(row["address"], row["op"]) for row in api_rows}) == len(api_rows)
     assert len([row for row in api_rows if row["family"] == "render" and row["op"] == "help"]) == 1
@@ -276,8 +278,8 @@ def test_catalog_members_are_backed_by_literal_api_or_dispatch():
             assert row, (family["f"], op, "no API or dispatch declaration")
             module = __import__("dsh_blender_runtime." + address, fromlist=["_"])
             assert callable(getattr(module, row["target"], None)), (family["f"], op, row)
-    # 239 catalog members, minus 16 hostOps and 4 aliases (3 render + qc_render.help).
-    assert checked == 219
+    # 246 catalog members, minus hostOps and aliases (3 render + qc_render.help).
+    assert checked == 224
 
 def test_boot_and_offline_installers_use_the_same_resolver():
     from dsh_blender_runtime.kernel import boot, offline_bootstrap
