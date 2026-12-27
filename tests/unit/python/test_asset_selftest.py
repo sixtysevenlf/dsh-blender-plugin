@@ -526,7 +526,7 @@ def test_selftest_fresh_interpreter_public_entry_binds_real_save_module(tmp_path
             {
                 "error": error,
                 "result_ok": isinstance(result, dict) and result.get("ok") is True,
-                "save_target_type": type(getattr(save_mod, "SaveTarget", None)).__name__,
+                "save_target_type": getattr(getattr(save_mod, "SaveTarget", None), "__name__", None),
                 "public_save_callable_after": callable(asset.save),
                 "public_selftest_callable_after": callable(asset.selftest),
                 "api_public_callables_after": all(
