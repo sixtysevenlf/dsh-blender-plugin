@@ -671,11 +671,12 @@ def test_import_higher_source_success_and_mixed_rollback(monkeypatch, tmp_path):
     assert success["ok"] is True, success
     assert success["imported"][0]["requestedName"] == "FutureAsset"
     assert "FutureAsset" in [o.name for o in fake.data.objects]
-    listed = importer.scan.list_assets({"source": "dsh", "query": "FutureAsset", "limit": 200})
+    listed = importer.scan.list_assets({"source": "dsh", "limit": 200})
     assert listed["ok"] is True
-    rows = [row for row in listed["items"] if row.get("ref", {}).get("name") == "FutureAsset"]
-    assert rows and rows[0]["readable"] is True
-    assert rows[0]["sourceVersion"] == "5.2"
+    assert len(listed["items"]) == 1
+    row = listed["items"][0]
+    assert row["readable"] is True
+    assert row["sourceVersion"] == "5.2"
 
     good = _write_blend(tmp_path / "assets" / "good.blend", b"BLENDER-v402")
     _add_file(registry, good, {("OBJECT", "Good"): _spec(("OBJECT", "Good"))})
