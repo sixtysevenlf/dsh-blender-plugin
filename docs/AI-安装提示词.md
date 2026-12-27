@@ -3,7 +3,7 @@
 **为什么需要这一页**：直接把仓库地址丢给 AI，常见翻车姿势是 —— 跳过 §2 前置条件直接构建；自己编 `blenderExe` / 端口 / 配置项；把"命令跑完了"当成"装好了"；不跑 `doctor` 就宣布成功。
 下面这段提示词把「**先读 → 再装 → 按判据验收**」写成硬要求，复制粘贴即可。
 
-> **当前版本口径（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **36 family / 240 op** ·
+> **当前版本口径（2026-11-08）**：插件 **v3.1.0-alpha.2** · **6 个模型工具** · plan catalog **37 family / 246 op** ·
 > Blender 侧 addon **v2.2.0**（protocol **13**）· Gateway `127.0.0.1:29877` · addon 主动连接 Gateway（无入站端口）· 历史说明：旧默认 39877/9877 仅保留在历史记录中。
 > **验收判据**：GUI 路线 = `doctor` 回 `kind=ok`；纯无头路线（不装 addon）= `blender_run(action="submit", kind="headless")` + `wait`/`collect` 拿到产物
 > （doctor 的 bpy 往返不可达属预期）。**GUI 不再是唯一门**：后台无头作业可独立建模。
@@ -18,14 +18,14 @@
 动手前的要求（必须遵守）：
 1. 先完整阅读仓库里的 docs/zh/README.md：前置条件、Quick start 的 npm 安装、常见故障，以及 AGENTS.md。
 2. 逐条核对 5 条前置条件；缺哪条先告诉我，不要跳过，也不要替我决定。
-   当前版本：插件 v3.1.0-alpha.2 / 6 个模型工具 / plan catalog 36 family 240 op / addon v2.2.0（protocol 13）。
+   当前版本：插件 v3.1.0-alpha.2 / 6 个模型工具 / plan catalog 37 family 246 op / addon v2.2.0（protocol 13）。
    注意：普通安装不需要 clone 或构建；npm 包自带 lib/。只有从源码开发才需要 npm ci --legacy-peer-deps && npm run build。
 3. 严格按 §3 的 5 步执行；配置项只从 docs/配置参考.md 里取，不要自己编路径 / 端口 / 配置名。
 4. 验收判据（按路线二选一，另一条不适用时说明原因）：
    · GUI 路线：curl -sS http://127.0.0.1:29877/doctor → kind=ok，且 blender_see(max_size=560) 回一帧图；
    · 纯无头路线（不装 addon）：blender_run(action="submit", kind="headless", script="print('ok')") →
      blender_run(action="wait", id="<jobId>") 回产物（doctor 的 bpy 往返不可达属预期，不是没装好）；
-   两条路线都要：blender_op(op="catalog") 能列出 36 family / 240 op。
+   两条路线都要：blender_op(op="catalog") 能列出 37 family / 246 op。
    没到对应判据不许说"安装成功"；失败就按 §8 的表逐条排查。
 5. 每一步都把原始回执贴给我，不要只给结论。
 6. 装完并验收通过后，必须主动告诉我当前版本能力（照 §③.5，用你自己的话复述，不要漏）：
@@ -51,6 +51,7 @@
 · 参考图量具 / 装配 / 白模与转台/refsheet / visualreport / shapesolve / eval_run / 强制门（详见 catalog）；
 · Blender 原生选中 → N 面板「发送选中到 DSH」仍可用（v2.3 起；addon 需 v2.0.0+）；
 · addon v2.2.0 起 N 面板有「暂停 AI 操作」（恢复只能人在 Blender 点）；
+· 资产库 asset_* 六 op（asset_save/list/get/import/selftest/help）：AssetRef 四来源 dsh/user/essentials/current_file；Asset Browser 的 DSH Assets 侧栏可发送 1–20 个本地资产到当前草稿；Essentials 本地可导入；
 · 不覆盖：landmark/人脸、OCR、DXF、Open3D/manifold3d/glTF-Validator（未安装）。
 并说明升级插件后必须重启 DSH、Blender 侧 addon 要 v2.0.0+（旧 MCP for Blender 自 v2.3 起不再支持）。
 ~~~
@@ -59,7 +60,7 @@
 
 ~~~text
 blender_session(action="doctor")          # kind=ok ？（真跑一次 bpy 往返）
-blender_op(op="catalog")                  # 36 family / 240 op 能列出来？
+blender_op(op="catalog")                  # 37 family / 246 op 能列出来？
 skill(name="blender-modeling")            # 随包 skill 能加载？（v2.2.0 起自动注册，无需另装）
 blender_inspect(command="get_addon_info")     # addon_version=[2,2,0] + protocol 13？
 blender_inspect(command="get_activity_state") # 选中/activity 命令在不在？
@@ -75,7 +76,7 @@ blender_run(action="wait", id="<jobId>")                               # 收日�
 > 这一节是给**安装插件的 AI** 看的硬要求：验收通过后，用你自己的话（中文优先）把下面几点告诉用户，不要省略。
 > 用户装插件通常只关心"能干什么"，不会去翻 CHANGELOG —— 所以由你转达。
 
-1. **版本口径**：插件 v3.1.0-alpha.2、6 个模型工具、plan catalog 36 family / 240 op、addon v2.2.0（protocol 13）；
+1. **版本口径**：插件 v3.1.0-alpha.2、6 个模型工具、plan catalog 37 family / 246 op、addon v2.2.0（protocol 13）；
    装完/升级后必须**重启 DSH**（插件是启动时装载的模块）。
 2. **GUI 交互 + 后台作业**：`blender_py` / `blender_see` 在已 attach 的 GUI 会话里做「改一步看一眼」；
    `blender_run` 是唯一作业提交面（render / headless，submit 立即回 jobId，`wait`/`collect` 收产物与日志）。
@@ -90,6 +91,7 @@ blender_run(action="wait", id="<jobId>")                               # 收日�
 5. **选中入口仍在 Blender 侧**（v2.3 起）：原生选中 → `N` →「DSH Blender Bridge」→ **Selection → DSH**；
    多选 / 集合两种模式；编辑模式点/线/面、姿态骨骼、曲线/晶格点也会随选中一起发送；
    activity 四态可查（`get_activity_state`）；该入口**只支持本仓 addon v2.2.0+**。
+· 资产库：`asset_save/asset_list/asset_get/asset_import/asset_selftest/asset_help` 共 6 op，统一 `AssetRef`（source 为 dsh/user/essentials/current_file；39 种 ID 类型）；托管根 `<profile home>/assets`（握手 `settings.assets.root`，headless `DSH_ASSET_ROOT`，无 host `assetLibraryDir`）；保存只新建不覆盖，Windows 保留名/非法字符会清理，Essentials 本地可导入，`asset_not_local` 仅在 addon 发送边界用于在线/未下载项；Asset Browser 的 DSH Assets 侧栏只读选中 1–20 个本地资产发送进草稿（kind=asset）。
 6. **暂停 AI 操作**（addon v2.2.0）：N 面板顶部按钮，暂停后写操作被拒绝、只读仍可用；恢复只能由人在 Blender 里点。
 7. **不覆盖 / 未安装依赖（请如实告诉用户）**：landmark/人脸（无 cv2/MediaPipe）、OCR、DXF、
    Open3D / manifold3d / glTF-Validator 均未安装，相关能力不在本插件支持范围；catalog 的"不覆盖声明"也写明
