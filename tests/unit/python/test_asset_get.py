@@ -196,9 +196,9 @@ _ATTR_ID_TYPES = {
 }
 
 
-def _write_blend(path: Path) -> Path:
+def _write_blend(path: Path, header: bytes = b"BLENDER-v402") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"BLENDER-v402" + b"payload")
+    path.write_bytes(header + b"payload")
     return path
 
 
@@ -224,10 +224,39 @@ def _setup(monkeypatch, tmp_path, registry=None):
     return fake, errors
 
 
-def _add_file_asset(fake, errors, tmp_path, name, specs):
-    file_path = _write_blend(tmp_path / "assets" / f"{name}.blend")
+def _add_file_asset(fake, errors, tmp_path, name, specs, header=b"BLENDER-v402"):
+    file_path = _write_blend(tmp_path / "assets" / f"{name}.blend", header)
     fake.data.libraries.registry[str(file_path)] = specs
     return file_path
+
+
+def _future_specs(name="FutureAsset"):
+    return [{
+        "id_type": "OBJECT",
+        "name": name,
+        "tags": ["future"],
+        "description": "future asset",
+        "preview": "embedded",
+    }]
+
+
+def _generic_load_error(path):
+    return OSError("Error: Failed to read blend file '%s', not a blend file" % path)
+
+
+def _assert_get_version_context(result, path, current_version="4.2"):
+    assert result["ok"] is False, result
+    assert result["error"] == "asset_version_unsupported", result
+    assert result["stage"] == "get", result
+    assert result["path"] == str(path)
+    assert result["sourceVersion"] == "5.2"
+    assert result["currentVersion"] == current_version
+    hint = result.get("hint")
+    assert isinstance(hint, str) and hint.strip()
+    lowered = hint.lower()
+    assert "not a blend" not in lowered
+    assert "failed to read blend file" not in lowered
+    assert "ref" not in result and "images" not in result and "thumbnail" not in result
 
 
 def _png_parts(path: Path):
@@ -412,3 +441,77 @@ def test_get_rejects_invalid_args_and_missing_file(monkeypatch, tmp_path):
     assert missing["ok"] is False
     assert missing["error"] == "asset_not_found"
     assert missing["stage"] == "get"
+
+def test_get_version_failure_context_new_old_headers_and_invalid_same_source(monkeypatch, tmp_path):
+    os_temp = tmp_path / "os-temp"
+    os_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(os_temp))
+    fake, errors = _setup(monkeypatch, tmp_path)
+    new_fail = _add_file_asset(
+        fake, errors, tmp_path, "future-new", _future_specs(), header=b"BLENDER17-01v0502"
+    )
+    errors[str(new_fail)] = _generic_load_error(new_fail)
+    old_fail = _add_file_asset(
+        fake, errors, tmp_path, "future-old", _future_specs(), header=b"BLENDER-v502"
+    )
+    errors[str(old_fail)] = _generic_load_error(old_fail)
+    same_fail = _add_file_asset(
+        fake, errors, tmp_path, "same-42", _future_specs(), header=b"BLENDER-v402"
+    )
+    errors[str(same_fail)] = _generic_load_error(same_fail)
+
+    for path in (new_fail, old_fail):
+        ref = {"source": "dsh", "library": str(path), "id_type": "OBJECT", "name": "FutureAsset"}
+        result = scan.get_asset({"ref": ref})
+        _assert_get_version_context(result, path)
+        assert _snapshot(os_temp) == []
+
+    ref_same = {"source": "dsh", "library": str(same_fail), "id_type": "OBJECT", "name": "FutureAsset"}
+    invalid = scan.get_asset({"ref": ref_same})
+    assert invalid["ok"] is False
+    assert invalid["error"] == "asset_invalid_file", invalid
+    assert invalid["stage"] == "get"
+    assert not invalid.get("currentVersion")
+    assert not invalid.get("sourceVersion")
+    assert "ref" not in invalid and "images" not in invalid and "thumbnail" not in invalid
+    assert _snapshot(os_temp) == []
+
+
+def test_get_higher_source_success_and_numeric_boundary_failure(monkeypatch, tmp_path):
+    os_temp = tmp_path / "os-temp"
+    os_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(os_temp))
+    fake, errors = _setup(monkeypatch, tmp_path)
+    future = _add_file_asset(
+        fake, errors, tmp_path, "future-ok", _future_specs(), header=b"BLENDER17-01v0502"
+    )
+    ref = {"source": "dsh", "library": str(future), "id_type": "OBJECT", "name": "FutureAsset"}
+    success = scan.get_asset({"ref": ref})
+    assert success["ok"] is True, success
+    assert success["sourceVersion"] == "5.2"
+    assert success["readable"] is True
+    assert success["ref"] == ref
+    assert success["thumbnail"]["available"] is True
+    assert len(success["images"]) == 1
+    assert _png_parts(Path(success["images"][0]))[:2] == (128, 128)
+
+    fake.app = SimpleNamespace(version_string="5.10.0 LTS", version=(5, 10, 0))
+    boundary = _add_file_asset(
+        fake, errors, tmp_path, "boundary-52", _future_specs(), header=b"BLENDER17-01v0502"
+    )
+    errors[str(boundary)] = _generic_load_error(boundary)
+    ref_boundary = {
+        "source": "dsh",
+        "library": str(boundary),
+        "id_type": "OBJECT",
+        "name": "FutureAsset",
+    }
+    before_images = _snapshot(os_temp)
+    invalid = scan.get_asset({"ref": ref_boundary})
+    assert invalid["ok"] is False
+    assert invalid["error"] == "asset_invalid_file", invalid
+    assert invalid["stage"] == "get"
+    assert not invalid.get("currentVersion")
+    assert not invalid.get("sourceVersion")
+    assert "images" not in invalid
+    assert _snapshot(os_temp) == before_images
