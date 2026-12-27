@@ -6,17 +6,29 @@
 
 ## ADDED Requirements
 
+### Requirement: Default managed vision installation enforces pinned hashes and recovers safely
+
+默认基础 OpenCV 托管安装必须（SHALL）以固定 `requirements.lock` 生成 pip 可执行的 hashed requirements，并在共享锁内串行化创建隔离 venv、安装与验证。每个锁定包的全部 SHA-256 必须作为该包 requirement 自身的 `--hash=sha256:...` 约束，不得成为被 pip `--require-hashes --only-binary=:all:` 忽略的孤立选项；pip 失败不得发布 `ready`。中断留下的临时或备份 venv 不得直接发布为就绪；最终 venv 只有通过实际 import、OpenCV/NumPy 基本图像操作并返回实际版本后才可验证恢复为 `ready`，否则由后续完整安装清理或替换。
+
+#### Scenario: Pinned digests are attached to and enforced for each requirement
+- **WHEN** 安装器为支持的平台与 Python 版本生成默认基础环境的 requirements 并调用 pip
+- **THEN** 每个固定包的全部 `--hash=sha256:...` 都与该包的 requirement 在同一逻辑行，pip 将其作为该包的摘要约束而非无 requirement 的孤立选项；`--require-hashes --only-binary=:all:` 下摘要缺失、被忽略或不匹配不得安装成功，只有真实安装及 OpenCV/NumPy 轮廓验证通过才写入 `ready`、`hashVerified=true`
+
+#### Scenario: Interrupted base environment is not mistaken for ready
+- **WHEN** 上次安装在创建或安装阶段中断，留下 `venv.tmp-*`、不完整依赖或 `.old-*` 备份，随后重试获得共享锁
+- **THEN** 未验证的临时目录不会被直接复用为就绪；已有最终 venv（含仅在验证通过后才恢复的备份）必须实际 import OpenCV/NumPy、可读取实际版本并完成基本图像操作才可恢复 `ready`，否则清理陈旧临时/备份目录并按完整锁定依赖重装；全过程不修改用户自备 venv
+
 ### Requirement: Managed runtime catalog only governs plugin-installed targets
 
-托管目录必须（SHALL）只列插件可安装并愿意承诺的目标，区分 OS/架构、硬件、精确包/版本和验证级别。首批：CPU 仅列有官方 1.30.0 wheel 的受支持 OS/Python；GPU 托管聚焦 Windows x64 与 Linux x86_64 的兼容 NVIDIA，固定 `onnxruntime-gpu[cuda,cudnn]==1.30.0`（CUDA 13.x/cuDNN 9.x）；Windows x64 AMD 的 `onnxruntime-directml==1.24.4` 只作待实机验证的实验候选。其它组合请求托管安装返回 `vision_runtime_unsupported`，但仍可使用自备路径。
+托管目录必须（SHALL）只列插件可安装并承诺的目标，区分 OS/架构、硬件、精确包/版本与验证级别。每个托管目标使用自包含隔离 venv，锁定目标 ORT 栈、`opencv-python-headless==5.1.0.95` 与精确 NumPy；所有 lock 都必须把 OpenCV 5.1.0.95 列为必需顶层包，带官方 wheel 文件名、SHA-256、大小、来源与许可。精确支持矩阵与未支持组合的返回值见下列场景。
 
 #### Scenario: CPU target remains available without a GPU
 - **WHEN** 机器没有受支持 GPU，或用户主动选择 CPU runtime
-- **THEN** 目录仍提供与 OS/架构/托管 Python 匹配的 ORT CPU 目标，确认清单只列官方 CPU 包，不安装 CUDA/DirectML 等 GPU 库
+- **THEN** 目录仍提供与 OS/架构/托管 Python 匹配的 ORT CPU 目标，确认清单列出并安装锁定版本的 `onnxruntime==1.30.0`、`opencv-python-headless==5.1.0.95` 与 NumPy 等官方 CPU wheel（Windows ARM64 使用两者的 `win_arm64` wheel），不安装 CUDA/DirectML 等 GPU 库
 
 #### Scenario: Windows or Linux NVIDIA selects CUDA explicitly
 - **WHEN** Windows x64 或 Linux x86_64 用户查看托管 GPU 选项
-- **THEN** CUDA 只对兼容 NVIDIA 前提展示为显式目标，清单标明 `onnxruntime-gpu[cuda,cudnn]==1.30.0`、CUDA/cuDNN 配套、约 1.2 GiB 压缩下载、不含驱动/TensorRT SDK 与 NVIDIA 库各自许可；不把 ROCm、DirectML 或通用“GPU”名称用于该目标
+- **THEN** CUDA 只对兼容 NVIDIA 前提展示为显式目标，清单标明 `onnxruntime-gpu[cuda,cudnn]==1.30.0`、CUDA/cuDNN 配套、`opencv-python-headless==5.1.0.95` 与锁定的 NumPy/其它包及确认清单合计大小（约 1.2 GiB 量级，加入 OpenCV 后精确值以目标 lock 计算为准）、不含驱动/TensorRT SDK，并把 ORT MIT、OpenCV Apache-2.0 与 NVIDIA 库各自许可分列；不把 ROCm、DirectML 或通用“GPU”名称用于该目标
 
 #### Scenario: Windows AMD DirectML is an unverified candidate
 - **WHEN** Windows x64 AMD/DX12 用户查看或选择 DirectML 候选
@@ -26,6 +38,10 @@
 - **WHEN** Linux AMD 用户请求 ROCm/MIGraphX 一键安装，或 macOS／Windows ARM64 用户请求托管 GPU
 - **THEN** 托管接口返回 `vision_runtime_unsupported` 并说明不在承诺范围，不启动 pip；同一页面/文档明确保留自备兼容 runtime、实际 provider 或插件 profile 的选择与诊断，不将其写成不支持或隐藏
 
+
+#### Scenario: Managed support matrix is exact
+- **WHEN** 调用方查询或请求托管目标矩阵
+- **THEN** CPU 仅列 ORT 1.30.0、OpenCV 5.1.0.95 与锁定 NumPy 均有匹配官方 wheel 的 Windows x64/ARM64、Linux x64/aarch64、macOS 15+ arm64；macOS 14 arm64 因 `macosx_15_0_arm64` 标签不满足而拒绝，macOS x64 不列。GPU 仅列 Windows x64 与 Linux x86_64 的兼容 NVIDIA，固定 `onnxruntime-gpu[cuda,cudnn]==1.30.0`（CUDA 13.x/cuDNN 9.x）；Windows x64 AMD/DX12 仅列 `onnxruntime-directml==1.24.4` 实验候选。每个目标都锁定 OpenCV 5.1.0.95 与 NumPy，其它组合返回 `vision_runtime_unsupported`。
 ### Requirement: Runtime install is one explicit user action
 
 只有人类在 DSH Blender 设置页选择目标并确认清单后，宿主才可以（SHALL）启动托管安装；打开 `features.dnn`、保存其它 DNN 配置、启动 Gateway、Agent 调用推理或探测都不得自动安装。确认清单必须列出目标、精确直接/传递包版本与锁定来源、许可证链接、大致体积、平台/驱动前提、是否含专有组件与安装后的验证范围；用户可取消，拒绝后仍可用默认 OpenCV CPU。
@@ -44,11 +60,11 @@
 
 ### Requirement: Managed runtimes are isolated and crash-safe
 
-托管运行时必须（SHALL）位于共享视觉根下由安装器管理的独立版本化 venv，使用接入既有 `install.lock` 的串行化、临时目录、原子状态/指针和可取消进程树；禁止源码构建，只从确认清单中的官方源按锁定版本/哈希取 wheel，不修改系统、Blender、默认 OpenCV venv 或自备 `vision.venv`。失败、中断或旧版本升级失败不得发布半成品或覆盖已验证安装。
+托管运行时必须（SHALL）位于共享视觉根下由安装器管理的独立版本化 venv，该 venv 自包含锁定的目标 ORT 栈、`opencv-python-headless==5.1.0.95` 与 NumPy，不借用默认基础 OpenCV venv；使用接入既有 `install.lock` 的串行化、临时目录、原子状态/指针和可取消进程树；禁止源码构建，只从确认清单中的官方源按锁定版本/哈希取 wheel，不修改系统、Blender、默认 OpenCV venv 或自备 `vision.venv`。失败、中断或旧版本升级失败不得发布半成品或覆盖已验证安装。
 
 #### Scenario: GPU install leaves the default OpenCV venv alone
-- **WHEN** 托管 OpenCV 环境已经 ready，用户确认安装 CUDA 目标成功
-- **THEN** ORT 与 NVIDIA 库只在该 CUDA 运行时 venv 中，基础 OpenCV venv 包集合不变并仍服务默认路径
+- **WHEN** 默认基础 OpenCV venv（固定 `opencv-python-headless==5.0.0.93`）已经 ready，用户确认安装 CUDA 目标成功
+- **THEN** ORT、NVIDIA 库与 `opencv-python-headless==5.1.0.95` 只在该 CUDA 运行时 venv 中，基础 OpenCV venv 的 5.0.0.93/NumPy 包集合不变并仍服务默认路径；升级或卸载托管目标也不得改动基础 venv
 
 #### Scenario: Custom venv is never a managed install target
 - **WHEN** `vision.venv` 指向用户自备目录，用户点击托管安装
@@ -64,7 +80,11 @@
 
 ### Requirement: Managed readiness requires verified real execution
 
-托管目标只有在（SHALL）新解释器成功 import 所需包、按目标加载原生库、以真实小 ONNX 模型建立 strict session 并运行得到有限输出后才是 `verified`。CPU 必须实际用 `CPUExecutionProvider`，CUDA 必须实际用 `CUDAExecutionProvider`，DirectML 必须实际用 `DmlExecutionProvider`；显式 GPU 目标不得以 CPU session 成功充数。仅 pip 成功、目录存在、`get_available_providers()`/注册列表包含名字或合成模型加载都不够。
+托管目标只有在（SHALL）新解释器成功 import 全部锁定依赖、实际发行版本与 lock 一致，并用真实 cv2/NumPy 完成图像预处理、按目标加载原生库、以真实小 ONNX 模型建立 strict session 得到有限输出后才是 `verified`。CPU/CUDA/DirectML 必须分别实际使用 `CPUExecutionProvider`/`CUDAExecutionProvider`/`DmlExecutionProvider`；显式 GPU 不得以 CPU session 充数。仅 pip 成功、目录存在、provider 名出现或只通过 ORT smoke 都不够，失败条件与报错见下列场景。
+
+#### Scenario: Managed venv is self-contained and version-verified
+- **WHEN** 托管目标安装后的解释器缺少 `cv2`，OpenCV/NumPy/目标 ORT 的实际发行版本与 lock 不符，`import cv2` 或图像预处理基本操作失败，或只有 ORT smoke 通过而没有验证这些依赖
+- **THEN** 目标为 failed，带 `vision_runtime_verify_failed`、缺失/不匹配的组件、期望/实际版本与修复，不发布 ready/verified；成功时状态/验证记录实际 ORT、OpenCV 5.1.0.95 与 NumPy 的已装版本，范围仅限该目标 venv 的 runtime smoke
 
 #### Scenario: GPU libraries missing fails instead of ready
 - **WHEN** 安装了 `onnxruntime-gpu` 但其 CUDA/cuDNN 运行库不能加载或预期 GPU EP 初始化失败
@@ -108,7 +128,11 @@
 
 ### Requirement: Self-supplied OpenCV builds keep advanced targets available
 
-OpenCV 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备构建：探测用户环境的 cv2 版本、实际可用 backend/target 与 engine，并允许显式选择构建实际报告的 engine/backend/target。默认托管路径只承诺固定 `5.0.0.93` CPU；自备构建的 GPU/其他 engine 不进入托管安装或默认选择，不以托管 CPU-only 结论禁止用户选用自己的构建。所选组合不在探测列表或真实 forward 失败时显式报 `dnn_device_unavailable`/`vision_model_unsupported`，不自动切回 CPU。
+OpenCV DNN 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备构建：探测用户环境的 cv2 版本、实际可用 engine/backend/target，并允许显式选择构建实际报告的 engine/backend/target。只有 `vision.venv` 非空且 `backend=opencv` 的自备环境可以声明 `executionProfile.kind=opencv`；所选组合不在探测列表或真实 forward 失败时显式报 `dnn_device_unavailable`/`vision_model_unsupported`，不自动切回 CPU。默认与托管边界见下列场景。
+
+#### Scenario: Managed ORT venv OpenCV is not a DNN backend profile
+- **WHEN** `backend=onnxruntime` 使用已验证托管目标，或试图在 `vision.venv` 为空时声明 OpenCV execution profile
+- **THEN** 托管 venv 中的 `cv2 5.1.0.95` 仅用于读图/预处理等 worker 依赖，执行仍由所选 ORT provider 完成，回执 engine 为 `onnxruntime`；不能把它当成默认 OpenCV DNN 5.1 能力或可显式选择的 OpenCV target，非自备 OpenCV profile 按配置错误拒绝
 
 #### Scenario: Self-built OpenCV target is reported and selectable
 - **WHEN** 用户自备的 cv2 实际报告某个非 CPU DNN target/backend 与所需 engine，并在高级 execution profile 中显式选择
@@ -118,9 +142,13 @@ OpenCV 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备
 - **WHEN** 用户未配置高级 OpenCV profile，只请求 GPU，或所选名不在实际探测结果中
 - **THEN** 返回 `dnn_device_unavailable` 并列出实际构建的可用 targets；不按枚举存在、OpenCL 编译标志或教程假设开启 GPU，不自动 import ORT 替代
 
+
+#### Scenario: Advanced OpenCV support does not widen defaults
+- **WHEN** 用户未提供自备 `vision.venv` 或 OpenCV execution profile
+- **THEN** 默认基础 OpenCV DNN 路径只承诺固定 `opencv-python-headless==5.0.0.93` CPU，其 `requirements.lock`、模型/格式证据和默认选择不被 5.1 改写。托管 ORT runtime venv 自带的 cv2 5.1.0.95 只服务 `backend=onnxruntime` 的 worker/图像预处理，不是可选 OpenCV DNN engine/backend/target，不新增 5.1 classic engine、TensorFlow importer 或 loader 承诺；自备 GPU 或其他 engine 不进入托管安装或默认选择，也不以托管 CPU-only 结论禁止用户选用自己的构建。
 ### Requirement: Runtime status and removal are non-destructive
 
-`vision_status` 必须（SHALL）报告所选来源、托管目标的支持级别/安装与验证阶段/固定与实际包版本/实际 provider，或自备环境的版本、实际 provider 列表、显式 profile 与验证范围；不得泄露令牌、完整 pip 日志或无关环境变量。解除选择不删除文件；卸载只允许针对非活动、非在途使用的托管目标并在共享锁内进行；用户自备 venv、自定义库与默认 OpenCV venv 永不作为托管卸载对象。
+`vision_status` 必须（SHALL）报告所选来源、托管目标的支持级别/安装与验证阶段/固定与实际包版本（至少目标 ORT、OpenCV 5.1.0.95、NumPy）/实际 provider，或自备环境的版本、实际 provider 列表、显式 profile 与验证范围；不得泄露令牌、完整 pip 日志或无关环境变量。解除选择不删除文件；卸载只允许针对非活动、非在途使用的托管目标并在共享锁内进行；用户自备 venv、自定义库与默认 OpenCV venv 永不作为托管卸载对象。
 
 #### Scenario: Status distinguishes candidate, advertised and verified
 - **WHEN** 某个目标只是目录候选、只安装了包并列出 provider、或只在其它硬件验证过
@@ -136,7 +164,7 @@ OpenCV 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备
 
 ### Requirement: License and distribution metadata are explicit and reproducible
 
-每个托管目标必须（SHALL）固定官方发行源、直接/传递版本与哈希、许可名称/链接和第三方通知，并在确认前展示；安装后记录实际 freeze 与通知。ORT 本体 MIT 不得概括 NVIDIA/CUDA/cuDNN 等原生依赖，cuDNN 元数据为空时按其官方 SLA 说明而非虚构 SPDX。插件发行物不含 ORT/厂商 wheel、DLL、驱动、权重或运营镜像，不替用户接受条款；该边界不是法律结论，发布前人工复核。
+每个托管目标必须（SHALL）固定官方发行源、直接/传递版本与哈希、许可名称/链接和第三方通知，并在确认前展示；安装后记录实际 freeze 与通知。每个托管 venv 的 `opencv-python-headless==5.1.0.95`（Apache-2.0）及其官方许可链接必须单列，ORT 本体 MIT 不得概括 OpenCV 或 NVIDIA/CUDA/cuDNN 等原生依赖，cuDNN 元数据为空时按其官方 SLA 说明而非虚构 SPDX。插件发行物不含 ORT/厂商 wheel、DLL、驱动、权重或运营镜像，不替用户接受条款；默认基础 OpenCV venv 必须（SHALL）由实际探针记录 `pythonVersion` 与 `pythonOrigin`（宿主机检测为 `detected`，插件下载为 `python-build-standalone`）；`vision_status`、licenses 与 `THIRD_PARTY_NOTICES.md` 的 Python 版本和来源必须同源准确，不得把宿主解释器写成下载版本。该边界不是法律结论，发布前人工复核。
 
 #### Scenario: CUDA plan discloses proprietary libraries
 - **WHEN** 用户展开 Windows/Linux NVIDIA CUDA 清单
@@ -148,4 +176,20 @@ OpenCV 后端除默认固定 CPU wheel 外，必须（SHALL）支持高级自备
 
 #### Scenario: Installed versions can be audited without secrets
 - **WHEN** 安装/验证完成或失败
-- **THEN** 状态与脱敏日志列出实际已安装版本和与计划的偏差，不记录认证令牌或完整环境变量；失败目标不伪造 lock/freeze，发布前许可/通知人工复核项保持可追溯
+- **THEN** 状态与脱敏日志列出实际已安装版本（含目标 ORT、OpenCV 5.1.0.95、NumPy）和与计划的偏差，不记录认证令牌或完整环境变量；失败目标不伪造 lock/freeze，发布前许可/通知人工复核项保持可追溯
+
+#### Scenario: Default interpreter version and provenance are truthful
+- **WHEN** 插件在宿主机检测到可用解释器并成功创建默认基础 OpenCV venv，或没有可用宿主解释器而下载 python-build-standalone，随后上报状态并生成许可通知
+- **THEN** 安装器从实际 venv 解释器探针读取版本并记录 `pythonVersion`；宿主检测来源记 `pythonOrigin=detected`，只有下载的托管解释器记 `pythonOrigin=python-build-standalone`。`vision_status`（含 env）、licenses 的 Python version 与 `THIRD_PARTY_NOTICES.md` 的 Python 行必须使用同一实际版本与对应来源，宿主 Python 标为宿主环境提供而非插件下载，下载解释器才标 python-build-standalone 官方来源
+
+#### Scenario: Recovery refreshes notices from the actual interpreter
+- **WHEN** Gateway 再次调用安装器检查或恢复一个已存在的托管 venv，需要重新探测依赖并发布/保持 `ready`
+- **THEN** 安装器重新读取 venv 的实际 Python 版本，并保留有效来源或对旧状态依据实际基础解释器判断，重新生成与真实版本/来源一致的 licenses 与 notices；旧的硬编码或过期通知不得覆盖恢复结果，缺少来源的旧状态不得仅因曾下载过而把宿主解释器误标为 python-build-standalone
+
+### Requirement: Verified CUDA remains executable by the production worker
+
+托管 CUDA 目标的验证与生产 worker 必须（SHALL）采用同等原生库加载契约：对同一隔离 venv，smoke 能加载的已安装 CUDA/cuDNN 库在生产 worker 中也必须无需用户激活 shell、改系统 PATH 或额外手工设置即可加载。仅 smoke 单独预加载成功不能发布会被真实推理回落 CPU 的 `ready/verified` 指针。
+
+#### Scenario: Verified CUDA remains loadable by the production worker
+- **WHEN** Windows x64 或 Linux x86_64 的 CUDA 目标 venv 安装了 pip 分发的 CUDA/cuDNN 库，安装 smoke 成功并准备发布 ready/verified
+- **THEN** 生产 worker 用同一目标解释器加载其已安装库并以实际 `CUDAExecutionProvider` 为首选 provider 建立 session 运行真实模型；smoke 与 worker 的加载策略一致，仅有 smoke 的独立预加载成功不算该环境已可被生产路径使用

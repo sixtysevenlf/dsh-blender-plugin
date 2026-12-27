@@ -37,6 +37,244 @@ const DOCTOR_TIMEOUT_MS = 5000
 export type DnnBackend = 'opencv' | 'onnxruntime'
 export type DnnDevice = 'cpu' | 'auto' | 'gpu'
 
+export type DnnRuntime = '' | 'cpu' | 'cuda' | 'directml'
+export type DnnExecutionProfile =
+  | {
+      schemaVersion: 1
+      kind: 'ort-builtin'
+      provider: string
+      options?: Record<string, string | number | boolean>
+    }
+  | {
+      schemaVersion: 1
+      kind: 'ort-plugin'
+      libraryPath: string
+      registrationName: string
+      epName: string
+      deviceSelector?: { epVendor?: string; deviceType?: string; ordinal?: number }
+      options?: Record<string, string | number | boolean>
+    }
+  | { schemaVersion: 1; kind: 'opencv'; engine: string; backend: string; target: string }
+
+const DNN_RUNTIMES: readonly DnnRuntime[] = ['', 'cpu', 'cuda', 'directml']
+function hasProfileControl(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+const PROFILE_OPTION_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+
+function profileText(value: unknown, max: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= max &&
+    !hasProfileControl(value)
+  )
+}
+
+function validProfileOptions(
+  raw: unknown,
+): { ok: true; value: Record<string, string | number | boolean> } | { ok: false; message: string } {
+  if (raw === undefined) return { ok: true, value: {} }
+  if (!isRecord(raw) || Array.isArray(raw))
+    return { ok: false, message: 'options must be a flat JSON object' }
+  const entries = Object.entries(raw)
+  if (entries.length > 32) return { ok: false, message: 'options must have at most 32 keys' }
+  const out: Record<string, string | number | boolean> = {}
+  for (const [key, value] of entries) {
+    if (!PROFILE_OPTION_KEY.test(key))
+      return { ok: false, message: 'options has invalid key: ' + key }
+    if (typeof value === 'boolean') out[key] = value
+    else if (typeof value === 'number') {
+      if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+        return { ok: false, message: 'options.' + key + ' must be finite and bounded' }
+      }
+      out[key] = value
+    } else if (typeof value === 'string') {
+      if (value.length > 256 || value.includes('\u0000')) {
+        return {
+          ok: false,
+          message: 'options.' + key + ' must be a string without NUL and <=256 chars',
+        }
+      }
+      out[key] = value
+    } else {
+      return { ok: false, message: 'options.' + key + ' must be bool, finite number or string' }
+    }
+  }
+  return { ok: true, value: out }
+}
+
+function validLibraryPath(raw: unknown): boolean {
+  if (typeof raw !== 'string' || !raw || raw.length > 1024) return false
+  if (hasProfileControl(raw) || raw.includes('://') || !path.isAbsolute(raw)) return false
+  if (raw.split(/[\\/]+/).includes('..')) return false
+  try {
+    const resolved = fs.realpathSync(raw)
+    return fs.statSync(resolved).isFile()
+  } catch {
+    return false
+  }
+}
+
+type ProfileValidation<T> = { ok: true; value: T } | { ok: false; message: string }
+
+function validateOrtBuiltinProfile(
+  raw: Record<string, unknown>,
+): ProfileValidation<DnnExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (!['schemaVersion', 'kind', 'provider', 'options'].includes(key)) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  if (!profileText(raw.provider, 128))
+    return { ok: false, message: 'ort-builtin.provider must be non-empty <=128' }
+  const options = validProfileOptions(raw.options)
+  if (!options.ok) return options
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'ort-builtin',
+      provider: raw.provider,
+      ...(raw.options !== undefined ? { options: options.value } : {}),
+    },
+  }
+}
+
+function validateDeviceSelector(
+  raw: unknown,
+): ProfileValidation<{ epVendor?: string; deviceType?: string; ordinal?: number } | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  const ds = raw
+  if (!isRecord(ds) || Array.isArray(ds))
+    return { ok: false, message: 'ort-plugin.deviceSelector must be an object' }
+  for (const key of Object.keys(ds)) {
+    if (!['epVendor', 'deviceType', 'ordinal'].includes(key)) {
+      return { ok: false, message: 'deviceSelector has unknown field: ' + key }
+    }
+  }
+  if (ds.epVendor !== undefined && !profileText(ds.epVendor, 128))
+    return { ok: false, message: 'deviceSelector.epVendor invalid' }
+  if (ds.deviceType !== undefined && !profileText(ds.deviceType, 64))
+    return { ok: false, message: 'deviceSelector.deviceType invalid' }
+  if (
+    ds.ordinal !== undefined &&
+    (typeof ds.ordinal !== 'number' ||
+      !Number.isInteger(ds.ordinal) ||
+      ds.ordinal < 0 ||
+      ds.ordinal > 255)
+  ) {
+    return { ok: false, message: 'deviceSelector.ordinal must be integer 0..255' }
+  }
+  return {
+    ok: true,
+    value: {
+      ...(ds.epVendor !== undefined ? { epVendor: ds.epVendor as string } : {}),
+      ...(ds.deviceType !== undefined ? { deviceType: ds.deviceType as string } : {}),
+      ...(ds.ordinal !== undefined ? { ordinal: ds.ordinal as number } : {}),
+    },
+  }
+}
+
+function validateOrtPluginProfile(
+  raw: Record<string, unknown>,
+): ProfileValidation<DnnExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (
+      ![
+        'schemaVersion',
+        'kind',
+        'libraryPath',
+        'registrationName',
+        'epName',
+        'deviceSelector',
+        'options',
+      ].includes(key)
+    ) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  if (!validLibraryPath(raw.libraryPath)) {
+    return {
+      ok: false,
+      message: 'ort-plugin.libraryPath must be an absolute existing regular file',
+    }
+  }
+  if (!profileText(raw.registrationName, 128))
+    return { ok: false, message: 'ort-plugin.registrationName must be non-empty <=128' }
+  if (!profileText(raw.epName, 128))
+    return { ok: false, message: 'ort-plugin.epName must be non-empty <=128' }
+  const selector = validateDeviceSelector(raw.deviceSelector)
+  if (!selector.ok) return selector
+  const options = validProfileOptions(raw.options)
+  if (!options.ok) return options
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'ort-plugin',
+      libraryPath: raw.libraryPath as string,
+      registrationName: raw.registrationName as string,
+      epName: raw.epName as string,
+      ...(selector.value !== undefined ? { deviceSelector: selector.value } : {}),
+      ...(raw.options !== undefined ? { options: options.value } : {}),
+    },
+  }
+}
+
+function validateOpencvProfile(
+  raw: Record<string, unknown>,
+): ProfileValidation<DnnExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (!['schemaVersion', 'kind', 'engine', 'backend', 'target'].includes(key)) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  if (
+    !profileText(raw.engine, 128) ||
+    !profileText(raw.backend, 128) ||
+    !profileText(raw.target, 128)
+  ) {
+    return { ok: false, message: 'opencv profile requires engine/backend/target strings <=128' }
+  }
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'opencv',
+      engine: raw.engine as string,
+      backend: raw.backend as string,
+      target: raw.target as string,
+    },
+  }
+}
+
+export function validateDnnExecutionProfile(
+  raw: unknown,
+): { ok: true; value: DnnExecutionProfile | null } | { ok: false; message: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null }
+  if (!isRecord(raw) || Array.isArray(raw)) {
+    return { ok: false, message: 'executionProfile must be a JSON object or null' }
+  }
+  let bytes: number
+  try {
+    bytes = Buffer.byteLength(JSON.stringify(raw), 'utf8')
+  } catch {
+    return { ok: false, message: 'executionProfile must be JSON serializable' }
+  }
+  if (bytes > 16 * 1024) return { ok: false, message: 'executionProfile must be <=16 KiB UTF-8' }
+  if (raw.schemaVersion !== 1)
+    return { ok: false, message: 'executionProfile.schemaVersion must be integer 1' }
+  if (raw.kind === 'ort-builtin') return validateOrtBuiltinProfile(raw)
+  if (raw.kind === 'ort-plugin') return validateOrtPluginProfile(raw)
+  if (raw.kind === 'opencv') return validateOpencvProfile(raw)
+  return { ok: false, message: 'executionProfile.kind must be ort-builtin | ort-plugin | opencv' }
+}
+
 export interface DnnSnapshotValues {
   dnn: boolean
   python: string
@@ -44,6 +282,8 @@ export interface DnnSnapshotValues {
   model: string
   backend: DnnBackend
   device: DnnDevice
+  runtime?: DnnRuntime
+  executionProfile?: DnnExecutionProfile | null
 }
 
 interface RuntimeSnapshot {
@@ -55,7 +295,12 @@ interface RuntimeSnapshot {
     python: string
     venv: string
     model: string
-    dnn: { backend: DnnBackend; device: DnnDevice }
+    dnn: {
+      backend: DnnBackend
+      device: DnnDevice
+      runtime: DnnRuntime
+      executionProfile: DnnExecutionProfile | null
+    }
   }
 }
 
@@ -117,6 +362,8 @@ function candidateValues(candidate: DnnProbeCandidate): DnnSnapshotValues {
     model: candidate.vision.model,
     backend: candidate.dnn.backend,
     device: candidate.dnn.device,
+    runtime: '',
+    executionProfile: null,
   }
 }
 
@@ -127,6 +374,11 @@ function valuesFrom(raw: unknown): DnnSnapshotValues | null {
   const body = Object.keys(wrapped).length > 0 ? wrapped : root
   if (typeof body.dnn !== 'boolean') return null
   if (!validBackend(body.backend) || !validDevice(body.device)) return null
+  const runtime = body.runtime === undefined ? '' : body.runtime
+  if (typeof runtime !== 'string' || !(DNN_RUNTIMES as readonly string[]).includes(runtime))
+    return null
+  const profile = validateDnnExecutionProfile(body.executionProfile)
+  if (!profile.ok) return null
   return {
     dnn: body.dnn,
     python: text(body.python),
@@ -134,6 +386,8 @@ function valuesFrom(raw: unknown): DnnSnapshotValues | null {
     model: text(body.model),
     backend: body.backend,
     device: body.device,
+    runtime: runtime as DnnRuntime,
+    executionProfile: profile.value,
   }
 }
 
@@ -177,9 +431,11 @@ export function readRuntimeSnapshot(home: string = getDnnHome()): SnapshotRead {
       python: text(vision.python),
       venv: text(vision.venv),
       model: text(vision.model),
-      dnn: { backend: 'opencv', device: 'cpu' },
+      dnn: { backend: 'opencv', device: 'cpu', runtime: '', executionProfile: null },
     },
   }
+  const runtime = dnn.runtime === undefined || dnn.runtime === null ? '' : dnn.runtime
+  const profile = validateDnnExecutionProfile(dnn.executionProfile)
   if (
     snapshot.version !== DNN_RUNTIME_SNAPSHOT_VERSION ||
     !Number.isSafeInteger(revision) ||
@@ -190,11 +446,19 @@ export function readRuntimeSnapshot(home: string = getDnnHome()): SnapshotRead {
     !validDevice(dnn.device) ||
     typeof vision.python !== 'string' ||
     typeof vision.venv !== 'string' ||
-    typeof vision.model !== 'string'
+    typeof vision.model !== 'string' ||
+    typeof runtime !== 'string' ||
+    !(DNN_RUNTIMES as readonly string[]).includes(runtime) ||
+    !profile.ok
   ) {
     return { ok: false, code: 'dnn_config_invalid', message: 'runtime.json 字段不完整或非法' }
   }
-  snapshot.vision.dnn = { backend: dnn.backend, device: dnn.device }
+  snapshot.vision.dnn = {
+    backend: dnn.backend,
+    device: dnn.device,
+    runtime: runtime as DnnRuntime,
+    executionProfile: profile.value,
+  }
   return { ok: true, snapshot }
 }
 
@@ -240,7 +504,12 @@ export function writeRuntimeSnapshot(
       python: values.python,
       venv: values.venv,
       model: values.model,
-      dnn: { backend: values.backend, device: values.device },
+      dnn: {
+        backend: values.backend,
+        device: values.device,
+        runtime: values.runtime ?? '',
+        executionProfile: values.executionProfile ?? null,
+      },
     },
   }
   const tmp = paths.runtimeJson + '.tmp-' + String(process.pid) + '-' + String(now)
@@ -486,7 +755,27 @@ function normalizeApplyCandidate(
       message: 'backend=opencv 只支持 device=cpu；GPU 需要自备 vision.venv + backend=onnxruntime',
     }
   }
-  return { ok: true, values: candidateValues(candidate) }
+  const values = candidateValues(candidate)
+  const rawBody = asRecord(raw)
+  const rawVision = asRecord(rawBody.vision)
+  const nestedDnn = asRecord(rawVision.dnn)
+  const topDnn = asRecord(rawBody.dnn)
+  const dnnBlock = Object.keys(nestedDnn).length > 0 ? nestedDnn : topDnn
+  if (dnnBlock.runtime !== undefined && dnnBlock.runtime !== null) {
+    if (
+      typeof dnnBlock.runtime !== 'string' ||
+      !(DNN_RUNTIMES as readonly string[]).includes(dnnBlock.runtime)
+    ) {
+      return { ok: false, message: 'vision.dnn.runtime 只能是空、cpu、cuda 或 directml' }
+    }
+    values.runtime = dnnBlock.runtime as DnnRuntime
+  }
+  if (dnnBlock.executionProfile !== undefined) {
+    const profile = validateDnnExecutionProfile(dnnBlock.executionProfile)
+    if (!profile.ok) return { ok: false, message: profile.message }
+    values.executionProfile = profile.value
+  }
+  return { ok: true, values }
 }
 
 async function opApply(

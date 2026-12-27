@@ -58,7 +58,7 @@ const DECLARED_TOOL_SURFACE_3_1 = {
 // and tests/unit/js/contract/op-contract.test.ts.
 const DECLARED_CATALOG_3_1 = {
   base: { families: 34, ops: 228 },
-  current: { families: 36, ops: 239 },
+  current: { families: 36, ops: 240 },
   addedFamilies: ['animation', 'vision'],
   addedOps: [
     'animation_help',
@@ -68,6 +68,7 @@ const DECLARED_CATALOG_3_1 = {
     'vision_compare',
     'vision_detect',
     'vision_help',
+    'vision_infer',
     'vision_pass',
     'vision_selftest',
     'vision_status',
@@ -346,7 +347,7 @@ try {
   ok('declared-engine-removals', 'declared engine exports removed', DECLARED_ENGINE_REMOVALS.length)
   ok('exports-count', 'engine exports', bKeys.length)
 
-  // 2. Catalog fingerprint (36 families / 239 ops / 25 commands / 6 tool details).
+  // 2. Catalog fingerprint (36 families / 240 ops / 25 commands / 6 tool details).
   // The 3.1 tool-surface change is declared: toolDetailKeys shrinks 7 -> 6 and
   // the family metadata grows target fields, so the hash itself is not compared;
   // the structural contract counts are.
@@ -377,7 +378,7 @@ try {
         declared.current.ops +
         ')',
     )
-  ok('declared-catalog-growth-3-1', 'declared 34/228 -> 36/239 catalog growth', {
+  ok('declared-catalog-growth-3-1', 'declared 34/228 -> 36/240 catalog growth', {
     from: bFp.families + '/' + bFp.opsCount,
     to: cFp.families + '/' + cFp.opsCount,
   })

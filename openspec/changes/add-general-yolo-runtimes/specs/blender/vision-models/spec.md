@@ -36,11 +36,15 @@ manifest 必须（SHALL）是纯数据：adapter 只能引用已安装注册表�
 
 ### Requirement: Model catalog is format-aware and version-scoped
 
-模型目录必须（SHALL）发现共享模型根下已声明的模型，而不是只扫描 `.onnx`；每种格式只有在 manifest 声明完整、当前 OpenCV/ORT 构建实际提供相应加载能力且与平台/版本兼容时才可启用。首批以 ONNX 为核心；TFLite、TensorFlow frozen graph 与 OpenCV IR 是否可用必须由固定版本上的真实模型证据决定，不预先宣称。ORT 只接受 ONNX；未声明的 Caffe、Darknet、现代 PyTorch 权重不因扩展名或下载成功进入可用目录。
+模型目录必须（SHALL）发现共享模型根下已声明的模型，而不是只扫描 `.onnx`；每种格式只有在 manifest 声明完整、当前 OpenCV/ORT 构建实际提供相应加载能力且与平台/版本兼容时才可启用。首批以 ONNX 为核心；TFLite、TensorFlow frozen graph 与 OpenCV IR 是否可用必须由固定版本上的真实模型证据决定，不预先宣称。默认 OpenCV DNN 的格式能力与证据固定在 `opencv-python-headless==5.0.0.93`；托管 ORT venv 随附的 `cv2 5.1.0.95` 只用于 ONNX 经 ORT 的 worker/图像预处理，不把 TFLite、TensorFlow frozen graph 或 OpenCV IR 路由给该 cv2，也不因 5.0.0.93 的实测结果宣称 5.1 的 classic engine/TensorFlow importer 可用。ORT 只接受 ONNX；未声明的 Caffe、Darknet、现代 PyTorch 权重不因扩展名或下载成功进入可用目录。
 
 #### Scenario: Manifest enables a supported non-ONNX loader candidate
 - **WHEN** 用户在固定 `opencv-python-headless==5.0.0.93` 环境添加一个经真实验收的 TFLite 模型 manifest，且 manifest 要求的加载器在能力探测中可用
 - **THEN** 目录显示其格式与已验证状态，`vision_infer` 使用 OpenCV 的 TFLite loader，而不是尝试交给只认 ONNX 的 ORT
+
+#### Scenario: Managed ORT runtime does not inherit OpenCV DNN format support
+- **WHEN** `backend=onnxruntime` 使用已验证托管目标，而 manifest 声明 TFLite、TensorFlow frozen graph 或 OpenCV IR
+- **THEN** 返回 `vision_model_unsupported`，说明 ORT 只接 ONNX；不因该 venv 自带 `cv2 5.1.0.95` 就调用 OpenCV DNN、宣称已被 5.1 移除的 TensorFlow importer/classic engine 可用或静默改用默认 OpenCV 5.0.0.93 后端
 
 #### Scenario: Unavailable format is explicit
 - **WHEN** manifest 声明当前构建没有的加载能力、OpenCV IR 缺少所需后端、模型是 Caffe/Darknet/Torch，或把非 ONNX 格式配置给 ORT 后端
@@ -64,7 +68,7 @@ manifest 必须（SHALL）是纯数据：adapter 只能引用已安装注册表�
 
 ### Requirement: Execution engine is replaceable without changing task semantics
 
-模型加载与前向必须（SHALL）和预处理、解码、结果规范化分离。OpenCV DNN 为默认 CPU FP32 执行器；ONNX Runtime 只是可选 ONNX 执行器，同一模型经任一已支持引擎执行时必须使用同一份 manifest 预处理和 adapter。回执必须按执行引擎报告真实 backend/engine/target/dtype、设备与 provider：OpenCV 的 provider 必须为 `null`，ORT 成功时必须是实际非空 provider；不得为没有该概念的引擎虚构值。引擎选择不得改变 task 或输出含义；引擎不可用/未验证时显式失败，不在调用中偷换任务或后端。
+模型加载与前向必须（SHALL）和预处理、解码、结果规范化分离。OpenCV DNN 为默认 CPU FP32 执行器（基础 venv 固定 `cv2 5.0.0.93`）；ONNX Runtime 只是可选 ONNX 执行器（托管 ORT venv 自包含 `cv2 5.1.0.95`、NumPy 与目标 ORT），同一模型经任一已支持引擎执行时必须使用同一份 manifest 预处理和 adapter。共享的 adapter 预处理/解码代码必须在默认 OpenCV 5.0.0.93 与托管 ORT 的 5.1.0.95 两种受支持 cv2 环境都能运行，但两者的执行证据分开记录，不能互相代签。回执必须按执行引擎报告真实 backend/engine/target/dtype、设备与 provider：OpenCV 的 provider 必须为 `null`，ORT 成功时必须是实际非空 provider；不得为没有该概念的引擎虚构值。引擎选择不得改变 task 或输出含义；引擎不可用/未验证时显式失败，不在调用中偷换任务或后端。
 
 #### Scenario: Same adapter runs on both execution backends
 - **WHEN** 同一分类 manifest 分别在已验证的 OpenCV CPU 和显式选择的 ONNX Runtime（CPU 或已实测 GPU）上执行
@@ -126,15 +130,15 @@ manifest 必须（SHALL）是纯数据：adapter 只能引用已安装注册表�
 
 ### Requirement: Compatibility is proven by real model evidence
 
-每个支持声明必须（SHALL）绑定模型/导出的身份与哈希、adapter 版本、OpenCV/ORT 包版本、OS/架构、engine/backend/target、dtype/输入 shape，并保留真实前向与参考 runtime/原模型输出的容差证据。`readNet`/导入成功、文件存在、合成形状单测、provider 列表或其它平台的通过不得标 `verified`；状态必须区分 `verified`、`unverified` 与 `unsupported`。调研材料、官方 benchmark 条目和本机既有单模型实测不自动进入支持矩阵。
+每个支持声明必须（SHALL）绑定模型/导出的身份与哈希、adapter 版本、OpenCV/ORT 包版本、OS/架构、engine/backend/target、dtype/输入 shape，并保留真实前向与参考 runtime/原模型输出的容差证据。`readNet`/导入成功、文件存在、合成形状单测、provider 列表或其它平台的通过不得标 `verified`；状态必须区分 `verified`、`unverified` 与 `unsupported`。调研材料、官方 benchmark 条目和本机既有单模型实测不自动进入支持矩阵。默认 OpenCV CPU 证据绑定 `opencv-python-headless==5.0.0.93`；托管 ORT 证据绑定该目标 venv 的 `opencv-python-headless==5.1.0.95`、NumPy 与目标 ORT 版本，两类证据不得互相沿用。
 
 #### Scenario: Importable but unverified model stays unverified
 - **WHEN** 模型能成功加载，或只在合成张量单测中通过，但没有该环境组合的真实参考输出记录
 - **THEN** 状态为 `unverified` 或明确失败，不回执为已验证支持，也不写入支持矩阵的通过项
 
 #### Scenario: Verified evidence is scoped to its environment
-- **WHEN** 分类模型在固定 OpenCV CPU 版本上实模通过并记录参考容差
-- **THEN** 矩阵仅将该模型/导出、adapter、版本、平台与执行组合标为 verified；切换到未测 ORT GPU、其它 OpenCV 版本或不同导出时仍显示未验证或待测，不能沿用该通过标记
+- **WHEN** 分类模型在固定默认 OpenCV `5.0.0.93` CPU 版本上实模通过并记录参考容差
+- **THEN** 矩阵仅将该模型/导出、adapter、版本、平台、cv2/ORT 版本与执行组合标为 verified；切换到托管 ORT venv（`cv2 5.1.0.95`）、未测 ORT GPU、其它 OpenCV 版本或不同导出时仍显示未验证或待测，必须先在该组合实测，不能沿用 5.0.0.93 的通过标记
 
 #### Scenario: Compatibility mismatch explains why
 - **WHEN** 固定模型要求未安装的 OpenCV 次要版本、不可用的 backend/target 或未验证的插件 EP

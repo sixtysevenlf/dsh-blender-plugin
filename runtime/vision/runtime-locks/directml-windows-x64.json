@@ -1,0 +1,241 @@
+{
+  "format": "dsh-vision-runtime-lock/1",
+  "schemaVersion": 1,
+  "target": "directml",
+  "supportLevel": "candidate",
+  "provider": "DmlExecutionProvider",
+  "platforms": ["win32-x64"],
+  "prerequisites": [
+    "Windows x64 AMD/DX12 candidate; unverified on AMD hardware (candidate, not ready/verified)",
+    "Includes DirectML.dll / sustained engineering component via onnxruntime-directml 1.24.4",
+    "Requires Windows 10 1903+ with a DX12 capable GPU; no AMD validation record yet"
+  ],
+  "includesProprietary": true,
+  "estimatedCompressedBytes": 167556356,
+  "packages": [
+    {
+      "name": "onnxruntime-directml",
+      "version": "1.24.4",
+      "requirement": "onnxruntime-directml==1.24.4",
+      "direct": true,
+      "extras": [],
+      "license": "MIT",
+      "licenseUrl": "https://github.com/microsoft/onnxruntime/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/onnxruntime-directml/1.24.4/",
+      "files": [
+        {
+          "filename": "onnxruntime_directml-1.24.4-cp311-cp311-win_amd64.whl",
+          "sha256": "96642a787e5a6f33bf043521c0f06eb1eb663f6b830e5862a2026d03f9c90543",
+          "size": 25106000,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/be/90/99566dc6398028e7691a5b12720fd85f757a0901818b84599d28abb3f085/onnxruntime_directml-1.24.4-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+          "sha256": "f2ecb68b7b7b259d2ef3112ae760149f9b5a1e7c0fbb73d539da6250a648a614",
+          "size": 25111930,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime_directml-1.24.4-cp313-cp313-win_amd64.whl",
+          "sha256": "2f1031cb2281e5b27cca9efe0b9399317c7286e4d226f7a79d4ab79bbd94d19e",
+          "size": 25112253,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/60/53/2bd2696fac19cf8ca55496a0bcfe431f3aff9579eabbb0e231dc238acf6f/onnxruntime_directml-1.24.4-cp313-cp313-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "opencv-python-headless",
+      "version": "5.1.0.95",
+      "requirement": "opencv-python-headless==5.1.0.95",
+      "direct": true,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/opencv/opencv/blob/5.x/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/opencv-python-headless/5.1.0.95/",
+      "files": [
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl",
+          "sha256": "2fd11ce2e88feb28869ad5762a31546ce0062e7c55c130c425ccd3918a19e4fa",
+          "size": 47789463,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/26/d1/a52c8d8e1cecf86725930170dfba1c7c1f59674ac8f131e96583aa41433d/opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "flatbuffers",
+      "version": "26.12.11",
+      "requirement": "flatbuffers==26.12.11",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/google/flatbuffers/blob/master/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/flatbuffers/26.12.11/",
+      "files": [
+        {
+          "filename": "flatbuffers-26.12.11-py3-none-any.whl",
+          "sha256": "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3",
+          "size": 30962,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "mpmath",
+      "version": "1.3.0",
+      "requirement": "mpmath==1.3.0",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/mpmath/mpmath/blob/master/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/mpmath/1.3.0/",
+      "files": [
+        {
+          "filename": "mpmath-1.3.0-py3-none-any.whl",
+          "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+          "size": 536198,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "requirement": "numpy==2.4.6",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://numpy.org/doc/stable/license.html",
+      "proprietary": false,
+      "source": "https://pypi.org/project/numpy/2.4.6/",
+      "files": [
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-win_amd64.whl",
+          "sha256": "1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147",
+          "size": 12608406,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-win_amd64.whl",
+          "sha256": "d8e8286dd7cea7895157318d1b91cdacac64c479f3cbc8dce548331728484751",
+          "size": 12321687,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ab/ca/feab00bd44aa5fe1ad2c18f08b4d3bb92e26484b0b1d1443897809ed528c/numpy-2.4.6-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-win_amd64.whl",
+          "sha256": "c4fc99836233ea196540b17ab0983aff60ed07941751930f5f4d05bc3b3b7359",
+          "size": 12318598,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/b5/cd/9cc4dc876fb065d5c220aae4d5e14826b2715331bb7618ce1fb07a679d99/numpy-2.4.6-cp313-cp313-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "requirement": "packaging==26.4",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "licenseUrl": "https://github.com/pypa/packaging/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/packaging/26.4/",
+      "files": [
+        {
+          "filename": "packaging-26.4-py3-none-any.whl",
+          "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+          "size": 140049,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "protobuf",
+      "version": "7.37.1",
+      "requirement": "protobuf==7.37.1",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/protobuf/7.37.1/",
+      "files": [
+        {
+          "filename": "protobuf-7.37.1-py3-none-any.whl",
+          "sha256": "4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d",
+          "size": 181457,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "sympy",
+      "version": "1.14.0",
+      "requirement": "sympy==1.14.0",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/sympy/sympy/blob/master/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/sympy/1.14.0/",
+      "files": [
+        {
+          "filename": "sympy-1.14.0-py3-none-any.whl",
+          "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+          "size": 6299353,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+        }
+      ]
+    }
+  ]
+}

@@ -107,7 +107,11 @@ function fakeRunner(options: FakeOptions = {}): {
         if (options.verifyOk === false)
           return { code: 1, stdout: '', stderr: 'contour check failed' }
         const modules = options.modules ?? { cv2: '5.0.0', numpy: '2.4.6', onnxruntime: null }
-        return { code: 0, stdout: JSON.stringify(modules), stderr: '' }
+        return {
+          code: 0,
+          stdout: JSON.stringify({ ...modules, python: versions.join('.') }),
+          stderr: '',
+        }
       }
       if (script === PYTHON_PROBE_SCRIPT) {
         return {
@@ -174,6 +178,17 @@ describe('requirements lock', () => {
     expect(selection.requirements).toContain(
       '1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147',
     )
+    for (const target of [
+      { platform: 'win32' as const, arch: 'x64', pythonMinor: 11 },
+      { platform: 'linux' as const, arch: 'x64', pythonMinor: 13 },
+    ]) {
+      const rendered = buildRequirementsText(lock, target).requirements
+      for (const line of rendered.trimEnd().split('\n')) {
+        expect(line).toMatch(
+          /^(opencv-python-headless==5\.0\.0\.93|numpy==2\.4\.6)( --hash=sha256:[0-9a-f]{64})+$/,
+        )
+      }
+    }
   })
 
   it('rejects unsupported platforms instead of silently installing', () => {
@@ -293,9 +308,16 @@ describe('managed install', () => {
     expect(status.hashVerified).toBe(true)
     expect(status.cv2).toBe('5.0.0')
     expect(status.numpy).toBe('2.4.6')
+    expect(status.pythonVersion).toBe('3.12.4')
+    expect(status.pythonOrigin).toBe('detected')
     expect(status.licenses).toHaveLength(3)
     expect(fs.existsSync(noticesPath(home))).toBe(true)
-    expect(fs.readFileSync(noticesPath(home), 'utf8')).toContain('Apache-2.0')
+    const notice = fs.readFileSync(noticesPath(home), 'utf8')
+    expect(notice).toContain('Apache-2.0')
+    expect(notice).toContain(
+      '| Python | 3.12.4 (detected interpreter in host environment) | PSF-2.0 | supplied by host environment; not installed or downloaded by plugin |',
+    )
+    expect(notice).not.toContain('python-build-standalone')
     const persisted = JSON.parse(fs.readFileSync(visionStatePath(home), 'utf8'))
     expect(persisted.status).toBe('ready')
     const pip = runner.calls.find((call) => call.args[0] === '-m' && call.args[1] === 'pip')
@@ -382,6 +404,16 @@ describe('managed install', () => {
       false,
     )
     expect(runner.calls.some((call) => call.args[0] === '-m' && call.args[1] === 'pip')).toBe(false)
+    expect(status.pythonVersion).toBe('3.12.4')
+    expect(status.pythonOrigin).toBe('detected')
+    fs.writeFileSync(noticesPath(home), 'stale notice\n')
+    const resumed = await managedInstaller(home, fakeRunner()).ensureInstalled()
+    expect(resumed.attempts).toBe(0)
+    expect(resumed.pythonVersion).toBe('3.12.4')
+    expect(resumed.pythonOrigin).toBe('detected')
+    expect(fs.readFileSync(noticesPath(home), 'utf8')).toContain(
+      '| Python | 3.12.4 (detected interpreter in host environment) | PSF-2.0 |',
+    )
   })
 
   it('gives venv and pip their own long budgets instead of the 15 s probe default', async () => {
@@ -497,7 +529,12 @@ describe('managed python download fallback', () => {
             if (script.includes('findContours')) {
               return {
                 code: 0,
-                stdout: JSON.stringify({ cv2: '5.0.0', numpy: '2.4.6', onnxruntime: null }),
+                stdout: JSON.stringify({
+                  cv2: '5.0.0',
+                  numpy: '2.4.6',
+                  onnxruntime: null,
+                  python: '3.13.18',
+                }),
                 stderr: '',
               }
             }
@@ -536,6 +573,13 @@ describe('managed python download fallback', () => {
       }).ensureInstalled()
       expect(status.status).toBe('ready')
       expect(status.source).toBe('managed')
+      expect(status.pythonVersion).toBe('3.13.18')
+      expect(status.pythonOrigin).toBe('python-build-standalone')
+      const downloadedNotice = fs.readFileSync(noticesPath(home), 'utf8')
+      expect(downloadedNotice).toContain(
+        '| Python | 3.13.18 (python-build-standalone) | PSF-2.0 | https://github.com/astral-sh/python-build-standalone |',
+      )
+      expect(downloadedNotice).not.toContain('detected interpreter in host environment')
       expect(calls.some((call) => call.command === 'tar')).toBe(true)
       expect(calls.some((call) => call.args[0] === '-m' && call.args[1] === 'venv')).toBe(true)
     } finally {

@@ -78,7 +78,12 @@ export interface Config {
     python?: string
     venv?: string
     model?: string
-    dnn?: { backend?: 'opencv' | 'onnxruntime'; device?: 'cpu' | 'auto' | 'gpu' }
+    dnn?: {
+      backend?: 'opencv' | 'onnxruntime'
+      device?: 'cpu' | 'auto' | 'gpu'
+      runtime?: '' | 'cpu' | 'cuda' | 'directml'
+      executionProfile?: unknown
+    }
   }
 }
 
@@ -160,6 +165,56 @@ function applyPluginSettings(input: unknown): void {
       (repaired.repairs.length > 0 ? '；' + repaired.repairs.join('；') : ''),
   )
   warnIssues(applyPluginSettingsEnv(input, repaired.settings))
+}
+
+interface RuntimeRpcModule {
+  registerRuntimeRpc: (
+    ctx: unknown,
+    binding: unknown,
+    deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
+  ) => { dispose(): void }
+}
+
+/**
+ * Host project (src) and runtime project (runtime) are separate TS build
+ * graphs; load the compiled runtime RPC module from the built lib at runtime.
+ * In Vitest/src runs lib/runtime is produced by ensure-build before tests.
+ */
+function registerRuntimeRpcHost(
+  ctx: HostContext,
+  binding: unknown,
+  deps: { sharedRoot: string; profileHome: string; env: NodeJS.ProcessEnv },
+): () => void {
+  let disposed = false
+  let registration: { dispose(): void } | null = null
+  const candidates = [
+    new URL('./runtime/vision/runtime-rpc.js', import.meta.url),
+    new URL('../lib/runtime/vision/runtime-rpc.js', import.meta.url),
+    new URL('../runtime/vision/runtime-rpc.js', import.meta.url),
+  ]
+  void (async () => {
+    for (const url of candidates) {
+      try {
+        const mod = (await import(url.href)) as RuntimeRpcModule
+        if (!mod || typeof mod.registerRuntimeRpc !== 'function') continue
+        const loaded = mod.registerRuntimeRpc(ctx, binding, deps)
+        if (disposed) loaded.dispose()
+        else registration = loaded
+        return
+      } catch {
+        /* try next resolved path */
+      }
+    }
+    ctx.logger?.warn?.('[dsh-blender] runtime RPC module unavailable in this build')
+  })()
+  return () => {
+    disposed = true
+    try {
+      registration?.dispose()
+    } catch {
+      /* cleanup must not block shutdown */
+    }
+  }
 }
 
 export function apply(ctx: HostContext, config: Config): void {
@@ -246,6 +301,11 @@ export function apply(ctx: HostContext, config: Config): void {
   const binding = gatewayBindingFor(port)
   installNativeDelegation(ctx)
   registerVirtualGuiPermissionRpc(ctx, binding)
+  const disposeRuntimeRpc = registerRuntimeRpcHost(ctx, binding, {
+    sharedRoot: hostProfile.sharedRoot,
+    profileHome: hostProfile.home,
+    env: process.env,
+  })
 
   // 注册顺序：TUI → 看护/后端 effects → 六个模型工具。
   // Cordis 逆序释放 effects，先注册 TUI/生命周期、后注册工具，卸载时才会先释放工具再杀后端。
@@ -272,7 +332,7 @@ export function apply(ctx: HostContext, config: Config): void {
   } catch {
     /* discovery registry requires process identity; never block activation on it */
   }
-  registerLifecycle(ctx, binding, autoStart, endpointRegistration)
+  registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
   registerToolSurface(ctx, binding)
 }
 

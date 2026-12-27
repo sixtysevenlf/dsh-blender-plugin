@@ -201,3 +201,80 @@ export function DnnDownloadModal(props: DnnDownloadModalProps): Element {
     ),
   )
 }
+
+function redactRuntimeDetailText(input: unknown): string {
+  let text = String(input ?? '')
+  text = text.replace(/(https?:\/\/)[^\s/@:]+:[^\s/@]*@/gi, '$1[redacted]@')
+  text = text.replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+  text = text.replace(
+    /(\b[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?|AUTH)[A-Z0-9_]*\s*=\s*)([^\s]+)/gi,
+    '$1[redacted]',
+  )
+  return text
+}
+
+export interface DnnRuntimeJobDetailsProps {
+  control: unknown
+}
+
+/** Redacted install/verify progress summary; never renders raw pip logs or tokens. */
+export function DnnRuntimeJobDetails(props: DnnRuntimeJobDetailsProps): Element | null {
+  const control = asRecord(props.control)
+  const phase = String(control.phase || 'idle')
+  if (phase === 'idle') return null
+  const job = asRecord(control.job)
+  const error = asRecord(control.error)
+  const progress = asArray(job.progress)
+  const rows: Element[] = []
+  if (job.stage || job.status) {
+    rows.push(
+      react.createElement(
+        'div',
+        { key: 'job-row', style: { fontSize: 11 } },
+        '托管任务：target=' +
+          String(control.target || job.target || '') +
+          ' · phase=' +
+          phase +
+          ' · status=' +
+          String(job.status || '') +
+          ' · stage=' +
+          String(job.stage || '') +
+          (job.jobId ? ' · jobId=' + String(job.jobId) : ''),
+      ),
+    )
+  }
+  if (Object.keys(error).length > 0) {
+    rows.push(
+      react.createElement(
+        'div',
+        { key: 'job-error', style: { fontSize: 11, color: '#d33' } },
+        '错误：' +
+          String(error.code || 'runtime_error') +
+          (error.stage ? ' · stage=' + String(error.stage) : '') +
+          (error.message ? ' · ' + redactRuntimeDetailText(error.message) : ''),
+      ),
+    )
+  }
+  for (let index = 0; index < progress.length; index++) {
+    const item = asRecord(progress[index])
+    rows.push(
+      react.createElement(
+        'div',
+        { key: 'job-progress-' + String(index), style: { fontSize: 11 } },
+        String(item.stage || '') + ': ' + redactRuntimeDetailText(item.message || ''),
+      ),
+    )
+  }
+  rows.push(
+    react.createElement(
+      'div',
+      { key: 'job-note', style: { fontSize: 10, color: 'var(--dsh-text-secondary, #888)' } },
+      '仅显示脱敏摘要；不包含完整 pip 日志、凭据或原始 options 值。',
+    ),
+  )
+  return react.createElement(
+    'div',
+    { 'data-dnn-runtime-job-details': 'true', style: { marginTop: 6 } },
+    ...rows,
+  )
+}
