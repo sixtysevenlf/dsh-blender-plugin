@@ -163,6 +163,43 @@ def _current_live_asset(bpy: Any, normalized: dict[str, Any]) -> Any | None:
     return None
 
 
+def _path_invalid(hint: str, file_path: str) -> dict[str, Any]:
+    return _failure("asset_path_invalid", hint, path=file_path)
+
+
+def _check_explicit_authority(bpy: Any, source: str, file_path: str) -> dict[str, Any] | None:
+    if source == "dsh":
+        root = scan._dsh_root()
+        if not root:
+            return _path_invalid(
+                "DSH asset root is unavailable; reconnect DSH or set assets.root before asset_import",
+                file_path,
+            )
+        if not ref.is_within_root(root, file_path):
+            return _path_invalid("asset path escapes the DSH asset root", file_path)
+    elif source == "user":
+        libraries = scan._registered_user_libraries(bpy)
+        if not libraries:
+            return _path_invalid(
+                "no registered Blender user asset libraries; register a library before asset_import",
+                file_path,
+            )
+        if not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
+            return _path_invalid(
+                "asset path is outside registered Blender user asset libraries", file_path
+            )
+    elif source == "essentials":
+        root = scan._essentials_root(bpy)
+        if not root:
+            return _path_invalid(
+                "Essentials root is unavailable; cannot resolve an explicit Essentials file path",
+                file_path,
+            )
+        if not ref.is_within_root(root, file_path):
+            return _path_invalid("asset path is outside the Essentials root", file_path)
+    return None
+
+
 def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
     source = normalized["source"]
     library = normalized["library"]
@@ -199,52 +236,12 @@ def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None
     if library is None:
         return None, _failure("asset_not_found", "AssetRef library is missing")
     file_path = os.path.abspath(str(library))
-    if source == "dsh":
-        root = scan._dsh_root()
-        if not root:
-            return None, _failure(
-                "asset_path_invalid",
-                "DSH asset root is unavailable; reconnect DSH or set assets.root before asset_import",
-                path=file_path,
-            )
-        if not ref.is_within_root(root, file_path):
-            return None, _failure(
-                "asset_path_invalid",
-                "asset path escapes the DSH asset root",
-                path=file_path,
-            )
-    elif source == "user":
-        libraries = scan._registered_user_libraries(bpy)
-        if not libraries:
-            return None, _failure(
-                "asset_path_invalid",
-                "no registered Blender user asset libraries; register a library before asset_import",
-                path=file_path,
-            )
-        if not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
-            return None, _failure(
-                "asset_path_invalid",
-                "asset path is outside registered Blender user asset libraries",
-                path=file_path,
-            )
-    elif source == "essentials":
-        root = scan._essentials_root(bpy)
-        if not root:
-            return None, _failure(
-                "asset_path_invalid",
-                "Essentials root is unavailable; cannot resolve an explicit Essentials file path",
-                path=file_path,
-            )
-        if not ref.is_within_root(root, file_path):
-            return None, _failure(
-                "asset_path_invalid",
-                "asset path is outside the Essentials root",
-                path=file_path,
-            )
+    error = _check_explicit_authority(bpy, source, file_path)
+    if error is not None:
+        return None, error
     if not os.path.isfile(file_path):
         return None, _failure("asset_not_found", "asset file does not exist: %s" % file_path)
     return file_path, None
-
 
 def _version_failure(bpy: Any, file_path: str, source_version: str) -> dict[str, Any]:
     current_version = scan._current_version_label(bpy)
