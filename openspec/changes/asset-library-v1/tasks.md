@@ -52,7 +52,7 @@
   - Out: 不 bump addon 版本（4.8）；不实现 buildSettings/addon 消费（3.4）；不手改生成物。
   - Verify: 按 D10 给顶层 `assets` 添加 required root 非空字符串、对象 additionalProperties:false；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.9 的 pytest 与 vitest 全部通过，旧 payload 合法。
 
-- [ ] 2.1 【Red】为 `workflow.asset` 的 ref/naming 纯逻辑写失败单测与空壳
+- [x] 2.1 【Red】为 `workflow.asset` 的 ref/naming 纯逻辑写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_ref.py`, `tests/unit/python/test_asset_naming.py`, `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `blender/python/dsh_blender_runtime/workflow/asset/naming.py`（空壳仅签名/NotImplementedError）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
   - Out: 不在 Red 写真实业务逻辑；测试不依赖真实 bpy 或真实资产库文件；仅允许 bump `__version__` 并回写 `config/py-versions.json` 冻结。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q`，因空壳/断言按预期失败。测试覆盖 39 种 `ID_TYPE_COLLECTIONS`、source 白名单、realpath 包含、`..`/symlink 逃逸拒绝、文件名跨平台清理的明确表（保留名取首个点前基础名，`CON`/`nul.txt`/`com1` 在整个 stem 前加 `_`，`< > : " / \ | ? *` 与控制字符替换 `_`、首尾空白/结尾点去除、空 stem→`asset`）、`-2..-100` 后缀规划（含耗尽）、`.blend` 头 4.2/5.2 与非法头。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
