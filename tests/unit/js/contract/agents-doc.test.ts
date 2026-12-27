@@ -212,7 +212,7 @@ describe('architecture guide', () => {
       'assets.root',
       'assetLibraryDir',
       'DSH_ASSET_ROOT',
-      '39',
+      '36',
     ]) {
       expect(readText(ARCH), 'architecture asset docs: ' + needle).toContain(needle)
     }

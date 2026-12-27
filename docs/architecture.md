@@ -353,7 +353,7 @@ a uniform `AssetRef` with fields `{source, library, id_type, name}` and four loc
 `DSH_ASSET_ROOT`), `user` (registered writable Blender asset library), `essentials` (built-in
 Blender Essentials, local and importable) and `current_file` (live GUI file). `library` is an
 absolute `.blend` path when available or `null` for current-file/built-in Essentials cases; `id_type`
-is one of the 39 declared Blender ID types. The managed root is derived from the profile private
+is one of the 36 assetable Blender ID types verified on Blender 4.2.23 (KEY, LIBRARY and WINDOWMANAGER are non-linkable and rejected by asset_mark in 4.2.23; see task 6.1a). The managed root is derived from the profile private
 home; there is no host `assetLibraryDir` config key. Refs/selection inputs reject `sourceVersion`,
 `thumbnail` and pixels; `asset_not_local` is returned only by the add-on send boundary for
 online/not-downloaded items and never for Essentials or `asset_import`.
@@ -393,7 +393,7 @@ sending at 0 or 21+ with a max-20 hint (never truncates), catches draw errors vi
 and is read-only (no scene/selection/thumbnail/version work). `dshbb.send_asset_to_dsh` polls 1–20
 and reuses the existing `/host/selection` POST via `build_asset_payload`/`send_asset_to_dsh` with
 `selection.kind=asset`, active-first deduped refs and optional metadata tags only. The host
-`selectionstore` validates `kind=asset` wholesale: 1–20 refs, four sources, 39 host id types, name
+`selectionstore` validates `kind=asset` wholesale: 1–20 refs, four sources, 36 host id types, name
 non-empty and at most 200 chars, `library` null or at most 500 chars with absolute-path form for
 `dsh`/`user`, optional tags max 20 with each item at most 100 chars and deduped; any violation returns
 structured `invalid_asset_selection` (HTTP 400) and does not advance `seq`. Server-derived

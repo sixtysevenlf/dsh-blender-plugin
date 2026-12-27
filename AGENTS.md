@@ -76,7 +76,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
   product's own OS-temp/home behavior in tests. `local-workspace/` is disposable agent scratch; fix
   generators rather than hiding junk in `.gitignore`.
 - **No new rule files.** A lesson learned goes into this file or the architecture guide.
-- **Asset library (`asset_*`)**: six ops (`asset_save/list/get/import/selftest/help`) share `AssetRef` over `dsh/user/essentials/current_file` (39 ID types); managed root is `<profile home>/assets` via `settings.assets.root`/`DSH_ASSET_ROOT` (no host `assetLibraryDir`); saves only create new atomic files with filename sanitization, Essentials are locally importable, `asset_get` attaches max 1 temp PNG and cleans it, `asset_not_local` is addon-send-only, current_file session-read applies even with `dry_run`; see [docs/配置参考.md](docs/配置参考.md) §14.
+- **Asset library (`asset_*`)**: six ops (`asset_save/list/get/import/selftest/help`) share `AssetRef` over `dsh/user/essentials/current_file` (36 assetable ID types verified on Blender 4.2.23; KEY/LIBRARY/WINDOWMANAGER excluded); managed root is `<profile home>/assets` via `settings.assets.root`/`DSH_ASSET_ROOT` (no host `assetLibraryDir`); saves only create new atomic files with filename sanitization, Essentials are locally importable, `asset_get` attaches max 1 temp PNG and cleans it, `asset_not_local` is addon-send-only, current_file session-read applies even with `dry_run`; see [docs/配置参考.md](docs/配置参考.md) §14.
 
 ## 4. Task routing
 

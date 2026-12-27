@@ -21,9 +21,7 @@ ID_TYPE_COLLECTIONS: dict[str, str] = {
     "GREASEPENCIL": "grease_pencils",
     "GREASEPENCIL_V3": "grease_pencils",
     "IMAGE": "images",
-    "KEY": "shape_keys",
     "LATTICE": "lattices",
-    "LIBRARY": "libraries",
     "LIGHT": "lights",
     "LIGHT_PROBE": "lightprobes",
     "LINESTYLE": "linestyles",
@@ -45,7 +43,6 @@ ID_TYPE_COLLECTIONS: dict[str, str] = {
     "TEXT": "texts",
     "TEXTURE": "textures",
     "VOLUME": "volumes",
-    "WINDOWMANAGER": "window_managers",
     "WORKSPACE": "workspaces",
     "WORLD": "worlds",
 }

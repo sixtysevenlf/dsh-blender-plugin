@@ -1,4 +1,4 @@
-// Asset ID type -> bpy.data collection mirror of workflow/asset/ref.py (39 entries).
+// Asset ID type -> bpy.data collection mirror of workflow/asset/ref.py (36 entries).
 // Keep in sync with ID_TYPE_COLLECTIONS; contract test asserts both sides match.
 export const ASSET_ID_TYPE_COLLECTIONS = {
   ACTION: 'actions',
@@ -13,9 +13,7 @@ export const ASSET_ID_TYPE_COLLECTIONS = {
   GREASEPENCIL: 'grease_pencils',
   GREASEPENCIL_V3: 'grease_pencils',
   IMAGE: 'images',
-  KEY: 'shape_keys',
   LATTICE: 'lattices',
-  LIBRARY: 'libraries',
   LIGHT: 'lights',
   LIGHT_PROBE: 'lightprobes',
   LINESTYLE: 'linestyles',
@@ -37,7 +35,6 @@ export const ASSET_ID_TYPE_COLLECTIONS = {
   TEXT: 'texts',
   TEXTURE: 'textures',
   VOLUME: 'volumes',
-  WINDOWMANAGER: 'window_managers',
   WORKSPACE: 'workspaces',
   WORLD: 'worlds',
 } as const
