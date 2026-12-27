@@ -1435,4 +1435,146 @@ describe('blender_op task invocation bridge', () => {
     expect(Array.isArray(failureBlocks)).toBe(true)
     expect(failureBlocks as unknown[]).toHaveLength(1)
   })
+
+  it('redacts spaced Windows, POSIX and UNC paths without swallowing secrets or approval text', async () => {
+    const home = tempHome()
+    const fixture = createHostFixture('web')
+    fixture.installDelegation()
+    const root = fixture.registerRoot('root-1')
+    const { tool } = setupTool(fixture, home, envFor('web', ENABLE))
+    const winUser = 'C:\\Users\\Jane Doe\\car\\private.blend'
+    const winProgram = 'C:\\Program Files\\Blender Foundation\\Blender 4.2\\scripts'
+    const posix = '/home/jane doe/car/scene.blend'
+    const unc = '\\\\fileserver\\Team Share\\Jane Doe\\car\\private.blend'
+    const goal = 'Approved ' + winUser + ' for delivery; ' + winProgram + ' done'
+    const note = '进度 ' + posix + ' ' + SECRET + ' 待复核 ' + unc + ' 继续'
+    const { taskId } = await createRootTask(tool, root, { goal, acceptance: '水密闭合' })
+    const progress = await callTask(
+      tool,
+      'modeling_task_progress',
+      { task_id: taskId, acceptance_version: 1, state: 'in_progress', note },
+      root,
+    )
+    expectOk(progress, 'modeling_task_progress')
+    const read = await callTask(tool, 'modeling_task_read', { task_id: taskId }, root)
+    expectOk(read, 'modeling_task_read')
+    if (!tool.output) throw new Error('output schema missing')
+    const blocks = tool.output.render(
+      { op: 'modeling_task_read', modeling: { task_id: taskId } },
+      read,
+    )
+    const list = blocks as Array<{ type: string; text: string }>
+    expect(list).toHaveLength(2)
+    const summary = asRecord(asRecord(JSON.parse(list[1].text)).task)
+    expect(asRecord(summary.progress).note).toBe('进度 [path] [secret] 待复核 [path] 继续')
+    expect(asRecord(asRecord(summary.acceptance).requirements).goal).toBe(
+      'Approved [path] for delivery; [path] done',
+    )
+    const renderedText = JSON.stringify(blocks)
+    for (const forbidden of [
+      winUser,
+      winProgram,
+      posix,
+      unc,
+      'Jane Doe',
+      'Doe\\car',
+      'private.blend',
+      'Program Files',
+      'Blender Foundation',
+      'Blender 4.2',
+      'jane doe',
+      'doe/car',
+      'scene.blend',
+      'Team Share',
+      'share\\Jane',
+      'fileserver',
+    ]) {
+      expect(renderedText, forbidden).not.toContain(forbidden)
+    }
+    for (const kept of ['Approved', 'for delivery', 'done', '待复核', '继续', '[secret]']) {
+      expect(renderedText, kept).toContain(kept)
+    }
+  })
+
+  it('keeps fresh-root rejections and missing reads off disk while preserving existing-ledger audits', async () => {
+    const home = tempHome()
+    const fixture = createHostFixture('web')
+    fixture.installDelegation()
+    const root = fixture.registerRoot('root-1')
+    const sub = fixture.registerChild('sub-1', 'root-1')
+    fixture.startSub('sub-1', 'root-1', 'run-1')
+    const { tool } = setupTool(fixture, home, envFor('web', ENABLE))
+    const ledgerDir = path.join(home, 'modeling', 'tasks')
+
+    const subCreate = await callTask(
+      tool,
+      'modeling_task_create',
+      { requirements: requirements() },
+      sub,
+    )
+    expectFailure(subCreate, 'modeling_task_create', 'scope_forbidden', true)
+    const subRead = await callTask(tool, 'modeling_task_read', { task_id: 'missing-node' }, sub)
+    expectFailure(subRead, 'modeling_task_read', 'modeling_task_missing')
+    const subProgress = await callTask(
+      tool,
+      'modeling_task_progress',
+      { task_id: 'missing-node', acceptance_version: 1, state: 'in_progress', note: '越权' },
+      sub,
+    )
+    expectFailure(subProgress, 'modeling_task_progress', 'modeling_task_missing')
+    const subAssign = await callTask(
+      tool,
+      'modeling_task_assign',
+      { task_id: 'missing-node', acceptance_version: 1, assignee: 'sub-1' },
+      sub,
+    )
+    expectFailure(subAssign, 'modeling_task_assign', 'scope_forbidden', true)
+    const subComplete = await callTask(
+      tool,
+      'modeling_task_complete',
+      { task_id: 'missing-node', acceptance_version: 1, evidence_ids: ['ev-x'] },
+      sub,
+    )
+    expectFailure(subComplete, 'modeling_task_complete', 'scope_forbidden', true)
+    const mainRead = await callTask(tool, 'modeling_task_read', { task_id: 'missing-node' }, root)
+    expectFailure(mainRead, 'modeling_task_read', 'modeling_task_missing')
+    const mainProgress = await callTask(
+      tool,
+      'modeling_task_progress',
+      { task_id: 'missing-node', acceptance_version: 1, state: 'in_progress', note: 'missing' },
+      root,
+    )
+    expectFailure(mainProgress, 'modeling_task_progress', 'modeling_task_missing')
+    const invalidCreate = await callTask(
+      tool,
+      'modeling_task_create',
+      { requirements: requirements({ goal: '   ' }) },
+      root,
+    )
+    expectFailure(invalidCreate, 'modeling_task_create', 'invalid_params')
+    const orphanCreate = await callTask(
+      tool,
+      'modeling_task_create',
+      { requirements: requirements(), parent_id: 'missing-parent' },
+      root,
+    )
+    expectFailure(orphanCreate, 'modeling_task_create', 'modeling_task_missing')
+    expect(existsSync(ledgerDir)).toBe(false)
+    expect(ledgerFiles(home)).toEqual([])
+
+    const created = await createRootTask(tool, root)
+    expect(existsSync(ledgerDir)).toBe(true)
+    expect(ledgerFiles(home)).toHaveLength(1)
+    const eventsBefore = eventsOf(home, created.taskId)
+    const denied = await callTask(tool, 'modeling_task_read', { task_id: created.taskId }, sub)
+    expectFailure(denied, 'modeling_task_read', 'scope_forbidden')
+    const eventsAfter = eventsOf(home, created.taskId)
+    expect(eventsAfter).toHaveLength(eventsBefore.length + 1)
+    expect(eventsAfter[eventsAfter.length - 1]).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: created.taskId,
+      attempted: 'read',
+      actor: { id: 'sub-1', role: 'sub' },
+    })
+  })
 })
