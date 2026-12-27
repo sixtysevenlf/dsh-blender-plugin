@@ -72,7 +72,7 @@
   - Out: 不实现 list/get/import/selftest；除给被保存 ID 标记资产元数据外不修改用户场景数据；不修改 host/UI。
   - Verify: 实现 D3/D6：`save_core(args,target)` 只写注入的 `SaveTarget`；`save.py` 提供 `register_target_provider/get_registered_provider`，`API.save` 无 provider 时返回 `asset_library_unavailable` 且不写文件；provider 注册幂等且每次保存重新读取；成功 hard-link 后立即 unlink temp，正常返回无残留；仅底层 unlink 失败时目标保持成功、顶层 `warnings` 含 `{code:"temp_cleanup_failed",message:<诊断>}`且不回滚（不写 `details.warnings`）；`os.replace` 回退不覆盖他人；零字节预留按 `readable:false/asset_invalid_file` 处理且后续后缀不覆盖；保存回执 thumbnail 对象形状正确。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。task 2.3 的 pytest 全部通过。
 
-- [ ] 2.5 【Red】为文件库扫描与 asset_list 写失败单测与空壳
+- [x] 2.5 【Red】为文件库扫描与 asset_list 写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_scan.py`, `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
   - Out: 不测 current_file 之外实时 GUI 行为，不在 Red 写实现；不改 API 其他 op。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_scan.py -q` 按预期失败。测试覆盖 dsh/user/essentials/all 来源与 `all` 不含 current_file；essentials 从 `system_resource("DATAFILES", path="assets")` 捆绑根发现并返回真实绝对路径；user 只接受已注册库名或根内绝对路径；跳过 `.tmp-*`、非 `.blend`、symlink、当前打开文件；损坏/零字节行 `readable:false` 与原因不拖垮整次；tags 为 AND、query/library/id_type 筛选；排序按 source/library/id_type/name 后分页；limit 默认50、1..200 越界/非整数与 offset 负值/非整数返回 `invalid_params`；refresh 仅接受布尔；列表 `thumbnail` 为字符串三态；查询不创建不存在的 DSH 库；`get` 的缩略图对象与临时 PNG 形状另见 2.7。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
