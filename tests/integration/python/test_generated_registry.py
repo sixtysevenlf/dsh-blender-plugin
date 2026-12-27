@@ -170,3 +170,38 @@ def test_every_registered_module_declares_a_frozen_version():
         assert recorded["sha256"] == _entry_digest(entry), (
             "%s: bump __version__ and regenerate the freeze" % name
         )
+
+def test_asset_literal_api_declaration_uses_quoted_import_key():
+    init_path = os.path.join(PY, "workflow", "asset", "__init__.py")
+    with open(init_path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read(), filename=init_path)
+    found = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "API" for target in node.targets
+        ):
+            found = node
+            break
+    assert found is not None, "missing literal API = api({...}) in %s" % init_path
+    value = found.value
+    assert isinstance(value, ast.Call), "API must be api({...})"
+    assert isinstance(value.func, ast.Name) and value.func.id == "api", "API must call api()"
+    assert value.args and isinstance(value.args[0], ast.Dict), "API must be a literal dict"
+    keys = {}
+    for key_node, value_node in zip(value.args[0].keys, value.args[0].values):
+        assert isinstance(key_node, ast.Constant) and isinstance(key_node.value, str)
+        if isinstance(value_node, ast.Name):
+            keys[key_node.value] = value_node.id
+        elif isinstance(value_node, ast.Constant):
+            keys[key_node.value] = value_node.value
+        else:
+            keys[key_node.value] = ast.unparse(value_node)
+    assert keys.get("dispatch") == "dispatch", keys
+    assert keys.get("save") == "save", keys
+    assert keys.get("list") == "list", keys
+    assert keys.get("get") == "get", keys
+    assert keys.get("selftest") == "selftest", keys
+    assert keys.get("import") == "import_asset", keys
+    assert "import_asset" not in keys, "literal API must use quoted \"import\": import_asset"
+    assert "version" in keys, keys
+    assert set(keys) == {"version", "dispatch", "save", "list", "get", "import", "selftest"}
