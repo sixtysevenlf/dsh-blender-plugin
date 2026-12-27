@@ -11,7 +11,7 @@ DSH × Blender connects DeepSeek Harness to Blender so an agent can build, inspe
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## Contents

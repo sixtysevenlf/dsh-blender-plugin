@@ -11,7 +11,7 @@ Git history and the local refactor workspace keep older rationale outside the pu
 25 commands · 26 wire · protocol 13
 <!-- dsh:counts:addon:end -->
 <!-- dsh:counts:version:start -->
-plugin 3.1.0-alpha.2 · addon 2.1.1
+plugin 3.1.0-alpha.2 · addon 2.2.0
 <!-- dsh:counts:version:end -->
 
 ## 1. System shape
@@ -432,7 +432,7 @@ commands, state, protocol, selection, recorders, assets, integrations, and UI la
 is gone; `protocol/commands.py` is the declaration and `generated/commands.py` is the projection. The release artifact is a deterministic zip built from that
 package.
 
-The addon version is 2.1.1 and protocol is 13; it installs only as a Blender extension. A
+The addon version is 2.2.0 and protocol is 13; it installs only as a Blender extension. A
 register/unregister round trip is part of the tests.
 `blender/addon/dsh_blender_bridge/protocol/commands.py` is the only command declaration; the
 generated projections are `generated/commands.py` and `runtime/catalog/commands.generated.ts`.
@@ -460,7 +460,7 @@ manual-port, and confirm/reject controls in the N-panel. Preferences are written
 thread and published as an immutable snapshot; the connection thread only reads that snapshot and
 reports bound-port changes through a callback. `auto_follow` is off by default, explicit env/manual
 port locks suppress prompts, and unbound hosts never prompt. This discovery/reconnect layer does not
-change the handshake or protocol version (still 2.1.1 / protocol 13).
+change the handshake or protocol version (still 2.2.0 / protocol 13).
 
 ## 6. Build, package, and release
 

@@ -185,7 +185,7 @@ export class AddonHandshakeHost<C extends HandshakeConnection> {
         conn,
         'invalid_field',
         'settings_ack 格式错误：' + parsed.message,
-        '升级 addon 到 2.1.1 后重连。',
+        '升级 addon 到 2.2.0 后重连。',
       )
       return
     }

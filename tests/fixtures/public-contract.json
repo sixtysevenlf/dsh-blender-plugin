@@ -59,7 +59,7 @@
   "commands": 25,
   "wireCommands": 26,
   "protocol": 13,
-  "addon": "2.1.1",
+  "addon": "2.2.0",
   "legacyAddon": "2.1.0",
   "legacyAddonSha256": "bb8536952409c07a145caa95d2388602c91becab488dbfbfbc05128c2be46017"
 }
