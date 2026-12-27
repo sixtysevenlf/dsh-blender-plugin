@@ -398,7 +398,7 @@ non-empty and at most 200 chars, `library` null or at most 500 chars with absolu
 `dsh`/`user`, optional tags max 20 with each item at most 100 chars and deduped; any violation returns
 structured `invalid_asset_selection` (HTTP 400) and does not advance `seq`. Server-derived
 `count`/`names` come from cleaned refs; legacy objects/collection behavior is unchanged. Web and TUI
-share asset draft text/reference chips.
+share the `selectionMessageText` asset plain-text draft; TUI additionally uses `selectionChipTitle`, while DSH desktop/Web `InputActions.insertText` inserts plain text without creating a native reference chip.
 
 ### Animation analysis (animation family)
 
