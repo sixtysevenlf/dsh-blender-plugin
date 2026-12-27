@@ -102,7 +102,7 @@
   - Out: 不实现 selftest；不访问网络；不覆盖已有对象；不默认复制 current_file；不改 host/UI。
   - Verify: 实现 D7：外部文件 append/link、集合子对象、快照差集回滚、多资产全有或全无、实际名称映射；Essentials 走本地捆绑文件导入（4.2.23 实测第一文件 26 个 Hair 资产 + 1 个无 `asset_data` helper，即 27 个本地 node group；第二文件 1 个本地资产），library=null 时在捆绑根按 `(id_type,name)` 唯一解析，存在则成功且不误报缺失，确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；`asset_import` 不接收在线项、不返回 `asset_not_local`，本地文件缺失返回 `asset_not_found`。task 2.9 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.11 【Red】为 asset_selftest 隔离/清理/结构化结果写失败单测与空壳
+- [x] 2.11 【Red】为 asset_selftest 隔离/清理/结构化结果写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_selftest.py`, `blender/python/dsh_blender_runtime/workflow/asset/selftest.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
   - Out: 不在 Red 写实现；不依赖真实 GUI（可 fake 当前场景/库状态）；不写真实库。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_selftest.py -q` 按预期失败。测试覆盖：自检只在隔离临时目录完成保存→查询→导入，不写真实库、不改当前场景对象/选择/文件；保存时直接传隔离临时 `SaveTarget` 给 `save_core`，不注册/不调用 preferences provider；结束后临时目录与自建文件被清理；成功返回结构化摘要（ok 与各步骤结果）；保存/导入任一步失败返回 `{ok:false,error,stage,hint}` 且不冒充成功、真实状态未变、临时产物清理；临时目录不可写/注入导入错误可构造。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
