@@ -265,8 +265,15 @@ def _file_version_precheck(
     try:
         if os.path.getsize(file_path) == 0:
             return None, None, _failure("asset_invalid_file", "asset file is empty", path=file_path)
-        source_version = naming.blend_source_version(file_path)
-    except (OSError, naming.AssetNamingError):
+        try:
+            source_version = naming.blend_source_version(file_path)
+        except naming.AssetNamingError as exc:
+            if exc.code != "asset_version_unknown":
+                return None, None, _failure(
+                    "asset_invalid_file", "asset file has an invalid blend header", path=file_path
+                )
+            source_version = ""
+    except OSError:
         return None, None, _failure(
             "asset_invalid_file", "asset file has an invalid blend header", path=file_path
         )
