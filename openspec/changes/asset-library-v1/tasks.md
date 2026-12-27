@@ -17,7 +17,7 @@
   - Out: 不改 `contracts/source/python.json`、生成器或包代码；不测具体 save/list 行为（另有任务）。
   - Verify: 新增/调整断言：registry 模块数 44 且包含 `workflow.asset`（package 形态）、地址表出现 `workflow.asset`、literal `API=api({...})` 的键含带引号的 `"import": import_asset` 以及 save/list/get/selftest，`dispatch` 声明 save/list/get/import/selftest 五键；运行 `python -m pytest tests/integration/python/test_generated_registry.py tests/unit/python/test_api_declaration.py tests/integration/python/test_python_layers.py tests/unit/python/test_asset_api_contract.py -q`，实现前因模块/键不存在按预期失败，失败指向缺失声明而非测试自身错误。
 
-- [ ] 1.4 【Green】声明 `workflow.asset` 并扩展 Python registry/版本生成器，建立最小包骨架
+- [x] 1.4 【Green】声明 `workflow.asset` 并扩展 Python registry/版本生成器，建立最小包骨架
   - Scope: `contracts/source/python.json`, `scripts/gen/python-registry.mjs`, `config/py-versions.json`, `contracts/derived/addresses.json`, `contracts/derived/ops.json`, `shared/protocol/addresses.generated.ts`, `blender/python/dsh_blender_runtime/generated/registry.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`（Red 任务允许的包骨架一并归入）。
   - Out: 不在本任务实现 ref/naming/save/list/import/selftest 业务；不先写 catalog/dispatch/op-policy；不新增第八 domain。
   - Verify: `python.json` 加 `modules.asset`（targetDomain workflow、无 legacy 地址）、`target.packages` 加 asset；生成器模块数 43→44，允许新模块省略 legacy 映射但旧模块仍严格校验；模块尾声明模块级 `__version__ = "0.1.0"` 与 `API = api({version, dispatch, save, list, get, "import": import_asset, selftest})`，dispatch 骨架识别五键并返回统一 `not_implemented` 结构化结果；运行 `node scripts/gen.mjs && node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check && node scripts/gen.mjs --check` 退出 0；`grep -F "workflow.asset" contracts/derived/addresses.json` 命中；task 1.3 的 pytest 全部通过。
