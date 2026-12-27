@@ -87,7 +87,7 @@ class DSHBB_OT_SendSelectionToDSH(bpy.types.Operator):
             return False
 
     def execute(self, context):
-        result = record_selection_send(send_selection_to_dsh())
+        result = record_selection_send(send_selection_to_dsh(context))
         if result.get("ok"):
             self.report({'INFO'}, "已发送选中到 DSH（seq %s）" % result.get("seq"))
         else:
@@ -242,7 +242,7 @@ class DSHBB_OT_SendCollectionToDSH(bpy.types.Operator):
     def execute(self, context):
         target = getattr(context.scene, "dshbb_collection_target", None)
         name = getattr(target, "name", None) if target else None
-        result = record_selection_send(send_collection_to_dsh(collection_name=name))
+        result = record_selection_send(send_collection_to_dsh(context, collection=name))
         if result.get("ok"):
             self.report({'INFO'}, "已发送集合「%s」到 DSH（seq %s）" % (name, result.get("seq")))
         else:
