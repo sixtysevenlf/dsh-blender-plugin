@@ -1226,14 +1226,14 @@ describe('acceptance requirements and sourceText', () => {
     })
   }
 
-  function createdWith(value: AcceptanceVersion): NewEvent {
+  function createdWith(value: AcceptanceVersion, taskId = 'car'): NewEvent {
     return {
       type: 'task/created',
-      taskId: 'car',
+      taskId,
       parentId: null,
-      rootId: 'car',
+      rootId: taskId,
       order: 0,
-      title: 'car',
+      title: taskId,
       required: true,
       acceptance: value,
       actor: main,
@@ -1348,13 +1348,13 @@ describe('acceptance requirements and sourceText', () => {
     const withEmptyBudgets = acceptanceWith(1, {
       requirements: requirements({ budgets: [] }),
     })
-    const empty = push({ ...createdWith(withEmptyBudgets), taskId: 'empty', rootId: 'empty' })
+    const empty = push(createdWith(withEmptyBudgets, 'empty'))
     expect(parseTaskEvent(JSON.parse(JSON.stringify(empty)))).toEqual(empty)
     const padded = acceptanceWith(1, {
       sourceText: '  来源  ',
       requirements: requirements({ goal: '  目标  ', budgets: [budget({ limit: 0 })] }),
     })
-    const paddedEvent = push({ ...createdWith(padded), taskId: 'padded', rootId: 'padded' })
+    const paddedEvent = push(createdWith(padded, 'padded'))
     expect(parseTaskEvent(JSON.parse(JSON.stringify(paddedEvent)))).toEqual(paddedEvent)
   })
 
@@ -1588,6 +1588,7 @@ describe('acceptance requirements and sourceText', () => {
     const v2 = acceptanceWith(2, {
       sourceText: untrusted,
       requirements: requirements({
+        acceptance: untrusted,
         budgets: [budget({ kind: 'planned', limit: 2, source: untrusted })],
       }),
     })

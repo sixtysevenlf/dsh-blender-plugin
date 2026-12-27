@@ -8,7 +8,9 @@ import type {
   EvidenceIssue,
   EvidenceRecord,
   StaleReason,
+  TaskBudget,
   TaskEvent,
+  TaskRequirements,
 } from './types.js'
 
 /** 证据提交时的内部上下文；只在回放派生中使用，不进入对外输出。 */
@@ -63,6 +65,28 @@ function cloneActor(actor: Actor): Actor {
   return { id: actor.id, role: actor.role }
 }
 
+function cloneBudget(budget: TaskBudget): TaskBudget {
+  return {
+    kind: budget.kind,
+    metric: budget.metric,
+    unit: budget.unit,
+    scope: budget.scope,
+    limit: budget.limit,
+    source: budget.source,
+  }
+}
+
+function cloneRequirements(requirements: TaskRequirements): TaskRequirements {
+  return {
+    goal: requirements.goal,
+    constraints: requirements.constraints,
+    delivery: requirements.delivery,
+    acceptance: requirements.acceptance,
+    parameters: requirements.parameters,
+    budgets: requirements.budgets.map(cloneBudget),
+  }
+}
+
 function cloneAcceptance(acceptance: AcceptanceVersion): AcceptanceVersion {
   return {
     version: acceptance.version,
@@ -70,7 +94,21 @@ function cloneAcceptance(acceptance: AcceptanceVersion): AcceptanceVersion {
     source: acceptance.source,
     reason: acceptance.reason,
     parentVersion: acceptance.parentVersion,
+    ...(acceptance.requirements === undefined
+      ? {}
+      : { requirements: cloneRequirements(acceptance.requirements) }),
+    ...(acceptance.sourceText === undefined ? {} : { sourceText: acceptance.sourceText }),
   }
+}
+
+function cloneEvent(event: TaskEvent): TaskEvent {
+  if (event.type === 'task/created') {
+    return { ...event, acceptance: cloneAcceptance(event.acceptance) }
+  }
+  if (event.type === 'acceptance/revised') {
+    return { ...event, acceptance: cloneAcceptance(event.acceptance) }
+  }
+  return { ...event }
 }
 
 function cloneEvidence(record: EvidenceRecord): EvidenceRecord {
@@ -114,7 +152,7 @@ function createTask(state: LedgerState, event: Extract<TaskEvent, { type: 'task/
     evidence: [],
     completion: null,
     reopenedSeq: null,
-    history: [event],
+    history: [cloneEvent(event)],
   })
 }
 
@@ -203,7 +241,7 @@ function applyEvent(state: LedgerState, event: TaskEvent): void {
   }
   const task = state.tasks.get(event.taskId)
   if (!task) throw new Error('ledger: unknown task ' + event.taskId + ' at seq ' + event.seq)
-  task.history.push(event)
+  task.history.push(cloneEvent(event))
   applyTaskEvent(task, event)
 }
 
@@ -331,7 +369,7 @@ function deriveTask(ctx: DeriveContext, id: string): DerivedTask {
     staleDone: completion !== null && !done,
     staleReasons,
     unmetChildren,
-    history: [...state.history],
+    history: state.history.map(cloneEvent),
   }
   ctx.memo.set(id, derived)
   return derived
@@ -375,7 +413,7 @@ function finalize(
   for (const task of state.tasks.values()) derived.set(task.id, deriveTask(ctx, task.id))
   return {
     schemaVersion: LEDGER_SCHEMA_VERSION,
-    events: [...events],
+    events: events.map(cloneEvent),
     resources: Object.fromEntries(state.resources),
     roots: roots.map((task) => task.id),
     tasks: Object.fromEntries(derived),

@@ -10,6 +10,26 @@ export interface Actor {
   role: 'main' | 'sub'
 }
 
+/** 任务预算的闭合形状；limit 为非负有限数，文本字段仅作不可信描述。 */
+export interface TaskBudget {
+  kind: 'hard' | 'planned'
+  metric: string
+  unit: string
+  scope: string
+  limit: number
+  source: string
+}
+
+/** 任务结构化需求；六项固定，budgets 可为空数组。 */
+export interface TaskRequirements {
+  goal: string
+  constraints: string
+  delivery: string
+  acceptance: string
+  parameters: string
+  budgets: TaskBudget[]
+}
+
 /** 不可变验收版本；修订时追加新版本并指向上一版本。 */
 export interface AcceptanceVersion {
   version: number
@@ -17,6 +37,8 @@ export interface AcceptanceVersion {
   source: 'user-request' | 'main-decision'
   reason: string
   parentVersion: number | null
+  requirements?: TaskRequirements
+  sourceText?: string
 }
 
 export type ResourceKind =
