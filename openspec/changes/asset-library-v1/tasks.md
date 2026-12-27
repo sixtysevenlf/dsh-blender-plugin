@@ -32,7 +32,7 @@
   - Out: 不把 asset 标为 host-local 家族；不改 op-policy（1.8）、HTTP routes、commands、protocol 或 addon 版本（4.8）；不新增业务实现。
   - Verify: catalog family 按 D10 声明（prefix asset_、requires_session true、write_scope exclusive、opOrder 六项、hostOps.help、pythonExtras 空）；dispatch 加一条 asset_ GUI 路由使 routes=43；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；`contracts/derived/ops.json` 的 asset 行恰为 save/list/get/import/selftest（import 的 full_name 为 asset_import，target 为实际函数）且无 asset_import_asset；`contracts/derived/counts.json` 为 6/37/246/29/23/25/26/13 且 addonVersion 仍 2.1.1；task 1.5 的 vitest 与 pytest 全部通过。
 
-- [ ] 1.7 【Red】为 asset op-policy 清单、argSessionRules 与 host/Gateway 条件门（含 dry_run）写失败测试
+- [x] 1.7 【Red】为 asset op-policy 清单、argSessionRules 与 host/Gateway 条件门（含 dry_run）写失败测试
   - Scope: 仅测试：`tests/unit/js/contract/asset-op-policy.test.ts`（新）, `tests/unit/js/contract/op-contract.test.ts`, `tests/unit/js/contract/op-read-only-parity.test.ts`, `tests/unit/js/contract/session-free-op-policy.test.ts`, `tests/unit/js/host-plan-session-free.test.ts`, `tests/contract/route-gate.test.ts`。
   - Out: 不改 op-policy 源/生成器/消费者、baseline fixture；不实现其他 op 迁移。
   - Verify: 断言 `readOnlyOps`/`sessionFreeOps` 各新增 asset_list/asset_get/asset_help（98→101、16→19），hostLocalOps 仍 9 项仅 vision；arg 规则只匹配 `asset_list.source="current_file"` 与 `asset_get.ref.source="current_file"`，命中时 `planGateMode(op,dryRun,args)` 即使 `dryRun=true` 也返回 sessionRead/needsSession（readOnly 仅无写授权）；host `opGateMode(op,dryRun,args)` 与 Gateway `/plan` middleware 对同一 args 判定一致；无会话 `dry_run=true` current_file 查询在两侧都返回 `session_required` 且不进 headless/addon；asset_save/import/selftest 仍需写门。实现前运行 `node node_modules/vitest/vitest.mjs run <上述测试>` 按预期失败并记录缺 asset 规则/门的断言。
