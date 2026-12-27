@@ -106,3 +106,49 @@ def test_blend_source_version_reads_file_header(tmp_path: Path):
     with pytest.raises(naming.AssetNamingError) as exc2:
         naming.blend_source_version(str(tmp_path / "missing.blend"))
     assert exc2.value.code == "asset_invalid_file"
+
+def test_parse_blend_header_new_17_byte_format():
+    assert naming.parse_blend_header(b"BLENDER17-01v0502") == "5.2"
+    assert naming.parse_blend_header(b"BLENDER17-01v0500") == "5.0"
+    assert naming.parse_blend_header(b"BLENDER17-01v0405") == "4.5"
+    # Existing legacy format remains accepted alongside the real 17-byte shape.
+    assert naming.parse_blend_header(b"BLENDER-v402") == "4.2"
+    assert naming.parse_blend_header(b"BLENDER-v405") == "4.5"
+
+
+def test_parse_blend_header_rejects_invalid_new_headers():
+    for invalid in [
+        b"BLENDER17-01",
+        b"BLENDER17-01v050",
+        b"BLENDER17-01v05022",
+        b"BLENDER16-01v0502",
+        b"BLENDER17-02v0502",
+        b"BLENDER17_01v0502",
+        b"BLENDER17-01x0502",
+        b"BLENDER17-01V0502",
+        b"BLENDER17-01v05x2",
+        b"BLENDER17-01v-502",
+        b"BLENDER17-01v05\xb2",
+        b"NOTBLEN17-01v0502",
+        b"BLENDER17-01v0502extra",
+    ]:
+        with pytest.raises(naming.AssetNamingError) as exc:
+            naming.parse_blend_header(invalid)
+        assert exc.value.code == "asset_invalid_file", invalid
+
+
+def test_blend_source_version_reads_real_new_17_byte_header(tmp_path: Path):
+    new = tmp_path / "from-5.2.blend"
+    new.write_bytes(b"BLENDER17-01v0502" + b"GLOBpayload")
+    assert naming.blend_source_version(str(new)) == "5.2"
+    for name, raw in [
+        ("prefix-12.blend", b"BLENDER17-01"),
+        ("short-16.blend", b"BLENDER17-01v050"),
+        ("short-18.blend", b"BLENDER17-01v05022"),
+        ("bad-format.blend", b"BLENDER17-02v0502"),
+    ]:
+        bad = tmp_path / name
+        bad.write_bytes(raw)
+        with pytest.raises(naming.AssetNamingError) as exc:
+            naming.blend_source_version(str(bad))
+        assert exc.value.code == "asset_invalid_file", name
