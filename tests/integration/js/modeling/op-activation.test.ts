@@ -106,6 +106,7 @@ interface HostFixture {
   call(args: Record<string, unknown>, agent: FixtureAgent): Promise<ToolExecutionResult>
   opTool(): ToolDefinition
   toolNames(): string[]
+  disposePlugin(): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -208,14 +209,18 @@ async function createHostFixture(profile: Profile, home: string): Promise<HostFi
   const toolsFiber = root.plugin(ToolRegistry as never, { mode: 'native' } as never)
   await toolsFiber
   const port = await freePort()
-  const pluginFiber = root.plugin({
-    name: 'dsh-blender-plugin-op-activation-host-fixture',
-    inject: plugin.inject,
-    apply(ctx: unknown) {
-      plugin.apply(ctx as HostContext, { autoStart: false, tui: false, port })
-    },
-  } as never)
+  const pluginFiber = root.plugin(
+    {
+      name: 'dsh-blender-plugin-op-activation-host-fixture',
+      inject: plugin.inject,
+      apply(ctx: unknown) {
+        plugin.apply(ctx as HostContext, { autoStart: false, tui: false, port })
+      },
+    } as never,
+    {} as never,
+  )
   await pluginFiber
+  let pluginDisposed = false
   let disposed = false
   const fixture: HostFixture = {
     profile,
@@ -278,10 +283,18 @@ async function createHostFixture(profile: Profile, home: string): Promise<HostFi
     toolNames() {
       return root.tools.schemas().map((schema) => schema.name)
     },
+    async disposePlugin() {
+      if (pluginDisposed) return
+      pluginDisposed = true
+      await pluginFiber.dispose()
+    },
     async dispose() {
       if (disposed) return
       disposed = true
-      await pluginFiber.dispose()
+      if (!pluginDisposed) {
+        pluginDisposed = true
+        await pluginFiber.dispose()
+      }
       await toolsFiber.dispose()
     },
   }
@@ -400,7 +413,6 @@ describe('modeling op surface activation through real plugin.apply', () => {
         rolloutEnv(profile, ['4.1', '4.2']),
         rolloutEnv(profile, ['4.1', '4.2', '3.6']),
         rolloutEnv(profile, ['4.2', '3.6', '3.7']),
-        rolloutEnv(profile, ENABLE, '0.4.0-alpha.1'),
         rolloutEnv(profile, ENABLE, '0.4.0-alpha.3'),
         rolloutEnv(profile, ENABLE, '0.4.0-alpha.20'),
         rolloutEnv(profile, [...ENABLE, '3.1'], ALPHA2),
@@ -753,7 +765,7 @@ describe('modeling op surface activation through real plugin.apply', () => {
         expectOk(back, 'modeling_task_progress')
         const beforeDispose = readEvents(home)
         expect(existsSync(path.join(home, LOCK_FILE))).toBe(true)
-        await fixture.dispose()
+        await fixture.disposePlugin()
         expect(existsSync(path.join(home, LOCK_FILE))).toBe(false)
         expect(fixture.root.tools.get('blender_op')).toBeUndefined()
         const afterDispose = await fixture.call(
@@ -768,6 +780,91 @@ describe('modeling op surface activation through real plugin.apply', () => {
         }
         expect(readEvents(home)).toEqual(beforeDispose)
         expect(beforeDispose.filter((event) => event.type === 'progress/reported')).toHaveLength(1)
+      } finally {
+        await fixture.dispose()
+      }
+    },
+  )
+
+  it.each([
+    ['web', 'desktop'],
+    ['desktop', 'web'],
+  ] as const)(
+    'does not activate modeling when hostProfile.profile mismatches ctx.profileContext.name (ctx=%s host=%s)',
+    async (contextProfile, hostProfileName) => {
+      const home = isolatedHome()
+      configureProfileEnv(home, contextProfile, rolloutEnv(contextProfile, ENABLE, ALPHA2))
+      process.env.DSH_BLENDER_PROFILE = hostProfileName
+      const hostProfile = resolveHostProfile({
+        profileContext: { name: contextProfile },
+        env: process.env,
+      })
+      expect(hostProfile.profileMode).toBe(true)
+      expect(hostProfile.profile).toBe(hostProfileName)
+      expect(hostProfile.profile).not.toBe(contextProfile)
+      expect(hostProfile.home).toBe(path.resolve(home))
+      const fixture = await createHostFixture(contextProfile, home)
+      try {
+        expect(fixture.toolNames()).toEqual([...SIX_TOOLS])
+        const tool = fixture.opTool()
+        const properties = asRecord(parametersOf(tool).properties)
+        expect(properties.modeling).toBeUndefined()
+        expect(opEnumOf(tool)).toEqual(BASE_OP_ENUM)
+        for (const op of EXPECTED_HOST_OPS) expect(opEnumOf(tool)).not.toContain(op)
+        const rootAgent = fixture.registerRoot('root-1')
+        const help = valueOf(await fixture.call({ action: 'help' }, rootAgent))
+        expect(help).toEqual({ text: opHelp() })
+        const rejected = await fixture.call(
+          { op: 'modeling_task_create', modeling: { requirements: requirements() } },
+          rootAgent,
+        )
+        expect(rejected.isError).toBe(true)
+        expect(existsSync(path.join(home, 'modeling'))).toBe(false)
+        expect(dbFiles(home)).toEqual([])
+        expect(existsSync(path.join(home, LOCK_FILE))).toBe(true)
+      } finally {
+        await fixture.dispose()
+      }
+      expect(existsSync(path.join(home, LOCK_FILE))).toBe(false)
+    },
+  )
+
+  it.each(['web', 'desktop'] as const)(
+    'does not activate modeling for an explicit shared DSH_BLENDER_HOME without profileMode (%s)',
+    async (profile) => {
+      const home = isolatedHome()
+      configureProfileEnv(home, profile, rolloutEnv(profile, ENABLE, ALPHA2))
+      delete process.env.DSH_BLENDER_PROFILE_HOME
+      delete process.env.DSH_BLENDER_PROFILE
+      process.env.DSH_BLENDER_HOME = home
+      resetDnnHomeCache()
+      const hostProfile = resolveHostProfile({
+        profileContext: { name: profile },
+        env: process.env,
+      })
+      expect(hostProfile.profileMode).toBe(false)
+      expect(hostProfile.source).toBe('env')
+      expect(hostProfile.profile).toBeNull()
+      expect(hostProfile.home).toBe(path.resolve(home))
+      const fixture = await createHostFixture(profile, home)
+      try {
+        expect(fixture.toolNames()).toEqual([...SIX_TOOLS])
+        const tool = fixture.opTool()
+        const properties = asRecord(parametersOf(tool).properties)
+        expect(properties.modeling).toBeUndefined()
+        expect(opEnumOf(tool)).toEqual(BASE_OP_ENUM)
+        for (const op of EXPECTED_HOST_OPS) expect(opEnumOf(tool)).not.toContain(op)
+        const rootAgent = fixture.registerRoot('root-1')
+        const help = valueOf(await fixture.call({ action: 'help' }, rootAgent))
+        expect(help).toEqual({ text: opHelp() })
+        const rejected = await fixture.call(
+          { op: 'modeling_task_create', modeling: { requirements: requirements() } },
+          rootAgent,
+        )
+        expect(rejected.isError).toBe(true)
+        expect(existsSync(path.join(home, 'modeling'))).toBe(false)
+        expect(dbFiles(home)).toEqual([])
+        expect(existsSync(path.join(home, LOCK_FILE))).toBe(false)
       } finally {
         await fixture.dispose()
       }
