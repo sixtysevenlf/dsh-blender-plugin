@@ -262,6 +262,7 @@ type SanitizedSelection = {
 - `asset_selftest` 是需 GUI 会话与写授权的 `asset` 写 op（策略按写门处理），但实现 MUST 自成一套临时闭环：在系统临时区创建唯一目录作为隔离库根，使用与正式路径相同的 `save_core`/list/get/import/缩略图实现完成“保存 → 查询 → 导入”验证；保存时显式传入指向隔离临时目录的 `SaveTarget`，不调用、也不注册真实 preferences provider，不向用户真实资产库或配置文件写入、不保存当前文件、不改变当前场景对象/选择或当前文件路径。
 - 导入验证只在内存中读取/append 临时数据块并核验名称与元数据，随后按快照差集移除本次新建数据块，不把它们链接到当前场景；finally 中删除本次创建的临时文件与目录，即使步骤失败也不残留。
 - 成功返回 `{ok:true, steps:[{name, ok, ...}], elapsedMs}` 之类结构化摘要；任一步失败返回统一 `{ok:false, error, stage, hint}`，不得以成功掩盖失败。真实 4.2.23 的 `asset_selftest` 不污染场景与真实库由 task 6.1 的真实 E2E 断言。
+- **公开 callable 与同名实现子模块的绑定（修订）**：`__init__.py` 对外的 `save` / `selftest` 是公开函数并进入 literal API 映射，不能为修 bug 删除导出、改名或破坏 API 键。包初始化后，`from . import save as save_mod` 会读取父包的公开 `save` 属性（函数），而不是 `save.py`；正确实现须显式从真实模块解析（例如沿用 `api.py` 的 `importlib.import_module(__package__ + ".save")`）或直接绑定所需类/函数，不依赖父包同名属性。回归测试 MUST 在全新解释器或真实运行时首次只经公开入口调用，不能预先导入 `save` 子模块，因为该导入会把父包 `save` 属性改成 module、掩盖生产失败；直接调用已污染的 `selftest_mod` 或仅测其它 op 也不能证明 fresh 自检可用。
 
 ## Risks / Trade-offs
 
