@@ -7,7 +7,9 @@ import type {
   RecoveryReceipt,
   ResourceKind,
   ResourceStamp,
+  TaskBudget,
   TaskEvent,
+  TaskRequirements,
 } from './types.js'
 
 const OPAQUE_ID = /^[A-Za-z0-9._:-]+$/
@@ -126,12 +128,75 @@ function parseActor(value: unknown, path: string): Actor {
   return { id, role }
 }
 
+function parseBudgetLimit(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    fail('invalid-type', path, 'expected finite number')
+  }
+  if (Object.is(value, -0)) fail('invalid-value', path, 'negative zero is not allowed')
+  if (value < 0) fail('invalid-value', path, 'must be >= 0')
+  return value
+}
+
+function parseBudget(value: unknown, path: string): TaskBudget {
+  const raw = object(value, path, ['kind', 'metric', 'unit', 'scope', 'limit', 'source'])
+  const kind = raw.kind
+  if (kind !== 'hard' && kind !== 'planned') {
+    fail('invalid-budget-kind', path + '.kind', 'expected hard or planned')
+  }
+  return {
+    kind,
+    metric: nonEmptyString(raw.metric, path + '.metric'),
+    unit: nonEmptyString(raw.unit, path + '.unit'),
+    scope: nonEmptyString(raw.scope, path + '.scope'),
+    limit: parseBudgetLimit(raw.limit, path + '.limit'),
+    source: nonEmptyString(raw.source, path + '.source'),
+  }
+}
+
+function parseBudgets(value: unknown, path: string): TaskBudget[] {
+  if (!Array.isArray(value)) fail('invalid-type', path, 'expected array')
+  if (Object.keys(value).length !== value.length) {
+    fail('invalid-budget-array', path, 'expected dense array without extra keys')
+  }
+  const budgets: TaskBudget[] = []
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.hasOwn(value, index))
+      fail('invalid-budget-array', path, 'sparse budget at ' + index)
+    budgets.push(parseBudget(value[index], path + '[' + index + ']'))
+  }
+  return budgets
+}
+
+function parseRequirements(value: unknown, path: string): TaskRequirements {
+  const raw = object(value, path, [
+    'goal',
+    'constraints',
+    'delivery',
+    'acceptance',
+    'parameters',
+    'budgets',
+  ])
+  return {
+    goal: nonEmptyString(raw.goal, path + '.goal'),
+    constraints: nonEmptyString(raw.constraints, path + '.constraints'),
+    delivery: nonEmptyString(raw.delivery, path + '.delivery'),
+    acceptance: nonEmptyString(raw.acceptance, path + '.acceptance'),
+    parameters: nonEmptyString(raw.parameters, path + '.parameters'),
+    budgets: parseBudgets(raw.budgets, path + '.budgets'),
+  }
+}
+
 function parseAcceptance(
   value: unknown,
   path: string,
   mode: 'created' | 'revised',
 ): AcceptanceVersion {
-  const raw = object(value, path, ['version', 'criteria', 'source', 'reason', 'parentVersion'])
+  const raw = object(
+    value,
+    path,
+    ['version', 'criteria', 'source', 'reason', 'parentVersion'],
+    ['requirements', 'sourceText'],
+  )
   const version = safeInteger(raw.version, path + '.version', 1)
   if (!Array.isArray(raw.criteria)) fail('invalid-type', path + '.criteria', 'expected array')
   if (raw.criteria.length === 0) {
@@ -157,7 +222,19 @@ function parseAcceptance(
   if (mode === 'revised' && (parentVersion === null || version !== parentVersion + 1)) {
     fail('acceptance-version-discontinuous', path, 'revised acceptance must be parentVersion + 1')
   }
-  return { version, criteria, source, reason, parentVersion }
+  return {
+    version,
+    criteria,
+    source,
+    reason,
+    parentVersion,
+    ...(Object.hasOwn(raw, 'requirements')
+      ? { requirements: parseRequirements(raw.requirements, path + '.requirements') }
+      : {}),
+    ...(Object.hasOwn(raw, 'sourceText')
+      ? { sourceText: nonEmptyString(raw.sourceText, path + '.sourceText') }
+      : {}),
+  }
 }
 
 function parseResourceKind(value: unknown, path: string): ResourceKind {
