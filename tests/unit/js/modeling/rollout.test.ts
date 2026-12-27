@@ -152,7 +152,11 @@ describe('operator selectors', () => {
   const alpha2 = '0.4.0-alpha.2'
   const all = ['4.1', '4.2', '3.6', '3.7'] as const
   const routes = [() => 'legacy', () => 'candidate'] as const
-  const envFor = (target: 'web' | 'desktop', enable: readonly string[], version: unknown = alpha2) => ({
+  const envFor = (
+    target: 'web' | 'desktop',
+    enable: readonly string[],
+    version: unknown = alpha2,
+  ) => ({
     [key]: JSON.stringify({ [target]: { version, enable } }),
   })
 
@@ -178,7 +182,9 @@ describe('operator selectors', () => {
       expect(partial.operators(...routes)).toBe('candidate')
       expect(partial.taskActions(...routes)).toBe('legacy')
       expect(partial.taskInvocation(...routes)).toBe('legacy')
-      for (const choose of Object.values(operatorSelectors(other, envFor(target, ['4.1', '4.2'])))) {
+      for (const choose of Object.values(
+        operatorSelectors(other, envFor(target, ['4.1', '4.2'])),
+      )) {
         expect(choose(...routes)).toBe('legacy')
       }
       const actions = operatorSelectors(target, envFor(target, ['4.1', '4.2', '3.6']))
@@ -249,7 +255,12 @@ describe('operator selectors', () => {
       },
     } as NodeJS.ProcessEnv
     const selectors = operatorSelectors('web', env)
-    expect(selectors.taskInvocation(() => 'legacy', () => 'candidate')).toBe('candidate')
+    expect(
+      selectors.taskInvocation(
+        () => 'legacy',
+        () => 'candidate',
+      ),
+    ).toBe('candidate')
     expect(reads).toBe(1)
   })
 
@@ -273,7 +284,12 @@ describe('operator selectors', () => {
     const env = { [key]: value }
     expect(new ModelingRollout(env).inspect('web', '4.1')).toMatchObject({ ok: false, code })
     for (const choose of Object.values(operatorSelectors('web', env))) {
-      expect(choose(() => 0, () => 1)).toBe(0)
+      expect(
+        choose(
+          () => 0,
+          () => 1,
+        ),
+      ).toBe(0)
     }
   })
 
@@ -287,7 +303,12 @@ describe('operator selectors', () => {
         code: 'unsupported_version',
       })
       for (const choose of Object.values(operatorSelectors('web', env))) {
-        expect(choose(() => 0, () => 1)).toBe(0)
+        expect(
+          choose(
+            () => 0,
+            () => 1,
+          ),
+        ).toBe(0)
       }
     }
   })
@@ -303,21 +324,41 @@ describe('operator selectors', () => {
     ]) {
       const env = envFor('web', all, version)
       for (const choose of Object.values(operatorSelectors('web', env))) {
-        expect(choose(() => 0, () => 1)).toBe(0)
+        expect(
+          choose(
+            () => 0,
+            () => 1,
+          ),
+        ).toBe(0)
       }
     }
     const full = envFor('web', all)
     for (const profile of ['tui', 'headless', '', '__proto__', 'constructor', undefined, null]) {
       for (const choose of Object.values(operatorSelectors(profile, full))) {
-        expect(choose(() => 'legacy', () => 'candidate')).toBe('legacy')
+        expect(
+          choose(
+            () => 'legacy',
+            () => 'candidate',
+          ),
+        ).toBe('legacy')
       }
     }
     const guidanceOnly = envFor('web', ['2.1', '2.2', '2.3', '2.8', '2.9'])
     for (const choose of Object.values(operatorSelectors('web', guidanceOnly))) {
-      expect(choose(() => 0, () => 1)).toBe(0)
+      expect(
+        choose(
+          () => 0,
+          () => 1,
+        ),
+      ).toBe(0)
     }
     for (const choose of Object.values(modelingSelectors('web', full))) {
-      expect(choose(() => 0, () => 1)).toBe(0)
+      expect(
+        choose(
+          () => 0,
+          () => 1,
+        ),
+      ).toBe(0)
     }
   })
 
