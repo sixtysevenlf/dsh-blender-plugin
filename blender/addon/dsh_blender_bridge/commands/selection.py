@@ -4,6 +4,7 @@ import bpy
 import time
 import requests
 import os
+from typing import Any
 
 from ..selection.caps import SELECTION_COLLECTION_ROWS, SELECTION_PAYLOAD_NAMES, SELECTION_PAYLOAD_OBJECTS
 from ..selection.payload import read_sub_selection
@@ -30,7 +31,7 @@ _ASSET_SELECTION_MAX, _ASSET_TAGS_MAX, _ASSET_TAG_CHARS = 20, 20, 100
 
 def _current_assets_root():
     try:
-        from dsh_blender_runtime.kernel import facts
+        from dsh_blender_runtime.kernel import facts  # pyright: ignore[reportMissingImports]
         return str(getattr(facts.current(), "assets_root", "") or "")
     except Exception:
         return ""
@@ -38,7 +39,7 @@ def _current_assets_root():
 
 def _essentials_root():
     try:
-        root = bpy.utils.system_resource("DATAFILES", path="assets")
+        root = bpy.utils.system_resource("DATAFILES", path="assets")  # pyright: ignore[reportAttributeAccessIssue]
     except Exception:
         return ""
     return os.path.realpath(str(root)) if root else ""
@@ -55,7 +56,7 @@ def _is_within_root(root, path):
         return False
 
 
-def _safe_flag(rep, attr, default=False):
+def _safe_flag(rep: Any, attr: str, default: Any = False) -> Any:
     try:
         return getattr(rep, attr, default)
     except Exception:
@@ -442,9 +443,8 @@ def build_asset_payload(selected_assets, include_current_command=True):
                 "invalid_asset_selection",
                 "选中资产缺少有效的 name/id_type，无法发送到 DSH",
             )
-        library_key = (
-            os.path.normcase(os.path.abspath(ref["library"])) if ref["library"] else ""
-        )
+        assert ref is not None
+        library_key = os.path.normcase(os.path.abspath(ref["library"])) if ref["library"] else ""
         key = (ref["source"], library_key, ref["id_type"], ref["name"])
         if key in seen:
             continue
