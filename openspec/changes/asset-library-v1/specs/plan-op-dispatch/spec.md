@@ -38,3 +38,27 @@
 
 - **WHEN** 未授权或没有会话时调用 `asset_save`、`asset_import`、`asset_selftest`
 - **THEN** 仍执行既有写 gate / 会话门并返回结构化错误，不创建文件、不导入数据块
+
+### Requirement: GUI 路由的 asset 回执保持结构化对象
+
+Gateway 经 GUI addon 执行返回 `dict` 的 asset 逻辑时，MUST 在 Python 侧将 dispatch 结果 JSON 序列化后再通过既有 `LOOP`/headless 输出标记交给 Gateway 解析，客户端最终得到结构化对象，而不是字符串拼接异常。该要求对写 op、自检与 `current_file` 只读路径一致；历史字符串返回的其它模块 dispatch MUST 不回归。
+
+#### Scenario: 自检成功结果经过真实 GUI 路由
+
+- **WHEN** GUI addon 已就绪、通过 `/plan` 调用 `asset_selftest`
+- **THEN** 返回的 `ok:true` 与步骤摘要为可解析对象，不再出现 `can only concatenate str (not "dict") to str`
+
+#### Scenario: 当前文件列表经过真实 GUI 路由
+
+- **WHEN** 当前场景存在已标记资产并调用 `asset_list(source="current_file")`
+- **THEN** 返回结构化 items/total，不因模块 dispatch 返回字典而抛 TypeError
+
+### Requirement: Host-local 文件库查询看见真实 headless 根环境
+
+Gateway 本地 asset 处理器为同步 headless 传入的 `DSH_ASSET_ROOT` MUST 对实际执行的 Python 进程和 `K.api("workflow.asset")` 可见；`dsh` 与 `all` 查询 MUST 扫描该根，`dsh` 资产 get/import 的路径归属 MUST 使用该根。手写变量映射或直接调用 `from_environment` 的单测不足以替代 bootstrap 集成验证。
+
+#### Scenario: GUI 保存的托管资产被 host-local 查到
+
+- **WHEN** GUI `asset_save` 将资产保存到当前 profile 的 managed `assets` 根，随后调用 session-free 的 `asset_list(source="dsh")`
+- **THEN** 列表包含该文件及其资产，不返回假空；对返回/保存的 `dsh` ref 调用 `asset_get` 能进入实际读取或仅因真实文件兼容性返回领域错误，而非 `DSH asset root is unavailable`
+
