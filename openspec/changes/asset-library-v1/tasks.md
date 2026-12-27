@@ -132,7 +132,7 @@
   - Out: 不改 home 解析优先级、HOME_LAYOUT_DIRS 或 legacy 行为；不在 addon/Python 重读 host home 变量；不改 addon preferences（4.2）；不 bump 版本（4.8）。
   - Verify: 按 D2/D10：host 以 `toBlenderPath(join(getHome(),"assets"))` 生成 `settings.assets.root`；addon 连接线程校验绝对路径并接受、在 `_sync_facts` 经 `apply_session` 更新 `facts.current().assets_root`（workflow 只读 current，不读陈旧 K.facts 快照）；`from_environment` 从 env 记录/`DSH_ASSET_ROOT` 得 assets_root（缺省空）且不重新 join home。task 3.3 全部测试通过；`node scripts/gen.mjs --check` 退出 0。
 
-- [ ] 3.5 【Red】为 host `asset_get` 默认附图 1 张与无条件清理临时 PNG 写失败测试
+- [x] 3.5 【Red】为 host `asset_get` 默认附图 1 张与无条件清理临时 PNG 写失败测试
   - Scope: 仅测试：`tests/unit/js/plan-response-asset.test.ts`（新）。
   - Out: 不改 `src/tools/op/plan-response.ts` 或 `src/utils/image.ts`；不调真实 Blender；不改其他 op 默认 attachments。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/plan-response-asset.test.ts` 按预期失败。测试用真实临时文件与 mock/真实 image helper 断言：`finishPlanResponse(ctx,"asset_get",res,args)` 默认 `attachWanted`（即使不传 `attach_images`）调用 `attachPaths` 时 max=1；成功/读文件失败/saveImage 失败/显式 `attach_images:false` 且 res.images 有有效临时 PNG/无 images 各情形，`asset_get` 返回的临时路径都被 best-effort unlink；删除失败只记诊断、回执仍成功/不改已附图；Windows 形态路径经 toWslPath 可删；其他 op 默认仍 max=2，不受影响。
