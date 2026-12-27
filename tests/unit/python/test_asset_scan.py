@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -627,3 +628,122 @@ def test_list_generic_failure_stays_invalid_when_source_not_higher(monkeypatch, 
     assert diag["sourceVersion"] == "5.2"
     assert diag["currentVersion"] == "5.10"
     assert isinstance(diag.get("hint"), str) and diag["hint"]
+
+
+ZSTD_FIXTURE = ROOT / "tests" / "fixtures" / "asset" / "zstd-v52.blend"
+
+
+def _copy_zstd_fixture(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ZSTD_FIXTURE, path)
+    return path
+
+
+def test_list_real_zstd_candidate_loads_and_returns_readable_row(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    target = _copy_zstd_fixture(assets_root / "brush.blend")
+    _assets(fake, target, [("BRUSH", "Smooth", ["essentials"], "smooth brush", "embedded")])
+    result = scan.list_assets({"source": "dsh", "id_type": "BRUSH"})
+    assert result["ok"] is True
+    assert result["total"] == 1
+    row = result["items"][0]
+    assert row["readable"] is True
+    assert row["ref"] == {
+        "source": "dsh",
+        "library": str(target),
+        "id_type": "BRUSH",
+        "name": "Smooth",
+    }
+    assert row["sourceVersion"] == ""
+    assert row["description"] == "smooth brush"
+    assert any(
+        entry["path"] == str(target) and entry["link"] is True and entry["assets_only"] is True
+        for entry in fake.data.libraries.loads
+    )
+
+
+def test_list_real_zstd_corrupt_stream_returns_invalid_file(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    target = _copy_zstd_fixture(assets_root / "broken-zstd.blend")
+    fake.errors[str(target)] = OSError("zstd decompression failed: invalid compressed stream")
+    result = scan.list_assets({"source": "dsh"})
+    assert result["ok"] is True
+    row = _rows_by_path(result)[str(target)]
+    assert row["readable"] is False
+    assert row["reason"] == "asset_invalid_file"
+    assert row["sourceVersion"] == ""
+    assert row["ref"] is None
+    assert any(entry["path"] == str(target) for entry in fake.data.libraries.loads)
+
+
+def test_get_real_zstd_candidate_reads_metadata(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    target = _copy_zstd_fixture(assets_root / "brush.blend")
+    _assets(fake, target, [("BRUSH", "Smooth", [], "smooth brush", "embedded")])
+    result = scan.get_asset(
+        {
+            "ref": {
+                "source": "dsh",
+                "library": str(target),
+                "id_type": "BRUSH",
+                "name": "Smooth",
+            }
+        }
+    )
+    assert result["ok"] is True
+    assert result["readable"] is True
+    assert result["path"] == str(target)
+    assert result["sourceVersion"] == ""
+    assert result["description"] == "smooth brush"
+    assert any(entry["path"] == str(target) for entry in fake.data.libraries.loads)
+
+
+def test_get_real_zstd_corrupt_stream_fails_invalid_without_images(monkeypatch, tmp_path):
+    fake, assets_root = _setup(monkeypatch, tmp_path)
+    target = _copy_zstd_fixture(assets_root / "broken-zstd.blend")
+    fake.errors[str(target)] = RuntimeError("corrupt zstd frame")
+    result = scan.get_asset(
+        {
+            "ref": {
+                "source": "dsh",
+                "library": str(target),
+                "id_type": "BRUSH",
+                "name": "Smooth",
+            }
+        }
+    )
+    assert result["ok"] is False
+    assert result["error"] == "asset_invalid_file"
+    assert result.get("stage") == "get"
+    assert "images" not in result
+    assert any(entry["path"] == str(target) for entry in fake.data.libraries.loads)
+
+
+def test_essentials_zstd_library_null_list_and_get_discovery(monkeypatch, tmp_path):
+    fake, _assets_root = _setup(monkeypatch, tmp_path)
+    ess_root = tmp_path / "essentials"
+    target = _copy_zstd_fixture(ess_root / "brushes.blend")
+    _assets(fake, target, [("BRUSH", "Smooth", [], "smooth", "embedded")])
+    fake.essentials_root = str(ess_root)
+    listed = scan.list_assets({"source": "essentials", "id_type": "BRUSH"})
+    assert listed["ok"] is True
+    assert listed["total"] == 1
+    row = listed["items"][0]
+    assert row["readable"] is True
+    assert row["ref"]["name"] == "Smooth"
+    assert row["ref"]["library"] == str(target)
+    assert row["sourceVersion"] == ""
+    got = scan.get_asset(
+        {
+            "ref": {
+                "source": "essentials",
+                "library": None,
+                "id_type": "BRUSH",
+                "name": "Smooth",
+            }
+        }
+    )
+    assert got["ok"] is True
+    assert got["readable"] is True
+    assert got["path"] == str(target)
+    assert got["sourceVersion"] == ""
