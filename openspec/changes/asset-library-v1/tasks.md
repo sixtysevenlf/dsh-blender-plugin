@@ -2,7 +2,7 @@
 
 > 本文件按 2026-12-27 审查报告与 Essentials 实测修订。所有行为任务采用 Red → Green 顺序：每个 Red 任务先写可失败的测试（新建模块只允许创建仅含导出名/signature/`NotImplementedError` 的空壳，不含业务逻辑），在对应实现任务之前运行并记录预期失败断言；Green 任务只让该 Red 测试转绿，不改断言、不跳过、不放宽。纯文档/生成同步任务无行为 TDD，明确标 N/A 并以可执行 Verify 验证；6.1a 是验收发现实测不符后的条件修正回路，失败的 6.1 真实探针即红测，只有触发时才执行。所有新增或修改 `workflow.asset` 包内 `.py` 的任务（含 Red 空壳/helper 与 6.1a，以及 1.4 初始骨架）必须在同一任务 bump `__init__.py` 的 `__version__` 并运行 `node scripts/gen-py-versions.mjs` 回写 `config/py-versions.json`；各 Verify 以 `node scripts/gen-py-versions.mjs --check` 退出0为准。
 > 每个 task 一个提交意图，Scope 外文件不得夹带；若验证失败或 Scope 不足，按 project apply guidance 停下并报告 owning task。
-- [ ] 1.1 【Red·验收】编写真实 Blender 4.2.23 asset headless E2E 与跨库集成验收测试（实现前）
+- [x] 1.1 【Red·验收】编写真实 Blender 4.2.23 asset headless E2E 与跨库集成验收测试（实现前）
   - Scope: 仅测试：`tests/e2e/blender/native/asset.py`, `tests/e2e/blender/native_manifest.py`, `tests/e2e/blender/test_native_e2e.py`, `tests/e2e/blender/native_runner.py`, `tests/integration/js/asset-library-flow.test.ts`。
   - Out: 不改生产代码、不放宽断言、不写 skip；新建资产能力的缺口只能记为预期失败。
   - Verify: 在 `DSH_BLENDER_EXE` 指到 4.2.23 LTS 时运行 `python -m pytest -o addopts= -m "blender and not gui" tests/e2e/blender/test_native_e2e.py -q -k asset`，测试收集成功且因缺少 asset op/实现而失败，失败原因不是语法/路径/夹具错误；JS 集成测试用 vitest 收集时按预期失败。场景覆盖对象/材质/集合/一个非对象 ID 的保存与重开查询、同名 `-2` 不覆盖、对象/集合名称映射、失败清理与回滚、空集合缩略图、成功保存与 unlink 失败 warning、Windows 保留名/非法字符文件名真实保存、真实 4.2.23 的 `ID_TYPE_COLLECTIONS` 全表逐项核对（集合存在、可标记资产并记录不支持项）、Essentials 本地资产导入、current_file 已存在不复制、selftest 不污染真实库/场景，以及版本头/跨版本入口。
