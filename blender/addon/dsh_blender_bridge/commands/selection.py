@@ -12,23 +12,20 @@ from ..recorders.activity import get_activity_tracker
 
 def _scene_meta():
     """(scene_name, blend_basename) — shared by both payload builders."""
-    scene_name = None
+    scene_name = file_name = None
     try:
         scene_name = bpy.context.scene.name if bpy.context.scene else None  # pyright: ignore[reportAttributeAccessIssue]
     except Exception:
-        scene_name = None
-    file_name = None
+        pass
     try:
         filepath = bpy.data.filepath
         file_name = os.path.basename(filepath) if filepath else None
     except Exception:
-        file_name = None
+        pass
     return {"name": scene_name, "file": file_name}
 
 
-_ASSET_SELECTION_MAX = 20
-_ASSET_TAGS_MAX = 20
-_ASSET_TAG_CHARS = 100
+_ASSET_SELECTION_MAX, _ASSET_TAGS_MAX, _ASSET_TAG_CHARS = 20, 20, 100
 
 
 def _current_assets_root():
@@ -42,15 +39,15 @@ def _current_assets_root():
 def _essentials_root():
     try:
         root = bpy.utils.system_resource("DATAFILES", path="assets")
-        return os.path.realpath(str(root)) if root else ""
     except Exception:
         return ""
+    return os.path.realpath(str(root)) if root else ""
 
 
 def _is_within_root(root, path):
+    if not root or not path:
+        return False
     try:
-        if not root or not path:
-            return False
         root_norm = os.path.normcase(os.path.realpath(str(root))).rstrip(os.sep)
         path_norm = os.path.normcase(os.path.realpath(str(path))).rstrip(os.sep)
         return path_norm == root_norm or path_norm.startswith(root_norm + os.sep)
@@ -102,18 +99,13 @@ def _rep_not_local(rep, path):
     for attr in ("is_missing", "is_online", "online", "is_remote", "is_cloud"):
         if _safe_flag(rep, attr, False) is True:
             return True
-    if hasattr(rep, "is_downloaded"):
-        try:
-            if rep.is_downloaded is False:
-                return True
-        except Exception:
-            pass
-    if hasattr(rep, "is_local"):
-        try:
-            if rep.is_local is False:
-                return True
-        except Exception:
-            pass
+    for attr in ("is_downloaded", "is_local"):
+        if hasattr(rep, attr):
+            try:
+                if getattr(rep, attr) is False:
+                    return True
+            except Exception:
+                pass
     state = _safe_flag(rep, "download_state", None)
     if isinstance(state, str) and state.upper() in (
         "ONLINE",
@@ -148,8 +140,7 @@ def _rep_tags(rep):
         items = list(raw)
     except Exception:
         return None
-    tags = []
-    seen = set()
+    tags, seen = [], set()
     for item in items:
         if not isinstance(item, str) or len(item) > _ASSET_TAG_CHARS:
             continue
