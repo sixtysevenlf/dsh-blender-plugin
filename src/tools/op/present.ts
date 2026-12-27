@@ -6,13 +6,77 @@ export const render = renderStructured
 
 const MAX_ITEMS = 32
 const MAX_TEXT = 160
-const PATH_PATTERNS = [
-  /[A-Za-z]:[\\/][^\s"'<>|]*/g,
-  /\\\\[^\s"'<>|]+/g,
-  /(^|[\s("'=])\/[^\s"'<>|]+/g,
-]
 const SECRET_PATTERN =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|password|secret)\s*[:=]\s*\S+)/gi
+const PATH_START = /[A-Za-z]:[\\/]|\\\\|\//g
+const PATH_BEFORE = /[\s([{'=，。；：、（]/
+const PATH_DELIMITERS = new Set('\n\r\t"\'<>|,;，；。：！？!?、')
+const PATH_PLACEHOLDERS = ['[secret]', '[path]']
+const PATH_EXTENSION = /^[^\s/\\]*\.[A-Za-z0-9]{1,8}$/
+
+function pathStartBoundary(text: string, index: number): boolean {
+  return index === 0 || PATH_BEFORE.test(text[index - 1] ?? '')
+}
+
+function scanPathTokenEnd(text: string, index: number, driveColon: number): number {
+  let i = index
+  while (i < text.length) {
+    const ch = text[i] as string
+    if (ch === ' ' || ch === '\t' || PATH_DELIMITERS.has(ch)) break
+    if (ch === ':' && i !== driveColon) break
+    if (ch === '[' && PATH_PLACEHOLDERS.some((p) => text.startsWith(p, i))) break
+    i += 1
+  }
+  return i
+}
+
+function readPathToken(text: string, index: number): { start: number; end: number } | null {
+  let i = index
+  while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1
+  if (i >= text.length || PATH_DELIMITERS.has(text[i] as string)) return null
+  if (PATH_PLACEHOLDERS.some((p) => text.startsWith(p, i))) return null
+  const end = scanPathTokenEnd(text, i, -1)
+  return end > i ? { start: i, end } : null
+}
+
+function findPathEnd(text: string, start: number): number {
+  const drive = /^[A-Za-z]:[\\/]/.test(text.slice(start, start + 3))
+  let end = scanPathTokenEnd(text, start, drive ? start + 1 : -1)
+  let last = end
+  while (end > start && end < text.length) {
+    const token = readPathToken(text, end)
+    if (!token) break
+    const value = text.slice(token.start, token.end)
+    if (value.includes('/') || value.includes('\\') || PATH_EXTENSION.test(value)) {
+      last = token.end
+    }
+    end = token.end
+  }
+  return last
+}
+
+function redactPaths(text: string): string {
+  let out = ''
+  let kept = 0
+  let search = 0
+  while (search < text.length) {
+    PATH_START.lastIndex = search
+    const match = PATH_START.exec(text)
+    if (!match) break
+    const start = match.index
+    search = start + 1
+    if (!pathStartBoundary(text, start)) continue
+    if (match[0] === '/' && (start + 1 >= text.length || /\s/.test(text[start + 1] as string))) {
+      continue
+    }
+    const end = findPathEnd(text, start)
+    if (end <= start) continue
+    out += text.slice(kept, start) + '[path]'
+    kept = end
+    search = end
+  }
+  return out + text.slice(kept)
+}
 
 function isModelingReceipt(value: unknown, legal: readonly string[]): boolean {
   return (
@@ -25,14 +89,7 @@ function isModelingReceipt(value: unknown, legal: readonly string[]): boolean {
 
 function safeText(value: unknown, max = MAX_TEXT): string | null {
   if (typeof value !== 'string') return null
-  let text = value
-  for (const pattern of PATH_PATTERNS) {
-    text = text.replace(pattern, (match, prefix: unknown) => {
-      void match
-      return (typeof prefix === 'string' ? prefix : '') + '[path]'
-    })
-  }
-  text = text.replace(SECRET_PATTERN, '[secret]')
+  const text = redactPaths(value.replace(SECRET_PATTERN, '[secret]'))
   return text.length > max ? text.slice(0, max) + '…' : text
 }
 
