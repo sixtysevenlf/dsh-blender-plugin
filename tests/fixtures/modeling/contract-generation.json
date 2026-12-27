@@ -13,6 +13,12 @@
     }
   },
   "baseline": {
+    "sourceCommit": "06ae144f9a1ae27522d90ff32699f1ede1f8fb99",
+    "fileCount": 23,
+    "aggregateSha256": "a382f148c568c1bfd28af70a80c8b613aeb48abfeba15c2d456447f86e64ca89",
+    "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
+  },
+  "previousBaseline": {
     "fileCount": 22,
     "aggregateSha256": "2374a05c1b308dbfc8db61e9efd84848dd1ca4178115c685063c16ef2faafe33",
     "method": "rows = files.map(e=>[e.file,sha256(e.content)]).sort(([a],[b])=>a<b?-1:a>b?1:0); sha256(JSON.stringify(rows))"
