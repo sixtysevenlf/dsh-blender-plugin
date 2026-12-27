@@ -147,7 +147,7 @@
   - Out: 不改 `runtime/selectionstore.ts` 或 HTTP routes；不删除/放宽旧 objects/collection 测试；不校验/保存 sourceVersion/thumbnail/像素。
   - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/selection-asset.test.ts tests/integration/js/selection-store.test.ts tests/integration/js/host-selection.test.ts` 按预期失败。测试覆盖合法 asset refs 1–20、四 source、id_type 属于 host 39 类型清单、name 非空≤200、library null 或≤500 且 dsh/user 必须非空绝对路径形态（含 Windows 盘符与 POSIX 形态）、可选 tags 类型/每项≤100/最多20/去重；空数组/21 个/未知 source/非法 id_type/非法字段整条 `put` 返回 `{ok:false,error:"invalid_asset_selection"}` 且 seq 不前进；HTTP `POST /host/selection` 返回结构化 400；合法载荷 snapshot 的 kind=asset、count/names 由清洗后的 assets 派生且无像素/缩略图字段；旧 objects/collection 截断/空选中语义不回归。
 
-- [ ] 3.8 【Green】实现 selectionstore 的 asset 严格校验分支
+- [x] 3.8 【Green】实现 selectionstore 的 asset 严格校验分支
   - Scope: `runtime/selectionstore.ts`, `src/surfaces/core/selection.ts`（仅共享类型声明若需要）。
   - Out: 不改变 objects/collection 消毒/接收、count/names/truncated 语义；不新增 route；不保存 sourceVersion/thumbnail/原始像素；不改 Web/TUI 文案（3.10）。
   - Verify: 按 D9 增加 `SanitizedSelection.kind: "objects"|"collection"|"asset"` 与 assets 字段，合法 asset 整条清洗并派生 count/names，非法返回 `{ok:false,error:"invalid_asset_selection"}` 供 HTTP 映射 400；旧类型行为保持。task 3.7 vitest 全部通过。

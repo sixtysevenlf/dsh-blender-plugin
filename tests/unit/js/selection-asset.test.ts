@@ -240,6 +240,10 @@ describe('asset selection sanitising', () => {
       ok: false,
       error: 'invalid_asset_selection',
     })
+    expect(store.put(payload([ref()], { extra: true }))).toEqual({
+      ok: false,
+      error: 'invalid_asset_selection',
+    })
   })
 
   it('does not regress legacy objects/collection sanitising, truncation or empty selection', () => {
