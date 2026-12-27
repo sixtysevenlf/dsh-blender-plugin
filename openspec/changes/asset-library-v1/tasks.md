@@ -83,12 +83,12 @@
   - Out: 不实现 get/import 的调用接线（2.8/2.10）；不按来源版本预检跳过 libraries.load；不只给旧关键词加一个 not a blend token；不改其它 op、生成物或文档；仅 bump该包版本并回写冻结。
   - Verify: 实现 D4/D5 的统一判定：对可解析新/旧头文件实际调用加载；仅捕获真实加载失败后，以规范化 `sourceVersion` 与运行 Blender major/minor 的数值比较判定，来源更高即版本不兼容（与关键词无关），保留明确版本文本回退但泛化错误在来源不高于当前时为invalid。helper 放在 scan/importer 可共用的一处，供 get/importer 后续调用，不复制规则。2.5及原scan单测全通过；对真实 `temp/asset-cross-version/from-5.2.blend` 的 same纯逻辑或 native 红测在2.2就绪后可得到unsupported；按D10 bump版本并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
 
-- [ ] 2.7 [重开·get 实际失败/字段 Red] 【Red】为 asset_get 的版本失败归类与回执字段补失败单测（保留 current_file 与缩略图断言）
+- [x] 2.7 [重开·get 实际失败/字段 Red] 【Red】为 asset_get 的版本失败归类与回执字段补失败单测（保留 current_file 与缩略图断言）
   - Scope: 仅测试 `tests/unit/python/test_asset_get.py`（保留current_file等全部原测试；不改scan/thumbs或包版本）。
   - Out: 不把既有实现回退为空壳、不改生产逻辑；不放宽现有成功/缩略图/失败回滚断言；新增版本失败断言初始须红。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_get.py -q`，旧断言仍绿、新断言红。用fake bpy/实际形状文件至少覆盖：①真实17字节头、fake current4.2、libraries.load实际抛泛化OSError；文件ref的 `asset_get` 返回top-level `ok:false,error=asset_version_unsupported,stage=get,path=绝对路径,sourceVersion=5.2,currentVersion=4.2`及非空可执行hint，不返回成功metadata/images，不把not a blend原样出现在hint；当前旧实现至少失败于分类/缺字段，不能仅因测试夹具坏而红。②旧合法头来源5.2但泛化失败也须同归类；来源不高于当前且泛化/结构错误仍asset_invalid_file，不伪造版本字段。③来源更高但fake加载成功仍正常get并保留sourceVersion，不预先拒绝。
 
-- [ ] 2.8 [重开·get 分类与字段 Green] 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
+- [x] 2.8 [重开·get 分类与字段 Green] 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG）
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（get实际失败分支及失败回执附加上下文）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.7测试。
   - Out: 不实现 import/selftest、不在 Python 做 host session gate、不改 list/分类语义另写一套；不填假图或以UI字段替代顶层回执；不按版本号预判；仅 bump版本并回写冻结。
   - Verify: `_load_target_item`只在真实libraries.load抛错后调用2.6同一helper；版本不兼容失败由get路径返回D5规定的top-level字段（path为绝对路径，sourceVersion/currentVersion与hint准确且不含底层raw），正常成功、thumbnail三态、current_file及旧测试保持通过；2.7 pytest全绿。按D10 bump版本后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录Red→Green。

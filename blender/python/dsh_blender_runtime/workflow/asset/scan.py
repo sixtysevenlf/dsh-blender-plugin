@@ -496,8 +496,15 @@ def _list_current_file_rows(bpy: Any) -> list[dict[str, Any]]:
     return rows
 
 
-def _get_failure(code: str, hint: str) -> dict[str, Any]:
-    return {"ok": False, "error": code, "stage": "get", "hint": hint}
+def _get_failure(code: str, hint: str, **extra: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "ok": False,
+        "error": code,
+        "stage": "get",
+        "hint": hint,
+    }
+    result.update(extra)
+    return result
 
 
 def _parse_get_args(args: Any) -> dict[str, Any]:
@@ -656,14 +663,18 @@ def _load_target_item(
             return item, loaded, None
         return None, loaded, None
     except Exception as exc:
-        if _looks_like_version_error(exc):
+        current_version = _current_version_label(bpy)
+        if _is_version_load_failure(exc, source_version, current_version):
             return (
                 None,
                 loaded,
                 _get_failure(
                     "asset_version_unsupported",
-                    "asset file requires a newer Blender version (source %s, current %s)"
-                    % (source_version, _current_version_label(bpy)),
+                    "open the asset with a newer Blender version or re-export it from Blender %s"
+                    % (current_version or "current"),
+                    path=os.path.abspath(file_path),
+                    sourceVersion=source_version,
+                    currentVersion=current_version,
                 ),
             )
         return None, loaded, _get_failure(
