@@ -78,3 +78,33 @@ def test_native_gui_report_is_explicit(native_gui_run):
     out_dir = Path(report["out_dir"]).resolve()
     assert out_dir.is_dir(), _dump(native_gui_run)
     assert out_dir == Path(native_gui_run["work_dir"]).resolve() / "out", _dump(native_gui_run)
+
+def test_asset_browser_gui(tmp_path_factory):
+    """Run the asset-browser scenario inside a real GUI Blender window."""
+    executable = harness.require_blender()
+    harness.require_desktop()
+    module = {
+        "id": "asset_browser",
+        "path": "tests/e2e/gui/native/asset_browser.py",
+        "preloads": (),
+        "timeout": 600,
+    }
+    base = tmp_path_factory.mktemp("t11b-gui-asset_browser")
+    run = harness.run_native_module(base, executable, module)
+    run["module"] = module
+    assert run["returncode"] == 0, _dump(run)
+    report = run["report"]
+    assert report is not None, _dump(run)
+    assert report["ok"] is True, _dump(run)
+    assert report["failed"] == 0, _dump(run)
+    assert report["passed"] >= 1, _dump(run)
+    assert report["stage"] == "done", _dump(run)
+    failures = [t for t in report["tests"] if not t["ok"]]
+    assert failures == [], _dump(run)
+    assert report["module"] == module["id"], _dump(run)
+    assert report["module_path"].replace("\\", "/").endswith(module["path"]), _dump(run)
+    assert report["preloads"] == [], _dump(run)
+    assert report["blender_version"].startswith("4.2."), _dump(run)
+    out_dir = Path(report["out_dir"]).resolve()
+    assert out_dir.is_dir(), _dump(run)
+    assert out_dir == Path(run["work_dir"]).resolve() / "out", _dump(run)

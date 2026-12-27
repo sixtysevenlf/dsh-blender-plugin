@@ -7,7 +7,7 @@
   - Out: 不改生产代码、不放宽断言、不写 skip；新建资产能力的缺口只能记为预期失败。
   - Verify: 在 `DSH_BLENDER_EXE` 指到 4.2.23 LTS 时运行 `python -m pytest -o addopts= -m "blender and not gui" tests/e2e/blender/test_native_e2e.py -q -k asset`，测试收集成功且因缺少 asset op/实现而失败，失败原因不是语法/路径/夹具错误；JS 集成测试用 vitest 收集时按预期失败。场景覆盖对象/材质/集合/一个非对象 ID 的保存与重开查询、同名 `-2` 不覆盖、对象/集合名称映射、失败清理与回滚、空集合缩略图、成功保存与 unlink 失败 warning、Windows 保留名/非法字符文件名真实保存、真实 4.2.23 的 `ID_TYPE_COLLECTIONS` 全表逐项核对（集合存在、可标记资产并记录不支持项）、Essentials 本地资产导入、current_file 已存在不复制、selftest 不污染真实库/场景，以及版本头/跨版本入口。
 
-- [ ] 1.2 【Red·验收】编写真实 Asset Browser GUI 场景（实现前）
+- [x] 1.2 【Red·验收】编写真实 Asset Browser GUI 场景（实现前）
   - Scope: 仅测试：`tests/e2e/gui/native/asset_browser.py`, `tests/e2e/gui/test_native_gui.py`, `tests/e2e/gui/gui_harness.py`。
   - Out: 不改生产代码；不做 5.3 专项适配或大库性能基准。
   - Verify: 在可用的 GUI Blender 4.2.23 上运行 `python -m pytest -o addopts= -m gui tests/e2e/gui/test_native_gui.py -q -k asset_browser`，场景覆盖选中 0/1/20/21 个真实资产时的面板空态/可发送/禁用/不抛异常、DSH/用户库/Essentials/当前文件均显示、发送后 `/host/selection/latest` 得到 `kind:"asset"` 1–20 个 refs 且草稿文本含来源与导入提示、面板只读；实现前因缺面板/发送功能而失败（非语法/环境错误）。若本机无可用 GUI，记录未运行原因，不标通过。
