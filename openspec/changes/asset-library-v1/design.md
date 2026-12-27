@@ -13,11 +13,12 @@
 - addon 版本从 `contracts/source/protocol.json` 的 `addon.version` 生成到 `gateway_schema.py` / `gateway-schema.generated.ts`；`blender_manifest.toml` 必须与生成值一致（`scripts/build-extension.mjs` 校验）。`minimumVersion` 在 `runtime/transport/addon-handshake.ts` 强制。当前没有资产库实现、资产相关配置或资产 family。
 - 选择链路：`runtime/selectionstore.ts` 的 `SanitizedSelection.kind` 只有 `objects | collection`；当前 `sanitizeSelectionPayload` 对字符串/数组是截断式消毒，`put` 对空选中也接收。`runtime/http/host/routes.ts` 的 `POST /host/selection` 在 `put` 返回 `{ok:false}` 时回 HTTP 400。草稿文本已经统一到 `src/surfaces/core/selection.ts`：TUI 的 `src/tui/selection.ts` 直接 `selectionMessageText`，Web 的 `src/surfaces/web/data/selection.ts` 也 import 它；只有 TUI 有 `selectionChipTitle`。不存在 `src/client/index.js`。
 - 持久 home：`runtime/home.ts` 的 `resolveHome` 优先级为 `DSH_BLENDER_HOME` → `DSH_BLENDER_PROFILE_HOME` → `$DSH_HOME/dsh-blender[/profiles/<encoded>-<hash8>]` → `~/.dsh/dsh-blender`；`getHome()` 进程内缓存；`HOME_LAYOUT_DIRS = logs,state,jobs,sessions,queue,cache,vision`（无 assets）。没有 `plugin-home` / `ensure*` 能力，没有 host `assetLibraryDir` 或 `DSH_BLENDER_ASSET_LIBRARY`（`git log -S assetLibraryDir` 只命中 2026-11-13 的 openspec 文档提交）。
-- host→addon 运行时事实通道：`runtime/transport/settings.ts buildSettings(runtime)` 构造 `runtime` / `env` / `engine` / `capture` / `diagnostics` / `features`，`handshake_ok.settings` 下发；addon `session/settings.py` 先用生成的 `generated/settings_schema.py` 整包校验，再连接线程应用 `env/diagnostics/features/runtime`、主线程应用 `engine/capture`，`_sync_facts()` 写入 `blender/python/dsh_blender_runtime/kernel/facts.py` 的 `SessionFacts`（`K.facts`）。现有 `env.home` 是 host OS home（`paths.ENV_SETTINGS.home = HOME/USERPROFILE`），不是插件私有 home。
+- host→addon 运行时事实通道：`runtime/transport/settings.ts buildSettings(runtime)` 构造 `runtime` / `env` / `engine` / `capture` / `diagnostics` / `features`，`handshake_ok.settings` 下发；addon `session/settings.py` 先用生成的 `generated/settings_schema.py` 整包校验，再连接线程应用 `env/diagnostics/features/runtime`、主线程应用 `engine/capture`，`_sync_facts()` 通过 `apply_session` 更新 `blender/python/dsh_blender_runtime/kernel/facts.py` 的当前 `SessionFacts`（读取入口 `facts.current()`；`K.facts` 只是 `install` 时的启动快照，设置热更新后不作为读取点）。现有 `env.home` 是 host OS home（`paths.ENV_SETTINGS.home = HOME/USERPROFILE`），不是插件私有 home。
 - 无头执行：`runtime/execution/headless/index.ts createHeadlessRun(E)` 提供同步 `headless(opts)` 与队列版 `headlessJob(job)`；`assemble.ts` 在 `planDispatch` 之后创建它并只挂到 `EngineSurface.headless`。`headless(opts)` 支持 `script`/`script_file`/`file`、`preload`、`args`、`timeoutMs`、`out_json`、`env`、`useUserConfig`、`factoryStartup`，默认以 `-b --factory-startup` 启动并经 `KERNEL_BOOTSTRAP` 预置 `K`；脚本 `print("HEADLESS " + json)` 会被解析成回执 `result`。`useUserConfig:true` 会设置 `BLENDER_USER_CONFIG` / `BLENDER_USER_SCRIPTS`。作业队列另有 pending 64 / cpu 2 / gpu 1 / priority 等容量与调度策略。
 - 图片回执：`src/tools/op/plan-response.ts finishPlanResponse` 对默认 `attachWanted` 列表（`img_digest`、`qc_compare`、`visualreport_report`、`qc_visual_report`、`shapesolve_solve`）或其他显式 `attach_images` 调 `attachPaths(ctx, planImagePaths(res), ..., 2)`；`src/utils/image.ts planImagePaths` 已会读取 `res.images` 里的路径或 `{path|crop|out|file}`；`attachPaths` 读取源 PNG 后不删除它。
 - 质量门禁：`npm run gate -- --list` 共 36 行，包含 `typecheck`、`lint`、`format`、`build`、`structure`、`finalization`、`unit`、`integration`、`contract`、`python`、`matrix`、`extension-unit`、`extension-typecheck`、`python-static`、`extension-check`、`extension-build`、`package`、`smoke-install` 等；旧的 `npm run lint` / `check:structure` / `check:finalization` / `check:build` 不是独立 script。`npm run test:matrix` 跑 `node scripts/check-behavior-matrix.mjs --release`。
 - 当前真实 Blender E2E 自动化基线是 4.2.23 LTS（`tests/README.md:62`）；`DSH_BLENDER_EXE` 指向哪套 Blender 就跑哪套。4.5 / 5.2 的实测来自停放前的本机记录，本次修订未重新运行；实现期按需复验并记录，不写入 CI 承诺。
+- **Essentials 实测（2026-12-27，Blender 4.2.23 LTS `--background --factory-startup`）**：`bpy.utils.system_resource("DATAFILES", path="assets")` 指向安装目录的 `...\4.2\datafiles\assets`，其中有 `geometry_nodes/procedural_hair_node_assets.blend` 与 `geometry_nodes/smooth_by_angle.blend`。用 `bpy.data.libraries.load(path, assets_only=True, link=True)` 读到 26 个 Hair Geometry Node 资产（加 1 个无 `asset_data` 的依赖 helper `shape_range`）与 `Smooth by Angle` 1 个资产，带 description/tags/catalog 与预览；`link=False` 在干净进程分别实际导入 27/1 个本地 node group（26+1 个资产均为本地、`library is None`）。证据在 `local-workspace/asset-revision/probe/`。后台上下文没有 GUI `context.selected_assets`，本次没有测量 Asset Browser 的 `AssetRepresentation.full_path` 文本；无论 UI 路径字段形态如何，内置 Essentials 的捆绑文件是本地可读、可 append 的，MUST NOT 被当作 `asset_not_local`。
 
 ### Codebase Design：模块、interface 与 seam
 
@@ -25,10 +26,10 @@
 
 | Module | Interface（调用方必须知道的最小事实） | 藏在 implementation 里的复杂度 | Leverage / Locality |
 | --- | --- | --- | --- |
-| `workflow.asset`（Python，`blender/python/dsh_blender_runtime/workflow/asset/`） | 模块尾 `API = api({version, dispatch, save, list, get, import_asset, selftest})`；统一结果 `{ok, ...}` / `{ok:false,error,stage,hint,next?,details?}` | 39 种 `id_type` → `bpy.data` 集合映射、`AssetRef` 校验、路径 realpath 包含检查、版本读头、命名与冲突后缀、原子落位、缩略图生成/读取、导入快照回滚、当前文件保护 | 保存/查询/导入/自检与 Gateway headless 探针都调同一份实现；纯逻辑可只靠 pytest + 临时目录测试。删掉它，这些知识会散回 UI、Gateway、测试夹具 |
-| `runtime/core/plan/asset/`（Gateway 本地编排） | `localAssetOp(op, payload, deps)` → 命中则返回结果 / 未命中交回 GUI 路由；`deps` 只需 `{runHeadless, dshRoot, paths}`（或等价窄 port） | 输入 shape 检查、session-free 分支、headless 内联脚本拼装、`user` 源加载用户偏好、结果/失败映射、超时 | 一个 adapter 让 `plan-dispatch.ts` 不背资产细节；测试注入假 `runHeadless` 即可覆盖策略与失败，不需要真 Blender。删掉它，进程编排与脚本拼装会复制进 plan-dispatch 或 Python |
+| `workflow.asset`（Python，`blender/python/dsh_blender_runtime/workflow/asset/`） | 模块尾 `API = api({version, dispatch, save, list, get, "import": import_asset, selftest})`（literal API 的键必须与 catalog op 名一致，`import` 是 Python 关键字，所以用带引号的字符串键指向函数 `import_asset`）；统一结果 `{ok, ...}` / `{ok:false,error,stage,hint,next?,details?}` | 39 种 `id_type` → `bpy.data` 集合映射、`AssetRef` 校验、路径 realpath 包含检查、版本读头、命名与冲突后缀、原子落位、缩略图生成/读取、导入快照回滚、当前文件保护 | 保存/查询/导入/自检与 Gateway headless 探针都调同一份实现；纯逻辑可只靠 pytest + 临时目录测试。删掉它，这些知识会散回 UI、Gateway、测试夹具 |
+| `runtime/core/plan/asset/`（Gateway 本地编排） | `localAssetOp(op, payload, deps)` → 命中则返回结果 / 未命中交回 GUI 路由；`deps` 只需 `{runHeadless, dshRoot}`（或等价窄 port） | 输入 shape 检查、session-free 分支、headless 内联脚本拼装、`user` 源加载用户偏好、结果/失败映射、超时 | 一个 adapter 让 `plan-dispatch.ts` 不背资产细节；测试注入假 `runHeadless` 即可覆盖策略与失败，不需要真 Blender。删掉它，进程编排与脚本拼装会复制进 plan-dispatch 或 Python |
 | `runtime/execution/headless`（既有） | `createHeadlessRun(E).headless(opts)` | staging、bootstrap、进程监督、超时/取消、stdout 解析、回执与日志 | 资产查询通过 port 复用它，不另起 spawn；`runtime/capabilities/process-supervisor.ts` 仍是唯一子进程边界 |
-| `runtime/transport/settings.ts` + `kernel.facts.SessionFacts`（既有 seam） | host 侧 `settings.assets.root`；Python 侧 `K.facts` 的只读 `assets_root` | settings schema 校验、连接线程/主线程分流、handshake/update ack、headless 环境注入 | Host 是私有 home 唯一解析者；addon 与 headless 只消费事实，零 home 重复实现。删掉这个事实字段，addon 就会被迫读 env 猜路径 |
+| `runtime/transport/settings.ts` + `kernel.facts.SessionFacts`（既有 seam） | host 侧 `settings.assets.root`；Python 侧 `kernel.facts.current()` 的只读 `assets_root`；保存目标由 addon provider seam 提供（D2/D3） | settings schema 校验、连接线程/主线程分流、handshake/update ack、headless 环境注入 | Host 是私有 home 唯一解析者；addon 与 headless 只消费事实，零 home 重复实现。删掉这个事实字段，addon 就会被迫读 env 猜路径 |
 | `runtime/selectionstore.ts`（既有） | `put(payload) -> {ok:true,seq,received_at} | {ok:false,error}`；`snapshot()` / `consume()` 语义不变 | 对 `kind=asset` 的整条严格校验、refs 去重/上限、可选 tags 清洗；对既有 objects/collection 保持原截断行为 | 一个纯内存模块同时服务 HTTP、TUI、Web 与测试；严格规则只在入口一处落 |
 | `src/surfaces/core/selection.ts`（既有） | `selectionMessageText(payload)`（TUI/Web 共用）；TUI 另有 `selectionChipTitle` | asset 草稿文本（来源、名称、导入提示、多选数量）；来源标签映射 | 一份文本同时给 Web 与 TUI；不在两个 surface 各写一份 |
 | Addon 面板 / operator / `commands/selection.py` 的 `build_asset_payload` | 读 `context.selected_assets` → `AssetRef[]`；`_post_selection_payload(payload, timeout)` | `AssetRepresentation` 字段提取、数量上限/空态、活动资产排序、错误上报 | 薄 adapter；不复制任何保存/导入/缩略图逻辑 |
@@ -68,38 +69,39 @@ type AssetSource = 'dsh' | 'user' | 'essentials' | 'current_file'
 
 type AssetRef = {
   source: AssetSource
-  library: string | null // Blender 可见的绝对 .blend 路径；essentials / 未保存当前文件可为 null
+  library: string | null // Blender 可见的绝对 .blend 路径；essentials 可为捆绑文件真实路径或 null；未保存当前文件可为 null
   id_type: AssetIdType   // Blender AssetRepresentation 的 39 种 ID 类型之一
   name: string           // ID 名；同一 .blend + id_type 内唯一
 }
 ```
 
-- `dsh`：`<private home>/assets` 之下的文件；`user`：Blender 偏好 `filepaths.asset_libraries` 里已注册的非 DSH 库；`essentials`：Blender 内置 Essentials；`current_file`：当前打开文件 live `bpy.data` 中 `asset_data` 非空的 ID。
+- `dsh`：`<private home>/assets` 之下的文件；`user`：Blender 偏好 `filepaths.asset_libraries` 里已注册的非 DSH 库；`essentials`：Blender 内置 Essentials——随安装提供、位于 Blender `datafiles/assets` 的本地捆绑 `.blend`（4.2.23 实测为 2 个文件、27 个带 `asset_data` 的 GeometryNodeTree 资产）；`current_file`：当前打开文件 live `bpy.data` 中 `asset_data` 非空的 ID。
 - 身份键是 `(source, library, id_type, name)`（规范化后）；同一个 `.blend` 多资产每个一行；tags 只做筛选/展示，不参与身份与导入。`asset_import` 只吃 `ref`，忽略 tags。
-- 39 种 `id_type` 到 `bpy.data` 集合的映射与“可资产化”校验只在 `workflow/asset/ref.py` 的字面表 `ID_TYPE_COLLECTIONS` 里；`runtime/core/plan/asset/id-types.ts` 只保留同一清单供 selection 严格校验使用，`tests/unit/js/contract/asset-id-types.test.ts` 从两侧读取并断言集合与长度同为 39，防止漂移。实现期须在真实 Blender 4.2 上重新核对实际可用类型，不以猜测补表。
+- 39 种 `id_type` 到 `bpy.data` 集合的映射与“可资产化”校验只在 `workflow/asset/ref.py` 的字面表 `ID_TYPE_COLLECTIONS` 里；`runtime/core/plan/asset/id-types.ts` 只保留同一清单供 selection 严格校验使用，`tests/unit/js/contract/asset-id-types.test.ts` 从两侧读取并断言集合与长度同为 39，防止漂移。task 1.1 写完真实 native 测试后，由 task 6.1 在 Blender 4.2.23 上逐项核对实际可用的 39 种映射，不以猜测补表；实测不符由 task 2.2 更新表并同步 TS 镜像、测试与文档。
 - `asset_list` 返回 `ref` 加展示元数据（tags、sourceVersion、thumbnail 状态、readable 等）；`asset_get` / `asset_import` 直接吃 `ref`。`library` 路径字符串原样来自 Blender / host，不在传输层改写；realpath 校验和路径包含检查在 `workflow.asset` 内完成。
 
 ### D2 — 保存位置：host 解析 home，addon 决定库与子目录
 
 - 当前代码没有 `assetLibraryDir` / `DSH_BLENDER_ASSET_LIBRARY`，也**不新增**它们；`runtime/home.ts` 是私有 home 唯一解析器，现有 `DSH_BLENDER_SHARED_HOME` 只影响共享 root。
 - Host 在 `runtime/transport/settings.ts buildSettings(runtime)` 里计算 `root = runtime.paths.toBlenderPath(path.join(getHome(), 'assets'))`，以顶层 `assets: { root: string }` 加进 `contracts/source/protocol.json` 的 `settings.schema.properties`（`additionalProperties:false`、`root` 非空字符串）。生成后的 `gateway_schema.py` / `gateway-schema.generated.ts` / `generated/settings_schema.py` 同时更新。
-- Addon `session/settings.py` 的 `apply_payload` 接受 `assets`（连接线程即可应用，无 bpy），校验为正常绝对路径后存入 `self.assets = {"root": ...}`，并随 `_sync_facts()` 写入 `kernel.facts.SessionFacts.assets_root`。`SessionFacts` 新增 `assets_root: str`，来源是 handshake 的 `assets` block 或环境 `DSH_ASSET_ROOT`（headless 查询用）。`workflow.asset` 只读 `K.facts.assets_root`，不回读 `DSH_BLENDER_HOME` / `DSH_HOME`，不自行 join 私有 home。
-- Addon 偏好（`ui/preferences.py`）新增：`asset_library_name`（默认 `DSH Assets`）、`asset_subfolder`（默认空，必须是无 `..`、无绝对路径的相对子目录）、只读显示 `resolved_library_path`。解析规则：若已注册同名库（`context.preferences.filepaths.asset_libraries`）存在则用它的目录；否则在首次保存时用 `K.facts.assets_root` 建目录、`bpy.ops.preferences.asset_library_add(directory=...)` 注册为 `asset_library_name`。用户删除事实根、目录不可创建/不可写、或没有可用可写库 → `asset_library_unavailable` / `asset_library_readonly`，附路径、原因、修复提示。
-- 默认 DSH 库根不加入 `HOME_LAYOUT_DIRS`（不预热目录）；`asset_list` 对不存在的 DSH 根返回空列表 + 库路径，不 mkdir；首次保存由 addon 创建。`asset_save` 回执的 `ref.source` 按实际库目录判定：等于/位于 `assets_root` 之下 → `dsh`；其他已注册可写库 → `user`。
+- Addon `session/settings.py` 的 `apply_payload` 接受 `assets`（连接线程即可应用，无 bpy），校验为正常绝对路径后存入 `self.assets = {"root": ...}`，并随 `_sync_facts()` 写入 `kernel.facts.SessionFacts.assets_root`。`SessionFacts` 新增 `assets_root: str`，来源是 handshake 的 `assets` block 或环境 `DSH_ASSET_ROOT`（headless 查询用）。`workflow.asset` 只通过 `kernel.facts.current().assets_root` 读取（`apply_session` 后即时可见，不读可能陈旧的 `K.facts` 快照），不回读 `DSH_BLENDER_HOME` / `DSH_HOME`，不自行 join 私有 home。
+- Addon 偏好（`ui/preferences.py`）新增：`asset_library_name`（默认 `DSH Assets`）、`asset_subfolder`（默认空，必须是无 `..`、无绝对路径的相对子目录）、只读显示 `resolved_library_path`。解析规则：若已注册同名库（`context.preferences.filepaths.asset_libraries`）存在则用它的目录；否则仅在 `resolve_asset_save_target(..., ensure=True)` 的真实首次保存路径用 `facts.current().assets_root` 建目录、`bpy.ops.preferences.asset_library_add(directory=...)` 注册为 `asset_library_name`（只读显示走 `ensure=False`，不创建目录）。用户删除事实根、目录不可创建/不可写、或没有可用可写库 → `asset_library_unavailable` / `asset_library_readonly`，附路径、原因、修复提示。
+- **保存目标 seam（修订）**：`workflow.asset` 定义只读 `SaveTarget` 值对象 `{libraryName, libraryRoot, subfolder, libraryDir, source}`；`libraryRoot` 是已解析的可写库根，`libraryDir = join(libraryRoot, subfolder)`，`source` 为 `dsh`（位于 `assets_root` 下）或 `user`。Addon `ui/preferences.py` 的 `resolve_asset_save_target(context, ensure=False)` 是唯一 resolver：`ensure=False` 只读计算显示/分类，不建目录；`ensure=True` 仅在真实保存调用时按需创建默认 `assets_root[/subfolder]` 并调用 `asset_library_add` 注册，随后返回 `SaveTarget`；失败返回 `{ok:false,error,stage,hint}`。Runtime 不 import addon，也不读 addon preferences。Addon GUI 执行入口 `commands/core/__init__.py` 的 `execute_code` 在 exec 前幂等地把 resolver 闭包注册到 `workflow.asset.save.register_target_provider(provider)`；`asset_save` 的公开参数不增加路径，内部由已注册 provider 取得 `SaveTarget`，再调用 `save_core(args, target)`。没有 provider（包括 headless）或 provider 返回失败 → 结构化 `asset_library_unavailable`/`asset_library_readonly`，不写文件。`asset_selftest` 不注册也不调用真实 provider，直接构造隔离临时 `SaveTarget` 调用同一 `save_core`。测试用 fake provider/fake context 覆盖注册幂等、每次保存读取最新偏好与错误分支。
+- 默认 DSH 库根不加入 `HOME_LAYOUT_DIRS`（不预热目录）；`asset_list` 对不存在的 DSH 根返回空列表 + 库路径，不 mkdir；首次保存由 addon 创建。`asset_save` 回执的 `ref.source` 按实际库目录判定：等于/位于 `assets_root` 之下 → `dsh`；其他已注册可写库 → `user`。用户明确选择并注册的外部可写库是用户管理的资产目的地：写到那里的文件不复制到插件 home，也不属于插件自有持久数据；插件自有配置、缓存、作业与 DSH 默认库仍遵守 home 规则（见 plugin-home 的 MODIFIED `Persistent data lives under home`）。
 
 ### D3 — 保存：只新建、原子落位、当前文件保护
 
 `workflow.asset` 的 `asset_save` 顺序：
 
 1. 解析 `id_type + name` 或 object/material/collection 便捷参数，确定唯一 ID；多选/空选/未知对象 → 结构化拒绝。校验 `id_type` 在 `ID_TYPE_COLLECTIONS` 且可资产化，否则 `unsupported_asset_type`。
-2. 读 addon 配置解析出的可写库根 + 合法 subfolder；拒绝 Essentials、当前文件、只读库与不可写路径。
+2. 通过已注册 `AssetSaveTargetProvider`（addon preferences resolver，`ensure=True`）取 `SaveTarget`；只接受其 `libraryDir`（已解析的可写库根 + 合法 subfolder）。provider 缺失/解析失败或目标是 Essentials、当前文件、只读库、不可写路径时返回对应结构化错误，不写文件；headless 不调用 save。
 3. `asset_mark()`（若未标记）、写入 description/tags；记录来源版本（`bpy.app.version_string` / 文件头来源）；按需同步生成缩略图。
-4. 文件名由 ID 名清理（去路径分隔符/控制字符/首尾空格与点；始终补 `.blend`；Windows 保留名因后缀可继续使用但要测试），目标为 `<library>/<subfolder>/<clean>.blend`。
+4. 文件名由 ID 名做跨平台一致的确定性清理：先把 `< > : " / \ | ? *`、路径分隔符与 ASCII 控制字符（U+0000–001F、U+007F）替换为 `_`；去首尾空白与结尾点；空 stem 用 `asset`。对清理后的 stem 取第一个 `.` 之前的基础名（无点则整个 stem）做大小写不敏感的 Windows 保留设备名检查（`CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9` 及 `¹`/`²`/`³` 上标变体），命中则在整个 stem 前加固定前缀 `_`；因此 `CON`→`_CON`、`nul.txt`→`_nul.txt`，`CON.blend` 等仍是设备名，不能因后缀放行。最后始终补 `.blend`，目标为 `<libraryDir>/<clean>.blend`；同名冲突沿用 `-2`/`-3` 后缀。
 5. 目标 realpath 等于 `bpy.data.filepath` → `asset_path_invalid`，不调用会崩溃的写入。
-6. 写同目录临时文件 `<target dir>/.tmp-<uuid>.blend`，用 `bpy.data.libraries.write(..., fake_user=False, path_remap=...)` 一类只写单资产的方式；具体参数在实现任务里由真实 Blender 测试钉住。
+6. 写同目录临时文件 `<target dir>/.tmp-<uuid>.blend`。对外契约固定为：临时文件只包含目标 ID 及其资产元数据（描述/tags/预览等），不得改写或携带当前文件的其他用户数据；具体 `bpy.data.libraries.write(...)` 的参数组合（如 `fake_user`、`path_remap`、是否 `copy` 等）属于实现自由，由 task 2.3/6.1 的真实 Blender 测试验证只能产出该契约，不得改变外部结果。
 7. **不覆盖落位**：优先 `os.link(temp, target)`（已存在 → `FileExistsError`）；`os.link` 不可用/不支持时用 `os.open(target, O_CREAT|O_EXCL, 0o644)` 独占预留空文件，再用 `os.replace(temp, target)` 只替换自己预留的文件。两条路都不覆盖他人已存在文件。
-8. 目标已存在时按 `-2`、`-3`… 最多 100 次尝试；仍冲突 → `asset_exists_race`。失败清理临时文件与预留文件，已存在目标不变。
-9. 成功返回 `{ok:true, ref, path, id_type, name, sourceVersion, thumbnail, elapsedMs}`；缩略图失败不回滚资产文件，回执标 `thumbnail.available=false` 与原因。`thumbnail=false` 是显式快速路径；材质同步预览慢（停放前实测 1–22 秒）如实报告耗时，不伪装成快。
+8. 目标已存在时按 `-2`、`-3`… 最多 100 次尝试；仍冲突 → `asset_exists_race`。可捕获失败必须清理本轮临时文件与已创建的零字节预留、恢复已有库状态，已存在目标不变。
+9. **成功收尾**：hard-link 成功后必须立即 unlink `temp`（`os.replace` 分支 temp 已被移走，无需删除）。正常成功时返回前本轮临时目录项 MUST 为空；唯一窄例外是底层 unlink `temp` 失败：已落位目标保持成功、不回滚也不重新落位，回执 `ok:true` 且顶层 `warnings` MUST 含对象 `{code:"temp_cleanup_failed", message:<诊断>}`，后续扫描忽略 `.tmp-*` 内部名（不产生重复资产）。`O_EXCL` 预留到 replace 之间若进程被强杀，可能留下零字节目标：后续查询必须将其标为 `readable:false, reason:"asset_invalid_file"`（不当作有效资产），后续保存因目标已存在使用下一后缀、绝不覆盖；可捕获异常不得留下零字节预留。返回 `{ok:true, ref, path, id_type, name, sourceVersion, thumbnail, elapsedMs, warnings?:Array<{code:string,message:string}>}`（`warnings` 仅在如 `temp_cleanup_failed` 的异常收尾出现），其中 `thumbnail` 是 `{available: boolean, ms?: number, reason?: string}`：缩略图失败不回滚资产文件，标 `available:false` 与原因。`thumbnail=false` 是显式快速保存路径；材质同步预览慢（停放前实测 1–22 秒）如实报告耗时，不伪装成快。
 
 ### D4 — 查询：Gateway 本地编排、同步 headless、current_file 走条件会话只读
 
@@ -112,19 +114,19 @@ type AssetRef = {
   id_type?: AssetIdType  // 单个类型
   query?: string         // 名称/描述子串
   tags?: string[]        // AND
-  limit?: number         // 默认 50，最大 200
-  offset?: number
-  refresh?: boolean      // v1 无持久缓存：每次实时扫描，refresh 只是可接受的布尔参数
+  limit?: number         // 默认 50，范围 1..200 的整数；非法/越界返回 invalid_params
+  offset?: number        // 默认 0，>= 0 的整数；非法返回 invalid_params
+  refresh?: boolean      // 可选布尔；v1 无持久缓存，每次实时扫描，非法非布尔返回 invalid_params
 }
 ```
 
-- `workflow.asset` 的 `list` / `get` 是唯一扫描实现：对文件库用 `bpy.data.libraries.load(path, link=True, assets_only=True)` 读元数据、资产是否带预览/版本头；对 `current_file` 只读 live `bpy.data` 中 `asset_data` 非空的 ID。每行 `ref` + 展示元数据，列表只报 `thumbnail: "embedded"|"missing"|"unreadable"`，不返回像素；`sourceVersion` 从 `.blend` 头解析，当前文件用 `bpy.app.version_string`。
-- Gateway 新增 `runtime/core/plan/asset/` 本地处理器（`index.ts` 等），由 `plan-dispatch.ts` 在 `planCallInner` 之前按 op 名分派，类似 `extCheckOp` / `renderGuardOp` / `shapeSearchOp` 的既有模式。它处理 `asset_help` 与文件库的 `asset_list` / `asset_get`：`asset_help` 返回本地静态帮助（所以 `catalog.json` 把 `help` 声明为 `hostOps`，Python dispatch 不需要 help 键）；文件库查询把参数 JSON 与 `dshRoot` 传入内联 headless 脚本。
-- 同步 headless：`assemble.ts` 把 `createHeadlessRun(...).headless` 以窄 port 注入 plan dispatch（可在 `assembleEngine` 内调整创建顺序或用延迟闭包，plan-dispatch 不直接 import 执行实现）。查询脚本形如 `print("HEADLESS " + K.api("workflow.asset")["dispatch"]("list", json.dumps(args)))`，走现有 `headless({script, timeoutMs, env:{DSH_ASSET_ROOT: mappedRoot}, ...})`；从回执 `result` 取结构化结果，把 `blender_exe_missing` / 超时 / 脚本错误映射成 `{ok:false, error, stage, hint}`。不调用 `headlessJob` / `jobStart`，不占 64 个 pending job 槽，也不排在 render 作业后面；每个请求一个短生命周期进程，退出即清理。
-- `user` 源必须读到用户的 Blender Asset Library 注册表：headless 查询传 `useUserConfig:true` 且 `factoryStartup:false`（默认 `--factory-startup` 不加载用户偏好，会漏掉全部用户库）；`essentials` / `dsh` 可用默认 factory 设置。`user` 的 `library` 参数必须是已注册库名或库根内绝对路径，拒绝任意路径扫描；扫描跳过非 `.blend`、符号链接、当前打开文件；损坏/版本不兼容文件不使整次失败，行内 `readable:false` 与原因（`asset_invalid_file` / `asset_version_unsupported`）。
+- `workflow.asset` 的 `list` / `get` 是唯一扫描实现：对文件库用 `bpy.data.libraries.load(path, link=True, assets_only=True)` 读元数据、资产是否带预览/版本头；对 `current_file` 只读 live `bpy.data` 中 `asset_data` 非空的 ID。`list` 每行是 `ref` + 展示元数据，`thumbnail` 只报字符串三态 `embedded` / `missing` / `unreadable`，不返回像素；`get` 返回元数据及同形的 `thumbnail` 对象 `{available: boolean, ms?: number, reason?: string}`，仅在可用时附 `images:[path]`；`sourceVersion` 从 `.blend` 头解析，当前文件用 `bpy.app.version_string`。
+- Gateway 新增 `runtime/core/plan/asset/` 本地处理器（`index.ts` 等），由 `plan-dispatch.ts` 在 `planCallInner` 之前按 op 名分派，类似 `extCheckOp` / `renderGuardOp` / `shapeSearchOp` 的既有模式。它处理 `asset_help` 与文件库的 `asset_list` / `asset_get`：`asset_help` 返回本地静态帮助，其六项操作清单 MUST 与生成投影一致、不得列出未投影 op（所以 `catalog.json` 把 `help` 声明为 `hostOps`，Python dispatch 不需要 help 键）；文件库查询把参数 JSON 与 `dshRoot` 传入内联 headless 脚本。
+- 同步 headless：`assemble.ts` 把 `createHeadlessRun(...).headless` 以窄 port 注入 plan dispatch（可在 `assembleEngine` 内调整创建顺序或用延迟闭包，plan-dispatch 不直接 import 执行实现）。查询脚本形如 `print("HEADLESS " + K.api("workflow.asset")["dispatch"]("list", json.dumps(args)))`，走现有 `headless({script, timeoutMs: 60_000, env:{DSH_ASSET_ROOT: mappedRoot}, ...})`；v1 单次查询超时默认固定 `60_000 ms`，不暴露公共 timeout 参数，测试通过注入/常量覆盖。从回执 `result` 取结构化结果；缺 Blender 保留可定位的 `blender_exe_missing`，超时映射 `{ok:false, error:"asset_query_timeout", stage:"timeout", hint:...}`，脚本/结果解析/领域失败映射为 `{ok:false, error, stage, hint}`（不得返回假空列表）。不调用 `headlessJob` / `jobStart`，不占 64 个 pending job 槽，也不排在 render 作业后面；每个请求一个短生命周期进程，退出即清理。
+- `user` 或 `all` 源必须读到用户的 Blender Asset Library 注册表：只要 `source === "user" || source === "all"`（`all` 的结果包含用户库），headless 查询 MUST 传 `useUserConfig:true` 且 `factoryStartup:false`（默认 `--factory-startup` 不加载用户偏好，会漏掉全部用户库）；`essentials` / `dsh` 可用默认 factory 设置。`essentials` 从 Blender `datafiles/assets` 的内置捆绑根发现（`bpy.utils.system_resource("DATAFILES", path="assets")`），不依赖用户配置或 GUI 会话。`user` 的 `library` 参数必须是已注册库名或库根内绝对路径，拒绝任意路径扫描；扫描跳过内部临时名（`.tmp-*`）、非 `.blend`、符号链接、当前打开文件；损坏/版本不兼容文件不使整次失败，行内 `readable:false` 与原因（`asset_invalid_file` / `asset_version_unsupported`）；零字节 `.blend` 一律 `readable:false` 与 `asset_invalid_file`，不当作有效资产。
 - 排序固定 `source, library, id_type, name`，排序后再 `offset/limit` 分页。`all` = `dsh + user + essentials`，不自动包含 `current_file`。
-- `current_file`：`asset_list(source:"current_file")` 与 `asset_get(ref.source:"current_file")` 命中 op-policy 的按参数规则，被判为 session-read；host 解析合法会话并把请求经生成的 `asset_` GUI 路由送进 addon，`workflow.asset` 在 GUI 内只读 live `bpy.data`。没有会话 → 平台既有 `session_required`。Gateway 本地处理器对这两类载荷返回“未命中”，交回 `planCallInner`。`asset_get` 文件引用则在 headless 中读预览：`image_pixels_float` 128×128 → 写一张临时 PNG 到 `paths.WIN_TMP` 下的专用临时文件，结果 `images:[path]`，不把像素数组放进 JSON。
-- 批量扫描性能 v1 不做基准；每次查询一个进程是已知成本，`limit` 默认 50 最大 200，单次 timeout 建议默认 60s（实现可调但必须可观察地失败为结构化超时）。
+- `current_file`：`asset_list(source:"current_file")` 与 `asset_get(ref.source:"current_file")` 命中 op-policy 的按参数规则，被判为 session-read；host 解析合法会话并把请求经生成的 `asset_` GUI 路由送进 addon，`workflow.asset` 在 GUI 内只读 live `bpy.data`。没有会话 → 平台既有 `session_required`。Gateway 本地处理器对这两类载荷返回“未命中”，交回 `planCallInner`。`asset_get` 文件引用在 headless、当前文件引用在 GUI 内读预览；预览可用时由 Python 在自身 OS 临时目录（`tempfile.gettempdir()`，例如 `%TEMP%/dsh-asset-<uuid>.png`）写一张唯一命名的 128×128 临时 PNG，结果 `images:[path]` 返回 Blender 进程可见的绝对路径，不把像素数组放进 JSON；写文件失败/预览缺失时 `thumbnail` 为 `{available:false, reason:"missing"|"unreadable"}` 或无图状态且不留下半写 PNG。Python `K.paths` 没有 `WIN_TMP` 属性，不得引用 host 的 RuntimePaths 字段；host 端用 `toWslPath` 映射后做 best-effort 清理（见 D6）。
+- 批量扫描性能 v1 不做基准；每次查询一个进程是已知成本。`limit` 默认 50、范围 1–200，`offset` 默认 0 且 >=0，非法/越界参数 MUST 返回 `invalid_params`（不静默截断）；单次查询 timeout 默认固定 60_000 ms，超时 MUST 返回结构化 `asset_query_timeout`。这些默认值与边界均由 task 2.3 / 3.1 的测试断言。
 
 ### D5 — 版本：读头，实际失败再结构化拒绝
 
@@ -134,25 +136,25 @@ type AssetRef = {
 
 ### D6 — 缩略图三态与 host 附图清理
 
-- 保存时同步 `asset_generate_preview()` 并随同一 `.blend` 持久化；回执带实际耗时 `ms` 与可用状态。
-- 空集合预览尺寸 0 → `available:false, reason:"empty_collection"` / 列表 `missing`，不生成占位图。
-- `asset_list` 只报三态；`asset_get` 读 `image_pixels_float`（128×128 = 65536 floats）写 128×128 临时 PNG 返回 `images:[path]`；文件读取失败/预览缺失返回 `thumbnail.unreadable` / `missing` 且不写垃圾 PNG。
-- Host：`src/tools/op/plan-response.ts finishPlanResponse` 的默认 `attachWanted` 加 `asset_get`；对 `asset_get` 调 `attachPaths(..., max=1)`（其他 op 仍 max 2），并记录用到/失败的临时路径。`attachPaths` 尝试后（成功、读不到或 saveImage 失败）对本次 `asset_get` 返回的临时 PNG 做 best-effort `unlink`（复用 `toWslPath` 处理 WSL/Windows 形式），删除失败只在诊断里提示，不改变已成功的回执。`planImagePaths` 已有通用 `images` 读取，无需新增白名单分支；`asset_get` 只放一个路径到 `images`。
+- 保存时同步 `asset_generate_preview()` 并随同一 `.blend` 持久化；`asset_save` 回执的 `thumbnail` 为对象 `{available: boolean, ms: number, reason?: string}`，`available:true` 表示已嵌入预览，失败时 `available:false` 并带原因。
+- 保存空集合时预览尺寸为 0 → 保存回执 `thumbnail: {available:false, reason:"empty_collection"}`，`asset_list` 对应行 `thumbnail:"missing"`，不生成占位图。
+- `asset_list` 每行 `thumbnail` 只报字符串三态 `embedded | missing | unreadable`；`asset_get` 回执 `thumbnail` 为对象 `{available: boolean, ms?: number, reason?: string}`：预览缺失/不可读时为 `{available:false, reason:"missing"|"unreadable"}` 且不写垃圾 PNG；可读时读 `image_pixels_float`（128×128 = 65536 floats）按 D4 写一张 128×128 临时 PNG，`thumbnail.available:true` 且 `images:[path]`。
+- Host：`src/tools/op/plan-response.ts finishPlanResponse` 的默认 `attachWanted` 加 `asset_get`；对 `asset_get` 调 `attachPaths(..., max=1)`（其他 op 仍 max 2）。**清理独立于是否附图**：对 `op === "asset_get"`，在决定调用 `attachPaths` 之前从 `planImagePaths(res)` 记录本次回执返回的临时路径，并在 `try/finally` 中统一 best-effort `unlink`（用 `toWslPath` 处理 WSL/Windows 形式）——覆盖附图成功、读不到、saveImage 失败、`attachWanted=false`（包括显式 `attach_images=false`）以及无图 no-op。删除失败只在诊断里提示，不改变已成功的回执或已附的图片；`planImagePaths` 已有通用 `images` 读取，无需新增白名单分支；`asset_get` 只放一个路径到 `images`，`env.images` 保留的临时路径在清理后视为已消费。
 
 ### D7 — 导入：外部 append，当前文件直接使用，失败回滚
 
 - `asset_import` 接受 `ref` 或 1–20 个 `refs`；逐个处理。`current_file` → `{ok:true, status:"asset_already_in_scene", name, id_type}`，不复制、不 append，agent 直接用 `bpy.data`。
 - `dsh` / `user` / `essentials`：默认 `link=false` append；`link=true` 可选。集合连同子对象一起导入。
-- 导入前快照 `bpy.data.objects/materials/collections/meshes/images/node_groups/armatures/actions/...` 本次可能新增的集合；失败时删除本次新建的所有数据块（不能只看名字，要按快照差集 / 本次实际创建列表），返回 `asset_import_failed`，不留部分导入。部分成功多资产请求的语义：要么全成功返回每个实际名称，要么按上面的回滚恢复并报失败；实现任务需用真实 Blender 测试钉住。
+- 导入前快照 `bpy.data.objects/materials/collections/meshes/images/node_groups/armatures/actions/...` 本次可能新增的集合；失败时删除本次新建的所有数据块（不能只看名字，要按快照差集 / 本次实际创建列表），返回 `asset_import_failed`，不留部分导入。多资产请求 MUST 全有或全无：只有全部成功才返回 `ok:true` 与每个实际名称；任一资产失败就回滚本次全部已创建数据块并返回失败，不得以 `ok:true` 报告部分成功。
 - 成功返回每个资产的 `requestedName`、`actualNames`、`renamed`、`linked`；名称冲突映射来自实际新增名称，不假设源名等于实际名。
-- `essentials` 无本地可导入路径 / Blender 不提供 `full_path` → `asset_not_local`；在线/未下载资产 → `asset_not_local`；v1 不访问网络。
+- `essentials`：2026-12-27 在 Blender 4.2.23 实测内置捆绑资产位于 `bpy.utils.system_resource("DATAFILES", path="assets")` 下的本地 `.blend`，`libraries.load(..., assets_only=True)` 可读、默认 `link=False` append 在干净进程成功（`procedural_hair_node_assets.blend` 27 个本地 node group = 26 个 Hair 资产 + 无 `asset_data` 的依赖 helper `shape_range`；`smooth_by_angle.blend` 的 `Smooth by Angle` 1 个本地资产）。因此 `essentials` MUST 走与 `dsh` / `user` 相同的本地文件读取与默认 append（或显式 link）路径；`library` 为实际捆绑 `.blend` 绝对路径，若 GUI `AssetRepresentation.full_path` 为空则 selection 可给 `library:null`，导入端在捆绑资产根内按 `(id_type,name)` 唯一解析（找不到/歧义分别返回 `asset_not_found` / `invalid_params`），列表/查询始终返回实际捆绑路径。`asset_import` 只接受四类本地 `AssetRef`：本地路径缺失/ref 不存在 MUST 返回 `asset_not_found`，文件损坏 `asset_invalid_file`，版本不兼容 `asset_version_unsupported`，不得返回 `asset_not_local`。`asset_not_local` 只由 addon 发送边界 `build_asset_payload` / `send_asset_to_dsh` 对在线/未下载或确无本地副本的 `AssetRepresentation` 在 POST 前返回；这些项绝不归为 `user`、不发送部分载荷、不进入 selectionstore 或 importer。内置 Essentials 的本地捆绑文件不得返回 `asset_not_local`；v1 不访问网络。
 
 ### D8 — Asset Browser 侧栏：薄 adapter，只发送
 
 - 新模块 `blender/addon/dsh_blender_bridge/ui/panels/asset_browser.py`：`bl_space_type = "FILE_BROWSER"`、`bl_region_type = "TOOL_PROPS"`、`bl_label = "DSH Assets"`。`draw` 用 `context.selected_assets` 读取全部选中资产（不按来源过滤），不依赖单独的 `context.asset`，不访问可能不存在的 `space.params`；`draw` 用 `log_panel_error` / try-except 包装，绘制异常只显示错误标签。
 - 显示 name / id_type / 来源库 / 文件；多选显示数量与前几个名称；无资产显示空态；发送按钮仅在 1–20 个选中时启用；超过 20 个禁用并显示“最多 20 个”。只读：不写场景、不改选择、不生成缩略图、不解析版本。
 - `ui/operators.py` 新增 `DSHBB_OT_SendAssetToDSH`（`bl_idname="dshbb.send_asset_to_dsh"`），`poll` 检查 `context.selected_assets` 数量 1–20；`execute` 调 `commands.selection.send_asset_to_dsh(selected)` / `record_selection_send`，成功/失败用 `self.report`。在 `ui/panels/__init__.py` 导出新面板，在 `registration.py` 的 `_register_classes` / 注销路径同时注册面板与 operator。
-- `commands/selection.py` 新增 `build_asset_payload(selected_assets, include_current_command=True)` 与 `send_asset_to_dsh(selected_assets, timeout=3.0)`：从 `AssetRepresentation` 提取 name/id_type/来源库/绝对 library 路径，归一化为 `AssetRef`；按选中顺序去重、活动资产排第一（若可取到）；校验 1–20；不读取/发送 sourceVersion、thumbnail、原始像素。发送复用 `_post_selection_payload(gateway_http_url() + "/host/selection")`，不新增 wire command。来源分类顺序固定：与 `K.facts.assets_root` 做 realpath 包含判断 → `dsh`；属于当前打开文件 → `current_file`；Blender 内置 Essentials → `essentials`；其余已注册本地库 → `user`。在线/未下载资产不伪装成本地来源，携带 `asset_not_local` 的下一步由导入端拒绝。
+- `commands/selection.py` 新增 `build_asset_payload(selected_assets, include_current_command=True)` 与 `send_asset_to_dsh(selected_assets, timeout=3.0)`：从 `AssetRepresentation` 提取 name/id_type/来源库/library 路径（可用时取本地绝对路径；Essentials 的 UI `full_path` 为空时可按 D7 用 null，由导入端在捆绑根解析），归一化为 `AssetRef`；按选中顺序去重、活动资产排第一（若可取到）；校验 1–20；不读取/发送 sourceVersion、thumbnail、原始像素。发送复用 `_post_selection_payload(gateway_http_url() + "/host/selection")`，不新增 wire command。首先判定本地可用性：若任一选中项是在线/未下载或确无本地副本，`build_asset_payload` MUST 在发送前返回 `{ok:false,error:"asset_not_local",stage:"selection",hint:...}`；`send_asset_to_dsh` 不 POST、不发送部分载荷，也不把该项归入四类本地来源。只有全部选中项都确认为本地可用时，才按固定顺序分类：与 `kernel.facts.current().assets_root` 做 realpath 包含判断 → `dsh`；属于当前打开文件 → `current_file`；Blender 内置 Essentials → `essentials`；其余已注册本地库 → `user`。`asset_import` 不接收在线项。
 - 面板与 operator 是薄 Adapter；保存/导入/缩略图不在面板实现，统一走 `blender_op` 的 `workflow.asset`，避免 addon 与 runtime Python 两份资产逻辑。`ui.panels` 仍不得 import `integrations`（既有 import-linter 契约）；`commands.selection` 属 commands，允许被 panels 引用（现有 `panels/index.py` 已如此）。
 
 ### D9 — 选择协议：kind=asset，严格校验只影响 asset
@@ -197,11 +199,12 @@ type SanitizedSelection = {
 
 - `contracts/source/dispatch.json` 增加一条 GUI 路由（`routes` 42 → 43）：`{id:"asset", side:"gui", family:"asset", group:"module", kind:"dispatch", match:"prefix", prefix:"asset_", strip:6, addr:"workflow.asset", timeoutMs:600000, preload:"workflow.asset"}`。`hostSideFamilies` 仍只有 `ext` / `render_guard`；`asset` 的 save/import/selftest 与 current_file 的 list/get 走生成的 `asset_` 路由；文件库 list/get 与 help 在 `plan-call` 前被 Gateway 本地处理器截获。`runtime/core/dispatcher/plan-call.ts` 的 `handleRoute` 不需要新增 kind。
 - `contracts/source/python.json`：`modules.asset = {"targetDomain":"workflow","legacyDomain":null,"legacyModule":null}` 一类**新模块无旧地址**声明；同步 `scripts/gen/python-registry.mjs`：`TARGET_DOMAINS` 不变（不加第八 domain），模块数 43→44，允许新模块没有 legacy 映射并从 `compat.moduleMap` / `retiredAddresses` 中省略（旧模块仍严格校验）。`target.packages` 增加 `asset`，`target.packageRoot.path = blender/python/dsh_blender_runtime`。`pyproject.toml` layers 不需新增 domain（workflow 已在层中）。`config/py-versions.json` 由 `node scripts/gen-py-versions.mjs` 添加新模块版本。
-- 模块地址是 `workflow.asset`，包路径 `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`；`__init__.py` 末尾必须写 literal `API = api({...})`（生成器靠它识别 address）。建议包内：`ref.py`（AssetRef、39 类型表、路径包含）、`naming.py`（清理、冲突名、版本头）、`save.py`（mark/metadata/write/原子落位）、`scan.py`（libraries.load / live bpy 枚举 / 缩略图）、`importer.py`（append/link、快照回滚）、`api.py` 或 `__init__.py`（dispatch、参数校验、selftest）。每个 implementation 文件控制在 runtime Python <=1000 行预算内。
+- 模块地址是 `workflow.asset`，包路径 `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`；`__init__.py` 末尾必须写 literal `API = api({...})`（生成器靠它识别 address）。建议包内：`ref.py`（AssetRef、39 类型表、路径包含）、`naming.py`（清理、冲突名、版本头）、`save.py`（mark/metadata/write/原子落位）、`scan.py`（libraries.load / live bpy 枚举 / 缩略图）、`importer.py`（append/link、快照回滚）、`api.py` 或 `__init__.py`（dispatch、参数校验、selftest）。每个 implementation 文件控制在 runtime Python <=1000 行预算内。`save.py` 暴露 `register_target_provider/get_registered_provider` 与 `save_core(args, target)`；`API.save` 只从已注册 provider 取 `SaveTarget` 后调 `save_core`，provider 缺失返回 `asset_library_unavailable`。catalog/ops 投影负责存在性、名称、派生签名与帮助元数据；参数名称/范围/错误码以 `workflow.asset` 实现为单一真源，Gateway 本地 handler 只做调用 headless 所需的 shape 检查并与其对齐，不要求为 asset 生成每参数 schema，也不迁全部 catalog op 元数据。literal API 的键必须与 catalog op 名一致：`API = api({version, dispatch, save, list, get, "import": import_asset, selftest})`——`import` 是 Python 关键字，用带引号的字符串键指向函数 `import_asset`，生成器会据此产出 `op=import, full_name=asset_import`；绝不能把键写成 `import_asset`（会变成非 catalog 的 `asset_import_asset`）。生成后的 `contracts/derived/ops.json` 必须出现且只出现正确的 `asset_import` 公开行。
 - `contracts/source/op-policy.json`：
   - `readOnlyOps` 增加 `asset_list`、`asset_get`、`asset_help`；`sessionFreeOps` 增加同三项（新增后为 19 项；`hostLocalOps` 不变仍 9 项 vision、`sessionReadOps` 不变）；冻结基线 `tests/fixtures/plan_readonly.baseline.json` 同步加三项。
   - 新增顶层数据规则，例如 `"argSessionRules": {"asset_list": {"arg":"source","equals":"current_file"}, "asset_get": {"arg":"ref.source","equals":"current_file"}}`。生成器校验：每个 key 必须在 `sessionFreeOps` / catalog op 中存在；`arg` 是非空点路径；`equals` 是字符串/布尔；`asset_list` 的规则只匹配显式 `source=current_file`（默认 dsh 不匹配）；缺省 `ref` / 非对象 ref 不触发规则，由后续参数校验回 `invalid_params`。
-  - 生成投影新增/调整纯函数：`isSessionFreePlanOp(op, args?)`（命中 `argSessionRules` 时返回 false）；`planGateMode(op, dryRun, args?)` 命中规则时返回 `{readOnly:true, sessionRead:true, needsSession:true}`；其他 op 逻辑保持原样。`src/tools/op/execute.ts` 把已解析的 plan payload 传给 `opGateMode(op, dryRun, payload)`；`src/tools/op/session-read.ts` / `plan.ts` 同步签名；`runtime/http/middleware.ts` 在 `spec.opPolicy === "plan"` 分支把 `args` 传给生成 evaluator（不要再用无参 `isSessionFreePlanOp(op)` 提前 `return null`）。`src/tools/op/read-only.ts` 的 `READ_ONLY_OPS` 仍由生成投影派生，不新增手写 asset 列表；`PLAN_HOST_LOCAL_OPS` 仍只给 vision 用。
+  - 生成投影新增/调整纯函数：`isSessionFreePlanOp(op, args?)`（命中 `argSessionRules` 时返回 false）；`planGateMode(op, dryRun, args?)` 在函数开头先解析 `args` 并检查 `argSessionRules`：命中时无论 `dryRun` 是 true/false 都返回 `{readOnly:true, sessionRead:true, needsSession:true}`（readOnly 仅表示不需写授权，不等于免会话）；其他 op 的既有分类逻辑不变。host 的 `src/tools/op/execute.ts` 把已解析的参数对象传给 `opGateMode(op, dryRun, args)`；`session-read.ts` 的 `opGateMode(op, dryRun, args)` 直接把 args 交给生成 evaluator（不再用被忽略的 legacy 集合参数）；`src/tools/op/plan.ts` 的 `planRequestBody` 用 `planGateMode(op, payload.dry_run === true, payload)`，保证 `current_file` 查询不声明 `write_scope` 且仍判断为 sessionRead。
+  - `runtime/http/middleware.ts` 在 `spec.opPolicy === "plan"` 分支一次算出 `args` 与 `mode = planGateMode(op, payload.dry_run === true, args)`：先用接受 args 的 `isSessionFreePlanOp(op, args)` 判定 session-free 才允许早退（`current_file` 因命中 arg 规则返回 false）；`dry_run` 的早退 MUST 仅在 `!mode.sessionRead` 时发生；只要 `mode.sessionRead` 为 true（静态 `sessionReadOps` 或 arg 规则命中），必须先走 `leases.gate(ctx.caller, deps.sessions, payload, { readOnly: true })`，即使 `dry_run=true` 也不能跳过；不得继续用静态 `sessionRead.has(op)` 或现有的无条件 `dry_run` 早退（当前在 `runtime/http/middleware.ts` 的 `/plan` 分支 `args.dry_run === true && !sessionReadOp` 处）。随后写 op 仍走原写 gate/租约。`src/tools/op/read-only.ts` 的 `READ_ONLY_OPS` 仍由生成投影派生，不新增手写 asset 列表；`PLAN_HOST_LOCAL_OPS` 仍只给 vision 用。
   - `getAddonInfo`/`isReadOnlyRouteOp` 等既有消费者随生成物更新；不把 `asset_save` 等写 op 放进只读或 sessionFree。
 - `contracts/source/protocol.json`：
   - `settings.schema.properties.assets = {type:"object", required:["root"], additionalProperties:false, properties:{root:{type:"string", minLength:1}}}`（顶层既有 `additionalProperties:true`，addon validator 由生成器产出）。
@@ -232,12 +235,14 @@ type SanitizedSelection = {
 | `asset_library_readonly`    | 目标为 Essentials/当前文件/只读库 | 换 DSH 托管库或其他已注册可写库 |
 | `asset_path_invalid`        | 目标等于当前文件/路径非法 | 换目录或文件名 |
 | `asset_exists_race`         | 并发创建导致后缀耗尽 | 重试或换名 |
-| `asset_not_found`           | ref 不存在 | 先 `asset_list` / 检查名称与库 |
+| `asset_query_timeout`       | 本地同步 headless 查询超过 60_000 ms | 重试或减少来源；检查 Blender 进程与日志，不把超时当空列表 |
+| `invalid_params`            | `asset_list` 的 `limit`/`offset`/`refresh` 非法，或 `asset_get` 的 ref 缺失/形状非法 | 按参数范围修正后重试；`limit` 1–200、`offset`>=0、ref 为完整 `AssetRef` |
+| `asset_not_found`           | 本地 `AssetRef` 对应资产/文件不存在（含注册库中的本地文件缺失） | 先 `asset_list` / 检查名称、文件与库 |
 | `asset_invalid_file`        | 文件头不是 `.blend` | 检查文件是否被截断 |
 | `asset_version_unsupported` | 实际读取因版本失败 | 用创建该资产的 Blender 版本，或另存为可读版本 |
 | `asset_import_failed`       | 导入异常/回滚 | 检查数据块名、类型与场景 |
 | `ok:true, status:"asset_already_in_scene"` | 当前文件资产直接使用 | 用 `bpy.data`；要复制需未来显式 copy |
-| `asset_not_local`           | 在线/未下载/无本地路径 | 先下载到本地库或换本地来源 |
+| `asset_not_local`           | addon 发送边界遇到在线/未下载或确无本地副本的资产；由 `build_asset_payload`/`send_asset_to_dsh` 在 POST 前返回，不是 `asset_import` 的结果；不含内置 Essentials 的本地捆绑文件 | 先下载到本地库或换本地来源；不发送部分载荷 |
 | `session_required`          | `current_file` 查询无合法 GUI 会话（既有平台会话门） | 连接 GUI 会话或改用文件库来源；不自动打开文件 |
 | `unsupported_asset_type`    | ID 类型不可资产化/导入或未知 | 换受支持类型或用 Asset Browser |
 | `asset_too_many`            | 资产列表超过 20 | 分批发送/导入 |
@@ -245,10 +250,17 @@ type SanitizedSelection = {
 
 旧计划表中的 `asset_session_required` 不再单独制造：按现有会话门统一返回 `session_required`。
 
+### D12 — asset_selftest：隔离临时目录的闭环自检
+
+- `asset_selftest` 是需 GUI 会话与写授权的 `asset` 写 op（策略按写门处理），但实现 MUST 自成一套临时闭环：在系统临时区创建唯一目录作为隔离库根，使用与正式路径相同的 `save_core`/list/get/import/缩略图实现完成“保存 → 查询 → 导入”验证；保存时显式传入指向隔离临时目录的 `SaveTarget`，不调用、也不注册真实 preferences provider，不向用户真实资产库或配置文件写入、不保存当前文件、不改变当前场景对象/选择或当前文件路径。
+- 导入验证只在内存中读取/append 临时数据块并核验名称与元数据，随后按快照差集移除本次新建数据块，不把它们链接到当前场景；finally 中删除本次创建的临时文件与目录，即使步骤失败也不残留。
+- 成功返回 `{ok:true, steps:[{name, ok, ...}], elapsedMs}` 之类结构化摘要；任一步失败返回统一 `{ok:false, error, stage, hint}`，不得以成功掩盖失败。真实 4.2.23 的 `asset_selftest` 不污染场景与真实库由 task 6.1 的真实 E2E 断言。
+
 ## Risks / Trade-offs
 
-- **headless 查询成本 / 超时** → 每个文件库查询启一个短生命周期 Blender；默认只扫 `dsh`，`all` 显式才扫用户库/Essentials；`limit` 默认 50 最大 200；超时/Blender 缺失结构化失败，不返回假空列表；不做大库性能基准但记录实测耗时。
-- **用户偏好加载** → `user` 源依赖 `useUserConfig:true` + `factoryStartup:false`；若用户偏好损坏或 Blender 启动失败，返回结构化查询失败/降级行，不暗改 DSH 源。测试覆盖“注册库在用户配置里”的 headless 读取。
+- **headless 查询成本 / 超时** → 每个文件库查询启一个短生命周期 Blender；默认只扫 `dsh`，`all` 显式才扫用户库/Essentials；`limit` 默认 50、范围 1–200（`offset` 默认 0），非法返回 `invalid_params`；单次 timeout 固定默认 60_000 ms，超时映射 `asset_query_timeout`，Blender 缺失/脚本错误结构化失败，不返回假空列表；不做大库性能基准但记录实测耗时。
+- **用户偏好加载** → `user` 或 `all`（含用户库）依赖 `useUserConfig:true` + `factoryStartup:false`；若用户偏好损坏或 Blender 启动失败，返回结构化查询失败/降级行，不暗改 DSH 源。测试覆盖“注册库在用户配置里”的 headless 读取，以及 `all` 返回已注册用户库资产。
+- **Essentials 本地导入** → 已由 2026-12-27 Blender 4.2.23 background 探针证实捆绑 `datafiles/assets` 文件可由 `libraries.load` 读取并 append（见 Context）；`asset_not_local` 只由 addon 发送边界对在线/未下载/确无本地副本的选中项返回，`asset_import` 不接收在线项、不返回该码；4.2.23 真实 E2E 必须断言 Essentials 资产导入成功，不得用 `full_path` 文本作为拒绝依据。
 - **材质缩略图慢**（停放前实测 1–22 秒）→ 同步生成、回执如实报告 `elapsedMs`、`thumbnail=false` 快速路径；v1 不做异步补写。
 - **AssetRef 路径安全** → user/library 必须来自已注册库；realpath 包含检查；拒绝任意路径、`..`、symlink 逃逸；WSL 与 Windows 两种路径形式在 host 侧用既有 `toWslPath` / `toBlenderPath`。
 - **当前文件崩溃 / 覆盖** → realpath 相等保护 + 不覆盖的原子落位 + `os.link`/`O_EXCL` 回归测试；并发同名不覆盖。
@@ -269,4 +281,9 @@ type SanitizedSelection = {
 
 ## Open Questions
 
-（无未决设计问题。需要实现期用真实 Blender 复验的只有停放前既有实测值——39 种 ID 类型、预览尺寸/耗时、跨版本读取矩阵——它们已作为验证任务写入 tasks，不在规划里冒充本次新测。）
+**无产品/行为层面的未决问题。** 以下只保留为实现期必须用真实 Blender 钉住的技术验证项，已明确归属与外部契约，不是让实现者决定产品行为：
+
+- `bpy.data.libraries.write` 的精确参数组合与单资产写入效果，由 task 2.3/6.1 的真实 Blender 测试验证（外部结果已在 D3/D6 固定：只写入目标 ID 的元数据/预览，不改其他用户数据）。
+- 停放前记录的 39 种 ID 类型、预览耗时 1–22 秒、4.5 可读 5.2 等矩阵：本次没有重跑 4.5/5.2 或计时；39 类型由 task 1.1 写入真实 native 测试，由 task 6.1 在 4.2.23 上逐项核对；不符时由 task 2.2 负责更正，其余组合按 task 6.4 可用性记录，未运行写“未测/环境不可用”。
+- Essentials：2026-12-27 的 4.2.23 background 探针已经证实本地捆绑资产可读、可 append（见 Context）；GUI `AssetRepresentation.full_path` 的文本形态未在后台测量，但按 D4/D7 的捆绑根解析与 E2E 导入断言实现，不构成待定产品选择。
+- `asset_query_timeout` 默认 60_000 ms、`limit`/`offset` 边界、临时 PNG 用 Python `tempfile.gettempdir()` 输出并由 host `toWslPath` 清理，均已在 D4/D6 定死。

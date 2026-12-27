@@ -8,9 +8,9 @@
 
 ### Requirement: 统一资产引用与所见即所得
 
-系统 SHALL 用 `AssetRef` 表示资产，包含 `source`（`dsh` / `user` / `essentials` / `current_file`）、`library`（本地 `.blend` 的绝对路径或空）、`id_type` 和 `name`。`source="dsh"` MUST 指 DSH 托管库根 `<private home>/assets` 下的文件；`user` MUST 指 Blender 偏好里注册的其他非 DSH Asset Library；`essentials` 指 Blender 内置 Essentials；`current_file` 指当前打开文件里的资产。一个 `.blend` 中的多个资产 MUST 各自成为独立引用；系统 MUST NOT 用文件路径作为资产唯一键。
+系统 SHALL 用 `AssetRef`（`source`、`library`、`id_type`、`name`）表示资产；`source` 为 `dsh` / `user` / `essentials` / `current_file`，分别指托管库根下文件、已注册的其他本地库、Blender 内置本地捆绑库与当前文件资产。`.blend` 内多个资产 MUST 各自独立引用，MUST NOT 以文件路径作为唯一键。
 
-Asset Browser 中可见的本地资产 MUST 能通过查询/导入链路使用；系统 MUST NOT 只支持 DSH 库而静默忽略用户库、Essentials 或当前文件资产。
+Asset Browser 可见的本地资产 MUST 可查询、可导入，MUST NOT 忽略 user / Essentials / current_file。内置 Essentials 是本地捆绑资产，MUST 与 dsh / user 一样可查询、可导入，MUST NOT 被当作在线或 `asset_not_local`。
 
 #### Scenario: 一个文件包含多个资产
 
@@ -48,6 +48,20 @@ Asset Browser 中可见的本地资产 MUST 能通过查询/导入链路使用�
 - **WHEN** 用户用 `id_type="WORLD"` 和名称保存一个可资产化的 World
 - **THEN** 系统保存该 ID 并返回对应 `AssetRef`；若该类型不可资产化，则返回 `unsupported_asset_type`
 
+### Requirement: 跨平台资产文件名清理
+
+系统 SHALL 对保存资产的文件名做跨平台一致的确定性清理：把 `< > : " / \ | ? *` 与 ASCII 控制字符（U+0000–001F、U+007F）替换为 `_`，去掉首尾空白与结尾点，清理后空 stem MUST 用 `asset`。清理后的 stem 取第一个 `.` 之前的基础名，若为大小写不敏感的 Windows 保留设备名（`CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9` 及 `¹`/`²`/`³` 上标变体），MUST 在整个 stem 前加固定前缀 `_`；最后始终追加 `.blend`，再按 `-2`、`-3` 规则处理同名冲突。
+
+#### Scenario: Windows 保留设备名被安全改写
+
+- **WHEN** 保存名为 `CON`、`nul.txt` 或 `com1` 的对象资产
+- **THEN** stem 分别变为 `_CON`、`_nul.txt`、`_com1`，生成普通资产文件（如 `_CON.blend`），不会创建或写入 Windows 设备命名空间
+
+#### Scenario: 跨平台非法字符与空 stem
+
+- **WHEN** 保存名为 `Mat: Red|A?` 的材质或只由点与空格组成的 ID 名
+- **THEN** 前者按同一规则清理为 `Mat_ Red_A_` stem，后者回落为 `asset` stem，最终都追加 `.blend`；不同平台结果一致
+
 ### Requirement: 原子写入与当前文件保护
 
 系统 SHALL 以同目录临时文件加不覆盖落位的方式写入资产文件；保存失败时 MUST NOT 留下半成品，也 MUST NOT 破坏库中已有文件。系统 MUST 只使用不会覆盖已有目标的落位方式（`os.link` 失败后用 `O_CREAT|O_EXCL` 预留再替换自己预留的文件），MUST NOT 用无条件覆盖的 `os.replace` 实现“只新建”。
@@ -69,23 +83,44 @@ Asset Browser 中可见的本地资产 MUST 能通过查询/导入链路使用�
 - **WHEN** 两个保存请求同时尝试创建同一个目标文件名
 - **THEN** 只有一个成功，另一个使用下一个后缀或返回 `asset_exists_race`，不覆盖先成功的文件
 
+### Requirement: 保存临时文件生命周期与清理失败回执
+
+保存成功后 MUST 立即删除本轮临时文件（hard-link 后 unlink `temp`，或 `os.replace` 已把它移走），正常成功回执 MUST NOT 伴随残留 `.tmp-*`。唯一窄例外是底层 unlink 临时文件失败：已落位目标保持成功，MUST NOT 回滚或重新落位；回执 MUST 为 `ok:true` 且顶层 `warnings` 包含 `{code:"temp_cleanup_failed", message:<诊断>}`，后续查询 MUST 忽略 `.tmp-*` 内部名且不出现重复资产。
+
+可捕获的失败 MUST 清理本轮临时文件与零字节预留并保持已有库状态；若进程在独占预留后被强杀而留下零字节目标，后续查询 MUST 把它标为 `readable:false` 与原因，MUST NOT 当作有效资产，后续保存 MUST NOT 覆盖它。
+
+#### Scenario: 保存成功不留下临时文件
+
+- **WHEN** 对象 `Chair` 的保存通过 hard-link 落位成功且临时文件 unlink 成功
+- **THEN** 库目录只新增 `chair.blend`，不存在本轮 `.tmp-*.blend` 或零字节预留，随后扫描不出现重复资产
+
+#### Scenario: 清理临时文件失败仍报告已保存
+
+- **WHEN** hard-link 已创建目标资产，但随后 unlink 临时文件失败
+- **THEN** 回执为 `ok:true`、目标有效且不回滚，顶层 `warnings` 含 `{code:"temp_cleanup_failed", message:<诊断>}`；后续扫描忽略该 `.tmp-*` 内部名，不产生重复资产
+
+#### Scenario: 强杀留下的零字节预留
+
+- **WHEN** 进程在 `O_EXCL` 预留目标后、replace 前被强杀，留下零字节目标文件
+- **THEN** 后续查询把它标为 `readable:false` 与原因，后续保存不覆盖它而使用下一后缀
+
 ### Requirement: 资产库位置与私有 home
 
-DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录，由 `runtime/home.ts` 单一解析（`DSH_BLENDER_HOME` → `DSH_BLENDER_PROFILE_HOME` → 当前 profile 的 `$DSH_HOME/dsh-blender/profiles/<encoded>-<hash8>` → legacy）。Host MUST 把解析结果经 `toBlenderPath` 映射为 Blender 可见绝对路径，通过现有 settings 的 `assets.root` 交给 addon，并通过 headless 环境 `DSH_ASSET_ROOT` 传给查询进程。系统 MUST NOT 在 addon 或 `workflow.asset` 重写 home 解析，也 MUST NOT 新增 host `assetLibraryDir` / `DSH_BLENDER_ASSET_LIBRARY` 等第二来源。
+DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录。私有 home MUST 沿用现有解析优先级：显式 home 覆盖 → host 注入的当前 profile 私有 home → 当前 profile 的私有目录 → legacy 共享 home；`DSH_BLENDER_SHARED_HOME` 只影响共享 runtime/vision root，MUST NOT 移动 profile 私有 home 或资产库根。Host MUST 把解析得到的资产库根映射为 Blender 可访问的绝对路径，并通过既有设置握手交给 addon、通过无头查询环境交给查询进程；两条路径收到的根 MUST 是同一个根。系统 MUST NOT 新增独立资产库路径配置源，addon 与查询实现 MUST NOT 自行读取 host home 环境变量重写解析。
 
 #### Scenario: Profile 根与共享根独立
 
-- **WHEN** host 为 profile `web` 解析私有 home，同时设置 `DSH_BLENDER_SHARED_HOME`
-- **THEN** `settings.assets.root` 位于该 profile 私有 home 的 `assets/` 下，只有共享 runtime/vision root 改用新路径；`HOME_LAYOUT_DIRS` 不变
+- **WHEN** host 为 profile `web` 解析私有 home，同时把共享根设置到另一路径
+- **THEN** 下发给 addon 的资产根位于该 profile 私有 home 的 `assets/` 下，只有共享 runtime/vision root 改用新路径；插件启动时预创建的既有布局目录列表不变
 
 #### Scenario: 显式 home 决定资产库位置
 
 - **WHEN** host 设置 `DSH_BLENDER_HOME=D:/data/dsh-blender` 并启动 Gateway
-- **THEN** `assets.root` 指向该目录下的 `assets`（按其 Blender 边路径形态），headless 查询收到 `DSH_ASSET_ROOT` 为同一个值
+- **THEN** 下发的资产根指向 `D:/data/dsh-blender/assets`（按其 Blender 边路径形态），headless 查询收到的资产根是同一个值
 
 ### Requirement: 资产保存目标与默认库注册
 
-保存目标 SHALL 由 addon 偏好的 Asset Library 名 + Subfolder 决定（默认库名 `DSH Assets`、默认 subfolder 为空；解析结果只读显示）。DSH 默认库目录 MUST 在首次保存时用 `K.facts.assets_root` 创建并调用 `bpy.ops.preferences.asset_library_add` 注册；addon MUST NOT 重新推导默认库路径。保存只允许写到 addon 配置的可写库；Essentials、当前文件与只读库 MUST 返回 `asset_library_readonly`；目录不可创建或没有可用可写库 MUST 返回 `asset_library_unavailable` 与可执行提示。
+保存目标 SHALL 由用户可配置的 addon 资产库名与子目录决定（默认库名 `DSH Assets`、默认 subfolder 为空；解析结果只读显示）。首次保存时，若同名库尚未注册且目标是默认 DSH 库，addon SHALL 用 host 下发的当前 profile 资产根创建并注册该库；addon MUST NOT 重新推导默认库路径。保存只允许写到 addon 配置的可写库；Essentials、当前文件与只读库 MUST 返回 `asset_library_readonly`；目录不可创建或没有可用可写库 MUST 返回 `asset_library_unavailable` 与可执行提示。用户明确选择并已注册的外部可写库是用户管理的资产目的地，保存到该库的资产以 `user` 来源返回，不复制到插件私有 home。
 
 #### Scenario: 默认库首次保存
 
@@ -99,7 +134,7 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 
 ### Requirement: 资产查询与只读保证
 
-系统 SHALL 提供 `asset_list` 和 `asset_get`，支持按来源、库、类型、名称/描述和 tags 筛选。查询 MUST 只读：MUST NOT 打开文件替换当前场景，MUST NOT 改变当前选择，MUST NOT 返回原始像素数组，MUST NOT 让 GUI 的 `bpy.data` 加载或移除外部库。
+系统 SHALL 提供 `asset_list` 和 `asset_get`，支持按来源、库、类型、名称/描述和 tags 筛选。查询 MUST 只读：MUST NOT 打开文件替换当前场景，MUST NOT 改变当前选择，MUST NOT 返回原始像素数组，MUST NOT 让 GUI 场景加载或移除外部库的数据块。`asset_list` 的 `limit` 默认 50、范围 1–200，`offset` 默认 0 且不小于 0；非法或越界参数 MUST 返回 `invalid_params`，不静默截断。
 
 #### Scenario: 查询不改变当前场景
 
@@ -113,7 +148,7 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 
 ### Requirement: 文件库查询通过 Gateway 同步 headless 完成
 
-`asset_list` / `asset_get` 对 `dsh` / `user` / `essentials` / `all` 的文件库查询 MUST 由 Gateway 本地 asset 处理器编排，在一个短生命周期 headless Blender 子进程内调用同一 `workflow.asset` 实现，退出即清理。查询 MUST NOT 要求已连接 GUI 会话，MUST NOT 占用 `blender_run` 的 render/headless 作业队列；读取 `user` 注册库时 MUST 传 `useUserConfig` 加载用户 Blender 配置，`--factory-startup` 不得清空用户 Asset Library 列表。
+`asset_list` / `asset_get` 对 `dsh` / `user` / `essentials` / `all` 的文件库查询 MUST 由 Gateway 本地 asset 处理器编排，在一个短生命周期 headless Blender 子进程内调用同一资产实现，退出即清理。查询 MUST NOT 要求已连接 GUI 会话，MUST NOT 占用 `blender_run` 的 render/headless 作业队列；凡读取 `user` 注册库或请求 `all`（其结果包含用户库）时，MUST 加载用户 Blender 配置以发现用户 Asset Library，默认 factory 设置 MUST NOT 清空用户库列表。
 
 #### Scenario: 文件库查询不需要 GUI 会话
 
@@ -125,14 +160,24 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 - **WHEN** 用户的 Blender 配置注册了包含资产的 Asset Library，且无 GUI 会话时查询 `source="user"`
 - **THEN** headless 子进程加载用户配置并返回该库资产，不因 `--factory-startup` 返回空列表
 
+#### Scenario: all 查询包含已注册用户库
+
+- **WHEN** 用户配置注册了包含唯一资产的 Asset Library，且没有 GUI 会话时查询 `source="all"`
+- **THEN** 返回结果包含该用户库的资产（与 DSH、Essentials 合并），不因默认设置看不到用户库
+
 ### Requirement: current_file 与 all 的边界
 
-`current_file` MUST 显式选择并只读 live `bpy.data`；它是 session-read 操作，需要合法 GUI 会话但不需要写授权，无会话时 MUST 由 host/Gateway 会话门返回 `session_required`，MUST NOT 偷偷打开文件或返回空列表冒充成功。`all` MUST 只包含 `dsh` / `user` / `essentials`，MUST NOT 自动包含未保存的当前文件。
+`current_file` MUST 显式选择并只读当前打开的 Blender 文件中的实时数据；它是 session-read 操作，需要合法 GUI 会话但不需要写授权，无会话时 MUST 由 host/Gateway 会话门返回 `session_required`，MUST NOT 偷偷打开文件或返回空列表冒充成功。`dry_run=true` MUST NOT 绕过 `current_file` / `ref.source="current_file"` 的合法 GUI 会话只读门。`all` MUST 只包含 `dsh` / `user` / `essentials`，MUST NOT 自动包含未保存的当前文件。
 
 #### Scenario: 当前文件查询无会话
 
 - **WHEN** 没有可用的 GUI 会话，用户查询 `source="current_file"` 或对 `current_file` 引用调用 `asset_get`
 - **THEN** host/Gateway 的会话门返回结构化 `session_required`，不启动 headless 冒充当前文件、不打开文件、不返回空列表
+
+#### Scenario: dry_run 不绕过当前文件会话门
+
+- **WHEN** 没有可用 GUI 会话，调用 `asset_list(source="current_file", dry_run=true)` 或 `asset_get(ref.source="current_file", dry_run=true)`
+- **THEN** 仍然在会话门返回 `session_required`，不启动 headless、不返回空列表
 
 ### Requirement: 用户库约束、损坏文件与分页
 
@@ -150,30 +195,37 @@ DSH 托管资产库根 SHALL 是当前插件私有 home 下的 `assets` 目录�
 
 ### Requirement: 资产缩略图
 
-系统 SHALL 在保存资产时尽力生成 128×128 预览并随资产文件持久化；缩略图不可用时 MUST 返回 `embedded`、`missing` 或 `unreadable` 的明确状态，MUST NOT 用占位图伪装成真实预览。`asset_list` MUST NOT 返回像素；`asset_get` 最多返回一张临时 PNG 的路径，不把像素数组放进 JSON。
+保存资产时系统 SHALL 尽力生成 128×128 预览并随 `.blend` 持久化；不可用时 MUST 明确告知，MUST NOT 用占位图伪装。
 
-Host 的 `blender_op(action="plan")` 回执收尾 MUST 默认给 `asset_get` 附图，最多 1 张；无论附图成功、失败还是被跳过，host MUST 在尝试后 best-effort 清理该临时 PNG，清理失败不把成功结果伪装成失败。
+`asset_list` 行内 `thumbnail` MUST 是字符串三态 `embedded` / `missing` / `unreadable`；`asset_save` 与 `asset_get` 回执的 `thumbnail` MUST 是对象 `{available:boolean, ms?:number, reason?:string}`，不可用时 `available:false` 并带原因。`asset_list` MUST NOT 返回像素；`asset_get` 最多返回一个临时 PNG 路径 `images:[path]`。
+
+Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带临时 PNG 路径，无论附图成功、失败、无需附或调用方显式 `attach_images=false`，MUST 在尝试后 best-effort 清理；删除失败不把成功变失败。
 
 #### Scenario: 对象资产缩略图持久化
 
 - **WHEN** 用户保存对象资产，随后重新查询
-- **THEN** 缩略图状态为 `embedded`，`asset_get` 可读取 128×128 预览
+- **THEN** 保存回执的 `thumbnail.available` 为 true 且带实际 `ms`；重新查询时 `asset_list` 该行 `thumbnail` 为 `embedded`，`asset_get` 返回 `thumbnail.available:true` 与 128×128 预览
 
 #### Scenario: 空集合没有缩略图
 
 - **WHEN** 用户保存没有可见内容的空集合
-- **THEN** 回执和查询结果标记 `missing` / `empty_collection`，不生成伪造图片
+- **THEN** 保存回执的 `thumbnail` 为 `{available:false, reason:"empty_collection"}`，`asset_list` 该行 `thumbnail` 为 `missing`，`asset_get` 不返回图片，不生成占位图
 
 #### Scenario: 详情只附图一张
 
 - **WHEN** 用户执行 `asset_get` 且回执带有效临时 PNG
 - **THEN** host 最多附 1 张图片，并在附图尝试后清理临时文件，不把像素数组放进 JSON
 
+#### Scenario: 关闭自动附图仍清理临时 PNG
+
+- **WHEN** `asset_get` 回执带有效临时 PNG，但调用方显式传 `attach_images=false`
+- **THEN** host 不附图片、也不把成功回执改成失败，但仍在收尾时 best-effort 删除该临时 PNG；文件已不存在时不报错
+
 ### Requirement: 资产导入
 
-系统 SHALL 默认以 append 方式把外部文件资产导入当前场景，并返回实际创建的 Blender 数据块名称。名称冲突时 MUST 返回源名到实际名的映射；集合导入 MUST 连同子对象一起导入。导入失败时 MUST 回滚本次新建的数据块，MUST NOT 留下部分导入。
+系统 SHALL 默认 append 导入外部文件资产，允许 `link=true`；返回实际创建的数据块名。名称冲突 MUST 返回源名到实际名映射；集合 MUST 连同子对象导入；失败 MUST 回滚新建数据块。
 
-`asset_import` MUST 接受 1–20 个 `AssetRef`。`current_file` 引用 MUST 返回 `{ok:true, status:"asset_already_in_scene", name, id_type}`，直接使用现有数据块，不默认复制。在线/未下载或无本地可导入路径的资产 MUST 返回 `asset_not_local`，不访问网络。
+`asset_import` MUST 接受 1–20 个本地 `AssetRef`；多资产请求 MUST 全有或全无：任一失败 MUST 回滚全部并返回 `asset_import_failed`。`current_file` MUST 返回 `{ok:true, status:"asset_already_in_scene", name, id_type}`，不默认复制。本地 ref/文件不存在 MUST 返回 `asset_not_found`，不访问网络；内置 Essentials 的本地 `.blend` MUST 按本地文件导入，不得返回 `asset_not_found`/`asset_not_local`。`asset_import` MUST NOT 接收在线项；`asset_not_local` 只由 addon 发送边界在 POST 前返回。
 
 #### Scenario: 对象名称冲突
 
@@ -184,6 +236,16 @@ Host 的 `blender_op(action="plan")` 回执收尾 MUST 默认给 `asset_get` 附
 
 - **WHEN** 导入包含子对象的集合资产
 - **THEN** 系统导入集合及子对象，并返回全部实际名称
+
+#### Scenario: 内置 Essentials 资产可导入
+
+- **WHEN** 在 Blender 4.2.23 中导入一个内置 Essentials 的本地资产（例如 Geometry Nodes 的 `Smooth by Angle`）
+- **THEN** 系统以默认 append 成功导入并返回实际创建的名称，不返回 `asset_not_local`，不访问网络
+
+#### Scenario: 本地资产文件缺失
+
+- **WHEN** 用户导入 `source="user"` 的 `AssetRef`，其已登记本地库中的目标文件已被外部删除
+- **THEN** 系统返回 `asset_not_found`，不返回 `asset_not_local`，不访问网络，也不留下部分导入
 
 #### Scenario: 导入失败不产生部分场景
 
@@ -211,7 +273,7 @@ Host 的 `blender_op(action="plan")` 回执收尾 MUST 默认给 `asset_get` 附
 
 ### Requirement: Asset Browser 侧边栏
 
-系统 SHALL 在 `blender/addon/dsh_blender_bridge/ui/panels/asset_browser.py` 注册 `FILE_BROWSER` / `TOOL_PROPS` 的 `DSH Assets` 侧栏，读取 `context.selected_assets`（不按来源过滤）显示当前选中的 1–20 个资产并提供发送操作；无选中时 MUST 显示空态并禁用发送，MUST NOT 抛异常；超过 20 个时 MUST 禁用发送并提示，MUST NOT 静默丢弃。侧栏 MUST 只读，MUST NOT 写场景、改变选择、生成缩略图或解析版本。
+系统 SHALL 在 Blender Asset Browser 的 `DSH Assets` 侧栏读取当前选中的资产（不按来源过滤），显示选中的 1–20 个资产并提供发送操作；无选中时 MUST 显示空态并禁用发送，MUST NOT 抛异常；超过 20 个时 MUST 禁用发送并提示最多 20 个，MUST NOT 静默丢弃。侧栏 MUST 只读，MUST NOT 写场景、改变选择、生成缩略图或解析版本。
 
 #### Scenario: 显示全部选中资产
 
@@ -230,12 +292,17 @@ Host 的 `blender_op(action="plan")` 回执收尾 MUST 默认给 `asset_get` 附
 
 ### Requirement: Asset Browser 发送走现有选择通路
 
-保存/导入 MUST 走 `blender_op` 的 `asset` family。`ui/operators.py` 的 `DSHBB_OT_SendAssetToDSH` 与 `commands/selection.py` 的 payload builder / sender MUST 复用现有 `requests.post(gateway_http_url() + "/host/selection")` 通路，MUST NOT 新增 addon wire command，MUST NOT 在面板或 addon 复制资产保存/导入逻辑。
+保存/导入 MUST 走 `blender_op` 的 `asset` family。Asset Browser 的资产发送操作 MUST 复用 addon 现有向 host `/host/selection` 发送选择载荷的通路，MUST NOT 新增 addon wire command，MUST NOT 新增 HTTP route，MUST NOT 在面板或 addon 复制资产保存/导入逻辑。发送前 MUST 拒绝在线、未下载或确无本地副本的选中项：`build_asset_payload`/`send_asset_to_dsh` 返回结构化 `asset_not_local`，MUST NOT POST、MUST NOT 发送部分载荷或把它改写为本地来源。
 
 #### Scenario: 发送资产到 DSH 草稿
 
 - **WHEN** 用户点击发送
 - **THEN** 系统通过现有 `/host/selection` 发送 `kind="asset"` 与 1–20 个 `AssetRef`，DSH 草稿出现对应引用，不新增 HTTP route
+
+#### Scenario: 在线或未下载资产在发送前被拒绝
+
+- **WHEN** 选中项包含一个在线、未下载或确无本地副本的 AssetRepresentation
+- **THEN** addon 在发起 POST 前返回 `{ok:false,error:"asset_not_local",stage:"selection",hint}`，不发送部分载荷、不写入选择存储；包含其他本地资产的同一批也不会被部分发送
 
 ### Requirement: 选择载荷 kind=asset 的结构
 
@@ -248,7 +315,7 @@ Host 的 `blender_op(action="plan")` 回执收尾 MUST 默认给 `asset_get` 附
 
 ### Requirement: asset 载荷严格拒绝且不影响旧类型
 
-asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数组或超过 20 个 MUST 整条拒绝并返回 HTTP 400，MUST NOT 猜测、截断或部分接收；既有 `objects` / `collection` 的消毒与接收语义不得回归。TUI 与 Web MUST 共用 `src/surfaces/core/selection.ts` 的草稿文本，包含来源与导入提示；TUI chip title 另在 `src/tui/selection.ts` 展示数量/名称。
+asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数组或超过 20 个 MUST 整条拒绝并返回 HTTP 400，MUST NOT 猜测、截断或部分接收；既有 `objects` / `collection` 的消毒与接收语义不得回归。TUI 与 Web MUST 显示由同一共享实现生成的资产草稿文本，包含来源与导入提示，不得在两个 surface 各写不同文案；TUI chip title MUST 显示资产数量与名称。
 
 #### Scenario: 超限或非法载荷
 
@@ -257,16 +324,37 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 
 ### Requirement: 操作目录与声明源
 
-系统 SHALL 在 `blender_op` 的 `asset` family 暴露 `asset_save`、`asset_list`、`asset_get`、`asset_import`、`asset_selftest`、`asset_help`，不新增模型工具。family/op 存在性 MUST 来自 `contracts/source/catalog.json` 的生成投影，策略 MUST 来自 `contracts/source/op-policy.json` 的生成投影；系统 MUST NOT 为解决资产策略迁移全部 catalog op 元数据或新增 host-local 家族，`PLAN_HOST_LOCAL_OPS` 仍只含 `vision_*`。
+系统 SHALL 在 `blender_op` 的 `asset` family 暴露 `asset_save`、`asset_list`、`asset_get`、`asset_import`、`asset_selftest`、`asset_help` 六个操作，不新增模型工具。操作与 family 的存在性 MUST 来自生成的 catalog 投影；资产读写与会话策略 MUST 来自生成的 op-policy 投影；`asset_help` MUST 可在本地返回六项操作的帮助且清单与生成投影一致，不依赖 GUI 会话。
+
+资产参数契约（名称、范围与错误码）以 `workflow.asset` 实现为单一真源；Gateway 本地 handler 只做调用 headless 所需的 shape 检查并与其对齐，不要求为每个参数生成 catalog schema。系统 MUST NOT 为解决资产策略迁移全部 catalog op 元数据或新增 host-local 家族，既有 host-local 分类仍只包含 `vision_*`。
+
+#### Scenario: 六个资产操作可被发现
+
+- **WHEN** 调用 `asset_help` 或查询生成的 catalog 投影
+- **THEN** 可发现 `asset_save`、`asset_list`、`asset_get`、`asset_import`、`asset_selftest`、`asset_help` 六个操作，family 为 `asset`，`asset_help` 清单与生成投影一致且没有未投影操作，不新增模型工具
 
 #### Scenario: 未知资产操作
 
 - **WHEN** 用户调用不存在的资产操作名
 - **THEN** 系统返回结构化未知操作错误，并在可用时给出最接近的操作名
 
+### Requirement: asset_selftest 的隔离验证
+
+`asset_selftest` SHALL 只在一个隔离的临时目录中验证保存 → 查询 → 导入的闭环，不写入真实资产库、不修改用户场景数据、不改变当前文件；完成后 MUST 清理自己创建的临时文件，并返回结构化摘要（`ok`、已检查步骤与结果，或失败时的 `error` / `stage` / `hint`）。任一检查失败 MUST 返回 `ok:false`，MUST NOT 以成功掩盖失败。
+
+#### Scenario: 自检不污染真实场景与库
+
+- **WHEN** 当前 GUI 场景已有未保存修改，且真实资产库存在用户文件时调用 `asset_selftest`
+- **THEN** 检查仅在临时目录完成保存、查询、导入闭环，场景对象、选择与真实库文件保持不变，返回结构化通过摘要，临时产物被清理
+
+#### Scenario: 自检失败可定位且不冒充成功
+
+- **WHEN** 自检中的保存或导入步骤失败（例如临时目录不可写或注入导入错误）
+- **THEN** 返回 `ok:false` 与 `error` / `stage` / `hint`，真实场景与真实库仍未被修改，临时产物被清理
+
 ### Requirement: asset 的会话门与写门
 
-`asset_list` / `asset_get` / `asset_help` MUST 列入只读与 session-free；文件库 `asset_list` / `asset_get` 与 `asset_help` 不要求 GUI 会话。`source="current_file"` 或 `ref.source="current_file"` 时 MUST 按 session-read 判定（要求合法会话、不需写授权）；`asset_save` / `asset_import` / `asset_selftest` MUST 仍是有写作用域、需 GUI 会话的 op。Host 与 Gateway MUST 消费同一生成判定，MUST NOT 各自硬编码 asset 清单。
+`asset_list` / `asset_get` / `asset_help` MUST 在生成的 op-policy 中列为只读且 session-free；其余来源的 `asset_list` / `asset_get` 与 `asset_help` 不要求 GUI 会话，由 Gateway 本地 asset 处理器响应。`asset_list` 的 `source="current_file"` 或 `asset_get` 的 `ref.source="current_file"` MUST 按请求参数判为 session-read（要求合法 GUI 会话、不需写授权），`dry_run=true` MUST NOT 绕过该门；`asset_save` / `asset_import` / `asset_selftest` MUST 仍是有写作用域、需 GUI 会话的写操作。Host 与 Gateway MUST 消费同一生成判定并接受请求参数，MUST NOT 各自硬编码 asset 清单。
 
 #### Scenario: 只读文件查询不要求会话
 
@@ -276,7 +364,7 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 #### Scenario: 当前文件查询需要会话只读门
 
 - **WHEN** 用户调用 `asset_list(source="current_file")` 或 `asset_get(ref={source:"current_file",...})`
-- **THEN** 无合法 GUI 会话时在会话门返回 `session_required`；有合法会话时无需写 grant 即可经 GUI 路由到 `workflow.asset` 只读 live `bpy.data`
+- **THEN** 无合法 GUI 会话时在会话门返回 `session_required`；有合法会话时无需写 grant 即可经 GUI 路由只读当前场景中的资产
 
 #### Scenario: 写 op 需要会话与写授权
 
