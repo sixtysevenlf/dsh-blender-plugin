@@ -42,7 +42,9 @@ export async function dispatchViaKernelModule(
   timeoutMs: number,
 ): Promise<unknown> {
   const body =
-    'print("LOOP " + K.api(' +
+    'def _dsh_loop_text(_value):' +
+    '\n    return _value if isinstance(_value, str) else _json.dumps(_value, ensure_ascii=False)' +
+    '\nprint("LOOP " + _dsh_loop_text(K.api(' +
     JSON.stringify(addr) +
     ')["dispatch"](' +
     JSON.stringify(subOp) +
