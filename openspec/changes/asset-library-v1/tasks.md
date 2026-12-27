@@ -177,7 +177,7 @@
   - Out: 不改 `blender/addon/dsh_blender_bridge/commands/selection.py`；不新增 `protocol/commands.py` wire 命令/HTTP route；不复制扫描/导入逻辑；不发送 sourceVersion/thumbnail/像素。
   - Verify: 运行 `python -m pytest tests/unit/python/test_addon_asset_selection.py -q` 按预期失败。测试用 fake AssetRepresentation 与 mock `requests.post` 覆盖：从选中表示提取 name/id_type/library/source；来源分类顺序 dsh（对 `facts.current().assets_root` realpath 包含）→ current_file → Essentials → 其余 user；Essentials 为内置时 source=essentials（full_path 空时 library 可为 null）；按选中顺序去重、活动资产排第一（若可取到）；校验 1–20；在线/未下载或确无本地副本的 fake AssetRepresentation（单独或与本地项混合）使 builder/sender 返回 `{ok:false,error:"asset_not_local",stage:"selection"}`，不归为 user、不 POST、不发送部分载荷；返回含通用 envelope 与 `selection.kind="asset"`, `count`, `names`, `assets`（仅 refs+可选 tags）的 payload；`send_asset_to_dsh` 复用 `_post_selection_payload` 向 `gateway_http_url()+"/host/selection"` POST，返回映射成功/失败；0/21 个结构化拒绝且不发请求；不读取/发送 sourceVersion/thumbnail/像素。
 
-- [ ] 4.4 【Green】实现 addon asset payload builder/sender 并复用现有选择 POST
+- [x] 4.4 【Green】实现 addon asset payload builder/sender 并复用现有选择 POST
   - Scope: `blender/addon/dsh_blender_bridge/commands/selection.py`。
   - Out: 不新增 wire command/HTTP route；不修改 panel/operator（4.5–4.6）；不在 commands 复制保存/导入/缩略图逻辑；不发送 sourceVersion/thumbnail/原始像素。
   - Verify: 按 D8/D9 实现 `build_asset_payload(selected_assets, include_current_command=True)` 与 `send_asset_to_dsh(selected_assets, timeout=3.0)`，保留现有 objects/collection builder 行为；来源分类与 D7 一致：四类本地来源中内置 Essentials 不被归为在线/not_local，AssetRepresentation 提供的本地路径若存在则保留，否则 null；`build_asset_payload` 在 POST 前对任一在线/未下载或确无本地副本的选中项返回 `ok:false,error:"asset_not_local",stage:"selection"`，`send_asset_to_dsh` 不 POST、不发送部分载荷、不改写为 user；POST 复用 `_post_selection_payload`。task 4.3 pytest 全部通过。
