@@ -240,7 +240,7 @@
   - Out: 不跳过失败、不放宽断言、不手改生成物／zip规避检查；不新增功能代码；不接受 exit 未检查的命令；不把 7afafa73 的旧 48/48、旧 gate-14 日志继续当作修复后的最终门禁。
   - Verify: **依赖** 2.8 与2.10（含其 Red→Green、版本 bump 与定向回归）完成后的稳定代码 HEAD 重跑并记录新时间／HEAD：`node scripts/gen.mjs --check`（current 23 files）退出0、`npm run build`退出0、`npm run gate`所有本地适用行 exit0并记录完整通过／失败／跳过数及原因（unit／integration／contract／python 的数不得无说明低于前轮1706／507／452／1173；macOS-only及隔离ORT条件跳过如实保留）；`npm run smoke:install`退出0且 health ok、status version=3.1.0-alpha.2/runtimeKeys=58/addonError null、doctor ok/connected/protocol13；`npm run check:extension`退出0且重建 zip 与新源一致、记录最终 SHA-256；`npm pack --dry-run`退出0记录文件数且不含 `openspec/`、`.review-tmp/`、`temp/`、`local-workspace/` 或生成垃圾。若后续仅再改 OpenSpec 勾选／记录，明确其与门禁代码树关系。
 
-- [ ] 6.6 [重开·最终一致性交接] 【收尾】OpenSpec strict 校验与实现完成度／新验收证据交接
+- [x] 6.6 [重开·最终一致性交接] 【收尾】OpenSpec strict 校验与实现完成度／新验收证据交接
   - Scope: `openspec/changes/asset-library-v1/**`（仅与本轮路径边界修复及验收相关的 artifact 文案、任务状态、证据指针）与 `local-workspace/asset-revision/acceptance/handoff.md`（ignored）；不改实现代码／主 specs。
   - Out: 不自动 archive、不合并／发布、不修改主 specs、不勾选未实施任务、不删减 requirements 规避 strict；不继续引用旧48/48或旧gate为最终状态；不把未重跑的平台写成通过。
   - Verify: 全部修复及2.8/2.10的定向测试真实通过、6.5重跑完成后，重新 `openspec validate asset-library-v1 --strict` 输出 `Change 'asset-library-v1' is valid` 且退出0；`openspec status --change asset-library-v1 --json` proposal/specs/design/tasks 全 done、isPlanningComplete=true；48项与真实完成一致（重开项未完成须[ ]）；更新 handoff 为最新最终HEAD、提交列表、定向Red→Green、完整gate/冒烟/包检查、真实Blender与九格证据、36 ID校正、已知跳过和未实机边界；明确未push/PR/archive、未合并dev，交由独立verify。
