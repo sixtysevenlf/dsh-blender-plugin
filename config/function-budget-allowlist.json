@@ -1,7 +1,7 @@
 {
   "version": 1,
   "description": "Function-level budget registry (two-level exception model): every 80-120 line function is registered with a real classification, reason, class owner and future reviewBy; unregistered, unclassified, expired and stale entries fail. Functions over 120 lines always fail. Path-level file-budget exceptions live in config/exceptions.json.",
-  "generatedAt": "2026-12-25T02:23:53.390Z",
+  "generatedAt": "2026-12-27T09:47:57.604Z",
   "functions": [
     {
       "file": "blender/addon/dsh_blender_bridge/commands/core/bpy_lookup.py",
@@ -634,6 +634,33 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "blender/python/dsh_blender_runtime/workflow/asset/save.py",
+      "name": "save_core",
+      "lines": 102,
+      "classification": "orchestration",
+      "reason": "Asset save transaction pipeline: validate/resolve/lookup/write/publish/result stages over one atomic placement lifecycle.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/workflow/asset/scan.py",
+      "name": "get_asset",
+      "lines": 87,
+      "classification": "orchestration",
+      "reason": "Asset get pipeline: ref validation, source resolution, load/readability checks, metadata and thumbnail result assembly.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "blender/python/dsh_blender_runtime/workflow/asset/scan.py",
+      "name": "list_assets",
+      "lines": 98,
+      "classification": "orchestration",
+      "reason": "Asset list orchestration: source fan-out, file scanning, query/tag/id_type filtering and pagination over one result shape.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "blender/python/dsh_blender_runtime/workflow/audit/api.py",
       "name": "audit_gate_selftest",
       "lines": 96,
@@ -825,7 +852,7 @@
     {
       "file": "runtime/core/engine/assemble.ts",
       "name": "assembleEngine",
-      "lines": 88,
+      "lines": 109,
       "classification": "orchestration",
       "reason": "Wires named engine factories from one explicit context; no business logic.",
       "owner": "runtime",
@@ -843,7 +870,7 @@
     {
       "file": "runtime/core/plan-dispatch.ts",
       "name": "createPlanDispatch",
-      "lines": 89,
+      "lines": 95,
       "classification": "dispatch-table",
       "reason": "Op dispatch table: one branch per planning op; length tracks the planning surface.",
       "owner": "runtime",
@@ -967,6 +994,24 @@
       "reviewBy": "2027-06-30"
     },
     {
+      "file": "runtime/selectionstore.ts",
+      "name": "createSelectionStore",
+      "lines": 81,
+      "classification": "parsing",
+      "reason": "Selection store factory/validator: normalized payload sanitisation rules and sequence state in one closure.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/selectionstore.ts",
+      "name": "sanitizeAssetSelection",
+      "lines": 82,
+      "classification": "parsing",
+      "reason": "Strict asset selection validator: one guard/rule block per AssetRef field shape and bounds.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
       "file": "runtime/services/jobs/executors/spawn.ts",
       "name": "start",
       "lines": 87,
@@ -987,7 +1032,7 @@
     {
       "file": "runtime/vision/installer.ts",
       "name": "downloadManagedPython",
-      "lines": 99,
+      "lines": 104,
       "classification": "orchestration",
       "reason": "Managed Python fetch: fixed release URL, sha256 check, tar extract and import venv.",
       "owner": "runtime",
@@ -1113,7 +1158,7 @@
     {
       "file": "runtime/vision/shared-lock.ts",
       "name": "acquireSharedVisionLock",
-      "lines": 96,
+      "lines": 100,
       "classification": "orchestration",
       "reason": "Shared vision install lock acquisition: identity validation, exclusive create, stale reclamation and bounded wait form one lock lifecycle.",
       "owner": "runtime",
@@ -1211,6 +1256,15 @@
     },
     {
       "file": "src/surfaces/core/selection.ts",
+      "name": "selectionMessageText",
+      "lines": 94,
+      "classification": "formatting",
+      "reason": "Selection summary/notice text formatter: one branch per selection kind and shared draft/TUI chip wording.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/surfaces/core/selection.ts",
       "name": "subSelectionText",
       "lines": 91,
       "classification": "formatting",
@@ -1296,6 +1350,15 @@
       "lines": 108,
       "classification": "formatting",
       "reason": "Port config card view assembles header, state lines, confirmation, input row and error/notice in one rendered order.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "src/tools/op/plan-response.ts",
+      "name": "finishPlanResponse",
+      "lines": 82,
+      "classification": "formatting",
+      "reason": "Plan response finalizer: ordered text/attachment/cleanup presentation and failure-note formatting.",
       "owner": "host",
       "reviewBy": "2027-06-30"
     },

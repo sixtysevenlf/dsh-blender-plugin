@@ -164,124 +164,76 @@ def _get_resolved_library_path(preferences):
     return ""
 
 
-def resolve_asset_save_target(context, ensure=False, preferences=None):
-    """Single resolver for the addon asset save target."""
-    if context is None:
-        context = bpy.context
-    prefs = _get_preferences(context, preferences)
-    name = str(getattr(prefs, "asset_library_name", DEFAULT_ASSET_LIBRARY_NAME) or DEFAULT_ASSET_LIBRARY_NAME)
-    raw_subfolder = getattr(prefs, "asset_subfolder", "")
-    subfolder = "" if raw_subfolder is None else str(raw_subfolder)
-    valid, parts, reason = _validate_subfolder(subfolder)
-    if not valid:
+def _resolve_registered_asset_target(name, root_raw, parts, subfolder, ensure):
+    if not root_raw or not _is_absolute_path(root_raw):
         return _failure(
-            "asset_library_unavailable",
-            "asset_subfolder must be a relative path without '..' or absolute components (%s); "
-            "fix Preferences > Add-ons > DSH > Asset Library" % reason,
-            path=subfolder,
+            "asset_library_readonly",
+            "Registered asset library '%s' has no usable directory; repair it in Blender "
+            "Preferences > File Paths > Asset Libraries or register a writable library" % name,
+            library=name,
+            path=root_raw,
         )
-
-    libraries = _get_asset_libraries(context)
-    registered = None
-    for library in libraries:
-        if str(getattr(library, "name", "")) == name:
-            registered = library
-            break
-
-    if registered is not None:
-        root_raw = str(getattr(registered, "path", "") or "")
-        if not root_raw or not _is_absolute_path(root_raw):
+    root = os.path.abspath(root_raw)
+    target_dir = os.path.join(root, *parts) if parts else root
+    source = "user"
+    assets_root = _current_assets_root()
+    if assets_root and _is_within_root(assets_root, root):
+        source = "dsh"
+    if not os.path.isdir(root) or not _is_writable_dir(root):
+        return _failure(
+            "asset_library_readonly",
+            "Registered asset library '%s' is read-only or unavailable at %s; choose a writable "
+            "library or fix its permissions" % (name, root),
+            library=name,
+            path=root,
+        )
+    if parts:
+        conflict = _check_path_conflicts(root, parts)
+        if conflict is not None:
             return _failure(
-                "asset_library_readonly",
-                "Registered asset library '%s' has no usable directory; repair it in Blender "
-                "Preferences > File Paths > Asset Libraries or register a writable library" % name,
+                "asset_library_unavailable",
+                "Asset subfolder path is blocked by a file at %s; choose another subfolder" % conflict,
                 library=name,
-                path=root_raw,
+                path=target_dir,
             )
-        root = os.path.abspath(root_raw)
-        target_dir = os.path.join(root, *parts) if parts else root
-        source = "user"
-        assets_root = _current_assets_root()
-        if assets_root and _is_within_root(assets_root, root):
-            source = "dsh"
-        if not os.path.isdir(root) or not _is_writable_dir(root):
-            return _failure(
-                "asset_library_readonly",
-                "Registered asset library '%s' is read-only or unavailable at %s; choose a writable "
-                "library or fix its permissions" % (name, root),
-                library=name,
-                path=root,
-            )
-        if parts:
-            conflict = _check_path_conflicts(root, parts)
-            if conflict is not None:
+        if os.path.exists(target_dir):
+            if not os.path.isdir(target_dir) or not _is_writable_dir(target_dir):
                 return _failure(
-                    "asset_library_unavailable",
-                    "Asset subfolder path is blocked by a file at %s; choose another subfolder" % conflict,
+                    "asset_library_readonly",
+                    "Asset target directory %s is not a writable directory" % target_dir,
                     library=name,
                     path=target_dir,
                 )
-            if os.path.exists(target_dir):
-                if not os.path.isdir(target_dir) or not _is_writable_dir(target_dir):
-                    return _failure(
-                        "asset_library_readonly",
-                        "Asset target directory %s is not a writable directory" % target_dir,
-                        library=name,
-                        path=target_dir,
-                    )
-            elif ensure:
-                created = []
-                try:
-                    _ensure_directory(target_dir, created)
-                except Exception as exc:
-                    _cleanup_created(created)
-                    return _failure(
-                        "asset_library_unavailable",
-                        "Cannot create asset subfolder %s: %s" % (target_dir, exc),
-                        library=name,
-                        path=target_dir,
-                    )
-                if not _is_writable_dir(target_dir):
-                    _cleanup_created(created)
-                    return _failure(
-                        "asset_library_readonly",
-                        "Created asset subfolder %s is not writable" % target_dir,
-                        library=name,
-                        path=target_dir,
-                    )
-        return {
-            "libraryName": name,
-            "libraryRoot": root,
-            "subfolder": subfolder,
-            "libraryDir": target_dir,
-            "source": source,
-        }
+        elif ensure:
+            created = []
+            try:
+                _ensure_directory(target_dir, created)
+            except Exception as exc:
+                _cleanup_created(created)
+                return _failure(
+                    "asset_library_unavailable",
+                    "Cannot create asset subfolder %s: %s" % (target_dir, exc),
+                    library=name,
+                    path=target_dir,
+                )
+            if not _is_writable_dir(target_dir):
+                _cleanup_created(created)
+                return _failure(
+                    "asset_library_readonly",
+                    "Created asset subfolder %s is not writable" % target_dir,
+                    library=name,
+                    path=target_dir,
+                )
+    return {
+        "libraryName": name,
+        "libraryRoot": root,
+        "subfolder": subfolder,
+        "libraryDir": target_dir,
+        "source": source,
+    }
 
-    if name != DEFAULT_ASSET_LIBRARY_NAME:
-        return _failure(
-            "asset_library_unavailable",
-            "Asset library '%s' is not registered in Blender; register it in Preferences > File "
-            "Paths > Asset Libraries or use the default '%s'" % (name, DEFAULT_ASSET_LIBRARY_NAME),
-            library=name,
-        )
 
-    assets_root = _current_assets_root()
-    if not assets_root:
-        return _failure(
-            "asset_library_unavailable",
-            "Host did not provide assets.root (current profile private home); reconnect DSH so "
-            "settings.assets.root is applied before saving",
-            library=name,
-        )
-    if not _is_absolute_path(assets_root):
-        return _failure(
-            "asset_library_unavailable",
-            "Host assets.root must be an absolute path: %s" % assets_root,
-            library=name,
-            path=assets_root,
-        )
-    root = os.path.abspath(assets_root)
-    target_dir = os.path.join(root, *parts) if parts else root
+def _prepare_default_target(name, root, target_dir, parts, ensure, created):
     root_exists = os.path.exists(root)
     if root_exists:
         if not os.path.isdir(root):
@@ -299,8 +251,6 @@ def resolve_asset_save_target(context, ensure=False, preferences=None):
                 library=name,
                 path=root,
             )
-
-    created = []
     try:
         if ensure and not root_exists:
             _ensure_directory(root, created)
@@ -357,7 +307,31 @@ def resolve_asset_save_target(context, ensure=False, preferences=None):
             library=name,
             path=root,
         )
+    return None
 
+
+def _resolve_default_asset_target(name, parts, subfolder, ensure):
+    assets_root = _current_assets_root()
+    if not assets_root:
+        return _failure(
+            "asset_library_unavailable",
+            "Host did not provide assets.root (current profile private home); reconnect DSH so "
+            "settings.assets.root is applied before saving",
+            library=name,
+        )
+    if not _is_absolute_path(assets_root):
+        return _failure(
+            "asset_library_unavailable",
+            "Host assets.root must be an absolute path: %s" % assets_root,
+            library=name,
+            path=assets_root,
+        )
+    root = os.path.abspath(assets_root)
+    target_dir = os.path.join(root, *parts) if parts else root
+    created = []
+    failed = _prepare_default_target(name, root, target_dir, parts, ensure, created)
+    if failed is not None:
+        return failed
     if ensure:
         try:
             bpy.ops.preferences.asset_library_add(directory=root)
@@ -369,7 +343,6 @@ def resolve_asset_save_target(context, ensure=False, preferences=None):
                 library=name,
                 path=root,
             )
-
     return {
         "libraryName": name,
         "libraryRoot": root,
@@ -378,6 +351,41 @@ def resolve_asset_save_target(context, ensure=False, preferences=None):
         "source": "dsh",
     }
 
+
+def resolve_asset_save_target(context, ensure=False, preferences=None):
+    """Single resolver for the addon asset save target."""
+    if context is None:
+        context = bpy.context
+    prefs = _get_preferences(context, preferences)
+    name = str(getattr(prefs, "asset_library_name", DEFAULT_ASSET_LIBRARY_NAME) or DEFAULT_ASSET_LIBRARY_NAME)
+    raw_subfolder = getattr(prefs, "asset_subfolder", "")
+    subfolder = "" if raw_subfolder is None else str(raw_subfolder)
+    valid, parts, reason = _validate_subfolder(subfolder)
+    if not valid:
+        return _failure(
+            "asset_library_unavailable",
+            "asset_subfolder must be a relative path without '..' or absolute components (%s); "
+            "fix Preferences > Add-ons > DSH > Asset Library" % reason,
+            path=subfolder,
+        )
+    libraries = _get_asset_libraries(context)
+    registered = None
+    for library in libraries:
+        if str(getattr(library, "name", "")) == name:
+            registered = library
+            break
+    if registered is not None:
+        return _resolve_registered_asset_target(
+            name, str(getattr(registered, "path", "") or ""), parts, subfolder, ensure
+        )
+    if name != DEFAULT_ASSET_LIBRARY_NAME:
+        return _failure(
+            "asset_library_unavailable",
+            "Asset library '%s' is not registered in Blender; register it in Preferences > File "
+            "Paths > Asset Libraries or use the default '%s'" % (name, DEFAULT_ASSET_LIBRARY_NAME),
+            library=name,
+        )
+    return _resolve_default_asset_target(name, parts, subfolder, ensure)
 
 class DSHBB_AddonPreferences(bpy.types.AddonPreferences):
     bl_idname = ADDON_MODULE  # pyright: ignore[reportAssignmentType]
