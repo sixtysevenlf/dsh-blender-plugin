@@ -14,7 +14,9 @@ import hashlib
 import importlib
 import json
 import os
+import struct
 import tempfile
+import wave
 from pathlib import Path
 
 import bpy
@@ -175,7 +177,7 @@ def test_asset_save_list_get_roundtrip(ctx):
         ctx.check("asset.save.%s.in_dsh_root" % label, str(Path(res["path"]).parent).lower() == root.lower(), res["path"])
         ctx.check("asset.save.%s.ref" % label,
                   isinstance(res.get("ref"), dict) and res["ref"].get("source") == "dsh"
-                  and res["ref"].get("library") == root and res["ref"].get("name") == res.get("name"),
+                  and res["ref"].get("library") == res.get("path") and res["ref"].get("name") == res.get("name"),
                   res.get("ref"))
         saved.append(res)
 
@@ -342,6 +344,7 @@ def test_asset_save_failure_cleanup_and_unlink_warning(ctx):
 
 
 def test_asset_save_cross_platform_names_and_current_file_guard(ctx):
+    global _TARGET_ROOT
     asset, root = _prepare_env(ctx)
     names = [
         ("nul.txt", "MATERIAL", {"material": "nul.txt"}, "_nul.txt.blend"),
@@ -377,6 +380,69 @@ def _sample_for_collection(coll_name):
     if not hasattr(bpy.data, attr):
         return None
     try:
+        if attr == "fonts":
+            path = os.path.join(bpy.utils.system_resource("DATAFILES"), "fonts", "Inter.woff2")
+            return bpy.data.fonts.load(path)
+        if attr == "cache_files":
+            path = os.path.join(tempfile.gettempdir(), "dsh_type_probe.pc2")
+            with open(path, "wb") as handle:
+                handle.write(b"POINTCACHE2\x00")
+                handle.write(struct.pack("<iiffi", 1, 8, 0.0, 1.0, 1))
+                handle.write(struct.pack("<24f", *([0.0] * 24)))
+            before = {item.name for item in bpy.data.cache_files}
+            bpy.ops.cachefile.open(filepath=path)
+            fresh = [item for item in bpy.data.cache_files if item.name not in before]
+            return fresh[-1] if fresh else None
+        if attr == "movieclips":
+            path = os.path.join(tempfile.gettempdir(), "dsh_type_probe.png")
+            img = bpy.data.images.new("DSH_ASSET_PROBE_CLIP_IMAGE", 8, 8)
+            img.filepath_raw = path
+            img.file_format = "PNG"
+            img.save()
+            bpy.data.images.remove(img)
+            return bpy.data.movieclips.load(path)
+        if attr == "sounds":
+            path = os.path.join(tempfile.gettempdir(), "dsh_type_probe.wav")
+            with wave.open(path, "wb") as handle:
+                handle.setnchannels(1)
+                handle.setsampwidth(2)
+                handle.setframerate(8000)
+                handle.writeframes(b"\x00\x00" * 800)
+            return bpy.data.sounds.load(path)
+        if attr == "paint_curves":
+            mesh = bpy.data.meshes.new("DSH_ASSET_PROBE_PAINT_MESH")
+            ob = bpy.data.objects.new("DSH_ASSET_PROBE_PAINT_OBJECT", mesh)
+            bpy.context.scene.collection.objects.link(ob)
+            bpy.context.view_layer.objects.active = ob
+            ob.select_set(True)
+            win = bpy.context.window
+            scr = bpy.context.screen
+            area = next((a for a in scr.areas if a.type == "VIEW_3D"), None) if scr else None
+            region = next((r for r in area.regions if r.type == "WINDOW"), None) if area else None
+            if win is None or scr is None or area is None or region is None:
+                return None
+            brush = bpy.data.brushes.new("DSH_ASSET_PROBE_PAINT_BRUSH", mode="TEXTURE_PAINT")
+            brush.stroke_method = "CURVE"
+            try:
+                with bpy.context.temp_override(window=win, screen=scr, area=area, region=region):
+                    bpy.ops.object.mode_set(mode="TEXTURE_PAINT")
+                image_paint = getattr(bpy.context.tool_settings, "image_paint", None)
+                if image_paint is not None:
+                    image_paint.brush = brush
+                with bpy.context.temp_override(window=win, screen=scr, area=area, region=region):
+                    bpy.ops.paintcurve.new()
+            finally:
+                try:
+                    with bpy.context.temp_override(window=win, screen=scr, area=area, region=region):
+                        bpy.ops.object.mode_set(mode="OBJECT")
+                except Exception:
+                    pass
+                try:
+                    bpy.data.objects.remove(ob, do_unlink=True)
+                    bpy.data.meshes.remove(mesh)
+                except Exception:
+                    pass
+            return bpy.data.paint_curves[-1] if len(bpy.data.paint_curves) else None
         if attr == "objects":
             return bpy.data.objects.new("DSH_ASSET_PROBE_OBJECT", None)
         if attr == "meshes":
@@ -487,7 +553,7 @@ def test_asset_id_type_collections_full_probe(ctx):
             pass
         if not marked:
             unsupported.append({"id_type": id_type, "collection": coll_name, "reason": reason})
-    ctx.check("asset.id_type.probe_summary", True, {"count": len(table), "unsupported": unsupported})
+    ctx.check("asset.id_type.probe_summary", not unsupported, {"count": len(table), "unsupported": unsupported})
 
 
 def test_asset_import_mapping_collection_and_rollback(ctx):
@@ -507,7 +573,7 @@ def test_asset_import_mapping_collection_and_rollback(ctx):
     temp_ref = temp_saved["ref"]
     bpy.data.objects.remove(temp_ob, do_unlink=True)
 
-    dup = _dispatch(ctx, asset, "import", {"ref": {"source": "dsh", "library": root, "id_type": "OBJECT", "name": "Chair"}})
+    dup = _dispatch(ctx, asset, "import", {"ref": chair_saved["ref"]})
     ctx.require("asset.import.object.ok", dup.get("ok") is True, dup)
     imported = dup.get("imported") or []
     ctx.check("asset.import.object.mapping_shape", len(imported) == 1 and imported[0].get("requestedName") == "Chair",
@@ -518,7 +584,7 @@ def test_asset_import_mapping_collection_and_rollback(ctx):
                   and bool(imported[0].get("renamed")) and imported[0].get("linked") is False, imported[0])
         ctx.check("asset.import.object.actual_exists", any(bpy.data.objects.get(str(n)) is not None for n in names), names)
 
-    set_res = _dispatch(ctx, asset, "import", {"ref": {"source": "dsh", "library": root, "id_type": "COLLECTION", "name": "ImportSet"}})
+    set_res = _dispatch(ctx, asset, "import", {"ref": set_saved["ref"]})
     ctx.require("asset.import.collection.ok", set_res.get("ok") is True, set_res)
     set_entries = set_res.get("imported") or []
     ctx.check("asset.import.collection.entries", len(set_entries) == 1, set_entries)
@@ -534,7 +600,7 @@ def test_asset_import_mapping_collection_and_rollback(ctx):
     before_objects = sorted(o.name for o in bpy.data.objects)
     before_collections = sorted(c.name for c in bpy.data.collections)
     before_materials = sorted(m.name for m in bpy.data.materials)
-    missing_ref = {"source": "dsh", "library": root, "id_type": "OBJECT", "name": "DoesNotExist"}
+    missing_ref = {"source": "dsh", "library": chair_saved["ref"]["library"], "id_type": "OBJECT", "name": "DoesNotExist"}
     failed = _dispatch(ctx, asset, "import", {"refs": [temp_ref, missing_ref]})
     ctx.check("asset.import.rollback.failure", failed.get("ok") is False
               and failed.get("error") in ("asset_import_failed", "asset_not_found"), failed)
@@ -663,7 +729,7 @@ def test_asset_version_header_and_invalid_file(ctx):
         cross_rows = _items(res)
         cross_row = next((r for r in cross_rows if isinstance(r, dict) and (
             str(r.get("path", "")).lower() == os.path.abspath(cross).lower()
-            or (isinstance(r.get("ref"), dict) and r["ref"].get("library") == str(Path(cross).parent))
+            or (isinstance(r.get("ref"), dict) and str(r["ref"].get("library", "")).lower() == os.path.abspath(cross).lower())
         )), None)
         ctx.check("asset.version.cross_readable_false", cross_row is not None and cross_row.get("readable") is False,
                   cross_row)
