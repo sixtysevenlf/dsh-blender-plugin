@@ -158,15 +158,15 @@
   - Out: 不改变 objects/collection 消毒/接收、count/names/truncated 语义；不新增 route；不保存 sourceVersion/thumbnail/原始像素；不改 Web/TUI 文案（3.10）。
   - Verify: 按 D9 增加 `SanitizedSelection.kind: "objects"|"collection"|"asset"` 与 assets 字段，合法 asset 整条清洗并派生 count/names，非法返回 `{ok:false,error:"invalid_asset_selection"}` 供 HTTP 映射 400；旧类型行为保持。task 3.7 vitest 全部通过。
 
-- [ ] 3.9 【Red】为共享 asset 草稿文本与 TUI chip title 写失败测试
-  - Scope: 仅测试：`tests/unit/js/asset-selection-text.test.ts`（新），必要时追加回归到 `tests/integration/js/tui-selection.test.ts`, `tests/integration/js/client-selection-notice.test.ts`。
-  - Out: 不改 `src/surfaces/core/selection.ts`, `src/tui/selection.ts`, `src/surfaces/web/data/selection.ts`；不改 wire 结构；不触碰 SelectionEvent future。
-  - Verify: 运行 `node node_modules/vitest/vitest.mjs run tests/unit/js/asset-selection-text.test.ts tests/integration/js/tui-selection.test.ts tests/integration/js/client-selection-notice.test.ts` 按预期失败。测试覆盖 `selectionMessageText` 对 kind=asset 生成含来源标签、名称、数量与导入提示的文本；四个 source 可区分；两件以上显示数量；Web 与 TUI 文本一致且来自同一共享函数（不可各写一份不同文案）；TUI `selectionChipTitle` 对 asset 单件带名称/来源、多件带数量；旧 objects/collection/sub 文本保持不变。
+- [ ] 3.9 [重开·Live DSH 草稿零消费 Red；保留共享 asset 文本旧断言] 【Red】先用真实桌面／忠实宿主加载最终 bundle 复现合法 selection 未被消费，再补能失败于根因的自动回归
+  - Scope: 本轮仅测试与只读探针：优先新增 `tests/integration/js/web-selection-live-draft.test.ts`（或现有 `tests/unit/js/web-presence-bridge.test.ts` 中能真实复现宿主挂载缺陷的层），以及被忽略的 `local-workspace/final-acceptance/receipts/round4/` 证据；既有 `asset-selection-text.test.ts` 等共享文本测试只回归、不重写旧行为。不得修改 `src/**`、`lib/client.js`、addon 或宿主机。
+  - Out: 不以直接调用 `createSelectionBridge`／假 `data.webRpc` 的 tick、不加载 bundle 的 React mock、手工 POST selection-consume、或把 addon FINISHED／host `unconsumed:true` HTTP200 当作 live 草稿成功；不把旧共享 asset 文本测试重做当新修复；不伪造 sessionId/inputActions 或放宽旧 objects/collection/TUI 断言；先记录红灯再动产品。
+  - Verify: 基线先跑并通过既有 `tests/unit/js/asset-selection-text.test.ts`、`tests/unit/js/web-presence-bridge.test.ts`、相关 TUI/client-selection-notice；它们只证明组件/文案，不证明 desktop 已挂载。新增探针须让实际 DSH desktop 或忠实实现实际 DSH 插件 surface 生命周期与最终生成 bundle 的宿主保存 fixture，预置合法 kind=asset selection，断言正常轮询会请求 `selection-latest`、成功 `selection-consume ok:true` 并把共享资产文本＋引用 chip 写入当前输入草稿。旧产物应在目标断言红：要么零轮询导致草稿不出现，要么轮询后 apply/consume 失败且草稿不变；捕获实际请求计数/consume 序列/DOM输入内容，失败必须是目标行为而非语法、导入或路径错误。真实红灯证据记录：Blender4.2.23 operator FINISHED、Gateway `/host/selection/latest` 为未消费的合法 seq2 且 consumed_seq 仍1、真实 desktop 输入空；已有 `final-acceptance/receipts/26-gui-real-operator.json`、`gui-selected-crop.png`、`dsh-root.html` 仅作旧证据，不冒充新自动回归通过。
 
-- [ ] 3.10 【Green】实现共享 asset 草稿文本与 TUI chip title 分支
-  - Scope: `src/surfaces/core/selection.ts`, `src/tui/selection.ts`, `src/surfaces/web/data/selection.ts`。
-  - Out: 不在 Web/TUI 各写一份 asset 文案；不改 selection wire 结构或 selectionstore 校验；不新增 route。
-  - Verify: 按 D9 添加 asset 分支与来源标签/导入提示，Web 继续调用共享 `selectionMessageText`，TUI chip title 加 asset 分支；旧文本完全不变。task 3.9 全部 vitest 通过。
+- [ ] 3.10 [重开·Live DSH 草稿消费 Green；保留共享 asset 文案分支] 【Green】按 Red 已证实根因修复实际 bundle／dock 挂载与会话注入，使真实草稿可被消费且确认成功
+  - Scope: 根因对应的已跟踪产品源文件，限 `src/surfaces/web/**`（含 `presence-bridge.ts`、`index.ts`、必要的 dock/session/input/data 接线）、必要且经根因证明的 `src/plugin.ts`／`src/plugin-surfaces.ts`／`src/contracts/**` 或构建/插件描述配置；测试仅配套更新3.9新增回归及必要既有断言，重建生成 bundle。若根因证明是外部 DSH desktop／发布 profile／无法由本仓控制的 bundle 装载，先暂停报告，不扩大为改宿主。
+  - Out: 不手改 `lib/client.js` 或 sourcemap；不靠无条件轮询空 session、硬造 sessionId/inputActions、重复插入或抢占用户草稿来“修复”；不在未真实写入草稿时发送 consume ok:true，不把失败 consume 当成功；不改 selection wire/HTTP route/protocol，不在 Web/TUI 复制不同 asset 文案，不删除旧 objects/collection/sub 行为或旧失败回执。
+  - Verify: 3.9 的忠实宿主自动回归由目标红灯转绿，且使用重新生成后的实际 bundle，不是另写一份绕过交付物的测试实现；正常挂载时才轮询，合法未消费 selection 被插入当前会话草稿，共享 `selectionMessageText` 含来源／名称／数量／导入提示且引用 chip 正确，真实成功后才 `selection-consume {seq,ok:true}`，重复轮询不重复插入。既有 asset 文本／TUI／Web bridge、host-selection 与其它 selection 类型回归全绿；在真实桌面复验由6.3完成。若只能让测试替身通过而实机仍不轮询，禁止标 Green。
 
 - [x] 4.1 [重开·真实 provider 注入假绿 Red] 【Red】让 addon 资产 provider 回归忠实公开包属性遮蔽，证明 execute_code 未注册真实 provider
   - Scope: 仅测试 `tests/unit/python/test_addon_asset_prefs.py`（可纠正 `_install_fake_runtime_save` 的失真替身并增真实包 fresh 回归）；不改 addon `commands/core/__init__.py`、runtime 包、preferences 或版本。
@@ -228,22 +228,22 @@
   - Out: 不以旧 d2c8/fc8 回执、HTTP 假响应、本地 `asset-local` fake 或手工 `register_target_provider` 冒充真实闭环；不把 asset dispatch 改成字符串；不写入真实用户库来留证（用隔离 profile/唯一测试资产，结束清理仅由本轮创建的文件），不将失败或 addon 不可达记为通过。
   - Verify: 先跑 `tests/unit/js/dispatcher-routes.test.ts`、`tests/unit/python/test_session_facts.py`、`tests/unit/python/test_addon_asset_prefs.py` 对应新增回归全绿。再在最终 HEAD 重启实际 Gateway（加载重建 lib）与可见 Blender 4.2.23（安装本次源码重建的 addon 2.2.0/protocol13 zip，记录 SHA-256），host headless 用真实 Steam Blender 5.2.5；全程官方 Gateway `/plan` 与正常握手，回执保存于 round3 并注明 commit/版本/zip SHA：①F1 `asset_selftest` 经 `/plan` 返回可解析的结构化对象（外层可正常解包，内层 ok:true、四步结果真实），不出现 TypeError；`asset_list source=current_file` 返回结构化 items/total 含当前 marked Cube（无此前置场景则记录实际非空对象并另备已标资产）。②F2 不调用任何手工注册，真实 GUI execute_code 后 provider 为真实模块注册的闭包，经官方 `/plan asset_save` 用唯一名称把当前 Cube 保存为真实 `.blend`，回执 ok:true、实际路径存在、非 asset_library_unavailable。③F4 官方 host-local `asset_list source=dsh` 看见同一已保存资产，`source=all` 同时包含它及原有条目；官方 `asset_get` 对该保存返回的 ref 成功、readable:true 且有真实元数据，不得再为 asset_path_invalid/DSH asset root is unavailable；记录 `/who` 的 headless root 与期望 managed root一致。若真实环境需先修复部署则停在对应任务复开，不能改夹具放宽结果。
 
-- [ ] 6.3 【验收】在可用 GUI Blender 上运行 Asset Browser 面板与选择草稿真实验收
-  - Scope: 仅验证记录：`local-workspace/asset-revision/acceptance/gui-asset-browser.md`（不改生产代码；GUI 测试缺陷回 1.2 Red 任务）。
-  - Out: 不做 5.3 专项适配、不做大库性能基准；不把面板变成保存/导入入口；无可用 GUI 时只记录未运行，不标通过。
-  - Verify: 在可用 GUI Blender（基线 4.2.23）运行 `python -m pytest -o addopts= -m gui tests/e2e/gui/test_native_gui.py -q -k asset_browser` 退出0并记录版本与日志；证据覆盖 Asset Browser 选中 0/1/20/21 个真实资产的面板空态/可发送/禁用提示/不抛异常；DSH/用户库/Essentials/当前文件均显示并可发送；点击发送后 `/host/selection/latest` 得到 kind=asset、1–20 refs；DSH/TUI/Web 草稿文本出现对应引用与来源/导入提示；面板 draw/发送不修改场景、选择、资产缩略图或版本；记录每项观察结果与数量。
+- [ ] 6.3 [重开·Asset Browser 发送到真实 DSH desktop 草稿的端到端消费验收] 【验收/证据】证明真实用户可得到资产草稿，不再以 host 已收但 desktop 零轮询假绿
+  - Scope: 仅被忽略的验收记录（新增 `local-workspace/final-acceptance/receipts/round4/` 与 `local-workspace/asset-revision/acceptance/gui-asset-browser.md` 或单独 round4 报告）；不改产品、测试、宿主机安装或用户资产，依赖3.9/3.10 Green、重新构建并让真实 DSH desktop 加载的最终 bundle。
+  - Out: 不把 addon 返回 FINISHED、Blender 通知“已发送”、Gateway HTTP200 或 `/host/selection/latest unconsumed:true` 单独算通过；不手调 selection-consume ok:true、不伪造前端 consume、不把输入框仍空或仅刷新无轮询写成成功；不修改/回滚原件或用户真实库。
+  - Verify: 真实 Foundation Blender4.2.23＋重建后的本轮插件，在 Asset Browser 真实选中托管 Cube 使 DSH Assets 显示已选1且发送启用，经真实已启用 operator 发出新的 selection seq；真实 DSH desktop（记录其版本/加载的插件/实际构建时间，不用旧 bundle 缓存冒充新代码）保持正常前台轮询。记录：①Gateway `/host/selection/latest` 请求计数实际增长，成功消费后 `consumed_seq` 追上该新 seq、`unconsumed:false` 且 `last_consume.ok:true`、how 为真实写入方式；无手工 consume。②DSH 输入草稿实际出现共享资产文本（含来源标签、Cube/OBJECT 或正确 name、数量1、导入提示）和引用 chip，保存 DOM/可见截图/回执；证明不是只收到数据或直接 POST。③退出重启/刷新后新 bundle 仍自动工作，再发一个资产不重复不丢失；顺带验证一个旧 objects/collection selection 仍能正常消费，TUI/Web共享文本测试仍绿。清理：仅删除本轮保存的 Cube.blend、临时PNG，释放lease，关闭自启 Blender；不得手造消费成功结果。失败停对应任务复开，不归档。
 
 - [x] 6.4 [重开·真实压缩 Essentials 与最终跨版本回归验收] 【验收/证据】在最终加载实现上验证原生 Zstandard `.blend` 可列可取、可读才成功，并重跑真实版本矩阵
   - Scope: 被忽略的验收记录 `local-workspace/asset-acceptance/receipts/round3/`（可更新既有跨版本报告），以及必要且与实际已验证行为一致的 `docs/操作教程.md` 兼容性说明；不改产品代码、既有测试断言或用户/Blender 安装目录资产。依赖2.1/2.2、2.5/2.6、2.9/2.10 Green。
   - Out: 不复制或修改 Steam Essentials 原件，不将测试限定为 fake bpy 成功；不把 GUI Blender4.2 读取 host Blender5.2 Essentials 的 authority/root 错配 `asset_path_invalid` 当成本次 `asset_invalid_file` import 证据；不把仅靠扩展名/魔数未经真实 load 的报告记为可读，不放宽损坏文件必须失败，不归档或合入 dev。
   - Verify: 先跑 naming/scan/import 目标 pytest 与既有 native 测试，全部绿且真实压缩夹具已入回归。用最终 HEAD 原始代码重启真实 host；重跑可用真实 Blender 4.2.23、4.5.16、5.2.5（记录实际版本/命令/回执）的旧明文跨版本读写矩阵，先前版本不兼容/当前可读分类及路径/回滚语义不得回退；原4.5/5.2未实测格不得用历史推断，实际可用版本应重新覆盖并在记录中如实列缺。另以真实 Steam Blender5.2.5 headless host-local 官方路径：①`asset_list source=essentials` 对原生 Zstd 压缩 Essentials 的合法资产返回可读行（原始15文件不能再因文件头非明文即全0；逐文件/汇总记录），实际 `libraries.load(...assets_only=True)` 返回的 Smooth 等 BRUSH 可列。②对上述原生 ref 官方 `asset_get`（name=Smooth,id_type=BRUSH,source=essentials,原 library）ok:true、readable:true，path指到真实文件，非 asset_invalid_file；记录 sourceVersion 的未知表示不得冒充值。③在真实 Blender5.2.5 自带同一 authority 下经公开 asset_import 实际 append 一个压缩 Essentials 到隔离进程/场景，核对实际新增数据名；link及 Library 清理、混合回滚仍按既有测试，不写回安装目录。④在隔离临时副本截断/破坏压缩流后用真实加载应返回结构化 asset_invalid_file/既有真错，不伪造成功也不污染原件。记录原生文件首4字节/哈希、读取结果、实际版本及未覆盖项；若产品路径失败停在对应 Red/Green 任务，不归档。
 
-- [ ] 6.5 [重开·四类修复后的最终门禁] 【验收/门禁】在稳定最终 HEAD 重新完成全套生成/构建/测试/扩展包/打包门，不复用旧 SHA 的绿灯
-  - Scope: 最终稳定后的工作树、项目既有生成/测试/门禁脚本与质量门配置；除本轮任务已授权的产品修复和先前已记录的纯测试稳定性调整外，不在本任务新改业务代码或放宽断言。只允许在门后勾选本文件任务，并保留被忽略的 `temp/test-artifacts` 证据。
-  - Out: 不跳过/重试/降级/缩小测试矩阵来掩盖失败，不手改生成物绕过 `--check`，不把旧 d2c8 gate438ad4bd、旧 addon zip9231669b 或历史4.5/5.2结果当最终独立证据；不编辑构建产物 `lib/`/venv，不提交 artifacts，不以本任务修业务 bug（应复开对应任务）。
-  - Verify: 所有实现 Red→Green 完成且源码/测试稳定后，在同一最终 HEAD、同一次 fresh 完整执行记录时间/commit/结果：Python/TS 生成物校验、类型检查、`npm run build`、`npm run check:extension`（本次重建提交的 zip 内容与源码一致，记录新 SHA-256）、`npm run gate` 退出0、真实 smoke、`npm pack --dry-run` 及所需单元/集成/contract/Python 套件。质量门每项真实通过；测试计数不得低于上一真实最终门（unit≥1706、integration≥507、contract≥452、python≥1178，新增回归应使数量合理增加，skip/desel只允许原有环境性项且有解释）。最终稳定后最多仅 tasks.md 勾选/说明变化，无未记录的 tracked 源码/夹具/zip改动；若门失败，复开对应任务并重新取得新门。
+- [ ] 6.5 [重开·Live DSH 草稿消费后的最终门禁] 【验收/门禁】在含新 bundle／修复的稳定最终 HEAD 重新完成全套生成、构建、真实链路、扩展包与测试门
+  - Scope: 最终稳定后的工作树、项目既有生成／构建／测试／质量门脚本与配置；本任务不新改业务代码或放宽断言，门失败复开对应 Red/Green。只允许门后更新 tasks 勾选/说明并保存被忽略的 `temp/test-artifacts` 与 round4 证据。
+  - Out: 不跳过／重试／缩小矩阵掩盖失败，不把 round3 的 `gate438ad4bd`／`bae63399` 或 CI `52aab352` 当本轮最终证据；不把旧 `lib/client.js` 或未重载旧 bundle 的桌面通过当本轮通过，不手改生成物，不提交 artifacts，不在本任务修产品。
+  - Verify: 所有实现 Red→Green 且源码/测试稳定后，在同一最终 HEAD、同一次 fresh 完整记录时间/commit/结果：Python/TS生成检查、typecheck、`npm run build`、`npm run check:extension`（记录本次最终 zip SHA；若 addon 未改应仍与重建内容一致）、`npm run gate` 退出0、真实 smoke、`npm pack --dry-run` 及所需单测／集成／contract／Python套件。计数不得低于上轮真实最终门且新增回归合理增加：unit≥1707、integration≥507、contract≥452、python≥1190，skip/desel只能原有环境性项并有解释；新 live bundle/draft 回归与生成 client 一致。最终稳定后最多仅 tasks.md／ignored交接变动，无未记录 tracked源码/测试/夹具/zip变化；若门失败，重新取得新绿门。
 
-- [ ] 6.6 [重开·最终一致性、真实回执与交接归档前门] 【交付前门】核对全部任务/spec/真实证据一致并更新交接；仍未归档、未并入 dev
-  - Scope: 仅本 change 的 OpenSpec 文档最终状态及被忽略的验收/交接记录（`local-workspace/asset-acceptance/` 下实际 handoff/汇总）；不改产品、不归档 change、不合并 dev、不改既有证据原文。依赖本轮所有受影响任务、尤其6.2与6.4真实回执、6.5最终门已完成。
-  - Out: 不把未实测写成通过、不因任务数字要求虚勾、不以单测替代真实GUI/host闭环；不删除旧失败回执，不提前 archive/merge，不沿用旧 zip SHA/旧 HEAD 的验收结论覆盖本轮。
-  - Verify: 逐项对照修订后的 design D13 与两个 delta specs：F1 结构化 GUI 回执、F2 真实 provider 保存、F3 原生 Zstd list/get及同版本import、F4 host-local看真实root均有真实回执、对应对号和最终 HEAD/重建 zip SHA。运行 OpenSpec 严格校验与状态检查（strict 退出0，任务总数48，勾选数与实际完成一致；未完成不得报全绿），无重复重开标题/旧 Scope 残留；最终 handoff 写明四缺陷根因、Red→Green 与真实 Blender版本/调用结果、最终 gate commit/结果/新 addon zip SHA、未覆盖的混合 authority 边界，以及下一步仅等待审阅/合并决定，不归档不并入 dev。
+- [ ] 6.6 [重开·Live DSH 草稿消费修复后的最终一致性与交接] 【交付前门】核对此轮真实消费证据、任务/规格/门禁一致并更新 handoff；仍未归档、未并入 dev
+  - Scope: 仅本 change 的 OpenSpec 文档最终状态及被忽略的验收／交接记录（`local-workspace/asset-acceptance/handoff.md`、必要时 round4 验收汇总）；不改产品、测试或旧证据原文，不归档、不合并 dev。依赖本轮3.9/3.10、6.3真实 desktop 消费、6.5最终门全部完成。
+  - Out: 不将未消费或输入仍空写成通过，不以 mock/HTTP200/手工 consume 替代真实桌面；不删除 round3/final-acceptance 旧红灯，不沿用旧 HEAD／旧 bundle 装载结果冒充满意最终验收，不虚勾任务，不归档／合并。
+  - Verify: 逐项对照新增 design D13 live草稿消费约束与既有 asset-library spec「发送资产到 DSH 草稿」：新 bundle 加载方式、真实 DSH版本、请求计数、`consumed_seq`/`last_consume ok:true`、输入草稿共享文本＋引用 chip 均有真实回执和截图/DOM证据；根因、失败到修复的 Red→Green、保留旧 selection/共享文本行为明确写入 handoff。运行 `openspec validate asset-library-v1 --strict` 退出0及 `openspec instructions apply ... --json`，任务总数48、勾选数与实际一致、无旧 Scope/重复标题残留；handoff记录最终 HEAD/最终门结果/测试计数（继续保留并核对 round3 F2已修正的 Red8 passed/2 failed、Green10 passed）及未覆盖边界，下一步只等待审阅/合并决定，不归档、不并入 dev。
