@@ -284,17 +284,27 @@ Host plan 回执 MUST 默认给 `asset_get` 最多附 1 张图；只要回执带
 
 ### Requirement: 跨 Blender 版本兼容
 
-系统 SHALL 在资产元数据/回执中记录来源 Blender 版本。实际读取因版本不兼容失败时，系统 MUST 返回结构化 `asset_version_unsupported`，包含路径、来源版本、当前版本和可执行提示；MUST NOT 声称成功，MUST NOT 把底层“不是 blend 文件”直接暴露。系统 MUST NOT 仅凭版本号预判不可读。
+系统 SHALL 从真实 `.blend` 文件头记录 `sourceVersion`，同时兼容旧 12 字节格式与 Blender 5.2.4 的 17 字节新格式并拒绝非法头。兼容性 MUST 由实际 `bpy.data.libraries.load` 结果决定，MUST NOT 仅凭版本号预判；实际失败且数值来源版本更高时，`asset_list`／`asset_get`／`asset_import` MUST 统一返回结构化 `asset_version_unsupported`，含路径、来源版本、当前版本与可执行提示，不暴露底层“not a blend file”。v1 不自动降级或重存，其他错误语义不变。
 
-#### Scenario: 旧版 Blender 读取新版资产
+#### Scenario: 旧版 Blender 实际读取新版资产失败
 
-- **WHEN** Blender 4.2 实际读取由 Blender 5.2 创建的资产并失败
-- **THEN** 系统返回 `asset_version_unsupported`，不尝试导入，也不暴露底层错误
+- **WHEN** Blender 4.2.23 对由 Blender 5.2.4 写出的真实资产（17 字节新头）分别调用文件库 `asset_list`、`asset_get` 与 `asset_import`，实际加载抛泛化 `OSError: ... Failed to read blend file ..., not a blend file`
+- **THEN** `asset_list` 仍返回 `ok:true` 但该文件为 `readable:false`、`reason:"asset_version_unsupported"`，含绝对 `path`、`sourceVersion:"5.2"`、`currentVersion:"4.2"`、`hint`，不拖垮其他行；`asset_get` 返回 top-level `ok:false,error:"asset_version_unsupported",stage:"get",path,sourceVersion,currentVersion,hint`，不产生图片或成功元数据；`asset_import` 返回同名 top-level 字段并保留其 `stage`，不导入任何数据块也不保留部分场景。三者 `hint` 可执行（如用较新 Blender 打开或重存），不回显底层 `not a blend file` 或原始 OSError，不返回成功
 
-#### Scenario: 兼容版本读取
+#### Scenario: 兼容版本读取并保留更高来源版本
 
-- **WHEN** 读取方 Blender 能成功读取资产文件
-- **THEN** 系统正常返回元数据，并保留来源版本
+- **WHEN** 读取方 Blender 实际成功读取合法资产，如 Blender 4.2.23 读 4.5.16 文件或 Blender 4.5.16 读 5.2.4 文件
+- **THEN** 系统实际尝试加载而不预先拒绝，正常返回元数据并可导入，`sourceVersion` 保留真实文件头来源（如 `"4.5"`／`"5.2"`）；来源版本较高本身不构成失败
+
+#### Scenario: 新版 Blender 的 17 字节文件头
+
+- **WHEN** 保存或查询 Blender 5.2.4 写出的文件，其前 17 字节为 `BLENDER17-01v0502`，读取器也需处理旧 12 字节 `BLENDER-v<3 digits>`（如 `BLENDER-v402`→`"4.2"`、`BLENDER-v405`→`"4.5"`，既有 `BLENDER-v502`／`BLENDER-v313` 合成兼容输入继续接受）
+- **THEN** 解析器从真实头而非文件名取得版本，把新版四位数按前两位 major、后两位 minor 归一化为无多余前导零的 `major.minor`（0502→`"5.2"`），并实际读取至少 17 字节；保存／列表／详情保留该来源。截断的新格式（如只有 12 字节前缀 `BLENDER17-01`）、少／多一字节、错误长度或格式标记、非 ASCII 数字字段、旧格式尾部多余字节、错误魔数 MUST 为 `asset_invalid_file`，不得仅凭 `BLENDER` 前缀接受
+
+#### Scenario: 同版本或较旧来源的一般损坏不冒充版本不兼容
+
+- **WHEN** 文件头合法但来源版本不高于当前版本，实际加载只抛泛化 `not a blend file` 或结构损坏
+- **THEN** 系统返回 `asset_invalid_file`，不返回 `asset_version_unsupported`、不伪造版本失败字段、不泄露原始异常。比较 MUST 用数值 major/minor（例如当前 5.10 高于来源 5.2，不得按字符串字典序误判）；仅当异常本身明确报告版本不兼容（如 `newer version`／`version mismatch`）时，可在规范化版本不能区分（如同 major.minor 的 patch 差异）的情况下归类版本不兼容
 
 ### Requirement: Asset Browser 侧边栏
 
