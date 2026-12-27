@@ -8,7 +8,7 @@ import types as _types
 from dsh_blender_runtime.kernel.kit import api as _api_factory
 from .api import dispatch, get, import_asset, list, save, selftest
 
-__version__ = "0.1.25"
+__version__ = "0.1.26"
 
 # The implementation submodule shares the ``api`` name with the declaration
 # factory; bind the factory last so the literal ``API = api({...})`` below is
