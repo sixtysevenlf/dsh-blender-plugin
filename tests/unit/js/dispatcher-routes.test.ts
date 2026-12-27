@@ -134,6 +134,7 @@ describe('asset module dispatch serialization (task 3.1)', () => {
       expect(code).toContain(
         'K.api("workflow.asset")["dispatch"](' + JSON.stringify(subOp),
       )
+      expect(code.split('(').length).toBe(code.split(')').length)
       expect(code).toMatch(/print\("LOOP " \+ _dsh_loop_text\(K\.api\(/)
     }
     expect(sends).toHaveLength(2)

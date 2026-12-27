@@ -50,7 +50,7 @@ export async function dispatchViaKernelModule(
     JSON.stringify(subOp) +
     ', _json.dumps(_json.loads(' +
     JSON.stringify(JSON.stringify(payload || {})) +
-    '))))'
+    ')))))'
   return extractLoop(
     await E.addon.send(
       'execute_code',
