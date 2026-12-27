@@ -15,6 +15,7 @@ import importlib
 import json
 import os
 import struct
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -155,6 +156,92 @@ def _list(ctx, asset, args=None):
 
 def _root_files(root):
     return sorted(Path(root).glob("*"))
+
+
+def test_asset_selftest_fresh_public_entry(ctx):
+    """Fresh native process: first public asset_selftest call must work without prior save import."""
+    fresh = (
+        "dsh_blender_runtime.workflow.asset" not in sys.modules
+        and "dsh_blender_runtime.workflow.asset.save" not in sys.modules
+    )
+    ctx.require(
+        "asset.selftest.fresh.unloaded_before",
+        fresh,
+        sorted(name for name in sys.modules if name.startswith("dsh_blender_runtime.workflow.asset")),
+    )
+    asset, root = _prepare_env(ctx, register_provider=False)
+    sentinel = Path(root) / "sentinel.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    before_objects = sorted(o.name for o in bpy.data.objects)
+    before_materials = sorted(m.name for m in bpy.data.materials)
+    before_collections = sorted(c.name for c in bpy.data.collections)
+    before_file = bpy.data.filepath
+    before_calls = _PROVIDER_CALLS
+    before_tmp = set(os.listdir(tempfile.gettempdir()))
+    package = importlib.import_module("dsh_blender_runtime.workflow.asset")
+    ctx.check(
+        "asset.selftest.fresh.public_callables",
+        callable(package.save)
+        and callable(package.selftest)
+        and set(package.API) == {"version", "dispatch", "save", "list", "get", "import", "selftest"}
+        and all(callable(package.API[key]) for key in ("save", "list", "get", "import", "selftest")),
+        [type(package.save).__name__, type(package.selftest).__name__, sorted(package.API)],
+    )
+    try:
+        res = _dispatch(ctx, asset, "selftest", {})
+    except Exception as exc:
+        ctx.require(
+            "asset.selftest.fresh.no_raw_exception",
+            False,
+            "%s: %s" % (type(exc).__name__, exc),
+        )
+        return
+    ctx.require("asset.selftest.fresh.ok", res.get("ok") is True, json.dumps(res, ensure_ascii=False)[:800])
+    steps = res.get("steps")
+    ctx.require("asset.selftest.fresh.steps", isinstance(steps, list) and len(steps) >= 4, res)
+    by_name = {step.get("step"): step for step in steps if isinstance(step, dict)}
+    ctx.check(
+        "asset.selftest.fresh.all_steps",
+        set(by_name) >= {"save", "list", "get", "import"}
+        and all(step.get("ok") is True for step in by_name.values()),
+        by_name,
+    )
+    save_step = by_name.get("save") or {}
+    ctx.check(
+        "asset.selftest.fresh.save_ref",
+        isinstance(save_step.get("path"), str)
+        and save_step["path"].lower().endswith(".blend")
+        and Path(save_step["path"]).is_file() is False,
+        save_step,
+    )
+    ctx.check(
+        "asset.selftest.fresh.provider_untouched",
+        _PROVIDER_CALLS == before_calls,
+        [_PROVIDER_CALLS, before_calls],
+    )
+    ctx.check(
+        "asset.selftest.fresh.no_real_library_write",
+        sorted(p.name for p in Path(root).iterdir()) == ["sentinel.txt"],
+        [p.name for p in Path(root).iterdir()],
+    )
+    ctx.check(
+        "asset.selftest.fresh.scene_unchanged",
+        sorted(o.name for o in bpy.data.objects) == before_objects
+        and sorted(m.name for m in bpy.data.materials) == before_materials
+        and sorted(c.name for c in bpy.data.collections) == before_collections,
+        {
+            "objects": [o.name for o in bpy.data.objects],
+            "materials": [m.name for m in bpy.data.materials],
+            "collections": [c.name for c in bpy.data.collections],
+        },
+    )
+    ctx.check("asset.selftest.fresh.filepath_unchanged", bpy.data.filepath == before_file, bpy.data.filepath)
+    new_tmp = sorted(
+        name
+        for name in set(os.listdir(tempfile.gettempdir())) - before_tmp
+        if name.startswith("dsh-asset")
+    )
+    ctx.check("asset.selftest.fresh.temp_cleaned", new_tmp == [], new_tmp)
 
 
 def test_asset_save_list_get_roundtrip(ctx):
