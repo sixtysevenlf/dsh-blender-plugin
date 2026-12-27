@@ -1,0 +1,357 @@
+{
+  "format": "dsh-vision-runtime-lock/1",
+  "schemaVersion": 1,
+  "target": "cuda",
+  "supportLevel": "verified",
+  "provider": "CUDAExecutionProvider",
+  "platforms": ["win32-x64"],
+  "prerequisites": [
+    "NVIDIA CUDA 13.x runtime/nvrtc/cufft/curand/cuBLAS/nvjitlink libraries via locked wheels",
+    "cuDNN 9.x compatible (nvidia-cudnn-cu13 locked)",
+    "NVIDIA driver matching CUDA 13.x (R580+ branch; verify against NVIDIA compatibility table)",
+    "Does not include the GPU driver or TensorRT SDK"
+  ],
+  "includesProprietary": true,
+  "estimatedCompressedBytes": 1696046546,
+  "packages": [
+    {
+      "name": "onnxruntime-gpu",
+      "version": "1.30.0",
+      "requirement": "onnxruntime-gpu[cuda,cudnn]==1.30.0",
+      "direct": true,
+      "extras": ["cuda", "cudnn"],
+      "license": "MIT",
+      "licenseUrl": "https://github.com/microsoft/onnxruntime/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/onnxruntime-gpu/1.30.0/",
+      "files": [
+        {
+          "filename": "onnxruntime_gpu-1.30.0-cp311-cp311-win_amd64.whl",
+          "sha256": "fea66ebd743717de6f254955293b5f978825be7867c87a99c4a0ac1fe6f1d763",
+          "size": 160469661,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/3f/e2/626586334da2356be4a9f0fa9864a9fc6406c6b128887258de091ffbf1be/onnxruntime_gpu-1.30.0-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime_gpu-1.30.0-cp312-cp312-win_amd64.whl",
+          "sha256": "882da66f936e1f560b155118c5953dc45268cd92893abb8d31a940f4d1effb36",
+          "size": 160478594,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/19/ef/e15db03ea1fce9bc60349add2604df8c39abac10d28d4eef27b621845139/onnxruntime_gpu-1.30.0-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "onnxruntime_gpu-1.30.0-cp313-cp313-win_amd64.whl",
+          "sha256": "cf494da233f3fc02bbeb2a3178e3ace7361b6b4fef7031b19c1e5aed5e9328ce",
+          "size": 160479611,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/7e/d3/50fba71f4174f25f1e677ffe4b2ebc9f6c2a2aa8093c12e82c93792fd4e8/onnxruntime_gpu-1.30.0-cp313-cp313-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "opencv-python-headless",
+      "version": "5.1.0.95",
+      "requirement": "opencv-python-headless==5.1.0.95",
+      "direct": true,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/opencv/opencv/blob/5.x/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/opencv-python-headless/5.1.0.95/",
+      "files": [
+        {
+          "filename": "opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl",
+          "sha256": "2fd11ce2e88feb28869ad5762a31546ce0062e7c55c130c425ccd3918a19e4fa",
+          "size": 47789463,
+          "kind": "wheel",
+          "pythonTag": "cp37",
+          "abiTag": "abi3",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/26/d1/a52c8d8e1cecf86725930170dfba1c7c1f59674ac8f131e96583aa41433d/opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "flatbuffers",
+      "version": "26.12.11",
+      "requirement": "flatbuffers==26.12.11",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/google/flatbuffers/blob/master/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/flatbuffers/26.12.11/",
+      "files": [
+        {
+          "filename": "flatbuffers-26.12.11-py3-none-any.whl",
+          "sha256": "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3",
+          "size": 30962,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "requirement": "numpy==2.4.6",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://numpy.org/doc/stable/license.html",
+      "proprietary": false,
+      "source": "https://pypi.org/project/numpy/2.4.6/",
+      "files": [
+        {
+          "filename": "numpy-2.4.6-cp311-cp311-win_amd64.whl",
+          "sha256": "1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147",
+          "size": 12608406,
+          "kind": "wheel",
+          "pythonTag": "cp311",
+          "abiTag": "cp311",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp312-cp312-win_amd64.whl",
+          "sha256": "d8e8286dd7cea7895157318d1b91cdacac64c479f3cbc8dce548331728484751",
+          "size": 12321687,
+          "kind": "wheel",
+          "pythonTag": "cp312",
+          "abiTag": "cp312",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ab/ca/feab00bd44aa5fe1ad2c18f08b4d3bb92e26484b0b1d1443897809ed528c/numpy-2.4.6-cp312-cp312-win_amd64.whl"
+        },
+        {
+          "filename": "numpy-2.4.6-cp313-cp313-win_amd64.whl",
+          "sha256": "c4fc99836233ea196540b17ab0983aff60ed07941751930f5f4d05bc3b3b7359",
+          "size": 12318598,
+          "kind": "wheel",
+          "pythonTag": "cp313",
+          "abiTag": "cp313",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/b5/cd/9cc4dc876fb065d5c220aae4d5e14826b2715331bb7618ce1fb07a679d99/numpy-2.4.6-cp313-cp313-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-cublas",
+      "version": "13.11.0.59",
+      "requirement": "nvidia-cublas==13.11.0.59",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-cublas/13.11.0.59/",
+      "files": [
+        {
+          "filename": "nvidia_cublas-13.11.0.59-py3-none-win_amd64.whl",
+          "sha256": "d588500dea1bbb55139862456cfb9d869c984ffd408a28f04351a47f19eec3b0",
+          "size": 382714188,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/a9/c8/1cffcc871945b15f841dc38b0667cc9c47581e355765f6a334e5718bdf5f/nvidia_cublas-13.11.0.59-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-cuda-nvrtc",
+      "version": "13.5.79",
+      "requirement": "nvidia-cuda-nvrtc==13.5.79",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-cuda-nvrtc/13.5.79/",
+      "files": [
+        {
+          "filename": "nvidia_cuda_nvrtc-13.5.79-py3-none-win_amd64.whl",
+          "sha256": "2c0103d6359b7e4cc772545e61cc0e0c7eb2cc5c20065bd6439293f20eea969f",
+          "size": 50215425,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/9c/ee/fe8d7ad2c5b1622f468679ac61f2d45e046c93e9c53db5a22e8049ce1a02/nvidia_cuda_nvrtc-13.5.79-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-cuda-runtime",
+      "version": "13.5.76",
+      "requirement": "nvidia-cuda-runtime==13.5.76",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-cuda-runtime/13.5.76/",
+      "files": [
+        {
+          "filename": "nvidia_cuda_runtime-13.5.76-py3-none-win_amd64.whl",
+          "sha256": "424d690b162ede9cfca058fb9f48a195d34cd67a424040a75fceb467b5caf9c8",
+          "size": 2799982,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/37/8c/a1a67a5279c74ee8c81645b7525f20fe9a7470015d5af6c6a0146a9b6977/nvidia_cuda_runtime-13.5.76-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-cudnn-cu13",
+      "version": "9.29.0.40",
+      "requirement": "nvidia-cudnn-cu13==9.29.0.40",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared for cuDNN/cuDNN metadata)",
+      "licenseUrl": "https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-cudnn-cu13/9.29.0.40/",
+      "files": [
+        {
+          "filename": "nvidia_cudnn_cu13-9.29.0.40-py3-none-win_amd64.whl",
+          "sha256": "62d58751d449331dd064c94935a8c89b39c8812b27c10b793e1c457f7a87b0c5",
+          "size": 408467699,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/72/1f/be49a32a69014d8fb1d11542928deb9bb23c187c8164a3b4d091d33986a4/nvidia_cudnn_cu13-9.29.0.40-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-cufft",
+      "version": "12.5.0.65",
+      "requirement": "nvidia-cufft==12.5.0.65",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-cufft/12.5.0.65/",
+      "files": [
+        {
+          "filename": "nvidia_cufft-12.5.0.65-py3-none-win_amd64.whl",
+          "sha256": "4c14de5c90208d5d50c1e2edaa2be6777d9bc7938974a55add94606c0ce20ef7",
+          "size": 165610015,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/29/cc/bcf51cdb1086e551c63af58ec0cd2d2bdf97c1e7319f7f751ef7cd028375/nvidia_cufft-12.5.0.65-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-curand",
+      "version": "10.4.5.76",
+      "requirement": "nvidia-curand==10.4.5.76",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-curand/10.4.5.76/",
+      "files": [
+        {
+          "filename": "nvidia_curand-10.4.5.76-py3-none-win_amd64.whl",
+          "sha256": "8f74e097b9e3670f5caebf6fe244e89966bbbfb8c1b622da87f0be1b5e9adf1a",
+          "size": 77153122,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/49/96/71bef818c70455998976d4d45e1d270e1d231e65fa849c681564600ec2fd/nvidia_curand-10.4.5.76-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "nvidia-nvjitlink",
+      "version": "13.5.79",
+      "requirement": "nvidia-nvjitlink==13.5.79",
+      "direct": false,
+      "extras": [],
+      "license": "NVIDIA proprietary license (no SPDX declared in package metadata)",
+      "licenseUrl": "https://docs.nvidia.com/cuda/eula/index.html",
+      "proprietary": true,
+      "source": "https://pypi.org/project/nvidia-nvjitlink/13.5.79/",
+      "files": [
+        {
+          "filename": "nvidia_nvjitlink-13.5.79-py3-none-win_amd64.whl",
+          "sha256": "999db16f69b485ca0ce1c81fbdd28a308137662d8f6585790ab75b49510c83b8",
+          "size": 42267627,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/8c/e0/386cbba6ed9cf24475c44c4e85275c5e3c07fdc7a398c5dc6468cacadb39/nvidia_nvjitlink-13.5.79-py3-none-win_amd64.whl"
+        }
+      ]
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "requirement": "packaging==26.4",
+      "direct": false,
+      "extras": [],
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "licenseUrl": "https://github.com/pypa/packaging/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/packaging/26.4/",
+      "files": [
+        {
+          "filename": "packaging-26.4-py3-none-any.whl",
+          "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+          "size": 140049,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "name": "protobuf",
+      "version": "7.37.1",
+      "requirement": "protobuf==7.37.1",
+      "direct": false,
+      "extras": [],
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
+      "proprietary": false,
+      "source": "https://pypi.org/project/protobuf/7.37.1/",
+      "files": [
+        {
+          "filename": "protobuf-7.37.1-py3-none-any.whl",
+          "sha256": "4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d",
+          "size": 181457,
+          "kind": "wheel",
+          "pythonTag": "py3",
+          "abiTag": "none",
+          "platforms": ["win32-x64"],
+          "url": "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl"
+        }
+      ]
+    }
+  ]
+}

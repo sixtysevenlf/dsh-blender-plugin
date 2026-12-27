@@ -19,10 +19,34 @@ import { dnnPaths, getDnnHome, probeScriptPath } from './home.js'
 export const DNN_PROBE_TIMEOUT_MS = 10_000
 const MAX_STDOUT_BYTES = 1 << 20
 
+export type ProbeRuntime = '' | 'cpu' | 'cuda' | 'directml'
+export type ProbeExecutionProfile =
+  | {
+      schemaVersion: 1
+      kind: 'ort-builtin'
+      provider: string
+      options?: Record<string, string | number | boolean>
+    }
+  | {
+      schemaVersion: 1
+      kind: 'ort-plugin'
+      libraryPath: string
+      registrationName: string
+      epName: string
+      deviceSelector?: { epVendor?: string; deviceType?: string; ordinal?: number }
+      options?: Record<string, string | number | boolean>
+    }
+  | { schemaVersion: 1; kind: 'opencv'; engine: string; backend: string; target: string }
+
 export interface DnnProbeCandidate {
   features: { dnn: boolean }
   vision: { python: string; venv: string; model: string }
-  dnn: { backend: 'opencv' | 'onnxruntime'; device: 'cpu' | 'auto' | 'gpu' }
+  dnn: {
+    backend: 'opencv' | 'onnxruntime'
+    device: 'cpu' | 'auto' | 'gpu'
+    runtime?: ProbeRuntime
+    executionProfile?: ProbeExecutionProfile | null
+  }
 }
 
 export interface ProbeCheck {
@@ -31,6 +55,8 @@ export interface ProbeCheck {
   status: 'pass' | 'warn' | 'fail'
   detail: string
   fix?: string
+  code?: string
+  details?: Record<string, unknown>
 }
 
 export interface ProbeSummary {
@@ -94,12 +120,293 @@ export function resetProbeCacheForTests(): void {
   /* no process-wide probe cache exists by design: every click re-checks */
 }
 
-function failCheck(id: string, label: string, detail: string, fix: string): ProbeCheck {
-  return { id, label, status: 'fail', detail, fix }
+function failCheck(
+  id: string,
+  label: string,
+  detail: string,
+  fix: string,
+  code?: string,
+  details?: Record<string, unknown>,
+): ProbeCheck {
+  return {
+    id,
+    label,
+    status: 'fail',
+    detail,
+    fix,
+    ...(code ? { code } : {}),
+    ...(details ? { details } : {}),
+  }
 }
 
-function passCheck(id: string, label: string, detail: string): ProbeCheck {
-  return { id, label, status: 'pass', detail }
+function passCheck(
+  id: string,
+  label: string,
+  detail: string,
+  details?: Record<string, unknown>,
+): ProbeCheck {
+  return { id, label, status: 'pass', detail, ...(details ? { details } : {}) }
+}
+
+const PROBE_RUNTIMES: readonly ProbeRuntime[] = ['', 'cpu', 'cuda', 'directml']
+function hasProfileControl(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+const PROFILE_OPTION_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+
+function profileText(value: unknown, max: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= max &&
+    !hasProfileControl(value)
+  )
+}
+
+function validProbeProfileOptions(
+  raw: unknown,
+): { ok: true; value: Record<string, string | number | boolean> } | { ok: false; message: string } {
+  if (raw === undefined) return { ok: true, value: {} }
+  if (!isRecord(raw) || Array.isArray(raw)) {
+    return { ok: false, message: 'options must be a flat JSON object' }
+  }
+  const entries = Object.entries(raw)
+  if (entries.length > 32) return { ok: false, message: 'options must have at most 32 keys' }
+  const out: Record<string, string | number | boolean> = {}
+  for (const [key, value] of entries) {
+    if (!PROFILE_OPTION_KEY.test(key)) {
+      return { ok: false, message: 'options has invalid key: ' + key }
+    }
+    if (typeof value === 'boolean') out[key] = value
+    else if (typeof value === 'number') {
+      if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+        return { ok: false, message: 'options.' + key + ' must be finite and bounded' }
+      }
+      out[key] = value
+    } else if (typeof value === 'string') {
+      if (value.length > 256 || value.includes('\u0000')) {
+        return {
+          ok: false,
+          message: 'options.' + key + ' must be a string without NUL and <=256 chars',
+        }
+      }
+      out[key] = value
+    } else {
+      return { ok: false, message: 'options.' + key + ' must be bool, finite number or string' }
+    }
+  }
+  return { ok: true, value: out }
+}
+
+function validProbeLibraryPath(raw: unknown): boolean {
+  if (typeof raw !== 'string' || !raw || raw.length > 1024) return false
+  if (hasProfileControl(raw) || raw.includes('://') || !path.isAbsolute(raw)) return false
+  if (raw.split(/[\\/]+/).includes('..')) return false
+  try {
+    const resolved = fs.realpathSync(raw)
+    return fs.statSync(resolved).isFile()
+  } catch {
+    return false
+  }
+}
+
+type ProbeProfileValidation<T> = { ok: true; value: T } | { ok: false; message: string }
+
+function validateProbeOrtBuiltinProfile(
+  raw: Record<string, unknown>,
+): ProbeProfileValidation<ProbeExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (!['schemaVersion', 'kind', 'provider', 'options'].includes(key)) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  if (!profileText(raw.provider, 128)) {
+    return { ok: false, message: 'ort-builtin.provider must be non-empty <=128' }
+  }
+  const options = validProbeProfileOptions(raw.options)
+  if (!options.ok) return options
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'ort-builtin',
+      provider: raw.provider,
+      ...(raw.options !== undefined ? { options: options.value } : {}),
+    },
+  }
+}
+
+function validateProbeDeviceSelector(
+  raw: unknown,
+): ProbeProfileValidation<
+  { epVendor?: string; deviceType?: string; ordinal?: number } | undefined
+> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  const ds = raw
+  if (!isRecord(ds) || Array.isArray(ds)) {
+    return { ok: false, message: 'ort-plugin.deviceSelector must be an object' }
+  }
+  for (const key of Object.keys(ds)) {
+    if (!['epVendor', 'deviceType', 'ordinal'].includes(key)) {
+      return { ok: false, message: 'deviceSelector has unknown field: ' + key }
+    }
+  }
+  if (ds.epVendor !== undefined && !profileText(ds.epVendor, 128)) {
+    return { ok: false, message: 'deviceSelector.epVendor invalid' }
+  }
+  if (ds.deviceType !== undefined && !profileText(ds.deviceType, 64)) {
+    return { ok: false, message: 'deviceSelector.deviceType invalid' }
+  }
+  if (
+    ds.ordinal !== undefined &&
+    (typeof ds.ordinal !== 'number' ||
+      !Number.isInteger(ds.ordinal) ||
+      ds.ordinal < 0 ||
+      ds.ordinal > 255)
+  ) {
+    return { ok: false, message: 'deviceSelector.ordinal must be integer 0..255' }
+  }
+  return {
+    ok: true,
+    value: {
+      ...(ds.epVendor !== undefined ? { epVendor: ds.epVendor as string } : {}),
+      ...(ds.deviceType !== undefined ? { deviceType: ds.deviceType as string } : {}),
+      ...(ds.ordinal !== undefined ? { ordinal: ds.ordinal as number } : {}),
+    },
+  }
+}
+
+function validateProbeOrtPluginProfile(
+  raw: Record<string, unknown>,
+): ProbeProfileValidation<ProbeExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (
+      ![
+        'schemaVersion',
+        'kind',
+        'libraryPath',
+        'registrationName',
+        'epName',
+        'deviceSelector',
+        'options',
+      ].includes(key)
+    ) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  if (!validProbeLibraryPath(raw.libraryPath)) {
+    return {
+      ok: false,
+      message: 'ort-plugin.libraryPath must be an absolute existing regular file',
+    }
+  }
+  if (!profileText(raw.registrationName, 128)) {
+    return { ok: false, message: 'ort-plugin.registrationName must be non-empty <=128' }
+  }
+  if (!profileText(raw.epName, 128)) {
+    return { ok: false, message: 'ort-plugin.epName must be non-empty <=128' }
+  }
+  const selector = validateProbeDeviceSelector(raw.deviceSelector)
+  if (!selector.ok) return selector
+  const options = validProbeProfileOptions(raw.options)
+  if (!options.ok) return options
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'ort-plugin',
+      libraryPath: raw.libraryPath as string,
+      registrationName: raw.registrationName,
+      epName: raw.epName,
+      ...(selector.value ? { deviceSelector: selector.value } : {}),
+      ...(raw.options !== undefined ? { options: options.value } : {}),
+    },
+  }
+}
+
+function validateProbeOpencvProfile(
+  raw: Record<string, unknown>,
+): ProbeProfileValidation<ProbeExecutionProfile> {
+  for (const key of Object.keys(raw)) {
+    if (!['schemaVersion', 'kind', 'engine', 'backend', 'target'].includes(key)) {
+      return { ok: false, message: 'executionProfile has unknown field: ' + key }
+    }
+  }
+  for (const key of ['engine', 'backend', 'target'] as const) {
+    if (!profileText(raw[key], 128)) {
+      return { ok: false, message: 'opencv.' + key + ' must be non-empty <=128' }
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      kind: 'opencv',
+      engine: raw.engine as string,
+      backend: raw.backend as string,
+      target: raw.target as string,
+    },
+  }
+}
+
+export function validateProbeExecutionProfile(
+  raw: unknown,
+): { ok: true; value: ProbeExecutionProfile | null } | { ok: false; message: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null }
+  if (!isRecord(raw) || Array.isArray(raw)) {
+    return { ok: false, message: 'executionProfile must be a JSON object or null' }
+  }
+  let bytes: number
+  try {
+    bytes = Buffer.byteLength(JSON.stringify(raw), 'utf8')
+  } catch {
+    return { ok: false, message: 'executionProfile must be JSON serializable' }
+  }
+  if (bytes > 16 * 1024) return { ok: false, message: 'executionProfile must be <=16 KiB UTF-8' }
+  if (raw.schemaVersion !== 1) {
+    return { ok: false, message: 'executionProfile.schemaVersion must be integer 1' }
+  }
+  if (raw.kind === 'ort-builtin') return validateProbeOrtBuiltinProfile(raw)
+  if (raw.kind === 'ort-plugin') return validateProbeOrtPluginProfile(raw)
+  if (raw.kind === 'opencv') return validateProbeOpencvProfile(raw)
+  return { ok: false, message: 'executionProfile.kind must be ort-builtin | ort-plugin | opencv' }
+}
+
+interface ManagedRuntimeReadyInfo {
+  installationId: string
+  directory: string
+  python: string
+  provider: string
+  verifiedAt: string
+}
+
+function readManagedRuntimeReady(
+  sharedRoot: string,
+  target: string,
+): ManagedRuntimeReadyInfo | null {
+  if (!sharedRoot || !target) return null
+  const file = path.join(sharedRoot, 'vision', 'runtime-install-state.json')
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
+    if (!isRecord(raw) || raw.schemaVersion !== 1 || !isRecord(raw.targets)) return null
+    const entry = raw.targets[target]
+    if (!isRecord(entry) || !isRecord(entry.ready)) return null
+    const ready = entry.ready
+    if (!isRecord(ready) || typeof ready.python !== 'string' || !ready.python.trim()) return null
+    return {
+      installationId: typeof ready.installationId === 'string' ? ready.installationId : '',
+      directory: typeof ready.directory === 'string' ? ready.directory : '',
+      python: ready.python,
+      provider: typeof ready.provider === 'string' ? ready.provider : '',
+      verifiedAt: typeof ready.verifiedAt === 'string' ? ready.verifiedAt : '',
+    }
+  } catch {
+    return null
+  }
 }
 
 function summarize(checks: readonly ProbeCheck[]): ProbeSummary {
@@ -140,16 +447,41 @@ export function normalizeDnnCandidate(
   if (!validBackend(backend))
     return { ok: false, message: 'dnn.backend must be opencv or onnxruntime' }
   if (!validDevice(device)) return { ok: false, message: 'dnn.device must be cpu, auto or gpu' }
+  const rawRuntime =
+    dnn.runtime !== undefined
+      ? dnn.runtime
+      : nestedDnn.runtime !== undefined
+        ? nestedDnn.runtime
+        : ''
+  if (
+    rawRuntime !== null &&
+    (typeof rawRuntime !== 'string' || !(PROBE_RUNTIMES as readonly string[]).includes(rawRuntime))
+  ) {
+    return { ok: false, message: 'dnn.runtime must be empty, cpu, cuda or directml' }
+  }
+  const runtime = (rawRuntime === null ? '' : rawRuntime) as ProbeRuntime
+  const rawProfile =
+    dnn.executionProfile !== undefined
+      ? dnn.executionProfile
+      : nestedDnn.executionProfile !== undefined
+        ? nestedDnn.executionProfile
+        : null
+  const profileChecked = validateProbeExecutionProfile(rawProfile)
+  if (!profileChecked.ok) {
+    return { ok: false, message: 'dnn.executionProfile: ' + profileChecked.message }
+  }
+  const executionProfile = profileChecked.value
+  const venvText = text(vision.venv)
   return {
     ok: true,
     candidate: {
       features: { dnn: features.dnn },
       vision: {
         python: text(vision.python),
-        venv: text(vision.venv),
+        venv: venvText,
         model: text(vision.model),
       },
-      dnn: { backend, device },
+      dnn: { backend, device, runtime, executionProfile },
     },
   }
 }
@@ -464,6 +796,8 @@ function parsePythonChecks(body: Record<string, unknown>): ProbeCheck[] {
       status,
       detail: text(item.detail),
       ...(text(item.fix) ? { fix: text(item.fix) } : {}),
+      ...(text(item.code) ? { code: text(item.code) } : {}),
+      ...(isRecord(item.details) ? { details: item.details } : {}),
     })
   }
   return pythonChecks
@@ -610,16 +944,11 @@ function runProbeProcess(ctx: ProbeRunContext): Promise<DnnProbeResult> {
   })
 }
 
-export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
-  const startedAt = Date.now()
-  const env = options.env ?? process.env
-  const home = path.resolve(options.home ?? getDnnHome())
-  const normalized = normalizeDnnCandidate(options.candidate)
-  if (!normalized.ok) {
-    return errorResult('invalid_params', normalized.message, [], startedAt, null)
-  }
-  const candidate = normalized.candidate
-  const checks: ProbeCheck[] = []
+function pushProbeFeatureCheck(
+  candidate: DnnProbeCandidate,
+  options: ProbeOptions,
+  checks: ProbeCheck[],
+): void {
   const lockedValue = options.envDnnValue
   if (
     options.envLocked &&
@@ -649,6 +978,159 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
       ),
     )
   }
+}
+
+function pushProbeProfileChecks(
+  candidate: DnnProbeCandidate,
+  checks: ProbeCheck[],
+  startedAt: number,
+): DnnProbeResult | null {
+  const profile = candidate.dnn.executionProfile ?? null
+  if (!profile) return null
+  if (profile.kind === 'opencv') {
+    if (candidate.dnn.backend !== 'opencv' || !candidate.vision.venv.trim()) {
+      checks.push(
+        failCheck(
+          'candidate_profile',
+          'executionProfile',
+          'opencv executionProfile requires backend=opencv and a non-empty vision.venv',
+          '设置 vision.venv 为自备环境，并使用 backend=opencv',
+        ),
+      )
+      return errorResult(
+        'invalid_params',
+        'opencv executionProfile requires backend=opencv and a non-empty vision.venv',
+        checks,
+        startedAt,
+        candidate,
+      )
+    }
+  } else if (candidate.dnn.backend !== 'onnxruntime' || !candidate.vision.venv.trim()) {
+    checks.push(
+      failCheck(
+        'candidate_profile',
+        'executionProfile',
+        profile.kind + ' executionProfile requires backend=onnxruntime and a non-empty vision.venv',
+        '设置 vision.venv 为自备环境，并使用 backend=onnxruntime',
+      ),
+    )
+    return errorResult(
+      'invalid_params',
+      profile.kind + ' executionProfile requires backend=onnxruntime and a non-empty vision.venv',
+      checks,
+      startedAt,
+      candidate,
+    )
+  }
+  checks.push(
+    passCheck(
+      'profile',
+      'executionProfile',
+      'executionProfile.kind=' +
+        profile.kind +
+        '（仅字段校验，不注册 plugin、不创建 session、不加载模型）',
+      {
+        kind: profile.kind,
+        optionKeys:
+          profile.kind !== 'opencv' && profile.options ? Object.keys(profile.options).sort() : [],
+      },
+    ),
+  )
+  return null
+}
+
+function checkManagedProbeRuntime(
+  candidate: DnnProbeCandidate,
+  sharedRoot: string,
+  checks: ProbeCheck[],
+  startedAt: number,
+): { managedInterpreter: ProbeInterpreter | null; failure: DnnProbeResult | null } {
+  const runtimeTarget = candidate.dnn.runtime ?? ''
+  if (candidate.dnn.backend !== 'onnxruntime' || candidate.vision.venv.trim() || !runtimeTarget) {
+    return { managedInterpreter: null, failure: null }
+  }
+  const statePath = path.join(sharedRoot, 'vision', 'runtime-install-state.json')
+  const ready = readManagedRuntimeReady(sharedRoot, runtimeTarget)
+  if (!ready || !isFile(ready.python)) {
+    checks.push(
+      failCheck(
+        'runtime_target',
+        '托管 runtime',
+        '托管 runtime 目标 ' + runtimeTarget + ' 未验证/ready 指针缺失或不可执行',
+        '先完成该目标的托管安装与验证，或改用自备 vision.venv；probe 不会回退到其它解释器/目标',
+        'vision_runtime_not_ready',
+        {
+          target: runtimeTarget,
+          statePath,
+          reason: 'managed_runtime_not_ready',
+          ready: false,
+        },
+      ),
+    )
+    return {
+      managedInterpreter: null,
+      failure: errorResult(
+        'dnn_probe_failed',
+        'managed runtime target is not ready: ' + runtimeTarget,
+        checks,
+        startedAt,
+        candidate,
+      ),
+    }
+  }
+  const managedInterpreter: ProbeInterpreter = {
+    command: ready.python,
+    args: [],
+    source: 'managed',
+  }
+  checks.push(
+    passCheck(
+      'runtime_target',
+      '托管 runtime',
+      'target=' + runtimeTarget + '；ready 指针指向 ' + ready.python,
+      {
+        target: runtimeTarget,
+        installationId: ready.installationId,
+        provider: ready.provider,
+        verifiedAt: ready.verifiedAt,
+        ready: true,
+        evidenceStage: 'ready-pointer',
+        verified: false,
+      },
+    ),
+  )
+  return { managedInterpreter, failure: null }
+}
+
+function resolveInterpreterForProbe(
+  candidate: DnnProbeCandidate,
+  options: ProbeOptions,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  managedInterpreter: ProbeInterpreter | null,
+): ProbeInterpreter | null {
+  return options.resolveInterpreter
+    ? options.resolveInterpreter(candidate)
+    : (managedInterpreter ??
+        resolveProbeInterpreter(candidate, {
+          home,
+          sharedRoot: options.sharedRoot,
+          env,
+          which: options.which,
+        }))
+}
+
+export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
+  const startedAt = Date.now()
+  const env = options.env ?? process.env
+  const home = path.resolve(options.home ?? getDnnHome())
+  const normalized = normalizeDnnCandidate(options.candidate)
+  if (!normalized.ok) {
+    return errorResult('invalid_params', normalized.message, [], startedAt, null)
+  }
+  const candidate = normalized.candidate
+  const checks: ProbeCheck[] = []
+  pushProbeFeatureCheck(candidate, options, checks)
   if (candidate.dnn.backend === 'opencv' && candidate.dnn.device !== 'cpu') {
     checks.push(
       failCheck(
@@ -666,14 +1148,19 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
       candidate,
     )
   }
-  const interpreter = options.resolveInterpreter
-    ? options.resolveInterpreter(candidate)
-    : resolveProbeInterpreter(candidate, {
-        home,
-        sharedRoot: options.sharedRoot,
-        env,
-        which: options.which,
-      })
+  const profileFailure = pushProbeProfileChecks(candidate, checks, startedAt)
+  if (profileFailure) return profileFailure
+  const dataPaths = dnnPaths(home, options.sharedRoot, env)
+  const sharedRoot = dataPaths.sharedRoot
+  const managed = checkManagedProbeRuntime(candidate, sharedRoot, checks, startedAt)
+  if (managed.failure) return managed.failure
+  const interpreter = resolveInterpreterForProbe(
+    candidate,
+    options,
+    home,
+    env,
+    managed.managedInterpreter,
+  )
   if (!interpreter) {
     checks.push(
       failCheck(
@@ -696,7 +1183,7 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
   )
 
   const script = options.probeScript ?? probeScriptPath()
-  const modelsDir = options.modelsDir ?? dnnPaths(home, options.sharedRoot, env).modelsDir
+  const modelsDir = options.modelsDir ?? dataPaths.modelsDir
   if (!fs.existsSync(script)) {
     checks.push(
       failCheck(
@@ -712,6 +1199,7 @@ export async function probeDnn(options: ProbeOptions): Promise<DnnProbeResult> {
     candidate,
     home,
     modelsDir,
+    sharedRoot,
     workerDir: path.dirname(script),
   })
   const spawn = options.spawn ?? defaultSpawn

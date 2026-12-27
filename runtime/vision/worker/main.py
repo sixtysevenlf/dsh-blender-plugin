@@ -4,9 +4,13 @@
 The host starts this file with the vision venv interpreter (cwd = DSH home,
 stdin/stdout are pipes). It speaks the newline-delimited JSON protocol from
 protocol.py, serves hello/status/shutdown itself and delegates the vision ops
-(analyze/compare/detect/track/selftest) to flat modules of the same name:
+(analyze/compare/detect/track/selftest/infer) to flat modules of the same name:
 
     def run(args: dict, ctx: dict) -> dict
+
+``infer`` runs the generic manifest -> adapter preprocess -> named runner
+forward -> adapter decode pipeline with bounded JSON envelopes; legacy
+detection stays on the ``detect`` op.
 
 ctx keys: home, models_dir, config, inference, versions, log. The worker never
 listens on a port, never imports bpy and never makes network requests.
@@ -26,6 +30,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import protocol as wire  # noqa: E402  (path setup above)
+from inference.cache import ModelCache, cache_for_context  # noqa: E402
 from inference.select import build_inference  # noqa: E402
 
 
@@ -85,6 +90,11 @@ def build_context(hello_args: Mapping[str, Any], env: Mapping[str, str]) -> dict
     )
     raw_config = hello_args.get("config")
     raw_values = raw_config if isinstance(raw_config, dict) else {}
+    raw_profile = raw_values.get("executionProfile")
+    shared_root = _as_str(hello_args.get("sharedRoot")) or _as_str(env.get("DSH_BLENDER_VISION_SHARED"))
+    if not shared_root:
+        parent = os.path.dirname(os.path.abspath(models_dir))
+        shared_root = os.path.dirname(parent) if os.path.basename(parent) == "vision" else home
     config = {
         "revision": _as_int(raw_values.get("revision"), 0),
         "model": _as_str(raw_values.get("model")),
@@ -92,12 +102,16 @@ def build_context(hello_args: Mapping[str, Any], env: Mapping[str, str]) -> dict
         "device": _as_str(raw_values.get("device"), "cpu") or "cpu",
         "python": _as_str(raw_values.get("python")),
         "venv": _as_str(raw_values.get("venv")),
+        "runtime": _as_str(raw_values.get("runtime"), ""),
+        "executionProfile": raw_profile if raw_profile not in (None, "") else None,
+        "sharedRoot": shared_root,
     }
     return {
         "home": home,
         "models_dir": models_dir,
         "config": config,
         "inference": build_inference(config),
+        "cache": ModelCache(),
         "versions": collect_versions(config),
         "log": log,
     }
@@ -141,6 +155,7 @@ def _hello_result(ctx: Mapping[str, Any]) -> dict[str, Any]:
         "reason": inferred.get("reason"),
         "provider": inferred.get("provider"),
         "providers": inferred.get("providers"),
+        "runtime": inferred.get("runtime"),
         "configRevision": ctx["config"].get("revision"),
     }
 
@@ -160,6 +175,7 @@ def _status_result(ctx: Mapping[str, Any]) -> dict[str, Any]:
         "config": dict(ctx["config"]),
         "versions": dict(ctx["versions"]),
         "inference": inferred,
+        "runtime": inferred.get("runtime"),
     }
 
 
@@ -273,45 +289,54 @@ def run_worker(stdin: BinaryIO, stdout: BinaryIO, env: Mapping[str, str] | None 
     _write_response(stdout, first_id, None, None, hello_result)
 
     try:
-        for frame in frames:
-            frame_id = frame.get("id")
-            op = str(frame.get("op"))
-            config_revision = frame.get("configRevision")
-            request_ctx = _request_context(ctx, frame)
-            if op == "shutdown":
-                _write_response(stdout, frame_id, config_revision, None, {"shuttingDown": True})
-                return 0
-            if op == "hello":
-                _write_response(
-                    stdout,
-                    frame_id,
-                    config_revision,
-                    wire.VisionError("vision_protocol_error", "vision", "hello was already completed", retryable=False),
-                )
-                continue
-            try:
-                if op == "status":
-                    result = _status_result(request_ctx)
-                elif op in wire.VISION_OPS:
-                    result = _run_vision_op(op, frame.get("args") or {}, request_ctx)
-                else:
-                    raise wire.VisionError(
-                        "vision_protocol_error",
-                        "vision",
-                        "unknown worker op: " + op,
-                        retryable=False,
-                        details={"op": op},
+        try:
+            for frame in frames:
+                frame_id = frame.get("id")
+                op = str(frame.get("op"))
+                config_revision = frame.get("configRevision")
+                request_ctx = _request_context(ctx, frame)
+                if op == "shutdown":
+                    _write_response(stdout, frame_id, config_revision, None, {"shuttingDown": True})
+                    return 0
+                if op == "hello":
+                    _write_response(
+                        stdout,
+                        frame_id,
+                        config_revision,
+                        wire.VisionError("vision_protocol_error", "vision", "hello was already completed", retryable=False),
                     )
-            except BaseException as exc:  # noqa: BLE001 - every op failure becomes a payload
-                error = wire.as_vision_error(exc)
-                log("op " + op + " failed: " + error.code + " " + error.message)
-                _write_response(stdout, frame_id, config_revision, error)
-                continue
-            _write_response(stdout, frame_id, config_revision, None, result)
-    except wire.VisionError as exc:
-        _write_response(stdout, None, None, exc)
-        return 2
-    return 0
+                    continue
+                try:
+                    if op == "status":
+                        result = _status_result(request_ctx)
+                    elif op in wire.VISION_OPS:
+                        result = _run_vision_op(op, frame.get("args") or {}, request_ctx)
+                    else:
+                        raise wire.VisionError(
+                            "vision_protocol_error",
+                            "vision",
+                            "unknown worker op: " + op,
+                            retryable=False,
+                            details={"op": op},
+                        )
+                except BaseException as exc:  # noqa: BLE001 - every op failure becomes a payload
+                    error = wire.as_vision_error(exc)
+                    log("op " + op + " failed: " + error.code + " " + error.message)
+                    _write_response(stdout, frame_id, config_revision, error)
+                    continue
+                _write_response(stdout, frame_id, config_revision, None, result)
+        except wire.VisionError as exc:
+            _write_response(stdout, None, None, exc)
+            return 2
+        return 0
+    finally:
+        # A worker owns its cache. Release sessions and plugin registrations on
+        # both graceful shutdown and EOF; cleanup failure must not corrupt the
+        # already-written protocol response or replace the exit status.
+        try:
+            cache_for_context(ctx).clear()
+        except BaseException as exc:  # noqa: BLE001 - best-effort native cleanup
+            log("worker cleanup failed: " + exc.__class__.__name__ + ": " + str(exc)[:200])
 
 
 def main(argv: list[str] | None = None) -> int:

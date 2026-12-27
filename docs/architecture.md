@@ -5,7 +5,7 @@ shape, the boundaries that must stay stable, and the constraints that determine 
 Git history and the local refactor workspace keep older rationale outside the published repository.
 
 <!-- dsh:counts:model:start -->
-6 tools · 36 families · 239 ops
+6 tools · 36 families · 240 ops
 <!-- dsh:counts:model:end -->
 <!-- dsh:counts:addon:start -->
 25 commands · 26 wire · protocol 13
@@ -41,7 +41,7 @@ host and Gateway only; it is not a fifth unit and is never published as a standa
 durable rationale for this split is [ADR-0001](adr/0001-ownership-directories.md).
 
 The public model surface is 6 tools (blender_session, blender_op, blender_py, blender_see,
-blender_run, blender_inspect), 36 planning families, 239 operations, 25 addon commands
+blender_run, blender_inspect), 36 planning families, 240 operations, 25 addon commands
 (25 registered commands; the transport-only ping makes 26 wire commands), 29 HTTP routes, and
 protocol 13. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
@@ -153,6 +153,45 @@ queued job, and never calls `jobStart`. The synchronous `/headless` facade calls
 `runtime/execution/headless/request.ts` is the single declaration of accepted fields and aliases, including
 quoted `args` tokenization, `env`/`expect`/`shots` parsing and the `gpu`/`hard_exit`/`run_id` semantics. Render jobs
 use their separate declarative executor; they do not enter this headless core.
+
+### Tripo host module (BYOK)
+
+The Gateway owns one host-only Tripo module (`runtime/tripo/`, assembled in
+`runtime/gateway/build.ts` and started/disposed by `runtime/app.ts`). It adds no model tool, addon
+command, HTTP route, or prompt/model library; its public surface is `runtime/tripo/index.ts`
+(factory, stable error codes, DTO types) and the injected `TripoModule` instance on the engine deps
+and `App`. The generated manifest (`runtime/tripo/capabilities.generated.ts`, source
+`contracts/source/tripo.json`) pins 30 OpenAPI operations, 20 capabilities, 28 models, and the
+`docsAsOf=2026-12-23` snapshot. Credentials come from env (`TRIPO_API_KEY` + `TRIPO_REGION`, read-only
+and active-first) or an OS keyring entry per profile (`@napi-rs/keyring`); there is no plaintext
+fallback and `cn` is schema-accepted but not live-verified. Requests use explicit `safe-read`,
+`token-upload`, and `billable-submit` classes; only explicit unaccepted 429 submissions retry,
+network/timeout/5xx billable submissions become `tripo_submission_uncertain`. Task records are per-localRef JSON files updated only through short
+serialized transactions (`runtime/tripo/store.ts`, `runtime/tripo/store-transaction.ts`): a writer
+reads the latest committed record, applies a pure synchronous reducer from
+`runtime/tripo/record-transitions.ts`, and writes the result; file and network I/O stay outside the
+mutator. Explicit task refresh, wait refresh, background batch polls, and downloader reads reserve a
+strictly monotonic per-record observation sequence in a transaction before the network call
+(`observationIssued`/`observationAccepted`, internal and omitted from public DTOs); only a strictly
+newer accepted sequence may merge remote fields (sticky terminal remote status, non-regressing
+progress), and stale or duplicate responses return the latest record without clearing local errors
+or triggering downloads. Submitting creates a new record from `null` in a transaction and rejects an
+existing key instead of overwriting it; submit results and recovery merge only their own fields onto
+the latest record and never replace an existing task's `remoteTaskId`/`externalTaskIdLabel`
+identity. Inline data, delivery pending, download failure/expiry, and two-phase publication
+(`publishing`/retarget/`stored`) also commit through transactions with field ownership. `stored` and
+`completed_inline` are monotonic local delivery terminal states: exactly one result (files with
+verified count/SHA-256, or inline data) is preserved, and late observations, failures, or recovery
+cannot downgrade it or clear publication. This contract covers normal records written by the fixed
+version and legacy records with missing internal fields; it does not repair or claim already
+corrupted historical records, and upgrades never delete or auto-claim leftover directories from the
+old race bug. Task artifacts are downloaded/verified in staging and published by two-phase rename
+with crash-recovery write-back. The App-owned reconciler is single-owner per Gateway process; the
+store transactions serialize writers within that owner and do not provide multi-process or
+cross-host concurrent write coordination. The App start/dispose lifecycle guarantees publishing
+recovery before credentials/tasks, stop after dispose, and idempotent timers. Mask sessions add
+streaming SSE parsing and final-mask publication under the same module; D2 timeouts/retry defaults
+and DTO/error details are in `docs/配置参考.md` §13.
 
 ### GUI sessions and presence
 
@@ -468,7 +507,7 @@ all runtime Python is typed. There is no checked-in ruff baseline: every violati
 
 These are the rules that protect the architecture:
 
-- 6 tools / 7 capabilities / 36 families / 239 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
+- 6 tools / 7 capabilities / 36 families / 240 ops / 25 addon commands / 29 routes / protocol 13 stay stable unless a
   declared migration changes them. The 25 addon commands are the registered dispatch surface; the
   transport-only ping is the 26th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by the
@@ -566,8 +605,8 @@ from the size scanners and validated by that row.
   render both the TypeScript projection and the addon's Python schema.
 - `tools.json` is the one source for the six public tool schemas. The `blender_op.op` enum is projected from
 the runtime catalog's public `prefix + local name` values, three local meta ops and the action-scoped
-`loop`/`opt`/`preset` subactions: 239 raw catalog entries collapse to 238 unique public names, plus 3 meta and
-13 unique subactions gives 254 values. The host uses the generated plan-name set for early validation, and each
+`loop`/`opt`/`preset` subactions: 240 raw catalog entries collapse to 239 unique public names, plus 3 meta and
+13 unique subactions gives 255 values. The host uses the generated plan-name set for early validation, and each
 HTTP subaction route validates against its own group before dispatch. `AttachmentRef` is an expanded object
 schema (`attachmentId`, `mediaType`, `bytes`, `width`, `height`; optional `name`) on all six tools; host producers
 return that shape directly rather than error strings. `blender_run` preserves the boolean-or-name `camera` union,

@@ -27,7 +27,7 @@ describe('read-only op parity', () => {
 
   it('registers exactly the vision family as host-local', () => {
     expect([...PLAN_HOST_LOCAL_OPS].sort()).toEqual([...VISION_OPS].sort())
-    expect(PLAN_HOST_LOCAL_OPS).toHaveLength(8)
+    expect(PLAN_HOST_LOCAL_OPS).toHaveLength(9)
     for (const op of VISION_OPS) expect(PLAN_READ_ONLY_OPS).not.toContain(op)
   })
 
