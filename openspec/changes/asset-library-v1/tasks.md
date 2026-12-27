@@ -238,7 +238,7 @@
   - Out: 不跳过失败、不放宽断言、不手改生成物/zip 规避检查；不新增功能代码；不接受 exit 未检查的命令。
   - Verify: `node scripts/gen.mjs --check` 退出0；`npm run build` 退出0；`npm run gate` 所有本地适用行 exit0（逐行记录 typecheck/lint/format/build/build-check/structure/finalization/unit/integration/contract/python/matrix/extension-unit/extension-typecheck/python-static/extension-check/extension-build/package/smoke-install 等；仅环境专属/网络行按 gate 规则如实标注）；`npm run smoke:install` 退出0且 doctor/health/status 正常；`npm run check:extension` 退出0且 zip 与源码/版本一致；`npm pack --dry-run` 检查包内容不含 `openspec/`、`.review-tmp/`、`temp/`、源码外 `lib/` 生成物问题或未声明用户数据。
 
-- [ ] 6.6 【收尾】OpenSpec strict 校验与实现完成度/验收证据交接
+- [x] 6.6 【收尾】OpenSpec strict 校验与实现完成度/验收证据交接
   - Scope: `openspec/changes/asset-library-v1/**`（仅修正与本任务验收相关、已获允许的 artifact 文案或勾选状态；不改实现代码/主 specs）。
   - Out: 不自动 archive、不合并/发布、不修改主 specs、不勾选未实施任务、不为通过校验删减 requirements。
   - Verify: `openspec validate asset-library-v1 --strict` 输出 `Change 'asset-library-v1' is valid` 且退出0；`openspec status --change asset-library-v1 --json` 的 proposal/specs/design/tasks 都 done 且 isPlanningComplete true；所有任务勾选状态与实施实际一致（未完成留空）；验收证据记录 Blender 版本、命令、exit、结果、未运行项汇总并交用户。
