@@ -602,7 +602,12 @@ def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None
         candidates: list[str] = []
         for file_path in _iter_blend_files(root):
             try:
-                source_version = naming.blend_source_version(file_path)
+                try:
+                    source_version = naming.blend_source_version(file_path)
+                except naming.AssetNamingError as exc:
+                    if exc.code != "asset_version_unknown":
+                        continue
+                    source_version = ""
                 file_rows = _read_file_rows(bpy, file_path, source, source_version)
             except Exception:
                 continue
@@ -734,9 +739,11 @@ def list_assets(args: Any = None) -> dict[str, Any]:
                     continue
                 try:
                     source_version = naming.blend_source_version(file_path)
-                except naming.AssetNamingError:
-                    rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
-                    continue
+                except naming.AssetNamingError as exc:
+                    if exc.code != "asset_version_unknown":
+                        rows.append(_unreadable_row(row_source, file_path, "asset_invalid_file"))
+                        continue
+                    source_version = ""
                 try:
                     file_rows = _read_file_rows(bpy, file_path, row_source, source_version)
                 except Exception as exc:
@@ -851,8 +858,13 @@ def get_asset(args: Any = None) -> dict[str, Any]:
     try:
         if os.path.getsize(file_path) == 0:
             return _get_failure("asset_invalid_file", "asset file is empty")
-        source_version = naming.blend_source_version(file_path)
-    except (OSError, naming.AssetNamingError):
+        try:
+            source_version = naming.blend_source_version(file_path)
+        except naming.AssetNamingError as exc:
+            if exc.code != "asset_version_unknown":
+                return _get_failure("asset_invalid_file", "asset file has an invalid blend header")
+            source_version = ""
+    except OSError:
         return _get_failure("asset_invalid_file", "asset file has an invalid blend header")
     target, loaded, load_error = _load_target_item(
         bpy, file_path, normalized, source_version
