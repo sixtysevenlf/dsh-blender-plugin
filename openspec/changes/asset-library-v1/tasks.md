@@ -93,12 +93,12 @@
   - Out: 不实现 import/selftest、不在 Python 做 host session gate、不改 list/分类语义另写一套；不填假图或以UI字段替代顶层回执；不按版本号预判；仅 bump版本并回写冻结。
   - Verify: `_load_target_item`只在真实libraries.load抛错后调用2.6同一helper；版本不兼容失败由get路径返回D5规定的top-level字段（path为绝对路径，sourceVersion/currentVersion与hint准确且不含底层raw），正常成功、thumbnail三态、current_file及旧测试保持通过；2.7 pytest全绿。按D10 bump版本后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录Red→Green。
 
-- [ ] 2.9 [重开·importer真实失败 Red] 【Red】为 asset_import 的版本失败归类、回执与回滚补失败单测（保留既有 append/link、集合、Essentials、current_file 断言）
+- [x] 2.9 [重开·importer真实失败 Red] 【Red】为 asset_import 的版本失败归类、回执与回滚补失败单测（保留既有 append/link、集合、Essentials、current_file 断言）
   - Scope: 仅测试 `tests/unit/python/test_asset_import.py`（保留已有append/link、集合、Essentials、回滚等全部用例；不改importer实现或包版本）。
   - Out: 不把已实现模块回退为空壳、不放宽旧断言或仅把旧fixture都改成已知提示；不实际修改系统真实资产；新增用例在旧实现上须因新行为缺失红灯。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q`，原用例仍可通过、新增用例失败。至少：①fake当前4.2，资产用真实形状17字节头 `BLENDER17-01v0502`，fake `libraries.load`实际抛泛化 `OSError`（Failed to read ... not a blend file无版本关键词）；单ref `asset_import` 返回top-level `ok:false,error=asset_version_unsupported,path=绝对路径,sourceVersion=5.2,currentVersion=4.2,hint`（hint可执行不回显raw）、无新增数据块/场景不变。②旧12字节兼容头来源5.2+同泛化失败也须同归类与字段。③混合refs中这样的版本失败仍全有或全无并回滚本次已导入的其它资产。④来源更高但fake加载成功仍成功并保留来源版本；来源不高于当前且泛化失败仍invalid。可保留已有明确版本诊断文本/同major.minor的fake作为诊断回退回归，但新行为不能只靠该文本。
 
-- [ ] 2.10 [重开·importer统一分类 Green] 【Green】实现 asset_import 与回滚
+- [x] 2.10 [重开·importer统一分类 Green] 【Green】实现 asset_import 与回滚
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（真实libraries.load失败调用2.6共享helper、版本回执字段）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.9测试。
   - Out: 不改设计范围以外导入语义，不复制分类token表、不因版本高预判拒绝或跳过实际加载，不把部分已赋值失败误报为未写入成功，不在复审规划任务里改产品；仅 bump该包版本并回写冻结。
   - Verify: `_import_one_file`在真实加载抛错且尚未赋值时使用2.6统一helper及numeric比较；实际4.2读5.2新头泛化OSError返回D5顶层路径/来源/当前/hint，不泄露raw；成功兼容读取保留来源版本，混合失败全有或全无/回滚仍成立。2.9与既有importer单测全绿；按D10 bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
