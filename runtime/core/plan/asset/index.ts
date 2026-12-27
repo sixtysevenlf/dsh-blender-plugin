@@ -53,9 +53,10 @@ function assetHelp(): JsonRecord {
   const family = PLAN_CATALOG.find((entry) => entry.f === 'asset')
   const prefix = family?.prefix || 'asset_'
   const projected = (family?.ops || []).map((op) => prefix + op)
-  const ops = projected
-    .filter((name) => Object.prototype.hasOwnProperty.call(ASSET_HELP, name))
-    .map((name) => ({ op: name, ...ASSET_HELP[name] }))
+  const ops: Record<string, { help: string; args: string }> = {}
+  for (const name of projected) {
+    if (Object.prototype.hasOwnProperty.call(ASSET_HELP, name)) ops[name] = ASSET_HELP[name]
+  }
   return { ok: true, op: 'asset_help', family: 'asset', ops }
 }
 

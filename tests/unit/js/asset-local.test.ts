@@ -48,7 +48,7 @@ describe('localAssetOp: asset_help is local and static', () => {
     expect(out).toBeTruthy()
     expect(out.ok).toBe(true)
     expect(out.family).toBe('asset')
-    expect(Array.isArray(out.ops)).toBe(true)
+    expect(out.ops && typeof out.ops === 'object' && !Array.isArray(out.ops)).toBe(true)
     const family = PLAN_CATALOG.find((entry) => entry.f === 'asset')
     expect(family).toBeTruthy()
     const projected = family!.ops.map((op) => family!.prefix + op)
@@ -60,9 +60,11 @@ describe('localAssetOp: asset_help is local and static', () => {
       'asset_selftest',
       'asset_help',
     ])
-    const entries = out.ops as Array<Record<string, unknown>>
-    expect(entries.map((entry) => entry.op)).toEqual(projected)
-    for (const entry of entries) {
+    const entries = out.ops as Record<string, Record<string, unknown>>
+    expect(Object.keys(entries)).toEqual(projected)
+    for (const name of projected) {
+      const entry = entries[name]
+      expect(entry).toBeTruthy()
       expect(typeof entry.help).toBe('string')
       expect(String(entry.help).trim().length).toBeGreaterThan(0)
       expect(typeof entry.args).toBe('string')
