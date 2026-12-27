@@ -101,10 +101,21 @@ def from_environment(env: Optional[Mapping[str, str]] = None) -> SessionFacts:
     )
 
 
+def _install_source(env):
+    if env is None:
+        return os.environ
+    source = dict(env)
+    if not str(source.get("DSH_ASSET_ROOT") or ""):
+        process_root = str(os.environ.get("DSH_ASSET_ROOT") or "")
+        if process_root:
+            source["DSH_ASSET_ROOT"] = process_root
+    return source
+
+
 def install(K, env=None):
     """Attach the immutable facts and the unchanged ``K.args`` list."""
     global _CURRENT
-    source = os.environ if env is None else env
+    source = _install_source(env)
     _CURRENT = from_environment(source)
     K.facts = _CURRENT
     try:
