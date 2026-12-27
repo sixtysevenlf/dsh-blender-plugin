@@ -85,12 +85,12 @@
   - Out: 不实现 get/import 的调用接线（2.8/2.10）；不按来源版本预检跳过 libraries.load；不只给旧关键词加一个 not a blend token；不改其它 op、生成物或文档；仅 bump该包版本并回写冻结。
   - Verify: 实现 D4/D5 的统一判定：对可解析新/旧头文件实际调用加载；仅捕获真实加载失败后，以规范化 `sourceVersion` 与运行 Blender major/minor 的数值比较判定，来源更高即版本不兼容（与关键词无关），保留明确版本文本回退但泛化错误在来源不高于当前时为invalid。helper 放在 scan/importer 可共用的一处，供 get/importer 后续调用，不复制规则。2.5及原scan单测全通过；对真实 `temp/asset-cross-version/from-5.2.blend` 的 same纯逻辑或 native 红测在2.2就绪后可得到unsupported；按D10 bump版本并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0，记录Red→Green。
 
-- [ ] 2.7 [重开·get 路径边界 Red；保留跨版本断言] 【Red】为 asset_get 的版本失败归类、回执字段与路径归属 fail-closed 补失败单测
+- [x] 2.7 [重开·get 路径边界 Red；保留跨版本断言] 【Red】为 asset_get 的版本失败归类、回执字段与路径归属 fail-closed 补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_get.py`（保留 current_file、缩略图与已通过的版本失败断言；不改 scan/thumbs／包版本）。
   - Out: 不把既有实现回退为空壳、不改生产逻辑、不放宽既有断言；不能只测内部 helper 而不走公开 `asset_get`；新增路径边界断言在当前实现上须因 fail-open 而红（不是夹具路径错误）。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_get.py -q`，旧断言保持绿、新增路径归属断言红。用真实存在的临时 `.blend` 与 fake bpy 通过公开 `asset_get` 覆盖：①`source="user"` 绝对路径不在任何库中且 `asset_libraries=[]`；②`source="dsh"` 绝对路径存在但 facts `assets_root=""`；③显式 `source="essentials"` 提供根外绝对路径而捆绑根不可用；三者 MUST 返回 `ok:false,error:"asset_path_invalid",stage:"get"`，不得调用 `bpy.data.libraries.load`、不得成功返回元数据或生成图片。④注册表非空但目标路径在库外，以及库内 symlink／`..` realpath 指向库外时同样拒绝；注册库内合法资产仍成功。保留上一轮双格式头、真实泛化 OSError 归类为 `asset_version_unsupported` 及 path/sourceVersion=5.2/currentVersion=4.2/hint 的全部测试。
 
-- [ ] 2.8 [重开·get 路径 fail-closed Green] 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG、路径归属）
+- [x] 2.8 [重开·get 路径 fail-closed Green] 【Green】实现 current_file 只读枚举与 asset_get（三态对象、临时 PNG、路径归属）
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/scan.py`（仅 `get_asset`／`_resolve_file_path` 的文件引用来源归属与失败回执）及实际修改所需 `__init__.py`／`config/py-versions.json`；不改2.7测试。
   - Out: 不实现或修改 import／list；不改变当前文件只读、缩略图、版本分类或成功回执形状；不把空根／空注册表当通配，不以字符串前缀替代 realpath，不改其它 op；仅 bump 包版本并回写冻结。
   - Verify: 对显式文件 ref，`source="dsh"` 必须有非空 DSH root并 realpath 包含目标；`source="user"` 必须注册库列表非空且至少一根包含目标；显式 `source="essentials"` 必须有非空捆绑根并包含目标；根缺失、空注册表、库外路径、`..`／symlink 逃逸 MUST 在调用 `_load_target_item` 前返回 `asset_path_invalid`，不得 fail-open；合法注册根内查询与现有当前文件/缩略图/版本失败（含 top-level字段）全部保持。2.7 pytest全绿，按D10 bump后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；记录 Red→Green。

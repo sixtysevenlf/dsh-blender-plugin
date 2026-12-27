@@ -625,18 +625,33 @@ def _resolve_file_path(bpy: Any, normalized: dict[str, Any]) -> tuple[str | None
     file_path = os.path.abspath(str(library))
     if source == "dsh":
         root = _dsh_root()
-        if root and not ref.is_within_root(root, file_path):
+        if not root:
+            return None, _get_failure(
+                "asset_path_invalid",
+                "DSH asset root is unavailable; reconnect DSH or set assets.root before asset_get",
+            )
+        if not ref.is_within_root(root, file_path):
             return None, _get_failure("asset_path_invalid", "asset path escapes the DSH asset root")
     elif source == "user":
         libraries = _registered_user_libraries(bpy)
-        if libraries and not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
+        if not libraries:
+            return None, _get_failure(
+                "asset_path_invalid",
+                "no registered Blender user asset libraries; register a library before asset_get",
+            )
+        if not any(ref.is_within_root(entry["path"], file_path) for entry in libraries):
             return None, _get_failure(
                 "asset_path_invalid",
                 "asset path is not inside a registered Blender user asset library",
             )
     elif source == "essentials":
         root = _essentials_root(bpy)
-        if root and not ref.is_within_root(root, file_path):
+        if not root:
+            return None, _get_failure(
+                "asset_path_invalid",
+                "Essentials root is unavailable; cannot resolve an explicit Essentials file path",
+            )
+        if not ref.is_within_root(root, file_path):
             return None, _get_failure("asset_path_invalid", "asset path is outside the Essentials root")
     if not os.path.isfile(file_path):
         return None, _get_failure("asset_not_found", "asset file does not exist: %s" % file_path)
