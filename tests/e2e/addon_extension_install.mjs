@@ -8,7 +8,7 @@
  * with Blender's `--command extension install-file`, proves the enabled module
  * lives under user_default/dsh_blender_bridge with the bl_ext namespace, then
  * opens GUI Blender and checks the Gateway handshake. The old zip install path
- * is not used for the 2.1.1 package.
+ * is not used for the 2.2.0 package.
  *
  * Run with DSH_BLENDER_EXE pointing at Blender 4.2.x. Without Blender the
  * script prints SKIP and exits 0 (release-machine E2E, never a fake pass).
@@ -210,7 +210,7 @@ if (hasLegacy) {
 }
 
 // 2. Install the committed zip as a Blender 4.2 extension. This is the only
-// install path the 2.1.1 package supports.
+// install path the 2.2.0 package supports.
 let installOutput = ''
 try {
   installOutput = blender([
@@ -238,13 +238,13 @@ check(
   path.join(userExtensions, 'user_default', 'dsh_blender_bridge'),
 )
 check(
-  'legacy addons directory no longer holds the 2.1.1 package',
+  'legacy addons directory no longer holds the 2.2.0 package',
   !existsSync(path.join(legacyAddons, 'dsh_blender_bridge')),
   path.join(legacyAddons, 'dsh_blender_bridge'),
 )
 
 // 3. Enabling the installed extension resolves the bl_ext namespace and the
-// 2.1.1 / protocol 13 surface.
+// 2.2.0 / protocol 13 surface.
 blender([
   '--background',
   '--factory-startup',
@@ -268,10 +268,10 @@ check(
   extension.file,
 )
 check(
-  'upgrade lands on 2.1.1 / protocol 13',
+  'upgrade lands on 2.2.0 / protocol 13',
   Array.isArray(extension.version) &&
     extension.version[0] === 2 &&
-    extension.version[1] === 1 &&
+    extension.version[1] === 2 &&
     extension.protocol === 13,
   JSON.stringify(extension),
 )

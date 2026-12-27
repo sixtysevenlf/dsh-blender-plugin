@@ -26,9 +26,9 @@ const R4_ADDON_LINES: Array<[string, number]> = [
 function changeLineVersion(inputs: ReturnType<typeof currentInputs>, file: string, lineNo: number) {
   const lines = String(inputs.docs[file]).split('\n')
   const original = lines[lineNo - 1]
-  expect(original, file + ':' + lineNo).toContain('2.1.1')
-  expect(original.split('2.1.1')).toHaveLength(2)
-  lines[lineNo - 1] = original.replace('2.1.1', '2.1.0')
+  expect(original, file + ':' + lineNo).toContain('2.2.0')
+  expect(original.split('2.2.0')).toHaveLength(2)
+  lines[lineNo - 1] = original.replace('2.2.0', '2.1.0')
   return { ...inputs, docs: { ...inputs.docs, [file]: lines.join('\n') } }
 }
 
@@ -162,7 +162,7 @@ describe('release version consistency', () => {
       'addon supports Vite 6.0.0 / protocol 13',
       'addon supports Foo 1.2.3 / protocol 13',
       'addon supports plugin 3.1.0-alpha.2 / protocol 13',
-      'addon version is 2.1.1 and Blender 4.2.23 / protocol 13',
+      'addon version is 2.2.0 and Blender 4.2.23 / protocol 13',
       'addon is compatible with DSH 2.1.0; plugin 3.1.0-alpha.2 / protocol 13',
       'addon supports DSH 2.1.0 / protocol 13',
       'addon supports Node 24.9.0 / protocol 13',
@@ -180,12 +180,12 @@ describe('release version consistency', () => {
   it('recognizes addon versions after explicit addon anchors', () => {
     const inputs = currentInputs()
     const lines = [
-      'addon 2.1.1',
-      'addon version is 2.1.1',
-      'addon 是 **v2.1.1+**',
-      'DSH Blender Bridge **v2.1.1 / protocol 13**',
-      'dsh_blender_bridge.zip（**v2.1.1+ / protocol 13**）',
-      'Blender 扩展包，v2.1.1+ / protocol 13',
+      'addon 2.2.0',
+      'addon version is 2.2.0',
+      'addon 是 **v2.2.0+**',
+      'DSH Blender Bridge **v2.2.0 / protocol 13**',
+      'dsh_blender_bridge.zip（**v2.2.0+ / protocol 13**）',
+      'Blender 扩展包，v2.2.0+ / protocol 13',
     ]
     for (const line of lines) {
       const accepted = checkRelease({
@@ -195,7 +195,7 @@ describe('release version consistency', () => {
       expect(accepted.errors, line).toEqual([])
       expect(accepted.ok, line).toBe(true)
 
-      const driftLine = line.replace('2.1.1', '2.1.0')
+      const driftLine = line.replace('2.2.0', '2.1.0')
       const drifted = checkRelease({
         ...inputs,
         docs: { ...inputs.docs, 'docs/example.md': driftLine },
@@ -220,9 +220,9 @@ describe('release version consistency', () => {
       expect(text, line).toContain('2.1.0')
     }
     for (const line of [
-      'addon v2.1.1.',
-      'addon version is 2.1.1.',
-      'addon 2.1.1.2',
+      'addon v2.2.0.',
+      'addon version is 2.2.0.',
+      'addon 2.2.0.2',
       'addon 2.1.0.2',
     ]) {
       const result = checkRelease({
