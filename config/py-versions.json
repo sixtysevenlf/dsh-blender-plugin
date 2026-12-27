@@ -10,8 +10,8 @@
       "sha256": "5c7c1e9ac11cc7a1c57757436cb485fc60b6860e9cf04c080787f05273519bd7"
     },
     "asset": {
-      "version": "0.1.13",
-      "sha256": "129301fcfcb2611637158a95bb9d49286a7e0737b601d6457f555ae30fccf814"
+      "version": "0.1.14",
+      "sha256": "6112a437aa29deb40a921dd264dac3648aab6e21826c9a2deb8a706ca1cb7485"
     },
     "audit": {
       "version": "3.0.2",

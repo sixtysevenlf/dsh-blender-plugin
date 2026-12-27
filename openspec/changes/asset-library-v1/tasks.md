@@ -53,12 +53,12 @@
   - Out: 不 bump addon 版本（4.8）；不实现 buildSettings/addon 消费（3.4）；不手改生成物。
   - Verify: 按 D10 给顶层 `assets` 添加 required root 非空字符串、对象 additionalProperties:false；`node scripts/gen.mjs && node scripts/gen.mjs --check` 退出 0；task 1.9 的 pytest 与 vitest 全部通过，旧 payload 合法。
 
-- [ ] 2.1 [重开·双版本头 Red] 【Red】为 `workflow.asset` 的 ref/naming 双格式版本头补失败单测
+- [x] 2.1 [重开·双版本头 Red] 【Red】为 `workflow.asset` 的 ref/naming 双格式版本头补失败单测
   - Scope: 仅测试 `tests/unit/python/test_asset_naming.py`（保留原 ref/naming 单测；不修改已实现的 `ref.py`／`naming.py` 或版本冻结）。
   - Out: 不把既有实现回退为空壳／NotImplementedError，不写业务逻辑或改其它模块；不放宽或删除原有旧头和非法头用例；Red 仅新增真实新头期望，使其在当前实现上失败。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_naming.py -q`，原有断言保持通过、新增双格式断言因旧实现只认 12 字节而失败。至少断言 `parse_blend_header` 对真实格式 `BLENDER17-01v0502` → `5.2`，同时旧 `BLENDER-v402`/`-v405` 仍为 4.2/4.5；`blend_source_version(path)` 从构造的“17 字节头＋负载”返回 `5.2`（不是读12字节误判），旧12字节文件仍正确。非法表至少含截断的 `BLENDER17-01`、`BLENDER17-01v0502` 少一字节/多一字节、错误格式标志、非数字新版字段、错误魔法与原有非法输入，全部 `asset_invalid_file`。
 
-- [ ] 2.2 [重开·双版本头 Green] 【Green】实现 ref/naming 纯逻辑与双格式版本头解析
+- [x] 2.2 [重开·双版本头 Green] 【Green】实现 ref/naming 纯逻辑与双格式版本头解析
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/naming.py`，以及为该包实际修改所必需的 `__init__.py` 版本 bump／`config/py-versions.json`；不重复改2.1测试。
   - Out: 不修改扫描、get/importer 或分类规则（2.6/2.8/2.10）；不依赖 bpy，不改 TS 文档或回退已由6.1a实测修正的 ID 类型表；不以 save fallback 或硬编码 5.2.4 取代通用头解析；仅 bump `__version__` 并回写版本冻结。
   - Verify: 实现 D5 双格式：保留旧12字节兼容/严格校验，正确读真实5.2.4的17字节头归一化为 `5.2`，不截断；2.1全部单测及 `tests/unit/python/test_asset_ref.py` 通过，对 `temp/asset-cross-version/from-5.2.blend` 真实头只读解析得到 `5.2`（旧 from-4.2/from-4.5 仍4.2/4.5）。按 D10 bump `workflow.asset.__version__` 后 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0；报告记录 Red 失败断言→Green。
