@@ -144,8 +144,8 @@ def test_blend_source_version_reads_real_new_17_byte_header(tmp_path: Path):
     for name, raw in [
         ("prefix-12.blend", b"BLENDER17-01"),
         ("short-16.blend", b"BLENDER17-01v050"),
-        ("short-18.blend", b"BLENDER17-01v05022"),
         ("bad-format.blend", b"BLENDER17-02v0502"),
+        ("non-digit.blend", b"BLENDER17-01v05x2"),
     ]:
         bad = tmp_path / name
         bad.write_bytes(raw)
