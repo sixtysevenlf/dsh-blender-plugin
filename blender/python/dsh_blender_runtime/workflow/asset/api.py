@@ -65,6 +65,9 @@ def dispatch(op: Any, args_json: Optional[Any] = None) -> Dict[str, Any]:
         return error
     if name == "save":
         return _asset_save_module().save_via_provider(data)
+    if name == "list":
+        scan_module = importlib.import_module(__package__ + ".scan")
+        return scan_module.list_assets(data)
     return _not_implemented(name)
 
 
@@ -86,7 +89,21 @@ def save(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
 
 
 def list(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
-    return _not_implemented("list")
+    if _args and _kwargs:
+        return _invalid_params("pass asset_list arguments as one object")
+    if _kwargs:
+        data: Any = dict(_kwargs)
+    elif len(_args) > 1:
+        return _invalid_params("pass asset_list arguments as one object")
+    elif _args:
+        data = _args[0]
+    else:
+        data = {}
+    parsed, error = _parse_args(data)
+    if error is not None:
+        return error
+    scan_module = importlib.import_module(__package__ + ".scan")
+    return scan_module.list_assets(parsed)
 
 
 def get(*_args: Any, **_kwargs: Any) -> Dict[str, Any]:
