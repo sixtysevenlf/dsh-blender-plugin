@@ -9,7 +9,7 @@
  * carry the source path and source-sha256 in their provenance header.
  *
  * Order (fixed): protocol -> availability -> dispatch -> catalog -> routes ->
- * op-policy -> tools -> errors -> python-registry -> boot -> vision -> counts. Later steps append their
+ * op-policy -> tools -> errors -> python-registry -> boot -> vision -> tripo -> counts. Later steps append their
  * generator here; no other entry may write a generated file.
  *
  * Usage:
@@ -32,6 +32,7 @@ import { render as renderPythonRegistry, ADDRESSES, addressDrift } from './gen/p
 import { render as renderBoot } from './gen/boot.mjs'
 import { render as renderCommands } from './gen/commands.mjs'
 import { render as renderVision } from './gen/vision.mjs'
+import { render as renderTripo } from './gen/tripo.mjs'
 import { render as renderCounts } from './gen-counts.mjs'
 import { renderDocs } from './gen-docs.mjs'
 
@@ -60,6 +61,7 @@ export const GENERATED = [
   'runtime/catalog/commands.generated.ts',
   'runtime/vision/protocol.generated.ts',
   'runtime/vision/worker/protocol_generated.py',
+  'runtime/tripo/capabilities.generated.ts',
   'contracts/derived/counts.json',
   'tests/fixtures/public-contract.json',
 ]
@@ -77,6 +79,7 @@ const STEPS = [
   { id: 'boot', render: renderBoot },
   { id: 'commands', render: renderCommands },
   { id: 'vision', render: renderVision },
+  { id: 'tripo', render: renderTripo },
   { id: 'counts', render: renderCounts },
 ]
 

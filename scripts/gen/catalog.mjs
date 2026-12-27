@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * scripts/gen/catalog.mjs — render runtime/catalog/data.generated.ts from
- * contracts/source/catalog.json (the 36 family / 239 op plan catalog).
+ * contracts/source/catalog.json (the 36 family / 240 op plan catalog).
  *
  * Pure render: source JSON -> file content. scripts/gen.mjs owns writing and
  * --check. The generated module keeps the public PlanFamily shape, family order

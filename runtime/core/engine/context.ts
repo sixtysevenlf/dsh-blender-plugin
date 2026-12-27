@@ -19,6 +19,7 @@ import type { JobRecord } from '../../services/jobs/model.js'
 import type { LedgerApi } from '../../execution/ledger/state.js'
 import type { JobStoreApi } from '../../services/jobs/store.js'
 import type { RenderFlagInfo } from '../render-state.js'
+import type { TripoRuntime } from '../../tripo/wire.js'
 
 const RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -42,6 +43,7 @@ export interface EngineDepsInput {
   planDispatch?: Record<string, (...args: never[]) => string | number | boolean | null>
   perfCall?: (op: string, payload?: object) => Promise<string | number | boolean | null>
   headless?: (opts?: object) => Promise<Record<string, string | number | boolean | null>>
+  tripo?: TripoRuntime
 }
 
 /** Everything a factory may need; optional slots are filled by the assembler in 6.2. */
@@ -90,6 +92,7 @@ export interface EngineContext {
   planDispatch?: Record<string, (...args: never[]) => string | number | boolean | null>
   perfCall?: (op: string, payload?: object) => Promise<string | number | boolean | null>
   headless?: (opts?: object) => Promise<Record<string, string | number | boolean | null>>
+  tripo?: TripoRuntime
 }
 
 export function createEngineContext(input: EngineDepsInput = {}): EngineContext {
@@ -166,5 +169,6 @@ export function createEngineContext(input: EngineDepsInput = {}): EngineContext 
     planDispatch: input.planDispatch,
     perfCall: input.perfCall,
     headless: input.headless,
+    ...(input.tripo ? { tripo: input.tripo } : {}),
   }
 }
