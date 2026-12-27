@@ -410,10 +410,11 @@ describe('vModelingOpTool SDK contract', () => {
     const schema = tool.output.schema
     const top = asRecord(schema)
     const branches = (top.oneOf as unknown[]).map(asRecord)
-    const old = TOOL_OUTPUT_SCHEMAS.blender_op as unknown as { oneOf: unknown[] }
-    expect(branches.slice(0, old.oneOf.length)).toEqual(old.oneOf)
-    expect(branches).toHaveLength(old.oneOf.length + 2)
-    const receiptBranches = branches.slice(old.oneOf.length)
+    const oldSchema = asRecord(toolView(vTool('blender_op', spec)).output.schema)
+    const oldBranches = oldSchema.oneOf as unknown[]
+    expect(branches.slice(0, oldBranches.length)).toEqual(oldBranches)
+    expect(branches).toHaveLength(oldBranches.length + 2)
+    const receiptBranches = branches.slice(oldBranches.length)
     const keys = [
       'version',
       'ok',
@@ -669,6 +670,28 @@ describe('vModelingOpTool SDK contract', () => {
       store: { signal?: AbortSignal; caller?: unknown; proof?: unknown }
       args: Record<string, unknown>
     }> = []
+    const sanitizedReceipt = {
+      version: 1,
+      ok: true,
+      op: 'modeling_task_read',
+      targets: [TASK_TARGET],
+      affected: [],
+      persistence: null,
+      observations: [],
+      artifacts: [],
+      failure: null,
+      domain: { raw_metric: Number.NaN },
+      summary: {
+        ok: true,
+        op: 'modeling_task_read',
+        persistence: null,
+        targets: 1,
+        affected: 0,
+        observations: 0,
+        artifacts: 0,
+        failure: null,
+      },
+    }
     const spec: ModelingOpToolSpec = {
       description: 'exec context',
       execute: (args, _exec) => {
@@ -677,7 +700,7 @@ describe('vModelingOpTool SDK contract', () => {
           store: { signal: store?.signal, caller: store?.caller, proof: store?.proof },
           args,
         })
-        return { text: 'ok', value: Number.NaN, dropped: undefined }
+        return seen.length === 2 ? sanitizedReceipt : { text: 'ok', dropped: undefined }
       },
       render: () => [{ type: 'text', text: 'rendered' }],
       isConcurrencySafe: () => false,
@@ -700,7 +723,7 @@ describe('vModelingOpTool SDK contract', () => {
       agent: { id: 'agent-main', session: { id: 'session-1' } },
       callId: 'call-1',
     }
-    const result = await tool.execute(validArgs, exec)
+    const textResult = asRecord(await tool.execute(validArgs, exec))
     expect(seen).toHaveLength(1)
     expect(seen[0].args).toEqual(validArgs)
     expect(seen[0].store.signal).toBe(controller.signal)
@@ -710,15 +733,20 @@ describe('vModelingOpTool SDK contract', () => {
       dshSessionId: 'session-1',
     })
     expect(seen[0].store.proof).toBeUndefined()
-    const record = asRecord(result)
-    expect(record.text).toContain('ok')
-    expect(record.text).toContain('回执已消毒')
-    expect(record.value).toBeNull()
-    expect(Object.hasOwn(record, 'dropped')).toBe(false)
+    expect(textResult.text).toContain('ok')
+    expect(textResult.text).toContain('回执已消毒')
+    expect(Object.keys(textResult)).toEqual(['text'])
+    expect(violations(tool.output.schema, textResult)).toEqual([])
+
+    const receiptResult = asRecord(await tool.execute(validArgs, exec))
+    expect(seen).toHaveLength(2)
+    expect(asRecord(receiptResult.domain).raw_metric).toBeNull()
+    expect(Object.hasOwn(receiptResult, 'text')).toBe(false)
+    expect(violations(tool.output.schema, receiptResult)).toEqual([])
     await expect(
       tool.execute({ op: 'modeling_task_read', modeling: { task_id: 7 } }, exec),
     ).rejects.toThrow()
-    expect(seen).toHaveLength(1)
+    expect(seen).toHaveLength(2)
 
     const handlers = new Map<string, (event: unknown) => void>()
     const parent = {
@@ -738,14 +766,12 @@ describe('vModelingOpTool SDK contract', () => {
       ['root', parent],
       ['child', child],
     ])
+    const provider = { name: 'spawn', continuable: true, inheritsParentContext: false }
     const services = {
       agents: { get: (id: string) => agents.get(id) },
       subagents: {
         rootOf: (agent: unknown) => (agent === child ? parent : agent),
-        getProvider: (name: string) =>
-          name === 'spawn'
-            ? { name: 'spawn', continuable: true, inheritsParentContext: false }
-            : undefined,
+        getProvider: (name: string) => (name === 'spawn' ? provider : undefined),
       },
       on: (name: string, receive: (event: unknown) => void) => {
         handlers.set(name, receive)
@@ -768,8 +794,8 @@ describe('vModelingOpTool SDK contract', () => {
       provider: 'spawn',
     })
     await tool.execute(validArgs, { agent: child, signal: controller.signal })
-    expect(seen).toHaveLength(2)
-    const childStore = seen[1].store
+    expect(seen).toHaveLength(3)
+    const childStore = seen[2].store
     expect(childStore.caller).toMatchObject({
       agentId: 'child',
       dshSessionId: 'child',
@@ -783,7 +809,7 @@ describe('vModelingOpTool SDK contract', () => {
       path: string,
       body: string,
     ) => string
-    expect(() => proof(29877, 'POST', '/lease', '{}')).toThrow()
+    expect(() => proof(0, 'POST', '/lease', '{}')).toThrow()
     handlers.get('subagent/end')?.({ id: 'child', runId: 'run-1' })
   })
 })
