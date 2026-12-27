@@ -107,7 +107,7 @@
   - Out: 不在 Red 写实现；不依赖真实 GUI（可 fake 当前场景/库状态）；不写真实库。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_selftest.py -q` 按预期失败。测试覆盖：自检只在隔离临时目录完成保存→查询→导入，不写真实库、不改当前场景对象/选择/文件；保存时直接传隔离临时 `SaveTarget` 给 `save_core`，不注册/不调用 preferences provider；结束后临时目录与自建文件被清理；成功返回结构化摘要（ok 与各步骤结果）；保存/导入任一步失败返回 `{ok:false,error,stage,hint}` 且不冒充成功、真实状态未变、临时产物清理；临时目录不可写/注入导入错误可构造。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.12 【Green】实现 asset_selftest 隔离闭环与清理
+- [x] 2.12 【Green】实现 asset_selftest 隔离闭环与清理
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/selftest.py`, `blender/python/dsh_blender_runtime/workflow/asset/api.py`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`, `config/py-versions.json`。
   - Out: 不做异步后台自检；不写真实库/用户场景；不改其他 op 行为。
   - Verify: 按 spec R “asset_selftest 的隔离验证”实现：构造隔离临时 `SaveTarget` 直接调用与正式路径相同的 `save_core`/list/get/import 核心（不注册/不调用真实 provider、不读 preferences），完成保存→查询→导入闭环、清理自建临时文件、不污染真实库/场景/当前文件、成功/失败结构化摘要；task 2.11 pytest 全部通过；真实 4.2.23 native `asset_selftest` 不污染断言在 6.1 通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
