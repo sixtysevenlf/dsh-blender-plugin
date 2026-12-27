@@ -39,7 +39,10 @@ function opsLine(family: string): string[] {
 
 describe('plan op catalog contract', () => {
   it('keeps the declared family and op counts with one documented duplicate', () => {
+    expect(counts.families).toBe(37)
+    expect(counts.ops).toBe(246)
     expect(PLAN_CATALOG).toHaveLength(counts.families)
+    expect(PLAN_CATALOG.some((family: any) => family.f === 'asset')).toBe(true)
     const names = planOpNames()
     expect(names).toHaveLength(counts.ops)
     expect(new Set(names).size).toBe(counts.ops - 1)

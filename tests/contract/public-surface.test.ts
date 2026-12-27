@@ -80,7 +80,8 @@ describe('public surface', () => {
     )
     expect(lock.ops_count, lockPath + '.ops_count vs ' + contractPath + '.ops').toBe(contract.ops)
     expect(lock.families, lockPath + '.families').toHaveLength(contract.families)
-    expect(lock.ops_count, lockPath + '.ops_count').toBe(240)
+    expect(lock.ops_count, lockPath + '.ops_count').toBe(246)
+    expect(lock.families_count, lockPath + '.families_count').toBe(37)
 
     const familyNames = lock.families.map((family) => family.f)
     expect(new Set(familyNames).size, lockPath + '.families[].f must be unique').toBe(
