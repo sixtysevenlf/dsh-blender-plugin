@@ -104,7 +104,9 @@ describe('createOperatorAdapter registration', () => {
     (profile) => {
       const offRegistry = createOperatorRegistry()
       const discover = vi.spyOn(offRegistry, 'discover')
-      const invoke = vi.fn(async () => readDomain)
+      const invoke = vi.fn(async () => {
+        throw new Error('not invoked')
+      })
       expect(
         createOperatorAdapter(operatorSelectors(profile, {}), offRegistry, invoke),
       ).toBeUndefined()

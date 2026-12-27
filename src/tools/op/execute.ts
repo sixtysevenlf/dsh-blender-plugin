@@ -5,7 +5,7 @@
  * Gateway 只读路径，不需要会话，也不会启动 Blender。session-read op 必须
  * 解析会话（dry-run 也一样），但不需要写授权。
  */
-import { asRecord, text } from '../../contracts/dynamic.js'
+import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { jsonPayload } from '../../gateway-client/payload.js'
@@ -101,11 +101,56 @@ async function gate(
   }
 }
 
+/**
+ * blender_op 与建模算子适配器之间的结构化桥：tools 只依赖本接口，不 import src/modeling。
+ */
+export interface ModelingOpBinding {
+  readonly ops: string[]
+  invoke(args: Record<string, unknown>, exec?: unknown): Promise<unknown>
+  render(value: unknown): unknown
+}
+
+export interface ModelingDispatch {
+  modeling: ModelingOpBinding
+  legal: readonly string[]
+  exec?: unknown
+}
+
+function mixedModelingFailure(op: string): unknown {
+  return toolError('invalid_params', {
+    message:
+      'blender_op 拒绝：modeling 只属于已启用的建模动作' +
+      (op ? '，op="' + op + '" 不支持 modeling 参数' : '，且必须提供顶层 op'),
+    next_action: '旧动作移除 modeling 按原参数调用；建模动作使用已启用的 op 与闭合 modeling 对象',
+  })
+}
+
+/** 路由新建模动作与混入 modeling 的旧动作；两者都不进入旧 executeOp 与 ensureGateway。 */
+async function routeModelingOp(
+  args: Record<string, unknown>,
+  dispatch: ModelingDispatch,
+): Promise<{ handled: boolean; value?: unknown }> {
+  const record = isRecord(args) ? args : {}
+  const op = typeof record.op === 'string' ? record.op : ''
+  if (op && dispatch.legal.includes(op)) {
+    return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
+  }
+  if (Object.hasOwn(record, 'modeling')) {
+    return { handled: true, value: mixedModelingFailure(op) }
+  }
+  return { handled: false }
+}
+
 export async function executeOp(
   ctx: HostContext,
   binding: GatewayBinding,
   args: Record<string, unknown>,
+  modeling?: ModelingDispatch,
 ): Promise<unknown> {
+  if (modeling) {
+    const routed = await routeModelingOp(args, modeling)
+    if (routed.handled) return routed.value
+  }
   const action = text(args.action).trim() || 'plan'
   if (action === 'help') return { text: opHelp() }
   if (action === 'plan' || action === 'loop' || action === 'opt' || action === 'preset') {
