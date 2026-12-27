@@ -30,6 +30,29 @@ function routesRoot(mutate: (config: any) => void): string {
   return root
 }
 
+function generatedRoot(): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-generate-'))
+  for (const rel of [
+    'contracts',
+    'blender/python',
+    'blender/addon/dsh_blender_bridge/protocol/commands.py',
+    'docs/zh/README.md',
+    'docs/architecture.md',
+    'tests/fixtures/addon',
+    '.prettierrc.json',
+    'package.json',
+    'README.md',
+    'AGENTS.md',
+    'llms.txt',
+  ]) {
+    const source = pkgPath(...rel.split('/'))
+    const target = path.join(root, rel)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.cpSync(source, target, { recursive: true })
+  }
+  return root
+}
+
 describe('generated contract projections', () => {
   it('keeps every artifact fresh and its source sha256 in the header', async () => {
     const result = await generate(DEFAULT_ROOT, { check: true })
@@ -52,11 +75,13 @@ describe('generated contract projections', () => {
   })
 
   it('fails the generator check when a command declaration changes without regeneration', async () => {
-    const source = pkgPath('blender', 'addon', 'dsh_blender_bridge', 'protocol', 'commands.py')
-    const original = fs.readFileSync(source)
+    const root = generatedRoot()
     try {
+      const baseline = await generate(root)
+      expect(baseline.ok).toBe(true)
+      const source = path.join(root, 'blender/addon/dsh_blender_bridge/protocol/commands.py')
       fs.appendFileSync(source, '\n# stale declaration probe\n')
-      const result = await generate(DEFAULT_ROOT, { check: true })
+      const result = await generate(root, { check: true })
       expect(result.ok).toBe(false)
       expect(result.stale.map((entry: { file: string }) => entry.file)).toEqual(
         expect.arrayContaining([
@@ -65,7 +90,7 @@ describe('generated contract projections', () => {
         ]),
       )
     } finally {
-      fs.writeFileSync(source, original)
+      fs.rmSync(root, { recursive: true, force: true })
     }
   })
 
