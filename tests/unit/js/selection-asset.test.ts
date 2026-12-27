@@ -31,13 +31,14 @@ interface AssetSelectionView {
   [key: string]: unknown
 }
 
-const ref = (overrides: Partial<AssetRefView> = {}): AssetRefView => ({
-  source: 'dsh',
-  library: '/assets/dsh-library.blend',
-  id_type: 'OBJECT',
-  name: 'Chair',
-  ...overrides,
-})
+const ref = (overrides: Record<string, unknown> = {}): AssetRefView =>
+  ({
+    source: 'dsh',
+    library: '/assets/dsh-library.blend',
+    id_type: 'OBJECT',
+    name: 'Chair',
+    ...overrides,
+  }) as unknown as AssetRefView
 
 const payload = (assets: unknown, extra: Record<string, unknown> = {}) => ({
   source: 'blender-addon',
