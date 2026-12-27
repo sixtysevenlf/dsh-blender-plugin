@@ -64,7 +64,7 @@ interface EvidenceInput {
 interface ProjectedTask {
   id: string
   parent_id: string | null
-  root_id: string
+  root_id: string | null
   order: number
   title: string
   required: boolean
@@ -1493,5 +1493,161 @@ describe('任务账本控制动作', () => {
     })
     expectFailure(complete, 'modeling_task_complete', 'modeling_evidence_missing')
     expect(h.store.read()).toEqual(beforeComplete)
+  })
+
+  it('sub 读与写只返回当前分配卡，不泄露父子根与其他节点 ID，main 完整视图与阻断不变', async () => {
+    const h = createHarness({
+      profile: 'web',
+      canAssign: (id) => id === 'sub-1' || id === 'sub-2',
+    })
+    const root = await createTask(h, { goal: '根' })
+    const a = await createTask(h, { goal: 'A' }, { parent_id: root.taskId })
+    const b = await createTask(h, { goal: 'B' }, { parent_id: a.taskId })
+    const assignA = await invoke(h, 'modeling_task_assign', {
+      task_id: a.taskId,
+      acceptance_version: 1,
+      assignee: SUB.id,
+    })
+    expectOk(assignA, 'modeling_task_assign')
+    const assignB = await invoke(h, 'modeling_task_assign', {
+      task_id: b.taskId,
+      acceptance_version: 1,
+      assignee: 'sub-2',
+    })
+    expectOk(assignB, 'modeling_task_assign')
+    const sub2: OperatorCaller = { id: 'sub-2', role: 'sub' }
+    const foreignForA = [root.taskId, b.taskId]
+    const foreignForB = [root.taskId, a.taskId]
+
+    const subReadA = await invoke(h, 'modeling_task_read', { task_id: a.taskId }, SUB)
+    expectOk(subReadA, 'modeling_task_read')
+    const taskA = taskOf(subReadA)
+    expect(taskA.id).toBe(a.taskId)
+    expect(taskA.parent_id).toBeNull()
+    expect(taskA.root_id).toBeNull()
+    expect(taskA.state.unmet_children).toEqual([])
+    expect(taskA.state.stale_reasons).toContain('children-not-fresh')
+    const subReadAText = JSON.stringify(subReadA)
+    for (const id of foreignForA) expect(subReadAText).not.toContain(id)
+    expect(subReadAText).not.toContain('"tasks"')
+    expect(subReadAText).not.toContain('"events"')
+    expect(subReadAText).not.toContain('"history"')
+
+    const subWriteA = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: a.taskId, acceptance_version: 1, state: 'in_progress', note: 'A 推进' },
+      SUB,
+    )
+    expectOk(subWriteA, 'modeling_task_progress')
+    const writtenA = taskOf(subWriteA)
+    expect(writtenA.id).toBe(a.taskId)
+    expect(writtenA.parent_id).toBeNull()
+    expect(writtenA.root_id).toBeNull()
+    expect(writtenA.state.unmet_children).toEqual([])
+    expect(writtenA.state.stale_reasons).toContain('children-not-fresh')
+    expect(writtenA.progress).toMatchObject({
+      note: 'A 推进',
+      actor: { id: SUB.id, role: 'sub' },
+    })
+    const subWriteAText = JSON.stringify(subWriteA)
+    for (const id of foreignForA) expect(subWriteAText).not.toContain(id)
+
+    const subReadB = await invoke(h, 'modeling_task_read', { task_id: b.taskId }, sub2)
+    expectOk(subReadB, 'modeling_task_read')
+    const taskB = taskOf(subReadB)
+    expect(taskB.id).toBe(b.taskId)
+    expect(taskB.parent_id).toBeNull()
+    expect(taskB.root_id).toBeNull()
+    expect(taskB.state.unmet_children).toEqual([])
+    const subReadBText = JSON.stringify(subReadB)
+    for (const id of foreignForB) expect(subReadBText).not.toContain(id)
+
+    const subWriteB = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: b.taskId, acceptance_version: 1, state: 'in_progress', note: 'B 推进' },
+      sub2,
+    )
+    expectOk(subWriteB, 'modeling_task_progress')
+    const writtenB = taskOf(subWriteB)
+    expect(writtenB.id).toBe(b.taskId)
+    expect(writtenB.parent_id).toBeNull()
+    expect(writtenB.root_id).toBeNull()
+    expect(writtenB.state.unmet_children).toEqual([])
+    expect(writtenB.progress).toMatchObject({
+      note: 'B 推进',
+      actor: { id: 'sub-2', role: 'sub' },
+    })
+    const subWriteBText = JSON.stringify(subWriteB)
+    for (const id of foreignForB) expect(subWriteBText).not.toContain(id)
+
+    const mainReadRoot = await invoke(h, 'modeling_task_read', { task_id: root.taskId })
+    expectOk(mainReadRoot, 'modeling_task_read')
+    expect(taskOf(mainReadRoot)).toMatchObject({
+      id: root.taskId,
+      parent_id: null,
+      root_id: root.taskId,
+    })
+    expect(taskOf(mainReadRoot).state.unmet_children).toEqual([a.taskId])
+    const mainReadA = await invoke(h, 'modeling_task_read', { task_id: a.taskId })
+    expectOk(mainReadA, 'modeling_task_read')
+    expect(taskOf(mainReadA)).toMatchObject({
+      id: a.taskId,
+      parent_id: root.taskId,
+      root_id: root.taskId,
+    })
+    expect(taskOf(mainReadA).state.unmet_children).toEqual([b.taskId])
+    expect(taskOf(mainReadA).state.stale_reasons).toContain('children-not-fresh')
+    const mainReadB = await invoke(h, 'modeling_task_read', { task_id: b.taskId })
+    expectOk(mainReadB, 'modeling_task_read')
+    expect(taskOf(mainReadB)).toMatchObject({
+      id: b.taskId,
+      parent_id: a.taskId,
+      root_id: root.taskId,
+    })
+    expect(taskOf(mainReadB).state.unmet_children).toEqual([])
+    const mainWriteA = await invoke(h, 'modeling_task_progress', {
+      task_id: a.taskId,
+      acceptance_version: 1,
+      state: 'in_progress',
+      note: '主控推进',
+    })
+    expectOk(mainWriteA, 'modeling_task_progress')
+    expect(taskOf(mainWriteA)).toMatchObject({
+      id: a.taskId,
+      parent_id: root.taskId,
+      root_id: root.taskId,
+    })
+    expect(taskOf(mainWriteA).state.unmet_children).toEqual([b.taskId])
+
+    const beforeDenied = h.store.read()
+    const sub1ReadB = await invoke(h, 'modeling_task_read', { task_id: b.taskId }, SUB)
+    expectFailure(sub1ReadB, 'modeling_task_read', 'scope_forbidden')
+    const sub1WriteB = await invoke(
+      h,
+      'modeling_task_progress',
+      { task_id: b.taskId, acceptance_version: 1, state: 'in_progress', note: '越权' },
+      SUB,
+    )
+    expectFailure(sub1WriteB, 'modeling_task_progress', 'scope_forbidden')
+    const afterDenied = h.store.read()
+    expect(afterDenied).toHaveLength(beforeDenied.length + 1)
+    expect(afterDenied[afterDenied.length - 1]).toMatchObject({
+      type: 'attempt/rejected',
+      taskId: b.taskId,
+      attempted: 'reportProgress',
+    })
+    const sub2ReadA = await invoke(h, 'modeling_task_read', { task_id: a.taskId }, sub2)
+    expectFailure(sub2ReadA, 'modeling_task_read', 'scope_forbidden')
+    expect(h.store.read()).toEqual(afterDenied)
+
+    const completeA = await invoke(h, 'modeling_task_complete', {
+      task_id: a.taskId,
+      acceptance_version: 1,
+      evidence_ids: ['ev-none'],
+    })
+    expectFailure(completeA, 'modeling_task_complete', 'modeling_task_blocked')
+    expect(h.store.read()).toEqual(afterDenied)
   })
 })
