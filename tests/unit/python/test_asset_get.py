@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import struct
+import subprocess
 import sys
 import tempfile
 import zlib
@@ -514,3 +516,119 @@ def test_get_higher_source_success_and_numeric_boundary_failure(monkeypatch, tmp
     assert not invalid.get("sourceVersion")
     assert "images" not in invalid
     assert _snapshot(os_temp) == before_images
+
+def _link_dir(link: Path, target: Path):
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return
+    except OSError:
+        pass
+    if os.name == "nt":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True
+        )
+        assert result.returncode == 0
+        return
+    raise AssertionError("could not create directory link")
+
+
+def test_get_path_boundary_fail_closed_and_realpath_escape(monkeypatch, tmp_path):
+    os_temp = tmp_path / "os-temp"
+    os_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(os_temp))
+    fake, errors = _setup(monkeypatch, tmp_path)
+    outside = _write_blend(tmp_path / "outside.blend")
+    fake.data.libraries.registry[str(outside)] = _future_specs("Outside")
+    base = {"id_type": "OBJECT", "name": "Outside"}
+
+    # 1) empty user registry must not grant arbitrary absolute paths
+    res_user = scan.get_asset({"ref": {"source": "user", "library": str(outside), **base}})
+    assert res_user["ok"] is False, res_user
+    assert res_user["error"] == "asset_path_invalid", res_user
+    assert res_user["stage"] == "get"
+    assert fake.data.libraries.loads == []
+    assert _snapshot(os_temp) == []
+
+    # 2) empty dsh root must not grant arbitrary absolute paths
+    monkeypatch.setattr(facts, "current", lambda: SimpleNamespace(assets_root=""))
+    res_dsh = scan.get_asset({"ref": {"source": "dsh", "library": str(outside), **base}})
+    assert res_dsh["ok"] is False, res_dsh
+    assert res_dsh["error"] == "asset_path_invalid", res_dsh
+    assert res_dsh["stage"] == "get"
+    assert fake.data.libraries.loads == []
+    assert _snapshot(os_temp) == []
+    monkeypatch.setattr(
+        facts, "current", lambda: SimpleNamespace(assets_root=str(tmp_path / "assets"))
+    )
+
+    # 3) explicit essentials path with unavailable bundled root
+    fake.essentials_root = ""
+    res_ess = scan.get_asset({"ref": {"source": "essentials", "library": str(outside), **base}})
+    assert res_ess["ok"] is False, res_ess
+    assert res_ess["error"] == "asset_path_invalid", res_ess
+    assert res_ess["stage"] == "get"
+    assert fake.data.libraries.loads == []
+    assert _snapshot(os_temp) == []
+
+    # 4) non-empty registered library with target outside
+    lib = tmp_path / "userlib"
+    lib.mkdir()
+    fake.context.preferences.filepaths.asset_libraries = [
+        SimpleNamespace(name="User", path=str(lib))
+    ]
+    res_outside = scan.get_asset(
+        {"ref": {"source": "user", "library": str(outside), **base}}
+    )
+    assert res_outside["ok"] is False, res_outside
+    assert res_outside["error"] == "asset_path_invalid", res_outside
+    assert res_outside["stage"] == "get"
+    assert fake.data.libraries.loads == []
+
+    # 5) dot-dot escape from the registered root
+    dotdot = os.path.join(str(lib), "..", outside.name)
+    res_dotdot = scan.get_asset(
+        {"ref": {"source": "user", "library": dotdot, **base}}
+    )
+    assert res_dotdot["ok"] is False, res_dotdot
+    assert res_dotdot["error"] == "asset_path_invalid", res_dotdot
+    assert res_dotdot["stage"] == "get"
+    assert fake.data.libraries.loads == []
+
+    # 6) junction/symlink escape inside the registered root
+    outside_dir = tmp_path / "outside-dir"
+    outside_dir.mkdir()
+    escape_file = _write_blend(outside_dir / "escape.blend")
+    fake.data.libraries.registry[str(escape_file)] = _future_specs("Outside")
+    escape_link = lib / "escape"
+    _link_dir(escape_link, outside_dir)
+    res_link = scan.get_asset(
+        {
+            "ref": {
+                "source": "user",
+                "library": str(escape_link / escape_file.name),
+                **base,
+            }
+        }
+    )
+    assert res_link["ok"] is False, res_link
+    assert res_link["error"] == "asset_path_invalid", res_link
+    assert res_link["stage"] == "get"
+    assert fake.data.libraries.loads == []
+
+    # valid registered in-library asset still succeeds
+    inside = _write_blend(lib / "inside.blend")
+    fake.data.libraries.registry[str(inside)] = _future_specs("Inside")
+    res_inside = scan.get_asset(
+        {
+            "ref": {
+                "source": "user",
+                "library": str(inside),
+                "id_type": "OBJECT",
+                "name": "Inside",
+            }
+        }
+    )
+    assert res_inside["ok"] is True, res_inside
+    assert res_inside["ref"]["source"] == "user"
+    assert [call["path"] for call in fake.data.libraries.loads] == [str(inside)]
+
