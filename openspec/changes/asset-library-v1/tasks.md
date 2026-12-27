@@ -242,7 +242,7 @@
   - Out: 不跳过/重试/降级/缩小测试矩阵来掩盖失败，不手改生成物绕过 `--check`，不把旧 d2c8 gate438ad4bd、旧 addon zip9231669b 或历史4.5/5.2结果当最终独立证据；不编辑构建产物 `lib/`/venv，不提交 artifacts，不以本任务修业务 bug（应复开对应任务）。
   - Verify: 所有实现 Red→Green 完成且源码/测试稳定后，在同一最终 HEAD、同一次 fresh 完整执行记录时间/commit/结果：Python/TS 生成物校验、类型检查、`npm run build`、`npm run check:extension`（本次重建提交的 zip 内容与源码一致，记录新 SHA-256）、`npm run gate` 退出0、真实 smoke、`npm pack --dry-run` 及所需单元/集成/contract/Python 套件。质量门每项真实通过；测试计数不得低于上一真实最终门（unit≥1706、integration≥507、contract≥452、python≥1178，新增回归应使数量合理增加，skip/desel只允许原有环境性项且有解释）。最终稳定后最多仅 tasks.md 勾选/说明变化，无未记录的 tracked 源码/夹具/zip改动；若门失败，复开对应任务并重新取得新门。
 
-- [ ] 6.6 [重开·最终一致性、真实回执与交接归档前门] 【交付前门】核对全部任务/spec/真实证据一致并更新交接；仍未归档、未并入 dev
+- [x] 6.6 [重开·最终一致性、真实回执与交接归档前门] 【交付前门】核对全部任务/spec/真实证据一致并更新交接；仍未归档、未并入 dev
   - Scope: 仅本 change 的 OpenSpec 文档最终状态及被忽略的验收/交接记录（`local-workspace/asset-acceptance/` 下实际 handoff/汇总）；不改产品、不归档 change、不合并 dev、不改既有证据原文。依赖本轮所有受影响任务、尤其6.2与6.4真实回执、6.5最终门已完成。
   - Out: 不把未实测写成通过、不因任务数字要求虚勾、不以单测替代真实GUI/host闭环；不删除旧失败回执，不提前 archive/merge，不沿用旧 zip SHA/旧 HEAD 的验收结论覆盖本轮。
   - Verify: 逐项对照修订后的 design D13 与两个 delta specs：F1 结构化 GUI 回执、F2 真实 provider 保存、F3 原生 Zstd list/get及同版本import、F4 host-local看真实root均有真实回执、对应对号和最终 HEAD/重建 zip SHA。运行 OpenSpec 严格校验与状态检查（strict 退出0，任务总数48，勾选数与实际完成一致；未完成不得报全绿），无重复重开标题/旧 Scope 残留；最终 handoff 写明四缺陷根因、Red→Green 与真实 Blender版本/调用结果、最终 gate commit/结果/新 addon zip SHA、未覆盖的混合 authority 边界，以及下一步仅等待审阅/合并决定，不归档不并入 dev。
