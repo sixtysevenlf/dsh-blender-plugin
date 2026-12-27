@@ -16,6 +16,12 @@ import { issueDelegation } from '../host/backend/delegation-channel.js'
 import { losslessSanitize } from './lossless.js'
 import { cardPresenters } from '../ui/cards.js'
 import {
+  buildModelingOpOutputSchema,
+  buildModelingOpParameters,
+  legalModelingOps,
+  type ModelingOpToolSpec,
+} from './modeling-op.js'
+import {
   TOOL_OUTPUT_SCHEMAS,
   TOOL_PARAM_SCHEMAS,
   type ToolName,
@@ -35,7 +41,15 @@ export interface ToolSpec<N extends ToolName> {
   timeoutMs?: number
 }
 
+export type { ModelingOpToolSpec }
+
 type AnyExecute = (args: never, exec?: unknown) => Promise<unknown> | unknown
+type AnyRender = (args: never, value: never) => unknown
+
+interface WrappedToolMeta {
+  isConcurrencySafe?: () => boolean
+  timeoutMs?: number
+}
 
 /**
  * Shared return-channel wrapper: the host exec context, the lossless sanitize
@@ -84,18 +98,57 @@ function wrapExecute(execute: AnyExecute): (args: unknown, exec: unknown) => Pro
  * the existing concurrency/timeout metadata. The version prefix, card presenters,
  * exec context and lossless sanitize gate are preserved from v2.x.
  */
-export const vTool = <N extends ToolName>(name: N, spec: ToolSpec<N>): ToolDefinition => {
+function defineWrappedTool(
+  name: ToolName,
+  description: string,
+  parameters: unknown,
+  outputSchema: unknown,
+  render: AnyRender,
+  execute: AnyExecute,
+  meta: WrappedToolMeta,
+): ToolDefinition {
   const options: Record<string, unknown> = {
     name,
-    description: '[v' + PLUGIN_VERSION + '] ' + spec.description,
-    parameters: TOOL_PARAM_SCHEMAS[name],
-    output: { schema: TOOL_OUTPUT_SCHEMAS[name], render: spec.render },
+    description: '[v' + PLUGIN_VERSION + '] ' + description,
+    parameters,
+    output: { schema: outputSchema, render },
     ...cardPresenters({ name }),
-    ...(spec.isConcurrencySafe ? { isConcurrencySafe: spec.isConcurrencySafe } : {}),
-    ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
-    execute: wrapExecute(spec.execute),
+    ...(meta.isConcurrencySafe ? { isConcurrencySafe: meta.isConcurrencySafe } : {}),
+    ...(meta.timeoutMs !== undefined ? { timeoutMs: meta.timeoutMs } : {}),
+    execute: wrapExecute(execute),
   }
   return defineTool(options as never)
+}
+
+export const vTool = <N extends ToolName>(name: N, spec: ToolSpec<N>): ToolDefinition =>
+  defineWrappedTool(
+    name,
+    spec.description,
+    TOOL_PARAM_SCHEMAS[name],
+    TOOL_OUTPUT_SCHEMAS[name],
+    spec.render,
+    spec.execute,
+    spec,
+  )
+
+/**
+ * Dedicated modeling surface on blender_op: enabled and registered H host-local
+ * actions are appended to the legacy op enum, each gets a closed modeling
+ * parameter branch, and the output union gains closed OperatorReceipt v1 roots.
+ * With no legal registration the original vTool definition is returned unchanged.
+ */
+export function vModelingOpTool(ops: readonly string[], spec: ModelingOpToolSpec): ToolDefinition {
+  const legal = legalModelingOps(ops)
+  if (legal.length === 0) return vTool('blender_op', spec)
+  return defineWrappedTool(
+    'blender_op',
+    spec.description,
+    buildModelingOpParameters(legal),
+    buildModelingOpOutputSchema(legal),
+    spec.render,
+    spec.execute,
+    spec,
+  )
 }
 
 export interface DiagnosticToolSpec {
