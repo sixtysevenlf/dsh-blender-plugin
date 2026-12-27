@@ -1,8 +1,4 @@
-/**
- * 任务账本 host-local 控制动作：参数映射到真实账本服务与受控事务。
- * 先核对调用者绑定与节点归属，再核对验收版本；写入与前置检查在同一同步事务内。
- * 事务内只保留已写入审计的拒绝；其他错误回滚后映射。证据与完成必须使用受信 provider。
- */
+/** 任务账本 host-local 控制动作：先核对绑定/归属再核对版本，同事务写入，错误回滚后映射。 */
 import { randomUUID } from 'node:crypto'
 import type {
   OperatorArtifact,
@@ -10,6 +6,7 @@ import type {
   OperatorContext,
   OperatorDomainResult,
   OperatorHandler,
+  OperatorRole,
 } from '../operators/types.js'
 import { createEvidenceLedger } from './evidence.js'
 import { LedgerServiceError, type LedgerCaller, type TaskLedgerService } from './service.js'
@@ -43,9 +40,10 @@ export type WithTaskSession = (
 
 /** 面向 Operator 的投影与失败封装由 descriptors.ts 注入，避免循环依赖。 */
 export interface TaskActionPresenter {
-  read(task: DerivedTask): OperatorDomainResult
+  read(task: DerivedTask, role: OperatorRole): OperatorDomainResult
   write(
     task: DerivedTask,
+    role: OperatorRole,
     targetVersion: number,
     affectedVersion: number,
     artifacts?: OperatorArtifact[],
@@ -523,10 +521,12 @@ function isAuditedRejection(store: LedgerStore, before: number, error: unknown):
 function presentOutcome(
   outcome: TaskActionOutcome,
   presenter: TaskActionPresenter,
+  role: OperatorRole,
 ): OperatorDomainResult {
-  if (outcome.kind === 'read') return presenter.read(outcome.task)
+  if (outcome.kind === 'read') return presenter.read(outcome.task, role)
   return presenter.write(
     outcome.task,
+    role,
     outcome.targetVersion,
     outcome.affectedVersion,
     outcome.artifacts,
@@ -548,7 +548,7 @@ function runInSession(
     return session.store.transaction(() => {
       const before = session.store.read().length
       try {
-        return presentOutcome(implementation(args, session), presenter)
+        return presentOutcome(implementation(args, session), presenter, caller.role)
       } catch (error) {
         if (isAuditedRejection(session.store, before, error)) {
           const code = errorCodeFor(op, error, presenter)
