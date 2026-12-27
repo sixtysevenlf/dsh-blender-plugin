@@ -119,13 +119,20 @@ describe('asset selection sanitising', () => {
     expect(selection.assets).toEqual(refs)
   })
 
-  it('accepts every one of the 39 host asset ID types', () => {
-    expect(ASSET_ID_TYPES).toHaveLength(39)
+  it('accepts every one of the 36 assetable host asset ID types and rejects non-assetable ones', () => {
+    expect(ASSET_ID_TYPES).toHaveLength(36)
     const store = createSelectionStore()
     for (const idType of ASSET_ID_TYPES) {
       const one = ref({ name: `Type_${idType}`, id_type: idType })
       expect(store.put(payload([one])), idType).toMatchObject({ ok: true })
       expect(selectionOf(store.snapshot()).assets).toEqual([one])
+    }
+    for (const idType of ['KEY', 'LIBRARY', 'WINDOWMANAGER']) {
+      const rejected = ref({ name: `Rejected_${idType}`, id_type: idType })
+      expect(store.put(payload([rejected])), idType).toMatchObject({
+        ok: false,
+        error: 'invalid_asset_selection',
+      })
     }
   })
 

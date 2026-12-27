@@ -82,7 +82,7 @@ describe('asset family contract', () => {
       commands: 25,
       wireCommands: 26,
       protocol: 13,
-      addonVersion: '2.1.1',
+      addonVersion: '2.2.0',
     })
     const fixture = readJson('tests/fixtures/public-contract.json')
     expect(fixture).toMatchObject({
@@ -94,7 +94,7 @@ describe('asset family contract', () => {
       commands: 25,
       wireCommands: 26,
       protocol: 13,
-      addon: '2.1.1',
+      addon: '2.2.0',
     })
     const lock = readJson('tests/fixtures/capability.lock.json')
     expect(lock.families_count).toBe(37)

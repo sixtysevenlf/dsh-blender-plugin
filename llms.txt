@@ -28,9 +28,9 @@
 
 ## 资产库与 Asset Browser（3.x）
 
-- 六个 `asset_*` op：`asset_save` / `asset_list` / `asset_get` / `asset_import` / `asset_selftest` / `asset_help`；统一 `AssetRef` `{source, library, id_type, name}`，四类本地来源 `dsh`（托管库 `DSH Assets`，根 `<profile home>/assets`）/ `user`（用户外部可写库）/ `essentials`（内置本地、可导入）/ `current_file`（当前文件），39 种 ID 类型；**没有 host `assetLibraryDir` 配置键**。host 握手经 `settings.assets.root` 下发托管根，headless 用 `DSH_ASSET_ROOT`。
+- 六个 `asset_*` op：`asset_save` / `asset_list` / `asset_get` / `asset_import` / `asset_selftest` / `asset_help`；统一 `AssetRef` `{source, library, id_type, name}`，四类本地来源 `dsh`（托管库 `DSH Assets`，根 `<profile home>/assets`）/ `user`（用户外部可写库）/ `essentials`（内置本地、可导入）/ `current_file`（当前文件），36 种可资产化 ID 类型（Blender 4.2.23 实测；KEY/LIBRARY/WINDOWMANAGER 不可资产化）；**没有 host `assetLibraryDir` 配置键**。host 握手经 `settings.assets.root` 下发托管根，headless 用 `DSH_ASSET_ROOT`。
 - 保存只新建不覆盖、原子落位、拒绝保存到当前文件、跨平台清理 Windows 文件名（保留名/非法字符）、冲突规划 `-2..-100` 后缀；缩略图 best-effort，临时清理失败仍成功并返回 `warnings` 对象 `{code:"temp_cleanup_failed", message}`。`asset_get` 默认最多附 1 张临时 PNG（其他 op 保持 max=2）并无论成功/失败/关闭附图都 best-effort 清理；列表不返回像素。
-- Asset Browser 工具侧栏「DSH Assets」面板只读读取 `context.selected_assets`，发送 1–20 个本地资产（0/21+ 禁用并提示最多 20，不截断）；`dshbb.send_asset_to_dsh` 复用既有 `/host/selection` POST 写入草稿，`selection.kind=asset`，只含 refs+可选 tags（不含 sourceVersion/thumbnail/像素）；在线/未下载/无本地副本整批返回 `asset_not_local` 且不 POST，Essentials 不受影响。host `selectionstore` 严格校验 1–20、四类来源、39 id_type、name/library/tags 限制，非法返回 `invalid_asset_selection`（HTTP 400，seq 不前进）。
+- Asset Browser 工具侧栏「DSH Assets」面板只读读取 `context.selected_assets`，发送 1–20 个本地资产（0/21+ 禁用并提示最多 20，不截断）；`dshbb.send_asset_to_dsh` 复用既有 `/host/selection` POST 写入草稿，`selection.kind=asset`，只含 refs+可选 tags（不含 sourceVersion/thumbnail/像素）；在线/未下载/无本地副本整批返回 `asset_not_local` 且不 POST，Essentials 不受影响。host `selectionstore` 严格校验 1–20、四类来源、36 id_type、name/library/tags 限制，非法返回 `invalid_asset_selection`（HTTP 400，seq 不前进）。
 - 会话门：`asset_list`/`asset_get`/`asset_help` 为 session-free，但 `source=current_file`/`ref.source=current_file` 命中 args-aware session-read，即使 `dry_run=true` 也要求 GUI 会话；`asset_save`/`asset_import`/`asset_selftest` 需写门/授权。`asset_selftest` 在隔离临时目录完成保存→查询→导入并清理，不写真实库/不改场景。详见 `docs/配置参考.md` §14、`docs/操作教程.md` §13。
 
 ## 安装（先读，别猜）

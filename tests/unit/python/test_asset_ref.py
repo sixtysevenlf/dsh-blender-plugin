@@ -28,9 +28,7 @@ EXPECTED_ID_TYPES = {
     "GREASEPENCIL": "grease_pencils",
     "GREASEPENCIL_V3": "grease_pencils",
     "IMAGE": "images",
-    "KEY": "shape_keys",
     "LATTICE": "lattices",
-    "LIBRARY": "libraries",
     "LIGHT": "lights",
     "LIGHT_PROBE": "lightprobes",
     "LINESTYLE": "linestyles",
@@ -52,14 +50,13 @@ EXPECTED_ID_TYPES = {
     "TEXT": "texts",
     "TEXTURE": "textures",
     "VOLUME": "volumes",
-    "WINDOWMANAGER": "window_managers",
     "WORKSPACE": "workspaces",
     "WORLD": "worlds",
 }
 
 
-def test_id_type_collections_exact_39_blender_types():
-    assert len(ref.ID_TYPE_COLLECTIONS) == 39
+def test_id_type_collections_exact_36_assetable_blender_types():
+    assert len(ref.ID_TYPE_COLLECTIONS) == 36
     assert ref.ID_TYPE_COLLECTIONS == EXPECTED_ID_TYPES
     assert set(ref.ID_TYPE_COLLECTIONS) == set(EXPECTED_ID_TYPES)
     for id_type, collection in ref.ID_TYPE_COLLECTIONS.items():
@@ -71,6 +68,15 @@ def test_collection_for_unknown_type_raises_unsupported_asset_type():
     with pytest.raises(ref.AssetRefError) as exc:
         ref.collection_for("NOT_A_BLENDER_TYPE")
     assert exc.value.code == "unsupported_asset_type"
+
+
+def test_collection_for_non_assetable_blender_types_is_rejected():
+    # Blender 4.2.23 BKE_id_can_be_asset() rejects non-linkable IDs: asset_mark() is a no-op.
+    for id_type in ("KEY", "LIBRARY", "WINDOWMANAGER"):
+        assert id_type not in ref.ID_TYPE_COLLECTIONS
+        with pytest.raises(ref.AssetRefError) as exc:
+            ref.collection_for(id_type)
+        assert exc.value.code == "unsupported_asset_type"
 
 
 def test_source_whitelist_is_exact_and_frozen():

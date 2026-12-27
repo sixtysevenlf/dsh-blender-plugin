@@ -91,7 +91,7 @@ blender_run(action="wait", id="<jobId>")                               # 收日�
 5. **选中入口仍在 Blender 侧**（v2.3 起）：原生选中 → `N` →「DSH Blender Bridge」→ **Selection → DSH**；
    多选 / 集合两种模式；编辑模式点/线/面、姿态骨骼、曲线/晶格点也会随选中一起发送；
    activity 四态可查（`get_activity_state`）；该入口**只支持本仓 addon v2.2.0+**。
-· 资产库：`asset_save/asset_list/asset_get/asset_import/asset_selftest/asset_help` 共 6 op，统一 `AssetRef`（source 为 dsh/user/essentials/current_file；39 种 ID 类型）；托管根 `<profile home>/assets`（握手 `settings.assets.root`，headless `DSH_ASSET_ROOT`，无 host `assetLibraryDir`）；保存只新建不覆盖，Windows 保留名/非法字符会清理，Essentials 本地可导入，`asset_not_local` 仅在 addon 发送边界用于在线/未下载项；Asset Browser 的 DSH Assets 侧栏只读选中 1–20 个本地资产发送进草稿（kind=asset）。
+· 资产库：`asset_save/asset_list/asset_get/asset_import/asset_selftest/asset_help` 共 6 op，统一 `AssetRef`（source 为 dsh/user/essentials/current_file；36 种可资产化 ID 类型（4.2.23 实测；KEY/LIBRARY/WINDOWMANAGER 不可资产化））；托管根 `<profile home>/assets`（握手 `settings.assets.root`，headless `DSH_ASSET_ROOT`，无 host `assetLibraryDir`）；保存只新建不覆盖，Windows 保留名/非法字符会清理，Essentials 本地可导入，`asset_not_local` 仅在 addon 发送边界用于在线/未下载项；Asset Browser 的 DSH Assets 侧栏只读选中 1–20 个本地资产发送进草稿（kind=asset）。
 6. **暂停 AI 操作**（addon v2.2.0）：N 面板顶部按钮，暂停后写操作被拒绝、只读仍可用；恢复只能由人在 Blender 里点。
 7. **不覆盖 / 未安装依赖（请如实告诉用户）**：landmark/人脸（无 cv2/MediaPipe）、OCR、DXF、
    Open3D / manifold3d / glTF-Validator 均未安装，相关能力不在本插件支持范围；catalog 的"不覆盖声明"也写明
