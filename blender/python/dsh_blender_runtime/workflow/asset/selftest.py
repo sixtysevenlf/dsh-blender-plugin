@@ -1,13 +1,16 @@
 """asset_selftest: isolated save -> list -> get -> import closed loop."""
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import shutil
 import tempfile
 from typing import Any
 
-from . import importer, save as save_mod, scan
+from . import importer, scan
+
+save_mod = importlib.import_module(__package__ + ".save")
 
 
 def _failure(error: str, hint: str, stage: str = "selftest") -> dict[str, Any]:
