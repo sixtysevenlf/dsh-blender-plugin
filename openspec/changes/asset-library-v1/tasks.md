@@ -57,7 +57,7 @@
   - Out: 不在 Red 写真实业务逻辑；测试不依赖真实 bpy 或真实资产库文件；仅允许 bump `__version__` 并回写 `config/py-versions.json` 冻结。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q`，因空壳/断言按预期失败。测试覆盖 39 种 `ID_TYPE_COLLECTIONS`、source 白名单、realpath 包含、`..`/symlink 逃逸拒绝、文件名跨平台清理的明确表（保留名取首个点前基础名，`CON`/`nul.txt`/`com1` 在整个 stem 前加 `_`，`< > : " / \ | ? *` 与控制字符替换 `_`、首尾空白/结尾点去除、空 stem→`asset`）、`-2..-100` 后缀规划（含耗尽）、`.blend` 头 4.2/5.2 与非法头。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.2 【Green】实现 ref/naming 纯逻辑与 39 类型表
+- [x] 2.2 【Green】实现 ref/naming 纯逻辑与 39 类型表
   - Scope: `blender/python/dsh_blender_runtime/workflow/asset/ref.py`, `blender/python/dsh_blender_runtime/workflow/asset/naming.py`, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
   - Out: 不做保存/扫描/导入业务；不依赖 bpy；不创建 GPU/外部服务；不改 TS 镜像、docs 或行为矩阵（实测差异由 task 6.1a 跨 Scope 统一修正）；仅可 bump `__init__.py` 的 `__version__` 并回写 `config/py-versions.json`。
   - Verify: 实现 AssetRef 校验、39 类型映射、路径 realpath 包含与后缀规划/版本头解析；task 2.1 的 pytest 全部通过；`python -m pytest tests/unit/python/test_asset_ref.py tests/unit/python/test_asset_naming.py -q` 退出 0。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。真实 39 类型核对由 task 1.1 写测试、6.1 运行；若实测与表不符，6.1 只记录差异并交 task 6.1a 统一更正，本任务不跨 Scope 修改；6.1a 完成后再跑本任务测试确认。
