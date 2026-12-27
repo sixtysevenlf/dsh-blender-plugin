@@ -12,7 +12,7 @@
   - Out: 不改生产代码；不做 5.3 专项适配或大库性能基准。
   - Verify: 在可用的 GUI Blender 4.2.23 上运行 `python -m pytest -o addopts= -m gui tests/e2e/gui/test_native_gui.py -q -k asset_browser`，场景覆盖选中 0/1/20/21 个真实资产时的面板空态/可发送/禁用/不抛异常、DSH/用户库/Essentials/当前文件均显示、发送后 `/host/selection/latest` 得到 `kind:"asset"` 1–20 个 refs 且草稿文本含来源与导入提示、面板只读；实现前因缺面板/发送功能而失败（非语法/环境错误）。若本机无可用 GUI，记录未运行原因，不标通过。
 
-- [ ] 1.3 【Red】为 `workflow.asset` 公共模块声明、literal API 键与 Python registry 写失败测试
+- [x] 1.3 【Red】为 `workflow.asset` 公共模块声明、literal API 键与 Python registry 写失败测试
   - Scope: 仅测试：`tests/integration/python/test_generated_registry.py`, `tests/unit/python/test_api_declaration.py`, `tests/integration/python/test_python_layers.py`；可添加新测试文件 `tests/unit/python/test_asset_api_contract.py`。
   - Out: 不改 `contracts/source/python.json`、生成器或包代码；不测具体 save/list 行为（另有任务）。
   - Verify: 新增/调整断言：registry 模块数 44 且包含 `workflow.asset`（package 形态）、地址表出现 `workflow.asset`、literal `API=api({...})` 的键含带引号的 `"import": import_asset` 以及 save/list/get/selftest，`dispatch` 声明 save/list/get/import/selftest 五键；运行 `python -m pytest tests/integration/python/test_generated_registry.py tests/unit/python/test_api_declaration.py tests/integration/python/test_python_layers.py tests/unit/python/test_asset_api_contract.py -q`，实现前因模块/键不存在按预期失败，失败指向缺失声明而非测试自身错误。
