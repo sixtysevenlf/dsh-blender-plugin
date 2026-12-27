@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -967,3 +968,104 @@ def test_import_linked_library_rollback_and_success_preservation(monkeypatch, tm
     assert _library_paths(fake) == libs_before
     assert sentinel in fake.data.libraries.values()
 
+
+
+ZSTD_FIXTURE = ROOT / "tests" / "fixtures" / "asset" / "zstd-v52.blend"
+
+
+def _copy_zstd_fixture(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ZSTD_FIXTURE, path)
+    return path
+
+
+def test_import_real_zstd_candidate_append_and_link_success(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    fake.app = SimpleNamespace(version_string="5.2.4 LTS", version=(5, 2, 4))
+    append_path = _copy_zstd_fixture(tmp_path / "assets" / "zstd-append.blend")
+    _add_file(
+        registry,
+        append_path,
+        {("OBJECT", "ZstdAppend"): _spec(("OBJECT", "ZstdAppend"))},
+    )
+    before = _snapshot(fake)
+    appended = importer.import_assets({"ref": _ref(append_path, name="ZstdAppend")})
+    assert appended["ok"] is True, appended
+    assert appended["imported"][0]["requestedName"] == "ZstdAppend"
+    assert appended["imported"][0]["linked"] is False
+    assert "ZstdAppend" in [o.name for o in fake.data.objects]
+    assert any(
+        entry["path"] == str(append_path)
+        and entry["link"] is False
+        and entry["assets_only"] is True
+        for entry in fake.data.libraries.loads
+    )
+    assert _snapshot(fake)["objects"] == sorted(before["objects"] + ["ZstdAppend"])
+
+    link_path = _copy_zstd_fixture(tmp_path / "assets" / "zstd-located.blend")
+    _add_file(
+        registry,
+        link_path,
+        {("OBJECT", "ZstdLinked"): _spec(("OBJECT", "ZstdLinked"), ("MESH", "ZstdLinkedMesh"))},
+    )
+    linked = importer.import_assets({"ref": _ref(link_path, name="ZstdLinked"), "link": True})
+    assert linked["ok"] is True, linked
+    assert linked["imported"][0]["linked"] is True
+    assert "ZstdLinked" in [o.name for o in fake.data.objects]
+    assert str(link_path) in _library_paths(fake)
+    assert any(entry["path"] == str(link_path) and entry["link"] is True for entry in fake.data.libraries.loads)
+
+
+def test_import_real_zstd_corrupt_stream_fails_and_rolls_back(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    fake.app = SimpleNamespace(version_string="5.2.4 LTS", version=(5, 2, 4))
+    broken = _copy_zstd_fixture(tmp_path / "assets" / "zstd-corrupt.blend")
+    _add_file(registry, broken, {("OBJECT", "ZstdBroken"): _spec(("OBJECT", "ZstdBroken"))})
+    errors[str(broken)] = OSError("zstd decompression failed: corrupt compressed frame")
+    before = _snapshot(fake)
+    libs_before = _library_paths(fake)
+    result = importer.import_assets({"ref": _ref(broken, name="ZstdBroken"), "link": True})
+    assert result["ok"] is False, result
+    assert result["error"] == "asset_invalid_file", result
+    assert result["stage"] == "import", result
+    assert "imported" not in result
+    assert _snapshot(fake) == before
+    assert _library_paths(fake) == libs_before
+    assert "ZstdBroken" not in [o.name for o in fake.data.objects]
+    assert any(entry["path"] == str(broken) for entry in fake.data.libraries.loads)
+
+
+def test_import_real_zstd_mixed_refs_load_failure_rolls_back_library(monkeypatch, tmp_path):
+    registry = {}
+    errors = {}
+    fake = _setup(monkeypatch, tmp_path, registry, errors)
+    fake.app = SimpleNamespace(version_string="5.2.4 LTS", version=(5, 2, 4))
+    first = _write_blend(tmp_path / "assets" / "first-good.blend")
+    _add_file(registry, first, {("OBJECT", "FirstGood"): _spec(("OBJECT", "FirstGood"))})
+    broken = _copy_zstd_fixture(tmp_path / "assets" / "zstd-mixed-broken.blend")
+    _add_file(registry, broken, {("OBJECT", "BrokenSecond"): _spec(("OBJECT", "BrokenSecond"))})
+    errors[str(broken)] = RuntimeError("corrupt zstd frame in second ref")
+    before = _snapshot(fake)
+    libs_before = _library_paths(fake)
+    result = importer.import_assets(
+        {
+            "refs": [
+                _ref(first, name="FirstGood"),
+                _ref(broken, name="BrokenSecond"),
+            ],
+            "link": True,
+        }
+    )
+    assert result["ok"] is False, result
+    assert result["error"] == "asset_invalid_file", result
+    assert result["stage"] == "import", result
+    assert _snapshot(fake) == before
+    assert _library_paths(fake) == libs_before
+    assert "FirstGood" not in [o.name for o in fake.data.objects]
+    assert "BrokenSecond" not in [o.name for o in fake.data.objects]
+    assert str(first) in [lib.filepath for lib in fake.data.libraries.removed]
+    assert any(entry["path"] == str(broken) for entry in fake.data.libraries.loads)
