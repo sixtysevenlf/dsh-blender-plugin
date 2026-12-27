@@ -370,7 +370,9 @@ def _install_fake_runtime_save(monkeypatch):
     save_mod.get_registered_provider = lambda: save_mod._provider
     asset_mod = types.ModuleType("dsh_blender_runtime.workflow.asset")
     asset_mod.__path__ = []
-    asset_mod.save = save_mod
+    # Faithful public package surface: workflow.asset.save is the public
+    # callable, while the same-named implementation module lives in sys.modules.
+    asset_mod.save = lambda *args, **kwargs: {}
     workflow_mod = types.ModuleType("dsh_blender_runtime.workflow")
     workflow_mod.__path__ = []
     workflow_mod.asset = asset_mod
@@ -450,3 +452,51 @@ def test_execute_code_skips_provider_registration_when_runtime_missing(monkeypat
     out = core_mod.execute_code(None, "print('still-works')")
     assert out["executed"] is True
     assert "still-works" in out["result"]
+    assert core_mod._ensure_asset_target_provider() is None
+    unavailable = core_mod._asset_target_provider()
+    assert isinstance(unavailable, dict)
+    assert unavailable.get("ok") is False
+    assert unavailable.get("error") == "asset_library_unavailable"
+    assert unavailable.get("stage")
+    assert unavailable.get("hint")
+
+
+def test_execute_code_real_fresh_runtime_package_registers_real_module_provider(monkeypatch, tmp_path):
+    """Real fresh runtime package: public save callable must not hide save.py."""
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    python_root = os.path.join(repo_root, "blender", "python")
+    saved = {
+        name: sys.modules.pop(name)
+        for name in list(sys.modules)
+        if name == "dsh_blender_runtime" or name.startswith("dsh_blender_runtime.")
+    }
+    try:
+        monkeypatch.syspath_prepend(python_root)
+        asset_mod = importlib.import_module("dsh_blender_runtime.workflow.asset")
+        assert callable(asset_mod.save)
+        assert callable(asset_mod.selftest)
+        assert "dsh_blender_runtime.workflow.asset.save" not in sys.modules
+
+        code = (
+            "import importlib\n"
+            "save = importlib.import_module('dsh_blender_runtime.workflow.asset.save')\n"
+            "print('registered=' + str(save.get_registered_provider() is not None))\n"
+        )
+        out = core_mod.execute_code(None, code)
+        assert out["executed"] is True
+        assert "registered=True" in out["result"]
+
+        save_mod = importlib.import_module("dsh_blender_runtime.workflow.asset.save")
+        assert isinstance(save_mod, types.ModuleType)
+        assert save_mod.__name__ == "dsh_blender_runtime.workflow.asset.save"
+        assert save_mod.get_registered_provider() is core_mod._asset_target_provider
+        assert core_mod._ensure_asset_target_provider() is save_mod
+        core_mod.execute_code(None, "print('again')")
+        assert save_mod.get_registered_provider() is core_mod._asset_target_provider
+        assert callable(asset_mod.save)
+        assert callable(asset_mod.selftest)
+    finally:
+        for name in list(sys.modules):
+            if name == "dsh_blender_runtime" or name.startswith("dsh_blender_runtime."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved)
