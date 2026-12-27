@@ -1444,10 +1444,21 @@ describe('blender_op task invocation bridge', () => {
     const { tool } = setupTool(fixture, home, envFor('web', ENABLE))
     const winUser = 'C:\\Users\\Jane Doe\\car\\private.blend'
     const winProgram = 'C:\\Program Files\\Blender Foundation\\Blender 4.2\\scripts'
+    const winLong = 'C:\\Users\\New Alpha Test Person\\Car\\body.blend'
     const posix = '/home/jane doe/car/scene.blend'
     const unc = '\\\\fileserver\\Team Share\\Jane Doe\\car\\private.blend'
-    const goal = 'Approved ' + winUser + ' for delivery; ' + winProgram + ' done'
-    const note = '进度 ' + posix + ' ' + SECRET + ' 待复核 ' + unc + ' 继续'
+    const goal =
+      'Approved ' + winUser + ' for delivery; ' + winProgram + ' done; ' + winLong + ' ready'
+    const note =
+      '进度 ' +
+      posix +
+      ' ' +
+      SECRET +
+      ' 待复核 ' +
+      unc +
+      ' 继续; 长/宽 3/4，mm/s，预算/范围后 ' +
+      winLong +
+      ' 完成; URL https://example.com/a/b?x=1'
     const { taskId } = await createRootTask(tool, root, { goal, acceptance: '水密闭合' })
     const progress = await callTask(
       tool,
@@ -1466,14 +1477,17 @@ describe('blender_op task invocation bridge', () => {
     const list = blocks as Array<{ type: string; text: string }>
     expect(list).toHaveLength(2)
     const summary = asRecord(asRecord(JSON.parse(list[1].text)).task)
-    expect(asRecord(summary.progress).note).toBe('进度 [path] [secret] 待复核 [path] 继续')
+    expect(asRecord(summary.progress).note).toBe(
+      '进度 [path] [secret] 待复核 [path] 继续; 长/宽 3/4，mm/s，预算/范围后 [path] 完成; URL https://example.com/a/b?x=1',
+    )
     expect(asRecord(asRecord(summary.acceptance).requirements).goal).toBe(
-      'Approved [path] for delivery; [path] done',
+      'Approved [path] for delivery; [path] done; [path] ready',
     )
     const renderedText = JSON.stringify(blocks)
     for (const forbidden of [
       winUser,
       winProgram,
+      winLong,
       posix,
       unc,
       'Jane Doe',
@@ -1482,6 +1496,11 @@ describe('blender_op task invocation bridge', () => {
       'Program Files',
       'Blender Foundation',
       'Blender 4.2',
+      'New Alpha',
+      'Alpha Test',
+      'Test Person',
+      'Person\\Car',
+      'body.blend',
       'jane doe',
       'doe/car',
       'scene.blend',
@@ -1491,9 +1510,52 @@ describe('blender_op task invocation bridge', () => {
     ]) {
       expect(renderedText, forbidden).not.toContain(forbidden)
     }
-    for (const kept of ['Approved', 'for delivery', 'done', '待复核', '继续', '[secret]']) {
+    for (const kept of [
+      'Approved',
+      'for delivery',
+      'done',
+      'ready',
+      '待复核',
+      '继续',
+      '完成',
+      '长/宽 3/4',
+      'mm/s',
+      '预算/范围后',
+      'https://example.com/a/b?x=1',
+      '[secret]',
+    ]) {
       expect(renderedText, kept).toContain(kept)
     }
+
+    const plainGoal = '普通文本 长/宽 3/4，mm/s，预算/范围，URL https://example.com/a/b?x=1 无路径'
+    const plainNote = '普通进展 3/4 mm/s 无路径'
+    const plainTask = await createRootTask(tool, root, {
+      goal: plainGoal,
+      acceptance: '保持原样',
+    })
+    const plainProgress = await callTask(
+      tool,
+      'modeling_task_progress',
+      { task_id: plainTask.taskId, acceptance_version: 1, state: 'in_progress', note: plainNote },
+      root,
+    )
+    expectOk(plainProgress, 'modeling_task_progress')
+    const plainRead = await callTask(
+      tool,
+      'modeling_task_read',
+      { task_id: plainTask.taskId },
+      root,
+    )
+    expectOk(plainRead, 'modeling_task_read')
+    const plainBlocks = tool.output.render(
+      { op: 'modeling_task_read', modeling: { task_id: plainTask.taskId } },
+      plainRead,
+    )
+    const plainSummary = asRecord(
+      asRecord(JSON.parse((plainBlocks as Array<{ text: string }>)[1].text)).task,
+    )
+    expect(asRecord(plainSummary.progress).note).toBe(plainNote)
+    expect(asRecord(asRecord(plainSummary.acceptance).requirements).goal).toBe(plainGoal)
   })
 
   it('keeps fresh-root rejections and missing reads off disk while preserving existing-ledger audits', async () => {
