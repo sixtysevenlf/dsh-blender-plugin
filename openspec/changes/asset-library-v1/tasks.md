@@ -92,7 +92,7 @@
   - Out: 不实现 import/selftest；不在 Python 做 host 会话 gate；不把像素数组放进回执；不按版本号预判。
   - Verify: 按 D4/D6 实现 current_file list/get 与文件引用 get：live 只读；Preview 读取 65536 floats 写唯一临时 PNG 到 Python OS temp，返回 Blender 绝对路径 `images:[path]`；失败清理半成品；thumbnail 对象形状与 list 字符串三态分离。task 2.7 pytest 全部通过。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
 
-- [ ] 2.9 【Red】为 asset_import（append/link、集合、回滚、全有或全无、Essentials、current_file）写失败单测与空壳
+- [x] 2.9 【Red】为 asset_import（append/link、集合、回滚、全有或全无、Essentials、current_file）写失败单测与空壳
   - Scope: 仅测试与空壳：`tests/unit/python/test_asset_import.py`, `blender/python/dsh_blender_runtime/workflow/asset/importer.py`（空壳签名）, `config/py-versions.json`, `blender/python/dsh_blender_runtime/workflow/asset/__init__.py`（仅 bump `__version__`）。
   - Out: 不写实现；不访问网络；不把 Essentials 当 not_local；不默认复制 current_file。
   - Verify: 运行 `python -m pytest tests/unit/python/test_asset_import.py -q` 按预期失败。测试覆盖 1–20 refs；外部默认 append（`linked:false`）、显式 link=true；集合连同子对象；名称冲突返回 `requestedName/actualNames/renamed/linked`；导入中失败按快照差集回滚本次全部新建数据块并返回 `asset_import_failed`；多资产任一失败全有或全无；current_file 返回 `{ok:true,status:"asset_already_in_scene",name,id_type}` 不产生 `.001`；本地 ref/文件不存在返回 `asset_not_found`、损坏 `asset_invalid_file`、实际版本失败 `asset_version_unsupported`，不得返回 `asset_not_local`；内置 Essentials（含以捆绑根解析、`library` 为 null 时按 `(id_type,name)` 解析）成功本地导入，不得仅因 `library:null`/`full_path` 为空误报 `asset_not_found`/`asset_not_local`；确实不存在返回 `asset_not_found`，多个候选歧义返回 `invalid_params`；ref 缺字段/未知 source 或 id_type 给 `invalid_params`；1–20 外 `asset_too_many`/参数错误。另按 D10 bump `workflow.asset.__version__` 并运行 `node scripts/gen-py-versions.mjs && node scripts/gen-py-versions.mjs --check` 退出0。
