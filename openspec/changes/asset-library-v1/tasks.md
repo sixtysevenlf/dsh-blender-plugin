@@ -246,7 +246,7 @@
   - Out: 不跳过／重试／缩小矩阵掩盖失败，不把 round3 的 `gate438ad4bd`／`bae63399` 或 CI `52aab352` 当本轮最终证据；不把旧 `lib/client.js` 或未重载旧 bundle 的桌面通过当本轮通过，不手改生成物，不提交 artifacts，不在本任务修产品。
   - Verify: 所有实现 Red→Green 且源码/测试稳定后，在同一最终 HEAD、同一次 fresh 完整记录时间/commit/结果：Python/TS生成检查、typecheck、`npm run build`、`npm run check:extension`（记录本次最终 zip SHA；若 addon 未改应仍与重建内容一致）、`npm run gate` 退出0、真实 smoke、`npm pack --dry-run` 及所需单测／集成／contract／Python套件。计数不得低于上轮真实最终门且新增回归合理增加：unit≥1707、integration≥507、contract≥452、python≥1190，skip/desel只能原有环境性项并有解释；新 live bundle/draft 回归与生成 client 一致。最终稳定后最多仅 tasks.md／ignored交接变动，无未记录 tracked源码/测试/夹具/zip变化；若门失败，重新取得新绿门。
 
-- [ ] 6.6 [重开·Live DSH 草稿消费修复后的最终一致性与交接] 【交付前门】核对此轮真实消费证据、任务/规格/门禁一致并更新 handoff；仍未归档、未并入 dev
+- [x] 6.6 [重开·Live DSH 草稿消费修复后的最终一致性与交接] 【交付前门】核对此轮真实消费证据、任务/规格/门禁一致并更新 handoff；仍未归档、未并入 dev
   - Scope: 仅本 change 的 OpenSpec 文档最终状态及被忽略的验收／交接记录（`local-workspace/asset-acceptance/handoff.md`、必要时 round4/round5 验收汇总）；不改产品、测试或旧证据原文，不归档、不合并 dev。依赖本轮3.9/3.10、6.3真实 desktop 消费、6.5最终门全部完成。
   - Out: 不将未消费或输入仍空写成通过，不以 mock/HTTP200/手工 consume 替代真实桌面；不删除 round3/final-acceptance 旧红灯，不沿用旧 HEAD／旧 bundle 装载结果冒充满意最终验收，不虚勾任务，不归档／合并。
   - Verify: 逐项对照新增 design D13 live草稿消费约束与既有 asset-library spec「发送资产到 DSH 草稿」：新 bundle 加载方式、真实 DSH版本、请求计数、`consumed_seq`/`last_consume ok:true`、输入草稿实际可见共享纯文本均有真实回执与截图证据（TUI chip title 另有回归）；根因、失败到修复的 Red→Green、保留旧 selection/共享文本行为明确写入 handoff。运行 `openspec validate asset-library-v1 --strict` 退出0及 `openspec instructions apply ... --json`，任务总数48、勾选数与实际一致、无旧 Scope/重复标题残留；handoff记录最终 HEAD/最终门结果/测试计数（继续保留并核对 round3 F2已修正的 Red8 passed/2 failed、Green10 passed）及未覆盖边界，下一步只等待审阅/合并决定，不归档、不并入 dev。
