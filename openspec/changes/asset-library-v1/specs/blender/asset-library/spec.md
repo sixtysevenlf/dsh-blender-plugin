@@ -390,7 +390,7 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 
 ### Requirement: asset_selftest 的隔离验证
 
-`asset_selftest` SHALL 只在一个隔离的临时目录中验证保存 → 查询 → 导入的闭环，不写入真实资产库、不修改用户场景数据、不改变当前文件；完成后 MUST 清理自己创建的临时文件，并返回结构化摘要（`ok`、已检查步骤与结果，或失败时的 `error` / `stage` / `hint`）。任一检查失败 MUST 返回 `ok:false`，MUST NOT 以成功掩盖失败。
+`asset_selftest` SHALL 只在一个隔离的临时目录中验证保存 → 查询 → 导入的闭环，不写入真实资产库、不修改用户场景数据、不改变当前文件；完成后 MUST 清理自己创建的临时文件，并返回结构化摘要（`ok`、已检查步骤与结果，或失败时的 `error` / `stage` / `hint`）。任一检查失败 MUST 返回 `ok:false`，MUST NOT 以成功掩盖失败。`asset_selftest` MUST 在全新运行时的首次公开调用即可执行，不依赖调用方预先导入任何内部子模块；此前是否使用过其他公开 asset op、采用何种导入顺序 MUST NOT 改变自检结果，接线或绑定错误 MUST NOT 以裸 `AttributeError` 等未处理异常逃逸。
 
 #### Scenario: 自检不污染真实场景与库
 
@@ -401,6 +401,11 @@ asset 载荷的非法 `source` / `id_type` / `library` / `name` 长度、空数�
 
 - **WHEN** 自检中的保存或导入步骤失败（例如临时目录不可写或注入导入错误）
 - **THEN** 返回 `ok:false` 与 `error` / `stage` / `hint`，真实场景与真实库仍未被修改，临时产物被清理
+
+#### Scenario: 全新运行时首次调用自检
+
+- **WHEN** 新启动的运行时仅加载公开 `workflow.asset` 入口（`K.api("workflow.asset")`），此前没有导入 `save` 等内部子模块，用户第一次调用 `asset_selftest`
+- **THEN** 公开入口实际执行隔离的保存 → 查询 → 导入闭环并返回 `ok:true` 的结构化步骤摘要，自建临时产物被清理；不得因同名公开函数遮蔽实现模块而抛出裸 `AttributeError`
 
 ### Requirement: asset 的会话门与写门
 
