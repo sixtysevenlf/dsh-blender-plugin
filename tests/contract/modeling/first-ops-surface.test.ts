@@ -330,6 +330,8 @@ describe('4.10 first kernel ops surface', () => {
     expect(kernel.slice(0, 9).map((action) => action.op)).toEqual([...FROZEN_P])
     expect(kernel.slice(9, 20).map((action) => action.op)).toEqual([...GRAPH_P])
     expect(kernel.slice(20).map((action) => action.op)).toEqual([EVALUATE])
+    expect(ALL_WRITE).toEqual([...P_WRITE, ...GRAPH_WRITE])
+    expect(FULL_WRITE).toEqual(ALL_WRITE)
     expect(host.every((action) => action.tier === 'host-local')).toBe(true)
     expect(kernel.every((action) => action.tier === 'blender-session')).toBe(true)
     expect(kernel.filter((action) => action.effect === 'read').map((action) => action.op)).toEqual([
