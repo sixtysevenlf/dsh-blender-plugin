@@ -224,6 +224,31 @@ describe('observability documentation contract', () => {
     expect(arch).toContain('runtime/execution/workers/api.ts')
     expect(arch).toContain('runtime/execution/headless/process.ts')
   })
+  it('documents Python runtime swallowed-error visibility', () => {
+    const tut = read('docs/操作教程.md')
+    for (const token of [
+      'generator_save',
+      'generator_list',
+      'sidecar_save_failed',
+      'sidecar_invalid',
+      'sidecar_missing',
+      'hash_failed',
+      'warnings',
+      'asset_list',
+      'asset_scan_failed',
+      'asset_collection_read_failed',
+      'errors',
+      'purge_orphans',
+      'failed',
+      'partial',
+      'dsh_loop_sync',
+      'progressErrors',
+      'lastProgressError',
+    ]) {
+      expect(tut, token).toContain(token)
+    }
+    expect(tut).toContain('metadata_saved:false')
+  })
   it('documents gateway metrics and trusted health contracts', () => {
     const tut = read('docs/操作教程.md')
     const arch = read('docs/architecture.md')
