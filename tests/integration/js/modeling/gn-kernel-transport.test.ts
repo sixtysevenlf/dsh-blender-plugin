@@ -63,13 +63,17 @@ const GRAPH_PREFIX = 'modeling_gn_'
 const descriptors = new Map<string, (typeof MODELING_ACTION_DESCRIPTORS)[number]>(
   MODELING_ACTION_DESCRIPTORS.map((entry) => [entry.op, entry] as const),
 )
+const CREATION_OP = 'modeling_box_create'
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) =>
     entry.owner === 'P' &&
     entry.tier === 'blender-session' &&
     (entry.effect === 'read' || entry.effect === 'write'),
 ).map((entry) => entry.op)
-const BASE_OPS = P_OPS.filter((op) => !op.startsWith(GRAPH_PREFIX) && op !== 'modeling_evaluate')
+const CREATION_OPS = P_OPS.filter((op) => op === CREATION_OP)
+const BASE_OPS = P_OPS.filter(
+  (op) => !op.startsWith(GRAPH_PREFIX) && op !== 'modeling_evaluate' && op !== CREATION_OP,
+)
 const GRAPH_OPS = P_OPS.filter((op) => op.startsWith(GRAPH_PREFIX))
 const ALL_OPS = [...BASE_OPS, ...GRAPH_OPS]
 
@@ -606,6 +610,20 @@ describe('GN SDK schema and exact post-validation', () => {
     expect(adapter?.kernel?.legalOps()).toEqual(BASE_OPS)
     expect(JSON.stringify(adapter?.kernel?.parameters())).not.toContain(GRAPH_PREFIX)
     expect(adapter?.kernel?.legalOps()).not.toContain('modeling_gn_catalog')
+  })
+
+  it('never exposes primitive creation from 5.10 graph enablement alone', () => {
+    for (const enable of [
+      ['4.1', '4.2', '4.9', '4.10', '5.10'],
+      FULL_ENABLE,
+    ]) {
+      const { adapter } = buildAdapter(envFor('web', enable))
+      expect(CREATION_OPS).toEqual([CREATION_OP])
+      expect(adapter?.ops).toEqual(ALL_OPS)
+      expect(adapter?.kernel?.legalOps()).toEqual(ALL_OPS)
+      expect(adapter?.ops).not.toContain(CREATION_OP)
+      expect(JSON.stringify(adapter?.kernel?.parameters())).not.toContain(CREATION_OP)
+    }
   })
 })
 

@@ -70,6 +70,7 @@ const MOD_MOVE = 'modeling_modifier_move'
 const MOD_ENABLE = 'modeling_modifier_enable'
 const MOD_BAKE = 'modeling_modifier_bake'
 const BOOL_ADD = 'modeling_boolean_add'
+const BOX_CREATE = 'modeling_box_create'
 const RECOVERY = 'modeling_recovery_required'
 const CONFLICT = 'modeling_revision_conflict'
 const MISSING = 'modeling_resource_missing'
@@ -89,6 +90,9 @@ const ID1 = '11111111-2222-4333-8444-555555555555'
 const ID2 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const ID3 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const SHA = 'a'.repeat(64)
+const CREATED_OBJECT = { id: ID1, kind: 'object', revision: 1, generation: 0 }
+const CREATED_MESH = { id: ID2, kind: 'mesh', revision: 1, generation: 0 }
+const CREATED_DIGEST = 'c'.repeat(64)
 
 const ref = (id = ID1, kind = 'object', revision = 3, generation = 0): OperatorResourceRef => ({
   id,
@@ -150,6 +154,7 @@ const VALID: Record<string, TestArgs> = {
     operation: 'difference',
     persistence: 'keep_live',
   },
+  [BOX_CREATE]: { length_mm: 2300, width_mm: 1050, height_mm: 360, persistence: 'bake' },
 }
 const MAIN = { id: 'agent-main', role: 'main' as const }
 const SUB = { id: 'agent-sub', role: 'sub' as const }
@@ -252,11 +257,59 @@ function successFacts(op: string, args: TestArgs, tier: OperatorTier, read: bool
   if (tier === 'host-local') return hostFacts(op, args)
   return read ? observeFacts(args) : resourceWriteFacts(op, args)
 }
+function boxNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+function creationDomain(args: TestArgs = VALID[BOX_CREATE]): OperatorDomainResult {
+  const length = boxNumber(args.length_mm, 2300) / 1000
+  const width = boxNumber(args.width_mm, 1050) / 1000
+  const height = boxNumber(args.height_mm, 360) / 1000
+  const x = boxNumber(args.x_mm, 0) / 1000
+  const y = boxNumber(args.y_mm, 0) / 1000
+  const z = boxNumber(args.z_mm, 0) / 1000
+  const half = [length / 2, width / 2, height / 2]
+  const center = [x, y, z]
+  const observation: OperatorObservation = {
+    target: CREATED_OBJECT,
+    view: 'evaluated',
+    revisions: { [ID1]: 1, [ID2]: 1 },
+    digest: CREATED_DIGEST,
+    coverage: 'complete',
+    data: {
+      space: 'world',
+      counts: { vertices: 8, edges: 12, faces: 6, triangles: 12 },
+      bounds: {
+        min: center.map((value, axis) => value - half[axis]),
+        max: center.map((value, axis) => value + half[axis]),
+        size: [length, width, height],
+      },
+      empty: false,
+    },
+  }
+  return {
+    ok: true,
+    committed: true,
+    complete: true,
+    persistence: 'bake',
+    targets: [],
+    affected: [CREATED_OBJECT, CREATED_MESH],
+    observations: [observation],
+    artifacts: [{ id: 'obs-' + ID1, kind: 'observation', reference: CREATED_DIGEST }],
+    failure: null,
+    created: {
+      kind: 'box',
+      object: CREATED_OBJECT,
+      mesh: CREATED_MESH,
+      parameters: { length, width, height, location: center },
+    },
+  }
+}
 function domainOk(
   op: string,
   args: TestArgs = VALID[op],
   extra: Partial<OperatorDomainResult> = {},
 ): OperatorDomainResult {
+  if (op === BOX_CREATE) return { ...creationDomain(args), ...extra }
   const descriptor = descriptors.get(op)!
   const read = descriptor.effect === 'read'
   const base: OperatorDomainResult = read
@@ -690,6 +743,17 @@ describe('modeling operator invoker', () => {
         a.persistence = 'keep_live'
       },
     ],
+    ['box create minimal', BOX_CREATE, () => {}],
+    [
+      'box create placed',
+      BOX_CREATE,
+      (a) => {
+        a.x_mm = -250
+        a.y_mm = 10
+        a.z_mm = 12.5
+        a.name = 'Body'
+      },
+    ],
   ]
   it.each(validCases)(
     'accepts valid %s arguments and reports persistence from the request',
@@ -764,6 +828,21 @@ describe('modeling operator invoker', () => {
     ['persistence enum', BOOL_ADD, (a) => (a.persistence = 'later')],
     ['bevel set no tuning', BEVEL_SET, (a) => delete a.width_mm],
     ['bevel set bad tuning', BEVEL_SET, (a) => (a.width_mm = 0)],
+    ['box missing length', BOX_CREATE, (a) => delete a.length_mm],
+    ['box missing width', BOX_CREATE, (a) => delete a.width_mm],
+    ['box missing height', BOX_CREATE, (a) => delete a.height_mm],
+    ['box missing persistence', BOX_CREATE, (a) => delete a.persistence],
+    ['box zero length', BOX_CREATE, (a) => (a.length_mm = 0)],
+    ['box negative width', BOX_CREATE, (a) => (a.width_mm = -1)],
+    ['box zero height', BOX_CREATE, (a) => (a.height_mm = 0)],
+    ['box string length', BOX_CREATE, (a) => (a.length_mm = '10')],
+    ['box nonfinite x', BOX_CREATE, (a) => (a.x_mm = Number.POSITIVE_INFINITY)],
+    ['box keep live', BOX_CREATE, (a) => (a.persistence = 'keep_live')],
+    ['box empty name', BOX_CREATE, (a) => (a.name = '')],
+    ['box old target', BOX_CREATE, (a) => (a.target = ref())],
+    ['box owner', BOX_CREATE, (a) => (a.owner = 'main')],
+    ['box scope', BOX_CREATE, (a) => (a.scope = 'exclusive')],
+    ['box extra field', BOX_CREATE, (a) => (a.extra = true)],
   ]
   it.each(invalidCases)(
     'rejects %s with invalid_params before dispatch',
@@ -798,6 +877,7 @@ describe('modeling operator invoker', () => {
     ['bigint value', TASK_CREATE, { ...clone(VALID[TASK_CREATE]), parent_id: 1n }],
     ['circular value', TASK_CREATE, circular],
     ['nan width', BEVEL_ADD, { ...clone(VALID[BEVEL_ADD]), width_mm: Number.NaN }],
+    ['nan box length', BOX_CREATE, { ...clone(VALID[BOX_CREATE]), length_mm: Number.NaN }],
   ]
   it.each(nonLosslessCases)('rejects non-lossless %s before dispatch', async (name, op, args) => {
     const { invoker, handlers } = setup([op])
@@ -1940,5 +2020,190 @@ describe('modeling operator invoker', () => {
     expect(handler).toHaveBeenCalledTimes(1)
     expect(received[0]).toStrictEqual(VALID[BEVEL_ADD])
     expect(received[0]).not.toBe(args)
+  })
+})
+
+describe('protected base-primitive creation receipts', () => {
+  const baseDomain = () => creationDomain(VALID[BOX_CREATE] as TestArgs)
+  const runBox = async (
+    domain: unknown,
+    context: OperatorContext = ctx(MAIN),
+    args: TestArgs = VALID[BOX_CREATE] as TestArgs,
+  ) => {
+    const registry = createOperatorRegistry()
+    const handler = vi.fn(async () => domain as OperatorDomainResult)
+    registry.register(BOX_CREATE, handler)
+    const receipt = await createOperatorInvoker(registry).invoke(BOX_CREATE, args, context)
+    return { receipt, handler }
+  }
+
+  it('accepts a named creation only with exclusive session, bake intent, both new refs and evaluated evidence', async () => {
+    const domain = baseDomain()
+    for (const caller of [MAIN, SUB]) {
+      const { receipt, handler } = await runBox(domain, ctx(caller))
+      expectSuccess(receipt, BOX_CREATE, 'bake', domain, 'box ' + caller.role)
+      expect(receipt.targets).toStrictEqual([])
+      expect(receipt.affected).toStrictEqual([CREATED_OBJECT, CREATED_MESH])
+      expect(receipt.summary).toStrictEqual({
+        ok: true,
+        op: BOX_CREATE,
+        persistence: 'bake',
+        targets: 0,
+        affected: 2,
+        observations: 1,
+        artifacts: 1,
+        failure: null,
+      })
+      expect(handler).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('rejects creation without explicit exclusive scope or session before dispatch', async () => {
+    const cases: Array<[string, OperatorContext, string]> = [
+      ['no session', { caller: MAIN, scope: EXCLUSIVE }, 'session_required'],
+      ['inactive', ctx(MAIN, { session: { ...SESSION, active: false } }), 'session_not_ready'],
+      ['unauthorized', ctx(MAIN, { session: { ...SESSION, authorized: false } }), 'scope_forbidden'],
+      ['no scope', { caller: MAIN, session: SESSION }, 'scope_forbidden'],
+      ['resource scope', ctx(MAIN, { scope: scopeFor(ID1) }), 'scope_forbidden'],
+      ['resource scope both', ctx(MAIN, { scope: scopeFor(ID1, ID2) }), 'scope_forbidden'],
+    ]
+    for (const [name, context, code] of cases) {
+      const registry = createOperatorRegistry()
+      const handler = vi.fn(async () => baseDomain())
+      registry.register(BOX_CREATE, handler)
+      const receipt = await createOperatorInvoker(registry).invoke(
+        BOX_CREATE,
+        VALID[BOX_CREATE],
+        context,
+      )
+      expectFailure(receipt, BOX_CREATE, code, false, REJECTED, null, name)
+      expect(handler, name).not.toHaveBeenCalled()
+    }
+  })
+
+  const forgedCases: Array<[string, (domain: OperatorDomainResult) => void]> = [
+    ['old target present', (d) => (d.targets = [CREATED_OBJECT])],
+    ['affected missing mesh', (d) => (d.affected = [CREATED_OBJECT])],
+    ['affected missing object', (d) => (d.affected = [CREATED_MESH])],
+    [
+      'affected duplicate kind',
+      (d) => (d.affected = [CREATED_OBJECT, { ...CREATED_MESH, kind: 'object' }]),
+    ],
+    ['affected object revision 2', (d) => (d.affected = [{ ...CREATED_OBJECT, revision: 2 }, CREATED_MESH])],
+    ['affected mesh generation 1', (d) => (d.affected = [CREATED_OBJECT, { ...CREATED_MESH, generation: 1 }])],
+    [
+      'affected extra resource',
+      (d) =>
+        (d.affected = [
+          CREATED_OBJECT,
+          CREATED_MESH,
+          { id: ID3, kind: 'object', revision: 1, generation: 0 },
+        ]),
+    ],
+    [
+      'created object mismatch',
+      (d) => {
+        const created = d.created as JsonObject
+        created.object = { ...CREATED_OBJECT, id: ID3 }
+      },
+    ],
+    [
+      'created mesh mismatch',
+      (d) => {
+        const created = d.created as JsonObject
+        created.mesh = { ...CREATED_MESH, revision: 2 }
+      },
+    ],
+    ['created missing', (d) => delete d.created],
+    ['observation base view', (d) => (d.observations![0].view = 'base')],
+    ['observation wrong target', (d) => (d.observations![0].target = CREATED_MESH)],
+    ['observation partial coverage', (d) => (d.observations![0].coverage = 'partial')],
+    ['observation missing mesh revision', (d) => (d.observations![0].revisions = { [ID1]: 1 })],
+    [
+      'observation mesh revision 2',
+      (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 2 }),
+    ],
+    [
+      'observation extra revision',
+      (d) => (d.observations![0].revisions = { [ID1]: 1, [ID2]: 1, [ID3]: 1 }),
+    ],
+    [
+      'geometry wrong size',
+      (d) => {
+        const data = d.observations![0].data as JsonObject
+        ;(data.bounds as JsonObject).size = [2.3, 1.05, 0.72]
+      },
+    ],
+    [
+      'geometry wrong center',
+      (d) => {
+        const data = d.observations![0].data as JsonObject
+        const bounds = data.bounds as JsonObject
+        const min = bounds.min as number[]
+        const max = bounds.max as number[]
+        bounds.min = [min[0] + 1, min[1], min[2]]
+        bounds.max = [max[0] + 1, max[1], max[2]]
+      },
+    ],
+    [
+      'geometry wrong counts',
+      (d) => {
+        const data = d.observations![0].data as JsonObject
+        ;(data.counts as JsonObject).vertices = 7
+      },
+    ],
+    [
+      'geometry empty flag',
+      (d) => {
+        const data = d.observations![0].data as JsonObject
+        data.empty = true
+      },
+    ],
+    [
+      'geometry missing bounds',
+      (d) => {
+        const data = d.observations![0].data as JsonObject
+        delete data.bounds
+      },
+    ],
+    ['evidence missing', (d) => (d.artifacts = [])],
+    ['evidence wrong id', (d) => (d.artifacts![0].id = 'obs-other')],
+    ['evidence wrong kind', (d) => (d.artifacts![0].kind = 'receipt')],
+    ['evidence wrong digest', (d) => (d.artifacts![0].reference = 'd'.repeat(64))],
+    ['second observation', (d) => d.observations!.push(clone(d.observations![0]))],
+    ['second artifact', (d) => d.artifacts!.push(clone(d.artifacts![0]))],
+    ['persistence keep live', (d) => (d.persistence = 'keep_live')],
+    ['ok false', (d) => (d.ok = false)],
+    ['complete false', (d) => (d.complete = false)],
+  ]
+  it.each(forgedCases)('rejects forged creation receipt: %s', async (name, mutate) => {
+    const domain = clone(baseDomain())
+    mutate(domain)
+    const { receipt, handler } = await runBox(domain)
+    expectFailure(receipt, BOX_CREATE, RECOVERY, true, NEEDS, domain, name)
+    expect(handler, name).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an uncommitted creation claim as needs recovery without succeeding', async () => {
+    const domain = clone(baseDomain())
+    domain.committed = false
+    const { receipt } = await runBox(domain)
+    expectFailure(receipt, BOX_CREATE, RECOVERY, 'unknown', NEEDS, domain, 'uncommitted')
+  })
+
+  it('keeps existing write receipts requiring an old target and revision advance', async () => {
+    const forged: OperatorDomainResult = {
+      ...domainOk(BEVEL_ADD, VALID[BEVEL_ADD]),
+      targets: [],
+      affected: [ref(), { ...CREATED_MESH }],
+    }
+    const registry = createOperatorRegistry()
+    registry.register(BEVEL_ADD, vi.fn(async () => forged))
+    const receipt = await createOperatorInvoker(registry).invoke(
+      BEVEL_ADD,
+      VALID[BEVEL_ADD],
+      ctx(MAIN),
+    )
+    expectFailure(receipt, BEVEL_ADD, RECOVERY, true, NEEDS, forged, 'old target still required')
   })
 })
