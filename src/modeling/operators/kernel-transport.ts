@@ -50,9 +50,9 @@ const P_DESCRIPTORS = MODELING_ACTION_DESCRIPTORS.filter(
     entry.tier === 'blender-session' &&
     (entry.effect === 'read' || entry.effect === 'write'),
 )
-const BASE_P_OPS = P_DESCRIPTORS.filter((entry) => !entry.op.startsWith('modeling_gn_')).map(
-  (entry) => entry.op,
-)
+const BASE_P_OPS = P_DESCRIPTORS.filter(
+  (entry) => !entry.op.startsWith('modeling_gn_') && entry.op !== 'modeling_evaluate',
+).map((entry) => entry.op)
 const GRAPH_P_OPS = P_DESCRIPTORS.filter((entry) => entry.op.startsWith('modeling_gn_')).map(
   (entry) => entry.op,
 )
@@ -187,8 +187,43 @@ export function resolveKernelReadiness(options: KernelReadinessOptions = {}): Ke
     }
   }
   const ops = [...baseOps, ...graphOps]
+  if (baseOps.length && evaluationReady(dispatchPath, exists, readText))
+    ops.push('modeling_evaluate')
   const kernel = baseOps.length > 0
   return { ready: gateway && kernel, gateway, kernel, ops }
+}
+
+function evaluationReady(
+  dispatch: string,
+  exists: (file: string) => boolean,
+  read: (file: string) => string,
+) {
+  const root = path.resolve(path.dirname(dispatch), '../evaluation')
+  const required = [
+    'action',
+    'evidence',
+    'assess',
+    'assessment_result',
+    'assessment_policy',
+    'rulepacks',
+    'approved_policy',
+    'delivery_policy',
+    'assessment_evidence',
+    'assessment_rules',
+    'topology',
+    'topology_advanced',
+  ]
+  if (!required.every((name) => exists(path.join(root, name + '.py')))) return false
+  try {
+    const code = read(dispatch)
+    return (
+      /^def execute_read\(/m.test(read(path.join(root, 'action.py'))) &&
+      /^ {4}"modeling_evaluate": "read",$/m.test(code) &&
+      /^ {8}result = action\.execute_read\(value\)$/m.test(code)
+    )
+  } catch {
+    return false
+  }
 }
 
 function resolveCaller(
@@ -449,9 +484,13 @@ function buildKernelTransportBinding(
   const readiness = resolveKernelReadiness(options.readiness)
   if (!readiness.ready) return undefined
   const baseOps = readiness.ops.filter((op) => !isGraphModelingOp(op))
-  const allowedOps = options.workflow.graphActions(
+  const graphSelection = options.workflow.graphActions(
     () => baseOps,
     () => readiness.ops,
+  )
+  const allowedOps = options.workflow.evaluationEvidence(
+    () => graphSelection.filter((op) => op !== 'modeling_evaluate'),
+    () => graphSelection,
   )
   const evidence: KernelRouteEvidence[] = []
   for (const op of allowedOps) {

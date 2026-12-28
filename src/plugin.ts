@@ -7,6 +7,8 @@
 import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import { createEvaluationRuntime } from './modeling/tasks/evaluation-runtime.js'
+import type { EvaluationProviderResolver } from './modeling/tasks/evaluation-provider-resolver.js'
 import {
   createKernelTransportBinding,
   mergeModelingOpBindings,
@@ -244,7 +246,7 @@ function resolveModelingOp(
   binding: GatewayBinding,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
-): ModelingOpBinding | undefined {
+): { binding?: ModelingOpBinding; resolver?: EvaluationProviderResolver } | undefined {
   const profileName = ctx.profileContext?.name
   if (
     !hostProfile.profileMode ||
@@ -256,9 +258,21 @@ function resolveModelingOp(
   }
   const selectors = operatorSelectors(profileName)
   const workflow = workflowSelectors(profileName)
-  const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors)
   const kernel = createKernelTransportBinding({ binding, selectors, workflow })
-  return mergeModelingOpBindings(host, kernel)
+  const runtime =
+    kernel &&
+    workflow.evaluationEvidence(
+      () => undefined,
+      () => createEvaluationRuntime(profileName, workflow, kernel),
+    )
+  if (runtime)
+    ctx.effect(() => () => runtime.resolver.clear(), 'dsh-blender-plugin: evaluation archive')
+  const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors, runtime?.resolver)
+  const merged = mergeModelingOpBindings(host, runtime?.kernel ?? kernel)
+  return {
+    ...(merged ? { binding: merged } : {}),
+    ...(runtime ? { resolver: runtime.resolver } : {}),
+  }
 }
 
 /**
@@ -291,12 +305,14 @@ function registerModelingToolSurface(
 ): void {
   // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
   // 1.11：同一有效条件才向工具链注入脚本栅栏与视图证据惰性选择器。
+  const modeling = resolveModelingOp(ctx, binding, hostProfile, homeLayout)
   registerToolSurface(
     ctx,
     binding,
-    resolveModelingOp(ctx, binding, hostProfile, homeLayout),
+    modeling?.binding,
     resolveToolSelectors(ctx, hostProfile, homeLayout),
   )
+  registerModelingReadSurface(ctx, hostProfile, homeLayout, modeling?.resolver)
 }
 
 export function apply(ctx: HostContext, config: Config): void {
@@ -417,13 +433,13 @@ export function apply(ctx: HostContext, config: Config): void {
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
   // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
   registerModelingToolSurface(ctx, binding, hostProfile, homeLayout)
-  registerModelingReadSurface(ctx, hostProfile, homeLayout)
 }
 
 function registerModelingReadSurface(
   ctx: HostContext,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
+  resolver?: EvaluationProviderResolver,
 ): void {
   const profileName = ctx.profileContext?.name
   if (
@@ -442,6 +458,7 @@ function registerModelingReadSurface(
         profile: profileName,
         home: hostProfile.home,
         selectors: workflow,
+        ...(resolver ? { evidenceResolver: resolver } : {}),
       }),
   )
 }

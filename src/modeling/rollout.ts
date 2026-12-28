@@ -86,6 +86,7 @@ const alpha2OptIns = new Set<Slice>([
   '4.9',
   '4.10',
   '5.10',
+  '6.9',
   '6.7',
 ])
 
@@ -232,6 +233,7 @@ const workflowRequirements = Object.freeze({
   taskPanel: Object.freeze(['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10'] as const),
   externalFence: Object.freeze(['4.1', '4.2', '4.9'] as const),
   kernelActions: Object.freeze(['4.1', '4.2', '4.9', '4.10'] as const),
+  evaluationEvidence: Object.freeze(['4.1', '4.2', '3.6', '3.7', '4.9', '4.10', '6.9'] as const),
   graphActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '5.10'] as const),
   viewEvidence: Object.freeze(['4.1', '4.2', '6.7'] as const),
 })
@@ -261,6 +263,7 @@ export function workflowSelectors(
     taskPanel: select(workflowRequirements.taskPanel),
     externalFence: select(workflowRequirements.externalFence),
     kernelActions: select(workflowRequirements.kernelActions),
+    evaluationEvidence: select(workflowRequirements.evaluationEvidence),
     graphActions: select(workflowRequirements.graphActions),
     viewEvidence: select(workflowRequirements.viewEvidence),
   })
