@@ -61,6 +61,16 @@ const SECRET = 'sk-live-secret-1234567890'
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
+
+function expectOriginalKernel(ops: readonly string[]) {
+  const graph = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
+  const original = P_OPS.filter((op) => !op.startsWith('modeling_gn_'))
+  expect(original).toHaveLength(9)
+  expect(graph).toHaveLength(11)
+  for (const op of original) expect(ops).toContain(op)
+  for (const op of graph) expect(ops).not.toContain(op)
+}
+
 const H_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'H' && entry.tier === 'host-local',
 ).map((entry) => entry.op)
@@ -709,7 +719,7 @@ describe('kernel transport readiness and registration', () => {
     const pTool = pOnly.tool('blender_op')
     const pEnum = opEnumOf(pTool)
     expect(pTool).toBeDefined()
-    for (const op of P_OPS) expect(pEnum).toContain(op)
+    expectOriginalKernel(pEnum)
     for (const op of H_OPS) expect(pEnum).not.toContain(op)
     expect(asRecord(asRecord(pTool.parameters).properties).modeling).toBeDefined()
     expect(violations(pTool.output.schema, { text: 'legacy' })).toEqual([])
@@ -721,7 +731,7 @@ describe('kernel transport readiness and registration', () => {
     )
     const bothEnum = opEnumOf(both.tool('blender_op'))
     for (const op of H_OPS) expect(bothEnum).toContain(op)
-    for (const op of P_OPS) expect(bothEnum).toContain(op)
+    expectOriginalKernel(bothEnum)
 
     const selectors = operatorSelectors('web')
     const workflow = workflowSelectors('web')
