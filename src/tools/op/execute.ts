@@ -54,6 +54,25 @@ export interface RoutedOp {
 }
 
 const PLAN_OP_SET = new Set<string>(TOOL_OP_PLAN_OPS)
+const PROTECTED_MODEL_FIELDS = new Set(
+  (
+    'decision_grant decisionGrant grant grant_token grantToken human_decision humanDecision ' +
+    'decision decision_id request_sha256 public_key publicKey public_keys publicKeys ' +
+    'verification_key verificationKey verification_keys verificationKeys alg kid typ iss aud ' +
+    'sidecar decision_sidecar decisionSidecar trusted_context trustedContext user_accepted ' +
+    'userAccepted'
+  ).split(' '),
+)
+
+function stripModelTrustFields(args: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(args)) {
+    if (PROTECTED_MODEL_FIELDS.has(key)) continue
+    const value = args[key]
+    out[key] = key === 'modeling' && isRecord(value) ? stripModelTrustFields(value) : value
+  }
+  return out
+}
 
 /** Returns null when op belongs to action (or is omitted and the action has a default). */
 export function actionOpError(
@@ -130,7 +149,7 @@ async function routeModelingOp(
   args: Record<string, unknown>,
   dispatch: ModelingDispatch,
 ): Promise<{ handled: boolean; value?: unknown }> {
-  const record = isRecord(args) ? args : {}
+  const record = stripModelTrustFields(isRecord(args) ? args : {})
   const op = typeof record.op === 'string' ? record.op : ''
   if (op && dispatch.legal.includes(op)) {
     return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
