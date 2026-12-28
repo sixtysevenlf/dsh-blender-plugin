@@ -26,6 +26,8 @@
 
 - **1.16 面板与协议的 TypeScript 项目归属。** 全量布局检查在生产打包后发现五个重复根文件。浏览器组件仅归 Web 工程，服务端与浏览器共用的纯协议仅归 Host 根工程，同时通过实际浏览器依赖图确认被消费。
 
+- **1.19 几何节点动作接入正式分派。** 原 5.10 只声明新动作与生成面，正式分派、写集与恢复不在其 Scope。1.19 在既有 9 个 P 动作之外，把已声明的 GN 动作接入同一受信分派、写前保护和统一回执。
+
 ## Capabilities
 
 ### New Capabilities
@@ -38,4 +40,4 @@
 
 ## Impact
 
-只触及 1.1–1.16 各自 `Scope:` 声明的文件与新建的 `src/modeling/tasks/ledger-path.ts`、`runtime/core/dispatcher/modeling.ts`、`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py`、`src/modeling/operators/kernel-transport.ts`、`tests/integration/js/modeling/kernel-supervised.test.ts` 及各自新测试；不改原任务、生成物、`contracts/source/**`、既有 Gateway 授权、DNN／Tripo、旧静态 fixture 或 SQLite DDL。六工具集合、旧 `blender_op` 参数与输出、H 账本动作路径保持不变。不联网、不推送、不请求付费模型、不操作用户工程。
+只触及 1.1–1.21 各自 `Scope:` 声明的文件。1.19 配合主任务 5.10 的声明，按 4.0 唯一生成链派生新动作，1.20 保持模型回执封闭，1.21 对照资产库合入后的上游公开基线。既有 Gateway 授权、DNN／Tripo、原始历史清单、SQLite DDL、六工具集合与旧调用语义保持不变。验收使用隔离环境，不请求付费模型，不操作用户工程。
