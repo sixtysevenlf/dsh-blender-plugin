@@ -249,6 +249,30 @@ describe('observability documentation contract', () => {
     }
     expect(tut).toContain('metadata_saved:false')
   })
+  it('documents typed readiness presentation, TUI diagnostics and actionable failure receipts', () => {
+    const tut = read('docs/操作教程.md')
+    for (const token of [
+      'readiness.bpy',
+      'not ready',
+      'unknown',
+      'checkedAt',
+      'degraded=true',
+      'issues',
+      'evidence=',
+      'logPath',
+      'metrics',
+      '降级',
+      '问题',
+      'requestId',
+      'addonRequestId',
+      'jobId',
+      'next_action',
+      'attemptRequestIds',
+      'gatewayFailure',
+    ]) {
+      expect(tut, token).toContain(token)
+    }
+  })
   it('documents gateway metrics and trusted health contracts', () => {
     const tut = read('docs/操作教程.md')
     const arch = read('docs/architecture.md')
