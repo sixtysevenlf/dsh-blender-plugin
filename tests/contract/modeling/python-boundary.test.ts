@@ -51,7 +51,18 @@ const GRAPH_P_ACTIONS = [
 const ALL_P_ACTIONS = [...P_ACTIONS, ...GRAPH_P_ACTIONS]
 
 describe('python private modeling boundary', () => {
-  it('declares target.internalDomains and keeps seven public domains, 43 modules and 38 addresses', async () => {
+  it('declares target.internalDomains and keeps seven public domains, 44 modules and 39 addresses', async () => {
+    expect(counts).toMatchObject({
+      publicDomains: 7,
+      modules: 44,
+      compatDomains: 6,
+      compatDomainMap: 7,
+      compatModuleMap: 43,
+      addresses: 39,
+      modelingActions: 20,
+      importlinterContracts: 3,
+      internalDomainsFieldLines: 1,
+    })
     const source = JSON.parse(fs.readFileSync(pkgPath('contracts/source/python.json'), 'utf8'))
     expect(source.target.domains).toEqual(PUBLIC_DOMAINS)
     expect(source.target.internalDomains).toEqual(['modeling'])
@@ -113,10 +124,26 @@ describe('python private modeling boundary', () => {
       string,
       { op: string; owner: string; tier: string }
     >
-    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(counts.modelingActions)
-    expect(Object.keys(actions).sort()).toEqual([...P_ACTIONS].sort())
-    for (const op of P_ACTIONS) {
-      expect(actions[op]).toMatchObject({ op, owner: 'P', tier: 'blender-session' })
+    expect(counts.modelingActions).toBe(20)
+    expect((registry.match(/"op": "modeling_/g) ?? []).length).toBe(20)
+    expect(Object.keys(actions).sort()).toEqual([...ALL_P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(0, 9).sort()).toEqual([...P_ACTIONS].sort())
+    expect(Object.keys(actions).slice(9)).toEqual([...GRAPH_P_ACTIONS])
+    for (const op of ALL_P_ACTIONS) {
+      const read = [
+        'modeling_observe',
+        'modeling_modifier_list',
+        'modeling_gn_catalog',
+        'modeling_gn_inspect',
+        'modeling_gn_sample',
+      ].includes(op)
+      expect(actions[op], op).toMatchObject({
+        op,
+        owner: 'P',
+        tier: 'blender-session',
+        effect: read ? 'read' : 'write',
+        roles: ['main', 'sub'],
+      })
     }
   })
 

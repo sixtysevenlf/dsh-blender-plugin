@@ -122,6 +122,7 @@ const UNION = [...FROZEN, ...GRAPH_P] as const
 const GRAPH_READ = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'] as const
 const ALL_READ = [...P_READ, ...GRAPH_READ] as const
 const ALL_WRITE = ALL_P.filter((op) => !(ALL_READ as readonly string[]).includes(op))
+const GRAPH_WRITE = GRAPH_P.filter((op) => !(GRAPH_READ as readonly string[]).includes(op))
 const SIX_TOOLS = [
   'blender_inspect',
   'blender_op',
@@ -209,6 +210,12 @@ function valueFor(param: Param): unknown {
       return 'in_progress'
     case 'budgets':
       return []
+    case 'gn_number':
+      return 1.5
+    case 'gn_socket':
+      return 'NodeSocketFloat'
+    case 'gn_direction':
+      return 'INPUT'
     default:
       throw new Error('unmapped parameter type ' + param.type)
   }
@@ -241,14 +248,18 @@ async function pythonModelingActions(): Promise<JsonRecord> {
 }
 
 describe('4.10 first kernel ops surface', () => {
-  it('freezes the 17 source actions across SDK enum, descriptors, policy, catalog and Python registry', async () => {
+  it('freezes the 17 initial actions plus 11 graph actions across SDK enum, descriptors, policy, catalog and Python registry', async () => {
     expect(source.version).toBe(1)
     expect(source.status).toBe('declaration-only')
     expect(source.owner).toBe('I')
     expect(source.tool).toBe('blender_op')
     expect(source.prefix).toBe('modeling_')
-    expect(source.actions.map((action) => action.op)).toEqual([...FROZEN])
-    expect(generation.source.counts).toEqual({ total: 17, hostLocal: 8, blenderSession: 9 })
+    expect(FROZEN).toHaveLength(17)
+    expect(GRAPH_P).toHaveLength(11)
+    expect(source.actions.map((action) => action.op)).toEqual([...UNION])
+    expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
+    expect(source.actions.slice(17).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(generation.source.counts).toEqual({ total: 28, hostLocal: 8, blenderSession: 20 })
     expect(generation.source.status).toBe('declaration-only')
     expect(generation.source.tool).toBe('blender_op')
     expect(generation.exports).toMatchObject({
@@ -261,12 +272,17 @@ describe('4.10 first kernel ops surface', () => {
       pythonActions: 'MODELING_ACTIONS',
     })
 
-    expect([...MODELING_ACTION_ENUM]).toEqual([...FROZEN])
-    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FROZEN])
-    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FROZEN])
-    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FROZEN])
-    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...FROZEN])
-    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...FROZEN])
+    expect([...MODELING_ACTION_ENUM]).toEqual([...UNION])
+    expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
+    expect(MODELING_ACTION_ENUM.slice(17)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...UNION])
+    expect(MODELING_ACTION_DESCRIPTORS.slice(0, 17).map((entry) => entry.op)).toEqual([
+      ...FROZEN,
+    ])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...UNION])
 
     for (const action of source.actions) {
       const descriptor = descriptors.get(action.op)
@@ -298,25 +314,29 @@ describe('4.10 first kernel ops surface', () => {
     const host = source.actions.filter((action) => action.owner === 'H')
     const kernel = source.actions.filter((action) => action.owner === 'P')
     expect(host.map((action) => action.op)).toEqual([...FROZEN_H])
-    expect(kernel.map((action) => action.op)).toEqual([...FROZEN_P])
+    expect(kernel.map((action) => action.op)).toEqual([...ALL_P])
+    expect(kernel.slice(0, 9).map((action) => action.op)).toEqual([...FROZEN_P])
+    expect(kernel.slice(9).map((action) => action.op)).toEqual([...GRAPH_P])
     expect(host.every((action) => action.tier === 'host-local')).toBe(true)
     expect(kernel.every((action) => action.tier === 'blender-session')).toBe(true)
     expect(kernel.filter((action) => action.effect === 'read').map((action) => action.op)).toEqual([
-      ...P_READ,
+      ...ALL_READ,
     ])
     expect(kernel.filter((action) => action.effect === 'write').map((action) => action.op)).toEqual(
-      P_WRITE,
+      ALL_WRITE,
     )
     expect(
       kernel.every((action) => action.roles.includes('main') && action.roles.includes('sub')),
     ).toBe(true)
 
     const pythonActions = await pythonModelingActions()
-    expect(Object.keys(pythonActions)).toEqual([...FROZEN_P])
-    for (const op of FROZEN_P) {
+    expect(Object.keys(pythonActions)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions).slice(0, 9)).toEqual([...FROZEN_P])
+    expect(Object.keys(pythonActions).slice(9)).toEqual([...GRAPH_P])
+    for (const op of ALL_P) {
       expect(pythonActions[op]).toEqual(descriptors.get(op))
     }
-    for (const op of [...FROZEN_H, ...FROZEN_P]) {
+    for (const op of [...FROZEN_H, ...ALL_P]) {
       expect(PLAN_HOST_LOCAL_OPS).not.toContain(op)
       expect(PLAN_SESSION_FREE_OPS).not.toContain(op)
       expect(opPolicySource.readOnlyOps).not.toContain(op)
@@ -347,6 +367,9 @@ describe('4.10 first kernel ops surface', () => {
       evidence_ids: 'array',
       progress: 'string',
       budgets: 'array',
+      gn_number: 'number',
+      gn_socket: 'string',
+      gn_direction: 'string',
     }
     for (const action of source.actions) {
       const sdk = schemaOf(MODELING_ACTION_SCHEMAS, action.op)
@@ -381,7 +404,9 @@ describe('4.10 first kernel ops surface', () => {
         expect(strict.type, action.op + '.' + name).toBe(expectedTypes[param.type])
         if (
           !Object.hasOwn(param, 'const') &&
-          ['view', 'persistence', 'progress', 'boolean_operation'].includes(param.type)
+          ['view', 'persistence', 'progress', 'boolean_operation', 'gn_socket', 'gn_direction'].includes(
+            param.type,
+          )
         ) {
           expect(prop.enum, action.op + '.' + name).toEqual(types[param.type])
           expect(strict.enum, action.op + '.' + name).toEqual(types[param.type])
@@ -434,6 +459,13 @@ describe('4.10 first kernel ops surface', () => {
   it('aligns the runtime dispatcher registry and error ownership with the frozen policy', () => {
     const existing = new Set<string>(MODELING_ERROR_CATALOG.existing)
     const domain = MODELING_ERROR_CATALOG.domain as Record<string, { owner: string }>
+    expect(MODELING_ERROR_CATALOG).toEqual(source.errors)
+    expect(Object.keys(domain).sort()).toEqual(Object.keys(source.errors.domain).sort())
+    expect(
+      Object.keys(domain)
+        .filter((code) => !code.startsWith('modeling_'))
+        .sort(),
+    ).toEqual(['input_is_linked', 'out_of_range'])
     for (const [code, entry] of Object.entries(source.errors.domain)) {
       expect(domain[code], code).toBeDefined()
       expect(domain[code].owner, code).toBe(entry.owner)
@@ -460,7 +492,7 @@ describe('4.10 first kernel ops surface', () => {
       py: true,
       write_scope: 'exclusive',
     })
-    for (const op of FROZEN_P) {
+    for (const op of ALL_P) {
       const effect = descriptors.get(op)?.effect
       const plan = validateModelingRequest(readPayload(op), 'plan')
       const act = validateModelingRequest(writePayload(op), 'act')
@@ -539,7 +571,7 @@ describe('4.10 first kernel ops surface', () => {
       ...GRAPH_READ,
     ])
     expect(graph.filter((action) => action.effect === 'write').map((action) => action.op)).toEqual(
-      ALL_WRITE,
+      GRAPH_WRITE,
     )
     const pythonActions = await pythonModelingActions()
     expect(Object.keys(pythonActions)).toEqual([...ALL_P])
