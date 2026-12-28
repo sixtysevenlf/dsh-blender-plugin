@@ -20,7 +20,8 @@ const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'modeling')
 const REAL_GATE = JSON.parse(
   fs.readFileSync(path.join(FIXTURES, 'replay-decision-gate.json'), 'utf8'),
 )
-const REAL_TASKS = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'replay-tasks.json'), 'utf8'))
+const REPLAY_SET = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'replay-tasks.json'), 'utf8'))
+const REAL_TASKS = REPLAY_SET.original_intake ?? REPLAY_SET
 const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'wf28-replay-summary-'))
 const BASE_CATEGORIES = [
   'hard_surface',
@@ -367,6 +368,46 @@ function runBundle(
 function expectReject(parts: any, code: string) {
   expect(rejectionCode(() => runBundle(parts))).toBe(code)
 }
+
+describe('approved redacted replay set', () => {
+  it('binds six historical prompts to local answer references and keeps the original intake inert', () => {
+    expect(validateTaskSet(REPLAY_SET, REAL_GATE)).toBe(REPLAY_SET)
+    expect(REPLAY_SET.original_intake).toBeDefined()
+    expect(REPLAY_SET.gate_content_sha256).toBe(gateContentHash(REAL_GATE))
+    expect(REPLAY_SET.authorization.recorded_ref).toBe('ask_cc2ce90127bcb0eb5a805af6')
+    expect(REPLAY_SET.execution_authorization.ref).toBe('ask_6d9bd2f702ffa051e370e905')
+    expect(REPLAY_SET.execution_authorization.new_charges).toBe(false)
+    expect(REPLAY_SET.baseline.commit).toBe('235268de4e811d520290edaa566e19a8d2deb1c5')
+    expect(REPLAY_SET.baseline.package_sha256).toBe(
+      '55b3ac5367724aeb44296a3da32cf2ce5ffe998b16915b54d63e4384d369aec9',
+    )
+    expect(REPLAY_SET.tasks.map((t: any) => t.category)).toEqual(BASE_CATEGORIES)
+    const prompts = new Set<string>()
+    const references = new Set<string>()
+    for (const task of REPLAY_SET.tasks) {
+      expect(task.target_hosts).toEqual([...ENDS])
+      expect(task.source.kind).toBe('historical-real-task')
+      expect(task.authorization.ref).toBe(REPLAY_SET.authorization.recorded_ref)
+      expect(task.prompt_ref).toBe('sha256:' + sha256Hex(task.prompt))
+      expect(task.prompt.length).toBeGreaterThan(100)
+      expect(task.prompt).not.toMatch(
+        /mvs_|ask_|https?:|[A-Za-z]:[\\/]|候选|上次|基线|评者|历史|盲评/,
+      )
+      expect(task.old_baseline_answer.artifact_ref).toMatch(/^local-answer-sha256:[a-f0-9]{64}$/)
+      expect(task.dependent_assets).toEqual([])
+      prompts.add(task.prompt_ref)
+      references.add(task.old_baseline_answer.artifact_ref)
+    }
+    expect(prompts.size).toBe(6)
+    expect(references.size).toBe(6)
+    expect(REPLAY_SET.environment_contract.max_rounds).toBe(60)
+    expect(REPLAY_SET.environment_contract.budget.max_wall_time_ms).toBe(2700000)
+    expect(REPLAY_SET.environment_contract.host_versions).toEqual({
+      'dsh-web': '0.4.0-alpha.2',
+      'dsh-desktop': '0.4.0-alpha.2',
+    })
+  })
+})
 
 describe('pending real replay fixtures', () => {
   it('keeps real samples empty under an approved, frozen and hash-bound gate', () => {
