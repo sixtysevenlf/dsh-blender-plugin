@@ -31,6 +31,7 @@ import type {
 } from './model.js'
 import { DEFAULT_CAPACITY } from './model.js'
 import { snapshotObservationContext } from '#shared/observability/context.js'
+import { isWorkerRpcError } from '../../execution/workers/api.js'
 import type { EventLogger } from '#shared/observability/types.js'
 import { planRenderCacheWithReason, RENDER_PASSES_MANIFEST_VERSION } from './cache.js'
 import type { PromoteFrame, RenderCache, RenderCacheEntry, RenderCachePlan } from './cache.js'
@@ -226,6 +227,27 @@ export interface CreateJobQueueOptions extends QueueOptions {
 }
 
 /** Composition-root helper: inject logger/clock into the single JobQueue. */
+function workerRpcJobFailure(job: JobRecord, error: unknown): AvailabilityFailure {
+  const rpc = isWorkerRpcError(error) ? error : null
+  const timeout = !!(rpc && (rpc.timedOut || rpc.rpcReason === 'worker_timeout'))
+  const evidence = rpc
+    ? { jobId: job.id, ...rpc.evidence() }
+    : { jobId: job.id, message: errorText(error) }
+  return availabilityFailure({
+    stage: job.kind === 'render' ? 'render' : 'spawn',
+    code: timeout ? 'job_timeout' : 'job_execution_failed',
+    rootCause: errorText(error),
+    fix: timeout
+      ? 'The worker did not answer in time; reduce the workload or raise the timeout, then retry.'
+      : 'Read the worker RPC evidence and logs, fix the reported cause, then resubmit.',
+    fallback: {
+      kind: 'unavailable',
+      summary: timeout ? 'retry with a larger timeout' : 'resubmit the job',
+    },
+    evidence,
+  })
+}
+
 export function createJobQueue(options: CreateJobQueueOptions): JobQueue {
   const { logger, clock, ...rest } = options
   return new JobQueue({
@@ -903,6 +925,10 @@ export class JobQueue {
     try {
       handle = this.executor.start(snapshot(job))
     } catch (e) {
+      if (isWorkerRpcError(e)) {
+        this.fail(job.id, workerRpcJobFailure(job, e))
+        return
+      }
       this.fail(
         job.id,
         availabilityFailure({
@@ -936,14 +962,16 @@ export class JobQueue {
       (error) =>
         this.fail(
           job.id,
-          availabilityFailure({
-            stage: job.kind === 'render' ? 'render' : 'spawn',
-            code: 'job_execution_failed',
-            rootCause: errorText(error),
-            fix: 'Read the job logs, fix the reported cause, then resubmit.',
-            fallback: { kind: 'unavailable', summary: 'resubmit the job' },
-            evidence: { jobId: job.id },
-          }),
+          isWorkerRpcError(error)
+            ? workerRpcJobFailure(job, error)
+            : availabilityFailure({
+                stage: job.kind === 'render' ? 'render' : 'spawn',
+                code: 'job_execution_failed',
+                rootCause: errorText(error),
+                fix: 'Read the job logs, fix the reported cause, then resubmit.',
+                fallback: { kind: 'unavailable', summary: 'resubmit the job' },
+                evidence: { jobId: job.id },
+              }),
         ),
     )
   }
@@ -959,6 +987,15 @@ export class JobQueue {
     this.store.update(id, (record) => ({
       ...record,
       logs: { stdout: result.stdout, stderr: result.stderr },
+      ...(result.stdoutCapture || result.stderrCapture || result.logCaptureFailures
+        ? {
+            logsMeta: {
+              stdoutCapture: result.stdoutCapture || null,
+              stderrCapture: result.stderrCapture || null,
+              logCaptureFailures: result.logCaptureFailures || [],
+            },
+          }
+        : {}),
       result: {
         exitCode: result.exitCode,
         signal: result.signal,

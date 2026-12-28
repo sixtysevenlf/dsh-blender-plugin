@@ -940,15 +940,6 @@
       "reviewBy": "2027-06-30"
     },
     {
-      "file": "runtime/execution/workers/index.ts",
-      "name": "createWorkersApi",
-      "lines": 101,
-      "classification": "dispatch-table",
-      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
-      "owner": "runtime",
-      "reviewBy": "2027-06-30"
-    },
-    {
       "file": "runtime/http/host/scene-items.ts",
       "name": "hostStateView",
       "lines": 111,
@@ -1431,6 +1422,60 @@
       "lines": 104,
       "classification": "orchestration",
       "reason": "Job terminal result/promote/complete orchestration across store and render cache.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/receipt.ts",
+      "name": "buildHeadlessReceipt",
+      "lines": 82,
+      "classification": "formatting",
+      "reason": "Receipt formatter: field order is the public headless receipt contract.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/api.ts",
+      "name": "workerCall",
+      "lines": 109,
+      "classification": "integration-io",
+      "reason": "Worker RPC adapter: one newline-framed request lifecycle with UTF-8 decoding, EOF handling and bounded evidence.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/api.ts",
+      "name": "<anonymous>",
+      "lines": 103,
+      "classification": "integration-io",
+      "reason": "Promise executor for the single worker RPC request socket lifecycle.",
+      "owner": "addon",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/worker-start.ts",
+      "name": "assertWorkerReady",
+      "lines": 86,
+      "classification": "orchestration",
+      "reason": "Worker startup classification: readiness, spawn ENOENT/EACCES and boot/preload failure conversion.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/headless/run-stages.ts",
+      "name": "collectHeadlessOutcome",
+      "lines": 87,
+      "classification": "orchestration",
+      "reason": "Headless outcome collection: spawn, capture/log fallback, parse and failure classification are one ordered result pipeline.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/execution/workers/index.ts",
+      "name": "createWorkersApi",
+      "lines": 83,
+      "classification": "dispatch-table",
+      "reason": "Worker API factory: one handler per worker start/exec/status/stop/restart op.",
       "owner": "runtime",
       "reviewBy": "2027-06-30"
     }

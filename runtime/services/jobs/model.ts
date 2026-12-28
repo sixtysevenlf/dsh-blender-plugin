@@ -119,6 +119,7 @@ export interface JobRecord {
   result: JobResult | null
   artifacts: string[]
   logs: JobLogs
+  logsMeta?: Record<string, unknown>
   error: AvailabilityFailure | null
   events: JobEvent[]
   /** Temp working directory owned by the executor; removed on finish/restore. */
@@ -144,6 +145,9 @@ export interface JobExecutionResult {
   artifacts?: string[]
   parsed?: unknown
   error?: AvailabilityFailure
+  stdoutCapture?: unknown
+  stderrCapture?: unknown
+  logCaptureFailures?: unknown
 }
 
 export interface JobHandle {

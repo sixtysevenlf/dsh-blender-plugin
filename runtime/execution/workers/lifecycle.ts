@@ -10,8 +10,11 @@ export async function workerStop(
   const w = workerState(ctx, nameArg)
   if (!workerAlive(w)) {
     w.ready = false
+    w.state = 'stopped'
     return { name: w.name, stopped: false, wasAlive: false }
   }
+  w.state = 'stopping'
+  w.ready = false
   let bye = null
   try {
     bye = await workerCall(w, { op: 'shutdown' }, 8000)

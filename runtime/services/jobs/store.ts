@@ -301,6 +301,7 @@ function sanitizeRow(value: unknown): JobRecord | null {
       stdout: logs ? text(logs.stdout) : '',
       stderr: logs ? text(logs.stderr) : '',
     },
+    ...(isRecord(value.logsMeta) ? { logsMeta: value.logsMeta } : {}),
     error: isRecord(value.error) ? (value.error as unknown as JobRecord['error']) : null,
     events: Array.isArray(value.events)
       ? (value.events.filter((x) => isRecord(x)) as unknown as JobRecord['events'])
