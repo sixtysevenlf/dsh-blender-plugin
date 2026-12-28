@@ -2,7 +2,7 @@
 
 ## 前置条件（清理已完成，不计入 tracked tasks）
 
-- 旧 Harden 已在提交本规划前按用户确认归档到仓库外 `C:/Users/ASUS/AppData/Local/Temp/dsh-blender-plugin-harden-archive-20261228-2132`（含旧 `harden-observability-and-debuggability` change、旧审计/ADR、99 个暂存文件的完整副本与 patch、旧 `lib/` 编译产物），并已退出暂存、恢复到 HEAD `3b00dbfc`、清理新增文件与空目录。apply 时工作树/索引应干净且只含本 change 的已提交规划；若发现旧 Harden 残留或暂存回潮，停止并报告，不得将其混入提交。
+- 旧 Harden 已在提交本规划前按用户确认归档到项目上层 Local Workspace 的 `D:/Workbench/Agent/Local Workspace/local-workspace/archive/dsh-blender-plugin/dsh-blender-plugin-harden-archive-20261228-2132`（含旧 `harden-observability-and-debuggability` change、旧审计/ADR、99 个暂存文件的完整副本与 patch、旧 `lib/` 编译产物；此前另一份相关备份位于同目录的 `dsh-blender-plugin-wip-20261228-1955`；C 盘临时副本已移除），并已退出暂存、恢复到 HEAD `3b00dbfc`、清理新增文件与空目录。apply 时工作树/索引应干净且只含本 change 的已提交规划；若发现旧 Harden 残留或暂存回潮，停止并报告，不得将其混入提交。
 - 仅当用户明确批准 apply 后才修改产品代码；一任务一 commit，提交信息带 `AI-Assisted: DeepSeek Harness (deepseek-flash)`；严格遵循各任务的 `Scope:`/`Out:`，越界、验证无法执行或与 design/spec 冲突时停止报告。
 - 保持公共表面计数不变（6 tools / 37 families / 246 ops / 25 条注册 addon 命令（26 wire）/ 29 路由 / protocol 13），不改生成计数文件；新增目录与跨元素导入必须在所属任务同步更新边界声明。各任务优先把新增函数控制在 80 行预算内；确需 allowlist 时只在该任务 Scope 内补必需条目（含分类、reason、owner、reviewBy）。
 - 目标验收平台为 Windows 原生与 Linux（WSL2/CI）；不要求 macOS。每组落地自己的测试与文档，不在最终组补欠账。
