@@ -994,7 +994,13 @@ def test_packaged_policy_core_does_not_require_repo_build_artifact(monkeypatch):
 def _make_directory_link(link, target):
     if os.name == "nt":
         result = subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            [
+                shutil.which("node") or "node",
+                "-e",
+                "require('node:fs').symlinkSync(process.argv[1], process.argv[2], 'junction')",
+                str(target),
+                str(link),
+            ],
             capture_output=True,
             text=True,
             encoding="utf-8",
