@@ -1,6 +1,6 @@
 # 真实回放持久证据包 v1（占位）
 
-> **状态：尚无正式证据。** 当前目录只有本说明。9.3 决策门与协议仍是[未批准提案](../../replay-protocol.md)，真实回放集因无用户授权素材保持空集并标记 `pending_privacy_authorization`；尚未运行基线或候选，不存在已冻结样本、评分、报告或版本胜出。
+> **状态：尚无正式证据。** 当前目录只有本说明。9.3 决策门与协议仍是[未批准提案](../../replay-protocol.md)，正式回放集保持空集并标记 `pending_privacy_authorization`；用户仅授权在本地整理 6 项脱敏候选，状态为 `pending_candidate_review`，未冻结、不可运行；尚未运行基线或候选，不存在已冻结样本、评分、报告或版本胜出。
 
 本目录按[任务 9.3](../../../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的 Scope 预留为版本化持久证据包根目录，后续 9.4、9.5、9.6 分别在此持久化基线、候选与报告。原始私有会话只可留在受控本地；进入版本化证据的只能是脱敏逐任务表、评分记录、SHA-256 清单与生成版本，不得含凭据、用户私密原文或未授权模型项目内容。
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [回放协议与待批准门](../../replay-protocol.md) | 9.3 协议、拟定门槛、盲评流程与批准要求 | 未批准提案 |
 | [待批准决策门](../../../../tests/fixtures/modeling/replay-decision-gate.json) | 版本化决策门提案与内容哈希 | `proposed_unapproved`，无真实批准 |
-| [空回放集](../../../../tests/fixtures/modeling/replay-tasks.json) | 真实回放集夹具 | `pending_privacy_authorization`，`tasks: []` |
+| [回放集与 pending 候选](../../../../tests/fixtures/modeling/replay-tasks.json) | 正式回放集夹具与本地脱敏候选 | `pending_privacy_authorization`，`tasks: []`；候选 `pending_candidate_review`、`frozen: false`、`runnable: false` |
 | [聚合脚本](../../../../scripts/modeling-replay-summary.mjs) | 只读封存输入、逐端三态聚合 | 仅工具，不生成正式证据 |
 
 ## 后续持久化约定（尚未创建）
@@ -26,6 +26,7 @@
 
 - 协议、拟定阈值与待批准事项：[replay-protocol.md](../../replay-protocol.md)
 - 待批准决策门：[replay-decision-gate.json](../../../../tests/fixtures/modeling/replay-decision-gate.json)
-- 空回放集：[replay-tasks.json](../../../../tests/fixtures/modeling/replay-tasks.json)
+- 回放集与 pending 候选：[replay-tasks.json](../../../../tests/fixtures/modeling/replay-tasks.json)
+- 本地源索引（gitignored，不提交、不外发）：`local-workspace/replay-candidates/source-index.json`
 - 封存聚合工具：[modeling-replay-summary.mjs](../../../../scripts/modeling-replay-summary.mjs)
 - 9.3 任务与验证：[tasks.md](../../../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)

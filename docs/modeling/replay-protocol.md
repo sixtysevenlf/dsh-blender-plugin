@@ -1,6 +1,6 @@
 # 真实建模任务回放协议与待批准决策门（9.3 提案）
 
-> **状态：未批准提案（`proposed_unapproved`）。** 本协议、决策门阈值、样本策略与评者策略均待用户或明确授权的产品负责人审阅批准。当前没有用户授权的真实历史素材，回放集保持空集并标记 `pending_privacy_authorization`，未冻结，不产生任何样本、评分、胜出版本或验收结论。实现者不自行选定正式阈值，也不代作用户批准或验收。
+> **状态：未批准提案（`proposed_unapproved`）。** 本协议、决策门阈值、样本策略与评者策略均待用户或明确授权的产品负责人审阅批准。正式回放集仍为空集（`tasks: []`）并标记 `pending_privacy_authorization`，未冻结，不产生任何正式样本、评分、胜出版本或验收结论。用户已批准仅在工作区本地整理脱敏候选集（`candidate_intake` 状态 `pending_candidate_review`），该授权不批准决策门、不允许正式回放或冻结候选。实现者不自行选定正式阈值，也不代作用户批准或验收。
 
 本文件只覆盖[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的协议、待批准门、聚合工具与待授权夹具；不执行 9.4 基线、9.5 候选、9.6 报告或 9.11 正式推荐切换，也不勾选任务或归档 change。预注册门的设计约束见[设计 D11](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)，证据持久化位置见[持久证据包占位说明](replay-evidence/v1/README.md)。
 
@@ -9,12 +9,13 @@
 | 对象 | 当前状态 | 说明 |
 | --- | --- | --- |
 | [待批准决策门](../../tests/fixtures/modeling/replay-decision-gate.json) | `proposed_unapproved` · `frozen: false` | 所有数值与规则均为拟定值，批准记录为 `pending_user_approval`，内容哈希只绑定提案内容 |
-| [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) | `pending_privacy_authorization` · `frozen: false` · `tasks: []` | 尚无用户授权素材；未读取或纳入任何未授权私有历史、模型项目或私有资产 |
+| [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) | `pending_privacy_authorization` · `frozen: false` · `tasks: []` | 正式回放集为空；未读取或纳入未授权私有历史、原始场景正文或用户配置 |
+| 本地候选集整理 | `pending_candidate_review` · 6 项脱敏候选（每类 2 项）· `frozen: false` · `runnable: false` | 用户授权仅限本地整理；源索引保存在 gitignored 本地目录，tracked 文件只含脱敏候选与 pending 状态 |
 | 真实基线／候选运行 | 未运行 | 9.3 不实际运行基线或候选，不产生正式证据 |
 | 人评记录 | 无 | 单测只使用 OS 临时目录中的合成隔离样本，并标记 `synthetic: true` |
 | 版本胜出／正式推荐 | 未声明 | 聚合器逐端只输出三态结论，不输出胜出方，也不切换推荐 |
 
-禁止事项：不得为了填样本读取未授权的私有历史会话、模型项目或场景；不得虚构旧任务、真实批准人或评者；不得把合成单测样本混入正式证据；不得在批准前修改阈值、样本数、评者要求或宣布通过；不得联网、外发、提交密钥或做远程操作。
+禁止事项：不得为了填样本读取未授权的私有历史会话、原始场景正文、模型项目、用户配置、浏览器文件或密钥；不得虚构旧任务、原始回答、真实批准人或评者；不得把合成单测样本或本地 pending 候选混入正式证据；不得在批准前修改阈值、样本数、评者要求或宣布通过；不得联网、外发、提交密钥或做远程操作。
 
 ## 2. 拟定决策门（全部待批准）
 
@@ -80,6 +81,14 @@
 - 优先级：任一守卫违反 → `fail`（即使人评缺失也保留失败）；否则证据不足（有效配对、缺失／中止、类别、覆盖率、未裁决分歧、无可用视觉分）→ `insufficient_evidence`；否则任一主要目标未达 → `fail`；全部满足 → `pass`。
 - 全部负面发现与逐任务行必须保留，不得按结果删样本、改权重或事后放宽门。
 
+### 2.7 本地脱敏候选集（pending_candidate_review，不是冻结样本）
+
+- 用户决定 `ask_91a659912f7cbe496e80adef` 仅批准在当前工作区本地整理脱敏候选集；`authorized_scope` 固定为 `local_candidate_organization_only`，`formal_replay_authorized` 固定为 `false`，决策门保持 `proposed_unapproved`。
+- tracked [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) 的 `candidates` 含 6 项脱敏候选：硬表面 2 项、软外观／混合 2 项、程序化 2 项。每项列出脱敏代号、难度、用途、验收要求、两端适用性（均为 `pending_verification`）、参考资产种类、缺失参考项、旧交付／证据摘要与不足、缺失项；无原始回答时按事实标为 `missing`，不编造旧回答或旧任务。
+- 候选只存在于 `candidate_intake` 与 `candidates`，`tasks` 仍为空。候选状态、冻结标记、可运行标记任一被改为冻结或可运行，或候选被提前移入 `tasks`，均被拒绝（`CANDIDATE_INTAKE_NOT_PENDING`、`CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN`、`CANDIDATE_NOT_PENDING`、`CANDIDATE_RUNNABLE_FORBIDDEN`、`CANDIDATE_PROMOTED_WITHOUT_REVIEW`）；少于每类 2 项也被拒绝（`CANDIDATE_CATEGORY_MINIMUM`）。
+- 可识别项目名、路径、文件哈希与商业／识别性备注只保存在 gitignored 的 `local-workspace/replay-candidates/source-index.json`；该文件不提交、不外发，也不进入证据包。tracked 候选只引用 `local-index:<candidate_id>`。
+- 候选提升为正式任务前必须另行取得授权、补齐或按事实确认缺失项、完成两端与目标 Blender 4.2.23 LTS 复核，并由用户或明确授权产品负责人批准决策门与冻结任务集。当前不运行任何正式回放，不把候选标为已冻结或任何版本胜出。
+
 ## 3. 双端盲评与封存流程
 
 1. **授权与脱敏（先于一切真实数据）**：用户明确授权具体历史任务、场景与对话范围；在受控本地完成脱敏，只把脱敏任务表、授权引用与哈希写入版本化任务集。无授权时保持空集 `pending_privacy_authorization`。
@@ -113,12 +122,12 @@ node scripts/modeling-replay-summary.mjs --gate <gate.json> --tasks <tasks.json>
 | `modeling-replay-human-review` | `review_id`、`review_kind: human_blinded_visual`、`task_id`、`end`、`pair_id: "<end>:<task_id>"`、`reviewer` 资格与独立性、`blinding`、两臂 `scores.*.visual_quality` |
 | `modeling-replay-adjudication` | `adjudication_id`、`task_id`、`end`、`pair_id`、`arm`、`adjudicator`、`blinded`、`score`、`reason` |
 
-主要拒绝码（CLI 非零退出并输出 JSON 错误）：`GATE_NOT_APPROVED`、`GATE_HASH_MISMATCH`、`APPROVAL_BINDING_MISMATCH`、`TASK_SET_PENDING_PRIVACY_AUTHORIZATION`、`TASK_SET_NOT_FROZEN`、`TASK_SET_EMPTY`、`TASK_FIELD_MISSING`、`EXCLUSION_REASON_REQUIRED`、`END_UNREPRESENTED`、`SEALED_FILE_MISSING`、`SEALED_HASH_DRIFT`、`SEALED_BINDING_MISMATCH`、`MISSING_SEALED_RECORD`、`DUPLICATE_RUN_RECORD`、`ENVIRONMENT_DRIFT`、`ARM_DEFINITION_MISMATCH`、`PY_BYPASS_REASON_MISSING`、`REVIEWER_NOT_QUALIFIED`、`REVIEWER_NOT_INDEPENDENT`、`REVIEWER_CONFLICT`、`DUPLICATE_REVIEWER`、`DUPLICATE_REVIEW`、`REVIEW_NOT_BLINDED`、`HUMAN_REVIEW_REQUIRED`、`REVIEW_SCORE_INVALID`、`ADJUDICATOR_NOT_INDEPENDENT`、`PAIRING_MISMATCH`、`SYNTHETIC_EVIDENCE_REJECTED`。
+主要拒绝码（CLI 非零退出并输出 JSON 错误）：`GATE_NOT_APPROVED`、`GATE_HASH_MISMATCH`、`APPROVAL_BINDING_MISMATCH`、`TASK_SET_PENDING_PRIVACY_AUTHORIZATION`、`TASK_SET_NOT_FROZEN`、`TASK_SET_EMPTY`、`TASK_FIELD_MISSING`、`EXCLUSION_REASON_REQUIRED`、`END_UNREPRESENTED`、`SEALED_FILE_MISSING`、`SEALED_HASH_DRIFT`、`SEALED_BINDING_MISMATCH`、`MISSING_SEALED_RECORD`、`DUPLICATE_RUN_RECORD`、`ENVIRONMENT_DRIFT`、`ARM_DEFINITION_MISMATCH`、`PY_BYPASS_REASON_MISSING`、`REVIEWER_NOT_QUALIFIED`、`REVIEWER_NOT_INDEPENDENT`、`REVIEWER_CONFLICT`、`DUPLICATE_REVIEWER`、`DUPLICATE_REVIEW`、`REVIEW_NOT_BLINDED`、`HUMAN_REVIEW_REQUIRED`、`REVIEW_SCORE_INVALID`、`ADJUDICATOR_NOT_INDEPENDENT`、`PAIRING_MISMATCH`、`SYNTHETIC_EVIDENCE_REJECTED`、`CANDIDATE_INTAKE_NOT_PENDING`、`CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN`、`CANDIDATE_NOT_PENDING`、`CANDIDATE_RUNNABLE_FORBIDDEN`、`CANDIDATE_PROMOTED_WITHOUT_REVIEW`、`CANDIDATE_CATEGORY_MINIMUM`。
 
 ## 5. 证据隔离与可复现验证
 
 - 单测只读取真实待授权夹具以确认其保持 pending／空集／未批准，其余样本全部在 OS 临时目录合成并标记 `synthetic: true`，不写入版本化证据目录，也不混入正式证据。
-- 隔离单测覆盖：未批准／未冻结门、冻结后改阈值、空集／pending 授权、缺字段、静默排除、封存缺失／漂移／重复、跨端缺配对、环境与臂漂移、无原因 `py` 绕路、评者资格／独立性／重复、未盲化与客观分代填、覆盖率不足、分歧无裁决与独立裁决、守卫失败优先、质量与效率目标未达、样本类别不足、缺失／中止处理与合成证据隔离。
+- 隔离单测覆盖：未批准／未冻结门、冻结后改阈值、空集／pending 授权、缺字段、静默排除、封存缺失／漂移／重复、跨端缺配对、环境与臂漂移、无原因 `py` 绕路、评者资格／独立性／重复、未盲化与客观分代填、覆盖率不足、分歧无裁决与独立裁决、守卫失败优先、质量与效率目标未达、样本类别不足、缺失／中止处理、合成证据隔离，以及 pending 候选不可被误判为冻结／可运行或提前提升为正式任务。
 - 验证命令：
 
 ```text
@@ -135,5 +144,6 @@ npm run format:check
 2. 指定真实批准人（用户本人或明确授权的产品负责人）及批准记录引用；批准后绑定本决策门内容哈希并冻结版本。
 3. 授权可用于回放的真实历史任务范围、脱敏方式与素材清单；无授权时回放集继续保持空集 `pending_privacy_authorization`。
 4. 确认 9.4 基线构建、9.5 候选构建与各端环境合同后再进入运行；在此之前不勾选 9.3 完成、不归档、不宣称任何版本胜出。
+5. 审阅本地 pending 候选集（6 项脱敏候选）及其缺失项；决定哪些候选在补齐授权／脱敏／复核后可进入正式任务集，以及是否批准 v1.0.0-proposed 或要求修改。
 
 相关：[启用和回退](rollout-and-rollback.md) · [持久证据包占位说明](replay-evidence/v1/README.md) · [决策门夹具](../../tests/fixtures/modeling/replay-decision-gate.json) · [回放集夹具](../../tests/fixtures/modeling/replay-tasks.json) · [隔离单测](../../tests/unit/js/modeling/replay-summary.test.ts)

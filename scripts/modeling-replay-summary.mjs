@@ -458,6 +458,171 @@ function validateTaskDefinition(task, taskSetSynthetic) {
   }
 }
 
+export function validateCandidateIntake(taskSet) {
+  if (!isObject(taskSet)) fail('TASK_SET_INVALID', 'task set must be an object')
+  const intake = taskSet.candidate_intake
+  if (intake === undefined) return null
+  if (!isObject(intake)) fail('CANDIDATE_INTAKE_INVALID', 'candidate_intake must be an object')
+  if (intake.status !== 'pending_candidate_review') {
+    fail('CANDIDATE_INTAKE_NOT_PENDING', 'candidate intake must remain pending_candidate_review')
+  }
+  if (intake.frozen !== false) {
+    fail('CANDIDATE_INTAKE_NOT_PENDING', 'pending candidate intake must not be frozen')
+  }
+  if (intake.runnable !== false) {
+    fail('CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN', 'pending candidate intake must not be runnable')
+  }
+  if (intake.formal_replay_authorized !== false) {
+    fail(
+      'CANDIDATE_INTAKE_RUNNABLE_FORBIDDEN',
+      'local candidate organization must not authorize formal replay',
+    )
+  }
+  if (
+    intake.authorized_scope !== 'local_candidate_organization_only' ||
+    !isNonEmptyString(intake.authorization_ref) ||
+    !isNonEmptyString(intake.local_source_index)
+  ) {
+    fail(
+      'CANDIDATE_INTAKE_INVALID',
+      'candidate intake requires local authorization reference and source index',
+    )
+  }
+  if (!Array.isArray(taskSet.candidates) || taskSet.candidates.length === 0) {
+    fail('CANDIDATE_INTAKE_EMPTY', 'pending candidate intake has no redacted candidates')
+  }
+  const taskIds = new Set()
+  if (Array.isArray(taskSet.tasks)) {
+    for (const task of taskSet.tasks) {
+      if (isObject(task)) {
+        if (isNonEmptyString(task.id)) taskIds.add(task.id)
+        if (isNonEmptyString(task.candidate_id)) taskIds.add(task.candidate_id)
+      }
+    }
+  }
+  const ids = new Set()
+  const categoryCounts = Object.fromEntries(CATEGORIES.map((category) => [category, 0]))
+  for (const candidate of taskSet.candidates) {
+    if (!isObject(candidate)) fail('CANDIDATE_INVALID', 'candidate must be an object')
+    if (
+      !isNonEmptyString(candidate.candidate_id) ||
+      !/^cand-(hs|sm|pr)-[0-9]{2}$/.test(candidate.candidate_id)
+    ) {
+      fail('CANDIDATE_INVALID', 'candidate_id must be an opaque cand-hs/sm/pr code')
+    }
+    const id = candidate.candidate_id
+    if (ids.has(id)) fail('DUPLICATE_CANDIDATE_ID', 'duplicate candidate id: ' + id)
+    ids.add(id)
+    if (!CATEGORIES.includes(candidate.category)) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' has invalid category')
+    }
+    if (candidate.status !== 'pending_candidate_review') {
+      fail('CANDIDATE_NOT_PENDING', 'candidate ' + id + ' must remain pending_candidate_review')
+    }
+    if (candidate.frozen !== false) {
+      fail('CANDIDATE_NOT_PENDING', 'candidate ' + id + ' must not be frozen')
+    }
+    if (candidate.runnable !== false) {
+      fail('CANDIDATE_RUNNABLE_FORBIDDEN', 'candidate ' + id + ' must not be runnable')
+    }
+    if (taskIds.has(id)) {
+      fail(
+        'CANDIDATE_PROMOTED_WITHOUT_REVIEW',
+        'candidate ' + id + ' cannot be promoted into tasks while pending',
+      )
+    }
+    if (!isNonEmptyString(candidate.difficulty) || !isNonEmptyString(candidate.purpose)) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' requires difficulty and purpose')
+    }
+    for (const field of [
+      'acceptance_requirements',
+      'target_hosts',
+      'reference_asset_types',
+      'missing_reference_items',
+      'missing_items',
+    ]) {
+      if (
+        !Array.isArray(candidate[field]) ||
+        candidate[field].length === 0 ||
+        candidate[field].some((item) => !isNonEmptyString(item))
+      ) {
+        fail(
+          'CANDIDATE_INVALID',
+          'candidate ' + id + ' field ' + field + ' must be non-empty strings',
+        )
+      }
+    }
+    if (
+      new Set(candidate.target_hosts).size !== candidate.target_hosts.length ||
+      candidate.target_hosts.some((end) => !ENDS.includes(end))
+    ) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' target_hosts is invalid')
+    }
+    if (
+      !isObject(candidate.host_applicability) ||
+      ENDS.some((end) => !isNonEmptyString(candidate.host_applicability[end]))
+    ) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' host_applicability must list both ends')
+    }
+    const evidence = candidate.old_delivery_evidence
+    if (
+      !isObject(evidence) ||
+      !isNonEmptyString(evidence.status) ||
+      !isNonEmptyString(evidence.summary) ||
+      !Array.isArray(evidence.shortcomings) ||
+      evidence.shortcomings.length === 0 ||
+      evidence.shortcomings.some((item) => !isNonEmptyString(item)) ||
+      !isNonEmptyString(evidence.raw_original_answer)
+    ) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' old_delivery_evidence is incomplete')
+    }
+    const privacy = candidate.privacy
+    if (
+      !isObject(privacy) ||
+      privacy.source_index_ref !== 'local-index:' + id ||
+      !isNonEmptyString(privacy.redaction) ||
+      privacy.authorization_scope !== 'local_candidate_organization_only'
+    ) {
+      fail('CANDIDATE_INVALID', 'candidate ' + id + ' privacy metadata is incomplete')
+    }
+    categoryCounts[candidate.category] += 1
+  }
+  for (const category of CATEGORIES) {
+    if (categoryCounts[category] < 2) {
+      fail(
+        'CANDIDATE_CATEGORY_MINIMUM',
+        'candidate intake needs at least two candidates for ' + category,
+        {
+          category,
+          actual: categoryCounts[category],
+          required: 2,
+        },
+      )
+    }
+  }
+  if (
+    intake.candidate_count !== undefined &&
+    intake.candidate_count !== taskSet.candidates.length
+  ) {
+    fail('CANDIDATE_INTAKE_INVALID', 'candidate_count does not match candidates array')
+  }
+  if (isObject(intake.category_counts)) {
+    for (const category of CATEGORIES) {
+      if (intake.category_counts[category] !== categoryCounts[category]) {
+        fail('CANDIDATE_INTAKE_INVALID', 'category_counts mismatch for ' + category)
+      }
+    }
+  }
+  return {
+    status: intake.status,
+    frozen: intake.frozen,
+    runnable: intake.runnable,
+    formal_replay_authorized: intake.formal_replay_authorized,
+    candidateCount: taskSet.candidates.length,
+    categoryCounts,
+  }
+}
+
 export function validateTaskSet(taskSet, gate) {
   if (!isObject(taskSet)) fail('TASK_SET_INVALID', 'task set must be an object')
   if (taskSet.schema_version !== 1 || taskSet.kind !== 'modeling-replay-task-set') {
@@ -472,6 +637,7 @@ export function validateTaskSet(taskSet, gate) {
   if (taskSet.synthetic !== gate.synthetic) {
     fail('SYNTHETIC_PROVENANCE_MISMATCH', 'task set and gate synthetic provenance differ')
   }
+  validateCandidateIntake(taskSet)
   const authorization = taskSet.authorization
   if (!isObject(authorization) || authorization.status !== 'authorized') {
     if (isObject(authorization) && authorization.status === 'pending_privacy_authorization') {
