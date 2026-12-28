@@ -2,7 +2,7 @@
 
 > **状态：未批准提案（`proposed_unapproved`）。** 本协议、决策门阈值、样本策略与评者策略均待用户或明确授权的产品负责人审阅批准。正式回放集仍为空集（`tasks: []`）并标记 `pending_privacy_authorization`，未冻结，不产生任何正式样本、评分、胜出版本或验收结论。用户已批准仅在工作区本地整理脱敏候选集（`candidate_intake` 状态 `pending_candidate_review`），该授权不批准决策门、不允许正式回放或冻结候选。实现者不自行选定正式阈值，也不代作用户批准或验收。
 
-本文件只覆盖[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的协议、待批准门、聚合工具与待授权夹具；不执行 9.4 基线、9.5 候选、9.6 报告或 9.11 正式推荐切换，也不勾选任务或归档 change。预注册门的设计约束见[设计 D11](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)，证据持久化位置见[持久证据包占位说明](replay-evidence/v1/README.md)。
+本文件只覆盖[任务 9.3](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md) 的协议、待批准门、聚合工具与待授权夹具；不执行 9.4 基线、9.5 候选、9.6 报告或 9.11 正式推荐切换，也不勾选任务或归档 change。预注册门的设计约束见[回放与评分的设计约定](../../openspec/changes/rebuild-agent-modeling-workflow/design.md)，证据持久化位置见[持久证据包占位说明](replay-evidence/v1/README.md)。
 
 ## 1. 当前状态与不可越过的边界
 
