@@ -209,7 +209,9 @@ it('publishes per-target exact candidate versions only for declared slices', () 
     '3.10',
     '4.9',
     '4.10',
+    '5.10',
     '6.7',
+    '6.9',
   ])
   for (const row of modelingMatrix.slices) {
     for (const target of ['web', 'desktop'] as const) {
@@ -332,7 +334,9 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
       const selectors: WorkflowSelectors = workflowSelectors(target, {})
       expect(Object.isFrozen(selectors)).toBe(true)
       expect(Object.keys(selectors).sort()).toEqual([
+        'evaluationEvidence',
         'externalFence',
+        'graphActions',
         'kernelActions',
         'taskPanel',
         'taskProjection',

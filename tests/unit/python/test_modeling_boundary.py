@@ -53,8 +53,9 @@ def test_modeling_package_init_is_lazy_and_has_no_bpy_side_effects():
     registry = _registry()
     assert payload["domain"] == "modeling"
     assert payload["names"] == sorted(registry.MODELING_ACTIONS)
-    assert len(payload["names"]) == 20
-    assert sum(not name.startswith("modeling_gn_") for name in payload["names"]) == 9
+    assert len(payload["names"]) == 21
+    original = [op for op in payload["names"] if not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
+    assert len(original) == 9
 
 
 def test_declared_capabilities_read_generated_modeling_actions_at_call_time():
@@ -110,6 +111,7 @@ def test_registry_keeps_public_domains_and_private_internal_domain():
         "modeling_bevel_add",
         "modeling_bevel_set",
         "modeling_boolean_add",
+        "modeling_evaluate",
         "modeling_gn_add",
         "modeling_gn_attach",
         "modeling_gn_catalog",

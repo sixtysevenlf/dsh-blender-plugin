@@ -130,6 +130,7 @@ def test_declared_p_actions_are_exactly_the_nine_kernel_and_eleven_graph_actions
         "modeling_gn_expose": "write",
         "modeling_gn_attach": "write",
         "modeling_gn_value": "write",
+        "modeling_evaluate": "read",
     }
     assert sorted(declared) == sorted(expected)
     assert set(kernel_dispatch.IMPLEMENTED_ACTIONS) == set(expected)
@@ -562,6 +563,13 @@ def test_graph_actions_cannot_supply_their_own_trusted_context_or_share_write_au
         expect_failure("session_not_ready", kernel_dispatch.execute("modeling_gn_sample", {}))
 
 
+def test_evaluation_is_read_only_and_never_trusts_a_supplied_verdict():
+    with kernel_dispatch.bound_call(context(scope=EXCLUSIVE)):
+        expect_failure("scope_forbidden", kernel_dispatch.execute("modeling_evaluate", {}))
+    with kernel_dispatch.bound_call(context()):
+        expect_failure("invalid_params", kernel_dispatch.execute("modeling_evaluate", {"verdict": "pass"}))
+
+
 def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     code = "\n".join(
         [
@@ -584,5 +592,6 @@ def test_actions_dispatch_imports_without_bpy_or_gpu_modules():
     assert result.returncode == 0, result.stderr
     payload = json.loads([line for line in result.stdout.splitlines() if line.strip()][-1])
     assert payload["actions"] == payload["supported"]
-    assert len(payload["actions"]) == 20
-    assert sum(not op.startswith("modeling_gn_") for op in payload["actions"]) == 9
+    assert len(payload["actions"]) == 21
+    original = [op for op in payload["actions"] if not op.startswith("modeling_gn_") and op != "modeling_evaluate"]
+    assert len(original) == 9

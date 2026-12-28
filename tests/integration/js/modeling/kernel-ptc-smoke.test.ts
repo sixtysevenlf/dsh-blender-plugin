@@ -71,7 +71,11 @@ const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
 
 function expectOriginalKernel(ops: readonly string[]) {
   const graph = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
-  const original = P_OPS.filter((op) => !op.startsWith('modeling_gn_'))
+  const original = P_OPS.filter(
+    (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate',
+  )
+  expect(P_OPS).toContain('modeling_evaluate')
+  expect(ops).not.toContain('modeling_evaluate')
   expect(original).toHaveLength(9)
   expect(graph).toHaveLength(11)
   for (const op of original) expect(ops).toContain(op)
