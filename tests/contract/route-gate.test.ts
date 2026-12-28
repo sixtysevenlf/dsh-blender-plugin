@@ -142,7 +142,12 @@ describe('generated route gates', () => {
     req.emit('data', Buffer.alloc((4 << 20) + 1))
     await pending
     expect(status).toBe(413)
-    expect(JSON.parse(body)).toMatchObject({ ok: false, error: 'payload too large' })
+    expect(JSON.parse(body)).toMatchObject({
+      ok: false,
+      code: 'body_too_large',
+      root_cause: 'payload too large',
+      fallback: { kind: 'unavailable' },
+    })
   })
 
   it('returns 400 when the request body stream fails', async () => {

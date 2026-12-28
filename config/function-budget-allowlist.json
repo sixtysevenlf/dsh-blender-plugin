@@ -1370,6 +1370,15 @@
       "reason": "Recursive structural sanitizer: one guard/rule per accepted value shape (primitives, Error, arrays, key filtering, cycles, depth limits) in redact-before-truncate order.",
       "owner": "host",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "runtime/http/observation.ts",
+      "name": "createHttpObservation",
+      "lines": 90,
+      "classification": "orchestration",
+      "reason": "HttpObservation single-terminal-owner factory: wraps outcome/stream/abort state transitions and registry updates in one cohesive object.",
+      "owner": "runtime",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

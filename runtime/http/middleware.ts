@@ -21,16 +21,30 @@ export async function readRequestBody(req: IncomingMessage): Promise<string> {
   }
 }
 
-export function payloadOf(body: string): Record<string, unknown> {
-  if (!body) return {}
+export type JsonBodyResult =
+  { ok: true; payload: Record<string, unknown> } | { ok: false; error: string }
+
+/** Explicit JSON body parse: empty bodies remain {}, malformed JSON is visible. */
+export function parseJsonBody(body: string): JsonBodyResult {
+  if (!body || !body.trim()) return { ok: true, payload: {} }
   try {
     const v: unknown = JSON.parse(body)
-    return v !== null && typeof v === 'object' && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {}
+    return {
+      ok: true,
+      payload:
+        v !== null && typeof v === 'object' && !Array.isArray(v)
+          ? (v as Record<string, unknown>)
+          : {},
+    }
   } catch (e) {
-    return {}
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
+}
+
+/** @deprecated use parseJsonBody(); kept only for external callers of old helper. */
+export function payloadOf(body: string): Record<string, unknown> {
+  const parsed = parseJsonBody(body)
+  return parsed.ok ? parsed.payload : {}
 }
 
 function opOf(payload: Record<string, unknown>): string {

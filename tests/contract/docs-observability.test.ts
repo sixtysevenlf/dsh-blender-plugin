@@ -117,4 +117,33 @@ describe('observability documentation contract', () => {
       expect(tut, token).toContain(token)
     }
   })
+  it('documents Gateway HTTP observation, requestId and canonical errors', () => {
+    const tut = read('docs/操作教程.md')
+    const arch = read('docs/architecture.md')
+    for (const token of [
+      'logs/gateway',
+      'gateway-emergency.log',
+      'x-request-id',
+      'http_request_completed',
+      'http_unhandled_error',
+      'http_invalid_json',
+      'http_stream_failed',
+      'http_aborted',
+      'stream_failed',
+      'aborted',
+      'business_error',
+      'invalid_json',
+      'headersSent',
+      'gateway_started',
+      'gateway_listening',
+      'gateway_stopping',
+    ]) {
+      expect(tut + arch, token).toContain(token)
+    }
+    expect(arch).toContain('runtime/http/observation.ts')
+    expect(arch).toContain('HttpObservation')
+    expect(arch).toContain('failureFromUnknownWithContext')
+    expect(tut).toContain('gateway-bootstrap.log')
+    expect(tut).toContain('host-emergency.log')
+  })
 })
