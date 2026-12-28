@@ -249,3 +249,21 @@ Gateway MUST 仅对 modeling 的 `/plan`、`/act` 请求强制要求受监督 IP
 #### Scenario: 真实环境边界与旧路径回归
 - **WHEN** 运行 1.9 的测试与既有回归
 - **THEN** 测试仅使用本地回环与项目内临时 IPC，不联网、不操作用户工程、不伪造真实双端或真实 Blender 证据；旧 delegation、gateway-client、路由门控与 modeling 既有测试保持通过
+
+### Requirement: Python 调用上下文独立于动作输入
+
+受监督的 `modeling` 调用 MUST 在原会话授权、租约及适用的写锁全部通过后才绑定 `dispatch.bound_call(context)`。上下文 MUST 来自已核验的实际调用，MUST NOT 从动作输入读取身份、范围、检查点或用户确认。固定分派 `execute(op,input)` 在无绑定、绑定已退出或输入不合法时 MUST 拒绝，读权限 MUST NOT 执行写入。
+
+#### Scenario: 写调用与范围失效
+- **WHEN** 已授权写动作获得互斥后执行或抛出异常
+- **THEN** 仅该次调用持有已授范围，退出后不保留调用上下文，异常不会触发重放，超时继续保锁
+- **WHEN** 在获得互斥前后发生撤销或暂停，或调用者仅有读权限
+- **THEN** Gateway 不发出写入，内核拒绝缺少有效写范围的操作
+
+### Requirement: 脚本与视图证据独立受控注入
+
+宿主 MUST 经既有插件注册链传递惰性选择器，MUST NOT 从工具层引用建模策略实现。脚本和图像证据 MUST 分别由各自选择器控制，选择器缺失时保留原工具行为。
+
+#### Scenario: 两个工具在两个 profile 分别启用
+- **WHEN** 仅一个精确版本的有效 profile 显式开启一项且具备其前置
+- **THEN** 对应工具才会调用候选行为，另一工具和另一 profile 维持原样，关闭后重新调用也回到旧路径，六工具及其原始顺序不变

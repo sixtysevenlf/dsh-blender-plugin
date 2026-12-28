@@ -32,6 +32,12 @@
 
 10. **1.9 Host↔Gateway 受信通道绑定。** 1.9 只改 `src/gateway-client/index.ts`、`src/contracts/exec-context.ts`、`src/host/backend/delegation-channel.ts`、`runtime/http/delegation-channel.ts`、`runtime/http/router.ts`、`runtime/http/middleware.ts`、`runtime/core/dispatcher/modeling.ts`、`tests/integration/js/modeling/kernel-gateway.test.ts` 与新建 `tests/integration/js/modeling/kernel-supervised.test.ts`，作为 1.8 的受信通道前置。`gateway-client` 保留 `requestBody` 对普通请求自动注入 `holder` 的行为；仅 modeling 的 `/plan`、`/act` 请求由受信 Host 从闭包真实上下文显式经 `withSupervisedModelingCall({ isLive, link? }, run)` 标记并提供活跃校验函数，`delegationHeader` 为 modeling `/plan` 与 `/act` 签发证明。Host 复用现有受监督 child IPC（`bindChildChannel` 与真实会话 `DelegationChannel`）的一次性 ticket：绑定 `hostId/agentId/sessionId/role/turn/call/method/path/实际 body`，有效期 5s，断连／退出清空，单次消费且不可重放或跨模式串用；活跃函数在签发与消费时重新校验，取消后不使用。main 直接证明本次调用，proof 不含也不映射为假子／父关系；sub 必须提供真实活跃委派并在 Gateway 沿用旧 `binding` 校验与 `bindNativeRelation` 关系。不新增公开路由、工具或长效密钥，凭据不写模型参数、回执、URL、日志或磁盘。Gateway 仅 modeling 请求强制要求证明，裸完整 HTTP caller 头即使 owner／matching 也必须拒绝；Router 在门控前完成证明校验并同步绑定已验证调用，Middleware 原子校验 caller、scope 与锁；modeling 路径把经证明绑定且由可信传输自动注入的 `holder` 在内部提取传给原 lease gate，同时从封闭 envelope 中剥离该传输字段，未验证输入 `holder` 一律拒绝，普通请求与旧 `/act` raw py、`/plan` 非 modeling、旧 delegation 逻辑不变。集成测试使用真实 `createGatewayClient`、同进程 Router 与真实临时 child IPC（仅本地回环），有效请求必须经测试 fixture 正式签发后继续覆盖读写、锁、冲突与权限，拒绝案例保持确切语义。
 
+### 受保护的内核上下文与两个独立选择器
+
+1.7 在 Python 侧提供调用期上下文管理器 `dispatch.bound_call(context)`，1.10 在已通过原 Gateway 门的固定代码中以 `with` 调用它。`context` 与模型 `input` 分开序列化，只有 `caller: {id, role}`、`session: {id, active, authorized}` 和写动作所需的 `scope: {id, kind}`。其中 `caller.id` 取已验 `agentId`，角色从 `main` 或 `subagent` 映射到内核 `main` 或 `sub`，`session.id` 是门控过的 Blender 会话，写范围由已通过的 exclusive 门产生。读动作无 scope。上下文随调用结束清除，不写磁盘或公开回执。无真实检查点不得推断有消费权限。任意脚本仍受原独占通道约束，不视为只读 Agent 可以直接执行的代码。Gateway 在获得写锁后的异步边界复核权限，回收后不得写入。1.10 与 1.7 分树并行，集成检查必须等两侧都完成，先于 1.8。
+
+1.11 只在正常 profile 与可用 home 上由 `src/plugin.ts` 注入 `externalFence` 和 `viewEvidence` 两个选择器，通过已有的工具注册链分别传给 `registerPy` 和 `registerSee`。工具层只依赖中性回调签名，不导入 modeling、解析开关或推导目标。既有三参数调用兼容。原 4.9、6.7 各自实现实际效果，证据无法归属时明确缺失。
+
 ## Risks / Trade-offs
 
 - 治理测试若使用通配目录或把 `modeling` 加入公开可寻址域，会为未来任意域开后门；以显式 7 公开域＋`generated`＋唯一 `modeling` 与 `INTERNAL_DOMAINS` 精确断言避免。
