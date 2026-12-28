@@ -146,6 +146,40 @@ def geometry_digest(facts, precision=DEFAULT_PRECISION):
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def summarize_instances(entries):
+    """Aggregate unrealized instance entries by source with separate totals and bounds."""
+    entries = list(entries or [])
+    sources = {}
+    all_vertices = []
+    total_edges = 0
+    total_faces = 0
+    for entry in entries:
+        source = str(entry.get("source") or "instance")
+        vertices = [list(vertex) for vertex in (entry.get("vertices") or [])]
+        face_count = _as_int(entry.get("faces"), 0)
+        edge_count = _as_int(entry.get("edges"), 0)
+        record = sources.setdefault(
+            source,
+            {"source": source, "count": 0, "vertices": 0, "faces": 0, "edges": 0},
+        )
+        record["count"] += 1
+        record["vertices"] += len(vertices)
+        record["faces"] += face_count
+        record["edges"] += edge_count
+        total_edges += edge_count
+        total_faces += face_count
+        all_vertices.extend(vertices)
+    return {
+        "count": len(entries),
+        "sources": [sources[key] for key in sorted(sources)],
+        "vertices": len(all_vertices),
+        "edges": total_edges,
+        "faces": total_faces,
+        "bounds": bounds(all_vertices),
+        "empty": len(entries) == 0,
+    }
+
+
 def merge_facts(parts, *, objects=None, instances=0, space="world"):
     vertices = []
     edges = []
