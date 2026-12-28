@@ -73,6 +73,8 @@ const GRAPH_P_OPS = [
   'modeling_gn_value',
 ] as const
 const ALL_P_OPS = [...P_OPS, ...GRAPH_P_OPS] as const
+const EVALUATE_OP = 'modeling_evaluate' as const
+const FULL_P_OPS = [...ALL_P_OPS, EVALUATE_OP] as const
 const GRAPH_SAMPLES: Record<string, JsonRecord> = {
   modeling_gn_catalog: { query: 'Grid' },
   modeling_gn_inspect: { target: TREE, node: 'n1' },
@@ -932,5 +934,112 @@ describe('kernel P action SDK binding contract', () => {
       ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'),
     )
     expect(revokeKernelRouteEvidence(graph[0])).toBe(false)
+  })
+
+  it('appends evaluate at the end of the twenty-one P union and rejects unsigned 6.9 evaluation evidence', () => {
+    expect(P_OPS).toHaveLength(9)
+    expect(GRAPH_P_OPS).toHaveLength(11)
+    expect(ALL_P_OPS).toHaveLength(20)
+    expect(FULL_P_OPS).toHaveLength(21)
+    expect(FULL_P_OPS.slice(0, 9)).toEqual([...P_OPS])
+    expect(FULL_P_OPS.slice(9, 20)).toEqual([...GRAPH_P_OPS])
+    expect(FULL_P_OPS[20]).toBe(EVALUATE_OP)
+    const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
+    expect(generatedP).toEqual([...FULL_P_OPS])
+    expect(generatedP.slice(0, 20)).toEqual([...ALL_P_OPS])
+    const descriptor = descriptors.get(EVALUATE_OP)
+    expect(descriptor).toMatchObject({
+      op: EVALUATE_OP,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+    })
+    const evaluate = issueEvidence(EVALUATE_OP)
+    expect(evaluate).toEqual({
+      kind: 'kernel-route',
+      op: EVALUATE_OP,
+      route: 'fixture.kernel.route',
+      version: 1,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+      receiptVersion: 1,
+    })
+    expect(Object.isFrozen(evaluate)).toBe(true)
+    const oldEvidence = ALL_P_OPS.map((op) => issueEvidence(op))
+    const registry = createOperatorRegistry()
+    registerEach(registry, FULL_P_OPS)
+    const facts = registryKernelFacts(registry)
+    // 6.9 evaluation must not activate from evidence that only signs older actions.
+    const oldOnly = createKernelModelingSurface(oldEvidence, facts)
+    expect(oldOnly.legalOps()).toEqual([...ALL_P_OPS])
+    expect(oldOnly.legalOps()).not.toContain(EVALUATE_OP)
+    const forgedEvaluate = { ...evaluate }
+    expect(createKernelModelingSurface([forgedEvaluate], facts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface([...oldEvidence, forgedEvaluate], facts).legalOps()).toEqual([
+      ...ALL_P_OPS,
+    ])
+    expect(createKernelModelingSurface([], facts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface([evaluate], facts).legalOps()).toEqual([EVALUATE_OP])
+    const full = createKernelModelingSurface([...oldEvidence, evaluate].reverse(), facts)
+    expect(full.legalOps()).toEqual([...FULL_P_OPS])
+    const base = {
+      op: EVALUATE_OP,
+      route: 'fixture.kernel.route',
+      version: 1,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+      receiptVersion: 1,
+    }
+    const rejects: Array<[string, JsonRecord, string]> = [
+      ['evaluate wrong version', { ...base, version: 2 }, 'unsupported_version'],
+      ['evaluate wrong receipt version', { ...base, receiptVersion: 2 }, 'unsupported_version'],
+      ['evaluate wrong owner', { ...base, owner: 'H' }, 'policy_mismatch'],
+      ['evaluate wrong tier', { ...base, tier: 'host-local' }, 'policy_mismatch'],
+      ['evaluate wrong effect', { ...base, effect: 'write' }, 'policy_mismatch'],
+      ['evaluate single role', { ...base, roles: ['main'] }, 'policy_mismatch'],
+      ['evaluate swapped roles', { ...base, roles: ['sub', 'main'] }, 'policy_mismatch'],
+      ['evaluate empty route', { ...base, route: '' }, 'invalid_route'],
+      ['evaluate path route', { ...base, route: 'C:\\secret\\route' }, 'invalid_route'],
+      ['evaluate extra key', { ...base, extra: true }, 'invalid_input'],
+    ]
+    for (const [name, input, code] of rejects) {
+      expect(issueKernelRouteEvidence(input), name).toEqual({ ok: false, code })
+    }
+    const tool = defineTestTool(
+      buildKernelModelingOpParameters([], full),
+      buildKernelModelingOpOutputSchema([], full),
+    )
+    const props = asRecord(asRecord(tool.parameters).properties)
+    expect(asRecord(props.op).enum).toEqual([...BASE_ENUM, ...FULL_P_OPS])
+    const sample = { target: RES, task_id: 'task-1', acceptance_version: 1 }
+    expect(violations(tool.parameters, { op: EVALUATE_OP, modeling: sample })).toEqual([])
+    expect(
+      violations(tool.parameters, {
+        op: EVALUATE_OP,
+        modeling: { ...sample, conclusion: 'pass' },
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      violations(tool.parameters, {
+        op: EVALUATE_OP,
+        modeling: { target: RES, task_id: 'task-1' },
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      violations(tool.parameters, {
+        op: EVALUATE_OP,
+        modeling: { ...sample, acceptance_version: '1' },
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(violations(tool.output.schema, receiptSample(EVALUATE_OP, true))).toEqual([])
+    expect(violations(tool.output.schema, receiptSample(EVALUATE_OP, false))).toEqual([])
+    expect(revokeKernelRouteEvidence(evaluate)).toBe(true)
+    expect(full.legalOps()).toEqual([...ALL_P_OPS])
+    expect(revokeKernelRouteEvidence(evaluate)).toBe(false)
   })
 })

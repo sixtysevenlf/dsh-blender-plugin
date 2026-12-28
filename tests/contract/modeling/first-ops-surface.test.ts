@@ -123,6 +123,9 @@ const GRAPH_READ = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_s
 const ALL_READ = [...P_READ, ...GRAPH_READ] as const
 const ALL_WRITE = ALL_P.filter((op) => !(ALL_READ as readonly string[]).includes(op))
 const GRAPH_WRITE = GRAPH_P.filter((op) => !(GRAPH_READ as readonly string[]).includes(op))
+const EVALUATE = 'modeling_evaluate' as const
+const FULL_P = [...ALL_P, EVALUATE] as const
+const FULL_UNION = [...UNION, EVALUATE] as const
 const SIX_TOOLS = [
   'blender_inspect',
   'blender_op',
@@ -625,5 +628,62 @@ describe('4.10 first kernel ops surface', () => {
         op + ' caller',
       ).toBeGreaterThan(0)
     }
+  })
+
+  it('appends the single read-only evaluation action after the unchanged slices for 29 total and 21 P actions', async () => {
+    expect(FROZEN).toHaveLength(17)
+    expect(GRAPH_P).toHaveLength(11)
+    expect(ALL_P).toHaveLength(20)
+    expect(FULL_P).toHaveLength(21)
+    expect(FULL_UNION).toHaveLength(29)
+    expect(source.actions.map((action) => action.op)).toEqual([...FULL_UNION])
+    expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
+    expect(source.actions.slice(17, 28).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(source.actions.slice(28).map((action) => action.op)).toEqual([EVALUATE])
+    expect(generation.source.counts).toEqual({ total: 29, hostLocal: 8, blenderSession: 21 })
+    expect([...MODELING_ACTION_ENUM]).toEqual([...FULL_UNION])
+    expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
+    expect(MODELING_ACTION_ENUM.slice(17, 28)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_ENUM.slice(28)).toEqual([EVALUATE])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...FULL_UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...FULL_UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...FULL_UNION])
+    const evaluate = source.actions[28]
+    expect(evaluate).toMatchObject({
+      op: EVALUATE,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'read',
+      roles: ['main', 'sub'],
+    })
+    expect(Object.keys(evaluate.parameters)).toEqual(['target', 'task_id', 'acceptance_version'])
+    const observe = source.actions.find((action) => action.op === 'modeling_observe')
+    expect(observe).toBeDefined()
+    expect(evaluate.errors.slice().sort()).toEqual([...(observe?.errors ?? [])].sort())
+    const pythonActions = await pythonModelingActions()
+    expect(Object.keys(pythonActions)).toEqual([...FULL_P])
+    expect(Object.keys(pythonActions).slice(0, 20)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions).slice(20)).toEqual([EVALUATE])
+    expect(pythonActions[EVALUATE]).toEqual(descriptors.get(EVALUATE))
+    const target = { id: UUID, kind: 'object', revision: 1, generation: 0 }
+    const sample = { target, task_id: 'task-1', acceptance_version: 1 }
+    const schema = schemaOf(MODELING_ACTION_SCHEMAS, EVALUATE) as JsonSchemaNode
+    const validation = schemaOf(MODELING_ACTION_VALIDATION, EVALUATE) as JsonSchemaNode
+    expect(validateJsonSchemaValue(schema, sample)).toEqual([])
+    expect(validateJsonSchemaValue(validation, sample)).toEqual([])
+    expect(
+      validateJsonSchemaValue(schema, { ...sample, conclusion: 'pass' }).length,
+      'caller-supplied evaluation outcome',
+    ).toBeGreaterThan(0)
+    expect(
+      validateJsonSchemaValue(schema, { target, task_id: 'task-1' }).length,
+      'missing acceptance_version',
+    ).toBeGreaterThan(0)
+    expect(
+      validateJsonSchemaValue(schema, { ...sample, target: { ...target, id: 1 } }).length,
+      'invalid resource',
+    ).toBeGreaterThan(0)
   })
 })
