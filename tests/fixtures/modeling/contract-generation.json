@@ -39,6 +39,19 @@
     },
     "changedFiles": ["blender/python/dsh_blender_runtime/generated/registry.py"]
   },
+  "python": {
+    "counts": {
+      "publicDomains": 7,
+      "modules": 43,
+      "compatDomains": 6,
+      "compatDomainMap": 7,
+      "compatModuleMap": 43,
+      "addresses": 38,
+      "modelingActions": 9,
+      "importlinterContracts": 3,
+      "internalDomainsFieldLines": 1
+    }
+  },
   "projections": {
     "toolSurface": "shared/protocol/tool-surface.generated.ts",
     "catalog": "runtime/catalog/data.generated.ts",

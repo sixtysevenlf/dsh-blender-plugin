@@ -114,6 +114,38 @@ def test_layers_declare_kernel_and_workflow():
     )
 
 
+def test_private_modeling_init_is_lazy_and_keeps_the_capability_boundary():
+    init = PY / "modeling" / "__init__.py"
+    assert init.is_file()
+    source = init.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            raise AssertionError("modeling package must not import at module scope: %s" % ast.unparse(node))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+        assert not (used & {"bpy", "bmesh", "numpy", "np"}), (node.lineno, used)
+        for call in (n for n in ast.walk(node) if isinstance(n, ast.Call)):
+            assert not isinstance(call.func, ast.Name) or call.func.id not in {"__import__", "import_module"}
+
+    assert source.startswith("# -*- coding: utf-8 -*-")
+    assert 'PRIVATE_DOMAIN = "modeling"' in source
+    assert "MODELING_ACTIONS" in source
+    definitions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert {"declared_capabilities", "declared_capability_names"} <= definitions
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            assert all(name.name.split(".")[0] not in {"bpy", "bmesh", "numpy"} for name in node.names)
+        if isinstance(node, ast.ImportFrom) and node.module:
+            assert node.module.split(".")[0] not in {"bpy", "bmesh", "numpy"}
+    for imported in _absolute_imports(tree):
+        if imported.startswith("dsh_blender_runtime."):
+            assert imported.split(".")[1] == "generated"
+
+
 def test_no_module_still_reads_the_retired_api_attributes():
     bad = []
     for _, path, tree in _trees():
