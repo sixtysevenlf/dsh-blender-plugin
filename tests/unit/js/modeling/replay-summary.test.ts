@@ -370,6 +370,53 @@ function expectReject(parts: any, code: string) {
 }
 
 describe('approved redacted replay set', () => {
+  it('accepts only the two authorized routes with an explicit maximum effort and reports mixed pairs', () => {
+    const routes = ['fireworks-nexus/deepseek-v4p1-flash-1214-ultrafast', 'qoder/dfmodel']
+    const gate = approvedGate()
+    const taskSet = makeTaskSet(gate)
+    const env = {
+      ...taskSet.environment_contract,
+      model: routes[0],
+      effort: 'max',
+      provider_policy: {
+        routes,
+        approval_ref: 'ask_40655b7a5a081964cce0fd85',
+        fallback: 'quota_only',
+      },
+    }
+    const pairSet = { ...taskSet, environment_contract: env }
+    const runs = pairSet.tasks.flatMap((task) =>
+      ENDS.flatMap((end) =>
+        ['baseline', 'candidate'].map((arm, index) =>
+          makeRun(pairSet, task.id, end, arm, {
+            environment: { ...baseEnvironment(pairSet, end), model: routes[index], effort: 'max' },
+          }),
+        ),
+      ),
+    )
+    const report = runBundle({ gate, taskSet: pairSet, runs, reviews: [] })
+    expect(report.ends['dsh-web'].providerPairs[0]).toMatchObject({
+      baseline: routes[0],
+      candidate: routes[1],
+      mixed: true,
+    })
+    for (const patch of [{ model: 'other/unknown' }, { effort: 'low' }]) {
+      const bad = clone(runs)
+      Object.assign(bad[1].environment, patch)
+      bad[1].model = bad[1].environment.model
+      expectReject({ gate, taskSet: pairSet, runs: bad, reviews: [] }, 'ENVIRONMENT_DRIFT')
+    }
+    for (const change of [
+      { routes: [...routes, 'other/unknown'] },
+      { approval_ref: 'unverified' },
+      { fallback: 'any_error' },
+    ]) {
+      const bad = clone(pairSet)
+      Object.assign(bad.environment_contract.provider_policy, change)
+      expect(rejectionCode(() => validateTaskSet(bad, gate))).toBe('ENVIRONMENT_CONTRACT_INVALID')
+    }
+    expect(REPLAY_SET.environment_contract.provider_policy).toEqual(env.provider_policy)
+  })
   it('binds six historical prompts to local answer references and keeps the original intake inert', () => {
     expect(validateTaskSet(REPLAY_SET, REAL_GATE)).toBe(REPLAY_SET)
     expect(REPLAY_SET.original_intake).toBeDefined()
