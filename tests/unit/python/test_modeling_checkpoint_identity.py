@@ -328,6 +328,7 @@ def test_post_commit_verification_checks_identity_revision_digest_and_dependenci
         committed,
         scope=scope,
         expected_digests=digests,
+        observed_digests=digests,
         dependencies_by_id=deps,
     )
     assert verified["ok"] is True and verified["verified"] is True
@@ -346,7 +347,11 @@ def test_post_commit_verification_checks_identity_revision_digest_and_dependenci
     assert denied_regress["conflicts"][0]["reason"] == "revision_regressed"
 
     denied_digest = recovery.verify_commit_state(
-        record, committed, scope=scope, expected_digests={**digests, mesh_pre["id"]: "e" * 64}
+        record,
+        committed,
+        scope=scope,
+        expected_digests={**digests, mesh_pre["id"]: "e" * 64},
+        observed_digests=digests,
     )
     assert denied_digest["conflicts"][0]["reason"] == "digest_changed"
 
