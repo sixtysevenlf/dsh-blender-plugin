@@ -28,7 +28,7 @@ from .decision_grants import (
 )
 from .exceptions import BoundException, ExceptionDeclaration, ExceptionLayer, evaluate_exceptions
 from .rulepacks import HighRiskCategory, RulePack, load_rulepack
-from .types import require_enum, require_int, require_sha256, require_str
+from .types import parse_json_strict, require_enum, require_int, require_sha256, require_str, sha256_json
 from .verdict import DeclarationState, Finding, Verdict, VerdictState
 
 __all__ = [
@@ -185,9 +185,52 @@ class DeliveryPolicy:
         return None
 
 
+def _require_approved_high_risk_record(root: Path, pack: RulePack) -> None:
+    fixture_path = (root / pack.high_risk.fixture).resolve()
+    try:
+        inside = fixture_path.is_relative_to(root)
+    except AttributeError:
+        inside = str(fixture_path).startswith(str(root))
+    if not inside:
+        fail("invalid-value", "high_risk.fixture", "fixture escapes repository root")
+    if not fixture_path.is_file():
+        fail("missing-high-risk-fixture", "high_risk.fixture", "missing " + str(fixture_path))
+    raw = parse_json_strict(fixture_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, Mapping):
+        fail("invalid-type", "high_risk.fixture", "expected object")
+    if raw.get("rule_version") != pack.high_risk.rule_version or raw.get("status") != "approved":
+        fail("approval-missing", "high_risk.fixture", "approved policy record is required")
+    if sha256_json(raw) != pack.high_risk.content_sha256:
+        fail("digest-mismatch", "high_risk.fixture", "approved fixture content changed")
+    approval = raw.get("approval")
+    if not isinstance(approval, Mapping):
+        fail("approval-missing", "high_risk.fixture.approval", "developer approval record is required")
+    if approval.get("state") != "approved" or approval.get("origin") != "developer_explicit_content_acceptance":
+        fail(
+            "approval-missing",
+            "high_risk.fixture.approval",
+            "approval must come from explicit developer content acceptance",
+        )
+    for field in ("approved_by", "approved_at", "decision_ref", "decision_quote"):
+        value = approval.get(field)
+        if not isinstance(value, str) or not value.strip():
+            fail("approval-missing", "high_risk.fixture.approval." + field, "approval field is required")
+    if (
+        approval.get("includes_exemptions") is not False
+        or approval.get("is_individual_waiver") is not False
+        or approval.get("self_report_replaces_record") is not False
+    ):
+        fail(
+            "approval-missing",
+            "high_risk.fixture.approval",
+            "approval cannot include exemptions or be self-reported",
+        )
+
+
 def load_delivery_policy(repo_root: Path | str | None = None) -> DeliveryPolicy:
     root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[5]
     pack = load_rulepack(root / _RULEPACK_RELATIVE_PATH, repo_root=root)
+    _require_approved_high_risk_record(root, pack)
     return DeliveryPolicy.from_rulepack(pack)
 
 
