@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 // issue #51: spawn options and the async error listener are proven behaviorally
 // against a mocked node:child_process. The legacy module-global child handle
@@ -31,7 +35,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, spawn: h.spawn }
 })
 
-import { spawnGatewayChild } from '../../../src/host/backend/spawn.js'
+import { gatewayBootstrapLogPath, spawnGatewayChild } from '../../../src/host/backend/spawn.js'
 import { hostIdentity } from '../../../src/host/backend/host-id.js'
 
 function emit(ev: string): void {
@@ -64,7 +68,8 @@ describe('spawnGatewayChild spawn options (issue #51)', () => {
     expect(opts.env.PATH).toBe(process.env.PATH)
     expect(Array.isArray(opts.stdio)).toBe(true)
     expect(opts.stdio[0]).toBe('ignore')
-    expect(typeof opts.stdio[1]).toBe('number')
+    expect(opts.stdio[1]).toBe('pipe')
+    expect(opts.stdio[2]).toBe('pipe')
     expect(opts.detached).toBe(false)
     expect(opts.windowsHide).toBe(true)
   })
@@ -98,5 +103,77 @@ describe('spawnGatewayChild spawn options (issue #51)', () => {
     spawnGatewayChild(9877)
     expect(() => emit('error')).not.toThrow()
     expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('Gateway 子进程启动失败'))
+  })
+
+  it('captures Gateway stdout/stderr into profile logs/bootstrap/gateway-bootstrap.log with bounded append', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'dsh-spawn-capture-'))
+    const prevHome = process.env.DSH_BLENDER_HOME
+    process.env.DSH_BLENDER_HOME = home
+    const out = new EventEmitter()
+    const err = new EventEmitter()
+    ;(h.child as any).stdout = out
+    ;(h.child as any).stderr = err
+    try {
+      const capture = gatewayBootstrapLogPath()
+      expect(capture).toBe(path.join(home, 'logs', 'bootstrap', 'gateway-bootstrap.log'))
+      spawnGatewayChild(9877)
+      out.emit('data', Buffer.from('gateway stdout line\\n'))
+      err.emit('data', Buffer.from('gateway stderr crash\\n'))
+      expect(existsSync(capture)).toBe(true)
+      const text = readFileSync(capture, 'utf8')
+      expect(text).toContain('gateway stdout line')
+      expect(text).toContain('gateway stderr crash')
+      expect(text).toMatch(/--- \[/)
+      expect(existsSync(path.join(home, 'logs', 'bootstrap', 'gateway-emergency.log'))).toBe(false)
+    } finally {
+      delete (h.child as any).stdout
+      delete (h.child as any).stderr
+      if (prevHome === undefined) delete process.env.DSH_BLENDER_HOME
+      else process.env.DSH_BLENDER_HOME = prevHome
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps previous bootstrap capture history and stays bounded across spawns', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'dsh-spawn-bound-'))
+    const prevHome = process.env.DSH_BLENDER_HOME
+    process.env.DSH_BLENDER_HOME = home
+    try {
+      const capture = gatewayBootstrapLogPath()
+      mkdirSync(path.dirname(capture), { recursive: true })
+      writeFileSync(capture, 'old crash reason ' + 'x'.repeat(1024 * 1024 - 20))
+      spawnGatewayChild(9877)
+      const size = readFileSync(capture).length
+      expect(size).toBeLessThanOrEqual(1024 * 1024)
+      expect(existsSync(capture + '.previous')).toBe(true)
+      expect(readFileSync(capture + '.previous', 'utf8')).toContain('old crash reason')
+    } finally {
+      if (prevHome === undefined) delete process.env.DSH_BLENDER_HOME
+      else process.env.DSH_BLENDER_HOME = prevHome
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it('falls back visibly instead of ignore when bootstrap capture cannot be opened', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'dsh-spawn-fail-'))
+    const prevHome = process.env.DSH_BLENDER_HOME
+    process.env.DSH_BLENDER_HOME = home
+    mkdirSync(path.join(home, 'logs'), { recursive: true })
+    writeFileSync(path.join(home, 'logs', 'bootstrap'), 'blocked')
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      spawnGatewayChild(9877)
+      const [, , opts] = h.spawn.mock.calls[0] as unknown as [string, string[], any]
+      expect(opts.stdio[1]).not.toBe('ignore')
+      expect(opts.stdio[1]).toBe('inherit')
+      expect(errSpy).toHaveBeenCalledWith(
+        expect.stringContaining('gateway_bootstrap_log_unavailable'),
+      )
+    } finally {
+      errSpy.mockRestore()
+      if (prevHome === undefined) delete process.env.DSH_BLENDER_HOME
+      else process.env.DSH_BLENDER_HOME = prevHome
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })

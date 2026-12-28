@@ -13,6 +13,7 @@ import type { GatewayChild, HostSupervisor, SupervisorDeps } from '../supervisor
 import { createGatewayClient } from '../gateway-client/index.js'
 import type { GatewayClient } from '../gateway-client/index.js'
 import { createGatewayBinding } from './gateway-binding.js'
+import { getActiveHostLogger } from './observability/index.js'
 import type { GatewayBinding, GatewayBindingTarget } from './gateway-binding.js'
 import { hostIdentity } from './backend/host-id.js'
 import { killGatewayTree, spawnGatewayChild } from './backend/spawn.js'
@@ -46,6 +47,7 @@ export function productionDeps(
     now: () => Date.now(),
     setTimeout: (handler, ms) => setTimeout(handler, ms),
     clearTimeout: (timer) => clearTimeout(timer),
+    logger: getActiveHostLogger() ?? undefined,
   }
 }
 

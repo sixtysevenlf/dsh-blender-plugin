@@ -68,4 +68,15 @@ describe('observability documentation contract', () => {
     expect(arch).toMatch(/OpenTelemetry|Sentry|OTel/)
     expect(arch).toMatch(/本地|local/)
   })
+
+  it('documents Host logger and bootstrap capture troubleshooting', () => {
+    const tut = read('docs/操作教程.md')
+    expect(tut).toContain('logs/host')
+    expect(tut).toContain('gateway-bootstrap.log')
+    expect(tut).toContain('gateway-emergency.log')
+    expect(tut).toContain('host-emergency.log')
+    expect(tut).toMatch(/Host 排障|Host 日志|bootstrap/)
+    expect(tut).toMatch(/捕获|stdout|stderr/)
+    expect(tut).toContain('gateway_bootstrap_log_unavailable')
+  })
 })
