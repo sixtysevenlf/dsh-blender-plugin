@@ -195,8 +195,7 @@ function registerEach(
 
 function sampleFor(op: string): JsonRecord {
   if (Object.hasOwn(GRAPH_SAMPLES, op)) return { ...GRAPH_SAMPLES[op] }
-  if (op === EVALUATE_OP)
-    return { target: RES, task_id: 'task-1', acceptance_version: 1 }
+  if (op === EVALUATE_OP) return { target: RES, task_id: 'task-1', acceptance_version: 1 }
   switch (op) {
     case 'modeling_observe':
       return { targets: [RES], view: 'base' }
@@ -491,9 +490,9 @@ describe('kernel P action SDK binding contract', () => {
     const unionEvidence = [...evidence, ...graphEvidence]
     expect(createKernelModelingSurface(evidence, allFacts).legalOps()).toEqual([...P_OPS])
     const forgedGraph = graphEvidence.map((item) => ({ ...item }))
-    expect(createKernelModelingSurface([...evidence, ...forgedGraph], allFacts).legalOps()).toEqual([
-      ...P_OPS,
-    ])
+    expect(createKernelModelingSurface([...evidence, ...forgedGraph], allFacts).legalOps()).toEqual(
+      [...P_OPS],
+    )
     expect(createKernelModelingSurface(forgedGraph, allFacts).legalOps()).toEqual([])
     expect(createKernelModelingSurface(graphEvidence, allFacts).legalOps()).toEqual([
       ...GRAPH_P_OPS,
@@ -513,9 +512,7 @@ describe('kernel P action SDK binding contract', () => {
       createKernelModelingSurface(unionEvidence, registryKernelFacts(graphSubset)).legalOps(),
     ).toEqual(['modeling_observe', 'modeling_gn_catalog', 'modeling_gn_value'])
     expect(revokeKernelRouteEvidence(graphEvidence[0])).toBe(true)
-    expect(unionSurface.legalOps()).toEqual(
-      ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'),
-    )
+    expect(unionSurface.legalOps()).toEqual(ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'))
     expect(revokeKernelRouteEvidence(graphEvidence[0])).toBe(false)
 
     const shuffled = [...evidence].reverse()
@@ -751,22 +748,15 @@ describe('kernel P action SDK binding contract', () => {
       const sample = sampleFor(op)
       const schema = schemas[op] as unknown as JsonSchemaNode
       expect(violations(schema, sample), op + ' schema sample').toEqual([])
-      expect(
-        violations(schema, { ...sample, extra: true }).length,
-        op + ' extra',
-      ).toBeGreaterThan(0)
+      expect(violations(schema, { ...sample, extra: true }).length, op + ' extra').toBeGreaterThan(
+        0,
+      )
       for (const key of schemas[op].required) {
         const missing = { ...sample }
         delete missing[key]
-        expect(
-          violations(schema, missing).length,
-          op + ' missing ' + key,
-        ).toBeGreaterThan(0)
+        expect(violations(schema, missing).length, op + ' missing ' + key).toBeGreaterThan(0)
       }
-      expect(
-        violations(schema, { ...sample, op }).length,
-        op + ' duplicate op',
-      ).toBeGreaterThan(0)
+      expect(violations(schema, { ...sample, op }).length, op + ' duplicate op').toBeGreaterThan(0)
       // Original nine remain covered on their exact original surface test; every graph
       // sample must also pass the merged twenty-op tool schema.
       if (op.startsWith('modeling_gn_') || op === EVALUATE_OP)
@@ -891,7 +881,9 @@ describe('kernel P action SDK binding contract', () => {
       expect(descriptor?.tier, op).toBe('blender-session')
       expect(descriptor?.roles, op).toEqual(['main', 'sub'])
       if (op.startsWith('modeling_gn_')) {
-        const read = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'].includes(op)
+        const read = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'].includes(
+          op,
+        )
         expect(descriptor?.effect, op).toBe(read ? 'read' : 'write')
       }
     }
@@ -940,12 +932,20 @@ describe('kernel P action SDK binding contract', () => {
       ).toBeGreaterThan(0)
       expect(violations(tool.output.schema, receiptSample(op, true)), op + ' receipt').toEqual([])
     }
-    expect(violations(tool.parameters, { op: 'modeling_gn_default', modeling: { target: TREE, node: 'n1', socket: 'Value', value: '1' } }).length).toBeGreaterThan(0)
-    expect(violations(tool.parameters, { op: 'modeling_gn_expose', modeling: { target: TREE, name: 'H', socket_type: 'RNA', direction: 'INPUT' } }).length).toBeGreaterThan(0)
+    expect(
+      violations(tool.parameters, {
+        op: 'modeling_gn_default',
+        modeling: { target: TREE, node: 'n1', socket: 'Value', value: '1' },
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      violations(tool.parameters, {
+        op: 'modeling_gn_expose',
+        modeling: { target: TREE, name: 'H', socket_type: 'RNA', direction: 'INPUT' },
+      }).length,
+    ).toBeGreaterThan(0)
     expect(revokeKernelRouteEvidence(graph[0])).toBe(true)
-    expect(unionSurface.legalOps()).toEqual(
-      ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'),
-    )
+    expect(unionSurface.legalOps()).toEqual(ALL_P_OPS.filter((op) => op !== 'modeling_gn_catalog'))
     expect(revokeKernelRouteEvidence(graph[0])).toBe(false)
   })
 
@@ -991,9 +991,9 @@ describe('kernel P action SDK binding contract', () => {
     expect(oldOnly.legalOps()).not.toContain(EVALUATE_OP)
     const forgedEvaluate = { ...evaluate }
     expect(createKernelModelingSurface([forgedEvaluate], facts).legalOps()).toEqual([])
-    expect(createKernelModelingSurface([...oldEvidence, forgedEvaluate], facts).legalOps()).toEqual([
-      ...ALL_P_OPS,
-    ])
+    expect(createKernelModelingSurface([...oldEvidence, forgedEvaluate], facts).legalOps()).toEqual(
+      [...ALL_P_OPS],
+    )
     expect(createKernelModelingSurface([], facts).legalOps()).toEqual([])
     expect(createKernelModelingSurface([evaluate], facts).legalOps()).toEqual([EVALUATE_OP])
     const full = createKernelModelingSurface([...oldEvidence, evaluate].reverse(), facts)
