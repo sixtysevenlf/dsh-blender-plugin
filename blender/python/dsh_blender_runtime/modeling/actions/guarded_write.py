@@ -377,15 +377,14 @@ def execute_write(op, value, trusted, *, scene=None):
         return _rejected(error[0], error[1])
     if not isinstance(value, dict):
         return _rejected("invalid_params", "modeling input must be an object")
-    if scene is None:
-        try:
-            scene_obj = resources._scene(None)
-        except ModuleNotFoundError:
-            return modifier_stack.dispatch(op, value, normalized)
-        except Exception as failure:
-            return _rejected("unsupported", str(failure))
-    else:
-        scene_obj = scene
+    try:
+        intents.validate_action_args(op, value)
+    except resources.ModelingError as failure:
+        return _rejected(failure.code, failure.message)
+    try:
+        scene_obj = resources._scene(scene)
+    except Exception:
+        return _rejected("unsupported", "Blender scene is unavailable")
     try:
         plan = writesets.derive_write_plan(op, value, scene=scene_obj)
     except resources.ModelingError as failure:
