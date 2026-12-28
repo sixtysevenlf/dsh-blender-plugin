@@ -104,6 +104,20 @@ function fixture() {
 }
 
 describe('evaluation runtime', () => {
+  it('presents the bound evidence and quality decision without exposing evaluation payloads', async () => {
+    const { runtime } = fixture()
+    const result = await runtime.kernel.invoke(args, exec)
+    const text = JSON.stringify(runtime.kernel.render(result))
+    expect(text).toContain('degraded')
+    expect(text).toContain('blocked')
+    expect(text).toContain('test-observation')
+    expect(text).toContain('revision_vector')
+    expect(text).not.toContain('payload_json')
+    expect(text).not.toContain('extractor_versions')
+    const forged = structuredClone(result) as { domain: { evaluation: Record<string, unknown> } }
+    forged.domain.evaluation.evidence = { id: 'private-canary' }
+    expect(JSON.stringify(runtime.kernel.render(forged))).not.toContain('private-canary')
+  })
   it('archives only completed kernel observations and rechecks using the current exec', async () => {
     const { runtime, invoke, env } = fixture()
     expect(runtime.resolver.providerFor(scope)).toBeUndefined()
