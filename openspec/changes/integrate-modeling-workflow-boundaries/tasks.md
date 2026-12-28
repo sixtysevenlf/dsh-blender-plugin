@@ -109,6 +109,11 @@
   - Out: 不修改资产库、旧算子清单、旧基线摘要、生产代码或生成器，不以派生实现表替代完整目录
   - Verify: node node_modules/vitest/vitest.mjs run tests/contract/modeling/contract-generation.test.ts tests/contract/modeling/python-boundary.test.ts 退出 0。核对 58e9719 的 23 件产物，去掉私有域后逐文件摘要与上游一致，私有域只影响 Python registry，历史目录无删除，增量正好是 Vision 一项和资产六项。
 
+- [ ] 1.22 对照首批声明与新增图动作的并集，独立校验安装、公开模块及旧分片可见性
+  - Scope: tests/contract/modeling/{contract-freeze,first-ops-surface,kernel-binding,python-boundary,contract-generation}.test.ts、tests/fixtures/modeling/contract-generation.json、tests/unit/python/test_modeling_{boundary,kernel_dispatch}.py、tests/integration/js/modeling/{kernel-transport,kernel-ptc-smoke,kernel-authorization,kernel-supervised}.test.ts、tests/unit/js/modeling/rollout.test.ts、docs/modeling/interface-freeze-v1.md
+  - Out: 不改原始签名样例、不可变历史清单或应用代码，不缩减原 17 项逐字段校验，不把新声明当作实际已启用的处理器。声明与派生工具仍由主任务 5.10、4.0 分别维护。
+  - Verify: npm run test:contract 与 npm run test:python -- tests/unit/python/test_modeling_boundary.py tests/unit/python/test_modeling_kernel_dispatch.py 退出 0。node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/kernel-transport.test.ts tests/integration/js/modeling/kernel-ptc-smoke.test.ts tests/unit/js/modeling/rollout.test.ts 退出 0。未开 5.10 的旧面完整，新增声明、读写、错误、实际可见集合与权威投影逐项一致，资产模块登记且原 43 项仍在。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
