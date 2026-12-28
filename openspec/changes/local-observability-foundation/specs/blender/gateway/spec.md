@@ -30,6 +30,10 @@
 - **WHEN** 客户端向 POST 路由发送 '{bad'
 - **THEN** 得到 HTTP 400、code=invalid_params、error=invalid_json 与 requestId，且日志有对应解析失败事件
 
+#### Scenario: 框架级错误使用规范已登记 Failure
+- **WHEN** 客户端请求未知路由(404)、错误方法(405)或超过大小限制的请求体(413/400/500)
+- **THEN** 响应分别使用已登记 code not_found、method_not_allowed、body_too_large、invalid_params/internal_error，由 failure(...) 在生成处构造并显式包含 root_cause/fix/fallback/evidence，不再依赖 legacyEnvelope/normalizeAvailability 补齐，且保留既有可读 root_cause 与 fallback.kind='unavailable'
+
 ### Requirement: 请求关联与在途状态可观察
 
 Gateway MUST 接受合法的 `x-request-id`，缺失或非法时生成新的合法 ID，并在响应头回显；请求的 caller 字段 MUST 进入该请求的观察上下文并在异步日志中自动携带。进行中的请求与停滞响应 MUST 在状态或健康中可见（至少含归一化 route、开始时间、持续时长或最后进展），正常长任务不得被误报为停滞。
