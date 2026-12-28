@@ -1,0 +1,184 @@
+# 建模评估与交付门使用说明（6.10）
+
+本说明对应[任务 6.10](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)：把已封存的评估结果、例外声明与可信人工决定汇总成**只读结构化交付门聚合**，供只读投影与后续调用方消费。它不写账本、不自动完成任务、不放宽既有 `gate_deliver`，也不新增 `pass_with_risk` 绕过三态。
+
+相关契约：[高风险缺陷分类策略 v1](high-risk-policy.md) · [高风险分类 fixture](../../tests/fixtures/modeling/high-risk-v1.json) · [规则包 fixture](../../tests/fixtures/modeling/evaluation-rules-v1.json) · [可信决定契约 fixture](../../tests/fixtures/modeling/human-decision-contract.json) · [交付聚合实现](../../src/modeling/tasks/delivery-gate.ts) · [投影实现](../../src/modeling/tasks/projection.ts) · [单元测试](../../tests/unit/js/modeling/delivery-gate.test.ts)。
+
+## 1. 职责与边界
+
+- **6.0** 已批准 `high-risk-v1` 五类高风险分类；交付聚合只消费该稳定版本，不私改分类或阈值。改类必须评审、递增规则版本并同步批准 fixture。
+- **6.1／6.4** 负责 Observation、Coverage、Verdict、例外声明与 DecisionGrant 验证语义；本模块在 Host 侧对账本证据与当前状态重新复查，不把模型自报的 `confirmed`／`accepted`／`user_accepted` 等布尔当真实来源。
+- **6.8** 规则包提供版本与显式待校准空位；本模块要求每条评估记录声明并匹配当前规则版本 `expectedRuleVersion`，未知或缺失按 fail closed 处理。
+- **3.8** 投影保持既有树、验收摘要、状态、阻塞、证据归属、过期／重开事件与 `summary` 字段不变，只在任务节点增加 `delivery`，在快照增加 `deliveryGate` 只读汇总。
+- **3.14** 可信用户决定服务是唯一签发方；交付聚合只接受真实 `VerifiedHumanDecisionReference`（由 `isVerifiedHumanDecisionReference` 识别）或经 `verifyDecisionGrant` 实际验证的 RS256 DecisionGrant 尝试。
+- **6.9（另树并行，尚未合入本树）** 负责把 Python Evaluation 输出转成账本证据并绑定资源修订／规则版本。本模块定义了可消费接口，但当前生产 `read-api` 不会自动注入 6.9 评估记录；在 6.9 与调用方接入前，投影中的交付门默认 `blocked`，不显示干净通过。
+
+不在本任务范围：修改 Python 评估器、DNN 分级模型、账本写动作、`gate_deliver` 实现、自动完成或切换正式推荐。
+
+## 2. 可消费的输入契约
+
+`aggregateDeliveryGate(input)` 是纯函数入口；`DeliveryGateInput` 字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `task` | `taskId`、可选 `sessionId`、当前 `acceptanceVersion` 与可选 `requirements`；默认 `requiresEvaluatedGeometry: true`、`requiresWatertightOrPrintable: false`、`requiresNonemptyDeliverable: true`、`scope: null` |
+| `expectedRuleVersion` | 当前有效评估规则版本；缺失即 `delivery-context-missing`，不得通过 |
+| `highRiskPolicy` | 默认 `APPROVED_HIGH_RISK_V1`（`high-risk-v1`） |
+| `currentResources` | 当前资源修订表 `resourceId -> revision` 或 `ResourceStamp`；逐条核对评估记录与账本证据资源戳 |
+| `evaluations` | 结构化评估记录数组，每条须绑定账本证据 id 与摘要 |
+| `ledgerEvidence` | 当前任务账本证据（`DerivedEvidence` 形状）；用于核对 id、digest、freshness、验收版本、规则版本、覆盖与资源 |
+| `decisions` | 可信决定来源 `source`、`now`、`verifiedReferences` 与／或按 findingId 索引的 `attempts` |
+| `stage` | `final`（默认）或 `intermediate`；仅非高风险待确认声明在中间阶段可 deferred |
+| `optionalEvidence` | 可选截图等软规范证据数量；缺失只记录 `required: false`，不阻断 |
+| `sanitizeText` | 可选输出脱敏函数；投影传入既有 `redactProjectionText` |
+
+结构化评估记录（`DeliveryEvaluationRecord`）字段：`evidenceId`、`digest`、`taskId`、`acceptanceVersion`、`ruleVersion`、`highRiskRuleVersion`、`geometrySha256`、`resources`、`coverage`、`verdict`、`requiredRules`、`requiredCoverage?`、`results`、`findings`、`declarations?`。每条 `results` 含 `ruleId`、`outcome`、`coverage`、`findings`；finding 含 `findingId`、`ruleId`、`code`、`message`、`locator { kind, data }`；声明含 `findingId`、`locator`、`reason`、`impact`、`stage`、`revisions`、`ruleVersion`、`geometrySha256`。
+
+### 2.1 逐项复查与 fail closed
+
+1. **账本绑定**：`evidenceId` 必须存在于 `ledgerEvidence` 且 `digest` 一致，资源戳集合一致；缺失或摘要不符记 `evidence-binding-mismatch`。
+2. **新鲜度**：账本证据必须 `fresh: true` 且无 `staleReasons`；过期记 `evidence-stale` 并保留原始过期原因。即使记录自称 pass，当前有效结论也降为 `degraded`，不得显示干净通过。
+3. **当前验收版本**：记录、账本证据与任务当前 `acceptanceVersion` 必须一致，否则 `acceptance-version-mismatch`。
+4. **规则版本**：记录与账本证据必须等于 `expectedRuleVersion`，且 `highRiskRuleVersion` 等于当前高风险策略版本；否则 `rule-version-mismatch`／`high-risk-version-mismatch`。
+5. **资源**：每条资源戳按当前 `currentResources` 核对 revision，若双方给出 kind／generation 也一并核对；缺失 `resource-unavailable`，不一致 `resource-revision-mismatch`。
+6. **覆盖**：记录与账本证据覆盖必须为 `complete`；缺口进入 `coverageGaps` 并记 `coverage-incomplete`／`coverage-degraded`。`requiredRules` 与 `requiredCoverage` 逐项核对，缺项记 `required-rule-missing`／`required-coverage-missing`。
+7. **原始 verdict 不轻信**：按 `results`、`findings`、覆盖与必需项重新计算记录 verdict；与记录自带 `verdict` 不符记 `verdict-mismatch`；规则结果与 findings／覆盖不自洽记 `evaluation-invalid`；同规则冲突结果记 `rule-conflict`。`evaluations` 为空或上下文缺失时状态为 `blocked`、`verdictState` 为 `unavailable`。
+8. **未知证据**：未知 finding code 不当作低风险，记 `classification-unknown` 并阻断；未匹配声明只展示，不豁免任何 finding。
+
+### 2.2 高风险分类与真实接受来源
+
+按 `high-risk-v1` 五类分类（`non-finite-coordinates`、`evaluation-unavailable`、`watertight-printability-promise-violated`、`inconsistent-solid-orientation`、`unusable-evaluated-geometry`）及事实 code 归类：
+
+- 承诺型类别仅在 `requiresWatertightOrPrintable: true` 时适用；不承诺水密时，对应 finding 为 `not_high_risk`，仍需声明或修复，不得当作不存在。
+- 非承诺型按 `requiresEvaluatedGeometry` 或 `requiresNonemptyDeliverable` 适用；适用时为 `high_risk`。
+- 高风险必须有可信来源且绑定当前 `sessionId`、`taskId`、`findingId`、`geometrySha256`、`highRiskRuleVersion`、`scope` 且未过期的决定：
+  - `decisions.source.status` 必须为 `available`，否则 `decision-source-unavailable`；
+  - `verifiedReferences` 中仅接受 `isVerifiedHumanDecisionReference` 为真的真实对象，普通对象、伪造布尔或仅账本 `decision/referenced` 引用均不接受（`decision-untrusted`）；
+  - `attempts[findingId]` 必须通过 `verifyDecisionGrant` 的 RS256 签名、请求摘要、完整绑定与有效期检查，且 sidecar 元数据与 claims 一致；失败记 `decision-invalid`／`decision-unavailable`；
+  - 绑定不符记 `decision-binding-mismatch`，过期记 `decision-expired`。
+- **接受不等于干净通过**：即使高风险已由有效决定接受，原 finding、`risk: high_risk`、`accepted: true`、接受来源与 `riskDisclosure` 始终保留；`verdictState` 仍为原始 `fail`，`clean` 固定为 `false`，仅 `status` 可按规则放行为 `released`。未接受时 `blocked: true` 且 `high-risk-unaccepted`。
+
+### 2.3 声明、三态与软规范
+
+- 非高风险 finding 的声明若位置、资源修订、规则版本或几何指纹任一变化即 `stale`，记 `exception-stale` 并阻断；`declared_pending` 在最终阶段阻断（`declaration-pending`），仅在 `intermediate` 可 `deferred`；无声明记 `finding-unresolved`。
+- 高风险 finding 不接受声明代替可信决定。
+- 输出状态固定三态：`blocked`／`deferred`／`released`；`verdictState` 固定 `pass`／`fail`／`degraded`／`unavailable`。仅当 `status === 'released' && verdictState === 'pass'` 且无 finding、无覆盖缺口、无阻断时 `clean === true`。
+- 截图／图片是软规范：`optionalEvidence.images.missing` 可报告，但固定 `required: false`、`effect: 'not-required'`，不进入阻断原因，不因缺图误拦证据充分的任务；同时有图也绝不由图片本身产生 pass。
+
+## 3. 示例输出
+
+以下为高风险 finding 已由真实可信引用接受时的结构（`released` 但 `clean: false`、`verdictState: fail`，原 finding 与风险披露保留）：
+
+```json
+{
+  "schemaVersion": 1,
+  "taskId": "wheel",
+  "acceptanceVersion": 2,
+  "status": "released",
+  "clean": false,
+  "verdictState": "fail",
+  "ruleVersion": "evaluation-rules-v1",
+  "highRiskRuleVersion": "high-risk-v1",
+  "reasons": ["high-risk-accepted"],
+  "rules": [
+    {
+      "ruleId": "coverage-required",
+      "outcome": "pass",
+      "required": true,
+      "coverage": { "status": "complete", "covered": ["evaluated-topology"], "gaps": [] },
+      "findings": []
+    },
+    {
+      "ruleId": "evaluated-view-required",
+      "outcome": "fail",
+      "required": true,
+      "coverage": { "status": "complete", "covered": ["evaluated-topology"], "gaps": [] },
+      "findings": [
+        {
+          "findingId": "finding-1",
+          "ruleId": "evaluated-view-required",
+          "code": "non-finite-coordinates",
+          "message": "求值顶点包含非有限坐标",
+          "locator": { "kind": "vertex", "data": { "index": 3, "axis": "x" } }
+        }
+      ]
+    }
+  ],
+  "requiredRules": ["coverage-required", "evaluated-view-required"],
+  "missingRules": [],
+  "missingCoverage": [],
+  "coverage": { "status": "complete", "covered": ["evaluated-topology"], "gaps": [] },
+  "coverageGaps": [],
+  "findings": [
+    {
+      "findingId": "finding-1",
+      "ruleId": "evaluated-view-required",
+      "code": "non-finite-coordinates",
+      "message": "求值顶点包含非有限坐标",
+      "locator": { "kind": "vertex", "data": { "index": 3, "axis": "x" } },
+      "risk": "high_risk",
+      "categoryId": "non-finite-coordinates",
+      "applicable": true,
+      "declaration": null,
+      "accepted": true,
+      "acceptance": {
+        "decisionId": "decision-finding-1",
+        "originEvent": "user-event-finding-1",
+        "userId": "user-1",
+        "sessionId": "root-session-1",
+        "taskId": "wheel",
+        "scope": "delivery:wheel",
+        "geometrySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "ruleVersion": "high-risk-v1",
+        "expiresAt": 1800003600,
+        "verifiedBy": "verified-reference"
+      },
+      "blocked": false,
+      "deferred": false,
+      "reasons": ["high-risk-accepted"],
+      "riskDisclosure": "original-high-risk-finding-retained; high-risk accepted by verified decision decision-finding-1"
+    }
+  ],
+  "declarations": [],
+  "decisionSource": { "status": "available", "target": "web", "reason": "verified-host-source" },
+  "decisionErrors": [],
+  "evidence": { "ledgerIds": ["ev-eval-1"], "usedIds": ["ev-eval-1"], "staleIds": [] },
+  "optionalEvidence": {
+    "images": { "present": 0, "missing": true, "required": false, "effect": "not-required" }
+  },
+  "geometrySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+```
+
+无数据（例如投影未收到 `delivery` 上下文）时输出 `status: "blocked"`、`clean: false`、`verdictState: "unavailable"`，原因至少含 `delivery-context-missing` 与 `delivery-evidence-missing`；不会显示干净通过。
+
+## 4. 投影接入与后续调用界面
+
+`buildProjectionSnapshot(derived, scope, options?)` 新增可选参数 `ProjectionBuildOptions = { delivery?: DeliveryProjectionContext }`：
+
+```ts
+const snapshot = buildProjectionSnapshot(derived, scope, {
+  delivery: {
+    expectedRuleVersion: 'evaluation-rules-v1',
+    evaluationsByTask: { 'wheel': [evaluationRecord] },
+    requirementsByTask: { 'wheel': { requiresWatertightOrPrintable: true, scope: 'delivery:wheel' } },
+    decisions: { source, now, verifiedReferences },
+    stage: 'final',
+  },
+})
+```
+
+- 任务节点新增 `delivery`（完整结构化聚合），快照新增 `deliveryGate`（`status`、`clean`、任务计数与汇总原因）。既有 `summary`、树、游标、只读语义与事件序列保持不变。
+- 投影仅消费调用方传入的只读上下文；`readTaskProjection` 当前尚未接入 6.9 的结构化评估记录与可信决定上下文，因此生产读取默认走 `blocked`／`unavailable`，不会自动完成或把任务标 done。
+- **6.9 后续调用界面**：6.9 产出并登记结构化评估证据后，由 Host 组合根将其映射为 `DeliveryEvaluationRecord[]`（与账本 `EvidenceRecord.id/digest` 一致），连同当前规则版本、需求、资源与可信决定来源放入 `DeliveryProjectionContext`；或在受信 Host 调用中直接调用 `aggregateDeliveryGate`。在此之前不存在从账本 `ref` 字符串反解评估记录的隐式路径，也不改变 `gate_deliver`。
+- 输出中的所有文本（finding message、locator 文本、声明理由等）经投影既有 `redactProjectionText` 脱敏，不把绝对路径或凭据带入只读快照。
+
+## 5. 验证
+
+```text
+node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/delivery-gate.test.ts
+node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-projection.test.ts
+node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/tasks-read-transport.test.ts
+```
+
+单元测试覆盖：无数据 fail closed、验收版本／规则版本／资源／覆盖逐项复查、账本绑定与摘要、规则冲突与伪造 verdict、批准高风险分类与未知 code、真实可信引用与 RS256 Grant、伪造布尔与未验证引用拒绝、接受后保留原 finding 与风险披露、声明最终阻断／中间 deferred／stale 阻断、软规范缺图不误阻、投影兼容与脱敏。6.10 任务本身不运行真实 Blender 或真实回放；真实宿主与 6.9 接入后的联合路径仍待后续任务验证。
