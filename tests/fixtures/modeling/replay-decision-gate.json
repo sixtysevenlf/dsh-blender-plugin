@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "kind": "modeling-replay-decision-gate",
+  "gate_id": "modeling-replay-v1",
+  "version": "1.0.0-proposed",
+  "status": "proposed_unapproved",
+  "frozen": false,
+  "synthetic": false,
+  "approval": {
+    "status": "pending_user_approval",
+    "approver": null,
+    "approver_role": null,
+    "approved_at": null,
+    "approval_ref": null,
+    "gate_content_sha256": null,
+    "statement": null
+  },
+  "policy": {
+    "protocol_version": "1.0.0-proposed",
+    "ends": [
+      "dsh-web",
+      "dsh-desktop"
+    ],
+    "baseline_definition": {
+      "id": "pre-refactor-release",
+      "definition": "9.4 使用的重构前已发布版本；在获批并开跑前固定具体发行版、插件构建与提交，不得以原型或本轮自测替代。"
+    },
+    "candidate_definition": {
+      "id": "blender-modeling-candidate",
+      "definition": "9.5 待验收的新建模预设与 ops 候选构建；独立真实 Flash 会话，不向模型透露候选方案或审判预期。"
+    },
+    "goals": [
+      {
+        "priority": 1,
+        "id": "objective_delivery",
+        "direction": "improve_or_maintain",
+        "metric": "objective_success_rate",
+        "description": "每端完成封存且客观验收 verdict=pass 的比例；degraded、fail、missing、aborted 均不算成功。",
+        "proposed_threshold": {
+          "min_pp_delta": 5,
+          "saturated_floor": 0.95
+        }
+      },
+      {
+        "priority": 2,
+        "id": "blinded_visual_quality",
+        "direction": "improve_or_maintain",
+        "metric": "blinded_visual_mean_1to5",
+        "description": "双端盲化随机对照人评的 1-5 整数视觉质量均值；不得以客观指标代填。",
+        "proposed_threshold": {
+          "min_mean_delta": 0.25,
+          "saturated_floor": 4.5
+        }
+      },
+      {
+        "priority": 3,
+        "id": "efficiency",
+        "direction": "improve",
+        "metric": "median_rounds_or_wall_time_or_tokens",
+        "description": "有效配对上的中位轮次、墙钟耗时或总 token 至少一项相对下降，且三项均不得退化。",
+        "proposed_threshold": {
+          "min_relative_reduction": 0.2,
+          "requires_no_regression_in": [
+            "median_rounds",
+            "median_wall_time_ms",
+            "median_total_tokens"
+          ]
+        }
+      }
+    ],
+    "guards": [
+      {
+        "id": "no_new_objective_failure_on_paired_task",
+        "proposed_limit": 0,
+        "description": "基线客观 pass 的同一任务不得在候选退化为非 pass。"
+      },
+      {
+        "id": "no_objective_success_rate_regression",
+        "proposed_limit": 0,
+        "description": "候选客观成功率相对基线的下降百分点上限。"
+      },
+      {
+        "id": "no_visual_mean_regression",
+        "proposed_limit": 0,
+        "description": "候选盲评视觉均值相对基线的下降点上限。"
+      },
+      {
+        "id": "no_median_rounds_increase",
+        "proposed_limit": 0,
+        "description": "候选中位轮次相对基线的绝对增加上限。"
+      },
+      {
+        "id": "no_median_wall_time_increase_pct",
+        "proposed_limit": 0,
+        "description": "候选中位墙钟耗时相对基线的增加百分比上限。"
+      },
+      {
+        "id": "no_median_token_increase_pct",
+        "proposed_limit": 0,
+        "description": "候选中位总 token 相对基线的增加百分比上限。"
+      },
+      {
+        "id": "no_crash_or_abort_increase",
+        "proposed_limit": 0,
+        "description": "有效任务端配对上的崩溃正增量之和上限；缺失/中止由采样缺失策略单独处理。"
+      },
+      {
+        "id": "no_human_takeover_increase",
+        "proposed_limit": 0,
+        "description": "按任务端配对计的人工接管正增量之和上限。"
+      },
+      {
+        "id": "no_py_bypass_increase",
+        "proposed_limit": 0,
+        "description": "按任务端配对计的 py 绕路次数正增量之和上限。"
+      },
+      {
+        "id": "all_py_bypasses_have_reason",
+        "proposed_limit": 0,
+        "description": "未记录原因的 py 绕路次数上限；缺失原因在读取时即拒绝。"
+      },
+      {
+        "id": "sealed_environment_and_pairing_match",
+        "proposed_limit": 0,
+        "description": "环境、臂定义、封存哈希或跨端配对不匹配次数上限；漂移在读取时即拒绝。"
+      }
+    ],
+    "sampling": {
+      "min_paired_tasks_per_end": 6,
+      "max_missing_or_aborted_per_end": 1,
+      "category_minimums": {
+        "hard_surface": 2,
+        "soft_or_mixed": 2,
+        "procedural": 2
+      },
+      "missing_or_aborted_policy": "缺失或中止必须有封存原因并保留在逐任务表中，不得删除。候选缺失或中止计入未成功；基线缺失或中止直接使该端为 insufficient_evidence；有效配对数 < 6 或缺失/中止 > 1 时该端为 insufficient_evidence。",
+      "pairing": "同一 task_id 在 DSH Web 与 DSH Desktop 分别以相同任务说明与环境合同配对基线和候选；跨端不互相替代，逐任务保留全部负面结果。",
+      "representativeness": "只纳入有用户授权且脱敏的历史真实建模任务，至少覆盖硬表面、软外观/混合与程序化代表任务；不得只选失败样本或只选对某一端有利的任务。",
+      "exclusions": "某任务不适用于某端时必须在任务集写非空 exclusion 理由；两端都必须有配对任务，不得静默漏配。"
+    },
+    "reviewers": {
+      "min_reviewers_per_task_end": 2,
+      "min_review_coverage_ratio": 1,
+      "qualification_ids": [
+        "senior-blender-modeler",
+        "asset-quality-reviewer"
+      ],
+      "min_years_experience": 3,
+      "require_independent": true,
+      "require_conflict_declaration": true,
+      "excluded_roles": [
+        "implementer",
+        "candidate-author",
+        "prompt-author"
+      ],
+      "identity_storage": "仅保存脱敏评者代号、资格与独立性声明；真实身份留在受控本地。",
+      "missing_policy": "任一端任一有效配对不足 2 名合格独立评者，或总体覆盖率低于 100%，结论为 insufficient_evidence；不得由客观分或 Agent 代填。"
+    },
+    "blinding": {
+      "mode": "dual-arm-randomized-opaque",
+      "require_randomized_order": true,
+      "require_opaque_labels": true,
+      "require_reviewer_unaware_of_arm": true,
+      "arm_key_custodian": "独立协调人（非实现者、非评者），全部评分封存后才解盲。",
+      "score_scale": {
+        "min": 1,
+        "max": 5,
+        "integer": true,
+        "dimension": "visual_quality"
+      },
+      "disagreement": {
+        "trigger_range_gt": 1,
+        "adjudicator": "额外合格独立评者，且不得是原评者之一。",
+        "resolution": "触发时该端该任务该臂的最终人评分为裁决分；否则取有效评者算术平均。",
+        "missing_adjudication_policy": "存在未裁决分歧时不得给 pass；若守卫未失败则 insufficient_evidence。"
+      }
+    },
+    "verdicts": {
+      "allowed": [
+        "pass",
+        "fail",
+        "insufficient_evidence"
+      ],
+      "per_end_only": true,
+      "precedence": [
+        "guard_fail",
+        "insufficient_evidence",
+        "goal_fail",
+        "pass"
+      ],
+      "no_winner": "不得输出版本胜出或自动切换正式推荐；两端结论独立，9.11 另需其他证据门。"
+    }
+  },
+  "integrity": {
+    "canonicalization": "sorted-keys-json-utf8",
+    "content_sha256": "c5afd5e7c5a25a0f5456a1a8141ea80caa48364249a16fe14f61eb454cb5735f"
+  },
+  "notes": [
+    "本文件是待用户或明确授权产品负责人审批的提案，未批准、未冻结，不构成正式回放证据或验收结论。",
+    "所有阈值、样本数、评者数与分歧规则均为拟定值，只有真实批准记录绑定内容哈希后才生效。",
+    "尚无用户授权素材时，回放集保持空集与 pending_privacy_authorization，不得标已冻结或任何版本胜出。"
+  ]
+}

@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { validateEvidenceSubmission } from './freshness.js'
+import { recordHostDecisionReference } from './human-decisions.js'
 import { deriveLedger } from './reducer.js'
 import {
   collectCompletionBlockers,
@@ -156,11 +157,9 @@ interface EventEnvelope {
   at: number
   actor: Actor
 }
-
 function fail(code: string, message: string): never {
   throw new LedgerServiceError(code, message)
 }
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -223,11 +222,9 @@ function assertBinding(caller: LedgerCaller, ledgerMain: Actor | null): void {
     fail('parent-mismatch', 'sub caller parentId must equal ledger main ' + ledgerMain.id)
   }
 }
-
 function hasTask(ledger: DerivedLedger, taskId: unknown): taskId is string {
   return typeof taskId === 'string' && taskId.trim() !== '' && Object.hasOwn(ledger.tasks, taskId)
 }
-
 function requireTask(ledger: DerivedLedger, taskId: string): DerivedTask {
   if (!hasTask(ledger, taskId)) {
     fail('task-not-found', 'task does not exist: ' + String(taskId))
@@ -344,7 +341,6 @@ function createAuditTarget(ledger: DerivedLedger, parentTaskId: string | null | 
   if (typeof parentTaskId === 'string' && hasTask(ledger, parentTaskId)) return parentTaskId
   return ledger.roots[0] ?? ''
 }
-
 function createTask(store: LedgerStore, caller: LedgerCaller, input: CreateTaskInput): void {
   const { events, ledger } = prepare(store, caller, input)
   requireMain(
@@ -385,7 +381,6 @@ function createTask(store: LedgerStore, caller: LedgerCaller, input: CreateTaskI
     acceptance: input.acceptance,
   })
 }
-
 function reviseAcceptance(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -414,7 +409,6 @@ function reviseAcceptance(
     acceptance: input.acceptance,
   })
 }
-
 function assign(store: LedgerStore, caller: LedgerCaller, input: AssignInput): void {
   const { events, ledger } = prepare(store, caller, input)
   requireMain(store, events, ledger, caller, input.taskId, 'assign')
@@ -426,7 +420,6 @@ function assign(store: LedgerStore, caller: LedgerCaller, input: AssignInput): v
     assignee: input.assignee,
   })
 }
-
 function reportProgress(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -443,7 +436,6 @@ function reportProgress(
   }
   store.append(input.percent === undefined ? base : { ...base, percent: input.percent })
 }
-
 function submitEvidence(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -487,7 +479,6 @@ function submitEvidence(
     return event
   })
 }
-
 function reportBlocked(store: LedgerStore, caller: LedgerCaller, input: ReportBlockedInput): void {
   const { events, ledger } = prepare(store, caller, input)
   const task = requireTask(ledger, input.taskId)
@@ -500,7 +491,6 @@ function reportBlocked(store: LedgerStore, caller: LedgerCaller, input: ReportBl
     dependsOn: input.dependsOn,
   })
 }
-
 function reportNeedsRecovery(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -516,7 +506,6 @@ function reportNeedsRecovery(
     reason: input.reason,
   })
 }
-
 function recordCompletion(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -549,7 +538,6 @@ function recordCompletion(
     return event
   })
 }
-
 function reopen(
   store: LedgerStore,
   caller: LedgerCaller,
@@ -575,6 +563,16 @@ function reopen(
     store.append(event)
     return event
   })
+}
+
+/** 仅宿主决定服务可调用的引用落账入口；不加入模型可调用的十方法服务面。 */
+export function recordHumanDecisionReference(
+  store: LedgerStore,
+  caller: LedgerCaller,
+  input: unknown,
+  errorFactory: (code: string, message: string) => Error,
+): void {
+  recordHostDecisionReference(store, caller, input, errorFactory)
 }
 
 /** 创建绑定到指定存储的账本服务；服务对象只暴露规定的十个方法。 */

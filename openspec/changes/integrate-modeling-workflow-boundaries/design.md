@@ -20,7 +20,15 @@
 
 4. **4.10 前置接线限现有 9 个 P 冻结声明与已完成真实路由。** 1.4 在原 4.1、4.2、3.6、3.7 的精确 Verify 通过后，为后续 4.10 提供安全 SDK 与注册依赖接线：仅接受现有 9 个 P 冻结声明（`modeling_observe`、`modeling_modifier_list`、`modeling_bevel_add`、`modeling_bevel_set`、`modeling_modifier_move`、`modeling_modifier_enable`、`modeling_modifier_remove`、`modeling_modifier_bake`、`modeling_boolean_add`）与已完成真实路由；每个动作明确 session 要求、读写策略权限（effect、roles、写范围／消费约束）与当前版本（声明与回执版本 1，工具版本前缀不变）；未注册、未实现、未完成路由或超出 9 个声明的动作不进入模型可见 op enum／modeling 分支、不调用处理器；不绕 Gateway、不新增工具／API、不把模型参数中的身份／会话／权限／版本当受信。集成夹具测试分别覆盖 Web／Desktop profile，明确不是真实双端或真实 Blender 证据。
 
-5. **分树并行、工作树内串行与单任务单提交。** 每个工作树内同一时刻只执行一个任务，一次提交只含一个任务且只改该任务 `Scope:` 路径。1.2 与 1.3 不依赖 Python 域，可与 1.1 分树并行，不设全局串行限制；同一工作树内仍按 1.1 → 1.2 → 1.3 → 1.4 串行以避免 rollout.ts／invoker-bridge.ts 写面冲突。1.1 先提交预期失败，最终复验以原 4.3 精确 Verify 通过为前置；1.3 依赖 3.8 就绪；1.4 以原 4.1、4.2、3.6、3.7 精确 Verify 通过为前置，不以勾选状态为前置。任务勾选权归开发者，未经明确授权不得勾选。测试临时文件只放项目内忽略目录；不联网、不推送、不请求付费模型、不操作用户工程。
+5. **分树并行、工作树内串行与单任务单提交。** 每个工作树内同一时刻只执行一个任务，一次提交只含一个任务且只改该任务 `Scope:` 路径。1.2 与 1.3 不依赖 Python 域，可与 1.1 分树并行，不设全局串行限制；同一工作树内仍按 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8 串行以避免共享写面冲突。1.1 先提交预期失败，最终复验以原 4.3 精确 Verify 通过为前置；1.3 依赖 3.8 就绪；1.4 以原 4.1、4.2、3.6、3.7 精确 Verify 通过为前置，不以勾选状态为前置；1.5 在原 4.3 四层声明落地后执行；1.6 与 1.7 为独立任务，可在不同工作树并行；1.8 必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端。任务勾选权归开发者，未经明确授权不得勾选。测试临时文件只放项目内忽略目录；不联网、不推送、不请求付费模型、不操作用户工程。
+
+6. **旧层契约测试同步精确四层。** 1.5 只改 `tests/integration/python/test_python_layers.py`：把 runtime layers 的精确三层断言更新为精确四层 `["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]`，保留原五个应用域互不 import、`exhaustive_ignores = ["_migration"]` 与属性通道退役检查，并补强 `modeling` 不得直接反向引用任一应用域的断言（绝对与相对导入均覆盖）。不改生产、放宽断言或新增豁免，不改动其它治理测试。
+
+7. **1.6 固定受信 Gateway 路由与 Host 门控依赖。** 1.6 只改 `runtime/http/middleware.ts`、`runtime/http/routes/plan.ts`、`runtime/http/routes/act.ts`、`runtime/core/dispatcher/index.ts`、`runtime/core/dispatcher/plan-call.ts`、新建 `runtime/core/dispatcher/modeling.ts` 与 `tests/integration/js/modeling/kernel-gateway.test.ts`。现有 `/plan`、`/act` 通道的身份来源是 Host 注入的 caller 头（`X-DSH-Host-Id`／`X-DSH-Session-Id`／`X-DSH-Agent-Id`）与 `SessionRegistry`／`LeaseStore` 门控，没有额外的加密插件身份证明；1.6 复用这一既有 Host 门控依赖，不新增秘密、不安全特殊头、新路由或修改 Gateway 授权，并在缺完整 caller、session、instance 或授权时失败关闭。只处理生成声明中的现有 9 个 P 动作；读请求在 `/plan` 为闭合 `{modeling:{version:1,op,input},sessionId,instanceId}`，经真实 session read 门控（严格绑定 instanceId、无写锁）；写请求在 `/act` 外层固定 `py:true,write_scope:'exclusive'`，经既有完整 caller、py 互斥与 exclusive scope 门控，必须提供 sessionId／instanceId。顶层与 `modeling` 对象均为闭合键，不认 `code`、`force`、`wait/lease`、`dry_run`、`alias`、任务自报身份或任意动态 Python；legacy `/plan` 的 `modeling_*` 明确拒绝，不得被别名误调用。固定模块调用仅以 JSON 序列化载荷加载并调用 `dsh_blender_runtime.modeling.actions.dispatch.execute(op,input)`；成功统一 `{ok:true,op,result:domain}`，失败返回既有明确失败 envelope，且不回落旧路径或重放。其它请求、未启用路径、vision 与 H 旧路径不变，不新增全局旗标。
+
+8. **1.7 Python 域调用。** 1.7 只改 `blender/python/dsh_blender_runtime/modeling/actions/__init__.py`、`blender/python/dsh_blender_runtime/modeling/actions/dispatch.py` 与 `tests/unit/python/test_modeling_kernel_dispatch.py`、`tests/integration/blender/modeling/kernel_dispatch.py`。`dispatch.execute(op,input)` 依据 4.4–4.8 实际 API 实现并核对生成声明，只支持现有 9 个 P 动作；读取不修改资源，写前拒绝越权、非法参数与未实现操作，返回 JSON 安全域对象或明确失败，不复制原型或绕过既有权限；真实 Blender 4.2.23 集成夹具验证。
+
+9. **1.8 受信宿主装配。** 1.8 只改 `src/modeling/operators/kernel-transport.ts`、`src/tools/op/index.ts`、`src/tools/op/execute.ts`、`src/tools/op/plan.ts`、`src/contracts/tool.ts`、`src/plugin.ts`、`src/modeling/tasks/invoker-bridge.ts` 与 `tests/integration/js/modeling/kernel-transport.test.ts`。按真实会话、读写权限、当前版本与回执校验跨 Host→Gateway，必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端；插件组合根与开关不重复实现，不新增工具／API，保持 H 旧路径。
 
 ## Risks / Trade-offs
 
@@ -31,7 +39,12 @@
 - 账本路径若含创建副作用或拼接原文，会让只读投影触发写盘或泄露路径；以纯函数、无副作用测试与路径泄露拒绝用例约束。
 - 1.4 若早于原 4.1／4.2／3.6／3.7 通过或引用不存在的路由，会造平行实现或绕 Gateway；以精确前置与 `Out:` 阻止。
 - 集成夹具可能被误读为真实双端证据；测试命名与说明明确其为夹具。
+- 旧 `test_python_layers.py` 若保留三层断言或只做字符串替换，会让四层契约测试失真；以精确四层断言、原五应用域互斥与 `modeling` 反向依赖守卫共同约束。
+- 现有 Gateway `/plan`／`/act` 通道依赖 Host 注入 caller 头与 SessionRegistry／LeaseStore 门控，不能额外证明加密插件身份；1.6 仅复用既有受信通道并失败关闭，不新增秘密、特殊头、新路由或改 Gateway 授权；若后续要求更强身份证明须单独授权设计。
+- 1.6 若把 `code`、`force`、`wait/lease`、`dry_run`、`alias` 或任务自报身份带入门控，会让请求绕过既有授权或重放写入；以闭合 envelope、固定路由/读写效果与失败不回落约束。
+- 1.7 若在 4.4–4.8 实际 API 未就绪时开放占位动作或写入前不拒绝越权，会违反内核与权限边界；以生成声明核对、写前拒绝、真实 Blender 夹具与不开放未实现操作约束。
+- 1.8 若早于 1.4／1.6／1.7 或重复实现组合根/开关，会形成平行路径或绕过 Host 门控；以依赖前置与 Scope 阻止。
 
 ## Migration Plan
 
-每个工作树内按 1.1 → 1.2 → 1.3 → 1.4 串行推进，1.2 与 1.3 可与 1.1 分树并行；1.1 先提交预期失败测试，待原 4.3 精确 Verify 通过后复验；1.3 依赖 3.8 就绪；1.4 前置原 4.1、4.2、3.6、3.7 精确 Verify 通过。回退时删除对应端 `enable` 条目或移除本次环境设置即可回到旧路径；路径提取、选择器与接线本身不持久化新状态、不改账本或生成物。原主变更 4.0／4.3 的写面不因本变更移动或复制；若原任务 Scope 或接口与本变更冲突，停下报告任务 id 与冲突路径，不擅自扩大 Scope。
+每个工作树内按 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8 串行推进，1.2 与 1.3 可与 1.1 分树并行；1.1 先提交预期失败测试，待原 4.3 精确 Verify 通过后复验；1.3 依赖 3.8 就绪；1.4 前置原 4.1、4.2、3.6、3.7 精确 Verify 通过；1.5 在原 4.3 四层声明落地后执行；1.6 与 1.7 为独立任务，可在不同工作树并行；1.8 必须等 1.4、1.6、1.7 完成，原 4.10 再做端到端。回退时删除对应端 `enable` 条目或移除本次环境设置即可回到旧路径；路径提取、选择器与接线本身不持久化新状态、不改账本或生成物。原主变更 4.0／4.3 的写面不因本变更移动或复制；若原任务 Scope 或接口与本变更冲突，停下报告任务 id 与冲突路径，不擅自扩大 Scope。

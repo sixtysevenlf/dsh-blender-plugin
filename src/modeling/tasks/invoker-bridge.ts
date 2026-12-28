@@ -1,6 +1,6 @@
 /** 3.7 账本调用桥：受信身份解析、统一分派与按 profile/根会话隔离的账本访问。 */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { EXEC_CTX, type CallerInfo } from '../../contracts/exec-context.js'
@@ -20,6 +20,7 @@ import type {
   OperatorReceipt,
 } from '../operators/types.js'
 import type { TaskActionSession, WithTaskSession } from './actions.js'
+import { isValidLedgerHome, resolveLedgerFile } from './ledger-path.js'
 import { LedgerServiceError, type LedgerCaller } from './service.js'
 import type { RecoveryProvider } from './rollup.js'
 import type { LedgerStore } from './store.js'
@@ -502,12 +503,6 @@ function selectProvider(provider: RecoveryProvider | undefined): RecoveryProvide
     typeof candidate.currentRuleVersion === 'function'
   return complete ? provider : UNAVAILABLE_PROVIDER
 }
-function ledgerFileName(profile: string, rootId: string): string {
-  const digest = createHash('sha256')
-    .update('dsh-modeling-tasks-v1\0' + profile + '\0' + rootId)
-    .digest('hex')
-  return 'ledger-' + digest + '.db'
-}
 function buildBridge(
   ctx: HostContext,
   home: string,
@@ -515,8 +510,7 @@ function buildBridge(
   provider?: RecoveryProvider,
 ): ModelingOpBinding | undefined {
   const profile = profileOf(ctx)
-  if (!profile || typeof home !== 'string' || !path.isAbsolute(home)) return undefined
-  const storeDir = path.join(path.resolve(home), 'modeling', 'tasks')
+  if (!profile || !isValidLedgerHome(home)) return undefined
   let services: HostServices | undefined
   let disposed = false
   if (typeof ctx.inject === 'function') {
@@ -573,7 +567,7 @@ function buildBridge(
     callScope,
     services: () => services,
     isDisposed: () => disposed,
-    storeFile: (rootId) => path.join(storeDir, ledgerFileName(profile, rootId)),
+    storeFile: (rootId) => resolveLedgerFile(home, profile, rootId),
     loadStore: () => (storePromise ??= import('./store.js')),
   }
   holder.runtime = active
