@@ -77,6 +77,10 @@ const graphSignatures: Record<string, string> = {
   gn_value: 'target:resource tree:resource identifier:text value:gn_number',
 }
 
+const evaluateSignatures: Record<string, string> = {
+  evaluate: 'target:resource task_id:id acceptance_version:revision',
+}
+
 const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
 hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
 organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
@@ -810,5 +814,58 @@ describe('modeling v1 declaration freeze', () => {
     mutate((x) => {
       x.errors.domain.extra_domain = { owner: 'P', retryable: false, description: 'x' }
     }, 'third non-prefix domain code')
+  })
+
+  it('appends the single read-only evaluation action after the graph union with ordered parameters and observe errors', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const initial = Object.keys(signatures).map((k) => 'modeling_' + k)
+    const graph = Object.keys(graphSignatures).map((k) => 'modeling_' + k)
+    const evaluation = Object.keys(evaluateSignatures).map((k) => 'modeling_' + k)
+    assert.equal(initial.length, 17)
+    assert.equal(graph.length, 11)
+    assert.equal(actions.length, 29)
+    assert.deepEqual(
+      actions.map((a) => a.op),
+      [...initial, ...graph, ...evaluation],
+      'evaluation appended after the unchanged initial and graph slices',
+    )
+    const evaluate = actions[28]
+    assert.deepEqual(Object.keys(evaluate).sort(), [
+      'effect',
+      'errors',
+      'op',
+      'owner',
+      'parameters',
+      'roles',
+      'summary',
+      'tier',
+    ])
+    assert.equal(evaluate.op, 'modeling_evaluate')
+    assert.equal(evaluate.owner, 'P')
+    assert.equal(evaluate.tier, 'blender-session')
+    assert.equal(evaluate.effect, 'read')
+    assert.deepEqual(evaluate.roles, ['main', 'sub'])
+    assert.deepEqual(
+      Object.entries(evaluate.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      }),
+      ['target:resource', 'task_id:id', 'acceptance_version:revision'],
+    )
+    const observe = actions.find((a) => a.op === 'modeling_observe') as Row
+    assert.deepEqual(
+      [...(evaluate.errors as string[])].sort(),
+      [...(observe.errors as string[])].sort(),
+      'evaluation errors equal observe errors',
+    )
+    assert.doesNotThrow(() => validate(data))
+    const md = doc()
+    expect(md).toContain(
+      '| `modeling_evaluate` | P | read | `target:resource, task_id:id, acceptance_version:revision` | 为指定任务与验收版本记录当前对象的几何观察及独立质量判定 |',
+    )
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b')
+    expect(md).toContain('## 2026-12-28 · 增量图动作并集')
   })
 })
