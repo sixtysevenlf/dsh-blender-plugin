@@ -10,7 +10,7 @@
 
 ## 1. 基线内核：依赖、日志与关联契约
 
-- [ ] 1.1 引入 pino/pino-roll 并实现 `shared/observability` 的受控日志内核、脱敏/有界、ALS 上下文与依赖边界，同时在 `shared/protocol/failure.ts` 提供共享未知异常 helper，并引入 `pino-pretty@13.2.0` 开发期查看脚本与文档、落 ADR、配置说明和文档契约测试。
+- [x] 1.1 引入 pino/pino-roll 并实现 `shared/observability` 的受控日志内核、脱敏/有界、ALS 上下文与依赖边界，同时在 `shared/protocol/failure.ts` 提供共享未知异常 helper，并引入 `pino-pretty@13.2.0` 开发期查看脚本与文档、落 ADR、配置说明和文档契约测试。
   - Red: 先创建 `tests/unit/js/observability-core.test.ts`、`tests/unit/js/observability-logger.test.ts`、`tests/unit/js/failure-context.test.ts`、`tests/unit/js/pretty-logs.test.ts` 与 `tests/contract/docs-observability.test.ts` 的失败断言并运行对应 `npm run test:unit -- -- ...` / `npm run test:contract -- -- ...`；实现前必须因 `shared/observability`/`failureFromUnknownWithContext`/`pino-pretty` devDependency 与 `scripts/pretty-logs.mjs` 尚未实现（模块缺失或断言行为缺失）失败，确认红灯原因后才实现。
   - Scope: `package.json`、`package-lock.json`、`scripts/pretty-logs.mjs`、`shared/observability/**`、`shared/protocol/failure.ts`、`eslint.config.mjs`、`config/function-budget-allowlist.json`、`docs/adr/0016-local-observability.md`、`docs/adr/README.md`、`docs/architecture.md`、`docs/配置参考.md`、`docs/操作教程.md`、`tests/unit/js/observability-core.test.ts`、`tests/unit/js/observability-logger.test.ts`、`tests/unit/js/failure-context.test.ts`、`tests/unit/js/pretty-logs.test.ts`、`tests/contract/docs-observability.test.ts`、`tests/integration/js/contract/release-consistency.test.ts`。
   - Out: 不接入 Host/Gateway/engine/job/worker 业务、不实现 metrics/health/monitor/CLI、不改 Python/addon/协议错误表或生成物/路由/工具计数、不改既有 failure()/failureFromUnknown() 行为；`pino-pretty@13.2.0` 仅放 `devDependencies` 并服务 `scripts/pretty-logs.mjs` 开发查看，绝不加入运行时 `dependencies`/生产安装依赖，也不改变 JSONL 落盘格式；不恢复或夹带旧 Harden 文件。

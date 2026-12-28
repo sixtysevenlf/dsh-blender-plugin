@@ -1370,6 +1370,15 @@
       "reason": "TUI command-string formatter: one branch per command shape and argument.",
       "owner": "host",
       "reviewBy": "2027-06-30"
+    },
+    {
+      "file": "shared/observability/redact.ts",
+      "name": "walk",
+      "lines": 84,
+      "classification": "parsing",
+      "reason": "Recursive structural sanitizer: one guard/rule per accepted value shape (primitives, Error, arrays, key filtering, cycles, depth limits) in redact-before-truncate order.",
+      "owner": "host",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

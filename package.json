@@ -110,6 +110,7 @@
     "eslint-plugin-boundaries": "^7.4.5",
     "globals": "^17.15.0",
     "jsdom": "31.3.0",
+    "pino-pretty": "13.2.0",
     "prettier": "^3.10.3",
     "pyright": "1.1.414",
     "typescript": "^6.0.3",
@@ -159,7 +160,8 @@
     "test:coverage": "node node_modules/vitest/vitest.mjs run --coverage --no-file-parallelism --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=lcov --coverage.reporter=cobertura",
     "check:coverage": "node scripts/check-coverage.mjs",
     "typecheck:extension": "pyright -p pyrightconfig.extension.json",
-    "test:extension-unit": "node scripts/test.mjs extension-unit"
+    "test:extension-unit": "node scripts/test.mjs extension-unit",
+    "logs:pretty": "node scripts/pretty-logs.mjs"
   },
   "exports": {
     ".": {
@@ -178,6 +180,8 @@
     }
   },
   "dependencies": {
-    "@napi-rs/keyring": "2.1.3"
+    "@napi-rs/keyring": "2.1.3",
+    "pino": "10.4.0",
+    "pino-roll": "4.0.0"
   }
 }

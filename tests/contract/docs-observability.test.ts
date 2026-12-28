@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
+const root = path.resolve(__dirname, '..', '..')
+function read(rel: string): string {
+  return readFileSync(path.join(root, rel), 'utf8')
+}
+
+describe('observability documentation contract', () => {
+  it('records ADR-0016 and links it from the ADR index', () => {
+    const adrPath = path.join(root, 'docs/adr/0016-local-observability.md')
+    expect(existsSync(adrPath)).toBe(true)
+    const adr = read('docs/adr/0016-local-observability.md')
+    expect(adr).toContain('pino')
+    expect(adr).toContain('pino-roll')
+    expect(adr).toMatch(/软阈值|soft/i)
+    expect(adr).toMatch(/SIGKILL|强杀/)
+    expect(adr).toMatch(/没有遥测|不上报|no telemetry/i)
+    expect(read('docs/adr/README.md')).toContain('0016-local-observability')
+  })
+
+  it('documents observability module boundaries, dependencies and logging contract', () => {
+    const arch = read('docs/architecture.md')
+    expect(arch).toContain('shared/observability')
+    expect(arch).toContain('runtime/core/observability')
+    expect(arch).toContain('runtime/diagnostics')
+    expect(arch).toMatch(/pino-roll|pino@10\.4\.0/)
+    expect(arch).toMatch(/无遥测|不上报|no telemetry/i)
+    const adr = read('docs/adr/0016-local-observability.md')
+    expect(adr).toContain('pino@10.4.0')
+    expect(adr).toContain('pino-roll@4.0.0')
+    expect(adr).toContain('prom-client@15.1.3')
+    expect(adr).toContain('pino-pretty@13.2.0')
+    expect(adr).toContain('@napi-rs/keyring')
+  })
+
+  it('documents log environment variables, ranges, defaults and soft threshold', () => {
+    const cfg = read('docs/配置参考.md')
+    for (const key of [
+      'DSH_BLENDER_LOG_LEVEL',
+      'DSH_BLENDER_LOG_MAX_BYTES',
+      'DSH_BLENDER_LOG_KEEP',
+      'DSH_BLENDER_ADDON_LOG_DIR',
+    ]) {
+      expect(cfg, key).toContain(key)
+    }
+    expect(cfg).toContain('5000000')
+    expect(cfg).toContain('1024..1073741824')
+    expect(cfg).toContain('1..100')
+    expect(cfg).toMatch(/软阈值/)
+    expect(cfg).toMatch(/logs\/host|logs\/gateway|logs\/bootstrap/)
+  })
+
+  it('documents developer pretty viewer and production JSONL boundary', () => {
+    const tut = read('docs/操作教程.md')
+    expect(tut).toContain('npm run logs:pretty')
+    expect(tut).toMatch(/JSONL/)
+    expect(tut).toMatch(/pino-pretty/)
+    expect(tut).toMatch(/生产|production/)
+    expect(tut).toMatch(/SIGKILL|强杀|异步缓冲/)
+    expect(tut).toMatch(/开发者工具|开发者工具仅|developer tools/i)
+  })
+
+  it('documents no telemetry and local-only diagnostics', () => {
+    const arch = read('docs/architecture.md') + read('docs/adr/0016-local-observability.md')
+    expect(arch).toMatch(/不上报|不向远端|无远端遥测|没有遥测/)
+    expect(arch).toMatch(/OpenTelemetry|Sentry|OTel/)
+    expect(arch).toMatch(/本地|local/)
+  })
+})

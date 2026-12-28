@@ -625,6 +625,76 @@ export default defineConfig([
     },
   },
   {
+    // Shared observability is the sole shared adapter allowed to load the
+    // approved logging libraries; other shared modules stay pure primitives.
+    files: ['shared/**/*.ts'],
+    ignores: ['shared/observability/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'pino', message: 'pino 只允许在 shared/observability 适配器使用' },
+            { name: 'pino-roll', message: 'pino-roll 只允许在 shared/observability 适配器使用' },
+            {
+              name: 'prom-client',
+              message: 'prom-client 只允许在 runtime/core/observability 使用',
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared 只能 import node: 内置与 shared 内部模块。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['shared/observability/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'src/**',
+                'runtime/**',
+                '../src/**',
+                '../runtime/**',
+                '../../src/**',
+                '../../runtime/**',
+                'lib/**',
+                '../lib/**',
+              ],
+              message: 'shared/observability 只能 import node: 内置、shared 内部与批准的日志库。',
+            },
+            {
+              group: ['@opentelemetry/*', '@sentry/*', 'otel-*'],
+              message: '不引入遥测 SDK，只做本地诊断。',
+            },
+            { group: ['prom-client'], message: 'prom-client 属于 runtime/core/observability。' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // src/runtime never reaches into lib/: cross-process primitives come from
     // shared/ and the rest goes through a source module or a contract.
     files: ['src/**/*.ts', 'runtime/**/*.ts'],
