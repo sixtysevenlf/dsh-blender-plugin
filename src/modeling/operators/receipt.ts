@@ -3,10 +3,13 @@
  * 原始域结果只放在 domain 字段；摘要只含计数与失败三元组，不泄露场景或异常文本。
  */
 import {
+  creationReceiptCovered,
   fallbackFailureCode,
+  isCreationOp,
   isDeclaredFailure,
   isPlainRecord as isRecord,
   legalPersistence,
+  type CreationFacts,
 } from './registry.js'
 import type {
   OperatorArtifact,
@@ -52,6 +55,7 @@ export interface OutcomeInput {
   request: OperatorRequestFacts
   context: OperatorTrustedContext
   domain: OperatorDomainResult | null
+  creation?: CreationFacts | null
 }
 const RESOURCE_KEYS = ['id', 'kind', 'revision', 'generation'] as const
 const TASK_KEYS = ['task_id', 'acceptance_version'] as const
@@ -482,12 +486,37 @@ function writeFailure(
   return failureReceipt(op, { code, scene_changed: scene, recovery }, domain)
 }
 
+function writeAccepted(
+  op: string,
+  tier: OperatorTier,
+  request: OperatorRequestFacts,
+  arrays: OperatorReceiptArrays,
+  context: OperatorTrustedContext,
+  domain: OperatorDomainResult,
+  creation: CreationFacts | null,
+): boolean {
+  if (!isCreationOp(op)) return writeCovered(tier, request, arrays, context)
+  if (tier !== 'blender-session') return false
+  return creationReceiptCovered({
+    op,
+    persistence: request.write.persistence,
+    targets: arrays.targets,
+    affected: arrays.affected.filter(isResourceTarget),
+    observations: arrays.observations,
+    artifacts: arrays.artifacts,
+    domain,
+    creation,
+    scope: context.scope,
+    session: context.session,
+  })
+}
 function classifyWrite(
   op: string,
   tier: OperatorTier,
   request: OperatorRequestFacts,
   context: OperatorTrustedContext,
   domain: OperatorDomainResult,
+  creation: CreationFacts | null,
 ): OperatorReceipt {
   const arrays = readArrays(domain, tier)
   const hasFailure = domain.failure !== undefined && domain.failure !== null
@@ -497,7 +526,7 @@ function classifyWrite(
     const persistence = legal.find((value) => value === domain.persistence)
     const persistenceOk =
       legal.length === 0 || (persistence !== undefined && persistence === request.write.persistence)
-    if (persistenceOk && writeCovered(tier, request, arrays, context)) {
+    if (persistenceOk && writeAccepted(op, tier, request, arrays, context, domain, creation)) {
       return successReceipt(op, persistence ?? null, arrays, domain)
     }
   }
@@ -558,6 +587,6 @@ export function classifyOutcome(input: OutcomeInput): OperatorReceipt {
   const { op, tier, effect, request, context, domain } = input
   if (domain === null) return handlerFailureReceipt(op, tier, effect)
   return effect === 'write'
-    ? classifyWrite(op, tier, request, context, domain)
+    ? classifyWrite(op, tier, request, context, domain, input.creation ?? null)
     : classifyRead(op, tier, request, domain)
 }

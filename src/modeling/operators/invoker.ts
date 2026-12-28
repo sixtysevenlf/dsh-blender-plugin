@@ -4,7 +4,9 @@
  * 资源级协调在调用边界校验已验证 WritePlan、实时可信授权与短租约，不信任模型自报权限。
  */
 import {
+  creationFactsFromArgs,
   deepFreeze,
+  isCreationOp,
   validateArguments,
   isPlainRecord,
   policyFor,
@@ -307,6 +309,14 @@ function checkWriteScope(
 ): string | null {
   const scope = context.scope
   if (!scope) return 'scope_forbidden'
+  if (isCreationOp(descriptor.op)) {
+    if (scope.kind !== 'exclusive') return 'scope_forbidden'
+    if (request.persistence !== 'bake') return 'invalid_params'
+    if (request.primary || request.modifier || request.cutter || request.consuming) {
+      return 'invalid_params'
+    }
+    return null
+  }
   const ids = writeScopeResourceIds(request)
   if (scope.kind === 'resources' && !ids.every((id) => scope.resources.includes(id)))
     return 'scope_forbidden'
@@ -505,6 +515,8 @@ async function dispatch(
     return rejectedReceipt(opName, 'invalid_params')
   const argsSnap = deepFreeze(argsResult.value)
   if (!validateArguments(opName, argsSnap)) return rejectedReceipt(opName, 'invalid_params')
+  const creation = isCreationOp(opName) ? creationFactsFromArgs(argsSnap) : null
+  if (isCreationOp(opName) && !creation) return rejectedReceipt(opName, 'invalid_params')
   const request = analyzeRequest(argsSnap)
   const accessError = checkAccess(entry.descriptor, request, contextSnap)
   if (accessError) return rejectedReceipt(opName, accessError)
@@ -548,6 +560,7 @@ async function dispatch(
       request,
       context: activeContext,
       domain,
+      creation,
     })
   } finally {
     if (lease) lease.release()

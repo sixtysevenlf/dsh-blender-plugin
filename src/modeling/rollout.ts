@@ -88,6 +88,7 @@ const alpha2OptIns = new Set<Slice>([
   '5.10',
   '6.9',
   '6.7',
+  '8.3',
 ])
 
 // Preserve the v1 target as the off-state baseline. Trial compatibility is scoped per slice.
@@ -235,6 +236,7 @@ const workflowRequirements = Object.freeze({
   kernelActions: Object.freeze(['4.1', '4.2', '4.9', '4.10'] as const),
   evaluationEvidence: Object.freeze(['4.1', '4.2', '3.6', '3.7', '4.9', '4.10', '6.9'] as const),
   graphActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '5.10'] as const),
+  primitiveActions: Object.freeze(['4.1', '4.2', '4.9', '4.10', '8.3'] as const),
   viewEvidence: Object.freeze(['4.1', '4.2', '6.7'] as const),
 })
 
@@ -265,6 +267,7 @@ export function workflowSelectors(
     kernelActions: select(workflowRequirements.kernelActions),
     evaluationEvidence: select(workflowRequirements.evaluationEvidence),
     graphActions: select(workflowRequirements.graphActions),
+    primitiveActions: select(workflowRequirements.primitiveActions),
     viewEvidence: select(workflowRequirements.viewEvidence),
   })
 }
