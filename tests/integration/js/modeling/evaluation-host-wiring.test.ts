@@ -60,7 +60,8 @@ const SCOPE2: EvaluationEvidenceScope = {
   sessionId: 'root-2',
   rootId: 'root-2',
 }
-const artifactRoot = pkgPath('temp', 'test-artifacts', 'modeling-evaluation-host-wiring')
+// Leave room for SQLite's journal suffix on deeply nested Windows worktrees.
+const artifactRoot = pkgPath('temp', 'test-artifacts', 'eval-host')
 const homes: string[] = []
 const fixtures: HostFixture[] = []
 const registrations: Array<{ dispose(): void }> = []
