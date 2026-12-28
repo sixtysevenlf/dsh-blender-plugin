@@ -17,6 +17,7 @@
 - [拓扑、预算与例外](../methods/topology-intent-and-exceptions.md) · 依据实际用途解释开放边、局部加密与交付风险。
 - [几何节点](../methods/procedural-geometry-nodes.md) · 确认场的求值域、实例所有权、接口和失效范围。
 - [任务与证据](../methods/modeling-task-hygiene.md) · 确认谁能提交、何时重查、怎样从部分失败中恢复。
+- [高风险缺陷分类](../rules/high-risk-v1.md) · 按明确用途与可观察求值证据识别五类高风险缺陷、反例与降级边界。
 
 ## 任务配方 · 组合可用能力
 

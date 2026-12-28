@@ -24,8 +24,19 @@ export interface Catalog {
 type Result = Catalog | { ok: false; reason: string }
 
 const kinds = { foundation: 'foundation', methods: 'method', recipes: 'recipe' }
+// The frozen guidance.kind contract has only three values. Approved rule leaves
+// under references/rules/ use the existing method kind; only these exact leaf
+// names may register there, and the navigation map must still link real files.
+const ruleLeaves = new Set(['high-risk-v1.md', 'budget-calibration.md'])
 const map = 'references/foundation/README.md'
 const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
+
+function expectedKind(group: string | undefined, file: string | undefined): string | undefined {
+  if (group === 'rules') return file !== undefined && ruleLeaves.has(file) ? 'method' : undefined
+  return group !== undefined && Object.hasOwn(kinds, group)
+    ? kinds[group as keyof typeof kinds]
+    : undefined
+}
 
 function metadata(name: string, raw: string) {
   const head = /^---\n([\s\S]*?)\n---\n/.exec(raw)
@@ -42,10 +53,8 @@ function metadata(name: string, raw: string) {
   }
   assert(typeof meta.id === 'string' && slug.test(meta.id), `invalid id: ${name}`)
   const [, group, file] = name.split('/')
-  assert(
-    Object.hasOwn(kinds, group) && meta.kind === kinds[group as keyof typeof kinds],
-    `wrong kind: ${name}`,
-  )
+  const kind = expectedKind(group, file)
+  assert(kind !== undefined && meta.kind === kind, `wrong kind: ${name}`)
   assert(
     typeof meta.stability === 'string' && ['draft', 'reviewed', 'stable'].includes(meta.stability),
     `bad stability: ${name}`,
