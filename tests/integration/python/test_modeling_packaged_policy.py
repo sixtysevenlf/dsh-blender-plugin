@@ -663,3 +663,143 @@ def test_build_policy_fails_closed_on_missing_or_tampered_sources(tmp_path):
         assert result.returncode != 0, (name, result.stdout, result.stderr)
         assert "BUILD_FAIL" in (result.stdout + result.stderr), name
         assert not case_output.exists(), name
+
+
+def test_parse_rulepack_rejects_embedded_categories_public_bypass():
+    rules = _load_json(RULES_SOURCE)
+    high = _load_json(HIGH_RISK_SOURCE)
+    with pytest.raises(TypeError):
+        rp.parse_rulepack(rules, repo_root=ROOT, embedded_high_risk_categories=high["categories"])
+
+
+def _prepare_pinned_policy_case(root, *, dev, include_config, mutate_rules=None, mutate_high=None, mutate_config=None):
+    _copy_policy_sources(root)
+    if dev:
+        shutil.copy2(ROOT / "pyproject.toml", root / "pyproject.toml")
+    if not include_config:
+        (root / "config" / "modeling-policy-approval-v1.json").unlink()
+    rules_path = root / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json"
+    high_path = root / "tests" / "fixtures" / "modeling" / "high-risk-v1.json"
+    rules = _load_json(rules_path)
+    high = _load_json(high_path)
+    if mutate_high is not None:
+        mutate_high(high)
+    if mutate_rules is not None:
+        mutate_rules(rules)
+    if mutate_high is not None:
+        rules["high_risk_policy"]["content_sha256"] = ev.sha256_json(high)
+        rules["high_risk_policy"]["classification_sha256"] = ev.sha256_json(high["categories"])
+    _write_json(high_path, high)
+    _write_json(rules_path, rules)
+    if mutate_config is not None:
+        config_path = root / "config" / "modeling-policy-approval-v1.json"
+        config = _load_json(config_path)
+        mutate_config(config)
+        _write_json(config_path, config)
+    return root
+
+
+def test_dev_and_explicit_roots_pin_approved_policy_content():
+    root = _repo_temp_dir("pin-")
+    try:
+        dev_pack = dp.load_policy_pack()
+        assert dev_pack.version == ev.RulePackVersion("evaluation-rules", "v1", PACK_DIGEST)
+        assert dev_pack.high_risk.rule_version == "high-risk-v1"
+        assert dev_pack.high_risk.content_sha256 == HIGH_RISK_DIGEST
+        assert dev_pack.high_risk.classification_sha256 == CLASSIFICATION_DIGEST
+
+        explicit_ok = _prepare_pinned_policy_case(
+            root / "explicit-ok", dev=False, include_config=False
+        )
+        explicit_pack = dp.load_policy_pack(explicit_ok)
+        assert explicit_pack.version == dev_pack.version
+        assert explicit_pack.high_risk == dev_pack.high_risk
+
+        cases = []
+        cases.append(
+            (
+                "rule-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "rule-rewrite",
+                    dev=False,
+                    include_config=False,
+                    mutate_rules=lambda rules: rules["rules"][0].__setitem__("description", "tampered"),
+                ),
+                "digest-mismatch",
+            )
+        )
+        cases.append(
+            (
+                "record-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "record-rewrite",
+                    dev=False,
+                    include_config=False,
+                    mutate_high=lambda high: high.__setitem__("scope_note", "tampered"),
+                ),
+                "digest-mismatch",
+            )
+        )
+        cases.append(
+            (
+                "category-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "category-rewrite",
+                    dev=False,
+                    include_config=False,
+                    mutate_high=lambda high: high["categories"][0].__setitem__("title", "tampered"),
+                ),
+                "digest-mismatch",
+            )
+        )
+        cases.append(
+            (
+                "approval-record-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "approval-record-rewrite",
+                    dev=False,
+                    include_config=False,
+                    mutate_high=lambda high: high["approval"].__setitem__("purpose", "tampered"),
+                ),
+                "digest-mismatch",
+            )
+        )
+        cases.append(
+            (
+                "dev-config-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "dev-config-rewrite",
+                    dev=True,
+                    include_config=True,
+                    mutate_config=lambda config: config.__setitem__("approval_date", "2026-12-29"),
+                ),
+                "approval-missing",
+            )
+        )
+        cases.append(
+            (
+                "dev-config-missing",
+                _prepare_pinned_policy_case(
+                    root / "dev-config-missing", dev=True, include_config=False
+                ),
+                "approval-missing",
+            )
+        )
+        cases.append(
+            (
+                "explicit-config-rewrite",
+                _prepare_pinned_policy_case(
+                    root / "explicit-config-rewrite",
+                    dev=False,
+                    include_config=True,
+                    mutate_config=lambda config: config.__setitem__("approval_date", "2026-12-29"),
+                ),
+                "approval-missing",
+            )
+        )
+        for name, case_root, expected_code in cases:
+            with pytest.raises(ev.EvaluationValidationError) as caught:
+                dp.load_policy_pack(case_root)
+            assert caught.value.code == expected_code, (name, caught.value.code, caught.value.detail)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
