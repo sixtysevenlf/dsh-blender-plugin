@@ -21,7 +21,7 @@ license: MIT
 | 问题 | 建议阅读顺序 |
 | --- | --- |
 | 放大后轮廓有折线 | [轮廓采样](references/foundation/hard-surface-and-shading.md) → [单变量比较](references/methods/hard-surface-judgement.md) |
-| 改形后复查旧例外 | [例外依据](references/methods/topology-intent-and-exceptions.md) → [依赖和证据](references/methods/modeling-task-hygiene.md) → [重开示例](references/recipes/task-init-and-review.md) |
+| 改形后复查旧例外 | [例外依据](references/methods/topology-intent-and-exceptions.md) → [五类高风险](references/rules/high-risk-v1.md) → [依赖和证据](references/methods/modeling-task-hygiene.md) → [重开示例](references/recipes/task-init-and-review.md) |
 | 建卡或返工 | [任务卡示例](references/recipes/task-init-and-review.md) → [证据与重开](references/methods/modeling-task-hygiene.md) |
 | 开孔后高光扭曲 | [刚性形体与着色](references/foundation/hard-surface-and-shading.md) → [布尔与夹点诊断](references/methods/hard-surface-judgement.md) → [可调外壳](references/recipes/hard-surface-live-iteration.md) |
 | 照片与灰模对不上 | [投影与尺度](references/foundation/projection-and-scale.md) → [同机位对照](references/methods/registration.md) → [还原示例](references/recipes/reference-reconstruction.md) |
