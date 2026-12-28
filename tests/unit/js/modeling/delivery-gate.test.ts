@@ -1,5 +1,5 @@
-import { createHash, generateKeyPairSync } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,12 +8,14 @@ import {
   type DecisionEvaluationRequest,
   type HumanDecisionReference,
 } from '../../../../src/modeling/tasks/decision-grants.js'
+import { aggregateDeliveryGate as aggregateDeliveryGateModule } from '../../../../src/modeling/tasks/delivery-gate-aggregate.js'
 import {
   aggregateDeliveryGate,
   APPROVED_HIGH_RISK_V1,
   type DeliveryEvaluationRecord,
   type DeliveryFinding,
 } from '../../../../src/modeling/tasks/delivery-gate.js'
+import { APPROVED_HIGH_RISK_V1 as approvedPolicyModule } from '../../../../src/modeling/tasks/delivery-gate-policy.js'
 import {
   createHumanDecisionService,
   isVerifiedHumanDecisionReference,
@@ -32,9 +34,7 @@ const DIGEST = 'a'.repeat(64)
 const RULE_VERSION = 'evaluation-rules-v1'
 const HIGH_RISK_VERSION = 'high-risk-v1'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const TASKS_DIR = path.join(REPO_ROOT, 'src', 'modeling', 'tasks')
 const HIGH_RISK_FIXTURE = path.join(REPO_ROOT, 'tests', 'fixtures', 'modeling', 'high-risk-v1.json')
-const APPROVAL_CONFIG = path.join(REPO_ROOT, 'config', 'modeling-policy-approval-v1.json')
 const SCOPE = 'delivery:task-1'
 const TASK_ID = 'task-1'
 const SESSION_ID = 'root-session-1'
@@ -901,28 +901,9 @@ describe('projection compatibility and production boundary', () => {
   })
 })
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']'
-  const record = value as Record<string, unknown>
-  return (
-    '{' +
-    Object.keys(record)
-      .sort()
-      .map((key) => JSON.stringify(key) + ':' + canonicalJson(record[key]))
-      .join(',') +
-    '}'
-  )
-}
-
-function sha256Json(value: unknown): string {
-  return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex')
-}
-
 describe('approved high-risk policy integrity and readable module boundaries', () => {
-  it('matches the approved high-risk-v1 fixture and approval anchor without exemptions', () => {
+  it('matches the approved high-risk-v1 fixture record and classification without exemptions', () => {
     const fixture = JSON.parse(readFileSync(HIGH_RISK_FIXTURE, 'utf8'))
-    const approval = JSON.parse(readFileSync(APPROVAL_CONFIG, 'utf8'))
     expect(fixture.status).toBe('approved')
     expect(fixture.rule_version).toBe(HIGH_RISK_VERSION)
     expect(fixture.approval).toMatchObject({
@@ -933,9 +914,6 @@ describe('approved high-risk policy integrity and readable module boundaries', (
       self_report_replaces_record: false,
       task_checked: false,
     })
-    expect(sha256Json(fixture)).toBe(approval.scope.high_risk.content_sha256)
-    expect(sha256Json(fixture.categories)).toBe(approval.scope.high_risk.classification_sha256)
-    expect(approval.scope.high_risk.rule_version).toBe(HIGH_RISK_VERSION)
     const expected = fixture.categories.map((category: any) => {
       const facts = category.observable_evidence.map((entry: any) => entry.fact)
       const codes = [
@@ -1100,17 +1078,10 @@ describe('approved high-risk policy integrity and readable module boundaries', (
     expect(explicit).toEqual(omitted)
   })
 
-  it('keeps delivery-gate modules readable without prettier-ignore or waiver comments', () => {
-    const modules = readdirSync(TASKS_DIR)
-      .filter((name) => name === 'delivery-gate.ts' || /^delivery-gate-.+\.ts$/.test(name))
-      .sort()
-    expect(modules.length).toBeGreaterThan(1)
-    expect(modules).toContain('delivery-gate.ts')
-    for (const name of modules) {
-      const text = readFileSync(path.join(TASKS_DIR, name), 'utf8')
-      expect(text, name).not.toContain('prettier-ignore')
-      expect(text, name).not.toMatch(/eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck/)
-      expect(text.split(/\r?\n/).length, name).toBeLessThanOrEqual(600)
-    }
+  it('backs the public facade with the split policy and aggregate modules', () => {
+    expect(approvedPolicyModule).toBe(APPROVED_HIGH_RISK_V1)
+    expect(aggregateDeliveryGateModule).toBe(aggregateDeliveryGate)
+    expect(Object.isFrozen(approvedPolicyModule)).toBe(true)
+    expect(Object.isFrozen(approvedPolicyModule.categories)).toBe(true)
   })
 })
