@@ -10,7 +10,7 @@
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
@@ -58,21 +58,24 @@ const RES = { id: ID1, kind: 'object', revision: 3, generation: 0 }
 const CUT = { id: ID2, kind: 'object', revision: 1, generation: 0 }
 const SHA = 'a'.repeat(64)
 const SECRET = 'sk-live-secret-1234567890'
+const CREATION_OP = 'modeling_box_create'
 const P_OPS = MODELING_ACTION_DESCRIPTORS.filter(
   (entry) => entry.owner === 'P' && entry.tier === 'blender-session',
 ).map((entry) => entry.op)
+const ORIGINAL_OPS = P_OPS.filter(
+  (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate' && op !== CREATION_OP,
+)
 
 function expectOriginalKernel(ops: readonly string[]) {
   const graph = P_OPS.filter((op) => op.startsWith('modeling_gn_'))
-  const original = P_OPS.filter(
-    (op) => !op.startsWith('modeling_gn_') && op !== 'modeling_evaluate',
-  )
   expect(P_OPS).toContain('modeling_evaluate')
+  expect(P_OPS).toContain(CREATION_OP)
   expect(ops).not.toContain('modeling_evaluate')
-  expect(original).toHaveLength(9)
+  expect(ORIGINAL_OPS).toHaveLength(9)
   expect(graph).toHaveLength(11)
-  for (const op of original) expect(ops).toContain(op)
+  for (const op of ORIGINAL_OPS) expect(ops).toContain(op)
   for (const op of graph) expect(ops).not.toContain(op)
+  expect(ops).not.toContain(CREATION_OP)
 }
 
 const H_OPS = MODELING_ACTION_DESCRIPTORS.filter(
@@ -628,7 +631,22 @@ describe('kernel transport readiness and registration', () => {
     expect(real.gateway).toBe(true)
     expect(real.kernel).toBe(true)
     expect(real.ready).toBe(true)
-    expect(real.ops).toEqual(P_OPS)
+    const domain = path.dirname(path.dirname(kernelDispatchPath()))
+    const creationFiles = [
+      'actions/create_primitive.py',
+      'immediate/primitives.py',
+      'immediate/common.py',
+      'immediate/mesh_ops.py',
+    ].every((relative) => existsSync(path.resolve(domain, relative)))
+    const dispatchText = existsSync(kernelDispatchPath())
+      ? readFileSync(kernelDispatchPath(), 'utf8')
+      : ''
+    const creationDeclared =
+      /^[ \t]*"modeling_box_create",\s*$/m.test(dispatchText) &&
+      /^[ \t]*"modeling_box_create":\s*"write",\s*$/m.test(dispatchText)
+    const expectedRealOps =
+      creationFiles && creationDeclared ? P_OPS : P_OPS.filter((op) => op !== CREATION_OP)
+    expect(real.ops).toEqual(expectedRealOps)
     expect(kernelDispatchPath()).toMatch(/modeling[\\/]actions[\\/]dispatch\.py$/)
     expect(existsSync(kernelDispatchPath())).toBe(true)
 
@@ -736,6 +754,15 @@ describe('kernel transport readiness and registration', () => {
     const bothEnum = opEnumOf(both.tool('blender_op'))
     for (const op of H_OPS) expect(bothEnum).toContain(op)
     expectOriginalKernel(bothEnum)
+
+    const graphAndEval = createSurface(
+      gateway,
+      'web',
+      rolloutEnv('web', ['4.1', '4.2', '4.9', '4.10', '5.10', '6.9']),
+    )
+    const geEnum = opEnumOf(graphAndEval.tool('blender_op'))
+    expect(geEnum).not.toContain(CREATION_OP)
+    for (const op of ORIGINAL_OPS) expect(geEnum).toContain(op)
 
     const selectors = operatorSelectors('web')
     const workflow = workflowSelectors('web')

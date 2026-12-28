@@ -143,6 +143,7 @@ describe('rollout ownership enforced by the real host lint policy', () => {
         'workflowSelectors(profile).taskPanel(legacy, next)',
         'workflowSelectors(profile).externalFence(legacy, next)',
         'workflowSelectors(profile).kernelActions(legacy, next)',
+        'workflowSelectors(profile).primitiveActions(legacy, next)',
         'workflowSelectors(profile).viewEvidence(legacy, next)',
       ].join('\n'),
       { filePath: 'src/plugin.ts' },
@@ -186,6 +187,8 @@ it.each([
   'const active = policy.taskPanel(() => false, () => true)',
   'workflowSelectors(profile).externalFence(legacy, next) ? chooseNew() : stayOld()',
   'if (workflowSelectors(profile).kernelActions(legacy, next)) register()',
+  'if (workflowSelectors(profile).primitiveActions(legacy, next)) register()',
+  'const enabled = workflowSelectors(profile).primitiveActions(() => true, () => false)',
   'while (workflowSelectors(profile).viewEvidence(legacy, next)) register()',
 ])('rejects policy branching at the Host boundary: %s', async (source) => {
   const lint = new ESLint({ cwd: pkgPath() })
@@ -212,6 +215,7 @@ it('publishes per-target exact candidate versions only for declared slices', () 
     '5.10',
     '6.7',
     '6.9',
+    '8.3',
   ])
   for (const row of modelingMatrix.slices) {
     for (const target of ['web', 'desktop'] as const) {
@@ -311,7 +315,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
   const alpha2 = '0.4.0-alpha.2'
   const alpha1 = '0.4.0-alpha.1'
   const routes = [() => 'legacy', () => 'candidate'] as const
-  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7']
+  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7', '8.3']
   const envFor = (
     target: 'web' | 'desktop',
     enable: readonly string[],
@@ -338,6 +342,7 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
         'externalFence',
         'graphActions',
         'kernelActions',
+        'primitiveActions',
         'taskPanel',
         'taskProjection',
         'taskTransport',
@@ -406,6 +411,65 @@ describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
       'candidate',
     ])
   })
+
+  it.each(['web', 'desktop'] as const)(
+    'gates primitive creation only on 8.3 plus kernel prerequisites at alpha.2 on %s',
+    (target) => {
+      const other = target === 'web' ? 'desktop' : 'web'
+      const kernel = ['4.1', '4.2', '4.9', '4.10']
+      const pick = (profile: string, env: NodeJS.ProcessEnv) => {
+        const s = workflowSelectors(profile, env)
+        return [
+          s.primitiveActions(...routes),
+          s.graphActions(...routes),
+          s.evaluationEvidence(...routes),
+        ]
+      }
+      expect(pick(target, envFor(target, [...kernel, '8.3']))).toEqual([
+        'candidate',
+        'legacy',
+        'legacy',
+      ])
+      expect(pick(other, envFor(target, [...kernel, '8.3']))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      expect(pick(target, envFor(target, kernel))).toEqual(['legacy', 'legacy', 'legacy'])
+      expect(pick(target, envFor(target, [...kernel, '5.10']))).toEqual([
+        'legacy',
+        'candidate',
+        'legacy',
+      ])
+      expect(pick(target, envFor(target, [...kernel, '3.6', '3.7', '6.9']))).toEqual([
+        'legacy',
+        'legacy',
+        'candidate',
+      ])
+      expect(pick(target, envFor(target, [...kernel, '8.3'], alpha1))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      expect(pick(target, envFor(target, [...kernel, '8.3', '3.1']))).toEqual([
+        'legacy',
+        'legacy',
+        'legacy',
+      ])
+      for (const omitted of ['4.1', '4.2', '4.9', '4.10', '8.3']) {
+        expect(
+          pick(
+            target,
+            envFor(
+              target,
+              [...kernel, '8.3'].filter((id) => id !== omitted),
+            ),
+          )[0],
+          omitted,
+        ).toBe('legacy')
+      }
+    },
+  )
 
   it('requires exact alpha.2, rejects internal slices and fails closed on malformed plans', () => {
     expect(outcomes('web', envFor('web', full, alpha1))).toEqual(allLegacy)

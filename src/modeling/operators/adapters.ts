@@ -3,6 +3,7 @@
  * ModelingOpBinding；开关在注册时与每次调用时各判一次，动态关闭拒绝且不回放。
  * 回执直接保留结构化 OperatorReceipt（含原始 domain）；渲染只投影已知安全字段。
  */
+import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import {
   buildKernelModelingOpOutputSchema,
@@ -18,6 +19,7 @@ import { rejectedReceipt } from './receipt.js'
 import {
   actionDescriptor,
   fullSchema,
+  isCreationOp,
   isPlainRecord,
   policyFor,
   resolveRegistered,
@@ -372,10 +374,16 @@ function gatedSurface(
             () => candidates.filter((op) => op !== 'modeling_evaluate'),
             () => candidates,
           )
-          const base = legal.filter((op) => !isGraphModelingOp(op))
-          return workflow.graphActions(
+          const withoutCreate = legal.filter((op) => !isCreationOp(op))
+          const base = withoutCreate.filter((op) => !isGraphModelingOp(op))
+          const graph = workflow.graphActions(
             () => base,
-            () => legal,
+            () => withoutCreate,
+          )
+          const createOps = legal.filter(isCreationOp)
+          return workflow.primitiveActions(
+            () => graph,
+            () => [...graph, ...createOps],
           )
         },
       ),
@@ -404,6 +412,9 @@ async function invokeKernel(
       if (!surface.legalOps().includes(rawOp)) return rejectedReceipt(rawOp, 'unsupported')
       const envelope = validKernelEnvelope(args, kernelOps)
       if (!envelope) return rejectedReceipt(rawOp, 'invalid_params')
+      if (isCreationOp(rawOp) && envelope.sessionId === null) {
+        return rejectedReceipt(rawOp, 'session_required')
+      }
       let context: OperatorContext | null
       try {
         context = await kernel.context({
@@ -483,4 +494,92 @@ export function createOperatorAdapter(
       return buildBinding(hostOps, kernelOps, selectors, invoke, kernel, surface)
     },
   )
+}
+
+const CREATION_DEPENDENCY_FILES = [
+  'actions/create_primitive.py',
+  'immediate/primitives.py',
+  'immediate/common.py',
+  'immediate/mesh_ops.py',
+] as const
+const PY_BLOCK_SPECS = [
+  ['IMPLEMENTED_ACTIONS', '(', ')'],
+  ['EXPECTED_EFFECTS', '{', '}'],
+] as const
+function readPyBlocks(text: string): Map<string, string[]> {
+  const lines = text.split(/\r?\n/)
+  const blocks = new Map<string, string[]>()
+  let triple: string | null = null
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (triple) {
+      if (line.includes(triple)) triple = null
+      continue
+    }
+    if (line.trim().startsWith('#')) continue
+    for (const mark of ['"""', "'''"]) {
+      if ((line.split(mark).length - 1) % 2 === 1) triple = mark
+    }
+    if (triple) continue
+    for (const [name, opener, closer] of PY_BLOCK_SPECS) {
+      if (line !== name + ' = ' + opener) continue
+      const body: string[] = []
+      index += 1
+      while (index < lines.length && lines[index].trim() !== closer) {
+        body.push(lines[index])
+        index += 1
+      }
+      if (index >= lines.length) return new Map()
+      blocks.set(name, body)
+    }
+  }
+  return blocks
+}
+function parsePyTupleBody(body: readonly string[]): string[] | null {
+  const values: string[] = []
+  for (const line of body) {
+    if (line.trim() === '') continue
+    const match = /^[ \t]*"([^"]+)"[ \t]*,?[ \t]*$/.exec(line)
+    if (!match) return null
+    values.push(match[1])
+  }
+  return values
+}
+function parsePyEffectsBody(body: readonly string[]): Record<string, string> | null {
+  const out: Record<string, string> = {}
+  for (const line of body) {
+    if (line.trim() === '') continue
+    const match = /^[ \t]*"([^"]+)"[ \t]*:[ \t]*"(read|write)"[ \t]*,?[ \t]*$/.exec(line)
+    if (!match || Object.hasOwn(out, match[1])) return null
+    out[match[1]] = match[2]
+  }
+  return out
+}
+export function primitiveCreationReady(
+  dispatchPath: string,
+  exists: (file: string) => boolean,
+  readText: (file: string) => string,
+  op: string,
+): boolean {
+  if (!isCreationOp(op)) return false
+  const domain = path.dirname(path.dirname(dispatchPath))
+  if (!CREATION_DEPENDENCY_FILES.every((relative) => exists(path.resolve(domain, relative)))) {
+    return false
+  }
+  let text: string
+  try {
+    text = readText(dispatchPath)
+  } catch {
+    return false
+  }
+  const blocks = readPyBlocks(text)
+  const tuple = blocks.has('IMPLEMENTED_ACTIONS')
+    ? parsePyTupleBody(blocks.get('IMPLEMENTED_ACTIONS')!)
+    : null
+  const effects = blocks.has('EXPECTED_EFFECTS')
+    ? parsePyEffectsBody(blocks.get('EXPECTED_EFFECTS')!)
+    : null
+  const descriptor = actionDescriptor(op)
+  if (!tuple || !effects || !descriptor) return false
+  return tuple.includes(op) && effects[op] === descriptor.effect
 }

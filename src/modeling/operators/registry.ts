@@ -15,15 +15,21 @@ import {
   MODELING_ERROR_CATALOG,
 } from '#shared/protocol/tool-surface.generated.js'
 import type {
+  OperatorArtifact,
   OperatorDescription,
   OperatorDiscoveryFilter,
+  OperatorDomainResult,
   OperatorErrorDescription,
   OperatorHandler,
+  OperatorObservation,
   OperatorOwner,
   OperatorPersistence,
   OperatorRegisterOptions,
   OperatorRegistrationErrorCode,
   OperatorRegistry,
+  OperatorResourceRef,
+  OperatorScopeFact,
+  OperatorSessionFact,
 } from './types.js'
 
 type ActionDescriptor = (typeof MODELING_ACTION_DESCRIPTORS)[number]
@@ -429,4 +435,137 @@ export function validateArguments(op: string, value: JsonRecord): boolean {
   if (!validate) return false
   if (validate(sdk as unknown as JsonSchemaNode, value).length > 0) return false
   return matchesSchema(full as SchemaNode, value)
+}
+
+export const CREATION_OP = 'modeling_box_create'
+export function isCreationOp(op: string): boolean {
+  return op === CREATION_OP
+}
+export interface CreationFacts {
+  readonly lengthMm: number
+  readonly widthMm: number
+  readonly heightMm: number
+  readonly xMm: number
+  readonly yMm: number
+  readonly zMm: number
+}
+function finiteArg(value: unknown, fallback?: number): number | null {
+  if (value === undefined && fallback !== undefined) return fallback
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+function positiveArg(value: unknown): number | null {
+  const number = finiteArg(value)
+  return number !== null && number > 0 ? number : null
+}
+export function creationFactsFromArgs(
+  args: Readonly<Record<string, unknown>>,
+): CreationFacts | null {
+  if (args.persistence !== 'bake') return null
+  for (const key of ['target', 'modifier', 'cutter', 'consume_cutter']) {
+    if (Object.hasOwn(args, key)) return null
+  }
+  const lengthMm = positiveArg(args.length_mm)
+  const widthMm = positiveArg(args.width_mm)
+  const heightMm = positiveArg(args.height_mm)
+  const xMm = finiteArg(args.x_mm, 0)
+  const yMm = finiteArg(args.y_mm, 0)
+  const zMm = finiteArg(args.z_mm, 0)
+  if (
+    lengthMm === null ||
+    widthMm === null ||
+    heightMm === null ||
+    xMm === null ||
+    yMm === null ||
+    zMm === null
+  ) {
+    return null
+  }
+  return { lengthMm, widthMm, heightMm, xMm, yMm, zMm }
+}
+function vec3(value: unknown): [number, number, number] | null {
+  if (!Array.isArray(value) || value.length !== 3) return null
+  const out = value.map((item) => (typeof item === 'number' && Number.isFinite(item) ? item : NaN))
+  return out.every((item) => Number.isFinite(item)) ? (out as [number, number, number]) : null
+}
+function near(actual: number, expected: number): boolean {
+  return Math.abs(actual - expected) <= 1e-5 * Math.max(1, Math.abs(expected))
+}
+function creationGeometryMatches(data: unknown, creation: CreationFacts): boolean {
+  if (!isPlainRecord(data) || data.empty !== false) return false
+  const bounds = isPlainRecord(data.bounds) ? data.bounds : null
+  const counts = isPlainRecord(data.counts) ? data.counts : null
+  if (!bounds || !counts) return false
+  const min = vec3(bounds.min)
+  const max = vec3(bounds.max)
+  const size = vec3(bounds.size)
+  if (!min || !max || !size) return false
+  const expectedSize = [creation.lengthMm / 1000, creation.widthMm / 1000, creation.heightMm / 1000]
+  const expectedCenter = [creation.xMm / 1000, creation.yMm / 1000, creation.zMm / 1000]
+  for (let axis = 0; axis < 3; axis += 1) {
+    if (!near(size[axis], expectedSize[axis])) return false
+    if (!near(max[axis] - min[axis], expectedSize[axis])) return false
+    if (!near((min[axis] + max[axis]) / 2, expectedCenter[axis])) return false
+  }
+  if (counts.vertices !== 8 || counts.edges !== 12 || counts.faces !== 6) return false
+  if (counts.triangles !== undefined && counts.triangles !== 12) return false
+  if (counts.boundary_edges !== undefined && counts.boundary_edges !== 0) return false
+  if (counts.loose_edges !== undefined && counts.loose_edges !== 0) return false
+  return true
+}
+function sameRefFields(value: unknown, ref: OperatorResourceRef): boolean {
+  return (
+    isPlainRecord(value) &&
+    value.id === ref.id &&
+    value.kind === ref.kind &&
+    value.revision === ref.revision &&
+    value.generation === ref.generation
+  )
+}
+export interface CreationReceiptInput {
+  readonly op: string
+  readonly persistence: unknown
+  readonly targets: readonly unknown[]
+  readonly affected: readonly OperatorResourceRef[]
+  readonly observations: readonly OperatorObservation[]
+  readonly artifacts: readonly OperatorArtifact[]
+  readonly domain: OperatorDomainResult
+  readonly creation: CreationFacts | null
+  readonly scope: OperatorScopeFact | null
+  readonly session: OperatorSessionFact | null
+}
+export function creationReceiptCovered(input: CreationReceiptInput): boolean {
+  const { op, persistence, targets, affected, observations, artifacts, domain, creation } = input
+  if (!isCreationOp(op) || creation === null) return false
+  const session = input.session
+  if (!session || session.active !== true || session.authorized !== true) return false
+  const scope = input.scope
+  if (!scope || scope.kind !== 'exclusive') return false
+  if (persistence !== 'bake' || domain.complete !== true) return false
+  if (targets.length !== 0 || affected.length !== 2) return false
+  const [object, mesh] = affected
+  if (object.kind !== 'object' || mesh.kind !== 'mesh' || object.id === mesh.id) return false
+  for (const ref of [object, mesh]) if (ref.revision !== 1 || ref.generation !== 0) return false
+  const created = isPlainRecord(domain.created) ? domain.created : null
+  if (!created || !sameRefFields(created.object, object) || !sameRefFields(created.mesh, mesh)) {
+    return false
+  }
+  if (observations.length !== 1 || artifacts.length !== 1) return false
+  const observation = observations[0]
+  if (observation.view !== 'evaluated' || observation.coverage !== 'complete') return false
+  if (!sameRefFields(observation.target, object)) return false
+  const revisions = observation.revisions
+  if (
+    Object.keys(revisions).length !== 2 ||
+    revisions[object.id] !== 1 ||
+    revisions[mesh.id] !== 1
+  ) {
+    return false
+  }
+  if (!creationGeometryMatches(observation.data, creation)) return false
+  const artifact = artifacts[0]
+  return (
+    artifact.id === 'obs-' + object.id &&
+    artifact.kind === 'observation' &&
+    artifact.reference === observation.digest
+  )
 }
