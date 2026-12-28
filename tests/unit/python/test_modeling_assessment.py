@@ -21,7 +21,6 @@ from dsh_blender_runtime.modeling import geometry_stats, resources  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import assess  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import delivery_policy as dp  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import evidence as ee  # noqa: E402
-from dsh_blender_runtime.modeling.evaluation import exceptions as ex  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import topology  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import topology_advanced as adv  # noqa: E402
 from dsh_blender_runtime.modeling.evaluation import types as ev  # noqa: E402
