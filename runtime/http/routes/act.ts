@@ -3,6 +3,15 @@ import type { HttpRouteDeps } from './deps.js'
 import { errorMessage, errorField } from '../../core/json.js'
 import { gateResponse } from '../session-gate.js'
 import type { RequestContext } from '../context.js'
+import {
+  MODELING_TIMEOUT_MS,
+  hasModelingField,
+  modelingActOutcome,
+  modelingFailure,
+  modelingInstruction,
+  validateModelingRequest,
+  type ModelingRequest,
+} from '../../core/dispatcher/modeling.js'
 /** Take the session py lock (waiting up to waitMs); a failure is already a gate body. */
 async function takePyLock(
   payload: Record<string, unknown>,
@@ -51,6 +60,33 @@ export function createActRoutes(E: HttpRouteDeps) {
   return {
     async act(ctx: RequestContext): Promise<void> {
       const payload = ctx.payload
+      const modeling = hasModelingField(payload)
+      let modelingRequest: ModelingRequest | null = null
+      if (modeling) {
+        const validated = validateModelingRequest(payload, 'act')
+        if (!validated.ok) {
+          ctx.json(
+            409,
+            modelingFailure(
+              validated.code,
+              validated.message,
+              validated.op ? { op: validated.op } : {},
+            ),
+          )
+          return
+        }
+        if (!ctx.caller) {
+          ctx.json(
+            409,
+            modelingFailure(
+              'caller_identity_required',
+              'modeling requires complete Host caller identity',
+            ),
+          )
+          return
+        }
+        modelingRequest = validated.request
+      }
       const isPy = payload.py === true
       const caller = isPy ? ctx.caller : null
       const registry = caller ? E.sessionRegistry : null
@@ -63,16 +99,34 @@ export function createActRoutes(E: HttpRouteDeps) {
       const t0 = Date.now()
       try {
         const out = objArg(
-          await engine.act(
-            payload.code || '',
-            Number(payload.timeoutMs) || 120000,
-            payload.file || null,
-            payload.instanceId === undefined ? '' : String(payload.instanceId),
-          ),
+          modelingRequest
+            ? await engine.act(
+                modelingInstruction(modelingRequest),
+                MODELING_TIMEOUT_MS,
+                null,
+                modelingRequest.instanceId,
+              )
+            : await engine.act(
+                payload.code || '',
+                Number(payload.timeoutMs) || 120000,
+                payload.file || null,
+                payload.instanceId === undefined ? '' : String(payload.instanceId),
+              ),
         )
         stats.acts++
         stats.lastActMs = Date.now() - t0
         pushRtt('act', stats.lastActMs)
+        if (modelingRequest) {
+          const outcome = modelingActOutcome(out, modelingRequest.op)
+          if (!outcome.ok) {
+            stats.lastError = String(outcome.failure.error || 'modeling execution failed')
+            ctx.json(200, outcome.failure)
+            return
+          }
+          stats.lastError = null
+          ctx.json(200, outcome)
+          return
+        }
         stats.lastError = null
         ctx.json(200, actReply(out || {}, t0))
       } catch (e) {
@@ -87,6 +141,13 @@ export function createActRoutes(E: HttpRouteDeps) {
           const still = pyTimeoutBody(payload, caller, registry)
           pyHeld = false
           if (still) return ctx.json(409, still)
+        }
+        if (modelingRequest) {
+          ctx.json(
+            200,
+            modelingFailure('backend_error', stats.lastError, { op: modelingRequest.op }),
+          )
+          return
         }
         ctx.json(200, {
           ok: false,
