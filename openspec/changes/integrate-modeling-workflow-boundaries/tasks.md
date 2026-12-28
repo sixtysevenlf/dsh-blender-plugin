@@ -84,6 +84,11 @@
   - Out: 不修改布局检查器、脚本、依赖、TypeScript 严格选项、客户端构建内容或授权行为，不放宽任何服务端误包、六工具和装配测试，不用白名单排除源码
   - Verify: 先复现 node scripts/check-tsconfig-layout.mjs 的五处重复并提交失败回归，再调整工程归属。node scripts/check-tsconfig-layout.mjs、npm run typecheck、npm run build、node scripts/build-client.mjs --check、node node_modules/vitest/vitest.mjs run tests/contract/modeling/view-surfaces.test.ts tests/unit/js/modeling/web-task-view.test.ts 均退出 0。核对协议在 Host 根工程，面板仅在 Web 根工程，Web 真实编译依赖与生产 source map 包含纯协议和面板四个模块，禁止服务端实现和数据库进入客户端
 
+- [ ] 1.17 把真实编译依赖和客户端构建映射的核对放到集成层
+  - Scope: tests/integration/js/modeling/view-bundle-ownership.test.ts、tests/contract/modeling/view-surfaces.test.ts
+  - Out: 不改变生产代码、tsconfig、分层守卫、构建产物、六工具及其它公开断言，不在契约层读取源映射或手写实现
+  - Verify: 1.16 的契约测试读取 lib/client.js.map 时 node scripts/checks/test-layers.mjs --check 已经失败。迁移后该命令退出 0；node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/view-bundle-ownership.test.ts tests/contract/modeling/view-surfaces.test.ts tests/unit/js/modeling/web-task-view.test.ts 退出 0，实际 TypeScript Web 程序与 esbuild source map 均有纯契约和全部四个面板模块，没有服务端模块或 SQLite
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
