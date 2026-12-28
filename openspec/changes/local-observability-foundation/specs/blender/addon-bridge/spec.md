@@ -1,0 +1,51 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Addon 使用标准库能力写结构化实例日志
+
+Addon MUST 使用 Python 标准库日志设施输出单行 JSONL，不引入第三方 Python 依赖；每个 Blender/addon 实例 MUST 写独立文件到受管日志目录（可由环境变量覆盖），字段至少含时间、级别、事件、service=addon、pid 与可用 instanceId/requestId。日志故障 MUST 回退到 stderr/内存状态且不得使命令失败。
+
+#### Scenario: 连接生命周期写入实例日志
+- **WHEN** addon 连接 Gateway、断开、重连失败或拒绝握手
+- **THEN** 对应事件写入该实例的 JSONL 日志，含时间、级别、事件名、instanceId 与原因（可用时）
+
+#### Scenario: 目录不可写时降级
+- **WHEN** addon 日志目录不可写或 handler 报错
+- **THEN** 命令执行不因此失败，错误回退到 stderr/有界内存状态，且日志状态标记 degraded
+
+### Requirement: Addon 命令异常带 traceback 证据
+
+addon 命令 handler 抛出异常时 MUST 返回 `internal_error` Failure，并在 `evidence.traceback` 放入不超过 4000 字符的 traceback；同时 MUST 写结构化 command_failed 事件，含 requestId、command、instanceId、stage 与耗时（可用时）。`execute_code` 既有返回结构 MUST 保持不变。
+
+#### Scenario: handler 抛异常
+- **WHEN** 已注册命令的 handler 抛出 KeyError
+- **THEN** 回执为 ok=false、code=internal_error、stage=bpy，evidence.traceback 含 Traceback 与出错位置；日志含同 requestId 的 command_failed 事件
+
+#### Scenario: 用户脚本失败仍保留旧结构
+- **WHEN** execute_code 执行用户脚本失败
+- **THEN** 仍返回既有 exception_type/message/traceback 结构，并产生可供 Gateway/Host 关联的失败日志
+
+### Requirement: Addon 主线程与状态同步异常不静默
+
+SessionDispatcher 的主线程 tick、pause/presence/human_edit 状态同步、入队拒绝与响应发送异常 MUST NOT 被空 `except` 或仅控制台 print 吞掉；首次错误 MUST 写结构化事件，连续重复错误 MUST 节流并在后续事件中带 suppressed 计数，且 tick 继续运行。丢弃保留的 human edit MUST NOT 因发送失败而丢失或未记录。
+
+#### Scenario: human_edit 同步连续失败
+- **WHEN** 主线程 tick 中状态同步连续多次抛错
+- **THEN** 不崩溃，日志记录第一次失败事件与上下文，后续节流并带被抑制次数
+
+#### Scenario: 队列拒绝发送失败被记录
+- **WHEN** 向已断开的连接发送队列拒绝失败
+- **THEN** 产生 error 日志事件含原因，不静默丢失
+
+### Requirement: Addon 日志降级状态回报 Gateway
+
+Addon MUST 在连接建立/重连、日志状态变化与降级时，通过既有 event 帧向 Gateway 报告日志状态：至少含 logPath、pid、level、degraded、lastError（可用时）、轮转配置。该回报 MUST NOT 增加命令数量或改变 wire 协议版本；Gateway MUST 记录并按实例暴露该状态。
+
+#### Scenario: 正常启动上报日志位置
+- **WHEN** addon 完成握手并建立连接
+- **THEN** Gateway 收到日志状态事件并可在诊断状态中列出该实例的日志路径、级别与 degraded=false
+
+#### Scenario: 降级被 Gateway 看见
+- **WHEN** addon 日志写入失败并进入 degraded
+- **THEN** addon 在连接可用时发送 log_degraded/更新后的状态事件，Gateway 诊断/健康显示 addon 日志不可用及最近错误
