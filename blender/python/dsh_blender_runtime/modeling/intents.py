@@ -423,3 +423,65 @@ def build_write_plan(op, args, context):
         "consuming": consuming,
         "exclusive_scope": trusted["scope"]["kind"] == "exclusive",
     }
+
+
+GLOBAL_STATE_EFFECTS = ("scene.active_object", "scene.selection", "scene.render_settings")
+INTERNAL_VERBS = (
+    "mesh_data_write",
+    "material_write",
+    "gn_graph_write",
+    "gn_instance_write",
+    "global_state_write",
+)
+
+
+def build_internal_intent(verb, targets=None, *, effect=None, parameters=None, persistence=None):
+    """Build a structured internal EditIntent for non-1.5 kernel effects."""
+    if verb not in INTERNAL_VERBS:
+        raise resources.ModelingError("invalid_params", "unknown internal intent verb", {"verb": verb})
+    refs = [resources.validate_ref(ref) for ref in (targets or [])]
+    if verb in ("mesh_data_write", "material_write", "gn_graph_write"):
+        expected = {"mesh_data_write": "mesh", "material_write": "material", "gn_graph_write": "node_tree"}[verb]
+        if len(refs) != 1 or refs[0]["kind"] != expected:
+            raise resources.ModelingError("invalid_params", verb + " requires one " + expected + " target")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": [verb],
+            "persistence": persistence,
+        }
+    if verb == "gn_instance_write":
+        if len(refs) != 2 or refs[0]["kind"] != "object" or refs[1]["kind"] != "modifier":
+            raise resources.ModelingError("invalid_params", "gn_instance_write requires object and modifier targets")
+        return {
+            "verb": verb,
+            "targets": refs,
+            "parameters": dict(parameters or {}),
+            "effects": [verb],
+            "persistence": persistence,
+        }
+    if effect not in GLOBAL_STATE_EFFECTS:
+        raise resources.ModelingError("invalid_params", "unknown global state effect", {"effect": effect})
+    return {
+        "verb": verb,
+        "targets": [],
+        "parameters": {"key": effect},
+        "effects": ["global:" + effect],
+        "persistence": None,
+    }
+
+
+def build_custom_intent(verb, *, targets=None, parameters=None):
+    """Build an unbounded custom intent; planning marks it exclusive."""
+    if not isinstance(verb, str) or not verb.strip():
+        raise resources.ModelingError("invalid_params", "custom intent verb must be non-empty")
+    refs = [resources.validate_ref(ref) for ref in (targets or [])]
+    return {
+        "verb": verb.strip(),
+        "targets": refs,
+        "parameters": dict(parameters or {}),
+        "effects": ["custom"],
+        "persistence": None,
+        "unbounded": True,
+    }
