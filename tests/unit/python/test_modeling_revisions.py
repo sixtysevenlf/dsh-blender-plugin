@@ -90,10 +90,10 @@ def test_staleness_detects_revision_generation_added_removed_and_missing():
     removed = dependencies.staleness(base, {a: _entry(1)})
     assert removed["stale"] is True and removed["removed"] == [b]
 
-    missing = dependencies.staleness(base, {a: _entry(1, status="missing", revision=None), b: _entry(2, kind="object")})
+    missing = dependencies.staleness(base, {a: _entry(revision=None, status="missing"), b: _entry(2, kind="object")})
     assert missing["stale"] is True and missing["missing"] == [a]
 
-    deleted = dependencies.staleness(base, {a: _entry(1, status="deleted", revision=None), b: _entry(2, kind="object")})
+    deleted = dependencies.staleness(base, {a: _entry(revision=None, status="deleted"), b: _entry(2, kind="object")})
     assert deleted["stale"] is True and deleted["missing"] == [a]
 
     kind_changed = dependencies.staleness(base, {a: _entry(1, kind="material"), b: _entry(2, kind="object")})
