@@ -15,8 +15,8 @@ Host 与 Gateway 的日志 writer MUST 分别写入 profile home 下的 `logs/ho
 - **THEN** addon 只在该目录写实例日志，状态回报的实际 logPath 位于该目录
 
 #### Scenario: Host 表面与 UI 错误落在 Host 日志目录
-- **WHEN** `/dsh-blender` RPC 返回失败/抛异常或浏览器 UI 通过 `ui-event` 上报合法错误
-- **THEN** 结构化 `host_rpc_completed`/`host_ui_error` 事件写入 `<profile home>/logs/host/` 的 Host writer 日志，而非包目录、系统临时目录或浏览器本地存储
+- **WHEN** `/dsh-blender` 或 `/dsh-blender-runtime` RPC 返回失败/抛异常/注册失败，或浏览器 UI 通过 `ui-event` 上报合法错误
+- **THEN** 结构化 `host_rpc_completed`/`host_rpc_registration_failed`/`host_ui_error` 事件写入 `<profile home>/logs/host/` 的 Host writer 日志，而非包目录、系统临时目录或浏览器本地存储
 
 #### Scenario: 受管目录不可写
 - **WHEN** profile home 或 addon 日志目录不可写

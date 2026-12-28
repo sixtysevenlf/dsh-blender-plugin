@@ -196,32 +196,40 @@ Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 
 
 ### Requirement: Host RPC 的本地诊断
 
-插件 Host 侧 `/dsh-blender` RPC MUST 经注入的 Host EventLogger 将调用结果写入本地 `<profile home>/logs/host/`，记录 `requestId`、endpoint、op、outcome、耗时与错误摘要；失败响应的 `error.details.requestId` MUST 可供 UI 展示与追查。不得改变既有成功返回形状或向客户端泄露未脱敏 stack。
+插件 Host 的两个 owner-only RPC 通道 `/dsh-blender` 与 `/dsh-blender-runtime` MUST 经注入的 Host EventLogger 把调用结果写入本地 `<profile home>/logs/host/`，记录 `requestId`、endpoint、op、outcome、耗时与错误摘要；失败信封或异常 MUST 返回既有 RPC failure 形状并在 `error.details.requestId` 携带该 ID，不向客户端泄露未脱敏 stack；成功响应形状不变。
 
 #### Scenario: Host RPC 失败与异常落盘
-- **WHEN** 浏览器或其他 owner 调用 `/dsh-blender` 的 virtual-gui/dnn/settings/web RPC，处理器返回失败信封或抛出异常
-- **THEN** `logs/host/` 的 JSONL 出现 `host_rpc_completed`（含 endpoint、op、outcome=failure/exception、requestId、耗时、errorCode 或脱敏异常摘要），失败响应的 `error.details.requestId` 与日志一致；成功响应形状不变，客户端不收到未脱敏 stack
+- **WHEN** owner 调用 `/dsh-blender` 的 virtual-gui/dnn/web/permission 端点或 `/dsh-blender-runtime` 的 runtime 端点，handler 返回失败信封或抛出异常
+- **THEN** `logs/host/` 的 JSONL 出现 `host_rpc_completed`（含 endpoint 白名单含 runtime、op、outcome=failure/exception、requestId、durationMs、errorCode 或脱敏异常摘要）；失败信封与抛异常转换的 `{ok:false,error:{code:'internal_error',message:'internal RPC error',details:{requestId}}}` 的 details.requestId 与日志一致；成功响应形状不变，客户端不收到未脱敏 stack
+
+#### Scenario: Host RPC 注册失败可见
+- **WHEN** `/dsh-blender` 或 `/dsh-blender-runtime` 注册时 connection 缺失、runtime 模块加载失败或 `connection.rpc.handle` 抛错
+- **THEN** Host EventLogger 写一条 `host_rpc_registration_failed`（含 channel、stage、errorName、脱敏有界 message），插件启动保持 best-effort 不抛异常；该事件不只依赖 ctx.logger
 
 #### Scenario: 不依赖 DSH 宿主日志
-- **WHEN** 运行 Host RPC 诊断场景且 DSH ctx.logger/开发者工具不可用或未收集日志
+- **WHEN** 运行两个 Host RPC 通道的诊断场景且 DSH ctx.logger/开发者工具不可用或未收集日志
 - **THEN** Host 本地 `logs/host/` 仍包含完整结构化事件与 requestId，诊断 CLI 可离线读取；新增诊断路径不调用 ctx.logger 且不依赖 DSH Inspector/OTel
 
 ### Requirement: 浏览器 UI 错误本地上报
 
-浏览器渲染端捕获到的 UI 错误 MUST 在展示用户可读错误与 `requestId` 后，经既有 owner-only `/dsh-blender` RPC 的 `ui-event` 端点上报脱敏、有界 payload；Host MUST 校验 owner/字段/大小并写 `host_ui_error`。上报失败 MUST NOT 阻塞或使 UI 崩溃。
+浏览器渲染端捕获 UI 错误 MUST 在展示可读错误与 `requestId` 后，经 owner-only `/dsh-blender` 的 `ui-event` 上报脱敏有界 payload；Host MUST 校验 owner/字段/大小并写 `host_ui_error`；上报失败 MUST NOT 阻塞或使 UI 崩溃；持续失败的后台轮询 MUST 按状态迁移抑制重复上报。
 
 #### Scenario: 浏览器 UI 脱敏上报并可见
 - **WHEN** 侧边栏 Blender Presets 或设置页面（Virtual GUI/DNN）的事件、RPC 或全局异常被捕获
-- **THEN** UI 显示错误提示与 requestId，并向 `/dsh-blender` 的 `ui-event` 发送有界脱敏 payload；Host 写入 `host_ui_error`（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId），`diagnostics trace <requestId>` 可查到；原始秘密/DOM/输入值不出现，关闭开发者工具不影响落盘
+- **THEN** 本地异常生成 `clientRequestId` 并先展示错误与 requestId，RPC 失败复用 `error.details.requestId` 作为展示 ID 与 `clientRequestId`；Host 采纳合法 clientRequestId 为 `host_ui_error.requestId` 并写入 host_ui_error（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId）；RPC 失败路径的 error.details.requestId、host_rpc_completed.requestId、host_ui_error.requestId 与 UI 展示 ID 一致，`diagnostics trace <requestId>` 可查到；原始秘密/DOM/输入值不出现，关闭开发者工具仍落盘
 
 #### Scenario: 非法、越权与限频上报
 - **WHEN** 非 owner 调用 `ui-event`，payload 超限/字段非法，或同一 Host 进程 10 秒内超过 20 条合法上报
-- **THEN** 非 owner/非法请求返回既有 failure/envelope 且不写原始非法 payload；超限合法请求返回 logged=false、reason=rate_limited 与 requestId，不写第 21 条，UI 不因上报失败崩溃
+- **THEN** 非 owner/非法请求返回既有 failure/envelope 且不写原始非法 payload；超限合法请求返回 logged=false、reason=rate_limited 与 requestId，不写第 21 条 `host_ui_error`，但该 `ui-event` RPC 仍按统一规则写一条 `host_rpc_completed` 访问事件（不记原始 payload）；UI 不因上报失败崩溃
 
 #### Scenario: 上报 RPC 不可用时不阻断 UI
 - **WHEN** 浏览器 UI 捕获到错误但 Host connection/RPC 暂不可用
-- **THEN** UI 仍显示用户可读错误，不循环重试或抛出二次异常；只做有界本地摘要，不把该情况报告为已落盘
+- **THEN** UI 仍显示用户可读错误与已有/生成的 requestId，不循环重试或抛出二次异常；只做有界本地摘要，不把该情况报告为已落盘
+
+#### Scenario: 重复轮询失败不刷屏
+- **WHEN** Presence 或 Virtual GUI 安装状态等后台轮询连续多轮失败，或失败后恢复再失败
+- **THEN** 持续失败只在首次状态迁移写一条 host_ui_error，轮询周期内不重复写；恢复成功后再次失败可重新上报（仍受 5s 同签名去重）；用户主动操作失败不受后台轮询状态屏蔽
 
 #### Scenario: 诊断不扩展协议面与敏感数据边界
-- **WHEN** 接入 Host RPC 与 UI 上报诊断
-- **THEN** 不新增 HTTP 路由、工具、wire 命令/帧或计数；日志不记录 DOM、用户输入原文、token、cookie、环境变量或原始非法 payload；开发者工具可见与否不影响本地日志验收
+- **WHEN** 接入两个 Host RPC 通道与 UI 上报诊断
+- **THEN** 不新增 HTTP 路由、工具、wire 命令/帧或计数；日志不记录 DOM、用户输入原文、token、cookie、环境变量或原始非法 payload；新增诊断路径不调用 ctx.logger；开发者工具可见与否不影响本地日志验收
