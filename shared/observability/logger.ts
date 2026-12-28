@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
-import pino from 'pino'
+import { createRequire } from 'node:module'
 import { snapshotObservationContext } from './context.js'
 import {
   enforceEventBudget,
@@ -356,6 +356,15 @@ function preflightDir(dir: string): Error | null {
   }
 }
 
+interface PinoModuleLike {
+  transport(options: Record<string, unknown>): unknown
+  (options: Record<string, unknown>, stream: unknown): unknown
+}
+
+function loadPino(): PinoModuleLike {
+  return createRequire(import.meta.url)('pino') as PinoModuleLike
+}
+
 function attachTransport(core: LoggerCore, opts: LocalLoggerOptions): void {
   const preflightError = preflightDir(opts.dir)
   if (preflightError) {
@@ -371,10 +380,11 @@ function attachTransport(core: LoggerCore, opts: LocalLoggerOptions): void {
     limit: { count: core.config.keep, removeOtherLogFiles: true },
   }
   try {
+    const pino = loadPino()
     const stream = pino.transport({
       target: 'pino-roll',
       options: transportOptions,
-    }) as unknown as TransportLike
+    }) as TransportLike
     core.stream = stream
     const pinoLogger = pino(
       {
@@ -384,7 +394,7 @@ function attachTransport(core: LoggerCore, opts: LocalLoggerOptions): void {
         messageKey: 'event',
         formatters: { level: (label: string) => ({ level: label }) },
       },
-      stream as unknown as pino.DestinationStream,
+      stream,
     )
     core.pinoLogger = pinoLogger as unknown as PinoLogLike
     const onReady = (): void => markReady(core, true)

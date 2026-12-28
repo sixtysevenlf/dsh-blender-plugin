@@ -543,6 +543,7 @@ function createAppFacade(
     ...(healthMonitor ? { healthMonitor } : {}),
     ...(bpyEvidence ? { bpyEvidence } : {}),
     start: async () => {
+      metrics.enableDefaults?.()
       const r = await startApp(
         app,
         context,
@@ -625,7 +626,7 @@ export function createApp(deps: CreateAppDeps): App {
   const sessions = resolveCreateAppSessions(deps, deps.runtimeEnv, deps.addonClient)
   const portRef = { value: deps.port }
   const ownerRef: { current: GatewayOwner | null } = { current: null }
-  const metrics = deps.metrics ?? createGatewayMetrics()
+  const metrics = deps.metrics ?? createGatewayMetrics({ collectDefaults: false })
   const observations =
     deps.observations ??
     createObservationRegistry({

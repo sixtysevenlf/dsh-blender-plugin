@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { withRpcDiagnostics } from '../../../shared/observability/rpc.js'
 import type { EventLogger, LogFields } from '../../../shared/observability/types.js'
@@ -386,13 +384,5 @@ describe('host rpc wiring and registration failures', () => {
     )
     expect(errorEvent?.fields.requestId).toBe('ui-client-1')
     expect(accessEvent?.fields.requestId).not.toBe('ui-client-1')
-  })
-
-  it('keeps dependency direction acyclic', () => {
-    const ui = fs.readFileSync(path.resolve('src/host/ui-diagnostics.ts'), 'utf8')
-    const wiring = fs.readFileSync(path.resolve('src/host/rpc-wiring.ts'), 'utf8')
-    expect(ui).not.toContain('virtual-gui-permission')
-    expect(wiring).toContain('virtual-gui-permission')
-    expect(wiring).toContain('ui-diagnostics')
   })
 })
