@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -211,13 +213,23 @@ def _run_blender_probe(package_dir, project_dir):
     )
 
 
-def _copy_build_root(tmp_path, name):
-    root = tmp_path / name
-    (root / "config").mkdir(parents=True)
-    (root / "tests" / "fixtures" / "modeling").mkdir(parents=True)
+def _repo_temp_dir(prefix):
+    base = ROOT / "temp" / "test-artifacts"
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=base, prefix=prefix))
+
+
+def _copy_policy_sources(root):
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "tests" / "fixtures" / "modeling").mkdir(parents=True, exist_ok=True)
     shutil.copy2(CONFIG_FILE, root / "config" / "modeling-policy-approval-v1.json")
     shutil.copy2(RULES_SOURCE, root / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json")
     shutil.copy2(HIGH_RISK_SOURCE, root / "tests" / "fixtures" / "modeling" / "high-risk-v1.json")
+
+
+def _copy_build_root(tmp_path, name):
+    root = tmp_path / name
+    _copy_policy_sources(root)
     return root
 
 
@@ -459,6 +471,157 @@ def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_pack
     assert result.returncode != 0
     assert "TypeError" in (result.stdout + result.stderr)
     shutil.rmtree(short_root, ignore_errors=True)
+
+
+ENSURE_BUILD_NEED = (
+    "lib/index.js",
+    "lib/client.js",
+    "lib/runtime/gateway.js",
+    "lib/runtime/engine.js",
+    "lib/runtime/catalog/index.js",
+    "lib/runtime/config.js",
+    "lib/shared/platform/http-probe.js",
+    "lib/shared/platform/win-proc.js",
+    "lib/shared/platform/file-guard.js",
+    "lib/shared/platform/ports.js",
+)
+ENSURE_BUILD_WATCH_FILES = (
+    "package.json",
+    "tsconfig.json",
+    "tsconfig.build.json",
+    "shared/tsconfig.json",
+    "runtime/tsconfig.json",
+    "tests/tsconfig.json",
+    "scripts/tsconfig.json",
+)
+
+
+def _prepare_ensure_build_tree(root):
+    _copy_policy_sources(root)
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    for name in ("ensure-build.mjs", "build-modeling-policy.mjs"):
+        shutil.copy2(ROOT / "scripts" / name, scripts / name)
+    (scripts / "build.mjs").write_text(
+        "import fs from 'node:fs'\n"
+        "import path from 'node:path'\n"
+        "const root = path.resolve(import.meta.dirname, '..')\n"
+        "fs.writeFileSync(path.join(root, 'build-invoked'), '1')\n"
+        "process.exit(1)\n",
+        encoding="utf-8",
+    )
+    for rel in ENSURE_BUILD_WATCH_FILES:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, target)
+    for rel in ("src", "runtime", "shared", "tests/helpers"):
+        (root / rel).mkdir(parents=True, exist_ok=True)
+    for rel in ENSURE_BUILD_NEED:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("// build artifact\n", encoding="utf-8")
+    result = _run_policy_build(root)
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = root / "lib" / "modeling" / "evaluation-policy-v1.json"
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    marker = root / "lib" / ".build-ok"
+    marker.write_text(
+        json.dumps({"builtAt": "2026-12-28T00:00:00.000Z", "policySha256": digest}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    future = time.time() + 60
+    os.utime(marker, (future, future))
+
+
+def _run_ensure_build(root):
+    script_uri = (root / "scripts" / "ensure-build.mjs").resolve().as_uri()
+    code = (
+        "import { ensureBuild } from "
+        + json.dumps(script_uri)
+        + "; const ok = ensureBuild({ log: false });"
+        + " console.log(ok ? 'FRESH_OK' : 'FRESH_MISS'); process.exit(ok ? 0 : 1);"
+    )
+    return subprocess.run(
+        [shutil.which("node") or "node", "--input-type=module", "-e", code],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+
+
+def _rewrite_preserving_mtime(path, mutate):
+    stat = path.stat()
+    data = _load_json(path)
+    mutate(data)
+    _write_json(path, data)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
+def test_ensure_build_rejects_deleted_rewritten_or_corrupted_policy_cache():
+    root = _repo_temp_dir("eb-")
+    try:
+        base_tree = root / "base"
+        _prepare_ensure_build_tree(base_tree)
+
+        valid = root / "valid"
+        shutil.copytree(base_tree, valid)
+        valid_result = _run_ensure_build(valid)
+        assert valid_result.returncode == 0, valid_result.stdout + valid_result.stderr
+        assert "FRESH_OK" in valid_result.stdout
+        assert not (valid / "build-invoked").exists()
+
+        cases = []
+
+        def add_case(name):
+            dest = root / name
+            shutil.copytree(base_tree, dest)
+            cases.append((name, dest))
+            return dest
+
+        dest = add_case("delete-config")
+        (dest / "config" / "modeling-policy-approval-v1.json").unlink()
+
+        dest = add_case("delete-rules")
+        (dest / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json").unlink()
+
+        dest = add_case("delete-high-risk")
+        (dest / "tests" / "fixtures" / "modeling" / "high-risk-v1.json").unlink()
+
+        dest = add_case("delete-watch-file")
+        (dest / "package.json").unlink()
+
+        dest = add_case("rewrite-rules")
+        _rewrite_preserving_mtime(
+            dest / "tests" / "fixtures" / "modeling" / "evaluation-rules-v1.json",
+            lambda data: data["rules"][0].__setitem__("description", "tampered with preserved mtime"),
+        )
+
+        dest = add_case("rewrite-config")
+        _rewrite_preserving_mtime(
+            dest / "config" / "modeling-policy-approval-v1.json",
+            lambda data: data.__setitem__("approval_date", "2026-12-29"),
+        )
+
+        dest = add_case("rewrite-high-risk")
+        _rewrite_preserving_mtime(
+            dest / "tests" / "fixtures" / "modeling" / "high-risk-v1.json",
+            lambda data: data.__setitem__("scope_note", "tampered with preserved mtime"),
+        )
+
+        dest = add_case("corrupt-policy")
+        (dest / "lib" / "modeling" / "evaluation-policy-v1.json").write_text("{broken", encoding="utf-8")
+
+        for name, dest in cases:
+            result = _run_ensure_build(dest)
+            assert result.returncode != 0, (name, result.stdout, result.stderr)
+            assert "FRESH_OK" not in result.stdout, name
+            assert (dest / "build-invoked").is_file(), name
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def test_build_policy_fails_closed_on_missing_or_tampered_sources(tmp_path):
