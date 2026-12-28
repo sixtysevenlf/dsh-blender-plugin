@@ -194,15 +194,19 @@ def test_edit_intent_and_write_plan_shapes_for_modifier_actions():
     assert set_plan["writes"] == [bevel_set["target"]["id"], bevel_set["modifier"]["id"]]
     assert set_plan["deletes"] == [] and set_plan["consumes"] == []
 
-    move_plan = intents.build_write_plan(intents.MODIFIER_MOVE, valid_args(intents.MODIFIER_MOVE), context(scope=EXCLUSIVE))
+    move_args = valid_args(intents.MODIFIER_MOVE)
+    move_plan = intents.build_write_plan(intents.MODIFIER_MOVE, move_args, context(scope=EXCLUSIVE))
     assert "reorder_modifier_stack" in move_plan["effects"]
-    enable_plan = intents.build_write_plan(intents.MODIFIER_ENABLE, valid_args(intents.MODIFIER_ENABLE), context(scope=EXCLUSIVE))
+    enable_args = valid_args(intents.MODIFIER_ENABLE)
+    enable_plan = intents.build_write_plan(intents.MODIFIER_ENABLE, enable_args, context(scope=EXCLUSIVE))
     assert "toggle_modifier" in enable_plan["effects"]
-    remove_plan = intents.build_write_plan(intents.MODIFIER_REMOVE, valid_args(intents.MODIFIER_REMOVE), context(scope=EXCLUSIVE))
-    assert remove_plan["deletes"] == [valid_args(intents.MODIFIER_REMOVE)["modifier"]["id"]]
+    remove_args = valid_args(intents.MODIFIER_REMOVE)
+    remove_plan = intents.build_write_plan(intents.MODIFIER_REMOVE, remove_args, context(scope=EXCLUSIVE))
+    assert remove_plan["deletes"] == [remove_args["modifier"]["id"]]
     assert remove_plan["consumes"] == []
-    bake_plan = intents.build_write_plan(intents.MODIFIER_BAKE, valid_args(intents.MODIFIER_BAKE), context(scope=EXCLUSIVE))
-    assert bake_plan["persistence"] == "bake" and bake_plan["deletes"] == [valid_args(intents.MODIFIER_BAKE)["modifier"]["id"]]
+    bake_args = valid_args(intents.MODIFIER_BAKE)
+    bake_plan = intents.build_write_plan(intents.MODIFIER_BAKE, bake_args, context(scope=EXCLUSIVE))
+    assert bake_plan["persistence"] == "bake" and bake_plan["deletes"] == [bake_args["modifier"]["id"]]
     resource_plan = intents.build_write_plan(intents.BEVEL_ADD, args, context(scope=resource_scope(args["target"]["id"])))
     assert resource_plan["exclusive_scope"] is False
     expect_error("invalid_params", lambda: intents.build_write_plan(
