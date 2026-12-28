@@ -212,6 +212,8 @@ if (-not $report.ok -or $report.checks.Count -ne 9 -or @($report.checks | Where-
 
 ### 1.4 修正后的正式联合实测
 
+7.3 的正式实现复验脚本、逐份证据哈希与已知限制见[多 Agent 联合实测指南](multiagent-guide.md)。
+
 上面两表记录旧版本的身份阻塞。另立的 [bind-native-agent-delegation](../../openspec/changes/bind-native-agent-delegation/tasks.md) 已保留子项原始会话标识，并通过活跃关系和私有通道核实真实直属子项。两端在新包上完成了[真实七步试验](native-delegation.md)。主项持有唯一所有权，已附着子项收到只属于自己的授权，写入后主项独立读取；主项撤销命中该笔授权，重试被 `scope_required` 拒绝，复测和恢复均命中几何摘要。开发者明确授权在隔离问题修正并重新实测后，仅记录原 1.4。此结论不涵盖 Desktop 界面、模型自主调用或其他任务。
 
 原 `multi-agent-probe.mjs --verify` 面向旧同会话材料。原生不同会话的分端记录使用 `native-delegation-probe.mjs --verify`，实际 DSH 会话与共享 Blender 会话分开核对。以下旧格式仅保留作早期对照。
