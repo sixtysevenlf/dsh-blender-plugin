@@ -1,0 +1,205 @@
+# 建模任务只读视图：双端安装与打开说明（3.11）
+
+关联[主变更任务 3.11](../../openspec/changes/rebuild-agent-modeling-workflow/tasks.md)、[启用与回退](rollout-and-rollback.md)、[早期宿主探针](early-host-probes.md)与[内核调用说明](kernel-guide.md)。实现来源：[视图注册与挂载](../../src/surfaces/web/modeling-tasks.ts)、[只读客户端契约](../../src/modeling/web/host-read-transport-contract.ts)、[Host 只读传输](../../src/modeling/web/host-read-transport.ts)、[面板组件](../../src/modeling/web/view/component.ts)、[账本路径](../../src/modeling/tasks/ledger-path.ts)。
+
+本文说明如何在 **DSH Web** 与 **DSH Desktop** 两端用同一打包插件打开右侧栏“建模任务”只读视图、用真实 `blender_op` 账本动作建树并更新，以及逐端留证与排错。**3.11 的正式验收必须分别在两端各自真实运行；只完成一端不算通过。** 离线集成夹具 `tests/integration/js/modeling/tasks-host-view.test.ts`（Host fixture）和早期的 1.3 探针记录都不能单独当作 3.11 双端真机证据；截至本文提交时，正式双端真机记录仍待按 §6 执行并登记。
+
+## 1. 它是什么与只读边界
+
+数据流（写入与读取严格分开）：
+
+```text
+真实建模会话（DSH Web / DSH Desktop）
+  └─ blender_op（建模账本动作，Host-local，不占 Blender 写租约）
+       └─ 追加事件 → <profile home>/modeling/tasks/ledger-<sha256>.db（权威 SQLite 账本）
+            └─ Host 只读传输：connection.rpc `/dsh-blender-modeling`（仅 owner）
+                 └─ 客户端 `lib/client.js`：右侧栏“建模任务”标签（`blender-modeling-tasks`）
+```
+
+- **页面只读。** 标签由公开右侧栏接口 `sidebarRightTabs.register` 注册，并挂在 `sidebar.right.pane.tab` 槽，标题“建模任务”，优先级 `extension`。面板只发 `status` / `open` / `snapshot` / `changes` 四个只读 RPC；渲染结果只有 `div` / `p` / `span` / `h2` / `h3` / `svg` / `path`，**没有任何按钮、输入框、表单或点击回调，也没有完成／重开／改验收等写控件**。
+- **写入只走模型或受信调用。** 建树、分配、进度、证据、完成、重开、改验收都由 `blender_op` 的 8 个 `modeling_task_*` Host-local 动作完成；角色与范围由宿主注入的真实调用上下文判定，页面不提供写入口，也不直接读取账本文件或数据库。
+- **授权与隔离。** 只接受宿主认定的 owner 主体；只读取当前 profile 下可见的主会话（子 Agent 会话、别的会话或已删除会话显示不可用）；能力令牌只在内存中，含 5 分钟有效期与 30 秒长轮询上限；返回中不含服务端绝对路径或密钥。
+- **入口条件。** 客户端启动时先调用 `status`，只有返回 `enabled=true` 且 `panel=true` 才注册标签；未启用、未装好或版本不符时不挂载任何新入口。Host 侧只有在 `workflowSelectors(profile).taskTransport` 通过时才注册 `/dsh-blender-modeling`。
+- **面板显示的状态。** 顶部阶段文案为 `只读 · 实时` / `正在加载…` / `暂不可用 · 正在重新连接…` / `暂不可用`；断开时保留上次成功快照并注明“最后成功”时间；恢复后重新授权并重新投影。节点状态为已完成／已过期／阻塞／待恢复／进行中／待处理；另显示目标、验收摘要、阻塞与原因、进度、证据归属与新鲜度、已重开与重开记录。空账本明确提示“当前会话还没有建模任务记录……”。
+
+## 2. 版本与开关（两端独立）
+
+| 项 | 要求 |
+| --- | --- |
+| 宿主 | DSH Web `0.4.0-alpha.2` 与 DSH Desktop `0.4.0-alpha.2`（Desktop 实测为 Electron `44.11.5`、Node `24.22.3`，官方标签 `dsh-v0.4.0-alpha.2` 固定提交 `22f5e5ba5fe4990824a6d5101e75d752763d9ac0`） |
+| 插件 | 本仓库打包的 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，两端必须使用**同一个**归档（记录 SHA-256） |
+| Blender | 只读视图与 `modeling_task_*` 账本动作是 Host-local，不要求 Blender 连接或写租约；若同一会话还要做场景建模动作，另需 Blender `4.2.23` 与随包 addon（见[操作教程](../操作教程.md)） |
+| 开关 | 启动前在**该端进程**的环境变量 `DSH_BLENDER_MODELING_ROLLOUT` 中显式选择；默认关闭；`version` 必须精确等于 `0.4.0-alpha.2` |
+
+打开标签需要该端累计启用 `4.1`、`4.2`、`3.6`、`3.7`、`3.8`、`3.9`、`3.10`：`taskTransport` 需要前六项，`taskPanel`（即 `status.panel`）再加 `3.10`。只开 `4.1`、`4.2`、`3.6`、`3.7` 可让真实会话调用 `blender_op` 账本动作，但没有只读传输；缺任一前置或版本不精确时保持旧路径且不挂载标签。要同时使用 `blender-modeling` 预设与软规范，可另行追加 `2.1`、`2.2`、`2.3`、`2.8`、`2.9`。目标端互相独立，另一端的计划不会生效。
+
+Web 进程示例（仅本次进程）：
+
+```powershell
+$env:DSH_BLENDER_MODELING_ROLLOUT = '{"web":{"version":"0.4.0-alpha.2","enable":["4.1","4.2","3.6","3.7","3.8","3.9","3.10"]}}'
+```
+
+Desktop 进程示例（仅本次进程）：
+
+```powershell
+$env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enable":["4.1","4.2","3.6","3.7","3.8","3.9","3.10"]}}'
+```
+
+格式非法、混入其它版本或把一端的计划写给另一端都会失败关闭。开关只读取环境变量，模型和页面没有开启入口；回退时删去对应端 `enable` 里的 `3.8`／`3.9`／`3.10`（或整个变量）并重启该端进程。详见[启用与回退](rollout-and-rollback.md)。
+
+## 3. 准备同一打包插件（两端共用）
+
+在仓库根目录执行。`npm pack --ignore-scripts` 不会触发 `prepack`，所以必须先自行构建：
+
+```powershell
+npm ci --legacy-peer-deps
+npm run build
+New-Item -ItemType Directory -Path <新的空目录> | Out-Null
+npm pack --ignore-scripts --pack-destination <新的空目录>
+Get-FileHash <新的空目录>/dsh-blender-plugin-3.1.0-alpha.2.tgz -Algorithm SHA256
+```
+
+- 产物是 `dsh-blender-plugin-3.1.0-alpha.2.tgz`，其中 `package.json` 的 `exports["./client"]` 指向 `lib/client.js`（含视图与只读调用），`dsh.bundle.patch` 指向 `cordis.patch.yml`。`lib/` 为构建产物，不要手改。
+- 记录本次构建提交号与 tarball SHA-256；两端都用这一份归档解包/安装。归档摘要变化就必须重新开始该轮证据。
+- 离线环境可在同一次命令前加 `$env:npm_config_offline='true'`，但需已有 `node_modules` 与 npm 缓存；离线安装 profile 时要保证运行时依赖 `@napi-rs/keyring` 可被解析（可从本仓库 `node_modules/@napi-rs/` 复制到插件的 `node_modules/@napi-rs/`，只复制依赖，不触碰系统凭据）。
+- 包内不含用户配置、账户或凭据。不要把日常 DSH 的 `DSH_HOME`、用户数据目录或密钥环用于验证。
+
+## 4. DSH Web：安装、打开与逐项确认
+
+以下每一步只用**新建的隔离目录与干净 profile**；路径尽量短（Windows 下 `<profile home>/modeling/tasks/ledger-<64 位十六进制>.db` 的完整路径需留在 260 字符内）。
+
+1. **准备隔离环境。** 新建一个空目录 `<root>`，在该 PowerShell 进程中只设置本次运行的环境变量（示例）：
+
+   ```powershell
+   $root = '<新的空绝对目录>'
+   $env:DSH_HOME = "$root/dsh_home"
+   $env:DSH_BLENDER_PROFILE_HOME = "$root/profile_home"
+   $env:DSH_BLENDER_SHARED_HOME = "$root/shared_home"
+   $env:DSH_BLENDER_WORKDIR = "$root/work"
+   $env:TMP = $env:TEMP = $env:TMPDIR = "$root/tmp"
+   New-Item -ItemType Directory -Force -Path $env:DSH_HOME,$env:DSH_BLENDER_PROFILE_HOME,$env:DSH_BLENDER_SHARED_HOME,$env:DSH_BLENDER_WORKDIR,$env:TMP | Out-Null
+   ```
+
+   如需空工作区与页面隔离，也可把 `HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`XDG_*` 指到 `$root` 下的新目录。按 §2 设置 `DSH_BLENDER_MODELING_ROLLOUT`（`web` 目标）；若希望测试进程没有写权限，可另设 `DSH_PERMISSION_MODE=read-only`（仅传给本次测试进程）。
+
+2. **把同一归档装进该 profile。** 按[操作教程](../操作教程.md) §1.2／§1.3 的受支持方式安装到上述隔离 profile：`dsh plugin --profile web add <tgz 路径>`（此时 `DSH_HOME` 已指向 `$root/dsh_home`），或离线把归档解包到 `$env:DSH_HOME/profiles/web/node_modules/dsh-blender-plugin`，并在该 profile 的 `package.json` 中登记 `dependencies`（`"dsh-blender-plugin": "file:<解包目录>"`）与 `dsh.profile.bundles`（追加 `"dsh-blender-plugin"`）。**不要**同时启用运行时注入与 bundle 装配，避免重复注册同名工具。
+
+3. **启动本次 Web 进程。** 例如 `dsh --profile web --host 127.0.0.1 --port <空闲端口> --no-open`，在你自己新开的浏览器窗口打开输出地址（不要操作你已有的浏览器窗口或日常 profile）。等待插件加载完成。
+
+4. **登录与新建建模会话（用户本人操作）。** 在这个干净 profile 里由 owner 本人完成登录；不要绕过登录、不要复用他人账户或把完整登录链接粘到日志／提交中。新建会话并选择带 Blender 工具的建模预设（已启用 `2.1` 时选 `blender-modeling`，否则可用 `blender-all`）。
+
+5. **经真实 `blender_op` 建树并更新。** 在**该真实会话**里调用账本动作（可以由模型经 PTC 发起，也可以由隔离测试扩展在该会话内通过宿主 `tools.execute` 的 PTC 发起而不产生推理；回执必须来自本端真实 Host）。调用形状与实测一致，账本动作不需要 Blender 会话：
+
+   ```js
+   const created = await tools.blender_op({ action: 'plan', op: 'modeling_task_create', modeling: {
+     requirements: { goal: '只读视图验证根任务', constraints: '保持水密', delivery: '可编辑交付', acceptance: '水密闭合', parameters: '单位毫米', budgets: [] },
+   } })
+   const rootId = created.domain.task.id
+   const child = await tools.blender_op({ action: 'plan', op: 'modeling_task_create', modeling: {
+     parent_id: rootId,
+     requirements: { goal: '车壳子任务', constraints: '保持水密', delivery: '可编辑交付', acceptance: '曲面平顺', parameters: '单位毫米', budgets: [] },
+   } })
+   const childId = child.domain.task.id
+   await tools.blender_op({ action: 'plan', op: 'modeling_task_progress', modeling: {
+     task_id: childId, acceptance_version: 1, state: 'in_progress', note: '子任务推进：车壳初始化',
+   } })
+   ```
+
+   保留每次 `blender_op` 回执（`ok`、`op`、`domain.task.id`、进度记录）；确认该会话的账本文件已在当前 profile home 下生成：`$env:DSH_BLENDER_PROFILE_HOME/modeling/tasks/ledger-<64 位十六进制>.db`。
+
+6. **打开只读视图并核对。** 在右侧栏（引导页或标签栏）打开 **建模任务**。确认：
+   - 顶部显示 `只读 · 实时`，树中可见根任务与子任务标题、目标、验收摘要（如“验收 v1 · 用户要求 · 水密闭合”）、子任务“进行中”与进度“子任务推进：车壳初始化”；重开过的节点与“重开记录”也会列出。
+   - 页面显示与本端查询一致：用另一条 owner 查询（同一 `/dsh-blender-modeling` 的 `open`，或本端账本只读投影）核对标题、状态、进度备注与节点层级相同；两端账本可各不相同，不要求同步。
+   - **没有任何写控件**：标签内没有按钮、输入框、表单、完成／重开／改验收入口，也没有点击回调。
+   - 见 §6 完成断开与恢复的观察。
+
+7. **留证。** 保存该端浏览器页面截图（需能看清“建模任务”标签、`只读 · 实时` 与任务树）、本次 Host 日志与账本路径（只写哈希或脱敏别名），以及第 5 步的真实 `blender_op` 回执摘要。
+
+## 5. DSH Desktop：安装、打开与逐项确认
+
+Desktop 端同样使用**全新的隔离 profile、独立 userData 与独立 `DSH_HOME`**，不打开、不最小化、不接管也不退出日常窗口。Windows 发行版 `0.4.0-alpha.2` 按 `userData` 区分单实例锁，所以必须带独立 `--user-data-dir` 启动第二个实例。
+
+1. **准备隔离目录并登记插件 bundle。** 新建 `<root>`（用短路径），创建 `<root>/dsh_home`、`<root>/userdata`、`<root>/dsh_home/profiles/desktop/node_modules` 与临时目录。将同一归档解包到 `<root>/dsh_home/profiles/desktop/node_modules/dsh-blender-plugin`（保留运行时依赖 `@napi-rs/keyring`），并在 `<root>/dsh_home/profiles/desktop/package.json` 中登记（结构同官方 profile 初始化器；已有该 profile 时只增量加入，不覆盖其他内容）：
+
+   ```json
+   {
+     "name": "dsh-profile-desktop",
+     "private": true,
+     "dependencies": { "dsh-blender-plugin": "file:<解包目录绝对路径>" },
+     "dsh": {
+       "profile": {
+         "bundles": [
+           "@deepseek-ai/dsh-base",
+           "@deepseek-ai/dsh-web-app",
+           "@deepseek-ai/dsh-desktop-host",
+           "dsh-blender-plugin"
+         ]
+       }
+     }
+   }
+   ```
+
+   同时写 `<root>/dsh_home/profiles/desktop/cordis.patch.yml`（仅本隔离目录的本地配置，例如让 webserver 绑定 `127.0.0.1` 随机端口、插件 `autoStart: false`）。也可先用新目录启动一次官方 Desktop 让初始化器生成 profile，再通过 Plugins 页面安装 bundle；两条路径都必须记录实际使用的包摘要。
+
+2. **启动隔离的可见窗口。** 用同版官方 Desktop 可执行文件（核实签名与版本 `0.4.0-alpha.2`；官方安装器 SHA-256 实测为 `3DA817331EDE4360702E6C382958AF70316560E36B35FF4D9236616E731F3043`）带独立用户数据目录启动，并在该进程环境中设置：
+
+   ```powershell
+   $env:DSH_HOME = "$root/dsh_home"
+   $env:DSH_BLENDER_PROFILE_HOME = "$root/profile_home"
+   $env:DSH_BLENDER_SHARED_HOME = "$root/shared_home"
+   $env:DSH_BLENDER_WORKDIR = "$root/work"
+   $env:TMP = $env:TEMP = $env:TMPDIR = "$root/tmp"
+   $env:DSH_BLENDER_MODELING_ROLLOUT = '{"desktop":{"version":"0.4.0-alpha.2","enable":["4.1","4.2","3.6","3.7","3.8","3.9","3.10"]}}'
+   # 可选：$env:DSH_PERMISSION_MODE = 'read-only'
+   Start-Process -FilePath '<官方 Desktop 可执行文件>' -ArgumentList '--user-data-dir=<root>/userdata'
+   ```
+
+   不要给日常窗口加参数、不要共用日常的 `DSH_HOME` 或 userData；不要触碰系统凭据存储或密钥环。若该窗口需要登录，由用户本人在这个隔离窗口里完成，自动化程序必须在此停下并报告所需操作。
+
+3. **新建建模会话并调用账本动作。** 登录后在该隔离实例新建会话，选择带 Blender 工具的建模预设；按 §4 第 5 步同样的 `blender_op` 调用（`modeling_task_create` 建根与子任务、`modeling_task_progress` 更新）在**本端**真实会话中建树并更新。Desktop 与 Web 各自写入自己的账本文件，不共享、不同步。
+
+4. **打开右侧栏“建模任务”并核对。** 在隔离窗口的右侧栏打开 **建模任务** 标签；按 §4 第 6 步核对 `只读 · 实时`、真实树／状态／进度、与本端查询一致、无写控件。Desktop 的公开入口与 Web 相同：`sidebarRightTabs.register` + `sidebar.right.pane.tab`，查询走 `connection.rpc` 的 `/dsh-blender-modeling`；1.3 的可见窗口最小只读探针已经证实这条公开入口可用（结论 (a)，见[早期宿主探针](early-host-probes.md)），但把正式插件的“建模任务”完整链在实际 Desktop 可见界面走通仍属于本次 3.11 必须补做的真机证据。
+
+5. **留证。** 保存该端版本记录（Desktop、Electron／Node 版本、插件归档 SHA-256、开关计划）、可见窗口截图（能看清右侧栏标签与任务树）、Host 日志与账本路径脱敏摘要、真实 `blender_op` 回执与恢复观察。
+
+## 6. 断开与恢复的观察（两端相同）
+
+1. 在面板显示 `只读 · 实时` 且能看到真实任务树后，让本次测试的 Host／插件只读传输不可用（例如停止本次自启的 Host 进程，或使 `/dsh-blender-modeling` 的 RPC 传输断开）。页面不应再显示“实时成功”。
+2. 预期面板出现 `暂不可用`（重连期间为 `暂不可用 · 正在重新连接…`），并附“最后成功”快照时间，或保留最后一次成功快照；此时**不要**把旧快照当作实时状态，旧快照也不能显示为成功。
+3. 期间可以通过真实 `blender_op` 继续更新账本（新进度备注），以区分“旧快照”和“恢复后的重新投影”。
+4. 恢复 Host／插件后端。面板会自动重新 `open`（重新授权）并重新拉取权威账本；预期回到 `只读 · 实时`，并显示恢复期间写入的新状态。如果宿主页面连接本身中断，恢复后端后重新加载页面并重新打开标签，应看到最新账本。
+5. 记录断开与恢复两次截图／日志及对应账本游标或备注。离线 Host fixture 测试 `tasks-host-view.test.ts` 已覆盖同一状态机的断连与恢复，但不能代替两端真机观察。
+
+## 7. 逐端报告与证据边界
+
+3.11 的报告按端分别记录下列字段（不得只写一端，也不得把离线夹具或既有 Web 探针记为本次双端）：
+
+| 字段 | 要求 |
+| --- | --- |
+| 端与版本 | `web` 或 `desktop`；DSH 版本（Desktop 另记 Electron／Node）；插件归档 SHA-256；`DSH_BLENDER_MODELING_ROLLOUT` 计划；`DSH_PERMISSION_MODE`（若设置） |
+| 隔离与来源 | 新 profile、userData、`DSH_HOME`、临时目录、回环端口均为本次新建；同一打包插件安装成功 |
+| 真实会话链 | 真实建模会话中经 `blender_op` 建树并更新；给出脱敏的 `modeling_task_create`／`modeling_task_progress` 回执与账本文件（仅哈希或别名） |
+| 页面与查询一致 | 可见页面（截图或可复核日志）显示本端权威账本状态，并与本端 owner 查询一致；两端各自记录，不要求内容相同 |
+| 只读与断连 | 页面无写控件；后端断开显示不可用／最后成功，恢复后重新投影到最新状态 |
+| 结论 | 各自 `pass`／`fail`／`degraded`（`degraded` 不是通过）；附截图／日志与命令；任何一端缺失则整体未通过 |
+
+**现有证据边界。** 截至本文提交：`tests/integration/js/modeling/tasks-host-view.test.ts` 仅使用隔离 Host fixture 和真实生产模块验证“打包客户端 → owner RPC → 真实 `blender_op` 账本动作 → SQLite → 断开／恢复”链路；[早期宿主探针](early-host-probes.md) 记录了 1.3 的以下事实：Web 上最小只读探针取得 owner 查询，Desktop 可见窗口以相同的公开右侧栏接口打开最小只读面板并取得 owner 读取（结论 (a)），以及 Desktop Host 能加载正式插件；但这些都不是正式插件“建模任务”视图在 3.11 完整双端真机链上的通过记录。该双端真机记录须由本指南 §4–§6 的隔离运行补齐后，再由开发者确认并更新任务状态；不要用测试或既有 Web 结果替代。
+
+## 8. 排错
+
+| 现象 | 检查与处理 |
+| --- | --- |
+| 右侧栏没有“建模任务”标签 | 确认 `DSH_BLENDER_MODELING_ROLLOUT` 是在**实际运行的宿主进程**里设置、`version` 精确为 `0.4.0-alpha.2`、该端 `enable` 同时含 `4.1`、`4.2`、`3.6`、`3.7`、`3.8`、`3.9`、`3.10`；确认插件已按 bundle 装入该干净 profile（`lib/client.js` 在包内）并在安装／改开关后重启该端进程；不要把另一端的计划写给本端；不要同时用运行时注入与 bundle。 |
+| 面板显示“暂不可用” | 说明只读传输、owner 授权或会话可见性失效；看“最后成功”时间判断是否为旧快照。恢复 Host／插件后端后等待自动重连，或重新加载页面并重开标签。持续不可用时检查插件是否仍在运行、会话是否仍是本 profile 的可见主会话。 |
+| 面板提示“当前会话还没有建模任务记录” | 该会话账本尚无事件。经 `blender_op` 调用 `modeling_task_create` 后再看；不要在子 Agent 会话打开视图（子会话不可见，应使用主会话）。 |
+| `open`／`snapshot` 返回 `forbidden`／`session_unavailable`／`task_unavailable`／`disabled` | 需 owner 主体、本 profile 可见主会话与存在的任务；`disabled` 表示缺少切片或版本精确匹配失败。视图对所有拒绝只显示不可用，不泄露路径或其它会话内容；检查本端开关与调用方。 |
+| 账本文件找不到 | 位于当前 profile home 的 `modeling/tasks/` 下，文件名只由 profile 与根会话 ID 的 SHA-256 决定；先确认 `DSH_BLENDER_PROFILE_HOME`／`DSH_BLENDER_HOME` 实际生效值（见[配置参考](../配置参考.md) §2.2），不要在 profile 之间搬用。 |
+| Windows 路径过长或 SQLite 打不开 | 缩短隔离根路径与运行标识，使 `<profile home>/modeling/tasks/ledger-<64 位>.db` 完整路径保持在 260 字符内。 |
+
+## 9. 持久、备份与限制
+
+- 账本是按 profile 与根会话隔离的追加事件 SQLite 文件，位于 `<profile home>/modeling/tasks/ledger-<sha256>.db`；页面显示的 done／stale_done／blocked／needs_recovery 由账本事件与资源修订派生，不以当前状态覆盖历史。
+- **备份与恢复：** 先停止该 profile 的自启宿主或确认无写入，再整目录复制 `modeling/tasks` 下的数据库文件（连同 SQLite 日志文件，如存在）；不要手改数据库内容或用当前页面文本重建历史。恢复时只还原到同一 profile／会话归属下的隔离目录，不承诺跨机同步。
+- 资源未保存到 Blender 场景时，不保证资源戳仍可核对；证据新鲜度与完成由账本与受信提供方判定，页面只显示，不会替用户完成或重开。
+- 只读视图不提供写操作、通用任务管理或旧时间线改动；手动验证不启动 Blender／GPU、不联网、不消耗模型额度。
+- 安全边界：只使用本次新建的隔离 profile、userData 与临时目录；不打开日常 DSH、Blender、账户或系统密钥；只停止自己启动的进程；不改共享目录与历史证据；不改宿主；不伪造身份或绕过登录。需要登录或其它真人操作时，在此停住并明确记录需要用户完成的动作。
