@@ -290,6 +290,9 @@ def observe(ref, view="evaluated", *, scene=None, include_normals=True):
     if view not in VIEWS:
         raise resources.ModelingError("invalid_params", "view must be base or evaluated", {"view": view})
     scene = resources._scene(scene)
+    from . import recovery
+
+    recovery.assert_resource_observable(ref, scene=scene)
     resolved = resources.resolve(ref, scene=scene, check_revision=True)
     kind = resolved.ref["kind"]
     if kind not in ("object", "mesh"):
