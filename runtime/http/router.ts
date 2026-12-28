@@ -11,7 +11,12 @@ import type { RequestContext } from './context.js'
 import type { RouteSpec } from './routes.generated.js'
 import type { RouteTableEntry } from './route-handlers.js'
 import type { HttpState } from './state.js'
-import type { DelegationChannel } from './delegation-channel.js'
+import { bindVerifiedModeling, type DelegationChannel } from './delegation-channel.js'
+import {
+  hasModelingField,
+  readModelingHolder,
+  stripModelingHolder,
+} from '../core/dispatcher/modeling.js'
 
 export interface RouteDef {
   method?: string | null
@@ -30,6 +35,8 @@ export interface RouterDeps {
   gate: (spec: RouteSpec, ctx: RequestContext) => Record<string, unknown> | null
 }
 
+type ProofCheck = { ok: true; payload: Record<string, unknown> } | { ok: false; error: string }
+
 function matches(spec: RouteSpec, req: IncomingMessage, path: string): boolean {
   if (spec.method && req.method !== spec.method) return false
   if (spec.paths) return spec.paths.includes(path)
@@ -39,6 +46,68 @@ function matches(spec: RouteSpec, req: IncomingMessage, path: string): boolean {
 function methodAllowed(spec: RouteSpec, path: string): boolean {
   if (spec.paths) return spec.paths.includes(path)
   return path === spec.exact || Boolean(spec.prefix && path.startsWith(spec.prefix))
+}
+
+function isModelingRequest(path: string, payload: Record<string, unknown>): boolean {
+  return (path === '/plan' || path === '/act') && hasModelingField(payload)
+}
+
+function unverified(res: ServerResponse, error: string): void {
+  json(res, 409, legacyEnvelope({ ok: false, code: 'scope_forbidden', error, stage: 'session' }))
+}
+
+async function readBodyOrReply(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<{ ok: true; body: string } | { ok: false }> {
+  if (req.method === 'GET' || req.method === 'HEAD') return { ok: true, body: '' }
+  try {
+    return { ok: true, body: await readRequestBody(req) }
+  } catch (e) {
+    if (e instanceof BodyTooLarge) {
+      json(res, 413, legacyEnvelope({ ok: false, error: 'payload too large' }))
+    } else {
+      json(res, 400, legacyEnvelope({ ok: false, error: errorDetail(e) }))
+    }
+    return { ok: false }
+  }
+}
+
+async function checkModelingProof(
+  deps: RouterDeps,
+  req: IncomingMessage,
+  caller: RequestContext['caller'],
+  body: string,
+  payload: Record<string, unknown>,
+): Promise<ProofCheck> {
+  const key = req.headers['x-dsh-delegation']
+  const verified =
+    caller && typeof key === 'string' && key
+      ? await deps.delegation?.verifyModeling(caller, key, req.method || '', req.url || '/', body)
+      : null
+  if (!caller || !verified) return { ok: false, error: 'unverified supervised modeling call' }
+  const holder = readModelingHolder(payload)
+  if (!holder.ok || holder.holder === undefined) {
+    bindVerifiedModeling(caller, verified)
+    return { ok: true, payload }
+  }
+  bindVerifiedModeling(caller, { ...verified, holder: holder.holder })
+  return { ok: true, payload: stripModelingHolder(payload) }
+}
+
+async function checkLegacyProof(
+  deps: RouterDeps,
+  req: IncomingMessage,
+  caller: RequestContext['caller'],
+  body: string,
+): Promise<boolean> {
+  const key = req.headers['x-dsh-delegation']
+  if (key === undefined) return true
+  return (
+    !!caller &&
+    typeof key === 'string' &&
+    !!(await deps.delegation?.verify(caller, key, req.method || '', req.url || '/', body))
+  )
 }
 
 export function createRouter(deps: RouterDeps) {
@@ -53,38 +122,22 @@ export function createRouter(deps: RouterDeps) {
       if (!methodAllowed(spec, path)) continue
       pathMatched = true
       if (!matches(spec, req, path)) continue
-      let body = ''
-      try {
-        if (req.method !== 'GET' && req.method !== 'HEAD') body = await readRequestBody(req)
-      } catch (e) {
-        if (e instanceof BodyTooLarge) {
-          json(res, 413, legacyEnvelope({ ok: false, error: 'payload too large' }))
+      const read = await readBodyOrReply(req, res)
+      if (!read.ok) return
+      const body = read.body
+      const caller = callerFromRequest(req)
+      let payload = payloadOf(body)
+      if (isModelingRequest(path, payload)) {
+        const checked = await checkModelingProof(deps, req, caller, body, payload)
+        if (!checked.ok) {
+          unverified(res, checked.error)
           return
         }
-        json(res, 400, legacyEnvelope({ ok: false, error: errorDetail(e) }))
+        payload = checked.payload
+      } else if (!(await checkLegacyProof(deps, req, caller, body))) {
+        unverified(res, 'unverified native delegation')
         return
       }
-      const caller = callerFromRequest(req)
-      const key = req.headers['x-dsh-delegation']
-      if (
-        key !== undefined &&
-        (!caller ||
-          typeof key !== 'string' ||
-          !(await deps.delegation?.verify(caller, key, req.method || '', req.url || '/', body)))
-      ) {
-        json(
-          res,
-          409,
-          legacyEnvelope({
-            ok: false,
-            code: 'scope_forbidden',
-            error: 'unverified native delegation',
-            stage: 'session',
-          }),
-        )
-        return
-      }
-      const payload = payloadOf(body)
       seq += 1
       const ctx = createContext(req, res, {
         id: seq,
