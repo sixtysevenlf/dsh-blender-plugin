@@ -132,6 +132,7 @@ function createGatewayEngine(
   jobStart: (opts?: object) => { id: string },
   queueRef: JobQueueRef,
   tripo: TripoRuntime,
+  events?: EventLogger,
 ): EngineSurface {
   return createEngine(
     { addonClient, runtime },
@@ -142,6 +143,7 @@ function createGatewayEngine(
       jobStart,
       jobQueue: { snapshot: () => queueRef.current?.list() ?? [] },
       tripo,
+      ...(events ? { events } : {}),
     },
   )
 }
@@ -181,6 +183,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
   const addonGateway = new AddonGateway({
     ...opts,
     runtime,
+    ...(events ? { events } : {}),
     onEvent: addonEventSink(opts, registryRef),
   })
   const addonClient = new GatewayAddonClient(addonGateway)
@@ -207,6 +210,7 @@ export function buildGatewayApp(opts: BuildGatewayOptions): App {
     jobStart,
     queueRef,
     tripo,
+    events,
   )
   const sessions = createGatewaySessions(runtime, addonClient, supervisor)
   registryRef.current = sessions

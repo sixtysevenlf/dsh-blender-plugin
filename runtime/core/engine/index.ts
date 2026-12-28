@@ -4,6 +4,7 @@
 import type { AddonClient as AddonClientType } from '../../transport/probes.js'
 import type { createWorkersApi } from '../../execution/workers/index.js'
 import type { RuntimeEnv } from '../../app-context.js'
+import type { EventLogger } from '#shared/observability/types.js'
 import type { JobHandle, JobRecord } from '../../services/jobs/model.js'
 import type { TripoRuntime } from '../../tripo/wire.js'
 
@@ -26,6 +27,10 @@ export interface EngineMetrics {
   workerExecs: number
   lastErrorAt: number | null
   aiPausedAt: number | null
+  lastOutcome?: string | null
+  lastRequestId?: string | null
+  lastAddonRequestId?: string | null
+  lastInstanceId?: string | null
 }
 
 export type WorkerApi = ReturnType<typeof createWorkersApi>
@@ -50,6 +55,11 @@ export interface EngineOptions {
   addonClient?: AddonClientType
   /** Composition-root values; defaults to createRuntimeEnv() in the engine assembler. */
   runtime?: RuntimeEnv
+  /** Structured event logger injected by the composition root. */
+  events?: EventLogger
+  logger?: EventLogger
+  /** Injectable clock for deterministic tests. */
+  clock?: () => number
 }
 
 /** 引擎公开面：http 层与脚本按能力名取用；多余字段经 index signature 保留 */
