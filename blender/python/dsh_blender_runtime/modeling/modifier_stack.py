@@ -927,3 +927,8 @@ def dispatch(op, args, context=None, *, scene=None):
     if handler is None:
         return _failure("unsupported", detail="unknown modeling action")
     return handler(args, context, scene=scene)
+
+
+from . import effects as _effects  # noqa: E402
+
+dispatch_effect = _effects.dispatch
