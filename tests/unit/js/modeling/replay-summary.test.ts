@@ -369,25 +369,27 @@ function expectReject(parts: any, code: string) {
 }
 
 describe('pending real replay fixtures', () => {
-  it('keeps real samples empty and privacy authorization, freezing and approval pending', () => {
+  it('keeps real samples empty under an approved, frozen and hash-bound gate', () => {
     expect(REAL_TASKS.status).toBe('pending_privacy_authorization')
     expect(REAL_TASKS.frozen).toBe(false)
     expect(REAL_TASKS.tasks).toEqual([])
     expect(REAL_TASKS.authorization.status).toBe('pending_privacy_authorization')
-    expect(REAL_GATE.status).toBe('proposed_unapproved')
-    expect(REAL_GATE.frozen).toBe(false)
-    expect(REAL_GATE.approval.status).toBe('pending_user_approval')
-    expect(REAL_GATE.approval.gate_content_sha256).toBeNull()
+    expect(REAL_GATE.status).toBe('approved')
+    expect(REAL_GATE.frozen).toBe(true)
+    expect(REAL_GATE.approval.status).toBe('approved')
+    expect(REAL_GATE.approval.approver.role).toBe('user')
+    expect(REAL_GATE.approval.approval_ref).toBe('ask_9d5e2e67381583f2ca762dff')
+    expect(REAL_GATE.approval.gate_content_sha256).toBe(REAL_GATE.integrity.content_sha256)
     expect(REAL_GATE.integrity.content_sha256).toBe(gateContentHash(REAL_GATE))
     expect(REAL_GATE.policy.goals.map((goal: any) => goal.id)).toEqual([
       'objective_delivery',
       'blinded_visual_quality',
       'efficiency',
     ])
-    expect(rejectionCode(() => validateDecisionGate(REAL_GATE))).toBe('GATE_NOT_APPROVED')
+    expect(validateDecisionGate(REAL_GATE).contentHash).toBe(REAL_GATE.integrity.content_sha256)
   })
 
-  it('rejects the real unapproved bundle and pending or empty task sets', () => {
+  it('rejects the real bundle while its task set stays pending, and empty task sets', () => {
     const bundle = writeBundle({ gate: REAL_GATE, taskSet: REAL_TASKS, runs: [], reviews: [] })
     expect(
       rejectionCode(() =>
@@ -397,7 +399,7 @@ describe('pending real replay fixtures', () => {
           manifestPath: bundle.manifestPath,
         }),
       ),
-    ).toBe('GATE_NOT_APPROVED')
+    ).toBe('TASK_SET_PENDING_PRIVACY_AUTHORIZATION')
     const pending = { ...clone(REAL_TASKS), synthetic: true }
     expect(rejectionCode(() => validateTaskSet(pending, approvedGate()))).toBe(
       'TASK_SET_PENDING_PRIVACY_AUTHORIZATION',
@@ -1047,7 +1049,7 @@ describe('sampling, missing handling and category sufficiency', () => {
 describe('pending local candidate intake', () => {
   const expectedCategories = ['hard_surface', 'soft_or_mixed', 'procedural']
 
-  it('keeps candidate intake pending, unfrozen, non-runnable and gate unapproved', () => {
+  it('keeps candidate intake pending, unfrozen and non-runnable under the approved gate', () => {
     expect(REAL_TASKS.status).toBe('pending_privacy_authorization')
     expect(REAL_TASKS.frozen).toBe(false)
     expect(REAL_TASKS.tasks).toEqual([])
@@ -1059,9 +1061,9 @@ describe('pending local candidate intake', () => {
       authorized_scope: 'local_candidate_organization_only',
     })
     expect(REAL_TASKS.candidate_intake.authorization_ref).toBe('ask_91a659912f7cbe496e80adef')
-    expect(REAL_GATE.status).toBe('proposed_unapproved')
-    expect(REAL_GATE.frozen).toBe(false)
-    expect(REAL_GATE.approval.status).toBe('pending_user_approval')
+    expect(REAL_GATE.status).toBe('approved')
+    expect(REAL_GATE.frozen).toBe(true)
+    expect(REAL_GATE.approval.status).toBe('approved')
     const summary = validateCandidateIntake(REAL_TASKS)
     expect(summary).toMatchObject({
       status: 'pending_candidate_review',
