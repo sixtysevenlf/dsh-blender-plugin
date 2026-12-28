@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -124,7 +125,7 @@ def _isolated_python(package_dir, code, *, cwd):
         "TMP": str(cwd),
     }
     return subprocess.run(
-        [sys.executable, "-I", "-c", code, str(package_dir)],
+        [sys.executable, "-I", "-B", "-c", code, str(package_dir)],
         cwd=str(cwd),
         env=environment,
         capture_output=True,
@@ -371,11 +372,12 @@ def test_npm_pack_isolated_python_and_blender_load_from_package(installed_packag
     assert "PACKAGED_BLENDER_OK" in blender_result.stdout
 
 
-def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(tmp_path, installed_package):
+def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(installed_package):
     source_package = installed_package["package"]
+    short_root = Path(tempfile.mkdtemp(prefix="dsh-policy-"))
 
     def clone(name):
-        project = tmp_path / name
+        project = short_root / name
         project.mkdir()
         package = project / "node_modules" / "dsh-blender-plugin"
         shutil.copytree(source_package, package)
@@ -456,6 +458,7 @@ def test_runtime_tamper_delete_and_no_source_fallback_fail_closed(tmp_path, inst
     result = _isolated_python(package, wrong_path_script, cwd=project)
     assert result.returncode != 0
     assert "TypeError" in (result.stdout + result.stderr)
+    shutil.rmtree(short_root, ignore_errors=True)
 
 
 def test_build_policy_fails_closed_on_missing_or_tampered_sources(tmp_path):
