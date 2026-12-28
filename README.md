@@ -20,6 +20,7 @@ plugin 3.1.0-alpha.2 · addon 2.2.0
 - [Quick start](#quick-start)
 - [Tools](#tools)
 - [Agent preset (`blender-all`)](#agent-preset-blender-all)
+- [Modeling workflow (experimental, opt-in)](#modeling-workflow-experimental-opt-in)
 - [Documentation](#documentation)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -203,10 +204,22 @@ The DSH Web client provides a Blender Presence tab in the right sidebar (also re
 
 On Windows and Linux the Gateway can launch an isolated Blender GUI for the agent. It defaults to `auto` on Windows after the V0 acceptance and is opt-in preview on Linux. Agent starts are still denied by default: the plugin config `allowVirtualGui` defaults to `false`, and a human must enable the switch in the DSH Blender Presence tab (the switch is runtime-only and resets on reload). The tab also shows how many user-started Blender windows are connected. Missing prerequisites never start silently: `blender_session start kind=virtual-gui` returns `stage=config` with the exact command, and `/blender doctor --fix` (or the add-on preferences button) installs only the same plan. One-click is limited to `xvfb` on Ubuntu 22.04/24.04 and Debian 12 through `pkexec`; VirtualGL must come from its official repository, GPU drivers are detected but never installed, and unsupported platforms get the manual command. See [configuration §5.7](docs/配置参考.md).
 
+## Modeling workflow (experimental, opt-in)
+
+The new modeling workflow (`blender-modeling` preset with the native knowledge catalog, task ledger and read-only progress view, minimal kernel and Geometry Nodes actions, and evaluation evidence) is **off by default** and **not yet the recommended entry** (the 9.11 switch has not run). An operator enables it per target with the process environment variable `DSH_BLENDER_MODELING_ROLLOUT`; DSH Web and DSH Desktop decide independently per profile, and `version` must be exactly `0.4.0-alpha.2` — `0.4.0-alpha.1`, invalid JSON, unknown slices or a plan written for the other target fail closed to the legacy path. There is no UI or model switch.
+
+- **Install and start:** install as above (DSH Web: `dsh plugin --profile <profile> add dsh-blender-plugin@3.1.0-alpha.2` then restart; DSH Desktop: install the bundle from the Plugins page, no restart), reload the plugin, then create a **new** session and choose the `blender-modeling` preset (requires slice `2.1`; the knowledge catalog and short router use `2.2`/`2.3`, optional preload `2.8` may be unavailable and active reading still works, soft guidance `2.9`). Ledger actions and the read-only view are Host-local and need no Blender connection; kernel and Geometry Nodes actions need a ready GUI session with `doctor` kind `ok`.
+- **Parameter shapes and recovery:** every modeling action is a `blender_op` op with a closed top-level `modeling` object: task tree `modeling_task_*` (`modeling_task_create` takes `requirements {goal, constraints, delivery, acceptance, parameters, budgets}`), kernel `modeling_observe` / `modeling_bevel_*` / `modeling_boolean_add`, Geometry Nodes `modeling_gn_*` (shared-tree writes need explicit `shared: true`), and read-only evaluation `modeling_evaluate` whose evidence is recorded with `modeling_task_evidence` before `modeling_task_complete`. Failures return `failure {code, scene_changed, recovery}` without half-writes; stale evidence is rejected until you reopen (`modeling_task_reopen`), re-evaluate and complete with the current `acceptance_version`. Numeric budgets are overridable `planned` values unless marked `hard`; screenshots are soft norms that neither block nor create a pass.
+- **Current evidence and limits:** controlled dual-end runs (no model inference) completed 45 Geometry Nodes ops plus 1 setup `blender_py` per target and 19 ledger events each; the evaluation verdict is `degraded` and the delivery gate `blocked`, which is not a pass or a finished deliverable. Formal dual-end visible UI acceptance (including the read-only view) is still pending — the visible Desktop clean profile stops at the welcome/sign-in page. The 8.3 base primitives (such as `modeling_box_create`) are declaration-only and must not be described as available or recommended; DNN remains in its own change.
+
+See [docs/modeling/user-guide.md](docs/modeling/user-guide.md) for the full guide, [docs/modeling/tasks-guide.md](docs/modeling/tasks-guide.md) for the read-only view on both hosts, [docs/modeling/rollout-and-rollback.md](docs/modeling/rollout-and-rollback.md) for enabling and rollback, and [docs/操作教程.md](docs/操作教程.md) §1.11.
+
 ## Documentation
 
 - Surface algorithm: [skills/blender-modeling/references/曲面算法.md](skills/blender-modeling/references/曲面算法.md)
 - Step-by-step guide: [docs/操作教程.md](docs/操作教程.md)
+- Modeling workflow (experimental, opt-in): [docs/modeling/user-guide.md](docs/modeling/user-guide.md)
+- Read-only modeling task view (DSH Web / DSH Desktop): [docs/modeling/tasks-guide.md](docs/modeling/tasks-guide.md)
 - Configuration: [docs/配置参考.md](docs/配置参考.md)
 - AI install prompt: [docs/AI-安装提示词.md](docs/AI-安装提示词.md)
 - Deployment SOP: [docs/部署SOP.md](docs/部署SOP.md)
