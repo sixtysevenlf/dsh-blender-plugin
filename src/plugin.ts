@@ -68,6 +68,8 @@ import {
 } from './host/plugin-settings.js'
 import type { HostContext } from './host/context.js'
 import type { ModelingOpBinding } from './tools/op/index.js'
+import type { ToolSurfaceSelectors } from './tools/index.js'
+import type { GatewayBinding } from './host/gateway-binding.js'
 
 export const name = 'dsh-blender-plugin'
 export const inject = ['tools']
@@ -250,6 +252,44 @@ function resolveModelingOp(
   return createTaskInvokerBridge(ctx, hostProfile.home, operatorSelectors(profileName))
 }
 
+/**
+ * 1.11：仅在有效 profileMode、profile 一致且 home 可用时把脚本栅栏与视图证据选择器
+ * 注入六工具注册链；工具层只接收中性惰性回调，不解析开关。
+ */
+function resolveToolSelectors(
+  ctx: HostContext,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): ToolSurfaceSelectors | undefined {
+  const profileName = ctx.profileContext?.name
+  if (
+    !hostProfile.profileMode ||
+    !homeLayout.ok ||
+    (profileName !== 'web' && profileName !== 'desktop') ||
+    hostProfile.profile !== profileName
+  ) {
+    return undefined
+  }
+  const workflow = workflowSelectors(profileName)
+  return { externalFence: workflow.externalFence, viewEvidence: workflow.viewEvidence }
+}
+
+function registerModelingToolSurface(
+  ctx: HostContext,
+  binding: GatewayBinding,
+  hostProfile: HostProfileResolution,
+  homeLayout: HostHomeLayoutResult,
+): void {
+  // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
+  // 1.11：同一有效条件才向工具链注入脚本栅栏与视图证据惰性选择器。
+  registerToolSurface(
+    ctx,
+    binding,
+    resolveModelingOp(ctx, hostProfile, homeLayout),
+    resolveToolSelectors(ctx, hostProfile, homeLayout),
+  )
+}
+
 export function apply(ctx: HostContext, config: Config): void {
   // 3.2：先从宿主 profile 上下文解析私有 home / 共享 root，并注入子进程环境。
   const hostProfile = resolveHostProfile({
@@ -366,8 +406,8 @@ export function apply(ctx: HostContext, config: Config): void {
     /* discovery registry requires process identity; never block activation on it */
   }
   registerLifecycle(ctx, binding, autoStart, endpointRegistration, disposeRuntimeRpc)
-  // 1.4：仅有效 profileMode、profile 一致且 home 可用时才建立受控建模接入点。
-  registerToolSurface(ctx, binding, resolveModelingOp(ctx, hostProfile, homeLayout))
+  // 1.4／1.11：有效 profile 与可用 home 上建立受控建模接入点并注入工具选择器。
+  registerModelingToolSurface(ctx, binding, hostProfile, homeLayout)
   registerModelingReadSurface(ctx, hostProfile, homeLayout)
 }
 
