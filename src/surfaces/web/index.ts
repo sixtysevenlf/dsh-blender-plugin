@@ -21,6 +21,11 @@ import {
 import { stripTrailingSlashes } from './data/transport.js'
 import { createSelectionBridge } from './presence-bridge.js'
 import {
+  attachModelingTasksView,
+  profileKeyOf,
+  type ModelingTasksOptions,
+} from './modeling-tasks.js'
+import {
   createPresence,
   formatPresenceTime,
   missingVirtualGuiPlans,
@@ -47,10 +52,12 @@ interface ApplyCtx extends WebCtx {
 
 interface Wiring {
   ctx: ApplyCtx
+  React: ReactLike
   data: DataApi
   presence: Presence
   settings: Settings
   bridge: Bridge
+  modelingTasks: ModelingTasksOptions
   reset: () => void
 }
 
@@ -92,7 +99,7 @@ function scopedEffect(ctx: ApplyCtx, scope: WebCtx, fn: () => unknown, label: st
   else ctx.effect?.(fn, label)
 }
 
-/** Auth RPC for the virtual-gui permission switch (human browser only). */
+/** Auth RPC for the virtual-gui permission switch and the read-only modeling task view. */
 function wireConnection(w: Wiring): void {
   w.ctx.inject?.(['connection'], (scope) => {
     const rpc = asRecord(asRecord(w.data.serviceOf(scope, 'connection')).rpc)
@@ -103,12 +110,55 @@ function wireConnection(w: Wiring): void {
     scopedEffect(
       w.ctx,
       scope,
-      () => () => {
-        if (w.data.getPresenceRpc() === bound) w.data.setPresenceRpc(null)
+      () => {
+        const connection = {
+          rpc: {
+            call: (channel: string, endpoint: string, payload: unknown, signal?: AbortSignal) =>
+              (call as (this: unknown, ...args: unknown[]) => Promise<unknown>).call(
+                rpc,
+                channel,
+                endpoint,
+                payload,
+                signal,
+              ),
+          },
+        }
+        const detachModeling = attachModelingTasks(w, scope, connection)
+        return () => {
+          detachModeling()
+          if (w.data.getPresenceRpc() === bound) w.data.setPresenceRpc(null)
+        }
       },
       'dsh-blender-plugin: virtual-gui permission RPC',
     )
   })
+}
+
+function attachModelingTasks(
+  w: Wiring,
+  scope: WebCtx,
+  connection: {
+    rpc: {
+      call: (
+        channel: string,
+        endpoint: string,
+        payload: unknown,
+        signal?: AbortSignal,
+      ) => Promise<unknown>
+    }
+  },
+): () => void {
+  try {
+    return attachModelingTasksView(
+      w.ctx,
+      w.React,
+      connection,
+      () => profileKeyOf(w.ctx, scope),
+      w.modelingTasks,
+    )
+  } catch {
+    return () => {}
+  }
 }
 
 /** @-mention source over GET /host/scene-items. */
@@ -254,7 +304,14 @@ function buildSelftest(data: DataApi, bridge: Bridge): Selftest {
   }
 }
 
-export function createWebPlugin(React: ReactLike): {
+export interface WebPluginOptions {
+  modelingTasks?: ModelingTasksOptions
+}
+
+export function createWebPlugin(
+  React: ReactLike,
+  options: WebPluginOptions = {},
+): {
   apply: (ctx: ApplyCtx | object) => void
   inject: string[]
   __selftest: Selftest
@@ -271,7 +328,16 @@ export function createWebPlugin(React: ReactLike): {
   function apply(ctx: ApplyCtx | object): void {
     if (started) return
     started = true
-    attach({ ctx: ctx as ApplyCtx, data, presence, settings, bridge, reset })
+    attach({
+      ctx: ctx as ApplyCtx,
+      React,
+      data,
+      presence,
+      settings,
+      bridge,
+      modelingTasks: options.modelingTasks ?? {},
+      reset,
+    })
   }
 
   return {
