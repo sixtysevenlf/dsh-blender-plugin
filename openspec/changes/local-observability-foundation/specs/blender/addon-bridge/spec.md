@@ -40,12 +40,12 @@ SessionDispatcher 的主线程 tick、pause/presence/human_edit 状态同步、�
 
 ### Requirement: Addon 日志降级状态回报 Gateway
 
-Addon MUST 在连接建立/重连、日志状态变化与降级时，通过既有 event 帧向 Gateway 报告日志状态：至少含 logPath、pid、level、degraded、lastError（可用时）、轮转配置。该回报 MUST NOT 增加命令数量或改变 wire 协议版本；Gateway MUST 记录并按实例暴露该状态。
+Addon MUST 在连接建立/重连、日志状态变化与降级时，通过既有 event 帧的 canonical 事件名 `log_state` 向 Gateway 报告日志状态，负载固定含 `logPath`、`pid`、`level`、`maxBytes`、`keep`、`degraded`（布尔）、`lastError`（可用时）与 `instanceId`；不再另发名为 `log_degraded` 的事件。该回报 MUST NOT 增加命令数量或改变 wire 协议版本；Gateway MUST 只识别 `log_state`、记录并按实例暴露该状态，`degraded=true` 时产生 `addon_log_degraded`。
 
 #### Scenario: 正常启动上报日志位置
 - **WHEN** addon 完成握手并建立连接
-- **THEN** Gateway 收到日志状态事件并可在诊断状态中列出该实例的日志路径、级别与 degraded=false
+- **THEN** Gateway 收到 `log_state` 事件并可在诊断状态中列出该实例的日志路径、级别与 degraded=false
 
 #### Scenario: 降级被 Gateway 看见
 - **WHEN** addon 日志写入失败并进入 degraded
-- **THEN** addon 在连接可用时发送 log_degraded/更新后的状态事件，Gateway 诊断/健康显示 addon 日志不可用及最近错误
+- **THEN** addon 在连接可用时发送 `log_state`（degraded=true、lastError 含原因）；Gateway 诊断/健康显示 addon 日志不可用及最近错误并产生 `addon_log_degraded`
