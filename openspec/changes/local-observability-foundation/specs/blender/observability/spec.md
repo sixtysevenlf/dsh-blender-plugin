@@ -216,7 +216,7 @@ Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 
 
 #### Scenario: 浏览器 UI 脱敏上报并可见
 - **WHEN** 侧边栏 Blender Presets 或设置页面（Virtual GUI/DNN）的事件、RPC 或全局异常被捕获
-- **THEN** 本地异常生成 `clientRequestId` 并先展示错误与 requestId，RPC 失败复用 `error.details.requestId` 作为展示 ID 与 `clientRequestId`；Host 采纳合法 clientRequestId 为 `host_ui_error.requestId` 并写入 host_ui_error（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId）；由 RPC 失败信封触发的 UI 错误，其原失败 RPC 的 `host_rpc_completed.requestId`、响应 `error.details.requestId`、`host_ui_error.requestId` 与 UI 展示 ID 一致；`ui-event` 自身 `host_rpc_completed` 访问事件使用独立访问 requestId，不要求相等；`diagnostics trace <requestId>` 可查到原 RPC 与 host_ui_error；原始秘密/DOM/输入值不出现，关闭开发者工具仍落盘
+- **THEN** 本地异常生成 `clientRequestId` 并先展示错误与 requestId，RPC 失败复用 `error.details.requestId` 作为展示 ID 与 `clientRequestId`；Host 采纳合法 clientRequestId 为 `host_ui_error.requestId` 并写入 host_ui_error（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId）；由 RPC 失败信封触发的 UI 错误，其原失败 RPC 的 `host_rpc_completed.requestId`、响应 `error.details.requestId`、`host_ui_error.requestId` 与 UI 展示 ID 一致，且 `diagnostics trace <requestId>` 可查到原失败 RPC 的 `host_rpc_completed` 与 `host_ui_error`；本地/全局异常只要求 trace 查到 `host_ui_error`，不伪造原 RPC 的 `host_rpc_completed`；`ui-event` 自身 `host_rpc_completed` 访问事件使用独立访问 requestId，不要求相等；原始秘密/DOM/输入值不出现，关闭开发者工具仍落盘
 
 #### Scenario: 缺失与非法 clientRequestId
 - **WHEN** `ui-event` 缺少 `clientRequestId`，或携带格式/长度非法的 `clientRequestId`
