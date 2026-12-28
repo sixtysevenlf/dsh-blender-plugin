@@ -17,6 +17,10 @@
 
 在 `53bff48` 基础上再次独立复审，删除 `budgets` 定义、知识归属、资源或未被动作引用的领域错误码仍可漏检，修改文档归属也可漏检。追加的十个负例在原校验器下均失败。现单独核对 16 个资源、3 种类别、入口、数组定义、7 个共享错误、11 个领域错误的归属和重试规则，逐动作比对适用错误集合，并对照文档中的错误表。仍使用上表原始声明与样例。
 
+## 2026-12-28 · 增量图动作并集
+
+当前 `contracts/source/modeling.json` 的 SHA-256 为 `6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b`。上表初始 17 项声明、`0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe` 摘要与 2026-12-26 历史复核文字保留原样；本节记录在其后纯增量加入的 11 个 `modeling_gn_*` 动作与 2 个非前缀领域错误，并集共 28 个动作（Host 8、Blender 会话 20），原有 54 个参数之外新增 38 个参数。全部新增动作归属 P、层级 `blender-session`、角色 `[main, sub]`，按声明顺序前三个 `modeling_gn_catalog`、`modeling_gn_inspect`、`modeling_gn_sample` 为只读，其余为写。`gn_number` 为 `finite number`，`gn_socket` 为 `NodeSocketInt`、`NodeSocketFloat`、`NodeSocketGeometry`，`gn_direction` 为 `INPUT`、`OUTPUT`。只读动作沿用旧 `modeling_modifier_list` 错误集合，`modeling_gn_sample` 另含 `modeling_coverage_incomplete`；写动作沿用旧 `modeling_bevel_add` 错误集合，`modeling_gn_default` 另含 `input_is_linked` 与 `out_of_range`，`modeling_gn_expose` 与 `modeling_gn_value` 另含 `out_of_range`。`input_is_linked` 与 `out_of_range` 是仅有的两个非 `modeling_` 前缀领域码，均归 P 且 `retryable` 为 false。声明仍为 `declaration-only`，不表示新增动作已启用或 Python 处理器已实现。
+
 ## 入口与知识
 
 H 负责 `blender-modeling` 预设和同名原生 Skill，保留现有 `blender-all`。入口为 [SKILL.md](../../skills/blender-modeling/SKILL.md)，目录按 `foundation`、`method`、`recipe` 解析。下面只登记本次冻结的资源 id，正文和标签仍归各文件所有，不预先认定内容验收。
@@ -46,6 +50,17 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 | `modeling_modifier_remove` | P | write | `target:resource, modifier:resource` | 显式移除单条效果，不消费引用数据 |
 | `modeling_modifier_bake` | P | write | `target:resource, modifier:resource, persistence:persistence` | 仅固化指定效果，保留无关栈项 |
 | `modeling_boolean_add` | P | write | `target:resource, cutter:resource, operation:boolean_operation, persistence:persistence, consume_cutter?:bool` | 声明引用切割体的布尔效果，默认保留输入 |
+| `modeling_gn_catalog` | P | read | `query?:text` | 按关键词查当前 Blender 可用节点类型 |
+| `modeling_gn_inspect` | P | read | `target:resource, node?:text` | 查询节点树或指定节点的端口句柄 |
+| `modeling_gn_sample` | P | read | `target:resource, tree:resource` | 读取对象在指定节点树下的求值结果 |
+| `modeling_gn_create` | P | write | `target:resource, name?:text` | 为已登记对象创建私有几何节点树 |
+| `modeling_gn_add` | P | write | `target:resource, node_type:text, shared?:bool` | 按目录类型向节点树添加一个节点 |
+| `modeling_gn_property` | P | write | `target:resource, node:text, property:text, choice:text, shared?:bool` | 选择节点已支持的枚举属性值 |
+| `modeling_gn_default` | P | write | `target:resource, node:text, socket:text, value:gn_number, shared?:bool` | 设置未连线输入端口的数值 |
+| `modeling_gn_connect` | P | write | `target:resource, source:text, destination:text, shared?:bool` | 用输出与输入端口的句柄建立连接 |
+| `modeling_gn_expose` | P | write | `target:resource, name:text, socket_type:gn_socket, direction:gn_direction, default_value?:gn_number, minimum?:gn_number, maximum?:gn_number, shared?:bool` | 创建几何接口或带范围的数值控制 |
+| `modeling_gn_attach` | P | write | `target:resource, tree:resource` | 将已有节点树挂接到另一对象 |
+| `modeling_gn_value` | P | write | `target:resource, tree:resource, identifier:text, value:gn_number` | 为指定对象单独设置节点组实例控制值 |
 
 主 Agent 控制建卡、分配、改验收、重开和完成。子 Agent 只在其分配范围读取、汇报进度和提交证据。`assignee` 只描述分配目标。父项完成要求版本、依赖和所有必需子项有效。进度中的阻塞和待恢复都不能当作完成。
 
@@ -74,6 +89,8 @@ I 维护权威声明和版本。新名以 `modeling_` 开头，统一由 `blende
 | `modeling_recovery_required` | P | 实际写入状态不明或未成功恢复 | 不可自动重试 |
 | `modeling_decision_unavailable` | H | 无有效的受信决定，维持风险阻断 | 不可自动重试 |
 | `modeling_decision_invalid` | P | 接收的决定或上下文不匹配，维持风险阻断 | 不可自动重试 |
+| `input_is_linked` | P | 输入端口已有连线，须先断开连线或调整上游节点 | 不可自动重试 |
+| `out_of_range` | P | 数值超出端口或接口声明的有效范围 | 不可自动重试 |
 
 ## 高风险决定的唯一传递方式
 
