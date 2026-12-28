@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import type { HostContext } from '../../host/context.js'
 import type { WorkflowSelectors } from '../rollout.js'
+import type { EvaluationProviderResolver } from '../tasks/evaluation-provider-resolver.js'
 import type { RevisionProvider } from '../tasks/freshness.js'
 import { isValidLedgerHome } from '../tasks/ledger-path.js'
 import {
@@ -46,6 +47,7 @@ export interface ModelingReadTransportOptions {
   home: string
   selectors: Pick<WorkflowSelectors, 'taskProjection' | 'taskTransport' | 'taskPanel'>
   provider?: RevisionProvider
+  evidenceResolver?: EvaluationProviderResolver
   now?: () => number
   capabilityTtlMs?: number
   maxWaitMs?: number
@@ -137,6 +139,11 @@ export function isValidTransportOptions(options: unknown): options is ModelingRe
   if (!isValidLedgerHome(options.home)) return false
   const selectors = options.selectors
   if (!isRecord(selectors)) return false
+  if (options.provider !== undefined && options.evidenceResolver !== undefined) return false
+  if (options.evidenceResolver !== undefined) {
+    const resolver: unknown = options.evidenceResolver
+    if (!isRecord(resolver) || typeof resolver.providerFor !== 'function') return false
+  }
   return ['taskProjection', 'taskTransport', 'taskPanel'].every(
     (key) => typeof selectors[key] === 'function',
   )
