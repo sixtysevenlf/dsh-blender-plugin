@@ -316,7 +316,7 @@ export function actSkipsPyLock(waitMs: number): boolean {
 }
 
 // Modeling-Source: contracts/source/modeling.json
-// modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+// modeling-source-sha256: 6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b
 
 export const MODELING_OP_POLICY = {
   modeling_task_read: {
@@ -443,5 +443,82 @@ export const MODELING_OP_POLICY = {
       requiresScope: true,
       requiresCheckpoint: true,
     },
+  },
+  modeling_gn_catalog: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_inspect: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_sample: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'read',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_create: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_add: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_property: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_default: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_connect: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_expose: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_attach: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
+  },
+  modeling_gn_value: {
+    owner: 'P',
+    tier: 'blender-session',
+    effect: 'write',
+    roles: ['main', 'sub'],
+    status: 'declaration-only',
   },
 } as const
