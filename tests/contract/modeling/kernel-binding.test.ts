@@ -74,7 +74,9 @@ const GRAPH_P_OPS = [
 ] as const
 const ALL_P_OPS = [...P_OPS, ...GRAPH_P_OPS] as const
 const EVALUATE_OP = 'modeling_evaluate' as const
+const BOX_CREATE_OP = 'modeling_box_create' as const
 const FULL_P_OPS = [...ALL_P_OPS, EVALUATE_OP] as const
+const FINAL_P_OPS = [...FULL_P_OPS, BOX_CREATE_OP] as const
 const GRAPH_SAMPLES: Record<string, JsonRecord> = {
   modeling_gn_catalog: { query: 'Grid' },
   modeling_gn_inspect: { target: TREE, node: 'n1' },
@@ -196,6 +198,17 @@ function registerEach(
 function sampleFor(op: string): JsonRecord {
   if (Object.hasOwn(GRAPH_SAMPLES, op)) return { ...GRAPH_SAMPLES[op] }
   if (op === EVALUATE_OP) return { target: RES, task_id: 'task-1', acceptance_version: 1 }
+  if (op === BOX_CREATE_OP)
+    return {
+      length_mm: 2300,
+      width_mm: 1050,
+      height_mm: 360,
+      x_mm: 0,
+      y_mm: 0,
+      z_mm: 0,
+      name: 'Body',
+      persistence: 'bake',
+    }
   switch (op) {
     case 'modeling_observe':
       return { targets: [RES], view: 'base' }
@@ -341,16 +354,25 @@ describe('kernel P action SDK binding contract', () => {
     expect(GRAPH_P_OPS).toHaveLength(11)
     expect(ALL_P_OPS).toHaveLength(20)
     expect(FULL_P_OPS).toHaveLength(21)
+    expect(FINAL_P_OPS).toHaveLength(22)
     const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
-    expect(generatedP).toEqual([...FULL_P_OPS])
+    expect(generatedP).toEqual([...FINAL_P_OPS])
     expect(generatedP.slice(0, 9)).toEqual([...P_OPS])
     expect(generatedP.slice(9, 20)).toEqual([...GRAPH_P_OPS])
-    expect(generatedP.slice(20)).toEqual([EVALUATE_OP])
+    expect(generatedP.slice(20, 21)).toEqual([EVALUATE_OP])
+    expect(generatedP.slice(21)).toEqual([BOX_CREATE_OP])
     expect(descriptors.get(EVALUATE_OP)).toMatchObject({
       op: EVALUATE_OP,
       owner: 'P',
       tier: 'blender-session',
       effect: 'read',
+      roles: ['main', 'sub'],
+    })
+    expect(descriptors.get(BOX_CREATE_OP)).toMatchObject({
+      op: BOX_CREATE_OP,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'write',
       roles: ['main', 'sub'],
     })
     for (const op of P_OPS) expect(descriptors.get(op)?.tier).toBe('blender-session')
@@ -484,7 +506,7 @@ describe('kernel P action SDK binding contract', () => {
     }
     expect(createKernelModelingSurface([evidence[0]], wrongVersionFacts).legalOps()).toEqual([])
     const allRegistry = createOperatorRegistry()
-    registerEach(allRegistry, FULL_P_OPS)
+    registerEach(allRegistry, FINAL_P_OPS)
     const allFacts = registryKernelFacts(allRegistry)
     const graphEvidence = GRAPH_P_OPS.map((op) => issueEvidence(op))
     const unionEvidence = [...evidence, ...graphEvidence]
@@ -500,6 +522,7 @@ describe('kernel P action SDK binding contract', () => {
     const unionSurface = createKernelModelingSurface([...unionEvidence].reverse(), allFacts)
     expect(unionSurface.legalOps()).toEqual([...ALL_P_OPS])
     expect(unionSurface.legalOps()).not.toContain(EVALUATE_OP)
+    expect(unionSurface.legalOps()).not.toContain(BOX_CREATE_OP)
     expect(createKernelModelingSurface(unionEvidence, badFacts).legalOps()).toEqual([])
     expect(createKernelModelingSurface(unionEvidence, wrongVersionFacts).legalOps()).toEqual([])
     const graphSubset = createOperatorRegistry()
@@ -716,19 +739,19 @@ describe('kernel P action SDK binding contract', () => {
     expect(recheckHandlers.modeling_modifier_remove).toHaveBeenCalledTimes(1)
   })
 
-  it('validates the full twenty-one-op controlled surface and rejects invalid graph payloads through Invoker', async () => {
+  it('validates the full twenty-two-op controlled surface and rejects invalid graph payloads through Invoker', async () => {
     const registry = createOperatorRegistry()
-    registerEach(registry, FULL_P_OPS)
-    const evidence = FULL_P_OPS.map((op) => issueEvidence(op))
+    registerEach(registry, FINAL_P_OPS)
+    const evidence = FINAL_P_OPS.map((op) => issueEvidence(op))
     const surface = createKernelModelingSurface(evidence, registryKernelFacts(registry))
-    expect(surface.legalOps()).toEqual([...FULL_P_OPS])
+    expect(surface.legalOps()).toEqual([...FINAL_P_OPS])
     const tool = defineTestTool(
       buildKernelModelingOpParameters([], surface),
       buildKernelModelingOpOutputSchema([], surface),
     )
     const props = asRecord(asRecord(tool.parameters).properties)
     const enumOps = asRecord(props.op).enum as string[]
-    expect(enumOps).toEqual([...BASE_ENUM, ...FULL_P_OPS])
+    expect(enumOps).toEqual([...BASE_ENUM, ...FINAL_P_OPS])
     expect(new Set(enumOps).size).toBe(enumOps.length)
     const branches = (asRecord(props.modeling).oneOf as unknown[]).map(asRecord)
     const described = new Set<string>()
@@ -739,12 +762,12 @@ describe('kernel P action SDK binding contract', () => {
       for (const match of String(branch.description).matchAll(/modeling_[a-z_]+/g))
         described.add(match[0])
     }
-    expect([...described].sort()).toEqual([...FULL_P_OPS].sort())
+    expect([...described].sort()).toEqual([...FINAL_P_OPS].sort())
     const schemas = MODELING_ACTION_SCHEMAS as unknown as Record<
       string,
       { properties: Record<string, unknown>; required: string[] }
     >
-    for (const op of FULL_P_OPS) {
+    for (const op of FINAL_P_OPS) {
       const sample = sampleFor(op)
       const schema = schemas[op] as unknown as JsonSchemaNode
       expect(violations(schema, sample), op + ' schema sample').toEqual([])
@@ -757,9 +780,9 @@ describe('kernel P action SDK binding contract', () => {
         expect(violations(schema, missing).length, op + ' missing ' + key).toBeGreaterThan(0)
       }
       expect(violations(schema, { ...sample, op }).length, op + ' duplicate op').toBeGreaterThan(0)
-      // Original nine remain covered on their exact original surface test; every graph
-      // sample must also pass the merged twenty-op tool schema.
-      if (op.startsWith('modeling_gn_') || op === EVALUATE_OP)
+      // Original nine remain covered on their exact original surface test; every graph,
+      // evaluation and base-primitive sample must also pass the merged twenty-two-op tool schema.
+      if (op.startsWith('modeling_gn_') || op === EVALUATE_OP || op === BOX_CREATE_OP)
         expect(violations(tool.parameters, { op, modeling: sample }), op).toEqual([])
       expect(violations(tool.output.schema, receiptSample(op, true)), op + ' ok').toEqual([])
       expect(violations(tool.output.schema, receiptSample(op, false)), op + ' fail').toEqual([])
@@ -789,6 +812,23 @@ describe('kernel P action SDK binding contract', () => {
       ],
       ['modeling_gn_attach', { target: RES }],
       ['modeling_gn_value', { target: RES, tree: TREE, identifier: 'c1', value: '1' }],
+      [
+        'modeling_box_create',
+        { length_mm: '2300', width_mm: 1050, height_mm: 360, persistence: 'bake' },
+      ],
+      [
+        'modeling_box_create',
+        { length_mm: 2300, width_mm: 1050, height_mm: 360, persistence: 'keep_live' },
+      ],
+      [
+        'modeling_box_create',
+        { length_mm: 2300, width_mm: 1050, height_mm: 360, persistence: 'bake', owner: 'main' },
+      ],
+      ['modeling_box_create', { length_mm: 2300, width_mm: 1050, persistence: 'bake' }],
+      [
+        'modeling_box_create',
+        { length_mm: 2300, width_mm: 1050, height_mm: 360, persistence: 'bake', x_mm: '0' },
+      ],
     ]
     for (const [op, modeling] of wrongGraph) {
       expect(
@@ -871,10 +911,11 @@ describe('kernel P action SDK binding contract', () => {
     expect(GRAPH_P_OPS).toHaveLength(11)
     expect(ALL_P_OPS).toHaveLength(20)
     const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
-    expect(generatedP).toEqual([...FULL_P_OPS])
+    expect(generatedP).toEqual([...FINAL_P_OPS])
     expect(generatedP.slice(0, 9)).toEqual([...P_OPS])
     expect(generatedP.slice(9, 20)).toEqual([...GRAPH_P_OPS])
-    expect(generatedP.slice(20)).toEqual([EVALUATE_OP])
+    expect(generatedP.slice(20, 21)).toEqual([EVALUATE_OP])
+    expect(generatedP.slice(21)).toEqual([BOX_CREATE_OP])
     for (const op of ALL_P_OPS) {
       const descriptor = descriptors.get(op)
       expect(descriptor?.owner, op).toBe('P')
@@ -954,12 +995,16 @@ describe('kernel P action SDK binding contract', () => {
     expect(GRAPH_P_OPS).toHaveLength(11)
     expect(ALL_P_OPS).toHaveLength(20)
     expect(FULL_P_OPS).toHaveLength(21)
+    expect(FINAL_P_OPS).toHaveLength(22)
     expect(FULL_P_OPS.slice(0, 9)).toEqual([...P_OPS])
     expect(FULL_P_OPS.slice(9, 20)).toEqual([...GRAPH_P_OPS])
     expect(FULL_P_OPS[20]).toBe(EVALUATE_OP)
+    expect(FINAL_P_OPS[21]).toBe(BOX_CREATE_OP)
     const generatedP = MODELING_ACTION_ENUM.filter((op) => descriptors.get(op)?.owner === 'P')
-    expect(generatedP).toEqual([...FULL_P_OPS])
+    expect(generatedP).toEqual([...FINAL_P_OPS])
     expect(generatedP.slice(0, 20)).toEqual([...ALL_P_OPS])
+    expect(generatedP.slice(20, 21)).toEqual([EVALUATE_OP])
+    expect(generatedP.slice(21)).toEqual([BOX_CREATE_OP])
     const descriptor = descriptors.get(EVALUATE_OP)
     expect(descriptor).toMatchObject({
       op: EVALUATE_OP,
@@ -983,12 +1028,13 @@ describe('kernel P action SDK binding contract', () => {
     expect(Object.isFrozen(evaluate)).toBe(true)
     const oldEvidence = ALL_P_OPS.map((op) => issueEvidence(op))
     const registry = createOperatorRegistry()
-    registerEach(registry, FULL_P_OPS)
+    registerEach(registry, FINAL_P_OPS)
     const facts = registryKernelFacts(registry)
-    // 6.9 evaluation must not activate from evidence that only signs older actions.
+    // 6.9 evaluation and 1.26 creation must not activate from evidence that only signs older actions.
     const oldOnly = createKernelModelingSurface(oldEvidence, facts)
     expect(oldOnly.legalOps()).toEqual([...ALL_P_OPS])
     expect(oldOnly.legalOps()).not.toContain(EVALUATE_OP)
+    expect(oldOnly.legalOps()).not.toContain(BOX_CREATE_OP)
     const forgedEvaluate = { ...evaluate }
     expect(createKernelModelingSurface([forgedEvaluate], facts).legalOps()).toEqual([])
     expect(createKernelModelingSurface([...oldEvidence, forgedEvaluate], facts).legalOps()).toEqual(
@@ -998,6 +1044,7 @@ describe('kernel P action SDK binding contract', () => {
     expect(createKernelModelingSurface([evaluate], facts).legalOps()).toEqual([EVALUATE_OP])
     const full = createKernelModelingSurface([...oldEvidence, evaluate].reverse(), facts)
     expect(full.legalOps()).toEqual([...FULL_P_OPS])
+    expect(full.legalOps()).not.toContain(BOX_CREATE_OP)
     const base = {
       op: EVALUATE_OP,
       route: 'fixture.kernel.route',
@@ -1054,5 +1101,113 @@ describe('kernel P action SDK binding contract', () => {
     expect(revokeKernelRouteEvidence(evaluate)).toBe(true)
     expect(full.legalOps()).toEqual([...ALL_P_OPS])
     expect(revokeKernelRouteEvidence(evaluate)).toBe(false)
+  })
+
+  it('appends base-primitive creation after the twenty-one P union and rejects old or unsigned evidence', () => {
+    expect(P_OPS).toHaveLength(9)
+    expect(GRAPH_P_OPS).toHaveLength(11)
+    expect(ALL_P_OPS).toHaveLength(20)
+    expect(FULL_P_OPS).toHaveLength(21)
+    expect(FINAL_P_OPS).toHaveLength(22)
+    expect(FINAL_P_OPS.slice(0, 20)).toEqual([...ALL_P_OPS])
+    expect(FINAL_P_OPS[20]).toBe(EVALUATE_OP)
+    expect(FINAL_P_OPS[21]).toBe(BOX_CREATE_OP)
+    const descriptor = descriptors.get(BOX_CREATE_OP)
+    expect(descriptor).toMatchObject({
+      op: BOX_CREATE_OP,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'write',
+      roles: ['main', 'sub'],
+    })
+    const box = issueEvidence(BOX_CREATE_OP)
+    expect(box).toEqual({
+      kind: 'kernel-route',
+      op: BOX_CREATE_OP,
+      route: 'fixture.kernel.route',
+      version: 1,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'write',
+      roles: ['main', 'sub'],
+      receiptVersion: 1,
+    })
+    expect(Object.isFrozen(box)).toBe(true)
+    const registry = createOperatorRegistry()
+    registerEach(registry, FINAL_P_OPS)
+    const facts = registryKernelFacts(registry)
+    const oldTwenty = ALL_P_OPS.map((op) => issueEvidence(op))
+    const oldTwentyOne = FULL_P_OPS.map((op) => issueEvidence(op))
+    const before = createKernelModelingSurface(oldTwentyOne, facts)
+    expect(before.legalOps()).toEqual([...FULL_P_OPS])
+    expect(before.legalOps()).not.toContain(BOX_CREATE_OP)
+    expect(createKernelModelingSurface(oldTwenty, facts).legalOps()).toEqual([...ALL_P_OPS])
+    expect(createKernelModelingSurface([box], facts).legalOps()).toEqual([BOX_CREATE_OP])
+    const forgedBox = { ...box }
+    expect(createKernelModelingSurface([forgedBox], facts).legalOps()).toEqual([])
+    expect(createKernelModelingSurface([...oldTwentyOne, forgedBox], facts).legalOps()).toEqual([
+      ...FULL_P_OPS,
+    ])
+    const all = createKernelModelingSurface([...oldTwentyOne, box].reverse(), facts)
+    expect(all.legalOps()).toEqual([...FINAL_P_OPS])
+    const boxBase = {
+      op: BOX_CREATE_OP,
+      route: 'fixture.kernel.route',
+      version: 1,
+      owner: 'P',
+      tier: 'blender-session',
+      effect: 'write',
+      roles: ['main', 'sub'],
+      receiptVersion: 1,
+    }
+    const rejects: Array<[string, JsonRecord, string]> = [
+      ['box wrong version', { ...boxBase, version: 2 }, 'unsupported_version'],
+      ['box wrong receipt version', { ...boxBase, receiptVersion: 2 }, 'unsupported_version'],
+      ['box wrong owner', { ...boxBase, owner: 'H' }, 'policy_mismatch'],
+      ['box wrong tier', { ...boxBase, tier: 'host-local' }, 'policy_mismatch'],
+      ['box wrong effect', { ...boxBase, effect: 'read' }, 'policy_mismatch'],
+      ['box single role', { ...boxBase, roles: ['main'] }, 'policy_mismatch'],
+      ['box swapped roles', { ...boxBase, roles: ['sub', 'main'] }, 'policy_mismatch'],
+      ['box empty route', { ...boxBase, route: '' }, 'invalid_route'],
+      ['box path route', { ...boxBase, route: 'C:\\secret\\route' }, 'invalid_route'],
+      ['box extra key', { ...boxBase, extra: true }, 'invalid_input'],
+    ]
+    for (const [name, input, code] of rejects) {
+      expect(issueKernelRouteEvidence(input), name).toEqual({ ok: false, code })
+    }
+    const tool = defineTestTool(
+      buildKernelModelingOpParameters([], all),
+      buildKernelModelingOpOutputSchema([], all),
+    )
+    const props = asRecord(asRecord(tool.parameters).properties)
+    expect(asRecord(props.op).enum).toEqual([...BASE_ENUM, ...FINAL_P_OPS])
+    const sample = { length_mm: 2300, width_mm: 1050, height_mm: 360, persistence: 'bake' }
+    expect(violations(tool.parameters, { op: BOX_CREATE_OP, modeling: sample })).toEqual([])
+    expect(
+      violations(tool.parameters, {
+        op: BOX_CREATE_OP,
+        modeling: { ...sample, x_mm: -250, y_mm: 10, z_mm: 0, name: 'Body' },
+      }),
+    ).toEqual([])
+    for (const bad of [
+      { ...sample, persistence: 'keep_live' },
+      { ...sample, width_mm: '1050' },
+      { ...sample, x_mm: '0' },
+      { ...sample, owner: 'main' },
+      { ...sample, scope: 'exclusive' },
+      { ...sample, target: {} },
+      { ...sample, caller: 'self' },
+      { length_mm: 2300, width_mm: 1050, persistence: 'bake' },
+    ]) {
+      expect(
+        violations(tool.parameters, { op: BOX_CREATE_OP, modeling: bad }).length,
+        JSON.stringify(bad),
+      ).toBeGreaterThan(0)
+    }
+    expect(violations(tool.output.schema, receiptSample(BOX_CREATE_OP, true))).toEqual([])
+    expect(violations(tool.output.schema, receiptSample(BOX_CREATE_OP, false))).toEqual([])
+    expect(revokeKernelRouteEvidence(box)).toBe(true)
+    expect(all.legalOps()).toEqual([...FULL_P_OPS])
+    expect(revokeKernelRouteEvidence(box)).toBe(false)
   })
 })
