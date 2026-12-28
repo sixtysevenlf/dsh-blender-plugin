@@ -64,9 +64,7 @@ describe('python private modeling boundary', () => {
     const text = read('pyproject.toml')
     expect(text).toContain('root_packages = ["dsh_blender_runtime", "dsh_blender_bridge"]')
     expect(text).toContain('include_external_packages = true')
-    expect(
-      text.split('[[tool.importlinter.contracts]]').slice(1),
-    ).toHaveLength(3)
+    expect(text.split('[[tool.importlinter.contracts]]').slice(1)).toHaveLength(3)
     expect(text).toContain(
       'layers = ["animation | assembly | export | geometry | render", "modeling", "workflow", "kernel"]',
     )
