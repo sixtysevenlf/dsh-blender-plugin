@@ -7,6 +7,7 @@
  */
 import type { ParameterSchemaSpec, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { asRecord, isRecord, text } from '../../contracts/dynamic.js'
+import { legalModelingOps } from '../../contracts/modeling-op.js'
 import type { HostContext } from '../../host/context.js'
 import { ensureGateway } from '../shared/gateway.js'
 import { jsonPayload } from '../../gateway-client/payload.js'
@@ -123,7 +124,7 @@ async function gate(
 
 /** 1.4：受控 P 内核动作的轻量 SDK 接口；生产注册在 1.8 接入，当前不暴露。 */
 export interface KernelModelingBinding {
-  legalOps(): readonly string[]
+  legalOps(): string[]
   parameters(hostOps?: readonly string[]): ParameterSchemaSpec
   outputSchema(hostOps?: readonly string[]): ValueSchemaSpec
 }
@@ -158,7 +159,13 @@ async function routeModelingOp(
   args: Record<string, unknown>,
   dispatch: ModelingDispatch,
 ): Promise<{ handled: boolean; value?: unknown }> {
-  const record = stripModelTrustFields(isRecord(args) ? args : {})
+  const raw = isRecord(args) ? args : {}
+  const rawOp = typeof raw.op === 'string' ? raw.op : ''
+  const kernelOp =
+    rawOp !== '' &&
+    dispatch.legal.includes(rawOp) &&
+    !legalModelingOps(dispatch.modeling.ops).includes(rawOp)
+  const record = kernelOp ? raw : stripModelTrustFields(raw)
   const op = typeof record.op === 'string' ? record.op : ''
   if (op && dispatch.legal.includes(op)) {
     return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
