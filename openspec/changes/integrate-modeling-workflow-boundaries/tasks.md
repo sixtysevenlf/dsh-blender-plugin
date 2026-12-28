@@ -114,6 +114,11 @@
   - Out: 不改原始签名样例、不可变历史清单或应用代码，不缩减原 17 项逐字段校验，不把新声明当作实际已启用的处理器。声明与派生工具仍由主任务 5.10、4.0 分别维护。
   - Verify: npm run test:contract 与 npm run test:python -- tests/unit/python/test_modeling_boundary.py tests/unit/python/test_modeling_kernel_dispatch.py 退出 0。node node_modules/vitest/vitest.mjs run tests/integration/js/modeling/kernel-transport.test.ts tests/integration/js/modeling/kernel-ptc-smoke.test.ts tests/unit/js/modeling/rollout.test.ts 退出 0。未开 5.10 的旧面完整，新增声明、读写、错误、实际可见集合与权威投影逐项一致，资产模块登记且原 43 项仍在。
 
+- [ ] 1.23 让建模任务与只读投影用同一受信作用域查找评估证据
+  - Scope: src/modeling/tasks/{evaluation-provider-resolver,invoker-bridge}.ts、src/modeling/web/host-read-transport{,-state}.ts、tests/integration/js/modeling/evaluation-host-wiring.test.ts、tests/unit/js/modeling/evaluation-provider-resolver.test.ts、tests/contract/modeling/rollout-contract.test.ts、eslint.config.js
+  - Out: 不扩充模型身份、UI 权限或自动签发批准，不从账本回填信任，不复制规则摘要，不把 Host 缓存的最后一次观察当实时资源，不把作用域测试冒充正式安装联合验收。生产评估与组合根独立接入。开关仍归 rollout 模块。
+  - Verify: node node_modules/vitest/vitest.mjs run tests/unit/js/modeling/evaluation-provider-resolver.test.ts tests/integration/js/modeling/evaluation-host-wiring.test.ts tests/integration/js/modeling/tasks-invoker.test.ts tests/contract/modeling/rollout-contract.test.ts 退出 0。按 profile 与根隔离，缺源或来源失效拒绝，写与读可重查同一作用域，过期后禁止父完成，历史与同名外部会话不能伪造存档，既有选择器键与新增开关均逐项验证。
+
 ## Workflow follow-up
 
 - 原变更 `rebuild-agent-modeling-workflow` 的 4.0、4.3 任务描述保持有效；原 4.0 此次仅由集成 owner 扩展 `scripts/gen/python-registry.mjs`、`tests/contract/modeling/contract-generation.test.ts`、`tests/fixtures/modeling/contract-generation.json`，严格验证 `contracts/source/python.json` 新的 `target.internalDomains=['modeling']`，不增加旧可寻址域，单独登记生成的 `INTERNAL_DOMAINS`，保留旧基线摘要 `06ae144` 并独立复算开发后完整空集摘要，禁止删掉任何原对照，只有此次内容影响的 Python registry 变化；原 4.3 写现有范围内的 `contracts/source/python.json`、注册表和 Python 包、测试、`pyproject.toml`，仍由集成 owner 统一生成。
