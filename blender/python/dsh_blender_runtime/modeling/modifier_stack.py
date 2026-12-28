@@ -802,6 +802,62 @@ def handle_modifier_bake(args, context=None, *, scene=None):
         )
 
 
+def _boolean_precheck(scene_obj, params, consuming):
+    target = _resolve_target(params, scene_obj)
+    cutter = resources.resolve(params["cutter"], scene=scene_obj, check_revision=True)
+    if cutter.ref["kind"] != "object":
+        raise resources.ModelingError("invalid_params", "cutter must be an object resource")
+    cutter_data = getattr(cutter.block, "data", None)
+    if cutter_data is None or getattr(cutter_data, "id_type", None) != "MESH":
+        raise resources.ModelingError("unsupported", "cutter object has no mesh geometry")
+    if cutter.ref["id"] == target.ref["id"]:
+        raise resources.ModelingError("invalid_params", "cutter must differ from target")
+    if params["persistence"] == "bake" and len(target.block.modifiers) > 0:
+        raise resources.ModelingError(
+            "modeling_invalid_order",
+            "baked boolean add requires an empty modifier stack",
+        )
+    if consuming and _cutter_reference_in_use(scene_obj, cutter.block):
+        raise resources.ModelingError(
+            "scope_conflict",
+            "cutter is still referenced by other modifiers or children",
+        )
+    return target, cutter
+
+
+def _boolean_success(
+    scene_obj, op, args, params, plan, target, cutter, consuming,
+    consumed_ref, baked_modifier, kept_modifier,
+):
+    changed_fields = ["modifiers", "data"] if params["persistence"] == "bake" else ["modifiers"]
+    target_commit = revisions.commit_change(target.ref, changed_fields, scene=scene_obj)
+    new_target_ref = target_commit["target"]
+    observation = observe.observe(new_target_ref, "evaluated", scene=scene_obj)
+    operator_observation = _operator_observation(observation, new_target_ref)
+    affected = [dict(new_target_ref)]
+    if consumed_ref is not None:
+        affected.append(dict(consumed_ref))
+    return {
+        "ok": True,
+        "committed": True,
+        "targets": [dict(params["target"]), dict(params["cutter"])],
+        "affected": affected,
+        "persistence": params["persistence"],
+        "observations": [operator_observation],
+        "artifacts": _artifact(operator_observation),
+        "failure": None,
+        "modifier": kept_modifier,
+        "baked_modifier": baked_modifier,
+        "cutter": dict(cutter.ref),
+        "consumed_cutter": consumed_ref,
+        "consume_cutter": consuming,
+        "operation": params["operation"],
+        "stack": _stack_entries(target.block, scene_obj),
+        "intent": intents.build_edit_intent(op, args),
+        "plan": plan,
+    }
+
+
 def handle_boolean_add(args, context=None, *, scene=None):
     op = intents.BOOLEAN_ADD
     try:
@@ -814,25 +870,7 @@ def handle_boolean_add(args, context=None, *, scene=None):
     consuming = params["consume_cutter"] is True
     requested_targets = [params["target"], params["cutter"]]
     try:
-        target = _resolve_target(params, scene_obj)
-        cutter = resources.resolve(params["cutter"], scene=scene_obj, check_revision=True)
-        if cutter.ref["kind"] != "object":
-            raise resources.ModelingError("invalid_params", "cutter must be an object resource")
-        cutter_data = getattr(cutter.block, "data", None)
-        if cutter_data is None or getattr(cutter_data, "id_type", None) != "MESH":
-            raise resources.ModelingError("unsupported", "cutter object has no mesh geometry")
-        if cutter.ref["id"] == target.ref["id"]:
-            raise resources.ModelingError("invalid_params", "cutter must differ from target")
-        if params["persistence"] == "bake" and len(target.block.modifiers) > 0:
-            raise resources.ModelingError(
-                "modeling_invalid_order",
-                "baked boolean add requires an empty modifier stack",
-            )
-        if consuming and _cutter_reference_in_use(scene_obj, cutter.block):
-            raise resources.ModelingError(
-                "scope_conflict",
-                "cutter is still referenced by other modifiers or children",
-            )
+        target, cutter = _boolean_precheck(scene_obj, params, consuming)
     except resources.ModelingError as error:
         return _failure_for(op, error, targets=requested_targets)
     mutated = False
@@ -848,43 +886,18 @@ def handle_boolean_add(args, context=None, *, scene=None):
             pass
         modifier_ref = resources.adopt_modifier(ob, modifier, scene=scene_obj)
         consumed_ref = None
+        baked_modifier = None
+        kept_modifier = modifier_ref
         if params["persistence"] == "bake":
             _bake_modifier(scene_obj, target, modifier, modifier_ref)
             baked_modifier = modifier_ref
             kept_modifier = None
-            changed_fields = ["modifiers", "data"]
             if consuming:
                 consumed_ref = resources.delete(cutter.ref, scene=scene_obj)
-        else:
-            baked_modifier = None
-            kept_modifier = modifier_ref
-            changed_fields = ["modifiers"]
-        target_commit = revisions.commit_change(target.ref, changed_fields, scene=scene_obj)
-        new_target_ref = target_commit["target"]
-        observation = observe.observe(new_target_ref, "evaluated", scene=scene_obj)
-        operator_observation = _operator_observation(observation, new_target_ref)
-        affected = [dict(new_target_ref)]
-        if consumed_ref is not None:
-            affected.append(dict(consumed_ref))
-        return {
-            "ok": True,
-            "committed": True,
-            "targets": [dict(params["target"]), dict(params["cutter"])],
-            "affected": affected,
-            "persistence": params["persistence"],
-            "observations": [operator_observation],
-            "artifacts": _artifact(operator_observation),
-            "failure": None,
-            "modifier": kept_modifier,
-            "baked_modifier": baked_modifier,
-            "cutter": dict(cutter.ref),
-            "consumed_cutter": consumed_ref,
-            "consume_cutter": consuming,
-            "operation": params["operation"],
-            "stack": _stack_entries(ob, scene_obj),
-            "intent": intents.build_edit_intent(op, args),
-            "plan": plan,
-        }
+        return _boolean_success(
+            scene_obj, op, args, params, plan, target, cutter, consuming,
+            consumed_ref, baked_modifier, kept_modifier,
+        )
     except resources.ModelingError as error:
         return _failure_for(op, error, targets=requested_targets, mutated=mutated)
     except Exception as error:
