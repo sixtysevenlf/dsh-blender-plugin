@@ -121,3 +121,63 @@
 - **THEN** 不开始依赖它的任务、不勾选任务、不移动或复制原主项写面
 - **WHEN** 发现原任务 Scope 或接口冲突
 - **THEN** 停下并报告任务 id 与冲突路径，不擅自扩大 Scope
+
+### Requirement: Gateway /plan 与 /act 只接受封闭 modeling 受信请求
+
+Gateway MUST 仅通过既有 `/plan` 与 `/act` 接受封闭 modeling 请求：读为 `{modeling:{version:1,op,input},sessionId,instanceId}`，写额外固定 `py:true,write_scope:'exclusive'`。仅现有 9 个已登记 P 动作可按读写效果分别走 `/plan` 或 `/act`，顶层与 `modeling` 键均 MUST 闭合，MUST NOT 接受 `code`、`force`、`wait/lease`、`dry_run`、`alias` 或任务自报身份；legacy `/plan` 的 `modeling_*` MUST 被拒绝且不得别名调用。其它请求、未启用路径、vision 与 H 旧路径 MUST 不变。
+
+#### Scenario: /plan 只读 modeling 请求
+- **WHEN** Host caller 完整、会话与 instanceId 匹配且已授权，/plan 收到闭合读请求（已登记 P 读动作、version 为 1、input 为对象）
+- **THEN** 仅走真实 session read 门控（无写锁、不占 py 锁），以固定模块调用返回 `{ok:true,op,result:domain}`
+- **WHEN** 请求含 `code`、`force`、`waitMs`、`lease`、`holder`、`dry_run`、`alias` 等额外字段，或版本／op／读写效果错误，或携带 legacy `modeling_*` 的普通 /plan
+- **THEN** 返回既有明确失败 envelope，不调用旧路由、别名或引擎
+
+#### Scenario: /act 只写 modeling 请求
+- **WHEN** Host caller 完整、会话与 instanceId 匹配，/act 收到闭合写请求且外层固定 `py:true`、`write_scope:'exclusive'`
+- **THEN** 经既有 py 互斥与 exclusive scope 门控执行固定模块调用并返回 `{ok:true,op,result:domain}`
+- **WHEN** 缺少 `py:true`、`write_scope:'exclusive'`、sessionId 或 instanceId，或出现 `code`、`force`、`waitMs`、`dry_run` 等字段
+- **THEN** 结构化拒绝，不执行任意 Python 或未登记动作
+
+### Requirement: 受信路由复用 Host 门控依赖且失败不回落重放
+
+1.6 MUST 复用真实 app 的既有 Host 门控依赖（完整 Host caller、`SessionRegistry`、`LeaseStore`），直接未获授权 HTTP 或缺失 caller／sessionId／instanceId MUST 被拒绝；MUST NOT 新增路由、秘密、不安全特殊头、全局旗标或改 Gateway 授权。读 MUST 走原 `/plan` 真实 session read 且严格绑定 `instanceId`、无写锁；写 MUST 走原 `/act` 既有 py 互斥与固定 exclusive scope。两者 MUST 仅以固定模块名与 JSON 序列化载荷调用 `dsh_blender_runtime.modeling.actions.dispatch.execute(op,input)`，MUST NOT 拼接动态 Python；成功统一 `{ok:true,op,result:domain}`，失败返回既有明确失败 envelope，MUST NOT 回落或重放。
+
+#### Scenario: 直接 HTTP 与未授权请求失败关闭
+- **WHEN** 请求缺少完整 Host caller、未授权会话／instance 或未启用路径
+- **THEN** 被结构化拒绝，不激活 modeling、不新增全局旗标、秘密、特殊头或路由，既有 /plan、/act raw py、vision 与其它请求保持原语义
+
+#### Scenario: 固定序列化调用与失败不重放
+- **WHEN** 读或写进入固定调用
+- **THEN** 仅将 op/input 作为 JSON 序列化数据交给 `dsh_blender_runtime.modeling.actions.dispatch.execute(op,input)`，不拼接动态 Python
+- **WHEN** Python 执行、传输或结果解析失败
+- **THEN** 返回既有明确失败 envelope，不回落旧路径、不重放写入
+
+### Requirement: Python modeling.actions 固定分派并核对生成声明
+
+`blender/python/dsh_blender_runtime/modeling/actions/{__init__,dispatch}.py` MUST 依据 4.4–4.8 实际 API 提供 `dispatch.execute(op,input)`，仅支持生成声明中现有 9 个 P 动作并核对声明；读 MUST 不修改资源，写 MUST 在写入前拒绝越权、非法参数或未实现操作，返回 JSON 安全域对象或明确失败。MUST NOT 开放未实现操作、复制实验原型或绕过既有权限；单元测试与真实 Blender 4.2.23 集成夹具 MUST 验证读不写、越权写拒绝与声明核对。
+
+#### Scenario: 只支持现有 9 个 P 动作且写前拒绝
+- **WHEN** `dispatch.execute(op,input)` 收到未登记、未实现或越权写入请求
+- **THEN** 在写入前返回明确失败，不开放未实现操作或绕过权限
+- **WHEN** 收到已声明 P 读动作
+- **THEN** 读取不修改资源并返回 JSON 安全域对象；真实 Blender 4.2.23 夹具验证声明核对与读写边界
+
+### Requirement: Host→Gateway 受信 kernel 装配校验会话权限版本与回执
+
+`src/modeling/operators/kernel-transport.ts`、`src/tools/op/{index,execute,plan}.ts`、`src/contracts/tool.ts`、`src/plugin.ts` 与 `src/modeling/tasks/invoker-bridge.ts` MUST 为 P 动作提供 Host→Gateway 受信装配，校验真实会话、读写权限、当前版本与回执；MUST 等待 1.4、1.6、1.7 完成，原 4.10 再做端到端；MUST NOT 重复实现插件组合根或开关，MUST NOT 新增工具／API／路由或破坏 H 旧路径。
+
+#### Scenario: 真实会话、权限、版本与回执校验
+- **WHEN** 1.4、1.6、1.7 完成且 1.8 接入 Host→Gateway 传输
+- **THEN** 仅以真实会话、读写权限、当前版本与回执校验通过 P 动作，原 4.10 再做端到端
+- **WHEN** 校验失败或试图新增工具／API／路由、重复组合根／开关或破坏 H 旧路径
+- **THEN** 请求失败关闭或被检查拒绝，夹具测试不冒充真实双端或真实 Blender 证据
+
+### Requirement: 1.6–1.8 顺序与旧路径保持
+
+1.6 与 1.7 为独立任务，可在不同工作树并行；1.8 MUST 等待 1.4、1.6、1.7 完成，原 4.10 再做端到端。1.6–1.8 MUST 保持原 H 旧路径、六工具与既有请求语义，MUST NOT 新增路由、手改生成物、放宽既有 Gate、新增秘密或全局旗标或勾选任务；每个工作树内仍 MUST 串行、一任务一提交。
+
+#### Scenario: 独立任务、依赖与旧路径
+- **WHEN** 1.6 或 1.7 在独立工作树并行推进
+- **THEN** 允许并行且各自工作树内串行、一任务一提交；1.8 等待 1.4、1.6、1.7 完成
+- **WHEN** 任一任务试图新增路由、手改生成物、放宽既有 Gate、新增秘密或全局旗标或勾选任务
+- **THEN** 拒绝该改动并报告冲突路径
