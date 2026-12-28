@@ -4,8 +4,9 @@ import {
   modelingMatrix,
   ModelingRollout,
   operatorSelectors,
+  workflowSelectors,
 } from '../../../src/modeling/rollout.js'
-import type { OperatorSelectors } from '../../../src/modeling/rollout.js'
+import type { OperatorSelectors, WorkflowSelectors } from '../../../src/modeling/rollout.js'
 import { pkgPath } from '../../helpers/pkg'
 
 const expected = [
@@ -137,6 +138,12 @@ describe('rollout ownership enforced by the real host lint policy', () => {
         'operatorSelectors(profile).operators(legacy, next)',
         'operatorSelectors(profile).taskActions(legacy, next)',
         'operatorSelectors(profile).taskInvocation(legacy, next)',
+        'workflowSelectors(profile).taskProjection(legacy, next)',
+        'workflowSelectors(profile).taskTransport(legacy, next)',
+        'workflowSelectors(profile).taskPanel(legacy, next)',
+        'workflowSelectors(profile).externalFence(legacy, next)',
+        'workflowSelectors(profile).kernelActions(legacy, next)',
+        'workflowSelectors(profile).viewEvidence(legacy, next)',
       ].join('\n'),
       { filePath: 'src/plugin.ts' },
     )
@@ -147,6 +154,15 @@ describe('rollout ownership enforced by the real host lint policy', () => {
     const [report] = await lint.lintText(
       `import { operatorSelectors } from '../../modeling/rollout.js'
 void operatorSelectors`,
+      { filePath: 'src/tools/op/probe.ts' },
+    )
+    expect(report.messages.map((m) => m.ruleId)).toContain('boundaries/dependencies')
+  })
+
+  it('keeps tools isolated from modeling when importing workflowSelectors', async () => {
+    const [report] = await lint.lintText(
+      `import { workflowSelectors } from '../../modeling/rollout.js'
+void workflowSelectors`,
       { filePath: 'src/tools/op/probe.ts' },
     )
     expect(report.messages.map((m) => m.ruleId)).toContain('boundaries/dependencies')
@@ -165,14 +181,36 @@ it.each([
   'operatorSelectors(profile).operators(legacy, next) ? chooseNew() : stayOld()',
   'if (operatorSelectors(profile).taskInvocation(legacy, next)) register()',
   'while (operatorSelectors(profile).taskActions(legacy, next)) register()',
+  'if (workflowSelectors(profile).taskProjection(() => false, () => true)) register()',
+  'const enabled = workflowSelectors(profile).taskTransport(() => true, () => false)',
+  'const active = policy.taskPanel(() => false, () => true)',
+  'workflowSelectors(profile).externalFence(legacy, next) ? chooseNew() : stayOld()',
+  'if (workflowSelectors(profile).kernelActions(legacy, next)) register()',
+  'while (workflowSelectors(profile).viewEvidence(legacy, next)) register()',
 ])('rejects policy branching at the Host boundary: %s', async (source) => {
   const lint = new ESLint({ cwd: pkgPath() })
   const [report] = await lint.lintText(source, { filePath: 'src/plugin.ts' })
   expect(report.messages.map((m) => m.ruleId)).toContain('no-restricted-syntax')
 })
 
-it('publishes per-target exact candidate versions only for guidance and operator slices', () => {
-  const alpha2Slices = new Set(['2.1', '2.2', '2.3', '2.8', '2.9', '4.1', '4.2', '3.6', '3.7'])
+it('publishes per-target exact candidate versions only for declared slices', () => {
+  const alpha2Slices = new Set([
+    '2.1',
+    '2.2',
+    '2.3',
+    '2.8',
+    '2.9',
+    '4.1',
+    '4.2',
+    '3.6',
+    '3.7',
+    '3.8',
+    '3.9',
+    '3.10',
+    '4.9',
+    '4.10',
+    '6.7',
+  ])
   for (const row of modelingMatrix.slices) {
     for (const target of ['web', 'desktop'] as const) {
       const versions = row.versions[target]
@@ -184,6 +222,10 @@ it('publishes per-target exact candidate versions only for guidance and operator
     }
   }
   expect(modelingMatrix.slices.find((row) => row.id === '3.1')?.versions).toEqual({
+    web: ['0.4.0-alpha.1'],
+    desktop: ['0.4.0-alpha.1'],
+  })
+  expect(modelingMatrix.slices.find((row) => row.id === '3.14')?.versions).toEqual({
     web: ['0.4.0-alpha.1'],
     desktop: ['0.4.0-alpha.1'],
   })
@@ -260,5 +302,124 @@ describe('operator selectors expose cumulative exact alpha.2 opt-ins', () => {
       'legacy',
       'legacy',
     ])
+  })
+})
+
+describe('workflow selectors expose cumulative exact alpha.2 opt-ins', () => {
+  const alpha2 = '0.4.0-alpha.2'
+  const alpha1 = '0.4.0-alpha.1'
+  const routes = [() => 'legacy', () => 'candidate'] as const
+  const full = ['4.1', '4.2', '3.6', '3.7', '3.8', '3.9', '3.10', '4.9', '4.10', '6.7']
+  const envFor = (
+    target: 'web' | 'desktop',
+    enable: readonly string[],
+    version: unknown = alpha2,
+  ) => ({
+    DSH_BLENDER_MODELING_ROLLOUT: JSON.stringify({ [target]: { version, enable } }),
+  })
+  const outcomes = (profile: string | null | undefined, env: NodeJS.ProcessEnv) => [
+    workflowSelectors(profile, env).taskProjection(...routes),
+    workflowSelectors(profile, env).taskTransport(...routes),
+    workflowSelectors(profile, env).taskPanel(...routes),
+    workflowSelectors(profile, env).externalFence(...routes),
+    workflowSelectors(profile, env).kernelActions(...routes),
+    workflowSelectors(profile, env).viewEvidence(...routes),
+  ]
+  const allLegacy = ['legacy', 'legacy', 'legacy', 'legacy', 'legacy', 'legacy']
+
+  it('is frozen, takes two lazy callbacks and defaults off on both targets', () => {
+    for (const target of ['web', 'desktop'] as const) {
+      const selectors: WorkflowSelectors = workflowSelectors(target, {})
+      expect(Object.isFrozen(selectors)).toBe(true)
+      expect(Object.keys(selectors).sort()).toEqual([
+        'externalFence',
+        'kernelActions',
+        'taskPanel',
+        'taskProjection',
+        'taskTransport',
+        'viewEvidence',
+      ])
+      for (const choose of Object.values(selectors)) {
+        expect(choose.length).toBe(2)
+        expect(choose(...routes)).toBe('legacy')
+      }
+    }
+  })
+
+  it('opens each selector only when its cumulative alpha.2 prerequisites are enabled', () => {
+    const base = ['4.1', '4.2', '3.6', '3.7']
+    expect(outcomes('web', envFor('web', base))).toEqual(allLegacy)
+    expect(outcomes('web', envFor('web', [...base, '3.8']))).toEqual([
+      'candidate',
+      'legacy',
+      'legacy',
+      'legacy',
+      'legacy',
+      'legacy',
+    ])
+    expect(outcomes('web', envFor('web', [...base, '3.8', '3.9']))).toEqual([
+      'candidate',
+      'candidate',
+      'legacy',
+      'legacy',
+      'legacy',
+      'legacy',
+    ])
+    const panel = envFor('web', [...base, '3.8', '3.9', '3.10'])
+    expect(outcomes('web', panel)).toEqual([
+      'candidate',
+      'candidate',
+      'candidate',
+      'legacy',
+      'legacy',
+      'legacy',
+    ])
+    expect(outcomes('desktop', panel)).toEqual(allLegacy)
+    expect(outcomes('web', envFor('web', ['4.1', '4.2']))).toEqual(allLegacy)
+    expect(outcomes('web', envFor('web', ['4.1', '4.2', '4.9']))).toEqual([
+      'legacy',
+      'legacy',
+      'legacy',
+      'candidate',
+      'legacy',
+      'legacy',
+    ])
+    expect(outcomes('web', envFor('web', ['4.1', '4.2', '4.9', '4.10']))).toEqual([
+      'legacy',
+      'legacy',
+      'legacy',
+      'candidate',
+      'candidate',
+      'legacy',
+    ])
+    expect(outcomes('web', envFor('web', ['4.1', '4.2', '4.10']))).toEqual(allLegacy)
+    expect(outcomes('web', envFor('web', ['4.1', '4.2', '6.7']))).toEqual([
+      'legacy',
+      'legacy',
+      'legacy',
+      'legacy',
+      'legacy',
+      'candidate',
+    ])
+  })
+
+  it('requires exact alpha.2, rejects internal slices and fails closed on malformed plans', () => {
+    expect(outcomes('web', envFor('web', full, alpha1))).toEqual(allLegacy)
+    const internal = envFor('web', [...full, '3.1'])
+    expect(new ModelingRollout(internal).inspect('web', '3.1')).toMatchObject({
+      ok: false,
+      code: 'unsupported_version',
+    })
+    expect(outcomes('web', internal)).toEqual(allLegacy)
+    for (const version of [
+      '0.4.0-alpha.20',
+      '0.4.0-alpha.3',
+      '0.4.0-alpha.2+local',
+      '0.4.0',
+      '0.4.0-alpha.2 ',
+    ]) {
+      expect(outcomes('web', envFor('web', full, version))).toEqual(allLegacy)
+    }
+    expect(outcomes('web', { DSH_BLENDER_MODELING_ROLLOUT: '{' })).toEqual(allLegacy)
   })
 })

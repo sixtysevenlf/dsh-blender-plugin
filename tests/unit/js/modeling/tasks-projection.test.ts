@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -22,6 +23,11 @@ import {
   type TaskProjectionScope,
   type TaskProjectionSnapshot,
 } from '../../../../src/modeling/tasks/projection.js'
+import {
+  LedgerPathError,
+  isValidLedgerHome,
+  resolveLedgerFile as resolveLedgerFileFromPath,
+} from '../../../../src/modeling/tasks/ledger-path.js'
 import {
   readLedgerEventsReadOnly,
   readTaskProjection,
@@ -187,6 +193,42 @@ function expectFailure(result: TaskProjectionReadResult, code: string, home?: st
     expect(result.message).not.toContain(home)
     expect(JSON.stringify(result)).not.toContain(home)
   }
+}
+
+function expectPathError(
+  run: () => unknown,
+  code: string,
+  forbidden: readonly string[] = [],
+): LedgerPathError {
+  let caught: unknown
+  try {
+    run()
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(LedgerPathError)
+  const error = caught as LedgerPathError
+  expect(error.code).toBe(code)
+  expect(error.message.length).toBeGreaterThan(0)
+  expect(error.message).not.toContain('.db')
+  const serialized = JSON.stringify({ name: error.name, code: error.code, message: error.message })
+  for (const value of forbidden) {
+    if (value.length === 0) continue
+    expect(error.message).not.toContain(value)
+    expect(serialized).not.toContain(value)
+  }
+  return error
+}
+
+function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name)
+    if (statSync(full).isDirectory()) out.push(...listFiles(full))
+    else out.push(full)
+  }
+  return out
 }
 
 function collectStrings(value: unknown, out: string[] = []): string[] {
@@ -919,5 +961,138 @@ describe('任务只读投影：权威账本快照', () => {
     expect(done.events.filter((event) => event.type === 'task/reopened')).toHaveLength(1)
     expect(done.events.filter((event) => event.type === 'task/accepted')).toHaveLength(2)
     expect(done.summary).toMatchObject({ doneCount: 1, staleDoneCount: 0, reopenCount: 1 })
+  })
+
+  it('ledger-path 纯函数与 3.8 共用同一路径算法且无目录创建副作用', () => {
+    expect(resolveLedgerFile).toBe(resolveLedgerFileFromPath)
+    const parent = tempHome()
+    const freshHome = path.join(parent, 'never-created-home')
+    expect(existsSync(freshHome)).toBe(false)
+    const file = resolveLedgerFileFromPath(freshHome, PROFILE, ROOT_ID)
+    expect(file).toBe(expectedLedgerFile(freshHome, PROFILE, ROOT_ID))
+    expect(resolveLedgerFile(freshHome, PROFILE, ROOT_ID)).toBe(file)
+    expect(existsSync(freshHome)).toBe(false)
+    expect(readdirSync(parent)).toEqual([])
+    expect(path.basename(file)).toMatch(/^ledger-[0-9a-f]{64}\.db$/)
+    expect(path.basename(file)).not.toContain(PROFILE)
+    expect(path.basename(file)).not.toContain(ROOT_ID)
+    expect(resolveLedgerFileFromPath(freshHome, PROFILE, ROOT_ID)).toBe(file)
+    expect(resolveLedgerFileFromPath(freshHome, 'desktop', ROOT_ID)).not.toBe(file)
+    expect(resolveLedgerFileFromPath(freshHome, PROFILE, 'root-session-2')).not.toBe(file)
+    const existing = tempHome()
+    expect(resolveLedgerFileFromPath(existing, PROFILE, ROOT_ID)).toBe(
+      expectedLedgerFile(existing, PROFILE, ROOT_ID),
+    )
+    expect(existsSync(path.join(existing, 'modeling'))).toBe(false)
+    expect(readdirSync(existing)).toEqual([])
+    expect(isValidLedgerHome(existing)).toBe(true)
+    expect(isValidLedgerHome('relative-home')).toBe(false)
+    expect(isValidLedgerHome(existing + path.sep + '..' + path.sep + 'escape')).toBe(false)
+    expect(isValidLedgerHome('file:///C:/tmp/home')).toBe(false)
+    expect(isValidLedgerHome('')).toBe(false)
+  })
+
+  it('ledger-path 拒绝非法 profile、空或占位 rootId、非绝对与穿越 home 且不泄露原文', () => {
+    const home = tempHome()
+    const traversal = home + path.sep + '..' + path.sep + 'escaped-home'
+    const invalidProfiles = ['', 'mobile', 'WEB', 'web/../desktop']
+    for (const profile of invalidProfiles) {
+      expectPathError(() => resolveLedgerFileFromPath(home, profile, ROOT_ID), 'invalid_profile', [
+        profile,
+        home,
+        ROOT_ID,
+      ])
+    }
+    const invalidRoots = ['', '   ', 'unknown-agent', 'unknown-session', 'bad\nroot']
+    for (const rootId of invalidRoots) {
+      expectPathError(() => resolveLedgerFileFromPath(home, PROFILE, rootId), 'invalid_root', [
+        rootId.trim(),
+        home,
+        PROFILE,
+      ])
+    }
+    expectPathError(
+      () => resolveLedgerFileFromPath(home, PROFILE, 'x'.repeat(257)),
+      'invalid_root',
+      [home, PROFILE],
+    )
+    const invalidHomes = [
+      '',
+      'relative-home',
+      'file:///C:/tmp/home',
+      traversal,
+      home + path.sep + 'a' + path.sep + '..' + path.sep + 'b',
+      home + '\0x',
+    ]
+    for (const candidate of invalidHomes) {
+      expectPathError(
+        () => resolveLedgerFileFromPath(candidate, PROFILE, ROOT_ID),
+        'invalid_home',
+        [candidate, home, PROFILE, ROOT_ID],
+      )
+    }
+    expectPathError(() => resolveLedgerFile(traversal, PROFILE, ROOT_ID), 'invalid_home', [
+      traversal,
+      home,
+      PROFILE,
+      ROOT_ID,
+    ])
+    const failure = readTaskProjection({ home: traversal, scope: scope() })
+    expectFailure(failure, 'invalid_request', traversal)
+    expect(JSON.stringify(failure)).not.toContain('escaped-home')
+    const valid = resolveLedgerFileFromPath(home, PROFILE, ROOT_ID)
+    expect(path.basename(valid)).not.toContain(PROFILE)
+    expect(path.basename(valid)).not.toContain(ROOT_ID)
+    expect(path.basename(valid)).not.toContain(path.basename(home))
+  })
+
+  it('read-api 通过 file URI 读取含特殊字符 home 的已关闭账本且不因遗留 -shm/-wal 误判', () => {
+    const root = tempHome()
+    const specialHome = path.join(root, 'home with space #1')
+    const file = resolveLedgerFileFromPath(specialHome, PROFILE, ROOT_ID)
+    const store = openAt(file)
+    createTaskLedgerService(store).createTask(mainCaller, {
+      taskId: 'car',
+      parentTaskId: null,
+      order: 0,
+      title: '建模整车',
+      required: true,
+      acceptance: acceptance(1),
+    })
+    const walPath = file + '-wal'
+    const shmPath = file + '-shm'
+    expect(statSync(walPath).size).toBeGreaterThan(0)
+    expect(statSync(shmPath).size).toBeGreaterThan(0)
+    const walLeftover = readFileSync(walPath)
+    const shmLeftover = readFileSync(shmPath)
+    store.close()
+    const dir = path.dirname(file)
+    expect(readdirSync(dir)).toEqual([path.basename(file)])
+    const mainBytes = readFileSync(file)
+    const statBefore = statSync(file)
+    writeFileSync(walPath, walLeftover)
+    writeFileSync(shmPath, shmLeftover)
+    const filesBefore = readdirSync(dir).sort()
+
+    const first = expectOk(readTaskProjection({ home: specialHome, scope: scope() }))
+    expect(first.snapshot.tree[0]).toMatchObject({ id: 'car', title: '建模整车' })
+    expect(first.snapshot.cursor.seq).toBe(0)
+    expect(readFileSync(file).equals(mainBytes)).toBe(true)
+    expect(statSync(file).size).toBe(statBefore.size)
+    expect(statSync(file).mtimeMs).toBe(statBefore.mtimeMs)
+    expect(readdirSync(dir).sort()).toEqual(filesBefore)
+    expect(readFileSync(file + '-wal').equals(walLeftover)).toBe(true)
+    expect(readFileSync(file + '-shm').equals(shmLeftover)).toBe(true)
+    expect(
+      listFiles(specialHome).some((name) => name.includes('file:') || name.includes('immutable')),
+    ).toBe(false)
+    const second = expectOk(
+      readTaskProjection({ home: specialHome, scope: scope(), cursor: first.snapshot.cursor }),
+    )
+    expect(second.unchanged).toBe(true)
+    expect(second.snapshot).toEqual(first.snapshot)
+    const direct = readLedgerEventsReadOnly(file)
+    expect(direct.ok).toBe(true)
+    if (direct.ok) expect(direct.events).toHaveLength(1)
   })
 })
