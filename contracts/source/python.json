@@ -2,6 +2,7 @@
   "version": 1,
   "target": {
     "domains": ["kernel", "workflow", "geometry", "assembly", "render", "export", "animation"],
+    "internalDomains": ["modeling"],
     "nonAddresses": ["engine", "kit", "offline_bootstrap", "open3d_check", "worker"],
     "packages": [
       "animation",

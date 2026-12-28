@@ -114,9 +114,9 @@ def test_registry_keeps_public_domains_and_private_internal_domain():
     assert all(entry["domain"] != "modeling" for entry in registry.MODULES.values())
     assert all(not address.startswith("modeling.") for address in registry.MODULES)
     assert sorted(registry.MODELING_ACTIONS) == [
-        "modeling_boolean_add",
         "modeling_bevel_add",
         "modeling_bevel_set",
+        "modeling_boolean_add",
         "modeling_modifier_bake",
         "modeling_modifier_enable",
         "modeling_modifier_list",
