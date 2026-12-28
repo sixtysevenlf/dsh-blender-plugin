@@ -21,6 +21,7 @@ from .reconnect import (
     next_backoff,
     resolve_shared_home,
 )
+from .. import log_setup
 from ..gateway_schema import ADDON_WS_PATH
 
 HANDSHAKE_TIMEOUT_SECONDS = 5.0
@@ -84,11 +85,19 @@ class GatewayConnection:
         self._connection = None
         self._lock = threading.Lock()
         self._settings_thread = None
+        self._log_state_remove = None
 
     # -- lifecycle (main thread) -------------------------------------------
     def start(self):
         if self.running:
             return
+        try:
+            if not log_setup.get_log_state().get("logDir"):
+                log_setup.configure_addon_logging(self.instance_id)
+        except Exception:
+            traceback.print_exc()
+        if self._log_state_remove is None:
+            self._log_state_remove = log_setup.add_log_state_listener(self._handle_log_state_change)
         self.running = True
         self.handshake_error = ""
         self._thread = threading.Thread(
@@ -96,8 +105,17 @@ class GatewayConnection:
         self._thread.start()
 
     def stop(self):
+        was_connected = self.connected
         self.running = False
         self.connected = False
+        if was_connected:
+            self._log_disconnected("stopped")
+        remover, self._log_state_remove = self._log_state_remove, None
+        if remover is not None:
+            try:
+                remover()
+            except Exception:
+                pass
         with self._lock:
             connection, self._connection = self._connection, None
         if connection is not None:
@@ -139,6 +157,41 @@ class GatewayConnection:
                 pass
         self._reconnect_event.set()
 
+    def _handle_log_state_change(self, state):
+        if not self.connected:
+            return
+        self._send_log_state(state=state)
+
+    def _send_log_state(self, connection=None, state=None):
+        target = connection
+        if target is None:
+            with self._lock:
+                target = self._connection
+            if target is None or not self.connected:
+                return False
+        payload = state if state is not None else log_setup.get_log_state()
+        frame = {"type": "event", "name": "log_state", "payload": dict(payload)}
+        try:
+            target.send_text(json.dumps(frame, ensure_ascii=False))
+            return True
+        except Exception as exc:
+            print("DSH Blender Bridge: failed to send log_state: %s" % str(exc))
+            return False
+
+    def _log_connect_failed(self, exc, attempt):
+        log_setup.log_event(
+            "error", "gateway_connect_failed",
+            instanceId=self.instance_id, host=self.host, port=self.port,
+            attempt=attempt, errorType=type(exc).__name__, message=str(exc),
+            traceback=log_setup.format_traceback(exc))
+
+    def _log_disconnected(self, reason, exc=None):
+        fields = dict(instanceId=self.instance_id, reason=str(reason), message=str(reason))
+        if exc is not None:
+            fields["errorType"] = type(exc).__name__
+            fields["traceback"] = log_setup.format_traceback(exc)
+        log_setup.log_event("error", "gateway_disconnected", **fields)
+
     def _wait_backoff(self, backoff):
         if self._reconnect_event.wait(backoff):
             self._reconnect_event.clear()
@@ -171,8 +224,12 @@ class GatewayConnection:
         if callback is not None:
             try:
                 callback(pending)
-            except Exception:
-                traceback.print_exc()
+            except Exception as exc:
+                log_setup.log_event(
+                    "error", "port_change_callback_failed",
+                    instanceId=self.instance_id, message=str(exc),
+                    errorType=type(exc).__name__,
+                    traceback=log_setup.format_traceback(exc))
 
     # -- send path ---------------------------------------------------------
     def send_text(self, text):
@@ -198,9 +255,11 @@ class GatewayConnection:
     # -- connection thread -------------------------------------------------
     def _gateway_loop(self):
         backoff = self.retry_min
+        attempt = 0
         while self.running:
             self._check_bound_port_change()
             connection = None
+            attempt += 1
             try:
                 connection = self.client_factory(self.host, self.port, path=self.path)
                 connection.connect(timeout=self.handshake_timeout)
@@ -208,36 +267,29 @@ class GatewayConnection:
                     self._connection = connection
                 self._send_handshake(connection)
                 settings_payload = self._await_handshake(connection)
-
-                self.connected = True
-                self.handshake_error = ""
-                # A new connection may belong to a restarted Gateway whose
-                # session mirror is empty; force one pause snapshot on the next
-                # main-thread tick.
-                if self.on_connected is not None:
-                    self.on_connected()
+                self._mark_connected(connection, attempt)
                 backoff = self.retry_min
-                print("DSH Blender Bridge connected to the DSH Gateway (instance %s)"
-                      % self.instance_id)
-                # Applying the settings (hashing the tree) must not block the read
-                # loop: the Gateway pings every 15 s and drops an add-on silent for
-                # 45 s, and a cold \wsl$ tree can take far longer than that. The
-                # worker answers with `settings_ack`; until it lands the host does
-                # not register the instance, so no command can arrive meanwhile.
-                if isinstance(settings_payload, dict):
-                    self._settings_thread = threading.Thread(
-                        target=self._apply_handshake_settings_async,
-                        args=(settings_payload, connection),
-                        name="dsh-settings-apply",
-                        daemon=True,
-                    )
-                    self._settings_thread.start()
+                self._start_settings_apply(settings_payload, connection)
                 self._serve(connection)
+                if self.connected:
+                    self._log_disconnected("gateway_closed")
             except WebSocketError as exc:
+                if self.connected:
+                    self._log_disconnected(str(exc), exc)
+                else:
+                    self._log_connect_failed(exc, attempt)
                 print("DSH Blender Bridge: Gateway connection problem: %s" % str(exc))
             except OSError as exc:
+                if self.connected:
+                    self._log_disconnected(str(exc), exc)
+                else:
+                    self._log_connect_failed(exc, attempt)
                 print("DSH Blender Bridge: Gateway connection failed: %s" % str(exc))
             except Exception as exc:
+                if self.connected:
+                    self._log_disconnected(str(exc), exc)
+                else:
+                    self._log_connect_failed(exc, attempt)
                 traceback.print_exc()
                 print("DSH Blender Bridge: unexpected Gateway connection error: %s" % str(exc))
             finally:
@@ -250,13 +302,40 @@ class GatewayConnection:
                         connection.close()
                     except Exception:
                         pass
-
             if not self.running:
                 break
             if self._wait_backoff(backoff):
                 backoff = self.retry_min
             else:
                 backoff = next_backoff(backoff)
+
+    def _mark_connected(self, connection, attempt):
+        self.connected = True
+        self.handshake_error = ""
+        if self.on_connected is not None:
+            self.on_connected()
+        log_setup.log_event(
+            "info", "gateway_connected", instanceId=self.instance_id,
+            host=self.host, port=self.port, attempt=attempt)
+        print("DSH Blender Bridge connected to the DSH Gateway (instance %s)"
+              % self.instance_id)
+        self._send_log_state(connection)
+
+    def _start_settings_apply(self, settings_payload, connection):
+        # Applying the settings (hashing the tree) must not block the read loop:
+        # the Gateway pings every 15 s and drops an add-on silent for 45 s, and
+        # a cold \\wsl$ tree can take far longer than that. The worker answers
+        # with `settings_ack`; until it lands the host does not register the
+        # instance, so no command can arrive meanwhile.
+        if not isinstance(settings_payload, dict):
+            return
+        self._settings_thread = threading.Thread(
+            target=self._apply_handshake_settings_async,
+            args=(settings_payload, connection),
+            name="dsh-settings-apply",
+            daemon=True,
+        )
+        self._settings_thread.start()
 
     def _send_handshake(self, connection):
         handshake = {
@@ -272,13 +351,23 @@ class GatewayConnection:
 
     def _apply_handshake_settings_async(self, payload, connection):
         """Apply the payload off the read loop, then answer `settings_ack`."""
+        failed = False
         try:
             sent = self.settings.apply_handshake(payload, connection.send_text)
         except Exception as exc:  # never kill the process from a worker thread
             traceback.print_exc()
             print("DSH Blender Bridge: applying handshake settings failed: %s" % str(exc))
+            log_setup.log_event(
+                "error", "gateway_settings_update_failed",
+                instanceId=self.instance_id, message=str(exc),
+                errorType=type(exc).__name__, traceback=log_setup.format_traceback(exc))
             sent = False
+            failed = True
         if not sent:
+            if not failed:
+                log_setup.log_event(
+                    "warn", "gateway_settings_update_failed",
+                    instanceId=self.instance_id, message="settings ack was not sent")
             # The host waits for the ack; without it the instance can never be
             # registered, so drop the link and let the loop redial.
             try:
@@ -309,6 +398,9 @@ class GatewayConnection:
             detail = message.get("message") or message.get("code") or "unknown handshake error"
             fix = message.get("fix") or ""
             self.handshake_error = str(detail)
+            log_setup.log_event(
+                "error", "handshake_rejected", instanceId=self.instance_id,
+                code=message.get("code"), message=str(detail), fix=str(fix))
             if self.on_handshake_error is not None:
                 self.on_handshake_error(self.handshake_error, str(fix))
             print("DSH Blender Bridge: Gateway rejected the handshake: %s" % str(detail))

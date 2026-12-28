@@ -25,7 +25,11 @@ def _assert_failure(out, code):
     assert out["fix"]
     assert isinstance(out["retryable"], bool)
     assert out["message"]
-    assert set(out) == {"status", "ok", "code", "stage", "fix", "retryable", "message"}
+    expected = {"status", "ok", "code", "stage", "fix", "retryable", "message"}
+    if code == "internal_error":
+        expected.add("evidence")
+        assert "Traceback" in out["evidence"]["traceback"]
+    assert set(out) == expected
 
 
 def test_unknown_parameter_is_rejected_before_the_handler():
