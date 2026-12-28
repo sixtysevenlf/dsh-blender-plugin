@@ -81,6 +81,24 @@ const evaluateSignatures: Record<string, string> = {
   evaluate: 'target:resource task_id:id acceptance_version:revision',
 }
 
+const primitiveSignatures: Record<string, string> = {
+  box_create:
+    'length_mm:length_mm width_mm:length_mm height_mm:length_mm x_mm?:gn_number y_mm?:gn_number z_mm?:gn_number name?:text persistence:persistence',
+}
+
+const boxCreateErrors = [
+  'invalid_params',
+  'caller_identity_required',
+  'scope_forbidden',
+  'session_required',
+  'session_not_ready',
+  'unsupported',
+  'scope_conflict',
+  'modeling_recovery_required',
+  'modeling_resource_missing',
+  'modeling_revision_conflict',
+]
+
 const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
 hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
 organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
@@ -234,7 +252,9 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
       ? graphSignatures[key]
       : Object.hasOwn(evaluateSignatures, key)
         ? evaluateSignatures[key]
-        : undefined
+        : Object.hasOwn(primitiveSignatures, key)
+          ? primitiveSignatures[key]
+          : undefined
   assert(expectedSignature !== undefined, 'unexpected action ' + key)
   assert.equal(
     a.effect,
@@ -254,7 +274,7 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
     row(p)
     return `${name}${p.required ? '' : '?'}:${p.type}`
   })
-  if (key === 'evaluate')
+  if (key === 'evaluate' || key === 'box_create')
     assert.deepEqual(actual, expectedSignature.split(' '), 'ordered signature: ' + key)
   assert.deepEqual(actual.sort(), expectedSignature.split(' ').sort(), 'signature mismatch: ' + key)
   if (host && a.op !== 'modeling_task_create') {
@@ -279,6 +299,17 @@ function action(a: unknown, ids: Set<string>, codes: Set<string>, types: Row) {
       requiresScope: true,
       requiresCheckpoint: true,
     })
+  }
+  if (a.op === 'modeling_box_create') {
+    for (const name of ['x_mm', 'y_mm', 'z_mm']) {
+      const coord: unknown = a.parameters[name]
+      complete(coord, ['default'])
+      assert.equal(coord.default, 0, name + ' default')
+    }
+    const persistence = a.parameters.persistence
+    complete(persistence, ['const'])
+    assert.equal(persistence.const, 'bake')
+    assert.deepEqual(a.errors, boxCreateErrors, 'box_create errors match bevel_add order')
   }
   for (const code of a.errors) assert(codes.has(code), 'unknown error ' + code)
   inspectActionErrors(key, a.errors)
@@ -441,6 +472,7 @@ function validate(data: unknown) {
     ...Object.keys(signatures),
     ...Object.keys(graphSignatures),
     ...Object.keys(evaluateSignatures),
+    ...Object.keys(primitiveSignatures),
   ].map((name) => 'modeling_' + name)
   assert.deepEqual(
     data.actions.map((item: Row) => item.op),
@@ -693,10 +725,14 @@ describe('modeling v1 declaration freeze', () => {
       Object.keys(graphSignatures).map((k) => 'modeling_' + k),
       'graph action union and order',
     )
-    assert.equal(actions.length, 29)
+    assert.equal(actions.length, 30)
     assert.deepEqual(
-      actions.slice(28).map((a) => a.op),
+      actions.slice(28, 29).map((a) => a.op),
       Object.keys(evaluateSignatures).map((k) => 'modeling_' + k),
+    )
+    assert.deepEqual(
+      actions.slice(29).map((a) => a.op),
+      Object.keys(primitiveSignatures).map((k) => 'modeling_' + k),
     )
     const baseRead = (actions.find((a) => a.op === 'modeling_modifier_list') as Row)
       .errors as string[]
@@ -856,13 +892,16 @@ describe('modeling v1 declaration freeze', () => {
     const initial = Object.keys(signatures).map((k) => 'modeling_' + k)
     const graph = Object.keys(graphSignatures).map((k) => 'modeling_' + k)
     const evaluation = Object.keys(evaluateSignatures).map((k) => 'modeling_' + k)
+    const primitive = Object.keys(primitiveSignatures).map((k) => 'modeling_' + k)
     assert.equal(initial.length, 17)
     assert.equal(graph.length, 11)
-    assert.equal(actions.length, 29)
+    assert.equal(evaluation.length, 1)
+    assert.equal(primitive.length, 1)
+    assert.equal(actions.length, 30)
     assert.deepEqual(
       actions.map((a) => a.op),
-      [...initial, ...graph, ...evaluation],
-      'evaluation appended after the unchanged initial and graph slices',
+      [...initial, ...graph, ...evaluation, ...primitive],
+      'evaluation and base primitive appended after the unchanged initial and graph slices',
     )
     const evaluate = actions[28]
     assert.deepEqual(Object.keys(evaluate).sort(), [
@@ -910,7 +949,7 @@ describe('modeling v1 declaration freeze', () => {
       expect(() => validate(copy), label).toThrow()
     }
     const evaluate = (x: typeof data) => x.actions[28]
-    mutate((x) => x.actions.pop(), 'missing evaluate')
+    mutate((x) => x.actions.splice(28, 1), 'missing evaluate')
     mutate((x) => {
       const action = evaluate(x)
       x.actions[28] = x.actions[27]
@@ -947,5 +986,154 @@ describe('modeling v1 declaration freeze', () => {
     )
     mutate((x) => (evaluate(x).errors as string[]).push('scope_conflict'), 'extra write error')
     mutate((x) => (evaluate(x).errors as string[]).push('out_of_range'), 'extra graph error')
+  })
+  it('appends the single base-primitive creation action after evaluation with ordered parameters, defaults and bevel_add errors', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const initial = Object.keys(signatures).map((k) => 'modeling_' + k)
+    const graph = Object.keys(graphSignatures).map((k) => 'modeling_' + k)
+    const evaluation = Object.keys(evaluateSignatures).map((k) => 'modeling_' + k)
+    const primitive = Object.keys(primitiveSignatures).map((k) => 'modeling_' + k)
+    assert.equal(actions.length, 30)
+    assert.deepEqual(
+      actions.map((a) => a.op),
+      [...initial, ...graph, ...evaluation, ...primitive],
+      'base primitive appended last after the unchanged earlier slices',
+    )
+    const box = actions[29]
+    assert.deepEqual(Object.keys(box).sort(), [
+      'effect',
+      'errors',
+      'op',
+      'owner',
+      'parameters',
+      'roles',
+      'summary',
+      'tier',
+    ])
+    assert.equal(box.op, 'modeling_box_create')
+    assert.equal(box.owner, 'P')
+    assert.equal(box.tier, 'blender-session')
+    assert.equal(box.effect, 'write')
+    assert.deepEqual(box.roles, ['main', 'sub'])
+    assert.deepEqual(
+      Object.entries(box.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      }),
+      [
+        'length_mm:length_mm',
+        'width_mm:length_mm',
+        'height_mm:length_mm',
+        'x_mm?:gn_number',
+        'y_mm?:gn_number',
+        'z_mm?:gn_number',
+        'name?:text',
+        'persistence:persistence',
+      ],
+    )
+    const params = box.parameters as Record<string, Row>
+    for (const name of ['x_mm', 'y_mm', 'z_mm']) assert.equal(params[name].default, 0, name)
+    assert.equal(params.persistence.const, 'bake')
+    const bevel = actions.find((a) => a.op === 'modeling_bevel_add') as Row
+    assert.deepEqual(box.errors, bevel.errors, 'box_create errors match bevel_add order')
+    assert.doesNotThrow(() => validate(data))
+    const md = doc()
+    expect(md).toContain(
+      '| `modeling_box_create` | P | write | `length_mm:length_mm, width_mm:length_mm, height_mm:length_mm, x_mm?:gn_number, y_mm?:gn_number, z_mm?:gn_number, name?:text, persistence:persistence` | 按毫米尺寸与中心位置新建长方体，返回独立的对象和网格引用 |',
+    )
+    expect(md).toContain('dbf95f60598ca950cb54f0bf47ea677b65ade2db86e5549f3916ace029bae401')
+    expect(md).toContain('## 2026-12-29 · 单一基体创建动作')
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d')
+    expect(md).toContain('6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b')
+    expect(md).toContain('43b1f1e60e008a9ddd985de875b30b7e9999caa96c7b5d45414464e7960bbe3f')
+    expect(md).toContain('## 2026-12-28 · 增量图动作并集')
+    expect(md).toContain('## 2026-12-29 · 单一只读评估动作')
+  })
+  it('rejects base-primitive action drift in order, ownership, signature, defaults, bake intent and errors', () => {
+    const data = JSON.parse(source())
+    const mutate = (change: (x: typeof data) => void, label: string) => {
+      const copy = structuredClone(data)
+      change(copy)
+      expect(() => validate(copy), label).toThrow()
+    }
+    const box = (x: typeof data) => x.actions[29]
+    mutate((x) => x.actions.pop(), 'missing box_create')
+    mutate((x) => {
+      const action = box(x)
+      x.actions[29] = x.actions[28]
+      x.actions[28] = action
+    }, 'box_create not appended last')
+    mutate((x) => {
+      const params = box(x).parameters as Record<string, Row>
+      box(x).parameters = {
+        width_mm: params.width_mm,
+        length_mm: params.length_mm,
+        height_mm: params.height_mm,
+        x_mm: params.x_mm,
+        y_mm: params.y_mm,
+        z_mm: params.z_mm,
+        name: params.name,
+        persistence: params.persistence,
+      }
+    }, 'box_create parameter order')
+    mutate((x) => (box(x).owner = 'H'), 'box_create owner')
+    mutate((x) => (box(x).tier = 'host-local'), 'box_create tier')
+    mutate((x) => (box(x).effect = 'read'), 'box_create effect')
+    mutate((x) => (box(x).roles = ['main']), 'box_create roles')
+    mutate((x) => (box(x).roles = ['sub', 'main']), 'box_create roles order')
+    mutate((x) => delete (box(x).parameters as Row).length_mm, 'missing length_mm')
+    mutate(
+      (x) => (((box(x).parameters as Row).width_mm as Row).required = false),
+      'optional width_mm',
+    )
+    mutate((x) => (((box(x).parameters as Row).height_mm as Row).type = 'text'), 'height_mm type')
+    mutate((x) => (((box(x).parameters as Row).x_mm as Row).required = true), 'required x_mm')
+    mutate((x) => (((box(x).parameters as Row).x_mm as Row).default = 1), 'x_mm default')
+    mutate((x) => (((box(x).parameters as Row).y_mm as Row).default = -1), 'y_mm default')
+    mutate((x) => (((box(x).parameters as Row).z_mm as Row).default = '0'), 'z_mm default type')
+    mutate((x) => (((box(x).parameters as Row).name as Row).required = true), 'required name')
+    mutate((x) => (((box(x).parameters as Row).name as Row).type = 'id'), 'name type')
+    mutate(
+      (x) => (((box(x).parameters as Row).persistence as Row).const = 'keep_live'),
+      'persistence const',
+    )
+    mutate(
+      (x) => delete ((box(x).parameters as Row).persistence as Row).const,
+      'missing persistence const',
+    )
+    mutate(
+      (x) => (((box(x).parameters as Row).persistence as Row).required = false),
+      'optional persistence',
+    )
+    mutate(
+      (x) => ((box(x).parameters as Row).owner = { type: 'text', required: false }),
+      'owner parameter',
+    )
+    mutate(
+      (x) => ((box(x).parameters as Row).target = { type: 'resource', required: true }),
+      'target parameter',
+    )
+    mutate(
+      (x) => ((box(x).parameters as Row).scope = { type: 'text', required: false }),
+      'scope parameter',
+    )
+    mutate(
+      (x) => ((box(x).parameters as Row).caller = { type: 'text', required: false }),
+      'caller parameter',
+    )
+    mutate(
+      (x) =>
+        (box(x).errors = (box(x).errors as string[]).filter((code) => code !== 'scope_conflict')),
+      'missing scope_conflict',
+    )
+    mutate((x) => (box(x).errors as string[]).push('modeling_invalid_order'), 'extra invalid_order')
+    mutate((x) => (box(x).errors as string[]).push('out_of_range'), 'extra graph error')
+    mutate((x) => {
+      const errors = [...(box(x).errors as string[])]
+      ;[errors[6], errors[8]] = [errors[8], errors[6]]
+      box(x).errors = errors
+    }, 'box_create error order')
   })
 })
