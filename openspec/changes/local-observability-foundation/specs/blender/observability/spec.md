@@ -132,7 +132,7 @@ Gateway MUST 为每个 App 独立维护低基数进程内指标，覆盖请求�
 
 ### Requirement: 可信健康与静默失效检测
 
-健康 MUST 由显式采集器结果组成；所有登记的采集器都是必需的，采集器抛错、超时或返回非法结果 MUST 形成固定的 `health_collector_failed` issue 并使健康降级，不能用 0 或空值冒充健康。健康 MUST 覆盖 addon 就绪与握手、bpy 就绪证据、engine 在途超时、队列不推进、worker 异常退出或启动卡住、事件循环滞后、请求/流停滞与日志 writer/addon 日志降级；证据不足（包括 bpy 证据缺失、实例不匹配或超过策略时效）MUST 为未就绪。
+健康 MUST 由显式采集器结果组成；所有登记的采集器都是必需的，采集器抛错、超时或返回非法结果 MUST 形成固定的 `health_collector_failed` issue 并使健康降级，不能用 0 或空值冒充健康。健康 MUST 覆盖 addon 就绪与握手、bpy 就绪证据、engine 在途超时、队列不推进、worker 异常退出或启动卡住、事件循环滞后、请求/流停滞与日志 writer/addon 日志降级；证据不足（包括 bpy 证据缺失、实例不匹配、不 ok，或在没有在途真实 bpy 操作时超过策略时效）MUST 为未就绪；合法的长时 bpy 操作在途时只由引擎在途超时检测悬挂，不得仅因最后完成证据过期而误报未就绪。
 
 #### Scenario: 采集器抛错仍暴露问题
 - **WHEN** 任一健康采集器抛出异常

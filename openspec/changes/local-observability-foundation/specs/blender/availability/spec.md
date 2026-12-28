@@ -4,7 +4,7 @@
 
 ### Requirement: 健康与就绪使用同一可信证据
 
-`/health` MUST 区分 liveness（HTTP 可应答，保留 `ok:true`）与 readiness（有真实 bpy 操作/探测产生的缓存证据表明 addon 与 bpy 可用；addon 握手或 HTTP 可达本身不是 bpy 证据）；证据缺失、实例不匹配、不 ok 或超过策略时效 MUST 为未就绪并给出 `bpy_not_ready`。`/status`、`/doctor` 与 `/health` MUST 使用同一 HealthService 就绪来源；`/status`、`/doctor` 可保留既有 legacy live 探测字段，但必须把结果写入证据缓存，且不能把探测成功直接当作 bpy 已就绪；健康采集器异常或超时 MUST 显式成为采集失败 issue，不得用默认值伪造成健康；HealthService 计算就绪与 `/health` MUST NOT 同步往返 Blender。
+`/health` MUST 区分 liveness（HTTP 可应答，保留 `ok:true`）与 readiness（有真实 bpy 操作/探测产生的缓存证据表明 addon 与 bpy 可用；addon 握手或 HTTP 可达本身不是 bpy 证据）；证据缺失、实例不匹配、不 ok，或在没有在途真实 bpy 操作且超过策略时效时 MUST 为未就绪并给出 `bpy_not_ready`；合法的长时 bpy 操作在途时保留已有 ok 证据不被判 stale，悬挂由 engine 在途超时负责检测。`/status`、`/doctor` 与 `/health` MUST 使用同一 HealthService 就绪来源；`/status`、`/doctor` 可保留既有 legacy live 探测字段，但必须把结果写入证据缓存，且不能把探测成功直接当作 bpy 已就绪；健康采集器异常或超时 MUST 显式成为采集失败 issue，不得用默认值伪造成健康；HealthService 计算就绪与 `/health` MUST NOT 同步往返 Blender。
 
 #### Scenario: 没有 Blender 时不假装就绪
 - **WHEN** Gateway 能应答 /health 但没有 ready addon 或没有 bpy 就绪证据
@@ -15,8 +15,12 @@
 - **THEN** /health 包含 health_collector_failed（或固定采集失败 issue）与错误来源，ready=false，且该结果与 /status、/doctor 一致
 
 #### Scenario: 没有或过期的 bpy 证据不算就绪
-- **WHEN** addon 已握手但尚无真实 bpy 操作证据，或缓存证据属于旧 instanceId，或证据时间超过 bpyEvidenceMaxAgeMs
+- **WHEN** addon 已握手但尚无真实 bpy 操作证据，或缓存证据属于旧 instanceId/不 ok，或没有在途 bpy 操作且证据时间超过 bpyEvidenceMaxAgeMs
 - **THEN** bpy issue 为 bpy_not_ready（evidence 标明 missing/stale/not_ready），ready=false；/health 不调用 addon.send；/status、/doctor 的 readiness 与该结果同源
+
+#### Scenario: 长时 bpy 操作不被证据过期误报
+- **WHEN** 已有 ok 的 bpy 证据，随后一个合法的 bpy 操作在途持续超过 bpyEvidenceMaxAgeMs（且未超过该操作的 timeout+grace）
+- **THEN** 在途期间健康仍保持 ready（悬挂由 engine_inflight_overdue 检测）；操作完成回到空闲后若超过策略时效没有得到新证据，才产生 stale 的 bpy_not_ready
 
 ### Requirement: 探活失败保留可解释原因
 
