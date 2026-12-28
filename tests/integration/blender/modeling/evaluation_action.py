@@ -269,6 +269,19 @@ def base_bundle_and_readonly_case():
     value_copy = json.loads(json.dumps(value))
     result = action.execute_read(value, scene=bpy.context.scene)
     assert value == value_copy
+    from dsh_blender_runtime.modeling.actions import dispatch
+
+    trusted = {
+        "caller": {"id": "evaluation-probe", "role": "main"},
+        "session": {"id": "evaluation-probe", "active": True, "authorized": True},
+    }
+    with dispatch.bound_call(trusted):
+        routed = dispatch.execute("modeling_evaluate", value)
+    assert routed["ok"] is True, routed.get("failure")
+    for key in ("geometry", "verdict"):
+        stored = routed["assessment"][key]
+        assert stored["payload_json"] == result["assessment"][key]["payload_json"], key
+        assert ee.EvaluationEvidenceBundle.from_dict(stored).digest == stored["digest"]
     geometry, verdict, geometry_payload, verdict_payload = assert_success(
         result,
         obj_ref,
