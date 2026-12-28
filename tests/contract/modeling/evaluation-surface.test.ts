@@ -28,7 +28,7 @@ describe('1.24 protected evaluation', () => {
     expect(descriptor).toMatchObject(meta)
     expect(Reflect.get(MODELING_OP_POLICY, op)).toMatchObject(meta)
     expect(PLAN_SESSION_FREE_OPS).not.toContain(op)
-    const schema = Reflect.get(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode
+    const schema: JsonSchemaNode = JSON.parse(JSON.stringify(MODELING_ACTION_SCHEMAS[op]))
     expect(validateJsonSchemaValue(schema, parameters)).toEqual([])
     for (const field of Object.keys(parameters)) {
       const copy = { ...parameters }
