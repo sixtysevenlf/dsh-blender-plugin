@@ -331,6 +331,7 @@ export default defineConfig([
         { type: 'runtime-services', pattern: 'runtime/services' },
         { type: 'runtime-capabilities', pattern: 'runtime/capabilities' },
         { type: 'runtime-trio', pattern: 'runtime/tripo' },
+        { type: 'runtime-diagnostics', pattern: 'runtime/diagnostics' },
       ],
       'boundaries/files': [{ pattern: 'runtime/*.ts', category: 'runtime-root' }],
       'boundaries/ignore': ['lib/**'],
@@ -583,6 +584,12 @@ export default defineConfig([
               from: { element: { type: 'runtime-trio' } },
               allow: { to: { file: { categories: 'runtime-root' } } },
             },
+            {
+              // Offline diagnostics CLI reads local files only; its sole runtime
+              // import is runtime/home.ts (plus shared redaction pure helpers).
+              from: { element: { type: 'runtime-diagnostics' } },
+              allow: { to: { file: { categories: 'runtime-root' } } },
+            },
           ],
         },
       ],
@@ -689,6 +696,41 @@ export default defineConfig([
               message: '不引入遥测 SDK，只做本地诊断。',
             },
             { group: ['prom-client'], message: 'prom-client 属于 runtime/core/observability。' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Offline diagnostics CLI: local file reading only; never open network sockets
+    // or import the shared logger (which would load pino).
+    files: ['runtime/diagnostics/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'node:http',
+                'node:https',
+                'node:http2',
+                'node:net',
+                'node:tls',
+                'node:dgram',
+                'http',
+                'https',
+                'net',
+                'tls',
+                'undici',
+                'axios',
+              ],
+              message: '诊断 CLI 只读本地文件，不发起网络请求。',
+            },
+            {
+              group: ['#shared/observability/logger.js', '../shared/observability/logger.js'],
+              message: '诊断 CLI 只使用 shared/observability 的脱敏/截断纯函数，不创建 logger。',
+            },
           ],
         },
       ],
