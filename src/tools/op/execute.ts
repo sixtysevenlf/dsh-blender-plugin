@@ -153,35 +153,6 @@ function mixedModelingFailure(op: string): unknown {
   })
 }
 
-function nestedModelingFailure(): unknown {
-  return toolError('invalid_params', {
-    message: 'blender_op 的 modeling 必须是顶层参数（与 op 同级）；当前 modeling 被放进了 args。',
-    next_action: '把 args.modeling 的内容移到顶层 modeling（与 op 同级），保留顶层 op 后重试。',
-  })
-}
-
-function missingModelingFailure(): unknown {
-  return toolError('invalid_params', {
-    message:
-      'blender_op 的建模动作需要顶层 modeling 对象（与 op 同级）；当前顶层和 args 都没有 modeling。',
-    next_action:
-      '在 blender_op 顶层同时传 op 和 modeling，并按 blender_op 工具中 op 参数的 schema 对应动作分支填写 modeling。',
-  })
-}
-
-function argsHasModeling(args: unknown): boolean {
-  if (isRecord(args) && Object.hasOwn(args, 'modeling')) return true
-  if (typeof args !== 'string') return false
-  const trimmed = args.trim()
-  if (!trimmed || trimmed[0] !== '{') return false
-  try {
-    const parsed: unknown = JSON.parse(trimmed)
-    return isRecord(parsed) && Object.hasOwn(parsed, 'modeling')
-  } catch {
-    return false
-  }
-}
-
 /** 路由新建模动作与混入 modeling 的旧动作；两者都不进入旧 executeOp 与 ensureGateway。 */
 async function routeModelingOp(
   args: Record<string, unknown>,
@@ -196,12 +167,6 @@ async function routeModelingOp(
   const record = kernelOp ? raw : stripModelTrustFields(raw)
   const op = typeof record.op === 'string' ? record.op : ''
   if (op && dispatch.legal.includes(op)) {
-    if (!Object.hasOwn(record, 'modeling')) {
-      return {
-        handled: true,
-        value: argsHasModeling(record.args) ? nestedModelingFailure() : missingModelingFailure(),
-      }
-    }
     return { handled: true, value: await dispatch.modeling.invoke(record, dispatch.exec) }
   }
   if (Object.hasOwn(record, 'modeling')) {
