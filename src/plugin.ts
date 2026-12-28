@@ -7,6 +7,10 @@
 import { PLUGIN_VERSION } from './constants.js'
 import { modelingSelectors, operatorSelectors, workflowSelectors } from './modeling/rollout.js'
 import { createTaskInvokerBridge } from './modeling/tasks/invoker-bridge.js'
+import {
+  createKernelTransportBinding,
+  mergeModelingOpBindings,
+} from './modeling/operators/kernel-transport.js'
 import { registerModelingReadTransport } from './modeling/web/host-read-transport.js'
 import { installNativeDelegation } from './host/native-delegation.js'
 import { registerModelingPreset } from './modeling/guidance/preset.js'
@@ -237,6 +241,7 @@ function registerRuntimeRpcHost(
  */
 function resolveModelingOp(
   ctx: HostContext,
+  binding: GatewayBinding,
   hostProfile: HostProfileResolution,
   homeLayout: HostHomeLayoutResult,
 ): ModelingOpBinding | undefined {
@@ -249,7 +254,11 @@ function resolveModelingOp(
   ) {
     return undefined
   }
-  return createTaskInvokerBridge(ctx, hostProfile.home, operatorSelectors(profileName))
+  const selectors = operatorSelectors(profileName)
+  const workflow = workflowSelectors(profileName)
+  const host = createTaskInvokerBridge(ctx, hostProfile.home, selectors)
+  const kernel = createKernelTransportBinding({ binding, selectors, workflow })
+  return mergeModelingOpBindings(host, kernel)
 }
 
 /**
@@ -285,7 +294,7 @@ function registerModelingToolSurface(
   registerToolSurface(
     ctx,
     binding,
-    resolveModelingOp(ctx, hostProfile, homeLayout),
+    resolveModelingOp(ctx, binding, hostProfile, homeLayout),
     resolveToolSelectors(ctx, hostProfile, homeLayout),
   )
 }

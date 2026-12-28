@@ -1,6 +1,6 @@
 /** blender_op：catalog 算子（plan）+ loop / opt / preset 子面；可选接入建模算子适配器。 */
 import { legalModelingOps } from '../../contracts/modeling-op.js'
-import { vModelingOpTool, vTool } from '../../contracts/tool.js'
+import { vKernelModelingOpTool, vModelingOpTool, vTool } from '../../contracts/tool.js'
 import { DESCRIPTION, TOOL_NAME, type Args } from './schema.js'
 import { render, renderOpValue } from './present.js'
 import type { HostContext } from '../../host/context.js'
@@ -10,16 +10,33 @@ import type { GatewayBinding } from '../../host/gateway-binding.js'
 
 export type { KernelModelingBinding, ModelingOpBinding } from './execute.js'
 
+function legacyOpTool(ctx: HostContext, binding: GatewayBinding) {
+  return vTool(TOOL_NAME, {
+    description: DESCRIPTION,
+    render,
+    isConcurrencySafe: () => false,
+    timeoutMs: T.opt,
+    async execute(args: Args) {
+      return executeOp(ctx, binding, args as unknown as Record<string, unknown>)
+    },
+  })
+}
+
 function buildOpTool(ctx: HostContext, binding: GatewayBinding, modeling?: ModelingOpBinding) {
   const legal = modeling ? legalModelingOps(modeling.ops) : []
-  if (!modeling || legal.length === 0) {
-    return vTool(TOOL_NAME, {
+  const kernel = modeling?.kernel
+  if (!modeling || (!kernel && legal.length === 0)) return legacyOpTool(ctx, binding)
+  if (kernel) {
+    const legalKernel = kernel.legalOps()
+    if (legal.length === 0 && legalKernel.length === 0) return legacyOpTool(ctx, binding)
+    const allLegal = [...legal, ...legalKernel]
+    return vKernelModelingOpTool(legal, kernel, {
       description: DESCRIPTION,
-      render,
+      render: (args, value) => renderOpValue(args, value, modeling, allLegal),
       isConcurrencySafe: () => false,
       timeoutMs: T.opt,
-      async execute(args: Args) {
-        return executeOp(ctx, binding, args as unknown as Record<string, unknown>)
+      async execute(args, exec) {
+        return executeOp(ctx, binding, args, { modeling, legal: allLegal, exec })
       },
     })
   }
