@@ -104,6 +104,24 @@ const FROZEN_P = [
 const FROZEN = [...FROZEN_H, ...FROZEN_P] as const
 const P_READ = ['modeling_observe', 'modeling_modifier_list'] as const
 const P_WRITE = FROZEN_P.filter((op) => !(P_READ as readonly string[]).includes(op))
+const GRAPH_P = [
+  'modeling_gn_catalog',
+  'modeling_gn_inspect',
+  'modeling_gn_sample',
+  'modeling_gn_create',
+  'modeling_gn_add',
+  'modeling_gn_property',
+  'modeling_gn_default',
+  'modeling_gn_connect',
+  'modeling_gn_expose',
+  'modeling_gn_attach',
+  'modeling_gn_value',
+] as const
+const ALL_P = [...FROZEN_P, ...GRAPH_P] as const
+const UNION = [...FROZEN, ...GRAPH_P] as const
+const GRAPH_READ = ['modeling_gn_catalog', 'modeling_gn_inspect', 'modeling_gn_sample'] as const
+const ALL_READ = [...P_READ, ...GRAPH_READ] as const
+const ALL_WRITE = ALL_P.filter((op) => !(ALL_READ as readonly string[]).includes(op))
 const SIX_TOOLS = [
   'blender_inspect',
   'blender_op',
@@ -493,6 +511,87 @@ describe('4.10 first kernel ops surface', () => {
         tool.actions,
       )
       expect(publicContract.toolActions[tool.name]).toEqual(tool.actions)
+    }
+  })
+
+  it('projects the exact initial seventeen plus eleven graph actions as one generated union', async () => {
+    expect(FROZEN).toHaveLength(17)
+    expect(GRAPH_P).toHaveLength(11)
+    expect(ALL_P).toHaveLength(20)
+    expect(UNION).toHaveLength(28)
+    expect(source.actions.map((action) => action.op)).toEqual([...UNION])
+    expect(source.actions.slice(0, 17).map((action) => action.op)).toEqual([...FROZEN])
+    expect(source.actions.slice(17).map((action) => action.op)).toEqual([...GRAPH_P])
+    expect(generation.source.counts).toEqual({ total: 28, hostLocal: 8, blenderSession: 20 })
+    expect([...MODELING_ACTION_ENUM]).toEqual([...UNION])
+    expect(MODELING_ACTION_ENUM.slice(0, 17)).toEqual([...FROZEN])
+    expect(MODELING_ACTION_ENUM.slice(17)).toEqual([...GRAPH_P])
+    expect(MODELING_ACTION_DESCRIPTORS.map((entry) => entry.op)).toEqual([...UNION])
+    expect(Object.keys(MODELING_OP_POLICY)).toEqual([...UNION])
+    expect(MODELING_CATALOG.map((entry) => entry.op)).toEqual([...UNION])
+    expect(Object.keys(MODELING_ACTION_SCHEMAS)).toEqual([...UNION])
+    expect(Object.keys(MODELING_ACTION_VALIDATION)).toEqual([...UNION])
+    const graph = source.actions.slice(17)
+    expect(graph.every((action) => action.owner === 'P')).toBe(true)
+    expect(graph.every((action) => action.tier === 'blender-session')).toBe(true)
+    expect(graph.every((action) => action.roles.join(',') === 'main,sub')).toBe(true)
+    expect(graph.filter((action) => action.effect === 'read').map((action) => action.op)).toEqual([
+      ...GRAPH_READ,
+    ])
+    expect(graph.filter((action) => action.effect === 'write').map((action) => action.op)).toEqual(
+      ALL_WRITE,
+    )
+    const pythonActions = await pythonModelingActions()
+    expect(Object.keys(pythonActions)).toEqual([...ALL_P])
+    expect(Object.keys(pythonActions).slice(0, 9)).toEqual([...FROZEN_P])
+    expect(Object.keys(pythonActions).slice(9)).toEqual([...GRAPH_P])
+    for (const op of GRAPH_P) expect(pythonActions[op]).toEqual(descriptors.get(op))
+    const resource = { id: UUID, kind: 'object', revision: 1, generation: 0 }
+    const tree = { id: UUID, kind: 'node_tree', revision: 1, generation: 0 }
+    const samples: Record<string, JsonRecord> = {
+      modeling_gn_catalog: { query: 'Grid' },
+      modeling_gn_inspect: { target: tree, node: 'n1' },
+      modeling_gn_sample: { target: resource, tree },
+      modeling_gn_create: { target: resource, name: 'Geometry' },
+      modeling_gn_add: { target: tree, node_type: 'GeometryNodeMeshGrid', shared: false },
+      modeling_gn_property: {
+        target: tree,
+        node: 'n1',
+        property: 'operation',
+        choice: 'ADD',
+        shared: true,
+      },
+      modeling_gn_default: { target: tree, node: 'n1', socket: 'Value', value: -0.5, shared: false },
+      modeling_gn_connect: {
+        target: tree,
+        source: 'n1:output:Mesh',
+        destination: 'n2:input:Geometry',
+        shared: false,
+      },
+      modeling_gn_expose: {
+        target: tree,
+        name: 'Height',
+        socket_type: 'NodeSocketFloat',
+        direction: 'INPUT',
+        default_value: 0,
+        minimum: -1,
+        maximum: 2,
+        shared: false,
+      },
+      modeling_gn_attach: { target: resource, tree },
+      modeling_gn_value: { target: resource, tree, identifier: 'c1', value: -0.25 },
+    }
+    for (const op of GRAPH_P) {
+      const sample = samples[op]
+      expect(validateJsonSchemaValue(schemaOf(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode, sample), op).toEqual([])
+      expect(validateJsonSchemaValue(schemaOf(MODELING_ACTION_VALIDATION, op) as JsonSchemaNode, sample), op).toEqual([])
+      expect(
+        validateJsonSchemaValue(schemaOf(MODELING_ACTION_SCHEMAS, op) as JsonSchemaNode, {
+          ...sample,
+          caller: 'main',
+        }).length,
+        op + ' caller',
+      ).toBeGreaterThan(0)
     }
   })
 })

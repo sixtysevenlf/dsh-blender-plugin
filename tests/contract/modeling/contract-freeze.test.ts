@@ -62,6 +62,21 @@ const signatures: Record<string, string> = {
     'target:resource cutter:resource operation:boolean_operation persistence:persistence consume_cutter?:bool',
 }
 
+const graphSignatures: Record<string, string> = {
+  gn_catalog: 'query?:text',
+  gn_inspect: 'target:resource node?:text',
+  gn_sample: 'target:resource tree:resource',
+  gn_create: 'target:resource name?:text',
+  gn_add: 'target:resource node_type:text shared?:bool',
+  gn_property: 'target:resource node:text property:text choice:text shared?:bool',
+  gn_default: 'target:resource node:text socket:text value:gn_number shared?:bool',
+  gn_connect: 'target:resource source:text destination:text shared?:bool',
+  gn_expose:
+    'target:resource name:text socket_type:gn_socket direction:gn_direction default_value?:gn_number minimum?:gn_number maximum?:gn_number shared?:bool',
+  gn_attach: 'target:resource tree:resource',
+  gn_value: 'target:resource tree:resource identifier:text value:gn_number',
+}
+
 const resources = `contact-and-support hard-surface-and-shading hard-surface-judgement
 hard-surface-live-iteration independent-review mixed-assembly modeling-task-hygiene
 organic-soft-procedural procedural-geometry-nodes procedural-gn-iteration projection-and-scale
@@ -585,4 +600,112 @@ describe('modeling v1 declaration freeze', () => {
     expect(() => inspectErrorDocs(JSON.parse(source()).errors.domain, changed)).toThrow()
   })
   it('checks public interoperability vectors without a signing key', checkVectors)
+  it('requires the additive graph action union with exact signatures, types, order and owned errors', () => {
+    const data = JSON.parse(source())
+    const actions: Row[] = data.actions
+    const initialCount = Object.keys(signatures).length
+    assert.equal(initialCount, 17)
+    assert.deepEqual(
+      actions.slice(0, initialCount).map((a) => a.op),
+      Object.keys(signatures).map((k) => 'modeling_' + k),
+    )
+    const graph = actions.slice(initialCount)
+    assert.deepEqual(
+      graph.map((a) => a.op),
+      Object.keys(graphSignatures).map((k) => 'modeling_' + k),
+      'graph action union and order',
+    )
+    const baseRead = (actions.find((a) => a.op === 'modeling_modifier_list') as Row)
+      .errors as string[]
+    const baseWrite = (actions.find((a) => a.op === 'modeling_bevel_add') as Row).errors as string[]
+    const expectedErrors: Record<string, string[]> = {
+      gn_catalog: baseRead,
+      gn_inspect: baseRead,
+      gn_sample: [...baseRead, 'modeling_coverage_incomplete'],
+      gn_create: baseWrite,
+      gn_add: baseWrite,
+      gn_property: baseWrite,
+      gn_default: [...baseWrite, 'input_is_linked', 'out_of_range'],
+      gn_connect: baseWrite,
+      gn_expose: [...baseWrite, 'out_of_range'],
+      gn_attach: baseWrite,
+      gn_value: [...baseWrite, 'out_of_range'],
+    }
+    const readKeys = ['gn_catalog', 'gn_inspect', 'gn_sample']
+    for (const a of graph) {
+      const key = String(a.op).slice('modeling_'.length)
+      assert.equal(a.owner, 'P', key)
+      assert.equal(a.tier, 'blender-session', key)
+      assert.deepEqual(a.roles, ['main', 'sub'], key)
+      assert.equal(a.effect, readKeys.includes(key) ? 'read' : 'write', key)
+      assert.deepEqual(
+        Object.keys(a).sort(),
+        ['effect', 'errors', 'op', 'owner', 'parameters', 'roles', 'summary', 'tier'],
+        'action keys: ' + key,
+      )
+      const actual = Object.entries(a.parameters as Row).map(([name, p]) => {
+        row(p)
+        return `${name}${p.required ? '' : '?'}:${p.type}`
+      })
+      assert.deepEqual(actual.sort(), graphSignatures[key].split(' ').sort(), 'graph signature ' + key)
+      assert.deepEqual(
+        [...(a.errors as string[])].sort(),
+        [...expectedErrors[key]].sort(),
+        'graph errors: ' + key,
+      )
+    }
+    assert.equal(actions.length, 28)
+    assert.equal(data.types.gn_number, 'finite number')
+    assert.deepEqual(data.types.gn_socket, ['NodeSocketInt', 'NodeSocketFloat', 'NodeSocketGeometry'])
+    assert.deepEqual(data.types.gn_direction, ['INPUT', 'OUTPUT'])
+    const expectedDomain = [
+      'modeling_task_missing',
+      'modeling_task_stale',
+      'modeling_task_blocked',
+      'modeling_evidence_missing',
+      'modeling_resource_missing',
+      'modeling_revision_conflict',
+      'modeling_coverage_incomplete',
+      'modeling_invalid_order',
+      'modeling_recovery_required',
+      'modeling_decision_unavailable',
+      'modeling_decision_invalid',
+      'input_is_linked',
+      'out_of_range',
+    ].sort()
+    const domain = data.errors.domain as Record<string, Row>
+    assert.deepEqual(Object.keys(domain).sort(), expectedDomain)
+    assert.deepEqual(
+      Object.keys(domain)
+        .filter((code) => !code.startsWith('modeling_'))
+        .sort(),
+      ['input_is_linked', 'out_of_range'],
+    )
+    for (const code of ['input_is_linked', 'out_of_range']) {
+      complete(domain[code], ['owner', 'description', 'retryable'])
+      text(domain[code].description)
+      assert.equal(domain[code].owner, 'P', code)
+      assert.equal(domain[code].retryable, false, code)
+    }
+    assert.doesNotThrow(() => validate(data))
+  })
+  it('documents the expanded union and retains the original digest and historical review text', () => {
+    const data = JSON.parse(source())
+    const md = doc()
+    expect(md).toContain('0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe')
+    expect(md).toContain('62931862f703a315e8475a2cc5232712574ef0ceecec835a69e2b16760f0396d')
+    expect(md).toContain('## 2026-12-26 · 两侧独立复核')
+    expect(md).toContain('17 个动作共 54 个参数，Host 8 个动作、Python 9 个动作。')
+    expect(md).toContain(digest(source()))
+    for (const a of data.actions.slice(17)) {
+      const parameters = Object.entries(a.parameters)
+        .map(([k, p]) => {
+          const x = p as { type: string; required: boolean }
+          return `${k}${x.required ? '' : '?'}:${x.type}`
+        })
+        .join(', ')
+      expect(md).toContain(`| \`${a.op}\` | ${a.owner} | ${a.effect} | \`${parameters}\` |`)
+    }
+    for (const code of ['input_is_linked', 'out_of_range']) expect(md).toContain('`' + code + '`')
+  })
 })
