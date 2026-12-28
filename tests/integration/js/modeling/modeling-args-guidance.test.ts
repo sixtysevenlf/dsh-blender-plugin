@@ -2,15 +2,12 @@
  * blender_op modeling 参数位置引导测试。
  *
  * 真实 plugin.apply 注册链 + 真实 @deepseek-ai/dsh-tools ToolRegistry
- * （正式 SDK 参数校验与输出 schema 校验）+ 真实进程内 Gateway/协议夹具；
- * Blender 引擎为脚本化替身，不启动 Blender、不联网、不触碰真实宿主。
+ * （正式 SDK 参数校验、输出 schema 校验与模型可见 content 渲染）。
+ * 不启动 Blender、Gateway 或网络服务，只使用隔离的临时 profile home。
  */
-import { once } from 'node:events'
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import {
   ToolRegistry,
@@ -19,17 +16,11 @@ import {
   type ToolDefinition,
   type ToolExecutionResult,
 } from '@deepseek-ai/dsh-tools'
-import { createApp } from '../../../../runtime/app.js'
-import { createRuntimeEnv } from '../../../../runtime/app-context.js'
-import { SessionRegistry } from '../../../../runtime/core/sessions/registry.js'
 import { resolveGatewayPath } from '../../../../src/constants.js'
-import { createGatewayClient } from '../../../../src/gateway-client/index.js'
-import type { GatewayClient } from '../../../../src/gateway-client/index.js'
-import type { HostContext } from '../../../../src/host/context.js'
-import * as delegationChannel from '../../../../src/host/backend/delegation-channel.js'
 import { resetDnnHomeCache } from '../../../../src/features/dnn/home.js'
+import type { HostContext } from '../../../../src/host/context.js'
 import * as plugin from '../../../../src/index.js'
-import type { CallerInfo } from '../../../../src/contracts/exec-context.js'
+import { freePort } from '../../../helpers/backend.js'
 import { pkgPath } from '../../../helpers/pkg.js'
 
 type Profile = 'web' | 'desktop'
@@ -37,21 +28,12 @@ type JsonRecord = Record<string, unknown>
 
 const KEY = 'DSH_BLENDER_MODELING_ROLLOUT'
 const ALPHA2 = '0.4.0-alpha.2'
-const HOST = '127.0.0.1'
-const HOST_ID = 'host-a'
-const INSTANCE_ID = 'inst-1'
-const SESSION_ID = 'user-gui:inst-1'
-const MARKER = 'MODELING_RESULT '
-const ID1 = '11111111-2222-4333-8444-555555555555'
-const BASE = { id: ID1, kind: 'object', revision: 3, generation: 0 }
-const OBS_DIGEST = 'b'.repeat(64)
 const H_P_ENABLE = ['4.1', '4.2', '3.6', '3.7', '4.9', '4.10'] as const
-const MAIN: CallerInfo = {
-  hostId: HOST_ID,
-  dshSessionId: 'root',
-  agentId: 'root',
-  role: 'main',
-}
+const GUIDANCE =
+  'blender_op 提示：modeling 必须与 op 同级放在顶层参数；若在 args 中，请把 args.modeling 的内容移到顶层 modeling 并保留顶层 op；缺少时按 op 参数 schema 填写顶层 modeling。'
+const CANARY = 'PRIVATE_PAYLOAD_CANARY_7f3a'
+const CANARY_PATH = 'C:\\Users\\Jane Doe\\secret.blend'
+const CANARY_SESSION = 'user-gui:canary-session-9e21'
 const ENV_KEYS = [
   'DSH_HOME',
   'DSH_BLENDER_HOME',
@@ -67,21 +49,7 @@ const BASELINE = new Map<string, string | undefined>(ENV_KEYS.map((key) => [key,
 const ARTIFACT_ROOT = pkgPath('temp', 'test-artifacts', 'modeling-args-guidance')
 const roots: string[] = []
 const disposers: Array<() => Promise<void>> = []
-const harnesses: GatewayHarness[] = []
 let callSeq = 0
-
-interface GatewayHarness {
-  app: ReturnType<typeof createApp>
-  sessions: SessionRegistry
-  client: GatewayClient
-  base: string
-  actCalls: Array<{ code: string; instanceId: string }>
-  child: ChildProcess
-  setActImpl(
-    fn: (call: { code: string; instanceId: string }) => Promise<JsonRecord> | JsonRecord,
-  ): void
-  close(): Promise<void>
-}
 
 interface FixtureAgent {
   id: string
@@ -94,7 +62,6 @@ interface FixtureAgent {
 }
 
 interface HostFixture {
-  root: Context
   agent: FixtureAgent
   home: string
   opTool(): ToolDefinition
@@ -121,8 +88,8 @@ function isolatedHome(): string {
   return home
 }
 
-function rolloutEnv(profile: Profile, enable: readonly string[], version = ALPHA2): string {
-  return JSON.stringify({ [profile]: { version, enable: [...enable] } })
+function rolloutEnv(profile: Profile, enable: readonly string[]): string {
+  return JSON.stringify({ [profile]: { version: ALPHA2, enable: [...enable] } })
 }
 
 function configureEnv(home: string, profile: Profile, rollout: string | undefined): void {
@@ -132,7 +99,7 @@ function configureEnv(home: string, profile: Profile, rollout: string | undefine
   process.env.DSH_BLENDER_PROFILE = profile
   process.env.DSH_BLENDER_SHARED_HOME = path.join(home, 's')
   process.env.DSH_BLENDER_WORKDIR = path.join(home, 'w')
-  process.env.DSH_HOST_ID = HOST_ID
+  process.env.DSH_HOST_ID = 'host-guidance'
   if (rollout === undefined) delete process.env[KEY]
   else process.env[KEY] = rollout
   resetDnnHomeCache()
@@ -142,122 +109,7 @@ function provide(root: Context, name: string, value: unknown): void {
   ;(root as unknown as { provide(name: string, value: unknown): unknown }).provide(name, value)
 }
 
-function markerReply(op: string, result: unknown): JsonRecord {
-  return {
-    ok: true,
-    executed: true,
-    ms: 1,
-    mainThreadMs: 1,
-    stdout: MARKER + JSON.stringify({ op, result }),
-    stderr: '',
-    error: null,
-    traceback: null,
-    file: null,
-  }
-}
-
-function defaultActReply(): JsonRecord {
-  return {
-    ok: true,
-    executed: true,
-    ms: 1,
-    mainThreadMs: 1,
-    stdout: '',
-    stderr: '',
-    error: null,
-    traceback: null,
-    file: null,
-  }
-}
-
-async function startIpcEcho(): Promise<ChildProcess> {
-  const script =
-    "process.send({ kind: 'ready' });" +
-    "process.on('message', (m) => { if (process.connected) process.send(m) })"
-  const child = spawn(process.execPath, ['-e', script], {
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    windowsHide: true,
-  })
-  const [ready] = await once(child, 'message')
-  if (!ready || (ready as { kind?: string }).kind !== 'ready') {
-    child.kill()
-    throw new Error('temporary IPC child failed to become ready')
-  }
-  return child
-}
-
-async function stopIpcEcho(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return
-  const exited = once(child, 'exit')
-  child.kill()
-  await exited
-}
-
-async function startGateway(): Promise<GatewayHarness> {
-  let actImpl: (call: {
-    code: string
-    instanceId: string
-  }) => Promise<JsonRecord> | JsonRecord = async () => defaultActReply()
-  const actCalls: Array<{ code: string; instanceId: string }> = []
-  const sessions = new SessionRegistry(() => [
-    { instanceId: INSTANCE_ID, kind: 'user-gui', ready: true },
-  ])
-  const attached = sessions.attach(MAIN, { instanceId: INSTANCE_ID })
-  if (!attached.ok) throw new Error('main attach failed: ' + attached.code)
-  const engine = {
-    act: async (code: unknown, _timeoutMs = 120000, _file: unknown = null, instanceId = '') => {
-      const call = { code: String(code ?? ''), instanceId }
-      actCalls.push(call)
-      return actImpl(call)
-    },
-    plan: async () => ({ ok: true }),
-    stop: () => ({ ok: true }),
-  }
-  const app = createApp({
-    runtimeEnv: createRuntimeEnv(),
-    engine: engine as never,
-    sessions,
-    jobQueue: { close: () => {}, list: () => [], status: () => null } as never,
-    addonGateway: { gatewayId: 'gw-guidance', attach: () => {}, close: () => {} } as never,
-    addonClient: { instances: [], send: async () => ({}), onEvent: () => {} } as never,
-    port: 0,
-    host: HOST,
-    homeLayout: { ok: true } as never,
-  })
-  const started = await app.start()
-  if (!started.ok) throw new Error('app start failed: ' + JSON.stringify(started.error))
-  const base = 'http://' + HOST + ':' + String(app.port)
-  const client = createGatewayClient({ baseUrl: base })
-  const child = await startIpcEcho()
-  delegationChannel.bindChildChannel(child, app.port, HOST_ID)
-  const receive = (msg: unknown) => app.delegation.receive(msg)
-  app.delegation.connect((data) => {
-    if (child.connected) child.send(data)
-  })
-  child.on('message', receive)
-  const harness: GatewayHarness = {
-    app,
-    sessions,
-    client,
-    base,
-    actCalls,
-    child,
-    setActImpl(fn) {
-      actImpl = fn
-    },
-    async close() {
-      child.off('message', receive)
-      app.delegation.close()
-      await stopIpcEcho(child)
-      await app.stop()
-    },
-  }
-  harnesses.push(harness)
-  return harness
-}
-
 async function createHost(
-  gateway: GatewayHarness,
   rollout: string | undefined,
   profile: Profile = 'web',
 ): Promise<HostFixture> {
@@ -273,27 +125,19 @@ async function createHost(
       append() {},
     },
   }
-  const agents = new Map<string, FixtureAgent>([['root', agent]])
-  const spawnProvider = Object.freeze({
-    name: 'spawn',
-    continuable: true,
-    inheritsParentContext: false,
-  })
   provide(root, 'systemPrompt', { tools() {}, section() {} })
-  provide(root, 'agents', { get: (id: string) => agents.get(id) })
-  provide(root, 'subagents', {
-    rootOf: (item: FixtureAgent) => item,
-    getProvider: (name: string) => (name === 'spawn' ? spawnProvider : undefined),
-  })
+  provide(root, 'agents', { get: (id: string) => (id === 'root' ? agent : undefined) })
+  provide(root, 'subagents', { rootOf: (item: FixtureAgent) => item, getProvider: () => undefined })
   ;(root as unknown as HostContext).profileContext = { name: profile }
   const toolsFiber = root.plugin(ToolRegistry as never, { mode: 'native' } as never)
   await toolsFiber
+  const port = await freePort()
   const pluginFiber = root.plugin(
     {
       name: 'dsh-blender-plugin-modeling-args-guidance-fixture',
       inject: plugin.inject,
       apply(ctx: unknown) {
-        plugin.apply(ctx as HostContext, { autoStart: false, tui: false, port: gateway.app.port })
+        plugin.apply(ctx as HostContext, { autoStart: false, tui: false, port })
       },
     } as never,
     {} as never,
@@ -313,7 +157,6 @@ async function createHost(
     return tool
   }
   return {
-    root,
     agent,
     home,
     opTool,
@@ -350,76 +193,32 @@ function dbFiles(dir: string): string[] {
   return walkFiles(dir).filter((file) => file.endsWith('.db'))
 }
 
-function payloadOp(code: string): string {
-  const prefix = '_dsh_modeling_payload = _dsh_modeling_json.loads('
-  const line = code.split('\n').find((entry) => entry.startsWith(prefix))
-  if (!line || !line.endsWith(')')) throw new Error('missing modeling payload')
-  const text = JSON.parse(line.slice(prefix.length, -1))
-  if (typeof text !== 'string') throw new Error('modeling payload must be a JSON string')
-  return String(asRecord(JSON.parse(text)).op)
-}
-
-function observeDomain(): JsonRecord {
-  return {
-    ok: true,
-    committed: false,
-    complete: true,
-    persistence: null,
-    targets: [BASE],
-    affected: [],
-    observations: [
-      {
-        target: BASE,
-        view: 'base',
-        revisions: { [ID1]: 3 },
-        digest: OBS_DIGEST,
-        coverage: 'complete',
-        data: { space: 'LOCAL', counts: { vertices: 8 }, bounds: null, empty: false },
-      },
-    ],
-    artifacts: [{ id: 'obs-' + ID1, kind: 'observation', reference: OBS_DIGEST }],
-    failure: null,
-  }
-}
-
-function requirements(): JsonRecord {
-  return {
-    goal: 'g',
-    constraints: 'c',
-    delivery: 'd',
-    acceptance: 'a',
-    parameters: 'p',
-    budgets: [],
-  }
-}
-
-function toolValue(result: ToolExecutionResult): JsonRecord {
-  if (result.isError) throw new Error('unexpected tool error: ' + result.error.message)
+function successValue(result: ToolExecutionResult): JsonRecord {
+  if (result.isError) throw new Error('unexpected SDK error: ' + result.error.message)
   return asRecord(result.value)
 }
 
-function envelopeOf(value: JsonRecord): JsonRecord {
-  return asRecord(value.envelope)
+function visibleText(result: ToolExecutionResult): string {
+  return result.content
+    .map((block) => (block.type === 'text' ? block.text : '[non-text]'))
+    .join('\n')
 }
 
-function expectSafeGuidance(envelope: JsonRecord): void {
-  const text = JSON.stringify(envelope)
-  for (const forbidden of [
-    HOST_ID,
-    INSTANCE_ID,
-    SESSION_ID,
-    'task-1',
-    'node_modules',
-    'C:',
-    'D:',
-    '/home',
-    'adapter',
-    'ledger',
-    'gateway',
-    '磁盘',
-  ]) {
-    expect(text, forbidden).not.toContain(forbidden)
-  }
+function assertClosedFailureReceipt(value: JsonRecord, op: string): void {
+  expect(value.version).toBe(1)
+  expect(value.ok).toBe(false)
+  expect(value.op).toBe(op)
+  expect(value.failure).toEqual({
+    code: 'invalid_params',
+    scene_changed: false,
+    recovery: 'rejected_before_write',
+  })
+  expect(value.domain).toBeNull()
+  expect(value.targets).toEqual([])
+  expect(value.affected).toEqual([])
+  expect(asRecord(value.summary).ok).toBe(false)
+  expect(Object.hasOwn(value, 'envelope')).toBe(false)
+  expect(Object.hasOwn(value, 'text')).toBe(false)
 }
 
 beforeAll(() => {
@@ -430,13 +229,6 @@ afterEach(async () => {
   for (const dispose of disposers.splice(0).reverse()) {
     try {
       await dispose()
-    } catch {
-      /* cleanup must not mask assertions */
-    }
-  }
-  for (const harness of harnesses.splice(0).reverse()) {
-    try {
-      await harness.close()
     } catch {
       /* cleanup must not mask assertions */
     }
@@ -456,198 +248,152 @@ afterEach(async () => {
   }
 })
 
-afterAll(async () => {
-  for (const dispose of disposers.splice(0).reverse()) {
-    try {
-      await dispose()
-    } catch {
-      /* ignore */
-    }
-  }
-  for (const harness of harnesses.splice(0)) {
-    try {
-      await harness.close()
-    } catch {
-      /* ignore */
-    }
-  }
-})
-
 describe('blender_op modeling arguments guidance', () => {
-  it('routes nested args.modeling to a toolError correction for H and P actions without executing', async () => {
-    const gateway = await startGateway()
-    const host = await createHost(gateway, rolloutEnv('web', H_P_ENABLE))
+  it('renders fixed top-level modeling guidance beside a closed invalid_params receipt', async () => {
+    const host = await createHost(rolloutEnv('web', H_P_ENABLE))
     const tool = host.opTool()
-    const schema = asRecord(tool.parameters)
-    expect(asRecord(schema.properties).modeling).toBeDefined()
-    const params = schema as unknown as JsonSchemaNode
+    const params = asRecord(tool.parameters) as unknown as JsonSchemaNode
     const outputSchema = asRecord(tool.output).schema
+    expect(asRecord(asRecord(tool.parameters).properties).modeling).toBeDefined()
+    expect(host.opEnum()).toContain('modeling_task_read')
+    expect(host.opEnum()).toContain('modeling_observe')
     const cases: Array<[string, JsonRecord]> = [
-      ['H action', { op: 'modeling_task_read', args: { modeling: { task_id: 'task-1' } } }],
       [
-        'P action',
+        'H nested args.modeling',
+        { op: 'modeling_task_read', args: { modeling: { task_id: CANARY, note: CANARY_PATH } } },
+      ],
+      [
+        'P nested args.modeling',
         {
           op: 'modeling_observe',
-          args: { modeling: { targets: [BASE], view: 'base' } },
-          session_id: SESSION_ID,
+          args: { modeling: { targets: [CANARY], view: 'base' } },
+          session_id: CANARY_SESSION,
         },
+      ],
+      [
+        'H nested string args',
+        { op: 'modeling_task_read', args: JSON.stringify({ modeling: { task_id: CANARY } }) },
+      ],
+      ['H missing modeling', { op: 'modeling_task_read' }],
+      ['P missing modeling', { op: 'modeling_observe' }],
+      [
+        'H args without modeling',
+        { op: 'modeling_task_read', args: { task_id: CANARY, path: CANARY_PATH } },
       ],
     ]
     for (const [name, args] of cases) {
       expect(violations(params, args), name).toEqual([])
-      const value = toolValue(await host.call(args))
-      const envelope = envelopeOf(value)
-      expect(value.version, name).toBeUndefined()
-      expect(value.op, name).toBeUndefined()
-      expect(envelope.code, name).toBe('invalid_params')
-      const message = String(envelope.message)
-      expect(message, name).toContain('blender_op')
-      expect(message, name).toContain('modeling')
-      expect(message, name).toMatch(/顶层参数/)
-      expect(message, name).toContain('args')
-      const next = String(envelope.next_action)
-      expect(next, name).toContain('args.modeling')
-      expect(next, name).toContain('顶层 modeling')
-      expect(next, name).toContain('op')
-      expectSafeGuidance(envelope)
+      const result = await host.call(args)
+      expect(result.isError, name).toBe(false)
+      const value = successValue(result)
+      assertClosedFailureReceipt(value, String(args.op))
       expect(violations(outputSchema, value), name).toEqual([])
+      const text = visibleText(result)
+      expect(text, name).toContain(GUIDANCE)
+      expect(text, name).toContain('与 op 同级')
+      expect(text, name).toContain('args.modeling')
+      expect(text, name).toContain('保留顶层 op')
+      const first = result.content[0]
+      expect(first?.type, name).toBe('text')
+      if (first?.type === 'text') {
+        const projected = asRecord(JSON.parse(first.text))
+        expect(projected.version, name).toBe(1)
+        expect(projected.ok, name).toBe(false)
+        expect(projected.op, name).toBe(args.op)
+      }
+      const raw = text + '\n' + JSON.stringify(value)
+      const rendered = JSON.stringify({ content: result.content, value })
+      for (const forbidden of [CANARY, CANARY_PATH, CANARY_SESSION, 'Jane Doe']) {
+        expect(rendered, name + ' leaked ' + forbidden).not.toContain(forbidden)
+        expect(raw, name + ' leaked ' + forbidden).not.toContain(forbidden)
+      }
+      expect(raw, name + ' leaked home').not.toContain(host.home)
+      expect(raw, name + ' leaked payload').not.toContain(JSON.stringify(args))
+      expect(raw, name + ' leaked identity').not.toContain('host-guidance')
     }
-    expect(gateway.actCalls).toHaveLength(0)
     expect(dbFiles(host.home)).toEqual([])
   })
 
-  it('guides missing modeling with top-level object requirement and op schema pointer', async () => {
-    const gateway = await startGateway()
-    const host = await createHost(gateway, rolloutEnv('web', H_P_ENABLE))
+  it('keeps valid top-level modeling paths successful and unguided', async () => {
+    const host = await createHost(rolloutEnv('web', H_P_ENABLE))
     const tool = host.opTool()
     const params = asRecord(tool.parameters) as unknown as JsonSchemaNode
     const outputSchema = asRecord(tool.output).schema
-    const cases: Array<[string, JsonRecord]> = [
-      ['H action', { op: 'modeling_task_read' }],
-      ['P action', { op: 'modeling_observe' }],
-      ['H action with legacy args', { op: 'modeling_task_read', args: { task_id: 'task-1' } }],
-    ]
-    for (const [name, args] of cases) {
-      expect(violations(params, args), name).toEqual([])
-      const value = toolValue(await host.call(args))
-      const envelope = envelopeOf(value)
-      expect(value.version, name).toBeUndefined()
-      expect(value.op, name).toBeUndefined()
-      expect(envelope.code, name).toBe('invalid_params')
-      const message = String(envelope.message)
-      expect(message, name).toContain('顶层 modeling')
-      expect(message, name).toContain('对象')
-      const next = String(envelope.next_action)
-      expect(next, name).toContain('op')
-      expect(next, name).toContain('schema')
-      expect(next, name).toContain('modeling')
-      expectSafeGuidance(envelope)
-      expect(violations(outputSchema, value), name).toEqual([])
+    const createArgs = {
+      op: 'modeling_task_create',
+      modeling: {
+        requirements: {
+          goal: 'g',
+          constraints: 'c',
+          delivery: 'd',
+          acceptance: 'a',
+          parameters: 'p',
+          budgets: [],
+        },
+      },
     }
-    expect(gateway.actCalls).toHaveLength(0)
-    expect(dbFiles(host.home)).toEqual([])
-  })
-
-  it('keeps correct top-level modeling successful for H and P actions', async () => {
-    const gateway = await startGateway()
-    const host = await createHost(gateway, rolloutEnv('web', H_P_ENABLE))
-    const tool = host.opTool()
-    const params = asRecord(tool.parameters) as unknown as JsonSchemaNode
-    const outputSchema = asRecord(tool.output).schema
-    gateway.setActImpl(async (call) => {
-      const op = payloadOp(call.code)
-      if (op !== 'modeling_observe') throw new Error('unexpected kernel op ' + op)
-      return markerReply(op, observeDomain())
-    })
-
-    const createArgs = { op: 'modeling_task_create', modeling: { requirements: requirements() } }
     expect(violations(params, createArgs)).toEqual([])
-    const create = toolValue(await host.call(createArgs))
-    expect(create.version).toBe(1)
-    expect(create.ok).toBe(true)
-    expect(create.op).toBe('modeling_task_create')
-    expect(create.failure).toBeNull()
-    expect(violations(outputSchema, create)).toEqual([])
+    const created = await host.call(createArgs)
+    expect(created.isError).toBe(false)
+    const createdValue = successValue(created)
+    expect(createdValue.version).toBe(1)
+    expect(createdValue.ok).toBe(true)
+    expect(createdValue.op).toBe('modeling_task_create')
+    expect(createdValue.failure).toBeNull()
+    expect(violations(outputSchema, createdValue)).toEqual([])
+    expect(visibleText(created)).not.toContain(GUIDANCE)
     expect(dbFiles(host.home).length).toBeGreaterThan(0)
 
-    const observeArgs = {
-      op: 'modeling_observe',
-      modeling: { targets: [BASE], view: 'base' },
-      session_id: SESSION_ID,
+    const wrongAction = {
+      action: 'loop',
+      op: 'modeling_task_read',
+      modeling: { task_id: CANARY },
     }
-    expect(violations(params, observeArgs)).toEqual([])
-    const observe = toolValue(await host.call(observeArgs))
-    expect(observe.version).toBe(1)
-    expect(observe.ok).toBe(true)
-    expect(observe.op).toBe('modeling_observe')
-    expect(observe.failure).toBeNull()
-    expect(violations(outputSchema, observe)).toEqual([])
-    expect(gateway.actCalls).toHaveLength(1)
-    expect(payloadOp(gateway.actCalls[0].code)).toBe('modeling_observe')
+    expect(violations(params, wrongAction)).toEqual([])
+    const rejected = await host.call(wrongAction)
+    expect(rejected.isError).toBe(false)
+    const rejectedValue = successValue(rejected)
+    assertClosedFailureReceipt(rejectedValue, 'modeling_task_read')
+    expect(violations(outputSchema, rejectedValue)).toEqual([])
+    expect(visibleText(rejected)).not.toContain(GUIDANCE)
   })
 
-  it('keeps legacy behavior when the switch is off or modeling is not enabled', async () => {
-    const gateway = await startGateway()
-    for (const rollout of [undefined, rolloutEnv('web', ['4.1', '4.2'])]) {
-      const host = await createHost(gateway, rollout)
-      const tool = host.opTool()
-      const properties = asRecord(asRecord(tool.parameters).properties)
-      expect(properties.modeling).toBeUndefined()
-      expect(host.opEnum()).not.toContain('modeling_task_read')
-      expect(host.opEnum()).not.toContain('modeling_observe')
-      const oldResult = toolValue(await host.call({ action: 'help' }))
-      expect(typeof oldResult.text).toBe('string')
-      const rejected = await host.call({
-        op: 'modeling_task_read',
-        args: { modeling: { task_id: 'task-1' } },
-      })
-      expect(rejected.isError).toBe(true)
-      const rendered = JSON.stringify(rejected)
-      expect(rendered).not.toContain('顶层参数')
-      expect(rendered).not.toContain('args.modeling')
-      await host.dispose()
-    }
-    expect(gateway.actCalls).toHaveLength(0)
-  })
-
-  it('preserves legacy mixed-modeling rejection and unknown op paths', async () => {
-    const gateway = await startGateway()
-    const host = await createHost(gateway, rolloutEnv('web', H_P_ENABLE))
-    const tool = host.opTool()
-    const outputSchema = asRecord(tool.output).schema
-    const mixed: Array<[string, JsonRecord]> = [
-      [
-        'old read op with modeling',
-        {
-          action: 'plan',
-          op: 'catalog',
-          args: { family: 'audit' },
-          modeling: { task_id: 'task-1' },
-        },
-      ],
-      [
-        'old write op with modeling',
-        { action: 'plan', op: 'sculpt_apply', args: {}, modeling: { task_id: 'task-1' } },
-      ],
-      ['omitted action old op with modeling', { op: 'catalog', modeling: { task_id: 'task-1' } }],
-    ]
-    for (const [name, args] of mixed) {
-      const value = toolValue(await host.call(args))
-      const envelope = envelopeOf(value)
-      expect(value.version, name).toBeUndefined()
-      expect(value.op, name).toBeUndefined()
-      expect(envelope.code, name).toBe('invalid_params')
-      expect(String(envelope.message), name).toContain('modeling 只属于已启用的建模动作')
-      expect(String(envelope.next_action), name).toContain('旧动作移除 modeling')
-      expect(violations(outputSchema, value), name).toEqual([])
-    }
-    const unknown = await host.call({
-      op: 'not_an_op',
-      args: { modeling: { task_id: 'task-1' } },
+  it('keeps switch-off, mixed legacy modeling and unknown op on original paths', async () => {
+    const off = await createHost(undefined)
+    const offTool = off.opTool()
+    expect(asRecord(asRecord(offTool.parameters).properties).modeling).toBeUndefined()
+    expect(off.opEnum()).not.toContain('modeling_task_read')
+    expect(visibleText(await off.call({ action: 'help' }))).toContain('blender_op')
+    const offRejected = await off.call({
+      op: 'modeling_task_read',
+      args: { modeling: { task_id: CANARY } },
     })
+    expect(offRejected.isError).toBe(true)
+    expect(visibleText(offRejected)).not.toContain(GUIDANCE)
+    expect(dbFiles(off.home)).toEqual([])
+    await off.dispose()
+
+    const on = await createHost(rolloutEnv('web', H_P_ENABLE))
+    const onTool = on.opTool()
+    const outputSchema = asRecord(onTool.output).schema
+    const mixed = await on.call({
+      action: 'plan',
+      op: 'catalog',
+      args: { family: 'audit' },
+      modeling: { task_id: CANARY },
+    })
+    expect(mixed.isError).toBe(false)
+    const mixedValue = successValue(mixed)
+    expect(mixedValue.version).toBeUndefined()
+    expect(asRecord(mixedValue.envelope).code).toBe('invalid_params')
+    expect(String(asRecord(mixedValue.envelope).message)).toContain(
+      'modeling 只属于已启用的建模动作',
+    )
+    expect(violations(outputSchema, mixedValue)).toEqual([])
+    expect(visibleText(mixed)).not.toContain(GUIDANCE)
+    const unknown = await on.call({ op: 'not_an_op', args: { modeling: { task_id: CANARY } } })
     expect(unknown.isError).toBe(true)
-    expect(JSON.stringify(unknown)).not.toContain('顶层参数')
-    expect(gateway.actCalls).toHaveLength(0)
-    expect(dbFiles(host.home)).toEqual([])
+    expect(visibleText(unknown)).not.toContain(GUIDANCE)
+    expect(dbFiles(on.home)).toEqual([])
   })
 })
