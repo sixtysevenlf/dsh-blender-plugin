@@ -212,11 +212,11 @@ Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 
 
 ### Requirement: 浏览器 UI 错误本地上报
 
-浏览器渲染端捕获 UI 错误 MUST 在展示可读错误与 `requestId` 后，经 owner-only `/dsh-blender` 的 `ui-event` 上报脱敏有界 payload；Host MUST 校验 owner/字段/大小，并在限频范围内接受时写 `host_ui_error`；上报失败 MUST NOT 阻塞或使 UI 崩溃；持续失败的后台轮询 MUST 按状态迁移抑制重复上报。
+浏览器渲染端对经可见错误界面或可选通知出口展示的 UI 错误，MUST 先展示可读错误与 `requestId` 再经 owner-only `/dsh-blender` 的 `ui-event` 上报脱敏有界 payload；没有通知出口的全局未捕获异常仍 MUST 生成 ID 并上报但不得声称已展示；Host MUST 校验 owner/字段/大小，并在限频范围内接受时写 `host_ui_error`；上报失败 MUST NOT 阻塞或使 UI 崩溃；持续失败的后台轮询 MUST 按状态迁移抑制重复上报。
 
 #### Scenario: 浏览器 UI 脱敏上报并可见
 - **WHEN** 侧边栏 Blender Presets 或设置页面（Virtual GUI/DNN）的事件、RPC 或全局异常被捕获
-- **THEN** 本地异常生成 `clientRequestId` 并先展示错误与 requestId，RPC 失败复用 `error.details.requestId` 作为展示 ID 与 `clientRequestId`；Host 采纳合法 clientRequestId 为 `host_ui_error.requestId` 并写入 host_ui_error（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId）；由 RPC 失败信封触发的 UI 错误，其原失败 RPC 的 `host_rpc_completed.requestId`、响应 `error.details.requestId`、`host_ui_error.requestId` 与 UI 展示 ID 一致，且 `diagnostics trace <requestId>` 可查到原失败 RPC 的 `host_rpc_completed` 与 `host_ui_error`；本地/全局异常只要求 trace 查到 `host_ui_error`，不伪造原 RPC 的 `host_rpc_completed`；`ui-event` 自身 `host_rpc_completed` 访问事件使用独立访问 requestId，不要求相等；原始秘密/DOM/输入值不出现，关闭开发者工具仍落盘
+- **THEN** 本地异常由 UI 先调用 `createRequestId()` 生成 `clientRequestId`，在 Presence/设置页 Virtual GUI/DNN/`notifyError` 的可见错误文本或元素中显示原始可读错误与该 requestId，再上报；RPC 失败复用 `error.details.requestId` 作为展示 ID 与 `clientRequestId`；Host 采纳合法 clientRequestId 为 `host_ui_error.requestId` 并写入 host_ui_error（含 source=web-ui、view、action、phase、errorName、message、bounded stack、requestId）；由 RPC 失败信封触发的 UI 错误，其原失败 RPC 的 `host_rpc_completed.requestId`、响应 `error.details.requestId`、`host_ui_error.requestId` 与 UI 展示 ID 一致，且 `diagnostics trace <requestId>` 可查到原失败 RPC 的 `host_rpc_completed` 与 `host_ui_error`；本地/全局异常只要求 trace 查到 `host_ui_error`，不伪造原 RPC 的 `host_rpc_completed`；`ui-event` 自身 `host_rpc_completed` 访问事件使用独立访问 requestId，不要求相等；原始秘密/DOM/输入值不出现，关闭开发者工具仍落盘
 
 #### Scenario: 缺失与非法 clientRequestId
 - **WHEN** `ui-event` 缺少 `clientRequestId`，或携带格式/长度非法的 `clientRequestId`
@@ -225,6 +225,10 @@ Gateway MUST 周期采样健康并在停止时清理定时器；issue 或 ready 
 #### Scenario: 非法、越权与限频上报
 - **WHEN** 非 owner 调用 `ui-event`，payload 超限/字段非法，或同一 Host 进程 10 秒内超过 20 条合法上报
 - **THEN** 非 owner/非法请求返回既有 failure/envelope 且不写原始非法 payload；超限合法请求返回 logged=false、reason=rate_limited 与 requestId，不写第 21 条 `host_ui_error`，但该 `ui-event` RPC 仍按统一规则写一条 `host_rpc_completed` 访问事件（不记原始 payload）；UI 不因上报失败崩溃
+
+#### Scenario: 全局未捕获异常的通知出口
+- **WHEN** 浏览器入口安装全局 `error`/`unhandledrejection` 监听，且可选 `notify` 通知出口存在或缺失/抛错
+- **THEN** 每个事件生成合法 requestId；`notify` 存在时先以有界脱敏文本显示可读错误与 requestId 再上报，notify 抛错只记本地摘要且不阻断上报；`notify` 缺失时仍尝试上报 host_ui_error 并明确不声称已显示；上报失败不阻塞/不使 UI 崩溃
 
 #### Scenario: 上报 RPC 不可用时不阻断 UI
 - **WHEN** 浏览器 UI 捕获到错误但 Host connection/RPC 暂不可用
