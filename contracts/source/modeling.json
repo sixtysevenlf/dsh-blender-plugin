@@ -112,6 +112,16 @@
       "difference",
       "union",
       "intersect"
+    ],
+    "gn_number": "finite number",
+    "gn_socket": [
+      "NodeSocketInt",
+      "NodeSocketFloat",
+      "NodeSocketGeometry"
+    ],
+    "gn_direction": [
+      "INPUT",
+      "OUTPUT"
     ]
   },
   "actions": [
@@ -725,6 +735,432 @@
         "requiresScope": true,
         "requiresCheckpoint": true
       }
+    },
+    {
+      "op": "modeling_gn_catalog",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按关键词查当前 Blender 可用节点类型",
+      "parameters": {
+        "query": {
+          "type": "text",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_inspect",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "查询节点树或指定节点的端口句柄",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "node": {
+          "type": "text",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_sample",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "read",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "读取对象在指定节点树下的求值结果",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "tree": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "modeling_coverage_incomplete"
+      ]
+    },
+    {
+      "op": "modeling_gn_create",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "为已登记对象创建私有几何节点树",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "name": {
+          "type": "text",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_add",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "按目录类型向节点树添加一个节点",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "node_type": {
+          "type": "text",
+          "required": true
+        },
+        "shared": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_property",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "选择节点已支持的枚举属性值",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "node": {
+          "type": "text",
+          "required": true
+        },
+        "property": {
+          "type": "text",
+          "required": true
+        },
+        "choice": {
+          "type": "text",
+          "required": true
+        },
+        "shared": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_default",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "设置未连线输入端口的数值",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "node": {
+          "type": "text",
+          "required": true
+        },
+        "socket": {
+          "type": "text",
+          "required": true
+        },
+        "value": {
+          "type": "gn_number",
+          "required": true
+        },
+        "shared": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "input_is_linked",
+        "out_of_range"
+      ]
+    },
+    {
+      "op": "modeling_gn_connect",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "用输出与输入端口的句柄建立连接",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "source": {
+          "type": "text",
+          "required": true
+        },
+        "destination": {
+          "type": "text",
+          "required": true
+        },
+        "shared": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_expose",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "创建几何接口或带范围的数值控制",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "name": {
+          "type": "text",
+          "required": true
+        },
+        "socket_type": {
+          "type": "gn_socket",
+          "required": true
+        },
+        "direction": {
+          "type": "gn_direction",
+          "required": true
+        },
+        "default_value": {
+          "type": "gn_number",
+          "required": false
+        },
+        "minimum": {
+          "type": "gn_number",
+          "required": false
+        },
+        "maximum": {
+          "type": "gn_number",
+          "required": false
+        },
+        "shared": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "out_of_range"
+      ]
+    },
+    {
+      "op": "modeling_gn_attach",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "将已有节点树挂接到另一对象",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "tree": {
+          "type": "resource",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict"
+      ]
+    },
+    {
+      "op": "modeling_gn_value",
+      "owner": "P",
+      "tier": "blender-session",
+      "effect": "write",
+      "roles": [
+        "main",
+        "sub"
+      ],
+      "summary": "为指定对象单独设置节点组实例控制值",
+      "parameters": {
+        "target": {
+          "type": "resource",
+          "required": true
+        },
+        "tree": {
+          "type": "resource",
+          "required": true
+        },
+        "identifier": {
+          "type": "text",
+          "required": true
+        },
+        "value": {
+          "type": "gn_number",
+          "required": true
+        }
+      },
+      "errors": [
+        "invalid_params",
+        "caller_identity_required",
+        "scope_forbidden",
+        "session_required",
+        "session_not_ready",
+        "unsupported",
+        "scope_conflict",
+        "modeling_recovery_required",
+        "modeling_resource_missing",
+        "modeling_revision_conflict",
+        "out_of_range"
+      ]
     }
   ],
   "errors": {
@@ -792,6 +1228,16 @@
         "owner": "P",
         "retryable": false,
         "description": "接收的决定或上下文不匹配，维持风险阻断"
+      },
+      "input_is_linked": {
+        "owner": "P",
+        "retryable": false,
+        "description": "输入端口已有连线，须先断开连线或调整上游节点"
+      },
+      "out_of_range": {
+        "owner": "P",
+        "retryable": false,
+        "description": "数值超出端口或接口声明的有效范围"
       }
     }
   },

@@ -290,7 +290,7 @@ MODULES = {
 }
 
 # Modeling-Source: contracts/source/modeling.json
-# modeling-source-sha256: 0ea8875bce2466ed7d86a26806fc0a85e778d9f72c4ee2618f1fce8e176683fe
+# modeling-source-sha256: 6822cebdbaa20648effed4920871b1c6f47455ed2f4c038b861f2cad00dcaa1b
 
 MODELING_ACTIONS = {
     "modeling_observe": {
@@ -506,6 +506,269 @@ MODELING_ACTIONS = {
             "modeling_resource_missing",
             "modeling_revision_conflict",
             "modeling_invalid_order"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_catalog": {
+        "op": "modeling_gn_catalog",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "按关键词查当前 Blender 可用节点类型",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_inspect": {
+        "op": "modeling_gn_inspect",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "查询节点树或指定节点的端口句柄",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_sample": {
+        "op": "modeling_gn_sample",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "read",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "读取对象在指定节点树下的求值结果",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "modeling_coverage_incomplete"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_create": {
+        "op": "modeling_gn_create",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "为已登记对象创建私有几何节点树",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_add": {
+        "op": "modeling_gn_add",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "按目录类型向节点树添加一个节点",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_property": {
+        "op": "modeling_gn_property",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "选择节点已支持的枚举属性值",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_default": {
+        "op": "modeling_gn_default",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "设置未连线输入端口的数值",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "input_is_linked",
+            "out_of_range"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_connect": {
+        "op": "modeling_gn_connect",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "用输出与输入端口的句柄建立连接",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_expose": {
+        "op": "modeling_gn_expose",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "创建几何接口或带范围的数值控制",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "out_of_range"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_attach": {
+        "op": "modeling_gn_attach",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "将已有节点树挂接到另一对象",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict"
+        ],
+        "status": "declaration-only"
+    },
+    "modeling_gn_value": {
+        "op": "modeling_gn_value",
+        "owner": "P",
+        "tier": "blender-session",
+        "effect": "write",
+        "roles": [
+            "main",
+            "sub"
+        ],
+        "summary": "为指定对象单独设置节点组实例控制值",
+        "errors": [
+            "invalid_params",
+            "caller_identity_required",
+            "scope_forbidden",
+            "session_required",
+            "session_not_ready",
+            "unsupported",
+            "scope_conflict",
+            "modeling_recovery_required",
+            "modeling_resource_missing",
+            "modeling_revision_conflict",
+            "out_of_range"
         ],
         "status": "declaration-only"
     }
