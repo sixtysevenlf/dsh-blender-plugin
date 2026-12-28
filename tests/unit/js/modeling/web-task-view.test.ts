@@ -1125,6 +1125,32 @@ describe('modeling task panel component and registration', () => {
     mounted2.unmount()
   })
 
+  it('renders with a guarded Cordis context when the optional profile service is absent', () => {
+    const guarded = (profile?: string) =>
+      new Proxy(
+        {
+          get: (key: string) =>
+            key === 'profileContext' && profile ? { name: profile } : undefined,
+        },
+        {
+          get(target, key, receiver) {
+            if (key === 'profileContext') throw new Error('cannot get property without inject')
+            return Reflect.get(target, key, receiver)
+          },
+        },
+      )
+    expect(profileKeyOf(guarded(), guarded('desktop'))).toBe('desktop')
+    expect(profileKeyOf(guarded('web'))).toBe('web')
+    expect(profileKeyOf(guarded(), guarded())).toBe('default')
+    expect(
+      profileKeyOf({
+        get: () => {
+          throw new Error('service unavailable')
+        },
+      }),
+    ).toBe('default')
+  })
+
   it('reads the client profile key from profileContext or get()', () => {
     expect(profileKeyOf({ profileContext: { name: 'desktop' } })).toBe('desktop')
     expect(
