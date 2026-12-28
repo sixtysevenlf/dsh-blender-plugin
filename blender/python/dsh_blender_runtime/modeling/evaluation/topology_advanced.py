@@ -124,24 +124,28 @@ def _edge_position(vertices: list[list[float | None]], vertex_index: int) -> lis
     return [None, None, None]
 
 
-def extract_advanced_facts(facts: Any) -> dict[str, Any]:
-    """Extract objective advanced structural facts from evaluated geometry facts."""
-    core = core_topology.extract_core_facts(facts)
-    geometry = core["geometry"]
-    vertices = [list(vertex) for vertex in geometry["vertices"]]
-    edges = [list(edge) for edge in geometry["edges"]]
-    faces = [list(face) for face in geometry["faces"]]
-
+def _build_vertex_edges(edges: list[list[int]]) -> dict[int, set[int]]:
     vertex_edges: dict[int, set[int]] = {}
     for edge_index, edge in enumerate(edges):
         a, b = edge[0], edge[1]
         vertex_edges.setdefault(a, set()).add(edge_index)
         vertex_edges.setdefault(b, set()).add(edge_index)
+    return vertex_edges
+
+
+def _boundary_vertices(core: Mapping[str, Any]) -> set[int]:
     boundary_vertices: set[int] = set()
     for locator in core["boundary_edges"]:
         for vertex_index in locator["vertices"]:
             boundary_vertices.add(vertex_index)
+    return boundary_vertices
 
+
+def _collect_valence_facts(
+    vertices: list[list[float | None]],
+    vertex_edges: dict[int, set[int]],
+    boundary_vertices: set[int],
+) -> tuple[dict[str, int], list[dict[str, Any]], list[dict[str, Any]]]:
     valence_histogram: dict[str, int] = {}
     non_four_valence_vertices: list[dict[str, Any]] = []
     poles: list[dict[str, Any]] = []
@@ -151,13 +155,14 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
         valence_histogram[key] = valence_histogram.get(key, 0) + 1
         is_boundary = vertex_index in boundary_vertices
         if valence != 4:
-            item = {
-                "vertex": vertex_index,
-                "valence": valence,
-                "boundary": is_boundary,
-                "position": list(vertices[vertex_index]),
-            }
-            non_four_valence_vertices.append(item)
+            non_four_valence_vertices.append(
+                {
+                    "vertex": vertex_index,
+                    "valence": valence,
+                    "boundary": is_boundary,
+                    "position": list(vertices[vertex_index]),
+                }
+            )
             if not is_boundary:
                 poles.append(
                     {
@@ -166,7 +171,12 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
                         "position": list(vertices[vertex_index]),
                     }
                 )
+    return valence_histogram, non_four_valence_vertices, poles
 
+
+def _collect_face_facts(
+    vertices: list[list[float | None]], faces: list[list[int]]
+) -> tuple[list[tuple[float, float, float] | None], list[dict[str, Any]], list[dict[str, Any]]]:
     face_positions = [
         [list(vertices[index]) if 0 <= index < len(vertices) else [None, None, None] for index in face]
         for face in faces
@@ -199,8 +209,34 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
                     "region": core_topology._bounds_from_positions([list(position) for position in positions]),
                 }
             )
+    return face_normals, non_planar_faces, non_quad_faces
 
-    edge_uses = _edge_uses(faces)
+
+def _dihedral_angle_degrees(
+    first_normal: tuple[float, float, float], second_normal: tuple[float, float, float]
+) -> float:
+    dot = (
+        first_normal[0] * second_normal[0]
+        + first_normal[1] * second_normal[1]
+        + first_normal[2] * second_normal[2]
+    )
+    dot = max(-1.0, min(1.0, dot))
+    return round(math.degrees(math.acos(dot)), 9)
+
+
+def _collect_dihedral_facts(
+    edges: list[list[int]],
+    edge_uses: dict[tuple[int, int], list[tuple[int, int]]],
+    face_normals: list[tuple[float, float, float] | None],
+    vertices: list[list[float | None]],
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    dict[str, float] | None,
+    dict[str, Any] | None,
+    dict[str, Any] | None,
+    list[dict[str, Any]],
+]:
     measured: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     for edge_index, edge in enumerate(edges):
@@ -220,69 +256,67 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
         if first_normal is None or second_normal is None:
             skipped.append({**locator, "reason": "degenerate-face-normal"})
             continue
-        dot = (
-            first_normal[0] * second_normal[0]
-            + first_normal[1] * second_normal[1]
-            + first_normal[2] * second_normal[2]
-        )
-        dot = max(-1.0, min(1.0, dot))
-        angle = round(math.degrees(math.acos(dot)), 9)
-        measured.append({**locator, "angle_degrees": angle})
-
+        measured.append({**locator, "angle_degrees": _dihedral_angle_degrees(first_normal, second_normal)})
     if measured:
         angles = [item["angle_degrees"] for item in measured]
-        dihedral_summary = {
-            "min": min(angles),
-            "max": max(angles),
-            "mean": round(sum(angles) / len(angles), 9),
-        }
+        summary = {"min": min(angles), "max": max(angles), "mean": round(sum(angles) / len(angles), 9)}
         min_edge = min(measured, key=lambda item: (item["angle_degrees"], item["edge"]))
         max_edge = max(measured, key=lambda item: (item["angle_degrees"], -item["edge"]))
     else:
-        dihedral_summary = None
+        summary = None
         min_edge = None
         max_edge = None
-    creased_edges = [item for item in measured if item["angle_degrees"] > _CREASE_EPS_DEGREES]
+    creased = [item for item in measured if item["angle_degrees"] > _CREASE_EPS_DEGREES]
+    return measured, skipped, summary, min_edge, max_edge, creased
 
-    non_manifold_neighborhoods: list[dict[str, Any]] = []
-    non_manifold_vertex_edges: dict[int, set[int]] = {}
+
+def _collect_non_manifold_facts(
+    core: Mapping[str, Any],
+    vertices: list[list[float | None]],
+    vertex_edges: dict[int, set[int]],
+    boundary_vertices: set[int],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    neighborhoods: list[dict[str, Any]] = []
+    vertex_edges_by_non_manifold: dict[int, set[int]] = {}
     for locator in core["non_manifold_edges"]:
         a, b = locator["vertices"][0], locator["vertices"][1]
         positions = [list(position) for position in locator["positions"]]
-        item = {
-            "edge": locator["edge"],
-            "vertices": [a, b],
-            "faces": list(locator["faces"]),
-            "positions": positions,
-            "endpoint_valences": [
-                len(vertex_edges.get(a, set())),
-                len(vertex_edges.get(b, set())),
-            ],
-            "endpoint_boundary": [a in boundary_vertices, b in boundary_vertices],
-            "region": core_topology._bounds_from_positions(positions),
-        }
-        non_manifold_neighborhoods.append(item)
+        neighborhoods.append(
+            {
+                "edge": locator["edge"],
+                "vertices": [a, b],
+                "faces": list(locator["faces"]),
+                "positions": positions,
+                "endpoint_valences": [len(vertex_edges.get(a, set())), len(vertex_edges.get(b, set()))],
+                "endpoint_boundary": [a in boundary_vertices, b in boundary_vertices],
+                "region": core_topology._bounds_from_positions(positions),
+            }
+        )
         for vertex_index in (a, b):
-            non_manifold_vertex_edges.setdefault(vertex_index, set()).add(locator["edge"])
+            vertex_edges_by_non_manifold.setdefault(vertex_index, set()).add(locator["edge"])
     non_manifold_vertices = [
         {
             "vertex": vertex_index,
             "position": list(vertices[vertex_index]) if 0 <= vertex_index < len(vertices) else [None, None, None],
             "valence": len(vertex_edges.get(vertex_index, set())),
-            "non_manifold_edges": sorted(non_manifold_vertex_edges[vertex_index]),
+            "non_manifold_edges": sorted(vertex_edges_by_non_manifold[vertex_index]),
         }
-        for vertex_index in sorted(non_manifold_vertex_edges)
+        for vertex_index in sorted(vertex_edges_by_non_manifold)
     ]
+    return neighborhoods, non_manifold_vertices
 
+
+def _collect_contextual_facts(
+    poles: list[dict[str, Any]],
+    non_quad_faces: list[dict[str, Any]],
+    non_planar_faces: list[dict[str, Any]],
+    creased_edges: list[dict[str, Any]],
+    non_manifold_neighborhoods: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     contextual_facts: list[dict[str, Any]] = []
     for item in poles:
         contextual_facts.append(
-            {
-                "kind": "pole",
-                "vertex": item["vertex"],
-                "valence": item["valence"],
-                "position": item["position"],
-            }
+            {"kind": "pole", "vertex": item["vertex"], "valence": item["valence"], "position": item["position"]}
         )
     for item in non_quad_faces:
         contextual_facts.append(
@@ -320,8 +354,23 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
                 "region": item["region"],
             }
         )
+    return contextual_facts
 
-    counts = {
+
+def _advanced_counts(
+    vertices: list[list[float | None]],
+    edges: list[list[int]],
+    faces: list[list[int]],
+    non_four_valence_vertices: list[dict[str, Any]],
+    poles: list[dict[str, Any]],
+    non_quad_faces: list[dict[str, Any]],
+    non_planar_faces: list[dict[str, Any]],
+    measured: list[dict[str, Any]],
+    skipped: list[dict[str, Any]],
+    creased_edges: list[dict[str, Any]],
+    non_manifold_neighborhoods: list[dict[str, Any]],
+) -> dict[str, int]:
+    return {
         "vertices": len(vertices),
         "edges": len(edges),
         "faces": len(faces),
@@ -334,21 +383,65 @@ def extract_advanced_facts(facts: Any) -> dict[str, Any]:
         "creased_edges": len(creased_edges),
         "non_manifold_neighborhoods": len(non_manifold_neighborhoods),
     }
-    regions = {
+
+
+def _advanced_regions(
+    poles: list[dict[str, Any]],
+    non_quad_faces: list[dict[str, Any]],
+    non_planar_faces: list[dict[str, Any]],
+    creased_edges: list[dict[str, Any]],
+    non_manifold_neighborhoods: list[dict[str, Any]],
+) -> dict[str, dict[str, list[float]] | None]:
+    def positions_of(items: list[dict[str, Any]]) -> list[list[float | None]]:
+        return [position for item in items for position in item["positions"]]
+
+    return {
         "poles": core_topology._bounds_from_positions([item["position"] for item in poles]),
-        "non_quad_faces": core_topology._bounds_from_positions(
-            [position for item in non_quad_faces for position in item["positions"]]
-        ),
-        "non_planar_faces": core_topology._bounds_from_positions(
-            [position for item in non_planar_faces for position in item["positions"]]
-        ),
-        "creased_edges": core_topology._bounds_from_positions(
-            [position for item in creased_edges for position in item["positions"]]
-        ),
+        "non_quad_faces": core_topology._bounds_from_positions(positions_of(non_quad_faces)),
+        "non_planar_faces": core_topology._bounds_from_positions(positions_of(non_planar_faces)),
+        "creased_edges": core_topology._bounds_from_positions(positions_of(creased_edges)),
         "non_manifold_neighborhoods": core_topology._bounds_from_positions(
-            [position for item in non_manifold_neighborhoods for position in item["positions"]]
+            positions_of(non_manifold_neighborhoods)
         ),
     }
+
+
+def extract_advanced_facts(facts: Any) -> dict[str, Any]:
+    """Extract objective advanced structural facts from evaluated geometry facts."""
+    core = core_topology.extract_core_facts(facts)
+    geometry = core["geometry"]
+    vertices = [list(vertex) for vertex in geometry["vertices"]]
+    edges = [list(edge) for edge in geometry["edges"]]
+    faces = [list(face) for face in geometry["faces"]]
+    vertex_edges = _build_vertex_edges(edges)
+    boundary_vertices = _boundary_vertices(core)
+    valence_histogram, non_four_valence_vertices, poles = _collect_valence_facts(
+        vertices, vertex_edges, boundary_vertices
+    )
+    face_normals, non_planar_faces, non_quad_faces = _collect_face_facts(vertices, faces)
+    measured, skipped, dihedral_summary, min_edge, max_edge, creased_edges = _collect_dihedral_facts(
+        edges, _edge_uses(faces), face_normals, vertices
+    )
+    non_manifold_neighborhoods, non_manifold_vertices = _collect_non_manifold_facts(
+        core, vertices, vertex_edges, boundary_vertices
+    )
+    contextual_facts = _collect_contextual_facts(
+        poles, non_quad_faces, non_planar_faces, creased_edges, non_manifold_neighborhoods
+    )
+    counts = _advanced_counts(
+        vertices,
+        edges,
+        faces,
+        non_four_valence_vertices,
+        poles,
+        non_quad_faces,
+        non_planar_faces,
+        measured,
+        skipped,
+        creased_edges,
+        non_manifold_neighborhoods,
+    )
+    regions = _advanced_regions(poles, non_quad_faces, non_planar_faces, creased_edges, non_manifold_neighborhoods)
     return {
         "space": core.get("space", "world"),
         "geometry": {
