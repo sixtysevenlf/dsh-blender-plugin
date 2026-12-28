@@ -61,7 +61,7 @@ def test_shared_mesh_and_material_require_all_affected_scope_or_exclusive():
         affected=[s1["id"], s2["id"]],
         scope={"kind": "resources", "resources": sorted([mesh["id"], s1["id"], s2["id"]])},
         exclusive_scope=False,
-        intent=intents.build_internal_intent("mesh_data_write", [mesh]),
+        intent=intents.build_internal_intent("mesh_data_write", [mesh], parameters={"affected_ids": sorted([s1["id"], s2["id"]])}),
     )
     assert coordination.required_ids(mesh_plan) == sorted([mesh["id"], s1["id"], s2["id"]])
     denied = coordination.scope_decision({"kind": "resources", "resources": [mesh["id"], s1["id"]]}, mesh_plan)
@@ -87,7 +87,7 @@ def test_shared_mesh_and_material_require_all_affected_scope_or_exclusive():
         affected=[o1["id"], o2["id"]],
         scope={"kind": "resources", "resources": sorted([material["id"], o1["id"], o2["id"]])},
         exclusive_scope=False,
-        intent=intents.build_internal_intent("material_write", [material]),
+        intent=intents.build_internal_intent("material_write", [material], parameters={"affected_ids": sorted([o1["id"], o2["id"]])}),
     )
     denied_material = coordination.scope_decision(
         {"kind": "resources", "resources": [material["id"], o1["id"]]}, material_plan)
@@ -112,7 +112,7 @@ def test_shared_graph_requires_all_users_but_instance_write_only_itself():
         affected=sorted([g1["id"], g2["id"], m1["id"], m2["id"]]),
         scope={"kind": "resources", "resources": sorted([tree["id"], g1["id"], g2["id"], m1["id"], m2["id"]])},
         exclusive_scope=False,
-        intent=intents.build_internal_intent("gn_graph_write", [tree]),
+        intent=intents.build_internal_intent("gn_graph_write", [tree], parameters={"affected_ids": sorted([g1["id"], g2["id"], m1["id"], m2["id"]])}),
     )
     partial = coordination.scope_decision(
         {"kind": "resources", "resources": sorted([tree["id"], g1["id"], m1["id"]])}, graph_plan)
