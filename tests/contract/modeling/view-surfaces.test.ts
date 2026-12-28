@@ -107,7 +107,28 @@ describe('modeling task view packaging and surface contract', () => {
     expect(include).toContain('src/surfaces/web/**/*.ts')
     expect(include).toContain('src/features/dnn/client.ts')
     expect(include).toContain('src/modeling/web/view/**/*.ts')
-    expect(include).toContain('src/modeling/web/host-read-transport-contract.ts')
+    const contract = 'src/modeling/web/host-read-transport-contract.ts'
+    const host = JSON.parse(fs.readFileSync(pkgPath('tsconfig.json'), 'utf8'))
+    const sourceMap = JSON.parse(fs.readFileSync(pkgPath('lib', 'client.js.map'), 'utf8'))
+    const bundled = (sourceMap.sources as string[]).map((source) => source.replaceAll('\\', '/'))
+    const clientSources = [
+      contract,
+      ...['component', 'controller', 'state', 'validate'].map(
+        (name) => `src/modeling/web/view/${name}.ts`,
+      ),
+    ]
+    for (const source of clientSources) {
+      expect(
+        bundled.some((file) => file.endsWith('/' + source)),
+        source,
+      ).toBe(true)
+    }
+    expect(bundled.filter((file) => file.includes('/src/modeling/web/'))).toHaveLength(5)
+    expect(bundled.some((file) => file.includes('/src/modeling/tasks/'))).toBe(false)
+    expect(host.include).toContain('src')
+    expect(host.exclude).toContain('src/modeling/web/view')
+    expect(host.exclude).not.toContain(contract)
+    expect(include).not.toContain(contract)
     expect(include).not.toContain('src/modeling/web/host-read-transport.ts')
     expect(include).not.toContain('src/modeling/web/host-read-transport-state.ts')
     expect(include).not.toContain('src/modeling/web/**/*.ts')
